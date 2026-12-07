@@ -145,7 +145,11 @@ Work list and per-family state: `net-inventory.md`.
       (`crates/bworld/tests/net_login.rs`: the login capture replayed, 23 of 28 server packets byte-equal, `0x0072`
       equal but for the instance word, the login mob's raw flag 0x40 a known difference, the map packets `0x0008`,
       `0x0007` and the `0x006a` viewport are step 4)
-- [ ] Direct messages (`output`, `browse`, `winset`, sounds, verbs) and input routed between DM and the client queue
+- [x] Direct messages `output()` (`0x00a7`), `browse()` (`0x0084`, `null` closes), `winset()` (`0x00a8`) and `<<` text to the
+      client queue; input: verbs (`0x0002`, number and text arguments), movement (`client/North()`... or the default step),
+      `Topic` (`/client/Topic`) (`net_login.rs`: `output`/`winset` byte-equal to the headless `ui-output` capture, a verb's
+      output and a step north observed)
+- [ ] Sounds, stat panels, `browse_rsc`, prompts (`input()`/`alert()` to a client), mouse input, the default `hsrc` Topic dispatch
 - [ ] Map snapshot, per-client view state, map workers
 
 ## Verification needed before “playable prototype”

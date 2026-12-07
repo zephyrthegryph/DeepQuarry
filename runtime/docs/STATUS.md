@@ -1286,3 +1286,23 @@ that sleeps counts as accepted and its login answer describes the world at that 
 
 Next: step 3 (input to DM: verbs, Topic, movement, prompts; `browse`/`winset`/sounds to the client queue).
 
+## 2026-12-07 Network step 3: direct messages and input (feat/runtime-net-1)
+
+Direct messages: `output()`, `browse()` (with options; `null` closes, operation 1), `winset()` and `<<` text reach the client's
+queue from the bworld host (`host.rs`); `output()` puts the line's newline on the wire. Input (`client.rs`): a verb (`0x0002`)
+runs with `usr` the mob, `src` the mob or the client (a `/client` verb), only if the client has it, number and text arguments; a
+movement key runs `client/North()` (...) or `client/Move(turf, dir)` when the game has them, else the mob's step; a link
+(`0x0081`) runs `/client/Topic(href, params2list(href), null)`. Two fixes on the way: what a login `spawn`s (`client/New`,
+`Login` run synchronously) now joins the world's queue (`Runner::poll_net`; before, it waited until some other fiber ran); and a
+client that sends input without the `0x000c` readiness packet (no capture has one) goes active at its first input packet.
+
+Proof (`cargo test --profile lane -p rustydream-bworld --test net_login`): `ui_output_matches_headless_capture` logs the login
+capture's client into `ui_output_probe.dmb` and finds the `0x00a7` and `0x00a8` payloads byte-equal to the headless capture's
+(the only payloads it keeps); `verb_and_movement_after_login` sends `Protocol Ping` and North through the protocol crate's
+encoders after the login replay and gets `0x0027 "PROBE ping\n"` and the mob on (2,3,1). No capture has a verb, movement or Topic
+after login, so these are behaviour checks, not byte comparisons. Also fixed: the root `rustydream` binary did not build after
+step 2 (`RuntimeAppearance::text`).
+
+Not done: sounds (dropped, gap note), stat panels, `browse_rsc`, prompts (need a fiber parked on a network reply), mouse and key
+input, BYOND's default `hsrc` Topic dispatch.
+

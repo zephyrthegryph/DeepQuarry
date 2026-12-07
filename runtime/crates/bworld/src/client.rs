@@ -494,6 +494,136 @@ pub(crate) fn default_login(world: &mut World, mob: ObjId) {
     }
 }
 
+/// The client of `connection` and its mob, for input.
+fn input_target(runner: &mut Runner, connection: ConnectionId) -> Option<(ObjId, Value)> {
+    let c = runner.world.clients.by_connection(connection)?.obj;
+    let mob = match var(&mut runner.world, c, b"mob") {
+        Value::Obj(m) => Value::Obj(m),
+        _ => Value::Null,
+    };
+    Some((c, mob))
+}
+
+fn trace(runner: &Runner) -> bool {
+    runner.world.net.as_ref().is_some_and(|n| n.trace)
+}
+
+/// A client ran a verb (`0x0002`): the verb proc with `usr` the client's mob and `src` the mob (the client for a `/client`
+/// verb). Only a verb the client has (its mob's or its own) runs. Arguments: numbers and text (the forms the captures
+/// prove); another form is null.
+pub fn invoke_verb(runner: &mut Runner, connection: ConnectionId, verb_index: u16, arguments: Vec<rustydream_protocol::typed_value::OwnedClientTypedValue>) {
+    use rustydream_protocol::typed_value::OwnedClientTypedValue as T;
+    let Some((c, mob)) = input_target(runner, connection) else { return };
+    let p = ProcId(u32::from(verb_index));
+    let mut has = false;
+    for holder in [mob.clone(), Value::Obj(c)] {
+        if let Value::Obj(h) = holder {
+            if let Value::List(l) = var(&mut runner.world, h, b"verbs") {
+                has |= runner.world.lists.get(l).is_some_and(|x| x.items.iter().any(|v| matches!(v, Value::Proc(q) if *q == p)));
+            }
+        }
+    }
+    if !has || p.index() >= runner.world.image.procs.len() {
+        runner.world.gap("note: client invoked a verb it does not have (ignored)");
+        if trace(runner) {
+            eprintln!("[net] c{} verb {verb_index}: not one of the client's verbs", connection.0);
+        }
+        return;
+    }
+    let args: Vec<Value> = arguments
+        .into_iter()
+        .map(|a| match a {
+            T::NumberBits(bits) => Value::Num(f32::from_bits(bits)),
+            T::Text(t) => Value::bytes(&t),
+            _ => {
+                runner.world.gap("note: verb argument of an unconverted client form (null)");
+                Value::Null
+            }
+        })
+        .collect();
+    let owner_is_client = match runner.world.image.procs[p.index()].owner {
+        rustydream_image::ProcOwner::Type(t) => client_type(&runner.world).is_some_and(|ct| runner.world.types.is_a(ct, t)) && !runner.world.roots.mob.is_some_and(|m| runner.world.types.is_a(t, m) || runner.world.types.is_a(m, t)),
+        _ => false,
+    };
+    let src = if owner_is_client { Value::Obj(c) } else { mob.clone() };
+    if trace(runner) {
+        eprintln!("[net] c{} verb {verb_index} ({}) with {} argument(s)", connection.0, runner.world.proc_label(p), args.len());
+    }
+    runner.call_now_as(p, src, mob, args);
+}
+
+/// A movement key (`0x0002` movement form): the client's DM `North()` (...) if it has one, else BYOND's default, which
+/// steps the mob that way (`client.Move` when the game overrides it, else the mob's `Move()`).
+pub fn movement(runner: &mut Runner, connection: ConnectionId, direction: u16) {
+    let Some((c, mob)) = input_target(runner, connection) else { return };
+    let name: &[u8] = match direction {
+        1 => b"North",
+        2 => b"South",
+        4 => b"East",
+        8 => b"West",
+        5 => b"Northeast",
+        9 => b"Northwest",
+        6 => b"Southeast",
+        10 => b"Southwest",
+        16 => b"Center",
+        _ => {
+            runner.world.gap("note: movement in an unknown direction (ignored)");
+            return;
+        }
+    };
+    if trace(runner) {
+        eprintln!("[net] c{} movement {}", connection.0, String::from_utf8_lossy(name));
+    }
+    let ty = runner.world.obj(c).ty;
+    if let Some(p) = ty.and_then(|t| dm_proc(runner, t, name)) {
+        runner.call_now_as(p, Value::Obj(c), mob, Vec::new());
+        return;
+    }
+    let Value::Obj(m) = mob else { return };
+    if direction == 16 {
+        return;
+    }
+    // `client.Move(loc, dir)` when the game defines it (CHOMP does: `mob_movement.dm`), with the turf one step that way.
+    if let Some(p) = ty.and_then(|t| dm_proc(runner, t, b"Move")) {
+        let Some(at) = runner.world.coords(m) else { return };
+        let (dx, dy) = match direction {
+            1 => (0, 1),
+            2 => (0, -1),
+            4 => (1, 0),
+            8 => (-1, 0),
+            5 => (1, 1),
+            9 => (-1, 1),
+            6 => (1, -1),
+            _ => (-1, -1),
+        };
+        let to = runner.world.turf_at(i32::from(at[0]) + dx, i32::from(at[1]) + dy, i32::from(at[2]));
+        let to = to.map_or(Value::Null, Value::Obj);
+        runner.call_now_as(p, Value::Obj(c), Value::Obj(m), vec![to, Value::Num(f32::from(direction))]);
+        return;
+    }
+    runner.world.time = runner.now;
+    if let Err(e) = runner.world.step_builtin(&mut runner.vm, "Step", &[Value::Obj(m), Value::Num(f32::from(direction))]) {
+        runner.world.gap(format!("note: client movement failed ({e})"));
+    }
+}
+
+/// A browser link (`0x0081`, `byond://?...`): `/client/Topic(href, href_list, hsrc)` when the game defines it; BYOND's
+/// default would call `hsrc.Topic` for a `src=` reference, which needs ref-to-object resolution (not yet).
+pub fn topic(runner: &mut Runner, connection: ConnectionId, topic: &[u8]) {
+    let Some((c, mob)) = input_target(runner, connection) else { return };
+    let href = topic.strip_prefix(b"?").unwrap_or(topic);
+    if trace(runner) {
+        eprintln!("[net] c{} Topic {:?}", connection.0, String::from_utf8_lossy(href));
+    }
+    let ty = runner.world.obj(c).ty;
+    let Some(p) = ty.and_then(|t| dm_proc(runner, t, b"Topic")) else {
+        runner.world.gap("note: Topic to a client without a DM /client/Topic (the default hsrc dispatch is not done)");
+        return;
+    };
+    let list = runner.vm.params2list(&mut runner.world, href);
+    runner.call_now_as(p, Value::Obj(c), mob, vec![Value::bytes(href), list, Value::Null]);
+}
+
 /// The connection closed: `/client/Del()` (the game's, else the default, which runs the mob's `Logout()`), then the client
 /// is gone and its mob has no client.
 pub fn logout(runner: &mut Runner, connection: ConnectionId) {

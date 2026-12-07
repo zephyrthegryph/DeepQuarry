@@ -30,12 +30,16 @@ use rustydream_protocol::transport::*;
 use rustydream_server::runtime_listener::RuntimeListenerOptions;
 
 fn probe() -> Runner {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/byond-516/protocol_probe.dmb");
+    boot_fixture("protocol_probe.dmb")
+}
+
+fn boot_fixture(name: &str) -> Runner {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/byond-516").join(name);
     let image = Arc::new(from_dmb(&path).unwrap());
     let world = World::from_image(image.clone());
     let mut runner = Runner::new(Vm::new(image), world);
     let out = runner.boot(Some(Duration::from_secs(60)), None, false, |_| {});
-    assert!(out.world_new_returned, "probe world/New did not return");
+    assert!(out.world_new_returned || (!out.world_new_started && out.global_init.is_none()), "{name}: world/New did not return");
     runner
 }
 
@@ -75,24 +79,145 @@ fn server_frames(bytes: &[u8], key: u32) -> Vec<(u16, Vec<u8>)> {
 /// Replay the capture's client chunks in order; after each, read what the server sends until it is quiet. Returns the
 /// server's handshake bytes and everything after it.
 fn replay(port: u16, c: &Capture) -> (Vec<u8>, Vec<u8>) {
+    let (hello, rest, _) = replay_then(port, c, &[]);
+    (hello, rest)
+}
+
+/// Read what the server sends until it is quiet for 400 ms (the world answers at its next tick, 100 ms).
+fn read_quiet(s: &mut TcpStream, into: &mut Vec<u8>) {
+    let until = Instant::now() + Duration::from_secs(10);
+    let mut buf = [0u8; 65536];
+    while Instant::now() < until {
+        match s.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => into.extend_from_slice(&buf[..n]),
+            Err(_) => break,
+        }
+    }
+}
+
+/// [`replay`], then each of `extra` (client frames) in turn: returns the server handshake, the login's answer and what
+/// the extra frames brought.
+fn replay_then(port: u16, c: &Capture, extra: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
     s.set_read_timeout(Some(Duration::from_millis(400))).unwrap();
     let mut received = Vec::new();
     for chunk in c.chunks.iter().filter(|ch| ch.direction == Direction::ClientToServer) {
         s.write_all(&chunk.bytes().unwrap()).unwrap();
-        // Quiet for 400 ms (the world answers a login at its next tick, 100 ms) ends the server's turn.
-        let until = Instant::now() + Duration::from_secs(10);
-        let mut buf = [0u8; 65536];
-        while Instant::now() < until {
-            match s.read(&mut buf) {
-                Ok(0) => break,
-                Ok(n) => received.extend_from_slice(&buf[..n]),
-                Err(_) => break,
+        read_quiet(&mut s, &mut received);
+    }
+    let mut after = Vec::new();
+    for frame in extra {
+        if frame.is_empty() {
+            // An empty frame: wait 5 s for what the world sends on its own (spawned output).
+            let until = Instant::now() + Duration::from_secs(5);
+            let mut buf = [0u8; 65536];
+            while Instant::now() < until {
+                match s.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => after.extend_from_slice(&buf[..n]),
+                    Err(_) => {}
+                }
             }
+            continue;
         }
+        s.write_all(frame).unwrap();
+        read_quiet(&mut s, &mut after);
     }
     let n = u16::from_be_bytes([received[2], received[3]]) as usize;
-    (received[..4 + n].to_vec(), received[4 + n..].to_vec())
+    (received[..4 + n].to_vec(), received[4 + n..].to_vec(), after)
+}
+
+/// The sequence word of the capture's last client frame (the next frame carries its successor).
+fn last_client_sequence(c: &Capture) -> u16 {
+    let client = c.directional_bytes(Direction::ClientToServer).unwrap();
+    let (_, mut t) = decode_interactive_client_handshake(&client).unwrap();
+    let mut last = 0;
+    while t.len() >= 6 {
+        last = u16::from_be_bytes([t[0], t[1]]);
+        let n = u16::from_be_bytes([t[4], t[5]]) as usize;
+        t = &t[(6 + n).min(t.len())..];
+    }
+    last
+}
+
+/// Log in with the login capture, then run a verb and a movement through the protocol crate's encoders: the verb's
+/// output and the mob's step come back (step 3). The capture has no verb or movement after login (the verb-command
+/// captures send none), so this is a behaviour check, not a byte comparison.
+#[test]
+fn verb_and_movement_after_login() {
+    use rustydream_protocol::codec::WireEncode;
+    let cap = capture("official-516.1687-login.json");
+    let key = session_key(&cap);
+    let mut runner = probe();
+    runner.world.clients.key_policy = Some("BigBadE".into());
+    let mut phase_two = runner.world.phase_two_fields();
+    phase_two.authentication_disabled = true;
+    let ping = (0..runner.world.image.procs.len())
+        .find(|&i| runner.world.proc_label(rustydream_image::ProcId(i as u32)).ends_with("probe_ping"))
+        .expect("probe_ping verb") as u16;
+    let net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two) }).unwrap();
+    let port = net.port;
+    runner.world.net = Some(net);
+    let s1 = advance_interactive_sequence(last_client_sequence(&cap));
+    let verb = rustydream_protocol::input::VerbInvocation::omitted(ping).encode_to_vec().unwrap();
+    let s2 = advance_interactive_sequence(s1);
+    let north = rustydream_protocol::input::MovementCommand { index: 1 }.encode_to_vec().unwrap();
+    let frames = vec![encode_encrypted_client_frame(s1, 0x0002, &verb, key).unwrap(), encode_encrypted_client_frame(s2, 0x0002, &north, key).unwrap()];
+    let cap2 = cap.clone();
+    let client = std::thread::spawn(move || replay_then(port, &cap2, &frames));
+    runner.serve(Instant::now() + Duration::from_secs(60), |_| client.is_finished());
+    let (_, _, after) = client.join().unwrap();
+    let got = server_frames(&after, key);
+    eprintln!("after verb: {:?}", got.iter().map(|(k, p)| format!("{k:04x} {}", hex::encode(p))).collect::<Vec<_>>());
+    assert!(got.iter().any(|(k, p)| *k == 0x0027 && p.windows(10).any(|w| w == b"PROBE ping")), "verb output 'PROBE ping' not received");
+    // Login put the mob at (2,2,1); North steps it to (2,3,1). The client has disconnected by now (its mob stays).
+    use rustydream_bvm::Host;
+    let north_turf = runner.world.turf_at(2, 3, 1).unwrap();
+    let start_turf = runner.world.turf_at(2, 2, 1).unwrap();
+    let on = |r: &mut Runner, t| r.world.contents(&rustydream_bvm::Value::Obj(t)).unwrap().len();
+    assert_eq!((on(&mut runner, start_turf), on(&mut runner, north_turf)), (0, 1), "the mob did not step north from (2,2,1) to (2,3,1)");
+}
+
+/// `ui_output_probe.dm` after login: its `output()` (`0x00a7`) and `winset()` (`0x00a8`) payloads are byte-equal to the
+/// headless capture's (the only payloads that capture keeps). Logged in with the login capture's client bytes (the
+/// probe has the same login shape: `authenticate = 0`, a default mob).
+#[test]
+fn ui_output_matches_headless_capture() {
+    let headless: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../captures/headless-ui-output-516.1687/capture.headless.json.txt")).unwrap(),
+    )
+    .unwrap();
+    let want: Vec<(u16, Vec<u8>)> = headless["frames"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| (u16::from_str_radix(f["selector"].as_str().unwrap().trim_start_matches("0x"), 16).unwrap(), hex::decode(f["payload_hex"].as_str().unwrap()).unwrap()))
+        .collect();
+    let cap = capture("official-516.1687-login.json");
+    let key = session_key(&cap);
+    let mut runner = boot_fixture("ui_output_probe.dmb");
+    runner.world.clients.key_policy = Some("BigBadE".into());
+    let mut phase_two = runner.world.phase_two_fields();
+    phase_two.authentication_disabled = true;
+    let net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two) }).unwrap();
+    let port = net.port;
+    runner.world.net = Some(net);
+    let cap2 = cap.clone();
+    let client = std::thread::spawn(move || replay_then(port, &cap2, &[Vec::new()]));
+    runner.serve(Instant::now() + Duration::from_secs(60), |_| client.is_finished());
+    let (_, login, after) = client.join().unwrap();
+    let mut got = server_frames(&login, key);
+    got.extend(server_frames(&after, key));
+    eprintln!("gaps {:?}\nfailures {:?}\nnow {}", runner.world.gaps, runner.failures.iter().map(|f| format!("{f:?}")).collect::<Vec<_>>(), runner.now);
+    for (k, p) in &got {
+        {
+            eprintln!("ours {k:04x} {}", String::from_utf8_lossy(p));
+        }
+    }
+    for (k, p) in &want {
+        assert!(got.iter().any(|(gk, gp)| gk == k && gp == p), "no {k:04x} equal to the capture's {}", String::from_utf8_lossy(p));
+    }
 }
 
 /// Packets of the map step: listed, not compared.
@@ -236,4 +361,33 @@ fn mob_flag_only(theirs: &[u8], ours: &[u8]) -> bool {
     })();
     let Some(core) = core else { return false };
     theirs.iter().zip(ours).enumerate().all(|(i, (a, b))| a == b || (i == core + 12 && (a ^ b) == 0x40))
+}
+
+/// Print a capture decrypted, frame by frame (`NET_DUMP=<capture file name> cargo test ... -- --ignored dump_capture
+/// --nocapture`): the reference for writing a replay comparison.
+#[test]
+#[ignore]
+fn dump_capture() {
+    let name = std::env::var("NET_DUMP").expect("NET_DUMP=<capture file name>");
+    let c = capture(&name);
+    let key = session_key(&c);
+    for ch in &c.chunks {
+        let b = ch.bytes().unwrap();
+        if ch.sequence <= 2 {
+            println!("{} {:?} handshake/phase one ({} bytes)", ch.sequence, ch.direction, b.len());
+            continue;
+        }
+        let mut t = &b[..];
+        while !t.is_empty() {
+            if ch.direction == Direction::ServerToClient {
+                let (k, p, r) = decode_encrypted_server_frame(t, key, 65535).unwrap();
+                println!("{} S {k:04x} {}", ch.sequence, hex::encode(&p));
+                t = r;
+            } else {
+                let (s, k, p, r) = decode_encrypted_client_frame(t, key, 65535).unwrap();
+                println!("{} C {s:04x} {k:04x} {}", ch.sequence, hex::encode(&p));
+                t = r;
+            }
+        }
+    }
 }

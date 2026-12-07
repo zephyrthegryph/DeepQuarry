@@ -1816,6 +1816,7 @@ fn runtime_appearance(
     rustydream_server::RuntimeAppearance {
         id: 0,
         kind,
+        text: None,
         name: appearance.name,
         description: appearance.description,
         icon: appearance.icon,

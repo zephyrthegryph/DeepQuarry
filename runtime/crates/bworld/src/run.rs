@@ -265,8 +265,13 @@ impl Runner {
     /// waits on (`world/Topic` for a query). A call that sleeps or runs past one slice goes on in the queue and gives `None`, as
     /// does one that fails (its failure is recorded like any fiber's).
     pub fn call_now(&mut self, proc: ProcId, src: Value, args: Vec<Value>) -> Option<Value> {
+        self.call_now_as(proc, src, Value::Null, args)
+    }
+
+    /// [`Self::call_now`] with `usr` set: what a client's input runs as (its mob).
+    pub fn call_now_as(&mut self, proc: ProcId, src: Value, usr: Value, args: Vec<Value>) -> Option<Value> {
         self.world.time = self.now;
-        let mut fiber = self.vm.spawn_call(&mut self.world, proc, src, Value::Null, args);
+        let mut fiber = self.vm.spawn_call(&mut self.world, proc, src, usr, args);
         SLICE_STARTED_MS.store(epoch().elapsed().as_millis() as u64 + 1, std::sync::atomic::Ordering::Relaxed);
         let out = self.vm.run(&mut self.world, &mut fiber, SLICE);
         SLICE_STARTED_MS.store(0, std::sync::atomic::Ordering::Relaxed);
@@ -303,6 +308,11 @@ impl Runner {
         let Some(net) = self.world.net.as_ref() else { return };
         for event in net.drain() {
             crate::net::handle_event(self, event);
+        }
+        // A login runs `client/New` and `mob/Login` synchronously (`client.rs`): what they `spawn` waits in the VM's detached
+        // list; it joins the queue here, since no fiber of the queue may run to collect it.
+        for (delay, child) in self.vm.take_detached() {
+            self.enqueue(self.now + delay.max(0.0), child, false);
         }
     }
 

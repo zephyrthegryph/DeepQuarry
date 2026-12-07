@@ -128,8 +128,18 @@ pub fn handle_event(runner: &mut crate::run::Runner, event: RuntimeServerEvent) 
         RuntimeServerEvent::InteractiveDisconnected { connection, .. } => {
             crate::client::logout(runner, connection);
         }
+        RuntimeServerEvent::InvokeVerb { connection, verb_index, arguments } => {
+            crate::client::invoke_verb(runner, connection, verb_index, arguments);
+        }
+        RuntimeServerEvent::Movement { connection, direction } => {
+            crate::client::movement(runner, connection, direction);
+        }
+        RuntimeServerEvent::Topic { connection, topic } => {
+            crate::client::topic(runner, connection, &topic);
+        }
         other => {
-            // Input (verbs, Topic, movement, prompt replies) is step 3: counted, not served.
+            // Prompt and alert replies wait for prompts (`input()`/`alert()` to a client need the interpreter to park a
+            // fiber on a reply): counted, not served.
             runner.world.gap(format!("note: network event not handled yet ({})", event_name(&other)));
             if trace {
                 eprintln!("[net] event not handled yet: {other:?}");

@@ -1831,19 +1831,26 @@ pub(crate) async fn handle_connection(
                 session_key,
             )?)
             .await?;
-        let readiness = read_client_interactive_frame(&mut stream).await?;
-        let (sequence, kind, payload, tail) =
-            decode_client_frame(&readiness, session_key)?;
-        anyhow::ensure!(tail.is_empty(), "trailing resource readiness bytes");
-        let registration = match session.accept_packet(InboundPacket {
-            sequence,
-            kind,
-            payload: &payload,
-        })? {
-            SessionAction::CompleteInitialization { registration } => registration,
-            action => anyhow::bail!("unexpected resource readiness action {action:?}"),
+        // A logged-in client may go straight to active traffic after `0x0018` (the interactive-matrix capture sends a
+        // prompt reply next): its readiness, when it comes, is handled by the active loop.
+        let registration = if login_outbound.is_some() {
+            None
+        } else {
+            let readiness = read_client_interactive_frame(&mut stream).await?;
+            let (sequence, kind, payload, tail) =
+                decode_client_frame(&readiness, session_key)?;
+            anyhow::ensure!(tail.is_empty(), "trailing resource readiness bytes");
+            let registration = match session.accept_packet(InboundPacket {
+                sequence,
+                kind,
+                payload: &payload,
+            })? {
+                SessionAction::CompleteInitialization { registration } => registration,
+                action => anyhow::bail!("unexpected resource readiness action {action:?}"),
+            };
+            tracing::info!(%peer, sequence, ?registration, "client reported resource readiness");
+            registration
         };
-        tracing::info!(%peer, sequence, ?registration, "client reported resource readiness");
         tracing::info!(%peer, "Dream Seeker completed world initialization");
         if defer_initial_resources {
             anyhow::ensure!(
@@ -1960,6 +1967,10 @@ pub(crate) async fn handle_connection(
                 }) => {
                     tracing::info!(%peer, response = %hex_preview(&payload), "received browser control response");
                     awaiting_browser_control = false;
+                }
+                Ok(SessionAction::CompleteInitialization { registration }) => {
+                    tracing::info!(%peer, sequence, ?registration, "client reported resource readiness");
+                    resource_serve = ResourceServeState::new(registration.unwrap_or(0));
                 }
                 Ok(SessionAction::Quit(_)) => {
                     tracing::info!(%peer, sequence, "client requested a clean disconnect");
