@@ -2,6 +2,16 @@
 === animate_then_set
 255 5 7 1
 === end
+=== animated_blend_frames
+1+2: #ff0000 #7f0080 _
+2+3: #7f0080 #ff0000 #7f0080 _
+3+2: #7f0080 #ff0000 #7f0080 _
+mul: #00000080 #0000ff40
+under: #7f0080 #0000ffc0
+same: #7f0080 #7f0080 1
+ins: #ff0000 _
+icon: #ff0000 #7f0080
+=== end
 === appearance_interned
 1 1 1
 0
@@ -30,6 +40,16 @@ less 5 1 1
 === end
 === area_coords_cached
 1,1,1 2,5,1 1,1,1 2,5,1 1,1,1 2,5,1 | 1 1 1
+=== end
+=== area_loop_categories
+turfs T1,T2
+objs o
+mobs m
+movables o,m
+areas in area 0
+area in world 1
+turfs in world 1
+objs in world 1
 === end
 === area_refcount
 fresh 1 datum 1
@@ -311,6 +331,9 @@ value 3
 16 16 #0000ff80 #0000ff80
 4 4 #ff0000
 === end
+=== icon_datum_written_by_own_proc
+0 1 1 0 1
+=== end
 === icon_dir_argument
 0 1 1 0 2
 2 1 1 0
@@ -384,6 +407,12 @@ c 1 b 5
 d 1 b 7 3
 e 1 b 7 3
 f 1 0 
+=== end
+=== image_template_overlays
+1 1 1 1 1 1 b
+b #ff0000
+0 1
+1 1
 === end
 === image_text_first
 1 a 1 b 1 b 0
@@ -950,6 +979,13 @@ bbbbbbbbbb
 === rng_swapped_values
 9 8 6
 === end
+=== s4_enumerated_kinds
+image +0
+matrix +3
+mutable +0
+in held 9 of 9
+typed image loop misses them
+=== end
 === savefile_cd_dir
 / 0
 1
@@ -1134,6 +1170,13 @@ loc,x,y,z,vis_contents,vis_locs,vis_flags,pixloc,type,parent_type,tag,name,desc,
 === end
 === vars_independent
 2 1
+=== end
+=== vars_index_shared
+reads 1/1 2/2 3/3 4/4 5/5 6/6 7/70 8/8
+find 1 1 0
+write 33 3 33
+len 1
+unknown error 1
 === end
 === vars_len_datum
 8

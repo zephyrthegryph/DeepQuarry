@@ -34,10 +34,50 @@ enum Kind {
 
 fn kind_of(f: &Fast) -> Kind {
     match f {
-        Fast::Generic | Fast::CallMethod { .. } | Fast::CallGlob { .. } | Fast::IncLocal { .. } | Fast::AugLocal { .. } | Fast::ListGet | Fast::ListSet => Kind::Leave,
+        // May push a frame (a call, `New()`, an operator proc) or leave by `exec`: the next instruction is a resume point.
+        Fast::Generic
+        | Fast::NewNoArgs
+        | Fast::CallMethod { .. }
+        | Fast::CallGlob { .. }
+        | Fast::IncLocal { .. }
+        | Fast::AugLocal { .. }
+        | Fast::ListGet
+        | Fast::ListSet => Kind::Leave,
         Fast::Jmp(_) | Fast::JmpBack(_) | Fast::Jnz(_) | Fast::Jz(_) | Fast::JmpOr(_) | Fast::JmpAnd(_) | Fast::ForRangeLocal { .. } => Kind::Jump,
         Fast::Ret | Fast::End => Kind::Return,
-        _ => Kind::Straight,
+        // Listed, not a wildcard: a new decoded form must be given its kind here (runtime/docs/aot.md, "Adding an emitter").
+        Fast::Nop
+        | Fast::Line
+        | Fast::SetArg(..)
+        | Fast::GetDot
+        | Fast::SetDot
+        | Fast::GetSrc
+        | Fast::GetGlobal(..)
+        | Fast::SetGlobal(..)
+        | Fast::GetLocal(..)
+        | Fast::GetArg(..)
+        | Fast::SetLocal(..)
+        | Fast::GetLocalField { .. }
+        | Fast::GetArgField { .. }
+        | Fast::GetSrcField { .. }
+        | Fast::GetCacheField { .. }
+        | Fast::SetLocalField { .. }
+        | Fast::SetSrcField { .. }
+        | Fast::SetCacheField { .. }
+        | Fast::PushNum(..)
+        | Fast::Test
+        | Fast::PushNull
+        | Fast::PushStr(..)
+        | Fast::Not
+        | Fast::IsNull
+        | Fast::Pop
+        | Fast::PopN(..)
+        | Fast::Teq
+        | Fast::Tne
+        | Fast::Cmp(..)
+        | Fast::Arith(..)
+        | Fast::IsType
+        | Fast::Check2 => Kind::Straight,
     }
 }
 

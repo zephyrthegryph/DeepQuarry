@@ -658,15 +658,21 @@ impl Vm {
         }
         self.lifetime.reclaims += 1;
         let holder = self.find_holder(fib, v, born);
-        self.rc_epoch = self.rc_epoch.wrapping_add(1).max(1);
-        let e = self.rc_epoch;
-        self.mark_candidate(v, e);
-        let m = match v {
-            Value::Obj(o) => self.rc_marks_obj.get_mut(o.0 as usize),
-            Value::List(l) => self.rc_marks_list.get_mut(l.0 as usize),
-            _ => None,
+        let m = match (v, holder.is_some()) {
+            (Value::Obj(o), _) if (o.0 as usize) < self.rc_marks_obj.len() => &mut self.rc_marks_obj[o.0 as usize],
+            (Value::List(l), _) if (l.0 as usize) < self.rc_marks_list.len() => &mut self.rc_marks_list[l.0 as usize],
+            // Never marked and not held: nothing to record.
+            (_, false) => return true,
+            _ => {
+                // First kept: make its mark (a later batch pass sees a fresh epoch either way).
+                self.mark_candidate(v, 0);
+                match v {
+                    Value::Obj(o) => &mut self.rc_marks_obj[o.0 as usize],
+                    Value::List(l) => &mut self.rc_marks_list[l.0 as usize],
+                    _ => return false,
+                }
+            }
         };
-        let Some(m) = m else { return false };
         match holder {
             Some((k, named)) => {
                 m.state = MARK_FOUND;
@@ -693,6 +699,20 @@ impl Vm {
     /// The innermost frame of `fib` holding `v` (made at clock `born`) and whether a named place of that frame holds it, as
     /// [`Vm::scan_fiber`] finds it for one candidate (the same order and the same early stop).
     fn find_holder(&mut self, fib: &Fiber, v: &Value, born: u64) -> Option<(usize, bool)> {
+        // The value as (is a list, id): one integer compare per place.
+        let want = match v {
+            Value::Obj(o) => (false, o.0),
+            Value::List(l) => (true, l.0),
+            _ => return None,
+        };
+        #[inline(always)]
+        fn is(x: &Value, want: (bool, u32)) -> bool {
+            match x {
+                Value::Obj(o) => !want.0 && o.0 == want.1,
+                Value::List(l) => want.0 && l.0 == want.1,
+                _ => false,
+            }
+        }
         let mut scanned = 0u64;
         let mut end = fib.stack.len();
         let mut k = fib.frames.len();
@@ -701,19 +721,30 @@ impl Vm {
             k -= 1;
             let fr = &fib.frames[k];
             let base = if k == 0 { 0 } else { fr.base.min(end) };
-            let mut found = fib.stack[base..end].iter().any(|x| same_ref(x, v));
-            scanned += (end - base) as u64;
+            let slots = &fib.stack[base..end];
+            let mut found = false;
+            for x in slots {
+                found |= is(x, want);
+            }
             end = base;
-            let named = fr.locals.iter().chain(fr.args.iter()).chain([&fr.src, &fr.usr, &fr.dot, &fr.cache, &fr.cache_key]).any(|x| same_ref(x, v))
-                || matches!((fr.args_list, v), (Some(a), Value::List(l)) if a == *l);
-            scanned += (fr.locals.len() + fr.args.len() + 6) as u64;
+            let mut named = is(&fr.src, want) || is(&fr.usr, want) || is(&fr.dot, want) || is(&fr.cache, want) || is(&fr.cache_key, want);
+            for x in fr.locals.iter() {
+                named |= is(x, want);
+            }
+            for x in fr.args.iter() {
+                named |= is(x, want);
+            }
+            named |= want.0 && fr.args_list.is_some_and(|a| a.0 == want.1);
+            scanned += (slots.len() + fr.locals.len() + fr.args.len() + 6) as u64;
             if named {
                 out = Some((k, true));
                 break;
             }
             found = found
-                || std::iter::once(&fr.eval).chain(fr.cache_saved.iter()).chain(fr.key_saved.iter()).any(|x| same_ref(x, v))
-                || matches!(&fr.mode, RetMode::PushValue(x) if same_ref(x, v));
+                || is(&fr.eval, want)
+                || fr.cache_saved.iter().any(|x| is(x, want))
+                || fr.key_saved.iter().any(|x| is(x, want))
+                || matches!(&fr.mode, RetMode::PushValue(x) if is(x, want));
             if found {
                 out = Some((k, false));
                 break;
@@ -863,7 +894,7 @@ impl Vm {
             }
         }
         self.drop_regex(host, o);
-        if let Some(l) = self.vars_lists.get(&o).copied() {
+        if let Some(l) = if self.vars_lists.is_empty() { None } else { self.vars_lists.get(&o).copied() } {
             if host.lists().get(l).is_none_or(|x| x.vars_of != Some(o)) {
                 self.vars_lists.remove(&o);
             }
