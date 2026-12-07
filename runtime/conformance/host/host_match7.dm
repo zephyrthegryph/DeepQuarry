@@ -221,3 +221,23 @@
     var/image/P = image(O)
     var/mutable_appearance/Q = new(O)
     world.log << "[length(P.overlays)] [length(Q.overlays)]"
+
+// An /icon an object's own proc writes to its icon (the cached field write) is kept as a cache resource too.
+/obj/m7_icon_holder
+    var/dummy = 1
+
+/obj/m7_icon_holder/proc/take(icon/I)
+    icon = I
+
+/mob/m7_mob/proc/take(icon/I)
+    icon = I
+
+/proc/snip_icon_datum_written_by_own_proc()
+    var/icon/I = icon('conf_icon.dmi', "a")
+    var/obj/m7_icon_holder/O = new
+    O.take(I)
+    var/mob/m7_mob/M = new
+    M.take(I)
+    M.icon = I
+    O.icon = I
+    world.log << "[istype(O.icon, /icon)] [isicon(O.icon)] [isfile(O.icon)] [istype(M.icon, /icon)] [isfile(M.icon)]"

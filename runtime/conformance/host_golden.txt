@@ -311,6 +311,9 @@ value 3
 16 16 #0000ff80 #0000ff80
 4 4 #ff0000
 === end
+=== icon_datum_written_by_own_proc
+0 1 1 0 1
+=== end
 === icon_dir_argument
 0 1 1 0 2
 2 1 1 0
