@@ -47,7 +47,7 @@ impl Vm {
             VarRef::DynamicProc(s) | VarRef::DynamicVerb(s) => Ok(CallTarget::Dynamic(*s)),
             VarRef::SetCache(a, b) => {
                 let v = self.read_var(host, fib, a)?;
-                Vm::frame(fib).cache = v;
+                self.set_cache(host, fib, v);
                 self.call_target(host, fib, b)
             }
             _ => Err(Trap::Runtime("a call operand does not name a proc".into())),
@@ -341,7 +341,7 @@ impl Vm {
             }
             return Err(Trap::Runtime(format!("undefined proc: {}", String::from_utf8_lossy(n))));
         };
-        Vm::frame(fib).cache = obj;
+        self.set_cache(host, fib, obj);
         self.dispatch_call(host, fib, CallTarget::Dynamic(id), args)
     }
 
@@ -540,7 +540,8 @@ impl Vm {
             host.new_builtin_args(obj, &args.pos, &args.named).map_err(Trap::Runtime)?;
             args = CallArgs::default();
         }
-        if new_proc.is_none() {
+        // The built-in `New` does something only with arguments (an atom's `loc`, an image's icon, an exception's text).
+        if new_proc.is_none() && !(args.pos.is_empty() && args.named.is_empty()) {
             let all: Vec<Value> = args.pos.iter().cloned().chain(args.named.iter().map(|(_, v)| v.clone())).collect();
             host.call_parent(&Value::Obj(obj), b"New", &all).map_err(Trap::Runtime)?;
         }

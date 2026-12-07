@@ -394,3 +394,69 @@ var/global/datum/lt_saved
     s.lt_sleep_on_self()
     s = null
     world.log << "sleepy dropped"
+
+// Deferred counting (runtime_speed_4): Del() of a dropped object runs before the statement after the drop, wherever the last
+// reference was (a local, an argument, a field, a list item, a return value, a discarded call result).
+/proc/lt_order_take(datum/lt_a/a)
+    var/datum/lt_a/b = a
+    world.log << "took [b.name_]"
+
+/proc/snip_lt_order_arg()
+    lt_order_take(new /datum/lt_a("ordarg"))
+    world.log << "after call"
+
+/proc/snip_lt_order_loop()
+    var/datum/lt_a/x
+    for(var/i in 1 to 3)
+        x = new /datum/lt_a("loop[i]")
+        world.log << "made [i]"
+    x = null
+    world.log << "loop done"
+
+/proc/snip_lt_order_field()
+    var/datum/lt_a/h = new("holder")
+    h.other = new /datum/lt_a("held")
+    world.log << "field set"
+    h.other = null
+    world.log << "field dropped"
+    h = null
+    world.log << "holder dropped"
+
+/proc/lt_order_inner(datum/lt_a/a)
+    world.log << "inner [a.name_]"
+    return a
+
+/proc/snip_lt_order_outer()
+    var/datum/lt_a/x = new("outer")
+    lt_order_inner(x)
+    world.log << "inner returned"
+    lt_order_inner(lt_order_inner(x))
+    world.log << "nested returned"
+    x = null
+    world.log << "outer dropped"
+
+/proc/lt_order_make(n)
+    var/datum/lt_a/made = new(n)
+    return made
+
+/proc/snip_lt_order_return()
+    var/datum/lt_a/x = lt_order_make("kept")
+    world.log << "got [x.name_]"
+    lt_order_make("discarded")
+    world.log << "discarded call"
+    world.log << "inline [lt_order_make("inline").name_]"
+    world.log << "after inline"
+    x = null
+    world.log << "returned dropped"
+
+/proc/snip_lt_order_list()
+    var/list/L = list(new /datum/lt_a("item1"), new /datum/lt_a("item2"))
+    var/datum/lt_a/first = L[1]
+    L.Cut()
+    world.log << "cut, first [first.name_]"
+    first = null
+    world.log << "first dropped"
+    L = list(new /datum/lt_a("item3"))
+    world.log << "list replaced"
+    L = null
+    world.log << "list dropped"
