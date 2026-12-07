@@ -54,6 +54,11 @@ pub struct Runner {
     /// `BWORLD_SAMPLE=<seconds>`: print what the running fiber is doing that often (where a slow boot spends its time).
     sample_every: Option<Duration>,
     last_sample: Instant,
+    /// `BWORLD_LIVE_EVERY=<seconds>`: print the live object and list counts and the lifetime counters that often (real time),
+    /// so a run's object population can be compared with DreamDaemon's (`runtime/tools/bench_tick.py --live`).
+    live_every: Option<Duration>,
+    live_started: Instant,
+    last_live: Instant,
     /// `BVM_FIBER_DUMP=<tick>[,<tick>...]`: when the clock first reaches each tick, print every parked fiber (proc stack, wake-up tick)
     /// and the count of ready ones. Where a run that never finishes is waiting.
     fiber_dumps: Vec<f32>,
@@ -79,7 +84,7 @@ pub struct BootOutcome {
 
 impl Runner {
     pub fn new(vm: Vm, world: World) -> Self {
-        Self { vm, world, queue: BTreeMap::new(), seq: 0, now: 0.0, failures: Vec::new(), fibers_run: 0, slices: 0, main_done: None, sample_every: std::env::var("BWORLD_SAMPLE").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), last_sample: Instant::now(), fiber_dumps: std::env::var("BVM_FIBER_DUMP").map(|s| { let mut v: Vec<f32> = s.split(',').filter_map(|t| t.trim().parse().ok()).collect(); v.sort_by(|a, b| b.total_cmp(a)); v }).unwrap_or_default(), profile_base: None }
+        Self { vm, world, queue: BTreeMap::new(), seq: 0, now: 0.0, failures: Vec::new(), fibers_run: 0, slices: 0, main_done: None, sample_every: std::env::var("BWORLD_SAMPLE").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), last_sample: Instant::now(), live_every: std::env::var("BWORLD_LIVE_EVERY").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), live_started: Instant::now(), last_live: Instant::now(), fiber_dumps: std::env::var("BVM_FIBER_DUMP").map(|s| { let mut v: Vec<f32> = s.split(',').filter_map(|t| t.trim().parse().ok()).collect(); v.sort_by(|a, b| b.total_cmp(a)); v }).unwrap_or_default(), profile_base: None }
     }
 
     fn failure(&self, e: &VmError) -> Failure {
@@ -113,7 +118,7 @@ impl Runner {
 
     /// Queue a call; it runs when `drain` reaches it.
     pub fn call(&mut self, proc: ProcId, src: Value, args: Vec<Value>, main: bool) {
-        let fiber = self.vm.spawn_call(proc, src, Value::Null, args);
+        let fiber = self.vm.spawn_call(&mut self.world, proc, src, Value::Null, args);
         self.enqueue(self.now, fiber, main);
     }
 
@@ -148,6 +153,10 @@ impl Runner {
             SLICE_STARTED_MS.store(0, std::sync::atomic::Ordering::Relaxed);
             if !self.world.profile_marks.is_empty() {
                 self.profile_windows();
+            }
+            if self.live_every.is_some_and(|e| self.last_live.elapsed() >= e) {
+                self.last_live = Instant::now();
+                self.print_live();
             }
             let mut children = fiber.take_spawned();
             children.extend(self.vm.take_detached());
@@ -191,6 +200,37 @@ impl Runner {
                 }
             }
         }
+    }
+
+    /// One `[live]` line: objects that exist (not freed, not deleted), tombstones, lists, and the lifetime counters.
+    pub fn print_live(&mut self) {
+        let mut live = 0usize;
+        let mut tombstones = 0usize;
+        for o in &self.world.objects {
+            if o.freed {
+                continue;
+            }
+            if o.deleted {
+                tombstones += 1;
+            } else {
+                live += 1;
+            }
+        }
+        let lists = self.world.lists.live();
+        let s = &self.vm.lifetime;
+        eprintln!(
+            "[live] t={:.0}s world_time={} objects={live} tombstones={tombstones} lists={lists} freed_objects={} freed_lists={} gc_dels={} deleted={} resurrected={} kept={} reclaims={} underflows={}",
+            self.live_started.elapsed().as_secs_f64(),
+            self.now,
+            s.objects_freed,
+            s.lists_freed,
+            s.gc_dels,
+            s.deleted,
+            s.resurrected,
+            s.kept_by_temporaries,
+            s.reclaims,
+            self.world.lists.rc.underflows
+        );
     }
 
     /// The whole sequence. `log` receives one line per stage.

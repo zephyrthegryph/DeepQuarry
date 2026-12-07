@@ -264,7 +264,7 @@ impl Vm {
                     match a {
                         Value::List(o) => {
                             let src = host.lists().get(*o).cloned().unwrap_or_default();
-                            let dst = host.lists().get_mut(l).unwrap();
+                            let mut dst = host.lists().get_mut(l).unwrap();
                             for (i, it) in src.items.into_iter().enumerate() {
                                 match &src.assoc {
                                     Some(av) if !av[i].is_null() => dst.push_assoc(it, av[i].clone()),
@@ -316,12 +316,7 @@ impl Vm {
                     return Err(Trap::Runtime("list index out of bounds".into()));
                 }
                 if let Some((s, e)) = text::resolve_range(len, start, end) {
-                    let list = host.lists().get_mut(l).unwrap();
-                    list.invalidate();
-                    list.items.drain(s..e);
-                    if let Some(av) = &mut list.assoc {
-                        av.drain(s..e);
-                    }
+                    host.lists().get_mut(l).unwrap().drain(s, e);
                 }
                 Value::Num(1.0)
             }
@@ -372,7 +367,7 @@ impl Vm {
                         other => flat.push(other.clone()),
                     }
                 }
-                let list = host.lists().get_mut(l).unwrap();
+                let mut list = host.lists().get_mut(l).unwrap();
                 for (k, a) in flat.into_iter().enumerate() {
                     list.insert(idx + k, a);
                 }
@@ -383,7 +378,8 @@ impl Vm {
                 if a < 1 || b < 1 || a as usize > len || b as usize > len {
                     return Err(Trap::Runtime("Index out of range in list.Swap()".into()));
                 }
-                let list = host.lists().get_mut(l).unwrap();
+                let mut guard = host.lists().get_mut(l).unwrap();
+                let list = guard.uncounted();
                 list.items.swap(a as usize - 1, b as usize - 1);
                 list.invalidate();
                 if let Some(av) = &mut list.assoc {
@@ -452,8 +448,22 @@ impl Vm {
             let pre = match (op, a.first()) {
                 (0xa7, _) => self.typesof_procs(host, a, &insn.operands)?,
                 // `ref(list)`: lists live in the VM's store, so the host cannot name them (same text as `\ref`).
-                (0x178, Some(Value::Obj(o))) => Some(Value::Num(self.ref_count(host, fib, *o) as f32)),
-                (0x178, Some(Value::List(l))) => Some(Value::Num(self.list_ref_count(host, fib, *l) as f32)),
+                (0x178, Some(v @ (Value::Obj(_) | Value::List(_)))) => {
+                    let n = self.refcount_of(host, fib, v);
+                    // BVM_RC_CHECK=1: compare with a walk of the heap and the running fiber (`Vm::count_refs`), which sees no other
+                    // fiber and no loop snapshot: a difference beyond those is a place that stores without counting.
+                    if std::env::var_os("BVM_RC_CHECK").is_some() {
+                        let walked = match v {
+                            Value::Obj(o) => self.ref_count(host, fib, *o),
+                            Value::List(l) => self.list_ref_count(host, fib, *l),
+                            _ => 0,
+                        };
+                        if walked != n {
+                            eprintln!("[rc-check] refcount({v:?}) counted {n}, walked {walked} at {}", fib.frames.last().map(|f| self.proc_label(f.proc)).unwrap_or_default());
+                        }
+                    }
+                    Some(Value::Num(n as f32))
+                }
                 (0x148, Some(Value::List(l))) => Some(Value::text(&format!("[0x{:x}]", l.0 + 0xf000000))),
                 _ => None,
             };

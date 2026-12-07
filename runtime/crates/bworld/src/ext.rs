@@ -368,9 +368,11 @@ impl Host for VgHost<'_> {
     fn list_set(&self, list: HostValue, values: &[HostValue]) -> Res<()> {
         let vals = values.iter().map(|v| self.to_value(*v)).collect::<Res<Vec<_>>>()?;
         let mut w = self.world.borrow_mut();
-        let l = w.lists.get_mut(rustydream_bvm::ListId(list.raw_bits())).ok_or(HostError::NotAList(list))?;
-        l.items = vals;
-        l.assoc = None;
+        let mut l = w.lists.get_mut(rustydream_bvm::ListId(list.raw_bits())).ok_or(HostError::NotAList(list))?;
+        let mut fresh = rustydream_bvm::DmList::from_items(vals);
+        fresh.alist = l.alist;
+        fresh.vars_of = l.vars_of;
+        l.set_all(fresh);
         Ok(())
     }
     fn list_values(&self, list: HostValue) -> Res<Vec<HostValue>> {
@@ -399,7 +401,8 @@ impl Host for VgHost<'_> {
     fn var_write(&self, obj: HostValue, name: &str, value: HostValue) -> Res<()> {
         if obj.get_type() == HostType::World as u8 {
             let v = self.to_value(value)?;
-            return if self.vm.borrow_mut().global_set(name.as_bytes(), v) {
+            let ok = self.vm.borrow_mut().global_set(&mut **self.world.borrow_mut(), name.as_bytes(), v);
+            return if ok {
                 Ok(())
             } else {
                 Err(herr(format!("couldn't write global {name}: the program has no such global")))

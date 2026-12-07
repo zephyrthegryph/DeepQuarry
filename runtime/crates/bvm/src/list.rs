@@ -230,11 +230,268 @@ impl DmList {
     }
 }
 
+/// Reference counts of the heap (runtime_speed_3, part 1): how many stored places hold each object and each list. A place is a
+/// variable slot of an object, a list item or associated value, a global, a frame's local, argument, `src`, `usr` or `.`, an
+/// iteration's snapshot, a suspended fiber's value stack and the host's own holders (an atom's container, a `world` variable).
+/// Expression temporaries on a running fiber's value stack are not counted: the interpreter's reclaim step
+/// (`Vm::reclaim`) checks the running fiber's stack before it frees anything whose count reached zero.
+#[derive(Debug, Default)]
+pub struct Counts {
+    obj: Vec<u32>,
+    list: Vec<u32>,
+    /// Objects and lists whose count reached zero (or that were made with none) since the last reclaim, while
+    /// [`Counts::collecting`]: the reclaim step's work list.
+    pub zero: Vec<Value>,
+    /// Set by the interpreter when its host frees objects ([`crate::Host::collects`]): only then is [`Counts::zero`] kept.
+    pub collecting: bool,
+    /// Decrements of a count that was already zero: a place stored a handle without counting it (a bug to trace with
+    /// `BVM_RC_TRACE=1`, which prints the first ones).
+    pub underflows: u64,
+}
+
+impl Counts {
+    #[inline(always)]
+    pub fn inc(&mut self, v: &Value) {
+        match v {
+            Value::Obj(o) => self.inc_obj(*o),
+            Value::List(l) => self.inc_list(*l),
+            _ => {}
+        }
+    }
+
+    #[inline(always)]
+    pub fn dec(&mut self, v: &Value) {
+        match v {
+            Value::Obj(o) => self.dec_obj(*o),
+            Value::List(l) => self.dec_list(*l),
+            _ => {}
+        }
+    }
+
+    #[inline]
+    pub fn inc_obj(&mut self, o: crate::ids::ObjId) {
+        let i = o.0 as usize;
+        if i >= self.obj.len() {
+            self.obj.resize(i + 1, 0);
+        }
+        self.obj[i] += 1;
+    }
+
+    #[inline]
+    pub fn inc_list(&mut self, l: ListId) {
+        let i = l.0 as usize;
+        if i >= self.list.len() {
+            self.list.resize(i + 1, 0);
+        }
+        self.list[i] += 1;
+    }
+
+    #[inline]
+    pub fn dec_obj(&mut self, o: crate::ids::ObjId) {
+        match self.obj.get_mut(o.0 as usize) {
+            Some(n) if *n > 0 => {
+                *n -= 1;
+                if *n == 0 && self.collecting {
+                    self.zero.push(Value::Obj(o));
+                }
+            }
+            _ => self.underflow(&Value::Obj(o)),
+        }
+    }
+
+    #[inline]
+    pub fn dec_list(&mut self, l: ListId) {
+        match self.list.get_mut(l.0 as usize) {
+            Some(n) if *n > 0 => {
+                *n -= 1;
+                if *n == 0 && self.collecting {
+                    self.zero.push(Value::List(l));
+                }
+            }
+            _ => self.underflow(&Value::List(l)),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn underflow(&mut self, v: &Value) {
+        self.underflows += 1;
+        if self.underflows <= 20 && std::env::var_os("BVM_RC_TRACE").is_some() {
+            eprintln!("[rc] count underflow on {v:?} (#{}): a place held it without counting it\n{}", self.underflows, std::backtrace::Backtrace::force_capture());
+        }
+    }
+
+    /// The stored places that hold `o`.
+    #[inline]
+    pub fn obj_refs(&self, o: crate::ids::ObjId) -> u32 {
+        self.obj.get(o.0 as usize).copied().unwrap_or(0)
+    }
+
+    #[inline]
+    pub fn list_refs(&self, l: ListId) -> u32 {
+        self.list.get(l.0 as usize).copied().unwrap_or(0)
+    }
+
+    /// A new object or list starts with no count: it is a temporary until something stores it, and the reclaim step frees it
+    /// if nothing does.
+    #[inline]
+    pub fn born(&mut self, v: Value) {
+        match &v {
+            Value::Obj(o) => {
+                if let Some(n) = self.obj.get_mut(o.0 as usize) {
+                    *n = 0;
+                }
+            }
+            Value::List(l) => {
+                if let Some(n) = self.list.get_mut(l.0 as usize) {
+                    *n = 0;
+                }
+            }
+            _ => return,
+        }
+        if self.collecting {
+            self.zero.push(v);
+        }
+    }
+}
+
+/// A list borrowed for editing ([`ListStore::get_mut`]): every edit that adds or removes a value counts it ([`Counts`]). Reads go
+/// through `Deref`; [`ListMut::uncounted`] is the escape for edits that move no value in or out (a swap, a flag).
+pub struct ListMut<'a> {
+    list: &'a mut DmList,
+    rc: &'a mut Counts,
+}
+
+impl std::ops::Deref for ListMut<'_> {
+    type Target = DmList;
+    fn deref(&self) -> &DmList {
+        self.list
+    }
+}
+
+impl ListMut<'_> {
+    /// The list itself, for an edit that neither adds nor removes an object or list value (reorder, flags, index).
+    pub fn uncounted(&mut self) -> &mut DmList {
+        self.list
+    }
+
+    pub fn push(&mut self, v: Value) {
+        self.rc.inc(&v);
+        self.list.push(v);
+    }
+
+    pub fn push_assoc(&mut self, key: Value, value: Value) {
+        self.rc.inc(&key);
+        self.rc.inc(&value);
+        self.list.push_assoc(key, value);
+    }
+
+    /// `L[k] = v` for a non-numeric key.
+    pub fn assoc_set(&mut self, k: Value, v: Value) {
+        match self.list.position(&k) {
+            Some(i) => {
+                self.rc.inc(&v);
+                let old = std::mem::replace(&mut self.list.assoc_mut()[i], v);
+                self.rc.dec(&old);
+            }
+            None => self.push_assoc(k, v),
+        }
+    }
+
+    /// The associated value at position `i` (the key stays).
+    pub fn set_assoc_at(&mut self, i: usize, v: Value) {
+        self.rc.inc(&v);
+        let old = std::mem::replace(&mut self.list.assoc_mut()[i], v);
+        self.rc.dec(&old);
+    }
+
+    pub fn replace_at(&mut self, at: usize, v: Value) {
+        self.rc.inc(&v);
+        let old = self.list.items[at].clone();
+        self.list.replace_at(at, v);
+        self.rc.dec(&old);
+    }
+
+    pub fn insert(&mut self, at: usize, v: Value) {
+        self.rc.inc(&v);
+        self.list.insert(at, v);
+    }
+
+    /// Remove the item at `at` (and its associated value); the item is given back as a temporary.
+    pub fn remove_at(&mut self, at: usize) -> Value {
+        if let Some(a) = &self.list.assoc {
+            let av = a[at].clone();
+            self.rc.dec(&av);
+        }
+        let v = self.list.remove_at(at);
+        self.rc.dec(&v);
+        v
+    }
+
+    pub fn remove_value(&mut self, v: &Value) -> bool {
+        match self.list.position(v) {
+            Some(i) => {
+                self.remove_at(i);
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn truncate(&mut self, n: usize) {
+        if n < self.list.items.len() {
+            for v in &self.list.items[n..] {
+                self.rc.dec(v);
+            }
+            if let Some(a) = &self.list.assoc {
+                for v in &a[n.min(a.len())..] {
+                    self.rc.dec(v);
+                }
+            }
+        }
+        self.list.truncate(n);
+    }
+
+    /// Remove the items `s..e` (and their associated values).
+    pub fn drain(&mut self, s: usize, e: usize) {
+        self.list.invalidate();
+        for v in self.list.items.drain(s..e) {
+            self.rc.dec(&v);
+        }
+        if let Some(a) = &mut self.list.assoc {
+            for v in a.drain(s.min(a.len())..e.min(a.len())) {
+                self.rc.dec(&v);
+            }
+        }
+    }
+
+    /// Replace the whole list (its items and associated values; the flags of `new` come along).
+    pub fn set_all(&mut self, new: DmList) {
+        for v in new.items.iter().chain(new.assoc.iter().flatten()) {
+            self.rc.inc(v);
+        }
+        if let Some(o) = new.vars_of {
+            self.rc.inc_obj(o);
+        }
+        let old = std::mem::replace(self.list, new);
+        for v in old.items.iter().chain(old.assoc.iter().flatten()) {
+            self.rc.dec(v);
+        }
+        if let Some(o) = old.vars_of {
+            self.rc.dec_obj(o);
+        }
+    }
+}
+
 /// Arena of lists. Handles stay valid until [`ListStore::free`].
 #[derive(Debug, Default)]
 pub struct ListStore {
     lists: Vec<Option<DmList>>,
+    /// Reference counts of objects and lists ([`Counts`]).
+    pub rc: Counts,
     free: Vec<u32>,
+    /// Whether each id is on `free` (so giving an id back twice is a lookup, not a search of `free`).
+    in_free: Vec<bool>,
     /// Bumped by every free and mutable borrow.
     gen: u64,
     /// While tracking ([`ListStore::begin_tracking`]): the lists borrowed mutably or freed since, so a cache over the contents of
@@ -255,37 +512,83 @@ impl ListStore {
     pub fn alloc(&mut self, list: DmList) -> ListId {
         // No bump: a new list changes no reference count until it is stored somewhere, and every store bumps (`get_mut`, an
         // object's `obj_mut`, a global write). An id reused after `free` is covered by the bump in `free`.
-        if let Some(i) = self.free.pop() {
+        for v in list.items.iter().chain(list.assoc.iter().flatten()) {
+            self.rc.inc(v);
+        }
+        // A `vars` list holds its object (host corpus `lt_views`).
+        if let Some(o) = list.vars_of {
+            self.rc.inc_obj(o);
+        }
+        let id = if let Some(i) = self.free.pop() {
+            self.in_free[i as usize] = false;
             self.lists[i as usize] = Some(list);
             ListId(i)
         } else {
             self.lists.push(Some(list));
             ListId(self.lists.len() as u32 - 1)
-        }
+        };
+        self.rc.born(Value::List(id));
+        id
     }
 
     pub fn alloc_items(&mut self, items: Vec<Value>) -> ListId {
         self.alloc(DmList::from_items(items))
     }
 
+    /// Free a list now (`del L`, or the reclaim step once nothing holds it): what it held is released.
     pub fn free(&mut self, id: ListId) {
         self.gen += 1;
         self.mark_dirty(id);
         if let Some(slot) = self.lists.get_mut(id.0 as usize) {
-            if slot.take().is_some() {
-                self.free.push(id.0);
+            if let Some(old) = slot.take() {
+                // A list `del` freed while places still hold it keeps its id until they let go ([`ListStore::release_id`]), so
+                // a stale handle never names a later list.
+                if self.rc.list_refs(id) == 0 {
+                    self.push_free(id.0);
+                }
+                for v in old.items.iter().chain(old.assoc.iter().flatten()) {
+                    self.rc.dec(v);
+                }
+                if let Some(o) = old.vars_of {
+                    self.rc.dec_obj(o);
+                }
             }
         }
+    }
+
+    /// The id of a freed list nothing holds any more goes back for reuse (the reclaim step, after `del L`).
+    pub fn release_id(&mut self, id: ListId) {
+        if !self.exists(id) && self.rc.list_refs(id) == 0 {
+            self.push_free(id.0);
+        }
+    }
+
+    fn push_free(&mut self, i: u32) {
+        let at = i as usize;
+        if at >= self.in_free.len() {
+            self.in_free.resize(at + 1, false);
+        }
+        if !self.in_free[at] {
+            self.in_free[at] = true;
+            self.free.push(i);
+        }
+    }
+
+    /// Whether `id` names a list now.
+    pub fn exists(&self, id: ListId) -> bool {
+        self.lists.get(id.0 as usize).is_some_and(|l| l.is_some())
     }
 
     pub fn get(&self, id: ListId) -> Option<&DmList> {
         self.lists.get(id.0 as usize).and_then(|l| l.as_ref())
     }
 
-    pub fn get_mut(&mut self, id: ListId) -> Option<&mut DmList> {
+    /// The list for editing: every edit through the guard counts what it adds and removes ([`ListMut`]).
+    pub fn get_mut(&mut self, id: ListId) -> Option<ListMut<'_>> {
         self.gen += 1;
         self.mark_dirty(id);
-        self.lists.get_mut(id.0 as usize).and_then(|l| l.as_mut())
+        let rc = &mut self.rc;
+        self.lists.get_mut(id.0 as usize).and_then(|l| l.as_mut()).map(|list| ListMut { list, rc })
     }
 
     fn mark_dirty(&mut self, id: ListId) {
@@ -350,7 +653,7 @@ impl ListStore {
 
     /// `L[index] = v`.
     pub fn set_index(&mut self, id: ListId, key: &Value, v: Value) -> Result<(), String> {
-        let l = self.get_mut(id).ok_or("bad list")?;
+        let mut l = self.get_mut(id).ok_or("bad list")?;
         match key {
             k if l.alist => {
                 l.assoc_set(k.clone(), v);

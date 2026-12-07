@@ -48,8 +48,27 @@ times. Not modelled: the game opens each savefile once.
 As `savefile_roundtrip_fresh`.
 
 
-## sp2h_recursion_limit
+## lt_assoc_counts
 
-The recursion limit is 200 frames per thread on both sides (a spawned thread reaches 199 calls below its own frame on both: corpus
-`sp2_recursion_limit_spawned`), but in this world DreamDaemon's main thread stops one call earlier (196 dives under world/New, the driver
-and the snippet; the language corpus's world stops at 197, as bworld does here). The extra frame DreamDaemon counts is not identified.
+`refcount()` of a list key: DreamDaemon also counts the key once more while it has an associated value (its second, keyed
+structure) and while the last list write's key register still names it; bworld counts each list slot once (key, value) and its
+registers do not hold the key after the write. The objects go at the same moment; only the reported number is lower (2 for 3,
+7 for 8). The game's garbage check (`refcount(D) == 2` on a queue item, `lt_gc_pattern`) matches.
+
+## lt_overlays
+
+An object added to `overlays` stays held by the overlays list on bworld until the list or its holder goes; DreamDaemon stores
+an appearance copy and lets the object go when `vis_contents` (its last real holder) is cut. The overlay object goes later
+(with its holder), never earlier.
+
+## lt_refcount_places
+
+`refcount()` in two transient positions: `L[x] = x` reads 3 (DreamDaemon 4: its key register still names `x` after the write)
+and `refcount(src)` in a method called as `x.f()` reads 4 (DreamDaemon 3: bworld also counts the caller's `cache` register
+naming `x` beside the callee's `src`). Every stored place (locals, args, list items, vars, tag, `vars` lists) reads the same.
+
+## lt_views
+
+`contents` is not a live view yet: a list read from `T.contents` does not see an object made on `T` afterwards until
+`T.contents` is read again (it is the same list, refreshed on read), and an object deleted from `T` stays in it until then.
+`vars` lists match (live, the same list, holding their object).

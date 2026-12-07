@@ -329,6 +329,183 @@ f 1 0
 === list_or_xor_assoc
 3 1 2 4 | 2 1 4
 === end
+=== lt_assoc_counts
+key with value 3
+key value nulled 3
+new key null value 4
+plain item 4
+list made assoc 4
+as value 5
+key and value 8
+removed 6
+cut 1
+Del ak
+=== end
+=== lt_atom_loc
+onmap 2
+dropped onmap
+nowhere 1
+Del obj nowhere
+dropped nowhere
+moved off map
+Del obj moved
+Del obj onmap
+cleaned
+=== end
+=== lt_chain
+Del outer
+Del inner
+chain dropped
+Del inlist2
+Del inlist1
+list dropped
+Del asvalue
+Del askey
+assoc dropped
+=== end
+=== lt_cycle
+cycle dropped
+=== end
+=== lt_del_no_parent
+nosuper Del
+y 0
+nosuper Del
+gc no parent
+nosuper Del
+=== end
+=== lt_del_nulls
+Del victim
+after del
+1 1 1 1 1 2 1
+=== end
+=== lt_del_stops_procs
+loop 1
+loop 2
+deleted
+before self del
+returned
+before self del
+returned outer
+=== end
+=== lt_dot
+dot 2
+dot only
+Del dot
+returned
+=== end
+=== lt_gc_pattern
+expect 2
+after cut 1
+Del queued
+end
+=== end
+=== lt_list_drop
+Del first
+len zeroed
+Del second
+removed
+Del third
+replaced
+sleepy dropped
+woke sleepy 2
+Del sleepy
+=== end
+=== lt_local_overwrite
+made
+Del a
+after null
+Del b
+after replace
+Del c
+=== end
+=== lt_overlays
+image 1
+image in overlays 2
+obj in overlays 2
+vis_contents 3
+dropped in vis_contents
+Del obj overlay obj
+vis cut
+Del obj holder
+holder dropped
+=== end
+=== lt_ref_reuse
+Del r1
+locate gone 1
+same ref 1 locate 1
+Del r2
+locate deleted 1
+after del same 1 locate 1
+list same ref 1
+Del r3
+=== end
+=== lt_refcount_places
+local 1
+two locals 2
+in list 2
+key and value 4
+cut 1
+in var 2
+tagged 2
+untagged 1
+arg 2
+src 3
+list 1
+list two locals 2 0
+vars list 2 holder 2
+end 1
+Del rc
+=== end
+=== lt_resurrect
+res Del
+saved null
+dropped again null
+=== end
+=== lt_scope_return
+inner end scoped
+Del scoped
+caller
+=== end
+=== lt_sleeping_local
+sleeper started
+sleeper woke sleeper
+Del sleeper
+=== end
+=== lt_spawn_capture
+spawner nulled
+in spawn spawned
+Del spawned
+=== end
+=== lt_src_holds
+napper dropped
+nap woke napper
+Del napper
+=== end
+=== lt_tag_holds
+tag dropped kept
+Del tagged
+untagged
+=== end
+=== lt_temporary
+Del temp
+after statement
+expr in expr
+Del expr
+Del call
+call from call
+after call
+=== end
+=== lt_views
+vars same 1
+vars live changed
+vars holds changed
+Del changed
+vars dropped
+contents live 1 same 1
+iter viewed
+Del obj viewed
+after del 0
+=== end
 === matrix_copy
 1 2 9 3 4 5
 === end
@@ -594,9 +771,9 @@ y 1 5
  t 2 x
 === end
 === sp2h_recursion_limit
-196 Maximum recursion level reached (perhaps there is an infinite loop)
+197 Maximum recursion level reached (perhaps there is an infinite loop)
 To avoid this safety check, set world.loop_checks=0.
-after 196
+after 197
 === end
 === speed1_builtins_through_a_site
 5,4,/obj/speed1_thing,thing;5,4,/turf,turf;5,4,/obj/speed1_thing,thing;5,4,/obj/speed1_thing,thing;5,4,/turf,turf;5,4,/obj/speed1_thing,thing;

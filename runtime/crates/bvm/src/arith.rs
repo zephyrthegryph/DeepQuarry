@@ -345,7 +345,7 @@ impl Vm {
         if let Value::List(l) = old {
             // `L += x` of one plain value appends it: no item list is built (the common case, one push).
             if binop == OP_ADD && !matches!(rhs, Value::List(_) | Value::Null) {
-                let Some(list) = host.lists().get_mut(l) else { return Err(Trap::Runtime("bad list".into())) };
+                let Some(mut list) = host.lists().get_mut(l) else { return Err(Trap::Runtime("bad list".into())) };
                 list.push(rhs);
                 return Ok(Value::List(l));
             }
@@ -363,14 +363,17 @@ impl Vm {
                 other => vec![(other.clone(), Value::Null)],
             };
             let store = host.lists();
-            let Some(list) = store.get_mut(l) else { return Err(Trap::Runtime("bad list".into())) };
-            let add = |list: &mut crate::list::DmList, k: Value, v: Value| {
+            let Some(mut list) = store.get_mut(l) else { return Err(Trap::Runtime("bad list".into())) };
+            let add = |list: &mut crate::list::ListMut<'_>, k: Value, v: Value| {
+                if v.is_null() { list.push(k) } else { list.push_assoc(k, v) }
+            };
+            let add_plain = |list: &mut crate::list::DmList, k: Value, v: Value| {
                 if v.is_null() { list.push(k) } else { list.push_assoc(k, v) }
             };
             match binop {
                 OP_ADD => {
                     for (k, v) in rhs_items {
-                        add(list, k, v);
+                        add(&mut list, k, v);
                     }
                 }
                 OP_SUB => {
@@ -383,7 +386,7 @@ impl Vm {
                     let before = list.items.clone();
                     for (k, v) in rhs_items {
                         if !before.iter().any(|x| x.dm_eq(&k)) {
-                            add(list, k, v);
+                            add(&mut list, k, v);
                         }
                     }
                 }
@@ -399,14 +402,14 @@ impl Vm {
                     fresh.alist = list.alist;
                     fresh.vars_of = list.vars_of;
                     for (k, v) in keep {
-                        add(&mut fresh, k, v);
+                        add_plain(&mut fresh, k, v);
                     }
-                    *list = fresh;
+                    list.set_all(fresh);
                 }
                 OP_BXOR => {
                     for (k, v) in rhs_items {
                         if !list.remove_value(&k) {
-                            add(list, k, v);
+                            add(&mut list, k, v);
                         }
                     }
                 }

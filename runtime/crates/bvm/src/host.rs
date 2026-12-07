@@ -72,6 +72,35 @@ pub trait Host {
         false
     }
 
+    /// The host frees objects and lists nothing holds (runtime_speed_3, `lifetime.rs`): it counts every place where it keeps a
+    /// value ([`crate::list::Counts`]: variable slots, its own tables, an atom's container). The default host does not, and nothing
+    /// is freed.
+    fn collects(&self) -> bool {
+        false
+    }
+
+    /// May the reclaim step destroy `obj` now that no place holds it? (A real object; never the world or a pseudo-object.)
+    fn collectable(&self, obj: ObjId) -> bool {
+        let _ = obj;
+        false
+    }
+
+    /// Free `obj`: release what its places hold (counts), forget it in the host's tables and give its id to the next object made.
+    fn free_object(&mut self, obj: ObjId) {
+        let _ = obj;
+    }
+
+    /// `obj`'s id is free (destroyed, not yet reused).
+    fn is_free(&self, obj: ObjId) -> bool {
+        let _ = obj;
+        false
+    }
+
+    /// The reclaim step is about to free list `l`: forget it where the host caches it (an atom's `contents` list).
+    fn list_freed(&mut self, l: ListId) {
+        let _ = l;
+    }
+
     /// Objects the host made on its own that the program must now construct: their type's initializer procs and `New()`
     /// (the turfs of a z-level `world.maxz` grew by). The interpreter takes them after a write to a `world` variable.
     fn take_host_created(&mut self) -> Vec<ObjId> {
