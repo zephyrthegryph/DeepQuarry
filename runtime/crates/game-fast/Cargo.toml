@@ -1,0 +1,10 @@
+[package]
+name = "rustydream-game-fast"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Game-specific Rust replacements of DM proc bodies (the replacement table, runtime/docs/replacements.md)"
+
+[dependencies]
+rustydream-image = { path = "../image" }
+rustydream-bvm = { path = "../bvm" }

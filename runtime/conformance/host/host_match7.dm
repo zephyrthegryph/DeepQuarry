@@ -241,3 +241,109 @@
     M.icon = I
     O.icon = I
     world.log << "[istype(O.icon, /icon)] [isicon(O.icon)] [isfile(O.icon)] [istype(M.icon, /icon)] [isfile(M.icon)]"
+
+// Blend with an animated icon: the state grows to the other's frames (its own first frame repeated), each frame blended with
+// the other's same frame; GetPixel of a frame past the last is null.
+/proc/m7_p(icon/I, f)
+    return "[I.GetPixel(1, 1, "", null, f) || "_"]"
+
+/proc/m7_anim(list/states)
+    var/icon/anim = new
+    for(var/i in 1 to length(states))
+        anim.Insert(icon('conf_icon.dmi', states[i]), "s", SOUTH, i, 0, i)
+    return icon(anim, "s", SOUTH)
+
+/proc/snip_animated_blend_frames()
+    var/icon/flat = icon('conf_icon.dmi', "a")
+    flat.Blend(m7_anim(list("a", "b")), ICON_OVERLAY, 1, 1)
+    world.log << "1+2: [m7_p(flat, 1)] [m7_p(flat, 2)] [m7_p(flat, 3)]"
+    var/icon/two = m7_anim(list("a", "b"))
+    two.Blend(m7_anim(list("b", "a", "b")), ICON_OVERLAY, 1, 1)
+    world.log << "2+3: [m7_p(two, 1)] [m7_p(two, 2)] [m7_p(two, 3)] [m7_p(two, 4)]"
+    var/icon/three = m7_anim(list("a", "b", "a"))
+    three.Blend(m7_anim(list("b", "a")), ICON_OVERLAY, 1, 1)
+    world.log << "3+2: [m7_p(three, 1)] [m7_p(three, 2)] [m7_p(three, 3)] [m7_p(three, 4)]"
+    var/icon/m = icon('conf_icon.dmi', "b")
+    m.Blend(m7_anim(list("a", "b")), ICON_MULTIPLY)
+    world.log << "mul: [m7_p(m, 1)] [m7_p(m, 2)]"
+    var/icon/u = icon('conf_icon.dmi', "b")
+    u.Blend(m7_anim(list("a", "b")), ICON_UNDERLAY)
+    world.log << "under: [m7_p(u, 1)] [m7_p(u, 2)]"
+    var/icon/s = icon('conf_icon.dmi', "a")
+    s.Blend(m7_anim(list("b", "b")), ICON_OVERLAY, 1, 1)
+    world.log << "same: [m7_p(s, 1)] [m7_p(s, 2)] [length(icon_states(s))]"
+    var/icon/F = new
+    F.Insert(flat, "", SOUTH, 1, 0)
+    world.log << "ins: [m7_p(F, 1)] [m7_p(F, 2)]"
+    var/icon/G = icon(flat, "", SOUTH)
+    world.log << "icon: [m7_p(G, 1)] [m7_p(G, 2)]"
+
+// icon ops on an animated icon apply to every frame; icon(I, null, null, frame) keeps that frame alone.
+/icon/proc/m7_tone(tone)
+    MapColors(0.3,0.3,0.3, 0.59,0.59,0.59, 0.11,0.11,0.11, 0,0,0)
+    var/list/TONE = rgb2num(tone)
+    var/gray = round(TONE[1]*0.3 + TONE[2]*0.59 + TONE[3]*0.11, 1)
+    var/icon/upper = (255-gray) ? new(src) : null
+    MapColors(255/gray,0,0, 0,255/gray,0, 0,0,255/gray, 0,0,0)
+    Blend(tone, ICON_MULTIPLY)
+    upper.Blend(rgb(gray,gray,gray), ICON_SUBTRACT)
+    upper.MapColors((255-TONE[1])/(255-gray),0,0,0, 0,(255-TONE[2])/(255-gray),0,0, 0,0,(255-TONE[3])/(255-gray),0, 0,0,0,0, 0,0,0,1)
+    Blend(upper, ICON_ADD)
+
+/proc/snip_animated_icon_ops()
+    var/icon/I = m7_anim(list("a", "b"))
+    var/icon/C = new(I)
+    world.log << "copy: [m7_p(C, 1)] [m7_p(C, 2)] [m7_p(C, 3)]"
+    var/icon/M = icon('conf_icon.dmi', "b")
+    M.Blend("#ffffff", ICON_SUBTRACT)
+    var/icon/D = new(I)
+    D.Blend(M, ICON_ADD)
+    world.log << "mask: [m7_p(D, 1)] [m7_p(D, 2)] [m7_p(D, 3)]"
+    var/icon/T = new(D)
+    T.m7_tone("#40c0ff")
+    world.log << "tone: [m7_p(T, 1)] [m7_p(T, 2)] [m7_p(T, 3)]"
+    var/icon/S = new(I)
+    S.SetIntensity(0.5)
+    S.MapColors(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,0.5, 0,0,0,0)
+    world.log << "map: [m7_p(S, 1)] [m7_p(S, 2)]"
+    var/icon/X = icon(I, "", SOUTH)
+    var/icon/Y = icon(I)
+    world.log << "icon(): [m7_p(X, 2)] [m7_p(Y, 2)] [m7_p(icon(I, null, null, 2), 1)] [m7_p(icon(I, null, null, 2), 2)]"
+
+// An animated /icon stored as an object's icon keeps its frames.
+/proc/snip_animated_icon_resource()
+    var/icon/I = m7_anim(list("a", "b"))
+    var/obj/O = new
+    O.icon = I
+    var/icon/R = icon(O.icon)
+    world.log << "res: [m7_p(R, 1)] [m7_p(R, 2)] [m7_p(R, 3)] [length(icon_states(R))]"
+    var/icon/F = getFlat_m7(I)
+    world.log << "flat: [m7_p(F, 1)] [m7_p(F, 2)]"
+    O.icon = F
+    var/icon/R2 = icon(O.icon)
+    world.log << "res2: [m7_p(R2, 1)] [m7_p(R2, 2)] [m7_p(R2, 3)]"
+
+/proc/getFlat_m7(icon/I)
+    var/icon/flat = icon('conf_icon.dmi', "a")
+    flat.Blend(I, ICON_OVERLAY, 1, 1)
+    var/icon/cleaned = new /icon()
+    cleaned.Insert(flat, "", SOUTH, 1, 0)
+    return icon(flat, "", SOUTH)
+
+// An atom's overlays hold appearances, not the images added: an equal image removes one (`-=`, Remove()), a copy of the list
+// compares equal item by item, `in` and Find() with the image itself do not find it. (Known difference: bworld keeps the image.)
+/proc/snip_overlays_appearance_values()
+    var/obj/O = new
+    O.overlays += image('conf_icon.dmi', "a")
+    O.overlays += image('conf_icon.dmi', "b")
+    var/list/before = O.overlays.Copy()
+    O.overlays.Cut()
+    O.overlays += image('conf_icon.dmi', "a")
+    var/image/B = image('conf_icon.dmi', "b")
+    O.overlays += B
+    world.log << "[length(O.overlays ^ before)] [length(before)] [O.overlays[1] == before[1]] [before[1] in O.overlays] [B in O.overlays]"
+    O.overlays -= image('conf_icon.dmi', "a")
+    world.log << "[length(O.overlays)] [O.overlays.Find(B)]"
+    O.overlays.Add(image('conf_icon.dmi', "a"))
+    O.overlays.Remove(image('conf_icon.dmi', "a"))
+    world.log << "[length(O.overlays)]"

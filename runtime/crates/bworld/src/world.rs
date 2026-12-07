@@ -198,6 +198,8 @@ pub struct World {
     pub(crate) savefiles: Vec<crate::files::Savefile>,
     /// The sqlite state of `/database` and `/database/query` objects, by object index (`database.rs`).
     pub(crate) databases: rustydream_bvm::fxhash::FxHashMap<u32, crate::database::DbObj>,
+    /// The listener `world.OpenPort` (or `BWORLD_PORT`) opened, and the queue its I/O threads fill (`net.rs`).
+    pub net: Option<crate::net::Net>,
     pub(crate) icons: Vec<crate::files::IconData>,
     /// The full-sheet icon of each compiled resource read so far (`icon('x.dmi', ...)` filters a copy).
     pub(crate) icon_cache: std::collections::HashMap<u32, crate::files::IconData>,
@@ -229,6 +231,8 @@ pub struct World {
     /// `BVM_PROFILE` is set: system init lines are recorded in `profile_marks` for the runner's per-system profile windows.
     pub profile_windows: bool,
     pub profile_marks: Vec<String>,
+    /// `BWORLD_STATE_DIGEST=<dir>`: the state digest (`digest.rs`): creation indices, pending digests, the deterministic clock.
+    pub digest: Option<Box<crate::digest::DigestPlan>>,
 }
 
 /// Types that classify objects (`ismob`, `isturf`, ...).
@@ -330,6 +334,7 @@ impl World {
             turfs_replaced: 0,
             savefiles: Vec::new(),
             databases: Default::default(),
+            net: None,
             icons: Vec::new(),
             icon_cache: Default::default(),
             icon_sheets: Default::default(),
@@ -344,6 +349,7 @@ impl World {
             default_tag: Vec::new(),
             profile_windows: std::env::var_os("BVM_PROFILE").is_some(),
             profile_marks: Vec::new(),
+            digest: crate::digest::DigestPlan::from_env().map(Box::new),
             sight: Default::default(),
             rsc: None,
             image,
@@ -459,6 +465,9 @@ impl World {
             }
         };
         self.lists.rc.born(Value::Obj(id));
+        if let Some(d) = self.digest.as_mut() {
+            d.note_created(id);
+        }
         if self.defaults_hold_handles(ty) {
             let base = self.objects[id.0 as usize].base.clone();
             for v in base.iter() {
@@ -895,6 +904,10 @@ pub struct Walk {
 impl World {
     /// `world.tick_usage`: percent of `tick_lag` of real time spent since the current tick began.
     pub fn tick_usage(&self) -> f32 {
+        // A digest run's clock is deterministic (`digest.rs`): no real time leaks into the program.
+        if self.digest.is_some() {
+            return 0.0;
+        }
         let lag_ms = if self.image.world.tick_lag_ms == 0 { 100.0 } else { self.image.world.tick_lag_ms as f64 };
         (self.tick_started.elapsed().as_secs_f64() * 1000.0 / lag_ms * 100.0) as f32
     }

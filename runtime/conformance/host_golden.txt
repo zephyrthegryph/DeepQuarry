@@ -2,6 +2,28 @@
 === animate_then_set
 255 5 7 1
 === end
+=== animated_blend_frames
+1+2: #ff0000 #7f0080 _
+2+3: #7f0080 #ff0000 #7f0080 _
+3+2: #7f0080 #ff0000 #7f0080 _
+mul: #00000080 #0000ff40
+under: #7f0080 #0000ffc0
+same: #7f0080 #7f0080 1
+ins: #ff0000 _
+icon: #ff0000 #7f0080
+=== end
+=== animated_icon_ops
+copy: #ff0000 #0000ff80 _
+mask: #ff000080 #0000ff40 _
+tone: #1f5c7a80 #0b212c40 _
+map: #80000080 #00008040
+icon(): #0000ff80 #0000ff80 #0000ff80 _
+=== end
+=== animated_icon_resource
+res: #ff0000 #0000ff80 _ 1
+flat: #ff0000 #7f0080
+res2: #ff0000 #7f0080 _
+=== end
 === appearance_interned
 1 1 1
 0
@@ -847,6 +869,11 @@ done
 === overlay_text_state
 a:0:-1 b:1:-1
 a 1
+=== end
+=== overlays_appearance_values
+0 2 1 1 0
+1 0
+1
 === end
 === proc_path_hidden
    Match 1 0 0

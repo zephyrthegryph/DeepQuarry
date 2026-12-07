@@ -4465,12 +4465,17 @@ dependencies = [
 name = "rustydream-bworld"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "rusqlite",
  "rustydream-bvm",
+ "rustydream-game-fast",
  "rustydream-image",
  "rustydream-natives-rustg",
  "rustydream-natives-verdigris",
+ "rustydream-protocol",
  "rustydream-resources",
+ "rustydream-server",
+ "tokio",
  "vg-host",
 ]
 
@@ -4561,6 +4566,14 @@ dependencies = [
  "thiserror 2.0.20",
  "toml 0.8.23",
  "xxhash-rust",
+]
+
+[[package]]
+name = "rustydream-game-fast"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-image",
 ]
 
 [[package]]

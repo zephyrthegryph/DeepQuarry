@@ -263,9 +263,22 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
     world.rsc_path = Some(std::env::var_os("BWORLD_RSC").map(std::path::PathBuf::from).unwrap_or_else(|| opts.input.with_extension("rsc")));
     world.params = opts.world_params.as_deref().map(parse_world_params).unwrap_or_default();
     let t = Instant::now();
-    let vm = rustydream_bvm::Vm::new(image.clone());
+    let mut vm = rustydream_bvm::Vm::new(image.clone());
     stage("interpreter", t, "string index and global table built");
+    let t = Instant::now();
+    let replaced = vm.install_replacements(rustydream_game_fast::REPLACEMENTS, rustydream_game_fast::LOCK);
+    for line in replaced.stale.iter().chain(replaced.refused.iter()) {
+        eprintln!("[boot-image] {line}");
+    }
+    stage("replacements", t, &replaced.summary());
     let mut runner = Runner::new(vm, world);
+    // `BWORLD_PORT=<port>`: DreamDaemon's port argument, opened before world/New (`net.rs`; 0 is any free port, 1337 is refused).
+    if let Ok(port) = std::env::var("BWORLD_PORT") {
+        let Ok(port) = port.trim().parse::<u16>() else { return Err(format!("BWORLD_PORT {port:?} is not a port number")) };
+        if crate::net::open_port(&mut runner.world, &rustydream_bvm::Value::Num(f32::from(port))) == 0.0 {
+            return Err(format!("BWORLD_PORT {port}: the port could not be opened"));
+        }
+    }
     // Every run is capped (user order 2026-12-06): no explicit cap means DEFAULT_CAP_SECONDS. The deadline is checked between slices;
     // a guard thread ends the process if one slice never comes back (a host call or nested call that does not return).
     let cap = opts.stage_timeout_seconds.unwrap_or(DEFAULT_CAP_SECONDS).min(DEFAULT_CAP_SECONDS);
@@ -309,6 +322,14 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
     let outcome = runner.boot(timeout, opts.max_tick, opts.exit_after_ready, |line| eprintln!("[boot-image] {line}"));
     if outcome.timed_out {
         eprintln!("[boot-image] CUT: the run reached its {cap} s cap at tick {}", outcome.ticks);
+    }
+    // A world with an open port keeps serving after its queue empties, in real time, until the cap.
+    if !outcome.timed_out && runner.world.net.is_some() {
+        let deadline = total + Duration::from_secs(cap);
+        let address = runner.world.net.as_ref().map(|n| n.address.to_string()).unwrap_or_default();
+        eprintln!("[net] serving on {address} until the {cap} s cap");
+        let ticks = runner.serve(deadline, |_| false);
+        eprintln!("[net] served {ticks} ticks; the clock reads {}", runner.now);
     }
     runner.dump_stack_window("zz-end");
     let mut map_failed = 0;
@@ -372,6 +393,15 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
             ic[0], ic[1], ic[2], ic[3], ic[4], ic[5], runner.vm.counters.field_ic_evictions
         );
         eprintln!("[boot-image] object storage: {}", runner.world.storage_report());
+        // The replacement table's rows (`runtime/docs/replacements.md`): calls, time (BVM_PROFILE=1), pure verifies.
+        let fallbacks = runner.vm.replacement_fallbacks();
+        for (name, proc, calls, ns, verified) in runner.vm.replacement_profile() {
+            let fell = fallbacks.iter().find(|f| f.0 == name).map_or(0, |f| f.1);
+            eprintln!("[boot-image] replacement {name} ({proc}): {calls} calls, {fell} fell through to the DM, {:.1} ms (BVM_PROFILE), {verified} verified", ns as f64 / 1e6);
+        }
+        if runner.vm.replacement_verify_failures() > 0 {
+            eprintln!("[boot-image] replacement verify FAILED {} times (`[replace-verify]` lines)", runner.vm.replacement_verify_failures());
+        }
     }
     eprintln!("[boot-image] interpreter: opcodes not implemented (count):");
     for (op, name, n) in runner.unimplemented_opcodes().iter().take(30) {

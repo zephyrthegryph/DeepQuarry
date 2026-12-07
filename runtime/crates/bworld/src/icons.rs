@@ -103,6 +103,29 @@ impl World {
         }
     }
 
+    /// `icon(file, state, dir, frame)`: icon `i` keeps only frame `frame` (1-based) of each state, as a one-frame state; a state
+    /// with fewer frames is dropped (host corpus `animated_icon_ops`: `icon(I, null, null, 2)` is I's second frame alone).
+    pub(crate) fn icon_pick_frame(&mut self, i: usize, frame: u32) -> Result<(), String> {
+        let f = frame.saturating_sub(1);
+        self.icon_pixels(i)?;
+        let icon = &mut self.icons[i];
+        let px = icon.pixels.take().unwrap_or_default();
+        let (mut states, mut pixels) = (Vec::new(), Vec::new());
+        for (mut st, frames) in std::mem::take(&mut icon.states).into_iter().zip(px) {
+            if f >= st.frames.max(1) {
+                continue;
+            }
+            let dirs = st.directions.max(1);
+            pixels.push((0..dirs).filter_map(|d| frames.get((f * dirs + d) as usize).cloned()).collect());
+            st.frames = 1;
+            st.sheet = None;
+            states.push(st);
+        }
+        icon.states = states;
+        icon.pixels = Some(pixels);
+        Ok(())
+    }
+
     /// `icon(file, state, dir)`: icon `i` keeps only direction `dir` of each state; a state without that direction is dropped
     /// (`icon(f, s, NORTH)` of a one-direction state has no states: test `icon_state_directions_match_the_icon`).
     pub(crate) fn icon_pick_dir(&mut self, i: usize, dir: i32) -> Result<(), String> {
@@ -199,18 +222,32 @@ impl World {
             Value::Obj(_) => {
                 let j = self.icon_index(&other)?;
                 self.icon_pixels(j)?;
-                let h = self.icons[i].height as i32;
                 let mut out = self.icons[i].pixels.clone().unwrap_or_default();
                 for (si, frames) in out.iter_mut().enumerate() {
-                    let st = self.icons[i].states[si].clone();
+                    let mut st = self.icons[i].states[si].clone();
                     // The other icon's state of the same name, else its first.
                     let sj = self.icons[j].states.iter().position(|s| s.name == st.name).unwrap_or(0);
+                    // An animated other icon makes this state as long as it: the frames past this state's own repeat its first
+                    // (host corpus `animated_blend_frames`: getFlatIcon of an animated state with a still overlay).
+                    let src_frames = self.icons[j].states.get(sj).map_or(1, |s| s.frames);
+                    let dirs = st.directions.max(1);
+                    if src_frames > st.frames && !frames.is_empty() {
+                        for _ in st.frames..src_frames {
+                            for d in 0..dirs {
+                                let first = frames[d.min(frames.len() as u32 - 1) as usize].clone();
+                                frames.push(first);
+                            }
+                        }
+                        st.frames = src_frames;
+                        self.icons[i].states[si].frames = src_frames;
+                    }
                     for (k, f) in frames.iter_mut().enumerate() {
                         let k = k as u32;
-                        let (fd, ff) = (k % st.directions.max(1), k / st.directions.max(1));
+                        let (fd, ff) = (k % dirs, k / dirs);
                         if let Some(src) = self.icon_frame(j, sj, DIR_ORDER[fd as usize], ff + 1) {
-                            // x, y are 1-based from the bottom-left corner.
-                            let top = h - (y - 1) - src.height() as i32;
+                            // x, y are 1-based from the bottom-left corner of this frame (an icon built by Insert reads 0 high
+                            // while its frames have their own size).
+                            let top = f.height() as i32 - (y - 1) - src.height() as i32;
                             f.blend(src, x - 1, top, mode);
                         }
                     }
@@ -678,6 +715,10 @@ impl World {
             },
             None => 0,
         };
+        // A frame past the state's last reads null (host corpus `animated_blend_frames`).
+        if self.icons[i].states.get(si).is_some_and(|st| frame > st.frames.max(1)) {
+            return Ok(Value::Null);
+        }
         let Some(img) = self.icon_frame(i, si, dir, frame) else { return Ok(Value::Null) };
         if x < 1 || y < 1 || x as u32 > img.width() || y as u32 > img.height() {
             return Ok(Value::Null);

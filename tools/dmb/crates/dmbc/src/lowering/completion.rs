@@ -12,6 +12,11 @@ pub struct CompletedLoweringBatch<T, E> {
     /// Source ordered separately: callers report all lowering diagnostics first,
     /// then the first completion error at its original pipeline stage.
     pub completion_errors: Vec<(BodyOccurrence, E)>,
+    /// Units kept from the last request by position (`symbolic_carry.rs`), not completed again.
+    pub kept: usize,
+    /// `DMB_LOWERING_VERIFY=1` with kept units: every position was completed, and these are the units that would have been
+    /// kept and the positions that would have been completed (dirty: not compared), for the caller to compare by position.
+    pub verify_kept: Option<(Vec<CompletedUnit<T>>, Vec<usize>)>,
 }
 impl<T, E> Default for CompletedLoweringBatch<T, E> {
     fn default() -> Self {
@@ -19,6 +24,8 @@ impl<T, E> Default for CompletedLoweringBatch<T, E> {
             units: Vec::new(),
             diagnostics: Vec::new(),
             completion_errors: Vec::new(),
+            kept: 0,
+            verify_kept: None,
         }
     }
 }
@@ -72,7 +79,7 @@ pub fn lower_frontend_completed_on_execution<
     'frontend,
     R: Resolver,
     P: AbiPolicy,
-    T: Send,
+    T: Send + 'static,
     E: Send,
 >(
     frontend: &'frontend ColdFrontend,
@@ -101,7 +108,7 @@ pub fn lower_frontend_completed_input_on_execution<
     'frontend,
     R: Resolver,
     P: AbiPolicy,
-    T: Send,
+    T: Send + 'static,
     E: Send,
 >(
     frontend: &'frontend ColdFrontend,
@@ -168,6 +175,20 @@ pub fn lower_frontend_completed_input_on_execution<
         })
         .and_then(|memo| memo.symbolic.as_ref()?.begin_carry(prepared.map_or(0, |roster| roster.len())));
     let carrying = carry.as_ref().is_some_and(|carry| carry.carries());
+    // Kept units (`symbolic_carry.rs`): the request's basis, and the last request's completed units when it is theirs.
+    let kept_timer = dm_profile::detail_timer("lowering.kept_units");
+    let basis = match (carry.as_ref(), local_inputs.as_ref(), memo) {
+        (Some(carry), Some(roster), Some(memo)) if execution.keeps_units => Some(
+            symbolic_input::UnitsBasis::of(carry.generation(), memo.facts_policy, roster, frontend),
+        ),
+        _ => None,
+    };
+    let held: Option<(Vec<CompletedUnit<T>>, Vec<symbolic_input::UnitCert>)> =
+        match (carry.as_ref(), basis.as_ref(), memo.and_then(|memo| memo.symbolic.as_ref())) {
+            (Some(carry), Some(basis), Some(store)) if carrying => store.take_held_units::<T>(carry, basis),
+            _ => None,
+        };
+    drop(kept_timer);
     // Retention prunes the receipt groups of dropped units; a carried roster dropped only its few dirty units' receipts,
     // whose weak handles go with their bucket's next use or the next request that does not carry.
     let retain_timer = dm_profile::detail_timer("lowering.retain_current");
@@ -300,8 +321,42 @@ pub fn lower_frontend_completed_input_on_execution<
         })
     };
     drop(bodies_timer);
+    // With kept units only the positions whose certificate differs are completed; the rest keep their unit in place. The
+    // verify flag completes every position and hands the kept units back for comparison.
+    let dirty_timer = dm_profile::detail_timer("lowering.kept_units.dirty");
+    let verify_kept = carry.as_ref().is_some_and(|carry| carry.verifies());
+    let dirty: Option<Vec<usize>> = held.as_ref().map(|(_, certs)| {
+        let carry = carry.as_ref().expect("kept units only with a carry");
+        (0..bodies.len())
+            .filter(|position| {
+                let (_, row) = bodies.at(*position);
+                !row.is_some_and(|row| {
+                    certs[*position].holds(row) && carry.carries_row(*position, row.source().identity)
+                })
+            })
+            .collect()
+    });
+    // Verify completes every position; the dirty ones are not compared (their kept unit is the stale one by design).
+    let (positions, verify_dirty) = if verify_kept { (None, dirty) } else { (dirty, None) };
+    drop(dirty_timer);
+    let count = positions.as_ref().map_or(bodies.len(), Vec::len);
+    let position_at = |index: usize| positions.as_ref().map_or(index, |positions| positions[index]);
+    if let (Some(positions), Some(carry)) = (positions.as_ref(), carry.as_ref()) {
+        let kept = bodies.len() - positions.len();
+        carry.count_kept(kept);
+        if let Some(memo) = memo {
+            memo.counts
+                .resident_hits
+                .fetch_add(kept as u64, std::sync::atomic::Ordering::Relaxed);
+        }
+        crate::daemon_eprintln!(
+            "native lowering kept units: {kept} of {} kept, {} completed",
+            bodies.len(),
+            positions.len()
+        );
+    }
     let _loop_timer = dm_profile::detail_timer("lowering.admission_loop_and_aggregate");
-    let mut outcomes: Vec<_> = (0..bodies.len()).map(|_| None).collect();
+    let mut outcomes: Vec<_> = (0..count).map(|_| None).collect();
     // Bound live miss preparation to one worker-sized window. Cold requests
     // must not retain every parsed body and proof ledger before producing code.
     let window_size = chunk.saturating_mul(executor.workers().max(1)).max(1);
@@ -310,9 +365,9 @@ pub fn lower_frontend_completed_input_on_execution<
     let mut last_completed = 0usize;
     let mut admission_elapsed = std::time::Duration::ZERO;
     let mut lowering_elapsed = std::time::Duration::ZERO;
-    for start in (0..bodies.len()).step_by(window_size) {
-        let end = start.saturating_add(window_size).min(bodies.len());
-        let window: Vec<_> = (start..end).map(|position| bodies.at(position)).collect();
+    for start in (0..count).step_by(window_size) {
+        let end = start.saturating_add(window_size).min(count);
+        let window: Vec<_> = (start..end).map(|index| bodies.at(position_at(index))).collect();
         // Current admission remains exhaustive. Only declined candidates enter the
         // cold lowering queue; neither phase creates another cache or model.
         let indexed: Vec<_> = window.iter().enumerate().collect();
@@ -332,7 +387,7 @@ pub fn lower_frontend_completed_input_on_execution<
                 *prepared_body,
                 memo,
             ) {
-                let position = start + *local_position;
+                let position = position_at(start + *local_position);
                 if let Some(input) = store.carried_unit(
                     carry,
                     roster,
@@ -384,7 +439,7 @@ pub fn lower_frontend_completed_input_on_execution<
                             memo.counts
                                 .local_hits
                                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            return Ok((Some(consume(start + *local_position, Ok(input))), None));
+                            return Ok((Some(consume(position_at(start + *local_position), Ok(input))), None));
                         }
                     }
                 }
@@ -415,7 +470,7 @@ pub fn lower_frontend_completed_input_on_execution<
             }
             keyed.map(|attempt| match attempt {
                 memo::Admission::Admitted(input) => {
-                    (Some(consume(start + *local_position, Ok(input))), None)
+                    (Some(consume(position_at(start + *local_position), Ok(input))), None)
                 }
                 pending @ memo::Admission::NeedsLowering(_) => (None, Some(pending)),
             })
@@ -424,25 +479,27 @@ pub fn lower_frontend_completed_input_on_execution<
         if let Some(started) = admission_started {
             admission_elapsed += started.elapsed();
         }
+        // `index` counts the positions this request completes; `position_at(index)` is the roster position.
         for (local_position, input) in admitted.into_iter().enumerate() {
-            let position = start + local_position;
+            let index = start + local_position;
             match input {
-                Some(Ok((Some(completed), None))) => outcomes[position] = Some(completed),
+                Some(Ok((Some(completed), None))) => outcomes[index] = Some(completed),
                 Some(Ok((None, Some(attempt)))) => {
-                    pending.push((position, std::sync::Mutex::new(Some(attempt))))
+                    pending.push((index, std::sync::Mutex::new(Some(attempt))))
                 }
-                Some(Err(errors)) => outcomes[position] = Some(Err(errors)),
+                Some(Err(errors)) => outcomes[index] = Some(Err(errors)),
                 None | Some(Ok(_)) => {
-                    outcomes[position] = Some(Err(internal(
-                        bodies.at(position).0,
+                    outcomes[index] = Some(Err(internal(
+                        bodies.at(position_at(index)).0,
                         "procedure admission worker panicked".into(),
                     )))
                 }
             }
         }
         let lowering_started = progress_started.map(|_| std::time::Instant::now());
-        let produced = memo::map_stage(executor, &pending, chunk, &|(position, slot)| {
+        let produced = memo::map_stage(executor, &pending, chunk, &|(index, slot)| {
             let _profile = dm_profile::stage("cold.procedure_lowering");
+            let position = &position_at(*index);
             let attempt = slot
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
@@ -463,10 +520,10 @@ pub fn lower_frontend_completed_input_on_execution<
                 });
             consume(*position, input)
         });
-        for ((position, _), result) in pending.into_iter().zip(produced) {
-            outcomes[position] = Some(result.unwrap_or_else(|| {
+        for ((index, _), result) in pending.into_iter().zip(produced) {
+            outcomes[index] = Some(result.unwrap_or_else(|| {
                 Err(internal(
-                    bodies.at(position).0,
+                    bodies.at(position_at(index)).0,
                     "procedure lowering worker panicked".into(),
                 ))
             }));
@@ -475,14 +532,14 @@ pub fn lower_frontend_completed_input_on_execution<
             lowering_elapsed += started.elapsed();
         }
         if let (Some(started), Some(previous)) = (progress_started, last_progress) {
-            if end == bodies.len()
+            if end == count
                 || end.saturating_sub(last_completed) >= 1024
                 || previous.elapsed() >= std::time::Duration::from_secs(2)
             {
                 crate::daemon_eprintln!(
                     "native procedure lowering completed={}/{} elapsed={:.3}s admission_windows={:.3}s lowering_windows={:.3}s production_worker_elapsed_sum={:.3}s completion_worker_elapsed_sum={:.3}s",
                     end,
-                    bodies.len(),
+                    count,
                     started.elapsed().as_secs_f64(),
                     admission_elapsed.as_secs_f64(),
                     lowering_elapsed.as_secs_f64(),
@@ -502,17 +559,56 @@ pub fn lower_frontend_completed_input_on_execution<
         store.finish_carry(carry);
     }
     let mut batch = CompletedLoweringBatch::default();
-    for (position, outcome) in outcomes.into_iter().enumerate() {
+    let complete_all = positions.is_none();
+    // Kept units: the held vector is this request's, with the completed positions swapped in place.
+    let (mut kept_units, held_certs) = match held {
+        Some((units, certs)) => (Some(units), Some(certs)),
+        None => (None, None),
+    };
+    if complete_all {
+        batch.verify_kept = kept_units.take().map(|units| (units, verify_dirty.unwrap_or_default()));
+    }
+    let finish_timer = dm_profile::detail_timer("lowering.kept_units.swap");
+    for (index, outcome) in outcomes.into_iter().enumerate() {
+        let position = position_at(index);
         match outcome.unwrap_or_else(|| {
             Err(internal(
                 bodies.at(position).0,
                 "procedure lowering job did not complete".into(),
             ))
         }) {
-            Ok(Ok(unit)) => batch.units.push(unit),
+            Ok(Ok(unit)) => match kept_units.as_mut() {
+                Some(units) => units[position] = unit,
+                None => batch.units.push(unit),
+            },
             Ok(Err(error)) => batch.completion_errors.push(*error),
             Err(errors) => batch.diagnostics.extend(errors),
         }
     }
+    if let Some(units) = kept_units {
+        batch.kept = units.len() - count;
+        batch.units = units;
+    }
+    // The certificates of every position's unit, for the next request: the held ones with the completed positions
+    // reissued, or all of them issued now.
+    if let (Some(carry), Some(basis)) = (carry.as_ref(), basis) {
+        let certs = match (held_certs, positions.as_ref()) {
+            (Some(mut certs), Some(positions)) => {
+                for &position in positions {
+                    if let (_, Some(row)) = bodies.at(position) {
+                        certs[position] = symbolic_input::UnitCert::of(row);
+                    }
+                }
+                Some(certs)
+            }
+            _ => (0..bodies.len())
+                .map(|position| bodies.at(position).1.map(symbolic_input::UnitCert::of))
+                .collect::<Option<Vec<_>>>(),
+        };
+        if let Some(certs) = certs.filter(|certs| certs.len() == batch.units.len()) {
+            carry.keep_certs(basis, certs);
+        }
+    }
+    drop(finish_timer);
     batch
 }
