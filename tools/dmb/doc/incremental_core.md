@@ -2100,3 +2100,68 @@ are equal and the patch admits):
 The target for body/addstr/dropstr on the general path is therefore about 4-6 s wall and 5-7 CPU-s (13-15 s and 17-18
 CPU-s today). The patch path still pays inputs 0.9-1.9, frontend 0.4, resources 0.4, startup 0.4, abi 0.5-0.8 and publish
 0.7-1.9: a floor of about 3.5 s that no work on link or composition removes, and that the general path pays too.
+
+#### Slice (a): the link's every-request dirty set (lane 10)
+
+The design ordered E2 (the retained `Dmb` model takes deltas) first, because compose is the largest stage. Against the code,
+E2 is blocked by the order composition numbers things in: `compose_records_core` appends the procedure frames' lists and
+variables to the shared `dmb.lists` / `dmb.variables` before the class side (members, headers), so a class's rows have no
+stable place a retained model could replace without renumbering everything after them. E2 first needs either a class-first
+emission order or per-owner numbering with one remap at encode. That is a larger change than the lane had left, so lane 10
+took candidate (a) instead: the link step's dirty set, which section 12 named as paying `link.session.rows` 0.44 s on a body
+edit.
+
+What made rows dirty every request:
+
+- 1,245 `Initializer/Map` contributors. A map unit's initializer encoding was `None` on the memo-hit path, so each request
+  built a new `Arc` and `same_as` (pointer equality) failed. Now the map unit memo (`map_memo_outputs/units.rs`,
+  `RetainedUnit::encoding`) keeps the frozen `InitializerEncoding` beside the unit's code when the unit has no recipes, and
+  `map_artifacts.rs` returns it on a hit and creates it once on a fresh build. No new state: the encoding is the artifact's
+  own `encoding` field, kept with the unit it encodes.
+- The one `Base` contributor (the whole base inventory, 700k rows), diffed in full every request. The inventory now records
+  its sections as it is built (`LinkInventory::close_section`: engine, nontext, source_strings, modified, classes, globals,
+  then the rest), and `link_tables` gives each section its own contributor (`BaseLinkSource`, a range of the shared
+  inventory, `Base(16 + i)`). A section is clean when it is the same slice or its rows are equal, so only the sections a
+  shape changes are diffed.
+
+`native link:` now names the dirty set by kind (`base/<section>`, `Initializer/<kind>`), and
+`detail link.session.rows_split` times the base sections. Dirty sets after the slice: body/addstr/dropstr/header
+`base/source_strings + Proc` (before: base + 1,245 initializers + Proc); addvar/rmvar/newtype add `base/nontext` and
+`base/classes` when declarations change. `base/source_strings` is dirty on every request (cheap: 0.01-0.03 s).
+
+Base row diff (`rows_split`): body 0.44 -> 0.012 s, addstr 0.021, dropstr 0.010, header 0.013, rmvar 0.027; 0.28-0.56 s on
+shapes that dirty `base/nontext` or `base/classes` (newtype, addvar, rmproc, midtype, dmeadd, rmtype, dmerm, revert).
+
+Proof:
+
+- `DMB_LINK_VERIFY=1`, `DMB_INCREMENTAL_OUTPUT=0`, 16 shapes: test dme 0 mismatches, 0 orphan string rows, 0 image
+  mismatches on every delta. Production dme likewise (15 deltas).
+- `dmb-equiv --all --ignore-debug --ignore-order` after dmerm against a cold `--no-daemon --no-cache` compile: EQUIVALENT on
+  both dmes.
+- `cargo test -p dm-link` 43 passed (new `section_ranges_cover_every_row_in_order`). `cargo test -p dmbc --lib`: 1141
+  passed, 2 failed (the two known ones). `cargo check -p dmbc --bin dmbc` clean.
+
+Stage table after the slice (test dme, same harness as section 12, one run, loaded desktop):
+
+| shape | path | wall s | CPU-s | admission | setup | inputs | frontend | resources | patch | startup | abi | init | lowering | required | link | compose | publish | final | unacc |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| warm | full | 53.00 | 89.88 | 0.00/0.0 | 0.00/0.0 | 4.62/8.4 | 9.48/19.6 | 1.79/1.7 | 0.09/0.1 | 1.55/2.3 | 3.22/7.0 | 5.17/11.2 | 17.41/27.4 | 0.26/0.3 | 4.76/5.7 | 2.94/4.1 | 0.92/0.4 | 0.37/1.0 | 0.41 |
+| noop | hit | 2.40 | 0.95 | 1.23/0.0 | 0.00/0.0 | 0.56/0.5 | - | - | - | - | - | - | - | - | - | - | - | 0.45/0.4 | 0.16 |
+| newtype | full | 20.12 | 33.55 | 0.00/0.0 | 0.00/0.0 | 3.05/2.0 | 2.36/5.1 | 1.09/2.0 | 0.10/0.1 | 0.53/1.0 | 0.96/1.5 | 2.71/8.2 | 2.71/5.1 | 0.24/0.2 | 2.63/2.3 | 2.67/3.8 | 0.84/0.4 | 0.07/0.4 | 0.17 |
+| addvar | full | 15.67 | 27.25 | 0.39/0.0 | 0.00/0.0 | 0.98/1.3 | 1.52/4.2 | 1.70/1.9 | 0.10/0.1 | 0.54/1.0 | 1.01/1.5 | 2.76/6.8 | 1.01/2.8 | 0.23/0.2 | 1.47/1.6 | 2.83/4.0 | 0.85/0.4 | 0.12/0.4 | 0.16 |
+| rmvar | full | 19.89 | 28.70 | 1.62/0.2 | 0.00/0.0 | 0.99/1.2 | 2.15/5.1 | 1.52/1.8 | 0.09/0.1 | 0.56/1.0 | 0.96/1.5 | 2.52/6.5 | 0.93/2.6 | 0.21/0.2 | 1.08/1.1 | 6.02/4.5 | 0.96/1.1 | 0.10/0.5 | 0.16 |
+| body | full | 11.03 | 15.73 | 1.35/0.4 | 0.00/0.0 | 1.06/1.4 | 0.43/0.8 | 0.49/0.8 | 0.10/0.1 | 0.45/1.1 | 0.96/1.4 | 0.40/0.6 | 0.93/2.8 | 0.23/0.2 | 0.54/0.6 | 2.49/3.7 | 1.38/0.4 | 0.09/0.2 | 0.14 |
+| addstr | full | 9.93 | 14.92 | 0.00/0.0 | 0.00/0.0 | 1.16/1.4 | 0.45/0.9 | 0.49/0.9 | 0.09/0.1 | 0.44/0.9 | 0.65/0.8 | 0.44/0.7 | 0.87/2.8 | 0.21/0.2 | 0.54/0.6 | 2.92/3.8 | 1.41/0.3 | 0.06/0.2 | 0.19 |
+| dropstr | full | 10.59 | 16.25 | 0.00/0.0 | 0.00/0.0 | 1.21/1.4 | 0.61/1.2 | 0.58/0.9 | 0.09/0.1 | 0.41/0.8 | 0.63/0.8 | 0.38/0.6 | 0.90/2.8 | 0.26/0.2 | 1.17/1.2 | 3.07/4.4 | 0.97/0.4 | 0.15/0.3 | 0.14 |
+| header | full | 14.09 | 25.84 | 0.02/0.0 | 0.00/0.0 | 1.07/1.3 | 1.40/3.9 | 0.55/1.4 | 0.10/0.2 | 0.49/1.2 | 1.11/1.6 | 2.24/6.5 | 0.90/2.5 | 0.26/0.2 | 0.85/1.1 | 2.82/3.7 | 1.82/0.5 | 0.08/0.4 | 0.38 |
+| rmproc | full | 15.99 | 27.41 | 0.16/0.0 | 0.00/0.0 | 1.03/1.3 | 2.13/5.1 | 1.20/1.8 | 0.07/0.1 | 0.61/1.1 | 1.05/1.4 | 2.13/6.3 | 0.94/2.7 | 0.19/0.2 | 1.61/1.8 | 2.54/3.6 | 1.82/0.4 | 0.17/0.4 | 0.34 |
+| reparent | full | 19.18 | 32.98 | 0.65/0.2 | 0.00/0.0 | 1.29/1.5 | 5.78/9.4 | 0.92/1.4 | 0.08/0.1 | 0.53/1.0 | 1.20/1.7 | 2.46/6.9 | 0.95/2.7 | 0.27/0.3 | 1.06/1.8 | 2.79/3.9 | 0.98/0.6 | 0.08/0.3 | 0.14 |
+| midtype | full | 16.50 | 30.12 | 0.00/0.0 | 0.00/0.0 | 1.33/1.5 | 2.63/5.4 | 0.92/1.6 | 0.09/0.1 | 0.51/1.0 | 1.01/1.6 | 2.83/7.2 | 0.96/2.9 | 0.36/0.3 | 1.47/2.1 | 3.30/4.3 | 0.79/0.5 | 0.13/0.4 | 0.18 |
+| dmeadd | full | 17.46 | 30.24 | 0.00/0.0 | 0.00/0.0 | 1.45/1.2 | 3.26/6.0 | 1.14/1.4 | 0.07/0.1 | 0.68/1.1 | 1.14/1.6 | 2.75/7.3 | 0.95/2.8 | 0.24/0.2 | 1.58/2.2 | 3.04/4.2 | 0.80/0.4 | 0.18/0.5 | 0.17 |
+| rmtype | full | 16.94 | 29.61 | 0.45/0.0 | 0.00/0.0 | 1.03/1.2 | 2.58/5.4 | 1.00/1.5 | 0.09/0.1 | 0.56/1.0 | 0.95/1.5 | 2.73/7.4 | 1.13/2.9 | 0.25/0.2 | 1.64/1.8 | 3.27/4.3 | 0.92/0.4 | 0.12/0.4 | 0.21 |
+| dmerm | full | 20.57 | 33.86 | 0.00/0.0 | 0.00/0.0 | 1.26/1.2 | 3.60/6.7 | 1.14/1.7 | 0.10/0.1 | 0.71/1.2 | 1.38/1.8 | 4.04/7.8 | 1.18/3.0 | 0.27/0.3 | 2.21/2.9 | 3.37/4.5 | 0.95/1.0 | 0.16/0.6 | 0.20 |
+| revert | full | 20.43 | 28.72 | 2.65/0.1 | 0.00/0.0 | 0.98/1.2 | 2.43/2.8 | 0.59/0.9 | 0.08/0.1 | 0.85/1.4 | 1.30/1.8 | 2.93/7.6 | 1.03/3.0 | 0.28/0.3 | 2.63/3.5 | 3.32/4.6 | 0.87/0.5 | 0.08/0.4 | 0.39 |
+
+Against section 12, link on body 1.05 -> 0.54 s and addstr 1.16 -> 0.54 s, with `link.table_assignment` 0.11 s on body.
+dropstr's link stays 1.17 s: `link.session.numbering` 0.55 s, because a removed string renumbers the table. The other
+columns move within run noise (body wall 13.16 -> 11.03 s, compose 3.39 -> 2.49 s on this run).

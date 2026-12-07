@@ -74,30 +74,57 @@ impl ContributorSource for StringListSource {
     }
 }
 
-/// The base inventory as one contributor. A new base every request: it is diffed row by row.
+/// One section of the base inventory (`LinkInventory::section_ranges`: the rows one producer added) as a contributor.
+/// The base is rebuilt every request, so a section is clean when it is the same range of the same base or, the usual
+/// case, when its rows are equal to the rows the section added last time (a slice comparison: no row map is built). Only
+/// a section whose rows changed is diffed row by row (doc `incremental_core.md` section 12, slice a).
 pub(super) struct BaseLinkSource {
     pub(super) inventory: Arc<LinkInventory>,
+    pub(super) entries: std::ops::Range<usize>,
+    pub(super) spellings: std::ops::Range<usize>,
+    pub(super) slots: std::ops::Range<usize>,
+}
+impl BaseLinkSource {
+    fn entry_rows(&self) -> &[dm_link::Entry] {
+        &self.inventory.entries[self.entries.clone()]
+    }
+    fn spelling_rows(&self) -> &[(SymbolId, Arc<[u8]>)] {
+        &self.inventory.spellings[self.spellings.clone()]
+    }
+    fn slot_rows(&self) -> &[dm_link::SlotAlias] {
+        &self.inventory.slots[self.slots.clone()]
+    }
 }
 impl ContributorSource for BaseLinkSource {
     fn rows(&self, rows: &mut LinkInventory) {
-        rows.entries.extend(self.inventory.entry_iter());
-        rows.spellings.extend(
-            self.inventory
-                .spelling_iter()
-                .map(|(id, bytes)| (id, Arc::clone(bytes))),
-        );
-        rows.slots.extend(self.inventory.slot_iter().copied());
+        rows.entries.extend(self.entry_rows().iter().cloned());
+        rows.spellings.extend(self.spelling_rows().iter().cloned());
+        rows.slots.extend(self.slot_rows().iter().copied());
     }
     fn same_as(&self, previous: &dyn ContributorSource) -> bool {
-        previous
-            .as_any()
-            .downcast_ref::<Self>()
-            .is_some_and(|previous| Arc::ptr_eq(&previous.inventory, &self.inventory))
+        let Some(previous) = previous.as_any().downcast_ref::<Self>() else {
+            return false;
+        };
+        if Arc::ptr_eq(&previous.inventory, &self.inventory)
+            && previous.entries == self.entries
+            && previous.spellings == self.spellings
+            && previous.slots == self.slots
+        {
+            return true;
+        }
+        let (old, new) = (previous.entry_rows(), self.entry_rows());
+        old.len() == new.len()
+            && previous.spelling_rows() == self.spelling_rows()
+            && previous.slot_rows() == self.slot_rows()
+            && old.iter().zip(new).all(|(old, new)| old.key == new.key && old.content == new.content)
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
 }
+
+/// The contributor id of base section `index` (`Base(0..=3)` name the base and the composition string lists).
+const BASE_SECTION_IDS: u32 = 16;
 
 /// One initializer's rows, in the order `finish_frozen_inventory` replayed them.
 pub(super) struct InitializerLinkSource {
@@ -246,13 +273,21 @@ pub(super) fn link_tables(
         }
         None => {}
     }
-    let mut contributors = Vec::with_capacity(sources.len() + 1);
-    contributors.push(Contributor {
-        id: ContributorId::Base(0),
-        source: Arc::new(BaseLinkSource {
-            inventory: Arc::clone(&base),
-        }),
-    });
+    let sections = base.section_ranges();
+    let section_names: Vec<&'static str> = sections.iter().map(|(name, ..)| *name).collect();
+    let mut contributors = Vec::with_capacity(sources.len() + sections.len());
+    for (index, (_, entries, spellings, slots)) in sections.into_iter().enumerate() {
+        contributors.push(Contributor {
+            id: ContributorId::Base(BASE_SECTION_IDS + index as u32),
+            source: Arc::new(BaseLinkSource {
+                inventory: Arc::clone(&base),
+                entries,
+                spellings,
+                slots,
+            }),
+        });
+    }
+    let base_sections = contributors.len();
     contributors.extend(sources);
     let input = SessionInput {
         contributors,
@@ -263,7 +298,7 @@ pub(super) fn link_tables(
         strip_debug_ops: base.strip_debug_ops,
     };
     let full = |previous: Option<&dm_link::BindingTables>| {
-        full_build((*base).clone(), &input.contributors[1..], units, previous)
+        full_build((*base).clone(), &input.contributors[base_sections..], units, previous)
     };
     let session_timer = dm_profile::detail_timer("link.table_assignment");
     let (tables, path, previous) = bindings.build_session(&input, full)?;
@@ -282,7 +317,7 @@ pub(super) fn link_tables(
                 },
                 delta.clean,
                 delta.dirty.len(),
-                dirty_by_kind(&delta.dirty),
+                dirty_by_kind(&delta.dirty, &section_names),
                 delta.removed_contributors.len(),
                 delta.added.len(),
                 delta.removed.len(),
@@ -340,14 +375,29 @@ fn moved_by_table(moved: &[(dm_link::Key, u32, u32)]) -> String {
 }
 
 /// ` [Initializer 1245, base 1]`: the dirty contributors by kind (the key's variant, or the base inventory), for the summary line.
-fn dirty_by_kind(dirty: &[dm_link::session::ContributorId]) -> String {
+fn dirty_by_kind(dirty: &[dm_link::session::ContributorId], sections: &[&'static str]) -> String {
     if dirty.is_empty() {
         return String::new();
     }
     let mut counts: Vec<(String, usize)> = Vec::new();
     for id in dirty {
         let kind = match id {
-            dm_link::session::ContributorId::Base(_) => "base".to_string(),
+            // A base section by its producer (`base/classes`); the composition string lists stay `base`.
+            dm_link::session::ContributorId::Base(id) => match id
+                .checked_sub(BASE_SECTION_IDS)
+                .and_then(|index| sections.get(index as usize))
+            {
+                Some(name) => format!("base/{name}"),
+                None => "base".to_string(),
+            },
+            // An initializer by its identity kind (`Initializer/Map`), so a kind that is rebuilt every request shows.
+            dm_link::session::ContributorId::Keyed(Key::Initializer(identity)) => match identity {
+                dm_link::InitializerIdentity::Global => "Initializer/Global",
+                dm_link::InitializerIdentity::Class(_) => "Initializer/Class",
+                dm_link::InitializerIdentity::Map { .. } => "Initializer/Map",
+                dm_link::InitializerIdentity::Modified(_) => "Initializer/Modified",
+            }
+            .to_string(),
             dm_link::session::ContributorId::Keyed(key) => {
                 let text = format!("{key:?}");
                 text.split(['(', ' ', '{']).next().unwrap_or_default().to_string()

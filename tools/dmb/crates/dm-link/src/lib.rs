@@ -148,6 +148,57 @@ pub struct LinkInventory {
     /// The build does not define `DEBUG`: procedure words are composed without the `DbgFile`/`DbgLine`
     /// instructions every lowered body carries, so one lowered record serves both kinds of build.
     pub strip_debug_ops: bool,
+    /// Where each producer of a base inventory stopped adding rows (`close_section`), in order. The link session takes
+    /// each range as its own contributor, so an edit that changes one producer's rows diffs that range alone (doc
+    /// `incremental_core.md` section 12, slice a). Rows after the last mark are one more range. Metadata only: the rows
+    /// and their order are unchanged, and nothing but the session reads it.
+    pub sections: Vec<InventorySection>,
+}
+/// The end of one producer's rows in a base inventory: positions in `entries`, `spellings` and `slots`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InventorySection {
+    pub name: &'static str,
+    pub entries: usize,
+    pub spellings: usize,
+    pub slots: usize,
+}
+impl LinkInventory {
+    /// Marks the rows added since the previous mark as the producer `name`'s section.
+    pub fn close_section(&mut self, name: &'static str) {
+        self.sections.push(InventorySection {
+            name,
+            entries: self.entries.len(),
+            spellings: self.spellings.len(),
+            slots: self.slots.len(),
+        });
+    }
+    /// Every section as `(name, entries, spellings, slots)` ranges covering all rows in order; rows after the last mark
+    /// form the section `rest`. An inventory with no marks is one section, `base`.
+    pub fn section_ranges(
+        &self,
+    ) -> Vec<(&'static str, std::ops::Range<usize>, std::ops::Range<usize>, std::ops::Range<usize>)> {
+        let mut ranges = Vec::with_capacity(self.sections.len() + 1);
+        let (mut entries, mut spellings, mut slots) = (0, 0, 0);
+        for section in &self.sections {
+            // Marks only move forward; a mark behind the previous one (rows removed in between) ends an empty range.
+            let end = (
+                section.entries.clamp(entries, self.entries.len()),
+                section.spellings.clamp(spellings, self.spellings.len()),
+                section.slots.clamp(slots, self.slots.len()),
+            );
+            ranges.push((section.name, entries..end.0, spellings..end.1, slots..end.2));
+            (entries, spellings, slots) = end;
+        }
+        if ranges.is_empty()
+            || entries < self.entries.len()
+            || spellings < self.spellings.len()
+            || slots < self.slots.len()
+        {
+            let name = if ranges.is_empty() { "base" } else { "rest" };
+            ranges.push((name, entries..self.entries.len(), spellings..self.spellings.len(), slots..self.slots.len()));
+        }
+        ranges
+    }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkError {
@@ -962,6 +1013,32 @@ mod tests {
     }
     use super::*;
     use dm_ir::{Relocation, RelocationEncoding};
+    #[test]
+    fn section_ranges_cover_every_row_in_order() {
+        let mut inventory = sample_inventory();
+        assert_eq!(
+            inventory.section_ranges(),
+            vec![("base", 0..inventory.entries.len(), 0..inventory.spellings.len(), 0..inventory.slots.len())]
+        );
+        let (entries, spellings, slots) = (inventory.entries.len(), inventory.spellings.len(), inventory.slots.len());
+        inventory.close_section("first");
+        inventory.close_section("empty");
+        inventory.entries.push(Entry {
+            key: Key::String(SymbolId::of("later")),
+            content: Arc::<[u8]>::from(&b"later"[..]).into(),
+        });
+        let ranges = inventory.section_ranges();
+        assert_eq!(ranges.len(), 3);
+        assert_eq!(ranges[0], ("first", 0..entries, 0..spellings, 0..slots));
+        assert_eq!(ranges[1], ("empty", entries..entries, spellings..spellings, slots..slots));
+        assert_eq!(ranges[2], ("rest", entries..entries + 1, spellings..spellings, slots..slots));
+        // A mark left behind by rows removed later ends an empty range; the ranges still cover every row once.
+        inventory.close_section("last");
+        inventory.entries.truncate(1);
+        let ranges = inventory.section_ranges();
+        assert_eq!(ranges.iter().map(|(_, entries, ..)| entries.len()).sum::<usize>(), 1);
+        assert_eq!(ranges.last().unwrap().0, "last");
+    }
     fn sample_inventory() -> LinkInventory {
         let names = ["/datum/a", "read", "vars", "text", "/datum/a/modified"];
         let owner = SymbolId::of(names[0]);
