@@ -321,6 +321,9 @@ value 3
 16 16 #0000ff80 #0000ff80
 4 4 #ff0000
 === end
+=== icon_datum_written_by_own_proc
+0 1 1 0 1
+=== end
 === icon_dir_argument
 0 1 1 0 2
 2 1 1 0
@@ -394,6 +397,12 @@ c 1 b 5
 d 1 b 7 3
 e 1 b 7 3
 f 1 0 
+=== end
+=== image_template_overlays
+1 1 1 1 1 1 b
+b #ff0000
+0 1
+1 1
 === end
 === image_text_first
 1 a 1 b 1 b 0
@@ -959,6 +968,13 @@ bbbbbbbbbb
 === end
 === rng_swapped_values
 9 8 6
+=== end
+=== s4_enumerated_kinds
+image +0
+matrix +3
+mutable +0
+in held 9 of 9
+typed image loop misses them
 === end
 === savefile_cd_dir
 / 0
