@@ -443,6 +443,11 @@ fn incremental_output<'f, R: Resolver, P: AbiPolicy>(
     prepared: &crate::driver_facts::PreparedSourceAbi,
     statics: (&dyn crate::initializer_policy::CapturedInitializerEvaluator, Option<u128>),
 ) -> Result<crate::retained_output::Patched, String> {
+    // DMB_INCREMENTAL_OUTPUT=0 declines every patch, so the general path runs on the same edit: the patch-against-general
+    // A/B of slice F and the link/composition verify runs (doc/incremental_core.md). A diagnostic; unset, nothing changes.
+    if std::env::var_os("DMB_INCREMENTAL_OUTPUT").is_some_and(|value| value == "0") {
+        return Err("DMB_INCREMENTAL_OUTPUT=0".into());
+    }
     let started = Instant::now();
     let db = memo.and_then(|memo| memo.query_db());
     startup.validate_for(frontend)?;

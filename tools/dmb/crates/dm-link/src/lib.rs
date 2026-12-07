@@ -5,6 +5,11 @@ use std::{
     sync::Arc,
 };
 mod entry_content;
+mod numbering;
+pub mod session;
+mod sharded;
+pub use sharded::ShardedMap;
+pub(crate) use sharded::{FxHashMap, FxHashSet};
 mod type_path_binding;
 mod wire_domains;
 pub use entry_content::{EntryContent, SymbolicContent};
@@ -27,7 +32,7 @@ pub fn is_reserved_table_index(table: Table, index: u32) -> bool {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Table {
     String,
     Type,
@@ -173,20 +178,32 @@ mod relocation_binding;
 pub use relocation_binding::{BindingAnswers, BoundRelocations, SourceBindingAccess};
 mod inventory_contribution;
 pub use inventory_contribution::{InventoryContribution, SharedContribution};
-mod assignment_recipe;
 mod string_registration;
 pub use string_registration::{
     StringRegistration, StringRegistrationEvent, StringRegistrationSource,
 };
 mod bindings;
 mod shared_pool;
-pub use bindings::{BindingTables, RetainedBindings};
+pub use bindings::{BindingTables, LinkPath, RetainedBindings};
 #[derive(Clone, Debug)]
 pub struct LinkTables {
     bindings: BindingTables,
-    content: Arc<BTreeMap<Key, EntryContent>>,
+    content: Arc<ShardedMap<Key, EntryContent>>,
     strip_debug_ops: bool,
+    /// What changed against the previous tables of the same link session (`None`: a full build).
+    delta: Option<Arc<session::LinkDelta>>,
 }
+/// Every table, in the order the numbering visits them.
+pub const TABLES: [Table; 8] = [
+    Table::String,
+    Table::Type,
+    Table::Procedure,
+    Table::Variable,
+    Table::VariableRecord,
+    Table::Instance,
+    Table::List,
+    Table::Resource,
+];
 fn link_lap(lap: &mut std::time::Instant, label: &str) {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if *ENABLED.get_or_init(|| std::env::var_os("DMB_TIMINGS_DETAIL").is_some_and(|value| value == "1")) {
@@ -194,86 +211,70 @@ fn link_lap(lap: &mut std::time::Instant, label: &str) {
     }
     *lap = std::time::Instant::now();
 }
-/// Stable numbering for additions. A table whose previous keys all survive pins
-/// them at their previous indexes and appends its fresh keys in the current
-/// order; a table that lost a key keeps the fresh full order (it renumbers).
-/// Output is then equivalent to, not byte-identical with, a fresh build. A table
-/// whose complete order is supplied (`orders`: the class table, whose order
-/// `typesof()` observes) always takes that order: pinning would change what the
-/// game sees.
+/// Stable numbering against the previous bindings (`numbering::carry_table`): a table keeps every surviving index,
+/// fills the indexes its removed keys leave by moving its highest survivors down (swap-remove), and appends its fresh
+/// keys in the current order. Output is then equivalent to, not byte-identical with, a fresh build. A table whose
+/// complete order is supplied (`orders`: the class table, whose order `typesof()` observes) always takes that order:
+/// pinning would change what the game sees. The link session numbers through the same function.
 pub(crate) fn stabilize(
     inventory: &mut LinkInventory,
     present: impl Fn(&Key) -> bool,
     previous: &BindingTables,
 ) {
-    let pinned: BTreeSet<Key> = inventory.fixed.iter().map(|(key, _)| *key).collect();
+    let pinned: FxHashSet<Key> = inventory.fixed.iter().map(|(key, _)| *key).collect();
     let mut by_table: BTreeMap<Table, Vec<(Key, u32)>> = BTreeMap::new();
-    for (key, index) in previous.assignments() {
+    for (key, index) in previous.iter() {
         if !pinned.contains(key) {
             by_table.entry(key.table()).or_default().push((*key, *index));
         }
     }
     for (table, rows) in by_table {
-        if inventory.orders.contains_key(&table)
-            || rows.iter().any(|(key, _)| !present(key))
-            || inventory
-                .reserved_prefixes
-                .get(&table)
-                .is_some_and(|prefix| rows.iter().any(|(_, index)| index < prefix))
-        {
+        if inventory.orders.contains_key(&table) {
             continue;
         }
-        let highest = rows.iter().map(|(_, index)| *index).max().unwrap_or(0);
-        let used: BTreeSet<u32> = rows.iter().map(|(_, index)| *index).collect();
-        if inventory
+        let fixed: Vec<u32> = inventory
             .fixed
             .iter()
-            .any(|(key, index)| key.table() == table && (*index > highest || used.contains(index)))
-        {
+            .filter(|(key, _)| key.table() == table)
+            .map(|(_, index)| *index)
+            .collect();
+        let numbering::Carry::Pins { pins, .. } = numbering::carry_table(
+            table,
+            &rows,
+            &present,
+            &fixed,
+            inventory.reserved_prefixes.get(&table).copied(),
+        ) else {
             continue;
-        }
-        // Keep a table only when its previous rows and pins fill the authored range
-        // without holes; composition requires contiguous procedure/type tables.
-        let start = inventory.reserved_prefixes.get(&table).copied().unwrap_or(0);
-        let mut filled = used.clone();
-        filled.extend(
-            inventory
-                .fixed
-                .iter()
-                .filter(|(key, index)| key.table() == table && *index >= start)
-                .map(|(_, index)| *index),
-        );
-        let holes = (start..=highest)
-            .filter(|index| !is_reserved_table_index(table, *index) && !filled.contains(index))
-            .count();
-        if std::env::var_os("DMB_TIMINGS_DETAIL").is_some_and(|value| value == "1") {
-            eprintln!(
-                "detail stable link {table:?}: rows={} start={start} highest={highest} holes={holes}",
-                rows.len()
-            );
-        }
-        if holes != 0 {
-            continue;
-        }
-        let kept: BTreeSet<Key> = rows.iter().map(|(key, _)| *key).collect();
-        if let Some(order) = inventory
-            .orders
-            .remove(&table)
-            .or_else(|| inventory.append_orders.remove(&table))
-        {
+        };
+        let kept: FxHashSet<Key> = pins.iter().map(|(key, _)| *key).collect();
+        if let Some(order) = inventory.append_orders.remove(&table) {
             inventory
                 .append_orders
                 .insert(table, order.into_iter().filter(|key| !kept.contains(key)).collect());
         }
-        inventory.fixed.extend(rows);
+        inventory.fixed.extend(pins);
     }
 }
 impl LinkTables {
+    #[inline]
     pub fn index(&self, key: Key) -> Option<u32> {
-        self.bindings.assignments().get(&key).copied()
+        self.bindings.index(&key)
     }
+    /// Every assignment in key order (built on first use). Hot callers use `index` or `iter_assignments`.
     pub fn assignments(&self) -> &BTreeMap<Key, u32> {
         self.bindings.assignments()
+    }
+    /// Every assignment, in no defined order.
+    pub fn iter_assignments(&self) -> impl Iterator<Item = (Key, u32)> + '_ {
+        self.bindings.iter().map(|(key, index)| (*key, *index))
+    }
+    /// The number of keys bound.
+    pub fn len(&self) -> usize {
+        self.bindings.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.bindings.is_empty()
     }
     pub fn content(&self, key: Key) -> Option<&[u8]> {
         self.content.get(&key).map(AsRef::as_ref)
@@ -285,16 +286,26 @@ impl LinkTables {
     pub fn binding_tables(&self) -> BindingTables {
         self.bindings.clone()
     }
+    /// What changed against the previous tables of the same link session; `None` for tables of a full build.
+    pub fn delta(&self) -> Option<&session::LinkDelta> {
+        self.delta.as_deref()
+    }
     /// Variable slot aliases (`slot symbol -> (owner, name)`).
     pub fn slots(&self) -> &BTreeMap<SymbolId, (SymbolId, SymbolId)> {
         self.bindings.slots()
     }
-    /// Every string table entry's bytes, for persisting the tables beside a retained output.
+    /// Every string table entry's bytes, in key order, for persisting the tables beside a retained output.
     pub fn string_contents(&self) -> impl Iterator<Item = (SymbolId, &[u8])> {
-        self.content.iter().filter_map(|(key, content)| match key {
-            Key::String(id) => Some((*id, content.as_ref())),
-            _ => None,
-        })
+        let mut strings: Vec<(SymbolId, &[u8])> = self
+            .content
+            .iter()
+            .filter_map(|(key, content)| match key {
+                Key::String(id) => Some((*id, content.as_ref())),
+                _ => None,
+            })
+            .collect();
+        strings.sort_unstable_by_key(|(id, _)| *id);
+        strings.into_iter()
     }
     /// Tables restored from storage: the numbering and the string contents only. A restored table holds no content for any
     /// other key, so `extended` refuses to re-supply one it already numbers (it cannot prove the content equal).
@@ -311,6 +322,7 @@ impl LinkTables {
             bindings: BindingTables::validated(indexes, slots, None),
             content: Arc::new(content),
             strip_debug_ops: false,
+            delta: None,
         }
     }
     /// Whether procedure words are composed without their `DbgFile`/`DbgLine` instructions (a build without `DEBUG`).
@@ -335,7 +347,7 @@ impl LinkTables {
         starts: &BTreeMap<Table, u32>,
     ) -> Result<(Self, Vec<(Key, u32)>), LinkError> {
         let mut counters = starts.clone();
-        let mut indexes = self.bindings.assignments().clone();
+        let mut indexes = self.bindings.index_map().clone();
         let mut content = (*self.content).clone();
         let mut added = Vec::new();
         for (key, value) in entries {
@@ -362,12 +374,16 @@ impl LinkTables {
             content.insert(key, value);
             added.push((key, index));
         }
-        let slots = self.bindings.slots().clone();
         Ok((
             Self {
-                bindings: BindingTables::validated(indexes, slots, None),
+                bindings: BindingTables::validated_map(
+                    indexes,
+                    Arc::clone(self.bindings.slots_owner()),
+                    None,
+                ),
                 content: Arc::new(content),
                 strip_debug_ops: self.strip_debug_ops,
+                delta: None,
             },
             added,
         ))
@@ -377,7 +393,6 @@ impl LinkTables {
     pub fn renumbered(&self, table: Table, map: &[u32]) -> Self {
         let indexes = self
             .bindings
-            .assignments()
             .iter()
             .map(|(key, &index)| {
                 let index = if key.table() == table {
@@ -389,9 +404,14 @@ impl LinkTables {
             })
             .collect();
         Self {
-            bindings: BindingTables::validated(indexes, self.bindings.slots().clone(), None),
+            bindings: BindingTables::validated_map(
+                indexes,
+                Arc::clone(self.bindings.slots_owner()),
+                None,
+            ),
             content: Arc::clone(&self.content),
             strip_debug_ops: self.strip_debug_ops,
+            delta: None,
         }
     }
     /// The same tables with a new resource table: each key of `renames` (old content -> new content) is bound as the new
@@ -418,7 +438,7 @@ impl LinkTables {
             };
             indexes.insert(key, index);
         }
-        let mut content: BTreeMap<Key, EntryContent> = self
+        let mut content: ShardedMap<Key, EntryContent> = self
             .content
             .iter()
             .filter(|(key, _)| key.table() != Table::Resource)
@@ -453,24 +473,18 @@ impl LinkTables {
             bindings: BindingTables::validated(indexes, self.bindings.slots().clone(), None),
             content: Arc::new(content),
             strip_debug_ops: self.strip_debug_ops,
+            delta: None,
         })
     }
     pub fn build(inventory: LinkInventory) -> Result<Self, LinkError> {
         Self::build_with_bindings(inventory, None)
     }
+    /// The full build: every key of the inventory numbered, keeping the previous bindings' indexes by the numbering
+    /// policy (`stabilize`) when given.
     pub fn build_with_bindings(
         inventory: LinkInventory,
         previous: Option<&BindingTables>,
     ) -> Result<Self, LinkError> {
-        Self::build_with_assignment_recipe(inventory, previous, None, false)
-            .map(|(tables, _)| tables)
-    }
-    fn build_with_assignment_recipe(
-        inventory: LinkInventory,
-        previous: Option<&BindingTables>,
-        recipe: Option<&assignment_recipe::AssignmentRecipe>,
-        retain_recipe: bool,
-    ) -> Result<(Self, Option<assignment_recipe::AssignmentRecipe>), LinkError> {
         if inventory.string_registration.is_some() {
             return Err(LinkError::IncompleteStringRegistration);
         }
@@ -504,32 +518,15 @@ impl LinkTables {
                 }));
             }
         }
-        // Content/spelling/slot errors above remain current and retain their
-        // original order. Only previously successful exact allocation inputs
-        // may bypass numeric assignment derivation.
-        if let Some(previous) = previous.filter(|previous| {
-            recipe.is_some_and(|recipe| recipe.admits(&inventory, &content, &slots, previous))
-        }) {
-            return Ok((
-                Self {
-                    bindings: previous.clone(),
-                    content: Arc::new(content),
-                    strip_debug_ops: inventory.strip_debug_ops,
-                },
-                None,
-            ));
-        }
-        link_lap(&mut lap, "link.assign.slots_and_reuse");
-        let captured =
-            retain_recipe.then(|| assignment_recipe::AssignmentRecipe::capture(&inventory));
+        link_lap(&mut lap, "link.assign.slots");
         let mut inventory = inventory;
         // A retained link keeps every surviving index and appends new keys; a fresh build
         // (no previous bindings) numbers in source order.
         if let Some(previous) = previous {
             stabilize(&mut inventory, |key| content.contains_key(key), previous);
         }
-        link_lap(&mut lap, "link.assign.capture_and_stabilize");
-        let mut indexes = BTreeMap::new();
+        link_lap(&mut lap, "link.assign.stabilize");
+        let mut indexes: FxHashMap<Key, u32> = FxHashMap::default();
         let mut occupied: BTreeMap<Table, BTreeSet<u32>> = BTreeMap::new();
         for (key, index) in inventory.fixed {
             if is_reserved_table_index(key.table(), index) {
@@ -551,16 +548,7 @@ impl LinkTables {
         for &key in content.keys() {
             domain_keys.entry(key.table()).or_default().push(key);
         }
-        for table in [
-            Table::String,
-            Table::Type,
-            Table::Procedure,
-            Table::Variable,
-            Table::VariableRecord,
-            Table::Instance,
-            Table::List,
-            Table::Resource,
-        ] {
+        for table in TABLES {
             let keys = domain_keys.remove(&table).unwrap_or_default();
             let ordered = inventory.orders.get(&table);
             let append_order = inventory.append_orders.get(&table);
@@ -573,51 +561,24 @@ impl LinkTables {
                 return Err(LinkError::ConflictingOrderModes(table));
             }
             if let Some(order) = ordered {
-                let mut seen = BTreeSet::new();
-                for key in order {
-                    if key.table() != table {
-                        return Err(LinkError::WrongTable(*key));
-                    }
-                    if !content.contains_key(key) {
-                        return Err(LinkError::UnknownKey(*key));
-                    }
-                    if !seen.insert(*key) {
-                        return Err(LinkError::DuplicateOrder(*key));
-                    }
-                }
-                if seen.len() != keys.len() {
-                    return Err(LinkError::IncompleteOrder(table));
-                }
-                let mut next = 0u64;
-                for key in order {
-                    while u32::try_from(next)
-                        .is_ok_and(|index| is_reserved_table_index(table, index))
-                    {
-                        next += 1;
-                    }
-                    let index = u32::try_from(next).map_err(|_| LinkError::IndexOverflow(table))?;
-                    next += 1;
-                    if indexes.get(key).is_some_and(|fixed| *fixed != index) {
-                        return Err(LinkError::OrderConflictsFixed(*key));
-                    }
-                    if !indexes.contains_key(key)
-                        && occupied.entry(table).or_default().contains(&index)
-                    {
-                        return Err(LinkError::FixedIndexCollision(table, index));
-                    }
-                    if !indexes.contains_key(key) && index < prefix {
-                        return Err(LinkError::ReservedIndex(table, index));
-                    }
-                    indexes.insert(*key, index);
+                let occupied_table = occupied.get(&table);
+                let mut assigned = Vec::with_capacity(order.len());
+                numbering::number_by_order(
+                    table,
+                    order,
+                    keys.len(),
+                    |key| content.contains_key(key),
+                    |key| indexes.get(key).copied(),
+                    |index| occupied_table.is_some_and(|set| set.contains(&index)),
+                    prefix,
+                    |key, index| assigned.push((key, index)),
+                )?;
+                for (key, index) in assigned {
+                    indexes.insert(key, index);
                     occupied.entry(table).or_default().insert(index);
                 }
             } else {
-                let mut next = occupied
-                    .get(&table)
-                    .and_then(|set| set.last())
-                    .map(|i| u64::from(*i) + 1)
-                    .unwrap_or(0)
-                    .max(u64::from(prefix));
+                let highest = occupied.get(&table).and_then(|set| set.last()).copied();
                 let fresh: Vec<_> = keys
                     .into_iter()
                     .filter(|key| !indexes.contains_key(key))
@@ -645,27 +606,24 @@ impl LinkTables {
                 } else {
                     fresh.as_slice()
                 };
-                for &key in allocation {
-                    while u32::try_from(next)
-                        .is_ok_and(|index| is_reserved_table_index(table, index))
-                    {
-                        next += 1;
-                    }
-                    let index = u32::try_from(next).map_err(|_| LinkError::IndexOverflow(table))?;
+                numbering::allocate(table, highest, prefix, allocation.iter().copied(), |key, index| {
                     indexes.insert(key, index);
-                    next += 1;
-                }
+                })?;
             }
         }
         link_lap(&mut lap, "link.assign.indexes");
-        Ok((
-            Self {
-                bindings: BindingTables::validated(indexes, slots, previous),
-                content: Arc::new(content),
-                strip_debug_ops: inventory.strip_debug_ops,
-            },
-            captured,
-        ))
+        let content: ShardedMap<Key, EntryContent> = content.into_iter().collect();
+        link_lap(&mut lap, "link.assign.content_shards");
+        Ok(Self {
+            bindings: BindingTables::validated_map(
+                indexes.into_iter().collect(),
+                Arc::new(slots),
+                previous,
+            ),
+            content: Arc::new(content),
+            strip_debug_ops: inventory.strip_debug_ops,
+            delta: None,
+        })
     }
     pub fn link(
         &self,

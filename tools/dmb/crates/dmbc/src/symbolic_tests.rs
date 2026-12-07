@@ -87,6 +87,7 @@ fn current_link_image_reuses_only_exact_code_tables_and_source_roster() {
             &batch.tables,
             unit.features,
             &unit.image_owner,
+            &latest_image::ImageTally::default(),
         )
         .unwrap();
         malformed.origins = crate::debug_sources::FrozenDebugOrigins::default();
@@ -663,6 +664,7 @@ fn current_image_workers_return_first_image_error_in_serial_artifact_order() {
             &empty_tables,
             first.features,
             &first.image_owner,
+            &latest_image::ImageTally::default(),
         )
         .err()
         .expect("first image must fail");

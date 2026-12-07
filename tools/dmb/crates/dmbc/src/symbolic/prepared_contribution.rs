@@ -392,7 +392,7 @@ fn link_prepared_execution(
     contributions: Vec<PreparedContribution>,
     symbols: &SymbolTable,
     external: &ReferenceBindings,
-    mut inventory: LinkInventory,
+    inventory: LinkInventory,
     initialization: Vec<crate::initialization_artifact::InitializationArtifact>,
     executor: Option<&dm_exec::BuildExecutor>,
     bindings: Option<&dm_link::RetainedBindings>,
@@ -401,7 +401,6 @@ fn link_prepared_execution(
     let mut units = Vec::with_capacity(contributions.len());
     let mut helpers = Vec::new();
     let mut source_bindings = std::collections::BTreeSet::new();
-    let mut string_inventory = StringInventory::new(&inventory);
     for entry in inventory.entry_iter() {
         if let Key::Type(id) = entry.key {
             let path = symbols
@@ -424,14 +423,14 @@ fn link_prepared_execution(
     }
     drop(setup_timer);
     let replay_timer = dm_profile::detail_timer("link.replay_contributions");
+    let mut spellings = super::link_sources::Spellings::default();
+    let mut sources = Vec::with_capacity(contributions.len() + initialization.len() + 1);
     for prepared in contributions {
-        prepared.contribution.replay(
-            &mut inventory,
-            &mut string_inventory,
-            symbols,
-            &mut units,
-            &mut helpers,
-        );
+        sources.push(dm_link::session::Contributor {
+            id: dm_link::session::ContributorId::Keyed(unit_key(prepared.identity)),
+            source: prepared.contribution.link_source(symbols, &mut spellings),
+        });
+        prepared.contribution.into_frozen(&mut units, &mut helpers);
     }
     drop(replay_timer);
     let freeze_detail =
@@ -439,7 +438,8 @@ fn link_prepared_execution(
     finish_frozen_inventory(
         FrozenInventory {
             inventory,
-            string_inventory,
+            sources,
+            spellings,
             units,
             helpers,
             source_bindings,

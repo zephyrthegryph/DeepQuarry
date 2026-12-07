@@ -84,6 +84,14 @@ impl OriginAccess for FrozenDebugOrigins {
     }
 }
 impl FrozenDebugOrigins {
+    /// The distinct semantic paths of the origins, in first-occurrence order.
+    pub(crate) fn paths(&self) -> &[Arc<str>] {
+        &self.0.paths
+    }
+    /// Whether both name the same paths in the same order (what their link rows depend on).
+    pub(crate) fn same_paths(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) || self.0.paths == other.0.paths
+    }
     /// Whether both are one allocation (a carried roster is shared, not copied).
     pub(crate) fn same_storage(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
