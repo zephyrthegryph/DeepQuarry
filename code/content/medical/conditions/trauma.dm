@@ -69,7 +69,7 @@
 	// enough that doctors have a real window.
 	var/drain = (severity / 100) * 0.6
 	if(drain > 0)
-		H.remove_blood(drain)
+		H.remove_blood(H.blood_share(drain))
 
 // Scales with brute damage on the affected organ AND with blood loss.
 // A bleeder with a 60-dam stab on a half-empty body runs much faster
@@ -84,7 +84,7 @@
 		var/mob/living/carbon/human/H = owner
 		if(H.vessel && H.species)
 			var/blood_now = H.vessel.get_reagent_amount(REAGENT_ID_BLOOD)
-			var/blood_max = H.species.blood_volume
+			var/blood_max = H.blood_capacity()
 			if(blood_max > 0)
 				var/lost_frac = clamp(1 - (blood_now / blood_max), 0, 1)
 				. *= damage_scale(lost_frac, 0, 0.4, 1.0, 2.0)
@@ -173,7 +173,7 @@ CAPABILITIES(/datum/affliction/hypovolemic_shock)
 		var/mob/living/carbon/human/H = owner
 		if(H.vessel && H.species)
 			var/blood_now = H.vessel.get_reagent_amount(REAGENT_ID_BLOOD)
-			var/blood_max = H.species.blood_volume
+			var/blood_max = H.blood_capacity()
 			if(blood_max > 0)
 				var/lost_frac = clamp(1 - (blood_now / blood_max), 0, 1)
 				// At 0% lost the patient isn't actually in shock — barely

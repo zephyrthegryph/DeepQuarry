@@ -122,7 +122,7 @@ CAPABILITIES(/obj/item/clothing/shoes)
 	if(COOLDOWN_FINISHED(src, recent_squish) && istype(pred))
 		COOLDOWN_START(src, recent_squish, 4 SECONDS)
 		for(var/mob/living/M in contents)
-			if(pred.vore_prefs.step_mechanics_pref && M.vore_prefs.step_mechanics_pref)
+			if(pref_allowed(pred, M, PREF_STEP, PREF_ROLE_PRED))
 				src.handle_inshoe_stepping(pred, M)
 			else if (prob(1)) // Same old inshoe mechanics
 				var/emote = DEFAULTPICK(inside_emotes, null)
@@ -195,7 +195,7 @@ CAPABILITIES(/obj/item/clothing/shoes)
 				add_attack_logs(pred, prey, "Grabbed inshoe (walk, weaken(5))")
 
 		if(I_HURT)
-			var/size_damage_multiplier = pred.size_multiplier - prey.size_multiplier
+			var/size_damage_multiplier = pred.size_over(prey)
 
 			if(size_damage_multiplier < 0) // In case of odd situations such as wearing a shoe containing someone bigger than you.
 				size_damage_multiplier = 0

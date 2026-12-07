@@ -1175,7 +1175,7 @@ CAPABILITIES(/datum/prompt/text/remotesay)
 /mob/living/carbon/human/revive()
 
 	if(should_have_organ(O_HEART))
-		vessel.add_reagent(REAGENT_ID_BLOOD,species.blood_volume-vessel.total_volume)
+		vessel.add_reagent(REAGENT_ID_BLOOD,blood_capacity()-vessel.total_volume)
 		fixblood()
 
 	species.create_organs(src) // Reset our organs/limbs.
@@ -1479,12 +1479,13 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 /mob/living/carbon/human/proc/initialize_vessel() //This needs fixing. For some reason mob species is not immediately set in set_species.
 	SHOULD_NOT_OVERRIDE(TRUE)
 	make_blood()
-	if(vessel.total_volume < species.blood_volume)
-		vessel.maximum_volume = species.blood_volume
-		vessel.add_reagent(REAGENT_ID_BLOOD, species.blood_volume - vessel.total_volume)
-	else if(vessel.total_volume > species.blood_volume)
-		vessel.remove_reagent(REAGENT_ID_BLOOD,vessel.total_volume - species.blood_volume) //This one should stay remove_reagent to work even lack of a O_heart
-		vessel.maximum_volume = species.blood_volume
+	var/capacity = blood_capacity()
+	if(vessel.total_volume < capacity)
+		vessel.maximum_volume = capacity
+		vessel.add_reagent(REAGENT_ID_BLOOD, capacity - vessel.total_volume)
+	else if(vessel.total_volume > capacity)
+		vessel.remove_reagent(REAGENT_ID_BLOOD,vessel.total_volume - capacity) //This one should stay remove_reagent to work even lack of a O_heart
+	vessel.maximum_volume = capacity // the vessel holds the body's capacity, also when it was already exactly full
 	fixblood()
 	// Traits (only ever on the mob's private copy) may change unarmed_types; a registered species
 	// built its attacks in New() and is never written here.
@@ -2027,10 +2028,10 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		if(species?.flags & NO_BLOOD)
 			return
 		var/blood_volume = vessel.get_reagent_amount(REAGENT_ID_BLOOD)
-		if(blood_volume < species?.blood_volume*species?.blood_level_fatal)
+		if(blood_volume < blood_capacity()*species?.blood_level_fatal)
 			return
 
-		remove_blood(1)
+		remove_blood(blood_share(1))
 		if(istype(loc, /turf/simulated))
 			var/turf/simulated/T = loc
 			T.add_blood(src)

@@ -388,6 +388,17 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 	COOLDOWN_START(src, next_fire_time, shoot_time)
 	handle_gunfire(target, user, clickparams, pointblank, reflex, 1, FALSE, stance)
 
+/// What a shot does to a firer that is too small for the gun (effective size 0.6 or less: a micro, or a Teshari): they drop it, and a ballistic gun hurts them.
+/obj/item/gun/proc/apply_micro_recoil(mob/living/carbon/micro)
+	var/mysize = micro.get_effective_size(TRUE)
+	if(recoil_mode > 0 && mysize <= 0.60)
+		micro.status_at_least(STAT_WEAKENED, 1*recoil_mode)
+		if(!istype(src,/obj/item/gun/energy))
+			micro.injure(INJURY_BLUNT, (5-mysize*4)*recoil_mode, null, src)
+			to_chat(micro, span_danger("You're so tiny that you drop the gun and hurt yourself from the recoil!"), type = MESSAGE_TYPE_WARNING)
+		else
+			to_chat(micro, span_danger("You're so tiny that the pull of the trigger causes you to drop the gun!"), type = MESSAGE_TYPE_WARNING)
+
 /obj/item/gun/proc/handle_gunfire(atom/target, mob/living/user, clickparams, pointblank=0, reflex=0, ticker, recursive = FALSE, stance = I_HURT)
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
@@ -448,16 +459,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 			user.setClickCooldown(DEFAULT_QUICK_COOLDOWN)
 
 			if(recoil_mode && iscarbon(user))
-				var/mob/living/carbon/micro = user
-				var/mysize = micro.size_multiplier
-				if(recoil_mode > 0)
-					if(mysize <= 0.60)
-						micro.status_at_least(STAT_WEAKENED, 1*recoil_mode)
-						if(!istype(src,/obj/item/gun/energy))
-							micro.injure(INJURY_BLUNT, (5-mysize*4)*recoil_mode, null, src)
-							to_chat(micro, span_danger("You're so tiny that you drop the gun and hurt yourself from the recoil!"), type = MESSAGE_TYPE_WARNING)
-						else
-							to_chat(micro, span_danger("You're so tiny that the pull of the trigger causes you to drop the gun!"), type = MESSAGE_TYPE_WARNING)
+				apply_micro_recoil(user)
 
 			if(!(target && target.loc))
 				target = targloc

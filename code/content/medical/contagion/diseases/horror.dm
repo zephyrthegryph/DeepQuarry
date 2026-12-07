@@ -48,7 +48,7 @@
 			else if(prob(1))
 				act_message(infected, null, others = span_cult("The flesh of %U% bulges and shifts unnaturally, a weeping sore appearing on %THEIR% skin."))
 				infected.injure(INJURY_CUT, 2, BP_HEAD)
-				infected.drip(1)
+				infected.drip(infected.blood_share(1))
 			else if(prob(1))
 				to_chat(infected, span_danger("You hear whispers speaking to you in the back of your mind, your throat closing up."), type = MESSAGE_TYPE_WARNING)
 				infected.emote("gasp")

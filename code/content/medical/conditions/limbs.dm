@@ -54,7 +54,7 @@
 	// internally and then splatters — leaves a visible blood trail.
 	var/drain = (severity / 100) * 1.8
 	if(drain > 0)
-		H.drip(drain)
+		H.drip(H.blood_share(drain))
 
 /datum/affliction/lacerated_artery/damage_scaling()
 	. = 1.0
@@ -66,7 +66,7 @@
 		var/mob/living/carbon/human/H = owner
 		if(H.vessel && H.species)
 			var/blood_now = H.vessel.get_reagent_amount(REAGENT_ID_BLOOD)
-			var/blood_max = H.species.blood_volume
+			var/blood_max = H.blood_capacity()
 			if(blood_max > 0)
 				var/lost_frac = clamp(1 - (blood_now / blood_max), 0, 1)
 				. *= damage_scale(lost_frac, 0, 0.4, 1.0, 1.8)

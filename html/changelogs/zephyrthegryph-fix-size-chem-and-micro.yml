@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - balance: "Chemical effects now scale with body size for every reagent: small bodies feel a dose more (up to 1.5x at the smallest size), large bodies less (down to 0.5x at the largest), instead of a flat double for small mobs."
+  - balance: "Teshari now count as small for micro penalties: gun recoil, the Kord's trigger reach, and getting swirlied or flushed down a toilet."

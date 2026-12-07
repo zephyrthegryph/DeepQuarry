@@ -91,3 +91,11 @@
 #define CHEM_BODY_REMOVED 1
 #define CHEM_BODY_INGEST_REMOVED 2
 #define CHEM_BODY_INGEST_ABSORBED 3
+
+// ---- Body dose (/datum/reagent/proc/body_dose_factor()) ----
+/// The blood capacity at which a dose has its plain effect: a human at scale 1 (species blood_volume 560). The factor is this over the body's capacity.
+#define CHEM_REFERENCE_BLOOD 560
+/// The weakest a dose can feel (a body with twice the reference blood or more: a human at scale 2, an Unathi at 4/3 scale).
+#define CHEM_DOSE_FACTOR_MIN 0.5
+/// The strongest a dose can feel (a body with two thirds of the reference blood or less).
+#define CHEM_DOSE_FACTOR_MAX 1.5

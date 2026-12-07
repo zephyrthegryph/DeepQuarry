@@ -102,21 +102,21 @@
 	var/mob/living/carbon/human/prey = pair[2]
 	var/obj/belly/B = vore_selected_of(pred)
 
-	TEST_ASSERT_NULL(vore_consent_refusal(VORE_CONSENT_DEVOUR, pred, prey), "a willing prey should be devourable")
-	prey.vore_prefs.set_devourable(FALSE)
-	TEST_ASSERT_EQUAL(vore_consent_refusal(VORE_CONSENT_DEVOUR, pred, prey), "They aren't able to be devoured.", "devour refusal reason")
+	TEST_ASSERT_NULL(vore_consent_refusal(PREF_DEVOUR, pred, prey), "a willing prey should be devourable")
+	pref_set(prey, PREF_DEVOUR, PREF_NO)
+	TEST_ASSERT_EQUAL(vore_consent_refusal(PREF_DEVOUR, pred, prey), PREF_REFUSAL, "devour refusal reason")
 	TEST_ASSERT(!pred.begin_instant_nom(pred, prey, pred, B), "an unwilling prey must not be eaten")
 	TEST_ASSERT(prey.loc != B, "an unwilling prey must stay out")
-	prey.vore_prefs.set_devourable(TRUE)
+	pref_set(prey, PREF_DEVOUR, PREF_YES)
 
-	prey.vore_prefs.set_digestable(FALSE)
-	TEST_ASSERT_EQUAL(vore_consent_refusal(VORE_CONSENT_DIGEST, pred, prey), "they don't allow digestion", "digest refusal reason")
-	prey.vore_prefs.set_absorbable(FALSE)
-	TEST_ASSERT_EQUAL(vore_consent_refusal(VORE_CONSENT_ABSORB, pred, prey), "they don't allow absorption", "absorb refusal reason")
-	prey.vore_prefs.set_permit_healbelly(FALSE)
-	TEST_ASSERT_EQUAL(vore_consent_refusal(VORE_CONSENT_HEAL, pred, prey), "they don't allow healing bellies", "heal refusal reason")
-	prey.vore_prefs.set_strip_pref(FALSE)
-	TEST_ASSERT_EQUAL(vore_consent_refusal(VORE_CONSENT_STRIP, pred, prey), "they don't allow stripping", "strip refusal reason")
+	pref_set(prey, PREF_DIGEST, PREF_NO)
+	TEST_ASSERT_EQUAL(vore_consent_refusal(PREF_DIGEST, pred, prey), PREF_REFUSAL, "digest refusal reason")
+	pref_set(prey, PREF_ABSORB, PREF_NO)
+	TEST_ASSERT_EQUAL(vore_consent_refusal(PREF_ABSORB, pred, prey), PREF_REFUSAL, "absorb refusal reason")
+	pref_set(prey, PREF_HEAL, PREF_NO)
+	TEST_ASSERT_EQUAL(vore_consent_refusal(PREF_HEAL, pred, prey), PREF_REFUSAL, "heal refusal reason")
+	pref_set(prey, PREF_STRIP, PREF_NO)
+	TEST_ASSERT_EQUAL(vore_consent_refusal(PREF_STRIP, pred, prey), PREF_REFUSAL, "strip refusal reason")
 
 	// A refused mode holds: an indigestible prey takes no digestion damage.
 	B.set_digest_mode(DM_DIGEST)

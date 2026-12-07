@@ -256,7 +256,7 @@ ACTION(world_wight_captured, atom/movable/shadow_wight, FIXED, notice = /datum/n
 
 	if(captured_entity)
 		var/mob/our_entity = captured_entity
-		if(our_entity && (our_entity.loc == src) && our_entity.vore_prefs.devourable)
+		if(our_entity && (our_entity.loc == src) && pref_allowed(our_entity, user, PREF_DEVOUR, PREF_ROLE_PREY))
 			remove_trait(our_entity, TRAIT_NO_TRANSFORM, src)
 			rel_clear(src, nameof(captured_entity))
 			user.begin_instant_nom(user, our_entity, user, vore_selected_of(user))

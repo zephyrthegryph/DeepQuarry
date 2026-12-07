@@ -610,7 +610,7 @@ CAPABILITIES(/obj/item/projectile)
 			if(G && G.state >= GRAB_NECK)
 				var/mob/grabbed = G?.grab_target()
 				if(grabbed.stat == DEAD)
-					var/shield_chance = min(80, (30 * (M.mob_size / 10)))	//Small mobs have a harder time keeping a dead body as a shield than a human-sized one. Unathi would have an easier job, if they are made to be SIZE_LARGE in the future. -Mech
+					var/shield_chance = min(80, (30 * (MOB_EFFECTIVE_CLASS(M) / 10)))	//Small mobs have a harder time keeping a dead body as a shield than a human-sized one. Unathi would have an easier job, if they are made to be SIZE_LARGE in the future. -Mech
 					if(prob(shield_chance))
 						visible_message(span_danger("\The [M] uses [G?.grab_target()] as a shield!"))
 						if(bump_targets)

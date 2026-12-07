@@ -337,8 +337,9 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 	var/at = R.fast_row_providers[k]
 	var/datum/prov/V = at ? R.providers[at] : null
 	if(R.menu_scratch)
-		// The walk's one context, refilled per row (op_fast_walk()); each condition is answered once per holder and target in the walk, and a row
-		// whose conditions were all answered before is decided from those answers without filling the context.
+		// The walk's one context, refilled per row (op_fast_walk()); a var or stat condition is answered once per holder and target in the walk
+		// (op_cond_shared()), and a row whose conditions were all answered before is decided from those answers without filling the context. A
+		// proc condition is asked per row: it reads the row's own op key (a surgery step's surgery_offered()).
 		var/datum/act/op/shared = R.menu_scratch[1]
 		var/datum/holder = op_fast_holder(R, side)
 		var/datum/capability/cap = granted_by ? granted_by.def : P.owner_def
@@ -346,7 +347,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 		var/filled = FALSE
 		var/list/answers = R.menu_cond_answers
 		for(var/cond in op_conds_cheapest_first(P))
-			if(answers && (istext(cond) || isnum(cond)))
+			if(answers && op_cond_shared(holder, cond))
 				var/known = answers["[row_key]|[cond]"]
 				if(!isnull(known))
 					if(!known)

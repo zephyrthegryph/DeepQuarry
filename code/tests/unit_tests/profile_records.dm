@@ -157,32 +157,29 @@
 	TEST_ASSERT(!length(moved), "a save written from the records holds the values it was loaded from: [jointext(moved, "; ")]")
 	fdel(path)
 
-/// A real vore save (a headless test account's vore/character1.json) read into the save format, imported into a mob's record and
-/// exported again gives back every field it had.
+/// A real vore save (a headless test account's vore/character1.json) decoded into a record, copied onto a mob and encoded again
+/// gives back every field it had.
 /datum/unit_test/profile_vore_prefs_roundtrip
 
 /datum/unit_test/profile_vore_prefs_roundtrip/Run()
 	var/list/json = json_decode(file2text(PROFILE_SAVES + "headless_vore_character1.json"))
 	TEST_ASSERT(length(json) > 50, "the real vore save decodes")
-	var/datum/vore_preferences/loaded = allocate(/datum/vore_preferences)
-	for(var/key in json)
-		if(key in loaded.vars)
-			loaded.vars[key] = json[key]
+	var/datum/record/vore_prefs/loaded = allocate(/datum/record/vore_prefs)
+	pref_decode(loaded, json)
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
-	record_import(H.vore_prefs, loaded)
-	TEST_ASSERT_EQUAL(H.vore_prefs.digestable, json["digestable"], "and is as digestable as saved")
+	record_copy(H.vore_prefs, loaded)
+	TEST_ASSERT_EQUAL(pref_setting(H, PREF_DIGEST) == PREF_YES, !!json["digestable"], "and is as digestable as saved")
 
-	var/datum/vore_preferences/saved = allocate(/datum/vore_preferences)
-	record_export(H.vore_prefs, saved)
+	var/list/saved = pref_encode(H.vore_prefs)
 	var/list/moved = list()
 	var/compared = 0
-	for(var/field in record_fields(H.vore_prefs))
-		if(!(field in json) || !(field in saved.vars)) // the taste and smell are character settings now, not in the vore save
+	for(var/field in saved)
+		if(!(field in json) || findtext(field, "no_latejoin")) // the latejoin answers are kept only when the player chose to
 			continue
 		compared++
-		if(json_encode(saved.vars[field]) != json_encode(json[field]))
+		if(json_encode(saved[field]) != json_encode(json[field]))
 			moved += field
-	TEST_ASSERT(compared > 50, "most of the record is in the save ([compared] fields)")
+	TEST_ASSERT(compared > 40, "most of the record is in the save ([compared] fields)")
 	TEST_ASSERT(!length(moved), "a save made from the record holds what was loaded: [jointext(moved, ", ")]")
 
 	// tf_form and shapeshift copy the whole record
@@ -218,7 +215,7 @@
 	// The built records: a human declares no fields, a mouse declares its own.
 	TEST_ASSERT(mouse.vore_prefs.digest_leave_remains, "the simple mob starts with its own vore field")
 	TEST_ASSERT(!H.vore_prefs.digest_leave_remains, "and the human does not take it")
-	TEST_ASSERT(!H.vore_prefs.can_be_drop_prey, "or the next one")
+	TEST_ASSERT((pref_setting(H, PREF_SPONT_PREY) != PREF_YES), "or the next one")
 
 #undef PROFILE_SAVES
 

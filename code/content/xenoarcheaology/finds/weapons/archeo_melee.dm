@@ -53,8 +53,8 @@ CAPABILITIES(/obj/item/melee/artifact_blade)
 		/// First and foremost, the sword passively takes some blood from you when you hold it.
 		/// This doesn't INJURE you like using it but does take blood. And a LOT of it. If you just carry the sword around, it's going to drain you.
 		to_chat(last_touched(), span_cult("You feel weaker as the sword drains your lifeforce, imbuing itself with power."))
-		var/blood_to_remove = rand(10,30)
-		if(last_touched().remove_blood(blood_to_remove))
+		var/blood_to_remove = last_touched().remove_blood(last_touched().blood_share(rand(10,30))) // the units actually taken feed the blade
+		if(blood_to_remove)
 			stored_blood += blood_to_remove*3
 			empowered = 1
 			return //We are done with our effects.
@@ -120,8 +120,8 @@ DESTROY_EFFECTS(/obj/item/melee/artifact_blade, new /datum/destroy_effects_data(
 			user.visible_message(span_cult("[H]'s arm is engulfed in dark flames!"))
 			affecting.droplimb(TRUE, DROPLIMB_BURN) //And by hacked off, we mean melted into ashes... It's fire, so it's a clean loss.
 
-		var/blood_loss = damage_to_apply*3
-		if(H.remove_blood(blood_loss)) //Non insignificant amount if we keep using it. 3 to 15 blood lost per swing. Blood volume base is 560. Anything above 476 is safe. This means we get 28 to 5 swings. Average being 9 swings.
+		var/blood_loss = H.remove_blood(H.blood_share(damage_to_apply*3))
+		if(blood_loss) //Non insignificant amount if we keep using it. 3 to 15 blood lost per swing. Blood volume base is 560. Anything above 476 is safe. This means we get 28 to 5 swings. Average being 9 swings.
 			stored_blood += blood_loss //We add the damage dealt to our owner to our stored blood.
 
 		/// If the thing we're hitting is dead, our faction, friendly, or synthetic, we get no blood.

@@ -33,80 +33,18 @@
 /client
 	var/datum/vore_preferences/prefs_vr
 
+/// A character slot's saved vore settings. The consent settings and the other preferences are a /datum/record/vore_prefs (the one
+/// store and the one set of defaults, code/content/vore/prefs/pref_store.dm turns it to and from the file); what is kept beside it
+/// is what the mob does not hold as a preference: the bellies, the soulcatcher and the spontaneous-vore belly names.
 /datum/vore_preferences
-	//Actual preferences
-	var/digestable = TRUE
-	var/devourable = TRUE
-	var/absorbable = TRUE
-	var/feeding = TRUE
-	var/can_be_drop_prey = FALSE
-	var/can_be_drop_pred = FALSE
-	var/can_be_afk_prey = FALSE
-	var/can_be_afk_pred = FALSE
-	var/allow_spontaneous_tf = FALSE
-	var/digest_leave_remains = FALSE
-	var/allowmobvore = TRUE
-	var/permit_healbelly = TRUE
-	var/noisy = FALSE
-	var/eating_privacy_global = FALSE //Makes eating attempt/success messages only reach for subtle range if true, overwritten by belly-specific var
-	var/vore_death_privacy = FALSE //Makes it so that vore deaths don't get advertised to ghosts
-	var/allow_mimicry = TRUE
-	var/allowtemp = TRUE //Can be affected by belly temperature
-
-	// These are 'modifier' prefs, do nothing on their own but pair with drop_prey/drop_pred settings.
-	var/drop_vore = TRUE
-	var/stumble_vore = TRUE
-	var/slip_vore = TRUE
-	var/throw_vore = TRUE
-	var/food_vore = TRUE
+	var/datum/record/vore_prefs/prefs
 	var/spont_belly_rear = null
 	var/spont_belly_left = null
 	var/spont_belly_right = null
 	var/spont_belly_front = null
-	var/consume_liquid_belly = FALSE //starting off because if someone is into that, they'll toggle it first time they get the error. Otherway around would be more pref breaky.
-
-	var/digest_pain = TRUE
-
-	var/resizable = TRUE
-	var/show_vore_fx = TRUE
-	var/step_mechanics_pref = FALSE
-	var/pickup_pref = TRUE
-	var/vore_sprite_color = list("stomach" = "#000", "taur belly" = "#000")
-	var/vore_sprite_multiply = list("stomach" = FALSE, "taur belly" = FALSE)
-	var/allow_mind_transfer = FALSE
-
-	var/phase_vore = TRUE
-	var/noisy_full = FALSE
-	var/receive_reagents = FALSE
-	var/give_reagents = FALSE
-	var/apply_reagents = TRUE
-	var/latejoin_vore = FALSE
-	var/latejoin_prey = FALSE
 	var/autotransferable = TRUE
-	var/strip_pref = FALSE
-	var/contaminate_pref = TRUE
-	var/no_latejoin_vore_warning = FALSE // Only load, when... no_latejoin_vore_warning_persists
-	var/no_latejoin_prey_warning = FALSE // Only load, when... no_latejoin_vore_warning_persists
-	var/no_latejoin_vore_warning_time = 15 // Only load, when... no_latejoin_vore_warning_persists
-	var/no_latejoin_prey_warning_time = 15 // Only load, when... no_latejoin_vore_warning_persists
-	var/no_latejoin_vore_warning_persists = FALSE
-	var/no_latejoin_prey_warning_persists = FALSE
-	var/belly_rub_target = null
-	var/soulcatcher_pref_flags = NONE
 	var/list/soulcatcher_prefs
-	var/max_voreoverlay_alpha = 255
-	var/persistend_edit_mode = FALSE
-
 	var/list/belly_prefs
-
-	var/selective_preference = DM_DEFAULT
-	var/size_strip_preference = SIZESTRIP_NONE
-
-
-	var/nutrition_message_visible = TRUE
-	var/list/nutrition_messages
-	var/weight_message_visible = TRUE
-	var/list/weight_messages
 
 	//Mechanically required
 	var/path
@@ -115,6 +53,7 @@
 	var/client_ckey
 
 /datum/vore_preferences/New(client/C)
+	rel_set(src, nameof(prefs), new /datum/record/vore_prefs)
 	if(istype(C))
 		rel_set(src, nameof(client), C)
 		client_ckey = C.ckey
@@ -175,7 +114,10 @@
 
 	if(!path)
 		return FALSE //Path couldn't be set?
-	if(!fexists(path)) //Never saved before
+	if(!fexists(path)) //Never saved before: the defaults, plus what the character's own save already held
+		var/datum/record/vore_prefs/fresh = new
+		pref_decode(fresh, patch_version(list(), null))
+		rel_set(src, nameof(prefs), fresh)
 		save_vore() //Make the file first
 		return TRUE
 
@@ -185,290 +127,41 @@
 
 	var/version = json_from_file["version"]
 	json_from_file = patch_version(json_from_file,version)
-
-	digestable = json_from_file["digestable"]
-	devourable = json_from_file["devourable"]
-	resizable = json_from_file["resizable"]
-	feeding = json_from_file["feeding"]
-	absorbable = json_from_file["absorbable"]
-	digest_leave_remains = json_from_file["digest_leave_remains"]
-	allowmobvore = json_from_file["allowmobvore"]
-	allowtemp = json_from_file["allowtemp"]
 	migrate_flavor_to_character(json_from_file, client().prefs)
-	permit_healbelly = json_from_file["permit_healbelly"]
-	noisy = json_from_file["noisy"]
-	selective_preference = json_from_file["selective_preference"]
-	size_strip_preference = json_from_file["size_strip_preference"]
-	show_vore_fx = json_from_file["show_vore_fx"]
-	can_be_drop_prey = json_from_file["can_be_drop_prey"]
-	can_be_drop_pred = json_from_file["can_be_drop_pred"]
-	can_be_afk_prey = json_from_file["can_be_afk_prey"]
-	can_be_afk_pred = json_from_file["can_be_afk_pred"]
-	allow_spontaneous_tf = json_from_file["allow_spontaneous_tf"]
-	step_mechanics_pref = json_from_file["step_mechanics_pref"]
-	pickup_pref = json_from_file["pickup_pref"]
+
+	var/datum/record/vore_prefs/loaded = new
+	pref_decode(loaded, json_from_file)
+	rel_set(src, nameof(prefs), loaded)
+
 	belly_prefs = json_from_file["belly_prefs"]
-	drop_vore = json_from_file["drop_vore"]
-	slip_vore = json_from_file["slip_vore"]
-	food_vore = json_from_file["food_vore"]
-	throw_vore = json_from_file["throw_vore"]
-	set_spont_belly_rear(json_from_file["spont_belly_rear"])
-	set_spont_belly_left(json_from_file["spont_belly_left"])
-	set_spont_belly_front(json_from_file["spont_belly_front"])
-	set_spont_belly_right(json_from_file["spont_belly_right"])
-	consume_liquid_belly = json_from_file["consume_liquid_belly"]
-	stumble_vore = json_from_file["stumble_vore"]
-	digest_pain = json_from_file["digest_pain"]
-	nutrition_message_visible = json_from_file["nutrition_message_visible"]
-	set_nutrition_messages(json_from_file["nutrition_messages"])
-	weight_message_visible = json_from_file["weight_message_visible"]
-	set_weight_messages(json_from_file["weight_messages"])
-	eating_privacy_global = json_from_file["eating_privacy_global"]
-	vore_death_privacy = json_from_file["vore_death_privacy"]
-	allow_mimicry = json_from_file["allow_mimicry"]
-	vore_sprite_color = json_from_file["vore_sprite_color"]
-	allow_mind_transfer = json_from_file["allow_mind_transfer"]
-
-	phase_vore = json_from_file["phase_vore"]
-	latejoin_vore = json_from_file["latejoin_vore"]
-	latejoin_prey = json_from_file["latejoin_prey"]
-	receive_reagents = json_from_file["receive_reagents"]
-	noisy_full = json_from_file["noisy_full"]
-	give_reagents = json_from_file["give_reagents"]
-	apply_reagents = json_from_file["apply_reagents"]
-	autotransferable = json_from_file["autotransferable"]
-	vore_sprite_multiply = json_from_file["vore_sprite_multiply"]
-	strip_pref = json_from_file["strip_pref"]
-	contaminate_pref = json_from_file["contaminate_pref"]
-
-	no_latejoin_vore_warning_persists = json_from_file["no_latejoin_vore_warning_persists"]
-	if(no_latejoin_vore_warning_persists)
-		no_latejoin_vore_warning = json_from_file["no_latejoin_vore_warning"]
-		no_latejoin_vore_warning_time = json_from_file["no_latejoin_vore_warning_time"]
-	no_latejoin_prey_warning_persists = json_from_file["no_latejoin_prey_warning_persists"]
-	if(no_latejoin_prey_warning_persists)
-		no_latejoin_prey_warning = json_from_file["no_latejoin_prey_warning"]
-		no_latejoin_prey_warning_time = json_from_file["no_latejoin_prey_warning_time"]
-	belly_rub_target = json_from_file["belly_rub_target"]
-	soulcatcher_pref_flags = json_from_file["soulcatcher_pref_flags"]
-	soulcatcher_prefs = json_from_file["soulcatcher_prefs"]
-	persistend_edit_mode = json_from_file["persistend_edit_mode"]
-	max_voreoverlay_alpha = json_from_file["max_voreoverlay_alpha"]
-
-	//Quick sanitize
-	if(isnull(digestable))
-		digestable = TRUE
-	if(isnull(devourable))
-		devourable = TRUE
-	if(isnull(resizable))
-		resizable = TRUE
-	if(isnull(feeding))
-		feeding = TRUE
-	if(isnull(absorbable))
-		absorbable = TRUE
-	if(isnull(digest_leave_remains))
-		digest_leave_remains = FALSE
-	if(isnull(allowmobvore))
-		allowmobvore = TRUE
-	if(isnull(allowtemp))
-		allowtemp = TRUE
-	if(isnull(permit_healbelly))
-		permit_healbelly = TRUE
-	if(isnull(selective_preference))
-		selective_preference = DM_DEFAULT
-	if(isnull(size_strip_preference))
-		size_strip_preference = SIZESTRIP_NONE
-	if (isnull(noisy))
-		noisy = FALSE
-	if(isnull(show_vore_fx))
-		show_vore_fx = TRUE
-	if(isnull(can_be_drop_prey))
-		can_be_drop_prey = FALSE
-	if(isnull(can_be_drop_pred))
-		can_be_drop_pred = FALSE
-	if(isnull(can_be_afk_prey))
-		can_be_afk_prey = FALSE
-	if(isnull(can_be_afk_pred))
-		can_be_afk_pred = FALSE
-	if(isnull(allow_spontaneous_tf))
-		allow_spontaneous_tf = FALSE
-	if(isnull(step_mechanics_pref))
-		step_mechanics_pref = TRUE
-	if(isnull(pickup_pref))
-		pickup_pref = TRUE
-	if(isnull(belly_prefs))
+	if(!islist(belly_prefs))
 		belly_prefs = list()
-	if(isnull(drop_vore))
-		drop_vore = TRUE
-	if(isnull(slip_vore))
-		slip_vore = TRUE
-	if(isnull(throw_vore))
-		throw_vore = TRUE
-	if(isnull(stumble_vore))
-		stumble_vore = TRUE
-	if(isnull(food_vore))
-		food_vore = TRUE
-	if(isnull(consume_liquid_belly))
-		consume_liquid_belly = FALSE
-	if(isnull(digest_pain))
-		digest_pain = TRUE
-	if(isnull(nutrition_message_visible))
-		nutrition_message_visible = TRUE
-	if(isnull(weight_message_visible))
-		weight_message_visible = TRUE
-	if(isnull(eating_privacy_global))
-		eating_privacy_global = FALSE
-	if(isnull(allow_mimicry))
-		allow_mimicry = TRUE
-	if(isnull(nutrition_messages))
-		set_nutrition_messages(list(
-							"They are starving! You can hear their stomach snarling from across the room!",
-							"They are extremely hungry. A deep growl occasionally rumbles from their empty stomach.",
-							"",
-							"They have a stuffed belly, bloated fat and round from eating too much.",
-							"They have a rotund, thick gut. It bulges from their body obscenely, close to sagging under its own weight.",
-							"They are sporting a large, round, sagging stomach. It contains at least their body weight worth of glorping slush.",
-							"They are engorged with a huge stomach that sags and wobbles as they move. They must have consumed at least twice their body weight. It looks incredibly soft.",
-							"Their stomach is firmly packed with digesting slop. They must have eaten at least a few times worth their body weight! It looks hard for them to stand, and their gut jiggles when they move.",
-							"They are so absolutely stuffed that you aren't sure how it's possible for them to move. They can't seem to swell any bigger. The surface of their belly looks sorely strained!",
-							"They are utterly filled to the point where it's hard to even imagine them moving, much less comprehend it when they do. Their gut is swollen to monumental sizes and amount of food they consumed must be insane."))
-	else if(nutrition_messages.len < 10)
-		while(nutrition_messages.len < 10)
-			add_nutrition_messages("")
-	if(isnull(weight_messages))
-		set_weight_messages(list(
-							"They are terribly lithe and frail!",
-							"They have a very slender frame.",
-							"They have a lightweight, athletic build.",
-							"They have a healthy, average body.",
-							"They have a thick, curvy physique.",
-							"They have a plush, chubby figure.",
-							"They have an especially plump body with a round potbelly and large hips.",
-							"They have a very fat frame with a bulging potbelly, squishy rolls of pudge, very wide hips, and plump set of jiggling thighs.",
-							"They are incredibly obese. Their massive potbelly sags over their waistline while their fat ass would probably require two chairs to sit down comfortably!",
-							"They are so morbidly obese, you wonder how they can even stand, let alone waddle around the station. They can't get any fatter without being immobilized."))
-	else if(weight_messages.len < 10)
-		while(weight_messages.len < 10)
-			add_weight_messages("")
-	if(isnull(vore_sprite_color))
-		vore_sprite_color = list("stomach" = "#000", "taur belly" = "#000")
-	if(isnull(allow_mind_transfer))
-		allow_mind_transfer = FALSE
-
-	if(isnull(phase_vore))
-		phase_vore = TRUE
-	if(isnull(latejoin_vore))
-		latejoin_vore = FALSE
-	if(isnull(latejoin_prey))
-		latejoin_prey = FALSE
-	if(isnull(receive_reagents))
-		receive_reagents = FALSE
-	if(isnull(give_reagents))
-		give_reagents = FALSE
-	if(isnull(apply_reagents))
-		apply_reagents = TRUE
-	if(isnull(noisy_full))
-		noisy_full = FALSE
-	if(isnull(autotransferable))
-		autotransferable = TRUE
-	if(isnull(vore_sprite_multiply))
-		vore_sprite_multiply = list("stomach" = FALSE, "taur belly" = FALSE)
-	if(isnull(strip_pref))
-		strip_pref = TRUE
-	if(isnull(contaminate_pref))
-		contaminate_pref = TRUE
-	if(isnull(no_latejoin_vore_warning))
-		no_latejoin_vore_warning = FALSE
-	if(isnull(no_latejoin_prey_warning))
-		no_latejoin_prey_warning = FALSE
-	if(isnull(no_latejoin_vore_warning_time))
-		no_latejoin_vore_warning_time = 30
-	if(isnull(no_latejoin_prey_warning_time))
-		no_latejoin_prey_warning_time = 30
-	if(isnull(no_latejoin_vore_warning_persists))
-		no_latejoin_vore_warning_persists = FALSE
-	if(isnull(no_latejoin_prey_warning_persists))
-		no_latejoin_prey_warning_persists = FALSE
-	if(isnull(soulcatcher_pref_flags))
-		soulcatcher_pref_flags = NONE
-	if(isnull(soulcatcher_prefs))
+	soulcatcher_prefs = json_from_file["soulcatcher_prefs"]
+	if(!islist(soulcatcher_prefs))
 		soulcatcher_prefs = list()
-	if(isnull(persistend_edit_mode))
-		persistend_edit_mode = FALSE
-	if(isnull(max_voreoverlay_alpha))
-		max_voreoverlay_alpha = 255
+	set_spont_belly_rear(text_or_null(json_from_file["spont_belly_rear"]))
+	set_spont_belly_left(text_or_null(json_from_file["spont_belly_left"]))
+	set_spont_belly_front(text_or_null(json_from_file["spont_belly_front"]))
+	set_spont_belly_right(text_or_null(json_from_file["spont_belly_right"]))
+	autotransferable = isnull(json_from_file["autotransferable"]) ? TRUE : !!json_from_file["autotransferable"]
 
+	if(version != VORE_VERSION)
+		save_vore() // an older file is rewritten in the current format at once, so what the migration took from elsewhere is kept
 	return TRUE
 
 /datum/vore_preferences/proc/save_vore()
 	if(!path)
 		return FALSE
 
-	var/version = VORE_VERSION	//For "good times" use in the future
-	var/list/settings_list = list(
-			"version"				= version,
-			"digestable"			= digestable,
-			"devourable"			= devourable,
-			"resizable"				= resizable,
-			"absorbable"			= absorbable,
-			"feeding"				= feeding,
-			"digest_leave_remains"	= digest_leave_remains,
-			"allowmobvore"			= allowmobvore,
-			"allowtemp"				= allowtemp,
-			"permit_healbelly"		= permit_healbelly,
-			"noisy" 				= noisy,
-			"noisy_full" 			= noisy_full,
-			"selective_preference"	= selective_preference,
-			"size_strip_preference"		= size_strip_preference,
-			"show_vore_fx"			= show_vore_fx,
-			"can_be_drop_prey"		= can_be_drop_prey,
-			"can_be_drop_pred"		= can_be_drop_pred,
-			"can_be_afk_prey"		= can_be_afk_prey,
-			"can_be_afk_pred"		= can_be_afk_pred,
-			"latejoin_vore"			= latejoin_vore,
-			"latejoin_prey"			= latejoin_prey,
-			"allow_spontaneous_tf"	= allow_spontaneous_tf,
-			"step_mechanics_pref"	= step_mechanics_pref,
-			"pickup_pref"			= pickup_pref,
-			"belly_prefs"			= (belly_prefs || list()),
-			"receive_reagents"		= receive_reagents,
-			"give_reagents"			= give_reagents,
-			"apply_reagents"		= apply_reagents,
-			"autotransferable"		= autotransferable,
-			"drop_vore"				= drop_vore,
-			"slip_vore"				= slip_vore,
-			"stumble_vore"			= stumble_vore,
-			"throw_vore" 			= throw_vore,
-			"spont_belly_rear"		= spont_belly_rear,
-			"spont_belly_left"		= spont_belly_left,
-			"spont_belly_front"		= spont_belly_front,
-			"spont_belly_right"		= spont_belly_right,
-			"allow_mind_transfer"	= allow_mind_transfer,
-			"phase_vore" 			= phase_vore,
-			"consume_liquid_belly" 	= consume_liquid_belly,
-			"digest_pain"			= digest_pain,
-			"nutrition_message_visible"	= nutrition_message_visible,
-			"nutrition_messages"		= nutrition_messages,
-			"weight_message_visible"	= weight_message_visible,
-			"weight_messages"			= weight_messages,
-			"eating_privacy_global"		= eating_privacy_global,
-			"vore_sprite_color"			= vore_sprite_color,
-			"allow_mimicry"				= allow_mimicry,
-			"vore_sprite_multiply"		= vore_sprite_multiply,
-			"strip_pref" 			= strip_pref,
-			"contaminate_pref"		= contaminate_pref,
-			"no_latejoin_vore_warning"		= no_latejoin_vore_warning,
-			"no_latejoin_prey_warning"		= no_latejoin_prey_warning,
-			"no_latejoin_vore_warning_time"		= no_latejoin_vore_warning_time,
-			"no_latejoin_prey_warning_time"		= no_latejoin_prey_warning_time,
-			"no_latejoin_vore_warning_persists"		= no_latejoin_vore_warning_persists,
-			"no_latejoin_prey_warning_persists"		= no_latejoin_prey_warning_persists,
-			"belly_rub_target" = belly_rub_target,
-			"soulcatcher_pref_flags" = soulcatcher_pref_flags,
-			"soulcatcher_prefs"			= (soulcatcher_prefs || list()),
-			"persistend_edit_mode" = persistend_edit_mode,
-			"max_voreoverlay_alpha" = max_voreoverlay_alpha,
-		)
+	var/list/settings_list = pref_encode(prefs)
+	settings_list["version"] = VORE_VERSION
+	settings_list["belly_prefs"] = (belly_prefs || list())
+	settings_list["soulcatcher_prefs"] = (soulcatcher_prefs || list())
+	settings_list["spont_belly_rear"] = spont_belly_rear
+	settings_list["spont_belly_left"] = spont_belly_left
+	settings_list["spont_belly_front"] = spont_belly_front
+	settings_list["spont_belly_right"] = spont_belly_right
+	settings_list["autotransferable"] = autotransferable
 
 	//List to JSON
 	var/json_to_file = json_encode(settings_list)
@@ -485,42 +178,30 @@
 
 	return TRUE
 
-//Can do conversions here
-/datum/vore_preferences/proc/patch_version(list/json_from_file,version)
+/// Brings an older file's settings to the current format (VORE_VERSION). Called with the version the file holds (null for a very old one).
+/datum/vore_preferences/proc/patch_version(list/json_from_file, version)
+	if(isnull(version) || version < 3)
+		// Before version 3 a file without these keys loaded them as allowed.
+		if(!isnull(version) && isnull(json_from_file["step_mechanics_pref"]))
+			json_from_file["step_mechanics_pref"] = TRUE
+		if(!isnull(version) && isnull(json_from_file["strip_pref"]))
+			json_from_file["strip_pref"] = TRUE
+		// The capture crystal and cyborg petting choices were character settings; they now live with the other consent settings.
+		var/list/character = client()?.prefs?.get_save_data_for_savefile_identifier(PREFERENCE_CHARACTER)
+		if(isnull(json_from_file["allow_capture_crystal"]) && islist(character) && !isnull(character["capture_crystal"]))
+			json_from_file["allow_capture_crystal"] = character["capture_crystal"] ? TRUE : FALSE
+		if(isnull(json_from_file["allow_borg_petting"]) && islist(character) && !isnull(character["borg_petting"]))
+			json_from_file["allow_borg_petting"] = character["borg_petting"] ? TRUE : FALSE
+	if(isnull(version) || version < 4)
+		// Version 4 added the rule lists. An older file's on/off settings load as the setting with no rules: the keys are written empty, never guessed.
+		json_from_file["pref_rules"] = null
+		json_from_file["pref_global_rules"] = null
 	return json_from_file
-
 
 /// the client this refers to (a relation view: null once it is deleted).
 /datum/vore_preferences/proc/client() as /client
 	return client
 
 CAPABILITIES(/datum/vore_preferences)
-	per_type(nameof(weight_messages), PROC_REF(build_weight_messages), copy_on_write = TRUE)
-	per_type(nameof(nutrition_messages), PROC_REF(build_nutrition_messages), copy_on_write = TRUE)
+	owns_one(nameof(prefs), /datum/record/vore_prefs)
 	ref_one(nameof(client))
-
-/datum/vore_preferences/proc/build_weight_messages()
-	return list(
-								"They are terribly lithe and frail!",
-								"They have a very slender frame.",
-								"They have a lightweight, athletic build.",
-								"They have a healthy, average body.",
-								"They have a thick, curvy physique.",
-								"They have a plush, chubby figure.",
-								"They have an especially plump body with a round potbelly and large hips.",
-								"They have a very fat frame with a bulging potbelly, squishy rolls of pudge, very wide hips, and plump set of jiggling thighs.",
-								"They are incredibly obese. Their massive potbelly sags over their waistline while their fat ass would probably require two chairs to sit down comfortably!",
-								"They are so morbidly obese, you wonder how they can even stand, let alone waddle around the station. They can't get any fatter without being immobilized.")
-
-/datum/vore_preferences/proc/build_nutrition_messages()
-	return list(
-								"They are starving! You can hear their stomach snarling from across the room!",
-								"They are extremely hungry. A deep growl occasionally rumbles from their empty stomach.",
-								"",
-								"They have a stuffed belly, bloated fat and round from eating too much.",
-								"They have a rotund, thick gut. It bulges from their body obscenely, close to sagging under its own weight.",
-								"They are sporting a large, round, sagging stomach. It contains at least their body weight worth of glorping slush.",
-								"They are engorged with a huge stomach that sags and wobbles as they move. They must have consumed at least twice their body weight. It looks incredibly soft.",
-								"Their stomach is firmly packed with digesting slop. They must have eaten at least a few times worth their body weight! It looks hard for them to stand, and their gut jiggles when they move.",
-								"They are so absolutely stuffed that you aren't sure how it's possible for them to move. They can't seem to swell any bigger. The surface of their belly looks sorely strained!",
-								"They are utterly filled to the point where it's hard to even imagine them moving, much less comprehend it when they do. Their gut is swollen to monumental sizes and amount of food they consumed must be insane.")

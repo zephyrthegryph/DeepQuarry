@@ -12,11 +12,15 @@ GLOBAL_DATUM(sleevemate_mob, /mob/living/carbon/human/dummy/mannequin)
 
 	/// The stored mind. Its identity (OOC notes and all) is carried with it.
 	var/datum/mind/stored_mind
-	var/soulcatcher_pref_flags = NONE
+	/// The stored mind's soulcatcher settings (mechanic id -> PREF_YES/PREF_NO), carried with the mind and written back on upload.
+	var/list/soulcatcher_settings
 
 	// Resleeving database this machine interacts with. Blank for default database
 	// Needs a matching /datum/transcore_db with key defined in code
 	var/db_key
+
+/// The soulcatcher mechanics a stored mind carries between bodies.
+GLOBAL_LIST_INIT(sleevemate_soul_mechanics, list(PREF_SOUL_CAPTURE, PREF_SOUL_TRANSFER, PREF_SOUL_TAKEOVER, PREF_SOUL_DELETE, PREF_SOUL_DELETE_INSTANT))
 
 //These don't perform any checks and need to be wrapped by checks
 /obj/item/sleevemate/proc/clear_mind()
@@ -27,14 +31,17 @@ GLOBAL_DATUM(sleevemate_mob, /mob/living/carbon/human/dummy/mannequin)
 	rel_set(src, nameof(stored_mind), M.mind)
 	stored_mind().get_identity() // make sure the identity rides the stored mind
 	log_game("MIND: [stored_mind().key] ([stored_mind().name]) stored in [src] from [M]")
-	soulcatcher_pref_flags = M.vore_prefs.soulcatcher_pref_flags
+	soulcatcher_settings = list()
+	for(var/mechanic in GLOB.sleevemate_soul_mechanics)
+		soulcatcher_settings[mechanic] = pref_setting(M, mechanic)
 	M.ghostize()
 	rel_clear(stored_mind(), nameof(/datum/mind::current))
 
 /obj/item/sleevemate/proc/put_mind(mob/living/M)
 	stored_mind().set_active(TRUE)
 	transfer_mind(stored_mind(), M, "sleevemate upload")
-	M.vore_prefs.soulcatcher_pref_flags = soulcatcher_pref_flags
+	for(var/mechanic in soulcatcher_settings)
+		pref_set(M, mechanic, soulcatcher_settings[mechanic])
 	clear_mind()
 
 
@@ -316,7 +323,7 @@ MSG_DEF_SELF(sleevemate/empty, "There is no stored mind in it.")
 	if(!GLOB.sleevemate_mob)
 		rel_set(GLOB, nameof(GLOB.sleevemate_mob), new /mob/living/carbon/human/dummy/mannequin)
 
-	if(!(soulcatcher_pref_flags & SOULCATCHER_ALLOW_CAPTURE))
+	if(LAZYACCESS(soulcatcher_settings, PREF_SOUL_CAPTURE) != PREF_YES)
 		to_chat(user,span_notice("[GLOB.sleevemate_mob] can't be transferred!"))
 		return
 

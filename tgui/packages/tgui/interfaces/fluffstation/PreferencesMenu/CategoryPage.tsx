@@ -58,6 +58,7 @@ const FULL_WIDTH_EDITORS = new Set<string>([
   'flavor',
   'language',
   'vore_prefs',
+  'vore_rules',
 ]);
 
 export const CategoryPage = ({
@@ -165,6 +166,12 @@ export const DEPENDENT_ROWS: Record<
   string,
   (values: Record<string, unknown>) => boolean
 > = {
+  hair_color: (v) =>
+    !['bald', ''].includes(
+      String(v.hair_style_name ?? '')
+        .trim()
+        .toLowerCase(),
+    ),
   grad_color: (v) => !noStyle(v.grad_style_name),
   facial_color: (v) =>
     !['shaved', ''].includes(String(v.facial_style_name ?? '').toLowerCase()),

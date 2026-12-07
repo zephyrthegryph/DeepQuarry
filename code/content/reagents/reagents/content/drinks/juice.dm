@@ -52,9 +52,7 @@
 /datum/reagent/drink/juice/affect_ingest(mob/living/carbon/M, alien, removed)
 	..()
 
-	var/effective_dose = dose/2
-	if(issmall(M))
-		effective_dose *= 2
+	var/effective_dose = felt_dose()/2
 
 	if(sugary == TRUE)
 		sugar_sedation(M, effective_dose)

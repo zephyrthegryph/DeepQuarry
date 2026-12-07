@@ -96,11 +96,11 @@ TYPE_TABLE_DECLARE(/datum/balance_scenario, balance_expected_keys, expected_keys
 	if(!QDELETED(L))
 		seq_run_frame_now(L, /datum/sequence/life)
 
-/// A human's blood as a fraction of its species' normal volume, or null.
+/// A human's blood as a fraction of its blood capacity, or null.
 /datum/balance_scenario/proc/blood_fraction(mob/living/carbon/human/H)
-	if(QDELETED(H) || !H.vessel || !H.species?.blood_volume)
+	if(QDELETED(H) || !H.vessel || !H.blood_capacity())
 		return null
-	return H.vessel.get_reagent_amount(REAGENT_ID_BLOOD) / H.species.blood_volume
+	return H.vessel.get_reagent_amount(REAGENT_ID_BLOOD) / H.blood_capacity()
 
 /datum/balance_scenario/proc/brain_of(mob/living/carbon/human/H)
 	RETURN_TYPE(/obj/item/organ/internal/brain)

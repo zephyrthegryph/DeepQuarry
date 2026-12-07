@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - balance: "Blood drains and refills now take a share of the body's own blood: a bite, a Lleill contact, a bleeding wound, a cursed artifact or natural blood regeneration costs (or restores) the same percent of blood on a tiny Teshari, a normal human and a giant. A normal-sized human is unchanged."
+  - balance: "Blood drinkers are fed by the blood they actually took, so feeding on a small person gives less nutrition and on a large one more."
+  - balance: "Syringes, blood bags, IV drips and transfusions still move real units of blood."

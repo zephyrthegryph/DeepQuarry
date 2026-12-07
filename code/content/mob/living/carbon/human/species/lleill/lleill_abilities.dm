@@ -335,11 +335,11 @@ CAPABILITIES(/datum/prompt/choice/lleill_transmute)
 	anim(S,src,'icons/mob/mob.dmi',,"phasein",,src.dir)
 
 	//Would be fun to eat people standing on your ring...
-	if(vore_prefs.can_be_drop_pred && vore_selected_of(src))
+	if(pref_allowed(src, src, PREF_SPONT_PRED, PREF_ROLE_PRED) && vore_selected_of(src))
 		var/list/target_list = src.living_mobs(0)
 		if(target_list.len)
 			for(var/mob/living/M in target_list)
-				if(M.vore_prefs.devourable && M.vore_prefs.can_be_drop_prey)
+				if(pref_allowed(M, src, PREF_DEVOUR, PREF_ROLE_PREY) && pref_allowed(M, src, PREF_SPONT_PREY, PREF_ROLE_PREY))
 					vore_selected_of(src).nom_atom(M)
 					to_chat(M,span_vwarning("In a bright flash of white light, you suddenly find yourself trapped in \the [src]'s [vore_selected_of(src).get_belly_name()]!"))
 	species.update_lleill_hud(src)
@@ -573,7 +573,7 @@ CAPABILITIES(/datum/lleill_contact_review)
 	to_chat(src, span_warning("You feel revitalised."))
 	chosen_target.status_set(STAT_TIREDNESS, chosen_target.status_units(STAT_TIREDNESS) + 70)
 	chosen_target.set_nutrition(max((nutrition_of(chosen_target) / 2),75))
-	chosen_target.remove_blood(40) //removes enough blood to make them feel a bit woozy, mostly just for flavour
+	chosen_target.remove_blood(chosen_target.blood_share(40)) //removes enough blood to make them feel a bit woozy, mostly just for flavour
 	chosen_target.status_adjust(STAT_BLURRY, 20)
 	to_chat(chosen_target, span_warning("You feel considerably weakened for the moment."))
 	species.update_lleill_hud(src)

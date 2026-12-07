@@ -9,7 +9,7 @@
 		if((movement_of(src).always_swap || (!combat_mode || src.restrained()) && (stance == I_HELP || target.restrained())) && target.canmove && target.handle_micro_bump_helping(src))
 			return
 		if(!(stance == I_HELP || target.restrained()))
-			if(src.vore_prefs.step_mechanics_pref && target.vore_prefs.step_mechanics_pref)
+			if(pref_allowed(src, target, PREF_STEP))
 				target.handle_micro_bump_other(src, 0, stance)
 			else
 				target.handle_micro_bump_other(src, 1, stance)
@@ -38,24 +38,40 @@
 			return N
 
 /**
- * Get the effective size of a mob.
- * Currently this is based only on size_multiplier for micro/macro stuff,
- * but in the future we may also incorporate the "mob_size", so that
- * a macro mouse is still only effectively "normal" or a micro dragon is still large etc.
+ * The one answer to "how big is this mob" for every interaction: pick-up, step-on, grab, throw, seat, vent, vore fit.
+ * A human at scale 1 is 1. It is the character's scale (size_multiplier) times its body class (mob_size over MOB_MEDIUM: a Teshari or a
+ * monkey is MOB_SMALL, so 0.5 at scale 1; a human scaled to half is 0.5 too), so scale and species can never disagree.
+ * Raw size_multiplier is the drawn scale only (icon transform, resize()); mob_size is the body class only (species, simple mobs, traits).
+ * Set micro to TRUE for interactions where you are the small one (the Light/Heavy Frame traits shift it), FALSE where you are the large one.
  */
 /mob/proc/get_effective_size(micro = FALSE)
 	return 100000 //Whatever it is, it's too big to pick up, or it's a ghost, or something.
 
 /mob/living/get_effective_size(micro = FALSE)
-	return size_multiplier
+	return size_multiplier * MOB_CLASS_SIZE(mob_size)
 
-/mob/living/carbon/human/get_effective_size(micro = FALSE)		// Set micro to TRUE for interactions where you're small, to FALSE for ones where you're large.
-	var/effective_size = size_multiplier
+/mob/living/carbon/human/get_effective_size(micro = FALSE)
+	var/effective_size = ..()
 	if(micro)
 		effective_size += species.micro_size_mod
 	else
 		effective_size += species.macro_size_mod
 	return effective_size
+
+/**
+ * The one answer to "how heavy is this mob": its body weight (the weight pref and weight gain, pounds for a human-sized frame) carried by its
+ * effective size, squared (twice as big is four times the mass: the game stretches sprites, not volumes, and this keeps the old "a human of
+ * 325 lb or a 1.75 scale is heavy" thresholds where they were). A Teshari at scale 1 is a quarter of the same pref on a human; a human
+ * scaled down to Teshari size weighs the same as the Teshari.
+ */
+/mob/living/proc/get_effective_weight()
+	var/effective_size = max(get_effective_size(FALSE), 0)
+	return STATE_GET(src, bodyweight, weight) * effective_size * effective_size
+
+/// How much larger this mob is than `other`, in effective size (negative when smaller). The one pair every step-on, scoop and step-over
+/// check compares to its threshold: we count as the large one, they as the small one.
+/mob/living/proc/size_over(mob/living/other)
+	return get_effective_size(FALSE) - other.get_effective_size(TRUE)
 
 /atom/movable/proc/size_range_check(size_select)		//both objects and mobs needs to have that
 	var/area/A = get_area(src) //Get the atom's area to check for size limit.
@@ -76,7 +92,7 @@
  * Resizes the mob immediately to the desired mod, animating it growing/shrinking.
  * It can be used by anything that calls it.
  *
- * `resize()`, not a body factor, stays the single writer of `size_multiplier`.
+ * `resize()`, not a body factor, stays the single writer of `size_multiplier` (the drawn scale; get_effective_size() is what interactions read).
  * Body factors (code/modules/body/factors.dm) model quantities that many
  * independent sources contribute to and that get recombined into one flat
  * number on demand -- a good fit for STAT_SCALE_MULT_X/Y, which are exactly
@@ -166,7 +182,7 @@
 		update_transform() //Lame way
 
 /mob/living/carbon/human/resize(new_size, animate = TRUE, uncapped = FALSE, ignore_prefs = FALSE, aura_animation = FALSE, allow_stripping = FALSE) // Disable aura_animation. Too expensive for something you can't even see.
-	if(!read_once(vore_prefs.resizable) && !ignore_prefs)
+	if(!pref_allowed(src, null, PREF_RESIZE) && !ignore_prefs)
 		return 1
 	var/previous_scale = size_multiplier
 	. = ..()
@@ -223,11 +239,11 @@
 /mob/living/proc/attempt_to_scoop(mob/living/M, mob/living/G, ignore_size = FALSE, stance = I_HELP) //second one is for the Grabber, only exists for animals to self-grab; `stance` is M's (the scooper's) stance
 	if(src == M)
 		return FALSE
-	if(!(vore_prefs.pickup_pref && M.vore_prefs.pickup_pref && STATE_GET(M, living_misc, pickup_active)))
+	if(!(pref_allowed(src, M, PREF_PICKUP) && STATE_GET(M, living_misc, pickup_active)))
 		return FALSE
 	if(stance != I_HELP)
 		return FALSE
-	var/size_diff = M.get_effective_size(FALSE) - get_effective_size(TRUE)
+	var/size_diff = M.size_over(src)
 	if(!STATE_GET(src, living_misc, holder_default) && holder_type)
 		STATE_SET(src, living_misc, holder_default, holder_type)
 	if(!istype(M))
@@ -236,9 +252,7 @@
 		var/mob/living/simple_mob/SA = M
 		if(!SA.has_hands)
 			return FALSE
-		if(mob_size < MOB_SMALL && src == M)
-			return FALSE
-	if(size_diff >= 0.50 || mob_size < MOB_SMALL || size_diff >= get_effective_size() || ignore_size)
+	if(size_diff >= 0.50 || size_diff >= get_effective_size() || ignore_size)
 		if(src?.buckled_to())
 			to_chat(src,span_notice("You have to unbuckle \the [src] before you pick them up."))
 			return FALSE
@@ -340,7 +354,7 @@
 				continue
 			if (isliving(M))
 				var/mob/living/L = M
-				if (!M.CanPass(src, prey.loc) && !(get_effective_size(FALSE) - L.get_effective_size(TRUE) >= size_ratio_needed || L.lying))
+				if (!M.CanPass(src, prey.loc) && !(size_over(L) >= size_ratio_needed || L.lying))
 					can_pass = FALSE
 				continue
 			if (!M.CanPass(src, prey.loc))
@@ -351,7 +365,7 @@
 
 	// We need to be above a certain size ratio in order to do anything to the prey.
 	// For DISARM and HURT stance, this is >=0.75, for GRAB it is >=0.5
-	var/size_ratio = get_effective_size(FALSE) - tmob.get_effective_size(TRUE)
+	var/size_ratio = size_over(tmob)
 	if((stance == I_GRAB || stance == I_DISARM) && size_ratio < 0.5) // more step changes
 		return FALSE
 	if(stance == I_HURT && size_ratio < 0.75)
@@ -363,7 +377,7 @@
 	now_pushing = 0
 	forceMove(tmob.loc)
 	if(stance != I_HELP)
-		if(tmob.size_multiplier > 0.75 && nofetish) //So we can stun micros with step mechanics off, but prevent macros from stunning regular heights
+		if(tmob.get_effective_size(TRUE) > 0.75 && nofetish) //So we can stun micros with step mechanics off, but prevent macros from stunning regular heights
 			to_chat(pred, span_danger("You pass over [tmob.name]."), type = MESSAGE_TYPE_INFO)
 			to_chat(prey, span_danger("[src.name] passes over you."), type = MESSAGE_TYPE_INFO)
 			return FALSE
@@ -374,7 +388,7 @@
 			to_chat(prey, span_danger("[src.name] casually knocks you over."))
 			return TRUE
 
-	var/size_damage_multiplier = size_multiplier - tmob.size_multiplier
+	var/size_damage_multiplier = size_over(tmob)
 	// This technically means that I_GRAB will set this value to the same as I_HURT, but
 	// I_GRAB won't ever trigger the damage-giving code, so it doesn't matter.
 	// I_HURT: Rand 1-3 multiplied by 1 min or 1.75 max. 1 min 5.25 max damage to each limb.
@@ -392,7 +406,7 @@
 	if(!nofetish) // Brings back mandatory step mechanics, circumvents the fetish stuff if no pref match
 		if(stance == I_GRAB)
 			// You can only grab prey if you have no shoes on. And both of you are cool with it.
-			if(pred.get_equipped_item(SLOT_ID_SHOES) || !(pred.vore_prefs.pickup_pref && prey.vore_prefs.pickup_pref))
+			if(pred.get_equipped_item(SLOT_ID_SHOES) || !(pref_allowed(pred, prey, PREF_PICKUP)))
 				message_pred = "You step down onto [prey], squishing them and forcing them down to the ground!"
 				message_prey = "[pred] steps down and squishes you with their foot, forcing you down to the ground!"
 				if(tail)
@@ -426,7 +440,7 @@
 
 					for(var/obj/item/organ/external/I in prey.organs)
 						prey.injure(INJURY_BLUNT, calculated_damage, I, pred) // 5 damage min, 26.25 damage max, depending on size & RNG. If they're only stepped on once, the damage will (probably not...) heal over time.
-					prey.drip(0.1)
+					prey.drip(prey.blood_share(0.1))
 					add_attack_logs(pred, prey, "Crushed underfoot (run, about [calculated_damage] damage)")
 		else
 			switch(stance)
@@ -448,7 +462,7 @@
 					calculated_damage *= 3.5
 					for(var/obj/item/organ/I in prey.organs)
 						prey.injure(INJURY_BLUNT, calculated_damage, I, pred)
-					prey.drip(3)
+					prey.drip(prey.blood_share(3))
 					add_attack_logs(pred, prey, "Crushed underfoot (walk, about [calculated_damage] damage)")
 
 		to_chat(pred, span_danger("[message_pred]"))

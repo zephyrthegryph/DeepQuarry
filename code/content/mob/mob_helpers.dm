@@ -9,28 +9,30 @@
 	READS_FROM(A)
 	if(A && isliving(A))
 		var/mob/living/L = A
-		return L.mob_size <= MOB_SMALL
+		return L.get_effective_size(FALSE) <= MOB_CLASS_SIZE(MOB_SMALL)
 	return 0
 
-//returns the number of size categories between two mob_sizes, rounded. Positive means A is larger than B
+//returns the number of size categories between two sizes (effective sizes or mob_size classes, as long as both are the same kind), rounded. Positive means A is larger than B
 /proc/mob_size_difference(mob_size_A, mob_size_B)
 	return round(log(2, mob_size_A/mob_size_B), 1)
 
 /mob/proc/can_wield_item(obj/item/W)
 	if(W.w_class >= ITEMSIZE_LARGE && issmall(src))
-		return FALSE //M is too small to wield this
+		var/mob/living/carbon/human/H = src
+		if(!(istype(H) && H.species.is_micro_carry(H))) // a Teshari-shaped body keeps its hands for large two-handed items
+			return FALSE //M is too small to wield this
 	return TRUE
 
 /proc/istiny(A)
 	if(A && isliving(A))
 		var/mob/living/L = A
-		return L.mob_size <= MOB_TINY
+		return L.get_effective_size(FALSE) <= MOB_CLASS_SIZE(MOB_TINY)
 	return 0
 
 /proc/ismini(A)
 	if(A && isliving(A))
 		var/mob/living/L = A
-		return L.mob_size <= MOB_MINISCULE
+		return L.get_effective_size(FALSE) <= MOB_CLASS_SIZE(MOB_MINISCULE)
 	return 0
 
 /mob/proc/isMonkey()

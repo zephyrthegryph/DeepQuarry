@@ -1,0 +1,9 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - refactor: "Every vore and related consent check now goes through one pref_allows() gate, with one stored set of preferences and one set of defaults"
+  - qol: "Capture crystal and borg petting consent moved into the vore panel preferences"
+  - bugfix: "AFK prey, AFK pred, step mechanics and strip consent now default to off in live play, matching the saved defaults"
+  - rscadd: "Consent settings can have ordered rules (by relative size or weight, species, AI or player actor, your state, location, your role); the first matching rule decides"
+  - rscadd: "The Preferences tab has a rules panel: build rules from dropdowns, see them as sentences, reorder them, and test them against another character"
+  - rscadd: "Consent settings can be set to Ask for things another player does on purpose, and rules can use per-character allow and block lists"

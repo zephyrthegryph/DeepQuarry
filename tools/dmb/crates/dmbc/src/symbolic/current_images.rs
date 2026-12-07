@@ -11,17 +11,18 @@ struct Job<'a> {
     features: BytecodeFeatures,
     owner: &'a Arc<latest_image::LatestImage>,
 }
-fn image(job: &Job<'_>, tables: &LinkTables) -> Result<CurrentImage, IntegrationError> {
-    CurrentImage::issue(job.frozen, job.origins, tables, job.features, job.owner)
+fn image(job: &Job<'_>, tables: &LinkTables, tally: &latest_image::ImageTally) -> Result<CurrentImage, IntegrationError> {
+    CurrentImage::issue(job.frozen, job.origins, tables, job.features, job.owner, tally)
 }
 fn images(
     jobs: &[Job<'_>],
     tables: &LinkTables,
     executor: Option<&dm_exec::BuildExecutor>,
+    tally: &latest_image::ImageTally,
 ) -> Result<Vec<CurrentImage>, IntegrationError> {
     let Some(executor) = executor.filter(|executor| executor.workers() > 1 && jobs.len() > 1)
     else {
-        return jobs.iter().map(|job| image(job, tables)).collect();
+        return jobs.iter().map(|job| image(job, tables, tally)).collect();
     };
     let next = AtomicUsize::new(0);
     let results: Vec<_> = (0..jobs.len()).map(|_| Mutex::new(None)).collect();
@@ -40,7 +41,7 @@ fn images(
                         *results[index]
                             .lock()
                             .expect("current image result lock poisoned") =
-                            Some(image(job, tables));
+                            Some(image(job, tables, tally));
                     }
                 });
             }
@@ -91,7 +92,24 @@ pub(super) fn issue(
     // Scope joins all workers. Ordered collect returns the same first error as
     // the serial units -> helpers -> initializers traversal, without publishing
     // any partial certificate set to the caller.
-    let images = images(&jobs, tables, executor)?;
+    let tally = latest_image::ImageTally::default();
+    let images = images(&jobs, tables, executor, &tally);
+    {
+        use std::sync::atomic::Ordering::Relaxed;
+        let (same, carried, bound) = (tally.same.load(Relaxed), tally.carried.load(Relaxed), tally.bound.load(Relaxed));
+        dm_profile::detail_note(format_args!(
+            "detail link.images same={same} carried={carried} bound={bound} moved={} removed={}",
+            tables.delta().map_or(0, |delta| delta.moved.len()),
+            tables.delta().map_or(0, |delta| delta.removed.len()),
+        ));
+        if super::link_sources::verify_enabled() {
+            crate::daemon_eprintln!(
+                "native link image verify: {carried} carried, {} mismatches",
+                tally.mismatches.load(Relaxed)
+            );
+        }
+    }
+    let images = images?;
     drop(jobs);
     let slots = units
         .iter_mut()

@@ -243,15 +243,15 @@ CAPABILITIES(/datum/tgui_module/ghost_spawn_menu)
 		if(!nature_of(player).no_vore && (get_z(player) in using_map.station_levels))
 			if(ishuman(player))
 				var/mob/living/carbon/human/H = player
-				if(H.vore_prefs.latejoin_vore)
+				if(pref_allowed(H, null, PREF_LATEJOIN_PRED, PREF_ROLE_PRED))
 					vorespawn_active = TRUE
 			else if(issilicon(player))
 				var/mob/living/silicon/S = player
-				if(!isAI(S) && S.vore_prefs.latejoin_vore)
+				if(!isAI(S) && pref_allowed(S, null, PREF_LATEJOIN_PRED, PREF_ROLE_PRED))
 					vorespawn_active = TRUE
 			if(isanimal(player))
 				var/mob/living/simple_mob/SM = player
-				if(SM.vore_active && SM.vore_prefs.latejoin_vore)
+				if(SM.vore_active && pref_allowed(SM, null, PREF_LATEJOIN_PRED, PREF_ROLE_PRED))
 					vorespawn_active = TRUE
 		compiled_spawn_data += list("[handle_text(handle_of(player))]" = list("player" = player.name, "soulcatcher" = soulcatcher_active, "soulcatcher_vore" = soulcatcher_vore_active, "vorespawn" = vorespawn_active))
 	return compiled_spawn_data

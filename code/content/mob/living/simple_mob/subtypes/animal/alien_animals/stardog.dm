@@ -94,7 +94,7 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 /// Old attack_hand: pick someone out of the fur. Offered while there is someone to pick (the target list is the asks() step's choices).
 /mob/living/simple_mob/vore/overmap/stardog/proc/fur_pick_possible(datum/act/op/A)
 	var/mob/living/user = A.actor
-	return (read_once(istype(user) && user.vore_prefs.pickup_pref && STATE_GET(user, living_misc, pickup_active) && length(fur_pick_targets()))) ? null : /datum/msg/req_failed // preferences and who stands in the fur are asked when the click is made
+	return (read_once(istype(user) && pref_allowed(user, src, PREF_PICKUP) && STATE_GET(user, living_misc, pickup_active) && length(fur_pick_targets()))) ? null : /datum/msg/req_failed // preferences and who stands in the fur are asked when the click is made
 
 /// The players standing in the fur who may be picked up.
 /mob/living/simple_mob/vore/overmap/stardog/proc/fur_pick_targets()
@@ -104,7 +104,7 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 			continue
 		if(!(isliving(player) && istype(player.loc,/turf/simulated/floor/outdoors/fur) && player.client))
 			continue
-		if(player.vore_prefs.resizable && player.vore_prefs.pickup_pref)
+		if(pref_allowed(player, src, PREF_RESIZE) && pref_allowed(player, src, PREF_PICKUP))
 			possible_targets |= player
 	return possible_targets
 
@@ -135,9 +135,9 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 	if(src.admin_override)
 		src.affinity = 9999
 		src.set_nutrition(9999)
-	if(src.vore_prefs.devourable)	//This will cause problems probably so please do not eat the dog
-		src.vore_prefs.set_devourable(FALSE)
-		src.vore_prefs.set_digestable(FALSE)
+	if(pref_setting(src, PREF_DEVOUR) != PREF_NO)	//This will cause problems probably so please do not eat the dog
+		pref_set(src, PREF_DEVOUR, PREF_NO)
+		pref_set(src, PREF_DIGEST, PREF_NO)
 	if(src.ckey && src.control_node)
 		if(nutrition_of(src) <= 200)
 			src.adjust_affinity(-10)
@@ -1103,7 +1103,7 @@ CAPABILITIES(/obj/effect/dog_teleporter)
 	var/mob/living/L = null
 	if(isliving(AM))
 		L = AM
-		if(check_prefs && (!L.vore_prefs.devourable || !L.vore_prefs.allowmobvore))
+		if(check_prefs && (!pref_allowed(L, src, PREF_DEVOUR, PREF_ROLE_PREY) || !pref_allowed(L, src, PREF_MOB_VORE)))
 			return
 		if(check_keys && !L.ckey)
 			return
@@ -1282,7 +1282,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 		return TRUE
 	if(isliving(digest_target))
 		var/mob/living/L = digest_target
-		if(motion_of(L).unacidable || !L.vore_prefs.digestable || L?.buckled_to() || get_hovering(L) || L.throwing || L.is_incorporeal())
+		if(motion_of(L).unacidable || !pref_allowed(L, src, PREF_DIGEST, PREF_ROLE_PREY) || L?.buckled_to() || get_hovering(L) || L.throwing || L.is_incorporeal())
 			return FALSE
 		if(ishuman(L))
 			var/mob/living/carbon/human/H = L
@@ -1327,7 +1327,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 					continue
 				H.drop_from_inventory(W)
 			if(linked_mob)
-				var/how_much = H.mob_size + nutrition_of(H)
+				var/how_much = MOB_EFFECTIVE_CLASS(H) + nutrition_of(H)
 				if(!H.ckey)
 					how_much = how_much / 10	//Braindead mobs are worth less
 				linked_mob.adjust_nutrition(how_much)
@@ -1337,7 +1337,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 			return
 		H.burn_skin(damage)
 		if(linked_mob)
-			var/how_much = (damage * H.size_multiplier) * H.get_digestion_nutrition_modifier() * linked_mob.get_digestion_efficiency_modifier()
+			var/how_much = (damage * H.get_effective_size(FALSE)) * H.get_digestion_nutrition_modifier() * linked_mob.get_digestion_efficiency_modifier()
 			if(!H.ckey)
 				how_much = how_much / 10	//Braindead mobs are worth less
 			linked_mob.adjust_nutrition(how_much)
@@ -1350,7 +1350,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 			L.set_unacidable(TRUE)//Don't touch this one again, we're gonna delete it in a second
 			L.release_vore_contents()
 			if(linked_mob)
-				var/how_much = L.mob_size + nutrition_of(L)
+				var/how_much = MOB_EFFECTIVE_CLASS(L) + nutrition_of(L)
 				if(!L.ckey)
 					how_much = how_much / 10	//Braindead mobs are worth less
 				linked_mob.adjust_nutrition(how_much)
@@ -1358,7 +1358,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 			return
 		L.injure(INJURY_DIGESTION, damage, source = src)
 		if(linked_mob)
-			var/how_much = (damage * L.size_multiplier) * L.get_digestion_nutrition_modifier() * linked_mob.get_digestion_efficiency_modifier()
+			var/how_much = (damage * L.get_effective_size(FALSE)) * L.get_digestion_nutrition_modifier() * linked_mob.get_digestion_efficiency_modifier()
 			if(!L.ckey)
 				how_much = how_much / 10	//Braindead mobs are worth less
 			linked_mob.adjust_nutrition(how_much)

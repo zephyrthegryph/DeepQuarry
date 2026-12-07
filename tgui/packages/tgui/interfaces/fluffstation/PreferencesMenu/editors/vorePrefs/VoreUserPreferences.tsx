@@ -43,6 +43,8 @@ export const VoreUserPreferences = (props: { prefs: PrefData }) => {
     eating_privacy_global,
     vore_death_privacy,
     allow_mimicry,
+    capture_crystal,
+    borg_petting,
     strip_mechanics_active,
     contaminate_worn_items,
     autotransferable,
@@ -576,6 +578,32 @@ export const VoreUserPreferences = (props: { prefs: PrefData }) => {
       content: {
         enabled: 'Allow Mimicry: Yes',
         disabled: 'Allow Mimicry: No',
+      },
+    },
+    capture_crystal: {
+      action: 'toggle_capture_crystal',
+      test: capture_crystal,
+      tooltip: {
+        main: 'Allows capture crystals to catch you.',
+        enable: 'Click here to allow capture crystals.',
+        disable: 'Click here to refuse capture crystals.',
+      },
+      content: {
+        enabled: 'Capture Crystals: Allowed',
+        disabled: 'Capture Crystals: No',
+      },
+    },
+    borg_petting: {
+      action: 'toggle_borg_petting',
+      test: borg_petting,
+      tooltip: {
+        main: 'Allows others to pet you when you are a cyborg.',
+        enable: 'Click here to allow being petted.',
+        disable: 'Click here to refuse being petted.',
+      },
+      content: {
+        enabled: 'Borg Petting: Allowed',
+        disabled: 'Borg Petting: No',
       },
     },
     autotransferable: {

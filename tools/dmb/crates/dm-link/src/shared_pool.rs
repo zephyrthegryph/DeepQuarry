@@ -6,7 +6,7 @@
 //! entry lives exactly as long as some session still holds the table; a session that holds a table the pool
 //! has never seen simply registers it. Sharing never changes a value: a candidate is adopted only after a
 //! full equality check against the bucket's live entries, and the fingerprint only selects the bucket.
-use super::{BTreeMap, Key};
+use super::Key;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, OnceLock, Weak},
@@ -66,14 +66,18 @@ impl<T: PartialEq> Pool<T> {
         shared
     }
 }
-/// Selects a bucket: the table size and its first and last keys. Equality decides sharing, so a weak
-/// fingerprint costs only a longer bucket.
-pub(super) fn fingerprint<V>(map: &BTreeMap<Key, V>) -> u64 {
+/// Selects a bucket: the table size and an order-independent sum of the entries' hashes. Equality decides
+/// sharing, so a weak fingerprint costs only a longer bucket.
+pub(super) fn fingerprint(map: &super::ShardedMap<Key, u32>) -> u64 {
     use std::hash::{Hash, Hasher};
+    let mut sum = 0u64;
+    for entry in map.iter() {
+        let mut hasher = super::sharded::FxHasher::default();
+        entry.hash(&mut hasher);
+        sum = sum.wrapping_add(hasher.finish());
+    }
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    map.len().hash(&mut hasher);
-    format!("{:?}", map.keys().next()).hash(&mut hasher);
-    format!("{:?}", map.keys().next_back()).hash(&mut hasher);
+    (map.len(), sum).hash(&mut hasher);
     hasher.finish()
 }
 pub(super) fn bindings(
@@ -83,17 +87,9 @@ pub(super) fn bindings(
     static POOL: OnceLock<Pool<super::bindings::BindingData>> = OnceLock::new();
     POOL.get_or_init(Pool::new).share("bindings", fingerprint, data)
 }
-pub(super) fn recipe(
-    fingerprint: u64,
-    recipe: super::assignment_recipe::AssignmentRecipe,
-) -> Arc<super::assignment_recipe::AssignmentRecipe> {
-    static POOL: OnceLock<Pool<super::assignment_recipe::AssignmentRecipe>> = OnceLock::new();
-    POOL.get_or_init(Pool::new).share("recipe", fingerprint, recipe)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::super::BindingTables;
+    use super::super::{BTreeMap, BindingTables};
     use super::*;
 
     fn tables(extra: u32) -> BindingTables {
