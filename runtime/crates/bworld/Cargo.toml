@@ -11,6 +11,11 @@ rustydream-bvm = { path = "../bvm" }
 # The game's replacement table (`runtime/docs/replacements.md`), installed at boot.
 rustydream-game-fast = { path = "../game-fast" }
 rustydream-resources = { path = "../resources" }
+# The network side (`net.rs`): the listener and protocol state machine run on the server crate's tokio threads.
+rustydream-server = { path = "../server" }
+rustydream-protocol = { path = "../protocol" }
+tokio.workspace = true
+anyhow.workspace = true
 rustydream-natives-rustg = { path = "../natives-rustg" }
 # The built-in `/database` (sqlite compiled in, no system library): the one new dependency the user allowed for it (2026-12-07).
 rusqlite = { version = "0.40", features = ["bundled"] }

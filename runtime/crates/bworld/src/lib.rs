@@ -10,6 +10,7 @@
 //! * `run` (stage 5): the boot sequence and its scheduler.
 //! * `boot`: the `boot-image` command and its stage log.
 //! * `census`: runtime errors grouped by failing opcode and message shape (the boot report's census tables).
+//! * `net`: the network side: `world.OpenPort`, the queue of client events the scheduler drains each tick.
 //! * `sight`: the visibility kernel behind view(), oview(), viewers(), hearers() and the order of range().
 
 pub mod boot;
@@ -24,6 +25,7 @@ pub mod icons;
 pub mod map;
 pub mod matrix;
 pub mod names;
+pub mod net;
 pub mod pcsample;
 pub mod run;
 pub mod savefile_byond;

@@ -1539,7 +1539,7 @@ pub(crate) async fn handle_connection(
             u32::try_from(initial_resource_count).context("too many resource registrations")?,
         );
         let (sequence, kind, payload, tail) =
-            match decode_encrypted_client_frame(&phase, session_key, DEFAULT_MAX_FRAME_LEN) {
+            match decode_client_frame(&phase, session_key) {
                 Ok(decoded) => decoded,
                 Err(DecodeError::InvalidInitializationPacket) => {
                     let rejection = encode_disconnect_frame(
@@ -1683,7 +1683,7 @@ pub(crate) async fn handle_connection(
         ack.resize(6 + ack_len, 0);
         read_exact_bounded(&mut stream, &mut ack[6..]).await?;
         let (ack_sequence, ack_kind, ack_payload, ack_tail) =
-            decode_encrypted_client_frame(&ack, session_key, DEFAULT_MAX_FRAME_LEN)?;
+            decode_client_frame(&ack, session_key)?;
         if !ack_tail.is_empty() {
             apply_failure_disposition(
                 &mut stream,
@@ -1725,7 +1725,7 @@ pub(crate) async fn handle_connection(
         loop {
             let frame = read_client_interactive_frame(&mut stream).await?;
             let (sequence, actual_kind, payload, tail) =
-                decode_encrypted_client_frame(&frame, session_key, DEFAULT_MAX_FRAME_LEN)?;
+                decode_client_frame(&frame, session_key)?;
             anyhow::ensure!(tail.is_empty(), "trailing initialization response bytes");
             match session.accept_packet(InboundPacket {
                 sequence,
@@ -1751,7 +1751,7 @@ pub(crate) async fn handle_connection(
             .await?;
         let readiness = read_client_interactive_frame(&mut stream).await?;
         let (sequence, kind, payload, tail) =
-            decode_encrypted_client_frame(&readiness, session_key, DEFAULT_MAX_FRAME_LEN)?;
+            decode_client_frame(&readiness, session_key)?;
         anyhow::ensure!(tail.is_empty(), "trailing resource readiness bytes");
         let registration = match session.accept_packet(InboundPacket {
             sequence,
@@ -1854,7 +1854,7 @@ pub(crate) async fn handle_connection(
                 }
             };
             let (sequence, kind, payload, tail) =
-                match decode_encrypted_client_frame(&frame, session_key, DEFAULT_MAX_FRAME_LEN) {
+                match decode_client_frame(&frame, session_key) {
                     Ok(decoded) => decoded,
                     Err(DecodeError::RunsubChecksumMismatch { .. }) => {
                         let rejection = encode_disconnect_frame(
@@ -2126,15 +2126,64 @@ pub(crate) async fn handle_connection(
 
     let topic = decode_topic_request(frame)?;
     tracing::info!(%peer, %topic, "received Topic query");
-    let response = if topic == "?ping" {
-        // DreamDaemon's built-in ping result is one plus the player count.
-        encode_topic_number_response(1.0)?
-    } else {
-        encode_topic_text_response("name=RustyDream&players=0&prototype=topic")?
+    trace_packet("C->S", u16::from(TOPIC_PACKET_ID), topic.as_bytes());
+    let response = match world_registration.as_ref() {
+        // A booted world answers through world/Topic on its own thread.
+        Some(registration) => {
+            let mut answer = registration.query_topic(topic.as_bytes().to_vec())?;
+            match tokio::time::timeout(TOPIC_QUERY_TIMEOUT, answer.recv()).await {
+                Ok(Some(runtime_listener::TopicQueryReply::Text(text))) => {
+                    Some(encode_topic_text_response(&String::from_utf8_lossy(&text))?)
+                }
+                Ok(Some(runtime_listener::TopicQueryReply::Number(number))) => {
+                    Some(encode_topic_number_response(number)?)
+                }
+                Ok(Some(runtime_listener::TopicQueryReply::Null)) | Ok(None) => None,
+                Err(_) => {
+                    tracing::warn!(%peer, %topic, "world did not answer the Topic query in time");
+                    None
+                }
+            }
+        }
+        // The standalone research endpoint has no world.
+        None if topic == "?ping" => {
+            // DreamDaemon's built-in ping result is one plus the player count.
+            Some(encode_topic_number_response(1.0)?)
+        }
+        None => Some(encode_topic_text_response(
+            "name=RustyDream&players=0&prototype=topic",
+        )?),
     };
-    write_all_bounded(&mut stream, &response).await?;
+    if let Some(response) = response {
+        trace_packet("S->C", u16::from(TOPIC_PACKET_ID), &response[4..]);
+        write_all_bounded(&mut stream, &response).await?;
+    }
     stream.shutdown().await?;
     Ok(())
+}
+
+/// How long a stateless query waits for the world thread (it answers at its next tick).
+const TOPIC_QUERY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// One line per decrypted frame of a connection `RUSTYDREAM_PACKET_TRACE` selects (`runtime_listener::PACKET_TRACE`).
+fn trace_packet(direction: &str, kind: u16, payload: &[u8]) {
+    if let Ok(Some(connection)) = runtime_listener::PACKET_TRACE.try_with(|c| *c) {
+        eprintln!(
+            "[packet c{connection}] {direction} {kind:#06x} len {} {}",
+            payload.len(),
+            hex::encode(payload)
+        );
+    }
+}
+
+/// [`decode_encrypted_client_frame`], traced.
+fn decode_client_frame(
+    frame: &[u8],
+    key: u32,
+) -> std::result::Result<(u16, u16, Vec<u8>, &[u8]), DecodeError> {
+    let decoded = decode_encrypted_client_frame(frame, key, DEFAULT_MAX_FRAME_LEN)?;
+    trace_packet("C->S", decoded.1, &decoded.2);
+    Ok(decoded)
 }
 
 fn phase_two_payload_for_resource_count(resource_count: usize) -> Result<[u8; 41]> {
@@ -2753,6 +2802,7 @@ fn encode_typed_server_frame(
 }
 
 fn encode_outbound_frame(kind: u16, payload: &[u8], key: u32) -> Result<Vec<u8>> {
+    trace_packet("S->C", kind, payload);
     if payload.len() + 1 > usize::from(u16::MAX) {
         Ok(encode_large_server_frame(kind, payload, key)?)
     } else {

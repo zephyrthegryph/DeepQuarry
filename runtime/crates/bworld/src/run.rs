@@ -169,12 +169,28 @@ impl Runner {
                     self.failures.push(Failure { when_tick: now, proc: None, proc_label: "walk".into(), pc: 0, message, unimplemented_opcode: None });
                 }
             }
+            // A fiber due after the requested stop stays queued and the clock stays where it is (a served world follows the
+            // wall clock: it must not run ahead to the next wake-up).
+            if max_tick.is_some_and(|m| t > m) {
+                self.queue.insert(key, (fiber, main));
+                return false;
+            }
             if t > self.now {
+                // With a port open the clock follows the wall clock, and the network queue is drained at each tick.
+                if self.world.net.is_some() {
+                    if self.pace(t, deadline) {
+                        self.queue.insert(key, (fiber, main));
+                        return true;
+                    }
+                }
                 if self.world.digest.as_ref().is_some_and(|d| d.ticks.first().is_some_and(|k| *k < t)) {
                     self.take_tick_digests(t);
                 }
                 self.now = t;
                 self.world.begin_tick();
+                if self.world.net.is_some() {
+                    self.poll_net();
+                }
             }
             while self.fiber_dumps.last().is_some_and(|d| self.now >= *d) {
                 let at = self.fiber_dumps.pop().unwrap_or(0.0);
@@ -243,6 +259,101 @@ impl Runner {
                 }
             }
         }
+    }
+
+    /// Run a call to its end now, on the world thread, and return its value: what the server does for a proc it calls and
+    /// waits on (`world/Topic` for a query). A call that sleeps or runs past one slice goes on in the queue and gives `None`, as
+    /// does one that fails (its failure is recorded like any fiber's).
+    pub fn call_now(&mut self, proc: ProcId, src: Value, args: Vec<Value>) -> Option<Value> {
+        self.world.time = self.now;
+        let mut fiber = self.vm.spawn_call(&mut self.world, proc, src, Value::Null, args);
+        SLICE_STARTED_MS.store(epoch().elapsed().as_millis() as u64 + 1, std::sync::atomic::Ordering::Relaxed);
+        let out = self.vm.run(&mut self.world, &mut fiber, SLICE);
+        SLICE_STARTED_MS.store(0, std::sync::atomic::Ordering::Relaxed);
+        let mut children = fiber.take_spawned();
+        children.extend(self.vm.take_detached());
+        for (delay, child) in children {
+            self.enqueue(self.now + delay.max(0.0), child, false);
+        }
+        match out {
+            Ok(Outcome::Done(v)) => {
+                self.fibers_run += 1;
+                Some(v)
+            }
+            Ok(Outcome::Sleep(d)) => {
+                self.enqueue(self.now + d.max(0.0), fiber, false);
+                None
+            }
+            Ok(Outcome::Yield) => {
+                self.enqueue(self.now, fiber, false);
+                None
+            }
+            Err(e) => {
+                self.fibers_run += 1;
+                let f = self.failure(&e);
+                self.failures.push(f);
+                None
+            }
+        }
+    }
+
+    /// Drain the network queue (`net.rs`) and answer each event on the world thread, in arrival order. Runs at every tick
+    /// boundary while a port is open, and from [`Self::serve`] while the scheduler is idle.
+    pub fn poll_net(&mut self) {
+        let Some(net) = self.world.net.as_ref() else { return };
+        for event in net.drain() {
+            crate::net::handle_event(self, event);
+        }
+    }
+
+    /// Wait (answering the network meanwhile) until the wall clock reaches world time `t`, counted from when the port opened.
+    /// True when `deadline` came first.
+    fn pace(&mut self, t: f32, deadline: Option<Instant>) -> bool {
+        let now = self.now;
+        let Some(net) = self.world.net.as_mut() else { return false };
+        let (wall0, time0) = *net.anchor.get_or_insert((Instant::now(), now));
+        let due = wall0 + Duration::from_secs_f64(f64::from((t - time0).max(0.0)) / 10.0);
+        loop {
+            let at = Instant::now();
+            if at >= due {
+                return false;
+            }
+            if deadline.is_some_and(|d| at >= d) {
+                return true;
+            }
+            self.poll_net();
+            std::thread::sleep((due - at).min(Duration::from_millis(2)));
+        }
+    }
+
+    /// Serve with a port open until `deadline` or until `stop` says so, also while no fiber is queued: the clock moves one
+    /// `tick_lag` at a time with the wall clock, the network queue is drained each tick, then every fiber due by then runs.
+    /// Returns the ticks served.
+    pub fn serve(&mut self, deadline: Instant, mut stop: impl FnMut(&Self) -> bool) -> u64 {
+        let lag = if self.world.image.world.tick_lag_ms == 0 { 1.0 } else { self.world.image.world.tick_lag_ms as f32 / 100.0 };
+        let now = self.now;
+        let (wall0, time0) = match self.world.net.as_mut() {
+            Some(net) => *net.anchor.get_or_insert((Instant::now(), now)),
+            None => (Instant::now(), now),
+        };
+        let mut ticks = 0;
+        while Instant::now() < deadline && !stop(self) {
+            self.poll_net();
+            let elapsed = wall0.elapsed().as_secs_f32() * 10.0;
+            let due = time0 + lag * (elapsed / lag).floor();
+            if due > self.now {
+                self.now = due;
+                self.world.time = due;
+                self.world.begin_tick();
+                ticks += 1;
+            }
+            if self.drain(Some(deadline), Some(self.now), false) {
+                break;
+            }
+            let next = wall0 + Duration::from_secs_f32((self.now - time0 + lag).max(0.0) / 10.0);
+            std::thread::sleep(next.saturating_duration_since(Instant::now()).min(Duration::from_millis(2)));
+        }
+        ticks
     }
 
     /// One `[live]` line: objects that exist (not freed, not deleted), tombstones, lists, and the lifetime counters.

@@ -76,8 +76,25 @@ pub enum RuntimeServerCommand {
     },
 }
 
+/// The world's answer to a stateless `0x83` query: what `world/Topic` returned. A null (or any value that is neither text nor
+/// a number) closes the query without a reply: no DreamDaemon capture of the null reply form is retained.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TopicQueryReply {
+    Text(Vec<u8>),
+    Number(f32),
+    Null,
+}
+
 #[derive(Clone, Debug)]
 pub enum RuntimeServerEvent {
+    /// A stateless `0x83` query (not a client). The world thread calls `world/Topic` and sends its result on `reply`; the I/O
+    /// task waits a bounded time for it.
+    TopicQuery {
+        peer: SocketAddr,
+        /// The request text as sent, usually with its leading `?`.
+        topic: Vec<u8>,
+        reply: tokio_mpsc::UnboundedSender<TopicQueryReply>,
+    },
     InteractiveReady {
         connection: ConnectionId,
         peer: SocketAddr,
@@ -114,6 +131,21 @@ pub enum RuntimeServerEvent {
         prompt_id: u32,
         button: Vec<u8>,
     },
+}
+
+tokio::task_local! {
+    /// The connection id of the task when `RUSTYDREAM_PACKET_TRACE` selects it: every decrypted frame it sends or receives is
+    /// printed (`lib.rs` `trace_packet`).
+    pub(crate) static PACKET_TRACE: Option<u64>;
+}
+
+/// `RUSTYDREAM_PACKET_TRACE`: `all`, or a comma-separated list of connection ids (1 is the first accepted connection) whose
+/// decrypted packets are printed to stderr, one line per frame with its direction, selector, length and bytes.
+fn packet_trace_selects(connection: ConnectionId) -> bool {
+    match std::env::var("RUSTYDREAM_PACKET_TRACE") {
+        Ok(v) => v.split(',').map(str::trim).any(|t| t == "all" || t.parse::<u64>() == Ok(connection.0)),
+        Err(_) => false,
+    }
 }
 
 /// A bound socket which does no accepting until [`Self::run`] is called.
@@ -205,13 +237,17 @@ impl RuntimeListener {
                     let task_metrics = Arc::clone(&metrics);
                     let mut task_shutdown = shutdown.clone();
                     metrics.connection_started();
-                    tasks.spawn(async move {
+                    let trace = packet_trace_selects(connection).then_some(connection.0);
+                    if trace.is_some() {
+                        eprintln!("[packet c{}] accepted {peer}", connection.0);
+                    }
+                    tasks.spawn(PACKET_TRACE.scope(trace, async move {
                         let _guard = RuntimeConnectionTaskGuard(task_metrics);
                         tokio::select! {
                             result = super::handle_connection(stream, peer, Some(registration), resources, world_layout) => result,
                             _ = wait_for_shutdown(&mut task_shutdown) => Ok(()),
                         }
-                    });
+                    }));
                 }
                 joined = tasks.join_next(), if !tasks.is_empty() => {
                     log_connection_result(joined);
@@ -302,6 +338,22 @@ impl ConnectionRegistration {
         Ok(())
     }
 
+    /// Hand a stateless `0x83` query to the world thread; the receiver gets `world/Topic`'s answer.
+    pub(crate) fn query_topic(
+        &self,
+        topic: Vec<u8>,
+    ) -> Result<tokio_mpsc::UnboundedReceiver<TopicQueryReply>> {
+        let (reply, answer) = tokio_mpsc::unbounded_channel();
+        self.events
+            .send(RuntimeServerEvent::TopicQuery {
+                peer: self.peer,
+                topic,
+                reply,
+            })
+            .context("world thread stopped before Topic query")?;
+        Ok(answer)
+    }
+
     pub(crate) fn take_outbound_receiver(
         &mut self,
     ) -> tokio_mpsc::UnboundedReceiver<RuntimeServerCommand> {
@@ -389,8 +441,11 @@ impl Drop for ConnectionRegistration {
 mod tests {
     use std::{net::Ipv4Addr, time::Duration};
 
-    use rustydream_protocol::query::encode_topic_request;
-    use tokio::{io::AsyncWriteExt, net::TcpStream};
+    use rustydream_protocol::query::{encode_topic_request, encode_topic_text_response};
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpStream,
+    };
 
     use super::*;
 
@@ -411,7 +466,29 @@ mod tests {
             .write_all(&encode_topic_request("status").unwrap())
             .await
             .unwrap();
-        tokio::time::sleep(Duration::from_millis(25)).await;
+        // The query reaches the world as a query, never as a client, and its answer is the reply.
+        let event = tokio::task::spawn_blocking(move || {
+            let event = events_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            (event, events_rx)
+        })
+        .await
+        .unwrap();
+        let (event, events_rx) = event;
+        match event {
+            RuntimeServerEvent::TopicQuery { topic: text, reply, .. } => {
+                assert_eq!(text, b"?status");
+                reply
+                    .send(TopicQueryReply::Text(b"name=world".to_vec()))
+                    .unwrap();
+            }
+            other => panic!("Topic query became {other:?}"),
+        }
+        let mut answer = Vec::new();
+        tokio::time::timeout(Duration::from_secs(5), topic.read_to_end(&mut answer))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(answer, encode_topic_text_response("name=world").unwrap());
         assert!(events_rx.try_recv().is_err(), "Topic became a DM client");
 
         // This idle socket proves shutdown cancels a handler blocked on input.

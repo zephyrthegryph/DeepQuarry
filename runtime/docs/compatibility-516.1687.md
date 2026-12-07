@@ -132,6 +132,19 @@ labels, not claims about BYOND internals.
 - [ ] Built-ins, regex, savefiles, filesystem, database/HTTP and native-call API
 - [ ] Map initialization and world/client/mob lifecycle procs
 
+## bworld (the world that boots the game) on the network
+
+Work list and per-family state: `net-inventory.md`.
+
+- [x] `world.OpenPort` / `BWORLD_PORT` start the listener; all socket work stays on the I/O threads, the world thread
+      drains one event queue per tick
+- [x] Stateless `0x83` query answered by `world/Topic` on the world thread (text and number results; the null result
+      closes without a reply: no DreamDaemon capture of that form is retained)
+- [x] Per-connection packet trace (`RUSTYDREAM_PACKET_TRACE`)
+- [ ] `/client` object, `client/New` and `Login` from a connect event, initialization packets from bworld's data
+- [ ] Direct messages (`output`, `browse`, `winset`, sounds, verbs) and input routed between DM and the client queue
+- [ ] Map snapshot, per-client view state, map workers
+
 ## Verification needed before “playable prototype”
 
 1. Stock Dream Seeker accepts RustyDream's handshake and completes initialization.

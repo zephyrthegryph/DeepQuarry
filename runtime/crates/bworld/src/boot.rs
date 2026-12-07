@@ -272,6 +272,13 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
     }
     stage("replacements", t, &replaced.summary());
     let mut runner = Runner::new(vm, world);
+    // `BWORLD_PORT=<port>`: DreamDaemon's port argument, opened before world/New (`net.rs`; 0 is any free port, 1337 is refused).
+    if let Ok(port) = std::env::var("BWORLD_PORT") {
+        let Ok(port) = port.trim().parse::<u16>() else { return Err(format!("BWORLD_PORT {port:?} is not a port number")) };
+        if crate::net::open_port(&mut runner.world, &rustydream_bvm::Value::Num(f32::from(port))) == 0.0 {
+            return Err(format!("BWORLD_PORT {port}: the port could not be opened"));
+        }
+    }
     // Every run is capped (user order 2026-12-06): no explicit cap means DEFAULT_CAP_SECONDS. The deadline is checked between slices;
     // a guard thread ends the process if one slice never comes back (a host call or nested call that does not return).
     let cap = opts.stage_timeout_seconds.unwrap_or(DEFAULT_CAP_SECONDS).min(DEFAULT_CAP_SECONDS);
@@ -315,6 +322,14 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
     let outcome = runner.boot(timeout, opts.max_tick, opts.exit_after_ready, |line| eprintln!("[boot-image] {line}"));
     if outcome.timed_out {
         eprintln!("[boot-image] CUT: the run reached its {cap} s cap at tick {}", outcome.ticks);
+    }
+    // A world with an open port keeps serving after its queue empties, in real time, until the cap.
+    if !outcome.timed_out && runner.world.net.is_some() {
+        let deadline = total + Duration::from_secs(cap);
+        let address = runner.world.net.as_ref().map(|n| n.address.to_string()).unwrap_or_default();
+        eprintln!("[net] serving on {address} until the {cap} s cap");
+        let ticks = runner.serve(deadline, |_| false);
+        eprintln!("[net] served {ticks} ticks; the clock reads {}", runner.now);
     }
     runner.dump_stack_window("zz-end");
     let mut map_failed = 0;
