@@ -55,6 +55,8 @@ CAPABILITIES(/datum/system/character_setup)
 	/// The preview mannequin warm-up is done (or is not wanted: a test warming only thumbnails).
 	var/warmup_mannequin_done = FALSE
 	var/warmup_running = FALSE
+	/// The warm-up last started has finished (the warm-up test waits on it).
+	var/warmup_done = FALSE
 	var/warmup_built = 0
 	var/warmup_waits = 0
 
@@ -65,6 +67,7 @@ CAPABILITIES(/datum/system/character_setup)
 /datum/system/character_setup/proc/start_creator_warmup(list/species_names, with_mannequin = FALSE)
 	warmup_species = species_names?.Copy() || list()
 	warmup_mannequin_done = !with_mannequin
+	warmup_done = FALSE
 	warmup_built = 0
 	warmup_waits = 0
 	log_world("CREATOR_WARMUP: started: [length(warmup_species)] species thumbnail(s) to build[with_mannequin ? ", then the preview mannequin" : ""]")
@@ -106,7 +109,7 @@ CAPABILITIES(/datum/system/character_setup)
 		after(src, 2 SECONDS, PROC_REF(resume_creator_warmup), key = "creator_warmup")
 		return
 	log_world("SPECIES_WARMUP done: [warmup_built] species built in the background, [warmup_waits] steps waited for a joining client")
-	GLOB.species_preview_warmed = TRUE
+	warmup_done = TRUE
 
 /// Builds one human preview mannequin and flattens it in every direction the way a preview render does, then lets it go: the first
 /// body's icons, their rust-g metadata and the on-disk copies of its runtime icons are made here instead of in a player's first render.

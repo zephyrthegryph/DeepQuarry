@@ -163,11 +163,10 @@
 	var/datum/species/S = GLOB.all_species[SPECIES_HUMAN]
 	GLOB.species_preview_cache -= S.name
 	GLOB.species_preview_waits -= S.name
-	set_global(nameof(GLOB.species_preview_warmed), FALSE) // teardown restores it
 	SScharacter_setup.start_creator_warmup(list(S.name))
 	var/deadline = world.time + 30 SECONDS
-	UNTIL((GLOB.species_preview_warmed && GLOB.species_preview_cache[S.name]) || world.time > deadline)
-	TEST_ASSERT(GLOB.species_preview_warmed, "the warm-up finished")
+	UNTIL((SScharacter_setup.warmup_done && GLOB.species_preview_cache[S.name]) || world.time > deadline)
+	TEST_ASSERT(SScharacter_setup.warmup_done, "the warm-up finished")
 	TEST_ASSERT(GLOB.species_preview_cache[S.name], "and filed the human thumbnail")
 	TEST_ASSERT(!species_preview_someone_joining() || length(GLOB.clients), "nobody is joining a clientless test world")
 

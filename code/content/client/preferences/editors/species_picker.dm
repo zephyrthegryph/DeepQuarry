@@ -118,9 +118,6 @@ GLOBAL_PROTECT(species_preview_cache_warm_init)
 	GLOB.species_preview_slow_pending |= S.name
 	return null
 
-/// TRUE once the background thumbnail builds after init are done (the warm-up test reads it).
-GLOBAL_VAR_INIT(species_preview_warmed, FALSE)
-
 /// Species thumbnails rendering in the portrait cache: species name -> when it was asked for (a render that never landed is asked again).
 GLOBAL_LIST_EMPTY(species_preview_waits)
 /// The portrait key of each rendering thumbnail -> the names of the species waiting on it, for the waiter.

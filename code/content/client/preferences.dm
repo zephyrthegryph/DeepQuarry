@@ -320,7 +320,7 @@ CAPABILITIES(/datum/preferences)
 		// render amputated or made robotic does not stay that way after the setting is restored) only when what the body is made from
 		// changed since it was last built; an edit of anything else (a colour, a name, a loadout item) keeps it (100-1100 ms a render).
 		var/body_key = mannequin_body_key_now()
-		if(mannequin_body() != character || body_key != mannequin_body_key || character.species?.name != species_name)
+		if(mannequin_body != character || body_key != mannequin_body_key || character.species?.name != species_name)
 			character.set_species(species_name)
 			character.species.create_organs(character)
 			rel_set(src, nameof(mannequin_body), character)
