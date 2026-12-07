@@ -185,6 +185,8 @@ pub struct Vm {
     pub counters: Counters,
     texts: Vec<Option<Text>>,
     proc_cache: crate::fxhash::FxHashMap<(TypeId, StrId), Option<ProcId>>,
+    /// The override a verb called as a proc reaches on a type (`verb_override`).
+    verb_override_cache: crate::fxhash::FxHashMap<(TypeId, ProcId), ProcId>,
     rng: crate::rng::Mt,
     pub(crate) regexes: crate::fxhash::FxHashMap<ObjId, crate::regexvm::RegexObj>,
     /// The field cache (`fieldic.rs`).
@@ -418,6 +420,7 @@ impl Vm {
             counters: Counters::default(),
             texts: vec![None; n],
             proc_cache: Default::default(),
+            verb_override_cache: Default::default(),
             rng: crate::rng::Mt::new(5489),
             regexes: Default::default(),
             field_ic: crate::fieldic::new_table(),
@@ -699,6 +702,35 @@ impl Vm {
         false
     }
 
+    /// The proc a call of the verb `verb` as a proc runs on a `ty` receiver: the nearest override, matched by the last segment of its
+    /// path, since a verb with `set name = "Cancel Camera View"` keeps that display name while a subtype's `cancel_camera()` override
+    /// keeps its own (host corpus `verb_override_set_name`; test decl_cleanup_destroy/tunnel).
+    pub(crate) fn verb_override(&mut self, ty: TypeId, verb: ProcId) -> ProcId {
+        if let Some(p) = self.verb_override_cache.get(&(ty, verb)) {
+            return *p;
+        }
+        let tail = |vm: &Self, p: ProcId| -> Option<Vec<u8>> {
+            let path = vm.image.string(vm.image.procs[p.index()].path?);
+            Some(path.rsplit(|&c| c == b'/').next().unwrap_or(path).to_vec())
+        };
+        let want = tail(self, verb);
+        let mut found = verb;
+        'outer: for t in self.type_chain(ty) {
+            let info = &self.image.types[t.index()];
+            for q in info.verbs.iter().chain(info.procs.iter()) {
+                if *q == verb {
+                    break 'outer;
+                }
+                if want.is_some() && tail(self, *q) == want {
+                    found = *q;
+                    break 'outer;
+                }
+            }
+        }
+        self.verb_override_cache.insert((ty, verb), found);
+        found
+    }
+
     /// The proc named `name` visible on type `ty` (own procs first, then parents).
     pub fn find_proc(&mut self, ty: TypeId, name: StrId) -> Option<ProcId> {
         if let Some(c) = self.proc_cache.get(&(ty, name)) {
@@ -762,7 +794,24 @@ impl Vm {
             }
         }
         let parent = self.image.types[owner.index()].parent?;
-        self.find_proc(parent, name)
+        if let Some(p) = self.find_proc(parent, name) {
+            return Some(p);
+        }
+        // `..()` from an override of a verb reaches the verb (find_proc looks at procs only; host corpus `verb_override_set_name`).
+        let tail = |vm: &Self, p: ProcId| -> Option<Vec<u8>> {
+            let path = vm.image.string(vm.image.procs[p.index()].path?);
+            Some(path.rsplit(|&c| c == b'/').next().unwrap_or(path).to_vec())
+        };
+        let want = tail(self, proc)?;
+        for t in self.type_chain(parent) {
+            let info = &self.image.types[t.index()];
+            for q in info.verbs.iter().chain(info.procs.iter()) {
+                if self.image.procs[q.index()].name == Some(name) || tail(self, *q).as_deref() == Some(want.as_slice()) {
+                    return Some(*q);
+                }
+            }
+        }
+        None
     }
 
     /// `refcount(obj)`: the references to `obj` held by everything reachable from the roots (the globals, the running fiber's frames and
@@ -1441,6 +1490,14 @@ impl Vm {
                             line.push_str(&format!(" | {}={}", def.locals.get(i).map_or(String::new(), |p| named(p.name)), show(l)));
                         }
                         eprintln!("[bvm-err]{line}");
+                    }
+                    // A recursion limit: the stack that reached it, innermost first (which procs call each other).
+                    if msg.starts_with("Maximum recursion") {
+                        for f in fib.frames.iter().rev().take(60) {
+                            let d = &image.procs[f.proc.index()];
+                            let path = d.path.map(|p| String::from_utf8_lossy(image.string(p)).into_owned()).unwrap_or_default();
+                            eprintln!("[bvm-err]   at {path} pc {}", f.pc);
+                        }
                     }
                 }
                 let caller = fib.frames.len().checked_sub(2).and_then(|i| fib.frames.get(i)).map_or(u32::MAX, |f| f.proc.index() as u32);

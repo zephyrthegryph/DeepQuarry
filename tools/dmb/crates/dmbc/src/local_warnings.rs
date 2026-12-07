@@ -414,14 +414,17 @@ pub(crate) fn capture(
     let found: Vec<(u128, BodyFindings)> = bodies
         .par_iter()
         .map(|body| {
+            // The body's digest is held on its code identity (`body_digest`): a carried body is not hashed again.
+            let Some(text) = crate::body_digest::of_body(frontend, body) else {
+                return (0, BodyFindings::default());
+            };
+            if let Some(found) = previous.get(&text) {
+                return (text, found.clone());
+            }
             let Ok(input) = frontend.body_input(body) else {
                 return (0, BodyFindings::default());
             };
             let source = input.source();
-            let text = xxhash_rust::xxh3::xxh3_128(source.as_bytes());
-            if let Some(found) = previous.get(&text) {
-                return (text, found.clone());
-            }
             (text, Some(std::sync::Arc::new({
                     let mut found: Vec<_> = accidental_assignments(source)
                         .into_iter()

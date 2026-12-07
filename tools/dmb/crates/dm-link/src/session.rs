@@ -170,6 +170,9 @@ pub struct LinkSession {
     methods: usize,
     params: Params,
     contributors: ShardedMap<ContributorId, Arc<dyn ContributorSource>>,
+    /// The last applied request's contributors in replay order. A contributor at the same position with the same id and
+    /// the very same source allocation is clean without a lookup: the classification walks only the others.
+    order: Arc<[Contributor]>,
     bindings: Option<BindingTables>,
     strip_debug_ops: bool,
     pub generation: u64,
@@ -325,6 +328,11 @@ impl LinkSession {
     pub fn contributor_count(&self) -> usize {
         self.contributors.len()
     }
+    /// The last applied request's contributors in replay order (`LinkSession::order`): a caller that would build the
+    /// same source again for a contributor hands this allocation back, and the classification passes it by position.
+    pub fn contributor_order(&self) -> Arc<[Contributor]> {
+        Arc::clone(&self.order)
+    }
 
     /// Numbered string rows no current contributor holds (refcount zero), pins excepted. Every output string is a
     /// contributor's row, so this is empty after every request; the verify mode checks it.
@@ -370,27 +378,55 @@ impl LinkSession {
             previous: self.bindings.clone(),
             ..LinkDelta::default()
         };
-        // 1. Classify contributors: clean (same source), dirty (changed or new), removed (absent now).
-        let mut seen: FxHashSet<ContributorId> = FxHashSet::default();
-        seen.reserve(input.contributors.len());
-        let mut dirty: Vec<(usize, Option<Arc<dyn ContributorSource>>)> = Vec::new();
-        let mut kept = 0usize;
-        for (position, contributor) in input.contributors.iter().enumerate() {
-            if !seen.insert(contributor.id) {
-                return Err(Decline::NeedsRebuild(format!("contributor {:?} named twice", contributor.id)));
-            }
-            match self.contributors.get(&contributor.id) {
-                Some(previous) => {
+        // 1. Classify contributors: clean (same source), dirty (changed or new), removed (absent now). A contributor
+        // that is the previous request's at the same position (same id, same source allocation) is clean by position;
+        // only the others are looked up. Positional contributors carry the previous request's uniqueness, so when every
+        // previous contributor is accounted for (`kept`) and every other previous contributor named is at its own previous
+        // position, no id can be named twice; otherwise the walk is redone in full.
+        let previous_order = if rebuild { Arc::from(Vec::new()) } else { Arc::clone(&self.order) };
+        let classify = |positional: bool| -> Result<_, Decline> {
+            let mut seen: FxHashSet<ContributorId> = FxHashSet::default();
+            let mut dirty: Vec<(usize, Option<Arc<dyn ContributorSource>>)> = Vec::new();
+            let mut kept = 0usize;
+            let mut clean = 0usize;
+            let mut by_position = 0usize;
+            for (position, contributor) in input.contributors.iter().enumerate() {
+                if positional
+                    && previous_order.get(position).is_some_and(|previous| {
+                        previous.id == contributor.id && Arc::ptr_eq(&previous.source, &contributor.source)
+                    })
+                {
                     kept += 1;
-                    if !contributor.source.same_as(previous.as_ref()) {
-                        dirty.push((position, Some(Arc::clone(previous))));
-                    } else {
-                        delta.clean += 1;
-                    }
+                    clean += 1;
+                    by_position += 1;
+                    continue;
                 }
-                None => dirty.push((position, None)),
+                if !seen.insert(contributor.id) {
+                    return Err(Decline::NeedsRebuild(format!("contributor {:?} named twice", contributor.id)));
+                }
+                match self.contributors.get(&contributor.id) {
+                    Some(previous) => {
+                        if positional && previous_order.get(position).is_none_or(|held| held.id != contributor.id) {
+                            // A previous contributor at another position: it may also be one passed by position.
+                            return Ok(None);
+                        }
+                        kept += 1;
+                        if !contributor.source.same_as(previous.as_ref()) {
+                            dirty.push((position, Some(Arc::clone(previous))));
+                        } else {
+                            clean += 1;
+                        }
+                    }
+                    None => dirty.push((position, None)),
+                }
             }
-        }
+            Ok(Some((seen, dirty, kept, clean, by_position)))
+        };
+        let (seen, dirty, kept, clean, by_position) = match classify(!previous_order.is_empty())? {
+            Some(walk) if walk.4 == 0 || walk.2 == self.contributors.len() => walk,
+            _ => classify(false)?.expect("a full walk always classifies"),
+        };
+        delta.clean += clean;
         let mut removed_sources = Vec::new();
         if kept != self.contributors.len() {
             for (id, source) in self.contributors.iter() {
@@ -399,6 +435,12 @@ impl LinkSession {
                 }
             }
             removed_sources.sort_by_key(|(id, _)| *id);
+        }
+        if detail_enabled() {
+            dm_profile::detail_note(format_args!(
+                "detail link.session.by_position: {by_position} of {} contributors",
+                input.contributors.len()
+            ));
         }
         lap(&mut clock, "classify");
         // 2. Rows: removed contributors lose all their rows, dirty ones the difference.
@@ -523,6 +565,7 @@ impl LinkSession {
             debug_assert!(removed_set.contains(key), "{key:?} at {index} left without being removed");
         }
         self.strip_debug_ops = input.strip_debug_ops;
+        self.order = input.contributors.as_slice().into();
         self.generation += 1;
         let bindings = match self.bindings.as_ref().filter(|_| delta.same_bindings()) {
             Some(previous) => previous.clone(),
