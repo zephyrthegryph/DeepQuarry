@@ -1,0 +1,773 @@
+{
+	"about": "Every control the Preferences tab of character setup offered before the 2026-12 redesign, with the server action or saved key it sends and what reads it. prefs_tab_inventory (code/tests/unit_tests/prefs_tab_inventory.dm) checks it against the server in each play mode and PreferencesTab.test.tsx checks every row is on the tab. An entry with merged_into was an old toggle of the same stored field as that consent mechanic: its one control is the mechanic's setting. modes lists the play modes that offer an entry (default: all).",
+	"modes": ["human", "robot", "pai"],
+	"entries": [
+		{
+			"kind": "vore_action",
+			"action": "toggle_digest",
+			"reads": "digestable",
+			"rows": ["mech:digest"],
+			"merged_into": ["digest"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_absorbable",
+			"reads": "absorbable",
+			"rows": ["mech:absorb"],
+			"merged_into": ["absorb"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_devour",
+			"reads": "devourable",
+			"rows": ["mech:devour"],
+			"merged_into": ["devour"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_mobvore",
+			"reads": "allowmobvore",
+			"rows": ["mech:mob_vore"],
+			"merged_into": ["mob_vore"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_allowtemp",
+			"reads": "allowtemp",
+			"rows": ["mech:belly_temp"],
+			"merged_into": ["belly_temp"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_feed",
+			"reads": "feeding",
+			"rows": ["mech:feed"],
+			"merged_into": ["feed"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_healbelly",
+			"reads": "permit_healbelly",
+			"rows": ["mech:heal"],
+			"merged_into": ["heal"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_dropnom_prey",
+			"reads": "can_be_drop_prey",
+			"rows": ["mech:spont_prey"],
+			"merged_into": ["spont_prey"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_dropnom_pred",
+			"reads": "can_be_drop_pred",
+			"rows": ["mech:spont_pred"],
+			"merged_into": ["spont_pred"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_afk_prey",
+			"reads": "can_be_afk_prey",
+			"rows": ["mech:afk_prey"],
+			"merged_into": ["afk_prey"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_afk_pred",
+			"reads": "can_be_afk_pred",
+			"rows": ["mech:afk_pred"],
+			"merged_into": ["afk_pred"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_drop_vore",
+			"reads": "drop_vore",
+			"rows": ["mech:drop_vore"],
+			"merged_into": ["drop_vore"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_slip_vore",
+			"reads": "slip_vore",
+			"rows": ["mech:slip_vore"],
+			"merged_into": ["slip_vore"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_stumble_vore",
+			"reads": "stumble_vore",
+			"rows": ["mech:stumble_vore"],
+			"merged_into": ["stumble_vore"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_throw_vore",
+			"reads": "throw_vore",
+			"rows": ["mech:throw_vore"],
+			"merged_into": ["throw_vore"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_phase_vore",
+			"reads": "phase_vore",
+			"rows": ["mech:phase_vore"],
+			"merged_into": ["phase_vore"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_food_vore",
+			"reads": "food_vore",
+			"rows": ["mech:food_vore"],
+			"merged_into": ["food_vore"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_digest_pain",
+			"reads": "digest_pain",
+			"rows": ["digest_pain"],
+			"section": "prey"
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_consume_liquid_belly",
+			"reads": "consume_liquid_belly",
+			"rows": ["mech:consume_liquid"],
+			"merged_into": ["consume_liquid"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_latejoin_vore",
+			"reads": "latejoin_vore",
+			"rows": ["mech:latejoin_pred"],
+			"merged_into": ["latejoin_pred"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_latejoin_prey",
+			"reads": "latejoin_prey",
+			"rows": ["mech:latejoin_prey"],
+			"merged_into": ["latejoin_prey"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_no_latejoin_vore_warning",
+			"reads": "no_spawnpred_warning",
+			"rows": ["prey_autoaccept"],
+			"section": "spawn"
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_no_latejoin_prey_warning",
+			"reads": "no_spawnprey_warning",
+			"rows": ["pred_autoaccept"],
+			"section": "spawn"
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_no_latejoin_vore_warning_persists",
+			"reads": "no_spawnpred_warning_save",
+			"rows": ["prey_autoaccept_keep"],
+			"section": "spawn"
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_no_latejoin_prey_warning_persists",
+			"reads": "no_spawnprey_warning_save",
+			"rows": ["pred_autoaccept_keep"],
+			"section": "spawn"
+		},
+		{
+			"kind": "vore_action",
+			"action": "adjust_no_latejoin_vore_warning_time",
+			"reads": "no_spawnpred_warning_time",
+			"rows": ["prey_autoaccept_time"],
+			"section": "spawn"
+		},
+		{
+			"kind": "vore_action",
+			"action": "adjust_no_latejoin_prey_warning_time",
+			"reads": "no_spawnprey_warning_time",
+			"rows": ["pred_autoaccept_time"],
+			"section": "spawn"
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_noisy",
+			"reads": "noisy",
+			"rows": ["hunger_noises"],
+			"section": "effects"
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_noisy_full",
+			"reads": "noisy_full",
+			"rows": ["belching"],
+			"section": "effects"
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_resize",
+			"reads": "resizable",
+			"rows": ["mech:resize"],
+			"merged_into": ["resize"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_steppref",
+			"reads": "step_mechanics_active",
+			"rows": ["mech:step"],
+			"merged_into": ["step"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_pickuppref",
+			"reads": "pickup_mechanics_active",
+			"rows": ["mech:pickup"],
+			"merged_into": ["pickup"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_strippref",
+			"reads": "strip_mechanics_active",
+			"rows": ["mech:strip"],
+			"merged_into": ["strip"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_contaminate_pref",
+			"reads": "contaminate_worn_items",
+			"rows": ["mech:affect_worn"],
+			"merged_into": ["affect_worn"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_leaveremains",
+			"reads": "digest_leave_remains",
+			"rows": ["leave_remains"],
+			"section": "prey"
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_allow_spontaneous_tf",
+			"reads": "allow_spontaneous_tf",
+			"rows": ["mech:transform"],
+			"merged_into": ["transform"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_allow_mind_transfer",
+			"reads": "allow_mind_transfer",
+			"rows": ["mech:mind_transfer"],
+			"merged_into": ["mind_transfer"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_global_privacy",
+			"reads": "eating_privacy_global",
+			"rows": ["eating_privacy"],
+			"section": "privacy"
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_death_privacy",
+			"reads": "vore_death_privacy",
+			"rows": ["death_privacy"],
+			"section": "privacy"
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_mimicry",
+			"reads": "allow_mimicry",
+			"rows": ["mech:mimicry"],
+			"merged_into": ["mimicry"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_autotransferable",
+			"reads": "autotransferable",
+			"rows": ["autotransfer"],
+			"section": "prey"
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_capture_crystal",
+			"reads": "capture_crystal",
+			"rows": ["mech:capture_crystal"],
+			"merged_into": ["capture_crystal"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_borg_petting",
+			"reads": "borg_petting",
+			"rows": ["mech:borg_petting"],
+			"merged_into": ["borg_petting"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_liq_rec",
+			"reads": "liq_rec",
+			"rows": ["mech:reagents_receive"],
+			"merged_into": ["reagents_receive"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_liq_giv",
+			"reads": "liq_giv",
+			"rows": ["mech:reagents_give"],
+			"merged_into": ["reagents_give"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_liq_apply",
+			"reads": "liq_apply",
+			"rows": ["mech:reagents_apply"],
+			"merged_into": ["reagents_apply"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_fx",
+			"reads": "show_vore_fx",
+			"rows": ["vore_fx"],
+			"section": "effects"
+		},
+		{
+			"kind": "vore_action",
+			"action": "set_max_voreoverlay_alpha",
+			"reads": "max_voreoverlay_alpha",
+			"rows": ["overlay_alpha"],
+			"section": "effects"
+		},
+		{
+			"kind": "vore_action",
+			"action": "set_spont_belly",
+			"reads": "spont.spont_rear|front|left|right",
+			"rows": ["spont_rear", "spont_front", "spont_left", "spont_right"],
+			"section": "spontaneous"
+		},
+		{
+			"kind": "vore_action",
+			"action": "switch_selective_mode_pref",
+			"reads": "dropdown_preferences.selective_active",
+			"rows": ["selective_mode"],
+			"section": "prey"
+		},
+		{
+			"kind": "vore_action",
+			"action": "switch_strip_mode_pref",
+			"reads": "dropdown_preferences.strip_active",
+			"rows": ["size_strip"],
+			"section": "size"
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_soulcatcher_allow_capture",
+			"reads": "soulcatcher_allow_capture",
+			"rows": ["mech:soul_capture"],
+			"merged_into": ["soul_capture"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_soulcatcher_allow_transfer",
+			"reads": "soulcatcher_allow_transfer",
+			"rows": ["mech:soul_transfer"],
+			"merged_into": ["soul_transfer"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_soulcatcher_allow_takeover",
+			"reads": "soulcatcher_allow_takeover",
+			"rows": ["mech:soul_takeover"],
+			"merged_into": ["soul_takeover"]
+		},
+		{
+			"kind": "vore_action",
+			"action": "toggle_soulcatcher_allow_deletion",
+			"reads": "soulcatcher_allow_deletion",
+			"rows": ["mech:soul_delete", "mech:soul_delete_instant"],
+			"merged_into": ["soul_delete", "soul_delete_instant"]
+		},
+		{
+			"kind": "adult",
+			"pref": "visible_tummies",
+			"reads": "adult.visible_tummies",
+			"rows": ["visible_tummies"],
+			"section": "effects"
+		},
+		{
+			"kind": "adult",
+			"pref": "micro_pickup",
+			"reads": "adult.micro_pickup",
+			"rows": ["micro_pickup"],
+			"section": "size"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "devour",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=devour]",
+			"rows": ["mech:devour"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "digest",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=digest]",
+			"rows": ["mech:digest"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "absorb",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=absorb]",
+			"rows": ["mech:absorb"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "feed",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=feed]",
+			"rows": ["mech:feed"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "heal",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=heal]",
+			"rows": ["mech:heal"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "mob_vore",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=mob_vore]",
+			"rows": ["mech:mob_vore"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "belly_temp",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=belly_temp]",
+			"rows": ["mech:belly_temp"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "spont_prey",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=spont_prey]",
+			"rows": ["mech:spont_prey"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "spont_pred",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=spont_pred]",
+			"rows": ["mech:spont_pred"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "afk_prey",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=afk_prey]",
+			"rows": ["mech:afk_prey"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "afk_pred",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=afk_pred]",
+			"rows": ["mech:afk_pred"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "throw_vore",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=throw_vore]",
+			"rows": ["mech:throw_vore"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "food_vore",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=food_vore]",
+			"rows": ["mech:food_vore"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "drop_vore",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=drop_vore]",
+			"rows": ["mech:drop_vore"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "slip_vore",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=slip_vore]",
+			"rows": ["mech:slip_vore"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "stumble_vore",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=stumble_vore]",
+			"rows": ["mech:stumble_vore"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "phase_vore",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=phase_vore]",
+			"rows": ["mech:phase_vore"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "resize",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=resize]",
+			"rows": ["mech:resize"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "step",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=step]",
+			"rows": ["mech:step"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "pickup",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=pickup]",
+			"rows": ["mech:pickup"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "transform",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=transform]",
+			"rows": ["mech:transform"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "mind_transfer",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=mind_transfer]",
+			"rows": ["mech:mind_transfer"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "mimicry",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=mimicry]",
+			"rows": ["mech:mimicry"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "consume_liquid",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=consume_liquid]",
+			"rows": ["mech:consume_liquid"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "reagents_receive",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=reagents_receive]",
+			"rows": ["mech:reagents_receive"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "reagents_apply",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=reagents_apply]",
+			"rows": ["mech:reagents_apply"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "reagents_give",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=reagents_give]",
+			"rows": ["mech:reagents_give"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "strip",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=strip]",
+			"rows": ["mech:strip"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "affect_worn",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=affect_worn]",
+			"rows": ["mech:affect_worn"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "latejoin_pred",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=latejoin_pred]",
+			"rows": ["mech:latejoin_pred"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "latejoin_prey",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=latejoin_prey]",
+			"rows": ["mech:latejoin_prey"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "soul_capture",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=soul_capture]",
+			"rows": ["mech:soul_capture"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "soul_transfer",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=soul_transfer]",
+			"rows": ["mech:soul_transfer"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "soul_takeover",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=soul_takeover]",
+			"rows": ["mech:soul_takeover"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "soul_delete",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=soul_delete]",
+			"rows": ["mech:soul_delete"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "soul_delete_instant",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=soul_delete_instant]",
+			"rows": ["mech:soul_delete_instant"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "capture_crystal",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=capture_crystal]",
+			"rows": ["mech:capture_crystal"],
+			"section": "consent"
+		},
+		{
+			"kind": "mechanic",
+			"mechanic": "borg_petting",
+			"actions": ["set_setting", "rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.mechanics[id=borg_petting]",
+			"rows": ["mech:borg_petting"],
+			"section": "consent"
+		},
+		{
+			"kind": "rules",
+			"id": "global_rules",
+			"actions": ["rule_save", "rule_remove", "rule_move"],
+			"reads": "vore_rules.global_rules",
+			"rows": ["rules:all"],
+			"section": "consent"
+		},
+		{
+			"kind": "rules",
+			"id": "allow_list",
+			"actions": ["name_add", "name_remove"],
+			"reads": "vore_rules.lists.allow",
+			"rows": ["list:allow"],
+			"section": "people"
+		},
+		{
+			"kind": "rules",
+			"id": "block_list",
+			"actions": ["name_add", "name_remove"],
+			"reads": "vore_rules.lists.block",
+			"rows": ["list:block"],
+			"section": "people"
+		},
+		{
+			"kind": "rules",
+			"id": "tester",
+			"actions": ["test"],
+			"reads": "vore_rules.tested",
+			"rows": ["tester"],
+			"section": "people"
+		},
+		{
+			"kind": "pref",
+			"key": "auto_backup_implant",
+			"reads": "current_values.auto_backup_implant",
+			"rows": ["pref:auto_backup_implant"],
+			"section": "backup",
+			"modes": ["human", "robot"]
+		},
+		{
+			"kind": "pref",
+			"key": "resleeve_lock",
+			"reads": "current_values.resleeve_lock",
+			"rows": ["pref:resleeve_lock"],
+			"section": "backup",
+			"modes": ["human", "robot"]
+		},
+		{
+			"kind": "pref",
+			"key": "resleeve_scan",
+			"reads": "current_values.resleeve_scan",
+			"rows": ["pref:resleeve_scan"],
+			"section": "backup",
+			"modes": ["human", "robot"]
+		},
+		{
+			"kind": "pref",
+			"key": "mind_scan",
+			"reads": "current_values.mind_scan",
+			"rows": ["pref:mind_scan"],
+			"section": "backup",
+			"modes": ["human", "robot"]
+		}
+	]
+}

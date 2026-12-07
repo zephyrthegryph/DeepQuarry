@@ -15,6 +15,12 @@ Output: `E:/fluff-cache/tgui-preview/runs/latest/` (`--label x` writes `runs/x`,
 (`<Window>[.<variant>][@narrow].png`), `report.json`, and `index.html`, the contact sheet (problems first, a filter box, a
 "problems only" toggle). Open the PNGs directly (an agent can Read them) or the sheet in a browser.
 
+A preset (`tgui/packages/tgui/interfaces/__fixtures__/windows/<Window>.<variant>.json`) is laid over the window's base fixture and
+names only the keys it changes. Three keys are the harness's, not the window's: `__shared` presets useSharedState values,
+`__base` names another preset of the same window to lay this one over (one full payload, several views of it), and `__click` lists
+buttons, by their exact text, clicked in order once the window is drawn and before the shot (a view that is the window's own
+state, such as a picked section: `PreferencesMenu.prefs_spawn.json`).
+
 Options: `--jobs N` parallel pages (default 6, one browser), `--widths std,narrow` (narrow is 360 px), `--theme <name>` draws
 every window in one theme (`console` is the default dark look; `ntos`, `paper`, `retro`, ...), `--reuse` skips the bundle
 rebuild (about 40 s; rebuild after editing TSX/SCSS).
