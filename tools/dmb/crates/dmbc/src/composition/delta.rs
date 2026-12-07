@@ -102,6 +102,10 @@ enum Undo {
     List(usize, Arc<Vec<u32>>),
     Variable(usize, Variable),
     Certificate(u32, Option<(Arc<Vec<u32>>, crate::symbolic::BytecodeFeatures)>),
+    /// The string table was cut to `.0` rows and grown again; `.1` are the rows it had from `.0` on.
+    Strings(usize, Vec<DmString>),
+    /// The variable table was cut to `.0` rows and grown again; `.1` are the rows it had from `.0` on.
+    Variables(usize, Vec<Variable>),
 }
 #[derive(Default)]
 struct UndoLog(Vec<Undo>);
@@ -114,7 +118,7 @@ impl UndoLog {
                 Undo::Proc(index, _) => procs.push(*index),
                 Undo::List(index, _) => lists.push(*index),
                 Undo::Variable(index, _) => variables.push(*index),
-                Undo::Certificate(..) => {}
+                Undo::Certificate(..) | Undo::Strings(..) | Undo::Variables(..) => {}
             }
         }
         for rows in [&mut lists, &mut procs, &mut variables] {
@@ -134,6 +138,14 @@ impl UndoLog {
                 }
                 Undo::Certificate(index, None) => {
                     state.certificates.remove(&index);
+                }
+                Undo::Strings(keep, rows) => {
+                    dmb.strings.truncate(keep);
+                    dmb.strings.extend(rows);
+                }
+                Undo::Variables(keep, rows) => {
+                    dmb.variables.truncate(keep);
+                    dmb.variables.extend(rows);
                 }
             }
         }
@@ -163,9 +175,27 @@ fn admit(
     if !delta.relative_to(&state.bindings) {
         return Err("the link delta is not relative to the retained model's bindings".into());
     }
-    if !delta.same_bindings() {
+    // Only string and local-variable keys may come or go (the tables' tails, `resize_tails`); any other key change, a
+    // move or a slot change composes in full.
+    let only_strings = !delta.full
+        && delta.moved.is_empty()
+        && !delta.slots_changed
+        && delta
+            .added
+            .iter()
+            .chain(&delta.removed)
+            .all(|(key, _)| matches!(key, Key::String(_) | Key::LocalVariable { .. }));
+    if !delta.same_bindings() && !only_strings {
+        let other = delta
+            .added
+            .iter()
+            .chain(&delta.removed)
+            .map(|(key, _)| key)
+            .chain(delta.moved.iter().map(|(key, _, _)| key))
+            .find(|key| !matches!(key, Key::String(_) | Key::LocalVariable { .. }))
+            .map_or(String::new(), |key| format!("; first other: {key:?}"));
         return Err(format!(
-            "keys changed ({} added, {} removed, {} moved)",
+            "keys changed ({} added, {} removed, {} moved{other})",
             delta.added.len(),
             delta.removed.len(),
             delta.moved.len()
@@ -270,18 +300,47 @@ pub(super) fn compose(
         return Ok(None);
     };
     let (mut dmb, seed, mut state, encoded) = retained;
+    let mut undo = UndoLog::default();
     let admitted = admit(&state, engine, batch, projection, values, stage).and_then(|rows| {
-        let index = seed
-            .admit_same(&dmb)
-            .ok_or("the retained string seed does not cover the retained model")?;
-        Ok((rows, index))
+        if seed.admit_same(&dmb).is_none() {
+            return Err("the retained string seed does not cover the retained model".into());
+        }
+        // An added local variable is written by its procedure's re-emission: it must be a dirty unit's.
+        let rewritten: Vec<Key> = rows
+            .iter()
+            .filter_map(|row| match row {
+                DirtyRow::Unit(slot) => Some(crate::symbolic::unit_key(state.procedures[*slot].identity)),
+                DirtyRow::Helper(_) => None,
+            })
+            .collect();
+        let delta = batch.tables.delta().ok_or("the link has no delta")?;
+        if let Some((key, _)) = delta.added.iter().find(|(key, _)| match key {
+            Key::LocalVariable { slot, .. } => {
+                !rewritten.iter().any(|owner| crate::symbolic::local_variable_key(*owner, *slot) == *key)
+            }
+            _ => false,
+        }) {
+            return Err(format!("an added local variable belongs to no rewritten procedure ({key:?})"));
+        }
+        let (strings, variables) = resize_tails(&mut dmb, &mut undo, &batch.tables)?;
+        let (index, next_seed) = match strings {
+            None => (seed.admit_same(&dmb).ok_or("the retained string seed does not cover the retained model")?, None),
+            Some(_) => {
+                // The table's tail changed: index it again (the full composition builds this index every request).
+                let mut index = StringIndex::build(&dmb).map_err(|error| format!("string index: {error:?}"))?;
+                let next = index.seed(dmb.strings.len());
+                (index, Some(next))
+            }
+        };
+        Ok((rows, index, strings, variables, next_seed))
     });
-    let (rows, string_index) = match admitted {
+    let (rows, string_index, strings_changed, variables_changed, next_seed) = match admitted {
         Ok(admitted) => admitted,
         Err(reason) => {
             if report() {
                 crate::daemon_eprintln!("native compose: full ({reason})");
             }
+            undo.restore(&mut dmb, &mut state);
             generation.give_back(dmb, seed, state, encoded);
             return Ok(None);
         }
@@ -289,7 +348,6 @@ pub(super) fn compose(
     drop(timer);
     let rows_previous = dmb.lists.encoded_rows();
     let final_header = dmb.header.clone();
-    let mut undo = UndoLog::default();
     let result = if verify_enabled() {
         // The verify composition links every unit again, so the rewrite must not take the units' images.
         let mut borrowed = owned::BatchAccess::Borrowed(&**batch);
@@ -354,18 +412,21 @@ pub(super) fn compose(
         DirtyRow::Helper(_) => (units, helpers + 1),
     });
     if report() {
+        let strings = strings_changed.map_or(String::new(), |(cut, added)| format!(", strings: {cut} cut, {added} added"))
+            + &variables_changed.map_or(String::new(), |(cut, added)| format!(", variables: {cut} cut, {added} added"));
         crate::daemon_eprintln!(
-            "native compose: delta ({units} procedure rows, {helpers} helper rows rewritten; {} writes undoable)",
+            "native compose: delta ({units} procedure rows, {helpers} helper rows rewritten{strings}; {} writes undoable)",
             undo.0.len()
         );
     }
+    let seed = next_seed.unwrap_or(seed);
     state.bindings = batch.tables.binding_tables();
     let timer = dm_profile::detail_timer("compose.delta.encode");
     let mut inputs = generation::CertifiedGenerationInputs::after_validation(dmb)
         .with_string_seed(Some(seed))
         .with_compose_state(state)
         .with_previous_rows(rows_previous);
-    if same_header {
+    if same_header && strings_changed.is_none() && variables_changed.is_none() {
         // The undo log names every row the delta wrote; nothing else differs from the previous image.
         let (lists, procs, variables) = undo.changed_rows();
         inputs = inputs.with_changed_rows(lists, procs, variables);
@@ -390,6 +451,83 @@ pub(super) fn compose(
         }
     }
     Ok(Some(encoded))
+}
+
+/// Bring the string table to the link's string rows when only its tail changed: rows of removed string keys must be the
+/// last ones, rows of added keys follow the kept ones (reserved indexes padded as the full composition pads them). Every
+/// string is one the link numbered (composition appends none), so the table is the link's. `Ok(None)`: nothing changed;
+/// `Some((cut, added))`: rows cut and rows added. Local-variable keys of a dirty procedure likewise at the variable
+/// table's end: added rows are left unwritten for the procedure's re-emission. Recorded for undo.
+#[allow(clippy::type_complexity)]
+fn resize_tails(
+    dmb: &mut Dmb,
+    undo: &mut UndoLog,
+    tables: &dm_link::LinkTables,
+) -> Result<(Option<(usize, usize)>, Option<(usize, usize)>), String> {
+    let delta = tables.delta().ok_or("the link has no delta")?;
+    let is_string = |key: &Key| matches!(key, Key::String(_));
+    let removed_variables: Vec<u32> =
+        delta.removed.iter().filter(|(key, _)| !is_string(key)).map(|&(_, index)| index).collect();
+    let added_variables: Vec<u32> =
+        delta.added.iter().filter(|(key, _)| !is_string(key)).map(|&(_, index)| index).collect();
+    let variables = if removed_variables.is_empty() && added_variables.is_empty() {
+        None
+    } else {
+        let len = dmb.variables.len();
+        let keep = len - removed_variables.len().min(len);
+        let mut removed = removed_variables;
+        removed.sort_unstable();
+        if !removed.iter().copied().eq((keep..len).map(|index| index as u32)) {
+            return Err(format!("removed local variables are not the variable table's last rows ({len} rows)"));
+        }
+        let mut added = added_variables;
+        added.sort_unstable();
+        if !added.iter().copied().eq((keep..keep + added.len()).map(|index| index as u32)) {
+            return Err(format!("added local variables do not follow the kept variable rows ({keep} rows)"));
+        }
+        undo.0.push(Undo::Variables(keep, dmb.variables[keep..].to_vec()));
+        dmb.variables.truncate(keep);
+        dmb.variables.resize(keep + added.len(), crate::composition::UNWRITTEN_VARIABLE);
+        Some((len - keep, added.len()))
+    };
+    if !delta.added.iter().chain(&delta.removed).any(|(key, _)| is_string(key)) {
+        return Ok((None, variables));
+    }
+    let len = dmb.strings.len();
+    let mut keep = len;
+    let mut removed: Vec<u32> = delta.removed.iter().filter(|(key, _)| is_string(key)).map(|&(_, index)| index).collect();
+    removed.sort_unstable();
+    for &index in removed.iter().rev() {
+        // Cut back over reserved padding to the removed row; it must be the last real row.
+        while keep > 0 && dm_link::is_reserved_string_index(keep as u32 - 1) && keep as u32 - 1 > index {
+            keep -= 1;
+        }
+        if keep == 0 || index as usize != keep - 1 {
+            return Err(format!("a removed string key is not at the table's end (row {index}, {keep} rows)"));
+        }
+        keep -= 1;
+    }
+    let mut added: Vec<(u32, Vec<u8>)> = Vec::with_capacity(delta.added.len());
+    for &(key, index) in delta.added.iter().filter(|(key, _)| is_string(key)) {
+        let bytes = tables.content(key).ok_or("an added string key has no content")?;
+        added.push((index, bytes.to_vec()));
+    }
+    added.sort_unstable_by_key(|(index, _)| *index);
+    let tail = dmb.strings[keep..].to_vec();
+    undo.0.push(Undo::Strings(keep, tail));
+    dmb.strings.truncate(keep);
+    let count = added.len();
+    for (index, data) in added {
+        while dmb.strings.len() < index as usize && dm_link::is_reserved_string_index(dmb.strings.len() as u32) {
+            dmb.strings.push(DmString { data: Vec::new(), long_chunks: 0 });
+        }
+        if index as usize != dmb.strings.len() {
+            return Err(format!("an added string key is not at the table's end (row {index}, {} rows)", dmb.strings.len()));
+        }
+        let long_chunks = u16::try_from(data.len() / 65535).map_err(|_| "string too large")?;
+        dmb.strings.push(DmString { data, long_chunks });
+    }
+    Ok((Some((len - keep, count)), variables))
 }
 
 /// Clear and write again every dirty row, recording each write.
