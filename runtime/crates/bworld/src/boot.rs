@@ -344,6 +344,18 @@ pub fn run(opts: &BootOptions) -> Result<(), String> {
     for (n, p, pc, c, m) in sites.iter().take(80) {
         eprintln!("[boot-image]   {n:>7} x {p} pc {pc} <- {c}: {}", m.lines().next().unwrap_or(""));
     }
+    {
+        let image = &runner.world.image;
+        let label = |p: rustydream_image::ProcId| runner.world.proc_label(p);
+        match &runner.vm.errors_at_census {
+            Some(at) => crate::census::print(
+                "before the first test (the cut: first call of BVM_CENSUS_AT, default unit_test_boot_gate)",
+                &crate::census::group(image, at, &runner.vm.errors_caught, label),
+            ),
+            None => eprintln!("[census] the census cut (BVM_CENSUS_AT) was never called: no pre-test table"),
+        }
+        crate::census::print("whole run", &crate::census::group(image, &runner.vm.counters.errors, &runner.vm.errors_caught, label));
+    }
     eprintln!("[boot-image] interpreter: opcodes not implemented (count):");
     for (op, name, n) in runner.unimplemented_opcodes().iter().take(30) {
         eprintln!("[boot-image]   {n:>9} x {op:#x} {name}");

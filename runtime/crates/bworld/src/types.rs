@@ -74,11 +74,14 @@ fn builtin_entries(t: &TypeDef, b: &Builtin) -> Vec<(StrId, Const)> {
     out.push((b.animate_movement, num(anim as f32)));
     out.push((b.appearance_flags, num((f >> 21) as f32)));
     out.push((b.layer, Const::Number(t.layer_bits)));
-    let [mx, my, mw, mh] = t.maptext_geometry;
-    out.push((b.maptext_x, num(f32::from(mx))));
-    out.push((b.maptext_y, num(f32::from(my))));
-    out.push((b.maptext_width, num(f32::from(mw))));
-    out.push((b.maptext_height, num(f32::from(mh))));
+    // The class record holds `[width, height, x, y]` (x and y signed), each 0 when the type does not set it: the value is then
+    // the parent's, down to BYOND's 32, 32, 0, 0 (`names::BUILTIN_DEFAULTS`; host corpus `census_atom_builtin_defaults2`).
+    let [mw, mh, mx, my] = t.maptext_geometry;
+    for (k, v) in [(b.maptext_width, f32::from(mw)), (b.maptext_height, f32::from(mh)), (b.maptext_x, f32::from(mx as i16)), (b.maptext_y, f32::from(my as i16))] {
+        if v != 0.0 {
+            out.push((k, num(v)));
+        }
+    }
     if let Some(m) = &t.mob {
         if let Some(k) = m.key { out.push((b.key, Const::Str(k))); }
         out.push((b.sight, num(f32::from(m.sight & 0x7f))));
@@ -152,6 +155,26 @@ impl TypeTable {
             })
             .collect();
 
+        // `/atom/movable` and `/mob` below an atom: the scopes of [`crate::names::BUILTIN_DEFAULTS`].
+        let under = |root: &[u8]| -> Vec<bool> {
+            (0..n)
+                .map(|mut i| {
+                    for _ in 0..64 {
+                        if image.string(image.types[i].path) == root {
+                            return true;
+                        }
+                        match image.types[i].parent {
+                            Some(p) if p.index() < n => i = p.index(),
+                            _ => return false,
+                        }
+                    }
+                    false
+                })
+                .collect()
+        };
+        let movable_like = under(b"/atom/movable");
+        let mob_like = under(b"/mob");
+
         // Resolve in depth order so a parent is ready before its children.
         let mut order: Vec<usize> = (0..n).collect();
         order.sort_by_key(|&i| depth[i].unwrap_or(0));
@@ -169,6 +192,20 @@ impl TypeTable {
                     Err(at) => table.insert(at, (k, v)),
                 }
             };
+            // BYOND's own defaults first (at the root of each scope: a child inherits them from its parent's table), so a
+            // declaration or compiled override below replaces them.
+            if atom_like[i] && parent_ok.is_none_or(|p| !atom_like[p.index()] || movable_like[i] != movable_like[p.index()] || mob_like[i] != mob_like[p.index()]) {
+                for (k, scope, v) in &names.defaults {
+                    let applies = match scope {
+                        crate::names::Scope::Atom => true,
+                        crate::names::Scope::Movable => movable_like[i],
+                        crate::names::Scope::Mob => mob_like[i],
+                    };
+                    if applies && table.binary_search_by_key(k, |e| e.0).is_err() {
+                        set(&mut table, *k, *v);
+                    }
+                }
+            }
             let mut statics = Vec::new();
             for d in &t.var_decls {
                 if d.flags & 1 != 0 {

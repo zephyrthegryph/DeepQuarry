@@ -167,6 +167,20 @@ pub trait Host {
         Value::text(message)
     }
 
+    /// The builtin variables of `obj` past `tag, type, parent_type, vars` (an atom's `density`, `color`, `loc`, ...), in the
+    /// order `obj.vars` lists them after the declared ones.
+    fn builtin_var_names(&mut self, obj: ObjId) -> Vec<Vec<u8>> {
+        let _ = obj;
+        Vec::new()
+    }
+
+    /// `initial(T.name)` for a type value `T` whose chain declares no `name`: the type's builtin default (`name`, `desc`,
+    /// `icon`, ... come from the type record, not from a declaration). `None`: the host has no such default.
+    fn type_initial(&mut self, ty: TypeId, name: Name<'_>) -> Option<Value> {
+        let _ = (ty, name);
+        None
+    }
+
     /// A runtime error ended a fiber (diagnostics).
     fn report_error(&mut self, message: &str) {
         let _ = message;

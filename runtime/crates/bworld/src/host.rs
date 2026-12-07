@@ -124,7 +124,9 @@ impl World {
                 let w = self.image.world.view_dimensions;
                 let (wide, high) = (w >> 8, w & 0xff);
                 if (w as i16) <= 255 {
-                    Value::Num(f32::from(w as i16))
+                    // A word under 256 is a square's side (the implicit default a world that never sets `view` carries reads
+                    // as 2 on DreamDaemon: host corpus `world_view_reads_radius`): the radius is half of it.
+                    Value::Num(f32::from(((w as i16).max(1) - 1) / 2))
                 } else if wide == high && wide % 2 == 1 {
                     // A square odd view is stored as its side whether written `7` or "15x15", and reads as the radius
                     // (DreamDaemon: `range = world.view` with view = "15x15" passes an isnum() check).
@@ -232,6 +234,28 @@ impl World {
             let l = self.lists.alloc(DmList::default());
             self.obj_mut(o).extra.push((name.id, Value::List(l)));
             return Value::List(l);
+        }
+        let atom_like = ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(t, i)));
+        // `transform` reads as an identity matrix until set (host corpus `census_atom_transform_default`), the atom's own.
+        if atom_like && name.text == b"transform" {
+            if let Ok(m) = self.matrix_new([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]) {
+                self.obj_mut(o).extra.push((name.id, m.clone()));
+                return m;
+            }
+        }
+        // `verbs`: a list, empty until a verb is added (`census_atom_verbs_list`; verb_store_write does `verbs += proc`).
+        if atom_like && name.text == b"verbs" {
+            let l = self.lists.alloc(DmList::default());
+            self.obj_mut(o).extra.push((name.id, Value::List(l)));
+            return Value::List(l);
+        }
+        // `locs` of a movable: the turfs it covers, its loc when that is a turf (`census_movable_locs`); a new list per read.
+        if name.text == b"locs" && self.is_obj_of(&Value::Obj(o), self.roots.movable) {
+            let items: Vec<Value> = match self.obj(o).loc {
+                Some(l) if self.is_obj_of(&Value::Obj(l), self.roots.turf) => vec![Value::Obj(l)],
+                _ => Vec::new(),
+            };
+            return Value::List(self.lists.alloc_items(items));
         }
         // A builtin never written: BYOND's default for it is null/0. Counted so
         // the list of builtin variables the game reads is visible.
@@ -399,8 +423,71 @@ impl Host for World {
         let Some(ty) = self.type_of(obj) else { return Ok(Value::Null) };
         match self.types.var_default(ty, name.id).copied() {
             Some(c) => Ok(self.const_value(&c)),
+            // `type` and `parent_type` never change: their initial value is the current one (host corpus
+            // `census_initial_of_vars_entry`).
+            None if name.id == self.names.builtin.type_ || name.id == self.names.builtin.parent_type => Ok(self.real_get(obj, &name)),
             None => Ok(Value::Null),
         }
+    }
+
+    fn builtin_var_names(&mut self, obj: ObjId) -> Vec<Vec<u8>> {
+        let Some(ty) = self.type_of(obj) else { return Vec::new() };
+        let is_atom = self.roots.atom.is_some_and(|a| self.types.is_a(ty, a));
+        if !is_atom {
+            return Vec::new();
+        }
+        // The type table's names that no DM declaration made (the record's builtins and BYOND's defaults), then the builtins
+        // the host computes on read.
+        let declared: std::collections::HashSet<rustydream_image::StrId> = {
+            let mut set = std::collections::HashSet::new();
+            let mut cur = Some(ty);
+            while let Some(t) = cur {
+                for d in &self.image.types[t.index()].var_decls {
+                    set.insert(d.name);
+                }
+                cur = self.types.info(t).parent;
+            }
+            set
+        };
+        let mut out: Vec<Vec<u8>> = self
+            .types
+            .info(ty)
+            .vars
+            .iter()
+            .filter(|(n, _)| !declared.contains(n))
+            .map(|(n, _)| self.names.bytes(*n).to_vec())
+            .collect();
+        let mut computed: Vec<&[u8]> = vec![b"loc", b"x", b"y", b"z", b"contents", b"overlays", b"underlays", b"vis_contents", b"filters", b"transform", b"appearance", b"verbs"];
+        if self.is_obj_of(&Value::Obj(obj), self.roots.movable) {
+            computed.push(b"locs");
+        }
+        for c in computed {
+            if !out.iter().any(|n| n.as_slice() == c) {
+                out.push(c.to_vec());
+            }
+        }
+        out.retain(|n| !matches!(n.as_slice(), b"New" | b"Del" | b"Destroy" | b"tag" | b"type" | b"parent_type" | b"vars"));
+        out
+    }
+
+    fn operator(&mut self, op: u32, a: &Value, b: &Value) -> HostResult<Value> {
+        if let Some(r) = self.matrix_operator(op, a, b) {
+            return r;
+        }
+        Err("host: operator on objects is not supported".into())
+    }
+
+    fn type_initial(&mut self, ty: TypeId, name: Name<'_>) -> Option<Value> {
+        // `initial(typed.parent_type)` / `initial(typed.type)` of a path (`type_parent_of()`: the declare checker walks a type's
+        // ancestors with it; host corpus `census_parent_type_initial`).
+        if name.id == self.names.builtin.parent_type {
+            return Some(self.types.info(ty).parent.map_or(Value::Null, |p| self.type_value(p)));
+        }
+        if name.id == self.names.builtin.type_ {
+            return Some(self.type_value(ty));
+        }
+        let c = self.types.var_default(ty, name.id).copied()?;
+        Some(self.const_value(&c))
     }
 
     fn obj_text(&mut self, obj: ObjId) -> Vec<u8> {
@@ -431,6 +518,9 @@ impl Host for World {
                 self.log_lines += 1;
                 if self.echo_log {
                     println!("world.log: [{:.2}s t{}] {}", crate::run::epoch().elapsed().as_secs_f64(), self.time, String::from_utf8_lossy(text));
+                }
+                if let Some(c) = self.log_capture.as_mut() {
+                    c.extend(String::from_utf8_lossy(text).lines().map(str::to_string));
                 }
                 Ok(())
             }
@@ -527,6 +617,13 @@ impl Host for World {
                 _ => {}
             }
         }
+        // A built-in event proc of an atom that no DM type overrides on this branch (`thing.Uncrossed(src)` on an /obj that never
+        // defines it): BYOND's own default runs, as for `..()` (host corpus `census_builtin_event_procs`).
+        if matches!(name, b"Enter" | b"Exit" | b"Cross" | b"Uncross" | b"Entered" | b"Exited" | b"Crossed" | b"Uncrossed" | b"Bump")
+            && self.is_obj_of(receiver, self.roots.atom)
+        {
+            return self.call_parent(receiver, name, args).map(Some);
+        }
         self.gap(format!("call_proc: built-in proc `{}` on an object", String::from_utf8_lossy(name)));
         Ok(None)
     }
@@ -567,6 +664,9 @@ impl Host for World {
                     self.log_lines += 1;
                     if self.echo_log {
                         println!("world.log: [{:.2}s t{}] {line}", crate::run::epoch().elapsed().as_secs_f64(), self.time);
+                    }
+                    if let Some(c) = self.log_capture.as_mut() {
+                        c.push(line.clone());
                     }
                 }
                 self.gap("note: world.Error default handler logged a runtime error");
@@ -729,10 +829,8 @@ impl Host for World {
                 let ty = self.types.by_path("/matrix").ok_or("matrix(): the program has no /matrix type")?;
                 vm.new_sync(self, ty, args.to_vec()).map_err(|e| e.message)
             }
-            "MatrixNew" => {
-                self.gap("built-in opcode 0x12a MatrixNew (operation form)");
-                Err("host: MatrixNew in its operation form (a matrix and a MATRIX_ mode) is not implemented".into())
-            }
+            // The operation forms: `matrix(m, ..., mode)` (`/matrix/proc/Scale` and the rest compile to these): matrix.rs.
+            "MatrixNew" => self.matrix_op(args),
             _ => self.builtin(opcode, args, operands),
         }
     }
@@ -955,9 +1053,22 @@ impl Host for World {
             "Ref" => match a0 {
                 Some(Value::Obj(o)) => Ok(Value::text(&format!("[0x{:x}]", 0x200_0000u32 | o.0))),
                 Some(Value::List(l)) => Ok(Value::text(&format!("[0x{:x}]", 0x5000_0000u32 | l.0))),
-                Some(Value::Null) | None => Ok(Value::Null),
+                // A compiled resource has a reference like an object's (`[0x...]`; host corpus `census_ref_resource`). The tag byte
+                // is 0x0c here; DreamDaemon's id is its resource table index, which no caller reads back.
+                Some(Value::Res(r)) => Ok(Value::text(&format!("[0x{:x}]", 0x0c00_0000u32 | r.0))),
+                // `ref(null)` is "[0x0]", as `\ref[null]` (host corpus `vars_ref_null`).
+                Some(Value::Null) | None => Ok(Value::text("[0x0]")),
                 Some(other) => Err(format!("ref() of a {} is not implemented", other.kind_name())),
             },
+            // `orange(d, center)`: `range()` without the center and its contents.
+            "ORange" => {
+                let Some(Value::Obj(center)) = args.get(1).cloned() else { return Ok(self.empty_list()) };
+                let all = self.builtin(0x59, args, &[])?;
+                let Value::List(l) = all else { return Ok(all) };
+                let inside: std::collections::HashSet<ObjId> = self.obj(center).contents.iter().copied().chain([center]).collect();
+                let kept: Vec<Value> = self.lists.get(l).map(|x| x.items.iter().filter(|v| !matches!(v, Value::Obj(o) if inside.contains(o))).cloned().collect()).unwrap_or_default();
+                Ok(Value::List(self.lists.alloc_items(kept)))
+            }
             "Range" => {
                 let (Some(d), Some(Value::Obj(center))) = (a0.and_then(num), args.get(1)) else { return Ok(self.empty_list()) };
                 let Some(c) = self.coords(*center) else { return Ok(self.empty_list()) };
@@ -974,8 +1085,18 @@ impl Host for World {
                 Ok(Value::List(self.lists.alloc_items(out)))
             }
             "Block" => {
-                let (Some(Value::Obj(a)), Some(Value::Obj(b))) = (a0, args.get(1)) else { return Ok(self.empty_list()) };
-                let (Some(p), Some(q)) = (self.coords(*a), self.coords(*b)) else { return Ok(self.empty_list()) };
+                // `block(x1, y1, z1, x2, y2, z2)` (the six-number form, clamped to the map) or `block(A, B)` of two turfs.
+                let corners = if args.len() == 6 {
+                    let c: Vec<i32> = args.iter().map(|v| v.as_num().unwrap_or(0.0) as i32).collect();
+                    let [dx, dy, dz] = self.dims.map(i32::from);
+                    let cl = |v: i32, hi: i32| v.clamp(1, hi.max(1)) as u16;
+                    Some(([cl(c[0], dx), cl(c[1], dy), cl(c[2], dz)], [cl(c[3], dx), cl(c[4], dy), cl(c[5], dz)]))
+                } else if let (Some(Value::Obj(a)), Some(Value::Obj(b))) = (a0, args.get(1)) {
+                    self.coords(*a).zip(self.coords(*b))
+                } else {
+                    None
+                };
+                let Some((p, q)) = corners else { return Ok(self.empty_list()) };
                 let mut out = Vec::new();
                 for z in p[2].min(q[2])..=p[2].max(q[2]) {
                     for y in p[1].min(q[1])..=p[1].max(q[1]) {
@@ -998,6 +1119,19 @@ impl Host for World {
                 None => Err("savefile read without a node".into()),
             },
             "IconNew" => self.icon_new(args),
+            // `walk(A, 0)` stops A's walk: nothing walks here, so stopping is done. A walk in a direction raises.
+            "Walk" => match args.get(1) {
+                Some(Value::Num(d)) if *d == 0.0 => Ok(Value::Null),
+                None | Some(Value::Null) => Ok(Value::Null),
+                Some(_) => Err("host: walk() in a direction is not implemented (no movement loop)".into()),
+            },
+            "IconBlend" => self.icon_blend(args),
+            "IconInsert" => self.icon_insert(args),
+            "IconGetPixel" => self.icon_get_pixel(args),
+            "IconStates" => match a0 {
+                Some(i) => self.icon_states(i, 0),
+                None => Err("icon_states needs an icon".into()),
+            },
             "IconStatesMode" => match (a0, args.get(1)) {
                 (Some(i), m) => self.icon_states(i, m.and_then(num).unwrap_or(0.0) as i32),
                 _ => Err("icon_states needs an icon".into()),

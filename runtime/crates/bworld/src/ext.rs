@@ -72,17 +72,175 @@ impl World {
                 return Err(format!("verdigris has no bind `{name}`"));
             };
             let call = bind.call;
+            // `BWORLD_EXT_TRACE=<a|b>`: every call of a bind whose name contains one of the parts, with its arguments (lists shown
+            // by their items, nested one level) and its caller.
+            if let Some(pat) = std::env::var("BWORLD_EXT_TRACE").ok().filter(|p| p.split('|').any(|p| !p.is_empty() && name.contains(p))) {
+                let _ = pat;
+                let shown: Vec<String> = args.iter().take(12).map(|a| self.trace_value(a, 1)).collect();
+                let caller = vm.host_caller.map_or_else(|| "-".to_string(), |p| vm.proc_label(p));
+                eprintln!("[ext-trace] t{} {name} by {caller}: [{}]", self.time, shown.join(", "));
+            }
             let host = VgHost { world: RefCell::new(self), vm: RefCell::new(vm) };
             let mut values = Vec::with_capacity(args.len());
             for a in args {
                 values.push(host.to_host(a).map_err(|e| format!("verdigris {name}: {e}"))?);
             }
-            let out = vg_host::with_host(&host, || call(&mut values)).map_err(|e| format!("verdigris {name}: {e:?}"))?;
-            let res = host.to_value(out).map_err(|e| format!("verdigris {name}: result: {e}"));
+            let out = vg_host::with_host(&host, || call(&mut values)).map_err(|e| format!("verdigris {name}: {e:?}"));
+            let res = out.and_then(|out| host.to_value(out).map_err(|e| format!("verdigris {name}: result: {e}")));
+            drop(host);
+            if self.heat_trace.is_some() {
+                self.heat_trace_after(vm, &name, args);
+            }
             return res;
         }
         self.gap(format!("ext library {lib} has no native"));
         Err(format!("no native library `{lib}` (function `{func}`)"))
+    }
+}
+
+impl World {
+    /// `BWORLD_HEAT_TRACE`: reads the traced turf's solid temperature through the `heat_turf_temperature` bind after the bind
+    /// `name` ran, and prints a line when it changed or when the bind was handed the turf itself (a registration or a set).
+    fn heat_trace_after(&mut self, vm: &mut Vm, name: &str, args: &[Value]) {
+        let Some([x, y, z]) = self.heat_trace else { return };
+        let Some(turf) = self.turf_at(x, y, z) else { return };
+        let Some(bind) = vg_host::binds().find(|b| b.symbol == "heat_turf_temperature_ffi") else { return };
+        let call = bind.call;
+        let now = {
+            let host = VgHost { world: RefCell::new(self), vm: RefCell::new(vm) };
+            let Ok(t) = host.to_host(&Value::Obj(turf)) else { return };
+            let mut values = vec![t];
+            match vg_host::with_host(&host, || call(&mut values)) {
+                Ok(v) if v.is_num() => v.get_number().ok(),
+                _ => None,
+            }
+        };
+        let named = args.iter().any(|a| matches!(a, Value::Obj(o) if *o == turf));
+        // Once, when the traced cell first moves from its seed: what the heat core reads for it and its neighbours, through the
+        // same host calls a bind makes (an `Err` is a var the turf does not have; `boot_turf` skips a turf without `_air`).
+        if self.heat_trace_last.is_some() && now != self.heat_trace_last && !self.heat_trace_reported {
+            self.heat_trace_reported = true;
+            self.heat_trace_report(vm, x, y, z);
+        }
+        if now != self.heat_trace_last || named {
+            let caller = vm.host_caller.map_or_else(|| "-".to_string(), |p| vm.proc_label(p));
+            let shown: Vec<String> = args.iter().take(8).map(|a| match a {
+                Value::Obj(o) if *o == turf => "<traced turf>".to_string(),
+                Value::Num(n) => format!("{n}"),
+                Value::Str(s) => format!("{:?}", String::from_utf8_lossy(&s[..s.len().min(40)])),
+                other => other.kind_name().to_string(),
+            }).collect();
+            eprintln!(
+                "[heat-trace] t{} {name} by {caller}: {:?} -> {:?} args [{}]",
+                self.time,
+                self.heat_trace_last,
+                now,
+                shown.join(", ")
+            );
+            self.heat_trace_last = now;
+        }
+    }
+}
+
+impl World {
+    /// A short text of a value for the ext trace: numbers, texts, object types, list items to `depth`.
+    fn trace_value(&self, v: &Value, depth: u32) -> String {
+        match v {
+            Value::Num(n) => format!("{n}"),
+            Value::Str(s) => format!("{:?}", String::from_utf8_lossy(&s[..s.len().min(40)])),
+            Value::Obj(o) => self.obj(*o).ty.map_or_else(|| "object".to_string(), |t| String::from_utf8_lossy(self.image.string(self.image.types[t.index()].path)).into_owned()),
+            Value::List(l) if depth > 0 => {
+                let items = self.lists.get(*l).map(|x| x.items.clone()).unwrap_or_default();
+                let shown: Vec<String> = items.iter().take(16).map(|i| self.trace_value(i, depth - 1)).collect();
+                format!("list({}{})", shown.join(", "), if items.len() > 16 { format!(", ... {} items", items.len()) } else { String::new() })
+            }
+            other => other.kind_name().to_string(),
+        }
+    }
+
+    /// The `BWORLD_HEAT_TRACE` neighbourhood report: for the traced turf, its four neighbours and the turfs above and below,
+    /// the type, the vars `boot_turf` reads (as a bind reads them), and the heat core's temperature and properties.
+    fn heat_trace_report(&mut self, vm: &mut Vm, x: i32, y: i32, z: i32) {
+        let binds: Vec<_> = ["heat_turf_temperature_ffi", "heat_turf_properties_ffi"]
+            .iter()
+            .filter_map(|n| vg_host::binds().find(|b| b.symbol == *n).map(|b| (*n, b.call)))
+            .collect();
+        // Then a row westward and eastward (`BWORLD_HEAT_TRACE_ROW=<n>` cells each way, default 0): where the gradient leads.
+        let row: i32 = std::env::var("BWORLD_HEAT_TRACE_ROW").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        let mut cells: Vec<(i32, i32, i32, String)> = [(0, 0, 0, "traced"), (0, 1, 0, "north"), (0, -1, 0, "south"), (1, 0, 0, "east"), (-1, 0, 0, "west"), (0, 0, 1, "above"), (0, 0, -1, "below")]
+            .iter()
+            .map(|(a, b, c, d)| (*a, *b, *c, (*d).to_string()))
+            .collect();
+        for k in 2..=row {
+            cells.push((-k, 0, 0, format!("west{k}")));
+            cells.push((k, 0, 0, format!("east{k}")));
+        }
+        for (dx, dy, dz, label) in cells {
+            let label = label.as_str();
+            let Some(t) = self.turf_at(x + dx, y + dy, z + dz) else { continue };
+            let ty = self.obj(t).ty.map(|ty| String::from_utf8_lossy(self.image.string(self.image.types[ty.index()].path)).into_owned()).unwrap_or_default();
+            let area = self.obj(t).loc.and_then(|a| self.obj(a).ty).map(|ty| String::from_utf8_lossy(self.image.string(self.image.types[ty.index()].path)).into_owned()).unwrap_or_default();
+            let host = VgHost { world: RefCell::new(self), vm: RefCell::new(vm) };
+            let Ok(h) = host.to_host(&Value::Obj(t)) else { continue };
+            let mut vars = Vec::new();
+            for v in ["initial_gas_mix", "init_air", "_air", "blocks_air", "air_z_open", "immutable_atmos", "heat_space_cell", "heat_capacity", "thermal_conductivity", "initial_temperature", "temperature", "density", "opacity"] {
+                let shown = match vg_host::Host::var_read(&host, h, v) {
+                    Ok(r) if r.is_num() => format!("{}", r.get_number().unwrap_or(f32::NAN)),
+                    Ok(r) if r.is_str() => format!("{:?}", r.get_string().unwrap_or_default()),
+                    Ok(r) if r.is_null() => "null".to_string(),
+                    Ok(r) => format!("<type {}>", r.get_type()),
+                    Err(_) => "Err".to_string(),
+                };
+                vars.push(format!("{v}={shown}"));
+            }
+            let mut core = Vec::new();
+            for (n, call) in &binds {
+                let mut values = vec![h];
+                let r = vg_host::with_host(&host, || call(&mut values));
+                core.push(match r {
+                    Ok(v) if v.is_num() => format!("{n}={}", v.get_number().unwrap_or(f32::NAN)),
+                    Ok(v) if v.is_null() => format!("{n}=null"),
+                    Ok(v) => match vg_host::Host::list_values(&host, v) {
+                        Ok(items) => format!("{n}={:?}", items.iter().map(|i| i.get_number().unwrap_or(f32::NAN)).collect::<Vec<_>>()),
+                        Err(_) => format!("{n}=<value>"),
+                    },
+                    Err(e) => format!("{n}=Err({e})"),
+                });
+            }
+            // The turf's air as the gas core holds it (reading it binds the turf's air datum, as any `return_air()` does).
+            if label == "traced" {
+                let air = vg_host::Host::call(&host, h, "return_air", &[]);
+                if let Ok(mix) = air {
+                    for n in ["total_moles_hook_ffi", "return_temperature_hook_ffi", "heat_cap_hook_ffi", "return_volume_hook_ffi"] {
+                        if let Some(b) = vg_host::binds().find(|b| b.symbol == n) {
+                            let mut values = vec![mix];
+                            let r = vg_host::with_host(&host, || (b.call)(&mut values));
+                            core.push(match r {
+                                Ok(v) if v.is_num() => format!("air.{n}={}", v.get_number().unwrap_or(f32::NAN)),
+                                Ok(_) => format!("air.{n}=<value>"),
+                                Err(e) => format!("air.{n}=Err({e})"),
+                            });
+                        }
+                    }
+                } else if let Err(e) = air {
+                    core.push(format!("return_air=Err({e})"));
+                }
+                // Heat-network edges on the turf's solid (kind 1) and air (kind 2), and the network's books.
+                for (n, mut values) in [("heat_reservoir_links_ffi", vec![HostValue::new_num(1.0), h]), ("heat_reservoir_links_ffi", vec![HostValue::new_num(2.0), h]), ("heat_books_ffi", vec![])] {
+                    if let Some(b) = vg_host::binds().find(|b| b.symbol == n) {
+                        let r = vg_host::with_host(&host, || (b.call)(&mut values));
+                        core.push(match r {
+                            Ok(v) => match vg_host::Host::list_values(&host, v) {
+                                Ok(items) => format!("{n}={:?}", items.iter().take(24).map(|i| i.get_number().unwrap_or(f32::NAN)).collect::<Vec<_>>()),
+                                Err(_) => format!("{n}=<value>"),
+                            },
+                            Err(e) => format!("{n}=Err({e})"),
+                        });
+                    }
+                }
+            }
+            eprintln!("[heat-trace] cell {label} ({},{},{}) {ty} in {area}: {} | {}", x + dx, y + dy, z + dz, vars.join(" "), core.join(" "));
+        }
     }
 }
 

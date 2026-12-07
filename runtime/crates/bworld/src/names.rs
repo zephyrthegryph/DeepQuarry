@@ -19,6 +19,55 @@ pub const BUILTIN_NAMES: &[&str] = &[
     "parent_type", "tag", "vars", "verbs", "New", "Del", "Destroy",
 ];
 
+/// Which objects carry a builtin variable that BYOND defines with a fixed default and the type record does not hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scope {
+    /// Every atom (and image).
+    Atom,
+    /// `/atom/movable` and below.
+    Movable,
+    /// `/mob` and below.
+    Mob,
+}
+
+/// BYOND's own defaults of the builtin variables a type record does not carry (`None` is null). Measured on DreamDaemon 516.1687
+/// (host corpus `census_atom_builtin_defaults`, `census_atom_builtin_defaults2`). A compiled override (`alpha = 128`) still wins:
+/// these are the base of the chain. `transform`, `verbs`, `locs` and the appearance lists are made on first read (host.rs).
+pub const BUILTIN_DEFAULTS: &[(&str, Scope, Option<f32>)] = &[
+    ("alpha", Scope::Atom, Some(255.0)),
+    ("color", Scope::Atom, None),
+    ("pixel_x", Scope::Atom, Some(0.0)),
+    ("pixel_y", Scope::Atom, Some(0.0)),
+    ("pixel_w", Scope::Atom, Some(0.0)),
+    ("pixel_z", Scope::Atom, Some(0.0)),
+    ("invisibility", Scope::Atom, Some(0.0)),
+    ("blend_mode", Scope::Atom, Some(0.0)),
+    ("plane", Scope::Atom, Some(0.0)),
+    ("render_source", Scope::Atom, None),
+    ("render_target", Scope::Atom, None),
+    ("vis_flags", Scope::Atom, Some(0.0)),
+    ("infra_luminosity", Scope::Atom, Some(0.0)),
+    ("mouse_drag_pointer", Scope::Atom, None),
+    ("mouse_drop_pointer", Scope::Atom, None),
+    ("mouse_over_pointer", Scope::Atom, None),
+    ("override", Scope::Atom, Some(0.0)),
+    ("maptext_width", Scope::Atom, Some(32.0)),
+    ("maptext_height", Scope::Atom, Some(32.0)),
+    ("maptext_x", Scope::Atom, Some(0.0)),
+    ("maptext_y", Scope::Atom, Some(0.0)),
+    ("step_size", Scope::Movable, Some(32.0)),
+    ("glide_size", Scope::Movable, Some(0.0)),
+    ("bound_x", Scope::Movable, Some(0.0)),
+    ("bound_y", Scope::Movable, Some(0.0)),
+    ("bound_width", Scope::Movable, Some(32.0)),
+    ("bound_height", Scope::Movable, Some(32.0)),
+    ("step_x", Scope::Movable, Some(0.0)),
+    ("step_y", Scope::Movable, Some(0.0)),
+    ("screen_loc", Scope::Movable, None),
+    ("particles", Scope::Movable, None),
+    ("see_infrared", Scope::Mob, Some(0.0)),
+];
+
 /// Ids of the builtin names, resolved once.
 #[derive(Clone, Copy, Debug)]
 pub struct Builtin {
@@ -69,6 +118,8 @@ pub struct Names {
     /// Content to id for the extra strings and, once built, the image strings.
     index: Option<HashMap<Vec<u8>, StrId>>,
     pub builtin: Builtin,
+    /// [`BUILTIN_DEFAULTS`] with their ids, in the table's order.
+    pub defaults: Vec<(StrId, Scope, rustydream_image::Const)>,
 }
 
 impl Names {
@@ -132,7 +183,23 @@ impl Names {
             del: get("Del"),
             destroy: get("Destroy"),
         };
-        Self { image, extra, index: None, builtin }
+        let defaults = BUILTIN_DEFAULTS
+            .iter()
+            .map(|(n, scope, v)| {
+                let id = match image.strings.iter().position(|s| s.as_slice() == n.as_bytes()) {
+                    Some(i) => StrId(i as u32),
+                    None => match extra.iter().position(|s| s.as_slice() == n.as_bytes()) {
+                        Some(i) => StrId(base + i as u32),
+                        None => {
+                            extra.push(n.as_bytes().to_vec());
+                            StrId(base + extra.len() as u32 - 1)
+                        }
+                    },
+                };
+                (id, *scope, v.map_or(rustydream_image::Const::Null, |x| rustydream_image::Const::Number(x.to_bits())))
+            })
+            .collect();
+        Self { image, extra, index: None, builtin, defaults }
     }
 
     pub fn bytes(&self, id: StrId) -> &[u8] {

@@ -8,12 +8,17 @@
 //! * `map` (stage 3): the compiled map.
 //! * `run` (stage 5): the boot sequence and its scheduler.
 //! * `boot`: the `boot-image` command and its stage log.
+//! * `census`: runtime errors grouped by failing opcode and message shape (the boot report's census tables).
 
 pub mod boot;
+pub mod census;
+pub mod conformance;
 pub mod ext;
 pub mod files;
 pub mod host;
+pub mod icons;
 pub mod map;
+pub mod matrix;
 pub mod names;
 pub mod run;
 pub mod types;

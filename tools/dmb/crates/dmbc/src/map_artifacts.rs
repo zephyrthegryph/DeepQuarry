@@ -181,7 +181,7 @@ pub(crate) fn lower_with_memo<R: Resolver>(
         };
         let unit_key = memo.and_then(|memo| memo.map_unit_key(unit, maps, resource_search_context));
         if let Some((memo, key)) = memo.zip(unit_key.as_ref()) {
-            if let Some((code, debug_origins)) =
+            if let Some((code, debug_origins, encoding)) =
                 memo.map_unit(key, unit, maps, entry, &origins, symbols, host, || {
                     // Independent current issuer: cached ordinal visits must not seed
                     // shadow execution's discovery order or hide an omitted debug edge.
@@ -215,7 +215,7 @@ pub(crate) fn lower_with_memo<R: Resolver>(
                 })?
             {
                 let artifact = InitializationArtifact {
-                    encoding: None,
+                    encoding,
                     identity,
                     code,
                     debug_origins,
@@ -264,6 +264,13 @@ pub(crate) fn lower_with_memo<R: Resolver>(
                 include.semantic_path, map.captured.include_occurrence, atom.template, atom.atom)
         })?;
         let code: crate::InitializerCode = code.into();
+        // The owner of this unit's frozen link contribution: kept with the memo entry (and in a retained bundle's
+        // artifacts), so a later request that reuses this code freezes nothing and its link contributor stays clean. A
+        // unit with modified instances is re-issued per request and gets none.
+        let encoding = code
+            .modified_instances
+            .is_empty()
+            .then(|| Arc::new(crate::symbolic::InitializerEncoding::new(code.as_ref())));
         if let Some((memo, key)) = memo.zip(unit_key) {
             memo.remember_map_unit(
                 key,
@@ -273,10 +280,11 @@ pub(crate) fn lower_with_memo<R: Resolver>(
                 entry,
                 &origins.offsets.borrow(),
                 &recording,
+                encoding.as_ref(),
             );
         }
         let artifact = InitializationArtifact {
-            encoding: None,
+            encoding,
             identity,
             code,
             debug_origins: Arc::new(origins.collector.into_inner().finish()),

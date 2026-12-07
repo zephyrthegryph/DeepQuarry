@@ -134,6 +134,16 @@ pub fn build(corpus: &Path, out: &Path) -> Result<PathBuf, String> {
     }
     std::fs::write(out.join("conf_driver.dm"), driver(&snips)).map_err(|e| e.to_string())?;
     dme.push_str("#include \"conf_driver.dm\"\n");
+    // A corpus that needs a map (the host corpus: turfs, areas, locate()) carries its `.dmm` files beside the snippets.
+    // Resources it names (`'conf_icon.dmi'`) are copied too.
+    let mut maps: Vec<String> = std::fs::read_dir(corpus).map_err(|e| e.to_string())?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".dmm") || n.ends_with(".dmi")).collect();
+    maps.sort();
+    for m in &maps {
+        std::fs::copy(corpus.join(m), out.join(m)).map_err(|e| e.to_string())?;
+        if m.ends_with(".dmm") {
+            dme.push_str(&format!("#include \"{m}\"\n"));
+        }
+    }
     std::fs::write(out.join("conf.dme"), dme).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(out.join("conf.dmb"));
     let o = Command::new(dmbc()).args(["compile", "conf.dme", "--no-daemon"]).current_dir(out).output().map_err(|e| format!("cannot run dmbc ({e}); set DMBC_BIN"))?;
