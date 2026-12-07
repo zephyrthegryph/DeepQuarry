@@ -1295,23 +1295,30 @@ impl QueryDb {
             .filter_map(|(item, unchanged)| unchanged.then_some(item))
             .collect();
         if detail {
-            let (resolved, carried, held) = self.answer_counts();
-            dm_profile::detail_note(format_args!("detail query answers: {}", self.answer_diff().summary()));
-            dm_profile::detail_note(format_args!("detail query kinds (resolved/carried): {}", self.answer_kind_summary()));
-            let visits: usize = units.iter().map(|unit| unit.leaves.len()).sum();
-            let distinct: std::collections::HashSet<usize> =
-                units.iter().flat_map(|unit| unit.leaves.iter().map(|leaf| Arc::as_ptr(leaf) as usize)).collect();
-            dm_profile::detail_note(format_args!("detail query leaves: {visits} unit leaves, {} distinct", distinct.len()));
+            let check = started.elapsed() - after_units;
+            let _census = dm_profile::detail_timer("query.unit_census");
+            let (resolved, answers_carried, held) = self.answer_counts();
+            if carried < units.len() {
+                dm_profile::detail_note(format_args!("detail query answers: {}", self.answer_diff().summary()));
+                dm_profile::detail_note(format_args!("detail query kinds (resolved/carried): {}", self.answer_kind_summary()));
+                let visits: usize = units.iter().map(|unit| unit.leaves.len()).sum();
+                let distinct: std::collections::HashSet<usize> =
+                    units.iter().flat_map(|unit| unit.leaves.iter().map(|leaf| Arc::as_ptr(leaf) as usize)).collect();
+                dm_profile::detail_note(format_args!("detail query leaves: {visits} unit leaves, {} distinct", distinct.len()));
+            } else {
+                // No leaf was visited: the answer and leaf census would only repeat the last request's.
+                dm_profile::detail_note(format_args!("detail query leaves: every unit carried by answer generation, census skipped"));
+            }
             dm_profile::detail_note(format_args!(
                 "detail query units: stored={} proven={} carried by generation={carried} answers resolved={} carried={} held={} mismatches={} reads={:.3}s check={:.3}s",
                 units.len(),
                 proven.len(),
                 resolved,
-                carried,
+                answers_carried,
                 held,
                 self.answer_mismatches(),
                 after_units.as_secs_f64(),
-                (started.elapsed() - after_units).as_secs_f64(),
+                check.as_secs_f64(),
             ));
         }
         proven
