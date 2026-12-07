@@ -121,6 +121,8 @@ CAPABILITIES(/datum/tgs_flow)
 			continue
 		var/client/C = thing
 		C?.tgui_panel?.send_roundrestart()
+		// The media panel page reconnects too (MediaPlayer.tsx): the chat column page may be the one that never loaded.
+		C?.media?.send_roundrestart()
 		if(server) //if you set a server location in config.txt, it sends you there instead of trying to reconnect to the same world address. -- NeoFite
 			C << link("byond://[server]")
 
