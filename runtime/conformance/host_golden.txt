@@ -801,6 +801,11 @@ write: Cannot modify /obj/match6_thing.name.
 === typed_loop_filters_category
 0 0
 === end
+=== typesof_label_order
+/obj/match6_stamp /obj/match6_stamp/zeta /obj/match6_stamp/zeta/inner /obj/match6_stamp/alpha /obj/match6_stamp/alpha/deep 
+rubber=/obj/match6_stamp/alpha/deep
+zeta=/obj/match6_stamp/zeta
+=== end
 === vars_assoc_view
 a b
 === end

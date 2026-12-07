@@ -1521,7 +1521,7 @@ impl Host for World {
                     }
                 }
                 let mut out = proc_paths;
-                // The matching types in image order, found once per root set (the game asks for the same few roots thousands of times).
+                // The matching types, found once per root set (the game asks for the same few roots thousands of times).
                 // Each root's subtree is walked through the child lists (built once), not by testing every type against every
                 // root: the static-entry build asks for one distinct root per declaring block (6934 of them).
                 if !self.typesof_cache.contains_key(&roots) {
@@ -1534,7 +1534,9 @@ impl Host for World {
                         }
                         self.type_children = children;
                     }
-                    let mut hit = vec![false; 0];
+                    // DreamDaemon lists each root's subtree parent first, siblings in declaration order (host corpus
+                    // `typesof_label_order`); the image numbers a parent after its children, so its order is not that one.
+                    let mut hit = vec![false; self.type_children.len()];
                     let mut found_ids: Vec<TypeId> = Vec::new();
                     for r in &roots {
                         if r.index() >= self.type_children.len() {
@@ -1542,17 +1544,15 @@ impl Host for World {
                         }
                         let mut stack = vec![*r];
                         while let Some(t) = stack.pop() {
-                            if hit.len() <= t.index() {
-                                hit.resize(self.type_children.len(), false);
-                            }
                             if std::mem::replace(&mut hit[t.index()], true) {
                                 continue;
                             }
                             found_ids.push(t);
-                            stack.extend(self.type_children[t.index()].iter().copied());
+                            let mut kids = self.type_children[t.index()].clone();
+                            kids.sort_unstable();
+                            stack.extend(kids.into_iter().rev());
                         }
                     }
-                    found_ids.sort_unstable(); // image order, as the full scan gave
                     let found: Vec<Value> = found_ids.into_iter().map(|t| self.type_value(t)).collect();
                     self.typesof_cache.insert(roots.clone(), found);
                 }

@@ -1046,3 +1046,26 @@ var/global/match6_atom_new_first
 /proc/snip_turn_icon_file()
     var/I = turn('conf_icon.dmi', 90)
     world.log << "[isicon(I)] [istype(I, /icon)] [I == 'conf_icon.dmi'] [length(icon_states(I))]"
+
+/obj/match6_stamp
+    name = "rubber"
+/obj/match6_stamp/zeta
+    name = "zeta"
+/obj/match6_stamp/alpha
+/obj/match6_stamp/zeta/inner
+    name = "rubber"
+/obj/match6_stamp/beta
+    name = "beta"
+/obj/match6_stamp/alpha/deep
+
+// typesof() order and the last type that keeps a label (chameleon stamp_choice_types; test interim_stamp_choice_metadata).
+/proc/snip_typesof_label_order()
+    var/list/labels = list()
+    var/out = ""
+    for(var/t in typesof(/obj/match6_stamp) - /obj/match6_stamp/beta)
+        var/obj/O = t
+        labels[initial(O.name)] = t
+        out += "[t] "
+    world.log << out
+    for(var/k in labels)
+        world.log << "[k]=[labels[k]]"
