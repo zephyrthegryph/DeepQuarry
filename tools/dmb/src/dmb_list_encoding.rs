@@ -93,18 +93,28 @@ impl ListEncoding {
         &self,
         replacements: &[(usize, Arc<Vec<u32>>)],
     ) -> io::Result<(EncodedDmb, Self)> {
+        self.splice_with(replacements, |_, _| Ok(()))
+    }
+    /// `splice`, then `edit` rewrites bytes outside the list table (rows of later
+    /// tables, same sizes) before the image is hashed and certified.
+    pub(in crate::dmb) fn splice_with(
+        &self,
+        replacements: &[(usize, Arc<Vec<u32>>)],
+        edit: impl FnOnce(&mut Vec<u8>, &[Range<usize>]) -> io::Result<()>,
+    ) -> io::Result<(EncodedDmb, Self)> {
         let mut ordered: Vec<&(usize, Arc<Vec<u32>>)> = replacements.iter().collect();
         ordered.sort_by_key(|(index, _)| *index);
         let rows: Vec<(usize, &[u32])> = ordered
             .iter()
             .map(|(index, words)| (*index, words.as_slice()))
             .collect();
-        let (bytes, ranges) = crate::dmb::list_rows::splice_rows(
+        let (mut bytes, ranges) = crate::dmb::list_rows::splice_rows(
             self.image.bytes(),
             &self.ranges,
             self.width,
             &rows,
         )?;
+        edit(&mut bytes, &ranges)?;
         let image = EncodedDmb::from_spliced(bytes);
         let mut words = self.words.clone();
         for (index, replacement) in &ordered {
@@ -133,6 +143,9 @@ impl ListEncoding {
             by_owner,
         };
         Ok((image, encoding))
+    }
+    pub(in crate::dmb) fn rows(&self) -> usize {
+        self.words.len()
     }
     pub(in crate::dmb) fn width(&self) -> usize {
         self.width
@@ -227,6 +240,43 @@ mod tests {
             old_bytes.upgrade().is_none(),
             "current certificates cannot retain historical images"
         );
+    }
+    #[test]
+    fn changed_rows_encode_equals_canonical_encoding() {
+        let mut model =
+            crate::dmb::Dmb::from_bytes(include_bytes!("../fixtures/native_template.bin")).unwrap();
+        model.lists.push(vec![1, 2, 3]);
+        model.lists.push(vec![4]);
+        let template = model.procs.first().cloned().expect("template has a procedure");
+        model.procs.push(template.clone());
+        model.procs.push(template.clone());
+        model.variables.push(crate::dmb::Variable { kind: 42, value: 7, name: 0 });
+        model.variables.push(crate::dmb::Variable { kind: 42, value: 8, name: 0 });
+        retain(&model);
+        let base = model.lists.encoded_rows().unwrap();
+        let (last_list, last_proc, last_variable) =
+            (model.lists.len() - 1, model.procs.len() - 1, model.variables.len() - 1);
+        let mut next = model.clone();
+        next.lists.set_shared(last_list - 1, Arc::new(vec![9, 9, 9, 9, 9]));
+        next.procs[last_proc - 1].source_parameter ^= 1;
+        next.procs[last_proc - 1].code_locals_args[0] = last_list as u32;
+        next.variables[last_variable].value = 99;
+        let (image, certificate) = next
+            .encode_changed_rows(&base, &[last_list - 1], &[last_proc - 1], &[last_variable])
+            .unwrap();
+        let fresh = next.encode().unwrap();
+        assert_eq!(image.bytes(), fresh.bytes());
+        assert_eq!(image.content_hash(), fresh.content_hash());
+        assert!(next.lists.retain_encoded_rows(certificate));
+        // A row that would change size is refused, not mis-encoded.
+        let base = next.lists.encoded_rows().unwrap();
+        let mut grown = next.clone();
+        grown.procs[last_proc].extended_flags = match template.extended_flags {
+            Some(_) => None,
+            None => Some((0x100, 0)),
+        };
+        grown.procs[last_proc].flags ^= 0x80;
+        assert!(grown.encode_changed_rows(&base, &[], &[last_proc], &[]).is_err());
     }
     #[test]
     fn spliced_row_patches_equal_canonical_encoding() {
