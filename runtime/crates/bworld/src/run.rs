@@ -42,6 +42,9 @@ pub struct Runner {
     pub slices: u64,
     /// The main fiber's end: `Some(true)` returned, `Some(false)` failed.
     pub main_done: Option<bool>,
+    /// `BWORLD_SAMPLE=<seconds>`: print what the running fiber is doing that often (where a slow boot spends its time).
+    sample_every: Option<Duration>,
+    last_sample: Instant,
 }
 
 #[derive(Debug, Default)]
@@ -61,7 +64,7 @@ pub struct BootOutcome {
 
 impl Runner {
     pub fn new(vm: Vm, world: World) -> Self {
-        Self { vm, world, queue: BTreeMap::new(), seq: 0, now: 0.0, failures: Vec::new(), fibers_run: 0, slices: 0, main_done: None }
+        Self { vm, world, queue: BTreeMap::new(), seq: 0, now: 0.0, failures: Vec::new(), fibers_run: 0, slices: 0, main_done: None, sample_every: std::env::var("BWORLD_SAMPLE").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), last_sample: Instant::now() }
     }
 
     fn failure(&self, e: &VmError) -> Failure {
@@ -104,6 +107,14 @@ impl Runner {
     pub fn drain(&mut self, deadline: Option<Instant>, max_tick: Option<f32>, stop_when_main_ends: bool) -> bool {
         loop {
             if deadline.is_some_and(|d| Instant::now() >= d) {
+                // Say what every queued fiber is doing: this is where a run that does not finish is stuck.
+                for ((_, _), (f, main)) in self.queue.iter().take(8) {
+                    let frames = f.backtrace();
+                    eprintln!("[boot-image] at the deadline: {}fiber with {} frames, innermost last:", if *main { "main " } else { "" }, frames.len());
+                    for (p, pc) in frames.iter().rev().take(12) {
+                        eprintln!("[boot-image]     {} pc {pc}", self.world.proc_label(*p));
+                    }
+                }
                 return true;
             }
             let Some((&key, _)) = self.queue.iter().next() else { return false };
@@ -137,7 +148,15 @@ impl Runner {
                     let wake = self.now + d.max(0.0);
                     self.enqueue(wake, fiber, main);
                 }
-                Ok(Outcome::Yield) => self.enqueue(self.now, fiber, main),
+                Ok(Outcome::Yield) => {
+                    if self.sample_every.is_some_and(|e| self.last_sample.elapsed() >= e) {
+                        self.last_sample = Instant::now();
+                        let frames = fiber.backtrace();
+                        let top: Vec<String> = frames.iter().rev().take(5).map(|(p, pc)| format!("{} pc {pc}", self.world.proc_label(*p))).collect();
+                        eprintln!("[boot-image] sample at tick {}: {}", self.now, top.join(" <- "));
+                    }
+                    self.enqueue(self.now, fiber, main)
+                }
                 Err(e) => {
                     self.fibers_run += 1;
                     let f = self.failure(&e);
