@@ -300,11 +300,13 @@
 	timeout = 0
 
 /// Logs (PREFS_OPEN_COUNTERS) and resets the counters of one window open: answers sent, catalogs built by the catalog job and inline (an
-/// answer that built one: must be 0), preview requests (edits that change the preview) and previews rendered (at most one per request).
+/// answer that built one: must be 0), tab pages built by the job and inline (an answer for a tab whose page the job had not built yet), preview requests (edits that change the preview) and previews rendered (at most one per request).
 /datum/preferences/proc/log_creator_counters(why)
-	log_world("PREFS_OPEN_COUNTERS: [client_ckey] ([why]): [creator_answers_sent] answers sent, [creator_catalogs_built_in_job] catalogs built by the job, [creator_catalogs_built_inline] built inline, [preview_requests] preview requests, [previews_rendered] previews rendered")
+	log_world("PREFS_OPEN_COUNTERS: [client_ckey] ([why]): [creator_answers_sent] answers sent, [creator_catalogs_built_in_job] catalogs built by the job, [creator_catalogs_built_inline] built inline, tab pages [creator_pages_built_in_job] built by the job and [creator_pages_built_inline] inline, [preview_requests] preview requests, [previews_rendered] previews rendered")
 	creator_answers_sent = 0
 	creator_catalogs_built_in_job = 0
 	creator_catalogs_built_inline = 0
+	creator_pages_built_in_job = 0
+	creator_pages_built_inline = 0
 	preview_requests = 0
 	previews_rendered = 0
