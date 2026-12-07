@@ -145,9 +145,9 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	var/creator_catalogs_built_inline = 0
 	var/preview_requests = 0
 	var/previews_rendered = 0
-	/// The preview mannequin's body as last built (handle_of() of the mannequin and the settings its body is made from): copy_to() skips
+	/// The preview mannequin's body as last built (the mannequin, a relation, and the settings its body is made from): copy_to() skips
 	/// set_species() and the parts rebuild while both still hold.
-	var/mannequin_body_handle
+	var/mob/living/carbon/human/mannequin_body
 	var/mannequin_body_key
 
 CAPABILITIES(/datum/preferences)
@@ -167,6 +167,7 @@ CAPABILITIES(/datum/preferences)
 	op("set_preference", ui_act("set_preference", arg("preference", schema_text(4096)), arg("value")), then(PROC_REF(ui_act_set_preference)))
 	op("set_color_preference", ui_act("set_color_preference", arg("preference", schema_text(4096))), asks(/datum/prompt/color/prefs/entry, fields = list("question" = "Select new color", "default" = computed(PROC_REF(color_pref_default)), "preferences" = computed(PROC_REF(prefs_self)), "pref_key" = computed(PROC_REF(color_pref_key))), step = "color", when = PROC_REF(color_pref_valid)), then(PROC_REF(ui_act_set_color_preference)))
 	ref_one(nameof(client))
+	ref_one(nameof(mannequin_body))
 
 /datum/preferences/New(client/C)
 	rel_set(src, nameof(client), C)
@@ -319,11 +320,10 @@ CAPABILITIES(/datum/preferences)
 		// render amputated or made robotic does not stay that way after the setting is restored) only when what the body is made from
 		// changed since it was last built; an edit of anything else (a colour, a name, a loadout item) keeps it (100-1100 ms a render).
 		var/body_key = mannequin_body_key_now()
-		var/body_handle = handle_of(character)
-		if(isnull(body_handle) || body_handle != mannequin_body_handle || body_key != mannequin_body_key || character.species?.name != species_name)
+		if(mannequin_body() != character || body_key != mannequin_body_key || character.species?.name != species_name)
 			character.set_species(species_name)
 			character.species.create_organs(character)
-			mannequin_body_handle = body_handle
+			rel_set(src, nameof(mannequin_body), character)
 			mannequin_body_key = body_key
 			log_world("preferences preview ([client_ckey]): the mannequin's body rebuilt as [character.species.name] (its body settings changed) before the limb settings apply")
 		else
