@@ -214,7 +214,7 @@ pub struct Vm {
     /// [`Vm::static_slot`] answers by (type, name).
     /// `obj.vars` lists by object, and the variable names by type ([`Vm::object_vars`]).
     pub(crate) vars_lists: crate::fxhash::FxHashMap<crate::ids::ObjId, crate::ids::ListId>,
-    pub(crate) vars_names: crate::fxhash::FxHashMap<TypeId, std::sync::Arc<Vec<Value>>>,
+    pub(crate) vars_names: crate::fxhash::FxHashMap<TypeId, (std::sync::Arc<Vec<Value>>, crate::list::SharedIndex)>,
     pub(crate) static_slot_cache: std::cell::RefCell<crate::fxhash::FxHashMap<(TypeId, StrId), Option<usize>>>,
     /// Fibers that left a synchronous nested call (`call_sync`: `new` run by a host built-in, an operator overload, a native
     /// calling DM): the nested proc slept, or spawned. The scheduler takes them (`take_detached`) after each slice and runs them

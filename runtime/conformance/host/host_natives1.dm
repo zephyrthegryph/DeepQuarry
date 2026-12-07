@@ -51,3 +51,54 @@
     del(M)
     old1.contents += T1
     old2.contents += T2
+
+// Two objects of one type: each `vars` list reads its own object, by name and by position, past the lookup index's thresholds.
+/datum/nat1_vars
+    var/v1 = 1
+    var/v2 = 2
+    var/v3 = 3
+    var/v4 = 4
+    var/v5 = 5
+    var/v6 = 6
+    var/v7 = 7
+    var/v8 = 8
+    var/v9 = 9
+    var/v10 = 10
+    var/v11 = 11
+    var/v12 = 12
+    var/v13 = 13
+    var/v14 = 14
+    var/v15 = 15
+    var/v16 = 16
+    var/v17 = 17
+    var/v18 = 18
+    var/v19 = 19
+    var/v20 = 20
+    var/v21 = 21
+    var/v22 = 22
+    var/v23 = 23
+    var/v24 = 24
+    var/v25 = 25
+    var/v26 = 26
+    var/v27 = 27
+    var/v28 = 28
+    var/v29 = 29
+    var/v30 = 30
+/proc/snip_vars_index_shared()
+    var/datum/nat1_vars/D = new
+    var/datum/nat1_vars/E = new
+    E.v7 = 70
+    var/list/V = D.vars
+    var/list/W = E.vars
+    var/list/seen = list()
+    for(var/i in 1 to 8)
+        seen += "[V["v[i]"]]/[W["v[i]"]]"
+    world.log << "reads [jointext(seen, " ")]"
+    world.log << "find [V.Find("v12") == W.Find("v12")] [V.Find("v12") > 0] [V.Find("nope")]"
+    V["v3"] = 33
+    world.log << "write [D.v3] [E.v3] [V["v3"]]"
+    world.log << "len [length(V) == length(W)]"
+    try
+        world.log << "unknown [V["nope"]]"
+    catch(var/exception/e)
+        world.log << "unknown error [findtext(e.name, "nope") > 0]"

@@ -1145,6 +1145,13 @@ loc,x,y,z,vis_contents,vis_locs,vis_flags,pixloc,type,parent_type,tag,name,desc,
 === vars_independent
 2 1
 === end
+=== vars_index_shared
+reads 1/1 2/2 3/3 4/4 5/5 6/6 7/70 8/8
+find 1 1 0
+write 33 3 33
+len 1
+unknown error 1
+=== end
 === vars_len_datum
 8
 === end
