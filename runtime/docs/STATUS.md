@@ -1067,6 +1067,34 @@ matrices but not images or mutable appearances, and `for(var/image/I)` over the 
 5 073 `/image` and 1 750 `/mutable_appearance` excess compared things DreamDaemon does not enumerate; only the 4 499 extra `/matrix`
 are comparable. Listed in `host_known_differences.md` (world-loop enumeration is the match lane's).
 
+**Idle tick (step 4, measured only).** `bench_tick.py` (120 s idle, no clients), the two hosts run one after the other under heavy
+machine load (DreamDaemon's Behaviours read 2.70 ms per tick against 1.155 at lane 3, so neither row compares with lane 3's table):
+
+| run | init s | ticks | mean ms/tick | p50 | p99 | max | Behaviours ms/tick |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| DreamDaemon | 61.0 | 4 681 | 3.877 | 2.500 | 10.000 | 1109.0 | 2.701 |
+| ours (lane head) | 67.3 | 36 321 | 3.133 | 2.000 | 13.750 | 199.6 | 2.523 |
+
+Running both at once is not possible with this tool: each world writes `data/bench/scenarios.json` and the tool copies it after
+exit, so two runs at once report the same file (the first attempt here did). A profiled idle run (`BVM_PROFILE=1
+BVM_PROFILE_STACKS=...`) writes windows up to `_init_complete` but none for the idle part: the bench world is stopped at its cap
+before the exit window is written.
+
+### Where speed lane 4 stopped
+
+- Step 1 landed (deferred counting): Atoms is level with master, not at 24.9 s. Counting frame places cost little; the pass per
+  let-go value costs about what it saved. The remaining lifetime cost is the pass itself, one per freed temporary (13.6 M over a boot).
+- Step 2 landed in part: a dropped `new` costs about 230 ns of CPU (loop excluded) against about 360 on master; under load the
+  wall-clock micro-benchmark still reads 1.67x DreamDaemon for a dropped `new` and 1.54x for `new`+`del`. What is left is freeing at
+  the next boundary after a frame scan, where DreamDaemon frees at the store.
+- Part 3: only the image-count question was answered (`s4_enumerated_kinds`). `vars`/`contents` as views (687 k lists made by
+  variable reads in the Atoms window), copy-on-write lists for iteration, arguments in the callee frame and fused instructions were
+  not started.
+- Step 4: measured, not profiled or fixed (above). The idle-window profile needs an exit window from `stackdump.rs` when the bench
+  world stops at its cap.
+- Not verified: the census beyond the first 500 tests (the match lane's results directory was not on disk); timings on a quiet
+  machine; DreamDaemon's CPU time for the fixed-work `new` loop (its runner gives wall time only).
+
 ## 2026-12-07 Native calls: counters, resolve once, cheap conversion (feat/runtime-natives-direct-1, brief runtime_natives_direct_1)
 
 **Counters (part 0).** `BVM_PROFILE=1`, or `BWORLD_EXT_PROFILE=1` alone (leaves the interpreter unprofiled, so fractions are of an
