@@ -201,6 +201,45 @@ impl ContributorSource for BaseLinkSource {
 /// The contributor id of base section `index` (`Base(0..=3)` name the base and the composition string lists).
 const BASE_SECTION_IDS: u32 = 16;
 
+/// The link session's previous contributors in replay order, for handing an unchanged contributor its previous source
+/// allocation back: the session then passes it by position, without a lookup (`LinkSession::order`). The request's
+/// contributors follow the base inventory's sections, which `link_tables` puts first.
+pub(super) struct PreviousOrder {
+    order: Option<Arc<[Contributor]>>,
+    offset: usize,
+}
+impl PreviousOrder {
+    pub(super) fn of(bindings: Option<&dm_link::RetainedBindings>) -> Self {
+        let order = bindings.and_then(dm_link::RetainedBindings::contributor_order);
+        let offset = order.as_ref().map_or(0, |order| {
+            order
+                .iter()
+                .take_while(|held| matches!(held.id, ContributorId::Base(id) if id >= BASE_SECTION_IDS))
+                .count()
+        });
+        Self { order, offset }
+    }
+    /// The previous source at the request's contributor `position` when it has the same id and `same` accepts it.
+    pub(super) fn at(
+        &self,
+        position: usize,
+        id: ContributorId,
+        same: impl FnOnce(&Arc<dyn ContributorSource>) -> bool,
+    ) -> Option<Arc<dyn ContributorSource>> {
+        let held = self.order.as_ref()?.get(self.offset + position)?;
+        (held.id == id && same(&held.source)).then(|| Arc::clone(&held.source))
+    }
+    /// `source`, or the previous source at `position` when that adds exactly its rows (`ContributorSource::same_as`).
+    pub(super) fn reuse(
+        &self,
+        position: usize,
+        id: ContributorId,
+        source: Arc<dyn ContributorSource>,
+    ) -> Arc<dyn ContributorSource> {
+        self.at(position, id, |held| source.same_as(held.as_ref())).unwrap_or(source)
+    }
+}
+
 /// One initializer's rows, in the order `finish_frozen_inventory` replayed them.
 pub(super) struct InitializerLinkSource {
     /// Its local names: composition asks for them as strings (the content's suffix holds them, so `same_as` covers them).

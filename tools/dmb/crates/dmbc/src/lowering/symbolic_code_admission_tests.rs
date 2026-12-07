@@ -35,7 +35,7 @@ fn symbolic_code_admission_preserves_fresh_sharing_and_shared_or_weak_artifact_o
         crate::symbolic::prepare_contribution(
             batch.units.remove(0),
             tree.symbols(),
-            &Default::default(),
+            &std::collections::BTreeSet::<dm_ir::SymRef>::new(),
             &Default::default(),
             false,
         )

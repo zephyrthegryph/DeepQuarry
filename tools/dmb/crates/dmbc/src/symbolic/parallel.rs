@@ -119,7 +119,7 @@ fn replay_inventory(
 pub(super) fn freeze_unit(
     mut lowered: LoweredUnit,
     symbols: &SymbolTable,
-    source_bindings: &std::collections::BTreeSet<SymRef>,
+    source_bindings: &dyn super::freezing::SourceLicenses,
     external: &ReferenceBindings,
     freeze_detail: bool,
 ) -> Result<Contribution, IntegrationError> {

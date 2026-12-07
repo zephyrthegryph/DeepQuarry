@@ -71,7 +71,7 @@ fn symbolic_census_deduplicates_shared_records_and_counts_pruned_members() {
     let contribution = crate::symbolic::prepare_contribution(
         lowered.units.remove(0),
         frontend.snapshot.tree.symbols(),
-        &Default::default(),
+        &std::collections::BTreeSet::<dm_ir::SymRef>::new(),
         &crate::symbolic::ReferenceBindings::default(),
         false,
     )
