@@ -27,6 +27,9 @@ mod word_lists;
 mod remap;
 #[path = "dmb_renumber.rs"]
 mod renumber;
+#[path = "dmb_class_order.rs"]
+mod class_order;
+pub use class_order::ClassOrder;
 #[path = "dmb_resource_remap.rs"]
 mod resource_remap;
 #[path = "dmb_list_rows.rs"]
@@ -55,6 +58,8 @@ pub struct Dmb {
     pub map_objects: Vec<MapObject>,
     pub world: World,
     pub resources: Vec<ResourceRef>,
+    /// Where each class slot is written (`ClassOrder`): the identity for a decoded image and a cold composition.
+    pub class_order: ClassOrder,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -811,6 +816,7 @@ impl Dmb {
                 map_objects,
                 world,
                 resources,
+                class_order: ClassOrder::default(),
             },
             list_spans,
         ))
@@ -839,13 +845,13 @@ impl Dmb {
         executor: Option<&dm_exec::BuildExecutor>,
     ) -> io::Result<(EncodedDmb, EncodedListRows)> {
         let previous = previous.and_then(WordLists::encoding);
-        let (image, ranges) = writing::write_reusing_lists(self, executor, previous.as_deref())?;
+        let (image, ranges, sites) = writing::write_reusing_lists(self, executor, previous.as_deref())?;
         let width = if self.header.flags & 0x4000_0000 != 0 {
             4
         } else {
             2
         };
-        let certificate = self.lists.issue_encoding(&image, ranges, width)?;
+        let certificate = self.lists.issue_encoding(&image, ranges, width, self.class_order.clone(), sites)?;
         Ok((image, certificate))
     }
     /// `encode_reusing_list_rows` with the certificate of an earlier encoding of rows this model may have edited since
@@ -856,13 +862,13 @@ impl Dmb {
         executor: Option<&dm_exec::BuildExecutor>,
     ) -> io::Result<(EncodedDmb, EncodedListRows)> {
         let previous = previous.map(EncodedListRows::encoding);
-        let (image, ranges) = writing::write_reusing_lists(self, executor, previous)?;
+        let (image, ranges, sites) = writing::write_reusing_lists(self, executor, previous)?;
         let width = if self.header.flags & 0x4000_0000 != 0 {
             4
         } else {
             2
         };
-        let certificate = self.lists.issue_encoding(&image, ranges, width)?;
+        let certificate = self.lists.issue_encoding(&image, ranges, width, self.class_order.clone(), sites)?;
         Ok((image, certificate))
     }
     /// Encode this model row by row on `base`, the certificate of the canonical
@@ -886,6 +892,9 @@ impl Dmb {
         if encoding.width() != width || encoding.rows() != self.lists.len() || self.lists.is_empty() {
             return Err(io::Error::other("certified list rows differ in width or count"));
         }
+        if !encoding.order().same(&self.class_order) {
+            return Err(io::Error::other("the class order changed"));
+        }
         let mut indices = changed.lists.clone();
         indices.sort_unstable();
         indices.dedup();
@@ -898,6 +907,17 @@ impl Dmb {
                     .ok_or_else(|| io::Error::other("list row out of range"))
             })
             .collect::<io::Result<Vec<_>>>()?;
+        // Under a class order a replaced row that holds class ids is written translated (its sites found by a walk).
+        let mut written = HashMap::new();
+        if !self.class_order.is_identity() {
+            let roles = class_order::class_rows(self)?;
+            for (index, words) in &replacements {
+                if let Some(role) = roles.get(*index).copied().flatten() {
+                    let sites = class_order::class_sites(role, words)?;
+                    written.insert(*index, (class_order::translate(words, &sites, &self.class_order)?, sites));
+                }
+            }
+        }
         let head = match &changed.strings {
             Some((keep, old_tail)) => Some(writing::string_tail_head(
                 self,
@@ -909,7 +929,7 @@ impl Dmb {
             None => None,
         };
         let head = head.as_ref().map(|(bytes, cut)| (bytes.as_slice(), *cut));
-        let (image, next) = encoding.splice_with(head, &replacements, |bytes, ranges| {
+        let (image, next) = encoding.splice_with(head, &replacements, &written, |bytes, ranges| {
             let lists_end = ranges.last().map_or(0, |range| range.end);
             writing::overwrite_rows(
                 self,

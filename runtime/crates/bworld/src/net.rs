@@ -6,7 +6,9 @@
 //! the start of each tick ([`crate::run::Runner::poll_net`]), in arrival order.
 //!
 //! Step 1 of `runtime/docs/net-inventory.md`: the stateless `0x83` query is answered by `world/Topic` on the world
-//! thread. Interactive clients complete the protocol handshake but are not yet `/client` objects (step 2).
+//! thread. Step 2: an interactive client is logged in during its bootstrap, as DreamDaemon does it: the I/O side publishes
+//! `ClientLogin` after the client's phase-two acknowledgement and waits; the world thread makes the `/client`, runs
+//! `/client/New` and answers on the connection's queue (`client.rs`). A closed connection runs `/client/Del` and `Logout()`.
 //!
 //! Environment: `BWORLD_PORT` (open this port before `world/New`, as DreamDaemon's command line does; `0` any free port),
 //! `BWORLD_NET_BIND` (the address to bind, default `127.0.0.1`), `BWORLD_NET_TRACE=1` (one line per network event on the world
@@ -21,8 +23,8 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use rustydream_bvm::Value;
-use rustydream_server::ServerConnectionMetrics;
-use rustydream_server::runtime_listener::{RuntimeListener, RuntimeServerEvent, TopicQueryReply};
+use rustydream_server::runtime_listener::{RuntimeListener, RuntimeListenerOptions, RuntimeServerEvent, TopicQueryReply, WorldPhaseTwo};
+use rustydream_server::{RuntimeResourceCatalog, RuntimeWorldLayout, ServerConnectionMetrics};
 
 use crate::world::World;
 
@@ -42,11 +44,19 @@ pub struct Net {
     pub trace: bool,
     /// The wall-clock instant and world time the pacing counts from (set at the first tick after the port opened).
     pub(crate) anchor: Option<(std::time::Instant, f32)>,
+    /// The resources the listener serves (from the world's `.rsc`).
+    pub catalog: Arc<RuntimeResourceCatalog>,
 }
 
 impl Net {
-    /// Bind `port` (0: any free port) on `BWORLD_NET_BIND` (default loopback) and start accepting.
-    pub fn open(port: u16) -> Result<Self, String> {
+    /// Bind `port` (0: any free port) on `BWORLD_NET_BIND` (default loopback) and start accepting. Clients log in through the
+    /// world (`RuntimeListenerOptions::world_login`); `rsc` is the program's `.rsc`, whose resources the client is offered.
+    pub fn open(port: u16, rsc: Option<&std::path::Path>, phase_two: WorldPhaseTwo) -> Result<Self, String> {
+        Self::open_with(port, rsc, RuntimeListenerOptions { world_login: true, pinned_handshake: false, world_phase_two: Some(phase_two) })
+    }
+
+    /// [`Self::open`] with explicit listener options (a replay test pins the handshake).
+    pub fn open_with(port: u16, rsc: Option<&std::path::Path>, options: RuntimeListenerOptions) -> Result<Self, String> {
         if port == RESERVED_PORT {
             return Err(format!("port {RESERVED_PORT} is the local DreamDaemon's; the runtime does not bind it"));
         }
@@ -60,7 +70,21 @@ impl Net {
             .enable_all()
             .build()
             .map_err(|e| format!("network runtime: {e}"))?;
-        let listener = runtime.block_on(RuntimeListener::bind(SocketAddr::new(ip, port))).map_err(|e| format!("{e:#}"))?;
+        let catalog = match rsc.filter(|p| p.is_file()) {
+            Some(rsc) => {
+                let root = rsc.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+                RuntimeResourceCatalog::from_project_with_rsc(root, Vec::new(), Some(rsc)).map_err(|e| format!("resource catalog from {}: {e:#}", rsc.display()))?
+            }
+            None => RuntimeResourceCatalog::default(),
+        };
+        let listener = runtime
+            .block_on(RuntimeListener::bind_with_resources_and_layout(
+                SocketAddr::new(ip, port),
+                catalog.clone(),
+                RuntimeWorldLayout::uniform([1, 1, 1]).map_err(|e| format!("{e:#}"))?,
+            ))
+            .map_err(|e| format!("{e:#}"))?
+            .with_options(options);
         let address = listener.local_addr();
         let (events_tx, events) = mpsc::channel();
         let (shutdown, shutdown_rx) = tokio::sync::watch::channel(false);
@@ -68,7 +92,7 @@ impl Net {
         let task = runtime.spawn(listener.run(events_tx, shutdown_rx, Arc::clone(&metrics)));
         let trace = std::env::var("BWORLD_NET_TRACE").is_ok_and(|v| v != "0" && !v.is_empty());
         eprintln!("[net] listening on {address}");
-        Ok(Self { runtime, shutdown, events, task: Some(task), port: address.port(), address, metrics, trace, anchor: None })
+        Ok(Self { runtime, shutdown, events, task: Some(task), port: address.port(), address, metrics, trace, anchor: None, catalog: Arc::new(catalog) })
     }
 
     /// Every event the I/O side has queued since the last call, in arrival order.
@@ -98,8 +122,24 @@ pub fn handle_event(runner: &mut crate::run::Runner, event: RuntimeServerEvent) 
             // The I/O task may have given up (timeout, closed socket): nothing waits for the answer then.
             let _ = reply.send(answer);
         }
+        RuntimeServerEvent::ClientLogin { connection, peer, identity, outbound } => {
+            crate::client::login(runner, connection, peer, identity, outbound);
+        }
+        RuntimeServerEvent::InteractiveDisconnected { connection, .. } => {
+            crate::client::logout(runner, connection);
+        }
+        RuntimeServerEvent::InvokeVerb { connection, verb_index, arguments } => {
+            crate::client::invoke_verb(runner, connection, verb_index, arguments);
+        }
+        RuntimeServerEvent::Movement { connection, direction } => {
+            crate::client::movement(runner, connection, direction);
+        }
+        RuntimeServerEvent::Topic { connection, topic } => {
+            crate::client::topic(runner, connection, &topic);
+        }
         other => {
-            // Interactive sessions are step 2: counted, not served.
+            // Prompt and alert replies wait for prompts (`input()`/`alert()` to a client need the interpreter to park a
+            // fiber on a reply): counted, not served.
             runner.world.gap(format!("note: network event not handled yet ({})", event_name(&other)));
             if trace {
                 eprintln!("[net] event not handled yet: {other:?}");
@@ -118,6 +158,7 @@ fn event_name(event: &RuntimeServerEvent) -> &'static str {
         RuntimeServerEvent::PromptReply { .. } => "PromptReply",
         RuntimeServerEvent::AlertReply { .. } => "AlertReply",
         RuntimeServerEvent::TopicQuery { .. } => "TopicQuery",
+        RuntimeServerEvent::ClientLogin { .. } => "ClientLogin",
     }
 }
 
@@ -164,8 +205,10 @@ pub fn open_port(world: &mut World, arg: &Value) -> f32 {
         }
         world.net = None;
     }
-    match Net::open(port) {
+    let phase_two = world.phase_two_fields();
+    match Net::open(port, world.rsc_path.as_deref(), phase_two) {
         Ok(net) => {
+            world.clients.catalog = Some(Arc::clone(&net.catalog));
             world.net = Some(net);
             1.0
         }
@@ -174,5 +217,30 @@ pub fn open_port(world: &mut World, arg: &Value) -> f32 {
             world.gap(format!("note: world.OpenPort failed ({e})"));
             0.0
         }
+    }
+}
+
+impl World {
+    /// What phase two (`0x003b`) says about the program: `/client` overrides of `Click()` and of the built-in input procs,
+    /// and `client.authenticate`.
+    pub fn phase_two_fields(&mut self) -> WorldPhaseTwo {
+        let Some(ty) = self.image.world.client_type.or_else(|| self.types.by_path("/client")) else { return WorldPhaseTwo::default() };
+        let has = |w: &mut World, name: &[u8]| {
+            let id = w.names.intern(name);
+            w.types.find_proc(ty, id).is_some()
+        };
+        let custom_click = has(self, b"Click");
+        let custom_input = [&b"North"[..], b"South", b"East", b"West", b"Northeast", b"Northwest", b"Southeast", b"Southwest", b"Center"]
+            .into_iter()
+            .any(|n| has(self, n));
+        // `client.authenticate = 0` is not a var default of /client in the image (protocol_probe.dmb sets it and its /client
+        // has no var defaults): where the .dmb keeps it is not decoded. Until it is, the operator says so with
+        // `BWORLD_CLIENT_AUTHENTICATE=0`; the default is BYOND's (1).
+        let auth = self.names.intern(b"authenticate");
+        let authentication_disabled = match self.types.var_default(ty, auth) {
+            Some(rustydream_image::Const::Number(n)) => f32::from_bits(*n) == 0.0,
+            _ => std::env::var("BWORLD_CLIENT_AUTHENTICATE").is_ok_and(|v| v.trim() == "0"),
+        };
+        WorldPhaseTwo { custom_click, custom_input, authentication_disabled }
     }
 }

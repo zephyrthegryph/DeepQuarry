@@ -74,6 +74,64 @@ pub enum RuntimeServerCommand {
         message: Vec<u8>,
         buttons: Vec<Vec<u8>>,
     },
+    /// `mob << "text"` / `client << "text"`: incoming text (`0x0027`) for the default output control.
+    Text {
+        text: Vec<u8>,
+    },
+    /// The world ran `/client/New` (and through it `Login()`) for a [`RuntimeServerEvent::ClientLogin`]. Everything the
+    /// world queued on this connection before it is the login's own output, sent inside the bootstrap where DreamDaemon
+    /// sends it (after `0x0071`, before the map).
+    LoginComplete(Box<RuntimeLogin>),
+    /// `/client/New` returned null: the connection is closed.
+    LoginRefused,
+}
+
+/// What the world thread hands the I/O task when a login completes: the world as the bootstrap describes it, after
+/// `Login()`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuntimeLogin {
+    /// World settings, map size and the turf and area composition (with their appearances).
+    pub layout: Arc<RuntimeWorldLayout>,
+    /// The view-center appearance `0x0038` names (DreamDaemon's is named "client").
+    pub view_center: RuntimeAppearance,
+    /// The client's mob, when `/client/New` gave it one.
+    pub mob: Option<RuntimeLoginMob>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuntimeLoginMob {
+    /// The mob's appearance (its `id` is the world's appearance id).
+    pub appearance: RuntimeAppearance,
+    /// The verbs the client has (indices registered with `RegisterVerb` before `LoginComplete`), carried in the mob
+    /// appearance's verb section.
+    pub verb_indices: Vec<u16>,
+}
+
+/// How a listener serves its connections.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RuntimeListenerOptions {
+    /// Use the pinned 516.1687 server handshake (the key material of the retained captures), so a recorded client
+    /// stream can be replayed against the server. Tests only; `RUSTYDREAM_PINNED_SERVER_HANDSHAKE` does the same.
+    pub pinned_handshake: bool,
+    /// The world logs the client in during the bootstrap (DreamDaemon's order): after the phase-two acknowledgement the
+    /// connection is published as [`RuntimeServerEvent::ClientLogin`] and the bootstrap waits for
+    /// [`RuntimeServerCommand::LoginComplete`]. Without it the connection is published after resource readiness
+    /// ([`RuntimeServerEvent::InteractiveReady`]) and the bootstrap comes from the listener's fixed layout.
+    pub world_login: bool,
+    /// Phase two (`0x003b`) from the world rather than the pinned CHOMP template (world-login listeners): these are the
+    /// fields the differential captures tie to the program (`initialization-packets-516.1687.md`).
+    pub world_phase_two: Option<WorldPhaseTwo>,
+}
+
+/// What phase two says about the program (`ServerPhaseTwo5161687`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WorldPhaseTwo {
+    /// `/client/Click()` is overridden in DM.
+    pub custom_click: bool,
+    /// A built-in client input proc (`North()` ... or `Click()`) is overridden in DM.
+    pub custom_input: bool,
+    /// `client.authenticate` is 0.
+    pub authentication_disabled: bool,
 }
 
 /// The world's answer to a stateless `0x83` query: what `world/Topic` returned. A null (or any value that is neither text nor
@@ -107,6 +165,15 @@ pub enum RuntimeServerEvent {
     InteractiveDisconnected {
         connection: ConnectionId,
         peer: SocketAddr,
+    },
+    /// A client reached the login point of the bootstrap ([`RuntimeListenerOptions::world_login`]). The world creates the
+    /// `/client`, runs `/client/New`, queues what the login produced on `outbound` and ends with
+    /// [`RuntimeServerCommand::LoginComplete`] or [`RuntimeServerCommand::LoginRefused`].
+    ClientLogin {
+        connection: ConnectionId,
+        peer: SocketAddr,
+        identity: ClientPhaseOneForm5161687,
+        outbound: tokio_mpsc::UnboundedSender<RuntimeServerCommand>,
     },
     InvokeVerb {
         connection: ConnectionId,
@@ -156,9 +223,15 @@ pub struct RuntimeListener {
     local_addr: SocketAddr,
     resources: Arc<RuntimeResourceCatalog>,
     world_layout: Arc<RuntimeWorldLayout>,
+    options: RuntimeListenerOptions,
 }
 
 impl RuntimeListener {
+    pub fn with_options(mut self, options: RuntimeListenerOptions) -> Self {
+        self.options = options;
+        self
+    }
+
     pub async fn bind(bind: SocketAddr) -> Result<Self> {
         Self::bind_with_resources(bind, RuntimeResourceCatalog::default()).await
     }
@@ -194,6 +267,7 @@ impl RuntimeListener {
             local_addr,
             resources: Arc::new(resources),
             world_layout: Arc::new(world_layout),
+            options: RuntimeListenerOptions::default(),
         })
     }
 
@@ -234,6 +308,7 @@ impl RuntimeListener {
                     let registration = ConnectionRegistration::new(connection, peer, events.clone());
                     let resources = Arc::clone(&self.resources);
                     let world_layout = Arc::clone(&self.world_layout);
+                    let options = self.options;
                     let task_metrics = Arc::clone(&metrics);
                     let mut task_shutdown = shutdown.clone();
                     metrics.connection_started();
@@ -244,7 +319,7 @@ impl RuntimeListener {
                     tasks.spawn(PACKET_TRACE.scope(trace, async move {
                         let _guard = RuntimeConnectionTaskGuard(task_metrics);
                         tokio::select! {
-                            result = super::handle_connection(stream, peer, Some(registration), resources, world_layout) => result,
+                            result = super::handle_connection(stream, peer, Some(registration), resources, world_layout, options) => result,
                             _ = wait_for_shutdown(&mut task_shutdown) => Ok(()),
                         }
                     }));
@@ -334,6 +409,22 @@ impl ConnectionRegistration {
                 outbound: self.outbound.clone(),
             })
             .context("world thread stopped before interactive registration")?;
+        self.published = true;
+        Ok(())
+    }
+
+    /// The login point of a world-login bootstrap: the world creates the client now. The connection counts as published
+    /// (its disconnect is reported) from here on.
+    pub(crate) fn publish_login(&mut self, identity: ClientPhaseOneForm5161687) -> Result<()> {
+        anyhow::ensure!(!self.published, "connection already published");
+        self.events
+            .send(RuntimeServerEvent::ClientLogin {
+                connection: self.connection,
+                peer: self.peer,
+                identity,
+                outbound: self.outbound.clone(),
+            })
+            .context("world thread stopped before client login")?;
         self.published = true;
         Ok(())
     }
