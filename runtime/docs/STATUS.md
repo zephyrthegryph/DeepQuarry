@@ -650,6 +650,69 @@ runtime.log (`PASS`/`FAIL` lines, the `::error` message, `UNIT TEST RUNTIME` lin
 recorded as `timeout` and not run again; a test in progress at two world caps likewise. The cause group of a differing test is the first
 runtime bworld reports that DreamDaemon does not (built-in name, a read of a type or proc path, ...), else the first failing line.
 
+### Where lane 6 stopped
+
+**Census table (normal tier).** `test_census.py` over the 8356-test inventory, in two halves (`data/test-census/normal-t1`,
+`normal-t2`), with explore at 17b34a9f63c for the differing rows:
+
+| inventory | run | matched | differing | timed out | not run |
+|---|---|---|---|---|---|
+| 8356 | 8355 | 8311 | 32 | 12 | 1 |
+
+Differing by group: drawing and previews 13, DreamDaemon fails where bworld passes 8 (`tmp/human_bakes` DMI metadata, the
+preview iconforge "Failed to open", `hop_cache_hits` state leak, `light_declared_glow_casts`), `Database` (sqlite) 2, single causes 9.
+The 12 timeouts are reference-count-heavy tests (`gc_sweep`, `ref_holders`, `table_ref_hold`, `verdigris_returned_list_refs`,
+`refs_teardown_property`, ...), the wiki tests, `preview_frames` and `algae_farm_converts`.
+
+**Causes fixed** (each with a host-corpus snippet in `runtime/conformance/host/host_match6.dm` and a DreamDaemon 516.1687 golden; the
+snippet name follows each item):
+
+- Batches 1-3 (2d79364cfca, 7baa75d656e, a4122ed6818, 0167d17db18, ab2bfb042fb, 11e14229800, 4c7ab05c063, 78bab2c088d, 2573d73978c):
+  the first census groups (ispath, SetIntensity, walk stop, DMI zTXt, icon arithmetic, null-conditional named args, file line ends,
+  contents list procs, area contents, procpath, call() by a run-time name, an area's coordinates).
+- 0869d69f75e: `global.vars` iteration and `in`; `x in` a number or text is false; colour text normalised on write and in compiled
+  defaults (`color_text_normalised`, `color_names`); a named argument spelled positionally (`named_arg_spelled_positionally`);
+  `~=` on matrices (`appearance_vars_equivalent`); `initial()` of an instance prototype.
+- 745d59f6019: `vis_contents` holds each object once (`vis_contents_unique`).
+- 642d2855305: typed loops admit plain movables (`for_typed_plain_movable`).
+- d65f2dc1f99: articles of proper names (`article_proper_names`), view()/range() of a carried centre (`view_includes_carried`),
+  the type verbs in `verbs` (`verbs_hold_type_verbs`), a subtype's constant over an initializer-built default (`list_default_overridden_null`),
+  `Logout()` default (`logout_default`).
+- 39ccd947ab4: `initial()` of a built default and through a null typed var.
+- 4c9144088d4: an image's loc is an attachment, not a container (`image_loc_not_contents`; 490 cascading Uncrossed() failures).
+- c74b1714caf: `visibility` is a boolean view of `invisibility` (`visibility_boolean`).
+- 7529dd029ec: the walk family (`walk`, `walk_to`, `walk_towards`, `walk_away`, `walk_rand`) steps movers on the world clock, a step
+  before the fibers of its tick (`walk_family`).
+- 7b76def9989: the map's atoms get New() before world/New() (an area's and a turf's with no argument, `map_atoms_new`): /area/New
+  registers GLOB.areas_by_type, which gravity discovery walks; an area's x, y, z bypass the field cache (`area_coords_cached`);
+  `x in initial(list default)` is false (`in_initial_built_default`).
+- 269f0a5cba5: turn() of an icon file (`turn_icon_file`).
+- 1a05cbcac44: typesof() lists a parent before its children, siblings in declaration order (`typesof_label_order`; the image numbers
+  a parent after its children).
+- d6f4ad19d89 (c636e169b07): turn() of a direction goes anticlockwise (turn(NORTH, 90) is WEST; it went clockwise), and turn() of
+  anything but the eight directions by a non-zero angle is a random one of the eight (`step_no_direction`; a table flip recursed on
+  turn(0, 90) == 0). The error trace prints the stack at a recursion limit.
+- 53ed0272d81: a loc inside the object itself is refused (`loc_cycle`).
+- b51dfe33576: a verb called as a proc runs a subtype's override, and the override's `..()` reaches the verb (`verb_override_set_name`;
+  cancel_camera() under `set name = "Cancel Camera View"`).
+- 17b34a9f63c: `initial()` of an undeclared `visibility` is 1, so a saved vore belly no longer writes it (`initial_visibility`).
+
+**Still different.** Drawing and previews: the look and limb preview regeneration, `human_draw_damage_overlay_follows_injury`,
+`worn_redraw_glasses_toggle`, `profile_human_look_copies`, `body_render_real_character`/`_portrait`, `hair_gradient_draws`,
+`preview_frames_follow_wings`, `human_bake_animated_tail_draws_without_icon_operations`, `portrait_animated_matches`,
+`circuit_hologram_animated`, `preview_async_matches_getflaticon` (the icon pipeline's pixels and bakes). The built-in `Database` has no
+engine (2 sqlite tests; it fails loudly). `savefile.Flush` is undefined (`interim_player_notes_delete_actor`). Single causes not found
+yet: `loadout_swap_evicts` (the second `set_body_slot` is refused), `vending_product_forge_matches`, `p2_storage/picking_up_a_storage_closes_it`,
+`interim_particle_parent_cleanup/attached`, `round2_tele_beacon_native_warning`, `ai_port_sakimm` (a `hop_cache_hits` leak).
+`rust_heap_peak_bounded` needs the tracking allocator, and `alist_object_key_refs` and the timeouts are reference counting (the
+storage lane, feat/runtime-speed-1).
+
+**Not verified.** Walk timing past the snippet (lag rounding, walks across a sleep). DreamDaemon's exact random draw for turn() of a
+non-direction (the snippet only checks that the result is one of the eight). The argument a map movable's New() gets (its turf is
+assumed; the golden covers areas and turfs). The census halves ran in a split order and part of the first half ran with an earlier binary
+(before the turn() and verb fixes); only differing rows were rerun with the later binaries, so matched rows were not re-verified. The
+DreamDaemon rows come from chunks of 450 tests, so a test that depends on what ran before it in its world can differ by chunking.
+
 ## 2026-12-07 Variable access, object storage, dispatch (feat/runtime-speed-1, brief runtime_speed_1)
 
 Same reproduction as lane 5 (image of this worktree's test `.dmb`, built at add0a6ab93; `data/runtime-boot/focus11.txt`). Timing
