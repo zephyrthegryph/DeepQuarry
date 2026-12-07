@@ -441,7 +441,7 @@ fn run_build_attempt(
         None
     };
     let mut shared_proofs = None;
-    let mut rejected_contents: Vec<(PathBuf, u128)> = Vec::new();
+    let mut rejected_contents: Vec<(PathBuf, Option<u128>)> = Vec::new();
     if command == BuildCommand::Compile && !no_cache {
         let compiler = compiler.expect("configured compiler identity");
         let configuration = runner_configuration::session(
