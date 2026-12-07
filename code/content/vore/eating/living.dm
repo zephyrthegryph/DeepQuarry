@@ -339,24 +339,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	var/datum/vore_preferences/P = client.prefs_vr
 
 	export_vore_settings(P)
-
-	var/list/serialized = list()
-	for(var/obj/belly/B as anything in src.vore_organs)
-		if(B.prevent_saving) // Dont save bellies marked as unsavable.
-			continue
-		var/list/errors = list()
-		var/list/blob = state_serialize(B, NONE, errors)
-		if(!blob)
-			log_state("copy_to_prefs_vr: belly [B.name] of [src] did not serialize: [jointext(errors, "; ")]")
-			continue
-		serialized += list(blob) //Can't add a list as an object to another list in Byond. Thanks.
-
-	P.belly_prefs = serialized
-
-	var/list/errors = list()
-	P.soulcatcher_prefs = state_serialize(src.soulgem, NONE, errors) || list()
-	if(length(errors))
-		log_state("copy_to_prefs_vr: soulgem of [src] did not serialize: [jointext(errors, "; ")]")
+	P.store_bellies_of(src)
 	return TRUE
 
 //
@@ -384,34 +367,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	STATE_SET(src, movable_misc, autotransferable, P.autotransferable)
 
 	if(bellies)
-		if(isliving(src))
-			var/mob/living/L = src
-			L.release_vore_contents(silent = TRUE)
-		rel_clear(src, nameof(vore_organs))
-		for(var/entry in P.belly_prefs)
-			var/list/errors = list()
-			if(!state_materialize(entry, src, NONE, errors))
-				log_state("copy_from_prefs_vr: a belly of [src] did not load: [jointext(errors, "; ")]")
-		if(!length(vore_organs))
-			var/obj/belly/B = new /obj/belly(src)
-			set_vore_selected(src, B)
-			B.immutable = TRUE
-			B.name = "Stomach"
-			B.desc = "It appears to be rather warm and wet. Makes sense, considering it's inside \the [name]."
-			B.set_can_taste(TRUE)
-		else
-			set_vore_selected(src, vore_organs[1])
-
-		if(soulgem)
-			src.soulgem.release_mobs()
-			rel_clear(src, nameof(soulgem), OWN_DELETE)
-		if(length(P.soulcatcher_prefs))
-			var/list/errors = list()
-			rel_set(src, nameof(soulgem), state_materialize(P.soulcatcher_prefs, src, NONE, errors))
-			if(!soulgem)
-				log_state("copy_from_prefs_vr: the soulgem of [src] did not load: [jointext(errors, "; ")]")
-		if(!soulgem)
-			rel_set(src, nameof(soulgem), new /obj/soulgem(src))
+		P.load_bellies_onto(src)
 
 	return TRUE
 
