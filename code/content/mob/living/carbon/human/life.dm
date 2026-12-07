@@ -1972,7 +1972,7 @@
 	if(Pump)
 		temp += Pump.standard_pulse_level - PULSE_NORM
 
-	if(round(src.vessel.get_reagent_amount(REAGENT_ID_BLOOD)) <= src.species.blood_volume*src.species.blood_level_danger)	//how much blood do we have
+	if(round(src.vessel.get_reagent_amount(REAGENT_ID_BLOOD)) <= blood_capacity()*src.species.blood_level_danger)	//how much blood do we have
 		temp = temp + 3	//not enough :(
 
 	if(src.status_flags & FAKEDEATH)

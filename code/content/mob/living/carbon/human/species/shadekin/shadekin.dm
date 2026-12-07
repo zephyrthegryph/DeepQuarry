@@ -138,7 +138,7 @@
 		H.mend(TREAT_ANTITOXIN, H.injury_load(INJURY_CATEGORY_TOXIC) * 0.75)
 		H.mend(TREAT_GENETIC_REPAIR, H.injury_load(INJURY_CATEGORY_GENETIC) * 0.75)
 		H.set_germs(0) //Take away the germs, or we'll die AGAIN
-		H.vessel.add_reagent(REAGENT_ID_BLOOD,blood_volume-H.vessel.total_volume)
+		H.vessel.add_reagent(REAGENT_ID_BLOOD, H.blood_capacity() - H.vessel.total_volume)
 		for(var/obj/item/organ/external/bp in H.organs)
 			bp.bandage()
 			bp.disinfect()
