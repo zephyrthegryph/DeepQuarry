@@ -377,6 +377,8 @@ export type PrefData = {
   eating_privacy_global: BooleanLike;
   vore_death_privacy: BooleanLike;
   allow_mimicry: BooleanLike;
+  capture_crystal: BooleanLike;
+  borg_petting: BooleanLike;
   soulcatcher_allow_capture: BooleanLike;
   soulcatcher_allow_transfer: BooleanLike;
   soulcatcher_allow_deletion: BooleanLike;
@@ -487,6 +489,8 @@ export type LocalPrefs = {
   eating_privacy_global: PreferenceData;
   vore_death_privacy: PreferenceData;
   allow_mimicry: PreferenceData;
+  capture_crystal: PreferenceData;
+  borg_petting: PreferenceData;
   autotransferable: PreferenceData;
   liquid_receive: PreferenceData;
   liquid_give: PreferenceData;

@@ -24,8 +24,7 @@
 	M.status_at_least(STAT_DRUGGED, 30)
 
 	var/drug_strength = 20
-	var/effective_dose = dose
-	if(issmall(M)) effective_dose *= 2
+	var/effective_dose = felt_dose()
 	if(effective_dose < 1 * threshold)
 		M.apply_effect(3, STUTTER)
 		M.status_adjust(STAT_DIZZY, 5)

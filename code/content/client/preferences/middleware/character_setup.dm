@@ -25,6 +25,11 @@ GLOBAL_LIST_INIT(category_order, list(
 	"game",
 ))
 
+/// Tabs the window does not offer for now. Their prefs, editors and saved data are untouched: removing a name here brings the tab back.
+GLOBAL_LIST_INIT(character_hidden_categories, list(
+	"mind_body",
+))
+
 // play-mode filter lists.
 //
 // /datum/preference/text/human/play_mode is one of "human" (default), "robot",
@@ -102,7 +107,6 @@ GLOBAL_LIST_INIT(pai_mode_hidden_groups, list(
 	"spawn",
 	"records",       // Medical/security records — pAIs aren't on the station roster.
 	"backup",        // Body resleeve / mind scan — pAIs don't have bodies.
-	"capture",       // Capture crystals are for bodies.
 	"borg",          // Borg petting — pAIs aren't cyborgs.
 	"taste_smell",   // What a body tastes and smells like.
 	"nif",           // pAIs don't have neural interfaces.
@@ -145,7 +149,7 @@ GLOBAL_LIST_INIT(human_mode_hidden_pref_keys, list(
 		if(pref.savefile_identifier != PREFERENCE_CHARACTER || pref.widget == PREF_WIDGET_HIDDEN)
 			continue
 		var/cat = pref.category || "misc"
-		if(cat == PREFERENCE_CATEGORY_MANUALLY_RENDERED || cat == PREFERENCE_CATEGORY_NON_CONTEXTUAL)
+		if(cat == PREFERENCE_CATEGORY_MANUALLY_RENDERED || cat == PREFERENCE_CATEGORY_NON_CONTEXTUAL || (cat in GLOB.character_hidden_categories))
 			continue
 		var/grp = pref.group || ""
 		if(playing_as_pai)
@@ -159,7 +163,7 @@ GLOBAL_LIST_INIT(human_mode_hidden_pref_keys, list(
 		categories[cat] = TRUE
 
 	for(var/datum/preference_editor/editor as anything in GLOB.preference_editors)
-		if(editor.hidden)
+		if(editor.hidden || (editor.category in GLOB.character_hidden_categories))
 			continue
 		if(editor.key != "species_picker")
 			if(playing_as_pai)
@@ -218,7 +222,7 @@ GLOBAL_LIST_INIT(group_order, list(
 	"identity"    = list("name", "species", "chassis", "spawn", "blood", "language", "background", "speech_verbs", "voice", "size", "flavor", "taste_smell", "directory", "records", "ooc_notes"),
 	"appearance"  = list("palette", "body", "hair", "ears", "tail", "wings", "markings", "organs", "preview"),
 	"loadout"     = list("gear", "sensors", "nif"), // the slots (the loadout editor), then the suit sensors, then the NIF
-	"preferences" = list("", "backup", "capture", "borg"),
+	"preferences" = list("", "backup"),
 	"game"        = list("view", "sound", "ui", "chat", "roleplay", "pai", "shadekin"),
 ))
 

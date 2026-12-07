@@ -1,18 +1,11 @@
 // FluffAdd — Trait picker UI. Three columns (positive/neutral/negative), point + max-trait
-// budget header, blood color swatch, click-to-add from the pool, click-to-remove from the
+// budget header, click-to-add from the pool, click-to-remove from the
 // selected list.
 
 import { useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { Label } from 'tgui/components/Label';
-import {
-  Box,
-  Button,
-  ColorBox,
-  Input,
-  Section,
-  Stack,
-} from 'tgui-core/components';
+import { Box, Button, Input, Section, Stack } from 'tgui-core/components';
 import type { PrefEditorTraitPickerStatic } from '../../../generated/_schemas';
 import type { EditorProps } from './index';
 
@@ -65,22 +58,6 @@ export const TraitPicker = ({
               </Box>{' '}
               trait slots left ({d.total_traits}/{d.max_traits})
             </Box>
-          </Stack.Item>
-          <Stack.Item>
-            <Stack inline align="center">
-              <Stack.Item>Blood:</Stack.Item>
-              <Stack.Item>
-                <ColorBox color={d.blood_color} />
-              </Stack.Item>
-              <Stack.Item>
-                <Button
-                  icon="palette"
-                  onClick={() => send(act, 'set_blood_color', {})}
-                >
-                  {d.blood_color}
-                </Button>
-              </Stack.Item>
-            </Stack>
           </Stack.Item>
         </Stack>
         <Box mt={1}>

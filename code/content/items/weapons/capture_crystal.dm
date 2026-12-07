@@ -276,7 +276,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 
 /obj/item/capture_crystal/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
 	if(bound_mob)
-		if(!bound_mob.vore_prefs.devourable)	//Don't eat if prefs are bad
+		if(!pref_allowed(bound_mob, user, PREF_DEVOUR, PREF_ROLE_PREY))	//Don't eat if prefs are bad
 			return ITEM_INTERACT_FAILURE
 		if(hud_of(user)?.zone_sel?.selecting == "mouth")	//Click while targetting the mouth and you eat/feed the stored mob to whoever you clicked on
 			if(bound_mob in contents)
@@ -345,7 +345,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 
 //The basic capture command does most of the registration work.
 /obj/item/capture_crystal/proc/capture(mob/living/M, mob/living/U)
-	if(!STATE_GET(M, capture, capture_crystal) || STATE_GET(M, capture, capture_caught))
+	if(!pref_allowed(M, U, PREF_CAPTURE_CRYSTAL) || STATE_GET(M, capture, capture_escaped) || STATE_GET(M, capture, capture_caught))
 		to_chat(U, span_warning("This creature is not suitable for capture."))
 		play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
 		return
@@ -411,7 +411,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 	if(jobban_isbanned(M, JOB_GHOSTROLES))
 		to_chat(U, span_warning("This creature is not suitable for capture."))
 		play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
-	else if(!STATE_GET(M, capture, capture_crystal) || STATE_GET(M, capture, capture_caught))
+	else if(!pref_allowed(M, U, PREF_CAPTURE_CRYSTAL) || STATE_GET(M, capture, capture_escaped) || STATE_GET(M, capture, capture_caught))
 		to_chat(U, span_warning("This creature is not suitable for capture."))
 		play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
 	else
@@ -450,7 +450,7 @@ CAPABILITIES(/datum/prompt/choice/crystal_capture)
 	if(!istype(M) || M.stat != CONSCIOUS)
 		return "not conscious"
 	var/obj/item/capture_crystal/crystal = owner
-	if(crystal.bound_mob || !STATE_GET(M, capture, capture_crystal) || STATE_GET(M, capture, capture_caught) || get_dist(capturer, M) > 7)
+	if(crystal.bound_mob || !pref_allowed(M, capturer, PREF_CAPTURE_CRYSTAL) || STATE_GET(M, capture, capture_escaped) || STATE_GET(M, capture, capture_caught) || get_dist(capturer, M) > 7)
 		return "not catchable"
 	return null
 
@@ -621,7 +621,7 @@ CAPABILITIES(/datum/prompt/choice/crystal_capture)
 //IF the crystal somehow ends up in a tummy and digesting with a bound mob who doesn't want to be eaten, let's move them to the ground
 /obj/item/capture_crystal/digest_act(atom/movable/item_storage = null)
 	if(bound_mob)
-		if((bound_mob in contents) && !bound_mob.vore_prefs.devourable)
+		if((bound_mob in contents) && !pref_allowed(bound_mob, null, PREF_DEVOUR, PREF_ROLE_PREY))
 			bound_mob.forceMove(src.drop_location())
 	return ..()
 
@@ -1020,7 +1020,7 @@ CAPABILITIES(/obj/item/capture_crystal/random)
 
 //The basic capture command does most of the registration work.
 /obj/item/capture_crystal/cheap/capture(mob/living/M, mob/living/U)
-	if(!STATE_GET(M, capture, capture_crystal) || STATE_GET(M, capture, capture_caught))
+	if(!pref_allowed(M, U, PREF_CAPTURE_CRYSTAL) || STATE_GET(M, capture, capture_escaped) || STATE_GET(M, capture, capture_caught))
 		to_chat(U, span_warning("This creature is not suitable for capture with this crystal."))
 		play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
 		return

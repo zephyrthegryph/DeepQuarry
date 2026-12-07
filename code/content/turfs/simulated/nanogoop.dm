@@ -226,7 +226,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 		return TRUE
 	if(isliving(AM))
 		var/mob/living/targetmob = AM
-		if(motion_of(targetmob).unacidable || !targetmob.vore_prefs.digestable || targetmob?.buckled_to() || get_hovering(targetmob) || targetmob.throwing || targetmob.is_incorporeal())
+		if(motion_of(targetmob).unacidable || !pref_allowed(targetmob, src, PREF_DIGEST) || targetmob?.buckled_to() || get_hovering(targetmob) || targetmob.throwing || targetmob.is_incorporeal())
 			return FALSE
 		if(isrobot(targetmob))
 			if(!digest_robot)
@@ -296,7 +296,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 				if(istype(targetitem, /obj/item/implant/backup) || istype(targetitem, /obj/item/nif))
 					continue
 				targetcarbon.drop_from_inventory(targetitem)
-			var/how_much = targetcarbon.mob_size + nutrition_of(targetcarbon)
+			var/how_much = targetcarbon.get_effective_size(FALSE) * MOB_MEDIUM + nutrition_of(targetcarbon)
 			if(!targetcarbon.ckey)
 				how_much = how_much / 10	//Braindead mobs are worth less
 			nutrients += how_much
@@ -306,7 +306,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 			dissolved(targetcarbon, src)	//glorp
 			return
 		targetcarbon.injure(INJURY_DIGESTION, damage, null, src)
-		var/how_much = (damage * targetcarbon.size_multiplier) * targetcarbon.get_digestion_nutrition_modifier()
+		var/how_much = (damage * targetcarbon.get_effective_size(FALSE)) * targetcarbon.get_digestion_nutrition_modifier()
 		if(!targetcarbon.ckey)
 			how_much = how_much / 10	//Braindead mobs are worth less
 		nutrients += how_much
@@ -320,14 +320,14 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 		if(targetmob.stat == DEAD)
 			targetmob.set_unacidable(TRUE)//Don't touch this one again, we're gonna delete it in a second
 			targetmob.release_vore_contents()
-			var/how_much = targetmob.mob_size + nutrition_of(targetmob)
+			var/how_much = targetmob.get_effective_size(FALSE) * MOB_MEDIUM + nutrition_of(targetmob)
 			if(!targetmob.ckey)
 				how_much = how_much / 10	//Braindead mobs are worth less
 			nutrients += how_much
 			dissolved(targetmob, src) //gloop
 			return
 		targetmob.injure(INJURY_DIGESTION, damage, null, src)
-		var/how_much = (damage * targetmob.size_multiplier) * targetmob.get_digestion_nutrition_modifier()
+		var/how_much = (damage * targetmob.get_effective_size(FALSE)) * targetmob.get_digestion_nutrition_modifier()
 		if(!targetmob.ckey)
 			how_much = how_much / 10	//Braindead mobs are worth less
 		nutrients += how_much

@@ -245,7 +245,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 		log_admin("VORE: [hound] used their [src] to swallow [to_eat].")
 
 /obj/item/dogborg/sleeper/proc/ingest_living(mob/living/victim, obj/belly/belly)
-	if (victim.vore_prefs.devourable && is_vore_predator(hound))
+	if (pref_allowed(victim, hound, PREF_DEVOUR, PREF_ROLE_PREY) && is_vore_predator(hound))
 		belly.nom_atom(victim, hound)
 		add_attack_logs(hound, victim, "Eaten via [belly.name]")
 		return TRUE
@@ -568,7 +568,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 
 /// One digestion pass on a living occupant; indigestible ones are preserved.
 /obj/item/dogborg/sleeper/proc/digest_occupant(mob/living/T, delta_factor)
-	if(in_godmode(T) || !T.vore_prefs.digestable)
+	if(in_godmode(T) || !pref_allowed(T, hound, PREF_DIGEST, PREF_ROLE_PREY))
 		rel_add(src, nameof(items_preserved), T)
 		return
 	var/damage_gain = T.injure(INJURY_DIGESTION, digest_brute * digest_multiplier * delta_factor, null, hound, flags = INJURE_CONTINUOUS)
@@ -606,7 +606,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	var/volume = 0
 	if(ishuman(T))
 		var/mob/living/carbon/human/Prey = T
-		volume = (Prey.bloodstr.total_volume + Prey.ingested.total_volume + Prey.touching.total_volume + STATE_GET(Prey, bodyweight, weight)) * Prey.size_multiplier
+		volume = (Prey.bloodstr.total_volume + Prey.ingested.total_volume + Prey.touching.total_volume + STATE_GET(Prey, bodyweight, weight)) * Prey.get_effective_size(FALSE)
 	if(water)
 		water.add_charge(volume)
 	if(T.reagents)

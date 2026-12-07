@@ -104,7 +104,7 @@
 		eater.drop_from_inventory(src) // Drop food from inventory so it doesn't end up staying on the hud after qdel, and so inhands go away
 
 		// Consume item TF mobs as raw nutrition if prefs align
-		if(possessed_voice && possessed_voice.len && eater.vore_prefs.can_be_drop_pred && eater.vore_prefs.food_vore && vore_selected_of(eater))
+		if(possessed_voice && possessed_voice.len && pref_allowed(eater, src, PREF_SPONT_PRED, PREF_ROLE_PRED) && pref_allowed(eater, src, PREF_FOOD_VORE, PREF_ROLE_PRED) && vore_selected_of(eater))
 			var/obj/item/reagent_containers/food/rawnutrition/NR = new /obj/item/reagent_containers/food/rawnutrition(eater)
 			NR.name = "piece of food"
 			NR.stored_nutrition = 1

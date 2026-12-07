@@ -56,10 +56,10 @@
 	var/list/pair = vore_test_pair()
 	var/mob/living/carbon/human/pred = pair[1]
 	var/mob/living/carbon/human/prey = pair[2]
-	pred.vore_prefs.can_be_drop_pred = TRUE
-	pred.vore_prefs.food_vore = TRUE
-	prey.vore_prefs.can_be_drop_prey = TRUE
-	prey.vore_prefs.food_vore = TRUE
+	pref_set(pred, PREF_SPONT_PRED, PREF_YES)
+	pref_set(pred, PREF_FOOD_VORE, PREF_YES)
+	pref_set(prey, PREF_SPONT_PREY, PREF_YES)
+	pref_set(prey, PREF_FOOD_VORE, PREF_YES)
 	var/obj/item/clothing/mask/chewable/candy/lolli/lolli = new(pred)
 	prey.forceMove(lolli)
 	rel_set(lolli, nameof(lolli.victims), list(prey))

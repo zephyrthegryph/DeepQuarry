@@ -116,20 +116,6 @@ TYPE_TABLE(/datum/preference/choiced/human/sensorpref, pref_choices, GLOB.sensor
 	target.bio.sensorpref = GLOB.sensorpreflist.Find(value) || length(GLOB.sensorpreflist)
 
 
-// --- capture_crystal -------------------------------------------------------
-
-/datum/preference/toggle/human/capture_crystal
-	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL
-	savefile_key = "capture_crystal"
-	default_value = TRUE
-	savefile_identifier = PREFERENCE_CHARACTER
-	applies_live = TRUE
-	can_randomize = FALSE
-
-/datum/preference/toggle/human/capture_crystal/apply_to_human(mob/living/carbon/human/target, value)
-	STATE_SET(target, capture, capture_crystal, value ? TRUE : FALSE)
-
-
 // --- auto_backup_implant ---------------------------------------------------
 
 /datum/preference/toggle/human/auto_backup_implant
@@ -143,14 +129,3 @@ TYPE_TABLE(/datum/preference/choiced/human/sensorpref, pref_choices, GLOB.sensor
 	return // read at spawn-time by ticker.dm
 
 
-// --- borg_petting ----------------------------------------------------------
-
-/datum/preference/toggle/human/borg_petting
-	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL
-	savefile_key = "borg_petting"
-	default_value = TRUE
-	savefile_identifier = PREFERENCE_CHARACTER
-	can_randomize = FALSE
-
-/datum/preference/toggle/human/borg_petting/apply_to_human(mob/living/carbon/human/target, value)
-	return

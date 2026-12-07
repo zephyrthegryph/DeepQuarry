@@ -88,7 +88,7 @@
 	// hypovolemia by itself. Bleeding-from-overdose is the rationale.
 	var/mob/living/carbon/human/H = M
 	if(H.vessel)
-		H.vessel.remove_reagent(REAGENT_ID_BLOOD, 1.0 * scale)
+		H.vessel.remove_reagent(REAGENT_ID_BLOOD, H.blood_share(1.0 * scale))
 
 
 /datum/affliction_symptom/sharp_chest_pain/tick(mob/living/M, datum/affliction/source)

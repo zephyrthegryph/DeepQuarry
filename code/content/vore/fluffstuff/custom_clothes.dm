@@ -2216,7 +2216,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
 		return 0
 
 	// Because other mobs (i.e. monkeys) apparently have dropnom prey set to 0, we check SPECIFICALLY for humans' dropnom setting.
-	if (target.type == /mob/living/carbon/human && !target.vore_prefs.can_be_drop_prey)
+	if (target.type == /mob/living/carbon/human && !pref_allowed(target, user, PREF_SPONT_PREY, PREF_ROLE_PREY))
 		teleport_fail(user, target)
 		return 0
 

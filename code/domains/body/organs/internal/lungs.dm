@@ -15,7 +15,7 @@
 		if(prob(4))
 			owner.automatic_custom_emote(VISIBLE_MESSAGE, "coughs up a large amount of blood!", check_stat = TRUE)
 			var/bleeding_rng = rand(3,5)
-			owner.drip(bleeding_rng)
+			owner.drip(owner.blood_share(bleeding_rng))
 		if(prob(8)) //This is a medical emergency. Will kill within minutes unless exceedingly lucky.
 			owner.automatic_custom_emote(VISIBLE_MESSAGE, "gasps for air!", check_stat = TRUE)
 			owner.AdjustLosebreath(15)
@@ -24,7 +24,7 @@
 		if(prob(2)) //But let's not kill people too quickly.
 			owner.automatic_custom_emote(VISIBLE_MESSAGE, "coughs up a small amount of blood!", check_stat = TRUE)
 			var/bleeding_rng = rand(1,2)
-			owner.drip(bleeding_rng)
+			owner.drip(owner.blood_share(bleeding_rng))
 		if(prob(4)) //Get to medical quickly. but shouldn't kill without exceedingly bad RNG.
 			owner.automatic_custom_emote(VISIBLE_MESSAGE, "gasps for air!", check_stat = TRUE)
 			owner.AdjustLosebreath(10) //Losebreath is a DoT that does 1:1 damage and prevents hypoxia recovery via breathing.

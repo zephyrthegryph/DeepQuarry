@@ -34,8 +34,8 @@ This function restores the subjects blood to max.
 /mob/living/carbon/human/proc/restore_blood()
 	if(!should_have_organ(O_HEART))
 		return
-	if(vessel.total_volume < species.blood_volume)
-		vessel.add_reagent(REAGENT_ID_BLOOD, species.blood_volume - vessel.total_volume)
+	if(vessel.total_volume < blood_capacity())
+		vessel.add_reagent(REAGENT_ID_BLOOD, blood_capacity() - vessel.total_volume)
 
 /*
 This function restores all organs.

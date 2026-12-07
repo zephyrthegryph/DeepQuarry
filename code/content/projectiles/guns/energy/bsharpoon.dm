@@ -140,7 +140,7 @@ CAPABILITIES(/obj/item/bluespace_harpoon)
 			else
 				user.forceMove(ToTurf)
 				var/vore_happened = FALSE
-				if(can_dropnom && living_user.vore_prefs.can_be_drop_pred)
+				if(can_dropnom && pref_allowed(living_user, user, PREF_SPONT_PRED))
 					var/obj/belly/belly_dest
 					if(vore_selected_of(living_user))
 						belly_dest = vore_selected_of(living_user)
@@ -153,10 +153,10 @@ CAPABILITIES(/obj/item/bluespace_harpoon)
 								vore_happened = TRUE
 								to_chat(prey, span_vdanger("[living_user] materializes around you, as you end up in their [belly_dest]!"))
 								to_chat(living_user, span_vnotice("You materialize around [prey] as they end up in your [belly_dest]!"))
-				if(can_dropnom && !vore_happened && living_user.vore_prefs.can_be_drop_prey)
+				if(can_dropnom && !vore_happened && pref_allowed(living_user, user, PREF_SPONT_PREY))
 					var/mob/living/pred
 					for(var/mob/living/potential_pred in turf_contents_of_type(ToTurf, /mob/living))
-						if(potential_pred != user && potential_pred.vore_prefs.can_be_drop_pred)
+						if(potential_pred != user && pref_allowed(potential_pred, user, PREF_SPONT_PRED))
 							pred = potential_pred
 					if(pred)
 						var/obj/belly/belly_dest
@@ -184,7 +184,7 @@ CAPABILITIES(/obj/item/bluespace_harpoon)
 				M.forceMove(pick(trange(24,user)))
 			else
 				M.forceMove(ToTurf)
-				if(can_dropnom && living_user.vore_prefs.can_be_drop_pred && M.vore_prefs.can_be_drop_prey)
+				if(can_dropnom && pref_allowed(living_user, user, PREF_SPONT_PRED) && pref_allowed(M, user, PREF_SPONT_PREY))
 					var/obj/belly/belly_dest
 					if(vore_selected_of(living_user))
 						belly_dest = vore_selected_of(living_user)
@@ -194,7 +194,7 @@ CAPABILITIES(/obj/item/bluespace_harpoon)
 						M.forceMove(belly_dest)
 						to_chat(living_user, span_vnotice("[M] materializes inside you as they end up in your [belly_dest]!"))
 						to_chat(M, span_vdanger("You materialize inside [living_user] as you end up in their [belly_dest]!"))
-				else if(can_dropnom && living_user.vore_prefs.can_be_drop_prey && M.vore_prefs.can_be_drop_pred && !user_vored)
+				else if(can_dropnom && pref_allowed(living_user, user, PREF_SPONT_PREY) && pref_allowed(M, user, PREF_SPONT_PRED) && !user_vored)
 					var/obj/belly/belly_dest
 					if(vore_selected_of(M))
 						belly_dest = vore_selected_of(M)

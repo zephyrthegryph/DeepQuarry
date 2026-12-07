@@ -9,12 +9,7 @@ import {
   useState,
 } from 'react';
 import { useBackend } from 'tgui/backend';
-import {
-  FormatButtons,
-  FormattedBackdrop,
-  SHORTCUT_MARKERS,
-  toggleMarker,
-} from 'tgui/kit';
+import { FormattedBackdrop, SHORTCUT_MARKERS, toggleMarker } from 'tgui/kit';
 
 /// The chat's markers; the say box's defaults until the server's arrive.
 export const DEFAULT_MARKERS: Record<string, string> = {
@@ -105,52 +100,44 @@ export const FormattingTextArea = ({
   };
   return (
     <div {...expand.handlers}>
-      <FormatButtons
-        value={value}
-        field={area}
-        onEdit={(edit) => {
-          onChange(edit.value);
-          setCaret([edit.start, edit.end]);
-        }}
-      />
       <div style={{ position: 'relative', height: expand.height }}>
-      <div
-        ref={backdrop}
-        aria-hidden
-        className="formatting-backdrop"
-        style={{
-          ...BOX_STYLE,
-          position: 'absolute',
-          inset: 0,
-          overflow: 'hidden',
-          background: 'rgba(0,0,0,0.25)',
-          color: 'inherit',
-        }}
-      >
-        <FormattedBackdrop text={value} markers={markers} />
-        {/* a trailing line break would collapse without this */}
-        {'\u200b'}
-      </div>
-      <textarea
-        ref={area}
-        className="formatting-input"
-        value={value}
-        maxLength={maxLength}
-        spellCheck={false}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={onBlur}
-        onKeyDown={onKeyDown}
-        onScroll={syncScroll}
-        style={{
-          ...BOX_STYLE,
-          position: 'relative',
-          resize: 'none',
-          overflow: 'auto',
-          background: 'transparent',
-          color: 'transparent',
-          caretColor: '#fff',
-        }}
-      />
+        <div
+          ref={backdrop}
+          aria-hidden
+          className="formatting-backdrop"
+          style={{
+            ...BOX_STYLE,
+            position: 'absolute',
+            inset: 0,
+            overflow: 'hidden',
+            background: 'rgba(0,0,0,0.25)',
+            color: 'inherit',
+          }}
+        >
+          <FormattedBackdrop text={value} markers={markers} />
+          {/* a trailing line break would collapse without this */}
+          {'\u200b'}
+        </div>
+        <textarea
+          ref={area}
+          className="formatting-input"
+          value={value}
+          maxLength={maxLength}
+          spellCheck={false}
+          onChange={(e) => onChange(e.target.value)}
+          onBlur={onBlur}
+          onKeyDown={onKeyDown}
+          onScroll={syncScroll}
+          style={{
+            ...BOX_STYLE,
+            position: 'relative',
+            resize: 'none',
+            overflow: 'auto',
+            background: 'transparent',
+            color: 'transparent',
+            caretColor: '#fff',
+          }}
+        />
       </div>
     </div>
   );

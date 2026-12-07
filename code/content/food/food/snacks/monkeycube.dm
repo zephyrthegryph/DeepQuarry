@@ -57,7 +57,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/monkeycube)
 		return
 
 	var/mob/living/Pred = M
-	if(Pred.vore_prefs.can_be_drop_pred && Pred.vore_prefs.food_vore && vore_selected_of(Pred))
+	if(pref_allowed(Pred, src, PREF_SPONT_PRED, PREF_ROLE_PRED) && pref_allowed(Pred, src, PREF_FOOD_VORE, PREF_ROLE_PRED) && vore_selected_of(Pred))
 		vore_selected_of(Pred).nom_atom(Prey)
 
 /obj/item/reagent_containers/food/snacks/monkeycube/on_reagent_change()

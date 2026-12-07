@@ -284,8 +284,9 @@
 		if(H.has_mutation(HUSK))
 			D.add_finding(new /datum/diagnosis_finding("anatomical structure lost", DIAG_FINDING_CONDITION, DIAG_BAND_CRITICAL))
 	if((P.vitals & VITALS_BP) || instrument)
-		if(H.vessel && H.species?.blood_volume && H.should_have_organ(O_HEART))
-			D.blood_percent = round(H.vessel.get_reagent_amount(REAGENT_ID_BLOOD) / H.species.blood_volume * 100)
+		var/blood_max = H.blood_capacity()
+		if(H.vessel && blood_max && H.should_have_organ(O_HEART))
+			D.blood_percent = round(H.vessel.get_reagent_amount(REAGENT_ID_BLOOD) / blood_max * 100)
 
 /datum/body/humanoid/diagnose_parts(datum/diagnosis/D, datum/diagnostic_profile/P)
 	var/mob/living/carbon/human/H = owner

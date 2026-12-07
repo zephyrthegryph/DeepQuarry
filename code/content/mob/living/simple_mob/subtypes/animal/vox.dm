@@ -151,7 +151,7 @@ CAPABILITIES(/datum/armalis_commune_review)
 		if(H.species.name == "Vox")
 			return
 		to_chat(H, span_warning("Your nose begins to bleed..."))
-		H.drip(1)
+		H.drip(H.blood_share(1))
 
 CAPABILITIES(/mob/living/simple_mob/vox/armalis)
 	op("fire_quill", menu(button = "Fire Quill", bind = "ability_fire_quill", desc = "Fires a viciously pointed quill at a high speed."), label("Fire quill"), needs(req_self(), req(PROC_REF(fire_quill_ready))), asks(/datum/prompt/choice, fields = list("question" = "Fire at whom?", "title" = "Fire quill", "choices" = computed(PROC_REF(fire_quill_targets)), "timeout" = 0), step = "target"), then(PROC_REF(fire_quill_op)))

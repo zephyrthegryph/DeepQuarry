@@ -227,3 +227,7 @@ CAPABILITIES(/mob/living)
 /// `roll` = FALSE leaves out a thick hide's chance roll (only a human has one).
 /mob/living/proc/inject_refusal(mob/user, target_zone, ignore_thickness = FALSE, method = INJECT_METHOD_NEEDLE, roll = TRUE)
 	return null
+
+/// Whether this mob permits `feeder` to feed it whole things and has a belly that takes them.
+/mob/living/proc/accepts_whole_feeding(atom/feeder)
+	return pref_allowed(src, feeder, PREF_FEED) && length(feedable_bellies()) > 0

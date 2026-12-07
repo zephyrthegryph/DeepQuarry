@@ -254,7 +254,7 @@ CAPABILITIES(/mob/living/simple_mob)
 	if(picked_size)
 		to_chat(src, span_notice("You have already picked a size! If you picked the wrong size, ask an admin to change your picked_size variable to 0."))
 		return
-	if(!vore_prefs.resizable)
+	if(!pref_allowed(src, src, PREF_RESIZE))
 		to_chat(src, span_warning("You are immune to resizing!"))
 		return
 
@@ -526,16 +526,17 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 		return 0
 	if(M.is_incorporeal()) // No eating the phased ones
 		return 0
-	if(vore_ignores_undigestable && !M.vore_prefs.digestable) //Don't eat people with nogurgle prefs
+	if(vore_ignores_undigestable && !pref_allowed(M, src, PREF_DIGEST, PREF_ROLE_PREY)) //Don't eat people with nogurgle prefs
 		// ai_log("vr/wont eat [M] because I am picky", 3) // AI TEMPORARY REMOVAL
 		return 0
-	if(!M.vore_prefs.allowmobvore || !M.vore_prefs.devourable) // Don't eat people who don't want to be ate by mobs
+	if(!pref_allowed(M, src, PREF_MOB_VORE, PREF_ROLE_PREY) || !pref_allowed(M, src, PREF_DEVOUR, PREF_ROLE_PREY)) // Don't eat people who don't want to be ate by mobs
 		// ai_log("vr/wont eat [M] because they don't allow mob vore", 3) // AI TEMPORARY REMOVAL
 		return 0
 	if(LAZYFIND(prey_excludes, M)) // They're excluded
 		// ai_log("vr/wont eat [M] because they are excluded", 3) // AI TEMPORARY REMOVAL
 		return 0
-	if(M.size_multiplier < vore_min_size || M.size_multiplier > vore_max_size)
+	var/prey_size = M.get_effective_size(TRUE)
+	if(prey_size < vore_min_size || prey_size > vore_max_size)
 		// ai_log("vr/wont eat [M] because they too small or too big", 3) // AI TEMPORARY REMOVAL
 		return 0
 	if(living_rules_of(src).vore_capacity != 0 && (vore_fullness >= living_rules_of(src).vore_capacity)) // We're too full to fit them
@@ -639,7 +640,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	if(LAZYLEN(vore_organs))
 		return
 
-	vore_prefs.can_be_drop_pred = TRUE// Mobs will eat anyone that decides to drop/slip into them by default.
+	pref_set(src, PREF_SPONT_PRED, PREF_YES) // Mobs will eat anyone that decides to drop/slip into them by default.
 	load_default_bellies()
 
 /mob/living/simple_mob/proc/load_default_bellies()
@@ -686,7 +687,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 		"The juices pooling beneath you sizzle against your sore skin.",
 		"The churning walls slowly pulverize you into meaty nutrients.",
 		"The stomach glorps and gurgles as it tries to work you into slop."))
-	vore_prefs.can_be_drop_pred = TRUE// Mobs will eat anyone that decides to drop/slip into them by default.
+	pref_set(src, PREF_SPONT_PRED, PREF_YES) // Mobs will eat anyone that decides to drop/slip into them by default.
 	B.set_belly_fullscreen("a_tumby")
 	B.set_belly_fullscreen_color("#823232")
 	B.set_belly_fullscreen_color2("#823232")
@@ -761,7 +762,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 		return FALSE
 	if(M in src?.buckled_mob_list())
 		return FALSE
-	if(M.size_multiplier > size_multiplier * 1.2)
+	if(M.get_effective_size(FALSE) > get_effective_size(FALSE) * 1.2)
 		to_chat(src,span_warning("This isn't a pony show! You need to be bigger for them to ride."))
 		return FALSE
 

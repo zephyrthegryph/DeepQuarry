@@ -146,14 +146,17 @@
 		B.injure(INJURY_PIERCE, 5, BP_HEAD, src) //You're getting fangs pushed into your neck. What do you expect????
 
 
+	// The bite takes the victim's share of a standard bite (blood_share()); the drinker is fed by the units it actually took, 5 nutrition each.
+	var/taken
 	if(!noise && !bleed) //If we're quiet and careful, there should be no blood to serve as evidence
-		B.remove_blood(82) //Removing in one go since we dont want splatter
-		adjust_nutrition(410) //We drink it all, not letting any go to waste!
+		taken = B.remove_blood(B.blood_share(82)) //Removing in one go since we dont want splatter
+		adjust_nutrition(taken * 5) //We drink it all, not letting any go to waste!
 	else //Otherwise, we're letting blood drop to the floor
-		B.drip(80) //Remove enough blood to make them a bit woozy, but not take oxyloss.
-		adjust_nutrition(400)
-		after(B, 5 SECONDS, TYPE_PROC_REF(/mob/living/carbon/human, drip), with = list(1))
-		after(B, 10 SECONDS, TYPE_PROC_REF(/mob/living/carbon/human, drip), with = list(1))
+		taken = B.drip(B.blood_share(80)) //Remove enough blood to make them a bit woozy, but not take oxyloss.
+		adjust_nutrition(taken * 5)
+		after(B, 5 SECONDS, TYPE_PROC_REF(/mob/living/carbon/human, drip), with = list(B.blood_share(1)))
+		after(B, 10 SECONDS, TYPE_PROC_REF(/mob/living/carbon/human, drip), with = list(B.blood_share(1)))
+	log_game("BLOOD: [key_name(src)] bloodsucked [key_name(B)]: took [taken] of [B.blood_capacity()] blood ([noise ? "loud" : "quiet"][bleed ? ", bleeding" : ""])")
 
 /// A drain through a grab (succubus_drain(), slime_feed()) runs in stages, five seconds of holding the target between one and the next: the "grab_drain"
 /// op is one repeating wait whose laps run the stages (code/library/mob/hands.dm).
@@ -299,7 +302,7 @@
 			if(nutrition_of(T) < 100)//Did they somehow not get drained below 100 nutrition_of(src) yet? If not, go back to stage 3 and repeat until they get drained.
 				stage = 3 //Otherwise, advance to stage 50 (Lethal draining.)
 		if(50)
-			if(!T.vore_prefs.digestable)
+			if(!pref_allowed(T, src, PREF_DIGEST))
 				to_chat(src, span_danger("You feel invigorated as you completely drain [T] and begin to move onto draining them lethally before realizing they are too strong for you to do so!"))
 				to_chat(T, span_danger("You feel completely drained as [src] finishes draining you and begins to move onto draining you lethally, but you are too strong for them to do so!"))
 				set_nutrition((nutrition_of(src) + nutrition_of(T)))
@@ -778,7 +781,7 @@ MSG_DEF_SELF(human/cocoon_state, span_warning("You can't do that in your current
 	forceMove(C)
 
 	var/mob_holder_type = src.holder_type || /obj/item/holder
-	C.set_w_class(src.size_multiplier * 4) //Egg size and weight scaled to match occupant.
+	C.set_w_class(get_effective_size(FALSE) * 4) //Egg size and weight scaled to match occupant.
 	var/obj/item/holder/H = new mob_holder_type(C, src)
 	C.calibrate_size()
 	C.set_icon_scale_x(0.25 * C.w_class)
@@ -853,7 +856,7 @@ MSG_DEF_SELF(human/cocoon_state, span_warning("You can't do that in your current
 			for(var/mob/living/L in contents_of(T))
 				if(L == src) //no eating yourself. 1984.
 					continue
-				if(L.vore_prefs.devourable && L.vore_prefs.can_be_drop_prey)
+				if(pref_allowed(L, src, PREF_DEVOUR, PREF_ROLE_PREY) && pref_allowed(L, src, PREF_SPONT_PREY, PREF_ROLE_PREY))
 					targets += L
 	return targets
 
@@ -929,7 +932,7 @@ MSG_DEF_SELF(human/cocoon_state, span_warning("You can't do that in your current
 			for(var/mob/living/L in range(5, src))
 				if(L == src) //no eating yourself. 1984.
 					continue
-				if(L.vore_prefs.devourable && L.vore_prefs.throw_vore && (L.vore_prefs.can_be_drop_pred || L.vore_prefs.can_be_drop_prey))
+				if(pref_allowed(L, src, PREF_DEVOUR) && pref_allowed(L, src, PREF_THROW_VORE) && (pref_allowed(L, src, PREF_SPONT_PRED, PREF_ROLE_PRED) || pref_allowed(L, src, PREF_SPONT_PREY, PREF_ROLE_PREY)))
 					targets += L
 			if(!(targets.len))
 				to_chat(src, span_notice("No eligible targets found."))
@@ -1139,7 +1142,7 @@ CAPABILITIES(/obj/item/projectile/bullet/BFGtaser/tongue)
 				continue
 			if(L == src) //no eating yourself. 1984.
 				continue
-			if(L.vore_prefs.devourable && L.vore_prefs.throw_vore && (L.vore_prefs.can_be_drop_pred || L.vore_prefs.can_be_drop_prey))
+			if(pref_allowed(L, src, PREF_DEVOUR) && pref_allowed(L, src, PREF_THROW_VORE) && (pref_allowed(L, src, PREF_SPONT_PRED, PREF_ROLE_PRED) || pref_allowed(L, src, PREF_SPONT_PREY, PREF_ROLE_PREY)))
 				targets += L
 
 		if(!(targets.len))
@@ -1298,9 +1301,9 @@ CAPABILITIES(/obj/item/projectile/bullet/BFGtaser/tongue)
 			continue
 		if(L == src) //no getting high off your own supply, get a nif or something, nerd.
 			continue
-		if(!L.vore_prefs.resizable && (STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_MACROCILLIN || STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_MICROCILLIN || STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_NORMALCILLIN)) // If you're using a size reagent, ignore those with pref conflicts.
+		if(!pref_allowed(L, src, PREF_RESIZE) && (STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_MACROCILLIN || STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_MICROCILLIN || STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_NORMALCILLIN)) // If you're using a size reagent, ignore those with pref conflicts.
 			continue
-		if(!L.vore_prefs.allow_spontaneous_tf && (STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_ANDROROVIR || STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_GYNOROVIR || STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_ANDROGYNOROVIR)) // If you're using a TF reagent, ignore those with pref conflicts.
+		if(!pref_allowed(L, src, PREF_TRANSFORM) && (STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_ANDROROVIR || STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_GYNOROVIR || STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_ANDROGYNOROVIR)) // If you're using a TF reagent, ignore those with pref conflicts.
 			continue
 		targets += L
 	return targets
@@ -1557,7 +1560,7 @@ MSG_DEF_SELF(injection/means, "Somehow, you forgot your means of injecting. (Sel
 			continue
 		if(potentialtarget == pred)
 			continue
-		if(potentialtarget.vore_prefs.devourable)
+		if(pref_allowed(potentialtarget, src, PREF_DEVOUR, PREF_ROLE_PREY))
 			targets += potentialtarget
 	if(!(targets.len))
 		to_chat(src, span_notice("No eligible targets found."))

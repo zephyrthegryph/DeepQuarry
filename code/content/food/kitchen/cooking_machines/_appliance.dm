@@ -382,7 +382,8 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	else if(istype(I, /obj/item/holder))
 		var/obj/item/holder/H = I
 		if (H.held_mob)
-			work += ((H.held_mob.mob_size * H.held_mob.size_multiplier) * (H.held_mob.mob_size * H.held_mob.size_multiplier) * 2)+2
+			var/held_class = H.held_mob.get_effective_size(FALSE) * MOB_MEDIUM // its body class at its scale
+			work += (held_class * held_class * 2) + 2
 
 	CI.max_cookwork += work
 
@@ -411,7 +412,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	for(var/obj/item/holder/H in CI.container().contents)
 		var/mob/living/M = H.held_mob
 		if(M)
-			M.injure(mob_injury_kind, rand(1,3) * (1/M.size_multiplier), pick(BP_ALL), source = src)
+			M.injure(mob_injury_kind, rand(1,3) * (1/M.get_effective_size(FALSE)), pick(BP_ALL), source = src)
 
 	return TRUE
 
@@ -851,7 +852,8 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 
 		//The quantity of protein is based on the meat_amount, but multiplied by 2
 
-	var/size_reagent = (src.mob_size * src.mob_size) * 3//The quantity of protein is set to 3x mob size squared
+	var/size_class = get_effective_size(FALSE) * MOB_MEDIUM // its body class at its scale
+	var/size_reagent = (size_class * size_class) * 3//The quantity of protein is set to 3x mob size squared
 	if (size_reagent > STATE_GET(src, living_misc, composition_reagent_quantity))//We take the larger of the two
 		STATE_SET(src, living_misc, composition_reagent_quantity, size_reagent)
 
@@ -867,7 +869,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	victim.calculate_composition()
 
 	var/obj/item/reagent_containers/food/snacks/variable/mob/result = new /obj/item/reagent_containers/food/snacks/variable/mob(CI.container())
-	result.set_w_class(victim.mob_size)
+	result.set_w_class(victim.get_effective_size(FALSE) * MOB_MEDIUM)
 	result.reagents.add_reagent(living_rules_of(victim).composition_reagent, STATE_GET(victim, living_misc, composition_reagent_quantity))
 
 	if (victim.reagents)

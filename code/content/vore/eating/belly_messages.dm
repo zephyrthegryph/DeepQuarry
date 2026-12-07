@@ -137,7 +137,7 @@ GLOBAL_LIST_INIT(vore_words_snake, list("snake","serpent","reptilian","noodle","
 
 	for(var/mob/living/P in contents)
 		if(!P.absorbed) //This is required first, in case there's a person absorbed and not absorbed in a stomach.
-			total_bulge += P.size_multiplier
+			total_bulge += P.get_effective_size(FALSE)
 
 	if(total_bulge < bulge_size || bulge_size == 0)
 		return ""

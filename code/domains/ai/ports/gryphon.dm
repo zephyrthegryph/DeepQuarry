@@ -50,7 +50,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/gryphon, get_ai_behaviors, list( \
 		return FALSE
 	if(!isliving(L))
 		return FALSE
-	if(!L.vore_prefs.devourable || !L.vore_prefs.allowmobvore)
+	if(!pref_allowed(L, src, PREF_DEVOUR, PREF_ROLE_PREY) || !pref_allowed(L, src, PREF_MOB_VORE, PREF_ROLE_PREY))
 		return FALSE
 	return TRUE
 

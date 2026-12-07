@@ -716,7 +716,7 @@
 	fur_turf.ChangeTurf(/turf/simulated/floor/outdoors/fur)
 	fur_turf = get_step(T, NORTH)
 	var/mob/living/carbon/human/H = person(T)
-	H.vore_prefs.pickup_pref = TRUE
+	pref_set(H, PREF_PICKUP, PREF_YES)
 	STATE_SET(H, living_misc, pickup_active, TRUE)
 	var/mob/living/carbon/human/victim = allocate(/mob/living/carbon/human, fur_turf)
 	victim.enable_godmode()

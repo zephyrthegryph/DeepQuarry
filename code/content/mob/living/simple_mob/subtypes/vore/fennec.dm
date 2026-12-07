@@ -148,7 +148,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/fennec/huge)
 	*/
 
 /mob/living/simple_mob/vore/fennec/huge/on_death(gibbed)
-	vore_prefs.set_devourable(TRUE)
+	pref_set(src, PREF_DEVOUR, PREF_YES)
 	return ..()
 
 /mob/living/simple_mob/vore/fennec/huge/apply_attack(atom/A, damage_to_do, stance = I_HURT)
@@ -161,7 +161,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/fennec/huge)
 			B.nom_atom(L)
 			ai_brain?.find_target()  // recalc primary threat now that prey is in belly
 			return
-		else if(L.size_multiplier <= 0.5 && L.vore_prefs.step_mechanics_pref)
+		else if(L.get_effective_size(TRUE) <= 0.5 && pref_allowed(L, src, PREF_STEP))
 			automatic_custom_emote(message = "stomps [L] into oblivion!")
 			L.gib()
 			return

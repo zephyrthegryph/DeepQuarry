@@ -1,0 +1,142 @@
+// The rules panel of the Preferences tab: each consent mechanic's setting and its ordered rules (code/content/vore/prefs/), the rules
+// for every mechanic, and a tester that asks "what would happen if this character did that to me". The rules live in the character's
+// vore record (pref_rules / pref_global_rules); this editor only edits them through pref_rule_add() and its relatives, then writes the
+// vore save like the rest of the tab. Everything the player picks is a choice from the condition menu, never typed text.
+
+/datum/preference_editor/vore_rules
+	key = "vore_rules"
+	category = "preferences"
+	sort_order = 11
+	/// The tester's last answer per player (ckey -> list(partner, mechanic, role, allowed, lines)); view state of the open window only.
+	var/list/test_results
+
+UI_SCHEMA(pref_rule_row, row(verdict = int(), sentence = schema_text(), conditions = list_of(row(k = schema_text(), n = int(), a = nullable(schema_any()), p = int()))))
+
+/// The wire shape of /datum/preference_editor/vore_rules's build_ui_data(): null while the player has no body to hold the rules.
+UI_SCHEMA(pref_editor_vore_rules, row(global_rules = list_of(pref_rule_row()), mechanics = list_of(row(id = schema_text(), name = schema_text(), group = schema_text(), setting = int(), can_ask = bool(), rules = list_of(pref_rule_row()))), menu = row(kinds = list_of(row(id = schema_text(), label = schema_text(), args = list_of(row(id = schema_text(), label = schema_text())), amounts = list_of(int()), amount_mode = int())), species = list_of(schema_text()), caps = row(rules = int(), global_rules = int(), conditions = int(), species = int())), partners = list_of(row(id = schema_text(), name = schema_text())), lists = row(allow = list_of(schema_text()), block = list_of(schema_text()), cap = int()), tested = nullable(row(partner = schema_text(), mechanic = schema_text(), role = int(), allowed = bool(), lines = list_of(schema_text())))))
+
+/datum/preference_editor/vore_rules/build_ui_data(datum/preferences/preferences)
+	var/mob/M = preferences.client()?.mob
+	var/datum/record/vore_prefs/R = M ? pref_record_of(M) : null
+	if(!R)
+		return null
+	var/list/mechanics = list()
+	for(var/id in GLOB.pref_mechanics)
+		var/datum/pref_mechanic/mech = GLOB.pref_mechanics[id]
+		mechanics += list(list("id" = mech.id, "name" = mech.name, "group" = mech.group, "setting" = pref_setting_of(R, mech), "can_ask" = pref_can_ask(mech), "rules" = vore_rules_wire(pref_rules_of(R, mech.id))))
+	return list(
+		"global_rules" = vore_rules_wire(pref_rules_of(R, PREF_RULES_GLOBAL)),
+		"mechanics" = mechanics,
+		"menu" = vore_rules_menu(),
+		"partners" = vore_rules_partners(M),
+		"lists" = list("allow" = pref_names_of(R, PREF_LIST_ALLOW), "block" = pref_names_of(R, PREF_LIST_BLOCK), "cap" = PREF_MAX_NAMES),
+		"tested" = test_results?[M.ckey],
+	)
+
+/// Rules as the window shows them: the row and its sentence.
+/proc/vore_rules_wire(list/rules)
+	var/list/wire = list()
+	for(var/list/rule as anything in rules)
+		wire += list(list("verdict" = rule[PRK_VERDICT], "sentence" = pref_rule_sentence(rule), "conditions" = rule[PRK_CONDITIONS]))
+	return wire
+
+/// The condition menu and the caps, for the editor's dropdowns.
+/proc/vore_rules_menu()
+	var/list/kinds = list()
+	for(var/kind in GLOB.pref_condition_menu)
+		var/list/row = GLOB.pref_condition_menu[kind]
+		var/list/args = list()
+		for(var/arg in row["args"])
+			args += list(list("id" = arg, "label" = row["args"][arg]))
+		kinds += list(list("id" = kind, "label" = row["label"], "args" = args, "amounts" = row["amounts"], "amount_mode" = row["amount_mode"]))
+	var/list/species = list()
+	for(var/name in GLOB.all_species)
+		species += name
+	return list("kinds" = kinds, "species" = species, "caps" = list("rules" = PREF_MAX_RULES, "global_rules" = PREF_MAX_GLOBAL_RULES, "conditions" = PREF_MAX_CONDITIONS, "species" = PREF_MAX_SPECIES))
+
+/// The characters the tester can pick: the other living characters of connected players, by their player's key (resolved again in run_test()).
+/proc/vore_rules_partners(mob/owner)
+	var/list/partners = list()
+	for(var/client/C as anything in GLOB.clients)
+		var/mob/living/who = C.mob
+		if(!istype(who) || who == owner || length(partners) >= 100)
+			continue
+		partners += list(list("id" = C.ckey, "name" = who.real_name || who.name))
+	return partners
+
+/// The character a partner id names (see vore_rules_partners()), or null.
+/proc/vore_rules_partner(mob/owner, partner_id)
+	for(var/client/C as anything in GLOB.clients)
+		if(C.ckey == partner_id && C.mob != owner && isliving(C.mob))
+			return C.mob
+	return null
+
+/datum/preference_editor/vore_rules/handle_action(datum/preferences/preferences, action, list/params, mob/user)
+	if(!user?.client || user.client != preferences.client())
+		return PREF_UPDATE_REJECTED
+	return apply_action(user, action, params)
+
+/// Runs one action on the user's own rules (the window's actions, reached through handle_action()).
+/datum/preference_editor/vore_rules/proc/apply_action(mob/user, action, list/params)
+	var/list/typed
+	var/problem
+	switch(action)
+		if("set_setting")
+			typed = payload_args(src, params, list("mechanic" = schema_text(), "setting" = int()))
+			if(!typed)
+				return PREF_UPDATE_REJECTED
+			var/datum/pref_mechanic/mech = GLOB.pref_mechanics[typed["mechanic"]]
+			if(!mech || !(typed["setting"] in list(PREF_YES, PREF_NO, PREF_ASK)) || (typed["setting"] == PREF_ASK && !pref_can_ask(mech)))
+				return PREF_UPDATE_REJECTED
+			pref_set(user, mech.id, typed["setting"])
+		if("rule_save")
+			typed = payload_args(src, params, list("key" = schema_text(), "index" = int(), "rule" = null))
+			if(!typed)
+				return PREF_UPDATE_REJECTED
+			problem = typed["index"] > 0 ? pref_rule_replace(user, typed["key"], typed["index"], typed["rule"]) : pref_rule_add(user, typed["key"], typed["rule"])
+		if("rule_remove")
+			typed = payload_args(src, params, list("key" = schema_text(), "index" = int()))
+			if(!typed)
+				return PREF_UPDATE_REJECTED
+			problem = pref_rule_remove(user, typed["key"], typed["index"])
+		if("rule_move")
+			typed = payload_args(src, params, list("key" = schema_text(), "index" = int(), "delta" = int()))
+			if(!typed)
+				return PREF_UPDATE_REJECTED
+			problem = pref_rule_move(user, typed["key"], typed["index"], typed["delta"])
+		if("name_add")
+			typed = payload_args(src, params, list("list" = schema_text(), "partner" = schema_text()))
+			if(!typed)
+				return PREF_UPDATE_REJECTED
+			var/mob/living/partner = vore_rules_partner(user, typed["partner"])
+			problem = partner ? pref_name_add(user, typed["list"], pref_name_of(partner)) : "that character is not here"
+		if("name_remove")
+			typed = payload_args(src, params, list("list" = schema_text(), "index" = int()))
+			if(!typed)
+				return PREF_UPDATE_REJECTED
+			problem = pref_name_remove(user, typed["list"], typed["index"])
+		if("test")
+			typed = payload_args(src, params, list("partner" = schema_text(), "mechanic" = schema_text(), "role" = int()))
+			if(!typed)
+				return PREF_UPDATE_REJECTED
+			return run_test(user, typed["partner"], typed["mechanic"], typed["role"])
+		else
+			return PREF_UPDATE_UNCHANGED
+	if(problem)
+		to_chat(user, span_warning("The change was not saved: [problem]."))
+		return PREF_UPDATE_REJECTED
+	if(!user.save_vore_settings())
+		to_chat(user, span_warning("This body is not your character, so the change applies to it only. Save it from the Vore Panel to keep it."))
+	log_vore("[key_name(user)] changed their preference rules ([action]) in character setup")
+	return PREF_UPDATE_ACCEPTED
+
+/// Asks pref_allows() what it would answer for another character, and keeps the answer for the window.
+/datum/preference_editor/vore_rules/proc/run_test(mob/user, partner_id, mechanic, role)
+	var/mob/living/partner = vore_rules_partner(user, partner_id)
+	if(!partner || !GLOB.pref_mechanics[mechanic] || role < PREF_ROLE_NONE || role > PREF_ROLE_PRED)
+		return PREF_UPDATE_REJECTED
+	var/list/lines = list()
+	var/refusal = pref_allows(user, partner, mechanic, role, lines)
+	LAZYINITLIST(test_results)
+	test_results[user.ckey] = list("partner" = partner_id, "mechanic" = mechanic, "role" = role, "allowed" = isnull(refusal), "lines" = lines)
+	return PREF_UPDATE_ACCEPTED

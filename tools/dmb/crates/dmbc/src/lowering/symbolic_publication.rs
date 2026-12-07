@@ -14,6 +14,9 @@ pub(super) struct Leases {
 pub(super) struct Owner {
     pub(super) values: Arc<Store>,
     publication: Arc<dm_session::ArtifactPublication<Leases>>,
+    /// The debug origins each unit was last bound to (`symbolic_debug_carry.rs`); a cache by exact content, so it
+    /// is not part of what a request publishes.
+    pub(super) debug_carries: super::debug_carry::DebugCarries,
 }
 impl Default for Owner {
     fn default() -> Self {
@@ -21,6 +24,7 @@ impl Default for Owner {
         Self {
             values,
             publication: Arc::new(Default::default()),
+            debug_carries: Default::default(),
         }
     }
 }

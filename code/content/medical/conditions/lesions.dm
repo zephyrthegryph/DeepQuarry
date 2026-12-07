@@ -369,7 +369,7 @@ TYPE_TABLE(/datum/affliction/lesion/laceration, get_full_repair_tags, list(TREAT
 /datum/affliction/lesion/laceration/lesion_effects()
 	var/mob/living/carbon/human/H = owner
 	if(istype(H) && !(H.species?.flags & NO_BLOOD))
-		H.remove_blood(damage * LESION_BLEED_PER_DAMAGE)
+		H.remove_blood(H.blood_share(damage * LESION_BLEED_PER_DAMAGE))
 
 TYPE_TABLE(/datum/affliction/lesion/laceration, lesion_symptom_table, list( 	LESION_SYMPTOMS_ANY_ORGAN = list(/datum/affliction_symptom/pallor = 60, /datum/affliction_symptom/abdominal_tenderness = 40, /datum/affliction_symptom/internal_pressure = 40), ))
 

@@ -160,7 +160,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg/prosthetics)
 		H.looks.set_skin_color(rgb(0, 0, 0))
 		H.dna.ResetUIFrom(H)
 
-		H.vore_prefs.allow_spontaneous_tf = TRUE// Allows vore customization of synthmorphs
+		pref_set(H, PREF_TRANSFORM, PREF_YES)// Allows vore customization of synthmorphs
 		H.set_real_name("Synthmorph #[rand(100,999)]")
 		H.name = H.real_name
 		H.set_dir(2)

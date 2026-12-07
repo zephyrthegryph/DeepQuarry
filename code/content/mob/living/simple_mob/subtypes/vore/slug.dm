@@ -218,7 +218,7 @@ CAPABILITIES(/obj/effect/slug_glue)
 	user.setClickCooldown(user.get_attack_speed())
 	to_chat(user, "You tug and strain against the sticky substance...")
 	var/escape_time
-	switch(buckled_mob.size_multiplier)
+	switch(buckled_mob.get_effective_size(TRUE))
 		if(RESIZE_TINY - 1 to RESIZE_A_NORMALSMALL) //24% to 75% size scale, 1% below 25% is to account for microcillin sometimes going slightly below 25%
 			escape_time = 2 * base_escape_time
 		if(RESIZE_A_NORMALSMALL to RESIZE_A_BIGNORMAL) //75% to 125% size scale
