@@ -55,9 +55,11 @@ impl WordLists {
         image: &crate::dmb::EncodedDmb,
         ranges: Vec<std::ops::Range<usize>>,
         width: usize,
+        order: crate::dmb::ClassOrder,
+        sites: Vec<Option<Arc<[u32]>>>,
     ) -> std::io::Result<EncodedListRows> {
         Ok(EncodedListRows(Arc::new(ListEncoding::capture(
-            &self.0, image, ranges, width,
+            &self.0, image, ranges, width, order, sites,
         )?)))
     }
     /// Install the canonical producer's certificate only after output validation.
