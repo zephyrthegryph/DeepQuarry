@@ -970,6 +970,10 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
             freeze_detail,
         )
     };
+    let rebase_kept = |unit: &mut dyn std::any::Any, body: &dm_tree::frontend::BodyOccurrence| {
+        unit.downcast_mut::<crate::symbolic::PreparedContribution>()
+            .is_some_and(|unit| unit.rebase_origin(body))
+    };
     let batch = crate::lowering::lower_frontend_completed_input_on_execution(
         frontend,
         resolver,
@@ -984,7 +988,8 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
                 source: source_bindings,
                 external: links.references,
             })
-            .keeping_units(),
+            .keeping_units()
+            .rebasing_kept(&rebase_kept),
         true,
         &complete,
     );
@@ -1008,6 +1013,10 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         verify_kept_units(kept, dirty, &batch.units);
     }
     let units = batch.units;
+    // Link's order of the units, held with them while every position names the same unit (`symbolic::UnitOrder`).
+    let mut unit_order = batch
+        .kept_order
+        .and_then(|order| order.downcast::<crate::symbolic::UnitOrder>().ok());
     let contributions = || units.iter().map(|unit| &unit.value);
     // Body-edit patch base: Arc-only copies of each unit's link footprint inputs. Only a patcher reads it
     // (`request_runner` takes it with the patch source shape), so with the patchers off none is built.
@@ -1165,10 +1174,14 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         executor,
         memo.and_then(|memo| memo.link_bindings.as_deref()),
         Some(&composition_strings),
+        &mut unit_order,
     )
     .map_err(ColdError::Linking)?;
     if let Some(store) = memo.and_then(|memo| memo.symbolic.as_ref()) {
-        store.return_units(units);
+        store.return_units(
+            units,
+            unit_order.map(|order| order as std::sync::Arc<dyn std::any::Any + Send + Sync>),
+        );
     }
     measurement.complete();
     dm_profile::request_mark("cold.linked");

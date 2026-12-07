@@ -73,6 +73,11 @@ impl Contribution {
     pub(super) fn current_source(&self) -> &dm_tree::frontend::SourceLocation {
         &self.binding.origin.source
     }
+    /// The body moved in the expanded text (same text, same source place): the origin's span is the one value of the
+    /// contribution that names an absolute position there.
+    pub(super) fn rebase_origin(&mut self, span: dm_syntax::Span) {
+        self.binding.origin.expanded_span = span;
+    }
 
 }
 impl ReusableProcedureArtifact {
@@ -621,5 +626,15 @@ impl Contribution {
             })
             && self.binding.debug == other.binding.debug
             && self.binding.helpers == other.binding.helpers
+            && {
+                // The origin too: a kept unit whose body moved is rebased, and must name the place the walk does.
+                let (a, b) = (&self.binding.origin, &other.binding.origin);
+                a.declaration == b.declaration
+                    && a.member == b.member
+                    && a.expanded_span == b.expanded_span
+                    && a.ast_path == b.ast_path
+                    && a.source == b.source
+                    && a.setting_context_origins == b.setting_context_origins
+            }
     }
 }
