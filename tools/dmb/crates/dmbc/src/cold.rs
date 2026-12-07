@@ -696,9 +696,11 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
     }
     let stage = Instant::now();
     let measurement = StageMeasurement::new(observer, ColdStage::Initializers);
+    let detail_phase = dm_profile::detail_timer("init.static_resolver");
     let static_resolver = startup
         .resolver(frontend, resolver)
         .map_err(ColdError::Initializer)?;
+    drop(detail_phase);
     let resolver = &static_resolver;
     // The initializer plan's symbol table is the capture's (`startup::build_plan`); the plan itself is read only when the
     // initializer stage runs, and built there when the capture deferred it.
@@ -756,6 +758,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
     // The initializer stage is one query: its inputs are the answer table's version, the
     // declaration inputs (expanded text outside bodies, every source position) and the stage's
     // configuration. Equal inputs reuse the retained output without running the stage.
+    let detail_phase = dm_profile::detail_timer("init.stage_key");
     let initializer_stage = memo
         .and_then(|memo| Some((memo.stages.as_ref()?, memo)))
         .map(|(stages, memo)| {
@@ -771,13 +774,17 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
             key.update(&non_text.and_then(|stage| stage.resource_contents()).unwrap_or(0).to_le_bytes());
             (stages, key.digest128())
         });
+    drop(detail_phase);
+    let detail_phase = dm_profile::detail_timer("init.stage_lookup");
     let reused = initializer_stage.and_then(|(stages, key)| {
         stages.initializers(key, memo.and_then(|memo| memo.query_db()?.answers_version()))
     });
+    drop(detail_phase);
     let (initializer_units, mut projection, mut warnings, pending_modified_defaults) = match reused
     {
         Some(products) => {
             dm_profile::request_mark("cold.initializers_reused");
+            let _detail_phase = dm_profile::detail_timer("init.reused_carry");
             if let (Some(memo), Some((stages, _))) = (memo, initializer_stage) {
                 // The retained output keeps its claims in the initializer stores.
                 memo.carry_initializer_stage();
@@ -940,9 +947,11 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
     dm_profile::request_mark("cold.initializers_done");
     let mut inventory = links.inventory;
     inventory.strip_debug_ops = !crate::debug_sources::defines_debug(frontend);
+    let detail_phase = dm_profile::detail_timer("init.source_strings");
     crate::class_inventory::contribute_source_strings(frontend, &bodies, &mut inventory)
         .map_err(ColdError::Initializer)?;
     inventory.close_section("source_strings");
+    drop(detail_phase);
     dm_profile::request_mark("cold.source_strings");
     let stage = Instant::now();
     let measurement = StageMeasurement::new(observer, ColdStage::ProcedureLowering);
@@ -970,6 +979,10 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
             freeze_detail,
         )
     };
+    let rebase_kept = |unit: &mut dyn std::any::Any, body: &dm_tree::frontend::BodyOccurrence| {
+        unit.downcast_mut::<crate::symbolic::PreparedContribution>()
+            .is_some_and(|unit| unit.rebase_origin(body))
+    };
     let batch = crate::lowering::lower_frontend_completed_input_on_execution(
         frontend,
         resolver,
@@ -984,7 +997,8 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
                 source: source_bindings,
                 external: links.references,
             })
-            .keeping_units(),
+            .keeping_units()
+            .rebasing_kept(&rebase_kept),
         true,
         &complete,
     );
@@ -1008,6 +1022,10 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         verify_kept_units(kept, dirty, &batch.units);
     }
     let units = batch.units;
+    // Link's order of the units, held with them while every position names the same unit (`symbolic::UnitOrder`).
+    let mut unit_order = batch
+        .kept_order
+        .and_then(|order| order.downcast::<crate::symbolic::UnitOrder>().ok());
     let contributions = || units.iter().map(|unit| &unit.value);
     // Body-edit patch base: Arc-only copies of each unit's link footprint inputs. Only a patcher reads it
     // (`request_runner` takes it with the patch source shape), so with the patchers off none is built.
@@ -1165,10 +1183,14 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         executor,
         memo.and_then(|memo| memo.link_bindings.as_deref()),
         Some(&composition_strings),
+        &mut unit_order,
     )
     .map_err(ColdError::Linking)?;
     if let Some(store) = memo.and_then(|memo| memo.symbolic.as_ref()) {
-        store.return_units(units);
+        store.return_units(
+            units,
+            unit_order.map(|order| order as std::sync::Arc<dyn std::any::Any + Send + Sync>),
+        );
     }
     measurement.complete();
     dm_profile::request_mark("cold.linked");

@@ -17,6 +17,10 @@ pub struct CompletedLoweringBatch<T, E> {
     /// `DMB_LOWERING_VERIFY=1` with kept units: every position was completed, and these are the units that would have been
     /// kept and the positions that would have been completed (dirty: not compared), for the caller to compare by position.
     pub verify_kept: Option<(Vec<CompletedUnit<T>>, Vec<usize>)>,
+    /// What the unit vector's consumer left with the last request's units (`SessionSymbolicMemo::return_units`: link's
+    /// unit order), present only when the vector was kept and every completed position holds the same unit identity and
+    /// effectiveness as the unit it replaced: the consumer's order of the units is then this request's.
+    pub kept_order: Option<Arc<dyn std::any::Any + Send + Sync>>,
 }
 impl<T, E> Default for CompletedLoweringBatch<T, E> {
     fn default() -> Self {
@@ -26,6 +30,7 @@ impl<T, E> Default for CompletedLoweringBatch<T, E> {
             completion_errors: Vec::new(),
             kept: 0,
             verify_kept: None,
+            kept_order: None,
         }
     }
 }
@@ -183,10 +188,13 @@ pub fn lower_frontend_completed_input_on_execution<
         ),
         _ => None,
     };
-    let held: Option<(Vec<CompletedUnit<T>>, Vec<symbolic_input::UnitCert>)> =
+    let (held, held_order): (Option<(Vec<CompletedUnit<T>>, Vec<symbolic_input::UnitCert>)>, _) =
         match (carry.as_ref(), basis.as_ref(), memo.and_then(|memo| memo.symbolic.as_ref())) {
-            (Some(carry), Some(basis), Some(store)) if carrying => store.take_held_units::<T>(carry, basis),
-            _ => None,
+            (Some(carry), Some(basis), Some(store)) if carrying => match store.take_held_units::<T>(carry, basis) {
+                Some((units, certs, order)) => (Some((units, certs)), order),
+                None => (None, None),
+            },
+            _ => (None, None),
         };
     drop(kept_timer);
     // Retention prunes the receipt groups of dropped units; a carried roster dropped only its few dirty units' receipts,
@@ -325,17 +333,55 @@ pub fn lower_frontend_completed_input_on_execution<
     // verify flag completes every position and hands the kept units back for comparison.
     let dirty_timer = dm_profile::detail_timer("lowering.kept_units.dirty");
     let verify_kept = carry.as_ref().is_some_and(|carry| carry.verifies());
-    let dirty: Option<Vec<usize>> = held.as_ref().map(|(_, certs)| {
+    let mut held = held;
+    let mut moved = 0usize;
+    // Why positions are dirty (diagnostic): the first reason each one met.
+    let mut reasons: std::collections::BTreeMap<&'static str, usize> = Default::default();
+    let dirty: Option<Vec<usize>> = held.as_mut().map(|(units, certs)| {
         let carry = carry.as_ref().expect("kept units only with a carry");
         (0..bodies.len())
             .filter(|position| {
-                let (_, row) = bodies.at(*position);
-                !row.is_some_and(|row| {
-                    certs[*position].holds(row) && carry.carries_row(*position, row.source().identity)
-                })
+                let position = *position;
+                let (_, row) = bodies.at(position);
+                let Some(row) = row else {
+                    *reasons.entry("no row").or_default() += 1;
+                    return true;
+                };
+                if !carry.carries_row(position, row.source().identity) {
+                    *reasons.entry("not carried").or_default() += 1;
+                    return true;
+                }
+                match certs[position].check(row) {
+                    symbolic_input::CertVerdict::Holds => false,
+                    symbolic_input::CertVerdict::Dirty(field) => {
+                        *reasons.entry(field).or_default() += 1;
+                        true
+                    }
+                    // The body only moved in the expanded text: the unit is kept with its origin at the new place, unless
+                    // it holds other absolute positions (then it is completed again).
+                    symbolic_input::CertVerdict::Moved => {
+                        let rebased = execution.rebase_kept.is_some_and(|rebase| {
+                            rebase(&mut units[position].value as &mut dyn std::any::Any, row.body())
+                        });
+                        if rebased {
+                            certs[position].moved_to(row);
+                            moved += 1;
+                        } else {
+                            *reasons.entry("moved, not rebased").or_default() += 1;
+                        }
+                        !rebased
+                    }
+                }
             })
             .collect()
     });
+    if let Some(dirty) = dirty.as_ref() {
+        crate::daemon_eprintln!(
+            "native lowering kept units: {moved} moved and rebased; {} dirty by first reason: {}",
+            dirty.len(),
+            reasons.iter().map(|(reason, count)| format!("{reason} {count}")).collect::<Vec<_>>().join(", ")
+        );
+    }
     // Verify completes every position; the dirty ones are not compared (their kept unit is the stale one by design).
     let (positions, verify_dirty) = if verify_kept { (None, dirty) } else { (dirty, None) };
     drop(dirty_timer);
@@ -569,6 +615,8 @@ pub fn lower_frontend_completed_input_on_execution<
         batch.verify_kept = kept_units.take().map(|units| (units, verify_dirty.unwrap_or_default()));
     }
     let finish_timer = dm_profile::detail_timer("lowering.kept_units.swap");
+    // Whether every swapped position names the unit it named before (then the consumer's unit order still holds).
+    let mut same_identities = kept_units.is_some();
     for (index, outcome) in outcomes.into_iter().enumerate() {
         let position = position_at(index);
         match outcome.unwrap_or_else(|| {
@@ -578,12 +626,36 @@ pub fn lower_frontend_completed_input_on_execution<
             ))
         }) {
             Ok(Ok(unit)) => match kept_units.as_mut() {
-                Some(units) => units[position] = unit,
+                Some(units) => {
+                    same_identities &=
+                        units[position].identity == unit.identity && units[position].effective == unit.effective;
+                    units[position] = unit
+                }
                 None => batch.units.push(unit),
             },
-            Ok(Err(error)) => batch.completion_errors.push(*error),
-            Err(errors) => batch.diagnostics.extend(errors),
+            Ok(Err(error)) => {
+                same_identities = false;
+                batch.completion_errors.push(*error)
+            }
+            Err(errors) => {
+                same_identities = false;
+                batch.diagnostics.extend(errors)
+            }
         }
+    }
+    // Under `DMB_LOWERING_VERIFY=1` every position was completed: the order holds when the walked units name the held
+    // ones position by position, so the held order is used (and checked by `DMB_LINK_VERIFY=1`) in verify sessions too.
+    if complete_all && same_identities_clean(&batch) {
+        if let Some((held_units, _)) = batch.verify_kept.as_ref() {
+            same_identities = held_units.len() == batch.units.len()
+                && held_units
+                    .iter()
+                    .zip(&batch.units)
+                    .all(|(held, unit)| held.identity == unit.identity && held.effective == unit.effective);
+        }
+    }
+    if same_identities {
+        batch.kept_order = held_order;
     }
     if let Some(units) = kept_units {
         batch.kept = units.len() - count;
@@ -611,4 +683,9 @@ pub fn lower_frontend_completed_input_on_execution<
     }
     drop(finish_timer);
     batch
+}
+
+/// No completion error or diagnostic: every position holds a unit.
+fn same_identities_clean<T, E>(batch: &CompletedLoweringBatch<T, E>) -> bool {
+    batch.completion_errors.is_empty() && batch.diagnostics.is_empty()
 }
