@@ -2165,3 +2165,19 @@ Stage table after the slice (test dme, same harness as section 12, one run, load
 Against section 12, link on body 1.05 -> 0.54 s and addstr 1.16 -> 0.54 s, with `link.table_assignment` 0.11 s on body.
 dropstr's link stays 1.17 s: `link.session.numbering` 0.55 s, because a removed string renumbers the table. The other
 columns move within run noise (body wall 13.16 -> 11.03 s, compose 3.39 -> 2.49 s on this run).
+
+#### Where lane 10 stopped
+
+Landed: the per-stage harness with CPU on every request mark (section 12), and slice (a) above. Compose is still the
+largest stage on every edit shape (2.5-3.4 s wall, 3.6-4.6 CPU-s), then init (2.1-4.0 on declaration shapes), frontend,
+publish (1-1.8 s, mostly I/O for the two `.dmb` writes) and inputs (about 1 s).
+
+The design was wrong against the code in one place: E2 cannot start as written. `compose_records_core` numbers
+`dmb.lists` and `dmb.variables` by appending, procedure frames first and the class side (members, headers) after, so no
+class owns a stable range a retained model could replace.
+
+Next step (E2, first commit): make composition's list and variable numbering per owner. Each procedure frame and each
+class emits into its own numbered range, and one remap at encode gives the final indices. Prove it with
+`DMB_COMPOSE_VERIFY=1` and dmb-equiv on both dmes before any retention: the change must leave the cold `.dmb` equivalent.
+After that, E2 can keep each owner's range and replace only the dirty owners. A smaller independent item:
+`link.session.numbering` costs 0.55 s when a string is removed (dropstr), because the table renumbers.
