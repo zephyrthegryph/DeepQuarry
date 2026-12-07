@@ -949,7 +949,8 @@ impl Vm {
     /// call forms, `new` and `image()` with named arguments, `animate()`, `filter()`, and a call whose argument count is 0xffff.
     fn next_pops_arglist(&self, proc: ProcId, pc: usize) -> bool {
         let code = &self.image.procs[proc.index()].code;
-        let Some(next) = code[pc.min(code.len())..].iter().find(|i| !matches!(i.opcode, 0x84 | 0x85)) else { return false };
+        // PopCache (0x143) sits between the package and the call of `A?.f(x, name = v)` (host corpus `named_args_null_conditional`).
+        let Some(next) = code[pc.min(code.len())..].iter().find(|i| !matches!(i.opcode, 0x84 | 0x85 | 0x143)) else { return false };
         match next.opcode {
             0xc9 | 0xca | 0xcb | 0xcc | 0xcd | 0xcf | 0xd3 | 0x117 | 0x128 | 0x13b | 0x17b => true,
             0x29 | 0x2a => word(next, 1) == 0xffff,

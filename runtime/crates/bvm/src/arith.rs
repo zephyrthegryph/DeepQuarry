@@ -334,6 +334,9 @@ impl Vm {
             if let Some(v) = self.user_proc(host, &old, name, vec![rhs.clone()])? {
                 return Ok(v);
             }
+            if let Some(r) = host.operator_assign(binop, &old, &rhs) {
+                return r.map_err(Trap::Runtime);
+            }
         }
         if let Value::List(l) = old {
             // Each right-hand item with its association (a list's items keep theirs: host corpus `list_and_assoc`).

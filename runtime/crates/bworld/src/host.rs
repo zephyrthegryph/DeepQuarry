@@ -668,7 +668,14 @@ impl Host for World {
         if let Some(r) = self.matrix_operator(op, a, b) {
             return r;
         }
+        if let Some(r) = self.icon_operator(op, a, b) {
+            return r;
+        }
         Err("host: operator on objects is not supported".into())
+    }
+
+    fn operator_assign(&mut self, op: u32, a: &Value, b: &Value) -> Option<HostResult<Value>> {
+        self.icon_operator_assign(op, a, b)
     }
 
     fn type_initial(&mut self, ty: TypeId, name: Name<'_>) -> Option<Value> {
@@ -710,6 +717,17 @@ impl Host for World {
         self.path_of(&Value::Res(res)).filter(|p| !p.is_empty())
     }
 
+    fn file_length(&mut self, v: &Value) -> Option<Value> {
+        match v {
+            Value::Obj(o) => match &self.obj(*o).kind {
+                Kind::File(p) => Some(std::fs::metadata(String::from_utf8_lossy(p).as_ref()).map_or(Value::Null, |m| Value::Num(m.len() as f32))),
+                _ => None,
+            },
+            Value::Res(_) => Some(Value::Num(self.resource_bytes(v).map_or(0.0, |b| b.len() as f32))),
+            _ => None,
+        }
+    }
+
     fn output(&mut self, target: &Value, _value: &Value, text: &[u8]) -> HostResult<()> {
         match target {
             Value::Obj(o) if matches!(self.obj(*o).kind, Kind::World | Kind::Log) => {
@@ -745,7 +763,7 @@ impl Host for World {
                 if let Some(dir) = std::path::Path::new(&path).parent().filter(|d| !d.as_os_str().is_empty()) {
                     let _ = std::fs::create_dir_all(dir);
                 }
-                std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(text).and_then(|()| f.write_all(b"\n"))).map_err(|e| format!("{path}: {e}"))
+                std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(&text_file_write(&[text, b"\n"].concat()))).map_err(|e| format!("{path}: {e}"))
             }
             Value::Obj(_) => {
                 self.gap("note: output to a mob or client dropped (no clients are connected)");
@@ -1456,10 +1474,16 @@ impl Host for World {
                 let items = self.sight_list(kind, args);
                 Ok(Value::List(self.lists.alloc_items(items)))
             }
-            "Block" => {
-                // `block(x1, y1, z1, x2, y2, z2)` (the six-number form, clamped to the map) or `block(A, B)` of two turfs.
+            "Block" | "BlockCoordinates" => {
+                // `block(x1, y1, z1, x2, y2, z2)` (the six-number form, clamped to the map; a missing x2/y2/z2 is x1/y1/z1: host
+                // corpus `block_coordinates_defaults`) or `block(A, B)` of two turfs.
                 let corners = if args.len() == 6 {
-                    let c: Vec<i32> = args.iter().map(|v| v.as_num().unwrap_or(0.0) as i32).collect();
+                    let c: Vec<i32> = (0..6)
+                        .map(|i| match &args[i] {
+                            Value::Null if i >= 3 => args[i - 3].as_num().unwrap_or(0.0) as i32,
+                            v => v.as_num().unwrap_or(0.0) as i32,
+                        })
+                        .collect();
                     let [dx, dy, dz] = self.dims.map(i32::from);
                     let cl = |v: i32, hi: i32| v.clamp(1, hi.max(1)) as u16;
                     Some(([cl(c[0], dx), cl(c[1], dy), cl(c[2], dz)], [cl(c[3], dx), cl(c[4], dy), cl(c[5], dz)]))
@@ -1639,7 +1663,7 @@ impl Host for World {
             },
             "File2Text" => match a0.and_then(|v| self.path_of(v)) {
                 Some(p) => match std::fs::read(&*String::from_utf8_lossy(&p)) {
-                    Ok(b) => Ok(Value::Str(Arc::from(b.as_slice()))),
+                    Ok(b) => Ok(Value::Str(Arc::from(text_file_read(b).as_slice()))),
                     Err(_) => Ok(Value::Null),
                 },
                 _ => Ok(Value::Null),
@@ -1654,6 +1678,7 @@ impl Host for World {
                     };
                     // Each call ends its text with a newline (host corpus `text2file_newline`: "ab" then "cd" read back "ab\ncd\n").
                     text.push(b'\n');
+                    let text = text_file_write(&text);
                     let path = String::from_utf8_lossy(&p).into_owned();
                     // Append handles stay open (opening a file per call cost about 4 ms on Windows: 13,560 error-log lines took 56 s).
                     // Writes go straight to the OS (no buffer), so a later file2text() of the same path sees them.
@@ -2043,4 +2068,29 @@ impl World {
         }
         Ok(())
     }
+}
+
+/// The bytes `text2file()` and `file << x` write for a text: on Windows each newline is written as CR LF, as DreamDaemon does
+/// (host corpus `file_line_ends`: "a\nb" is 6 bytes on disk with the line's own newline).
+fn text_file_write(text: &[u8]) -> Vec<u8> {
+    if !cfg!(windows) {
+        return text.to_vec();
+    }
+    let mut out = Vec::with_capacity(text.len() + 8);
+    for &b in text {
+        if b == b'\n' {
+            out.push(b'\r');
+        }
+        out.push(b);
+    }
+    out
+}
+
+/// The text `file2text()` reads: on Windows DreamDaemon drops every carriage return (host corpus `file_line_ends`: a written
+/// "p\r\nq" reads back "p\nq\n").
+fn text_file_read(bytes: Vec<u8>) -> Vec<u8> {
+    if !cfg!(windows) || !bytes.contains(&b'\r') {
+        return bytes;
+    }
+    bytes.into_iter().filter(|&b| b != b'\r').collect()
 }

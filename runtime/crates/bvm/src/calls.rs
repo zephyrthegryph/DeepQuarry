@@ -374,10 +374,17 @@ impl Vm {
         };
         let tid = match &ty {
             Value::Type { ty, .. } => *ty,
+            // `new /list(a, b, ...)`: a list of a items, each a new list of b items, and so on; the last size's items are null
+            // (a trailing 0 makes them empty lists: rogueminer's `new/list(w, w, 0)`; host corpus `new_list_zero_dimension`).
             Value::Prim(40) => {
-                let n = args.pos.first().and_then(|v| v.as_num()).unwrap_or(0.0).max(0.0) as usize;
-                let id = host.lists().alloc_items(vec![Value::Null; n]);
-                fib.stack.push(Value::List(id));
+                let sizes: Vec<usize> = args.pos.iter().map(|v| v.as_num().unwrap_or(0.0).max(0.0) as usize).collect();
+                fn build<H: Host>(host: &mut H, sizes: &[usize]) -> Value {
+                    let n = sizes.first().copied().unwrap_or(0);
+                    let items: Vec<Value> = if sizes.len() > 1 { (0..n).map(|_| build(host, &sizes[1..])).collect() } else { vec![Value::Null; n] };
+                    Value::List(host.lists().alloc_items(items))
+                }
+                let v = build(host, &sizes);
+                fib.stack.push(v);
                 return Ok(());
             }
             Value::Prim(p) => {

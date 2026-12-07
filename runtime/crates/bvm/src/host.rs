@@ -165,6 +165,13 @@ pub trait Host {
         None
     }
 
+    /// `length(F)` of a file value or a resource: its size in bytes (null for a file that does not exist). `None`: not a file
+    /// (length 0).
+    fn file_length(&mut self, v: &Value) -> Option<Value> {
+        let _ = v;
+        None
+    }
+
     /// `target << value`. `text` is the display text of `value`.
     fn output(&mut self, target: &Value, value: &Value, text: &[u8]) -> HostResult<()>;
 
@@ -218,6 +225,13 @@ pub trait Host {
     fn operator(&mut self, op: u32, a: &Value, b: &Value) -> HostResult<Value> {
         let _ = (op, a, b);
         Err("host: operator on objects is not supported".into())
+    }
+
+    /// `a op= b` with an object `a` and no `operator op=` overload: `Some` when the host changes `a` in place (`icon += rgb`
+    /// blends the left icon itself; host corpus `icon_arithmetic`) and gives the value to store. `None`: `a = a op b`.
+    fn operator_assign(&mut self, op: u32, a: &Value, b: &Value) -> Option<HostResult<Value>> {
+        let _ = (op, a, b);
+        None
     }
 
     /// The elements `for(x in container)` visits when `container` is not a list

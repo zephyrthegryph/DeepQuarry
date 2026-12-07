@@ -568,6 +568,9 @@ impl Vm {
             0x6d => match &a[0] {
                 Value::Str(s) => n(s.len() as f32),
                 Value::List(l) => n(host.lists().get(*l).map(|x| x.len()).unwrap_or(0) as f32),
+                // `length(file(path))` is the file's size (test `template_bounds_from_build_match_parse`; host corpus
+                // `file_length`).
+                v @ (Value::Obj(_) | Value::Res(_)) => host.file_length(v).unwrap_or(Value::Num(0.0)),
                 _ => n(0.0),
             },
             0x14e => match &a[0] {

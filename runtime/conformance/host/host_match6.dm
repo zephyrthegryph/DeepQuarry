@@ -285,3 +285,72 @@
 /proc/snip_ispath_kinds()
     world.log << "[ispath(/proc/match6_at)] [ispath(/obj/match6_caller/proc/match6_whisper)] [ispath(/obj)] [ispath(/obj/match6_thing)] [ispath("/obj")] [ispath(null)] [ispath(5)]"
     world.log << "[ispath(/proc/match6_at, /datum)] [ispath(/obj/match6_thing, /obj)] [ispath(/obj, /obj/match6_thing)] [ispath(/list)] [ispath(/datum)]"
+
+// icon + colour, icon - colour, icon * colour: a new icon blended; `+=` stores the new one.
+/proc/snip_icon_arithmetic()
+    var/icon/I = icon('conf_icon.dmi', "a")
+    I.DrawBox("#10203080", 1, 1, 8, 8)
+    var/icon/J = I + "#010203"
+    world.log << "[J == I] [J.GetPixel(1, 1)] [I.GetPixel(1, 1)] [istype(J, /icon)]"
+    var/icon/K = I
+    I += "#100000"
+    world.log << "[K == I] [I.GetPixel(1, 1)] [K.GetPixel(1, 1)]"
+    I -= "#000010"
+    world.log << "[I.GetPixel(1, 1)]"
+    I *= "#808080"
+    world.log << "[I.GetPixel(1, 1)]"
+
+// block() with numbers: a missing x2/y2/z2 defaults; out-of-map corners.
+/proc/snip_block_coordinates_defaults()
+    var/x2 = 2
+    world.log << "[length(block(1, 1, 1, x2, 2))] [length(block(2, 2, 1))] [length(block(1, 1, 1, 3))] [length(block(1, 1, 1, 3, 3, 1))] [length(block(0, 0, 1, 100, 2, 1))]"
+
+// length() of a file() value and of a compiled resource is its size in bytes; of a missing file 0.
+/proc/snip_file_length()
+    fdel("data/match6_len.txt")
+    text2file("abcdef", "data/match6_len.txt")
+    world.log << "[length(file("data/match6_len.txt"))] [length(file("data/match6_missing.txt"))] [length('conf_icon.dmi') > 0]"
+    fdel("data/match6_len.txt")
+
+/obj/match6_caller/proc/match6_args(message, blind, range = 7, chat_type)
+    return "[message]|[blind]|[range]|[chat_type]"
+
+// Named arguments through `?.` and through arglist(): a text item with no association is positional.
+/proc/snip_named_args_null_conditional()
+    var/obj/match6_caller/C = new
+    world.log << C?.match6_args("hi there", chat_type = 3)
+    world.log << C.match6_args("hi there", chat_type = 3)
+    world.log << call(C, "match6_args")(arglist(list("hi there", "chat_type" = 4)))
+    world.log << call(C, "match6_args")(arglist(list("hi there", "range" = null)))
+    try
+        world.log << call(C, "match6_args")(arglist(list("hi there", "bogus" = 1)))
+    catch(var/exception/e)
+        world.log << "err [e.name]"
+    del(C)
+
+// new /list(a, b, 0): nested lists down to empty lists at the last level (rogueminer's asteroid map).
+/proc/snip_new_list_zero_dimension()
+    var/list/L = new/list(2, 3, 0)
+    world.log << "[length(L)] [length(L[1])] [islist(L[1][2])] [length(L[1][2])] [L[1][2] == L[2][2]]"
+    var/list/M = new/list(2, 0)
+    world.log << "[length(M)] [islist(M[1])] [length(M[1])]"
+    var/list/N = new/list(0, 3)
+    world.log << "[length(N)]"
+    var/list/P = new/list(2, 2)
+    world.log << "[length(P)] [islist(P[1])] [isnull(P[1][1])]"
+
+// The bytes text2file() and `file << x` write (line ends), and what file2text() reads back.
+/proc/snip_file_line_ends()
+    fdel("data/match6_le.txt")
+    text2file("a[ascii2text(10)]b", "data/match6_le.txt")
+    var/t = file2text("data/match6_le.txt")
+    world.log << "t2f [length(file("data/match6_le.txt"))] read [length(t)] cr [findtext(t, ascii2text(13))]"
+    fdel("data/match6_le.txt")
+    file("data/match6_le.txt") << "xy"
+    t = file2text("data/match6_le.txt")
+    world.log << "out [length(file("data/match6_le.txt"))] read [length(t)] cr [findtext(t, ascii2text(13))]"
+    fdel("data/match6_le.txt")
+    text2file("p[ascii2text(13)][ascii2text(10)]q", "data/match6_le.txt")
+    t = file2text("data/match6_le.txt")
+    world.log << "crlf [length(file("data/match6_le.txt"))] read [length(t)] cr [findtext(t, ascii2text(13))]"
+    fdel("data/match6_le.txt")
