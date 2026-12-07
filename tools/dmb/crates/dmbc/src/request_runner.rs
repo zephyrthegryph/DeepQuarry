@@ -854,10 +854,11 @@ fn run_build_attempt(
         }
         dm_profile::request_mark("frontend.source_checks");
         // Source inputs the retained output is compared with (`dmbc::retained_output`): the
-        // program text outside bodies, positions and per-body digests of this frontend.
+        // program text outside bodies, positions and per-body digests of this frontend. Only the patchers read them (and the
+        // patch base built from them at publication), so with the patchers off none is captured.
         let patch_shape = generation
             .as_ref()
-            .filter(|_| !verification_capture)
+            .filter(|_| !verification_capture && dmbc::retained_output::patchers_enabled())
             .map(|_| Arc::new(dmbc::retained_output::SourceShape::capture(&frontend, executor)));
         dm_profile::request_mark("patch.source_shape");
         let mut frontend_report = runner_report::FrontendReport::capture(&frontend);
