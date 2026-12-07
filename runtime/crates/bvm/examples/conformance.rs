@@ -1,4 +1,4 @@
-//! `conformance build <out-dir>` | `run-bvm <conf.dmb> <out.txt>` | `diff <golden.txt> <ours.txt>`
+//! `conformance build <out-dir> [corpus]` (corpus: `snippets`, the default, or `host`) | `run-bvm <conf.dmb> <out.txt>` | `diff <golden.txt> <ours.txt>`
 use rustydream_bvm::conformance as c;
 use std::path::Path;
 
@@ -6,7 +6,8 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     match a.first().map(String::as_str) {
         Some("build") => {
-            let dmb = c::build(&c::conformance_dir().join("snippets"), Path::new(&a[1])).unwrap_or_else(|e| panic!("{e}"));
+            let corpus = a.get(2).map_or("snippets", String::as_str);
+            let dmb = c::build(&c::conformance_dir().join(corpus), Path::new(&a[1])).unwrap_or_else(|e| panic!("{e}"));
             println!("{}", dmb.display());
         }
         Some("run-bvm") => {

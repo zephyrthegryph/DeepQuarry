@@ -4,7 +4,7 @@ Generated from `runtime/crates/bvm/src/ops.rs` (`UPDATE_DOCS=1 cargo test -p rus
 
 Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends set the test flag, `Jz`/`Jnz` read it. A variable operand (`v`) may chain through the receiver Cache register (`SetCache`). Class: core = the interpreter implements it itself, host = needs the world through `Host`.
 
-376 opcodes: 289 verified, 61 inferred, 26 unused.
+376 opcodes: 291 verified, 59 inferred, 26 unused.
 
 | opcode | name | operands | pops | pushes | flow | status | class | behaviour |
 |---|---|---|---|---|---|---|---|---|
@@ -251,7 +251,7 @@ Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends 
 | 0x103 | Eval | `-` | 1 | 1 | fall | verified | host | Eval: pops text, evaluates it as DM script (host). |
 | 0x104 | DmsPrepare | `-` | see note | see note | fall | unused | host | DmsPrepare: not emitted. |
 | 0x105 | IconDrawBox | `v` | 5 | 0 | fall | inferred | host | IconDrawBox: library code. |
-| 0x106 | IconInsert | `uv` | 6 | 0 | fall | inferred | host | IconInsert: library code. |
+| 0x106 | IconInsert | `uv` | op0 | 1 | fall | verified | host | IconInsert: /icon/proc/Insert pushes src.icon and its 6 arguments (operand0 = 7), then pops the pushed result; the variable operand is src.icon. |
 | 0x107 | UrlEncode | `-` | 2 | 1 | fall | verified | core | UrlEncode: stack [text, format]. |
 | 0x108 | UrlDecode | `-` | 1 | 1 | fall | verified | core | UrlDecode. |
 | 0x109 | Md5 | `-` | 1 | 1 | fall | verified | core | Md5. |
@@ -266,7 +266,7 @@ Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends 
 | 0x112 | IconCrop | `v` | 4 | 0 | fall | inferred | host | IconCrop. |
 | 0x113 | Rgba | `-` | 4 | 1 | fall | inferred | core | Rgba: rgb(r,g,b,a) four-component form. |
 | 0x114 | IconStatesMode | `-` | 2 | 1 | fall | verified | host | IconStatesMode. |
-| 0x115 | IconGetPixel | `u` | 6 | 1 | fall | inferred | host | IconGetPixel: six values, operand0 = 7 (the icon receiver is implicit); pushes the colour. |
+| 0x115 | IconGetPixel | `u` | op0 | 1 | fall | verified | host | IconGetPixel: /icon/proc/GetPixel pushes src.icon and its 6 arguments (operand0 = 7); pushes the colour. |
 | 0x116 | CallLib | `u` | op0+2 | 1 | fall | inferred | host | CallLib: stack [library, function, args...]; operand0 = arg count. Shape read from game code (rust-g calls), not run against BYOND. |
 | 0x117 | CallLibArgList | `-` | 3 | 1 | fall | inferred | host | CallLibArgList: stack [library, function, arglist]. |
 | 0x118 | WinExists | `-` | 2 | 1 | fall | verified | host | WinExists. |

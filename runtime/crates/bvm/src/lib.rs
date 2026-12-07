@@ -7,7 +7,7 @@
 pub mod conformance;
 pub mod ops;
 
-mod arith;
+pub mod arith;
 mod calls;
 mod codec;
 mod coverage;

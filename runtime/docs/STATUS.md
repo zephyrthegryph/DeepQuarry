@@ -373,3 +373,59 @@ Space area from about 282 K toward their 2.7 K vacuum by 42 K (DreamDaemon's run
 293.15 K seed during boot, so the heat field couples a floor to vacuum air (or to space) that DreamDaemon's does not; next is what the
 Verdigris heat core is handed for those cells (`vg_heat_set_turf`, the gas cell of an `AIRLESS_ATMOS` turf).
 
+
+## 2026-12-07 Runtime census and host gaps (feat/runtime-boot-4, brief runtime_boot_4)
+
+Reproduce (worktree root; the image is made from this worktree's test `.dmb`, built at 8d36d2b3ef, the commit of the DreamDaemon runs):
+`cd runtime && CARGO_TARGET_DIR=$PWD/target-lane cargo build --profile lane -p rustydream-bworld --example explore --example mkimg`, then
+`BWORLD_RSC=$PWD/fluffstation.test.rsc runtime/target-lane/lane/examples/mkimg.exe fluffstation.test.dmb data/runtime-boot/game.img` and
+`BVM_ERR_TRACE=1 BVM_PROFILE=1 BWORLD_MAX_TICK=6000 BWORLD_RSC=$PWD/fluffstation.test.rsc BWORLD_TIMEOUT=540 BWORLD_PARAMS="test-focus=data/runtime-boot/focus.txt&unit-tests-file=data/lane4/r.json&staleness=bounded" runtime/target-lane/lane/examples/explore.exe data/runtime-boot/game.img > r.out 2> r.log`
+(`focus.txt` holds `/datum/unit_test/rights2text`).
+
+**Runtime census (step 1).** Every boot prints `[census]` tables at its end (`bworld/src/census.rs`): runtime errors grouped by (opcode at the
+failing pc, message with paths, quoted text and numbers folded), with count, how many a `try` caught, sites and the largest sample with its
+frame. Two tables: "before the first test" (the errors when `BVM_CENSUS_AT`, default `/proc/unit_test_boot_gate`, is first called) and "whole
+run".
+
+| Run | Pre-test errors | Whole run | Groups (whole) |
+|---|---:|---:|---:|
+| run25 (lane 3, before) | not cut | about 23,400 (REF of a resource 8310, IconBlend 8030, IconInsert 2205, `object.density()` 3297, MatrixNew 960, ...) | 40+ |
+| r1 (resource refs, vars builtins, matrix, initial(), text+null) | not cut | 8,012 | 33 |
+| r2 (icon pixels, `/icon` datum receivers) | 935 (929 caught by a `try`) | 940 | 31 |
+
+**Fixes, each with a host-corpus snippet and its DreamDaemon golden (`runtime/conformance/host/host_census.dm`, `host_golden.txt`):**
+- `ref()` of a compiled resource is `[0x...]` (was an error: 8310); `ref(null)` is `[0x0]`.
+- `D.vars` of an atom lists the builtins after the declared vars, `tag`, `type`, `parent_type`, `vars` (DreamDaemon's order): `cond in E.vars`
+  missed `density` and every builtin (the `object.density()` group, the `limits()`/`volume()` groups).
+- BYOND's builtin defaults the type record does not hold (`alpha` 255, `step_size` 32, `bound_width`/`height` 32, `maptext_width`/`height`
+  32, ...; `names::BUILTIN_DEFAULTS`); the class record's maptext geometry is `[width, height, x, y]` with 0 meaning inherited (it was read
+  as `[x, y, width, height]`). `transform` reads as the identity matrix, `verbs` as an empty list, `locs` as the turf.
+- `matrix()` operation forms and `*`/`+`/`-` on matrices (`bworld/src/matrix.rs`: Scale, Translate, Turn, Multiply, Invert, Add, Subtract,
+  with MODIFY; Interpolate still raises).
+- `initial(D.vars[name])` reads the declared default of the var the bound list names (it read the current value: every `datum_signature`
+  saw no change); `initial(D.vars["type"])` is the type; `initial()` of a text path is null.
+- `"text" + null` is the text.
+- Icon pixels (`bworld/src/icons.rs`): frames decoded from the DMI sheet on the first pixel operation (one decode per PNG); `Blend` with an
+  icon (state, dir and frame matched; x, y offset) or a colour (add, subtract, multiply, overlay, underlay; AND/OR raise), `Insert` (a whole
+  state, or one dir/frame of it), `GetPixel` (`#rrggbb`, `#rrggbbaa` when not opaque), `icon_states()` of a file. The `/icon` procs pass
+  `src.icon`: `IconInsert` and `IconGetPixel` pop operand0 values (the icon first) and push one; the ops table was off by one.
+- `global.vars["missing"]` raises "Global var x does not exist."; `pick(x)` of one non-list value returns it.
+
+Host corpus: the parked snippets (`host_values`, `vars3`, `ops3`, `rng2`) moved to `runtime/conformance/host` with a map and a DMI;
+`bash runtime/tools/conformance_golden.sh --host` writes `host_golden.txt` (DreamDaemon 516.1687, headless); `cargo test -p
+rustydream-bworld --test host_conformance` runs the corpus on bworld: 113 snippets, 102 equal, 11 listed in `host_known_differences.md`.
+
+Boot (r3, no trace): Static entries 5.36 s (run25 9.04), Atoms 28.11 s (34.52), initializations complete 44.3 s (63.6), suite starting 50.9 s
+(77.1); DreamDaemon 2.84 / 19.78 / 33.1 s.
+
+**Floor heat (step 4), not solved.** `BWORLD_HEAT_TRACE=x,y,z` prints every change of one turf's solid temperature with the bind and its DM
+caller, and once a report of the turf and its neighbours as the heat core reads them (`BWORLD_HEAT_TRACE_ROW=n` adds n cells each way);
+`BWORLD_EXT_TRACE=<a|b>` prints every call of matching Verdigris binds with their arguments. For (49,18,1), an airless floor in z1's Space area:
+- no DM code writes it: it changes only inside world steps (`vg_frame`, `vg_world_run_steps`), about 2.1-2.35 K per step from the 293.15 K seed;
+- what the core holds is as DreamDaemon's should be: capacity 80000, conductivity 0.04, emissivity 0.9, air a vacuum (0 mol, heat capacity 0);
+  neighbours airless floors, space (reservoir, 2.7 K) a few cells away, reinforced walls with conductivity 0; no heat-network edge on its
+  solid or air; z links all 0 (no vertical neighbour); the grid is 100x100x3 (z capacity 256), cell ids `(x-1) + (y-1)*maxx + (z-1)*maxx*maxy`;
+  the step is the core's default 0.5 s (no `vg_world_set_dt` call);
+- the drop is uniform per 8-cell chunk (x 40-48 at 286.26 K, x 49-56 at 288.45-288.54 K after two steps, across walls that conduct nothing),
+  which conduction between equal neighbours cannot produce: the core computes something per chunk that it does not on DreamDaemon. Next: step
+  the core once by hand on this map in a Verdigris test (`configure_for_test`) with these cells, and compare with the same step in the DLL.

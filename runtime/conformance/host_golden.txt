@@ -1,0 +1,346 @@
+# byond 516.1687
+=== census_atom_builtin_defaults
+255 1 0 0 0 0 0 0 0 1 0 3 1 1
+=== end
+=== census_atom_builtin_defaults2
+1 32 32 0 32 0 32 32 1 1 0
+=== end
+=== census_atom_transform_default
+1 1 0 0 0 1 0
+=== end
+=== census_atom_verbs_list
+1 0
+=== end
+=== census_icon_blend_color
+#ffff00
+=== end
+=== census_icon_blend_keeps_size
+8 8 #7f0080
+=== end
+=== census_icon_blend_multiply
+#800000
+=== end
+=== census_icon_getpixel
+#0000ff80 #0000ff80
+=== end
+=== census_icon_insert_state
+2 x y 0
+=== end
+=== census_icon_new_size
+8 8 1
+=== end
+=== census_icon_states
+2 a b
+=== end
+=== census_initial_of_text_path
+ 
+=== end
+=== census_initial_of_text_path_bad
+1
+=== end
+=== census_initial_of_typed
+#ff0000 probe
+=== end
+=== census_initial_of_vars_atom_builtin
+#ff0000 probe 255
+=== end
+=== census_initial_of_vars_entry
+1 a 1 0 /datum/census_sig
+=== end
+=== census_matrix_chain
+1 1 0.5 1 1.5
+=== end
+=== census_matrix_multiply
+2 4 7 8 10 11 1
+=== end
+=== census_matrix_scale
+2 0 0 0 3 0
+=== end
+=== census_matrix_translate
+1 0 4 0 1 -2
+=== end
+=== census_matrix_turn
+0 1 0 -1 0 0
+=== end
+=== census_movable_locs
+1 1 1
+=== end
+=== census_ref_resource
+1 [0x 1 1
+=== end
+=== census_text_plus_null
+exposed|exposed
+exposed
+=== end
+=== census_vars_builtins_atom
+1 1 1 1 1 1 1
+=== end
+=== census_vars_builtins_datum
+tag,type,parent_type,vars,
+=== end
+=== isfile_file_value
+1 0 0 0
+=== end
+=== list_index_null_reads_null
+1 2
+=== end
+=== new_places_before_new
+1 1 1
+=== end
+=== new_turf_replaces_in_place
+1 /turf/snip_replacement 2,1,1 1 1
+=== end
+=== op_browse_opt
+done
+=== end
+=== op_browse_rsc_world
+done
+=== end
+=== op_browse_world
+done
+=== end
+=== op_callext_arglist
+!! The specified procedure could not be found.
+=== end
+=== op_callext_missing
+!! The specified procedure could not be found.
+=== end
+=== op_callext_noargs
+!! The specified procedure could not be found.
+=== end
+=== op_calllib_arglist
+!! library call must use a constant library name or call_ext()
+=== end
+=== op_calllib_missing
+!! library call must use a constant library name or call_ext()
+=== end
+=== op_calllib_noargs
+!! library call must use a constant library name or call_ext()
+=== end
+=== op_image_args
+st 3 2
+=== end
+=== op_image_one_arg
+1
+=== end
+=== op_image_two_arg
+1 1
+=== end
+=== op_pickprob_neg
+xxxxxxxx
+=== end
+=== op_pickprob_three
+zxzyzyzzyyxzyzyy
+=== end
+=== op_pickprob_vars
+xxyyxxyyxxxxyxxx
+=== end
+=== op_pickprob_zero
+!! At least one element must have non-zero probability
+=== end
+=== op_rgb_three
+#0a141e #ff0001
+=== end
+=== op_rgba_four
+#0a141e28 #ffffffff #00000000 #ff000180
+=== end
+=== op_savefile_dir_names
+2 a b
+=== end
+=== op_savefile_index_value
+1
+=== end
+=== op_savefile_list
+3 3
+=== end
+=== op_savefile_missing
+1
+=== end
+=== op_savefile_numkey
+z
+=== end
+=== op_savefile_overwrite
+2
+=== end
+=== op_savefile_roundtrip
+5
+=== end
+=== op_savefile_text
+hello
+=== end
+=== rng_big_range
+7631 -28 13084866 3.18972e+08
+=== end
+=== rng_distribution_unseeded
+1 1
+=== end
+=== rng_float_range
+1 0 1
+=== end
+=== rng_one_arg_values
+0 2 8 0 0
+=== end
+=== rng_pick_five
+211125452435
+=== end
+=== rng_pick_list_single
+only only
+=== end
+=== rng_pick_two
+pppppqqqpqpq
+=== end
+=== rng_pick_weighted_const
+baabbcbcbbbcbcab
+=== end
+=== rng_pick_weighted_zero
+bbbbbbbbbb
+=== end
+=== rng_prob_edges
+0101101
+=== end
+=== rng_prob_float
+110100000101
+=== end
+=== rng_rand_float_many
+0.286054 0.0289916 0.958106 0.322333 0.770313 
+=== end
+=== rng_rand_float_precise
+1.22859e+09
+=== end
+=== rng_range_unseeded
+1
+=== end
+=== rng_roll_forms
+8 0 4 4 4 1
+=== end
+=== rng_roll_zero
+0 2 0 0
+=== end
+=== rng_seed_big
+393392 892009
+=== end
+=== rng_seed_float
+1
+=== end
+=== rng_seed_neg
+97632 111607
+=== end
+=== rng_seed_ret
+1
+=== end
+=== rng_seed_text
+417023 548814
+=== end
+=== rng_seed_zero
+548814 592845
+=== end
+=== rng_sequence_long
+7b2296ba29c65b0a1492cc6f30b388b3
+=== end
+=== rng_swapped_values
+9 8 6
+=== end
+=== savefile_cd_dir
+/ 0
+1
+/base 1 k
+/ 1
+=== end
+=== typed_loop_filters_category
+0 0
+=== end
+=== vars_assoc_view
+a b
+=== end
+=== vars_global_missing
+!! Global var zz_none does not exist.
+=== end
+=== vars_global_read
+5
+=== end
+=== vars_global_write
+9
+=== end
+=== vars_icon_macro_num
+<IMG CLASS=icon SRC=[0x0]>
+=== end
+=== vars_icon_macro_obj
+<IMG CLASS=icon SRC=[ 0
+=== end
+=== vars_icon_macro_text
+<IMG CLASS=icon SRC=[0x0] ICONSTATE='abc'>
+=== end
+=== vars_in_test
+1 0
+=== end
+=== vars_independent
+2 1
+=== end
+=== vars_len_datum
+8
+=== end
+=== vars_list_object
+4
+=== end
+=== vars_list_write_through
+8
+=== end
+=== vars_names_datum
+a,b,l,ref,tag,type,parent_type,vars,
+=== end
+=== vars_names_sub
+a,b,c,l,ref,tag,type,parent_type,vars,
+=== end
+=== vars_numeric_oob
+err list index out of bounds
+=== end
+=== vars_proc_arg
+x
+=== end
+=== vars_read_all
+5 x 3 1 /datum/v3/sub
+=== end
+=== vars_ref_null
+[0x0] [0x0]
+=== end
+=== vars_ref_roundtrip
+1
+=== end
+=== vars_ref_text_datum
+[0x2 1 1
+=== end
+=== vars_ref_text_list
+[0xf 1
+=== end
+=== vars_ref_two_objects
+1 1
+=== end
+=== vars_th_big
+1000001st 111th 12th 13th 22nd
+=== end
+=== vars_th_float
+2nd -1th
+=== end
+=== vars_th_vars
+3rd 4th 100th 112th 0th
+=== end
+=== vars_world_read
+1
+=== end
+=== vars_write_list_var
+2
+=== end
+=== vars_write_new_key
+err Undefined variable /datum/v3/var/zz
+
+=== end
+=== vars_write_ref
+1
+=== end
+=== world_maxz_grows
+1 1 /turf /area
+=== end
+=== world_view_reads_radius
+2 1
+=== end
+# end

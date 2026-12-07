@@ -77,6 +77,9 @@ pub struct World {
     /// Lines written to `world.log`.
     pub log_lines: u64,
     pub echo_log: bool,
+    /// When set, every `world.log` line (and every line the default `world/Error` prints) is also kept here: the host
+    /// conformance runner reads the transcript from it.
+    pub log_capture: Option<Vec<String>>,
     pub(crate) world_vars: HashMap<StrId, Value>,
     pub(crate) texts: Vec<Option<Text>>,
     pub(crate) defaults: Vec<Option<Arc<[Value]>>>,
@@ -84,6 +87,12 @@ pub struct World {
     pub(crate) roots: Roots,
     /// `load_ext` handles: `(library, function)`; the handle value is the index plus one.
     pub(crate) ext_handles: Vec<(String, String)>,
+    /// `BWORLD_HEAT_TRACE=x,y,z`: after every verdigris call, the solid temperature of that turf is read and every change
+    /// is printed (`[heat-trace]`: world time, the bind, its DM caller, old -> new); the last value read.
+    pub(crate) heat_trace: Option<[i32; 3]>,
+    pub(crate) heat_trace_last: Option<f32>,
+    /// The neighbourhood report of the traced turf was printed (once per run).
+    pub(crate) heat_trace_reported: bool,
     /// Strings handed to verdigris binds, by id (they outlive one call).
     pub(crate) vg_strings: Vec<Text>,
     pub(crate) vg_string_ids: HashMap<Text, u32>,
@@ -99,6 +108,10 @@ pub struct World {
     pub(crate) append_files: HashMap<String, std::fs::File>,
     pub(crate) savefiles: Vec<crate::files::Savefile>,
     pub(crate) icons: Vec<crate::files::IconData>,
+    /// The full-sheet icon of each compiled resource read so far (`icon('x.dmi', ...)` filters a copy).
+    pub(crate) icon_cache: std::collections::HashMap<u32, crate::files::IconData>,
+    /// Decoded sheets by the address of their PNG bytes (shared by every icon made from one resource).
+    pub(crate) icon_sheets: std::collections::HashMap<usize, Arc<rustydream_resources::icon::IconImage>>,
     /// The program's `.rsc`, where resource bytes live; set by the boot from the input path.
     pub rsc_path: Option<std::path::PathBuf>,
     pub(crate) rsc: Option<crate::files::RscIndex>,
@@ -162,12 +175,19 @@ impl World {
             obj_gen: 0,
             log_lines: 0,
             echo_log: true,
+            log_capture: None,
             world_vars: HashMap::new(),
             texts: vec![None; nstr],
             defaults: vec![None; ntypes],
             tags: HashMap::new(),
             roots,
             ext_handles: Vec::new(),
+            heat_trace: std::env::var("BWORLD_HEAT_TRACE").ok().and_then(|s| {
+                let v: Vec<i32> = s.split(',').filter_map(|p| p.trim().parse().ok()).collect();
+                (v.len() == 3).then(|| [v[0], v[1], v[2]])
+            }),
+            heat_trace_last: None,
+            heat_trace_reported: false,
             vg_strings: Vec::new(),
             vg_string_ids: HashMap::new(),
             files: HashMap::new(),
@@ -178,6 +198,8 @@ impl World {
             turfs_replaced: 0,
             savefiles: Vec::new(),
             icons: Vec::new(),
+            icon_cache: Default::default(),
+            icon_sheets: Default::default(),
             rsc_path: None,
             rsc: None,
             image,
