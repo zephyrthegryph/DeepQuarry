@@ -98,7 +98,8 @@ pub(crate) fn reframe_procedure(
             first_local = variable_id;
         }
     }
-    let locals = unit.metadata_recipe.local_list(first_local, frame.local_names.len());
+    let local_ids: Vec<u32> = (first_local..).take(frame.local_names.len()).collect();
+    let locals = unit.metadata_recipe.local_list(&local_ids);
     let locals_id = append_list(dmb, std::sync::Arc::clone(&locals))?;
     let mut first_argument = 0;
     let mut sources = Vec::with_capacity(frame.argument_names.len());
@@ -114,7 +115,11 @@ pub(crate) fn reframe_procedure(
     }
     let arguments = unit
         .metadata_recipe
-        .argument_list(first_argument, &frame.argument_type_flags, sources);
+        .argument_list(
+            &(first_argument..).take(frame.argument_names.len()).collect::<Vec<u32>>(),
+            &frame.argument_type_flags,
+            sources,
+        );
     let arguments_id = append_list(dmb, std::sync::Arc::clone(&arguments))?;
     let record = dmb
         .procs
