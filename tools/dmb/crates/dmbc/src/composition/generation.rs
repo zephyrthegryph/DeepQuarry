@@ -14,9 +14,9 @@ pub(super) struct CertifiedGenerationInputs {
     compose: Option<super::delta::ComposeState>,
     /// The list certificate of the model before a composition from the delta edited it in place.
     previous_rows: Option<byond_dmb::dmb::EncodedListRows>,
-    /// The rows that edit changed (lists, procedures, variables): with `previous_rows` the image is encoded row by
-    /// row on the previous one (`Dmb::encode_changed_rows`), else in full.
-    changed_rows: Option<(Vec<usize>, Vec<usize>, Vec<usize>)>,
+    /// The rows that edit changed (lists, procedures, variables, string and variable tails): with `previous_rows` the
+    /// image is encoded row by row on the previous one (`Dmb::encode_changed_rows`), else in full.
+    changed_rows: Option<byond_dmb::dmb::ChangedRows>,
 }
 impl CertifiedGenerationInputs {
     pub(super) fn with_compose_state(mut self, state: super::delta::ComposeState) -> Self {
@@ -27,8 +27,8 @@ impl CertifiedGenerationInputs {
         self.previous_rows = rows;
         self
     }
-    pub(super) fn with_changed_rows(mut self, lists: Vec<usize>, procs: Vec<usize>, variables: Vec<usize>) -> Self {
-        self.changed_rows = Some((lists, procs, variables));
+    pub(super) fn with_changed_rows(mut self, changed: byond_dmb::dmb::ChangedRows) -> Self {
+        self.changed_rows = Some(changed);
         self
     }
     pub(super) fn with_string_seed(mut self, seed: Option<strings::StringSeed>) -> Self {
@@ -228,15 +228,24 @@ impl RetainedGeneration {
                 .and_then(|previous| previous.inputs.model.lists.encoded_rows())
                 .or_else(|| inputs.previous_rows.take());
             let by_rows = match (current.as_ref(), previous.as_ref(), inputs.changed_rows.take()) {
-                (None, Some(base), Some((lists, procs, variables))) => {
+                (None, Some(base), Some(changed)) => {
                     let _timer = dm_profile::detail_timer("compose.encode_rows");
-                    match inputs.model.encode_changed_rows(base, &lists, &procs, &variables) {
+                    match inputs.model.encode_changed_rows(base, &changed) {
                         Ok(encoded) => {
+                            let tails = changed
+                                .strings
+                                .as_ref()
+                                .map_or(String::new(), |(keep, old)| {
+                                    format!(", string tail from row {keep} ({} old rows)", old.len())
+                                })
+                                + &changed.variable_tail.map_or(String::new(), |(keep, old)| {
+                                    format!(", variable tail from row {keep} ({old} rows before)")
+                                });
                             crate::daemon_eprintln!(
-                                "native compose: encoded by rows ({} lists, {} procedures, {} variables)",
-                                lists.len(),
-                                procs.len(),
-                                variables.len()
+                                "native compose: encoded by rows ({} lists, {} procedures, {} variables{tails})",
+                                changed.lists.len(),
+                                changed.procs.len(),
+                                changed.variables.len()
                             );
                             Some(encoded)
                         }

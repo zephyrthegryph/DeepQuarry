@@ -2717,3 +2717,79 @@ Next step, in this order:
    non-`Type` key by rewriting its referrers (`LinkDelta::invalidates`); keep `Type` moves full. `base/globals` and
    `base/nontext` dirty: compare their outputs (globals table rows, non-text identity) instead of declining. Prove with
    `DMB_COMPOSE_VERIFY=1` on all 16 `ORDER` shapes and production's four, as for steps 1-2.
+
+## 16. Where lane 14 stopped (lane `tools/dmb-incremental-core-14`, 2026-12-07)
+
+### Landed
+
+1. **Tails encoded by rows** (part 1a). When only the string table's or the variable table's tail changed, the image
+   is spliced: `ChangedRows { strings: Some((keep, tail)), variable_tail: Some((keep, old_len)) }`
+   (`byond_dmb::dmb`), `string_tail_head` (`dmb_write.rs`) writes the new total-bytes field, count, ciphered tail and
+   CRC, and `splice_rows` shifts every list range by the head's change in length; `overwrite_rows` splices the variable
+   tail and count. The string index is kept across requests (`StringSeed::extend`: the base buckets below `keep`, the
+   new tail indexed). Verify: 12 requests (body, addstr, dropstr, header, three each) by delta, encoded by rows, image
+   equal to the full composition, string index equal to the built one; dmb-equiv against cold after header#3:
+   equivalent (the known `var_name_strings` ordering only). Compose medians of 5 (wall s, lane 13 in brackets): addstr
+   0.55 (0.74), dropstr 0.49 (0.66), header 0.44 (0.59), body 0.42.
+2. **Unit proofs carried by answer generation.** `UnitReads.held` stores `xxh3(id, Answers::generation)` once a unit
+   is proven; while the generation holds, `proven_unchanged` carries the unit instead of visiting its leaves (120,722
+   units, 1.28M leaf visits). `DMB_UNITS_VERIFY=1` re-checks carried units and clears every held key on a mismatch.
+   The unit census (answer diff, distinct-leaf set) is skipped when every unit was carried. Verify: 13 requests
+   carried all units, 0 mismatches.
+3. **Link inventory class rows retained by input identity** (`class_inventory::ClassRows`, held by
+   `RequiredTypeArtifacts.class_rows`): reused while the input Arcs and the order/touch/fixed copies are the same.
+   `DMB_CLASS_INVENTORY_VERIFY=1`: 14 retained, 14 equal. Required stage 0.24 s to 0.05 s.
+4. **Initializer plan only when that stage runs.** A reused initializer stage reads only the capture's symbol table;
+   the deferred `StartupFacts` plan (finish_draft, 0.16 s) is no longer completed per request.
+   `DMB_STARTUP_PLAN_VERIFY=1` checks that the plan's table is the capture's when the stage runs.
+
+Verify run (one session: warm, newtype, addvar, rmvar, edit#1-10, body, addstr, dropstr, header, body#2, all verify
+flags on, patchers off): 0 unit mismatches, class rows equal 14/14, 0 compose mismatches; dmb-equiv against a cold
+compile after body#2: equivalent.
+
+### Body edit, medians of 5 (wall s / CPU s, `medians.py --parts`)
+
+| run | wall | CPU | admission | inputs | frontend | resources | patch | startup | abi | init | lowering | required | link | compose | publish | final |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| after 1a (architectural) | 9.27 | 14.28 | 0.90 | 1.15 | 0.52 | 0.81 | 0.10 | 0.46 | 0.84 | 0.50 | 0.98 | 0.24 | 0.54 | 0.39 | 1.77 | 0.13 |
+| lane end (architectural) | 8.67 | 12.72 | 0.99 | 1.16 | 0.54 | 0.91 | 0.11 | 0.52 | 0.90 | 0.32 | 0.88 | 0.05 | 0.61 | 0.37 | 1.11 | 0.12 |
+| patch path (patchers on) | 5.78 | 7.58 | - | 1.28 | 0.58 | 0.86 | 0.20 | 0.44 | 0.82 | - | - | - | - | 0.17 | 0.79 | 0.14 |
+
+The target (architectural faster than the patch path) is **not met**: 8.67 s against 5.78 s. No patcher shape is yet
+slower than or equal to the architectural path. The machine was shared during these runs; single stages move by
+0.1-0.3 s between runs (publish especially).
+
+### Where the design was wrong against the code
+
+- inputs, frontend, resources, startup and ABI are shared by both paths; they are not the architectural path's
+  excess. The excess is init + lowering + required + link + compose + the larger publish + "admission".
+- "admission" on the architectural path (0.6-1.0 s) is `spill_patch_base_after_whole_compile`: patcher-only state
+  written after every whole compile. While the patchers stay it costs the architectural path every request; when
+  they go it goes with them (it is not a stage to make incremental).
+- publish: the bench worktree has no `.dmb-link-outputs` marker, so install is a 115 MB copy. An in-place delta
+  write of the store is unsafe (store files are sealed and hard-linked into compile roots and running worlds), so one
+  115 MB store write per edit remains on either path.
+- inputs (0.31 s of preparation at 8453/8454 hits) already trust the watcher; the cost is per-file overhead
+  (`merge_snapshot` shared lock and the loop), shared with the patch path.
+- source_strings in the init interval (0.18 s) is not simply memoizable: its positions shift with any edit above.
+
+### What still recomputes on a body edit
+
+- lowering (0.88 s): `candidate_roster` about 0.43, the admission loop 0.32, `retain_current` 0.13: every unit is
+  walked even though all but one are carried.
+- link (0.61 s): setup 0.13 (BTreeSets over all types and units), `replay_contributions` 0.17, initializers 0.07,
+  classify 0.10, `table_assignment` 0.13.
+- compose seal (capture + seal) about 0.25 of compose's 0.37.
+
+### Not done
+
+Part 1b (classes by delta: class set with undo, children by comparison, 16 shapes plus production's 4) was not
+started; the body target took the lane. newtype, addvar and rmvar still compose in full (section 15, "Where lane 13
+stopped", step 2 stands as written).
+
+### Next step
+
+Carry the previous request's `PreparedContribution` / `CompletedInput` for units the answer generation carried,
+so lowering's candidate roster and admission loop visit only the dirty set (about 0.7 s); then give link setup,
+`replay_contributions` and `table_assignment` the dirty set (about 0.4 s). With the spill gone when the patchers go,
+that brings the architectural edit to about the patch path's wall; only then list the patcher shapes it beats.
