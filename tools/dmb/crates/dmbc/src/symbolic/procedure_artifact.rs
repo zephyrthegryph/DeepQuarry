@@ -343,10 +343,13 @@ impl Contribution {
     }
     /// This unit's link rows as a link session contributor (`dm_link::session`): the shared artifact plus the
     /// spellings and debug paths the replay adds beside it.
+    /// `declared` is the procedure's declaration provenance (`ClassProjection::procedure_declarations`; `Some(true)` with no
+    /// projection), which chooses its path string; `None` when it has none (composition fails that frame).
     pub(super) fn link_source(
         &self,
         symbols: &SymbolTable,
         spellings: &mut super::link_sources::Spellings,
+        declared: Option<bool>,
     ) -> Arc<UnitLinkSource> {
         let identity = self.artifact.identity;
         Arc::new(UnitLinkSource {
@@ -357,6 +360,8 @@ impl Contribution {
             ],
             debug: self.binding.debug.clone(),
             helpers: self.binding.helpers.clone(),
+            declared,
+            abi: self.binding.abi.clone(),
         })
     }
     /// The unit and its helpers, without replaying link rows (the link session reads those from `link_source`).
@@ -473,6 +478,25 @@ pub(crate) struct UnitLinkSource {
     spellings: [(SymbolId, Arc<[u8]>); 2],
     debug: crate::debug_sources::FrozenDebugOrigins,
     helpers: Vec<crate::debug_sources::FrozenDebugOrigins>,
+    /// The frame's path, display, description and category strings depend on these (`frame_string_demands`).
+    declared: Option<bool>,
+    abi: Option<Arc<crate::procedure_policy::PreparedAbi>>,
+}
+impl UnitLinkSource {
+    /// The strings composition asks for when it emits this unit's frame and its helpers' frames.
+    pub(crate) fn composition_strings(&self, out: &mut Vec<Arc<[u8]>>) {
+        let recipe = &self.artifact.metadata_recipe;
+        crate::composition::frame_string_demands(
+            &self.artifact.frame,
+            self.abi.as_ref().map(|abi| &abi.layout),
+            self.declared.map(|declared| recipe.path_text(declared).as_ref()),
+            recipe.display_text(),
+            out,
+        );
+        for helper in &self.artifact.helpers {
+            out.extend(helper.local_names.iter().map(|name| Arc::from(name.as_bytes())));
+        }
+    }
 }
 impl dm_link::session::ContributorSource for UnitLinkSource {
     fn rows(&self, rows: &mut LinkInventory) {
@@ -485,12 +509,21 @@ impl dm_link::session::ContributorSource for UnitLinkSource {
             super::link_sources::debug_rows(debug, rows);
             rows.append_shared(Arc::clone(&helper.inventory));
         }
+        let mut strings = Vec::new();
+        self.composition_strings(&mut strings);
+        super::link_sources::string_rows(strings, rows);
     }
     fn same_as(&self, previous: &dyn dm_link::session::ContributorSource) -> bool {
         let Some(previous) = previous.as_any().downcast_ref::<Self>() else {
             return false;
         };
         Arc::ptr_eq(&self.artifact, &previous.artifact)
+            && self.declared == previous.declared
+            && match (&self.abi, &previous.abi) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a.layout == b.layout,
+                (None, None) => true,
+                _ => false,
+            }
             && self.debug.same_paths(&previous.debug)
             && self.helpers.len() == previous.helpers.len()
             && self

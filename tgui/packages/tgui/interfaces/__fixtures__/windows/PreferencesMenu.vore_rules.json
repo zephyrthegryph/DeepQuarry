@@ -519,19 +519,6 @@
 							"value": true
 						}
 					]
-				},
-				{
-					"group": "capture",
-					"items": [
-						{
-							"type": "widget",
-							"key": "capture_crystal",
-							"label": "Use Capture Crystal",
-							"widget": "boolean",
-							"props": {},
-							"value": true
-						}
-					]
 				}
 			]
 		}

@@ -326,6 +326,20 @@ impl LinkSession {
         self.contributors.len()
     }
 
+    /// Numbered string rows no current contributor holds (refcount zero), pins excepted. Every output string is a
+    /// contributor's row, so this is empty after every request; the verify mode checks it.
+    pub fn orphan_strings(&self) -> Vec<Key> {
+        let pinned: FxHashSet<Key> = self.params.fixed_by_table[table_slot(Table::String)]
+            .iter()
+            .map(|(key, _)| *key)
+            .collect();
+        self.tables[table_slot(Table::String)]
+            .iter()
+            .filter(|(key, _)| !pinned.contains(key) && !self.refs.get(key).is_some_and(|refs| *refs > 0))
+            .map(|(key, _)| *key)
+            .collect()
+    }
+
     /// Apply the request's delta. On `Err` the session may be partly updated: the caller restores its clone.
     pub fn apply(&mut self, input: &SessionInput) -> Result<(LinkTables, Arc<LinkDelta>), Decline> {
         self.apply_mode(input, false)
@@ -834,6 +848,74 @@ impl LinkSession {
         Ok(())
     }
 
+    /// The numbering of a table that only gained keys (no removal, unchanged pins and prefix, no supplied order), when
+    /// the previous rows fit the carry rule unchanged: the fresh keys and their indexes, appended after the highest
+    /// occupied index exactly as `carry_table` + `allocate` would number them, without walking every previous row
+    /// through the key maps. `None`: the general path decides (a row under the prefix, a pin above or onto a row, a
+    /// hole, an empty or resource table).
+    fn append_fresh(
+        &self,
+        table: Table,
+        previous: &[(Key, u32)],
+        fixed: &[(Key, u32)],
+        pinned: &FxHashMap<Key, u32>,
+        prefix: Option<u32>,
+        pending: &Pending,
+    ) -> Result<Option<Vec<(Key, u32)>>, Decline> {
+        if table == Table::Resource {
+            return Ok(None);
+        }
+        let start = prefix.unwrap_or(0);
+        let mut highest_row: Option<u32> = None;
+        let mut rows = 0usize;
+        for (key, index) in previous {
+            if pinned.contains_key(key) {
+                continue;
+            }
+            if *index < start {
+                return Ok(None);
+            }
+            rows += 1;
+            highest_row = Some(highest_row.map_or(*index, |highest| highest.max(*index)));
+        }
+        let Some(highest_row) = highest_row else {
+            return Ok(None);
+        };
+        let span = (highest_row - start) as usize + 1;
+        let mut filled = vec![false; span];
+        for (key, index) in previous {
+            if !pinned.contains_key(key) {
+                filled[(index - start) as usize] = true;
+            }
+        }
+        for (_, index) in fixed {
+            if *index > highest_row || (*index >= start && filled[(*index - start) as usize]) {
+                return Ok(None);
+            }
+        }
+        for (_, index) in fixed {
+            if *index >= start {
+                filled[(*index - start) as usize] = true;
+            }
+        }
+        if filled
+            .iter()
+            .enumerate()
+            .any(|(offset, filled)| !*filled && !is_reserved_table_index(table, start + offset as u32))
+        {
+            return Ok(None);
+        }
+        debug_assert!(rows > 0);
+        let present = |key: &Key| self.refs.get(key).is_some_and(|refs| *refs > 0);
+        let keys = self.order_keys(table, pending, |key| {
+            !pinned.contains_key(key) && !self.indexes.contains_key(key) && present(key)
+        });
+        let highest = fixed.iter().map(|(_, index)| *index).chain([highest_row]).max();
+        let mut added = Vec::with_capacity(keys.len());
+        allocate(table, highest, start, keys, |key, index| added.push((key, index)))?;
+        Ok(Some(added))
+    }
+
     /// A table's keys in its fresh order, restricted by `keep`.
     fn order_keys(&self, table: Table, pending: &Pending, keep: impl Fn(&Key) -> bool) -> Vec<Key> {
         match self.params.lead_orders.get(&table) {
@@ -890,6 +972,25 @@ impl LinkSession {
         let fixed = Arc::clone(&self.params.fixed_by_table[slot]);
         let pinned: FxHashMap<Key, u32> = fixed.iter().copied().collect();
         let prefix = input.reserved_prefixes.get(&table).copied();
+        if !rebuild && !removed_here && !params_changed[slot] && !input.orders.contains_key(&table) {
+            if let Some(added) = self.append_fresh(table, &previous, &fixed, &pinned, prefix, pending)? {
+                // Every previous row keeps its index; the fresh keys follow the highest occupied index.
+                let mut assignment = Vec::with_capacity(previous.len() + added.len());
+                assignment.extend_from_slice(&previous);
+                for &(key, index) in &added {
+                    delta.added.push((key, index));
+                    self.indexes.insert(key, index);
+                    assignment.push((key, index));
+                }
+                let touched = !added.is_empty();
+                if touched {
+                    assignment.sort_unstable_by_key(|(_, index)| *index);
+                    self.tables[slot] = Arc::new(assignment);
+                }
+                delta.tables_touched[slot] = touched;
+                return Ok(());
+            }
+        }
         let present = |key: &Key| self.refs.get(key).is_some_and(|refs| *refs > 0);
         let mut assignment: Vec<(Key, u32)> = fixed.iter().copied().collect();
         if let Some(order) = input.orders.get(&table) {

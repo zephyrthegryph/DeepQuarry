@@ -1,6 +1,7 @@
 // FluffAdd — Registry of composite editor React components. Keyed by the editor's `key`
 // field on the DM side (/datum/preference_editor.key). Add new editors here as they're
-// implemented; the auto-renderer looks them up by string.
+// implemented; the auto-renderer looks them up by string. The Preferences tab's editors (vore_prefs, vore_rules) are drawn
+// by the tab's own page (prefsTab/PreferencesTab.tsx), not from here.
 //
 // The payloads are typed by the window's generated shape (ui_shape() in
 // code/content/client/preferences.dm; each editor's own shape is a UI_SCHEMA beside its
@@ -22,8 +23,6 @@ import { RobotChassisPicker } from './RobotChassisPicker';
 import { SpeciesPicker } from './SpeciesPicker';
 import { TraitPicker } from './TraitPicker';
 import { VoreBelliesEditor } from './VoreBelliesEditor';
-import { VorePrefsEditor } from './VorePrefsEditor';
-import { VoreRulesEditor } from './VoreRulesEditor';
 
 type EditorDataMap = PreferencesMenuData['editor_data'];
 type EditorStaticMap = NonNullable<PreferencesMenuData['editor_static_patch']>;
@@ -66,8 +65,6 @@ export const PREF_EDITORS: {
   species_picker: SpeciesPicker,
   trait_picker: TraitPicker,
   vore_bellies: VoreBelliesEditor,
-  vore_prefs: VorePrefsEditor,
-  vore_rules: VoreRulesEditor,
 };
 
 /// A key the server sent is a string: this is the one place it meets the per-editor payload types. An editor
