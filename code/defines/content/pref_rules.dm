@@ -100,3 +100,8 @@
 #define PRA_PUBLIC "public"
 #define PRA_PREY "prey"
 #define PRA_PRED "pred"
+
+/// How the amount of a condition is chosen: not at all, optionally (a relation can be exact or by a percent), or it is the point of the condition.
+#define PREF_AMOUNT_NONE 0
+#define PREF_AMOUNT_OPTIONAL 1
+#define PREF_AMOUNT_REQUIRED 2

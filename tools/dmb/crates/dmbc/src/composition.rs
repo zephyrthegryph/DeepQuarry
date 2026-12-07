@@ -102,10 +102,9 @@ pub(crate) fn renumber_engine_classes(
         return Ok(());
     }
     let len = tables
-        .assignments()
-        .iter()
+        .iter_assignments()
         .filter(|(key, _)| matches!(key, Key::Type(_)))
-        .map(|(_, &index)| index as usize + 1)
+        .map(|(_, index)| index as usize + 1)
         .max()
         .unwrap_or(0)
         .max(dmb.classes.len());
@@ -513,92 +512,112 @@ fn compose_records_core(
     let mut plan = procedure_plan::CompositionPlan::default();
     let mut stage_keys = BTreeSet::new();
     let mut builtin_global_vars = None;
-    for (&key, &index) in batch.tables.assignments() {
-        match key {
-            Key::String(_) if (index as usize) >= engine_strings => {
-                let bytes = batch
-                    .tables
-                    .content(key)
-                    .ok_or(CompositionError::InvalidBinding(key, index))?;
-                strings.insert(index, bytes.to_vec());
-            }
-            Key::BuiltinGlobalVars if (index as usize) >= dmb.variables.len() => {
-                builtin_global_vars = Some(index);
-            }
-            Key::Proc {
-                owner,
-                name,
-                occurrence,
-            }
-            | Key::Verb {
-                owner,
-                name,
-                occurrence,
-            } if (index as usize) >= engine_procs => {
-                let namespace = if matches!(key, Key::Verb { .. }) {
-                    Namespace::Verb
-                } else {
-                    Namespace::Proc
-                };
-                if projection.is_none()
-                    && (text(symbols, owner)? != "/"
-                        || occurrence != 0
-                        || namespace != Namespace::Proc)
-                {
-                    return Err(unsupported(
-                        "only fresh global procedures are supported by the bounded entry",
-                    ));
+    // Every binding is visited once, in no defined order (a key-ordered walk would sort every key); an invalid binding
+    // is then reported as the first one in key order, as before.
+    let mut visit = |key: Key, index: u32| -> Result<(), CompositionError> {
+            match key {
+                Key::String(_) if (index as usize) >= engine_strings => {
+                    let bytes = batch
+                        .tables
+                        .content(key)
+                        .ok_or(CompositionError::InvalidBinding(key, index))?;
+                    strings.insert(index, bytes.to_vec());
                 }
-                if admitted_plan.is_none() {
-                    plan.procedures.push((
-                        index,
-                        crate::lowering::UnitIdentity {
-                            owner,
-                            name,
-                            namespace,
-                            occurrence,
-                        },
-                    ));
+                Key::BuiltinGlobalVars if (index as usize) >= dmb.variables.len() => {
+                    builtin_global_vars = Some(index);
                 }
-            }
-            Key::Type(_)
-                if projection.is_some()
-                    && dmb
-                        .classes
-                        .get(index as usize)
-                        .is_none_or(|class| class.path_string_id() == byond_dmb::ids::NONE) => {}
-            Key::Variable { .. } | Key::ProcedureStatic(_) if projection.is_some() => {}
-            Key::ArgumentSource { .. } if (index as usize) >= engine_procs => {
-                if admitted_plan.is_none() {
-                    plan.helpers.push((index, key));
+                Key::Proc {
+                    owner,
+                    name,
+                    occurrence,
                 }
-            }
-            Key::Initializer(identity) if (index as usize) >= engine_procs => {
-                if matches!(
-                    identity,
-                    dm_link::InitializerIdentity::Map { .. }
-                        | dm_link::InitializerIdentity::Modified(_)
-                ) {
-                    if stage.is_none() {
-                        return Err(unsupported("map initializer attachment stage absent"));
+                | Key::Verb {
+                    owner,
+                    name,
+                    occurrence,
+                } if (index as usize) >= engine_procs => {
+                    let namespace = if matches!(key, Key::Verb { .. }) {
+                        Namespace::Verb
+                    } else {
+                        Namespace::Proc
+                    };
+                    if projection.is_none()
+                        && (text(symbols, owner)? != "/"
+                            || occurrence != 0
+                            || namespace != Namespace::Proc)
+                    {
+                        return Err(unsupported(
+                            "only fresh global procedures are supported by the bounded entry",
+                        ));
                     }
+                    if admitted_plan.is_none() {
+                        plan.procedures.push((
+                            index,
+                            crate::lowering::UnitIdentity {
+                                owner,
+                                name,
+                                namespace,
+                                occurrence,
+                            },
+                        ));
+                    }
+                }
+                Key::Type(_)
+                    if projection.is_some()
+                        && dmb
+                            .classes
+                            .get(index as usize)
+                            .is_none_or(|class| class.path_string_id() == byond_dmb::ids::NONE) => {}
+                Key::Variable { .. } | Key::ProcedureStatic(_) if projection.is_some() => {}
+                Key::ArgumentSource { .. } if (index as usize) >= engine_procs => {
+                    if admitted_plan.is_none() {
+                        plan.helpers.push((index, key));
+                    }
+                }
+                Key::Initializer(identity) if (index as usize) >= engine_procs => {
+                    if matches!(
+                        identity,
+                        dm_link::InitializerIdentity::Map { .. }
+                            | dm_link::InitializerIdentity::Modified(_)
+                    ) {
+                        if stage.is_none() {
+                            return Err(unsupported("map initializer attachment stage absent"));
+                        }
+                        stage_keys.insert(key);
+                    }
+                    if admitted_plan.is_none() {
+                        plan.initializers.push((index, identity));
+                    }
+                }
+                Key::Instance(_) if stage.is_some() && (index as usize) >= dmb.instances.len() => {
                     stage_keys.insert(key);
                 }
-                if admitted_plan.is_none() {
-                    plan.initializers.push((index, identity));
+                Key::MapInstance { .. } | Key::DefaultMapInstance { .. } | Key::Resource(_)
+                    if stage.is_some() =>
+                {
+                    stage_keys.insert(key);
                 }
+                _ => validate_binding(&dmb, key, index, symbols, batch.tables.content(key))?,
             }
-            Key::Instance(_) if stage.is_some() && (index as usize) >= dmb.instances.len() => {
-                stage_keys.insert(key);
-            }
-            Key::MapInstance { .. } | Key::DefaultMapInstance { .. } | Key::Resource(_)
-                if stage.is_some() =>
-            {
-                stage_keys.insert(key);
-            }
-            _ => validate_binding(&dmb, key, index, symbols, batch.tables.content(key))?,
+    
+        Ok(())
+    };
+    let mut failed = false;
+    for (key, index) in batch.tables.iter_assignments() {
+        if visit(key, index).is_err() {
+            failed = true;
+            break;
         }
     }
+    if failed {
+        for (&key, &index) in batch.tables.assignments() {
+            visit(key, index)?;
+        }
+        return Err(unsupported("a binding failed in one key order and not in another"));
+    }
+    drop(visit);
+    // The plan's rows arrive in table order, not key order; admission compares canonical plans.
+    plan.canonicalize();
     let plan = match (admitted_plan, generation) {
         (Some(plan), _) => plan,
         (None, Some(generation)) => generation.bind_assignment_plan(plan, &batch, engine_procs),

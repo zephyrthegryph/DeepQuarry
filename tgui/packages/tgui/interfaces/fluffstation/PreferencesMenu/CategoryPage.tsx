@@ -58,6 +58,7 @@ const FULL_WIDTH_EDITORS = new Set<string>([
   'flavor',
   'language',
   'vore_prefs',
+  'vore_rules',
 ]);
 
 export const CategoryPage = ({
