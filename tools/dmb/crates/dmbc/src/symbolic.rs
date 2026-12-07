@@ -462,6 +462,7 @@ fn finish_frozen_inventory(
     freeze_detail: bool,
     executor: Option<&dm_exec::BuildExecutor>,
     bindings: Option<&dm_link::RetainedBindings>,
+    strings: Option<&crate::class_projection::string_demands::CompositionStrings<'_>>,
 ) -> Result<FrozenBatch, IntegrationError> {
     let FrozenInventory {
         inventory,
@@ -547,6 +548,7 @@ fn finish_frozen_inventory(
         sources.push(dm_link::session::Contributor {
             id: dm_link::session::ContributorId::Keyed(key),
             source: Arc::new(link_sources::InitializerLinkSource {
+                local_names: unit.code.procedure.local_names.clone(),
                 owner,
                 contribution: Arc::clone(&contribution),
                 debug: debug_origins.clone(),
@@ -568,6 +570,52 @@ fn finish_frozen_inventory(
     drop(initializer_timer);
     drop(source_bindings);
     drop(spellings);
+    if let Some((projection, engine, world_name_default)) =
+        strings.and_then(|strings| strings.classes.as_ref())
+    {
+        // Composition's class, header, configuration and static strings are link rows: one contributor per class,
+        // one each for the headers, the configuration and the statics (incremental_core.md section 11, E1).
+        let _class_timer = dm_profile::detail_timer("link.class_strings");
+        let lists = crate::class_projection::string_demands::ClassStringInputs {
+            projection,
+            symbols,
+            engine: Arc::clone(engine),
+            type_order: inventory
+                .orders
+                .get(&dm_link::Table::Type)
+                .map_or(&[][..], Vec::as_slice),
+            world_name_default: world_name_default.clone(),
+        }
+        .shared_lists();
+        let list = |strings: &Arc<[Arc<[u8]>]>| -> Arc<dyn dm_link::session::ContributorSource> {
+            Arc::new(link_sources::StringListSource {
+                strings: Arc::clone(strings),
+            })
+        };
+        let mut listed = 0usize;
+        for (path, strings) in &lists.classes {
+            listed += strings.len();
+            sources.push(dm_link::session::Contributor {
+                id: dm_link::session::ContributorId::Keyed(Key::Type(*path)),
+                source: list(strings),
+            });
+        }
+        let counts = [
+            lists.headers.len(),
+            lists.configuration.len(),
+            lists.statics.len(),
+        ];
+        for (base, strings) in [(1, &lists.headers), (2, &lists.configuration), (3, &lists.statics)] {
+            sources.push(dm_link::session::Contributor {
+                id: dm_link::session::ContributorId::Base(base),
+                source: list(strings),
+            });
+        }
+        dm_profile::detail_note(format_args!(
+            "detail link.class_strings: classes={listed} headers={} configuration={} statics={}",
+            counts[0], counts[1], counts[2]
+        ));
+    }
     let tables = link_sources::link_tables(inventory, sources, &units, bindings)?;
     // Validate once and retain images certified for these exact current inputs.
     let image_profile = dm_profile::stage("linking.current_images");
@@ -772,6 +820,7 @@ mod image_pool;
 mod current_images;
 mod freezing;
 mod link_sources;
+pub(crate) use link_sources::string_rows;
 mod initializer_contribution;
 pub(crate) mod latest_image;
 mod wire_image;

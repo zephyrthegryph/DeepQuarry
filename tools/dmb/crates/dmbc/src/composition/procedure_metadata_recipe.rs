@@ -83,6 +83,18 @@ impl ProcedureMetadataRecipe {
             &self.implicit_path
         }))
     }
+    /// The path text for a declared (formal) or overriding (implicit) occurrence, without the spelling check `path` makes
+    /// (the link's string listing reads it; emission still goes through `path`).
+    pub(crate) fn path_text(&self, declared: bool) -> &Arc<str> {
+        if declared {
+            &self.formal_path
+        } else {
+            &self.implicit_path
+        }
+    }
+    pub(crate) fn display_text(&self) -> &Arc<str> {
+        &self.display
+    }
     pub(crate) fn display(&self, symbols: &SymbolTable) -> Result<Arc<str>, CompositionError> {
         text(symbols, self.identity.name)?;
         Ok(Arc::clone(&self.display))

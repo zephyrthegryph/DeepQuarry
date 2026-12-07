@@ -1960,3 +1960,31 @@ top-level `detail compose.*` timers, after s = `cold.linked` -> `daemon.build_re
 `equiv.sh` (`dmb-equiv --all --ignore-debug --ignore-order`) and `prod.sh` (the production dme). Shape order: warm, noop,
 newtype, addvar, rmvar (removes a var the type had from the start, so the state is not newtype's again), body, addstr,
 dropstr, header, rmproc, reparent, midtype, dmeadd, rmtype, dmerm, revert.
+
+#### E1 as built (lane 9)
+
+Measured before the change (test dme, warm request): composition appended 327,555 strings the link never numbered
+(types 76,168, frames 197,322, members 54,065; headers, helpers, initializers and the builtin `vars` record 0).
+
+- Listing: `frame_contribution::string_demands` (local and argument names, the path for the unit's declaration
+  provenance, display, description, category) and the helper local names join each `UnitLinkSource`, which now carries
+  the declaration provenance and the prepared ABI so `same_as` sees a metadata change. Initializer local names join each
+  `InitializerLinkSource` (its content suffix already holds them). `class_projection::string_demands` lists the class
+  skeletons (path, display, letter), members (declaration and assignment text defaults, native selector names of
+  intrinsic non-header fields), headers, the world/client configuration and the statics: one `Keyed(Type(path))`
+  contributor per class, `Base(1)` headers, `Base(2)` configuration, `Base(3)` statics. `bind_global_records` lists
+  `vars` with the builtin record.
+- Departure: the client configuration order is read from the supplied `orders[Type]` (index = position), the input the
+  link numbers types from, not from the link result; the writers use the link's type indexes. Verify mode would show a
+  disagreement as a miss.
+- Departure: a miss does not decline. Composition is still whole in E1, so there is no cheaper path to decline to; the
+  string is appended as before (output correct) and `native compose: N strings not numbered by the link [producer=n]
+  samples ...` is printed on every request that has one. E2's delta path declines on a miss.
+- Over-listing check: instead of a per-producer found-set assertion, the E1 output is compared with `dmb-equiv
+  --ignore-order` against the pre-E1 compiler's output of the same state: a listed string composition never asks for
+  would be an extra string-table row there.
+- Session invariant: in `DMB_LINK_VERIFY=1` the link prints `native link verify: N orphan string rows` (numbered string
+  keys no current contributor holds, pins excepted; `LinkSession::orphan_strings`).
+- The class listing is memoized on the identity of its inputs (projection types, fields and statics, engine classes,
+  type order, world name; one slot that holds them), so an unchanged class side lists nothing and its contributors are
+  clean by pointer.
