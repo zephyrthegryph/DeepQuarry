@@ -1306,3 +1306,47 @@ step 2 (`RuntimeAppearance::text`).
 Not done: sounds (dropped, gap note), stat panels, `browse_rsc`, prompts (need a fiber parked on a network reply), mouse and key
 input, BYOND's default `hsrc` Topic dispatch.
 
+## 2026-12-07 Network step 4: synthetic clients measured, the map not built (feat/runtime-net-1)
+
+Measured (`NET_CLIENTS=1,10,50 cargo test --profile lane -p rustydream-bworld --test net_login synthetic_clients -- --ignored
+--nocapture`; probe world, loopback, each client logs in with the login capture's bytes and then sends 200 verbs, each waited
+for, and 200 movement keys; `Runner::serve_busy` is world-thread time in network events and fibers, not the sleep between
+ticks). No map work is in these numbers.
+
+| clients | world thread per login | world thread per tick while playing | per client per tick | per input | verb round trip p50 / p95 / max |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 2.5 ms | 1.25 ms | 1.25 ms | 15.6 us | 2.5 / 2.6 / 4.3 ms |
+| 10 | 0.40 ms | 4.5 ms | 0.45 ms | 6.8 us | 2.5 / 4.6 / 15.7 ms |
+| 50 | 0.15 ms | 13.0 ms | 0.26 ms | 3.3 us | 2.6 / 3.2 / 5.5 ms |
+
+Each synthetic client sends about 40 inputs per 100 ms tick, far above a player; the round trip is bounded below by the serve
+loop's 2 ms poll. The first login also pays one-time costs (the layout walk, interning), hence 2.5 ms for one client.
+
+The map (snapshot, per-client view state, worker pool, diffs) is not built. Reasons: (1) the only retained DreamDaemon map
+packets are the login's `0x0008` and `0x0007` (one sample each, plus the older `resource_probe_v5` pair) and the interactive
+matrix's movement updates; no capture is of a scripted scene with several movables entering and leaving view, which is what
+diff correctness needs. (2) The in-tree notes that name the fields of `0x0007`/`0x0008` (`map-world-update-static-516.1687.md`,
+`world-stream-state-516.1687.md`) say they come from an instruction-level audit of `byondcore.dll`; the lane's rule is that
+nothing derived from decompiled BYOND code goes into the protocol notebook, so encoding from those field meanings is out, and
+two captured samples do not determine the fields by difference. Needed: a capture of DreamDaemon serving a scripted scene
+(a mob walking several tiles in a world larger than the view; an obj created, moved and deleted in view; a second client's mob
+entering and leaving view), and a clean-room ruling on the existing `0x0007`/`0x0008` notes.
+
+Login stream: `0x006a`'s viewport differs from DreamDaemon's in one byte (`...0001 04 00...` against ours `...0001 00 00...`),
+still a listed map-step difference.
+
+## Network step 5: the user's check (a real Dream Seeker)
+
+The lane never starts a client. To check by hand (port 1400, not 1337; loopback only unless `BWORLD_NET_BIND` is set):
+
+```
+cd E:/projects/CHOMPStation2/runtime
+BWORLD_PORT=1400 BWORLD_CLIENT_AUTHENTICATE=0 BWORLD_NET_TRACE=1 RUSTYDREAM_PACKET_TRACE=all \
+  cargo run --release -p rustydream-bworld --example explore -- fixtures/byond-516/protocol_probe.dmb
+```
+
+Then open `byond://127.0.0.1:1400` in Dream Seeker. Look for: the console prints `[net] serving on 127.0.0.1:1400`, then
+`[net] c1 login: key "Guest-1" ...`; Dream Seeker connects without an error, shows `PROBE login` in its output, and has a
+`Protocol Ping` verb in its Commands panel; running it prints `PROBE ping`; the arrow keys move the mob (the console's
+`[net] c1 movement North`). The map is not sent (step 4), so expect no map or a blank one. The run stops at its 600 s cap.
+
