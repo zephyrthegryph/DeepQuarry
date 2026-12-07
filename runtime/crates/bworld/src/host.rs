@@ -509,6 +509,11 @@ impl Host for World {
             let plain_write = name != b.tag && name != b.opacity && name != b.luminosity && name != b.color && self.image.string(name) != b"appearance";
             return Some(FieldSlot { lo, hi, slot: slot as u32, plain_write });
         }
+        // An area's x, y and z are its first turf's (`real_get`); never the cached coordinate read (gravity generator update_areas
+        // reads `A.z` in a loop; host corpus `area_coords_cached`).
+        if (name == b.x || name == b.y || name == b.z) && self.roots.area.is_some_and(|a| self.types.is_a(ty, a)) {
+            return None;
+        }
         // Built-ins `real_get` computes from the object itself, read by id (never written through the cache).
         let id = if name == b.loc {
             BI_LOC

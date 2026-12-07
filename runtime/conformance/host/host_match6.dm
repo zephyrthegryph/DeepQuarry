@@ -955,3 +955,89 @@ var/global/match6_walk_t0 = 0
     world.log << "towards deleted t[world.time - match6_walk_t0] at [M.x]"
     walk(M, 0)
     del(M)
+
+// `for(var/k, v in L)` walks the keys with their values, over an associative list and an alist (gravity generator update_areas
+// over GLOB.areas_by_type; test round2_gravity_teardown).
+/proc/snip_for_key_value()
+    var/list/L = list("a" = 1, "b" = 2)
+    L[/obj] = "o"
+    var/out = ""
+    for(var/k, v in L)
+        out += "[k]=[v];"
+    var/alist/A = alist("x" = 3)
+    A[/turf] = 4
+    for(var/k, v in A)
+        out += "[k]=[v];"
+    var/list/P = list(5, 6)
+    for(var/k, v in P)
+        out += "[k]=[isnull(v) ? "null" : v];"
+    world.log << out
+
+var/global/list/match6_areas_by_type = list()
+/area/match6_reg
+/area/match6_reg/New()
+    match6_areas_by_type[type] = src
+    return ..()
+/area/match6_reg/sub
+/obj/match6_discover
+    var/list/levels
+    var/list/areas
+
+// An area registered by type in New() is found again by a key/value walk of the registry and `A.z in levels` (gravity generator
+// update_areas; test round2_gravity_teardown).
+/proc/snip_area_registry_discovery()
+    var/area/match6_reg/sub/A = new(null)
+    A.contents += locate(3, 3, 1)
+    var/obj/match6_discover/G = new
+    G.levels = list(1)
+    for(var/type, area in match6_areas_by_type)
+        var/area/R = area
+        if(!istype(R, /area/match6_reg))
+            continue
+        if(R.z in G.levels)
+            if(!G.areas)
+                G.areas = list()
+            G.areas += R
+    world.log << "[length(match6_areas_by_type)] [length(G.areas)] [A in G.areas] [A.z]"
+    var/path = text2path("/area/match6_reg/sub")
+    world.log << "[match6_areas_by_type[path] == A] [match6_areas_by_type[/area/match6_reg/sub] == A] [(path in match6_areas_by_type)]"
+
+var/global/match6_atom_news = 0
+var/global/match6_atom_new_first
+/atom/New(L)
+    match6_atom_news += 1
+    if(match6_atom_news <= 3)
+        if(!match6_atom_new_first)
+            match6_atom_new_first = list()
+        match6_atom_new_first += "[type] loc=[L ? L : "null"] [world.time]"
+    return ..()
+
+// The map's atoms are made with New() before world/New() runs: each area once (no argument), each turf (its area as the argument)
+// (area registration in /area/New; test round2_gravity_teardown). The count includes the atoms snippets before this one made.
+/proc/snip_map_atoms_new()
+    world.log << "[match6_atom_news > 25] [match6_atom_new_first ? jointext(match6_atom_new_first, ", ") : "none"]"
+
+// `x in initial(T.list_var)` where the default is built: false, no error (unit_test_boot_skips over a test's boot_needs).
+/proc/snip_in_initial_built_default()
+    var/obj/match6_eager/O = new
+    var/a = initial(O.filled)
+    world.log << "[("x" in a)] [(1 in a)] [(null in a)]"
+    del(O)
+
+/area/match6_cached_a
+/area/match6_cached_b
+// An area's z read again and again in a loop (the field cache) stays its first turf's z (gravity generator update_areas).
+/proc/snip_area_coords_cached()
+    var/area/match6_cached_a/A = new
+    var/area/match6_cached_b/B = new
+    A.contents += locate(1, 1, 1)
+    B.contents += locate(2, 5, 1)
+    var/out = ""
+    for(var/i in 1 to 3)
+        for(var/area/R in list(A, B))
+            out += "[R.x],[R.y],[R.z] "
+    var/obj/O = new(locate(3, 3, 1))
+    out += "| [O.z]"
+    for(var/area/R in list(A, B))
+        out += " [R.z]"
+    world.log << out

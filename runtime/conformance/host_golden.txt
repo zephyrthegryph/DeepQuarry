@@ -28,10 +28,17 @@ two 4 2 1
 three 5 1 1
 less 5 1 1
 === end
+=== area_coords_cached
+1,1,1 2,5,1 1,1,1 2,5,1 1,1,1 2,5,1 | 1 1 1
+=== end
 === area_refcount
 fresh 1 datum 1
 turf 1
 gone 1
+=== end
+=== area_registry_discovery
+1 1 1 1
+1 1 1
 === end
 === article_proper_names
 Alice Test|Alice Test|Alice Test|Alice Test
@@ -254,6 +261,9 @@ unnamed [0xc
 === for_in_null_conditional
 2 2 3 0
 === end
+=== for_key_value
+a=1;b=2;/obj=o;x=3;/turf=4;5=null;6=null;
+=== end
 === for_typed_plain_movable
 2 1 4 5 1 1
 === end
@@ -366,6 +376,9 @@ f 1 0
 === image_text_first
 1 a 1 b 1 b 0
 === end
+=== in_initial_built_default
+0 0 0
+=== end
 === in_non_list
 num 0 0
 text 0
@@ -425,6 +438,9 @@ value null
 === logout_default
 logout parent null
 after 1
+=== end
+=== map_atoms_new
+1 /area loc=null 0, /turf loc=null 0, /turf loc=null 0
 === end
 === matrix_copy
 1 2 9 3 4 5
