@@ -609,6 +609,21 @@ impl Host for World {
                 self.gap("note: output to a mob or client dropped (no clients are connected)");
                 Ok(())
             }
+            // `null << x` (a pilot slot that is empty) does nothing, as on DreamDaemon (host corpus `output_to_null_and_list`).
+            Value::Null => Ok(()),
+            // `L << x` outputs once to each distinct item of the list (a list naming world.log twice writes one line).
+            Value::List(l) => {
+                let items = self.lists.get(*l).map(|x| x.items.clone()).unwrap_or_default();
+                let mut done: Vec<Value> = Vec::new();
+                for item in &items {
+                    if matches!(item, Value::List(_)) || done.iter().any(|d| d.dm_eq(item)) {
+                        continue;
+                    }
+                    done.push(item.clone());
+                    self.output(item, _value, text)?;
+                }
+                Ok(())
+            }
             other => Err(format!("output to a {} is not supported", other.kind_name())),
         }
     }
@@ -766,7 +781,9 @@ impl Host for World {
                 };
                 self.relocate(o, to);
                 self.gap("note: Move() relocates without running Enter/Entered/Exited/Cross hooks");
-                Ok(Value::Num(1.0))
+                // A successful move answers the distance in pixels: 32 for a one-tile step on DreamDaemon 516 (world.icon_size 32;
+                // host corpus `step_rand_moves_once`, where `. = ..()` in an override reads it). step() and friends answer 1.
+                Ok(Value::Num(32.0))
             }
             other => {
                 self.gap(format!("call_parent: built-in `{}` has no implementation", String::from_utf8_lossy(other)));
@@ -942,11 +959,17 @@ impl Host for World {
             // `step(A, dir)`, `step_to(A, trg, min)`, `step_towards(A, trg)`, `step_away(A, trg, max)`: one call of the mover's
             // `Move(turf, dir)`, its result the flag. `step_to` takes the direct step only (DreamDaemon also tries a way around an
             // obstacle; not built). Nothing moves when the mover is within `min` (`step_to`) or beyond `max` (`step_away`).
-            "Step" | "StepTo" | "StepTowards" | "StepAway" => {
+            // `step_rand(A)`: one `Move()` toward one of the eight directions, drawn from the world's generator (one draw). Which
+            // direction DreamDaemon draws, and whether it retries a blocked one, is not matched: host corpus `step_rand_moves_once`
+            // checks only that the mover ends on an adjacent turf and the flag.
+            "Step" | "StepTo" | "StepTowards" | "StepAway" | "StepRand" => {
                 let Some(Value::Obj(m)) = args.first() else { return Ok(Value::Num(0.0)) };
                 let m = *m;
                 let Some(p) = self.coords(m) else { return Ok(Value::Num(0.0)) };
-                let dir = if name == "Step" {
+                let dir = if name == "StepRand" {
+                    const DIRS: [i32; 8] = [NORTH, SOUTH, EAST, WEST, NORTH | EAST, NORTH | WEST, SOUTH | EAST, SOUTH | WEST];
+                    DIRS[((vm.rand_unit() * 8.0) as usize).min(7)]
+                } else if name == "Step" {
                     args.get(1).and_then(num).unwrap_or(0.0) as i32
                 } else {
                     let Some(Value::Obj(t)) = args.get(1) else { return Ok(Value::Num(0.0)) };
@@ -977,9 +1000,11 @@ impl Host for World {
                 let (dx, dy) = dir_delta(dir);
                 let Some(to) = self.turf_at(i32::from(p[0]) + dx, i32::from(p[1]) + dy, i32::from(p[2])) else { return Ok(Value::Num(0.0)) };
                 let mover = self.obj(m).ty.zip(vm.find_str(b"Move")).and_then(|(ty, n)| vm.find_proc(ty, n));
+                // The flag is 1 or 0 whatever Move() answered (`step_builtins`: the override returns `..()`, 32, and step() gives 1).
                 match mover {
                     Some(proc) => vm
                         .call_sync(self, proc, Value::Obj(m), vec![Value::Obj(to), Value::Num(dir as f32)])
+                        .map(|r| Value::bool(r.truthy()))
                         .map_err(|e| e.message),
                     None => {
                         self.relocate(m, Some(to));
@@ -1291,6 +1316,7 @@ impl Host for World {
             "IconGetPixel" => self.icon_get_pixel(args),
             "IconSwapColor" => self.icon_swap_color(args),
             "IconCrop" => self.icon_crop(args),
+            "IconDrawBox" => self.icon_draw_box(args),
             "IconScale" => self.icon_scale(args),
             "IconMapColors" => self.icon_map_colors(args),
             "IconStates" => match a0 {
@@ -1309,8 +1335,9 @@ impl Host for World {
                 Some(l) => self.filter_new(l),
                 None => Err("filter() without arguments".into()),
             },
-            // With no client connected a window command has no one to reach: DreamDaemon runs it and nothing happens.
-            "WinOutput" | "WinSet" => {
+            // With no client connected a window command has no one to reach: DreamDaemon runs it and nothing happens. `browse()` and
+            // `browse_rsc()` to a receiver without a client (world, a datum, a mob nobody plays) are the same: host corpus `op_browse_*`.
+            "WinOutput" | "WinSet" | "Browse" | "BrowseOpt" | "BrowseRsc" => {
                 self.gap(format!("note: {name} dropped (no clients are connected)"));
                 Ok(Value::Null)
             }

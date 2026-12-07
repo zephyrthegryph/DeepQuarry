@@ -6,7 +6,7 @@
 //! reads or writes `x` of whatever the Cache register holds (initially `src`).
 //! The register persists across instructions.
 
-use rustydream_image::{StrId, VarRef};
+use rustydream_image::{StrId, TypeId, VarRef};
 
 use crate::host::{Host, Name};
 use crate::ids::{ListId, ObjId};
@@ -52,6 +52,26 @@ impl Vm {
         slot
     }
 
+    /// The initial value of var `name` on type `ty`: `initial(T.x)` and a plain read `T.x` of a type path (DreamDaemon reads the
+    /// prototype; host corpus `type_path_var_read`).
+    fn type_var_initial<H: Host>(&mut self, host: &mut H, ty: TypeId, name: StrId) -> Value {
+        for t in self.type_chain(ty) {
+            let def = &self.image.types[t.index()];
+            let hit = def.var_defaults.iter().find(|(n, _)| *n == name).map(|(_, c)| *c);
+            if let Some(c) = hit {
+                return self.const_value(&c);
+            }
+            // The declaring type's own default (`var/x = 3`), when no subtype overrides it.
+            let decl = def.var_decls.iter().find(|d| d.name == name).map(|d| d.default);
+            if let Some(c) = decl {
+                return self.const_value(&c);
+            }
+        }
+        // A builtin the type record carries (`name`, `desc`, `icon`, ...): the host's type table has it.
+        let text = self.name_of(name);
+        host.type_initial(ty, Name { id: name, text: &text }).unwrap_or(Value::Null)
+    }
+
     fn read_field<H: Host>(&mut self, host: &mut H, recv: &Value, name: StrId) -> Result<Value, Trap> {
         // The name borrowed from the image (an `Arc` clone), not copied: this runs for every `x.y` read.
         let image = self.image.clone();
@@ -85,6 +105,21 @@ impl Vm {
                 Some(p) => Ok(Value::Type { tag: *tag, ty: p }),
                 None => Ok(Value::Null),
             },
+            // `T.vars` of a type path is null on DreamDaemon (and `initial(T.vars[x])` with it: variant_initial).
+            Value::Type { .. } if text == b"vars" => Ok(Value::Null),
+            Value::Type { ty, .. } => Ok(self.type_var_initial(host, *ty, name)),
+            // A proc path read through a typed var (`var/procpath/P = /mob/verb/x; P.category`): the verb settings the proc record
+            // carries (host corpus `proc_path_settings`).
+            Value::Proc(p) => {
+                let def = &self.image.procs[p.index()];
+                let s = match text {
+                    b"name" => def.name,
+                    b"desc" => def.desc,
+                    b"category" => def.category,
+                    _ => return Err(Trap::Runtime(format!("Cannot read {}.{}", self.src_text(host, recv), String::from_utf8_lossy(text)))),
+                };
+                Ok(s.map_or(Value::Null, |s| Value::bytes(self.image.string(s))))
+            }
             Value::Null => Err(Trap::Runtime(format!(
                 "Cannot read null.{}",
                 String::from_utf8_lossy(text)
@@ -249,6 +284,11 @@ impl Vm {
             VarRef::CacheIndex => {
                 let f = Vm::frame(fib);
                 let (cache, key) = (f.cache.clone(), f.cache_key.clone());
+                // `initial(T.vars[x])` of a type path T: `T.vars` is null and DreamDaemon answers null (host corpus
+                // `type_path_initial_vars_index`).
+                if matches!(cache, Value::Null) {
+                    return Ok(Value::Null);
+                }
                 let (Value::List(l), Value::Str(text)) = (&cache, &key) else {
                     return self.read_var(host, fib, inner);
                 };
@@ -283,23 +323,7 @@ impl Vm {
                         let text = self.name_of(*name);
                         host.initial_var(o, Name { id: *name, text: &text }).map_err(Trap::Runtime)
                     }
-                    Value::Type { ty, .. } => {
-                        for t in self.type_chain(ty) {
-                            let def = &self.image.types[t.index()];
-                            let hit = def.var_defaults.iter().find(|(n, _)| n == name).map(|(_, c)| *c);
-                            if let Some(c) = hit {
-                                return Ok(self.const_value(&c));
-                            }
-                            // The declaring type's own default (`var/x = 3`), when no subtype overrides it.
-                            let decl = def.var_decls.iter().find(|d| d.name == *name).map(|d| d.default);
-                            if let Some(c) = decl {
-                                return Ok(self.const_value(&c));
-                            }
-                        }
-                        // A builtin the type record carries (`name`, `desc`, `icon`, ...): the host's type table has it.
-                        let text = self.name_of(*name);
-                        Ok(host.type_initial(ty, Name { id: *name, text: &text }).unwrap_or(Value::Null))
-                    }
+                    Value::Type { ty, .. } => Ok(self.type_var_initial(host, ty, *name)),
                     // `initial(P.x)` where P holds a path as text (`path = "/obj/x"`): DreamDaemon answers null, no error
                     // (host corpus `census_initial_of_text_path`).
                     Value::Str(_) => Ok(Value::Null),
@@ -336,6 +360,14 @@ impl Vm {
                     Value::Null => {
                         return Err(Trap::Runtime(format!(
                             "Cannot modify null.{}.",
+                            String::from_utf8_lossy(self.image.string(*name))
+                        )))
+                    }
+                    // A type path names itself (`Cannot modify /obj/x.name.`, host corpus `type_path_var_read`).
+                    Value::Type { ty, .. } => {
+                        return Err(Trap::Runtime(format!(
+                            "Cannot modify {}.{}.",
+                            String::from_utf8_lossy(self.image.string(self.image.types[ty.index()].path)),
                             String::from_utf8_lossy(self.image.string(*name))
                         )))
                     }
