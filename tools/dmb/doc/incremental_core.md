@@ -2793,3 +2793,99 @@ Carry the previous request's `PreparedContribution` / `CompletedInput` for units
 so lowering's candidate roster and admission loop visit only the dirty set (about 0.7 s); then give link setup,
 `replay_contributions` and `table_assignment` the dirty set (about 0.4 s). With the spill gone when the patchers go,
 that brings the architectural edit to about the patch path's wall; only then list the patcher shapes it beats.
+
+## 17. Where lane 15 stopped (lane `tools/dmb-incremental-core-15`, 2026-12-07)
+
+### The whole wall, accounted
+
+The rows of `medians.py` already sum to the client's wall: lane 14's architectural row sums to 8.59 s of 8.67 s (the
+`unacc` column, client start/connect/exit, is 0.14-0.25 s and `medians.py` leaves it out). The "2.3 s in no row" of the
+brief came from leaving `admission`, `resources` and `publish` out of the sum. The rows that are not the compiler's own
+work on this request: `admission` (the previous request's patch-base spill after its reply, which holds the slot) and
+part of `publish` (the 115 MB copy into the bench worktree, which has no link marker, and disk wall under load: the same
+`pair_stored` write took 0.25 s to 3.4 s within one run). On this shared desktop (load 85-97 %) wall moves by seconds
+between runs; CPU-s is the steadier figure and is given beside every wall.
+
+The bench sequence for a pure body edit is `warm newtype addvar rmvar edit#1 ... edit#5` (`edit#k` never toggles the
+header). `body#1 ... body#5` run back to back toggle p2's header on every other step, so the initializer stage runs
+(2.0 s): that is not a body edit.
+
+### Landed
+
+1. **No patch-base spill with the patchers off** (`variant_spill::enabled()` is false when
+   `retained_output::patchers_enabled()` is): the 0.3-1.4 s `admission` row is gone.
+2. **Older session records ruled out by the edited file's content** (`session.rs`): the first record's proof keeps the
+   disk content of each changed file; a later record that recorded any other content is skipped without its stamp pass
+   (0.1 s each, three of them on a hot edit). `DMB_SESSION_SKIP_VERIFY=1`.
+3. **The ABI returned by pointer** (`driver_facts/abi_retained.rs`): the last successful preparation's units are kept with
+   what they were prepared from (callable ABI roster by pointer, which is retained only while the semantic tree is the same
+   `Arc`; unit index; answer generation; engine; boundaries; both resource contexts; lexical flag; pure-call policy) and
+   returned when all hold. ABI 0.76-1.25 s to 0.15-0.18 s on both paths. `DMB_ABI_RETAIN=0` turns it off,
+   `DMB_ABI_RETAIN_VERIFY=1` prepares in full as well and names the first differing unit.
+4. **No patch source shape with the patchers off** (`request_runner.rs`, `cold.rs`): the source shape, the unit digests of
+   the patch records and the patch base built from them at publication are patch-admission inputs only. The whole-program
+   path keeps the deferred initializer plan (`PlanMode::Deferred` when the patchers are off). This is the answer to step 6:
+   most of compose's "capture and seal" (0.25 s wall, 1.2 CPU-s) was `OutputBase::unit_digests` over 120k patch records,
+   taken between `compilation.prepared` and `compilation.sealed`; `compilation.sealed` now follows in 0.07 s.
+5. **Resource demand re-lexes only changed pieces** (`dm-resources` `discover_literals_in_pieces`): each piece's literal
+   requests are remembered by the piece's text from the last call. resources 0.57 s to 0.22-0.26 s on both paths.
+   `DMB_RESOURCE_DEMAND_VERIFY=1` (existing) compares with a whole discovery.
+
+Verify run (one session, 19 requests: warm, newtype, addvar, rmvar, edit#1-10, body#1, addstr#1, dropstr#1, header#1,
+body#2; patchers off; `DMB_LINK_VERIFY DMB_COMPOSE_VERIFY DMB_UNITS_VERIFY DMB_STARTUP_PLAN_VERIFY
+DMB_CLASS_INVENTORY_VERIFY DMB_DEBUG_CARRY_VERIFY DMB_SESSION_SKIP_VERIFY DMB_ABI_RETAIN_VERIFY
+DMB_RESOURCE_DEMAND_VERIFY` all 1): link 0 mismatches and 0 orphan string rows on 19/19, compose image equal on 15/15,
+ABI retained equal to the full preparation 12/12 (not reused: 3 by answer generation, 3 by a new roster, 1 cold),
+48 session skips proven and none would have been served, no resource demand divergence; dmb-equiv against a cold compile
+after body#2: EQUIVALENT (the known `var_name_strings` ordering only).
+
+### Body edit (`edit#1-5`), medians of 5 (wall s / CPU s)
+
+| run | wall | CPU | admission | inputs | frontend | resources | patch | startup | abi | init | lowering | required | link | compose | publish | final |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| master, architectural | 9.98 | 11.50 | 0.69/0.0 | 1.28/1.5 | 0.49/1.0 | 0.57/0.9 | 0.11/0.1 | 0.44/0.9 | 0.76/0.9 | 0.24/0.4 | 0.77/1.5 | 0.05/0.0 | 0.57/0.7 | 0.38/1.3 | 3.36/0.4 | 0.10/0.4 |
+| lane end, architectural | 7.38 | 6.89 | 0.00/0.0 | 0.79/1.1 | 0.37/0.7 | 0.26/0.2 | 0.10/0.1 | 0.43/0.9 | 0.18/0.2 | 0.23/0.4 | 0.74/1.4 | 0.05/0.0 | 0.58/0.7 | 0.19/0.2 | 2.53/0.4 | 0.08/0.2 |
+| lane end, patch path | 3.96 | 4.19 | 0.00/0.0 | 0.79/0.8 | 0.39/0.8 | 0.19/0.2 | 0.15/0.2 | 0.38/0.8 | 0.13/0.1 | - | - | - | - | 0.07/0.1 | 1.56/0.3 | 0.09/0.2 |
+
+Without publish (disk wall, 0.4 CPU-s on either path) the architectural edit is 4.0 s against the patch path's 2.2 s, and
+its CPU is 6.9 against 4.2 s (master 11.5). The target (architectural under the patch path) is **not met**; no patcher
+shape is beaten yet. What the architectural path still does that the patch path does not: lowering 0.74, link 0.58, init
+0.23 (the reused stage itself and source strings), compose 0.12 more, required 0.05: 1.7 s.
+
+### Publish (step 7, proposal only)
+
+- The `.dmb-link-outputs` marker is written by `tools/build/lib/compile_root.ts` into compile roots
+  (`E:/fluff-cache/dmb-roots/<key>-l1`); every build and focused test compiles there, so its install is a hard link
+  (no bytes). The bench compiles the worktree in place, which has no marker, so its install is a 115 MB copy
+  (0.3-0.65 s). A lane worktree should not get the marker: its outputs must stay independent writable files (tools write
+  them in place, and the DreamDaemon probe failed on read-only hard links); the build tool copies the root's outputs into
+  the worktree afterwards. So the bench's install row is the price of a writable worktree copy, which the real path pays in
+  the build tool instead; to measure the compiler alone, run the bench in a linked root.
+- The store write is not synchronous: `publish_io::write_owned` is `write_all` and `File::flush` (a no-op), no
+  `sync_all`; only the resource stream (`publish_resource_stream.rs`) and prepared outputs sync, and a body edit writes no
+  resource. The 0.25-3.4 s of `pair_stored` is the OS taking 115 MB of dirty pages on a loaded disk. Nothing to build here
+  short of not writing a whole image per edit, which sealed store files rule out.
+
+### Where the design was wrong against the code
+
+- Step 1: no wall was missing; see above.
+- Step 5 (ABI): the comparison could not be made on a declaration receipt, because the ABI reads each body's settings
+  (`set` statements live in the body). The callable ABI roster is the receipt that covers them, and it is already retained
+  by pointer while the tree is; with the answer generation it is the whole key.
+- Step 6: capture-and-seal was not composition's own work but the patch base's unit digests; it went with step 2's rule.
+- Inputs (step 5): after the record skip, what remains (0.8 s) is per-file overhead over 8-12k files in four places:
+  the first record's proofs and stamp pass (0.31 s), input preparation (0.27 s at 8453/8454 hits plus 0.06 manifest),
+  `query_db.revise` (0.18 s, a BTreeMap rebuild over every path). Each needs the same retained answer: the previous
+  request's validated inputs, prepared sources and revision, carried while the watcher names only the edited file.
+
+### Next step
+
+1. Lowering by dirty set (0.74 s): the carry needs a store operation that does not exist. `claim_current` moves one
+   published record into the request's pending lease per unit; carrying the clean units' `CompletedInput`s means the
+   pending lease must take every published claim except the dirty units' in one step (`dm-session`
+   `artifacts/leased.rs`, `publication.rs`), with the previous request's completed inputs kept on the session memo beside
+   the generation they were proven at (`UnitReads.held`). Then `candidate_roster`, the admission loop and `retain_current`
+   take the dirty units only. Verify: `DMB_LOWERING_VERIFY=1` (to add) runs the full walk and compares.
+2. Link by dirty set (0.58 s): `link.setup` 0.09, `replay_contributions` 0.15, `classify` 0.10, `table_assignment` 0.12
+   all walk 185k contributors to find 2 dirty ones.
+3. Inputs by the watcher's dirty set (0.8 s on both paths), as above.

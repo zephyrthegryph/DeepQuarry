@@ -41,10 +41,21 @@ const DEFAULT_MAX_AGE_DAYS: u64 = 7;
 /// Largest stored frame (the one image frame is bounded by the address space instead).
 const MAX_FRAME: usize = 1 << 30;
 
-/// Disabled by `DMB_VARIANT_SPILL=0`.
+/// Disabled by `DMB_VARIANT_SPILL=0`, and when the patchers are off (`DMB_INCREMENTAL_OUTPUT=0`,
+/// `retained_output::patchers_enabled`): a stored base is read only by patch admission, so with every patch declined
+/// writing one after each whole compile (0.6-1.0 s of a body edit's wall, holding the next request's slot) has no reader.
 pub fn enabled() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ENABLED.get_or_init(|| std::env::var_os("DMB_VARIANT_SPILL").is_none_or(|value| value != "0"))
+    *ENABLED.get_or_init(|| {
+        let enabled = std::env::var_os("DMB_VARIANT_SPILL").is_none_or(|value| value != "0")
+            && crate::retained_output::patchers_enabled();
+        if !enabled {
+            crate::daemon_eprintln!(
+                "native variant spill: off (DMB_VARIANT_SPILL=0 or patchers off): no patch base is stored or restored"
+            );
+        }
+        enabled
+    })
 }
 
 /// Where a cache root keeps its spilled patch bases (a subdirectory the segment cache never looks at).

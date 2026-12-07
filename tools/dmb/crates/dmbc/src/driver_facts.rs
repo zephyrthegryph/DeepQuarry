@@ -473,6 +473,68 @@ fn prepare_source_abi_mode_on_executor(
     issued_units: Option<&Arc<BTreeMap<UnitIdentity, MemberId>>>,
     artifacts: Option<&AbiArtifacts>,
 ) -> Result<PreparedSourceAbi, AbiError> {
+    // The last successful preparation's units, when every input of the admission is the one they were prepared from
+    // (`abi_artifacts::retained`): a body edit that moves no declaration and no answer takes them by pointer.
+    let retained_key = artifacts.and_then(|store| {
+        abi_artifacts::retained::key(store, frontend, engine, evaluator, resource_search_context, lexical_statics, issued_units)
+    });
+    let mut retained_hit = None;
+    if let (Some(store), Some(key)) = (artifacts, retained_key.as_ref()) {
+        match abi_artifacts::retained::lookup(store, key, boundaries, frontend) {
+            Ok(units) => {
+                dm_profile::request_mark("abi.retained");
+                crate::daemon_eprintln!(
+                    "native ABI retained: the previous preparation's {} units serve this request{}",
+                    units.entries().len(),
+                    if abi_artifacts::retained::verify() { " (verify: preparing in full as well)" } else { "" }
+                );
+                if !abi_artifacts::retained::verify() {
+                    return Ok(PreparedSourceAbi { units, diagnostics: Vec::new() });
+                }
+                retained_hit = Some(units);
+            }
+            Err(reason) => crate::daemon_eprintln!("native ABI retained: not reused ({reason})"),
+        }
+    }
+    let prepared = prepare_source_abi_admitted(
+        frontend,
+        engine,
+        evaluator,
+        boundaries,
+        resource_search_context,
+        executor,
+        lexical_statics,
+        issued_units,
+        artifacts,
+    )?;
+    if let Some(retained) = retained_hit {
+        match abi_artifacts::retained::first_difference(&retained, prepared.units_owner()) {
+            None => crate::daemon_eprintln!("native ABI retain verify: retained units equal the full preparation"),
+            Some(difference) => crate::daemon_eprintln!("native ABI retain verify: MISMATCH {difference}"),
+        }
+    }
+    if let (Some(store), Some(key)) = (artifacts, retained_key) {
+        if prepared.diagnostics.is_empty() {
+            abi_artifacts::retained::remember(store, key, boundaries, prepared.units_owner());
+        } else {
+            abi_artifacts::retained::release(store);
+        }
+    }
+    Ok(prepared)
+}
+
+#[allow(clippy::too_many_arguments)] // As above: the per-unit admission behind the retained answer.
+fn prepare_source_abi_admitted(
+    frontend: &ColdFrontend,
+    engine: &EngineSnapshot,
+    evaluator: &DriverEvaluator<'_>,
+    boundaries: &BTreeMap<UnitIdentity, BoundaryAbi>,
+    resource_search_context: Option<u128>,
+    executor: &dm_exec::BuildExecutor,
+    lexical_statics: bool,
+    issued_units: Option<&Arc<BTreeMap<UnitIdentity, MemberId>>>,
+    artifacts: Option<&AbiArtifacts>,
+) -> Result<PreparedSourceAbi, AbiError> {
     let batch_stage = dm_profile::stage("abi.batch.inputs");
     let batch_inputs = artifacts.and_then(|store| {
         abi_artifacts::batch::inputs(

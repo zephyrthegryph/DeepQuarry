@@ -590,7 +590,8 @@ impl SessionRecords {
         // Sees the decoded record first; false leaves it unvalidated (`Ok(None)`): the caller knows it cannot be served.
         observer: impl FnOnce(&Record) -> bool,
         shared: &mut Option<std::sync::Arc<crate::filesystem_proofs::BulkFileSystemProofs>>,
-        rejected: &mut Vec<(PathBuf, u128)>,
+        // Files an earlier record of this request found changed, with their content on disk now (`None`: the file is gone).
+        rejected: &mut Vec<(PathBuf, Option<u128>)>,
         // The most files any rejected record found re-stamped (`Validation::restamped`).
         restamped: &mut usize,
     ) -> io::Result<Option<ValidatedRecord>> {
@@ -609,16 +610,29 @@ impl SessionRecords {
         }
         #[cfg(test)]
         RECORDS_PROVEN.with(|proven| proven.set(proven.get() + 1));
-        // An earlier record of this request was rejected because a file's content differs from the disk. A record that
-        // recorded that file with the same content differs from the disk there too, so its whole input proof (a stamp pass over
-        // every input, about 0.1 s) cannot succeed: skip it. A record that recorded another content still gets its full proof.
-        if rejected
-            .iter()
-            .any(|(path, content)| record.inputs.recorded_content(path) == Some(*content))
-        {
+        // An earlier record of this request was rejected because a file's content differs from the disk, and its proof read
+        // that file's content on disk now. A record that recorded that file with any other content (or recorded a file that is
+        // gone) differs from the disk there too, so its whole input proof (a stamp pass over every input, about 0.1 s) cannot
+        // succeed: skip it. On a hot edit that is every older record, each recorded with an earlier text of the edited file.
+        // Only a record of the disk's content (a revert to it) still gets its full proof. `DMB_SESSION_SKIP_VERIFY=1` proves
+        // a skipped record anyway and reports a skip the proof would have served.
+        let differs = rejected.iter().find(|(path, current)| {
+            record
+                .inputs
+                .recorded_content(path)
+                .is_some_and(|recorded| Some(recorded) != *current)
+        });
+        if let Some((path, _)) = differs {
             dm_profile::request_mark("session.record_skipped");
-            return Ok(None);
+            if !skip_verify() {
+                return Ok(None);
+            }
+            crate::daemon_eprintln!(
+                "native session skip verify: record {id:032x} skipped on {}; proving it anyway",
+                path.display()
+            );
         }
+        let skipped = differs.is_some();
         let started = std::time::Instant::now();
         let proofs = match shared {
             Some(proofs) => std::sync::Arc::clone(proofs),
@@ -649,11 +663,17 @@ impl SessionRecords {
         if !validation.unchanged() {
             *restamped = (*restamped).max(validation.restamped);
             for path in &validation.changed {
-                if let Some(content) = record.inputs.recorded_content(path) {
-                    rejected.push((path.clone(), content));
+                // A changed file input: `inputs` holds the content it read on disk, or nothing when the file is gone.
+                if record.inputs.recorded_content(path).is_some() {
+                    rejected.push((path.clone(), inputs.recorded_content(path)));
                 }
             }
             return Ok(None);
+        }
+        if skipped {
+            crate::daemon_eprintln!(
+                "native session skip verify: MISMATCH record {id:032x} was skipped but its inputs are unchanged"
+            );
         }
         record.inputs = inputs;
         Ok(Some(ValidatedRecord {
@@ -662,6 +682,13 @@ impl SessionRecords {
             timings,
         }))
     }
+}
+
+/// `DMB_SESSION_SKIP_VERIFY=1`: a record ruled out by a changed file's content is proven anyway, and a skip its proof would have
+/// served is reported (`validate_filesystem_shared`).
+fn skip_verify() -> bool {
+    static VERIFY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *VERIFY.get_or_init(|| std::env::var_os("DMB_SESSION_SKIP_VERIFY").is_some_and(|value| value == "1"))
 }
 
 #[cfg(test)]

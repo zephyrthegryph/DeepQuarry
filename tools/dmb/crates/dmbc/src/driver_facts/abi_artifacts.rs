@@ -21,6 +21,8 @@ pub(crate) struct UnitArtifact {
 pub(super) mod batch;
 #[path = "abi_store.rs"]
 mod store;
+#[path = "abi_retained.rs"]
+pub(super) mod retained;
 use store::AbiStore;
 #[path = "abi_disk.rs"]
 mod disk;
@@ -65,6 +67,11 @@ pub struct AbiArtifacts {
     pub(super) proven_reused: AtomicUsize,
     /// Fingerprint of the unit key set the store was last pruned to (`prune`); cleared by any other prune.
     pruned: std::sync::Mutex<Option<u128>>,
+    /// The last successful preparation's units and what they were prepared from (`retained`): a request whose inputs are
+    /// all the same takes them by pointer instead of admitting every unit again.
+    pub(super) retained: std::sync::Mutex<Option<retained::Retained>>,
+    /// Units served by the retained preparation (`retained`), over the store's life.
+    pub(super) retained_reused: AtomicUsize,
 }
 /// Candidate rows (the stored unit and its receipt, by unit key) whose every read held at one answer generation. While the
 /// table stays at that generation no answer they read has moved, so the same unit with the same receipt needs only its
@@ -106,6 +113,8 @@ impl Default for AbiArtifacts {
             proven: Default::default(),
             proven_reused: AtomicUsize::new(0),
             pruned: Default::default(),
+            retained: Default::default(),
+            retained_reused: AtomicUsize::new(0),
         }
     }
 }
@@ -119,6 +128,7 @@ impl AbiArtifacts {
         // The proven rows hold their units and receipts: let what the store dropped go (the next request proves again).
         *self.proven.lock().unwrap_or_else(|error| error.into_inner()) = ProvenRows::default();
         *self.pruned.lock().unwrap_or_else(|error| error.into_inner()) = None;
+        retained::release(self);
         self.groups.prune();
         report
     }
@@ -211,6 +221,10 @@ impl AbiArtifacts {
     }
     pub fn proven_reused(&self) -> usize {
         self.proven_reused.load(Ordering::Relaxed)
+    }
+    /// Units taken from the retained preparation without admitting any row (`retained`).
+    pub fn retained_reused(&self) -> usize {
+        self.retained_reused.load(Ordering::Relaxed)
     }
     pub fn batch_reused(&self) -> usize {
         self.batch_reused.load(Ordering::Relaxed)
