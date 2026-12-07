@@ -31,6 +31,17 @@ impl HeapCensus {
             }
         }
     }
+    /// The completed units as cold compilation keeps them (`CompletedUnit` beside each contribution).
+    pub(crate) fn prepared_units(
+        &mut self,
+        units: &Vec<crate::lowering::CompletedUnit<crate::symbolic::PreparedContribution>>,
+    ) {
+        if self.vec_payload("prepared_contributions", units) {
+            for unit in units {
+                unit.value.census(self);
+            }
+        }
+    }
     pub(crate) fn prepared_procedure_parts(
         &mut self,
         frozen: &std::sync::Arc<dm_codegen_byond::FrozenProc>,

@@ -983,7 +983,8 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
             .with_disk_replay_bindings(crate::lowering::DiskReplayBindings {
                 source: source_bindings,
                 external: links.references,
-            }),
+            })
+            .keeping_units(),
         true,
         &complete,
     );
@@ -1001,13 +1002,18 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         return Err(error);
     }
     let after_units_timer = dm_profile::detail_timer("lowering.after_units");
-    let mut contributions: Vec<_> = batch.units.into_iter().map(|unit| unit.value).collect();
+    // The completed units stay one vector, handed back to the session after linking (`lowering/symbolic_carry.rs`), so
+    // the next request swaps in only the units that changed.
+    if let Some((kept, dirty)) = batch.verify_kept.as_ref() {
+        verify_kept_units(kept, dirty, &batch.units);
+    }
+    let units = batch.units;
+    let contributions = || units.iter().map(|unit| &unit.value);
     // Body-edit patch base: Arc-only copies of each unit's link footprint inputs. Only a patcher reads it
     // (`request_runner` takes it with the patch source shape), so with the patchers off none is built.
     let patch_base = crate::retained_output::patchers_enabled();
     let patch_records: Vec<_> = if patch_base {
-        contributions
-            .iter()
+        contributions()
             .map(crate::symbolic::PreparedContribution::patch_record)
             .collect()
     } else {
@@ -1016,11 +1022,11 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
     crate::heap_census::emit_if_enabled("lowering.ready", |census| {
         census.frontend(frontend);
         census.startup(startup);
-        census.prepared(&contributions);
+        census.prepared_units(&units);
     })
     .map_err(|error| ColdError::InitializerInvariant(format!("heap census: {error}")))?;
-    let mut unit_warnings = Vec::with_capacity(if patch_base { contributions.len() } else { 0 });
-    for contribution in &contributions {
+    let mut unit_warnings = Vec::with_capacity(if patch_base { units.len() } else { 0 });
+    for contribution in contributions() {
         let current = contribution
             .current_warnings(frontend.snapshot.tree.symbols())
             .map_err(ColdError::InitializerInvariant)?;
@@ -1035,13 +1041,12 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
             unit_warnings,
         )
     });
-    let body_types: Vec<_> = contributions
-        .iter()
+    let body_types: Vec<_> = contributions()
         .flat_map(|value| value.required_types().iter().copied())
         .collect();
-    let body_seeds: Vec<_> = contributions
-        .iter_mut()
-        .flat_map(crate::symbolic::PreparedContribution::take_modified_seeds)
+    // Copied, not taken: the units are kept for the next request with their seeds.
+    let body_seeds: Vec<_> = contributions()
+        .flat_map(|value| value.modified_seeds().iter().cloned())
         .collect();
     // Consume the request-local parse owner before linking/composition.
     // Reusable startup facts never retain executable syntax.
@@ -1151,8 +1156,8 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
             declarations.type_values.world_name_default(),
         )),
     };
-    let frozen = crate::symbolic::link_prepared_artifact_tables_on_executor_with_bindings(
-        contributions,
+    let frozen = crate::symbolic::link_prepared_units_on_executor_with_bindings(
+        &units,
         symbols.as_ref(),
         links.references,
         inventory,
@@ -1162,6 +1167,9 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         Some(&composition_strings),
     )
     .map_err(ColdError::Linking)?;
+    if let Some(store) = memo.and_then(|memo| memo.symbolic.as_ref()) {
+        store.return_units(units);
+    }
     measurement.complete();
     dm_profile::request_mark("cold.linked");
     let symbolic_linking = stage.elapsed();
@@ -1209,6 +1217,41 @@ mod ledger_release_tests;
 
 #[path = "cold/static_diagnostics.rs"]
 mod static_diagnostics;
+
+/// `DMB_LOWERING_VERIFY=1` with kept units: every position was completed as well; each kept unit must equal the unit the
+/// walk completed at its position.
+fn verify_kept_units(
+    kept: &[crate::lowering::CompletedUnit<crate::symbolic::PreparedContribution>],
+    dirty: &[usize],
+    walked: &[crate::lowering::CompletedUnit<crate::symbolic::PreparedContribution>],
+) {
+    let mut differ = 0usize;
+    for (position, (kept, walked)) in kept.iter().zip(walked).enumerate() {
+        if dirty.binary_search(&position).is_ok() {
+            continue;
+        }
+        let same = kept.identity == walked.identity
+            && kept.effective == walked.effective
+            && kept.value.verification_equal(&walked.value);
+        if !same {
+            differ += 1;
+            if differ <= 10 {
+                crate::daemon_eprintln!(
+                    "native lowering kept units verify: MISMATCH at {position}: {:?} kept, {:?} walked",
+                    kept.identity,
+                    walked.identity
+                );
+            }
+        }
+    }
+    let lengths = kept.len().abs_diff(walked.len());
+    crate::daemon_eprintln!(
+        "native lowering kept units verify: {} positions compared ({} dirty skipped), {differ} differ, {lengths} length difference{}",
+        kept.len().min(walked.len()) - dirty.len(),
+        dirty.len(),
+        if differ + lengths > 0 { " MISMATCH" } else { "" }
+    );
+}
 
 /// `DMB_STARTUP_PLAN_VERIFY=1`: when the initializer stage runs, its plan's symbol table must be the capture's one, which
 /// every stage after it reads in its place (a reused stage builds no plan).
