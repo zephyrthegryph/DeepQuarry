@@ -824,6 +824,8 @@ impl Host for World {
             None if name.id == self.names.builtin.type_ || name.id == self.names.builtin.parent_type => Ok(self.real_get(obj, &name)),
             // An atom's initial `transform` is a new identity matrix (host corpus `transform_set_null`).
             None if name.text == b"transform" && self.is_appearance_holder(obj) => self.matrix_new([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]),
+            // An atom's `visibility` with no declared default starts at 1 (host corpus `initial_visibility`).
+            None if name.id == self.names.builtin.visibility && self.is_type(obj, self.roots.atom) => Ok(Value::Num(1.0)),
             None => Ok(Value::Null),
         }
     }

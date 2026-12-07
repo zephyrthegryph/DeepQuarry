@@ -395,6 +395,10 @@ text [] 1 0 0 0
 === initial_of_null_typed
 value null
 === end
+=== initial_visibility
+0 0 0 0 0
+0 0 1 1 1
+=== end
 === isfile_file_value
 1 0 0 0
 === end

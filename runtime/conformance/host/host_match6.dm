@@ -1134,3 +1134,18 @@ var/global/match6_atom_new_first
     world.log << "r=[r]"
     M.via_typed(M)
     del(M)
+
+/obj/match6_vis/hidden
+    invisibility = 30
+// initial(visibility) of a redeclared visibility is its declared default while it reads 1 (state serializer: `value == initial(D.vars[name])`; test
+// state_vore_belly_round_trip).
+/proc/snip_initial_visibility()
+    var/obj/match6_vis/O = new
+    var/obj/match6_vis/hidden/H = new
+    var/obj/P = new
+    world.log << "[initial(O.visibility)] [initial(H.visibility)] [H.visibility] [initial(O.vars["visibility"])] [O.vars["visibility"] == initial(O.vars["visibility"])]"
+    O.visibility = 0
+    world.log << "[initial(O.visibility)] [O.visibility] [("visibility" in P.vars)] [P.vars["visibility"]] [initial(P.vars["visibility"])]"
+    del(O)
+    del(H)
+    del(P)
