@@ -65,6 +65,7 @@ impl PreparedValueDomains {
     }
 }
 
+#[derive(Clone, PartialEq)]
 pub struct PreparedTypeValues {
     tags: BTreeMap<SymbolId, Result<u8, ProjectionError>>,
     mobs: BTreeMap<SymbolId, Result<u32, ProjectionError>>,
@@ -86,6 +87,9 @@ impl PreparedTypeValues {
     }
 }
 impl TypeValuePolicy for PreparedTypeValues {
+    fn output_identity(&self) -> Option<Box<dyn crate::composition::OutputIdentity>> {
+        Some(crate::composition::output_identity("type answers", self.clone()))
+    }
     fn mob_index(&self, path: SymbolId) -> Result<u32, ProjectionError> {
         self.mobs.get(&path).cloned().unwrap_or_else(|| {
             Err(ProjectionError::Unsupported(

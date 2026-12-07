@@ -562,6 +562,23 @@ impl crate::composition::NonTextOutputStage for Stage<'_> {
     fn resource_names(&self) -> Vec<(u128, dm_ir::SymbolId)> {
         self.next.map_or_else(Vec::new, |stage| stage.resource_names())
     }
+    /// The descriptors, the type answers and the next stage's identity (None when either is not comparable).
+    fn output_identity(&self) -> Option<Box<dyn crate::composition::OutputIdentity>> {
+        use crate::composition::output_identity;
+        let mut parts = vec![
+            // `modified_output::attach` reads only the descriptor (its canonical bytes); the source origins and spans
+            // shift with any edit above them and reach the output only through the initializers' own link rows.
+            output_identity(
+                "modified instance descriptors",
+                self.descriptors.iter().map(|(_, captured)| captured.descriptor.clone()).collect::<Vec<_>>(),
+            ),
+            self.types.output_identity()?,
+        ];
+        if let Some(stage) = self.next {
+            parts.push(stage.output_identity()?);
+        }
+        Some(Box::new(crate::composition::PartsIdentity(parts)))
+    }
     fn apply(
         &self,
         dmb: &mut byond_dmb::dmb::Dmb,

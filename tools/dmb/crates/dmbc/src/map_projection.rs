@@ -24,7 +24,7 @@ pub struct WorldDefaults {
     pub area: SymbolId,
     pub minimum_dimensions: [u16; 3],
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Instance {
     pub kind: InstanceKind,
     pub atom: MapAtom,
@@ -47,7 +47,7 @@ pub struct PlacedObject {
     pub offset: u16,
     pub instance: usize,
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Projection {
     pub dimensions: [u16; 3],
     /// Local symbolic descriptor indices, never BYOND table identifiers.
