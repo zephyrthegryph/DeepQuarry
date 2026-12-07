@@ -523,7 +523,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 		blood_volume *= 0.7
 	else if(heart.damage > 1)
 		blood_volume *= 0.8
-	if(blood_volume < unfortunate_soul.species.blood_volume*unfortunate_soul.species.blood_level_fatal)
+	if(blood_volume < unfortunate_soul.blood_capacity()*unfortunate_soul.species.blood_level_fatal)
 		unfortunate_soul.reagents.add_reagent(REAGENT_ID_SYNTHBLOOD, 25) //Will get processed below.
 		lethal_blood = TRUE
 

@@ -30,7 +30,7 @@
 		patientstatus = H.stat
 		if(H.vessel)
 			bloodData["volume"] = round(H.vessel.get_reagent_amount("blood"))
-			bloodData["max_volume"] = H.species.blood_volume
+			bloodData["max_volume"] = H.blood_capacity()
 	var/list/data = list(
 		"maintenance" = maintenance,
 		"generator" = charging,
