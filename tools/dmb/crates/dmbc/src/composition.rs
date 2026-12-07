@@ -974,6 +974,8 @@ fn compose_records_core(
     if let Some((plan, values)) = projection {
         let members_profile = dm_profile::stage("composition.member_records");
         let _mh_members = dm_profile::detail_timer("compose.mh.members");
+        // The class side's lists: staged by the member and header writers, written once at their link index (lane 12).
+        let mut class_lists = crate::class_projection::class_lists::ClassLists::default();
         let field_records = crate::class_projection::materialize_members_with_roster(
             &mut dmb,
             plan,
@@ -982,6 +984,7 @@ fn compose_records_core(
             values,
             &mut string_index,
             class_roster.as_ref(),
+            &mut class_lists,
         )
         .map_err(|error| match error {
             crate::class_projection::ProjectionError::SourceError { field, message } => {
@@ -1010,12 +1013,20 @@ fn compose_records_core(
             &mut string_index,
             class_roster.as_ref(),
             generation.map(|owner| owner.header_recipes.as_ref()),
+            &mut class_lists,
         )
         .map_err(|e| unsupported(format!("class headers {e:?}")))?;
         appended.note("headers", &string_index);
-    row_census.note("headers", &dmb);
+        row_census.note("headers", &dmb);
         drop(headers_profile);
         drop(_mh_headers);
+        let _mh_lists = dm_profile::detail_timer("compose.mh.class_lists");
+        let written = class_lists
+            .flush(&mut dmb, Some(&batch.tables))
+            .map_err(|e| unsupported(format!("class lists {e:?}")))?;
+        row_census.note("class_lists", &dmb);
+        row_census.class_lists = written;
+        drop(_mh_lists);
         let _profile = dm_profile::stage("composition.callback_flags");
         let _mh_callbacks = dm_profile::detail_timer("compose.mh.callbacks");
         crate::class_projection::materialize_callback_flags(&mut dmb, plan, &batch.tables)
@@ -1054,7 +1065,7 @@ fn compose_records_core(
     row_census.note("output_stage", &dmb);
     row_census.report(&dmb, &batch.tables);
     report_variable_numbering(&dmb, variable_end)?;
-    report_list_numbering(&dmb, list_end, &row_census)?;
+    report_list_numbering(&dmb, list_end, &row_census, &batch.tables)?;
     drop(phase);
     if model_only {
         return Ok(Composed::Model(Box::new(dmb)));
@@ -1245,25 +1256,49 @@ pub(crate) fn put_list(
         _ => append_list(dmb, words),
     }
 }
-/// List rows of procedure-table rows are link rows (lane 11, N2); the class side's lists (members, headers, footer, world
-/// procedures) are not numbered by the link yet and append after the link's rows. A procedure-table producer that
-/// appended, or a numbered row no producer wrote, is a listing bug: printed as a `native compose:` line, and
-/// `DMB_LINK_VERIFY=1` fails the request.
-fn report_list_numbering(dmb: &Dmb, list_end: usize, census: &RowCensus) -> Result<(), CompositionError> {
+/// Every list row composition writes is a link row: the procedure-table rows' lists (lane 11, N2) and the class side's
+/// (class records, the world's procedure list, the variable footer: lane 12). A producer that appended (a list the
+/// link did not number), or a numbered row no producer wrote (a listing naming a list nobody writes), is a listing bug:
+/// printed as a `native compose:` line with the appending producers, and `DMB_LINK_VERIFY=1` fails the request.
+fn report_list_numbering(
+    dmb: &Dmb,
+    list_end: usize,
+    census: &RowCensus,
+    tables: &dm_link::LinkTables,
+) -> Result<(), CompositionError> {
     let unwritten = unwritten_list();
     let unwritten = dmb.lists.storage().iter().take(list_end).filter(|row| std::sync::Arc::ptr_eq(row, &unwritten)).count();
-    let procedure_rows: usize = census
+    let appended: Vec<String> = census
         .by_producer
         .iter()
-        .filter(|(name, ..)| matches!(*name, "frames" | "helpers" | "initializers"))
-        .map(|(_, _, lists)| *lists)
-        .sum();
-    if unwritten == 0 && procedure_rows == 0 {
+        .filter(|(_, _, lists)| *lists > 0)
+        .map(|(name, _, lists)| format!("{name}={lists}"))
+        .collect();
+    let appended_rows: usize = census.by_producer.iter().map(|(_, _, lists)| *lists).sum();
+    if unwritten == 0 && appended_rows == 0 {
         return Ok(());
     }
     crate::daemon_eprintln!(
-        "native compose: {procedure_rows} procedure list rows not numbered by the link, {unwritten} numbered by the link and not written"
+        "native compose: {appended_rows} list rows not numbered by the link [{}], {unwritten} numbered by the link and not written",
+        appended.join(" ")
     );
+    if unwritten > 0 {
+        // Name the first few listed rows nobody wrote (a listing that over-lists).
+        let placeholder = unwritten_list();
+        let mut named = 0usize;
+        for (key, index) in tables.iter_assignments() {
+            if !matches!(key, Key::ListRow { .. }) {
+                continue;
+            }
+            if dmb.lists.shared(index as usize).is_some_and(|row| std::sync::Arc::ptr_eq(row, &placeholder)) {
+                crate::daemon_eprintln!("native compose: list row {key:?} at {index} was numbered by the link and not written");
+                named += 1;
+                if named == 8 {
+                    break;
+                }
+            }
+        }
+    }
     if std::env::var_os("DMB_LINK_VERIFY").is_some_and(|value| value == "1") {
         return Err(unsupported("list rows disagree with the link numbering (DMB_LINK_VERIFY=1)"));
     }
@@ -1293,11 +1328,13 @@ struct RowCensus {
     engine: (usize, usize),
     last: (usize, usize),
     by_producer: Vec<(&'static str, usize, usize)>,
+    /// Class-side lists written at their link index (lane 12).
+    class_lists: usize,
 }
 impl RowCensus {
     fn start(dmb: &Dmb) -> Self {
         let now = (dmb.variables.len(), dmb.lists.len());
-        Self { engine: now, last: now, by_producer: Vec::new() }
+        Self { engine: now, last: now, by_producer: Vec::new(), class_lists: 0 }
     }
     /// Count from here: the link-numbered variable table is in place, so later variable rows are rows past it.
     fn restart(&mut self, dmb: &Dmb) {
@@ -1373,8 +1410,8 @@ impl RowCensus {
             .collect();
         dm_profile::detail_note(format_args!(
             "detail compose.rows: variables {} after the engine ({} numbered by the link), lists {} after the engine ({} numbered by the link, \
-             {} distinct contents, {} referenced by several owner fields, {} by none) [producer=variables/lists appended past the \
-             link's table: {}]",
+             {} distinct contents, {} referenced by several owner fields, {} by none; {} class-side lists written at their link index) \
+             [producer=variables/lists appended past the link's table: {}]",
             dmb.variables.len() - self.engine.0,
             linked_variables,
             fresh.len(),
@@ -1382,6 +1419,7 @@ impl RowCensus {
             distinct.len(),
             shared,
             unreferenced,
+            self.class_lists,
             parts.join(" ")
         ));
     }

@@ -2375,3 +2375,176 @@ Next, in order:
 2. N3 (E2 proper): the retained output takes `LinkDelta`: rewrite only the rows whose key `LinkDelta::invalidates`
    names, keep every other row of the retained dmb.
 3. N4: a removed string stops renumbering (swap-remove carry already does it for variables and lists).
+
+### 14. Lane 12: the class side's lists, then E2
+
+Lane `tools/dmb-incremental-core-12`. Coordinator design: `_briefs/incremental_compose_e2_design.md` (slices A: the class
+side's lists, B: E2, C: N4).
+
+#### Slice A (landed): every class-side list is a link row
+
+What was established first:
+
+- `dmb-equiv` never compares an unreferenced list row: `canon.rs` and `permute.rs` reach lists only through their
+  referrers (class verb/procedure/initial/declaration/override fields, procedure code/locals/arguments, map cells, the
+  world's procedure list, the footer), and nothing compares the list count. The base compiler's cold output holds the
+  same unreferenced rows as its daemon output (the writers are the same code on both paths). So equivalence holds
+  without them, and this slice stops producing them (the first case of the brief): each list's final words are computed
+  before it is written, once. No row is kept as a superseded generation.
+- Where they came from: the member writer started a class's overrides list, and the header writer then wrote the
+  child's inherited overrides as a second row (`inherit_overrides_retained`), leaving the first unreferenced; the
+  procedure and verb list writers, the world's procedure list and the variable footer always copied an engine row into a
+  new row, leaving the engine row unreferenced; and the declarations, initial values and overrides of an engine class
+  were extended in place inside the engine's own row.
+
+What changed:
+
+- Keys: `Key::ListRow { owner, slot }` with `symbolic::class_list_key(ClassListOwner, slot)`: a class by path
+  (`ClassListOwner::Class`), the world (`World`, slot `PROC_LIST`) and the footer (`Footer`, slot `FOOTER_LIST`), digests
+  in their own domain (procedure-table owners use tags 1-7, these 16-18). Slots are the class record's field numbers
+  (`VERB_LIST` 0, `PROC_LIST` 1, `INITIAL_VALUES_LIST` 3, `DECLARATIONS_LIST` 4) plus `OVERRIDES_LIST` 6 and `FOOTER_LIST` 7.
+  Content `dm-class-list-v1` + slot.
+- One writer per row: `class_projection/class_lists.rs` `ClassLists`. The member writer and the header writer stage
+  words in it (`extend` starts from the list's current words: staged, else the engine row its field names; `set`
+  replaces), the header writer reads a parent's and a child's overrides through it, and `flush` writes each staged list
+  once at its link index and points the field at it. Engine rows are never written, so a composed model's engine rows
+  stay the engine image's (E2 needs that: a class is re-materialized from the engine row, not from last request's
+  extension of it). The standalone writer entry points (tests) create and flush their own `ClassLists`.
+- Listing, mirroring the writers once: `string_demands.rs` `list_demands` (beside the E1 string listing, same inputs,
+  same memo; the memo key now includes `procedure_membership`): declarations for every field record of a class, the
+  footer when a shared field or a procedure static exists, an initial value or a builtin selector default per assignment
+  by the member writer's own branches (the engine's declared variables are in `EngineClasses` now), procedure and verb
+  lists from the membership order, and inherited overrides for a finalized class whose parent ends with overrides (its
+  engine row, its member defaults or its own inherited list). Each class's slots join that class's contributor
+  (`ClassLinkSource`: its E1 strings and its list rows, `Keyed(Type(path))`); the world's list and the footer are the
+  `SideListSource` contributor `Base(4)`.
+- Checks: a staged list the link did not number appends and is named (`native compose: class list ... was not numbered
+  by the link`); a numbered row no writer wrote stays the placeholder and is named (`native compose: list row ... was
+  numbered by the link and not written`); `report_list_numbering` now counts appends of every producer, and
+  `DMB_LINK_VERIFY=1` fails the request on either.
+
+Proof (test dme, `DMB_LINK_VERIFY=1 DMB_INCREMENTAL_OUTPUT=0`, all 16 shapes): 0 table mismatches (1,492,893-1,492,929
+keys), 0 image mismatches, 0 orphan string rows, and on every request `detail compose.rows` reports lists 482,838-482,851
+after the engine, all numbered by the link but the reserved NONE slot, **0 appended by any producer, 0 unwritten, 0
+unreferenced** (was 1,225), 85,637-85,644 class-side lists written at their link index. Base had 483,945 list rows after the
+engine on the warm request; now 482,846 (net 1,099 fewer: the unreferenced rows are gone, and an engine class whose lists
+were extended inside the engine row before now has rows of its own; the engine rows it no longer names sit in the
+engine's range, which the census does not count and `dmb-equiv` does not read). `dmb-equiv --all --ignore-debug --ignore-order`: after dmerm, daemon vs a cold compile EQUIVALENT; a cold
+compile of this compiler vs the base compiler's cold compile of the same tree EQUIVALENT (the `.dmb` is 24 KB smaller).
+Production (`-DCBT`, warm, newtype, addvar, body, midtype): 0 mismatches over 1,391,089-1,391,097 keys, every list
+(506,675-506,677) numbered by the link, 0 appended, 0 unreferenced, 73,298-73,301 class-side lists; EQUIVALENT after
+midtype.
+
+Stage table, base (origin/master 9368dea4360, built from an exported copy of its sources; test dme,
+`DMB_INCREMENTAL_OUTPUT=0`, own-namespace daemon, 4 workers, one run, loaded desktop):
+
+| shape | path | wall s | CPU-s | admission | setup | inputs | frontend | resources | patch | startup | abi | init | lowering | required | link | compose | publish | final | unacc |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| warm | full | 58.12 | 123.88 | 0.00/0.0 | 0.00/0.0 | 0.78/2.0 | 13.07/31.0 | 3.82/5.2 | 0.01/0.0 | 1.32/2.5 | 3.66/10.1 | 5.39/15.0 | 17.48/44.3 | 0.23/0.2 | 6.23/7.0 | 3.49/4.5 | 1.78/0.4 | 0.44/0.7 | 0.42 |
+| noop | hit | 8.06 | 4.42 | 6.86/2.1 | 0.00/0.0 | 0.52/1.0 | - | - | - | - | - | - | - | - | - | - | - | 0.49/0.8 | 0.18 |
+| newtype | full | 28.66 | 42.62 | 0.00/0.0 | 0.00/0.0 | 1.21/1.9 | 2.67/6.6 | 9.33/7.5 | 0.09/0.1 | 0.57/1.1 | 1.09/2.1 | 2.76/8.2 | 5.22/7.4 | 0.23/0.2 | 1.07/1.7 | 2.92/3.9 | 1.28/0.4 | 0.07/0.5 | 0.15 |
+| addvar | full | 15.03 | 25.61 | 1.17/0.1 | 0.00/0.0 | 0.88/1.1 | 1.46/4.3 | 1.92/1.5 | 0.07/0.1 | 0.46/0.9 | 0.96/1.3 | 2.05/6.4 | 0.73/2.6 | 0.17/0.2 | 1.09/1.2 | 3.03/4.1 | 0.71/0.3 | 0.15/0.4 | 0.18 |
+| rmvar | full | 12.65 | 26.02 | 0.00/0.0 | 0.00/0.0 | 0.82/1.1 | 1.78/4.6 | 0.73/1.3 | 0.07/0.1 | 0.43/0.9 | 0.77/1.3 | 2.11/6.8 | 0.87/2.8 | 0.20/0.2 | 1.03/1.1 | 2.89/4.0 | 0.75/0.3 | 0.04/0.3 | 0.14 |
+| body | full | 7.87 | 13.85 | 0.00/0.0 | 0.00/0.0 | 0.92/1.2 | 0.42/1.0 | 0.41/0.7 | 0.07/0.1 | 0.37/0.8 | 0.74/1.3 | 0.33/0.6 | 0.72/2.4 | 0.17/0.2 | 0.38/0.4 | 2.43/3.5 | 0.70/0.3 | 0.08/0.2 | 0.13 |
+| addstr | full | 8.15 | 13.39 | 0.00/0.0 | 0.00/0.0 | 0.88/1.1 | 0.42/1.0 | 0.40/0.7 | 0.06/0.1 | 0.36/0.8 | 0.52/0.7 | 0.30/0.5 | 0.74/2.5 | 0.16/0.2 | 0.43/0.5 | 2.95/3.9 | 0.71/0.3 | 0.08/0.2 | 0.12 |
+| dropstr | full | 9.28 | 14.98 | 0.00/0.0 | 0.00/0.0 | 0.90/1.1 | 0.36/0.6 | 0.37/0.7 | 0.06/0.1 | 0.36/0.8 | 0.52/0.7 | 0.32/0.7 | 0.79/2.6 | 0.18/0.2 | 0.80/0.9 | 3.26/4.3 | 1.07/0.9 | 0.14/0.4 | 0.13 |
+| header | full | 12.86 | 25.36 | 0.00/0.0 | 0.00/0.0 | 1.21/1.5 | 1.30/3.8 | 0.50/1.4 | 0.08/0.1 | 0.45/0.9 | 1.17/1.7 | 2.06/6.4 | 0.77/2.4 | 0.19/0.2 | 0.70/0.8 | 3.33/4.2 | 0.81/0.4 | 0.13/0.4 | 0.15 |
+| rmproc | full | 15.67 | 27.64 | 0.16/0.0 | 0.00/0.0 | 0.90/1.2 | 1.87/4.6 | 0.72/1.2 | 0.07/0.1 | 0.59/1.0 | 0.94/1.5 | 2.09/6.5 | 0.76/2.5 | 0.18/0.2 | 2.45/2.1 | 3.62/4.6 | 0.80/0.4 | 0.26/0.5 | 0.27 |
+| reparent | full | 15.61 | 29.47 | 0.00/0.0 | 0.00/0.0 | 0.91/1.2 | 4.40/7.6 | 0.83/1.2 | 0.09/0.1 | 0.50/0.9 | 0.89/1.5 | 2.00/6.0 | 0.79/2.7 | 0.19/0.2 | 0.92/1.6 | 3.12/4.2 | 0.76/0.4 | 0.06/0.3 | 0.15 |
+| midtype | full | 15.95 | 28.44 | 0.00/0.0 | 0.00/0.0 | 0.91/1.1 | 2.08/5.0 | 0.81/1.4 | 0.10/0.1 | 0.51/1.0 | 0.99/1.5 | 2.43/7.1 | 0.87/2.7 | 0.24/0.2 | 1.32/1.9 | 3.35/4.5 | 1.99/0.5 | 0.18/0.5 | 0.16 |
+| dmeadd | full | 18.27 | 29.97 | 0.00/0.0 | 0.00/0.0 | 1.09/1.1 | 2.99/5.9 | 0.84/1.5 | 0.10/0.1 | 0.77/1.2 | 1.11/1.7 | 2.52/7.0 | 0.79/2.5 | 0.23/0.2 | 1.46/2.1 | 3.36/4.4 | 2.73/0.9 | 0.14/0.5 | 0.15 |
+| rmtype | full | 16.52 | 28.88 | 0.93/0.0 | 0.00/0.0 | 1.12/1.4 | 2.05/4.8 | 0.83/1.4 | 0.10/0.1 | 0.48/1.0 | 0.88/1.4 | 2.34/7.0 | 0.80/2.7 | 0.25/0.2 | 1.80/2.0 | 3.58/4.7 | 0.81/0.4 | 0.43/0.4 | 0.13 |
+| dmerm | full | 16.06 | 29.10 | 0.00/0.0 | 0.00/0.0 | 0.85/1.1 | 2.98/5.6 | 0.97/1.5 | 0.08/0.1 | 0.62/1.1 | 1.00/1.5 | 2.27/6.6 | 0.74/2.6 | 0.20/0.2 | 2.13/2.8 | 3.14/4.0 | 0.74/0.3 | 0.17/0.6 | 0.16 |
+| revert | full | 16.46 | 27.53 | 0.00/0.0 | 0.00/0.0 | 0.84/1.2 | 2.05/2.5 | 0.50/0.8 | 0.08/0.1 | 0.61/1.1 | 0.98/1.5 | 2.52/7.0 | 0.87/2.7 | 0.24/0.3 | 3.07/3.8 | 3.49/4.5 | 0.94/0.4 | 0.12/0.5 | 0.15 |
+
+Slice A (same harness, run straight after):
+
+| shape | path | wall s | CPU-s | admission | setup | inputs | frontend | resources | patch | startup | abi | init | lowering | required | link | compose | publish | final | unacc |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| warm | full | 37.59 | 77.47 | 0.00/0.0 | 0.00/0.0 | 2.42/3.1 | 7.21/17.4 | 1.31/1.8 | 0.11/0.1 | 1.55/2.4 | 2.27/6.7 | 3.83/10.1 | 6.97/21.2 | 0.24/0.2 | 6.64/7.4 | 3.57/4.8 | 0.79/0.4 | 0.31/0.8 | 0.36 |
+| noop | hit | 2.15 | 0.83 | 1.01/0.0 | 0.00/0.0 | 0.44/0.5 | - | - | - | - | - | - | - | - | - | - | - | 0.57/0.3 | 0.14 |
+| newtype | full | 15.44 | 31.16 | 0.00/0.0 | 0.00/0.0 | 1.63/1.9 | 1.85/4.9 | 0.93/1.6 | 0.06/0.1 | 0.46/0.9 | 0.75/1.3 | 2.27/7.7 | 2.14/4.4 | 0.18/0.2 | 1.14/1.8 | 3.08/4.2 | 0.73/0.4 | 0.10/0.5 | 0.13 |
+| addvar | full | 16.79 | 28.97 | 0.16/0.0 | 0.00/0.0 | 0.88/1.2 | 2.42/4.4 | 1.66/2.0 | 0.08/0.1 | 0.47/0.9 | 0.94/1.4 | 2.81/7.3 | 0.87/2.8 | 0.23/0.2 | 1.64/1.7 | 3.62/4.9 | 0.78/0.4 | 0.09/0.3 | 0.15 |
+| rmvar | full | 13.56 | 26.72 | 0.00/0.0 | 0.00/0.0 | 0.82/1.2 | 1.83/4.8 | 1.29/1.6 | 0.07/0.1 | 0.45/0.9 | 0.87/1.4 | 2.07/6.4 | 0.78/2.5 | 0.17/0.2 | 0.95/1.0 | 3.28/4.3 | 0.79/0.4 | 0.04/0.2 | 0.16 |
+| body | full | 8.55 | 14.25 | 0.00/0.0 | 0.00/0.0 | 0.84/1.1 | 0.36/0.6 | 0.38/0.7 | 0.08/0.1 | 0.37/0.9 | 0.72/1.2 | 0.42/0.5 | 0.88/2.7 | 0.22/0.2 | 0.56/0.6 | 2.84/4.0 | 0.70/0.3 | 0.07/0.2 | 0.13 |
+| addstr | full | 9.49 | 14.66 | 0.00/0.0 | 0.00/0.0 | 1.17/1.5 | 0.46/0.8 | 0.44/0.8 | 0.06/0.1 | 0.36/0.8 | 0.50/0.7 | 0.29/0.6 | 0.74/2.4 | 0.16/0.2 | 0.50/0.6 | 3.71/4.8 | 0.84/0.3 | 0.11/0.2 | 0.13 |
+| dropstr | full | 9.27 | 14.94 | 0.00/0.0 | 0.00/0.0 | 0.92/1.2 | 0.34/0.7 | 0.38/0.8 | 0.07/0.1 | 0.39/0.8 | 0.49/0.6 | 0.32/0.5 | 0.80/2.5 | 0.23/0.2 | 0.78/0.9 | 3.61/5.1 | 0.75/0.4 | 0.06/0.2 | 0.13 |
+| header | full | 15.38 | 25.58 | 1.25/0.0 | 0.00/0.0 | 1.02/1.3 | 1.20/3.6 | 0.51/1.4 | 0.09/0.1 | 0.39/0.9 | 1.26/1.3 | 1.85/6.1 | 0.92/2.7 | 0.23/0.2 | 1.14/1.1 | 4.40/5.0 | 0.85/0.4 | 0.10/0.2 | 0.16 |
+| rmproc | full | 19.10 | 29.67 | 2.01/0.3 | 0.00/0.0 | 0.99/1.2 | 2.32/5.0 | 1.55/1.7 | 0.07/0.1 | 0.57/1.0 | 0.87/1.3 | 2.35/6.7 | 0.91/2.8 | 0.29/0.2 | 2.51/2.7 | 3.51/4.6 | 0.92/0.4 | 0.08/0.4 | 0.15 |
+| reparent | full | 17.94 | 31.69 | 0.93/0.0 | 0.00/0.0 | 0.87/1.2 | 4.73/8.3 | 0.68/1.2 | 0.07/0.1 | 0.48/0.9 | 0.92/1.4 | 1.93/6.5 | 0.91/2.8 | 0.23/0.2 | 1.12/1.9 | 3.62/4.8 | 0.91/0.8 | 0.11/0.5 | 0.42 |
+| midtype | full | 15.65 | 29.26 | 0.00/0.0 | 0.00/0.0 | 1.37/1.5 | 2.07/5.1 | 1.00/1.3 | 0.09/0.1 | 0.52/1.0 | 0.86/1.4 | 2.90/7.3 | 0.96/2.7 | 0.19/0.2 | 1.22/2.0 | 3.42/4.5 | 0.82/0.5 | 0.09/0.4 | 0.14 |
+| dmeadd | full | 20.90 | 30.05 | 0.00/0.0 | 0.00/0.0 | 0.75/1.0 | 2.76/5.7 | 1.61/1.4 | 0.10/0.1 | 2.37/1.1 | 1.25/1.7 | 2.62/7.1 | 0.85/2.6 | 0.23/0.2 | 1.94/2.5 | 3.79/4.9 | 2.33/0.3 | 0.14/0.5 | 0.14 |
+| rmtype | full | 16.39 | 28.46 | 0.18/0.0 | 0.00/0.0 | 1.51/1.5 | 2.28/5.2 | 0.95/1.6 | 0.09/0.1 | 0.59/1.1 | 0.97/1.6 | 2.29/6.6 | 0.73/2.5 | 0.19/0.2 | 2.17/2.2 | 3.13/4.2 | 1.05/0.4 | 0.06/0.3 | 0.19 |
+| dmerm | full | 18.87 | 31.76 | 0.24/0.0 | 0.00/0.0 | 0.78/1.0 | 2.59/5.5 | 0.70/1.2 | 0.07/0.1 | 0.62/1.0 | 0.86/1.4 | 2.54/6.9 | 0.81/2.5 | 0.20/0.2 | 3.24/3.6 | 5.13/5.5 | 0.77/0.3 | 0.15/0.5 | 0.15 |
+| revert | full | 21.12 | 28.03 | 0.08/0.0 | 0.00/0.0 | 0.95/1.2 | 5.32/2.5 | 0.43/0.8 | 0.06/0.1 | 0.58/1.0 | 1.03/1.6 | 3.06/7.1 | 0.97/3.0 | 0.27/0.2 | 2.84/3.5 | 4.07/5.1 | 1.20/0.5 | 0.12/0.5 | 0.15 |
+
+Single runs on this desktop carry 0.3-0.5 s of noise per stage. Link moves within it: body 0.38 -> 0.56 s, addstr
+0.43 -> 0.50 s (one more contributor per class with lists, 85k more keys). Compose reads 0.2-1.0 s higher on this run (body 2.43 -> 2.84 s, header 3.33 -> 4.40 s), the parts that moved being headers 0.31 -> 0.34-0.45 s (now staging
+through `ClassLists`; its flush is under the 0.1 s detail threshold), members 0.23 -> 0.28-0.38 s and encode 0.25 ->
+0.32-0.39 s. An earlier run of the same change before borrowing the staged words had headers at 0.43-0.50 s. This slice
+moves ownership, not cost; the stage table moves in E2.
+
+#### Slice B (E2): what was established first
+
+Read from the slice A runs (`native link: delta` lines and `detail compose.*` timers, test dme, patchers off):
+
+- **The class set per shape.** Dirty link contributors: body, addstr, dropstr, header: `base/source_strings` and one
+  `Proc`; body keeps the previous bindings, addstr/header add one string, dropstr removes one (no class contributor is
+  dirty, no class row holds the moved or removed key): **0 classes**. addvar: one `Type` contributor (the edited class)
+  plus `base/globals`, 2 keys added, nothing moved: **1 class** plus its descendants if the edit is inheritable. rmvar:
+  1 class, 1 `Variable` moved (the swap-remove fills the hole): the class plus the referrers of the moved record. rmproc:
+  6 moved (String 1, Procedure 1, Variable 1, List 3): the referrers of those rows. rmtype: 628 `Type` keys moved.
+  **newtype, reparent, midtype, dmeadd, dmerm, revert: 33,997-34,641 `Type` keys moved**, about every class.
+- **Where the design is wrong against the code: the class table is not stable under the link session.** The `Type` table
+  follows the supplied source order (`inventory.orders[Table::Type]`), and that order is observable: `typesof()` lists
+  types in class-table order (`dmb-equiv` `ORDER_POLICY` `type_table = true`, a DreamDaemon probe). A type added or
+  removed in the middle of the tree moves every class after it. Every row holding a type index after that point is then
+  invalidated: class records (parent index), member values of type kind, mob rows and every procedure whose code has a
+  type operand. On the six type-adding or -removing shapes E2's set is therefore close to the whole model, and
+  `compose(delta)` must decline to the full composition there (or the link must stop moving types, which `typesof()`
+  order forbids without a remap at encode, the mechanism the numbering design ruled out). E2 pays off on the other ten
+  shapes, where the delta is a handful of rows.
+- **"Inheritable part changed".** No receipt records it. Class projection receipts are per owner (`OwnerProjection`, hit
+  or recomputed), and the header recipes (`HeaderRecipes`) re-derive a child's symbolic decisions from its parent's
+  recipe, but neither says whether the values a child copies (the parent's finalized header fields and overrides list)
+  changed. The nearest correct source is the composition itself: when a class is re-materialized, compare its finalized
+  header record and overrides words with the retained ones; its children join the set only when they differ. That is
+  exact, local to composition and needs no projection bit; it replaces "descendants of a class whose inheritable fact
+  changed" in the design.
+- **Compose on body after slice A (wall s): emit_procedures 0.56, headers 0.50 (flush included), encode 0.35,
+  bind_assignments 0.29, members 0.28, output_stage 0.27, patch_link 0.16, types_and_mobs 0.15**, plus decode_engine,
+  strings and sealing below the detail threshold. Composition is still a function of the whole model in every part; the
+  0.5 s target needs all of them to become functions of the delta, encode included (encode is the whole model's
+  serialisation; the sealing step compares the whole model with the previous generation).
+- **Publish on body: pair stored 0.26, patch base 0.08, installed 0.32, resource manifest 0.09** (wall; CPU 0.1-0.2).
+  The writer does not serialise in publish (the bytes come from compose.encode); publish is two writes of the 115 MB
+  `.dmb` plus hashing, I/O-bound.
+
+#### Slice C (N4): one fact read, nothing run
+
+`dmb-equiv`'s `ORDER_POLICY` marks `var_name_strings` observable (`vars` and `global.vars` iterate declarations sorted by
+the name's StringID, a DreamDaemon probe), and `--ignore-order` drops even the observable orders. A removed string
+leaving a hole that the next fresh string fills gives that string a lower StringID than strings listed after the hole:
+if it is a variable name, `vars` iteration order differs from a cold compile's. So "keep holes within a session" passes
+the equivalence bar the lanes use (`--ignore-order`) and can still change `vars` order; the check to run first is
+`dmb-equiv --all --ignore-debug` without `--ignore-order` on a dropstr then addvar session against cold, before and
+after.
+
+### Where lane 12 stopped
+
+Landed: slice A (every class-side list is a link row, written once; 0 appended, 0 unwritten, 0 unreferenced on 16 shapes
+and production). Slice B is not started in code; its findings are above, and they change the design in two places: a
+type added or removed mid-tree moves about every `Type` key (observable class order), so `compose(delta)` declines to the
+full composition on such deltas; and the class set's descent rule is decided inside composition (a re-materialized
+class whose finalized header or overrides differ from the retained ones brings its children in), not by a projection
+bit.
+
+Next step (E2, first commit): keep the composed model in `RetainedGeneration` (it already holds it as
+`Generation.inputs.model`; hand it to the next request instead of decoding the engine image) and add `compose(delta)`
+for a delta without `Type` moves: resize each table to the link's lengths; re-emit the procedure-table rows of dirty
+`UnitLinkSource`/`InitializerLinkSource` contributors and of rows whose answers `LinkDelta::invalidates`; re-materialize
+the classes of dirty class contributors (strings, members, headers through `ClassLists`) plus referrers of moved or
+removed rows; record (table, index, old row) for every write and undo on failure; `DMB_COMPOSE_VERIFY=1` composes the
+full model too and compares row for row. Measure on body first (0 classes, one procedure): the parts left are
+`final_instructions::validate` and encode, both whole-model today, and they need per-row certificates kept with the
+model before compose can reach 0.5 s.

@@ -46,8 +46,10 @@ pub(crate) fn materialize_members_with_mob_bindings(
     value_types: &dyn TypeValuePolicy,
     pool: &mut crate::composition::StringIndex,
 ) -> Result<(), ProjectionError> {
-    materialize_members_with_roster(dmb, projection, domains, symbols, value_types, pool, None)
-        .map(|_| ())
+    let tables = domains.0;
+    let mut lists = super::class_lists::ClassLists::default();
+    materialize_members_with_roster(dmb, projection, domains, symbols, value_types, pool, None, &mut lists)?;
+    lists.flush(dmb, Some(tables)).map(|_| ())
 }
 /// The Variables record `(kind, value)` of a null, number or text scalar; `None` for any other value (a type, a
 /// resource, a procedure, a list: those need the link tables or the whole program).
@@ -81,7 +83,9 @@ pub(crate) fn materialize_members_with_roster(
     value_types: &dyn TypeValuePolicy,
     pool: &mut crate::composition::StringIndex,
     roster: Option<&MaterializedClassRoster>,
+    lists: &mut super::class_lists::ClassLists,
 ) -> Result<FieldRecords, ProjectionError> {
+    use crate::symbolic::{ClassListOwner, DECLARATIONS_LIST, FOOTER_LIST, INITIAL_VALUES_LIST, OVERRIDES_LIST};
     let (tables, mobs) = domains;
     let mut mm_lap = std::time::Instant::now();
     let mut mm_mark = |label: &str| {
@@ -303,25 +307,6 @@ pub(crate) fn materialize_members_with_roster(
 
     let classes = roster.map(|roster| &roster.ids).unwrap_or(&legacy_classes);
 
-    fn list(dmb: &mut byond_dmb::dmb::Dmb, words: Vec<u32>) -> Result<u32, ProjectionError> {
-        crate::composition::append_list(dmb, words)
-            .map_err(|error| ProjectionError::Unsupported(format!("list writer {error:?}")))
-    }
-    fn extend(
-        dmb: &mut byond_dmb::dmb::Dmb,
-        id: u32,
-        words: Vec<u32>,
-    ) -> Result<u32, ProjectionError> {
-        if id == NONE {
-            list(dmb, words)
-        } else {
-            dmb.lists
-                .get_mut(id as usize)
-                .ok_or(ProjectionError::MissingMember)?
-                .extend(words);
-            Ok(id)
-        }
-    }
     fn scalar(
         dmb: &mut byond_dmb::dmb::Dmb,
         pool: &mut crate::composition::StringIndex,
@@ -456,9 +441,13 @@ pub(crate) fn materialize_members_with_roster(
                     let class = *classes
                         .get(&field.owner)
                         .ok_or(ProjectionError::MissingMember)?;
-                    let old = dmb.classes[class as usize].lists_and_procs[4];
-                    let id = extend(dmb, old, vec![variable, flags])?;
-                    dmb.classes[class as usize].lists_and_procs[4] = id;
+                    lists.extend(
+                        dmb,
+                        ClassListOwner::Class(field.owner),
+                        Some(class),
+                        DECLARATIONS_LIST,
+                        [variable, flags],
+                    )?;
                 }
             }
             VariableRecord::ProcedureStatic(index) => {
@@ -496,14 +485,7 @@ pub(crate) fn materialize_members_with_roster(
         }
     }
     if !shared_records.is_empty() {
-        let mut footer = if dmb.variable_footer == NONE {
-            Vec::new()
-        } else {
-            dmb.lists
-                .get(dmb.variable_footer as usize)
-                .ok_or(ProjectionError::MissingMember)?
-                .clone()
-        };
+        let mut footer = lists.current(dmb, ClassListOwner::Footer, None, FOOTER_LIST)?.to_vec();
         if footer.len() % 2 != 0 {
             return Err(ProjectionError::Unsupported(
                 "invalid variable footer".into(),
@@ -527,7 +509,7 @@ pub(crate) fn materialize_members_with_roster(
                 "shared declaration order incomplete".into(),
             ));
         }
-        dmb.variable_footer = list(dmb, footer)?;
+        lists.set(ClassListOwner::Footer, None, FOOTER_LIST, footer)?;
     }
     let mut mob_settings = BTreeMap::<u32, Vec<(u8, u32)>>::new();
     mm_mark("mm.records");
@@ -734,8 +716,7 @@ pub(crate) fn materialize_members_with_roster(
                     })?;
                     let mut words = vec![selector];
                     words.extend(encoded_constant(kind, value)?);
-                    let old = dmb.classes[class as usize].overrides;
-                    dmb.classes[class as usize].overrides = extend(dmb, old, words)?;
+                    lists.extend(dmb, ClassListOwner::Class(field.owner), Some(class), OVERRIDES_LIST, words)?;
                 }
                 "appearance_flags" => {
                     dmb.classes[class as usize]
@@ -747,9 +728,7 @@ pub(crate) fn materialize_members_with_roster(
                     })?;
                     let mut words = vec![selector];
                     words.extend(encoded_constant(kind, value)?);
-                    let old = dmb.classes[class as usize].overrides;
-                    let id = extend(dmb, old, words)?;
-                    dmb.classes[class as usize].overrides = id;
+                    lists.extend(dmb, ClassListOwner::Class(field.owner), Some(class), OVERRIDES_LIST, words)?;
                 }
             }
             continue;
@@ -760,9 +739,7 @@ pub(crate) fn materialize_members_with_roster(
         let (kind, value) = scalar(dmb, pool, &field.value, tables, value_types)?;
         let mut words = vec![variable];
         words.extend(encoded_constant(kind, value)?);
-        let old = dmb.classes[class as usize].lists_and_procs[3];
-        let id = extend(dmb, old, words)?;
-        dmb.classes[class as usize].lists_and_procs[3] = id;
+        lists.extend(dmb, ClassListOwner::Class(field.owner), Some(class), INITIAL_VALUES_LIST, words)?;
     }
     crate::mob_writer::apply_settings(dmb, &mob_settings).map_err(ProjectionError::Unsupported)?;
     let proc_lists = methods::procedure_membership(projection, tables)?;
@@ -774,31 +751,13 @@ pub(crate) fn materialize_members_with_roster(
                     "world verb ABI not supported".into(),
                 ));
             }
-            let old = dmb.world.ids[3];
-            if old != NONE {
-                entries.extend(
-                    dmb.lists
-                        .get(old as usize)
-                        .ok_or(ProjectionError::MissingMember)?
-                        .iter()
-                        .copied(),
-                );
-            }
-            dmb.world.ids[3] = list(dmb, entries)?;
+            entries.extend_from_slice(lists.current(dmb, ClassListOwner::World, None, crate::symbolic::PROC_LIST)?);
+            lists.set(ClassListOwner::World, None, crate::symbolic::PROC_LIST, entries)?;
         } else {
             let class = *classes.get(&owner).ok_or(ProjectionError::MissingMember)?;
-            let slot = usize::from(!verb);
-            let old = dmb.classes[class as usize].lists_and_procs[slot];
-            if old != NONE {
-                entries.extend(
-                    dmb.lists
-                        .get(old as usize)
-                        .ok_or(ProjectionError::MissingMember)?
-                        .iter()
-                        .copied(),
-                );
-            }
-            dmb.classes[class as usize].lists_and_procs[slot] = list(dmb, entries)?;
+            let slot = if verb { crate::symbolic::VERB_LIST } else { crate::symbolic::PROC_LIST };
+            entries.extend_from_slice(lists.current(dmb, ClassListOwner::Class(owner), Some(class), slot)?);
+            lists.set(ClassListOwner::Class(owner), Some(class), slot, entries)?;
         }
     }
     mm_mark("mm.proc_lists");
