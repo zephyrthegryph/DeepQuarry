@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "A preference set to Ask now waits for the answer: when the other player agrees, what you tried happens by itself (if you still hold the same thing and stand where you were). You are told when they are deciding and when they decline."
+  - bugfix: "Allow and block lists now remember whose character each entry is, so two players' characters with the same name are no longer confused. Entries saved before this are kept and marked as needing re-adding."

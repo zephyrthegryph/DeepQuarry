@@ -38,7 +38,7 @@ CAPABILITIES(/obj/item/organ/internal/appendix/horror)
 	if(!owner.has_body_effect(/datum/body_effect/redsight))
 		owner.apply_body_effect(/datum/body_effect/redsight)
 	if(prob((5) * cycles / 60))
-		owner.drip(1)
+		owner.drip(owner.blood_share(1))
 		to_chat(owner, span_cult("Your eyes tear up and blood drips down your face."))
 		owner.automatic_custom_emote(VISIBLE_MESSAGE, "blinks, a drop of blood trailing from their eye!", check_stat = FALSE)
 

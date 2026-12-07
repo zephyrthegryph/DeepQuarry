@@ -77,6 +77,10 @@
 			if(!(arg in list(PRA_PRIVATE, PRA_PUBLIC)))
 				return null
 			amount = 0
+		if(PRC_ON_LIST)
+			if(!(arg in list(PRA_ALLOW_LIST, PRA_BLOCK_LIST)))
+				return null
+			amount = 0
 		if(PRC_MY_ROLE)
 			if(!(arg in list(PRA_PREY, PRA_PRED)))
 				return null

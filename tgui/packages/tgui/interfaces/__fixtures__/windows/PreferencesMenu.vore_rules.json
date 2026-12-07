@@ -117,28 +117,32 @@
 								}
 							]
 						}
-					]
+					],
+					"can_ask": true
 				},
 				{
 					"id": "digest",
 					"name": "Be digested",
 					"group": "vore",
 					"setting": 0,
-					"rules": []
+					"rules": [],
+					"can_ask": true
 				},
 				{
 					"id": "absorb",
 					"name": "Be absorbed",
 					"group": "vore",
 					"setting": 1,
-					"rules": []
+					"rules": [],
+					"can_ask": true
 				},
 				{
 					"id": "feed",
 					"name": "Be fed, or fed to others",
 					"group": "vore",
 					"setting": 1,
-					"rules": []
+					"rules": [],
+					"can_ask": true
 				},
 				{
 					"id": "resize",
@@ -167,21 +171,24 @@
 								}
 							]
 						}
-					]
+					],
+					"can_ask": true
 				},
 				{
 					"id": "step",
 					"name": "Step mechanics",
 					"group": "size",
 					"setting": 0,
-					"rules": []
+					"rules": [],
+					"can_ask": false
 				},
 				{
 					"id": "pickup",
 					"name": "Be picked up",
 					"group": "size",
 					"setting": 1,
-					"rules": []
+					"rules": [],
+					"can_ask": true
 				}
 			],
 			"menu": {
@@ -368,6 +375,22 @@
 						],
 						"amounts": [],
 						"amount_mode": 0
+					},
+					{
+						"id": "on_list",
+						"label": "They are on my",
+						"args": [
+							{
+								"id": "allow",
+								"label": "allow list"
+							},
+							{
+								"id": "block",
+								"label": "block list"
+							}
+						],
+						"amounts": [],
+						"amount_mode": 0
 					}
 				],
 				"species": [
@@ -386,22 +409,49 @@
 			},
 			"partners": [
 				{
-					"id": "alex",
-					"name": "Alex Tester"
+					"id": "1042",
+					"name": "Alex Tester",
+					"allow": true,
+					"block": false
 				},
 				{
-					"id": "sam",
-					"name": "Sam Example"
+					"id": "2077",
+					"name": "Sam Example",
+					"allow": false,
+					"block": false
 				}
 			],
 			"tested": {
-				"partner": "alex",
+				"partner": "1042",
 				"mechanic": "devour",
 				"role": 0,
 				"allowed": false,
 				"lines": [
 					"Your side: a rule of this mechanic decided: Refuse when their size is at least 150% of mine and they are a player."
 				]
+			},
+			"lists": {
+				"allow": [
+					{
+						"name": "Alex Tester",
+						"legacy": false
+					},
+					{
+						"name": "Pin Tester",
+						"legacy": false
+					},
+					{
+						"name": "Pin Tester",
+						"legacy": false
+					}
+				],
+				"block": [
+					{
+						"name": "Sam Example With A Rather Long Character Name",
+						"legacy": true
+					}
+				],
+				"cap": 50
 			}
 		}
 	},

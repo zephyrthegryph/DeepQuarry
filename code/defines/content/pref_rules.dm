@@ -84,6 +84,7 @@
 #define PRC_MY_STATE "my_state"
 #define PRC_LOCATION "location"
 #define PRC_MY_ROLE "my_role"
+#define PRC_ON_LIST "on_list"
 
 // Condition arguments.
 #define PRA_SMALLER "smaller"
@@ -100,8 +101,20 @@
 #define PRA_PUBLIC "public"
 #define PRA_PREY "prey"
 #define PRA_PRED "pred"
+#define PRA_ALLOW_LIST "allow"
+#define PRA_BLOCK_LIST "block"
 
 /// How the amount of a condition is chosen: not at all, optionally (a relation can be exact or by a percent), or it is the point of the condition.
 #define PREF_AMOUNT_NONE 0
 #define PREF_AMOUNT_OPTIONAL 1
 #define PREF_AMOUNT_REQUIRED 2
+
+// The allow and block lists: the names of characters, kept per character with the rules.
+#define PREF_MAX_NAMES 50
+#define PREF_NAME_MAX_LENGTH 60
+#define PREF_LIST_ALLOW "allow"
+#define PREF_LIST_BLOCK "block"
+
+// Ask: a mechanic another player starts on purpose can ask its owner. The answer is a grant for that one player and mechanic.
+#define PREF_ASK_TIMEOUT (30 SECONDS)
+#define PREF_ASK_GRANT_TIME (60 SECONDS)

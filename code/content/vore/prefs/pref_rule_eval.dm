@@ -73,6 +73,10 @@
 				return null
 			var/private = A.flag_check(AREA_SOUNDPROOF)
 			return arg == PRA_PRIVATE ? private : !private
+		if(PRC_ON_LIST)
+			if(!ismob(actor))
+				return null
+			return pref_name_listed(pref_record_of(owner), arg == PRA_ALLOW_LIST ? PREF_LIST_ALLOW : PREF_LIST_BLOCK, actor)
 		if(PRC_MY_ROLE)
 			if(role == PREF_ROLE_NONE)
 				return null

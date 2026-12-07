@@ -44,12 +44,13 @@
 	if(M.afk_only && !pref_owner_is_away(owner))
 		explain?.Add("[prefix]this only applies while the character is away: not applicable.")
 		return PREF_YES
-	var/ruled = pref_rules_decide(R, owner, actor, M, role || M.role, explain, prefix)
-	if(!isnull(ruled))
-		return ruled
-	var/setting = pref_setting_of(R, M)
-	explain?.Add("[prefix]no rule matched, the setting is [pref_setting_word(setting)].")
-	return setting
+	var/verdict = pref_rules_decide(R, owner, actor, M, role || M.role, explain, prefix)
+	if(isnull(verdict))
+		verdict = pref_setting_of(R, M)
+		explain?.Add("[prefix]no rule matched, the setting is [pref_setting_word(verdict)].")
+	if(verdict == PREF_ASK)
+		return pref_ask_resolve(owner, actor, M, R, explain, prefix)
+	return verdict
 
 /// A non-player animal acting: what the "mobs may hunt me" setting is about.
 /proc/pref_actor_is_ai_animal(atom/actor)
