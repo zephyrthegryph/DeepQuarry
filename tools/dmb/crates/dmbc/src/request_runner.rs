@@ -1044,7 +1044,10 @@ fn run_build_attempt(
         let linking_inputs_started = Instant::now();
         let linking_inputs_profile = dm_profile::stage("linking_inputs");
         let mut links = retained_engine.link_overlay()?;
+        // Base sections (`LinkInventory::close_section`): the link session diffs only a producer whose rows changed.
+        links.inventory.close_section("engine");
         nontext.extend_inventory(&mut links.inventory)?;
+        links.inventory.close_section("nontext");
         let artifacts = std::mem::take(&mut nontext.artifacts);
         let linking_inputs_seconds = linking_inputs_started.elapsed().as_secs_f64();
         drop(linking_inputs_profile);

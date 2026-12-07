@@ -17,6 +17,13 @@ impl<R: Resolver> Resolver for Replay<'_, R> {
     }
 }
 
+/// A reused map unit: its code, current debug origins and, when the code is the retained object itself, the owner of its
+/// frozen link contribution.
+pub(crate) type MapUnitHit = Option<(
+    crate::InitializerCode,
+    Arc<DebugOrigins>,
+    Option<Arc<crate::symbolic::InitializerEncoding>>,
+)>;
 pub(crate) const PREFIX: &[u8] = b"dmbc-map-unit-resident-v3-current-reflective-namespace\0";
 #[derive(Clone, Copy)]
 pub(crate) enum Site {
@@ -56,6 +63,10 @@ impl Site {
 }
 pub(in crate::map_memo) struct RetainedUnit {
     code: crate::InitializerCode,
+    /// The unit's frozen link contribution owner, shared by every request that reuses `code` unchanged (a unit with no
+    /// modified-instance recipes): the link session then sees the same contribution and keeps the initializer clean
+    /// (doc `incremental_core.md` section 12, slice a). A unit with recipes gets a new code object per request and none.
+    encoding: Option<Arc<crate::symbolic::InitializerEncoding>>,
     sites: Vec<Site>,
     recipes: Vec<ExpressionRecipe>,
     root_indexes: Vec<usize>,
@@ -103,9 +114,9 @@ impl MapMemo {
             ),
             String,
         >,
-    ) -> Result<Option<(crate::InitializerCode, Arc<DebugOrigins>)>, String> {
+    ) -> Result<MapUnitHit, String> {
         let verify = self.verification.select();
-        let Some((code, debug, original)) =
+        let Some((code, debug, original, encoding)) =
             self.admitted_map_unit(key, unit, maps, entry, origins, symbols, host, verify)
         else {
             return Ok(None);
@@ -114,7 +125,7 @@ impl MapMemo {
             self.verify_map_unit(&code, &debug, &original, fresh)?;
         }
         self.counts.unit_hits.fetch_add(1, Ordering::Relaxed);
-        Ok(Some((code, debug)))
+        Ok(Some((code, debug, encoding)))
     }
     fn admitted_map_unit<R: Resolver>(
         &self,
@@ -130,6 +141,7 @@ impl MapMemo {
         crate::InitializerCode,
         Arc<DebugOrigins>,
         Option<Vec<crate::lowering_memo::ResolverRead>>,
+        Option<Arc<crate::symbolic::InitializerEncoding>>,
     )> {
         self.pending_maps.as_ref()?;
         self.current
@@ -178,6 +190,7 @@ impl MapMemo {
             }
             debug.entries.push(origins.origin(offset).ok()?);
         }
+        let encoding = if value.recipes.is_empty() { value.encoding.clone() } else { None };
         let code = if value.recipes.is_empty() {
             value.code.clone()
         } else {
@@ -200,7 +213,7 @@ impl MapMemo {
             code.modified_instances = captured;
             crate::InitializerCode::from_admitted(code, value.code.requests().clone())
         };
-        Some((code, Arc::new(debug), original_reads))
+        Some((code, Arc::new(debug), original_reads, encoding))
     }
     pub(crate) fn remember_map_unit<R: Resolver>(
         &self,
@@ -211,6 +224,7 @@ impl MapMemo {
         entry: usize,
         offsets: &[usize],
         recording: &RecordingResolver<'_, R>,
+        encoding: Option<&Arc<crate::symbolic::InitializerEncoding>>,
     ) {
         let Some(_) = &self.pending_maps else {
             return;
@@ -276,6 +290,8 @@ impl MapMemo {
                 .outputs
                 .insert_with(key, reads, weight, || {
                     MapOutputs::Unit(RetainedUnit {
+                        // Only a unit stored unstripped shares its owner: the owner belongs to that exact code.
+                        encoding: recipes.is_empty().then(|| encoding.cloned()).flatten(),
                         code: stripped,
                         sites,
                         recipes,
