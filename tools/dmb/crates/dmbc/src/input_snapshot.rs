@@ -7,6 +7,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
+/// `DMB_INPUTS_VERIFY=1`: the input stages that pass unchanged sources by identity also do the whole walk and compare
+/// (the query database's source revision rehashes every held source).
+pub fn inputs_verify() -> bool {
+    static VERIFY: OnceLock<bool> = OnceLock::new();
+    *VERIFY.get_or_init(|| std::env::var_os("DMB_INPUTS_VERIFY").is_some_and(|value| value == "1"))
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Stamp {
     pub size: u64,

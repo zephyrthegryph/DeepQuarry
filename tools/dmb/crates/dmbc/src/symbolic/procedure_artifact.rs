@@ -344,6 +344,23 @@ impl Contribution {
             abi: self.binding.abi.clone(),
         })
     }
+    /// Whether `previous` (a unit's link source) adds exactly the rows `link_source` would build for this contribution:
+    /// `UnitLinkSource::same_as` asked of the contribution, so an unchanged unit keeps its previous source allocation.
+    pub(super) fn adds_rows_of(&self, previous: &dyn dm_link::session::ContributorSource, declared: Option<bool>) -> bool {
+        let Some(previous) = previous.as_any().downcast_ref::<UnitLinkSource>() else {
+            return false;
+        };
+        Arc::ptr_eq(&self.artifact, &previous.artifact)
+            && declared == previous.declared
+            && match (&self.binding.abi, &previous.abi) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a.layout == b.layout,
+                (None, None) => true,
+                _ => false,
+            }
+            && self.binding.debug.same_paths(&previous.debug)
+            && self.binding.helpers.len() == previous.helpers.len()
+            && self.binding.helpers.iter().zip(&previous.helpers).all(|(a, b)| a.same_paths(b))
+    }
     /// The unit and its helpers, without replaying link rows (the link session reads those from `link_source`).
     pub(super) fn into_frozen(self, units: &mut Vec<FrozenUnit>, helpers: &mut Vec<FrozenHelper>) {
         let Self { artifact, binding } = self;

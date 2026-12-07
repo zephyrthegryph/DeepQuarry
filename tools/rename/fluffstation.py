@@ -38,6 +38,9 @@ EXCLUDED_PREFIXES = (
     'tools/dmb/bench/receipts/',
     'tools/dmb/phase0/',
     'tools/dmb/archive/',
+    # A pinned BYOND image compiled from this source (receipt.json source_sha256); its test reads the dq_ proc names.
+    'tools/dmb/fixtures/phase1/intrinsic_initializer_mutability/',
+    'tools/dmb/crates/dmbc/src/intrinsic_initializer_facts.rs',
     'tools/dm-health/',          # off-limits tree
     'tools/rename/',             # this script
     'LICENSE', 'COPYING', 'ATTRIBUTIONS.md',

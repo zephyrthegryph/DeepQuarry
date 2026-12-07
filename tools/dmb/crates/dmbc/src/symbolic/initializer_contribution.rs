@@ -83,7 +83,7 @@ impl InventorySink for Admission {
 pub(super) fn freeze_current(
     unit: &crate::initialization_artifact::InitializationArtifact,
     identity: UnitIdentity,
-    source_bindings: &std::collections::BTreeSet<SymRef>,
+    source_bindings: &dyn super::freezing::SourceLicenses,
     external: &ReferenceBindings,
     freeze_detail: bool,
 ) -> Result<Arc<FrozenInitializerContribution>, IntegrationError> {
@@ -143,7 +143,7 @@ mod tests {
             namespace: Namespace::Proc,
             occurrence: 0,
         };
-        let bindings = Default::default();
+        let bindings = std::collections::BTreeSet::<SymRef>::new();
         let external = ReferenceBindings::default();
         let first = freeze_current(&unit, context, &bindings, &external, false).unwrap();
         unit.coverage = InitializationCoverage::DeclarationWrites(vec![500]);

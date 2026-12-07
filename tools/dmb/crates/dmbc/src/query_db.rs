@@ -100,38 +100,76 @@ impl QueryDb {
         let mut changed_paths = Vec::new();
         // A new request: every answer is proven again (or carried) before it is used.
         self.answers.next_request();
+        // The previous revision's map is updated in place: a source whose prepared owner is the held one is unchanged
+        // without a lookup of its hash or a copy of its path, and a removal is looked for only when the walk did not
+        // account for every held path. `DMB_INPUTS_VERIFY=1` rehashes every source and compares with the held hashes.
+        let sources_timer = dm_profile::detail_timer("query_db.revise.sources");
         let mut previous = self.sources.lock().unwrap_or_else(|error| error.into_inner());
-        let mut current = BTreeMap::new();
         let mut changed = 0;
+        let mut held = 0usize;
+        let mut added = 0usize;
+        let mut verify_differ = 0usize;
+        let verify = crate::input_snapshot::inputs_verify();
         for (path, source) in sources.iter() {
-            let (key, hash) = match previous.get(path) {
-                Some((key, held, hash)) if Arc::ptr_eq(held, source) => (*key, *hash),
-                _ => (
-                    source_key(path),
-                    dm_query::hash_bytes(source.original().as_str().as_bytes()),
-                ),
-            };
-            if self.db.set_input(key, (), hash) {
-                changed += 1;
-                changed_paths.push(path.clone());
+            match previous.get_mut(path) {
+                Some((key, owner, hash)) => {
+                    held += 1;
+                    if Arc::ptr_eq(owner, source) {
+                        if verify && dm_query::hash_bytes(source.original().as_str().as_bytes()) != *hash {
+                            verify_differ += 1;
+                        }
+                        continue;
+                    }
+                    *hash = dm_query::hash_bytes(source.original().as_str().as_bytes());
+                    *owner = Arc::clone(source);
+                    if self.db.set_input(*key, (), *hash) {
+                        changed += 1;
+                        changed_paths.push(path.clone());
+                    }
+                }
+                None => {
+                    added += 1;
+                    let key = source_key(path);
+                    let hash = dm_query::hash_bytes(source.original().as_str().as_bytes());
+                    if self.db.set_input(key, (), hash) {
+                        changed += 1;
+                        changed_paths.push(path.clone());
+                    }
+                    previous.insert(path.clone(), (key, Arc::clone(source), hash));
+                }
             }
-            current.insert(path.clone(), (key, Arc::clone(source), hash));
         }
         let mut removed = 0;
-        for (path, (key, _, _)) in previous.iter() {
-            if !current.contains_key(path) && self.db.remove(*key) {
-                removed += 1;
-                changed_paths.push(path.clone());
+        if held + added != previous.len() {
+            let current: std::collections::HashSet<&std::path::Path> =
+                sources.iter().map(|(path, _)| path.as_path()).collect();
+            let gone: Vec<PathBuf> =
+                previous.keys().filter(|path| !current.contains(path.as_path())).cloned().collect();
+            for path in gone {
+                if let Some((key, _, _)) = previous.remove(&path) {
+                    if self.db.remove(key) {
+                        removed += 1;
+                        changed_paths.push(path);
+                    }
+                }
             }
+        }
+        if verify {
+            crate::daemon_eprintln!(
+                "native inputs verify: query db {} held sources rehashed, {verify_differ} differ{}",
+                held,
+                if verify_differ > 0 { " MISMATCH" } else { "" }
+            );
         }
         if self.db.set_input(PROJECT_KEY, (), project) {
             // Defines and engine policy reach answers outside the declaration change set.
             self.answers.clear();
         }
-        let keys: Vec<Key> = current.values().map(|(key, _, _)| *key).collect();
+        let keys: Vec<Key> = previous.values().map(|(key, _, _)| *key).collect();
         let count = keys.len();
-        *previous = current;
         drop(previous);
+        drop(sources_timer);
+        let _program_timer = dm_profile::detail_timer("query_db.revise.program");
         let params: Value = Arc::new(keys);
         self.db.hash(PROGRAM_KEY, params)?;
         {
@@ -1204,7 +1242,7 @@ impl QueryDb {
     }
     /// A nonzero key of this database and its answer generation (`Answers::generation`), 0 while no versioned world is
     /// bound. Equal keys at two points mean every answer asked at the first gives the same value at the second.
-    fn generation_key(&self) -> u64 {
+    pub(crate) fn generation_key(&self) -> u64 {
         self.answers_generation()
             .map_or(0, |(id, generation)| xxhash_rust::xxh3::xxh3_64(&[id.to_le_bytes(), generation.to_le_bytes()].concat()).max(1))
     }

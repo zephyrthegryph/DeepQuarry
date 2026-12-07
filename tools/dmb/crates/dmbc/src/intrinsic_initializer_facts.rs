@@ -86,7 +86,9 @@ mod tests {
         .unwrap();
         assert_eq!(PAIRS.len(), 47);
         for &(owner, name) in PAIRS {
-            let path = format!("{owner}/proc/mutable_{name}");
+            // The pinned native image (receipt.json: source_sha256) was compiled from the
+            // pre-rename control.dm, whose procs keep their historical dq_ prefix.
+            let path = format!("{owner}/proc/dq_mutable_{name}");
             let id = dmb
                 .procs
                 .iter()
