@@ -142,3 +142,23 @@
 	TEST_ASSERT_EQUAL(pref_allows(owner, other, PREF_DEVOUR), PREF_REFUSAL, "a body no player drives counts as AI")
 	pref_rule_replace(owner, PREF_DEVOUR, 1, test_pref_rule(PREF_NO, PRC_ACTOR_KIND, PRA_PLAYER))
 	TEST_ASSERT_NULL(pref_allows(owner, animal, PREF_DEVOUR), "a rule about players does not touch the animal")
+
+/datum/unit_test/pref_rule_editor_actions_and_words
+
+/datum/unit_test/pref_rule_editor_actions_and_words/Run()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
+	var/datum/preference_editor/vore_rules/editor = GLOB.preference_editors_by_key["vore_rules"]
+	TEST_ASSERT_NOTNULL(editor, "the rules editor is registered")
+	var/list/rule = test_pref_rule(PREF_NO, PRC_SIZE_REL, PRA_LARGER, 150)
+	rule[PRK_CONDITIONS] += list(list(PRK_KIND = PRC_ACTOR_KIND, PRK_NEGATE = 1, PRK_ARG = PRA_PLAYER, PRK_AMOUNT = 0))
+	TEST_ASSERT_EQUAL(editor.apply_action(H, "rule_save", list("key" = PREF_DEVOUR, "index" = 0, "rule" = rule)), PREF_UPDATE_ACCEPTED, "a rule sent by the window is saved")
+	var/list/saved = pref_rules_of(H.vore_prefs, PREF_DEVOUR)
+	TEST_ASSERT_EQUAL(length(saved), 1, "it is in the list")
+	TEST_ASSERT_EQUAL(pref_rule_sentence(saved[1]), "Refuse when their size is at least 150% of mine and it is not true that they are a player.", "and reads as a sentence")
+	TEST_ASSERT_EQUAL(editor.apply_action(H, "rule_save", list("key" = PREF_DEVOUR, "index" = 0, "rule" = list("junk" = 1))), PREF_UPDATE_REJECTED, "a malformed rule is refused")
+	TEST_ASSERT_EQUAL(editor.apply_action(H, "set_setting", list("mechanic" = PREF_DIGEST, "setting" = PREF_ASK)), PREF_UPDATE_REJECTED, "Ask is not offered yet")
+	TEST_ASSERT_EQUAL(editor.apply_action(H, "set_setting", list("mechanic" = PREF_DIGEST, "setting" = PREF_NO)), PREF_UPDATE_ACCEPTED, "a setting is set")
+	TEST_ASSERT_EQUAL(pref_setting(H, PREF_DIGEST), PREF_NO, "on the live record")
+	TEST_ASSERT_EQUAL(editor.apply_action(H, "rule_remove", list("key" = PREF_DEVOUR, "index" = 1)), PREF_UPDATE_ACCEPTED, "a rule is removed")
+	TEST_ASSERT_EQUAL(length(pref_rules_of(H.vore_prefs, PREF_DEVOUR)), 0, "the list is empty again")
+	TEST_ASSERT_NULL(H.vore_prefs.pref_rules, "and the record holds no empty list")
