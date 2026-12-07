@@ -7,6 +7,7 @@
 *.m.dme
 *.test.dme
 *.bench.dme
+*.rtbench.dme
 *.lk
 *.int
 *.backup
