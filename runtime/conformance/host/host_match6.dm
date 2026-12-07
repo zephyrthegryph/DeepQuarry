@@ -476,3 +476,14 @@
     world.log << "turf [refcount(A)]"
     old.contents += T
     world.log << "gone [refcount(A)]"
+
+// Vars written right after animate() read back as written (the radial menu sets each slice's alpha after animating it in).
+/proc/snip_animate_then_set()
+    var/obj/O = new
+    O.alpha = 0
+    var/matrix/M = matrix()
+    M.Scale(0.1, 0.1)
+    O.transform = M
+    animate(O, pixel_x = 5, pixel_y = 7, transform = matrix(), time = 5)
+    O.alpha = 255
+    world.log << "[O.alpha] [O.pixel_x] [O.pixel_y] [O.transform ? O.transform.a : "null"]"
