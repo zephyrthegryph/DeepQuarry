@@ -397,6 +397,9 @@ pub struct LoweringExecution<'a, 'frontend> {
     pub disk_replay_bindings: Option<DiskReplayBindings<'a>>,
     pub(crate) prepared_roster: Option<&'a PreparedBodyRoster<'frontend>>,
     pub(crate) progress_enabled: bool,
+    /// The caller hands the completed units back after use (`SessionSymbolicMemo::return_units`), so the session may keep
+    /// them and the next request complete only the positions that changed (`lowering/symbolic_carry.rs`).
+    pub(crate) keeps_units: bool,
 }
 impl<'a, 'frontend> LoweringExecution<'a, 'frontend> {
     pub fn new(
@@ -412,7 +415,12 @@ impl<'a, 'frontend> LoweringExecution<'a, 'frontend> {
             disk_replay_bindings: None,
             prepared_roster: None,
             progress_enabled: false,
+            keeps_units: false,
         }
+    }
+    pub(crate) fn keeping_units(mut self) -> Self {
+        self.keeps_units = true;
+        self
     }
     pub fn with_disk_replay_bindings(mut self, bindings: DiskReplayBindings<'a>) -> Self {
         self.disk_replay_bindings = Some(bindings);

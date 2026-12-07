@@ -10,6 +10,14 @@
 //! or lowering path, and the claim the carry made for its old record is released afterwards unless the unit came back to
 //! that record. `DMB_LOWERING_VERIFY=1` also builds the candidate roster, admits every carried unit through the
 //! unchanged-local path and compares records, contributions and the pending lease's claims.
+//!
+//! The completed units themselves are kept too (section 20, part 1): after publication the session holds the request's
+//! per-unit result vector with a certificate per position (unit identity, code identity, body occurrence) and one for the
+//! request (answer generation, the prepared ABI units, the callable ABI graph, the semantic tree and the policy, each held
+//! by its allocation). The next request with the same request certificate takes the vector as a whole, finds the positions
+//! whose certificate differs by one pass of pointer and span comparisons, admits only those, and swaps their results in
+//! place: a clean unit is not admitted, rebound or prepared again. `DMB_LOWERING_VERIFY=1` admits every position as well
+//! and compares each kept unit with what the walk built.
 use super::*;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
@@ -26,6 +34,98 @@ impl LoweringCarry {
     fn units(&self) -> usize {
         self.rows.iter().filter(|row| row.is_some()).count()
     }
+}
+
+/// What a request's lowering read for all units at once: units kept from it are valid while every part is the same.
+#[derive(Clone)]
+pub(in crate::lowering) struct UnitsBasis {
+    generation: u64,
+    policy: u128,
+    /// The declarations the units were completed under (a body edit rebuilds the tree's `Arc` but keeps this).
+    declarations: u128,
+    abi: Arc<crate::driver_facts::PreparedAbiUnits>,
+    graph: Option<Arc<dm_tree::frontend::CallableAbiGraph>>,
+}
+impl UnitsBasis {
+    pub(in crate::lowering) fn of(
+        generation: u64,
+        policy: u128,
+        roster: &LocalInputRoster<'_>,
+        frontend: &ColdFrontend,
+    ) -> Self {
+        Self {
+            generation,
+            policy,
+            declarations: frontend.snapshot.tree.declaration_identity(),
+            abi: Arc::clone(roster.units_owner()),
+            graph: roster.graph().cloned(),
+        }
+    }
+    /// Whether units completed under `other` are this request's where their certificate holds; the reason when not. The
+    /// answer generation (which every declaration change moves) and the declaration identity decide; the prepared ABI units
+    /// and graph are re-issued per request and only reported (a unit's ABI is a function of the declarations; a kept unit is
+    /// also checked by position under `DMB_LOWERING_VERIFY=1`).
+    fn differs(&self, other: &Self) -> Option<&'static str> {
+        if self.generation != other.generation {
+            return Some("answer generation");
+        }
+        if self.policy != other.policy {
+            return Some("facts policy");
+        }
+        if self.declarations != other.declarations {
+            return Some("declaration identity");
+        }
+        None
+    }
+    /// Which of the per-request handles were re-issued (diagnostic only).
+    fn reissued(&self, other: &Self) -> String {
+        let graph = match (&self.graph, &other.graph) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        format!(
+            "abi {}, graph {}",
+            if Arc::ptr_eq(&self.abi, &other.abi) { "same" } else { "re-issued" },
+            if graph { "same" } else { "re-issued" }
+        )
+    }
+}
+
+/// What one position's kept unit was completed from: the unit, its code identity (held, so the allocation cannot be
+/// reissued) and its body occurrence (every span and origin it binds).
+pub(in crate::lowering) struct UnitCert {
+    identity: UnitIdentity,
+    code: Arc<dm_tree::frontend::BodyCodeIdentity>,
+    body: BodyOccurrence,
+}
+impl UnitCert {
+    pub(in crate::lowering) fn of(row: &PreparedBody<'_>) -> Self {
+        Self {
+            identity: row.source().identity,
+            code: Arc::clone(row.code_identity()),
+            body: row.body().clone(),
+        }
+    }
+    pub(in crate::lowering) fn holds(&self, row: &PreparedBody<'_>) -> bool {
+        let body = row.body();
+        self.identity == row.source().identity
+            && Arc::ptr_eq(&self.code, row.code_identity())
+            && self.body.declaration == body.declaration
+            && self.body.member == body.member
+            && self.body.expanded_span == body.expanded_span
+            && self.body.ast_path == body.ast_path
+            && self.body.source == body.source
+            && self.body.setting_context_origins == body.setting_context_origins
+    }
+}
+
+/// The last published request's completed units, by roster position, with what they were completed from. The vector is
+/// the completion's own value type (`CompletedUnit<T>`), boxed so the session need not name it.
+pub(super) struct HeldUnits {
+    basis: UnitsBasis,
+    certs: Vec<UnitCert>,
+    units: Box<dyn std::any::Any + Send>,
 }
 
 /// One request's use of the carry and what it admitted otherwise.
@@ -50,6 +150,10 @@ pub(in crate::lowering) struct RequestCarry {
     mismatches: AtomicUsize,
     /// The lowering stage ran to its end, so what it admitted is the request's whole roster.
     complete: AtomicBool,
+    /// The certificates of this request's completed units (all positions) and the basis, once lowering finished; the
+    /// units come back after linking (`return_units`), and all three are held together after publication.
+    certs: Mutex<Option<(UnitsBasis, Vec<UnitCert>)>>,
+    returned: Mutex<Option<Box<dyn std::any::Any + Send>>>,
 }
 
 fn verify_enabled() -> bool {
@@ -71,12 +175,31 @@ impl RequestCarry {
     pub(in crate::lowering) fn verifies(&self) -> bool {
         self.verify
     }
+    /// The answer generation this request read before lowering.
+    pub(in crate::lowering) fn generation(&self) -> u64 {
+        self.generation
+    }
     /// A row the carry did not admit: what it admits instead is taken into the next carry at this position.
     pub(in crate::lowering) fn not_carried(&self, position: usize, identity: UnitIdentity) {
         self.positions
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .push((position, identity));
+    }
+    /// Whether the carried row at `position` names this unit (a kept unit is valid only where the carry is).
+    pub(in crate::lowering) fn carries_row(&self, position: usize, identity: UnitIdentity) -> bool {
+        self.previous
+            .as_ref()
+            .and_then(|previous| previous.rows.get(position))
+            .is_some_and(|row| row.as_ref().is_some_and(|(held, _)| *held == identity))
+    }
+    /// Units kept from the last request count as carried.
+    pub(in crate::lowering) fn count_kept(&self, kept: usize) {
+        self.carried.fetch_add(kept, Ordering::Relaxed);
+    }
+    /// This request's completed units' certificates, by position.
+    pub(in crate::lowering) fn keep_certs(&self, basis: UnitsBasis, certs: Vec<UnitCert>) {
+        *self.certs.lock().unwrap_or_else(|error| error.into_inner()) = Some((basis, certs));
     }
     fn admitted(&self, identity: UnitIdentity, record: Arc<Record>) {
         self.admitted[shard_of(&identity)]
@@ -147,9 +270,55 @@ impl SessionSymbolicMemo {
             carried: AtomicUsize::new(0),
             mismatches: AtomicUsize::new(0),
             complete: AtomicBool::new(false),
+            certs: Mutex::new(None),
+            returned: Mutex::new(None),
         });
         *self.carry.lock().unwrap_or_else(|error| error.into_inner()) = Some(Arc::clone(&request));
         Some(request)
+    }
+
+    /// The last request's completed units, when this request's basis is theirs and the carry is in use: the vector moves
+    /// out of the session (a request that does not publish leaves none, and the next one completes every unit).
+    pub(in crate::lowering) fn take_held_units<T: 'static>(
+        &self,
+        carry: &RequestCarry,
+        basis: &UnitsBasis,
+    ) -> Option<(Vec<CompletedUnit<T>>, Vec<UnitCert>)> {
+        let owner = self.publication.as_ref()?;
+        let held = owner.units.lock().unwrap_or_else(|error| error.into_inner()).take();
+        let reason = match held {
+            None => "none held",
+            Some(_) if !carry.carries() => "no carry",
+            Some(held) if held.basis.differs(basis).is_some() => {
+                let reason = held.basis.differs(basis).unwrap_or_default();
+                crate::daemon_eprintln!("native lowering kept units: none (basis: {reason} changed)");
+                return None;
+            }
+            Some(held) if held.certs.len() != carry.roster_len => {
+                drop(held);
+                "roster length changed"
+            }
+            Some(held) => match held.units.downcast::<Vec<CompletedUnit<T>>>() {
+                Ok(units) if units.len() == held.certs.len() => {
+                    dm_profile::detail_note(format_args!(
+                        "detail lowering.kept_units basis: held ({})",
+                        held.basis.reissued(basis)
+                    ));
+                    return Some((*units, held.certs));
+                }
+                Ok(_) => "unit count differs",
+                Err(_) => "another completion type",
+            },
+        };
+        crate::daemon_eprintln!("native lowering kept units: none ({reason})");
+        None
+    }
+
+    /// After linking: the request's completed units, kept for the next request once this one publishes.
+    pub(crate) fn return_units<T: Send + 'static>(&self, units: Vec<CompletedUnit<T>>) {
+        if let Some(carry) = self.carry.lock().unwrap_or_else(|error| error.into_inner()).as_ref() {
+            *carry.returned.lock().unwrap_or_else(|error| error.into_inner()) = Some(Box::new(units));
+        }
     }
 
     /// Record a unit admitted other than by the carry, with the record this request's lease claims for it.
@@ -316,7 +485,15 @@ impl SessionSymbolicMemo {
         let mut held = owner.carry.lock().unwrap_or_else(|error| error.into_inner());
         let Some(request) = request.filter(|request| request.complete.load(Ordering::Acquire)) else {
             *held = None;
+            *owner.units.lock().unwrap_or_else(|error| error.into_inner()) = None;
             return;
+        };
+        // The completed units with their certificates, when both came back.
+        let certs = request.certs.lock().unwrap_or_else(|error| error.into_inner()).take();
+        let returned = request.returned.lock().unwrap_or_else(|error| error.into_inner()).take();
+        *owner.units.lock().unwrap_or_else(|error| error.into_inner()) = match (certs, returned) {
+            (Some((basis, certs)), Some(units)) => Some(HeldUnits { basis, certs, units }),
+            _ => None,
         };
         let _timer = dm_profile::detail_timer("lowering.carry.install");
         let admitted: BTreeMap<UnitIdentity, Arc<Record>> = request
