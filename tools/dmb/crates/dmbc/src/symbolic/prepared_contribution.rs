@@ -268,7 +268,7 @@ fn sidecars(
 pub fn prepare_contribution(
     mut unit: LoweredUnit,
     symbols: &SymbolTable,
-    source_bindings: &std::collections::BTreeSet<SymRef>,
+    source_bindings: &dyn super::freezing::SourceLicenses,
     external: &ReferenceBindings,
     freeze_detail: bool,
 ) -> Result<PreparedContribution, IntegrationError> {
@@ -402,7 +402,7 @@ fn link_prepared_execution(
     let setup_timer = dm_profile::detail_timer("link.setup");
     let mut units = Vec::with_capacity(contributions.len());
     let mut helpers = Vec::new();
-    let mut source_bindings = std::collections::BTreeSet::new();
+    let mut source_bindings = Vec::with_capacity(contributions.len() + 1024);
     for entry in inventory.entry_iter() {
         if let Key::Type(id) = entry.key {
             let path = symbols
@@ -411,36 +411,53 @@ fn link_prepared_execution(
             if SymbolId::of(path) != id {
                 return Err(IntegrationError::MissingSpelling(id));
             }
-            source_bindings.insert(SymRef::Type(id));
+            source_bindings.push(SymRef::Type(id));
         }
     }
-    let mut identities = std::collections::BTreeSet::new();
-    for unit in &contributions {
-        if !identities.insert(unit.identity) {
-            return Err(IntegrationError::DuplicateUnit(unit.identity));
-        }
-        if unit.effective {
-            source_bindings.insert(unit_reference(unit.identity));
-        }
+    let mut identities: Vec<UnitIdentity> = contributions.iter().map(|unit| unit.identity).collect();
+    identities.sort_unstable();
+    if let Some(pair) = identities.windows(2).find(|pair| pair[0] == pair[1]) {
+        return Err(IntegrationError::DuplicateUnit(pair[0]));
     }
+    drop(identities);
+    source_bindings.extend(
+        contributions
+            .iter()
+            .filter(|unit| unit.effective)
+            .map(|unit| unit_reference(unit.identity)),
+    );
+    let source_bindings = super::freezing::SortedLicenses::new(source_bindings);
     drop(setup_timer);
     let replay_timer = dm_profile::detail_timer("link.replay_contributions");
     let mut spellings = super::link_sources::Spellings::default();
     let mut sources = Vec::with_capacity(contributions.len() + initialization.len() + 1);
+    // A unit whose source would add the rows its previous one added hands that one back, so the session passes it by
+    // position (`link_sources::PreviousOrder`).
+    let previous = super::link_sources::PreviousOrder::of(bindings);
+    let mut reused = 0usize;
     for prepared in contributions {
-        sources.push(dm_link::session::Contributor {
-            id: dm_link::session::ContributorId::Keyed(unit_key(prepared.identity)),
-            source: prepared.contribution.link_source(
-                symbols,
-                &mut spellings,
-                match strings.and_then(|strings| strings.declarations) {
-                    Some(declarations) => declarations.get(&unit_key(prepared.identity)).copied(),
-                    None => Some(true),
-                },
-            ),
-        });
+        let key = unit_key(prepared.identity);
+        let id = dm_link::session::ContributorId::Keyed(key);
+        let declared = match strings.and_then(|strings| strings.declarations) {
+            Some(declarations) => declarations.get(&key).copied(),
+            None => Some(true),
+        };
+        let source = match previous.at(sources.len(), id, |held| {
+            prepared.contribution.adds_rows_of(held.as_ref(), declared)
+        }) {
+            Some(held) => {
+                reused += 1;
+                held
+            }
+            None => prepared.contribution.link_source(symbols, &mut spellings, declared),
+        };
+        sources.push(dm_link::session::Contributor { id, source });
         prepared.contribution.into_frozen(&mut units, &mut helpers);
     }
+    dm_profile::detail_note(format_args!(
+        "detail link.replay_contributions reused: {reused} of {} unit sources",
+        sources.len()
+    ));
     drop(replay_timer);
     let freeze_detail =
         std::env::var_os("DMB_PROFILE_FREEZE_DETAIL").is_some_and(|value| value == "1");
@@ -554,7 +571,7 @@ mod tests {
             LinkInventory::default(),
         )
         .unwrap();
-        let bindings = batch
+        let bindings: std::collections::BTreeSet<SymRef> = batch
             .units
             .iter()
             .filter(|unit| unit.effective)

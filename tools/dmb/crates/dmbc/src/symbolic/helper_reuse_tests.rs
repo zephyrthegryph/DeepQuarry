@@ -83,7 +83,7 @@ fn frozen_helpers_share_code_but_rebind_current_header_origins_and_reject_wrong_
     let frozen = prepare_contribution(
         old_unit,
         old.snapshot.tree.symbols(),
-        &Default::default(),
+        &std::collections::BTreeSet::<dm_ir::SymRef>::new(),
         &ReferenceBindings::default(),
         false,
     )
