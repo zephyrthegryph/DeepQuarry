@@ -8,13 +8,21 @@ use crate::dmb::EncodedDmb;
 use std::{io, ops::Range, sync::Arc};
 
 /// Replace rows `(index, words)` (strictly increasing indexes). Returns the new
-/// bytes and the shifted row ranges.
+/// bytes and the shifted row ranges. `head` `(bytes, cut)`: the new image starts
+/// with `bytes` in place of the old image's first `cut` bytes (a string table
+/// whose tail changed, `dmb_write::string_tail_head`); `cut` must not pass the
+/// first list row, and every row moves by the difference.
 pub(in crate::dmb) fn splice_rows(
     old: &[u8],
+    head: Option<(&[u8], usize)>,
     ranges: &[Range<usize>],
     width: usize,
     ordered: &[(usize, &[u32])],
 ) -> io::Result<(Vec<u8>, Vec<Range<usize>>)> {
+    let (head, cut) = head.unwrap_or((&[], 0));
+    if cut > ranges.first().map_or(old.len(), |range| range.start) {
+        return Err(io::Error::other("replaced head passes the list table"));
+    }
     if !matches!(width, 2 | 4) {
         return Err(io::Error::other("list width differs"));
     }
@@ -37,8 +45,10 @@ pub(in crate::dmb) fn splice_rows(
         }
         delta += (2 + words.len() * width) as isize - range.len() as isize;
     }
+    delta += head.len() as isize - cut as isize;
     let mut bytes = Vec::with_capacity((old.len() as isize + delta).max(0) as usize);
-    let mut through = 0usize;
+    bytes.extend_from_slice(head);
+    let mut through = cut;
     for (index, words) in ordered {
         let range = &ranges[*index];
         bytes.extend_from_slice(&old[through..range.start]);
@@ -54,7 +64,7 @@ pub(in crate::dmb) fn splice_rows(
     }
     bytes.extend_from_slice(&old[through..]);
     let mut shifted = Vec::with_capacity(ranges.len());
-    let mut shift: isize = 0;
+    let mut shift: isize = head.len() as isize - cut as isize;
     let mut next = ordered.iter().peekable();
     for (index, range) in ranges.iter().enumerate() {
         let start = (range.start as isize + shift) as usize;
@@ -166,7 +176,7 @@ impl ListRowImage {
             .collect();
         ordered.sort_by_key(|(index, _)| *index);
         let (bytes, ranges) =
-            splice_rows(self.image.bytes(), &self.ranges, self.width, &ordered)?;
+            splice_rows(self.image.bytes(), None, &self.ranges, self.width, &ordered)?;
         Ok(Self {
             image: EncodedDmb::from_spliced(bytes),
             ranges: Arc::new(ranges),
