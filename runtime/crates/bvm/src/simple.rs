@@ -393,7 +393,16 @@ impl Vm {
             return Err(Trap::Unimplemented(op));
         }
         let n = Vm::count_of(info.pops, insn);
-        let a = Vm::popn(fib, n)?;
+        let mut a = Vm::popn(fib, n)?;
+        // The icon operations that mutate an icon (`Blend`, `SetIntensity`, `SwapColor`, `Shift`, `DrawBox`, `Scale`, `Crop`) name it
+        // with a variable operand (the `/icon` proc's `src.icon`), not on the stack: the host gets its value first. (`Insert` and
+        // `GetPixel` push `src.icon` with their arguments: operand0 counts it.)
+        if matches!(op, 0x119 | 0xe1 | 0xe2 | 0xe3 | 0x105 | 0x111 | 0x112) {
+            if let Some(var) = insn.operands.iter().find_map(|o| if let rustydream_image::Operand::Var(v) = o { Some(v.clone()) } else { None }) {
+                let target = self.read_var(host, fib, &var)?;
+                a.insert(0, target);
+            }
+        }
         let pushes = Vm::count_of(info.pushes, insn);
         let flag_only = pushes == 0 && matches!(op, 0x13..=0x17 | 0x149 | 0x16c | 0x16d | 0x86..=0x8a | 0x11e..=0x122);
         let result: Value = if info.class == Class::Host {
@@ -408,7 +417,10 @@ impl Vm {
             };
             match pre {
                 Some(v) => v,
-                None => host.builtin_vm(self, op, &a, &insn.operands).map_err(Trap::Runtime)?,
+                None => {
+                    self.host_caller = fib.frames.last().map(|f| f.proc);
+                    host.builtin_vm(self, op, &a, &insn.operands).map_err(Trap::Runtime)?
+                }
             }
         } else {
             match self.core_op(host, op, &a)? {
@@ -644,6 +656,8 @@ impl Vm {
             0xc5 => n(num(0)?.acos() / deg),
             0x145 => n(num(0)?.atan() / deg),
             0x146 => n(num(1)?.atan2(num(0)?) / deg),
+            // `pick(x)` of one value that is not a list picks it (host corpus `rng_pick_list_single`).
+            0xd2 if !matches!(a[0], Value::List(_)) => a[0].clone(),
             0xd2 => {
                 let items = Self::list_items(host, &a[0]).unwrap_or_default();
                 if items.is_empty() {

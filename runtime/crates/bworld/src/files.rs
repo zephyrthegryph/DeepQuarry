@@ -114,8 +114,12 @@ pub struct IconData {
     pub width: u32,
     pub height: u32,
     pub states: Vec<IconState>,
-    /// The PNG the icon was read from (kept so a pixel operation can decode it when one is implemented).
+    /// The PNG the icon was read from: the pixels are decoded from it on the first pixel operation (icons.rs).
     pub png: Option<Arc<Vec<u8>>>,
+    /// Every state of the PNG's sheet in its order (`states` may hold only some of them): where a state's frames sit.
+    pub sheet: Option<Arc<Vec<IconState>>>,
+    /// The pixels, per state of `states`: `directions * frames` images in the DMI order (frame-major), once decoded or made.
+    pub pixels: Option<Vec<Vec<rustydream_resources::icon::IconImage>>>,
 }
 
 /// Where each `(id, kind)` resource of the `.rsc` sits: `(data offset, declared size)`.
@@ -358,27 +362,9 @@ impl World {
         std::fs::read(&p).map_err(|e| format!("{p}: {e}"))
     }
 
-    fn icon_from_bytes(&self, bytes: Vec<u8>, only_state: Option<&[u8]>) -> Result<IconData, String> {
+    pub(crate) fn icon_from_bytes(&self, bytes: Vec<u8>, only_state: Option<&[u8]>) -> Result<IconData, String> {
         let (width, height) = png_size(&bytes).ok_or("icon(): the file is not a PNG")?;
-        let mut data = match parse_dmi(&bytes, ResourceLimits::default()) {
-            Ok(m) => IconData {
-                width: m.width.unwrap_or(width),
-                height: m.height.unwrap_or(height),
-                states: m
-                    .states
-                    .iter()
-                    .map(|s| IconState { name: s.name.clone(), directions: s.directions, frames: s.frames, movement: s.movement })
-                    .collect(),
-                png: Some(Arc::new(bytes)),
-            },
-            // A plain PNG is one nameless state.
-            Err(_) => IconData {
-                width,
-                height,
-                states: vec![IconState { name: String::new(), directions: 1, frames: 1, movement: false }],
-                png: Some(Arc::new(bytes)),
-            },
-        };
+        let mut data = icon_data_of(bytes, width, height);
         if let Some(want) = only_state {
             let want = String::from_utf8_lossy(want).into_owned();
             data.states.retain(|s| s.name == want);
@@ -402,7 +388,13 @@ impl World {
                 let mut d = self.icons[i].clone();
                 if let Value::Str(st) = arg(1) {
                     let want = path_text(&st);
-                    d.states.retain(|s| s.name == want);
+                    let keep: Vec<bool> = d.states.iter().map(|s| s.name == want).collect();
+                    if let Some(px) = d.pixels.as_mut() {
+                        let mut k = keep.iter();
+                        px.retain(|_| *k.next().unwrap_or(&false));
+                    }
+                    let mut k = keep.iter();
+                    d.states.retain(|_| *k.next().unwrap_or(&false));
                 }
                 self.icons.push(d);
                 let id = self.icons.len() - 1;
@@ -417,26 +409,48 @@ impl World {
             self.gap("icon(): the dir, frame and moving arguments are not applied (no pixel data is kept)");
         }
         let data = if src.is_null() {
-            IconData { width: 32, height: 32, states: Vec::new(), png: None }
+            IconData { width: 0, height: 0, states: Vec::new(), png: None, sheet: None, pixels: Some(Vec::new()) }
         } else {
-            let bytes = self.resource_bytes(&src)?;
-            self.icon_from_bytes(bytes, state.as_deref())?
+            // One parse per compiled resource (the closets build thousands of icons from a few sheets).
+            let full = match &src {
+                Value::Res(r) => match self.icon_cache.get(&r.0) {
+                    Some(d) => d.clone(),
+                    None => {
+                        let bytes = self.resource_bytes(&src)?;
+                        let d = self.icon_from_bytes(bytes, None)?;
+                        self.icon_cache.insert(r.0, d.clone());
+                        d
+                    }
+                },
+                _ => {
+                    let bytes = self.resource_bytes(&src)?;
+                    self.icon_from_bytes(bytes, None)?
+                }
+            };
+            let mut d = full;
+            if let Some(want) = state.as_deref() {
+                let want = String::from_utf8_lossy(want).into_owned();
+                d.states.retain(|s| s.name == want);
+            }
+            d
         };
         self.icons.push(data);
         let id = self.icons.len() - 1;
         Ok(Value::Obj(self.push_obj(Kind::Icon(id))))
     }
 
-    fn icon_of(&self, v: &Value) -> Result<&IconData, String> {
-        let Value::Obj(o) = v else { return Err(format!("icon operation on a {}", v.kind_name())) };
-        match self.obj(*o).kind {
-            Kind::Icon(i) => Ok(&self.icons[i]),
-            _ => Err("icon operation on an object that is not an icon".into()),
-        }
+    fn icon_of(&mut self, v: &Value) -> Result<&IconData, String> {
+        let i = self.icon_index(v)?;
+        Ok(&self.icons[i])
     }
 
     /// `icon_states(icon, mode)`: mode 0 lists each name once, mode 1 every state (a movement state again).
     pub fn icon_states(&mut self, icon: &Value, mode: i32) -> Result<Value, String> {
+        // `icon_states('file.dmi')` (a resource or file name) reads the file's states.
+        if matches!(icon, Value::Res(_) | Value::Str(_)) {
+            let made = self.icon_new(std::slice::from_ref(icon))?;
+            return self.icon_states(&made, mode);
+        }
         let names: Vec<Value> = {
             let d = self.icon_of(icon)?;
             let mut seen = std::collections::HashSet::new();
@@ -465,6 +479,26 @@ impl World {
         }
         Ok(Value::Obj(self.push_obj(Kind::Filter(params))))
     }
+}
+
+/// The metadata of a PNG (a DMI, or a plain PNG as one nameless state); pixels are decoded later.
+fn icon_data_of(bytes: Vec<u8>, width: u32, height: u32) -> IconData {
+    let states: Vec<IconState> = match parse_dmi(&bytes, ResourceLimits::default()) {
+        Ok(m) => {
+            let states: Vec<IconState> =
+                m.states.iter().map(|s| IconState { name: s.name.clone(), directions: s.directions, frames: s.frames, movement: s.movement }).collect();
+            return IconData {
+                width: m.width.unwrap_or(width),
+                height: m.height.unwrap_or(height),
+                sheet: Some(Arc::new(states.clone())),
+                states,
+                png: Some(Arc::new(bytes)),
+                pixels: None,
+            };
+        }
+        Err(_) => vec![IconState { name: String::new(), directions: 1, frames: 1, movement: false }],
+    };
+    IconData { width, height, sheet: Some(Arc::new(states.clone())), states, png: Some(Arc::new(bytes)), pixels: None }
 }
 
 fn png_size(b: &[u8]) -> Option<(u32, u32)> {

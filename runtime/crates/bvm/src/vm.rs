@@ -202,6 +202,14 @@ pub struct Vm {
     pub refcount_frame_values: u64,
     /// Count of nested calls that slept, by the proc that was called (`BVM_TRACE_NESTED_SLEEP=1` prints the first ones).
     pub nested_sleeps: HashMap<u32, u64>,
+    /// The runtime census cut (`BVM_CENSUS_AT`, default the global proc `unit_test_boot_gate`): the first call of this proc
+    /// copies [`Counters::errors`] into [`Vm::errors_at_census`], so a report can group the errors raised before the first test.
+    pub census_at: Option<ProcId>,
+    pub errors_at_census: Option<BTreeMap<(u32, usize, u32, String), u64>>,
+    /// Runtime errors caught by a `try` (by site, as [`Counters::errors`]): DreamDaemon does not call `world.Error` for these.
+    pub errors_caught: BTreeMap<(u32, usize, u32, String), u64>,
+    /// The proc running the host built-in in progress (host traces name the DM caller of a native call).
+    pub host_caller: Option<ProcId>,
 }
 
 /// Stall watch: a guard thread sets [`DUMP_REQUEST`] when one slice has run too long; the next instruction any running
@@ -303,6 +311,10 @@ impl Vm {
             refcount_stats: (0, 0),
             refcount_frame_values: 0,
             nested_sleeps: HashMap::new(),
+            census_at: None,
+            errors_at_census: None,
+            errors_caught: BTreeMap::new(),
+            host_caller: None,
             image,
         };
         vm.image_ty = vm.image.types.iter().position(|t| vm.image.string(t.path) == b"/image").map(|i| TypeId(i as u32));
@@ -334,6 +346,13 @@ impl Vm {
                     vm.static_decl_names[i] = true;
                 }
             }
+        }
+        let census_name = std::env::var("BVM_CENSUS_AT").unwrap_or_else(|_| "unit_test_boot_gate".to_string());
+        // The global proc's path is `/proc/<name>` (its display name has spaces for underscores).
+        let census_path = format!("/proc/{census_name}");
+        vm.census_at = vm.image.procs.iter().position(|d| d.path.is_some_and(|path| vm.image.string(path) == census_path.as_bytes())).map(|i| ProcId(i as u32));
+        if vm.census_at.is_none() && std::env::var_os("BVM_CENSUS_AT").is_some() {
+            eprintln!("[census] BVM_CENSUS_AT: no proc {census_path}");
         }
         let defaults: Vec<Const> = vm.image.globals.iter().map(|g| g.default).collect();
         vm.globals = defaults.iter().map(|c| vm.const_value(c)).collect();
@@ -792,6 +811,9 @@ impl Vm {
     }
 
     pub(crate) fn push_frame(&mut self, fib: &mut Fiber, proc: ProcId, src: Value, usr: Value, args: Vec<Value>, mode: RetMode) {
+        if self.census_at == Some(proc) && self.errors_at_census.is_none() {
+            self.errors_at_census = Some(self.counters.errors.clone());
+        }
         if let Some(pat) = self.call_trace.as_ref() {
             let d = &self.image.procs[proc.index()];
             let path = d.path.map(|p| String::from_utf8_lossy(self.image.string(p)).into_owned()).unwrap_or_default();
@@ -1009,6 +1031,7 @@ impl Vm {
                     let caller = fib.frames.len().checked_sub(2).and_then(|i| fib.frames.get(i)).map_or(u32::MAX, |f| f.proc.index() as u32);
                     *self.counters.errors.entry((proc.index() as u32, pc, caller, msg.clone())).or_insert(0) += 1;
                     if fib.frames.iter().any(|f| !f.tries.is_empty()) {
+                        *self.errors_caught.entry((proc.index() as u32, pc, caller, msg.clone())).or_insert(0) += 1;
                         let v = host.runtime_exception(&msg);
                         let _ = self.unwind(fib, v);
                     } else {

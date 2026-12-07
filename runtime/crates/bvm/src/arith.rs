@@ -213,6 +213,8 @@ impl Vm {
                 out.extend_from_slice(y);
                 Ok(Value::bytes(&out))
             }
+            // `"exposed" + null` is the text (host corpus `census_text_plus_null`).
+            (Value::Str(_), Value::Null) => Ok(a),
             (Value::Str(_), _) => Err(self.op_error(host, OP_ADD, &a, &b, false)),
             (Value::Null, Value::Str(_)) => Ok(b),
             (Value::Null, Value::List(_)) => {

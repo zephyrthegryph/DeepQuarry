@@ -244,6 +244,25 @@ impl Vm {
                 Vm::frame(fib).cache = v;
                 self.read_initial(host, fib, b)
             }
+            // `initial(D.vars[name])` (datum_signature compares each var with it): the declared default of the var the bound
+            // list names. Without this the current value was read, every var looked unchanged and every signature was empty.
+            VarRef::CacheIndex => {
+                let f = Vm::frame(fib);
+                let (cache, key) = (f.cache.clone(), f.cache_key.clone());
+                let (Value::List(l), Value::Str(text)) = (&cache, &key) else {
+                    return self.read_var(host, fib, inner);
+                };
+                let Some(o) = host.lists().get(*l).and_then(|x| x.vars_of) else {
+                    return self.read_var(host, fib, inner);
+                };
+                let Some(name) = self.find_str(text) else {
+                    return Err(Trap::Runtime(format!("undefined variable {}/var/{}", self.type_path_of(host, o), String::from_utf8_lossy(text))));
+                };
+                Vm::frame(fib).cache = Value::Obj(o);
+                let r = self.read_initial(host, fib, &VarRef::Field(name));
+                Vm::frame(fib).cache = cache;
+                r
+            }
             VarRef::Field(name) => {
                 let recv = Vm::frame(fib).cache.clone();
                 match recv {
@@ -277,8 +296,13 @@ impl Vm {
                                 return Ok(self.const_value(&c));
                             }
                         }
-                        Ok(Value::Null)
+                        // A builtin the type record carries (`name`, `desc`, `icon`, ...): the host's type table has it.
+                        let text = self.name_of(*name);
+                        Ok(host.type_initial(ty, Name { id: *name, text: &text }).unwrap_or(Value::Null))
                     }
+                    // `initial(P.x)` where P holds a path as text (`path = "/obj/x"`): DreamDaemon answers null, no error
+                    // (host corpus `census_initial_of_text_path`).
+                    Value::Str(_) => Ok(Value::Null),
                     other => Err(Trap::Runtime(format!("initial() of {}", other.kind_name()))),
                 }
             }
@@ -437,10 +461,11 @@ impl Vm {
             },
             Value::Null => Err(Trap::Runtime("cannot read from list".into())),
             Value::GlobalVars => match key {
-                Value::Str(name) => Ok(self
-                    .find_str(name)
-                    .and_then(|id| self.global_names.get(&id).copied())
-                    .map_or(Value::Null, |i| self.globals[i].clone())),
+                // A name no global has is an error (host corpus `vars_global_missing`).
+                Value::Str(name) => match self.find_str(name).and_then(|id| self.global_names.get(&id).copied()) {
+                    Some(i) => Ok(self.globals[i].clone()),
+                    None => Err(Trap::Runtime(format!("Global var {} does not exist.", String::from_utf8_lossy(name)))),
+                },
                 other => Err(Trap::Runtime(format!("global.vars indexed by {}", other.kind_name()))),
             },
             Value::Str(s) => match key {
@@ -485,8 +510,15 @@ impl Vm {
         }
         names.sort();
         names.dedup();
+        // DreamDaemon lists the declared variables sorted, then `tag, type, parent_type, vars` (host corpus `vars_names_sub`),
+        // then an atom's builtins (`density`, `color`, ...: `census_vars_builtins_atom`), which the host names.
         for b in [&b"tag"[..], b"type", b"parent_type", b"vars"] {
             names.push(b.to_vec());
+        }
+        for b in host.builtin_var_names(o) {
+            if !names.contains(&b) {
+                names.push(b);
+            }
         }
         names
     }

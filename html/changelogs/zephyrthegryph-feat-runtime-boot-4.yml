@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - code_imp: "Runtime: boot runtime census, icon pixel operations, matrix operations and builtin vars defaults in the Rust server host."
