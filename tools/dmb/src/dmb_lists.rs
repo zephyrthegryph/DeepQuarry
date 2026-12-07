@@ -12,6 +12,9 @@ pub struct WordLists(Vec<Arc<Vec<u32>>>, Mutex<Option<Arc<ListEncoding>>>);
 #[derive(Clone)]
 pub struct EncodedListRows(Arc<ListEncoding>);
 impl EncodedListRows {
+    pub(super) fn new(encoding: ListEncoding) -> Self {
+        Self(Arc::new(encoding))
+    }
     pub(super) fn encoding(&self) -> &ListEncoding {
         &self.0
     }

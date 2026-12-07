@@ -106,6 +106,23 @@ enum Undo {
 #[derive(Default)]
 struct UndoLog(Vec<Undo>);
 impl UndoLog {
+    /// The list, procedure and variable rows written, each once.
+    fn changed_rows(&self) -> (Vec<usize>, Vec<usize>, Vec<usize>) {
+        let (mut lists, mut procs, mut variables) = (Vec::new(), Vec::new(), Vec::new());
+        for undo in &self.0 {
+            match undo {
+                Undo::Proc(index, _) => procs.push(*index),
+                Undo::List(index, _) => lists.push(*index),
+                Undo::Variable(index, _) => variables.push(*index),
+                Undo::Certificate(..) => {}
+            }
+        }
+        for rows in [&mut lists, &mut procs, &mut variables] {
+            rows.sort_unstable();
+            rows.dedup();
+        }
+        (lists, procs, variables)
+    }
     fn restore(self, dmb: &mut Dmb, state: &mut ComposeState) {
         for undo in self.0.into_iter().rev() {
             match undo {
@@ -292,6 +309,7 @@ pub(super) fn compose(
         crate::daemon_eprintln!("native compose: full (the composition from the delta failed and was undone: {error:?})");
         return Ok(None);
     }
+    let mut verified_model = None;
     if verify_enabled() {
         let _timer = dm_profile::detail_timer("compose.delta.verify");
         let full = compose_records_core(
@@ -328,7 +346,9 @@ pub(super) fn compose(
             crate::daemon_eprintln!("native compose: full (the composition from the delta differs from the full one; undone)");
             return Ok(None);
         }
+        verified_model = Some(full);
     }
+    let same_header = dmb.header == final_header;
     let (units, helpers) = rows.iter().fold((0, 0), |(units, helpers), row| match row {
         DirtyRow::Unit(_) => (units + 1, helpers),
         DirtyRow::Helper(_) => (units, helpers + 1),
@@ -341,14 +361,34 @@ pub(super) fn compose(
     }
     state.bindings = batch.tables.binding_tables();
     let timer = dm_profile::detail_timer("compose.delta.encode");
-    let encoded = generation.encode(
-        generation::CertifiedGenerationInputs::after_validation(dmb)
-            .with_string_seed(Some(seed))
-            .with_compose_state(state)
-            .with_previous_rows(rows_previous),
-        executor,
-    )?;
+    let mut inputs = generation::CertifiedGenerationInputs::after_validation(dmb)
+        .with_string_seed(Some(seed))
+        .with_compose_state(state)
+        .with_previous_rows(rows_previous);
+    if same_header {
+        // The undo log names every row the delta wrote; nothing else differs from the previous image.
+        let (lists, procs, variables) = undo.changed_rows();
+        inputs = inputs.with_changed_rows(lists, procs, variables);
+    }
+    let encoded = generation.encode(inputs, executor)?;
     drop(timer);
+    if let Some(full) = verified_model {
+        // The image too: the delta's bytes against the full model's canonical encoding.
+        let _timer = dm_profile::detail_timer("compose.delta.verify");
+        let fresh = generation::encode_model(&full, executor)?;
+        if fresh.bytes() == encoded.bytes() {
+            crate::daemon_eprintln!("native compose verify: image equal ({} bytes)", encoded.len());
+        } else {
+            let first = fresh.bytes().iter().zip(encoded.bytes()).position(|(a, b)| a != b);
+            crate::daemon_eprintln!(
+                "native compose verify mismatch: image differs ({} bytes full, {} delta, first difference at {:?})",
+                fresh.len(),
+                encoded.len(),
+                first
+            );
+            return Err(unsupported("the delta's image differs from the full composition's"));
+        }
+    }
     Ok(Some(encoded))
 }
 
