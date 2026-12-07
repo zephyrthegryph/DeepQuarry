@@ -805,7 +805,7 @@ after = the lane's head after its last master merge). DreamDaemon's Atoms is 19.
 | before | 4.84 | 34.15 | 56.33 | 64.30 |
 | after | 3.56 | 26.03 | 42.75 | 49.47 |
 
-Tests: before 10 of 11 (`after_owner_correct_forms_fire`, a DMI read), after 11 of 11 (the master merge brought the fix).
+Tests: before 10 of 11 (`after_owner_correct_forms_fire`, a DMI read), after 11 of 11 (it passes after the master merge; the cause was not traced).
 Repro: `data/speed2/pair.sh <tag> <exeA> <exeB>` (a scratch script, not committed: two `explore.exe` runs with the focus11 params above).
 
 ### Where speed lane 2 stopped
