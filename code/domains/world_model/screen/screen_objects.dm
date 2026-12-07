@@ -676,7 +676,7 @@ CAPABILITIES(/atom/movable/screen/setup_preview/bg)
 		var/datum/preference/text/human/bgstate/bg_pref = GLOB.preference_entries[/datum/preference/text/human/bgstate]
 		var/list/options = bg_pref?.bgstate_choices
 		pref().update_preference_by_type(/datum/preference/text/human/bgstate, next_in_list(pref().read_preference(/datum/preference/text/human/bgstate), options))
-		pref().update_preview_icon()
+		pref().update_preview_icon_lazy()
 	return TRUE
 
 /**

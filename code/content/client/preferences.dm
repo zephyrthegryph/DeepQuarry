@@ -125,6 +125,30 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	var/open_requested_at
 	/// Most recent synchronous mannequin composition cost in milliseconds.
 	var/last_preview_render_ms = 0
+	/// Bumped when anything an editor's data may read changes (a setting, an editor action, a slot load): note_editor_data_changed().
+	var/editor_data_version = 1
+	/// window id -> (editor key -> the editor_data_version its data was last sent at): an answer builds an editor's data only when it moved.
+	var/list/window_editor_data_versions
+	/// window id -> editor keys whose catalog the window asked for while it was still building: sent once built.
+	var/list/catalogs_wanted_by_window
+	/// window id -> tabs the window asked for that have no page: the next answer names them (gone_categories).
+	var/list/gone_by_window
+	/// Editor keys whose catalog this player's catalog job still has to build, and whether that job runs.
+	var/list/catalog_build_queue
+	var/catalog_build_running = FALSE
+	/// TRUE while the catalog job builds one (a build outside it is an answer building inline, counted and logged).
+	var/catalog_step_running = FALSE
+	/// Counters of one window open, logged when it closes (PREFS_OPEN_COUNTERS) and reset: answers sent, catalogs built by the job and
+	/// inline (must stay 0), preview requests (edits) and previews rendered (at most one per edit).
+	var/creator_answers_sent = 0
+	var/creator_catalogs_built_in_job = 0
+	var/creator_catalogs_built_inline = 0
+	var/preview_requests = 0
+	var/previews_rendered = 0
+	/// The preview mannequin's body as last built (handle_of() of the mannequin and the settings its body is made from): copy_to() skips
+	/// set_species() and the parts rebuild while both still hold.
+	var/mannequin_body_handle
+	var/mannequin_body_key
 
 CAPABILITIES(/datum/preferences)
 	op("save", ui_act(), then(PROC_REF(ui_act_save)))
@@ -135,7 +159,7 @@ CAPABILITIES(/datum/preferences)
 	owns_one(nameof(savefile), /datum/json_savefile)
 	owns_many(nameof(middleware), /datum/preference_middleware)
 	interface("PreferencesMenu", title = "Preferences", state = nameof(GLOB.tgui_always_state), forwards = nameof(middleware))
-	ui_shape(active_slot = int(), window = int(), character_profiles = list_of(nullable(schema_text())), character_preferences = row(game_preferences = map_of(schema_text(), schema_any())), saved_notification = bool(), character_preview_version = int(), character_preview_assets = row(south = nullable(schema_text()), north = nullable(schema_text()), east = nullable(schema_text()), west = nullable(schema_text()), bg = nullable(schema_text())), server_profile = row(pre_backend_ms = num(), preview_render_ms = num()), catalog_cache_key = schema_text(), open_category = schema_text(), category_index = list_of(schema_text()), structure_version = int(), category_patch = map_of(schema_text(), row()), current_values = map_of(schema_text(), schema_any()), color_links = map_of(schema_text(), schema_text()), editor_data = row(birthday = nullable(pref_editor_birthday()), body_markings = nullable(pref_editor_body_markings()), color_glow = nullable(pref_editor_color_glow()), ear_secondary = nullable(pref_editor_ear_secondary()), faction_affiliations = nullable(pref_editor_faction_affiliations()), flavor = nullable(pref_editor_flavor()), language = nullable(pref_editor_language()), loadout = nullable(pref_editor_loadout()), mind_body = nullable(pref_editor_mind_body()), nif_status = nullable(pref_editor_nif_status()), occupation = nullable(pref_editor_occupation()), organs = nullable(pref_editor_organs()), robot_chassis = nullable(pref_editor_robot_chassis()), species_picker = nullable(pref_editor_species_picker()), trait_picker = nullable(pref_editor_trait_picker()), vore_bellies = nullable(pref_editor_vore_bellies()), vore_prefs = nullable(pref_editor_vore_prefs()), vore_rules = nullable(pref_editor_vore_rules())), editor_versions = map_of(schema_text(), one_of(num(), schema_text())), editor_static_patch = nullable(row(birthday = nullable(pref_editor_birthday_static()), body_markings = nullable(pref_editor_body_markings_static()), faction_affiliations = nullable(pref_editor_faction_affiliations_static()), flavor = nullable(pref_editor_flavor_static()), language = nullable(pref_editor_language_static()), loadout = nullable(pref_editor_loadout_static()), mind_body = nullable(pref_editor_mind_body_static()), occupation = nullable(pref_editor_occupation_static()), organs = nullable(pref_editor_organs_static()), robot_chassis = nullable(pref_editor_robot_chassis_static()), species_picker = nullable(pref_editor_species_picker_static()), trait_picker = nullable(pref_editor_trait_picker_static()))), catalog_build_ms = num(), text_markers = map_of(schema_text(), schema_text())) // editor_data / editor_static_patch: one nullable field per shown editor (null = not sent this time), each editor's shape declared beside its build_ui_data() in preferences/editors/; current_values and category_patch stay open (a pref's value and widget props are whatever that pref declares), typed by fluffstation/PreferencesMenu/types.ts
+	ui_shape(active_slot = int(), window = int(), character_profiles = list_of(nullable(schema_text())), character_preferences = row(game_preferences = map_of(schema_text(), schema_any())), saved_notification = bool(), character_preview_version = int(), character_preview_assets = row(south = nullable(schema_text()), north = nullable(schema_text()), east = nullable(schema_text()), west = nullable(schema_text()), bg = nullable(schema_text())), server_profile = row(pre_backend_ms = num(), preview_render_ms = num()), catalog_cache_key = schema_text(), open_category = schema_text(), category_index = list_of(schema_text()), structure_version = int(), gone_categories = list_of(schema_text()), category_patch = map_of(schema_text(), row()), current_values = map_of(schema_text(), schema_any()), color_links = map_of(schema_text(), schema_text()), editor_data = row(birthday = nullable(pref_editor_birthday()), body_markings = nullable(pref_editor_body_markings()), color_glow = nullable(pref_editor_color_glow()), ear_secondary = nullable(pref_editor_ear_secondary()), faction_affiliations = nullable(pref_editor_faction_affiliations()), flavor = nullable(pref_editor_flavor()), language = nullable(pref_editor_language()), loadout = nullable(pref_editor_loadout()), mind_body = nullable(pref_editor_mind_body()), nif_status = nullable(pref_editor_nif_status()), occupation = nullable(pref_editor_occupation()), organs = nullable(pref_editor_organs()), robot_chassis = nullable(pref_editor_robot_chassis()), species_picker = nullable(pref_editor_species_picker()), trait_picker = nullable(pref_editor_trait_picker()), vore_bellies = nullable(pref_editor_vore_bellies()), vore_prefs = nullable(pref_editor_vore_prefs()), vore_rules = nullable(pref_editor_vore_rules())), editor_versions = map_of(schema_text(), one_of(num(), schema_text())), editor_static_patch = nullable(row(birthday = nullable(pref_editor_birthday_static()), body_markings = nullable(pref_editor_body_markings_static()), faction_affiliations = nullable(pref_editor_faction_affiliations_static()), flavor = nullable(pref_editor_flavor_static()), language = nullable(pref_editor_language_static()), loadout = nullable(pref_editor_loadout_static()), mind_body = nullable(pref_editor_mind_body_static()), occupation = nullable(pref_editor_occupation_static()), organs = nullable(pref_editor_organs_static()), robot_chassis = nullable(pref_editor_robot_chassis_static()), species_picker = nullable(pref_editor_species_picker_static()), trait_picker = nullable(pref_editor_trait_picker_static()))), catalog_build_ms = num(), text_markers = map_of(schema_text(), schema_text())) // editor_data / editor_static_patch: one nullable field per shown editor (null = not sent this time), each editor's shape declared beside its build_ui_data() in preferences/editors/; current_values and category_patch stay open (a pref's value and widget props are whatever that pref declares), typed by fluffstation/PreferencesMenu/types.ts
 	op("load", ui_act("load"), then(PROC_REF(ui_act_load)))
 	op("resetslot", ui_act("resetslot"), needs(req(PROC_REF(slot_reset_refusal))), asks(/datum/prompt/choice/preference_slot_reset, fields = list("question" = "This will reset the current slot. Continue?"), step = "first", when = PROC_REF(slot_reset_open)), asks(/datum/prompt/choice/preference_slot_reset, fields = list("question" = "Are you completely sure that you want to reset this character slot?"), step = "second", when = PROC_REF(slot_reset_confirmed_once)), then(PROC_REF(ui_act_resetslot)))
 	op("copy", ui_act("copy"), needs(req(PROC_REF(slot_reset_refusal))), then(PROC_REF(ui_act_copy)))
@@ -223,7 +247,7 @@ CAPABILITIES(/datum/preferences)
 		log_world("preferences preview ([client_ckey]): window opened from [source], frames already cached (version [preview_version], unsent=[preview_unsent])")
 		return FALSE
 	log_world("preferences preview ([client_ckey]): window opened from [source] with no frames yet, rendering")
-	after(src, 0, TYPE_PROC_REF(/datum/preferences, update_preview_icon_lazy), key = "preferences_preview_lazy")
+	update_preview_icon_lazy() // deferred: renders on a fresh tick
 	return TRUE
 
 // asset-based character preview. update_character_previews
@@ -288,12 +312,24 @@ CAPABILITIES(/datum/preferences)
 	var/copy_started = TICK_USAGE_REAL
 	var/list/step_ms = list()
 	var/step_started = TICK_USAGE_REAL
-	character.set_species(read_preference(/datum/preference/choiced/species))
-	// The preview mannequin is reused across renders and set_species() keeps the body when the species is unchanged: a limb an earlier
-	// render amputated or made robotic would stay that way after the setting is restored. Start each render from the species' own parts.
+	var/species_name = read_preference(/datum/preference/choiced/species)
+	var/body_kept = FALSE
 	if(ismannequin(character))
-		character.species.create_organs(character)
-		log_world("preferences preview ([client_ckey]): the mannequin's parts rebuilt from the [character.species.name] body before the limb settings apply")
+		// The preview mannequin is reused across renders. Its body is rebuilt (set_species, then the species' own parts, so a limb an earlier
+		// render amputated or made robotic does not stay that way after the setting is restored) only when what the body is made from
+		// changed since it was last built; an edit of anything else (a colour, a name, a loadout item) keeps it (100-1100 ms a render).
+		var/body_key = mannequin_body_key_now()
+		var/body_handle = handle_of(character)
+		if(isnull(body_handle) || body_handle != mannequin_body_handle || body_key != mannequin_body_key || character.species?.name != species_name)
+			character.set_species(species_name)
+			character.species.create_organs(character)
+			mannequin_body_handle = body_handle
+			mannequin_body_key = body_key
+			log_world("preferences preview ([client_ckey]): the mannequin's body rebuilt as [character.species.name] (its body settings changed) before the limb settings apply")
+		else
+			body_kept = TRUE
+	else
+		character.set_species(species_name)
 	step_ms["set_species"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - step_started)
 	// Special Case: This references variables owned by two different datums, so do it here.
 	// apply pipeline:
@@ -336,7 +372,18 @@ CAPABILITIES(/datum/preferences)
 		for(var/step_name in step_ms)
 			if(step_ms[step_name] >= 5)
 				slow += ", [step_name] [round(step_ms[step_name], 0.1)] ms"
-		log_world("JOIN_TIMING_PREFS: copy_to [round(total_ms, 0.1)] ms (per-pref applies [round(prefs_ms, 0.1)] ms, hooks [round(hooks_ms, 0.1)] ms)[slow]")
+		log_world("JOIN_TIMING_PREFS: copy_to [round(total_ms, 0.1)] ms (per-pref applies [round(prefs_ms, 0.1)] ms, hooks [round(hooks_ms, 0.1)] ms)[body_kept ? ", mannequin body kept" : ""][slow]")
+
+/// What the preview mannequin's body is built from: the species (and a custom species' base), the limb and organ settings, the legs. A change
+/// of any of them rebuilds the body in copy_to(); every other setting applies over the kept one.
+/datum/preferences/proc/mannequin_body_key_now()
+	return json_encode(list(
+		read_preference(/datum/preference/choiced/species),
+		read_preference(/datum/preference/text/human/custom_base),
+		read_preference_raw(/datum/preference/organ_data),
+		read_preference_raw(/datum/preference/rlimb_data),
+		read_preference(/datum/preference/toggle/human/digitigrade),
+	))
 
 /datum/preferences/proc/open_load_dialog(mob/user)
 	return slot_dialog_stage(user, FALSE)

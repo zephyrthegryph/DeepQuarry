@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "The character setup no longer lists an empty Game tab that it kept reloading: the pAI card settings are on Identity (pAI mode) and the Shadekin flicker settings on Looks (Shadekin)."
+  - qol: "Character setup tabs open without waiting on the server: the species list, catalogs and the preview are built in the background instead of inside each answer."
+  - qol: "Editing a colour or anything else that leaves the body alone no longer rebuilds the preview mannequin's body."

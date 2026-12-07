@@ -54,7 +54,7 @@
 		latejoin_register(H, JOB_INTERN, "has arrived", "Common", H.z)
 		var/register_ms = join_ms_since(stamp)
 		log_test("JOIN_COST: join [round_number]: body [round(body_ms, 0.1)] ms, prefs [round(prefs_ms, 0.1)] ms, equip [round(equip_ms, 0.1)] ms, first draws [round(flush_ms, 0.1)] ms, register [round(register_ms, 0.1)] ms")
-	cancel_after(prefs, "preferences_preview_full")
+	cancel_after(prefs, "preferences_preview_render")
 	fdel(prefs.path)
 	qdel(prefs, TRUE)
 
