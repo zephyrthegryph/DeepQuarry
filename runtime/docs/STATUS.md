@@ -452,3 +452,25 @@ rights2text, cow_list_shared_until_written, pref_composite_roundtrip, loot_roll_
 map_resolver_inherited, body_factor_book_text. 4 fail here only: alist_semantics ("islist() is FALSE for an alist": `islist()` of an
 alist), amputation_needs_open_limb, body_injure_marks_dirty, draw_chair_follows_buckling (each "value stack underflow" in `Run()`: the
 census's `Pop` group). Pre-test runtimes 56 (51 caught), whole run 62.
+
+**Second batch (r22).** Each with a host-corpus snippet whose DreamDaemon golden it now matches (`host_census.dm`; corpus 128 snippets,
+117 equal, the 11 known differences unchanged):
+- `animate()` is an expression: `Animate`/`NullAnimate` push null (the compiler pops it after a statement call: the `update_transform`
+  stack underflows), and set the target's animated vars to the end state at once (`census_animate_value`).
+- `istype(alist, /list)` is false and `istype(alist, /alist)` true (`islist()` is a macro over istype in the game; `census_islist_alist`);
+  `Copy()` of an alist is an alist that keeps null-valued keys (`census_alist_copy`).
+- `text2ascii(T)` with no position reads the first character (it read position 0: `ReadRGB("#ffffff")` was null, and the DNA UI indexed it;
+  `census_read_rgb`, the game's proc verbatim).
+- A `list()` literal mixing pairs and plain items holds the plain items as elements (`list("a" = 1, "b")`; they were number keys: circuit
+  pins made `new 2(...)`, closet decals blended a number; `census_mixed_list_*`). A named-argument package (the next instruction pops it
+  as an arglist) keeps number keys, which is how a positional argument differs from a named one whose value is null.
+- `fcopy_rsc()` of a compiled resource is the resource (`sound()`), of a path the compiled resource of that name; `fcopy()` writes a
+  resource's or file's bytes (`census_fcopy_rsc`); `flist()` (`census_flist`); `text2file()` makes the directories of its path and
+  `fdel("dir/")` removes a directory.
+- `filters = null` (and `overlays`, `underlays`, `vis_contents`) leaves an empty list, so `filters += filter(...)` adds to it
+  (`census_filters_cleared`).
+
+Tests (r22, focus11): 10 of DreamDaemon's 11 pass; draw_chair_follows_buckling fails here on `oview()` (not implemented). Pre-test runtimes
+56 -> 20 (18 caught), whole run 22. The pre-test groups left: `new` of an instance prototype 6, `view()` 4, then single sites
+(`null.Copy()`, `null.set dir()`, `pipe_upsert_list`, two DECLARE variants rows, `fcopy_rsc` of a file outside the .rsc, `SwapColor`,
+`Bad index: null`, regex `\l`, the banlist savefile).

@@ -900,6 +900,18 @@ impl Vm {
         }
     }
 
+    /// Whether the instruction at `pc` of `proc` (debug lines skipped) pops the value below it as a call's argument list: the arglist
+    /// call forms, `new` and `image()` with named arguments, `animate()`, `filter()`, and a call whose argument count is 0xffff.
+    fn next_pops_arglist(&self, proc: ProcId, pc: usize) -> bool {
+        let code = &self.image.procs[proc.index()].code;
+        let Some(next) = code[pc.min(code.len())..].iter().find(|i| !matches!(i.opcode, 0x84 | 0x85)) else { return false };
+        match next.opcode {
+            0xc9 | 0xca | 0xcb | 0xcc | 0xcd | 0xcf | 0xd3 | 0x117 | 0x128 | 0x13b | 0x17b => true,
+            0x29 | 0x2a => word(next, 1) == 0xffff,
+            _ => false,
+        }
+    }
+
     /// `path/name` of a proc, for traces.
     pub fn proc_label(&self, p: ProcId) -> String {
         let def = &self.image.procs[p.index()];
@@ -1556,10 +1568,14 @@ impl Vm {
                 let flat = Self::popn(fib, 2 * n)?;
                 let mut l = crate::list::DmList::default();
                 l.alist = insn.opcode == 0x17c;
+                // Positional elements arrive as (index, value) pairs. A call's named-argument package (the next instruction pops it as an
+                // arglist) keeps them as number keys, which tell a positional argument from a named one whose value is null; a list()
+                // holds them as plain elements (`list("a" = 1, "b")` holds "a" and "b": host corpus `census_mixed_list_literal`).
+                let package = !l.alist && self.next_pops_arglist(Self::frame(fib).proc, Self::frame(fib).pc);
                 for pair in flat.chunks(2) {
-                    // A repeated key overwrites (checked against DreamDaemon 516.1687). Positional
-                    // elements arrive as (index, value) pairs: call-argument lists rely on that.
+                    // A repeated key overwrites (checked against DreamDaemon 516.1687).
                     match &pair[0] {
+                        Value::Num(_) if !l.alist && !package => l.push(pair[1].clone()),
                         Value::Num(_) | Value::Null => l.push_assoc(pair[0].clone(), pair[1].clone()),
                         key => l.assoc_set(key.clone(), pair[1].clone()),
                     }
