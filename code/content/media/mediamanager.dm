@@ -147,6 +147,14 @@ CAPABILITIES(/datum/media_manager)
 
 	tgui_interact(owner().mob)
 
+/// The server is shutting down: the page starts its own automatic reconnect (MediaPlayer.tsx), so a client whose chat column page never
+/// loaded still comes back. Logged per client, since the column page's own reconnect leaves no server-side trace either.
+/datum/media_manager/proc/send_roundrestart()
+	if(!owner() || !media_window)
+		return
+	log_tgui_lifecycle(owner(), "Round restart sent to the media panel page ([media_window.document_id], status [media_window.status]): it reconnects by itself.", window = media_window)
+	media_window.send_message("roundrestart")
+
 // Push a fresh state to the React side; it'll re-sync audio src/volume/time.
 /datum/media_manager/proc/send_update()
 	if(!owner())

@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "The Preferences tab of character setup is one page with a section list and a search box: every option is one labelled row whose control shows its state, and each consent mechanic is one row with Yes / Ask / No and its rules."
+  - qol: "Old preference toggles that changed the same setting as a consent mechanic are now that mechanic's one control."

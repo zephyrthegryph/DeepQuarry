@@ -1,9 +1,9 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { useBackend } from 'tgui/backend';
 import { Box, Button, Floating, Stack } from 'tgui-core/components';
 
 import type { CheckBoxEntry } from '../types';
 import { VorePanelTooltip } from './VorePanelTooltip';
+import { useVoreAct } from './voreAct';
 
 export const VorePanelEditCheckboxes = (
   props: {
@@ -24,7 +24,7 @@ export const VorePanelEditCheckboxes = (
     tooltipPosition: ComponentProps<typeof Floating>['placement'];
   }>,
 ) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const {
     editMode,

@@ -33,6 +33,8 @@ impl StringSeed {
             base: Some(self.base.clone()),
             buckets: HashMap::new(),
             collisions: HashMap::new(),
+            appended: 0,
+            samples: Vec::new(),
         })
     }
     pub(crate) fn census(&self, census: &mut crate::heap_census::HeapCensus) {
@@ -48,6 +50,10 @@ pub(crate) struct StringIndex {
     base: Option<Arc<BaseIndex>>,
     pub(super) buckets: HashMap<u128, u32>,
     collisions: HashMap<u128, Vec<u32>>,
+    /// Strings this index appended (a miss: the link did not number them), for the `detail compose.appended` line;
+    /// the first few spellings kept as samples.
+    appended: u32,
+    samples: Vec<Vec<u8>>,
 }
 impl StringIndex {
     pub(crate) fn build(dmb: &Dmb) -> Result<Self, CompositionError> {
@@ -55,6 +61,8 @@ impl StringIndex {
             base: None,
             buckets: HashMap::with_capacity(dmb.strings.len()),
             collisions: HashMap::new(),
+            appended: 0,
+            samples: Vec::new(),
         };
         for (index, string) in dmb.strings.iter().enumerate() {
             let id = u32::try_from(index).map_err(|_| unsupported("string count overflow"))?;
@@ -151,7 +159,15 @@ impl StringIndex {
             long_chunks: chunks,
         });
         self.remember(hash, id);
+        self.appended += 1;
+        if self.samples.len() < 8 {
+            self.samples.push(data.to_vec());
+        }
         Ok(id)
+    }
+    /// How many strings this index appended so far, and the first spellings (diagnostics).
+    pub(crate) fn appended(&self) -> (u32, &[Vec<u8>]) {
+        (self.appended, &self.samples)
     }
 }
 

@@ -22,6 +22,7 @@ GLOBAL_LIST_INIT(category_order, list(
 	"mind_body",
 	"factions",
 	"preferences",
+	"bellies",
 	"game",
 ))
 
@@ -83,6 +84,7 @@ GLOBAL_LIST_INIT(robot_mode_hidden_pref_keys, list(
 // pAI: holopad with no body. Strip everything physical and most stat configuration.
 GLOBAL_LIST_INIT(pai_mode_hidden_categories, list(
 	"appearance",
+	"bellies",  // A pAI card has no body to hold bellies.
 	"mind_body",
 	"loadout",
 	"traits",
@@ -719,7 +721,7 @@ CAPABILITIES(/datum/preference_middleware/character_setup)
 	var/datum/preference_editor/editor = GLOB.preference_editors_by_key[editor_key]
 	if(!editor)
 		return FALSE
-	var/result = editor.handle_action(preferences(), action_arg, params_arg, user)
+	var/result = editor.handle_action(preferences(), action_arg, params_arg, user, A.window_ui())
 	// Switching human/robot/pAI mode changes which category groups exist.
 	// Drop the structure cache and bump its version; each pooled browser
 	// receives the new active-category patch on its next update.

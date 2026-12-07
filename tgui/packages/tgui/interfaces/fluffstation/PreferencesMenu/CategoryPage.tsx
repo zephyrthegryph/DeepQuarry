@@ -16,6 +16,7 @@ import { Label } from 'tgui/components/Label';
 import { Box, Button, Section } from 'tgui-core/components';
 import type { EditorDataCache, EditorStaticCache } from './editors';
 import { PrefEditor } from './editors/PrefEditor';
+import { PreferencesTab } from './editors/prefsTab/PreferencesTab';
 import { LooksPage, looksHasBody } from './LooksPage';
 import { labelForGroup, labelForKey } from './labels';
 import { PageExtrasContext } from './PageExtras';
@@ -45,6 +46,7 @@ export const FULL_HEIGHT_EDITORS = new Set<string>([
   'mind_body',
   'faction_affiliations',
   'trait_picker',
+  'vore_bellies',
 ]);
 
 /// Editors whose own UI is wide enough that a half-column grid cell can't
@@ -57,8 +59,6 @@ const FULL_WIDTH_EDITORS = new Set<string>([
   'body_markings',
   'flavor',
   'language',
-  'vore_prefs',
-  'vore_rules',
 ]);
 
 export const CategoryPage = ({
@@ -76,6 +76,13 @@ export const CategoryPage = ({
         values={values}
         editorData={editorData}
       />
+    );
+  }
+
+  // The Preferences tab is one page of its own: the vore preferences, the consent rules and the backup settings as rows.
+  if (page.category === 'preferences') {
+    return (
+      <PreferencesTab page={page} values={values} editorData={editorData} />
     );
   }
 

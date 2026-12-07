@@ -1874,3 +1874,149 @@ appends. Then the retained `Dmb` model can take the link delta by index (section
 procedure rows for dirty units plus moved procedure keys, every other row kept. Measure with the harness of section 9 and
 `DMB_INCREMENTAL_OUTPUT=0`; the per-request floor today is the rest of the whole-program pipeline (16 CPU-s on a body edit on
 the general path against 7 for the body patch), which is what E and C remove.
+
+### 11. Slice E revised after lane 8 (coordinator, 2026-12-06)
+
+D is landed (D1 88f1292a876, D2 19a61e48803). This section replaces section 4.2's string bullet and fixes the order of
+work; the implementing lane (`tools/dmb-incremental-core-9`) keeps it current as it lands.
+
+Unchanged rules: never add or widen an admitted shape in `retained_output*.rs`; the full build is the same function on
+"everything new" and is the fallback and the verifier; a decline prints its reason; `cargo check -p dmbc --bin dmbc`
+before every landing; `dmb-equiv --all --ignore-debug --ignore-order` vs a cold `--no-daemon --no-cache` compile on both
+dmes for every slice; no new crates.
+
+#### E0 (first commit, small): commit the measurement harness
+Lane 8's harness (`run_shapes.sh`, `shapes.py`, `stages.py`, `equiv.sh`, `prod.sh`) was never committed and is gone.
+Rebuild it from doc section 9 under `tools/dmb/scripts/incremental_bench/` (own `DMB_DAEMON_NAMESPACE`, scratch under the
+lane's worktree `data/`, never by-hand writes under E:/fluff-cache) and commit it. Every later number comes from it.
+
+#### E1: every output string is a link row (closes section 6 item 2)
+Problem: `StringIndex::intern` appends strings the link never numbered (frame/helper/class/header strings), so string
+rows have no owner, a removed unit's strings linger, and the retained model cannot take the link delta by index.
+
+Decision: **the listing of a producer's strings is separated from their emission, and the listing is link input.**
+1. Each producer gets a pure `string_demands()` that returns the exact strings its `emit` will ask for, from the same
+   inputs `emit` reads minus link indexes:
+   - frame (`frame_contribution`: proc path, display name, category, local and argument names, its `StringRequest`s)
+     and helper metadata (`helper_metadata`): per unit. Compute once per `ReusableProcedureArtifact` + metadata recipe and
+     memoize on those `Arc`s (pointer identity), so a clean unit lists nothing again. These rows join that unit's
+     `UnitLinkSource` contribution; a metadata-recipe change makes the contributor dirty (it already must, since its rows
+     differ).
+   - class strings (`class_projection`: path, display, letter strings): **one contributor per class**, keyed by the class
+     symbol, content = the class's plan-row digest. This is deliberately not "the base until C": E2 needs per-class
+     dirtiness and a `Key -> class` user relation anyway, and a per-class contributor is that relation (a class is dirty
+     iff its contributor is dirty or `LinkDelta::invalidates` one of the indexes its records hold, the same guard D2 uses
+     for images; no separate reverse index).
+   - header leaves/values (`class_projection/headers.rs`): one `header` contributor.
+   If a producer's demands genuinely depend on a link result (an index decides WHICH string), stop and report it; do not
+   add a second pass.
+2. `StringIndex::intern` becomes `find`: a miss is a bug. In `DMB_LINK_VERIFY=1` it prints the string and producer; in a
+   normal request it declines to the full build with a reason line (full build uses the same listing, so it has the row).
+   Add a debug assertion that the set of strings `emit` found equals the producer's listing (catches over-listing, which
+   would leak rows).
+3. Numbering consequence: these strings no longer sit after the link strings in emission order; they are numbered by the
+   one policy. Reserved prefixes/lead order are untouched. `--ignore-order` equivalence must hold; if any consumer depends
+   on the old tail order, report it.
+4. Proof: section-9 shapes with `DMB_LINK_VERIFY=1 DMB_INCREMENTAL_OUTPUT=0`, 0 mismatches; after `rmproc`, `rmtype`,
+   `dmerm` the string table has no row without a contributor (add a session invariant check: every string row's refcount
+   > 0, run in verify mode); dmb-equiv both dmes. Land E1 alone.
+
+#### E2: the retained `Dmb` model takes deltas (section 4.1/4.2 as written, with these fixes)
+- Strings: apply `added`/`moved`/`removed` by index. No `bind_assignments` walk.
+- Procedures: re-emit rows of dirty unit contributors and rows whose answers `LinkDelta::invalidates` (the D2 guard);
+  keep the rest.
+- Classes: re-materialize dirty class contributors and classes invalidated by the delta; a Type reorder rewrites type
+  indexes in place for invalidated classes only. Engine decode once per session.
+- `stage.apply` (maps/instances) stays whole in this slice; measure it and report its share.
+- `DMB_COMPOSE_VERIFY=1` compares the delta-built model with a from-scratch composition of the same batch (model
+  equality, then bytes). 0 mismatches over all shapes on both dmes. Rollback: same snapshot scheme as the link session
+  (a failed request leaves the previous model). Bump `variant_spill::VERSION` only if a stored layout changes.
+Land E2 alone, with the section-9 table re-measured (CPU-s and compose wall per shape).
+
+#### E3: section-wise encode and prefix-preserving publication (section 4.3 as written)
+Record the per-section position-dependence table in the doc from `FORMAT.md`. Land alone with tests for row splice and
+for publication from the first changed byte (and the whole-file path when the on-disk file is not our previous output).
+
+#### Then C (only after E1-E3 are landed and measured)
+Per-request rebuilt inputs: the base inventory and the 1,245 (test) / 28,173 (production) initializer contributors are
+rebuilt and re-diffed every request. Make both retained: a contributor is rebuilt only when its inputs changed
+(pointer identity of what it is derived from), so a body edit presents O(changed) dirty contributors. Report what the
+remaining whole-program stages are after C before starting F. Do not start F (deleting patcher shapes) in this lane
+unless the general path is at or below the patcher's CPU-s on body/addstr/dropstr; report the numbers instead.
+
+#### Reporting
+Per landed slice: commit, the re-measured table (base vs now, patcher off), verify/equiv results, tests, and anything in
+this design that was wrong against the code (say what you did instead and why). If you must stop early, say exactly
+which step is next and what state the tree is in.
+
+#### E0 landed: the harness (lane 9)
+
+`tools/dmb/scripts/incremental_bench/`: `shapes.py` (the edit shapes as cumulative, per-run salted states of
+`code/content/metrics/metrics_hooks.dm`, an extra file and its `#include`), `run_shapes.sh <label> <dmbc.exe> [test|prod]
+[shape ...]` (own daemon namespace `ib-<label>-<pid>`, the compiler copied into `data/incremental_bench/<label>/` first, the
+daemon's CPU-s per request from its `TotalProcessorTime`, `EQUIV_AFTER=<shape>` for a cold compile and `dmb-equiv` of that
+state), `stages.py` (the table: CPU-s, wall, path, link s = rmark `cold.required_types` -> `cold.linked`, compose s = the
+top-level `detail compose.*` timers, after s = `cold.linked` -> `daemon.build_returned`, the `native link:` delta line),
+`equiv.sh` (`dmb-equiv --all --ignore-debug --ignore-order`) and `prod.sh` (the production dme). Shape order: warm, noop,
+newtype, addvar, rmvar (removes a var the type had from the start, so the state is not newtype's again), body, addstr,
+dropstr, header, rmproc, reparent, midtype, dmeadd, rmtype, dmerm, revert.
+
+#### E1 as built (lane 9)
+
+Measured before the change (test dme, warm request): composition appended 327,555 strings the link never numbered
+(types 76,168, frames 197,322, members 54,065; headers, helpers, initializers and the builtin `vars` record 0).
+
+- Listing: `frame_contribution::string_demands` (local and argument names, the path for the unit's declaration
+  provenance, display, description, category) and the helper local names join each `UnitLinkSource`, which now carries
+  the declaration provenance and the prepared ABI so `same_as` sees a metadata change. Initializer local names join each
+  `InitializerLinkSource` (its content suffix already holds them). `class_projection::string_demands` lists the class
+  skeletons (path, display, letter), members (declaration and assignment text defaults, native selector names of
+  intrinsic non-header fields), headers, the world/client configuration and the statics: one `Keyed(Type(path))`
+  contributor per class, `Base(1)` headers, `Base(2)` configuration, `Base(3)` statics. `bind_global_records` lists
+  `vars` with the builtin record.
+- Departure: the client configuration order is read from the supplied `orders[Type]` (index = position), the input the
+  link numbers types from, not from the link result; the writers use the link's type indexes. Verify mode would show a
+  disagreement as a miss.
+- Departure: a miss does not decline. Composition is still whole in E1, so there is no cheaper path to decline to; the
+  string is appended as before (output correct) and `native compose: N strings not numbered by the link [producer=n]
+  samples ...` is printed on every request that has one. E2's delta path declines on a miss.
+- Over-listing check: instead of a per-producer found-set assertion, the E1 output is compared with `dmb-equiv
+  --ignore-order` against the pre-E1 compiler's output of the same state: a listed string composition never asks for
+  would be an extra string-table row there.
+- Session invariant: in `DMB_LINK_VERIFY=1` the link prints `native link verify: N orphan string rows` (numbered string
+  keys no current contributor holds, pins excepted; `LinkSession::orphan_strings`).
+- Cost found by the table: a shape that adds a name now adds a String key, and the session renumbered the whole
+  string table (about 700k rows) for it (`link.session.numbering` 0.05 s -> 1.1-1.5 s on newtype/addvar). A table that
+  only gained keys (no removal, pins, prefix and order unchanged) now takes `LinkSession::append_fresh`: the carry
+  rule's checks on the previous rows (a bitmap, no key-map walk), then the fresh keys appended after the highest
+  index, the same numbers `carry_table` + `allocate` give (`DMB_LINK_VERIFY=1` compares them with the full build).
+- The class listing is memoized on the identity of its inputs (projection types, fields and statics, engine classes,
+  type order, world name; one slot that holds them), so an unchanged class side lists nothing and its contributors are
+  clean by pointer.
+
+E1 measured (test dme, `DMB_INCREMENTAL_OUTPUT=0`, base = the published compiler of origin/master d1c4cf3d391's
+`tools/dmb` tree; one run each on a loaded desktop, so a second either way is noise; `link`, `compose`, `after` as in
+`stages.py`). Verify (`DMB_LINK_VERIFY=1`): 0 mismatches, 0 orphan string rows and 0 appended strings on all 15
+requests; `dmb-equiv` EQUIVALENT after dmerm on both dmes and against the pre-E1 compiler's cold output.
+
+| shape | CPU-s base | CPU-s E1 | wall base | wall E1 | link s base/E1 | compose s base/E1 | after s base/E1 |
+|---|---|---|---|---|---|---|---|
+| warm | 131.00 | 88.98 | 76.86 | 56.71 | 2.76/8.84 | 6.03/5.45 | 10.11/8.82 |
+| noop | 6.13 | 1.21 | 9.44 | 2.24 | -/- | -/- | -/- |
+| newtype | 43.82 | 35.61 | 32.23 | 21.68 | 1.00/1.70 | 2.27/2.79 | 4.02/4.10 |
+| addvar | 28.53 | 29.08 | 16.97 | 17.74 | 1.06/1.85 | 3.34/2.92 | 4.81/4.60 |
+| rmvar | 30.50 | 29.62 | 19.25 | 17.20 | 1.14/1.44 | 2.76/2.49 | 4.25/3.93 |
+| body | 16.48 | 15.66 | 13.13 | 10.94 | 0.87/0.81 | 3.20/1.96 | 4.58/3.21 |
+| addstr | 16.66 | 15.09 | 12.22 | 12.01 | 1.16/0.76 | 2.80/3.53 | 4.30/5.54 |
+| dropstr | 17.33 | 16.71 | 12.30 | 12.58 | 1.18/1.57 | 2.94/3.44 | 4.49/4.87 |
+| header | 28.03 | 29.88 | 15.75 | 19.28 | 1.05/1.49 | 2.76/3.77 | 4.77/5.30 |
+| rmproc | 31.03 | 28.19 | 19.50 | 17.56 | 1.62/1.75 | 2.96/2.19 | 4.46/4.01 |
+| reparent | 32.92 | 33.68 | 19.68 | 19.45 | 1.10/1.45 | 2.87/2.48 | 4.16/3.70 |
+| midtype | 31.08 | 29.93 | 19.68 | 18.14 | 1.05/1.74 | 4.14/2.66 | 6.52/3.88 |
+| dmeadd | 35.50 | 30.66 | 32.29 | 19.62 | 3.18/1.94 | 7.93/2.34 | 10.24/4.54 |
+| rmtype | 33.03 | 28.76 | 35.94 | 16.97 | 1.57/1.68 | 4.27/2.54 | 12.10/5.17 |
+| dmerm | 33.70 | 32.01 | 22.81 | 18.18 | 1.70/2.33 | 3.17/2.88 | 5.25/4.17 |
+| revert | 30.54 | 25.68 | 23.65 | 15.64 | 2.05/1.99 | 3.38/2.49 | 5.05/3.52 |
+
+The link pays for the class listing when the projection changes (`link.class_strings` about 0.45 s; reused by
+the memo on body/addstr/dropstr). E1 is the ownership step E2 needs, not a speed step.

@@ -7,6 +7,8 @@
 #define VORE_INSIDE_TAB 1
 #define SOULCATCHER_TAB 2
 #define GENERAL_TAB 3
+/// The selected belly's Contents sub-tab (tabToNames in the window).
+#define VORE_CONTENTS_SUBTAB 6
 
 /// The mob's vore panel (LK_VORE_PANEL, gone with the mob), or null.
 /mob/proc/vore_panel()
@@ -59,6 +61,12 @@
 	var/aset_message_subtab
 	var/selected_message
 	var/list/preset_colors
+	/// Setup mode: the character creator's preferences whose belly setup body `host` is (/datum/preferences/proc/belly_setup_ensure()).
+	/// Null for every other panel. The one switch of setup mode: the viewer is the creator's player, not the host; the panel has no window
+	/// of its own (the creator's Bellies tab shows its data and sends its actions), shows the bellies and the soulcatcher settings, refuses
+	/// what needs a body in the round or is a character setting (setup_*_refusal()), and each edit is saved to the slot by the creator
+	/// (belly_setup_edited()), so its Save and Reload are refused.
+	var/tmp/datum/preferences/setup_for
 
 /datum/vore_look/New(mob/new_host)
 	if(istype(new_host))
@@ -72,11 +80,11 @@
 
 CAPABILITIES(/datum/vore_look)
 	interface("VorePanel", title = "Vore Panel", state = nameof(GLOB.tgui_vorepanel_state))
-	ui_shape(vore_words = map_of(schema_text(), list_of(schema_text())), min_belly_name = int(), max_belly_name = int(), unsaved_changes = bool(), active_tab = int(), presets = schema_text(), persist_edit_mode = bool(), inside = row(), host_mobtype = nullable(row(is_cyborg = bool(), is_vore_simple_mob = bool())), show_pictures = nullable(bool()), icon_overflow = nullable(bool()), prey_abilities = nullable(list_of(row())), intent_data = nullable(row()), our_bellies = nullable(list_of(row())), selected = nullable(row()), soulcatcher = nullable(row()), abilities = nullable(row()), general_pref_data = nullable(row()), active_vore_tab = nullable(int()))
-	op("set_attribute", ui_act("set_attribute", arg("attribute", schema_text(4096)), arg("val"), arg("msgtype")), then(PROC_REF(ui_act_set_attribute)))
+	ui_shape(vore_words = map_of(schema_text(), list_of(schema_text())), min_belly_name = int(), max_belly_name = int(), unsaved_changes = bool(), setup = bool(), active_tab = int(), presets = schema_text(), persist_edit_mode = bool(), inside = nullable(row()), host_mobtype = nullable(row(is_cyborg = bool(), is_vore_simple_mob = bool())), show_pictures = nullable(bool()), icon_overflow = nullable(bool()), prey_abilities = nullable(list_of(row())), intent_data = nullable(row()), our_bellies = nullable(list_of(row())), selected = nullable(row()), soulcatcher = nullable(row()), abilities = nullable(row()), general_pref_data = nullable(row()), active_vore_tab = nullable(int()))
+	op("set_attribute", ui_act("set_attribute", arg("attribute", schema_text(4096)), arg("val"), arg("msgtype")), needs(req(PROC_REF(setup_attribute_refusal))), then(PROC_REF(ui_act_set_attribute)))
 	op("liq_set_attribute", ui_act("liq_set_attribute", arg("attribute", schema_text(4096)), arg("val"), arg("msgtype")), then(PROC_REF(ui_act_liq_set_attribute)))
-	op("change_tab", ui_act("change_tab", arg("tab", num())), then(PROC_REF(ui_act_change_tab)))
-	op("change_vore_tab", ui_act("change_vore_tab", arg("tab", num())), then(PROC_REF(ui_act_change_vore_tab)))
+	op("change_tab", ui_act("change_tab", arg("tab", num())), needs(req(PROC_REF(setup_tab_refusal))), then(PROC_REF(ui_act_change_tab)))
+	op("change_vore_tab", ui_act("change_vore_tab", arg("tab", num())), needs(req(PROC_REF(setup_vore_tab_refusal))), then(PROC_REF(ui_act_change_vore_tab)))
 	op("change_message_option", ui_act("change_message_option", arg("tab", num())), then(PROC_REF(ui_act_change_message_option)))
 	op("change_message_type", ui_act("change_message_type", arg("tab", schema_text(4096))), then(PROC_REF(ui_act_change_message_type)))
 	op("set_current_message", ui_act("set_current_message", arg("tab", schema_text(4096))), then(PROC_REF(ui_act_set_current_message)))
@@ -88,82 +96,82 @@ CAPABILITIES(/datum/vore_look)
 	op("importpanel", ui_act("importpanel"), then(PROC_REF(ui_act_importpanel)))
 	op("bellypick", ui_act("bellypick", arg("bellypick", schema_ref())), then(PROC_REF(ui_act_bellypick)))
 	op("move_belly", ui_act("move_belly", arg("dir", num())), then(PROC_REF(ui_act_move_belly)))
-	op("saveprefs", ui_act("saveprefs"), then(PROC_REF(ui_act_saveprefs)))
-	op("check_belly_liquid", ui_act("check_belly_liquid"), then(PROC_REF(ui_act_check_belly_liquid)))
-	op("transfer_liquid", ui_act("transfer_liquid"), then(PROC_REF(ui_act_transfer_liquid)))
-	op("fix_vore_effects", ui_act("fix_vore_effects"), then(PROC_REF(ui_act_fix_vore_effects)))
-	op("print_belly_settings", ui_act("print_belly_settings"), then(PROC_REF(ui_act_print_belly_settings)))
-	op("reloadprefs", ui_act("reloadprefs"), asks(/datum/prompt/choice/vore_reload_preferences, fields = list("question" = "Are you sure you want to reload character slot preferences? This will remove your current vore organs and eject their contents.", "title" = "Confirmation", "choices" = list("Reload", "Cancel"), "buttons" = TRUE), step = "reload"), then(PROC_REF(ui_act_reloadprefs)))
-	op("loadprefsfromslot", ui_act("loadprefsfromslot"), asks(/datum/prompt/choice/vore_load_preferences, fields = list("question" = "Are you sure you want to load another character slot's preferences? This will remove your current vore organs and eject their contents. This will not be immediately saved to your character slot, and you will need to save manually to overwrite your current bellies and preferences.", "title" = "Confirmation", "choices" = list("Load", "Cancel"), "buttons" = TRUE), step = "load"), then(PROC_REF(ui_act_loadprefsfromslot)))
+	op("saveprefs", ui_act("saveprefs"), needs(req(PROC_REF(setup_autosave_refusal))), then(PROC_REF(ui_act_saveprefs)))
+	op("check_belly_liquid", ui_act("check_belly_liquid"), needs(req(PROC_REF(setup_world_refusal))), then(PROC_REF(ui_act_check_belly_liquid)))
+	op("transfer_liquid", ui_act("transfer_liquid"), needs(req(PROC_REF(setup_world_refusal))), then(PROC_REF(ui_act_transfer_liquid)))
+	op("fix_vore_effects", ui_act("fix_vore_effects"), needs(req(PROC_REF(setup_world_refusal))), then(PROC_REF(ui_act_fix_vore_effects)))
+	op("print_belly_settings", ui_act("print_belly_settings"), needs(req(PROC_REF(setup_world_refusal))), then(PROC_REF(ui_act_print_belly_settings)))
+	op("reloadprefs", ui_act("reloadprefs"), needs(req(PROC_REF(setup_autosave_refusal))), asks(/datum/prompt/choice/vore_reload_preferences, fields = list("question" = "Are you sure you want to reload character slot preferences? This will remove your current vore organs and eject their contents.", "title" = "Confirmation", "choices" = list("Reload", "Cancel"), "buttons" = TRUE), step = "reload"), then(PROC_REF(ui_act_reloadprefs)))
+	op("loadprefsfromslot", ui_act("loadprefsfromslot"), needs(req(PROC_REF(setup_world_refusal))), asks(/datum/prompt/choice/vore_load_preferences, fields = list("question" = "Are you sure you want to load another character slot's preferences? This will remove your current vore organs and eject their contents. This will not be immediately saved to your character slot, and you will need to save manually to overwrite your current bellies and preferences.", "title" = "Confirmation", "choices" = list("Load", "Cancel"), "buttons" = TRUE), step = "load"), then(PROC_REF(ui_act_loadprefsfromslot)))
 	op("exportpanel", ui_act("exportpanel"), then(PROC_REF(ui_act_exportpanel)))
-	op("toggle_dropnom_pred", ui_act("toggle_dropnom_pred"), then(PROC_REF(ui_act_toggle_dropnom_pred)))
-	op("toggle_dropnom_prey", ui_act("toggle_dropnom_prey"), then(PROC_REF(ui_act_toggle_dropnom_prey)))
-	op("toggle_afk_pred", ui_act("toggle_afk_pred"), then(PROC_REF(ui_act_toggle_afk_pred)))
-	op("toggle_afk_prey", ui_act("toggle_afk_prey"), then(PROC_REF(ui_act_toggle_afk_prey)))
-	op("toggle_latejoin_vore", ui_act("toggle_latejoin_vore"), then(PROC_REF(ui_act_toggle_latejoin_vore)))
-	op("toggle_latejoin_prey", ui_act("toggle_latejoin_prey"), then(PROC_REF(ui_act_toggle_latejoin_prey)))
-	op("toggle_allow_spontaneous_tf", ui_act("toggle_allow_spontaneous_tf"), then(PROC_REF(ui_act_toggle_allow_spontaneous_tf)))
-	op("toggle_digest", ui_act("toggle_digest"), then(PROC_REF(ui_act_toggle_digest)))
-	op("toggle_allowtemp", ui_act("toggle_allowtemp"), then(PROC_REF(ui_act_toggle_allowtemp)))
-	op("toggle_global_privacy", ui_act("toggle_global_privacy"), then(PROC_REF(ui_act_toggle_global_privacy)))
-	op("toggle_death_privacy", ui_act("toggle_death_privacy"), then(PROC_REF(ui_act_toggle_death_privacy)))
-	op("toggle_mimicry", ui_act("toggle_mimicry"), then(PROC_REF(ui_act_toggle_mimicry)))
-	op("toggle_capture_crystal", ui_act("toggle_capture_crystal"), then(PROC_REF(ui_act_toggle_capture_crystal)))
-	op("toggle_borg_petting", ui_act("toggle_borg_petting"), then(PROC_REF(ui_act_toggle_borg_petting)))
-	op("toggle_devour", ui_act("toggle_devour"), then(PROC_REF(ui_act_toggle_devour)))
-	op("toggle_resize", ui_act("toggle_resize"), then(PROC_REF(ui_act_toggle_resize)))
-	op("toggle_feed", ui_act("toggle_feed"), then(PROC_REF(ui_act_toggle_feed)))
-	op("toggle_absorbable", ui_act("toggle_absorbable"), then(PROC_REF(ui_act_toggle_absorbable)))
-	op("toggle_leaveremains", ui_act("toggle_leaveremains"), then(PROC_REF(ui_act_toggle_leaveremains)))
-	op("toggle_mobvore", ui_act("toggle_mobvore"), then(PROC_REF(ui_act_toggle_mobvore)))
-	op("toggle_steppref", ui_act("toggle_steppref"), then(PROC_REF(ui_act_toggle_steppref)))
-	op("toggle_pickuppref", ui_act("toggle_pickuppref"), then(PROC_REF(ui_act_toggle_pickuppref)))
-	op("toggle_strippref", ui_act("toggle_strippref"), then(PROC_REF(ui_act_toggle_strippref)))
-	op("toggle_contaminate_pref", ui_act("toggle_contaminate_pref"), then(PROC_REF(ui_act_toggle_contaminate_pref)))
-	op("toggle_allow_mind_transfer", ui_act("toggle_allow_mind_transfer"), then(PROC_REF(ui_act_toggle_allow_mind_transfer)))
-	op("toggle_healbelly", ui_act("toggle_healbelly"), then(PROC_REF(ui_act_toggle_healbelly)))
-	op("toggle_fx", ui_act("toggle_fx"), then(PROC_REF(ui_act_toggle_fx)))
-	op("toggle_noisy", ui_act("toggle_noisy"), then(PROC_REF(ui_act_toggle_noisy)))
-	op("set_max_voreoverlay_alpha", ui_act("set_max_voreoverlay_alpha", arg("val", num())), then(PROC_REF(ui_act_set_max_voreoverlay_alpha)))
-	op("toggle_liq_rec", ui_act("toggle_liq_rec"), then(PROC_REF(ui_act_toggle_liq_rec)))
-	op("toggle_liq_giv", ui_act("toggle_liq_giv"), then(PROC_REF(ui_act_toggle_liq_giv)))
-	op("toggle_liq_apply", ui_act("toggle_liq_apply"), then(PROC_REF(ui_act_toggle_liq_apply)))
-	op("toggle_autotransferable", ui_act("toggle_autotransferable"), then(PROC_REF(ui_act_toggle_autotransferable)))
-	op("toggle_noisy_full", ui_act("toggle_noisy_full"), then(PROC_REF(ui_act_toggle_noisy_full)))
-	op("toggle_drop_vore", ui_act("toggle_drop_vore"), then(PROC_REF(ui_act_toggle_drop_vore)))
-	op("toggle_slip_vore", ui_act("toggle_slip_vore"), then(PROC_REF(ui_act_toggle_slip_vore)))
-	op("toggle_stumble_vore", ui_act("toggle_stumble_vore"), then(PROC_REF(ui_act_toggle_stumble_vore)))
-	op("toggle_throw_vore", ui_act("toggle_throw_vore"), then(PROC_REF(ui_act_toggle_throw_vore)))
-	op("toggle_phase_vore", ui_act("toggle_phase_vore"), then(PROC_REF(ui_act_toggle_phase_vore)))
-	op("toggle_food_vore", ui_act("toggle_food_vore"), then(PROC_REF(ui_act_toggle_food_vore)))
-	op("toggle_consume_liquid_belly", ui_act("toggle_consume_liquid_belly"), then(PROC_REF(ui_act_toggle_consume_liquid_belly)))
-	op("toggle_digest_pain", ui_act("toggle_digest_pain"), then(PROC_REF(ui_act_toggle_digest_pain)))
-	op("switch_selective_mode_pref", ui_act("switch_selective_mode_pref", arg("val")), then(PROC_REF(ui_act_switch_selective_mode_pref)))
-	op("switch_strip_mode_pref", ui_act("switch_strip_mode_pref", arg("val", num())), then(PROC_REF(ui_act_switch_strip_mode_pref)))
-	op("toggle_nutrition_ex", ui_act("toggle_nutrition_ex"), then(PROC_REF(ui_act_toggle_nutrition_ex)))
-	op("toggle_weight_ex", ui_act("toggle_weight_ex"), then(PROC_REF(ui_act_toggle_weight_ex)))
-	op("set_vs_color", ui_act("set_vs_color", arg("attribute", schema_text(4096)), arg("val", schema_text(4096))), then(PROC_REF(ui_act_set_vs_color)))
-	op("toggle_vs_multiply", ui_act("toggle_vs_multiply", arg("attribute", schema_text(4096))), then(PROC_REF(ui_act_toggle_vs_multiply)))
-	op("set_belly_rub", ui_act("set_belly_rub", arg("val", schema_text(4096))), then(PROC_REF(ui_act_set_belly_rub)))
-	op("toggle_no_latejoin_vore_warning", ui_act("toggle_no_latejoin_vore_warning"), then(PROC_REF(ui_act_toggle_no_latejoin_vore_warning)))
-	op("toggle_no_latejoin_prey_warning", ui_act("toggle_no_latejoin_prey_warning"), then(PROC_REF(ui_act_toggle_no_latejoin_prey_warning)))
-	op("adjust_no_latejoin_vore_warning_time", ui_act("adjust_no_latejoin_vore_warning_time", arg("new_pred_time", num())), then(PROC_REF(ui_act_adjust_no_latejoin_vore_warning_time)))
-	op("adjust_no_latejoin_prey_warning_time", ui_act("adjust_no_latejoin_prey_warning_time", arg("new_prey_time", num())), then(PROC_REF(ui_act_adjust_no_latejoin_prey_warning_time)))
-	op("toggle_no_latejoin_vore_warning_persists", ui_act("toggle_no_latejoin_vore_warning_persists"), then(PROC_REF(ui_act_toggle_no_latejoin_vore_warning_persists)))
-	op("toggle_no_latejoin_prey_warning_persists", ui_act("toggle_no_latejoin_prey_warning_persists"), then(PROC_REF(ui_act_toggle_no_latejoin_prey_warning_persists)))
-	op("toggle_soulcatcher_allow_capture", ui_act("toggle_soulcatcher_allow_capture"), then(PROC_REF(ui_act_toggle_soulcatcher_allow_capture)))
-	op("toggle_soulcatcher_allow_transfer", ui_act("toggle_soulcatcher_allow_transfer"), then(PROC_REF(ui_act_toggle_soulcatcher_allow_transfer)))
-	op("toggle_soulcatcher_allow_takeover", ui_act("toggle_soulcatcher_allow_takeover"), then(PROC_REF(ui_act_toggle_soulcatcher_allow_takeover)))
-	op("toggle_soulcatcher_allow_deletion", ui_act("toggle_soulcatcher_allow_deletion"), then(PROC_REF(ui_act_toggle_soulcatcher_allow_deletion)))
-	op("adjust_own_size", ui_act("adjust_own_size", arg("new_mob_size", num())), then(PROC_REF(ui_act_adjust_own_size)))
-	op("soulcatcher_release_all", ui_act("soulcatcher_release_all"), then(PROC_REF(ui_act_soulcatcher_release_all)))
-	op("soulcatcher_erase_all", ui_act("soulcatcher_erase_all"), then(PROC_REF(ui_act_soulcatcher_erase_all)))
-	op("soulcatcher_release", ui_act("soulcatcher_release"), then(PROC_REF(ui_act_soulcatcher_release)))
-	op("soulcatcher_transfer", ui_act("soulcatcher_transfer"), then(PROC_REF(ui_act_soulcatcher_transfer)))
-	op("soulcatcher_delete", ui_act("soulcatcher_delete"), then(PROC_REF(ui_act_soulcatcher_delete)))
-	op("soulcatcher_transfer_control", ui_act("soulcatcher_transfer_control"), then(PROC_REF(ui_act_soulcatcher_transfer_control)))
-	op("soulcatcher_release_control", ui_act("soulcatcher_release_control"), then(PROC_REF(ui_act_soulcatcher_release_control)))
-	op("soulcatcher_select", ui_act("soulcatcher_select", arg("selected_soul", schema_ref())), then(PROC_REF(ui_act_soulcatcher_select)))
+	op("toggle_dropnom_pred", ui_act("toggle_dropnom_pred"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_dropnom_pred)))
+	op("toggle_dropnom_prey", ui_act("toggle_dropnom_prey"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_dropnom_prey)))
+	op("toggle_afk_pred", ui_act("toggle_afk_pred"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_afk_pred)))
+	op("toggle_afk_prey", ui_act("toggle_afk_prey"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_afk_prey)))
+	op("toggle_latejoin_vore", ui_act("toggle_latejoin_vore"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_latejoin_vore)))
+	op("toggle_latejoin_prey", ui_act("toggle_latejoin_prey"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_latejoin_prey)))
+	op("toggle_allow_spontaneous_tf", ui_act("toggle_allow_spontaneous_tf"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_allow_spontaneous_tf)))
+	op("toggle_digest", ui_act("toggle_digest"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_digest)))
+	op("toggle_allowtemp", ui_act("toggle_allowtemp"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_allowtemp)))
+	op("toggle_global_privacy", ui_act("toggle_global_privacy"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_global_privacy)))
+	op("toggle_death_privacy", ui_act("toggle_death_privacy"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_death_privacy)))
+	op("toggle_mimicry", ui_act("toggle_mimicry"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_mimicry)))
+	op("toggle_capture_crystal", ui_act("toggle_capture_crystal"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_capture_crystal)))
+	op("toggle_borg_petting", ui_act("toggle_borg_petting"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_borg_petting)))
+	op("toggle_devour", ui_act("toggle_devour"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_devour)))
+	op("toggle_resize", ui_act("toggle_resize"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_resize)))
+	op("toggle_feed", ui_act("toggle_feed"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_feed)))
+	op("toggle_absorbable", ui_act("toggle_absorbable"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_absorbable)))
+	op("toggle_leaveremains", ui_act("toggle_leaveremains"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_leaveremains)))
+	op("toggle_mobvore", ui_act("toggle_mobvore"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_mobvore)))
+	op("toggle_steppref", ui_act("toggle_steppref"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_steppref)))
+	op("toggle_pickuppref", ui_act("toggle_pickuppref"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_pickuppref)))
+	op("toggle_strippref", ui_act("toggle_strippref"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_strippref)))
+	op("toggle_contaminate_pref", ui_act("toggle_contaminate_pref"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_contaminate_pref)))
+	op("toggle_allow_mind_transfer", ui_act("toggle_allow_mind_transfer"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_allow_mind_transfer)))
+	op("toggle_healbelly", ui_act("toggle_healbelly"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_healbelly)))
+	op("toggle_fx", ui_act("toggle_fx"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_fx)))
+	op("toggle_noisy", ui_act("toggle_noisy"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_noisy)))
+	op("set_max_voreoverlay_alpha", ui_act("set_max_voreoverlay_alpha", arg("val", num())), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_set_max_voreoverlay_alpha)))
+	op("toggle_liq_rec", ui_act("toggle_liq_rec"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_liq_rec)))
+	op("toggle_liq_giv", ui_act("toggle_liq_giv"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_liq_giv)))
+	op("toggle_liq_apply", ui_act("toggle_liq_apply"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_liq_apply)))
+	op("toggle_autotransferable", ui_act("toggle_autotransferable"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_autotransferable)))
+	op("toggle_noisy_full", ui_act("toggle_noisy_full"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_noisy_full)))
+	op("toggle_drop_vore", ui_act("toggle_drop_vore"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_drop_vore)))
+	op("toggle_slip_vore", ui_act("toggle_slip_vore"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_slip_vore)))
+	op("toggle_stumble_vore", ui_act("toggle_stumble_vore"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_stumble_vore)))
+	op("toggle_throw_vore", ui_act("toggle_throw_vore"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_throw_vore)))
+	op("toggle_phase_vore", ui_act("toggle_phase_vore"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_phase_vore)))
+	op("toggle_food_vore", ui_act("toggle_food_vore"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_food_vore)))
+	op("toggle_consume_liquid_belly", ui_act("toggle_consume_liquid_belly"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_consume_liquid_belly)))
+	op("toggle_digest_pain", ui_act("toggle_digest_pain"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_digest_pain)))
+	op("switch_selective_mode_pref", ui_act("switch_selective_mode_pref", arg("val")), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_switch_selective_mode_pref)))
+	op("switch_strip_mode_pref", ui_act("switch_strip_mode_pref", arg("val", num())), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_switch_strip_mode_pref)))
+	op("toggle_nutrition_ex", ui_act("toggle_nutrition_ex"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_nutrition_ex)))
+	op("toggle_weight_ex", ui_act("toggle_weight_ex"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_weight_ex)))
+	op("set_vs_color", ui_act("set_vs_color", arg("attribute", schema_text(4096)), arg("val", schema_text(4096))), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_set_vs_color)))
+	op("toggle_vs_multiply", ui_act("toggle_vs_multiply", arg("attribute", schema_text(4096))), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_vs_multiply)))
+	op("set_belly_rub", ui_act("set_belly_rub", arg("val", schema_text(4096))), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_set_belly_rub)))
+	op("toggle_no_latejoin_vore_warning", ui_act("toggle_no_latejoin_vore_warning"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_no_latejoin_vore_warning)))
+	op("toggle_no_latejoin_prey_warning", ui_act("toggle_no_latejoin_prey_warning"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_no_latejoin_prey_warning)))
+	op("adjust_no_latejoin_vore_warning_time", ui_act("adjust_no_latejoin_vore_warning_time", arg("new_pred_time", num())), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_adjust_no_latejoin_vore_warning_time)))
+	op("adjust_no_latejoin_prey_warning_time", ui_act("adjust_no_latejoin_prey_warning_time", arg("new_prey_time", num())), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_adjust_no_latejoin_prey_warning_time)))
+	op("toggle_no_latejoin_vore_warning_persists", ui_act("toggle_no_latejoin_vore_warning_persists"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_no_latejoin_vore_warning_persists)))
+	op("toggle_no_latejoin_prey_warning_persists", ui_act("toggle_no_latejoin_prey_warning_persists"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_no_latejoin_prey_warning_persists)))
+	op("toggle_soulcatcher_allow_capture", ui_act("toggle_soulcatcher_allow_capture"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_soulcatcher_allow_capture)))
+	op("toggle_soulcatcher_allow_transfer", ui_act("toggle_soulcatcher_allow_transfer"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_soulcatcher_allow_transfer)))
+	op("toggle_soulcatcher_allow_takeover", ui_act("toggle_soulcatcher_allow_takeover"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_soulcatcher_allow_takeover)))
+	op("toggle_soulcatcher_allow_deletion", ui_act("toggle_soulcatcher_allow_deletion"), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(ui_act_toggle_soulcatcher_allow_deletion)))
+	op("adjust_own_size", ui_act("adjust_own_size", arg("new_mob_size", num())), needs(req(PROC_REF(setup_world_refusal))), then(PROC_REF(ui_act_adjust_own_size)))
+	op("soulcatcher_release_all", ui_act("soulcatcher_release_all"), needs(req(PROC_REF(setup_world_refusal))), then(PROC_REF(ui_act_soulcatcher_release_all)))
+	op("soulcatcher_erase_all", ui_act("soulcatcher_erase_all"), needs(req(PROC_REF(setup_world_refusal))), then(PROC_REF(ui_act_soulcatcher_erase_all)))
+	op("soulcatcher_release", ui_act("soulcatcher_release"), needs(req(PROC_REF(setup_world_refusal))), then(PROC_REF(ui_act_soulcatcher_release)))
+	op("soulcatcher_transfer", ui_act("soulcatcher_transfer"), needs(req(PROC_REF(setup_world_refusal))), then(PROC_REF(ui_act_soulcatcher_transfer)))
+	op("soulcatcher_delete", ui_act("soulcatcher_delete"), needs(req(PROC_REF(setup_world_refusal))), then(PROC_REF(ui_act_soulcatcher_delete)))
+	op("soulcatcher_transfer_control", ui_act("soulcatcher_transfer_control"), needs(req(PROC_REF(setup_world_refusal))), then(PROC_REF(ui_act_soulcatcher_transfer_control)))
+	op("soulcatcher_release_control", ui_act("soulcatcher_release_control"), needs(req(PROC_REF(setup_world_refusal))), then(PROC_REF(ui_act_soulcatcher_release_control)))
+	op("soulcatcher_select", ui_act("soulcatcher_select", arg("selected_soul", schema_ref())), needs(req(PROC_REF(setup_world_refusal))), then(PROC_REF(ui_act_soulcatcher_select)))
 	op("soulcatcher_toggle", ui_act("soulcatcher_toggle"), then(PROC_REF(ui_act_soulcatcher_toggle)))
 	op("soulcatcher_sfx", ui_act("soulcatcher_sfx", arg("val", schema_ref(/obj))), then(PROC_REF(ui_act_soulcatcher_sfx)))
 	op("toggle_self_catching", ui_act("toggle_self_catching"), then(PROC_REF(ui_act_toggle_self_catching)))
@@ -184,11 +192,11 @@ CAPABILITIES(/datum/vore_look)
 	op(SC_TRANSFERE_MESSAGE, ui_act(SC_TRANSFERE_MESSAGE, arg("val")), then(PROC_REF(ui_act_sc_transfere_message)))
 	op(SC_DELETE_MESSAGE, ui_act(SC_DELETE_MESSAGE, arg("val")), then(PROC_REF(ui_act_sc_delete_message)))
 	op("preset", ui_act("preset", arg("color", schema_text(4096)), arg("index", num())), then(PROC_REF(ui_act_preset)))
-	op("pick_from_inside", ui_act("pick_from_inside", arg("pick", schema_ref(/atom/movable)), arg("belly", schema_ref(/obj/belly)), arg("option", schema_text(64))),
+	op("pick_from_inside", ui_act("pick_from_inside", arg("pick", schema_ref(/atom/movable)), arg("belly", schema_ref(/obj/belly)), arg("option", schema_text(64))), needs(req(PROC_REF(setup_world_refusal))),
 		asks(/datum/prompt/choice, fields = list("question" = "What do you want to do to them?", "title" = "Query", "choices" = list("Examine","Help Out","Devour"), "buttons" = TRUE, "timeout" = 0), step = "a1", when = PROC_REF(asks_inside_mob)),
 		asks(/datum/prompt/choice, fields = list("question" = "What do you want to do to that?", "title" = "Query", "choices" = list("Examine","Use Hand"), "buttons" = TRUE, "timeout" = 0), step = "a2", when = PROC_REF(asks_inside_item)),
 		then(PROC_REF(ui_act_pick_from_inside)))
-	op("pick_from_outside", ui_act("pick_from_outside", arg("pickall", bool(), optional = TRUE), arg("intent", schema_text(64), optional = TRUE), arg("val", schema_ref(/obj/belly)), arg("pick", schema_ref(/atom/movable)), arg("option", schema_text(64), optional = TRUE), arg("targetBelly", schema_ref(/obj/belly))),
+	op("pick_from_outside", ui_act("pick_from_outside", arg("pickall", bool(), optional = TRUE), arg("intent", schema_text(64), optional = TRUE), arg("val", schema_ref(/obj/belly)), arg("pick", schema_ref(/atom/movable)), arg("option", schema_text(64), optional = TRUE), arg("targetBelly", schema_ref(/obj/belly))), needs(req(PROC_REF(setup_world_refusal))),
 		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(pick_question)), "title" = "Vore Pick", "choices" = computed(PROC_REF(pick_choices)), "timeout" = 0), step = "a1", when = PROC_REF(asks_pick)),
 		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(move_question)), "title" = "Select Belly", "choices" = computed(PROC_REF(move_choices)), "timeout" = 0), step = "a2", when = PROC_REF(asks_move)),
 		asks(/datum/prompt/choice, fields = list("question" = "Who do you want to receive the target?", "title" = "Select Predator", "choices" = computed(PROC_REF(transfer_candidates_of)), "timeout" = 0), step = "a3", when = PROC_REF(asks_transfer_who)),
@@ -196,14 +204,76 @@ CAPABILITIES(/datum/vore_look)
 		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(transfer_offer_question)), "title" = "Feeding Offer", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "a5", when = PROC_REF(asks_transfer_offer), answerer = PROC_REF(transfer_receiver)),
 		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(process_question)), "title" = "Instant Process", "choices" = computed(PROC_REF(process_choices)), "timeout" = 0), step = "a8", when = PROC_REF(asks_process)),
 		then(PROC_REF(ui_act_pick_from_outside)))
-	op("prey_ability", ui_act("prey_ability", arg("belly", schema_ref(/obj/belly)), arg("ability", schema_text(64))), then(PROC_REF(perform_prey_ability)))
-	op("set_spont_belly", ui_act("set_spont_belly", arg("attribute", schema_text(64)), arg("val", schema_text(MAX_NAME_LEN))), then(PROC_REF(set_spont_belly)))
+	op("prey_ability", ui_act("prey_ability", arg("belly", schema_ref(/obj/belly)), arg("ability", schema_text(64))), needs(req(PROC_REF(setup_world_refusal))), then(PROC_REF(perform_prey_ability)))
+	op("set_spont_belly", ui_act("set_spont_belly", arg("attribute", schema_text(64)), arg("val", schema_text(MAX_NAME_LEN))), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(set_spont_belly)))
 	ref_one(nameof(host))
+	ref_one(nameof(setup_for))
 
 // This looks weird, but all tgui_host is used for is state checking
 // So this allows us to use the self_state just fine.
 /datum/vore_look/tgui_host(mob/user)
+	if(setup_for)
+		// A setup body is no one's own mob: the creator's player uses its panel (the state then sees the viewer as the host), anyone else
+		// sees a host that is not them and is closed out.
+		return (user?.client && user.client == setup_for.client()) ? user : setup_for
 	return host()
+
+/// Marks the host's bellies as edited since the last save (or saved). Every edit of the panel sets it; in setup mode an edit is written to
+/// the slot on the next tick (the creator saves each edit as it is made) and the creator's window is pushed, so its Bellies tab shows it.
+/datum/vore_look/proc/set_unsaved_changes(value)
+	if(setup_for)
+		if(value)
+			setup_for.belly_setup_edited()
+		if(length(setup_for.open_tguis))
+			setup_for.schedule_data_push()
+	if(TRACKED_UNCHANGED(unsaved_changes, value))
+		return FALSE
+	unsaved_changes = value
+	tracked_changed(src, nameof(unsaved_changes))
+	return TRUE
+
+SETTER(/datum/vore_look, unsaved_changes)
+
+/// The panel edits a character creator's belly setup body (setup_for), not a body in the round.
+/datum/vore_look/proc/is_setup()
+	return !!setup_for
+
+/// Why an op that needs a body in the round (its contents, its prey, its size, the soulcatcher's captured minds) is refused in setup mode, or null.
+/datum/vore_look/proc/setup_world_refusal(datum/act/op/A)
+	return setup_for ? msg_reason("the character creator's belly setup has no body in the round") : null
+
+/// Why a character setting is refused in setup mode, or null: the creator edits it on its Preferences tab (the belly setup saves bellies only).
+/datum/vore_look/proc/setup_settings_refusal(datum/act/op/A)
+	return setup_for ? msg_reason("that is a character setting: change it on the Preferences tab of character setup") : null
+
+/// Setup mode saves each edit as it is made (/datum/preferences/proc/belly_setup_edited()): there is nothing to save or reload by hand.
+/datum/vore_look/proc/setup_autosave_refusal(datum/act/op/A)
+	return setup_for ? msg_reason("the character creator saves your bellies to the slot as you edit them") : null
+
+/// Setup mode shows the Bellies and Soulcatcher tabs only (Inside needs a body in a belly, General holds the character settings).
+/datum/vore_look/proc/setup_tab_refusal(datum/act/op/A)
+	if(!setup_for)
+		return null
+	var/tab = A.args["tab"]
+	return (tab == VORE_BELLY_TAB || tab == SOULCATCHER_TAB) ? null : msg_reason("the character creator's belly setup shows the Bellies and Soulcatcher tabs only")
+
+/// Setup mode hides a belly's Contents tab (a setup body has eaten no one).
+/datum/vore_look/proc/setup_vore_tab_refusal(datum/act/op/A)
+	if(!setup_for)
+		return null
+	return A.args["tab"] == VORE_CONTENTS_SUBTAB ? msg_reason("the character creator's belly setup has no belly contents") : null
+
+/// The belly settings that act on a body in the round (the belly overlay preview) or are character settings (the general examine
+/// messages) are refused in setup mode.
+/datum/vore_look/proc/setup_attribute_refusal(datum/act/op/A)
+	if(!setup_for)
+		return null
+	var/attribute = A.args["attribute"]
+	if(attribute == "b_preview_belly" || attribute == "b_clear_preview")
+		return msg_reason("the character creator's belly setup has no body in the round to preview on")
+	if(attribute == "b_msgs" && (A.args["msgtype"] == GENERAL_EXAMINE_NUTRI || A.args["msgtype"] == GENERAL_EXAMINE_WEIGHT))
+		return msg_reason("that is a character setting, kept with the vore preferences, not with the bellies")
+	return null
 
 // Note, in order to allow others to look at others vore panels, this state would need
 // to be modified.
@@ -231,24 +301,32 @@ CAPABILITIES(/datum/vore_look)
 		if(.)
 			nom_icons[key] = .
 
+/// The Vore Panel's static window data, the same for every viewer: the %word lists of its text boxes and the belly name limits. The panel's
+/// window and the character creator's Bellies tab (/datum/preference_editor/vore_bellies) both send it.
+/proc/vore_panel_static_data()
+	return list(
+		"vore_words" = list(
+			"%goo" = GLOB.vore_words_goo,
+			"%happybelly" = GLOB.vore_words_hbellynoises,
+			"%fat" = GLOB.vore_words_fat,
+			"%grip" = GLOB.vore_words_grip,
+			"%cozy" = GLOB.vore_words_cozyholdingwords,
+			"%angry" = GLOB.vore_words_angry,
+			"%acid" = GLOB.vore_words_acid,
+			"%snack" = GLOB.vore_words_snackname,
+			"%hot" = GLOB.vore_words_hot,
+			"%snake" = GLOB.vore_words_snake,
+		),
+		"min_belly_name" = BELLIES_NAME_MIN,
+		"max_belly_name" = BELLIES_NAME_MAX,
+	)
+
 /datum/vore_look/ui_static_data(datum/act/eval/A)
 	var/mob/user = A.actor
 	var/list/data = ..()
-
-	data["vore_words"] = list(
-		"%goo" = GLOB.vore_words_goo,
-		"%happybelly" = GLOB.vore_words_hbellynoises,
-		"%fat" = GLOB.vore_words_fat,
-		"%grip" = GLOB.vore_words_grip,
-		"%cozy" = GLOB.vore_words_cozyholdingwords,
-		"%angry" = GLOB.vore_words_angry,
-		"%acid" = GLOB.vore_words_acid,
-		"%snack" = GLOB.vore_words_snackname,
-		"%hot" = GLOB.vore_words_hot,
-		"%snake" = GLOB.vore_words_snake,
-	)
-	data["min_belly_name"] = BELLIES_NAME_MIN
-	data["max_belly_name"] = BELLIES_NAME_MAX
+	var/list/shared = vore_panel_static_data()
+	for(var/key in shared)
+		data[key] = shared[key]
 	set_preset_colors(user.read_preference(/datum/preference/text/preset_colors))
 
 	return data
@@ -256,6 +334,7 @@ CAPABILITIES(/datum/vore_look)
 /datum/vore_look/ui_data(datum/act/eval/A)
 	var/list/data = list()
 	data["unsaved_changes"] = unsaved_changes
+	data["setup"] = is_setup()
 	data["active_tab"] = active_tab
 	data["presets"] = preset_colors || ""
 	var/list/merged_1 = ui_data_datum_vore_look(A.actor, null, null)
@@ -274,8 +353,8 @@ CAPABILITIES(/datum/vore_look)
 	// General Data
 	data["persist_edit_mode"] = host().vore_prefs.persistend_edit_mode
 
-	// Inisde Data
-	data["inside"] = get_inside_data(host())
+	// Inisde Data (a setup body is in no belly)
+	data["inside"] = is_setup() ? null : get_inside_data(host())
 
 	data["host_mobtype"] = null
 	data["show_pictures"] = null
@@ -438,7 +517,9 @@ CAPABILITIES(/datum/vore_look)
 	var/mob/user = A.actor
 	var/datum/vore_look/import_panel/importPanel
 	if(!importPanel)
-		importPanel = new(user)
+		importPanel = new(host()) // the bellies this panel edits, not the viewer's own
+		if(setup_for)
+			rel_set(importPanel, nameof(importPanel.setup_for), setup_for)
 
 	if(!importPanel)
 		to_chat(user,span_notice("Import panel undefined: [importPanel]"))
@@ -522,7 +603,9 @@ CAPABILITIES(/datum/vore_look)
 
 	var/datum/vore_look/export_panel/exportPanel
 	if(!exportPanel)
-		exportPanel = new(user)
+		exportPanel = new(host()) // the bellies this panel edits, not the viewer's own
+		if(setup_for)
+			rel_set(exportPanel, nameof(exportPanel.setup_for), setup_for)
 
 	if(!exportPanel)
 		to_chat(user,span_notice("Export panel undefined: [exportPanel]"))
@@ -1062,6 +1145,8 @@ CAPABILITIES(/datum/vore_look)
 		return
 	entries[index] = hex
 	set_preset_colors(entries.Join(";"))
+	// A window writes the presets to the player's preferences when it closes (tgui_close()); setup mode has no window of its own.
+	setup_for?.write_preference_by_type(/datum/preference/text/preset_colors, preset_colors)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_pick_from_inside(datum/act/op/A, pick, belly, option)
@@ -1761,16 +1846,17 @@ CAPABILITIES(/datum/vore_look)
 /datum/prompt/choice/vore_save_preferences
 	timeout = 0
 	recheck_on_open = TRUE
+	/// The panel whose bellies are saved (the window that asks may be another holder's: vore_panel_question_refusal()).
+	var/datum/vore_look/panel
+
+CAPABILITIES(/datum/prompt/choice/vore_save_preferences)
+	ref_one(nameof(panel), /datum/vore_look)
 
 /datum/prompt/choice/vore_save_preferences/recheck_extra()
-	if(QDELETED(answerer))
-		return "gone"
+	. = vore_panel_question_refusal(src, panel)
+	if(.)
+		return
 	var/datum/tgui/original_ui = owner
-	if(!istype(original_ui) || QDELETED(original_ui))
-		return "gone"
-	var/datum/vore_look/panel = original_ui.src_object()
-	if(!istype(panel) || QDELETED(panel))
-		return "gone"
 	if(original_ui.status != STATUS_INTERACTIVE)
 		return "not interactive"
 	return null
@@ -1780,14 +1866,14 @@ CAPABILITIES(/datum/vore_look)
 		return
 	var/list/answers = A.request.captured.Copy()
 	answers[A.request.step_name] = A.answer.value
-	var/datum/vore_look/panel = src_object()
-	panel.vore_save_preferences_step(src, answers)
+	var/datum/prompt/choice/vore_save_preferences/asked = A.request
+	asked.panel?.vore_save_preferences_step(src, answers)
 
 /datum/vore_look/proc/vore_save_preferences_step(datum/tgui/ui, list/answers)
 	if(isnewplayer(host()))
 		var/choice = answers["a1"]
 		if(isnull(choice))
-			open_request(ui, /datum/prompt/choice/vore_save_preferences, TYPE_PROC_REF(/datum/tgui, vore_save_preferences_answered), answerer = ui.user, step_name = "a1", captured = answers.Copy(), question = "Warning: Saving your vore panel while in the lobby will save it to the CURRENTLY LOADED character slot, and potentially overwrite it. Are you SURE you want to overwrite your current slot with these vore bellies?", title = "WARNING!", choices = list("No, abort!", "Yes, save."), buttons = TRUE)
+			open_request(ui, /datum/prompt/choice/vore_save_preferences, TYPE_PROC_REF(/datum/tgui, vore_save_preferences_answered), answerer = ui.user, panel = src, step_name = "a1", captured = answers.Copy(), question = "Warning: Saving your vore panel while in the lobby will save it to the CURRENTLY LOADED character slot, and potentially overwrite it. Are you SURE you want to overwrite your current slot with these vore bellies?", title = "WARNING!", choices = list("No, abort!", "Yes, save."), buttons = TRUE)
 		if(isnull(choice))
 			return
 		if(choice != "Yes, save.")
@@ -1795,7 +1881,7 @@ CAPABILITIES(/datum/vore_look)
 	else if(host().real_name != host().client.prefs.read_preference(/datum/preference/name/real_name) || (!ishuman(host()) && !issilicon(host())))
 		var/choice = answers["a2"]
 		if(isnull(choice))
-			open_request(ui, /datum/prompt/choice/vore_save_preferences, TYPE_PROC_REF(/datum/tgui, vore_save_preferences_answered), answerer = ui.user, step_name = "a2", captured = answers.Copy(), question = "Warning: Saving your vore panel while playing what is very-likely not your normal character will overwrite whatever character you have loaded in character setup. Maybe this is your 'playing a simple mob' slot, though. Are you SURE you want to overwrite your current slot with these vore bellies?", title = "WARNING!", choices = list("No, abort!", "Yes, save."), buttons = TRUE)
+			open_request(ui, /datum/prompt/choice/vore_save_preferences, TYPE_PROC_REF(/datum/tgui, vore_save_preferences_answered), answerer = ui.user, panel = src, step_name = "a2", captured = answers.Copy(), question = "Warning: Saving your vore panel while playing what is very-likely not your normal character will overwrite whatever character you have loaded in character setup. Maybe this is your 'playing a simple mob' slot, though. Are you SURE you want to overwrite your current slot with these vore bellies?", title = "WARNING!", choices = list("No, abort!", "Yes, save."), buttons = TRUE)
 		if(isnull(choice))
 			return
 		if(choice != "Yes, save.")
@@ -1808,7 +1894,7 @@ CAPABILITIES(/datum/vore_look)
 	if(LAZYLEN(unsavable_bellies))
 		var/choice = answers["a3"]
 		if(isnull(choice))
-			open_request(ui, /datum/prompt/choice/vore_save_preferences, TYPE_PROC_REF(/datum/tgui, vore_save_preferences_answered), answerer = ui.user, step_name = "a3", captured = answers.Copy(), question = "Warning: One or more of your vore organs are unsavable. Saving now will save every vore belly except \[[jointext(unsavable_bellies, ", ")]\]. Are you sure you want to save?", title = "WARNING!", choices = list("No, abort!", "Yes, save."), buttons = TRUE)
+			open_request(ui, /datum/prompt/choice/vore_save_preferences, TYPE_PROC_REF(/datum/tgui, vore_save_preferences_answered), answerer = ui.user, panel = src, step_name = "a3", captured = answers.Copy(), question = "Warning: One or more of your vore organs are unsavable. Saving now will save every vore belly except \[[jointext(unsavable_bellies, ", ")]\]. Are you sure you want to save?", title = "WARNING!", choices = list("No, abort!", "Yes, save."), buttons = TRUE)
 		if(isnull(choice))
 			return
 		if(choice != "Yes, save.")
@@ -1825,6 +1911,7 @@ CAPABILITIES(/datum/vore_look)
 #undef VORE_INSIDE_TAB
 #undef SOULCATCHER_TAB
 #undef GENERAL_TAB
+#undef VORE_CONTENTS_SUBTAB
 
 
 /// Note, we do this in case we ever want to allow people to view others vore panels (a relation view: null once it is deleted).

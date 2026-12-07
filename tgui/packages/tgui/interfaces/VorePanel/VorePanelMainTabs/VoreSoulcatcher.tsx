@@ -1,4 +1,3 @@
-import { useBackend } from 'tgui/backend';
 import {
   Box,
   Dropdown,
@@ -15,6 +14,8 @@ import { VorePanelEditTextTabs } from '../VorePanelElements/VorePaneldEditTextTa
 import { VorePanelEditDropdown } from '../VorePanelElements/VorePanelEditDropdown';
 import { VorePanelEditSwitch } from '../VorePanelElements/VorePanelEditSwitch';
 import { VorePanelEditText } from '../VorePanelElements/VorePanelEditText';
+import { useVoreAct } from '../VorePanelElements/voreAct';
+import { useVoreSetup } from '../VorePanelElements/voreSetup';
 import { CatchSettings } from '../VoreSoulcatcherSettings/CatchSettings';
 import { GlobalOptions } from '../VoreSoulcatcherSettings/GlobalOptions';
 import { GlobalSettings } from '../VoreSoulcatcherSettings/GlobalSettings';
@@ -47,6 +48,8 @@ export const VoreSoulcatcher = (props: {
   });
 
   const locationNames = [...getBellies, noSelectionName];
+  // Setup mode: no body in a round, so no size abilities.
+  const setup = useVoreSetup();
 
   return (
     <Section scrollable fill>
@@ -62,9 +65,11 @@ export const VoreSoulcatcher = (props: {
             />
           </Stack.Item>
         )}
-        <Stack.Item>
-          <VoreAbilities abilities={abilities} />
-        </Stack.Item>
+        {!setup && (
+          <Stack.Item>
+            <VoreAbilities abilities={abilities} />
+          </Stack.Item>
+        )}
       </Stack>
     </Section>
   );
@@ -77,7 +82,7 @@ const VoreSoulcatcherSection = (props: {
   editMode: boolean;
   persist_edit_mode: BooleanLike;
 }) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const {
     soulcatcher,
@@ -106,6 +111,8 @@ const VoreSoulcatcherSection = (props: {
     taken_over,
     sc_message_data,
   } = soulcatcher;
+  // Setup mode: no captured souls to pick or act on, only the soulcatcher's settings.
+  const setup = useVoreSetup();
 
   return (
     <Section
@@ -139,28 +146,32 @@ const VoreSoulcatcherSection = (props: {
         <Stack fill vertical>
           <Stack.Item>
             <LabeledList>
-              <LabeledList.Item label="Captured Souls">
-                <Stack align="center">
-                  <Stack.Item>
-                    <Dropdown
-                      searchInput
-                      width="200px"
-                      selected={selected_soul}
-                      options={caught_souls}
-                      onSelected={(value) =>
-                        act('soulcatcher_select', {
-                          selected_soul: value,
-                        })
-                      }
-                    />
-                  </Stack.Item>
-                  <Stack.Item>
-                    <Box>{caught_souls.length}</Box>
-                  </Stack.Item>
-                </Stack>
-              </LabeledList.Item>
-              {!!selected_soul && <SoulOptions taken_over={taken_over} />}
-              {!!caught_souls.length && (
+              {!setup && (
+                <LabeledList.Item label="Captured Souls">
+                  <Stack align="center">
+                    <Stack.Item>
+                      <Dropdown
+                        searchInput
+                        width="200px"
+                        selected={selected_soul}
+                        options={caught_souls}
+                        onSelected={(value) =>
+                          act('soulcatcher_select', {
+                            selected_soul: value,
+                          })
+                        }
+                      />
+                    </Stack.Item>
+                    <Stack.Item>
+                      <Box>{caught_souls.length}</Box>
+                    </Stack.Item>
+                  </Stack>
+                </LabeledList.Item>
+              )}
+              {!setup && !!selected_soul && (
+                <SoulOptions taken_over={taken_over} />
+              )}
+              {!setup && !!caught_souls.length && (
                 <GlobalOptions taken_over={taken_over} />
               )}
               <CatchSettings

@@ -347,6 +347,7 @@ pub fn link_prepared_artifact_tables(
         initialization,
         None,
         None,
+        None,
     )
 }
 pub fn link_prepared_artifact_tables_on_executor(
@@ -365,6 +366,7 @@ pub fn link_prepared_artifact_tables_on_executor(
         initialization,
         Some(executor),
         None,
+        None,
     )
 }
 #[allow(clippy::too_many_arguments)]
@@ -376,6 +378,7 @@ pub fn link_prepared_artifact_tables_on_executor_with_bindings(
     initialization: Vec<crate::initialization_artifact::InitializationArtifact>,
     executor: &dm_exec::BuildExecutor,
     bindings: Option<&dm_link::RetainedBindings>,
+    strings: Option<&crate::class_projection::string_demands::CompositionStrings<'_>>,
 ) -> Result<FrozenBatch, IntegrationError> {
     link_prepared_execution(
         contributions,
@@ -385,6 +388,7 @@ pub fn link_prepared_artifact_tables_on_executor_with_bindings(
         initialization,
         Some(executor),
         bindings,
+        strings,
     )
 }
 #[allow(clippy::too_many_arguments)]
@@ -396,6 +400,7 @@ fn link_prepared_execution(
     initialization: Vec<crate::initialization_artifact::InitializationArtifact>,
     executor: Option<&dm_exec::BuildExecutor>,
     bindings: Option<&dm_link::RetainedBindings>,
+    strings: Option<&crate::class_projection::string_demands::CompositionStrings<'_>>,
 ) -> Result<FrozenBatch, IntegrationError> {
     let setup_timer = dm_profile::detail_timer("link.setup");
     let mut units = Vec::with_capacity(contributions.len());
@@ -428,7 +433,14 @@ fn link_prepared_execution(
     for prepared in contributions {
         sources.push(dm_link::session::Contributor {
             id: dm_link::session::ContributorId::Keyed(unit_key(prepared.identity)),
-            source: prepared.contribution.link_source(symbols, &mut spellings),
+            source: prepared.contribution.link_source(
+                symbols,
+                &mut spellings,
+                match strings.and_then(|strings| strings.declarations) {
+                    Some(declarations) => declarations.get(&unit_key(prepared.identity)).copied(),
+                    None => Some(true),
+                },
+            ),
         });
         prepared.contribution.into_frozen(&mut units, &mut helpers);
     }
@@ -450,6 +462,7 @@ fn link_prepared_execution(
         freeze_detail,
         executor,
         bindings,
+        strings,
     )
 }
 

@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { useBackend } from 'tgui/backend';
 import { LabeledList, Section, Stack, Tabs } from 'tgui-core/components';
 import { VorePanelEditSwitch } from './VorePanelEditSwitch';
 import { VorePanelEditTextArea } from './VorePanelTextArea';
+import { useVoreAct } from './voreAct';
 
 export const VorePanelEditTextTabs = (
   props: {
@@ -57,7 +57,7 @@ export const VorePanelEditTextTabs = (
     minLength: number;
   }>,
 ) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const {
     editMode,

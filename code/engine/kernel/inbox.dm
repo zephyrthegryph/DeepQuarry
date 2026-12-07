@@ -570,6 +570,9 @@ SYSTEM_DEF(input)
 	init_stage = INITSTAGE_EARLY
 	/// lane key (a client, or a mob with none) -> its queue: /datum/input_event, oldest first.
 	var/list/inboxes = list()
+	/// The event whose resolve() is running right now (run_event() sets it around the call and puts the outer one back after), or null
+	/// between inputs. Read through input_resolving().
+	var/datum/input_event/resolving
 	/// The lane keys that have a queue, in the order the drain serves them (round-robin).
 	var/list/ready = list()
 	/// The lane key the next drain starts with (set when a drain ran out of budget in the middle of a round).
@@ -610,6 +613,9 @@ SYSTEM_DEF(input)
 	var/held_cancelled = 0
 	var/held_released = 0
 
+CAPABILITIES(/datum/system/input)
+	ref_one(nameof(resolving))
+
 /datum/system/input/reactions()
 	. = ..()
 	. += every(WORK_EVERY_TICK, PROC_REF(drain_step), phase = KERNEL_PHASE_K, lane = LANE_URGENT)
@@ -624,6 +630,13 @@ SYSTEM_DEF(input)
 /// was queued or dropped.
 /proc/input_submit(datum/input_event/E)
 	return SSinput.submit(E)
+
+/// The input event being resolved right now: the player's click, drag, menu pick, window action, ... whose handling is running in this
+/// call stack, or null (a timer, a Life step, an AI, server code). Code that must act on "what the player just did" later (replay it after
+/// an answer, code/content/vore/prefs/pref_ask.dm) reads it here. Reads only.
+/proc/input_resolving()
+	RETURN_TYPE(/datum/input_event)
+	return SSinput?.resolving
 
 /// BYOND's Click (code/engine/kernel/entry.dm): a plain click on an atom that tells a double click apart is held for INPUT_DOUBLE_CLICK_WINDOW
 /// (SSinput.hold_click()); any other click goes to the inbox at once, as input_submit() would take it. Returns TRUE when it resolved on the spot.
@@ -907,11 +920,19 @@ SYSTEM_DEF(input)
 	var/datum/tick_meter/meter = km_holder().meter || km_meter()
 	var/entry_time = world.time
 	var/dispatch_usage = E.metered_as_click ? meter.click_dispatched(E.arrived_time, E.arrived_usage) : 0
+	// input_resolving() names E while it resolves; an input resolved inside another (a held click released, a replay) puts the outer one back.
+	// input_run() returns when the resolve sleeps, so a slept input is no longer the one resolving.
+	var/datum/input_event/outer = resolving
+	rel_set(src, nameof(resolving), E)
 	try
 		E.result = world.input_run(E.actor, E) // ALLOW(ownership): a transient input record: the inbox drops it once resolved, and a relation would allocate an scheduler record per input
 	catch(var/exception/fault) // ALLOW(silent_catch): the inbox is the kernel's own isolation point: one input's runtime must not stop the drain
 		faults++
 		kernel().report_fault(fault, "input event [E.type] runtime: [fault] ([fault.file]:[fault.line])")
+	if(outer && !QDELETED(outer))
+		rel_set(src, nameof(resolving), outer)
+	else
+		rel_clear(src, nameof(resolving))
 	if(E.metered_as_click)
 		meter.click_done(entry_time, dispatch_usage)
 

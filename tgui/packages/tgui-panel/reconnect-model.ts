@@ -1,6 +1,12 @@
 /** Delays before each reconnect attempt, in ms; the last one repeats. */
 export const RECONNECT_DELAYS = [2000, 5000, 10000, 15000];
 
+/**
+ * How much later than the chat page's the media panel page's first attempt fires, in ms. Both pages run a reconnector (either may be the
+ * one that loaded); the offset keeps two live pages from sending `.reconnect` in the same moment.
+ */
+export const MEDIA_PANEL_RECONNECT_OFFSET = 1000;
+
 /** Delay before attempt number `attempt` (1-based). */
 export function reconnectDelay(attempt: number): number {
   const i = Math.max(0, Math.min(attempt - 1, RECONNECT_DELAYS.length - 1));
@@ -24,6 +30,8 @@ export type ReconnectDeps = {
   reconnect: () => void;
   log: (message: string) => void;
   onChange: (state: ReconnectState) => void;
+  /** Added to the first attempt's delay only, in ms (MEDIA_PANEL_RECONNECT_OFFSET); later attempts keep the stagger. */
+  firstDelayOffset?: number;
 };
 
 const IDLE: ReconnectState = {
@@ -77,7 +85,9 @@ export class Reconnector {
   }
 
   private schedule(): void {
-    const delay = reconnectDelay(this.state.attempt + 1);
+    const offset =
+      this.state.attempt === 0 ? (this.deps.firstDelayOffset ?? 0) : 0;
+    const delay = reconnectDelay(this.state.attempt + 1) + offset;
     this.update({ ...this.state, nextAt: this.deps.now() + delay });
     this.timer = this.deps.setTimer(() => this.fire(), delay);
   }
