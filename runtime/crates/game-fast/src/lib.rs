@@ -9,6 +9,8 @@
 
 use rustydream_bvm::replace::Replacement;
 
+mod entry_signature;
+
 /// The lock text the table was written against.
 pub const LOCK: &str = include_str!("../replacements.lock");
 
@@ -19,4 +21,4 @@ pub const LOCK_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/replacements.l
 pub const BODIES_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/bodies");
 
 /// Every game replacement.
-pub static REPLACEMENTS: &[Replacement] = &[];
+pub static REPLACEMENTS: &[Replacement] = &[entry_signature::ENTRY_SIGNATURE, entry_signature::ENTRY_VALUE_SIGNATURE];
