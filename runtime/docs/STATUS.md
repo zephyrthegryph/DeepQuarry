@@ -562,3 +562,69 @@ Causes fixed, each pinned by a host-corpus snippet (`host_boot5.dm`):
 - A filter's icon and `fcopy_rsc(icon)` are one unnamed cache resource per distinct image; `matrix(M)` copies.
 - Raising `world.maxx`/`maxy` grows the grid: `world_size_grow_for_templates()` makes the test world 256x256 at `world/New`, as on
   DreamDaemon. Boot now makes 196,608 turfs instead of 30,000 (step 4 measures it).
+
+**Step 4, first speed pass.** One profiled boot (`BVM_PROFILE=1`, `data/lane5/p1.log`, the test image of the 256x256 world, focus11).
+`BVM_PROFILE` now also prints, for each system window named in `BVM_PROFILE_SYSTEMS` (default `Atoms,Static entries`): DM procs by self
+time with their call counts, opcodes, GetVar/SetVar by variable kind, field writes by name, and host built-ins. A window ends at the
+game's "System X initialized" line. Sampling times 1 instruction in 64 and costs about 60-70 ns a sample, so the sampled totals run
+about 20 % over the real ones (Atoms 48.9 s sampled against 40.5 s real).
+
+Static entries (before): procs by self time, sampled.
+
+| Proc | Self ms | Calls | Why |
+|---|---|---|---|
+| static_entries_build | 1029 | 0 (entered before the window) | the loop over every type's compiled entries |
+| entry_signature | 847 | 26,730 | text keys built per entry |
+| type_trait_table_build | 828 | 25 | walks every type per trait |
+| static_find | 451 | 31,043 | list scans per lookup |
+| static_table_groups | 338 | 1 | groups the table once |
+
+Opcodes: ListSet 1664 ms (353 k), GetVar 1195 ms (12.5 M). Host built-ins: `New` 355 ms over 44,718 calls.
+
+Atoms (before): procs by self time, sampled.
+
+| Proc | Self ms | Calls | Why |
+|---|---|---|---|
+| InitAtom | 5931 | 203,532 | one per atom; about 29 us of its own instructions each |
+| /turf/space/space_appearance | 2926 | 184,361 | one per space turf; its `appearance =` write costs 6.6 us in the host |
+| caps_init | 1284 | 203,158 | one per atom |
+| table_initialize | 1207 | 184,712 | one per atom |
+| boot_created_hold | 1050 | 201,359 | one per atom |
+
+These are per-atom costs times 196,608 turfs (the world grows to 256x256 at `world/New`): nothing is called more often than once an
+atom. Opcodes: GetVar 13.2 s over 110.8 M runs (an `x.field` read 239 ns against 76 ns for a local), SetVar 4.2 s, ListGet 2.8 s.
+Host built-ins: `New` 1295 ms over 132,716 calls (9.7 us each), `isturf` 264 ms.
+
+Fixed: `new` wrote every type default twice. The host's `new_object` copies the type's flattened default table; the interpreter's
+`apply_defaults` then wrote each declared default of every type in the chain again, one `set_var` each, allocating a name copy per var.
+A host now says it already gives a new object its defaults (`Host::new_object_has_defaults`, bworld: yes, registering a default `tag`;
+a turf replaced in place still takes them through `set_var`). `New` drops from 1295 to 218 ms (Atoms) and 355 to 84 ms (Static entries),
+sampled. Not fixed, under 3 % each: `appearance =` on space turfs (about 1 s sampled), the regex map lookup on every field read.
+
+Before and after, unprofiled, tracing off, the same flags (`BWORLD_MAX_TICK`, focus11, `staleness=bounded`); the "before" binary is
+the same tree with `new_object_has_defaults` false. The machine ran other lanes and the user's programs throughout: run to run noise is
+about 5 %, larger than the change.
+
+| Run | Static entries | Atoms | Init complete | Suite start |
+|---|---|---|---|---|
+| before, full | 4.93 s | 36.63 s | 72.13 s | 80.40 s |
+| after, full | 6.55 s | 38.82 s | 64.18 s | 75.48 s |
+| before, to Atoms (2 runs) | 5.66, 5.39 s | 39.59, 38.39 s | | |
+| after, to Atoms (2 runs) | 5.04, 4.88 s | 38.69, 38.04 s | | |
+| profiled before / after (p2 / p3) | 5.54 / 5.59 s | 41.05 / 33.47 s | | |
+
+The paired quick runs show about 1-2 % off Atoms and 10 % off Static entries; the profiled pair shows 18 % off Atoms but that pair is
+not paired in time. Honest reading: `New` lost about 1 s of host time per boot, and the rest is noise. Both suites passed 11/11 with 0
+runtime errors.
+
+### Where lane 5 stopped
+
+- Landed: the sight kernel (step 1), zero pre-test runtime errors on focus11 (step 2), three test-match rounds of 40 at 40/0/0 (step 3),
+  the profile windows and the double-defaults fix (step 4).
+- Next costs, in order: InitAtom and the per-atom capability procs (game DM, run once per atom on 196,608 turfs: a faster VM dispatch
+  is the lever, not a host fix); `x.field` reads at about 140 ns over a local (an `Arc` clone, a regex map lookup, a binary search of
+  the type's var table, a deleted check); `appearance =` copies (20 interns and 20 get/set pairs each).
+- Known differences left: `generator().Rand()` is not built; `image(/icon)` keeps the /icon object (DreamDaemon stores a resource);
+  `step_to` takes the direct step only (no path search); the savefile second-handle quirk; the sight differences listed in
+  `host_known_differences.md`.
+- Timing on this machine needs paired, repeated runs: a single before/after pair is within the noise.

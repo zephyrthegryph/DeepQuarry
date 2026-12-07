@@ -300,7 +300,20 @@ impl Host for World {
     }
 
     fn new_object(&mut self, ty: TypeId) -> HostResult<ObjId> {
-        Ok(self.create_object(ty))
+        let obj = self.create_object(ty);
+        // The defaults are in place already (`create_object`); writing them would also register a default `tag`. Opacity and
+        // luminosity need no sight update: the object is not placed yet.
+        if let Some(slot) = self.var_slot(ty, self.names.builtin.tag) {
+            let tag = self.obj(obj).vars[slot].clone();
+            if !tag.is_null() {
+                self.register_tag(obj, &tag);
+            }
+        }
+        Ok(obj)
+    }
+
+    fn new_object_has_defaults(&self) -> bool {
+        true
     }
 
     fn delete_object(&mut self, obj: ObjId) -> HostResult<()> {
@@ -566,6 +579,14 @@ impl Host for World {
                 self.log_lines += 1;
                 if self.echo_log {
                     println!("world.log: [{:.2}s t{}] {}", crate::run::epoch().elapsed().as_secs_f64(), self.time, String::from_utf8_lossy(text));
+                }
+                // `BVM_PROFILE=1`: a system's init line closes a profile window (the runner prints it: run.rs `profile_windows`).
+                if self.profile_windows {
+                    if let Some(rest) = text.strip_prefix(b"System ") {
+                        if let Some(at) = rest.windows(15).position(|w| w == b" initialized in") {
+                            self.profile_marks.push(String::from_utf8_lossy(&rest[..at]).into_owned());
+                        }
+                    }
                 }
                 if let Some(c) = self.log_capture.as_mut() {
                     // Each write is one line, newlines inside it included: an empty text is an empty line and a text ending

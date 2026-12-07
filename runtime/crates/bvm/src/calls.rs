@@ -330,10 +330,12 @@ impl Vm {
     pub fn new_sync<H: Host>(&mut self, host: &mut H, tid: TypeId, args: Vec<Value>) -> Result<Value, VmError> {
         let fail = |m: String| VmError { message: m, proc: None, pc: 0, unimplemented: None };
         let obj = host.new_object(tid).map_err(fail)?;
-        self.apply_defaults(host, obj, tid).map_err(|t| match t {
-            Trap::Runtime(m) => fail(m),
-            _ => fail("new: defaults trapped".into()),
-        })?;
+        if !host.new_object_has_defaults() {
+            self.apply_defaults(host, obj, tid).map_err(|t| match t {
+                Trap::Runtime(m) => fail(m),
+                _ => fail("new: defaults trapped".into()),
+            })?;
+        }
         host.place_created(obj, args.first().unwrap_or(&Value::Null));
         let chain = self.type_chain(tid);
         for t in chain.iter().rev() {
@@ -405,7 +407,10 @@ impl Vm {
             }
             None => host.new_object(tid).map_err(Trap::Runtime)?,
         };
-        self.apply_defaults(host, obj, tid)?;
+        // A replaced turf is reset by the host and takes its new type's defaults here; a fresh object may have them already.
+        if replaced.is_some() || !host.new_object_has_defaults() {
+            self.apply_defaults(host, obj, tid)?;
+        }
         if replaced.is_none() {
             host.place_created(obj, args.pos.first().unwrap_or(&Value::Null));
         }

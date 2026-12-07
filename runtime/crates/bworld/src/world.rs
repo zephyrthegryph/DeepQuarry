@@ -124,6 +124,9 @@ pub struct World {
     pub(crate) dyn_res_index: std::collections::HashMap<u64, Vec<usize>>,
     /// Appearance snapshots by their look (`x.appearance` of equal looks is one value: host corpus `appearance_interned`).
     pub(crate) appearances: std::collections::HashMap<String, ObjId>,
+    /// `BVM_PROFILE` is set: system init lines are recorded in `profile_marks` for the runner's per-system profile windows.
+    pub profile_windows: bool,
+    pub profile_marks: Vec<String>,
 }
 
 /// Types that classify objects (`ismob`, `isturf`, ...).
@@ -213,6 +216,8 @@ impl World {
             dyn_res: Vec::new(),
             dyn_res_index: std::collections::HashMap::new(),
             appearances: std::collections::HashMap::new(),
+            profile_windows: std::env::var_os("BVM_PROFILE").is_some(),
+            profile_marks: Vec::new(),
             sight: Default::default(),
             rsc: None,
             image,

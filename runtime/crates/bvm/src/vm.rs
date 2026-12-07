@@ -73,6 +73,12 @@ pub struct Counters {
     pub op_nanos: Vec<(u64, u64)>,
     /// Sampled time (ns) by the proc running the timed instruction (`BVM_PROFILE=1`): self time, host calls included.
     pub proc_nanos: HashMap<u32, u64>,
+    /// Calls by proc (`BVM_PROFILE=1`): frames pushed, sync calls included.
+    pub proc_calls: HashMap<u32, u64>,
+    /// Sampled time (ns) and samples of GetVar/SetVar by variable kind (`BVM_PROFILE=1`): `("GetVar", "src.field")` and so on.
+    pub var_nanos: BTreeMap<(&'static str, &'static str), (u64, u64)>,
+    /// Sampled time (ns) and samples of field writes (`x.f = v`, `src.f = v`) by field name (`BVM_PROFILE=1`).
+    pub field_write_nanos: HashMap<StrId, (u64, u64)>,
     pub unimplemented: BTreeMap<u32, u64>,
     /// Host-class opcodes forwarded to [`Host::builtin`].
     pub host_calls: BTreeMap<u32, u64>,
@@ -829,6 +835,9 @@ impl Vm {
                 eprintln!("[bvm-call] {path} src {} args {:?}", show(&src), args.iter().map(show).collect::<Vec<_>>());
             }
         }
+        if self.profile {
+            *self.counters.proc_calls.entry(proc.0).or_insert(0) += 1;
+        }
         // The defaults are read through a clone of the image `Arc` (no per-call copy of the default lists).
         let image = self.image.clone();
         let def = &image.procs[proc.index()];
@@ -978,6 +987,22 @@ impl Vm {
                     e.0 += ns;
                     e.1 += 1;
                     *self.counters.proc_nanos.entry(proc.index() as u32).or_insert(0) += ns;
+                    if op == 0x33 || op == 0x34 {
+                        if let Some(Operand::Var(v)) = insn.operands.first() {
+                            let e = self.counters.var_nanos.entry((if op == 0x33 { "GetVar" } else { "SetVar" }, var_kind(v))).or_insert((0, 0));
+                            e.0 += ns;
+                            e.1 += 1;
+                            if op == 0x34 {
+                                if let rustydream_image::VarRef::SetCache(_, b) = v {
+                                    if let rustydream_image::VarRef::Field(f) = b.as_ref() {
+                                        let e = self.counters.field_write_nanos.entry(*f).or_insert((0, 0));
+                                        e.0 += ns;
+                                        e.1 += 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
                     r
                 } else {
                     self.exec(host, fib, insn)
@@ -1860,4 +1885,24 @@ pub(crate) fn strip_style_markers(t: Vec<u8>) -> Vec<u8> {
 
 fn insn_op(code: &[Insn], pc: usize) -> u32 {
     code.get(pc).map_or(0, |i| i.opcode)
+}
+
+/// A variable operand's kind, for the GetVar/SetVar profile split: `x.field` reads are `cache.field` after the SetCache.
+fn var_kind(v: &rustydream_image::VarRef) -> &'static str {
+    use rustydream_image::VarRef;
+    match v {
+        VarRef::Local(_) => "local",
+        VarRef::Arg(_) => "arg",
+        VarRef::Global(_) => "global",
+        VarRef::Field(_) => "field",
+        VarRef::Src | VarRef::Usr | VarRef::Dot | VarRef::World | VarRef::Null => "src/usr/./world",
+        VarRef::SetCache(a, b) => match (a.as_ref(), b.as_ref()) {
+            (VarRef::Src, VarRef::Field(_)) => "src.field",
+            (_, VarRef::Field(_)) => "x.field",
+            (_, VarRef::CacheIndex) => "x[i]",
+            _ => "chain",
+        },
+        VarRef::CacheIndex => "cache[i]",
+        _ => "other",
+    }
 }

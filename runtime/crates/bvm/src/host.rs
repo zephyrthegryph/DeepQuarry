@@ -93,6 +93,12 @@ pub trait Host {
     /// type's initializer proc and `New()`.
     fn new_object(&mut self, ty: TypeId) -> HostResult<ObjId>;
 
+    /// True when [`Host::new_object`] already gives the object its type's constant defaults (and does what writing them
+    /// would do, such as registering a default `tag`): the interpreter then skips re-writing them one `set_var` at a time.
+    fn new_object_has_defaults(&self) -> bool {
+        false
+    }
+
     /// `del(obj)`: the interpreter has already run nothing for it; call
     /// `Del()` semantics here (the host decides whether `Destroy`-like procs exist).
     fn delete_object(&mut self, obj: ObjId) -> HostResult<()>;
