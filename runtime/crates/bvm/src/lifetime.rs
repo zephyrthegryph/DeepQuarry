@@ -78,7 +78,9 @@ impl Vm {
             }
         }
         rc.dec(&old);
-        // A store ends a statement: what the last reclaim kept for this frame's temporaries is looked at again.
+        // A store ends a statement: what the last reclaim kept for this frame's temporaries is looked at again, and what was made
+        // since is due (a build without statement markers has no `DbgLine` to say so).
+        self.fresh_due = true;
         if depth <= self.kept_depth {
             self.rc_kept = 0;
         }
@@ -191,6 +193,7 @@ impl Vm {
     /// frame runs again, so the calls in between do not rescan for it.
     #[inline(always)]
     pub(crate) fn retry_kept(&mut self, fib: &Fiber) {
+        self.fresh_due = true;
         if fib.frames.len() <= self.kept_depth {
             self.rc_kept = 0;
         }
@@ -282,7 +285,10 @@ impl Vm {
     /// Whether the reclaim step has work: something reached zero since the last one kept what it kept.
     #[inline(always)]
     pub(crate) fn reclaim_due<H: Host>(&self, host: &mut H) -> bool {
-        self.nest == 0 && host.lists().rc.zero.len() > self.rc_kept
+        self.nest == 0 && {
+            let rc = &host.lists().rc;
+            rc.zero.len() > self.rc_kept || (self.fresh_due && !rc.fresh.is_empty())
+        }
     }
 
     /// Destroy what nothing holds: every object and list whose count is zero and that no temporary of the running fiber holds.
@@ -290,15 +296,23 @@ impl Vm {
     /// and taken in the same pass, last held first. Runs only at an instruction boundary of the outermost interpreter loop
     /// (`nest == 0`): a host built-in that called into DM may hold popped values no stack shows.
     pub(crate) fn reclaim<H: Host>(&mut self, host: &mut H, fib: &mut Fiber) {
+        self.fresh_due = false;
         if self.nest != 0 || !host.collects() {
             self.rc_kept = host.lists().rc.zero.len();
             return;
+        }
+        {
+            let rc = &mut host.lists().rc;
+            rc.zero.append(&mut rc.fresh);
         }
         self.lifetime.reclaims += 1;
         self.kept_depth = usize::MAX;
         // Read once: reclaim runs after most stores, and an environment read takes a process-wide lock.
         static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let trace = *TRACE.get_or_init(|| std::env::var_os("BVM_RC_KEEP_TRACE").is_some());
+        if trace {
+            eprintln!("[rc-reclaim] {:?} at {}", host.lists().rc.zero, fib.frames.last().map(|f| format!("{} pc {}", self.proc_label(f.proc), f.pc)).unwrap_or_default());
+        }
         let mut keep: Vec<Value> = Vec::new();
         while let Some(v) = host.lists().rc.zero.pop() {
             match v {

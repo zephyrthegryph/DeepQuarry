@@ -256,6 +256,8 @@ pub struct Vm {
     pub(crate) nest: u32,
     /// Zero-count candidates the last reclaim kept because a temporary held them: the next runs when more arrive.
     pub(crate) rc_kept: usize,
+    /// A statement boundary, a discarded value or a stop passed since the last reclaim: what was made since ([`crate::list::Counts::fresh`]) is due.
+    pub(crate) fresh_due: bool,
     /// The frame depth at or above which what the reclaim kept for a temporary may have been let go ([`Vm::retry_kept`]).
     pub(crate) kept_depth: usize,
     /// Each type's `Del` proc (`None` not looked up yet).
@@ -440,6 +442,7 @@ impl Vm {
             call_ic: Vec::new(),
             nest: 0,
             rc_kept: 0,
+            fresh_due: false,
             kept_depth: usize::MAX,
             del_procs: Vec::new(),
             lifetime: Default::default(),
@@ -1159,6 +1162,7 @@ impl Vm {
             }
         }
         let out = if self.profile { self.run_loop::<true, H>(host, fib, budget) } else { self.run_loop::<false, H>(host, fib, budget) };
+        self.fresh_due = true;
         if self.reclaim_due(host) {
             self.reclaim(host, fib);
         }

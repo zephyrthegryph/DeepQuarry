@@ -242,6 +242,10 @@ pub struct Counts {
     /// Objects and lists whose count reached zero (or that were made with none) since the last reclaim, while
     /// [`Counts::collecting`]: the reclaim step's work list.
     pub zero: Vec<Value>,
+    /// Objects and lists made since the last statement boundary (made with no count): they join [`Counts::zero`] at the next
+    /// statement, discarded value or stop, not at the next instruction, where they are nearly always still on the value stack
+    /// on their way to a variable.
+    pub fresh: Vec<Value>,
     /// Set by the interpreter when its host frees objects ([`crate::Host::collects`]): only then is [`Counts::zero`] kept.
     pub collecting: bool,
     /// Decrements of a count that was already zero: a place stored a handle without counting it (a bug to trace with
@@ -350,7 +354,11 @@ impl Counts {
             _ => return,
         }
         if self.collecting {
-            self.zero.push(v);
+            self.fresh.push(v);
+            // A proc without statement markers still reclaims: past this many the made values join the work list at once.
+            if self.fresh.len() >= 4096 {
+                self.zero.append(&mut self.fresh);
+            }
         }
     }
 }
