@@ -452,3 +452,44 @@ rights2text, cow_list_shared_until_written, pref_composite_roundtrip, loot_roll_
 map_resolver_inherited, body_factor_book_text. 4 fail here only: alist_semantics ("islist() is FALSE for an alist": `islist()` of an
 alist), amputation_needs_open_limb, body_injure_marks_dirty, draw_chair_follows_buckling (each "value stack underflow" in `Run()`: the
 census's `Pop` group). Pre-test runtimes 56 (51 caught), whole run 62.
+
+**Second batch (r22).** Each with a host-corpus snippet whose DreamDaemon golden it now matches (`host_census.dm`; corpus 128 snippets,
+117 equal, the 11 known differences unchanged):
+- `animate()` is an expression: `Animate`/`NullAnimate` push null (the compiler pops it after a statement call: the `update_transform`
+  stack underflows), and set the target's animated vars to the end state at once (`census_animate_value`).
+- `istype(alist, /list)` is false and `istype(alist, /alist)` true (`islist()` is a macro over istype in the game; `census_islist_alist`);
+  `Copy()` of an alist is an alist that keeps null-valued keys (`census_alist_copy`).
+- `text2ascii(T)` with no position reads the first character (it read position 0: `ReadRGB("#ffffff")` was null, and the DNA UI indexed it;
+  `census_read_rgb`, the game's proc verbatim).
+- A `list()` literal mixing pairs and plain items holds the plain items as elements (`list("a" = 1, "b")`; they were number keys: circuit
+  pins made `new 2(...)`, closet decals blended a number; `census_mixed_list_*`). A named-argument package (the next instruction pops it
+  as an arglist) keeps number keys, which is how a positional argument differs from a named one whose value is null.
+- `fcopy_rsc()` of a compiled resource is the resource (`sound()`), of a path the compiled resource of that name; `fcopy()` writes a
+  resource's or file's bytes (`census_fcopy_rsc`); `flist()` (`census_flist`); `text2file()` makes the directories of its path and
+  `fdel("dir/")` removes a directory.
+- `filters = null` (and `overlays`, `underlays`, `vis_contents`) leaves an empty list, so `filters += filter(...)` adds to it
+  (`census_filters_cleared`).
+
+Tests (r22, focus11): 10 of DreamDaemon's 11 pass; draw_chair_follows_buckling fails here on `oview()` (not implemented). Pre-test runtimes
+56 -> 20 (18 caught), whole run 22. The pre-test groups left: `new` of an instance prototype 6, `view()` 4, then single sites
+(`null.Copy()`, `null.set dir()`, `pipe_upsert_list`, two DECLARE variants rows, `fcopy_rsc` of a file outside the .rsc, `SwapColor`,
+`Bad index: null`, regex `\l`, the banlist savefile).
+
+**Third step (r23).** `new /type{var = value}` (an instance prototype: `get_tgui_plane_masters`) makes the type and runs the instance's
+override proc after the type's initializers and before `New()` (`census_new_instance`; corpus 129 snippets, 118 equal, 11 known).
+Pre-test runtimes 14 (12 caught), whole run 17; focus11 10 of 11.
+
+| census (pre-test) | before lane 4 step 2 (r11) | r14 (heat fix) | r22 | r23 |
+|---|---:|---:|---:|---:|
+| errors (caught) | 56 (51) | 56 (51) | 20 (18) | 14 (12) |
+| whole run | 60 | 62 | 22 | 17 |
+
+Boot r23 (`BVM_ERR_TRACE=1 BVM_PROFILE=1`): Static entries 5.46 s, Atoms 31.13 s, initializations complete 50.76 s, suite starting 57.9 s;
+DreamDaemon 2.84 / 19.78 / 33.1 s. Atoms is slower than r11 (26.57 s) because init no longer stops at the errors fixed above; not profiled.
+
+**Where lane 4 stopped.** Landed: the census tool, the host corpus, the floor heat cause (types across the bind boundary), and the
+fixes above. Not done: `view()`/`oview()` (pre-test 5, and draw_chair_follows_buckling's `Check_Dense_Object`): BYOND's line of sight
+and its darkness rule (`luminosity`, `see_in_dark`) need their own snippets before an implementation; `SwapColor`; regex `\l`; reading a
+BYOND savefile (the banlist); `fcopy_rsc()` of a file outside the .rsc; the single `null.set dir()`, `Bad index: null`, `pipe_upsert_list`
+and DECLARE variants sites (each needs a trace to its cause). Next step: snippets for `view(d, center)` and `oview()` around opaque turfs
+and dark areas against DreamDaemon, then the implementation; then a run of more cheap tests against DreamDaemon's list.

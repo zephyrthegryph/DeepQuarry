@@ -223,14 +223,19 @@ impl World {
         if name.id == b.parent_type {
             return ty.and_then(|t| self.types.info(t).parent).map_or(Value::Null, |p| self.type_value(p));
         }
-        if let Some((_, v)) = self.obj(o).extra.iter().find(|e| e.0 == name.id) {
-            return v.clone();
+        let appearance_list = matches!(name.text, b"overlays" | b"underlays" | b"vis_contents" | b"filters")
+            && ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(t, i)));
+        if let Some(i) = self.obj(o).extra.iter().position(|e| e.0 == name.id) {
+            let v = self.obj(o).extra[i].1.clone();
+            if !(appearance_list && v.is_null()) {
+                return v;
+            }
+            // `filters = null` (update_filters) empties the list: it reads as an empty list again (host corpus `census_filters_cleared`).
+            self.obj_mut(o).extra.remove(i);
         }
         // An atom's (or image's) appearance lists are never null in BYOND: `underlays -= x` on a fresh turf works. The list is
         // made on first read and kept as the object's own.
-        if matches!(name.text, b"overlays" | b"underlays" | b"vis_contents" | b"filters")
-            && ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(t, i)))
-        {
+        if appearance_list {
             let l = self.lists.alloc(DmList::default());
             self.obj_mut(o).extra.push((name.id, Value::List(l)));
             return Value::List(l);
@@ -1161,9 +1166,70 @@ impl Host for World {
                 };
                 Ok(Value::text(&time2text(ts + tz_shift, &fmt)))
             }
-            "Flick" | "Animate" => {
+            "Flick" => {
                 self.gap(format!("note: {name} is visual only and does nothing without clients"));
                 Ok(Value::Null)
+            }
+            // `animate(A, var = v, ..., time = t)` sets A's vars to the end state at once (clients interpolate) and is null; host corpus
+            // `census_animate_value`.
+            "Animate" => {
+                self.animate(args)?;
+                Ok(Value::Null)
+            }
+            // `animate(A)` stops A's animation: its vars already hold the end state.
+            "NullAnimate" => Ok(Value::Null),
+            // `fcopy_rsc(x)`: a compiled resource is already in the cache (`sound()` passes its file through it); a path names the compiled
+            // resource of that name. A file outside the .rsc would need a new cache entry, which is not implemented (host corpus `census_fcopy_rsc`).
+            "FCopyRsc" => match a0 {
+                None | Some(Value::Null) => Ok(Value::Null),
+                Some(Value::Res(r)) => Ok(Value::Res(*r)),
+                Some(v) => {
+                    let path = self.path_of(v).ok_or("fcopy_rsc(): the argument is not a file or a path")?;
+                    let found = self.image.resources.iter().position(|d| d.path.is_some_and(|p| self.image.string(p) == &path[..]));
+                    match found {
+                        Some(i) => Ok(Value::Res(rustydream_image::ResId(i as u32))),
+                        None => Err(format!("fcopy_rsc(\"{}\"): adding a file to the resource cache is not implemented", String::from_utf8_lossy(&path))),
+                    }
+                }
+            },
+            // `fcopy(src, dst)`: a resource's bytes or a file, written to the path; 1 on success, 0 on failure (host corpus `census_fcopy_rsc`).
+            "FCopy" => {
+                let Some(dst) = args.get(1).and_then(|v| self.path_of(v)) else { return Err("fcopy(): the destination is not a path".into()) };
+                let dst = String::from_utf8_lossy(&dst).into_owned();
+                let bytes = match a0 {
+                    Some(v) => self.resource_bytes(v),
+                    None => Err("fcopy(): no source".into()),
+                };
+                let ok = bytes.is_ok_and(|b| {
+                    if let Some(dir) = std::path::Path::new(&dst).parent().filter(|d| !d.as_os_str().is_empty()) {
+                        let _ = std::fs::create_dir_all(dir);
+                    }
+                    std::fs::write(&dst, b).is_ok()
+                });
+                Ok(Value::bool(ok))
+            }
+            // `flist("dir/prefix")`: the files and subdirectories (with a trailing "/") of dir whose names start with prefix, sorted
+            // (host corpus `census_flist`).
+            "FList" => {
+                let path = a0.and_then(|v| self.path_of(v)).map(|p| String::from_utf8_lossy(&p).into_owned()).unwrap_or_default();
+                let (dir, prefix) = match path.rfind('/') {
+                    Some(i) => (&path[..=i], &path[i + 1..]),
+                    None => ("", &path[..]),
+                };
+                let mut names: Vec<String> = Vec::new();
+                if let Ok(rd) = std::fs::read_dir(if dir.is_empty() { "." } else { dir }) {
+                    for e in rd.flatten() {
+                        let name = e.file_name().to_string_lossy().into_owned();
+                        if !name.starts_with(prefix) {
+                            continue;
+                        }
+                        let is_dir = e.file_type().is_ok_and(|t| t.is_dir());
+                        names.push(if is_dir { format!("{name}/") } else { name });
+                    }
+                }
+                names.sort();
+                let items = names.iter().map(|n| Value::text(n)).collect();
+                Ok(Value::List(self.lists.alloc_items(items)))
             }
             "FExists" => match a0.and_then(|v| self.path_of(v)) {
                 Some(p) => Ok(Value::bool(std::path::Path::new(&*String::from_utf8_lossy(&p)).exists())),
@@ -1188,6 +1254,10 @@ impl Host for World {
                     // Append handles stay open (opening a file per call cost about 4 ms on Windows: 13,560 error-log lines took 56 s).
                     // Writes go straight to the OS (no buffer), so a later file2text() of the same path sees them.
                     if !self.append_files.contains_key(&path) {
+                        // text2file() makes the directories a path names (host corpus `census_flist`).
+                        if let Some(dir) = std::path::Path::new(&path).parent().filter(|d| !d.as_os_str().is_empty()) {
+                            let _ = std::fs::create_dir_all(dir);
+                        }
                         match std::fs::OpenOptions::new().create(true).append(true).open(&path) {
                             Ok(f) => {
                                 self.append_files.insert(path.clone(), f);
@@ -1205,6 +1275,10 @@ impl Host for World {
                     let path = String::from_utf8_lossy(&p).into_owned();
                     // A held append handle would keep the file from being deleted on Windows.
                     self.append_files.retain(|k, _| !k.starts_with(path.as_str()));
+                    // `fdel("dir/")` deletes the directory and everything under it.
+                    if path.ends_with('/') {
+                        return Ok(Value::bool(std::fs::remove_dir_all(&path).is_ok()));
+                    }
                     Ok(Value::bool(std::fs::remove_file(&path).is_ok()))
                 }
                 _ => Ok(Value::Num(0.0)),
@@ -1363,5 +1437,41 @@ mod tests {
         assert_eq!(time2text(0.0, "DDD MMM DD"), "Sat Jan 01");
         // 2024-02-29 12:34:56 = 8825 days + 45296 s after the epoch.
         assert_eq!(time2text((8825.0 * 86400.0 + 45296.0) * 10.0, "Day, DD Month YY hh:mm:ss"), "Thursday, 29 February 24 12:34:56");
+    }
+}
+
+/// The atom vars `animate()` changes; its other named arguments (`time`, `loop`, `easing`, `flags`, `delay`, `tag`) shape the animation.
+const ANIMATED_VARS: &[&[u8]] = &[
+    b"alpha", b"color", b"dir", b"glide_size", b"icon", b"icon_state", b"infra_luminosity", b"invisibility", b"layer", b"luminosity",
+    b"maptext", b"maptext_width", b"maptext_height", b"maptext_x", b"maptext_y", b"pixel_x", b"pixel_y", b"pixel_w", b"pixel_z", b"suffix",
+    b"transform",
+];
+
+impl World {
+    /// `animate()`'s argument package: the target first (positional), then `var = value` pairs. With no object (a step chained onto the
+    /// last animation) nothing is set: the last step's end state was set when it was asked for.
+    fn animate(&mut self, args: &[Value]) -> HostResult<()> {
+        let Some(Value::List(l)) = args.first() else { return Ok(()) };
+        let Some(list) = self.lists.get(*l).cloned() else { return Ok(()) };
+        // The positional target arrives as the pair (1, A): key 1, value A.
+        let target = match list.items.first() {
+            Some(Value::Obj(o)) => Some(*o),
+            Some(k @ Value::Num(_)) => match list.assoc_get(k) {
+                Value::Obj(o) => Some(o),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(target) = target else { return Ok(()) };
+        for key in &list.items[1..] {
+            let Value::Str(k) = key else { continue };
+            if !ANIMATED_VARS.contains(&&k[..]) {
+                continue;
+            }
+            let value = list.assoc_get(key);
+            let id = self.names.intern(k);
+            rustydream_bvm::Host::set_var(self, target, Name { id, text: k }, value)?;
+        }
+        Ok(())
     }
 }

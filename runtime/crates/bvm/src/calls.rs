@@ -357,6 +357,19 @@ impl Vm {
             },
             _ => ty,
         };
+        // `new /type{var = value}`: an instance prototype, its type plus a proc that sets the overrides; it runs after the type's
+        // initializers and before New() (host corpus `census_new_instance`).
+        let mut inst_init = None;
+        let ty = match ty {
+            Value::Inst(i) => match self.image.instances.get(i as usize) {
+                Some(rec) => {
+                    inst_init = rec.init;
+                    Value::Type { tag: rec.kind, ty: rec.ty }
+                }
+                None => return Err(Trap::Runtime(format!("Cannot create objects of type instance {i}."))),
+            },
+            other => other,
+        };
         let tid = match &ty {
             Value::Type { ty, .. } => *ty,
             Value::Prim(40) => {
@@ -415,6 +428,9 @@ impl Vm {
         let mut plan: Vec<(ProcId, bool)> = Vec::new();
         if let Some(p) = new_proc {
             plan.push((p, true));
+        }
+        if let Some(p) = inst_init {
+            plan.push((p, false));
         }
         for t in &chain {
             if let Some(init) = self.image.types[t.index()].initializer {

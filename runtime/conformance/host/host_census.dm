@@ -181,3 +181,151 @@ var/global/census_gsized[4]
     for(var/turf/T in block(4, 4, 1, 9, 9, 1))
         e++
     world.log << "[a] [b] [c] [d] [e]"
+// animate() is an expression: its value is popped after a statement call (update_transform: Animate then Pop), and reads as null.
+/proc/snip_census_animate_value()
+    var/obj/census_plain/A = new(locate(2, 2, 1))
+    var/matrix/M = matrix()
+    animate(A, transform = M, time = 10)
+    var/r = animate(A, alpha = 0, time = 5)
+    var/s = animate(A)
+    world.log << "[isnull(r)] [isnull(s)] [A.alpha]"
+// islist() of an alist (alist_semantics: relation code asks REL_LISTLIKE() for an alist).
+/proc/snip_census_islist_alist()
+    var/alist/L = alist("a" = 1)
+    world.log << "[islist(L)] [islist(list())] [istype(L, /alist)] [istype(L, /list)] [length(L)]"
+// ReadRGB (code/host/helpers/icons.dm), verbatim: the DNA UI reads "#ffffff" through it (ResetUIFrom indexed its null result).
+/proc/census_read_rgb(rgb)
+    if(!rgb)
+        return
+
+    // interpret the HSV or HSVA value
+    var/i=1,start=1
+    if(text2ascii(rgb) == 35) ++start // skip opening #
+    var/ch,which=0,r=0,g=0,b=0,alpha=0,usealpha
+    var/digits=0
+    for(i=start, i<=length(rgb), ++i)
+        ch = text2ascii(rgb, i)
+        if(ch < 48 || (ch > 57 && ch < 65) || (ch > 70 && ch < 97) || ch > 102)
+            break
+        ++digits
+        if(digits == 8)
+            break
+
+    var/single = digits < 6
+    if(digits != 3 && digits != 4 && digits != 6 && digits != 8)
+        return
+    if(digits == 4 || digits == 8)
+        usealpha = 1
+    for(i=start, digits>0, ++i)
+        ch = text2ascii(rgb, i)
+        if(ch >= 48 && ch <= 57)
+            ch -= 48
+        else if(ch >= 65 && ch <= 70)
+            ch -= 55
+        else if(ch >= 97 && ch <= 102)
+            ch -= 87
+        else
+            break
+        --digits
+        switch(which)
+            if(0)
+                r = (r << 4) | ch
+                if(single)
+                    r |= r << 4
+                    ++which
+                else if(!(digits & 1))
+                    ++which
+            if(1)
+                g = (g << 4) | ch
+                if(single)
+                    g |= g << 4
+                    ++which
+                else if(!(digits & 1))
+                    ++which
+            if(2)
+                b = (b << 4) | ch
+                if(single)
+                    b |= b << 4
+                    ++which
+                else if(!(digits & 1))
+                    ++which
+            if(3)
+                alpha = (alpha << 4) | ch
+                if(single)
+                    alpha |= alpha << 4
+
+    . = list(r, g, b)
+    if(usealpha)
+        . += alpha
+/proc/snip_census_read_rgb()
+    var/list/a = census_read_rgb("#ffffff")
+    var/list/b = census_read_rgb("#12345678")
+    var/list/c = census_read_rgb("abc")
+    world.log << "[islist(a) ? jointext(a, ",") : "null"] [islist(b) ? jointext(b, ",") : "null"] [islist(c) ? jointext(c, ",") : "null"]"
+// Copy() of an alist is an alist with every key (alist_semantics), including one whose value is null.
+/proc/snip_census_alist_copy()
+    var/alist/A = alist()
+    A[5] = "five"
+    A["t"] = null
+    var/alist/B = A.Copy()
+    world.log << "[istype(B, /alist)] [istype(B, /list)] [length(B)] [B[5]] [("t" in B)] [isnull(B["t"])]"
+// fcopy_rsc() of a compiled resource is the resource (sound() passes its file through it); fcopy() writes a resource's bytes to a path
+// (md5asfile).
+/proc/snip_census_fcopy_rsc()
+    var/sound/S = sound('conf_icon.dmi')
+    var/r = fcopy_rsc('conf_icon.dmi')
+    var/ok = fcopy('conf_icon.dmi', "data/census_fcopy.dmi")
+    var/same = fexists("data/census_fcopy.dmi")
+    fdel("data/census_fcopy.dmi")
+    world.log << "[S.file == 'conf_icon.dmi'] [r == 'conf_icon.dmi'] [isnull(fcopy_rsc(null))] [ok] [same]"
+// `filters = null` empties an atom's filters; `filters += filter(...)` then adds to an empty list (update_filters). The same for overlays.
+/proc/snip_census_filters_cleared()
+    var/obj/census_plain/A = new(locate(2, 2, 1))
+    A.filters = null
+    A.filters += filter(type = "blur", size = 1)
+    A.filters += filter(type = "outline", size = 2)
+    var/a = length(A.filters)
+    A.overlays = null
+    A.overlays += "x"
+    A.filters = null
+    world.log << "[a] [islist(A.filters)] [length(A.filters)] [length(A.overlays)]"
+// A list literal mixing pairs and plain items (integrated circuits' `inputs = list("Condition" = type, "True", "False")`): the plain items
+// are elements, not number keys.
+/proc/snip_census_mixed_list_literal()
+    var/list/L = list("a" = 1, "b", "c")
+    var/s = ""
+    for(var/k in L)
+        s += "[k]=[L[k]],"
+    world.log << "[length(L)] [L[1]] [L[2]] [L[3]] [L["a"]] [isnull(L["b"])] [s]"
+/datum/census_mixed
+    var/list/pins = list("Condition" = 7, "True", "False")
+/proc/snip_census_mixed_list_var()
+    var/datum/census_mixed/D = new
+    var/s = ""
+    for(var/k in D.pins)
+        s += "[k]=[D.pins[k]],"
+    world.log << "[length(D.pins)] [s]"
+// flist(): a directory's files and subdirectories (with "/"), by a name prefix (asset_cache_build_key, holomap_cache_key).
+/proc/snip_census_flist()
+    text2file("1", "data/census_flist/b.txt")
+    text2file("1", "data/census_flist/a.txt")
+    text2file("1", "data/census_flist/sub/c.txt")
+    text2file("1", "data/census_flist/ab.dm")
+    var/list/all = flist("data/census_flist/")
+    var/list/some = flist("data/census_flist/a")
+    var/list/none = flist("data/census_flist_missing/")
+    fdel("data/census_flist/")
+    world.log << "[jointext(all, ",")] | [jointext(some, ",")] | [islist(none)] [length(none)]"
+// `new /type{var = value}` (get_tgui_plane_masters: `new /atom/movable/screen/plane_master{plane = X}`): the override is set before New().
+/obj/census_inst
+    var/a = 1
+    var/b = 2
+    var/seen
+/obj/census_inst/New()
+    seen = "[a]-[b]-[plane]"
+/proc/snip_census_new_instance()
+    var/obj/census_inst/O = new /obj/census_inst{a = 5; plane = 3}
+    var/list/L = list()
+    L += new /obj/census_inst{b = 7}
+    var/obj/census_inst/P = L[1]
+    world.log << "[O.a] [O.b] [O.plane] [O.seen] [P.a] [P.b] [P.seen]"

@@ -74,26 +74,6 @@ impl Contribution {
         &self.binding.origin.source
     }
 
-    pub(super) fn variable_record_count(&self) -> Option<usize> {
-        let frame = &self.artifact.frame;
-        self.artifact.helpers.iter().try_fold(
-            frame
-                .local_names
-                .len()
-                .checked_add(frame.argument_names.len())?,
-            |count, helper| {
-                let argument = usize::try_from(helper.argument).ok()?;
-                let prefix =
-                    argument.max(usize::try_from(helper.frozen.referenced_argument_prefix()).ok()?);
-                if argument >= frame.argument_names.len() || prefix > frame.argument_names.len() {
-                    return None;
-                }
-                count
-                    .checked_add(helper.local_names.len())?
-                    .checked_add(prefix)
-            },
-        )
-    }
 }
 impl ReusableProcedureArtifact {
     pub(crate) fn code_owner_keys(&self) -> Vec<Vec<u8>> {
@@ -498,6 +478,41 @@ impl UnitLinkSource {
         }
     }
 }
+impl UnitLinkSource {
+    /// The variable records composition writes for this unit's frame and its helpers' frames, as link rows (lane 11, N1):
+    /// the unit's locals then arguments; each helper's locals then the owner's argument names it takes as formals
+    /// (`helper_metadata::prefix`). A helper whose prefix is outside the frame lists none (its composition fails).
+    fn variable_rows(&self, rows: &mut LinkInventory) {
+        let artifact = &self.artifact;
+        let frame = &artifact.frame;
+        super::link_sources::variable_rows(
+            super::unit_key(artifact.identity),
+            frame.local_names.iter().chain(&frame.argument_names).map(String::as_str),
+            rows,
+        );
+        for helper in &artifact.helpers {
+            let Some(prefix) = helper_formal_count(frame, helper) else {
+                continue;
+            };
+            super::link_sources::variable_rows(
+                super::helper_key(artifact.identity, helper.argument),
+                helper
+                    .local_names
+                    .iter()
+                    .chain(&frame.argument_names[..prefix])
+                    .map(String::as_str),
+                rows,
+            );
+        }
+    }
+}
+/// How many of the owner's argument names a helper takes as formals (`helper_metadata::prefix`): its argument position,
+/// extended through any directly referenced formal. `None` when that is outside the frame.
+fn helper_formal_count(frame: &FrozenFrame, helper: &HelperArtifact) -> Option<usize> {
+    let argument = usize::try_from(helper.argument).ok()?;
+    let prefix = argument.max(usize::try_from(helper.frozen.referenced_argument_prefix()).ok()?);
+    (argument < frame.argument_names.len() && prefix <= frame.argument_names.len()).then_some(prefix)
+}
 impl dm_link::session::ContributorSource for UnitLinkSource {
     fn rows(&self, rows: &mut LinkInventory) {
         rows.append_shared_strings(Arc::clone(&self.artifact.inventory));
@@ -512,6 +527,7 @@ impl dm_link::session::ContributorSource for UnitLinkSource {
         let mut strings = Vec::new();
         self.composition_strings(&mut strings);
         super::link_sources::string_rows(strings, rows);
+        self.variable_rows(rows);
     }
     fn same_as(&self, previous: &dyn dm_link::session::ContributorSource) -> bool {
         let Some(previous) = previous.as_any().downcast_ref::<Self>() else {

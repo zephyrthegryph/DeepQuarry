@@ -4,7 +4,7 @@ Generated from `runtime/crates/bvm/src/ops.rs` (`UPDATE_DOCS=1 cargo test -p rus
 
 Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends set the test flag, `Jz`/`Jnz` read it. A variable operand (`v`) may chain through the receiver Cache register (`SetCache`). Class: core = the interpreter implements it itself, host = needs the world through `Host`.
 
-376 opcodes: 292 verified, 58 inferred, 26 unused.
+376 opcodes: 294 verified, 56 inferred, 26 unused.
 
 | opcode | name | operands | pops | pushes | flow | status | class | behaviour |
 |---|---|---|---|---|---|---|---|---|
@@ -285,8 +285,8 @@ Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends 
 | 0x125 | WalkAwaySpeed | `-` | 5 | 0 | fall | verified | host | WalkAwaySpeed. |
 | 0x126 | WalkTowardsSpeed | `-` | 4 | 0 | fall | verified | host | WalkTowardsSpeed. |
 | 0x127 | WalkRandSpeed | `-` | 3 | 0 | fall | verified | host | WalkRandSpeed. |
-| 0x128 | Animate | `-` | 1 | 0 | fall | inferred | host | Animate: pops one assoc argument package. |
-| 0x129 | NullAnimate | `-` | 1 | 0 | fall | inferred | host | NullAnimate: animate(target). |
+| 0x128 | Animate | `-` | 1 | 1 | fall | verified | host | Animate: pops one assoc argument package; pushes null (the compiler pops it after a statement call). |
+| 0x129 | NullAnimate | `-` | 1 | 1 | fall | verified | host | NullAnimate: animate(target); pushes null. |
 | 0x12a | MatrixNew | `u` | op0 | 1 | fall | verified | host | MatrixNew: pops n; matrix() is a host object. |
 | 0x12b | Database | `u` | op0 | 1 | fall | verified | host | Database: engine-library multiplexer: stack [src, mode, args...], operand0 = count; pushes the result. |
 | 0x12c | Try | `u` | 0 | 0 | try | verified | core | Try: opens a handler whose catch code starts at operand0; pushes a try frame (stack depth saved). |
