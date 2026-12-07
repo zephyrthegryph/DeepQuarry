@@ -392,6 +392,7 @@ run".
 | run25 (lane 3, before) | not cut | about 23,400 (REF of a resource 8310, IconBlend 8030, IconInsert 2205, `object.density()` 3297, MatrixNew 960, ...) | 40+ |
 | r1 (resource refs, vars builtins, matrix, initial(), text+null) | not cut | 8,012 | 33 |
 | r2 (icon pixels, `/icon` datum receivers) | 935 (929 caught by a `try`) | 940 | 31 |
+| r11 (sized lists, `initial(parent_type)`, list + object, built-in iterators, atom event procs, walk stop) | 56 (51 caught) | 60 | 19 |
 
 **Fixes, each with a host-corpus snippet and its DreamDaemon golden (`runtime/conformance/host/host_census.dm`, `host_golden.txt`):**
 - `ref()` of a compiled resource is `[0x...]` (was an error: 8310); `ref(null)` is `[0x0]`.
@@ -410,10 +411,21 @@ run".
   state, or one dir/frame of it), `GetPixel` (`#rrggbb`, `#rrggbbaa` when not opaque), `icon_states()` of a file. The `/icon` procs pass
   `src.icon`: `IconInsert` and `IconGetPixel` pop operand0 values (the icon first) and push one; the ops table was off by one.
 - `global.vars["missing"]` raises "Global var x does not exist."; `pick(x)` of one non-list value returns it.
+- `var/L[n]` (opcode `EmptyList`) pops its size and makes n nulls (the walls' `var/global/damage_overlays[16]` read `[1]` out of
+  bounds: 580 errors).
+- `initial(typed.parent_type)` of a path is its parent type (it was null, so `type_has_proc()` never left the first type: the
+  178 + 35 DECLARE "hover/drag_onto names ..., which is neither a proc of the type" reports).
+- `list + object` appends (only an object on the left asks for an operator): floor decals.
+- `for(x in block(x1, y1, z1, x2, y2, z2))`, `in block(A, B)`, `in range()`/`orange()`/`view()`/`oview()`/`viewers()`/
+  `oviewers()`/`hearers()`/`ohearers()` compile to `IterLoad` kinds 19, 6, 13, 14, 7, 8, 15, 16, 17, 18 that pop their arguments
+  (six or two) and iterate the built-in's list; they popped one value (the iteration ran over a number or the center's contents, and
+  left values on the stack). `orange()` is implemented; `view()` and the hearers family still raise by name.
+- An atom's built-in `Crossed`/`Uncrossed`/`Cross`/`Uncross`/`Enter`/`Exit`/`Entered`/`Exited`/`Bump` with no DM override run BYOND's
+  default; `walk(A, 0)` stops nothing (no walk runs); a walk in a direction raises.
 
 Host corpus: the parked snippets (`host_values`, `vars3`, `ops3`, `rng2`) moved to `runtime/conformance/host` with a map and a DMI;
 `bash runtime/tools/conformance_golden.sh --host` writes `host_golden.txt` (DreamDaemon 516.1687, headless); `cargo test -p
-rustydream-bworld --test host_conformance` runs the corpus on bworld: 113 snippets, 102 equal, 11 listed in `host_known_differences.md`.
+rustydream-bworld --test host_conformance` runs the corpus on bworld: 119 snippets, 108 equal, 11 listed in `host_known_differences.md`.
 
 Boot (r3, no trace): Static entries 5.36 s (run25 9.04), Atoms 28.11 s (34.52), initializations complete 44.3 s (63.6), suite starting 50.9 s
 (77.1); DreamDaemon 2.84 / 19.78 / 33.1 s.

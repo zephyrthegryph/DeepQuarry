@@ -4,7 +4,7 @@ Generated from `runtime/crates/bvm/src/ops.rs` (`UPDATE_DOCS=1 cargo test -p rus
 
 Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends set the test flag, `Jz`/`Jnz` read it. A variable operand (`v`) may chain through the receiver Cache register (`SetCache`). Class: core = the interpreter implements it itself, host = needs the world through `Host`.
 
-376 opcodes: 291 verified, 59 inferred, 26 unused.
+376 opcodes: 292 verified, 58 inferred, 26 unused.
 
 | opcode | name | operands | pops | pushes | flow | status | class | behaviour |
 |---|---|---|---|---|---|---|---|---|
@@ -31,7 +31,7 @@ Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends 
 | 0x16 | IsArea | `-` | 1 | 0 | fall | verified | host | IsArea: pops v; flag = isarea(v). |
 | 0x17 | IsTurf | `-` | 1 | 0 | fall | verified | host | IsTurf: pops v; flag = isturf(v). |
 | 0x18 | Alert | `-` | 6 | 1 | fall | verified | host | Alert: stack [user, message, title, b1, b2, b3] (null for omitted); pushes the choice. |
-| 0x19 | EmptyList | `-` | 0 | 1 | fall | inferred | core | EmptyList: pushes a fresh empty list (dmbc emits NewList 0 instead). |
+| 0x19 | EmptyList | `-` | 1 | 1 | fall | verified | core | EmptyList: pops a size n, pushes a list of n nulls (`var/L[n]`). |
 | 0x1a | NewList | `u` | op0 | 1 | fall | verified | core | NewList: pops n values, pushes a new list of them in push order. |
 | 0x1b | View | `-` | 2 | 1 | fall | verified | host | View: stack [dist, center] (null defaults); pushes the viewable list. |
 | 0x1c | OView | `-` | 2 | 1 | fall | verified | host | OView: stack [dist, center]; pushes the list of atoms in view excluding the center. |
@@ -83,7 +83,7 @@ Stack notation: values are listed bottom first. `Test`/`Teq`/`IsIn` and friends 
 | 0x4e | AugRShift | `v` | 1 | 0 | fall | verified | core | Aug: pops the right operand and applies `>>=` to the variable operand in place (list `+=`/`-=` mutate the list); the new value is also kept in the eval register for PushEval. |
 | 0x50 | PushInt | `u` | 0 | 1 | fall | verified | core | PushInt: pushes operand0 as an UNSIGNED 16-bit integer. |
 | 0x51 | Pop | `-` | 1 | 0 | fall | verified | core | Pop: discards the top of stack (flag untouched). |
-| 0x52 | IterLoad | `uu` | 1 | 0 | iterator | verified | core | IterLoad: pops the thing to iterate (list, world, typesof() list, ...) and pushes an iterator frame on the iterator stack. operand0 = kind (5 plain, 20 key/value pairs), operand1 = filter mask. |
+| 0x52 | IterLoad | `uu` | see note | 0 | iterator | verified | core | IterLoad: pops the thing to iterate (list, world, typesof() list, ...) and pushes an iterator frame on the iterator stack. operand0 = kind (5 plain, 20 key/value pairs; 6 block(A, B), 7 view, 8 oview, 13 range, 14 orange, 15 viewers, 16 oviewers, 17 hearers, 18 ohearers pop their two arguments; 19 block(x1, y1, z1, x2, y2, z2) pops six), operand1 = filter mask. |
 | 0x53 | IterNext | `-` | 0 | 1 | iterator | verified | core | IterNext: pushes the next element (null at the end) and sets the flag to whether one existed; at the end it pops the iterator frame. |
 | 0x54 | IterPush | `-` | 0 | 0 | iterator | inferred | core | IterPush: saves the current iterator frame for a nested loop. |
 | 0x55 | IterPop | `-` | 0 | 0 | iterator | inferred | core | IterPop: restores the iterator frame saved by IterPush. |

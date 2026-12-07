@@ -122,3 +122,62 @@
     O.color = "#00ff00"
     O.name = "renamed"
     world.log << "[initial(O.vars["color"])] [initial(O.vars["name"])] [initial(O.vars["alpha"])]"
+// `var/L[n]` makes a list of n nulls, for a local, an instance var and a global (walls' `var/global/damage_overlays[16]`).
+/datum/census_sized
+    var/isized[3]
+var/global/census_gsized[4]
+/proc/snip_census_sized_list()
+    var/list/L[5]
+    var/n = 2
+    var/list/M[n]
+    var/datum/census_sized/D = new
+    world.log << "[length(L)] [isnull(L[1])] [length(M)] [length(census_gsized)] [length(D.isized)]"
+// initial(typed.parent_type) of a path held in a var (type_parent_of() in code/host/helpers/type2type.dm), and text2path() of an inherited proc.
+/obj/census_tree
+/obj/census_tree/proc/census_handler()
+/obj/census_tree/leaf
+/obj/census_tree/leaf/deep
+/proc/census_parent_of(child)
+    var/datum/typed = child
+    return initial(typed.parent_type)
+/proc/snip_census_parent_type_initial()
+    world.log << "[census_parent_of(/obj/census_tree/leaf/deep)] [census_parent_of(/obj/census_tree)] [census_parent_of(/datum)] [text2path("/obj/census_tree/proc/census_handler") ? 1 : 0] [text2path("/obj/census_tree/leaf/proc/census_handler") ? 1 : 0]"
+// `list + object` appends the object (flooring_decals.dm floor_decal_apply: `T.decals + I`); `list += object` too.
+/proc/snip_census_list_plus_object()
+    var/datum/census_sig/D = new
+    var/list/L = list(1)
+    var/list/M = L + D
+    L += D
+    var/list/N = M - D
+    world.log << "[length(M)] [M[2] == D] [length(L)] [length(N)]"
+// The built-in event procs of an atom that no type overrides (atoms_movable.dm doMove(): `thing.Uncrossed(src)`).
+/obj/census_plain
+/proc/snip_census_builtin_event_procs()
+    var/obj/census_plain/A = new
+    var/obj/census_plain/B = new
+    world.log << "[isnull(A.Crossed(B))] [isnull(A.Uncrossed(B))] [A.Cross(B)] [A.Uncross(B)] [isnull(A.Bump(B))]"
+// walk(A, 0) stops a walk that never started (transaction.dm lifecycle_teardown).
+/proc/snip_census_walk_stop()
+    var/obj/census_plain/A = new(locate(2, 2, 1))
+    walk(A, 0)
+    world.log << "[A.x] [A.y]"
+// Iterating a built-in directly: `for(T in block(x1, y1, z1, x2, y2, z2))` (RANGE_TURFS), `in block(A, B)`, `in range(d, A)`,
+// `in orange(d, A)`; the loop's own stack is balanced afterwards (a value after the loops still reads right).
+/proc/snip_census_iter_builtins()
+    var/turf/C = locate(3, 3, 1)
+    var/a = 0
+    for(var/turf/T in block(C.x - 1, C.y - 1, C.z, C.x + 1, C.y + 1, C.z))
+        a++
+    var/b = 0
+    for(var/turf/T in block(locate(1, 1, 1), locate(2, 2, 1)))
+        b++
+    var/c = 0
+    for(var/turf/T in range(1, C))
+        c++
+    var/d = 0
+    for(var/turf/T in orange(1, C))
+        d++
+    var/e = 0
+    for(var/turf/T in block(4, 4, 1, 9, 9, 1))
+        e++
+    world.log << "[a] [b] [c] [d] [e]"

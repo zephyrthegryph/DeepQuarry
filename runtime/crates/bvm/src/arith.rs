@@ -100,7 +100,9 @@ impl Vm {
 
     /// `a <op> b` for the arithmetic and bit opcodes.
     pub(crate) fn binary<H: Host>(&mut self, host: &mut H, op: u32, a: Value, b: Value) -> Result<Value, Trap> {
-        if matches!(a, Value::Obj(_)) || matches!(b, Value::Obj(_)) {
+        // `list + object` (and `-`, `|`, `&`, `^`) is the list operation: the object is an element (floor decals:
+        // `T.decals + image`; host corpus `census_list_plus_object`).
+        if matches!(a, Value::Obj(_)) || (matches!(b, Value::Obj(_)) && !matches!(a, Value::List(_))) {
             let name: &[u8] = match op {
                 OP_ADD => b"operator+",
                 OP_SUB => b"operator-",

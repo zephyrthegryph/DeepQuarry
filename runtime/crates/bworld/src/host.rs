@@ -478,6 +478,14 @@ impl Host for World {
     }
 
     fn type_initial(&mut self, ty: TypeId, name: Name<'_>) -> Option<Value> {
+        // `initial(typed.parent_type)` / `initial(typed.type)` of a path (`type_parent_of()`: the declare checker walks a type's
+        // ancestors with it; host corpus `census_parent_type_initial`).
+        if name.id == self.names.builtin.parent_type {
+            return Some(self.types.info(ty).parent.map_or(Value::Null, |p| self.type_value(p)));
+        }
+        if name.id == self.names.builtin.type_ {
+            return Some(self.type_value(ty));
+        }
         let c = self.types.var_default(ty, name.id).copied()?;
         Some(self.const_value(&c))
     }
@@ -608,6 +616,13 @@ impl Host for World {
                 }
                 _ => {}
             }
+        }
+        // A built-in event proc of an atom that no DM type overrides on this branch (`thing.Uncrossed(src)` on an /obj that never
+        // defines it): BYOND's own default runs, as for `..()` (host corpus `census_builtin_event_procs`).
+        if matches!(name, b"Enter" | b"Exit" | b"Cross" | b"Uncross" | b"Entered" | b"Exited" | b"Crossed" | b"Uncrossed" | b"Bump")
+            && self.is_obj_of(receiver, self.roots.atom)
+        {
+            return self.call_parent(receiver, name, args).map(Some);
         }
         self.gap(format!("call_proc: built-in proc `{}` on an object", String::from_utf8_lossy(name)));
         Ok(None)
@@ -1045,6 +1060,15 @@ impl Host for World {
                 Some(Value::Null) | None => Ok(Value::text("[0x0]")),
                 Some(other) => Err(format!("ref() of a {} is not implemented", other.kind_name())),
             },
+            // `orange(d, center)`: `range()` without the center and its contents.
+            "ORange" => {
+                let Some(Value::Obj(center)) = args.get(1).cloned() else { return Ok(self.empty_list()) };
+                let all = self.builtin(0x59, args, &[])?;
+                let Value::List(l) = all else { return Ok(all) };
+                let inside: std::collections::HashSet<ObjId> = self.obj(center).contents.iter().copied().chain([center]).collect();
+                let kept: Vec<Value> = self.lists.get(l).map(|x| x.items.iter().filter(|v| !matches!(v, Value::Obj(o) if inside.contains(o))).cloned().collect()).unwrap_or_default();
+                Ok(Value::List(self.lists.alloc_items(kept)))
+            }
             "Range" => {
                 let (Some(d), Some(Value::Obj(center))) = (a0.and_then(num), args.get(1)) else { return Ok(self.empty_list()) };
                 let Some(c) = self.coords(*center) else { return Ok(self.empty_list()) };
@@ -1061,8 +1085,18 @@ impl Host for World {
                 Ok(Value::List(self.lists.alloc_items(out)))
             }
             "Block" => {
-                let (Some(Value::Obj(a)), Some(Value::Obj(b))) = (a0, args.get(1)) else { return Ok(self.empty_list()) };
-                let (Some(p), Some(q)) = (self.coords(*a), self.coords(*b)) else { return Ok(self.empty_list()) };
+                // `block(x1, y1, z1, x2, y2, z2)` (the six-number form, clamped to the map) or `block(A, B)` of two turfs.
+                let corners = if args.len() == 6 {
+                    let c: Vec<i32> = args.iter().map(|v| v.as_num().unwrap_or(0.0) as i32).collect();
+                    let [dx, dy, dz] = self.dims.map(i32::from);
+                    let cl = |v: i32, hi: i32| v.clamp(1, hi.max(1)) as u16;
+                    Some(([cl(c[0], dx), cl(c[1], dy), cl(c[2], dz)], [cl(c[3], dx), cl(c[4], dy), cl(c[5], dz)]))
+                } else if let (Some(Value::Obj(a)), Some(Value::Obj(b))) = (a0, args.get(1)) {
+                    self.coords(*a).zip(self.coords(*b))
+                } else {
+                    None
+                };
+                let Some((p, q)) = corners else { return Ok(self.empty_list()) };
                 let mut out = Vec::new();
                 for z in p[2].min(q[2])..=p[2].max(q[2]) {
                     for y in p[1].min(q[1])..=p[1].max(q[1]) {
@@ -1085,6 +1119,12 @@ impl Host for World {
                 None => Err("savefile read without a node".into()),
             },
             "IconNew" => self.icon_new(args),
+            // `walk(A, 0)` stops A's walk: nothing walks here, so stopping is done. A walk in a direction raises.
+            "Walk" => match args.get(1) {
+                Some(Value::Num(d)) if *d == 0.0 => Ok(Value::Null),
+                None | Some(Value::Null) => Ok(Value::Null),
+                Some(_) => Err("host: walk() in a direction is not implemented (no movement loop)".into()),
+            },
             "IconBlend" => self.icon_blend(args),
             "IconInsert" => self.icon_insert(args),
             "IconGetPixel" => self.icon_get_pixel(args),

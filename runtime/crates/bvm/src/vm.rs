@@ -1541,8 +1541,14 @@ impl Vm {
                 let id = host.lists().alloc_items(items);
                 push!(Value::List(id))
             }
+            // `var/L[n]` and `var/global/L[n]`: pops the size, pushes a list of that many nulls (host corpus `census_sized_list`;
+            // the walls' `damage_overlays[16]` read `[1]` out of bounds when the size was ignored).
             0x19 => {
-                let id = host.lists().alloc_items(Vec::new());
+                let n = match Self::popn(fib, 1)?.pop() {
+                    Some(Value::Num(n)) if n > 0.0 => n as usize,
+                    _ => 0,
+                };
+                let id = host.lists().alloc_items(vec![Value::Null; n]);
                 push!(Value::List(id))
             }
             0xc8 | 0x17c => {
@@ -1600,8 +1606,36 @@ impl Vm {
 
             // ---- iteration
             0x52 => {
-                let container = pop!();
                 let kind = word(insn, 0);
+                // Kinds that iterate a built-in's result without making the list first: `block(A, B)` (6), `view` (7),
+                // `oview` (8), `range` (13), `orange` (14), `viewers` (15), `oviewers` (16), `hearers` (17), `ohearers` (18)
+                // with their two arguments, and `block(x1, y1, z1, x2, y2, z2)` (19) with six (read off the game's
+                // disassembly: `for(var/turf/T in RANGE_TURFS(r, centre))` is kind 19). The host computes the list.
+                let builtin = match kind {
+                    6 => Some((2usize, 0x1f_u32)),
+                    7 => Some((2, 0x1b)),
+                    8 => Some((2, 0x1c)),
+                    13 => Some((2, 0x59)),
+                    14 => Some((2, 0xad)),
+                    15 => Some((2, 0xe5)),
+                    16 => Some((2, 0xe6)),
+                    17 => Some((2, 0xe7)),
+                    18 => Some((2, 0xe8)),
+                    19 => Some((6, 0x1f)),
+                    _ => None,
+                };
+                let container = match builtin {
+                    Some((n, op)) => {
+                        let mut args = Self::popn(fib, n)?;
+                        // `hearers(src, null)`: BYOND takes the two arguments in either order; the host's built-ins read
+                        // [dist, center].
+                        if n == 2 && matches!(args[0], Value::Obj(_)) && !matches!(args[1], Value::Obj(_)) && op != 0x1f {
+                            args.swap(0, 1);
+                        }
+                        host.builtin_vm(self, op, &args, &[]).map_err(Trap::Runtime)?
+                    }
+                    None => pop!(),
+                };
                 let mask = word(insn, 1);
                 let mut state = IterState { items: Vec::new(), pos: 0, pairs: None, last: Value::Null, mask: mask & ITER_CATEGORIES };
                 match &container {
