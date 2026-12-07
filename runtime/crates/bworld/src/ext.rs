@@ -15,6 +15,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::time::Instant;
 
+use rustydream_bvm::fxhash::FxHashMap;
 use rustydream_bvm::{ObjId, Text, Value, Vm};
 use vg_host::{Host, HostError, HostType, HostValue};
 
@@ -37,8 +38,12 @@ fn text_of(v: &Value) -> String {
 
 /// The world's native-call state: handles, the strings handed to verdigris, the traces and the counters.
 pub struct ExtState {
-    /// `load_ext` handles: `(library, function)`; the handle value is the index plus one.
-    pub(crate) handles: Vec<(String, String)>,
+    /// `load_ext` handles, resolved: the handle value is the index plus one.
+    pub(crate) handles: Vec<ExtTarget>,
+    /// `call(lib, func)` targets by the two texts (resolved on the first call with those texts).
+    pub(crate) by_text: FxHashMap<(Text, Text), ExtTarget>,
+    /// `BWORLD_EXT_TRACE=<a|b>`, read once: the name parts whose verdigris binds are traced.
+    pub(crate) trace: Option<Vec<String>>,
     /// `BWORLD_HEAT_TRACE=x,y,z`: after every verdigris call, the solid temperature of that turf is read and every change
     /// is printed (`[heat-trace]`: world time, the bind, its DM caller, old -> new); the last value read.
     pub(crate) heat_trace: Option<[i32; 3]>,
@@ -47,9 +52,67 @@ pub struct ExtState {
     pub(crate) heat_trace_reported: bool,
     /// Strings handed to verdigris binds, by id (they outlive one call).
     pub(crate) strings: Vec<Text>,
-    pub(crate) string_ids: HashMap<Text, u32>,
+    pub(crate) string_ids: FxHashMap<Text, u32>,
+    /// The id of a string by the address of the very `Text` stored under it (a value that is that text crosses with no
+    /// hashing of its bytes; the table keeps the allocation alive, so an address found here is never reused).
+    pub(crate) string_ptrs: FxHashMap<usize, u32>,
     /// `BVM_PROFILE` / `BWORLD_EXT_PROFILE`: the per-function counters.
     pub prof: Option<Box<ExtProfile>>,
+}
+
+/// What a `load_ext` handle or a `call(lib, func)` names, found once: calling it does no string work and no search.
+#[derive(Clone)]
+pub(crate) enum ExtTarget {
+    /// A rust-g function; `note` is the gap note each call counts (`note: rust-g call <func>`).
+    RustG { sym: rustydream_natives_rustg::Symbol, note: std::sync::Arc<str> },
+    /// A verdigris bind; `traced` is whether `BWORLD_EXT_TRACE` names it.
+    Verdigris { bind: &'static vg_host::NativeBind, traced: bool },
+    /// The verdigris library without such a bind (each call fails with its name).
+    NoBind { name: std::sync::Arc<str> },
+    /// A library with no native here, or a rust-g name rust-g does not have (each call fails with both names).
+    Unknown { lib: std::sync::Arc<str>, func: std::sync::Arc<str> },
+}
+
+impl ExtTarget {
+    /// The name the counters and traces use.
+    fn name(&self) -> &str {
+        match self {
+            ExtTarget::RustG { sym, .. } => sym.name(),
+            ExtTarget::Verdigris { bind, .. } => bind.symbol,
+            ExtTarget::NoBind { name } => name,
+            ExtTarget::Unknown { func, .. } => func.strip_prefix("byond:").unwrap_or(func),
+        }
+    }
+}
+
+/// The verdigris bind with export name `symbol` (`<fn>_ffi`).
+fn find_bind(symbol: &str) -> Option<&'static vg_host::NativeBind> {
+    vg_host::binds().find(|b| b.symbol == symbol)
+}
+
+impl ExtState {
+    /// What `(lib, func)` names: the library is chosen as before (a name containing `rust_g`, then `verdigris`).
+    fn resolve(&self, lib: &str, func: &str) -> ExtTarget {
+        if lib.contains("rust_g") {
+            return match rustydream_natives_rustg::resolve(func) {
+                Some(sym) => ExtTarget::RustG { sym, note: format!("note: rust-g call {func}").into() },
+                None => ExtTarget::Unknown { lib: lib.into(), func: func.into() },
+            };
+        }
+        if lib.contains("verdigris") {
+            // Referencing the table links the binds into the process.
+            let _ = rustydream_natives_verdigris::registered_binds().len();
+            let name = func.strip_prefix("byond:").unwrap_or(func);
+            return match find_bind(name) {
+                Some(bind) => {
+                    let traced = self.trace.as_ref().is_some_and(|parts| parts.iter().any(|p| name.contains(p.as_str())));
+                    ExtTarget::Verdigris { bind, traced }
+                }
+                None => ExtTarget::NoBind { name: name.into() },
+            };
+        }
+        ExtTarget::Unknown { lib: lib.into(), func: func.into() }
+    }
 }
 
 impl ExtState {
@@ -57,6 +120,8 @@ impl ExtState {
         let profiled = std::env::var_os("BVM_PROFILE").is_some() || std::env::var_os("BWORLD_EXT_PROFILE").is_some();
         Self {
             handles: Vec::new(),
+            by_text: FxHashMap::default(),
+            trace: std::env::var("BWORLD_EXT_TRACE").ok().map(|p| p.split('|').filter(|p| !p.is_empty()).map(str::to_string).collect()),
             heat_trace: std::env::var("BWORLD_HEAT_TRACE").ok().and_then(|s| {
                 let v: Vec<i32> = s.split(',').filter_map(|p| p.trim().parse().ok()).collect();
                 (v.len() == 3).then(|| [v[0], v[1], v[2]])
@@ -64,7 +129,8 @@ impl ExtState {
             heat_trace_last: None,
             heat_trace_reported: false,
             strings: Vec::new(),
-            string_ids: HashMap::new(),
+            string_ids: FxHashMap::default(),
+            string_ptrs: FxHashMap::default(),
             prof: profiled.then(|| Box::new(ExtProfile::new())),
         }
     }
@@ -215,14 +281,10 @@ impl World {
         }
     }
 
-    /// `load_ext(lib, func)`.
+    /// `load_ext(lib, func)`: resolved here, once.
     pub fn ext_load(&mut self, lib: &Value, func: &Value) -> Value {
-        let (l, f) = (text_of(lib), text_of(func));
-        if l.contains("verdigris") {
-            // Referencing the table links the binds into the process.
-            let _ = rustydream_natives_verdigris::registered_binds().len();
-        }
-        self.ext.handles.push((l, f));
+        let target = self.ext.resolve(&text_of(lib), &text_of(func));
+        self.ext.handles.push(target);
         Value::Num(self.ext.handles.len() as f32)
     }
 
@@ -233,93 +295,140 @@ impl World {
             Value::Num(n) if *n >= 1.0 => *n as usize,
             _ => return Err("call_ext on a value that is not a load_ext handle".into()),
         };
-        let (lib, func) = self.ext.handles.get(h - 1).cloned().ok_or("call_ext on an unknown handle")?;
-        self.ext_dispatch_counted(vm, &lib, &func, args, t0)
+        let target = self.ext.handles.get(h - 1).cloned().ok_or("call_ext on an unknown handle")?;
+        self.ext_dispatch_counted(vm, &target, args, t0)
     }
 
-    /// `call(lib, func)(args)`.
+    /// `call(lib, func)(args)`: two texts are resolved once per pair (`ExtState::by_text`); anything else every call.
     pub fn lib_call(&mut self, vm: &mut Vm, lib: &Value, func: &Value, args: &[Value]) -> Result<Value, String> {
         let t0 = self.ext.prof.is_some().then(Instant::now);
-        let (l, f) = (text_of(lib), text_of(func));
-        self.ext_dispatch_counted(vm, &l, &f, args, t0)
+        let target = match (lib, func) {
+            (Value::Str(l), Value::Str(f)) => match self.ext.by_text.get(&(l.clone(), f.clone())) {
+                Some(t) => t.clone(),
+                None => {
+                    let t = self.ext.resolve(&text_of(lib), &text_of(func));
+                    self.ext.by_text.insert((l.clone(), f.clone()), t.clone());
+                    t
+                }
+            },
+            _ => self.ext.resolve(&text_of(lib), &text_of(func)),
+        };
+        self.ext_dispatch_counted(vm, &target, args, t0)
     }
 
     /// `ext_dispatch` under the counters when they are on (`t0` is when the interpreter's call reached the host).
-    fn ext_dispatch_counted(&mut self, vm: &mut Vm, lib: &str, func: &str, args: &[Value], t0: Option<Instant>) -> Result<Value, String> {
-        let Some(t0) = t0 else { return self.ext_dispatch(vm, lib, func, args, None) };
+    fn ext_dispatch_counted(&mut self, vm: &mut Vm, target: &ExtTarget, args: &[Value], t0: Option<Instant>) -> Result<Value, String> {
+        let Some(t0) = t0 else { return self.ext_dispatch(vm, target, args, None) };
         let outermost = self.ext.prof.as_mut().map_or(true, |p| {
             p.depth += 1;
             p.depth == 1
         });
         let mut st = ExtStat { calls: 1, ..ExtStat::default() };
-        let out = self.ext_dispatch(vm, lib, func, args, Some((t0, &mut st)));
+        let out = self.ext_dispatch(vm, target, args, Some((t0, &mut st)));
         st.total_ns = ns_since(t0);
         if let Some(p) = self.ext.prof.as_mut() {
             p.depth -= 1;
-            p.record(func.strip_prefix("byond:").unwrap_or(func), &st, outermost);
+            p.record(target.name(), &st, outermost);
         }
         out
     }
 
-    fn ext_dispatch(&mut self, vm: &mut Vm, lib: &str, func: &str, args: &[Value], prof: Option<(Instant, &mut ExtStat)>) -> Result<Value, String> {
+    /// A gap note counted once more; the text is formatted once, on the first call.
+    fn gap_note(&mut self, note: &str) {
+        match self.gaps.get_mut(note) {
+            Some(n) => *n += 1,
+            None => self.gap(note),
+        }
+    }
+
+    fn ext_dispatch(&mut self, vm: &mut Vm, target: &ExtTarget, args: &[Value], prof: Option<(Instant, &mut ExtStat)>) -> Result<Value, String> {
         // Counted: each `lap` charges the time since the previous one to a part of the call.
         let mut lap = Lap::new(prof);
-        if lib.contains("rust_g") {
-            lap.to(|s| &mut s.dispatch_ns);
-            let texts: Vec<String> = args.iter().map(text_of).collect();
-            lap.to(|s| &mut s.conv_ns);
-            self.gap(format!("note: rust-g call {func}"));
-            lap.to(|s| &mut s.dispatch_ns);
-            let out = rustydream_natives_rustg::call(func, &texts);
-            lap.skip();
-            let res = match out {
-                Ok(s) => Ok(Value::text(&s)),
-                Err(e) => Err(format!("{e}")),
-            };
-            lap.to(|s| &mut s.conv_ns);
-            return res;
-        }
-        if lib.contains("verdigris") {
-            let name = func.strip_prefix("byond:").unwrap_or(func).to_string();
-            let Some(bind) = vg_host::binds().find(|b| b.symbol == name) else {
+        match target {
+            ExtTarget::RustG { sym, note } => {
+                self.gap_note(note);
+                lap.to(|s| &mut s.dispatch_ns);
+                // Each argument goes straight to the bytes rust-g's C string is made of (one copy; invalid UTF-8 is replaced as before).
+                let texts = args.iter().map(|a| match a {
+                    Value::Str(s) => String::from_utf8_lossy(s).into_owned().into_bytes(),
+                    other => text_of(other).into_bytes(),
+                });
+                // The C strings are built inside the call: their time is counted as the call's own.
+                let out = rustydream_natives_rustg::call_symbol(*sym, texts);
+                lap.skip();
+                let res = match out {
+                    Ok(s) => Ok(Value::text(&s)),
+                    Err(e) => Err(format!("{e}")),
+                };
+                lap.to(|s| &mut s.conv_ns);
+                res
+            }
+            ExtTarget::Verdigris { bind, traced } => {
+                let name = bind.symbol;
+                let call = bind.call;
+                // `BWORLD_EXT_TRACE=<a|b>`: every call of a bind whose name contains one of the parts, with its arguments (lists shown
+                // by their items, nested one level) and its caller.
+                if *traced {
+                    let shown: Vec<String> = args.iter().take(12).map(|a| self.trace_value(a, 1)).collect();
+                    let caller = vm.host_caller.map_or_else(|| "-".to_string(), |p| vm.proc_label(p));
+                    eprintln!("[ext-trace] t{} {name} by {caller}: [{}]", self.time, shown.join(", "));
+                }
+                lap.to(|s| &mut s.dispatch_ns);
+                let host = VgHost::new(self, vm, lap.on());
+                let mut values = ArgBuf::new(args.len());
+                for (slot, a) in values.as_mut().iter_mut().zip(args) {
+                    *slot = host.to_host(a).map_err(|e| format!("verdigris {name}: {e}"))?;
+                }
+                lap.to(|s| &mut s.conv_ns);
+                let out = vg_host::with_host(&host, || call(values.as_mut())).map_err(|e| format!("verdigris {name}: {e:?}"));
+                lap.skip();
+                let res = out.and_then(|out| host.to_value(out).map_err(|e| format!("verdigris {name}: result: {e}")));
+                lap.to(|s| &mut s.conv_ns);
+                if let Some(st) = lap.stat() {
+                    let (cb, dm) = (host.cb.get(), host.dm.get());
+                    st.cb_calls += cb.0;
+                    st.cb_ns += cb.1;
+                    st.dm_calls += dm.0;
+                    st.dm_ns += dm.1;
+                }
+                drop(host);
+                if self.ext.heat_trace.is_some() {
+                    self.heat_trace_after(vm, name, args);
+                }
+                res
+            }
+            ExtTarget::NoBind { name } => {
                 self.gap(format!("verdigris: no bind {name}"));
-                return Err(format!("verdigris has no bind `{name}`"));
-            };
-            let call = bind.call;
-            // `BWORLD_EXT_TRACE=<a|b>`: every call of a bind whose name contains one of the parts, with its arguments (lists shown
-            // by their items, nested one level) and its caller.
-            if let Some(pat) = std::env::var("BWORLD_EXT_TRACE").ok().filter(|p| p.split('|').any(|p| !p.is_empty() && name.contains(p))) {
-                let _ = pat;
-                let shown: Vec<String> = args.iter().take(12).map(|a| self.trace_value(a, 1)).collect();
-                let caller = vm.host_caller.map_or_else(|| "-".to_string(), |p| vm.proc_label(p));
-                eprintln!("[ext-trace] t{} {name} by {caller}: [{}]", self.time, shown.join(", "));
+                Err(format!("verdigris has no bind `{name}`"))
             }
-            lap.to(|s| &mut s.dispatch_ns);
-            let host = VgHost::new(self, vm, lap.on());
-            let mut values = Vec::with_capacity(args.len());
-            for a in args {
-                values.push(host.to_host(a).map_err(|e| format!("verdigris {name}: {e}"))?);
+            ExtTarget::Unknown { lib, func } => {
+                if lib.contains("rust_g") {
+                    // What rust-g answers for a name it lacks, as the call used to (the note is counted first).
+                    self.gap(format!("note: rust-g call {func}"));
+                    return Err(format!("{}", rustydream_natives_rustg::CallError::UnknownSymbol(func.to_string())));
+                }
+                self.gap(format!("ext library {lib} has no native"));
+                Err(format!("no native library `{lib}` (function `{func}`)"))
             }
-            lap.to(|s| &mut s.conv_ns);
-            let out = vg_host::with_host(&host, || call(&mut values)).map_err(|e| format!("verdigris {name}: {e:?}"));
-            lap.skip();
-            let res = out.and_then(|out| host.to_value(out).map_err(|e| format!("verdigris {name}: result: {e}")));
-            lap.to(|s| &mut s.conv_ns);
-            if let Some(st) = lap.stat() {
-                let (cb, dm) = (host.cb.get(), host.dm.get());
-                st.cb_calls += cb.0;
-                st.cb_ns += cb.1;
-                st.dm_calls += dm.0;
-                st.dm_ns += dm.1;
-            }
-            drop(host);
-            if self.ext.heat_trace.is_some() {
-                self.heat_trace_after(vm, &name, args);
-            }
-            return res;
         }
-        self.gap(format!("ext library {lib} has no native"));
-        Err(format!("no native library `{lib}` (function `{func}`)"))
+    }
+}
+
+/// A bind's arguments: up to 8 inline, more on the heap. No allocation for the common arity.
+enum ArgBuf {
+    Inline([HostValue; 8], usize),
+    Heap(Vec<HostValue>),
+}
+
+impl ArgBuf {
+    fn new(n: usize) -> Self {
+        if n <= 8 { ArgBuf::Inline([HostValue::null(); 8], n) } else { ArgBuf::Heap(vec![HostValue::null(); n]) }
+    }
+    fn as_mut(&mut self) -> &mut [HostValue] {
+        match self {
+            ArgBuf::Inline(a, n) => &mut a[..*n],
+            ArgBuf::Heap(v) => v,
+        }
     }
 }
 
@@ -359,7 +468,7 @@ impl World {
     fn heat_trace_after(&mut self, vm: &mut Vm, name: &str, args: &[Value]) {
         let Some([x, y, z]) = self.ext.heat_trace else { return };
         let Some(turf) = self.turf_at(x, y, z) else { return };
-        let Some(bind) = vg_host::binds().find(|b| b.symbol == "heat_turf_temperature_ffi") else { return };
+        let Some(bind) = find_bind("heat_turf_temperature_ffi") else { return };
         let call = bind.call;
         let now = {
             let host = VgHost::new(self, vm, false);
@@ -535,11 +644,31 @@ impl<'a> VgHost<'a> {
 impl VgHost<'_> {
     fn intern(&self, text: &[u8]) -> u32 {
         let mut w = self.world.borrow_mut();
-        let key: rustydream_bvm::Text = text.into();
-        if let Some(id) = w.ext.string_ids.get(&key) {
+        if let Some(id) = w.ext.string_ids.get(text) {
             return *id;
         }
+        let key: Text = text.into();
+        Self::add_string(&mut w, key)
+    }
+
+    /// The id of a DM text: by its address when this very text crossed before, else by its bytes.
+    fn intern_text(&self, text: &Text) -> u32 {
+        let mut w = self.world.borrow_mut();
+        let addr = std::sync::Arc::as_ptr(text) as *const u8 as usize;
+        if let Some(&id) = w.ext.string_ptrs.get(&addr) {
+            if w.ext.strings.get(id as usize).is_some_and(|s| std::sync::Arc::ptr_eq(s, text)) {
+                return id;
+            }
+        }
+        if let Some(id) = w.ext.string_ids.get(&**text) {
+            return *id;
+        }
+        Self::add_string(&mut w, text.clone())
+    }
+
+    fn add_string(w: &mut World, key: Text) -> u32 {
         let id = w.ext.strings.len() as u32;
+        w.ext.string_ptrs.insert(std::sync::Arc::as_ptr(&key) as *const u8 as usize, id);
         w.ext.strings.push(key.clone());
         w.ext.string_ids.insert(key, id);
         id
@@ -555,7 +684,7 @@ impl VgHost<'_> {
         Ok(match v {
             Value::Null => HostValue::null(),
             Value::Num(n) => HostValue::new_num(*n),
-            Value::Str(s) => HostValue::from_raw(HostType::String as u8, self.intern(s)),
+            Value::Str(s) => HostValue::from_raw(HostType::String as u8, self.intern_text(s)),
             Value::List(l) => HostValue::from_raw(HostType::List as u8, l.0),
             Value::Obj(o) => {
                 let w = self.world.borrow();
@@ -771,5 +900,35 @@ impl VgHost<'_> {
     fn do_release(&self, _value: HostValue) {}
     fn do_runtime_error(&self, message: &str) {
         self.world.borrow_mut().gap(format!("verdigris runtime error: {message}"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ExtState, ExtTarget};
+
+    fn state(trace: Option<&[&str]>) -> ExtState {
+        let mut s = ExtState::from_env();
+        s.trace = trace.map(|t| t.iter().map(|p| (*p).to_string()).collect());
+        s
+    }
+
+    #[test]
+    fn names_resolve_once_to_their_native() {
+        let s = state(None);
+        assert!(matches!(s.resolve("rust_g", "get_version"), ExtTarget::RustG { ref note, .. } if &**note == "note: rust-g call get_version"));
+        assert!(matches!(s.resolve("librust_g64.so", "json_is_valid"), ExtTarget::RustG { sym, .. } if sym.name() == "json_is_valid"));
+        assert!(matches!(s.resolve("rust_g", "no_such_symbol"), ExtTarget::Unknown { .. }));
+        assert!(matches!(s.resolve("verdigris.dll", "byond:verdigris_abi_ffi"), ExtTarget::Verdigris { bind, traced: false } if bind.symbol == "verdigris_abi_ffi"));
+        assert!(matches!(s.resolve("verdigris", "byond:no_such_bind_ffi"), ExtTarget::NoBind { ref name } if &**name == "no_such_bind_ffi"));
+        assert!(matches!(s.resolve("other.dll", "f"), ExtTarget::Unknown { .. }));
+    }
+
+    #[test]
+    fn ext_trace_is_decided_at_resolution() {
+        let s = state(Some(&["abi", "zzz"]));
+        assert!(matches!(s.resolve("verdigris", "byond:verdigris_abi_ffi"), ExtTarget::Verdigris { traced: true, .. }));
+        let s = state(Some(&["zzz"]));
+        assert!(matches!(s.resolve("verdigris", "byond:verdigris_abi_ffi"), ExtTarget::Verdigris { traced: false, .. }));
     }
 }
