@@ -57,6 +57,7 @@ const FULL_WIDTH_EDITORS = new Set<string>([
   'body_markings',
   'flavor',
   'language',
+  'vore_bellies',
   'vore_prefs',
   'vore_rules',
 ]);

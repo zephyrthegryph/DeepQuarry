@@ -32,7 +32,8 @@ export type VorePreferencesData = {
  * Consumed by VoreInsidePanel and VoreContentsPreyPanel.
  */
 export type InsideContainerData = {
-  inside: InsideData;
+  /** Null in setup mode (a belly setup body is in no belly). */
+  inside: InsideData | null;
   prey_abilities: PreyAbilityData[] | null;
   intent_data: IntentData | null;
 };
@@ -47,6 +48,8 @@ export type Data = BellyManagementData &
   InsideContainerData & {
     active_tab: number;
     unsaved_changes: BooleanLike;
+    /** The panel edits the character creator's belly setup body (VoreSetupContext). */
+    setup: BooleanLike;
     soulcatcher?: SoulcatcherData | null;
     abilities?: Abilities | null;
   };

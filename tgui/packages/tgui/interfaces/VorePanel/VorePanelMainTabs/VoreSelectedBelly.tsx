@@ -5,6 +5,7 @@ import type { BooleanLike } from 'tgui-core/react';
 import { EmptyState } from '../../common/EmptyState';
 import { tabToNames } from '../constants';
 import type { DropdownEntry, HostMob, SelectedData } from '../types';
+import { useVoreSetup } from '../VorePanelElements/voreSetup';
 import { VoreContentsPanel } from '../VoreSelectedBellyTabs/VoreContentsPanel';
 import { VoreSelectedBellyControls } from '../VoreSelectedBellyTabs/VoreSelectedBellyControls';
 import { VoreSelectedBellyDescriptions } from '../VoreSelectedBellyTabs/VoreSelectedBellyDescriptions';
@@ -54,6 +55,8 @@ export const VoreSelectedBelly = (props: {
   } = belly;
 
   const [targetBelly, setTargetBelly] = useState('');
+  // Setup mode: a belly setup body has eaten no one, so there is no Contents tab.
+  const setup = useVoreSetup();
 
   const tabs: (React.JSX.Element | undefined)[] = [];
 
@@ -102,7 +105,7 @@ export const VoreSelectedBelly = (props: {
       bellyInteractData={belly_interaction_data}
     />
   );
-  tabs[6] = (
+  tabs[6] = !setup && (
     <VoreContentsPanel
       outside
       targetBelly={targetBelly}
@@ -125,16 +128,18 @@ export const VoreSelectedBelly = (props: {
     <Stack vertical fill>
       <Stack.Item>
         <Tabs>
-          {tabToNames.map((name, index) => (
-            <Tabs.Tab
-              key={name}
-              selected={activeVoreTab === index}
-              onClick={() => act('change_vore_tab', { tab: index })}
-            >
-              {tabToNames[index]}
-              {!!(index === 6) && `(${content_length})`}
-            </Tabs.Tab>
-          ))}
+          {tabToNames.map((name, index) =>
+            setup && index === 6 ? null : (
+              <Tabs.Tab
+                key={name}
+                selected={activeVoreTab === index}
+                onClick={() => act('change_vore_tab', { tab: index })}
+              >
+                {tabToNames[index]}
+                {!!(index === 6) && `(${content_length})`}
+              </Tabs.Tab>
+            ),
+          )}
         </Tabs>
       </Stack.Item>
       <Stack.Item grow>
