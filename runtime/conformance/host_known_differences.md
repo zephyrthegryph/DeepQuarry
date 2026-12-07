@@ -26,6 +26,13 @@ differs from BYOND's; positive seeds match (`rng2.dm`'s other snippets).
 
 `rand(9, 1)` (bounds swapped): BYOND draws a different sequence than `rand(1, 9)`; bworld swaps the bounds.
 
+## s4_enumerated_kinds
+
+`for(var/datum/D)` and `for(var/image/I)` over the world: DreamDaemon lists matrices but not images or mutable appearances
+(they are appearances, not world datums); bworld lists all three (and counts a mutable appearance as an image). The live-object
+census of speed lane 3 (5 073 `/image` and 1 750 `/mutable_appearance` more than DreamDaemon) compared things DreamDaemon does not
+enumerate; only its 4 499 extra `/matrix` are comparable. World-loop enumeration is host built-in behaviour (the match lane's).
+
 ## vars_write_new_key
 
 `d.vars["zz"] = 1` raises the same error with the same text, but DreamDaemon's exception `name` ends with a newline (the

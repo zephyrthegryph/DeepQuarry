@@ -61,6 +61,22 @@ impl World {
         matches!(v, Value::Obj(o) if self.is_type(*o, root))
     }
 
+    /// The IterLoad category of an object (the interpreter's `category_of`): mob 1, obj 2, turf 32, area 256, another movable 2, else 0.
+    fn loop_category(&self, o: ObjId) -> u32 {
+        let r = self.roots;
+        if self.is_type(o, r.mob) {
+            1
+        } else if self.is_type(o, r.obj) || self.is_type(o, r.movable) {
+            2
+        } else if self.is_type(o, r.turf) {
+            32
+        } else if self.is_type(o, r.area) {
+            256
+        } else {
+            0
+        }
+    }
+
     fn empty_list(&mut self) -> Value {
         Value::List(self.lists.alloc_items(Vec::new()))
     }
@@ -446,10 +462,24 @@ impl Host for World {
         let obj = self.create_object(ty);
         // The defaults are in place already (`create_object`); writing them would also register a default `tag`. Opacity and
         // luminosity need no sight update: the object is not placed yet.
-        if let Some(slot) = self.var_slot(ty, self.names.builtin.tag) {
-            let tag = self.obj(obj).slot(slot).cloned().unwrap_or(Value::Null);
-            if !tag.is_null() {
-                self.register_tag(obj, &tag);
+        let i = ty.index();
+        if self.default_tag.len() <= i {
+            self.default_tag.resize(i + 1, None);
+        }
+        let tagged = match self.default_tag[i] {
+            Some(b) => b,
+            None => {
+                let b = self.var_slot(ty, self.names.builtin.tag).is_some_and(|slot| self.obj(obj).slot(slot).is_some_and(|t| !t.is_null()));
+                self.default_tag[i] = Some(b);
+                b
+            }
+        };
+        if tagged {
+            if let Some(slot) = self.var_slot(ty, self.names.builtin.tag) {
+                let tag = self.obj(obj).slot(slot).cloned().unwrap_or(Value::Null);
+                if !tag.is_null() {
+                    self.register_tag(obj, &tag);
+                }
             }
         }
         Ok(obj)
@@ -503,7 +533,7 @@ impl Host for World {
         if !o.deleted {
             self.release_places(obj);
         }
-        if let Some(key) = self.appearance_of.remove(&obj) {
+        if let Some(key) = if self.appearance_of.is_empty() { None } else { self.appearance_of.remove(&obj) } {
             if self.appearances.get(&key) == Some(&obj) {
                 self.appearances.remove(&key);
             }
@@ -1321,6 +1351,28 @@ impl Host for World {
                     .collect())
             }
             other => Err(format!("iteration over a {} is not supported", other.kind_name())),
+        }
+    }
+
+    fn contents_for_loop(&mut self, container: &Value, mask: u32) -> HostResult<Vec<Value>> {
+        if mask == 0 {
+            return self.contents(container);
+        }
+        match container {
+            // `for(var/area/A in world)`: the objects of the loop's categories only (was every atom, then skipped one by one).
+            Value::Obj(o) if matches!(self.obj(*o).kind, Kind::World) => Ok((2..self.objects.len() as u32)
+                .map(ObjId)
+                .filter(|&i| !self.objects[i.0 as usize].deleted && self.loop_category(i) & mask != 0)
+                .map(Value::Obj)
+                .collect()),
+            // `for(var/turf/T in area)`: an area holds its turfs and what stands on them; only the turfs when the loop takes no movable.
+            Value::Obj(o) if mask & (1 | 2) == 0 && self.is_type(*o, self.roots.area) => {
+                if mask & 32 == 0 {
+                    return Ok(Vec::new());
+                }
+                Ok(self.obj(*o).contents.iter().map(|t| Value::Obj(*t)).collect())
+            }
+            _ => self.contents(container),
         }
     }
 

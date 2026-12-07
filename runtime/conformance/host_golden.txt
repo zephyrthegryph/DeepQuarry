@@ -41,6 +41,16 @@ less 5 1 1
 === area_coords_cached
 1,1,1 2,5,1 1,1,1 2,5,1 1,1,1 2,5,1 | 1 1 1
 === end
+=== area_loop_categories
+turfs T1,T2
+objs o
+mobs m
+movables o,m
+areas in area 0
+area in world 1
+turfs in world 1
+objs in world 1
+=== end
 === area_refcount
 fresh 1 datum 1
 turf 1
@@ -969,6 +979,13 @@ bbbbbbbbbb
 === rng_swapped_values
 9 8 6
 === end
+=== s4_enumerated_kinds
+image +0
+matrix +3
+mutable +0
+in held 9 of 9
+typed image loop misses them
+=== end
 === savefile_cd_dir
 / 0
 1
@@ -1153,6 +1170,13 @@ loc,x,y,z,vis_contents,vis_locs,vis_flags,pixloc,type,parent_type,tag,name,desc,
 === end
 === vars_independent
 2 1
+=== end
+=== vars_index_shared
+reads 1/1 2/2 3/3 4/4 5/5 6/6 7/70 8/8
+find 1 1 0
+write 33 3 33
+len 1
+unknown error 1
 === end
 === vars_len_datum
 8

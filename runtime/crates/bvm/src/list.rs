@@ -38,8 +38,13 @@ enum HKey {
 #[derive(Clone, Debug)]
 struct KeyIndex {
     len: usize,
-    first: crate::fxhash::FxHashMap<HKey, usize>,
+    /// Shared between lists made with the same items ([`DmList::with_index`]); an edit copies it first.
+    first: std::sync::Arc<crate::fxhash::FxHashMap<HKey, usize>>,
 }
+
+/// A built lookup index, to give lists of the same items without building it again (every `obj.vars` list of one type).
+#[derive(Clone, Debug)]
+pub struct SharedIndex(KeyIndex);
 
 /// Lists at least this long answer `position` from the index.
 const INDEX_MIN: usize = 24;
@@ -63,6 +68,27 @@ fn hkey(v: &Value) -> Option<HKey> {
 impl DmList {
     pub fn from_items(items: Vec<Value>) -> Self {
         Self { items, assoc: None, vars_of: None, alist: false, index: Default::default(), scans: Default::default() }
+    }
+
+    /// A list of `items` that starts with `index` (made by [`DmList::index_of_items`] from the same items): its first lookups
+    /// are hashed at once instead of scanned and indexed again. An edit drops or copies it as for any list.
+    pub fn with_index(items: Vec<Value>, index: &SharedIndex) -> Self {
+        let list = Self::from_items(items);
+        if index.0.len == list.items.len() {
+            *list.index.borrow_mut() = Some(index.0.clone());
+        }
+        list
+    }
+
+    /// The lookup index of `items`, for [`DmList::with_index`].
+    pub fn index_of_items(items: &[Value]) -> SharedIndex {
+        let mut first = crate::fxhash::FxHashMap::with_capacity_and_hasher(items.len(), Default::default());
+        for (i, it) in items.iter().enumerate() {
+            if let Some(k) = hkey(it) {
+                first.entry(k).or_insert(i);
+            }
+        }
+        SharedIndex(KeyIndex { len: items.len(), first: std::sync::Arc::new(first) })
     }
 
     pub fn len(&self) -> usize {
@@ -91,7 +117,7 @@ impl DmList {
                             first.entry(k).or_insert(i);
                         }
                     }
-                    *slot = Some(KeyIndex { len: self.items.len(), first });
+                    *slot = Some(KeyIndex { len: self.items.len(), first: std::sync::Arc::new(first) });
                 }
                 return slot.as_ref().and_then(|ix| ix.first.get(&k).copied());
             }
@@ -133,7 +159,7 @@ impl DmList {
                 *slot = None;
                 self.scans.set(0);
             } else if let Some(k) = new {
-                let e = ix.first.entry(k).or_insert(at);
+                let e = std::sync::Arc::make_mut(&mut ix.first).entry(k).or_insert(at);
                 *e = (*e).min(at);
             }
         }
@@ -148,7 +174,7 @@ impl DmList {
         match slot {
             Some(ix) if ix.len == at => {
                 if let Some(k) = hkey(v) {
-                    ix.first.entry(k).or_insert(at);
+                    std::sync::Arc::make_mut(&mut ix.first).entry(k).or_insert(at);
                 }
                 ix.len = at + 1;
             }
