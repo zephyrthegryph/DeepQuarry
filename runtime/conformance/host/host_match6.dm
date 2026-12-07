@@ -681,3 +681,54 @@ var/global/match6_gv_beta = "b"
     del(A)
     del(B)
     del(C)
+
+// for(x in a?.list) with a typed loop var (pAI refresh_software_status walks hud_used?.other).
+/datum/match6_holder
+    var/list/other
+/mob/match6_owner
+    var/datum/match6_holder/held
+/proc/snip_for_in_null_conditional()
+    var/datum/match6_holder/H = new
+    H.other = list(new /obj, new /datum, new /obj)
+    var/mob/match6_owner/M = new
+    M.held = H
+    var/n = 0
+    for(var/obj/O in M.held?.other)
+        n++
+    var/m = 0
+    for(var/obj/O in M.held.other)
+        m++
+    var/k = 0
+    for(var/x in M.held?.other)
+        k++
+    M.held = null
+    var/z = 0
+    for(var/obj/O in M.held?.other)
+        z++
+    world.log << "[n] [m] [k] [z]"
+    del(M)
+
+// A typed loop over a list holding plain movables (screen objects are /atom/movable, neither obj nor mob).
+/atom/movable/match6_scr
+/atom/movable/match6_scr/sub
+/proc/snip_for_typed_plain_movable()
+    var/list/L = list(new /atom/movable/match6_scr, new /atom/movable/match6_scr/sub, new /obj, new /mob, new /datum, locate(1, 1, 1))
+    var/a = 0
+    var/b = 0
+    var/c = 0
+    var/d = 0
+    var/e = 0
+    var/f = 0
+    for(var/atom/movable/match6_scr/S in L)
+        a++
+    for(var/atom/movable/match6_scr/sub/S in L)
+        b++
+    for(var/atom/movable/A in L)
+        c++
+    for(var/atom/A in L)
+        d++
+    for(var/obj/O in L)
+        e++
+    for(var/mob/M in L)
+        f++
+    world.log << "[a] [b] [c] [d] [e] [f]"

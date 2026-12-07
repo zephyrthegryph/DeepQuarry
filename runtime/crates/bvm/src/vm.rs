@@ -186,7 +186,7 @@ pub struct Vm {
     pub(crate) fast: Vec<Option<Arc<[crate::fastcode::Fast]>>>,
     pub(crate) regex_ty: Option<TypeId>,
     /// `/mob`, `/obj`, `/turf`, `/area`: the categories of an iteration filter ([`IterState::mask`]).
-    pub(crate) category_roots: [Option<TypeId>; 4],
+    pub(crate) category_roots: [Option<TypeId>; 5],
     /// `/image`: its constructor is the built-in `image()` (named arguments), not the inherited `/datum/New`.
     pub(crate) image_ty: Option<TypeId>,
     type_paths: Option<HashMap<Vec<u8>, TypeId>>,
@@ -391,7 +391,7 @@ impl Vm {
             field_ic: crate::fieldic::new_table(),
             fast: Vec::new(),
             regex_ty: None,
-            category_roots: [None; 4],
+            category_roots: [None; 5],
             image_ty: None,
             type_paths: None,
             // A thread holds at most 200 frames on DreamDaemon 516.1687 (corpus `sp2_recursion_limit_spawned`: a spawned thread
@@ -431,7 +431,7 @@ impl Vm {
         (vm.type_pre, vm.type_last) = preorder(&vm.image);
         vm.image_ty = vm.image.types.iter().position(|t| vm.image.string(t.path) == b"/image").map(|i| TypeId(i as u32));
         let by_path = |p: &[u8]| vm.image.types.iter().position(|t| vm.image.string(t.path) == p).map(|i| TypeId(i as u32));
-        vm.category_roots = [by_path(b"/mob"), by_path(b"/obj"), by_path(b"/turf"), by_path(b"/area")];
+        vm.category_roots = [by_path(b"/mob"), by_path(b"/obj"), by_path(b"/turf"), by_path(b"/area"), by_path(b"/atom/movable")];
         vm.regex_ty = vm.image.types.iter().position(|t| vm.image.string(t.path) == b"/regex").map(|i| TypeId(i as u32));
         let mut world_procs = crate::fxhash::FxHashMap::default();
         for &p in &vm.image.world.global_procs {
@@ -1069,11 +1069,13 @@ impl Vm {
     }
 
     /// The iteration category bit of a value: mob 1, obj 2, turf 32, area 256; 0 for anything else (a datum, a number, text).
-    fn category_of<H: Host>(host: &H, roots: &[Option<TypeId>; 4], image: &ProgramImage, v: &Value) -> u32 {
+    /// A movable that is neither a mob nor an obj (a screen object is `/atom/movable/screen`) passes the obj bit, as DreamDaemon's
+    /// typed loops admit it (host corpus `for_typed_plain_movable`; the pAI HUD and radial ring loops).
+    fn category_of<H: Host>(host: &H, roots: &[Option<TypeId>; 5], image: &ProgramImage, v: &Value) -> u32 {
         let Value::Obj(o) = v else { return 0 };
         let Some(mut t) = host.type_of(*o) else { return 0 };
         loop {
-            for (i, bit) in [1u32, 2, 32, 256].iter().enumerate() {
+            for (i, bit) in [1u32, 2, 32, 256, 2].iter().enumerate() {
                 if roots[i] == Some(t) {
                     return *bit;
                 }

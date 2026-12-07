@@ -242,6 +242,12 @@ len 9 cr 0
 0 1 1
 unnamed [0xc
 === end
+=== for_in_null_conditional
+2 2 3 0
+=== end
+=== for_typed_plain_movable
+2 1 4 5 1 1
+=== end
 === generator_make
 1 0
 === end
