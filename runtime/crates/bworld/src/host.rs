@@ -589,8 +589,10 @@ impl Host for World {
             return None;
         }
         if let Some((lo, hi, slot)) = self.types.field_guard(ty, name) {
-            // These writes do more than store: the tag registry, the sight cache, the look copy (`set_var`).
-            let plain_write = name != b.tag && name != b.opacity && name != b.luminosity && name != b.color && self.image.string(name) != b"appearance";
+            // These writes do more than store: the tag registry, the sight cache, the look copy, an /icon kept as a cache
+            // resource (`set_var`; a human's `icon = icon(template, "blank")` reached the preview flattener as an /icon datum:
+            // looks_change_regenerates_preview).
+            let plain_write = name != b.tag && name != b.opacity && name != b.luminosity && name != b.color && name != b.icon && self.image.string(name) != b"appearance";
             return Some(FieldSlot { lo, hi, slot: slot as u32, plain_write });
         }
         // An area's x, y and z are its first turf's (`real_get`); never the cached coordinate read (gravity generator update_areas
