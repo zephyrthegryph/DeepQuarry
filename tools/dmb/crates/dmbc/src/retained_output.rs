@@ -759,6 +759,14 @@ pub(crate) struct AnswerProof<'a> {
     pub workers: usize,
 }
 
+/// Whether the patchers run: `DMB_INCREMENTAL_OUTPUT=0` turns them off, so every edit takes the general path (the
+/// patch-against-general A/B and the link/composition verify runs, doc/incremental_core.md). With them off nothing reads a
+/// stored patch base, so none is written (`variant_spill::enabled`).
+pub fn patchers_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var_os("DMB_INCREMENTAL_OUTPUT").is_none_or(|value| value != "0"))
+}
+
 /// Admit the request to be built on the retained output.
 ///
 /// The answers gate is decided on the answers themselves, last (it is the only expensive
