@@ -46,6 +46,11 @@
 	var/list/pref_rules
 	/// The rules checked before every mechanic's own.
 	var/list/pref_global_rules
+	/// The names of the characters on the allow and block lists (the "on my list" condition), lowercase-compared.
+	var/list/pref_allow_names
+	var/list/pref_block_names
+	/// Not saved: the Ask answers still good (player key and mechanic -> when they lapse).
+	COOLDOWN_KEYED_DECLARE(pref_grants)
 	var/give_reagents = FALSE				//Pref for people to avoid others taking reagents from them.
 	var/list/nutrition_messages = list( // ALLOW(instance_list): d: a record's nutrition_messages with starting entries, edited at runtime; one per mob
 							"They are starving! You can hear their stomach snarling from across the room!",

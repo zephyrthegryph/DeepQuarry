@@ -46,6 +46,7 @@ const data = {
       name: 'Be eaten',
       group: 'vore',
       setting: 1,
+      can_ask: true,
       rules: [
         {
           verdict: 0,
@@ -62,6 +63,7 @@ const data = {
   ],
   menu,
   partners: [{ id: '[0x1]', name: 'Alex' }],
+  lists: { allow: ['Pin Tester'], block: [], cap: 50 },
   tested: {
     partner: '[0x1]',
     mechanic: 'devour',
@@ -115,6 +117,23 @@ describe('the rules panel of the Preferences tab', () => {
             index: 0,
             rule: { v: 0, c: [{ k: 'size_rel', n: 0, a: 'smaller', p: 0 }] },
           },
+        },
+      ],
+    ]);
+  });
+
+  it('shows the allow and block lists and removes a name', () => {
+    render(<VoreRulesEditor data={data} />);
+    expect(screen.getByText('Pin Tester')).toBeDefined();
+    const row = screen.getByText('Pin Tester').parentElement as HTMLElement;
+    fireEvent.click(row.querySelectorAll('.Button')[0]);
+    expect(sent).toEqual([
+      [
+        'editor_action',
+        {
+          editor: 'vore_rules',
+          action: 'name_remove',
+          params: { list: 'allow', index: 1 },
         },
       ],
     ]);
