@@ -708,9 +708,9 @@ MSG_DEF_SELF(bot/removing_pai, span_notice("You are attempting to remove the pAI
 	release_vore_contents()
 	revoke(src, granted_verb(/mob/proc/insidePanel), src)
 	set_no_vore(TRUE)
-	vore_prefs.set_devourable(FALSE)
-	vore_prefs.feeding = FALSE
-	vore_prefs.can_be_drop_pred = FALSE
+	pref_set(src, PREF_DEVOUR, PREF_NO)
+	pref_set(src, PREF_FEED, PREF_NO)
+	pref_set(src, PREF_SPONT_PRED, PREF_NO)
 
 	return ..()
 

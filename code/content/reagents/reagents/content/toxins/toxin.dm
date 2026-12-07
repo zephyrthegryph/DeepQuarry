@@ -24,7 +24,6 @@
 /datum/reagent/toxin/affect_blood(mob/living/carbon/M, alien, removed)
 	var/poison_strength = strength * M.species.chem_strength_tox
 	if(strength && !inert_for(M))
-		if(issmall(M)) removed *= 2 // Small bodymass, more effect from lower volume.
 		removed *= species_mult(M)
 		// Kept: a Promethean dose-gated behaviour (nourishment or repair), not a strength.
 		if(alien == IS_SLIME)

@@ -326,6 +326,13 @@ Example: `profile(nameof(vore_prefs), /datum/record/vore_prefs, fields = list("c
 Replaces / bans: var-by-var copy procs.
 Notes: a record holds data only; its procs are the `TRACKED_DATA` setters.
 
+#### `pref_allows(owner, actor, mechanic, role =)` / `pref_allowed()`
+Need: ask whether a character's consent preferences (vore, resizing, soulcatcher, capture, ...) allow another character's act.
+Defined: `code/content/vore/prefs/pref_allows.dm:12`
+Example: `pref_allowed(prey, pred, PREF_DEVOUR)`, `code/content/vore/eating/vore_procs.dm`
+Replaces / bans: every raw `vore_prefs.<consent var>` read, `can_*`/`consents` booleans and the `VORE_CONSENT_*` acceptance channels.
+Notes: returns null to allow or `PREF_REFUSAL` (never says which rule refused); `pref_allowed()` is the boolean. Two-way mechanics also check the actor's own setting with roles swapped. Mechanic ids are `PREF_*` (`code/defines/content/pref_rules.dm`), declared in `code/content/vore/prefs/pref_mechanics.dm`. Read and write a setting with `pref_setting()`, `pref_set()`, `pref_toggle()` (`code/content/vore/prefs/pref_store.dm:25`); the one stored copy is the `/datum/record/vore_prefs` record. Rules (`code/content/vore/prefs/pref_rule_eval.dm`, `pref_rule_store.dm`): each mechanic has a setting and an ordered list of data rows (a verdict and 1-4 ANDed, optionally negated conditions from the fixed `PRC_*` menu); the first matching rule decides, `PREF_RULES_GLOBAL` rules first, else the setting. Edit with `pref_rule_add()`, `pref_rule_replace()`, `pref_rule_remove()`, `pref_rule_move()`; every row is validated by `pref_rule_clean()` and capped (`PREF_MAX_RULES`, `PREF_MAX_GLOBAL_RULES`, `PREF_MAX_CONDITIONS`). The panel is `/datum/preference_editor/vore_rules` (`code/content/client/preferences/editors/vore_rules.dm`, `VoreRulesEditor.tsx`): dropdown-built rules, rules as sentences (`pref_rule_sentence()`), and a tester (`pref_allows(..., explain = list)`). A record field is written by name with `record_write(R, field, value)` (`code/engine/declare/profiles.dm:118`); `record_export`/`record_import` are gone.
+
 ## 5. Init and construction
 
 The `Initialize()` chain is `/atom`, `/atom/movable`, `/obj`, `/turf` and `/datum/controller/global_vars` (`init_roots`, `tools/ci/lint_scopes.toml:210`; adding one is a design change).
@@ -937,6 +944,18 @@ Defined: `get_effective_size` at `code/content/vore/resizing/resize.dm:50`, `get
 Example: `var/size_diff = M.size_over(src)` (a pick-up needs 0.50), `code/content/vore/resizing/resize.dm:246`; `if(get_effective_weight() > 325)` (a heavy fall), `code/content/multiz/movement.dm:608`
 Replaces / bans: reading `size_multiplier` or `mob_size` for an interaction check, a `mob_size < MOB_SMALL ||` clause beside a scale check, and a `weight > N || size_multiplier > M` pair.
 Notes: effective size is the character's scale (`size_multiplier`) times the body class (`mob_size` over `MOB_MEDIUM`); a human at scale 1 is 1, a Teshari (`MOB_SMALL`) is 0.5, a human scaled to half is 0.5. Effective weight is the weight pref (`bodyweight` state) times effective size squared. `size_multiplier` stays the drawn scale (icon transform, `resize()`, scale-only effects) and `mob_size` the body class (species, simple mobs, traits); a mob_size-sized number for a formula is `MOB_EFFECTIVE_CLASS(L)`, a threshold for a class is `MOB_CLASS_SIZE(MOB_SMALL)`. The Light/Heavy Frame traits shift the micro (`TRUE`) reading only.
+#### `blood_capacity()`
+Need: how much blood a human holds when full, for any threshold, fraction, refill, scanner reading or dose.
+Defined: `blood_capacity` at `code/domains/body/organs/blood.dm:22`; the vessel follows a scale change in `set_size_multiplier` at `code/domains/body/organs/blood.dm:28` through `rescale_vessel` at `code/domains/body/organs/blood.dm:38`
+Example: `if(blood_volume_raw < capacity * species.blood_level_fatal)` with `var/capacity = blood_capacity()`, `code/domains/body/body_clock.dm`
+Replaces / bans: reading `species.blood_volume` on a living body (it stays only the species datum's base number), a second cached capacity var.
+Notes: the species' `blood_volume` (which already carries the body class: Teshari 400, Unathi 840) times `size_multiplier` (never `get_effective_size()`, which would count the class twice); 0 for a species without blood. A scale change rescales the vessel: `maximum_volume` becomes the new capacity and every reagent in it is multiplied by new over old capacity, so the fill fraction holds. Read it once per call in a loop.
+#### `body_dose_factor()` and `felt_dose()`
+Need: a reagent's effect depends on the body that takes it (a body with less blood feels a dose more, one with more less). One factor for every reagent, never a per-reagent `issmall()` clause.
+Defined: `body_dose_factor` at `code/domains/world_model/reagents/reagents.dm:253`, `felt_dose` at `code/domains/world_model/reagents/reagents.dm:263`; `CHEM_REFERENCE_BLOOD` and `CHEM_DOSE_FACTOR_MIN/MAX` at `code/defines/library/chemistry.dm`
+Example: `var/effective_dose = felt_dose()` in an `affect_ingest`, `code/content/reagents/reagents/content/food/honey.dm`; the `removed` an `affect_*` proc receives is already scaled.
+Replaces / bans: `if(issmall(M)) removed *= 2` and `effective_dose *= 2` in a reagent's own effect; a size curve on `get_effective_size()`.
+Notes: `on_mob_life()` applies the factor once: `CHEM_REFERENCE_BLOOD` (560, a human at scale 1) over the body's `blood_capacity()`, clamped to 0.5..1.5 (a human at scale 1 x1, a Teshari x1.4, an Unathi x0.667, a human at 0.5 x1.5, at 2 x0.5). Capacity, never current blood, so bleeding does not strengthen medicine; a carbon with no blood capacity is x1. It scales the effect amount and the felt dose; the units leaving the holder, the overdose and the species injury tables use the true amount (`STAT_METABOLISM_MULT` alone sets the rate). The base `affect_ingest`/`affect_touch` move the true units into the blood.
 
 ## 14. The Rust boundary
 

@@ -19,7 +19,7 @@
 			continue
 
 		for(var/mob/living/P in B)
-			if(P.absorbed || !P.vore_prefs.absorbable)
+			if(P.absorbed || !pref_allowed(P, M, PREF_ABSORB, PREF_ROLE_PREY))
 				continue
 
 			else if(prob(10))

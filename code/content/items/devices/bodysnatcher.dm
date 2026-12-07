@@ -32,8 +32,9 @@
 			to_chat(user,span_warning("A warning pops up on the device, informing you that [M] appears braindead."))
 			return ITEM_INTERACT_FAILURE
 
-		if(!M.vore_prefs.allow_mind_transfer)
-			to_chat(user,span_danger("The target's mind is too complex to be affected!"), type = MESSAGE_TYPE_WARNING)
+		var/refusal = pref_allows(M, user, PREF_MIND_TRANSFER)
+		if(refusal)
+			to_chat(user,span_danger(refusal), type = MESSAGE_TYPE_WARNING)
 			return ITEM_INTERACT_FAILURE
 
 		if(ishuman(M))

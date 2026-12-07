@@ -21,7 +21,7 @@
 	var/list/loadout = cleanup_test_groups("human", "loadout")
 	TEST_ASSERT_EQUAL(json_encode(loadout), json_encode(list("gear", "sensors", "nif")), "the slots, then the suit sensors, then the NIF")
 	var/list/preferences = cleanup_test_groups("human", "preferences")
-	TEST_ASSERT_EQUAL(json_encode(preferences), json_encode(list("", "backup", "capture")), "the Preferences tab: the vore editor, backup, capture crystals; no borg petting for a human")
+	TEST_ASSERT_EQUAL(json_encode(preferences), json_encode(list("", "backup")), "the Preferences tab: the vore editor and backup")
 	for(var/mode in list("human", "robot", "pai"))
 		TEST_ASSERT(!("vore" in character_category_index(mode)), "the Vore tab is the Preferences tab in [mode] mode")
 	TEST_ASSERT(!("persistence" in cleanup_test_groups("human", "game")), "there is no persistence group")
@@ -33,7 +33,7 @@
 	var/datum/preference_editor/nif = GLOB.preference_editors_by_key["nif_status"]
 	TEST_ASSERT_EQUAL(nif.category, "loadout", "the NIF status is on the Loadout tab")
 
-/// A borg has the chassis under its species on Identity, no Looks tab, and the borg petting setting; a human has none of those.
+/// A borg has the chassis under its species on Identity, no Looks tab; a human has none of those.
 /datum/unit_test/char_setup_cleanup_borg_pages
 
 /datum/unit_test/char_setup_cleanup_borg_pages/Run()
@@ -43,9 +43,6 @@
 	TEST_ASSERT_EQUAL(identity.Find("chassis"), species_at + 1, "the department and chassis sit directly under the species")
 	TEST_ASSERT(!("appearance" in character_category_index("robot")), "a borg has no Looks tab")
 	TEST_ASSERT("appearance" in character_category_index("human"), "a human keeps it")
-	TEST_ASSERT("borg" in cleanup_test_groups("robot", "preferences"), "borg petting shows for a borg")
-	TEST_ASSERT(!("borg" in cleanup_test_groups("human", "preferences")), "and not for a human")
-	TEST_ASSERT(!("borg" in cleanup_test_groups("pai", "preferences")), "nor for a pAI")
 	var/datum/preference_editor/chassis = GLOB.preference_editors_by_key["robot_chassis"]
 	TEST_ASSERT_EQUAL(chassis.category, "identity", "the chassis editor is an Identity editor")
 

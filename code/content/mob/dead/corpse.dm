@@ -100,7 +100,7 @@ CAPABILITIES(/obj/effect/landmark/mobcorpse)
 	M.set_real_name(generateCorpseName())
 	M.set_stat(DEAD) //Kills the new mob
 	M.vore_prefs.digest_leave_remains = TRUE
-	M.vore_prefs.can_be_drop_prey = TRUE
+	pref_set(M, PREF_SPONT_PREY, PREF_YES)
 	if(corpsesynthtype > 0)
 		if(!corpsesynthbrand)
 			corpsesynthbrand = "Unbranded"

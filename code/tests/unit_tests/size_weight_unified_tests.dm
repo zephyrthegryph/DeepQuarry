@@ -72,8 +72,8 @@
 	var/mob/living/carbon/human/shrunk = allocate(/mob/living/carbon/human, T)
 	pred.vore_min_size = 0.75
 	for(var/mob/living/carbon/human/prey in list(tesh, human, shrunk))
-		prey.vore_prefs.allowmobvore = TRUE
-		prey.vore_prefs.devourable = TRUE
+		pref_set(prey, PREF_MOB_VORE, PREF_YES)
+		pref_set(prey, PREF_DEVOUR, PREF_YES)
 	shrunk.resize(tesh.get_effective_size(FALSE), animate = FALSE, uncapped = TRUE, ignore_prefs = TRUE)
 
 	TEST_ASSERT(pred.will_eat(human), "the predator takes a human at scale 1")
@@ -108,3 +108,21 @@
 	TEST_ASSERT(tesh.can_wield_item(big), "a Teshari can still wield a large item")
 	TEST_ASSERT(human.can_wield_item(big), "a human can wield a large item")
 	TEST_ASSERT(!shrunk.can_wield_item(big), "a human scaled to half size is small and cannot wield a large item, as a small mob never could")
+
+/// Micro penalties read the effective size: a Teshari at scale 1 and a human at 0.5 take the same gun recoil, a human at scale 1 takes none.
+/datum/unit_test/size_weight_micro_gun_recoil_follows_effective_size
+
+/datum/unit_test/size_weight_micro_gun_recoil_follows_effective_size/Run()
+	var/turf/T = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/tesh = allocate(/mob/living/carbon/human, T, SPECIES_TESHARI)
+	var/mob/living/carbon/human/half = allocate(/mob/living/carbon/human, T)
+	var/mob/living/carbon/human/human = allocate(/mob/living/carbon/human, T)
+	half.resize(0.5, animate = FALSE, uncapped = TRUE, ignore_prefs = TRUE)
+	var/obj/item/gun/projectile/automatic/serdy/kord/gun = allocate(/obj/item/gun/projectile/automatic/serdy/kord, T)
+	gun.apply_micro_recoil(tesh)
+	gun.apply_micro_recoil(half)
+	gun.apply_micro_recoil(human)
+	TEST_ASSERT(tesh.has_status(STAT_WEAKENED), "a Teshari at scale 1 drops the gun from the recoil")
+	TEST_ASSERT(half.has_status(STAT_WEAKENED), "a human at 0.5 drops the gun from the recoil")
+	TEST_ASSERT(!human.has_status(STAT_WEAKENED), "a human at scale 1 takes no recoil")
+	TEST_ASSERT(within_epsilon(tesh.injury_load(INJURY_CATEGORY_PHYSICAL), half.injury_load(INJURY_CATEGORY_PHYSICAL)), "the Teshari and the half-size human take the same recoil injury")

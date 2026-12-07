@@ -19,9 +19,7 @@
 /datum/reagent/ethanol/bookwyrm/affect_ingest(mob/living/carbon/M, alien, removed)
 	var/threshold = species_mult(M)
 
-	var/effective_dose = dose
-	if(issmall(M))
-		effective_dose *= 2
+	var/effective_dose = felt_dose()
 
 	if(effective_dose < 1 * threshold)
 		if(effective_dose == metabolism * 2 || prob(5))

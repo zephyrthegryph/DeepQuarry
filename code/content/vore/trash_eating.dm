@@ -30,8 +30,8 @@
 	if(!..())
 		return FALSE
 	var/mob/living/silicon/pai/pocketpal = pai
-	if(pocketpal && (!pocketpal.vore_prefs.devourable))
-		to_chat(user, span_warning("\The [pocketpal] doesn't allow you to eat it."))
+	if(pocketpal && !pref_allowed(pocketpal, user, PREF_DEVOUR, PREF_ROLE_PREY))
+		to_chat(user, span_warning(PREF_REFUSAL))
 		return FALSE
 	return TRUE
 
@@ -133,8 +133,11 @@
 /obj/item/capture_crystal/on_trash_eaten(mob/living/user)
 	if(!..())
 		return FALSE
-	if(!bound_mob || !bound_mob.vore_prefs.devourable)
-		to_chat(user, span_warning("That doesn't seem like a good idea. (\The [bound_mob]'s prefs don't allow it.)"))
+	if(!bound_mob)
+		to_chat(user, span_warning("That doesn't seem like a good idea."))
+		return FALSE
+	if(!pref_allowed(bound_mob, user, PREF_DEVOUR, PREF_ROLE_PREY))
+		to_chat(user, span_warning(PREF_REFUSAL))
 		return FALSE
 	return TRUE
 

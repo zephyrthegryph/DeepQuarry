@@ -188,22 +188,22 @@
 	if(user_to_pred > 1 || user_to_prey > 1)
 		return FALSE
 
-	// Consent as requirements (vore_consent.dm): the first failing clause gives the reason.
-	var/refusal = vore_consent_refusal(VORE_CONSENT_DEVOUR, pred, prey)
+	// Consent: the prey's preferences and state (vore_consent.dm), then both characters' AFK settings.
+	var/refusal = vore_consent_refusal(PREF_DEVOUR, pred, prey)
 	if(refusal)
-		if(!prey.vore_prefs.devourable)
+		if(refusal == PREF_REFUSAL)
 			to_chat(user, span_vnotice(refusal))
 			log_and_message_admins("attempted to devour [key_name_admin(prey)] against their prefs ([prey ? ADMIN_JMP(prey) : "null"])", user)
 		else
 			to_chat(user, span_vwarning(refusal))
 		return FALSE
-	if(!pred.vore_prefs.can_be_afk_pred && (!pred.client || STATE_GET(pred, connection, away_from_keyboard)))
+	if(!pref_allowed(pred, prey, PREF_AFK_PRED, PREF_ROLE_PRED))
 		if(user == pred)
 			to_chat(user, span_vwarning("You aren't set as being able to pred while AFK"))
 			return FALSE
 		to_chat(user, span_vnotice("The predator prefers not to be fed while AFK"))
 		return FALSE
-	if(!prey.is_dead() && !prey.vore_prefs.can_be_afk_prey && (!prey.client || STATE_GET(prey, connection, away_from_keyboard)))
+	if(!pref_allowed(prey, pred, PREF_AFK_PREY, PREF_ROLE_PREY))
 		if(user == prey)
 			to_chat(user, span_vwarning("You aren't set as being able to prey while AFK"))
 			return FALSE

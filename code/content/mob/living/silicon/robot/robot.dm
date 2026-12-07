@@ -1103,7 +1103,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 		if(I_HELP)
 			if(grabbable)
 				attempt_to_scoop(H)
-			else if(client && !client.prefs.read_preference(/datum/preference/toggle/human/borg_petting)) // migrated pref
+			else if(client && !pref_allowed(src, H, PREF_BORG_PETTING))
 				act_message(H, src, others = span_notice("%U% reaches out for %T%, but quickly refrains from petting."))
 			else
 				act_message(H, src, others = span_notice("%U% pets %T%."))
@@ -1127,13 +1127,13 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 			grab_vore_interact(H)
 
 /mob/living/silicon/robot/proc/grab_vore_interact(mob/living/carbon/human/H)
-	if(is_vore_predator(H) && H.vore_prefs.devourable && src.vore_prefs.feeding && src.vore_prefs.devourable)
+	if(is_vore_predator(H) && pref_allowed(H, src, PREF_DEVOUR) && pref_allowed(src, H, PREF_FEED) && pref_allowed(src, H, PREF_DEVOUR, PREF_ROLE_PREY))
 		open_request(src, /datum/prompt/choice, PROC_REF(grab_vore_chosen), answerer = H, ask_flags = ASK_NEAR_SUBJECT | ASK_CAPABLE, title = "Feed or Eat", question = "Do you wish to eat [src] or feed yourself to them?", choices = list("Nevermind!", "Eat", "Feed"), buttons = TRUE, timeout = 0)
 		return
-	if(is_vore_predator(H) && src.vore_prefs.devourable)
+	if(is_vore_predator(H) && pref_allowed(src, H, PREF_DEVOUR, PREF_ROLE_PREY))
 		open_request(src, /datum/prompt/choice, PROC_REF(grab_vore_chosen), answerer = H, ask_flags = ASK_NEAR_SUBJECT | ASK_CAPABLE, title = "Eat?", question = "Do you wish to eat [src]?", choices = list("Nevermind!", "Eat"), buttons = TRUE, timeout = 0)
 		return
-	if(H.vore_prefs.devourable && src.vore_prefs.feeding)
+	if(pref_allowed(H, src, PREF_DEVOUR) && pref_allowed(src, H, PREF_FEED))
 		open_request(src, /datum/prompt/choice, PROC_REF(grab_vore_chosen), answerer = H, ask_flags = ASK_NEAR_SUBJECT | ASK_CAPABLE, title = "Feed?", question = "Do you wish to feed yourself to [src]?", choices = list("Nevermind!", "Feed"), buttons = TRUE, timeout = 0)
 
 /mob/living/silicon/robot/proc/grab_vore_chosen(datum/act/request/A)
@@ -1142,10 +1142,10 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 	var/mob/living/carbon/human/H = A.request.answerer
 	switch(A.answer.value)
 		if("Eat")
-			if(is_vore_predator(H) && vore_prefs.devourable)
+			if(is_vore_predator(H) && pref_allowed(src, H, PREF_DEVOUR, PREF_ROLE_PREY))
 				feed_grabbed_to_self(H, src)
 		if("Feed")
-			if(H.vore_prefs.devourable && vore_prefs.feeding)
+			if(pref_allowed(H, src, PREF_DEVOUR) && pref_allowed(src, H, PREF_FEED))
 				H.feed_self_to_grabbed(H, src)
 
 //Robots take half damage from basic attacks.

@@ -60,8 +60,9 @@
 	// through the patient's actual blood volume.
 	if(species && vessel)
 		var/blood_now = vessel.get_reagent_amount(REAGENT_ID_BLOOD)
-		if(species.blood_volume > 0 && blood_now < species.blood_volume)
-			var/lost = (species.blood_volume - blood_now) / species.blood_volume
+		var/blood_max = blood_capacity()
+		if(blood_max > 0 && blood_now < blood_max)
+			var/lost = (blood_max - blood_now) / blood_max
 			baseline += round(lost * 80)  // up to +80 bpm at full exsanguination
 	baseline += src.heart_rate
 	baseline += _jitter(3)
@@ -78,8 +79,9 @@
 	var/sys = 120
 	var/dia = 80
 	var/blood_vol = vessel?.get_reagent_amount(REAGENT_ID_BLOOD)
-	if(blood_vol != null && species)
-		var/ratio = blood_vol / species.blood_volume
+	var/blood_max = blood_capacity()
+	if(blood_vol != null && blood_max)
+		var/ratio = blood_vol / blood_max
 		// Shock as blood volume drops.
 		if(ratio < 0.60)        { sys -= 50; dia -= 30 }
 		else if(ratio < 0.75)   { sys -= 30; dia -= 18 }

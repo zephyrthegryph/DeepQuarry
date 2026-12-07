@@ -52,6 +52,9 @@
 	/// A list of traits to apply while the reagent is being metabolized.
 	var/list/metabolized_traits
 
+	/// This cycle's body dose factor (body_dose_factor(): blood capacity), set by on_mob_life() for the length of the cycle: what scales the effect of the dose.
+	var/tmp/dose_factor = 1
+
 	/// This cycle's base overdose injury, set by on_mob_life() around its overdose() call (Rust worked it out with the cycle).
 	var/tmp/overdose_injury
 
@@ -210,17 +213,21 @@
 	// P2-S13: the species gate is data (`species_immunity`), applied once here
 	// instead of re-decided inside every affect_* proc.
 	var/route_class = active_metab.metabolism_class
+	// The one body dose: a body with less blood capacity feels more of the same units, one with more less. It scales the effect (`felt` is what the
+	// affect_* procs receive and `felt_dose()` their thresholds); the units leaving the holder, the overdose and the injuries by species stay true.
+	dose_factor = body_dose_factor(M)
+	var/felt = removed * dose_factor
 	if(effective_dose(M, removed, route_class) > 0)
 		switch(route_class)
 			if(CHEM_BLOOD)
-				affect_blood(M, alien, removed)
+				affect_blood(M, alien, felt)
 			if(CHEM_INGEST)
 				if(istype(src, /datum/reagent/toxin) && has_trait(M, INGESTED_TOXIN_IMMUNE))
 					remove_self(removed)
 					return
-				affect_ingest(M, alien, removed * ingest_abs_mult)
+				affect_ingest(M, alien, felt * ingest_abs_mult)
 			if(CHEM_TOUCH)
-				affect_touch(M, alien, removed)
+				affect_touch(M, alien, felt)
 	switch(route_class)
 		if(CHEM_BLOOD)
 			apply_species_injuries(M, species_injuries_blood, removed)
@@ -235,8 +242,26 @@
 		overdose_injury = taken[CHEM_TAKEN_OVERDOSE_INJURY]
 		overdose(M, alien, removed)
 		overdose_injury = null
+	dose_factor = 1
 	remove_self(removed)
 	return
+
+/// The multiplier a body puts on the effect of every reagent dose: the reference blood (CHEM_REFERENCE_BLOOD, a human at scale 1) over the
+/// body's blood capacity (blood_capacity(): species and scale), clamped to CHEM_DOSE_FACTOR_MIN..CHEM_DOSE_FACTOR_MAX. Capacity, never the blood
+/// the body has now, so bleeding does not strengthen medicine. A carbon with no blood capacity (a species without blood, a carbon that is not
+/// a human) is dosed x1.
+/datum/reagent/proc/body_dose_factor(mob/living/owner)
+	if(!ishuman(owner))
+		return 1
+	var/mob/living/carbon/human/H = owner
+	var/capacity = H.blood_capacity()
+	if(!capacity)
+		return 1
+	return clamp(CHEM_REFERENCE_BLOOD / capacity, CHEM_DOSE_FACTOR_MIN, CHEM_DOSE_FACTOR_MAX)
+
+/// The cumulative dose as this body feels it, for a reagent's dose thresholds (the dose itself stays the true amount taken).
+/datum/reagent/proc/felt_dose()
+	return dose * dose_factor
 
 /// Whether this reagent does anything in `M` this cycle: a corpse only for what affects the dead (or a body kept pumping), a synthetic
 /// only for what affects robots and when its chemistry runs.
@@ -281,11 +306,11 @@
 	return description
 
 /datum/reagent/proc/affect_ingest(mob/living/carbon/M, alien, removed)
-	M.bloodstr.add_reagent(id, removed)
+	M.bloodstr.add_reagent(id, removed / dose_factor) // the units, not the felt amount
 	return
 
 /datum/reagent/proc/affect_touch(mob/living/carbon/M, alien, removed)
-	M.bloodstr.add_reagent(id, removed * dermal_absorption)
+	M.bloodstr.add_reagent(id, removed / dose_factor * dermal_absorption)
 	return
 
 /datum/reagent/proc/overdose(mob/living/carbon/M, alien, removed) // Overdose effect.

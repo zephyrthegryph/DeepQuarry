@@ -299,7 +299,7 @@
 			if(nutrition_of(T) < 100)//Did they somehow not get drained below 100 nutrition_of(src) yet? If not, go back to stage 3 and repeat until they get drained.
 				stage = 3 //Otherwise, advance to stage 50 (Lethal draining.)
 		if(50)
-			if(!T.vore_prefs.digestable)
+			if(!pref_allowed(T, src, PREF_DIGEST))
 				to_chat(src, span_danger("You feel invigorated as you completely drain [T] and begin to move onto draining them lethally before realizing they are too strong for you to do so!"))
 				to_chat(T, span_danger("You feel completely drained as [src] finishes draining you and begins to move onto draining you lethally, but you are too strong for them to do so!"))
 				set_nutrition((nutrition_of(src) + nutrition_of(T)))
@@ -853,7 +853,7 @@ MSG_DEF_SELF(human/cocoon_state, span_warning("You can't do that in your current
 			for(var/mob/living/L in contents_of(T))
 				if(L == src) //no eating yourself. 1984.
 					continue
-				if(L.vore_prefs.devourable && L.vore_prefs.can_be_drop_prey)
+				if(pref_allowed(L, src, PREF_DEVOUR, PREF_ROLE_PREY) && pref_allowed(L, src, PREF_SPONT_PREY, PREF_ROLE_PREY))
 					targets += L
 	return targets
 
@@ -929,7 +929,7 @@ MSG_DEF_SELF(human/cocoon_state, span_warning("You can't do that in your current
 			for(var/mob/living/L in range(5, src))
 				if(L == src) //no eating yourself. 1984.
 					continue
-				if(L.vore_prefs.devourable && L.vore_prefs.throw_vore && (L.vore_prefs.can_be_drop_pred || L.vore_prefs.can_be_drop_prey))
+				if(pref_allowed(L, src, PREF_DEVOUR) && pref_allowed(L, src, PREF_THROW_VORE) && (pref_allowed(L, src, PREF_SPONT_PRED, PREF_ROLE_PRED) || pref_allowed(L, src, PREF_SPONT_PREY, PREF_ROLE_PREY)))
 					targets += L
 			if(!(targets.len))
 				to_chat(src, span_notice("No eligible targets found."))
@@ -1139,7 +1139,7 @@ CAPABILITIES(/obj/item/projectile/bullet/BFGtaser/tongue)
 				continue
 			if(L == src) //no eating yourself. 1984.
 				continue
-			if(L.vore_prefs.devourable && L.vore_prefs.throw_vore && (L.vore_prefs.can_be_drop_pred || L.vore_prefs.can_be_drop_prey))
+			if(pref_allowed(L, src, PREF_DEVOUR) && pref_allowed(L, src, PREF_THROW_VORE) && (pref_allowed(L, src, PREF_SPONT_PRED, PREF_ROLE_PRED) || pref_allowed(L, src, PREF_SPONT_PREY, PREF_ROLE_PREY)))
 				targets += L
 
 		if(!(targets.len))
@@ -1298,9 +1298,9 @@ CAPABILITIES(/obj/item/projectile/bullet/BFGtaser/tongue)
 			continue
 		if(L == src) //no getting high off your own supply, get a nif or something, nerd.
 			continue
-		if(!L.vore_prefs.resizable && (STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_MACROCILLIN || STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_MICROCILLIN || STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_NORMALCILLIN)) // If you're using a size reagent, ignore those with pref conflicts.
+		if(!pref_allowed(L, src, PREF_RESIZE) && (STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_MACROCILLIN || STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_MICROCILLIN || STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_NORMALCILLIN)) // If you're using a size reagent, ignore those with pref conflicts.
 			continue
-		if(!L.vore_prefs.allow_spontaneous_tf && (STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_ANDROROVIR || STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_GYNOROVIR || STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_ANDROGYNOROVIR)) // If you're using a TF reagent, ignore those with pref conflicts.
+		if(!pref_allowed(L, src, PREF_TRANSFORM) && (STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_ANDROROVIR || STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_GYNOROVIR || STATE_GET(src, trait_injection, trait_injection_selected) == REAGENT_ID_ANDROGYNOROVIR)) // If you're using a TF reagent, ignore those with pref conflicts.
 			continue
 		targets += L
 	return targets
@@ -1557,7 +1557,7 @@ MSG_DEF_SELF(injection/means, "Somehow, you forgot your means of injecting. (Sel
 			continue
 		if(potentialtarget == pred)
 			continue
-		if(potentialtarget.vore_prefs.devourable)
+		if(pref_allowed(potentialtarget, src, PREF_DEVOUR, PREF_ROLE_PREY))
 			targets += potentialtarget
 	if(!(targets.len))
 		to_chat(src, span_notice("No eligible targets found."))

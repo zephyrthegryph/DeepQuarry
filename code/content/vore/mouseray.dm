@@ -89,7 +89,7 @@ CAPABILITIES(/obj/item/gun/energy/mouseray)
 	if(istype(M,/mob/living/carbon) && !M.mind)
 		return
 	if(target != firer)	//If you shot yourself, you probably want to be TFed so don't bother with prefs.
-		if(!M.vore_prefs.allow_spontaneous_tf && !tf_admin_pref_override)
+		if(!pref_allowed(M, firer, PREF_TRANSFORM) && !tf_admin_pref_override)
 			return
 	M.drop_both_hands()
 	if(M.tf_mob_holder && M.tf_mob_holder.loc == M)
@@ -156,7 +156,7 @@ CAPABILITIES(/obj/item/gun/energy/mouseray)
 	if(!istype(M))
 		return
 	if(target != firer)	//If you shot yourself, you probably want to be TFed so don't bother with prefs.
-		if(!M.vore_prefs.allow_spontaneous_tf && !tf_admin_pref_override)
+		if(!pref_allowed(M, firer, PREF_TRANSFORM) && !tf_admin_pref_override)
 			firer.visible_message(span_warning("\The [src] buzzes impolitely."))
 			return
 	if(M.tf_mob_holder)

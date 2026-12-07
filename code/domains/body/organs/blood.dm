@@ -2,7 +2,7 @@
 /****************************************************
 				BLOOD SYSTEM
 ****************************************************/
-//Blood levels. These are percentages based on the species blood_volume var.
+//Blood levels. These are percentages of the body's blood capacity (blood_capacity(): the species blood_volume at the character's scale).
 //Retained for archival/reference purposes - KK
 /*
 BLOOD_VOLUME_SAFE =    85
@@ -12,6 +12,41 @@ BLOOD_VOLUME_SURVIVE = 40
 */
 
 /mob/living/carbon/human/var/datum/reagents/vessel // Container for blood and BLOOD ONLY. Do not transfer other chems here.
+
+/**
+ * How much blood this body holds when full: the species' base volume (`species.blood_volume`, which already carries the species' body
+ * class: a Teshari is 400, an Unathi 840) times the character's scale (`size_multiplier`, never get_effective_size(), which would count the
+ * class twice). 0 for a species without blood. The one source for every reader on a living body (thresholds, fractions, refills, scanners,
+ * the chemical dose); the vessel's maximum_volume follows it (rescale_vessel()). An admin's negative "upside down" scale is the same size.
+ */
+/mob/living/carbon/human/proc/blood_capacity()
+	if(!species || (species.flags & NO_BLOOD))
+		return 0
+	return (species.blood_volume || 0) * abs(size_multiplier)
+
+/// A scale change is a blood capacity change: the vessel is rescaled with it (rescale_vessel()), so the body keeps the share of blood it had.
+/mob/living/carbon/human/set_size_multiplier(value)
+	var/old_capacity = blood_capacity()
+	. = ..()
+	if(.)
+		rescale_vessel(old_capacity)
+
+/**
+ * The vessel follows the blood capacity from `old_capacity` to blood_capacity(): its maximum_volume becomes the new capacity and every
+ * reagent in it (the blood and anything else carried) is multiplied by new / old, so a body at 80% of its blood stays at 80%.
+ */
+/mob/living/carbon/human/proc/rescale_vessel(old_capacity)
+	var/new_capacity = blood_capacity()
+	if(!vessel || !old_capacity || !new_capacity || old_capacity == new_capacity)
+		return
+	var/ratio = new_capacity / old_capacity
+	var/blood_before = vessel.get_reagent_amount(REAGENT_ID_BLOOD)
+	vessel.maximum_volume = new_capacity
+	for(var/datum/reagent/R as anything in vessel.reagent_list)
+		R.set_volume(R.volume * ratio)
+	vessel.update_total()
+	if(ckey)
+		log_game("BLOOD: [key_name(src)] rescaled to scale [size_multiplier]: blood capacity [old_capacity] -> [new_capacity], blood [blood_before] -> [vessel.get_reagent_amount(REAGENT_ID_BLOOD)]")
 
 
 /***Initializes blood vessels
@@ -27,16 +62,17 @@ BLOOD_VOLUME_SURVIVE = 40
 	if(species.flags & NO_BLOOD)
 		return
 
-	rel_set(src, nameof(vessel), new/datum/reagents(species.blood_volume))
+	var/capacity = blood_capacity()
+	rel_set(src, nameof(vessel), new/datum/reagents(capacity))
 	rel_set(vessel, nameof(vessel.my_atom), src)
 
 	if(!should_have_organ(O_HEART)) //We want the var for safety but we can do without the actual blood.
 		return
 
 	if(!amt)
-		vessel.add_reagent(REAGENT_ID_BLOOD,species.blood_volume)
+		vessel.add_reagent(REAGENT_ID_BLOOD,capacity)
 	else
-		vessel.add_reagent(REAGENT_ID_BLOOD, clamp(amt, 1, species.blood_volume))
+		vessel.add_reagent(REAGENT_ID_BLOOD, clamp(amt, 1, capacity))
 
 
 //Resets blood data
@@ -157,8 +193,14 @@ BLOOD_VOLUME_SURVIVE = 40
 		force_contagion(D)
 	var/list/chems = list()
 	chems = params2list(injected.data["trace_chem"])
+	// The share of the donor's chemicals per unit of blood, read against the receiving body's blood capacity; a body without one (a brain,
+	// a carbon that is not a human) takes no trace chemicals.
+	var/mob/living/carbon/human/receiver = ishuman(src) ? src : null
+	var/capacity = receiver?.blood_capacity()
 	for(var/C in chems)
-		src.reagents.add_reagent(C, (text2num(chems[C]) / species.blood_volume) * amount)//adds trace chemicals to owner's blood
+		if(!capacity)
+			break
+		src.reagents.add_reagent(C, (text2num(chems[C]) / capacity) * amount)//adds trace chemicals to owner's blood
 	reagents.update_total()
 
 //Transfers blood from reagents to vessel, respecting blood types compatability.
@@ -180,10 +222,11 @@ BLOOD_VOLUME_SURVIVE = 40
 		if(!vessel)
 			log_runtime("Failed to re-initialize blood datums on [src]!")
 			return
-		if(vessel.total_volume < species.blood_volume)
-			vessel.add_reagent(REAGENT_ID_BLOOD, species.blood_volume - vessel.total_volume)
-		else if(vessel.total_volume > species.blood_volume)
-			vessel.maximum_volume = species.blood_volume
+		var/capacity = blood_capacity()
+		if(vessel.total_volume < capacity)
+			vessel.add_reagent(REAGENT_ID_BLOOD, capacity - vessel.total_volume)
+		else if(vessel.total_volume > capacity)
+			vessel.maximum_volume = capacity
 		fixblood()
 		our = get_blood(vessel)
 		if(!our)

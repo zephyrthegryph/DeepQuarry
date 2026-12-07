@@ -367,8 +367,9 @@ CAPABILITIES(/obj/machinery/sleeper)
 			occupantData["hasBlood"] = 1
 			var/blood_volume = round(occupant.vessel.get_reagent_amount(REAGENT_ID_BLOOD))
 			occupantData["bloodLevel"] = blood_volume
-			occupantData["bloodMax"] = occupant.species.blood_volume
-			occupantData["bloodPercent"] = round(100*(blood_volume/occupant.species.blood_volume), 0.01) //copy pasta ends here
+			var/blood_max = occupant.blood_capacity()
+			occupantData["bloodMax"] = blood_max
+			occupantData["bloodPercent"] = blood_max ? round(100*(blood_volume/blood_max), 0.01) : 0 //copy pasta ends here
 
 
 	data["occupant"] = occupant ? occupantData : null
