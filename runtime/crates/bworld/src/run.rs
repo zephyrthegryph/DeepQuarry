@@ -85,6 +85,9 @@ pub struct Runner {
     /// `BVM_PROFILE=1`: the counters at the last system init line; the next one prints the window between them for the systems
     /// named in `BVM_PROFILE_SYSTEMS` (comma-separated, default `Atoms,Static entries`).
     profile_base: Option<rustydream_bvm::Counters>,
+    /// With a port open: world-thread time spent answering the network and running fibers in [`Self::serve`] (not sleeping
+    /// between ticks), for the per-tick cost with N clients (`tests/net_login.rs` `synthetic_clients`).
+    pub serve_busy: Duration,
 }
 
 #[derive(Debug, Default)]
@@ -107,7 +110,7 @@ impl Runner {
         if vm.stackprof.is_some() {
             crate::stackdump::enable_ext();
         }
-        Self { vm, world, queue: BTreeMap::new(), seq: 0, now: 0.0, failures: Vec::new(), fibers_run: 0, slices: 0, main_done: None, sample_every: std::env::var("BWORLD_SAMPLE").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), last_sample: Instant::now(), live_every: std::env::var("BWORLD_LIVE_EVERY").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), live_started: Instant::now(), last_live: Instant::now(), fiber_dumps: std::env::var("BVM_FIBER_DUMP").map(|s| { let mut v: Vec<f32> = s.split(',').filter_map(|t| t.trim().parse().ok()).collect(); v.sort_by(|a, b| b.total_cmp(a)); v }).unwrap_or_default(), profile_base: None }
+        Self { vm, world, queue: BTreeMap::new(), seq: 0, now: 0.0, failures: Vec::new(), fibers_run: 0, slices: 0, main_done: None, sample_every: std::env::var("BWORLD_SAMPLE").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), last_sample: Instant::now(), live_every: std::env::var("BWORLD_LIVE_EVERY").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), live_started: Instant::now(), last_live: Instant::now(), fiber_dumps: std::env::var("BVM_FIBER_DUMP").map(|s| { let mut v: Vec<f32> = s.split(',').filter_map(|t| t.trim().parse().ok()).collect(); v.sort_by(|a, b| b.total_cmp(a)); v }).unwrap_or_default(), profile_base: None, serve_busy: Duration::ZERO }
     }
 
     fn failure(&self, e: &VmError) -> Failure {
@@ -348,6 +351,7 @@ impl Runner {
         };
         let mut ticks = 0;
         while Instant::now() < deadline && !stop(self) {
+            let busy = Instant::now();
             self.poll_net();
             let elapsed = wall0.elapsed().as_secs_f32() * 10.0;
             let due = time0 + lag * (elapsed / lag).floor();
@@ -357,7 +361,9 @@ impl Runner {
                 self.world.begin_tick();
                 ticks += 1;
             }
-            if self.drain(Some(deadline), Some(self.now), false) {
+            let over = self.drain(Some(deadline), Some(self.now), false);
+            self.serve_busy += busy.elapsed();
+            if over {
                 break;
             }
             let next = wall0 + Duration::from_secs_f32((self.now - time0 + lag).max(0.0) / 10.0);

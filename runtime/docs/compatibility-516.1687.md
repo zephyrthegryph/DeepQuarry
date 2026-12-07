@@ -150,7 +150,9 @@ Work list and per-family state: `net-inventory.md`.
       `Topic` (`/client/Topic`) (`net_login.rs`: `output`/`winset` byte-equal to the headless `ui-output` capture, a verb's
       output and a step north observed)
 - [ ] Sounds, stat panels, `browse_rsc`, prompts (`input()`/`alert()` to a client), mouse input, the default `hsrc` Topic dispatch
-- [ ] Map snapshot, per-client view state, map workers
+- [ ] Map snapshot, per-client view state, map workers (not built: needs a capture of a scripted scene and a clean-room
+      ruling on the `0x0007`/`0x0008` notes; `STATUS.md` step 4). Synthetic clients measured without the map: 50 clients,
+      0.26 ms of world thread per client per tick at about 40 inputs each per tick
 
 ## Verification needed before “playable prototype”
 

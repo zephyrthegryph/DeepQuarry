@@ -391,3 +391,108 @@ fn dump_capture() {
         }
     }
 }
+
+/// Synthetic clients (`NET_CLIENTS=1,10,50`, default 1,10): each logs in with the login capture's client bytes, then
+/// runs 200 rounds of a verb (waiting for its `PROBE ping`) and a movement key, all through the protocol crate's
+/// encoders. Prints the world thread's time (network events and fibers, not the sleep between ticks) for the logins,
+/// per tick while the clients play, and the clients' verb round trips. A measurement, not a pass/fail check.
+#[test]
+#[ignore]
+fn synthetic_clients() {
+    use rustydream_protocol::codec::WireEncode;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let counts: Vec<usize> = std::env::var("NET_CLIENTS").unwrap_or_else(|_| "1,10".into()).split(',').filter_map(|s| s.trim().parse().ok()).collect();
+    let cap = Arc::new(capture("official-516.1687-login.json"));
+    let key = session_key(&cap);
+    let last = last_client_sequence(&cap);
+    for n in counts {
+        let mut runner = probe();
+        runner.world.clients.key_policy = Some("BigBadE".into());
+        let mut phase_two = runner.world.phase_two_fields();
+        phase_two.authentication_disabled = true;
+        let ping = (0..runner.world.image.procs.len())
+            .find(|&i| runner.world.proc_label(rustydream_image::ProcId(i as u32)).ends_with("probe_ping"))
+            .unwrap() as u16;
+        let net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two) }).unwrap();
+        let port = net.port;
+        runner.world.net = Some(net);
+        let logged = Arc::new(AtomicUsize::new(0));
+        let done = Arc::new(AtomicUsize::new(0));
+        let go = Arc::new(AtomicBool::new(false));
+        let rounds = 200;
+        let mut threads = Vec::new();
+        for _ in 0..n {
+            let (cap, logged, done, go) = (cap.clone(), logged.clone(), done.clone(), go.clone());
+            threads.push(std::thread::spawn(move || -> Vec<Duration> {
+                let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+                s.set_read_timeout(Some(Duration::from_millis(400))).unwrap();
+                let mut sink = Vec::new();
+                for chunk in cap.chunks.iter().filter(|ch| ch.direction == Direction::ClientToServer) {
+                    s.write_all(&chunk.bytes().unwrap()).unwrap();
+                    read_quiet(&mut s, &mut sink);
+                }
+                logged.fetch_add(1, Ordering::SeqCst);
+                while !go.load(Ordering::SeqCst) {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                s.set_read_timeout(Some(Duration::from_millis(20))).unwrap();
+                let verb = rustydream_protocol::input::VerbInvocation::omitted(ping).encode_to_vec().unwrap();
+                let step = rustydream_protocol::input::MovementCommand { index: 4 }.encode_to_vec().unwrap();
+                let mut seq = last;
+                let mut trips = Vec::new();
+                let mut buf = [0u8; 65536];
+                for round in 0..rounds {
+                    seq = advance_interactive_sequence(seq);
+                    let t = Instant::now();
+                    s.write_all(&encode_encrypted_client_frame(seq, 0x0002, &verb, key).unwrap()).unwrap();
+                    let mut got = Vec::new();
+                    let until = Instant::now() + Duration::from_secs(10);
+                    'wait: while Instant::now() < until {
+                        if let Ok(k) = s.read(&mut buf) {
+                            got.extend_from_slice(&buf[..k]);
+                            if server_frames(&got, key).iter().any(|(k, p)| *k == 0x0027 && p.starts_with(b"PROBE ping")) {
+                                break 'wait;
+                            }
+                        }
+                    }
+                    trips.push(t.elapsed());
+                    seq = advance_interactive_sequence(seq);
+                    let dir = if round % 2 == 0 { step.clone() } else { rustydream_protocol::input::MovementCommand { index: 8 }.encode_to_vec().unwrap() };
+                    s.write_all(&encode_encrypted_client_frame(seq, 0x0002, &dir, key).unwrap()).unwrap();
+                }
+                done.fetch_add(1, Ordering::SeqCst);
+                trips
+            }));
+        }
+        let t0 = Instant::now();
+        let l2 = logged.clone();
+        runner.serve(Instant::now() + Duration::from_secs(120), |_| l2.load(Ordering::SeqCst) == n);
+        let login_wall = t0.elapsed();
+        let login_busy = runner.serve_busy;
+        go.store(true, Ordering::SeqCst);
+        let d2 = done.clone();
+        let t1 = Instant::now();
+        let ticks = runner.serve(Instant::now() + Duration::from_secs(120), |_| d2.load(Ordering::SeqCst) == n);
+        let play_wall = t1.elapsed();
+        let play_busy = runner.serve_busy - login_busy;
+        let mut trips: Vec<Duration> = threads.into_iter().flat_map(|t| t.join().unwrap()).collect();
+        trips.sort();
+        let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+        eprintln!(
+            "clients {n}: logins: world thread {:.2} ms total ({:.3} ms per client), wall {:.0} ms | play: {ticks} ticks in {:.0} ms, world thread {:.2} ms per tick, {:.4} ms per client per tick, {:.1} us per input | verb round trip p50 {:.1} ms p95 {:.1} ms max {:.1} ms ({} trips) | failures {} | gaps {}",
+            ms(login_busy),
+            ms(login_busy) / n as f64,
+            ms(login_wall),
+            ms(play_wall),
+            ms(play_busy) / ticks.max(1) as f64,
+            ms(play_busy) / ticks.max(1) as f64 / n as f64,
+            ms(play_busy) * 1000.0 / (n * rounds * 2) as f64,
+            ms(trips[trips.len() / 2]),
+            ms(trips[trips.len() * 95 / 100]),
+            ms(*trips.last().unwrap()),
+            trips.len(),
+            runner.failures.len(),
+            runner.world.gaps.len(),
+        );
+    }
+}
