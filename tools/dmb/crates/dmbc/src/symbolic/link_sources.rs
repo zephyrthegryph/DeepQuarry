@@ -111,7 +111,7 @@ impl ContributorSource for InitializerLinkSource {
 fn detail_or_verify() -> bool {
     std::env::var_os("DMB_TIMINGS_DETAIL").is_some_and(|value| value == "1") || verify_enabled()
 }
-fn verify_enabled() -> bool {
+pub(super) fn verify_enabled() -> bool {
     std::env::var_os("DMB_LINK_VERIFY").is_some_and(|value| value == "1")
 }
 
@@ -238,7 +238,7 @@ pub(super) fn link_tables(
                 crate::daemon_eprintln!("native link: full build ({reason})")
             }
             (path, Some(delta)) => crate::daemon_eprintln!(
-                "native link: {} (contributors {} clean, {} dirty, {} removed; keys {} added, {} removed, {} moved, {} content changed{})",
+                "native link: {} (contributors {} clean, {} dirty{}, {} removed; keys {} added, {} removed, {} moved{}, {} content changed{})",
                 match path {
                     dm_link::LinkPath::Delta => "delta".to_string(),
                     dm_link::LinkPath::Rebuild(reason) => format!("rebuild: {reason}"),
@@ -246,10 +246,12 @@ pub(super) fn link_tables(
                 },
                 delta.clean,
                 delta.dirty.len(),
+                dirty_by_kind(&delta.dirty),
                 delta.removed_contributors.len(),
                 delta.added.len(),
                 delta.removed.len(),
                 delta.moved.len(),
+                moved_by_table(&delta.moved),
                 delta.content_changed.len(),
                 if delta.same_bindings() { "; previous bindings kept" } else { "" },
             ),
@@ -276,4 +278,43 @@ pub(super) fn link_tables(
         }
     }
     Ok(tables)
+}
+
+/// ` [Type 12, Variable 3]`: how many moved keys each table holds, for the summary line (empty when none moved).
+fn moved_by_table(moved: &[(dm_link::Key, u32, u32)]) -> String {
+    if moved.is_empty() {
+        return String::new();
+    }
+    let mut counts: Vec<(dm_link::Table, usize)> = Vec::new();
+    for (key, _, _) in moved {
+        match counts.iter_mut().find(|(table, _)| *table == key.table()) {
+            Some((_, count)) => *count += 1,
+            None => counts.push((key.table(), 1)),
+        }
+    }
+    let parts: Vec<String> = counts.iter().map(|(table, count)| format!("{table:?} {count}")).collect();
+    format!(" [{}]", parts.join(", "))
+}
+
+/// ` [Initializer 1245, base 1]`: the dirty contributors by kind (the key's variant, or the base inventory), for the summary line.
+fn dirty_by_kind(dirty: &[dm_link::session::ContributorId]) -> String {
+    if dirty.is_empty() {
+        return String::new();
+    }
+    let mut counts: Vec<(String, usize)> = Vec::new();
+    for id in dirty {
+        let kind = match id {
+            dm_link::session::ContributorId::Base(_) => "base".to_string(),
+            dm_link::session::ContributorId::Keyed(key) => {
+                let text = format!("{key:?}");
+                text.split(['(', ' ', '{']).next().unwrap_or_default().to_string()
+            }
+        };
+        match counts.iter_mut().find(|(name, _)| *name == kind) {
+            Some((_, count)) => *count += 1,
+            None => counts.push((kind, 1)),
+        }
+    }
+    let parts: Vec<String> = counts.iter().map(|(kind, count)| format!("{kind} {count}")).collect();
+    format!(" [{}]", parts.join(", "))
 }

@@ -1744,7 +1744,13 @@ Results of section 6 (lane `tools/dmb-incremental-core-8`):
    `Arc`, so an unchanged unit reaches the link with the same artifact pointer. Its debug origins are bound per request, so a
    contributor is clean when the artifact pointer is equal **and** its `FrozenDebugOrigins` paths are equal
    (`UnitLinkSource::same_as`); a path compare is O(origins of that unit).
-2. Checked in E (it is E's assumption).
+2. **False today.** Composition interns strings the link never numbers: `frame_contribution::emit` (`record_string`: local
+   and argument names, proc path, display name, category text, and the `StringRequest`s of a frame), `helper_metadata::emit`
+   (helper local names), `class_projection` (class path, display and letter strings) and `class_projection/headers.rs` (header
+   leaves and values) all call `StringIndex::intern`, which reuses an equal link string or appends a row after the link's
+   strings in emission order. So a unit's output strings are not all in its contributor rows, and a removed unit's
+   composition strings stay until a full composition. E1 must move these into the contributors (the design's "fix there,
+   not with a second table"): each frame's and class's strings become `Key::String` rows of the contributor that emits them.
 3. Holds. Composition needs contiguity only: `plan.canonicalize()` sorts by index, and argument-source references take their own
    order. Nothing else reads "a table that lost a key renumbers".
 4. Callers of `assignments()`: composition's assignment walk and `renumber_engine_classes` (hot: both now walk
@@ -1777,3 +1783,82 @@ Changes to the design text, and why:
   key would not follow), the session rebuilds itself by applying every contributor numbered against the previous indexes
   (`LinkSession::rebuild`), which is the same function the full build evaluates; a link error goes to the full build, so the
   error is the cold one. Each decline prints its reason through `dm_profile::detail_note`.
+
+### 8. D2: carried images (lane 8)
+
+- **No `users` reverse index.** An image is carried by its own guard instead (`LatestImage::link_counted`): the request's
+  `LinkDelta` names the bindings it is relative to (`LinkDelta::previous`); when those are the bindings the image was
+  certified against, no slot alias changed, and none of the image's relocation answers is the old index of a moved or removed
+  key (`LinkDelta::invalidates`, a hash set of those indexes built on first use), binding again would give the same answers
+  (the same code, debug origins and slots resolve the same keys; a key that was added cannot be in a previous successful
+  answer), so the image carries to the request's bindings. This is `rebind_units = dirty ∪ users[moved]` evaluated per unit
+  from data the image already holds: no index to keep in step, no memory per key. The answers carry no table, so an equal index
+  in another table rebinds needlessly (a superset, never a miss). The check is free when the delta moved and removed nothing
+  (an appended string, a body edit), and one pass over the image's answers otherwise.
+- A rebuild's delta is relative to the same previous bindings (its numbering starts from the previous indexes), so it carries
+  too; its `slots_changed` compares the new slots with the previous bindings' slots.
+- `DMB_LINK_VERIFY=1` binds every carried image again and prints `native link delta mismatch: a carried image binds
+  differently now`, then `native link image verify: N carried, M mismatches`. `DMB_TIMINGS_DETAIL=1` prints
+  `detail link.images same= carried= bound= moved= removed=`.
+- `DMB_INCREMENTAL_OUTPUT=0` declines every retained-output patch (`cold::incremental_output`), so the general path runs on
+  an edit the patcher would take: the verify runs below and slice F's A/B use it.
+
+### 9. D measured (lane 8; test variant, own-namespace hot daemon, 4 workers, loaded desktop)
+
+Harness: `data/lane8/{run_shapes.sh,shapes.py,stages.py}` in the lane's slot (not committed). One edit of
+`code/content/metrics/metrics_hooks.dm` per request; every state of a run is distinct and salted per run, so no request
+hits a stored output. CPU-s is the daemon process's `TotalProcessorTime` delta per request; link s is the wall between the
+`cold.required_types` and `cold.linked` request marks. Base = the published compiler of origin/master 709d4dcbf76 (no
+`tools/dmb` change since 98f11794661), patches on. D = this lane with `DMB_INCREMENTAL_OUTPUT=0` (every edit on the general
+path). The order of shapes is the harness's: each is a step from the previous state.
+
+| shape | base CPU-s / path / link s | D CPU-s / path / link s | D link delta |
+|---|---|---|---|
+| newtype | 46.1 / full / 6.27 | 46.6 / full / 1.57 | 2 added, 36,556 moved (Type 34,528, Variable 2,028); images 34,747 carried, 97,442 bound |
+| addvar | 34.8 / full / 6.08 | 29.0 / full / 0.93 | 2,028 moved (Variable); 127,336 carried |
+| rmvar | 30.0 / full / 2.68 | 28.1 / full / 0.90 | 2,028 moved (Variable); 127,336 carried |
+| body | 7.1 / patch / - | 16.2 / full / 1.28 | 1 content changed, previous bindings kept; 130,943 same |
+| addstr (body adds a string) | 7.9 / patch / - | 16.0 / full / 1.21 | 1 added; 130,943 carried |
+| dropstr (body drops it) | 6.9 / patch / - | 17.8 / full / 1.11 | 1 removed, 0 moved; 130,943 carried |
+| header | 30.3 / full / 3.23 | 28.5 / full / 0.97 | 4,700 moved (Variable); 117,302 carried |
+| rmproc (proc removal) | 31.8 / full / 3.15 | 30.1 / full / 1.26 | 1 removed, 4,700 moved (Variable) |
+| reparent | 36.6 / full / 3.31 | 35.0 / full / 1.14 | 33,901 moved (Type) |
+| midtype (type added mid class order) | 33.2 / full / 3.21 | 31.0 / full / 1.17 | 1 added, 36,561 moved |
+| dmeadd (`.dme` file added) | 34.9 / full / 2.97 | 33.7 / full / 1.61 | 4 added, 36,557 moved |
+| rmtype (type removal) | 33.3 / full / 4.08 | 29.0 / full / 0.82 | 1 removed, 2,656 moved |
+| dmerm (`.dme` file removed) | 34.4 / full / 2.73 | 31.9 / full / 1.47 | 4 removed, 36,556 moved |
+| revert | 28.6 / full / 2.85 | 28.1 / full / 1.18 | 1 removed, 36,560 moved |
+
+(noop is an output hit in both, 1.8 and 2.9 CPU-s.) The link stage went from 2.7-6.3 s to 0.8-1.6 s. Of what is left on a body
+edit (1.28 s): `link.session.rows` 0.55 (the base contributor's row diff, O(base): slice C), `link.setup` 0.22, contribution
+sources 0.12, initializers 0.09, `current_images` 0.04 (was 0.3-0.8). Every request has 1,246 dirty contributors whose row diff
+is empty: the base inventory (rebuilt per request) and the 1,245 initializer contributors (`FrozenInitializerContribution` is
+built per request); both are slice C. A class-order change moves every later type (Type takes its full order) and the
+Variable table renumbers when a shared record pin moves (`numbering::carry_table`: a pin on a previous row), so those
+edits rebind 5k-97k images; the request CPU-s is unchanged there because the rest of the pipeline is still whole-program.
+
+Proof: `DMB_LINK_VERIFY=1 DMB_INCREMENTAL_OUTPUT=0` over all fifteen shapes: 0 mismatches of tables (383,793-383,799 keys
+compared each request) and 0 mismatches of carried images (34,692-130,943 carried per request).
+On the production dme (`-DCBT`, own daemon): newtype and midtype edits on the general path took the delta (28,174 dirty
+contributors per request there: the base and 28,173 initializers), 0 table and 0 image mismatches.
+
+`dmb-equiv --all --ignore-debug --ignore-order` of the daemon output against a cold `--no-daemon --no-cache` compile of the
+same tree: **EQUIVALENT** on `fluffstation.test.dme` (state `dmerm`, after fourteen general-path edits; its log line `native
+link: delta (contributors 130863 clean, 1246 dirty [base 1, Initializer 1245], 1 removed; keys 0 added, 4 removed, 36556
+moved ...)`) and **EQUIVALENT** on `fluffstation.dme` (state `midtype`; `native link: delta (contributors 116071 clean, 28175
+dirty ..., 0 removed; keys 2 added, 0 removed, 26505 moved [Type 24750, Variable 1755] ...)`).
+
+Tests: `cargo test -p dm-link` 42 passed (the randomized contributor add/remove/change sequences against the full build with
+previous bindings, rollback, the carried-image delta checks). `cargo test -p dmbc --lib`: 1142 passed, 1 failed, the
+pre-existing `intrinsic_initializer_facts::tests::every_mutability_receipt_has_exact_native_src_assignment` (below).
+`cargo check -p dmbc --bin dmbc` clean. No stored layout changed (`variant_spill::VERSION` unchanged: the session is memory
+only, and a restored session starts with a rebuild numbered against its restored bindings).
+
+Baseline of the two lib tests lane 6 saw fail, on clean origin/master 709d4dcbf76 (`cargo test -p dmbc --lib`, 1141 passed,
+2 failed), both pre-existing and unrelated to link:
+- `fs_watch::link_tests::rearming_a_distrusted_root_stops_the_old_watcher`: "exactly one reader thread per root", left 12
+  (3 on another run, passing on a third): the watcher's reader-thread count is process-wide state that parallel tests share.
+  Flaky under the parallel test runner.
+- `intrinsic_initializer_facts::tests::every_mutability_receipt_has_exact_native_src_assignment`: `unwrap()` on `None` at
+  `intrinsic_initializer_facts.rs:94`: the checked-in fixture `control.native.bin` has no proc path starting `mutable_`.
+  Fails every run.

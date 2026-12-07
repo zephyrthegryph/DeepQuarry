@@ -85,6 +85,10 @@ pub struct LinkDelta {
     pub clean: usize,
     /// Why a delta declined to a rebuild, when it did.
     pub declined: Option<String>,
+    /// The bindings this delta is relative to (the session's previous bindings), when it had any.
+    pub previous: Option<BindingTables>,
+    /// The old indexes of moved and removed keys, built on first use (`invalidates`).
+    invalidated: std::sync::OnceLock<FxHashSet<u32>>,
 }
 impl LinkDelta {
     /// No key gained, lost or changed its index, and no slot alias changed: the previous bindings still hold.
@@ -94,6 +98,27 @@ impl LinkDelta {
             && self.removed.is_empty()
             && self.moved.is_empty()
             && !self.slots_changed
+    }
+    /// Whether an image bound against `bindings` can be carried through this delta: `bindings` are the ones this delta
+    /// is relative to, and no slot alias changed (a reference's key depends on the slots).
+    pub fn relative_to(&self, bindings: &BindingTables) -> bool {
+        !self.slots_changed && self.previous.as_ref().is_some_and(|previous| previous.same_owner(bindings))
+    }
+    /// Whether relocation answers bound against the previous bindings may differ under this delta's: one of them is the old
+    /// index of a moved or removed key. Answers do not say which table an index is in, so any table's counts (a
+    /// conservative superset: a false hit only rebinds). A key that was added cannot be in a previous successful answer.
+    pub fn invalidates(&self, answers: &[u32]) -> bool {
+        if self.moved.is_empty() && self.removed.is_empty() {
+            return false;
+        }
+        let invalidated = self.invalidated.get_or_init(|| {
+            self.moved
+                .iter()
+                .map(|(_, old, _)| *old)
+                .chain(self.removed.iter().map(|(_, index)| *index))
+                .collect()
+        });
+        answers.iter().any(|answer| invalidated.contains(answer))
     }
 }
 
@@ -328,6 +353,7 @@ impl LinkSession {
         let mut clock = std::time::Instant::now();
         let mut delta = LinkDelta {
             full: rebuild,
+            previous: self.bindings.clone(),
             ..LinkDelta::default()
         };
         // 1. Classify contributors: clean (same source), dirty (changed or new), removed (absent now).
@@ -454,7 +480,15 @@ impl LinkSession {
                     .collect(),
             );
         }
-        delta.slots_changed = slots_changed;
+        // A rebuild starts from no slots, so its own check reports every alias; what changed is the difference from the
+        // previous bindings' slots.
+        delta.slots_changed = if rebuild {
+            self.bindings
+                .as_ref()
+                .is_none_or(|previous| **previous.slots_owner() != *self.slots_view)
+        } else {
+            slots_changed
+        };
         delta.content_changed = pending.content_changed;
         for (key, index) in &delta.removed {
             debug_assert!(removed_set.contains(key), "{key:?} at {index} left without being removed");

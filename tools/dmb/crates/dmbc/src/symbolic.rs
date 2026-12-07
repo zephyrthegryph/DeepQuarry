@@ -165,12 +165,13 @@ impl CurrentImage {
         tables: &LinkTables,
         features: BytecodeFeatures,
         owner: &Arc<latest_image::LatestImage>,
+        tally: &latest_image::ImageTally,
     ) -> Result<Self, IntegrationError> {
         // A uniquely owned completion has no retained artifact consumer. Keep
         // the ordinary cold path movable rather than retaining its own image
         // and forcing a second full word allocation during output emission.
         let image = if Arc::strong_count(owner) > 1 {
-            owner.link(frozen, origins, tables)?
+            owner.link_counted(frozen, origins, tables, tally)?
         } else {
             tables
                 .link_from(frozen.code(), origins)
