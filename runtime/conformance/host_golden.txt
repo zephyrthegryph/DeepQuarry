@@ -969,6 +969,13 @@ bbbbbbbbbb
 === rng_swapped_values
 9 8 6
 === end
+=== s4_enumerated_kinds
+image +0
+matrix +3
+mutable +0
+in held 9 of 9
+typed image loop misses them
+=== end
 === savefile_cd_dir
 / 0
 1

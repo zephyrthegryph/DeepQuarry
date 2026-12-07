@@ -462,10 +462,24 @@ impl Host for World {
         let obj = self.create_object(ty);
         // The defaults are in place already (`create_object`); writing them would also register a default `tag`. Opacity and
         // luminosity need no sight update: the object is not placed yet.
-        if let Some(slot) = self.var_slot(ty, self.names.builtin.tag) {
-            let tag = self.obj(obj).slot(slot).cloned().unwrap_or(Value::Null);
-            if !tag.is_null() {
-                self.register_tag(obj, &tag);
+        let i = ty.index();
+        if self.default_tag.len() <= i {
+            self.default_tag.resize(i + 1, None);
+        }
+        let tagged = match self.default_tag[i] {
+            Some(b) => b,
+            None => {
+                let b = self.var_slot(ty, self.names.builtin.tag).is_some_and(|slot| self.obj(obj).slot(slot).is_some_and(|t| !t.is_null()));
+                self.default_tag[i] = Some(b);
+                b
+            }
+        };
+        if tagged {
+            if let Some(slot) = self.var_slot(ty, self.names.builtin.tag) {
+                let tag = self.obj(obj).slot(slot).cloned().unwrap_or(Value::Null);
+                if !tag.is_null() {
+                    self.register_tag(obj, &tag);
+                }
             }
         }
         Ok(obj)
@@ -519,7 +533,7 @@ impl Host for World {
         if !o.deleted {
             self.release_places(obj);
         }
-        if let Some(key) = self.appearance_of.remove(&obj) {
+        if let Some(key) = if self.appearance_of.is_empty() { None } else { self.appearance_of.remove(&obj) } {
             if self.appearances.get(&key) == Some(&obj) {
                 self.appearances.remove(&key);
             }

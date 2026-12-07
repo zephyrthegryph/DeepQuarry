@@ -114,6 +114,10 @@ impl Vm {
 
     /// The regex state of `o` goes (the object is freed or deleted): what its vars held is let go.
     pub(crate) fn drop_regex<H: Host>(&mut self, host: &mut H, o: ObjId) {
+        // Most objects freed are no regex: no hash lookup when there is none at all.
+        if self.regexes.is_empty() {
+            return;
+        }
         if let Some(r) = self.regexes.remove(&o) {
             let rc = &mut host.lists().rc;
             for v in [&r.text, &r.index, &r.next, &r.matched, &r.group] {
