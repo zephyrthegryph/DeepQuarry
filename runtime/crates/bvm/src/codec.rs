@@ -377,7 +377,7 @@ impl Vm {
         }
     }
 
-    pub(crate) fn params2list<H: Host>(&mut self, host: &mut H, t: &[u8]) -> Value {
+    pub fn params2list<H: Host>(&mut self, host: &mut H, t: &[u8]) -> Value {
         let mut l = DmList::default();
         for part in t.split(|&b| b == b'&' || b == b';') {
             if part.is_empty() {

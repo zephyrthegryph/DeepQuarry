@@ -171,6 +171,7 @@ fn minimal() -> Dmb {
             icon_dimensions_format: [32, 32, 0],
         },
         resources: vec![ResourceRef { id: 23, kind: 6 }],
+        class_order: ClassOrder::default(),
     }
 }
 
