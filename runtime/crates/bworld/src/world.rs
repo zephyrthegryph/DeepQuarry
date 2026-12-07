@@ -114,6 +114,8 @@ pub struct World {
     pub(crate) icon_sheets: std::collections::HashMap<usize, Arc<rustydream_resources::icon::IconImage>>,
     /// The program's `.rsc`, where resource bytes live; set by the boot from the input path.
     pub rsc_path: Option<std::path::PathBuf>,
+    /// Sight: the per-cell opacity/luminosity cache and the kernel's reusable grids (`sight.rs`).
+    pub sight: crate::sight::SightCache,
     pub(crate) rsc: Option<crate::files::RscIndex>,
 }
 
@@ -201,6 +203,7 @@ impl World {
             icon_cache: Default::default(),
             icon_sheets: Default::default(),
             rsc_path: None,
+            sight: Default::default(),
             rsc: None,
             image,
         }
@@ -308,7 +311,9 @@ impl World {
 
     /// Move `o` into `to` (or out of the world). Updates both contents lists.
     pub fn relocate(&mut self, o: ObjId, to: Option<ObjId>) {
-        if let Some(old) = self.obj(o).loc {
+        let sight = self.sight_relevant(o);
+        let from = self.obj(o).loc;
+        if let Some(old) = from {
             let c = &mut self.obj_mut(old).contents;
             if let Some(at) = c.iter().position(|x| *x == o) {
                 c.remove(at);
@@ -316,7 +321,26 @@ impl World {
         }
         self.obj_mut(o).loc = to;
         if let Some(new) = to {
-            self.obj_mut(new).contents.push(o);
+            // A turf holds its objs before its mobs, each in arrival order (sight corpus `contents_order_turf`).
+            let before_mobs = self.obj(new).pos[2] != 0 && !self.is_type(o, self.roots.mob);
+            let at = if before_mobs {
+                let mob = self.roots.mob;
+                self.obj(new).contents.iter().position(|x| self.is_type(*x, mob))
+            } else {
+                None
+            };
+            let c = &mut self.obj_mut(new).contents;
+            match at {
+                Some(i) => c.insert(i, o),
+                None => c.push(o),
+            }
+        }
+        if sight {
+            for t in [from, to].into_iter().flatten() {
+                if self.obj(t).pos[2] != 0 {
+                    self.sight_touch_turf(t);
+                }
+            }
         }
     }
 
@@ -427,6 +451,7 @@ impl World {
         turf.extra.clear();
         turf.vars_list = None;
         self.turfs_replaced += 1;
+        self.sight_touch_turf(t);
         Some(t)
     }
 
@@ -449,6 +474,7 @@ impl World {
             }
         });
         self.cells.resize(layer * usize::from(new_dz), None);
+        self.sight_invalidate();
         let mut made = 0usize;
         for z in dz..new_dz {
             for y in 0..dy {

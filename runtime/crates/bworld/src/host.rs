@@ -387,7 +387,11 @@ impl Host for World {
                 if name.id == self.names.builtin.tag {
                     self.register_tag(obj, &value);
                 }
+                let sight = name.id == self.names.builtin.opacity || name.id == self.names.builtin.luminosity;
                 self.obj_mut(obj).vars[slot] = value;
+                if sight {
+                    self.sight_touch(obj);
+                }
                 return Ok(());
             }
         }
@@ -1065,29 +1069,21 @@ impl Host for World {
                 Some(Value::Null) | None => Ok(Value::text("[0x0]")),
                 Some(other) => Err(format!("ref() of a {} is not implemented", other.kind_name())),
             },
-            // `orange(d, center)`: `range()` without the center and its contents.
-            "ORange" => {
-                let Some(Value::Obj(center)) = args.get(1).cloned() else { return Ok(self.empty_list()) };
-                let all = self.builtin(0x59, args, &[])?;
-                let Value::List(l) = all else { return Ok(all) };
-                let inside: std::collections::HashSet<ObjId> = self.obj(center).contents.iter().copied().chain([center]).collect();
-                let kept: Vec<Value> = self.lists.get(l).map(|x| x.items.iter().filter(|v| !matches!(v, Value::Obj(o) if inside.contains(o))).cloned().collect()).unwrap_or_default();
-                Ok(Value::List(self.lists.alloc_items(kept)))
-            }
-            "Range" => {
-                let (Some(d), Some(Value::Obj(center))) = (a0.and_then(num), args.get(1)) else { return Ok(self.empty_list()) };
-                let Some(c) = self.coords(*center) else { return Ok(self.empty_list()) };
-                let d = d as i32;
-                let mut out = Vec::new();
-                for y in (i32::from(c[1]) - d)..=(i32::from(c[1]) + d) {
-                    for x in (i32::from(c[0]) - d)..=(i32::from(c[0]) + d) {
-                        if let Some(t) = self.turf_at(x, y, i32::from(c[2])) {
-                            out.push(Value::Obj(t));
-                            out.extend(self.obj(t).contents.iter().map(|o| Value::Obj(*o)));
-                        }
-                    }
-                }
-                Ok(Value::List(self.lists.alloc_items(out)))
+            // The sight built-ins and range()/orange(): one kernel and list order (sight.rs, sight corpus).
+            "View" | "OView" | "Viewers" | "OViewers" | "Hearers" | "OHearers" | "Range" | "ORange" => {
+                use crate::sight::SightKind as K;
+                let kind = match name {
+                    "View" => K::View,
+                    "OView" => K::OView,
+                    "Viewers" => K::Viewers,
+                    "OViewers" => K::OViewers,
+                    "Hearers" => K::Hearers,
+                    "OHearers" => K::OHearers,
+                    "Range" => K::Range,
+                    _ => K::ORange,
+                };
+                let items = self.sight_list(kind, args);
+                Ok(Value::List(self.lists.alloc_items(items)))
             }
             "Block" => {
                 // `block(x1, y1, z1, x2, y2, z2)` (the six-number form, clamped to the map) or `block(A, B)` of two turfs.

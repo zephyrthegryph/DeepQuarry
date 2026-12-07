@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Regenerate runtime/conformance/golden.txt from real DreamDaemon (headless, one world, hard cap 5 minutes).
-#   bash runtime/tools/conformance_golden.sh [--keep] [--host]
+#   bash runtime/tools/conformance_golden.sh [--keep] [--host|--sight]
 # --host: the host corpus (runtime/conformance/host, with its map and icon) into runtime/conformance/host_golden.txt.
+# --sight: the sight corpus (runtime/conformance/sight: view(), oview(), viewers(), hearers() on its own map) into sight_golden.txt.
 # CONF_EXAMPLE=<path to a built `conformance` example> skips the cargo build (a lane that already built it in its own target).
 # Needs dmbc (DMBC_BIN or E:/fluff-cache/dmb-bin/v/*), BYOND's dd.exe (DD_EXE, default D:/Program Files (x86)/BYOND516/bin/dd.exe),
 # and holds one machine test-world slot while the world runs. The world is killed by its exact pid if it does not exit.
@@ -11,6 +12,7 @@ for arg in "$@"; do
   case "$arg" in
     --keep) keep=1 ;;
     --host) corpus=host; golden=host_golden.txt ;;
+    --sight) corpus=sight; golden=sight_golden.txt ;;
   esac
 done
 root="$(cd "$(dirname "$0")/../.." && pwd)"
