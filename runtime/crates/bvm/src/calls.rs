@@ -157,6 +157,7 @@ impl Vm {
         match &recv {
             Value::Obj(o) => {
                 let found = match host.type_of(*o) {
+                    Some(ty) if stat.is_some_and(|p| self.image.procs[p.index()].is_verb) => stat.map(|p| self.verb_override(ty, p)),
                     Some(ty) => self.find_proc(ty, name),
                     None if *o == host.world() => self.world_procs.get(&name).copied(),
                     None => None,

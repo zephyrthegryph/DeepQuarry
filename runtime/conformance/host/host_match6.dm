@@ -1119,3 +1119,18 @@ var/global/match6_atom_new_first
     del(C)
     del(B)
     del(A)
+
+/mob/match6_soul/sub
+/mob/match6_soul/sub/nme_soul(message)
+    world.log << "override ran"
+    return ..()
+
+// A subtype's override of a verb that has `set name`: calling the verb as a proc runs the override (the unit-test subject's
+// cancel_camera() over /mob/verb/cancel_camera "Cancel Camera View"; test decl_cleanup_destroy/tunnel).
+/proc/snip_verb_override_set_name()
+    var/mob/match6_soul/sub/M = new
+    var/mob/match6_soul/T = M
+    var/r = T.nme_soul("x")
+    world.log << "r=[r]"
+    M.via_typed(M)
+    del(M)

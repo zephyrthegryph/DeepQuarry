@@ -1101,6 +1101,14 @@ verb ran null /mob/match6_soul
 returned 5
 verb ran hi /mob/match6_soul
 === end
+=== verb_override_set_name
+override ran
+verb ran x /mob/match6_soul/sub
+r=5
+override ran
+verb ran null /mob/match6_soul/sub
+returned 5
+=== end
 === verbs_hold_type_verbs
 3 1 1 1 0
 1 1 0
