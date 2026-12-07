@@ -696,9 +696,11 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
     }
     let stage = Instant::now();
     let measurement = StageMeasurement::new(observer, ColdStage::Initializers);
+    let detail_phase = dm_profile::detail_timer("init.static_resolver");
     let static_resolver = startup
         .resolver(frontend, resolver)
         .map_err(ColdError::Initializer)?;
+    drop(detail_phase);
     let resolver = &static_resolver;
     // The initializer plan's symbol table is the capture's (`startup::build_plan`); the plan itself is read only when the
     // initializer stage runs, and built there when the capture deferred it.
@@ -756,6 +758,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
     // The initializer stage is one query: its inputs are the answer table's version, the
     // declaration inputs (expanded text outside bodies, every source position) and the stage's
     // configuration. Equal inputs reuse the retained output without running the stage.
+    let detail_phase = dm_profile::detail_timer("init.stage_key");
     let initializer_stage = memo
         .and_then(|memo| Some((memo.stages.as_ref()?, memo)))
         .map(|(stages, memo)| {
@@ -771,13 +774,17 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
             key.update(&non_text.and_then(|stage| stage.resource_contents()).unwrap_or(0).to_le_bytes());
             (stages, key.digest128())
         });
+    drop(detail_phase);
+    let detail_phase = dm_profile::detail_timer("init.stage_lookup");
     let reused = initializer_stage.and_then(|(stages, key)| {
         stages.initializers(key, memo.and_then(|memo| memo.query_db()?.answers_version()))
     });
+    drop(detail_phase);
     let (initializer_units, mut projection, mut warnings, pending_modified_defaults) = match reused
     {
         Some(products) => {
             dm_profile::request_mark("cold.initializers_reused");
+            let _detail_phase = dm_profile::detail_timer("init.reused_carry");
             if let (Some(memo), Some((stages, _))) = (memo, initializer_stage) {
                 // The retained output keeps its claims in the initializer stores.
                 memo.carry_initializer_stage();
@@ -940,9 +947,11 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
     dm_profile::request_mark("cold.initializers_done");
     let mut inventory = links.inventory;
     inventory.strip_debug_ops = !crate::debug_sources::defines_debug(frontend);
+    let detail_phase = dm_profile::detail_timer("init.source_strings");
     crate::class_inventory::contribute_source_strings(frontend, &bodies, &mut inventory)
         .map_err(ColdError::Initializer)?;
     inventory.close_section("source_strings");
+    drop(detail_phase);
     dm_profile::request_mark("cold.source_strings");
     let stage = Instant::now();
     let measurement = StageMeasurement::new(observer, ColdStage::ProcedureLowering);

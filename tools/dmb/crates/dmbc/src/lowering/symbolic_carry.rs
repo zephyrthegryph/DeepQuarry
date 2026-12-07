@@ -62,18 +62,16 @@ impl UnitsBasis {
         }
     }
     /// Whether units completed under `other` are this request's where their certificate holds; the reason when not. The
-    /// answer generation (which every declaration change moves) and the declaration identity decide; the prepared ABI units
-    /// and graph are re-issued per request and only reported (a unit's ABI is a function of the declarations; a kept unit is
-    /// also checked by position under `DMB_LOWERING_VERIFY=1`).
+    /// answer generation and the facts policy decide. A declaration change that every answer asked gives again keeps the
+    /// generation (`QueryDb::carry_rebind`), so the declaration identity, the prepared ABI units and the graph are only
+    /// reported: a unit reads the declarations through answers, its body through its certificate (a kept unit is also
+    /// checked by position under `DMB_LOWERING_VERIFY=1`).
     fn differs(&self, other: &Self) -> Option<&'static str> {
         if self.generation != other.generation {
             return Some("answer generation");
         }
         if self.policy != other.policy {
             return Some("facts policy");
-        }
-        if self.declarations != other.declarations {
-            return Some("declaration identity");
         }
         None
     }
@@ -85,7 +83,8 @@ impl UnitsBasis {
             _ => false,
         };
         format!(
-            "abi {}, graph {}",
+            "declarations {}, abi {}, graph {}",
+            if self.declarations == other.declarations { "same" } else { "changed" },
             if Arc::ptr_eq(&self.abi, &other.abi) { "same" } else { "re-issued" },
             if graph { "same" } else { "re-issued" }
         )
@@ -107,31 +106,46 @@ impl UnitCert {
             body: row.body().clone(),
         }
     }
-    /// Whether the kept unit is the one `row` would complete: `Holds` as it is, `Moved` when only the body's place in the
-    /// expanded text differs (same length: an edit before it changed length; the unit is the same but for its origin's span,
-    /// which the completion's owner rebases), else `Dirty`.
+    /// Whether the kept unit is the one `row` would complete: `Holds` as it is; `Moved` when only the body's place
+    /// differs (its span start in the expanded text, its declaration occurrence and member ids and its path in the file's
+    /// syntax tree, which an earlier edit shifts, or a re-minted code identity over the same text): the unit is the same but for its origin, which the
+    /// completion's owner rebases; else `Dirty` with the first field that differs.
     pub(in crate::lowering) fn check(&self, row: &PreparedBody<'_>) -> CertVerdict {
         let body = row.body();
-        let same = self.identity == row.source().identity
-            && Arc::ptr_eq(&self.code, row.code_identity())
-            && self.body.declaration == body.declaration
-            && self.body.member == body.member
-            && self.body.expanded_span.end - self.body.expanded_span.start
-                == body.expanded_span.end - body.expanded_span.start
-            && self.body.ast_path == body.ast_path
-            && self.body.source == body.source
-            && self.body.setting_context_origins == body.setting_context_origins;
-        if !same {
-            CertVerdict::Dirty
-        } else if self.body.expanded_span == body.expanded_span {
-            CertVerdict::Holds
+        let length = |span: &dm_syntax::Span| span.end - span.start;
+        let code = row.code_identity();
+        let same_code = Arc::ptr_eq(&self.code, code)
+            || matches!((self.code.held_digest(), code.held_digest()), (Some(a), Some(b)) if a == b);
+        let dirty = if self.identity != row.source().identity {
+            Some("identity")
+        } else if !same_code {
+            Some("code")
+        } else if length(&self.body.expanded_span) != length(&body.expanded_span) {
+            Some("length")
+        } else if self.body.source != body.source {
+            Some("source")
+        } else if self.body.setting_context_origins != body.setting_context_origins {
+            Some("setting origins")
         } else {
-            CertVerdict::Moved
+            None
+        };
+        match dirty {
+            Some(field) => CertVerdict::Dirty(field),
+            None if Arc::ptr_eq(&self.code, code)
+                && self.body.expanded_span == body.expanded_span
+                && self.body.declaration == body.declaration
+                && self.body.member == body.member
+                && self.body.ast_path == body.ast_path =>
+            {
+                CertVerdict::Holds
+            }
+            None => CertVerdict::Moved,
         }
     }
-    /// The kept unit was rebased to `span` (`CertVerdict::Moved`).
-    pub(in crate::lowering) fn moved_to(&mut self, span: dm_syntax::Span) {
-        self.body.expanded_span = span;
+    /// The kept unit was rebased to `row`'s place (`CertVerdict::Moved`).
+    pub(in crate::lowering) fn moved_to(&mut self, row: &PreparedBody<'_>) {
+        self.code = Arc::clone(row.code_identity());
+        self.body = row.body().clone();
     }
 }
 /// `UnitCert::check`.
@@ -139,7 +153,8 @@ impl UnitCert {
 pub(in crate::lowering) enum CertVerdict {
     Holds,
     Moved,
-    Dirty,
+    /// The first certificate field that differs.
+    Dirty(&'static str),
 }
 
 /// The last published request's completed units, by roster position, with what they were completed from. The vector is
@@ -531,6 +546,22 @@ impl SessionSymbolicMemo {
             .iter()
             .flat_map(|shard| std::mem::take(&mut *shard.lock().unwrap_or_else(|error| error.into_inner())))
             .collect();
+        // A unit lowered fresh read its answers outside the table: enter them under this request's pair, so the carry rests
+        // only on answers a later rebind proves (`QueryDb::note_reads`, `carry_rebind`). Units proven by their receipts
+        // were read through the table already and enter nothing.
+        if let Some(db) = self.query_db.as_deref() {
+            let _timer = dm_profile::detail_timer("lowering.carry.note_reads");
+            let (mut entered, mut restamped) = (0usize, 0usize);
+            for record in admitted.values() {
+                let (e, r) = db.note_reads(&record.reads);
+                entered += e;
+                restamped += r;
+            }
+            crate::daemon_eprintln!(
+                "native lowering carry: {} admitted records noted in the answer table ({entered} reads entered, {restamped} restamped)",
+                admitted.len()
+            );
+        }
         let positions = std::mem::take(&mut *request.positions.lock().unwrap_or_else(|error| error.into_inner()));
         let generation = request.generation;
         let roster_len = request.roster_len;

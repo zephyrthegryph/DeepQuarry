@@ -56,8 +56,8 @@ impl PreparedContribution {
             }
             && self.contribution.verification_equal(&other.contribution)
     }
-    /// A kept unit whose body only moved in the expanded text (`lowering/symbolic_carry.rs`, `CertVerdict::Moved`): its
-    /// origin takes the new span. False when the unit holds other absolute positions (modified-instance seeds and their
+    /// A kept unit whose body only moved (`lowering/symbolic_carry.rs`, `CertVerdict::Moved`): its origin takes the body's
+    /// new place. False when the unit holds other absolute positions (modified-instance seeds and their
     /// recipes, selected references): it is completed again.
     pub(crate) fn rebase_origin(&mut self, body: &dm_tree::frontend::BodyOccurrence) -> bool {
         if !self.modified_seeds.is_empty()
@@ -66,7 +66,7 @@ impl PreparedContribution {
         {
             return false;
         }
-        self.contribution.rebase_origin(body.expanded_span);
+        self.contribution.rebase_origin(body);
         true
     }
     pub(crate) fn patch_record(&self) -> PreparedPatchRecord {

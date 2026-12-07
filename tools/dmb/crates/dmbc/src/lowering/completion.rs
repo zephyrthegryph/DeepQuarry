@@ -335,6 +335,8 @@ pub fn lower_frontend_completed_input_on_execution<
     let verify_kept = carry.as_ref().is_some_and(|carry| carry.verifies());
     let mut held = held;
     let mut moved = 0usize;
+    // Why positions are dirty (diagnostic): the first reason each one met.
+    let mut reasons: std::collections::BTreeMap<&'static str, usize> = Default::default();
     let dirty: Option<Vec<usize>> = held.as_mut().map(|(units, certs)| {
         let carry = carry.as_ref().expect("kept units only with a carry");
         (0..bodies.len())
@@ -342,14 +344,19 @@ pub fn lower_frontend_completed_input_on_execution<
                 let position = *position;
                 let (_, row) = bodies.at(position);
                 let Some(row) = row else {
+                    *reasons.entry("no row").or_default() += 1;
                     return true;
                 };
                 if !carry.carries_row(position, row.source().identity) {
+                    *reasons.entry("not carried").or_default() += 1;
                     return true;
                 }
                 match certs[position].check(row) {
                     symbolic_input::CertVerdict::Holds => false,
-                    symbolic_input::CertVerdict::Dirty => true,
+                    symbolic_input::CertVerdict::Dirty(field) => {
+                        *reasons.entry(field).or_default() += 1;
+                        true
+                    }
                     // The body only moved in the expanded text: the unit is kept with its origin at the new place, unless
                     // it holds other absolute positions (then it is completed again).
                     symbolic_input::CertVerdict::Moved => {
@@ -357,8 +364,10 @@ pub fn lower_frontend_completed_input_on_execution<
                             rebase(&mut units[position].value as &mut dyn std::any::Any, row.body())
                         });
                         if rebased {
-                            certs[position].moved_to(row.body().expanded_span);
+                            certs[position].moved_to(row);
                             moved += 1;
+                        } else {
+                            *reasons.entry("moved, not rebased").or_default() += 1;
                         }
                         !rebased
                     }
@@ -366,6 +375,13 @@ pub fn lower_frontend_completed_input_on_execution<
             })
             .collect()
     });
+    if let Some(dirty) = dirty.as_ref() {
+        crate::daemon_eprintln!(
+            "native lowering kept units: {moved} moved and rebased; {} dirty by first reason: {}",
+            dirty.len(),
+            reasons.iter().map(|(reason, count)| format!("{reason} {count}")).collect::<Vec<_>>().join(", ")
+        );
+    }
     // Verify completes every position; the dirty ones are not compared (their kept unit is the stale one by design).
     let (positions, verify_dirty) = if verify_kept { (None, dirty) } else { (dirty, None) };
     drop(dirty_timer);
@@ -627,6 +643,17 @@ pub fn lower_frontend_completed_input_on_execution<
             }
         }
     }
+    // Under `DMB_LOWERING_VERIFY=1` every position was completed: the order holds when the walked units name the held
+    // ones position by position, so the held order is used (and checked by `DMB_LINK_VERIFY=1`) in verify sessions too.
+    if complete_all && same_identities_clean(&batch) {
+        if let Some((held_units, _)) = batch.verify_kept.as_ref() {
+            same_identities = held_units.len() == batch.units.len()
+                && held_units
+                    .iter()
+                    .zip(&batch.units)
+                    .all(|(held, unit)| held.identity == unit.identity && held.effective == unit.effective);
+        }
+    }
     if same_identities {
         batch.kept_order = held_order;
     }
@@ -656,4 +683,9 @@ pub fn lower_frontend_completed_input_on_execution<
     }
     drop(finish_timer);
     batch
+}
+
+/// No completion error or diagnostic: every position holds a unit.
+fn same_identities_clean<T, E>(batch: &CompletedLoweringBatch<T, E>) -> bool {
+    batch.completion_errors.is_empty() && batch.diagnostics.is_empty()
 }

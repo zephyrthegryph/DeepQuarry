@@ -73,10 +73,10 @@ impl Contribution {
     pub(super) fn current_source(&self) -> &dm_tree::frontend::SourceLocation {
         &self.binding.origin.source
     }
-    /// The body moved in the expanded text (same text, same source place): the origin's span is the one value of the
-    /// contribution that names an absolute position there.
-    pub(super) fn rebase_origin(&mut self, span: dm_syntax::Span) {
-        self.binding.origin.expanded_span = span;
+    /// The body moved (same text, same source place; its expanded span, declaration occurrence or member id shifted by an
+    /// earlier edit): the origin is the one value of the contribution that names those positions.
+    pub(super) fn rebase_origin(&mut self, body: &dm_tree::frontend::BodyOccurrence) {
+        self.binding.origin = body.clone();
     }
 
 }
