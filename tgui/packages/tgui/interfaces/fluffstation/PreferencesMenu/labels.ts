@@ -171,6 +171,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   traits: 'Traits',
   mind_body: 'Mind & Body',
   preferences: 'Preferences',
+  bellies: 'Bellies',
   game: 'Game',
   misc: 'Misc',
 };

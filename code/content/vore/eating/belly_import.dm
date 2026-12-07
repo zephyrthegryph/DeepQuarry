@@ -16,21 +16,20 @@ CAPABILITIES(/datum/vore_look/import_panel)
 
 /// The supplied soulcatcher data is a non-empty list and the host has a soulcatcher to overwrite: worth a warning.
 /datum/vore_look/import_panel/proc/import_soulcatcher_is_valid(datum/act/op/A)
-	var/mob/user = A.actor
 	var/data = A.arg("data")
-	return user.soulgem && islist(data) && length(data) > 0
+	return host()?.soulgem && islist(data) && length(data) > 0
 
 /datum/vore_look/import_panel/proc/ui_act_import_soulcatcher(datum/act/op/A, data)
 	import_soulcatcher(host(), data, A.step_value("a1"))
 
+/// The bellies are imported into the host (the body whose panel opened this one: a belly setup body in the character creator), asked of the viewer.
 /datum/vore_look/import_panel/proc/ui_act_import_bellies(datum/act/op/A, data)
-	var/mob/user = A.actor
-	import_belly(user, data)
+	import_belly(host(), data, A.actor)
 
-/datum/vore_look/import_panel/proc/import_belly(mob/host, list/input_data)
-	return import_belly_stage(host, input_data, null)
+/datum/vore_look/import_panel/proc/import_belly(mob/host, list/input_data, mob/user)
+	return import_belly_stage(host, input_data, null, user)
 
-/datum/vore_look/import_panel/proc/import_belly_stage(mob/host, list/input_data, confirmation)
+/datum/vore_look/import_panel/proc/import_belly_stage(mob/host, list/input_data, confirmation, mob/user)
 	var/list/valid_names = list()
 	var/list/valid_lists = list()
 	var/list/updated = list()
@@ -56,7 +55,7 @@ CAPABILITIES(/datum/vore_look/import_panel)
 		valid_lists += list(raw_list)
 
 	if(length(valid_names) == 0)
-		tgui_alert_async(host, "The supplied VRDB file does not contain any valid bellies.", "Error!")
+		tgui_alert_async(user, "The supplied VRDB file does not contain any valid bellies.", "Error!")
 		return FALSE
 
 	var/list/alert_msg = list()
@@ -68,7 +67,7 @@ CAPABILITIES(/datum/vore_look/import_panel)
 	if(isnull(confirmation))
 		if(!ismob(host) || QDELETED(host))
 			return
-		open_request(src, /datum/prompt/choice/belly_import_confirmation, PROC_REF(belly_import_answered), answerer = host, question = "WARNING: This will [jointext(alert_msg," and ")]. You can revert the import by using the Reload Prefs button under Preferences as long as you don't Save Prefs. Are you sure?", input_data = input_data)
+		open_request(src, /datum/prompt/choice/belly_import_confirmation, PROC_REF(belly_import_answered), answerer = user, question = "WARNING: This will [jointext(alert_msg," and ")]. You can revert the import by using the Reload Prefs button under Preferences as long as you don't Save Prefs. Are you sure?", input_data = input_data)
 		return
 	if(confirmation != "Yes") return FALSE
 
@@ -1206,7 +1205,9 @@ CAPABILITIES(/datum/vore_look/import_panel)
 
 	PUBLISH(host, belly_change)
 	host.updateVRPanel()
-	set_unsaved_changes(TRUE)
+	// The edit is the host's bellies: the host's own panel shows it unsaved (its Save writes them), not this import window.
+	host.vore_panel()?.set_unsaved_changes(TRUE)
+	log_vore("[key_name(user)] imported [length(valid_lists)] bell[length(valid_lists) == 1 ? "y" : "ies"] into [host] ([REF(host)])")
 
 /datum/prompt/choice/belly_import_confirmation
 	title = "Import bellies?"
@@ -1224,4 +1225,4 @@ CAPABILITIES(/datum/vore_look/import_panel)
 
 /datum/vore_look/import_panel/proc/belly_import_apply(datum/act/request/A)
 	var/datum/prompt/choice/belly_import_confirmation/ask = A.answer
-	return import_belly_stage(ask.answerer, ask.input_data, ask.value)
+	return import_belly_stage(host(), ask.input_data, ask.value, ask.answerer)
