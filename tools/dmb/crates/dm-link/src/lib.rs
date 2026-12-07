@@ -100,6 +100,13 @@ pub enum Key {
         procedure: u128,
         slot: u32,
     },
+    /// One list row composition writes for an owner (incremental_core.md, lane 11, N2): `owner` is a content digest of
+    /// the owner's key, `slot` which of its lists. A procedure-table row (procedure, helper, initializer) has three: its
+    /// code (0), its locals (1) and its arguments (2). List rows are one per use, never interned.
+    ListRow {
+        owner: u128,
+        slot: u32,
+    },
 }
 impl Key {
     pub fn table(self) -> Table {
@@ -119,7 +126,7 @@ impl Key {
             Self::Instance(_) | Self::MapInstance { .. } | Self::DefaultMapInstance { .. } => {
                 Table::Instance
             }
-            Self::List(_) => Table::List,
+            Self::List(_) | Self::ListRow { .. } => Table::List,
             Self::Resource(_) => Table::Resource,
         }
     }

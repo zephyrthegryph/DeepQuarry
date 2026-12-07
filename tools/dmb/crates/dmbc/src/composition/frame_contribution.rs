@@ -258,13 +258,16 @@ pub(super) fn emit_numbered(
         .abi
         .as_ref()
         .ok_or_else(|| unsupported("procedure ABI was not authoritative"))?;
+    let owner = crate::symbolic::unit_key(unit.lowered.identity);
+    // The link's index of each of the frame's three list rows (lane 11, N2); `None` appends.
+    let list_index = |slot: u32| tables.and_then(|tables| tables.index(crate::symbolic::procedure_list_key(owner, slot)));
     // Current code binding precedes frame admission and deferred metadata errors.
-    let code_id = append_list(dmb, linked_words)?;
+    let code_id = put_list(dmb, list_index(crate::symbolic::CODE_LIST), linked_words)?;
     let frame = &unit.lowered.frame;
     let ids = variable_ids(
         dmb,
         tables,
-        crate::symbolic::unit_key(unit.lowered.identity),
+        owner,
         frame.local_names.len() + frame.argument_names.len(),
     );
     let (hit, metadata) = match metadata.into() {
@@ -295,8 +298,8 @@ pub(super) fn emit_numbered(
         for (&id, row) in ids.iter().zip(&hit.variables) {
             put_variable(dmb, Some(id), row.clone())?;
         }
-        let locals = append_list(dmb, Arc::clone(&hit.locals))?;
-        let arguments = append_list(dmb, Arc::clone(&hit.arguments))?;
+        let locals = put_list(dmb, list_index(crate::symbolic::LOCALS_LIST), Arc::clone(&hit.locals))?;
+        let arguments = put_list(dmb, list_index(crate::symbolic::ARGUMENTS_LIST), Arc::clone(&hit.arguments))?;
         let mut procedure = hit.procedure.clone();
         procedure.code_locals_args = [code_id, locals, arguments];
         dmb.procs.push(procedure);
@@ -327,7 +330,7 @@ pub(super) fn emit_numbered(
     }
     let local_count = proc.local_names.len();
     let locals = unit.metadata_recipe.local_list(&ids[..local_count]);
-    let locals_id = append_list(dmb, Arc::clone(&locals))?;
+    let locals_id = put_list(dmb, list_index(crate::symbolic::LOCALS_LIST), Arc::clone(&locals))?;
     let mut resolved_sources = Vec::with_capacity(proc.argument_names.len());
     let mut value_sources = metadata.value_sources.into_iter();
     for (argument, name) in proc.argument_names.iter().enumerate() {
@@ -349,7 +352,7 @@ pub(super) fn emit_numbered(
         &proc.argument_type_flags,
         resolved_sources,
     );
-    let args_id = append_list(dmb, Arc::clone(&args))?;
+    let args_id = put_list(dmb, list_index(crate::symbolic::ARGUMENTS_LIST), Arc::clone(&args))?;
     let path = metadata.path?;
     let path_id = record_string(&mut strings, string_index, dmb, path.as_bytes())?;
     let default_display = metadata.default_display?;

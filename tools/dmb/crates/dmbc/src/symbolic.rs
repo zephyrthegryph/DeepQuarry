@@ -816,6 +816,31 @@ pub fn helper_key(owner: UnitIdentity, argument: u32) -> Key {
 /// (incremental_core.md, lane 11, N1). The digest covers the whole owner identity; equal-content checks of the link guard
 /// the record's name.
 pub(crate) fn local_variable_key(owner: Key, slot: u32) -> Key {
+    Key::LocalVariable {
+        procedure: procedure_digest(owner),
+        slot,
+    }
+}
+/// Which list of a procedure-table row a `Key::ListRow` names (lane 11, N2).
+pub(crate) const CODE_LIST: u32 = 0;
+pub(crate) const LOCALS_LIST: u32 = 1;
+pub(crate) const ARGUMENTS_LIST: u32 = 2;
+/// The link key of list `slot` (`CODE_LIST`, `LOCALS_LIST`, `ARGUMENTS_LIST`) of procedure-table row `owner`.
+pub(crate) fn procedure_list_key(owner: Key, slot: u32) -> Key {
+    Key::ListRow {
+        owner: procedure_digest(owner),
+        slot,
+    }
+}
+/// The content of a procedure list's link row: which list it is (its words are bound by composition).
+pub(crate) fn procedure_list_content(slot: u32) -> dm_link::EntryContent {
+    let mut content = b"dm-procedure-list-v1\0".to_vec();
+    content.extend_from_slice(&slot.to_le_bytes());
+    std::sync::Arc::<[u8]>::from(content).into()
+}
+/// A 128-bit content digest of a procedure-table key (procedure, verb, helper or initializer), the owner part of the keys
+/// of its variable records and list rows.
+fn procedure_digest(owner: Key) -> u128 {
     let mut bytes = Vec::with_capacity(48);
     let mut word = |value: u64| bytes.extend_from_slice(&value.to_le_bytes());
     match owner {
@@ -856,12 +881,9 @@ pub(crate) fn local_variable_key(owner: Key, slot: u32) -> Key {
                 word(alias.bits());
             }
         },
-        other => unreachable!("variable records belong to procedure-table rows, not {other:?}"),
+        other => unreachable!("variable records and procedure lists belong to procedure-table rows, not {other:?}"),
     }
-    Key::LocalVariable {
-        procedure: xxhash_rust::xxh3::xxh3_128(&bytes),
-        slot,
-    }
+    xxhash_rust::xxh3::xxh3_128(&bytes)
 }
 /// The content of a frame variable record's link row: its name (the row's only input besides its position).
 pub(crate) fn local_variable_content(name: &str) -> dm_link::EntryContent {
