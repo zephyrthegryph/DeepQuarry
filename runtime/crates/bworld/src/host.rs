@@ -1501,11 +1501,18 @@ impl Host for World {
                 None | Some(Value::Null) => Ok(Value::Null),
                 Some(_) => Err("host: walk() in a direction is not implemented (no movement loop)".into()),
             },
+            // `walk_to(A, 0)` (secbot's stop) and the other walks with no target object stop A's walk, as `walk(A, 0)` does; a walk
+            // toward or away from an object raises (no movement loop).
+            "WalkTo" | "WalkAway" | "WalkTowards" | "WalkToSpeed" | "WalkAwaySpeed" | "WalkTowardsSpeed" => match args.get(1) {
+                None | Some(Value::Null) | Some(Value::Num(_)) => Ok(Value::Null),
+                Some(_) => Err(format!("host: {name}() toward an object is not implemented (no movement loop)")),
+            },
             "IconBlend" => self.icon_blend(args),
             "IconInsert" => self.icon_insert(args),
             "IconGetPixel" => self.icon_get_pixel(args),
             "IconSwapColor" => self.icon_swap_color(args),
             "IconCrop" => self.icon_crop(args),
+            "IconIntensity" => self.icon_set_intensity(args),
             "IconDrawBox" => self.icon_draw_box(args),
             "IconScale" => self.icon_scale(args),
             "IconMapColors" => self.icon_map_colors(args),

@@ -249,3 +249,39 @@
 // world.icon_size of a world that does not set it.
 /proc/snip_world_icon_size()
     world.log << "[world.icon_size] [isnum(world.icon_size)]"
+
+// I.SetIntensity(r, g, b): each colour channel scaled (rounding), alpha kept; one argument scales all three.
+/proc/snip_icon_set_intensity()
+    var/icon/I = icon('conf_icon.dmi', "a")
+    I.DrawBox("#80604080", 1, 1, 8, 8)
+    I.SetIntensity(0.5)
+    world.log << "[I.GetPixel(1, 1)]"
+    I.SetIntensity(3, 1, 0.33)
+    world.log << "[I.GetPixel(1, 1)]"
+    I.DrawBox("#ffffff", 1, 1)
+    I.SetIntensity(0.7, 0.01)
+    world.log << "[I.GetPixel(1, 1)] [I.GetPixel(2, 2)]"
+
+// walk_to(A, 0) / walk_towards(A, null) / walk_away(A, 0) stop a walk and return null.
+/proc/snip_walk_stop()
+    var/obj/match6_thing/A = new(locate(2, 2, 1))
+    world.log << "[isnull(walk_to(A, 0))] [isnull(walk_towards(A, null))] [isnull(walk_away(A, 0))] [A.x],[A.y]"
+    del(A)
+
+/obj/match6_tool
+    var/list/qualities = list("welder")
+/obj/match6_tool/advanced
+    qualities = list("welder" = 2)
+
+// A subtype's assoc list default over its parent's plain one; json_encode of each.
+/proc/snip_assoc_list_default_override()
+    var/obj/match6_tool/T = new
+    var/obj/match6_tool/advanced/A = new
+    world.log << "[json_encode(T.qualities)] [json_encode(A.qualities)] [A.qualities["welder"]] [isnull(T.qualities["welder"])]"
+    del(T)
+    del(A)
+
+// ispath() of proc paths (GLOBAL_PROC_REF is `/proc/x`), of types, of a prototype and of text.
+/proc/snip_ispath_kinds()
+    world.log << "[ispath(/proc/match6_at)] [ispath(/obj/match6_caller/proc/match6_whisper)] [ispath(/obj)] [ispath(/obj/match6_thing)] [ispath("/obj")] [ispath(null)] [ispath(5)]"
+    world.log << "[ispath(/proc/match6_at, /datum)] [ispath(/obj/match6_thing, /obj)] [ispath(/obj, /obj/match6_thing)] [ispath(/list)] [ispath(/datum)]"

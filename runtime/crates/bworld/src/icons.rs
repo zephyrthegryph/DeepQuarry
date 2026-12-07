@@ -1,7 +1,7 @@
 //! Icon pixels: `/icon` Blend, Insert and GetPixel over decoded frames (the data the game reads back: sizes, states, the
 //! blended pixels). An icon's frames are decoded from its PNG sheet on the first pixel operation; decoded sheets are shared
 //! per PNG. Results measured on DreamDaemon 516.1687 (host corpus `census_icon_*`). Not implemented (they still raise by
-//! name): Shift, Flip, DrawBox, SetIntensity, ICON_AND/ICON_OR blending.
+//! name): Shift, Flip, ICON_AND/ICON_OR blending.
 
 use std::sync::Arc;
 
@@ -406,6 +406,26 @@ impl World {
                         *o = v.round().clamp(0.0, 255.0) as u8;
                     }
                     out
+                });
+            }
+        }
+        Ok(Value::Null)
+    }
+
+    /// `I.SetIntensity(r, g = r, b = r)`: args `[I, r, g, b]`; each colour channel scaled, alpha kept (host corpus
+    /// `icon_set_intensity`).
+    pub fn icon_set_intensity(&mut self, args: &[Value]) -> Result<Value, String> {
+        let i = self.icon_index(args.first().unwrap_or(&Value::Null))?;
+        let r = args.get(1).and_then(Value::as_num).unwrap_or(1.0);
+        // A missing g or b arrives as -1 (the compiled default) and takes r.
+        let g = args.get(2).and_then(Value::as_num).filter(|n| *n >= 0.0).unwrap_or(r);
+        let b = args.get(3).and_then(Value::as_num).filter(|n| *n >= 0.0).unwrap_or(r);
+        self.icon_pixels(i)?;
+        for frames in self.icons[i].pixels.as_mut().into_iter().flatten() {
+            for f in frames.iter_mut() {
+                f.map_pixels(|p| {
+                    let k = |c: u8, m: f32| (f32::from(c) * m).round().clamp(0.0, 255.0) as u8;
+                    [k(p[0], r), k(p[1], g), k(p[2], b), p[3]]
                 });
             }
         }

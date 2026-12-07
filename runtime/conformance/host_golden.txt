@@ -9,6 +9,9 @@
 a 4 1
 a,b
 === end
+=== assoc_list_default_override
+["welder"] {"welder":2} 2 1
+=== end
 === browse_no_client
 ok
 === end
@@ -226,6 +229,11 @@ _,#123456,#123456,#123456,#ff0000,#ff0000,#ff0000,#ff0000
 #80ffff #80ffff
 !! list index out of bounds
 === end
+=== icon_set_intensity
+#40302080
+#c0300b80
+#b303b3 #86000880
+=== end
 === icon_states_image
 !! bad icon
 === end
@@ -258,6 +266,10 @@ f 1 0
 === isicon_kinds
 1 1 1 0 0 0 0
 1  #ff0000  #ff0000
+=== end
+=== ispath_kinds
+0 0 1 1 0 0 0
+0 1 0 1 1
 === end
 === list_add_null
 4
@@ -709,6 +721,9 @@ err Undefined variable /datum/v3/var/zz
 === end
 === vars_write_ref
 1
+=== end
+=== walk_stop
+1 1 1 2,2
 === end
 === world_icon_size
 32 1

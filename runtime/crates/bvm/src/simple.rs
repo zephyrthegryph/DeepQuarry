@@ -639,7 +639,8 @@ impl Vm {
             0x9f => b(matches!(a[0], Value::Num(_))),
             0xa0 => b(matches!(a[0], Value::Str(_))),
             0x147 => b(matches!(a[0], Value::List(_))),
-            0xf5 => b(matches!(a[0], Value::Type { .. } | Value::Prim(_) | Value::Proc(_))),
+            // A proc path (`/proc/x`, GLOBAL_PROC_REF) is not a path: ispath() is 0 (host corpus `ispath_kinds`; `predicate_clauses`).
+            0xf5 => b(matches!(a[0], Value::Type { .. } | Value::Prim(_))),
             // `isfile()`: a compiled resource or a `file("path")` value (a host object).
             0xe4 => b(matches!(a[0], Value::Res(_)) || host.is_file(&a[0])),
             0x28 => b(host.is_icon(&a[0])),
