@@ -409,8 +409,11 @@ impl LinkSession {
             removals.push(RowSet::of(source.as_ref()));
             delta.removed_contributors.push(*id);
         }
+        // Where the row diff goes (`detail link.session.rows_split`): the base inventory's sections against the rest.
+        let mut base_seconds = 0.0f64;
         for (position, previous) in &dirty {
             let contributor = &input.contributors[*position];
+            let started = detail_enabled().then(std::time::Instant::now);
             let new = RowSet::of(contributor.source.as_ref());
             match previous {
                 Some(previous) => {
@@ -420,7 +423,19 @@ impl LinkSession {
                 }
                 None => additions.push(new),
             }
+            if let (Some(started), ContributorId::Base(_)) = (started, contributor.id) {
+                base_seconds += started.elapsed().as_secs_f64();
+            }
             delta.dirty.push(contributor.id);
+        }
+        if detail_enabled() {
+            dm_profile::detail_note(format_args!(
+                "detail link.session.rows_split: base {base_seconds:.4}s, {} dirty, {} removed, rows -{} +{}",
+                dirty.len(),
+                removed_sources.len(),
+                removals.iter().map(|rows| rows.entries.len()).sum::<usize>(),
+                additions.iter().map(|rows| rows.entries.len()).sum::<usize>(),
+            ));
         }
         lap(&mut clock, "rows");
         for rows in &removals {
