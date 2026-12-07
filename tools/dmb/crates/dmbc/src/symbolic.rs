@@ -811,6 +811,64 @@ pub fn helper_key(owner: UnitIdentity, argument: u32) -> Key {
         argument,
     }
 }
+/// The link key of variable record `slot` of the frame of procedure-table row `owner` (a procedure, a helper or an
+/// initializer): a content digest of the owner key, so the key stays small and is the same in every request
+/// (incremental_core.md, lane 11, N1). The digest covers the whole owner identity; equal-content checks of the link guard
+/// the record's name.
+pub(crate) fn local_variable_key(owner: Key, slot: u32) -> Key {
+    let mut bytes = Vec::with_capacity(48);
+    let mut word = |value: u64| bytes.extend_from_slice(&value.to_le_bytes());
+    match owner {
+        Key::Proc { owner, name, occurrence } => {
+            word(1);
+            word(owner.bits());
+            word(name.bits());
+            word(u64::from(occurrence));
+        }
+        Key::Verb { owner, name, occurrence } => {
+            word(2);
+            word(owner.bits());
+            word(name.bits());
+            word(u64::from(occurrence));
+        }
+        Key::ArgumentSource { owner, name, verb, occurrence, argument } => {
+            word(3);
+            word(owner.bits());
+            word(name.bits());
+            word(u64::from(verb));
+            word(u64::from(occurrence));
+            word(u64::from(argument));
+        }
+        Key::Initializer(identity) => match identity {
+            dm_link::InitializerIdentity::Global => word(4),
+            dm_link::InitializerIdentity::Class(owner) => {
+                word(5);
+                word(owner.bits());
+            }
+            dm_link::InitializerIdentity::Map { source, descriptor } => {
+                word(6);
+                word(source as u64);
+                word((source >> 64) as u64);
+                word(u64::from(descriptor));
+            }
+            dm_link::InitializerIdentity::Modified(alias) => {
+                word(7);
+                word(alias.bits());
+            }
+        },
+        other => unreachable!("variable records belong to procedure-table rows, not {other:?}"),
+    }
+    Key::LocalVariable {
+        procedure: xxhash_rust::xxh3::xxh3_128(&bytes),
+        slot,
+    }
+}
+/// The content of a frame variable record's link row: its name (the row's only input besides its position).
+pub(crate) fn local_variable_content(name: &str) -> dm_link::EntryContent {
+    let mut content = b"dm-local-variable-v1\0".to_vec();
+    content.extend_from_slice(name.as_bytes());
+    std::sync::Arc::<[u8]>::from(content).into()
+}
 trait InventorySink {
     fn string(&mut self, id: SymbolId, bytes: &[u8]);
     fn slot(&mut self, alias: SlotAlias);
