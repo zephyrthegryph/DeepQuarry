@@ -130,6 +130,10 @@ impl Vm {
             }
             return host.operator(op, &a, &b).map_err(Trap::Runtime);
         }
+        // An icon file plus, minus or times a colour or icon is a new icon resource (host corpus `icon_resource_arithmetic`).
+        if matches!(a, Value::Res(_)) && matches!(op, OP_ADD | OP_SUB | OP_MUL) && host.is_icon(&a) {
+            return host.operator(op, &a, &b).map_err(|_| self.op_error(host, op, &a, &b, false));
+        }
         match op {
             OP_ADD => self.add(host, a, b),
             OP_SUB => self.sub(host, a, b),

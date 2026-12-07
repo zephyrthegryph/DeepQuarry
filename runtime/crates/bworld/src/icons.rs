@@ -436,14 +436,17 @@ impl World {
     /// ICON_SUBTRACT or ICON_MULTIPLY; `I += x` stores that new icon (host corpus `icon_arithmetic`). None when `a` is not an icon.
     pub(crate) fn icon_operator(&mut self, op: u32, a: &Value, b: &Value) -> Option<Result<Value, String>> {
         use rustydream_bvm::arith::{OP_ADD, OP_MUL, OP_SUB};
-        let Value::Obj(o) = a else { return None };
-        let is_icon = match self.obj(*o).kind {
-            Kind::Icon(_) => true,
-            Kind::Real => self.types.by_path("/icon").is_some_and(|i| self.is_type(*o, Some(i))),
-            _ => false,
-        };
-        if !is_icon {
-            return None;
+        let from_file = matches!(a, Value::Res(_));
+        if !from_file {
+            let Value::Obj(o) = a else { return None };
+            let is_icon = match self.obj(*o).kind {
+                Kind::Icon(_) => true,
+                Kind::Real => self.types.by_path("/icon").is_some_and(|i| self.is_type(*o, Some(i))),
+                _ => false,
+            };
+            if !is_icon {
+                return None;
+            }
         }
         let mode = match op {
             OP_ADD => 0.0,
@@ -454,6 +457,10 @@ impl World {
         Some((|| {
             let copy = self.icon_new(std::slice::from_ref(a))?;
             self.icon_blend(&[copy.clone(), b.clone(), Value::Num(mode)])?;
+            // An icon file's result is a new icon resource, not an /icon datum (host corpus `icon_resource_arithmetic`).
+            if from_file {
+                return Ok(Value::Res(self.icon_resource(&copy)?));
+            }
             // The result is an /icon datum holding the new icon, as `icon()` gives (its procs, GetPixel, are called on it).
             let Some(ty) = self.types.by_path("/icon") else { return Ok(copy) };
             let d = self.create_object(ty);
