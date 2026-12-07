@@ -31,3 +31,121 @@
   padding: 16px;
   animation: slide-in-out 1s ease-in-out forwards;
 }
+
+// The Preferences tab of character setup (editors/prefsTab/PreferencesTab.tsx): a sticky section list beside the section,
+// a row of chips above it when narrow; rows in two columns at full width, one when narrow.
+.PrefsTab {
+  container-type: inline-size;
+}
+
+.PrefsTab__layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75em;
+}
+
+.PrefsTab__nav {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex: 0 0 13em;
+  min-width: 0;
+}
+
+.PrefsTab__navlist {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+}
+
+.PrefsTab__navitem {
+  margin: 0;
+  white-space: normal;
+}
+
+.PrefsTab__main {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.PrefsTab__title {
+  font-size: 1.15em;
+  font-weight: bold;
+  color: var(--color-label, #8b9bb0);
+  border-bottom: 0.0833em solid rgba(255, 255, 255, 0.15);
+  padding-bottom: 0.15em;
+  margin-bottom: 0.5em;
+}
+
+.PrefsTab__heading {
+  font-weight: bold;
+  margin-top: 0.4em;
+}
+
+.PrefsTab__rows {
+  display: grid;
+  // Two columns when two ~20em rows fit, never more.
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(20em, calc(50% - 0.75em))), 1fr)
+  );
+  gap: 0.35em 1.5em;
+  align-items: center;
+}
+
+.PrefsTab__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25em 0.75em;
+  min-width: 0;
+}
+
+.PrefsTab__label {
+  flex: 1 1 9em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.PrefsTab__control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25em;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.PrefsTab__wide {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.PrefsTab__block,
+.PrefsTab__rules {
+  padding: 0.4em;
+  border: 0.0833em solid rgba(255, 255, 255, 0.12);
+  border-radius: 0.2em;
+}
+
+@container (max-width: 34em) {
+  .PrefsTab__layout {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .PrefsTab__nav {
+    position: static;
+    flex: none;
+  }
+
+  .PrefsTab__navlist {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .PrefsTab__navitem {
+    flex: 0 1 auto;
+  }
+}

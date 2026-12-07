@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useBackend } from 'tgui/backend';
 import {
   Button,
   LabeledList,
@@ -9,6 +8,7 @@ import {
 } from 'tgui-core/components';
 import { abilitiy_usable } from '../functions';
 import type { Abilities, abilitySizeChange } from '../types';
+import { useVoreAct } from '../VorePanelElements/voreAct';
 
 export const VoreAbilities = (props: { abilities: Abilities }) => {
   const { abilities } = props;
@@ -28,7 +28,7 @@ const SizeChange = (props: {
   nutrition: number;
   sizeChange: abilitySizeChange;
 }) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const { nutrition, sizeChange } = props;
 

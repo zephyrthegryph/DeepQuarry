@@ -1,6 +1,6 @@
-import { useBackend } from 'tgui/backend';
 import { Box, Button, Stack } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
+import { useVoreAct } from './voreAct';
 
 export const VorePanelColorBox = (
   props: {
@@ -42,7 +42,7 @@ export const VorePanelEditToggle = (props: {
   persistEditMode: BooleanLike;
   toggleEditMode: React.Dispatch<React.SetStateAction<boolean>>;
 }) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
   const { editMode, persistEditMode, toggleEditMode } = props;
 
   return (
