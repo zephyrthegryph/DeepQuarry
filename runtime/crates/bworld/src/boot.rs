@@ -360,6 +360,14 @@ pub fn run(opts: &BootOptions) -> Result<(), String> {
             let _ = n;
         }
     }
+    if runner.vm.profile {
+        let mut v: Vec<(u32, u64)> = runner.vm.counters.proc_nanos.iter().map(|(p, n)| (*p, *n * 64)).collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1));
+        eprintln!("[boot-image] proc self time (sampled, estimated ms):");
+        for (p, ns) in v.iter().take(40) {
+            eprintln!("[boot-image]   {:>8} ms {}", ns / 1_000_000, runner.world.proc_label(rustydream_image::ProcId(*p)));
+        }
+    }
     let executed: u64 = runner.vm.counters.executed.iter().sum();
     eprintln!("[boot-image] instructions run: {executed} ({:.1} M/s over the whole boot)", executed as f64 / 1e6 / total.elapsed().as_secs_f64());
     eprintln!("[boot-image] total {:.2}s", total.elapsed().as_secs_f64());

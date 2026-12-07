@@ -71,6 +71,8 @@ pub struct Counters {
     pub executed: Vec<u64>,
     /// Sampled time (ns) and sample count by opcode, one instruction in 64 timed (`BVM_PROFILE=1`).
     pub op_nanos: Vec<(u64, u64)>,
+    /// Sampled time (ns) by the proc running the timed instruction (`BVM_PROFILE=1`): self time, host calls included.
+    pub proc_nanos: HashMap<u32, u64>,
     pub unimplemented: BTreeMap<u32, u64>,
     /// Host-class opcodes forwarded to [`Host::builtin`].
     pub host_calls: BTreeMap<u32, u64>,
@@ -639,8 +641,10 @@ impl Vm {
                         self.counters.op_nanos.resize(op + 1, (0, 0));
                     }
                     let e = &mut self.counters.op_nanos[op];
-                    e.0 += t.elapsed().as_nanos() as u64;
+                    let ns = t.elapsed().as_nanos() as u64;
+                    e.0 += ns;
                     e.1 += 1;
+                    *self.counters.proc_nanos.entry(proc.index() as u32).or_insert(0) += ns;
                     r
                 } else {
                     self.exec(host, fib, insn)
