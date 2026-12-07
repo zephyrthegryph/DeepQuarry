@@ -928,6 +928,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
     inventory.strip_debug_ops = !crate::debug_sources::defines_debug(frontend);
     crate::class_inventory::contribute_source_strings(frontend, &bodies, &mut inventory)
         .map_err(ColdError::Initializer)?;
+    inventory.close_section("source_strings");
     dm_profile::request_mark("cold.source_strings");
     let stage = Instant::now();
     let measurement = StageMeasurement::new(observer, ColdStage::ProcedureLowering);
@@ -1049,6 +1050,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
     drop(modified_defaults);
     crate::modified_output::contribute(&modified.descriptors, &mut inventory)
         .map_err(ColdError::Initializer)?;
+    inventory.close_section("modified");
     dm_profile::request_mark("cold.modified_collected");
     let modified_stage = crate::modified_initializers::Stage {
         descriptors: &modified.descriptors,
@@ -1095,6 +1097,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         &mut inventory,
     )
     .map_err(ColdError::Initializer)?;
+    inventory.close_section("classes");
     drop(contribute_timer);
     measurement.complete();
     dm_profile::request_mark("cold.required_types");
@@ -1122,6 +1125,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         .ok_or_else(|| ColdError::Initializer("variable record count overflow".into()))?;
     crate::class_inventory::bind_global_records(&projection, frame_records, &mut inventory)
         .map_err(ColdError::Initializer)?;
+    inventory.close_section("globals");
     // Composition's own strings (frames, classes, headers, configuration) are listed as link rows
     // (incremental_core.md section 11, E1).
     let engine_classes = crate::class_projection::string_demands::EngineClasses::of(links.engine_bytes)
