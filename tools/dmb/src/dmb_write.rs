@@ -340,13 +340,15 @@ pub(super) fn write(
     dmb: &Dmb,
     executor: Option<&BuildExecutor>,
 ) -> io::Result<(EncodedDmb, Vec<Range<usize>>)> {
-    write_reusing_lists(dmb, executor, None)
+    write_reusing_lists(dmb, executor, None).map(|(image, spans, _)| (image, spans))
 }
+/// The image, each list row's byte range and the class sites of the rows that hold class ids (where known, for the
+/// certificate; empty when none are).
 pub(super) fn write_reusing_lists(
     dmb: &Dmb,
     executor: Option<&BuildExecutor>,
     previous: Option<&super::word_lists::ListEncoding>,
-) -> io::Result<(EncodedDmb, Vec<Range<usize>>)> {
+) -> io::Result<(EncodedDmb, Vec<Range<usize>>, Vec<Option<std::sync::Arc<[u32]>>>)> {
     if dmb.header.version_line != b"world bin v516\n"
         || !dmb
             .header
@@ -419,6 +421,20 @@ pub(super) fn write_reusing_lists(
     {
         return Err(invalid("proc flag disagrees with data"));
     }
+    // Stable class slots (`dmb_class_order.rs`): with a non-identity order the classes are written at their positions and
+    // every class id is translated. The rows that hold class ids are needed to translate them and to decide whether a
+    // previous row's bytes, written under another order, still hold.
+    let order = &dmb.class_order;
+    let class_slots = order.slots_in_order(dmb.classes.len())?;
+    let roles = if !order.is_identity() || previous.is_some_and(|previous| !previous.order().same(order)) {
+        Some(super::class_order::class_rows(dmb)?)
+    } else {
+        None
+    };
+    let sites = match &roles {
+        Some(roles) => super::class_order::sites_for(dmb, roles, previous, !order.is_identity(), executor)?,
+        None => Vec::new(),
+    };
     let mut hash = CanonicalHash::default();
     let mut w = Writer::new(
         if dmb.header.flags & 0x4000_0000 != 0 {
@@ -471,18 +487,26 @@ pub(super) fn write_reusing_lists(
             .ok_or_else(|| invalid("string total overflow"))
     })?;
     w.u32(u32::try_from(total_string_bytes).map_err(|_| invalid("string total exceeds u32"))?);
-    table(
-        &mut w,
-        &mut hash,
-        &dmb.classes,
-        executor,
-        None,
-        false,
-        |w, item, _| {
-            item.write(w);
+    match &class_slots {
+        None => table(
+            &mut w,
+            &mut hash,
+            &dmb.classes,
+            executor,
+            None,
+            false,
+            |w, item, _| {
+                item.write(w);
+                Ok(())
+            },
+        )?,
+        Some(slots) => table(&mut w, &mut hash, slots, executor, None, false, |w, &slot, _| {
+            let mut class = dmb.classes[slot as usize].clone();
+            class.initial_ids[1] = order.position(class.initial_ids[1]);
+            class.write(w);
             Ok(())
-        },
-    )?;
+        })?,
+    };
     table(
         &mut w,
         &mut hash,
@@ -491,7 +515,13 @@ pub(super) fn write_reusing_lists(
         None,
         false,
         |w, item, _| {
-            item.write(w);
+            if order.is_identity() {
+                item.write(w);
+            } else {
+                let mut mob = item.clone();
+                mob.class = order.position(mob.class);
+                mob.write(w);
+            }
             Ok(())
         },
     )?;
@@ -538,14 +568,33 @@ pub(super) fn write_reusing_lists(
         Some(&list_sizes),
         true,
         |w, &(ordinal, list), _| {
-            if let Some(bytes) =
-                previous.and_then(|previous| previous.row(list, ordinal, w.object_size))
+            let class_row = roles.as_ref().is_some_and(|roles| roles[ordinal].is_some());
+            if let Some(bytes) = previous
+                .and_then(|previous| previous.row_under(list, ordinal, w.object_size, order, class_row))
             {
                 w.raw(bytes);
                 return Ok(());
             }
-            w.u16(list.len() as u16);
-            for &value in list.iter() {
+            // A certified row (of any order) whose sites are known: its bytes with the sites written again.
+            if let (Some(Some(row_sites)), Some(bytes)) = (
+                sites.get(ordinal).filter(|_| !order.is_identity()),
+                previous.and_then(|previous| previous.row(list, ordinal, w.object_size)),
+            ) {
+                let (patched, overflow) =
+                    super::class_order::patch_row_bytes(bytes, list, row_sites, order, w.object_size)?;
+                w.object_overflow |= overflow;
+                w.raw(&patched);
+                return Ok(());
+            }
+            let translated = match sites.get(ordinal) {
+                Some(Some(row_sites)) if !order.is_identity() && !row_sites.is_empty() => {
+                    Some(super::class_order::translate(list, row_sites, order)?)
+                }
+                _ => None,
+            };
+            let words: &[u32] = translated.as_deref().unwrap_or(list);
+            w.u16(words.len() as u16);
+            for &value in words {
                 w.object(value);
             }
             Ok(())
@@ -572,7 +621,7 @@ pub(super) fn write_reusing_lists(
         false,
         |w, item, _| {
             w.u8(item.kind);
-            w.u32(item.value);
+            w.u32(order.variable_value(item.kind, item.value));
             w.object(item.name);
             Ok(())
         },
@@ -599,7 +648,7 @@ pub(super) fn write_reusing_lists(
         false,
         |w, item, _| {
             w.u8(item.kind);
-            w.u32(item.class);
+            w.u32(if item.kind != 8 { order.position(item.class) } else { item.class });
             w.object(item.initializer);
             Ok(())
         },
@@ -621,7 +670,16 @@ pub(super) fn write_reusing_lists(
             Ok(())
         },
     )?;
-    dmb.world.write(&mut w);
+    if order.is_identity() {
+        dmb.world.write(&mut w);
+    } else {
+        let mut world = dmb.world.clone();
+        world.ids[1] = order.position(world.ids[1]);
+        world.ids[2] = order.position(world.ids[2]);
+        world.client = order.position(world.client);
+        world.image = order.position(world.image);
+        world.write(&mut w);
+    }
     table(
         &mut w,
         &mut hash,
@@ -638,7 +696,7 @@ pub(super) fn write_reusing_lists(
     if w.object_overflow {
         return Err(invalid("object ID exceeds selected 16-bit width"));
     }
-    Ok((hash.finish(w), list_spans))
+    Ok((hash.finish(w), list_spans, sites))
 }
 
 /// The new bytes before the list table of a canonical image whose string table changed only from row `keep` on
@@ -780,7 +838,7 @@ pub(super) fn overwrite_rows(
     let encode_variable = |variable: &Variable| -> io::Result<Vec<u8>> {
         let mut w = Writer::new(width, version);
         w.u8(variable.kind);
-        w.u32(variable.value);
+        w.u32(dmb.class_order.variable_value(variable.kind, variable.value));
         w.object(variable.name);
         if w.object_overflow || w.at() != size {
             return Err(invalid("variable row encoding differs in size"));
