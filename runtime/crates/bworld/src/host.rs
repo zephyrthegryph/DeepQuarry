@@ -570,6 +570,38 @@ impl Host for World {
         self.gap(format!("runtime error: {message}"));
     }
 
+    /// `catch(var/exception/e)` of a runtime error: an `/exception` object whose `name` is the message (the text when the program has no such type).
+    fn runtime_exception(&mut self, message: &str) -> Value {
+        let ty = self.image.types.iter().position(|t| self.image.string(t.path) == b"/exception").map(|i| TypeId(i as u32));
+        let Some(ty) = ty else { return Value::text(message) };
+        let id = self.create_object(ty);
+        let name = self.names.builtin.name;
+        if let Some(slot) = self.var_slot(ty, name) {
+            self.obj_mut(id).vars[slot] = Value::text(message);
+        } else {
+            self.obj_mut(id).extra.push((name, Value::text(message)));
+        }
+        Value::Obj(id)
+    }
+
+    fn visit_object_values(&mut self, f: &mut dyn FnMut(ObjId, &Value)) {
+        for (i, o) in self.objects.iter().enumerate() {
+            if o.deleted {
+                continue;
+            }
+            let id = ObjId(i as u32);
+            for v in &o.vars {
+                f(id, v);
+            }
+            for (_, v) in &o.extra {
+                f(id, v);
+            }
+            if let Some(l) = o.loc {
+                f(l, &Value::Obj(id));
+            }
+        }
+    }
+
     fn builtin_vm(&mut self, vm: &mut rustydream_bvm::Vm, opcode: u32, args: &[Value], operands: &[Operand]) -> HostResult<Value> {
         let name = ops::lookup(opcode).map_or("?", |r| r.name);
         match name {
@@ -724,12 +756,16 @@ impl Host for World {
                     }
                 }
                 let mut out = proc_paths;
-                for i in 0..self.types.types.len() {
-                    let t = TypeId(i as u32);
-                    if roots.iter().any(|r| self.types.is_a(t, *r)) {
-                        out.push(self.type_value(t));
-                    }
+                // The matching types in image order, found once per root set (the game asks for the same few roots thousands of times).
+                if !self.typesof_cache.contains_key(&roots) {
+                    let found: Vec<Value> = (0..self.types.types.len())
+                        .map(|i| TypeId(i as u32))
+                        .filter(|t| roots.iter().any(|r| self.types.is_a(*t, *r)))
+                        .map(|t| self.type_value(t))
+                        .collect();
+                    self.typesof_cache.insert(roots.clone(), found);
                 }
+                out.extend(self.typesof_cache[&roots].iter().cloned());
                 Ok(Value::List(self.lists.alloc_items(out)))
             }
             "Text2Path" => match a0 {

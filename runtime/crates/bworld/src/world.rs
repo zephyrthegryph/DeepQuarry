@@ -80,6 +80,7 @@ pub struct World {
     pub(crate) vg_strings: Vec<Text>,
     pub(crate) vg_string_ids: HashMap<Text, u32>,
     pub(crate) files: HashMap<Vec<u8>, ObjId>,
+    pub(crate) typesof_cache: HashMap<Vec<TypeId>, Vec<Value>>,
     pub(crate) savefiles: Vec<crate::files::Savefile>,
     pub(crate) icons: Vec<crate::files::IconData>,
     /// The program's `.rsc`, where resource bytes live; set by the boot from the input path.
@@ -151,6 +152,7 @@ impl World {
             vg_strings: Vec::new(),
             vg_string_ids: HashMap::new(),
             files: HashMap::new(),
+            typesof_cache: HashMap::new(),
             savefiles: Vec::new(),
             icons: Vec::new(),
             rsc_path: None,

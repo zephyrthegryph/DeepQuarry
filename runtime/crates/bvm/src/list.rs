@@ -89,9 +89,42 @@ impl DmList {
         self.assoc.get_or_insert_with(|| vec![Value::Null; n])
     }
 
+    /// `items[at] = v`, keeping the lookup index when the replaced key was not the first of its kind.
+    pub fn replace_at(&mut self, at: usize, v: Value) {
+        let old = hkey(&self.items[at]);
+        let new = hkey(&v);
+        let slot = self.index.get_mut();
+        if let Some(ix) = slot {
+            let first_of_old = old.as_ref().is_some_and(|k| ix.first.get(k) == Some(&at));
+            if first_of_old {
+                *slot = None;
+            } else if let Some(k) = new {
+                let e = ix.first.entry(k).or_insert(at);
+                *e = (*e).min(at);
+            }
+        }
+        self.items[at] = v;
+    }
+
+    /// Keep the lookup index current across an append of `v` at the end (rebuilding it per append makes
+    /// a list that is grown and read in turn quadratic).
+    fn index_after_push(&mut self, v: &Value) {
+        let at = self.items.len();
+        let slot = self.index.get_mut();
+        match slot {
+            Some(ix) if ix.len == at => {
+                if let Some(k) = hkey(v) {
+                    ix.first.entry(k).or_insert(at);
+                }
+                ix.len = at + 1;
+            }
+            _ => *slot = None,
+        }
+    }
+
     /// Append an item (a key with no associated value).
     pub fn push(&mut self, v: Value) {
-        self.invalidate();
+        self.index_after_push(&v);
         self.items.push(v);
         if let Some(a) = &mut self.assoc {
             a.push(Value::Null);
@@ -100,7 +133,7 @@ impl DmList {
 
     /// Append a key with an associated value.
     pub fn push_assoc(&mut self, key: Value, value: Value) {
-        self.invalidate();
+        self.index_after_push(&key);
         let at = self.items.len();
         self.items.push(key);
         let a = self.assoc_mut();
@@ -241,8 +274,7 @@ impl ListStore {
             Value::Num(n) => {
                 let i = *n as i64;
                 if i >= 1 && (i as usize) <= l.len() {
-                    l.invalidate();
-                    l.items[i as usize - 1] = v;
+                    l.replace_at(i as usize - 1, v);
                     Ok(())
                 } else if i >= 1 && (i as usize) == l.len() + 1 {
                     l.push(v);
