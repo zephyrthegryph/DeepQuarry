@@ -70,6 +70,7 @@
     var/desc as text
     var/category as text
     var/invisibility as num
+    var/hidden as num
 
 // A proc path's verb settings read through a /procpath var (verb_panel_listed: `istext(P.category)`).
 /proc/snip_proc_path_settings()
@@ -408,3 +409,37 @@
     del(OB)
     old.contents += T1
     old.contents += T2
+
+// A proc path's verb settings read through a typed var: `hidden`, with and without `set hidden`.
+/mob/match6_verbs/verb/shown_verb()
+    set category = "Match"
+/mob/match6_verbs/verb/hidden_verb()
+    set hidden = 1
+/mob/match6_verbs/proc/plain_proc()
+/proc/snip_proc_path_hidden()
+    var/procpath/P = /mob/match6_verbs/verb/shown_verb
+    var/procpath/H = /mob/match6_verbs/verb/hidden_verb
+    var/procpath/Q = /mob/match6_verbs/proc/plain_proc
+    world.log << "[P.hidden] [H.hidden] [Q.hidden] [P.category] [isnull(Q.category)] [P.invisibility] [Q.invisibility]"
+
+// call(obj, name) with a name made at run time that no string of the program spells, for a proc with `set name`.
+/obj/match6_caller/proc/match6_shout(x)
+    set name = "Match Shout"
+    return x * 2
+/proc/snip_call_by_name_set_name_only()
+    var/obj/match6_caller/O = new
+    var/head = "match6_"
+    var/tail = "sho"
+    world.log << "[call(O, head + tail + "ut")(5)]"
+
+// A dmi resource plus a colour is a new /icon (the chem puff tints its icon file that way).
+/proc/snip_icon_resource_arithmetic()
+    var/r = 'conf_icon.dmi'
+    var/icon/I = r + "#ff000080"
+    world.log << "[istype(I, /icon)] [isicon(r)] [r == 'conf_icon.dmi']"
+    var/obj/O = new
+    O.icon = 'conf_icon.dmi'
+    O.icon += "#00ff00"
+    world.log << "[istype(O.icon, /icon)] [isicon(O.icon)]"
+    var/icon/M = r * "#808080"
+    world.log << "[istype(M, /icon)]"

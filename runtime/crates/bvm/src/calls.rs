@@ -281,6 +281,29 @@ impl Vm {
             }
         }
         let Some(id) = self.proc_name_id(short) else {
+            // No string in the image spells the name (a proc with `set name = "Psychic Whisper"` is listed under that name, and
+            // nothing else says `psychic whisper`): the proc is found by the last segment of its path (host corpus
+            // `call_by_name_set_name_only`).
+            if let Value::Obj(o) = &obj {
+                if let Some(ty) = host.type_of(*o) {
+                    let want: Vec<u8> = short.to_vec();
+                    let mut found = None;
+                    'by_path: for t in self.type_chain(ty) {
+                        for p in &self.image.types[t.index()].procs {
+                            let def = &self.image.procs[p.index()];
+                            let Some(path) = def.path else { continue };
+                            let path = self.image.string(path);
+                            if path.rsplit(|&c| c == b'/').next() == Some(want.as_slice()) {
+                                found = Some(*p);
+                                break 'by_path;
+                            }
+                        }
+                    }
+                    if let Some(p) = found {
+                        return self.enter(fib, p, obj, args, RetMode::Push);
+                    }
+                }
+            }
             return Err(Trap::Runtime(format!("undefined proc: {}", String::from_utf8_lossy(n))));
         };
         Vm::frame(fib).cache = obj;

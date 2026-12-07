@@ -30,6 +30,9 @@ whisper 3
 whisper 4
 7
 === end
+=== call_by_name_set_name_only
+10
+=== end
 === census_alist_copy
 1 0 2 five 1 1
 === end
@@ -257,6 +260,11 @@ _,#123456,#123456,#123456,#ff0000,#ff0000,#ff0000,#ff0000
 #80ffff #80ffff
 !! list index out of bounds
 === end
+=== icon_resource_arithmetic
+0 1 1
+0 1
+0
+=== end
 === icon_set_intensity
 #40302080
 #c0300b80
@@ -434,6 +442,9 @@ done
 === overlay_text_state
 a:0:-1 b:1:-1
 a 1
+=== end
+=== proc_path_hidden
+   Match 1 0 0
 === end
 === proc_path_settings
 Match Ability Abilities an ability

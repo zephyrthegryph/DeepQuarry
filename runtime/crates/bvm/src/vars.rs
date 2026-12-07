@@ -117,6 +117,10 @@ impl Vm {
             Value::Proc(p) => {
                 let def = &self.image.procs[p.index()];
                 let s = match text {
+                    // `hidden` reads null on DreamDaemon whatever `set hidden` says; `invisibility` is the verb's level (host corpus
+                    // `proc_path_hidden`).
+                    b"hidden" => return Ok(Value::Null),
+                    b"invisibility" => return Ok(Value::Num(def.flags_extended.map_or(0.0, |(_, inv)| f32::from(inv)))),
                     b"name" => def.name,
                     b"desc" => def.desc,
                     b"category" => def.category,
