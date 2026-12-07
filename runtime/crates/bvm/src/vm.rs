@@ -2013,21 +2013,20 @@ impl Vm {
                     // Element-wise, and each item's associated value too (null when it has none); a nested list is compared
                     // by identity (host corpus `list_equiv_assoc`).
                     (Value::List(x), Value::List(y)) => {
-                        let side = |l: Option<&crate::list::DmList>| {
-                            l.map(|l| {
-                                let vals: Vec<Value> = match &l.assoc {
-                                    Some(a) => a.clone(),
-                                    None => vec![Value::Null; l.items.len()],
-                                };
-                                (l.items.clone(), vals)
-                            })
-                        };
-                        let (xs, ys) = (side(host.lists().get(*x)), side(host.lists().get(*y)));
-                        match (xs, ys) {
-                            (Some((xi, xv)), Some((yi, yv))) => {
-                                xi.len() == yi.len()
-                                    && xi.iter().zip(&yi).all(|(p, q)| p.dm_equiv(q))
-                                    && xv.iter().zip(&yv).all(|(p, q)| p.dm_equiv(q))
+                        // Compared in place: no copy of either side (a copy of both lists per `~=` was most of the
+                        // shared-cache guard's boot time).
+                        let lists = host.lists();
+                        match (lists.get(*x), lists.get(*y)) {
+                            (Some(xl), Some(yl)) => {
+                                fn val(l: &crate::list::DmList, i: usize) -> Option<&Value> {
+                                    l.assoc.as_ref().and_then(|a| a.get(i))
+                                }
+                                xl.items.len() == yl.items.len()
+                                    && xl.items.iter().zip(&yl.items).all(|(p, q)| p.dm_equiv(q))
+                                    && (0..xl.items.len()).all(|i| match (val(xl, i), val(yl, i)) {
+                                        (None, None) => true,
+                                        (p, q) => p.unwrap_or(&Value::Null).dm_equiv(q.unwrap_or(&Value::Null)),
+                                    })
                             }
                             _ => false,
                         }
