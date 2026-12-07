@@ -24,7 +24,7 @@
 	else if(ishuman(speaker))
 		var/mob/living/carbon/human/human_speaker = speaker
 		if(prob(1))
-			human_speaker.drip(1)
+			human_speaker.drip(human_speaker.blood_share(1))
 			var/turf/T = get_turf(human_speaker)
 			if(T)
 				var/obj/effect/spider/spiderling/non_growing/horror/spider = new /obj/effect/spider/spiderling/non_growing/horror(get_turf(human_speaker))

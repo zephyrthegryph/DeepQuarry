@@ -440,7 +440,7 @@
 
 					for(var/obj/item/organ/external/I in prey.organs)
 						prey.injure(INJURY_BLUNT, calculated_damage, I, pred) // 5 damage min, 26.25 damage max, depending on size & RNG. If they're only stepped on once, the damage will (probably not...) heal over time.
-					prey.drip(0.1)
+					prey.drip(prey.blood_share(0.1))
 					add_attack_logs(pred, prey, "Crushed underfoot (run, about [calculated_damage] damage)")
 		else
 			switch(stance)
@@ -462,7 +462,7 @@
 					calculated_damage *= 3.5
 					for(var/obj/item/organ/I in prey.organs)
 						prey.injure(INJURY_BLUNT, calculated_damage, I, pred)
-					prey.drip(3)
+					prey.drip(prey.blood_share(3))
 					add_attack_logs(pred, prey, "Crushed underfoot (walk, about [calculated_damage] damage)")
 
 		to_chat(pred, span_danger("[message_pred]"))

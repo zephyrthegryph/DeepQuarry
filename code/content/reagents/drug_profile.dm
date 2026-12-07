@@ -59,7 +59,7 @@
 	if(!ishuman(M))
 		return
 	var/mob/living/carbon/human/H = M
-	var/lost = H.remove_blood(drains_blood * removed)
+	var/lost = H.remove_blood(H.blood_share(drains_blood * removed))
 	if(lost && GLOB.chem_trace)
 		log_world("CHEM: [id] drains [lost] blood from [H] (removed [removed])")
 

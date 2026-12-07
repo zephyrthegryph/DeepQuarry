@@ -198,7 +198,7 @@ CAPABILITIES(/obj/item/bork_medigun/linked)
 		var/capacity = H.blood_capacity()
 		if(H.vessel.get_reagent_amount("blood") < capacity)
 			var/datum/reagent/blood/B = locate_in_list(H.vessel.reagent_list, /datum/reagent/blood) //Grab some blood
-			B.set_volume(B.volume + (min(5, (capacity - H.vessel.get_reagent_amount("blood")))))// regenerate blood
+			B.set_volume(B.volume + (min(H.blood_share(5), (capacity - H.vessel.get_reagent_amount("blood")))))// regenerate blood
 
 	if(ishealing != washealing) // Either we stopped or started healing this cycle
 		if(ishealing)

@@ -146,14 +146,17 @@
 		B.injure(INJURY_PIERCE, 5, BP_HEAD, src) //You're getting fangs pushed into your neck. What do you expect????
 
 
+	// The bite takes the victim's share of a standard bite (blood_share()); the drinker is fed by the units it actually took, 5 nutrition each.
+	var/taken
 	if(!noise && !bleed) //If we're quiet and careful, there should be no blood to serve as evidence
-		B.remove_blood(82) //Removing in one go since we dont want splatter
-		adjust_nutrition(410) //We drink it all, not letting any go to waste!
+		taken = B.remove_blood(B.blood_share(82)) //Removing in one go since we dont want splatter
+		adjust_nutrition(taken * 5) //We drink it all, not letting any go to waste!
 	else //Otherwise, we're letting blood drop to the floor
-		B.drip(80) //Remove enough blood to make them a bit woozy, but not take oxyloss.
-		adjust_nutrition(400)
-		after(B, 5 SECONDS, TYPE_PROC_REF(/mob/living/carbon/human, drip), with = list(1))
-		after(B, 10 SECONDS, TYPE_PROC_REF(/mob/living/carbon/human, drip), with = list(1))
+		taken = B.drip(B.blood_share(80)) //Remove enough blood to make them a bit woozy, but not take oxyloss.
+		adjust_nutrition(taken * 5)
+		after(B, 5 SECONDS, TYPE_PROC_REF(/mob/living/carbon/human, drip), with = list(B.blood_share(1)))
+		after(B, 10 SECONDS, TYPE_PROC_REF(/mob/living/carbon/human, drip), with = list(B.blood_share(1)))
+	log_game("BLOOD: [key_name(src)] bloodsucked [key_name(B)]: took [taken] of [B.blood_capacity()] blood ([noise ? "loud" : "quiet"][bleed ? ", bleeding" : ""])")
 
 /// A drain through a grab (succubus_drain(), slime_feed()) runs in stages, five seconds of holding the target between one and the next: the "grab_drain"
 /// op is one repeating wait whose laps run the stages (code/library/mob/hands.dm).

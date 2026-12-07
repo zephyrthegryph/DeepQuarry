@@ -1538,3 +1538,339 @@ lowering 1.05. D (incremental link incl. relocation) and E (section-wise composi
 through `LinkTables::build` (BTreeMaps, `stabilize`, `RetainedBindings`) and the `Dmb` model/`generation` recipes; that is a
 redesign of those two stages, not a slice that fits beside B2. The patcher files (`retained_output*.rs`, admit/splice) cannot be deleted
 until D, E and C make the general path as cheap on their shapes, so F and G (and S7 docs) remain open and unchanged.
+
+## Incremental link and composition: the design (coordinator, 2026-12-06; lane `tools/dmb-incremental-core-8` implements it)
+
+Status: design, written by the coordinator after reading `dm-link/src/lib.rs`, `bindings.rs`, `assignment_recipe.rs`,
+`inventory_contribution.rs`, `dmbc/src/symbolic.rs`, `symbolic/{prepared_contribution,current_images,latest_image,
+procedure_order,string_order}.rs`, `composition.rs`. The implementing lane copies this file into
+`tools/dmb/doc/incremental_core.md` as a section in its first commit and keeps it true as it lands.
+
+### 1. What is wrong with the stages today
+
+Every stage after lowering is a function of the **whole roster**, and every cache in it admits only on **exact equality of
+the whole input**:
+
+- `link_prepared_execution` replays all ~132k `PreparedContribution`s into a fresh `LinkInventory` (~0.7M entries).
+- `procedure_order::complete` and `string_order::complete` walk every entry and build `HashSet`s of all keys.
+- `LinkTables::build_with_assignment_recipe` sorts every entry into a `BTreeMap<Key, EntryContent>`, then either admits the
+  previous `BindingTables` when the recipe and key set are *identical* (`AssignmentRecipe::admits`) or renumbers
+  (`stabilize`: pins survivors and appends, but **renumbers a whole table when it lost one key**; a body edit that drops the
+  last use of a string literal does that).
+- `current_images::issue` asks every unit's `LatestImage` for its image; the fast hit needs `bindings.same_owner`, so any
+  table change sends all units through `bind_relocations_from`.
+- `compose_records_core` decodes the engine image, walks **all** assignments (`bind_assignments`), pushes every string,
+  materializes every class, emits every procedure row, every member and header list, then encodes the whole model.
+
+The patcher (`retained_output*.rs`) avoids this by recognising *source edit shapes* and patching the output. That is the
+wrong axis. The right one: **derive the output delta from the link-state delta, whatever the edit was.** When link (D) and
+composition (E) apply deltas, a "shape" is just a small delta, and the patcher has nothing left to do (F).
+
+### 2. Principle
+
+One rule for both stages: *the stage's result is retained state; a request applies the delta of its inputs to that state;
+the full rebuild is the same function evaluated on "everything is new", and is the fallback and the verifier.* No stage may
+decline to the patcher. A stage that cannot prove its delta falls back to its own full rebuild and logs why
+(`detail link delta declined: <reason>`).
+
+Equality standard (unchanged, already accepted for `stabilize`): output is **equivalent to**, not byte-identical with, a
+cold build: `dmb-equiv --all --ignore-debug --ignore-order` EQUIVALENT. Numbering may depend on edit history. Tables whose
+order the game observes (the class table, `orders`) always take the full supplied order.
+
+### 3. D: the link session
+
+#### 3.1 State (`dm-link`, new module `session.rs`; replaces `RetainedBindings` + `AssignmentRecipe` when done)
+
+```
+pub struct LinkSession {            // one per retained variant session
+    rows: HashMap<Key, Row>,        // Row { content: EntryContent, index: u32, refs: u32 }
+    tables: [TableState; 8],        // per Table: order: Vec<Option<Key>> (index -> key, None = reserved hole/engine row),
+                                    //            prefix: u32, fixed: HashSet<u32>
+    spellings: HashMap<SymbolId, Arc<[u8]>>,
+    slots: HashMap<SymbolId, (SymbolId, SymbolId)>,
+    contributors: HashMap<ContributorId, Arc<ContributorRows>>,   // what each contributor added last time
+    users: HashMap<Key, SmallVec<UnitId>>,                         // reverse index: units whose code relocates against Key
+    generation: u64,
+}
+pub struct LinkDelta {              // the product handed to images and composition
+    added: Vec<(Key, u32)>, removed: Vec<(Key, u32)>, moved: Vec<(Key, u32 /*old*/, u32 /*new*/)>,
+    content_changed: Vec<Key>, rebind_units: Vec<UnitId>, tables_touched: [bool; 8],
+}
+```
+
+`ContributorId` is `Unit(UnitIdentity) | Helper(..) | Initializer(InitializerIdentity) | Base(section)`. A contributor's
+rows are the entries, spellings, slots and string payloads it replays today (`Contribution::replay`,
+`initializer_contribution`, the base inventory the caller builds in `cold.rs` before `link_prepared_...`). `refs` counts
+contributors per key (a string is contributed by many units); equal-content re-contribution is checked exactly as
+`ordered_maps` does (`ContentCollision`, `SymbolCollision`, `SlotCollision`, `MissingSpelling`: same errors, raised for the
+dirty rows only; on any error fall back to the full build so error order stays the cold order).
+
+#### 3.2 Finding the delta
+
+Per request the caller still hands over every `PreparedContribution`. A unit is **clean** when its contribution owner is
+the same `Arc` the session saw last time (B2's carry gives pointer identity for unchanged units; verify this holds for
+`procedure_artifact::Contribution` and add an `Arc` identity if it is by value), **dirty** otherwise; units absent now are
+**removed**. That is 132k pointer compares. The base inventory (types, variables, instances, lists, resources, field-name
+strings, `fixed`, `orders`, `reserved_prefixes`, `string_registration`) is one contributor per section: first version diffs
+it against the previous by key and content (O(base), no sort, no tree); later its producers hand deltas directly (slice C).
+
+#### 3.3 Applying it
+
+For each removed/dirty contributor: decrement its old rows; a key reaching 0 refs is removed. For each dirty/new
+contributor: add its rows; an unseen key is fresh. Then number, **per table, with one pure policy function used by both the
+delta path and the full build** (`fn renumber(table, state, removed, fresh_in_order) -> assignments delta`):
+
+1. Table with a supplied full `orders` (class table): index = position in the new order. Diff old vs new order; every key
+   whose position changed is `moved`. O(types).
+2. Other tables: survivors keep their index (as `stabilize` does). Each removed non-fixed, non-prefix index is a hole;
+   holes are filled by **moving the highest-indexed non-fixed key down** (swap-remove), repeated until the range above the
+   prefix is contiguous again, skipping `is_reserved_table_index` holes. Then fresh keys are appended in the table's current
+   fresh order. This replaces "a table that lost a key renumbers": `stabilize` gets the same swap-remove so the full build
+   with previous bindings produces identical numbering (this is what makes verify an exact comparison).
+3. Fresh order is today's order restricted to fresh keys: Procedure = the declaration roster (`append_orders[Procedure]`)
+   filtered to fresh, then fresh `ArgumentSource`/`Initializer` keys in contributor replay order (`procedure_order`); String
+   = registration events filtered to fresh ids, then remaining fresh strings in replay order (`string_order::complete_with`,
+   including the first-root-callable supplement); others = canonical key order. Extract these as functions over an
+   iterator of fresh keys so the full path calls them with "all keys fresh".
+4. `fixed` pins and `reserved_prefixes` are inputs of the base contributor; a change to either falls back to the full build.
+
+`rebind_units` = dirty units ∪ `users[k]` for every moved key `k`. `users` is filled from each unit's frozen code
+relocation references when its contribution is added (dedupe per unit) and cleared when removed.
+
+#### 3.4 What the rest of the link stage does with it
+
+- `LinkTables` keeps its API (`index`, `content`, `content_value`, `slots`, `string_contents`, `link_from`,
+  `bind_relocations_from`) but is a view of the session state; `assignments()` (the `BTreeMap`) becomes a lazily built
+  legacy view (`OnceLock`) so unconverted callers and tests keep working; converting each hot caller off it is part of D/E.
+  Add `delta()` and `table_order(table) -> &[Option<Key>]`.
+- `current_images::issue` links only `rebind_units` plus units with no image; every other unit's `CurrentImage` is carried
+  from the previous batch (the session keeps the previous `FrozenUnit` image by `UnitId`). `LatestImage`'s own checks stay
+  as the per-unit guard.
+- `FrozenBatch` gains the `LinkDelta` for composition.
+
+#### 3.5 Transactions and concurrency
+
+A request checks the session state out exclusively (`Mutex<Option<Box<State>>>`). If it is checked out (a concurrent or
+ephemeral request), that request runs the full build: always correct. The delta is applied with an undo journal
+(`Vec<(Key, Option<Row>)>` plus table order edits); on any error, or when the request does not publish
+(`publish_successful` false, the `ArtifactAttempt` protocol `RetainedBindings` uses today), the journal is rolled back.
+No stored layout changes in D (the session is memory only; restored sessions start with a full build).
+
+#### 3.6 Proof obligations (D)
+
+- `DMB_LINK_VERIFY=1`: after the delta, run the full build with the previous bindings on the complete inventory and
+  compare key set, every content, every index, slots; link every unit and compare with the carried images. Print
+  `native link delta mismatch` lines; 0 over the eight edit shapes plus: body edit that drops a string, body edit that adds
+  one, proc removal, var removal, type add in the middle of the class order, type removal, `.dme` file add/remove.
+- cargo tests in `dm-link`: random add/remove/change sequences of contributors, delta result equals full build with
+  previous bindings after every step; rollback restores the state exactly; reserved indexes and prefixes never assigned.
+- `cargo check -p dmbc --bin dmbc`; `dmb-equiv` vs cold on both dmes with the general-path log line captured.
+- Report `link.*` CPU-s before/after per shape. Target: link stage proportional to the delta (tens of ms for a body edit).
+
+Land D in two commits if it helps: D1 session + numbering policy + verify, with `current_images` still relinking all;
+D2 `users` index and carried images.
+
+### 4. E: composition as a delta on a retained model
+
+#### 4.1 State
+
+`RetainedGeneration` already owns a validated model per session. Make the **`Dmb` model itself** the retained product,
+plus `encoded: Vec<Section>` where `Section { bytes, rows: Vec<Range<u32>> /* per-row byte range when rows are
+independently encoded */, position_dependent: bool }`.
+
+#### 4.2 Applying `LinkDelta` and the class delta
+
+- Strings: write `added`/`moved`/`removed` rows into `dmb.strings` by index (the table stays contiguous because the link
+  numbering is). No full `bind_assignments` walk: composition reads `LinkDelta` and `table_order`.
+- Procedures: re-emit only rows of `rebind_units`, added/removed/moved procedure keys and units whose frame or metadata
+  recipe changed (`metadata_recipe` pointer identity); every other `dmb.procs` row stays. `frame_contribution::emit` interns
+  strings: route it through the session's string numbering so a row's strings are part of its contributor rows (they must
+  already be, or D's refcounts are wrong: check `FrameContribution`/`record_string` and fix there, not with a second table).
+- Classes (types, mobs, members, headers, callback flags): `class_projection` keeps per-class materialized records keyed by
+  class symbol; a class is dirty when its plan row changed (digest of the class's rows in `ClassProjection`) or when it
+  references a moved key (`users` for classes: fill a second reverse index `Key -> classes` when a class's records are
+  materialized). Clean classes keep their records; a class-table reorder (`moved` Type keys) rewrites the type indexes in
+  the records that reference them, found through the same reverse index.
+- Engine image decode (`Dmb::from_bytes(engine_bytes)`) happens once per session, not per request.
+- `stage.apply` (non-text output stage: maps, instances): keep whole for the first version unless measurement shows it
+  matters; it is behind the same rule (full rebuild of that part is its fallback).
+
+#### 4.3 Encoding and publication
+
+Each DMB section is encoded from the model by its existing encoder. A section whose rows did not change keeps its bytes.
+For a changed section: if rows are independently encoded and position-independent, splice the changed rows; if the
+encoding is position dependent (strings: position-XOR lengths, XOR-jump data; check `FORMAT.md` per section and record
+the answer in a table in the doc), re-encode from the first changed row to the section end. The output is the
+concatenation; publication writes from the first changed byte offset onward when the previous published file is the
+session's own previous output (verify by length and a stored digest of the prefix), otherwise the whole file. Header
+fields that depend on totals/flags are recomputed every request (cheap).
+
+#### 4.4 Proof obligations (E)
+
+- `DMB_COMPOSE_VERIFY=1`: compose the full model from scratch from the same batch and compare model equality (the existing
+  "exact model equality is authoritative" check in `generation.rs`) and encoded bytes equality. 0 mismatches over the same
+  shape list as D.
+- `dmb-equiv` vs cold on both dmes; `cargo check`; tests for section splice and for prefix-preserving publication.
+- Bump `variant_spill::VERSION` if the spilled generation layout changes.
+
+### 5. C, F, G after D and E
+
+- C (initializers, ABI rows, `init.local_warnings`, `classify.values`, `class_projection`): the same rule. Each is keyed by
+  scope (class / global / body); a scope is dirty when its declarations changed or a recorded answer it read changed (the
+  B1/B2 receipt machinery already answers "did any read of this record change"). Clean scopes carry their artifact; the
+  base link contributors of 3.2 then come as deltas.
+- F: for each admitted shape, A/B the general path against the patcher on that shape (CPU-s and wall). When the general
+  path is within noise or better, delete the shape. `retained_output_append.rs`, `retained_output_defaults.rs`,
+  `retained_output_statics.rs` go first, `admit`/`splice` last. No shape is ever added or widened meanwhile.
+- G: `.dme` file add/remove is contributor add/remove (nothing special once D exists); diagnose
+  `a_new_process_patches_another_declaration_sets_stored_base`; tick S6/S7.
+
+### 6. Things the lane must verify before relying on them (I read the code, I did not run it)
+
+1. Unchanged units reach `link_prepared_execution` with pointer-identical contribution owners (3.2).
+2. Every string a unit or its frame/metadata causes in the output is in that unit's contributor rows (4.2).
+3. Nothing but `stabilize`'s own comment requires "renumber on removal" (grep consumers of procedure/string index order;
+   composition says it emits rows in table-index order and needs contiguity only).
+4. Which callers iterate `tables.assignments()` and how hot each is.
+5. Whether two requests of one session can link concurrently in the daemon (3.5 assumes rare; the fallback covers it).
+6. `dmb-equiv --ignore-order` treats swap-removed numbering as equivalent (it already accepts appended numbering).
+If one of these is false, do not work around it locally: say which and adjust the design section in the doc.
+
+### 7. Lane 8: the section 6 checks and what changed in the design
+
+Results of section 6 (lane `tools/dmb-incremental-core-8`):
+
+1. Holds. `procedure_artifact::Contribution` carries `artifact: Arc<ReusableProcedureArtifact>`, and `rebind` clones the memo's
+   `Arc`, so an unchanged unit reaches the link with the same artifact pointer. Its debug origins are bound per request, so a
+   contributor is clean when the artifact pointer is equal **and** its `FrozenDebugOrigins` paths are equal
+   (`UnitLinkSource::same_as`); a path compare is O(origins of that unit).
+2. **False today.** Composition interns strings the link never numbers: `frame_contribution::emit` (`record_string`: local
+   and argument names, proc path, display name, category text, and the `StringRequest`s of a frame), `helper_metadata::emit`
+   (helper local names), `class_projection` (class path, display and letter strings) and `class_projection/headers.rs` (header
+   leaves and values) all call `StringIndex::intern`, which reuses an equal link string or appends a row after the link's
+   strings in emission order. So a unit's output strings are not all in its contributor rows, and a removed unit's
+   composition strings stay until a full composition. E1 must move these into the contributors (the design's "fix there,
+   not with a second table"): each frame's and class's strings become `Key::String` rows of the contributor that emits them.
+3. Holds. Composition needs contiguity only: `plan.canonicalize()` sorts by index, and argument-source references take their own
+   order. Nothing else reads "a table that lost a key renumbers".
+4. Callers of `assignments()`: composition's assignment walk and `renumber_engine_classes` (hot: both now walk
+   `iter_assignments()`, unordered; an error re-walks the sorted view so the first error stays the cold one), `engine_link.rs`
+   (engine capture, once per session), `heap_census` (opt-in), `retained_output_resources.rs`/`retained_output_statics.rs`
+   (the patcher, deleted in F), `variant_spill.rs` (spill store) and tests. `assignments()` is now a lazily built sorted view
+   (`OnceLock`) over the hash-sharded index map.
+5. Holds as written: a checked-out session sends a concurrent request to the full build with the previous bindings.
+6. Checked by the D1 `dmb-equiv` runs (results below).
+
+Changes to the design text, and why:
+
+- **3.5 undo journal.** The session state is held in `ShardedMap`s (`dm-link/src/sharded.rs`: 256 `Arc`'d hash shards; a clone
+  shares every shard and a write copies only the shard it touches). A checkout keeps the state as it was before the request
+  (`Checkout::before`), which costs one shard copy per touched shard, and rollback is putting that state back. This is the
+  journal, kept by the data structure instead of a `Vec` of edits; it restores the state exactly (tested).
+- **3.3 point 4 (fixed pins change).** Falling back to the full build when `fixed` changes would decline every edit that
+  changes `frame_records` (shared var/static record indexes are pins). Instead the numbering policy takes the pins as input per
+  table: a table renumbers in canonical order when a pin lands on a previous row, a previous row sits below the prefix, or
+  the previous numbering already had holes (`numbering::carry_table`); otherwise survivors keep their indexes and the policy of
+  3.3 point 2 applies. `stabilize` calls the same function, so verify stays an exact comparison. A `reserved_prefixes`
+  change is the same case (a row below the prefix).
+- **The resource table keeps content-key order.** The resource rename patch (`retained_output_resources.rs`) permutes a table
+  in that order and declines otherwise (`dmbc` test `a_changed_resource_that_a_retained_initializer_links_compiles_whole`
+  showed it: after swap-remove the next resource edit compiled whole). Until F deletes that patch, `numbering::carry_table`
+  renumbers the resource table in key order whenever it changes (a few thousand rows; the old `stabilize` did the same on
+  removal). Not a new shape: the patch admits exactly what it admitted before.
+- **3.2 base inventory.** The base contributor is diffed row by row each request (O(base)); slice C replaces this with deltas.
+- **Rebuild instead of full build.** When the delta cannot be proven (a declaration roster or string lead order that a fresh
+  key would not follow), the session rebuilds itself by applying every contributor numbered against the previous indexes
+  (`LinkSession::rebuild`), which is the same function the full build evaluates; a link error goes to the full build, so the
+  error is the cold one. Each decline prints its reason through `dm_profile::detail_note`.
+
+### 8. D2: carried images (lane 8)
+
+- **No `users` reverse index.** An image is carried by its own guard instead (`LatestImage::link_counted`): the request's
+  `LinkDelta` names the bindings it is relative to (`LinkDelta::previous`); when those are the bindings the image was
+  certified against, no slot alias changed, and none of the image's relocation answers is the old index of a moved or removed
+  key (`LinkDelta::invalidates`, a hash set of those indexes built on first use), binding again would give the same answers
+  (the same code, debug origins and slots resolve the same keys; a key that was added cannot be in a previous successful
+  answer), so the image carries to the request's bindings. This is `rebind_units = dirty ∪ users[moved]` evaluated per unit
+  from data the image already holds: no index to keep in step, no memory per key. The answers carry no table, so an equal index
+  in another table rebinds needlessly (a superset, never a miss). The check is free when the delta moved and removed nothing
+  (an appended string, a body edit), and one pass over the image's answers otherwise.
+- A rebuild's delta is relative to the same previous bindings (its numbering starts from the previous indexes), so it carries
+  too; its `slots_changed` compares the new slots with the previous bindings' slots.
+- `DMB_LINK_VERIFY=1` binds every carried image again and prints `native link delta mismatch: a carried image binds
+  differently now`, then `native link image verify: N carried, M mismatches`. `DMB_TIMINGS_DETAIL=1` prints
+  `detail link.images same= carried= bound= moved= removed=`.
+- `DMB_INCREMENTAL_OUTPUT=0` declines every retained-output patch (`cold::incremental_output`), so the general path runs on
+  an edit the patcher would take: the verify runs below and slice F's A/B use it.
+
+### 9. D measured (lane 8; test variant, own-namespace hot daemon, 4 workers, loaded desktop)
+
+Harness: `data/lane8/{run_shapes.sh,shapes.py,stages.py}` in the lane's slot (not committed). One edit of
+`code/content/metrics/metrics_hooks.dm` per request; every state of a run is distinct and salted per run, so no request
+hits a stored output. CPU-s is the daemon process's `TotalProcessorTime` delta per request; link s is the wall between the
+`cold.required_types` and `cold.linked` request marks. Base = the published compiler of origin/master 709d4dcbf76 (no
+`tools/dmb` change since 98f11794661), patches on. D = this lane with `DMB_INCREMENTAL_OUTPUT=0` (every edit on the general
+path). The order of shapes is the harness's: each is a step from the previous state.
+
+| shape | base CPU-s / path / link s | D CPU-s / path / link s | D link delta |
+|---|---|---|---|
+| newtype | 46.1 / full / 6.27 | 46.6 / full / 1.57 | 2 added, 36,556 moved (Type 34,528, Variable 2,028); images 34,747 carried, 97,442 bound |
+| addvar | 34.8 / full / 6.08 | 29.0 / full / 0.93 | 2,028 moved (Variable); 127,336 carried |
+| rmvar | 30.0 / full / 2.68 | 28.1 / full / 0.90 | 2,028 moved (Variable); 127,336 carried |
+| body | 7.1 / patch / - | 16.2 / full / 1.28 | 1 content changed, previous bindings kept; 130,943 same |
+| addstr (body adds a string) | 7.9 / patch / - | 16.0 / full / 1.21 | 1 added; 130,943 carried |
+| dropstr (body drops it) | 6.9 / patch / - | 17.8 / full / 1.11 | 1 removed, 0 moved; 130,943 carried |
+| header | 30.3 / full / 3.23 | 28.5 / full / 0.97 | 4,700 moved (Variable); 117,302 carried |
+| rmproc (proc removal) | 31.8 / full / 3.15 | 30.1 / full / 1.26 | 1 removed, 4,700 moved (Variable) |
+| reparent | 36.6 / full / 3.31 | 35.0 / full / 1.14 | 33,901 moved (Type) |
+| midtype (type added mid class order) | 33.2 / full / 3.21 | 31.0 / full / 1.17 | 1 added, 36,561 moved |
+| dmeadd (`.dme` file added) | 34.9 / full / 2.97 | 33.7 / full / 1.61 | 4 added, 36,557 moved |
+| rmtype (type removal) | 33.3 / full / 4.08 | 29.0 / full / 0.82 | 1 removed, 2,656 moved |
+| dmerm (`.dme` file removed) | 34.4 / full / 2.73 | 31.9 / full / 1.47 | 4 removed, 36,556 moved |
+| revert | 28.6 / full / 2.85 | 28.1 / full / 1.18 | 1 removed, 36,560 moved |
+
+(noop is an output hit in both, 1.8 and 2.9 CPU-s.) The link stage went from 2.7-6.3 s to 0.8-1.6 s. Of what is left on a body
+edit (1.28 s): `link.session.rows` 0.55 (the base contributor's row diff, O(base): slice C), `link.setup` 0.22, contribution
+sources 0.12, initializers 0.09, `current_images` 0.04 (was 0.3-0.8). Every request has 1,246 dirty contributors whose row diff
+is empty: the base inventory (rebuilt per request) and the 1,245 initializer contributors (`FrozenInitializerContribution` is
+built per request); both are slice C. A class-order change moves every later type (Type takes its full order) and the
+Variable table renumbers when a shared record pin moves (`numbering::carry_table`: a pin on a previous row), so those
+edits rebind 5k-97k images; the request CPU-s is unchanged there because the rest of the pipeline is still whole-program.
+
+Proof: `DMB_LINK_VERIFY=1 DMB_INCREMENTAL_OUTPUT=0` over all fifteen shapes: 0 mismatches of tables (383,793-383,799 keys
+compared each request) and 0 mismatches of carried images (34,692-130,943 carried per request).
+On the production dme (`-DCBT`, own daemon): newtype and midtype edits on the general path took the delta (28,174 dirty
+contributors per request there: the base and 28,173 initializers), 0 table and 0 image mismatches.
+
+`dmb-equiv --all --ignore-debug --ignore-order` of the daemon output against a cold `--no-daemon --no-cache` compile of the
+same tree: **EQUIVALENT** on `fluffstation.test.dme` (state `dmerm`, after fourteen general-path edits; its log line `native
+link: delta (contributors 130863 clean, 1246 dirty [base 1, Initializer 1245], 1 removed; keys 0 added, 4 removed, 36556
+moved ...)`) and **EQUIVALENT** on `fluffstation.dme` (state `midtype`; `native link: delta (contributors 116071 clean, 28175
+dirty ..., 0 removed; keys 2 added, 0 removed, 26505 moved [Type 24750, Variable 1755] ...)`).
+
+Tests: `cargo test -p dm-link` 42 passed (the randomized contributor add/remove/change sequences against the full build with
+previous bindings, rollback, the carried-image delta checks). `cargo test -p dmbc --lib`: 1142 passed, 1 failed, the
+pre-existing `intrinsic_initializer_facts::tests::every_mutability_receipt_has_exact_native_src_assignment` (below).
+`cargo check -p dmbc --bin dmbc` clean. No stored layout changed (`variant_spill::VERSION` unchanged: the session is memory
+only, and a restored session starts with a rebuild numbered against its restored bindings).
+
+Baseline of the two lib tests lane 6 saw fail, on clean origin/master 709d4dcbf76 (`cargo test -p dmbc --lib`, 1141 passed,
+2 failed), both pre-existing and unrelated to link:
+- `fs_watch::link_tests::rearming_a_distrusted_root_stops_the_old_watcher`: "exactly one reader thread per root", left 12
+  (3 on another run, passing on a third): the watcher's reader-thread count is process-wide state that parallel tests share.
+  Flaky under the parallel test runner.
+- `intrinsic_initializer_facts::tests::every_mutability_receipt_has_exact_native_src_assignment`: `unwrap()` on `None` at
+  `intrinsic_initializer_facts.rs:94`: the checked-in fixture `control.native.bin` has no proc path starting `mutable_`.
+  Fails every run.
+
+### 10. Where lane 8 stopped, and the next action
+
+D (D1 88f1292a876, D2 19a61e48803) is landed with its proofs. E, C, F and G are not started. The next action is E1, and it
+starts with section 7 item 2: composition interns strings the link does not number (`frame_contribution::record_string` and
+its `StringRequest`s, `helper_metadata::emit`, `class_projection` class strings, `class_projection/headers.rs`). Make each of
+those a `Key::String` row of the contributor that emits it (the unit's `UnitLinkSource` rows for frame and helper strings; a
+class contributor, or the base until C, for class and header strings), so `StringIndex::intern` only finds strings and never
+appends. Then the retained `Dmb` model can take the link delta by index (section 4.2): strings by `added`/`moved`/`removed`,
+procedure rows for dirty units plus moved procedure keys, every other row kept. Measure with the harness of section 9 and
+`DMB_INCREMENTAL_OUTPUT=0`; the per-request floor today is the rest of the whole-program pipeline (16 CPU-s on a body edit on
+the general path against 7 for the body patch), which is what E and C remove.
