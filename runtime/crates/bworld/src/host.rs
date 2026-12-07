@@ -9,10 +9,10 @@
 use std::sync::Arc;
 
 use rustydream_bvm::ops;
-use rustydream_bvm::{DmList, Host, HostResult, ListId, ListStore, Name, ObjId, Value};
+use rustydream_bvm::{DmList, FieldSlot, Host, HostResult, ListId, ListStore, Name, ObjId, Value};
 use rustydream_image::{Operand, TypeId};
 
-use crate::world::{Kind, LOG_OBJ, WORLD_OBJ, World};
+use crate::world::{BI_LOC, BI_TYPE, BI_WORLD_MAXX, BI_WORLD_MAXY, BI_WORLD_MAXZ, BI_WORLD_TIME, BI_X, BI_Y, BI_Z, BUILTIN_SLOT, Kind, LOG_OBJ, WORLD_KEY, WORLD_OBJ, World};
 
 pub const NORTH: i32 = 1;
 pub const SOUTH: i32 = 2;
@@ -101,6 +101,16 @@ impl World {
             b"timeofday" => Value::Num((byond_realtime() % 864_000.0) as f32),
             b"tick_lag" => Value::Num(self.image.world.tick_lag_ms as f32 / 100.0),
             b"fps" => Value::Num(if self.image.world.tick_lag_ms == 0 { 10.0 } else { 1000.0 / self.image.world.tick_lag_ms as f32 }),
+            // The compiled icon size: a number when square (32 unless the program sets it), else "WxH" (test
+            // `all_robot_sprites_must_be_valid`; host corpus `world_icon_size`). A runtime write wins.
+            b"icon_size" => {
+                if let Some(v) = self.world_vars.get(&name.id) {
+                    return v.clone();
+                }
+                let [w, h, _] = self.image.world.icon_dimensions_format;
+                let (w, h) = (if w == 0 { 32 } else { w }, if h == 0 { 32 } else { h });
+                if w == h { Value::Num(f32::from(w)) } else { Value::text(&format!("{w}x{h}")) }
+            }
             b"maxx" => Value::Num(f32::from(self.dims[0])),
             b"maxy" => Value::Num(f32::from(self.dims[1])),
             b"maxz" => Value::Num(f32::from(self.dims[2])),
@@ -205,7 +215,7 @@ impl World {
         let ty = self.obj(o).ty;
         if let Some(ty) = ty {
             if let Some(slot) = self.var_slot(ty, name.id) {
-                return self.obj(o).vars[slot].clone();
+                return self.obj(o).slot(slot).cloned().unwrap_or(Value::Null);
             }
         }
         let b = self.names.builtin;
@@ -304,7 +314,7 @@ impl Host for World {
         // The defaults are in place already (`create_object`); writing them would also register a default `tag`. Opacity and
         // luminosity need no sight update: the object is not placed yet.
         if let Some(slot) = self.var_slot(ty, self.names.builtin.tag) {
-            let tag = self.obj(obj).vars[slot].clone();
+            let tag = self.obj(obj).slot(slot).cloned().unwrap_or(Value::Null);
             if !tag.is_null() {
                 self.register_tag(obj, &tag);
             }
@@ -328,7 +338,8 @@ impl Host for World {
         }
         let o = self.obj_mut(obj);
         o.deleted = true;
-        o.vars.clear();
+        o.base = Arc::from(Vec::new());
+        o.own = Vec::new();
         o.extra.clear();
         Ok(())
     }
@@ -358,6 +369,89 @@ impl Host for World {
                 Value::Null
             }
         })
+    }
+
+    fn field_slot(&mut self, obj: ObjId, name: rustydream_image::StrId) -> Option<FieldSlot> {
+        let o = self.objects.get(obj.0 as usize)?;
+        if o.deleted {
+            return None;
+        }
+        let b = self.names.builtin;
+        let builtin = |id: u32, lo: u32, hi: u32| Some(FieldSlot { lo, hi, slot: BUILTIN_SLOT | id, plain_write: false });
+        match o.kind {
+            Kind::Real => {}
+            Kind::World => {
+                return match self.image.string(name) {
+                    b"time" => builtin(BI_WORLD_TIME, WORLD_KEY, WORLD_KEY),
+                    b"maxx" => builtin(BI_WORLD_MAXX, WORLD_KEY, WORLD_KEY),
+                    b"maxy" => builtin(BI_WORLD_MAXY, WORLD_KEY, WORLD_KEY),
+                    b"maxz" => builtin(BI_WORLD_MAXZ, WORLD_KEY, WORLD_KEY),
+                    _ => None,
+                };
+            }
+            _ => return None,
+        }
+        let ty = o.ty?;
+        if let Some((lo, hi, slot)) = self.types.field_guard(ty, name) {
+            // These writes do more than store: the tag registry, the sight cache, the look copy (`set_var`).
+            let plain_write = name != b.tag && name != b.opacity && name != b.luminosity && self.image.string(name) != b"appearance";
+            return Some(FieldSlot { lo, hi, slot: slot as u32, plain_write });
+        }
+        // Built-ins `real_get` computes from the object itself, read by id (never written through the cache).
+        let id = if name == b.loc {
+            BI_LOC
+        } else if name == b.x {
+            BI_X
+        } else if name == b.y {
+            BI_Y
+        } else if name == b.z {
+            BI_Z
+        } else if name == b.type_ {
+            BI_TYPE
+        } else {
+            return None;
+        };
+        let (lo, hi) = self.builtin_guard(ty, name);
+        builtin(id, lo, hi)
+    }
+
+    fn type_key(&self, ty: TypeId) -> Option<u32> {
+        (ty.index() < self.types.types.len()).then(|| self.types.info(ty).pre)
+    }
+
+    #[inline]
+    fn slot_read(&self, obj: ObjId, lo: u32, hi: u32, slot: u32) -> Option<Value> {
+        let o = self.objects.get(obj.0 as usize)?;
+        if o.pre < lo || o.pre > hi || o.deleted {
+            return None;
+        }
+        if slot < BUILTIN_SLOT {
+            return o.slot(slot as usize).cloned();
+        }
+        Some(match slot & !BUILTIN_SLOT {
+            BI_LOC => o.loc.map_or(Value::Null, Value::Obj),
+            BI_X | BI_Y | BI_Z => {
+                let c = if o.pos[2] != 0 { o.pos } else { self.coords(obj).unwrap_or([0; 3]) };
+                Value::Num(f32::from(c[((slot & !BUILTIN_SLOT) - BI_X) as usize]))
+            }
+            BI_TYPE => self.type_value(o.ty?),
+            BI_WORLD_TIME => Value::Num(self.time),
+            BI_WORLD_MAXX => Value::Num(f32::from(self.dims[0])),
+            BI_WORLD_MAXY => Value::Num(f32::from(self.dims[1])),
+            BI_WORLD_MAXZ => Value::Num(f32::from(self.dims[2])),
+            _ => return None,
+        })
+    }
+
+    #[inline]
+    fn slot_write(&mut self, obj: ObjId, lo: u32, hi: u32, slot: u32, value: Value) -> Result<(), Value> {
+        match self.objects.get(obj.0 as usize) {
+            Some(o) if slot < BUILTIN_SLOT && o.pre >= lo && o.pre <= hi && !o.deleted && (slot as usize) < o.slot_count() => {
+                self.set_slot(obj, slot as usize, value);
+                Ok(())
+            }
+            _ => Err(value),
+        }
     }
 
     fn set_var(&mut self, obj: ObjId, name: Name<'_>, value: Value) -> HostResult<()> {
@@ -427,13 +521,24 @@ impl Host for World {
                 return Ok(());
             }
         }
+        // `transform = null` (light cones reset with `transform = initial(transform)`) leaves an identity matrix, as DreamDaemon
+        // reads it back (host corpus `transform_set_null`).
+        let value = if value.is_null() && name.text == b"transform" && self.is_appearance_holder(obj) {
+            self.matrix_new([1.0, 0.0, 0.0, 0.0, 1.0, 0.0])?
+        } else {
+            value
+        };
+        // An /icon written to an atom's or an image's `icon` is stored as a cache resource (`istype(A.icon, /icon)` is false
+        // after; host corpus `image_template`; test `preview_async_matches_getflaticon`).
+        let value = if name.id == self.names.builtin.icon && self.is_appearance_holder(obj) { self.appearance_icon_value(value)? } else { value };
+        let Some(o) = self.objects.get(obj.0 as usize) else { return Err("variable of a bad object".into()) };
         if let Some(ty) = o.ty {
             if let Some(slot) = self.var_slot(ty, name.id) {
                 if name.id == self.names.builtin.tag {
                     self.register_tag(obj, &value);
                 }
                 let sight = name.id == self.names.builtin.opacity || name.id == self.names.builtin.luminosity;
-                self.obj_mut(obj).vars[slot] = value;
+                self.set_slot(obj, slot, value);
                 if sight {
                     self.sight_touch(obj);
                 }
@@ -459,6 +564,32 @@ impl Host for World {
             self.relocate(obj, to);
             return Ok(());
         }
+        // `A.contents += x` / `-= x` (`assign_area` moves a turf into an area that way): the augmented assignment changes the
+        // contents list in place and writes it back; the changes move the objects (a turf only into an area, a removed movable
+        // to a null loc).
+        if name.id == b.contents && matches!(value, Value::List(l) if self.obj(obj).contents_list == Some(l)) {
+            let Value::List(l) = value else { unreachable!() };
+            let wanted: Vec<ObjId> =
+                self.lists.get(l).map(|x| x.items.iter().filter_map(|v| if let Value::Obj(o) = v { Some(*o) } else { None }).collect()).unwrap_or_default();
+            let is_area = self.is_type(obj, self.roots.area);
+            for o in wanted.iter().copied() {
+                if self.obj(o).loc == Some(obj) || o == obj {
+                    continue;
+                }
+                let turf = self.obj(o).pos[2] != 0;
+                if turf && !is_area || !turf && is_area {
+                    return Err("contents: a turf goes only into an area and only a turf goes into one".into());
+                }
+                self.relocate(o, Some(obj));
+            }
+            let gone: Vec<ObjId> = self.obj(obj).contents.iter().copied().filter(|c| !wanted.contains(c)).collect();
+            for o in gone {
+                if self.obj(o).pos[2] == 0 {
+                    self.relocate(o, None);
+                }
+            }
+            return Ok(());
+        }
         if name.id == b.contents || name.id == b.type_ || name.id == b.parent_type {
             return Err(format!("variable {} is read-only", String::from_utf8_lossy(name.text)));
         }
@@ -480,6 +611,8 @@ impl Host for World {
             // `type` and `parent_type` never change: their initial value is the current one (host corpus
             // `census_initial_of_vars_entry`).
             None if name.id == self.names.builtin.type_ || name.id == self.names.builtin.parent_type => Ok(self.real_get(obj, &name)),
+            // An atom's initial `transform` is a new identity matrix (host corpus `transform_set_null`).
+            None if name.text == b"transform" && self.is_appearance_holder(obj) => self.matrix_new([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]),
             None => Ok(Value::Null),
         }
     }
@@ -564,13 +697,17 @@ impl Host for World {
         }
         if let Some(ty) = o.ty {
             if let Some(slot) = self.var_slot(ty, self.names.builtin.name) {
-                if let Some(Value::Str(s)) = o.vars.get(slot) {
+                if let Some(Value::Str(s)) = o.slot(slot) {
                     return s.to_vec();
                 }
             }
             return self.image.string(self.image.types[ty.index()].path).to_vec();
         }
         Vec::new()
+    }
+
+    fn res_text(&mut self, res: rustydream_image::ResId) -> Option<Vec<u8>> {
+        self.path_of(&Value::Res(res)).filter(|p| !p.is_empty())
     }
 
     fn output(&mut self, target: &Value, _value: &Value, text: &[u8]) -> HostResult<()> {
@@ -603,7 +740,12 @@ impl Host for World {
                 use std::io::Write;
                 let Kind::File(p) = self.obj(*o).kind.clone() else { unreachable!() };
                 let path = String::from_utf8_lossy(&p).into_owned();
-                std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(text)).map_err(|e| format!("{path}: {e}"))
+                // The folders on the way are made (`investigate_log` writes data/investigate/<subject>.html into a folder nothing
+                // made; host corpus `file_output_makes_folders`). Each output is a line: the text and a newline.
+                if let Some(dir) = std::path::Path::new(&path).parent().filter(|d| !d.as_os_str().is_empty()) {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(text).and_then(|()| f.write_all(b"\n"))).map_err(|e| format!("{path}: {e}"))
             }
             Value::Obj(_) => {
                 self.gap("note: output to a mob or client dropped (no clients are connected)");
@@ -827,7 +969,7 @@ impl Host for World {
         let id = self.create_object(ty);
         let name = self.names.builtin.name;
         if let Some(slot) = self.var_slot(ty, name) {
-            self.obj_mut(id).vars[slot] = Value::text(message);
+            self.set_slot(id, slot, Value::text(message));
         } else {
             self.obj_mut(id).extra.push((name, Value::text(message)));
         }
@@ -906,9 +1048,7 @@ impl Host for World {
                 continue;
             }
             let id = ObjId(i as u32);
-            for v in &o.vars {
-                f(id, v);
-            }
+            o.for_each_slot_value(|v| f(id, v));
             for (_, v) in &o.extra {
                 f(id, v);
             }
@@ -1012,6 +1152,18 @@ impl Host for World {
                     }
                 }
             }
+            // `get_step_away(ref, trg)` with ref at trg: a random neighbour (host corpus `get_step_family`); otherwise the
+            // plain builtin.
+            "GetStepAway" => {
+                let at = match (args.first(), args.get(1)) {
+                    (Some(Value::Obj(a)), Some(Value::Obj(t))) => self.coords(*a).zip(self.coords(*t)).filter(|(p, q)| p == q).map(|(p, _)| p),
+                    _ => None,
+                };
+                let Some(p) = at else { return self.builtin(opcode, args, operands) };
+                const STEPS: [(i32, i32); 8] = [(0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, 1), (1, -1), (-1, -1)];
+                let (sx, sy) = STEPS[((vm.rand_unit() * 8.0) as usize).min(7)];
+                Ok(self.turf_at(i32::from(p[0]) + sx, i32::from(p[1]) + sy, i32::from(p[2])).map_or(Value::Null, Value::Obj))
+            }
             _ => self.builtin(opcode, args, operands),
         }
     }
@@ -1046,6 +1198,34 @@ impl Host for World {
                     .turf_at(i32::from(c[0]) + dx, i32::from(c[1]) + dy, i32::from(c[2]) + dz)
                     .map_or(Value::Null, Value::Obj))
             }
+            // `get_step_towards(ref, trg)`, `get_step_to(ref, trg, min)`, `get_step_away(ref, trg, max)`: the turf one step from ref
+            // toward (away from) trg; null when ref is within `min` of trg (`get_step_to`) or beyond `max` (`get_step_away`, default
+            // 5), or on another level. The direct step only: DreamDaemon's way around a dense obstacle is not built (host corpus
+            // `get_step_family`, `get_step_walls`).
+            "GetStepTowards" | "GetStepTo" | "GetStepAway" => {
+                let (Some(Value::Obj(a)), Some(Value::Obj(t))) = (a0, args.get(1)) else { return Ok(Value::Null) };
+                let (Some(p), Some(q)) = (self.coords(*a), self.coords(*t)) else { return Ok(Value::Null) };
+                if p[2] != q[2] {
+                    return Ok(Value::Null);
+                }
+                let (dx, dy) = (i32::from(q[0]) - i32::from(p[0]), i32::from(q[1]) - i32::from(p[1]));
+                let dist = dx.abs().max(dy.abs());
+                let limit =
+                    args.get(2).filter(|v| !matches!(v, Value::Null)).and_then(num).unwrap_or(if name == "GetStepAway" { 5.0 } else { 0.0 })
+                        as i32;
+                if (name == "GetStepTo" && dist <= limit) || (name == "GetStepAway" && dist > limit) {
+                    return Ok(Value::Null);
+                }
+                // At trg itself DreamDaemon gives ref's own turf (`get_step_towards`) and a random neighbour (`get_step_away`: 3,3 and
+                // 2,1 on two runs).
+                let (sx, sy) = match (name, dx == 0 && dy == 0) {
+                    // (Handled in builtin_vm, which has the random generator.)
+                    ("GetStepAway", true) => return Err("get_step_away at its target reached the plain builtin".into()),
+                    ("GetStepAway", false) => (-dx.signum(), -dy.signum()),
+                    _ => (dx.signum(), dy.signum()),
+                };
+                Ok(self.turf_at(i32::from(p[0]) + sx, i32::from(p[1]) + sy, i32::from(p[2])).map_or(Value::Null, Value::Obj))
+            }
             "GetDist" => {
                 let (Some(Value::Obj(a)), Some(Value::Obj(b))) = (a0, args.get(1)) else { return Ok(Value::Num(127.0)) };
                 match (self.coords(*a), self.coords(*b)) {
@@ -1076,6 +1256,13 @@ impl Host for World {
                 Ok(Value::Num(d as f32))
             }
             "Turn" => {
+                // `turn(matrix, angle)`: a new matrix, the old one turned (animate_shake; host corpus `turn_matrix`).
+                if let (Some(v @ Value::Obj(m)), Some(a)) = (a0, args.get(1).and_then(num)) {
+                    if self.is_matrix(v) {
+                        let t = self.matrix_read(*m)?;
+                        return self.matrix_new(crate::matrix::rotate(t, a));
+                    }
+                }
                 if let (Some(v @ Value::Obj(_)), Some(a)) = (a0, args.get(1).and_then(num)) {
                     let v = v.clone();
                     return self.icon_turn(&v, a);
@@ -1248,6 +1435,9 @@ impl Host for World {
                     let id = self.names.intern(t);
                     Ok(Value::text(&format!("[0x{:x}]", 0x0600_0000u32 | (id.0 & 0x00ff_ffff))))
                 }
+                // A number's reference is its float bits with 0x2a or'd into the top byte (host corpus `text2num_of_number`:
+                // ref(5) "[0x6aa00000]", ref(0) "[0x2a000000]", ref(1) "[0x3f800000]").
+                Some(Value::Num(n)) => Ok(Value::text(&format!("[0x{:x}]", n.to_bits() | 0x2a00_0000))),
                 Some(other) => Err(format!("ref() of a {} is not implemented", other.kind_name())),
             },
             // The sight built-ins and range()/orange(): one kernel and list order (sight.rs, sight corpus).
@@ -1311,11 +1501,18 @@ impl Host for World {
                 None | Some(Value::Null) => Ok(Value::Null),
                 Some(_) => Err("host: walk() in a direction is not implemented (no movement loop)".into()),
             },
+            // `walk_to(A, 0)` (secbot's stop) and the other walks with no target object stop A's walk, as `walk(A, 0)` does; a walk
+            // toward or away from an object raises (no movement loop).
+            "WalkTo" | "WalkAway" | "WalkTowards" | "WalkToSpeed" | "WalkAwaySpeed" | "WalkTowardsSpeed" => match args.get(1) {
+                None | Some(Value::Null) | Some(Value::Num(_)) => Ok(Value::Null),
+                Some(_) => Err(format!("host: {name}() toward an object is not implemented (no movement loop)")),
+            },
             "IconBlend" => self.icon_blend(args),
             "IconInsert" => self.icon_insert(args),
             "IconGetPixel" => self.icon_get_pixel(args),
             "IconSwapColor" => self.icon_swap_color(args),
             "IconCrop" => self.icon_crop(args),
+            "IconIntensity" => self.icon_set_intensity(args),
             "IconDrawBox" => self.icon_draw_box(args),
             "IconScale" => self.icon_scale(args),
             "IconMapColors" => self.icon_map_colors(args),
@@ -1379,8 +1576,20 @@ impl Host for World {
                 Some(v) => {
                     let path = self.path_of(v).ok_or("fcopy_rsc(): the argument is not a file or a path")?;
                     let found = self.image.resources.iter().position(|d| d.path.is_some_and(|p| self.image.string(p) == &path[..]));
+                    // The file on disk is what is copied: the compiled entry of that name only when it holds the same bytes
+                    // (test `interim_icon_picker_actor` compares md5(fcopy_rsc(path)) with md5(file(path))).
+                    let disk = std::fs::read(String::from_utf8_lossy(&path).as_ref()).ok();
                     match found {
-                        Some(i) => Ok(Value::Res(rustydream_image::ResId(i as u32))),
+                        Some(i) => {
+                            let res = Value::Res(rustydream_image::ResId(i as u32));
+                            match disk {
+                                Some(bytes) if self.resource_bytes(&res).is_ok_and(|b| b != bytes) => {
+                                    self.gap(format!("fcopy_rsc(\"{}\"): the file on disk differs from the compiled resource; the disk copy is used", String::from_utf8_lossy(&path)));
+                                    self.add_dyn_res(&path).map(Value::Res)
+                                }
+                                _ => Ok(res),
+                            }
+                        }
                         None => self.add_dyn_res(&path).map(Value::Res),
                     }
                 }
@@ -1506,7 +1715,7 @@ impl World {
         let id = self.names.intern(name);
         let ty = self.obj(o).ty;
         if let Some(slot) = ty.and_then(|t| self.var_slot(t, id)) {
-            self.obj_mut(o).vars[slot] = value;
+            self.set_slot(o, slot, value);
             return;
         }
         let ob = self.obj_mut(o);
@@ -1605,6 +1814,17 @@ impl World {
             }
         }
         for (k, v) in named {
+            let v = if k == b"icon" {
+                match self.appearance_icon_value(v.clone()) {
+                    Ok(r) => r,
+                    Err(e) => {
+                        self.gap(format!("image(): the /icon could not be stored as a resource: {e}"));
+                        v
+                    }
+                }
+            } else {
+                v
+            };
             if k == b"loc" {
                 self.obj_mut(obj).loc = match v {
                     Value::Obj(l) => Some(l),
@@ -1614,6 +1834,20 @@ impl World {
                 self.set_named(obj, &k, v);
             }
         }
+    }
+
+    /// An /icon (an icon value or an /icon datum) as the cache resource an appearance's `icon` holds; any other value as is.
+    fn appearance_icon_value(&mut self, v: Value) -> HostResult<Value> {
+        let Value::Obj(o) = &v else { return Ok(v) };
+        let is_icon = match self.obj(*o).kind {
+            Kind::Icon(_) => true,
+            Kind::Real => self.types.by_path("/icon").is_some_and(|i| self.is_type(*o, Some(i))),
+            _ => false,
+        };
+        if !is_icon {
+            return Ok(v);
+        }
+        Ok(Value::Res(self.icon_resource(&v)?))
     }
 
     fn is_appearance_holder(&self, o: ObjId) -> bool {

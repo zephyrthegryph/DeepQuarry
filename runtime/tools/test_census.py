@@ -23,6 +23,7 @@ pid at the cap + 30 s), `--worlds` times. A watcher tails the world's runtime.lo
 the world, is recorded as `timeout`, and the next world continues after it.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -37,6 +38,18 @@ BASH = shutil.which('bash') or 'bash'
 STATUS = {0: 'pass', 1: 'fail', 2: 'skip'}
 GROUP_RE = re.compile(r'::group::\((\d+)/(\d+)\) (/datum/unit_test/\S+)')
 ANSI_RE = re.compile(r'\x1b\[[0-9;]*m')
+
+
+def digest(path):
+    """A short content hash of a file (which .dmb or image a world ran), or None."""
+    try:
+        h = hashlib.md5()
+        with open(path, 'rb') as f:
+            for block in iter(lambda: f.read(1 << 20), b''):
+                h.update(block)
+        return h.hexdigest()[:12]
+    except OSError:
+        return None
 
 
 def load(path, default):
@@ -162,6 +175,16 @@ def cmd_dd(a):
             p = subprocess.run([BASH, 'tools/focused_test.sh', '--force', '--no-split-slow'] + [t.replace('/datum/unit_test/', '') for t in chunk],
                                stdout=f, stderr=subprocess.STDOUT)
         text = open(log, encoding='utf-8', errors='replace').read()
+        # A name focused_test.sh cannot run (a test type it does not list: an intermediate parent the harness still runs) gets an
+        # `unnamed` row, counted as not run, and the chunk is tried again without it.
+        unnamed = re.findall(r"(?i)no compiled /datum/unit_test type named '([^']+)'", text)
+        if unnamed and 'nothing was compiled' in text:
+            for u in unnamed:
+                rows['/datum/unit_test/' + u] = {'status': 'unnamed', 'message': 'focused_test.sh does not name this test type',
+                                                 'runtime_errors': [], 'source': 'focused_test'}
+            save(path, rows)
+            print(f'test_census dd: run {n}: {len(unnamed)} test name(s) focused_test.sh does not know, recorded as unnamed', flush=True)
+            continue
         m = re.findall(r'\(json: (data/test-runs/[^)]*\.json)\)', text) or re.findall(r'\(saved (data/test-runs/[^)]*\.json)\)', text)
         got = results_rows(m[-1]) if m else {}
         have = set()
@@ -186,7 +209,7 @@ def cmd_dd(a):
         save(os.path.join(a.out, 'dd_cut.json'), cut)
         runs = load(os.path.join(a.out, 'dd_runs.json'), [])
         runs.append({'tests': len(chunk), 'rows': sum(1 for t in chunk if t in rows), 'json': m[-1] if m else None, 'exit': p.returncode,
-                     'seconds': round(time.time() - t0), 'stopped_in': stopped})
+                     'seconds': round(time.time() - t0), 'stopped_in': stopped, 'dmb': digest('fluffstation.test.dmb')})
         save(os.path.join(a.out, 'dd_runs.json'), runs)
         print(f'test_census dd: run {n}: {runs[-1]}', flush=True)
 
@@ -200,7 +223,7 @@ def cmd_bw(a):
         todo, rows = pending(a.out, 'bw')
         if a.only_dd:
             dd = load(os.path.join(a.out, 'dd.json'), {})
-            todo = [t for t in todo if t in dd]
+            todo = [t for t in todo if t in dd and dd[t]['status'] != 'unnamed']
         if not todo:
             print('test_census bw: every test has a bworld row')
             return
@@ -284,7 +307,8 @@ def cmd_bw(a):
         save(path, rows)
         save(os.path.join(a.out, 'bw_cut.json'), cut)
         runs.append({'tests': len(chunk), 'rows': sum(1 for t in chunk if t in rows), 'exit': proc.returncode,
-                     'seconds': round(time.time() - t0), 'killed': state['killed'], 'stopped_in': stopped})
+                     'seconds': round(time.time() - t0), 'killed': state['killed'], 'stopped_in': stopped,
+                     'image': digest(a.image), 'exe': digest(ex)})
         save(os.path.join(a.out, 'bw_runs.json'), runs)
         print(f'test_census bw: world {tag}: {runs[-1]}', flush=True)
         if not os.path.exists(results) and not os.path.exists(os.path.join(wdir, 'runtime.log')):
@@ -352,7 +376,7 @@ def cmd_report(a):
     lines = ['test\tdreamdaemon\tbworld\tkind\tfirst_failing_line\tcause_group']
     for t in inv:
         a_, b_ = dd.get(t), bw.get(t)
-        if a_ is None or b_ is None or a_['status'] == 'timeout':
+        if a_ is None or b_ is None or a_['status'] in ('timeout', 'unnamed'):
             kind, line, grp = 'not run', '', ''
         elif b_['status'] == 'timeout':
             kind, line, grp = 'timeout', '', 'timeout'
@@ -376,12 +400,12 @@ def cmd_report(a):
 
 
 def cmd_forget(a):
-    """Drop the bworld rows of differing (or timed-out) tests so the next `bw` runs them again with a newer binary; the old rows
+    """Drop the bworld rows of differing tests (timed-out ones too with `--timeouts`) so the next `bw` runs them again with a newer binary; the old rows
     go to bw_history.json."""
     dd = load(os.path.join(a.out, 'dd.json'), {})
     bw = load(os.path.join(a.out, 'bw.json'), {})
     hist = load(os.path.join(a.out, 'bw_history.json'), [])
-    drop = [t for t, r in bw.items() if t in dd and (r['status'] != dd[t]['status'] or r['status'] == 'timeout')]
+    drop = [t for t, r in bw.items() if t in dd and r['status'] != dd[t]['status'] and (a.timeouts or r['status'] != 'timeout')]
     for t in drop:
         hist.append({'test': t, 'row': bw.pop(t), 'label': a.label})
     cut = load(os.path.join(a.out, 'bw_cut.json'), {})
@@ -403,6 +427,7 @@ def cmd_inventory(a):
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
     p = sub.add_parser('inventory'); p.add_argument('inventory_json'); p.add_argument('--out', required=True)
@@ -414,7 +439,7 @@ def main():
     p.add_argument('--exe', default=os.path.join('runtime', 'target-lane', 'lane', 'examples', 'explore.exe'),
                    help='the explore binary (a copy, so cargo can rebuild the example while a world runs)')
     p.add_argument('--only-dd', action='store_true', help='run only tests that already have a DreamDaemon row')
-    p = sub.add_parser('forget'); p.add_argument('--out', required=True); p.add_argument('--label', default='')
+    p = sub.add_parser('forget'); p.add_argument('--out', required=True); p.add_argument('--label', default=''); p.add_argument('--timeouts', action='store_true')
     p = sub.add_parser('report'); p.add_argument('--out', required=True); p.add_argument('--top', type=int, default=40)
     a = ap.parse_args()
     {'inventory': cmd_inventory, 'forget': cmd_forget, 'dd': cmd_dd, 'bw': cmd_bw, 'report': cmd_report}[a.cmd](a)

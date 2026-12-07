@@ -21,6 +21,7 @@ pub mod icons;
 pub mod map;
 pub mod matrix;
 pub mod names;
+pub mod pcsample;
 pub mod run;
 pub mod savefile_byond;
 pub mod sight;
