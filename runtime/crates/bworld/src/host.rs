@@ -36,6 +36,27 @@ fn num(v: &Value) -> Option<f32> {
 }
 
 impl World {
+    /// Drop the later copies of an object a `vis_contents` list holds twice (host corpus `vis_contents_unique`).
+    pub(crate) fn vis_dedupe(&mut self, l: ListId) {
+        let Some(list) = self.lists.get(l) else { return };
+        let mut seen = std::collections::HashSet::new();
+        let dupes: Vec<usize> = list
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| match v {
+                Value::Obj(o) => !seen.insert(*o),
+                _ => false,
+            })
+            .map(|(i, _)| i)
+            .collect();
+        if let Some(list) = self.lists.get_mut(l) {
+            for i in dupes.into_iter().rev() {
+                list.remove_at(i);
+            }
+        }
+    }
+
     fn is_obj_of(&self, v: &Value, root: Option<TypeId>) -> bool {
         matches!(v, Value::Obj(o) if self.is_type(*o, root))
     }
@@ -311,6 +332,9 @@ impl World {
         // made on first read and kept as the object's own.
         if appearance_list {
             let l = self.lists.alloc(DmList::default());
+            if name.text == b"vis_contents" {
+                self.vis_lists.insert(l);
+            }
             self.obj_mut(o).extra.push((name.id, Value::List(l)));
             return Value::List(l);
         }
@@ -642,6 +666,14 @@ impl Host for World {
             let Value::List(l) = value else { unreachable!() };
             return self.contents_write_back(obj, l);
         }
+        // `vis_contents += x` writes the list back: it holds each object once (host corpus `vis_contents_unique`; the vis
+        // overlay cache hands one overlay out twice and remove_vis_overlay takes it off once).
+        if name.text == b"vis_contents" && self.is_appearance_holder(obj) {
+            if let Value::List(l) = value {
+                self.vis_lists.insert(l);
+                self.vis_dedupe(l);
+            }
+        }
         if name.id == b.contents || name.id == b.type_ || name.id == b.parent_type {
             return Err(format!("variable {} is read-only", String::from_utf8_lossy(name.text)));
         }
@@ -791,6 +823,10 @@ impl Host for World {
     }
 
     fn list_changed(&mut self, l: ListId) -> HostResult<()> {
+        if self.vis_lists.contains(&l) {
+            self.vis_dedupe(l);
+            return Ok(());
+        }
         match self.contents_owner.get(&l).copied() {
             Some(o) if self.obj(o).contents_list == Some(l) => {
                 self.contents_fresh.remove(&o);

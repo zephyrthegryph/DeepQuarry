@@ -190,6 +190,8 @@ pub struct World {
     pub(crate) append_files: HashMap<String, std::fs::File>,
     /// The object whose `contents` each handed-out contents list is: a list proc that edits one (`A.contents.Add(T)`) moves the objects.
     pub(crate) contents_owner: HashMap<rustydream_bvm::ListId, ObjId>,
+    /// The `vis_contents` lists of atoms and images: each holds an object once (host corpus `vis_contents_unique`).
+    pub(crate) vis_lists: std::collections::HashSet<rustydream_bvm::ListId>,
     /// Objects whose handed-out `contents` list still matches their contents (and, for an area, what stands on its turfs): a read gives the
     /// same list again instead of building it (the map reader reads its area's contents once per turf it places).
     /// The length each was handed out with: a list edited through an alias (`var/list/L = A.contents; L -= x`) is built again.
@@ -312,6 +314,7 @@ impl World {
             type_children: Vec::new(),
             append_files: HashMap::new(),
             contents_owner: HashMap::new(),
+            vis_lists: std::collections::HashSet::new(),
             contents_fresh: HashMap::new(),
             host_created: Vec::new(),
             turfs_replaced: 0,

@@ -660,3 +660,24 @@ var/global/match6_gv_beta = "b"
         out += " [c]=[isnull(O.color) ? "null" : O.color]/[O.alpha]"
     world.log << out
     del(O)
+
+// vis_contents holds each object once (the vis overlay cache hands the same overlay out twice; remove_vis_overlay takes it off once).
+/proc/snip_vis_contents_unique()
+    var/obj/A = new
+    var/obj/B = new
+    var/obj/C = new
+    A.vis_contents += B
+    A.vis_contents += B
+    world.log << "twice [length(A.vis_contents)]"
+    A.vis_contents += list(C, C, B)
+    world.log << "list [length(A.vis_contents)]"
+    A.vis_contents.Add(B)
+    world.log << "add [length(A.vis_contents)]"
+    A.vis_contents -= B
+    world.log << "removed [length(A.vis_contents)] [(B in A.vis_contents)] [(C in A.vis_contents)]"
+    A.overlays += B
+    A.overlays += B
+    world.log << "overlays [length(A.overlays)]"
+    del(A)
+    del(B)
+    del(C)
