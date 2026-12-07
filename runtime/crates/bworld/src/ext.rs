@@ -5,10 +5,17 @@
 //! `vg_host::Host` for the world store. Re-entering DM from a bind (`call`, `call_global`) needs the interpreter, which
 //! a `Host` method does not have: `Host::builtin_vm` hands the interpreter to these functions, and the bind host reads
 //! globals and runs DM procs through it. The error report (`byondapi_stack_trace`) is recorded under a gap name and answers null as BYOND does.
+//!
+//! `BVM_PROFILE=1` (or `BWORLD_EXT_PROFILE=1` alone, which leaves the interpreter unprofiled) counts every native call by
+//! function ([`ExtStat`]): calls, wall time, the part spent finding the function (dispatch), converting arguments and the
+//! result, in `Host` callbacks (and how many), and in DM code a callback ran. `[ext-profile]` tables are printed when the
+//! world logs `Initializations complete`, with every `BWORLD_LIVE_EVERY` line (counted since that point) and at the end of a boot.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::time::Instant;
 
-use rustydream_bvm::{ObjId, Value, Vm};
+use rustydream_bvm::{ObjId, Text, Value, Vm};
 use vg_host::{Host, HostError, HostType, HostValue};
 
 use crate::world::World;
@@ -28,7 +35,186 @@ fn text_of(v: &Value) -> String {
     }
 }
 
+/// The world's native-call state: handles, the strings handed to verdigris, the traces and the counters.
+pub struct ExtState {
+    /// `load_ext` handles: `(library, function)`; the handle value is the index plus one.
+    pub(crate) handles: Vec<(String, String)>,
+    /// `BWORLD_HEAT_TRACE=x,y,z`: after every verdigris call, the solid temperature of that turf is read and every change
+    /// is printed (`[heat-trace]`: world time, the bind, its DM caller, old -> new); the last value read.
+    pub(crate) heat_trace: Option<[i32; 3]>,
+    pub(crate) heat_trace_last: Option<f32>,
+    /// The neighbourhood report of the traced turf was printed (once per run).
+    pub(crate) heat_trace_reported: bool,
+    /// Strings handed to verdigris binds, by id (they outlive one call).
+    pub(crate) strings: Vec<Text>,
+    pub(crate) string_ids: HashMap<Text, u32>,
+    /// `BVM_PROFILE` / `BWORLD_EXT_PROFILE`: the per-function counters.
+    pub prof: Option<Box<ExtProfile>>,
+}
+
+impl ExtState {
+    pub fn from_env() -> Self {
+        let profiled = std::env::var_os("BVM_PROFILE").is_some() || std::env::var_os("BWORLD_EXT_PROFILE").is_some();
+        Self {
+            handles: Vec::new(),
+            heat_trace: std::env::var("BWORLD_HEAT_TRACE").ok().and_then(|s| {
+                let v: Vec<i32> = s.split(',').filter_map(|p| p.trim().parse().ok()).collect();
+                (v.len() == 3).then(|| [v[0], v[1], v[2]])
+            }),
+            heat_trace_last: None,
+            heat_trace_reported: false,
+            strings: Vec::new(),
+            string_ids: HashMap::new(),
+            prof: profiled.then(|| Box::new(ExtProfile::new())),
+        }
+    }
+}
+
+/// What native calls of one function cost (`BVM_PROFILE`). Times are wall nanoseconds and nest: a bind that runs DM code
+/// which calls another native counts that call in its `dm_ns`, and the inner call is counted under its own name too.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ExtStat {
+    pub calls: u64,
+    /// From the interpreter's call to the return value, everything included.
+    pub total_ns: u64,
+    /// Finding the function: the handle, the library and function names, the bind search, trace flags, gap notes.
+    pub dispatch_ns: u64,
+    /// Arguments to the native's form and its result back.
+    pub conv_ns: u64,
+    /// `Host` callbacks other than DM calls (string, list and var operations), their time and count.
+    pub cb_calls: u64,
+    pub cb_ns: u64,
+    /// `Host::call` / `Host::call_global`: DM code a bind ran, their time and count.
+    pub dm_calls: u64,
+    pub dm_ns: u64,
+}
+
+impl ExtStat {
+    fn add(&mut self, o: &ExtStat) {
+        self.calls += o.calls;
+        self.total_ns += o.total_ns;
+        self.dispatch_ns += o.dispatch_ns;
+        self.conv_ns += o.conv_ns;
+        self.cb_calls += o.cb_calls;
+        self.cb_ns += o.cb_ns;
+        self.dm_calls += o.dm_calls;
+        self.dm_ns += o.dm_ns;
+    }
+    fn minus(&self, o: &ExtStat) -> ExtStat {
+        ExtStat {
+            calls: self.calls - o.calls,
+            total_ns: self.total_ns - o.total_ns,
+            dispatch_ns: self.dispatch_ns - o.dispatch_ns,
+            conv_ns: self.conv_ns - o.conv_ns,
+            cb_calls: self.cb_calls - o.cb_calls,
+            cb_ns: self.cb_ns - o.cb_ns,
+            dm_calls: self.dm_calls - o.dm_calls,
+            dm_ns: self.dm_ns - o.dm_ns,
+        }
+    }
+    /// The function's own work: what is left after dispatch, conversion, callbacks and DM code.
+    pub fn own_ns(&self) -> u64 {
+        self.total_ns.saturating_sub(self.dispatch_ns + self.conv_ns + self.cb_ns + self.dm_ns)
+    }
+}
+
+/// The counters by function, the totals of outermost calls only (a nested call is inside its caller's time), and the
+/// snapshot taken at `Initializations complete` (later tables count from it).
+pub struct ExtProfile {
+    pub by_name: HashMap<String, ExtStat>,
+    pub top: ExtStat,
+    depth: u32,
+    started: Instant,
+    boot: Option<(HashMap<String, ExtStat>, ExtStat, Instant)>,
+}
+
+impl ExtProfile {
+    fn new() -> Self {
+        Self { by_name: HashMap::new(), top: ExtStat::default(), depth: 0, started: crate::run::epoch(), boot: None }
+    }
+
+    fn record(&mut self, name: &str, s: &ExtStat, outermost: bool) {
+        match self.by_name.get_mut(name) {
+            Some(e) => e.add(s),
+            None => {
+                self.by_name.insert(name.to_string(), *s);
+            }
+        }
+        if outermost {
+            self.top.add(s);
+        }
+    }
+
+    /// Print the table of the 30 functions with the most time, and the totals. `label` `boot` also takes the snapshot later
+    /// tables count from; any other label prints what happened since it (or since the start when there is none).
+    pub fn report(&mut self, label: &str) {
+        let now = Instant::now();
+        let (rows, top, since): (Vec<(String, ExtStat)>, ExtStat, Instant) = match (&self.boot, label) {
+            (Some((by, top, at)), l) if l != "boot" => (
+                self.by_name.iter().map(|(k, v)| (k.clone(), by.get(k).map_or(*v, |b| v.minus(b)))).filter(|r| r.1.calls > 0).collect(),
+                self.top.minus(top),
+                *at,
+            ),
+            _ => (self.by_name.iter().map(|(k, v)| (k.clone(), *v)).collect(), self.top, self.started),
+        };
+        let mut rows = rows;
+        rows.sort_by(|a, b| b.1.total_ns.cmp(&a.1.total_ns).then(a.0.cmp(&b.0)));
+        let wall = now.duration_since(since).as_nanos().max(1) as f64;
+        let ms = |n: u64| n as f64 / 1e6;
+        let native = top.total_ns.saturating_sub(top.dm_ns);
+        eprintln!(
+            "[ext-profile] {label}: {:.1} s wall, {} outermost native calls, {:.1} ms in natives excluding DM they ran ({:.2} % of wall): dispatch {:.1} ms ({:.3} %), conversion {:.1} ms ({:.3} %), callbacks {:.1} ms in {} ({:.3} %), own work {:.1} ms ({:.3} %); DM run by binds {:.1} ms in {} calls",
+            wall / 1e9,
+            top.calls,
+            ms(native),
+            native as f64 * 100.0 / wall,
+            ms(top.dispatch_ns),
+            top.dispatch_ns as f64 * 100.0 / wall,
+            ms(top.conv_ns),
+            top.conv_ns as f64 * 100.0 / wall,
+            ms(top.cb_ns),
+            top.cb_calls,
+            top.cb_ns as f64 * 100.0 / wall,
+            ms(top.own_ns()),
+            top.own_ns() as f64 * 100.0 / wall,
+            ms(top.dm_ns),
+            top.dm_calls,
+        );
+        eprintln!("[ext-profile] {label}: by function, most time first (ms; ns per call):");
+        eprintln!("[ext-profile]   {:>9} {:>9} {:>8} {:>8} {:>8} {:>10} {:>8} {:>8} {:>8} {:>7}  function", "calls", "total", "dispatch", "conv", "cb", "cb calls", "dm", "own", "ns/call", "cb/call");
+        for (name, s) in rows.iter().take(30) {
+            eprintln!(
+                "[ext-profile]   {:>9} {:>9.2} {:>8.2} {:>8.2} {:>8.2} {:>10} {:>8.2} {:>8.2} {:>8.0} {:>7.1}  {name}",
+                s.calls,
+                ms(s.total_ns),
+                ms(s.dispatch_ns),
+                ms(s.conv_ns),
+                ms(s.cb_ns),
+                s.cb_calls,
+                ms(s.dm_ns),
+                ms(s.own_ns()),
+                s.total_ns as f64 / s.calls.max(1) as f64,
+                s.cb_calls as f64 / s.calls.max(1) as f64,
+            );
+        }
+        if label == "boot" && self.boot.is_none() {
+            self.boot = Some((self.by_name.clone(), self.top, now));
+        }
+    }
+}
+
+fn ns_since(t: Instant) -> u64 {
+    t.elapsed().as_nanos() as u64
+}
+
 impl World {
+    /// The `[ext-profile]` tables (`BVM_PROFILE` / `BWORLD_EXT_PROFILE`; nothing when the counters are off).
+    pub fn ext_report(&mut self, label: &str) {
+        if let Some(p) = self.ext.prof.as_mut() {
+            p.report(label);
+        }
+    }
+
     /// `load_ext(lib, func)`.
     pub fn ext_load(&mut self, lib: &Value, func: &Value) -> Value {
         let (l, f) = (text_of(lib), text_of(func));
@@ -36,34 +222,62 @@ impl World {
             // Referencing the table links the binds into the process.
             let _ = rustydream_natives_verdigris::registered_binds().len();
         }
-        self.ext_handles.push((l, f));
-        Value::Num(self.ext_handles.len() as f32)
+        self.ext.handles.push((l, f));
+        Value::Num(self.ext.handles.len() as f32)
     }
 
     /// `call_ext(handle)(args)`.
     pub fn ext_call(&mut self, vm: &mut Vm, handle: &Value, args: &[Value]) -> Result<Value, String> {
+        let t0 = self.ext.prof.is_some().then(Instant::now);
         let h = match handle {
             Value::Num(n) if *n >= 1.0 => *n as usize,
             _ => return Err("call_ext on a value that is not a load_ext handle".into()),
         };
-        let (lib, func) = self.ext_handles.get(h - 1).cloned().ok_or("call_ext on an unknown handle")?;
-        self.ext_dispatch(vm, &lib, &func, args)
+        let (lib, func) = self.ext.handles.get(h - 1).cloned().ok_or("call_ext on an unknown handle")?;
+        self.ext_dispatch_counted(vm, &lib, &func, args, t0)
     }
 
     /// `call(lib, func)(args)`.
     pub fn lib_call(&mut self, vm: &mut Vm, lib: &Value, func: &Value, args: &[Value]) -> Result<Value, String> {
+        let t0 = self.ext.prof.is_some().then(Instant::now);
         let (l, f) = (text_of(lib), text_of(func));
-        self.ext_dispatch(vm, &l, &f, args)
+        self.ext_dispatch_counted(vm, &l, &f, args, t0)
     }
 
-    fn ext_dispatch(&mut self, vm: &mut Vm, lib: &str, func: &str, args: &[Value]) -> Result<Value, String> {
+    /// `ext_dispatch` under the counters when they are on (`t0` is when the interpreter's call reached the host).
+    fn ext_dispatch_counted(&mut self, vm: &mut Vm, lib: &str, func: &str, args: &[Value], t0: Option<Instant>) -> Result<Value, String> {
+        let Some(t0) = t0 else { return self.ext_dispatch(vm, lib, func, args, None) };
+        let outermost = self.ext.prof.as_mut().map_or(true, |p| {
+            p.depth += 1;
+            p.depth == 1
+        });
+        let mut st = ExtStat { calls: 1, ..ExtStat::default() };
+        let out = self.ext_dispatch(vm, lib, func, args, Some((t0, &mut st)));
+        st.total_ns = ns_since(t0);
+        if let Some(p) = self.ext.prof.as_mut() {
+            p.depth -= 1;
+            p.record(func.strip_prefix("byond:").unwrap_or(func), &st, outermost);
+        }
+        out
+    }
+
+    fn ext_dispatch(&mut self, vm: &mut Vm, lib: &str, func: &str, args: &[Value], prof: Option<(Instant, &mut ExtStat)>) -> Result<Value, String> {
+        // Counted: each `lap` charges the time since the previous one to a part of the call.
+        let mut lap = Lap::new(prof);
         if lib.contains("rust_g") {
+            lap.to(|s| &mut s.dispatch_ns);
             let texts: Vec<String> = args.iter().map(text_of).collect();
+            lap.to(|s| &mut s.conv_ns);
             self.gap(format!("note: rust-g call {func}"));
-            return match rustydream_natives_rustg::call(func, &texts) {
+            lap.to(|s| &mut s.dispatch_ns);
+            let out = rustydream_natives_rustg::call(func, &texts);
+            lap.skip();
+            let res = match out {
                 Ok(s) => Ok(Value::text(&s)),
                 Err(e) => Err(format!("{e}")),
             };
+            lap.to(|s| &mut s.conv_ns);
+            return res;
         }
         if lib.contains("verdigris") {
             let name = func.strip_prefix("byond:").unwrap_or(func).to_string();
@@ -80,15 +294,26 @@ impl World {
                 let caller = vm.host_caller.map_or_else(|| "-".to_string(), |p| vm.proc_label(p));
                 eprintln!("[ext-trace] t{} {name} by {caller}: [{}]", self.time, shown.join(", "));
             }
-            let host = VgHost { world: RefCell::new(self), vm: RefCell::new(vm) };
+            lap.to(|s| &mut s.dispatch_ns);
+            let host = VgHost::new(self, vm, lap.on());
             let mut values = Vec::with_capacity(args.len());
             for a in args {
                 values.push(host.to_host(a).map_err(|e| format!("verdigris {name}: {e}"))?);
             }
+            lap.to(|s| &mut s.conv_ns);
             let out = vg_host::with_host(&host, || call(&mut values)).map_err(|e| format!("verdigris {name}: {e:?}"));
+            lap.skip();
             let res = out.and_then(|out| host.to_value(out).map_err(|e| format!("verdigris {name}: result: {e}")));
+            lap.to(|s| &mut s.conv_ns);
+            if let Some(st) = lap.stat() {
+                let (cb, dm) = (host.cb.get(), host.dm.get());
+                st.cb_calls += cb.0;
+                st.cb_ns += cb.1;
+                st.dm_calls += dm.0;
+                st.dm_ns += dm.1;
+            }
             drop(host);
-            if self.heat_trace.is_some() {
+            if self.ext.heat_trace.is_some() {
                 self.heat_trace_after(vm, &name, args);
             }
             return res;
@@ -98,16 +323,46 @@ impl World {
     }
 }
 
+/// The counted parts of one native call: `to(part)` charges the time since the last lap to `part`, `skip()` charges it to
+/// nothing (the native's own run, which is the remainder). Free when the counters are off.
+struct Lap<'s> {
+    prof: Option<(Instant, &'s mut ExtStat)>,
+}
+
+impl<'s> Lap<'s> {
+    fn new(prof: Option<(Instant, &'s mut ExtStat)>) -> Self {
+        Self { prof }
+    }
+    fn on(&self) -> bool {
+        self.prof.is_some()
+    }
+    fn to(&mut self, part: fn(&mut ExtStat) -> &mut u64) {
+        if let Some((mark, st)) = self.prof.as_mut() {
+            let now = Instant::now();
+            *part(st) += now.duration_since(*mark).as_nanos() as u64;
+            *mark = now;
+        }
+    }
+    fn skip(&mut self) {
+        if let Some((mark, _)) = self.prof.as_mut() {
+            *mark = Instant::now();
+        }
+    }
+    fn stat(&mut self) -> Option<&mut ExtStat> {
+        self.prof.as_mut().map(|(_, st)| &mut **st)
+    }
+}
+
 impl World {
     /// `BWORLD_HEAT_TRACE`: reads the traced turf's solid temperature through the `heat_turf_temperature` bind after the bind
     /// `name` ran, and prints a line when it changed or when the bind was handed the turf itself (a registration or a set).
     fn heat_trace_after(&mut self, vm: &mut Vm, name: &str, args: &[Value]) {
-        let Some([x, y, z]) = self.heat_trace else { return };
+        let Some([x, y, z]) = self.ext.heat_trace else { return };
         let Some(turf) = self.turf_at(x, y, z) else { return };
         let Some(bind) = vg_host::binds().find(|b| b.symbol == "heat_turf_temperature_ffi") else { return };
         let call = bind.call;
         let now = {
-            let host = VgHost { world: RefCell::new(self), vm: RefCell::new(vm) };
+            let host = VgHost::new(self, vm, false);
             let Ok(t) = host.to_host(&Value::Obj(turf)) else { return };
             let mut values = vec![t];
             match vg_host::with_host(&host, || call(&mut values)) {
@@ -118,11 +373,11 @@ impl World {
         let named = args.iter().any(|a| matches!(a, Value::Obj(o) if *o == turf));
         // Once, when the traced cell first moves from its seed: what the heat core reads for it and its neighbours, through the
         // same host calls a bind makes (an `Err` is a var the turf does not have; `boot_turf` skips a turf without `_air`).
-        if self.heat_trace_last.is_some() && now != self.heat_trace_last && !self.heat_trace_reported {
-            self.heat_trace_reported = true;
+        if self.ext.heat_trace_last.is_some() && now != self.ext.heat_trace_last && !self.ext.heat_trace_reported {
+            self.ext.heat_trace_reported = true;
             self.heat_trace_report(vm, x, y, z);
         }
-        if now != self.heat_trace_last || named {
+        if now != self.ext.heat_trace_last || named {
             let caller = vm.host_caller.map_or_else(|| "-".to_string(), |p| vm.proc_label(p));
             let shown: Vec<String> = args.iter().take(8).map(|a| match a {
                 Value::Obj(o) if *o == turf => "<traced turf>".to_string(),
@@ -133,11 +388,11 @@ impl World {
             eprintln!(
                 "[heat-trace] t{} {name} by {caller}: {:?} -> {:?} args [{}]",
                 self.time,
-                self.heat_trace_last,
+                self.ext.heat_trace_last,
                 now,
                 shown.join(", ")
             );
-            self.heat_trace_last = now;
+            self.ext.heat_trace_last = now;
         }
     }
 }
@@ -180,7 +435,7 @@ impl World {
             let Some(t) = self.turf_at(x + dx, y + dy, z + dz) else { continue };
             let ty = self.obj(t).ty.map(|ty| String::from_utf8_lossy(self.image.string(self.image.types[ty.index()].path)).into_owned()).unwrap_or_default();
             let area = self.obj(t).loc.and_then(|a| self.obj(a).ty).map(|ty| String::from_utf8_lossy(self.image.string(self.image.types[ty.index()].path)).into_owned()).unwrap_or_default();
-            let host = VgHost { world: RefCell::new(self), vm: RefCell::new(vm) };
+            let host = VgHost::new(self, vm, false);
             let Ok(h) = host.to_host(&Value::Obj(t)) else { continue };
             let mut vars = Vec::new();
             for v in ["initial_gas_mix", "init_air", "_air", "blocks_air", "air_z_open", "immutable_atmos", "heat_space_cell", "heat_capacity", "thermal_conductivity", "initial_temperature", "temperature", "density", "opacity"] {
@@ -252,18 +507,41 @@ pub struct VgHost<'a> {
     world: RefCell<&'a mut World>,
     /// The interpreter that made the call: globals live in it, and a bind that calls DM code runs it there.
     vm: RefCell<&'a mut Vm>,
+    /// The counters are on: callbacks are timed into `cb` and `dm` (count, ns).
+    prof: bool,
+    cb: Cell<(u64, u64)>,
+    dm: Cell<(u64, u64)>,
+}
+
+impl<'a> VgHost<'a> {
+    fn new(world: &'a mut World, vm: &'a mut Vm, prof: bool) -> Self {
+        Self { world: RefCell::new(world), vm: RefCell::new(vm), prof, cb: Cell::new((0, 0)), dm: Cell::new((0, 0)) }
+    }
+
+    /// Runs one callback, timed into `into` when the counters are on.
+    #[inline]
+    fn timed<R>(&self, into: &Cell<(u64, u64)>, f: impl FnOnce() -> R) -> R {
+        if !self.prof {
+            return f();
+        }
+        let t = Instant::now();
+        let r = f();
+        let (n, ns) = into.get();
+        into.set((n + 1, ns + ns_since(t)));
+        r
+    }
 }
 
 impl VgHost<'_> {
     fn intern(&self, text: &[u8]) -> u32 {
         let mut w = self.world.borrow_mut();
         let key: rustydream_bvm::Text = text.into();
-        if let Some(id) = w.vg_string_ids.get(&key) {
+        if let Some(id) = w.ext.string_ids.get(&key) {
             return *id;
         }
-        let id = w.vg_strings.len() as u32;
-        w.vg_strings.push(key.clone());
-        w.vg_string_ids.insert(key, id);
+        let id = w.ext.strings.len() as u32;
+        w.ext.strings.push(key.clone());
+        w.ext.string_ids.insert(key, id);
         id
     }
 
@@ -312,7 +590,7 @@ impl VgHost<'_> {
         } else if h.is_str() {
             let id = h.get_strid()?;
             let w = self.world.borrow();
-            Value::Str(w.vg_strings.get(id as usize).cloned().ok_or_else(|| herr(format!("unknown string id {id}")))?)
+            Value::Str(w.ext.strings.get(id as usize).cloned().ok_or_else(|| herr(format!("unknown string id {id}")))?)
         } else if h.is_list() {
             Value::List(rustydream_bvm::ListId(h.raw_bits()))
         } else if kind == HostType::Turf as u8 {
@@ -342,30 +620,75 @@ impl VgHost<'_> {
 
 impl Host for VgHost<'_> {
     fn str_new(&self, text: &[u8]) -> Res<u32> {
-        Ok(self.intern(text))
+        self.timed(&self.cb, || self.do_str_new(text))
     }
     fn str_get(&self, id: u32) -> Res<String> {
-        let w = self.world.borrow();
-        w.vg_strings.get(id as usize).map(|s| String::from_utf8_lossy(s).into_owned()).ok_or_else(|| herr(format!("unknown string id {id}")))
+        self.timed(&self.cb, || self.do_str_get(id))
     }
     fn list_new(&self) -> Res<HostValue> {
+        self.timed(&self.cb, || self.do_list_new())
+    }
+    fn list_len(&self, list: HostValue) -> Res<usize> {
+        self.timed(&self.cb, || self.do_list_len(list))
+    }
+    fn list_read(&self, list: HostValue, key: HostValue) -> Res<HostValue> {
+        self.timed(&self.cb, || self.do_list_read(list, key))
+    }
+    fn list_write(&self, list: HostValue, key: HostValue, value: HostValue) -> Res<()> {
+        self.timed(&self.cb, || self.do_list_write(list, key, value))
+    }
+    fn list_set(&self, list: HostValue, values: &[HostValue]) -> Res<()> {
+        self.timed(&self.cb, || self.do_list_set(list, values))
+    }
+    fn list_values(&self, list: HostValue) -> Res<Vec<HostValue>> {
+        self.timed(&self.cb, || self.do_list_values(list))
+    }
+    fn var_read(&self, obj: HostValue, name: &str) -> Res<HostValue> {
+        self.timed(&self.cb, || self.do_var_read(obj, name))
+    }
+    fn var_write(&self, obj: HostValue, name: &str, value: HostValue) -> Res<()> {
+        self.timed(&self.cb, || self.do_var_write(obj, name, value))
+    }
+    fn call(&self, obj: HostValue, name: &str, args: &[HostValue]) -> Res<HostValue> {
+        self.timed(&self.dm, || self.do_call(obj, name, args))
+    }
+    fn call_global(&self, name: &str, args: &[HostValue]) -> Res<HostValue> {
+        self.timed(&self.dm, || self.do_call_global(name, args))
+    }
+    fn release(&self, value: HostValue) {
+        self.do_release(value);
+    }
+    fn runtime_error(&self, message: &str) {
+        self.timed(&self.cb, || self.do_runtime_error(message));
+    }
+}
+
+impl VgHost<'_> {
+    fn do_str_new(&self, text: &[u8]) -> Res<u32> {
+        Ok(self.intern(text))
+    }
+    fn do_str_get(&self, id: u32) -> Res<String> {
+        let w = self.world.borrow();
+        w.ext.strings.get(id as usize).map(|s| String::from_utf8_lossy(s).into_owned()).ok_or_else(|| herr(format!("unknown string id {id}")))
+    }
+    fn do_list_new(&self) -> Res<HostValue> {
         let id = self.world.borrow_mut().lists.alloc_items(Vec::new());
         Ok(HostValue::from_raw(HostType::List as u8, id.0))
     }
-    fn list_len(&self, list: HostValue) -> Res<usize> {
+    fn do_list_len(&self, list: HostValue) -> Res<usize> {
         let w = self.world.borrow();
         w.lists.get(rustydream_bvm::ListId(list.raw_bits())).map(|l| l.len()).ok_or(HostError::NotAList(list))
     }
-    fn list_read(&self, list: HostValue, key: HostValue) -> Res<HostValue> {
+    fn do_list_read(&self, list: HostValue, key: HostValue) -> Res<HostValue> {
         let k = self.to_value(key)?;
         let v = self.world.borrow().lists.index(rustydream_bvm::ListId(list.raw_bits()), &k).map_err(herr)?;
         self.to_host(&v)
     }
-    fn list_write(&self, list: HostValue, key: HostValue, value: HostValue) -> Res<()> {
+    fn do_list_write(&self, list: HostValue, key: HostValue, value: HostValue) -> Res<()> {
         let (k, v) = (self.to_value(key)?, self.to_value(value)?);
         self.world.borrow_mut().lists.set_index(rustydream_bvm::ListId(list.raw_bits()), &k, v).map_err(herr)
     }
-    fn list_set(&self, list: HostValue, values: &[HostValue]) -> Res<()> {
+    fn do_list_set(&self, list: HostValue, values: &[HostValue]) -> Res<()> {
         let vals = values.iter().map(|v| self.to_value(*v)).collect::<Res<Vec<_>>>()?;
         let mut w = self.world.borrow_mut();
         let mut l = w.lists.get_mut(rustydream_bvm::ListId(list.raw_bits())).ok_or(HostError::NotAList(list))?;
@@ -375,14 +698,14 @@ impl Host for VgHost<'_> {
         l.set_all(fresh);
         Ok(())
     }
-    fn list_values(&self, list: HostValue) -> Res<Vec<HostValue>> {
+    fn do_list_values(&self, list: HostValue) -> Res<Vec<HostValue>> {
         let items = {
             let w = self.world.borrow();
             w.lists.get(rustydream_bvm::ListId(list.raw_bits())).ok_or(HostError::NotAList(list))?.items.clone()
         };
         items.iter().map(|v| self.to_host(v)).collect()
     }
-    fn var_read(&self, obj: HostValue, name: &str) -> Res<HostValue> {
+    fn do_var_read(&self, obj: HostValue, name: &str) -> Res<HostValue> {
         if obj.get_type() == HostType::World as u8 {
             let v = self.vm.borrow().global_get(name.as_bytes());
             return match v {
@@ -398,7 +721,7 @@ impl Host for VgHost<'_> {
         let v = rustydream_bvm::Host::get_var(&mut **self.world.borrow_mut(), o, rustydream_bvm::Name { id, text: &text }).map_err(herr)?;
         self.to_host(&v)
     }
-    fn var_write(&self, obj: HostValue, name: &str, value: HostValue) -> Res<()> {
+    fn do_var_write(&self, obj: HostValue, name: &str, value: HostValue) -> Res<()> {
         if obj.get_type() == HostType::World as u8 {
             let v = self.to_value(value)?;
             let ok = self.vm.borrow_mut().global_set(&mut **self.world.borrow_mut(), name.as_bytes(), v);
@@ -416,7 +739,7 @@ impl Host for VgHost<'_> {
         let (id, text) = self.key_name(name);
         rustydream_bvm::Host::set_var(&mut **self.world.borrow_mut(), o, rustydream_bvm::Name { id, text: &text }, v).map_err(herr)
     }
-    fn call(&self, obj: HostValue, name: &str, args: &[HostValue]) -> Res<HostValue> {
+    fn do_call(&self, obj: HostValue, name: &str, args: &[HostValue]) -> Res<HostValue> {
         let recv = self.to_value(obj)?;
         let argv = args.iter().map(|a| self.to_value(*a)).collect::<Res<Vec<_>>>()?;
         let Value::Obj(o) = recv else { return Err(HostError::NotARef(obj)) };
@@ -431,7 +754,7 @@ impl Host for VgHost<'_> {
         drop((w, vm));
         self.to_host(&out)
     }
-    fn call_global(&self, name: &str, args: &[HostValue]) -> Res<HostValue> {
+    fn do_call_global(&self, name: &str, args: &[HostValue]) -> Res<HostValue> {
         if name == "byondapi_stack_trace" {
             let msg = args.first().and_then(|a| self.to_value(*a).ok()).map(|v| text_of(&v)).unwrap_or_default();
             self.world.borrow_mut().gap(format!("verdigris stack trace: {msg}"));
@@ -445,8 +768,8 @@ impl Host for VgHost<'_> {
         drop((w, vm));
         self.to_host(&out)
     }
-    fn release(&self, _value: HostValue) {}
-    fn runtime_error(&self, message: &str) {
+    fn do_release(&self, _value: HostValue) {}
+    fn do_runtime_error(&self, message: &str) {
         self.world.borrow_mut().gap(format!("verdigris runtime error: {message}"));
     }
 }

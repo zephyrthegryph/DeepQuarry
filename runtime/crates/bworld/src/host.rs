@@ -1045,6 +1045,10 @@ impl Host for World {
                 if self.echo_log {
                     println!("world.log: [{:.2}s t{}] {}", crate::run::epoch().elapsed().as_secs_f64(), self.time, String::from_utf8_lossy(text));
                 }
+                // The native-call counters' boot table (`ext.rs`).
+                if self.ext.prof.is_some() && text.starts_with(b"Initializations complete") {
+                    self.ext_report("boot");
+                }
                 // `BVM_PROFILE=1`: a system's init line closes a profile window (the runner prints it: run.rs `profile_windows`).
                 if self.profile_windows {
                     if let Some(rest) = text.strip_prefix(b"System ") {
