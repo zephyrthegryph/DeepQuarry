@@ -7,7 +7,7 @@ use rustydream_bvm::Host;
 use rustydream_bvm::aot::Entry;
 
 #[cfg(aot_gen)]
-#[allow(unused_mut, unused_variables, unused_assignments, unreachable_code, clippy::all)]
+#[allow(unused_mut, unused_variables, unused_assignments, unused_labels, unreachable_code, clippy::all)]
 #[path = "gen/mod.rs"]
 mod generated;
 

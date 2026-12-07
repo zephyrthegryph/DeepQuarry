@@ -2,21 +2,23 @@
 # Generate native bodies for DM procs and build the server binaries with them (runtime/docs/aot.md).
 #   bash runtime/tools/aot_build.sh <image>... [--procs all|list:<file>] [--examples "explore hostconf"] [--no-build]
 # Runs aot-gen (lane profile) over the images into runtime/crates/game-aot/src/gen (build output), then builds the bworld
-# examples with the `aot` feature. Prints cargo's time for the build. Target: runtime/target-lane (CARGO_TARGET_DIR).
+# examples with the `aot` feature. Relative paths (images, `list:` files) are taken from the calling directory. Prints cargo's time for the build. Target: runtime/target-lane (CARGO_TARGET_DIR).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 rt="$root/runtime"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$rt/target-lane}"
+# An absolute path the generator (a native program on Windows) can open.
+abs() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$(realpath "$1")"; else realpath "$1"; fi; }
 images=()
 gen_args=()
 examples="explore hostconf"
 build=1
 while [ $# -gt 0 ]; do
 	case "$1" in
-		--procs) gen_args+=(--procs "$2"); shift 2 ;;
+		--procs) spec="$2"; case "$spec" in list:*) spec="list:$(abs "${spec#list:}")" ;; esac; gen_args+=(--procs "$spec"); shift 2 ;;
 		--examples) examples="$2"; shift 2 ;;
 		--no-build) build=0; shift ;;
-		*) images+=("$1"); shift ;;
+		*) images+=("$(abs "$1")"); shift ;;
 	esac
 done
 [ ${#images[@]} -gt 0 ] || { echo "usage: aot_build.sh <image>... [--procs all|list:<file>] [--examples \"...\"] [--no-build]" >&2; exit 2; }
