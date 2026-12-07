@@ -1322,6 +1322,7 @@ fn run_build_attempt(
                 dmbc::daemon_eprintln!("native answer kinds (resolved/carried): {}", db.answer_kind_summary());
             }
             dmbc::daemon_eprintln!("native accumulated: {}", dm_profile::take_accumulated());
+            dmbc::daemon_eprintln!("native {}", dmbc::input_snapshot::take_merge_report());
             for outcome in dm_tree::change_set::take_outcomes() {
                 dmbc::daemon_eprintln!("native change set: {outcome}");
             }
