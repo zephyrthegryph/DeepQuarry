@@ -721,7 +721,7 @@ CAPABILITIES(/datum/preference_middleware/character_setup)
 	var/datum/preference_editor/editor = GLOB.preference_editors_by_key[editor_key]
 	if(!editor)
 		return FALSE
-	var/result = editor.handle_action(preferences(), action_arg, params_arg, user)
+	var/result = editor.handle_action(preferences(), action_arg, params_arg, user, A.window_ui())
 	// Switching human/robot/pAI mode changes which category groups exist.
 	// Drop the structure cache and bump its version; each pooled browser
 	// receives the new active-category patch on its next update.

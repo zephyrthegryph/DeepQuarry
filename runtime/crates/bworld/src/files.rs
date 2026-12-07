@@ -18,8 +18,87 @@ use crate::world::{Kind, Obj, World};
 
 pub struct Savefile {
     pub path: Vec<u8>,
-    /// Entries by key; a `dir` is not modelled, a key is the whole text.
+    /// Entries by absolute path (`/base/key`): `S[key]` resolves its key against `cd`.
     pub data: BTreeMap<Vec<u8>, Value>,
+    /// Directories made by `cd` or by an entry added to `dir`, absolute (`/` is always there).
+    pub dirs: std::collections::BTreeSet<Vec<u8>>,
+    /// `S.cd`: the current directory, absolute.
+    pub cd: Vec<u8>,
+    /// The list last handed out as `S.dir`: its id, the directory it lists and its items then. An item the program added
+    /// to it since is made a directory, one it removed is deleted, at the next `cd`, `dir` or index of the savefile.
+    pub dir_list: Option<(rustydream_bvm::ListId, Vec<u8>, Vec<Vec<u8>>)>,
+}
+
+/// `path` resolved against the directory `cwd`: absolute when it starts with `/`; `.` and `..` are followed.
+pub fn savefile_path(cwd: &[u8], path: &[u8]) -> Vec<u8> {
+    let mut parts: Vec<&[u8]> = Vec::new();
+    let base: &[u8] = if path.first() == Some(&b'/') { b"" } else { cwd };
+    for part in base.split(|b| *b == b'/').chain(path.split(|b| *b == b'/')) {
+        match part {
+            b"" | b"." => {}
+            b".." => {
+                parts.pop();
+            }
+            p => parts.push(p),
+        }
+    }
+    let mut out = Vec::new();
+    for p in &parts {
+        out.push(b'/');
+        out.extend_from_slice(p);
+    }
+    if out.is_empty() {
+        out.push(b'/');
+    }
+    out
+}
+
+/// The parent directory of an absolute savefile path and the last name in it.
+fn savefile_split(path: &[u8]) -> (&[u8], &[u8]) {
+    match path.iter().rposition(|b| *b == b'/') {
+        Some(0) => (b"/", &path[1..]),
+        Some(i) => (&path[..i], &path[i + 1..]),
+        None => (b"/", path),
+    }
+}
+
+impl Savefile {
+    pub fn new(path: Vec<u8>) -> Savefile {
+        let mut dirs = std::collections::BTreeSet::new();
+        dirs.insert(b"/".to_vec());
+        Savefile { path, data: BTreeMap::new(), dirs, cd: b"/".to_vec(), dir_list: None }
+    }
+
+    /// Make `dir` and every directory above it.
+    pub fn make_dir(&mut self, dir: &[u8]) {
+        let mut at = dir.to_vec();
+        while at != b"/" && self.dirs.insert(at.clone()) {
+            at = savefile_split(&at).0.to_vec();
+        }
+    }
+
+    /// Delete `dir`, everything under it and its own value.
+    pub fn remove_dir(&mut self, dir: &[u8]) {
+        let mut under = dir.to_vec();
+        under.push(b'/');
+        self.dirs.retain(|d| d != dir && !d.starts_with(&under));
+        self.data.retain(|k, _| k != dir && !k.starts_with(&under));
+    }
+
+    /// The names directly under `dir`: its directories and its keys, sorted.
+    pub fn children(&self, dir: &[u8]) -> Vec<Vec<u8>> {
+        let mut out: Vec<Vec<u8>> = self
+            .dirs
+            .iter()
+            .map(Vec::as_slice)
+            .chain(self.data.keys().map(Vec::as_slice))
+            .filter(|p| *p != b"/" && savefile_split(p).0 == dir)
+            .map(|p| savefile_split(p).1.to_vec())
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -97,6 +176,7 @@ pub fn path_text(bytes: &[u8]) -> String {
 
 impl World {
     fn push_obj(&mut self, kind: Kind) -> ObjId {
+        self.obj_gen += 1;
         self.objects.push(Obj {
             kind,
             ty: None,
@@ -157,7 +237,7 @@ impl World {
                     }
                 }
                 self.gap("note: savefile is in memory only (nothing is written to disk)");
-                self.savefiles.push(Savefile { path, data: BTreeMap::new() });
+                self.savefiles.push(Savefile::new(path));
                 let id = self.savefiles.len() - 1;
                 Ok(Some(Value::Obj(self.push_obj(Kind::Savefile(id)))))
             }
@@ -174,7 +254,68 @@ impl World {
             Value::Num(n) => rustydream_bvm::format_number(*n).into_bytes(),
             other => return Err(format!("savefile index by a {}", other.kind_name())),
         };
+        self.savefile_sync_dir(id);
+        let key = savefile_path(&self.savefiles[id].cd, &key);
         Ok(Value::Obj(self.push_obj(Kind::SavefileNode(id, key))))
+    }
+
+    /// Apply what the program did to the last `S.dir` list it was given (see [`Savefile::dir_list`]).
+    pub fn savefile_sync_dir(&mut self, id: usize) {
+        let Some((list, at, before)) = self.savefiles[id].dir_list.take() else { return };
+        let name = |v: &Value| match v {
+            Value::Str(s) => Some(s.to_vec()),
+            Value::Num(n) => Some(rustydream_bvm::format_number(*n).into_bytes()),
+            _ => None,
+        };
+        let now: Vec<Vec<u8>> = self.lists.get(list).map(|l| l.items.iter().filter_map(name).collect()).unwrap_or_default();
+        let sf = &mut self.savefiles[id];
+        for n in now.iter().filter(|n| !before.contains(n)) {
+            sf.make_dir(&savefile_path(&at, n));
+        }
+        for n in before.iter().filter(|n| !now.contains(n)) {
+            sf.remove_dir(&savefile_path(&at, n));
+        }
+        sf.dir_list = Some((list, at, now));
+    }
+
+    /// `S.cd`, `S.dir`; other savefile variables are not modelled.
+    pub fn savefile_get(&mut self, id: usize, name: &[u8]) -> Option<Value> {
+        self.savefile_sync_dir(id);
+        match name {
+            b"cd" => Some(Value::bytes(&self.savefiles[id].cd)),
+            b"dir" => {
+                let cd = self.savefiles[id].cd.clone();
+                let names = self.savefiles[id].children(&cd);
+                let items: Vec<Value> = names.iter().map(|n| Value::bytes(n)).collect();
+                let list = match self.savefiles[id].dir_list.as_ref().map(|d| d.0).filter(|l| self.lists.get(*l).is_some()) {
+                    Some(l) => {
+                        if let Some(dl) = self.lists.get_mut(l) {
+                            *dl = rustydream_bvm::DmList::from_items(items);
+                        }
+                        l
+                    }
+                    None => self.lists.alloc_items(items),
+                };
+                self.savefiles[id].dir_list = Some((list, cd, names));
+                Some(Value::List(list))
+            }
+            _ => None,
+        }
+    }
+
+    /// `S.cd = path`: moves to the directory, made if missing (BYOND makes it).
+    pub fn savefile_set(&mut self, id: usize, name: &[u8], v: &Value) -> bool {
+        self.savefile_sync_dir(id);
+        match (name, v) {
+            (b"cd", Value::Str(p)) => {
+                let sf = &mut self.savefiles[id];
+                let to = savefile_path(&sf.cd, p);
+                sf.make_dir(&to);
+                sf.cd = to;
+                true
+            }
+            _ => false,
+        }
     }
 
     pub fn savefile_read(&mut self, node: &Value) -> Result<Value, String> {
@@ -331,4 +472,30 @@ fn png_size(b: &[u8]) -> Option<(u32, u32)> {
         return None;
     }
     Some((u32::from_be_bytes(b.get(16..20)?.try_into().ok()?), u32::from_be_bytes(b.get(20..24)?.try_into().ok()?)))
+}
+
+#[cfg(test)]
+mod savefile_dir_tests {
+    use super::{Savefile, savefile_path};
+
+    #[test]
+    fn paths_resolve_against_cd() {
+        assert_eq!(savefile_path(b"/", b"base"), b"/base");
+        assert_eq!(savefile_path(b"/base", b"k"), b"/base/k");
+        assert_eq!(savefile_path(b"/base", b".."), b"/");
+        assert_eq!(savefile_path(b"/base", b"/other/./x"), b"/other/x");
+        assert_eq!(savefile_path(b"/", b".."), b"/");
+    }
+
+    #[test]
+    fn dirs_and_keys_list_as_children() {
+        let mut sf = Savefile::new(Vec::new());
+        assert!(sf.children(b"/").is_empty());
+        sf.make_dir(b"/base/sub");
+        sf.data.insert(b"/base/k".to_vec(), rustydream_bvm::Value::Num(5.0));
+        assert_eq!(sf.children(b"/"), vec![b"base".to_vec()]);
+        assert_eq!(sf.children(b"/base"), vec![b"k".to_vec(), b"sub".to_vec()]);
+        sf.remove_dir(b"/base");
+        assert!(sf.children(b"/").is_empty() && sf.data.is_empty());
+    }
 }

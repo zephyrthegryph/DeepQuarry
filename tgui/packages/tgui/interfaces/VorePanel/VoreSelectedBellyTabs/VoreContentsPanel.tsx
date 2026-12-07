@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { useBackend } from 'tgui/backend';
 import {
   Box,
   Button,
@@ -16,6 +15,7 @@ import { createSearch } from 'tgui-core/string';
 import { stats } from '../constants';
 import { ourTypeToOptions } from '../functions';
 import type { ContentData, DropdownEntry, IntentData } from '../types';
+import { useVoreAct } from '../VorePanelElements/voreAct';
 import { VoreContentIntent } from './ContentTab/VoreContentIntent';
 
 export const VoreContentsPanel = (props: {
@@ -30,7 +30,7 @@ export const VoreContentsPanel = (props: {
   show_pictures: BooleanLike;
   icon_overflow: BooleanLike;
 }) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
   const [selectedAtom, setSelectedAtom] = useState<ContentData | null>(null);
   const [contentSearchText, setContentSearchText] = useState<string>('');
 
