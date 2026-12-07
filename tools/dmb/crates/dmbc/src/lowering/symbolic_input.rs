@@ -19,6 +19,8 @@ mod partial_admission;
 mod symbolic_publication;
 #[path = "symbolic_debug_carry.rs"]
 mod debug_carry;
+#[path = "symbolic_carry.rs"]
+mod carry;
 #[cfg(test)]
 #[path = "symbolic_debug_carry_tests.rs"]
 mod debug_carry_tests;
@@ -38,6 +40,8 @@ pub(crate) struct SessionSymbolicMemo {
     receipt_groups: Arc<receipt_groups::ProcedureGroups>,
     /// The session's query database: proves stored units unchanged by their recorded answers.
     query_db: Option<Arc<crate::query_db::QueryDb>>,
+    /// This request's use of the published carry (`symbolic_carry.rs`), from the lowering stage's start.
+    carry: Mutex<Option<Arc<carry::RequestCarry>>>,
 }
 #[derive(Default)]
 struct DeclineCounters {
@@ -459,7 +463,8 @@ impl SessionSymbolicMemo {
                             )
                         })
                         .flatten();
-                    if accepted.is_some() {
+                    if let Some(accepted) = &accepted {
+                        self.note_admitted(identity, accepted);
                         let mut input = completed.take()?;
                         if let Input::Reused(value) = &mut input.inner {
                             self.share_current_code(value);
@@ -512,6 +517,9 @@ impl SessionSymbolicMemo {
                         .0
                 })
                 .flatten();
+            if let Some(accepted) = &accepted {
+                self.note_admitted(identity, &accepted.value);
+            }
             let mut completed = accepted.and(completed)?;
             if let Input::Reused(value) = &mut completed.inner {
                 self.share_current_code(value);

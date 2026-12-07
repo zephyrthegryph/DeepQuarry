@@ -13,7 +13,9 @@ pub(super) struct Leases {
 }
 pub(super) struct Owner {
     pub(super) values: Arc<Store>,
-    publication: Arc<dm_session::ArtifactPublication<Leases>>,
+    pub(super) publication: Arc<dm_session::ArtifactPublication<Leases>>,
+    /// The units the last published request admitted (`symbolic_carry.rs`).
+    pub(super) carry: Mutex<Option<Arc<super::carry::LoweringCarry>>>,
     /// The debug origins each unit was last bound to (`symbolic_debug_carry.rs`); a cache by exact content, so it
     /// is not part of what a request publishes.
     pub(super) debug_carries: super::debug_carry::DebugCarries,
@@ -24,6 +26,7 @@ impl Default for Owner {
         Self {
             values,
             publication: Arc::new(Default::default()),
+            carry: Default::default(),
             debug_carries: Default::default(),
         }
     }
@@ -121,9 +124,12 @@ impl SessionSymbolicMemo {
         }
     }
     pub(crate) fn publish_successful(&self) -> bool {
-        self.attempt
+        let published = self
+            .attempt
             .as_ref()
-            .is_some_and(|attempt| attempt.publish_successful())
+            .is_some_and(|attempt| attempt.publish_successful());
+        self.install_carry(published);
+        published
     }
     pub(super) fn insert_record(&self, identity: UnitIdentity, record: Record) -> bool {
         self.insert_record_rebinding(identity, record, None)
@@ -148,7 +154,7 @@ impl SessionSymbolicMemo {
             let reads = record.reads.clone();
             // Current-roster symbolic retention has no byte admission policy;
             // actual payload ownership remains reported by the explicit census.
-            attempt
+            let claimed = attempt
                 .with_pending(|leases| {
                     if let Some(previous) = previous.filter(|previous| {
                         previous.key == record.key
@@ -169,8 +175,11 @@ impl SessionSymbolicMemo {
                         || record,
                     )
                 })
-                .flatten()
-                .is_some()
+                .flatten();
+            if let Some(claimed) = &claimed {
+                self.note_admitted(identity, claimed);
+            }
+            claimed.is_some()
         } else {
             self.records
                 .lock()
