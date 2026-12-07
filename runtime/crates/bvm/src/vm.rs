@@ -256,6 +256,8 @@ pub struct Vm {
     pub(crate) call_ic: Vec<(u32, u32)>,
     /// Nested interpreter runs in progress ([`Vm::call_sync`]): the reclaim step runs only at 0 (`lifetime.rs`).
     pub(crate) nest: u32,
+    /// Sampled call stacks for the boot profile (`BVM_PROFILE=1` with `BVM_PROFILE_STACKS=<dir>`, `stackprof.rs`).
+    pub stackprof: Option<Box<crate::stackprof::StackProf>>,
     /// Zero-count candidates the last reclaim kept because a temporary held them: the next runs when more arrive.
     pub(crate) rc_kept: usize,
     /// A statement boundary, a discarded value or a stop passed since the last reclaim: what was made since ([`crate::list::Counts::fresh`]) is due.
@@ -444,6 +446,7 @@ impl Vm {
             new_plans: Vec::new(),
             call_ic: Vec::new(),
             nest: 0,
+            stackprof: if std::env::var_os("BVM_PROFILE").is_some() { crate::stackprof::StackProf::from_env() } else { None },
             rc_kept: 0,
             fresh_due: false,
             kept_depth: usize::MAX,
@@ -1321,7 +1324,11 @@ impl Vm {
         }
         self.counters.executed[op] += 1;
         let allocs = ALLOCATIONS.load(std::sync::atomic::Ordering::Relaxed);
-        if self.counters.executed[op] % 64 != 0 {
+        let sampled = self.counters.executed[op] % 64 == 0;
+        if self.stackprof.is_some() {
+            return self.step_stacks(host, fib, insn, fop, proc, op, allocs, sampled);
+        }
+        if !sampled {
             let r = self.step(host, fib, insn, fop);
             self.note_op_allocs(op, allocs);
             return r;
@@ -1329,11 +1336,64 @@ impl Vm {
         let t = std::time::Instant::now();
         let r = self.step(host, fib, insn, fop);
         self.note_op_allocs(op, allocs);
+        self.note_sampled(insn, op, proc, t.elapsed().as_nanos() as u64);
+        r
+    }
+
+    /// [`Vm::step_profiled`] with call stacks on (`stackprof.rs`): a generic instruction notes the fiber's procs first (it may
+    /// start a nested call), a host-class opcode is timed on every run, and a timed instruction is charged, less the nested calls
+    /// it made, to its stack.
+    #[allow(clippy::too_many_arguments)]
+    #[inline(never)]
+    fn step_stacks<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, insn: &Insn, fop: crate::fastcode::Fast, proc: ProcId, op: usize, allocs: u64, sampled: bool) -> crate::fastcode::Flow {
+        let generic = matches!(fop, crate::fastcode::Fast::Generic);
+        let host_op = generic && crate::ops::lookup(op as u32).is_some_and(|r| r.class == crate::ops::Class::Host);
+        let nests = crate::stackprof::may_nest(fop);
+        if generic {
+            if let Some(sp) = self.stackprof.as_mut() {
+                *sp.generic_runs.entry(op as u32).or_insert(0) += 1;
+            }
+        }
+        if nests {
+            self.sp_push_outer(host, fib);
+        }
+        if !sampled && !host_op {
+            let r = self.step(host, fib, insn, fop);
+            self.note_op_allocs(op, allocs);
+            if nests {
+                self.sp_pop_outer();
+            }
+            return r;
+        }
+        let nested0 = self.stackprof.as_ref().map_or(0, |s| s.nested_ns);
+        let t = std::time::Instant::now();
+        let r = self.step(host, fib, insn, fop);
+        let all = t.elapsed().as_nanos() as u64;
+        self.note_op_allocs(op, allocs);
+        if nests {
+            self.sp_pop_outer();
+        }
+        let nested = self.stackprof.as_ref().map_or(0, |s| s.nested_ns) - nested0;
+        let own = all.saturating_sub(nested);
+        if host_op {
+            if let Some(sp) = self.stackprof.as_mut() {
+                sp.note_host(op, own, all);
+            }
+        }
+        if sampled {
+            self.note_sampled(insn, op, proc, all);
+            let leaf = if generic { crate::stackprof::LEAF } else { crate::stackprof::LEAF_FAST } | op as u32;
+            self.sp_sample(host, fib, leaf, own);
+        }
+        r
+    }
+
+    /// The per-opcode, per-proc and per-variable-kind accounting of one timed instruction (`ns`: its elapsed time).
+    fn note_sampled(&mut self, insn: &Insn, op: usize, proc: ProcId, ns: u64) {
         if op >= self.counters.op_nanos.len() {
             self.counters.op_nanos.resize(op + 1, (0, 0));
         }
         let e = &mut self.counters.op_nanos[op];
-        let ns = t.elapsed().as_nanos() as u64;
         e.0 += ns;
         e.1 += 1;
         *self.counters.proc_nanos.entry(proc.index() as u32).or_insert(0) += ns;
@@ -1353,7 +1413,6 @@ impl Vm {
                 }
             }
         }
-        r
     }
 
     #[inline]

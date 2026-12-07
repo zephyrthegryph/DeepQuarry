@@ -84,6 +84,9 @@ pub struct BootOutcome {
 
 impl Runner {
     pub fn new(vm: Vm, world: World) -> Self {
+        if vm.stackprof.is_some() {
+            crate::stackdump::enable_ext();
+        }
         Self { vm, world, queue: BTreeMap::new(), seq: 0, now: 0.0, failures: Vec::new(), fibers_run: 0, slices: 0, main_done: None, sample_every: std::env::var("BWORLD_SAMPLE").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), last_sample: Instant::now(), live_every: std::env::var("BWORLD_LIVE_EVERY").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), live_started: Instant::now(), last_live: Instant::now(), fiber_dumps: std::env::var("BVM_FIBER_DUMP").map(|s| { let mut v: Vec<f32> = s.split(',').filter_map(|t| t.trim().parse().ok()).collect(); v.sort_by(|a, b| b.total_cmp(a)); v }).unwrap_or_default(), profile_base: None }
     }
 
@@ -254,6 +257,7 @@ impl Runner {
         let t = Instant::now();
         let r = self.global_init();
         out.global_init_seconds = t.elapsed().as_secs_f64();
+        self.dump_stack_window("_global_init");
         match r {
             Ok(()) => log(&format!("global initializers ran in {:.2}s", out.global_init_seconds)),
             Err(f) => {
@@ -269,6 +273,7 @@ impl Runner {
         let report = self.world.instantiate_map(&mut self.vm);
         out.map_seconds = t.elapsed().as_secs_f64();
         out.map = Some(report);
+        self.dump_stack_window("_map");
 
         if out.global_init.is_some() {
             log("world/New() not started: the global initializers did not finish");
@@ -380,6 +385,10 @@ impl Runner {
     /// that wrote the line, so a window is exact to one slice (`SLICE` instructions).
     fn profile_windows(&mut self) {
         let marks = std::mem::take(&mut self.world.profile_marks);
+        if self.vm.stackprof.is_some() {
+            // The boot profile's windows (`stackdump.rs`) cover every system, not only `BVM_PROFILE_SYSTEMS`.
+            self.dump_stack_window(&marks.join("+"));
+        }
         let want: Vec<String> = std::env::var("BVM_PROFILE_SYSTEMS")
             .unwrap_or_else(|_| "Atoms,Static entries".into())
             .split(',')

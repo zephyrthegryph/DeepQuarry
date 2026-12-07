@@ -1052,6 +1052,10 @@ impl Host for World {
                             self.profile_marks.push(String::from_utf8_lossy(&rest[..at]).into_owned());
                         }
                     }
+                    // The end of init closes a window too (the boot profile's last init window, `stackdump.rs`).
+                    if text.starts_with(b"Initializations complete") {
+                        self.profile_marks.push("_init_complete".into());
+                    }
                 }
                 if let Some(c) = self.log_capture.as_mut() {
                     // Each write is one line, newlines inside it included: an empty text is an empty line and a text ending
