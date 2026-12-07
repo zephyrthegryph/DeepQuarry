@@ -118,6 +118,13 @@ pub trait Host {
     /// Text of an object as `"[obj]"` prints it (its name, or its path).
     fn obj_text(&mut self, obj: ObjId) -> Vec<u8>;
 
+    /// Text of a resource as `"[res]"` prints it: its file path (`icons/obj/device.dmi`). `None`: the host keeps no name for it
+    /// (the text is empty).
+    fn res_text(&mut self, res: rustydream_image::ResId) -> Option<Vec<u8>> {
+        let _ = res;
+        None
+    }
+
     /// `target << value`. `text` is the display text of `value`.
     fn output(&mut self, target: &Value, value: &Value, text: &[u8]) -> HostResult<()>;
 

@@ -75,6 +75,31 @@ impl World {
         }
     }
 
+    /// `icon(file, state, dir)`: icon `i` keeps only direction `dir` of each state; a state without that direction is dropped
+    /// (`icon(f, s, NORTH)` of a one-direction state has no states: test `icon_state_directions_match_the_icon`).
+    pub(crate) fn icon_pick_dir(&mut self, i: usize, dir: i32) -> Result<(), String> {
+        let Some(d) = DIR_ORDER.iter().position(|x| *x == dir).map(|p| p as u32) else {
+            return Err(format!("icon(): bad dir {dir}"));
+        };
+        self.icon_pixels(i)?;
+        let icon = &mut self.icons[i];
+        let px = icon.pixels.take().unwrap_or_default();
+        let (mut states, mut pixels) = (Vec::new(), Vec::new());
+        for (mut st, frames) in std::mem::take(&mut icon.states).into_iter().zip(px) {
+            if d >= st.directions.max(1) {
+                continue;
+            }
+            let dirs = st.directions.max(1);
+            pixels.push((0..st.frames.max(1)).filter_map(|f| frames.get((f * dirs + d) as usize).cloned()).collect());
+            st.directions = 1;
+            st.sheet = None;
+            states.push(st);
+        }
+        icon.states = states;
+        icon.pixels = Some(pixels);
+        Ok(())
+    }
+
     /// Decode icon `i`'s frames if they are not yet (once per PNG for the sheet).
     fn icon_pixels(&mut self, i: usize) -> Result<(), String> {
         if self.icons[i].pixels.is_some() {

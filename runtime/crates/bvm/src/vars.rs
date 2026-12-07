@@ -307,6 +307,12 @@ impl Vm {
                 let recv = Vm::frame(fib).cache.clone();
                 match recv {
                     Value::Obj(o) => {
+                        // `initial(A.transform)` of an atom is an identity matrix, not null (light cones reset with
+                        // `transform = initial(transform)`; host corpus `transform_set_null`): the host makes it.
+                        if self.name_of(*name).as_slice() == b"transform" {
+                            let text = self.name_of(*name);
+                            return host.initial_var(o, Name { id: *name, text: &text }).map_err(Trap::Runtime);
+                        }
                         if let Some(ty) = host.type_of(o) {
                             for t in self.type_chain(ty) {
                                 let def = &self.image.types[t.index()];

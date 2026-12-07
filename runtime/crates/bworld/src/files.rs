@@ -508,6 +508,9 @@ impl World {
                 }
                 self.icons.push(d);
                 let id = self.icons.len() - 1;
+                if let Some(dir) = arg(2).as_num().filter(|d| *d != 0.0) {
+                    self.icon_pick_dir(id, dir as i32)?;
+                }
                 return Ok(Value::Obj(self.push_obj(Kind::Icon(id))));
             }
         }
@@ -515,8 +518,8 @@ impl World {
             Value::Str(s) => Some(s.to_vec()),
             _ => None,
         };
-        if !arg(2).is_null() || !arg(3).is_null() || !arg(4).is_null() {
-            self.gap("icon(): the dir, frame and moving arguments are not applied (no pixel data is kept)");
+        if !arg(3).is_null() || !arg(4).is_null() {
+            self.gap("icon(): the frame and moving arguments are not applied");
         }
         let data = if src.is_null() {
             IconData { width: 0, height: 0, states: Vec::new(), png: None, sheet: None, pixels: Some(Vec::new()) }
@@ -550,6 +553,9 @@ impl World {
         };
         self.icons.push(data);
         let id = self.icons.len() - 1;
+        if let Some(dir) = arg(2).as_num().filter(|d| *d != 0.0) {
+            self.icon_pick_dir(id, dir as i32)?;
+        }
         Ok(Value::Obj(self.push_obj(Kind::Icon(id))))
     }
 

@@ -128,3 +128,124 @@
         world.log << "[call(O, "Match Whisper")(4)]"
     catch(var/exception/e)
         world.log << "display: [e.name]"
+
+/obj/match6_iconned
+    icon = 'conf_icon.dmi'
+
+// "[resource]" is the resource's path (universal_icon's check of a spritesheet's DMI).
+/proc/snip_resource_text()
+    var/r = 'conf_icon.dmi'
+    world.log << "[r] [length("[r]")]"
+    var/obj/match6_iconned/O = new
+    world.log << "[O.icon]"
+    var/icon/I = icon('conf_icon.dmi', "a")
+    var/c = fcopy_rsc(I)
+    world.log << "[length("[c]")] [isfile(c)]"
+
+// transform = null reads back as a matrix (identity); initial(transform) of an atom.
+/proc/snip_transform_set_null()
+    var/obj/match6_thing/O = new
+    var/matrix/M = O.transform
+    world.log << "[istype(M, /matrix)] [M ? M.a : "-"] [isnull(initial(O.transform))]"
+    O.transform = matrix(2, 0, 0, 0, 2, 0)
+    O.transform = null
+    M = O.transform
+    world.log << "[istype(M, /matrix)] [M ? "[M.a] [M.e]" : "null"]"
+    O.transform = initial(O.transform)
+    M = O.transform
+    M = M.Translate(1, 2)
+    world.log << "[M.c] [M.f]"
+
+// Output to a file in folders that do not exist makes them.
+/proc/snip_file_output_makes_folders()
+    fdel("data/match6_dir/")
+    file("data/match6_dir/sub/out.txt") << "line"
+    world.log << "[fexists("data/match6_dir/sub/out.txt")] [file2text("data/match6_dir/sub/out.txt")]"
+    file("data/match6_dir/sub/out.txt") << "two"
+    var/t = file2text("data/match6_dir/sub/out.txt")
+    world.log << "len [length(t)] cr [findtext(t, ascii2text(13))]"
+    fdel("data/match6_dir/")
+
+// turn(matrix, angle) is a new matrix; the argument is unchanged.
+/proc/snip_turn_matrix()
+    var/matrix/M = matrix(1, 0, 3, 0, 1, 4)
+    var/matrix/T = turn(M, 90)
+    world.log << "[T == M] [round(T.a, 0.001)] [round(T.b, 0.001)] [round(T.c, 0.001)] [round(T.d, 0.001)] [round(T.e, 0.001)] [round(T.f, 0.001)]"
+    world.log << "[M.a] [M.c] [M.f]"
+    T = turn(matrix(), 8)
+    world.log << "[round(T.a, 0.0001)] [round(T.b, 0.0001)] [round(T.d, 0.0001)]"
+
+/proc/match6_at(turf/T)
+    return T ? "[T.x],[T.y]" : "null"
+
+// get_step_to/towards/away in the open: the direct step; null within min (to) or beyond max (away).
+/proc/snip_get_step_family()
+    var/obj/match6_thing/A = new(locate(2, 2, 1))
+    var/turf/T = locate(5, 4, 1)
+    world.log << "towards [match6_at(get_step_towards(A, T))] to [match6_at(get_step_to(A, T))] to3 [match6_at(get_step_to(A, T, 3))] to2 [match6_at(get_step_to(A, T, 2))]"
+    world.log << "away [match6_at(get_step_away(A, T))] away2 [match6_at(get_step_away(A, T, 2))] away3 [match6_at(get_step_away(A, T, 3))]"
+    world.log << "self [match6_at(get_step_towards(A, A.loc))] [match6_at(get_step_to(A, A.loc))] [get_dist(get_step_away(A, A.loc), A)]"
+    var/obj/match6_thing/B = new(locate(1, 1, 1))
+    world.log << "edge [match6_at(get_step_away(B, T))] [match6_at(get_step_towards(B, locate(1, 5, 1)))]"
+    del(A)
+    del(B)
+
+// The same around a dense wall: what DreamDaemon picks when the direct step is blocked (recorded; bworld takes the direct step).
+/proc/snip_get_step_walls()
+    var/obj/match6_wall/W1 = new(locate(3, 3, 1))
+    var/obj/match6_wall/W2 = new(locate(3, 2, 1))
+    var/obj/match6_wall/W3 = new(locate(3, 4, 1))
+    var/obj/match6_thing/A = new(locate(2, 3, 1))
+    world.log << "to [match6_at(get_step_to(A, locate(5, 3, 1)))] towards [match6_at(get_step_towards(A, locate(5, 3, 1)))]"
+    world.log << "away [match6_at(get_step_away(A, locate(1, 3, 1)))]"
+    var/r = step_to(A, locate(5, 3, 1))
+    world.log << "step_to [r] [A.x],[A.y]"
+    r = step_towards(A, locate(5, 3, 1))
+    world.log << "step_towards [r] [A.x],[A.y]"
+    del(W1)
+    del(W2)
+    del(W3)
+    del(A)
+
+// text2num() of a number is the number; of null, a list or a datum null. ref() of a number.
+/proc/snip_text2num_of_number()
+    world.log << "[text2num(0)] [text2num(3.5)] [isnull(text2num(null))] [isnull(text2num(list()))]"
+    try
+        world.log << "ref [ref(5)]"
+        world.log << "refs [ref(0)] [ref(1)] [ref(-2.5)] [ref(1000000)] [ref(0.1)]"
+    catch(var/exception/e)
+        world.log << "ref: [e.name]"
+
+/area/match6_zone
+
+// `A.contents += T` moves a turf into an area (assign_area); `O.contents += X` / `-= X` move a movable in and out.
+/proc/snip_contents_augmented()
+    var/area/match6_zone/Z = new
+    var/turf/T = locate(4, 4, 1)
+    var/area/old = T.loc
+    Z.contents += T
+    world.log << "[T.loc == Z] [(T in Z.contents)] [(T in old.contents)]"
+    old.contents += T
+    world.log << "[T.loc == old]"
+    var/obj/match6_thing/box = new(locate(2, 2, 1))
+    var/obj/match6_thing/item = new(locate(2, 2, 1))
+    box.contents += item
+    world.log << "[item.loc == box] [length(box.contents)]"
+    box.contents -= item
+    world.log << "[isnull(item.loc)] [length(box.contents)]"
+    del(box)
+    del(item)
+
+// icon(file, state, dir): only that direction; a one-direction state has none but SOUTH (and 0 means every direction).
+/proc/snip_icon_dir_argument()
+    world.log << "[length(icon_states(icon('conf_icon.dmi', "a", NORTH)))] [length(icon_states(icon('conf_icon.dmi', "a", SOUTH)))] [length(icon_states(icon('conf_icon.dmi', "a", 0)))] [length(icon_states(icon('conf_icon.dmi', null, EAST)))] [length(icon_states(icon('conf_icon.dmi', null, SOUTH)))]"
+    var/icon/I = icon('conf_icon.dmi', "a")
+    I.Insert(icon('conf_icon.dmi', "b"), "d", NORTH)
+    var/icon/N = icon(I, "d", NORTH)
+    var/icon/E = icon(I, "d", EAST)
+    var/icon/W = icon(I, "", WEST)
+    world.log << "[length(icon_states(I))] [length(icon_states(N))] [length(icon_states(E))] [length(icon_states(W))]"
+
+// world.icon_size of a world that does not set it.
+/proc/snip_world_icon_size()
+    world.log << "[world.icon_size] [isnum(world.icon_size)]"

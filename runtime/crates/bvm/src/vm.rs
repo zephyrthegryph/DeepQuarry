@@ -470,7 +470,9 @@ impl Vm {
             Value::Prim(59) => b"/client".to_vec(),
             Value::Prim(_) => Vec::new(),
             Value::Proc(p) => self.image.procs[p.index()].path.map(|s| self.image.string(s).to_vec()).unwrap_or_default(),
-            Value::Res(_) | Value::Inst(_) | Value::Hidden(_) | Value::GlobalVars => Vec::new(),
+            // A resource prints its path (`universal_icon` checks `length("[icon_file]")`; host corpus `resource_text`).
+            Value::Res(r) => host.res_text(*r).unwrap_or_default(),
+            Value::Inst(_) | Value::Hidden(_) | Value::GlobalVars => Vec::new(),
         }
     }
 

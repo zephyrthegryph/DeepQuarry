@@ -605,6 +605,8 @@ impl Vm {
             0x75 => Value::bytes(&text::lower(&self.text_arg(host, &a[0]))),
             0x76 => match &a[0] {
                 Value::Str(s) => text::text2num(s),
+                // A number is returned as it is (a radio signal's "direction" = 0; host corpus `text2num_of_number`).
+                Value::Num(n) => Value::Num(*n),
                 _ => Value::Null,
             },
             0x77 => match &a[0] {
