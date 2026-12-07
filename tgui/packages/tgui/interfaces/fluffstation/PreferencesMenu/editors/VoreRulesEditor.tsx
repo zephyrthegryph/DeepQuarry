@@ -70,7 +70,7 @@ const ConditionRow = (props: {
       <Dropdown
         width="9em"
         menuWidth="9em"
-        selected={condition.n ? 1 : 0}
+        selected={String(condition.n ? 1 : 0)}
         displayText={condition.n ? 'It is not true that' : 'It is true that'}
         options={[
           { value: 0, displayText: 'It is true that' },
@@ -111,7 +111,7 @@ const ConditionRow = (props: {
         <Dropdown
           width="7em"
           menuWidth="7em"
-          selected={condition.p}
+          selected={String(condition.p)}
           displayText={
             condition.p
               ? `${condition.p}%`
@@ -191,7 +191,7 @@ const RuleEditor = (props: {
         <Dropdown
           width="7em"
           menuWidth="7em"
-          selected={draft.verdict}
+          selected={String(draft.verdict)}
           displayText={
             VERDICTS.find((v) => v.value === draft.verdict)?.displayText
           }
@@ -361,18 +361,22 @@ const RuleList = (props: {
   );
 };
 
-/// The allow and block lists: names of characters, added from the characters here now (a dropdown) and removed with a button.
+/// The allow and block lists: characters, added from the characters here now (a dropdown) and removed with a button. A list keeps each
+/// character's player with its name on the server, so two characters of one name are two rows; an old entry kept only a name and is
+/// marked to be re-added.
 const NameLists = (props: { data: PrefEditorVoreRules; send: Send }) => {
   const { data, send } = props;
   const lists = [
     { key: 'allow', title: 'Allow list', names: data.lists.allow },
     { key: 'block', title: 'Block list', names: data.lists.block },
-  ];
+  ] as const;
   return (
     <Section title="Allow and block lists">
       <Box color="label" mb={0.5}>
-        Names of characters that a rule can ask about ("they are on my allow
-        list"). Up to {data.lists.cap} each.
+        Characters that a rule can ask about ("they are on my allow list"). Up
+        to {data.lists.cap} each.
+        {lists.some((list) => list.names.some((entry) => entry.legacy)) &&
+          ' An entry marked "needs re-adding" was saved with its name only and never matches: remove it and add the character again.'}
       </Box>
       <Box style={{ display: 'flex', flexWrap: 'wrap', gap: '1em' }}>
         {lists.map((list) => (
@@ -380,9 +384,16 @@ const NameLists = (props: { data: PrefEditorVoreRules; send: Send }) => {
             <Box bold mb={0.3}>
               {list.title} ({list.names.length})
             </Box>
-            {list.names.map((name, i) => (
-              <Box key={name} style={{ display: 'flex', alignItems: 'center' }}>
-                <Box style={{ flex: 1 }}>{name}</Box>
+            {list.names.map((entry, i) => (
+              <Box key={i} style={{ display: 'flex', alignItems: 'center' }}>
+                <Box style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+                  {entry.name}
+                  {!!entry.legacy && (
+                    <Box as="span" color="average" ml={0.5}>
+                      (needs re-adding)
+                    </Box>
+                  )}
+                </Box>
                 <Button
                   icon="trash"
                   compact
@@ -401,7 +412,7 @@ const NameLists = (props: { data: PrefEditorVoreRules; send: Send }) => {
                 selected=""
                 displayText="Add a character here now"
                 options={data.partners
-                  .filter((p) => !list.names.includes(p.name))
+                  .filter((p) => !p[list.key])
                   .map((p) => ({ value: p.id, displayText: p.name }))}
                 onSelected={(v) =>
                   send('name_add', { list: list.key, partner: String(v) })
@@ -458,7 +469,7 @@ const Tester = (props: { data: PrefEditorVoreRules; send: Send }) => {
         <Dropdown
           width="11em"
           menuWidth="11em"
-          selected={role}
+          selected={String(role)}
           displayText={ROLES.find((r) => r.value === role)?.displayText}
           options={ROLES}
           onSelected={(v) => setRole(Number(v))}
@@ -540,7 +551,7 @@ export const VoreRulesEditor = ({ data }: EditorProps<'vore_rules'>) => {
                 <Dropdown
                   width="6.5em"
                   menuWidth="6.5em"
-                  selected={mechanic.setting}
+                  selected={String(mechanic.setting)}
                   displayText={SETTINGS[mechanic.setting] ?? 'No'}
                   options={[
                     { value: 1, displayText: 'Yes' },

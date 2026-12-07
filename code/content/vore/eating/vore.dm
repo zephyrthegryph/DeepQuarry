@@ -196,6 +196,11 @@
 		// Version 4 added the rule lists. An older file's on/off settings load as the setting with no rules: the keys are written empty, never guessed.
 		json_from_file["pref_rules"] = null
 		json_from_file["pref_global_rules"] = null
+	if(!isnull(version) && version < 5)
+		// Version 5 keys the allow and block lists by the player's ckey as well as the name. A version 4 name is kept as a legacy entry:
+		// shown as needing re-adding, never matched (code/content/vore/prefs/pref_names.dm).
+		json_from_file["pref_allow_names"] = pref_name_list_migrate(json_from_file["pref_allow_names"])
+		json_from_file["pref_block_names"] = pref_name_list_migrate(json_from_file["pref_block_names"])
 	return json_from_file
 
 /// the client this refers to (a relation view: null once it is deleted).
