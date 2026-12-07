@@ -297,6 +297,15 @@ pub trait Host {
         Err("host: iteration over this value is not supported".into())
     }
 
+    /// [`Host::contents`] for a `for` loop whose variable's type keeps only the categories in `mask` (IterLoad's filter: mob 1,
+    /// obj 2, turf 32, area 256; 0 keeps everything). The interpreter still filters every item; a host may leave out items the
+    /// filter would skip, in order, so `for(var/area/A in world)` or `for(var/turf/T in area)` does not build the whole world or
+    /// the whole area. The default is the whole list.
+    fn contents_for_loop(&mut self, container: &Value, mask: u32) -> HostResult<Vec<Value>> {
+        let _ = mask;
+        self.contents(container)
+    }
+
     /// The value a `catch(e)` sees for a runtime error raised by the VM.
     fn runtime_exception(&mut self, message: &str) -> Value {
         Value::text(message)

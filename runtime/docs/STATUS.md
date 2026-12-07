@@ -1038,6 +1038,34 @@ Live counts (boot then idle to 210 s, `BWORLD_LIVE_EVERY=30`): master 519 376 ob
 same image: 480 pass, 20 fail on both, no row differs. bvm and bworld cargo tests (unit, conformance, fixtures, host and sight
 corpora) pass; focus11 11/11 after the master merge.
 
+**`new` and `del` (step 2).** `new T` with no arguments is a decoded instruction (`Fast::NewNoArgs`: no `exec` dispatch, no argument
+vector; the per-type `NewPlan` already held the `New` proc and initializers), the type's default `tag` check is cached per type
+(`World::default_tag`, was a slot lookup per object), the built-in `New` is skipped without arguments, and freeing an object no
+longer probes empty maps (regexes, appearance keys, area contents, `vars` lists). The reclaim pass for one value scans with one
+integer compare per place (`find_holder`) and records only a kept mark.
+
+Fixed-work CPU (`hostconf`, 6 M iterations, process CPU s, min of 5, the loop's own 0.25-0.34 s included): `D = new /datum/x`
+master 2.17, this lane 1.66 (about 230 ns per `new` and free, loop excluded); `new` then `del` master 3.58, lane 2.4-2.8. The
+wall-clock micro-benchmark (medians; DreamDaemon 3 runs, ours 5, interleaved, under heavy machine load: the empty loop read 71-76 ns
+against 55 at lane 3):
+
+| statement | DD | master | lane | lane/DD |
+|---|---:|---:|---:|---:|
+| empty loop | 125.9 | 75.8 | 71.1 | 0.56 |
+| call, 0 args | 458.9 | 365.6 | 372.1 | 0.81 |
+| `L += i` | 400.7 | 287.9 | 271.0 | 0.68 |
+| `s = a + b` | 425.5 | 472.7 | 427.5 | 1.00 |
+| `new /datum` dropped | 323.7 | 787.7 | 541.4 | 1.67 |
+| `new /datum`, `del` | 593.2 | 1090.3 | 913.1 | 1.54 |
+
+Where a dropped `new` goes (PC samples of the fixed-work loop): the interpreter loop 24 %, the pass that frees the previous object
+(reclaim, decide, let-go) 28 %, the free itself (slots, record, id) 9 %, making the object 19 %. DreamDaemon frees a dropped object at
+the store; ours frees it at the next instruction boundary after a scan of the running frame, which is the remaining gap.
+
+**Image count (Part 3).** Host corpus `s4_enumerated_kinds` (DreamDaemon golden regenerated): DreamDaemon's `for(var/datum/D)` lists
+matrices but not images or mutable appearances, and `for(var/image/I)` over the world finds none; bworld lists all three. So lane 3's
+5 073 `/image` and 1 750 `/mutable_appearance` excess compared things DreamDaemon does not enumerate; only the 4 499 extra `/matrix`
+are comparable. Listed in `host_known_differences.md` (world-loop enumeration is the match lane's).
 
 ## 2026-12-07 Native calls: counters, resolve once, cheap conversion (feat/runtime-natives-direct-1, brief runtime_natives_direct_1)
 
@@ -1142,3 +1170,25 @@ with `PAIR_ENV_A=BWORLD_REPLACE=0`, same build), medians off / on and the median
 
 The Static entries CPU drop (0.64 s, every pair) is the clear part; the whole-init CPU drop (0.51 s) is within the noise of a
 loaded machine (pairs of 115-386 s wall). The boot profile's estimate for B5 was 1.4 s (with `datum_signature`, not replaced here).
+
+
+## 2026-12-07 Boot class A items A2, A3, A5 (feat/runtime-natives-direct-1)
+
+From `runtime/docs/boot_profile.md` class A, as reassigned to this lane (A1 and A4 stay with `feat/runtime-speed-4`).
+
+- **A2 (`list -= x` in the generated `remove_materials`): not reproduced on current master, no change.** In a profiled research window
+  `remove_materials` is not in the top 25 by self time (the cutoff is 24.6 ms; the doc measured 1.56 s). A per-instruction timer found no
+  instruction of 300 us or more inside it, and an isolated probe of the same `list -= x` costs 2.6 us per call. The likeliest cause is
+  speed-4's deferred reference counting, which landed after the doc's measurement; not traced further.
+- **A3 (`for(turf in area)` in `get_area_turfs`).** Cause: the slow-op log puts the cost in the `IterLoad` of the outer `for(x in world)`
+  (245 ms), its first `IterNext` (130 ms) and `Ret` (35 ms): the loop built world contents for every object and filtered afterwards; the
+  inner area loop was cheap. Change: `Host::contents_for_loop(container, mask)` (default: `contents`); bworld builds only the categories the
+  loop's type mask names, from the world's object table, and an area loop that asks only for turfs takes the area's own contents. Snippet
+  `snip_area_loop_categories` in `runtime/conformance/host/host_natives1.dm`, DreamDaemon golden in `host_golden.txt`.
+- **A5 (`x.vars[name]` builds the whole vars list).** Change: the names list and its lookup index are built once per type; each `vars`
+  list starts with the shared index (`DmList::with_index`, `SharedIndex`, the index's first-position map is an `Arc` copied on its first
+  edit), so a read by name no longer scans or rebuilds the index. Snippet `snip_vars_index_shared` (a datum with 30 vars), golden beside it.
+
+Paired boots (focus11, 3 pairs, base = master at 12c83bb vs A3+A5; machine heavily loaded, walls 143-180 s): Atoms init medians 36.63 s vs
+36.94 s, "Initializations complete" medians 58.71 s vs 59.31 s, 11/11 tests on every boot. The difference is inside the noise; the gain the
+items target (about 0.4 s for A3, less for A5) cannot be seen at this load. Not verified: a census against DreamDaemon for A3/A5.

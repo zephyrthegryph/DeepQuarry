@@ -611,18 +611,25 @@ impl Vm {
                 return Value::List(l);
             }
         }
-        let items: Vec<Value> = match host.type_of(o) {
-            Some(ty) => match self.vars_names.get(&ty) {
-                Some(cached) => cached.as_ref().clone(),
-                None => {
-                    let names: Vec<Value> = self.object_var_names(host, o).iter().map(|n| Value::bytes(n)).collect();
-                    self.vars_names.insert(ty, std::sync::Arc::new(names.clone()));
-                    names
-                }
-            },
-            None => self.object_var_names(host, o).iter().map(|n| Value::bytes(n)).collect(),
+        // The names and their lookup index are built once per type: each object's list starts with the type's index, so
+        // `vars[name]` reads hash at once (`look_cache_key` reads a few names of every atom's `vars`: each list used to be scanned,
+        // then indexed again, per atom).
+        let mut list = match host.type_of(o) {
+            Some(ty) => {
+                let (names, index) = match self.vars_names.get(&ty) {
+                    Some(cached) => cached.clone(),
+                    None => {
+                        let names: Vec<Value> = self.object_var_names(host, o).iter().map(|n| Value::bytes(n)).collect();
+                        let index = crate::list::DmList::index_of_items(&names);
+                        let entry = (std::sync::Arc::new(names), index);
+                        self.vars_names.insert(ty, entry.clone());
+                        entry
+                    }
+                };
+                crate::list::DmList::with_index(names.as_ref().clone(), &index)
+            }
+            None => crate::list::DmList::from_items(self.object_var_names(host, o).iter().map(|n| Value::bytes(n)).collect()),
         };
-        let mut list = crate::list::DmList::from_items(items);
         list.vars_of = Some(o);
         let l = host.lists().alloc(list);
         // The list holds its object (`ListStore::alloc` counts `vars_of`); the map here is only a cache of it.

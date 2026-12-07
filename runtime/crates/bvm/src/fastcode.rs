@@ -48,6 +48,9 @@ pub(crate) enum Flow {
 pub(crate) enum Fast {
     /// Run the instruction through `exec`.
     Generic,
+    /// `new T` with no arguments (opcode 0x01, count 0): the type is popped and made without `exec`'s dispatch or an argument
+    /// vector ([`Vm::new_value`]).
+    NewNoArgs,
     /// DbgFile: no effect.
     Nop,
     /// DbgLine: a statement begins. The expression registers of the last one are let go ([`Vm::statement_boundary`]).
@@ -173,6 +176,7 @@ impl Vm {
         match insn.opcode {
             0x84 => Fast::Nop,
             0x85 => Fast::Line,
+            0x01 if matches!(insn.operands.first(), Some(Operand::Word(0))) => Fast::NewNoArgs,
             0x33 | 0x34 => {
                 let Some(Operand::Var(v)) = insn.operands.first() else { return Fast::Generic };
                 let get = insn.opcode == 0x33;
@@ -294,6 +298,17 @@ impl Vm {
             };
         }
         match fast {
+            Fast::NewNoArgs => {
+                crate::vm::CURRENT_OP.store(insn.opcode, std::sync::atomic::Ordering::Relaxed);
+                let ty = tr!(Vm::pop(fib));
+                let depth = fib.frames.len();
+                match self.new_value(host, fib, ty, crate::calls::CallArgs::default()) {
+                    // `New()` or an initializer pushed a frame: the loop picks it up.
+                    Ok(()) if fib.frames.len() != depth => Flow::Out(Ok(Step::Next)),
+                    Ok(()) => Flow::Same,
+                    Err(t) => Flow::Out(Err(t)),
+                }
+            }
             Fast::Generic => {
                 crate::vm::CURRENT_OP.store(insn.opcode, std::sync::atomic::Ordering::Relaxed);
                 Flow::Out(self.exec(host, fib, insn))

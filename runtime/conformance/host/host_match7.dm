@@ -198,3 +198,82 @@
     var/list/U = list(1, null)
     U &= null
     world.log << "[length(P)] [length(Q)] [length(R)] [length(S)] [length(T)] [length(U)]"
+
+// image(template) and new /mutable_appearance(template): the template's overlays and underlays are copied into lists of the new image's own.
+/proc/snip_image_template_overlays()
+    var/image/G = image('conf_icon.dmi', "a")
+    var/image/A = image('conf_icon.dmi', "b")
+    A.color = "#ff0000"
+    G.overlays += A
+    G.underlays += image('conf_icon.dmi', "b")
+    var/mutable_appearance/M = new(G)
+    var/image/I = image(G)
+    var/image/J = new(G)
+    var/image/K = image(G, icon_state = "b")
+    world.log << "[length(M.overlays)] [length(M.underlays)] [length(I.overlays)] [length(I.underlays)] [length(J.overlays)] [length(K.overlays)] [K.icon_state]"
+    var/image/o = I.overlays[1]
+    world.log << "[o.icon_state] [o.color]"
+    I.overlays.Cut()
+    world.log << "[length(I.overlays)] [length(G.overlays)]"
+    var/obj/O = new
+    O.icon = 'conf_icon.dmi'
+    O.overlays += A
+    var/image/P = image(O)
+    var/mutable_appearance/Q = new(O)
+    world.log << "[length(P.overlays)] [length(Q.overlays)]"
+
+// An /icon an object's own proc writes to its icon (the cached field write) is kept as a cache resource too.
+/obj/m7_icon_holder
+    var/dummy = 1
+
+/obj/m7_icon_holder/proc/take(icon/I)
+    icon = I
+
+/mob/m7_mob/proc/take(icon/I)
+    icon = I
+
+/proc/snip_icon_datum_written_by_own_proc()
+    var/icon/I = icon('conf_icon.dmi', "a")
+    var/obj/m7_icon_holder/O = new
+    O.take(I)
+    var/mob/m7_mob/M = new
+    M.take(I)
+    M.icon = I
+    O.icon = I
+    world.log << "[istype(O.icon, /icon)] [isicon(O.icon)] [isfile(O.icon)] [istype(M.icon, /icon)] [isfile(M.icon)]"
+
+// Blend with an animated icon: the state grows to the other's frames (its own first frame repeated), each frame blended with
+// the other's same frame; GetPixel of a frame past the last is null.
+/proc/m7_p(icon/I, f)
+    return "[I.GetPixel(1, 1, "", null, f) || "_"]"
+
+/proc/m7_anim(list/states)
+    var/icon/anim = new
+    for(var/i in 1 to length(states))
+        anim.Insert(icon('conf_icon.dmi', states[i]), "s", SOUTH, i, 0, i)
+    return icon(anim, "s", SOUTH)
+
+/proc/snip_animated_blend_frames()
+    var/icon/flat = icon('conf_icon.dmi', "a")
+    flat.Blend(m7_anim(list("a", "b")), ICON_OVERLAY, 1, 1)
+    world.log << "1+2: [m7_p(flat, 1)] [m7_p(flat, 2)] [m7_p(flat, 3)]"
+    var/icon/two = m7_anim(list("a", "b"))
+    two.Blend(m7_anim(list("b", "a", "b")), ICON_OVERLAY, 1, 1)
+    world.log << "2+3: [m7_p(two, 1)] [m7_p(two, 2)] [m7_p(two, 3)] [m7_p(two, 4)]"
+    var/icon/three = m7_anim(list("a", "b", "a"))
+    three.Blend(m7_anim(list("b", "a")), ICON_OVERLAY, 1, 1)
+    world.log << "3+2: [m7_p(three, 1)] [m7_p(three, 2)] [m7_p(three, 3)] [m7_p(three, 4)]"
+    var/icon/m = icon('conf_icon.dmi', "b")
+    m.Blend(m7_anim(list("a", "b")), ICON_MULTIPLY)
+    world.log << "mul: [m7_p(m, 1)] [m7_p(m, 2)]"
+    var/icon/u = icon('conf_icon.dmi', "b")
+    u.Blend(m7_anim(list("a", "b")), ICON_UNDERLAY)
+    world.log << "under: [m7_p(u, 1)] [m7_p(u, 2)]"
+    var/icon/s = icon('conf_icon.dmi', "a")
+    s.Blend(m7_anim(list("b", "b")), ICON_OVERLAY, 1, 1)
+    world.log << "same: [m7_p(s, 1)] [m7_p(s, 2)] [length(icon_states(s))]"
+    var/icon/F = new
+    F.Insert(flat, "", SOUTH, 1, 0)
+    world.log << "ins: [m7_p(F, 1)] [m7_p(F, 2)]"
+    var/icon/G = icon(flat, "", SOUTH)
+    world.log << "icon: [m7_p(G, 1)] [m7_p(G, 2)]"

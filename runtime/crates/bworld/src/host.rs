@@ -61,6 +61,22 @@ impl World {
         matches!(v, Value::Obj(o) if self.is_type(*o, root))
     }
 
+    /// The IterLoad category of an object (the interpreter's `category_of`): mob 1, obj 2, turf 32, area 256, another movable 2, else 0.
+    fn loop_category(&self, o: ObjId) -> u32 {
+        let r = self.roots;
+        if self.is_type(o, r.mob) {
+            1
+        } else if self.is_type(o, r.obj) || self.is_type(o, r.movable) {
+            2
+        } else if self.is_type(o, r.turf) {
+            32
+        } else if self.is_type(o, r.area) {
+            256
+        } else {
+            0
+        }
+    }
+
     fn empty_list(&mut self) -> Value {
         Value::List(self.lists.alloc_items(Vec::new()))
     }
@@ -446,10 +462,24 @@ impl Host for World {
         let obj = self.create_object(ty);
         // The defaults are in place already (`create_object`); writing them would also register a default `tag`. Opacity and
         // luminosity need no sight update: the object is not placed yet.
-        if let Some(slot) = self.var_slot(ty, self.names.builtin.tag) {
-            let tag = self.obj(obj).slot(slot).cloned().unwrap_or(Value::Null);
-            if !tag.is_null() {
-                self.register_tag(obj, &tag);
+        let i = ty.index();
+        if self.default_tag.len() <= i {
+            self.default_tag.resize(i + 1, None);
+        }
+        let tagged = match self.default_tag[i] {
+            Some(b) => b,
+            None => {
+                let b = self.var_slot(ty, self.names.builtin.tag).is_some_and(|slot| self.obj(obj).slot(slot).is_some_and(|t| !t.is_null()));
+                self.default_tag[i] = Some(b);
+                b
+            }
+        };
+        if tagged {
+            if let Some(slot) = self.var_slot(ty, self.names.builtin.tag) {
+                let tag = self.obj(obj).slot(slot).cloned().unwrap_or(Value::Null);
+                if !tag.is_null() {
+                    self.register_tag(obj, &tag);
+                }
             }
         }
         Ok(obj)
@@ -503,7 +533,7 @@ impl Host for World {
         if !o.deleted {
             self.release_places(obj);
         }
-        if let Some(key) = self.appearance_of.remove(&obj) {
+        if let Some(key) = if self.appearance_of.is_empty() { None } else { self.appearance_of.remove(&obj) } {
             if self.appearances.get(&key) == Some(&obj) {
                 self.appearances.remove(&key);
             }
@@ -589,8 +619,10 @@ impl Host for World {
             return None;
         }
         if let Some((lo, hi, slot)) = self.types.field_guard(ty, name) {
-            // These writes do more than store: the tag registry, the sight cache, the look copy (`set_var`).
-            let plain_write = name != b.tag && name != b.opacity && name != b.luminosity && name != b.color && self.image.string(name) != b"appearance";
+            // These writes do more than store: the tag registry, the sight cache, the look copy, an /icon kept as a cache
+            // resource (`set_var`; a human's `icon = icon(template, "blank")` reached the preview flattener as an /icon datum:
+            // looks_change_regenerates_preview).
+            let plain_write = name != b.tag && name != b.opacity && name != b.luminosity && name != b.color && name != b.icon && self.image.string(name) != b"appearance";
             return Some(FieldSlot { lo, hi, slot: slot as u32, plain_write });
         }
         // An area's x, y and z are its first turf's (`real_get`); never the cached coordinate read (gravity generator update_areas
@@ -1323,6 +1355,28 @@ impl Host for World {
                     .collect())
             }
             other => Err(format!("iteration over a {} is not supported", other.kind_name())),
+        }
+    }
+
+    fn contents_for_loop(&mut self, container: &Value, mask: u32) -> HostResult<Vec<Value>> {
+        if mask == 0 {
+            return self.contents(container);
+        }
+        match container {
+            // `for(var/area/A in world)`: the objects of the loop's categories only (was every atom, then skipped one by one).
+            Value::Obj(o) if matches!(self.obj(*o).kind, Kind::World) => Ok((2..self.objects.len() as u32)
+                .map(ObjId)
+                .filter(|&i| !self.objects[i.0 as usize].deleted && self.loop_category(i) & mask != 0)
+                .map(Value::Obj)
+                .collect()),
+            // `for(var/turf/T in area)`: an area holds its turfs and what stands on them; only the turfs when the loop takes no movable.
+            Value::Obj(o) if mask & (1 | 2) == 0 && self.is_type(*o, self.roots.area) => {
+                if mask & 32 == 0 {
+                    return Ok(Vec::new());
+                }
+                Ok(self.obj(*o).contents.iter().map(|t| Value::Obj(*t)).collect())
+            }
+            _ => self.contents(container),
         }
     }
 
@@ -2283,7 +2337,9 @@ impl World {
             named.insert(0, (b"icon_state".to_vec(), t));
         }
         // An image, an atom or an atom type as the icon is a template: its appearance vars are copied first and the other
-        // arguments override them (host corpus `image_template`). Its overlays and underlays are not copied.
+        // arguments override them (host corpus `image_template`). An image's or atom's overlays and underlays are copied too,
+        // into lists of the new image's own (host corpus `image_template_overlays`).
+        let mut template_obj = None;
         if let Some(at) = named.iter().position(|(k, _)| k == b"icon") {
             let t = named[at].1.clone();
             let atom = self.roots.atom;
@@ -2293,6 +2349,9 @@ impl World {
                 _ => false,
             };
             if template {
+                if let Value::Obj(o) = &t {
+                    template_obj = Some(*o);
+                }
                 let mut copied = Vec::new();
                 for n in APPEARANCE_VARS {
                     let id = self.names.intern(n);
@@ -2330,6 +2389,23 @@ impl World {
                 };
             } else {
                 self.set_named(obj, &k, v);
+            }
+        }
+        if let Some(from) = template_obj {
+            for n in [&b"overlays"[..], b"underlays"] {
+                let id = self.names.intern(n);
+                let items = match rustydream_bvm::Host::get_var(self, from, Name { id, text: n }) {
+                    Ok(Value::List(l)) => self.lists.get(l).cloned().unwrap_or_default(),
+                    _ => continue,
+                };
+                if items.items.is_empty() {
+                    continue;
+                }
+                if let Ok(Value::List(d)) = rustydream_bvm::Host::get_var(self, obj, Name { id, text: n }) {
+                    if let Some(mut list) = self.lists.get_mut(d) {
+                        list.set_all(items);
+                    }
+                }
             }
         }
     }

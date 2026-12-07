@@ -466,7 +466,7 @@ impl Vm {
     }
 
     /// `new type(args)`.
-    fn new_value<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, ty: Value, mut args: CallArgs) -> Result<(), Trap> {
+    pub(crate) fn new_value<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, ty: Value, mut args: CallArgs) -> Result<(), Trap> {
         // `new "/icon"(...)`: a type named by text.
         let ty = match &ty {
             Value::Str(path) => match self.type_by_path(path) {
