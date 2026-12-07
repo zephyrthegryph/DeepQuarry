@@ -1249,6 +1249,130 @@ protocol crate's own encoder) and `cargo test --profile lane -p rustydream-serve
 Next: step 2 (a `/client` object in bworld, `client/New` and `Login` from a connect event, the login barrier inside the bootstrap).
 Interactive connections complete the protocol handshake today but are counted as `note: network event not handled yet`.
 
+## 2026-12-07 Network step 2: a client logs in to a booted world (feat/runtime-net-1)
+
+A connection is logged in during its bootstrap, where DreamDaemon does it (`runtime/docs/net-inventory.md`, "login order"). After
+the client's phase-two acknowledgement the I/O task publishes `ClientLogin` and waits; the world thread makes the `/client`
+(`crates/bworld/src/client.rs`), runs `/client/New` (the game's, whose `..()` reaches BYOND's default through a new
+`Host::call_parent_vm` hook in bvm, or the default itself: find or make the `world.mob`, name it after the key, give it the key,
+run `Login()`; the default `Login()` places a mob with no location on the first free turf) and answers on the connection's
+queue: the login's own output (`<<` to the client or its mob is incoming text `0x0027`, `world <<` reaches every client), the
+client's verbs (`0x0011`, the verb index is the proc's index in the program), then `LoginComplete` with the world layout (world
+name, status, tick, icon size, view, every cell's turf and area with interned appearance ids), the view-center appearance and
+the mob with its verb section. The I/O task sends it in DreamDaemon's order and repeats the mob association before `0x0018`.
+Phase two (`0x003b`) comes from the program (client `Click`/input overrides, icon presence, resource count) on the
+default-client template. A closed connection runs `/client/Del` and the mob's `Logout()`.
+
+Identity policy: `BWORLD_CLIENT_KEY` (every login), else `Guest-<connection>`; `BWORLD_CLIENT_AUTHENTICATE=0` for a program that
+sets `client.authenticate = 0` (the image does not expose it: protocol_probe's `/client` has no var defaults; where the `.dmb`
+keeps it is not decoded).
+
+Proof: `cargo test --profile lane -p rustydream-bworld --test net_login -- --nocapture` replays the client side of
+`captures/official-516.1687-login.json` against the probe world on loopback (pinned handshake, key `BigBadE`) and compares our
+stream with DreamDaemon's packet by packet: handshake identical; of 28 packets, 23 byte-equal (`003b 00ef 000e 006a 00cd 0037
+00c8 003e 008d 00af 0071 0027 0011 0009 0026x3 0038 003e 0061 0020 0009 0018`), `0072` equal but for the instance word (per
+server instance), the mob `0x0026` differs only in raw flag bit 0x40 (unexplained; both captured login mobs have it, no other
+appearance does; hypothesis: the key's gender), and three are the map step's (`0x0008`, `0x0007`, the `0x006a` viewport; ours
+sends the typed initial index). Appearance ids are compared through the one-to-one map of the `0x0026` records (DreamDaemon's mob
+is 5, ours 3).
+
+Findings: byte 0 of the appearance core is the atom's `text` var (DM's default is the name's first letter): all nine distinct
+appearances in the corpus fit (`RuntimeAppearance::text`). The view-center appearance is the `/client` type's own ("client",
+text "c", no atom flags, layer 0). The two `0x003e` records are the same layout with overscan 1 and 2. The world layout is
+computed at each login (an O(map) walk); the map step replaces it with the published snapshot.
+
+Not verified: a real Dream Seeker (the user's check, step 5); a game login (CHOMP's `client/New` sleeps on SQL and prefs: a New
+that sleeps counts as accepted and its login answer describes the world at that moment); verbs with arguments (skipped, step 3).
+
+Next: step 3 (input to DM: verbs, Topic, movement, prompts; `browse`/`winset`/sounds to the client queue).
+
+## 2026-12-07 Network step 3: direct messages and input (feat/runtime-net-1)
+
+Direct messages: `output()`, `browse()` (with options; `null` closes, operation 1), `winset()` and `<<` text reach the client's
+queue from the bworld host (`host.rs`); `output()` puts the line's newline on the wire. Input (`client.rs`): a verb (`0x0002`)
+runs with `usr` the mob, `src` the mob or the client (a `/client` verb), only if the client has it, number and text arguments; a
+movement key runs `client/North()` (...) or `client/Move(turf, dir)` when the game has them, else the mob's step; a link
+(`0x0081`) runs `/client/Topic(href, params2list(href), null)`. Two fixes on the way: what a login `spawn`s (`client/New`,
+`Login` run synchronously) now joins the world's queue (`Runner::poll_net`; before, it waited until some other fiber ran); and a
+client that sends input without the `0x000c` readiness packet (no capture has one) goes active at its first input packet.
+
+Proof (`cargo test --profile lane -p rustydream-bworld --test net_login`): `ui_output_matches_headless_capture` logs the login
+capture's client into `ui_output_probe.dmb` and finds the `0x00a7` and `0x00a8` payloads byte-equal to the headless capture's
+(the only payloads it keeps); `verb_and_movement_after_login` sends `Protocol Ping` and North through the protocol crate's
+encoders after the login replay and gets `0x0027 "PROBE ping\n"` and the mob on (2,3,1). No capture has a verb, movement or Topic
+after login, so these are behaviour checks, not byte comparisons. Also fixed: the root `rustydream` binary did not build after
+step 2 (`RuntimeAppearance::text`).
+
+Not done: sounds (dropped, gap note), stat panels, `browse_rsc`, prompts (need a fiber parked on a network reply), mouse and key
+input, BYOND's default `hsrc` Topic dispatch.
+
+## 2026-12-07 Network step 4: synthetic clients measured, the map not built (feat/runtime-net-1)
+
+Measured (`NET_CLIENTS=1,10,50 cargo test --profile lane -p rustydream-bworld --test net_login synthetic_clients -- --ignored
+--nocapture`; probe world, loopback, each client logs in with the login capture's bytes and then sends 200 verbs, each waited
+for, and 200 movement keys; `Runner::serve_busy` is world-thread time in network events and fibers, not the sleep between
+ticks). No map work is in these numbers.
+
+| clients | world thread per login | world thread per tick while playing | per client per tick | per input | verb round trip p50 / p95 / max |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 2.5 ms | 1.25 ms | 1.25 ms | 15.6 us | 2.5 / 2.6 / 4.3 ms |
+| 10 | 0.40 ms | 4.5 ms | 0.45 ms | 6.8 us | 2.5 / 4.6 / 15.7 ms |
+| 50 | 0.15 ms | 13.0 ms | 0.26 ms | 3.3 us | 2.6 / 3.2 / 5.5 ms |
+
+Each synthetic client sends about 40 inputs per 100 ms tick, far above a player; the round trip is bounded below by the serve
+loop's 2 ms poll. The first login also pays one-time costs (the layout walk, interning), hence 2.5 ms for one client.
+
+The map (snapshot, per-client view state, worker pool, diffs) is not built. Reasons: (1) the only retained DreamDaemon map
+packets are the login's `0x0008` and `0x0007` (one sample each, plus the older `resource_probe_v5` pair) and the interactive
+matrix's movement updates; no capture is of a scripted scene with several movables entering and leaving view, which is what
+diff correctness needs. (2) The in-tree notes that name the fields of `0x0007`/`0x0008` (`map-world-update-static-516.1687.md`,
+`world-stream-state-516.1687.md`) say they come from an instruction-level audit of `byondcore.dll`; the lane's rule is that
+nothing derived from decompiled BYOND code goes into the protocol notebook, so encoding from those field meanings is out, and
+two captured samples do not determine the fields by difference. Needed: a capture of DreamDaemon serving a scripted scene
+(a mob walking several tiles in a world larger than the view; an obj created, moved and deleted in view; a second client's mob
+entering and leaving view), and a clean-room ruling on the existing `0x0007`/`0x0008` notes.
+
+Login stream: `0x006a`'s viewport differs from DreamDaemon's in one byte (`...0001 04 00...` against ours `...0001 00 00...`),
+still a listed map-step difference.
+
+## Network step 5: the user's check (a real Dream Seeker)
+
+The lane never starts a client. To check by hand (port 1400, not 1337; loopback only unless `BWORLD_NET_BIND` is set):
+
+```
+cd E:/projects/CHOMPStation2/runtime
+BWORLD_PORT=1400 BWORLD_CLIENT_AUTHENTICATE=0 BWORLD_NET_TRACE=1 RUSTYDREAM_PACKET_TRACE=all \
+  cargo run --release -p rustydream-bworld --example explore -- fixtures/byond-516/protocol_probe.dmb
+```
+
+Then open `byond://127.0.0.1:1400` in Dream Seeker. Look for: the console prints `[net] serving on 127.0.0.1:1400`, then
+`[net] c1 login: key "Guest-1" ...`; Dream Seeker connects without an error, shows `PROBE login` in its output, and has a
+`Protocol Ping` verb in its Commands panel; running it prints `PROBE ping`; the arrow keys move the mob (the console's
+`[net] c1 movement North`). The map is not sent (step 4), so expect no map or a blank one. The run stops at its 600 s cap.
+
+
+## 2026-12-07 Network lane 2, step 1: input wakes the world thread; bounded queues (feat/runtime-net-2)
+
+`docs/net-threads.md`: what each client feature reuses from the original protocol/world/engine/server crates (and the three
+inventory rows that were wrong), what runs off the world thread, and the input path with numbers. The world thread no longer
+polls: idle, it blocks on the event channel (`Net::wait`, `recv_timeout` to the next tick) and an input wakes it at once; the
+process runs at a 1 ms timer period while a port is open. Inputs are answered round-robin per connection with a per-tick budget
+(32; a client past it goes after everyone within budget), queued movement keys coalesce to the newest direction, and each
+connection's I/O task drops input past a token bucket (`InputRate`, 240/s, burst 480, `RuntimeListenerOptions::input_rate`).
+Every connection's command queue is counted (`ClientOutbound`); past 8192 unsent commands the client is dropped.
+
+Verb round trip, one client: p50 0.1 ms (lane 1: 2.5 ms); 100 clients each sending 30x a player's rate: p50 3.4 ms, world side
+4 us p50, 3.2 us world-thread time per input. A flooding client does not delay another (p95 0.26 ms).
+
+Captures for the map step (`captures/headless-net-scene-516.1687/`): DreamDaemon serving two scripted scene probes
+(`fixtures/byond-516/net_scene_probe.dm`, `net_scene2_probe.dm`) to the GUI-free synthetic client. They settle two lane-1
+questions: the one-byte `0x006a` difference is the mob's turf index (that packet is the stat panel's, flag 0x08 carries the
+mob's `loc`; ours sends 0), and the 0x40 appearance flag bit is set on mobs that have a client (the scene's npc mob has 0x06,
+the client mobs 0x46).
+
+Reproduce: `cargo test --profile lane -p rustydream-bworld --test net_login -- --nocapture` (`flooding_client_does_not_delay_another`
+runs by default) and `NET_CLIENTS=1,10,50,100 ... synthetic_clients -- --ignored --nocapture`.
+
 ## 2026-12-07 Generated native bodies (AOT) (feat/runtime-aot-1, design `_briefs/runtime_aot_design.md`)
 
 How it works, the flags and the tools: `runtime/docs/aot.md`. Crates `aot-gen` (the generator, the may-sleep analysis) and

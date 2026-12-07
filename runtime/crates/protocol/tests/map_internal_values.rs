@@ -130,7 +130,7 @@ fn retained_prefixes_stop_exactly_at_the_counted_tail() {
     for (hex, prefix_len) in [
         (
             "07030002000300020001304702000000000000000000000000004203000300000100000000010003000300000001000000000100ffff0000010000000001000801000000000100070000000100000000010000000000000000000000000000",
-            39,
+            31,
         ),
         (
             "67000002000000020001304600000000000000000000000000004200000000000400000000010000000001000000000100000000000001000000000100ffff0000010000000001000201000000000100050000000100000000010000000000000000000000000000",
@@ -166,10 +166,12 @@ fn all_mask_prefix_roundtrips_and_commits_transactionally() {
         primary_pair: Some([1, 2]),
         secondary_pair: Some([3, 4]),
         common: Some(MapUpdateCommonBlock5161687 {
-            presence_type: 1,
+            eye_is_mob: 0,
+            eye: Some((1, 0x0200_0003)),
             state_byte: 2,
-            words: [3, 4, 5, 6, 7, 8],
-            trailing_words: [9, 10],
+            words: [3, 4],
+            scalars: [5, 6],
+            position: [7, 8],
         }),
         skipped_a: Some([11, 12]),
         skipped_b: Some([13, 14]),

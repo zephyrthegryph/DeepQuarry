@@ -120,3 +120,38 @@ from the phase-one bytes (see "Login identity"), so a replay needs the key suppl
 - **Identity.** No key is on the wire; an operator-chosen identity policy is required (see "Login identity").
 - **Topic null reply and `0x83` captures.** The tree has no DreamDaemon capture of a `0x83` query or reply (`protocol.md` cites
   community clients); the null-result form is unknown. Step 1 closes the query without a reply on null and says so.
+
+## Step 3 (landed): what changed in the table
+
+- Targeted output (`0x00a7`), winset (`0x00a8`), browse (`0x0084`; `browse(null, ...)` is operation 1): from the bworld host
+  builtins `WinOutput`, `WinSet`, `Browse`, `BrowseOpt` to the client's queue. `output()` carries the line's newline on the wire
+  (capture). Byte-equal to the two payloads the headless `ui-output` capture keeps.
+- Verb input (`0x0002` registered-command form): the verb runs with `usr` the client's mob and `src` the mob (the client for a
+  `/client` verb); only a verb in the mob's or the client's `verbs` runs; number and text arguments.
+- Movement (`0x0002` movement form): `client/North()`... when the game defines them, else `client/Move(turf, dir)` when defined,
+  else BYOND's step of the mob.
+- Topic (`0x0081`): `/client/Topic(href, href_list, null)` when defined; BYOND's default (`hsrc` from `src=`) is not done.
+- Session: a client that skips the `0x000c` readiness packet (no capture has one) goes active at its first input packet
+  (protocol `session`); a world-login connection does not wait for readiness.
+- Not done: sounds (`<< sound()` to a client is dropped with a gap note: no server command carries one yet), stat panels,
+  `browse_rsc` (late resource registration), prompts (`input()`/`alert()` to a client need the interpreter to park a fiber on the
+  reply), mouse input (`Click`/`MouseDrop` from `0x0002` mouse forms), key events.
+
+## Step 2 (landed): what changed in the table
+
+- Client mob reference (`0x0071`), eye (`0x0038`): bworld has a `/client` (`client.rs`); `client.mob`, `client.eye`, `mob.client`,
+  `key`, `ckey`, `address`, `computer_id`, `byond_version`, `byond_build`, `connection` are set at login.
+- Incoming text (`0x0027`): routed to the client queue. Verbs (`0x0011`): registered at login (verbs without arguments).
+- Phase two (`0x003b`): from the program, except `client.authenticate`, which the image does not expose (`BWORLD_CLIENT_AUTHENTICATE`).
+- Appearance (`0x0026`): interned per login into dense ids (`client::AppearanceIds`), not yet a world-level table (step 4).
+- The design's "connect event" is `ClientLogin` inside the bootstrap, not `InteractiveReady` after readiness: DreamDaemon's
+  stream carries the login's output before the map, so the world must log the client in before the I/O task sends the map.
+
+
+## Lane 2 (feat/runtime-net-2): corrections
+
+`net-threads.md` section 1 maps every feature to the existing protocol/world/engine/server code it reuses. Three rows above were
+wrong: mouse frames are decoded (`protocol::input::MouseCommand`, `SessionAction::Mouse`; only the routing to the world is
+missing), screen objects and client images have encoders and a receiver tracker (`protocol::world`), and an appearance table
+exists in the old world crate (`world::appearance::AppearanceStore`). What is truly absent is the live map diff: the old
+endpoint only ever sent a pinned transition batch.

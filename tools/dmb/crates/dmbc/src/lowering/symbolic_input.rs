@@ -25,7 +25,7 @@ mod carry;
 #[path = "symbolic_debug_carry_tests.rs"]
 mod debug_carry_tests;
 pub(super) use candidates::RequestCandidates;
-pub(in crate::lowering) use carry::{UnitCert, UnitsBasis};
+pub(in crate::lowering) use carry::{CertVerdict, UnitCert, UnitsBasis};
 
 #[derive(Default)]
 pub(crate) struct SessionSymbolicMemo {

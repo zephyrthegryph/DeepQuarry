@@ -165,7 +165,7 @@ pub struct LiveWorldCoordinator {
     lifecycle: ClientLifecycle,
     bridge: WorldThreadBridge,
     transports: BTreeMap<ConnectionId, TransportConnection>,
-    outbound: BTreeMap<ConnectionId, tokio::sync::mpsc::UnboundedSender<RuntimeServerCommand>>,
+    outbound: BTreeMap<ConnectionId, rustydream_server::runtime_listener::ClientOutbound>,
     registered_verbs: BTreeMap<ConnectionId, Vec<RegisteredVerb>>,
     client_references: BTreeMap<ConnectionId, ClientReferenceRegistry<bevy_ecs::entity::Entity>>,
     client_move: Option<u32>,
@@ -345,6 +345,12 @@ impl LiveWorldCoordinator {
                     TopicQueryReply::Text(b"name=RustyDream&players=0&prototype=topic".to_vec())
                 };
                 let _ = reply.send(answer);
+                Ok(BridgeProgress::default())
+            }
+            // Only bworld's listener enables the world-login bootstrap (`RuntimeListenerOptions::world_login`); this
+            // bridge's listener publishes connections at readiness instead, so the event never reaches it.
+            RuntimeServerEvent::ClientLogin { outbound, .. } => {
+                let _ = outbound.send(RuntimeServerCommand::LoginRefused);
                 Ok(BridgeProgress::default())
             }
             RuntimeServerEvent::InteractiveReady {
@@ -1375,6 +1381,7 @@ fn runtime_movable_appearance(appearance: AtomAppearanceSnapshot) -> RuntimeAppe
         color: appearance.color,
         blend_mode: appearance.blend_mode,
         appearance_flags: appearance.appearance_flags,
+        text: None,
     }
 }
 

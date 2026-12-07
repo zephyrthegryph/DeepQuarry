@@ -85,6 +85,9 @@ pub struct Runner {
     /// `BVM_PROFILE=1`: the counters at the last system init line; the next one prints the window between them for the systems
     /// named in `BVM_PROFILE_SYSTEMS` (comma-separated, default `Atoms,Static entries`).
     profile_base: Option<rustydream_bvm::Counters>,
+    /// With a port open: world-thread time spent answering the network and running fibers in [`Self::serve`] (not sleeping
+    /// between ticks), for the per-tick cost with N clients (`tests/net_login.rs` `synthetic_clients`).
+    pub serve_busy: Duration,
 }
 
 #[derive(Debug, Default)]
@@ -109,7 +112,7 @@ impl Runner {
         if vm.stackprof.is_some() {
             crate::stackdump::enable_ext();
         }
-        Self { vm, world, queue: BTreeMap::new(), seq: 0, now: 0.0, failures: Vec::new(), fibers_run: 0, slices: 0, main_done: None, sample_every: std::env::var("BWORLD_SAMPLE").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), last_sample: Instant::now(), live_every: std::env::var("BWORLD_LIVE_EVERY").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), live_started: Instant::now(), last_live: Instant::now(), fiber_dumps: std::env::var("BVM_FIBER_DUMP").map(|s| { let mut v: Vec<f32> = s.split(',').filter_map(|t| t.trim().parse().ok()).collect(); v.sort_by(|a, b| b.total_cmp(a)); v }).unwrap_or_default(), profile_base: None }
+        Self { vm, world, queue: BTreeMap::new(), seq: 0, now: 0.0, failures: Vec::new(), fibers_run: 0, slices: 0, main_done: None, sample_every: std::env::var("BWORLD_SAMPLE").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), last_sample: Instant::now(), live_every: std::env::var("BWORLD_LIVE_EVERY").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), live_started: Instant::now(), last_live: Instant::now(), fiber_dumps: std::env::var("BVM_FIBER_DUMP").map(|s| { let mut v: Vec<f32> = s.split(',').filter_map(|t| t.trim().parse().ok()).collect(); v.sort_by(|a, b| b.total_cmp(a)); v }).unwrap_or_default(), profile_base: None, serve_busy: Duration::ZERO }
     }
 
     fn failure(&self, e: &VmError) -> Failure {
@@ -267,8 +270,13 @@ impl Runner {
     /// waits on (`world/Topic` for a query). A call that sleeps or runs past one slice goes on in the queue and gives `None`, as
     /// does one that fails (its failure is recorded like any fiber's).
     pub fn call_now(&mut self, proc: ProcId, src: Value, args: Vec<Value>) -> Option<Value> {
+        self.call_now_as(proc, src, Value::Null, args)
+    }
+
+    /// [`Self::call_now`] with `usr` set: what a client's input runs as (its mob).
+    pub fn call_now_as(&mut self, proc: ProcId, src: Value, usr: Value, args: Vec<Value>) -> Option<Value> {
         self.world.time = self.now;
-        let mut fiber = self.vm.spawn_call(&mut self.world, proc, src, Value::Null, args);
+        let mut fiber = self.vm.spawn_call(&mut self.world, proc, src, usr, args);
         SLICE_STARTED_MS.store(epoch().elapsed().as_millis() as u64 + 1, std::sync::atomic::Ordering::Relaxed);
         let out = self.vm.run(&mut self.world, &mut fiber, SLICE);
         SLICE_STARTED_MS.store(0, std::sync::atomic::Ordering::Relaxed);
@@ -299,12 +307,33 @@ impl Runner {
         }
     }
 
-    /// Drain the network queue (`net.rs`) and answer each event on the world thread, in arrival order. Runs at every tick
-    /// boundary while a port is open, and from [`Self::serve`] while the scheduler is idle.
+    /// Answer the network on the world thread (`net.rs`): what the I/O side queued joins the inbox, then events are answered
+    /// round-robin across clients under the per-tick input budget. Runs at every tick boundary while a port is open, and
+    /// from [`Self::serve`] / [`Self::pace`] whenever an event wakes the world thread.
     pub fn poll_net(&mut self) {
-        let Some(net) = self.world.net.as_ref() else { return };
-        for event in net.drain() {
-            crate::net::handle_event(self, event);
+        let Some(net) = self.world.net.as_mut() else { return };
+        net.collect();
+        loop {
+            let Some((event, arrived)) = self.world.net.as_mut().and_then(crate::net::Net::next_event) else { break };
+            crate::net::handle_event(self, event, arrived);
+        }
+        // A login runs `client/New` and `mob/Login` synchronously (`client.rs`): what they `spawn` waits in the VM's detached
+        // list; it joins the queue here, since no fiber of the queue may run to collect it.
+        for (delay, child) in self.vm.take_detached() {
+            self.enqueue(self.now + delay.max(0.0), child, false);
+        }
+    }
+
+    /// The world thread's idle wait with a port open: block until a network event arrives (it wakes the thread at once)
+    /// or `until` comes. Nothing polls: there is no sleep interval in the input path.
+    fn idle_until(&mut self, until: Instant) {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return;
+        }
+        match self.world.net.as_mut() {
+            Some(net) => net.wait(left),
+            None => std::thread::sleep(left),
         }
     }
 
@@ -324,7 +353,8 @@ impl Runner {
                 return true;
             }
             self.poll_net();
-            std::thread::sleep((due - at).min(Duration::from_millis(2)));
+            let until = deadline.map_or(due, |d| d.min(due));
+            self.idle_until(until);
         }
     }
 
@@ -340,6 +370,7 @@ impl Runner {
         };
         let mut ticks = 0;
         while Instant::now() < deadline && !stop(self) {
+            let busy = Instant::now();
             self.poll_net();
             let elapsed = wall0.elapsed().as_secs_f32() * 10.0;
             let due = time0 + lag * (elapsed / lag).floor();
@@ -347,13 +378,17 @@ impl Runner {
                 self.now = due;
                 self.world.time = due;
                 self.world.begin_tick();
+                // Inputs held back by last tick's budget are answered first in this one.
+                self.poll_net();
                 ticks += 1;
             }
-            if self.drain(Some(deadline), Some(self.now), false) {
+            let over = self.drain(Some(deadline), Some(self.now), false);
+            self.serve_busy += busy.elapsed();
+            if over {
                 break;
             }
             let next = wall0 + Duration::from_secs_f32((self.now - time0 + lag).max(0.0) / 10.0);
-            std::thread::sleep(next.saturating_duration_since(Instant::now()).min(Duration::from_millis(2)));
+            self.idle_until(next.min(deadline));
         }
         ticks
     }

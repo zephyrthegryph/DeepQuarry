@@ -260,6 +260,13 @@ pub trait Host {
         Ok(Value::Null)
     }
 
+    /// `..()` reached a built-in that has to run DM code (a client's default `New` makes its mob and calls `Login()`): the host
+    /// answers with the interpreter in hand, or `None` for the plain [`Host::call_parent`].
+    fn call_parent_vm(&mut self, vm: &mut crate::vm::Vm, src: &Value, name: &[u8], args: &[Value]) -> Option<HostResult<Value>> {
+        let _ = (vm, src, name, args);
+        None
+    }
+
     /// An arithmetic or comparison operator with an object operand
     /// (`matrix + matrix`, `vector * 2`). `op` is the opcode.
     fn operator(&mut self, op: u32, a: &Value, b: &Value) -> HostResult<Value> {

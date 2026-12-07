@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - code_imp: "Boot: the per-type reaction enrolment memo holds from the first datum made, and the map load logs a census of construction plans and enrolment walks."
+  - code_imp: "Boot: map-loaded atoms of types with no init work beyond their table steps (space, fixed walls, signs) take a lean init path; space reads the starlight setting once."

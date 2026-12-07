@@ -3227,3 +3227,70 @@ shape exists (a var on one class); the many-descendants case needs a shape on a 
 3. Init (0.3 CPU-s) and link replay (0.5) are now the architectural path's whole excess over the patch path.
 4. Classes by delta: add a base-class addvar shape, then decide whether resolving the 180 k value-bearing answers on a
    member delta is cheaper than the global bump it replaces.
+
+## Stable type slots (lane tools/dmb-type-slots-1)
+
+User decision 2026-12-07: the class table's observable order (DreamMaker's path-tree postorder,
+`class_inventory/dreammaker_type_order.rs`, observed by `typesof()`) is no longer the numbering the compiler works in.
+Inside the compiler a type keeps a permanent **slot**; only the write of the `.dmb` places each slot at its class index.
+This reverses "the class table is not stable under the link session ... a remap at encode, the mechanism the numbering
+design ruled out" (lane 12, slice B). The output stays equivalent to a cold compile with the class order included
+(`dmb-equiv --all --ignore-debug`, no `--ignore-order`).
+
+### Where a type index lives (read against the code)
+
+- **Link.** `Key::Type` rows; `number_table` numbers the table by the supplied order (`orders[Type]`, `number_by_order`)
+  on every request, so a type added mid-tree moves every later key (newtype: 34,624 `Type` keys moved) and `users`
+  rebinds every unit whose code relocates against one of them.
+- **Unit words.** `SymRef::Type` relocations: `PackedValue24 { tag }` carries the class id split over two words (bits
+  16-23 in the tag word's bits 8-15, bits 0-15 in the data word); tags 8 and 59 are rewired to the **mob** index
+  (`type_path_binding.rs`), which is not a class id. Builds without `DEBUG` strip debug instructions after binding, so
+  relocation offsets are not composed offsets.
+- **Composition.** `dmb.classes` order and each record's parent (`initial_ids[1]`); class value lists (initialized and
+  overriding variables); variable records with a class-tagged value; instances (`class`, kind != 8); mob rows (`class`;
+  the mob table is ordered by class index, `mob_writer::materialize_projection`, and the mob index is what tag-8 words
+  hold); `world.ids[1..2]`, `client`, `image`; the engine template's classes, moved to their link index by
+  `renumber_engine_classes` (`Dmb::renumber_classes`).
+- **Encode.** The class table precedes the string table, whose cipher is the byte offset: a class added or removed
+  re-ciphers every string, so a type add is a full encode in any design. Code lists and class value lists are the only
+  list rows that hold class ids.
+- **Retained.** `ComposeState.bindings`, the list-row certificate (`ListEncoding`), the patch base (`PatchLink.tables`,
+  `PatchImage`, spilled by `variant_spill`).
+
+### Measured: the remap (test dme model, 53,320 classes, 132,471 procedures, 482,965 lists; loaded desktop)
+
+| remap | CPU s |
+|---|---|
+| `Dmb::renumber_classes` (decode every code list to typed instructions and re-encode) | 7.1-7.8 |
+| walk every code list (`visit_instructions`, 18.8 M words, 8.0 M instructions) | 0.71-0.73 |
+| typed decode, counting class-valued sites | 3.2 (194,658 sites in 46,779 code lists) |
+| model clone (rows are shared) | 0.08 |
+
+What it replaces on newtype (base compiler, same run): link 2.5 CPU-s, compose 5.1 CPU-s (full: projection, roster and
+type answers changed). The existing remap costs as much as it saves and is not used. The remap that is built finds the
+class sites of a row once (the walk, 0.7 CPU-s for the whole model, paid by the first encode whose order is not the
+identity, never by a cold compile) and keeps them in the list-row certificate with the row; a later order change
+rewrites the known sites only (O(sites), about 0.2 M words), and a request whose order did not change reuses the row's
+bytes.
+
+### Design
+
+1. **Link** (`dm-link`). The `Type` table is numbered like every other table (`numbering::carry_table`: survivors keep
+   their slot, a removed slot is filled by the highest survivor, fresh keys are appended) with fresh keys taken in the
+   supplied order. The supplied order still goes through `number_by_order` (completeness, pins) and yields each slot's
+   **position**; `LinkTables::class_order()` is the slot-to-position map, absent when it is the identity (always for a
+   cold build: slots are allocated in the order). `LinkDelta::class_order_changed` says the positions moved. A type
+   added mid-tree is one added key; no unit rebinds for it.
+2. **Model** (`byond-dmb`). `Dmb::class_order: ClassOrder` (identity by default, and for every decoded image). The
+   composed model is in slot space: every class id composition writes is the link's slot.
+3. **Encode** (`dmb_write.rs`). With a non-identity order the writer writes classes in position order with translated
+   parents, and translates mob, instance, variable-value and world class ids and the class sites of code and class value
+   rows. The list-row certificate records the order its bytes were written under and each class row's sites; a row is
+   reused when it is unchanged and either the order is the same or it has no sites; an unchanged row whose sites are known
+   is rewritten from them; any other class row is walked. `encode_changed_rows` requires the base's order to be the
+   model's (else it encodes in full) and translates the rows it splices.
+4. **Composition** (`dmbc`). The model takes `tables.class_order()`; the mob table is ordered by position; a model whose
+   order is not the identity installs no patch base (the patchers splice words into image bytes and would need their own
+   translation; they decline, the architectural path composes).
+5. **Then** (not in this lane's first pieces): `compose(delta)` for an added, removed or reparented class (lane 13 step
+   3, with lane 19's class deltas), which slots make a handful of rows.

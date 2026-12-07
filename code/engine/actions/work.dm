@@ -189,41 +189,76 @@ GLOBAL_LIST_EMPTY(rx_work_by_sig)
 		flags = rx_boot_types().Copy()
 	return flags
 
-/// type -> whether an atom of that type is enrolled at init (cache; cleared by rx_boot_register()).
-GLOBAL_LIST_EMPTY(rx_enrol_cache) // ALLOW(cache): a per-type enrolment flag memo, filled on first use, written in place and cleared by rx_boot_register()
+/// type -> whether an instance of that type is enrolled at init: rx_type_enrols()'s per-type memo, cleared by rx_boot_register(). A real global made by the
+/// first call, not a GLOB list: datums are made (and ask) while the globals are still being made, and before the GLOB list existed every one of them
+/// walked the boot list again (3 667 walks at a test-world boot, 2 835 of them repeats).
+GLOBAL_REAL_VAR(list/rx_enrol_cache)
 
 /// Adds `type` to the boot list (a type whose reactions() the generator did not see, e.g. a test fixture).
 /proc/rx_boot_register(type, kinds = RXB_EVERY)
 	var/list/flags = rx_boot_flags()
 	flags[type] = (flags[type] || 0) | kinds
-	GLOB.rx_enrol_cache.Cut()
+	rx_enrol_cache?.Cut()
 
-/// TRUE when `D` declares per-instance every() work, by its type or (an atom) by one of its capabilities. Cached per
-/// type once the cache exists.
+/// TRUE when `D` declares per-instance every() work, by its type or (an atom) by one of its capabilities. Worked out once per type: the type's
+/// ancestors are looked up in the boot list (a few list reads), where every listed row used to be tested with ispath() (56 rows, 13 k types).
 /proc/rx_type_enrols(datum/D)
-	// The cache is a global list, which may not exist yet while the first atoms initialize: then nothing is cached.
-	var/list/cache = GLOB?.rx_enrol_cache
-	var/cached = cache?[D.type]
+	var/cached = rx_enrol_cache?[D.type]
 	if(!isnull(cached))
 		return cached
 	cached = FALSE
+	rx_enrol_walk_count(D)
 	var/list/flags = rx_boot_flags()
-	for(var/listed in flags)
-		if(!(flags[listed] & RXB_EVERY))
-			continue
-		if(ispath(D.type, listed))
+	for(var/at = D.type; at; at = type_parent_of(at))
+		if(flags[at] & RXB_EVERY)
 			cached = TRUE
 			break
-		if(isatom(D) && ispath(listed, /datum/capability))
-			for(var/datum/capability/C as anything in caps_of(D))
-				if(ispath(C.type, listed))
+	if(!cached && isatom(D) && rx_boot_lists_capability(flags))
+		for(var/datum/capability/C as anything in caps_of(D))
+			for(var/at = C.type; at; at = type_parent_of(at))
+				if(flags[at] & RXB_EVERY)
 					cached = TRUE
 					break
 			if(cached)
 				break
-	if(cache)
-		cache[D.type] = cached
+	if(!rx_enrol_cache)
+		rx_enrol_cache = list()
+	rx_enrol_cache[D.type] = cached
 	return cached
+
+/// Whether the boot list names any capability with every() work (an atom's capabilities need asking only then).
+/proc/rx_boot_lists_capability(list/flags)
+	for(var/listed in flags)
+		if((flags[listed] & RXB_EVERY) && ispath(listed, /datum/capability))
+			return TRUE
+	return FALSE
+
+/// The rx_type_enrols() walks (cache misses): reason -> walks, and the types walked more than once (a memo that does not hold). Logged by
+/// rx_enrol_census_report() at the end of the map load.
+GLOBAL_REAL_VAR(list/rx_enrol_walks)
+GLOBAL_REAL_VAR(list/rx_enrol_walk_types)
+
+/proc/rx_enrol_walk_count(datum/D)
+	var/reason = isatom(D) ? "first of its type (atom)" : "first of its type (datum)"
+	if(!rx_enrol_walks)
+		rx_enrol_walks = list()
+		rx_enrol_walk_types = list()
+	rx_enrol_walks[reason] += 1
+	rx_enrol_walk_types[D.type] += 1
+
+/proc/rx_enrol_census_report(label)
+	var/repeats = 0
+	var/list/top = list()
+	for(var/type in rx_enrol_walk_types)
+		var/n = rx_enrol_walk_types[type]
+		if(n > 1)
+			repeats += n - 1
+			if(length(top) < 8)
+				top += "[type]=[n]"
+	var/list/parts = list()
+	for(var/reason in rx_enrol_walks)
+		parts += "[reason]=[rx_enrol_walks[reason]]"
+	log_world("RX ENROL census ([label]): [jointext(parts, ", ")]; [length(rx_enrol_walk_types)] types walked, [repeats] repeat walks (first: [jointext(top, ", ")])")
 
 /// Joins every already-initialized holder of capability `key` to its membership key (a work item began to sweep
 /// `key` after holders existed). Returns how many joined. Holders that initialize later join in caps_init().

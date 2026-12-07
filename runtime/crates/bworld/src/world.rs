@@ -200,6 +200,8 @@ pub struct World {
     pub(crate) databases: rustydream_bvm::fxhash::FxHashMap<u32, crate::database::DbObj>,
     /// The listener `world.OpenPort` (or `BWORLD_PORT`) opened, and the queue its I/O threads fill (`net.rs`).
     pub net: Option<crate::net::Net>,
+    /// The logged-in connections and their `/client` objects (`client.rs`).
+    pub clients: crate::client::Clients,
     pub(crate) icons: Vec<crate::files::IconData>,
     /// The full-sheet icon of each compiled resource read so far (`icon('x.dmi', ...)` filters a copy).
     pub(crate) icon_cache: std::collections::HashMap<u32, crate::files::IconData>,
@@ -335,6 +337,7 @@ impl World {
             savefiles: Vec::new(),
             databases: Default::default(),
             net: None,
+            clients: Default::default(),
             icons: Vec::new(),
             icon_cache: Default::default(),
             icon_sheets: Default::default(),
@@ -916,6 +919,10 @@ impl World {
     pub fn begin_tick(&mut self) {
         self.last_tick_usage = self.tick_usage();
         self.tick_started = std::time::Instant::now();
+        // Every client's input budget is whole again (`net.rs`, round-robin drain).
+        if let Some(net) = self.net.as_mut() {
+            net.inbox.new_tick();
+        }
     }
 }
 

@@ -16,6 +16,7 @@
 pub mod aot;
 pub mod boot;
 pub mod census;
+pub mod client;
 pub mod conformance;
 pub mod database;
 pub mod digest;

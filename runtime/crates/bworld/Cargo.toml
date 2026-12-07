@@ -28,3 +28,9 @@ vg-host = { path = "../../../verdigris/host", default-features = false, features
 [features]
 # Install the generated native bodies of `game-aot` (`runtime/tools/aot_build.sh`); without it every proc is interpreted.
 aot = ["dep:rustydream-game-aot"]
+
+[dev-dependencies]
+# Capture parsing for the network replay tests (`tests/net_login.rs`): an in-tree crate, no new dependency.
+rustydream-conformance = { path = "../conformance" }
+serde_json.workspace = true
+hex.workspace = true

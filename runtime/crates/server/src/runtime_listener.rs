@@ -74,6 +74,83 @@ pub enum RuntimeServerCommand {
         message: Vec<u8>,
         buttons: Vec<Vec<u8>>,
     },
+    /// `mob << "text"` / `client << "text"`: incoming text (`0x0027`) for the default output control.
+    Text {
+        text: Vec<u8>,
+    },
+    /// The world ran `/client/New` (and through it `Login()`) for a [`RuntimeServerEvent::ClientLogin`]. Everything the
+    /// world queued on this connection before it is the login's own output, sent inside the bootstrap where DreamDaemon
+    /// sends it (after `0x0071`, before the map).
+    LoginComplete(Box<RuntimeLogin>),
+    /// `/client/New` returned null: the connection is closed.
+    LoginRefused,
+}
+
+/// What the world thread hands the I/O task when a login completes: the world as the bootstrap describes it, after
+/// `Login()`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuntimeLogin {
+    /// World settings, map size and the turf and area composition (with their appearances).
+    pub layout: Arc<RuntimeWorldLayout>,
+    /// The view-center appearance `0x0038` names (DreamDaemon's is named "client").
+    pub view_center: RuntimeAppearance,
+    /// The client's mob, when `/client/New` gave it one.
+    pub mob: Option<RuntimeLoginMob>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuntimeLoginMob {
+    /// The mob's appearance (its `id` is the world's appearance id).
+    pub appearance: RuntimeAppearance,
+    /// The verbs the client has (indices registered with `RegisterVerb` before `LoginComplete`), carried in the mob
+    /// appearance's verb section.
+    pub verb_indices: Vec<u16>,
+}
+
+/// How a listener serves its connections.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RuntimeListenerOptions {
+    /// Use the pinned 516.1687 server handshake (the key material of the retained captures), so a recorded client
+    /// stream can be replayed against the server. Tests only; `RUSTYDREAM_PINNED_SERVER_HANDSHAKE` does the same.
+    pub pinned_handshake: bool,
+    /// The world logs the client in during the bootstrap (DreamDaemon's order): after the phase-two acknowledgement the
+    /// connection is published as [`RuntimeServerEvent::ClientLogin`] and the bootstrap waits for
+    /// [`RuntimeServerCommand::LoginComplete`]. Without it the connection is published after resource readiness
+    /// ([`RuntimeServerEvent::InteractiveReady`]) and the bootstrap comes from the listener's fixed layout.
+    pub world_login: bool,
+    /// Phase two (`0x003b`) from the world rather than the pinned CHOMP template (world-login listeners): these are the
+    /// fields the differential captures tie to the program (`initialization-packets-516.1687.md`).
+    pub world_phase_two: Option<WorldPhaseTwo>,
+    /// The per-connection input flood guard (see [`InputRate`]).
+    pub input_rate: InputRate,
+}
+
+/// The flood guard on a connection's input, applied on its I/O task before anything reaches the world thread: a token
+/// bucket of `burst` inputs refilled at `per_second`. An input past it is dropped and counted (verbs, movement, links,
+/// prompt replies, mouse and keys; never the login or the disconnect). A human player stays far below the default
+/// (key repeat is about 30 a second); the world thread's own round-robin budget ([`rustydream_bworld`'s `net.rs`]) keeps a
+/// client inside the limit from starving the others. `per_second == 0` turns the guard off (benchmarks).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InputRate {
+    pub per_second: f64,
+    pub burst: f64,
+}
+
+impl Default for InputRate {
+    fn default() -> Self {
+        Self { per_second: 240.0, burst: 480.0 }
+    }
+}
+
+/// What phase two says about the program (`ServerPhaseTwo5161687`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WorldPhaseTwo {
+    /// `/client/Click()` is overridden in DM.
+    pub custom_click: bool,
+    /// A built-in client input proc (`North()` ... or `Click()`) is overridden in DM.
+    pub custom_input: bool,
+    /// `client.authenticate` is 0.
+    pub authentication_disabled: bool,
 }
 
 /// The world's answer to a stateless `0x83` query: what `world/Topic` returned. A null (or any value that is neither text nor
@@ -83,6 +160,83 @@ pub enum TopicQueryReply {
     Text(Vec<u8>),
     Number(f32),
     Null,
+}
+
+/// Commands a connection's I/O task has not sent yet past which the world gives up on the client: a client that stopped
+/// reading (a stalled socket) is dropped rather than queued for without bound. Its disconnect reaches the world as usual
+/// (`/client/Del`). The map does not count against it: it is coalesced to the newest snapshot instead.
+pub const CLIENT_OUTBOUND_LIMIT: usize = 8192;
+
+/// The world's sending side of one connection's queue: every send is counted, and a send past
+/// [`CLIENT_OUTBOUND_LIMIT`] unsent commands drops the client (its I/O task is cancelled, which closes the socket).
+#[derive(Clone, Debug)]
+pub struct ClientOutbound {
+    tx: tokio_mpsc::UnboundedSender<RuntimeServerCommand>,
+    queued: Arc<std::sync::atomic::AtomicUsize>,
+    overflow: Arc<tokio::sync::Notify>,
+}
+
+/// The queue was full (the client is being dropped) or the connection is gone.
+#[derive(Debug)]
+pub struct ClientGone;
+
+impl ClientOutbound {
+    pub fn send(&self, command: RuntimeServerCommand) -> Result<(), ClientGone> {
+        use std::sync::atomic::Ordering;
+        let queued = self.queued.fetch_add(1, Ordering::AcqRel) + 1;
+        if queued > CLIENT_OUTBOUND_LIMIT {
+            if queued == CLIENT_OUTBOUND_LIMIT + 1 {
+                eprintln!("[net] a client stopped reading ({CLIENT_OUTBOUND_LIMIT} commands unsent): dropping it");
+                self.overflow.notify_one();
+            }
+            return Err(ClientGone);
+        }
+        self.tx.send(command).map_err(|_| ClientGone)
+    }
+
+    /// A connection queue outside a listener (tests, other world hosts).
+    pub fn channel() -> (Self, ClientOutboundReceiver) {
+        let (outbound, receiver, _) = client_outbound_channel();
+        (outbound, receiver)
+    }
+
+    /// Commands queued and not yet taken by the I/O task.
+    pub fn queued(&self) -> usize {
+        self.queued.load(std::sync::atomic::Ordering::Acquire)
+    }
+}
+
+/// The I/O task's receiving side of [`ClientOutbound`].
+#[derive(Debug)]
+pub struct ClientOutboundReceiver {
+    rx: tokio_mpsc::UnboundedReceiver<RuntimeServerCommand>,
+    queued: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl ClientOutboundReceiver {
+    /// A command without waiting (tests and synchronous drains).
+    pub fn try_recv(&mut self) -> Result<RuntimeServerCommand, tokio_mpsc::error::TryRecvError> {
+        let command = self.rx.try_recv()?;
+        self.queued.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+        Ok(command)
+    }
+
+    pub async fn recv(&mut self) -> Option<RuntimeServerCommand> {
+        let command = self.rx.recv().await?;
+        self.queued.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+        Some(command)
+    }
+}
+
+fn client_outbound_channel() -> (ClientOutbound, ClientOutboundReceiver, Arc<tokio::sync::Notify>) {
+    let (tx, rx) = tokio_mpsc::unbounded_channel();
+    let queued = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let overflow = Arc::new(tokio::sync::Notify::new());
+    (
+        ClientOutbound { tx, queued: Arc::clone(&queued), overflow: Arc::clone(&overflow) },
+        ClientOutboundReceiver { rx, queued },
+        overflow,
+    )
 }
 
 #[derive(Clone, Debug)]
@@ -102,11 +256,20 @@ pub enum RuntimeServerEvent {
         /// an authentication decision; the world-owned provider must resolve
         /// it before `/client` allocation.
         identity: Option<ClientPhaseOneForm5161687>,
-        outbound: tokio_mpsc::UnboundedSender<RuntimeServerCommand>,
+        outbound: ClientOutbound,
     },
     InteractiveDisconnected {
         connection: ConnectionId,
         peer: SocketAddr,
+    },
+    /// A client reached the login point of the bootstrap ([`RuntimeListenerOptions::world_login`]). The world creates the
+    /// `/client`, runs `/client/New`, queues what the login produced on `outbound` and ends with
+    /// [`RuntimeServerCommand::LoginComplete`] or [`RuntimeServerCommand::LoginRefused`].
+    ClientLogin {
+        connection: ConnectionId,
+        peer: SocketAddr,
+        identity: ClientPhaseOneForm5161687,
+        outbound: ClientOutbound,
     },
     InvokeVerb {
         connection: ConnectionId,
@@ -156,9 +319,15 @@ pub struct RuntimeListener {
     local_addr: SocketAddr,
     resources: Arc<RuntimeResourceCatalog>,
     world_layout: Arc<RuntimeWorldLayout>,
+    options: RuntimeListenerOptions,
 }
 
 impl RuntimeListener {
+    pub fn with_options(mut self, options: RuntimeListenerOptions) -> Self {
+        self.options = options;
+        self
+    }
+
     pub async fn bind(bind: SocketAddr) -> Result<Self> {
         Self::bind_with_resources(bind, RuntimeResourceCatalog::default()).await
     }
@@ -194,6 +363,7 @@ impl RuntimeListener {
             local_addr,
             resources: Arc::new(resources),
             world_layout: Arc::new(world_layout),
+            options: RuntimeListenerOptions::default(),
         })
     }
 
@@ -231,9 +401,11 @@ impl RuntimeListener {
                         .checked_add(1)
                         .context("runtime connection id exhausted")?;
                     let connection = ConnectionId(next_connection);
-                    let registration = ConnectionRegistration::new(connection, peer, events.clone());
+                    let registration = ConnectionRegistration::with_rate(connection, peer, events.clone(), self.options.input_rate);
+                    let overflow = Arc::clone(&registration.overflow);
                     let resources = Arc::clone(&self.resources);
                     let world_layout = Arc::clone(&self.world_layout);
+                    let options = self.options;
                     let task_metrics = Arc::clone(&metrics);
                     let mut task_shutdown = shutdown.clone();
                     metrics.connection_started();
@@ -244,8 +416,10 @@ impl RuntimeListener {
                     tasks.spawn(PACKET_TRACE.scope(trace, async move {
                         let _guard = RuntimeConnectionTaskGuard(task_metrics);
                         tokio::select! {
-                            result = super::handle_connection(stream, peer, Some(registration), resources, world_layout) => result,
+                            result = super::handle_connection(stream, peer, Some(registration), resources, world_layout, options) => result,
                             _ = wait_for_shutdown(&mut task_shutdown) => Ok(()),
+                            // The world gave up on a client that stopped reading: dropping the handler closes its socket.
+                            () = overflow.notified() => Ok(()),
                         }
                     }));
                 }
@@ -301,17 +475,36 @@ pub(crate) struct ConnectionRegistration {
     peer: SocketAddr,
     events: mpsc::Sender<RuntimeServerEvent>,
     published: bool,
-    outbound: tokio_mpsc::UnboundedSender<RuntimeServerCommand>,
-    outbound_receiver: Option<tokio_mpsc::UnboundedReceiver<RuntimeServerCommand>>,
+    outbound: ClientOutbound,
+    outbound_receiver: Option<ClientOutboundReceiver>,
+    /// Notified when [`ClientOutbound`] overflows: the connection task is cancelled.
+    pub(crate) overflow: Arc<tokio::sync::Notify>,
+    rate: InputRate,
+    /// The token bucket of [`InputRate`]: tokens left and when they were counted.
+    tokens: f64,
+    counted: std::time::Instant,
+    /// Inputs dropped by the flood guard, and when the last drop was reported.
+    pub(crate) dropped: u64,
+    reported: Option<std::time::Instant>,
 }
 
 impl ConnectionRegistration {
+    #[cfg(test)]
     fn new(
         connection: ConnectionId,
         peer: SocketAddr,
         events: mpsc::Sender<RuntimeServerEvent>,
     ) -> Self {
-        let (outbound, outbound_receiver) = tokio_mpsc::unbounded_channel();
+        Self::with_rate(connection, peer, events, InputRate::default())
+    }
+
+    fn with_rate(
+        connection: ConnectionId,
+        peer: SocketAddr,
+        events: mpsc::Sender<RuntimeServerEvent>,
+        rate: InputRate,
+    ) -> Self {
+        let (outbound, outbound_receiver, overflow) = client_outbound_channel();
         Self {
             connection,
             peer,
@@ -319,7 +512,38 @@ impl ConnectionRegistration {
             published: false,
             outbound,
             outbound_receiver: Some(outbound_receiver),
+            overflow,
+            rate,
+            tokens: rate.burst,
+            counted: std::time::Instant::now(),
+            dropped: 0,
+            reported: None,
         }
+    }
+
+    /// The flood guard: true when one more input may go to the world. A dropped input is counted and reported at most
+    /// once a second (stderr, with the connection's running total).
+    fn admit(&mut self) -> bool {
+        if self.rate.per_second <= 0.0 {
+            return true;
+        }
+        let now = std::time::Instant::now();
+        let refill = now.duration_since(self.counted).as_secs_f64() * self.rate.per_second;
+        self.tokens = (self.tokens + refill).min(self.rate.burst);
+        self.counted = now;
+        if self.tokens >= 1.0 {
+            self.tokens -= 1.0;
+            return true;
+        }
+        self.dropped += 1;
+        if self.reported.is_none_or(|r| now.duration_since(r) >= std::time::Duration::from_secs(1)) {
+            self.reported = Some(now);
+            eprintln!(
+                "[net] c{} input flood: dropped {} input(s) so far (limit {}/s, burst {})",
+                self.connection.0, self.dropped, self.rate.per_second, self.rate.burst
+            );
+        }
+        false
     }
 
     pub(crate) fn publish_ready(&mut self, identity: ClientPhaseOneForm5161687) -> Result<()> {
@@ -334,6 +558,22 @@ impl ConnectionRegistration {
                 outbound: self.outbound.clone(),
             })
             .context("world thread stopped before interactive registration")?;
+        self.published = true;
+        Ok(())
+    }
+
+    /// The login point of a world-login bootstrap: the world creates the client now. The connection counts as published
+    /// (its disconnect is reported) from here on.
+    pub(crate) fn publish_login(&mut self, identity: ClientPhaseOneForm5161687) -> Result<()> {
+        anyhow::ensure!(!self.published, "connection already published");
+        self.events
+            .send(RuntimeServerEvent::ClientLogin {
+                connection: self.connection,
+                peer: self.peer,
+                identity,
+                outbound: self.outbound.clone(),
+            })
+            .context("world thread stopped before client login")?;
         self.published = true;
         Ok(())
     }
@@ -354,20 +594,21 @@ impl ConnectionRegistration {
         Ok(answer)
     }
 
-    pub(crate) fn take_outbound_receiver(
-        &mut self,
-    ) -> tokio_mpsc::UnboundedReceiver<RuntimeServerCommand> {
+    pub(crate) fn take_outbound_receiver(&mut self) -> ClientOutboundReceiver {
         self.outbound_receiver
             .take()
             .expect("runtime outbound receiver is taken exactly once")
     }
 
     pub(crate) fn publish_invoke_verb(
-        &self,
+        &mut self,
         verb_index: u16,
         arguments: Vec<OwnedClientTypedValue>,
     ) -> Result<()> {
         anyhow::ensure!(self.published, "connection is not published to the world");
+        if !self.admit() {
+            return Ok(());
+        }
         self.events
             .send(RuntimeServerEvent::InvokeVerb {
                 connection: self.connection,
@@ -377,8 +618,11 @@ impl ConnectionRegistration {
             .context("world thread stopped before verb dispatch")
     }
 
-    pub(crate) fn publish_movement(&self, direction: u16) -> Result<()> {
+    pub(crate) fn publish_movement(&mut self, direction: u16) -> Result<()> {
         anyhow::ensure!(self.published, "connection is not published to the world");
+        if !self.admit() {
+            return Ok(());
+        }
         self.events
             .send(RuntimeServerEvent::Movement {
                 connection: self.connection,
@@ -387,8 +631,11 @@ impl ConnectionRegistration {
             .context("world thread stopped before movement dispatch")
     }
 
-    pub(crate) fn publish_topic(&self, topic: Vec<u8>) -> Result<()> {
+    pub(crate) fn publish_topic(&mut self, topic: Vec<u8>) -> Result<()> {
         anyhow::ensure!(self.published, "connection is not published to the world");
+        if !self.admit() {
+            return Ok(());
+        }
         self.events
             .send(RuntimeServerEvent::Topic {
                 connection: self.connection,
@@ -398,11 +645,14 @@ impl ConnectionRegistration {
     }
 
     pub(crate) fn publish_prompt_reply(
-        &self,
+        &mut self,
         prompt_id: u32,
         value: OwnedClientTypedValue,
     ) -> Result<()> {
         anyhow::ensure!(self.published, "connection is not published to the world");
+        if !self.admit() {
+            return Ok(());
+        }
         self.events
             .send(RuntimeServerEvent::PromptReply {
                 connection: self.connection,
@@ -412,8 +662,11 @@ impl ConnectionRegistration {
             .context("world thread stopped before prompt reply dispatch")
     }
 
-    pub(crate) fn publish_alert_reply(&self, prompt_id: u32, button: Vec<u8>) -> Result<()> {
+    pub(crate) fn publish_alert_reply(&mut self, prompt_id: u32, button: Vec<u8>) -> Result<()> {
         anyhow::ensure!(self.published, "connection is not published to the world");
+        if !self.admit() {
+            return Ok(());
+        }
         self.events
             .send(RuntimeServerEvent::AlertReply {
                 connection: self.connection,

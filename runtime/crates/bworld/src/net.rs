@@ -6,7 +6,9 @@
 //! the start of each tick ([`crate::run::Runner::poll_net`]), in arrival order.
 //!
 //! Step 1 of `runtime/docs/net-inventory.md`: the stateless `0x83` query is answered by `world/Topic` on the world
-//! thread. Interactive clients complete the protocol handshake but are not yet `/client` objects (step 2).
+//! thread. Step 2: an interactive client is logged in during its bootstrap, as DreamDaemon does it: the I/O side publishes
+//! `ClientLogin` after the client's phase-two acknowledgement and waits; the world thread makes the `/client`, runs
+//! `/client/New` and answers on the connection's queue (`client.rs`). A closed connection runs `/client/Del` and `Logout()`.
 //!
 //! Environment: `BWORLD_PORT` (open this port before `world/New`, as DreamDaemon's command line does; `0` any free port),
 //! `BWORLD_NET_BIND` (the address to bind, default `127.0.0.1`), `BWORLD_NET_TRACE=1` (one line per network event on the world
@@ -16,13 +18,14 @@
 //! The clock: bworld's scheduler normally jumps to the next wake-up. While a port is open it follows the wall clock instead
 //! (`Runner::pace`), as DreamDaemon does, so clients see ticks at `tick_lag`.
 
+use std::collections::{BTreeMap, VecDeque};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, mpsc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rustydream_bvm::Value;
-use rustydream_server::ServerConnectionMetrics;
-use rustydream_server::runtime_listener::{RuntimeListener, RuntimeServerEvent, TopicQueryReply};
+use rustydream_server::runtime_listener::{RuntimeListener, RuntimeListenerOptions, RuntimeServerEvent, TopicQueryReply, WorldPhaseTwo};
+use rustydream_server::{RuntimeResourceCatalog, RuntimeWorldLayout, ServerConnectionMetrics};
 
 use crate::world::World;
 
@@ -30,6 +33,7 @@ use crate::world::World;
 pub const RESERVED_PORT: u16 = 1337;
 
 pub struct Net {
+    _timer: TimerPeriod,
     runtime: tokio::runtime::Runtime,
     shutdown: tokio::sync::watch::Sender<bool>,
     events: mpsc::Receiver<RuntimeServerEvent>,
@@ -42,11 +46,167 @@ pub struct Net {
     pub trace: bool,
     /// The wall-clock instant and world time the pacing counts from (set at the first tick after the port opened).
     pub(crate) anchor: Option<(std::time::Instant, f32)>,
+    /// The resources the listener serves (from the world's `.rsc`).
+    pub catalog: Arc<RuntimeResourceCatalog>,
+    /// Client events taken off the queue and not yet answered, per connection, in arrival order (see [`Inbox`]).
+    pub(crate) inbox: Inbox,
+    /// Input latency: for every input answered, the time from its arrival on the queue to the end of its DM call
+    /// (`BWORLD_NET_LATENCY=1`, or a test): what [`Self::input_latency`] summarises.
+    pub latency: Option<Vec<Duration>>,
+    /// World-thread time spent answering inputs (verbs, movement, links): the per-input cost.
+    pub input_busy: Duration,
+    pub inputs: u64,
+}
+
+/// Inputs of one client the world thread answers in one tick before every other client's waiting input goes first (the
+/// round-robin budget). A client past it is served only when nobody within budget waits; the others are never held up
+/// behind it. Logins and disconnects are not counted (they are not input).
+pub const INPUT_BUDGET_PER_TICK: u32 = 32;
+
+/// The world thread's side of the input path: per-connection queues drained round-robin under [`INPUT_BUDGET_PER_TICK`],
+/// with movement coalesced. The I/O side already decoded and validated each event and applied the connection's flood
+/// guard (`InputRate`, server crate); what arrives here is a typed event, moved, never parsed.
+#[derive(Default)]
+pub(crate) struct Inbox {
+    queues: BTreeMap<u64, VecDeque<(RuntimeServerEvent, Instant)>>,
+    /// Inputs answered per connection this tick.
+    spent: BTreeMap<u64, u32>,
+    /// Round-robin order: the connection served last.
+    cursor: u64,
+    /// Events not tied to a client (`0x83` queries): answered first, in order.
+    queries: VecDeque<RuntimeServerEvent>,
+    /// Movement keys merged into a queued one (the newest direction wins).
+    pub(crate) coalesced: u64,
+}
+
+fn connection_of(event: &RuntimeServerEvent) -> Option<u64> {
+    match event {
+        RuntimeServerEvent::TopicQuery { .. } => None,
+        RuntimeServerEvent::InteractiveReady { connection, .. }
+        | RuntimeServerEvent::InteractiveDisconnected { connection, .. }
+        | RuntimeServerEvent::ClientLogin { connection, .. }
+        | RuntimeServerEvent::InvokeVerb { connection, .. }
+        | RuntimeServerEvent::Movement { connection, .. }
+        | RuntimeServerEvent::Topic { connection, .. }
+        | RuntimeServerEvent::PromptReply { connection, .. }
+        | RuntimeServerEvent::AlertReply { connection, .. } => Some(connection.0),
+    }
+}
+
+/// Inputs count against the budget; the connection's lifecycle events do not.
+fn is_input(event: &RuntimeServerEvent) -> bool {
+    !matches!(
+        event,
+        RuntimeServerEvent::TopicQuery { .. }
+            | RuntimeServerEvent::InteractiveReady { .. }
+            | RuntimeServerEvent::InteractiveDisconnected { .. }
+            | RuntimeServerEvent::ClientLogin { .. }
+    )
+}
+
+impl Inbox {
+    fn push(&mut self, event: RuntimeServerEvent, at: Instant) {
+        let Some(c) = connection_of(&event) else {
+            self.queries.push_back(event);
+            return;
+        };
+        let q = self.queues.entry(c).or_default();
+        // A movement key behind a movement key not answered yet replaces its direction (key repeat while the world is busy).
+        if let RuntimeServerEvent::Movement { direction, .. } = &event {
+            if let Some((RuntimeServerEvent::Movement { direction: queued, .. }, _)) = q.back_mut() {
+                *queued = *direction;
+                self.coalesced += 1;
+                return;
+            }
+        }
+        q.push_back((event, at));
+    }
+
+    /// The next event to answer: queries first, then one event of the next connection (after [`Self::cursor`]) that has
+    /// budget left this tick; only when no client with budget left is waiting, the next over-budget one (round-robin too). A
+    /// flooding client so never delays another client's input, and the world thread's idle time is not wasted on waiting.
+    fn next(&mut self) -> Option<(RuntimeServerEvent, Option<Instant>)> {
+        if let Some(q) = self.queries.pop_front() {
+            return Some((q, None));
+        }
+        let order: Vec<u64> = self.queues.range(self.cursor + 1..).chain(self.queues.range(..=self.cursor)).map(|(c, _)| *c).collect();
+        let pick = order
+            .iter()
+            .copied()
+            .find(|c| {
+                let spent = self.spent.get(c).copied().unwrap_or(0);
+                self.queues[c].front().is_some_and(|(e, _)| !is_input(e) || spent < INPUT_BUDGET_PER_TICK)
+            })
+            .or_else(|| order.iter().copied().find(|c| !self.queues[c].is_empty()))?;
+        let q = self.queues.get_mut(&pick).expect("connection just listed");
+        let (event, at) = q.pop_front()?;
+        if q.is_empty() {
+            self.queues.remove(&pick);
+        }
+        if is_input(&event) {
+            *self.spent.entry(pick).or_default() += 1;
+        }
+        self.cursor = pick;
+        Some((event, Some(at)))
+    }
+
+    /// A new tick: every client's budget is whole again.
+    pub(crate) fn new_tick(&mut self) {
+        self.spent.clear();
+    }
+
+    /// True when an event waits to be answered.
+    fn ready(&self) -> bool {
+        !self.queries.is_empty() || !self.queues.is_empty()
+    }
+}
+
+/// `timeBeginPeriod(1)` while a port is open (Windows): the world thread's wait for input or the next tick then wakes within
+/// about a millisecond of its timeout instead of the default 15.6 ms timer step. Input wakes it at once either way.
+struct TimerPeriod;
+
+impl TimerPeriod {
+    fn begin() -> Self {
+        #[cfg(windows)]
+        {
+            #[link(name = "winmm")]
+            unsafe extern "system" {
+                fn timeBeginPeriod(p: u32) -> u32;
+            }
+            // SAFETY: a plain Win32 call with a constant argument; paired with `timeEndPeriod` in `drop`.
+            unsafe {
+                timeBeginPeriod(1);
+            }
+        }
+        Self
+    }
+}
+
+impl Drop for TimerPeriod {
+    fn drop(&mut self) {
+        #[cfg(windows)]
+        {
+            #[link(name = "winmm")]
+            unsafe extern "system" {
+                fn timeEndPeriod(p: u32) -> u32;
+            }
+            // SAFETY: undoes the `timeBeginPeriod(1)` of `begin`.
+            unsafe {
+                timeEndPeriod(1);
+            }
+        }
+    }
 }
 
 impl Net {
-    /// Bind `port` (0: any free port) on `BWORLD_NET_BIND` (default loopback) and start accepting.
-    pub fn open(port: u16) -> Result<Self, String> {
+    /// Bind `port` (0: any free port) on `BWORLD_NET_BIND` (default loopback) and start accepting. Clients log in through the
+    /// world (`RuntimeListenerOptions::world_login`); `rsc` is the program's `.rsc`, whose resources the client is offered.
+    pub fn open(port: u16, rsc: Option<&std::path::Path>, phase_two: WorldPhaseTwo) -> Result<Self, String> {
+        Self::open_with(port, rsc, RuntimeListenerOptions { world_login: true, world_phase_two: Some(phase_two), ..Default::default() })
+    }
+
+    /// [`Self::open`] with explicit listener options (a replay test pins the handshake).
+    pub fn open_with(port: u16, rsc: Option<&std::path::Path>, options: RuntimeListenerOptions) -> Result<Self, String> {
         if port == RESERVED_PORT {
             return Err(format!("port {RESERVED_PORT} is the local DreamDaemon's; the runtime does not bind it"));
         }
@@ -60,7 +220,21 @@ impl Net {
             .enable_all()
             .build()
             .map_err(|e| format!("network runtime: {e}"))?;
-        let listener = runtime.block_on(RuntimeListener::bind(SocketAddr::new(ip, port))).map_err(|e| format!("{e:#}"))?;
+        let catalog = match rsc.filter(|p| p.is_file()) {
+            Some(rsc) => {
+                let root = rsc.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+                RuntimeResourceCatalog::from_project_with_rsc(root, Vec::new(), Some(rsc)).map_err(|e| format!("resource catalog from {}: {e:#}", rsc.display()))?
+            }
+            None => RuntimeResourceCatalog::default(),
+        };
+        let listener = runtime
+            .block_on(RuntimeListener::bind_with_resources_and_layout(
+                SocketAddr::new(ip, port),
+                catalog.clone(),
+                RuntimeWorldLayout::uniform([1, 1, 1]).map_err(|e| format!("{e:#}"))?,
+            ))
+            .map_err(|e| format!("{e:#}"))?
+            .with_options(options);
         let address = listener.local_addr();
         let (events_tx, events) = mpsc::channel();
         let (shutdown, shutdown_rx) = tokio::sync::watch::channel(false);
@@ -68,12 +242,65 @@ impl Net {
         let task = runtime.spawn(listener.run(events_tx, shutdown_rx, Arc::clone(&metrics)));
         let trace = std::env::var("BWORLD_NET_TRACE").is_ok_and(|v| v != "0" && !v.is_empty());
         eprintln!("[net] listening on {address}");
-        Ok(Self { runtime, shutdown, events, task: Some(task), port: address.port(), address, metrics, trace, anchor: None })
+        let latency = std::env::var("BWORLD_NET_LATENCY").is_ok_and(|v| v != "0" && !v.is_empty()).then(Vec::new);
+        Ok(Self {
+            _timer: TimerPeriod::begin(),
+            runtime,
+            shutdown,
+            events,
+            task: Some(task),
+            port: address.port(),
+            address,
+            metrics,
+            trace,
+            anchor: None,
+            catalog: Arc::new(catalog),
+            inbox: Inbox::default(),
+            latency,
+            input_busy: Duration::ZERO,
+            inputs: 0,
+        })
     }
 
-    /// Every event the I/O side has queued since the last call, in arrival order.
-    pub fn drain(&self) -> Vec<RuntimeServerEvent> {
-        self.events.try_iter().collect()
+    /// Move every event the I/O side has queued since the last call into the inbox (arrival order per connection).
+    pub(crate) fn collect(&mut self) {
+        let now = Instant::now();
+        while let Ok(event) = self.events.try_recv() {
+            self.inbox.push(event, now);
+        }
+    }
+
+    /// The next event to answer under the round-robin budget (see [`Inbox`]), with when it arrived.
+    pub(crate) fn next_event(&mut self) -> Option<(RuntimeServerEvent, Option<Instant>)> {
+        self.inbox.next()
+    }
+
+    /// Block the world thread until an event arrives or `timeout` passes; the event joins the inbox. Returns at once when
+    /// the inbox already holds something to answer. This is the world thread's idle wait: input wakes it immediately
+    /// (no poll interval), and the timeout is the next tick.
+    pub(crate) fn wait(&mut self, timeout: Duration) {
+        if self.inbox.ready() {
+            return;
+        }
+        if let Ok(event) = self.events.recv_timeout(timeout) {
+            self.inbox.push(event, Instant::now());
+        }
+    }
+
+    /// Input-to-DM latency over every input answered since the port opened (needs `BWORLD_NET_LATENCY=1` or
+    /// [`Self::latency`] set): (count, p50, p95, max).
+    pub fn input_latency(&self) -> Option<(usize, Duration, Duration, Duration)> {
+        let mut v = self.latency.clone()?;
+        if v.is_empty() {
+            return None;
+        }
+        v.sort();
+        Some((v.len(), v[v.len() / 2], v[(v.len() * 95 / 100).min(v.len() - 1)], v[v.len() - 1]))
+    }
+
+    /// Movement keys merged into a queued one so far.
+    pub fn coalesced(&self) -> u64 {
+        self.inbox.coalesced
     }
 }
 
@@ -86,8 +313,24 @@ impl Drop for Net {
     }
 }
 
-/// Answer one event from the I/O side on the world thread.
-pub fn handle_event(runner: &mut crate::run::Runner, event: RuntimeServerEvent) {
+/// Answer one event from the I/O side on the world thread; `arrived` is when it reached the inbox (for the latency record).
+pub fn handle_event(runner: &mut crate::run::Runner, event: RuntimeServerEvent, arrived: Option<Instant>) {
+    let input = is_input(&event);
+    let started = Instant::now();
+    handle_event_inner(runner, event);
+    if input {
+        if let Some(net) = runner.world.net.as_mut() {
+            let end = Instant::now();
+            net.input_busy += end - started;
+            net.inputs += 1;
+            if let (Some(l), Some(at)) = (net.latency.as_mut(), arrived) {
+                l.push(end - at);
+            }
+        }
+    }
+}
+
+fn handle_event_inner(runner: &mut crate::run::Runner, event: RuntimeServerEvent) {
     let trace = runner.world.net.as_ref().is_some_and(|n| n.trace);
     match event {
         RuntimeServerEvent::TopicQuery { peer, topic, reply } => {
@@ -98,8 +341,24 @@ pub fn handle_event(runner: &mut crate::run::Runner, event: RuntimeServerEvent) 
             // The I/O task may have given up (timeout, closed socket): nothing waits for the answer then.
             let _ = reply.send(answer);
         }
+        RuntimeServerEvent::ClientLogin { connection, peer, identity, outbound } => {
+            crate::client::login(runner, connection, peer, identity, outbound);
+        }
+        RuntimeServerEvent::InteractiveDisconnected { connection, .. } => {
+            crate::client::logout(runner, connection);
+        }
+        RuntimeServerEvent::InvokeVerb { connection, verb_index, arguments } => {
+            crate::client::invoke_verb(runner, connection, verb_index, arguments);
+        }
+        RuntimeServerEvent::Movement { connection, direction } => {
+            crate::client::movement(runner, connection, direction);
+        }
+        RuntimeServerEvent::Topic { connection, topic } => {
+            crate::client::topic(runner, connection, &topic);
+        }
         other => {
-            // Interactive sessions are step 2: counted, not served.
+            // Prompt and alert replies wait for prompts (`input()`/`alert()` to a client need the interpreter to park a
+            // fiber on a reply): counted, not served.
             runner.world.gap(format!("note: network event not handled yet ({})", event_name(&other)));
             if trace {
                 eprintln!("[net] event not handled yet: {other:?}");
@@ -118,6 +377,7 @@ fn event_name(event: &RuntimeServerEvent) -> &'static str {
         RuntimeServerEvent::PromptReply { .. } => "PromptReply",
         RuntimeServerEvent::AlertReply { .. } => "AlertReply",
         RuntimeServerEvent::TopicQuery { .. } => "TopicQuery",
+        RuntimeServerEvent::ClientLogin { .. } => "ClientLogin",
     }
 }
 
@@ -164,8 +424,10 @@ pub fn open_port(world: &mut World, arg: &Value) -> f32 {
         }
         world.net = None;
     }
-    match Net::open(port) {
+    let phase_two = world.phase_two_fields();
+    match Net::open(port, world.rsc_path.as_deref(), phase_two) {
         Ok(net) => {
+            world.clients.catalog = Some(Arc::clone(&net.catalog));
             world.net = Some(net);
             1.0
         }
@@ -174,5 +436,30 @@ pub fn open_port(world: &mut World, arg: &Value) -> f32 {
             world.gap(format!("note: world.OpenPort failed ({e})"));
             0.0
         }
+    }
+}
+
+impl World {
+    /// What phase two (`0x003b`) says about the program: `/client` overrides of `Click()` and of the built-in input procs,
+    /// and `client.authenticate`.
+    pub fn phase_two_fields(&mut self) -> WorldPhaseTwo {
+        let Some(ty) = self.image.world.client_type.or_else(|| self.types.by_path("/client")) else { return WorldPhaseTwo::default() };
+        let has = |w: &mut World, name: &[u8]| {
+            let id = w.names.intern(name);
+            w.types.find_proc(ty, id).is_some()
+        };
+        let custom_click = has(self, b"Click");
+        let custom_input = [&b"North"[..], b"South", b"East", b"West", b"Northeast", b"Northwest", b"Southeast", b"Southwest", b"Center"]
+            .into_iter()
+            .any(|n| has(self, n));
+        // `client.authenticate = 0` is not a var default of /client in the image (protocol_probe.dmb sets it and its /client
+        // has no var defaults): where the .dmb keeps it is not decoded. Until it is, the operator says so with
+        // `BWORLD_CLIENT_AUTHENTICATE=0`; the default is BYOND's (1).
+        let auth = self.names.intern(b"authenticate");
+        let authentication_disabled = match self.types.var_default(ty, auth) {
+            Some(rustydream_image::Const::Number(n)) => f32::from_bits(*n) == 0.0,
+            _ => std::env::var("BWORLD_CLIENT_AUTHENTICATE").is_ok_and(|v| v.trim() == "0"),
+        };
+        WorldPhaseTwo { custom_click, custom_input, authentication_disabled }
     }
 }
