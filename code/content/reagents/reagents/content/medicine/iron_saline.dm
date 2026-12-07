@@ -27,7 +27,7 @@
 	var/datum/reagent/blood/own = H.get_blood(H.vessel)
 	if(!own)
 		return
-	var/room = H.species.blood_volume - H.vessel.total_volume
+	var/room = H.blood_capacity() - H.vessel.total_volume
 	// A drug interaction (carthatoline) scales it through the body's cure modifier.
 	var/modifier = H.body ? H.body.reagent_cure_modifier(id) : 1
 	var/amount = min(removed * IRON_SALINE_BLOOD_PER_UNIT * modifier, room)

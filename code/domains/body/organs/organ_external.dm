@@ -820,7 +820,7 @@ This function completely restores a damaged organ to perfect condition.
 
 	//Burn damage can cause fluid loss due to blistering and cook-off
 	if(owner && (damage > 5 || damage + get_burn() >= 15) && type == BURN && !synthetic && !(data.get_species_flags() & NO_BLOOD))
-		var/fluid_loss = 0.1 * (damage / (2 * owner.get_endurance())) * owner.species.blood_volume*(1 - owner.species.blood_level_fatal) // reduce fluid loss 4-fold so lasers dont suck your blood
+		var/fluid_loss = 0.1 * (damage / (2 * owner.get_endurance())) * owner.blood_capacity()*(1 - owner.species.blood_level_fatal) // reduce fluid loss 4-fold so lasers dont suck your blood
 		owner.remove_blood(fluid_loss)
 
 	var/list/current_wounds = get_wounds()
