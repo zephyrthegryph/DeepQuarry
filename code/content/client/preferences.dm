@@ -143,6 +143,8 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	var/creator_answers_sent = 0
 	var/creator_catalogs_built_in_job = 0
 	var/creator_catalogs_built_inline = 0
+	var/creator_pages_built_in_job = 0
+	var/creator_pages_built_inline = 0
 	var/preview_requests = 0
 	var/previews_rendered = 0
 	/// The preview mannequin's body as last built (the mannequin, a relation, and the settings its body is made from): copy_to() skips

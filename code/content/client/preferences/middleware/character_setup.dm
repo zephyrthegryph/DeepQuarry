@@ -344,7 +344,18 @@ GLOBAL_LIST_INIT(group_order, list(
 		prefs_datum.category_index = character_category_index(play_mode, prefs_datum)
 	if(!category_key || (category_key in prefs_datum.category_static_cache))
 		return
-	var/list/categories_data = build_category_structure(category_key, TRUE)
+	prefs_datum.build_tab_page(category_key)
+
+/// Builds and caches one tab's page (its structure without values or editor data; category_values() and the editors fill those per answer).
+/datum/preferences/proc/build_tab_page(category_key)
+	var/page_started = TICK_USAGE_REAL
+	var/play_mode = read_preference(/datum/preference/text/human/play_mode) || "human"
+	var/list/categories_data = character_category_structure(src, play_mode, category_key, TRUE)
+	if(!catalog_step_running)
+		creator_pages_built_inline++
+		log_world("PREFS_PAGE: [client_ckey]'s [category_key] page built inline (outside the page job) in [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - page_started), 0.1)] ms")
+	if(!islist(category_static_cache))
+		category_static_cache = list()
 	for(var/list/category as anything in categories_data)
 		for(var/list/group as anything in category["groups"])
 			for(var/list/item as anything in group["items"])
@@ -353,7 +364,7 @@ GLOBAL_LIST_INIT(group_order, list(
 				else if(item["type"] == "editor")
 					item -= "data"
 		var/built_category_key = category["category"]
-		prefs_datum.category_static_cache[built_category_key] = category
+		category_static_cache[built_category_key] = category
 
 /// The version of an editor's catalog. A shared catalog's version is its cache key (equal keys = equal payloads, so
 /// a slot load or an unrelated edit resends nothing); a per-player one counts its rebuilds.
@@ -410,7 +421,10 @@ GLOBAL_LIST_INIT(group_order, list(
 	prefs_datum.creator_answers_sent++
 	var/play_mode = prefs_datum.read_preference(/datum/preference/text/human/play_mode) || "human"
 	var/window_id = ui?.window()?.id || "unpooled"
+	var/structure_started = TICK_USAGE_REAL
 	ensure_category_cache()
+	// Every tab's page is built in the background job (the open one is built here if the job has not reached it yet).
+	prefs_datum.start_page_builds()
 	// Tabs this window asked for that have no page (a tab gone with a play-mode or species change, or one an old client still lists): the
 	// answer names them, and the window drops them instead of asking again.
 	var/list/gone = list()
@@ -466,6 +480,8 @@ GLOBAL_LIST_INIT(group_order, list(
 		window_category_versions[category_key] = prefs_datum.category_structure_version
 	if(length(category_patch))
 		data["category_patch"] = category_patch
+	var/structure_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - structure_started)
+	var/values_started = TICK_USAGE_REAL
 	data["gone_categories"] = gone
 	if(length(gone))
 		log_world("PREFS_UI: told [prefs_datum.client()?.ckey]'s window [window_id] that tab(s) [english_list(gone)] have no page; index [english_list(prefs_datum.category_index)]")
@@ -484,6 +500,7 @@ GLOBAL_LIST_INIT(group_order, list(
 		if(istype(color_pref) && color_pref.linkable)
 			color_links[value_key] = color_pref.linked_slot(prefs_datum.read_preference_raw(color_pref.type)) || ""
 	data["color_links"] = color_links
+	var/values_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - values_started)
 
 	var/list/editor_data = list()
 	var/list/editor_versions = list()
@@ -551,7 +568,7 @@ GLOBAL_LIST_INIT(group_order, list(
 	var/build_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - catalog_started)
 	data["catalog_build_ms"] = build_ms
 	if(build_ms >= 40) // an update this slow is logged with where the time went
-		log_world("PREFS_UI_SLOW: [prefs_datum.client()?.ckey] active [prefs_datum.open_category]: ui_data took [round(build_ms, 0.1)] ms for [length(categories_to_send)] tab(s) ([english_list(categories_to_send)]), catalogs sent for [length(catalogs_sent) ? english_list(catalogs_sent) : "none"], building [length(catalogs_building) ? english_list(catalogs_building) : "none"], force [force_catalogs]; editors data ms: [length(editor_timings) ? jointext(editor_timings, ", ") : "none"]")
+		log_world("PREFS_UI_SLOW: [prefs_datum.client()?.ckey] active [prefs_datum.open_category]: ui_data took [round(build_ms, 0.1)] ms for [length(categories_to_send)] tab(s) ([english_list(categories_to_send)]), catalogs sent for [length(catalogs_sent) ? english_list(catalogs_sent) : "none"], building [length(catalogs_building) ? english_list(catalogs_building) : "none"], force [force_catalogs]; index and pages [round(structure_ms, 0.1)] ms, values [round(values_ms, 0.1)] ms; editors data ms: [length(editor_timings) ? jointext(editor_timings, ", ") : "none"]")
 
 	return data
 
@@ -597,10 +614,34 @@ GLOBAL_LIST_INIT(group_order, list(
 
 /// Queues the build of `editor`'s catalog in this player's catalog job (one job per player, one catalog per step), started if idle.
 /datum/preferences/proc/start_catalog_build(datum/preference_editor/editor)
-	LAZYINITLIST(catalog_build_queue)
-	if(editor.key in catalog_build_queue)
+	queue_creator_build(editor.key)
+
+/// Queues the pages of the tabs this player's window lists that are not built yet ("page:<tab>" in the same job as the catalogs).
+/datum/preferences/proc/start_page_builds()
+	for(var/category_key in category_index)
+		if(!(category_key in category_static_cache))
+			queue_creator_build("page:[category_key]")
+
+/// Builds one tab's page in the job (skipped when an answer built it first), timed and logged.
+/datum/preferences/proc/build_page_in_job(category_key)
+	if(!(category_key in category_index) || (category_key in category_static_cache))
 		return
-	catalog_build_queue += editor.key
+	var/started = TICK_USAGE_REAL
+	catalog_step_running = TRUE
+	try
+		build_tab_page(category_key)
+	catch(var/exception/e)
+		report_caught_exception(e, "page build of [category_key] for [client_ckey]")
+	catalog_step_running = FALSE
+	creator_pages_built_in_job++
+	log_world("PREFS_PAGE: built [client_ckey]'s [category_key] page in the job in [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - started), 0.1)] ms ([length(catalog_build_queue)] left)")
+
+/// Adds `key` (an editor key, or "page:<tab>") to this player's build job, started if idle.
+/datum/preferences/proc/queue_creator_build(key)
+	LAZYINITLIST(catalog_build_queue)
+	if(key in catalog_build_queue)
+		return
+	catalog_build_queue += key
 	if(catalog_build_running)
 		return
 	catalog_build_running = TRUE
@@ -613,6 +654,9 @@ GLOBAL_LIST_INIT(group_order, list(
 		return JOB_DONE
 	var/editor_key = catalog_build_queue[1]
 	catalog_build_queue.Cut(1, 2)
+	if(copytext(editor_key, 1, 6) == "page:")
+		build_page_in_job(copytext(editor_key, 6))
+		return length(catalog_build_queue) ? JOB_MORE : JOB_DONE
 	var/datum/preference_editor/editor = GLOB.preference_editors_by_key[editor_key]
 	if(editor)
 		var/started = TICK_USAGE_REAL

@@ -39,6 +39,15 @@
 		var/list/index = character_category_index(mode, P)
 		TEST_ASSERT(length(index), "[case_name]: the window has tabs")
 		TEST_ASSERT(!("game" in index), "[case_name]: there is no Game tab: [json_encode(index)]")
+		// The window opens: its first answer builds the open tab's page if it must and starts the job that builds the other pages and
+		// the catalogs; the player clicks the tabs after it ran.
+		P.open_category = index[1]
+		setup.note_category_selected(index[1], "unpooled", TRUE)
+		setup.get_ui_data(null, null)
+		var/open_deadline = world.time + 30 SECONDS
+		UNTIL(!P.catalog_build_running || world.time > open_deadline)
+		TEST_ASSERT(P.creator_pages_built_inline <= 1, "[case_name]: only the open tab's page was built in an answer ([P.creator_pages_built_inline])")
+		var/pages_inline_at_open = P.creator_pages_built_inline
 		var/list/timings = list()
 		for(var/category in index)
 			TEST_ASSERT_EQUAL(length(setup.build_category_structure(category, FALSE)), 1, "[case_name]: tab [category] has a page")
@@ -51,6 +60,7 @@
 			timings += "[category] [round(answer["catalog_build_ms"], 0.1)] ms"
 			TEST_ASSERT(answer["catalog_build_ms"] < 40, "[case_name]: the answer for [category] took [round(answer["catalog_build_ms"], 0.1)] ms (PREFS_UI_SLOW)")
 		TEST_ASSERT_EQUAL(P.creator_catalogs_built_inline, 0, "[case_name]: no answer built a catalog")
+		TEST_ASSERT_EQUAL(P.creator_pages_built_inline, pages_inline_at_open, "[case_name]: no tab switch built a page")
 		// The catalogs the answers asked for are built by the job; the next answer carries the open tab's.
 		var/deadline = world.time + 30 SECONDS
 		UNTIL(!P.catalog_build_running || world.time > deadline)
@@ -65,7 +75,7 @@
 			if(!isnull(patch[editor_key]))
 				carried = TRUE
 		TEST_ASSERT(carried, "[case_name]: once built, the [index[1]] tab's catalogs go out")
-		TEST_NOTICE(src, "CREATOR_TABS [case_name]: [P.creator_answers_sent] answers, [P.creator_catalogs_built_in_job] catalogs built by the job, [P.creator_catalogs_built_inline] inline; [jointext(timings, ", ")]")
+		TEST_NOTICE(src, "CREATOR_TABS [case_name]: [P.creator_answers_sent] answers, [P.creator_catalogs_built_in_job] catalogs built by the job, [P.creator_catalogs_built_inline] inline, pages [P.creator_pages_built_in_job] by the job and [P.creator_pages_built_inline] inline; [jointext(timings, ", ")]")
 		fdel(P.path)
 		qdel(P, TRUE)
 
