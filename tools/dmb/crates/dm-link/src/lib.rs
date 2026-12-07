@@ -102,7 +102,9 @@ pub enum Key {
     },
     /// One list row composition writes for an owner (incremental_core.md, lane 11, N2): `owner` is a content digest of
     /// the owner's key, `slot` which of its lists. A procedure-table row (procedure, helper, initializer) has three: its
-    /// code (0), its locals (1) and its arguments (2). List rows are one per use, never interned.
+    /// code (0), its locals (1) and its arguments (2). A class record has one per list it writes (its verb and procedure
+    /// lists, initial values, declarations and builtin overrides), and the world's procedure list and the variable footer
+    /// have their own owners (lane 12). List rows are one per use, never interned.
     ListRow {
         owner: u128,
         slot: u32,

@@ -441,8 +441,10 @@ fn retained_builtin_selectors_bind_changed_current_values_in_original_merge_orde
         )
         .unwrap();
         let mut keys = Vec::new();
+        let mut lists = crate::class_projection::class_lists::ClassLists::default();
         inherit_overrides_retained(
             &mut retained,
+            &mut lists,
             child,
             parent,
             &HashSet::from(["alpha"]),
@@ -451,6 +453,7 @@ fn retained_builtin_selectors_bind_changed_current_values_in_original_merge_orde
             &mut keys,
         )
         .unwrap();
+        lists.flush(&mut retained, None).unwrap();
         assert_eq!(retained.to_bytes().unwrap(), ordinary.to_bytes().unwrap());
         assert_eq!(
             retained.class_builtin_overrides(child as usize).unwrap()[0].value,

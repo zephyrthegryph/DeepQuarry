@@ -96,6 +96,59 @@ impl ContributorSource for StringListSource {
     }
 }
 
+/// One class's contributor (lane 12): the strings composition asks for on its behalf (E1) and the class-side list rows it
+/// writes (`string_demands::list_demands`), each `Key::ListRow` under `symbolic::class_list_key`. Clean when both lists are
+/// equal.
+pub(crate) struct ClassLinkSource {
+    pub(crate) path: dm_ir::SymbolId,
+    pub(crate) strings: Arc<[Arc<[u8]>]>,
+    pub(crate) lists: Arc<[u32]>,
+}
+impl ContributorSource for ClassLinkSource {
+    fn rows(&self, rows: &mut LinkInventory) {
+        string_rows(self.strings.iter().cloned(), rows);
+        class_list_rows(self.lists.iter().map(|&slot| (super::ClassListOwner::Class(self.path), slot)), rows);
+    }
+    fn same_as(&self, previous: &dyn ContributorSource) -> bool {
+        previous.as_any().downcast_ref::<Self>().is_some_and(|previous| {
+            previous.path == self.path
+                && (Arc::ptr_eq(&previous.strings, &self.strings) || previous.strings == self.strings)
+                && (Arc::ptr_eq(&previous.lists, &self.lists) || previous.lists == self.lists)
+        })
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// The class side's lists that belong to no class: the world's procedure list and the variable footer (lane 12).
+pub(crate) struct SideListSource {
+    pub(crate) lists: Arc<[(super::ClassListOwner, u32)]>,
+}
+impl ContributorSource for SideListSource {
+    fn rows(&self, rows: &mut LinkInventory) {
+        class_list_rows(self.lists.iter().copied(), rows);
+    }
+    fn same_as(&self, previous: &dyn ContributorSource) -> bool {
+        previous
+            .as_any()
+            .downcast_ref::<Self>()
+            .is_some_and(|previous| Arc::ptr_eq(&previous.lists, &self.lists) || previous.lists == self.lists)
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+fn class_list_rows(lists: impl IntoIterator<Item = (super::ClassListOwner, u32)>, rows: &mut LinkInventory) {
+    for (owner, slot) in lists {
+        rows.entries.push(Entry {
+            key: super::class_list_key(owner, slot),
+            content: super::class_list_content(slot),
+        });
+    }
+}
+
 /// One section of the base inventory (`LinkInventory::section_ranges`: the rows one producer added) as a contributor.
 /// The base is rebuilt every request, so a section is clean when it is the same range of the same base or, the usual
 /// case, when its rows are equal to the rows the section added last time (a slice comparison: no row map is built). Only

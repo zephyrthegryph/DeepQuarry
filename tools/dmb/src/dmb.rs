@@ -584,7 +584,11 @@ impl Dmb {
         if list_id == NONE {
             return None;
         }
-        let words = self.lists.get(list_id as usize)?;
+        Self::builtin_overrides_of(self.lists.get(list_id as usize)?)
+    }
+
+    /// Decode the words of a builtin overrides list (`class_builtin_overrides` reads a class's own row through it).
+    pub fn builtin_overrides_of(words: &[u32]) -> Option<Vec<ClassBuiltinOverride>> {
         let mut result = Vec::new();
         let mut at = 0usize;
         while at < words.len() {

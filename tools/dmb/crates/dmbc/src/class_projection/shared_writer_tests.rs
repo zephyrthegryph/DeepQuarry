@@ -100,6 +100,7 @@ fn shared_string_writer_matches_wrappers_with_duplicates_reserved_slots_and_auth
         materialize_types_with_roster(&mut image, &projection, &tables, &symbols, &mut shared)
             .unwrap();
     let mobs = crate::mob_writer::materialize_projection(&mut image, &tables, &projection).unwrap();
+    let mut lists = crate::class_projection::class_lists::ClassLists::default();
     materialize_members_with_roster(
         &mut image,
         &projection,
@@ -108,8 +109,10 @@ fn shared_string_writer_matches_wrappers_with_duplicates_reserved_slots_and_auth
         &NoTypes,
         &mut shared,
         Some(&roster),
+        &mut lists,
     )
     .unwrap();
+    lists.flush(&mut image, Some(&tables)).unwrap();
     headers::finalize_headers_with_roster(
         &mut image,
         bytes,
