@@ -52,7 +52,7 @@
 	/// A list of traits to apply while the reagent is being metabolized.
 	var/list/metabolized_traits
 
-	/// This cycle's body-size dose factor (body_dose_factor()), set by on_mob_life() for the length of the cycle: what scales the effect of the dose.
+	/// This cycle's body dose factor (body_dose_factor(): blood capacity), set by on_mob_life() for the length of the cycle: what scales the effect of the dose.
 	var/tmp/dose_factor = 1
 
 	/// This cycle's base overdose injury, set by on_mob_life() around its overdose() call (Rust worked it out with the cycle).
@@ -213,7 +213,7 @@
 	// P2-S13: the species gate is data (`species_immunity`), applied once here
 	// instead of re-decided inside every affect_* proc.
 	var/route_class = active_metab.metabolism_class
-	// The one body-size dose: a small body feels more of the same units, a large one less. It scales the effect (`felt` is what the
+	// The one body dose: a body with less blood capacity feels more of the same units, one with more less. It scales the effect (`felt` is what the
 	// affect_* procs receive and `felt_dose()` their thresholds); the units leaving the holder, the overdose and the injuries by species stay true.
 	dose_factor = body_dose_factor(M)
 	var/felt = removed * dose_factor
@@ -246,17 +246,18 @@
 	remove_self(removed)
 	return
 
-/// The multiplier a body of `owner`'s effective size puts on the effect of every reagent dose: CHEM_DOSE_FACTOR_SMALLEST at the smallest
-/// size a character can reach, 1 at effective size 1, CHEM_DOSE_FACTOR_LARGEST at the largest, linear between, clamped beyond.
+/// The multiplier a body puts on the effect of every reagent dose: the reference blood (CHEM_REFERENCE_BLOOD, a human at scale 1) over the
+/// body's blood capacity (blood_capacity(): species and scale), clamped to CHEM_DOSE_FACTOR_MIN..CHEM_DOSE_FACTOR_MAX. Capacity, never the blood
+/// the body has now, so bleeding does not strengthen medicine. A carbon with no blood capacity (a species without blood, a carbon that is not
+/// a human) is dosed x1.
 /datum/reagent/proc/body_dose_factor(mob/living/owner)
-	var/size = owner.get_effective_size(FALSE)
-	if(size >= 1)
-		if(size >= CHEM_DOSE_SIZE_LARGEST)
-			return CHEM_DOSE_FACTOR_LARGEST
-		return CHEM_DOSE_FACTOR_NORMAL + (CHEM_DOSE_FACTOR_LARGEST - CHEM_DOSE_FACTOR_NORMAL) * (size - 1) / (CHEM_DOSE_SIZE_LARGEST - 1)
-	if(size <= CHEM_DOSE_SIZE_SMALLEST)
-		return CHEM_DOSE_FACTOR_SMALLEST
-	return CHEM_DOSE_FACTOR_NORMAL + (CHEM_DOSE_FACTOR_SMALLEST - CHEM_DOSE_FACTOR_NORMAL) * (1 - size) / (1 - CHEM_DOSE_SIZE_SMALLEST)
+	if(!ishuman(owner))
+		return 1
+	var/mob/living/carbon/human/H = owner
+	var/capacity = H.blood_capacity()
+	if(!capacity)
+		return 1
+	return clamp(CHEM_REFERENCE_BLOOD / capacity, CHEM_DOSE_FACTOR_MIN, CHEM_DOSE_FACTOR_MAX)
 
 /// The cumulative dose as this body feels it, for a reagent's dose thresholds (the dose itself stays the true amount taken).
 /datum/reagent/proc/felt_dose()
