@@ -102,7 +102,7 @@
 		refresh_granted_verbs(holder) // capability verbs are there from init, not a frame later
 	if(flags & TYPE_DERIVES_DEPS)
 		derived_attach(holder)
-	var/enrols = plan ? (plan & CTOR_ENROLS) : GLOB?.rx_enrol_cache?[holder.type] // rx_type_enrols()'s answer, from the plan or its cache
+	var/enrols = plan ? (plan & CTOR_ENROLS) : rx_enrol_cache?[holder.type] // rx_type_enrols()'s answer, from the plan or its cache
 	if(isnull(enrols))
 		enrols = rx_type_enrols(holder)
 	if(enrols)
