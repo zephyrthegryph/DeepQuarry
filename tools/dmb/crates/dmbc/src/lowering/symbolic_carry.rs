@@ -107,17 +107,39 @@ impl UnitCert {
             body: row.body().clone(),
         }
     }
-    pub(in crate::lowering) fn holds(&self, row: &PreparedBody<'_>) -> bool {
+    /// Whether the kept unit is the one `row` would complete: `Holds` as it is, `Moved` when only the body's place in the
+    /// expanded text differs (same length: an edit before it changed length; the unit is the same but for its origin's span,
+    /// which the completion's owner rebases), else `Dirty`.
+    pub(in crate::lowering) fn check(&self, row: &PreparedBody<'_>) -> CertVerdict {
         let body = row.body();
-        self.identity == row.source().identity
+        let same = self.identity == row.source().identity
             && Arc::ptr_eq(&self.code, row.code_identity())
             && self.body.declaration == body.declaration
             && self.body.member == body.member
-            && self.body.expanded_span == body.expanded_span
+            && self.body.expanded_span.end - self.body.expanded_span.start
+                == body.expanded_span.end - body.expanded_span.start
             && self.body.ast_path == body.ast_path
             && self.body.source == body.source
-            && self.body.setting_context_origins == body.setting_context_origins
+            && self.body.setting_context_origins == body.setting_context_origins;
+        if !same {
+            CertVerdict::Dirty
+        } else if self.body.expanded_span == body.expanded_span {
+            CertVerdict::Holds
+        } else {
+            CertVerdict::Moved
+        }
     }
+    /// The kept unit was rebased to `span` (`CertVerdict::Moved`).
+    pub(in crate::lowering) fn moved_to(&mut self, span: dm_syntax::Span) {
+        self.body.expanded_span = span;
+    }
+}
+/// `UnitCert::check`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::lowering) enum CertVerdict {
+    Holds,
+    Moved,
+    Dirty,
 }
 
 /// The last published request's completed units, by roster position, with what they were completed from. The vector is
@@ -126,6 +148,9 @@ pub(super) struct HeldUnits {
     basis: UnitsBasis,
     certs: Vec<UnitCert>,
     units: Box<dyn std::any::Any + Send>,
+    /// What the units' consumer derived from the vector's identities (link's unit order and licenses), handed back with
+    /// the units while no position names another unit.
+    order: Option<Arc<dyn std::any::Any + Send + Sync>>,
 }
 
 /// One request's use of the carry and what it admitted otherwise.
@@ -153,7 +178,7 @@ pub(in crate::lowering) struct RequestCarry {
     /// The certificates of this request's completed units (all positions) and the basis, once lowering finished; the
     /// units come back after linking (`return_units`), and all three are held together after publication.
     certs: Mutex<Option<(UnitsBasis, Vec<UnitCert>)>>,
-    returned: Mutex<Option<Box<dyn std::any::Any + Send>>>,
+    returned: Mutex<Option<(Box<dyn std::any::Any + Send>, Option<Arc<dyn std::any::Any + Send + Sync>>)>>,
 }
 
 fn verify_enabled() -> bool {
@@ -283,7 +308,7 @@ impl SessionSymbolicMemo {
         &self,
         carry: &RequestCarry,
         basis: &UnitsBasis,
-    ) -> Option<(Vec<CompletedUnit<T>>, Vec<UnitCert>)> {
+    ) -> Option<(Vec<CompletedUnit<T>>, Vec<UnitCert>, Option<Arc<dyn std::any::Any + Send + Sync>>)> {
         let owner = self.publication.as_ref()?;
         let held = owner.units.lock().unwrap_or_else(|error| error.into_inner()).take();
         let reason = match held {
@@ -304,7 +329,7 @@ impl SessionSymbolicMemo {
                         "detail lowering.kept_units basis: held ({})",
                         held.basis.reissued(basis)
                     ));
-                    return Some((*units, held.certs));
+                    return Some((*units, held.certs, held.order));
                 }
                 Ok(_) => "unit count differs",
                 Err(_) => "another completion type",
@@ -314,10 +339,15 @@ impl SessionSymbolicMemo {
         None
     }
 
-    /// After linking: the request's completed units, kept for the next request once this one publishes.
-    pub(crate) fn return_units<T: Send + 'static>(&self, units: Vec<CompletedUnit<T>>) {
+    /// After linking: the request's completed units, kept for the next request once this one publishes, with what the
+    /// consumer derived from their identities (`order`: handed back while the vector names the same units).
+    pub(crate) fn return_units<T: Send + 'static>(
+        &self,
+        units: Vec<CompletedUnit<T>>,
+        order: Option<Arc<dyn std::any::Any + Send + Sync>>,
+    ) {
         if let Some(carry) = self.carry.lock().unwrap_or_else(|error| error.into_inner()).as_ref() {
-            *carry.returned.lock().unwrap_or_else(|error| error.into_inner()) = Some(Box::new(units));
+            *carry.returned.lock().unwrap_or_else(|error| error.into_inner()) = Some((Box::new(units), order));
         }
     }
 
@@ -492,7 +522,7 @@ impl SessionSymbolicMemo {
         let certs = request.certs.lock().unwrap_or_else(|error| error.into_inner()).take();
         let returned = request.returned.lock().unwrap_or_else(|error| error.into_inner()).take();
         *owner.units.lock().unwrap_or_else(|error| error.into_inner()) = match (certs, returned) {
-            (Some((basis, certs)), Some(units)) => Some(HeldUnits { basis, certs, units }),
+            (Some((basis, certs)), Some((units, order))) => Some(HeldUnits { basis, certs, units, order }),
             _ => None,
         };
         let _timer = dm_profile::detail_timer("lowering.carry.install");
