@@ -1069,3 +1069,39 @@ var/global/match6_atom_new_first
     world.log << out
     for(var/k in labels)
         world.log << "[k]=[labels[k]]"
+
+/mob/match6_soul
+/mob/match6_soul/verb/nme_soul(message as message)
+    set name = "NMe"
+    set category = "Soul"
+    world.log << "verb ran [isnull(message) ? "null" : message] [src.type]"
+    return 5
+/mob/match6_soul/proc/via_typed(mob/user)
+    var/mob/match6_soul/CS = user
+    if(!istype(CS))
+        world.log << "not a soul"
+        return
+    var/r = CS.nme_soul()
+    world.log << "returned [r]"
+
+// A verb called as a proc through a typed var (soulcatcher HUD button: CS.nme_brain(); test interim_soulcatcher_hud_prompt_actor).
+/proc/snip_verb_called_as_proc()
+    var/mob/match6_soul/M = new
+    M.via_typed(M)
+    M.nme_soul("hi")
+    del(M)
+
+// turn() of no direction and get_step() with no direction (table flip: straight_table_check(turn(get_cardinal_dir(...), 90)) with the
+// actor on the table's turf; test dx_menu_order). turn() of anything but the eight directions by a non-zero angle is a random one
+// of the eight (DreamDaemon gave 10 then 8 for turn(0, 90) in two runs), so only that it is one of them is compared.
+/proc/snip_step_no_direction()
+    var/obj/O = new(locate(2, 2, 1))
+    var/turf/S = get_step(O, 0)
+    world.log << "[isnull(S) ? "null" : "[S.x],[S.y]"] [turn(0, 0)] [turn(3, 0)] [turn(16, 0)] [turn(1, 90)] [turn(5, -45)]"
+    var/out = ""
+    for(var/d in list(0, 3, 12, 15, 16, 32, -1))
+        for(var/a in list(45, 90, 180, -90, -45))
+            out += "[(turn(d, a) in list(1, 2, 4, 8, 5, 6, 9, 10))]"
+        out += " "
+    world.log << out
+    del(O)

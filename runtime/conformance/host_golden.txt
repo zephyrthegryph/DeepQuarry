@@ -754,6 +754,10 @@ step 1 3 2
 Move 0 8
 away 1 2 2
 === end
+=== step_no_direction
+2,2 0 3 16 8 4
+11111 11111 11111 11111 11111 11111 11111 
+=== end
 === step_rand_moves_once
 Move dir 32
 1 1 1
@@ -910,6 +914,11 @@ err Undefined variable /datum/v3/var/zz
 === end
 === vars_write_ref
 1
+=== end
+=== verb_called_as_proc
+verb ran null /mob/match6_soul
+returned 5
+verb ran hi /mob/match6_soul
 === end
 === verbs_hold_type_verbs
 3 1 1 1 0

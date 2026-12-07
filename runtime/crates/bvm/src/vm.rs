@@ -1352,6 +1352,14 @@ impl Vm {
                         }
                         eprintln!("[bvm-err]{line}");
                     }
+                    // A recursion limit: the stack that reached it, innermost first (which procs call each other).
+                    if msg.starts_with("Maximum recursion") {
+                        for f in fib.frames.iter().rev().take(60) {
+                            let d = &image.procs[f.proc.index()];
+                            let path = d.path.map(|p| String::from_utf8_lossy(image.string(p)).into_owned()).unwrap_or_default();
+                            eprintln!("[bvm-err]   at {path} pc {}", f.pc);
+                        }
+                    }
                 }
                 let caller = fib.frames.len().checked_sub(2).and_then(|i| fib.frames.get(i)).map_or(u32::MAX, |f| f.proc.index() as u32);
                 *self.counters.errors.entry((proc.index() as u32, pc, caller, msg.clone())).or_insert(0) += 1;
