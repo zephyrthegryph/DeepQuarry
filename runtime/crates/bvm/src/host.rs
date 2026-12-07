@@ -227,6 +227,13 @@ pub trait Host {
         Err("host: operator on objects is not supported".into())
     }
 
+    /// `item in container` when the container's elements do not hold it: `Some(true)` for what the host counts as in it anyway
+    /// (an /image whose loc is the atom whose contents list this is: host corpus `image_loc_not_contents`).
+    fn in_without_element(&mut self, container: &Value, item: &Value) -> bool {
+        let _ = (container, item);
+        false
+    }
+
     /// `a ~= b` of two objects the host compares by value (`Some`: two /matrix with the same six numbers; host corpus
     /// `appearance_vars_equivalent`); `None` compares them by identity.
     fn objects_equivalent(&mut self, a: ObjId, b: ObjId) -> Option<bool> {

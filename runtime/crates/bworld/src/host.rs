@@ -665,6 +665,13 @@ impl Host for World {
                 Value::Null => None,
                 other => return Err(format!("loc set to {}", other.kind_name())),
             };
+            // An image's loc is the atom it is attached to, not a container: it is in no contents list (host corpus
+            // `image_loc_not_contents`; image_anchor's `I.loc = A` left the image in the turf, and every later move off that
+            // turf called Uncrossed() on it).
+            if self.types.by_path("/image").is_some_and(|i| self.is_obj_of(&Value::Obj(obj), Some(i))) {
+                self.attach_loc(obj, to);
+                return Ok(());
+            }
             self.relocate(obj, to);
             return Ok(());
         }
@@ -852,6 +859,18 @@ impl Host for World {
             }
             _ => Ok(()),
         }
+    }
+
+    fn in_without_element(&mut self, container: &Value, item: &Value) -> bool {
+        let Value::Obj(i) = item else { return false };
+        let owner = match container {
+            Value::Obj(o) => Some(*o),
+            Value::List(l) => self.contents_owner.get(l).copied().filter(|o| self.obj(*o).contents_list == Some(*l)),
+            _ => None,
+        };
+        let Some(owner) = owner else { return false };
+        self.objects.get(i.0 as usize).is_some_and(|x| !x.deleted && x.loc == Some(owner))
+            && self.types.by_path("/image").is_some_and(|img| self.is_obj_of(item, Some(img)))
     }
 
     fn objects_equivalent(&mut self, a: ObjId, b: ObjId) -> Option<bool> {

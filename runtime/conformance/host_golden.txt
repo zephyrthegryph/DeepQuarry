@@ -347,6 +347,12 @@ _,#123456,#123456,#123456,#ff0000,#ff0000,#ff0000,#ff0000
 #ff0000 #ff0000
 0
 === end
+=== image_loc_not_contents
+1 1 1 1 1 1 1 0
+iter 1
+cleared 1 1
+owner gone 1
+=== end
 === image_subtype_new
 1 1 a 7 4 2
 === end

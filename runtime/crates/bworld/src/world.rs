@@ -596,6 +596,21 @@ impl World {
     }
 
     /// Move `o` into `to` (or out of the world). Updates both contents lists.
+    /// Set the loc of an object that is attached rather than contained (an /image): it leaves any contents list it was in and
+    /// joins none.
+    pub fn attach_loc(&mut self, o: ObjId, to: Option<ObjId>) {
+        if let Some(old) = self.obj(o).loc {
+            if self.obj(old).contents.contains(&o) {
+                self.contents_touched(old);
+                let c = &mut self.obj_mut(old).contents;
+                if let Some(at) = c.iter().rposition(|x| *x == o) {
+                    c.remove(at);
+                }
+            }
+        }
+        self.obj_mut(o).loc = to;
+    }
+
     pub fn relocate(&mut self, o: ObjId, to: Option<ObjId>) {
         let sight = self.sight_relevant(o);
         let from = self.obj(o).loc;

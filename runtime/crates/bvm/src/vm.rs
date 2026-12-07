@@ -1996,7 +1996,10 @@ impl Vm {
                     let item = pop!();
                     let container = pop!();
                     match &container {
-                        Value::List(l) => host.lists().get(*l).map(|l| l.position(&item).is_some()).unwrap_or(false),
+                        Value::List(l) => {
+                            host.lists().get(*l).map(|l| l.position(&item).is_some()).unwrap_or(false)
+                                || (matches!(item, Value::Obj(_)) && host.in_without_element(&container, &item))
+                        }
                         Value::Null => false,
                         // `x in 5`, `x in "abc"`: false, no error (ntnet relay's `src in L ? 1 : 0` parses as `src in (L ? 1 : 0)`;
                         // host corpus `in_non_list`).
@@ -2007,7 +2010,7 @@ impl Vm {
                         },
                         other => {
                             let items = host.contents(other).map_err(Trap::Runtime)?;
-                            items.iter().any(|i| i.dm_eq(&item))
+                            items.iter().any(|i| i.dm_eq(&item)) || (matches!(item, Value::Obj(_)) && host.in_without_element(other, &item))
                         }
                     }
                 };

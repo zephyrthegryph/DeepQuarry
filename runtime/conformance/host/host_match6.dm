@@ -887,3 +887,22 @@ var/global/match6_gv_beta = "b"
         world.log << "value [isnull(v) ? "null" : v]"
     catch(var/exception/e)
         world.log << "error [e.name]"
+
+// An image's loc is the atom it is attached to: the image is not in that atom's contents (image_anchor does `I.loc = A`).
+/proc/snip_image_loc_not_contents()
+    var/turf/T = locate(2, 2, 1)
+    var/n0 = length(T.contents)
+    var/image/I = image('conf_icon.dmi', T, "a")
+    var/image/J = image('conf_icon.dmi', "a")
+    J.loc = T
+    var/obj/O = new(T)
+    var/image/K = image('conf_icon.dmi', O)
+    world.log << "[I.loc == T] [J.loc == T] [K.loc == O] [(I in T.contents)] [(J in T.contents)] [(K in O.contents)] [length(T.contents) - n0] [length(O.contents)]"
+    var/n = 0
+    for(var/x in T)
+        n++
+    world.log << "iter [n - n0]"
+    J.loc = null
+    world.log << "cleared [isnull(J.loc)] [length(T.contents) - n0]"
+    del(O)
+    world.log << "owner gone [isnull(K.loc)]"
