@@ -1,140 +1,140 @@
-/atom/proc/mutable_alpha()
+/atom/proc/dq_mutable_alpha()
     src.alpha = null
 
-/atom/proc/mutable_appearance_flags()
+/atom/proc/dq_mutable_appearance_flags()
     src.appearance_flags = null
 
-/atom/proc/mutable_blend_mode()
+/atom/proc/dq_mutable_blend_mode()
     src.blend_mode = null
 
-/atom/proc/mutable_color()
+/atom/proc/dq_mutable_color()
     src.color = null
 
-/atom/proc/mutable_density()
+/atom/proc/dq_mutable_density()
     src.density = null
 
-/atom/proc/mutable_desc()
+/atom/proc/dq_mutable_desc()
     src.desc = null
 
-/atom/proc/mutable_dir()
+/atom/proc/dq_mutable_dir()
     src.dir = null
 
-/atom/proc/mutable_gender()
+/atom/proc/dq_mutable_gender()
     src.gender = null
 
-/atom/proc/mutable_icon()
+/atom/proc/dq_mutable_icon()
     src.icon = null
 
-/atom/proc/mutable_icon_state()
+/atom/proc/dq_mutable_icon_state()
     src.icon_state = null
 
-/atom/proc/mutable_infra_luminosity()
+/atom/proc/dq_mutable_infra_luminosity()
     src.infra_luminosity = null
 
-/atom/proc/mutable_invisibility()
+/atom/proc/dq_mutable_invisibility()
     src.invisibility = null
 
-/atom/proc/mutable_layer()
+/atom/proc/dq_mutable_layer()
     src.layer = null
 
-/atom/proc/mutable_luminosity()
+/atom/proc/dq_mutable_luminosity()
     src.luminosity = null
 
-/atom/proc/mutable_maptext_height()
+/atom/proc/dq_mutable_maptext_height()
     src.maptext_height = null
 
-/atom/proc/mutable_maptext_width()
+/atom/proc/dq_mutable_maptext_width()
     src.maptext_width = null
 
-/atom/proc/mutable_maptext_x()
+/atom/proc/dq_mutable_maptext_x()
     src.maptext_x = null
 
-/atom/proc/mutable_maptext_y()
+/atom/proc/dq_mutable_maptext_y()
     src.maptext_y = null
 
-/atom/proc/mutable_mouse_drag_pointer()
+/atom/proc/dq_mutable_mouse_drag_pointer()
     src.mouse_drag_pointer = null
 
-/atom/proc/mutable_mouse_opacity()
+/atom/proc/dq_mutable_mouse_opacity()
     src.mouse_opacity = null
 
-/atom/proc/mutable_mouse_over_pointer()
+/atom/proc/dq_mutable_mouse_over_pointer()
     src.mouse_over_pointer = null
 
-/atom/proc/mutable_name()
+/atom/proc/dq_mutable_name()
     src.name = null
 
-/atom/proc/mutable_opacity()
+/atom/proc/dq_mutable_opacity()
     src.opacity = null
 
-/atom/proc/mutable_pixel_x()
+/atom/proc/dq_mutable_pixel_x()
     src.pixel_x = null
 
-/atom/proc/mutable_pixel_y()
+/atom/proc/dq_mutable_pixel_y()
     src.pixel_y = null
 
-/atom/proc/mutable_pixel_z()
+/atom/proc/dq_mutable_pixel_z()
     src.pixel_z = null
 
-/atom/proc/mutable_plane()
+/atom/proc/dq_mutable_plane()
     src.plane = null
 
-/atom/proc/mutable_render_target()
+/atom/proc/dq_mutable_render_target()
     src.render_target = null
 
-/atom/proc/mutable_suffix()
+/atom/proc/dq_mutable_suffix()
     src.suffix = null
 
-/atom/proc/mutable_transform()
+/atom/proc/dq_mutable_transform()
     src.transform = null
 
-/atom/movable/proc/mutable_animate_movement()
+/atom/movable/proc/dq_mutable_animate_movement()
     src.animate_movement = null
 
-/atom/movable/proc/mutable_bound_height()
+/atom/movable/proc/dq_mutable_bound_height()
     src.bound_height = null
 
-/atom/movable/proc/mutable_bound_width()
+/atom/movable/proc/dq_mutable_bound_width()
     src.bound_width = null
 
-/atom/movable/proc/mutable_glide_size()
+/atom/movable/proc/dq_mutable_glide_size()
     src.glide_size = null
 
-/atom/movable/proc/mutable_screen_loc()
+/atom/movable/proc/dq_mutable_screen_loc()
     src.screen_loc = null
 
-/atom/movable/proc/mutable_vis_flags()
+/atom/movable/proc/dq_mutable_vis_flags()
     src.vis_flags = null
 
-/image/proc/mutable_appearance_flags()
+/image/proc/dq_mutable_appearance_flags()
     src.appearance_flags = null
 
-/image/proc/mutable_maptext_height()
+/image/proc/dq_mutable_maptext_height()
     src.maptext_height = null
 
-/image/proc/mutable_maptext_width()
+/image/proc/dq_mutable_maptext_width()
     src.maptext_width = null
 
-/image/proc/mutable_maptext_x()
+/image/proc/dq_mutable_maptext_x()
     src.maptext_x = null
 
-/image/proc/mutable_maptext_y()
+/image/proc/dq_mutable_maptext_y()
     src.maptext_y = null
 
-/image/proc/mutable_mouse_opacity()
+/image/proc/dq_mutable_mouse_opacity()
     src.mouse_opacity = null
 
-/image/proc/mutable_plane()
+/image/proc/dq_mutable_plane()
     src.plane = null
 
-/mob/proc/mutable_see_in_dark()
+/mob/proc/dq_mutable_see_in_dark()
     src.see_in_dark = null
 
-/mob/proc/mutable_see_invisible()
+/mob/proc/dq_mutable_see_invisible()
     src.see_invisible = null
 
-/mob/proc/mutable_sight()
+/mob/proc/dq_mutable_sight()
     src.sight = null
 
-/turf/proc/mutable_vis_flags()
+/turf/proc/dq_mutable_vis_flags()
     src.vis_flags = null
