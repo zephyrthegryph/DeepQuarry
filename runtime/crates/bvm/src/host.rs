@@ -45,6 +45,12 @@ pub trait Host {
         false
     }
 
+    /// `obj[key]` read on a built-in object with no `operator[]` (a savefile: `S["key"]` reads the entry). `None`: not indexable.
+    fn index_object(&mut self, obj: &Value, key: &Value) -> Option<HostResult<Value>> {
+        let _ = (obj, key);
+        None
+    }
+
     /// `isicon(v)`: an icon file (a resource of an image kind), an icon value or an `/icon` object.
     fn is_icon(&mut self, v: &Value) -> bool {
         let _ = v;

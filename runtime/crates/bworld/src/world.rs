@@ -122,6 +122,8 @@ pub struct World {
     pub(crate) dyn_res: Vec<(Vec<u8>, Arc<Vec<u8>>)>,
     /// `dyn_res` by a hash of (name, bytes): the entries that may equal a new one.
     pub(crate) dyn_res_index: std::collections::HashMap<u64, Vec<usize>>,
+    /// Appearance snapshots by their look (`x.appearance` of equal looks is one value: host corpus `appearance_interned`).
+    pub(crate) appearances: std::collections::HashMap<String, ObjId>,
 }
 
 /// Types that classify objects (`ismob`, `isturf`, ...).
@@ -210,6 +212,7 @@ impl World {
             rsc_path: None,
             dyn_res: Vec::new(),
             dyn_res_index: std::collections::HashMap::new(),
+            appearances: std::collections::HashMap::new(),
             sight: Default::default(),
             rsc: None,
             image,

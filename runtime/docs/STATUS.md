@@ -538,3 +538,27 @@ Pre-test runtime errors per run (focus11): s1 8 (6 caught), s2 2 (2), s3 4 (2; E
 reached), s4 **0** (whole run 0). s4: Static entries 5.63 s, Atoms 30.32 s, init complete 49.95 s, suite start 57.22 s (a test-match compile
 ran beside it). 10 of 11 pass; after_owner_correct_forms_fire fails on a STALE draw of an organ's filter (the cached draw and a fresh one
 differ), a host difference left for step 3.
+
+**Step 3, test match.** `runtime/tools/test_match.sh <list> [--golden X.json] [--out dir]` runs a list of unit tests once under
+DreamDaemon (`tools/focused_test.sh --force`, or an existing record) and once under bworld (one capped world from an image of the same
+test `.dmb`) and reports each test as matched, differing or not run. Three rounds of 40 (`data/lane5/round_{a,b,c}.txt`; round c's two
+abstract parents were replaced by concrete children). All 40 passed on DreamDaemon in each round.
+
+| Round | First run (matched / differing / not run) | After the fixes |
+|---|---|---|
+| a: procs, lists, text, json, regex, savefiles | 35 / 5 / 0 | 40 / 0 / 0 |
+| b: clock, timers, requests, ops, tracked, stats | 38 / 2 / 0 | 40 / 0 / 0 |
+| c: movement, atmos, body, looks, loot, construction | 33 / 5 / 2 | 40 / 0 / 0 |
+
+Causes fixed, each pinned by a host-corpus snippet (`host_boot5.dm`):
+- `step()`, `step_to()`, `step_towards()`, `step_away()` call the mover's `Move()` (gibs streaks; `step_to` takes the direct step only).
+- `~=` compares associated values; `&`, `|`, `^` and their `=` forms keep each item's association (sortAssoc, the transcore records);
+  `L.Copy(0, n)` starts at 1.
+- `ref()` of a text; `S["key"]` read as a value (RemoveBan); `generator()` makes a /generator (its `Rand()` is not built).
+- `x.appearance` is an interned snapshot and `x.appearance = y` copies the look: `iconstate2appearance()` gave null, so every text-state
+  overlay (a cabinet's door, a beehive's frames) was dropped; it also fixed the photo copy and the organs' STALE draw (`after_owner_*`).
+- `image(template)` copies an image's or atom's look; a text first argument is an icon_state; argument lists carry positions by number;
+  `/image/New(...)` through `..()` applies its arguments (motion echoes); `icon_states(image)` is "bad icon".
+- A filter's icon and `fcopy_rsc(icon)` are one unnamed cache resource per distinct image; `matrix(M)` copies.
+- Raising `world.maxx`/`maxy` grows the grid: `world_size_grow_for_templates()` makes the test world 256x256 at `world/New`, as on
+  DreamDaemon. Boot now makes 196,608 turfs instead of 30,000 (step 4 measures it).

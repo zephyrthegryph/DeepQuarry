@@ -360,3 +360,90 @@
     var/turf/T = locate(2, 3, 1)
     var/image/boot5_echo/E = new /image/boot5_echo('conf_icon.dmi', T, "a", 7, EAST)
     world.log << "[E.loc == T] [E.icon == 'conf_icon.dmi'] [E.icon_state] [E.layer] [E.dir] [E.loc ? E.loc.x : 0]"
+
+// S["key"] read as a value (RemoveBan: `key == banlist["key"]`), with S.cd set.
+/proc/snip_savefile_index_value()
+    var/savefile/S = new
+    S["k"] << 5
+    S["d/x"] << "y"
+    S.cd = "/d"
+    world.log << "[S["x"]] [isnull(S["missing"])] [S["/k"]]"
+
+// generator() makes a /generator (particle types set them as var defaults).
+/proc/snip_generator_make()
+    var/generator/G = generator("num", 1, 5)
+    world.log << "[istype(G, /generator)] [isnull(G)]"
+
+// An overlay added as a state name reads back, through a mutable_appearance, as that state of the atom's icon (structure_overlays()).
+/proc/snip_overlay_text_state()
+    var/obj/boot5_template/O = new
+    O.overlays += "a"
+    O.overlays += image('conf_icon.dmi', "b")
+    var/list/out = list()
+    for(var/o in O.overlays)
+        var/mutable_appearance/MA = new(o)
+        out += "[MA.icon_state]:[MA.icon == 'conf_icon.dmi']:[MA.layer]"
+    world.log << jointext(out, " ")
+    var/mutable_appearance/T = new("a")
+    world.log << "[T.icon_state] [isnull(T.icon)]"
+
+// A text first argument: image("a") and new /image("a"); a .dmi path text.
+/proc/snip_image_text_first()
+    var/image/I = image("a")
+    var/image/J = new /image("a", null, "b")
+    var/image/K = image("conf_icon.dmi", "b")
+    world.log << "[isnull(I.icon)] [I.icon_state] [isnull(J.icon)] [J.icon_state] [isnull(K.icon)] [K.icon_state] [K.icon == 'conf_icon.dmi']"
+
+// sortAssoc's pieces: Copy(0, m), L & L[i] keeps the association, result += that list.
+/proc/snip_list_and_assoc()
+    var/list/L = list("b" = 1, "a" = 2, "c" = 3)
+    var/list/C = L.Copy(0, 2)
+    world.log << "[length(C)] [C[1]] [C["b"]]"
+    var/list/I = L & L[2]
+    world.log << "[length(I)] [I[1]] [I["a"]]"
+    var/list/R = list()
+    R += L & L[3]
+    R += L & L[1]
+    world.log << "[length(R)] [R[1]]=[R["c"]] [R[2]]=[R["b"]]"
+    var/list/M = L.Copy(1.5)
+    world.log << "[length(M)]"
+
+// | and ^ of associative lists: which associations the result keeps.
+/proc/snip_list_or_xor_assoc()
+    var/list/A = list("a" = 1, "b" = 2)
+    var/list/B = list("b" = 3, "c" = 4)
+    var/list/O = A | B
+    var/list/X = A ^ B
+    world.log << "[length(O)] [O["a"]] [O["b"]] [O["c"]] | [length(X)] [X["a"]] [X["c"]]"
+
+// x.appearance reads a snapshot (iconstate2appearance reuses one static image); writing it copies the look.
+/proc/snip_appearance_snapshot()
+    var/image/I = new
+    I.icon = 'conf_icon.dmi'
+    I.icon_state = "a"
+    I.layer = 4
+    var/A = I.appearance
+    I.icon_state = "b"
+    var/mutable_appearance/MA = new(A)
+    world.log << "[isnull(A)] [A == I] [MA.icon_state] [MA.layer] [MA.icon == 'conf_icon.dmi']"
+    var/obj/O = new
+    O.appearance = A
+    world.log << "[O.icon_state] [O.layer] [O.icon == 'conf_icon.dmi']"
+    O.overlays += A
+    O.overlays += I.appearance
+    var/list/out = list()
+    for(var/o in O.overlays)
+        var/mutable_appearance/M = new(o)
+        out += M.icon_state
+    world.log << jointext(out, ",")
+
+// Appearances are shared: two reads of the same look are one value (portrait_request keys by ref(A.appearance)).
+/proc/snip_appearance_interned()
+    var/obj/boot5_template/O = new
+    var/obj/boot5_template/P = new
+    var/a = O.appearance
+    world.log << "[a == O.appearance] [ref(a) == ref(O.appearance)] [O.appearance == P.appearance]"
+    P.icon_state = "a"
+    world.log << "[O.appearance == P.appearance]"
+    P.icon_state = "b"
+    world.log << "[O.appearance == P.appearance] [ref(a) == ref(P.appearance)]"

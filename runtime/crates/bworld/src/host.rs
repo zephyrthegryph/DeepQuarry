@@ -19,6 +19,12 @@ pub const SOUTH: i32 = 2;
 pub const EAST: i32 = 4;
 pub const WEST: i32 = 8;
 
+/// The vars an appearance carries that `image(template)`, `x.appearance` and `x.appearance = y` copy (the lists are copied apart).
+const APPEARANCE_VARS: [&[u8]; 20] = [
+    b"icon", b"icon_state", b"dir", b"layer", b"plane", b"pixel_x", b"pixel_y", b"pixel_w", b"pixel_z", b"color", b"alpha", b"transform",
+    b"blend_mode", b"appearance_flags", b"invisibility", b"mouse_opacity", b"name", b"maptext", b"render_source", b"render_target",
+];
+
 fn dir_delta(d: i32) -> (i32, i32) {
     let dx = if d & EAST != 0 { 1 } else if d & WEST != 0 { -1 } else { 0 };
     let dy = if d & NORTH != 0 { 1 } else if d & SOUTH != 0 { -1 } else { 0 };
@@ -241,6 +247,17 @@ impl World {
             return Value::List(l);
         }
         let atom_like = ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(t, i)));
+        // `x.appearance` is a snapshot: a new image holding the look as it is now (host corpus `appearance_snapshot`;
+        // iconstate2appearance() reuses one static image for every text overlay).
+        if atom_like && name.text == b"appearance" {
+            return match self.appearance_snapshot(o) {
+                Ok(v) => v,
+                Err(e) => {
+                    self.gap(format!("appearance read: {e}"));
+                    Value::Null
+                }
+            };
+        }
         // `transform` reads as an identity matrix until set (host corpus `census_atom_transform_default`), the atom's own.
         if atom_like && name.text == b"transform" {
             if let Ok(m) = self.matrix_new([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]) {
@@ -387,6 +404,15 @@ impl Host for World {
         }
         if o.deleted {
             return Err(format!("write of {} on a deleted object", String::from_utf8_lossy(name.text)));
+        }
+        // `x.appearance = y` copies y's look onto x (host corpus `appearance_snapshot`).
+        if name.text == b"appearance" && self.is_appearance_holder(obj) {
+            if let Value::Obj(from) = value {
+                return self.appearance_copy(from, obj);
+            }
+            if value.is_null() {
+                return Ok(());
+            }
         }
         if let Some(ty) = o.ty {
             if let Some(slot) = self.var_slot(ty, name.id) {
@@ -572,24 +598,8 @@ impl Host for World {
 
     /// `new /image(icon, loc, icon_state, layer, dir)`, positional or named.
     fn new_builtin_args(&mut self, obj: ObjId, pos: &[Value], named: &[(Vec<u8>, Value)]) -> HostResult<()> {
-        const ORDER: [&[u8]; 5] = [b"icon", b"loc", b"icon_state", b"layer", b"dir"];
-        let mut all: Vec<(Vec<u8>, Value)> = Vec::new();
-        for (i, v) in pos.iter().enumerate() {
-            if let Some(n) = ORDER.get(i) {
-                all.push((n.to_vec(), v.clone()));
-            }
-        }
-        all.extend(named.iter().cloned());
-        for (k, v) in all {
-            if k == b"loc" {
-                self.obj_mut(obj).loc = match v {
-                    Value::Obj(l) => Some(l),
-                    _ => None,
-                };
-            } else {
-                self.set_named(obj, &k, v);
-            }
-        }
+        let image_ty = self.types.by_path("/image").ok_or("new /image: the program has no /image type")?;
+        self.image_init(obj, image_ty, pos.to_vec(), named.to_vec());
         Ok(())
     }
 
@@ -813,6 +823,15 @@ impl Host for World {
     /// `isicon()` (host corpus `fcopy_rsc_icon`, `isicon_kinds`): a resource named `.dmi`/`.png`/`.gif`/`.jpg`/`.bmp` (not a
     /// `file()` of one, not a text),
     /// an icon value, or an object whose `icon` var holds one (an `/icon` datum).
+    // `S["key"]` as a value reads the entry, as `S["key"] >> v` does (RemoveBan compares `banlist["key"]`).
+    fn index_object(&mut self, obj: &Value, key: &Value) -> Option<HostResult<Value>> {
+        let Value::Obj(o) = obj else { return None };
+        if !matches!(self.obj(*o).kind, Kind::Savefile(_)) {
+            return None;
+        }
+        Some(self.savefile_index(obj, key).and_then(|node| self.savefile_read(&node)))
+    }
+
     fn is_icon(&mut self, v: &Value) -> bool {
         let named = |p: &[u8]| {
             let p = p.to_ascii_lowercase();
@@ -1235,6 +1254,10 @@ impl Host for World {
                 Some(n) => self.savefile_read(n),
                 None => Err("savefile read without a node".into()),
             },
+            // `generator(type, A, B, rand)`: /generator/New stores this value on the generator (its Rand() reads it). Held as
+            // `list(type, rand, A, B)`; drawing from it (`Rand` of that value) is not implemented. Particle types set generators
+            // as var defaults, so making one is what the game reaches.
+            "GeneratorInitialize" => Ok(Value::List(self.lists.alloc_items(args.to_vec()))),
             "IconNew" => self.icon_new(args),
             // `walk(A, 0)` stops A's walk: nothing walks here, so stopping is done. A walk in a direction raises.
             "Walk" => match args.get(1) {
@@ -1489,10 +1512,20 @@ impl World {
         if matches!(positional.get(1), Some(Value::Str(_))) {
             positional.insert(1, Value::Null);
         }
+        let mut text_icon = None;
         for (i, v) in positional.into_iter().enumerate() {
             if let Some(n) = ORDER.get(i) {
+                // A text as the icon is an icon_state (a .dmi name too); an icon_state argument overrides it (host corpus
+                // `image_text_first`, `overlay_text_state`: `new /mutable_appearance("door")`).
+                if i == 0 && matches!(v, Value::Str(_)) {
+                    text_icon = Some(v);
+                    continue;
+                }
                 named.push((n.to_vec(), v));
             }
+        }
+        if let Some(t) = text_icon {
+            named.insert(0, (b"icon_state".to_vec(), t));
         }
         // An image, an atom or an atom type as the icon is a template: its appearance vars are copied first and the other
         // arguments override them (host corpus `image_template`). Its overlays and underlays are not copied.
@@ -1505,13 +1538,8 @@ impl World {
                 _ => false,
             };
             if template {
-                const COPIED: [&[u8]; 20] = [
-                    b"icon", b"icon_state", b"dir", b"layer", b"plane", b"pixel_x", b"pixel_y", b"pixel_w", b"pixel_z", b"color", b"alpha",
-                    b"transform", b"blend_mode", b"appearance_flags", b"invisibility", b"mouse_opacity", b"name", b"maptext",
-                    b"render_source", b"render_target",
-                ];
                 let mut copied = Vec::new();
-                for n in COPIED {
+                for n in APPEARANCE_VARS {
                     let id = self.names.intern(n);
                     let v = match &t {
                         Value::Obj(o) => rustydream_bvm::Host::get_var(self, *o, Name { id, text: n }).unwrap_or(Value::Null),
@@ -1538,6 +1566,90 @@ impl World {
                 self.set_named(obj, &k, v);
             }
         }
+    }
+
+    fn is_appearance_holder(&self, o: ObjId) -> bool {
+        let ty = self.obj(o).ty;
+        ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(t, i)))
+    }
+
+    /// An /image holding `o`'s look now (the appearance vars and copies of its overlays and underlays), one per distinct look:
+    /// equal looks read as the same value, as DreamDaemon's shared appearances do.
+    fn appearance_snapshot(&mut self, o: ObjId) -> HostResult<Value> {
+        let key = self.appearance_key(o)?;
+        if let Some(&snap) = self.appearances.get(&key) {
+            if !self.obj(snap).deleted {
+                return Ok(Value::Obj(snap));
+            }
+        }
+        let image_ty = self.types.by_path("/image").ok_or("the program has no /image type")?;
+        let snap = self.create_object(image_ty);
+        self.appearance_copy(o, snap)?;
+        self.appearances.insert(key, snap);
+        Ok(Value::Obj(snap))
+    }
+
+    /// `o`'s look as text: the appearance vars (a matrix by its numbers) and its overlay and underlay items.
+    fn appearance_key(&mut self, o: ObjId) -> HostResult<String> {
+        use std::fmt::Write;
+        let mut key = String::new();
+        for n in APPEARANCE_VARS {
+            let id = self.names.intern(n);
+            let v = rustydream_bvm::Host::get_var(self, o, Name { id, text: n })?;
+            match &v {
+                Value::Obj(m) if self.is_matrix(&v) => {
+                    let m = self.matrix_read(*m)?;
+                    let _ = write!(key, "{m:?}|");
+                }
+                other => {
+                    let _ = write!(key, "{other:?}|");
+                }
+            }
+        }
+        for n in [&b"overlays"[..], b"underlays"] {
+            let id = self.names.intern(n);
+            if let Value::List(l) = rustydream_bvm::Host::get_var(self, o, Name { id, text: n })? {
+                if let Some(list) = self.lists.get(l) {
+                    let _ = write!(key, "{:?}|", list.items);
+                }
+            }
+        }
+        Ok(key)
+    }
+
+    /// Copy the appearance vars and the overlay and underlay lists of `from` onto `to` (an atom's vars through `set_var`).
+    fn appearance_copy(&mut self, from: ObjId, to: ObjId) -> HostResult<()> {
+        if !self.is_appearance_holder(from) {
+            return Err("appearance: the value is not an appearance".into());
+        }
+        for n in APPEARANCE_VARS {
+            let id = self.names.intern(n);
+            let v = rustydream_bvm::Host::get_var(self, from, Name { id, text: n })?;
+            let v = match (n, &v) {
+                // A matrix is a datum: the copy gets its own.
+                (b"transform", Value::Obj(m)) if self.is_matrix(&v) => {
+                    let m = self.matrix_read(*m)?;
+                    self.matrix_new(m)?
+                }
+                _ => v,
+            };
+            rustydream_bvm::Host::set_var(self, to, Name { id, text: n }, v)?;
+        }
+        for n in [&b"overlays"[..], b"underlays"] {
+            let id = self.names.intern(n);
+            let src = rustydream_bvm::Host::get_var(self, from, Name { id, text: n })?;
+            let items = match src {
+                Value::List(l) => self.lists.get(l).cloned().unwrap_or_default(),
+                _ => DmList::default(),
+            };
+            let dst = rustydream_bvm::Host::get_var(self, to, Name { id, text: n })?;
+            if let Value::List(d) = dst {
+                if let Some(list) = self.lists.get_mut(d) {
+                    *list = items;
+                }
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn register_tag(&mut self, o: ObjId, v: &Value) {
