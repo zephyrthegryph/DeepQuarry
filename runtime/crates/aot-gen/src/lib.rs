@@ -365,23 +365,32 @@ fn emit_insn(out: &mut String, v: &mut Virt, pc: usize, g0: usize, insn: &Insn, 
     }
     v.flush(out, pc);
     let _ = writeln!(out, "                // {pc}: opcode {:#x} {:?}", insn.opcode, f);
+    if !inline(f) && kind_of(f) != Kind::Return {
+        // One out-of-line call does the loop's work around the interpreter's own step (`aot::exec_at`: the reclaim check, the
+        // pc, the step, the flow): a few bytes of code an instruction, so a body stays small enough to stay in the cache.
+        let kind = match kind_of(f) {
+            Kind::Straight => 0,
+            Kind::Leave => 1,
+            _ => 2,
+        };
+        if kind == 0 {
+            let _ = writeln!(out, "                if let aot::Next::Leave(x) = aot::exec_at(vm, host, fib, code, fast, {pc}, at, left, depth, 0) {{ return Err(x); }}");
+        } else {
+            let _ = writeln!(
+                out,
+                "                match aot::exec_at(vm, host, fib, code, fast, {pc}, at, left, depth, {kind}) {{ aot::Next::Fall => {{}} aot::Next::Goto => {{ let p = aot::pc(fib); if p == {g0} {{ entry = {g0}; continue 'top; }} if p != {next} {{ return Ok(p); }} }} aot::Next::Leave(x) => return Err(x) }}",
+                next = pc + 1
+            );
+        }
+        return true;
+    }
     let _ = writeln!(out, "                if aot::due(vm, host, fib) {{ return Err(Flow::Out(Ok(Step::Next))); }}");
     let _ = writeln!(out, "                *at = {pc}; aot::set_pc(fib, {});", pc + 1);
     if !inline(f) {
-        // One call to the interpreter's own step (not inlined): the arm still saves the dispatch and the loop around it.
+        // A return: the interpreter's own step, and the frame is left.
         let _ = writeln!(out, "                let fl = aot::step_one(vm, host, fib, &code[{pc}], fast[{pc}]);");
-        match kind_of(f) {
-            Kind::Straight => {
-                let _ = writeln!(out, "                if let f @ Flow::Out(_) = fl {{ return Err(f); }}");
-            }
-            Kind::Leave => after(out, false, pc, g0),
-            Kind::Jump => after(out, true, pc, g0),
-            Kind::Return => {
-                let _ = writeln!(out, "                return Err(fl);");
-                return false;
-            }
-        }
-        return true;
+        let _ = writeln!(out, "                return Err(fl);");
+        return false;
     }
     match *f {
         Fast::Nop => {}

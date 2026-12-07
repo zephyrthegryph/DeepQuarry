@@ -1248,3 +1248,89 @@ protocol crate's own encoder) and `cargo test --profile lane -p rustydream-serve
 
 Next: step 2 (a `/client` object in bworld, `client/New` and `Login` from a connect event, the login barrier inside the bootstrap).
 Interactive connections complete the protocol handshake today but are counted as `note: network event not handled yet`.
+
+## 2026-12-07 Generated native bodies (AOT) (feat/runtime-aot-1, design `_briefs/runtime_aot_design.md`)
+
+How it works, the flags and the tools: `runtime/docs/aot.md`. Crates `aot-gen` (the generator, the may-sleep analysis) and
+`game-aot` (the generated bodies, build output); the run-loop hook in `bvm/src/vm.rs`; `bvm/src/aot.rs`; bworld feature `aot`
+(off by default: a server built without it, or with an empty `game-aot/src/gen`, interprets every proc).
+
+**Built.** Steps 1-3 of the design and the step-4/5 measurements: every proc is eligible (an instruction with no inline code
+runs the interpreter's own `step` through one out-of-line call, `aot::exec_at`); inline number paths, jumps, `Test`/`Jz`,
+locals, arguments, `Line`; number runs in `f32` locals by speculation with a checked fall-back (`aot::deopt`); in-block
+fall-through and loop heads; selection from a profiled boot (`tools/aot_select.py`); the may-sleep analysis; the bisect
+tool; the boot report's `aot:` lines (frames entered, failed number checks and fallback instructions by proc).
+
+**May-sleep** (`aot-gen --sleep`) on the test image: 132 468 procs, 30 308 cannot sleep, 102 160 may (81 a sleeping opcode,
+519 `call()()` or a proc by a run-time name, 101 560 through a callee).
+
+**Proofs.**
+1. Corpora (`tools/aot_corpus_proof.sh`, every proc of each corpus generated, 1 402 bodies): host corpus 586 snippets and
+   sight corpus 326 identical off and on, the interpreter corpus 2 491 lines identical with 1 127 procs generated. Passed on
+   both emissions (before and after `exec_at`).
+2. State digest, game boot, top 300 procs of the boot profile (310 procs installed), off and on, persistence files pinned
+   (`digest_pair.sh` now restores `data/persistent` before each side): the end-of-init digest (1 225 071 lines) is equal except
+   the clock readings, on both emissions. Without the pin, one dirt decal's `age` differed (the persistence file every boot
+   rewrites); with a commit between the sides, the boot key (git revision) and the shared caches it guards differed. Ticks
+   15/30/45 were hashed, not dumped (they differ by the same clock readings; not checked line by line).
+3. Census, the first 600 normal-tier tests, top-300 build, off and on: 584 pass / 16 fail on both sides. Two tests swapped
+   status (`preview_async_matches_getflaticon`, `shapeshift_panel_lists_granted_commands`), both failing on a missing
+   `tmp/human_bakes/*.dmi` because the off and on worlds ran at the same time in one checkout and share that folder; the other
+   message differences are the results-file form against the log form (a world cut at its cap).
+
+**Micro-benchmark** (`bench_micro.py`, ns per iteration, medians of 3; interpreted and generated are the same corpus
+`hostconf` with `BWORLD_AOT=0`/`1`, alternated; DreamDaemon 516 from its 3 runs; a loaded machine):
+
+| statement | DreamDaemon | interpreted | generated | generated / interpreted |
+|---|---:|---:|---:|---:|
+| `empty_loop` | 125.9 | 74.2 | 34.4 | 0.46 |
+| `empty_loop_in_to` | 34.0 | 18.0 | 26.2 | 1.46 |
+| `x=5` | 188.5 | 109.0 | 37.9 | 0.35 |
+| `x=y` | 217.1 | 101.6 | 39.5 | 0.39 |
+| `x=y+i` | 376.8 | 133.8 | 37.5 | 0.28 |
+| `x=D.a` | 355.1 | 144.2 | 94.5 | 0.66 |
+| `D.b=i` | 285.3 | 155.8 | 111.3 | 0.71 |
+| `call_0_args` | 458.9 | 380.8 | 462.4 | 1.21 |
+| `call_3_args` | 600.4 | 403.2 | 487.4 | 1.21 |
+| `D.m0()` | 465.7 | 370.6 | 475.2 | 1.28 |
+| `for_in_list_per_item` | 121.4 | 123.0 | 102.7 | 0.83 |
+| `x=L.3` | 282.0 | 139.7 | 114.1 | 0.82 |
+| `L.3=i` | 268.7 | 178.5 | 147.2 | 0.82 |
+| `L+=i` | 400.7 | 285.4 | 315.1 | 1.10 |
+| `s=a+b` | 425.5 | 418.2 | 464.1 | 1.11 |
+| `s=format` | 914.3 | 386.9 | 400.3 | 1.03 |
+| `istype` | 252.0 | 150.9 | 141.8 | 0.94 |
+| `new_datum_drop` | 323.7 | 771.1 | 477.3 | 0.62 |
+| `new_datum_del` | 593.2 | 1001.8 | 854.0 | 0.85 |
+
+Numbers, locals, loops and field reads move most (`x=y+i` 134 to 38 ns). **Calls are slower generated** (`call_0_args` 381 to
+462, `D.m0()` 371 to 475): the frame switch back into a body after each call costs more than the interpreter's own; this is
+the first lead for the boot result below.
+
+**Boot: generated bodies make the game boot slower.** Paired boots (`pair_boot.sh`, `PAIR_ENV_A=BWORLD_AOT=0`, the same binary,
+focus11, interpreter CPU seconds): top 300, first emission, 3 pairs: Atoms 33.3 off / 58.0 on, init complete 60.3 / 93.0;
+top 300 with `exec_at` (generated code 23.5 to 13.7 MB), 2 pairs: Atoms 34.4 / 55.5, init 61.1 / 89.8. Each quarter of procs
+21-300 on its own costs nothing measurable (Atoms 35-38 s against 34-38 s off), and halves cost +4 to +8 s: the cost appears
+only with most bodies on together, so it is not one proc's miscompile or deopt storm (the counters: 34.3 M frames entered,
+1.33 M failed number checks, 5.05 M fallback instructions in a whole boot). Not found yet; the leads are the generated code's
+cache footprint (it grows with the set; the micro-benchmark's bodies are small and hot), the per-entry cost of re-entering a
+body after every call, and stack-frame size of the out-of-line helpers. Until that is found, no server should be built with
+the feature for speed.
+
+**Build.** Lane profile, one `game-aot` crate: 20 procs (6 226 instructions) 147 s, `explore.exe` 28.5 to 31.6 MB; 300 procs
+(49 306 instructions) 296 s, 51.9 MB (first emission), 42.1 MB with `exec_at`; corpora 398 s / 60.6 MB, 207 s / 41.1 MB with
+`exec_at`. The 95 % share (632 procs, 89 623 instructions) was not built (past the 10-minute cap in one crate; aot.md says
+how to shard).
+
+**Where the design did not fit the code.** Bodies are installed by their own shape-hash table (`Vm::install_aot`), not as a
+`Kind::Frame` of the replacement table: a replacement there is a frameless call, while a body runs on the interpreter's frame,
+and one shape serves every proc with the same code. Operands that are image ids are read from the decoded form at run time
+(one body per shape), so field reads use the interpreter's field cache, not a static cell per site. Number inference is
+speculation checked at each use, not a proven dataflow. There is no `--procs profile:` form: `aot_select.py` writes a list.
+Step 6 (direct calls) was not started: the boot result above has to be understood first.
+
+**Original RustyDream crates** (`E:/projects/RustyDream/crates/aot-rust`, `aot-runtime`, `aot-bevy-ecs`): read, nothing
+taken. They generate whole programs from OpenDream MIR (`rustydream_ir`) onto a Bevy ECS world with their own `DmValue`/
+`DmList` and natives: a second implementation of every operation's semantics, over a different IR, needing `bevy_ecs` (a new
+dependency). The one idea that fits is their sharding of generated code into many crates (`plan_code_units`), the way past
+the build cap above.

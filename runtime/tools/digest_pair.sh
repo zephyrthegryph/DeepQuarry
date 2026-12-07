@@ -20,6 +20,11 @@ one() { # side replace-selection
   rm -rf "$out/$side"; mkdir -p "$out/$side"
   # Each side starts from no log files: a second boot that finds the first one's logs counts its writes differently.
   rm -rf data/logs/digest-pair
+  # Each side starts from the same persistence files (data/persistent: filth, paintings, ...): every boot rewrites them at
+  # shutdown, so a side that loads what the previous boot (or any other world of this checkout) saved differs from it (a dirt
+  # decal's `age` is the saved age + 1). The first side of an out dir keeps a copy; every side starts from that copy.
+  if [ -d data/persistent ] && [ ! -d "$out/persistent.start" ]; then cp -r data/persistent "$out/persistent.start"; fi
+  if [ -d "$out/persistent.start" ]; then rm -rf data/persistent; cp -r "$out/persistent.start" data/persistent; fi
   local t0; t0=$(date +%s)
   env "${PAIR_VAR:-BWORLD_REPLACE}=$sel" BWORLD_STATE_DIGEST="$out/$side" BWORLD_STATE_DIGEST_TICKS="$ticks" BWORLD_TIMEOUT=560 \
     BWORLD_STATE_DIGEST_DUMP="${DUMP:-}" BWORLD_PARAMS="${params:+$params&}log-directory=digest-pair" BWORLD_MAX_TICK="${BWORLD_MAX_TICK:-}" \

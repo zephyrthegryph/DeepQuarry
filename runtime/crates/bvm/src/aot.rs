@@ -60,6 +60,10 @@ pub(crate) struct AotState {
     table: Option<Box<dyn Any>>,
     /// Frames the run loop ran through a generated body (counted per entry into a body).
     pub entered: u64,
+    /// Number-run checks that failed (`deopt`) and instructions a body ran through `fallback` (a pc with no arm, or after a
+    /// deopt), by proc index: what a body hands back to the interpreter (the boot report prints the top rows).
+    pub deopts: std::collections::HashMap<u32, u64>,
+    pub fallbacks: std::collections::HashMap<u32, u64>,
 }
 
 /// What [`Vm::install_aot`] did.
@@ -185,6 +189,19 @@ impl Vm {
         self.aot.entered
     }
 
+    /// Failed number-run checks and fallback instructions so far, by proc, heaviest first: `(proc, deopts, fallbacks)`.
+    pub fn aot_handbacks(&self) -> Vec<(ProcId, u64, u64)> {
+        let mut procs: Vec<u32> = self.aot.deopts.keys().chain(self.aot.fallbacks.keys()).copied().collect();
+        procs.sort_unstable();
+        procs.dedup();
+        let mut out: Vec<(ProcId, u64, u64)> = procs
+            .into_iter()
+            .map(|p| (ProcId(p), self.aot.deopts.get(&p).copied().unwrap_or(0), self.aot.fallbacks.get(&p).copied().unwrap_or(0)))
+            .collect();
+        out.sort_by_key(|r| std::cmp::Reverse(r.1 + r.2));
+        out
+    }
+
     /// The decoded form of `proc` (what the generator emits from; the same decoder the interpreter runs).
     pub fn aot_decoded(&mut self, proc: ProcId) -> Arc<[Fast]> {
         self.fast_code(proc)
@@ -286,11 +303,35 @@ pub fn step_one<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, insn: &Insn
     vm.step(host, fib, insn, fast)
 }
 
+/// One instruction the body has no inline code for, with the loop's work around it: the reclaim check, `at` and the pc, the
+/// interpreter's own step, then the flow as `kind` reads it (0: an op that stays in the frame or leaves it, never jumps; 1: may
+/// call; 2: may jump). Out of line, so each such instruction costs the body one call's worth of code.
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+pub fn exec_at<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, code: &[Insn], fast: &[Fast], pc: usize, at: &mut usize, left: &mut u64, depth: usize, kind: u8) -> Next {
+    if due(vm, host, fib) {
+        return Next::Leave(Flow::Out(Ok(Step::Next)));
+    }
+    *at = pc;
+    set_pc(fib, pc + 1);
+    let fl = vm.step(host, fib, &code[pc], fast[pc]);
+    match kind {
+        0 => match fl {
+            Flow::Out(_) => Next::Leave(fl),
+            _ => Next::Fall,
+        },
+        1 => after(vm, fib, left, depth, fl, false),
+        _ => after(vm, fib, left, depth, fl, true),
+    }
+}
+
 /// The body's fallback arm: interpret the instruction at `pc` exactly as the loop would (the end of the code returns).
 #[inline(never)]
 #[allow(clippy::too_many_arguments)]
 pub fn fallback<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, code: &[Insn], fast: &[Fast], pc: usize, at: &mut usize, left: &mut u64, depth: usize) -> Next {
     *at = pc;
+    let proc = Vm::frame(fib).proc.0;
+    *vm.aot.fallbacks.entry(proc).or_insert(0) += 1;
     let (Some(insn), Some(f)) = (code.get(pc), fast.get(pc)) else {
         return Next::Leave(vm.op_end(host, fib));
     };
@@ -644,6 +685,8 @@ pub fn set_flag_num(fib: &mut Fiber, n: f32) {
 #[allow(clippy::too_many_arguments)]
 pub fn deopt<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, code: &[Insn], fast: &[Fast], pc: usize, at: &mut usize, left: &mut u64, depth: usize) -> Result<usize, Flow> {
     set_pc(fib, pc);
+    let proc = Vm::frame(fib).proc.0;
+    *vm.aot.deopts.entry(proc).or_insert(0) += 1;
     match fallback(vm, host, fib, code, fast, pc, at, left, depth) {
         Next::Leave(x) => Err(x),
         _ => Ok(Vm::frame(fib).pc),
