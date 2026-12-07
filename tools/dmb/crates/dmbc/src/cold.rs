@@ -1122,6 +1122,18 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         .ok_or_else(|| ColdError::Initializer("variable record count overflow".into()))?;
     crate::class_inventory::bind_global_records(&projection, frame_records, &mut inventory)
         .map_err(ColdError::Initializer)?;
+    // Composition's own strings (frames, classes, headers, configuration) are listed as link rows
+    // (incremental_core.md section 11, E1).
+    let engine_classes = crate::class_projection::string_demands::EngineClasses::of(links.engine_bytes)
+        .map_err(ColdError::Initializer)?;
+    let composition_strings = crate::class_projection::string_demands::CompositionStrings {
+        declarations: Some(projection.procedure_declarations.as_ref()),
+        classes: Some((
+            &projection,
+            engine_classes,
+            declarations.type_values.world_name_default(),
+        )),
+    };
     let frozen = crate::symbolic::link_prepared_artifact_tables_on_executor_with_bindings(
         contributions,
         plan.symbols.as_ref(),
@@ -1130,6 +1142,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         initialization,
         executor,
         memo.and_then(|memo| memo.link_bindings.as_deref()),
+        Some(&composition_strings),
     )
     .map_err(ColdError::Linking)?;
     measurement.complete();

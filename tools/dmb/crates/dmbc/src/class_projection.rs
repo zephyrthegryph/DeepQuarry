@@ -20,6 +20,7 @@ mod methods;
 mod variable_records;
 pub(crate) use variable_records::{VariableRecord, VariableRecordRoster};
 mod routing;
+pub(crate) mod string_demands;
 pub use callbacks::materialize_callback_flags;
 use dm_ir::{SemanticValue, SymbolId, SymbolicExpression};
 use dm_link::Key;
