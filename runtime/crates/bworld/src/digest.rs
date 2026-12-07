@@ -83,7 +83,7 @@ impl DigestPlan {
         let text = digest_text(vm, world, &self.serials);
         let hash = rustydream_bvm::replace::fnv(text.as_bytes());
         if self.dump.as_ref().is_none_or(|d| d.contains(&self.taken)) {
-            let safe: String = label.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+            let safe: String = label.chars().take(40).map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
             let file = self.dir.join(format!("{:03}_{safe}.txt", self.taken));
             if let Err(e) = std::fs::write(&file, &text) {
                 eprintln!("[digest] {}: {e}", file.display());

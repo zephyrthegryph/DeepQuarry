@@ -6,8 +6,8 @@
 # Prints per point both hashes, and at the first difference, when both texts are there, the object line and the variables
 # that differ with both values (otherwise the DUMP= to rerun with).
 #   [SIDE=off|on|compare|all] [DUMP=n,m] bash runtime/tools/digest_pair.sh <explore.exe> <image> <out-dir> [ticks=] [params=]
-# The two boots run one after the other (both write the same data/logs files, so side by side they disturb each other's
-# log counters); SIDE= runs one, so each call stays under the 10-minute cap. Each boot runs under its own test-world machine
+# The two boots run one after the other, each with a fresh log directory (data/logs/digest-pair, the `log-directory` param):
+# boots that share log files count their writes differently. SIDE= runs one, so each call stays under the 10-minute cap. Each boot runs under its own test-world machine
 # slot and `timeout 580`. Run from the worktree root.
 set -euo pipefail
 ex="$1"; img="$2"; out="$3"; ticks="${4:-}"; params="${5:-}"
@@ -16,9 +16,11 @@ mkdir -p "$out"
 one() { # side replace-selection
   local side="$1" sel="$2"
   rm -rf "$out/$side"; mkdir -p "$out/$side"
+  # Each side starts from no log files: a second boot that finds the first one's logs counts its writes differently.
+  rm -rf data/logs/digest-pair
   local t0; t0=$(date +%s)
   BWORLD_REPLACE="$sel" BWORLD_STATE_DIGEST="$out/$side" BWORLD_STATE_DIGEST_TICKS="$ticks" BWORLD_TIMEOUT=560 \
-    BWORLD_STATE_DIGEST_DUMP="${DUMP:-}" BWORLD_PARAMS="$params" BWORLD_MAX_TICK="${BWORLD_MAX_TICK:-}" \
+    BWORLD_STATE_DIGEST_DUMP="${DUMP:-}" BWORLD_PARAMS="${params:+$params&}log-directory=digest-pair" BWORLD_MAX_TICK="${BWORLD_MAX_TICK:-}" \
     bash tools/machine_slots.sh run test_world --label "digest $side" -- \
     timeout 580 "$ex" "$img" > "$out/$side.out" 2> "$out/$side.log" || true
   echo $(( $(date +%s) - t0 )) > "$out/$side.wall"
@@ -32,8 +34,14 @@ case "$side_sel" in
 esac
 [ "$side_sel" = off ] || [ "$side_sel" = on ] && exit 0
 python3 - "$out" <<'PY'
-import os, sys
+import os, re, sys, collections
 out = sys.argv[1]
+# Readings of the native wall clocks (rustg_time_milliseconds, rustg_unix_timestamp, the log timestamp text) are outside the
+# deterministic clock: these variables differ between any two boots and are counted apart, not as differences.
+CLOCK_VARS = {('/datum/log_entry', 'timestamp'), ('/datum/log_holder', 'logging_start_timestamp')}
+CLOCK_VAR_NAMES = {'init_time_ms'}
+def digits(v):
+    return re.sub(r'[0-9][0-9.e+-]*', '#', v)
 def index(side):
     p = os.path.join(out, side, 'index.txt')
     if not os.path.exists(p):
@@ -50,43 +58,69 @@ for side in ('off', 'on'):
     for l in open(os.path.join(out, side + '.log'), errors='replace'):
         if 'replacements' in l and 'done in' in l or l.startswith('[boot-image] replacement ') or 'replace: ' in l:
             print(f'  {side}: {l.rstrip()}')
-first = None
 for a, b in zip(off, on):
-    same = a == b
-    print(f'  {a[0]} {a[2]:<44} {a[1]} {"equal" if same else "DIFFERENT (on " + b[1] + " " + b[2] + ")"}')
-    if not same and first is None:
-        first = a
+    print(f'  {a[0]} {a[2][:44]:<44} {a[1]} {"equal" if a == b else "hash differs (on " + b[1] + ")"}')
 if len(off) != len(on):
     print(f'  point count differs: off {len(off)}, on {len(on)}')
-if first is None:
-    print('all digest points equal' if len(off) == len(on) else 'common digest points equal')
-    sys.exit(0 if len(off) == len(on) else 1)
-n = first[0]
-def text(side):
+def text(side, n):
     d = os.path.join(out, side)
     f = [x for x in os.listdir(d) if x.startswith(n + '_') and x.endswith('.txt')]
-    return open(os.path.join(d, f[0]), errors='replace').read().splitlines() if f else None
-la, lb = text('off'), text('on')
-print(f'first difference: point {n} ({first[2]})')
-if la is None or lb is None:
-    print(f'  no text for it: rerun both sides with DUMP={int(n)}')
-    sys.exit(1)
-for i, (x, y) in enumerate(zip(la, lb)):
-    if x != y:
-        print(f'  line {i + 1}:')
-        fa = x.split(' | ', 1); fb = y.split(' | ', 1)
-        print(f'    off: {fa[0][:200]}')
-        print(f'    on:  {fb[0][:200]}')
-        if len(fa) == 2 and len(fb) == 2:
-            va = dict(p.strip().split('=', 1) for p in fa[1].split(';') if '=' in p)
-            vb = dict(p.strip().split('=', 1) for p in fb[1].split(';') if '=' in p)
-            for k in sorted(set(va) | set(vb)):
-                if va.get(k) != vb.get(k):
-                    print(f'    {k}: off {va.get(k, "<none>")[:200]} | on {vb.get(k, "<none>")[:200]}')
-        else:
-            print(f'    off: {x[:400]}\n    on:  {y[:400]}')
-        break
-else:
-    print(f'  one digest is longer: off {len(la)} lines, on {len(lb)} lines')
-sys.exit(1)
+    return os.path.join(d, f[0]) if f else None
+def obj_vars(line):
+    head, _, rest = line.partition(' | ')
+    return head, dict(p.strip().split('=', 1) for p in rest.split(';') if '=' in p)
+verdict = 0
+for a, b in zip(off, on):
+    if a == b:
+        continue
+    n = a[0]
+    fa, fb = text('off', n), text('on', n)
+    if not fa or not fb:
+        print(f'point {n}: no text; rerun both sides with DUMP={int(n)}')
+        verdict = max(verdict, 1)
+        continue
+    clock = collections.Counter(); real = []; numeric_lists = []; lines = 0
+    with open(fa, errors='replace') as A, open(fb, errors='replace') as B:
+        for i, (x, y) in enumerate(zip(A, B)):
+            lines += 1
+            if x == y:
+                continue
+            if x.startswith('#') and y.startswith('#'):
+                ha, va = obj_vars(x.rstrip('\n')); hb, vb = obj_vars(y.rstrip('\n'))
+                ty = ha.split(' ')[1] if ' ' in ha else ha
+                if ha != hb:
+                    real.append((i + 1, ha[:120], hb[:120], '<object line>')); continue
+                for k in sorted(set(va) | set(vb)):
+                    u, w = va.get(k, '<none>'), vb.get(k, '<none>')
+                    if u == w:
+                        continue
+                    if (ty, k) in CLOCK_VARS or k in CLOCK_VAR_NAMES or (ty, k) == ('/datum/log_entry', 'message') and digits(u) == digits(w):
+                        clock[(ty, k)] += 1
+                    else:
+                        real.append((i + 1, ha[:80], k, f'off {u[:160]} | on {w[:160]}'))
+            elif digits(x) == digits(y):
+                numeric_lists.append((i + 1, x[:70].strip()))
+            else:
+                real.append((i + 1, x[:200].strip(), y[:200].strip(), '<line>'))
+        rest_a, rest_b = A.read(1), B.read(1)
+    print(f'point {n} ({a[2][:40]}): {lines} lines compared')
+    by_var = collections.defaultdict(lambda: [0, set()])
+    for (ty, k), c in clock.items():
+        by_var[k][0] += c; by_var[k][1].add(ty)
+    for k, (c, tys) in sorted(by_var.items()):
+        print(f'  clock reading {k}: {c} on {len(tys)} type(s) ({", ".join(sorted(tys)[:3])}{", ..." if len(tys) > 3 else ""})')
+    for ln, head in numeric_lists:
+        print(f'  line {ln}: differs only in numbers (check it is a timing table): {head}')
+    if rest_a or rest_b:
+        real.append((lines, 'length', '', 'one digest is longer'))
+    for r in real[:20]:
+        print(f'  DIFFERENT line {r[0]}: {r[1]} {r[2]} {r[3]}')
+    if real:
+        print(f'  {len(real)} differences outside clock readings')
+        verdict = max(verdict, 1)
+    else:
+        print('  equal except clock readings' + (' and numeric-only lines above' if numeric_lists else ''))
+print('all digest points equal' if verdict == 0 and all(a == b for a, b in zip(off, on)) else
+      'compared points equal except clock readings' if verdict == 0 else 'digests differ')
+sys.exit(verdict)
 PY
