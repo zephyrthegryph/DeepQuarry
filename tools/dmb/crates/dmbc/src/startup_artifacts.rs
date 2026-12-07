@@ -82,14 +82,16 @@ fn layout_key(procedure: ProcedureIdentity) -> Arc<[u8]> {
     key.extend_from_slice(&procedure.occurrence.to_le_bytes());
     key.into()
 }
-pub(super) fn key(identity: ProcedureIdentity, source: &str) -> Vec<u8> {
-    let mut key = b"dmbc-startup-static-syntax-v1\0".to_vec();
+/// A body's key: its procedure identity and its text's length and digest (`crate::body_digest`), not the text itself, which
+/// every request copied into a key and hashed again for every body.
+pub(super) fn key(identity: ProcedureIdentity, length: usize, digest: u128) -> Vec<u8> {
+    let mut key = b"dmbc-startup-static-syntax-v2\0".to_vec();
     key.extend_from_slice(&identity.owner.bits().to_le_bytes());
     key.extend_from_slice(&identity.name.bits().to_le_bytes());
     key.push(u8::from(identity.verb));
     key.extend_from_slice(&identity.occurrence.to_le_bytes());
-    key.extend_from_slice(&(source.len() as u64).to_le_bytes());
-    key.extend_from_slice(source.as_bytes());
+    key.extend_from_slice(&(length as u64).to_le_bytes());
+    key.extend_from_slice(&digest.to_le_bytes());
     key
 }
 impl StartupArtifacts {

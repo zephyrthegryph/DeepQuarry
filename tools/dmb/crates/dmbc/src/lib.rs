@@ -30,6 +30,11 @@ pub mod heap_census;
 pub mod input_snapshot;
 pub mod frontend_tree_disk;
 pub mod stored_records;
+pub(crate) mod body_digest;
+/// The request's body digest counts (`body_digest`), for the daemon's request report.
+pub fn body_digest_report() -> String {
+    body_digest::take_report()
+}
 pub(crate) mod local_warnings;
 mod procedure_warnings;
 pub mod query_db;

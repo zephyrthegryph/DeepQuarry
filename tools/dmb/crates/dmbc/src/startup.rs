@@ -196,6 +196,7 @@ fn capture_impl_with_bodies_and_artifacts(
         ),
     };
     let roster = frontend.callable_roster()?;
+    dm_profile::request_mark("startup.members_issued");
     let mut keys = std::collections::HashMap::new();
     if let Some(artifacts) = artifacts {
         // One independent key per body (a hash of its source): computed on the workers, then
@@ -215,12 +216,17 @@ fn capture_impl_with_bodies_and_artifacts(
                 .map(|row| row.input())
                 .or(owned.as_ref())
                 .expect("current or ordinary input");
-            let source = input.source();
             if !prefilter || input.may_contain_stored_declarations() {
                 let identity = roster
                     .identity_for_member(body.member)
                     .ok_or("startup procedure identity missing")?;
-                Ok(Some(artifacts::key(identity, source)))
+                // The body's digest is held on its code identity (`body_digest`): a carried body is not hashed again.
+                let digest = match shared {
+                    Some(row) => crate::body_digest::held(row.code_identity())
+                        .unwrap_or_else(|| crate::body_digest::of_code(row.code_identity(), input.source())),
+                    None => xxhash_rust::xxh3::xxh3_128(input.source().as_bytes()),
+                };
+                Ok(Some(artifacts::key(identity, input.source().len(), digest)))
             } else {
                 Ok(None)
             }
@@ -235,6 +241,7 @@ fn capture_impl_with_bodies_and_artifacts(
                 .collect()
         });
         keys.extend(computed);
+        dm_profile::request_mark("startup.keys_computed");
         artifacts.retain_keys(
             keys.values()
                 .filter_map(|result| result.as_ref().ok()?.as_deref()),
