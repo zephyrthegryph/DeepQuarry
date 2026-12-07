@@ -64,6 +64,17 @@ pub(crate) fn variable_rows<'a>(owner: Key, names: impl IntoIterator<Item = &'a 
     }
 }
 
+/// The three list rows composition writes for one procedure-table row (code, locals, arguments), as link rows
+/// (lane 11, N2).
+pub(crate) fn procedure_list_rows(owner: Key, rows: &mut LinkInventory) {
+    for slot in [super::CODE_LIST, super::LOCALS_LIST, super::ARGUMENTS_LIST] {
+        rows.entries.push(Entry {
+            key: super::procedure_list_key(owner, slot),
+            content: super::procedure_list_content(slot),
+        });
+    }
+}
+
 /// A contributor that adds only strings composition asks for: one class's skeleton and member strings, the header
 /// strings, the configuration strings or the procedure static strings. Its list is computed every request (slice C makes
 /// it retained); it is clean when the list is equal.
@@ -167,6 +178,7 @@ impl ContributorSource for InitializerLinkSource {
         });
         string_rows(self.local_names.iter().map(|name| Arc::from(name.as_bytes())), rows);
         variable_rows(self.key, self.local_names.iter().map(String::as_str), rows);
+        procedure_list_rows(self.key, rows);
     }
     fn same_as(&self, previous: &dyn ContributorSource) -> bool {
         let Some(previous) = previous.as_any().downcast_ref::<Self>() else {
