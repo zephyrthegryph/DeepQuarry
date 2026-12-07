@@ -15,7 +15,7 @@
 /datum/preference/color/living/flicker_color/create_default_value()
 	return "#E0EFF0"
 
-/// Shown on the Game tab only for a species with the Shadekin state; the value is saved either way.
+/// Shown on the Looks tab only for a species with the Shadekin state; the value is saved either way.
 /datum/preference/color/living/flicker_color/get_widget(datum/preferences/preferences)
 	if(!shadekin_species_chosen(preferences))
 		return PREF_WIDGET_HIDDEN
@@ -37,7 +37,7 @@
 /datum/preference/numeric/living/flicker_time/create_default_value()
 	return 10
 
-/// Shown on the Game tab only for a species with the Shadekin state; the value is saved either way.
+/// Shown on the Looks tab only for a species with the Shadekin state; the value is saved either way.
 /datum/preference/numeric/living/flicker_time/get_widget(datum/preferences/preferences)
 	if(!shadekin_species_chosen(preferences))
 		return PREF_WIDGET_HIDDEN
@@ -59,7 +59,7 @@
 /datum/preference/numeric/living/flicker_break_chance/create_default_value()
 	return 0
 
-/// Shown on the Game tab only for a species with the Shadekin state; the value is saved either way.
+/// Shown on the Looks tab only for a species with the Shadekin state; the value is saved either way.
 /datum/preference/numeric/living/flicker_break_chance/get_widget(datum/preferences/preferences)
 	if(!shadekin_species_chosen(preferences))
 		return PREF_WIDGET_HIDDEN
@@ -81,7 +81,7 @@
 /datum/preference/numeric/living/flicker_distance/create_default_value()
 	return 4
 
-/// Shown on the Game tab only for a species with the Shadekin state; the value is saved either way.
+/// Shown on the Looks tab only for a species with the Shadekin state; the value is saved either way.
 /datum/preference/numeric/living/flicker_distance/get_widget(datum/preferences/preferences)
 	if(!shadekin_species_chosen(preferences))
 		return PREF_WIDGET_HIDDEN

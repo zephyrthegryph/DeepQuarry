@@ -55,24 +55,27 @@
 		var/value = change[2]
 		var/before = test_preview_signature(P)
 		var/generation = P.preview_generation
-		cancel_after(P, "preferences_preview_full")
+		cancel_after(P, "preferences_preview_render")
 		if(key == "legs")
 			TEST_ASSERT_EQUAL(legs.handle_action(P, "set_leg_style", list("style" = value), null), PREF_UPDATE_ACCEPTED, "legs [value] accepted")
 		else
 			TEST_ASSERT(P.update_preference(GLOB.preference_entries_by_key[key], value), "[key] = [value] accepted")
+		TEST_ASSERT_EQUAL(P.preview_generation, generation, "[key] = [value] rendered nothing inside the request")
+		TEST_ASSERT(after_pending(P, "preferences_preview_render"), "[key] = [value] scheduled the render")
+		cancel_after(P, "preferences_preview_render")
+		P.render_requested_preview()
 		TEST_ASSERT(P.preview_generation > generation, "[key] = [value] started a preview render")
-		TEST_ASSERT(after_left(P, "preferences_preview_full") > 0, "[key] = [value] scheduled the render of every direction")
 		TEST_ASSERT_NOTEQUAL(test_preview_signature(P), before, "[key] = [value] changed what the preview draws")
-	cancel_after(P, "preferences_preview_full")
+	cancel_after(P, "preferences_preview_render")
 
 	// The render lands and goes out: the new frames reach the windows (the data push runs), every direction included.
 	var/version = P.preview_version
 	var/full_generation = P.preview_generation
 	P.update_preference(GLOB.preference_entries_by_key["tail_color1"], "#445566")
 	var/deadline = world.time + 15 SECONDS
-	UNTIL((P.preview_generation > full_generation + 1 && !P.preview_jobs_in_flight && !P.data_push_pending) || world.time > deadline)
-	log_world("looks_change_regenerates_preview: generation [full_generation] -> [P.preview_generation], version [version] -> [P.preview_version], jobs [P.preview_jobs_in_flight], push pending [P.data_push_pending], full pending [after_left(P, "preferences_preview_full")], fallback [P.last_preview_fallback]")
-	TEST_ASSERT(P.preview_generation > full_generation + 1, "the render of every direction ran after the south one")
+	UNTIL((P.preview_generation > full_generation && !P.preview_jobs_in_flight && !P.data_push_pending && !after_pending(P, "preferences_preview_render")) || world.time > deadline)
+	log_world("looks_change_regenerates_preview: generation [full_generation] -> [P.preview_generation], version [version] -> [P.preview_version], jobs [P.preview_jobs_in_flight], push pending [P.data_push_pending], render pending [after_pending(P, "preferences_preview_render")], fallback [P.last_preview_fallback]")
+	TEST_ASSERT(P.preview_generation > full_generation, "the deferred render ran")
 	TEST_ASSERT(P.preview_version > version, "a render landed")
 	TEST_ASSERT_EQUAL(length(P.character_preview_b64 & list("south", "north", "east", "west")), 4, "with every direction")
 	TEST_ASSERT(!P.data_push_pending, "and its push to the windows went out")
@@ -208,7 +211,7 @@
 	TEST_ASSERT(!P.read_preference(/datum/preference/text/human/tail_style_under_taur), "and nothing is kept any more")
 	P.copy_to(H)
 	TEST_ASSERT_EQUAL(H.tail_style?.name, tail, "the tail is drawn again")
-	cancel_after(P, "preferences_preview_full")
+	cancel_after(P, "preferences_preview_render")
 	fdel(P.path)
 	qdel(P, TRUE)
 
@@ -230,10 +233,12 @@
 		var/status = step[2]
 		var/before = test_preview_signature(P)
 		var/generation = P.preview_generation
-		cancel_after(P, "preferences_preview_full")
+		cancel_after(P, "preferences_preview_render")
 		TEST_ASSERT_EQUAL(editor.handle_action(P, "set_external_status", list("limb" = limb, "status" = status), null), PREF_UPDATE_ACCEPTED, "[limb] [status] accepted")
+		TEST_ASSERT(after_pending(P, "preferences_preview_render"), "[limb] [status] scheduled the render")
+		cancel_after(P, "preferences_preview_render")
+		P.render_requested_preview()
 		TEST_ASSERT(P.preview_generation > generation, "[limb] [status] started a preview render")
-		TEST_ASSERT(after_left(P, "preferences_preview_full") > 0, "[limb] [status] scheduled the render of every direction")
 		TEST_ASSERT_NOTEQUAL(test_preview_signature(P), before, "[limb] [status] changed what the preview draws")
 		var/mob/living/carbon/human/dummy/mannequin/mannequin = get_mannequin(P.client_ckey)
 		var/obj/item/organ/external/O = mannequin.organs_by_name[limb]
@@ -244,7 +249,7 @@
 				TEST_ASSERT(O && !O.is_stump() && O.robotic, "[limb] is robotic on the mannequin")
 			if("normal")
 				TEST_ASSERT(O && !O.is_stump() && !O.robotic, "[limb] is back on the mannequin, organic")
-	cancel_after(P, "preferences_preview_full")
+	cancel_after(P, "preferences_preview_render")
 	// Let the last render and its push to the windows finish, so nothing of the preferences is left on the scheduler.
 	var/deadline = world.time + 15 SECONDS
 	UNTIL((!P.preview_jobs_in_flight && !P.data_push_pending) || world.time > deadline)

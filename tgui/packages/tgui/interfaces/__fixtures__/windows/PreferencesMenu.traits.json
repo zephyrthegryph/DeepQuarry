@@ -29,10 +29,10 @@
 		"appearance",
 		"loadout",
 		"traits",
-		"preferences",
-		"game"
+		"preferences"
 	],
 	"structure_version": 1,
+	"gone_categories": [],
 	"category_patch": {},
 	"current_values": {},
 	"color_links": {},

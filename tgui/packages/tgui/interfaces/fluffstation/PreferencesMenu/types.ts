@@ -87,6 +87,8 @@ export type CharacterSetupData = {
   pref_categories?: PrefCategory[];
   category_index?: string[];
   category_patch?: Record<string, PrefCategory>;
+  /// Tabs this window asked for that have no page for the player: dropped, never asked for again.
+  gone_categories?: string[];
   open_category?: string;
   catalog_cache_key?: string;
   structure_version?: number;

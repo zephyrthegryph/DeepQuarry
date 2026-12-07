@@ -15,7 +15,8 @@
 //   occupation — Job priorities
 //   traits     — Trait picker
 //   vore       — Vore basics, directory, thermal messages
-//   game       — Persistence, NIF, PAI char config (niche / collapsed)
+// There is no Game tab: the pAI card settings are an Identity group (shown in pAI mode), the Shadekin flicker settings a Looks group
+// (shown for a Shadekin species). A tab is listed only when it has a page (character_category_index()).
 
 // Init runs after GLOB.preference_entries has been populated.
 GLOBAL_LIST_INIT(pref_metadata_table, init_pref_metadata_table())
@@ -175,7 +176,7 @@ GLOBAL_LIST_INIT(pref_metadata_table, init_pref_metadata_table())
 
 	// Suit sensors are chosen on the Loadout tab, under the slots.
 	tag_pref(., /datum/preference/choiced/human/sensorpref, "loadout", "sensors")
-	tag_pref(., /datum/preference/toggle/human/ignore_shoes, "game", "roleplay", PREF_WIDGET_HIDDEN) // no button: the saved value still reads in footstep.dm
+	tag_pref(., /datum/preference/toggle/human/ignore_shoes, null, null, PREF_WIDGET_HIDDEN) // no button (its own non-contextual category): the saved value still reads in footstep.dm
 	// The Preferences tab: backup and resleeving (capture crystals and borg petting are consent settings of the vore editor).
 	tag_pref(., /datum/preference/toggle/human/auto_backup_implant, "preferences", "backup")
 	tag_pref(., /datum/preference/toggle/human/resleeve_lock, "preferences", "backup")
@@ -189,21 +190,20 @@ GLOBAL_LIST_INIT(pref_metadata_table, init_pref_metadata_table())
 	tag_pref(., /datum/preference/choiced/human/directory_erptag, "identity", "directory")
 	tag_pref(., /datum/preference/text/human/directory_ad, "identity", "directory")
 
-	//// GAME (pai + shadekin) ////
-	// PAI char config
-	tag_pref(., /datum/preference/text/pai_name, "game", "pai")
-	tag_pref(., /datum/preference/text/pai_description, "game", "pai", PREF_WIDGET_LONGTEXT)
-	tag_pref(., /datum/preference/text/pai_role, "game", "pai")
-	tag_pref(., /datum/preference/text/pai_ad, "game", "pai", PREF_WIDGET_LONGTEXT)
-	tag_pref(., /datum/preference/text/pai_comments, "game", "pai", PREF_WIDGET_LONGTEXT)
-	tag_pref(., /datum/preference/color/pai_eye_color, "game", "pai")
-	tag_pref(., /datum/preference/text/pai_chassis, "game", "pai")
-	tag_pref(., /datum/preference/text/pai_emotion, "game", "pai")
-	// Shadekin flicker: the saved value seeds the per-round Shadekin panel.
-	tag_pref(., /datum/preference/color/living/flicker_color, "game", "shadekin")
-	tag_pref(., /datum/preference/numeric/living/flicker_time, "game", "shadekin")
-	tag_pref(., /datum/preference/numeric/living/flicker_break_chance, "game", "shadekin")
-	tag_pref(., /datum/preference/numeric/living/flicker_distance, "game", "shadekin")
+	// pAI card config: an Identity group, shown in pAI mode only (the play-mode gating of the "pai" group).
+	tag_pref(., /datum/preference/text/pai_name, "identity", "pai")
+	tag_pref(., /datum/preference/text/pai_description, "identity", "pai", PREF_WIDGET_LONGTEXT)
+	tag_pref(., /datum/preference/text/pai_role, "identity", "pai")
+	tag_pref(., /datum/preference/text/pai_ad, "identity", "pai", PREF_WIDGET_LONGTEXT)
+	tag_pref(., /datum/preference/text/pai_comments, "identity", "pai", PREF_WIDGET_LONGTEXT)
+	tag_pref(., /datum/preference/color/pai_eye_color, "identity", "pai")
+	tag_pref(., /datum/preference/text/pai_chassis, "identity", "pai")
+	tag_pref(., /datum/preference/text/pai_emotion, "identity", "pai")
+	// Shadekin flicker: a Looks group, shown for a Shadekin species only (get_widget()); the saved value seeds the per-round Shadekin panel.
+	tag_pref(., /datum/preference/color/living/flicker_color, "appearance", "shadekin")
+	tag_pref(., /datum/preference/numeric/living/flicker_time, "appearance", "shadekin")
+	tag_pref(., /datum/preference/numeric/living/flicker_break_chance, "appearance", "shadekin")
+	tag_pref(., /datum/preference/numeric/living/flicker_distance, "appearance", "shadekin")
 	// NIF (handled by the nif_status editor, under the slots of the Loadout tab)
 	tag_pref(., /datum/preference/nif_path, "loadout", "nif", PREF_WIDGET_HIDDEN)
 	tag_pref(., /datum/preference/numeric/nif_durability, "loadout", "nif", PREF_WIDGET_HIDDEN)
