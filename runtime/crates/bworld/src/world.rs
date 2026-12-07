@@ -233,6 +233,8 @@ pub struct World {
     pub(crate) free_ids: Vec<u32>,
     /// Types whose default vector holds an object or list (each new object counts those).
     pub(crate) defaults_hold: Vec<Option<bool>>,
+    /// Per type: whether its default `tag` is set (`new_object` registers it), worked out at its first `new`.
+    pub(crate) default_tag: Vec<Option<bool>>,
     /// `BVM_PROFILE` is set: system init lines are recorded in `profile_marks` for the runner's per-system profile windows.
     pub profile_windows: bool,
     pub profile_marks: Vec<String>,
@@ -356,6 +358,7 @@ impl World {
             empty_base: Arc::from(Vec::new()),
             free_ids: Vec::new(),
             defaults_hold: Vec::new(),
+            default_tag: Vec::new(),
             profile_windows: std::env::var_os("BVM_PROFILE").is_some(),
             profile_marks: Vec::new(),
             sight: Default::default(),
@@ -513,7 +516,9 @@ impl World {
             self.contents_owner.remove(&l);
             self.lists.rc.dec_list(l);
         }
-        self.contents_fresh.remove(&o);
+        if !self.contents_fresh.is_empty() {
+            self.contents_fresh.remove(&o);
+        }
     }
 
     /// `o`'s slots and extra variables let go of their values; its slots become `base` (a turf replaced in place takes its new
