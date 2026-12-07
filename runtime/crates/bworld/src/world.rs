@@ -193,13 +193,13 @@ pub struct World {
     /// `text2file()` append handles by path, kept open across calls.
     pub(crate) append_files: HashMap<String, std::fs::File>,
     /// The object whose `contents` each handed-out contents list is: a list proc that edits one (`A.contents.Add(T)`) moves the objects.
-    pub(crate) contents_owner: HashMap<rustydream_bvm::ListId, ObjId>,
+    pub(crate) contents_owner: rustydream_bvm::fxhash::FxHashMap<rustydream_bvm::ListId, ObjId>,
     /// The `vis_contents` lists of atoms and images: each holds an object once (host corpus `vis_contents_unique`).
-    pub(crate) vis_lists: std::collections::HashSet<rustydream_bvm::ListId>,
+    pub(crate) vis_lists: rustydream_bvm::fxhash::FxHashSet<rustydream_bvm::ListId>,
     /// Objects whose handed-out `contents` list still matches their contents (and, for an area, what stands on its turfs): a read gives the
     /// same list again instead of building it (the map reader reads its area's contents once per turf it places).
     /// The length each was handed out with: a list edited through an alias (`var/list/L = A.contents; L -= x`) is built again.
-    pub(crate) contents_fresh: HashMap<ObjId, usize>,
+    pub(crate) contents_fresh: rustydream_bvm::fxhash::FxHashMap<ObjId, usize>,
     pub(crate) savefiles: Vec<crate::files::Savefile>,
     pub(crate) icons: Vec<crate::files::IconData>,
     /// The full-sheet icon of each compiled resource read so far (`icon('x.dmi', ...)` filters a copy).
@@ -219,7 +219,9 @@ pub struct World {
     /// Appearance snapshots by their look (`x.appearance` of equal looks is one value: host corpus `appearance_interned`).
     pub(crate) appearances: std::collections::HashMap<String, ObjId>,
     /// The key of each snapshot in `appearances` (it leaves the table when freed).
-    pub(crate) appearance_of: std::collections::HashMap<ObjId, String>,
+    pub(crate) appearance_of: rustydream_bvm::fxhash::FxHashMap<ObjId, String>,
+    /// The empty slot vector a freed object keeps: one shared allocation, not one per free.
+    pub(crate) empty_base: Arc<[Value]>,
     /// Ids of destroyed objects, the last freed on top: the next object made takes it (DreamDaemon gives a destroyed object's
     /// id to the next one: host corpus `lt_ref_reuse`).
     pub(crate) free_ids: Vec<u32>,
@@ -239,6 +241,8 @@ pub struct Roots {
     pub mob: Option<TypeId>,
     pub turf: Option<TypeId>,
     pub area: Option<TypeId>,
+    /// `/image`, read on every object created and freed (appearance holders): looked up once, not by path each time.
+    pub image: Option<TypeId>,
 }
 
 pub const WORLD_OBJ: ObjId = ObjId(0);
@@ -270,6 +274,7 @@ impl World {
             mob: by("/mob"),
             turf: by("/turf"),
             area: by("/area"),
+            image: by("/image"),
         };
         let nstr = image.strings.len();
         let ntypes = image.types.len();
@@ -326,9 +331,9 @@ impl World {
             typesof_cache: HashMap::new(),
             type_children: Vec::new(),
             append_files: HashMap::new(),
-            contents_owner: HashMap::new(),
-            vis_lists: std::collections::HashSet::new(),
-            contents_fresh: HashMap::new(),
+            contents_owner: Default::default(),
+            vis_lists: Default::default(),
+            contents_fresh: Default::default(),
             host_created: Vec::new(),
             turfs_replaced: 0,
             savefiles: Vec::new(),
@@ -339,7 +344,8 @@ impl World {
             dyn_res: Vec::new(),
             dyn_res_index: std::collections::HashMap::new(),
             appearances: std::collections::HashMap::new(),
-            appearance_of: std::collections::HashMap::new(),
+            appearance_of: Default::default(),
+            empty_base: Arc::from(Vec::new()),
             free_ids: Vec::new(),
             defaults_hold: Vec::new(),
             profile_windows: std::env::var_os("BVM_PROFILE").is_some(),
@@ -415,7 +421,7 @@ impl World {
         }
         // A compiled `color = "#000"` reads back normalised on an instance (`#000000`), while `initial(color)` keeps the text
         // (host corpus `color_text_normalised`).
-        let holder = self.roots.atom.is_some_and(|a| self.types.is_a(ty, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(ty, i));
+        let holder = self.roots.atom.is_some_and(|a| self.types.is_a(ty, a)) || self.roots.image.is_some_and(|i| self.types.is_a(ty, i));
         if let Some(slot) = self.var_slot(ty, self.names.builtin.color).filter(|_| holder) {
             if let Some(Value::Str(t)) = out.get(slot) {
                 let (stored, _) = crate::icons::color_var_text(t);
@@ -485,7 +491,8 @@ impl World {
     /// Every value `o`'s places hold stops being held: its slots, its extra variables, the tag registry's hold and the lists
     /// it caches. Used when the object is deleted or destroyed.
     pub(crate) fn release_places(&mut self, o: ObjId) {
-        self.release_slots(o, Arc::from(Vec::new()));
+        let empty = self.empty_base.clone();
+        self.release_slots(o, empty);
         let obj = &mut self.objects[o.0 as usize];
         let tagged = std::mem::replace(&mut obj.tagged, false);
         let contents_list = obj.contents_list.take();

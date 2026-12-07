@@ -326,7 +326,7 @@ impl World {
             return ty.and_then(|t| self.types.info(t).parent).map_or(Value::Null, |p| self.type_value(p));
         }
         let appearance_list = matches!(name.text, b"overlays" | b"underlays" | b"vis_contents" | b"filters")
-            && ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(t, i)));
+            && ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.roots.image.is_some_and(|i| self.types.is_a(t, i)));
         if let Some(i) = self.obj(o).extra.iter().position(|e| e.0 == name.id) {
             let v = self.obj(o).extra[i].1.clone();
             if !(appearance_list && v.is_null()) {
@@ -347,7 +347,7 @@ impl World {
             self.obj_mut(o).extra.push((name.id, Value::List(l)));
             return Value::List(l);
         }
-        let atom_like = ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(t, i)));
+        let atom_like = ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.roots.image.is_some_and(|i| self.types.is_a(t, i)));
         // `x.appearance` is a snapshot: a new image holding the look as it is now (host corpus `appearance_snapshot`;
         // iconstate2appearance() reuses one static image for every text overlay).
         if atom_like && name.text == b"appearance" {
@@ -824,7 +824,7 @@ impl Host for World {
             &[AREA, ATOM]
         } else if is(self.roots.atom) {
             &[ATOM]
-        } else if self.types.by_path("/image").is_some_and(|i| self.types.is_a(ty, i)) {
+        } else if self.roots.image.is_some_and(|i| self.types.is_a(ty, i)) {
             &[IMAGE, ATOM]
         } else {
             return Vec::new();
@@ -1047,7 +1047,7 @@ impl Host for World {
 
     /// `new /image(icon, loc, icon_state, layer, dir)`, positional or named.
     fn new_builtin_args(&mut self, obj: ObjId, pos: &[Value], named: &[(Vec<u8>, Value)]) -> HostResult<()> {
-        let image_ty = self.types.by_path("/image").ok_or("new /image: the program has no /image type")?;
+        let image_ty = self.roots.image.ok_or("new /image: the program has no /image type")?;
         self.image_init(obj, image_ty, pos.to_vec(), named.to_vec());
         Ok(())
     }
@@ -1128,7 +1128,7 @@ impl Host for World {
             // `/atom/movable/New(loc)` places the new atom.
             b"New" => {
                 // `/image/New(icon, loc, icon_state, layer, dir)` of an image subtype that overrides New and calls `..()`.
-                if let Some(it) = self.types.by_path("/image").filter(|it| self.is_obj_of(src, Some(*it))) {
+                if let Some(it) = self.roots.image.filter(|it| self.is_obj_of(src, Some(*it))) {
                     if !args.is_empty() {
                         self.image_init(o, it, args.to_vec(), Vec::new());
                     }
@@ -2027,7 +2027,7 @@ impl World {
     /// `image(icon, loc, icon_state, layer, dir)` and its named-argument forms.
     /// An image is a datum: its `loc` is a plain reference, not a location.
     fn make_image(&mut self, op: &str, args: &[Value]) -> HostResult<Value> {
-        let image_ty = match self.types.by_path("/image") {
+        let image_ty = match self.roots.image {
             Some(t) => t,
             None => return Err("image(): the image has no /image type".into()),
         };
@@ -2151,7 +2151,7 @@ impl World {
 
     fn is_appearance_holder(&self, o: ObjId) -> bool {
         let ty = self.obj(o).ty;
-        ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.types.by_path("/image").is_some_and(|i| self.types.is_a(t, i)))
+        ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.roots.image.is_some_and(|i| self.types.is_a(t, i)))
     }
 
     /// An /image holding `o`'s look now (the appearance vars and copies of its overlays and underlays), one per distinct look:
@@ -2163,7 +2163,7 @@ impl World {
                 return Ok(Value::Obj(snap));
             }
         }
-        let image_ty = self.types.by_path("/image").ok_or("the program has no /image type")?;
+        let image_ty = self.roots.image.ok_or("the program has no /image type")?;
         let snap = self.create_object(image_ty);
         self.appearance_copy(o, snap)?;
         // The interning table does not hold its snapshots: one nothing names any more is freed and leaves the table

@@ -296,7 +296,9 @@ impl Vm {
         }
         self.lifetime.reclaims += 1;
         self.kept_depth = usize::MAX;
-        let trace = std::env::var_os("BVM_RC_KEEP_TRACE").is_some();
+        // Read once: reclaim runs after most stores, and an environment read takes a process-wide lock.
+        static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let trace = *TRACE.get_or_init(|| std::env::var_os("BVM_RC_KEEP_TRACE").is_some());
         let mut keep: Vec<Value> = Vec::new();
         while let Some(v) = host.lists().rc.zero.pop() {
             match v {

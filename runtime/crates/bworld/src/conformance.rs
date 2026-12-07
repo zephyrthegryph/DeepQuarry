@@ -32,7 +32,12 @@ pub fn run_world(dmb: &Path) -> Result<Vec<String>, String> {
     // `BWORLD_CONF_CAP_S`: the run's wall-clock cap (default 120 s; the micro-benchmark, `runtime/tools/bench_micro.sh`, sets
     // more). Capped at 600 s: no run of ours goes past 10 minutes.
     let cap = std::env::var("BWORLD_CONF_CAP_S").ok().and_then(|s| s.parse::<u64>().ok()).unwrap_or(120).min(600);
+    // `BWORLD_PCSAMPLE=<ms>` samples the run, as it does a boot (`pcsample.rs`).
+    let sampler = crate::pcsample::from_env();
     let _ = runner.boot(Some(Duration::from_secs(cap)), None, false, |_| {});
+    if let Some(s) = sampler {
+        s.finish();
+    }
     let log = runner
         .world
         .log_capture

@@ -582,7 +582,7 @@ impl World {
         }
         // An /image is not an icon: DreamDaemon's "bad icon" (host corpus `icon_states_image`).
         if let Value::Obj(o) = icon {
-            if self.types.by_path("/image").is_some_and(|i| self.is_type(*o, Some(i))) {
+            if self.roots.image.is_some_and(|i| self.is_type(*o, Some(i))) {
                 return Err("bad icon".into());
             }
         }
