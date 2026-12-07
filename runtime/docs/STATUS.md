@@ -628,3 +628,24 @@ runtime errors.
   `step_to` takes the direct step only (no path search); the savefile second-handle quirk; the sight differences listed in
   `host_known_differences.md`.
 - Timing on this machine needs paired, repeated runs: a single before/after pair is within the noise.
+
+
+## 2026-12-07 Whole-tier test census (feat/runtime-match-6, brief runtime_match_6)
+
+**Tool.** `runtime/tools/test_census.py` runs the whole normal tier on both sides in consecutive capped worlds and keeps one results
+file. State lives in `data/test-census/<name>/` (`inventory.txt`, `dd.json`, `bw.json`, `census.tsv`):
+
+    python3 runtime/tools/test_census.py inventory data/rm6/inv_bworld.json --out data/test-census/normal
+    python3 runtime/tools/test_census.py dd --out data/test-census/normal --chunk 600          # one focused_test.sh world
+    python3 runtime/tools/test_census.py bw --out data/test-census/normal --image game.img --exe <copy of explore.exe> --chunk 500
+    python3 runtime/tools/test_census.py forget --out data/test-census/normal --label why    # rerun differing tests on a new binary
+    python3 runtime/tools/test_census.py report --out data/test-census/normal
+
+The inventory is the harness's own listing: the world param `test-inventory-file` makes unit_test.dm write its eligible list after
+the tier filter and the priority sort (one bworld boot, `test-tier=normal`): **8356** normal-tier tests (8625 test types compiled, 229
+abstract or focus_only, 29 exhaustive, 11 E0). No per-test DreamDaemon record of the whole tier was on disk (the post-push runs are
+boot_gate only, the last full-suite JSON is from September), so the DreamDaemon side runs `tools/focused_test.sh --force` in chunks of
+600 (about 9-13 minutes each, inside its own cap). A world that is stopped before it writes its results file is read from its
+runtime.log (`PASS`/`FAIL` lines, the `::error` message, `UNIT TEST RUNTIME` lines); a test running past `--test-limit` (90 s) is
+recorded as `timeout` and not run again; a test in progress at two world caps likewise. The cause group of a differing test is the first
+runtime bworld reports that DreamDaemon does not (built-in name, a read of a type or proc path, ...), else the first failing line.

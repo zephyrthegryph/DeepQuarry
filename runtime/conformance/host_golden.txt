@@ -9,6 +9,16 @@
 a 4 1
 a,b
 === end
+=== browse_no_client
+ok
+=== end
+=== call_by_name_set_name
+whisper 3
+7
+4
+whisper 4
+7
+=== end
 === census_alist_copy
 1 0 2 five 1 1
 === end
@@ -161,6 +171,15 @@ unnamed [0xc
 4 4 #ff0000 #ff0000
 16 16 #0000ff80 #0000ff80
 4 4 #ff0000
+=== end
+=== icon_draw_box
+#ff0000,#123456,#123456,#123456,#ff0000,#ff0000,#ff0000,#ff0000
+#ff0000,#123456,#123456,#123456,#ff0000,#ff0000,#ff0000,#ff0000
+#ff0000,#ff0000,#ff0000,#ff0000,#ff0000,#ff0000,#ff0000,#ff0000
+_,#123456,#123456,#123456,#ff0000,#ff0000,#ff0000,#ff0000
+#ff0000,#123456,#ff000080,#123456,#ff0000,#ff0000,#ff0000,#ff0000
+#00ff00,#00ff00,#00ff00,#00ff00,#00ff00,#00ff00,#00ff00,#00ff00
+8 8
 === end
 === icon_mapcolors_colors
 #747474 #747474
@@ -327,9 +346,19 @@ z
 === op_savefile_text
 hello
 === end
+=== output_to_null_and_list
+null ok
+to list
+done
+=== end
 === overlay_text_state
 a:0:-1 b:1:-1
 a 1
+=== end
+=== proc_path_settings
+Match Ability Abilities an ability
+match6 verb IC 1 1
+match6 plain 1 0
 === end
 === profile_sendmaps_json
 1
@@ -479,8 +508,31 @@ step 1 3 2
 Move 0 8
 away 1 2 2
 === end
+=== step_rand_moves_once
+Move dir 32
+1 1 1
+Move dir 32
+1 1 1
+Move dir 32
+1 1 1
+Move dir 32
+1 1 1
+Move dir 32
+1 1 1
+Move dir 32
+1 1 1
+=== end
 === text2file_newline
 6 abNcdN
+=== end
+=== type_path_initial_vars_index
+ 
+vars: 0 null
+=== end
+=== type_path_var_read
+thing /obj/match6_board
+/obj/match6_thing 1
+write: Cannot modify /obj/match6_thing.name.
 === end
 === typed_loop_filters_category
 0 0
