@@ -254,7 +254,12 @@ fn mutate(world: &mut World, random: &mut Random, next_name: &mut u32) {
         5 => {
             // type added in the middle of the class order, or removed
             let types = &mut world.base.types;
-            if random.below(2) == 0 || types.len() < 3 {
+            if random.below(3) == 0 && types.len() > 3 {
+                // order changed, no key added or removed (a reparent): slots stay, positions move
+                let a = 1 + random.below(types.len() as u64 - 1) as usize;
+                let b = 1 + random.below(types.len() as u64 - 1) as usize;
+                types.swap(a, b);
+            } else if random.below(2) == 0 || types.len() < 3 {
                 let at = random.below(types.len() as u64 + 1) as usize;
                 let fresh = 100 + random.below(1000) as u32;
                 if !types.contains(&fresh) {
@@ -364,6 +369,17 @@ fn random_contributor_sequences_number_exactly_like_the_full_build_with_previous
             assert!(mismatches.is_empty(), "seed {seed} step {step}: {mismatches:#?}");
             for (key, index) in tables.iter_assignments() {
                 assert!(!is_reserved_table_index(key.table(), index), "{key:?} at reserved {index}");
+            }
+            // Every class slot's position is its place in the supplied class order.
+            for (position, key) in input.orders[&Table::Type].iter().enumerate() {
+                let slot = tables.index(*key).unwrap();
+                assert_eq!(tables.class_position(slot), position as u32, "seed {seed} step {step}: {key:?}");
+            }
+            if let Some(delta) = tables.delta().filter(|delta| !delta.full) {
+                // A class slot moves only to fill the slot of a class that left (swap-remove), never for the order.
+                let class_moved = delta.moved.iter().any(|(key, _, _)| key.table() == Table::Type);
+                let class_left = delta.removed.iter().any(|(key, _)| key.table() == Table::Type);
+                assert!(!class_moved || class_left, "seed {seed} step {step}: a class slot moved for the order");
             }
             // Rollback: a request that changes everything and is undone leaves the session as it was.
             if step % 7 == 3 {

@@ -80,6 +80,9 @@ pub struct LinkDelta {
     pub dirty: Vec<ContributorId>,
     pub removed_contributors: Vec<ContributorId>,
     pub slots_changed: bool,
+    /// The class order gave some class slot another position than the previous tables did (`LinkTables::class_order`).
+    /// No index moved for it: only the `.dmb` class table's order (and what is ordered by it) changes.
+    pub class_order_changed: bool,
     pub tables_touched: [bool; 8],
     /// Contributors seen clean (diagnostics).
     pub clean: usize,
@@ -174,6 +177,8 @@ pub struct LinkSession {
     /// the very same source allocation is clean without a lookup: the classification walks only the others.
     order: Arc<[Contributor]>,
     bindings: Option<BindingTables>,
+    /// Each class slot's position in the last applied class order (`numbering::slot_ordered`; `None`: the identity).
+    class_order: Option<Arc<[u32]>>,
     strip_debug_ops: bool,
     pub generation: u64,
 }
@@ -359,6 +364,7 @@ impl LinkSession {
             indexes: self.indexes.clone(),
             tables: self.tables.clone(),
             bindings: self.bindings.clone(),
+            class_order: self.class_order.clone(),
             generation: self.generation,
             ..Self::default()
         };
@@ -580,6 +586,7 @@ impl LinkSession {
                 content: Arc::new(self.content.clone()),
                 strip_debug_ops: input.strip_debug_ops,
                 delta: Some(Arc::clone(&delta)),
+                class_order: self.class_order.clone(),
             },
             delta,
         ))
@@ -1069,7 +1076,20 @@ impl LinkSession {
                 prefix.unwrap_or(0),
                 |key, index| ordered.push((key, index)),
             )?;
-            assignment = ordered;
+            if table == crate::numbering::SLOTTED {
+                // Survivors keep their slots; the order gives each slot its position (the full build's rule).
+                let rows: Vec<(Key, u32)> =
+                    previous.iter().filter(|(key, _)| !pinned.contains_key(key)).copied().collect();
+                let (slots, class_order) =
+                    crate::numbering::slot_ordered(table, &ordered, &rows, &fixed, present, prefix)?;
+                if class_order != self.class_order {
+                    delta.class_order_changed = true;
+                    self.class_order = class_order;
+                }
+                assignment = slots;
+            } else {
+                assignment = ordered;
+            }
         } else {
             let rows: Vec<(Key, u32)> = previous
                 .iter()
@@ -1187,6 +1207,11 @@ pub fn compare(delta: &LinkTables, full: &LinkTables, limit: usize) -> Vec<Strin
     }
     if delta.strips_debug_ops() != full.strips_debug_ops() {
         push("strip_debug_ops differs".into());
+    }
+    if delta.class_order() != full.class_order() {
+        let first = (0..delta.len().max(full.len()) as u32)
+            .find(|slot| delta.class_position(*slot) != full.class_position(*slot));
+        push(format!("class order differs (first slot {first:?})"));
     }
     lines
 }

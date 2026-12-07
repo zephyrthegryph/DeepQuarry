@@ -3289,8 +3289,13 @@ bytes.
    reused when it is unchanged and either the order is the same or it has no sites; an unchanged row whose sites are known
    is rewritten from them; any other class row is walked. `encode_changed_rows` requires the base's order to be the
    model's (else it encodes in full) and translates the rows it splices.
-4. **Composition** (`dmbc`). The model takes `tables.class_order()`; the mob table is ordered by position; a model whose
-   order is not the identity installs no patch base (the patchers splice words into image bytes and would need their own
-   translation; they decline, the architectural path composes).
-5. **Then** (not in this lane's first pieces): `compose(delta)` for an added, removed or reparented class (lane 13 step
-   3, with lane 19's class deltas), which slots make a handful of rows.
+4. **Composition** (`dmbc`). The model takes `tables.class_order()` (`composition::class_order_of`), the full and the
+   delta composition alike: the retained model and `compose(delta)` work in slot space always, and a delta whose order
+   changed only swaps the model's order (undone with the rest). The mob table is ordered by position. The patch base
+   stays installed under any order: `patch_rows` writes the relinked code rows' class sites at their positions before
+   the splice (`ClassOrder::translate_code`), `patch_model` edits the slot-space model, an image decoded for a patch is
+   moved into slots (`model_of`, `renumber_classes`, logged; only when no retained model is left), and the spilled base
+   stores the order (`variant_spill` version 8).
+5. **Then**: `compose(delta)` for an added, removed or reparented class (coordinator, 2026-12-07: this lane's, with the
+   class-set entry points lane 19 adds for member deltas on existing classes, or its own when those have not landed),
+   which slots make a handful of rows.

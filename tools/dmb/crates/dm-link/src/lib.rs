@@ -263,6 +263,9 @@ pub struct LinkTables {
     strip_debug_ops: bool,
     /// What changed against the previous tables of the same link session (`None`: a full build).
     delta: Option<Arc<session::LinkDelta>>,
+    /// Each class slot's position in the supplied class order (`numbering::slot_ordered`); `None`: every slot is its
+    /// position. The `.dmb` write maps slots to positions (`byond_dmb::dmb::ClassOrder`).
+    class_order: Option<Arc<[u32]>>,
 }
 /// Every table, in the order the numbering visits them.
 pub const TABLES: [Table; 8] = [
@@ -285,8 +288,9 @@ fn link_lap(lap: &mut std::time::Instant, label: &str) {
 /// Stable numbering against the previous bindings (`numbering::carry_table`): a table keeps every surviving index,
 /// fills the indexes its removed keys leave by moving its highest survivors down (swap-remove), and appends its fresh
 /// keys in the current order. Output is then equivalent to, not byte-identical with, a fresh build. A table whose
-/// complete order is supplied (`orders`: the class table, whose order `typesof()` observes) always takes that order:
-/// pinning would change what the game sees. The link session numbers through the same function.
+/// complete order is supplied (`orders`: the class table, whose order `typesof()` observes) is skipped here: the build
+/// numbers it by `numbering::slot_ordered` (stable slots, each with its position in the order, mapped at the `.dmb`
+/// write). The link session numbers through the same functions.
 pub(crate) fn stabilize(
     inventory: &mut LinkInventory,
     present: impl Fn(&Key) -> bool,
@@ -327,6 +331,33 @@ pub(crate) fn stabilize(
         inventory.fixed.extend(pins);
     }
 }
+/// The class order after `extended` appended `added`: an appended class slot is its own position (the extension appends
+/// at the table's end, as it did before slots).
+fn extended_order(order: Option<&Arc<[u32]>>, added: &[(Key, u32)]) -> Option<Arc<[u32]>> {
+    let order = order?;
+    let mut positions = order.to_vec();
+    for &(key, slot) in added {
+        if key.table() == numbering::SLOTTED {
+            if positions.len() <= slot as usize {
+                positions.extend(positions.len() as u32..=slot);
+            }
+        }
+    }
+    Some(positions.into())
+}
+/// The class order after `renumbered` moved every class slot by `map` (`map[old] = new`): each slot keeps its position.
+fn renumbered_order(order: Option<&Arc<[u32]>>, map: &[u32]) -> Option<Arc<[u32]>> {
+    let order = order?;
+    let mut positions = order.to_vec();
+    for (old, &position) in order.iter().enumerate() {
+        let new = map.get(old).copied().unwrap_or(old as u32) as usize;
+        if let Some(entry) = positions.get_mut(new) {
+            *entry = position;
+        }
+    }
+    let identity = positions.iter().enumerate().all(|(slot, position)| slot as u32 == *position);
+    (!identity).then(|| positions.into())
+}
 impl LinkTables {
     #[inline]
     pub fn index(&self, key: Key) -> Option<u32> {
@@ -361,6 +392,23 @@ impl LinkTables {
     pub fn delta(&self) -> Option<&session::LinkDelta> {
         self.delta.as_deref()
     }
+    /// Each class slot's position in the class order (`None`: every slot is its position). Indexes of `Key::Type` are
+    /// slots; the `.dmb` class table is in position order.
+    pub fn class_order(&self) -> Option<&Arc<[u32]>> {
+        self.class_order.as_ref()
+    }
+    /// A class slot's position in the class order (the slot itself when the order is the identity).
+    pub fn class_position(&self, slot: u32) -> u32 {
+        self.class_order
+            .as_ref()
+            .and_then(|order| order.get(slot as usize).copied())
+            .unwrap_or(slot)
+    }
+    /// The same tables with the class order a stored generation recorded (`class_order`); restored tables carry none.
+    pub fn with_class_order(mut self, order: Option<Arc<[u32]>>) -> Self {
+        self.class_order = order;
+        self
+    }
     /// Variable slot aliases (`slot symbol -> (owner, name)`).
     pub fn slots(&self) -> &BTreeMap<SymbolId, (SymbolId, SymbolId)> {
         self.bindings.slots()
@@ -394,6 +442,7 @@ impl LinkTables {
             content: Arc::new(content),
             strip_debug_ops: false,
             delta: None,
+            class_order: None,
         }
     }
     /// Whether procedure words are composed without their `DbgFile`/`DbgLine` instructions (a build without `DEBUG`).
@@ -455,6 +504,7 @@ impl LinkTables {
                 content: Arc::new(content),
                 strip_debug_ops: self.strip_debug_ops,
                 delta: None,
+                class_order: extended_order(self.class_order.as_ref(), &added),
             },
             added,
         ))
@@ -483,6 +533,11 @@ impl LinkTables {
             content: Arc::clone(&self.content),
             strip_debug_ops: self.strip_debug_ops,
             delta: None,
+            class_order: if table == numbering::SLOTTED {
+                renumbered_order(self.class_order.as_ref(), map)
+            } else {
+                self.class_order.clone()
+            },
         }
     }
     /// The same tables with a new resource table: each key of `renames` (old content -> new content) is bound as the new
@@ -545,6 +600,7 @@ impl LinkTables {
             content: Arc::new(content),
             strip_debug_ops: self.strip_debug_ops,
             delta: None,
+            class_order: self.class_order.clone(),
         })
     }
     pub fn build(inventory: LinkInventory) -> Result<Self, LinkError> {
@@ -599,6 +655,9 @@ impl LinkTables {
         link_lap(&mut lap, "link.assign.stabilize");
         let mut indexes: FxHashMap<Key, u32> = FxHashMap::default();
         let mut occupied: BTreeMap<Table, BTreeSet<u32>> = BTreeMap::new();
+        let slotted_fixed: Vec<(Key, u32)> =
+            inventory.fixed.iter().copied().filter(|(key, _)| key.table() == numbering::SLOTTED).collect();
+        let mut class_order = None;
         for (key, index) in inventory.fixed {
             if is_reserved_table_index(key.table(), index) {
                 return Err(LinkError::ReservedIndex(key.table(), index));
@@ -644,6 +703,25 @@ impl LinkTables {
                     prefix,
                     |key, index| assigned.push((key, index)),
                 )?;
+                // The class table keeps the previous slots; the order gives each slot its position.
+                if let (true, Some(previous)) = (table == numbering::SLOTTED, previous) {
+                    let pinned: FxHashSet<Key> = slotted_fixed.iter().map(|(key, _)| *key).collect();
+                    let rows: Vec<(Key, u32)> = previous
+                        .iter()
+                        .filter(|(key, _)| key.table() == table && !pinned.contains(key))
+                        .map(|(key, index)| (*key, *index))
+                        .collect();
+                    let (slots, order) = numbering::slot_ordered(
+                        table,
+                        &assigned,
+                        &rows,
+                        &slotted_fixed,
+                        |key| content.contains_key(key),
+                        inventory.reserved_prefixes.get(&table).copied(),
+                    )?;
+                    assigned = slots;
+                    class_order = order;
+                }
                 for (key, index) in assigned {
                     indexes.insert(key, index);
                     occupied.entry(table).or_default().insert(index);
@@ -694,6 +772,7 @@ impl LinkTables {
             content: Arc::new(content),
             strip_debug_ops: inventory.strip_debug_ops,
             delta: None,
+            class_order,
         })
     }
     pub fn link(

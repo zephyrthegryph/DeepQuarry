@@ -162,6 +162,11 @@ pub(crate) fn renumber_engine_classes(
     dmb.renumber_classes(&map, len, &placeholder)
         .map_err(|error| unsupported(format!("engine class renumbering: {error}")))
 }
+/// The link's class order as the model's (`Dmb::class_order`): class slot to written position.
+pub(crate) fn class_order_of(tables: &dm_link::LinkTables) -> Result<byond_dmb::dmb::ClassOrder, CompositionError> {
+    byond_dmb::dmb::ClassOrder::from_shared(tables.class_order())
+        .map_err(|error| unsupported(format!("class order: {error}")))
+}
 /// Every retained linker binding is checked against the pinned wire artifact.
 /// VM Global operands index `Dmb.variables`; the footer only orders declarations.
 fn validate_binding(
@@ -540,6 +545,8 @@ fn compose_records_core(
         Dmb::from_bytes(engine_bytes).map_err(CompositionError::Decode)?
     };
     renumber_engine_classes(&mut dmb, &batch.tables, symbols)?;
+    // Classes are composed at their link slots; the `.dmb` write places each at its position in the class order.
+    dmb.class_order = class_order_of(&batch.tables)?;
     if let Some((plan, _)) = projection {
         let required: BTreeMap<_, _> = plan.runtime_writes.iter().copied().collect();
         let mut actual = BTreeMap::new();

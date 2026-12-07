@@ -106,6 +106,8 @@ enum Undo {
     Strings(usize, Vec<DmString>),
     /// The variable table was cut to `.0` rows and grown again; `.1` are the rows it had from `.0` on.
     Variables(usize, Vec<Variable>),
+    /// The class order before the link's class order replaced it.
+    ClassOrder(byond_dmb::dmb::ClassOrder),
 }
 #[derive(Default)]
 struct UndoLog(Vec<Undo>);
@@ -120,7 +122,7 @@ impl UndoLog {
                 Undo::Variable(index, _) => changed.variables.push(*index),
                 Undo::Strings(keep, old) => changed.strings = Some((*keep, old.clone())),
                 Undo::Variables(keep, old) => changed.variable_tail = Some((*keep, keep + old.len())),
-                Undo::Certificate(..) => {}
+                Undo::Certificate(..) | Undo::ClassOrder(_) => {}
             }
         }
         for rows in [&mut changed.lists, &mut changed.procs, &mut changed.variables] {
@@ -149,6 +151,7 @@ impl UndoLog {
                     dmb.variables.truncate(keep);
                     dmb.variables.extend(rows);
                 }
+                Undo::ClassOrder(order) => dmb.class_order = order,
             }
         }
     }
@@ -323,6 +326,11 @@ pub(super) fn compose(
             _ => false,
         }) {
             return Err(format!("an added local variable belongs to no rewritten procedure ({key:?})"));
+        }
+        // The model stays in class slots; a changed class order is the write's (`Dmb::class_order`).
+        let order = crate::composition::class_order_of(&batch.tables).map_err(|error| format!("{error:?}"))?;
+        if order != dmb.class_order {
+            undo.0.push(Undo::ClassOrder(std::mem::replace(&mut dmb.class_order, order)));
         }
         let (strings, variables) = resize_tails(&mut dmb, &mut undo, &batch.tables)?;
         let (index, next_seed) = match strings {
@@ -792,6 +800,13 @@ fn compare(full: &Dmb, delta: &Dmb, tables: &dm_link::LinkTables, limit: usize) 
     }
     if full.variable_footer != delta.variable_footer {
         out.push(format!("variable footer: full {} delta {}", full.variable_footer, delta.variable_footer));
+    }
+    if full.class_order != delta.class_order {
+        out.push(format!(
+            "class order: full {:?} delta {:?}",
+            full.class_order.positions().map(<[u32]>::len),
+            delta.class_order.positions().map(<[u32]>::len)
+        ));
     }
     if full.world != delta.world {
         out.push(format!("world: full {:?} delta {:?}", full.world, delta.world));
