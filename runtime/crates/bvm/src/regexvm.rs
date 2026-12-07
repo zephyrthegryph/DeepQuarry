@@ -93,18 +93,33 @@ impl Vm {
         })
     }
 
-    pub(crate) fn regex_set(&mut self, o: ObjId, name: &[u8], v: Value) -> bool {
+    pub(crate) fn regex_set<H: Host>(&mut self, host: &mut H, o: ObjId, name: &[u8], v: Value) -> bool {
         let Some(r) = self.regexes.get_mut(&o) else { return false };
-        match name {
-            b"text" => r.text = v,
-            b"index" => r.index = v,
+        let slot = match name {
+            b"text" => &mut r.text,
+            b"index" => &mut r.index,
             // Assigning `next` only takes hold once a global search is under way (checked on 516.1687).
-            b"next" => r.next = v,
-            b"match" => r.matched = v,
-            b"group" => r.group = v,
+            b"next" => &mut r.next,
+            b"match" => &mut r.matched,
+            b"group" => &mut r.group,
             _ => return false,
-        }
+        };
+        // The regex's vars are places: a list or object stored there is counted like any var.
+        let rc = &mut host.lists().rc;
+        rc.inc(&v);
+        let old = std::mem::replace(slot, v);
+        rc.dec(&old);
         true
+    }
+
+    /// The regex state of `o` goes (the object is freed or deleted): what its vars held is let go.
+    pub(crate) fn drop_regex<H: Host>(&mut self, host: &mut H, o: ObjId) {
+        if let Some(r) = self.regexes.remove(&o) {
+            let rc = &mut host.lists().rc;
+            for v in [&r.text, &r.index, &r.next, &r.matched, &r.group] {
+                rc.dec(v);
+            }
+        }
     }
 
     /// The search window of `Find`/`Replace`: 0-based start and exclusive end, or `None` for "no match possible".
@@ -169,10 +184,12 @@ impl Vm {
         };
         let groups: Vec<Value> = m.groups.iter().map(|g| g.map(|(s, e)| Value::bytes(&t[s..e])).unwrap_or(Value::Null)).collect();
         let group = if groups.is_empty() { Value::Null } else { Value::List(host.lists().alloc_items(groups)) };
+        host.lists().rc.inc(&group);
         let r = self.regexes.get_mut(&o).unwrap();
         r.index = Value::Num((m.start + 1) as f32);
         r.matched = Value::bytes(&t[m.start..m.end]);
-        r.group = group;
+        let old = std::mem::replace(&mut r.group, group);
+        host.lists().rc.dec(&old);
         if global {
             r.next = Value::Num((m.end + 1 + usize::from(m.end == m.start)) as f32);
             r.armed = true;
@@ -227,16 +244,18 @@ impl Vm {
         r.armed = false;
         r.next = Value::Null;
         r.matched = Value::Null;
-        r.group = Value::Null;
-        if global {
-            r.text = Value::Null;
+        let old_group = std::mem::replace(&mut r.group, Value::Null);
+        let old_text = if global {
             r.index = Value::Null;
+            std::mem::replace(&mut r.text, Value::Null)
         } else {
             // A single replacement leaves the result as `text` and `next` just past the inserted text.
-            r.text = result.clone();
             r.index = Value::Num((first_start + 1) as f32);
             r.next = Value::Num((first_start + 1 + first_len) as f32);
-        }
+            std::mem::replace(&mut r.text, result.clone())
+        };
+        host.lists().rc.dec(&old_group);
+        host.lists().rc.dec(&old_text);
         Ok(result)
     }
 

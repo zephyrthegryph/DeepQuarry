@@ -48,6 +48,24 @@ times. Not modelled: the game opens each savefile once.
 As `savefile_roundtrip_fresh`.
 
 
+## lt_assoc_counts
+
+`refcount()` of a list key: DreamDaemon also counts the key once more while it has an associated value (its second, keyed
+structure) and while the last list write's key register still names it; bworld counts each list slot once (key, value) and its
+registers do not hold the key after the write. The objects go at the same moment; only the reported number is lower (2 for 3,
+7 for 8). The game's garbage check (`refcount(D) == 2` on a queue item, `lt_gc_pattern`) matches.
+
+## lt_overlays
+
+An object added to `overlays` stays held by the overlays list on bworld until the list or its holder goes; DreamDaemon stores
+an appearance copy and lets the object go when `vis_contents` (its last real holder) is cut. The overlay object goes later
+(with its holder), never earlier.
+
+## lt_refcount_places
+
+`refcount()` in two transient positions: `L[x] = x` reads 3 (DreamDaemon 4: its key register still names `x` after the write)
+and `refcount(src)` in a method called as `x.f()` reads 4 (DreamDaemon 3: bworld also counts the caller's `cache` register
+naming `x` beside the callee's `src`). Every stored place (locals, args, list items, vars, tag, `vars` lists) reads the same.
 
 ## sp2h_recursion_limit
 

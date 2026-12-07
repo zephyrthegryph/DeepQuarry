@@ -231,6 +231,8 @@ impl World {
             vars_list: None,
             pos: [0; 3],
             deleted: false,
+            freed: false,
+            tagged: false,
         });
         ObjId((self.objects.len() - 1) as u32)
     }
@@ -393,12 +395,17 @@ impl World {
                 let items: Vec<Value> = names.iter().map(|n| Value::bytes(n)).collect();
                 let list = match self.savefiles[id].dir_list.as_ref().map(|d| d.0).filter(|l| self.lists.get(*l).is_some()) {
                     Some(l) => {
-                        if let Some(dl) = self.lists.get_mut(l) {
-                            *dl = rustydream_bvm::DmList::from_items(items);
+                        if let Some(mut dl) = self.lists.get_mut(l) {
+                            dl.set_all(rustydream_bvm::DmList::from_items(items));
                         }
                         l
                     }
-                    None => self.lists.alloc_items(items),
+                    None => {
+                        // The savefile keeps the `dir` list it hands out.
+                        let l = self.lists.alloc_items(items);
+                        self.lists.rc.inc_list(l);
+                        l
+                    }
                 };
                 self.savefiles[id].dir_list = Some((list, cd, names));
                 Some(Value::List(list))
@@ -575,7 +582,7 @@ impl World {
         }
         // An /image is not an icon: DreamDaemon's "bad icon" (host corpus `icon_states_image`).
         if let Value::Obj(o) = icon {
-            if self.types.by_path("/image").is_some_and(|i| self.is_type(*o, Some(i))) {
+            if self.roots.image.is_some_and(|i| self.is_type(*o, Some(i))) {
                 return Err("bad icon".into());
             }
         }
@@ -611,6 +618,10 @@ impl World {
             if params[k].0 == b"icon" && matches!(&v, Value::Obj(o) if !matches!(self.obj(*o).kind, Kind::File(_))) && self.icon_index(&v).is_ok() {
                 params[k].1 = Value::Res(self.icon_resource(&v)?);
             }
+        }
+        // A filter holds its parameters (it is never freed: a pseudo-object).
+        for (_, v) in &params {
+            self.lists.rc.inc(v);
         }
         Ok(Value::Obj(self.push_obj(Kind::Filter(params))))
     }

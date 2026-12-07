@@ -48,8 +48,10 @@ pub(crate) enum Flow {
 pub(crate) enum Fast {
     /// Run the instruction through `exec`.
     Generic,
-    /// DbgFile / DbgLine: no effect.
+    /// DbgFile: no effect.
     Nop,
+    /// DbgLine: a statement begins. The expression registers of the last one are let go ([`Vm::statement_boundary`]).
+    Line,
     /// SetVar (pop) to an argument.
     SetArg(u32),
     /// GetVar / SetVar of `.`, `src`, a global.
@@ -169,7 +171,8 @@ impl Vm {
             _ => None,
         };
         match insn.opcode {
-            0x84 | 0x85 => Fast::Nop,
+            0x84 => Fast::Nop,
+            0x85 => Fast::Line,
             0x33 | 0x34 => {
                 let Some(Operand::Var(v)) = insn.operands.first() else { return Fast::Generic };
                 let get = insn.opcode == 0x33;
@@ -296,6 +299,10 @@ impl Vm {
                 Flow::Out(self.exec(host, fib, insn))
             }
             Fast::Nop => Flow::Same,
+            Fast::Line => {
+                self.statement_boundary(fib);
+                Flow::Same
+            }
             Fast::GetLocal(i) => {
                 let v = Vm::frame(fib).locals.get(i as usize).cloned().unwrap_or(Value::Null);
                 let v = Vm::live(host, v);
@@ -325,27 +332,29 @@ impl Vm {
             }
             Fast::SetLocal(i) => {
                 let v = tr!(Vm::pop(fib));
+                let depth = fib.frames.len();
                 let f = Vm::frame(fib);
                 let i = i as usize;
                 if i >= f.locals.len() {
                     f.locals.resize(i + 1, Value::Null);
                 }
-                f.locals[i] = v;
+                self.store_var(host, f, depth, false, i, v);
                 Flow::Same
             }
             Fast::SetArg(i) => {
                 let v = tr!(Vm::pop(fib));
+                let depth = fib.frames.len();
                 let f = Vm::frame(fib);
                 let i = i as usize;
                 if i >= f.args.len() {
                     f.args.resize(i + 1, Value::Null);
                 }
-                f.args[i] = v;
+                self.store_var(host, f, depth, true, i, v);
                 Flow::Same
             }
             Fast::SetDot => {
                 let v = tr!(Vm::pop(fib));
-                Vm::frame(fib).dot = v;
+                Vm::store_counted(host, &mut Vm::frame(fib).dot, v);
                 Flow::Same
             }
             Fast::SetGlobal(g) => {
@@ -355,7 +364,7 @@ impl Vm {
                     self.globals.resize(i + 1, Value::Null);
                 }
                 self.globals_gen += 1;
-                self.globals[i] = v;
+                Vm::store_counted(host, &mut self.globals[i], v);
                 Flow::Same
             }
             Fast::GetLocalField { local, name, site } => {
@@ -468,11 +477,14 @@ impl Vm {
             }
             Fast::Ret => {
                 let v = tr!(Vm::pop(fib));
-                Flow::Out(self.do_return(fib, Some(v)))
+                Flow::Out(self.do_return(host, fib, Some(v)))
             }
-            Fast::End => Flow::Out(self.do_return(fib, None)),
+            Fast::End => Flow::Out(self.do_return(host, fib, None)),
             Fast::Pop => {
-                tr!(Vm::pop(fib));
+                // A discarded statement value (`new /x` alone, a call's unused result): what the reclaim kept for it is looked at again.
+                if matches!(tr!(Vm::pop(fib)), Value::Obj(_) | Value::List(_)) {
+                    self.retry_kept(fib);
+                }
                 Flow::Same
             }
             Fast::PopN(n) => {
@@ -581,7 +593,7 @@ impl Vm {
                     if i >= f.locals.len() {
                         f.locals.resize(i + 1, Value::Null);
                     }
-                    f.locals[i] = Value::Num(cur);
+                    Vm::store_counted(host, &mut f.locals[i], Value::Num(cur));
                 } else {
                     Vm::frame(fib).pc = exit as usize;
                 }
@@ -653,11 +665,11 @@ impl Vm {
                 // As `call_target` leaves it: the receiver in the Cache register.
                 Vm::frame(fib).cache = Value::Obj(o);
                 let args = tr!(self.pop_args_pooled(fib, n as usize));
-                Flow::Out(self.enter(fib, proc, Value::Obj(o), crate::calls::CallArgs { pos: args, named: Vec::new() }, RetMode::Push).map(|()| Step::Next))
+                Flow::Out(self.enter(host, fib, proc, Value::Obj(o), crate::calls::CallArgs { pos: args, named: Vec::new() }, RetMode::Push).map(|()| Step::Next))
             }
             Fast::CallGlob { proc, n } => {
                 let args = tr!(self.pop_args_pooled(fib, n as usize));
-                Flow::Out(self.enter(fib, ProcId(proc), Value::Null, crate::calls::CallArgs { pos: args, named: Vec::new() }, RetMode::Push).map(|()| Step::Next))
+                Flow::Out(self.enter(host, fib, ProcId(proc), Value::Null, crate::calls::CallArgs { pos: args, named: Vec::new() }, RetMode::Push).map(|()| Step::Next))
             }
         }
     }

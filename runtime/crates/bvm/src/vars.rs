@@ -199,6 +199,8 @@ impl Vm {
         }
         let items = f.args[..f.passed.min(f.args.len())].to_vec();
         let id = host.lists().alloc_items(items);
+        // The frame holds its `args` list (released with the frame).
+        host.lists().rc.inc_list(id);
         Vm::frame(fib).args_list = Some(id);
         Value::List(id)
     }
@@ -441,36 +443,38 @@ impl Vm {
     pub(crate) fn write_place<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, place: &Place, v: Value) -> Result<(), Trap> {
         match place {
             Place::Local(i) => {
+                let depth = fib.frames.len();
                 let f = Vm::frame(fib);
                 if *i >= f.locals.len() {
                     f.locals.resize(*i + 1, Value::Null);
                 }
-                f.locals[*i] = v;
+                self.store_var(host, f, depth, false, *i, v);
             }
             Place::Arg(i) => {
+                let depth = fib.frames.len();
                 let f = Vm::frame(fib);
                 if *i >= f.args.len() {
                     f.args.resize(*i + 1, Value::Null);
                 }
-                f.args[*i] = v;
+                self.store_var(host, f, depth, true, *i, v);
             }
             Place::Global(i) => {
                 if *i >= self.globals.len() {
                     self.globals.resize(*i + 1, Value::Null);
                 }
                 self.globals_gen += 1;
-                self.globals[*i] = v;
+                Vm::store_counted(host, &mut self.globals[*i], v);
             }
-            Place::Dot => Vm::frame(fib).dot = v,
-            Place::Src => Vm::frame(fib).src = v,
-            Place::Usr => Vm::frame(fib).usr = v,
+            Place::Dot => Vm::store_counted(host, &mut Vm::frame(fib).dot, v),
+            Place::Src => Vm::store_counted(host, &mut Vm::frame(fib).src, v),
+            Place::Usr => Vm::store_counted(host, &mut Vm::frame(fib).usr, v),
             Place::Field(o, n, key) => {
                 let Some(v) = self.write_obj_field_fast(host, *o, *key, v) else { return Ok(()) };
                 self.write_obj_field_slow(host, *o, *n, *key, crate::fieldic::index(*key), v)?;
             }
             Place::ListLen(l) => {
                 let n = v.as_num().unwrap_or(0.0).max(0.0) as usize;
-                let list = host.lists().get_mut(*l).ok_or_else(|| Trap::Runtime("bad list".into()))?;
+                let mut list = host.lists().get_mut(*l).ok_or_else(|| Trap::Runtime("bad list".into()))?;
                 if n <= list.len() {
                     list.truncate(n);
                 } else {
@@ -492,12 +496,12 @@ impl Vm {
     pub(crate) fn write_obj_field_slow<H: Host>(&mut self, host: &mut H, o: ObjId, n: StrId, key: usize, idx: usize, v: Value) -> Result<(), Trap> {
         if let Some(i) = self.static_slot(host, o, n) {
             self.globals_gen += 1;
-            self.globals[i] = v;
+            Vm::store_counted(host, &mut self.globals[i], v);
             return Ok(());
         }
         let image = self.image.clone();
         let text = image.string(n);
-        if !self.regexes.is_empty() && self.regex_set(o, text, v.clone()) {
+        if !self.regexes.is_empty() && self.regex_set(host, o, text, v.clone()) {
             return Ok(());
         }
         host.set_var(o, Name { id: n, text }, v).map_err(Trap::Runtime)?;
@@ -556,7 +560,7 @@ impl Vm {
                 Value::Str(name) => match self.find_str(name).and_then(|id| self.global_names.get(&id).copied()) {
                     Some(i) => {
                         self.globals_gen += 1;
-                    self.globals[i] = v;
+                    Vm::store_counted(host, &mut self.globals[i], v);
                         Ok(())
                     }
                     None => Err(Trap::Runtime(format!("undefined global var: {}", String::from_utf8_lossy(name)))),
@@ -619,6 +623,7 @@ impl Vm {
         let mut list = crate::list::DmList::from_items(items);
         list.vars_of = Some(o);
         let l = host.lists().alloc(list);
+        // The list holds its object (`ListStore::alloc` counts `vars_of`); the map here is only a cache of it.
         self.vars_lists.insert(o, l);
         Value::List(l)
     }
@@ -666,10 +671,10 @@ impl Vm {
                     (true, Some(id)) => {
                         if let Some(i) = self.static_slot(host, o, id) {
                             self.globals_gen += 1;
-                    self.globals[i] = v;
+                    Vm::store_counted(host, &mut self.globals[i], v);
                             return Ok(());
                         }
-                        if self.regex_set(o, name, v.clone()) {
+                        if self.regex_set(host, o, name, v.clone()) {
                             return Ok(());
                         }
                         host.set_var(o, Name { id, text: name }, v).map_err(Trap::Runtime)
