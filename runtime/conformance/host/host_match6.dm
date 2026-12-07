@@ -354,3 +354,57 @@
     t = file2text("data/match6_le.txt")
     world.log << "crlf [length(file("data/match6_le.txt"))] read [length(t)] cr [findtext(t, ascii2text(13))]"
     fdel("data/match6_le.txt")
+
+// List procs on an atom's contents move the objects, as `contents +=` does (the map reader's `area.contents.Add(turf)`).
+/area/match6_contents_add
+/proc/snip_contents_list_procs()
+    var/area/match6_contents_add/A = new
+    var/turf/T = locate(2, 2, 1)
+    var/area/old = T.loc
+    A.contents.Add(T)
+    world.log << "add [T.loc == A] [(T in A.contents)] [length(A.contents) - length(T.contents)]"
+    var/obj/O = new
+    T.contents.Add(O)
+    var/obj/inner = new(O)
+    world.log << "obj [O.loc == T] [(O in A.contents)] [(inner in A.contents)]"
+    var/list/L = T.contents
+    L.Remove(O)
+    world.log << "remove [isnull(O.loc)]"
+    old.contents.Add(T)
+    world.log << "back [T.loc == old] [length(A.contents)]"
+
+// The order of an area's contents (its turfs and what stands on them) and what `for(x in area)` visits.
+/area/match6_contents_order
+/obj/match6_order_a
+/obj/match6_order_b
+/proc/snip_area_contents_order()
+    var/area/match6_contents_order/A = new
+    var/turf/T1 = locate(4, 4, 1)
+    var/turf/T2 = locate(5, 4, 1)
+    var/area/old = T1.loc
+    A.contents += T1
+    A.contents += T2
+    var/obj/match6_order_a/OA = new(T1)
+    var/obj/match6_order_b/OB = new(T2)
+    var/list/names = list()
+    for(var/atom/X in A.contents)
+        if(X == T1) names += "T1"
+        else if(X == T2) names += "T2"
+        else if(X == OA) names += "a"
+        else if(X == OB) names += "b"
+    world.log << "list [jointext(names, ",")]"
+    names = list()
+    for(var/atom/X in A)
+        if(X == T1) names += "T1"
+        else if(X == T2) names += "T2"
+        else if(X == OA) names += "a"
+        else if(X == OB) names += "b"
+    world.log << "in [jointext(names, ",")]"
+    var/n = 0
+    for(var/obj/match6_order_b/B in A)
+        n++
+    world.log << "typed [n]"
+    del(OA)
+    del(OB)
+    old.contents += T1
+    old.contents += T2

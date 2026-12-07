@@ -98,6 +98,7 @@ impl World {
                         };
                         self.obj_mut(turf).loc = Some(area);
                         self.obj_mut(area).contents.push(turf);
+                        self.contents_fresh.remove(&area);
                     }
                     self.cells[cell] = Some(turf);
                     report.turfs_per_z[z] += 1;

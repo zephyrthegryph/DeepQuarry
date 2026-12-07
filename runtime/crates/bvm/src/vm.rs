@@ -1171,6 +1171,20 @@ impl Vm {
     pub(crate) fn do_return(&mut self, fib: &mut Fiber, value: Option<Value>) -> Result<Step, Trap> {
         let frame = fib.frames.pop().expect("return with no frame");
         let value = value.unwrap_or(frame.dot);
+        // BVM_CALL_TRACE also prints what a traced proc returns (`[bvm-ret]`), matched to its `[bvm-call]` line by path and src.
+        if let Some(pat) = self.call_trace.as_ref() {
+            let d = &self.image.procs[frame.proc.index()];
+            let path = d.path.map(|p| String::from_utf8_lossy(self.image.string(p)).into_owned()).unwrap_or_default();
+            if pat.split('|').any(|p| path.contains(p)) {
+                let show = |v: &Value| match v {
+                    Value::Obj(o) => format!("obj#{}", o.0),
+                    Value::Str(t) => format!("{:?}", String::from_utf8_lossy(&t[..t.len().min(40)])),
+                    Value::Num(n) => format!("{n}"),
+                    other => other.kind_name().to_string(),
+                };
+                eprintln!("[bvm-ret] {path} src {} -> {}", show(&frame.src), show(&value));
+            }
+        }
         fib.stack.truncate(frame.base);
         if fib.frames.is_empty() {
             return Ok(Step::Done(value));

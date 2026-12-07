@@ -171,7 +171,14 @@ impl Vm {
             all.push(v);
         }
         if let Value::List(l) = recv {
+            if let Some(r) = host.list_proc_first(*l, &text, &all) {
+                Self::finish_call(fib, r.map_err(Trap::Runtime)?);
+                return Ok(());
+            }
             if let Some(v) = self.list_proc(host, *l, &text, &all)? {
+                if matches!(text.as_slice(), b"Add" | b"Remove" | b"Cut" | b"Insert" | b"Swap" | b"Splice" | b"RemoveAll") {
+                    host.list_changed(*l).map_err(Trap::Runtime)?;
+                }
                 Self::finish_call(fib, v);
                 return Ok(());
             }

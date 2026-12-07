@@ -9,6 +9,11 @@
 a 4 1
 a,b
 === end
+=== area_contents_order
+list T1,a,T2,b
+in T1,a,T2,b
+typed 1
+=== end
 === assoc_list_default_override
 ["welder"] {"welder":2} 2 1
 === end
@@ -157,6 +162,12 @@ tag,type,parent_type,vars,
 1
 1 1
 1 0
+=== end
+=== contents_list_procs
+add 1 1 1
+obj 1 1 0
+remove 1
+back 1 0
 === end
 === fcopy_rsc_file
 1 0 0
