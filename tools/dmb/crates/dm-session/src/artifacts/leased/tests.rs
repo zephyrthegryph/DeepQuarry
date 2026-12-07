@@ -375,3 +375,32 @@ fn key_storage_reports_which_variants_this_lease_claims_and_claim_stored_adopts_
     // A released variant cannot be claimed back.
     assert!(!b.claim_stored(&key, &first));
 }
+#[test]
+fn carried_roster_releases_only_the_replaced_variant() {
+    // A request lease takes the published roster whole (`claim_all_held_by`), then releases the one claim it replaced:
+    // only that exact variant, and only this lease's claim on it.
+    let store = ObservedArtifactStore::<u32, u8, u32, u8>::shared_current_rosters();
+    let published = store.lease();
+    let kept: Arc<[u8]> = Arc::from(b"kept".as_slice());
+    let edited: Arc<[u8]> = Arc::from(b"edited".as_slice());
+    let kept_value = published.insert_with_owned(Arc::clone(&kept), reads(1), 1, || 1).unwrap();
+    let old_value = published.insert_with_owned(Arc::clone(&edited), reads(1), 1, || 2).unwrap();
+    let pending = store.lease();
+    assert_eq!(pending.claim_all_held_by(&published), 2);
+    // The edited unit is admitted again under the same key: the new variant replaces the carried claim.
+    let new_value = pending.insert_with_owned(Arc::clone(&edited), reads(2), 1, || 3).unwrap();
+    assert!(!pending.claims(&edited, &old_value));
+    assert!(pending.claims(&edited, &new_value));
+    // Releasing the replaced variant is then a no-op for this lease; the new claim stays.
+    assert!(!pending.release_claim(&edited, &old_value));
+    assert!(pending.claims(&edited, &new_value));
+    // A carried claim the request no longer wants is released; the published lease still holds the variant.
+    assert!(pending.release_claim(&kept, &kept_value));
+    assert!(!pending.claims(&kept, &kept_value));
+    assert!(published.claims(&kept, &kept_value));
+    assert_eq!(pending.claimed(), 1);
+    // Once the published lease goes, the old variant of the edited key is freed and the kept one with it.
+    drop(published);
+    assert_eq!(store.admitted_bytes(), 1);
+    assert_eq!(*new_value, 3);
+}

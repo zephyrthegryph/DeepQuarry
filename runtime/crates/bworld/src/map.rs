@@ -77,6 +77,10 @@ impl World {
         self.dims = image.map.dimensions;
         self.cells = vec![None; total];
         let mut area_objects: HashMap<InstId, ObjId> = HashMap::new();
+        // New() of every map atom, after the whole map is placed, in cell order: a cell's area (the first time it is used), its
+        // turf, then its objects. DreamDaemon makes the map's atoms with New() before world/New(); an area's and a turf's New()
+        // get no location (host corpus `map_atoms_new`), a movable's gets its turf.
+        let mut news: Vec<(usize, ObjId, Option<ObjId>)> = Vec::new();
         let mut cell = 0usize;
         for run in &image.map.runs {
             for _ in 0..run.copies {
@@ -93,6 +97,7 @@ impl World {
                             None => {
                                 let a = self.make_placed(vm, area_inst, &mut report);
                                 area_objects.insert(area_inst, a);
+                                news.push((cell, a, None));
                                 a
                             }
                         };
@@ -101,6 +106,7 @@ impl World {
                         self.contents_fresh.remove(&area);
                     }
                     self.cells[cell] = Some(turf);
+                    news.push((cell, turf, None));
                     report.turfs_per_z[z] += 1;
                 }
                 cell += 1;
@@ -119,12 +125,28 @@ impl World {
             let obj = self.make_placed(vm, mo.instance, &mut report);
             let Some(Some(turf)) = self.cells.get(at).copied() else { continue };
             self.relocate(obj, Some(turf));
+            news.push((at, obj, Some(turf)));
             if z < report.mobs_per_z.len() {
                 if self.types.info(rec.ty).is_mob {
                     report.mobs_per_z[z] += 1;
                 } else {
                     report.objects_per_z[z] += 1;
                 }
+            }
+        }
+        news.sort_by_key(|n| n.0);
+        let new_name = vm.find_str(b"New");
+        for (_, obj, loc) in news {
+            if self.objects.get(obj.0 as usize).is_none_or(|o| o.deleted) {
+                continue;
+            }
+            let Some(p) = self.obj(obj).ty.zip(new_name).and_then(|(ty, n)| vm.find_proc(ty, n)) else { continue };
+            let args = loc.map(|t| vec![Value::Obj(t)]).unwrap_or_default();
+            if let Err(e) = vm.call_sync(self, p, Value::Obj(obj), args) {
+                report.proc_errors += 1;
+                let text = format!("{} in {}", e.message, self.proc_label(p));
+                self.gap(format!("map object New() failed: {}", e.message));
+                report.first_error.get_or_insert(text);
             }
         }
         report.objects_total_after = self.objects.len();

@@ -196,6 +196,9 @@ pub struct World {
     pub(crate) contents_owner: rustydream_bvm::fxhash::FxHashMap<rustydream_bvm::ListId, ObjId>,
     /// The `vis_contents` lists of atoms and images: each holds an object once (host corpus `vis_contents_unique`).
     pub(crate) vis_lists: rustydream_bvm::fxhash::FxHashSet<rustydream_bvm::ListId>,
+    /// `walk()`, `walk_to()`, `walk_towards()`, `walk_away()`, `walk_rand()`: each mover's one walk, by object index (one walk
+    /// per mover; a new walk replaces it, a walk to 0 or null stops it). The scheduler steps them (`run.rs`, `step_walks`).
+    pub(crate) walks: std::collections::BTreeMap<u32, Walk>,
     /// Objects whose handed-out `contents` list still matches their contents (and, for an area, what stands on its turfs): a read gives the
     /// same list again instead of building it (the map reader reads its area's contents once per turf it places).
     /// The length each was handed out with: a list edited through an alias (`var/list/L = A.contents; L -= x`) is built again.
@@ -333,6 +336,7 @@ impl World {
             append_files: HashMap::new(),
             contents_owner: Default::default(),
             vis_lists: Default::default(),
+            walks: std::collections::BTreeMap::new(),
             contents_fresh: Default::default(),
             host_created: Vec::new(),
             turfs_replaced: 0,
@@ -722,6 +726,21 @@ impl World {
     }
 
     /// Move `o` into `to` (or out of the world). Updates both contents lists.
+    /// Set the loc of an object that is attached rather than contained (an /image): it leaves any contents list it was in and
+    /// joins none.
+    pub fn attach_loc(&mut self, o: ObjId, to: Option<ObjId>) {
+        if let Some(old) = self.obj(o).loc {
+            if self.obj(old).contents.contains(&o) {
+                self.contents_touched(old);
+                let c = &mut self.obj_mut(old).contents;
+                if let Some(at) = c.iter().rposition(|x| *x == o) {
+                    c.remove(at);
+                }
+            }
+        }
+        self.obj_mut(o).loc = to;
+    }
+
     pub fn relocate(&mut self, o: ObjId, to: Option<ObjId>) {
         let sight = self.sight_relevant(o);
         let from = self.obj(o).loc;
@@ -868,6 +887,17 @@ impl World {
     pub fn proc_label(&self, p: ProcId) -> String {
         proc_label(&self.image, p)
     }
+}
+
+/// One mover's walk: the step builtin it repeats (`StepTo`, `Step`, ...), its target (an object, or the direction of `walk()`),
+/// the `min`/`max` of `walk_to`/`walk_away`, the lag in deciseconds and the world time of its next step.
+#[derive(Clone, Debug)]
+pub struct Walk {
+    pub step: &'static str,
+    pub target: Value,
+    pub limit: Option<Value>,
+    pub lag: f32,
+    pub next: f32,
 }
 
 impl World {

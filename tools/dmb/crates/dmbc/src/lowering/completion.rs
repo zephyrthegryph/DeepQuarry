@@ -120,13 +120,6 @@ pub fn lower_frontend_completed_input_on_execution<
         .filter(|roster| roster.authenticates(frontend));
     // A foreign request owner is never authority; compatibility callers take
     // the ordinary current-input path, including its own diagnostics.
-    let retain_timer = dm_profile::detail_timer("lowering.retain_current");
-    if symbolic {
-        if let Some(store) = memo.and_then(|memo| memo.symbolic.as_ref()) {
-            store.retain_current(frontend, prepared);
-        }
-    }
-    drop(retain_timer);
     // Receipts are certified by the session's current answers when it has a query database.
     let answer = |query: &dm_ir::ResolveQuery| -> dm_ir::ResolvedMeaning {
         use dm_session::ObservationHost;
@@ -148,14 +141,6 @@ pub fn lower_frontend_completed_input_on_execution<
             )
         });
     let request_admission = request_admission.as_ref();
-    let candidate_timer = dm_profile::detail_timer("lowering.candidate_roster");
-    let candidate_roster = request_admission
-        .filter(|_| (symbolic || execution.selections_only) && !execution.capture_references)
-        .and_then(|admission| {
-            memo.and_then(|memo| memo.symbolic.as_ref())?
-                .candidate_roster(admission)
-        });
-    drop(candidate_timer);
     // A complete current body issuer is required alongside the already admitted
     // ABI graph. Custom policies and absent current rosters decline.
     let local_inputs_timer = dm_profile::detail_timer("lowering.local_inputs");
@@ -168,6 +153,40 @@ pub fn lower_frontend_completed_input_on_execution<
         )
     });
     drop(local_inputs_timer);
+    // Lowering by dirty set (`symbolic_carry.rs`): the unchanged-local path's preconditions, and the published units
+    // carried while the answer generation holds. Every unit admitted is recorded for the next request.
+    let carry = memo
+        .filter(|memo| {
+            symbolic
+                && !execution.capture_references
+                && !execution.selections_only
+                && !memo.verification.enabled()
+                && !host.observes_reads()
+                && request_admission.is_some()
+                && local_inputs.is_some()
+                && prepared.is_some()
+        })
+        .and_then(|memo| memo.symbolic.as_ref()?.begin_carry(prepared.map_or(0, |roster| roster.len())));
+    let carrying = carry.as_ref().is_some_and(|carry| carry.carries());
+    // Retention prunes the receipt groups of dropped units; a carried roster dropped only its few dirty units' receipts,
+    // whose weak handles go with their bucket's next use or the next request that does not carry.
+    let retain_timer = dm_profile::detail_timer("lowering.retain_current");
+    if symbolic && !carrying {
+        if let Some(store) = memo.and_then(|memo| memo.symbolic.as_ref()) {
+            store.retain_current(frontend, prepared);
+        }
+    }
+    drop(retain_timer);
+    let candidate_timer = dm_profile::detail_timer("lowering.candidate_roster");
+    // With the carry the clean units need no candidate; the walk is built only to verify it.
+    let candidate_roster = request_admission
+        .filter(|_| (symbolic || execution.selections_only) && !execution.capture_references)
+        .filter(|_| !carrying || carry.as_ref().is_some_and(|carry| carry.verifies()))
+        .and_then(|admission| {
+            memo.and_then(|memo| memo.symbolic.as_ref())?
+                .candidate_roster(admission)
+        });
+    drop(candidate_timer);
     if execution.progress_enabled {
         // One line per stage: which precondition of the unchanged-local fast path
         // holds, so a miss is attributable without a profiler.
@@ -306,6 +325,32 @@ pub fn lower_frontend_completed_input_on_execution<
                 .map_err(|error| internal(body, error.to_string()))?;
             // Fully qualified unchanged rows bypass key/ABI preparation. Current
             // origins/helpers are still rebound through the same contribution core.
+            if let (Some(carry), Some(store), Some(roster), Some(row), Some(memo)) = (
+                carry.as_ref(),
+                memo.and_then(|memo| memo.symbolic.as_ref()),
+                local_inputs.as_ref(),
+                *prepared_body,
+                memo,
+            ) {
+                let position = start + *local_position;
+                if let Some(input) = store.carried_unit(
+                    carry,
+                    roster,
+                    candidate_roster.as_ref(),
+                    memo.facts_policy,
+                    host,
+                    frontend,
+                    row,
+                    position,
+                    execution.bodies,
+                ) {
+                    memo.counts
+                        .resident_hits
+                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    return Ok((Some(consume(position, Ok(input))), None));
+                }
+                carry.not_carried(position, row.source().identity);
+            }
             if symbolic && !execution.capture_references && !execution.selections_only {
                 if let (Some(store), Some(roster), Some(candidates), Some(row), Some(memo)) = (
                     memo.and_then(|memo| memo.symbolic.as_ref()),
@@ -452,6 +497,9 @@ pub fn lower_frontend_completed_input_on_execution<
                 last_progress = Some(std::time::Instant::now());
             }
         }
+    }
+    if let (Some(carry), Some(store)) = (carry.as_ref(), memo.and_then(|memo| memo.symbolic.as_ref())) {
+        store.finish_carry(carry);
     }
     let mut batch = CompletedLoweringBatch::default();
     for (position, outcome) in outcomes.into_iter().enumerate() {

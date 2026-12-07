@@ -887,3 +887,185 @@ var/global/match6_gv_beta = "b"
         world.log << "value [isnull(v) ? "null" : v]"
     catch(var/exception/e)
         world.log << "error [e.name]"
+
+// An image's loc is the atom it is attached to: the image is not in that atom's contents (image_anchor does `I.loc = A`).
+/proc/snip_image_loc_not_contents()
+    var/turf/T = locate(2, 2, 1)
+    var/n0 = length(T.contents)
+    var/image/I = image('conf_icon.dmi', T, "a")
+    var/image/J = image('conf_icon.dmi', "a")
+    J.loc = T
+    var/obj/O = new(T)
+    var/image/K = image('conf_icon.dmi', O)
+    world.log << "[I.loc == T] [J.loc == T] [K.loc == O] [(I in T.contents)] [(J in T.contents)] [(K in O.contents)] [length(T.contents) - n0] [length(O.contents)]"
+    var/n = 0
+    for(var/x in T)
+        n++
+    world.log << "iter [n - n0]"
+    J.loc = null
+    world.log << "cleared [isnull(J.loc)] [length(T.contents) - n0]"
+    del(O)
+    world.log << "owner gone [isnull(K.loc)]"
+
+// atom.visibility (the old boolean form of invisibility), redeclared on a subtype as the cult rune does, keeps 0 or 1 whatever is
+// written (runes write 15).
+/obj/match6_vis
+    var/visibility = 0
+/proc/snip_visibility_boolean()
+    var/obj/match6_vis/O = new
+    var/out = "[O.visibility]"
+    for(var/v in list(15, 0, 2.5, -1, "x", null))
+        O.visibility = v
+        out += " [isnull(O.visibility) ? "null" : O.visibility]"
+    world.log << "[out] [O.invisibility]"
+    del(O)
+
+var/global/match6_walk_t0 = 0
+/obj/match6_walker
+/obj/match6_walker/Move(NewLoc, Dir)
+    var/turf/T = NewLoc
+    world.log << "move t[world.time - match6_walk_t0] to [T.x] dir [Dir]"
+    return ..()
+
+// walk_to(), walk() and walk_away() step the mover through its Move() on the world clock until stopped (chemsmoke walk_to(smoke, T),
+// test ownership_chem_smoke_not_dropped).
+/proc/snip_walk_family()
+    var/obj/match6_walker/M = new(locate(1, 3, 1))
+    var/obj/T = new(locate(5, 3, 1))
+    match6_walk_t0 = world.time
+    walk_to(M, T, 1, 2)
+    world.log << "called at [M.x]"
+    sleep(9)
+    world.log << "walk_to t[world.time - match6_walk_t0] at [M.x]"
+    match6_walk_t0 = world.time
+    walk(M, WEST)
+    sleep(3)
+    walk(M, 0)
+    world.log << "walk t[world.time - match6_walk_t0] at [M.x]"
+    match6_walk_t0 = world.time
+    walk_away(M, T, 3, 0)
+    sleep(4)
+    walk(M, 0)
+    world.log << "away t[world.time - match6_walk_t0] at [M.x]"
+    match6_walk_t0 = world.time
+    walk_towards(M, T, 1)
+    sleep(2)
+    del(T)
+    sleep(2)
+    world.log << "towards deleted t[world.time - match6_walk_t0] at [M.x]"
+    walk(M, 0)
+    del(M)
+
+// `for(var/k, v in L)` walks the keys with their values, over an associative list and an alist (gravity generator update_areas
+// over GLOB.areas_by_type; test round2_gravity_teardown).
+/proc/snip_for_key_value()
+    var/list/L = list("a" = 1, "b" = 2)
+    L[/obj] = "o"
+    var/out = ""
+    for(var/k, v in L)
+        out += "[k]=[v];"
+    var/alist/A = alist("x" = 3)
+    A[/turf] = 4
+    for(var/k, v in A)
+        out += "[k]=[v];"
+    var/list/P = list(5, 6)
+    for(var/k, v in P)
+        out += "[k]=[isnull(v) ? "null" : v];"
+    world.log << out
+
+var/global/list/match6_areas_by_type = list()
+/area/match6_reg
+/area/match6_reg/New()
+    match6_areas_by_type[type] = src
+    return ..()
+/area/match6_reg/sub
+/obj/match6_discover
+    var/list/levels
+    var/list/areas
+
+// An area registered by type in New() is found again by a key/value walk of the registry and `A.z in levels` (gravity generator
+// update_areas; test round2_gravity_teardown).
+/proc/snip_area_registry_discovery()
+    var/area/match6_reg/sub/A = new(null)
+    A.contents += locate(3, 3, 1)
+    var/obj/match6_discover/G = new
+    G.levels = list(1)
+    for(var/type, area in match6_areas_by_type)
+        var/area/R = area
+        if(!istype(R, /area/match6_reg))
+            continue
+        if(R.z in G.levels)
+            if(!G.areas)
+                G.areas = list()
+            G.areas += R
+    world.log << "[length(match6_areas_by_type)] [length(G.areas)] [A in G.areas] [A.z]"
+    var/path = text2path("/area/match6_reg/sub")
+    world.log << "[match6_areas_by_type[path] == A] [match6_areas_by_type[/area/match6_reg/sub] == A] [(path in match6_areas_by_type)]"
+
+var/global/match6_atom_news = 0
+var/global/match6_atom_new_first
+/atom/New(L)
+    match6_atom_news += 1
+    if(match6_atom_news <= 3)
+        if(!match6_atom_new_first)
+            match6_atom_new_first = list()
+        match6_atom_new_first += "[type] loc=[L ? L : "null"] [world.time]"
+    return ..()
+
+// The map's atoms are made with New() before world/New() runs: each area once (no argument), each turf (its area as the argument)
+// (area registration in /area/New; test round2_gravity_teardown). The count includes the atoms snippets before this one made.
+/proc/snip_map_atoms_new()
+    world.log << "[match6_atom_news > 25] [match6_atom_new_first ? jointext(match6_atom_new_first, ", ") : "none"]"
+
+// `x in initial(T.list_var)` where the default is built: false, no error (unit_test_boot_skips over a test's boot_needs).
+/proc/snip_in_initial_built_default()
+    var/obj/match6_eager/O = new
+    var/a = initial(O.filled)
+    world.log << "[("x" in a)] [(1 in a)] [(null in a)]"
+    del(O)
+
+/area/match6_cached_a
+/area/match6_cached_b
+// An area's z read again and again in a loop (the field cache) stays its first turf's z (gravity generator update_areas).
+/proc/snip_area_coords_cached()
+    var/area/match6_cached_a/A = new
+    var/area/match6_cached_b/B = new
+    A.contents += locate(1, 1, 1)
+    B.contents += locate(2, 5, 1)
+    var/out = ""
+    for(var/i in 1 to 3)
+        for(var/area/R in list(A, B))
+            out += "[R.x],[R.y],[R.z] "
+    var/obj/O = new(locate(3, 3, 1))
+    out += "| [O.z]"
+    for(var/area/R in list(A, B))
+        out += " [R.z]"
+    world.log << out
+
+// turn() of an icon file: a new icon resource (no /icon datum), turned (meteorite: set_icon(turn(icon, 90)), test a13_initialization/meteorite_rotation).
+/proc/snip_turn_icon_file()
+    var/I = turn('conf_icon.dmi', 90)
+    world.log << "[isicon(I)] [istype(I, /icon)] [I == 'conf_icon.dmi'] [length(icon_states(I))]"
+
+/obj/match6_stamp
+    name = "rubber"
+/obj/match6_stamp/zeta
+    name = "zeta"
+/obj/match6_stamp/alpha
+/obj/match6_stamp/zeta/inner
+    name = "rubber"
+/obj/match6_stamp/beta
+    name = "beta"
+/obj/match6_stamp/alpha/deep
+
+// typesof() order and the last type that keeps a label (chameleon stamp_choice_types; test interim_stamp_choice_metadata).
+/proc/snip_typesof_label_order()
+    var/list/labels = list()
+    var/out = ""
+    for(var/t in typesof(/obj/match6_stamp) - /obj/match6_stamp/beta)
+        var/obj/O = t
+        labels[initial(O.name)] = t
+        out += "[t] "
+    world.log << out
+    for(var/k in labels)
+        world.log << "[k]=[labels[k]]"
