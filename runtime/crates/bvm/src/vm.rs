@@ -234,6 +234,8 @@ pub struct Vm {
     /// Runtime errors caught by a `try` (by site, as [`Counters::errors`]): DreamDaemon does not call `world.Error` for these.
     pub errors_caught: BTreeMap<(u32, usize, u32, String), u64>,
     /// The proc running the host built-in in progress (host traces name the DM caller of a native call).
+    /// The calling frame's `usr` while a host built-in runs (`view()`/`range()` without a centre use it, as DreamDaemon does).
+    pub host_usr: Option<crate::ids::ObjId>,
     pub host_caller: Option<ProcId>,
     /// Per proc, the values a new frame starts its locals and its missing arguments with (built at the proc's first call: a
     /// default is a constant, so the frame copies a slice instead of reading the image each call).
@@ -435,6 +437,7 @@ impl Vm {
             errors_at_census: None,
             errors_caught: BTreeMap::new(),
             host_caller: None,
+            host_usr: None,
             proc_defaults: Vec::new(),
             vec_pool: Vec::new(),
             type_pre: Vec::new(),
@@ -2200,7 +2203,13 @@ impl Vm {
                         if n == 2 && matches!(args[0], Value::Obj(_)) && !matches!(args[1], Value::Obj(_)) && op != 0x1f {
                             args.swap(0, 1);
                         }
-                        host.builtin_vm(self, op, &args, &[]).map_err(Trap::Runtime)?
+                        self.host_usr = fib.frames.last().and_then(|f| match f.usr {
+                            Value::Obj(o) => Some(o),
+                            _ => None,
+                        });
+                        let r = host.builtin_vm(self, op, &args, &[]).map_err(Trap::Runtime);
+                        self.host_usr = None;
+                        r?
                     }
                     None => pop!(),
                 };

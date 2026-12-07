@@ -348,12 +348,29 @@ impl World {
             let l = self.lists.alloc(DmList::default());
             self.lists.rc.inc_list(l);
             if name.text == b"vis_contents" {
-                self.vis_lists.insert(l);
+                self.vis_lists.insert(l, o);
             }
             self.obj_mut(o).extra.push((name.id, Value::List(l)));
             return Value::List(l);
         }
         let atom_like = ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)) || self.roots.image.is_some_and(|i| self.types.is_a(t, i)));
+        // `x.vis_locs`: a new list of the atoms and images whose `vis_contents` hold `x` (an object's destroy walks it to leave
+        // every vis_contents: interim_particle_parent_cleanup/attached; host corpus `vis_locs_owners`). Not stored: it is
+        // computed from the vis_contents lists on each read, owners by object id.
+        if atom_like && name.text == b"vis_locs" {
+            let mut owners: Vec<ObjId> = Vec::new();
+            for (l, owner) in self.vis_lists.iter() {
+                if self.lists.get(*l).is_some_and(|x| x.items.iter().any(|v| matches!(v, Value::Obj(i) if *i == o)))
+                    && self.objects.get(owner.0 as usize).is_some_and(|x| !x.freed && x.extra.iter().any(|e| matches!(e.1, Value::List(y) if y == *l)))
+                {
+                    owners.push(*owner);
+                }
+            }
+            owners.sort_unstable_by_key(|x| x.0);
+            owners.dedup();
+            let items = owners.into_iter().map(Value::Obj).collect();
+            return Value::List(self.lists.alloc_items(items));
+        }
         // `x.appearance` is a snapshot: a new image holding the look as it is now (host corpus `appearance_snapshot`;
         // iconstate2appearance() reuses one static image for every text overlay).
         if atom_like && name.text == b"appearance" {
@@ -476,6 +493,9 @@ impl Host for World {
     }
 
     fn free_object(&mut self, obj: ObjId) {
+        if !self.databases.is_empty() && self.objects.get(obj.0 as usize).is_some_and(|o| !o.freed && matches!(o.kind, Kind::Real)) {
+            self.database_forget(obj);
+        }
         let Some(o) = self.objects.get(obj.0 as usize) else { return };
         if o.freed || !matches!(o.kind, Kind::Real) {
             return;
@@ -801,7 +821,7 @@ impl Host for World {
         // overlay cache hands one overlay out twice and remove_vis_overlay takes it off once).
         if name.text == b"vis_contents" && self.is_appearance_holder(obj) {
             if let Value::List(l) = value {
-                self.vis_lists.insert(l);
+                self.vis_lists.insert(l, obj);
                 self.vis_dedupe(l);
             }
         }
@@ -952,7 +972,7 @@ impl Host for World {
     }
 
     fn list_changed(&mut self, l: ListId) -> HostResult<()> {
-        if self.vis_lists.contains(&l) {
+        if self.vis_lists.contains_key(&l) {
             self.vis_dedupe(l);
             return Ok(());
         }
@@ -1060,7 +1080,7 @@ impl Host for World {
                 }
                 Ok(())
             }
-            Value::Obj(o) if matches!(self.obj(*o).kind, Kind::SavefileNode(..)) => {
+            Value::Obj(o) if matches!(self.obj(*o).kind, Kind::SavefileNode(..) | Kind::Savefile(_)) => {
                 self.savefile_write(*o, _value);
                 Ok(())
             }
@@ -1164,6 +1184,12 @@ impl Host for World {
                 let id = *id;
                 if name == b"ExportText" {
                     return self.savefile_export_text(id, args.first()).map(Some);
+                }
+                // `S.Flush()`: DreamDaemon writes the buffered savefile out; ours lives in memory (`fexists` reports an open
+                // savefile's path), so there is nothing to write. Returns null (host corpus `savefile_flush_exists`).
+                if name == b"Flush" {
+                    self.gap("note: savefile.Flush() writes nothing (savefiles are in memory only)");
+                    return Ok(Some(Value::Null));
                 }
             }
         }
@@ -1433,6 +1459,15 @@ impl Host for World {
             // direction DreamDaemon draws, and whether it retries a blocked one, is not matched: host corpus `step_rand_moves_once`
             // checks only that the mover ends on an adjacent turf and the flag.
             "Step" | "StepTo" | "StepTowards" | "StepAway" | "StepRand" => self.step_builtin(vm, name, args),
+            // `view()`, `range(1)`, ... without a centre: the centre is the caller's `usr` (storage pickup closes the windows of
+            // the mobs in `range(1)`: p2_storage/picking_up_a_storage_closes_it; host corpus `range_default_usr`).
+            "View" | "OView" | "Viewers" | "OViewers" | "Hearers" | "OHearers" | "Range" | "ORange"
+                if !args.iter().any(|a| matches!(a, Value::Obj(_))) && vm.host_usr.is_some() =>
+            {
+                let usr = vm.host_usr.map_or(Value::Null, Value::Obj);
+                let full = [args.first().cloned().unwrap_or(Value::Null), usr];
+                self.builtin(opcode, &full, operands)
+            }
             // `turn(d, angle)` of anything but the eight directions by a non-zero angle: a random one of the eight (DreamDaemon answered
             // turn(0, 90) with 10 in one run and 8 in the next; host corpus `step_no_direction`; a table flip with the actor on the
             // table's turf recursed forever on turn(0, 90) == 0). The other forms are `builtin`'s.
@@ -1694,6 +1729,13 @@ impl Host for World {
                             Ok(Value::Obj(ObjId(n & 0xff_ffff)))
                         }
                         Ok(n) if n >> 24 == 0x50 && self.lists.get(ListId(n & 0xff_ffff)).is_some() => Ok(Value::List(ListId(n & 0xff_ffff))),
+                        // A compiled (or loaded) resource's `ref()` (tag 0x0c) gives the resource back: get_icon_dmi_path() reads an
+                        // icon file's path as `"[locate(REF(icon))]"` (vending_product_forge_matches; host corpus `locate_ref_resource`).
+                        Ok(n) if n >> 24 == 0x0c => {
+                            let r = rustydream_image::ResId(n & 0xff_ffff);
+                            let known = r.index() < self.image.resources.len() || self.dyn_res_of(r).is_some();
+                            Ok(if known { Value::Res(r) } else { Value::Null })
+                        }
                         _ => Ok(Value::Null),
                     }
                 }
@@ -1786,6 +1828,8 @@ impl Host for World {
                 Ok(Value::List(self.lists.alloc_items(out)))
             }
             "NewImage" | "NewImageArgs" | "NewImageArgList" => self.make_image(name, args),
+            // The built-in `/database` and `/database/query` (database.rs).
+            "Database" => self.database_op(args),
             "Index" => match (a0, args.get(1)) {
                 (Some(sf), Some(k)) => self.savefile_index(sf, k),
                 _ => Err("savefile index needs a savefile and a key".into()),
@@ -1938,7 +1982,11 @@ impl Host for World {
                 Ok(Value::List(self.lists.alloc_items(items)))
             }
             "FExists" => match a0.and_then(|v| self.path_of(v)) {
-                Some(p) => Ok(Value::bool(std::path::Path::new(&*String::from_utf8_lossy(&p)).exists())),
+                // A savefile this world opened exists as a file on DreamDaemon from its `new` on; ours is in memory
+                // (host corpus `savefile_flush_exists`).
+                Some(p) => Ok(Value::bool(
+                    std::path::Path::new(&*String::from_utf8_lossy(&p)).exists() || self.savefile_open_at(&p),
+                )),
                 _ => Ok(Value::Num(0.0)),
             },
             "File2Text" => match a0.and_then(|v| self.path_of(v)) {
@@ -1985,10 +2033,12 @@ impl Host for World {
                     // A held append handle would keep the file from being deleted on Windows.
                     self.append_files.retain(|k, _| !k.starts_with(path.as_str()));
                     // `fdel("dir/")` deletes the directory and everything under it.
+                    // An in-memory savefile at the path (or under the directory) goes too: a later `new /savefile(path)` starts empty.
+                    let in_memory = self.savefile_forget(&p);
                     if path.ends_with('/') {
-                        return Ok(Value::bool(std::fs::remove_dir_all(&path).is_ok()));
+                        return Ok(Value::bool(std::fs::remove_dir_all(&path).is_ok() || in_memory));
                     }
-                    Ok(Value::bool(std::fs::remove_file(&path).is_ok()))
+                    Ok(Value::bool(std::fs::remove_file(&path).is_ok() || in_memory))
                 }
                 _ => Ok(Value::Num(0.0)),
             },

@@ -4,6 +4,7 @@
 //! * `types` (stage 1): the type tree, effective variable tables, proc lookup.
 //! * `world` (stages 2, 3): the object store, globals' init order, instance overrides.
 //! * `host` (stage 4): `impl Host for World`, what the interpreter calls.
+//! * `database`: the built-in `/database` and `/database/query` (sqlite).
 //! * `files`: file(), savefiles, icons and filters (host values that are not objects of an image type).
 //! * `map` (stage 3): the compiled map.
 //! * `run` (stage 5): the boot sequence and its scheduler.
@@ -14,6 +15,7 @@
 pub mod boot;
 pub mod census;
 pub mod conformance;
+pub mod database;
 pub mod ext;
 pub mod files;
 pub mod host;

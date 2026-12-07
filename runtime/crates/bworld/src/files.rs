@@ -328,6 +328,9 @@ impl World {
                     sf.dirs = self.savefiles[k].dirs.clone();
                     sf.data = self.savefiles[k].data.clone();
                     sf.made = self.savefiles[k].made.clone();
+                    for v in sf.data.values() {
+                        self.lists.rc.inc(v);
+                    }
                 } else if !path.is_empty() {
                     let p = path_text(&path);
                     let bytes = std::fs::read(&p).unwrap_or_default();
@@ -338,6 +341,9 @@ impl World {
                             return Err(format!("savefile `{p}` exists and is not a savefile DreamDaemon wrote (no 16-byte header)"));
                         }
                         let (dirs, data) = self.read_byond_savefile(&bytes).map_err(|e| format!("savefile `{p}`: {e}"))?;
+                        for v in data.values() {
+                            self.lists.rc.inc(v);
+                        }
                         sf.dirs = dirs;
                         sf.data = data;
                     }
@@ -349,6 +355,25 @@ impl World {
             }
             _ => Ok(None),
         }
+    }
+
+    /// Whether a savefile this world opened at `path` is still held in memory (it exists as a file on DreamDaemon).
+    pub fn savefile_open_at(&self, path: &[u8]) -> bool {
+        self.savefiles.iter().any(|s| !s.path.is_empty() && s.path == path)
+    }
+
+    /// `fdel(path)`: the in-memory savefiles at `path` (or under it, for a directory path ending in `/`) stop naming it, so a
+    /// later `new /savefile(path)` starts empty. A handle still held keeps its data. Returns whether any was there.
+    pub fn savefile_forget(&mut self, path: &[u8]) -> bool {
+        let dir = path.ends_with(b"/");
+        let mut any = false;
+        for s in self.savefiles.iter_mut() {
+            if !s.path.is_empty() && (s.path == path || (dir && s.path.starts_with(path))) {
+                s.path = Vec::new();
+                any = true;
+            }
+        }
+        any
     }
 
     /// `savefile[key]`: a node that `>>` reads and `<<` writes.
@@ -431,15 +456,37 @@ impl World {
 
     pub fn savefile_read(&mut self, node: &Value) -> Result<Value, String> {
         let Value::Obj(o) = node else { return Err("read of a value that is not a savefile node".into()) };
+        // `S >> v`: the value of the current directory itself (`S << v` wrote it; ExportText shows it as `. = value`).
+        if let Kind::Savefile(id) = self.obj(*o).kind {
+            self.savefile_sync_dir(id);
+            let sf = &self.savefiles[id];
+            return Ok(sf.data.get(&sf.cd).cloned().unwrap_or(Value::Null));
+        }
         let Kind::SavefileNode(id, key) = self.obj(*o).kind.clone() else { return Err("read of an object that is not a savefile node".into()) };
         Ok(self.savefiles[id].data.get(&key).cloned().unwrap_or(Value::Null))
     }
 
-    /// `node << value`.
+    /// `node << value`, or `S << value`: the current directory's own value (interim_player_notes_delete_actor; host corpus
+    /// `savefile_flush_exists`).
     pub fn savefile_write(&mut self, node: ObjId, value: &Value) -> bool {
+        if let Kind::Savefile(id) = self.obj(node).kind {
+            self.savefile_sync_dir(id);
+            let cd = self.savefiles[id].cd.clone();
+            self.savefiles[id].note_made(&cd);
+            self.lists.rc.inc(value);
+            if let Some(old) = self.savefiles[id].data.insert(cd, value.clone()) {
+                self.lists.rc.dec(&old);
+            }
+            return true;
+        }
         let Kind::SavefileNode(id, key) = self.obj(node).kind.clone() else { return false };
         self.savefiles[id].note_made(&key);
-        self.savefiles[id].data.insert(key, value.clone());
+        // The savefile holds what was written (a counted place: a list written and dropped by the writer is still there for a
+        // later read; host corpus `savefile_flush_exists`).
+        self.lists.rc.inc(value);
+        if let Some(old) = self.savefiles[id].data.insert(key, value.clone()) {
+            self.lists.rc.dec(&old);
+        }
         true
     }
 
