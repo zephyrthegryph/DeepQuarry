@@ -499,23 +499,24 @@ impl Vm {
         }
     }
 
-    /// Names `obj.vars` lists: the variables the type chain declares (sorted), then the datum builtins.
+    /// Names `obj.vars` lists: the variables the type chain declares, then the builtins.
     fn object_var_names<H: Host>(&mut self, host: &mut H, o: ObjId) -> Vec<Vec<u8>> {
         let Some(ty) = host.type_of(o) else { return Vec::new() };
-        let mut names: Vec<Vec<u8>> = Vec::new();
+        let mut ids: Vec<StrId> = Vec::new();
         for t in self.type_chain(ty) {
             for d in &self.image.types[t.index()].var_decls {
-                names.push(self.image.string(d.name).to_vec());
+                ids.push(d.name);
             }
         }
-        names.sort();
-        names.dedup();
-        // DreamDaemon lists the declared variables sorted, then `tag, type, parent_type, vars` (host corpus `vars_names_sub`),
-        // then an atom's builtins (`density`, `color`, ...: `census_vars_builtins_atom`), which the host names.
-        for b in [&b"tag"[..], b"type", b"parent_type", b"vars"] {
-            names.push(b.to_vec());
-        }
-        for b in host.builtin_var_names(o) {
+        // DreamDaemon lists the declared variables in the order of their names in the string table (host corpus
+        // `vars_names_sub` a,b,c,l: alphabetical there; `vars_atom_obj` variant,age: not alphabetical), then
+        // `tag, type, parent_type, vars` (a datum), or the kind's builtin blocks the host names (an atom: `vars_atom_*`).
+        ids.sort_by_key(|i| i.0);
+        ids.dedup();
+        let mut names: Vec<Vec<u8>> = ids.iter().map(|i| self.image.string(*i).to_vec()).collect();
+        let builtins = host.builtin_var_names(o);
+        let builtins = if builtins.is_empty() { [&b"tag"[..], b"type", b"parent_type", b"vars"].iter().map(|b| b.to_vec()).collect() } else { builtins };
+        for b in builtins {
             if !names.contains(&b) {
                 names.push(b);
             }

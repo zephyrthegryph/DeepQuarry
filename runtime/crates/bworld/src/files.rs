@@ -27,6 +27,22 @@ pub struct Savefile {
     /// The list last handed out as `S.dir`: its id, the directory it lists and its items then. An item the program added
     /// to it since is made a directory, one it removed is deleted, at the next `cd`, `dir` or index of the savefile.
     pub dir_list: Option<(rustydream_bvm::ListId, Vec<u8>, Vec<Vec<u8>>)>,
+    /// When each node path was first made (by a write or a `cd`), for `ExportText`, which lists nodes in that order (host
+    /// corpus `savefile_export_text`); `dir` sorts instead. A node loaded from a file has no entry and exports after them.
+    pub made: HashMap<Vec<u8>, u32>,
+}
+
+/// `icon(file, state)` keeps that state under an empty name (host corpus `isicon_kinds`: `icon_states()` lists "" and
+/// `GetPixel(x, y, "a")` is null); its sheet position is kept so its images still decode.
+fn unname_states(d: &mut IconData) {
+    for st in d.states.iter_mut() {
+        if st.sheet.is_none() {
+            st.sheet = d.sheet.as_ref().and_then(|sh| {
+                sh.iter().position(|s| s.name == st.name && s.directions == st.directions && s.frames == st.frames && s.movement == st.movement)
+            });
+        }
+        st.name.clear();
+    }
 }
 
 /// `path` resolved against the directory `cwd`: absolute when it starts with `/`; `.` and `..` are followed.
@@ -66,14 +82,28 @@ impl Savefile {
     pub fn new(path: Vec<u8>) -> Savefile {
         let mut dirs = std::collections::BTreeSet::new();
         dirs.insert(b"/".to_vec());
-        Savefile { path, data: BTreeMap::new(), dirs, cd: b"/".to_vec(), dir_list: None }
+        Savefile { path, data: BTreeMap::new(), dirs, cd: b"/".to_vec(), dir_list: None, made: HashMap::new() }
     }
 
     /// Make `dir` and every directory above it.
     pub fn make_dir(&mut self, dir: &[u8]) {
+        self.note_made(dir);
         let mut at = dir.to_vec();
         while at != b"/" && self.dirs.insert(at.clone()) {
             at = savefile_split(&at).0.to_vec();
+        }
+    }
+
+    /// Record `path` and every node above it as made now, unless already made (parents first).
+    pub fn note_made(&mut self, path: &[u8]) {
+        let mut at = Vec::new();
+        for part in path.split(|b| *b == b'/').filter(|p| !p.is_empty()) {
+            at.push(b'/');
+            at.extend_from_slice(part);
+            if !self.made.contains_key(&at) {
+                let n = self.made.len() as u32;
+                self.made.insert(at.clone(), n);
+            }
         }
     }
 
@@ -85,17 +115,22 @@ impl Savefile {
         self.data.retain(|k, _| k != dir && !k.starts_with(&under));
     }
 
-    /// The names directly under `dir`: its directories and its keys, sorted.
+    /// The names directly under `dir`: its directories and its keys, shortest first, then by bytes (DreamDaemon's order:
+    /// host corpus `savefile_dir_order`).
     pub fn children(&self, dir: &[u8]) -> Vec<Vec<u8>> {
         let mut out: Vec<Vec<u8>> = self
             .dirs
             .iter()
             .map(Vec::as_slice)
             .chain(self.data.keys().map(Vec::as_slice))
-            .filter(|p| *p != b"/" && savefile_split(p).0 == dir)
-            .map(|p| savefile_split(p).1.to_vec())
+            .filter_map(|p| {
+                // A key below `dir` names the first directory on its way (`S["d/x"] << v` makes `d`).
+                let rest = if dir == b"/" { p.strip_prefix(b"/")? } else { p.strip_prefix(dir)?.strip_prefix(b"/")? };
+                let first = rest.split(|b| *b == b'/').next()?;
+                (!first.is_empty()).then(|| first.to_vec())
+            })
             .collect();
-        out.sort();
+        out.sort_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
         out.dedup();
         out
     }
@@ -104,6 +139,8 @@ impl Savefile {
 #[derive(Clone, Debug)]
 pub struct IconState {
     pub name: String,
+    /// Where the state's images sit in the icon's PNG sheet (`IconData::sheet` index), kept when `icon(file, state)` renames it.
+    pub sheet: Option<usize>,
     pub directions: u32,
     pub frames: u32,
     pub movement: bool,
@@ -179,7 +216,7 @@ pub fn path_text(bytes: &[u8]) -> String {
 }
 
 impl World {
-    fn push_obj(&mut self, kind: Kind) -> ObjId {
+    pub(crate) fn push_obj(&mut self, kind: Kind) -> ObjId {
         self.obj_gen += 1;
         self.objects.push(Obj {
             kind,
@@ -206,6 +243,31 @@ impl World {
         o
     }
 
+    /// The index in `dyn_res` of a resource `fcopy_rsc()` added at run time.
+    pub(crate) fn dyn_res_of(&self, r: rustydream_image::ResId) -> Option<usize> {
+        r.index().checked_sub(self.image.resources.len()).filter(|i| *i < self.dyn_res.len())
+    }
+
+    /// `fcopy_rsc(path)` of a file the .rsc does not hold: its bytes become a new cache entry (the file may be deleted
+    /// after; `/datum/asset/json/register` does). The same path and bytes give the same entry.
+    pub(crate) fn add_dyn_res(&mut self, path: &[u8]) -> Result<rustydream_image::ResId, String> {
+        let p = path_text(path);
+        let bytes = std::fs::read(&p).map_err(|e| format!("fcopy_rsc(\"{p}\"): {e}"))?;
+        Ok(self.add_dyn_res_bytes(path, bytes))
+    }
+
+    /// A run-time cache entry named `name` holding `bytes` (the same name and bytes give the same entry).
+    pub(crate) fn add_dyn_res_bytes(&mut self, path: &[u8], bytes: Vec<u8>) -> rustydream_image::ResId {
+        let i = match self.dyn_res.iter().position(|(n, b)| n == path && b.as_slice() == bytes.as_slice()) {
+            Some(i) => i,
+            None => {
+                self.dyn_res.push((path.to_vec(), Arc::new(bytes)));
+                self.dyn_res.len() - 1
+            }
+        };
+        rustydream_image::ResId((self.image.resources.len() + i) as u32)
+    }
+
     /// The path a text or a `file()` value names.
     pub fn path_of(&self, v: &Value) -> Option<Vec<u8>> {
         match v {
@@ -214,7 +276,10 @@ impl World {
                 Kind::File(p) => Some(p.clone()),
                 _ => None,
             },
-            Value::Res(r) => self.image.resources.get(r.index()).and_then(|d| d.path).map(|p| self.image.string(p).to_vec()),
+            Value::Res(r) => match self.dyn_res_of(*r) {
+                Some(i) => Some(self.dyn_res[i].0.clone()),
+                None => self.image.resources.get(r.index()).and_then(|d| d.path).map(|p| self.image.string(p).to_vec()),
+            },
             _ => None,
         }
     }
@@ -233,15 +298,30 @@ impl World {
                     Some(v) => self.path_of(v).ok_or("savefile(): the argument is not a path")?,
                     None => Vec::new(),
                 };
-                if !path.is_empty() {
+                let mut sf = Savefile::new(path.clone());
+                // A path this world already opened: what was written to it so far (savefiles stay in memory, so a second
+                // `new /savefile(path)` reads the first one's writes, as DreamDaemon's reads the file).
+                let open = if path.is_empty() { None } else { self.savefiles.iter().rposition(|s| s.path == path) };
+                if let Some(k) = open {
+                    sf.dirs = self.savefiles[k].dirs.clone();
+                    sf.data = self.savefiles[k].data.clone();
+                    sf.made = self.savefiles[k].made.clone();
+                } else if !path.is_empty() {
                     let p = path_text(&path);
-                    if std::fs::metadata(&p).is_ok_and(|m| m.len() > 0) {
-                        self.gap(format!("savefile: reading an existing savefile ({p}) is not implemented"));
-                        return Err(format!("savefile `{p}` exists: reading BYOND savefiles is not implemented"));
+                    let bytes = std::fs::read(&p).unwrap_or_default();
+                    if !bytes.is_empty() {
+                        // A savefile DreamDaemon wrote (savefile_byond.rs): its directories and values are read; what the
+                        // program writes after stays in memory.
+                        if !crate::savefile_byond::is_byond_savefile(&bytes) {
+                            return Err(format!("savefile `{p}` exists and is not a savefile DreamDaemon wrote (no 16-byte header)"));
+                        }
+                        let (dirs, data) = self.read_byond_savefile(&bytes).map_err(|e| format!("savefile `{p}`: {e}"))?;
+                        sf.dirs = dirs;
+                        sf.data = data;
                     }
                 }
                 self.gap("note: savefile is in memory only (nothing is written to disk)");
-                self.savefiles.push(Savefile::new(path));
+                self.savefiles.push(sf);
                 let id = self.savefiles.len() - 1;
                 Ok(Some(Value::Obj(self.push_obj(Kind::Savefile(id)))))
             }
@@ -331,6 +411,7 @@ impl World {
     /// `node << value`.
     pub fn savefile_write(&mut self, node: ObjId, value: &Value) -> bool {
         let Kind::SavefileNode(id, key) = self.obj(node).kind.clone() else { return false };
+        self.savefiles[id].note_made(&key);
         self.savefiles[id].data.insert(key, value.clone());
         true
     }
@@ -338,6 +419,9 @@ impl World {
     /// The bytes of a resource value or a path: the `.rsc` first, else the file on disk.
     pub fn resource_bytes(&mut self, v: &Value) -> Result<Vec<u8>, String> {
         if let Value::Res(r) = v {
+            if let Some(i) = self.dyn_res_of(*r) {
+                return Ok(self.dyn_res[i].1.as_ref().clone());
+            }
             let def = self.image.resources.get(r.index()).ok_or_else(|| format!("resource {} is not in the image", r.0))?.clone();
             if self.rsc.is_none() {
                 if let Some(p) = self.rsc_path.clone().filter(|p| p.exists()) {
@@ -356,6 +440,13 @@ impl World {
                 }
             }
             return Err(format!("resource {} ({}) has no bytes: not in the .rsc and not on disk", def.id, named.unwrap_or_default()));
+        }
+        // An icon value or an /icon object: its images as a DMI (`fcopy(icon, "x.png")`: the spritesheets' stripped copies).
+        if let Value::Obj(o) = v {
+            if !matches!(self.obj(*o).kind, Kind::File(_)) {
+                let i = self.icon_index(v)?;
+                return self.icon_dmi_bytes(i);
+            }
         }
         let path = self.path_of(v).ok_or("not a file or resource")?;
         let p = path_text(&path);
@@ -395,6 +486,7 @@ impl World {
                     }
                     let mut k = keep.iter();
                     d.states.retain(|_| *k.next().unwrap_or(&false));
+                    unname_states(&mut d);
                 }
                 self.icons.push(d);
                 let id = self.icons.len() - 1;
@@ -430,7 +522,11 @@ impl World {
             let mut d = full;
             if let Some(want) = state.as_deref() {
                 let want = String::from_utf8_lossy(want).into_owned();
+                for (k, st) in d.states.iter_mut().enumerate() {
+                    st.sheet.get_or_insert(k);
+                }
                 d.states.retain(|s| s.name == want);
+                unname_states(&mut d);
             }
             d
         };
@@ -486,7 +582,7 @@ fn icon_data_of(bytes: Vec<u8>, width: u32, height: u32) -> IconData {
     let states: Vec<IconState> = match parse_dmi(&bytes, ResourceLimits::default()) {
         Ok(m) => {
             let states: Vec<IconState> =
-                m.states.iter().map(|s| IconState { name: s.name.clone(), directions: s.directions, frames: s.frames, movement: s.movement }).collect();
+                m.states.iter().map(|s| IconState { name: s.name.clone(), sheet: None, directions: s.directions, frames: s.frames, movement: s.movement }).collect();
             return IconData {
                 width: m.width.unwrap_or(width),
                 height: m.height.unwrap_or(height),
@@ -496,7 +592,7 @@ fn icon_data_of(bytes: Vec<u8>, width: u32, height: u32) -> IconData {
                 pixels: None,
             };
         }
-        Err(_) => vec![IconState { name: String::new(), directions: 1, frames: 1, movement: false }],
+        Err(_) => vec![IconState { name: String::new(), sheet: None, directions: 1, frames: 1, movement: false }],
     };
     IconData { width, height, sheet: Some(Arc::new(states.clone())), states, png: Some(Arc::new(bytes)), pixels: None }
 }
@@ -531,5 +627,152 @@ mod savefile_dir_tests {
         assert_eq!(sf.children(b"/base"), vec![b"k".to_vec(), b"sub".to_vec()]);
         sf.remove_dir(b"/base");
         assert!(sf.children(b"/").is_empty() && sf.data.is_empty());
+    }
+}
+
+/// Standard base64 with padding, unwrapped (savefile `ExportText` file data).
+fn base64_encode(bytes: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let n = (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
+        for k in 0..4 {
+            if k <= c.len() {
+                out.push(T[((n >> (18 - 6 * k)) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+/// CRC-32 (IEEE, reflected, as zlib): the `crc32=` of an exported file.
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut c = !0u32;
+    for b in bytes {
+        c ^= u32::from(*b);
+        for _ in 0..8 {
+            c = if c & 1 != 0 { (c >> 1) ^ 0xEDB8_8320 } else { c >> 1 };
+        }
+    }
+    !c
+}
+
+impl World {
+    /// `S.ExportText(path)`: the savefile text form of the node at `path` (default `S.cd`). A key exports as `. = value`, the
+    /// root (`"/"`) as an empty first line and its children unindented; a directory's children follow it one tab deeper. An
+    /// icon value is an object node `.0` beside it (`type = /icon`, `icon = filedata(...)`) with its DMI bytes in base64
+    /// (host corpus `savefile_export_text`; `icon2base64` cuts the base64 out of this text).
+    pub fn savefile_export_text(&mut self, id: usize, path: Option<&Value>) -> Result<Value, String> {
+        let cd = self.savefiles[id].cd.clone();
+        let at = match path {
+            Some(Value::Str(p)) => savefile_path(&cd, p),
+            None | Some(Value::Null) => cd,
+            Some(other) => return Err(format!("ExportText() of a {} path", other.kind_name())),
+        };
+        let mut out = String::new();
+        let mut objects = 0usize;
+        let root = at == b"/";
+        let top = self.savefiles[id].data.get(&at).cloned();
+        let mut extra = Vec::new();
+        out.push_str(if root { "" } else { "." });
+        if let Some(v) = top {
+            out.push_str(" = ");
+            let t = self.export_value(&v, &mut objects, &mut extra);
+            out.push_str(&t);
+        }
+        out.push('\n');
+        self.export_children(id, &at, if root { 0 } else { 1 }, &mut out, &mut objects);
+        for (name, body) in extra {
+            out.push_str(&name);
+            out.push('\n');
+            out.push_str(&body);
+        }
+        Ok(Value::text(&out))
+    }
+
+    fn export_children(&mut self, id: usize, dir: &[u8], depth: usize, out: &mut String, objects: &mut usize) {
+        let full = |child: &[u8]| {
+            let mut path = dir.to_vec();
+            if path != b"/" {
+                path.push(b'/');
+            }
+            path.extend_from_slice(child);
+            path
+        };
+        let mut kids = self.savefiles[id].children(dir);
+        let made = &self.savefiles[id].made;
+        kids.sort_by_key(|c| made.get(&full(c)).copied().unwrap_or(u32::MAX));
+        for child in kids {
+            let path = full(&child);
+            let tabs = "\t".repeat(depth);
+            out.push_str(&tabs);
+            out.push_str(&String::from_utf8_lossy(&child));
+            let mut extra = Vec::new();
+            if let Some(v) = self.savefiles[id].data.get(&path).cloned() {
+                out.push_str(" = ");
+                let t = self.export_value(&v, objects, &mut extra);
+                out.push_str(&t);
+            }
+            out.push('\n');
+            self.export_children(id, &path, depth + 1, out, objects);
+            for (name, body) in extra {
+                out.push_str(&tabs);
+                out.push_str(&name);
+                out.push('\n');
+                for line in body.lines() {
+                    out.push_str(&tabs);
+                    out.push_str(line);
+                    out.push('\n');
+                }
+            }
+        }
+    }
+
+    /// One value in savefile text. An icon adds its object node to `extra` (name, body lines one tab deep).
+    fn export_value(&mut self, v: &Value, objects: &mut usize, extra: &mut Vec<(String, String)>) -> String {
+        match v {
+            Value::Null => "null".into(),
+            Value::Num(n) => rustydream_bvm::format_number(*n),
+            Value::Str(s) => {
+                let mut t = String::from("\"");
+                for ch in String::from_utf8_lossy(s).chars() {
+                    match ch {
+                        '"' => t.push_str("\\\""),
+                        '\\' => t.push_str("\\\\"),
+                        '\n' => t.push_str("\\n"),
+                        c => t.push(c),
+                    }
+                }
+                t.push('"');
+                t
+            }
+            Value::Type { ty, .. } => String::from_utf8_lossy(self.image.string(self.image.types[ty.index()].path)).into_owned(),
+            Value::Obj(_) if self.icon_index(v).is_ok() => {
+                let Ok(i) = self.icon_index(v) else { return "null".into() };
+                let bytes = match self.icon_dmi_bytes(i) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        self.gap(format!("ExportText of an icon: {e}"));
+                        return "null".into();
+                    }
+                };
+                let name = format!(".{}", *objects);
+                *objects += 1;
+                let body = format!(
+                    "\ttype = /icon\n\ticon = filedata(\"name=;ext=.dmi;length={};crc32=0x{:08x};encoding=base64\",{{\"\n{}\n\"}})\n",
+                    bytes.len(),
+                    crc32(&bytes),
+                    base64_encode(&bytes)
+                );
+                extra.push((name.clone(), body));
+                format!("object(\"{name}\")")
+            }
+            other => {
+                self.gap(format!("ExportText of a {} value is not implemented (null)", other.kind_name()));
+                "null".into()
+            }
+        }
     }
 }

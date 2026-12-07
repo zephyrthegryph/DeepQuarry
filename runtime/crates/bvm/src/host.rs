@@ -45,6 +45,12 @@ pub trait Host {
         false
     }
 
+    /// `isicon(v)`: an icon file (a resource of an image kind), an icon value or an `/icon` object.
+    fn is_icon(&mut self, v: &Value) -> bool {
+        let _ = v;
+        false
+    }
+
     fn is_deleted(&self, obj: ObjId) -> bool {
         let _ = obj;
         false
@@ -167,8 +173,8 @@ pub trait Host {
         Value::text(message)
     }
 
-    /// The builtin variables of `obj` past `tag, type, parent_type, vars` (an atom's `density`, `color`, `loc`, ...), in the
-    /// order `obj.vars` lists them after the declared ones.
+    /// The builtin variables of `obj` in the order `obj.vars` lists them after the declared ones, `tag`, `type`,
+    /// `parent_type` and `vars` included where the kind puts them (an atom's blocks). Empty: a datum's four.
     fn builtin_var_names(&mut self, obj: ObjId) -> Vec<Vec<u8>> {
         let _ = obj;
         Vec::new()

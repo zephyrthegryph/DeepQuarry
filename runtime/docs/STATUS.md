@@ -515,3 +515,26 @@ not, so `oviewers` is `viewers` without the centre.
 Run s1 (focus11, `BVM_ERR_TRACE=1 BVM_PROFILE=1`): pre-test errors 14 -> 8 (6 caught): the `view()` group and the `null.set dir()` site are
 gone. draw_chair_follows_buckling passes; 10 of 11 pass. after_owner_correct_forms_fire now fails on `IconMapColors` (a human's mask, made
 in that test now that init gets further), then staleness reports of the organs' filter that follow from it.
+
+**Step 2, boot errors.** Each site was traced to a cause, given a host-corpus snippet (`runtime/conformance/host/host_boot5.dm`,
+`vars_atom.dm`; goldens regenerated with `conformance_golden.sh --host`), then fixed in the host:
+
+- The two DECLARE variants rows and `pipe_upsert_list`: an atom's `vars` lacked the built-in vars (`desc`, `icon_state`, ...). `vars` now
+  lists DreamDaemon's per-kind blocks (atom, movable, mob, turf, area, image) and the declared vars sorted by string id (`vars_atom_*`).
+- `Bad index: null`: `L[null] = x` adds a null key, `L += null` appends one and `L -= null` removes one (`null_key_set`, `list_add_null`).
+- Regex `\l`/`\L` are `[A-Za-z]`/`[^A-Za-z]`; a bare `\u`/`\U` is DreamDaemon's "bad escape" error, `\uXXXX` a code point.
+- `SwapColor`, `MapColors`, `Crop`, `Scale`, `Turn` (multiples of 90) of an icon; `ICON_ADD`/`ICON_SUBTRACT` keep the destination alpha
+  (`icon_*` snippets). `isicon()` is true for a resource, an icon or an `/icon`; `icon(file, state)` renames the state to "".
+- `fcopy_rsc()` of a file outside the `.rsc` or of an icon object makes a cache entry (an icon's bytes are a DMI written from its pixels).
+- `world.Profile(..., format = "json")` is `"[]"`; `text2file` appends a newline per call.
+- `savefile.ExportText()` in DreamDaemon's text form (nodes in creation order; an icon is an `object(".0")` node with base64 `filedata`),
+  which `icon2base64` cuts apart (`savefile_export_text`; the DMI length and crc are masked, our encoder's bytes differ).
+- The banlist savefile: a **reader** of DreamDaemon's binary savefile format (`bworld/src/savefile_byond.rs`: the block chain, the XOR
+  streams, null/text/path/number/object/list values). Our own savefiles stay in memory and are never written to disk, so it is not our
+  writer and reader agreeing. A directory lists by (length, bytes); a second handle's first `>>` returning null is a DreamDaemon quirk
+  (`host_known_differences.md`).
+
+Pre-test runtime errors per run (focus11): s1 8 (6 caught), s2 2 (2), s3 4 (2; ExportText, an icon's fcopy and turn, which s2's isicon fix
+reached), s4 **0** (whole run 0). s4: Static entries 5.63 s, Atoms 30.32 s, init complete 49.95 s, suite start 57.22 s (a test-match compile
+ran beside it). 10 of 11 pass; after_owner_correct_forms_fire fails on a STALE draw of an organ's filter (the cached draw and a fresh one
+differ), a host difference left for step 3.

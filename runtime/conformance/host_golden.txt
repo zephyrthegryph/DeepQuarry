@@ -126,8 +126,62 @@ tag,type,parent_type,vars,
 === census_walk_stop
 2 2
 === end
+=== fcopy_rsc_file
+1 0 0
+1 {"a":1}
+
+1
+=== end
+=== fcopy_rsc_icon
+1 1
+1
+8 8 1 
+=== end
+=== icon_crop_scale
+16 8 #ff0000 #ff0000  
+4 4 #ff0000 #ff0000
+16 16 #0000ff80 #0000ff80
+4 4 #ff0000
+=== end
+=== icon_mapcolors_colors
+#747474 #747474
+#747474 #747474
+#40030080 #40030080
+#0a141e80 #0a141e80
+#50a0f0 #50a0f0
+=== end
+=== icon_mapcolors_numbers
+#4080c0 #4080c0
+#ffffff #ffffff
+#747474 #747474
+#4080c080 #4080c080
+#ffffff #ffffff
+ 
+#3a73ad #3a73ad
+#80ffff #80ffff
+!! list index out of bounds
+=== end
+=== icon_swapcolor
+#00ff00 #00ff00
+ 
+#0000ff80 #0000ff80
+#00ff0080 #00ff0080
+#00ff00 #00ff00
+#00ff0040 #00ff0040
+#ff0000 #ff0000
+0
+=== end
 === isfile_file_value
 1 0 0 0
+=== end
+=== isicon_kinds
+1 1 1 0 0 0 0
+1  #ff0000  #ff0000
+=== end
+=== list_add_null
+4
+3
+3
 === end
 === list_index_null_reads_null
 1 2
@@ -137,6 +191,11 @@ tag,type,parent_type,vars,
 === end
 === new_turf_replaces_in_place
 1 /turf/snip_replacement 2,1,1 1 1
+=== end
+=== null_key_set
+1 1 1 1
+1 5
+2 2 1
 === end
 === op_browse_opt
 done
@@ -216,6 +275,33 @@ z
 === op_savefile_text
 hello
 === end
+=== profile_sendmaps_json
+1
+1 0
+
+1 1
+=== end
+=== regex_admin_ranks
+Host|@ ADMIN BAN||
+Mod|MOD|BAN|
+=== end
+=== regex_letter_classes
+a|Z|Q|x
+_|9| |é|-|	
+aZ|Q|x
+ab cd@e |f
+_9 é-|	
+_9 é-|	
+=== end
+=== regex_unicode_escape
+3 0
+AA
+=== end
+=== regex_upper_escapes
+u: Regex fail: bad escape u
+U: Regex fail: bad escape U
+class u: Regex fail: bad escape u]
+=== end
 === rng_big_range
 7631 -28 13084866 3.18972e+08
 === end
@@ -294,11 +380,57 @@ bbbbbbbbbb
 /base 1 k
 / 1
 === end
+=== savefile_dir_order
+a,b,c,d,bb,zz,aaa
+=== end
+=== savefile_export_text
+. = 5N
+. = "hi"N
+Nn = 5Nt = "hi"NdN	x = 1.5N
+Nzz = 1Nb = 2NaN	x = 3Nc = 4Ny = 5N
+. = object(".0")
+.0
+	type = /icon
+	icon = filedata("name=;ext=.dmi;length=L;crc32=C;encoding=base64",|2|"
+|
+"})
+
+1
+=== end
+=== savefile_reopen_variants
+1 6
+0 5
+5 6
+=== end
+=== savefile_roundtrip_fresh
+1 / a,b,sub
+ t 2 x
+=== end
+=== text2file_newline
+6 abNcdN
+=== end
 === typed_loop_filters_category
 0 0
 === end
 === vars_assoc_view
 a b
+=== end
+=== vars_atom_area
+pixloc,type,parent_type,tag,name,desc,suffix,text,icon,icon_state,overlays,underlays,dir,visibility,luminosity,opacity,density,layer,gender,mouse_over_pointer,mouse_drag_pointer,mouse_drop_pointer,mouse_drop_zone,verbs,vars,contents,invisibility,infra_luminosity,pixel_x,pixel_y,mouse_opacity,pixel_z,override,maptext,maptext_width,maptext_height,transform,alpha,color,blend_mode,appearance,maptext_x,maptext_y,plane,appearance_flags,pixel_w,filters,render_source,render_target,icon_w,icon_z
+=== end
+=== vars_atom_image
+animate_movement,loc,x,y,z,screen_loc,pixel_step_size,glide_size,vis_contents,type,parent_type,tag,name,desc,suffix,text,icon,icon_state,overlays,underlays,dir,visibility,luminosity,opacity,density,layer,gender,mouse_over_pointer,mouse_drag_pointer,mouse_drop_pointer,mouse_drop_zone,verbs,vars,contents,invisibility,infra_luminosity,pixel_x,pixel_y,mouse_opacity,pixel_z,override,maptext,maptext_width,maptext_height,transform,alpha,color,blend_mode,appearance,maptext_x,maptext_y,plane,appearance_flags,pixel_w,filters,render_source,render_target,icon_w,icon_z
+=== end
+=== vars_atom_mob
+m,type,parent_type,tag,name,desc,suffix,text,icon,icon_state,overlays,underlays,dir,visibility,luminosity,opacity,density,layer,gender,mouse_over_pointer,mouse_drag_pointer,mouse_drop_pointer,mouse_drop_zone,verbs,vars,contents,invisibility,infra_luminosity,pixel_x,pixel_y,mouse_opacity,pixel_z,override,maptext,maptext_width,maptext_height,transform,alpha,color,blend_mode,appearance,maptext_x,maptext_y,plane,appearance_flags,pixel_w,filters,render_source,render_target,icon_w,icon_z,loc,x,y,z,sight,client,group,ckey,key,see_in_dark,see_invisible,see_infrared,pixel_step_size,animate_movement,screen_loc,bounds,locs,step_x,step_y,step_size,bound_x,bound_y,bound_width,bound_height,glide_size,vis_contents,vis_locs,vis_flags,particles,pixloc
+=== end
+=== vars_atom_obj
+variant,age,animate_movement,loc,x,y,z,screen_loc,pixel_step_size,bounds,locs,step_x,step_y,step_size,bound_x,bound_y,bound_width,bound_height,glide_size,vis_contents,vis_locs,vis_flags,particles,pixloc,type,parent_type,tag,name,desc,suffix,text,icon,icon_state,overlays,underlays,dir,visibility,luminosity,opacity,density,layer,gender,mouse_over_pointer,mouse_drag_pointer,mouse_drop_pointer,mouse_drop_zone,verbs,vars,contents,invisibility,infra_luminosity,pixel_x,pixel_y,mouse_opacity,pixel_z,override,maptext,maptext_width,maptext_height,transform,alpha,color,blend_mode,appearance,maptext_x,maptext_y,plane,appearance_flags,pixel_w,filters,render_source,render_target,icon_w,icon_z
+1 1 1 1
+s d
+=== end
+=== vars_atom_turf
+loc,x,y,z,vis_contents,vis_locs,vis_flags,pixloc,type,parent_type,tag,name,desc,suffix,text,icon,icon_state,overlays,underlays,dir,visibility,luminosity,opacity,density,layer,gender,mouse_over_pointer,mouse_drag_pointer,mouse_drop_pointer,mouse_drop_zone,verbs,vars,contents,invisibility,infra_luminosity,pixel_x,pixel_y,mouse_opacity,pixel_z,override,maptext,maptext_width,maptext_height,transform,alpha,color,blend_mode,appearance,maptext_x,maptext_y,plane,appearance_flags,pixel_w,filters,render_source,render_target,icon_w,icon_z
 === end
 === vars_global_missing
 !! Global var zz_none does not exist.
