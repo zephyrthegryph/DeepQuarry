@@ -9,6 +9,8 @@
 # The two boots run one after the other, each with a fresh log directory (data/logs/digest-pair, the `log-directory` param):
 # boots that share log files count their writes differently. SIDE= runs one, so each call stays under the 10-minute cap. Each boot runs under its own test-world machine
 # slot and `timeout 580`. Run from the worktree root.
+# PAIR_VAR=<name> pairs on another switch than BWORLD_REPLACE (off sets it to 0, on to $REPLACE or all): PAIR_VAR=BWORLD_AOT
+# compares generated bodies off and on (runtime/docs/aot.md), with the replacements as they are by default on both sides.
 set -euo pipefail
 ex="$1"; img="$2"; out="$3"; ticks="${4:-}"; params="${5:-}"
 side_sel="${SIDE:-all}"
@@ -19,7 +21,7 @@ one() { # side replace-selection
   # Each side starts from no log files: a second boot that finds the first one's logs counts its writes differently.
   rm -rf data/logs/digest-pair
   local t0; t0=$(date +%s)
-  BWORLD_REPLACE="$sel" BWORLD_STATE_DIGEST="$out/$side" BWORLD_STATE_DIGEST_TICKS="$ticks" BWORLD_TIMEOUT=560 \
+  env "${PAIR_VAR:-BWORLD_REPLACE}=$sel" BWORLD_STATE_DIGEST="$out/$side" BWORLD_STATE_DIGEST_TICKS="$ticks" BWORLD_TIMEOUT=560 \
     BWORLD_STATE_DIGEST_DUMP="${DUMP:-}" BWORLD_PARAMS="${params:+$params&}log-directory=digest-pair" BWORLD_MAX_TICK="${BWORLD_MAX_TICK:-}" \
     bash tools/machine_slots.sh run test_world --label "digest $side" -- \
     timeout 580 "$ex" "$img" > "$out/$side.out" 2> "$out/$side.log" || true

@@ -125,16 +125,25 @@ fn resume_points(code: &[Insn], fast: &[Fast]) -> BTreeSet<usize> {
 }
 
 /// `Flow` handling after an op of kind `Jump` or `Leave` (the op's flow is in `fl`).
-fn after(out: &mut String, jump: bool) {
+///
+/// A pc that is the next instruction falls through; the function's own first instruction (`g0`: a loop whose head starts this
+/// function) is re-entered without going back to the dispatcher; any other pc is the dispatcher's.
+fn after(out: &mut String, jump: bool, pc: usize, g0: usize) {
     let _ = writeln!(
         out,
-        "                match aot::after(vm, fib, left, depth, fl, {jump}) {{ aot::Next::Fall => {{}} aot::Next::Goto => return Ok(aot::pc(fib)), aot::Next::Leave(x) => return Err(x) }}"
+        "                match aot::after(vm, fib, left, depth, fl, {jump}) {{ aot::Next::Fall => {{}} aot::Next::Goto => {{ let p = aot::pc(fib); if p == {g0} {{ entry = {g0}; continue 'top; }} if p != {next} {{ return Ok(p); }} }} aot::Next::Leave(x) => return Err(x) }}",
+        next = pc + 1
     );
+}
+
+/// A jump to `t`: inside the function when `t` is its first instruction, else through the dispatcher.
+fn goto(t: u32, g0: usize) -> String {
+    if t as usize == g0 { format!("entry = {t}; continue 'top;") } else { format!("return Ok({t});") }
 }
 
 /// An op that names image ids: its operands come from the decoded form; a different form there (it cannot be, the shape
 /// matched) is interpreted.
-fn from_fast(out: &mut String, pc: usize, pattern: &str, call: &str, kind: Kind) {
+fn from_fast(out: &mut String, pc: usize, g0: usize, pattern: &str, call: &str, kind: Kind) {
     let _ = writeln!(out, "                let fl = match fast[{pc}] {{ {pattern} => {call}, f => aot::step_one(vm, host, fib, &code[{pc}], f) }};");
     // A form other than the generated one may jump: dispatch on the pc.
     match kind {
@@ -142,8 +151,8 @@ fn from_fast(out: &mut String, pc: usize, pattern: &str, call: &str, kind: Kind)
             let _ = writeln!(out, "                if !matches!(fast[{pc}], {pattern}) {{ match aot::after(vm, fib, left, depth, fl, true) {{ aot::Next::Leave(x) => return Err(x), _ => return Ok(aot::pc(fib)) }} }}");
             let _ = writeln!(out, "                if let f @ Flow::Out(_) = fl {{ return Err(f); }}");
         }
-        Kind::Leave => after(out, false),
-        Kind::Jump => after(out, true),
+        Kind::Leave => after(out, false, pc, g0),
+        Kind::Jump => after(out, true, pc, g0),
         Kind::Return => {
             let _ = writeln!(out, "                return Err(fl);");
         }
@@ -340,7 +349,7 @@ fn emit_virtual(out: &mut String, v: &mut Virt, pc: usize, f: &Fast) -> bool {
         }
         Fast::Test if !v.stack.is_empty() => {
             let x = v.stack.pop().unwrap();
-            let _ = writeln!(out, "                aot::set_flag(fib, {x} != 0.0);");
+            let _ = writeln!(out, "                aot::set_flag_num(fib, {x});");
         }
         _ => return false,
     }
@@ -350,7 +359,7 @@ fn emit_virtual(out: &mut String, v: &mut Virt, pc: usize, f: &Fast) -> bool {
 }
 
 /// One instruction. Returns `false` when it ends the arm (a jump, a return).
-fn emit_insn(out: &mut String, v: &mut Virt, pc: usize, insn: &Insn, f: &Fast) -> bool {
+fn emit_insn(out: &mut String, v: &mut Virt, pc: usize, g0: usize, insn: &Insn, f: &Fast) -> bool {
     if NUMBERS.with(|n| *n) && emit_virtual(out, v, pc, f) {
         return true;
     }
@@ -365,8 +374,8 @@ fn emit_insn(out: &mut String, v: &mut Virt, pc: usize, insn: &Insn, f: &Fast) -
             Kind::Straight => {
                 let _ = writeln!(out, "                if let f @ Flow::Out(_) = fl {{ return Err(f); }}");
             }
-            Kind::Leave => after(out, false),
-            Kind::Jump => after(out, true),
+            Kind::Leave => after(out, false, pc, g0),
+            Kind::Jump => after(out, true, pc, g0),
             Kind::Return => {
                 let _ = writeln!(out, "                return Err(fl);");
                 return false;
@@ -386,18 +395,18 @@ fn emit_insn(out: &mut String, v: &mut Virt, pc: usize, insn: &Insn, f: &Fast) -
         Fast::SetLocal(i) => straight(out, &format!("aot::set_local(vm, host, fib, {i})")),
         Fast::SetArg(i) => straight(out, &format!("vm.op_set_arg(host, fib, {i})")),
         Fast::SetDot => straight(out, "vm.op_set_dot(host, fib)"),
-        Fast::GetGlobal(_) => from_fast(out, pc, "Fast::GetGlobal(g)", "vm.op_get_global(host, fib, g)", Kind::Straight),
-        Fast::SetGlobal(_) => from_fast(out, pc, "Fast::SetGlobal(g)", "vm.op_set_global(host, fib, g)", Kind::Straight),
-        Fast::GetLocalField { .. } => from_fast(out, pc, "Fast::GetLocalField { local, name, site }", "vm.op_get_local_field(host, fib, local, name, site)", Kind::Straight),
-        Fast::GetArgField { .. } => from_fast(out, pc, "Fast::GetArgField { arg, name, site }", "vm.op_get_arg_field(host, fib, arg, name, site)", Kind::Straight),
-        Fast::GetSrcField { .. } => from_fast(out, pc, "Fast::GetSrcField { name, site }", "vm.op_get_src_field(host, fib, name, site)", Kind::Straight),
-        Fast::GetCacheField { .. } => from_fast(out, pc, "Fast::GetCacheField { name, site }", "vm.op_get_cache_field(host, fib, name, site)", Kind::Straight),
-        Fast::SetLocalField { .. } => from_fast(out, pc, "Fast::SetLocalField { local, name, site }", &format!("vm.op_set_local_field(host, fib, &code[{pc}], local, name, site)"), Kind::Straight),
-        Fast::SetSrcField { .. } => from_fast(out, pc, "Fast::SetSrcField { name, site }", &format!("vm.op_set_src_field(host, fib, &code[{pc}], name, site)"), Kind::Straight),
-        Fast::SetCacheField { .. } => from_fast(out, pc, "Fast::SetCacheField { name, site }", &format!("vm.op_set_cache_field(host, fib, &code[{pc}], name, site)"), Kind::Straight),
-        Fast::PushStr(_) => from_fast(out, pc, "Fast::PushStr(s)", "vm.op_push_str(fib, s)", Kind::Straight),
-        Fast::CallMethod { .. } => from_fast(out, pc, "Fast::CallMethod { recv, n, idx, site }", &format!("vm.op_call_method(host, fib, &code[{pc}], recv, n, idx, site)"), Kind::Leave),
-        Fast::CallGlob { .. } => from_fast(out, pc, "Fast::CallGlob { proc, n }", "vm.op_call_glob(host, fib, proc, n)", Kind::Leave),
+        Fast::GetGlobal(_) => from_fast(out, pc, g0, "Fast::GetGlobal(g)", "vm.op_get_global(host, fib, g)", Kind::Straight),
+        Fast::SetGlobal(_) => from_fast(out, pc, g0, "Fast::SetGlobal(g)", "vm.op_set_global(host, fib, g)", Kind::Straight),
+        Fast::GetLocalField { .. } => from_fast(out, pc, g0, "Fast::GetLocalField { local, name, site }", "vm.op_get_local_field(host, fib, local, name, site)", Kind::Straight),
+        Fast::GetArgField { .. } => from_fast(out, pc, g0, "Fast::GetArgField { arg, name, site }", "vm.op_get_arg_field(host, fib, arg, name, site)", Kind::Straight),
+        Fast::GetSrcField { .. } => from_fast(out, pc, g0, "Fast::GetSrcField { name, site }", "vm.op_get_src_field(host, fib, name, site)", Kind::Straight),
+        Fast::GetCacheField { .. } => from_fast(out, pc, g0, "Fast::GetCacheField { name, site }", "vm.op_get_cache_field(host, fib, name, site)", Kind::Straight),
+        Fast::SetLocalField { .. } => from_fast(out, pc, g0, "Fast::SetLocalField { local, name, site }", &format!("vm.op_set_local_field(host, fib, &code[{pc}], local, name, site)"), Kind::Straight),
+        Fast::SetSrcField { .. } => from_fast(out, pc, g0, "Fast::SetSrcField { name, site }", &format!("vm.op_set_src_field(host, fib, &code[{pc}], name, site)"), Kind::Straight),
+        Fast::SetCacheField { .. } => from_fast(out, pc, g0, "Fast::SetCacheField { name, site }", &format!("vm.op_set_cache_field(host, fib, &code[{pc}], name, site)"), Kind::Straight),
+        Fast::PushStr(_) => from_fast(out, pc, g0, "Fast::PushStr(s)", "vm.op_push_str(fib, s)", Kind::Straight),
+        Fast::CallMethod { .. } => from_fast(out, pc, g0, "Fast::CallMethod { recv, n, idx, site }", &format!("vm.op_call_method(host, fib, &code[{pc}], recv, n, idx, site)"), Kind::Leave),
+        Fast::CallGlob { .. } => from_fast(out, pc, g0, "Fast::CallGlob { proc, n }", "vm.op_call_glob(host, fib, proc, n)", Kind::Leave),
         Fast::PushNum(n) => straight(out, &format!("aot::push_num(fib, f32::from_bits({:#x}))", n.to_bits())),
         Fast::Test => straight(out, "aot::test(fib)"),
         Fast::PushNull => straight(out, "Vm::op_push_null(fib)"),
@@ -412,11 +421,11 @@ fn emit_insn(out: &mut String, v: &mut Virt, pc: usize, insn: &Insn, f: &Fast) -
         Fast::Check2 => straight(out, "Vm::op_check2(fib)"),
         Fast::IsType => straight(out, "vm.op_is_type(host, fib)"),
         Fast::Jmp(t) => {
-            let _ = writeln!(out, "                Vm::op_jmp(fib, {t}); return Ok({t});");
+            let _ = writeln!(out, "                Vm::op_jmp(fib, {t}); {}", goto(t, g0));
             return false;
         }
         Fast::JmpBack(t) => {
-            let _ = writeln!(out, "                Vm::op_jmp_back(fib, {t}); if !aot::back_edge(vm, fib, left) {{ return Err(Flow::Out(Ok(Step::Next))); }} return Ok({t});");
+            let _ = writeln!(out, "                Vm::op_jmp_back(fib, {t}); if !aot::back_edge(vm, fib, left) {{ return Err(Flow::Out(Ok(Step::Next))); }} {}", goto(t, g0));
             return false;
         }
         Fast::Jnz(t) | Fast::Jz(t) | Fast::JmpOr(t) | Fast::JmpAnd(t) => {
@@ -427,35 +436,35 @@ fn emit_insn(out: &mut String, v: &mut Virt, pc: usize, insn: &Insn, f: &Fast) -
                 _ => "op_jmp_and",
             };
             let _ = writeln!(out, "                let fl = Vm::{name}(fib, {t});");
-            after(out, true);
+            after(out, true, pc, g0);
         }
         Fast::ForRangeLocal { exit, local } => {
             let _ = writeln!(out, "                let fl = vm.op_for_range_local(host, fib, &code[{pc}], {exit}, {local});");
-            after(out, true);
+            after(out, true, pc, g0);
         }
         Fast::IncLocal { local, op } => {
             let _ = writeln!(out, "                let fl = vm.op_inc_local(host, fib, &code[{pc}], {local}, {op:#x});");
-            after(out, false);
+            after(out, false, pc, g0);
         }
         Fast::AugLocal { local, op } => {
             let _ = writeln!(out, "                let fl = vm.op_aug_local(host, fib, &code[{pc}], {local}, {op:#x});");
-            after(out, false);
+            after(out, false, pc, g0);
         }
         Fast::ListGet => {
             let _ = writeln!(out, "                let fl = vm.op_list_get(host, fib, &code[{pc}]);");
-            after(out, false);
+            after(out, false, pc, g0);
         }
         Fast::ListSet => {
             let _ = writeln!(out, "                let fl = vm.op_list_set(host, fib, &code[{pc}]);");
-            after(out, false);
+            after(out, false, pc, g0);
         }
         Fast::Generic => {
             let _ = writeln!(out, "                let fl = vm.op_generic(host, fib, &code[{pc}]);");
-            after(out, false);
+            after(out, false, pc, g0);
         }
         Fast::NewNoArgs => {
             let _ = writeln!(out, "                let fl = vm.op_new_no_args(host, fib, &code[{pc}]);");
-            after(out, false);
+            after(out, false, pc, g0);
         }
         Fast::Ret => {
             let _ = writeln!(out, "                return Err(vm.op_ret(host, fib));");
@@ -524,6 +533,8 @@ pub fn emit_body(name: &str, code: &[Insn], fast: &[Fast]) -> String {
         let g0 = g[0];
         let gend = groups.get(gi + 1).map(|n| n[0]).unwrap_or(code.len());
         let _ = writeln!(out, "#[inline(never)]\nfn {name}_{g0}<H: Host>({sig}) -> Result<usize, Flow> {{");
+        // The loop is for a jump back to the function's own start (`after`, `goto`); every path through it returns.
+        let _ = writeln!(out, "    let mut entry = entry;\n    'top: loop {{");
         // Labels outermost first: segment j (j >= 1) runs after block 's{j} closes.
         for j in (1..g.len()).rev() {
             let _ = writeln!(out, "    's{j}: {{");
@@ -540,7 +551,7 @@ pub fn emit_body(name: &str, code: &[Insn], fast: &[Fast]) -> String {
             let mut open = true;
             let mut v = Virt { stack: Vec::new(), dirty: false, next: 0, num_locals: &num_locals, num_args: &num_args };
             for pc in s..end {
-                if !emit_insn(&mut out, &mut v, pc, &code[pc], &fast[pc]) {
+                if !emit_insn(&mut out, &mut v, pc, g0, &code[pc], &fast[pc]) {
                     open = false;
                     break;
                 }
@@ -548,11 +559,11 @@ pub fn emit_body(name: &str, code: &[Insn], fast: &[Fast]) -> String {
             if open {
                 v.flush(&mut out, end);
                 if j + 1 == g.len() {
-                    let _ = writeln!(out, "                Ok({end})");
+                    let _ = writeln!(out, "                return Ok({end});");
                 }
             }
         }
-        let _ = writeln!(out, "}}");
+        let _ = writeln!(out, "    }}\n}}");
     }
     out
 }

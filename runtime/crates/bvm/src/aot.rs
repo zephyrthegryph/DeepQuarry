@@ -631,10 +631,10 @@ pub fn store_num_local(fib: &mut Fiber, i: u32, n: f32) -> bool {
     }
 }
 
-/// Test of a number: the flag register.
+/// Test of a number: its truth into the flag register (what `op_test` does with it).
 #[inline(always)]
-pub fn set_flag(fib: &mut Fiber, t: bool) {
-    Vm::frame(fib).flag = t;
+pub fn set_flag_num(fib: &mut Fiber, n: f32) {
+    Vm::frame(fib).flag = Value::Num(n).truthy();
 }
 
 /// A number run's check failed at `pc` (its values are already back on the stack): the instruction is interpreted, then the
