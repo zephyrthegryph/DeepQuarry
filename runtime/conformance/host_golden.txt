@@ -31,6 +31,16 @@ less 5 1 1
 === area_coords_cached
 1,1,1 2,5,1 1,1,1 2,5,1 1,1,1 2,5,1 | 1 1 1
 === end
+=== area_loop_categories
+turfs T1,T2
+objs o
+mobs m
+movables o,m
+areas in area 0
+area in world 1
+turfs in world 1
+objs in world 1
+=== end
 === area_refcount
 fresh 1 datum 1
 turf 1

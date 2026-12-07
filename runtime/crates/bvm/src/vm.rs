@@ -2329,7 +2329,7 @@ impl Vm {
                     }
                     Value::Null => {}
                     Value::GlobalVars => state.items = self.global_var_names(),
-                    other => state.items = host.contents(other).map_err(Trap::Runtime)?,
+                    other => state.items = host.contents_for_loop(other, state.mask).map_err(Trap::Runtime)?,
                 }
                 // The loop holds its snapshot of the items (and the list a key/value loop reads) until it ends.
                 Self::count_iter(host, &state);
