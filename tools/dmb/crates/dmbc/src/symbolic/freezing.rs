@@ -12,12 +12,55 @@ impl SourceLicenses for std::collections::BTreeSet<SymRef> {
     }
 }
 /// Sorted and free of duplicates (`SortedLicenses::new`).
-pub(crate) struct SortedLicenses(Vec<SymRef>);
+pub(crate) struct SortedLicenses(Arc<[SymRef]>);
+/// Link's order of one unit vector, kept with the vector across requests (`lowering/symbolic_carry.rs` `HeldUnits`): valid
+/// while every position names the same unit with the same effectiveness, which the lowering stage proves by position.
+/// With it link setup neither sorts the identities (their uniqueness was proven when this was built) nor the licenses.
+pub(crate) struct UnitOrder {
+    /// The number of units the order was built for.
+    pub(crate) units: usize,
+    /// The inventory's type licenses the merged list was built with, in the inventory's order.
+    types: Vec<SymRef>,
+    /// The effective units' licenses, ascending.
+    unit_licenses: Vec<SymRef>,
+    merged: Arc<[SymRef]>,
+}
+impl UnitOrder {
+    /// From this request's licenses: `types` in the inventory's order, `units` in the unit vector's.
+    pub(crate) fn build(types: Vec<SymRef>, mut unit_licenses: Vec<SymRef>, units: usize) -> Self {
+        unit_licenses.sort_unstable();
+        unit_licenses.dedup();
+        let merged = Self::merge(&types, &unit_licenses);
+        Self { units, types, unit_licenses, merged }
+    }
+    /// The held order for this request's type licenses: itself when they are the same, else the held unit run merged with
+    /// them (no sort of the units either way).
+    pub(crate) fn with_types(self: &Arc<Self>, types: Vec<SymRef>) -> Arc<Self> {
+        if self.types == types {
+            return Arc::clone(self);
+        }
+        let merged = Self::merge(&types, &self.unit_licenses);
+        Arc::new(Self { units: self.units, types, unit_licenses: self.unit_licenses.clone(), merged })
+    }
+    fn merge(types: &[SymRef], units: &[SymRef]) -> Arc<[SymRef]> {
+        let mut all = Vec::with_capacity(types.len() + units.len());
+        all.extend_from_slice(types);
+        all.extend_from_slice(units);
+        SortedLicenses::from_runs(all, types.len(), false).0
+    }
+    pub(crate) fn licenses(&self) -> SortedLicenses {
+        SortedLicenses(Arc::clone(&self.merged))
+    }
+    /// `DMB_LINK_VERIFY=1`: the licenses equal the set sorted from scratch.
+    pub(crate) fn verify(&self, references: Vec<SymRef>) -> bool {
+        SortedLicenses::new(references).0 == self.merged
+    }
+}
 impl SortedLicenses {
     pub(crate) fn new(mut references: Vec<SymRef>) -> Self {
         references.sort_unstable();
         references.dedup();
-        Self(references)
+        Self(references.into())
     }
     /// The same set from two runs, `references[..split]` and the rest, each usually already ascending (the inventory's types in
     /// key order, the units in identity order): a run that is sorted is merged in one pass, otherwise the whole is sorted.
@@ -48,11 +91,11 @@ impl SortedLicenses {
             Some(merged) => {
                 if verify {
                     let expected = Self::new(references);
-                    if expected.0 != merged {
+                    if expected.0.as_ref() != merged.as_slice() {
                         crate::daemon_eprintln!("native link verify: license runs merge MISMATCH");
                     }
                 }
-                Self(merged)
+                Self(merged.into())
             }
             None => Self::new(references),
         }
