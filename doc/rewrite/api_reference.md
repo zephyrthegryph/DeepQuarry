@@ -131,12 +131,12 @@ Example: `configure(uses_power(idle = 45))`, `code/content/admin/magnetic_consol
 Replaces / bans: none.
 Notes: names only what changes; a null argument is inherited.
 
-#### `STATIC_ENTRY(kind)` and the `static_entries` system
-Need: entries that are read without an instance (loot tables, map resolvers, type-trait kinds), compiled once at world setup.
-Defined: `code/defines/engine/declare/markers.dm:39`
+#### `STATIC_ENTRY(kind)`, `static_table_of(type)`, `static_built_of(T, kind)`
+Need: entries that are read without an instance (loot tables, map resolvers, type-trait kinds, transformation rules), built the first time a type is asked for.
+Defined: `code/defines/engine/declare/markers.dm:40`; `static_table_of` at `code/engine/declare/static_entries.dm:53` (the `static_tables` shared cache at `code/engine/declare/static_entries.dm:50`), `static_built_of` at `code/engine/declare/static_entries.dm:89`
 Example: `STATIC_ENTRY(atom_rules)`, `code/content/atom/atom_rules.dm:14`
-Replaces / bans: `DECLARE_LOOT`, `MAP_RESOLVER`, `MAP_RESOLVER_VARS`, lazily built rule caches.
-Notes: the kind's engine sets `static_kind = TRUE` (`code/engine/declare/static_entries.dm:16`). A lookup before setup is reported.
+Replaces / bans: `DECLARE_LOOT`, `MAP_RESOLVER`, `MAP_RESOLVER_VARS`, lazily built rule caches; the `static_entries` system and its setup pass (`static_entries_build`, `static_entries_ensure`, `SSstatic_entries.tables_by_type`) are gone.
+Notes: the kind's engine sets `static_kind = TRUE` (`code/engine/declare/static_entries.dm:23`) and makes what a type reads from its table's entry in `static_build()`, kept on the table. A kind read as a whole names `static_root` (transformations: `/transformation`, compiled by `xform_ensure()`); an entry of it outside the root is a declaration error. A declaration error is reported when the block compiles (first use); `static_every_block_compiles` compiles every block.
 
 ## 4. State
 
@@ -293,7 +293,7 @@ Notes: with `copy_on_write = TRUE` the var becomes a tracked list and each mutat
 
 #### `type_trait_of(holder, kind)`, `type_trait_own(holder, kind)`, `set_trait(holder, kind, field, value)`
 Need: per-type constant data a domain owns, with a per-holder copy on write.
-Defined: `code/engine/declare/type_traits.dm:114`, `type_trait_own` at `code/engine/declare/type_traits.dm:154`, `set_trait` at `code/engine/declare/type_traits.dm:167`
+Defined: `code/engine/declare/type_traits.dm:91`, `type_trait_own` at `code/engine/declare/type_traits.dm:136`, `set_trait` at `code/engine/declare/type_traits.dm:153`
 Example: `return type_trait_of(M, ENTRY_USES_POWER)`, `code/content/machinery/machinery_power.dm:51`
 Replaces / bans: base-type data vars (the `base_vars` lint).
 Notes: a new kind needs a `/datum/type_trait` subtype and `STATIC_ENTRY(kind)` (`code/engine/declare/type_traits.dm:16`).
@@ -310,7 +310,7 @@ Need: a global keyed cache of built values.
 Defined: `code/defines/engine/shared_cache.dm:43`, `SHARED_CACHE_UID` at `code/defines/engine/shared_cache.dm:52`, `INVALIDATE_SHARED_CACHE` at `code/defines/engine/shared_cache.dm:58`
 Example: `DECLARE_SHARED_CACHE(damage_flavour_declared, GLOBAL_PROC_REF(build_damage_flavour_declared), SC_NEVER)`, `code/content/atom/damage_flavour.dm:56`
 Replaces / bans: `var/static/list/..._cache`, `GLOBAL_LIST_*(...cache...)` (the `cache` lint, ceiling 0; typecaches are exempt by name).
-Notes: keys are text, a type path or a `SHARED_CACHE_UID`; never a number or a ref. Returned lists are shared: copy before writing. Policies: `SC_NEVER`, `SC_ON_NOTICE(path)`, `SC_EXPLICIT`.
+Notes: keys are text, a type path or a `SHARED_CACHE_UID`; never a number or a ref. Returned lists are shared: copy before writing. Policies: `SC_NEVER`, `SC_ON_NOTICE(path)`, `SC_EXPLICIT`. A table built on first use is an `SC_NEVER` cache (the static tables, the type traits per entry, the transformation table): the analyzer takes an `SC_NEVER` builder as a boot root (`tools/analyze/src/sem/globals.rs`), so what it fills reads like a registry filled at boot.
 
 #### `derives(nameof(target), PROC_REF(x), from =)` and `starts_as(STATE)`
 Need: keep a var equal to a pure function of other tracked vars; computed at init, recomputed when a `from` var is written.
@@ -748,14 +748,14 @@ Notes: to measure something new add a `/datum/metrics_source` with `collect()`; 
 
 #### `loot(table =, count =, chance =, ...)`, `loot_spawn(path, loc, ...)`, `loot_search(table =, wake_chance =)`, `loot_decl_for(path)`
 Need: a spawn table; roll it; a searchable pile.
-Defined: `loot` at `code/library/loot/loot_entries.dm:37`, `loot_search` at `code/library/loot/loot_entries.dm:68`, `loot_decl_for` at `code/content/loot/loot.dm:88`, `loot_spawn` at `code/content/loot/loot.dm:244`
+Defined: `loot` at `code/library/loot/loot_entries.dm:37`, `loot_search` at `code/library/loot/loot_entries.dm:68`, `loot_decl_for` at `code/content/loot/loot.dm:122`, `loot_spawn` at `code/content/loot/loot.dm:280`
 Example: `loot(table = list(/obj/item/clothing/head/cueball), chance = 30)`, `code/content/effects/landmarks.dm:126`; `configure(loot_search(table = /loot/mecha/odd_gygax))`, `code/content/structures/loot_pile.dm:21`
 Replaces / bans: `DECLARE_LOOT` and the `LOOT_*` rows. Do not hand-roll spawn code.
-Notes: a pure table is an abstract `/loot/...` type with its own `CAPABILITIES` block. Both are static entries compiled at world setup. Row constructors: `loot_set`, `loot_sub`, `loot_stack`, `loot_types`.
+Notes: a pure table is an abstract `/loot/...` type with its own `CAPABILITIES` block. Both are static entries built on first use; a declaration is checked then for a roll that comes round to itself (`self_roll`). Row constructors: `loot_set`, `loot_sub`, `loot_stack`, `loot_types`.
 
 #### `map_resolver(GLOBAL_PROC_REF(x), vars = list(...))`
 Need: a load-time map atom is resolved by a global proc.
-Defined: `code/library/maps/map_resolver_entry.dm:24`; `map_resolver_proc` at `code/content/maps/map_resolvers.dm:13`
+Defined: `code/library/maps/map_resolver_entry.dm:24`; `map_resolver_proc` at `code/content/maps/map_resolvers.dm:15`, `map_resolver_info_of` at `code/content/maps/map_resolvers.dm:5`
 Example: `map_resolver(GLOBAL_PROC_REF(resolve_instantboom), vars = list("devastation", "flash", "heavyboom", "lightboom"))`, `code/content/effects/explosion.dm:66`
 Replaces / bans: `MAP_RESOLVER`, `MAP_RESOLVER_VARS`.
 Notes: a static entry; a subtype writes `configure(map_resolver(vars = ...))`.
@@ -883,7 +883,7 @@ Need: add, remove and move chemicals.
 Defined: `add_reagent` at `code/domains/world_model/reagents/holder.dm:154`, `remove_reagent` at `code/domains/world_model/reagents/holder.dm:233`, `trans_to_holder` at `code/domains/world_model/reagents/holder.dm:338`
 Example: `beaker.reagents.add_reagent(br.reagent_id, amt_to_actually_dispense)`, `code/content/machinery/biogenerator.dm:185`
 Replaces / bans: `chemical_reactions*`, `required_reagents`, `distilling_temp_range` (reaction tables).
-Notes: reactions are `/transformation/...` rules settled by `handle_reactions()` (`code/domains/world_model/reagents/holder.dm:142`). Transfers go through `trans_to_holder`; `begin_batch()` / `end_batch()` defer reaction checks across multi-step edits. Never write the shared empty `reagent_list`.
+Notes: reactions are `/transformation/...` rules (compiled the first time one is asked for; every rule: `xform_all_rules()`, never `GLOB.xform_rules`) settled by `handle_reactions()` (`code/domains/world_model/reagents/holder.dm:142`). Transfers go through `trans_to_holder`; `begin_batch()` / `end_batch()` defer reaction checks across multi-step edits. Never write the shared empty `reagent_list`.
 
 #### Material science
 Need: engineered materials that change assembly behaviour.
@@ -1123,7 +1123,7 @@ you are extending the winner, or the design is changing (section 1 of "Before yo
 | Family | Members on master | Winner | Removing lane |
 |---|---|---|---|
 | A rare or timed value on an object | base var; a `cooldowns` lazy state field (`code/library/atom/states/cooldowns_state.dm`); `COOLDOWN_*` and `STAMP` vars (`code/defines/engine/cooldowns.dm:16`); `COOLDOWN_KEYED_*` | Base types hold no var: rare state is `owns_one(lazy = TRUE)` or `lazy_state()`, a base-type time value is a field of the `cooldowns` state, a subtype's own time value is `COOLDOWN_*` / `STAMP`, a data-keyed one is `COOLDOWN_KEYED_*`. Choose by shape, never by a new macro. | `engine/storage-contract` (lazy owned state replaces sparse slots and stamp/cooldown tables used as storage; the time family and `derives()` stay) |
-| Copy-on-write | `per_type(copy_on_write)` (`code/engine/lifeforms/per_type.dm:28`); `type_trait_own` (`code/engine/declare/type_traits.dm:154`); `owns_*(copy_on_write)` with `proto_private` (`code/engine/declare/entries.dm:172`); `LIST_STATE` COW (`code/engine/declare/relations.dm:468`) | `per_type(copy_on_write)` for a starting list, `type_trait_own` for per-type data, `owns_*(copy_on_write)` only for prototype objects. No new `LIST_STATE`. | `state/fields` (S3.5: one shared copy-on-write rule) |
+| Copy-on-write | `per_type(copy_on_write)` (`code/engine/lifeforms/per_type.dm:28`); `type_trait_own` (`code/engine/declare/type_traits.dm:136`); `owns_*(copy_on_write)` with `proto_private` (`code/engine/declare/entries.dm:172`); `LIST_STATE` COW (`code/engine/declare/relations.dm:468`) | `per_type(copy_on_write)` for a starting list, `type_trait_own` for per-type data, `owns_*(copy_on_write)` only for prototype objects. No new `LIST_STATE`. | `state/fields` (S3.5: one shared copy-on-write rule) |
 | Lazy per-instance records (seven shapes) | `rx` (`code/engine/change/state.dm:14`); `sparse_slots`; `cooldown_table`; type-trait overrides (now rows of `per_type_copies`, `code/engine/lifeforms/per_type.dm`); scheduler `rec.dv`; `capability_runtime` (global list, `code/engine/declare/capability_tables.dm:5`); `rx.stats` | Do not add an eighth. New rare state is a lazy owned state (`owns_one(lazy = TRUE)`) or a `profile` record. | `engine/storage-contract` (each lazy shape becomes an owned state datum) |
 | Derived values | `derives()` (`code/engine/lifeforms/derives.dm:23`); `derive()` inside `derived()` (`code/engine/change/derived.dm:104`); `derived_derived` DV rows (`code/engine/state/derived_values.dm:24`); `STAT ... FORMULA` | `derives()` for a derived var, `STAT` for a composed number. Leave `derive()` and the DV rows alone (no content callers). | `engine/demand-refresh` (S2.5: values on read) |
 | Weak reference tokens | `handle_of` (`code/engine/refs/slots.dm`); `own_key` (`code/engine/refs/ownership.dm:28`); `REF()` text (`code/engine/refs/ref_text.dm:3`); `SHARED_CACHE_UID` (`code/defines/engine/shared_cache.dm:52`); weak relations (`code/engine/refs/weak.dm:1`) | Store a `ref_token` or a `weak = TRUE` relation. `REF()` is request-local, never stored. `SHARED_CACHE_UID` only inside cache keys. `own_key` is engine-internal and not for new code. | `engine/refs` (S4.1: generational integer handles replace `own_key`, `own_locate` and the text token) |

@@ -2,7 +2,7 @@
 //
 // A rule is a type under /transformation with a transformation(...) entry in its CAPABILITIES block, and nobody makes the type but the compile (which
 // makes one instance per rule, the owner of its `then`, `data` and condition procs). The entry is a static kind like loot(): read without an instance,
-// compiled once at world setup (static_entries), looked up with xform_of().
+// compiled the first time a rule is asked for (xform_ensure()), looked up with xform_of().
 //
 //   CAPABILITIES(/transformation/chem/instant/carthatoline)
 //       transformation(takes = list(reagent(REAGENT_ID_ANTITOXIN, 1), reagent(REAGENT_ID_CARBON, 2), reagent(REAGENT_ID_PHORON, 0.1)),
@@ -87,6 +87,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/xform)
 	kind = ENTRY_TRANSFORMATION
 	static_kind = TRUE
 	singleton = TRUE
+	static_root = /transformation // read as a whole (every rule): xform_build() compiles the declaring types under it
 
 /datum/entry_engine/transformation/merge(datum/entry/old, datum/entry/changes)
 	var/list/merged = old.args ? old.args.Copy() : list()
@@ -100,7 +101,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/xform)
 			merged[name] = value
 	return entry_make(ENTRY_TRANSFORMATION, null, merged)
 
-/// type => its /datum/xform, for every rule. Built at world setup (xform_build()), never after.
+/// The transformation table, compiled the first time a rule is asked for (xform_ensure()): one key, XFORM_TABLE_ALL, TRUE once GLOB.xforms and its
+/// indexes are filled.
+/// Never invalidated: the rules are code.
+DECLARE_SHARED_CACHE(xform_table, GLOBAL_PROC_REF(xform_build), SC_NEVER)
+/// type => its /datum/xform, for every rule. Built the first time a rule is asked for (xform_build()), never after.
 GLOBAL_LIST_EMPTY(xforms)
 /// rule type => the one instance that owns its procs (then, data, PROC_REF conditions).
 GLOBAL_LIST_EMPTY(xform_owners)
@@ -260,42 +265,50 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 /// The rule of this type, or null when it is not one (a base, or not a transformation).
 /proc/xform_of(rule_type)
 	RETURN_TYPE(/datum/xform)
-	static_entries_ensure("xform_of([rule_type])")
+	xform_ensure()
 	return GLOB.xforms[rule_type]
 
 /// The rules that are candidates for subjects holding `key` (its anchor bucket), sorted, or null.
 /proc/xform_candidates(medium, regime, key)
-	static_entries_ensure("xform_candidates([key])")
+	xform_ensure()
 	var/list/by_regime = GLOB.xform_index[medium]
 	var/list/by_key = by_regime?[regime]
 	return by_key?[key]
 
 /// The whole anchor table of a medium and regime: key => rules. The settle reads one entry per reagent of the subject.
 /proc/xform_bucket_table(medium, regime)
-	static_entries_ensure("xform_bucket_table([medium])")
+	xform_ensure()
 	var/list/by_regime = GLOB.xform_index[medium]
 	return by_regime?[regime] || GLOB.xform_empty_table
 
 /// Every rule of a medium and regime, sorted. The list is shared: read it, never write it.
 /proc/xform_rules_in(medium, regime)
 	RETURN_TYPE(/list)
-	static_entries_ensure("xform_rules_in([medium])")
+	xform_ensure()
 	var/list/by_regime = GLOB.xform_by_regime[medium]
 	return by_regime?[regime] || GLOB.xform_empty_table
 
 /// The rules that make `key`, in order (the reverse index).
 /proc/xform_makers_of(medium, regime, key)
-	static_entries_ensure("xform_makers_of([key])")
+	xform_ensure()
 	var/list/by_regime = GLOB.xform_by_product[medium]
 	var/list/by_key = by_regime?[regime]
 	return by_key?[key]
 
-/datum/entry_engine/transformation/static_built(list/by_type)
-	xform_build(by_type)
+/// Compiles the rules the first time one is asked for.
+/proc/xform_ensure()
+	return CACHED(xform_table, XFORM_TABLE_ALL)
 
-/// Compiles every rule: one /datum/xform per type that declares a transformation() with takes, its owner instance, the index and the product index.
-/// Reports a rule that cannot compile (an unknown medium, a capacity not built, takes with no key) and leaves it out.
-/proc/xform_build(list/by_type)
+/// Every rule, sorted by (priority, order), compiled on first use. The list is shared: read it, never write it.
+/proc/xform_all_rules()
+	RETURN_TYPE(/list)
+	xform_ensure()
+	return GLOB.xform_rules
+
+/// Compiles every rule: one /datum/xform per type under /transformation that declares a transformation() with takes (its static table, compiled
+/// here), its owner instance, the index and the product index. Reports a rule that cannot compile (an unknown medium, a capacity not built, takes
+/// with no key) and leaves it out. Once, the first time a rule is asked for (xform_ensure()).
+/proc/xform_build(key)
 	var/started = REALTIMEOFDAY
 	GLOB.xforms = list()
 	GLOB.xform_owners = list()
@@ -308,13 +321,13 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	for(var/type in typesof(/transformation))
 		order_of[type] = ++place
 	var/list/declaring = list()
-	for(var/type in by_type)
-		var/datum/type_table/T = by_type[type]
-		if(T.owner_type == type)
+	var/list/blocks = declared_static_block_procs()
+	for(var/type in typesof(/transformation)) // static_root: a transformation() outside /transformation is a declaration error
+		if(blocks[type])
 			declaring += type
 	sortTim(declaring, GLOBAL_PROC_REF(cmp_type_text_asc))
 	for(var/type in declaring)
-		var/datum/type_table/T = by_type[type]
+		var/datum/type_table/T = static_table_of(type)
 		var/datum/centry/C = static_find(T, ENTRY_TRANSFORMATION)
 		var/datum/entry/E = C?.item
 		if(!E || (!length(E.args?["takes"]) && !E.args?["chosen"] && !E.args?["crafted"]))
@@ -330,6 +343,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 		xform_index_rule(X)
 	chem_routes_install() // the generated chemistry routes join the table when the reagents are known
 	log_world("Transformations compiled: [length(GLOB.xform_rules)] rule(s) in [(REALTIMEOFDAY - started) / 10] s")
+	return TRUE // the table is GLOB.xforms and its indexes; chem_routes_install() adds the routes' rules to them later
 
 /// Files one compiled rule in the indexes (by anchor, by regime, by product). `touched` collects the lists it added to, for a caller that sorts them afterwards.
 /proc/xform_index_rule(datum/xform/X, list/touched = null)

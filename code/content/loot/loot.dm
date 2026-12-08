@@ -35,6 +35,11 @@ GLOBAL_VAR_INIT(loot_roll_serial, 0)
 	var/loot_left = 0
 	var/delete_on_depletion = FALSE
 	var/repeat_search = FALSE
+	/// TRUE once loot_self_check() looked for a roll of this table that comes round to it again (the first time a type of the table is asked for).
+	var/self_checked = FALSE
+	/// The path of this table whose roll leads back to it, or null: a roll of the table would repeat at the spawn without end, so loot_spawn() spawns
+	/// nothing for it.
+	var/self_roll
 
 CAPABILITIES(/datum/loot_decl)
 	owns_one(nameof(main_table), /datum/loot_entry/sub)
@@ -81,13 +86,6 @@ CAPABILITIES(/datum/loot_decl)
 	repeat_search = !!rows["repeat_search"]
 	return TRUE
 
-/// type => its /datum/loot_decl, for every type under one that declares loot(...): built at world setup (loot_entries.dm), never after.
-GLOBAL_LIST_EMPTY(loot_decls)
-
-/// type => TRUE for a spawner type whose roll can come round to its own table again (found at world setup, loot_entries.dm). A roll of such a type
-/// would repeat at the spawn, without end; loot_spawn() spawns nothing for it.
-GLOBAL_LIST_EMPTY(loot_refused)
-
 /// Every path this declaration can create (its tables, tiers and `all` rows, nested entries included).
 /datum/loot_decl/proc/spawned_paths()
 	. = list()
@@ -119,13 +117,16 @@ GLOBAL_LIST_EMPTY(loot_refused)
 		var/datum/loot_entry/stack/pile = entry
 		into |= pile.path
 
-/// The loot declaration for `path`: a type with a loot() entry or under one that has it. Null when there is none.
+/// The loot declaration for `path`: a type with a loot() entry or under one that has it. Null when there is none. Built the first time a type of
+/// its table is asked for, and checked then for a roll that comes round to itself (loot_self_check()).
 /proc/loot_decl_for(path)
 	RETURN_TYPE(/datum/loot_decl)
 	if(isnull(path))
 		return null
-	static_entries_ensure("loot_decl_for([path])")
-	return GLOB.loot_decls[path]
+	var/datum/loot_decl/decl = static_built_of(static_table_of(path), ENTRY_LOOT)
+	if(decl && !decl.self_checked)
+		loot_self_check(decl, path)
+	return decl
 
 // ---- table entries ----
 
@@ -277,9 +278,9 @@ DECLARE_SHARED_CACHE(loot_type_hashes, GLOBAL_PROC_REF(build_loot_type_hash), SC
 /// ones this declaration created itself (not nested tables) are also added to `direct_out`.
 /// A path with no declaration is simply created.
 /proc/loot_spawn(path, atom/loc, list/varedits, datum/loot_rng/rng, list/direct_out)
-	if(GLOB.loot_refused[path])
-		return null // its roll can make itself again: refused (and warned of) when the declarations were built
 	var/datum/loot_decl/decl = loot_decl_for(path)
+	if(decl?.self_roll)
+		return null // its roll can make itself again: refused (and warned of) when the declaration was built
 	if(!rng)
 		rng = loot_rng_at(loc, path)
 	var/list/direct = list()
@@ -486,14 +487,30 @@ CAPABILITIES(/obj/random)
 			return I
 	return null
 
-/// Finds the types in `decls` whose roll comes round to itself (loot_self_spawners()), warns once for each by name and makes loot_spawn() spawn nothing for them.
-/proc/loot_refuse_self_spawners(list/decls)
-	var/list/refused = loot_self_spawners(decls)
-	for(var/type in refused)
-		WARNING("loot table of [type] rolls [refused[type]], whose roll leads back to this table: the roll would repeat without end, so [type] spawns nothing")
-	GLOB.loot_refused = list()
-	for(var/type in refused)
-		GLOB.loot_refused[type] = TRUE
+/// Looks for a roll of `decl` (asked for as `path`) that comes round to its own table (loot_self_spawners() over every declaration its rows can
+/// reach): warns once and makes loot_spawn() spawn nothing for any type of the table. The reached declarations are built without their own check,
+/// which each gets the first time it is asked for.
+/proc/loot_self_check(datum/loot_decl/decl, path)
+	decl.self_checked = TRUE
+	var/list/decls = list()
+	decls[path] = decl
+	var/list/paths_of = list()
+	var/list/first = loot_decl_paths(decl, paths_of)
+	var/list/queue = first.Copy()
+	var/head = 1
+	while(head <= length(queue))
+		var/next_path = queue[head++]
+		if(decls[next_path])
+			continue
+		var/datum/loot_decl/next = static_built_of(static_table_of(next_path), ENTRY_LOOT)
+		if(!next)
+			continue
+		decls[next_path] = next
+		queue += loot_decl_paths(next, paths_of)
+	var/list/found = loot_self_spawners(decls)
+	if(found[path])
+		decl.self_roll = found[path]
+		WARNING("loot table of [path] rolls [found[path]], whose roll leads back to this table: the roll would repeat without end, so [path] and the types sharing its table spawn nothing")
 
 /// type => the first path in its table whose roll leads back to the type's own table, for each type in `decls` (type => /datum/loot_decl) whose roll can
 /// come round to itself: a spawner that rolls itself again at the spawn repeats without end. A path is followed through its own declaration in `decls`
@@ -536,7 +553,7 @@ CAPABILITIES(/obj/random)
 		cache[decl] = paths
 	return paths
 
-// ---- the loot entry's engine (builds the declarations at world setup) ----
+// ---- the loot entry's engine (builds a declaration the first time a type of its table is asked for) ----
 
 /datum/entry_engine/loot
 	kind = ENTRY_LOOT
@@ -547,23 +564,10 @@ CAPABILITIES(/obj/random)
 /datum/entry_engine/loot/merge(datum/entry/old, datum/entry/changes)
 	return entry_make(ENTRY_LOOT, null, entry_merge_args(old, changes, list(list("table", "all", "per_round"))))
 
-/// Builds the loot declarations: one /datum/loot_decl per declaring type's table, shared by that type and its subtypes (as the one declaration of
-/// a type was shared by the types under it), keyed by every type under a declaring one. Nothing is built after setup.
-/datum/entry_engine/loot/static_built(list/by_type)
-	var/list/decl_of_table = list()
-	var/list/decls = list()
-	for(var/type in by_type)
-		var/datum/type_table/T = by_type[type]
-		if(!(T in decl_of_table))
-			var/datum/centry/C = static_find(T, ENTRY_LOOT)
-			var/datum/loot_decl/decl = null
-			if(C)
-				decl = new
-				if(!decl.build_entry(C.item))
-					decl = null
-			decl_of_table[T] = decl
-		var/datum/loot_decl/known = decl_of_table[T]
-		if(known)
-			decls[type] = known
-	GLOB.loot_decls = decls
-	loot_refuse_self_spawners(decls)
+/// One /datum/loot_decl per table that holds a loot() entry, shared by the types that read the table (as the one declaration of a type was shared
+/// by the types under it). Built the first time a type of the table is asked for.
+/datum/entry_engine/loot/static_build(datum/type_table/T, datum/centry/C)
+	var/datum/loot_decl/decl = new
+	if(!decl.build_entry(C.item))
+		return null
+	return decl
