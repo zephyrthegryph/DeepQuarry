@@ -3862,3 +3862,19 @@ to keep (0.85 s per structural request). Now:
 
 `DMB_QUERY_VERIFY=1` resolves a carried slot again (`carried by the rebind`). Unit test
 `rebinds_carry_unreached_slots_forward_by_stamp`.
+
+### Piece 5: source checks keep the clean bodies a declaration change does not reach
+
+`source_checks` remembered the bodies it found clean under one declaration identity, so every declaration change checked
+all 120,740 bodies again (1.9-3.0 CPU-s on each structural request). A body's checks read only its own text and a few
+facts of the tree, now recorded per body (`BodyReads`): the member names it asked through an owner's ancestry
+(`constant_member`) or by name alone (the `X:name` var-name test), the owners it asked them through, the type paths it
+looked up (local types, `typesof`), and the types whose own members it listed (`typesof(/T/verb)`). The clean memo
+(`CleanBodies`) enters each clean body under those reads. On a classified change from the memo's tree
+(`SemanticTree::change_since`) it drops the bodies under a changed name, a changed or removed type path, an owner whose
+ancestry changed (`ChangeSince::owner_dirty`) or a type whose members changed, and keeps every other body clean without
+visiting it; without a classified change from its tree it starts empty. Bodies seeded from a stored record (a one-shot
+compile) carry no reads and are dropped by any change. The var-name set is gathered only when a body is checked. Log:
+`native source checks: D of H clean bodies reached by the declaration change ...`. Unit test
+`a_declaration_change_reaches_only_the_clean_bodies_that_read_it`. The pass still walks the request's body list to find
+each body's memo key (a hash lookup per body); the list itself is rebuilt by the frontend (see "What is left").
