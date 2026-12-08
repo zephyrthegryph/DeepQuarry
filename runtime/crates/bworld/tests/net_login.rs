@@ -1242,7 +1242,7 @@ fn world_interface_reaches_the_client() {
     let frames = take_frames(&mut login, key);
     let first = |kind: u16| frames.iter().find(|(k, _)| *k == kind).map(|(_, p)| p.clone()).unwrap_or_else(|| panic!("no {kind:#06x}"));
     // DreamDaemon: the skin resource id (`interface_probe.dmf`), the hub, three zeros.
-    assert_eq!(first(0x00ef), b"\xbe\x0f\xd1\x1eProbe.interfaceprobe\0\0\0");
+    assert_eq!(first(0x00ef), b"\xbd\x37\x8f\x33Probe.interfaceprobe\0\0\0");
     assert_eq!(first(0x008d), b"<style>body{color:#123456}</style>\0\n\0");
     // The `.rsc` holds the `.dmf` as compiled (LF line ends); a checkout may have turned the file's into CRLF.
     let dmf = String::from_utf8(std::fs::read(fixtures.join("interface_probe.dmf")).unwrap()).unwrap().replace("\r\n", "\n");
@@ -1266,49 +1266,18 @@ fn selected_resources_arrive_as_a_bundle() {
     use rustydream_protocol::codec::WireEncode;
     use rustydream_protocol::resources::{ResourceExchangePayload, decode_resource_exchange_payload};
     use rustydream_resources::{RscRecord, decode_rsc};
-    let cap = capture("official-516.1687-login.json");
-    let key = session_key(&cap);
     let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/byond-516");
-    let mut runner = boot_fixture("interface_probe.dmb");
-    runner.world.clients.key_policy = Some("BigBadE".into());
-    runner.world.rsc_path = Some(fixtures.join("interface_probe.rsc"));
-    let mut phase_two = runner.world.phase_two_fields();
-    phase_two.authentication_disabled = true;
-    let hub = runner.world.listener_hub();
-    let rsc = fixtures.join("interface_probe.rsc");
-    let options = RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two), world_hub: hub, ..Default::default() };
-    let net = Net::open_with(0, Some(&rsc), options).unwrap();
-    let port = net.port;
-    runner.world.net = Some(net);
-    let cap2 = cap.clone();
-    let client = std::thread::spawn(move || {
-        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        s.set_read_timeout(Some(Duration::from_millis(400))).unwrap();
-        let mut received = Vec::new();
-        for chunk in cap2.chunks.iter().filter(|ch| ch.direction == Direction::ClientToServer) {
-            s.write_all(&chunk.bytes().unwrap()).unwrap();
-            read_quiet(&mut s, &mut received);
-        }
-        let n = u16::from_be_bytes([received[2], received[3]]) as usize;
-        let mut login = received[4 + n..].to_vec();
-        // The page's names: `0x00fe` is the registration (u32) and the name the page uses.
-        let names: BTreeMap<String, u32> = take_frames(&mut login, key)
-            .into_iter()
+    let (mut runner, client) = interface_probe_session(|mut probe| {
+        let names: BTreeMap<String, u32> = probe
+            .login
+            .iter()
             .filter(|(k, _)| *k == 0x00fe)
             .map(|(_, p)| (String::from_utf8(p[4..p.len() - 1].to_vec()).unwrap(), u32::from_le_bytes(p[..4].try_into().unwrap())))
             .collect();
-        let mut sequence = last_client_sequence(&cap2);
-        let mut send = |s: &mut TcpStream, kind: u16, payload: &[u8]| {
-            sequence = advance_interactive_sequence(sequence);
-            s.write_all(&encode_encrypted_client_frame(sequence, kind, payload, key).unwrap()).unwrap();
-            let mut got = Vec::new();
-            read_quiet(s, &mut got);
-            take_frames(&mut got, key)
-        };
         let mut bundles = Vec::new();
         for selection in [vec!["probe.png"], vec!["probe.js", "probe.png"]] {
             let payload: Vec<u8> = selection.iter().flat_map(|n| names[*n].to_le_bytes()).collect();
-            let answer = send(&mut s, 0x003c, &payload);
+            let answer = probe.send(0x003c, &payload);
             let metadata = answer.iter().find(|(k, _)| *k == 0x009f).expect("selection metadata").1.clone();
             let ResourceExchangePayload::CompressedMetadata(m) = decode_resource_exchange_payload(&metadata, 1 << 20).unwrap() else {
                 panic!("not compressed metadata: {}", hex::encode(&metadata))
@@ -1318,7 +1287,7 @@ fn selected_resources_arrive_as_a_bundle() {
                 .encode_to_vec()
                 .unwrap();
             assert_eq!(request.len(), 13);
-            let content = send(&mut s, 0x009f, &request).into_iter().find(|(k, _)| *k == 0x009f).expect("bundle content").1;
+            let content = probe.send(0x009f, &request).into_iter().find(|(k, _)| *k == 0x009f).expect("bundle content").1;
             let ResourceExchangePayload::Content(c) = decode_resource_exchange_payload(&content, 1 << 20).unwrap() else { panic!("not content") };
             assert_eq!((c.resource_id, c.part_index), (m.header.transfer_id, 1));
             let mut bundle = Vec::new();
@@ -1348,4 +1317,85 @@ fn selected_resources_arrive_as_a_bundle() {
     let js = std::fs::read(fixtures.join("interface_probe.js")).unwrap();
     assert_eq!(both.iter().map(|e| (e.0, e.1.as_str())).collect::<Vec<_>>(), vec![(0, "interface_probe.js"), (0x86, "interface_probe.png")]);
     assert_eq!(both[0].2, js, "a script goes in as it is");
+}
+
+/// A client logged in to `interface_probe.dmb` (its skin, hub and `.rsc`) with the login capture's bytes: the frames of
+/// the login's answer, and `send` for one more client frame (it returns what the world answers).
+struct ProbeClient {
+    stream: TcpStream,
+    key: u32,
+    sequence: u16,
+    login: Vec<(u16, Vec<u8>)>,
+}
+
+impl ProbeClient {
+    fn send(&mut self, kind: u16, payload: &[u8]) -> Vec<(u16, Vec<u8>)> {
+        self.sequence = advance_interactive_sequence(self.sequence);
+        self.stream.write_all(&encode_encrypted_client_frame(self.sequence, kind, payload, self.key).unwrap()).unwrap();
+        let mut got = Vec::new();
+        read_quiet(&mut self.stream, &mut got);
+        take_frames(&mut got, self.key)
+    }
+}
+
+/// Boot `interface_probe.dmb` with its port open and run `client` against it on a thread (the caller serves the world
+/// until the thread is done).
+fn interface_probe_session<T: Send + 'static>(
+    client: impl FnOnce(ProbeClient) -> T + Send + 'static,
+) -> (Runner, std::thread::JoinHandle<T>) {
+    let cap = capture("official-516.1687-login.json");
+    let key = session_key(&cap);
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/byond-516");
+    let mut runner = boot_fixture("interface_probe.dmb");
+    runner.world.clients.key_policy = Some("BigBadE".into());
+    runner.world.rsc_path = Some(fixtures.join("interface_probe.rsc"));
+    let mut phase_two = runner.world.phase_two_fields();
+    phase_two.authentication_disabled = true;
+    let hub = runner.world.listener_hub();
+    let rsc = fixtures.join("interface_probe.rsc");
+    let options = RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two), world_hub: hub, ..Default::default() };
+    let net = Net::open_with(0, Some(&rsc), options).unwrap();
+    let port = net.port;
+    runner.world.net = Some(net);
+    let handle = std::thread::spawn(move || {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream.set_read_timeout(Some(Duration::from_millis(400))).unwrap();
+        let mut received = Vec::new();
+        for chunk in cap.chunks.iter().filter(|ch| ch.direction == Direction::ClientToServer) {
+            stream.write_all(&chunk.bytes().unwrap()).unwrap();
+            read_quiet(&mut stream, &mut received);
+        }
+        let n = u16::from_be_bytes([received[2], received[3]]) as usize;
+        let mut login = received[4 + n..].to_vec();
+        let login = take_frames(&mut login, key);
+        client(ProbeClient { stream, key, sequence: last_client_sequence(&cap), login })
+    });
+    (runner, handle)
+}
+
+/// `output(file, control)` (`interface_probe.dm`: the spy page into the hidden `probe_spy` browser) is sent as the file,
+/// as DreamDaemon sends it (`docs/net-threads.md` "Browser windows"): plain `0x009f` metadata with
+/// `##action=output_file;window=probe_spy` and no selection before it; the client pulls part 1 by the file's id and gets
+/// the page as it is.
+#[test]
+fn output_file_reaches_the_client() {
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/byond-516");
+    let (mut runner, client) = interface_probe_session(|mut probe| {
+        let metadata = probe.login.iter().find(|(k, p)| *k == 0x009f && p.windows(18).any(|w| w == b"action=output_file")).expect("output_file metadata").1.clone();
+        let id = u32::from_le_bytes(metadata[..4].try_into().unwrap());
+        let request = [id.to_le_bytes().as_slice(), &[0xff; 4], &[0, 1, 0, 0, 0]].concat();
+        let content = probe.send(0x009f, &request).into_iter().find(|(k, _)| *k == 0x009f).expect("output_file content").1;
+        (metadata, content)
+    });
+    runner.serve(Instant::now() + Duration::from_secs(60), |_| client.is_finished());
+    let (metadata, content) = client.join().unwrap();
+    // DreamDaemon's metadata for the same call (the probe capture), after the resource id.
+    let mut theirs = hex::decode("ffffffff00000000020000000153000000").unwrap();
+    theirs.push(0);
+    theirs.extend_from_slice(b"interface_probe_spy.html\0##action=output_file;window=probe_spy\0\0");
+    assert_eq!(hex::encode(&metadata[4..]), hex::encode(&theirs));
+    let page = std::fs::read(fixtures.join("interface_probe_spy.html")).unwrap();
+    assert_eq!(&content[..4], &metadata[..4]);
+    assert_eq!(&content[4..20], &[0xff, 0xff, 0xff, 0xff, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(&content[20..], page.as_slice());
 }

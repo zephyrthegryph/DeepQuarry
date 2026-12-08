@@ -66,6 +66,12 @@ pub enum RuntimeServerCommand {
         logical_path: String,
         filename: String,
     },
+    /// `output(file, control)`: DreamDaemon sends the file's plain metadata with `##action=output_file;window=<control>`
+    /// (`0x009f`); the client pulls the content or reports it has the file.
+    OutputFile {
+        logical_path: String,
+        control: String,
+    },
     Prompt {
         prompt_id: u32,
         title: Vec<u8>,

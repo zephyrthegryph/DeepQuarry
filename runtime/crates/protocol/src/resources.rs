@@ -15,7 +15,8 @@ pub use crate::wire::{
     encode_compressed_resource_part_payload, encode_large_server_frame,
     encode_resource_bundle_entry, encode_resource_cache_advertisements,
     encode_resource_content_payload, encode_resource_metadata_payload,
-    encode_resource_name_payload, encode_resource_request_payload,
+    encode_resource_name_payload, encode_resource_request_payload, encode_plain_resource_metadata,
+    RESOURCE_ACTION_LOAD_RSC, RESOURCE_ACTION_OUTPUT_FILE,
 };
 
 use crate::codec::{WireDecode, WireEncode, WireError, WireReader, WireWriter};
@@ -209,16 +210,11 @@ pub fn encode_resource_exchange_payload(
                 || metadata.part_index != 0
                 || metadata.part_count != 2
                 || metadata.metadata_kind != 1
-                || metadata.action != "##action=load_rsc"
+                || !plain_resource_action(metadata.action)
             {
                 return Err(invalid_resource_value());
             }
-            encode_resource_metadata_payload(
-                metadata.resource_id,
-                metadata.filename,
-                metadata.content_len,
-            )
-            .map_err(|_| invalid_resource_value())
+            encode_plain_resource_metadata(metadata).map_err(|_| invalid_resource_value())
         }
         ResourceExchangePayload::CompressedMetadata(metadata) => {
             validate_header(metadata.header, 0)?;
@@ -261,6 +257,14 @@ pub fn encode_resource_exchange_payload(
     }
 }
 
+/// The actions plain metadata carries: a cached resource (`load_rsc`) or `output(file, control)` naming its control.
+fn plain_resource_action(action: &str) -> bool {
+    action == RESOURCE_ACTION_LOAD_RSC
+        || action
+            .strip_prefix(RESOURCE_ACTION_OUTPUT_FILE)
+            .is_some_and(|control| !control.is_empty() && !control.contains(';'))
+}
+
 /// Decode one `0x009f` payload, bounding both the packet and declared transfer.
 pub fn decode_resource_exchange_payload(
     payload: &[u8],
@@ -296,7 +300,7 @@ pub fn decode_resource_exchange_payload(
             || metadata.part_index != 0
             || metadata.part_count != 2
             || metadata.metadata_kind != 1
-            || metadata.action != "##action=load_rsc"
+            || !plain_resource_action(metadata.action)
             || metadata.content_len as usize > maximum
         {
             return Err(invalid_resource_value());

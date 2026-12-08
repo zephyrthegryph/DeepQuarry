@@ -7997,17 +7997,22 @@ pub fn decode_resource_request(payload: &[u8]) -> Result<ResourceRequest, Decode
     ResourceRequest::decode_exact(payload).map_err(|_| DecodeError::InvalidInitializationPacket)
 }
 
+/// The client's 9-byte `0x009f` end of a transfer: the id, the sentinel and 2 when it received the parts, or 1 when it
+/// already had the file and pulls nothing (DreamDaemon's FluffStation capture: `89b4d6a0 ffffffff 01` for the cached
+/// `typing_indicator.html` of an `output(file, control)`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResourceComplete {
     pub resource_id: u32,
+    pub cached: bool,
 }
 
 pub fn decode_resource_complete(payload: &[u8]) -> Result<ResourceComplete, DecodeError> {
-    if payload.len() != 9 || payload[4..8] != u32::MAX.to_le_bytes() || payload[8] != 2 {
+    if payload.len() != 9 || payload[4..8] != u32::MAX.to_le_bytes() || !matches!(payload[8], 1 | 2) {
         return Err(DecodeError::InvalidInitializationPacket);
     }
     Ok(ResourceComplete {
         resource_id: u32::from_le_bytes(payload[..4].try_into().expect("length checked")),
+        cached: payload[8] == 1,
     })
 }
 
@@ -8070,23 +8075,43 @@ pub fn encode_resource_metadata_payload(
     filename: &str,
     content_len: u32,
 ) -> Result<Vec<u8>, DecodeError> {
-    if filename.as_bytes().contains(&0) {
+    encode_plain_resource_metadata(ResourceMetadata {
+        resource_id,
+        sentinel: u32::MAX,
+        part_index: 0,
+        part_count: 2,
+        metadata_kind: 1,
+        content_len,
+        resource_type: 0,
+        filename,
+        action: RESOURCE_ACTION_LOAD_RSC,
+    })
+}
+
+/// The action of a resource the client stores in its cache (`browse_rsc()`, a selection).
+pub const RESOURCE_ACTION_LOAD_RSC: &str = "##action=load_rsc";
+/// The action prefix of `output(file, control)`: DreamDaemon names the control after it (`##action=output_file;window=commandbar_spy`).
+pub const RESOURCE_ACTION_OUTPUT_FILE: &str = "##action=output_file;window=";
+
+/// Plain (uncompressed, one content part) metadata: the header, kind 1, the content length, the resource type (`0x86` for a
+/// transformed PNG in DreamDaemon's probe capture, 0 for a text file), the name and the action.
+pub fn encode_plain_resource_metadata(metadata: ResourceMetadata<'_>) -> Result<Vec<u8>, DecodeError> {
+    if metadata.filename.as_bytes().contains(&0) || metadata.action.as_bytes().contains(&0) {
         return Err(DecodeError::InvalidInitializationPacket);
     }
-    let action = b"##action=load_rsc";
-    let mut payload = Vec::with_capacity(26 + filename.len() + action.len());
-    payload.extend_from_slice(&resource_id.to_le_bytes());
-    payload.extend_from_slice(&u32::MAX.to_le_bytes());
-    payload.extend_from_slice(&0_u32.to_le_bytes());
-    payload.extend_from_slice(&2_u32.to_le_bytes());
-    payload.push(1);
+    let mut payload = Vec::with_capacity(26 + metadata.filename.len() + metadata.action.len());
+    payload.extend_from_slice(&metadata.resource_id.to_le_bytes());
+    payload.extend_from_slice(&metadata.sentinel.to_le_bytes());
+    payload.extend_from_slice(&metadata.part_index.to_le_bytes());
+    payload.extend_from_slice(&metadata.part_count.to_le_bytes());
+    payload.push(metadata.metadata_kind);
     // Differential v1/v4 captures prove this is the resource byte length, not
     // the length of the metadata strings (the v1 values merely coincided).
-    payload.extend_from_slice(&content_len.to_le_bytes());
+    payload.extend_from_slice(&metadata.content_len.to_le_bytes());
+    payload.push(metadata.resource_type);
+    payload.extend_from_slice(metadata.filename.as_bytes());
     payload.push(0);
-    payload.extend_from_slice(filename.as_bytes());
-    payload.push(0);
-    payload.extend_from_slice(action);
+    payload.extend_from_slice(metadata.action.as_bytes());
     payload.extend_from_slice(&[0, 0]);
     Ok(payload)
 }
@@ -8099,6 +8124,7 @@ pub struct ResourceMetadata<'a> {
     pub part_count: u32,
     pub metadata_kind: u8,
     pub content_len: u32,
+    pub resource_type: u8,
     pub filename: &'a str,
     pub action: &'a str,
 }
@@ -8329,7 +8355,7 @@ pub fn decode_compressed_resource_metadata_payload(
 pub fn decode_resource_metadata_payload(
     payload: &[u8],
 ) -> Result<ResourceMetadata<'_>, DecodeError> {
-    if payload.len() < 24 || payload[16] != 1 || payload[21] != 0 || !payload.ends_with(&[0, 0]) {
+    if payload.len() < 24 || payload[16] != 1 || !payload.ends_with(&[0, 0]) {
         return Err(DecodeError::InvalidInitializationPacket);
     }
     let filename_end = payload[22..]
@@ -8349,6 +8375,7 @@ pub fn decode_resource_metadata_payload(
         part_count: u32::from_le_bytes(payload[12..16].try_into().expect("length checked")),
         metadata_kind: payload[16],
         content_len: u32::from_le_bytes(payload[17..21].try_into().expect("length checked")),
+        resource_type: payload[21],
         filename: std::str::from_utf8(&payload[22..filename_end])
             .map_err(|_| DecodeError::InvalidInitializationPacket)?,
         action: std::str::from_utf8(&payload[action_start..action_end])

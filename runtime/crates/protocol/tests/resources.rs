@@ -424,3 +424,31 @@ fn transformed_png_survives_multipart_extended_transport_exactly() {
         compiler.data
     );
 }
+
+/// `output(file, control)` under DreamDaemon (`fixtures/byond-516/interface_probe.dm`, its probe capture): plain metadata
+/// whose action names the control, the file's type byte (0 for HTML) and its last path segment.
+#[test]
+fn output_file_metadata_matches_dreamdaemon() {
+    let mut theirs = hex::decode("9ea3bc0fffffffff00000000020000000153000000").unwrap();
+    theirs.push(0);
+    theirs.extend_from_slice(b"interface_probe_spy.html\0##action=output_file;window=probe_spy\0\0");
+    let ResourceExchangePayload::PlainMetadata(metadata) = decode_resource_exchange_payload(&theirs, 1 << 20).unwrap() else {
+        panic!("not plain metadata")
+    };
+    assert_eq!(
+        (metadata.resource_id, metadata.content_len, metadata.resource_type, metadata.filename, metadata.action),
+        (0x0fbc_a39e, 0x53, 0, "interface_probe_spy.html", "##action=output_file;window=probe_spy")
+    );
+    assert_eq!(encode_resource_exchange_payload(ResourceExchangePayload::PlainMetadata(metadata)).unwrap(), theirs);
+    // The probe's PNG under DreamDaemon: plain metadata carries the transformed type (0x86) in the same byte.
+    let mut png = theirs.clone();
+    png[21] = 0x86;
+    let ResourceExchangePayload::PlainMetadata(metadata) = decode_resource_exchange_payload(&png, 1 << 20).unwrap() else {
+        panic!("not plain metadata")
+    };
+    assert_eq!(metadata.resource_type, 0x86);
+    // An output_file action names one control.
+    let mut no_control = metadata;
+    no_control.action = "##action=output_file;window=";
+    assert!(encode_resource_exchange_payload(ResourceExchangePayload::PlainMetadata(no_control)).is_err());
+}

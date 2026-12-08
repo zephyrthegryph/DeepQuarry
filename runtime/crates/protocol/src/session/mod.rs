@@ -87,6 +87,15 @@ pub enum SessionAction {
         registration: u32,
         resource_id: u32,
     },
+    /// The client pulls an `output(file, control)` transfer's content (DreamDaemon: one part after the metadata).
+    RequestOutputFile {
+        request: ResourceRequest,
+    },
+    /// The client has the `output(file, control)` file (DreamDaemon's capture: `89b4d6a0 ffffffff 01` for
+    /// `typing_indicator.html`, cached); the transfer is over.
+    OutputFileComplete {
+        resource_id: u32,
+    },
     InvokeVerb {
         verb_index: u16,
         arguments: Vec<OwnedClientTypedValue>,
@@ -373,6 +382,9 @@ pub struct ConnectionState {
     initialization: InitializationProgress,
     resource_registration_count: u32,
     selected_resource: Option<u32>,
+    /// The resource ids of `output(file, control)` transfers the server announced and the client has not completed: their
+    /// `0x009f` requests and completions carry the id alone, with no selection before them.
+    output_files: Vec<u32>,
     latest_view_ready: Option<Vec<u8>>,
     latest_input_state: Option<Vec<u8>>,
 }
@@ -387,6 +399,7 @@ impl ConnectionState {
             initialization: InitializationProgress::new(),
             resource_registration_count,
             selected_resource: None,
+            output_files: Vec::new(),
             latest_view_ready: None,
             latest_input_state: None,
         }
@@ -504,12 +517,29 @@ impl ConnectionState {
     /// Extend the registration range when a running world produces a new
     /// `browse_rsc()` resource after initialization. The caller must emit the
     /// matching server cache/name records before the client can select it.
+    /// The server sent `output(file, control)` metadata for `resource_id` (`##action=output_file`): the client answers with a
+    /// part request or, when it has the file, a completion, both by that id ([`SessionAction::RequestOutputFile`],
+    /// [`SessionAction::OutputFileComplete`]).
+    pub fn expect_output_file(&mut self, resource_id: u32) {
+        if !self.output_files.contains(&resource_id) {
+            self.output_files.push(resource_id);
+        }
+    }
+
     pub fn extend_resource_registrations(&mut self, additional: u32) -> bool {
         let Some(count) = self.resource_registration_count.checked_add(additional) else {
             return false;
         };
         self.resource_registration_count = count;
         true
+    }
+
+    /// A `0x009f` naming an announced `output(file, control)` transfer (its id is the payload's first word).
+    fn output_file_payload(&self, payload: &[u8]) -> bool {
+        payload.len() >= 4
+            && self
+                .output_files
+                .contains(&u32::from_le_bytes(payload[..4].try_into().expect("length checked")))
     }
 
     fn accept_phase_one(
@@ -655,6 +685,19 @@ impl ConnectionState {
                 let registration = self.decode_registration(payload)?;
                 self.selected_resource = Some(registration);
                 Ok(SessionAction::SelectResource { registration })
+            }
+            RESOURCE_EXCHANGE_TYPE if self.output_file_payload(payload) => {
+                if payload.len() == 9 {
+                    let complete = decode_resource_complete(payload)?;
+                    self.output_files.retain(|id| *id != complete.resource_id);
+                    return Ok(SessionAction::OutputFileComplete {
+                        resource_id: complete.resource_id,
+                    });
+                }
+                let request = decode_resource_request(payload)?
+                    .validate_516_1687()
+                    .map_err(|_| DecodeError::InvalidInitializationPacket)?;
+                Ok(SessionAction::RequestOutputFile { request })
             }
             RESOURCE_EXCHANGE_TYPE => {
                 if payload.len() == 9 {
@@ -1283,6 +1326,40 @@ mod tests {
         assert_eq!(state.selected_resource(), Some(1));
         let out_of_range: Vec<u8> = [0_u32, 2].iter().flat_map(|r| r.to_le_bytes()).collect();
         assert!(send(&mut state, &mut sequence, CLIENT_RESOURCE_REGISTRATION_TYPE, &out_of_range).is_err());
+    }
+
+    #[test]
+    fn output_file_transfers_need_no_selection() {
+        // DreamDaemon's probe capture (`interface_probe.dm`): `output('interface_probe_spy.html', "probe_spy")`, then the
+        // client pulls part 1 by the file's id (13 bytes) or, when cached, completes it (9 bytes), with no `0x003c` before.
+        let mut sequence = 1;
+        let mut state = ConnectionState::new(sequence, 0);
+        initialize(&mut state, &mut sequence);
+        assert_eq!(
+            send(&mut state, &mut sequence, 0x000c, &[0; 4]).unwrap(),
+            SessionAction::CompleteInitialization { registration: None }
+        );
+        let id = 0x0fbc_a39e_u32;
+        let request = [id.to_le_bytes().as_slice(), &[0xff; 4], &[0, 1, 0, 0, 0]].concat();
+        let complete = [id.to_le_bytes().as_slice(), &[0xff; 4], &[1]].concat();
+        // Not announced: a request before any selection is refused as before.
+        assert_eq!(
+            send(&mut state, &mut sequence, RESOURCE_EXCHANGE_TYPE, &request).unwrap_err(),
+            SessionError::ResourceRequestBeforeSelection
+        );
+        state.expect_output_file(id);
+        let SessionAction::RequestOutputFile { request: pulled } =
+            send(&mut state, &mut sequence, RESOURCE_EXCHANGE_TYPE, &request).unwrap()
+        else {
+            panic!("not an output(file) request")
+        };
+        assert_eq!((pulled.resource_id, pulled.part_index), (id, 1));
+        assert_eq!(
+            send(&mut state, &mut sequence, RESOURCE_EXCHANGE_TYPE, &complete).unwrap(),
+            SessionAction::OutputFileComplete { resource_id: id }
+        );
+        // Completed: the id is no longer an output(file) transfer.
+        assert!(send(&mut state, &mut sequence, RESOURCE_EXCHANGE_TYPE, &complete).is_err());
     }
 
     #[test]

@@ -375,10 +375,34 @@ The 214 MB `.rsc` is not the wait: DreamDaemon never sends it at login; a client
 Result: on the probe, a real Dream Seeker against bworld selects the PNG, loads it, runs the page's script and sends the
 Topic (`TOPIC|probe=page` in the world log), as on DreamDaemon.
 
-Still different (no client effect seen yet): DreamDaemon sends `output(file, control)` as a `0x009f` bundle with
-`##action=output_file;window=...`, bworld as `0x00a7` text; `0x0071` is the mob's ref on DreamDaemon (0 on bworld); winget
-query ids increment on DreamDaemon (all 0 on bworld); phase-two feature and mouse words differ. The bworld probe world did not
-end on `del(world)` inside `client/Topic` (it ran to its cap).
+- `output(file, control)` sends the file, not its path: plain `0x009f` metadata (the file's type byte, its last path
+  segment, `##action=output_file;window=<control>`) with no selection before it; the client pulls part 1 by the file's id
+  or, when it has the file, answers `id ffffffff 01`. bworld sent the path as `0x00a7` text (the game's commandbar spy got
+  the words `html/typing_indicator.html`). The session learns the ids it announced (`ConnectionState::expect_output_file`)
+  and gives their requests their own actions. Tests: `net_login::output_file_reaches_the_client` (DreamDaemon's bytes for
+  the probe's spy page), `resources::output_file_metadata_matches_dreamdaemon`,
+  `session::tests::output_file_transfers_need_no_selection`.
+- A 9-byte `0x009f` ending in 1 is "I have it" (DreamDaemon's client sends it for a cached file); only 2 ("received") was
+  accepted, so a client with a cached file was disconnected. Both are accepted now (`ResourceComplete.cached`).
+
+Replaying a recorded server stream: `rd-replay <capture> --port N [--cut N] [--drop 00fe,...]` decrypts the recording's
+server frames and sends them again under a new client's key (the recorded hello, the frames before the client's `0x00b7`
+after its phase one, the rest after its `0x00b7`) and prints what the client sends. A real Dream Seeker is shown a recorded
+game login in seconds instead of a 300 s world boot; cutting or dropping frames finds the one a client stalls on. Replaying
+DreamDaemon's game capture reproduces its client's answers (the `output_file` answer, `0x000b` with the mob ref, the
+wingets, the bundle part requests).
+
+Live game run 2026-12-08 (cap 3, after the fixes above): every server frame of the login went out within 2 s of the
+client's `0x00b7`, then neither side sent anything for 200 s (no `0x000b`, no winget answers, and no world output either).
+The same server stream replayed to Dream Seeker with `rd-replay` was answered at once: `0x000b`, the wingets and the tgui
+`type=ready` Topics of `lobby_browser`, `browseroutput` and `rpane.mediapanel`. So the frames are not what stalled the
+client; see the next run.
+
+Still different (no client effect seen yet): `0x0071` is the mob's ref on DreamDaemon (0 on bworld) and it comes after the
+login's first winsets and `output()`; winget query ids increment on DreamDaemon (all 0 on bworld); phase-two byte 5, the
+feature word and the mouse word differ; DreamDaemon's verb descriptors (`0x0011`) for the game carry a 4-byte verb id and
+end `ff 00 05 00` (bworld: 2 bytes, `ff 00 04 00`). The bworld probe world did not end on `del(world)` inside
+`client/Topic` (it ran to its cap).
 
 Leftover processes: three Dream Seeker children (pids 38008, 6048, 35140) escaped the job before it was used for every run;
 each refuses termination ("Access is denied", no command line, tiny memory) and is reported, not fought.

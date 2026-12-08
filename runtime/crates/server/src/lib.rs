@@ -791,8 +791,8 @@ use rustydream_protocol::{
     resources::{
         CACHE_LIST_TYPE, CompressedResourceMetadata, RESOURCE_COMPRESSED_CHUNK_MAX,
         ResourceCacheAdvertisement, ResourceCacheOutcome, ResourceContent, ResourceExchangePayload,
-        ResourceMetadata, ResourceName, ResourceRequest, ResourceTransferHeader,
-        encode_large_server_frame, encode_resource_cache_advertisements,
+        RESOURCE_ACTION_OUTPUT_FILE, ResourceMetadata, ResourceName, ResourceRequest,
+        ResourceTransferHeader, encode_large_server_frame, encode_resource_cache_advertisements,
     },
     session::{
         ConnectionState, FailureDisposition, InboundPacket, InitializationSignal, ProtocolFailure,
@@ -1038,6 +1038,7 @@ impl ResourceServeState {
                     part_count: 2,
                     metadata_kind: 1,
                     content_len: u32::try_from(content.len())?,
+                    resource_type: 0,
                     filename: resource.name,
                     action: "##action=load_rsc",
                 }),
@@ -1778,6 +1779,8 @@ pub(crate) async fn handle_connection(
         tracing::info!(%peer, sequence = ack_sequence, "Dream Seeker accepted capture-backed phase packets");
 
         let mut late_resources = Vec::<LoadedRuntimeResource>::new();
+        // `output(file, control)` transfers the client has not completed (`OutputFileTransfer`).
+        let mut output_files = Vec::<OutputFileTransfer>::new();
         // Runtime appearances occupy a high connection-local range so they
         // cannot collide with pinned bootstrap or map appearance ids.
         let mut next_runtime_appearance_id = 0x8000_u32;
@@ -1821,6 +1824,7 @@ pub(crate) async fn handle_connection(
                     built_in_resources,
                     &mut session,
                     &mut late_resources,
+                    &mut output_files,
                     &mut next_runtime_appearance_id,
                     &mut map_state,
                 )
@@ -1996,6 +2000,7 @@ pub(crate) async fn handle_connection(
                                     built_in_resources,
                                     &mut session,
                                     &mut late_resources,
+                                    &mut output_files,
                                     &mut next_runtime_appearance_id,
                                 ).await?;
                                 continue;
@@ -2082,6 +2087,30 @@ pub(crate) async fn handle_connection(
                     write_all_bounded(&mut stream, &encode_compressed_metadata(&bundle.gzip, bundle.uncompressed_len, bundle.transfer_id, session_key)?).await?;
                     tracing::info!(%peer, sequence, registration, transfer_id = bundle.transfer_id, bytes = bundle.gzip.len(), "sent resource bundle metadata");
                     bundle_transfer = Some(bundle);
+                }
+                Ok(SessionAction::RequestOutputFile { request }) => {
+                    let transfer = output_files
+                        .iter()
+                        .find(|pending| pending.resource_id == request.resource_id)
+                        .context("output(file) request for a transfer this connection did not send")?;
+                    anyhow::ensure!(request.part_index == 1, "output(file) is one content part");
+                    let reply = encode_typed_resource_exchange_frame(
+                        ResourceExchangePayload::Content(ResourceContent {
+                            resource_id: transfer.resource_id,
+                            sentinel: u32::MAX,
+                            part_index: 1,
+                            part_count: 2,
+                            opaque_word: 0,
+                            content: &transfer.bytes,
+                        }),
+                        session_key,
+                    )?;
+                    write_all_bounded(&mut stream, &reply).await?;
+                    tracing::info!(%peer, sequence, resource_id = transfer.resource_id, file = %transfer.filename, "served output(file) content");
+                }
+                Ok(SessionAction::OutputFileComplete { resource_id }) => {
+                    output_files.retain(|pending| pending.resource_id != resource_id);
+                    tracing::info!(%peer, sequence, resource_id, "client has the output(file) file");
                 }
                 Ok(SessionAction::RequestResource { request, .. })
                     if bundle_transfer.as_ref().is_some_and(|bundle| bundle.transfer_id == request.resource_id) =>
@@ -2569,6 +2598,7 @@ async fn send_runtime_server_command(
     built_in_resources: &[RegisteredResource<'_>],
     session: &mut ConnectionState,
     late_resources: &mut Vec<LoadedRuntimeResource>,
+    output_files: &mut Vec<OutputFileTransfer>,
     next_runtime_appearance_id: &mut u32,
 ) -> Result<bool> {
     use runtime_listener::RuntimeServerCommand;
@@ -2774,6 +2804,29 @@ async fn send_runtime_server_command(
             )?;
             write_all_bounded(stream, &frames).await?;
             return Ok(true);
+        }
+        RuntimeServerCommand::OutputFile { logical_path, control } => {
+            let transfer = OutputFileTransfer::load(&logical_path, runtime_resources)?;
+            let action = format!("{RESOURCE_ACTION_OUTPUT_FILE}{control}");
+            let frame = encode_typed_resource_exchange_frame(
+                ResourceExchangePayload::PlainMetadata(ResourceMetadata {
+                    resource_id: transfer.resource_id,
+                    sentinel: u32::MAX,
+                    part_index: 0,
+                    part_count: 2,
+                    metadata_kind: 1,
+                    content_len: u32::try_from(transfer.bytes.len())?,
+                    resource_type: transfer.resource_type,
+                    filename: &transfer.filename,
+                    action: &action,
+                }),
+                key,
+            )?;
+            tracing::info!(%logical_path, %control, resource_id = transfer.resource_id, bytes = transfer.bytes.len(), "sending output(file) metadata");
+            session.expect_output_file(transfer.resource_id);
+            output_files.retain(|pending| pending.resource_id != transfer.resource_id);
+            output_files.push(transfer);
+            frame
         }
         RuntimeServerCommand::BrowseResource {
             logical_path,
@@ -3218,6 +3271,7 @@ pub fn encode_resource_replies(
                     part_count: 2,
                     metadata_kind: 1,
                     content_len: u32::try_from(content.len())?,
+                    resource_type: 0,
                     filename: resource.name,
                     action: "##action=load_rsc",
                 }),
@@ -3344,6 +3398,39 @@ fn encode_compressed_part(gzip: &[u8], transfer_id: u32, part_index: u16, key: u
         }),
         key,
     )
+}
+
+/// An `output(file, control)` transfer the client may still pull (`RuntimeServerCommand::OutputFile`): the file as the
+/// client receives it (a DMI or PNG transformed, type with bit 7, as in a bundle; anything else as it is, type 0).
+pub struct OutputFileTransfer {
+    resource_id: u32,
+    resource_type: u8,
+    filename: String,
+    bytes: Vec<u8>,
+}
+
+impl OutputFileTransfer {
+    fn load(logical_path: &str, runtime_resources: &RuntimeResourceCatalog) -> Result<Self> {
+        let (id, resource_type, path, bytes) = match runtime_resources.registration_for(logical_path) {
+            Some(registration) => runtime_resources.load(registration)?,
+            None => {
+                let (id, path, bytes) = runtime_resources.load_path(logical_path)?;
+                (id, 0, path, bytes)
+            }
+        };
+        // DreamDaemon names the file by its last path segment (`html/typing_indicator.html` is `typing_indicator.html`).
+        let filename = path.rsplit('/').next().unwrap_or(&path).to_string();
+        Ok(if matches!(resource_type, 3 | 6) {
+            Self {
+                resource_id: byond_516_transformed_resource_id(id),
+                resource_type: resource_type | 0x80,
+                filename,
+                bytes: byond_516_transform_resource(id, &bytes),
+            }
+        } else {
+            Self { resource_id: id, resource_type, filename, bytes }
+        })
+    }
 }
 
 /// One selection served the way DreamDaemon serves a world-login client's `0x003c` (the FluffStation capture): every
@@ -3857,6 +3944,7 @@ async fn send_login_bootstrap(
     built_in_resources: &[RegisteredResource<'_>],
     session: &mut ConnectionState,
     late_resources: &mut Vec<LoadedRuntimeResource>,
+    output_files: &mut Vec<OutputFileTransfer>,
     next_runtime_appearance_id: &mut u32,
     map_state: &mut mapfeed::ClientMapState,
 ) -> Result<()> {
@@ -3929,6 +4017,7 @@ async fn send_login_bootstrap(
             built_in_resources,
             session,
             late_resources,
+            output_files,
             next_runtime_appearance_id,
         )
         .await?;
