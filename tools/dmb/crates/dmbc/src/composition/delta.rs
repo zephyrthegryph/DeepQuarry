@@ -8,7 +8,9 @@
 //! written again at their link indexes by the same writers the full composition uses; every other row is the retained
 //! model's. A class set (classes added, removed, reparented or with other fields) is written again by the member and
 //! header writers over the set (`rewrite_classes`); keys come and go only at the tables' ends, and a set's own record or
-//! list may move into a removed key's hole. Anything else composes in full, and the reason is logged
+//! list may move into a removed key's hole. A procedure added to a class of the set (its key and lists numbered at the
+//! tables' ends) gets a slot past the retained ones and is written like a dirty unit. Anything else composes in full,
+//! and the reason is logged
 //! (`native compose: full (...)`).
 //!
 //! Every write is recorded (table, index, old row) and undone if the request fails before its output is encoded.
@@ -124,6 +126,10 @@ enum Undo {
     Classes(usize, Vec<byond_dmb::dmb::Class>),
     /// The list table was cut to `.0` rows and grown again; `.1` are the rows it had from `.0` on.
     Lists(usize, Vec<Arc<Vec<u32>>>),
+    /// The procedure table was cut to `.0` rows and grown again (procedures added); `.1` are the rows it had from `.0` on.
+    Procs(usize, Vec<Proc>),
+    /// The composition state's procedure slots and unit roster before procedures were added.
+    Procedures(Arc<Vec<procedure_plan::Slot<crate::lowering::UnitIdentity>>>, Vec<crate::lowering::UnitIdentity>),
     /// The composition state's declaration records and header recipes before a composition over a class set replaced
     /// them.
     ClassState(crate::class_projection::FieldRecords, crate::class_projection::ClassRecipes),
@@ -137,8 +143,8 @@ impl UndoLog {
         let mut changed = byond_dmb::dmb::ChangedRows::default();
         for undo in &self.0 {
             match undo {
-                Undo::Class(..) | Undo::Classes(..) | Undo::Lists(..) => return None,
-                Undo::ClassState(..) => {}
+                Undo::Class(..) | Undo::Classes(..) | Undo::Lists(..) | Undo::Procs(..) => return None,
+                Undo::ClassState(..) | Undo::Procedures(..) => {}
                 Undo::Proc(index, _) => changed.procs.push(*index),
                 Undo::List(index, _) => changed.lists.push(*index),
                 Undo::Variable(index, _) => changed.variables.push(*index),
@@ -189,6 +195,14 @@ impl UndoLog {
                     state.fields = fields;
                     state.recipes = recipes;
                 }
+                Undo::Procs(keep, rows) => {
+                    dmb.procs.truncate(keep);
+                    dmb.procs.extend(rows);
+                }
+                Undo::Procedures(procedures, units) => {
+                    state.procedures = procedures;
+                    state.units = units;
+                }
             }
         }
     }
@@ -206,6 +220,9 @@ enum DirtyRow {
 struct Admitted {
     rows: Vec<DirtyRow>,
     set: BTreeSet<SymbolId>,
+    /// With procedures added: every unit's slot (the retained ones, their artifacts at the current roster, then the added
+    /// ones at the table's end) and the current unit roster.
+    procedures: Option<(Arc<Vec<procedure_plan::Slot<crate::lowering::UnitIdentity>>>, Vec<crate::lowering::UnitIdentity>)>,
 }
 
 /// The link keys a class of `set` owns: its class record and its class-side lists (its declaration records are
@@ -266,9 +283,39 @@ fn admit(
         Key::Type(_) | Key::ListRow { .. } => owned.contains(key),
         _ => false,
     };
-    // String and local-variable keys may come or go (the tables' tails, `resize_tails`), and the set's own keys; any
-    // other key change, a move or a slot change composes in full.
-    let tails = |key: &Key| matches!(key, Key::String(_) | Key::LocalVariable { .. }) || of_set(key);
+    // Procedures added (a `proc` or `verb` declared or overridden anew): the link numbers each at the procedure table's
+    // end; its row and its three lists are written like a dirty unit's, and its class is of the set (the class's procedure
+    // list is written again).
+    let added_keys: HashSet<Key> = delta.added.iter().map(|(key, _)| *key).collect();
+    let added_units: Vec<(usize, crate::lowering::UnitIdentity)> = batch
+        .units
+        .iter()
+        .enumerate()
+        .map(|(index, unit)| (index, unit.lowered.identity))
+        .filter(|(_, identity)| added_keys.contains(&crate::symbolic::unit_key(*identity)))
+        .collect();
+    if let Some((_, identity)) = added_units.iter().find(|(_, identity)| !set.contains(&identity.owner)) {
+        return Err(format!("an added procedure's class is not of the set ({:?})", crate::symbolic::unit_key(*identity)));
+    }
+    let added_lists: HashSet<Key> = added_units
+        .iter()
+        .flat_map(|(_, identity)| {
+            [crate::symbolic::CODE_LIST, crate::symbolic::LOCALS_LIST, crate::symbolic::ARGUMENTS_LIST]
+                .map(|slot| crate::symbolic::procedure_list_key(crate::symbolic::unit_key(*identity), slot))
+        })
+        .collect();
+    let added_unit = |key: &Key| {
+        matches!(key, Key::Proc { .. } | Key::Verb { .. })
+            && added_units.iter().any(|(_, identity)| crate::symbolic::unit_key(*identity) == *key)
+    };
+    // String and local-variable keys may come or go (the tables' tails, `resize_tails`), the set's own keys and the added
+    // procedures' keys and lists may come; any other key change, a move or a slot change composes in full.
+    let tails = |key: &Key| {
+        matches!(key, Key::String(_) | Key::LocalVariable { .. })
+            || of_set(key)
+            || added_unit(key)
+            || added_lists.contains(key)
+    };
     // A removal fills its hole with the table's highest row (the link's swap-remove): a set's own declaration record or
     // class list may move so, its writer writes it at its new index (`resize_tails` cuts the vacated end).
     let movable = |key: &Key| matches!(key, Key::Variable { .. } | Key::ListRow { .. }) && of_set(key);
@@ -303,7 +350,13 @@ fn admit(
     }) {
         return Err(format!("content of {key:?} changed"));
     }
-    if !state.units.iter().copied().eq(batch.units.iter().map(|unit| unit.lowered.identity))
+    let fresh: HashSet<usize> = added_units.iter().map(|(index, _)| *index).collect();
+    if !state.units.iter().copied().eq(batch
+        .units
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !fresh.contains(index))
+        .map(|(_, unit)| unit.lowered.identity))
         || !state
             .helpers
             .iter()
@@ -334,16 +387,47 @@ fn admit(
         _ => return Err("non-text stage presence changed".into()),
     }
     let mut rows = Vec::new();
+    // The added procedures' slots follow the retained ones (the link numbers them past every row); the retained slots'
+    // artifacts are their units' indexes in the current roster.
+    let procedures = if added_units.is_empty() {
+        None
+    } else {
+        let kept: Vec<usize> = (0..batch.units.len()).filter(|index| !fresh.contains(index)).collect();
+        let mut slots = Vec::with_capacity(state.procedures.len() + added_units.len());
+        for slot in state.procedures.iter() {
+            let artifact = match slot.artifact {
+                Some(artifact) => Some(*kept.get(artifact).ok_or("a retained procedure slot's unit is past the roster")?),
+                None => None,
+            };
+            slots.push(procedure_plan::Slot { artifact, ..*slot });
+        }
+        let mut added: Vec<(u32, usize, crate::lowering::UnitIdentity)> = Vec::with_capacity(added_units.len());
+        for &(index, identity) in &added_units {
+            let table_index = batch.tables.index(crate::symbolic::unit_key(identity)).ok_or("an added unit is not linked")?;
+            added.push((table_index, index, identity));
+        }
+        added.sort_unstable_by_key(|(table_index, _, _)| *table_index);
+        for (table_index, index, identity) in added {
+            if slots.last().is_some_and(|last: &procedure_plan::Slot<_>| last.table_index >= table_index) {
+                return Err(format!("an added procedure is not past the retained ones (row {table_index})"));
+            }
+            rows.push(DirtyRow::Unit(slots.len()));
+            slots.push(procedure_plan::Slot { table_index, identity, artifact: Some(index) });
+        }
+        Some((Arc::new(slots), batch.units.iter().map(|unit| unit.lowered.identity).collect::<Vec<_>>()))
+    };
+    let slots = procedures.as_ref().map_or(&state.procedures, |(slots, _)| slots);
     for id in &delta.dirty {
         match id {
             dm_link::session::ContributorId::Base(_) => {}
+            // An added procedure is written as one of the rows above.
+            dm_link::session::ContributorId::Keyed(key) if added_keys.contains(key) && matches!(key, Key::Proc { .. } | Key::Verb { .. }) => {}
             dm_link::session::ContributorId::Keyed(key @ (Key::Proc { .. } | Key::Verb { .. })) => {
                 let index = batch.tables.index(*key).ok_or("a dirty unit is not linked")?;
-                let slot = state
-                    .procedures
+                let slot = slots
                     .binary_search_by_key(&index, |slot| slot.table_index)
                     .map_err(|_| "a dirty unit has no procedure slot")?;
-                let identity = state.procedures[slot].identity;
+                let identity = slots[slot].identity;
                 rows.push(DirtyRow::Unit(slot));
                 for (helper, row) in state.helper_slots.iter().enumerate() {
                     if let Key::ArgumentSource { owner, name, verb, occurrence, .. } = row.identity {
@@ -364,7 +448,7 @@ fn admit(
             }
         }
     }
-    Ok(Admitted { rows, set })
+    Ok(Admitted { rows, set, procedures })
 }
 
 /// Compose from the delta when the request admits it: `Ok(None)` composes in full (the reason is logged).
@@ -391,15 +475,16 @@ pub(super) fn compose(
     // unchanged rows.
     let rows_previous = dmb.lists.encoded_rows();
     let mut undo = UndoLog::default();
-    let admitted = admit(&state, engine, batch, projection, values, stage, symbols).and_then(|Admitted { rows, set }| {
+    let admitted = admit(&state, engine, batch, projection, values, stage, symbols).and_then(|Admitted { rows, set, procedures }| {
         if seed.admit_same(&dmb).is_none() {
             return Err("the retained string seed does not cover the retained model".into());
         }
         // An added local variable is written by its procedure's re-emission: it must be a dirty unit's.
+        let slots = procedures.as_ref().map_or(&state.procedures, |(slots, _)| slots);
         let rewritten: Vec<Key> = rows
             .iter()
             .filter_map(|row| match row {
-                DirtyRow::Unit(slot) => Some(crate::symbolic::unit_key(state.procedures[*slot].identity)),
+                DirtyRow::Unit(slot) => Some(crate::symbolic::unit_key(slots[*slot].identity)),
                 DirtyRow::Helper(_) => None,
             })
             .collect();
@@ -445,6 +530,12 @@ pub(super) fn compose(
                 (index, Some(next))
             }
         };
+        // The added procedures' slots and roster are the state the rewrite writes from (undone with the rest).
+        if let Some((procedures, units)) = procedures {
+            let procedures = std::mem::replace(&mut state.procedures, procedures);
+            let units = std::mem::replace(&mut state.units, units);
+            undo.0.push(Undo::Procedures(procedures, units));
+        }
         Ok((rows, set, index, tails, next_seed))
     });
     let (rows, set, mut string_index, tails, next_seed) = match admitted {
@@ -483,6 +574,15 @@ pub(super) fn compose(
         rewrite(&mut dmb, &mut undo, &mut state, string_index, &mut borrowed, &rows, projection, symbols, generation)
     } else {
         rewrite(&mut dmb, &mut undo, &mut state, string_index, batch, &rows, projection, symbols, generation)
+    })
+    .and_then(|()| {
+        // Every list row the tables grew by was written (by a class of the set or an added procedure).
+        let from = dmb.lists.len() - tails.lists.map_or(0, |(_, added)| added);
+        let unwritten = unwritten_list();
+        match (from..dmb.lists.len()).find(|&index| dmb.lists.shared(index).is_some_and(|row| Arc::ptr_eq(row, &unwritten))) {
+            Some(index) => Err(unsupported(format!("grown list row {index} was not written"))),
+            None => Ok(()),
+        }
     })
     .and_then(|()| finish(&mut dmb, &state.certificates, projection, &state.header, executor));
     if let Err(error) = result {
@@ -598,6 +698,7 @@ pub(super) fn compose(
 /// What `resize_tails` cut and added: (rows cut, rows added) per table, None where the table did not change.
 #[derive(Default)]
 struct Tails {
+    procs: Option<(usize, usize)>,
     strings: Option<(usize, usize)>,
     variables: Option<(usize, usize)>,
     classes: Option<(usize, usize)>,
@@ -605,7 +706,13 @@ struct Tails {
 }
 impl Tails {
     fn report(&self) -> String {
-        [("strings", self.strings), ("variables", self.variables), ("classes", self.classes), ("lists", self.lists)]
+        [
+            ("procedures", self.procs),
+            ("strings", self.strings),
+            ("variables", self.variables),
+            ("classes", self.classes),
+            ("lists", self.lists),
+        ]
             .into_iter()
             .filter_map(|(name, change)| change.map(|(cut, added)| format!(", {name}: {cut} cut, {added} added")))
             .collect()
@@ -680,6 +787,19 @@ fn resize_tails(dmb: &mut Dmb, undo: &mut UndoLog, tables: &dm_link::LinkTables)
     };
     let mut tails = Tails::default();
     let none = |_: u32| false;
+    // Procedure rows (procedures added): the grown rows are left for their writers; reserved rows keep the sentinel the
+    // full composition writes there.
+    let (removed, added) = shape(dm_link::Table::Procedure);
+    if !removed.is_empty() || !added.is_empty() {
+        let len = dmb.procs.len();
+        let reserved = |index: u32| dm_link::is_reserved_table_index(dm_link::Table::Procedure, index);
+        let (keep, end) = tail_shape(len, removed, added, &reserved, "procedure")?;
+        undo.0.push(Undo::Procs(keep, dmb.procs[keep..].to_vec()));
+        dmb.procs.truncate(keep);
+        // A row to be written holds the sentinel record until its writer replaces it (`emit_at`).
+        dmb.procs.resize(end, crate::composition::procedure_sentinel());
+        tails.procs = Some((len - keep, end - keep));
+    }
     // Variable records.
     let (removed, added) = shape(dm_link::Table::Variable);
     if !removed.is_empty() || !added.is_empty() {
@@ -920,12 +1040,9 @@ fn rewrite_classes(
     if let Some(slot) = (classes_from..dmb.classes.len()).find(|&slot| dmb.classes[slot].path_string_id() == byond_dmb::ids::NONE) {
         return Err(unsupported(format!("class slot {slot} of the link was not written")));
     }
-    let lists_from = dmb.lists.len() - tails.lists.map_or(0, |(_, added)| added);
-    if let Some(index) = cleared_lists
-        .iter()
-        .copied()
-        .chain(lists_from..dmb.lists.len())
-        .find(|&index| dmb.lists.shared(index).is_some_and(|row| Arc::ptr_eq(row, &unwritten)))
+    // (The grown list rows are checked after the procedure rows too are written: an added procedure's lists are its.)
+    if let Some(index) =
+        cleared_lists.iter().copied().find(|&index| dmb.lists.shared(index).is_some_and(|row| Arc::ptr_eq(row, &unwritten)))
     {
         return Err(unsupported(format!("list row {index} of the class set was not written")));
     }
