@@ -3350,3 +3350,120 @@ state in `ComposeState`. Member deltas on existing classes (an `addvar`/`rmvar` 
 through the same set path when their keys sit at the tables' ends; a removed key elsewhere moves the highest row of its
 table into the hole (`carry_table`'s swap-remove: rmvar 1 `Variable` moved, rmtype `String`, `Type`, `Variable` and
 `List` moves), which this lane does not compose.
+
+## 21. Where lane 19 stopped (lane `tools/dmb-incremental-core-19`, 2026-12-07)
+
+### Landed
+
+1. **Position-independent unit certificate** (`lowering/symbolic_carry.rs`, `lowering/completion.rs`, `cold.rs`,
+   `symbolic/procedure_artifact.rs`, `symbolic/prepared_contribution.rs`). `UnitCert::check` returns `Holds`, `Moved` or
+   `Dirty(first field)`. Dirty: unit identity, code (pointer, or equal `held_digest` over the same text), body length,
+   source file, setting origins. Moved: everything else that only places the body (span start, declaration occurrence,
+   member id, AST path, a re-minted code identity over the same text). A moved unit is kept and its whole origin rebased
+   to the row (`rebase_origin`: `binding.origin = row.body()`); the completion's owner declines the rebase when the
+   contribution has modified seeds, recipes or selected facts, and the unit is completed again ("moved, not rebased").
+   `native lowering kept units: M moved and rebased; D dirty by first reason: ...` names what was completed.
+2. **Unit order held with the kept vector** (`symbolic/freezing.rs` `UnitOrder`, `SortedLicenses`). The identity order
+   and the license list are kept with the units (`HeldUnits.order`, returned by link through `return_units`); a request
+   that keeps every position takes them back and link setup sorts nothing. Under `DMB_LOWERING_VERIFY=1` the order is
+   still used when the walked units equal the kept ones position by position (the verify path used to take the kept
+   vector away, so verification never exercised the held order). `DMB_LINK_VERIFY=1` sorts and compares.
+3. **Init and link replay** (`symbolic/prepared_contribution.rs`, `cold.rs`):
+   link replay finds each position's held source and frozen copy in parallel and builds only the sources not held in roster
+   order (they share the spelling table). Detail timers `init.static_resolver`, `init.stage_key`, `init.stage_lookup`,
+   `init.reused_carry`, `init.source_strings` split the init interval.
+4. **The answer generation split** (`query_db.rs`). A declaration change no longer bumps the global generation:
+   `carry_rebind` (from `begin_answers`, when the bound (declarations, world) pair changes and a previous stamp exists)
+   restamps every answer under the previous stamp that `answer_reachable` says the classified change cannot reach
+   (owner-keyed answers), resolves the rest again in parallel and compares hashes (value-bearing answers: constants,
+   defaults, globals). Equal answers are restamped; a differing one is dropped and the generation moves (the stage
+   resolves it again with no prior; a prior left in place moved the generation a second time, after the request's carry
+   had read it, so the request after a moving one carried nothing). `native answer rebind: carried N unreached, resolved M (E equal, D differ), ...; generation
+   stands|moves`. Fresh-lowered units read their answers outside the table, so `install_carry` enters every admitted
+   record's receipt reads into the table under the current pair (`note_reads`); without it a carry recorded after the
+   warm request rested on answers no later rebind could prove. Answer mismatches found by `DMB_QUERY_VERIFY` are buffered
+   and printed from `proven_unchanged` (worker-thread `daemon_eprintln` output had no request sink and was lost).
+   Bench shapes `objaddvar#k` / `objrmvar#k` (a var on `/obj`, many descendants).
+
+Parts 1, 2 and 4 landed as 41199b43d81a; part 3 and the drop of differing answers in the following push.
+
+### Verify
+
+Every verify flag on (lane 18's set), patchers off, test dme, one own-namespace daemon per session. Sessions:
+(warm newtype addvar rmvar edit#1 objaddvar#1 objrmvar#1 edit#2), (warm newtype addvar objaddvar#1 edit#1-3, dmb-equiv
+after edit#3), (warm newtype addvar edit#1-2, dmb-equiv after edit#2), (warm body#1 addstr#1 dropstr#1 header#1 body#2,
+dmb-equiv after body#2), and on the production dme (warm addvar header#1 body#2, dmb-equiv after body#2; the drop of differing answers was in this build: body#2 after the moving header#1 carried 106,045 units by generation and kept all but the edited one, where the build before it carried none). On every request: no MISMATCH line, 0 answer mismatches (query db), lowering carry
+verify 0 contribution mismatches, kept units verify 0 differ, link verify 0 mismatches and "held unit order: licenses
+equal the sort, identities unique" on every request that kept units, compose verify 0 mismatches and image equal on
+every delta composition, source strings 0 differ. dmb-equiv against a cold compile: EQUIVALENT after edit#3, edit#2 and body#2 on the test dme and after body#2 on the production dme (`var_name_strings` ordering only). 192 dmbc unit tests pass (query_db, freezing, symbolic_carry, kept, lowering,
+string_registration, class_inventory, prepared_contribution).
+
+Answer rebind on the shapes (verify sessions; seconds are resolve time on a loaded machine):
+
+| request | carried unreached | resolved | differ | generation |
+|---|---|---|---|---|
+| newtype | 890,252 | 176,376 | 0 | stands |
+| addvar | 1,376,734 | 176,402 | 0 | stands (0.03-0.6 s) |
+| rmvar / edit#1 after addvar | 1,376,737 | 176,404 | 2 (`VarStorage`, `DeclaredVarType` of the removed var) | moves |
+| objaddvar#1 (var on `/obj`) | 782,561 | 770,580 | 0-3 | stands, or moves when an earlier request asked the new name |
+| edit#1 after objaddvar | 782,563 | 770,578 | 0 | stands (0.7-2.5 s) |
+
+One outlier: header#1's resolve took 27.8 s in one test verify session (0.1 s for the same shape on the production dme);
+not investigated, the machine was saturated.
+
+Kept units after the certificate change: newtype 68,393 moved and rebased, 3 dirty (moved, not rebased); addvar the same;
+a pure body edit 22 moved, 1 dirty (the edited body). Lane 18 completed 68,396 units on every length-changing edit.
+
+### Body edit (`edit#2-5`), medians of 4 (wall s / CPU s), test dme
+
+The processor was at 100% through every run (other lanes' cargo builds and test worlds); walls are not comparable, read CPU.
+
+| run | wall | CPU | inputs | frontend | startup | abi | init | lowering | link | compose | publish |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| lane 18, architectural (section 20) | 5.86 | 4.84 | 0.76/0.8 | 0.42/0.6 | 0.31/0.5 | 0.30/0.4 | 0.35/0.3 | 0.20/0.1 | 0.61/0.5 | 0.28/0.3 | 1.18/0.3 |
+| lane 19 parts 1-2-4, architectural | 30.7 | 5.36 | 5.5/0.8 | 8.6/0.6 | 0.8/0.5 | 0.4/0.3 | 1.6/0.6 | 0.2/0.1 | 0.8/0.6 | 0.7/0.3 | 1.4/0.4 |
+| lane 19 with part 3, architectural | 12.9 | 5.37 | 1.5/0.8 | 2.1/0.6 | 0.5/0.6 | 0.4/0.4 | 0.5/0.5 | 0.1/0.1 | 0.6/0.6 | 0.4/0.3 | 1.1/0.3 |
+| lane 19, patch path | 36.7 | 4.40 | 3.2/0.9 | 9.2/0.8 | 1.0/0.5 | 0.4/0.2 | - | - | - | 0.2/0.2 | 6.5/0.7 |
+
+Part 3 by its own timers (edit#2-5): `link.replay_contributions` 0.16-0.26 s to 0.09-0.13 s wall (the held-source checks
+and frozen copies run in parallel; CPU is unchanged, 0.5-0.6 CPU-s for the link stage on both). `init.source_strings` is
+0.15-0.3 s: hashing the 187 k initializer texts in parallel was tried and measured no change (the walk's map work and
+event pushes are the cost, not the hash), so it was not kept. The architectural path is still about 1 CPU-s behind the
+patch path on this machine (lane 18: 0.34): abi 0.2, init 0.5, link 0.6 and compose 0.1 more.
+
+Declaration shapes (architectural, CPU s): addvar 24.2-25.3, objaddvar#1 36.7-37.0. They still compose in full (below)
+and run class projection again (`init` 7.8 CPU-s, frontend 3.7-8.6).
+
+### Not done: the class side of compose by delta
+
+Section 15 "Next step" item 2 is not built. `delta::admit` declines every declaration shape before the class side is
+reached: addvar "keys changed (2 added ...; first other: Variable)", rmvar/edit after it "keys changed (4 added, 1 removed,
+1 moved ...)", newtype "keys changed (6 added, 34,624 moved; first other: Type)". Past the keys, the class projection
+output and the type answers differ (`projection.difference`, `values.output_identity`), and the dirty contributors are
+`Type` keys, which `admit` refuses. Building it needs, in order: class-set entries for `materialize_members_with_roster`,
+`finalize_headers_retained`, `ClassLists::flush` and `materialize_callback_flags` through the undo log; a
+`ProjectionOutput::difference` that names classes; `resize_tails` for `Variable` and `List` keys at the end; and the
+`base/globals` / `base/nontext` comparison. Type renumbering (newtype) stays with lane `tools/dmb-type-slots-1`.
+
+### Where the design was wrong against the code
+
+- Part 1: "body-relative spans" was not enough. An edit that changes length moves, for every later unit, the declaration
+  occurrence id, the member id and the AST path as well as the span start, and a re-parse mints a new code identity
+  `Arc` over the same text. The certificate needed those as placement fields (rebased with the origin), and code compared
+  by digest when the pointer differs. Rebasing is per contribution (`rebase_origin`), declined where the contribution
+  holds seeds, recipes or selected facts bound to the old place (3 units).
+- Part 2: the held order existed after lane 18 but was never used under `DMB_LOWERING_VERIFY=1` (the verify path took the
+  kept vector away), so verification proved nothing about it; it is now used when the walked units equal the kept ones.
+- Part 4: the answer table did not hold what a fresh-lowered unit read (fresh lowering resolves outside the table), so
+  "keep the generation when no answer differs" was unsound until those reads were entered (`note_reads`): the first build
+  carried units at newtype with their answers absent from the table. Owner-keyed answers need no dependency records
+  (`answer_reachable` already decides them); value-bearing ones are cheaper to resolve and compare (0.03 s on addvar,
+  0.7-2.5 s on `/obj` addvar) than to record dependencies for, as section 20 predicted.
+- Part 3: the init source-string pass cannot be reused by pointer: the allocation ledger is a fresh `Arc` every request
+  (`frontend_pipeline.rs`), so the registration is rebuilt; only its scans are held (lane 17).
+
+### Next step
+
+1. Compose by delta for addvar/rmvar: the class side above (section 15 item 2).
+2. The architectural path's remaining CPU over the patch path: abi 0.2, init 0.5 (class projection default index and
+   local warnings rerun on body edits), link 0.6 (the session's rows split and class strings).

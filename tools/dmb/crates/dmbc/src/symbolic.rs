@@ -1004,6 +1004,7 @@ pub use prepared_contribution::{
     PreparedContribution, PreparedModifiedSeed, ReusableProcedureArtifact,
 };
 pub(crate) use prepared_contribution::{link_prepared_units_on_executor_with_bindings, PreparedPatchRecord};
+pub(crate) use freezing::UnitOrder;
 pub(crate) use procedure_artifact::patch::{Footprint, FOOTPRINT_NAMES};
 
 #[cfg(test)]

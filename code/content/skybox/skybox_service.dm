@@ -15,6 +15,12 @@ SYSTEM_DEF(skybox)
 	var/static/list/mapedge_cache = list() // ALLOW(cache): service-owned appearance tables
 	var/static/list/phase_shift_by_x = list()
 	var/static/list/phase_shift_by_y = list()
+	/// The starlight config value (number/starlight), read once for every space turf a map load makes; null until read. Dropped when the config
+	/// loads or the entry is set (starlight_forget()).
+	var/starlight
+
+/datum/system/skybox/OnConfigLoad()
+	starlight_forget()
 
 /datum/system/skybox/boots_in_dag()
 	return FALSE
