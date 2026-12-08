@@ -3878,3 +3878,85 @@ compile) carry no reads and are dropped by any change. The var-name set is gathe
 `native source checks: D of H clean bodies reached by the declaration change ...`. Unit test
 `a_declaration_change_reaches_only_the_clean_bodies_that_read_it`. The pass still walks the request's body list to find
 each body's memo key (a hash lookup per body); the list itself is rebuilt by the frontend (see "What is left").
+
+### Piece 6: the lowering carry and the kept units follow a removed body
+
+A removed or added body changes the roster's length, and the carry (positional) was dropped: rmproc, dmerm and revert
+lowered every unit again (3-4.5 CPU-s). Now `begin_carry` moves each carried row to its unit's position in the new roster
+(by `UnitIdentity`), and the rows of units no longer in the roster go to `replaced`, so their claims are released at the
+end of the stage unless the unit comes back. The kept units move the same way (`align_units`) when every position's unit
+is held (a removal); a position with no held unit (a body added) completes every unit as before, while the carry rows still
+hold. The consumer's unit order is not handed back after a move (link replays it). The moves are vector re-indexing
+(one hash map of the held rows), no unit is proved or rebound again; `DMB_LOWERING_VERIFY=1` checks the carried units and
+the kept units against the walk as before.
+
+### Pieces 3-6, measured and verified
+
+Verified with every verify mode (`scratchpad/verify_env.sh`): e21-8 (piece 3; warm newtype addvar rmvar), e21-9
+(piece 4; newtype addvar rmvar reparent midtype), e21-10 and e21-11 (pieces 3-6; newtype addvar rmvar rmproc, dmeadd
+dmerm revert): no clean leaf differs, unit proof verify 0 mismatches, lowering carry verify 0 contribution mismatches with
+claims exact (rmproc, dmerm, revert after the move included), kept units 0 differ, compose verify 0 mismatches, link image
+0 mismatches, retained ABI units equal the full preparation, the image after the last shape equivalent; dmb-equiv against
+a cold compile only `order.var_name_strings` (decision 6).
+
+CPU-s and wall s, test dme, medians of 3 sessions each, interleaved on the same (loaded) machine; before is the landed
+master of lane 21's pieces 1-2 (`f-a1..3`), after is pieces 3-6 (`l-a1..3`), one session per round in the full order:
+
+| shape | CPU-s before | CPU-s after | wall before | wall after |
+|---|---|---|---|---|
+| warm | 211.7 | 88.7 | 281.9 | 46.8 |
+| noop | 3.2 | 0.8 | 4.0 | 0.9 |
+| newtype | 45.1 | 16.2 | 55.8 | 9.9 |
+| addvar | 21.5 | 14.0 | 19.9 | 9.2 |
+| rmvar | 22.1 | 15.1 | 18.3 | 9.8 |
+| body (patch) | 4.1 | 3.7 | 3.8 | 3.5 |
+| addstr (patch) | 8.2 | 6.0 | 11.7 | 5.1 |
+| dropstr (patch) | 5.7 | 3.9 | 6.9 | 3.8 |
+| header | 23.5 | 15.8 | 22.0 | 10.4 |
+| rmproc | 34.2 | 19.5 | 31.6 | 13.6 |
+| reparent | 26.5 | 16.9 | 28.7 | 11.6 |
+| midtype | 23.2 | 15.7 | 29.5 | 10.2 |
+| dmeadd | 33.9 | 18.6 | 35.6 | 12.1 |
+| rmtype | 29.9 | 19.5 | 29.9 | 15.0 |
+| dmerm | 37.1 | 21.0 | 54.9 | 16.6 |
+| revert | 33.5 | 20.3 | 29.9 | 15.5 |
+
+The warm compile's before figure is inflated (the before sessions ran beside cargo builds); the warm fill itself costs
+3.4 thread-s (piece 3). The /obj var shapes (medians of 3, `f-b1..3` / `l-b1..3`, CPU-s before → after, wall s before → after): newtype 26.6 → 16.7
+(14.5 → 10.7), addvar 21.6 → 14.0 (19.2 → 9.8), rmvar 20.0 → 15.8 (13.0 → 10.1), objaddvar#1 35.2 → 29.3 (23.3 → 17.4),
+objrmvar#1 27.0 → 18.4 (19.2 → 13.6), objaddvar#2 (ABI retained) 10.5 → 6.5 (9.0 → 6.3), objrmvar#2 25.2 → 19.2
+(19.7 → 12.9).
+
+Visited / changed per request (load-independent; before → after, the same on every structural shape unless named):
+
+| stage | before | after |
+|---|---|---|
+| answer rebind | 1,553,318 visited / 0-10 differ | 176,454-176,482 visited / 0-10 differ (objaddvar#1: 770,630) |
+| ABI leaves asked again | 242,475 (rmvar, rmproc, reparent: callable roster rebuilt) | 0 (242,470 clean, none asked) |
+| init admission, leaves asked again | 743,737 newtype, 242,475 rmvar | 0-3 |
+| source checks, bodies checked | 120,740 | 0-71 (the bodies the change reaches) |
+| lowering units admitted again, rmproc / dmerm / revert | 120,739 (no carry: roster length) | 1 / 1 / 1 (rows moved by identity) |
+| lowering units completed again, rmproc / revert | 120,739 | 3 / 3 (dmerm 68,391: see below) |
+
+### What is left
+
+Ranked by the CPU-s they still cost on a structural request (`rmarks.py` over l-a2, rmvar 15 CPU-s; /obj shapes larger):
+
+- Init (2.5-4.8 CPU-s): classification, modifier facts, locators and the class projection walk the 200,838 initializer
+  writes the startup plan rebuilds each request, each a memo hit. Covering it needs the plan's writes by delta (which
+  declaration rows changed) and the classified output kept and patched, token issuance included. Not started.
+- Frontend tree update (1.4 CPU-s; 7.2 on objaddvar#1): identity refresh, dependency capture and publication over the
+  whole tree; needs the tree update by declaration delta.
+- Compose (1.2-4.7 CPU-s): a full compose whenever a key is removed or a procedure declaration added or cut (rmproc,
+  rmtype, dmerm, revert, objrmvar): the delta handles added keys only. Part of the removals item.
+- Link (1-2.5 CPU-s): class strings (275k) and table assignment walk everything; replay after any unit move.
+- ABI batch inputs (0.4-5.2 CPU-s, objaddvar#1 the most): the batch inputs are rebuilt and hashed per unit when the
+  callable roster changes.
+- Kept units after a file is added or removed (dmeadd, dmerm): 68,391 units are completed again because their source
+  location's encounter ordinal moved (`UnitCert::check` "source"); a rebase of the origin would keep them, as it does for a
+  moved span. A body added (dmeadd) keeps the carry rows but not the kept units (no unit for the new position).
+- Per-request walks that remain cheap but are walks: the source checks' pass over the body list (a hash lookup per
+  body), the lowering carry's move by identity (one hash map of the rows when the roster changes length), the rebind's
+  value answers (176k, all proven equal; a `ProcedureStatic` and value answer index would cut them).
+- `units_dirty_since` prunes at the asking mark: correct for its one reader (the lowering carry); a second reader needs a
+  log.
