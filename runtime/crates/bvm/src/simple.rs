@@ -509,6 +509,12 @@ impl Vm {
         } else if pushes == 1 {
             fib.stack.push(result);
         }
+        if info.class == Class::Host {
+            if let Some(token) = host.take_park() {
+                fib.waiting = Some(token);
+                return Ok(Step::Sleep(crate::vm::PARK_POLL_TICKS));
+            }
+        }
         Ok(Step::Next)
     }
 

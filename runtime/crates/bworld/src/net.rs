@@ -88,8 +88,10 @@ fn connection_of(event: &RuntimeServerEvent) -> Option<u64> {
         | RuntimeServerEvent::InvokeVerb { connection, .. }
         | RuntimeServerEvent::Movement { connection, .. }
         | RuntimeServerEvent::Topic { connection, .. }
+        | RuntimeServerEvent::Mouse { connection, .. }
         | RuntimeServerEvent::PromptReply { connection, .. }
-        | RuntimeServerEvent::AlertReply { connection, .. } => Some(connection.0),
+        | RuntimeServerEvent::AlertReply { connection, .. }
+        | RuntimeServerEvent::WingetReply { connection, .. } => Some(connection.0),
     }
 }
 
@@ -101,6 +103,8 @@ fn is_input(event: &RuntimeServerEvent) -> bool {
             | RuntimeServerEvent::InteractiveReady { .. }
             | RuntimeServerEvent::InteractiveDisconnected { .. }
             | RuntimeServerEvent::ClientLogin { .. }
+            // An answer the world asked for: never dropped, or the asking proc stays parked.
+            | RuntimeServerEvent::WingetReply { .. }
     )
 }
 
@@ -345,7 +349,7 @@ fn handle_event_inner(runner: &mut crate::run::Runner, event: RuntimeServerEvent
             crate::client::login(runner, connection, peer, identity, outbound);
         }
         RuntimeServerEvent::InteractiveDisconnected { connection, .. } => {
-            crate::client::logout(runner, connection);
+            crate::client::logout(runner, connection, None);
         }
         RuntimeServerEvent::InvokeVerb { connection, verb_index, arguments } => {
             crate::client::invoke_verb(runner, connection, verb_index, arguments);
@@ -356,9 +360,22 @@ fn handle_event_inner(runner: &mut crate::run::Runner, event: RuntimeServerEvent
         RuntimeServerEvent::Topic { connection, topic } => {
             crate::client::topic(runner, connection, &topic);
         }
+        RuntimeServerEvent::Mouse { connection, operation, target, values } => {
+            crate::client::mouse(runner, connection, operation, target, values);
+        }
+        RuntimeServerEvent::PromptReply { connection, prompt_id, value } => {
+            crate::client::prompt_reply(runner, connection, prompt_id, value);
+        }
+        RuntimeServerEvent::AlertReply { connection, prompt_id, button } => {
+            let v = if button.is_empty() { Value::Null } else { Value::bytes(&button) };
+            if trace {
+                eprintln!("[net] c{} alert {prompt_id} answered {:?}", connection.0, String::from_utf8_lossy(&button));
+            }
+            runner.world.prompt_reply(connection, prompt_id, v);
+        }
+        RuntimeServerEvent::WingetReply { connection, value } => runner.world.winget_reply(connection, &value),
+        #[allow(unreachable_patterns)]
         other => {
-            // Prompt and alert replies wait for prompts (`input()`/`alert()` to a client need the interpreter to park a
-            // fiber on a reply): counted, not served.
             runner.world.gap(format!("note: network event not handled yet ({})", event_name(&other)));
             if trace {
                 eprintln!("[net] event not handled yet: {other:?}");
@@ -374,8 +391,10 @@ fn event_name(event: &RuntimeServerEvent) -> &'static str {
         RuntimeServerEvent::InvokeVerb { .. } => "InvokeVerb",
         RuntimeServerEvent::Movement { .. } => "Movement",
         RuntimeServerEvent::Topic { .. } => "Topic",
+        RuntimeServerEvent::Mouse { .. } => "Mouse",
         RuntimeServerEvent::PromptReply { .. } => "PromptReply",
         RuntimeServerEvent::AlertReply { .. } => "AlertReply",
+        RuntimeServerEvent::WingetReply { .. } => "WingetReply",
         RuntimeServerEvent::TopicQuery { .. } => "TopicQuery",
         RuntimeServerEvent::ClientLogin { .. } => "ClientLogin",
     }
@@ -460,6 +479,37 @@ impl World {
             Some(rustydream_image::Const::Number(n)) => f32::from_bits(*n) == 0.0,
             _ => std::env::var("BWORLD_CLIENT_AUTHENTICATE").is_ok_and(|v| v.trim() == "0"),
         };
-        WorldPhaseTwo { custom_click, custom_input, authentication_disabled }
+        // The mouse procs the program overrides, as DreamDaemon reports them in phase two (one probe world per proc,
+        // `docs/net-threads.md` "Mouse"): Click, DblClick, MouseUp/Down/Drop/Drag on `/client` or any atom; hover,
+        // MouseMove and MouseWheel only on `/client` (an `/atom` override alone sets nothing).
+        use rustydream_protocol::initialization::ServerPhaseTwo5161687 as P;
+        let atom = self.roots.atom;
+        let mut on_atom: std::collections::BTreeSet<Vec<u8>> = std::collections::BTreeSet::new();
+        for def in self.image.procs.iter() {
+            let (rustydream_image::ProcOwner::Type(t), Some(name)) = (def.owner, def.name) else { continue };
+            if atom.is_some_and(|a| self.types.is_a(t, a)) {
+                on_atom.insert(self.image.strings[name.0 as usize].to_vec());
+            }
+        }
+        let any = |w: &mut World, name: &[u8]| has(w, name) || on_atom.contains(name);
+        let custom_click = custom_click || any(self, b"Click");
+        let custom_dblclick = any(self, b"DblClick");
+        let mut mouse_procs = 0;
+        for (name, bit) in [(&b"MouseUp"[..], P::MOUSE_UP), (b"MouseDown", P::MOUSE_DOWN), (b"MouseDrop", P::MOUSE_DROP), (b"MouseDrag", P::MOUSE_DRAG)] {
+            if any(self, name) {
+                mouse_procs |= bit;
+            }
+        }
+        if has(self, b"MouseEntered") || has(self, b"MouseExited") {
+            mouse_procs |= P::MOUSE_HOVER;
+        }
+        let mut mouse_extension = 0;
+        if has(self, b"MouseMove") {
+            mouse_extension |= P::EXTENSION_MOUSE_MOVE;
+        }
+        if has(self, b"MouseWheel") {
+            mouse_extension |= P::EXTENSION_MOUSE_WHEEL;
+        }
+        WorldPhaseTwo { custom_click, custom_input, authentication_disabled, custom_dblclick, mouse_procs, mouse_extension }
     }
 }

@@ -957,7 +957,7 @@ fn setters(image: &ProgramImage, vm: &Vm, ty: TypeId, name: &[u8]) -> Vec<ProcId
 fn sleeping_op(image: &ProgramImage, proc: ProcId) -> Option<&'static str> {
     for insn in &image.procs[proc.index()].code {
         if let Some(row) = crate::ops::lookup(insn.opcode) {
-            if matches!(row.flow, crate::ops::Flow::Yield | crate::ops::Flow::Spawn) || matches!(row.name, "Input" | "InputColor" | "PromptCheck") {
+            if matches!(row.flow, crate::ops::Flow::Yield | crate::ops::Flow::Spawn) || matches!(row.name, "Input" | "InputColor" | "PromptCheck" | "Alert" | "WinGet" | "WinExists") {
                 return Some(row.name);
             }
         }

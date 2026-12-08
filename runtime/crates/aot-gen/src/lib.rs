@@ -14,7 +14,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use rustydream_bvm::Vm;
-use rustydream_bvm::aot::{Fast, shape_hash};
+use rustydream_bvm::aot::{self, Fast, shape_hash};
 use rustydream_image::{Insn, Operand, ProcId, ProgramImage};
 
 pub mod sleep;
@@ -124,43 +124,21 @@ fn resume_points(code: &[Insn], fast: &[Fast]) -> BTreeSet<usize> {
     starts
 }
 
-/// `Flow` handling after an op of kind `Jump` or `Leave` (the op's flow is in `fl`).
-///
-/// A pc that is the next instruction falls through; the function's own first instruction (`g0`: a loop whose head starts this
-/// function) is re-entered without going back to the dispatcher; any other pc is the dispatcher's.
-fn after(out: &mut String, jump: bool, pc: usize, g0: usize) {
-    let _ = writeln!(
-        out,
-        "                match aot::after(vm, fib, left, depth, fl, {jump}) {{ aot::Next::Fall => {{}} aot::Next::Goto => {{ let p = aot::pc(fib); if p == {g0} {{ entry = {g0}; continue 'top; }} if p != {next} {{ return Ok(p); }} }} aot::Next::Leave(x) => return Err(x) }}",
-        next = pc + 1
-    );
+/// How a block function goes on after a helper that may move the pc returned `p` (`aot::FALL`: the next instruction): the
+/// function's own first instruction (`g0`: a loop whose head starts this function) is re-entered without going back to the
+/// dispatcher; any other pc (and `aot::LEAVE`) is the dispatcher's.
+fn moves(out: &mut String, call: &str, g0: usize) {
+    let _ = writeln!(out, "                let p = {call}; if p != aot::FALL {{ if p == {g0} {{ entry = {g0}; continue 'top; }} return p; }}");
 }
 
-/// A jump to `t`: inside the function when `t` is its first instruction, else through the dispatcher.
-fn goto(t: u32, g0: usize) -> String {
-    if t as usize == g0 { format!("entry = {t}; continue 'top;") } else { format!("return Ok({t});") }
+/// A helper that always moves the pc (an unconditional jump): its answer is the target or `aot::LEAVE`.
+fn jumps(out: &mut String, call: &str, g0: usize) {
+    let _ = writeln!(out, "                let p = {call}; if p == {g0} {{ entry = {g0}; continue 'top; }} return p;");
 }
 
-/// An op that names image ids: its operands come from the decoded form; a different form there (it cannot be, the shape
-/// matched) is interpreted.
-fn from_fast(out: &mut String, pc: usize, g0: usize, pattern: &str, call: &str, kind: Kind) {
-    let _ = writeln!(out, "                let fl = match fast[{pc}] {{ {pattern} => {call}, f => aot::step_one(vm, host, fib, &code[{pc}], f) }};");
-    // A form other than the generated one may jump: dispatch on the pc.
-    match kind {
-        Kind::Straight => {
-            let _ = writeln!(out, "                if !matches!(fast[{pc}], {pattern}) {{ match aot::after(vm, fib, left, depth, fl, true) {{ aot::Next::Leave(x) => return Err(x), _ => return Ok(aot::pc(fib)) }} }}");
-            let _ = writeln!(out, "                if let f @ Flow::Out(_) = fl {{ return Err(f); }}");
-        }
-        Kind::Leave => after(out, false, pc, g0),
-        Kind::Jump => after(out, true, pc, g0),
-        Kind::Return => {
-            let _ = writeln!(out, "                return Err(fl);");
-        }
-    }
-}
-
+/// A helper that stays in the frame or leaves.
 fn straight(out: &mut String, call: &str) {
-    let _ = writeln!(out, "                if let f @ Flow::Out(_) = {call} {{ return Err(f); }}");
+    let _ = writeln!(out, "                if {call} != aot::FALL {{ return aot::LEAVE; }}");
 }
 
 thread_local! {
@@ -168,8 +146,8 @@ thread_local! {
     static NUMBERS: bool = !std::env::var("AOT_GEN_NUMBERS").is_ok_and(|v| v == "0");
 }
 
-/// Ops whose method is written inline into the body (cheap and frequent); the rest are one call to `aot::step_one`. Inlining
-/// every op made the compile cost about 70 ms per generated instruction.
+/// Ops with a helper of their own in `aot.rs` (cheap and frequent: the number case done in place); the rest run through
+/// `aot::xk` (the interpreter's own step on the instruction, one small function per decoded variant).
 fn inline(f: &Fast) -> bool {
     // `AOT_GEN_INLINE=0`: jumps only (the compile-cost floor of the scaffolding; for measuring).
     if std::env::var("AOT_GEN_INLINE").is_ok_and(|v| v == "0") {
@@ -219,18 +197,18 @@ impl Virt<'_> {
 
     /// The pushes that put the run's values on the fiber's stack.
     fn pushes(stack: &[String]) -> String {
-        stack.iter().map(|e| format!("aot::push_f32(fib, {e}); ")).collect()
+        stack.iter().map(|e| format!("aot::push_f32(cx.fib, {e}); ")).collect()
     }
 
     /// A failed check at `pc`: the values on the stack, the instruction interpreted.
     fn deopt(stack: &[String], pc: usize) -> String {
-        format!("{{ {}return aot::deopt(vm, host, fib, code, fast, {pc}, at, left, depth); }}", Virt::pushes(stack))
+        format!("{{ {}return aot::deopt(cx, {pc}); }}", Virt::pushes(stack))
     }
 
     /// Before an instruction that is not part of the run (at `pc`), or the arm's end.
     fn flush(&mut self, out: &mut String, pc: usize) {
         if self.dirty || !self.stack.is_empty() {
-            let _ = writeln!(out, "                {}aot::set_pc(fib, {pc});", Virt::pushes(&self.stack));
+            let _ = writeln!(out, "                {}aot::set_pc(cx.fib, {pc});", Virt::pushes(&self.stack));
             self.stack.clear();
             self.dirty = false;
         }
@@ -320,12 +298,12 @@ fn emit_virtual(out: &mut String, v: &mut Virt, pc: usize, f: &Fast) -> bool {
         Fast::PushNum(n) => v.stack.push(format!("f32::from_bits({:#x})", n.to_bits())),
         Fast::GetLocal(i) if v.num_locals.contains(&i) => {
             let x = v.fresh();
-            let _ = writeln!(out, "                let {x} = match aot::num_local(fib, {i}) {{ Some(n) => n, None => {} }};", Virt::deopt(&v.stack, pc));
+            let _ = writeln!(out, "                let {x} = match aot::num_local(cx.fib, {i}) {{ Some(n) => n, None => {} }};", Virt::deopt(&v.stack, pc));
             v.stack.push(x);
         }
         Fast::GetArg(i) if v.num_args.contains(&i) => {
             let x = v.fresh();
-            let _ = writeln!(out, "                let {x} = match aot::num_arg(fib, {i}) {{ Some(n) => n, None => {} }};", Virt::deopt(&v.stack, pc));
+            let _ = writeln!(out, "                let {x} = match aot::num_arg(cx.fib, {i}) {{ Some(n) => n, None => {} }};", Virt::deopt(&v.stack, pc));
             v.stack.push(x);
         }
         Fast::Arith(op) if v.stack.len() >= 2 => {
@@ -344,12 +322,12 @@ fn emit_virtual(out: &mut String, v: &mut Virt, pc: usize, f: &Fast) -> bool {
         }
         Fast::SetLocal(i) if !v.stack.is_empty() => {
             let x = v.stack.last().unwrap().clone();
-            let _ = writeln!(out, "                if !aot::store_num_local(fib, {i}, {x}) {}", Virt::deopt(&v.stack, pc));
+            let _ = writeln!(out, "                if !aot::store_num_local(cx.fib, {i}, {x}) {}", Virt::deopt(&v.stack, pc));
             v.stack.pop();
         }
         Fast::Test if !v.stack.is_empty() => {
             let x = v.stack.pop().unwrap();
-            let _ = writeln!(out, "                aot::set_flag_num(fib, {x});");
+            let _ = writeln!(out, "                aot::set_flag_num(cx.fib, {x});");
         }
         _ => return false,
     }
@@ -359,130 +337,63 @@ fn emit_virtual(out: &mut String, v: &mut Virt, pc: usize, f: &Fast) -> bool {
 }
 
 /// One instruction. Returns `false` when it ends the arm (a jump, a return).
-fn emit_insn(out: &mut String, v: &mut Virt, pc: usize, g0: usize, insn: &Insn, f: &Fast) -> bool {
+///
+/// Every instruction is one call into `aot.rs` (the loop's work around it and the operation, out of line, one small function
+/// per decoded variant), so a call site is a few bytes; only number runs (`emit_virtual`) are written inline. A `Nop` has no
+/// code (the next instruction's helper does the reclaim check and moves the pc, as the interpreter does before it), except the
+/// code's last.
+fn emit_insn(out: &mut String, v: &mut Virt, pc: usize, g0: usize, insn: &Insn, f: &Fast, last: bool) -> bool {
     if NUMBERS.with(|n| *n) && emit_virtual(out, v, pc, f) {
         return true;
     }
     v.flush(out, pc);
+    if matches!(f, Fast::Nop) && !last {
+        return true;
+    }
     let _ = writeln!(out, "                // {pc}: opcode {:#x} {:?}", insn.opcode, f);
-    if !inline(f) && kind_of(f) != Kind::Return {
-        // One out-of-line call does the loop's work around the interpreter's own step (`aot::exec_at`: the reclaim check, the
-        // pc, the step, the flow): a few bytes of code an instruction, so a body stays small enough to stay in the cache.
-        let kind = match kind_of(f) {
-            Kind::Straight => 0,
-            Kind::Leave => 1,
-            _ => 2,
-        };
-        if kind == 0 {
-            let _ = writeln!(out, "                if let aot::Next::Leave(x) = aot::exec_at(vm, host, fib, code, fast, {pc}, at, left, depth, 0) {{ return Err(x); }}");
-        } else {
-            let _ = writeln!(
-                out,
-                "                match aot::exec_at(vm, host, fib, code, fast, {pc}, at, left, depth, {kind}) {{ aot::Next::Fall => {{}} aot::Next::Goto => {{ let p = aot::pc(fib); if p == {g0} {{ entry = {g0}; continue 'top; }} if p != {next} {{ return Ok(p); }} }} aot::Next::Leave(x) => return Err(x) }}",
-                next = pc + 1
-            );
+    emit_one(out, pc, g0, f)
+}
+
+/// The call for one instruction at `pc` (not part of a number run). Returns `false` when it ends the arm.
+fn emit_one(out: &mut String, pc: usize, g0: usize, f: &Fast) -> bool {
+    let tag = aot::fast_tag(f);
+    if kind_of(f) == Kind::Return {
+        let _ = writeln!(out, "                return aot::xk::<H, {tag}, 3>(cx, {pc});");
+        return false;
+    }
+    if !inline(f) {
+        match kind_of(f) {
+            Kind::Straight => straight(out, &format!("aot::xk::<H, {tag}, 0>(cx, {pc})")),
+            Kind::Leave => moves(out, &format!("aot::xk::<H, {tag}, 1>(cx, {pc})"), g0),
+            _ => moves(out, &format!("aot::xk::<H, {tag}, 2>(cx, {pc})"), g0),
         }
         return true;
     }
-    let _ = writeln!(out, "                if aot::due(vm, host, fib) {{ return Err(Flow::Out(Ok(Step::Next))); }}");
-    let _ = writeln!(out, "                *at = {pc}; aot::set_pc(fib, {});", pc + 1);
-    if !inline(f) {
-        // A return: the interpreter's own step, and the frame is left.
-        let _ = writeln!(out, "                let fl = aot::step_one(vm, host, fib, &code[{pc}], fast[{pc}]);");
-        let _ = writeln!(out, "                return Err(fl);");
-        return false;
-    }
     match *f {
-        Fast::Nop => {}
-        Fast::Line => {
-            let _ = writeln!(out, "                vm.op_line(host, fib);");
-        }
-        Fast::GetLocal(i) => straight(out, &format!("aot::get_local(vm, host, fib, {i})")),
-        Fast::GetArg(i) => straight(out, &format!("aot::get_arg(vm, host, fib, {i})")),
-        Fast::GetDot => straight(out, "vm.op_get_dot(host, fib)"),
-        Fast::GetSrc => straight(out, "vm.op_get_src(host, fib)"),
-        Fast::SetLocal(i) => straight(out, &format!("aot::set_local(vm, host, fib, {i})")),
-        Fast::SetArg(i) => straight(out, &format!("vm.op_set_arg(host, fib, {i})")),
-        Fast::SetDot => straight(out, "vm.op_set_dot(host, fib)"),
-        Fast::GetGlobal(_) => from_fast(out, pc, g0, "Fast::GetGlobal(g)", "vm.op_get_global(host, fib, g)", Kind::Straight),
-        Fast::SetGlobal(_) => from_fast(out, pc, g0, "Fast::SetGlobal(g)", "vm.op_set_global(host, fib, g)", Kind::Straight),
-        Fast::GetLocalField { .. } => from_fast(out, pc, g0, "Fast::GetLocalField { local, name, site }", "vm.op_get_local_field(host, fib, local, name, site)", Kind::Straight),
-        Fast::GetArgField { .. } => from_fast(out, pc, g0, "Fast::GetArgField { arg, name, site }", "vm.op_get_arg_field(host, fib, arg, name, site)", Kind::Straight),
-        Fast::GetSrcField { .. } => from_fast(out, pc, g0, "Fast::GetSrcField { name, site }", "vm.op_get_src_field(host, fib, name, site)", Kind::Straight),
-        Fast::GetCacheField { .. } => from_fast(out, pc, g0, "Fast::GetCacheField { name, site }", "vm.op_get_cache_field(host, fib, name, site)", Kind::Straight),
-        Fast::SetLocalField { .. } => from_fast(out, pc, g0, "Fast::SetLocalField { local, name, site }", &format!("vm.op_set_local_field(host, fib, &code[{pc}], local, name, site)"), Kind::Straight),
-        Fast::SetSrcField { .. } => from_fast(out, pc, g0, "Fast::SetSrcField { name, site }", &format!("vm.op_set_src_field(host, fib, &code[{pc}], name, site)"), Kind::Straight),
-        Fast::SetCacheField { .. } => from_fast(out, pc, g0, "Fast::SetCacheField { name, site }", &format!("vm.op_set_cache_field(host, fib, &code[{pc}], name, site)"), Kind::Straight),
-        Fast::PushStr(_) => from_fast(out, pc, g0, "Fast::PushStr(s)", "vm.op_push_str(fib, s)", Kind::Straight),
-        Fast::CallMethod { .. } => from_fast(out, pc, g0, "Fast::CallMethod { recv, n, idx, site }", &format!("vm.op_call_method(host, fib, &code[{pc}], recv, n, idx, site)"), Kind::Leave),
-        Fast::CallGlob { .. } => from_fast(out, pc, g0, "Fast::CallGlob { proc, n }", "vm.op_call_glob(host, fib, proc, n)", Kind::Leave),
-        Fast::PushNum(n) => straight(out, &format!("aot::push_num(fib, f32::from_bits({:#x}))", n.to_bits())),
-        Fast::Test => straight(out, "aot::test(fib)"),
-        Fast::PushNull => straight(out, "Vm::op_push_null(fib)"),
-        Fast::Not => straight(out, "Vm::op_not(fib)"),
-        Fast::IsNull => straight(out, "Vm::op_is_null(fib)"),
-        Fast::Pop => straight(out, "vm.op_pop(host, fib)"),
-        Fast::PopN(n) => straight(out, &format!("Vm::op_pop_n(fib, {n})")),
-        Fast::Teq => straight(out, "Vm::op_teq(fib)"),
-        Fast::Tne => straight(out, "Vm::op_tne(fib)"),
-        Fast::Cmp(op) => straight(out, &format!("aot::cmp(vm, host, fib, {op:#x})")),
-        Fast::Arith(op) => straight(out, &format!("aot::arith(vm, host, fib, {op:#x})")),
-        Fast::Check2 => straight(out, "Vm::op_check2(fib)"),
-        Fast::IsType => straight(out, "vm.op_is_type(host, fib)"),
+        // Only the code's last `Nop` gets here (`emit_insn`): it keeps its check, the implicit return after it runs none.
+        Fast::Nop => straight(out, &format!("aot::nop(cx, {pc})")),
+        Fast::Line => straight(out, &format!("aot::line(cx, {pc})")),
+        Fast::GetLocal(i) => straight(out, &format!("aot::get_local(cx, {pc}, {i})")),
+        Fast::GetArg(i) => straight(out, &format!("aot::get_arg(cx, {pc}, {i})")),
+        Fast::SetLocal(i) => straight(out, &format!("aot::set_local(cx, {pc}, {i})")),
+        Fast::PushNum(n) => straight(out, &format!("aot::push_num(cx, {pc}, f32::from_bits({:#x}))", n.to_bits())),
+        Fast::PushNull => straight(out, &format!("aot::push_null(cx, {pc})")),
+        Fast::Not => straight(out, &format!("aot::not(cx, {pc})")),
+        Fast::Test => straight(out, &format!("aot::test(cx, {pc})")),
+        Fast::Cmp(op) => straight(out, &format!("aot::cmp(cx, {pc}, {op:#x})")),
+        Fast::Arith(op) => straight(out, &format!("aot::arith(cx, {pc}, {op:#x})")),
         Fast::Jmp(t) => {
-            let _ = writeln!(out, "                Vm::op_jmp(fib, {t}); {}", goto(t, g0));
+            jumps(out, &format!("aot::jmp(cx, {pc}, {t})"), g0);
             return false;
         }
         Fast::JmpBack(t) => {
-            let _ = writeln!(out, "                Vm::op_jmp_back(fib, {t}); if !aot::back_edge(vm, fib, left) {{ return Err(Flow::Out(Ok(Step::Next))); }} {}", goto(t, g0));
+            jumps(out, &format!("aot::jmp_back(cx, {pc}, {t})"), g0);
             return false;
         }
-        Fast::Jnz(t) | Fast::Jz(t) | Fast::JmpOr(t) | Fast::JmpAnd(t) => {
-            let name = match f {
-                Fast::Jnz(_) => "op_jnz",
-                Fast::Jz(_) => "op_jz",
-                Fast::JmpOr(_) => "op_jmp_or",
-                _ => "op_jmp_and",
-            };
-            let _ = writeln!(out, "                let fl = Vm::{name}(fib, {t});");
-            after(out, true, pc, g0);
-        }
-        Fast::ForRangeLocal { exit, local } => {
-            let _ = writeln!(out, "                let fl = vm.op_for_range_local(host, fib, &code[{pc}], {exit}, {local});");
-            after(out, true, pc, g0);
-        }
-        Fast::IncLocal { local, op } => {
-            let _ = writeln!(out, "                let fl = vm.op_inc_local(host, fib, &code[{pc}], {local}, {op:#x});");
-            after(out, false, pc, g0);
-        }
-        Fast::AugLocal { local, op } => {
-            let _ = writeln!(out, "                let fl = vm.op_aug_local(host, fib, &code[{pc}], {local}, {op:#x});");
-            after(out, false, pc, g0);
-        }
-        Fast::ListGet => {
-            let _ = writeln!(out, "                let fl = vm.op_list_get(host, fib, &code[{pc}]);");
-            after(out, false, pc, g0);
-        }
-        Fast::ListSet => {
-            let _ = writeln!(out, "                let fl = vm.op_list_set(host, fib, &code[{pc}]);");
-            after(out, false, pc, g0);
-        }
-        Fast::Generic => {
-            let _ = writeln!(out, "                let fl = vm.op_generic(host, fib, &code[{pc}]);");
-            after(out, false, pc, g0);
-        }
-        Fast::NewNoArgs => {
-            let _ = writeln!(out, "                let fl = vm.op_new_no_args(host, fib, &code[{pc}]);");
-            after(out, false, pc, g0);
-        }
-        Fast::Ret => {
-            let _ = writeln!(out, "                return Err(vm.op_ret(host, fib));");
-            return false;
-        }
-        Fast::End => {
-            let _ = writeln!(out, "                return Err(vm.op_end(host, fib));");
-            return false;
-        }
+        Fast::Jz(t) => moves(out, &format!("aot::jcond(cx, {pc}, {t}, 0)"), g0),
+        Fast::Jnz(t) => moves(out, &format!("aot::jcond(cx, {pc}, {t}, 1)"), g0),
+        // `inline()` lists exactly the arms above.
+        _ => unreachable!("no helper for {f:?}"),
     }
     true
 }
@@ -497,7 +408,8 @@ const MAX_ENTRIES: usize = 32;
 /// code size: one function with every arm in a `match` cost about 27 ms per instruction to compile). A block function can be
 /// entered at any resume point inside it (the instruction after a call or an `exec`): it opens one labelled block per entry
 /// and `break`s to the one asked for, so a call that stays in the frame falls through to the next instruction without going
-/// back to the dispatcher. The body dispatches on the pc; a function returns `Ok(next pc)` or `Err(flow)` to leave.
+/// back to the dispatcher. The body dispatches on the pc; a function returns the next pc, or `aot::LEAVE` to leave (the flow is
+/// in the context).
 pub fn emit_body(name: &str, code: &[Insn], fast: &[Fast]) -> String {
     let entries: Vec<usize> = resume_points(code, fast).into_iter().collect();
     let num_locals = number_locals(code, fast);
@@ -519,29 +431,27 @@ pub fn emit_body(name: &str, code: &[Insn], fast: &[Fast]) -> String {
         }
     }
     let mut out = String::new();
-    let sig = "vm: &mut Vm, host: &mut H, fib: &mut Fiber, code: &[Insn], fast: &[Fast], at: &mut usize, left: &mut u64, depth: usize, entry: usize";
+    let sig = "cx: &mut aot::Cx<'_, H>, entry: usize";
     let _ = writeln!(out, "pub fn {name}<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, code: &[Insn], fast: &[Fast], at: &mut usize, left: &mut u64) -> Flow {{");
-    let _ = writeln!(out, "    let depth = aot::depth(fib);");
-    let _ = writeln!(out, "    let mut pc = aot::pc(fib);");
+    let _ = writeln!(out, "    let mut cx = aot::Cx::new(vm, host, fib, code, fast, at, left);");
+    let _ = writeln!(out, "    let cx = &mut cx;");
+    let _ = writeln!(out, "    let mut pc = cx.pc();");
     let _ = writeln!(out, "    loop {{");
-    let _ = writeln!(out, "        let r = match pc {{");
+    let _ = writeln!(out, "        pc = match pc {{");
     for g in &groups {
         let g0 = g[0];
         let pat = g.iter().map(|e| e.to_string()).collect::<Vec<_>>().join(" | ");
-        let _ = writeln!(out, "            {pat} => {name}_{g0}(vm, host, fib, code, fast, at, left, depth, pc),");
+        let _ = writeln!(out, "            {pat} => {name}_{g0}(cx, pc),");
     }
-    let _ = writeln!(
-        out,
-        "            _ => match aot::fallback(vm, host, fib, code, fast, pc, at, left, depth) {{ aot::Next::Leave(x) => Err(x), _ => Ok(aot::pc(fib)) }},"
-    );
+    let _ = writeln!(out, "            _ => aot::fallback(cx, pc),");
     let _ = writeln!(out, "        }};");
-    let _ = writeln!(out, "        match r {{ Ok(p) => pc = p, Err(f) => return f }}");
+    let _ = writeln!(out, "        if pc == aot::LEAVE {{ return cx.take_out(); }}");
     let _ = writeln!(out, "    }}");
     let _ = writeln!(out, "}}");
     for (gi, g) in groups.iter().enumerate() {
         let g0 = g[0];
         let gend = groups.get(gi + 1).map(|n| n[0]).unwrap_or(code.len());
-        let _ = writeln!(out, "#[inline(never)]\nfn {name}_{g0}<H: Host>({sig}) -> Result<usize, Flow> {{");
+        let _ = writeln!(out, "#[inline(never)]\nfn {name}_{g0}<H: Host>({sig}) -> usize {{");
         // The loop is for a jump back to the function's own start (`after`, `goto`); every path through it returns.
         let _ = writeln!(out, "    let mut entry = entry;\n    'top: loop {{");
         // Labels outermost first: segment j (j >= 1) runs after block 's{j} closes.
@@ -560,7 +470,7 @@ pub fn emit_body(name: &str, code: &[Insn], fast: &[Fast]) -> String {
             let mut open = true;
             let mut v = Virt { stack: Vec::new(), dirty: false, next: 0, num_locals: &num_locals, num_args: &num_args };
             for pc in s..end {
-                if !emit_insn(&mut out, &mut v, pc, g0, &code[pc], &fast[pc]) {
+                if !emit_insn(&mut out, &mut v, pc, g0, &code[pc], &fast[pc], pc + 1 == code.len()) {
                     open = false;
                     break;
                 }
@@ -568,7 +478,7 @@ pub fn emit_body(name: &str, code: &[Insn], fast: &[Fast]) -> String {
             if open {
                 v.flush(&mut out, end);
                 if j + 1 == g.len() {
-                    let _ = writeln!(out, "                return Ok({end});");
+                    let _ = writeln!(out, "                return {end};");
                 }
             }
         }
@@ -651,7 +561,7 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, per_fil
     write("mod.rs".into(), m)?;
     for (k, chunk) in chunks.iter().enumerate() {
         let mut f = String::new();
-        let _ = writeln!(f, "use rustydream_bvm::aot::{{self, Entry, Fast, Flow, Insn, Step}};\nuse rustydream_bvm::{{Fiber, Host, Vm}};\n");
+        let _ = writeln!(f, "use rustydream_bvm::aot::{{self, Entry, Fast, Flow, Insn}};\nuse rustydream_bvm::{{Fiber, Host, Vm}};\n");
         let _ = writeln!(f, "pub fn push<H: Host>(v: &mut Vec<Entry<H>>) {{");
         for (shape, (label, _, _)) in chunk.iter() {
             let _ = writeln!(f, "    v.push(Entry {{ label: {label:?}, shape: {shape:#x}, body: b_{shape:016x}::<H> }});");

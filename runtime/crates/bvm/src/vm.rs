@@ -19,6 +19,9 @@ use crate::ops::{self, Count};
 use crate::value::{Text, Value};
 
 /// How a fiber stopped running.
+/// How often a fiber parked on a host answer looks for it (ticks).
+pub const PARK_POLL_TICKS: f32 = 1.0;
+
 #[derive(Debug)]
 pub enum Outcome {
     /// The outermost proc returned.
@@ -164,6 +167,8 @@ pub struct Fiber {
     pub(crate) uid: u64,
     /// The fiber is not running: its value stack and its frames' registers are counted as places ([`Vm::park`]).
     pub(crate) parked: bool,
+    /// A host park token ([`Host::take_park`]): the fiber waits for its answer, which replaces the top of its stack.
+    pub(crate) waiting: Option<u64>,
 }
 
 impl Fiber {
@@ -1244,6 +1249,14 @@ impl Vm {
     /// sets how often a long fiber yields, and those are the only places where either can happen.
     pub fn run<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, budget: u64) -> Result<Outcome, VmError> {
         host.lists().rc.collecting = host.collects();
+        // A fiber parked on a host answer (a prompt) sleeps on until the answer comes.
+        let answer = match fib.waiting {
+            Some(t) => match host.park_answer(t) {
+                Some(v) => Some(v),
+                None => return Ok(Outcome::Sleep(PARK_POLL_TICKS)),
+            },
+            None => None,
+        };
         if fib.parked {
             Self::unpark(host, fib);
             // A proc whose `src` was deleted while it slept does not wake (host corpus `lt_del_stops_procs`).
@@ -1251,6 +1264,12 @@ impl Vm {
                 if let Ok(Step::Done(v)) = self.stop_deleted_frames(host, fib) {
                     return Ok(Outcome::Done(v));
                 }
+            }
+        }
+        if let Some(v) = answer {
+            fib.waiting = None;
+            if let Some(top) = fib.stack.last_mut() {
+                *top = v;
             }
         }
         // The kept list describes the fiber that ran last: another one's entries are looked at again.
@@ -1282,6 +1301,8 @@ impl Vm {
         let mut cur_proc: Option<ProcId> = None;
         let mut cur_fast: Arc<[crate::fastcode::Fast]> = Arc::from(Vec::new());
         let mut recent: [(Option<ProcId>, Option<Arc<[crate::fastcode::Fast]>>); 4] = Default::default();
+        // The last frame segment's mode and depth (generated bodies installed: `AotState::transitions`).
+        let mut seg: Option<(bool, usize)> = None;
         'frame: loop {
             let Some(frame) = fib.frames.last() else {
                 return Ok(Outcome::Done(Value::Null));
@@ -1319,13 +1340,22 @@ impl Vm {
             // A generated body (`aot.rs`): it runs the frame until it calls, returns, traps, sleeps or spends the budget, then
             // the loop goes on as after an interpreted instruction. Off under `BVM_PROFILE` (the profile counts instructions).
             if !PROFILE {
-                if let Some(body) = host.aot_body(self, proc) {
+                let body = host.aot_body(self, proc);
+                if self.aot.counting {
+                    let depth = fib.frames.len();
+                    self.aot.note_transition(seg, (body.is_some(), depth));
+                    seg = Some((body.is_some(), depth));
+                }
+                if let Some(body) = body {
                     self.aot.entered += 1;
                     let mut at = Vm::frame(fib).pc;
                     match body(self, host, fib, code, &cur_fast, &mut at, &mut left) {
                         crate::fastcode::Flow::Out(Ok(Step::Next)) | crate::fastcode::Flow::Same | crate::fastcode::Flow::Back => continue 'frame,
                         crate::fastcode::Flow::Out(r) => {
-                            if let Some(out) = self.settle(host, fib, &image, proc, at, r)? {
+                            // The frame that raised it: a body runs its generated callees directly (`aot::call_direct`), so
+                            // that is the frame on top, not always `proc`.
+                            let raised = fib.frames.last().map_or(proc, |f| f.proc);
+                            if let Some(out) = self.settle(host, fib, &image, raised, at, r)? {
                                 return Ok(out);
                             }
                             continue 'frame;
@@ -1543,7 +1573,7 @@ impl Vm {
                             RetMode::Discard => {}
                             RetMode::PushValue(v) => fib.stack.push(v),
                         }
-                        let mut sleeper = Fiber { frames: tail, stack, spawned: Vec::new(), uid: fiber_uid(), parked: false };
+                        let mut sleeper = Fiber { frames: tail, stack, spawned: Vec::new(), uid: fiber_uid(), parked: false, waiting: fib.waiting.take() };
                         Self::park(host, &mut sleeper);
                         fib.spawned.push((d.max(0.0), sleeper));
                     }
@@ -1946,7 +1976,7 @@ impl Vm {
                 child_frame.iter = None;
                 child_frame.iter_saved.clear();
                 // The copy holds what the frame holds (spawn copies the locals): it waits parked, which counts its places.
-                let mut child = Fiber { frames: vec![child_frame], stack: Vec::new(), spawned: Vec::new(), uid: fiber_uid(), parked: false };
+                let mut child = Fiber { frames: vec![child_frame], stack: Vec::new(), spawned: Vec::new(), uid: fiber_uid(), parked: false, waiting: None };
                 Self::park(host, &mut child);
                 Self::frame(fib).pc = after;
                 fib.spawned.push((delay, child));

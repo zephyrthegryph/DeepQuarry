@@ -500,6 +500,17 @@ impl Host for World {
         if o.deleted || !matches!(o.kind, Kind::Real) {
             return Ok(());
         }
+        // `del(client)`: the connection closes; the next net poll runs the rest of the logout (`client::logout`).
+        if let Some(i) = self.clients.conns.iter().position(|c| c.obj == obj) {
+            if self.net.as_ref().is_some_and(|n| n.trace) {
+                eprintln!("[net] c{} del client: closing the connection", self.clients.conns[i].connection.0);
+            }
+            self.send_client(i, RuntimeServerCommand::Disconnect);
+            let connection = self.clients.conns[i].connection;
+            // The deleted client's vars read null from here on: its mob is kept for the logout.
+            let mob = crate::client::var(self, obj, b"mob");
+            self.clients.kicked.push((connection, mob));
+        }
         self.relocate(obj, None);
         self.walks.remove(&obj.0);
         self.contents_fresh.remove(&obj);
@@ -1152,11 +1163,12 @@ impl Host for World {
                 std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(&text_file_write(&[text, b"\n"].concat()))).map_err(|e| format!("{path}: {e}"))
             }
             Value::Obj(o) => {
-                // `<< sound(...)` is not text: the sound packets are not sent yet (no server command carries them; step 3 gap).
+                // `<< sound(...)` is not text: a sound command to the client (`World::sound_command`).
                 if let Value::Obj(v) = _value {
                     if self.types.by_path("/sound").is_some_and(|t| self.obj(*v).ty.is_some_and(|vt| self.types.is_a(vt, t))) {
-                        if self.client_conn_of(*o).is_some() {
-                            self.gap("note: sound to a client not sent (no sound packet yet)");
+                        if let Some(i) = self.client_conn_of(*o) {
+                            let command = self.sound_command(*v);
+                            self.send_client(i, command);
                         }
                         return Ok(());
                     }
@@ -1279,6 +1291,24 @@ impl Host for World {
         if name == b"New" && self.clients.by_obj(*c).is_some() {
             return Some(Ok(crate::client::default_client_new(vm, self, *c)));
         }
+        // The default `/client/Topic()` calls `hsrc.Topic(href, href_list)` (`client.rs` `topic`).
+        if name == b"Topic" && self.clients.by_obj(*c).is_some() {
+            let usr = crate::client::var(self, *c, b"mob");
+            return Some(crate::client::client_topic_default(vm, self, _args, usr).or_else(|e| {
+                self.gap(format!("note: default client/Topic failed ({e})"));
+                Ok(Value::Null)
+            }));
+        }
+        // The default `/client` mouse procs forward to the atom's own (`/client/Click()`'s `..()` in the game, `entry.dm`).
+        if matches!(name, b"Click" | b"DblClick" | b"MouseDown" | b"MouseUp" | b"MouseDrop" | b"MouseDrag" | b"MouseEntered" | b"MouseExited" | b"MouseMove" | b"MouseWheel")
+            && self.clients.by_obj(*c).is_some()
+        {
+            let usr = crate::client::var(self, *c, b"mob");
+            return Some(crate::client::client_mouse_default(vm, self, name, _args, usr).or_else(|e| {
+                self.gap(format!("note: default client/{} failed ({e})", String::from_utf8_lossy(name)));
+                Ok(Value::Null)
+            }));
+        }
         None
     }
 
@@ -1360,7 +1390,7 @@ impl Host for World {
                     Some(Value::Obj(l)) => Some(*l),
                     _ => None,
                 };
-                self.relocate(o, to);
+                self.move_default(o, to, args.get(1).and_then(Value::as_num))?;
                 self.gap("note: Move() relocates without running Enter/Entered/Exited/Cross hooks");
                 // A successful move answers the distance in pixels: 32 for a one-tile step on DreamDaemon 516 (world.icon_size 32;
                 // host corpus `step_rand_moves_once`, where `. = ..()` in an override reads it). step() and friends answer 1.
@@ -1492,6 +1522,20 @@ impl Host for World {
                 _ => false,
             },
             _ => false,
+        }
+    }
+
+    fn take_park(&mut self) -> Option<u64> {
+        self.clients.park.take()
+    }
+
+    /// A prompt's answer once its reply came (or its client left); a prompt no longer open answers null.
+    fn park_answer(&mut self, token: u64) -> Option<Value> {
+        let id = u32::try_from(token).ok()?;
+        match self.clients.prompts.get(&id) {
+            Some(p) if p.answer.is_none() => None,
+            Some(_) => self.clients.prompts.remove(&id).and_then(|p| p.answer),
+            None => Some(Value::Null),
         }
     }
 
@@ -1822,28 +1866,7 @@ impl Host for World {
                         })
                         .map_or(Value::Null, |i| Value::Obj(ObjId(i as u32))))
                 }
-                Some(Value::Str(s)) => {
-                    if let Some(o) = self.tags.get(&s[..]) {
-                        return Ok(Value::Obj(*o));
-                    }
-                    // `[0x2xxxxxx]` references from `ref()`.
-                    let t = String::from_utf8_lossy(s).into_owned();
-                    let hex = t.trim_start_matches('[').trim_end_matches(']').trim_start_matches("0x");
-                    match u32::from_str_radix(hex, 16) {
-                        Ok(n) if n >> 24 == 0x2 && self.objects.get((n & 0xff_ffff) as usize).is_some_and(|o| !o.freed) => {
-                            Ok(Value::Obj(ObjId(n & 0xff_ffff)))
-                        }
-                        Ok(n) if n >> 24 == 0x50 && self.lists.get(ListId(n & 0xff_ffff)).is_some() => Ok(Value::List(ListId(n & 0xff_ffff))),
-                        // A compiled (or loaded) resource's `ref()` (tag 0x0c) gives the resource back: get_icon_dmi_path() reads an
-                        // icon file's path as `"[locate(REF(icon))]"` (vending_product_forge_matches; host corpus `locate_ref_resource`).
-                        Ok(n) if n >> 24 == 0x0c => {
-                            let r = rustydream_image::ResId(n & 0xff_ffff);
-                            let known = r.index() < self.image.resources.len() || self.dyn_res_of(r).is_some();
-                            Ok(if known { Value::Res(r) } else { Value::Null })
-                        }
-                        _ => Ok(Value::Null),
-                    }
-                }
+                Some(Value::Str(s)) => Ok(self.locate_ref_text(&s.clone())),
                 Some(Value::Obj(o)) => Ok(Value::Obj(*o)),
                 _ => Ok(Value::Null),
             },
@@ -2018,8 +2041,46 @@ impl Host for World {
                 self.send_client(i, command);
                 Ok(Value::Null)
             }
+            // `receiver << browse_rsc(file, filename)`: the file goes into the client's cache under `filename` (default: the file's
+            // own name). The connection task registers it (an archive resource keeps its registration; another file is loaded
+            // and advertised late, `lib.rs` `BrowseResource`).
+            // `alert()` and `input()` to a client: the prompt goes out and the fiber parks until the reply (`client.rs`).
+            "Alert" => Ok(self.prompt_alert(args)),
+            "WinGet" => Ok(self.winget(args, false)),
+            "WinExists" => Ok(self.winget(args, true)),
+            "Input" => {
+                if self.net.as_ref().is_some_and(|n| n.trace) {
+                    eprintln!("[net] Input args {args:?} operands {_operands:?}");
+                }
+                let word = |k: usize| match _operands.get(k) {
+                    Some(Operand::Word(w)) => *w,
+                    _ => 0,
+                };
+                Ok(self.prompt_input(args, word(0), word(2) & 0x40 != 0))
+            }
+            "PromptCheck" => Ok(a0.cloned().unwrap_or(Value::Null)),
             "BrowseRsc" => {
-                self.gap("note: BrowseRsc not sent yet (late resource registration from the world: step 3 follow-up)");
+                let target = match a0 {
+                    Some(Value::Obj(o)) => self.client_conn_of(*o),
+                    _ => None,
+                };
+                let Some(i) = target else {
+                    self.gap("note: BrowseRsc dropped (no client plays the receiver)");
+                    return Ok(Value::Null);
+                };
+                let file = args.get(1).cloned().unwrap_or(Value::Null);
+                let Some(path) = self.path_of(&file).map(|p| String::from_utf8_lossy(&p).replace('\\', "/")) else {
+                    self.gap("note: BrowseRsc of a value that is not a file (dropped)");
+                    return Ok(Value::Null);
+                };
+                let filename = match args.get(2) {
+                    Some(Value::Str(t)) if !t.is_empty() => String::from_utf8_lossy(t).into_owned(),
+                    _ => path.rsplit('/').next().unwrap_or(&path).to_string(),
+                };
+                if self.net.as_ref().is_some_and(|n| n.trace) {
+                    eprintln!("[net] BrowseRsc {path} as {filename} to client {i}");
+                }
+                self.send_client(i, RuntimeServerCommand::BrowseResource { logical_path: path, filename });
                 Ok(Value::Null)
             }
             "Time2Text" | "Time2TextTZ" => {
@@ -2233,10 +2294,34 @@ impl World {
                     .map(|r| Value::bool(r.truthy()))
                     .map_err(|e| e.message),
                 None => {
-                    self.relocate(m, Some(to));
+                    self.move_default(m, Some(to), Some(dir as f32))?;
                     Ok(Value::Num(1.0))
                 }
             }
+    }
+
+    /// BYOND's default `Move(NewLoc, Dir)` as far as it is built: the mover faces the way it moves (`Dir` when given, else
+    /// the direction from its turf to the new one; the scene capture: a mob stepped east faces east, an npc stepped west
+    /// faces west, `net-threads.md`), then it is relocated (no Enter/Exit/Cross hooks yet).
+    pub(crate) fn move_default(&mut self, o: ObjId, to: Option<ObjId>, dir: Option<f32>) -> HostResult<()> {
+        let dir = match dir {
+            Some(d) if d != 0.0 => Some(d),
+            _ => match (self.coords(o), to.and_then(|t| self.coords(t))) {
+                (Some(a), Some(b)) => {
+                    let mut d = 0u8;
+                    d |= if b[1] > a[1] { 1 } else if b[1] < a[1] { 2 } else { 0 };
+                    d |= if b[0] > a[0] { 4 } else if b[0] < a[0] { 8 } else { 0 };
+                    (d != 0).then_some(f32::from(d))
+                }
+                _ => None,
+            },
+        };
+        if let Some(d) = dir {
+            let id = self.names.builtin.dir;
+            self.set_var(o, Name { id, text: b"dir" }, Value::Num(d))?;
+        }
+        self.relocate(o, to);
+        Ok(())
     }
 
     /// Start or stop a walk (`walk()`, `walk_to()`, ...): `step` is the builtin it repeats, `target` its object or direction,
@@ -2753,7 +2838,7 @@ use rustydream_server::runtime_listener::RuntimeServerCommand;
 
 impl World {
     /// A value as the text a client command carries: text as is, a number as DM prints it, null as nothing.
-    fn client_bytes(&mut self, v: Option<&Value>) -> Vec<u8> {
+    pub(crate) fn client_bytes(&mut self, v: Option<&Value>) -> Vec<u8> {
         match v {
             Some(Value::Str(s)) => s.to_vec(),
             Some(Value::Num(n)) => rustydream_bvm::format_number(*n).into_bytes(),
@@ -2768,4 +2853,94 @@ fn client_text(text: &[u8]) -> rustydream_server::runtime_listener::RuntimeServe
     let mut t = text.to_vec();
     t.push(b'\n');
     rustydream_server::runtime_listener::RuntimeServerCommand::Text { text: t }
+}
+
+impl World {
+    /// `locate(text)`: a tag, or the reference text `ref()` makes (`[0x2xxxxxx]` an object, `[0x50xxxxxx]` a list, `[0x0cxxxxxx]`
+    /// a resource); null otherwise. Also `/client/Topic`'s `hsrc` (the `src=` of a link).
+    pub(crate) fn locate_ref_text(&mut self, s: &[u8]) -> Value {
+        if let Some(o) = self.tags.get(s) {
+            return Value::Obj(*o);
+        }
+        let t = String::from_utf8_lossy(s).into_owned();
+        let hex = t.trim_start_matches('[').trim_end_matches(']').trim_start_matches("0x");
+        match u32::from_str_radix(hex, 16) {
+            Ok(n) if n >> 24 == 0x2 && self.objects.get((n & 0xff_ffff) as usize).is_some_and(|o| !o.freed) => {
+                Value::Obj(ObjId(n & 0xff_ffff))
+            }
+            Ok(n) if n >> 24 == 0x50 && self.lists.get(ListId(n & 0xff_ffff)).is_some() => Value::List(ListId(n & 0xff_ffff)),
+            // A compiled (or loaded) resource's `ref()` (tag 0x0c) gives the resource back: get_icon_dmi_path() reads an icon
+            // file's path as `"[locate(REF(icon))]"` (vending_product_forge_matches; host corpus `locate_ref_resource`).
+            Ok(n) if n >> 24 == 0x0c => {
+                let r = rustydream_image::ResId(n & 0xff_ffff);
+                let known = r.index() < self.image.resources.len() || self.dyn_res_of(r).is_some();
+                if known { Value::Res(r) } else { Value::Null }
+            }
+            _ => Value::Null,
+        }
+    }
+}
+
+impl World {
+    /// A `/sound` as the client's sound command (`0x006d`, `docs/ui-packets-516.1687.md`): `file` null stops the channel
+    /// (index 0xffff); `repeat` and `wait` are base flags 0x00010000 / 0x01000000; volume 0..100 is the byte `v * 255 / 100`;
+    /// pan, frequency, priority, status or environment set the 19-byte form (pan -100..100 is `128 + pan * 1.27`, environment
+    /// -1 is 0xff); `x`, `y`, `z` or a falloff other than 1 the 26-byte spatial form (the two are exclusive on the wire; the
+    /// spatial one wins). The channel byte holds 0..255 (DM allows 1024: higher channels are clamped, noted).
+    pub(crate) fn sound_command(&mut self, snd: ObjId) -> RuntimeServerCommand {
+        use rustydream_protocol::ui::{SoundCommand, SoundExtension, SoundSpatialExtension};
+        let n = |w: &mut World, name: &[u8], default: f32| match crate::client::var(w, snd, name) {
+            Value::Null => default,
+            v => v.as_num().unwrap_or(default),
+        };
+        let file = crate::client::var(self, snd, b"file");
+        let path = match file {
+            Value::Null => None,
+            ref f => self.path_of(f).map(|p| String::from_utf8_lossy(&p).replace('\\', "/")),
+        };
+        let mut flags = 0;
+        if n(self, b"repeat", 0.0) != 0.0 {
+            flags |= rustydream_protocol::ui::SOUND_FLAG_REPEAT;
+        }
+        if n(self, b"wait", 0.0) != 0.0 {
+            flags |= rustydream_protocol::ui::SOUND_FLAG_WAIT;
+        }
+        let channel = n(self, b"channel", 0.0);
+        if channel > 255.0 {
+            self.gap("note: sound channel above 255 clamped (the wire's channel is one byte)");
+        }
+        let volume = n(self, b"volume", 100.0).clamp(0.0, 100.0);
+        let (pan, frequency, priority, status, environment) =
+            (n(self, b"pan", 0.0), n(self, b"frequency", 0.0), n(self, b"priority", 0.0), n(self, b"status", 0.0), n(self, b"environment", -1.0));
+        let (x, y, z, falloff) = (n(self, b"x", 0.0), n(self, b"y", 0.0), n(self, b"z", 0.0), n(self, b"falloff", 1.0));
+        let spatial = x != 0.0 || y != 0.0 || z != 0.0 || falloff != 1.0;
+        let extended = pan != 0.0 || frequency != 0.0 || priority != 0.0 || status != 0.0 || environment != -1.0;
+        let command = SoundCommand {
+            resource_index: if path.is_none() { u16::MAX } else { 0 },
+            flags,
+            channel: channel.clamp(0.0, 255.0) as u8,
+            volume_wire: (volume * 255.0 / 100.0).round() as u8,
+            trailing: 0,
+            extension: (extended && !spatial).then(|| SoundExtension {
+                marker: 1,
+                pan_wire: (128.0 + pan.clamp(-100.0, 100.0) * 1.27).round().clamp(0.0, 255.0) as u8,
+                reserved: 0,
+                frequency_bits: frequency.to_bits(),
+                priority: priority.clamp(0.0, 255.0) as u8,
+                status: status.clamp(0.0, 255.0) as u8,
+                environment: if environment < 0.0 { 0xff } else { environment.min(254.0) as u8 },
+            }),
+            spatial_extension: spatial.then(|| SoundSpatialExtension {
+                marker: 2,
+                x_bits: x.to_bits(),
+                y_bits: y.to_bits(),
+                z_bits: z.to_bits(),
+                falloff_bits: falloff.to_bits(),
+            }),
+        };
+        if self.net.as_ref().is_some_and(|n| n.trace) {
+            eprintln!("[net] sound {path:?} {command:?}");
+        }
+        RuntimeServerCommand::Sound { file: path, command }
+    }
 }

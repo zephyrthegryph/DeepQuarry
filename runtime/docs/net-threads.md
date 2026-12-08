@@ -16,18 +16,18 @@ are marked **corrected**.
 | Login bootstrap, tile and area runs, appearance encoding | `server::send_login_bootstrap`, `encode_tile_appearances`, `encode_area_instances`, `encode_runtime_appearance*` | the login layout (`client.rs` `login_layout`) |
 | Verbs (`0x0011`), verb input (`0x0002`) | `protocol::input::VerbInvocation`, `server` `RegisterVerb`; engine `verb_argument_descriptor`, `convert_verb_argument` | the client's verb set; the verb call (`client.rs`) |
 | Movement keys | `protocol::input::MovementCommand`, `SessionAction::Movement` | `client/North()`... / `client/Move` / step (`client.rs`) |
-| Mouse (`0x0002` mouse forms) **corrected**: decoded, not missing | `protocol::input::MouseCommand` (every mouse proc and slot shape), `SessionAction::Mouse`; the listener only acknowledges it (research endpoint) | an event to the world thread and the call into the game's `/client` mouse procs (`code/engine/kernel/entry.dm`) |
+| Mouse (`0x0002` mouse forms) **corrected**: decoded, not missing | `protocol::input::MouseCommand` (every mouse proc and slot shape), `SessionAction::Mouse`; the listener only acknowledges it (research endpoint) | Done: an event to the world thread and the game's `/client` mouse procs (section 5); drag, drop, wheel unproven |
 | Keys | `protocol::input` physical key forms | routing to `/client` key verbs |
-| Topic link (`0x0081`) | `SessionAction::Topic`; engine `parse_href_list` | `/client/Topic`, BYOND's default `hsrc` dispatch |
+| Topic link (`0x0081`) | `SessionAction::Topic`; engine `parse_href_list` | Done: `/client/Topic`, BYOND's default `hsrc` dispatch (section 5) |
 | Output, browse, winset | `server` `TargetedOutput`, `Browse`, `Winset`, `Text` | host builtins route to the client queue (lane 1) |
-| `browse_rsc` | `server` `BrowseResource` and its late-resource table | the host builtin (`BrowseRsc`) to the command |
-| winget | `server` `InterfaceQuery` (`0x00a7` control query) and the `0x00a9` browser-control reply in the session | the call that waits for the reply (a parked fiber) |
-| Prompts, alerts | `server` `Prompt`/`Alert` commands, `PromptReply`/`AlertReply` events; engine `prompt_input_flags`, `convert_prompt_reply`; world `prompt`/`resolve_prompt` bookkeeping | parking the calling fiber until the reply (bvm hook) |
-| Sounds | `protocol::ui::SoundCommand` encoder, the channel tracker in `server` tests; world `SoundPlayback`/`SoundUpdate` model | a `/sound` to a client becomes a command (no `RuntimeServerCommand` carries a sound yet) |
+| `browse_rsc` | `server` `BrowseResource` and its late-resource table | Done: the host builtin (`BrowseRsc`) sends the command |
+| winget | `server` `0x00a9` (the old `InterfaceQuery` is the `winexists` form) and the session's `0x00a9` `ActiveControl` | Done: `RuntimeServerCommand::Winget`, the answer pairs with the oldest query and unparks the fiber (section 10) |
+| Prompts, alerts | `server` `Prompt`/`Alert` commands, `PromptReply`/`AlertReply` events; engine `prompt_input_flags`, `convert_prompt_reply`; world `prompt`/`resolve_prompt` bookkeeping | Done: the calling fiber parks until the reply (`Host::take_park`, section 6); `in list` and reference answers not yet |
+| Sounds | `protocol::ui::SoundCommand` encoder, the channel tracker in `server` tests; world `SoundPlayback`/`SoundUpdate` model | Done: `RuntimeServerCommand::Sound` from the `/sound` vars (section 7) |
 | Stat panel | `protocol::ui::StatPanelUpdate` (`0x006a` stat form), `SessionAction::StatPanelSelection` | running `Stat()` for each client and its rows |
-| Screen objects, client images **corrected**: in protocol | `protocol::world` `ScreenUpdate`, `ClientImageAdd`, `ClientVisualStateTracker`; world `add_screen`/`add_image` | watching `client.screen` / `client.images` |
-| Appearance table **corrected**: exists | world `AppearanceStore` (interning of the old world's `Appearance`); bworld interns `RuntimeAppearance` per login (`client::AppearanceIds`) | one world-level table (step: the map) |
-| The map after login (`0x0007`, `0x0008`, `0x00f1`, stat `0x006a`) | encoders and the receiver model: `LifecycleMixedPacket`, `MapWorldUpdate5161687`, `WorldStreamState` (decode/validate). **No live map diff exists anywhere**: the old endpoint sent a pinned transition batch (`send_pinned_live_transition_batch`) | the snapshot, the per-client diff and its worker pool (new) |
+| Screen objects, client images **corrected**: in protocol | `protocol::world` `ScreenUpdate`, `ClientImageAdd`, `ClientVisualStateTracker`; world `add_screen`/`add_image` | Done for `client.screen` (section 8); `client.images` not yet |
+| Appearance table **corrected**: exists | world `AppearanceStore` (interning of the old world's `Appearance`). Done: one world-level table, `server::mapfeed::AppearanceTable` (append-only, shared), interned by `bworld::mapnet`; the per-login `client::AppearanceIds` is gone | the interning (`mapnet.rs`) |
+| The map after login (`0x0007`, `0x0008`, `0x00f1`, `0x006a` cell) | encoders: `LifecycleMixedPacket`, `MapWorldUpdate5161687` (both corrected against DreamDaemon, section 4), `ViewportUpdate`. **No live map diff existed anywhere** (the old endpoint sent a pinned transition batch). Done: `server::mapfeed` (snapshot types, per-client slot, per-client diff on the connection task) | marks, rows, chunked snapshot, one frame per client (`mapnet.rs`) |
 
 ## 2. Threads: what is async and what is not
 
@@ -73,3 +73,225 @@ Under load the round trip is the 100-200 client threads of the test sharing the 
 side stays in microseconds. Flood (`flooding_client_does_not_delay_another`): one client writes 5000 verbs without waiting while
 another plays; the guard drops the flood above 240/s and the other client's 50 verbs come back in p50 0.10 / p95 0.26 / max
 0.36 ms.
+
+## 4. The map stream
+
+Code: `server/src/mapfeed.rs` (snapshot, per-client slot, diff, packet building with the protocol crate's types),
+`bworld/src/mapnet.rs` (marks, rows, snapshot, frames), `server/src/lib.rs` `encode_map_output` (framing, on the connection task).
+
+World thread, while a client is logged in: the write points mark what the map may show differently (`set_slot` of an appearance
+variable of an atom on the map, `relocate`, `replace_turf`; a grown grid rebuilds). When the thread goes idle
+(`Runner::idle_until`) it publishes: marked objects become rows (cell, dir, appearance id interned in the world table), only
+the 16x16 chunks they touched are rebuilt, and each client's one-frame slot (`MapFeed`) gets the snapshot and its view (eye,
+`client.view`). Within a tick a publish waits at least `MAP_PUBLISH_INTERVAL` (5 ms) after the last; a new tick publishes at
+once. Views are read again at each tick, at a login and when the client's mob or eye was marked.
+
+Connection task (tokio worker, one per client, in parallel): takes the newest frame, diffs it against what the client holds
+(`ClientMapState`: atoms by table slot and generation, appearances described, turf grid, eye) and writes `0x0026`
+descriptions, `0x00f1`, `0x0007`/`0x0008`, `0x006a`. Encoding never runs on the world thread.
+
+Slow clients: the slot holds one frame; a newer one replaces it (counted: `MapFeed::coalesced`), so a client that reads slowly
+gets the newest map, never a backlog. Commands (output, verbs) stay in the counted queue with its drop limit (section 2).
+
+Grammar (what DreamDaemon 516.1687 sends; sources: `captures/headless-net-scene-516.1687/scene{1,2}.headless.txt` from
+`fixtures/byond-516/net_scene{,2}_probe.dm` under DreamDaemon with the headless client; the receiver at `byondcore.dll` VA
+0x10048890, disassembled with llvm-objdump): see the `mapfeed.rs` module doc. Settled on the way: the login mob's flag 0x40 is
+"a client plays this mob" (npc 0x06, client mob 0x46); flag 0x200 is "does not face south"; the one-byte `0x006a` difference of
+lane 1 is the mob's cell index; the `0x0007` common block is 22 bytes and `0x0008` section 4 is one byte (the protocol crate had
+both wrong, corrected with its tests).
+
+Proof: `net_login.rs` `login_replay_matches_dreamdaemon` (all 28 login packets equal to the official login capture, appearance
+ids mapped, `0x0072`'s instance word allowed); `scene_map_matches_dreamdaemon` (every `0x0007`/`0x0008`/`0x00f1` of scene 1
+equal, appearance ids by first use; allowed: DreamDaemon left out one record-less eye-move `0x0008`, and sends the `0x006a`
+cell with its stat refresh, ours on each change); `scene2_map_matches_dreamdaemon` (scene 2 equal up to the overlay step:
+obj slot reuse, contents not on the map, turf rename and replace as `0x00f1`). Screen objects and sounds are built since
+(sections 7, 8); overlays/underlays in appearances and client images are not.
+
+Measured with the map on (same `synthetic_clients` run; every client's mob stands in the probe's 3x3 world, so every client
+sees every mob: each step reaches every client; `MapStats`):
+
+| clients | map world-thread time per 100 ms tick | publishes / frames fed in the run | coalesced frames | verb round trip p50 / p95 / max |
+| --- | --- | --- | --- | --- |
+| 1 | 0.58 ms (1 tick) | 21 / 4 | 0 | 0.1 / 0.4 / 2.1 ms |
+| 10 | 2.6 ms | 38 / 184 | 0 | 0.3 / 0.6 / 6.8 ms |
+| 50 | 8.8 ms | 140 / 5001 | 26 | 1.7 / 3.6 / 19.6 ms |
+| 100 | 7.7 ms | 439 / 36891 | 75 | 7.5 / 14.8 / 30.5 ms |
+
+Each client here sends 40 inputs a tick (30x a player), so a tick carries 4000 marked moves at 100 clients; the map cost is the
+rows of what moved plus one slot store per client per publish, not the bytes sent (the 100-client run fed 36891 frames,
+encoded on the workers). Without the publish interval the same run made 16 000 publishes and spent 1.7 s of world-thread time.
+
+Fixed on the way: the connection task's active loop `select!`ed a socket read against the world's commands; a lost race
+dropped the half-read frame and the stream fell out of step (a flooding client was closed the moment a map frame came). Reads
+now go through `ClientFrameReader` (`read_buf`, cancellation-safe). A connection the server closes on an error is printed
+(`[net] connection failed: ...`).
+
+## 5. Mouse and links
+
+Code: `server/src/mapfeed.rs` `ClientMapState::resolve_cid` (on the connection task), `server/src/lib.rs` `mouse_value`,
+`runtime_listener.rs` `RuntimeServerEvent::Mouse`, `bworld/src/client.rs` `mouse`, `client_mouse_default`, `topic`,
+`client_topic_default`; the defaults also answer a DM override's `..()` (`host.rs` `call_parent_vm`).
+
+A mouse command (`0x0002` mouse form) names its target with a client reference (a "Cid": kind byte, u32 payload); values of
+tag 0 are references in the same form (all zero is null). Probed on DreamDaemon 516.1687 with a synthetic client
+(`fixtures/byond-516/mouse_target_probe.dm`, one connection per reference, the clicked atom logs its `ref()`), and read in the
+client's `MouseParams::TurfCid` (`byondcore.dll` 0x1007cda0, llvm-objdump):
+
+| kind | payload | names |
+| --- | --- | --- |
+| 0 | any | nothing (no proc runs) |
+| 1 | `0x0008` table slot | an obj (DreamDaemon's slot is the obj's id: `[0x2000000+slot]`) |
+| 2 | `0x0007` table slot | a mob (`[0x3000000+slot]`) |
+| 3 | `x \| y << 16`, 0-based | the turf on the client's z |
+| 4 | area instance | the area |
+| 15 | `(z * maxy + y) * maxx + x` | the client's form for a turf on another z; DreamDaemon resolved none |
+
+Kinds 5-10 resolved nothing. The connection task maps a slot back to the world key with what it sent the client, so a
+reference to something the client never had is null.
+
+Procs: operation 3 Click, 4 DblClick, 5 MouseUp, 6 MouseDown (`mouse_receiver_probe.dm`: the first three values are
+`location, control, params`). Operation 8 is the pointer over an atom, and DreamDaemon keeps the hovered atom per client
+(probed 2026-12-07, several commands on one connection, `rd-headless-bootstrap --then-payload-hex`): over a new atom it calls
+MouseEntered with the values; over the same atom again MouseMove with the new values; over another atom MouseExited on the old
+one with the values its MouseEntered got, then MouseEntered on the new one; over nothing (kind 0) MouseExited only. Every value
+is passed through as an argument, whatever its count (a tag-3 reference arrived as null). Operation 9 ran nothing in any
+form. The game's `/client` proc runs when it overrides it (CHOMP: `entry.dm`), else BYOND's default, which calls the atom's
+proc with the client's arguments after the object; both run with `usr` the client's mob (`Vm::call_sync_as`).
+
+Links (`0x0081`): `/client/Topic(href, href_list, hsrc)` with `hsrc = locate(href_list["src"])` (a tag or a `ref()` text,
+`World::locate_ref_text`); BYOND's default calls `hsrc.Topic(href, href_list)`. Not done: a compile-time `tag` default is not
+in bworld's tag registry (only a runtime `tag =` write registers), so `src=<tag>` finds such an object only after DM sets the
+tag; the registry belongs to object creation (the interpreter lanes), so the test links by `ref()` text.
+
+Phase two tells the client which mouse events to send. DreamDaemon, one probe world per overridden proc (0x003b; base word
+0x8340 at offset 12):
+
+| proc | where | 0x003b |
+| --- | --- | --- |
+| Click | `/client` or an atom | byte 0 = 1, flag 0x0004 |
+| DblClick | `/client` or an atom | byte 1 = 1, flag 0x0008 |
+| MouseUp / MouseDown / MouseDrop / MouseDrag | `/client` or an atom | bytes 14..16: 0x0020 / 0x0040 / 0x0080 / 0x0100 |
+| MouseEntered or MouseExited | `/client` only | 0x0200 |
+| MouseMove / MouseWheel | `/client` only | 0x8000 and a u32 after the flags (1 / 2): the 45-byte form |
+
+An `/atom` MouseEntered, MouseExited, MouseMove or MouseWheel alone changes nothing. `World::phase_two_fields` computes the
+same from the program (`WorldPhaseTwo::mouse_procs`, `mouse_extension`). The game defines `/atom/MouseEntered` and
+`/atom/MouseWheel` but no `/client` hover proc, so its clients send no hover or wheel events (as with DreamDaemon).
+
+Proof: `net_login.rs` `mouse_commands_reach_the_game` (`fixtures/byond-516/mouse_route_probe.dm`): clicks on the client's
+mob, a turf, the area and two objs through kinds 1-4, a tag-0 value, `/client/Click`'s `..()` reaching the atom as the mob,
+kind 0 and an unknown slot running nothing, and a link reaching `obj.Topic` through the default `hsrc` dispatch;
+`protocol/tests/phase_two_mouse.rs` decodes and re-encodes DreamDaemon's 41- and 45-byte forms byte for byte.
+
+Not proven yet: MouseDrop, MouseDrag and MouseWheel. DreamDaemon ran none of them for operations 7, 9, 0x1c, 0x1d or 0x1e
+with values of text, numbers, tag-0 or tag-3 references (3 or 6 values), alone or after MouseDown and a hover on another atom
+followed by MouseUp there (that ran MouseDown, MouseEntered, MouseUp only). Settling it needs a capture of a real Dream
+Seeker's drag (not taken: this lane does not drive the mouse). Decision: operation 7 and 0x1e keep the stock producer's slots
+(`MouseSourceAndTargetSlots`, marked in `client.rs`) so a real client's drop or wheel has a route; 0x1c and 0x1d are not
+routed (a gap note). Probe: `fixtures/byond-516/mouse_target_probe.dm` and `mouse_hover_sequences.sh`.
+
+## 6. Prompts and alerts
+
+Code: `bvm/src/host.rs` `Host::take_park`/`park_answer`, `bvm/src/vm.rs` `Fiber::waiting` and the check at the head of
+`Vm::run`, `bvm/src/simple.rs` (after a host-class opcode); `bworld/src/client.rs` `prompt_alert`, `prompt_input`,
+`prompt_reply`, `prompts_closed`; `host.rs` builtins `Alert`, `Input`, `PromptCheck`.
+
+`alert()` and `input()` to a client send the prompt (`0x0092` / `0x0062`) and park the calling fiber: the instruction pushes a
+placeholder and the fiber sleeps, looking once a tick (`PARK_POLL_TICKS`) for its answer; the answer replaces the placeholder
+and the proc carries on. `set waitfor = FALSE` detaches as for `sleep` (the caller gets null at once). A reply from another
+connection, or for a prompt not open, is ignored; a client that leaves answers its open prompts with null. Alert answers are
+the button text (empty: null; no buttons named: one "Ok"). `input()` stack: [user, message, title, default], operand 0 the
+DM type mask, which is also the wire's `input_flags` (`client-packets-516.1687.md`: text 0x4, nullable text 0x84, nullable
+number 0x88); a number prompt's reply is a number, text otherwise; tag 0 all zero is null.
+
+Not done: `input() in list` (operand 2 bit 0x40; the wire sends input flags 0 and descriptor 0x4000 and the choices from an
+external list source no capture has mapped) answers null at once with a gap note; reference answers (`as mob`, `as obj`)
+are null (they need the connection's map references, as the mouse has). Procs with a prompt are not replaced by native
+bodies (`replace.rs` `sleeping_op` now lists `Alert`; the AOT may-sleep analysis already did).
+
+Proof: `net_login.rs` `prompts_park_until_the_reply` (`fixtures/byond-516/prompt_route_probe.dm`): an alert answered "No", a
+text input "Ada", a number input 10 (the proc logs 11), a nullable input cancelled (null), each logged after its reply in order,
+with input flags 0x4, 0x8, 0x84 on the wire; the `in list` input logs null.
+
+## 7. Sounds
+
+Code: `bworld/src/host.rs` `World::sound_command` (from `output()` when the value is a `/sound` and the receiver a client or a
+client's mob), `runtime_listener.rs` `RuntimeServerCommand::Sound`, `server/src/lib.rs` (the arm and
+`register_runtime_resource`, shared with `browse_rsc`).
+
+The world builds the `0x006d` command from the `/sound` vars (`docs/ui-packets-516.1687.md` has the captured layout); the
+connection task names the file by its registration index for that client (an archive resource keeps its registration, another
+file is registered late as `browse_rsc` does). A file the client cannot get drops the sound with a warning; the connection
+stays. Decisions: the 19-byte (pan, frequency, priority, status, environment) and 26-byte (x, y, z, falloff) forms are
+exclusive on the wire, and a sound with both is sent spatial; a channel above 255 is clamped (one byte on the wire; DM allows
+1024), noted.
+
+Proof: `net_login.rs` `sounds_reach_the_client` (`fixtures/byond-516/sound_route_probe.dm` with the one-sample WAV of the
+DreamDaemon captures): the repeating play on channel 7 at volume 42 is DreamDaemon's `00 00 00 00 01 00 07 6b 00` byte for
+byte (resource index 0 included), the stop is DreamDaemon's `ff ff 00 00 00 00 07 ff 00`, pan -50 gives pan byte 0x41, and a
+position gives the 26-byte form with 1, -2, 3, falloff 1. Not proven: what Dream Seeker plays (no audio capture here).
+
+## 8. Screen objects
+
+Code: `bworld/src/mapnet.rs` `map_screen` (read at each tick and at a login), `server/src/mapfeed.rs` (`MapFrame::screen`,
+`ClientMapState::update`, `pack_screen_records`), `server/src/lib.rs` (`RuntimeAppearance::screen_loc`, `encode_map_output`);
+`client.rs` `login` makes `client.screen` and `client.images` lists.
+
+Grammar (scene 2 of `captures/headless-net-scene-516.1687`, `client.screen += S`): the screen object is described (`0x0026`,
+`screen_loc` at core offset 33, flag 0x200 although it faces south), then `0x0076` adds it (record: operation 2, end offset,
+control word 2 big-endian, the obj table slot u32, the generation u16, the appearance u32), then `0x0008` creates it at
+position 0xffff, 0xffff, 0xffff with the usual link, direction, appearance and rectangle sections. (The earlier note read
+"screen index, atom reference": they are the slot and the generation of the `0x0008` creation.) Removal is `0x0076` operation
+1 (slot and the pinned trailer `00 01 00`) and the `0x0008` removal. Decision: a screen object's look is read each tick (its
+vars are not marked: it is not on the map); a HUD of many objects costs one appearance read per object per tick per client,
+to be marked like map atoms if it shows in the tick time.
+
+Proof: `scene2_map_matches_dreamdaemon` now runs past the screen step: our screen appearance equals DreamDaemon's byte for
+byte, and the add and creation have its shape (the slot and generation differ by one: DreamDaemon also numbers the obj in
+the mob's contents, which the stream does not send; and the overlay step before it is not built). `screen_objects_reach_the_client`
+(`fixtures/byond-516/screen_route_probe.dm`): two objects with `CENTER` and `1:5,2:-4` added in one `0x0076` and created at
+0xffff, one removed from the screen. Not done: client images (`0x0033`/`0x0034`: the object- and mob-located selectors carry
+no atom reference that the captures link to the image's `loc`), overlays.
+
+## 9. Logout, reconnect, bans
+
+Code: `bworld/src/client.rs` (`login`: `world/IsBanned`; `logout`), `bworld/src/host.rs` (`delete_object` of a connected
+client), `bworld/src/run.rs` (`poll_net` runs the kicked logouts first), `server/src/lib.rs` (`RuntimeServerCommand::Disconnect`:
+the connection task sends the clean disconnect frame and closes).
+
+- Login asks `world/IsBanned(key, address, computer_id, null)` before the client exists; a true answer refuses the login
+  (`LoginRefused`; the reason traced from the list's `message` or `reason`). DreamDaemon did not call `IsBanned` for the
+  loopback synthetic client (`login_route_sequence.sh`): which logins it skips (host, guest, loopback) is unverified. Decision:
+  call it for every login, since the game's bans live there.
+- `del(client)` (a kick): the connection is told to close, and at the next net poll the mob's `Logout()` runs and
+  `mob.client` is cleared; the client's `Del()` is not run again. The mob is read before the delete (a deleted object's vars
+  read null).
+- A connection that closes runs `client/Del()`, then the mob's `Logout()`, unless another live client has taken the mob
+  since (a reconnect).
+- Reconnect: the key's next login gets the same mob back (BYOND's default `client/New`).
+
+Proof: `net_login` `kick_logout_and_reconnect` (`fixtures/byond-516/login_route_probe.dm`): a banned key refused; KICK,
+LOGOUT, the reconnect's LOGIN with the same mob, the last LOGOUT, which is DreamDaemon's order on the same probe
+(`login_route_dd.dme`, `login_route_sequence.sh`: `LOGIN|BigBadE|[0x3000000]`, `KICK`, `LOGOUT|..|[0x3000000]`,
+`LOGIN|..|[0x3000000]`, `LOGOUT|..|[0x3000000]`).
+
+## 10. winget
+
+Code: `bworld/src/client.rs` (`World::winget`, `winget_reply`, `ClientConn::wingets`), `bworld/src/host.rs` (`WinGet`,
+`WinExists`), `server/src/lib.rs` (`RuntimeServerCommand::Winget`; the session's `0x00a9` answer becomes
+`RuntimeServerEvent::WingetReply` when a world is attached).
+
+Grammar, from a real Dream Seeker 516.1687 against DreamDaemon (`fixtures/byond-516/winget_capture.sh`: DreamDaemon on
+loopback 17993, `rd-proxy` on 17994, Dream Seeker started minimized and closed by the script; `rd-decrypt --full` on the capture it writes. The capture is not
+committed: it holds the real client's login):
+- `winget(p, control, params)`: server `0x00a9` `control NUL params NUL` and a zero u32 (a null control is empty).
+- `winexists(p, control)`: server `0x00a9` `control NUL` and `00 00 00 00 00 01`.
+- The answer: client `0x00a9` `text NUL` and a zero u32. No id: the answers come in the order asked. A missing control
+  answers the empty text; `winexists` answers the control's type (`MAIN`).
+
+The asking proc parks like a prompt (section 6); the answer is the text. A connection that closes answers null. An answer
+with no query pending is dropped (traced). The answer is not counted by the flood guard (dropping it would leave the proc
+parked forever), and the connection task keeps sending while a query is out.
+
+Proof: `net_login` `winget_parks_until_the_answer`: our five queries equal DreamDaemon's bytes, and the world logs what
+DreamDaemon logged with the real Dream Seeker (`640x440`, `pos=960%2c500;is-visible=true`, empty, `true`, `MAIN`).
