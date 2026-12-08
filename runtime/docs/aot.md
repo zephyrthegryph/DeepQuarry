@@ -263,6 +263,13 @@ each needs the corpora, the digest and the census again.
   quarter off the binary and most of the build time, and the proofs hold.
 - Not widening the set toward the 95 % share: the boot is not faster on.
 - Footprint is not what the pc samples point at any more (the top 40 is slower too), so no further code-size work.
-- Next: consume the type-inference table (`docs/type_inference.md`, `table.rs`) for number-only locals and arguments.
-  The proven runs drop their checks; that doc expects under 0.1 % of a boot.
-- Then try removing per-instruction work: the pc kept in a local, the reclaim check per block.
+- **Type-inference table** (`docs/type_inference.md`, `table.rs`): not consumed yet, decided after landing. Two reasons:
+  - A body is keyed by shape and installed on every proc of that shape, on whatever image the server runs. The table proves
+    kinds per proc of one image, so dropping a check needs the proof to travel with the body's key: a shape plus the proven
+    slots, matched at install against a table of the running image.
+  - Keeping the checks and using the table only to pick more number runs is worth, by that doc's estimate, under 0.1 % of a
+    boot. That is far below the 4-5 s spread of a paired boot, so it could not be landed as a verified gain.
+- **Removing per-instruction work** (the pc in a local, the reclaim check per block) is the lever the samples point at. The
+  helpers' own bookkeeping is about 1.8 s of the 2.9 s gap in the sampled pair, so even all of it would not flip the boot;
+  the rest is the call per instruction. Flipping it needs field reads and calls specialised in the body. That is a design
+  step (what the interpreter's state means between instructions), not a tuning pass, and it was not started.
