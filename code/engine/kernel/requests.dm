@@ -208,7 +208,8 @@ CAPABILITIES(/datum/system/requests)
 		if(own_table_of(R).entries?[name])
 			rel_set(R, name, value) // a declared relation field goes through the relation, or the target keeps no back-edge to the prompt
 		else
-			R.vars[name] = value // ALLOW(api): open_request() named arguments: typed request fields by name
+			if(!R.set_var_by_name(name, value))
+				declare_report("requests.dm: [R.type].[name] refused the engine's value: it does not fit the var's declared type")
 	// A question an op asks is about the op's holder unless its fields name another subject (the rechecks of ASK_ADJACENT and ASK_NEAR_SUBJECT read it).
 	if(isnull(R.subject) && istype(owner, /datum/pending_op) && istype(context, /datum/act/op))
 		var/datum/act/op/asking = context

@@ -723,7 +723,7 @@ GLOBAL_VAR(test_select_names)
 			break
 	if(!already)
 		LAZYADD(saved_vars, list(list(target, name, target.vars[name])))
-	target.vars[name] = value
+	target.set_var_by_name(name, value)
 	return value
 
 /// set_var() on GLOB: sets GLOB.<name> for the rest of this test.
@@ -945,7 +945,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 			if(hascall(D, setter))
 				call(D, setter)(row[name])
 			else
-				D.vars[name] = row[name]
+				D.set_var_by_name(name, row[name])
 
 /// A deferred cleanup that is a global proc taking no holder: defer_cleanup(null, GLOBAL_PROC_REF(x), args...).
 /datum/unit_test/proc/run_global_cleanup(proc_ref, ...)
@@ -969,7 +969,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 		var/list/entry = saved_vars[i]
 		var/datum/target = entry[1]
 		if(!QDELETED(target))
-			target.vars[entry[2]] = entry[3]
+			target.set_var_by_name(entry[2], entry[3])
 	for(var/entry_type in saved_configs)
 		var/list/box = saved_configs[entry_type]
 		global.config.Set(entry_type, box[1])

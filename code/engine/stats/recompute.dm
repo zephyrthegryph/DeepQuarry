@@ -117,7 +117,8 @@ PROC_SUMMARY(/proc/stat_value) // vars[] / call() dispatcher: the walk cannot en
 PROC_SUMMARY(/proc/stat_store) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/stat_store(datum/E, datum/stat_def/def, value, datum/stat_type_info/I)
 	if(I ? I.has_var[def.skey] : (def.name in E.vars))
-		E.vars[def.name] = value // ALLOW(api): the stat layer is the one writer of a stat's var
+		if(!E.set_var_by_name(def.name, value))
+			declare_report("recompute.dm: [E.type].[def.name] refused the engine's value: it does not fit the var's declared type")
 	else
 		var/datum/stat_record/rec = stat_record_of(E)
 		if(!rec.virtual)
@@ -408,7 +409,8 @@ PROC_SUMMARY(/proc/stat_recompute) // vars[] / call() dispatcher: the walk canno
 			stat_store(E, def, new_value, I || null)
 		return FALSE
 	if(has_var)
-		E.vars[def.name] = new_value // ALLOW(api): the stat layer is the one writer of a stat's var
+		if(!E.set_var_by_name(def.name, new_value))
+			declare_report("recompute.dm: [E.type].[def.name] refused the engine's value: it does not fit the var's declared type")
 	else
 		stat_store(E, def, new_value, I || null)
 	if(silent)

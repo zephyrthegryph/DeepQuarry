@@ -176,7 +176,8 @@
 	var/alist/L = source.vars[var_name]
 	if(isnull(L))
 		L = alist()
-		source.vars[var_name] = L // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+		if(!source.set_var_by_name(var_name, L))
+			declare_report("members.dm: [source.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 	else if(!istype(L, /alist))
 		OWN_REPORT("[source.type].[var_name]: holds a plain list; a keyed many is an alist (declare it `= alist()`)")
 		return null

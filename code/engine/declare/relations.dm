@@ -566,14 +566,15 @@ GLOBAL_LIST_EMPTY(list_state_cache) // type -> list(var -> /datum/list_state or 
 	var/list/L = E.vars[var_name]
 	if(isnull(L))
 		L = list()
-		E.vars[var_name] = L // ALLOW(api): this proc is the accessor for a LIST_STATE var: the one place allowed to write this var by name
+		if(!E.set_var_by_name(var_name, L))
+			declare_report("relations.dm: [E.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 	return L
 
 /// A write finished on a LIST_STATE var: a lazy list that emptied goes back to null (unless empty_differs), and the change publishes.
 /proc/list_state_written(datum/E, var_name, datum/list_state/S)
 	var/list/L = E.vars[var_name]
 	if(S.alloc == ALLOC_LAZY && !S.empty_differs && islist(L) && !length(L))
-		E.vars[var_name] = null // ALLOW(api): a lazy list that emptied is null again
+		E.set_var_by_name(var_name, null)
 	own_field_changed(E, var_name)
 	engine_key_changed(E, var_name)
 
@@ -627,6 +628,7 @@ GLOBAL_LIST_EMPTY(list_state_cache) // type -> list(var -> /datum/list_state or 
 	if(!islist(value) && !isnull(value))
 		declare_report("rel_set([E.type].[var_name]): a LIST_STATE var takes a list or null")
 		return null
-	E.vars[var_name] = value // ALLOW(api): rel_set is the one writer that replaces a LIST_STATE var by name
+	if(!E.set_var_by_name(var_name, value))
+		declare_report("relations.dm: [E.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 	list_state_written(E, var_name, S)
 	return value

@@ -598,7 +598,8 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 		DERIVED_EVAL_END
 		if(D.vars[V.name] == value)
 			continue
-		D.vars[V.name] = value // ALLOW(api): the derive() value store; the framework is the only writer of a derived var
+		if(!D.set_var_by_name(V.name, value))
+			declare_report("derived.dm: [D.type].[V.name] refused the engine's value: it does not fit the var's declared type")
 		. |= (T.by_var[V.name] || 0)
 		if(GLOB.derived_remote_vars[V.name])
 			derived_notify_remote(D, V.name)

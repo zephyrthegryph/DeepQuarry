@@ -120,7 +120,8 @@ GLOBAL_UNMANAGED(capability_infos_built)
 /proc/cap_build(datum/capability/def, datum/capability_info/info, list/ctor)
 	for(var/name in ctor)
 		if((name in def.vars) && !cap_reserved_var(name))
-			def.vars[name] = ctor[name] // ALLOW(api): a capability constructor sets its params, which are vars, by declared name
+			if(!def.set_var_by_name(name, ctor[name]))
+				declare_report("capability_def.dm: [def.type].[name] refused the engine's value: it does not fit the var's declared type")
 	def.ctor = length(ctor) ? ctor : null
 	if(info.key_param)
 		var/selector = cap_param(def, info.key_param)

@@ -207,7 +207,7 @@ CAPABILITIES(/datum/spell)
 		if("paralysis")
 			target.status_adjust(STAT_PARALYZED, amount)
 		else
-			target.vars[type] += amount //I bear no responsibility for the runtimes that'll happen if you try to adjust non-numeric or even non-existant vars
+			target.set_var_by_name(type, target.vars[type] + amount)
 	return
 
 ///////////////////////////

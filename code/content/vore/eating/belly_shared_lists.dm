@@ -176,14 +176,14 @@ GLOBAL_TABLE(belly_default_lists, GLOBAL_PROC_REF(build_belly_default_lists))
 	for(var/var_name in defaults)
 		var/list/current = vars[var_name]
 		if(isnull(current))
-			vars[var_name] = defaults[var_name] // ALLOW(api): interned shared lists swapped in by var name
+			set_var_by_name(var_name, defaults[var_name])
 			continue
 		if(!type_lists)
 			type_lists = list()
 			GLOB.belly_type_shared_lists[type] = type_lists
 		var/list/shared = type_lists[var_name]
 		if(shared)
-			vars[var_name] = shared // ALLOW(api): interned shared lists swapped in by var name
+			set_var_by_name(var_name, shared)
 		else
 			type_lists[var_name] = current
 
@@ -196,10 +196,10 @@ GLOBAL_TABLE(belly_default_lists, GLOBAL_PROC_REF(build_belly_default_lists))
 			continue
 		if(!islist(current))
 			if(isnull(current))
-				vars[var_name] = shared // ALLOW(api): interned shared lists swapped in by var name
+				set_var_by_name(var_name, shared)
 			continue
 		if(belly_lists_equal(current, shared))
-			vars[var_name] = shared // ALLOW(api): interned shared lists swapped in by var name
+			set_var_by_name(var_name, shared)
 
 /// TRUE if two lists hold the same entries (and values) in the same order, one level of nesting deep.
 /proc/belly_lists_equal(list/a, list/b)

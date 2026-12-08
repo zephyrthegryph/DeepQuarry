@@ -81,7 +81,8 @@ Pipelines + Other Objects -> Pipe network
 	if(!value || !value.own_holder_ref || (value.own_holder_ref == SLOT(holder) && value.own_slot == var_name) || !owner_of(value))
 		return proto_set(holder, var_name, value)
 	proto_set(holder, var_name, null)
-	holder.vars[var_name] = value // ALLOW(api): a PROTO gas port naming the network-owned mixture (ownership.md §3, gas mixtures); proto_teardown leaves it to the network
+	if(!holder.set_var_by_name(var_name, value))
+		declare_report("atmospherics.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 	return value
 
 /obj/machinery/atmospherics/proc/engineered_material()

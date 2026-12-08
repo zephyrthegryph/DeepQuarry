@@ -62,7 +62,7 @@ CAPABILITIES(/datum/ask_sequence)
 /// Stores an answer: in the declared var named `key`, else in `answers`.
 /datum/ask_sequence/proc/put(key, value)
 	if(sequence_var(key))
-		vars[key] = value // ALLOW(api): a sequence's typed state set by the key its step declared
+		set_var_by_name(key, value)
 		return
 	LAZYINITLIST(answers)
 	answers[key] = value
@@ -219,7 +219,7 @@ CAPABILITIES(/datum/ask_sequence)
 	for(var/key in params)
 		if(!(key in S.vars))
 			CRASH("ask_sequence: [S.type] has no var [key]")
-		S.vars[key] = params[key] // ALLOW(api): ask_sequence() named arguments set the sequence's own state
+		S.set_var_by_name(key, params[key])
 	rel_set(S, nameof(S.owner), owner)
 	S.steps = steps || S.initial_steps()
 	S.on_done = on_done
