@@ -1,6 +1,7 @@
 //! Network host for RustyDream worlds.
 
 pub mod client_lifecycle;
+pub mod mapfeed;
 pub mod resource_registry;
 pub mod runtime_listener;
 
@@ -209,6 +210,36 @@ pub struct RuntimeAppearance {
     /// to its key, `L`/`R` for "LEFT RED"/"RIGHT BLUE", `t` for "turf", `a` for "area", `c` for the "client" view center.
     /// `None` writes the kind's letter.
     pub text: Option<u8>,
+    /// The atom is a mob a client plays (flag 0x40: DreamDaemon's client mob carries 0x46, an npc 0x06; scene captures).
+    pub client: bool,
+    /// The verbs the appearance carries (proc indices): the client mob's (`official-516.1687-login.json`: one verb, 3).
+    pub verbs: Vec<u16>,
+    /// `screen_loc` of a screen object: the text at core offset 33 (`docs/map-appearance-516.1687.md`), carried byte for byte.
+    pub screen_loc: Option<String>,
+}
+
+impl RuntimeAppearance {
+    /// The appearance's flag word (core bytes 12..16): 0x04 for an atom, opacity 0x01, density 0x02, luminosity (up to 7)
+    /// in bits 3-5, 0x40 for a client's mob, 0x200 when it does not face south (every non-south atom of the scene captures
+    /// has it, every south-facing one not). The view center ("client") has none. It is also the first word of the
+    /// `0x0007` eye block when this is the eye's appearance.
+    pub fn flag_word(&self) -> u32 {
+        if self.kind == RuntimeAppearanceKind::ViewCenter {
+            return 0;
+        }
+        let mut flags = 0x0004_u32;
+        flags |= u32::from(self.opacity);
+        flags |= u32::from(self.density) << 1;
+        flags |= u32::from(self.luminosity.min(7)) << 3;
+        if self.client {
+            flags |= 0x40;
+        }
+        // A screen object has it too while facing south (scene 2's screen thing: 0x204).
+        if self.direction != 2 || self.screen_loc.is_some() {
+            flags |= 0x200;
+        }
+        flags
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -1560,7 +1591,7 @@ pub(crate) async fn handle_connection(
                         ServerDisconnectCode::InvalidInitialization,
                     )?;
                     write_all_bounded(&mut stream, &rejection).await?;
-                    stream.shutdown().await?;
+                    close_after_rejection(&mut stream).await?;
                     return Ok(());
                 }
                 Err(error) => return Err(error.into()),
@@ -1615,7 +1646,7 @@ pub(crate) async fn handle_connection(
                 bytes.len() == 41,
                 "RUSTYDREAM_PHASE_TWO_HEX must encode 41 bytes"
             );
-            bytes.try_into().expect("length checked")
+            bytes
         } else if let Some(world) = options.world_phase_two {
             world_phase_two_payload(
                 phase_two_resource_count,
@@ -1623,7 +1654,7 @@ pub(crate) async fn handle_connection(
                 runtime_resources.first_dmi_registration().is_some(),
             )
         } else {
-            phase_two_payload_for_resource_count(phase_two_resource_count)?
+            phase_two_payload_for_resource_count(phase_two_resource_count)?.to_vec()
         };
         let world_hub = std::env::var("RUSTYDREAM_WORLD_HUB").unwrap_or_default();
         let phase_three_payload = encode_server_phase_three_516_1687(
@@ -1742,6 +1773,8 @@ pub(crate) async fn handle_connection(
         // The world-login bootstrap: the world creates the client here and the bootstrap carries what its login did.
         let mut login_outbound = None;
         let mut login_mob_appearance = None;
+        let mut map_state = mapfeed::ClientMapState::default();
+        let mut login_outbound_map: Option<Arc<mapfeed::MapFeed>> = None;
         match world_registration.as_mut().filter(|_| options.world_login) {
             Some(registration) => {
                 registration.publish_login(phase_one_identity)?;
@@ -1754,7 +1787,7 @@ pub(crate) async fn handle_connection(
                             tracing::info!(%peer, "world refused the login");
                             let rejection = encode_clean_disconnect_frame(session_key)?;
                             write_all_bounded(&mut stream, &rejection).await?;
-                            stream.shutdown().await?;
+                            close_after_rejection(&mut stream).await?;
                             return Ok(());
                         }
                         Ok(Some(command)) => buffered.push(command),
@@ -1773,8 +1806,10 @@ pub(crate) async fn handle_connection(
                     &mut session,
                     &mut late_resources,
                     &mut next_runtime_appearance_id,
+                    &mut map_state,
                 )
                 .await?;
+                login_outbound_map = Some(Arc::clone(&receiver.map));
                 login_outbound = Some(receiver);
             }
             None => {
@@ -1897,15 +1932,34 @@ pub(crate) async fn handle_connection(
         };
         let mut resource_serve = ResourceServeState::new(registration.unwrap_or(0));
         let mut awaiting_browser_control = false;
+        // The map stream (world-login connections): the newest frame is diffed and sent here, on this task.
+        let map_feed = login_outbound_map.clone();
+        let mut reader = ClientFrameReader::default();
 
         loop {
             let frame = if awaiting_browser_control {
-                match read_client_interactive_frame(&mut stream).await {
+                match reader.next(&mut stream).await {
                     Ok(frame) => frame,
                     Err(_) => break,
                 }
             } else if let Some(receiver) = runtime_outbound.as_mut() {
                 tokio::select! {
+                    frame = async { map_feed.as_ref().expect("guarded").next().await }, if map_feed.is_some() => {
+                        let update = map_state.update(&frame, false);
+                        if !update.is_empty() {
+                            let mut output = Vec::new();
+                            encode_map_output(
+                                &mut output,
+                                &mut outbound,
+                                update,
+                                &runtime_resources,
+                                built_in_resources.len(),
+                                session_key,
+                            )?;
+                            write_all_bounded(&mut stream, &output).await?;
+                        }
+                        continue;
+                    }
                     command = receiver.recv() => {
                         match command {
                             Some(command) => {
@@ -1928,7 +1982,7 @@ pub(crate) async fn handle_connection(
                             }
                         }
                     }
-                    frame = read_client_interactive_frame(&mut stream) => {
+                    frame = reader.next(&mut stream) => {
                         match frame {
                             Ok(frame) => frame,
                             Err(_) => break,
@@ -1936,7 +1990,7 @@ pub(crate) async fn handle_connection(
                     }
                 }
             } else {
-                match read_client_interactive_frame(&mut stream).await {
+                match reader.next(&mut stream).await {
                     Ok(frame) => frame,
                     Err(_) => break,
                 }
@@ -1950,7 +2004,7 @@ pub(crate) async fn handle_connection(
                             ServerDisconnectCode::InvalidChecksum,
                         )?;
                         write_all_bounded(&mut stream, &rejection).await?;
-                        stream.shutdown().await?;
+                        close_after_rejection(&mut stream).await?;
                         return Ok(());
                     }
                     Err(error) => return Err(error.into()),
@@ -2072,7 +2126,7 @@ pub(crate) async fn handle_connection(
                     tracing::info!(%peer, sequence, registration, resource_id, "client completed resource transfer");
                 }
                 Ok(SessionAction::Topic { topic }) => {
-                    if let Some(registration) = world_registration.as_ref() {
+                    if let Some(registration) = world_registration.as_mut() {
                         registration.publish_topic(topic.clone())?;
                     } else {
                         let reply = ServerPacket::TargetedOutput(TargetedOutput {
@@ -2090,7 +2144,7 @@ pub(crate) async fn handle_connection(
                     tracing::info!(%peer, sequence, topic = %String::from_utf8_lossy(&topic), "dispatched browser Topic");
                 }
                 Ok(SessionAction::Movement { direction }) => {
-                    if let Some(registration) = world_registration.as_ref() {
+                    if let Some(registration) = world_registration.as_mut() {
                         registration.publish_movement(direction.raw())?;
                     } else {
                         send_pinned_live_transition_batch(&mut stream, session_key, &mut outbound)
@@ -2109,7 +2163,7 @@ pub(crate) async fn handle_connection(
                     verb_index,
                     arguments,
                 }) => {
-                    if let Some(registration) = world_registration.as_ref() {
+                    if let Some(registration) = world_registration.as_mut() {
                         registration.publish_invoke_verb(verb_index, arguments)?;
                     } else {
                         let acknowledgement = format!("verb:{verb_index}:{}", arguments.len());
@@ -2123,19 +2177,30 @@ pub(crate) async fn handle_connection(
                     }
                 }
                 Ok(SessionAction::Mouse {
-                    operation, values, ..
+                    operation,
+                    target_reference_kind,
+                    target_reference_payload,
+                    values,
+                    ..
                 }) => {
-                    let acknowledgement = format!("mouse:{operation:?}:{}", values.len());
-                    send_action_acknowledgement(
-                        &mut stream,
-                        session_key,
-                        &mut outbound,
-                        acknowledgement.as_bytes(),
-                    )
-                    .await?;
+                    if let Some(registration) = world_registration.as_mut() {
+                        // References resolve here, against what this connection sent the client (`ClientMapState`).
+                        let target = map_state.resolve_cid(target_reference_kind, target_reference_payload);
+                        let values = values.into_iter().map(|v| mouse_value(&map_state, v)).collect();
+                        registration.publish_mouse(u16::from(operation), target, values)?;
+                    } else {
+                        let acknowledgement = format!("mouse:{operation:?}:{}", values.len());
+                        send_action_acknowledgement(
+                            &mut stream,
+                            session_key,
+                            &mut outbound,
+                            acknowledgement.as_bytes(),
+                        )
+                        .await?;
+                    }
                 }
                 Ok(SessionAction::PromptReply { prompt_id, value }) => {
-                    if let Some(registration) = world_registration.as_ref() {
+                    if let Some(registration) = world_registration.as_mut() {
                         registration.publish_prompt_reply(prompt_id, value)?;
                     } else {
                         let acknowledgement = format!("prompt:{prompt_id}");
@@ -2149,7 +2214,7 @@ pub(crate) async fn handle_connection(
                     }
                 }
                 Ok(SessionAction::AlertReply { prompt_id, button }) => {
-                    if let Some(registration) = world_registration.as_ref() {
+                    if let Some(registration) = world_registration.as_mut() {
                         registration.publish_alert_reply(prompt_id, button)?;
                     } else {
                         let acknowledgement = format!("alert:{prompt_id}");
@@ -2195,7 +2260,7 @@ pub(crate) async fn handle_connection(
                         FailureDisposition::Disconnect(code) => {
                             let rejection = encode_disconnect_frame(session_key, code)?;
                             write_all_bounded(&mut stream, &rejection).await?;
-                            stream.shutdown().await?;
+                            close_after_rejection(&mut stream).await?;
                         }
                         FailureDisposition::HandshakeRejection(_)
                         | FailureDisposition::DropAndContinue => {
@@ -2298,7 +2363,7 @@ fn world_phase_two_payload(
     resource_count: usize,
     world: runtime_listener::WorldPhaseTwo,
     icon_resource_present: bool,
-) -> [u8; 41] {
+) -> Vec<u8> {
     let mut phase = rustydream_protocol::initialization::decode_server_phase_two_516_1687(&hex_literal::hex!(
         "00000100000100000000000040a100000402ea01000000436f6d6d616e647300ff9706000004020000"
     ))
@@ -2319,8 +2384,15 @@ fn world_phase_two_payload(
     if world.authentication_disabled {
         flags |= ServerPhaseTwo5161687::FEATURE_AUTHENTICATION_DISABLED;
     }
+    // Byte 1 and feature bit 0x0008: a `DblClick()` override (one probe world per mouse proc, `docs/net-threads.md` "Mouse").
+    phase.raw_payload[1] = u8::from(world.custom_dblclick);
+    if world.custom_dblclick {
+        flags |= ServerPhaseTwo5161687::FEATURE_CUSTOM_DBLCLICK_PROC;
+    }
     phase.feature_flags = flags;
-    rustydream_protocol::initialization::encode_server_phase_two_516_1687(phase)
+    phase.set_mouse_procs(world.mouse_procs & !ServerPhaseTwo5161687::MOUSE_EXTENSION);
+    let extension = (world.mouse_extension != 0).then_some(world.mouse_extension);
+    rustydream_protocol::initialization::encode_server_phase_two_with_extension_516_1687(phase, extension)
 }
 
 // The encrypted server frame stores `payload length + 1` in a u16. Each cache
@@ -2334,6 +2406,83 @@ fn cache_advertisement_chunks(
     advertisements
         .chunks(CACHE_ADVERTISEMENT_ENTRIES_PER_FRAME)
         .chain(advertisements.is_empty().then_some(advertisements))
+}
+
+/// The registration index of the resource at `logical_path` for this client: an advertised archive resource keeps its
+/// registration, a file registered late before keeps its own, another file is loaded and advertised now (the frames returned
+/// carry the advertisement). `browse_rsc` and sounds use it.
+#[allow(clippy::too_many_arguments)]
+fn register_runtime_resource(
+    logical_path: &str,
+    filename: &str,
+    key: u32,
+    outbound: &mut OutboundServerBuilder,
+    runtime_resources: &RuntimeResourceCatalog,
+    built_in_resources: &[RegisteredResource<'_>],
+    session: &mut ConnectionState,
+    late_resources: &mut Vec<LoadedRuntimeResource>,
+) -> Result<(Vec<u8>, u32)> {
+    let logical_path = logical_path.to_string();
+    let filename = filename.to_string();
+        let catalog_registration = runtime_resources.registration_for(&logical_path);
+        let mut newly_registered_id = None;
+        let registration = if let Some(position) = late_resources
+            .iter()
+            .position(|resource| resource.logical_path == logical_path)
+        {
+            u32::try_from(built_in_resources.len() + runtime_resources.len() + position)?
+        } else if let Some(registration) = catalog_registration {
+            // Archive-backed browse_rsc values already have an advertised
+            // resource ID and registration. Reuse it: load_path() also
+            // succeeds for these paths, and treating that as a late file
+            // creates a second ID for the same filename. Dream Seeker can
+            // then resolve a browser asset through the conflicting entry.
+            registration
+                .checked_add(u32::try_from(built_in_resources.len())?)
+                .context("browse_rsc registration overflow")?
+        } else if let Ok((mut id, normalized, bytes)) =
+            runtime_resources.load_path(&logical_path)
+        {
+            while built_in_resources
+                .iter()
+                .any(|resource| resource.id() == id)
+                || runtime_resources.contains_id(id)
+                || late_resources.iter().any(|resource| resource.id == id)
+            {
+                id = id.wrapping_add(1);
+            }
+            let registration = u32::try_from(
+                built_in_resources.len() + runtime_resources.len() + late_resources.len(),
+            )?;
+            anyhow::ensure!(
+                session.extend_resource_registrations(1),
+                "resource registration count overflow"
+            );
+            late_resources.push(LoadedRuntimeResource {
+                id,
+                logical_path: normalized,
+                filename: filename.clone(),
+                bytes,
+            });
+            newly_registered_id = Some(id);
+            registration
+        } else {
+            // Re-run for its detailed path/containment error.
+            runtime_resources.load_path(&logical_path)?;
+            unreachable!("failed load_path returned success on retry")
+        };
+        let mut frames = Vec::new();
+        if let Some(resource_id) = newly_registered_id {
+            frames.extend_from_slice(&encode_typed_server_frame(
+                outbound,
+                &ServerPacket::CacheList(vec![ResourceCacheAdvertisement {
+                    resource_id,
+                    resource_type: 0,
+                }]),
+                key,
+            )?);
+        }
+        Ok((frames, registration))
 }
 
 async fn send_runtime_server_command(
@@ -2546,64 +2695,16 @@ async fn send_runtime_server_command(
             filename,
         } => {
             tracing::info!(%logical_path, %filename, "sending DM browse_rsc registration");
-            let catalog_registration = runtime_resources.registration_for(&logical_path);
-            let mut newly_registered_id = None;
-            let registration = if let Some(position) = late_resources
-                .iter()
-                .position(|resource| resource.logical_path == logical_path)
-            {
-                u32::try_from(built_in_resources.len() + runtime_resources.len() + position)?
-            } else if let Some(registration) = catalog_registration {
-                // Archive-backed browse_rsc values already have an advertised
-                // resource ID and registration. Reuse it: load_path() also
-                // succeeds for these paths, and treating that as a late file
-                // creates a second ID for the same filename. Dream Seeker can
-                // then resolve a browser asset through the conflicting entry.
-                registration
-                    .checked_add(u32::try_from(built_in_resources.len())?)
-                    .context("browse_rsc registration overflow")?
-            } else if let Ok((mut id, normalized, bytes)) =
-                runtime_resources.load_path(&logical_path)
-            {
-                while built_in_resources
-                    .iter()
-                    .any(|resource| resource.id() == id)
-                    || runtime_resources.contains_id(id)
-                    || late_resources.iter().any(|resource| resource.id == id)
-                {
-                    id = id.wrapping_add(1);
-                }
-                let registration = u32::try_from(
-                    built_in_resources.len() + runtime_resources.len() + late_resources.len(),
-                )?;
-                anyhow::ensure!(
-                    session.extend_resource_registrations(1),
-                    "resource registration count overflow"
-                );
-                late_resources.push(LoadedRuntimeResource {
-                    id,
-                    logical_path: normalized,
-                    filename: filename.clone(),
-                    bytes,
-                });
-                newly_registered_id = Some(id);
-                registration
-            } else {
-                // Re-run for its detailed path/containment error.
-                runtime_resources.load_path(&logical_path)?;
-                unreachable!("failed load_path returned success on retry")
-            };
-            let mut frames = Vec::new();
-            if let Some(resource_id) = newly_registered_id {
-                frames.extend_from_slice(&encode_typed_server_frame(
-                    outbound,
-                    &ServerPacket::CacheList(vec![ResourceCacheAdvertisement {
-                        resource_id,
-                        resource_type: 0,
-                    }]),
-                    key,
-                )?);
-            }
+            let (mut frames, registration) = register_runtime_resource(
+                &logical_path,
+                &filename,
+                key,
+                outbound,
+                runtime_resources,
+                built_in_resources,
+                session,
+                late_resources,
+            )?;
             frames.extend_from_slice(&encode_typed_server_frame(
                 outbound,
                 &ServerPacket::ResourceName(ResourceName {
@@ -2612,6 +2713,35 @@ async fn send_runtime_server_command(
                 }),
                 key,
             )?);
+            frames
+        }
+        RuntimeServerCommand::Sound { file, mut command } => {
+            let mut frames = Vec::new();
+            if let Some(path) = file {
+                // The sound's file is a resource the client has, or one registered now (as `browse_rsc` registers it); the
+                // command names it by its registration index.
+                let filename = path.rsplit('/').next().unwrap_or(&path).to_string();
+                // A sound whose file cannot be served is dropped (logged), not a reason to close the connection.
+                let registered = register_runtime_resource(
+                    &path,
+                    &filename,
+                    key,
+                    outbound,
+                    runtime_resources,
+                    built_in_resources,
+                    session,
+                    late_resources,
+                );
+                let index = registered.as_ref().ok().and_then(|(_, r)| u16::try_from(*r).ok()).filter(|r| *r != u16::MAX);
+                let (Ok((registered, _)), Some(index)) = (registered, index) else {
+                    tracing::warn!(%path, "sound dropped: its file is not a resource this client can get");
+                    return Ok(false);
+                };
+                frames = registered;
+                command.resource_index = index;
+            }
+            tracing::info!(resource = command.resource_index, channel = command.channel, volume = command.volume_wire, "sending DM sound");
+            frames.extend_from_slice(&encode_typed_server_frame(outbound, &ServerPacket::Sound(command), key)?);
             frames
         }
         RuntimeServerCommand::Prompt {
@@ -2878,7 +3008,7 @@ async fn apply_failure_disposition(
         FailureDisposition::Disconnect(code) => {
             let rejection = encode_disconnect_frame(key, code)?;
             write_all_bounded(stream, &rejection).await?;
-            stream.shutdown().await?;
+            close_after_rejection(stream).await?;
         }
         FailureDisposition::HandshakeRejection(_) | FailureDisposition::DropAndContinue => {
             unreachable!("encrypted session errors cannot use this disposition")
@@ -2886,6 +3016,44 @@ async fn apply_failure_disposition(
     }
     Ok(())
 }
+
+/// One mouse value as the world takes it: tag 0 carries a client reference (kind byte, u32 payload; all zero is null),
+/// resolved like the command's header target.
+fn mouse_value(map: &mapfeed::ClientMapState, value: rustydream_protocol::typed_value::OwnedClientTypedValue) -> runtime_listener::MouseValue {
+    use rustydream_protocol::typed_value::OwnedClientTypedValue;
+    use runtime_listener::MouseValue;
+    match value {
+        OwnedClientTypedValue::TaggedZero { discriminator: 0, .. } => MouseValue::Null,
+        OwnedClientTypedValue::TaggedZero { discriminator, scalar_bits } => {
+            MouseValue::Target(map.resolve_cid(discriminator, scalar_bits))
+        }
+        OwnedClientTypedValue::NumberBits(bits) => MouseValue::Num(f32::from_bits(bits)),
+        OwnedClientTypedValue::Text(t) | OwnedClientTypedValue::TaggedFour(t) => MouseValue::Text(t),
+        OwnedClientTypedValue::TaggedThree { trailing, .. } => MouseValue::Text(trailing),
+    }
+}
+
+/// Close a connection after sending it a disconnect frame. Shut down our side, then read and discard what the client still
+/// sends until it closes (bounded): dropping a socket with unread received bytes makes Windows reset the connection, and the
+/// reset discards the disconnect frame the client had not read yet (the client saw `os error 10053` instead of `0x0000`;
+/// `rustydream_two_client_e2e` `deterministic_client_selector_mutations_follow_failure_policy` failed about half its runs).
+async fn close_after_rejection(stream: &mut TcpStream) -> Result<()> {
+    stream.shutdown().await?;
+    let mut sink = [0_u8; 4096];
+    let _ = tokio::time::timeout(REJECTION_DRAIN_TIMEOUT, async {
+        loop {
+            match stream.read(&mut sink).await {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {}
+            }
+        }
+    })
+    .await;
+    Ok(())
+}
+
+/// How long [`close_after_rejection`] waits for a rejected client to close.
+const REJECTION_DRAIN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 
 fn encode_clean_disconnect_frame(key: u32) -> Result<Vec<u8>> {
     encode_disconnect_frame(key, ServerDisconnectCode::Clean)
@@ -3094,6 +3262,39 @@ async fn read_client_interactive_frame(stream: &mut TcpStream) -> Result<Vec<u8>
     frame.resize(6 + declared, 0);
     read_exact_bounded(stream, &mut frame[6..]).await?;
     Ok(frame)
+}
+
+/// Client frames of an active connection, cancellation-safe: the active loop `select!`s the read against the world's
+/// commands and map frames, and a branch that loses drops the read future. `read_buf` keeps what it read in `buf`, so a
+/// frame cut in two by a lost race is finished by the next call (with [`read_client_interactive_frame`] the bytes already
+/// read were lost and the stream fell out of step: the server closed a flooding client the moment a map frame arrived).
+#[derive(Default)]
+struct ClientFrameReader {
+    buf: Vec<u8>,
+}
+
+impl ClientFrameReader {
+    async fn next(&mut self, stream: &mut TcpStream) -> Result<Vec<u8>> {
+        loop {
+            if self.buf.len() >= 6 {
+                let declared = u16::from_be_bytes([self.buf[4], self.buf[5]]) as usize;
+                anyhow::ensure!(declared <= DEFAULT_MAX_FRAME_LEN, "client frame too large");
+                if self.buf.len() >= 6 + declared {
+                    let rest = self.buf.split_off(6 + declared);
+                    return Ok(std::mem::replace(&mut self.buf, rest));
+                }
+            }
+            // An active connection may stay idle; once a frame has begun, the peer must finish it within the deadline.
+            let read = if self.buf.is_empty() {
+                stream.read_buf(&mut self.buf).await?
+            } else {
+                tokio::time::timeout(CONNECTION_PROGRESS_TIMEOUT, stream.read_buf(&mut self.buf))
+                    .await
+                    .context("connection made no framing progress before the operational deadline")??
+            };
+            anyhow::ensure!(read != 0, "connection closed");
+        }
+    }
 }
 
 /// Pinned 516.1687 probe-world fixture. Every entry passes through its
@@ -3331,18 +3532,17 @@ fn encode_runtime_appearance_with_base(
         RuntimeAppearanceKind::ViewCenter => b'c',
     });
     core[11] = appearance.direction as u8;
-    // Atom appearances carry 0x04; the "client" view center carries none (login capture).
-    let mut raw_flags = if appearance.kind == RuntimeAppearanceKind::ViewCenter { 0 } else { 0x0004_u32 };
-    raw_flags |= u32::from(appearance.opacity);
-    raw_flags |= u32::from(appearance.density) << 1;
-    raw_flags |= u32::from(appearance.luminosity.min(7)) << 3;
-    core[12..16].copy_from_slice(&raw_flags.to_le_bytes());
+    core[12..16].copy_from_slice(&appearance.flag_word().to_le_bytes());
     let layer = f64::from_bits(appearance.layer_bits);
     anyhow::ensure!(
         layer.is_finite() && layer >= f32::MIN as f64 && layer <= f32::MAX as f64,
         "appearance layer is outside f32 wire range"
     );
     core[29..33].copy_from_slice(&(layer as f32).to_le_bytes());
+    if let Some(loc) = appearance.screen_loc.as_deref().filter(|l| !l.is_empty()) {
+        anyhow::ensure!(!loc.as_bytes().contains(&0), "screen_loc holds a NUL");
+        core.splice(33..33, loc.bytes());
+    }
 
     let mut mask = 0_u32;
     let mut owned = Vec::<(u32, Vec<u8>)>::new();
@@ -3417,6 +3617,19 @@ fn encode_runtime_appearance_with_base(
         AppearanceOptionalMask::from_raw(mask),
         &fields,
     )?);
+    if !appearance.verbs.is_empty() {
+        let marker = [1, 0xff, 0xff, 0, 0];
+        let count_offset = core
+            .windows(marker.len())
+            .position(|window| window == marker)
+            .map(|offset| offset + marker.len())
+            .context("runtime appearance has no verb membership section")?;
+        anyhow::ensure!(core[count_offset..].len() >= 2, "truncated verb membership section");
+        core[count_offset..count_offset + 2]
+            .copy_from_slice(&u16::try_from(appearance.verbs.len())?.to_le_bytes());
+        let encoded_indices = appearance.verbs.iter().flat_map(|index| index.to_le_bytes()).collect::<Vec<_>>();
+        core.splice(count_offset + 2..count_offset + 2, encoded_indices);
+    }
     Ok((core, icon_resource_index))
 }
 
@@ -3428,26 +3641,9 @@ fn encode_runtime_appearance_with_verbs(
     resource_registration_base: usize,
     verb_indices: &[u16],
 ) -> Result<(Vec<u8>, u32)> {
-    let (mut core, icon_resource_index) =
-        encode_runtime_appearance_with_base(appearance, resources, resource_registration_base)?;
-    let marker = [1, 0xff, 0xff, 0, 0];
-    let count_offset = core
-        .windows(marker.len())
-        .position(|window| window == marker)
-        .map(|offset| offset + marker.len())
-        .context("runtime appearance has no verb membership section")?;
-    anyhow::ensure!(
-        core[count_offset..].len() >= 2,
-        "truncated verb membership section"
-    );
-    core[count_offset..count_offset + 2]
-        .copy_from_slice(&u16::try_from(verb_indices.len())?.to_le_bytes());
-    let encoded_indices = verb_indices
-        .iter()
-        .flat_map(|index| index.to_le_bytes())
-        .collect::<Vec<_>>();
-    core.splice(count_offset + 2..count_offset + 2, encoded_indices);
-    Ok((core, icon_resource_index))
+    let mut appearance = appearance.clone();
+    appearance.verbs = verb_indices.to_vec();
+    encode_runtime_appearance_with_base(&appearance, resources, resource_registration_base)
 }
 
 /// The view record (`0x003e`) for a layout with `overscan` tiles on every side. DreamDaemon sends it twice at login: with
@@ -3493,6 +3689,7 @@ async fn send_login_bootstrap(
     session: &mut ConnectionState,
     late_resources: &mut Vec<LoadedRuntimeResource>,
     next_runtime_appearance_id: &mut u32,
+    map_state: &mut mapfeed::ClientMapState,
 ) -> Result<()> {
     let world_layout = &*login.layout;
     world_layout.validate()?;
@@ -3590,7 +3787,8 @@ async fn send_login_bootstrap(
         Ok(())
     };
     if let Some(mob) = &login.mob {
-        appearance(&mut output, outbound, &mob.appearance, Some(&mob.verb_indices))?;
+        map_state.describe_once(mob.appearance.id);
+        appearance(&mut output, outbound, &mob.appearance, None)?;
         output.extend_from_slice(&encode_typed_server_frame(
             outbound,
             &ServerPacket::AppearanceAssignment(AppearanceAssignment {
@@ -3601,6 +3799,7 @@ async fn send_login_bootstrap(
             key,
         )?);
     }
+    map_state.describe_once(login.view_center.id);
     appearance(&mut output, outbound, &login.view_center, None)?;
     output.extend_from_slice(&encode_typed_server_frame(
         outbound,
@@ -3621,13 +3820,12 @@ async fn send_login_bootstrap(
         .iter()
         .map(|a| (a.id, a))
         .collect::<BTreeMap<_, _>>();
-    let mut described = std::collections::BTreeSet::new();
     let mut describe = |output: &mut Vec<u8>,
                         outbound: &mut OutboundServerBuilder,
                         ids: &mut dyn Iterator<Item = u32>|
      -> Result<()> {
         for id in ids {
-            if described.insert(id) {
+            if map_state.describe_once(id) {
                 let record = by_id
                     .get(&id)
                     .with_context(|| format!("layout names undescribed appearance {id}"))?;
@@ -3650,13 +3848,77 @@ async fn send_login_bootstrap(
         &ServerPacket::AreaComposition(areas),
         key,
     )?);
-    // Dream Seeker sends its initialization acknowledgements only after a `0x006a` (see `send_world_bootstrap`).
-    output.extend_from_slice(&encode_typed_server_frame(
-        outbound,
-        &ServerPacket::ViewportUpdate(ViewportUpdate::InitialIndex(0)),
-        key,
-    )?);
+    // The map as the client first sees it: `0x0008`, `0x0007` and the mob's cell in `0x006a` (DreamDaemon's order). Dream
+    // Seeker sends its initialization acknowledgements only after a `0x006a` (see `send_world_bootstrap`): without a map,
+    // a typed initial index stands in.
+    match &login.map {
+        Some(frame) => {
+            map_state.set_turfs(frame.snapshot.turfs.clone());
+            let update = map_state.update(frame, true);
+            let had_cell = update.mob_cell.is_some();
+            encode_map_output(&mut output, outbound, update, runtime_resources, built_in_resources.len(), key)?;
+            if !had_cell {
+                output.extend_from_slice(&encode_typed_server_frame(
+                    outbound,
+                    &ServerPacket::ViewportUpdate(ViewportUpdate::InitialIndex(0)),
+                    key,
+                )?);
+            }
+        }
+        None => {
+            output.extend_from_slice(&encode_typed_server_frame(
+                outbound,
+                &ServerPacket::ViewportUpdate(ViewportUpdate::InitialIndex(0)),
+                key,
+            )?);
+        }
+    }
     write_all_bounded(stream, &output).await?;
+    Ok(())
+}
+
+/// Frame one map update (`mapfeed.rs`) in sending order: descriptions, turf changes, `0x0008` and `0x0007` (in the order
+/// the update says), `0x006a`.
+fn encode_map_output(
+    output: &mut Vec<u8>,
+    outbound: &mut OutboundServerBuilder,
+    update: mapfeed::MapOutput,
+    runtime_resources: &RuntimeResourceCatalog,
+    resource_base: usize,
+    key: u32,
+) -> Result<()> {
+    for appearance in &update.describe {
+        let (core, icon_resource_index) =
+            encode_runtime_appearance_with_base(appearance, runtime_resources, resource_base)?;
+        output.extend_from_slice(&encode_typed_server_frame(
+            outbound,
+            &ServerPacket::Appearance(AppearanceDescription {
+                appearance_id: appearance.id,
+                name: &appearance.name,
+                description: &appearance.description,
+                icon_resource_index,
+                icon_state: &appearance.icon_state,
+                core_data: &core,
+            }),
+            key,
+        )?);
+    }
+    for payload in &update.turf_changes {
+        output.extend_from_slice(&encode_outbound_frame(0x00f1, payload, key)?);
+    }
+    for payload in &update.screen {
+        output.extend_from_slice(&encode_outbound_frame(0x0076, payload, key)?);
+    }
+    let objs = update.objs.as_ref().map(|p| (0x0008, p));
+    let mobs = update.mobs.as_ref().map(|p| (0x0007, p));
+    let order = if update.mobs_first { [mobs, objs] } else { [objs, mobs] };
+    for (kind, payload) in order.into_iter().flatten() {
+        output.extend_from_slice(&encode_outbound_frame(kind, payload, key)?);
+    }
+    if let Some((cell, initial)) = update.mob_cell {
+        let packet = if initial { ViewportUpdate::InitialIndex(cell) } else { ViewportUpdate::DeltaCode(cell) };
+        output.extend_from_slice(&encode_typed_server_frame(outbound, &ServerPacket::ViewportUpdate(packet), key)?);
+    }
     Ok(())
 }
 
@@ -4703,6 +4965,9 @@ mod tests {
             blend_mode: 1,
             appearance_flags: 1,
             text: None,
+            client: false,
+            verbs: Vec::new(),
+            screen_loc: None,
         };
         let (core, resource) =
             encode_runtime_appearance(&appearance, &RuntimeResourceCatalog::default()).unwrap();
@@ -4783,6 +5048,9 @@ mod tests {
             blend_mode: 0,
             appearance_flags: 0,
             text: None,
+            client: false,
+            verbs: Vec::new(),
+            screen_loc: None,
         };
         let (_, registration) =
             encode_runtime_appearance_with_base(&appearance, &resources, 0).unwrap();

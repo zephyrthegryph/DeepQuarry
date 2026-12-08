@@ -1350,3 +1350,223 @@ Then open `byond://127.0.0.1:1400` in Dream Seeker. Look for: the console prints
 `Protocol Ping` verb in its Commands panel; running it prints `PROBE ping`; the arrow keys move the mob (the console's
 `[net] c1 movement North`). The map is not sent (step 4), so expect no map or a blank one. The run stops at its 600 s cap.
 
+
+## 2026-12-07 Network lane 2, step 1: input wakes the world thread; bounded queues (feat/runtime-net-2)
+
+`docs/net-threads.md`: what each client feature reuses from the original protocol/world/engine/server crates (and the three
+inventory rows that were wrong), what runs off the world thread, and the input path with numbers. The world thread no longer
+polls: idle, it blocks on the event channel (`Net::wait`, `recv_timeout` to the next tick) and an input wakes it at once; the
+process runs at a 1 ms timer period while a port is open. Inputs are answered round-robin per connection with a per-tick budget
+(32; a client past it goes after everyone within budget), queued movement keys coalesce to the newest direction, and each
+connection's I/O task drops input past a token bucket (`InputRate`, 240/s, burst 480, `RuntimeListenerOptions::input_rate`).
+Every connection's command queue is counted (`ClientOutbound`); past 8192 unsent commands the client is dropped.
+
+Verb round trip, one client: p50 0.1 ms (lane 1: 2.5 ms); 100 clients each sending 30x a player's rate: p50 3.4 ms, world side
+4 us p50, 3.2 us world-thread time per input. A flooding client does not delay another (p95 0.26 ms).
+
+Captures for the map step (`captures/headless-net-scene-516.1687/`): DreamDaemon serving two scripted scene probes
+(`fixtures/byond-516/net_scene_probe.dm`, `net_scene2_probe.dm`) to the GUI-free synthetic client. They settle two lane-1
+questions: the one-byte `0x006a` difference is the mob's turf index (that packet is the stat panel's, flag 0x08 carries the
+mob's `loc`; ours sends 0), and the 0x40 appearance flag bit is set on mobs that have a client (the scene's npc mob has 0x06,
+the client mobs 0x46).
+
+Reproduce: `cargo test --profile lane -p rustydream-bworld --test net_login -- --nocapture` (`flooding_client_does_not_delay_another`
+runs by default) and `NET_CLIENTS=1,10,50,100 ... synthetic_clients -- --ignored --nocapture`.
+
+## 2026-12-07 Network lane 2, step 2: the map stream (feat/runtime-net-2)
+
+A logged-in client gets the map: turf runs and turf changes (`0x00f1`), the eye block and atoms in view (`0x0007`/`0x0008`:
+creation, move, turn, appearance change, deletion, slot reuse), appearance descriptions (`0x0026`, interned in one world table)
+and the mob's cell (`0x006a`). The world thread marks what changed and, when idle, publishes a snapshot (16x16 chunks rebuilt
+only where something moved) into each client's one-frame slot; the per-client diff and encoding run on the connection tasks.
+`net-threads.md` section 4 has the design, the grammar sources and the numbers (100 clients each sending 30x a player's rate:
+map world-thread time 7.7 ms per tick, verb round trip p50 7.5 ms). The protocol crate's `0x0007` common block (22 bytes) and
+`0x0008` section 4 (one byte) were wrong and are corrected with their tests. Movement now sets the mob's `dir` (`move_default`).
+
+Proof: `net_login` `login_replay_matches_dreamdaemon` (all 28 login packets), `scene_map_matches_dreamdaemon`,
+`scene2_map_matches_dreamdaemon` (against `captures/headless-net-scene-516.1687/`). Not built: overlays, screen objects, client
+images, sounds, prompts, mouse routing.
+
+Flags: `BWORLD_MAP_TRACE=1` (each publish: rows, chunks, frames).
+
+## 2026-12-08 Network lane 2, step 3: mouse and links reach the game (feat/runtime-net-2)
+
+Mouse commands are routed: the connection task resolves the client's references (kind 1 obj slot, 2 mob slot, 3 turf
+`x | y << 16`, 4 area; probed on DreamDaemon) and the world runs the game's `/client` mouse procs or BYOND's default (the
+atom's proc, as the client's mob). Links run `/client/Topic` with `hsrc` resolved, and BYOND's default `hsrc.Topic`. Phase
+two now tells the client which mouse procs the world defines (the mouse word and the 45-byte form, mapped one DreamDaemon
+probe world per proc). `net-threads.md` section 5. Proof: `net_login` `mouse_commands_reach_the_game`,
+`protocol` `phase_two_mouse`.
+
+Step 3b: hover. Operation 8 is the pointer over an atom, with server-side state (DreamDaemon, probed with several commands
+on one connection): MouseEntered, MouseMove over the same atom, MouseExited (with the Entered arguments) on leaving. The
+earlier table's "8 MouseDrag, 9 MouseEntered" was wrong; drag, drop and wheel stay unproven (no DreamDaemon form found).
+`net-threads.md` section 5; proof: the same test, now with a hover sequence.
+
+## 2026-12-08 Network lane 2, step 4: prompts park the asking proc (feat/runtime-net-2)
+
+`alert()` and `input()` to a client send the prompt and park the fiber until the client's reply (a small interpreter hook:
+`Host::take_park`/`park_answer`, `Fiber::waiting`); the answer is the button, the text, the number or null. `input() in list`
+and reference answers are not done (null, noted). `net-threads.md` section 6; proof: `net_login` `prompts_park_until_the_reply`.
+
+Step 5: sounds. `client << sound(...)` becomes the `0x006d` command (base, pan/frequency form, spatial form; the file named by
+its registration for the client, registered late when needed). The play and the stop match DreamDaemon's captured bytes.
+`net-threads.md` section 7; proof: `net_login` `sounds_reach_the_client`.
+
+Step 6: screen objects. `client.screen` is a list from login; its objects reach the client as DreamDaemon sends them
+(`0x0026` with `screen_loc`, `0x0076` add by slot and generation, `0x0008` at 0xffff; removal both ways). The screen appearance
+equals scene 2's byte for byte. Client images and overlays are not built. `net-threads.md` section 8; proof: `net_login`
+`screen_objects_reach_the_client`, `scene2_map_matches_dreamdaemon`.
+
+## 2026-12-07 Generated native bodies (AOT) (feat/runtime-aot-1, design `_briefs/runtime_aot_design.md`)
+
+How it works, the flags and the tools: `runtime/docs/aot.md`. Crates `aot-gen` (the generator, the may-sleep analysis) and
+`game-aot` (the generated bodies, build output); the run-loop hook in `bvm/src/vm.rs`; `bvm/src/aot.rs`; bworld feature `aot`
+(off by default: a server built without it, or with an empty `game-aot/src/gen`, interprets every proc).
+
+**Built.** Steps 1-3 of the design and the step-4/5 measurements: every proc is eligible (an instruction with no inline code
+runs the interpreter's own `step` through one out-of-line call, `aot::exec_at`); inline number paths, jumps, `Test`/`Jz`,
+locals, arguments, `Line`; number runs in `f32` locals by speculation with a checked fall-back (`aot::deopt`); in-block
+fall-through and loop heads; selection from a profiled boot (`tools/aot_select.py`); the may-sleep analysis; the bisect
+tool; the boot report's `aot:` lines (frames entered, failed number checks and fallback instructions by proc).
+
+**May-sleep** (`aot-gen --sleep`) on the test image: 132 468 procs, 30 308 cannot sleep, 102 160 may (81 a sleeping opcode,
+519 `call()()` or a proc by a run-time name, 101 560 through a callee).
+
+**Proofs.**
+1. Corpora (`tools/aot_corpus_proof.sh`, every proc of each corpus generated, 1 402 bodies): host corpus 586 snippets and
+   sight corpus 326 identical off and on, the interpreter corpus 2 491 lines identical with 1 127 procs generated. Passed on
+   both emissions (before and after `exec_at`).
+2. State digest, game boot, top 300 procs of the boot profile (310 procs installed), off and on, persistence files pinned
+   (`digest_pair.sh` now restores `data/persistent` before each side): the end-of-init digest (1 225 071 lines) is equal except
+   the clock readings, on both emissions. Without the pin, one dirt decal's `age` differed (the persistence file every boot
+   rewrites); with a commit between the sides, the boot key (git revision) and the shared caches it guards differed. Ticks
+   15/30/45 were hashed, not dumped (they differ by the same clock readings; not checked line by line).
+3. Census, the first 600 normal-tier tests, top-300 build, off and on: 584 pass / 16 fail on both sides. Two tests swapped
+   status (`preview_async_matches_getflaticon`, `shapeshift_panel_lists_granted_commands`), both failing on a missing
+   `tmp/human_bakes/*.dmi` because the off and on worlds ran at the same time in one checkout and share that folder; the other
+   message differences are the results-file form against the log form (a world cut at its cap).
+
+**Micro-benchmark** (`bench_micro.py`, ns per iteration, medians of 3; interpreted and generated are the same corpus
+`hostconf` with `BWORLD_AOT=0`/`1`, alternated; DreamDaemon 516 from its 3 runs; a loaded machine):
+
+| statement | DreamDaemon | interpreted | generated | generated / interpreted |
+|---|---:|---:|---:|---:|
+| `empty_loop` | 125.9 | 74.2 | 34.4 | 0.46 |
+| `empty_loop_in_to` | 34.0 | 18.0 | 26.2 | 1.46 |
+| `x=5` | 188.5 | 109.0 | 37.9 | 0.35 |
+| `x=y` | 217.1 | 101.6 | 39.5 | 0.39 |
+| `x=y+i` | 376.8 | 133.8 | 37.5 | 0.28 |
+| `x=D.a` | 355.1 | 144.2 | 94.5 | 0.66 |
+| `D.b=i` | 285.3 | 155.8 | 111.3 | 0.71 |
+| `call_0_args` | 458.9 | 380.8 | 462.4 | 1.21 |
+| `call_3_args` | 600.4 | 403.2 | 487.4 | 1.21 |
+| `D.m0()` | 465.7 | 370.6 | 475.2 | 1.28 |
+| `for_in_list_per_item` | 121.4 | 123.0 | 102.7 | 0.83 |
+| `x=L.3` | 282.0 | 139.7 | 114.1 | 0.82 |
+| `L.3=i` | 268.7 | 178.5 | 147.2 | 0.82 |
+| `L+=i` | 400.7 | 285.4 | 315.1 | 1.10 |
+| `s=a+b` | 425.5 | 418.2 | 464.1 | 1.11 |
+| `s=format` | 914.3 | 386.9 | 400.3 | 1.03 |
+| `istype` | 252.0 | 150.9 | 141.8 | 0.94 |
+| `new_datum_drop` | 323.7 | 771.1 | 477.3 | 0.62 |
+| `new_datum_del` | 593.2 | 1001.8 | 854.0 | 0.85 |
+
+Numbers, locals, loops and field reads move most (`x=y+i` 134 to 38 ns). **Calls are slower generated** (`call_0_args` 381 to
+462, `D.m0()` 371 to 475): the frame switch back into a body after each call costs more than the interpreter's own; this is
+the first lead for the boot result below.
+
+**Boot: generated bodies make the game boot slower.** Paired boots (`pair_boot.sh`, `PAIR_ENV_A=BWORLD_AOT=0`, the same binary,
+focus11, interpreter CPU seconds): top 300, first emission, 3 pairs: Atoms 33.3 off / 58.0 on, init complete 60.3 / 93.0;
+top 300 with `exec_at` (generated code 23.5 to 13.7 MB), 2 pairs: Atoms 34.4 / 55.5, init 61.1 / 89.8. Each quarter of procs
+21-300 on its own costs nothing measurable (Atoms 35-38 s against 34-38 s off), and halves cost +4 to +8 s: the cost appears
+only with most bodies on together, so it is not one proc's miscompile or deopt storm (the counters: 34.3 M frames entered,
+1.33 M failed number checks, 5.05 M fallback instructions in a whole boot). Not found yet; the leads are the generated code's
+cache footprint (it grows with the set; the micro-benchmark's bodies are small and hot), the per-entry cost of re-entering a
+body after every call, and stack-frame size of the out-of-line helpers. Until that is found, no server should be built with
+the feature for speed.
+
+**Build.** Lane profile, one `game-aot` crate: 20 procs (6 226 instructions) 147 s, `explore.exe` 28.5 to 31.6 MB; 300 procs
+(49 306 instructions) 296 s, 51.9 MB (first emission), 42.1 MB with `exec_at`; corpora 398 s / 60.6 MB, 207 s / 41.1 MB with
+`exec_at`. The 95 % share (632 procs, 89 623 instructions) was not built (past the 10-minute cap in one crate; aot.md says
+how to shard).
+
+**Where the design did not fit the code.** Bodies are installed by their own shape-hash table (`Vm::install_aot`), not as a
+`Kind::Frame` of the replacement table: a replacement there is a frameless call, while a body runs on the interpreter's frame,
+and one shape serves every proc with the same code. Operands that are image ids are read from the decoded form at run time
+(one body per shape), so field reads use the interpreter's field cache, not a static cell per site. Number inference is
+speculation checked at each use, not a proven dataflow. There is no `--procs profile:` form: `aot_select.py` writes a list.
+Step 6 (direct calls) was not started: the boot result above has to be understood first.
+
+**Original RustyDream crates** (`E:/projects/RustyDream/crates/aot-rust`, `aot-runtime`, `aot-bevy-ecs`): read, nothing
+taken. They generate whole programs from OpenDream MIR (`rustydream_ir`) onto a Bevy ECS world with their own `DmValue`/
+`DmList` and natives: a second implementation of every operation's semantics, over a different IR, needing `bevy_ecs` (a new
+dependency). The one idea that fits is their sharding of generated code into many crates (`plan_code_units`), the way past
+the build cap above.
+
+## 2026-12-07 AOT: why the boot is slower, shared helpers, direct calls (feat/runtime-aot-2, brief opus_aot2)
+
+Details and every table: `runtime/docs/aot.md`, "Why the boot is slower".
+- **Counters:** every frame switch of the run loop by cause and mode, and direct calls (`[boot-image] aot transitions` lines).
+- **Emission:** one call per instruction into shared helpers (`aot::Cx`, `aot::xk::<H, variant, kind>`, the number helpers),
+  replacing the inline bookkeeping and `exec_at`. Top 300: `explore.exe` 44.3 to 32.6 MB, build about 50 s incremental.
+- **Direct calls:** a generated caller runs a generated callee on the native stack (`aot::call_direct`). The 256 KB stack
+  guard and the budget are charged as at a run-loop frame switch.
+- **Result:** the top-300 boot is still slower with bodies on.
+  - Atoms CPU 30.32 off / 34.98 on (+15 %, 3 pairs, on slower in each by 4.0-4.7 s); init CPU 59.64 / 66.58.
+  - Before: +37 % on the same master (one pair).
+  - Top 40 alone: +3 %.
+- **Rejected causes:**
+  - Re-entry after calls: direct calls removed 8.3 M round trips and the boot did not move.
+  - Stack probes: none on the path.
+- **What did move it:** code size.
+- **The cause left:** a body does the interpreter's per-instruction work (reclaim check, pc store, the same `op_*` method) plus a
+  call. It saves only `step`'s indirect jump. Beating the interpreter needs bodies that remove work (the pc in a local, the
+  reclaim check per block, specialised field and call ops); not built.
+- **Proofs (top 300):**
+  - Corpora identical (586 host, 326 sight, 2,491 interpreter lines).
+  - End-of-init digest: 1,235,114 lines equal except clock readings, no `\ref` differences.
+  - Census of the first 600 tests: 584/16 on both sides, no status change.
+  - One count differs inside an already failing test (see aot.md).
+
+## 2026-12-07 Inert init in Rust (feat/runtime-inert-native-1, brief opus_inert_native)
+
+**What landed.** Nine Effectful replacements, in `crates/game-fast/src/inert_init.rs`, for `InitAtomInert` and the procs it
+calls. Design, measurements and verify results are in `docs/inert_init.md`.
+- They take 184,719 of 184,719 inert atoms (184,362 `/turf/space`).
+- Fallbacks, each counted by reason: `turf_instance_setup` 2,205 (turf has contents), `open_air_start` 4 (not a map load).
+- The replacement API gained static calls and globals (`procs`, `globals`, `call_def`, `global`), plus `index`/`set_index`,
+  `augment`, `builtin`, `call_value`, `runtime_exception` and `world`.
+- The install check now lets a replacement write a var raw when the covered DM body writes that var raw itself.
+- `replacements --listing=<proc>` prints the listing of any proc.
+
+**Debug flag.** `BWORLD_NATIVE_AB=1` alternates DM and Rust per call in one boot and times both sides.
+
+**Measured.**
+- Exact A/B: a `/turf/space` init takes 67.3 us as DM and 44.0 us as Rust.
+- Paired boots, 3 pairs: Atoms 30.26 to 27.59 s, init complete 47.89 to 45.19 s (medians).
+
+**Verify.**
+- Digest off/on: equal except clock readings and `\ref` numbers embedded in text (154 lines). The ref numbers differ
+  because garbage is reclaimed only at nest 0, so slots are freed in a different order.
+- `init_inert_parity` passes on both sides.
+
+**Next.** B4, the per-type table builders: 6.15 s sampled.
+
+**Reproduce.**
+- `BWORLD_NATIVE_AB=1 bash runtime/tools/boot_profile_run.sh <tag> <examples> plain`
+- `PAIR_ENV_A="BWORLD_REPLACE=entry_signature|entry_value_signature" bash runtime/tools/pair_boot.sh <tag> <ex> <ex> 3`
+
+## 2026-12-07 B4 first step: `sortTim()` in Rust (feat/runtime-small-gains-1)
+
+**Where the per-type builders' time goes** (sampled profile): `docs/inert_init.md`, "B4".
+
+**The `sortTim()` replacement** (`crates/game-fast/src/sort_tim.rs`). It covers `cmp_numeric_asc` and `cmp_text_asc`,
+about 98 % of the boot's 46k sorts.
+- Exact: the digest that isolates it shows no difference beyond clock readings.
+- Per call (A/B): 31.3 us as DM, 6.0 us as Rust.
+
+**Paired boots after the master merge** (2 pairs): Atoms 27.05 to 26.37 s, init complete 44.87 to 43.95 s, init CPU
+49.07 to 48.25 s. An earlier 3-pair run was mixed.
+
+**Install check.** A global name that two globals share now refuses the replacement that names it.

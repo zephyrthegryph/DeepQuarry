@@ -399,6 +399,8 @@ struct Answers {
     kind_counts: [(std::sync::atomic::AtomicUsize, std::sync::atomic::AtomicUsize); 30],
     /// Answers a stage's own resolver disagreed with (verification only).
     mismatches: std::sync::atomic::AtomicUsize,
+    /// The first mismatches' descriptions, printed by the next unit proof (a worker thread's line reaches no request).
+    mismatch_notes: Mutex<Vec<String>>,
     /// Request that last dropped the whole table (project change); its slots are all fresh.
     cleared: std::sync::atomic::AtomicU64,
     /// How many times the whole table was dropped, and the count when the published output's
@@ -429,6 +431,7 @@ impl Default for Answers {
             carried: Default::default(),
             kind_counts: Default::default(),
             mismatches: Default::default(),
+            mismatch_notes: Default::default(),
             cleared: Default::default(),
             drops: Default::default(),
             marked_drops: Default::default(),
@@ -805,6 +808,13 @@ impl RequestAnswers<'_> {
             let mismatches = self.db.answers.mismatches.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if mismatches < 8 {
                 crate::daemon_eprintln!("native answer mismatch ({how}): {query:?}");
+                // A worker thread has no request sink: the request's unit proof prints the notes (`proven_unchanged`).
+                self.db
+                    .answers
+                    .mismatch_notes
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .push(format!("({how}) {query:?}"));
             }
             debug_assert_eq!(own, hash, "answer resolvers disagree ({how}) on {query:?}");
         }
@@ -1008,6 +1018,92 @@ impl QueryDb {
     }
 }
 impl QueryDb {
+    /// A rebind from the pair stamped `from_stamp` (declaration identity `from_identity`) to this request's pair `stamp`:
+    /// whether every answer asked under the previous pair gives its value again, so the answer generation stands. An
+    /// owner-keyed answer the classified change does not reach (`answer_reachable`) is carried as it is; every other one
+    /// (value-bearing answers: constants, defaults, global variables, procedure statics; and reached owner-keyed ones) is
+    /// resolved again now and compared. Each proven slot takes the new stamp, so the stages carry it without resolving; a
+    /// differing one keeps its old stamp, so the stage that asks it resolves it through its own resolver. False (the generation must move) when the tree holds no classified change from
+    /// the previous declarations, or any answer differs. Resource searches are proven by `begin_answers` itself.
+    fn carry_rebind(
+        &self,
+        tree: &dm_tree::SemanticTree,
+        from_identity: u128,
+        from_stamp: u32,
+        stamp: u32,
+        resolve: &(dyn Fn(&dm_ir::ResolveQuery) -> dm_ir::ResolvedMeaning + Sync),
+    ) -> bool {
+        use rayon::prelude::*;
+        static UNCHANGED: std::sync::LazyLock<dm_tree::change_set::ChangeSince> =
+            std::sync::LazyLock::new(|| dm_tree::change_set::ChangeSince { from_identity: 0, set: Default::default() });
+        let _timer = dm_profile::detail_timer("query.rebind");
+        let started = std::time::Instant::now();
+        let change = if from_identity == tree.declaration_identity() {
+            Some(&*UNCHANGED)
+        } else {
+            tree.change_since().filter(|change| change.from_identity == from_identity).map(|change| &**change)
+        };
+        let Some(change) = change else {
+            crate::daemon_eprintln!("native answer rebind: no classified change from the bound declarations, generation moves");
+            return false;
+        };
+        let (mut carried, mut other) = (0usize, 0usize);
+        let mut asked: Vec<(u128, dm_ir::ResolveQuery)> = Vec::new();
+        for shard in self.answers.shards.iter() {
+            let mut slots = shard.lock().unwrap_or_else(|error| error.into_inner());
+            for (id, slot) in slots.iter_mut() {
+                let query = &slot.value.query;
+                if slot.stamp != from_stamp || matches!(query.domain(), dm_ir::ReadDomain::ResourceSearch) {
+                    other += 1;
+                    continue;
+                }
+                if answer_reachable(change, tree, query) {
+                    asked.push((*id, *query));
+                } else {
+                    slot.stamp = stamp;
+                    carried += 1;
+                }
+            }
+        }
+        let resolve_started = std::time::Instant::now();
+        let answered: Vec<(u128, dm_ir::ResolveQuery, u128)> = asked
+            .par_iter()
+            .map(|(id, query)| (*id, *query, answer_hash(&resolve(query))))
+            .collect();
+        let resolve_seconds = resolve_started.elapsed().as_secs_f64();
+        let (mut equal, mut differed) = (0usize, 0usize);
+        for (id, query, value) in answered {
+            let shard = &self.answers.shards[(id as usize) % ANSWER_SHARDS];
+            let mut slots = shard.lock().unwrap_or_else(|error| error.into_inner());
+            let Some(prior) = slots.get(&id) else {
+                continue;
+            };
+            self.answers.resolved.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.answers.kind_counts[query_kind(&query)].0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if prior.value.hash == value {
+                slots.get_mut(&id).expect("held above").stamp = stamp;
+                equal += 1;
+            } else {
+                // Dropped: the generation moves with this rebind, and the stage that asks it next resolves it through
+                // its own resolver with no prior to differ from (a held prior would move the generation a second time,
+                // after this request's carry read it, and the next request would carry nothing).
+                slots.remove(&id);
+                if differed < 4 {
+                    crate::daemon_eprintln!("native answer rebind: differs: {query:?}");
+                }
+                differed += 1;
+            }
+        }
+        crate::daemon_eprintln!(
+            "native answer rebind: carried {carried} unreached, resolved {} ({equal} equal, {differed} differ, {resolve_seconds:.3}s), {other} not asked under the bound pair; generation {}; {:.3}s",
+            equal + differed,
+            if differed == 0 { "stands" } else { "moves" },
+            started.elapsed().as_secs_f64()
+        );
+        differed == 0
+    }
+}
+impl QueryDb {
     /// Bind this request's answers to `tree`: answers proven under an older tree are carried only
     /// through its classified change. Called once per request (after [`Self::revise`] opened it)
     /// before any stage reads; without it nothing is carried.
@@ -1020,24 +1116,42 @@ impl QueryDb {
         &self,
         tree: &Arc<dm_tree::SemanticTree>,
         world: Option<u128>,
-        resolve: &dyn Fn(&dm_ir::ResolveQuery) -> dm_ir::ResolvedMeaning,
+        resolve: &(dyn Fn(&dm_ir::ResolveQuery) -> dm_ir::ResolvedMeaning + Sync),
     ) {
         let world = world.unwrap_or(0);
-        let (request, stamp) = {
+        let (request, stamp, rebind) = {
             let mut current =
                 self.answers.current.write().unwrap_or_else(|error| error.into_inner());
             let previous = current.bound;
+            let previous_stamp = previous.and_then(|pair| current.stamps.iter().rposition(|held| *held == pair));
             current.bind(Some(Arc::clone(tree)), world);
             let pair = (current.identity(), world);
-            if world == 0 || current.bound != Some(pair) {
+            // Another (declaration identity, world) pair: the generation stands when every answer asked under the
+            // previous pair is proven to give its value again (`carry_rebind`), else it moves.
+            let mut rebind = None;
+            if world == 0 {
                 self.answers.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            } else if current.bound != Some(pair) {
+                match (previous, previous_stamp) {
+                    (Some(previous), Some(from)) if previous.0 != 0 && previous.1 != 0 && pair.0 != 0 => {
+                        rebind = Some((previous.0, from as u32))
+                    }
+                    _ => {
+                        self.answers.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    }
+                }
             }
             if class_delta_census() && previous.is_some_and(|(identity, _)| identity != pair.0) {
                 self.class_delta_census(tree, previous.map_or(0, |(identity, _)| identity));
             }
             current.bound = Some(pair);
-            (current.request, current.stamp)
+            (current.request, current.stamp, rebind)
         };
+        if let Some((from_identity, from_stamp)) = rebind {
+            if !self.carry_rebind(tree, from_identity, from_stamp, stamp, resolve) {
+                self.answers.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
         let queries: Vec<(u128, dm_ir::ResolveQuery)> = self
             .answers
             .resource_queries
@@ -1063,6 +1177,69 @@ impl QueryDb {
                 ),
             );
         }
+    }
+    /// Reads a stage made outside the table this request (a freshly lowered unit's receipt): each enters the table under
+    /// this request's pair with its recorded answer, so a later rebind (`carry_rebind`) proves it like any answer asked
+    /// through the table, and a result kept by the generation never rests on a read the table did not see. A held slot of
+    /// this pair that gave another value (two resolvers disagreeing) moves the generation. Returns (entered, restamped).
+    pub(crate) fn note_reads(
+        &self,
+        receipt: &dm_session::Receipt<dm_ir::ResolveQuery, dm_ir::ResolvedMeaning, dm_ir::ReadDomain>,
+    ) -> (usize, usize) {
+        let current = self.answers.current.read().unwrap_or_else(|error| error.into_inner());
+        if current.world == 0 || current.tree.is_none() {
+            return (0, 0);
+        }
+        let (stamp, open) = (current.stamp, slot_request(current.request));
+        let (mut entered, mut restamped, mut differed) = (0usize, 0usize, 0usize);
+        for leaf in receipt.leaves() {
+            let proof = self.unit_proofs.leaves.proof(leaf);
+            for (read, (id, hash)) in proof.owner.iter().zip(proof.reads.iter()) {
+                let shard = &self.answers.shards[(*id as usize) % ANSWER_SHARDS];
+                let mut slots = shard.lock().unwrap_or_else(|error| error.into_inner());
+                match slots.get_mut(id) {
+                    Some(slot) if slot.value.hash == *hash => {
+                        if slot.stamp != stamp {
+                            slot.stamp = stamp;
+                            restamped += 1;
+                        }
+                    }
+                    held => {
+                        if held.as_ref().is_some_and(|slot| slot.stamp == stamp) {
+                            differed += 1;
+                            if differed <= 4 {
+                                crate::daemon_eprintln!("native answer note: a read differs from the table: {:?}", read.query);
+                            }
+                        }
+                        let prior = held.map(|slot| slot.clone());
+                        let value = self.answers.values.intern(*id, &read.query, &read.answer);
+                        if prior.is_some() {
+                            differed += usize::from(prior.as_ref().is_some_and(|slot| slot.stamp != stamp));
+                        }
+                        slots.insert(
+                            *id,
+                            AnswerSlot::replaced_by(
+                                prior,
+                                AnswerSlot { request: open, stamp, value, born: 0, changed: 0, base: None },
+                            ),
+                        );
+                        entered += 1;
+                        if matches!(read.query.domain(), dm_ir::ReadDomain::ResourceSearch) {
+                            drop(slots);
+                            self.answers
+                                .resource_queries
+                                .lock()
+                                .unwrap_or_else(|error| error.into_inner())
+                                .insert(*id, read.query);
+                        }
+                    }
+                }
+            }
+        }
+        if differed > 0 {
+            self.answers.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        (entered, restamped)
     }
     /// The version of every answer the table holds now: the tree, the answer world and each
     /// resource search's current answer (None when the resolver does not version its answers).
@@ -1405,6 +1582,9 @@ impl QueryDb {
                 .collect()
         });
         let (carried, mismatched) = (carried.into_inner(), mismatched.into_inner());
+        for note in std::mem::take(&mut *self.answers.mismatch_notes.lock().unwrap_or_else(|error| error.into_inner())) {
+            crate::daemon_eprintln!("native answer mismatch: {note}");
+        }
         if verify {
             crate::daemon_eprintln!(
                 "native unit proof verify: {mismatched} mismatches ({carried} units carried by answer generation)"
@@ -1770,8 +1950,10 @@ mod tests {
         assert_eq!(db.answers_generation(), Some(first));
         open_with_searches(&db, &BASE.replace("return 1", "return 2"), 9, true, &asked(), &searches);
         assert_eq!(db.answers_generation(), Some(first), "a body edit");
-        // A declaration edit, a var (layout) edit, another answer world (a changed startup input), a resource search that
-        // answers otherwise and a dropped table each move it; asking again under the same pair keeps the new one.
+        // A declaration edit that an asked answer reads, a declaration change without a classified change set (each tree
+        // here is built fresh), a resource search that answers otherwise and a dropped table each move it; asking again
+        // under the same pair keeps the new one. Another answer world (a changed startup input) under which every asked
+        // answer gives its value again keeps it (`carry_rebind`).
         let mut seen = vec![first];
         let mut moved = |label: &str, generation: Option<(u64, u64)>| {
             let generation = generation.expect("still versioned");
@@ -1785,9 +1967,9 @@ mod tests {
         assert_eq!(db.answers_generation(), Some(declaration), "the same declarations again");
         let layout = format!("{BASE}/datum/a\n\tvar/added = 1\n");
         open_with_searches(&db, &layout, 9, true, &asked(), &searches);
-        moved("an added var", db.answers_generation());
+        let added = moved("an added var with no classified change", db.answers_generation());
         open_with_searches(&db, &layout, 10, true, &asked(), &searches);
-        moved("another answer world", db.answers_generation());
+        assert_eq!(db.answers_generation(), Some(added), "another answer world that answers alike");
         open_with_searches(&db, &layout, 10, false, &asked(), &searches);
         moved("a resource search that answers otherwise", db.answers_generation());
         db.answers.clear();

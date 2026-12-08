@@ -1,0 +1,13 @@
+[package]
+name = "rustydream-game-aot"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Generated native bodies of DM procs (AOT, runtime/docs/aot.md): build output of aot-gen in src/gen, empty when absent"
+
+[dependencies]
+rustydream-image = { path = "../image" }
+rustydream-bvm = { path = "../bvm" }
+
+[dev-dependencies]
+byond-dmb = { path = "../../../tools/dmb" }

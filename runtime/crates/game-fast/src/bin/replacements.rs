@@ -4,6 +4,8 @@
 //! - `--check`: the same, exit 1 when any entry is stale or refused (CI, and a lane that edited DM);
 //! - `--update`: rewrite `replacements.lock` and the body listings beside it from the image, printing the diff of every covered
 //!   body it accepts. Run it only after re-reading the DM and bringing the Rust in line.
+//! - `--listing=<proc>` (repeatable): print the canonical listing of any proc definition (`path` or `path#k`), the text a
+//!   replacement is written against, before it has a lock entry.
 
 use std::sync::Arc;
 
@@ -13,7 +15,7 @@ use rustydream_game_fast::{BODIES_DIR, LOCK, LOCK_PATH, REPLACEMENTS};
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(path) = args.iter().find(|a| !a.starts_with("--")) else {
-        eprintln!("usage: replacements <image|dmb> [--check | --update]");
+        eprintln!("usage: replacements <image|dmb> [--check | --update | --listing=<proc>...]");
         std::process::exit(2);
     };
     let update = args.iter().any(|a| a == "--update");
@@ -25,6 +27,17 @@ fn main() {
             std::process::exit(2);
         }
     };
+    let listings: Vec<&str> = args.iter().filter_map(|a| a.strip_prefix("--listing=")).collect();
+    if !listings.is_empty() {
+        let index = replace::ProcIndex::new(&image);
+        for spec in listings {
+            match index.find(spec) {
+                Some(p) => print!("{}", replace::listing(&image, &index, p)),
+                None => println!("no proc {spec}"),
+            }
+        }
+        return;
+    }
     if update {
         let (lock, listings) = match replace::render_lock(&image, REPLACEMENTS) {
             Ok(x) => x,

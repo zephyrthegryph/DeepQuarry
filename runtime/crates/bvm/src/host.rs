@@ -35,6 +35,17 @@ pub trait Host {
     /// The list arena. The interpreter allocates and edits lists here.
     fn lists(&mut self) -> &mut ListStore;
 
+    /// The generated native body installed for `proc` (`aot.rs`): a host type implements it as `vm.aot_body::<Self>(proc)`;
+    /// the default (no generated code) interprets every proc.
+    #[inline(always)]
+    fn aot_body(&self, vm: &crate::vm::Vm, proc: rustydream_image::ProcId) -> Option<crate::aot::NativeBody<Self>>
+    where
+        Self: Sized,
+    {
+        let _ = (vm, proc);
+        None
+    }
+
     /// Calls `f(holder, value)` for every value a live object holds: its variables, its extra variables, and
     /// the object each one's `loc` makes it a content of (the container's reference to it). `RefCount` counts through this.
     fn visit_object_values(&mut self, f: &mut dyn FnMut(ObjId, &Value)) {
@@ -211,6 +222,19 @@ pub trait Host {
     fn builtin(&mut self, opcode: u32, args: &[Value], operands: &[Operand]) -> HostResult<Value> {
         let _ = (args, operands);
         Err(format!("host: built-in opcode {opcode:#x} is not supported"))
+    }
+
+    /// Asked after every host-class opcode: `Some(token)` parks the running fiber (a prompt waiting for a client's reply).
+    /// The value the instruction pushed is a placeholder; the fiber sleeps and, each time it wakes, [`Host::park_answer`]
+    /// says whether the answer has come (it then replaces the placeholder). The default never parks.
+    fn take_park(&mut self) -> Option<u64> {
+        None
+    }
+
+    /// The answer for a parked fiber's `token`, once there is one; `None`: still waiting.
+    fn park_answer(&mut self, token: u64) -> Option<Value> {
+        let _ = token;
+        Some(Value::Null)
     }
 
     /// The same call as [`Host::builtin`] with the interpreter that is running the instruction, for a built-in that

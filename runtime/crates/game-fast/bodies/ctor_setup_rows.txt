@@ -1,0 +1,117 @@
+proc /proc/ctor_setup_rows
+  param "A" = null
+  param "mapload" = null
+  local "P" = null
+  local "row" = null
+  local "handler" = null
+  local "hint" = null
+  local "prefix" = null
+  2 GetVar {global "lifeform_plans"}
+  3 GetVar {(arg0 -> ."type")}
+  4 ListGet
+  5 SetVar {local0}
+  8 PushVal v[null]
+  9 SetVar {local1}
+  10 GetVar {(local0 -> ."setup_rows_plain")}
+  11 IterLoad w5 w4096
+  14 IterNext
+  15 SetVar {local1}
+  16 Jz @161
+  19 GetVar {local1}
+  20 PushInt w1
+  21 ListGet
+  22 SetVar {local2}
+  25 GetVar {local2}
+  26 Test
+  27 Jz @105
+  30 GetVar {local1}
+  31 PushInt w3
+  32 ListGet
+  33 Test
+  34 Jz @96
+  37 GetVar {arg0}
+  38 GetVar {local2}
+  39 GetVar {arg1}
+  40 CallName w1
+  41 SetVar {local3}
+  44 GetVar {local3}
+  45 PushInt w2
+  46 Teq
+  47 Pop
+  48 Jz @70
+  51 GetVar {local2}
+  52 GetVar {(arg0 -> ."type")}
+  53 GetVar {arg1}
+  54 Test
+  55 Jz @58
+  56 PushInt w1
+  57 Jmp @61
+  60 PushInt w0
+  63 Format s"setup(\xff\x01) on \xff\x01 returned INITIALIZE_HINT_QDEL (mapload=\xff\x01): the instance is discarded" w3
+  64 CallGlob w1 p[/proc/log_world]
+  65 Pop
+  68 PushInt w2
+  69 Ret
+  72 GetVar {local3}
+  73 IsNull
+  74 Not
+  75 JmpAnd @79
+  76 GetVar {local3}
+  77 PushInt w0
+  78 Tne
+  81 Test
+  82 Jz @93
+  85 GetVar {local2}
+  86 GetVar {(arg0 -> ."type")}
+  87 GetVar {local3}
+  88 Format s"setup(\xff\x01) on \xff\x01 returned init hint \xff\x01; only INITIALIZE_HINT_NORMAL and INITIALIZE_HINT_QDEL are supported there" w3
+  89 PushVal v["code/world/systems/atoms_init.dm"]
+  90 PushInt w319
+  91 CallGlob w3 p[/proc/_stack_trace]
+  92 Pop
+  95 Jmp @102
+  98 GetVar {arg0}
+  99 GetVar {local2}
+  100 CallName w0
+  101 Pop
+  104 Jmp @144
+  107 GetVar {local1}
+  108 PushInt w2
+  109 ListGet
+  110 IsNull
+  111 Not
+  112 Test
+  113 Jz @144
+  116 GetVar {local1}
+  117 PushInt w2
+  118 ListGet
+  119 SetVar {local4}
+  122 GetVar {local4}
+  123 IsText
+  124 JmpAnd @128
+  125 GetVar {arg0}
+  126 GetVar {local4}
+  127 HasCall
+  130 Test
+  131 Jz @138
+  134 GetVar {arg0}
+  135 GetVar {local4}
+  136 CallName w0
+  137 SetVar {local4}
+  140 GetVar {local4}
+  141 GetVar {(arg0 -> ."name")}
+  142 Format s"\xff\x02 \xff\x01" w2
+  143 SetVar {(arg0 -> ."name")}
+  146 GetVar {arg0}
+  147 IsNull
+  148 JmpOr @150
+  149 GetVar {(arg0 -> ."gc_destroyed")}
+  152 Test
+  153 Jz @158
+  156 PushInt w0
+  157 Ret
+  160 JmpLoop @12
+  163 PushInt w0
+  164 Ret
+  167 End
+  sealed = 

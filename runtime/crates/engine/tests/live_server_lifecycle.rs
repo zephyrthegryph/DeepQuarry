@@ -304,7 +304,7 @@ fn registered_verbs_preserve_client_and_mob_source_with_mob_usr() {
         Arc::new(FixedIdentityProvider),
     )
     .unwrap();
-    let (outbound, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    let (outbound, mut receiver) = rustydream_server::runtime_listener::ClientOutbound::channel();
     let mut runtime = Runtime {
         complete_scheduled_calls: true,
         ..Default::default()
@@ -540,7 +540,7 @@ fn readiness_gates_client_allocation_but_not_transport_registration() {
             connection,
             peer,
             identity: None,
-            outbound: tokio::sync::mpsc::unbounded_channel().0,
+            outbound: rustydream_server::runtime_listener::ClientOutbound::channel().0,
         },
     )
     .unwrap();
@@ -578,7 +578,7 @@ fn dm_output_to_client_is_routed_only_to_its_authenticated_transport() {
     let mut runtime = Runtime::default();
     let effects = host.lifecycle_mut().world_ready().unwrap();
     host.publish_boot_ready(&mut runtime, effects);
-    let (outbound, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    let (outbound, mut receiver) = rustydream_server::runtime_listener::ClientOutbound::channel();
     host.handle_network_event(
         &mut runtime,
         RuntimeServerEvent::InteractiveReady {
@@ -649,7 +649,7 @@ fn dm_prompt_routes_to_owner_and_reply_resumes_runtime() {
     let mut runtime = Runtime::default();
     let effects = host.lifecycle_mut().world_ready().unwrap();
     host.publish_boot_ready(&mut runtime, effects);
-    let (outbound, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    let (outbound, mut receiver) = rustydream_server::runtime_listener::ClientOutbound::channel();
     host.handle_network_event(
         &mut runtime,
         RuntimeServerEvent::InteractiveReady {
@@ -741,7 +741,7 @@ fn verified_identity_provider_authenticates_and_allocates_client() {
             connection,
             peer,
             identity: Some(identity_fixture()),
-            outbound: tokio::sync::mpsc::unbounded_channel().0,
+            outbound: rustydream_server::runtime_listener::ClientOutbound::channel().0,
         },
     )
     .unwrap();

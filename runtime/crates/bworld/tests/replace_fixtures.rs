@@ -48,6 +48,9 @@ const DM_A: &str = r#"
 	tracked_v = v
 
 /datum/shape/proc/bump_tracked()
+	set_tracked_v(tracked_v + 1)
+
+/datum/shape/proc/bump_raw()
 	tracked_v += 1
 
 /datum/shape/proc/naps()
@@ -198,13 +201,13 @@ const SHAPE_STORE: &[FieldDecl] = &[
 ];
 
 static TABLE: &[Replacement] = &[
-    Replacement { name: "area", proc: "/datum/shape/proc/area", covers: &[], kind: Kind::Pure, fields: SHAPE_WH, calls: &[], types: &[], run: run_area },
-    Replacement { name: "sum", proc: "/datum/shape/proc/sum_list", covers: &["/datum/shape/proc/weight"], kind: Kind::Pure, fields: &[], calls: &[], types: &[], run: run_sum },
-    Replacement { name: "store", proc: "/datum/shape/proc/store_area", covers: &[], kind: Kind::Effectful, fields: SHAPE_STORE, calls: &[], types: &[], run: run_store },
-    Replacement { name: "describe", proc: "/datum/shape/proc/describe", covers: &[], kind: Kind::Effectful, fields: SHAPE_WH, calls: &["name_part"], types: &[], run: run_describe },
-    Replacement { name: "scaled", proc: "/datum/shape/proc/scaled", covers: &[], kind: Kind::Effectful, fields: SHAPE_WH, calls: &[], types: &[], run: run_scaled },
-    Replacement { name: "fails", proc: "/datum/shape/proc/fails", covers: &[], kind: Kind::Effectful, fields: &[], calls: &[], types: &[], run: run_fails },
-    Replacement { name: "wrong_list", proc: "/proc/make_list", covers: &[], kind: Kind::Pure, fields: &[], calls: &[], types: &[], run: run_wrong_list },
+    Replacement { name: "area", proc: "/datum/shape/proc/area", covers: &[], kind: Kind::Pure, fields: SHAPE_WH, calls: &[], types: &[], procs: &[], globals: &[], run: run_area },
+    Replacement { name: "sum", proc: "/datum/shape/proc/sum_list", covers: &["/datum/shape/proc/weight"], kind: Kind::Pure, fields: &[], calls: &[], types: &[], procs: &[], globals: &[], run: run_sum },
+    Replacement { name: "store", proc: "/datum/shape/proc/store_area", covers: &[], kind: Kind::Effectful, fields: SHAPE_STORE, calls: &[], types: &[], procs: &[], globals: &[], run: run_store },
+    Replacement { name: "describe", proc: "/datum/shape/proc/describe", covers: &[], kind: Kind::Effectful, fields: SHAPE_WH, calls: &["name_part"], types: &[], procs: &[], globals: &[], run: run_describe },
+    Replacement { name: "scaled", proc: "/datum/shape/proc/scaled", covers: &[], kind: Kind::Effectful, fields: SHAPE_WH, calls: &[], types: &[], procs: &[], globals: &[], run: run_scaled },
+    Replacement { name: "fails", proc: "/datum/shape/proc/fails", covers: &[], kind: Kind::Effectful, fields: &[], calls: &[], types: &[], procs: &[], globals: &[], run: run_fails },
+    Replacement { name: "wrong_list", proc: "/proc/make_list", covers: &[], kind: Kind::Pure, fields: &[], calls: &[], types: &[], procs: &[], globals: &[], run: run_wrong_list },
     Replacement {
         name: "bump",
         proc: "/datum/shape/proc/bump_tracked",
@@ -213,10 +216,25 @@ static TABLE: &[Replacement] = &[
         fields: &[FieldDecl { ty: "/datum/shape", var: "tracked_v", write: true }],
         calls: &[],
         types: &[],
+        procs: &[],
+        globals: &[],
         run: run_never,
     },
-    Replacement { name: "sig", proc: "/proc/sig_of", covers: &[], kind: Kind::Pure, fields: &[], calls: &[], types: &[], run: run_sig },
-    Replacement { name: "naps", proc: "/datum/shape/proc/naps", covers: &[], kind: Kind::Effectful, fields: &[], calls: &[], types: &[], run: run_never },
+    Replacement { name: "sig", proc: "/proc/sig_of", covers: &[], kind: Kind::Pure, fields: &[], calls: &[], types: &[], procs: &[], globals: &[], run: run_sig },
+    Replacement { name: "naps", proc: "/datum/shape/proc/naps", covers: &[], kind: Kind::Effectful, fields: &[], calls: &[], types: &[], procs: &[], globals: &[], run: run_never },
+    // The DM body writes the tracked var raw itself: the Rust may make the same raw write.
+    Replacement {
+        name: "bump_raw",
+        proc: "/datum/shape/proc/bump_raw",
+        covers: &[],
+        kind: Kind::Effectful,
+        fields: &[FieldDecl { ty: "/datum/shape", var: "tracked_v", write: true }],
+        calls: &[],
+        types: &[],
+        procs: &[],
+        globals: &[],
+        run: run_never,
+    },
 ];
 
 struct Fixture {
@@ -283,7 +301,7 @@ fn replacement_table_on_a_fixture_world() {
     let report = on.vm.install_replacements_named(TABLE, &lock, &names(TABLE));
     eprintln!("{}\n{:?}\n{:?}", report.summary(), report.stale, report.refused);
     assert!(report.stale.is_empty(), "{:?}", report.stale);
-    assert_eq!(report.installed, vec!["area", "sum", "store", "describe", "scaled", "fails", "wrong_list", "sig"]);
+    assert_eq!(report.installed, vec!["area", "sum", "store", "describe", "scaled", "fails", "wrong_list", "sig", "bump_raw"]);
     assert_eq!(report.refused.len(), 2, "{:?}", report.refused);
     assert!(report.refused[0].contains("refused bump") && report.refused[0].contains("set_tracked_v"), "{:?}", report.refused);
     assert!(report.refused[1].contains("refused naps") && report.refused[1].contains("Sleep"), "{:?}", report.refused);

@@ -107,6 +107,9 @@ pub struct BootOutcome {
 
 impl Runner {
     pub fn new(vm: Vm, world: World) -> Self {
+        let mut vm = vm;
+        crate::aot::install(&mut vm);
+        crate::infercheck::install();
         if vm.stackprof.is_some() {
             crate::stackdump::enable_ext();
         }
@@ -305,17 +308,37 @@ impl Runner {
         }
     }
 
-    /// Drain the network queue (`net.rs`) and answer each event on the world thread, in arrival order. Runs at every tick
-    /// boundary while a port is open, and from [`Self::serve`] while the scheduler is idle.
+    /// Answer the network on the world thread (`net.rs`): what the I/O side queued joins the inbox, then events are answered
+    /// round-robin across clients under the per-tick input budget. Runs at every tick boundary while a port is open, and
+    /// from [`Self::serve`] / [`Self::pace`] whenever an event wakes the world thread.
     pub fn poll_net(&mut self) {
-        let Some(net) = self.world.net.as_ref() else { return };
-        for event in net.drain() {
-            crate::net::handle_event(self, event);
+        let Some(net) = self.world.net.as_mut() else { return };
+        net.collect();
+        loop {
+            let Some((event, arrived)) = self.world.net.as_mut().and_then(crate::net::Net::next_event) else { break };
+            crate::net::handle_event(self, event, arrived);
         }
         // A login runs `client/New` and `mob/Login` synchronously (`client.rs`): what they `spawn` waits in the VM's detached
         // list; it joins the queue here, since no fiber of the queue may run to collect it.
         for (delay, child) in self.vm.take_detached() {
             self.enqueue(self.now + delay.max(0.0), child, false);
+        }
+    }
+
+    /// The world thread's idle wait with a port open: block until a network event arrives (it wakes the thread at once)
+    /// or `until` comes. Nothing polls: there is no sleep interval in the input path.
+    fn idle_until(&mut self, until: Instant) {
+        // What this burst changed on the map goes out before the wait (`mapnet.rs`); marks held back by the publish interval
+        // wake the thread when they are due.
+        self.world.map_publish(None);
+        let until = self.world.map_publish_due().map_or(until, |due| until.min(due));
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return;
+        }
+        match self.world.net.as_mut() {
+            Some(net) => net.wait(left),
+            None => std::thread::sleep(left),
         }
     }
 
@@ -335,7 +358,8 @@ impl Runner {
                 return true;
             }
             self.poll_net();
-            std::thread::sleep((due - at).min(Duration::from_millis(2)));
+            let until = deadline.map_or(due, |d| d.min(due));
+            self.idle_until(until);
         }
     }
 
@@ -359,6 +383,8 @@ impl Runner {
                 self.now = due;
                 self.world.time = due;
                 self.world.begin_tick();
+                // Inputs held back by last tick's budget are answered first in this one.
+                self.poll_net();
                 ticks += 1;
             }
             let over = self.drain(Some(deadline), Some(self.now), false);
@@ -367,7 +393,7 @@ impl Runner {
                 break;
             }
             let next = wall0 + Duration::from_secs_f32((self.now - time0 + lag).max(0.0) / 10.0);
-            std::thread::sleep(next.saturating_duration_since(Instant::now()).min(Duration::from_millis(2)));
+            self.idle_until(next.min(deadline));
         }
         ticks
     }

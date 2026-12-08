@@ -1,0 +1,68 @@
+proc /proc/boot_created_hold
+  param "A" = null
+  local "bucket" = null
+  2 GetVar {global "boot_created_settled"}
+  3 JmpOr @19
+  4 GetVar {arg0}
+  5 IsMob
+  6 GetFlag
+  7 JmpOr @19
+  8 GetVar {arg0}
+  9 PushInt w0
+  10 GetStep
+  11 IsNull
+  12 JmpOr @19
+  13 CallGlob w0 p[/proc/materialization_host]
+  14 SetVar {cache}
+  15 PushCache
+  16 PopCache
+  17 Call {dproc "frame running"} w0
+  18 Not
+  21 Test
+  22 Jz @27
+  25 PushInt w0
+  26 Ret
+  29 GetVar {global "type_look_stamp"}
+  30 GetVar {(arg0 -> ."type")}
+  31 ListGet
+  32 IsNull
+  33 Not
+  34 Test
+  35 Jz @40
+  38 PushInt w0
+  39 Ret
+  42 GetVar {global "boot_created_sampled"}
+  43 GetVar {(arg0 -> ."type")}
+  44 ListGet
+  45 Not
+  46 Test
+  47 Jz @58
+  50 PushInt w1
+  51 GetVar {global "boot_created_sampled"}
+  52 GetVar {(arg0 -> ."type")}
+  53 ListSet
+  56 PushInt w0
+  57 Ret
+  60 GetVar {global "boot_created_buckets"}
+  61 GetVar {(arg0 -> ."type")}
+  62 ListGet
+  63 SetVar {local0}
+  66 GetVar {local0}
+  67 Not
+  68 Test
+  69 Jz @80
+  72 NewList w0
+  73 SetVar {local0}
+  76 GetVar {local0}
+  77 GetVar {global "boot_created_buckets"}
+  78 GetVar {(arg0 -> ."type")}
+  79 ListSet
+  82 GetVar {arg0}
+  83 AugAdd {local0}
+  86 PushInt w128
+  87 AugBor {(arg0 -> ."datum_flags")}
+  90 Inc {global "boot_created_held"}
+  93 PushInt w1
+  94 Ret
+  97 End
+  sealed = 

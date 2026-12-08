@@ -667,6 +667,24 @@ impl From<u16> for MouseOperation {
         }
     }
 }
+impl From<MouseOperation> for u16 {
+    /// The operation word on the wire (the inverse of `From<u16>`).
+    fn from(value: MouseOperation) -> Self {
+        match value {
+            MouseOperation::Click => 3,
+            MouseOperation::DoubleClick => 4,
+            MouseOperation::MouseUp => 5,
+            MouseOperation::MouseDown => 6,
+            MouseOperation::Drop => 7,
+            MouseOperation::Drag => 8,
+            MouseOperation::MouseOver => 9,
+            MouseOperation::MouseMove => 0x1c,
+            MouseOperation::DragMove => 0x1d,
+            MouseOperation::MouseWheel => 0x1e,
+            MouseOperation::Unknown(word) => word,
+        }
+    }
+}
 impl<'a> MouseCommand<'a> {
     #[must_use]
     pub fn operation_kind(self) -> MouseOperation {

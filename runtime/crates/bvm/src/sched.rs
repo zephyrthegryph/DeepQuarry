@@ -121,6 +121,19 @@ impl Vm {
         r
     }
 
+    /// [`Self::call_sync`] with `usr` set: a built-in default that forwards a client's input (`/client/Click()`'s default
+    /// calls the clicked atom's `Click()` as the client's mob).
+    pub fn call_sync_as<H: Host>(&mut self, host: &mut H, proc: ProcId, src: Value, usr: Value, args: Vec<Value>) -> Result<Value, VmError> {
+        if self.repl.slot(proc).is_some() {
+            return self.call_sync(host, proc, src, args);
+        }
+        let mut fiber = self.spawn_call(host, proc, src, usr, args);
+        self.nest += 1;
+        let r = self.call_sync_run(host, proc, &mut fiber);
+        self.nest -= 1;
+        r
+    }
+
     fn call_sync_run<H: Host>(&mut self, host: &mut H, proc: ProcId, fiber: &mut Fiber) -> Result<Value, VmError> {
         loop {
             let out = self.run(host, fiber, DEFAULT_SLICE);

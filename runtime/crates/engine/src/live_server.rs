@@ -165,7 +165,7 @@ pub struct LiveWorldCoordinator {
     lifecycle: ClientLifecycle,
     bridge: WorldThreadBridge,
     transports: BTreeMap<ConnectionId, TransportConnection>,
-    outbound: BTreeMap<ConnectionId, tokio::sync::mpsc::UnboundedSender<RuntimeServerCommand>>,
+    outbound: BTreeMap<ConnectionId, rustydream_server::runtime_listener::ClientOutbound>,
     registered_verbs: BTreeMap<ConnectionId, Vec<RegisteredVerb>>,
     client_references: BTreeMap<ConnectionId, ClientReferenceRegistry<bevy_ecs::entity::Entity>>,
     client_move: Option<u32>,
@@ -353,6 +353,9 @@ impl LiveWorldCoordinator {
                 let _ = outbound.send(RuntimeServerCommand::LoginRefused);
                 Ok(BridgeProgress::default())
             }
+            // Mouse commands are published only on a world-login connection (bworld's listener); this bridge has no
+            // mouse routing.
+            RuntimeServerEvent::Mouse { .. } => Ok(BridgeProgress::default()),
             RuntimeServerEvent::InteractiveReady {
                 connection,
                 peer,
@@ -1382,6 +1385,9 @@ fn runtime_movable_appearance(appearance: AtomAppearanceSnapshot) -> RuntimeAppe
         blend_mode: appearance.blend_mode,
         appearance_flags: appearance.appearance_flags,
         text: None,
+        client: false,
+        verbs: Vec::new(),
+        screen_loc: None,
     }
 }
 

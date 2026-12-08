@@ -33,7 +33,8 @@ pub use crate::wire::{
     encode_pinned_default_server_information_516_1687, encode_server_information_516_1687,
     encode_server_information_payload, encode_server_information_remainder_516_1687,
     encode_server_information_tail_516_1687, encode_server_phase_three_516_1687,
-    encode_server_phase_two_516_1687, encode_tick_interval_payload, encode_view_layout_payload,
+    encode_server_phase_two_516_1687, encode_server_phase_two_with_extension_516_1687,
+    decode_server_phase_two_extension_516_1687, encode_tick_interval_payload, encode_view_layout_payload,
 };
 
 /// Policy result for the receiver-validated common identity region of a

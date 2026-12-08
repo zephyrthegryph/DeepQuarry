@@ -160,7 +160,7 @@ pub struct LifecycleMixedState {
     live: HashSet<u32>,
     coordinates: HashMap<u32, [u16; 2]>,
     reference_links: HashMap<u32, u32>,
-    directions: HashMap<u32, u16>,
+    directions: HashMap<u32, u8>,
     appearances: HashMap<u32, u32>,
     rectangles_6: HashMap<u32, LifecyclePackedRectangle>,
     rectangles_7: HashMap<u32, LifecyclePackedRectangle>,
@@ -179,7 +179,7 @@ impl LifecycleMixedState {
     pub fn reference_link(&self, reference: u32) -> Option<u32> {
         self.reference_links.get(&reference).copied()
     }
-    pub fn direction(&self, reference: u32) -> Option<u16> {
+    pub fn direction(&self, reference: u32) -> Option<u8> {
         self.directions.get(&reference).copied()
     }
     pub fn appearance(&self, reference: u32) -> Option<u32> {

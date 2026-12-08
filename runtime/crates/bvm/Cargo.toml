@@ -9,5 +9,10 @@ description = "Reference interpreter for BYOND instructions"
 fancy-regex = "0.19.0"
 rustydream-image = { path = "../image" }
 
+[features]
+# Test-only: report every store to an installed check (type-infer's soundness run, `runtime/docs/type_inference.md`).
+# Never on in a normal or production build.
+infer-check = []
+
 [dev-dependencies]
 byond-dmb = { path = "../../../tools/dmb" }
