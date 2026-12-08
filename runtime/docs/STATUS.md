@@ -1637,3 +1637,9 @@ cost elsewhere is capability hooks and the chemistry build, not a port.
 none of them visible in the profile. Cross-build digest equal except clock readings (`digest_pair.sh` now takes
 `OFF_EX`/`OFF_IMG`/`OFF_REPLACE`). Paired boots: Static entries -0.97, -0.28, -1.18 s; init CPU -0.99, +0.19, -0.81 s.
 
+
+## 2026-12-08 B4 builders: no clean port (feat/runtime-small-gains-2)
+
+`docs/inert_init.md`, "The four builders: no clean port". `table_build`, `build_own_table` and `static_entries_build` spend
+their time in DM trees that create datums per type. `stat_type_build`'s no-stats fast path was written and counted at boot:
+0 of 3,809 calls qualify, because stats are declared on `/datum` and `/atom`. Not landed; the code was dropped.
