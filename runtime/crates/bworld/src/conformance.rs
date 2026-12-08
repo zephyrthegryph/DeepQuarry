@@ -38,6 +38,13 @@ pub fn run_world(dmb: &Path) -> Result<Vec<String>, String> {
     if let Some(s) = sampler {
         s.finish();
     }
+    // `BWORLD_AOT_TRACE=1`: the generated bodies' frame switches by kind (`runtime/docs/aot.md`).
+    if std::env::var_os("BWORLD_AOT_TRACE").is_some() && runner.vm.aot_entered() > 0 {
+        eprintln!("[aot] {} frames entered a generated body", runner.vm.aot_entered());
+        for l in runner.vm.aot_transitions().lines() {
+            eprintln!("[aot] transitions {l}");
+        }
+    }
     let log = runner
         .world
         .log_capture

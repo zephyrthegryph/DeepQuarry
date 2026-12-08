@@ -1277,6 +1277,8 @@ impl Vm {
         let mut cur_proc: Option<ProcId> = None;
         let mut cur_fast: Arc<[crate::fastcode::Fast]> = Arc::from(Vec::new());
         let mut recent: [(Option<ProcId>, Option<Arc<[crate::fastcode::Fast]>>); 4] = Default::default();
+        // The last frame segment's mode and depth (generated bodies installed: `AotState::transitions`).
+        let mut seg: Option<(bool, usize)> = None;
         'frame: loop {
             let Some(frame) = fib.frames.last() else {
                 return Ok(Outcome::Done(Value::Null));
@@ -1314,7 +1316,13 @@ impl Vm {
             // A generated body (`aot.rs`): it runs the frame until it calls, returns, traps, sleeps or spends the budget, then
             // the loop goes on as after an interpreted instruction. Off under `BVM_PROFILE` (the profile counts instructions).
             if !PROFILE {
-                if let Some(body) = host.aot_body(self, proc) {
+                let body = host.aot_body(self, proc);
+                if self.aot.counting {
+                    let depth = fib.frames.len();
+                    self.aot.note_transition(seg, (body.is_some(), depth));
+                    seg = Some((body.is_some(), depth));
+                }
+                if let Some(body) = body {
                     self.aot.entered += 1;
                     let mut at = Vm::frame(fib).pc;
                     match body(self, host, fib, code, &cur_fast, &mut at, &mut left) {

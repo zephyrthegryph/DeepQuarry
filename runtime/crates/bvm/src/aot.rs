@@ -64,6 +64,26 @@ pub(crate) struct AotState {
     /// deopt), by proc index: what a body hands back to the interpreter (the boot report prints the top rows).
     pub deopts: std::collections::HashMap<u32, u64>,
     pub fallbacks: std::collections::HashMap<u32, u64>,
+    /// Bodies are installed: the run loop counts its frame switches by kind ([`AotState::note_transition`]).
+    pub counting: bool,
+    /// Frame switches of the run loop, `[cause][from generated][to generated]`; cause 0 a run starts (no segment before it in
+    /// this loop), 1 a call (the frame count grew), 2 a return (it shrank), 3 the same frame again (an `exec` left to the loop,
+    /// a budget charge, a trap settled).
+    pub transitions: [[[u64; 2]; 2]; 4],
+}
+
+impl AotState {
+    /// The run loop switches to a segment `(generated, frame count)`; `prev` is the segment before it in this loop.
+    #[inline(always)]
+    pub(crate) fn note_transition(&mut self, prev: Option<(bool, usize)>, next: (bool, usize)) {
+        let (cause, from) = match prev {
+            None => (0, next.0),
+            Some((g, d)) if next.1 > d => (1, g),
+            Some((g, d)) if next.1 < d => (2, g),
+            Some((g, _)) => (3, g),
+        };
+        self.transitions[cause][from as usize][next.0 as usize] += 1;
+    }
 }
 
 /// What [`Vm::install_aot`] did.
@@ -168,6 +188,7 @@ impl Vm {
         report.stale.sort();
         report.stale.dedup();
         self.aot.table = (report.installed > 0).then(|| Box::new(table) as Box<dyn Any>);
+        self.aot.counting = report.installed > 0;
         if std::env::var_os("BWORLD_AOT_TRACE").is_some() {
             eprintln!("{}", report.summary());
             for s in &report.stale {
@@ -187,6 +208,21 @@ impl Vm {
     /// Frames run through a generated body so far.
     pub fn aot_entered(&self) -> u64 {
         self.aot.entered
+    }
+
+    /// The run loop's frame switches by kind, one line each (`[cause][from][to]`, [`AotState::transitions`]): `start`, `call`,
+    /// `return`, `same`, each `interp->interp`, `interp->gen`, `gen->interp`, `gen->gen`.
+    pub fn aot_transitions(&self) -> String {
+        let mode = |g: usize| if g == 1 { "gen" } else { "interp" };
+        let mut out = String::new();
+        for (c, name) in ["start", "call", "return", "same"].iter().enumerate() {
+            let cells: Vec<String> = (0..2)
+                .flat_map(|f| (0..2).map(move |t| (f, t)))
+                .map(|(f, t)| format!("{}->{} {}", mode(f), mode(t), self.aot.transitions[c][f][t]))
+                .collect();
+            out.push_str(&format!("{name}: {}\n", cells.join(", ")));
+        }
+        out
     }
 
     /// Failed number-run checks and fallback instructions so far, by proc, heaviest first: `(proc, deopts, fallbacks)`.
