@@ -36,3 +36,32 @@ replacement open_air_start /turf/open/proc/open_air_start
 replacement space_appearance /turf/space/proc/space_appearance
   body /turf/space/proc/space_appearance 1d45c3607e705805
   sealed /turf/space/proc/space_appearance = /turf/space/proc/space_appearance
+replacement sort_tim /proc/sortTim
+  body /proc/sortTim 761e6cc8ac573ffc
+  sealed /proc/sortTim = -
+  body /proc/cmp_numeric_asc 0fe2f91e90762f3b
+  sealed /proc/cmp_numeric_asc = -
+  body /proc/cmp_text_asc a20606b8ff66f7f9
+  sealed /proc/cmp_text_asc = -
+  body /datum/sort_instance/proc/timSort c759bab30dca36d7
+  sealed /datum/sort_instance/proc/timSort = /datum/sort_instance/proc/timSort
+  body /datum/sort_instance/proc/binarySort 6c901d60ca57ea53
+  sealed /datum/sort_instance/proc/binarySort = /datum/sort_instance/proc/binarySort
+  body /datum/sort_instance/proc/countRunAndMakeAscending ea33af66650af736
+  sealed /datum/sort_instance/proc/countRunAndMakeAscending = /datum/sort_instance/proc/countRunAndMakeAscending
+  body /datum/sort_instance/proc/minRunLength 1c7621cfcaf18022
+  sealed /datum/sort_instance/proc/minRunLength = /datum/sort_instance/proc/minRunLength
+  body /datum/sort_instance/proc/mergeCollapse e77bb3851ba4652c
+  sealed /datum/sort_instance/proc/mergeCollapse = /datum/sort_instance/proc/mergeCollapse
+  body /datum/sort_instance/proc/mergeForceCollapse 9ce57b6f97673ae7
+  sealed /datum/sort_instance/proc/mergeForceCollapse = /datum/sort_instance/proc/mergeForceCollapse
+  body /datum/sort_instance/proc/mergeAt 62ee26aac9f51726
+  sealed /datum/sort_instance/proc/mergeAt = /datum/sort_instance/proc/mergeAt
+  body /datum/sort_instance/proc/gallopLeft ee895ca65a93b982
+  sealed /datum/sort_instance/proc/gallopLeft = /datum/sort_instance/proc/gallopLeft
+  body /datum/sort_instance/proc/gallopRight 06071e5786fc77f3
+  sealed /datum/sort_instance/proc/gallopRight = /datum/sort_instance/proc/gallopRight
+  body /datum/sort_instance/proc/mergeLo 3cd1b7f2ef463316
+  sealed /datum/sort_instance/proc/mergeLo = /datum/sort_instance/proc/mergeLo
+  body /datum/sort_instance/proc/mergeHi 79a26c70050e981f
+  sealed /datum/sort_instance/proc/mergeHi = /datum/sort_instance/proc/mergeHi

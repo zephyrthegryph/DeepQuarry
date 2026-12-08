@@ -36,11 +36,11 @@ thread_local! {
     static TYPE_NAMES: RefCell<HashMap<u32, String>> = RefCell::new(HashMap::new());
 }
 
-fn native(name: &'static str) {
+pub(crate) fn native(name: &'static str) {
     STATS.with(|s| *s.borrow_mut().native.entry(name).or_insert(0) += 1);
 }
 
-fn fell(n: &mut Native<'_>, src: &Value, usr: &Value, a: &Args, why: &'static str) -> Result<Value, Trap> {
+pub(crate) fn fell(n: &mut Native<'_>, src: &Value, usr: &Value, a: &Args, why: &'static str) -> Result<Value, Trap> {
     let name = n.name;
     STATS.with(|s| *s.borrow_mut().fallback.entry((name, why)).or_insert(0) += 1);
     n.fall_through(src, usr, a)
@@ -59,7 +59,7 @@ pub fn report() -> Vec<String> {
             let mut why: Vec<(&str, u64)> = s.fallback.iter().filter(|((n, _), _)| n == name).map(|((_, w), c)| (*w, *c)).collect();
             why.sort_by(|a, b| b.1.cmp(&a.1));
             let why: Vec<String> = why.iter().map(|(w, c)| format!("{c} {w}")).collect();
-            out.push(format!("inert {name}: {ran} in Rust; as DM: {}", if why.is_empty() { "none".into() } else { why.join(", ") }));
+            out.push(format!("native {name}: {ran} in Rust; as DM: {}", if why.is_empty() { "none".into() } else { why.join(", ") }));
         }
         let mut types: Vec<(&String, &u64)> = s.by_type.iter().collect();
         types.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
@@ -71,10 +71,10 @@ pub fn report() -> Vec<String> {
     })
 }
 
-// ---- in-process A/B timing (`BWORLD_INERT_AB=1`, a debug flag) ----
+// ---- in-process A/B timing (`BWORLD_NATIVE_AB=1`, a debug flag) ----
 //
 // The machine these boots are measured on is shared and loaded, so two boots are not comparable to a few percent. With
-// `BWORLD_INERT_AB=1` every outermost call into these replacements (an InitAtomInert() from CreateAtoms(), or a
+// `BWORLD_NATIVE_AB=1` every outermost call into these replacements (an InitAtomInert() from CreateAtoms(), or a
 // caps_init() from InitAtom()) alternates between the DM body and the Rust, and each side is timed exactly: the calls
 // nested inside take the same side. The boot report prints both per replacement and, for InitAtomInert(), per atom type.
 // The world is the same either way (each atom is initialized once, by one side); the timing is what the flag adds.
@@ -96,13 +96,13 @@ struct Ab {
 }
 
 thread_local! {
-    static AB: RefCell<Ab> = RefCell::new(Ab { on: std::env::var("BWORLD_INERT_AB").is_ok_and(|v| v == "1"), ..Ab::default() });
+    static AB: RefCell<Ab> = RefCell::new(Ab { on: std::env::var("BWORLD_NATIVE_AB").is_ok_and(|v| v == "1"), ..Ab::default() });
 }
 
-type Body = fn(&mut Native<'_>, &Value, &Value, &Args) -> Result<Value, Trap>;
+pub(crate) type Body = fn(&mut Native<'_>, &Value, &Value, &Args) -> Result<Value, Trap>;
 
 /// Run `body` (the Rust), or under the A/B flag the side this call takes, timed when it is the outermost.
-fn guard(n: &mut Native<'_>, src: &Value, usr: &Value, a: &Args, body: Body) -> Result<Value, Trap> {
+pub(crate) fn guard(n: &mut Native<'_>, src: &Value, usr: &Value, a: &Args, body: Body) -> Result<Value, Trap> {
     let (on, outer, dm) = AB.with(|ab| {
         let mut ab = ab.borrow_mut();
         if !ab.on {
@@ -162,7 +162,7 @@ fn ab_report(out: &mut Vec<String>) {
         for name in names {
             let (dc, du) = per(ab.time.get(&(name, true)));
             let (rc, ru) = per(ab.time.get(&(name, false)));
-            out.push(format!("inert A/B {name} (outermost calls): DM {dc} calls {du:.2} us each, Rust {rc} calls {ru:.2} us each"));
+            out.push(format!("native A/B {name} (outermost calls): DM {dc} calls {du:.2} us each, Rust {rc} calls {ru:.2} us each"));
         }
         let mut all: Vec<&str> = ab.all.keys().map(|k| k.0).collect();
         all.sort();
@@ -170,14 +170,14 @@ fn ab_report(out: &mut Vec<String>) {
         for name in all {
             let (dc, du) = per(ab.all.get(&(name, true)));
             let (rc, ru) = per(ab.all.get(&(name, false)));
-            out.push(format!("inert A/B {name} (every call, inclusive): DM {dc} calls {du:.2} us each, Rust {rc} calls {ru:.2} us each"));
+            out.push(format!("native A/B {name} (every call, inclusive): DM {dc} calls {du:.2} us each, Rust {rc} calls {ru:.2} us each"));
         }
         let mut types: Vec<(&String, u64)> = ab.by_type.iter().filter(|(k, _)| k.1).map(|(k, v)| (&k.0, v.0)).collect();
         types.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
         for (ty, _) in types.into_iter().take(12) {
             let (dc, du) = per(ab.by_type.get(&(ty.clone(), true)));
             let (rc, ru) = per(ab.by_type.get(&(ty.clone(), false)));
-            out.push(format!("inert A/B InitAtomInert {ty}: DM {dc} x {du:.2} us, Rust {rc} x {ru:.2} us"));
+            out.push(format!("native A/B InitAtomInert {ty}: DM {dc} x {du:.2} us, Rust {rc} x {ru:.2} us"));
         }
     })
 }

@@ -32,10 +32,10 @@ lock pins every listing.
   tracked var the body writes through a setter is written through the same setter.
 
 Counters (always on, printed at the end of the boot report):
-- `inert <entry>: N in Rust; as DM: <count> <reason>, ...` for each entry.
+- `native <entry>: N in Rust; as DM: <count> <reason>, ...` for each entry.
 - `inert atoms initialized in Rust: N of T types (...)`, broken down by type.
 
-Debug flag: `BWORLD_INERT_AB=1` (below). `BWORLD_REPLACE=0` turns every replacement off for comparison.
+Debug flag: `BWORLD_NATIVE_AB=1` (below). `BWORLD_REPLACE=0` turns every replacement off for comparison.
 
 ## Step 0: where the time per inert atom goes
 
@@ -45,7 +45,7 @@ The machine is shared, so single boots are not comparable. Two in-process measur
 
 1. **Sampled profile.** `BVM_PROFILE=1` with `BVM_PROFILE_STACKS`, folded by `tools/inert_profile.py`, gives every
    proc's inclusive time under `InitAtomInert` per atom type. It separates the once-per-type builders.
-2. **Exact alternating A/B.** `BWORLD_INERT_AB=1` alternates DM and Rust on each outermost call of an inert entry in
+2. **Exact alternating A/B.** `BWORLD_NATIVE_AB=1` alternates DM and Rust on each outermost call of an inert entry in
    the same boot, timed with `Instant`, so both sides see the same load. It reports:
    - the time per outermost call;
    - the inclusive time of every call;
