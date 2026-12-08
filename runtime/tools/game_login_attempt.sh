@@ -5,6 +5,7 @@
 # RUSTYDREAM_PACKET_TRACE=all prints every frame of the connection to world.err). Run from the worktree root after
 # `tools/build/build.sh dm` built fluffstation.dmb, through the test_world machine slot:
 #   bash tools/machine_slots.sh run test_world --label game-login -- bash runtime/tools/game_login_attempt.sh <out-dir>
+# CLIENT_ARGS: more arguments for the synthetic client (`--auto-browser-callbacks --tgui-act ready` readies the lobby mob).
 # Logs: <out>/world.out (world.log), <out>/world.err (net trace, gaps), <out>/client.out (server frames the client read).
 set -u
 out="$1"; mkdir -p "$out"
@@ -31,7 +32,7 @@ if [ "${CLIENT:-headless}" = seeker ]; then
   [ -n "$DSPID" ] && powershell.exe -NoProfile -Command "Stop-Process -Id $DSPID -Force -ErrorAction SilentlyContinue"
   echo "dream seeker closed"
 else
-  timeout $(( LINGER_S + 30 )) "$T/rd-headless-bootstrap.exe" 127.0.0.1:$PORT --linger-ms $(( LINGER_S * 1000 )) > "$out/client.out" 2>&1
+  timeout $(( LINGER_S + 30 )) "$T/rd-headless-bootstrap.exe" 127.0.0.1:$PORT --linger-ms $(( LINGER_S * 1000 )) ${CLIENT_ARGS:-} > "$out/client.out" 2>&1
   echo "client exit $?"
 fi
 # The world ends at its own cap (WORLD_S) and prints its report (gaps, runtime error sites).
