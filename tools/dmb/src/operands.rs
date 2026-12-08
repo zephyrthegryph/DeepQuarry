@@ -208,6 +208,52 @@ impl Variable {
         Ok((variable, at))
     }
 
+    /// The number of words the variable at the start of `words` takes: `decode`'s grammar and errors, without
+    /// building it.
+    pub fn span(words: &[u32]) -> Result<usize, DecodeError> {
+        fn skip(words: &[u32], at: &mut usize, depth: usize) -> Result<(), DecodeError> {
+            if depth > 32 {
+                return Err(DecodeError {
+                    offset: *at,
+                    reason: "variable nesting exceeds 32".into(),
+                });
+            }
+            let word = *words.get(*at).ok_or_else(|| DecodeError {
+                offset: *at,
+                reason: "truncated variable".into(),
+            })?;
+            *at += 1;
+            match word {
+                0xffcd | 0xffce | 0xffcf | 0xffd0 | 0xffd8 | 0xffe3 | 0xffe4 | 0xffe5 | 0xffe6 | 0xfff0 | 0xfff1 => {}
+                0xffd9 | 0xffda | 0xffdb | 0xffdd | 0xffde | 0xffdf | 0xffe0 => {
+                    if *at >= words.len() {
+                        return Err(DecodeError {
+                            offset: *at,
+                            reason: "truncated variable ID".into(),
+                        });
+                    }
+                    *at += 1;
+                }
+                0xffdc => {
+                    skip(words, at, depth + 1)?;
+                    skip(words, at, depth + 1)?;
+                }
+                0xffe7 | 0xffe8 => skip(words, at, depth + 1)?,
+                n if (0xffcd..=0xfff1).contains(&n) => {
+                    return Err(DecodeError {
+                        offset: *at - 1,
+                        reason: format!("unknown variable modifier {word:#x}"),
+                    })
+                }
+                _ => {}
+            }
+            Ok(())
+        }
+        let mut at = 0;
+        skip(words, &mut at, 0)?;
+        Ok(at)
+    }
+
     pub fn encode(&self) -> Vec<u32> {
         match self {
             Self::Field(id) => vec![*id],
@@ -252,6 +298,29 @@ impl Variable {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn span_agrees_with_decode() {
+        let cases: [&[u32]; 9] = [
+            &[5],
+            &[0xffce],
+            &[0xffda, 3],
+            &[0xffda],
+            &[0xffdc, 0xffce, 0xffdb, 7, 9],
+            &[0xffe7, 0xffe8, 0xffd9, 1],
+            &[0xffec],
+            &[0xffdc, 0xffce],
+            &[],
+        ];
+        for words in cases {
+            match (Variable::decode(words), Variable::span(words)) {
+                (Ok((_, used)), Ok(span)) => assert_eq!(used, span, "{words:x?}"),
+                (Err(a), Err(b)) => assert_eq!(a, b, "{words:x?}"),
+                (a, b) => panic!("{words:x?}: decode {a:?}, span {b:?}"),
+            }
+        }
+        let deep: Vec<u32> = std::iter::repeat(0xffe7).take(40).chain([1]).collect();
+        assert_eq!(Variable::decode(&deep).unwrap_err(), Variable::span(&deep).unwrap_err());
+    }
     #[test]
     fn reserved_intrinsic_slots_are_not_fields() {
         // Native getter dispatch: 10131055 subtracts FFCD, bounds at 0x24.
