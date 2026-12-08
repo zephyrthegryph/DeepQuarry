@@ -35,6 +35,16 @@ pub fn enable_ext() {
     EXT_PROF.with(|e| *e.borrow_mut() = Some(HashMap::new()));
 }
 
+/// Start the next window's wall clock now (`PROFILE_CLEAR`: what came before is dropped).
+pub fn restart_window_clock() {
+    LAST.with(|l| l.set(Some(Instant::now())));
+    EXT_PROF.with(|e| {
+        if let Some(m) = e.borrow_mut().as_mut() {
+            m.clear();
+        }
+    });
+}
+
 /// Whether native calls are being accounted.
 pub fn ext_on() -> bool {
     EXT_PROF.with(|e| e.borrow().is_some())

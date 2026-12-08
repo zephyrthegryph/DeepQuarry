@@ -77,6 +77,37 @@ impl World {
         }
     }
 
+    /// The atoms `in world`, in DreamDaemon's order: mobs, then objs (and other movables), then areas, then turfs, each kind in
+    /// creation order (host corpus `world_iter_kind_order`). A boot's world scan initializes in this order, so a compiled map's
+    /// landmarks run before its turfs (Southern Cross: the `map_data` landmark on deck 3 links the decks before the open turfs
+    /// of decks 2 and 3 check the level below). `mask`: the loop's categories (`loop_category`), 0 for every atom.
+    fn world_atoms(&self, mask: u32) -> Vec<Value> {
+        let mut kinds: [Vec<Value>; 5] = Default::default();
+        for i in 2..self.objects.len() {
+            let ob = &self.objects[i];
+            if ob.deleted || !ob.ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a))) {
+                continue;
+            }
+            let cat = self.loop_category(ObjId(i as u32));
+            if mask != 0 && cat & mask == 0 {
+                continue;
+            }
+            let k = match cat {
+                1 => 0,
+                2 => 1,
+                256 => 2,
+                32 => 3,
+                _ => 4,
+            };
+            kinds[k].push(Value::Obj(ObjId(i as u32)));
+        }
+        let mut out = Vec::with_capacity(kinds.iter().map(Vec::len).sum());
+        for k in kinds {
+            out.extend(k);
+        }
+        out
+    }
+
     fn empty_list(&mut self) -> Value {
         Value::List(self.lists.alloc_items(Vec::new()))
     }
@@ -1415,11 +1446,31 @@ impl Host for World {
             // world/IsBanned()'s default reads the host's ban file (`keyban`); the runtime keeps none, so nobody is banned
             // (`docs/net-threads.md` "Logout, reconnect, bans").
             b"IsBanned" => Ok(Value::Null),
-            // The profiler is not built; its controls do nothing and read back empty: `format = "json"` is an empty JSON array, as
-            // DreamDaemon's sendmaps profile is with no clients (host corpus `profile_sendmaps_json`; `time_track` copies it).
+            // The proc profiler is the interpreter's sampled stack profiler (bvm `stackprof.rs`), on when `BVM_PROFILE_STACKS`
+            // names a directory: `PROFILE_START` (0) starts it, `PROFILE_STOP` (1) stops it, `PROFILE_CLEAR` (2) drops the samples,
+            // and a call with a `format` writes the samples since the last write as one window of that directory (`stackdump.rs`,
+            // tables by `runtime/tools/boot_profile.py`). The runner applies each after the slice. What the call returns is not built:
+            // `format = "json"` reads back an empty JSON array, as DreamDaemon's sendmaps profile is with no clients (host corpus
+            // `profile_sendmaps_json`; `time_track` copies it). The sendmaps profile has nothing to sample.
             b"Profile" => {
-                self.gap("note: world.Profile() is a no-op (no profiler in the runtime)");
                 let json = args.iter().any(|a| matches!(a, Value::Str(t) if &t[..] == b"json"));
+                let sendmaps = args.iter().any(|a| matches!(a, Value::Str(t) if &t[..] == b"sendmaps"));
+                if !sendmaps {
+                    let command = args.first().and_then(Value::as_num).unwrap_or(0.0) as i64;
+                    let format = args.get(2).is_some_and(|a| !matches!(a, Value::Null));
+                    use crate::world::ProfileRequest as R;
+                    match command {
+                        1 => self.profile_requests.push(R::Stop),
+                        2 => self.profile_requests.push(R::Clear),
+                        _ => {
+                            self.profile_requests.push(R::Start);
+                            if format {
+                                self.profile_requests.push(R::Dump);
+                            }
+                        }
+                    }
+                }
+                self.gap("note: world.Profile() returns no data (the samples go to BVM_PROFILE_STACKS windows)");
                 Ok(if json { Value::text("[]") } else { Value::Null })
             }
             b"Move" => {
@@ -1442,13 +1493,7 @@ impl Host for World {
 
     fn contents(&mut self, container: &Value) -> HostResult<Vec<Value>> {
         match container {
-            Value::Obj(o) if matches!(self.obj(*o).kind, Kind::World) => Ok((2..self.objects.len())
-                .filter(|i| {
-                    let ob = &self.objects[*i];
-                    !ob.deleted && ob.ty.is_some_and(|t| self.roots.atom.is_some_and(|a| self.types.is_a(t, a)))
-                })
-                .map(|i| Value::Obj(ObjId(i as u32)))
-                .collect()),
+            Value::Obj(o) if matches!(self.obj(*o).kind, Kind::World) => Ok(self.world_atoms(0)),
             Value::Obj(o) => Ok(self.contents_items(*o)),
             Value::Type { ty, .. } => {
                 let ty = *ty;
@@ -1470,11 +1515,7 @@ impl Host for World {
         }
         match container {
             // `for(var/area/A in world)`: the objects of the loop's categories only (was every atom, then skipped one by one).
-            Value::Obj(o) if matches!(self.obj(*o).kind, Kind::World) => Ok((2..self.objects.len() as u32)
-                .map(ObjId)
-                .filter(|&i| !self.objects[i.0 as usize].deleted && self.loop_category(i) & mask != 0)
-                .map(Value::Obj)
-                .collect()),
+            Value::Obj(o) if matches!(self.obj(*o).kind, Kind::World) => Ok(self.world_atoms(mask)),
             // `for(var/turf/T in area)`: an area holds its turfs and what stands on them; only the turfs when the loop takes no movable.
             Value::Obj(o) if mask & (1 | 2) == 0 && self.is_type(*o, self.roots.area) => {
                 if mask & 32 == 0 {
@@ -1631,6 +1672,18 @@ impl Host for World {
                 [l, f, ..] => self.lib_call(vm, l, f, &[]),
                 _ => Err("call() needs a library and a function".into()),
             },
+            // `locate(/area/x)` with no area of that type in the world makes one (no turfs, no location; its `New()` runs) and answers
+            // it, as DreamDaemon does (host corpus `locate_area_type_makes_one`): a shuttle whose area no map places still finds it
+            // (`/datum/shuttle/New`, the Space Bus on Southern Cross). Any other type, or an area that exists, is `builtin`'s.
+            "LocateRef"
+                if matches!(args.first(), Some(Value::Type { ty, .. }) if self.roots.area.is_some_and(|a| self.types.is_a(*ty, a))) =>
+            {
+                let found = self.builtin(opcode, args, operands)?;
+                match (&found, args.first()) {
+                    (Value::Null, Some(Value::Type { ty, .. })) => vm.new_sync(self, *ty, Vec::new()).map_err(|e| e.message),
+                    _ => Ok(found),
+                }
+            }
             // `matrix(a, b, c, d, e, f)` is `new /matrix(...)`; the operation forms (a matrix and a MATRIX_ mode) are not implemented.
             "MatrixNew" if args.len() <= 6 && !matches!(args.first(), Some(Value::Obj(_))) => {
                 let ty = self.types.by_path("/matrix").ok_or("matrix(): the program has no /matrix type")?;
