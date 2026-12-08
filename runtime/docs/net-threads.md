@@ -21,7 +21,7 @@ are marked **corrected**.
 | Topic link (`0x0081`) | `SessionAction::Topic`; engine `parse_href_list` | Done: `/client/Topic`, BYOND's default `hsrc` dispatch (section 5) |
 | Output, browse, winset | `server` `TargetedOutput`, `Browse`, `Winset`, `Text` | host builtins route to the client queue (lane 1) |
 | `browse_rsc` | `server` `BrowseResource` and its late-resource table | Done: the host builtin (`BrowseRsc`) sends the command |
-| winget | `server` `InterfaceQuery` (`0x00a7` control query) and the `0x00a9` browser-control reply in the session | the call that waits for the reply (a parked fiber) |
+| winget | `server` `0x00a9` (the old `InterfaceQuery` is the `winexists` form) and the session's `0x00a9` `ActiveControl` | Done: `RuntimeServerCommand::Winget`, the answer pairs with the oldest query and unparks the fiber (section 10) |
 | Prompts, alerts | `server` `Prompt`/`Alert` commands, `PromptReply`/`AlertReply` events; engine `prompt_input_flags`, `convert_prompt_reply`; world `prompt`/`resolve_prompt` bookkeeping | Done: the calling fiber parks until the reply (`Host::take_park`, section 6); `in list` and reference answers not yet |
 | Sounds | `protocol::ui::SoundCommand` encoder, the channel tracker in `server` tests; world `SoundPlayback`/`SoundUpdate` model | Done: `RuntimeServerCommand::Sound` from the `/sound` vars (section 7) |
 | Stat panel | `protocol::ui::StatPanelUpdate` (`0x006a` stat form), `SessionAction::StatPanelSelection` | running `Stat()` for each client and its rows |
@@ -253,3 +253,46 @@ the mob's contents, which the stream does not send; and the overlay step before 
 (`fixtures/byond-516/screen_route_probe.dm`): two objects with `CENTER` and `1:5,2:-4` added in one `0x0076` and created at
 0xffff, one removed from the screen. Not done: client images (`0x0033`/`0x0034`: the object- and mob-located selectors carry
 no atom reference that the captures link to the image's `loc`), overlays.
+
+## 9. Logout, reconnect, bans
+
+Code: `bworld/src/client.rs` (`login`: `world/IsBanned`; `logout`), `bworld/src/host.rs` (`delete_object` of a connected
+client), `bworld/src/run.rs` (`poll_net` runs the kicked logouts first), `server/src/lib.rs` (`RuntimeServerCommand::Disconnect`:
+the connection task sends the clean disconnect frame and closes).
+
+- Login asks `world/IsBanned(key, address, computer_id, null)` before the client exists; a true answer refuses the login
+  (`LoginRefused`; the reason traced from the list's `message` or `reason`). DreamDaemon did not call `IsBanned` for the
+  loopback synthetic client (`login_route_sequence.sh`): which logins it skips (host, guest, loopback) is unverified. Decision:
+  call it for every login, since the game's bans live there.
+- `del(client)` (a kick): the connection is told to close, and at the next net poll the mob's `Logout()` runs and
+  `mob.client` is cleared; the client's `Del()` is not run again. The mob is read before the delete (a deleted object's vars
+  read null).
+- A connection that closes runs `client/Del()`, then the mob's `Logout()`, unless another live client has taken the mob
+  since (a reconnect).
+- Reconnect: the key's next login gets the same mob back (BYOND's default `client/New`).
+
+Proof: `net_login` `kick_logout_and_reconnect` (`fixtures/byond-516/login_route_probe.dm`): a banned key refused; KICK,
+LOGOUT, the reconnect's LOGIN with the same mob, the last LOGOUT, which is DreamDaemon's order on the same probe
+(`login_route_dd.dme`, `login_route_sequence.sh`: `LOGIN|BigBadE|[0x3000000]`, `KICK`, `LOGOUT|..|[0x3000000]`,
+`LOGIN|..|[0x3000000]`, `LOGOUT|..|[0x3000000]`).
+
+## 10. winget
+
+Code: `bworld/src/client.rs` (`World::winget`, `winget_reply`, `ClientConn::wingets`), `bworld/src/host.rs` (`WinGet`,
+`WinExists`), `server/src/lib.rs` (`RuntimeServerCommand::Winget`; the session's `0x00a9` answer becomes
+`RuntimeServerEvent::WingetReply` when a world is attached).
+
+Grammar, from a real Dream Seeker 516.1687 against DreamDaemon (`fixtures/byond-516/winget_capture.sh`: DreamDaemon on
+loopback 17993, `rd-proxy` on 17994, Dream Seeker started minimized and closed by the script; `rd-decrypt --full` on the capture it writes. The capture is not
+committed: it holds the real client's login):
+- `winget(p, control, params)`: server `0x00a9` `control NUL params NUL` and a zero u32 (a null control is empty).
+- `winexists(p, control)`: server `0x00a9` `control NUL` and `00 00 00 00 00 01`.
+- The answer: client `0x00a9` `text NUL` and a zero u32. No id: the answers come in the order asked. A missing control
+  answers the empty text; `winexists` answers the control's type (`MAIN`).
+
+The asking proc parks like a prompt (section 6); the answer is the text. A connection that closes answers null. An answer
+with no query pending is dropped (traced). The answer is not counted by the flood guard (dropping it would leave the proc
+parked forever), and the connection task keeps sending while a query is out.
+
+Proof: `net_login` `winget_parks_until_the_answer`: our five queries equal DreamDaemon's bytes, and the world logs what
+DreamDaemon logged with the real Dream Seeker (`640x440`, `pos=960%2c500;is-visible=true`, empty, `true`, `MAIN`).

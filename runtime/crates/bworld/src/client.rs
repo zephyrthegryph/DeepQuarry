@@ -44,6 +44,9 @@ pub struct ClientConn {
     /// The atom the pointer is over (operation 8) and the arguments its MouseEntered got: DreamDaemon calls MouseExited
     /// with those same arguments when the pointer leaves it (`docs/net-threads.md` "Hover").
     pub(crate) hover: Option<(Value, Vec<Value>)>,
+    /// The prompt ids of the `winget()`/`winexists()` calls sent and not answered, oldest first: the client's answers carry no
+    /// id and come in order.
+    pub(crate) wingets: std::collections::VecDeque<u32>,
 }
 
 #[derive(Default)]
@@ -58,6 +61,9 @@ pub struct Clients {
     pub(crate) next_prompt: u32,
     /// The park request of the host opcode that just ran ([`rustydream_bvm::Host::take_park`]).
     pub(crate) park: Option<u64>,
+    /// Connections whose `/client` the world deleted (`del(client)`): logged out at the next network poll
+    /// (`Runner::poll_net`), before the closed connection's own event, so a reconnect cannot take the mob first.
+    pub(crate) kicked: Vec<(ConnectionId, Value)>,
 }
 
 /// One open prompt: the connection it went to, the DM type mask of an `input()` (0 for an alert), the answer once it came.
@@ -276,16 +282,39 @@ pub fn login(
         return;
     };
     let key = login_key(&runner.world, connection);
-    let c = runner.world.create_object(ty);
-    let w = &mut runner.world;
-    w.set_named(c, b"key", Value::text(&key));
-    w.set_named(c, b"ckey", Value::text(&ckey(&key)));
-    w.set_named(c, b"address", Value::text(&peer.ip().to_string()));
     // The phase-one payload's persistent token stands in for the computer id (a stable per-installation value).
     let computer_id = match identity {
         ClientPhaseOneForm5161687::NonGuest(p) => p.persistent_client_token.iter().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(*b))),
         _ => 0,
     };
+    // `world/IsBanned(key, address, computer_id, type)` before the client exists, as DreamDaemon asks it: a true answer (or a
+    // list) refuses the login. One that sleeps (a database read) cannot answer in time and lets the login through, noted.
+    if let Some(p) = runner.vm.find_world_proc(b"IsBanned") {
+        let args = vec![Value::text(&ckey(&key)), Value::text(&peer.ip().to_string()), Value::text(&computer_id.to_string()), Value::Null];
+        match runner.call_now(p, Value::Obj(crate::world::WORLD_OBJ), args) {
+            Some(v) if v.truthy() => {
+                let reason = match &v {
+                    Value::List(l) => runner.world.lists.get(*l).map(|x| {
+                        let m = x.assoc_get(&Value::text("message"));
+                        if m.is_null() { x.assoc_get(&Value::text("reason")) } else { m }
+                    }),
+                    _ => None,
+                };
+                if trace {
+                    eprintln!("[net] c{} login refused by world/IsBanned ({reason:?})", connection.0);
+                }
+                let _ = outbound.send(RuntimeServerCommand::LoginRefused);
+                return;
+            }
+            Some(_) => {}
+            None => runner.world.gap("note: world/IsBanned slept or failed at a login (the login goes on)"),
+        }
+    }
+    let c = runner.world.create_object(ty);
+    let w = &mut runner.world;
+    w.set_named(c, b"key", Value::text(&key));
+    w.set_named(c, b"ckey", Value::text(&ckey(&key)));
+    w.set_named(c, b"address", Value::text(&peer.ip().to_string()));
     w.set_named(c, b"computer_id", Value::text(&computer_id.to_string()));
     w.set_named(c, b"byond_version", Value::Num(516.0));
     w.set_named(c, b"byond_build", Value::Num(1687.0));
@@ -297,7 +326,7 @@ pub fn login(
             w.set_named(c, name, Value::List(l));
         }
     }
-    w.clients.conns.push(ClientConn { connection, obj: c, peer, key: key.clone(), outbound: outbound.clone(), hover: None });
+    w.clients.conns.push(ClientConn { connection, obj: c, peer, key: key.clone(), outbound: outbound.clone(), hover: None, wingets: Default::default() });
     if trace {
         eprintln!("[net] c{} login: key {key:?} from {peer}, /client {:?}", connection.0, c);
     }
@@ -667,7 +696,9 @@ pub(crate) fn client_topic_default(vm: &mut rustydream_bvm::Vm, world: &mut Worl
 
 /// The connection closed: `/client/Del()` (the game's, else the default, which runs the mob's `Logout()`), then the client
 /// is gone and its mob has no client.
-pub fn logout(runner: &mut Runner, connection: ConnectionId) {
+/// Logs a connection out. `kicked_mob` is the mob of a client the world deleted (`del(client)`), read before the delete
+/// (a deleted object's vars read null); `None` for a connection that closed on its own.
+pub fn logout(runner: &mut Runner, connection: ConnectionId, kicked_mob: Option<Value>) {
     let Some(i) = runner.world.clients.conns.iter().position(|c| c.connection == connection) else { return };
     let c = runner.world.clients.conns[i].obj;
     if runner.world.net.as_ref().is_some_and(|n| n.trace) {
@@ -675,14 +706,24 @@ pub fn logout(runner: &mut Runner, connection: ConnectionId) {
     }
     runner.world.prompts_closed(connection);
     let ty = runner.world.obj(c).ty;
-    if let Some(p) = ty.and_then(|t| dm_proc(runner, t, b"Del")) {
+    // A client the world deleted (`del(client)`, a kick) already ran its `Del()`.
+    let kicked = kicked_mob.is_some() || Host::is_deleted(&runner.world, c);
+    if let Some(p) = ty.and_then(|t| dm_proc(runner, t, b"Del")).filter(|_| !kicked) {
         runner.call_now(p, Value::Obj(c), Vec::new());
     }
-    if let Value::Obj(m) = var(&mut runner.world, c, b"mob") {
-        if let Some(p) = runner.world.obj(m).ty.and_then(|t| dm_proc(runner, t, b"Logout")) {
-            runner.call_now(p, Value::Obj(m), Vec::new());
+    let mob = match kicked_mob {
+        Some(m) => m,
+        None => var(&mut runner.world, c, b"mob"),
+    };
+    if let Value::Obj(m) = mob {
+        // A mob another client has taken since (a reconnect) is not logged out.
+        let other = matches!(var(&mut runner.world, m, b"client"), Value::Obj(x) if x != c && !Host::is_deleted(&runner.world, x));
+        if !other {
+            if let Some(p) = runner.world.obj(m).ty.and_then(|t| dm_proc(runner, t, b"Logout")) {
+                runner.call_now(p, Value::Obj(m), Vec::new());
+            }
+            runner.world.set_named(m, b"client", Value::Null);
         }
-        runner.world.set_named(m, b"client", Value::Null);
     }
     runner.world.clients.conns.retain(|x| x.connection != connection);
     let _ = Host::delete_object(&mut runner.world, c);
@@ -919,6 +960,48 @@ impl World {
         match self.clients.prompts.get_mut(&id) {
             Some(p) if p.connection == connection && p.answer.is_none() => p.answer = Some(value),
             _ => self.gap("note: prompt reply for no open prompt of that client (ignored)"),
+        }
+    }
+
+    /// `winget(player, control, params)` (`exists` false) and `winexists(player, control)` (true): the query goes to the
+    /// player's client and the fiber parks until its answer, the text (`docs/net-threads.md` "winget"; the payloads are
+    /// DreamDaemon's: `control NUL params NUL` and a zero u32, and `control NUL` with six bytes ending in 1). No client: null.
+    pub(crate) fn winget(&mut self, args: &[Value], exists: bool) -> Value {
+        let Some(i) = (match args.first() {
+            Some(Value::Obj(o)) => self.client_conn_of(*o),
+            _ => None,
+        }) else {
+            self.gap(if exists { "note: winexists() to no client (null)" } else { "note: winget() to no client (null)" });
+            return Value::Null;
+        };
+        let text = |w: &mut Self, v: Option<&Value>| match v {
+            None | Some(Value::Null) => Vec::new(),
+            some => w.client_bytes(some),
+        };
+        let mut payload = text(self, args.get(1));
+        payload.push(0);
+        if exists {
+            payload.extend_from_slice(&[0, 0, 0, 0, 0, 1]);
+        } else {
+            payload.extend(text(self, args.get(2)));
+            payload.extend_from_slice(&[0, 0, 0, 0, 0]);
+        }
+        let v = self.open_prompt(i, 0, |_| RuntimeServerCommand::Winget { payload });
+        if let Some(id) = self.clients.park.map(|p| p as u32) {
+            self.clients.conns[i].wingets.push_back(id);
+        }
+        v
+    }
+
+    /// A client's winget answer: it answers the oldest query of that connection. One nobody asked for is dropped (traced).
+    pub(crate) fn winget_reply(&mut self, connection: ConnectionId, value: &[u8]) {
+        let trace = self.net.as_ref().is_some_and(|n| n.trace);
+        let id = self.clients.conns.iter_mut().find(|c| c.connection == connection).and_then(|c| c.wingets.pop_front());
+        if trace {
+            eprintln!("[net] c{} winget {id:?} answered {:?}", connection.0, String::from_utf8_lossy(value));
+        }
+        if let Some(id) = id {
+            self.prompt_reply(connection, id, Value::bytes(value));
         }
     }
 

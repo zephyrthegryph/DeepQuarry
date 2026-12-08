@@ -312,6 +312,12 @@ impl Runner {
     /// round-robin across clients under the per-tick input budget. Runs at every tick boundary while a port is open, and
     /// from [`Self::serve`] / [`Self::pace`] whenever an event wakes the world thread.
     pub fn poll_net(&mut self) {
+        if self.world.net.is_none() {
+            return;
+        }
+        for (connection, mob) in std::mem::take(&mut self.world.clients.kicked) {
+            crate::client::logout(self, connection, Some(mob));
+        }
         let Some(net) = self.world.net.as_mut() else { return };
         net.collect();
         loop {

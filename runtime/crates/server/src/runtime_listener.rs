@@ -57,6 +57,11 @@ pub enum RuntimeServerCommand {
     InterfaceQuery {
         control: Vec<u8>,
     },
+    /// `winget()`/`winexists()` (`0x00a9`, the payload built by the world: `docs/net-threads.md` "winget"). The client answers
+    /// each with a [`RuntimeServerEvent::WingetReply`], in order.
+    Winget {
+        payload: Vec<u8>,
+    },
     BrowseResource {
         logical_path: String,
         filename: String,
@@ -90,6 +95,8 @@ pub enum RuntimeServerCommand {
     LoginComplete(Box<RuntimeLogin>),
     /// `/client/New` returned null: the connection is closed.
     LoginRefused,
+    /// `del(client)` after login (a kick): the connection is closed; its disconnect event follows as for a client that left.
+    Disconnect,
 }
 
 /// What the world thread hands the I/O task when a login completes: the world as the bootstrap describes it, after
@@ -314,8 +321,8 @@ pub enum RuntimeServerEvent {
     /// are resolved on the connection task against what the client was sent ([`crate::mapfeed::ClientMapState::resolve_cid`]).
     Mouse {
         connection: ConnectionId,
-        /// The operation word (3 Click, 4 DblClick, 5 MouseUp, 6 MouseDown, 7 Drop, 8 Drag, 9 MouseOver, 0x1c MouseMove,
-        /// 0x1d DragMove, 0x1e MouseWheel).
+        /// The operation word (3 Click, 4 DblClick, 5 MouseUp, 6 MouseDown, 8 pointer over (Entered/Move/Exited); 7 and 0x1e
+        /// keep the producer's drop and wheel slots, unproven: `docs/net-threads.md` section 5).
         operation: u16,
         target: crate::mapfeed::MouseTarget,
         values: Vec<MouseValue>,
@@ -329,6 +336,12 @@ pub enum RuntimeServerEvent {
         connection: ConnectionId,
         prompt_id: u32,
         button: Vec<u8>,
+    },
+    /// The client's answer to the oldest `winget()`/`winexists()` it was sent (`0x00a9`: the text, NUL, a zero u32). It
+    /// carries no id: answers come in the order of the queries (a real Dream Seeker, `docs/net-threads.md` "winget").
+    WingetReply {
+        connection: ConnectionId,
+        value: Vec<u8>,
     },
 }
 
@@ -705,6 +718,15 @@ impl ConnectionRegistration {
             })
             .context("send mouse command to world")?;
         Ok(())
+    }
+
+    /// A winget answer. Not counted by the flood guard: dropping one would leave the asking proc parked; the world ignores an
+    /// answer it did not ask for.
+    pub(crate) fn publish_winget_reply(&mut self, value: Vec<u8>) -> Result<()> {
+        anyhow::ensure!(self.published, "connection is not published to the world");
+        self.events
+            .send(RuntimeServerEvent::WingetReply { connection: self.connection, value })
+            .context("world thread stopped before winget reply dispatch")
     }
 
     pub(crate) fn publish_prompt_reply(

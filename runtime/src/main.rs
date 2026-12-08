@@ -1837,6 +1837,7 @@ fn runtime_appearance(
         blend_mode: appearance.blend_mode,
         appearance_flags: appearance.appearance_flags,
         client: false,
+        screen_loc: None,
         verbs: Vec::new(),
     }
 }

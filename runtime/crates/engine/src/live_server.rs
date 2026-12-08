@@ -353,9 +353,9 @@ impl LiveWorldCoordinator {
                 let _ = outbound.send(RuntimeServerCommand::LoginRefused);
                 Ok(BridgeProgress::default())
             }
-            // Mouse commands are published only on a world-login connection (bworld's listener); this bridge has no
-            // mouse routing.
-            RuntimeServerEvent::Mouse { .. } => Ok(BridgeProgress::default()),
+            // Mouse commands and winget answers are published only on a world-login connection (bworld's listener); this
+            // bridge routes neither.
+            RuntimeServerEvent::Mouse { .. } | RuntimeServerEvent::WingetReply { .. } => Ok(BridgeProgress::default()),
             RuntimeServerEvent::InteractiveReady {
                 connection,
                 peer,
