@@ -11,14 +11,17 @@
 # slot and `timeout 580`. Run from the worktree root. BWORLD_MAX_TICK defaults to 60000 (as pair_boot.sh): after the test run
 # shuts the world down, the clock jumps to about 2^28 deciseconds, where a float tick no longer advances, and the kernel loop
 # spins there until the timeout (560 s a side instead of about 100).
+# OFF_REPLACE=<selection> boots the off side with that selection instead of none (isolating a new entry: every replacement
+# but the new ones), and OFF_EX=<explore.exe> OFF_IMG=<image> boot it with another build (a cross-build pair: a replacement
+# changed in place, old build off, new build on).
 # PAIR_VAR=<name> pairs on another switch than BWORLD_REPLACE (off sets it to 0, on to $REPLACE or all): PAIR_VAR=BWORLD_AOT
 # compares generated bodies off and on (runtime/docs/aot.md), with the replacements as they are by default on both sides.
 set -euo pipefail
 ex="$1"; img="$2"; out="$3"; ticks="${4:-}"; params="${5:-}"
 side_sel="${SIDE:-all}"
 mkdir -p "$out"
-one() { # side replace-selection
-  local side="$1" sel="$2"
+one() { # side replace-selection [explore image]
+  local side="$1" sel="$2" exe="${3:-$ex}" image="${4:-$img}"
   rm -rf "$out/$side"; mkdir -p "$out/$side"
   # Each side starts from no log files: a second boot that finds the first one's logs counts its writes differently.
   rm -rf data/logs/digest-pair
@@ -39,13 +42,13 @@ one() { # side replace-selection
   env "${PAIR_VAR:-BWORLD_REPLACE}=$sel" BWORLD_STATE_DIGEST="$out/$side" BWORLD_STATE_DIGEST_TICKS="$ticks" BWORLD_TIMEOUT=560 \
     BWORLD_STATE_DIGEST_DUMP="${DUMP:-}" BWORLD_PARAMS="${params:+$params&}log-directory=digest-pair" BWORLD_MAX_TICK="${BWORLD_MAX_TICK:-60000}" \
     bash tools/machine_slots.sh run test_world --label "digest $side" -- \
-    timeout 580 "$ex" "$img" > "$out/$side.out" 2> "$out/$side.log" || true
+    timeout 580 "$exe" "$image" > "$out/$side.out" 2> "$out/$side.log" || true
   echo $(( $(date +%s) - t0 )) > "$out/$side.wall"
 }
 case "$side_sel" in
-  off) one off 0 ;;
+  off) one off "${OFF_REPLACE:-0}" "${OFF_EX:-}" "${OFF_IMG:-}" ;;
   on) one on "${REPLACE:-all}" ;;
-  all) one off 0; one on "${REPLACE:-all}" ;;
+  all) one off "${OFF_REPLACE:-0}" "${OFF_EX:-}" "${OFF_IMG:-}"; one on "${REPLACE:-all}" ;;
   compare) ;;
   *) echo "SIDE must be off, on, compare or all" >&2; exit 2 ;;
 esac

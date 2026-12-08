@@ -408,3 +408,32 @@ number to read.
 
 CPU gains in every pair: Atoms CPU -1.06, -0.77, -1.35 s; init CPU -1.81, -0.97, -1.09 s. Wall time is within the
 noise (pair 2 lost 3.6 s of wall with 0.97 s less CPU). All 11 tests pass on every boot.
+
+### `sortTim()`: two more comparators
+
+Of the 874 sorts a boot still ran as DM, 475 were `cmp_xform_asc` (331) and `cmp_type_text_asc` (144), nearly all from
+`xform_build()`: 0.57 s sampled of the 0.89 s the DM TimSort still took (the rest is under 0.05 s per comparator).
+`sortTim()` now sorts by both:
+- `cmp_type_text_asc`: `cmp_text_asc("[a]", "[b]")`, so each item's text (a path or text) compared by `sorttext()`;
+- `cmp_xform_asc`: by `priority`, then `order`, both finite numbers of a `/datum/xform` (else the DM runs).
+
+Counts in the digest boot: 46,848 sorts, 46,449 in Rust (was 45,974); 399 as DM, by reason: 102 `cmp_behaviour_id`,
+102 associative, 69 `cmp_job_datums`, 46 lists with associations, 46 `cmp_slot_decl_order`, 18
+`cmp_filter_data_priority`, and single sorts of a dozen other comparators. None of those shows in the profile.
+
+Verify: a cross-build digest (`digest_pair.sh` with `OFF_EX`/`OFF_IMG`: the off side boots the build with the old
+`sortTim()`, the on side the new one, the same 21 replacements on both (`OFF_REPLACE`, `REPLACE`), one round state):
+1,225,085 lines, equal except clock readings.
+
+Paired boots (`pair_boot.sh st1 data/ex2 data/ex3 3`: A the build with the old `sortTim()`, B the new one, both with the
+same 21 replacements):
+
+| Pair | Static entries (s) A to B | Atoms (s) A to B | Init complete (s) A to B | Init CPU (s) A to B |
+|---:|---:|---:|---:|---:|
+| 1 | 4.56 to 3.59 | 30.62 to 29.09 | 50.61 to 47.40 | 46.41 to 45.42 |
+| 2 | 3.35 to 3.07 | 25.45 to 24.77 | 39.04 to 39.67 | 42.53 to 42.72 |
+| 3 | 4.41 to 3.23 | 27.98 to 27.82 | 44.98 to 42.88 | 47.72 to 46.91 |
+| median | 4.41 to 3.23 | 27.98 to 27.82 | 44.98 to 42.88 | 46.41 to 45.42 |
+
+Static entries, where `xform_build()` sorts, gains in every pair (-0.97, -0.28, -1.18 s). Init CPU -0.99, +0.19,
+-0.81 s: a small gain, about the 0.3 to 0.5 s the profile gives it, at the edge of the noise. All 11 tests pass.

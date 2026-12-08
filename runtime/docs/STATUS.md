@@ -1619,3 +1619,9 @@ cost elsewhere is capability hooks and the chemistry build, not a port.
 - Digest isolating them: equal except clock readings and the checkout revision.
 - Paired boots (3, loaded machine): init CPU -1.81, -0.97, -1.09 s; wall within the noise.
 
+## 2026-12-08 `sortTim()` sorts by `cmp_type_text_asc` and `cmp_xform_asc` (feat/runtime-small-gains-2)
+
+`docs/inert_init.md`, "`sortTim()`: two more comparators": 475 of the 874 DM sorts (`xform_build()`). 399 remain as DM,
+none of them visible in the profile. Cross-build digest equal except clock readings (`digest_pair.sh` now takes
+`OFF_EX`/`OFF_IMG`/`OFF_REPLACE`). Paired boots: Static entries -0.97, -0.28, -1.18 s; init CPU -0.99, +0.19, -0.81 s.
+
