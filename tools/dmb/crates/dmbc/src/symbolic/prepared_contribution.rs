@@ -521,17 +521,31 @@ fn link_prepared_execution<'c>(
     // A unit whose source would add the rows its previous one added hands that one back, so the session passes it by
     // position (`link_sources::PreviousOrder`).
     let previous = super::link_sources::PreviousOrder::of(bindings);
+    // A position's held source and frozen copy depend on that position alone: they are found in parallel, then the
+    // sources not held are built in roster order (they share the spelling table).
+    let positions: Vec<&PreparedContribution> = contributions.collect();
+    let replayed: Vec<_> = {
+        use rayon::prelude::*;
+        positions
+            .par_iter()
+            .enumerate()
+            .map(|(position, prepared)| {
+                let key = unit_key(prepared.identity);
+                let id = dm_link::session::ContributorId::Keyed(key);
+                let declared = match strings.and_then(|strings| strings.declarations) {
+                    Some(declarations) => declarations.get(&key).copied(),
+                    None => Some(true),
+                };
+                let held = previous.at(position, id, |held| prepared.contribution.adds_rows_of(held.as_ref(), declared));
+                let (mut unit, mut own_helpers) = (Vec::with_capacity(1), Vec::new());
+                prepared.contribution.frozen_copy(&mut unit, &mut own_helpers);
+                (id, declared, held, unit, own_helpers)
+            })
+            .collect()
+    };
     let mut reused = 0usize;
-    for prepared in contributions {
-        let key = unit_key(prepared.identity);
-        let id = dm_link::session::ContributorId::Keyed(key);
-        let declared = match strings.and_then(|strings| strings.declarations) {
-            Some(declarations) => declarations.get(&key).copied(),
-            None => Some(true),
-        };
-        let source = match previous.at(sources.len(), id, |held| {
-            prepared.contribution.adds_rows_of(held.as_ref(), declared)
-        }) {
+    for ((id, declared, held, unit, own_helpers), prepared) in replayed.into_iter().zip(&positions) {
+        let source = match held {
             Some(held) => {
                 reused += 1;
                 held
@@ -539,7 +553,8 @@ fn link_prepared_execution<'c>(
             None => prepared.contribution.link_source(symbols, &mut spellings, declared),
         };
         sources.push(dm_link::session::Contributor { id, source });
-        prepared.contribution.frozen_copy(&mut units, &mut helpers);
+        units.extend(unit);
+        helpers.extend(own_helpers);
     }
     dm_profile::detail_note(format_args!(
         "detail link.replay_contributions reused: {reused} of {} unit sources",
