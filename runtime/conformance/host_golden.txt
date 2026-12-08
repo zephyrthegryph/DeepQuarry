@@ -100,6 +100,9 @@ whisper 4
 === call_by_name_set_name_only
 10
 === end
+=== call_by_name_verb
+verb 1 sub 2 named
+=== end
 === census_alist_copy
 1 0 2 five 1 1
 === end

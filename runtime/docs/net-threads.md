@@ -231,6 +231,11 @@ DreamDaemon captures): the repeating play on channel 7 at volume 42 is DreamDaem
 byte (resource index 0 included), the stop is DreamDaemon's `ff ff 00 00 00 00 07 ff 00`, pan -50 gives pan byte 0x41, and a
 position gives the 26-byte form with 1, -2, 3, falloff 1. Not proven: what Dream Seeker plays (no audio capture here).
 
+`client << 'file.wav'` (a sound file output without `sound()`; the game's round-start announcement) is a sound too, not text:
+DreamDaemon sends the 19-byte form with channel 0, full volume and the extension bytes `01 ff ff 00000000 00 00 ff`, while
+`<< sound('file.wav')` is the 9-byte form (`fixtures/byond-516/sound_file_dd.sh`). `World::sound_file_command` sends those bytes
+for a resource or file whose name ends in a sound extension; `sounds_reach_the_client` checks them.
+
 ## 8. Screen objects
 
 Code: `bworld/src/mapnet.rs` `map_screen` (read at each tick and at a login), `server/src/mapfeed.rs` (`MapFrame::screen`,
@@ -295,3 +300,44 @@ parked forever), and the connection task keeps sending while a query is out.
 
 Proof: `net_login` `winget_parks_until_the_answer`: our five queries equal DreamDaemon's bytes, and the world logs what
 DreamDaemon logged with the real Dream Seeker (`640x440`, `pos=960%2c500;is-visible=true`, empty, `true`, `MAIN`).
+
+## 11. Game login (FluffStation on bworld)
+
+Tool: `runtime/tools/game_login_attempt.sh <out>` (after `tools/build/build.sh dm`; through the test_world slot). The game image
+boots with the port open on loopback 17995; after `INIT_S` (300 s) a client logs in and stays `LINGER_S` (160 s): the
+synthetic client (`rd-headless-bootstrap`) by default, a real Dream Seeker (minimized, closed by the script, every frame traced
+with `RUSTYDREAM_PACKET_TRACE=all`) with `CLIENT=seeker`. The world ends at its own cap and prints its report.
+
+First attempt (2026-12-08): the login reached `client/New` and failed inside it. Fixed on the way, each checked against
+DreamDaemon:
+- `istype(C)` with `var/client/C` was false: `/client` compiles to primitive 59 (`bvm` `is_type`; the login probe's `CLIENT`
+  line).
+- A client printed as `/client`; it prints its key (`obj_text`).
+- `world/IsBanned()`'s `..()` was missing: the default answers null (no ban file kept).
+- `call(client, "fit_viewport")` found no verb: `call(obj, "name")` and `obj.name()` also find a verb, by name or (a verb
+  with `set name`) by the last segment of its path (host corpus `call_by_name_verb`).
+- A `/client` made by the host did not run its own var initializers (`var/list/sent_assets = list()`): `Vm::init_object` at
+  login; `client.view` starts as `world.view` (the game's `getviewsize(view)`).
+- `client << 'file.ogg'` and `world << 'file.ogg'` (the round-start announcement) printed the path: they are sounds (section 7).
+
+Result with a real Dream Seeker 516.1687 (`CLIENT=seeker`, the last run): the login completes with no runtime error on the
+client path (the run's three runtime error sites are the map's, `HasBelow(z)` and two shuttle definitions, all before the
+login); the chat output reaches the client ("Your connection has been verified.", the changelog notice, "Starting game...",
+the mode, "Welcome to NLS Southern Cross"); the round starts; 14 wingets were answered by the client (`dpi` = `1.250000`, the
+rest empty); `client.screen` holds the click catcher. 3844 resource listings (`0x00fe`), 718 appearance descriptions, 158
+`0x00a8` winsets and 38 `0x0084` browse frames were sent.
+
+Not reached (the blockers, in the order a player meets them):
+1. The browser UI never reported ready: the client sent no Topic (`0x0081`) in 160 s, so the tgui chat, stat panel and lobby
+   windows (all browser windows whose page calls back through `byond://` links) never initialized. The client asked for the
+   resource archive (`0x000b`, `0x000d`, `0x0019`), got `0x0009`, then only answered wingets; whether it was still downloading
+   the 214 MB `.rsc`, or is missing a browse/resource step, is not settled: needs a capture of the same login against
+   DreamDaemon (`rd-proxy`) to compare.
+2. The lobby mob is in nullspace (as on DreamDaemon), so no map was shown and nothing walked; joining the round needs the lobby
+   window (blocker 1).
+3. Not built: client images (`0x0033`/`0x0034`), overlays in appearances, drag/drop/wheel layouts, `input() in list`, prompt
+   reference answers, the native stat panel (the game does not use it: its stat panel is a tgui window).
+4. The boot itself takes about 300 s on bworld before the round can start (another lane's work).
+
+What was seen in the Dream Seeker window is not recorded: the lane does not take screenshots (no screen access was granted),
+so the check is by the frames both ways.

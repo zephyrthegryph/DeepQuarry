@@ -7,6 +7,7 @@ world
 	maxz = 1
 	turf = /turf/lr
 	mob = /mob/lr
+	view = "15x13"
 #ifdef DD_PROBE
 	// login_route_dd.dme: DreamDaemon opens its own loopback port and ends itself.
 	New()
@@ -26,6 +27,7 @@ world
 
 client
 	authenticate = 0
+	var/list/probe_list = list(1, 2)
 
 turf/lr
 
@@ -35,6 +37,8 @@ mob/lr
 		..()
 		loc = locate(2, 2, 1)
 		world.log << "LOGIN|[key]|[ref(src)]"
+		var/client/C = client
+		world.log << "CLIENT|[istype(C)]|[C]|[istype(C, /client)]|[length(C.probe_list)]|[C.view]"
 		if(!kicked)
 			kicked = TRUE
 			spawn(10)
