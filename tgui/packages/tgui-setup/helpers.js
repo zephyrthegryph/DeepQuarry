@@ -50,6 +50,8 @@
     }
   };
   Byond.crumb('script-start', 'readyState=' + document.readyState);
+  // Whether the parser has finished the page (Byond.documentParsed); see paceNavigation and the asset loaders.
+  let pageParsed = document.readyState !== 'loading';
   document.addEventListener('DOMContentLoaded', function () {
     Byond.crumb('dom-content-loaded');
   });
@@ -164,8 +166,21 @@
       navigationTimer = setTimeout(drainNavigations, MIN_CALL_GAP_MS);
     }
   };
+  // A byond:// navigation made while the document is still being parsed stops the parser in the 516 WebView2: the
+  // rest of the page (the document shim, #react-root, the body-end script) is never parsed, readyState goes on to
+  // complete, and the bundle then starts on a page with no root (React error 299). The page's first call (the
+  // script-start report) left from a timer while the parser was still on the body, so a page that parsed in more
+  // than one task lost its body. Calls made before the document is parsed wait for documentParsed() below.
+  let callsDeferred = false;
   const paceNavigation = function (href) {
     pendingNavigations.push(href);
+    if (!pageParsed) {
+      if (!callsDeferred) {
+        callsDeferred = true;
+        Byond.crumb('calls-deferred', 'readyState=' + document.readyState);
+      }
+      return;
+    }
     if (navigationTimer === null) {
       drainNavigations();
     }
@@ -379,56 +394,38 @@
     ref.parentNode.insertBefore(node, ref.nextSibling);
   };
 
-  // Sync assets asked for while the document is still parsing wait here, in the order asked for.
-  // DOMContentLoaded is not reliable in the 516 WebView2 (a byond:// navigation made while parsing
-  // can abort the document before it fires), so the release has several triggers and runs once:
-  // DOMContentLoaded, readystatechange, #react-root having been parsed (polled), an explicit call
-  // from the end of the page body, and a timeout.
-  const HELD_POLL_MS = 50;
-  const HELD_TIMEOUT_MS = 1500;
+  // The page start waits for the parsed document, by construction: sync bundles asked for while the document is
+  // still parsing, and every call to BYOND made by then (see paceNavigation), are held here and let go once, in the
+  // order asked for, when the parser is done. That point is the page's own body-end script (Byond.documentParsed,
+  // tgui.html: by then #react-root and the document shim exist), or DOMContentLoaded / readystatechange for a page
+  // without one, whichever comes first.
   const heldNodes = [];
-  let heldReleased = false;
-  let heldArmed = false;
-  Byond.releaseHeldAssets = function (reason) {
-    if (heldReleased) {
+  Byond.documentParsed = function (reason) {
+    if (pageParsed) {
       return;
     }
-    heldReleased = true;
-    Byond.crumb('assets-released', reason + ' n=' + heldNodes.length);
+    pageParsed = true;
+    Byond.crumb(
+      'document-parsed',
+      reason + ' assets=' + heldNodes.length + ' calls=' + pendingNavigations.length
+    );
     while (heldNodes.length) {
       injectNode(heldNodes.shift());
     }
-  };
-  const armHeldRelease = function () {
-    if (heldArmed) {
-      return;
+    if (pendingNavigations.length && navigationTimer === null) {
+      drainNavigations();
     }
-    heldArmed = true;
-    const started = Date.now();
+  };
+  if (!pageParsed) {
     document.addEventListener('DOMContentLoaded', function () {
-      Byond.releaseHeldAssets('dom-content-loaded');
+      Byond.documentParsed('dom-content-loaded');
     });
     document.addEventListener('readystatechange', function () {
       if (document.readyState !== 'loading') {
-        Byond.releaseHeldAssets('readystatechange');
+        Byond.documentParsed('readystatechange');
       }
     });
-    const poll = function () {
-      if (heldReleased) {
-        return;
-      }
-      if (document.getElementById('react-root')) {
-        Byond.releaseHeldAssets('react-root');
-        return;
-      }
-      if (Date.now() - started >= HELD_TIMEOUT_MS) {
-        Byond.releaseHeldAssets('timeout');
-        return;
-      }
-      setTimeout(poll, HELD_POLL_MS);
-    };
-    setTimeout(poll, HELD_POLL_MS);
-  };
+  }
 
   const loadAsset = function (options) {
     const url = options.url;
@@ -479,10 +476,9 @@
       // root element, so the bundle found no #react-root and mounted nothing. A sync asset
       // waits for the parsed document, and the sync ones still run in the order they were
       // asked for.
-      if (sync && !heldReleased && document.readyState === 'loading') {
+      if (sync && !pageParsed) {
         Byond.crumb('asset-held', url.slice(-40));
         heldNodes.push(node);
-        armHeldRelease();
         return;
       }
       injectNode(node);

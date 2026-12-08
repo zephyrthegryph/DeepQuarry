@@ -134,6 +134,19 @@ pub struct Obj {
 /// boot report prints them sorted by count.
 pub type Gaps = BTreeMap<String, u64>;
 
+/// What a `world.Profile()` call asks of the runtime's sampled profiler (bvm `stackprof.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProfileRequest {
+    /// `PROFILE_START` / `PROFILE_REFRESH` (0): profile from here on.
+    Start,
+    /// `PROFILE_STOP` (1).
+    Stop,
+    /// `PROFILE_CLEAR` / `PROFILE_RESTART` (2): drop what was sampled so far.
+    Clear,
+    /// `PROFILE_REFRESH` with a `format`: write what was sampled since the last write as one window (`stackdump.rs`).
+    Dump,
+}
+
 pub struct World {
     pub image: Arc<ProgramImage>,
     pub names: Names,
@@ -236,6 +249,9 @@ pub struct World {
     /// `BVM_PROFILE` is set: system init lines are recorded in `profile_marks` for the runner's per-system profile windows.
     pub profile_windows: bool,
     pub profile_marks: Vec<String>,
+    /// `world.Profile()` calls not yet acted on: the runner applies them after the slice (`run.rs` `profile_requests`), since
+    /// the profiler is the interpreter's and a built-in has only the world.
+    pub profile_requests: Vec<ProfileRequest>,
     /// `BWORLD_STATE_DIGEST=<dir>`: the state digest (`digest.rs`): creation indices, pending digests, the deterministic clock.
     pub digest: Option<Box<crate::digest::DigestPlan>>,
 }
@@ -357,6 +373,7 @@ impl World {
             default_tag: Vec::new(),
             profile_windows: std::env::var_os("BVM_PROFILE").is_some(),
             profile_marks: Vec::new(),
+            profile_requests: Vec::new(),
             digest: crate::digest::DigestPlan::from_env().map(Box::new),
             sight: Default::default(),
             rsc: None,

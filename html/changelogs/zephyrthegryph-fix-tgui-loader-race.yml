@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "UI windows no longer open blank when the game's interface files are already cached."

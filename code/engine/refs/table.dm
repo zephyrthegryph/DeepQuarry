@@ -601,30 +601,6 @@ GLOBAL_VAR_INIT(own_field_full_paths, 0)
 		return null
 	return entry
 
-/// Boot validation (doc/rewrite/ownership.md sec 8): builds the ownership table of every atom type
-/// present in the world after map load, and of every registered datum's type, so a declaration
-/// conflict (two kinds for one var across the hierarchy, a missing var, a bad policy) is reported
-/// at boot rather than on first use. The static half is tools/ci/ownership_lint.py. Returns the
-/// number of types checked.
-/proc/own_validate_boot()
-	var/list/seen = list()
-	for(var/atom/A in world)
-		if(seen[A.type])
-			continue
-		seen[A.type] = TRUE
-		own_table_of(A)
-		CHECK_TICK
-	for(var/enum_proc in GLOB.registry_enum_procs)
-		var/list/instances = call(enum_proc)()
-		for(var/key in instances)
-			var/datum/D = isdatum(key) ? key : instances[key]
-			if(isdatum(D) && !seen[D.type])
-				seen[D.type] = TRUE
-				own_table_of(D)
-	log_world("OWNERSHIP: validated the tables of [length(seen)] types at boot")
-	return length(seen)
-
-
 /// Review 2 M8: an accessor write marks the holder state_changed (refresh.dm). Writes made while the
 /// globals are still being built (a global datum's New()) come before the refresh queue exists and
 /// before anything is drawn, so they mark nothing.

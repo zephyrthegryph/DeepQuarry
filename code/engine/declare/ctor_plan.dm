@@ -22,7 +22,7 @@ GLOBAL_REAL_VAR(ctor_inert_inits) = 0
 		return bits
 	var/datum/type_table/T = table_of(A)
 	var/datum/init_plan/IP = init_plan_of(A, T)
-	if(!IP || !GLOB?.init_from_table_types || !GLOB.map_resolvers)
+	if(!IP || !GLOB?.init_from_table_types)
 		ctor_plan_miss(A, IP, T)
 		return 0
 	bits = CTOR_PLANNED
@@ -45,7 +45,7 @@ GLOBAL_REAL_VAR(ctor_inert_inits) = 0
 			bits |= CTOR_SETUP_ONLY
 	if(GLOB.init_from_table_types[A.type])
 		bits |= CTOR_FROM_TABLE
-	if(GLOB.map_resolvers[A.type])
+	if(static_built_of(static_table_of(A.type), ENTRY_MAP_RESOLVER)) // map_resolver_info_of(), the library's reader
 		bits |= CTOR_RESOLVER
 	var/datum/lifecycle_decls/decls = lifecycle_decls_of(A)
 	if(decls && (decls.work & DECL_WORK_INIT) && decls.gas)
@@ -71,10 +71,8 @@ GLOBAL_REAL_VAR(list/ctor_plan_miss_types)
 		reason = (T == table_empty()) ? "empty type table" : "init plan: declaration globals not made (change_index_by_type, verb_entry_sets)"
 	else if(!GLOB)
 		reason = "GLOB not made"
-	else if(!GLOB.init_from_table_types)
-		reason = "GLOB.init_from_table_types not made"
 	else
-		reason = "GLOB.map_resolvers not made"
+		reason = "GLOB.init_from_table_types not made"
 	if(!ctor_plan_misses)
 		ctor_plan_misses = list()
 		ctor_plan_miss_types = list()

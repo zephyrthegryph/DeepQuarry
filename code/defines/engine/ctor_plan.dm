@@ -7,7 +7,7 @@
 #define CTOR_SETUP_EARLY (1<<2)
 /// On the init_from_table path (GLOB.init_from_table_types).
 #define CTOR_FROM_TABLE (1<<3)
-/// A map resolver (GLOB.map_resolvers).
+/// A map resolver (map_resolver_info_of()).
 #define CTOR_RESOLVER (1<<4)
 /// engine_holder_preinit() has work (own_table.engine_hooks & ENGINE_HOOK_PREINIT).
 #define CTOR_PREINIT (1<<5)

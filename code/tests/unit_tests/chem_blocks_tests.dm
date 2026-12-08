@@ -584,6 +584,7 @@
 
 /datum/unit_test/chem_routes_index_buckets_sorted/Run()
 	SSchemistry.ready()
+	xform_ensure()
 	TEST_ASSERT(length(GLOB.chem_route_rules) > 0, "the generated routes compiled into rules")
 	var/checked = 0
 	for(var/list/index in list(GLOB.xform_index, GLOB.xform_by_product))

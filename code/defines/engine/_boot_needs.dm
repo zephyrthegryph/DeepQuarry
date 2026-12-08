@@ -4,8 +4,6 @@
 // a test that declares nothing (null) is assumed to need all of it. A focused world (tools/focused_test.sh) skips one piece
 // of work only when EVERY selected test declared a list that leaves it out. The full suite, the merge gates and production never skip.
 
-/// own_validate_boot(): validates the ownership table of every mapped type at boot instead of on first use.
-#define BOOT_NEED_OWN_VALIDATE "own_validate"
 /// The early asset datums (preference menus): built at boot instead of on first get_asset_datum().
 #define BOOT_NEED_EARLY_ASSETS "early_assets"
 /// The lighting system's init: the white tiles of everything outside dynamic lighting and the corner layer's boot backlog.
