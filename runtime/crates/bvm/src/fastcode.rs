@@ -475,6 +475,7 @@ impl Vm {
             self.globals.resize(i + 1, Value::Null);
         }
         self.globals_gen += 1;
+        infer_note!(host, crate::infercheck::Place::Global(i as u32), &v);
         Vm::store_counted(host, &mut self.globals[i], v);
         Flow::Same
     }
@@ -768,6 +769,11 @@ impl Vm {
         let n = *n;
         let new = if matches!(op, 0x62 | 0x63 | 0x66) { n + 1.0 } else { n - 1.0 };
         f.locals[local as usize] = Value::Num(new);
+        #[cfg(feature = "infer-check")]
+        {
+            let p = f.proc;
+            crate::infercheck::note(host, crate::infercheck::Place::Local(p, local), &Value::Num(new));
+        }
         match op {
             0x62 | 0x64 => fib.stack.push(Value::Num(new)),
             0x63 | 0x65 => fib.stack.push(Value::Num(n)),
@@ -789,6 +795,11 @@ impl Vm {
         let new = if op == 0x45 { *old + rhs } else { *old - rhs };
         f.locals[local as usize] = Value::Num(new);
         f.eval = Value::Num(new);
+        #[cfg(feature = "infer-check")]
+        {
+            let p = f.proc;
+            crate::infercheck::note(host, crate::infercheck::Place::Local(p, local), &Value::Num(new));
+        }
         fib.stack.pop();
         Flow::Same
     }
@@ -974,6 +985,7 @@ impl Vm {
         }
         match recv {
             Value::Obj(o) => {
+                infer_note!(host, crate::infercheck::Place::Field(host.type_of(o), name), &v);
                 let Some(v) = self.write_obj_field_fast_at(host, o, site as usize, v) else { return Ok(Step::Next) };
                 // The name path, exactly as `write_place` runs it for `Place::Field`.
                 self.write_obj_field_slow(host, o, name, crate::fieldic::dense_key(site as usize), site as usize, v)?;

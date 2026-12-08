@@ -4709,6 +4709,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustydream-type-infer"
+version = "0.1.0"
+dependencies = [
+ "rustydream-aot-gen",
+ "rustydream-bvm",
+ "rustydream-image",
+]
+
+[[package]]
 name = "rustydream-vm"
 version = "0.1.0"
 dependencies = [

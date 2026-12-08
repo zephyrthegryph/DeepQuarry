@@ -304,6 +304,7 @@ impl<H: Host> Ops for Ctx<'_, H> {
     fn write_field(&mut self, obj: &Value, name: StrId, site: u32, v: Value) -> Result<(), Trap> {
         match obj {
             Value::Obj(o) => {
+                infer_note!(self.host, crate::infercheck::Place::Field(self.host.type_of(*o), name), &v);
                 let Some(v) = self.vm.write_obj_field_fast_at(self.host, *o, site as usize, v) else { return Ok(()) };
                 self.vm.write_obj_field_slow(self.host, *o, name, crate::fieldic::dense_key(site as usize), site as usize, v)
             }
