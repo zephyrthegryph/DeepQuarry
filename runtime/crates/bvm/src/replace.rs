@@ -918,7 +918,7 @@ fn declares(image: &ProgramImage, vm: &Vm, ty: TypeId, name: StrId) -> bool {
     vm.type_chain(ty).iter().any(|t| {
         let d = &image.types[t.index()];
         d.var_decls.iter().any(|v| v.name == name) || d.var_defaults.iter().any(|(n, _)| *n == name) || d.builtin_overrides.iter().any(|(n, _)| *n == name)
-    }) || matches!(image.string(name), b"name" | b"desc" | b"icon" | b"icon_state" | b"loc" | b"x" | b"y" | b"z" | b"dir" | b"type" | b"tag" | b"layer" | b"density" | b"opacity" | b"contents" | b"appearance" | b"luminosity")
+    }) || matches!(image.string(name), b"name" | b"desc" | b"icon" | b"icon_state" | b"loc" | b"x" | b"y" | b"z" | b"dir" | b"type" | b"tag" | b"layer" | b"density" | b"opacity" | b"contents" | b"appearance" | b"luminosity" | b"color" | b"alpha" | b"plane" | b"invisibility" | b"pixel_x" | b"pixel_y")
 }
 
 /// Whether a body's listing writes `var` by name without a setter: a `SetVar`, augmented assignment, `Inc` or `Dec` whose

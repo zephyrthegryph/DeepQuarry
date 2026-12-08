@@ -49,7 +49,7 @@
 #
 # State: LANE_POOL_STATE (default E:/fluff-cache/lane-pool): one <slot>.lease file per held slot and a lock directory. Override
 # LANE_POOL_DIR (where pool-N lives) and LANE_POOL_REPO (the repository) for tests. tools/ci/test_lane_pool.sh runs this in a scratch repo.
-# Exit status: 0 ok, 1 error, 3 pool full, 4 a queued lease was cancelled (stuck: 1 when any lease is stuck).
+# Exit status: 0 ok, 1 error, 3 pool full, 4 a queued lease was cancelled, 5 a queued lease whose caller is gone left the queue (stuck: 1 when any lease is stuck).
 set -uo pipefail
 _dir="${BASH_SOURCE[0]%/*}"; [ "$_dir" = "${BASH_SOURCE[0]}" ] && _dir=.   # no dirname fork: a fork costs a few hundred ms on a loaded host
 # One rule set for every caller. Agents run `bash tools/lane_pool.sh` from whatever checkout they stand in, and an old worktree carries an
@@ -735,8 +735,12 @@ since=%s
 ' "$$" "$branch" "$NOW_UTC" >"$ticket"
 	trap 'rm -f "${ticket:-}"' EXIT
 	start="$EPOCHSECONDS"
+	# a queued lease never outlives the shell that asked for it: it would run git (a native program) later with no console, and Git's bash
+	# then opens a visible window (tools/lib/lockfile.sh "the caller watch"); an older lockfile.sh without the watch is tolerated
+	command -v caller_watch_init >/dev/null 2>&1 && caller_watch_init
 	while :; do
 		[ -f "$ticket" ] || { say "cancelled: the queue ticket for $branch was withdrawn (lane_pool.sh cancel)"; return 4; }
+		if command -v caller_alive >/dev/null 2>&1 && ! caller_alive; then say "the shell that asked for this lease is gone; leaving the queue for $branch"; rm -f "$ticket"; return 5; fi
 		queue_prune
 		queue_position "$ticket"; pos="$QPOS"
 		if [ "$pos" = 1 ]; then

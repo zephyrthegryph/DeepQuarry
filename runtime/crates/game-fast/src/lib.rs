@@ -12,6 +12,7 @@ use rustydream_bvm::replace::Replacement;
 mod entry_signature;
 pub mod inert_init;
 pub mod getters;
+pub mod look_key;
 pub mod sort_tim;
 
 /// The lock text the table was written against.
@@ -45,6 +46,9 @@ pub static REPLACEMENTS: &[Replacement] = &[
     getters::MAPEDGE_APPEARANCE,
     getters::ATOMS_BOOTING,
     getters::MATERIALIZATION_HOST,
+    look_key::LOOK_CACHE_KEY,
+    getters::FRAME_RUNNING,
+    inert_init::TURF_TABLE_INITIALIZE,
 ];
 
 /// Lines for the boot report: what the replacements counted (calls run in Rust, calls run as DM by reason).

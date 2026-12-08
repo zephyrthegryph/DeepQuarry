@@ -332,3 +332,108 @@ loaded by three other lanes (pair 3 most), so wall seconds swing; the interprete
 | median | 33.91 to 29.71 | 56.30 to 53.98 | 28.92 to 27.20 | 54.61 to 51.92 |
 
 B gains in every pair: init CPU -2.69, -2.97, -3.20 s. All 11 tests pass on every boot.
+
+### `look_cache_key()` (`crates/game-fast/src/look_key.rs`)
+
+The appearance cache's key of an atom's next draw (`code/engine/present/look_cache.dm`): the type, then each var the
+type's draw reads as a key part, then the base vars no look has set. Where the boot spends it (profiled boot, sampled
+seconds): 5.77 s in the window that ends at "Initializations complete" (4.51 s under `boot_created_release()`, which
+settles every atom the boot held back; 1.03 s under `refresh_look()`) and 3.67 s after it. In the test build the type's
+var list is read through the shared cache's `guarded()`, which counts the lookup and checks the list against its
+build-time snapshot; that check was 1.21 s of it.
+
+What the Rust does:
+- reads `look_cache_vars_of` for the type as `guarded()` does, compares the list with its snapshot, then counts the lookup
+  (`guard_lookups`);
+- builds the key text: `look_key_part()` per value (null `_`, a number or path as text, text `t...`, a file `f...`, `\`
+  and `|` escaped as `look_key_escape()` escapes them), the base vars or `~` for each one `look_set_bits` marks, joined
+  with `|` as `jointext()` joins them.
+
+When it runs the DM (before anything is written), by reason: the type not in the cache yet (its builder runs), the
+cache's store not resolved, a list that differs from its snapshot, a holder with activations (`look_cache_granted()`),
+a holder with capability data, a value the key does not model (a primitive or proc path).
+
+Counts in the digest boot: 334,108 calls, 332,677 in Rust; as DM 854 type not in the cache yet, 477 activations,
+99 capability data, 1 store not resolved.
+
+Verify. Digest of every replacement but `look_cache_key` against every replacement (`data/digest/c2`): 1,225,085 lines,
+equal except clock readings (no ref numbering: the Rust frees nothing the DM would not). `init_inert_parity` and the
+other 11 focused tests pass on both sides.
+
+Paired boots (`pair_boot.sh c2a data/ex2 data/ex2 3`; A runs every replacement but `look_cache_key`, B all):
+
+| Pair | Atoms (s) A to B | Init complete (s) A to B | Atoms CPU (s) A to B | Init CPU (s) A to B |
+|---:|---:|---:|---:|---:|
+| 1 | 26.08 to 24.88 | 44.04 to 39.48 | 24.66 to 23.74 | 47.97 to 44.05 |
+| 2 | 25.72 to 24.08 | 43.14 to 40.92 | 24.77 to 23.48 | 46.94 to 41.97 |
+| 3 | 24.22 to 23.17 | 39.88 to 37.23 | 23.03 to 22.45 | 43.41 to 41.19 |
+| median | 25.72 to 24.08 | 43.14 to 39.48 | 24.66 to 23.48 | 46.94 to 41.97 |
+
+B gains in every pair: init complete -4.56, -2.22, -2.65 s; init CPU -3.92, -4.97, -2.22 s. Most of it is after Atoms
+(`boot_created_release()`). All 11 tests pass on every boot.
+
+### What the inert Rust still ran as DM (`frame_running`, `turf_table_initialize`)
+
+A profiled boot with every replacement on (`boot_profile_run.sh prof1 data/ex profile`) shows which DM the Rust inert
+path still enters. Per space turf there were two DM frames left; everything else it calls is Rust:
+- `/turf/table_initialize()`, the turf override the table path calls: `..()` then `turf_instance_setup()`, both
+  replaced. 2.04 s sampled, nearly all of it the two Rust calls it makes; the frame itself is what goes.
+- `/datum/materialization_host/frame_running()` (the library's override of the engine's stub):
+  `!isnull(SSatoms?.active_batch)`, asked by `boot_created_hold()` per atom. 0.27 s sampled.
+
+What it does not still run: `engine_holder_init()` is not entered for an inert type (its plan has no engine step); for
+other types its 5.3 s sampled is the capability hooks themselves, 3.9 s of it the chemistry system's one-time build
+(`chem_blocks_build()`, reached through `/datum/system/proc/ready` from a reagent holder's preinit), which is a tree of
+DM builders, not a port. Notices, lighting and multi-z: the notice check, `SSlighting.is_initialized()` and
+`atoms_booting()` are already Rust, and `HasAbove()`/`HasBelow()` are not reached while the map loads.
+
+The two replacements:
+- `frame_running` (Pure, `crates/game-fast/src/getters.rs`): verify boot 221,448 calls, 221,448 verified, 0 failures.
+- `turf_table_initialize` (Effectful, `crates/game-fast/src/inert_init.rs`): calls the parent definition with the call's
+  arguments and `turf_instance_setup()` by name, as the DM does. 315,661 calls in Rust, none as DM.
+
+Verify: digest of every replacement but these two against every replacement (`data/digest/t2a`): 1,225,085 lines, equal
+except clock readings and the checkout revision (origin/master moved between the boots). No ref numbering.
+
+Paired boots (`pair_boot.sh t2a data/ex3 data/ex3 3`; A runs every replacement but these two, B all). Three other lanes
+were loading the machine, so wall seconds swing by several seconds within a side; the interpreter thread's CPU is the
+number to read.
+
+| Pair | Atoms (s) A to B | Init complete (s) A to B | Atoms CPU (s) A to B | Init CPU (s) A to B |
+|---:|---:|---:|---:|---:|
+| 1 | 37.69 to 37.01 | 58.58 to 54.58 | 27.22 to 26.16 | 50.39 to 48.58 |
+| 2 | 30.88 to 31.70 | 47.58 to 51.17 | 27.83 to 27.06 | 50.47 to 49.50 |
+| 3 | 30.59 to 28.44 | 47.93 to 45.73 | 28.26 to 26.91 | 50.70 to 49.61 |
+| median | 30.88 to 31.70 | 47.93 to 51.17 | 27.83 to 26.91 | 50.47 to 49.50 |
+
+CPU gains in every pair: Atoms CPU -1.06, -0.77, -1.35 s; init CPU -1.81, -0.97, -1.09 s. Wall time is within the
+noise (pair 2 lost 3.6 s of wall with 0.97 s less CPU). All 11 tests pass on every boot.
+
+### `sortTim()`: two more comparators
+
+Of the 874 sorts a boot still ran as DM, 475 were `cmp_xform_asc` (331) and `cmp_type_text_asc` (144), nearly all from
+`xform_build()`: 0.57 s sampled of the 0.89 s the DM TimSort still took (the rest is under 0.05 s per comparator).
+`sortTim()` now sorts by both:
+- `cmp_type_text_asc`: `cmp_text_asc("[a]", "[b]")`, so each item's text (a path or text) compared by `sorttext()`;
+- `cmp_xform_asc`: by `priority`, then `order`, both finite numbers of a `/datum/xform` (else the DM runs).
+
+Counts in the digest boot: 46,848 sorts, 46,449 in Rust (was 45,974); 399 as DM, by reason: 102 `cmp_behaviour_id`,
+102 associative, 69 `cmp_job_datums`, 46 lists with associations, 46 `cmp_slot_decl_order`, 18
+`cmp_filter_data_priority`, and single sorts of a dozen other comparators. None of those shows in the profile.
+
+Verify: a cross-build digest (`digest_pair.sh` with `OFF_EX`/`OFF_IMG`: the off side boots the build with the old
+`sortTim()`, the on side the new one, the same 21 replacements on both (`OFF_REPLACE`, `REPLACE`), one round state):
+1,225,085 lines, equal except clock readings.
+
+Paired boots (`pair_boot.sh st1 data/ex2 data/ex3 3`: A the build with the old `sortTim()`, B the new one, both with the
+same 21 replacements):
+
+| Pair | Static entries (s) A to B | Atoms (s) A to B | Init complete (s) A to B | Init CPU (s) A to B |
+|---:|---:|---:|---:|---:|
+| 1 | 4.56 to 3.59 | 30.62 to 29.09 | 50.61 to 47.40 | 46.41 to 45.42 |
+| 2 | 3.35 to 3.07 | 25.45 to 24.77 | 39.04 to 39.67 | 42.53 to 42.72 |
+| 3 | 4.41 to 3.23 | 27.98 to 27.82 | 44.98 to 42.88 | 47.72 to 46.91 |
+| median | 4.41 to 3.23 | 27.98 to 27.82 | 44.98 to 42.88 | 46.41 to 45.42 |
+
+Static entries, where `xform_build()` sorts, gains in every pair (-0.97, -0.28, -1.18 s). Init CPU -0.99, +0.19,
+-0.81 s: a small gain, about the 0.3 to 0.5 s the profile gives it, at the edge of the noise. All 11 tests pass.

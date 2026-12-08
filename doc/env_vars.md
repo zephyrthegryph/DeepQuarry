@@ -35,6 +35,7 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `BUILD_PRIORITY` | `tools/build/build.ts`, `tools/build/lib/byond.ts`, `tools/build/lib/low_priority.ts`, `tools/run_below_normal.sh` |  | BUILD_PRIORITY=normal keeps the old behaviour. |
 | `BUN_ANY_VERSION` | `tools/bootstrap/javascript.sh` |  | `[ "${BUN_ANY_VERSION:-}" = 1 ] \|\| exit 1` |
 | `CACHE_BUDGET_GB` | `tools/disk_budget.sh` | `${M[settings.total_gb]:-60` | `local total="${CACHE_BUDGET_GB:-${M[settings.total_gb]:-60}}" idle="${M[settings.min_idle_min]:-30}"` |
+| `CALLER_CHECK_SEC` | `tools/lib/lockfile.sh` | `10` | CALLER_CHECK_SEC: how often (seconds) a waiter looks up its native caller's Windows pid with ps -W |
 | `CARGO_INCREMENTAL_MODE` | `tools/build/lib/cargo_ice.ts`, `tools/ci/analyze.sh` | `0` | One-shot builds are not incremental (a corrupt incremental cache is what makes rustc panic); CARGO_INCREMENTAL_MODE=1 opts a dev build back in. |
 | `CARGO_TARGETS` | `tools/cargo_target_dir.sh` |  | `if [ -n "${CARGO_TARGETS:-}" ]; then root="$CARGO_TARGETS"` |
 | `CENSUS_FILE` | `tools/ci/check_docs_truth.py` |  | `os.environ["CENSUS_FILE"] = census` |
@@ -229,6 +230,7 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `VG_BINDINGS_CACHE` | `tools/build/build.ts` |  | `const env = process.env.VG_BINDINGS_CACHE;` |
 | `VG_BINDINGS_INPROC` | `tools/build/build.ts` |  | `if (process.env.VG_BINDINGS_INPROC === '1') {` |
 | `VG_OBJECT_MODEL_SCHEMAS` | `tools/build/lib/verdigris_bindings.ts` |  | Set VG_OBJECT_MODEL_SCHEMAS=1 to generate it. */ |
+| `WAIT_CALLER_WINPID` | `tools/lib/lockfile.sh` |  | WAIT_CALLER_WINPID: the Windows pid of a native caller (build.ts passes process.pid); the wait ends when that process is gone |
 | `WIP_TREE_OK` | `tools/build/build.ts` | `process.env.ALLOW_UNREACHABLE_DM` | `const WIP_TREE = !!(process.env.WIP_TREE_OK \|\| process.env.ALLOW_UNREACHABLE_DM);` |
 | `WORKTREE_ROOT` | `tools/ci/test_disk_budget.sh`, `tools/disk_budget.sh`, `tools/worktree.sh` | `E:/projects/dq-wt` | `WT_ROOT="${WORKTREE_ROOT:-E:/projects/dq-wt}"` |
 | `WORLD_PARAMS` | `tools/build/build.ts`, `tools/focused_test.sh` |  | WORLD_PARAMS=key=value&key=value adds world params (boot_phase_timers=1 prints the per-phase atom init times). |
