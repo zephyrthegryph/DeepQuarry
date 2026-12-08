@@ -1,6 +1,6 @@
 // A loot table whose roll can come round to itself (it lists its own spawner type, or a type that shares its table, or a chain of tables that leads back)
-// rolls again at the spawn, without end. The declarations are checked when they are built (loot_self_spawners(), one WARNING per type) and loot_spawn()
-// spawns nothing for a type found so. A spawner that rolls another spawner's different table (a parent type with its own rows) is fine.
+// rolls again at the spawn, without end. A declaration is checked the first time a type of its table is asked for (loot_self_check(), one WARNING) and
+// loot_spawn() spawns nothing for a type found so. A spawner that rolls another spawner's different table (a parent type with its own rows) is fine.
 
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
@@ -44,9 +44,11 @@
 /datum/unit_test/loot_refuses_self_spawning_roll/Run()
 	var/turf/T = test_floor()
 	var/before = length(T.contents)
-	GLOB.loot_refused[/obj/effect/landmark/costume/chicken] = TRUE
+	var/datum/loot_decl/decl = loot_decl_for(/obj/effect/landmark/costume/chicken)
+	TEST_ASSERT_NOTNULL(decl, "the chicken costume spawner has a declaration")
+	decl.self_roll = /obj/effect/landmark/costume/chicken
 	var/list/made = loot_spawn(/obj/effect/landmark/costume/chicken, T)
-	GLOB.loot_refused -= /obj/effect/landmark/costume/chicken
+	decl.self_roll = null
 	TEST_ASSERT(isnull(made), "a refused roll made something")
 	TEST_ASSERT_EQUAL(length(T.contents), before, "a refused roll left something on the tile")
 	var/list/other = loot_spawn(/obj/effect/landmark/costume/chicken, T)
@@ -58,6 +60,13 @@
 /datum/unit_test/loot_shipped_tables_do_not_loop
 
 /datum/unit_test/loot_shipped_tables_do_not_loop/Run()
-	TEST_ASSERT_EQUAL(length(GLOB.loot_refused), 0, "the shipped loot tables roll themselves: [json_encode(GLOB.loot_refused)]")
+	var/list/decls = static_every_loot_decl() // every declaration, each checked as it is asked for
+	var/list/refused = list()
+	for(var/path in decls)
+		var/datum/loot_decl/decl = decls[path]
+		if(decl.self_roll)
+			refused[path] = decl.self_roll
+	TEST_ASSERT(length(decls) > 0, "the shipped loot declarations were found")
+	TEST_ASSERT_EQUAL(length(refused), 0, "the shipped loot tables roll themselves: [json_encode(refused)]")
 
 #endif

@@ -219,7 +219,7 @@ GLOBAL_LIST_INIT(wiki_station_map_dirs, list("maps/southern_cross/"))
 /proc/wiki_catalogue_made_by()
 	. = list()
 	xform_rules_in(MEDIUM_CONTENTS, REGIME_COOKING) // the rules are compiled on first use
-	for(var/datum/xform/X as anything in GLOB.xform_rules)
+	for(var/datum/xform/X as anything in xform_all_rules())
 		var/list/made = list()
 		if(ispath(X.result, /obj))
 			made += X.result

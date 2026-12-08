@@ -1,7 +1,7 @@
 // Static entries (code/engine/declare/static_entries.dm) and the loot, loot_search and map_resolver entries that use them
 // (code/library/loot/loot_entries.dm, code/library/maps/map_resolver_entry.dm).
 
-/// Fixtures: types that declare static entries in real CAPABILITIES blocks, compiled at setup with every other block.
+/// Fixtures: types that declare static entries in real CAPABILITIES blocks, compiled on first use like every other block.
 /datum/static_fixture
 /datum/static_fixture/parent
 /datum/static_fixture/parent/child
@@ -80,8 +80,8 @@ CAPABILITIES(/datum/static_fixture/searcher)
 
 	TEST_ASSERT_EQUAL(map_resolver_proc(/datum/static_fixture/parent), GLOBAL_PROC_REF(static_fixture_resolver), "the parent's resolver")
 	TEST_ASSERT_EQUAL(map_resolver_proc(/datum/static_fixture/parent/child/grandchild), GLOBAL_PROC_REF(static_fixture_resolver), "a subtype's resolver is inherited")
-	var/datum/map_resolver_info/parent_info = GLOB.map_resolvers[/datum/static_fixture/parent]
-	var/datum/map_resolver_info/child_info = GLOB.map_resolvers[/datum/static_fixture/parent/child]
+	var/datum/map_resolver_info/parent_info = map_resolver_info_of(/datum/static_fixture/parent)
+	var/datum/map_resolver_info/child_info = map_resolver_info_of(/datum/static_fixture/parent/child)
 	TEST_ASSERT("alpha_var" in parent_info.reads, "the parent reads alpha_var")
 	TEST_ASSERT(("beta_var" in child_info.reads) && !("alpha_var" in child_info.reads), "configure(map_resolver(vars =)) replaces the vars and keeps the resolver")
 	TEST_ASSERT_EQUAL(child_info.resolver, parent_info.resolver, "the resolver it did not name is inherited")

@@ -109,7 +109,8 @@
 	TEST_ASSERT_EQUAL(reported, length(naive), "table_compile reported exactly the all-pairs clashes")
 	log_world("TABLE_CACHE: synthetic clash fixture: [length(naive)] clashing pairs, [length(candidates)] of [length(plans) * (length(plans) - 1) / 2] pairs compared")
 
-/// The original of type_trait_table_build(): `T in built_of_table` scans the keys, so it is quadratic in the tables. Reference for the equality test.
+/// The scanning original of the per-table trait build (static_build() of a type trait kind): one trait per distinct declaring entry, found by
+/// scanning every type's table. Reference for the equality test.
 /proc/type_trait_table_scan(list/by_type, kind, trait_type)
 	var/list/built_of_table = list()
 	var/list/built_of_entry = list()
@@ -133,34 +134,29 @@
 			table[type] = known
 	return table
 
-/// Per static kind, the table built by the lookup version equals the scanning original: the same types, equal traits, and the same sharing
-/// (types whose tables hold one interned declaring entry read one trait object in both).
+/// Per static kind, the trait each type reads (type_trait_shared(), built on first use) equals the scanning original over every static table: the
+/// same types, equal traits, and the same sharing (types whose tables hold one interned declaring entry read one trait object in both).
 /datum/unit_test/type_trait_tables_equal_scan
 
 /datum/unit_test/type_trait_tables_equal_scan/Run()
-	var/list/by_type = SSstatic_entries.tables_by_type
+	var/list/by_type = static_every_type()
 	TEST_ASSERT(length(by_type) > 100, "the static tables are built ([length(by_type)] types)")
 	var/kinds = 0
 	for(var/datum/entry_engine/type_trait/engine_type as anything in subtypesof(/datum/entry_engine/type_trait))
 		var/datum/entry_engine/type_trait/engine = entry_engine_for(engine_type::kind)
 		if(!engine)
 			continue
-		var/list/fast_by_table = type_trait_table_build(by_type, engine.kind, engine.trait_type)
 		var/list/slow = type_trait_table_scan(by_type, engine.kind, engine.trait_type)
-		var/list/fast = list() // the per-table build read per type, as type_trait_of() reads it
-		var/live_types = 0
+		var/list/fast = list() // what type_trait_of() reads, per type
 		for(var/type in by_type)
-			var/datum/type_trait/made = fast_by_table[by_type[type]]
+			var/datum/type_trait/made = type_trait_shared(type, engine.kind)
 			if(made)
 				fast[type] = made
-			if(type_trait_shared(type, engine.kind))
-				live_types++
 		TEST_ASSERT_EQUAL(length(fast), length(slow), "[engine.kind]: the same number of types")
-		TEST_ASSERT_EQUAL(live_types, length(slow), "[engine.kind]: the boot table has the same number of types")
 		var/list/first_fast = list()
 		var/list/first_slow = list()
 		for(var/type in slow)
-			TEST_ASSERT(!isnull(fast[type]), "[engine.kind]: [type] is in the lookup table")
+			TEST_ASSERT(!isnull(fast[type]), "[engine.kind]: [type] has a trait")
 			TEST_ASSERT_EQUAL(datum_signature(fast[type]), datum_signature(slow[type]), "[engine.kind]: [type] has equal trait values")
 			if(!first_fast[fast[type]])
 				first_fast[fast[type]] = type
@@ -168,7 +164,7 @@
 				first_slow[slow[type]] = type
 			TEST_ASSERT_EQUAL(first_fast[fast[type]], first_slow[slow[type]], "[engine.kind]: [type] shares its trait with the same types")
 		kinds++
-	log_world("TABLE_CACHE: type trait tables equal the scanning build over [kinds] kinds")
+	log_world("TABLE_CACHE: type traits built on first use equal the scanning build over [kinds] kinds")
 	TEST_ASSERT(kinds > 0, "there are type trait kinds")
 
 // ---- interned entry signatures ----
