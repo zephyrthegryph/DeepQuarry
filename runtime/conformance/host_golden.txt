@@ -512,6 +512,10 @@ dup 2
 0 1 0 1 1 0 1
 0 0 0
 === end
+=== locate_area_type_makes_one
+0 /area/lat_unplaced 1 1  0
+1 1 1
+=== end
 === locate_ref_resource
 1 conf_icon.dmi 1 1
 === end
@@ -1328,6 +1332,10 @@ towards deleted t4 at 3
 === end
 === world_icon_size
 32 1
+=== end
+=== world_iter_kind_order
+mob obj area turf
+mobM objA objB objNull
 === end
 === world_maxz_grows
 1 1 /turf /area

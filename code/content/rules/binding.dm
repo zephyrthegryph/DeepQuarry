@@ -368,7 +368,7 @@ CAPABILITIES(/datum/rule_binding)
 				if(var_name == OP_KEY_CAP_STATE)
 					capability_runtime(thing).bits = op[3]
 				else
-					thing.vars[var_name] = op[3] // ALLOW(api): rule effects of kind RULE_SET_VAR: the var is named by the rule table
+					thing.set_var_by_name(var_name, op[3])
 			if(RULE_OP_SWAP)
 				var/atom/movable/M = thing
 				var/turf/T = get_turf(thing)

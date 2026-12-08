@@ -41,7 +41,7 @@
 		return
 	var/value = sanitizeSafe(asked.value, asked.max_len)
 	if(value)
-		vars[asked.var_name] = value // ALLOW(api): ask_name_var() writes the var its caller named
+		set_var_by_name(asked.var_name, value)
 
 /// The types under `root` whose path contains `text` (a type picker's matches).
 /proc/typepaths_matching(text, root)

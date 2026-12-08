@@ -1695,6 +1695,22 @@ Per system (game-reported wall s): Atoms 257.6 / 319.3 (1.24), Atmospherics 11.4
   boot; DreamDaemon's runtime.log has none.
 - The port: DreamDaemon accepts TCP at 0.65 s, bworld at 11.0 s (opened after the .dmb load and type tables).
 
+## 2026-12-08 Production server investigation (perf/rd-prod-investigation)
+
+[`prod_server_investigation.md`](prod_server_investigation.md):
+
+- **Idle.** Awake, DreamDaemon does the same post-init work: the closet fill and the draw/hook drains, at about 100 % of a core
+  on both servers. Its 6 % was `sleep_offline` with no client. RustyDream ignores `sleep_offline`, and it sets world time from
+  the wall clock, so it runs 58 % more ticks.
+- **Init.** Init CPU is 0.9-1.2x DreamDaemon's. RustyDream-only costs: `alist` key lookups after an insert are O(n)
+  (`draw_file`), `json_encode` is about 10x DreamDaemon's, and after-init arming takes 2.8x. The stale replacements cover at
+  most 11 % of Atoms.
+- **Memory.** About 2x DreamDaemon. The objects are 648 MB measured, and a value is 24 B against 8 B. About 2 GB is not
+  attributed.
+- **The 18 production runtimes are fixed.** World iteration now follows DreamDaemon's kind order, and `locate(/area/x)` makes
+  the area. Host corpus `world_iter_kind_order` and `locate_area_type_makes_one` cover both. The production boot now logs 0
+  runtimes on both servers. `world.Profile()` drives the stack profiler. `server_pair.py profile` gives side-by-side tables.
+
 ## 2026-12-08 Replacements on the production build (feat/runtime-replacements-prod)
 
 One lock for both builds (`runtime/docs/replacements.md`, "One lock for every build"). Body hashes renumber pcs and branch targets

@@ -50,44 +50,62 @@ impl ObservationHost<Query, Answer, Domain> for SemanticHost<'_> {
             }
     }
 }
-/// Semantic reads answered by the session's answer table; producer inputs are compared exactly.
-pub(in crate::driver_facts) struct SemanticAnswers<'a>(pub &'a crate::query_db::RequestAnswers<'a>);
+/// Semantic reads answered by the session's answer table, and their leaves held in its reader index (a semantic leaf no
+/// answer change reached since it was proven is admitted without being asked again); producer inputs are compared
+/// exactly.
+pub(in crate::driver_facts) struct SemanticAnswers<'a> {
+    pub answers: &'a crate::query_db::RequestAnswers<'a>,
+    /// Semantic leaves found clean in the reader index (`AbiArtifacts::clean_leaves`).
+    pub clean: &'a std::sync::atomic::AtomicUsize,
+}
 impl dm_session::AnswerOracle<Query, Answer> for SemanticAnswers<'_> {
     fn unchanged(&self, query: &Query, recorded: &Answer) -> Option<bool> {
         match (query, recorded) {
             (Query::Semantic(query), Answer::Semantic(recorded)) => Some(
-                self.0
+                self.answers
                     .unchanged_hash(query, crate::query_db::answer_hash(recorded)),
             ),
             _ => None,
         }
     }
+    fn leaf_clean(&self, address: usize) -> bool {
+        let clean = self.answers.leaf_clean(address);
+        if clean {
+            self.clean.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        clean
+    }
+    /// Only semantic leaves reach here: a leaf with a producer input is not answered by the oracle alone.
+    fn note_leaf_reads(
+        &self,
+        address: usize,
+        keep: Box<dyn dm_session::KeptLeaf>,
+        reads: &mut dyn Iterator<Item = &Query>,
+    ) {
+        let reads: Vec<dm_ir::ResolveQuery> = reads
+            .filter_map(|query| match query {
+                Query::Semantic(query) => Some(*query),
+                _ => None,
+            })
+            .collect();
+        self.answers.note_leaf(address, keep, reads.iter());
+    }
+    fn verify_leaf_proofs(&self) -> bool {
+        self.answers.verifies()
+    }
+    fn proven_leaf_differs(&self, address: usize) {
+        self.answers.clean_leaf_differs(address);
+    }
 }
 pub(in crate::driver_facts) type Admission<'a> =
     ReceiptAdmission<'a, Query, Answer, Domain, SemanticHost<'a>>;
+/// The first read of a candidate's receipt that the current request answers otherwise. Semantic leaves are admitted by the
+/// shared admission (clean in the reader index, else proven against the answer table); producer inputs (the `Inputs`
+/// leaf: definition, ancestry, metadata, predecessor, boundary, engine and policies) are compared exactly.
 pub(in crate::driver_facts) fn changed(
     reads: &Reads,
     current: &Current<'_>,
     admission: Option<&Admission<'_>>,
-) -> Option<Query> {
-    changed_with(reads, current, admission, false)
-}
-/// [`changed`] for a receipt whose semantic leaves this session proved against the answer table at the table's current
-/// generation (`QueryDb::answers_generation`): every answer they read is the one it was then, so they are delivered as
-/// admitted without being asked again. Producer inputs (the `Inputs` leaf: definition, ancestry, metadata, predecessor,
-/// boundary, engine and policies) are compared as always.
-pub(in crate::driver_facts) fn changed_after_proof(
-    reads: &Reads,
-    current: &Current<'_>,
-    admission: &Admission<'_>,
-) -> Option<Query> {
-    changed_with(reads, current, Some(admission), true)
-}
-fn changed_with(
-    reads: &Reads,
-    current: &Current<'_>,
-    admission: Option<&Admission<'_>>,
-    semantic_proven: bool,
 ) -> Option<Query> {
     let Some(admission) = admission else {
         return dm_session::observations::first_changed_iter(
@@ -107,9 +125,7 @@ fn changed_with(
                 matches!(read.query, Query::Semantic(_))
                     && matches!(read.domain, Domain::Semantic(_))
             });
-            if semantic && semantic_proven && admission.has_oracle() {
-                admission.deliver_proven(leaf);
-            } else if semantic && admission.allows_certificate_reuse() {
+            if semantic && admission.allows_certificate_reuse() {
                 changed = admission.first_changed_receipted(&Reads::from(leaf.clone()), |_| {});
             } else {
                 // Producer inputs are candidate-specific: compared here, never a shared leaf verdict.

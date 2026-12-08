@@ -24,7 +24,8 @@
 		OWN_REPORT("[value.type]/proto_copy() returned [copy]")
 		return value
 	own_stamp(copy, holder, var_name)
-	holder.vars[var_name] = copy // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+	if(!holder.set_var_by_name(var_name, copy))
+		declare_report("prototypes.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 	own_field_changed(holder, var_name)
 	return copy
 
@@ -40,7 +41,8 @@
 	if(isdatum(value) && !is_registered(value))
 		if(!own_stamp(value, holder, var_name))
 			return null
-	holder.vars[var_name] = value // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+	if(!holder.set_var_by_name(var_name, value))
+		declare_report("prototypes.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 	own_field_changed(holder, var_name)
 	activations_relation_changed(holder, var_name) // a species change re-makes what the species grants (rel_grants)
 	if(old_private)
@@ -60,7 +62,8 @@
 	if(isdatum(value) && !is_registered(value))
 		if(!own_stamp(value, holder, var_name))
 			return null
-	holder.vars[var_name] = value // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+	if(!holder.set_var_by_name(var_name, value))
+		declare_report("prototypes.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 	own_field_changed(holder, var_name)
 	activations_relation_changed(holder, var_name) // a species change re-makes what the species grants (rel_grants)
 	if(!old_private)
@@ -74,7 +77,7 @@
 	if(isnull(value))
 		return
 	var/private = proto_is_private(holder, var_name)
-	holder.vars[var_name] = null // ALLOW(api): destroy-time teardown clears the var; the lifecycle code is the accessor
+	holder.set_var_by_name(var_name, null)
 	own_field_changed(holder, var_name)
 	if(private)
 		own_unstamp(value)

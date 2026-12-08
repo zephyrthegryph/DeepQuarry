@@ -81,13 +81,13 @@ SCHEMA(/datum/dna, base_species, schema_text())
 			if("body_markings")
 				var/list/body_markings_genetic = LAZYCOPY(body_markings)
 				body_markings_genetic -= GLOB.body_marking_nopersist_list
-				new_dna.vars[A] = body_markings_genetic // ALLOW(api): DNA copy: every var of the record
+				new_dna.set_var_by_name(A, body_markings_genetic)
 				continue
 		if(islist(vars[A]))
 			var/list/L = vars[A]
-			new_dna.vars[A] = L.Copy() // ALLOW(api): DNA copy: every var of the record
+			new_dna.set_var_by_name(A, L.Copy())
 			continue
-		new_dna.vars[A] = vars[A] // ALLOW(api): DNA copy: every var of the record
+		new_dna.set_var_by_name(A, vars[A])
 	// uni_identity/struc_enzymes are derived from UI[]/SE[] on demand (see
 	// GetUniIdentity()/GetStrucEnzymes() below) and were copied above along with
 	// the rest of vars, so there is nothing further to refresh here.

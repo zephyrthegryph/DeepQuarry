@@ -1,9 +1,10 @@
-# Typed contracts checked at compile time (design; nothing here is built into the game)
+# Typed contracts checked at compile time (design; change 1 is built, section 6)
 
 The question (coordinator for the user, 2026-12-08): if a declared type on a field, a parameter or a list's elements were a
 contract, could a whole-program analysis prove every write against it, and report the sites it cannot, with **no
 run-time checks**? This file is the design, what it would report on the test image today, and the game changes it needs,
-ranked. Every game change below is a **proposal for the user**; no DM file was changed.
+ranked. The user approved change 1 (bound every by-name write) on 2026-12-08; it is built (section 6). The other changes are
+still **proposals for the user**.
 
 The analysis is `crates/type-infer` (`runtime/docs/type_inference.md`). Its numbers come from the runs of that file's
 section 5 on `fluffstation.test.dmb`.
@@ -25,8 +26,8 @@ one way to give list elements a type.
 
 ## 2. The check
 
-1. **Solve** the whole program (type_inference.md sections 2 to 6). The check uses the mode the game would be in: Today
-   until the by-name writes are bounded, Removed once they are.
+1. **Solve** the whole program (type_inference.md sections 2 to 6). There is one mode, the game as it is: the what-if
+   modes (Limited, Removed) are gone since the by-name writes were bounded in the game (section 6).
 2. **Compare** each contract location's proven set with its declared type (`declared::judge`):
    - **agrees**: proven. Nothing to report.
    - **refused** (`OtherKind`, `OtherClass`): the analysis proves a value outside the type reaches the location. The
@@ -60,7 +61,7 @@ the baseline.
 From `runtime/docs/type_inference.md` section 10 (declared types found by the source scan; 27 223 vars, the declared
 parameter types of every proc header):
 
-| contract | Today (no game change) | Removed (all by-name writes bounded; what-if) |
+| contract | Today (lane 2, before change 1) | Removed (lane 2 what-if: every by-name write bounded, no by-name read leak) |
 |---|---:|---:|
 | fields proven | 0 | 839 |
 | fields refused | 0 | 45 (all `OtherKind`) |
@@ -125,3 +126,39 @@ that source typed, which is cheap (about 2 minutes) once the change exists.
 - **Savefiles and the database.** Same as admin tools: decoders through `schema_write()`.
 - **Map files.** `.dmm` overrides are in the image and are joined into the field family (type_inference.md section 4).
 - **Natives.** `call_ext` results and the two `_extools_*` fields stay as section 3 of type_inference.md describes.
+
+## 6. Built: change 1, every by-name write bounded (lane 3, 2026-12-08)
+
+What exists now:
+
+- **`D.set_var_by_name(name, value)`**, generated (`tools/analyze/src/gens/var_setters.rs`, `code/engine/_generated/var_setters.dm`):
+  per type a `switch(name)` over the vars the type itself declares, each branch a direct assignment, `..()` for the rest, the
+  `/datum` base returns FALSE. A var declared with an object type takes an instance of it, a type path below it or null; `var/list/x`
+  takes a list or null; anything else returns FALSE and writes nothing. Untyped vars take any value. A built-in var is written as
+  `src.vars["name"]` with a constant name (the native compiler stores only the built-ins its engine catalog proves). A type with more
+  than 400 vars (the `GLOB` holder) is split into part procs. `doc/rewrite/api_reference.md` section 4.
+- **Every computed-name write calls it**: view variables (`vars_write`), SDQL, build mode, the particle editor, the map preloader,
+  the state decoders and the serializer, the trait, species, DNA and perk copies, and the engine's own writers (relations,
+  ownership, weak and shared references, prototypes, stats, params, presets, rolls, per-type tables, derives, variants, profiles,
+  adjacency, requests, op `sets()`, `look_from`). An engine writer reports a refusal through `declare_report()`; a boundary writer
+  (view variables, the decoders, the map preloader) refuses the edit and says so.
+- **The `byname_write` lint** (`tools/analyze/src/lints/byname_write.rs`, hard, no ALLOW, no exceptions): a write
+  `X.vars[K] = v` (or `+=`, `|=`, `++`, ...) or `global.vars[K] = v` whose name is not a literal text or `nameof()` fails.
+- The one global write by a computed name (`/datum/shared_cache/proc/resolve_store`) is gone: the store global is declared
+  `= list()` beside its cache.
+
+**Decision (recorded for the user): the type test in the generated setter is input validation at a boundary, not a run-time
+check of the analysis.** Decision 1 approved "admin edits through `schema_write()` on a field with a declared type"; the
+generated setter is that check, at the place a value enters by name. The analysis never relies on a test being made at run
+time: it reads the setter's branches as ordinary code, where `istype()` narrows the value like any other `istype()`.
+
+**What it found.** Three declarations held values outside their type, each seen as a refusal at boot or in a test, each fixed:
+`/datum/reagents.my_atom` (an `/atom`) was given the hose socket datum (the socket's buffer now has no holder atom);
+`/datum/sense_sub.gas` (a `/datum/gas_mixture`) held a weak handle (now untyped, as every weak var is); a test fixture.
+
+**What it does not buy yet.** On the test image the analysis still proves no field, global or parameter (type_inference.md
+section 5): a by-name **read** `D.vars[k]` with a name it cannot bound may return the `vars` list itself (`D.vars["vars"]`), so a
+`vars` list reaches ordinary values (about 600 such reads), escapes into what the analysis does not follow, and every store into
+an unfollowed list is then a possible field write. `global.vars` escapes the same way. The next change is the read side:
+`D.get_var_by_name(name)` with no `vars` branch, and the same lint for reads. That is a new proposal, not part of decision 1.
+

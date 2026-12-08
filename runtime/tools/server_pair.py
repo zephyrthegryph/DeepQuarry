@@ -237,6 +237,11 @@ def one(a):
     logdir = f'server-pair-{a.tag}-{a.label}'
     shutil.rmtree(os.path.join(ROOT, 'data', 'logs', logdir), ignore_errors=True)
     params = f'log-directory={logdir}'
+    if a.config_dir:
+        params += f'&config-directory={a.config_dir}'
+    stacks = os.path.join(out, f'{a.label}.stacks')
+    if a.host == 'rd' and (a.profile_idle or a.init_profile):
+        shutil.rmtree(stacks, ignore_errors=True)
     stdout_path = os.path.join(out, f'{a.label}.stdout')
     if a.host == 'dd':
         selflog = DMB[:-4] + '.log'
@@ -244,7 +249,7 @@ def one(a):
             os.remove(selflog)
         except FileNotFoundError:
             pass
-        cmd = [DD, DMB, str(a.port), '-trusted', '-invisible', '-logself', '-params', params]
+        cmd = [DD, DMB, str(a.port), '-trusted', '-invisible', '-logself'] + (['-profile'] if a.init_profile else []) + ['-params', params]
         env = dict(os.environ)
         globs = [stdout_path, selflog]
     else:
@@ -255,6 +260,11 @@ def one(a):
             env.pop(k, None)
         if a.host == 'rd0':
             env['BWORLD_REPLACE'] = '0'
+        if a.profile_idle or a.init_profile:
+            # The sampled stack profiler (bvm stackprof.rs): from the start with --init-profile, else from world.Profile(PROFILE_START).
+            env.update(BVM_PROFILE_STACKS=stacks, BVM_PROFILE_CENSUS='Profile' if a.profile_idle else 'Atoms', BWORLD_LIVE_EVERY='10')
+            if a.init_profile:
+                env['BVM_PROFILE'] = '1'
         globs = [stdout_path]
     globs.append(os.path.join(ROOT, 'data', 'logs', logdir, '**', '*'))
     load_before = machine_load()
@@ -288,12 +298,29 @@ def one(a):
             if p.poll() is not None:
                 print(f'{a.host}: the process exited ({p.returncode}) at {s["t"]:.1f} s', flush=True)
                 break
+            if a.init_profile and a.host == 'rd' and 'init' not in marks and s['t'] > a.cap_s - 90 and 'partial' not in probe:
+                # A profiled production boot outlasts the cap: close the running window (the system being initialised, Atoms) through
+                # world.Profile() so its samples are kept, then stop.
+                probe['partial'] = s['t']
+                print(f'{a.host}: no init by {s["t"]:.0f} s; dumping the open window', flush=True)
+                save_topic(out, a, 'partial_mcprof', 'mcprof_dump')
+                wait_windows(stacks, None, limit=75)
+                break
             if s['t'] > a.cap_s:
                 print(f'{a.host}: cap {a.cap_s} s', flush=True)
                 break
             if 'init' in marks and window is None:
                 window = {'start': s, 'boot_peak_ws_mb': s['peak_ws_mb'], 'boot_peak_private_mb': s['peak_private_mb'], 'last_poll': 0}
                 print(f'{a.host}: init complete at {marks["init"]["t"]:.1f} s; idle window {a.idle} s', flush=True)
+                if a.init_profile:
+                    # The whole boot's profile: DreamDaemon writes <log dir>/profiler/mcprof-*.json, RustyDream a `Profile` window.
+                    save_topic(out, a, 'init_mcprof', 'mcprof_dump')
+                if a.profile_idle or a.systems_idle:
+                    save_topic(out, a, 'idle_kmsystems_reset', 'kmsystems&reset=1')
+                if a.profile_idle:
+                    save_topic(out, a, 'idle_mcprof_start', 'mcprof_start')
+                    # RustyDream: an empty window whose object census is the window's start.
+                    save_topic(out, a, 'idle_mcprof_open', 'mcprof_dump')
             if window and s['t'] - window['last_poll'] >= 10:
                 window['last_poll'] = s['t']
                 try:
@@ -315,6 +342,12 @@ def one(a):
                     tick_errors.append(f'{s["t"]:.1f}: {e}')
             if window and s['t'] - window['start']['t'] >= a.idle:
                 window['end'] = s
+                if a.profile_idle or a.systems_idle:
+                    save_topic(out, a, 'idle_kmsystems', 'kmsystems')
+                if a.profile_idle:
+                    save_topic(out, a, 'idle_mcprof', 'mcprof_dump')
+                    if a.host == 'rd':
+                        wait_windows(stacks, 'Profile')
                 break
             time.sleep(0.1)
     finally:
@@ -333,7 +366,7 @@ def one(a):
     res = {'host': a.host, 'label': a.label, 'cmd': cmd, 'params': params, 'port': a.port, 'machine_load_before_pct': load_before,
            'machine_load_after_pct': load_after, 'marks': marks, 'systems': systems, 'probe': probe,
            'boot_peak_ws_mb': samples[-1]['peak_ws_mb'] if samples else None}
-    if window and 'end' in window:
+    if window and 'end' in window and window['end']['t'] > window['start']['t']:
         st, en = window['start'], window['end']
         dt = en['t'] - st['t']
         usage = list(ticks.values())
@@ -362,6 +395,33 @@ def one(a):
     print(json.dumps({k: res[k] for k in ('marks', 'idle') if k in res}, indent=1), flush=True)
 
 
+def wait_windows(stacks, census, limit=240):
+    """RustyDream writes a window after the slice that asked for it, the object census last: wait until every window listed in
+    windows.tsv has its files (a large window takes a minute to write)."""
+    t0 = time.time()
+    while time.time() - t0 < limit:
+        try:
+            names = [l.split('\t')[:2] for l in open(os.path.join(stacks, 'windows.tsv'), encoding='utf-8')]
+        except OSError:
+            names = []
+        done = all(os.path.exists(os.path.join(stacks, f'{n}-{w}.ext.tsv')) and
+                   (w != census or os.path.exists(os.path.join(stacks, f'{n}-{w}.objects.tsv'))) for n, w in names)
+        if names and done:
+            time.sleep(1)
+            return
+        time.sleep(1)
+
+
+def save_topic(out, a, name, query):
+    """Ask the world a localhost diagnostic probe (code/world/world.dm) and keep the answer as <out>/<label>.<name>.txt."""
+    try:
+        reply = topic(a.port, query, timeout=120)
+    except OSError as e:
+        reply = f'error: {e}'
+    with open(os.path.join(out, f'{a.label}.{name}.txt'), 'w', encoding='utf-8') as f:
+        f.write(reply)
+
+
 def pair(a):
     for i in range(a.first, a.first + a.pairs):
         for host, side in (('dd', 'DD'), ('rd', 'RD')) + ((('rd0', 'RD0'),) if a.off else ()):
@@ -369,6 +429,8 @@ def pair(a):
             cmd = [BASH, 'tools/machine_slots.sh', 'run', 'test_world', '--label', f'server-pair {a.tag} {label}', '--',
                    sys.executable, os.path.abspath(__file__), 'one', '--host', host, '--label', label, '--tag', a.tag,
                    '--port', str(a.port), '--idle', str(a.idle), '--cap-s', str(a.cap_s)]
+            cmd += (['--config-dir', a.config_dir] if a.config_dir else []) + (['--profile-idle'] if a.profile_idle else []) + (['--systems-idle'] if a.systems_idle else []) \
+                + (['--init-profile'] if a.init_profile else [])
             print('+', ' '.join(cmd), flush=True)
             subprocess.run(cmd, cwd=ROOT)
 
@@ -434,6 +496,144 @@ def table(a):
         print(f'| {k} | {cell(d)} | {cell(r)} | {ratio(d, r)} |' + extra)
 
 
+def leaf_group(leaf, hostnames):
+    """The cause a sampled leaf belongs to: what kind of instruction ran (the window's leaves are `fast:<op>` / `op:<op>`)."""
+    op = leaf.split(':', 1)[-1]
+    if op in hostnames:
+        return 'host built-in'
+    if op in ('New', 'NewArgList', 'NewImageArgs', 'Del', 'DelObj'):
+        return 'object new/del'
+    if re.search(r'List|Index|Append|Remove|Iter|Length|Copy|In$|Assoc', op):
+        return 'list ops'
+    if re.search(r'Format|Text|Str|Concat|Add.*Str|Append.*Str', op):
+        return 'string ops'
+    if re.search(r'Call|Ret|End|Parent|Spawn|Sleep', op):
+        return 'calls/returns'
+    if re.search(r'GetVar|SetVar|Field|Dot|Arg|Local|Global|Src', op):
+        return 'var read/write'
+    return 'other interpreter ops'
+
+
+def profile(a):
+    """Self/total time by proc and time by cause for the named windows of a stack-profile dir (bworld stackdump.rs), the object
+    census difference between two windows, and the DreamDaemon world.Profile() JSON beside it."""
+    d = a.stacks
+    procs = {}
+    for line in open(os.path.join(d, 'procs.tsv'), encoding='utf-8', errors='replace'):
+        p = line.rstrip('\n').split('\t')
+        procs[int(p[0])] = p[1]
+    windows = [l.rstrip('\n').split('\t') for l in open(os.path.join(d, 'windows.tsv'), encoding='utf-8')]
+    pick = [w for w in windows if (not a.windows or w[1] in a.windows.split(',') or w[0] in a.windows.split(','))]
+    hostnames = set()
+    for f in glob.glob(os.path.join(d, '*.host.tsv')):
+        for line in open(f, encoding='utf-8'):
+            hostnames.add(line.split('\t')[1])
+    # Host built-ins are timed on every run (<window>.host.tsv), the rest one instruction in 64 and scaled: a rare long built-in
+    # (a Verdigris frame) caught by a sample is charged 64 times its run. Each host op's sampled time is scaled to its exact time.
+    exact = {}
+    paths = []
+    for n, name, w_s, _ in pick:
+        base = os.path.join(d, f'{n}-{re.sub(r"[^A-Za-z0-9]", "_", name)}')
+        paths.append(base + '.stacks.tsv')
+        if os.path.exists(base + '.host.tsv'):
+            for line in open(base + '.host.tsv', encoding='utf-8'):
+                f = line.rstrip('\n').split('\t')
+                exact[f[1]] = exact.get(f[1], 0) + int(f[2])
+    paths = [x for x in paths if os.path.exists(x)]
+
+    def rows():
+        for path in paths:
+            for line in open(path, encoding='utf-8', errors='replace'):
+                ns, smp, atom, frames = line.rstrip('\n').split('\t')
+                parts = re.split(r'[;>]', frames)
+                yield max(0, int(ns) - int(smp) * 32 * 64), parts[-1], parts[:-1]
+    sampled_host = {}
+    for ns, leaf, _ in rows():
+        op = leaf.split(':', 1)[-1]
+        if op in exact:
+            sampled_host[op] = sampled_host.get(op, 0) + ns
+    scale = {op: exact[op] / v for op, v in sampled_host.items() if v}
+    self_ns, total_ns, groups, leaves = {}, {}, {}, {}
+    all_ns = 0
+    wall = sum(float(w[2]) for w in pick)
+    print(f'host built-ins: {sum(sampled_host.values()) / 1e9:.2f} s sampled, {sum(exact.values()) / 1e9:.2f} s exact '
+          f'(scaled to exact below); largest: ' + ', '.join(f'{op} {exact[op] / 1e9:.2f} s exact / {sampled_host.get(op, 0) / 1e9:.2f} sampled'
+                                                           for op in sorted(exact, key=lambda o: -exact[o])[:6]))
+    for ns, leaf, fr in rows():
+        op = leaf.split(':', 1)[-1]
+        if op in scale:
+            ns = int(ns * scale[op])
+        fr = [int(x) for x in fr if x]
+        all_ns += ns
+        g = leaf_group(leaf, hostnames)
+        groups[g] = groups.get(g, 0) + ns
+        leaves[leaf] = leaves.get(leaf, 0) + ns
+        if fr:
+            self_ns[fr[-1]] = self_ns.get(fr[-1], 0) + ns
+            for p in set(fr):
+                total_ns[p] = total_ns.get(p, 0) + ns
+    print(f'windows {[w[0] + " " + w[1] for w in pick]}: {wall:.1f} s wall, {all_ns / 1e9:.2f} s in the VM (sampled, host built-ins exact)\n')
+    print('| cause | sampled s | share |\n|---|---:|---:|')
+    for g, ns in sorted(groups.items(), key=lambda x: -x[1]):
+        print(f'| {g} | {ns / 1e9:.2f} | {100 * ns / max(all_ns, 1):.1f} % |')
+    print('\n| leaf | sampled s |\n|---|---:|')
+    for l, ns in sorted(leaves.items(), key=lambda x: -x[1])[:a.top // 2]:
+        print(f'| `{l}` | {ns / 1e9:.2f} |')
+    dd = {}
+    if a.dd:
+        for row in json.load(open(a.dd, encoding='utf-8')):
+            dd[row['name']] = row
+    print(f'\nTop {a.top} by self time (RustyDream sampled s; DreamDaemon world.Profile self/total s of the same proc):\n')
+    print('| # | proc | RD self | RD total | DD self | DD total |\n|---:|---|---:|---:|---:|---:|')
+    for i, (p, ns) in enumerate(sorted(self_ns.items(), key=lambda x: -x[1])[:a.top], 1):
+        name = procs.get(p, f'#{p}').split(' #')[0]
+        r = dd.get(name, {})
+        print(f'| {i} | `{name}` | {ns / 1e9:.2f} | {total_ns.get(p, 0) / 1e9:.2f} | {r.get("self", "-")} | {r.get("total", "-")} |')
+    print(f'\nTop {a.top} by total time:\n')
+    print('| # | proc | RD total | RD self | DD total | DD self |\n|---:|---|---:|---:|---:|---:|')
+    for i, (p, ns) in enumerate(sorted(total_ns.items(), key=lambda x: -x[1])[:a.top], 1):
+        name = procs.get(p, f'#{p}').split(' #')[0]
+        r = dd.get(name, {})
+        print(f'| {i} | `{name}` | {ns / 1e9:.2f} | {self_ns.get(p, 0) / 1e9:.2f} | {r.get("total", "-")} | {r.get("self", "-")} |')
+    if dd:
+        print(f'\nDreamDaemon top {a.top} by self:\n')
+        print('| # | proc | DD self | DD total | calls |\n|---:|---|---:|---:|---:|')
+        for i, r in enumerate(sorted(dd.values(), key=lambda r: -r.get('self', 0))[:a.top], 1):
+            print(f'| {i} | `{r["name"]}` | {r.get("self")} | {r.get("total")} | {r.get("calls")} |')
+    if a.covered:
+        # The DM bodies the Rust replacements cover (`runtime/crates/game-fast/replacements.lock` `body` and `body@<build>` lines):
+        # their self time is what the replacements take over when they install (an upper bound on the gain: the Rust still costs
+        # something).
+        names = {l.split()[1] for l in open(a.covered, encoding='utf-8') if l.startswith(('  body ', '  body@'))}
+        rd_cov = sum(ns for p, ns in self_ns.items() if procs.get(p, '').split(' #')[0] in names)
+        dd_cov = sum(r.get('self', 0) for n, r in dd.items() if n in names)
+        print(f'\nReplacement-covered bodies ({len(names)}): RustyDream self {rd_cov / 1e9:.2f} s of {all_ns / 1e9:.2f} s sampled; '
+              f'DreamDaemon self {dd_cov:.2f} s\n')
+        print('| body | RD self | DD self |\n|---|---:|---:|')
+        rows = {}
+        for p, ns in self_ns.items():
+            n = procs.get(p, '').split(' #')[0]
+            if n in names:
+                rows[n] = rows.get(n, 0) + ns
+        for n, ns in sorted(rows.items(), key=lambda x: -x[1]):
+            print(f'| `{n}` | {ns / 1e9:.2f} | {dd.get(n, {}).get("self", "-")} |')
+    census = [os.path.join(d, f'{w[0]}-{w[1]}.objects.tsv') for w in windows]
+    census = [c for c in census if os.path.exists(c)]
+    if len(census) >= 2:
+        def load(c):
+            out = {}
+            for line in open(c, encoding='utf-8', errors='replace'):
+                t, n = line.rstrip('\n').rsplit('\t', 1)
+                out[t] = int(n)
+            return out
+        c0, c1 = load(census[0]), load(census[-1])
+        diff = sorted(((t, c1.get(t, 0) - c0.get(t, 0)) for t in set(c0) | set(c1)), key=lambda x: -abs(x[1]))
+        print(f'\nObjects: {sum(c0.values())} -> {sum(c1.values())} ({os.path.basename(census[0])} -> {os.path.basename(census[-1])}); '
+              f'largest changes:\n\n| type | start | end | change |\n|---|---:|---:|---:|')
+        for t, dv in diff[:a.top // 2]:
+            print(f'| `{t}` | {c0.get(t, 0)} | {c1.get(t, 0)} | {dv:+d} |')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -443,6 +643,14 @@ def main():
         p.add_argument('--port', type=int, default=47811)
         p.add_argument('--idle', type=int, default=120)
         p.add_argument('--cap-s', type=int, default=590)
+        p.add_argument('--config-dir', help='the world param config-directory (e.g. a config.txt with RESUME_AFTER_INITIALIZATIONS: '
+                       'DreamDaemon then stays awake with no client, as a production config does)')
+        p.add_argument('--systems-idle', action='store_true', help='the idle window\'s per-system kernel accounting only '
+                       '(kmsystems reset at its start, read at its end), no profiler')
+        p.add_argument('--profile-idle', action='store_true', help='profile the idle window: kmsystems reset/read and '
+                       'mcprof_start/mcprof_dump probes at its ends (RustyDream: stack windows in <out>/<label>.stacks)')
+        p.add_argument('--init-profile', action='store_true', help='profile the boot: DreamDaemon -profile, RustyDream BVM_PROFILE=1; '
+                       'mcprof_dump at init complete (needs AUTO_PROFILE in --config-dir, else the game stops the profiler)')
         if name == 'one':
             p.add_argument('--host', choices=['dd', 'rd', 'rd0'], required=True)
             p.add_argument('--label', required=True)
@@ -450,13 +658,19 @@ def main():
             p.add_argument('--pairs', type=int, default=3)
             p.add_argument('--first', type=int, default=1, help='number of the first pair (to run the pairs in several calls)')
             p.add_argument('--off', action='store_true', help='also boot RustyDream with the replacements off (host rd0) each round')
+    pr = sub.add_parser('profile', help='tables of a RustyDream stack-profile dir, beside a DreamDaemon world.Profile JSON')
+    pr.add_argument('stacks')
+    pr.add_argument('--windows', help='window numbers or names, comma-separated (default all)')
+    pr.add_argument('--dd', help='DreamDaemon world.Profile(PROFILE_REFRESH, format = "json") file')
+    pr.add_argument('--top', type=int, default=40)
+    pr.add_argument('--covered', help='the replacement lock: the self time of the DM bodies it covers')
     t = sub.add_parser('table')
     t.add_argument('dir')
     t.add_argument('--top', type=int, default=6)
     a = ap.parse_args()
     if getattr(a, 'cap_s', 0) > 600:
         sys.exit('--cap-s is at most 600')
-    {'one': one, 'pair': pair, 'table': table}[a.cmd](a)
+    {'one': one, 'pair': pair, 'table': table, 'profile': profile}[a.cmd](a)
 
 
 if __name__ == '__main__':

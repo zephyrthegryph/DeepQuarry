@@ -3804,3 +3804,159 @@ comparable figure and single sessions:
 The 242,475 leaves rmvar still iterates are the ABI scheduler's receipts: the callable roster is rebuilt, so the ABI
 retention misses and every row is validated, and those leaves read per-unit `Inputs` the answer table does not hold
 (next piece). The index holds 1.14M leaves; peak memory rose 0.1-0.35 GB over e21-4.
+
+### Piece 3: the warm compile fills the index; the answer generation is deleted
+
+newtype went from 28.4 to 37.1 CPU-s in e21-7 because the first structural request filled the index: every leaf an
+admission proved was entered under each of its reads, one shard lock per read, from every worker (206 thread-s of
+contention on 743,737 leaves). Two changes:
+
+- Entries are queued per thread (`AnswerReaders::note` into one of 64 queues, `NotedLeaf`) and entered in batches of
+  4096, grouped by leaf shard and reader shard so each shard is locked once per batch. The queue is drained when full, at
+  `QueryDb::next_request`, and first thing in `sync()`, so a change never reaches an index that is missing a leaf.
+- The warm compile enters what it records. Every store that records a receipt (classification values, modifier facts,
+  the class projection's finish, ABI units) calls `ReceiptAdmission::note_recorded` with the receipt it stored, which
+  enters each leaf whose reads the answer table holds. No request pays the fill: g1's warm compile spends 3.4 thread-s
+  entering 453k leaves, and newtype (the first structural request) iterated 242,472 leaves instead of 743,737, all of
+  them ABI leaves, with 661,873 delivered clean.
+
+The answer generation (`Answers::generation`, `answers_generation()`) is deleted. Every place that moved it also made a
+tracked change (`Answers::changed`) or an untracked one (`changed_untracked`, which empties the index), so its readers
+move to the reader mark: `ReaderMark { db, epoch, sequence }` (`reader_mark()`), and `versioned_mark()`, which is None
+unless the binding is versioned. Its users:
+
+- The ABI. `SemanticAnswers` hands each semantic leaf to the request's answer view: a clean leaf is delivered without
+  its reads (counted as `clean_leaves`), a leaf proven by its reads is entered. `ProvenRows`, `changed_after_proof`,
+  `deliver_proven`, `has_oracle` and `forget_recomputed` are deleted; the scheduler looks every unit up in its store and
+  the leaves decide. The retained ABI key holds the reader mark: it stands exactly while no answer it read can differ.
+- The versioned gate. A leaf is clean, a unit carried and `units_dirty_since` answered only under a versioned binding
+  (`QueryDb::answers_versioned()`): without one nobody asks the answers again in `begin_answers`, so a change would not
+  be found, and an index entry cannot stand for it. (Found by the lowering test
+  `query_database_proves_stored_units_by_their_recorded_answers`.)
+
+Known limit: `units_dirty_since` prunes the entries at or below the asking mark, which is right while the lowering carry
+is its one reader. A second reader with an older mark needs the reached units kept as a log; the commit that adds one
+adds the log.
+
+Verified (e21-8, dmbc-21h, every verify mode, warm newtype addvar rmvar): no clean leaf differs, unit proof verify 0
+mismatches (120,740 units carried by the reader index), lowering carry verify 0 contribution mismatches, kept units 0
+differ, compose verify 0 mismatches, link image 0 mismatches, retained ABI units equal the full preparation, image after
+rmvar equivalent; dmb-equiv against a cold compile only `order.var_name_strings` (decision 6). Unit tests
+`a_change_reaches_exactly_the_leaves_that_read_it` (queued leaves reached; a flush before a clean test),
+`the_reader_mark_stands_exactly_while_no_answer_can_differ`, `row_leaves_no_answer_change_reached_are_not_asked_again`.
+
+### Piece 4: the answer rebind visits only what a change can reach
+
+The rebind (`carry_rebind`, after a declaration change binds a new stamp) walked all 1.55M held slots to decide which
+to keep (0.85 s per structural request). Now:
+
+- Each shard keeps a `Reach` index of its slots by what a change can reach: by owner (a member answer), by name, and
+  the value answers (`valued`), entered when a slot is created (`Answers::reach_new`) and compacted when it holds more
+  than twice the live slots.
+- `carry_rebind` asks each shard for the slots the change set can reach (`Reach::reached`: the valued slots, the slots
+  of owners whose names or members are dirty under the hierarchy change, the slots under changed names), resolves those
+  as before, and carries every other slot forward by aliasing the stamp: `AnswerRequest::carry_stamp(from, to)` makes
+  the old stamp hold under the new one, and `current()` takes a slot whose stamp `holds_under` the current stamp
+  without visiting it. Binding a stamp un-aliases it, so a slot is carried only across the rebind that proved it.
+- The rebind log says what it visited: `native answer rebind: visited V of H held, resolved N (E equal, D differ, ...)`.
+
+`DMB_QUERY_VERIFY=1` resolves a carried slot again (`carried by the rebind`). Unit test
+`rebinds_carry_unreached_slots_forward_by_stamp`.
+
+### Piece 5: source checks keep the clean bodies a declaration change does not reach
+
+`source_checks` remembered the bodies it found clean under one declaration identity, so every declaration change checked
+all 120,740 bodies again (1.9-3.0 CPU-s on each structural request). A body's checks read only its own text and a few
+facts of the tree, now recorded per body (`BodyReads`): the member names it asked through an owner's ancestry
+(`constant_member`) or by name alone (the `X:name` var-name test), the owners it asked them through, the type paths it
+looked up (local types, `typesof`), and the types whose own members it listed (`typesof(/T/verb)`). The clean memo
+(`CleanBodies`) enters each clean body under those reads. On a classified change from the memo's tree
+(`SemanticTree::change_since`) it drops the bodies under a changed name, a changed or removed type path, an owner whose
+ancestry changed (`ChangeSince::owner_dirty`) or a type whose members changed, and keeps every other body clean without
+visiting it; without a classified change from its tree it starts empty. Bodies seeded from a stored record (a one-shot
+compile) carry no reads and are dropped by any change. The var-name set is gathered only when a body is checked. Log:
+`native source checks: D of H clean bodies reached by the declaration change ...`. Unit test
+`a_declaration_change_reaches_only_the_clean_bodies_that_read_it`. The pass still walks the request's body list to find
+each body's memo key (a hash lookup per body); the list itself is rebuilt by the frontend (see "What is left").
+
+### Piece 6: the lowering carry and the kept units follow a removed body
+
+A removed or added body changes the roster's length, and the carry (positional) was dropped: rmproc, dmerm and revert
+lowered every unit again (3-4.5 CPU-s). Now `begin_carry` moves each carried row to its unit's position in the new roster
+(by `UnitIdentity`), and the rows of units no longer in the roster go to `replaced`, so their claims are released at the
+end of the stage unless the unit comes back. The kept units move the same way (`align_units`) when every position's unit
+is held (a removal); a position with no held unit (a body added) completes every unit as before, while the carry rows still
+hold. The consumer's unit order is not handed back after a move (link replays it). The moves are vector re-indexing
+(one hash map of the held rows), no unit is proved or rebound again; `DMB_LOWERING_VERIFY=1` checks the carried units and
+the kept units against the walk as before.
+
+### Pieces 3-6, measured and verified
+
+Verified with every verify mode (`scratchpad/verify_env.sh`): e21-8 (piece 3; warm newtype addvar rmvar), e21-9
+(piece 4; newtype addvar rmvar reparent midtype), e21-10 and e21-11 (pieces 3-6; newtype addvar rmvar rmproc, dmeadd
+dmerm revert): no clean leaf differs, unit proof verify 0 mismatches, lowering carry verify 0 contribution mismatches with
+claims exact (rmproc, dmerm, revert after the move included), kept units 0 differ, compose verify 0 mismatches, link image
+0 mismatches, retained ABI units equal the full preparation, the image after the last shape equivalent; dmb-equiv against
+a cold compile only `order.var_name_strings` (decision 6).
+
+CPU-s and wall s, test dme, medians of 3 sessions each, interleaved on the same (loaded) machine; before is the landed
+master of lane 21's pieces 1-2 (`f-a1..3`), after is pieces 3-6 (`l-a1..3`), one session per round in the full order:
+
+| shape | CPU-s before | CPU-s after | wall before | wall after |
+|---|---|---|---|---|
+| warm | 211.7 | 88.7 | 281.9 | 46.8 |
+| noop | 3.2 | 0.8 | 4.0 | 0.9 |
+| newtype | 45.1 | 16.2 | 55.8 | 9.9 |
+| addvar | 21.5 | 14.0 | 19.9 | 9.2 |
+| rmvar | 22.1 | 15.1 | 18.3 | 9.8 |
+| body (patch) | 4.1 | 3.7 | 3.8 | 3.5 |
+| addstr (patch) | 8.2 | 6.0 | 11.7 | 5.1 |
+| dropstr (patch) | 5.7 | 3.9 | 6.9 | 3.8 |
+| header | 23.5 | 15.8 | 22.0 | 10.4 |
+| rmproc | 34.2 | 19.5 | 31.6 | 13.6 |
+| reparent | 26.5 | 16.9 | 28.7 | 11.6 |
+| midtype | 23.2 | 15.7 | 29.5 | 10.2 |
+| dmeadd | 33.9 | 18.6 | 35.6 | 12.1 |
+| rmtype | 29.9 | 19.5 | 29.9 | 15.0 |
+| dmerm | 37.1 | 21.0 | 54.9 | 16.6 |
+| revert | 33.5 | 20.3 | 29.9 | 15.5 |
+
+The warm compile's before figure is inflated (the before sessions ran beside cargo builds); the warm fill itself costs
+3.4 thread-s (piece 3). The /obj var shapes (medians of 3, `f-b1..3` / `l-b1..3`, CPU-s before → after, wall s before → after): newtype 26.6 → 16.7
+(14.5 → 10.7), addvar 21.6 → 14.0 (19.2 → 9.8), rmvar 20.0 → 15.8 (13.0 → 10.1), objaddvar#1 35.2 → 29.3 (23.3 → 17.4),
+objrmvar#1 27.0 → 18.4 (19.2 → 13.6), objaddvar#2 (ABI retained) 10.5 → 6.5 (9.0 → 6.3), objrmvar#2 25.2 → 19.2
+(19.7 → 12.9).
+
+Visited / changed per request (load-independent; before → after, the same on every structural shape unless named):
+
+| stage | before | after |
+|---|---|---|
+| answer rebind | 1,553,318 visited / 0-10 differ | 176,454-176,482 visited / 0-10 differ (objaddvar#1: 770,630) |
+| ABI leaves asked again | 242,475 (rmvar, rmproc, reparent: callable roster rebuilt) | 0 (242,470 clean, none asked) |
+| init admission, leaves asked again | 743,737 newtype, 242,475 rmvar | 0-3 |
+| source checks, bodies checked | 120,740 | 0-71 (the bodies the change reaches) |
+| lowering units admitted again, rmproc / dmerm / revert | 120,739 (no carry: roster length) | 1 / 1 / 1 (rows moved by identity) |
+| lowering units completed again, rmproc / revert | 120,739 | 3 / 3 (dmerm 68,391: see below) |
+
+### What is left
+
+Ranked by the CPU-s they still cost on a structural request (`rmarks.py` over l-a2, rmvar 15 CPU-s; /obj shapes larger):
+
+- Init (2.5-4.8 CPU-s): classification, modifier facts, locators and the class projection walk the 200,838 initializer
+  writes the startup plan rebuilds each request, each a memo hit. Covering it needs the plan's writes by delta (which
+  declaration rows changed) and the classified output kept and patched, token issuance included. Not started.
+- Frontend tree update (1.4 CPU-s; 7.2 on objaddvar#1): identity refresh, dependency capture and publication over the
+  whole tree; needs the tree update by declaration delta.
+- Compose (1.2-4.7 CPU-s): a full compose whenever a key is removed or a procedure declaration added or cut (rmproc,
+  rmtype, dmerm, revert, objrmvar): the delta handles added keys only. Part of the removals item.
+- Link (1-2.5 CPU-s): class strings (275k) and table assignment walk everything; replay after any unit move.
+- ABI batch inputs (0.4-5.2 CPU-s, objaddvar#1 the most): the batch inputs are rebuilt and hashed per unit when the
+  callable roster changes.
+- Kept units after a file is added or removed (dmeadd, dmerm): 68,391 units are completed again because their source
+  location's encounter ordinal moved (`UnitCert::check` "source"); a rebase of the origin would keep them, as it does for a
+  moved span. A body added (dmeadd) keeps the carry rows but not the kept units (no unit for the new position).
+- Per-request walks that remain cheap but are walks: the source checks' pass over the body list (a hash lookup per
+  body), the lowering carry's move by identity (one hash map of the rows when the roster changes length), the rebind's
+  value answers (176k, all proven equal; a `ProcedureStatic` and value answer index would cut them).
+- `units_dirty_since` prunes at the asking mark: correct for its one reader (the lowering carry); a second reader needs a
+  log.

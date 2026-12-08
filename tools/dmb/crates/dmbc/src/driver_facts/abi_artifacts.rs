@@ -60,11 +60,9 @@ pub struct AbiArtifacts {
     pub(super) candidate_rows_collected: AtomicUsize,
     /// The retained session's query database: semantic receipts are certified by its answers.
     pub(crate) query_db: Option<Arc<crate::query_db::QueryDb>>,
-    /// Rows the scheduler proved against `query_db`'s answers, and the answer generation they were proved at
-    /// (`abi_scheduler::admitted`).
-    pub(super) proven: std::sync::Mutex<ProvenRows>,
-    /// Rows admitted without asking their answers again (`ProvenRows`), over the store's life.
-    pub(super) proven_reused: AtomicUsize,
+    /// Semantic receipt leaves admitted clean from the answer reader index (no answer they read changed since they were
+    /// proven), over the store's life (`admission::SemanticAnswers`).
+    pub(crate) clean_leaves: AtomicUsize,
     /// Fingerprint of the unit key set the store was last pruned to (`prune`); cleared by any other prune.
     pruned: std::sync::Mutex<Option<u128>>,
     /// The last successful preparation's units and what they were prepared from (`retained`): a request whose inputs are
@@ -72,21 +70,6 @@ pub struct AbiArtifacts {
     pub(super) retained: std::sync::Mutex<Option<retained::Retained>>,
     /// Units served by the retained preparation (`retained`), over the store's life.
     pub(super) retained_reused: AtomicUsize,
-}
-/// Candidate rows (the stored unit and its receipt, by unit key) whose every read held at one answer generation. While the
-/// table stays at that generation no answer they read has moved, so the same unit with the same receipt needs only its
-/// producer inputs compared again.
-#[derive(Default)]
-pub(super) struct ProvenRows {
-    pub(super) generation: Option<(u64, u64)>,
-    pub(super) rows: BTreeMap<crate::lowering::UnitIdentity, ProvenRow>,
-}
-/// One proven row: the unit's store key, the stored unit with its receipt, and the variant the session claimed.
-pub(super) struct ProvenRow {
-    pub(super) key: Arc<[u8]>,
-    pub(super) unit: Arc<UnitArtifact>,
-    pub(super) reads: admission::Reads,
-    pub(super) value: Option<Arc<Artifact>>,
 }
 impl Default for AbiArtifacts {
     fn default() -> Self {
@@ -110,8 +93,7 @@ impl Default for AbiArtifacts {
             batch_rows_selected: AtomicUsize::new(0),
             candidate_rows_collected: AtomicUsize::new(0),
             query_db: None,
-            proven: Default::default(),
-            proven_reused: AtomicUsize::new(0),
+            clean_leaves: AtomicUsize::new(0),
             pruned: Default::default(),
             retained: Default::default(),
             retained_reused: AtomicUsize::new(0),
@@ -125,8 +107,6 @@ impl AbiArtifacts {
         let report = self
             .store
             .prune_for_pressure(bytes, Self::compact_payload_charge);
-        // The proven rows hold their units and receipts: let what the store dropped go (the next request proves again).
-        *self.proven.lock().unwrap_or_else(|error| error.into_inner()) = ProvenRows::default();
         *self.pruned.lock().unwrap_or_else(|error| error.into_inner()) = None;
         retained::release(self);
         self.groups.prune();
@@ -219,8 +199,8 @@ impl AbiArtifacts {
     pub fn scheduled_reused(&self) -> usize {
         self.scheduled_reused.load(Ordering::Relaxed)
     }
-    pub fn proven_reused(&self) -> usize {
-        self.proven_reused.load(Ordering::Relaxed)
+    pub fn clean_leaves(&self) -> usize {
+        self.clean_leaves.load(Ordering::Relaxed)
     }
     /// Units taken from the retained preparation without admitting any row (`retained`).
     pub fn retained_reused(&self) -> usize {
@@ -515,6 +495,11 @@ pub(super) fn prepare(
         ) {
             if let Artifact::Unit(artifact) = accepted.as_ref() {
                 batch::record(batch_capture, context.identity, artifact, &captured_reads);
+            }
+            // Its semantic leaves are held clean in the answer reader index from now: the next request admits them
+            // without asking their reads again.
+            if let Some(admission) = admission {
+                admission.note_recorded(&captured_reads);
             }
             keys.lock()
                 .unwrap_or_else(|error| error.into_inner())

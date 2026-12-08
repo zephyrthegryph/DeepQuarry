@@ -18,6 +18,11 @@ pub enum Narrow {
     Truthy,
     Null,
     Type(u32),
+    /// A test of the value's kind (`islist()`, `ispath()`, `isnum()`, `istext()`): the kind bits it admits.
+    Kind(u16),
+    /// A test that holds only for some values of a kind (two-argument `ispath(x, T)`): it narrows to the kind
+    /// when it holds and says nothing when it fails (`x` may be a path outside `T`).
+    KindSome(u16),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -516,9 +521,20 @@ impl Interp {
             (Narrow::Truthy, false) => AVal { bits: v.bits & (NULL | NUM | STR), ..v }.norm(),
             (Narrow::Null, true) => AVal { bits: v.bits & NULL, ..v }.norm(),
             (Narrow::Null, false) => v.without(NULL),
+            (Narrow::Kind(k), true) => AVal { bits: v.bits & k, ..v }.norm(),
+            (Narrow::Kind(k), false) => v.without(k),
+            (Narrow::KindSome(k), true) => AVal { bits: v.bits & k, ..v }.norm(),
+            (Narrow::KindSome(_), false) => v,
             (Narrow::Type(t), true) => {
                 if t & PRIM != 0 {
                     if t & 0xff == 40 { AVal { bits: v.bits & (LIST | VARS | GVARS), ..v }.norm() } else { v }
+                } else if m.plain_class(t) {
+                    // A class of the program (or `/atom` and below): only one of its objects passes `istype()`.
+                    let mut r = AVal { bits: v.bits & OBJ, ..v }.norm();
+                    if r.has(OBJ) {
+                        r.obj = m.hier.meet(r.obj, t);
+                    }
+                    r
                 } else {
                     let mut r = AVal { bits: v.bits & (OBJ | TYPE | INST | RES | LIST), ..v }.norm();
                     if r.has(OBJ) {
@@ -669,7 +685,7 @@ impl Interp {
             VarRef::CacheKey => st.key = v.v,
             VarRef::CacheIndex => {
                 let (c, k) = (st.cache, st.key);
-                self.index_write(m, p, pc, c, k, v, queue);
+                self.index_write(m, p, pc, c, SV::of(k, NOPROV), v, queue);
             }
             VarRef::Field(name) => {
                 let c = st.cache;
@@ -761,7 +777,7 @@ impl Interp {
                 m.note_escape(EscKind::UnknownReceiverWrite, p, pc as u32, ANY, v.v);
             }
             // A write by a constant name to a receiver of unknown class reaches every field of that name, in both modes:
-            // it is not a by-name write (`Mode::Limited` bounds only those), just a receiver the analysis lost.
+            // it is not a by-name write (those are bounded by their name), just a receiver the analysis lost.
             for &l in locs.iter() {
                 self.write_loc(m, l, v.v, v.prov, spread, queue);
             }
@@ -786,23 +802,16 @@ impl Interp {
                 v = m.hier.join(v, r.v);
                 prov = r.prov;
             } else {
-                // A name the code computes: any variable the site can reach (by mode, `Model::by_name_locs`), read through
-                // one aggregate location; or the object's own `vars` list (its `vars` variable; found by the store check in
-                // `init_special_list_names`). A dropped site (`Mode::Removed`) reads an unknown value.
+                // A name the code computes: any variable the site can reach (`Model::by_name_locs`), read through one aggregate
+                // location; or the object's own `vars` list (its `vars` variable; found by the store check in
+                // `init_special_list_names`).
                 let literal = key.has(STR) && key.s == LIT && key.bits & !(STR | NULL) == 0;
-                match m.by_name_locs(p, list.vars, literal) {
-                    Some(locs) => {
-                        let a = m.agg(&locs, queue);
-                        let x = self.read_loc(m, a);
-                        v = m.hier.join(v, x);
-                        v = m.hier.join(v, AVal::NULLV);
-                        prov = a;
-                    }
-                    None => {
-                        v = m.hier.join(v, m.opaque());
-                        prov = m.root(Cat::ListElement, p, pc as u32);
-                    }
-                }
+                let locs = m.by_name_locs(list.vars, literal);
+                let a = m.agg(&locs, queue);
+                let x = self.read_loc(m, a);
+                v = m.hier.join(v, x);
+                v = m.hier.join(v, AVal::NULLV);
+                prov = a;
                 v = m.hier.join(v, AVal::vars(list.vars));
             }
         }
@@ -850,7 +859,8 @@ impl Interp {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn index_write(&mut self, m: &mut Model, p: u32, pc: usize, list: AVal, key: AVal, v: SV, queue: &mut VecDeque<u32>) {
+    fn index_write(&mut self, m: &mut Model, p: u32, pc: usize, list: AVal, key_sv: SV, v: SV, queue: &mut VecDeque<u32>) {
+        let key = key_sv.v;
         if list.has(VARS) {
             if key.one_text().is_some() && key.bits & !STR == 0 {
                 self.field_write(m, p, pc, AVal::obj(list.vars), key.s, v, queue);
@@ -868,15 +878,11 @@ impl Interp {
                     EscKind::VarsByName
                 };
                 m.note_escape(kind, p, pc as u32, list.vars, v.v);
-                let engine = m.mode == crate::model::Mode::Removed
-                    && matches!(m.removed.as_ref().unwrap().class_of(m, p), crate::removed::SiteClass::Engine(_));
-                // `Mode::Removed`: a store into a list that only might be a `vars` list is no by-name write (`vars` is
-                // read-only outside the explicit sites, each of which is modelled), so it reaches no field.
-                let removed_untracked = m.mode == crate::model::Mode::Removed && kind == EscKind::UntrackedListByName;
-                let locs = if removed_untracked { None } else { m.by_name_locs(p, list.vars, literal) }.unwrap_or_else(|| std::rc::Rc::from(Vec::new()));
+                m.note_escape_key(kind, p, pc as u32, key_sv.prov);
+                let locs = m.by_name_locs(list.vars, literal);
                 // Every store of a by-name site class writes the same (often 27 000) fields: skip one that adds nothing to what
                 // an earlier store to the same set wrote (each field already holds it; the refinement below is monotone).
-                let key = (locs.as_ptr() as usize, locs.len(), engine);
+                let key = (locs.as_ptr() as usize, locs.len());
                 let mut v = v;
                 if locs.len() > crate::model::BYNAME_FOLLOW && v.v.has(LIST) {
                     // Too wide to follow a list into each field (and the same lists would be joined into all of them).
@@ -890,14 +896,7 @@ impl Interp {
                     m.byname_written.insert(key, joined);
                 }
                 for l in locs.iter().filter(|_| fresh) {
-                    let mut x = v.v;
-                    // `Mode::Removed`: the entry's own value, an object of the type the entry declares.
-                    if engine && x.has(OBJ) {
-                        if let Some(&t) = m.entry_type.get(l) {
-                            x.obj = m.hier.meet(x.obj, t);
-                        }
-                    }
-                    self.write_loc(m, *l, x, v.prov, true, queue);
+                    self.write_loc(m, *l, v.v, v.prov, true, queue);
                 }
                 self.ev(p, pc, Event::FieldWrite { recv: AVal::obj(list.vars), locs: locs.iter().take(2).copied().collect(), value: v.v });
             }
@@ -912,10 +911,11 @@ impl Interp {
                 // Explicit only when the list is `global.vars` and nothing else (`D.vars[k]` stores are counted above).
                 let kind = if list.bits & !(GVARS | NULL) != 0 { EscKind::UntrackedListByName } else { EscKind::GlobalVarsByName };
                 m.note_escape(kind, p, pc as u32, ANY, v.v);
-                let limited = m.mode != crate::model::Mode::Today;
-                let removed_untracked = m.mode == crate::model::Mode::Removed && kind == EscKind::UntrackedListByName;
-                for i in (0..m.global_loc.len()).filter(|_| !removed_untracked) {
-                    if limited && !m.literal_names.contains(&m.image.globals[i].name.0) {
+                m.note_escape_key(kind, p, pc as u32, key_sv.prov);
+                // A name that is always a literal text reaches only the globals some literal names.
+                let literal = key.has(STR) && key.s == LIT && key.bits & !(STR | NULL) == 0;
+                for i in 0..m.global_loc.len() {
+                    if literal && !m.literal_names.contains(&m.image.globals[i].name.0) {
                         continue;
                     }
                     let l = m.global_loc[i];
@@ -1051,7 +1051,7 @@ impl Interp {
                 prov = rl;
             }
         }
-        if host || (dynamic && m.mode == crate::model::Mode::Today && targets.is_empty()) {
+        if host || (dynamic && targets.is_empty()) {
             let unfollowed = dynamic && targets.is_empty();
             for a in args {
                 if unfollowed {
@@ -1282,6 +1282,30 @@ impl Interp {
                 let v = self.pop(st, m);
                 let fact = match v.fact {
                     Fact::Var(s) => Fact::Is(s, Narrow::Null, true),
+                    _ => Fact::None,
+                };
+                self.push(st, SV { v: AVal::NUMV, prov: NOPROV, fact });
+            }
+            0x147 | 0xf5 | 0x9f | 0xa0 => {
+                let x = self.pop(st, m);
+                let k = match op {
+                    0x147 => LIST | VARS | GVARS,
+                    0xf5 => TYPE,
+                    0x9f => NUM,
+                    _ => STR,
+                };
+                let fact = match x.fact {
+                    Fact::Var(s) => Fact::Is(s, Narrow::Kind(k), true),
+                    _ => Fact::None,
+                };
+                self.push(st, SV { v: AVal::NUMV, prov: NOPROV, fact });
+            }
+            0xf6 => {
+                // `ispath(a, b)`: true only for a type path (below `b`).
+                self.pop(st, m);
+                let x = self.pop(st, m);
+                let fact = match x.fact {
+                    Fact::Var(s) => Fact::Is(s, Narrow::KindSome(TYPE), true),
                     _ => Fact::None,
                 };
                 self.push(st, SV { v: AVal::NUMV, prov: NOPROV, fact });
@@ -1682,9 +1706,8 @@ impl Interp {
                 if path.v.has(PROC) {
                     match path.v.p {
                         ANY => {
-                            // Limited: a computed proc value is one the program names.
-                            let all = if m.mode != crate::model::Mode::Today { &m.taken_procs } else { &m.all_procs };
-                            t.extend(all.iter().copied());
+                            // A proc value the analysis lost (`text2path()`, an unknown field): any proc.
+                            t.extend(m.all_procs.iter().copied());
                             dynamic = true;
                         }
                         ANY_TAKEN => {
@@ -1702,9 +1725,10 @@ impl Interp {
                             t.extend(g.iter().copied());
                         }
                     } else {
-                        let limited = m.mode != crate::model::Mode::Today;
+                        // A name that is always a literal text names a proc some literal spells.
+                        let literal = path.v.s == LIT && path.v.bits & !(STR | NULL) == 0;
                         for (name, g) in m.global_procs.iter() {
-                            if limited && !m.literal_texts.contains(name) {
+                            if literal && !m.literal_texts.contains(name) {
                                 continue;
                             }
                             t.extend(g.iter().copied());
@@ -1743,9 +1767,8 @@ impl Interp {
                 if name.v.has(PROC) {
                     match name.v.p {
                         ANY => {
-                            // Limited: a computed proc value is one the program names.
-                            let all = if m.mode != crate::model::Mode::Today { &m.taken_procs } else { &m.all_procs };
-                            t.extend(all.iter().copied());
+                            // A proc value the analysis lost (`text2path()`, an unknown field): any proc.
+                            t.extend(m.all_procs.iter().copied());
                             dynamic = true;
                         }
                         ANY_TAKEN => {
@@ -1768,9 +1791,10 @@ impl Interp {
                         t.extend(d);
                         host |= h;
                     } else {
-                        // Any proc of the object's class (limited: one whose name the program spells as a literal).
-                        let limited = m.mode != crate::model::Mode::Today;
-                        let named = |q: u32| !limited || m.image.procs[q as usize].name.is_some_and(|n| m.literal_texts.contains(m.image.string(n)));
+                        // Any proc of the object's class (one whose name the program spells as a literal, when the name is always a
+                        // literal text).
+                        let literal = name.v.s == LIT && name.v.bits & !(STR | NULL) == 0;
+                        let named = |q: u32| !literal || m.image.procs[q as usize].name.is_some_and(|n| m.literal_texts.contains(m.image.string(n)));
                         if obj.v.has(OBJ) && obj.v.obj != ANY {
                             let c = obj.v.obj;
                             t.extend((0..m.image.procs.len() as u32).filter(|&q| named(q) && m.procs.owner[q as usize].is_some_and(|o| m.hier.is_sub(o, c) || m.hier.is_sub(c, o))));
@@ -1865,7 +1889,7 @@ impl Interp {
                 let code = &m.image.procs[p as usize].code;
                 let outer = self.vars_chain;
                 self.vars_chain |= (pc.saturating_sub(3)..pc).any(|i| matches!(code[i].operands.first(), Some(Operand::Var(r)) if code[i].opcode == 0x33 && names_vars(m, r)));
-                self.index_write(m, p, pc, l.v, k.v, v, queue);
+                self.index_write(m, p, pc, l.v, k, v, queue);
                 self.vars_chain = outer;
             }
             0x1a | 0xc8 | 0x17c => {

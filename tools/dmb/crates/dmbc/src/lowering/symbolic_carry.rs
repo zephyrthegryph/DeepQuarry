@@ -24,7 +24,9 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 const SHARDS: usize = 16;
 
 /// The units the last published request admitted, by position in its prepared body roster, and where the answer reader
-/// index stood when it began lowering (a change after that mark reaches the units that read it). A body edit keeps every position; a request whose roster has another length carries nothing.
+/// index stood when it began lowering (a change after that mark reaches the units that read it). A body edit keeps every
+/// position; a roster of another length (a body added or removed) takes each row at its unit's new position
+/// (`RequestCarry::aligned`).
 #[derive(Clone, Default)]
 pub(super) struct LoweringCarry {
     mark: Option<crate::query_db::ReaderMark>,
@@ -178,6 +180,9 @@ pub(in crate::lowering) struct RequestCarry {
     mark: Option<crate::query_db::ReaderMark>,
     /// Units of the carry a change to an answer their record read reached since the carry's mark (`unit_key`).
     dirty: std::collections::HashSet<u128>,
+    /// When the roster changed length: this request's unit at each position, by which the carry's rows (and the kept units)
+    /// were moved to their unit's new position.
+    aligned: Option<Vec<UnitIdentity>>,
     verify: bool,
     /// Units admitted other than by the carry (keyed, unchanged-local or freshly lowered), with the record claimed.
     admitted: Box<[Mutex<Vec<(UnitIdentity, Arc<Record>)>>]>,
@@ -266,7 +271,11 @@ impl RequestCarry {
 
 impl SessionSymbolicMemo {
     /// Start this request's carry. Called once per lowering stage, before any body is admitted.
-    pub(in crate::lowering) fn begin_carry(&self, roster_len: usize) -> Option<Arc<RequestCarry>> {
+    pub(in crate::lowering) fn begin_carry(
+        &self,
+        roster_len: usize,
+        identities: &dyn Fn() -> Vec<UnitIdentity>,
+    ) -> Option<Arc<RequestCarry>> {
         let attempt = self.attempt.as_ref()?;
         let owner = self.publication.as_ref()?;
         let db = self.query_db.as_deref()?;
@@ -289,10 +298,6 @@ impl SessionSymbolicMemo {
                     return false;
                 }
             }
-            if carry.rows.len() != roster_len {
-                reason = "the body roster changed length";
-                return false;
-            }
             units = carry.units();
             // The pending lease takes every published claim; the carry names each of them, else it is not this roster.
             let claimed = owner
@@ -308,6 +313,32 @@ impl SessionSymbolicMemo {
             attempt.with_pending(|pending| pending.records.retain_where(|_| false));
             false
         });
+        // A body added or removed moves every later position: each row goes to its unit's position in this roster, and the
+        // rows of units no longer in it are released at the end of the stage unless their unit comes back (`replaced`).
+        let mut removed = Vec::new();
+        let mut aligned = None;
+        let previous = previous.map(|carry| {
+            if carry.rows.len() == roster_len {
+                return carry;
+            }
+            let _timer = dm_profile::detail_timer("lowering.carry.align");
+            let identities = identities();
+            let mut by_identity: std::collections::HashMap<UnitIdentity, Arc<Record>> =
+                carry.rows.iter().flatten().map(|(identity, record)| (*identity, Arc::clone(record))).collect();
+            let rows: Vec<_> = identities
+                .iter()
+                .map(|identity| by_identity.remove(identity).map(|record| (*identity, record)))
+                .collect();
+            let added = rows.iter().filter(|row| row.is_none()).count();
+            removed = by_identity.into_iter().collect();
+            crate::daemon_eprintln!(
+                "native lowering carry: the roster changed length ({} to {roster_len}): rows moved to their unit's position, {} units gone, {added} positions new",
+                carry.rows.len(),
+                removed.len()
+            );
+            aligned = Some(identities);
+            Arc::new(LoweringCarry { mark: carry.mark, rows })
+        });
         drop(timer);
         if previous.is_some() {
             crate::daemon_eprintln!(
@@ -322,9 +353,10 @@ impl SessionSymbolicMemo {
             previous,
             mark: Some(mark),
             dirty,
+            aligned,
             verify,
             admitted: (0..SHARDS).map(|_| Mutex::new(Vec::new())).collect(),
-            replaced: Mutex::new(Vec::new()),
+            replaced: Mutex::new(removed),
             positions: Mutex::new(Vec::new()),
             roster_len,
             units,
@@ -355,10 +387,13 @@ impl SessionSymbolicMemo {
                 crate::daemon_eprintln!("native lowering kept units: none (basis: {reason} changed)");
                 return None;
             }
-            Some(held) if held.certs.len() != carry.roster_len => {
-                drop(held);
-                "roster length changed"
-            }
+            Some(held) if held.certs.len() != carry.roster_len => match carry.aligned.as_deref() {
+                Some(identities) => match Self::align_units::<T>(held, identities) {
+                    Ok((units, certs)) => return Some((units, certs, None)),
+                    Err(reason) => reason,
+                },
+                None => "roster length changed",
+            },
             Some(held) => match held.units.downcast::<Vec<CompletedUnit<T>>>() {
                 Ok(units) if units.len() == held.certs.len() => {
                     dm_profile::detail_note(format_args!(
@@ -373,6 +408,40 @@ impl SessionSymbolicMemo {
         };
         crate::daemon_eprintln!("native lowering kept units: none ({reason})");
         None
+    }
+
+    /// The held units moved to their unit's position in this request's roster (`identities`), when every position's unit is
+    /// held: a removed body's unit is dropped, the rest keep their certificate, which the dirty pass checks as usual. The
+    /// consumer's order is not handed back (it names the old positions).
+    fn align_units<T: 'static>(
+        held: HeldUnits,
+        identities: &[UnitIdentity],
+    ) -> Result<(Vec<CompletedUnit<T>>, Vec<UnitCert>), &'static str> {
+        let _timer = dm_profile::detail_timer("lowering.kept_units.align");
+        let HeldUnits { certs, units, .. } = held;
+        let units = units.downcast::<Vec<CompletedUnit<T>>>().map_err(|_| "another completion type")?;
+        if units.len() != certs.len() {
+            return Err("unit count differs");
+        }
+        let mut by_identity = std::collections::HashMap::with_capacity(certs.len());
+        for (unit, cert) in units.into_iter().zip(certs) {
+            if unit.identity != cert.identity || by_identity.insert(cert.identity, (unit, cert)).is_some() {
+                return Err("a unit held twice");
+            }
+        }
+        let mut aligned_units = Vec::with_capacity(identities.len());
+        let mut aligned_certs = Vec::with_capacity(identities.len());
+        for identity in identities {
+            let (unit, cert) = by_identity.remove(identity).ok_or("a body added")?;
+            aligned_units.push(unit);
+            aligned_certs.push(cert);
+        }
+        crate::daemon_eprintln!(
+            "native lowering kept units: moved to the new roster ({} positions, {} units gone)",
+            identities.len(),
+            by_identity.len()
+        );
+        Ok((aligned_units, aligned_certs))
     }
 
     /// After linking: the request's completed units, kept for the next request once this one publishes, with what the

@@ -458,14 +458,14 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 			if(pa.Find("left")) //I cant believe this shit actually compiles.
 				if(object.vars.Find(holder.buildmode.varholder))
 					log_admin("[key_name(user)] modified [object.name]'s [holder.buildmode.varholder] to [holder.buildmode.valueholder]")
-					object.vars[holder.buildmode.varholder] = holder.buildmode.valueholder // ALLOW(api): admin buildmode var edits
+					object.set_var_by_name(holder.buildmode.varholder, holder.buildmode.valueholder)
 					object.datum_flags |= DF_VAR_EDITED
 				else
 					to_chat(user, span_danger("[initial(object.name)] does not have a var called '[holder.buildmode.varholder]'"), type = MESSAGE_TYPE_WARNING)
 			if(pa.Find("right"))
 				if(object.vars.Find(holder.buildmode.varholder))
 					log_admin("[key_name(user)] modified [object.name]'s [holder.buildmode.varholder] to initial state.")
-					object.vars[holder.buildmode.varholder] = initial(object.vars[holder.buildmode.varholder]) // ALLOW(api): admin buildmode var edits
+					object.set_var_by_name(holder.buildmode.varholder, initial(object.vars[holder.buildmode.varholder]))
 					object.datum_flags |= DF_VAR_EDITED
 				else
 					to_chat(user, span_danger("[initial(object.name)] does not have a var called '[holder.buildmode.varholder]'"), type = MESSAGE_TYPE_WARNING)
@@ -927,7 +927,7 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 
 /obj/effect/bmode/buildmode/proc/path_answered(mob/user, var_name, result)
 	log_admin("BUILDMODE/ITEM GENERATION: [key_name(user)] selected [result] to be spawned.")
-	vars[var_name] = result // ALLOW(api): admin buildmode var edits
+	set_var_by_name(var_name, result)
 
 /obj/effect/bmode/buildmode/proc/make_rectangle(turf/A, turf/B, turf/wall_type, turf/floor_type, area_enabled, area_name)
 	if(!A || !B) // No coords

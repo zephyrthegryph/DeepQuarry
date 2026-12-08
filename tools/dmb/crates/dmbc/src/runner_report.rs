@@ -309,7 +309,7 @@ pub(super) fn abi_totals(
             "scope": "retained_session_total",
             "hits": hits,
             "recomputed": recomputed,
-            "proven_earlier": store.proven_reused(),
+            "clean_leaves": store.clean_leaves(),
         })
     })
 }

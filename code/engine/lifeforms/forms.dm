@@ -118,7 +118,8 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 		var/list/into = P.vars[list_name]
 		if(!into)
 			into = list()
-			P.vars[list_name] = into // ALLOW(api): the plan's lists are filled by kind name from one table walk
+			if(!P.set_var_by_name(list_name, into))
+				declare_report("forms.dm: [P.type].[list_name] refused the engine's value: it does not fit the var's declared type")
 		into += C
 	lifeform_plan_finish(P, D)
 	return P

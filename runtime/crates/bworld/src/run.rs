@@ -219,6 +219,9 @@ impl Runner {
             if !self.world.profile_marks.is_empty() {
                 self.profile_windows();
             }
+            if !self.world.profile_requests.is_empty() {
+                self.profile_requests();
+            }
             if self.live_every.is_some_and(|e| self.last_live.elapsed() >= e) {
                 self.last_live = Instant::now();
                 self.print_live();
@@ -574,6 +577,35 @@ impl Runner {
 fn _assert_send(_: ObjId) {}
 
 impl Runner {
+    /// Apply the `world.Profile()` calls of the last slice (`host.rs`). Between slices no nested call is running, so the profiler
+    /// can start with an empty outer stack. Starting needs `BVM_PROFILE_STACKS` (the directory the windows go to).
+    fn profile_requests(&mut self) {
+        use crate::world::ProfileRequest as R;
+        for r in std::mem::take(&mut self.world.profile_requests) {
+            match r {
+                R::Start => {
+                    if self.vm.stackprof.is_none() {
+                        self.vm.stackprof = rustydream_bvm::stackprof::StackProf::from_env();
+                        if self.vm.stackprof.is_none() {
+                            continue;
+                        }
+                        crate::stackdump::enable_ext();
+                        eprintln!("[profile] world.Profile() started the profiler at world time {}", self.now);
+                    }
+                    self.vm.profile = true;
+                }
+                R::Stop => self.vm.profile = false,
+                R::Clear => {
+                    if let Some(sp) = self.vm.stackprof.as_mut() {
+                        sp.clear_window(&self.vm.counters.proc_calls);
+                        crate::stackdump::restart_window_clock();
+                    }
+                }
+                R::Dump => self.dump_stack_window("Profile"),
+            }
+        }
+    }
+
     /// Print the profile window that each recorded system init line closes (`BVM_PROFILE=1`): DM procs by self time with call
     /// counts, opcodes by time with run counts, and the host built-ins (host-class opcodes) by time. Windows end at the slice
     /// that wrote the line, so a window is exact to one slice (`SLICE` instructions).

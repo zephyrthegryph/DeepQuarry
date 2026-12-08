@@ -93,8 +93,9 @@ radial_impl_prefixes = ["code/_onclick/hud/radial"]
 # ownership_lint.py: the index, the usage map, unknown_var, kinds, matrix and contradiction still read these
 # files; string_name, removed, callback, handle and raw_write skip them.
 # tracked_lists.dm is build output: the tracked-list mutators it writes (add_<v>, set_<v>_at, ...) are judged where the list is declared.
+# var_setters.dm is build output too: set_var_by_name() is the engine's by-name store, which the ownership accessors (own_*/rel_*/weak_*) call.
 exempt_prefixes = ["code/tests/unit_tests/", "code/tests/unit_tests/", "code/tests/benchmarks/", "code/world/tgs/"]
-exempt_files = ["code/defines/host/tgs.dm", "code/engine/_generated/tracked_lists.dm"]
+exempt_files = ["code/defines/host/tgs.dm", "code/engine/_generated/tracked_lists.dm", "code/engine/_generated/var_setters.dm"]
 
 # E5 semantic lints (tools/analyze/src/lints/sem_*.rs; tools/analyze/README.md, "Semantic layer").
 # try_calls: extra calls that survive macro expansion as a world-action start (ACT_TRY pairing), besides ACT_TRY, act_try, e0_act_try and the
@@ -2451,3 +2452,7 @@ exempt_prefixes = ["code/tests/unit_tests/", "code/tests/unit_tests/", "code/tes
 [lint.utf8]
 exempt_files = []
 exempt_prefixes = ["tools/analyze/fixtures/cache/code/modules/foo/"]
+
+[lint.byname_write]
+# byname_write.rs: a write by a computed variable name goes through the generated set_var_by_name() (runtime/docs/typed_contracts.md
+# section 4, change 1). Test code is held too (the type inference reads the test image). No exceptions: the engine's writers call it too.

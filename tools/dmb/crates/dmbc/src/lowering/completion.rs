@@ -178,7 +178,11 @@ pub fn lower_frontend_completed_input_on_execution<
                 && local_inputs.is_some()
                 && prepared.is_some()
         })
-        .and_then(|memo| memo.symbolic.as_ref()?.begin_carry(prepared.map_or(0, |roster| roster.len())));
+        .and_then(|memo| {
+            memo.symbolic.as_ref()?.begin_carry(prepared.map_or(0, |roster| roster.len()), &|| {
+                prepared.map_or_else(Vec::new, |roster| roster.ordered().map(|row| row.source().identity).collect())
+            })
+        });
     let carrying = carry.as_ref().is_some_and(|carry| carry.carries());
     // Kept units (`symbolic_carry.rs`): the request's basis, and the last request's completed units when it is theirs.
     let kept_timer = dm_profile::detail_timer("lowering.kept_units");
