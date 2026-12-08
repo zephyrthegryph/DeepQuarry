@@ -548,6 +548,48 @@ fn body_init_atom_inert(n: &mut Native<'_>, src: &Value, usr: &Value, a: &Args) 
     n.get(&atom, GC)
 }
 
+// ---- /turf/table_initialize() ----
+
+/// `/turf/table_initialize()`: `..()` then `turf_instance_setup()`. Both are replaced; the DM frame between them is what this
+/// takes away (one per turf the table path makes). The parent runs as the interpreter runs it (its own replacement or its DM),
+/// and `turf_instance_setup()` is called by name, as the DM calls it.
+mod tti {
+    use super::*;
+    pub const PARENT: ProcKey = ProcKey(0);
+    pub const PROCS: &[&str] = &["/atom/proc/table_initialize"];
+    pub const TURF_INSTANCE_SETUP: CallKey = CallKey(0);
+    pub const CALLS: &[&str] = &["turf_instance_setup"];
+}
+
+pub const TURF_TABLE_INITIALIZE: Replacement = Replacement {
+    name: "turf_table_initialize",
+    proc: "/turf/table_initialize",
+    covers: &[],
+    kind: Kind::Effectful,
+    fields: &[],
+    calls: tti::CALLS,
+    types: &[],
+    procs: tti::PROCS,
+    globals: &[],
+    run: run_turf_table_initialize,
+};
+
+fn run_turf_table_initialize(n: &mut Native<'_>, src: &Value, usr: &Value, a: &Args) -> Result<Value, Trap> {
+    guard(n, src, usr, a, body_turf_table_initialize)
+}
+
+fn body_turf_table_initialize(n: &mut Native<'_>, src: &Value, _usr: &Value, a: &Args) -> Result<Value, Trap> {
+    // ..(): the parent with this call's arguments (none on the table path).
+    n.call_def(tti::PARENT, src.clone(), a.vals.clone())?;
+    let turf = n.live(src.clone());
+    if turf.is_null() {
+        return Err(Trap::Runtime("Cannot execute null.turf_instance_setup().".into()));
+    }
+    n.call(&turf, tti::TURF_INSTANCE_SETUP, vec![])?;
+    native("turf_table_initialize");
+    Ok(Value::Null)
+}
+
 // ---- /atom/proc/table_initialize() ----
 
 mod ati {

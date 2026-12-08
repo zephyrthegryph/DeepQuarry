@@ -115,7 +115,8 @@ static AREA: Replacement = Replacement {
     value that is then equal is listed as "ref numbering (same object both sides)" by type and var. A ref to a freed slot reads
     `stale` and stays a difference; list refs are compared as text.
   - **Checkout revision.** `/datum/getrev` reads origin/master and HEAD from the checkout at boot and logs them: a landing by
-    another lane between the two boots moves origin/master. A value that differs only in 40-digit hashes is counted apart.
+    another lane between the two boots moves origin/master. A value that differs only in 40-digit hashes, or in the
+    `HEAD: <hash>` line the log writes only while HEAD differs from origin/master, is counted apart.
   Making reclaim order independent of nesting was looked at and left: a pass inside a nested run is unsafe (a host built-in
   that called into DM may hold popped values no stack shows, `Vm::reclaim`), and allocating the lowest free id instead would
   still differ whenever a slot is freed later, and would break `lt_ref_reuse`.

@@ -8,7 +8,9 @@
 #   [SIDE=off|on|compare|all] [DUMP=n,m] bash runtime/tools/digest_pair.sh <explore.exe> <image> <out-dir> [ticks=] [params=]
 # The two boots run one after the other, each with a fresh log directory (data/logs/digest-pair, the `log-directory` param):
 # boots that share log files count their writes differently. SIDE= runs one, so each call stays under the 10-minute cap. Each boot runs under its own test-world machine
-# slot and `timeout 580`. Run from the worktree root.
+# slot and `timeout 580`. Run from the worktree root. BWORLD_MAX_TICK defaults to 60000 (as pair_boot.sh): after the test run
+# shuts the world down, the clock jumps to about 2^28 deciseconds, where a float tick no longer advances, and the kernel loop
+# spins there until the timeout (560 s a side instead of about 100).
 # PAIR_VAR=<name> pairs on another switch than BWORLD_REPLACE (off sets it to 0, on to $REPLACE or all): PAIR_VAR=BWORLD_AOT
 # compares generated bodies off and on (runtime/docs/aot.md), with the replacements as they are by default on both sides.
 set -euo pipefail
@@ -37,7 +39,7 @@ one() { # side replace-selection
   if [ -d "$out/tmp.start" ]; then cp -r "$out/tmp.start" tmp; fi
   local t0; t0=$(date +%s)
   env "${PAIR_VAR:-BWORLD_REPLACE}=$sel" BWORLD_STATE_DIGEST="$out/$side" BWORLD_STATE_DIGEST_TICKS="$ticks" BWORLD_TIMEOUT=560 \
-    BWORLD_STATE_DIGEST_DUMP="${DUMP:-}" BWORLD_PARAMS="${params:+$params&}log-directory=digest-pair" BWORLD_MAX_TICK="${BWORLD_MAX_TICK:-}" \
+    BWORLD_STATE_DIGEST_DUMP="${DUMP:-}" BWORLD_PARAMS="${params:+$params&}log-directory=digest-pair" BWORLD_MAX_TICK="${BWORLD_MAX_TICK:-60000}" \
     bash tools/machine_slots.sh run test_world --label "digest $side" -- \
     timeout 580 "$ex" "$img" > "$out/$side.out" 2> "$out/$side.log" || true
   echo $(( $(date +%s) - t0 )) > "$out/$side.wall"
@@ -60,8 +62,13 @@ CLOCK_VAR_NAMES = {'init_time_ms'}
 # The checkout's git revisions (`/datum/getrev` reads origin/master and HEAD from the checkout at boot, and logs them): a landing
 # by another lane between the two boots moves origin/master. Counted apart when the values differ only in 40-digit hashes.
 SHA = re.compile(r'[0-9a-f]{40}')
+# The revision log names HEAD only when it differs from origin/master, so a landing can also add or drop that line.
+HEAD_LINE = re.compile(r'HEAD: [0-9a-f]{40}(\\n|\n)?')
 def checkout_reading(ty, u, w):
-    return ty in ('/datum/getrev', '/datum/log_entry') and SHA.search(u) and SHA.sub('#', u) == SHA.sub('#', w)
+    if ty not in ('/datum/getrev', '/datum/log_entry') or not SHA.search(u):
+        return False
+    norm = lambda v: SHA.sub('#', HEAD_LINE.sub('', v))
+    return norm(u) == norm(w)
 def digits(v):
     return re.sub(r'[0-9][0-9.e+-]*', '#', v)
 def index(side):

@@ -110,3 +110,9 @@ replacement look_cache_key /proc/look_cache_key
   sealed /datum/shared_cache/proc/verify = /datum/shared_cache/proc/verify
   body /proc/shared_cache_snapshot_matches 7ba23ea4c3d9ef16
   sealed /proc/shared_cache_snapshot_matches = -
+replacement frame_running /datum/materialization_host/frame_running
+  body /datum/materialization_host/frame_running b12b0557617c57e0
+  sealed /datum/materialization_host/frame_running = /datum/materialization_host/frame_running, /datum/materialization_host/proc/frame_running
+replacement turf_table_initialize /turf/table_initialize
+  body /turf/table_initialize 9279a96710cc01e5
+  sealed /turf/table_initialize = /turf/table_initialize

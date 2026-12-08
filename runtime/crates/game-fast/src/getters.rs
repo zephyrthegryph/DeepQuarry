@@ -134,3 +134,21 @@ fn run_materialization_host(n: &mut Native<'_>, src: &Value, usr: &Value, a: &Ar
     native("materialization_host");
     Ok(v)
 }
+
+/// `/datum/materialization_host/frame_running()` (the library's override, `code/library/materialization/host.dm`):
+/// `!isnull(SSatoms?.active_batch)`. The table path asks it per atom.
+pub const FRAME_RUNNING: Replacement = pure(
+    "frame_running",
+    "/datum/materialization_host/frame_running",
+    &[],
+    &[FieldDecl { ty: "/datum/system/atoms", var: "active_batch", write: false }],
+    &["SSatoms"],
+    run_frame_running,
+);
+
+fn run_frame_running(n: &mut Native<'_>, _src: &Value, _usr: &Value, _a: &Args) -> Result<Value, Trap> {
+    let ss = n.global(GlobalKey(0));
+    let batch = if matches!(ss, Value::Null) { Value::Null } else { n.get(&ss, FieldKey(0))? };
+    native("frame_running");
+    Ok(Value::bool(!batch.is_null()))
+}
