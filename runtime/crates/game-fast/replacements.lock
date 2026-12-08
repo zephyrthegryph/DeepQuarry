@@ -9,3 +9,30 @@ replacement entry_signature /proc/entry_signature
 replacement entry_value_signature /proc/entry_value_signature
   body /proc/entry_value_signature 665359a656613200
   sealed /proc/entry_value_signature = -
+replacement init_atom_inert /datum/system/atoms/proc/InitAtomInert
+  body /datum/system/atoms/proc/InitAtomInert 4b6a971bb81acf95
+  sealed /datum/system/atoms/proc/InitAtomInert = /datum/system/atoms/proc/InitAtomInert
+replacement atom_table_initialize /atom/proc/table_initialize
+  body /atom/proc/table_initialize 2537d9877461c653
+  sealed /atom/proc/table_initialize = /atom/movable/table_initialize, /atom/proc/table_initialize, /obj/table_initialize, /turf/table_initialize
+replacement caps_init /proc/caps_init
+  body /proc/caps_init 4b90d35c41cfb6d3
+  sealed /proc/caps_init = -
+replacement type_look_stamped /proc/type_look_stamped
+  body /proc/type_look_stamped a94d085d84de5790
+  sealed /proc/type_look_stamped = -
+replacement boot_created_hold /proc/boot_created_hold
+  body /proc/boot_created_hold 033b40319080ce44
+  sealed /proc/boot_created_hold = -
+replacement turf_instance_setup /turf/proc/turf_instance_setup
+  body /turf/proc/turf_instance_setup 61780a5bd3dcdcd9
+  sealed /turf/proc/turf_instance_setup = /turf/proc/turf_instance_setup
+replacement ctor_setup_rows /proc/ctor_setup_rows
+  body /proc/ctor_setup_rows 42e32ce6954ffc68
+  sealed /proc/ctor_setup_rows = -
+replacement open_air_start /turf/open/proc/open_air_start
+  body /turf/open/proc/open_air_start 3afca6027918c342
+  sealed /turf/open/proc/open_air_start = /turf/open/proc/open_air_start
+replacement space_appearance /turf/space/proc/space_appearance
+  body /turf/space/proc/space_appearance 1d45c3607e705805
+  sealed /turf/space/proc/space_appearance = /turf/space/proc/space_appearance

@@ -29,6 +29,8 @@ static AREA: Replacement = Replacement {
     kind: Kind::Pure,                   // Pure: reads only; Effectful: writes the world
     fields: &[FieldDecl { ty: "/datum/shape", var: "w", write: false }, /* FieldKey(1) ... */],
     calls: &["name_part"],              // CallKey(0): procs called on objects, by name
+    procs: &[],                         // ProcKey(0): exact definitions called statically (global procs, `..()` targets)
+    globals: &[],                       // GlobalKey(0): image globals by name (`GLOB.x` compiles to one)
     run: run_area,                      // fn(&mut Native, src, usr, &Args) -> Result<Value, Trap>
 };
 ```
@@ -39,6 +41,13 @@ static AREA: Replacement = Replacement {
   uses, the name path when the guard fails), `get_named` (built-ins the host computes: `loc`, `contents`, ...), `call` (dynamic
   dispatch, as a DM call), `call_proc`, `new_object`, `lists` and `list_changed`, `global_get`/`global_set`, `to_text`, `vm`.
   No built-in is re-implemented in `game-fast`.
+- Static calls and globals: `call_def(ProcKey, src, args)` runs an exact definition (a global proc, a parent's body), `def_id`
+  names it; `global`/`set_global` read and write a declared global (resolved at install; a missing name refuses the entry).
+- DM operators without re-implementing them: `index`/`set_index` (`a[k]`, `a[k] = v`, the interpreter's own paths, alists and
+  byond lists included), `augment(op, old, rhs)` (`+=`, `|=`, `&=` ... with the interpreter's operand rules), `builtin(opcode,
+  args)` (a built-in instruction such as `get_step`, run by the host), `call_value(obj, handler, args)` (a proc value or a proc
+  path string, as `call(obj, handler)(...)` would), `runtime_exception(msg)` (the exception object a DM `try` would catch, for a
+  replacement that mirrors a `try`/`catch`), `world()`.
 - A tracked var (one with a generated `set_<var>` setter, the `TRACKED` form) is written through its setter with `call`, unless the
   setter is in `covers` and the Rust reproduces it: declaring `write: true` on such a var without covering the setter is refused.
 - Nothing may sleep: a covered body with `Sleep`, `Spawn` or a prompt is refused at install; a DM callee that sleeps is a runtime
@@ -72,6 +81,7 @@ static AREA: Replacement = Replacement {
 | `BWORLD_REPLACE=a\|b` | install only those names (unset: every entry that is not stale) |
 | `BWORLD_REPLACE_TRACE=<part>` | log each call (`[replace-call]`, `[replace-ret]`) of a replacement whose name or proc contains it |
 | `BWORLD_REPLACE_VERIFY=1` | pure verify (below) |
+| `BWORLD_INERT_AB=1` | inert-init A/B (`crates/game-fast/src/inert_init.rs`, `docs/inert_init.md`): each outermost call of an inert-init replacement alternates DM and Rust, timed; the boot report prints per replacement and per type the us per call of each side |
 | `BVM_PROFILE=1` | time each replacement; the boot report prints `replacement <name>: N calls, X ms` |
 | `BWORLD_STATE_DIGEST=<dir>` | state digests (below) |
 | `BWORLD_STATE_DIGEST_TICKS=50,100` | also digest when world time first passes each value |

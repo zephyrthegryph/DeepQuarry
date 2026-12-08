@@ -198,13 +198,13 @@ const SHAPE_STORE: &[FieldDecl] = &[
 ];
 
 static TABLE: &[Replacement] = &[
-    Replacement { name: "area", proc: "/datum/shape/proc/area", covers: &[], kind: Kind::Pure, fields: SHAPE_WH, calls: &[], types: &[], run: run_area },
-    Replacement { name: "sum", proc: "/datum/shape/proc/sum_list", covers: &["/datum/shape/proc/weight"], kind: Kind::Pure, fields: &[], calls: &[], types: &[], run: run_sum },
-    Replacement { name: "store", proc: "/datum/shape/proc/store_area", covers: &[], kind: Kind::Effectful, fields: SHAPE_STORE, calls: &[], types: &[], run: run_store },
-    Replacement { name: "describe", proc: "/datum/shape/proc/describe", covers: &[], kind: Kind::Effectful, fields: SHAPE_WH, calls: &["name_part"], types: &[], run: run_describe },
-    Replacement { name: "scaled", proc: "/datum/shape/proc/scaled", covers: &[], kind: Kind::Effectful, fields: SHAPE_WH, calls: &[], types: &[], run: run_scaled },
-    Replacement { name: "fails", proc: "/datum/shape/proc/fails", covers: &[], kind: Kind::Effectful, fields: &[], calls: &[], types: &[], run: run_fails },
-    Replacement { name: "wrong_list", proc: "/proc/make_list", covers: &[], kind: Kind::Pure, fields: &[], calls: &[], types: &[], run: run_wrong_list },
+    Replacement { name: "area", proc: "/datum/shape/proc/area", covers: &[], kind: Kind::Pure, fields: SHAPE_WH, calls: &[], types: &[], procs: &[], globals: &[], run: run_area },
+    Replacement { name: "sum", proc: "/datum/shape/proc/sum_list", covers: &["/datum/shape/proc/weight"], kind: Kind::Pure, fields: &[], calls: &[], types: &[], procs: &[], globals: &[], run: run_sum },
+    Replacement { name: "store", proc: "/datum/shape/proc/store_area", covers: &[], kind: Kind::Effectful, fields: SHAPE_STORE, calls: &[], types: &[], procs: &[], globals: &[], run: run_store },
+    Replacement { name: "describe", proc: "/datum/shape/proc/describe", covers: &[], kind: Kind::Effectful, fields: SHAPE_WH, calls: &["name_part"], types: &[], procs: &[], globals: &[], run: run_describe },
+    Replacement { name: "scaled", proc: "/datum/shape/proc/scaled", covers: &[], kind: Kind::Effectful, fields: SHAPE_WH, calls: &[], types: &[], procs: &[], globals: &[], run: run_scaled },
+    Replacement { name: "fails", proc: "/datum/shape/proc/fails", covers: &[], kind: Kind::Effectful, fields: &[], calls: &[], types: &[], procs: &[], globals: &[], run: run_fails },
+    Replacement { name: "wrong_list", proc: "/proc/make_list", covers: &[], kind: Kind::Pure, fields: &[], calls: &[], types: &[], procs: &[], globals: &[], run: run_wrong_list },
     Replacement {
         name: "bump",
         proc: "/datum/shape/proc/bump_tracked",
@@ -213,10 +213,12 @@ static TABLE: &[Replacement] = &[
         fields: &[FieldDecl { ty: "/datum/shape", var: "tracked_v", write: true }],
         calls: &[],
         types: &[],
+        procs: &[],
+        globals: &[],
         run: run_never,
     },
-    Replacement { name: "sig", proc: "/proc/sig_of", covers: &[], kind: Kind::Pure, fields: &[], calls: &[], types: &[], run: run_sig },
-    Replacement { name: "naps", proc: "/datum/shape/proc/naps", covers: &[], kind: Kind::Effectful, fields: &[], calls: &[], types: &[], run: run_never },
+    Replacement { name: "sig", proc: "/proc/sig_of", covers: &[], kind: Kind::Pure, fields: &[], calls: &[], types: &[], procs: &[], globals: &[], run: run_sig },
+    Replacement { name: "naps", proc: "/datum/shape/proc/naps", covers: &[], kind: Kind::Effectful, fields: &[], calls: &[], types: &[], procs: &[], globals: &[], run: run_never },
 ];
 
 struct Fixture {
