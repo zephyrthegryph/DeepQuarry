@@ -341,3 +341,44 @@ Not reached (the blockers, in the order a player meets them):
 
 What was seen in the Dream Seeker window is not recorded: the lane does not take screenshots (no screen access was granted),
 so the check is by the frames both ways.
+
+## 12. Browser windows (blocker 1 of section 11)
+
+Method: the same login through `rd-proxy` against DreamDaemon and against bworld, decoded with `rd-decrypt --timeline` (both
+directions in capture order; `0x00a0` large frames decoded). Tools: `runtime/tools/game_seeker_capture.sh` (`BACKEND=dd|bworld`,
+the game; server 17997, proxy 17998) and `runtime/fixtures/byond-516/interface_capture.sh` (`BACKEND=dd|bworld`, the interface
+probe `interface_probe.dm`: a `.dmf` skin, `client.script`, a page whose `<img>` and `<script>` come from `browse_rsc()` and
+whose script calls back with `byond://?probe=page`). Dream Seeker runs minimized inside a kill-on-close job object
+(`runtime/tools/run_seeker_job.ps1`), which reports any pid it cannot end. Raw captures stay out of git (they hold the
+client's key).
+
+What DreamDaemon does and bworld did not (each fixed, with its test):
+- `0x00af` is the world's own interface: the `.dmf` text of `world.skin`, read from the `.rsc`, then `\0`, the hub, `00 00`.
+  bworld sent the built-in default interface, so the game's skin controls (`lobby_browser`, `browseroutput`, the stat
+  browser) did not exist on the client and every page sent to them was dropped. This was the blocker. Test:
+  `net_login::world_interface_reaches_the_client`.
+- `0x008d` carries `client.script` then `\0\n\0` (`ServerPacket::ClientScript`; `packet_dispatch.rs`).
+- `0x00ef` (phase three) and `0x0072` carry `world.hub` (`RuntimeListenerOptions.world_hub`, `World::listener_hub()`).
+- No `0x00fe` resource names at login: DreamDaemon names a resource only when the world `browse_rsc()`s it. bworld named all
+  ~4000 resources at login; the client then selected the skin's registration and waited for metadata that never came.
+- A `0x003c` selection is answered at once, in the initial phase too, with compressed metadata (`##action=load_rsc`,
+  namespace `resources`); the client pulls part 1 (`0x009f`, 13 bytes) and gets the gzipped `.rsc` bundle (`0x00a0` frames
+  past 64 KB). One `0x003c` may carry several registrations (the game's held 15). A DMI or PNG goes in transformed (type
+  `0x86`), anything else as it is under its project path. Test: `net_login::selected_resources_arrive_as_a_bundle`.
+
+Decision: every selection is served as a bundle. DreamDaemon serves a small single file as plain metadata (the probe's 75 B
+PNG and 146 B script); the size where it switches was not measured, and the client accepts a bundle for any size (the
+probe's real Dream Seeker loaded both files from bundles and called back).
+
+The 214 MB `.rsc` is not the wait: DreamDaemon never sends it at login; a client fetches only what it selects.
+
+Result: on the probe, a real Dream Seeker against bworld selects the PNG, loads it, runs the page's script and sends the
+Topic (`TOPIC|probe=page` in the world log), as on DreamDaemon.
+
+Still different (no client effect seen yet): DreamDaemon sends `output(file, control)` as a `0x009f` bundle with
+`##action=output_file;window=...`, bworld as `0x00a7` text; `0x0071` is the mob's ref on DreamDaemon (0 on bworld); winget
+query ids increment on DreamDaemon (all 0 on bworld); phase-two feature and mouse words differ. The bworld probe world did not
+end on `del(world)` inside `client/Topic` (it ran to its cap).
+
+Leftover processes: three Dream Seeker children (pids 38008, 6048, 35140) escaped the job before it was used for every run;
+each refuses termination ("Access is denied", no command line, tiny memory) and is reported, not fought.

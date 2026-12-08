@@ -1,0 +1,3 @@
+// DreamDaemon build of interface_probe.dm (opens port 17990, ends after the page's Topic).
+#define DD_PROBE
+#include "interface_probe.dm"

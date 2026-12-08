@@ -204,9 +204,14 @@ impl Drop for TimerPeriod {
 
 impl Net {
     /// Bind `port` (0: any free port) on `BWORLD_NET_BIND` (default loopback) and start accepting. Clients log in through the
-    /// world (`RuntimeListenerOptions::world_login`); `rsc` is the program's `.rsc`, whose resources the client is offered.
-    pub fn open(port: u16, rsc: Option<&std::path::Path>, phase_two: WorldPhaseTwo) -> Result<Self, String> {
-        Self::open_with(port, rsc, RuntimeListenerOptions { world_login: true, world_phase_two: Some(phase_two), ..Default::default() })
+    /// world (`RuntimeListenerOptions::world_login`); `rsc` is the program's `.rsc`, whose resources the client is offered;
+    /// `hub` is `world.hub`.
+    pub fn open(port: u16, rsc: Option<&std::path::Path>, phase_two: WorldPhaseTwo, hub: &'static str) -> Result<Self, String> {
+        Self::open_with(
+            port,
+            rsc,
+            RuntimeListenerOptions { world_login: true, world_phase_two: Some(phase_two), world_hub: hub, ..Default::default() },
+        )
     }
 
     /// [`Self::open`] with explicit listener options (a replay test pins the handshake).
@@ -444,7 +449,8 @@ pub fn open_port(world: &mut World, arg: &Value) -> f32 {
         world.net = None;
     }
     let phase_two = world.phase_two_fields();
-    match Net::open(port, world.rsc_path.as_deref(), phase_two) {
+    let hub = world.listener_hub();
+    match Net::open(port, world.rsc_path.as_deref(), phase_two, hub) {
         Ok(net) => {
             world.clients.catalog = Some(Arc::clone(&net.catalog));
             world.net = Some(net);
@@ -459,6 +465,13 @@ pub fn open_port(world: &mut World, arg: &Value) -> f32 {
 }
 
 impl World {
+    /// `world.hub` for a listener's options ([`RuntimeListenerOptions::world_hub`]). The options are `Copy`, so the string
+    /// lives for the process: one small leak per `OpenPort`.
+    pub fn listener_hub(&mut self) -> &'static str {
+        let hub = crate::client::text_of(&crate::client::var(self, crate::world::WORLD_OBJ, b"hub")).unwrap_or_default();
+        if hub.is_empty() { "" } else { Box::leak(hub.into_boxed_str()) }
+    }
+
     /// What phase two (`0x003b`) says about the program: `/client` overrides of `Click()` and of the built-in input procs,
     /// and `client.authenticate`.
     pub fn phase_two_fields(&mut self) -> WorldPhaseTwo {

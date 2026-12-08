@@ -170,6 +170,9 @@ pub const fn encode_server_control_payload(value: ClientMobReference) -> [u8; 4]
     value.reference.to_le_bytes()
 }
 
+/// What follows the script in a non-empty `0x008d` ([`ServerPacket::ClientScript`]).
+pub const CLIENT_SCRIPT_TRAILER: &[u8] = b"\0\n\0";
+
 /// The observed `0x0018`, `0x008d`, and `0x00cd` control forms all carry an
 /// empty payload. Keeping one canonical helper makes their constraint clear.
 pub const fn encode_empty_control_payload() -> [u8; 0] {
@@ -222,6 +225,10 @@ pub enum ServerPacket<'a> {
     ViewCenterAppearance(ViewCenterAppearance),
     ClientMobReference(ClientMobReference),
     InitializationControlA,
+    /// `0x008d` for a world with a `client.script`: the script text, NUL, then `\n` NUL (`interface_probe.dm` and the
+    /// FluffStation login; what the `\n` field holds is not settled: it is the same in both). A world without one sends
+    /// the empty [`ServerPacket::InitializationControlA`].
+    ClientScript(&'a [u8]),
     InitializationControlB,
     /// The `0x00a0` extended transport path must be decoded before payload dispatch.
     ExtendedTransport(RawPacket<'a>),
@@ -434,9 +441,13 @@ impl<'a> ServerPacket<'a> {
                     reference: u32::from_le_bytes(bytes),
                 })
             }
+            kind::server::INITIALIZATION_CONTROL_A if payload.is_empty() => Self::InitializationControlA,
             kind::server::INITIALIZATION_CONTROL_A => {
-                decode_empty_initialization_payload(payload)?;
-                Self::InitializationControlA
+                let script = payload
+                    .strip_suffix(CLIENT_SCRIPT_TRAILER)
+                    .filter(|script| !script.contains(&0))
+                    .ok_or(DecodeError::InvalidInitializationPacket)?;
+                Self::ClientScript(script)
             }
             kind::server::INITIALIZATION_CONTROL_B => {
                 decode_empty_initialization_payload(payload)?;
@@ -496,7 +507,7 @@ impl<'a> ServerPacket<'a> {
             Self::Animation(_) => ANIMATION_UPDATE_TYPE,
             Self::ViewCenterAppearance(_) => kind::server::WORLD_CONTROL,
             Self::ClientMobReference(_) => kind::server::SERVER_CONTROL,
-            Self::InitializationControlA => kind::server::INITIALIZATION_CONTROL_A,
+            Self::InitializationControlA | Self::ClientScript(_) => kind::server::INITIALIZATION_CONTROL_A,
             Self::InitializationControlB => kind::server::INITIALIZATION_CONTROL_B,
             Self::ExtendedTransport(raw) | Self::Unknown(raw) => raw.kind,
         }
@@ -583,10 +594,13 @@ impl<'a> ServerPacket<'a> {
                 crate::wire::DEFAULT_MAX_WINSET_PARAMETERS_LEN,
             )
             .map_err(|_| invalid())?,
-            Self::Interface(value) => encode_interface_definition_payload_with_limit(
-                value.definition,
-                crate::wire::DEFAULT_MAX_INTERFACE_DEFINITION_LEN,
-            )?,
+            Self::Interface(value) => {
+                let maximum = crate::wire::DEFAULT_MAX_INTERFACE_DEFINITION_LEN;
+                if value.definition.len() > maximum {
+                    return Err(crate::codec::WireError::LengthLimit { length: value.definition.len(), maximum }.into());
+                }
+                crate::wire::encode_world_interface_payload(value.definition, value.hub)
+            }
             Self::IconDimensions(value) => encode_icon_dimensions_payload(*value).to_vec(),
             Self::ResourceName(value) => {
                 encode_resource_name_payload(value.registration_index, value.filename)
@@ -602,6 +616,12 @@ impl<'a> ServerPacket<'a> {
             Self::ViewCenterAppearance(value) => value.encode_payload(),
             Self::ClientMobReference(value) => encode_server_control_payload(*value).to_vec(),
             Self::InitializationControlA | Self::InitializationControlB => Vec::new(),
+            Self::ClientScript(script) => {
+                if script.contains(&0) {
+                    return Err(invalid());
+                }
+                [script, CLIENT_SCRIPT_TRAILER].concat()
+            }
             Self::ExtendedTransport(raw) | Self::Unknown(raw) => raw.payload.to_vec(),
         })
     }
@@ -1213,7 +1233,7 @@ impl ConnectionProtocolState {
                 .initialization
                 .apply(ServerInitializationSignal::CacheFinalized)
                 .map_err(ConnectionProtocolError::Initialization)?,
-            ServerPacket::InitializationControlA => self
+            ServerPacket::InitializationControlA | ServerPacket::ClientScript(_) => self
                 .initialization
                 .apply(ServerInitializationSignal::BootstrapControl)
                 .map_err(ConnectionProtocolError::Initialization)?,

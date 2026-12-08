@@ -3447,6 +3447,34 @@ the lists and certificate parts (about 0.2 s); the walk is the part to remove: s
 (a code row's class operands are `Type` key references the image binds) or kept with the lowered unit, instead of found
 by decoding the words. Decided order: sites first, then the splice.
 
+### The class sites walk made cheap (landed)
+
+Decided instead of sites from the link's relocations: the walk itself was slow for what it does, not the rows it reads.
+`value_sites` (and every borrowed instruction walk, `visit_instructions`) looked each opcode up in a `HashMap`, built every
+variable operand as an owned `Variable` (boxes for chained ones) and re-encoded every value and variable into a new
+`Vec` to compare it with its words. Now the opcode table is dense (indexed by opcode), a walk measures a variable with
+`Variable::span` (`decode`'s grammar and errors, nothing built; a test holds the two equal on every form, truncation and
+nesting limit included), and the value re-encoding check is a debug assertion: `Value::decode` keeps its words verbatim,
+so it could not fail. Owned inspection (`Instruction::typed_operands`) keeps the variable roundtrip check.
+
+| newtype, test dme (one session each, loaded machine) | walk | class sites | encode total |
+|---|---|---|---|
+| before | 0.54 s | 0.72 s | 1.63 s |
+| after | 0.14 s | 0.17 s | 0.60 s |
+
+Verified: compose verify 0 mismatches on newtype, addvar and rmvar (test and production dme), dmb-equiv without
+`--ignore-order` against a cold compile: only `order.var_name_strings` (decision 6). The list splice for a class change
+under an unchanged order (addvar, rmvar: lists 0.09-0.13 s, certificate 0.1 s) is not built: at most 0.2 s.
+
+### `rows_proved_at_the_same_answer_generation_are_not_asked_again` (item 5)
+
+Not flaky: it fails every run on master since `bfcd584ae10` (12-07, "drop differing answers at rebind"), which made a
+declaration edit keep the answer generation when the rebind proves every answer asked under the previous pair equal. Two of
+the test's three "moves the generation" edits change no answer an ABI row reads (a var nothing resolves; a procedure
+static, read by lowering only), so the generation correctly stands; the result still equals a fresh preparation. The
+test now states that (both stand, the rows proved before stay admitted) and keeps the changed default as the edit that
+moves the generation. 3 of 3 runs pass.
+
 ## 21. Where lane 19 stopped (lane `tools/dmb-incremental-core-19`, 2026-12-07)
 
 ### Landed
