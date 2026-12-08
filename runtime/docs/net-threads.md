@@ -104,9 +104,8 @@ Proof: `net_login.rs` `login_replay_matches_dreamdaemon` (all 28 login packets e
 ids mapped, `0x0072`'s instance word allowed); `scene_map_matches_dreamdaemon` (every `0x0007`/`0x0008`/`0x00f1` of scene 1
 equal, appearance ids by first use; allowed: DreamDaemon left out one record-less eye-move `0x0008`, and sends the `0x006a`
 cell with its stat refresh, ours on each change); `scene2_map_matches_dreamdaemon` (scene 2 equal up to the overlay step:
-obj slot reuse, contents not on the map, turf rename and replace as `0x00f1`). Not built yet: overlays/underlays in appearances,
-screen objects (DreamDaemon puts them in the obj table at 0xffff), client images, sounds; bworld stops scene 2 at
-`client.screen += S`.
+obj slot reuse, contents not on the map, turf rename and replace as `0x00f1`). Screen objects and sounds are built since
+(sections 7, 8); overlays/underlays in appearances and client images are not.
 
 Measured with the map on (same `synthetic_clients` run; every client's mob stands in the probe's 3x3 world, so every client
 sees every mob: each step reaches every client; `MapStats`):
