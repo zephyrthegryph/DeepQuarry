@@ -1,0 +1,9 @@
+proc /datum/materialization_host/frame_running
+  2 GetVar {global "SSatoms"}
+  3 SetCacheJmpIfNull @5
+  4 GetVar {."active_batch"}
+  7 IsNull
+  8 Not
+  9 Ret
+  12 End
+  sealed = /datum/materialization_host/frame_running, /datum/materialization_host/proc/frame_running

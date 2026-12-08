@@ -47,6 +47,8 @@ pub static REPLACEMENTS: &[Replacement] = &[
     getters::ATOMS_BOOTING,
     getters::MATERIALIZATION_HOST,
     look_key::LOOK_CACHE_KEY,
+    getters::FRAME_RUNNING,
+    inert_init::TURF_TABLE_INITIALIZE,
 ];
 
 /// Lines for the boot report: what the replacements counted (calls run in Rust, calls run as DM by reason).

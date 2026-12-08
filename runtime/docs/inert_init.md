@@ -371,3 +371,40 @@ Paired boots (`pair_boot.sh c2a data/ex2 data/ex2 3`; A runs every replacement b
 
 B gains in every pair: init complete -4.56, -2.22, -2.65 s; init CPU -3.92, -4.97, -2.22 s. Most of it is after Atoms
 (`boot_created_release()`). All 11 tests pass on every boot.
+
+### What the inert Rust still ran as DM (`frame_running`, `turf_table_initialize`)
+
+A profiled boot with every replacement on (`boot_profile_run.sh prof1 data/ex profile`) shows which DM the Rust inert
+path still enters. Per space turf there were two DM frames left; everything else it calls is Rust:
+- `/turf/table_initialize()`, the turf override the table path calls: `..()` then `turf_instance_setup()`, both
+  replaced. 2.04 s sampled, nearly all of it the two Rust calls it makes; the frame itself is what goes.
+- `/datum/materialization_host/frame_running()` (the library's override of the engine's stub):
+  `!isnull(SSatoms?.active_batch)`, asked by `boot_created_hold()` per atom. 0.27 s sampled.
+
+What it does not still run: `engine_holder_init()` is not entered for an inert type (its plan has no engine step); for
+other types its 5.3 s sampled is the capability hooks themselves, 3.9 s of it the chemistry system's one-time build
+(`chem_blocks_build()`, reached through `/datum/system/proc/ready` from a reagent holder's preinit), which is a tree of
+DM builders, not a port. Notices, lighting and multi-z: the notice check, `SSlighting.is_initialized()` and
+`atoms_booting()` are already Rust, and `HasAbove()`/`HasBelow()` are not reached while the map loads.
+
+The two replacements:
+- `frame_running` (Pure, `crates/game-fast/src/getters.rs`): verify boot 221,448 calls, 221,448 verified, 0 failures.
+- `turf_table_initialize` (Effectful, `crates/game-fast/src/inert_init.rs`): calls the parent definition with the call's
+  arguments and `turf_instance_setup()` by name, as the DM does. 315,661 calls in Rust, none as DM.
+
+Verify: digest of every replacement but these two against every replacement (`data/digest/t2a`): 1,225,085 lines, equal
+except clock readings and the checkout revision (origin/master moved between the boots). No ref numbering.
+
+Paired boots (`pair_boot.sh t2a data/ex3 data/ex3 3`; A runs every replacement but these two, B all). Three other lanes
+were loading the machine, so wall seconds swing by several seconds within a side; the interpreter thread's CPU is the
+number to read.
+
+| Pair | Atoms (s) A to B | Init complete (s) A to B | Atoms CPU (s) A to B | Init CPU (s) A to B |
+|---:|---:|---:|---:|---:|
+| 1 | 37.69 to 37.01 | 58.58 to 54.58 | 27.22 to 26.16 | 50.39 to 48.58 |
+| 2 | 30.88 to 31.70 | 47.58 to 51.17 | 27.83 to 27.06 | 50.47 to 49.50 |
+| 3 | 30.59 to 28.44 | 47.93 to 45.73 | 28.26 to 26.91 | 50.70 to 49.61 |
+| median | 30.88 to 31.70 | 47.93 to 51.17 | 27.83 to 26.91 | 50.47 to 49.50 |
+
+CPU gains in every pair: Atoms CPU -1.06, -0.77, -1.35 s; init CPU -1.81, -0.97, -1.09 s. Wall time is within the
+noise (pair 2 lost 3.6 s of wall with 0.97 s less CPU). All 11 tests pass on every boot.
