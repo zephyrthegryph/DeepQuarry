@@ -91,3 +91,22 @@ replacement atoms_booting /proc/atoms_booting
 replacement materialization_host /proc/materialization_host
   body /proc/materialization_host 9409df6f139265fb
   sealed /proc/materialization_host = -
+replacement look_cache_key /proc/look_cache_key
+  body /proc/look_cache_key c62c47cfbaf09255
+  sealed /proc/look_cache_key = -
+  body /proc/look_key_part 0a9f378edddf4fb2
+  sealed /proc/look_key_part = -
+  body /proc/look_key_escape 4023d73fb9569a91
+  sealed /proc/look_key_escape = -
+  body /proc/look_cache_granted 41c98b4604efb1be
+  sealed /proc/look_cache_granted = -
+  body /proc/capability_data 2b60cf8b0d916199
+  sealed /proc/capability_data = -
+  body /proc/capability_runtime_peek 4dbf10f7f1a861fd
+  sealed /proc/capability_runtime_peek = -
+  body /datum/shared_cache/proc/guarded d6673931f826c314
+  sealed /datum/shared_cache/proc/guarded = /datum/shared_cache/proc/guarded
+  body /datum/shared_cache/proc/verify 78592f2f6618b554
+  sealed /datum/shared_cache/proc/verify = /datum/shared_cache/proc/verify
+  body /proc/shared_cache_snapshot_matches 7ba23ea4c3d9ef16
+  sealed /proc/shared_cache_snapshot_matches = -

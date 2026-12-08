@@ -1591,3 +1591,15 @@ ready, starlight, dust and map edge appearance, atoms booting, materialization h
 text by its object and counts "ref numbering (same object both sides)" apart, and counts a checkout-revision difference
 (`/datum/getrev`) apart. Making reclaim independent of nesting was looked at and left (`docs/replacements.md`).
 
+## 2026-12-08 `look_cache_key()` in Rust (C2, feat/runtime-small-gains-2)
+
+`crates/game-fast/src/look_key.rs` (`docs/inert_init.md`, "`look_cache_key()`"): the appearance cache key, including
+the test build's `guarded()` lookup count and snapshot check. 332,677 of 334,108 boot calls in Rust.
+- Digest isolating it: equal except clock readings.
+- Paired boots (3): init complete median 43.14 to 39.48 s, init CPU 46.94 to 41.97 s; every pair gains.
+- `declares()` knows the built-in atom vars `color`, `alpha`, `plane`, `invisibility`, `pixel_x`, `pixel_y`.
+
+Digest boots in this checkout run to their 560 s timeout: after the test run writes its result markers,
+`world_next_tick()`'s shutdown never runs under the digest's deterministic clock (pair boots, which are not digest runs,
+exit). The digest is taken at init, so the result stands; each side costs about 9 minutes instead of 2.
+
