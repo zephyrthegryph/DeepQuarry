@@ -26,6 +26,30 @@ impl ClassOrder {
         }
         Ok(Self(Some(positions.into())))
     }
+    /// The order of shared positions (a link's class order, `None`: the identity), checked like `from_positions`; the
+    /// positions are kept, not copied.
+    pub fn from_shared(positions: Option<&Arc<[u32]>>) -> io::Result<Self> {
+        let Some(positions) = positions else {
+            return Ok(Self(None));
+        };
+        match Self::from_positions(positions.to_vec())? {
+            Self(None) => Ok(Self(None)),
+            Self(Some(_)) => Ok(Self(Some(Arc::clone(positions)))),
+        }
+    }
+    /// A procedure's code words with every class id written at its position, for a row spliced into a written image
+    /// (`ListRowImage::splice`); `None` under the identity.
+    pub fn translate_code(&self, words: &[u32]) -> io::Result<Option<Vec<u32>>> {
+        if self.is_identity() {
+            return Ok(None);
+        }
+        let sites = class_sites(ClassRow::Code, words)?;
+        translate(words, &sites, self).map(Some)
+    }
+    /// The slot of the class written at each position (the inverse), `None` under the identity.
+    pub fn slots(&self) -> Option<Vec<u32>> {
+        self.slots_in_order(self.0.as_ref()?.len()).ok().flatten()
+    }
     pub fn is_identity(&self) -> bool {
         self.0.is_none()
     }
