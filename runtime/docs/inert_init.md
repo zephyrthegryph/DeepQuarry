@@ -332,3 +332,42 @@ loaded by three other lanes (pair 3 most), so wall seconds swing; the interprete
 | median | 33.91 to 29.71 | 56.30 to 53.98 | 28.92 to 27.20 | 54.61 to 51.92 |
 
 B gains in every pair: init CPU -2.69, -2.97, -3.20 s. All 11 tests pass on every boot.
+
+### `look_cache_key()` (`crates/game-fast/src/look_key.rs`)
+
+The appearance cache's key of an atom's next draw (`code/engine/present/look_cache.dm`): the type, then each var the
+type's draw reads as a key part, then the base vars no look has set. Where the boot spends it (profiled boot, sampled
+seconds): 5.77 s in the window that ends at "Initializations complete" (4.51 s under `boot_created_release()`, which
+settles every atom the boot held back; 1.03 s under `refresh_look()`) and 3.67 s after it. In the test build the type's
+var list is read through the shared cache's `guarded()`, which counts the lookup and checks the list against its
+build-time snapshot; that check was 1.21 s of it.
+
+What the Rust does:
+- reads `look_cache_vars_of` for the type as `guarded()` does, compares the list with its snapshot, then counts the lookup
+  (`guard_lookups`);
+- builds the key text: `look_key_part()` per value (null `_`, a number or path as text, text `t...`, a file `f...`, `\`
+  and `|` escaped as `look_key_escape()` escapes them), the base vars or `~` for each one `look_set_bits` marks, joined
+  with `|` as `jointext()` joins them.
+
+When it runs the DM (before anything is written), by reason: the type not in the cache yet (its builder runs), the
+cache's store not resolved, a list that differs from its snapshot, a holder with activations (`look_cache_granted()`),
+a holder with capability data, a value the key does not model (a primitive or proc path).
+
+Counts in the digest boot: 334,108 calls, 332,677 in Rust; as DM 854 type not in the cache yet, 477 activations,
+99 capability data, 1 store not resolved.
+
+Verify. Digest of every replacement but `look_cache_key` against every replacement (`data/digest/c2`): 1,225,085 lines,
+equal except clock readings (no ref numbering: the Rust frees nothing the DM would not). `init_inert_parity` and the
+other 11 focused tests pass on both sides.
+
+Paired boots (`pair_boot.sh c2a data/ex2 data/ex2 3`; A runs every replacement but `look_cache_key`, B all):
+
+| Pair | Atoms (s) A to B | Init complete (s) A to B | Atoms CPU (s) A to B | Init CPU (s) A to B |
+|---:|---:|---:|---:|---:|
+| 1 | 26.08 to 24.88 | 44.04 to 39.48 | 24.66 to 23.74 | 47.97 to 44.05 |
+| 2 | 25.72 to 24.08 | 43.14 to 40.92 | 24.77 to 23.48 | 46.94 to 41.97 |
+| 3 | 24.22 to 23.17 | 39.88 to 37.23 | 23.03 to 22.45 | 43.41 to 41.19 |
+| median | 25.72 to 24.08 | 43.14 to 39.48 | 24.66 to 23.48 | 46.94 to 41.97 |
+
+B gains in every pair: init complete -4.56, -2.22, -2.65 s; init CPU -3.92, -4.97, -2.22 s. Most of it is after Atoms
+(`boot_created_release()`). All 11 tests pass on every boot.

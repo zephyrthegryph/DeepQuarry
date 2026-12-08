@@ -184,7 +184,7 @@ fn ab_report(out: &mut Vec<String>) {
 
 // ---- shared helpers ----
 
-const AUG_ADD: u32 = 0x45;
+pub(crate) const AUG_ADD: u32 = 0x45;
 const AUG_BOR: u32 = 0x4b;
 const AUG_BAND: u32 = 0x4a;
 /// Built-in opcodes run through the host (`ops.rs`).
