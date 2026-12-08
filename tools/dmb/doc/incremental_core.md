@@ -3804,3 +3804,61 @@ comparable figure and single sessions:
 The 242,475 leaves rmvar still iterates are the ABI scheduler's receipts: the callable roster is rebuilt, so the ABI
 retention misses and every row is validated, and those leaves read per-unit `Inputs` the answer table does not hold
 (next piece). The index holds 1.14M leaves; peak memory rose 0.1-0.35 GB over e21-4.
+
+### Piece 3: the warm compile fills the index; the answer generation is deleted
+
+newtype went from 28.4 to 37.1 CPU-s in e21-7 because the first structural request filled the index: every leaf an
+admission proved was entered under each of its reads, one shard lock per read, from every worker (206 thread-s of
+contention on 743,737 leaves). Two changes:
+
+- Entries are queued per thread (`AnswerReaders::note` into one of 64 queues, `NotedLeaf`) and entered in batches of
+  4096, grouped by leaf shard and reader shard so each shard is locked once per batch. The queue is drained when full, at
+  `QueryDb::next_request`, and first thing in `sync()`, so a change never reaches an index that is missing a leaf.
+- The warm compile enters what it records. Every store that records a receipt (classification values, modifier facts,
+  the class projection's finish, ABI units) calls `ReceiptAdmission::note_recorded` with the receipt it stored, which
+  enters each leaf whose reads the answer table holds. No request pays the fill: g1's warm compile spends 3.4 thread-s
+  entering 453k leaves, and newtype (the first structural request) iterated 242,472 leaves instead of 743,737, all of
+  them ABI leaves, with 661,873 delivered clean.
+
+The answer generation (`Answers::generation`, `answers_generation()`) is deleted. Every place that moved it also made a
+tracked change (`Answers::changed`) or an untracked one (`changed_untracked`, which empties the index), so its readers
+move to the reader mark: `ReaderMark { db, epoch, sequence }` (`reader_mark()`), and `versioned_mark()`, which is None
+unless the binding is versioned. Its users:
+
+- The ABI. `SemanticAnswers` hands each semantic leaf to the request's answer view: a clean leaf is delivered without
+  its reads (counted as `clean_leaves`), a leaf proven by its reads is entered. `ProvenRows`, `changed_after_proof`,
+  `deliver_proven`, `has_oracle` and `forget_recomputed` are deleted; the scheduler looks every unit up in its store and
+  the leaves decide. The retained ABI key holds the reader mark: it stands exactly while no answer it read can differ.
+- The versioned gate. A leaf is clean, a unit carried and `units_dirty_since` answered only under a versioned binding
+  (`QueryDb::answers_versioned()`): without one nobody asks the answers again in `begin_answers`, so a change would not
+  be found, and an index entry cannot stand for it. (Found by the lowering test
+  `query_database_proves_stored_units_by_their_recorded_answers`.)
+
+Known limit: `units_dirty_since` prunes the entries at or below the asking mark, which is right while the lowering carry
+is its one reader. A second reader with an older mark needs the reached units kept as a log; the commit that adds one
+adds the log.
+
+Verified (e21-8, dmbc-21h, every verify mode, warm newtype addvar rmvar): no clean leaf differs, unit proof verify 0
+mismatches (120,740 units carried by the reader index), lowering carry verify 0 contribution mismatches, kept units 0
+differ, compose verify 0 mismatches, link image 0 mismatches, retained ABI units equal the full preparation, image after
+rmvar equivalent; dmb-equiv against a cold compile only `order.var_name_strings` (decision 6). Unit tests
+`a_change_reaches_exactly_the_leaves_that_read_it` (queued leaves reached; a flush before a clean test),
+`the_reader_mark_stands_exactly_while_no_answer_can_differ`, `row_leaves_no_answer_change_reached_are_not_asked_again`.
+
+### Piece 4: the answer rebind visits only what a change can reach
+
+The rebind (`carry_rebind`, after a declaration change binds a new stamp) walked all 1.55M held slots to decide which
+to keep (0.85 s per structural request). Now:
+
+- Each shard keeps a `Reach` index of its slots by what a change can reach: by owner (a member answer), by name, and
+  the value answers (`valued`), entered when a slot is created (`Answers::reach_new`) and compacted when it holds more
+  than twice the live slots.
+- `carry_rebind` asks each shard for the slots the change set can reach (`Reach::reached`: the valued slots, the slots
+  of owners whose names or members are dirty under the hierarchy change, the slots under changed names), resolves those
+  as before, and carries every other slot forward by aliasing the stamp: `AnswerRequest::carry_stamp(from, to)` makes
+  the old stamp hold under the new one, and `current()` takes a slot whose stamp `holds_under` the current stamp
+  without visiting it. Binding a stamp un-aliases it, so a slot is carried only across the rebind that proved it.
+- The rebind log says what it visited: `native answer rebind: visited V of H held, resolved N (E equal, D differ, ...)`.
+
+`DMB_QUERY_VERIFY=1` resolves a carried slot again (`carried by the rebind`). Unit test
+`rebinds_carry_unreached_slots_forward_by_stamp`.
