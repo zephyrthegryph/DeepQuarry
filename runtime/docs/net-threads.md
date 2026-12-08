@@ -437,5 +437,16 @@ feature word and the mouse word differ; DreamDaemon's verb descriptors (`0x0011`
 end `ff 00 05 00` (bworld: 2 bytes, `ff 00 04 00`). The bworld probe world did not end on `del(world)` inside
 `client/Topic` (it ran to its cap).
 
-Leftover processes: three Dream Seeker children (pids 38008, 6048, 35140) escaped the job before it was used for every run;
+Live game run after the map fix (2026-12-08, `game_seeker_capture.sh`, bworld): the client went on past its wingets and sent
+the game's Topics (19 `0x0081`: tgui lifecycle logs, `asset_cache_confirm_arrival=3`, ping replies, `visible`), and the world
+answered with tgui updates and chat. The sequence of server commands from the first `browse()` to the mediapanel page is the
+same as DreamDaemon's (pages, `browse_rsc` names and advertisements, `winget`s, the asset cache verify pages, `winset`s); the
+pages differ only in `documentId` (the world time). The same run against DreamDaemon with the client's cache warm gives the
+same client messages, React error 299 and `bundle-not-started` included: the cached bundles run before `#react-root` is parsed
+(`tgui-setup/helpers.js` releases held assets on a 1.5 s timeout while the document is still loading). The cold-cache
+DreamDaemon capture downloaded the bundles first (a `0x003c` selection, two `load_rsc` bundles of 133 and 437 KB) and its
+windows reported `ready`. Still different: the client sends bworld two `0x000c` messages (`01000000`, `00000000 05000000`)
+it does not send DreamDaemon.
+
+Leftover processes: Dream Seeker children 38008, 6048, 35140 (before the job was used), 259732 and 148552 (outside the job);
 each refuses termination ("Access is denied", no command line, tiny memory) and is reported, not fought.

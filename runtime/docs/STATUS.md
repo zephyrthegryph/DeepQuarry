@@ -1610,6 +1610,26 @@ by DreamDaemon or bworld.
 Reproduce: `cd runtime && cargo test --profile lane -p rustydream-bworld --test net_login` (`world_interface_reaches_the_client`,
 `selected_resources_arrive_as_a_bundle`); live: `BACKEND=bworld OUT=<dir> bash runtime/fixtures/byond-516/interface_capture.sh`.
 
+## 2026-12-08 Network: the game login on bworld reaches the windows (feat/runtime-net-3)
+
+A real Dream Seeker logged in to FluffStation on bworld now sends the game's Topics: the tgui lifecycle logs of
+`lobby_browser`, `browseroutput` and `rpane.mediapanel`, `asset_cache_confirm_arrival`, the ping replies and `visible`, and the
+server answers with the tgui updates, asset mappings and chat. Three causes, each with a DreamDaemon capture and a test
+(`docs/net-threads.md` sections 4 and 12):
+- `output(file, control)` is a plain resource offer (`output_file` action), not text; a cached-file answer is accepted.
+- Appearance icons need no `0x00fe` name: the `0x000e` advertisements number them (the connection died on the first icon).
+- The client holds a region of the map, not the map: bworld sent the whole map at login (the game: 178 KB of turfs, 89 KB of
+  areas) with an appearance id in the region's origin, and the client stopped. Now `0x0061`/`0x0014`/`0x0020` follow
+  DreamDaemon (`net_bigmap_probe.dm`; nothing while the lobby mob is in nullspace).
+With Dream Seeker's cache warm, DreamDaemon and bworld give the same windows: the cached `tgui` bundles run before the page's
+`#react-root` exists (React error 299, `bundle-not-started`), a race in `tgui/packages/tgui-setup/helpers.js` (held assets
+released on a 1.5 s timeout while the document is still loading), not a network difference; with a cold cache DreamDaemon's
+windows report `ready`.
+
+Reproduce: `cd runtime && cargo test --profile lane -p rustydream-bworld --test net_login` (`big_map_regions_match_dreamdaemon`,
+`output_file_reaches_the_client`, `world_interface_reaches_the_client`); live: `BACKEND=bworld|dd bash
+runtime/tools/game_seeker_capture.sh <out>` through the test_world slot.
+
 ## 2026-12-08 `look_cache_key()` in Rust (C2, feat/runtime-small-gains-2)
 
 `crates/game-fast/src/look_key.rs` (`docs/inert_init.md`, "`look_cache_key()`"): the appearance cache key, including
