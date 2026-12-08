@@ -32,16 +32,34 @@ per entry and `break`s to the one asked for, so an instruction that stays in the
 taken) falls through to the next one without going back to the dispatcher, and a jump to the function's own first
 instruction (a loop whose head starts the block) is a `continue` inside it.
 
-**Every instruction is one call** into a small shared helper in `aot.rs`, `helper(cx, pc[, operand])`, followed by one
-compare of its answer: the helper does what the interpreter loop does around `step` (the reclaim check `Cx::begin`, the
-frame's pc set past it), the operation, and how the body goes on (`Cx::then` / `Cx::straight`, as the loop reads the flow).
+**What a body does per instruction** (aot-3): only what the instruction needs. The interpreter loop does three things
+around every `step`: the reclaim check, the frame's pc set past the instruction, the indirect jump into `step`. A body keeps
+the first two only where they can matter:
+
+- **The reclaim check** (`aot::due`) runs where the loop's would find something to do. The reclaim flag is set only when a
+  count reaches zero or a held value is let go (`list.rs` `dec_obj`/`dec_list`, `lifetime.rs`), and the cheap helpers'
+  number cases (a number over a number or null, pushes, compares, tests) never do either. So the check sits after every op
+  that can (`Cx::post`: an `xk` op, a slow path, `Line`, `fallback`) and once at the body's entry (`Cx::entry`). A reclaim
+  runs before the same instruction as in the loop, so `\ref` numbering and `refcount()` see nothing different.
+- **The frame's pc** is written only before an op that goes to the interpreter (`xk`, a slow path, `JmpOr`/`JmpAnd`), since
+  those ops read or move it (try/catch, for-range, `next_pops_arglist`, the line lookup of an error), and at the exits that
+  resume at it (a spent budget at a back-edge: `aot::spent`; a reclaim that changed the frame on top). Number runs and the
+  jumps do not write it. Between those points the frame's pc is stale; nothing reads it there but the stall dump's debug
+  print (`back_edge`), which may name an earlier pc.
+- **Jumps** are written in place: `Jmp`, `JmpBack` (budget charged by `aot::back_edge`, as the loop's `Flow::Back`), and
+  `Jz`/`Jnz` on the flag register (`aot::flag`; a backward one is a back-edge, as `op_jz` returns `Flow::Back`). No call.
+- **Number runs** take `IncLocal` (`++`/`--` in each push form) and `AugLocal` (`+=`/`-=`) of a number local as well, so a
+  counted loop's increment, compare and branch run with no call at all.
+
+Everything else is one call into a small shared helper in `aot.rs`, `helper(cx, pc[, operand])`, followed by one compare of
+its answer:
 
 - `aot::xk::<H, K, T>`: every instruction with no helper of its own. `K` is the decoded variant (`aot::fast_tag`), so each
   instantiation inlines only that arm of the interpreter's `step`; `T` is how the body goes on (0 straight, 1 may leave,
   2 may jump, 3 return). One function per (variant, kind) is shared by every body.
-- Number fast paths (`get_local`, `get_arg`, `set_local`, `push_num`, `push_null`, `not`, `cmp`, `arith`, `test`, `line`, the
-  jumps `jmp`/`jmp_back`/`jcond`): numbers and nulls on the spot, anything else through one cold `aot::slow` that calls the
-  `Vm::op_*` method, so the semantics stay the method's.
+- Number fast paths (`get_local`, `get_arg`, `set_local`, `push_num`, `push_null`, `not`, `cmp`, `arith`, `test`, `line`):
+  numbers and nulls on the spot, anything else through one cold `aot::slow` that writes the pc and calls the `Vm::op_*`
+  method, so the semantics stay the method's.
 - **Direct calls** (`aot::call_direct`): when an instruction pushed one frame (a call) and the callee has a body, the helper
   runs that body there, on the native stack, instead of leaving to the run loop and re-entering the caller at its pc when the
   callee returns. It does what the run loop does at a frame switch (a unit of the slice budget at the entry and at the return,
@@ -273,3 +291,104 @@ each needs the corpora, the digest and the census again.
   helpers' own bookkeeping is about 1.8 s of the 2.9 s gap in the sampled pair, so even all of it would not flip the boot;
   the rest is the call per instruction. Flipping it needs field reads and calls specialised in the body. That is a design
   step (what the interpreter's state means between instructions), not a tuning pass, and it was not started.
+
+## Compiling the body, step 1 (aot-3, 2026-12-08)
+
+Brief: the coordinator's six-point design. A body that calls one helper per instruction and repeats the loop's bookkeeping is
+threaded code, so the body must compile:
+1. frame state in native locals;
+2. reclaim and budget checks per block;
+3. inline fast paths;
+4. direct field slots;
+5. bodies keyed per proc;
+6. native calls.
+
+What landed is step 1 of that design (points 1-3 in the form below). Where the design met the code:
+
+- **Native locals hold numbers only.** The reclaim pass and `refcount()` find references by scanning the frames and the value
+  stack, so an object or list held in a Rust local would be invisible to them. Number runs keep `f32` values in locals and
+  push them back before any op that reads the stack; references stay in the frame. Point 1 for references would need the
+  reclaim pass to see the body's locals: a stack map per call site. Not built.
+- **The pc is written only before ops that read it.** A static descriptor per exit is not needed: the ops that go to the
+  interpreter read or move the pc themselves (try/catch, for-range, `next_pops_arglist`, the error line lookup), so the pc is
+  written before them and nowhere else ("What a body does per instruction" above).
+- **No per-block reclaim check.** Moving it to block entries would move reclaims across stores that drop references, and a
+  reclaim at a different instruction frees ids in a different order (`\ref` text). Instead the check is skipped exactly where
+  it can find nothing: before an instruction that follows one that cannot set the flag. Budget accounting already happens
+  only at back-edges and frame switches, so it needed no change.
+- **The per-proc counters** (failed checks, fallback instructions) were hash-map entries bumped per fallback instruction; they
+  are vectors indexed by proc now.
+- **Number locals are a stricter guess:** every store must look like a number store. `look_cache_key` alone had 320,000 failed
+  checks a boot, each followed by the rest of its block through `fallback`; the top-40 boot went from 493,036 failed checks and
+  2,054,071 fallback instructions to none.
+- **A direct call borrows the callee's code** instead of cloning two `Arc`s (`call_direct`, the SAFETY note there).
+- **Field slots (point 4):** the host already lays variables out prefix-compatibly (a child keeps its parent's slots, types
+  numbered in preorder: `fieldic.rs`), and the field cache guards a site with that preorder range. So `src.x` on the proc's own
+  type could skip the guard, but slot numbers are assigned by the host at run time. A direct slot needs them resolved at
+  install, which is point 5 (per-proc keys). Not started.
+
+**Micro-benchmark** (ns per iteration, every bench proc generated, medians of 3 alternated rounds, min-max in brackets;
+`off` is the same binary with `BWORLD_AOT=0`):
+
+| statement | off | before (aot-2) | after |
+|---|---:|---:|---:|
+| `empty_loop` | 62.2 | 24.0 (23-50) | 9.5 (7-10) |
+| `x=5` | 69.7 | 31.3 (23-48) | 9.9 (8-11) |
+| `x=y` | 82.1 | 28.9 (23-39) | 10.6 (10-12) |
+| `x=y+i` | 114.2 | 29.8 (28-44) | 10.4 (9-11) |
+| `x=D.a` | 115.3 | 95.7 (78-119) | 57.9 (54-64) |
+| `D.b=i` | 116.4 | 91.6 (61-102) | 62.7 (57-68) |
+| `call_0_args` | 288.3 | 274.5 (270-354) | 318.8 (307-332) |
+| `call_3_args` | 273.4 | 266.7 (248-363) | 349.3 (252-396) |
+| `D.m0()` | 256.5 | 267.8 (256-345) | 317.4 (271-409) |
+| `x=L.3` | 131.9 | 79.6 (68-80) | 62.9 (62-64) |
+| `istype` | 158.9 | 107.4 (95-118) | 85.5 (83-87) |
+
+(The `off` column is from the before run; the after run's `off` was 58.7, 90.5, 90.6, 122.9, 107.5, 119.1, 289.4, 354.9, 292.3,
+117.8, 258.7: the machine was shared.) Straight-line code is now 9-12 ns a statement against 60-120 interpreted. Calls are not
+faster: the frame push and pop are the interpreter's own, and they are the call's cost.
+
+**Paired boots** (focus11, interpreter CPU seconds, 3 pairs, off / on):
+
+| set | Atoms CPU | Init CPU | per-pair Atoms gap |
+|---|---:|---:|---|
+| top 40, before (aot-2) | 28.19 / 29.11 (+3 %) | 54.14 / 56.48 | |
+| top 40, inline jumps and no per-op checks | 26.68 / 28.30 (+6 %) | 51.30 / 54.59 | +1.9, +1.6, +2.0 |
+| top 40, + stricter number guess, counters, call borrow | 25.25 / 26.91 (+7 %) | 50.44 / 52.62 | |
+| top 300, before (aot-2) | 30.32 / 34.98 (+15 %) | 59.64 / 66.58 (+12 %) | +4.0 to +4.7 |
+| top 300, after | 25.25 / 27.86 (+10 %) | 49.75 / 53.89 (+8 %) | +3.56, +2.61, +2.98 |
+
+The top 40 runs with no failed check and no fallback instruction, and is still 7 % slower. The run loop's hook is not the
+cost: one proc installed against none, 27.44 / 26.87. pc samples of the top-40 pair (71.7 k off, 76.4 k on): the run loop and
+`step` lose 1.6 k samples; the gain is spread over the interpreter's own functions (`Value::clone`, `Arc::clone`, the reclaim
+pass's `live`/`find_holder`/`decide_batch`, `Vec::push`) at 0.1-0.3 % each. That reads as more work or worse locality in the
+shared code, not a hot spot in the bodies. Not found yet.
+
+Where the boot's time goes on (top 300, the boot log's `aot transitions`): 17.3 M frames entered a body. 8.7 M calls ran
+direct (`call_direct`); 2.49 M calls from a body went to an interpreted callee (declined: the body leaves, and is entered
+again at its pc when the callee returns), 2.28 M interpreted calls went into a body, and the returns mirror them. So about
+9.5 M frame switches cross between a body and the interpreter, each paying the body's entry (the reclaim check, the dispatch
+on the pc) on top of the run loop's switch. Straight-line code gains 50-100 ns a statement; a crossing loses part of it. The
+call micro-benchmark puts a direct call at or slightly above the interpreted one (318 against 288-289 ns, the rounds spread
+±10 % on a shared machine), so calls are not where the body gains, and the boot's code is call-dense: the top 300's bodies
+run a few statements between calls. That is the open cost; point 6 (native calls without the frame's value-stack copy) is
+the lever, not more per-instruction work.
+
+**The state digest needs the same bake cache on both sides.** The first digest of this lane differed by 443,536 lines,
+from `/datum/shared_cache` counters (builds 10 off, 8 on) onward, and a proc bisect (`aot_bisect.py`, one digest per step)
+narrowed to the first proc in the list whatever was in it. With no proc installed the on side still differed, and so did
+off against off: the off side had started with no `tmp/human_bakes` and built them, the on side found them. Both sides
+then ran with the cache warm: equal. `digest_pair.sh` now gives each side the same `tmp/human_bakes` the first side
+started with, as it already did for `data/persistent`.
+
+**Proofs on this emission** (top 300 for the digest and the census):
+- Corpora (`aot_corpus_proof.sh`, 1,402 bodies): host 586 and sight 326 snippets identical off and on, the interpreter
+  corpus 2,491 lines identical with 1,127 procs generated.
+- State digest at the end of init (`DUMP=1`, `BWORLD_MAX_TICK=40`, both sides with the same bake cache): equal except the
+  clock readings and the timing tables.
+- Census, the first 600 normal-tier tests (off, then on): the off world was cut at its cap after 562 rows, the on world
+  after 589; on the 562 both have, 546 pass and 16 fail on both sides, no status changed. `dx_work_enrol_ancestor_walk`
+  fails on both with a different count (29 types off, 30 on), as in aot-2 (it moves with how much time-sliced work ran).
+
+**Decision** (overnight): landed. The boot is still slower on (+10 % on the top 300, against +15 % before), so the set is
+not widened; the micro-benchmarks gain 2-3x on straight-line code and the proofs hold.

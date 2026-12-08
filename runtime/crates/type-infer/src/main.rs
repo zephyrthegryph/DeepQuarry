@@ -1,7 +1,8 @@
-//! `type-infer <image> [--table FILE] [--report FILE.md] [--profile STACKS_DIR] [--source REPO_ROOT] [--dump PROC_PATH] [--check-table FILE]`
+//! `type-infer <image> [--run today|limited|removed[,nolists]] [--stats-out FILE] [--removed-out FILE] [--table FILE] [--report FILE.md] [--profile STACKS_DIR] [--source REPO_ROOT] [--dump PROC_PATH] [--check-table FILE]`
 //!
-//! Infers the kinds of value every location of the program can hold (`runtime/docs/type_inference.md`), prints the summary,
-//! and writes the table (`--table`, the sound "today" result) and the markdown report (`--report`). `--profile` weights the
+//! Infers the kinds of value every location of the program can hold (`runtime/docs/type_inference.md`) in one mode and prints
+//! the summary. `--combine STATS --combine STATS ... --report OUT.md [--removed-in FILE]` builds the report over runs solved one per process.
+//! A run writes the table (`--table`, the sound "today" result) and the markdown report (`--report`). `--profile` weights the
 //! report by a boot profile's sampled stacks (`BVM_PROFILE_STACKS`). `--source` compares the declared var types of the DM
 //! source with the inferred kinds. `--check-table` reads a written table back.
 
@@ -32,6 +33,11 @@ fn main() {
     let mut check = None;
     let mut source = None;
     let mut dump = None;
+    let mut run = None;
+    let mut stats_out: Option<PathBuf> = None;
+    let mut removed_out: Option<PathBuf> = None;
+    let mut combine: Vec<PathBuf> = Vec::new();
+    let mut removed_in: Option<PathBuf> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -41,6 +47,11 @@ fn main() {
             "--dump" => dump = args.next(),
             "--source" => source = args.next().map(PathBuf::from),
             "--check-table" => check = args.next().map(PathBuf::from),
+            "--run" => run = args.next(),
+            "--stats-out" => stats_out = args.next().map(PathBuf::from),
+            "--removed-out" => removed_out = args.next().map(PathBuf::from),
+            "--removed-in" => removed_in = args.next().map(PathBuf::from),
+            "--combine" => combine.extend(args.next().map(PathBuf::from)),
             _ => image_path = Some(PathBuf::from(a)),
         }
     }
@@ -52,6 +63,24 @@ fn main() {
                 eprintln!("table {}: {e}", c.display());
                 std::process::exit(1);
             }
+        }
+        return;
+    }
+    if !combine.is_empty() {
+        // `--combine STATS ... --report OUT.md [--removed-in FILE]`: the report over runs solved in separate processes.
+        let runs: Vec<_> = combine
+            .iter()
+            .map(|p| {
+                let t = std::fs::read_to_string(p).expect("read stats");
+                report::RunStats::from_text(&t).unwrap_or_else(|| panic!("bad stats file {}", p.display()))
+            })
+            .collect();
+        let rem = removed_in.map(|p| std::fs::read_to_string(p).expect("read removed section"));
+        let r = report::build_runs(&runs, rem.as_deref());
+        print!("{}", r.summary);
+        if let Some(p) = report_out {
+            std::fs::write(&p, &r.markdown).expect("write report");
+            eprintln!("type-infer: report written to {}", p.display());
         }
         return;
     }
@@ -78,45 +107,50 @@ fn main() {
         }
         return;
     }
-    let mut today = Model::new(&image, Mode::Today);
-    today.solve();
+    if let Ok(q) = std::env::var("TYPE_INFER_QUICK") {
+        // `TYPE_INFER_QUICK=<today|limited|removed>[,nolists]`: solve one mode and print its counts (development).
+        let mode = if q.starts_with("limited") { Mode::Limited } else if q.starts_with("removed") { Mode::Removed } else { Mode::Today };
+        let mut m = Model::new_with(&image, mode, !q.contains("nolists"));
+        m.solve();
+        eprintln!("type-infer: {q}: {} locations, fixpoint {:.1} s ({} analyses), vars escape {}, cells {}", m.locs.len(), m.elapsed, m.analyses, m.escaped_vars, m.cell_items.len());
+        print!("{}", report::quick(&m));
+        return;
+    }
+    // One run: a mode, with list elements followed or not (`--run today|limited|removed[,nolists]`, default `today`).
+    let run = run.unwrap_or_else(|| "today".to_string());
+    let mode = if run.starts_with("limited") { Mode::Limited } else if run.starts_with("removed") { Mode::Removed } else { Mode::Today };
+    let lists = !run.contains("nolists");
+    let label = format!("{}{}", match mode { Mode::Today => "today", Mode::Limited => "limited (what-if)", Mode::Removed => "removed (what-if)" }, if lists { " +lists" } else { "" });
+    let mut m = Model::new_with(&image, mode, lists);
+    m.solve();
     eprintln!(
-        "type-infer: today: {} locations, fixpoint {:.1} s ({} proc analyses), vars lists escape: {}, global.vars escapes: {}, stack mismatches {}",
-        today.locs.len(),
-        today.elapsed,
-        today.analyses,
-        today.escaped_vars,
-        today.escaped_gvars,
-        today.stack_mismatch
+        "type-infer: {label}: {} locations, fixpoint {:.1} s ({} proc analyses), vars lists escape: {}, global.vars escapes: {}, stack mismatches {}, cells {}",
+        m.locs.len(),
+        m.elapsed,
+        m.analyses,
+        m.escaped_vars,
+        m.escaped_gvars,
+        m.stack_mismatch,
+        m.cell_items.len()
     );
-    for &(p, pc, v) in today.vars_escapes.iter().take(20) {
+    for &(p, pc, v) in m.vars_escapes.iter().take(20) {
         if p == u32::MAX {
-            eprintln!("type-infer: vars list escapes into {}", today.loc_label(pc));
+            eprintln!("type-infer: vars list escapes into {}", m.loc_label(pc));
         } else {
             let op = image.procs[p as usize].code.get(pc as usize).map(|i| i.opcode).unwrap_or(0);
             eprintln!(
                 "type-infer: vars list escapes at {} pc {pc} ({}): {}",
                 rustydream_type_infer::hier::proc_label(&image, rustydream_image::ProcId(p)),
                 rustydream_bvm::ops::lookup(op).map_or("?", |r| r.name),
-                today.hier.show(v, &image)
+                m.hier.show(v, &image)
             );
         }
     }
-    let mut un: Vec<_> = today.unhandled.iter().map(|(k, v)| (k.clone(), *v)).collect();
+    let mut un: Vec<_> = m.unhandled.iter().map(|(k, v)| (k.clone(), *v)).collect();
     un.sort_by(|a, b| b.1.cmp(&a.1));
     if !un.is_empty() {
         eprintln!("type-infer: instructions with no rule: {un:?}");
     }
-    let t = Instant::now();
-    let events = record(&mut today);
-    eprintln!("type-infer: recorded {} events in {:.1} s", events.len(), t.elapsed().as_secs_f64());
-
-    let mut limited = Model::new(&image, Mode::Limited);
-    limited.solve();
-    eprintln!("type-infer: limited: fixpoint {:.1} s ({} proc analyses)", limited.elapsed, limited.analyses);
-    let levents = record(&mut limited);
-
-    let sleep = rustydream_aot_gen::sleep::analyse(&image);
     let prof = profile.as_ref().and_then(|d| match report::Profile::load(d, &image) {
         Ok(p) => Some(p),
         Err(e) => {
@@ -124,24 +158,36 @@ fn main() {
             None
         }
     });
-    let mut r = report::build(&today, &limited, &events, prof.as_ref(), &sleep, (today.elapsed, limited.elapsed), &levents);
-    if let Some(root) = source {
+    let t = Instant::now();
+    let events = if prof.is_some() || table_out.is_some() { record(&mut m) } else { Vec::new() };
+    eprintln!("type-infer: recorded {} events in {:.1} s", events.len(), t.elapsed().as_secs_f64());
+    let sleep = rustydream_aot_gen::sleep::analyse(&image);
+    let decls = source.map(|root| {
         let t = Instant::now();
-        let decls = rustydream_type_infer::declared::scan(&root);
-        eprintln!("type-infer: scanned {} declared vars in {:.1} s", decls.len(), t.elapsed().as_secs_f64());
-        for (m, which) in [(&today, "today"), (&limited, "by-name sites limited")] {
-            let (md, sum) = rustydream_type_infer::declared::compare(m, &decls, which);
-            r.markdown.push_str(&md);
-            r.summary.push_str(&sum);
-        }
+        let d = rustydream_type_infer::declared::scan(&root);
+        eprintln!("type-infer: scanned {} declared vars and {} declared params in {:.1} s", d.vars.len(), d.params.len(), t.elapsed().as_secs_f64());
+        d
+    });
+    let stats = report::run_stats(&label, &m, &events, prof.as_ref(), &sleep, decls.as_ref());
+    if let Some(p) = &stats_out {
+        std::fs::write(p, stats.to_text()).expect("write stats");
+        eprintln!("type-infer: run stats written to {}", p.display());
     }
+    if let (Some(p), Mode::Removed) = (&removed_out, mode) {
+        std::fs::write(p, report::removed_section(&m)).expect("write removed section");
+    }
+    let r = report::build_runs(std::slice::from_ref(&stats), if mode == Mode::Removed { Some(report::removed_section(&m)) } else { None }.as_deref());
     print!("{}", r.summary);
     if let Some(p) = report_out {
         std::fs::write(&p, &r.markdown).expect("write report");
         eprintln!("type-infer: report written to {}", p.display());
     }
     if let Some(p) = table_out {
-        std::fs::write(&p, table::write(&today)).expect("write table");
+        if mode != Mode::Today {
+            eprintln!("type-infer: the table is written only from the sound run (today)");
+            std::process::exit(2);
+        }
+        std::fs::write(&p, table::write(&m, &events)).expect("write table");
         eprintln!("type-infer: table written to {}", p.display());
     }
 }

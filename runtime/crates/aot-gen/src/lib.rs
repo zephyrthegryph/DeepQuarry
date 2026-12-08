@@ -131,9 +131,13 @@ fn moves(out: &mut String, call: &str, g0: usize) {
     let _ = writeln!(out, "                let p = {call}; if p != aot::FALL {{ if p == {g0} {{ entry = {g0}; continue 'top; }} return p; }}");
 }
 
-/// A helper that always moves the pc (an unconditional jump): its answer is the target or `aot::LEAVE`.
-fn jumps(out: &mut String, call: &str, g0: usize) {
-    let _ = writeln!(out, "                let p = {call}; if p == {g0} {{ entry = {g0}; continue 'top; }} return p;");
+/// Go to `t` (a constant): the arm's own first instruction is a `continue`, anything else goes back to the dispatcher.
+fn goto(out: &mut String, t: usize, g0: usize) {
+    if t == g0 {
+        let _ = writeln!(out, "                entry = {g0}; continue 'top;");
+    } else {
+        let _ = writeln!(out, "                return {t};");
+    }
 }
 
 /// A helper that stays in the frame or leaves.
@@ -206,18 +210,21 @@ impl Virt<'_> {
     }
 
     /// Before an instruction that is not part of the run (at `pc`), or the arm's end.
-    fn flush(&mut self, out: &mut String, pc: usize) {
-        if self.dirty || !self.stack.is_empty() {
-            let _ = writeln!(out, "                {}aot::set_pc(cx.fib, {pc});", Virt::pushes(&self.stack));
+    /// (aot-3: nothing reads the frame's pc between instructions but the ops that go to the interpreter, which write it
+    /// themselves, so a run no longer writes it.)
+    fn flush(&mut self, out: &mut String, _pc: usize) {
+        if !self.stack.is_empty() {
+            let _ = writeln!(out, "                {}", Virt::pushes(&self.stack));
             self.stack.clear();
-            self.dirty = false;
         }
+        self.dirty = false;
     }
 }
 
 /// Locals the code gives only numbers: the targets of `++`/`+=`/`for (i in a to b)`, and of a `SetLocal` right after a number
 /// constant, an arithmetic or comparison result or a read of another such local (to a fixed point); minus any local the code
-/// reads a field of. A guess, not a proof: it picks the reads `Virt` speculates on (each is checked).
+/// reads a field of, and any local with a store that does not look like a number store. A guess, not a proof: it picks the
+/// reads `Virt` speculates on (each is checked).
 fn number_locals(code: &[Insn], fast: &[Fast]) -> BTreeSet<u32> {
     let mut out = BTreeSet::new();
     let mut not = BTreeSet::new();
@@ -260,6 +267,31 @@ fn number_locals(code: &[Insn], fast: &[Fast]) -> BTreeSet<u32> {
         }
     }
     out.retain(|i| !not.contains(i));
+    // Every store must look like a number store (aot-3): a local that also takes a value of another kind (a store at a jump
+    // target, whose value came by more than one path, or after anything but a number result) failed its check on every
+    // read in the boot (`look_cache_key`: 320,000 failed checks, each followed by the rest of its block interpreted).
+    loop {
+        let before = out.len();
+        for pc in 0..fast.len() {
+            let Fast::SetLocal(i) = fast[pc] else { continue };
+            if !out.contains(&i) {
+                continue;
+            }
+            let num = pc > 0
+                && !targets_at.contains(&pc)
+                && match fast[pc - 1] {
+                    Fast::PushNum(_) | Fast::Arith(_) | Fast::Cmp(_) => true,
+                    Fast::GetLocal(j) => out.contains(&j),
+                    _ => false,
+                };
+            if !num {
+                out.remove(&i);
+            }
+        }
+        if out.len() == before {
+            break;
+        }
+    }
     out
 }
 
@@ -325,6 +357,30 @@ fn emit_virtual(out: &mut String, v: &mut Virt, pc: usize, f: &Fast) -> bool {
             let _ = writeln!(out, "                if !aot::store_num_local(cx.fib, {i}, {x}) {}", Virt::deopt(&v.stack, pc));
             v.stack.pop();
         }
+        // `op_inc_local`'s number case (`++`/`--`, pushing the new value, the old one or nothing).
+        Fast::IncLocal { local, op } if v.num_locals.contains(&local) && (0x62..=0x67).contains(&op) => {
+            let x = v.fresh();
+            let _ = writeln!(out, "                let {x} = match aot::num_local(cx.fib, {local}) {{ Some(n) => n, None => {} }};", Virt::deopt(&v.stack, pc));
+            let y = v.fresh();
+            let d = if matches!(op, 0x62 | 0x63 | 0x66) { "+" } else { "-" };
+            let _ = writeln!(out, "                let {y} = {x} {d} 1.0;");
+            let _ = writeln!(out, "                aot::put_num_local(cx.fib, {local}, {y});");
+            match op {
+                0x62 | 0x64 => v.stack.push(y),
+                0x63 | 0x65 => v.stack.push(x),
+                _ => {}
+            }
+        }
+        // `op_aug_local`'s number case (`+=`/`-=` of a number on top into a number local).
+        Fast::AugLocal { local, op } if !v.stack.is_empty() && v.num_locals.contains(&local) => {
+            let x = v.fresh();
+            let _ = writeln!(out, "                let {x} = match aot::num_local(cx.fib, {local}) {{ Some(n) => n, None => {} }};", Virt::deopt(&v.stack, pc));
+            let r = v.stack.pop().unwrap();
+            let y = v.fresh();
+            let d = if op == 0x45 { "+" } else { "-" };
+            let _ = writeln!(out, "                let {y} = {x} {d} {r};");
+            let _ = writeln!(out, "                aot::aug_num_local(cx.fib, {local}, {y});");
+        }
         Fast::Test if !v.stack.is_empty() => {
             let x = v.stack.pop().unwrap();
             let _ = writeln!(out, "                aot::set_flag_num(cx.fib, {x});");
@@ -382,16 +438,25 @@ fn emit_one(out: &mut String, pc: usize, g0: usize, f: &Fast) -> bool {
         Fast::Test => straight(out, &format!("aot::test(cx, {pc})")),
         Fast::Cmp(op) => straight(out, &format!("aot::cmp(cx, {pc}, {op:#x})")),
         Fast::Arith(op) => straight(out, &format!("aot::arith(cx, {pc}, {op:#x})")),
+        // Jumps are written in place (aot-3): no call, no pc store; a backward one charges the budget as the loop does.
         Fast::Jmp(t) => {
-            jumps(out, &format!("aot::jmp(cx, {pc}, {t})"), g0);
+            goto(out, t as usize, g0);
             return false;
         }
         Fast::JmpBack(t) => {
-            jumps(out, &format!("aot::jmp_back(cx, {pc}, {t})"), g0);
+            let _ = writeln!(out, "                if !aot::back_edge(cx.vm, cx.fib, cx.left) {{ return aot::spent(cx, {pc}, {t}); }}");
+            goto(out, t as usize, g0);
             return false;
         }
-        Fast::Jz(t) => moves(out, &format!("aot::jcond(cx, {pc}, {t}, 0)"), g0),
-        Fast::Jnz(t) => moves(out, &format!("aot::jcond(cx, {pc}, {t}, 1)"), g0),
+        Fast::Jz(t) | Fast::Jnz(t) => {
+            let want = matches!(f, Fast::Jnz(_));
+            let _ = writeln!(out, "                if aot::flag(cx.fib) == {want} {{");
+            if (t as usize) <= pc {
+                let _ = writeln!(out, "                if !aot::back_edge(cx.vm, cx.fib, cx.left) {{ return aot::spent(cx, {pc}, {t}); }}");
+            }
+            goto(out, t as usize, g0);
+            let _ = writeln!(out, "                }}");
+        }
         // `inline()` lists exactly the arms above.
         _ => unreachable!("no helper for {f:?}"),
     }
@@ -435,7 +500,8 @@ pub fn emit_body(name: &str, code: &[Insn], fast: &[Fast]) -> String {
     let _ = writeln!(out, "pub fn {name}<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, code: &[Insn], fast: &[Fast], at: &mut usize, left: &mut u64) -> Flow {{");
     let _ = writeln!(out, "    let mut cx = aot::Cx::new(vm, host, fib, code, fast, at, left);");
     let _ = writeln!(out, "    let cx = &mut cx;");
-    let _ = writeln!(out, "    let mut pc = cx.pc();");
+    let _ = writeln!(out, "    let mut pc = cx.entry();");
+    let _ = writeln!(out, "    if pc == aot::LEAVE {{ return cx.take_out(); }}");
     let _ = writeln!(out, "    loop {{");
     let _ = writeln!(out, "        pc = match pc {{");
     for g in &groups {

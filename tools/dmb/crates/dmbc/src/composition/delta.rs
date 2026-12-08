@@ -6,8 +6,10 @@
 //! parts, the type and resource answers and the non-text stage (compared by their retained identities). The
 //! procedure-table rows of the units the link delta marks dirty (with their argument-source helpers) are then cleared and
 //! written again at their link indexes by the same writers the full composition uses; every other row is the retained
-//! model's. Anything else (a type, class, initializer, list or string change, a key added, removed or moved) composes in
-//! full, and the reason is logged (`native compose: full (...)`).
+//! model's. A class set (classes added, removed, reparented or with other fields) is written again by the member and
+//! header writers over the set (`rewrite_classes`); keys come and go only at the tables' ends, and a set's own record or
+//! list may move into a removed key's hole. Anything else composes in full, and the reason is logged
+//! (`native compose: full (...)`).
 //!
 //! Every write is recorded (table, index, old row) and undone if the request fails before its output is encoded.
 //! `DMB_COMPOSE_VERIFY=1` composes the full model as well and compares every table row for row.
@@ -267,8 +269,11 @@ fn admit(
     // String and local-variable keys may come or go (the tables' tails, `resize_tails`), and the set's own keys; any
     // other key change, a move or a slot change composes in full.
     let tails = |key: &Key| matches!(key, Key::String(_) | Key::LocalVariable { .. }) || of_set(key);
+    // A removal fills its hole with the table's highest row (the link's swap-remove): a set's own declaration record or
+    // class list may move so, its writer writes it at its new index (`resize_tails` cuts the vacated end).
+    let movable = |key: &Key| matches!(key, Key::Variable { .. } | Key::ListRow { .. }) && of_set(key);
     if !delta.same_bindings()
-        && (!delta.moved.is_empty()
+        && (!delta.moved.iter().all(|(key, _, _)| movable(key))
             || delta.slots_changed
             || !delta.added.iter().chain(&delta.removed).all(|(key, _)| tails(key)))
     {
@@ -277,8 +282,8 @@ fn admit(
             .iter()
             .chain(&delta.removed)
             .map(|(key, _)| key)
-            .chain(delta.moved.iter().map(|(key, _, _)| key))
             .find(|key| !tails(key))
+            .or_else(|| delta.moved.iter().map(|(key, _, _)| key).find(|key| !movable(key)))
             .map_or(String::new(), |key| format!("; first other: {key:?}"));
         return Err(format!(
             "keys changed ({} added, {} removed, {} moved{other})",
@@ -650,13 +655,30 @@ fn tail_shape(
 /// full composition starts from). Recorded for undo.
 fn resize_tails(dmb: &mut Dmb, undo: &mut UndoLog, tables: &dm_link::LinkTables) -> Result<Tails, String> {
     let delta = tables.delta().ok_or("the link has no delta")?;
-    let of_table = |table: dm_link::Table, keys: &[(Key, u32)]| -> Vec<u32> {
-        keys.iter().filter(|(key, _)| key.table() == table).map(|&(_, index)| index).collect()
+    // Per table, the rows the delta vacates (removed keys' and moved keys' old rows) and fills (added keys' and moved
+    // keys' new rows): a row both vacated and filled stays (its writer writes it again), the others are the table's
+    // cut end and its grown end.
+    let shape = |table: dm_link::Table| -> (Vec<u32>, Vec<u32>) {
+        let vacated: BTreeSet<u32> = delta
+            .removed
+            .iter()
+            .filter(|(key, _)| key.table() == table)
+            .map(|&(_, index)| index)
+            .chain(delta.moved.iter().filter(|(key, _, _)| key.table() == table).map(|&(_, old, _)| old))
+            .collect();
+        let filled: BTreeSet<u32> = delta
+            .added
+            .iter()
+            .filter(|(key, _)| key.table() == table)
+            .map(|&(_, index)| index)
+            .chain(delta.moved.iter().filter(|(key, _, _)| key.table() == table).map(|&(_, _, new)| new))
+            .collect();
+        (vacated.difference(&filled).copied().collect(), filled.difference(&vacated).copied().collect())
     };
     let mut tails = Tails::default();
     let none = |_: u32| false;
     // Variable records.
-    let (removed, added) = (of_table(dm_link::Table::Variable, &delta.removed), of_table(dm_link::Table::Variable, &delta.added));
+    let (removed, added) = shape(dm_link::Table::Variable);
     if !removed.is_empty() || !added.is_empty() {
         let len = dmb.variables.len();
         let (keep, end) = tail_shape(len, removed, added, &none, "variable")?;
@@ -666,7 +688,7 @@ fn resize_tails(dmb: &mut Dmb, undo: &mut UndoLog, tables: &dm_link::LinkTables)
         tails.variables = Some((len - keep, end - keep));
     }
     // Class records.
-    let (removed, added) = (of_table(dm_link::Table::Type, &delta.removed), of_table(dm_link::Table::Type, &delta.added));
+    let (removed, added) = shape(dm_link::Table::Type);
     if !removed.is_empty() || !added.is_empty() {
         let len = dmb.classes.len();
         let (keep, end) = tail_shape(len, removed, added, &none, "class")?;
@@ -678,7 +700,7 @@ fn resize_tails(dmb: &mut Dmb, undo: &mut UndoLog, tables: &dm_link::LinkTables)
         tails.classes = Some((len - keep, end - keep));
     }
     // List rows.
-    let (removed, added) = (of_table(dm_link::Table::List, &delta.removed), of_table(dm_link::Table::List, &delta.added));
+    let (removed, added) = shape(dm_link::Table::List);
     if !removed.is_empty() || !added.is_empty() {
         let len = dmb.lists.len();
         let reserved = |index: u32| dm_link::is_reserved_table_index(dm_link::Table::List, index);
@@ -696,8 +718,7 @@ fn resize_tails(dmb: &mut Dmb, undo: &mut UndoLog, tables: &dm_link::LinkTables)
         return Ok(tails);
     }
     let len = dmb.strings.len();
-    let removed = of_table(dm_link::Table::String, &delta.removed);
-    let added_rows = of_table(dm_link::Table::String, &delta.added);
+    let (removed, added_rows) = shape(dm_link::Table::String);
     let (keep, _) = tail_shape(len, removed, added_rows, &|index| dm_link::is_reserved_string_index(index), "string")?;
     let mut added: Vec<(u32, Vec<u8>)> = Vec::with_capacity(delta.added.len());
     for &(key, index) in delta.added.iter().filter(|(key, _)| is_string(key)) {

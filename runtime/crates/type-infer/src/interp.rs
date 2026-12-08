@@ -9,7 +9,7 @@ use rustydream_bvm::ops::{self, Count};
 use rustydream_image::{Operand, ProcOwner, VarRef};
 
 use crate::lattice::*;
-use crate::model::{Cat, EscKind, Model, NOPROV};
+use crate::model::{Cat, EscKind, ListEsc, Model, NOPROV};
 
 pub const ARG: u32 = 0x4000_0000;
 
@@ -55,6 +55,9 @@ pub struct St {
     pub flag: Fact,
     pub iter: AVal,
     pub iter_saved: Vec<AVal>,
+    /// The assoc values of the list being iterated (`for (var/k, v in L)`).
+    pub iterv: AVal,
+    pub iterv_saved: Vec<AVal>,
     pub eval: AVal,
 }
 
@@ -70,8 +73,10 @@ pub enum Event {
     Arith { op: u32, a: AVal, b: AVal },
     /// A local, argument or `.` read or write (by the flow state).
     Slot { write: bool, value: AVal },
-    /// A call: its possible targets, whether it is dynamic, whether a host proc can also run.
-    Call { targets: Vec<u32>, dynamic: bool, host: bool },
+    /// A call: its possible targets, whether it is dynamic, whether a host proc can also run, whether it went through a
+    /// wide group, whether the receiver's class is known (an object of one class other than "any", or null).
+    /// `recv`: that class (`ANY` when not known).
+    Call { targets: Vec<u32>, dynamic: bool, host: bool, wide: bool, recv_known: bool, recv: u32 },
 }
 
 pub struct Interp {
@@ -187,6 +192,12 @@ impl Interp {
     /// Analyse proc `p` to its own fixpoint; with `record`, then run every reachable block once more recording events.
     /// Returns the locations it read.
     pub fn run(&mut self, m: &mut Model, p: u32, queue: &mut VecDeque<u32>, record: Option<()>) -> Vec<u32> {
+        let r = self.run_inner(m, p, queue, record);
+        m.flush_cells(queue);
+        r
+    }
+
+    fn run_inner(&mut self, m: &mut Model, p: u32, queue: &mut VecDeque<u32>, record: Option<()>) -> Vec<u32> {
         self.reads.clear();
         self.stat_blocks = 0;
         self.stat_targets = 0;
@@ -302,6 +313,8 @@ impl Interp {
             flag: Fact::None,
             iter: AVal::BOT,
             iter_saved: Vec::new(),
+            iterv: AVal::BOT,
+            iterv_saved: Vec::new(),
             eval: AVal::NULLV,
         }
     }
@@ -336,6 +349,7 @@ impl Interp {
             let insn = &code[pc];
             let timed = self.timed;
             self.at = (p, pc as u32);
+            m.at = self.at;
             let t0 = std::time::Instant::now();
             let fall = self.step(m, p, pc, insn, &mut st, queue, out);
             if timed {
@@ -388,16 +402,100 @@ impl Interp {
 
     /// A value handed to code the analysis does not follow (a list element store, a host proc's argument): a bound `vars`
     /// list there may come back from any opaque read.
-    fn escape(&mut self, m: &mut Model, v: AVal, queue: &mut VecDeque<u32>) {
-        if v.has(VARS) {
-            if m.vars_escapes.len() < 64 && !m.vars_escapes.iter().any(|e| (e.0, e.1) == self.at) {
-                m.vars_escapes.push((self.at.0, self.at.1, v));
+    fn escape(&mut self, m: &mut Model, v: AVal, why: ListEsc, queue: &mut VecDeque<u32>) {
+        m.at = self.at;
+        m.escape_value(v, why, queue);
+    }
+
+    /// A value passed to a host proc: a bound `vars` list escapes; a list does not (a host proc copies what it reads
+    /// from a list and keeps no reference to one; its result can be any list passed to it, `Interp::call`).
+    fn escape_vars_only(&mut self, m: &mut Model, v: AVal, queue: &mut VecDeque<u32>) {
+        m.at = self.at;
+        m.escape_value(v.without(LIST), ListEsc::UnfollowedCall, queue);
+    }
+
+    // ---- list elements (section 2a)
+
+    /// The items (and with `values`, the assoc values) of every cell a list value can be; an untracked one is unknown.
+    fn elems(&mut self, m: &mut Model, p: u32, pc: usize, list: AVal, items: bool, values: bool) -> SV {
+        let mut v = AVal::BOT;
+        let mut prov = NOPROV;
+        for c in m.members(list) {
+            if c == TOP_CELL {
+                v = m.hier.join(v, m.opaque());
+                prov = m.root(Cat::ListElement, p, pc as u32);
+                continue;
             }
-            m.escape_vars(queue);
+            let (il, vl) = m.cell_locs(c);
+            if items {
+                let x = self.read_loc(m, il);
+                v = m.hier.join(v, x);
+                if prov == NOPROV && !x.is_bot() {
+                    prov = il;
+                }
+            }
+            if values {
+                let x = self.read_loc(m, vl);
+                v = m.hier.join(v, x);
+                if prov == NOPROV && !x.is_bot() {
+                    prov = vl;
+                }
+            }
         }
-        if v.has(GVARS) {
-            m.escape_gvars(queue);
+        SV::of(v, prov)
+    }
+
+    /// Store `v` as an item (`values`: as an assoc value) of every cell a list value can be.
+    fn store_elem(&mut self, m: &mut Model, list: AVal, v: SV, values: bool, queue: &mut VecDeque<u32>) {
+        if v.v.is_bot() {
+            return;
         }
+        for c in m.members(list) {
+            if c == TOP_CELL {
+                self.escape(m, v.v, ListEsc::IntoUntrackedList, queue);
+                continue;
+            }
+            let (il, vl) = m.cell_locs(c);
+            self.write_loc(m, if values { vl } else { il }, v.v, v.prov, false, queue);
+        }
+    }
+
+    /// `dst += src` as `list.Add` does it: a list's items and assoc values, anything else as one item.
+    fn add_into(&mut self, m: &mut Model, p: u32, pc: usize, dst: AVal, src: SV, queue: &mut VecDeque<u32>) {
+        if src.v.has(LIST) {
+            let items = self.elems(m, p, pc, src.v, true, false);
+            let vals = self.elems(m, p, pc, src.v, false, true);
+            self.store_elem(m, dst, items, false, queue);
+            self.store_elem(m, dst, vals, true, queue);
+        }
+        if src.v.has(VARS | GVARS) {
+            // A bound `vars` list adds its variable names.
+            self.store_elem(m, dst, SV::of(AVal::STRV, NOPROV), false, queue);
+        }
+        let rest = src.v.without(LIST | VARS | GVARS);
+        if !rest.is_bot() {
+            self.store_elem(m, dst, SV { v: rest, ..src }, false, queue);
+        }
+    }
+
+    /// The value every parameter takes from `arglist(L)`.
+    fn arglist_value(&mut self, m: &mut Model, p: u32, pc: usize, l: AVal) -> SV {
+        let ms = m.members(l);
+        let pack = !ms.is_empty() && ms.iter().all(|&c| c != TOP_CELL && m.hier.cells.borrow_mut().flags_of(c) & CELL_PACK != 0);
+        let mut sv = self.elems(m, p, pc, l, !pack, true);
+        if ms.contains(&TOP_CELL) || l.bits & !(LIST | NULL) != 0 {
+            sv.v = m.hier.join(sv.v, m.opaque());
+            sv.prov = m.root(Cat::ArglistParam, p, pc as u32);
+        }
+        // A parameter not named or passed is null.
+        sv.v = m.hier.join(sv.v, AVal::NULLV);
+        sv
+    }
+
+    /// A new list made at this instruction (tag: which one, when an instruction makes more than one).
+    fn new_list(&mut self, m: &mut Model, p: u32, pc: usize, tag: u32, flags: u8) -> AVal {
+        let set = m.alloc_set(p, pc as u32, tag, flags);
+        AVal::list(set)
     }
 
     fn drop_facts(st: &mut St, slot: u32) {
@@ -478,7 +576,10 @@ impl Interp {
             VarRef::Usr => SV::of(self.read_loc(m, m.usr_loc), m.usr_loc),
             VarRef::World => SV::of(AVal::obj(m.world_cls), NOPROV),
             VarRef::Null => SV::of(AVal::NULLV, NOPROV),
-            VarRef::Args => self.root_sv(m, Cat::Frame, p, pc, AVal::LISTV),
+            VarRef::Args => {
+                let set = m.args_set(p, queue);
+                if set == TOP_SET { self.root_sv(m, Cat::Frame, p, pc, AVal::LISTV) } else { SV::of(AVal::list(set), NOPROV) }
+            }
             VarRef::Cache => SV::of(st.cache, NOPROV),
             VarRef::CacheKey => SV::of(st.key, NOPROV),
             VarRef::CacheIndex => {
@@ -669,6 +770,10 @@ impl Interp {
                 // `D.vars = x` is an error.
             }
         }
+        if recv.has(LIST) && m.image.string(rustydream_image::StrId(name)) == b"len" {
+            // `L.len = n` pads with nulls.
+            self.store_elem(m, recv, SV::of(AVal::NULLV, NOPROV), false, queue);
+        }
         self.ev(p, pc, Event::FieldWrite { recv, locs: locs_out, value: v.v });
     }
 
@@ -681,12 +786,24 @@ impl Interp {
                 v = m.hier.join(v, r.v);
                 prov = r.prov;
             } else {
-                // A name the code computes: any variable of the object. Not followed (reading every field would make
-                // this proc a reader of all of them): the value is opaque, or the object's own `vars` list (its `vars`
-                // variable; found by the store check in `init_special_list_names`).
-                v = m.hier.join(v, m.opaque());
+                // A name the code computes: any variable the site can reach (by mode, `Model::by_name_locs`), read through
+                // one aggregate location; or the object's own `vars` list (its `vars` variable; found by the store check in
+                // `init_special_list_names`). A dropped site (`Mode::Removed`) reads an unknown value.
+                let literal = key.has(STR) && key.s == LIT && key.bits & !(STR | NULL) == 0;
+                match m.by_name_locs(p, list.vars, literal) {
+                    Some(locs) => {
+                        let a = m.agg(&locs, queue);
+                        let x = self.read_loc(m, a);
+                        v = m.hier.join(v, x);
+                        v = m.hier.join(v, AVal::NULLV);
+                        prov = a;
+                    }
+                    None => {
+                        v = m.hier.join(v, m.opaque());
+                        prov = m.root(Cat::ListElement, p, pc as u32);
+                    }
+                }
                 v = m.hier.join(v, AVal::vars(list.vars));
-                prov = m.root(Cat::ListElement, p, pc as u32);
             }
         }
         if list.has(GVARS) {
@@ -704,8 +821,18 @@ impl Interp {
             }
         }
         if list.has(LIST) {
-            v = m.hier.join(v, m.opaque());
-            prov = m.root(Cat::ListElement, p, pc as u32);
+            // A number reads an item (an alist's value too); any other key an assoc value, or null.
+            let num = key.has(NUM) || key.bits & OPAQUE == OPAQUE;
+            let other = key.bits & !NUM != 0;
+            let alist = m.members(list).iter().any(|&c| c != TOP_CELL && m.hier.cells.borrow_mut().flags_of(c) & CELL_ALIST != 0);
+            let e = self.elems(m, p, pc, list, num, other || (num && alist));
+            v = m.hier.join(v, e.v);
+            if other || alist {
+                v = m.hier.join(v, AVal::NULLV);
+            }
+            if e.prov != NOPROV {
+                prov = e.prov;
+            }
         }
         if list.has(OBJ) {
             v = m.hier.join(v, m.opaque());
@@ -741,10 +868,36 @@ impl Interp {
                     EscKind::VarsByName
                 };
                 m.note_escape(kind, p, pc as u32, list.vars, v.v);
-                let limited = literal || m.mode == crate::model::Mode::Limited;
-                let locs = if limited { m.literal_field_locs(list.vars) } else { m.all_field_locs(list.vars) };
-                for l in locs.iter() {
-                    self.write_loc(m, *l, v.v, v.prov, true, queue);
+                let engine = m.mode == crate::model::Mode::Removed
+                    && matches!(m.removed.as_ref().unwrap().class_of(m, p), crate::removed::SiteClass::Engine(_));
+                // `Mode::Removed`: a store into a list that only might be a `vars` list is no by-name write (`vars` is
+                // read-only outside the explicit sites, each of which is modelled), so it reaches no field.
+                let removed_untracked = m.mode == crate::model::Mode::Removed && kind == EscKind::UntrackedListByName;
+                let locs = if removed_untracked { None } else { m.by_name_locs(p, list.vars, literal) }.unwrap_or_else(|| std::rc::Rc::from(Vec::new()));
+                // Every store of a by-name site class writes the same (often 27 000) fields: skip one that adds nothing to what
+                // an earlier store to the same set wrote (each field already holds it; the refinement below is monotone).
+                let key = (locs.as_ptr() as usize, locs.len(), engine);
+                let mut v = v;
+                if locs.len() > crate::model::BYNAME_FOLLOW && v.v.has(LIST) {
+                    // Too wide to follow a list into each field (and the same lists would be joined into all of them).
+                    self.escape(m, AVal::list(v.v.lst), ListEsc::ByNameStore, queue);
+                    v.v.lst = TOP_SET;
+                }
+                let prev = m.byname_written.get(&key).copied().unwrap_or(AVal::BOT);
+                let joined = m.hier.join(prev, v.v);
+                let fresh = joined != prev;
+                if fresh {
+                    m.byname_written.insert(key, joined);
+                }
+                for l in locs.iter().filter(|_| fresh) {
+                    let mut x = v.v;
+                    // `Mode::Removed`: the entry's own value, an object of the type the entry declares.
+                    if engine && x.has(OBJ) {
+                        if let Some(&t) = m.entry_type.get(l) {
+                            x.obj = m.hier.meet(x.obj, t);
+                        }
+                    }
+                    self.write_loc(m, *l, x, v.prov, true, queue);
                 }
                 self.ev(p, pc, Event::FieldWrite { recv: AVal::obj(list.vars), locs: locs.iter().take(2).copied().collect(), value: v.v });
             }
@@ -759,8 +912,9 @@ impl Interp {
                 // Explicit only when the list is `global.vars` and nothing else (`D.vars[k]` stores are counted above).
                 let kind = if list.bits & !(GVARS | NULL) != 0 { EscKind::UntrackedListByName } else { EscKind::GlobalVarsByName };
                 m.note_escape(kind, p, pc as u32, ANY, v.v);
-                let limited = m.mode == crate::model::Mode::Limited;
-                for i in 0..m.global_loc.len() {
+                let limited = m.mode != crate::model::Mode::Today;
+                let removed_untracked = m.mode == crate::model::Mode::Removed && kind == EscKind::UntrackedListByName;
+                for i in (0..m.global_loc.len()).filter(|_| !removed_untracked) {
                     if limited && !m.literal_names.contains(&m.image.globals[i].name.0) {
                         continue;
                     }
@@ -769,10 +923,28 @@ impl Interp {
                 }
             }
         }
-        if list.has(LIST | OBJ | RES | INST | HIDDEN | TYPE | PROC) || list.bits & OPAQUE == OPAQUE {
-            // A list element (or `operator[]=`, a host object): not followed.
-            self.escape(m, v.v, queue);
-            self.escape(m, key, queue);
+        if list.has(LIST) {
+            // A number key stores an item (in an alist, a key and a value); any other key adds the key and stores the value.
+            let num = key.has(NUM);
+            let other = key.bits & !NUM != 0;
+            let alist = m.members(list).iter().any(|&c| c != TOP_CELL && m.hier.cells.borrow_mut().flags_of(c) & CELL_ALIST != 0);
+            if num {
+                if alist {
+                    self.store_elem(m, list, v, true, queue);
+                    self.store_elem(m, list, SV::of(AVal::NUMV, NOPROV), false, queue);
+                } else {
+                    self.store_elem(m, list, v, false, queue);
+                }
+            }
+            if other {
+                self.store_elem(m, list, SV::of(key.without(NUM), NOPROV), false, queue);
+                self.store_elem(m, list, v, true, queue);
+            }
+        }
+        if list.has(OBJ | RES | INST | HIDDEN | TYPE | PROC) {
+            // `operator[]=` or a host object: not followed.
+            self.escape(m, v.v, ListEsc::IntoUntrackedList, queue);
+            self.escape(m, key, ListEsc::IntoUntrackedList, queue);
         }
     }
 
@@ -811,6 +983,9 @@ impl Interp {
         let mut r = AVal::BOT;
         let mut prov = NOPROV;
         let skip = false;
+        // `f(arglist(L))`: every parameter takes L's assoc values (named arguments) and items (positional ones; a
+        // named-argument package's items are only the names and positions).
+        let packed: Option<SV> = if arglist && !targets.is_empty() { Some(self.arglist_value(m, p, pc, args.first().map(|a| a.v).unwrap_or(AVal::NULLV))) } else { None };
         let wide = !skip && targets.len() > crate::model::WIDE_CALL;
         if wide {
             // Through the target set's shared slots: one write per argument, not one per target.
@@ -820,17 +995,15 @@ impl Interp {
             if let Some(s) = src {
                 self.write_loc(m, slots[1], s, NOPROV, false, queue);
             }
-            if arglist {
-                let o = m.opaque();
-                let why = m.root(Cat::ArglistParam, p, pc as u32);
+            if let Some(a) = packed {
                 for &l in &slots[2..] {
-                    self.write_loc(m, l, o, why, false, queue);
+                    self.write_loc(m, l, a.v, a.prov, false, queue);
                 }
             } else {
+                let last = *slots.last().unwrap();
                 for (i, a) in args.iter().enumerate() {
-                    if let Some(&l) = slots.get(i + 2) {
-                        self.write_loc(m, l, a.v, a.prov, false, queue);
-                    }
+                    let l = slots.get(i + 2).copied().filter(|&l| l != last).unwrap_or(last);
+                    self.write_loc(m, l, a.v, a.prov, false, queue);
                 }
             }
             let x = self.read_loc(m, slots[0]);
@@ -851,14 +1024,18 @@ impl Interp {
                     self.write_loc(m, l, s, NOPROV, false, queue);
                 }
                 let np = m.image.procs[t as usize].params.len();
-                if arglist {
-                    let o = m.opaque();
-                    let why = m.root(Cat::ArglistParam, p, pc as u32);
+                if let Some(a) = packed {
                     for i in 0..np as u32 {
                         let l = m.arg_loc(t, i).unwrap();
-                        self.write_loc(m, l, o, why, false, queue);
+                        self.write_loc(m, l, a.v, a.prov, false, queue);
                     }
+                    let el = m.extra_loc[t as usize];
+                    self.write_loc(m, el, a.v, a.prov, false, queue);
                 } else {
+                    for a in args.iter().skip(np) {
+                        let el = m.extra_loc[t as usize];
+                        self.write_loc(m, el, a.v, a.prov, false, queue);
+                    }
                     for i in 0..np {
                         let l = m.arg_loc(t, i as u32).unwrap();
                         let (v, pv) = match args.get(i) {
@@ -875,8 +1052,17 @@ impl Interp {
             }
         }
         if host || (dynamic && m.mode == crate::model::Mode::Today && targets.is_empty()) {
+            let unfollowed = dynamic && targets.is_empty();
             for a in args {
-                self.escape(m, a.v, queue);
+                if unfollowed {
+                    self.escape(m, a.v, ListEsc::UnfollowedCall, queue);
+                } else {
+                    self.escape_vars_only(m, a.v, queue);
+                    // A host proc's result can be a list it was passed.
+                    if a.v.has(LIST) {
+                        r = m.hier.join(r, AVal::list(a.v.lst));
+                    }
+                }
             }
             let o = m.opaque();
             r = m.hier.join(r, o);
@@ -890,8 +1076,43 @@ impl Interp {
         }
         // A wide call's event keeps two targets (enough to say it is not devirtualisable).
         let kept = if wide { &targets[..2] } else { targets };
-        self.ev(p, pc, Event::Call { targets: kept.to_vec(), dynamic, host });
+        let recv_known = src.is_some_and(|s| s.has(OBJ) && s.obj != ANY && s.bits & !(OBJ | NULL) == 0);
+        let recv = if recv_known { src.unwrap().obj } else { ANY };
+        self.ev(p, pc, Event::Call { targets: kept.to_vec(), dynamic, host, wide, recv_known, recv });
         SV::of(r, prov)
+    }
+
+    /// `L.name(args)` for a list's own procs: what each one stores and returns.
+    #[allow(clippy::too_many_arguments)]
+    fn list_proc(&mut self, m: &mut Model, p: u32, pc: usize, recv: AVal, name: &[u8], args: &[SV], arglist: bool, queue: &mut VecDeque<u32>) -> AVal {
+        let list = AVal::list(recv.lst);
+        let args: Vec<SV> = if arglist { vec![self.arglist_value(m, p, pc, args.first().map(|a| a.v).unwrap_or(AVal::NULLV))] } else { args.to_vec() };
+        match name {
+            b"Add" => {
+                for a in &args {
+                    self.add_into(m, p, pc, list, *a, queue);
+                }
+                AVal::NULLV
+            }
+            b"Insert" => {
+                for a in args.iter().skip(if arglist { 0 } else { 1 }) {
+                    self.add_into(m, p, pc, list, *a, queue);
+                }
+                AVal::NUMV
+            }
+            b"Copy" => {
+                let flags = m.members(list).iter().fold(0u8, |f, &c| if c == TOP_CELL { f } else { f | (m.hier.cells.borrow_mut().flags_of(c) & CELL_ALIST) });
+                let out = self.new_list(m, p, pc, 0, flags);
+                let items = self.elems(m, p, pc, list, true, false);
+                let vals = self.elems(m, p, pc, list, false, true);
+                self.store_elem(m, out, items, false, queue);
+                self.store_elem(m, out, vals, true, queue);
+                out
+            }
+            b"Join" => AVal::STRV,
+            b"Swap" => AVal::NULLV,
+            _ => AVal::NUMV,
+        }
     }
 
     /// Enter every `operator` proc an object of `obj`'s class can run, with `obj` as `src` and `arg`: which operator the
@@ -1276,34 +1497,52 @@ impl Interp {
                     }
                     _ => self.pop(st, m).v,
                 };
+                let mut items = AVal::BOT;
+                let mut vals = AVal::BOT;
+                if container.has(VARS | GVARS) {
+                    items = m.hier.join(items, AVal::STRV);
+                    vals = m.hier.join(vals, m.opaque());
+                }
+                if container.has(LIST) {
+                    let i = self.elems(m, p, pc, container, true, false);
+                    let v = self.elems(m, p, pc, container, false, true);
+                    items = m.hier.join(items, i.v);
+                    vals = m.hier.join(vals, v.v);
+                }
+                if container.bits & !(VARS | GVARS | NULL | LIST) != 0 {
+                    // An atom's contents, `world`, a range: anything.
+                    items = m.hier.join(items, m.opaque());
+                    vals = m.hier.join(vals, m.opaque());
+                }
                 st.iter = if mask != 0 {
-                    AVal::obj(m.cls_of("/atom"))
+                    // `for (var/obj/O in L)`: the atoms among the items.
+                    let atom = m.cls_of("/atom");
+                    if items.has(OBJ) && items.bits & OPAQUE != OPAQUE && items.obj != ANY { AVal::obj(m.hier.meet(items.obj, atom)) } else { AVal::obj(atom) }
                 } else {
-                    let mut e = AVal::BOT;
-                    if container.has(VARS | GVARS) {
-                        e = m.hier.join(e, AVal::STRV);
-                    }
-                    if container.has(LIST) || container.bits & !(VARS | GVARS | NULL) != 0 {
-                        e = m.hier.join(e, m.opaque());
-                    }
-                    e
+                    items
                 };
+                st.iterv = vals;
             }
             0x53 => {
                 let e = st.iter.with(NULL);
-                let r = m.root(Cat::ListElement, p, pc as u32);
+                let r = if e.bits & OPAQUE == OPAQUE { m.root(Cat::ListElement, p, pc as u32) } else { NOPROV };
                 st.flag = Fact::None;
                 self.push(st, SV::of(e, r));
             }
             0x54 => {
                 st.iter_saved.push(st.iter);
+                st.iterv_saved.push(st.iterv);
                 st.iter = AVal::BOT;
+                st.iterv = AVal::BOT;
             }
-            0x55 => st.iter = st.iter_saved.pop().unwrap_or(AVal::BOT),
+            0x55 => {
+                st.iter = st.iter_saved.pop().unwrap_or(AVal::BOT);
+                st.iterv = st.iterv_saved.pop().unwrap_or(AVal::BOT);
+            }
             0x17e => {
                 let Some(v) = var() else { return true };
-                let o = m.opaque();
-                let r = self.root_sv(m, Cat::ListElement, p, pc, o);
+                let x = st.iterv.with(NULL);
+                let r = if x.bits & OPAQUE == OPAQUE { self.root_sv(m, Cat::ListElement, p, pc, x) } else { SV::of(x, NOPROV) };
                 self.write_var(m, p, pc, &v, r, st, queue);
             }
             0xfc | 0xfe => {
@@ -1342,8 +1581,22 @@ impl Interp {
                 let r = match c {
                     VarRef::DynamicProc(s) | VarRef::DynamicVerb(s) => {
                         let name = m.image.string(s).to_vec();
-                        let (t, host) = self.dispatch(m, recv, &name);
-                        self.call(m, p, pc, &t, Some(recv), &args, arglist, host, false, queue)
+                        // A list's own procs (`bvm` `simple.rs` `list_proc`).
+                        let listed = recv.has(LIST) && matches!(name.as_slice(), b"Add" | b"Insert" | b"Remove" | b"RemoveAll" | b"Cut" | b"Copy" | b"Find" | b"Swap" | b"Join");
+                        let mut lr = AVal::BOT;
+                        if listed {
+                            lr = self.list_proc(m, p, pc, recv, &name, &args, arglist, queue);
+                        }
+                        let rest = if listed { recv.without(LIST) } else { recv };
+                        if listed && rest.without(NULL).is_bot() {
+                            self.ev(p, pc, Event::Call { targets: Vec::new(), dynamic: false, host: true, wide: false, recv_known: false, recv: ANY });
+                            SV::of(lr, NOPROV)
+                        } else {
+                            let (t, host) = self.dispatch(m, rest, &name);
+                            let mut out = self.call(m, p, pc, &t, Some(rest), &args, arglist, host, false, queue);
+                            out.v = m.hier.join(out.v, lr);
+                            out
+                        }
                     }
                     VarRef::StaticProc(q) | VarRef::StaticVerb(q) => {
                         let d = &m.image.procs[q.index()];
@@ -1388,7 +1641,16 @@ impl Interp {
             }
             0x2c | 0x2d | 0xc9 => {
                 let (args, arglist) = match op {
-                    0x2c => (st.args.iter().map(|a| SV::of(*a, NOPROV)).collect::<Vec<_>>(), false),
+                    0x2c => {
+                        // `..()` passes the frame's arguments, the extra ones too.
+                        let mut a: Vec<SV> = st.args.iter().map(|a| SV::of(*a, NOPROV)).collect();
+                        let el = m.extra_loc[p as usize];
+                        let x = self.read_loc(m, el);
+                        if !x.is_bot() {
+                            a.push(SV::of(x, el));
+                        }
+                        (a, false)
+                    }
                     0x2d => (self.popn(st, m, word(insn, 0) as usize), false),
                     _ => (vec![self.pop(st, m)], true),
                 };
@@ -1421,7 +1683,7 @@ impl Interp {
                     match path.v.p {
                         ANY => {
                             // Limited: a computed proc value is one the program names.
-                            let all = if m.mode == crate::model::Mode::Limited { &m.taken_procs } else { &m.all_procs };
+                            let all = if m.mode != crate::model::Mode::Today { &m.taken_procs } else { &m.all_procs };
                             t.extend(all.iter().copied());
                             dynamic = true;
                         }
@@ -1440,7 +1702,7 @@ impl Interp {
                             t.extend(g.iter().copied());
                         }
                     } else {
-                        let limited = m.mode == crate::model::Mode::Limited;
+                        let limited = m.mode != crate::model::Mode::Today;
                         for (name, g) in m.global_procs.iter() {
                             if limited && !m.literal_texts.contains(name) {
                                 continue;
@@ -1482,7 +1744,7 @@ impl Interp {
                     match name.v.p {
                         ANY => {
                             // Limited: a computed proc value is one the program names.
-                            let all = if m.mode == crate::model::Mode::Limited { &m.taken_procs } else { &m.all_procs };
+                            let all = if m.mode != crate::model::Mode::Today { &m.taken_procs } else { &m.all_procs };
                             t.extend(all.iter().copied());
                             dynamic = true;
                         }
@@ -1507,7 +1769,7 @@ impl Interp {
                         host |= h;
                     } else {
                         // Any proc of the object's class (limited: one whose name the program spells as a literal).
-                        let limited = m.mode == crate::model::Mode::Limited;
+                        let limited = m.mode != crate::model::Mode::Today;
                         let named = |q: u32| !limited || m.image.procs[q as usize].name.is_some_and(|n| m.literal_texts.contains(m.image.string(n)));
                         if obj.v.has(OBJ) && obj.v.obj != ANY {
                             let c = obj.v.obj;
@@ -1545,7 +1807,9 @@ impl Interp {
                     let c = ty.v.ty;
                     if c & PRIM != 0 {
                         if c & 0xff == 40 {
-                            result = m.hier.join(result, AVal::LISTV);
+                            let l = self.new_list(m, p, pc, 1, 0);
+                            self.store_elem(m, l, SV::of(AVal::NULLV, NOPROV), false, queue);
+                            result = m.hier.join(result, l);
                         } else {
                             result = m.hier.join(result, AVal::obj(ANY));
                             host = true;
@@ -1554,7 +1818,12 @@ impl Interp {
                         // `new /list` and `new /alist` are lists, not objects.
                         let is_list = [m.cls_of("/list"), m.cls_of("/alist")].iter().any(|&l| l != ANY && c != ANY && m.hier.is_sub(c, l));
                         if is_list {
-                            result = m.hier.join(result, AVal::LISTV);
+                            // `new /list(n)`: n nulls; `new /alist`.
+                            let alist = m.cls_of("/alist");
+                            let flags = if alist != ANY && m.hier.is_sub(c, alist) { CELL_ALIST } else { 0 };
+                            let l = self.new_list(m, p, pc, 1, flags);
+                            self.store_elem(m, l, SV::of(AVal::NULLV, NOPROV), false, queue);
+                            result = m.hier.join(result, l);
                         } else {
                             result = m.hier.join(result, AVal::obj(c));
                             let (d, _) = self.dispatch(m, AVal::obj(c), new_name);
@@ -1603,10 +1872,49 @@ impl Interp {
                 let k = word(insn, 0) as usize;
                 let k = if op == 0x1a { k } else { 2 * k };
                 let items = self.popn(st, m, k);
-                for i in &items {
-                    self.escape(m, i.v, queue);
+                // A named-argument package: consumed by the arglist call that follows.
+                let next = m.image.procs[p as usize].code.get(pc + 1).map(|i| i.opcode).unwrap_or(0);
+                let pack = op == 0xc8 && matches!(next, 0xcd | 0xcf | 0xc9 | 0xca | 0xcb | 0xcc | 0xd3 | 0x13b | 0x117 | 0x17b);
+                let flags = if op == 0x17c { CELL_ALIST } else if pack { CELL_PACK } else { 0 };
+                let l = self.new_list(m, p, pc, 0, flags);
+                if op == 0x1a {
+                    for i in &items {
+                        self.store_elem(m, l, *i, false, queue);
+                    }
+                } else {
+                    for kv in items.chunks(2) {
+                        self.store_elem(m, l, kv[0], false, queue);
+                        if let Some(v) = kv.get(1) {
+                            self.store_elem(m, l, *v, true, queue);
+                        }
+                    }
                 }
-                self.push(st, SV::of(AVal::LISTV, NOPROV));
+                self.push(st, SV::of(l, NOPROV));
+            }
+            0x19 => {
+                self.pop(st, m);
+                let l = self.new_list(m, p, pc, 0, 0);
+                self.store_elem(m, l, SV::of(AVal::NULLV, NOPROV), false, queue);
+                self.push(st, SV::of(l, NOPROV));
+            }
+            0xd2 | 0xd0 | 0xd1 => {
+                // pick(L), min(L), max(L): an item, or null for an empty list.
+                let l = self.pop(st, m);
+                let mut e = self.elems(m, p, pc, l.v, true, false);
+                if l.v.bits & !(LIST | NULL) != 0 {
+                    e.v = m.hier.join(e.v, m.opaque());
+                    e.prov = m.root(Cat::HostResult, p, pc as u32);
+                }
+                e.v = e.v.with(NULL);
+                self.push(st, e);
+            }
+            0x97 => {
+                // `locate(T) in container`: an object (of type T for a constant type), or null.
+                let c = self.pop(st, m);
+                let t = self.pop(st, m);
+                let _ = c;
+                let cls = if t.v.bits == TYPE && t.v.ty != ANY && t.v.ty & PRIM == 0 { t.v.ty } else { ANY };
+                self.push(st, SV::of(AVal::obj(cls).with(NULL), NOPROV));
             }
             0xaf => {
                 self.pop(st, m);
@@ -1616,7 +1924,7 @@ impl Interp {
             }
             0x10a | 0x139 | 0xb8 => {
                 let a = self.pop(st, m);
-                self.escape(m, a.v, queue);
+                self.escape(m, a.v, ListEsc::IntoUntrackedList, queue);
                 let v = match op {
                     0x10a => AVal { bits: TYPE | PROC | NULL, ty: ANY, p: ANY, ..AVal::BOT },
                     0xb8 => AVal::LISTV,
@@ -1667,6 +1975,22 @@ impl Interp {
         let numish = |x: AVal| x.bits & (NULL | NUM) != 0;
         let mut r = 0u16;
         let a_list = a.has(LIST | VARS | GVARS);
+        let mut list = AVal::BOT;
+        // A new list from `a`'s items and assoc values (a bound `vars` list gives its names), with `b`'s added (`+`,
+        // `|`, `^`, `&`: `&` keeps a subset of `a`'s): no reference to either list is kept.
+        let mut new_from = |this: &mut Interp, m: &mut Model, a: AVal, b: Option<AVal>| -> AVal {
+            let l = this.new_list(m, p, pc, 2, 0);
+            if a.has(LIST) {
+                this.add_into(m, p, pc, l, SV::of(AVal { bits: LIST, ..a }.norm(), NOPROV), queue);
+            }
+            if a.has(VARS | GVARS) {
+                this.store_elem(m, l, SV::of(AVal::STRV, NOPROV), false, queue);
+            }
+            if let Some(b) = b {
+                this.add_into(m, p, pc, l, SV::of(b.without(NULL), NOPROV), queue);
+            }
+            l
+        };
         match op {
             0x3e => {
                 if numish(a) && numish(b) {
@@ -1678,10 +2002,11 @@ impl Interp {
                 if a.has(NULL) && b.has(STR) {
                     r |= STR;
                 }
-                if a_list || (a.has(NULL) && b.has(LIST)) {
-                    // `L + x`: a list `x` gives its contents (a bound `vars` list its names), anything else itself; no
-                    // reference to a list is kept.
-                    r |= LIST;
+                if a_list {
+                    list = new_from(self, m, a, Some(b));
+                } else if a.has(NULL) && b.has(LIST) {
+                    // `null + L`: a copy of L.
+                    list = new_from(self, m, AVal { bits: LIST, ..b }.norm(), None);
                 }
             }
             0x3f => {
@@ -1689,13 +2014,12 @@ impl Interp {
                     r |= NUM;
                 }
                 if a_list {
-                    r |= LIST;
+                    list = new_from(self, m, a, None);
                 }
             }
             0x7e | 0x7f | 0x80 => {
                 if a_list {
-                    r |= LIST;
-                    self.escape(m, b, queue);
+                    list = new_from(self, m, a, if op == 0x7e { None } else { Some(b) });
                 }
                 if numish(a) && numish(b) {
                     r |= NUM;
@@ -1707,7 +2031,7 @@ impl Interp {
                 }
             }
         }
-        SV::of(AVal::bits(r), NOPROV)
+        SV::of(m.hier.join(AVal::bits(r), list), NOPROV)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1722,7 +2046,12 @@ impl Interp {
             prov = m.root(Cat::Operator, p, pc as u32);
         }
         if old.has(LIST | VARS | GVARS) {
-            // `L += x` adds a list's contents, not the list (as `binary`).
+            // `L += x` (`|=`, `^=`) adds x to L in place (a list's items and assoc values, as `binary`); `-=`, `&=` only
+            // remove. L stays itself.
+            if old.has(LIST) && matches!(op, 0x45 | 0x4b | 0x4c) {
+                let l = AVal { bits: LIST, ..old }.norm();
+                self.add_into(m, p, pc, l, SV::of(rhs.without(NULL), NOPROV), queue);
+            }
             r = m.hier.join(r, AVal { bits: old.bits & (LIST | VARS | GVARS), ..old }.norm());
         }
         let rest = old.without(OBJ | LIST | VARS | GVARS);
@@ -1774,7 +2103,7 @@ impl Interp {
         let args = self.popn(st, m, pops);
         if may_retain(row) {
             for a in &args {
-                self.escape(m, a.v, queue);
+                self.escape(m, a.v, ListEsc::NativeCall, queue);
             }
         }
         // A variable operand this rule does not model: the operation may change it (`icon.Turn()` on the icon var).
@@ -1790,9 +2119,32 @@ impl Interp {
         }
         for _ in 0..pushes {
             let r = match self.result_kind[op as usize] {
+                Some(bits) if bits & LIST != 0 => {
+                    // A new list with what the host puts in it.
+                    let atom = m.cls_of("/atom");
+                    let turf = m.cls_of("/turf");
+                    let seed = match row.name {
+                        "View" | "OView" | "Range" | "ORange" | "Viewers" | "OViewers" | "Hearers" | "OHearers" => AVal::obj(atom),
+                        "Block" | "BlockCoordinates" => AVal::obj(turf),
+                        // `typesof(/datum/proc)` lists procs (the store check found it), so a path or a proc.
+                        "TypesOf" => m.hier.join(AVal::ty(ANY), AVal::proc(ANY)),
+                        "SplitText" | "SplitTextChar" | "IconStates" | "FList" => AVal::STRV,
+                        "EmptyList" => AVal::NULLV,
+                        _ => m.opaque(),
+                    };
+                    let l = self.new_list(m, p, pc, 3, 0);
+                    self.store_elem(m, l, SV::of(seed, NOPROV), false, queue);
+                    SV::of(m.hier.join(AVal::bits(bits & !LIST), l), NOPROV)
+                }
                 Some(bits) => SV::of(AVal::bits(bits), NOPROV),
                 None => {
-                    let o = m.opaque();
+                    let mut o = m.opaque();
+                    // An operation with no rule of its own may return a list it was passed (`pick()`-like).
+                    for a in &args {
+                        if a.v.has(LIST) {
+                            o = m.hier.join(o, AVal::list(a.v.lst));
+                        }
+                    }
                     self.root_sv(m, Cat::HostResult, p, pc, o)
                 }
             };
@@ -1828,7 +2180,7 @@ fn join_state(m: &Model, old: &mut St, new: St) -> bool {
             a.prov = b.prov;
         }
     }
-    let regs = [(&mut old.cache, new.cache), (&mut old.key, new.key), (&mut old.dot, new.dot), (&mut old.iter, new.iter), (&mut old.eval, new.eval)];
+    let regs = [(&mut old.cache, new.cache), (&mut old.key, new.key), (&mut old.dot, new.dot), (&mut old.iter, new.iter), (&mut old.iterv, new.iterv), (&mut old.eval, new.eval)];
     for (a, b) in regs {
         if h.join_into(a, b) {
             grew = true;
@@ -1845,7 +2197,7 @@ fn join_state(m: &Model, old: &mut St, new: St) -> bool {
             }
         }
     }
-    for (a, b) in [(&mut old.cache_saved, &new.cache_saved), (&mut old.key_saved, &new.key_saved), (&mut old.iter_saved, &new.iter_saved)] {
+    for (a, b) in [(&mut old.cache_saved, &new.cache_saved), (&mut old.key_saved, &new.key_saved), (&mut old.iter_saved, &new.iter_saved), (&mut old.iterv_saved, &new.iterv_saved)] {
         if a.len() > b.len() {
             a.truncate(b.len());
             grew = true;
