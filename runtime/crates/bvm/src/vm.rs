@@ -103,6 +103,9 @@ pub struct Counters {
     pub ic_sites: crate::fxhash::FxHashMap<usize, (u64, u64)>,
     /// `BVM_PROFILE=1`: field reads served by name (a cache miss or a site with no slot), by variable name.
     pub field_slow_names: HashMap<StrId, u64>,
+    /// `BVM_PROFILE=1`: instructions run by (proc index, decoded form's tag [`crate::aot::fast_tag`], opcode), so the forms a
+    /// set of procs runs can be ranked (aot-5: the boot report writes them to `BVM_PROFILE_OPS`).
+    pub proc_ops: crate::fxhash::FxHashMap<(u32, u8, u16), u64>,
 }
 
 #[derive(Clone, Debug)]
@@ -1424,6 +1427,7 @@ impl Vm {
             self.counters.executed.resize(op + 1, 0);
         }
         self.counters.executed[op] += 1;
+        *self.counters.proc_ops.entry((proc.0, crate::aot::fast_tag(&fop), op as u16)).or_insert(0) += 1;
         let allocs = (ALLOCATIONS.load(std::sync::atomic::Ordering::Relaxed), LISTS_MADE.load(std::sync::atomic::Ordering::Relaxed));
         let sampled = self.counters.executed[op] % 64 == 0;
         if self.stackprof.is_some() {

@@ -494,6 +494,21 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
             let _ = n;
         }
     }
+    // aot-5: every (proc, decoded form, opcode) with its count, for ranking the forms a body set runs (`BVM_PROFILE_OPS=<file>`:
+    // `count tag opcode opname proc` a line).
+    if let (true, Ok(path)) = (runner.vm.profile, std::env::var("BVM_PROFILE_OPS")) {
+        let mut v: Vec<(&(u32, u8, u16), &u64)> = runner.vm.counters.proc_ops.iter().collect();
+        v.sort_by(|a, b| b.1.cmp(a.1));
+        let mut out = String::new();
+        for ((p, tag, op), n) in v {
+            let name = rustydream_bvm::ops::lookup(*op as u32).map_or("?", |r| r.name);
+            out.push_str(&format!("{n} {tag} {op:#x} {name} {}\n", runner.world.proc_label(rustydream_image::ProcId(*p))));
+        }
+        match std::fs::write(&path, out) {
+            Ok(()) => eprintln!("[boot-image] per-proc op counts written to {path}"),
+            Err(e) => eprintln!("[boot-image] per-proc op counts: cannot write {path}: {e}"),
+        }
+    }
     if runner.vm.profile {
         let mut v: Vec<(u32, u64)> = runner.vm.counters.proc_nanos.iter().map(|(p, n)| (*p, *n * 64)).collect();
         v.sort_by(|a, b| b.1.cmp(&a.1));
