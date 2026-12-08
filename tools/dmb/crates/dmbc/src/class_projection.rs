@@ -102,7 +102,6 @@ pub struct ClassProjection {
 pub(crate) struct ProjectionOutput {
     source_features: dm_codegen_byond::SourceFeatures,
     procedure_declarations: Arc<BTreeMap<Key, bool>>,
-    shared_slot_order: Arc<[Key]>,
     procedure_statics: Arc<[ProcedureStaticProjection]>,
     runtime_writes: Arc<[(usize, dm_link::InitializerIdentity)]>,
     types: Arc<[TypeProjection]>,
@@ -111,39 +110,197 @@ pub(crate) struct ProjectionOutput {
     procedure_membership: Arc<[Key]>,
 }
 impl ProjectionOutput {
-    /// The first part that differs, None when every part is equal.
-    pub(crate) fn difference(&self, other: &Self) -> Option<&'static str> {
+    /// The classes whose own projection entries differ between `self` (retained) and `current`: a type added, removed or
+    /// given another parent, and every owner whose fields differ; a reparented class's descendants join (their headers
+    /// inherit through it). `Err(part)` when a part that is not per class differs (`difference`'s names), or a class's
+    /// procedure declarations differ (not composed over a set yet), or chains or membership differ outside the set.
+    pub(crate) fn class_set(
+        &self,
+        current: &Self,
+        symbols: &dm_ir::SymbolTable,
+    ) -> Result<std::collections::BTreeSet<SymbolId>, String> {
+        // Names a symbol in a refusal (the log is how a decline is read).
+        let named = |id: SymbolId| symbols.text(id).map_or_else(|| format!("{id:?}"), str::to_string);
+        let key_named = |key: Option<Key>| match key {
+            Some(Key::Proc { owner, name, occurrence }) => format!("{}/proc/{}#{occurrence}", named(owner), named(name)),
+            Some(Key::Verb { owner, name, occurrence }) => format!("{}/verb/{}#{occurrence}", named(owner), named(name)),
+            other => format!("{other:?}"),
+        };
         fn same<T: ?Sized + PartialEq>(a: &Arc<T>, b: &Arc<T>) -> bool {
             Arc::ptr_eq(a, b) || **a == **b
         }
-        if self.source_features != other.source_features {
-            return Some("source features");
+        if self.source_features != current.source_features {
+            return Err("source features".into());
         }
-        if !same(&self.types, &other.types) {
-            return Some("types");
+        for (equal, part) in [
+            // Source ordinals number every initializer of the program (a type added before one shifts them); the
+            // composition writes neither, so these compare without them.
+            (
+                same(&self.procedure_statics, &current.procedure_statics)
+                    || self.procedure_statics.len() == current.procedure_statics.len()
+                        && self.procedure_statics.iter().zip(current.procedure_statics.iter()).all(|(a, b)| {
+                            a.identity == b.identity && a.wire_flags == b.wire_flags && a.value == b.value
+                        }),
+                "procedure statics",
+            ),
+            (
+                same(&self.runtime_writes, &current.runtime_writes)
+                    || self.runtime_writes.iter().map(|(_, identity)| identity).eq(current
+                        .runtime_writes
+                        .iter()
+                        .map(|(_, identity)| identity)),
+                "runtime writes",
+            ),
+        ] {
+            if !equal {
+                return Err(part.into());
+            }
         }
-        if !same(&self.fields, &other.fields) {
-            return Some("fields");
+        let mut set = std::collections::BTreeSet::new();
+        if !same(&self.types, &current.types) {
+            let old: HashMap<SymbolId, Option<SymbolId>> = self.types.iter().map(|ty| (ty.path, ty.parent)).collect();
+            let new: HashMap<SymbolId, Option<SymbolId>> =
+                current.types.iter().map(|ty| (ty.path, ty.parent)).collect();
+            let mut reparented = Vec::new();
+            for (path, parent) in &new {
+                match old.get(path) {
+                    None => {
+                        set.insert(*path);
+                    }
+                    Some(before) if before != parent => {
+                        set.insert(*path);
+                        reparented.push(*path);
+                    }
+                    Some(_) => {}
+                }
+            }
+            for path in old.keys().filter(|path| !new.contains_key(path)) {
+                set.insert(*path);
+            }
+            if !reparented.is_empty() {
+                let mut children: HashMap<SymbolId, Vec<SymbolId>> = HashMap::new();
+                for ty in current.types.iter() {
+                    if let Some(parent) = ty.parent {
+                        children.entry(parent).or_default().push(ty.path);
+                    }
+                }
+                while let Some(path) = reparented.pop() {
+                    for &child in children.get(&path).into_iter().flatten() {
+                        if set.insert(child) {
+                            reparented.push(child);
+                        }
+                    }
+                }
+            }
         }
-        if !same(&self.chains, &other.chains) {
-            return Some("procedure chains");
+        if !same(&self.fields, &current.fields) {
+            fn by_owner(fields: &[Arc<FieldProjection>]) -> HashMap<SymbolId, Vec<&FieldProjection>> {
+                let mut owners: HashMap<SymbolId, Vec<&FieldProjection>> = HashMap::new();
+                for field in fields {
+                    owners.entry(field.owner).or_default().push(field);
+                }
+                owners
+            }
+            let old = by_owner(&self.fields);
+            let new = by_owner(&current.fields);
+            for (owner, fields) in &new {
+                if old.get(owner) != Some(fields) {
+                    set.insert(*owner);
+                }
+            }
+            for owner in old.keys().filter(|owner| !new.contains_key(owner)) {
+                set.insert(*owner);
+            }
         }
-        if !same(&self.procedure_membership, &other.procedure_membership) {
-            return Some("procedure membership");
+        // Procedure chains outside the set must be the same, in order (a set class's own chains are written with its
+        // procedure lists; the membership they order is compared per owner below).
+        if !same(&self.chains, &current.chains) {
+            let outside = |chains: &Arc<[ProcedureChain]>| {
+                chains.iter().filter(|chain| !set.contains(&chain.owner)).cloned().collect::<Vec<_>>()
+            };
+            let (old, new) = (outside(&self.chains), outside(&current.chains));
+            if old != new {
+                let at = old.iter().zip(&new).position(|(a, b)| a != b).unwrap_or(old.len().min(new.len()));
+                let name = |chain: Option<&ProcedureChain>| {
+                    chain.map(|chain| {
+                        format!(
+                            "{} {} {} ({} entries)",
+                            named(chain.owner),
+                            if chain.verb { "verb" } else { "proc" },
+                            named(chain.name),
+                            chain.entries.len()
+                        )
+                    })
+                };
+                return Err(format!(
+                    "procedure chains: {} against {} outside the set, first difference at {at}: {:?} against {:?}",
+                    old.len(),
+                    new.len(),
+                    name(old.get(at)),
+                    name(new.get(at))
+                ));
+            }
         }
-        if !same(&self.procedure_declarations, &other.procedure_declarations) {
-            return Some("procedure declarations");
+        // A procedure's declaration mode is part of its row's frame (`frame_contribution`), which the delta writes only
+        // for the rows the link marks dirty: any difference composes in full (named, with whether its owner is in the
+        // set).
+        if !same(&self.procedure_declarations, &current.procedure_declarations) {
+            let differs = self
+                .procedure_declarations
+                .iter()
+                .find(|(key, mode)| current.procedure_declarations.get(*key) != Some(*mode))
+                .or_else(|| {
+                    current
+                        .procedure_declarations
+                        .iter()
+                        .find(|(key, mode)| self.procedure_declarations.get(*key) != Some(*mode))
+                })
+                .map(|(key, _)| *key);
+            let owner = match differs {
+                Some(Key::Proc { owner, .. } | Key::Verb { owner, .. }) => Some(owner),
+                _ => None,
+            };
+            return Err(format!(
+                "procedure declarations: {} against {} keys, first difference {} (its owner in the set: {})",
+                self.procedure_declarations.len(),
+                current.procedure_declarations.len(),
+                key_named(differs),
+                owner.is_some_and(|owner| set.contains(&owner))
+            ));
         }
-        if !same(&self.shared_slot_order, &other.shared_slot_order) {
-            return Some("shared slot order");
+        // Membership is written as one procedure list per owner (`methods::procedure_membership`): outside the set each
+        // owner's list must be the same, in order (the encounter order across owners is not written).
+        if !same(&self.procedure_membership, &current.procedure_membership) {
+            let outside = |order: &Arc<[Key]>| {
+                let mut lists: BTreeMap<(SymbolId, bool), Vec<Key>> = BTreeMap::new();
+                for &key in order.iter() {
+                    let (owner, verb) = match key {
+                        Key::Proc { owner, .. } => (owner, false),
+                        Key::Verb { owner, .. } => (owner, true),
+                        _ => (SymbolId::of("/"), false),
+                    };
+                    if !set.contains(&owner) {
+                        lists.entry((owner, verb)).or_default().push(key);
+                    }
+                }
+                lists
+            };
+            let (old, new) = (outside(&self.procedure_membership), outside(&current.procedure_membership));
+            if old != new {
+                let first = old
+                    .keys()
+                    .chain(new.keys())
+                    .find(|owner| old.get(*owner) != new.get(*owner))
+                    .copied();
+                return Err(format!(
+                    "procedure membership: owner {} differs outside the set",
+                    first.map_or_else(|| "?".into(), |(owner, verb)| format!("{} (verbs: {verb})", named(owner)))
+                ));
+            }
         }
-        if !same(&self.procedure_statics, &other.procedure_statics) {
-            return Some("procedure statics");
-        }
-        if !same(&self.runtime_writes, &other.runtime_writes) {
-            return Some("runtime writes");
-        }
-        None
+        // The shared slot order is the footer's order: a class set lays the footer out again from it
+        // (`materialize_members_scoped`), so it is not compared here.
+        Ok(set)
     }
 }
 impl ClassProjection {
@@ -151,7 +308,6 @@ impl ClassProjection {
         ProjectionOutput {
             source_features: self.source_features,
             procedure_declarations: Arc::clone(&self.procedure_declarations),
-            shared_slot_order: Arc::clone(&self.shared_slot_order),
             procedure_statics: Arc::clone(&self.procedure_statics),
             runtime_writes: Arc::clone(&self.runtime_writes),
             types: Arc::clone(&self.types),
@@ -604,30 +760,11 @@ pub(crate) fn materialize_types_with_roster(
                     ProjectionError::Unsupported("unavailable parent class record".into())
                 })?
                 .clone();
-            let path = spelling(ty.path)?;
-            let display = path.rsplit('/').next().unwrap_or(path).replace('_', " ");
-            let letter = display.chars().take(1).collect::<String>();
-            record.initial_ids[0] = strings
-                .intern(dmb, path.as_bytes())
-                .map_err(|e| ProjectionError::Unsupported(format!("type path {e:?}")))?;
-            record.initial_ids[1] = parent;
-            if image_family.contains(&parent) {
-                // DreamMaker 516.1687 gives source subclasses of /image and /mutable_appearance a null
-                // name and text (production build: 59 records; fixtures/native_compiler/image_defaults).
-                // Authored assignments are applied by common writers.
-                record.initial_ids[2] = NONE;
-                record.text = NONE;
+            let image = image_family.contains(&parent);
+            reset_skeleton(&mut record, spelling(ty.path)?, parent, image, dmb, strings)?;
+            if image {
                 image_family.insert(index);
-            } else {
-                record.initial_ids[2] = strings
-                    .intern(dmb, display.as_bytes())
-                    .map_err(|e| ProjectionError::Unsupported(format!("type display {e:?}")))?;
-                record.text = strings
-                    .intern(dmb, letter.as_bytes())
-                    .map_err(|e| ProjectionError::Unsupported(format!("type letter {e:?}")))?;
             }
-            record.lists_and_procs = [NONE; 6];
-            record.overrides = NONE;
             constructed.insert(index, record);
         }
     }
@@ -646,10 +783,149 @@ pub(crate) fn materialize_types_with_roster(
     Ok(MaterializedClassRoster::issued(type_ids))
 }
 
+/// A composition over a class set (composition from the delta, `composition/delta.rs`): the member and header writers
+/// write only `owners`' records and lists; every other class keeps its retained declaration records and header recipe.
+pub(crate) struct ClassScope<'a> {
+    pub owners: &'a std::collections::BTreeSet<SymbolId>,
+    /// The retained composition's declaration records (`FieldRecords`).
+    pub declarations: &'a FieldRecords,
+    /// The retained composition's header recipes by class slot.
+    pub recipes: &'a HashMap<u32, Arc<header_recipes::HeaderRecipe>>,
+}
+/// The class roster of a model whose classes are all composed (composition from the delta): every class key's slot.
+pub(crate) fn roster_of_tables(tables: &dm_link::LinkTables) -> MaterializedClassRoster {
+    MaterializedClassRoster::issued(
+        tables
+            .iter_assignments()
+            .filter_map(|(key, index)| match key {
+                Key::Type(path) => Some((path, index)),
+                _ => None,
+            })
+            .collect(),
+    )
+}
+pub(crate) use headers::{finalize_headers_scoped, ClassRecipes};
+/// Why the member and header writers cannot compose over `set` (None: they can): a set holding the root, the world,
+/// the savefile or a client configuration owner (written by the whole-model writers `materialize_members_scoped` skips),
+/// or a class with a shared field (the variable footer is the whole model's).
+pub(crate) fn scope_refusal(
+    projection: &ClassProjection,
+    tables: &dm_link::LinkTables,
+    set: &std::collections::BTreeSet<SymbolId>,
+) -> Result<Option<String>, ProjectionError> {
+    for special in ["/", "/world", "/savefile"] {
+        if set.contains(&SymbolId::of(special)) {
+            return Ok(Some(format!("{special} is in the class set")));
+        }
+    }
+    if routing::client_configuration_order(projection, tables)?.iter().any(|owner| set.contains(owner)) {
+        return Ok(Some("a client configuration owner is in the class set".into()));
+    }
+    if projection.fields.iter().any(|field| field.shared && set.contains(&field.owner)) {
+        return Ok(Some("a class of the set has a shared field".into()));
+    }
+    Ok(None)
+}
+/// A source class's own part of its starting record (the rest is its nearest engine ancestor's): its path, parent,
+/// display name and letter (DreamMaker 516.1687 gives source subclasses of /image and /mutable_appearance a null name
+/// and text: production build 59 records, fixtures/native_compiler/image_defaults; authored assignments are applied by
+/// the common writers), and no lists.
+fn reset_skeleton(
+    record: &mut byond_dmb::dmb::Class,
+    path: &str,
+    parent: u32,
+    image: bool,
+    dmb: &mut byond_dmb::dmb::Dmb,
+    strings: &mut crate::composition::StringIndex,
+) -> Result<(), ProjectionError> {
+    use byond_dmb::ids::NONE;
+    let display = path.rsplit('/').next().unwrap_or(path).replace('_', " ");
+    let letter = display.chars().take(1).collect::<String>();
+    record.initial_ids[0] = strings
+        .intern(dmb, path.as_bytes())
+        .map_err(|e| ProjectionError::Unsupported(format!("type path {e:?}")))?;
+    record.initial_ids[1] = parent;
+    if image {
+        record.initial_ids[2] = NONE;
+        record.text = NONE;
+    } else {
+        record.initial_ids[2] = strings
+            .intern(dmb, display.as_bytes())
+            .map_err(|e| ProjectionError::Unsupported(format!("type display {e:?}")))?;
+        record.text = strings
+            .intern(dmb, letter.as_bytes())
+            .map_err(|e| ProjectionError::Unsupported(format!("type letter {e:?}")))?;
+    }
+    record.lists_and_procs = [NONE; 6];
+    record.overrides = NONE;
+    Ok(())
+}
+/// The starting record of source class `path` in a composition over a class set, as `materialize_types_with_roster`
+/// constructs it: the record of its nearest engine ancestor (`engine`: the engine image's records by path; a record's
+/// only class reference is its parent, which `reset_skeleton` sets) with the class's own part.
+pub(crate) fn class_skeleton(
+    engine: &byond_dmb::dmb::Dmb,
+    engine_paths: &HashMap<&[u8], usize>,
+    dmb: &mut byond_dmb::dmb::Dmb,
+    parents: &HashMap<SymbolId, Option<SymbolId>>,
+    tables: &dm_link::LinkTables,
+    symbols: &dm_ir::SymbolTable,
+    strings: &mut crate::composition::StringIndex,
+    path: SymbolId,
+) -> Result<byond_dmb::dmb::Class, ProjectionError> {
+    use byond_dmb::ids::NONE;
+    let spelling = |symbol| {
+        symbols
+            .text(symbol)
+            .ok_or_else(|| ProjectionError::Unsupported(format!("missing type spelling {symbol:?}")))
+    };
+    let parent_path = parents
+        .get(&path)
+        .copied()
+        .flatten()
+        .ok_or_else(|| ProjectionError::Unsupported("a set class has no parent".into()))?;
+    let parent = if spelling(parent_path)? == "/" {
+        NONE
+    } else {
+        tables
+            .index(Key::Type(parent_path))
+            .ok_or_else(|| ProjectionError::Unsupported("unbound set class parent".into()))?
+    };
+    // The nearest engine ancestor: source classes are never engine records.
+    let mut at = Some(parent_path);
+    let mut base = None;
+    while let Some(ancestor) = at {
+        if let Some(&index) = engine_paths.get(spelling(ancestor)?.as_bytes()) {
+            base = Some(index);
+            break;
+        }
+        at = parents.get(&ancestor).copied().flatten();
+    }
+    let base = base.ok_or_else(|| ProjectionError::Unsupported("a set class has no engine ancestor".into()))?;
+    // The image family as `materialize_types_with_roster` finds it: /image and every engine class below it.
+    let mut image = false;
+    let mut walk = Some(base);
+    let mut steps = 0;
+    while let Some(index) = walk {
+        let record = engine.classes.get(index).ok_or(ProjectionError::MissingMember)?;
+        if engine.string(record.path_string_id()) == Some(b"/image".as_slice()) {
+            image = true;
+            break;
+        }
+        steps += 1;
+        if steps > engine.classes.len() {
+            return Err(ProjectionError::Unsupported("cyclic engine class ancestry".into()));
+        }
+        walk = (record.initial_ids[1] != NONE).then_some(record.initial_ids[1] as usize);
+    }
+    let mut record = engine.classes[base].clone();
+    reset_skeleton(&mut record, spelling(path)?, parent, image, dmb, strings)?;
+    Ok(record)
+}
 #[path = "class_projection/members.rs"]
 mod members;
 pub use members::materialize_members;
-pub(crate) use members::materialize_members_with_roster;
+pub(crate) use members::{materialize_members_scoped, materialize_members_with_roster};
 pub(crate) use members::FieldRecords;
 pub(crate) use members::plain_scalar_record;
 

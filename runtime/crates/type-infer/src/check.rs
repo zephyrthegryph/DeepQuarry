@@ -2,7 +2,10 @@
 //! set of the location it lands in, and writes what fell outside (`runtime/docs/type_inference.md` section 9).
 //!
 //! It is installed by bworld's `infer-check` feature (`BVM_INFER_CHECK=<image>`), solves the "today" model of that image
-//! in process, and looks every store up by id (the run and the analysis read the same image). The shipped runtime has no
+//! in process, and looks every store up by id (the run and the analysis read the same image). With
+//! `BVM_INFER_CHECK_TABLE=<table>` it checks a table written by `type-infer --table` instead of solving: the kinds the
+//! generator would read, loaded onto the model's locations (fields, globals, and every proc's return, `.`, arguments and
+//! locals; the table's `src` column is not checked). The shipped runtime has no
 //! such check: nothing depends on it, it only proves the analysis on a real run.
 
 use std::collections::HashMap;
@@ -28,8 +31,18 @@ pub struct Checker {
 impl Checker {
     pub fn new(image: &'static ProgramImage, out: PathBuf) -> Checker {
         let mut model = Model::new(image, Mode::Today);
-        model.solve();
-        eprintln!("[infer-check] model solved: {} locations in {:.1} s; violations go to {}", model.locs.len(), model.elapsed, out.display());
+        match std::env::var_os("BVM_INFER_CHECK_TABLE") {
+            Some(t) => {
+                let text = std::fs::read_to_string(&t).unwrap_or_else(|e| panic!("[infer-check] read {}: {e}", t.to_string_lossy()));
+                let table = crate::table::Table::parse(&text).unwrap_or_else(|e| panic!("[infer-check] table: {e}"));
+                let missing = load_table(&mut model, &table);
+                eprintln!("[infer-check] table {} loaded onto {} locations ({missing} procs with no row); violations go to {}", t.to_string_lossy(), model.locs.len(), out.display());
+            }
+            None => {
+                model.solve();
+                eprintln!("[infer-check] model solved: {} locations in {:.1} s; violations go to {}", model.locs.len(), model.elapsed, out.display());
+            }
+        }
         Checker { model, out, stores: 0, checked: 0, unresolved: 0, bad: HashMap::new() }
     }
 
@@ -64,6 +77,75 @@ impl Checker {
             _ => true,
         }
     }
+}
+
+/// Put a table's kinds on the model's locations (every other location stays empty). Returns the procs with no row.
+fn load_table(m: &mut Model, t: &crate::table::Table) -> usize {
+    let image = m.image;
+    let mut by_path: HashMap<String, u32> = HashMap::new();
+    for i in 0..image.types.len() as u32 {
+        by_path.insert(crate::hier::type_label(image, i), i);
+    }
+    let cls = |s: &Option<String>| -> u32 {
+        match s.as_deref() {
+            None | Some("any") => ANY,
+            Some(p) if p.starts_with("prim") => PRIM | p[4..].parse::<u32>().unwrap_or(0),
+            Some(p) => by_path.get(p).copied().unwrap_or(ANY),
+        }
+    };
+    let val = |k: &crate::table::Kind| -> AVal {
+        let mut v = AVal::BOT;
+        v.bits = k.bits;
+        if v.has(OBJ) {
+            v.obj = cls(&k.obj);
+        }
+        if v.has(TYPE) {
+            v.ty = cls(&k.ty);
+        }
+        if v.has(VARS) {
+            v.vars = cls(&k.vars);
+        }
+        v
+    };
+    for (i, f) in m.fields.fields.iter().enumerate() {
+        let key = (crate::hier::type_label(image, f.root), image.text(f.name).to_string());
+        if let Some(k) = t.fields.get(&key) {
+            let l = m.field_loc[i] as usize;
+            m.vals[l] = val(k);
+        }
+    }
+    for (g, &l) in m.global_loc.clone().iter().enumerate() {
+        if let Some(k) = t.globals.get(&image.text(image.globals[g].name).to_string()) {
+            m.vals[l as usize] = val(k);
+        }
+    }
+    let mut missing = 0;
+    let mut ordinal: HashMap<Option<rustydream_image::StrId>, u32> = HashMap::new();
+    for p in 0..image.procs.len() as u32 {
+        let o = ordinal.entry(image.procs[p as usize].path).or_insert(0);
+        let ord = *o;
+        *o += 1;
+        let shape = rustydream_bvm::aot::shape_hash(image, rustydream_image::ProcId(p));
+        let row = t.procs.get(&crate::hier::proc_label(image, rustydream_image::ProcId(p))).and_then(|rows| rows.iter().find(|r| r.shape == shape && r.ordinal == ord));
+        let Some(row) = row else {
+            missing += 1;
+            continue;
+        };
+        let (r, d) = (m.ret_loc(p), m.dot_loc(p));
+        m.vals[r as usize] = val(&row.ret);
+        m.vals[d as usize] = val(&row.dot);
+        for (i, k) in row.args.iter().enumerate() {
+            if let Some(l) = m.arg_loc(p, i as u32) {
+                m.vals[l as usize] = val(k);
+            }
+        }
+        for (i, k) in row.locals.iter().enumerate() {
+            if let Some(l) = m.local_loc(p, i as u32) {
+                m.vals[l as usize] = val(k);
+            }
+        }
+    }
+    missing
 }
 
 impl StoreCheck for Checker {

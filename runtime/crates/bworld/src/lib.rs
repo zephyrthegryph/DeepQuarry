@@ -11,6 +11,7 @@
 //! * `boot`: the `boot-image` command and its stage log.
 //! * `census`: runtime errors grouped by failing opcode and message shape (the boot report's census tables).
 //! * `net`: the network side: `world.OpenPort`, the queue of client events the scheduler drains each tick.
+//! * `mapnet`: the world side of the map stream: marked changes, per-publish snapshots, one frame per client.
 //! * `sight`: the visibility kernel behind view(), oview(), viewers(), hearers() and the order of range().
 
 pub mod aot;
@@ -26,6 +27,7 @@ pub mod host;
 pub mod icons;
 pub mod infercheck;
 pub mod map;
+pub mod mapnet;
 pub mod matrix;
 pub mod names;
 pub mod net;

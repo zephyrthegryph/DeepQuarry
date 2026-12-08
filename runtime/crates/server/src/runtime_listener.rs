@@ -57,6 +57,11 @@ pub enum RuntimeServerCommand {
     InterfaceQuery {
         control: Vec<u8>,
     },
+    /// `winget()`/`winexists()` (`0x00a9`, the payload built by the world: `docs/net-threads.md` "winget"). The client answers
+    /// each with a [`RuntimeServerEvent::WingetReply`], in order.
+    Winget {
+        payload: Vec<u8>,
+    },
     BrowseResource {
         logical_path: String,
         filename: String,
@@ -74,6 +79,12 @@ pub enum RuntimeServerCommand {
         message: Vec<u8>,
         buttons: Vec<Vec<u8>>,
     },
+    /// `client << sound(...)`: a sound command (`0x006d`). `file` is the sound's resource path (registered for the client
+    /// if it has not got it; the server fills `command.resource_index`); `None` with `resource_index` 0xffff stops the channel.
+    Sound {
+        file: Option<String>,
+        command: rustydream_protocol::ui::SoundCommand,
+    },
     /// `mob << "text"` / `client << "text"`: incoming text (`0x0027`) for the default output control.
     Text {
         text: Vec<u8>,
@@ -84,6 +95,8 @@ pub enum RuntimeServerCommand {
     LoginComplete(Box<RuntimeLogin>),
     /// `/client/New` returned null: the connection is closed.
     LoginRefused,
+    /// `del(client)` after login (a kick): the connection is closed; its disconnect event follows as for a client that left.
+    Disconnect,
 }
 
 /// What the world thread hands the I/O task when a login completes: the world as the bootstrap describes it, after
@@ -96,15 +109,16 @@ pub struct RuntimeLogin {
     pub view_center: RuntimeAppearance,
     /// The client's mob, when `/client/New` gave it one.
     pub mob: Option<RuntimeLoginMob>,
+    /// The map as the client first sees it (the login forms of `0x0008`, `0x0007` and `0x006a`); `None`: the world
+    /// publishes no map, and a typed initial index stands in.
+    pub map: Option<crate::mapfeed::MapFrame>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuntimeLoginMob {
-    /// The mob's appearance (its `id` is the world's appearance id).
+    /// The mob's appearance (its `id` is the world's appearance id; its `verbs` are the client's, registered with
+    /// `RegisterVerb` before `LoginComplete`).
     pub appearance: RuntimeAppearance,
-    /// The verbs the client has (indices registered with `RegisterVerb` before `LoginComplete`), carried in the mob
-    /// appearance's verb section.
-    pub verb_indices: Vec<u16>,
 }
 
 /// How a listener serves its connections.
@@ -151,6 +165,12 @@ pub struct WorldPhaseTwo {
     pub custom_input: bool,
     /// `client.authenticate` is 0.
     pub authentication_disabled: bool,
+    /// A `DblClick()` override (on `/client` or an atom).
+    pub custom_dblclick: bool,
+    /// The phase-two mouse word: `ServerPhaseTwo5161687::MOUSE_*` bits of the mouse procs the world overrides.
+    pub mouse_procs: u16,
+    /// The 45-byte form's extension word (`EXTENSION_MOUSE_MOVE`, `EXTENSION_MOUSE_WHEEL`), 0 for none.
+    pub mouse_extension: u32,
 }
 
 /// The world's answer to a stateless `0x83` query: what `world/Topic` returned. A null (or any value that is neither text nor
@@ -174,6 +194,8 @@ pub struct ClientOutbound {
     tx: tokio_mpsc::UnboundedSender<RuntimeServerCommand>,
     queued: Arc<std::sync::atomic::AtomicUsize>,
     overflow: Arc<tokio::sync::Notify>,
+    /// The connection's map slot (`mapfeed.rs`): map frames do not queue, the newest replaces the one not yet taken.
+    pub map: Arc<crate::mapfeed::MapFeed>,
 }
 
 /// The queue was full (the client is being dropped) or the connection is gone.
@@ -211,6 +233,7 @@ impl ClientOutbound {
 pub struct ClientOutboundReceiver {
     rx: tokio_mpsc::UnboundedReceiver<RuntimeServerCommand>,
     queued: Arc<std::sync::atomic::AtomicUsize>,
+    pub map: Arc<crate::mapfeed::MapFeed>,
 }
 
 impl ClientOutboundReceiver {
@@ -232,11 +255,21 @@ fn client_outbound_channel() -> (ClientOutbound, ClientOutboundReceiver, Arc<tok
     let (tx, rx) = tokio_mpsc::unbounded_channel();
     let queued = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let overflow = Arc::new(tokio::sync::Notify::new());
+    let map = Arc::new(crate::mapfeed::MapFeed::default());
     (
-        ClientOutbound { tx, queued: Arc::clone(&queued), overflow: Arc::clone(&overflow) },
-        ClientOutboundReceiver { rx, queued },
+        ClientOutbound { tx, queued: Arc::clone(&queued), overflow: Arc::clone(&overflow), map: Arc::clone(&map) },
+        ClientOutboundReceiver { rx, queued, map },
         overflow,
     )
+}
+
+/// One value of a mouse command: the client sends references (tag 0: a kind byte and a u32) beside numbers and text.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MouseValue {
+    Null,
+    Num(f32),
+    Text(Vec<u8>),
+    Target(crate::mapfeed::MouseTarget),
 }
 
 #[derive(Clone, Debug)]
@@ -284,6 +317,16 @@ pub enum RuntimeServerEvent {
         connection: ConnectionId,
         topic: Vec<u8>,
     },
+    /// A mouse command (`0x0002` mouse form). `target` (the command's header reference) and every reference among `values`
+    /// are resolved on the connection task against what the client was sent ([`crate::mapfeed::ClientMapState::resolve_cid`]).
+    Mouse {
+        connection: ConnectionId,
+        /// The operation word (3 Click, 4 DblClick, 5 MouseUp, 6 MouseDown, 8 pointer over (Entered/Move/Exited); 7 and 0x1e
+        /// keep the producer's drop and wheel slots, unproven: `docs/net-threads.md` section 5).
+        operation: u16,
+        target: crate::mapfeed::MouseTarget,
+        values: Vec<MouseValue>,
+    },
     PromptReply {
         connection: ConnectionId,
         prompt_id: u32,
@@ -293,6 +336,12 @@ pub enum RuntimeServerEvent {
         connection: ConnectionId,
         prompt_id: u32,
         button: Vec<u8>,
+    },
+    /// The client's answer to the oldest `winget()`/`winexists()` it was sent (`0x00a9`: the text, NUL, a zero u32). It
+    /// carries no id: answers come in the order of the queries (a real Dream Seeker, `docs/net-threads.md` "winget").
+    WingetReply {
+        connection: ConnectionId,
+        value: Vec<u8>,
     },
 }
 
@@ -453,8 +502,14 @@ async fn wait_for_shutdown(shutdown: &mut watch::Receiver<bool>) {
 
 fn log_connection_result(joined: Option<Result<Result<()>, tokio::task::JoinError>>) {
     match joined {
-        Some(Ok(Err(error))) => tracing::warn!(%error, "runtime connection failed"),
+        // Also on stderr: a world host (bworld) installs no tracing subscriber, and a connection the server closes on
+        // an error is otherwise invisible.
+        Some(Ok(Err(error))) => {
+            eprintln!("[net] connection failed: {error:#}");
+            tracing::warn!(%error, "runtime connection failed")
+        }
         Some(Err(error)) if !error.is_cancelled() => {
+            eprintln!("[net] connection task failed: {error}");
             tracing::warn!(%error, "runtime connection task failed")
         }
         _ => {}
@@ -642,6 +697,36 @@ impl ConnectionRegistration {
                 topic,
             })
             .context("world thread stopped before Topic dispatch")
+    }
+
+    pub(crate) fn publish_mouse(
+        &mut self,
+        operation: u16,
+        target: crate::mapfeed::MouseTarget,
+        values: Vec<MouseValue>,
+    ) -> Result<()> {
+        anyhow::ensure!(self.published, "connection is not published to the world");
+        if !self.admit() {
+            return Ok(());
+        }
+        self.events
+            .send(RuntimeServerEvent::Mouse {
+                connection: self.connection,
+                operation,
+                target,
+                values,
+            })
+            .context("send mouse command to world")?;
+        Ok(())
+    }
+
+    /// A winget answer. Not counted by the flood guard: dropping one would leave the asking proc parked; the world ignores an
+    /// answer it did not ask for.
+    pub(crate) fn publish_winget_reply(&mut self, value: Vec<u8>) -> Result<()> {
+        anyhow::ensure!(self.published, "connection is not published to the world");
+        self.events
+            .send(RuntimeServerEvent::WingetReply { connection: self.connection, value })
+            .context("world thread stopped before winget reply dispatch")
     }
 
     pub(crate) fn publish_prompt_reply(

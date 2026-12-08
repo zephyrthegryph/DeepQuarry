@@ -6,8 +6,10 @@
 //! parts, the type and resource answers and the non-text stage (compared by their retained identities). The
 //! procedure-table rows of the units the link delta marks dirty (with their argument-source helpers) are then cleared and
 //! written again at their link indexes by the same writers the full composition uses; every other row is the retained
-//! model's. Anything else (a type, class, initializer, list or string change, a key added, removed or moved) composes in
-//! full, and the reason is logged (`native compose: full (...)`).
+//! model's. A class set (classes added, removed, reparented or with other fields) is written again by the member and
+//! header writers over the set (`rewrite_classes`); keys come and go only at the tables' ends, and a set's own record or
+//! list may move into a removed key's hole. Anything else composes in full, and the reason is logged
+//! (`native compose: full (...)`).
 //!
 //! Every write is recorded (table, index, old row) and undone if the request fails before its output is encoded.
 //! `DMB_COMPOSE_VERIFY=1` composes the full model as well and compares every table row for row.
@@ -31,6 +33,10 @@ pub(super) struct ComposeState {
     references: Arc<dm_link::ArgumentSourceReferences>,
     mobs: Arc<dm_link::MobBindings>,
     fields: crate::class_projection::FieldRecords,
+    /// Each class's effective header recipe: a composition over a class set takes every other class's from here.
+    recipes: crate::class_projection::ClassRecipes,
+    /// The header before the callback flags (`materialize_callback_flags`) and after them.
+    callback_headers: (byond_dmb::dmb::Header, byond_dmb::dmb::Header),
     /// Each procedure-table row's final-instruction certificate (`final_instructions::Certificates`).
     certificates: final_instructions::Certificates,
     /// The header before the final instruction flags and compatibility line were applied.
@@ -49,6 +55,8 @@ pub(super) struct FullComposition<'a> {
     pub references: Arc<dm_link::ArgumentSourceReferences>,
     pub mobs: dm_link::MobBindings,
     pub fields: crate::class_projection::FieldRecords,
+    pub recipes: crate::class_projection::ClassRecipes,
+    pub callback_headers: (byond_dmb::dmb::Header, byond_dmb::dmb::Header),
 }
 impl ComposeState {
     /// The state of a full composition, when its inputs are comparable (None: the next request composes in full).
@@ -81,6 +89,8 @@ impl ComposeState {
             references: full.references,
             mobs: Arc::new(full.mobs),
             fields: full.fields,
+            recipes: full.recipes,
+            callback_headers: full.callback_headers,
             certificates,
             header,
         })
@@ -106,28 +116,42 @@ enum Undo {
     Strings(usize, Vec<DmString>),
     /// The variable table was cut to `.0` rows and grown again; `.1` are the rows it had from `.0` on.
     Variables(usize, Vec<Variable>),
+    /// The class order before the link's class order replaced it.
+    ClassOrder(byond_dmb::dmb::ClassOrder),
+    /// A class record written over (a class of the set).
+    Class(usize, byond_dmb::dmb::Class),
+    /// The class table was cut to `.0` rows and grown again; `.1` are the rows it had from `.0` on.
+    Classes(usize, Vec<byond_dmb::dmb::Class>),
+    /// The list table was cut to `.0` rows and grown again; `.1` are the rows it had from `.0` on.
+    Lists(usize, Vec<Arc<Vec<u32>>>),
+    /// The composition state's declaration records and header recipes before a composition over a class set replaced
+    /// them.
+    ClassState(crate::class_projection::FieldRecords, crate::class_projection::ClassRecipes),
 }
 #[derive(Default)]
 struct UndoLog(Vec<Undo>);
 impl UndoLog {
-    /// The list, procedure and variable rows written, each once, and the string and variable tails cut and grown.
-    fn changed_rows(&self) -> byond_dmb::dmb::ChangedRows {
+    /// The list, procedure and variable rows written, each once, and the string and variable tails cut and grown; None
+    /// when a class record or the list table's length changed (the encoder then writes every table, reusing rows).
+    fn changed_rows(&self) -> Option<byond_dmb::dmb::ChangedRows> {
         let mut changed = byond_dmb::dmb::ChangedRows::default();
         for undo in &self.0 {
             match undo {
+                Undo::Class(..) | Undo::Classes(..) | Undo::Lists(..) => return None,
+                Undo::ClassState(..) => {}
                 Undo::Proc(index, _) => changed.procs.push(*index),
                 Undo::List(index, _) => changed.lists.push(*index),
                 Undo::Variable(index, _) => changed.variables.push(*index),
                 Undo::Strings(keep, old) => changed.strings = Some((*keep, old.clone())),
                 Undo::Variables(keep, old) => changed.variable_tail = Some((*keep, keep + old.len())),
-                Undo::Certificate(..) => {}
+                Undo::Certificate(..) | Undo::ClassOrder(_) => {}
             }
         }
         for rows in [&mut changed.lists, &mut changed.procs, &mut changed.variables] {
             rows.sort_unstable();
             rows.dedup();
         }
-        changed
+        Some(changed)
     }
     fn restore(self, dmb: &mut Dmb, state: &mut ComposeState) {
         for undo in self.0.into_iter().rev() {
@@ -149,6 +173,22 @@ impl UndoLog {
                     dmb.variables.truncate(keep);
                     dmb.variables.extend(rows);
                 }
+                Undo::ClassOrder(order) => dmb.class_order = order,
+                Undo::Class(index, row) => dmb.classes[index] = row,
+                Undo::Classes(keep, rows) => {
+                    dmb.classes.truncate(keep);
+                    dmb.classes.extend(rows);
+                }
+                Undo::Lists(keep, rows) => {
+                    dmb.lists.resize_shared(keep, unwritten_list());
+                    for row in rows {
+                        dmb.lists.push_shared(row);
+                    }
+                }
+                Undo::ClassState(fields, recipes) => {
+                    state.fields = fields;
+                    state.recipes = recipes;
+                }
             }
         }
     }
@@ -161,7 +201,28 @@ enum DirtyRow {
     Helper(usize),
 }
 
-/// Why this request composes in full (None: it may compose from the delta), and the rows it rewrites.
+/// What a request composes from the delta: the procedure-table rows it rewrites and the class set whose records, lists
+/// and declaration records it writes again (`ProjectionOutput::class_set`; empty: no class changed).
+struct Admitted {
+    rows: Vec<DirtyRow>,
+    set: BTreeSet<SymbolId>,
+}
+
+/// The link keys a class of `set` owns: its class record and its class-side lists (its declaration records are
+/// `Key::Variable { owner, .. }`).
+fn set_keys(set: &BTreeSet<SymbolId>) -> HashSet<Key> {
+    use crate::symbolic::{ClassListOwner, DECLARATIONS_LIST, INITIAL_VALUES_LIST, OVERRIDES_LIST, PROC_LIST, VERB_LIST};
+    set.iter()
+        .flat_map(|&path| {
+            [VERB_LIST, PROC_LIST, INITIAL_VALUES_LIST, DECLARATIONS_LIST, OVERRIDES_LIST]
+                .into_iter()
+                .map(move |slot| crate::symbolic::class_list_key(ClassListOwner::Class(path), slot))
+                .chain([Key::Type(path)])
+        })
+        .collect()
+}
+
+/// Why this request composes in full (Err), else what it composes from the delta.
 fn admit(
     state: &ComposeState,
     engine: &[u8],
@@ -169,7 +230,8 @@ fn admit(
     projection: &crate::class_projection::ClassProjection,
     values: &dyn crate::class_projection::TypeValuePolicy,
     stage: Option<&dyn NonTextOutputStage>,
-) -> Result<Vec<DirtyRow>, String> {
+    symbols: &SymbolTable,
+) -> Result<Admitted, String> {
     let delta = batch.tables.delta().ok_or("the link has no delta")?;
     if delta.full {
         return Err("the link was rebuilt".into());
@@ -177,24 +239,51 @@ fn admit(
     if !delta.relative_to(&state.bindings) {
         return Err("the link delta is not relative to the retained model's bindings".into());
     }
-    // Only string and local-variable keys may come or go (the tables' tails, `resize_tails`); any other key change, a
-    // move or a slot change composes in full.
-    let only_strings = !delta.full
-        && delta.moved.is_empty()
-        && !delta.slots_changed
-        && delta
-            .added
-            .iter()
-            .chain(&delta.removed)
-            .all(|(key, _)| matches!(key, Key::String(_) | Key::LocalVariable { .. }));
-    if !delta.same_bindings() && !only_strings {
+    if xxhash_rust::xxh3::xxh3_128(engine) != state.engine {
+        return Err("the engine image changed".into());
+    }
+    // The classes whose own projection entries changed; a part that is not per class composes in full.
+    let set = state
+        .projection
+        .class_set(&projection.output(), symbols)
+        .map_err(|part| format!("class projection changed ({part})"))?;
+    if !set.is_empty() {
+        if let Some(reason) = crate::class_projection::scope_refusal(projection, &batch.tables, &set)
+            .map_err(|error| format!("class set: {error:?}"))?
+        {
+            return Err(reason);
+        }
+        // A class initializer is attached to its class record by the procedure emission, which a class set does not run.
+        if let Some(identity) = batch.initializers.iter().map(|unit| unit.identity).find(
+            |identity| matches!(identity, dm_link::InitializerIdentity::Class(owner) if set.contains(owner)),
+        ) {
+            return Err(format!("a class of the set has an initializer ({identity:?})"));
+        }
+    }
+    let owned = set_keys(&set);
+    let of_set = |key: &Key| match key {
+        Key::Variable { owner, .. } => set.contains(owner),
+        Key::Type(_) | Key::ListRow { .. } => owned.contains(key),
+        _ => false,
+    };
+    // String and local-variable keys may come or go (the tables' tails, `resize_tails`), and the set's own keys; any
+    // other key change, a move or a slot change composes in full.
+    let tails = |key: &Key| matches!(key, Key::String(_) | Key::LocalVariable { .. }) || of_set(key);
+    // A removal fills its hole with the table's highest row (the link's swap-remove): a set's own declaration record or
+    // class list may move so, its writer writes it at its new index (`resize_tails` cuts the vacated end).
+    let movable = |key: &Key| matches!(key, Key::Variable { .. } | Key::ListRow { .. }) && of_set(key);
+    if !delta.same_bindings()
+        && (!delta.moved.iter().all(|(key, _, _)| movable(key))
+            || delta.slots_changed
+            || !delta.added.iter().chain(&delta.removed).all(|(key, _)| tails(key)))
+    {
         let other = delta
             .added
             .iter()
             .chain(&delta.removed)
             .map(|(key, _)| key)
-            .chain(delta.moved.iter().map(|(key, _, _)| key))
-            .find(|key| !matches!(key, Key::String(_) | Key::LocalVariable { .. }))
+            .find(|key| !tails(key))
+            .or_else(|| delta.moved.iter().map(|(key, _, _)| key).find(|key| !movable(key)))
             .map_or(String::new(), |key| format!("; first other: {key:?}"));
         return Err(format!(
             "keys changed ({} added, {} removed, {} moved{other})",
@@ -207,15 +296,12 @@ fn admit(
         return Err(format!("{} link contributors removed", delta.removed_contributors.len()));
     }
     if let Some(key) = delta.content_changed.iter().find(|key| {
-        !matches!(
+        !(matches!(
             key,
             Key::Proc { .. } | Key::Verb { .. } | Key::ArgumentSource { .. } | Key::LocalVariable { .. } | Key::String(_)
-        )
+        ) || of_set(key))
     }) {
         return Err(format!("content of {key:?} changed"));
-    }
-    if xxhash_rust::xxh3::xxh3_128(engine) != state.engine {
-        return Err("the engine image changed".into());
     }
     if !state.units.iter().copied().eq(batch.units.iter().map(|unit| unit.lowered.identity))
         || !state
@@ -227,12 +313,9 @@ fn admit(
     {
         return Err("the procedure, helper or initializer roster changed".into());
     }
-    if let Some(part) = state.projection.difference(&projection.output()) {
-        return Err(format!("class projection changed ({part})"));
-    }
     match values.output_identity() {
         Some(identity) => {
-            if let Some(part) = identity.difference(state.values.as_ref()) {
+            if let Some(part) = identity.difference_outside(state.values.as_ref(), &set) {
                 return Err(format!("{part} changed"));
             }
         }
@@ -242,7 +325,7 @@ fn admit(
         (None, None) => {}
         (Some(stage), Some(retained)) => match stage.output_identity() {
             Some(identity) => {
-                if let Some(part) = identity.difference(retained.as_ref()) {
+                if let Some(part) = identity.difference_outside(retained.as_ref(), &set) {
                     return Err(format!("non-text output changed ({part})"));
                 }
             }
@@ -274,12 +357,14 @@ fn admit(
                     }
                 }
             }
+            // A class of the set: its record, lists and declaration records are written again.
+            dm_link::session::ContributorId::Keyed(key) if of_set(key) => {}
             dm_link::session::ContributorId::Keyed(key) => {
                 return Err(format!("dirty contributor {key:?} is not a procedure"));
             }
         }
     }
-    Ok(rows)
+    Ok(Admitted { rows, set })
 }
 
 /// Compose from the delta when the request admits it: `Ok(None)` composes in full (the reason is logged).
@@ -302,8 +387,11 @@ pub(super) fn compose(
         return Ok(None);
     };
     let (mut dmb, seed, mut state, encoded) = retained;
+    // The retained list encoding, taken before any row changes (a changed list tail clears it): the encode reuses its
+    // unchanged rows.
+    let rows_previous = dmb.lists.encoded_rows();
     let mut undo = UndoLog::default();
-    let admitted = admit(&state, engine, batch, projection, values, stage).and_then(|rows| {
+    let admitted = admit(&state, engine, batch, projection, values, stage, symbols).and_then(|Admitted { rows, set }| {
         if seed.admit_same(&dmb).is_none() {
             return Err("the retained string seed does not cover the retained model".into());
         }
@@ -324,8 +412,13 @@ pub(super) fn compose(
         }) {
             return Err(format!("an added local variable belongs to no rewritten procedure ({key:?})"));
         }
-        let (strings, variables) = resize_tails(&mut dmb, &mut undo, &batch.tables)?;
-        let (index, next_seed) = match strings {
+        // The model stays in class slots; a changed class order is the write's (`Dmb::class_order`).
+        let order = crate::composition::class_order_of(&batch.tables).map_err(|error| format!("{error:?}"))?;
+        if order != dmb.class_order {
+            undo.0.push(Undo::ClassOrder(std::mem::replace(&mut dmb.class_order, order)));
+        }
+        let tails = resize_tails(&mut dmb, &mut undo, &batch.tables)?;
+        let (index, next_seed) = match tails.strings {
             None => (seed.admit_same(&dmb).ok_or("the retained string seed does not cover the retained model")?, None),
             Some(_) => {
                 // The table's tail changed: keep the seed's index of the rows before it and index the new tail.
@@ -352,29 +445,45 @@ pub(super) fn compose(
                 (index, Some(next))
             }
         };
-        Ok((rows, index, strings, variables, next_seed))
+        Ok((rows, set, index, tails, next_seed))
     });
-    let (rows, string_index, strings_changed, variables_changed, next_seed) = match admitted {
+    let (rows, set, mut string_index, tails, next_seed) = match admitted {
         Ok(admitted) => admitted,
         Err(reason) => {
             if report() {
                 crate::daemon_eprintln!("native compose: full ({reason})");
             }
             undo.restore(&mut dmb, &mut state);
+            if let Some(rows) = rows_previous {
+                dmb.lists.retain_encoded_rows(rows);
+            }
             generation.give_back(dmb, seed, state, encoded);
             return Ok(None);
         }
     };
     drop(timer);
-    let rows_previous = dmb.lists.encoded_rows();
     let final_header = dmb.header.clone();
-    let result = if verify_enabled() {
+    let classes = if set.is_empty() {
+        Ok(())
+    } else {
+        rewrite_classes(
+            &mut dmb,
+            &mut undo,
+            &mut state,
+            &mut string_index,
+            engine,
+            &tails,
+            &set,
+            ClassInputs { tables: &batch.tables, projection, values, symbols, generation },
+        )
+    };
+    let result = classes.and_then(|()| if verify_enabled() {
         // The verify composition links every unit again, so the rewrite must not take the units' images.
         let mut borrowed = owned::BatchAccess::Borrowed(&**batch);
         rewrite(&mut dmb, &mut undo, &mut state, string_index, &mut borrowed, &rows, projection, symbols, generation)
     } else {
         rewrite(&mut dmb, &mut undo, &mut state, string_index, batch, &rows, projection, symbols, generation)
-    }
+    })
     .and_then(|()| finish(&mut dmb, &state.certificates, projection, &state.header, executor));
     if let Err(error) = result {
         // Undone, the model is the retained one again; the full composition decides this request.
@@ -432,15 +541,24 @@ pub(super) fn compose(
         DirtyRow::Helper(_) => (units, helpers + 1),
     });
     if report() {
-        let strings = strings_changed.map_or(String::new(), |(cut, added)| format!(", strings: {cut} cut, {added} added"))
-            + &variables_changed.map_or(String::new(), |(cut, added)| format!(", variables: {cut} cut, {added} added"));
         crate::daemon_eprintln!(
-            "native compose: delta ({units} procedure rows, {helpers} helper rows rewritten{strings}; {} writes undoable)",
+            "native compose: delta ({units} procedure rows, {helpers} helper rows, {} classes rewritten{}; {} writes undoable)",
+            set.len(),
+            tails.report(),
             undo.0.len()
         );
     }
     let seed = next_seed.unwrap_or(seed);
     state.bindings = batch.tables.binding_tables();
+    if !set.is_empty() {
+        // The next request's class set is relative to this composition's projection and answers.
+        state.projection = projection.output();
+        state.values = values.output_identity().ok_or_else(|| unsupported("type answers are not comparable"))?;
+        // The non-text stage was admitted outside the set; its identity carries the answers too.
+        if let Some(stage) = stage {
+            state.stage = Some(stage.output_identity().ok_or_else(|| unsupported("non-text output is not comparable"))?);
+        }
+    }
     let timer = dm_profile::detail_timer("compose.delta.encode");
     let mut inputs = generation::CertifiedGenerationInputs::after_validation(dmb)
         .with_string_seed(Some(seed))
@@ -448,7 +566,9 @@ pub(super) fn compose(
         .with_previous_rows(rows_previous);
     if same_header {
         // The undo log names every row and table tail the delta wrote; nothing else differs from the previous image.
-        inputs = inputs.with_changed_rows(undo.changed_rows());
+        if let Some(changed) = undo.changed_rows() {
+            inputs = inputs.with_changed_rows(changed);
+        }
     }
     let encoded = generation.encode(inputs, executor)?;
     drop(timer);
@@ -472,60 +592,134 @@ pub(super) fn compose(
     Ok(Some(encoded))
 }
 
-/// Bring the string table to the link's string rows when only its tail changed: rows of removed string keys must be the
-/// last ones, rows of added keys follow the kept ones (reserved indexes padded as the full composition pads them). Every
-/// string is one the link numbered (composition appends none), so the table is the link's. `Ok(None)`: nothing changed;
-/// `Some((cut, added))`: rows cut and rows added. Local-variable keys of a dirty procedure likewise at the variable
-/// table's end: added rows are left unwritten for the procedure's re-emission. Recorded for undo.
-#[allow(clippy::type_complexity)]
-fn resize_tails(
-    dmb: &mut Dmb,
-    undo: &mut UndoLog,
-    tables: &dm_link::LinkTables,
-) -> Result<(Option<(usize, usize)>, Option<(usize, usize)>), String> {
-    let delta = tables.delta().ok_or("the link has no delta")?;
-    let is_string = |key: &Key| matches!(key, Key::String(_));
-    let removed_variables: Vec<u32> =
-        delta.removed.iter().filter(|(key, _)| !is_string(key)).map(|&(_, index)| index).collect();
-    let added_variables: Vec<u32> =
-        delta.added.iter().filter(|(key, _)| !is_string(key)).map(|&(_, index)| index).collect();
-    let variables = if removed_variables.is_empty() && added_variables.is_empty() {
-        None
-    } else {
-        let len = dmb.variables.len();
-        let keep = len - removed_variables.len().min(len);
-        let mut removed = removed_variables;
-        removed.sort_unstable();
-        if !removed.iter().copied().eq((keep..len).map(|index| index as u32)) {
-            return Err(format!("removed local variables are not the variable table's last rows ({len} rows)"));
-        }
-        let mut added = added_variables;
-        added.sort_unstable();
-        if !added.iter().copied().eq((keep..keep + added.len()).map(|index| index as u32)) {
-            return Err(format!("added local variables do not follow the kept variable rows ({keep} rows)"));
-        }
-        undo.0.push(Undo::Variables(keep, dmb.variables[keep..].to_vec()));
-        dmb.variables.truncate(keep);
-        dmb.variables.resize(keep + added.len(), crate::composition::UNWRITTEN_VARIABLE);
-        Some((len - keep, added.len()))
-    };
-    if !delta.added.iter().chain(&delta.removed).any(|(key, _)| is_string(key)) {
-        return Ok((None, variables));
+/// What `resize_tails` cut and added: (rows cut, rows added) per table, None where the table did not change.
+#[derive(Default)]
+struct Tails {
+    strings: Option<(usize, usize)>,
+    variables: Option<(usize, usize)>,
+    classes: Option<(usize, usize)>,
+    lists: Option<(usize, usize)>,
+}
+impl Tails {
+    fn report(&self) -> String {
+        [("strings", self.strings), ("variables", self.variables), ("classes", self.classes), ("lists", self.lists)]
+            .into_iter()
+            .filter_map(|(name, change)| change.map(|(cut, added)| format!(", {name}: {cut} cut, {added} added")))
+            .collect()
     }
-    let len = dmb.strings.len();
-    let mut keep = len;
-    let mut removed: Vec<u32> = delta.removed.iter().filter(|(key, _)| is_string(key)).map(|&(_, index)| index).collect();
+}
+
+/// The rows a table of `len` rows keeps and its new length when the delta removed and added keys only at its end:
+/// removed rows must be the last ones (reserved padding above or below a removed row goes with it), added rows follow
+/// the kept ones (reserved indexes padded between them, as the full composition pads them).
+fn tail_shape(
+    len: usize,
+    mut removed: Vec<u32>,
+    mut added: Vec<u32>,
+    reserved: &dyn Fn(u32) -> bool,
+    table: &str,
+) -> Result<(usize, usize), String> {
     removed.sort_unstable();
+    added.sort_unstable();
+    let mut keep = len;
     for &index in removed.iter().rev() {
-        // Cut back over reserved padding to the removed row; it must be the last real row.
-        while keep > 0 && dm_link::is_reserved_string_index(keep as u32 - 1) && keep as u32 - 1 > index {
+        while keep > 0 && reserved(keep as u32 - 1) && keep as u32 - 1 > index {
             keep -= 1;
         }
         if keep == 0 || index as usize != keep - 1 {
-            return Err(format!("a removed string key is not at the table's end (row {index}, {keep} rows)"));
+            return Err(format!("a removed {table} key is not at the table's end (row {index}, {keep} rows)"));
         }
         keep -= 1;
     }
+    // A table never ends in reserved padding: the full composition pads only below a row it writes.
+    while !removed.is_empty() && keep > 0 && reserved(keep as u32 - 1) {
+        keep -= 1;
+    }
+    let mut end = keep;
+    for &index in &added {
+        while end < index as usize && reserved(end as u32) {
+            end += 1;
+        }
+        if index as usize != end {
+            return Err(format!("an added {table} key does not follow the kept rows (row {index}, {end} rows)"));
+        }
+        end += 1;
+    }
+    Ok((keep, end))
+}
+
+/// Bring the tables to the link's rows when only their tails changed. Every string is one the link numbered
+/// (composition appends none), so the string table is the link's: added rows get their content. Variable records
+/// (a dirty procedure's locals, a set class's declarations), class records (a set class) and list rows (a set class's
+/// lists) added at their table's end are left unwritten for their writers (class records as the placeholder record the
+/// full composition starts from). Recorded for undo.
+fn resize_tails(dmb: &mut Dmb, undo: &mut UndoLog, tables: &dm_link::LinkTables) -> Result<Tails, String> {
+    let delta = tables.delta().ok_or("the link has no delta")?;
+    // Per table, the rows the delta vacates (removed keys' and moved keys' old rows) and fills (added keys' and moved
+    // keys' new rows): a row both vacated and filled stays (its writer writes it again), the others are the table's
+    // cut end and its grown end.
+    let shape = |table: dm_link::Table| -> (Vec<u32>, Vec<u32>) {
+        let vacated: BTreeSet<u32> = delta
+            .removed
+            .iter()
+            .filter(|(key, _)| key.table() == table)
+            .map(|&(_, index)| index)
+            .chain(delta.moved.iter().filter(|(key, _, _)| key.table() == table).map(|&(_, old, _)| old))
+            .collect();
+        let filled: BTreeSet<u32> = delta
+            .added
+            .iter()
+            .filter(|(key, _)| key.table() == table)
+            .map(|&(_, index)| index)
+            .chain(delta.moved.iter().filter(|(key, _, _)| key.table() == table).map(|&(_, _, new)| new))
+            .collect();
+        (vacated.difference(&filled).copied().collect(), filled.difference(&vacated).copied().collect())
+    };
+    let mut tails = Tails::default();
+    let none = |_: u32| false;
+    // Variable records.
+    let (removed, added) = shape(dm_link::Table::Variable);
+    if !removed.is_empty() || !added.is_empty() {
+        let len = dmb.variables.len();
+        let (keep, end) = tail_shape(len, removed, added, &none, "variable")?;
+        undo.0.push(Undo::Variables(keep, dmb.variables[keep..].to_vec()));
+        dmb.variables.truncate(keep);
+        dmb.variables.resize(end, crate::composition::UNWRITTEN_VARIABLE);
+        tails.variables = Some((len - keep, end - keep));
+    }
+    // Class records.
+    let (removed, added) = shape(dm_link::Table::Type);
+    if !removed.is_empty() || !added.is_empty() {
+        let len = dmb.classes.len();
+        let (keep, end) = tail_shape(len, removed, added, &none, "class")?;
+        let mut placeholder = dmb.classes.first().cloned().ok_or("the retained model has no classes")?;
+        placeholder.initial_ids[0] = byond_dmb::ids::NONE;
+        undo.0.push(Undo::Classes(keep, dmb.classes[keep..].to_vec()));
+        dmb.classes.truncate(keep);
+        dmb.classes.resize(end, placeholder);
+        tails.classes = Some((len - keep, end - keep));
+    }
+    // List rows.
+    let (removed, added) = shape(dm_link::Table::List);
+    if !removed.is_empty() || !added.is_empty() {
+        let len = dmb.lists.len();
+        let reserved = |index: u32| dm_link::is_reserved_table_index(dm_link::Table::List, index);
+        let (keep, end) = tail_shape(len, removed, added, &reserved, "list")?;
+        undo.0.push(Undo::Lists(keep, dmb.lists.storage()[keep..].to_vec()));
+        dmb.lists.resize_shared(keep, unwritten_list());
+        for index in keep..end {
+            dmb.lists.push_shared(if reserved(index as u32) { Arc::new(Vec::new()) } else { unwritten_list() });
+        }
+        tails.lists = Some((len - keep, end - keep));
+    }
+    // Strings.
+    let is_string = |key: &Key| matches!(key, Key::String(_));
+    if !delta.added.iter().chain(&delta.removed).any(|(key, _)| is_string(key)) {
+        return Ok(tails);
+    }
+    let len = dmb.strings.len();
+    let (removed, added_rows) = shape(dm_link::Table::String);
+    let (keep, _) = tail_shape(len, removed, added_rows, &|index| dm_link::is_reserved_string_index(index), "string")?;
     let mut added: Vec<(u32, Vec<u8>)> = Vec::with_capacity(delta.added.len());
     for &(key, index) in delta.added.iter().filter(|(key, _)| is_string(key)) {
         let bytes = tables.content(key).ok_or("an added string key has no content")?;
@@ -546,7 +740,200 @@ fn resize_tails(
         let long_chunks = u16::try_from(data.len() / 65535).map_err(|_| "string too large")?;
         dmb.strings.push(DmString { data, long_chunks });
     }
-    Ok((Some((len - keep, count)), variables))
+    tails.strings = Some((len - keep, count));
+    Ok(tails)
+}
+
+/// The request inputs a composition over a class set writes from.
+struct ClassInputs<'a> {
+    tables: &'a dm_link::LinkTables,
+    projection: &'a crate::class_projection::ClassProjection,
+    values: &'a dyn crate::class_projection::TypeValuePolicy,
+    symbols: &'a SymbolTable,
+    generation: &'a RetainedGeneration,
+}
+
+/// Write the class set's records, lists and declaration records again with the full composition's writers over the
+/// set (`ClassScope`): each set class starts from its skeleton (`class_projection::class_skeleton`), its old lists and
+/// declaration records are cleared, the member and header writers write the set's, and the callback flags are derived
+/// again over the whole model (unchanged outside the set, or the request composes in full). Recorded for undo.
+#[allow(clippy::too_many_arguments)]
+fn rewrite_classes(
+    dmb: &mut Dmb,
+    undo: &mut UndoLog,
+    state: &mut ComposeState,
+    string_index: &mut StringIndex,
+    engine_bytes: &[u8],
+    tails: &Tails,
+    set: &BTreeSet<SymbolId>,
+    inputs: ClassInputs<'_>,
+) -> Result<(), CompositionError> {
+    use crate::class_projection::ProjectionError;
+    use crate::symbolic::{ClassListOwner, DECLARATIONS_LIST, INITIAL_VALUES_LIST, OVERRIDES_LIST, PROC_LIST, VERB_LIST};
+    let _timer = dm_profile::detail_timer("compose.delta.classes");
+    let ClassInputs { tables, projection, values, symbols, generation } = inputs;
+    let projected = |error: ProjectionError| unsupported(format!("class set {error:?}"));
+    let strings = dmb.strings.len();
+    let engine = Dmb::from_bytes(engine_bytes).map_err(CompositionError::Decode)?;
+    let engine_paths: HashMap<&[u8], usize> = engine
+        .classes
+        .iter()
+        .enumerate()
+        .filter_map(|(index, class)| engine.string(class.path_string_id()).map(|path| (path, index)))
+        .collect();
+    let parents: HashMap<SymbolId, Option<SymbolId>> =
+        projection.types.iter().map(|ty| (ty.path, ty.parent)).collect();
+    // Skeletons: every set class that still exists starts from its nearest engine ancestor's record.
+    let mut slots = HashSet::new();
+    for &path in set.iter().filter(|path| parents.contains_key(path)) {
+        let spelling = text(symbols, path)?;
+        if engine_paths.contains_key(spelling.as_bytes()) {
+            return Err(unsupported(format!("engine class {spelling} is in the class set")));
+        }
+        let slot = tables.index(Key::Type(path)).ok_or(CompositionError::MissingSymbol(path))? as usize;
+        let skeleton = crate::class_projection::class_skeleton(
+            &engine,
+            &engine_paths,
+            dmb,
+            &parents,
+            tables,
+            symbols,
+            string_index,
+            path,
+        )
+        .map_err(projected)?;
+        let old = std::mem::replace(
+            dmb.classes.get_mut(slot).ok_or_else(|| unsupported("a set class is past the class table"))?,
+            skeleton,
+        );
+        undo.0.push(Undo::Class(slot, old));
+        slots.insert(slot);
+    }
+    // The set's old lists and declaration records: unwritten again, for their writers.
+    let unwritten = unwritten_list();
+    let mut cleared_lists = Vec::new();
+    for &path in set {
+        for slot in [VERB_LIST, PROC_LIST, INITIAL_VALUES_LIST, DECLARATIONS_LIST, OVERRIDES_LIST] {
+            let Some(index) = tables.index(crate::symbolic::class_list_key(ClassListOwner::Class(path), slot)) else {
+                continue;
+            };
+            let index = index as usize;
+            if let Some(old) = dmb.lists.shared(index).filter(|row| !Arc::ptr_eq(row, &unwritten)).cloned() {
+                undo.0.push(Undo::List(index, old));
+                dmb.lists.set_shared(index, Arc::clone(&unwritten));
+            }
+            cleared_lists.push(index);
+        }
+    }
+    let mut cleared_variables = Vec::new();
+    for field in projection.fields.iter().filter(|field| set.contains(&field.owner)) {
+        let Some(index) = tables.index(Key::Variable { owner: field.owner, name: field.name }) else {
+            continue;
+        };
+        let index = index as usize;
+        let row = dmb.variables.get(index).cloned().ok_or_else(|| unsupported("a set record is past the table"))?;
+        if row != UNWRITTEN_VARIABLE {
+            undo.0.push(Undo::Variable(index, row));
+            dmb.variables[index] = UNWRITTEN_VARIABLE;
+        }
+        cleared_variables.push(index);
+    }
+    // The writers, over the set.
+    let scope = crate::class_projection::ClassScope { owners: set, declarations: &state.fields, recipes: &state.recipes };
+    let roster = crate::class_projection::roster_of_tables(tables);
+    let mut lists = crate::class_projection::class_lists::ClassLists::default();
+    let fields = crate::class_projection::materialize_members_scoped(
+        dmb,
+        projection,
+        (tables, (*state.mobs).clone()),
+        symbols,
+        values,
+        string_index,
+        Some(&roster),
+        &mut lists,
+        Some(&scope),
+    )
+    .map_err(projected)?;
+    let recipes = crate::class_projection::finalize_headers_scoped(
+        dmb,
+        &engine,
+        projection,
+        tables,
+        symbols,
+        string_index,
+        Some(&roster),
+        Some(generation.header_recipes.as_ref()),
+        &mut lists,
+        Some(&scope),
+    )
+    .map_err(projected)?;
+    // The footer is the one list outside the set the writers may lay out again (its shared records' order).
+    // Its row is unwritten for the flush (a list row is written once) and given back when the writers left it alone.
+    let footer = dmb.variable_footer as usize;
+    let footer_before = dmb.lists.shared(footer).cloned();
+    if footer_before.is_some() {
+        dmb.lists.set_shared(footer, Arc::clone(&unwritten));
+    }
+    let flushed = lists.flush(dmb, Some(tables)).map_err(projected);
+    if let Some(old) = footer_before {
+        if dmb.lists.shared(footer).is_some_and(|row| Arc::ptr_eq(row, &unwritten)) {
+            dmb.lists.set_shared(footer, old);
+        } else {
+            crate::daemon_eprintln!("native compose: delta: variable footer laid out again (shared record order)");
+            undo.0.push(Undo::List(footer, old));
+        }
+    }
+    flushed?;
+    if dmb.variable_footer as usize != footer {
+        return Err(unsupported("the variable footer moved to another list row"));
+    }
+    // The callback flags over the whole model, from the header the full composition derived them on.
+    let flags: Vec<u64> = dmb.classes.iter().map(|class| class.flags).collect();
+    let header = std::mem::replace(&mut dmb.header, state.callback_headers.0.clone());
+    let derived = crate::class_projection::materialize_callback_flags(dmb, projection, tables);
+    let after = std::mem::replace(&mut dmb.header, header);
+    let outside = dmb
+        .classes
+        .iter()
+        .zip(&flags)
+        .enumerate()
+        .find(|(slot, (class, before))| class.flags != **before && !slots.contains(slot))
+        .map(|(slot, _)| slot);
+    if derived.is_err() || outside.is_some() || after != state.callback_headers.1 {
+        for (class, before) in dmb.classes.iter_mut().zip(flags) {
+            class.flags = before;
+        }
+        derived.map_err(projected)?;
+        return Err(unsupported(match outside {
+            Some(slot) => format!("the callback flags of class {slot}, outside the set, changed"),
+            None => "the callback header flags changed".into(),
+        }));
+    }
+    if dmb.strings.len() != strings {
+        return Err(unsupported("a class of the set interned a string the link did not number"));
+    }
+    // Every row the set's writers own was written.
+    let classes_from = dmb.classes.len() - tails.classes.map_or(0, |(_, added)| added);
+    if let Some(slot) = (classes_from..dmb.classes.len()).find(|&slot| dmb.classes[slot].path_string_id() == byond_dmb::ids::NONE) {
+        return Err(unsupported(format!("class slot {slot} of the link was not written")));
+    }
+    let lists_from = dmb.lists.len() - tails.lists.map_or(0, |(_, added)| added);
+    if let Some(index) = cleared_lists
+        .iter()
+        .copied()
+        .chain(lists_from..dmb.lists.len())
+        .find(|&index| dmb.lists.shared(index).is_some_and(|row| Arc::ptr_eq(row, &unwritten)))
+    {
+        return Err(unsupported(format!("list row {index} of the class set was not written")));
+    }
+    if let Some(index) = cleared_variables.iter().copied().find(|&index| dmb.variables[index] == UNWRITTEN_VARIABLE) {
+        return Err(unsupported(format!("variable record {index} of the class set was not written")));
+    }
+    undo.0.push(Undo::ClassState(
+        std::mem::replace(&mut state.fields, fields),
+        std::mem::replace(&mut state.recipes, recipes),
+    ));
+    Ok(())
 }
 
 /// Clear and write again every dirty row, recording each write.
@@ -793,9 +1180,36 @@ fn compare(full: &Dmb, delta: &Dmb, tables: &dm_link::LinkTables, limit: usize) 
     if full.variable_footer != delta.variable_footer {
         out.push(format!("variable footer: full {} delta {}", full.variable_footer, delta.variable_footer));
     }
+    if full.class_order != delta.class_order {
+        out.push(format!(
+            "class order: full {:?} delta {:?}",
+            full.class_order.positions().map(<[u32]>::len),
+            delta.class_order.positions().map(<[u32]>::len)
+        ));
+    }
     if full.world != delta.world {
         out.push(format!("world: full {:?} delta {:?}", full.world, delta.world));
     }
     out.truncate(limit);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tail_shape;
+
+    /// Removed rows must be the table's last (reserved padding above one goes with it); added rows follow the kept ones
+    /// with reserved indexes padded between.
+    #[test]
+    fn tails_cut_and_grow_only_at_the_end() {
+        let none = |_: u32| false;
+        assert_eq!(tail_shape(10, vec![9, 8], vec![], &none, "t"), Ok((8, 8)));
+        assert_eq!(tail_shape(10, vec![], vec![11, 10], &none, "t"), Ok((10, 12)));
+        assert_eq!(tail_shape(10, vec![9], vec![9, 10], &none, "t"), Ok((9, 11)));
+        assert!(tail_shape(10, vec![7], vec![], &none, "t").is_err());
+        assert!(tail_shape(10, vec![], vec![11], &none, "t").is_err());
+        let reserved = |index: u32| index == 5;
+        assert_eq!(tail_shape(5, vec![], vec![6], &reserved, "t"), Ok((5, 7)));
+        assert_eq!(tail_shape(7, vec![6], vec![], &reserved, "t"), Ok((5, 5)));
+    }
 }

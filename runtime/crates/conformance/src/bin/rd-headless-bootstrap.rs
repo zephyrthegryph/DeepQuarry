@@ -175,6 +175,11 @@ struct Args {
     /// Hex payload for --send-type.
     #[arg(long, requires = "send_type")]
     send_payload_hex: Option<String>,
+
+    /// More payloads of the --send-type kind, sent in order after it on the same connection (a mouse sequence: entered,
+    /// then moved or exited). Repeatable.
+    #[arg(long, requires = "send_type")]
+    then_payload_hex: Vec<String>,
     /// Wait after initialization before sending --send-type.
     #[arg(long, default_value_t = 0, requires = "send_type")]
     send_delay_ms: u64,
@@ -468,6 +473,14 @@ fn main() -> Result<()> {
             args.corrupt_send_checksum
         );
         next_sequence = advance_interactive_sequence(next_sequence);
+        for extra in &args.then_payload_hex {
+            std::thread::sleep(Duration::from_millis(50));
+            let payload = hex::decode(extra).context("decode --then-payload-hex")?;
+            let frame = encode_encrypted_client_frame(next_sequence, kind, &payload, key)?;
+            stream.write_all(&frame)?;
+            println!("send type=0x{kind:04x} len={} hex={} sequence=0x{next_sequence:04x}", payload.len(), hex::encode(&payload));
+            next_sequence = advance_interactive_sequence(next_sequence);
+        }
     }
     if let Some(value_hex) = &args.prompt_value_hex {
         loop {

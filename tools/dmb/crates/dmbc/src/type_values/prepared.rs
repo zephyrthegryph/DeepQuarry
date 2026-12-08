@@ -86,9 +86,60 @@ impl PreparedTypeValues {
         }
     }
 }
+impl PreparedTypeValues {
+    /// The first answer that differs for a type outside `set`, or a mob answer for a type of `set` on either side (a
+    /// composition over a class set: its classes' answers may come and go, the mob table is the whole model's).
+    pub(crate) fn difference_outside(&self, other: &Self, set: &BTreeSet<SymbolId>) -> Option<&'static str> {
+        fn outside<V: PartialEq>(
+            a: &BTreeMap<SymbolId, V>,
+            b: &BTreeMap<SymbolId, V>,
+            set: &BTreeSet<SymbolId>,
+        ) -> bool {
+            a.len() + set.len() >= b.len()
+                && b.len() + set.len() >= a.len()
+                && a.iter().filter(|(path, _)| !set.contains(path)).all(|(path, value)| b.get(path) == Some(value))
+                && b.iter().filter(|(path, _)| !set.contains(path)).all(|(path, _)| a.contains_key(path))
+        }
+        if !outside(&self.tags, &other.tags, set) {
+            return Some("type answers");
+        }
+        if !outside(&self.mobs, &other.mobs, set) {
+            return Some("mob answers");
+        }
+        if set.iter().any(|path| {
+            self.mobs.get(path).is_some_and(Result::is_ok) || other.mobs.get(path).is_some_and(Result::is_ok)
+        }) {
+            return Some("a class of the set is a mob");
+        }
+        None
+    }
+}
+/// The retained type answers: compared whole, or outside a class set (`difference_outside`).
+struct TypeAnswersIdentity(PreparedTypeValues);
+impl crate::composition::OutputIdentity for TypeAnswersIdentity {
+    fn difference(&self, other: &dyn crate::composition::OutputIdentity) -> Option<String> {
+        match other.as_any().downcast_ref::<Self>() {
+            Some(other) if other.0 == self.0 => None,
+            _ => Some("type answers".into()),
+        }
+    }
+    fn difference_outside(
+        &self,
+        other: &dyn crate::composition::OutputIdentity,
+        set: &BTreeSet<SymbolId>,
+    ) -> Option<String> {
+        match other.as_any().downcast_ref::<Self>() {
+            Some(other) => self.0.difference_outside(&other.0, set).map(str::to_string),
+            None => Some("type answers (another kind)".into()),
+        }
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
 impl TypeValuePolicy for PreparedTypeValues {
     fn output_identity(&self) -> Option<Box<dyn crate::composition::OutputIdentity>> {
-        Some(crate::composition::output_identity("type answers", self.clone()))
+        Some(Box::new(TypeAnswersIdentity(self.clone())))
     }
     fn mob_index(&self, path: SymbolId) -> Result<u32, ProjectionError> {
         self.mobs.get(&path).cloned().unwrap_or_else(|| {
@@ -180,6 +231,27 @@ mod tests {
             .is_err());
         fn is_static(_: Box<dyn TypeValuePolicy + 'static>) {}
         is_static(Box::new(owned));
+    }
+    /// Outside a class set the answers must be equal; the set's may come and go, unless one is a mob.
+    #[test]
+    fn answers_compare_outside_a_class_set() {
+        let mob = SymbolId::of("/datum/redirected");
+        let plain = SymbolId::of("/datum/plain");
+        let fresh = SymbolId::of("/datum/fresh");
+        let capture = |paths: &[SymbolId]| {
+            let mut domains = PreparedValueDomains::default();
+            for &path in paths {
+                domains.include_type(path);
+            }
+            PreparedTypeValues::capture(&Policy, &domains)
+        };
+        let before = capture(&[mob, plain]);
+        let after = capture(&[mob, plain, fresh]);
+        assert_eq!(after.difference_outside(&before, &BTreeSet::new()), Some("type answers"));
+        assert_eq!(after.difference_outside(&before, &BTreeSet::from([fresh])), None);
+        assert_eq!(before.difference_outside(&after, &BTreeSet::from([fresh])), None);
+        assert_eq!(after.difference_outside(&before, &BTreeSet::from([fresh, mob])), Some("a class of the set is a mob"));
+        assert_eq!(capture(&[mob]).difference_outside(&before, &BTreeSet::from([fresh])), Some("type answers"));
     }
     #[test]
     fn prepared_resource_rejects_an_authoritative_answer_in_wrong_domain() {

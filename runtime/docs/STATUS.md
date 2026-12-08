@@ -1373,6 +1373,59 @@ the client mobs 0x46).
 Reproduce: `cargo test --profile lane -p rustydream-bworld --test net_login -- --nocapture` (`flooding_client_does_not_delay_another`
 runs by default) and `NET_CLIENTS=1,10,50,100 ... synthetic_clients -- --ignored --nocapture`.
 
+## 2026-12-07 Network lane 2, step 2: the map stream (feat/runtime-net-2)
+
+A logged-in client gets the map: turf runs and turf changes (`0x00f1`), the eye block and atoms in view (`0x0007`/`0x0008`:
+creation, move, turn, appearance change, deletion, slot reuse), appearance descriptions (`0x0026`, interned in one world table)
+and the mob's cell (`0x006a`). The world thread marks what changed and, when idle, publishes a snapshot (16x16 chunks rebuilt
+only where something moved) into each client's one-frame slot; the per-client diff and encoding run on the connection tasks.
+`net-threads.md` section 4 has the design, the grammar sources and the numbers (100 clients each sending 30x a player's rate:
+map world-thread time 7.7 ms per tick, verb round trip p50 7.5 ms). The protocol crate's `0x0007` common block (22 bytes) and
+`0x0008` section 4 (one byte) were wrong and are corrected with their tests. Movement now sets the mob's `dir` (`move_default`).
+
+Proof: `net_login` `login_replay_matches_dreamdaemon` (all 28 login packets), `scene_map_matches_dreamdaemon`,
+`scene2_map_matches_dreamdaemon` (against `captures/headless-net-scene-516.1687/`). Not built: overlays, screen objects, client
+images, sounds, prompts, mouse routing.
+
+Flags: `BWORLD_MAP_TRACE=1` (each publish: rows, chunks, frames).
+
+## 2026-12-08 Network lane 2, step 3: mouse and links reach the game (feat/runtime-net-2)
+
+Mouse commands are routed: the connection task resolves the client's references (kind 1 obj slot, 2 mob slot, 3 turf
+`x | y << 16`, 4 area; probed on DreamDaemon) and the world runs the game's `/client` mouse procs or BYOND's default (the
+atom's proc, as the client's mob). Links run `/client/Topic` with `hsrc` resolved, and BYOND's default `hsrc.Topic`. Phase
+two now tells the client which mouse procs the world defines (the mouse word and the 45-byte form, mapped one DreamDaemon
+probe world per proc). `net-threads.md` section 5. Proof: `net_login` `mouse_commands_reach_the_game`,
+`protocol` `phase_two_mouse`.
+
+Step 3b: hover. Operation 8 is the pointer over an atom, with server-side state (DreamDaemon, probed with several commands
+on one connection): MouseEntered, MouseMove over the same atom, MouseExited (with the Entered arguments) on leaving. The
+earlier table's "8 MouseDrag, 9 MouseEntered" was wrong; drag, drop and wheel stay unproven (no DreamDaemon form found).
+`net-threads.md` section 5; proof: the same test, now with a hover sequence.
+
+## 2026-12-08 Network lane 2, step 4: prompts park the asking proc (feat/runtime-net-2)
+
+`alert()` and `input()` to a client send the prompt and park the fiber until the client's reply (a small interpreter hook:
+`Host::take_park`/`park_answer`, `Fiber::waiting`); the answer is the button, the text, the number or null. `input() in list`
+and reference answers are not done (null, noted). `net-threads.md` section 6; proof: `net_login` `prompts_park_until_the_reply`.
+
+Step 5: sounds. `client << sound(...)` becomes the `0x006d` command (base, pan/frequency form, spatial form; the file named by
+its registration for the client, registered late when needed). The play and the stop match DreamDaemon's captured bytes.
+`net-threads.md` section 7; proof: `net_login` `sounds_reach_the_client`.
+
+Step 6: screen objects. `client.screen` is a list from login; its objects reach the client as DreamDaemon sends them
+(`0x0026` with `screen_loc`, `0x0076` add by slot and generation, `0x0008` at 0xffff; removal both ways). The screen appearance
+equals scene 2's byte for byte. Client images and overlays are not built. `net-threads.md` section 8; proof: `net_login`
+`screen_objects_reach_the_client`, `scene2_map_matches_dreamdaemon`.
+
+Step 7: logout, reconnect, bans. `world/IsBanned` refuses a login before the client exists; `del(client)` closes the
+connection and runs the mob's `Logout()`; a reconnect gets the same mob back, in DreamDaemon's order on the same probe.
+`net-threads.md` section 9; proof: `net_login` `kick_logout_and_reconnect`.
+
+Step 8: winget. `winget()` and `winexists()` send DreamDaemon's `0x00a9` query and park the proc until the client's answer,
+which a real Dream Seeker sent as `text NUL u32 0`, in order (captured through `rd-proxy`). `net-threads.md` section 10;
+proof: `net_login` `winget_parks_until_the_answer`.
+
 ## 2026-12-07 Generated native bodies (AOT) (feat/runtime-aot-1, design `_briefs/runtime_aot_design.md`)
 
 How it works, the flags and the tools: `runtime/docs/aot.md`. Crates `aot-gen` (the generator, the may-sleep analysis) and

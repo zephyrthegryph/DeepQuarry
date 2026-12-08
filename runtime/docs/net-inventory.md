@@ -155,3 +155,7 @@ wrong: mouse frames are decoded (`protocol::input::MouseCommand`, `SessionAction
 missing), screen objects and client images have encoders and a receiver tracker (`protocol::world`), and an appearance table
 exists in the old world crate (`world::appearance::AppearanceStore`). What is truly absent is the live map diff: the old
 endpoint only ever sent a pinned transition batch.
+
+Step 2 of lane 2 (the map stream): `0x0061`, `0x00f1`, `0x0007`, `0x0008`, `0x0026` and `0x006a` are now built from a per-tick
+snapshot (`bworld/src/mapnet.rs`, `server/src/mapfeed.rs`); the per-login `client::AppearanceIds` is replaced by the world's
+appearance table. Still missing: overlays/underlays, screen objects, client images, sounds, prompts, mouse and key routing.

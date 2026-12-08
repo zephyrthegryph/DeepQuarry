@@ -202,6 +202,9 @@ pub struct World {
     pub net: Option<crate::net::Net>,
     /// The logged-in connections and their `/client` objects (`client.rs`).
     pub clients: crate::client::Clients,
+    /// The map stream's world side (`mapnet.rs`), made at the first login; `map_live` while a client is logged in.
+    pub map: Option<Box<crate::mapnet::MapNet>>,
+    pub(crate) map_live: bool,
     pub(crate) icons: Vec<crate::files::IconData>,
     /// The full-sheet icon of each compiled resource read so far (`icon('x.dmi', ...)` filters a copy).
     pub(crate) icon_cache: std::collections::HashMap<u32, crate::files::IconData>,
@@ -338,6 +341,8 @@ impl World {
             databases: Default::default(),
             net: None,
             clients: Default::default(),
+            map: None,
+            map_live: false,
             icons: Vec::new(),
             icon_cache: Default::default(),
             icon_sheets: Default::default(),
@@ -655,6 +660,9 @@ impl World {
     /// writes in place from then on. Counted for the profile.
     pub fn set_slot(&mut self, o: ObjId, slot: usize, v: Value) {
         self.obj_gen += 1;
+        if self.map_live {
+            self.map_note_slot(o, slot);
+        }
         // The slot holds `v` from now on and lets go of its old value.
         if matches!(v, Value::Obj(_) | Value::List(_)) {
             self.lists.rc.inc(&v);
@@ -746,6 +754,9 @@ impl World {
     }
 
     pub fn relocate(&mut self, o: ObjId, to: Option<ObjId>) {
+        if self.map_live {
+            self.map_note(o);
+        }
         let sight = self.sight_relevant(o);
         let from = self.obj(o).loc;
         if !self.contents_fresh.is_empty() {
@@ -951,6 +962,9 @@ impl World {
         turf.vars_list = None;
         self.turfs_replaced += 1;
         self.sight_touch_turf(t);
+        if self.map_live {
+            self.map_note(t);
+        }
         Some(t)
     }
 
