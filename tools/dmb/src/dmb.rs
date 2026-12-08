@@ -868,6 +868,7 @@ impl Dmb {
         } else {
             2
         };
+        let _timer = dm_profile::detail_timer("dmb.write.certificate");
         let certificate = self.lists.issue_encoding(&image, ranges, width, self.class_order.clone(), sites)?;
         Ok((image, certificate))
     }
