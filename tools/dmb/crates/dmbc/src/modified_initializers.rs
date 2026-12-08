@@ -572,6 +572,10 @@ impl crate::composition::NonTextOutputStage for Stage<'_> {
                 "modified instance descriptors",
                 self.descriptors.iter().map(|(_, captured)| captured.descriptor.clone()).collect::<Vec<_>>(),
             ),
+            Box::new(crate::composition::ClassesRead(
+                "modified instance classes",
+                self.descriptors.iter().map(|(_, captured)| captured.descriptor.runtime_type()).collect(),
+            )),
             self.types.output_identity()?,
         ];
         if let Some(stage) = self.next {

@@ -3289,11 +3289,67 @@ bytes.
    reused when it is unchanged and either the order is the same or it has no sites; an unchanged row whose sites are known
    is rewritten from them; any other class row is walked. `encode_changed_rows` requires the base's order to be the
    model's (else it encodes in full) and translates the rows it splices.
-4. **Composition** (`dmbc`). The model takes `tables.class_order()`; the mob table is ordered by position; a model whose
-   order is not the identity installs no patch base (the patchers splice words into image bytes and would need their own
-   translation; they decline, the architectural path composes).
-5. **Then** (not in this lane's first pieces): `compose(delta)` for an added, removed or reparented class (lane 13 step
-   3, with lane 19's class deltas), which slots make a handful of rows.
+4. **Composition** (`dmbc`). The model takes `tables.class_order()` (`composition::class_order_of`), the full and the
+   delta composition alike: the retained model and `compose(delta)` work in slot space always, and a delta whose order
+   changed only swaps the model's order (undone with the rest). The mob table is ordered by position. The patch base
+   stays installed under any order: `patch_rows` writes the relinked code rows' class sites at their positions before
+   the splice (`ClassOrder::translate_code`), `patch_model` edits the slot-space model, an image decoded for a patch is
+   moved into slots (`model_of`, `renumber_classes`, logged; only when no retained model is left), and the spilled base
+   stores the order (`variant_spill` version 8).
+5. **Then**: `compose(delta)` for an added, removed or reparented class (coordinator, 2026-12-07: this lane's, with the
+   class-set entry points lane 19 adds for member deltas on existing classes, or its own when those have not landed),
+   which slots make a handful of rows.
+
+### Class set composition from the delta (piece C)
+
+With slots a type edit is a handful of keys (base compiler, test dme: newtype 6 added and 34,624 `Type` moved; with slots
+6 added, 0 moved). What still sent it to the full composition was admission: the projection's `types` and `fields`, the
+type answers and the added keys. `composition/delta.rs` now composes over a **class set**:
+
+- **Admission** (`admit`). `ProjectionOutput::class_set` is every class whose `TypeProjection` (added, removed, parent
+  changed; a reparented class's descendants join) or `FieldProjection`s differ. Composes in full when: the source
+  features or procedure declarations differ (a declaration mode is part of a procedure row's frame, written only for
+  rows the link marks dirty; the refusal names the first key and whether its owner is in the set); procedure chains outside the set differ (the first differing owner is
+  named); an owner's procedure membership list outside the set differs (membership is written per owner, so the
+  encounter order across owners does not count); procedure statics
+  or runtime writes differ other than in their source ordinals (a type added before them shifts the ordinals, which no
+  writer reads); the set holds `/`, `/world`, `/savefile`, a client
+  configuration owner or a class with a shared field (`class_projection::scope_refusal`), a class with an initializer, an
+  engine class (checked when the engine is decoded) or a mob (`PreparedTypeValues::difference_outside`: a mob answer for
+  a set path on either side); the type and resource answers differ outside the set; any key moved; a key other than a
+  string, a local variable or the set's own (`Type`, `Variable { owner }`, its five class-list `ListRow`s) was added or
+  removed; the non-text identity differs outside the set (a modified map instance of a set class reads its answers,
+  `composition::ClassesRead`), or the engine or the procedure roster differ.
+- **Tails** (`resize_tails`, `tail_shape`). Added and removed keys must sit at their table's end (reserved indexes
+  padded as the full composition pads them); the string, variable, class and list tables are cut and grown, recorded
+  for undo. Added class slots hold the placeholder record, added lists and records the unwritten row.
+- **Writers over the set** (`rewrite_classes`). Each set class gets its skeleton (`class_projection::class_skeleton`:
+  the nearest engine ancestor's record from the engine image, the only class reference in it being the parent, which
+  the reset writes; the image family found on the engine's own parent chain); the set's old class lists and declaration
+  records are reset to unwritten; `materialize_members_scoped` (world, client and savefile writers skipped; declarations
+  start from the retained `FieldRecords` minus the set), `finalize_headers_scoped` (the set's classes in parent order,
+  every other class's effective recipe from `ComposeState.recipes`; the recipe store keeps everything) and
+  `ClassLists::flush` write the set's rows at their link indexes. The variable footer is the one list outside the set
+  the writers may lay out again: adding a class moves where the ledger places the shared records among themselves
+  (newtype on the test dme: a shared variable and a procedure static swap at 3041 of 4706), so the scoped member writer
+  rebuilds the footer's shared tail in the current slot order from the retained records (the engine's words before it
+  stay; the tail must hold the same pairs) and writes it only when it differs, undoably. The callback flags are derived again over the whole
+  model from the retained header before callbacks; a flag change outside the set or a header after callbacks that differs
+  from the retained one composes in full (flags restored). Every list row, record and class slot the set owns must be
+  written, and no string may be interned that the link did not number.
+- **State.** `ComposeState` keeps the per-class recipes and the headers before and after the callbacks; a delta over a
+  set replaces the declaration records and recipes (undoable) and, once it succeeds, the retained projection, type
+  answers and non-text identity (the next set is relative to them; the modified-instance stage carries the type
+  answers too, compared outside the set like the policy's, and refuses when a modified map instance is of a set class).
+- **Encode.** A class record or list-table change drops the changed-rows splice: the full encode with row reuse, never
+  the full composition.
+
+What this takes from lane 19's area: the class-set entry points on the member and header writers
+(`materialize_members_scoped`, `finalize_headers_scoped` with `ClassScope`) and the per-class recipe and declaration
+state in `ComposeState`. Member deltas on existing classes (an `addvar`/`rmvar` on a class that keeps its record) go
+through the same set path when their keys sit at the tables' ends; a removed key elsewhere moves the highest row of its
+table into the hole (`carry_table`'s swap-remove: rmvar 1 `Variable` moved, rmtype `String`, `Type`, `Variable` and
+`List` moves), which this lane does not compose.
 
 ## 21. Where lane 19 stopped (lane `tools/dmb-incremental-core-19`, 2026-12-07)
 
