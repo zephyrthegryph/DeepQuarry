@@ -65,3 +65,29 @@ replacement sort_tim /proc/sortTim
   sealed /datum/sort_instance/proc/mergeLo = /datum/sort_instance/proc/mergeLo
   body /datum/sort_instance/proc/mergeHi 79a26c70050e981f
   sealed /datum/sort_instance/proc/mergeHi = /datum/sort_instance/proc/mergeHi
+replacement lighting_is_initialized /datum/system/lighting/proc/is_initialized
+  body /datum/system/lighting/proc/is_initialized 3189209f6ad3b463
+  sealed /datum/system/lighting/proc/is_initialized = /datum/system/lighting/proc/is_initialized
+replacement system_ready /datum/system/proc/ready
+  body /datum/system/proc/ready e414e0994f169014
+  sealed /datum/system/proc/ready = /datum/system/chemistry/ready, /datum/system/circuit/ready, /datum/system/instruments/ready, /datum/system/plants/ready, /datum/system/proc/ready, /datum/system/skybox/ready, /datum/system/sounds/ready
+replacement skybox_ready /datum/system/skybox/ready
+  body /datum/system/skybox/ready 9b2cfb0f799ba51d
+  sealed /datum/system/skybox/ready = /datum/system/skybox/ready
+  body /datum/system/proc/ready e414e0994f169014
+  sealed /datum/system/proc/ready = /datum/system/chemistry/ready, /datum/system/circuit/ready, /datum/system/instruments/ready, /datum/system/plants/ready, /datum/system/proc/ready, /datum/system/skybox/ready, /datum/system/sounds/ready
+replacement starlight_value /datum/system/skybox/proc/starlight_value
+  body /datum/system/skybox/proc/starlight_value 3315aa1e9443c9ca
+  sealed /datum/system/skybox/proc/starlight_value = /datum/system/skybox/proc/starlight_value
+replacement dust_appearance_index /datum/system/skybox/proc/dust_appearance_index
+  body /datum/system/skybox/proc/dust_appearance_index 379c147164b3fd94
+  sealed /datum/system/skybox/proc/dust_appearance_index = /datum/system/skybox/proc/dust_appearance_index
+replacement mapedge_appearance /datum/system/skybox/proc/mapedge_appearance
+  body /datum/system/skybox/proc/mapedge_appearance cbe8982aa0549881
+  sealed /datum/system/skybox/proc/mapedge_appearance = /datum/system/skybox/proc/mapedge_appearance
+replacement atoms_booting /proc/atoms_booting
+  body /proc/atoms_booting e56b99534d141a30
+  sealed /proc/atoms_booting = -
+replacement materialization_host /proc/materialization_host
+  body /proc/materialization_host 9409df6f139265fb
+  sealed /proc/materialization_host = -

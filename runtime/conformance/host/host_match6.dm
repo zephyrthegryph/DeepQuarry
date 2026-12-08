@@ -1149,3 +1149,17 @@ var/global/match6_atom_new_first
     del(O)
     del(H)
     del(P)
+
+// `call(O, "name")()` runs a verb of that name when no proc has it (the game's `after(src, delay, VERB_REF(fit_viewport))`
+// on a /client verb), with arguments; the most derived override runs.
+/obj/match6_verbs/verb/match6_fit(n as num)
+    return "verb [n]"
+/obj/match6_verbs/sub/match6_fit(n as num)
+    return "sub [n]"
+/obj/match6_verbs/verb/match6_named()
+    set name = "Match Named"
+    return "named"
+/proc/snip_call_by_name_verb()
+    var/obj/match6_verbs/O = new
+    var/obj/match6_verbs/sub/S = new
+    world.log << "[call(O, "match6_fit")(1)] [call(S, "match6_fit")(2)] [call(O, "match6_named")()]"

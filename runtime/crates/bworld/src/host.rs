@@ -1071,6 +1071,12 @@ impl Host for World {
     }
 
     fn obj_text(&mut self, obj: ObjId) -> Vec<u8> {
+        // A client prints its key, as on DreamDaemon (`"[client]"`; the game's `Invalid argument: client: ...` messages).
+        if self.clients.conns.iter().any(|c| c.obj == obj) {
+            if let Value::Str(s) = crate::client::var(self, obj, b"key") {
+                return s.to_vec();
+            }
+        }
         let o = self.obj(obj);
         match o.kind {
             Kind::World => return b"world".to_vec(),
@@ -1110,6 +1116,26 @@ impl Host for World {
     fn output(&mut self, target: &Value, _value: &Value, text: &[u8]) -> HostResult<()> {
         match target {
             Value::Obj(o) if matches!(self.obj(*o).kind, Kind::World | Kind::Log) => {
+                // `world << 'file.ogg'` and `world << sound(...)` play on every client and write nothing to the log
+                // (`fixtures/byond-516/sound_file_dd.sh`; the game's `SEND_SOUND(world, ...)` round-start announcement).
+                if matches!(self.obj(*o).kind, Kind::World) {
+                    let is_sound_datum = match _value {
+                        Value::Obj(v) => self.types.by_path("/sound").is_some_and(|t| self.obj(*v).ty.is_some_and(|vt| self.types.is_a(vt, t))),
+                        _ => false,
+                    };
+                    let file = if is_sound_datum { None } else { self.sound_file_of(_value) };
+                    if is_sound_datum || file.is_some() {
+                        for i in 0..self.clients.conns.len() {
+                            let command = match (&file, _value) {
+                                (Some(path), _) => self.sound_file_command(path.clone()),
+                                (None, Value::Obj(v)) => self.sound_command(*v),
+                                _ => continue,
+                            };
+                            self.send_client(i, command);
+                        }
+                        return Ok(());
+                    }
+                }
                 // `world << x` also reaches every connected client (`world.log << x` only the log).
                 if matches!(self.obj(*o).kind, Kind::World) {
                     for i in 0..self.clients.conns.len() {
@@ -1163,6 +1189,14 @@ impl Host for World {
                 std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(&text_file_write(&[text, b"\n"].concat()))).map_err(|e| format!("{path}: {e}"))
             }
             Value::Obj(o) => {
+                // `<< 'file.ogg'` plays the file (DreamDaemon's own form, `World::sound_file_command`), it is not text.
+                if let Some(path) = self.sound_file_of(_value) {
+                    if let Some(i) = self.client_conn_of(*o) {
+                        let command = self.sound_file_command(path);
+                        self.send_client(i, command);
+                    }
+                    return Ok(());
+                }
                 // `<< sound(...)` is not text: a sound command to the client (`World::sound_command`).
                 if let Value::Obj(v) = _value {
                     if self.types.by_path("/sound").is_some_and(|t| self.obj(*v).ty.is_some_and(|vt| self.types.is_a(vt, t))) {
@@ -1378,6 +1412,9 @@ impl Host for World {
             | b"Stat" | b"Topic" => Ok(Value::Null),
             // mob/Logout()'s default does nothing (host corpus `logout_default`; mob_state_keys).
             b"Logout" => Ok(Value::Null),
+            // world/IsBanned()'s default reads the host's ban file (`keyban`); the runtime keeps none, so nobody is banned
+            // (`docs/net-threads.md` "Logout, reconnect, bans").
+            b"IsBanned" => Ok(Value::Null),
             // The profiler is not built; its controls do nothing and read back empty: `format = "json"` is an empty JSON array, as
             // DreamDaemon's sendmaps profile is with no clients (host corpus `profile_sendmaps_json`; `time_track` copies it).
             b"Profile" => {
@@ -2887,6 +2924,36 @@ impl World {
     /// pan, frequency, priority, status or environment set the 19-byte form (pan -100..100 is `128 + pan * 1.27`, environment
     /// -1 is 0xff); `x`, `y`, `z` or a falloff other than 1 the 26-byte spatial form (the two are exclusive on the wire; the
     /// spatial one wins). The channel byte holds 0..255 (DM allows 1024: higher channels are clamped, noted).
+    /// The path of a sound file output with `<<` (a resource or file whose name ends in a sound extension); None otherwise.
+    fn sound_file_of(&self, v: &Value) -> Option<String> {
+        if !matches!(v, Value::Res(_) | Value::Obj(_)) {
+            return None;
+        }
+        let path = String::from_utf8_lossy(&self.path_of(v)?).replace('\\', "/");
+        let ext = path.rsplit('.').next()?.to_ascii_lowercase();
+        matches!(ext.as_str(), "ogg" | "wav" | "mid" | "midi" | "mod" | "it" | "s3m" | "xm" | "oxm" | "raw" | "wma" | "aiff" | "mp3")
+            .then_some(path)
+    }
+
+    /// `client << 'file.wav'`: DreamDaemon sends the 19-byte form with channel 0, full volume and the extension bytes
+    /// `01 ff ff 00000000 00 00 ff` (`fixtures/byond-516/sound_file_dd.sh`; `<< sound('file.wav')` is the 9-byte form).
+    fn sound_file_command(&mut self, path: String) -> RuntimeServerCommand {
+        use rustydream_protocol::ui::{SoundCommand, SoundExtension};
+        let command = SoundCommand {
+            resource_index: 0,
+            flags: 0,
+            channel: 0,
+            volume_wire: 0xff,
+            trailing: 0,
+            extension: Some(SoundExtension { marker: 1, pan_wire: 0xff, reserved: 0xff, frequency_bits: 0, priority: 0, status: 0, environment: 0xff }),
+            spatial_extension: None,
+        };
+        if self.net.as_ref().is_some_and(|n| n.trace) {
+            eprintln!("[net] sound file {path:?} {command:?}");
+        }
+        RuntimeServerCommand::Sound { file: Some(path), command }
+    }
+
     pub(crate) fn sound_command(&mut self, snd: ObjId) -> RuntimeServerCommand {
         use rustydream_protocol::ui::{SoundCommand, SoundExtension, SoundSpatialExtension};
         let n = |w: &mut World, name: &[u8], default: f32| match crate::client::var(w, snd, name) {
