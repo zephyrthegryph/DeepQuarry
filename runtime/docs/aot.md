@@ -32,16 +32,34 @@ per entry and `break`s to the one asked for, so an instruction that stays in the
 taken) falls through to the next one without going back to the dispatcher, and a jump to the function's own first
 instruction (a loop whose head starts the block) is a `continue` inside it.
 
-**Every instruction is one call** into a small shared helper in `aot.rs`, `helper(cx, pc[, operand])`, followed by one
-compare of its answer: the helper does what the interpreter loop does around `step` (the reclaim check `Cx::begin`, the
-frame's pc set past it), the operation, and how the body goes on (`Cx::then` / `Cx::straight`, as the loop reads the flow).
+**What a body does per instruction** (aot-3): only what the instruction needs. The interpreter loop does three things
+around every `step`: the reclaim check, the frame's pc set past the instruction, the indirect jump into `step`. A body keeps
+the first two only where they can matter:
+
+- **The reclaim check** (`aot::due`) runs where the loop's would find something to do. The reclaim flag is set only when a
+  count reaches zero or a held value is let go (`list.rs` `dec_obj`/`dec_list`, `lifetime.rs`), and the cheap helpers'
+  number cases (a number over a number or null, pushes, compares, tests) never do either. So the check sits after every op
+  that can (`Cx::post`: an `xk` op, a slow path, `Line`, `fallback`) and once at the body's entry (`Cx::entry`). A reclaim
+  runs before the same instruction as in the loop, so `\ref` numbering and `refcount()` see nothing different.
+- **The frame's pc** is written only before an op that goes to the interpreter (`xk`, a slow path, `JmpOr`/`JmpAnd`), since
+  those ops read or move it (try/catch, for-range, `next_pops_arglist`, the line lookup of an error), and at the exits that
+  resume at it (a spent budget at a back-edge: `aot::spent`; a reclaim that changed the frame on top). Number runs and the
+  jumps do not write it. Between those points the frame's pc is stale; nothing reads it there but the stall dump's debug
+  print (`back_edge`), which may name an earlier pc.
+- **Jumps** are written in place: `Jmp`, `JmpBack` (budget charged by `aot::back_edge`, as the loop's `Flow::Back`), and
+  `Jz`/`Jnz` on the flag register (`aot::flag`; a backward one is a back-edge, as `op_jz` returns `Flow::Back`). No call.
+- **Number runs** take `IncLocal` (`++`/`--` in each push form) and `AugLocal` (`+=`/`-=`) of a number local as well, so a
+  counted loop's increment, compare and branch run with no call at all.
+
+Everything else is one call into a small shared helper in `aot.rs`, `helper(cx, pc[, operand])`, followed by one compare of
+its answer:
 
 - `aot::xk::<H, K, T>`: every instruction with no helper of its own. `K` is the decoded variant (`aot::fast_tag`), so each
   instantiation inlines only that arm of the interpreter's `step`; `T` is how the body goes on (0 straight, 1 may leave,
   2 may jump, 3 return). One function per (variant, kind) is shared by every body.
-- Number fast paths (`get_local`, `get_arg`, `set_local`, `push_num`, `push_null`, `not`, `cmp`, `arith`, `test`, `line`, the
-  jumps `jmp`/`jmp_back`/`jcond`): numbers and nulls on the spot, anything else through one cold `aot::slow` that calls the
-  `Vm::op_*` method, so the semantics stay the method's.
+- Number fast paths (`get_local`, `get_arg`, `set_local`, `push_num`, `push_null`, `not`, `cmp`, `arith`, `test`, `line`):
+  numbers and nulls on the spot, anything else through one cold `aot::slow` that writes the pc and calls the `Vm::op_*`
+  method, so the semantics stay the method's.
 - **Direct calls** (`aot::call_direct`): when an instruction pushed one frame (a call) and the callee has a body, the helper
   runs that body there, on the native stack, instead of leaving to the run loop and re-entering the caller at its pc when the
   callee returns. It does what the run loop does at a frame switch (a unit of the slice budget at the entry and at the return,
