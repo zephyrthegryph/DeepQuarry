@@ -384,15 +384,21 @@ pub(super) fn modifier_facts_reused_in<'a>(
                 &keys[ordinal].bytes,
                 &reads,
             ) {
-                reuse.store.modifiers.values.insert_current_qualified_with(
+                let receipt: dm_session::Receipt<_, _, _> = reads.into();
+                let noted = receipt.clone();
+                let stored = reuse.store.modifiers.values.insert_current_qualified_with(
                     keys[ordinal].bytes.clone().into(),
-                    reads.into(),
+                    receipt,
                     weight,
                     || ModifierArtifact {
                         input: Arc::clone(&keys[ordinal].input),
                         fact,
                     },
                 );
+                // Held clean in the answer reader index from now: the next request does not prove it read by read.
+                if let Some(admission) = admission.filter(|_| stored.is_some()) {
+                    admission.note_recorded(&noted);
+                }
             }
         }
         Ok(fact)

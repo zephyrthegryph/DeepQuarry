@@ -60,7 +60,7 @@
 /// The recipes that need more than a bench at room temperature: every chemistry recipe not filed under a room-temperature class, with its class and band.
 /proc/_book_recipe_temperatures()
 	var/list/out = list()
-	for(var/datum/xform/CR as anything in GLOB.xform_rules)
+	for(var/datum/xform/CR as anything in xform_all_rules())
 		if(CR.medium != MEDIUM_REAGENTS || CR.regime != REGIME_INSTANT || !ispath(CR.rule_type, /transformation/chem) || !CR.result)
 			continue
 		if(CR.wiki & WIKI_SPOILER)

@@ -798,12 +798,18 @@ pub(super) fn classify_one_keyed_grouped_in(
                 write.lexical_owner,
                 receipt_pool.filter(|_| !reuse.store.bounded),
             );
-            reuse.store.values.insert_current_qualified_with(
+            let noted = receipt.clone();
+            let stored = reuse.store.values.insert_current_qualified_with(
                 Arc::clone(key),
                 receipt,
                 weight,
                 || value,
-            )
+            );
+            // Held clean in the answer reader index from now: the next request does not prove it read by read.
+            if let Some(admission) = admission.filter(|_| stored.is_some()) {
+                admission.note_recorded(&noted);
+            }
+            stored
         });
         if let Some(value) = admitted {
             pending.accepted = Some(value);

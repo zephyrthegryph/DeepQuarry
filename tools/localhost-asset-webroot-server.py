@@ -16,8 +16,10 @@ DEFAULT_PORT = 18715  # outside Windows' dynamic range (49152-65535), where WinN
 BIND_FAILED = 3  # exit code the server watcher in tools/build/build.ts reads
 
 
-def configured_port():
-    # One source: the port of ASSET_CDN_URL in the server's resources.txt.
+def configured_endpoint():
+    # One source: ASSET_CDN_URL in the server's resources.txt gives the port, and its host decides who may connect:
+    # a loopback host (the default) binds loopback only; any other host (tools/test_server.sh --lan writes the
+    # machine's LAN address) binds every interface, since clients on other machines fetch from that address.
     config = os.path.join(
         os.path.dirname(__file__), '..',
         os.environ.get('SERVER_CONFIG_DIR') or 'config/example', 'resources.txt',
@@ -25,12 +27,13 @@ def configured_port():
     try:
         with open(config) as f:
             for line in f:
-                m = re.match(r'\s*ASSET_CDN_URL\s+https?://[^/:\s]+:(\d+)', line)
+                m = re.match(r'\s*ASSET_CDN_URL\s+https?://([^/:\s]+):(\d+)', line)
                 if m:
-                    return int(m.group(1))
+                    loopback = m.group(1).lower() in ('localhost', '127.0.0.1')
+                    return ('127.0.0.1' if loopback else '0.0.0.0'), int(m.group(2))
     except OSError:
         pass
-    return DEFAULT_PORT
+    return '127.0.0.1', DEFAULT_PORT
 
 
 COMPRESSIBLE_EXTENSIONS = {
@@ -105,11 +108,12 @@ class CORSRequestHandler(SimpleHTTPRequestHandler):
 
 os.makedirs(ROOT, exist_ok=True)
 os.chdir(ROOT)
-PORT = configured_port()
+HOST, PORT = configured_endpoint()
+print(f'asset webroot: serving {ROOT} on {HOST}:{PORT}', flush=True)
 try:
-    httpd = AssetHTTPServer(('127.0.0.1', PORT), CORSRequestHandler)
+    httpd = AssetHTTPServer((HOST, PORT), CORSRequestHandler)
 except OSError as error:
-    print(f'asset webroot: cannot bind 127.0.0.1:{PORT}: {error}', flush=True)
+    print(f'asset webroot: cannot bind {HOST}:{PORT}: {error}', flush=True)
     sys.exit(BIND_FAILED)
 try:
     httpd.serve_forever()

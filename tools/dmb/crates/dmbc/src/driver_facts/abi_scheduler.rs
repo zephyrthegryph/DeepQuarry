@@ -46,51 +46,19 @@ pub(super) fn admitted(
         return Admitted::default();
     };
     let entries = current_roster.entries();
-    // Rows proved at the answer table's current generation need no answer asked again (`ProvenRows`): only a row whose
-    // own unit or receipt is new, or any row after an answer moved, is proved against the table. The generation is read
-    // before and after validation; rows are remembered only when no answer moved in between. A proven row is also this
-    // request's candidate for its unit (the store holds the same variant: rows recomputed since are forgotten,
-    // `forget_recomputed`), so only the other units are looked up in the store.
-    let generation = store
-        .query_db
-        .as_ref()
-        .and_then(|db| db.answers_generation())
-        .filter(|_| admission.is_some_and(|admission| admission.has_oracle()));
-    let proven = {
-        let mut held = store.proven.lock().unwrap_or_else(|error| error.into_inner());
-        if generation.is_some() && held.generation == generation {
-            std::mem::take(&mut held.rows)
-        } else {
-            *held = Default::default();
-            Default::default()
-        }
-    };
+    // A row's semantic leaves are admitted by the shared admission: clean in the answer reader index (no answer they read
+    // changed since they were proven) or proven against the table and entered clean.
     let identities: Vec<UnitIdentity> = entries.iter().map(|entry| identity(entry.identity)).collect();
     let mut unit_keys: Vec<Arc<[u8]>> = Vec::with_capacity(entries.len());
     let mut candidates: Vec<Option<Candidate>> = Vec::with_capacity(entries.len());
-    let mut proven_row = vec![false; entries.len()];
-    // The units left to the store, by key.
+    // The units to look up in the store, by key.
     let mut wanted: HashMap<Arc<[u8]>, usize> = HashMap::new();
     for (ordinal, unit_identity) in identities.iter().enumerate() {
-        match proven.get(unit_identity) {
-            Some(row) => {
-                unit_keys.push(Arc::clone(&row.key));
-                candidates.push(Some(Candidate {
-                    unit: Arc::clone(&row.unit),
-                    value: row.value.clone(),
-                    reads: row.reads.clone(),
-                }));
-                proven_row[ordinal] = true;
-            }
-            None => {
-                let key = abi_artifacts::observations::locator(*unit_identity);
-                wanted.insert(Arc::clone(&key), ordinal);
-                unit_keys.push(key);
-                candidates.push(None);
-            }
-        }
+        let key = abi_artifacts::observations::locator(*unit_identity);
+        wanted.insert(Arc::clone(&key), ordinal);
+        unit_keys.push(key);
+        candidates.push(None);
     }
-    drop(proven);
     // The existing batch is a source of candidates, never an admission verdict.
     // Structural roster changes retain exact per-unit receipts on that same owner.
     store
@@ -179,7 +147,7 @@ pub(super) fn admitted(
     };
     let mut accepted = BTreeMap::new();
     let mut dirty = BTreeSet::new();
-    let proven_hits = std::sync::atomic::AtomicUsize::new(0);
+    let clean_before = store.clean_leaves.load(std::sync::atomic::Ordering::Relaxed);
     // Every row takes full, independent validation against the session's current answers.
     // Decline reasons: no candidate, predecessor lookup, predecessor moved,
     // inherited admission, changed receipt read.
@@ -228,15 +196,7 @@ pub(super) fn admitted(
             }
             drop(inherited_stage);
             let _changed_stage = dm_profile::stage("abi.sched.changed");
-            let proven_admission = admission.filter(|_| proven_row[ordinal]);
-            let changed = match proven_admission {
-                Some(admission) => {
-                    proven_hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    abi_artifacts::admission::changed_after_proof(&candidate.reads, &current, admission)
-                }
-                None => abi_artifacts::admission::changed(&candidate.reads, &current, admission),
-            };
-            if changed.is_some() {
+            if abi_artifacts::admission::changed(&candidate.reads, &current, admission).is_some() {
                 return Err(4);
             }
             Ok(candidate.clone())
@@ -247,23 +207,9 @@ pub(super) fn admitted(
         .enumerate()
         .map(|(ordinal, entry)| validate_full(ordinal, entry))
         .collect();
-    let generation_after = store.query_db.as_ref().and_then(|db| db.answers_generation());
-    let mut proved = BTreeMap::new();
-    let remember = generation.is_some() && generation_after == generation;
     for (ordinal, valid) in parallel.into_iter().enumerate() {
         match valid {
             Ok(candidate) => {
-                if remember {
-                    proved.insert(
-                        identities[ordinal],
-                        abi_artifacts::ProvenRow {
-                            key: Arc::clone(&unit_keys[ordinal]),
-                            unit: Arc::clone(&candidate.unit),
-                            reads: candidate.reads.clone(),
-                            value: candidate.value.clone(),
-                        },
-                    );
-                }
                 accepted.insert(ordinal, candidate);
             }
             Err(reason) => {
@@ -271,13 +217,6 @@ pub(super) fn admitted(
                 dirty.insert(ordinal);
             }
         }
-    }
-    store
-        .proven_reused
-        .fetch_add(proven_hits.load(std::sync::atomic::Ordering::Relaxed), std::sync::atomic::Ordering::Relaxed);
-    if remember {
-        *store.proven.lock().unwrap_or_else(|error| error.into_inner()) =
-            abi_artifacts::ProvenRows { generation, rows: proved };
     }
     drop(validate_stage);
     let validated = started.elapsed().as_secs_f64();
@@ -331,10 +270,10 @@ pub(super) fn admitted(
     }
     // Printed by the caller: this runs on a worker of the build's pool, whose output a daemon client never sees.
     let report = format!(
-        "native ABI schedule: entries={} candidates={} proven_earlier={} accepted={} dirty_roots={} propagated_provisional={} dirty_total={} declines(no_candidate,predecessor_lookup,predecessor_moved,inherited,changed)={:?} collect={collected:.3}s validate={:.3}s total={:.3}s",
+        "native ABI schedule: entries={} candidates={} clean_leaves={} accepted={} dirty_roots={} propagated_provisional={} dirty_total={} declines(no_candidate,predecessor_lookup,predecessor_moved,inherited,changed)={:?} collect={collected:.3}s validate={:.3}s total={:.3}s",
         entries.len(),
         candidates.iter().filter(|candidate| candidate.is_some()).count(),
-        proven_hits.load(std::sync::atomic::Ordering::Relaxed),
+        store.clean_leaves.load(std::sync::atomic::Ordering::Relaxed) - clean_before,
         accepted_now.len(),
         dirty_roots,
         provisional.len(),
@@ -354,15 +293,6 @@ pub(super) fn admitted(
         provisional,
         candidate_layouts: layouts,
         report,
-    }
-}
-
-/// Forget the proven rows of units the waves recomputed this request: the store now holds their new variant, which is
-/// this request's (and the next one's) candidate, not the remembered one.
-pub(super) fn forget_recomputed(store: &AbiArtifacts, recomputed: impl IntoIterator<Item = UnitIdentity>) {
-    let mut held = store.proven.lock().unwrap_or_else(|error| error.into_inner());
-    for unit in recomputed {
-        held.rows.remove(&unit);
     }
 }
 

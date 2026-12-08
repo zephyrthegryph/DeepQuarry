@@ -49,11 +49,10 @@
 #define BATCH_WORK_KINDS 2
 
 ///type and all subtypes should always immediately call Initialize in New(). The compiled-in map can place such an atom before any system set
-///up, so the static entries (type traits, map resolvers) its materialize reads are set up first (static_entries_setup_early()).
+///up; the static entries (type traits, map resolvers) its materialize reads build on first use.
 #define INITIALIZE_IMMEDIATE(X) ##X/New(loc, ...){\
 	..();\
 	if(!(flags & ATOM_INITIALIZED)) {\
-		static_entries_setup_early();\
 		var/previous_initialized_value = SSatoms.is_initialized();\
 		SSatoms.change_initialized(INITIALIZATION_INNEW_MAPLOAD);\
 		args[1] = TRUE;\

@@ -156,13 +156,12 @@ full suite and production never skip any of it. A test that starts needing one o
 
 | Token | Skipped work | If a test needs it |
 |---|---|---|
-| `BOOT_NEED_OWN_VALIDATE` | `own_validate_boot()` (the full suite still reports declaration conflicts at boot) | ownership tables build on first use |
 | `BOOT_NEED_EARLY_ASSETS` | Early Assets system | `get_asset_datum()` builds each on first use |
 | `BOOT_NEED_LIGHTING` | `create_all_lighting_objects()`; Lighting stays uninitialized | list it for any test reading light, luminosity or lighting objects |
 | `BOOT_NEED_RADIO` | `GLOB.autospeaker` | list it for any test that announces or speaks on radio |
 | `BOOT_NEED_HOLOMAPS` | holo minimap generation | list it for any test reading `SSholomaps` |
 
-Static entries are deliberately not deferrable: the map load itself resolves `map_resolver` and loot entries through them.
+Static entries are built on first use in every world (a type's static table the first time the type is asked for); `static_every_block_compiles` compiles them all.
 
 Compile time is not reduced: `dm-test` never runs DreamChecker (only `dm` and
 `lint` do), and the icon repack and Verdigris build are already skipped when

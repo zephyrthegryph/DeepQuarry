@@ -2879,6 +2879,31 @@ var/datum/controller/global_vars/GLOB
     }
 
     #[test]
+    fn a_never_invalidated_cache_builder_fills_like_boot_code() {
+        let content = "/datum/shared_cache
+/datum/shared_cache/New(name, builder, policy, max, flags)
+var/list/_scs_tables = list()
+var/datum/shared_cache/_sc_tables = new /datum/shared_cache(\"tables\", (/proc/build_tables), null, 0, 0)
+var/datum/shared_cache/_sc_noticed = new /datum/shared_cache(\"noticed\", (/proc/build_noticed), list(\"notice\", /datum), 0, 0)
+/proc/build_tables(key)
+	GLOB.cache_built = list()
+	return TRUE
+/proc/build_noticed(key)
+	GLOB.cache_rebuilt = list()
+	return TRUE
+";
+        let globals_src = GLOBALS.replace("	var/list/cache_like\n", "	var/list/cache_like\n	var/list/cache_built\n	var/list/cache_rebuilt\n");
+        let (root, tree, sem) = model(&[("code/defines.dm", MACROS), ("code/globals.dm", &globals_src), ("code/content.dm", content)]);
+        let decls = Decls::get(&tree);
+        let ann = Annotations::get(&sem, &decls);
+        let closed = ReadsEngine::new(&sem, &decls, &ann).closed();
+        let globals = closed.globals();
+        assert!(globals.constant_after_init("cache_built"), "written only by an SC_NEVER cache's builder");
+        assert!(!globals.constant_after_init("cache_rebuilt"), "a cache invalidated on a notice rebuilds at run time");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn a_global_written_only_while_booting_reads_like_a_constant() {
         let content = "/datum/thing
 	var/charge = 0
