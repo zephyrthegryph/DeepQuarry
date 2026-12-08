@@ -14,6 +14,8 @@ pub struct Hier {
     last: Vec<u32>,
     /// Type by path text.
     pub by_path: HashMap<Vec<u8>, u32>,
+    /// The list cells (`lattice::Cells`): joins of list values union their sets.
+    pub cells: std::cell::RefCell<crate::lattice::Cells>,
 }
 
 impl Hier {
@@ -55,7 +57,7 @@ impl Hier {
             }
         }
         let by_path = image.types.iter().enumerate().map(|(i, t)| (image.string(t.path).to_vec(), i as u32)).collect();
-        Hier { parent, depth, pre, last, by_path }
+        Hier { parent, depth, pre, last, by_path, cells: std::cell::RefCell::new(crate::lattice::Cells::new(true)) }
     }
 
     /// `a` is `b` or a subtype of it. `ANY` is an ancestor of everything; nothing but `ANY` is under `ANY`.

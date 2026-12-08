@@ -4,12 +4,21 @@
 //! against another build of the same program:
 //!
 //! ```text
-//! #rustydream-type-infer 1
+//! #rustydream-type-infer 2
 //! #image procs=<n> types=<n> instructions=<n> mode=today
 //! F  <root type path>  <var name>  <kind>
 //! G  <global name>  <kind>
 //! P  <proc path>  <shape hash, 16 hex digits>  <ordinal among procs of that path>  <ret kind>  <src kind>  <dot kind>  <arg kinds>  <local kinds>
+//! R  <proc path>  <shape hash>  <ordinal>  <pc>  <receiver class path>
 //! ```
+//!
+//! Version 2 adds the list elements and the receiver rows (version 1 tables still read):
+//! - a kind with the list bit whose lists are all followed (`runtime/docs/type_inference.md` section 2a) carries
+//!   `;el=<bits>` (the items: what `for (x in L)`, `L[n]` and `pick(L)` give), `;elobj=<class>` when they can be objects,
+//!   and for an associative list `;val=<bits>` / `;valobj=<class>` (what `L[key]` gives). No `el` means the elements are
+//!   unknown.
+//! - an `R` row is a field read or write or a call (`pc`: its instruction) whose receiver is always an object of that
+//!   class or null, proven for every run of the instruction. Sites with no row have an unknown receiver.
 //!
 //! A `<kind>` is `<bits as 4 hex digits>` then, when the bit is set, `;obj=<class path>`, `;ty=<path>`, `;vars=<class path>`
 //! (`any` for no known class). Bits: 1 null, 2 number, 4 text, 8 object, 16 list, 32 type path, 64 proc path, 128 resource,
@@ -26,7 +35,8 @@ use rustydream_image::{ProcId, ProgramImage};
 use crate::lattice::*;
 use crate::model::{Loc, Mode, Model};
 
-pub const MAGIC: &str = "#rustydream-type-infer 1";
+pub const MAGIC: &str = "#rustydream-type-infer 2";
+pub const MAGIC_V1: &str = "#rustydream-type-infer 1";
 
 pub fn kind_text(m: &Model, v: AVal) -> String {
     let cls = |c: u32| crate::hier::type_label(m.image, c);
@@ -41,10 +51,46 @@ pub fn kind_text(m: &Model, v: AVal) -> String {
     if v.has(VARS) {
         let _ = write!(s, ";vars={}", cls(v.vars));
     }
+    if v.has(LIST) && v.bits & OPAQUE != OPAQUE {
+        if let Some((items, vals)) = list_parts(m, v) {
+            let _ = write!(s, ";el={:04x}", items.bits);
+            if items.has(OBJ) {
+                let _ = write!(s, ";elobj={}", cls(items.obj));
+            }
+            if let Some(vals) = vals {
+                let _ = write!(s, ";val={:04x}", vals.bits);
+                if vals.has(OBJ) {
+                    let _ = write!(s, ";valobj={}", cls(vals.obj));
+                }
+            }
+        }
+    }
     s
 }
 
-pub fn write(m: &Model) -> String {
+/// The items and (for a list that can be associative) the values of a list value's cells; `None` when one of its lists is
+/// not followed.
+pub fn list_parts(m: &Model, v: AVal) -> Option<(AVal, Option<AVal>)> {
+    let (mut items, mut vals, mut assoc) = (AVal::BOT, AVal::BOT, false);
+    for c in m.members(v) {
+        if c == TOP_CELL {
+            return None;
+        }
+        let i = c as usize;
+        if i >= m.cell_items.len() || m.cell_items[i] == u32::MAX {
+            return None;
+        }
+        items = m.hier.join(items, m.vals[m.cell_items[i] as usize]);
+        let vv = m.vals[m.cell_vals[i] as usize];
+        if !vv.is_bot() {
+            assoc = true;
+            vals = m.hier.join(vals, vv);
+        }
+    }
+    Some((items, assoc.then_some(vals)))
+}
+
+pub fn write(m: &Model, events: &[(u32, u32, crate::interp::Event)]) -> String {
     let image = m.image;
     let mut out = String::new();
     let _ = writeln!(out, "{MAGIC}");
@@ -83,6 +129,34 @@ pub fn write(m: &Model) -> String {
             locals.join(",")
         );
     }
+    // Receivers, per site: the join over every recorded run of the instruction; a site with any unknown receiver has no row.
+    let mut recv: std::collections::BTreeMap<(u32, u32), Option<AVal>> = std::collections::BTreeMap::new();
+    for (p, pc, e) in events {
+        let r = match e {
+            crate::interp::Event::FieldRead { recv, .. } | crate::interp::Event::FieldWrite { recv, .. } => {
+                (recv.has(OBJ) && recv.obj != ANY && recv.bits & !(OBJ | NULL) == 0).then_some(AVal::obj(recv.obj))
+            }
+            crate::interp::Event::Call { recv, .. } => (*recv != ANY).then_some(AVal::obj(*recv)),
+            _ => continue,
+        };
+        let slot = recv.entry((*p, *pc)).or_insert(r);
+        *slot = match (*slot, r) {
+            (Some(a), Some(b)) => Some(m.hier.join(a, b)).filter(|j| j.obj != ANY),
+            _ => None,
+        };
+    }
+    let mut ordinal: HashMap<Option<rustydream_image::StrId>, u32> = HashMap::new();
+    let mut ords = Vec::with_capacity(image.procs.len());
+    for d in image.procs.iter() {
+        let o = ordinal.entry(d.path).or_insert(0);
+        ords.push(*o);
+        *o += 1;
+    }
+    for ((p, pc), r) in recv {
+        let Some(r) = r else { continue };
+        let shape = rustydream_bvm::aot::shape_hash(image, ProcId(p));
+        let _ = writeln!(out, "R\t{}\t{shape:016x}\t{}\t{pc}\t{}", crate::hier::proc_label(image, ProcId(p)), ords[p as usize], crate::hier::type_label(image, r.obj));
+    }
     out
 }
 
@@ -93,19 +167,28 @@ pub struct Kind {
     pub obj: Option<String>,
     pub ty: Option<String>,
     pub vars: Option<String>,
+    /// Version 2: the list items and associative values, when every list is followed.
+    pub el: Option<u16>,
+    pub el_obj: Option<String>,
+    pub val: Option<u16>,
+    pub val_obj: Option<String>,
 }
 
 impl Kind {
     pub fn parse(s: &str) -> Option<Kind> {
         let mut parts = s.split(';');
         let bits = u16::from_str_radix(parts.next()?, 16).ok()?;
-        let mut k = Kind { bits, obj: None, ty: None, vars: None };
+        let mut k = Kind { bits, obj: None, ty: None, vars: None, el: None, el_obj: None, val: None, val_obj: None };
         for p in parts {
             let (a, b) = p.split_once('=')?;
             match a {
                 "obj" => k.obj = Some(b.to_string()),
                 "ty" => k.ty = Some(b.to_string()),
                 "vars" => k.vars = Some(b.to_string()),
+                "el" => k.el = Some(u16::from_str_radix(b, 16).ok()?),
+                "elobj" => k.el_obj = Some(b.to_string()),
+                "val" => k.val = Some(u16::from_str_radix(b, 16).ok()?),
+                "valobj" => k.val_obj = Some(b.to_string()),
                 _ => return None,
             }
         }
@@ -137,12 +220,15 @@ pub struct Table {
     pub fields: HashMap<(String, String), Kind>,
     pub globals: HashMap<String, Kind>,
     pub procs: HashMap<String, Vec<ProcRow>>,
+    /// Receiver classes by (proc path, shape, ordinal, pc) (version 2).
+    pub receivers: HashMap<(String, u64, u32, u32), String>,
 }
 
 impl Table {
     pub fn parse(text: &str) -> Result<Table, String> {
         let mut lines = text.lines();
-        if lines.next() != Some(MAGIC) {
+        let first = lines.next();
+        if first != Some(MAGIC) && first != Some(MAGIC_V1) {
             return Err("not a type-infer table (bad first line)".into());
         }
         let mut t = Table::default();
@@ -165,7 +251,7 @@ impl Table {
                 "G" if f.len() == 3 => {
                     t.globals.insert(f[1].to_string(), Kind::parse(f[2]).ok_or_else(bad)?);
                 }
-                "P" if f.len() == 10 => {
+                "P" if f.len() == 9 => {
                     let row = ProcRow {
                         shape: u64::from_str_radix(f[2], 16).map_err(|_| bad())?,
                         ordinal: f[3].parse().map_err(|_| bad())?,
@@ -176,6 +262,10 @@ impl Table {
                         locals: kinds(f[8])?,
                     };
                     t.procs.entry(f[1].to_string()).or_default().push(row);
+                }
+                "R" if f.len() == 6 => {
+                    let key = (f[1].to_string(), u64::from_str_radix(f[2], 16).map_err(|_| bad())?, f[3].parse().map_err(|_| bad())?, f[4].parse().map_err(|_| bad())?);
+                    t.receivers.insert(key, f[5].to_string());
                 }
                 _ => return Err(bad()),
             }

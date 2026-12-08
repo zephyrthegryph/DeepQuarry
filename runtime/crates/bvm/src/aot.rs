@@ -62,8 +62,10 @@ pub(crate) struct AotState {
     pub entered: u64,
     /// Number-run checks that failed (`deopt`) and instructions a body ran through `fallback` (a pc with no arm, or after a
     /// deopt), by proc index: what a body hands back to the interpreter (the boot report prints the top rows).
-    pub deopts: std::collections::HashMap<u32, u64>,
-    pub fallbacks: std::collections::HashMap<u32, u64>,
+    /// Failed number checks and fallback instructions, indexed by proc (a counter bump per instruction must be cheap: a hash
+    /// map entry per fallback instruction cost the boot measurably, aot-3).
+    pub deopts: Vec<u64>,
+    pub fallbacks: Vec<u64>,
     /// Bodies are installed: the run loop counts its frame switches by kind ([`AotState::note_transition`]).
     pub counting: bool,
     /// Frame switches of the run loop, `[cause][from generated][to generated]`; cause 0 a run starts (no segment before it in
@@ -242,12 +244,11 @@ impl Vm {
 
     /// Failed number-run checks and fallback instructions so far, by proc, heaviest first: `(proc, deopts, fallbacks)`.
     pub fn aot_handbacks(&self) -> Vec<(ProcId, u64, u64)> {
-        let mut procs: Vec<u32> = self.aot.deopts.keys().chain(self.aot.fallbacks.keys()).copied().collect();
-        procs.sort_unstable();
-        procs.dedup();
-        let mut out: Vec<(ProcId, u64, u64)> = procs
-            .into_iter()
-            .map(|p| (ProcId(p), self.aot.deopts.get(&p).copied().unwrap_or(0), self.aot.fallbacks.get(&p).copied().unwrap_or(0)))
+        let n = self.aot.deopts.len().max(self.aot.fallbacks.len());
+        let get = |v: &Vec<u64>, i: usize| v.get(i).copied().unwrap_or(0);
+        let mut out: Vec<(ProcId, u64, u64)> = (0..n)
+            .map(|i| (ProcId(i as u32), get(&self.aot.deopts, i), get(&self.aot.fallbacks, i)))
+            .filter(|r| r.1 + r.2 > 0)
             .collect();
         out.sort_by_key(|r| std::cmp::Reverse(r.1 + r.2));
         out
@@ -462,6 +463,17 @@ impl<'a, H: Host> Cx<'a, H> {
         Vm::frame(self.fib).pc
     }
 
+    /// The reclaim check before the body's first instruction (the run loop calls a body without its own). [`LEAVE`] when
+    /// the pass changed the frame on top, else the frame's pc.
+    #[inline(always)]
+    pub fn entry(&mut self) -> usize {
+        if due(self.vm, self.host, self.fib) {
+            self.out = Flow::Out(Ok(Step::Next));
+            return LEAVE;
+        }
+        Vm::frame(self.fib).pc
+    }
+
     /// The flow the body leaves with ([`LEAVE`]).
     #[inline(always)]
     pub fn take_out(&mut self) -> Flow {
@@ -486,6 +498,20 @@ impl<'a, H: Host> Cx<'a, H> {
         }
         set_pc(self.fib, pc + 1);
         true
+    }
+
+    /// The interpreter loop's reclaim check before the instruction after one that may have let a value go (aot-3): the
+    /// reclaim flag is set only when a count reaches zero or a held value is let go, which the cheap helpers' number cases
+    /// never do, so the check sits after every op that can (an `xk` op, a slow path, `Line`) and at the body's entry, and
+    /// a reclaim runs at the same instruction as in the loop. `r` is the op's answer; [`LEAVE`] when the pass changed the
+    /// frame on top (the frame's pc is already the next instruction's).
+    #[inline(always)]
+    fn post(&mut self, r: usize) -> usize {
+        if r != LEAVE && due(self.vm, self.host, self.fib) {
+            self.out = Flow::Out(Ok(Step::Next));
+            return LEAVE;
+        }
+        r
     }
 
     /// The pc a jump or a stay goes to: [`FALL`] when it is the next instruction.
@@ -533,6 +559,16 @@ impl<'a, H: Host> Cx<'a, H> {
             Flow::Out(r) => self.leave(pc, Flow::Out(r)),
         }
     }
+}
+
+/// One more in a per-proc counter.
+#[inline(always)]
+fn bump(v: &mut Vec<u64>, proc: u32) {
+    let i = proc as usize;
+    if i >= v.len() {
+        v.resize(i + 1, 0);
+    }
+    v[i] += 1;
 }
 
 /// Set the running frame's pc.
@@ -605,11 +641,19 @@ fn call_direct<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
     }
     cx.vm.aot.entered += 1;
     cx.vm.aot.direct_calls += 1;
-    let image = cx.vm.image.clone();
-    let fast = cx.vm.fast_code(proc);
+    // The callee's code and decoded form, borrowed for the call without the two reference-count updates a clone of each
+    // `Arc` costs (aot-3). SAFETY: the Vm holds its image for its whole life (`Vm::image` is set once, in `Vm::new`), and an
+    // entry of `Vm::fast` is set once (`fast_code`) and never replaced or dropped, so both slices outlive the call while the
+    // body has the Vm mutably.
+    let i = proc.index();
+    let fast: *const [Fast] = match cx.vm.fast.get(i) {
+        Some(Some(f)) => Arc::as_ptr(f),
+        _ => Arc::as_ptr(&cx.vm.fast_code(proc)),
+    };
+    let code: *const [Insn] = &cx.vm.image.procs[i].code[..];
     *cx.at = Vm::frame(cx.fib).pc;
     cx.vm.aot.direct_depth += 1;
-    let fl = body(cx.vm, cx.host, cx.fib, &image.procs[proc.index()].code, &fast, cx.at, cx.left);
+    let fl = body(cx.vm, cx.host, cx.fib, unsafe { &*code }, unsafe { &*fast }, cx.at, cx.left);
     cx.vm.aot.direct_depth -= 1;
     match fl {
         // The callee returned to this frame: the run loop's frame switch back to it, then the body goes on at its pc.
@@ -697,17 +741,16 @@ pub fn fast_tag(f: &Fast) -> u8 {
 /// or the pc to go to.
 #[inline(never)]
 pub fn xk<H: Host, const K: u8, const T: u8>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
-    if !cx.begin(pc) {
-        return LEAVE;
-    }
+    set_pc(cx.fib, pc + 1);
     let f = cx.fast[pc];
     let fl = if fast_tag(&f) == K { cx.vm.step(cx.host, cx.fib, &cx.code[pc], f) } else { step_other(cx, pc, f) };
-    match T {
+    let r = match T {
         0 => cx.straight(pc, fl),
         1 => cx.then(pc, fl, false),
         2 => cx.then(pc, fl, true),
-        _ => cx.leave(pc, fl),
-    }
+        _ => return cx.leave(pc, fl),
+    };
+    cx.post(r)
 }
 
 /// A decoded form other than the one the body was generated for (it cannot be: the shape matched): the interpreter's step.
@@ -722,7 +765,7 @@ fn step_other<H: Host>(cx: &mut Cx<'_, H>, pc: usize, f: Fast) -> Flow {
 #[inline(never)]
 pub fn fallback<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
     let proc = Vm::frame(cx.fib).proc.0;
-    *cx.vm.aot.fallbacks.entry(proc).or_insert(0) += 1;
+    bump(&mut cx.vm.aot.fallbacks, proc);
     if pc >= cx.code.len() || pc >= cx.fast.len() {
         let fl = cx.vm.op_end(cx.host, cx.fib);
         return cx.leave(pc, fl);
@@ -732,10 +775,11 @@ pub fn fallback<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
     }
     let f = cx.fast[pc];
     let fl = cx.vm.step(cx.host, cx.fib, &cx.code[pc], f);
-    match cx.then(pc, fl, true) {
+    let r = match cx.then(pc, fl, true) {
         FALL => pc + 1,
         n => n,
-    }
+    };
+    cx.post(r)
 }
 
 // ---- The cheap, frequent ops, each one out-of-line function per kind: the number case of its `Vm::op_*` method in place
@@ -753,12 +797,9 @@ pub fn nop<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
 
 /// `Line`: a statement boundary (what `op_line` does).
 #[inline(never)]
-pub fn line<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
-    if !cx.begin(pc) {
-        return LEAVE;
-    }
+pub fn line<H: Host>(cx: &mut Cx<'_, H>, _pc: usize) -> usize {
     cx.vm.statement_boundary(cx.host, cx.fib);
-    FALL
+    cx.post(FALL)
 }
 
 /// The `op_*` method of a cheap op when its number case does not apply, out of line and cold, so the helpers below stay small
@@ -766,6 +807,7 @@ pub fn line<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
 #[cold]
 #[inline(never)]
 fn slow<H: Host>(cx: &mut Cx<'_, H>, pc: usize, op: u8, n: u32) -> usize {
+    set_pc(cx.fib, pc + 1);
     let fl = match op {
         0 => cx.vm.op_get_local(cx.host, cx.fib, n),
         1 => cx.vm.op_get_arg(cx.host, cx.fib, n),
@@ -775,15 +817,13 @@ fn slow<H: Host>(cx: &mut Cx<'_, H>, pc: usize, op: u8, n: u32) -> usize {
         5 => Vm::op_test(cx.fib),
         _ => Vm::op_not(cx.fib),
     };
-    cx.straight(pc, fl)
+    let r = cx.straight(pc, fl);
+    cx.post(r)
 }
 
 /// GetVar of a local: a number is pushed as is (`live` and the clone matter only for references).
 #[inline(never)]
 pub fn get_local<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
-    if !cx.begin(pc) {
-        return LEAVE;
-    }
     if let Some(Value::Num(n)) = Vm::frame(cx.fib).locals.get(i as usize) {
         let n = *n;
         cx.fib.stack.push(Value::Num(n));
@@ -794,9 +834,6 @@ pub fn get_local<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
 
 #[inline(never)]
 pub fn get_arg<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
-    if !cx.begin(pc) {
-        return LEAVE;
-    }
     if let Some(Value::Num(n)) = Vm::frame(cx.fib).args.get(i as usize) {
         let n = *n;
         cx.fib.stack.push(Value::Num(n));
@@ -808,9 +845,6 @@ pub fn get_arg<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
 /// SetVar of a local: a number over a number or null is a plain store (`store_var` lets nothing go for those).
 #[inline(never)]
 pub fn set_local<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
-    if !cx.begin(pc) {
-        return LEAVE;
-    }
     let base = Vm::frame(cx.fib).base;
     if cx.fib.stack.len() > base {
         if let Some(Value::Num(n)) = cx.fib.stack.last() {
@@ -827,19 +861,13 @@ pub fn set_local<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
 }
 
 #[inline(never)]
-pub fn push_num<H: Host>(cx: &mut Cx<'_, H>, pc: usize, n: f32) -> usize {
-    if !cx.begin(pc) {
-        return LEAVE;
-    }
+pub fn push_num<H: Host>(cx: &mut Cx<'_, H>, _pc: usize, n: f32) -> usize {
     cx.fib.stack.push(Value::Num(n));
     FALL
 }
 
 #[inline(never)]
-pub fn push_null<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
-    if !cx.begin(pc) {
-        return LEAVE;
-    }
+pub fn push_null<H: Host>(cx: &mut Cx<'_, H>, _pc: usize) -> usize {
     cx.fib.stack.push(Value::Null);
     FALL
 }
@@ -847,9 +875,6 @@ pub fn push_null<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
 /// Not of a number on top (`op_not` for anything else, and for a stack at the frame's base).
 #[inline(never)]
 pub fn not<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
-    if !cx.begin(pc) {
-        return LEAVE;
-    }
     let len = cx.fib.stack.len();
     if len > Vm::frame(cx.fib).base {
         if let Some(Value::Num(n)) = cx.fib.stack.last() {
@@ -864,9 +889,6 @@ pub fn not<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
 /// Tlt..Tge of two numbers on top: the boolean replaces them.
 #[inline(never)]
 pub fn cmp<H: Host>(cx: &mut Cx<'_, H>, pc: usize, op: u16) -> usize {
-    if !cx.begin(pc) {
-        return LEAVE;
-    }
     let len = cx.fib.stack.len();
     if len >= Vm::frame(cx.fib).base + 2 {
         if let [Value::Num(x), Value::Num(y)] = &cx.fib.stack[len - 2..] {
@@ -882,9 +904,6 @@ pub fn cmp<H: Host>(cx: &mut Cx<'_, H>, pc: usize, op: u16) -> usize {
 /// Add..Bxor of two numbers on top: the result replaces them.
 #[inline(never)]
 pub fn arith<H: Host>(cx: &mut Cx<'_, H>, pc: usize, op: u16) -> usize {
-    if !cx.begin(pc) {
-        return LEAVE;
-    }
     let len = cx.fib.stack.len();
     if len >= Vm::frame(cx.fib).base + 2 {
         if let [Value::Num(x), Value::Num(y)] = &cx.fib.stack[len - 2..] {
@@ -901,9 +920,6 @@ pub fn arith<H: Host>(cx: &mut Cx<'_, H>, pc: usize, op: u16) -> usize {
 /// Test of a number on top.
 #[inline(never)]
 pub fn test<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
-    if !cx.begin(pc) {
-        return LEAVE;
-    }
     let len = cx.fib.stack.len();
     if len > Vm::frame(cx.fib).base {
         if let Some(v @ Value::Num(_)) = cx.fib.stack.last() {
@@ -916,45 +932,39 @@ pub fn test<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
     slow(cx, pc, 5, 0)
 }
 
-/// `Jmp t`: [`LEAVE`] or `t` (the body goes there itself).
-#[inline(never)]
-pub fn jmp<H: Host>(cx: &mut Cx<'_, H>, pc: usize, t: u32) -> usize {
-    if !cx.begin(pc) {
-        return LEAVE;
-    }
-    Vm::op_jmp(cx.fib, t);
-    t as usize
-}
 
-/// `JmpBack t`: a loop back-edge, charged as the loop charges it. [`LEAVE`] or `t`.
-#[inline(never)]
-pub fn jmp_back<H: Host>(cx: &mut Cx<'_, H>, pc: usize, t: u32) -> usize {
-    if !cx.begin(pc) {
-        return LEAVE;
-    }
-    Vm::op_jmp_back(cx.fib, t);
-    if !back_edge(cx.vm, cx.fib, cx.left) {
-        return cx.leave(pc, Flow::Out(Ok(Step::Next)));
-    }
-    t as usize
-}
 
-/// The conditional jumps (`kind` 0 `Jz`, 1 `Jnz`, 2 `JmpOr`, 3 `JmpAnd`): [`FALL`], [`LEAVE`] or the pc to go to.
-#[inline(never)]
-pub fn jcond<H: Host>(cx: &mut Cx<'_, H>, pc: usize, t: u32, kind: u8) -> usize {
-    if !cx.begin(pc) {
-        return LEAVE;
-    }
-    let fl = match kind {
-        0 => Vm::op_jz(cx.fib, t),
-        1 => Vm::op_jnz(cx.fib, t),
-        2 => Vm::op_jmp_or(cx.fib, t),
-        _ => Vm::op_jmp_and(cx.fib, t),
-    };
-    cx.then(pc, fl, true)
-}
 
 // ---- Number runs (aot-gen `Virt`): the values stay in Rust `f32` locals; each speculation is checked where it is made. ----
+
+/// The flag register (what `op_jz` / `op_jnz` read): a body tests it in place.
+#[inline(always)]
+pub fn flag(fib: &mut Fiber) -> bool {
+    Vm::frame(fib).flag
+}
+
+/// A back-edge (a backward jump to `t` from the instruction at `pc`) found the slice budget spent: the frame's pc is the
+/// target, as `op_jmp_back` leaves it, and the body leaves so the loop yields.
+#[cold]
+#[inline(never)]
+pub fn spent<H: Host>(cx: &mut Cx<'_, H>, pc: usize, t: usize) -> usize {
+    set_pc(cx.fib, t);
+    cx.leave(pc, Flow::Out(Ok(Step::Next)))
+}
+
+/// Store a number into local `i` that the run read as a number just before (`op_inc_local`'s store).
+#[inline(always)]
+pub fn put_num_local(fib: &mut Fiber, i: u32, n: f32) {
+    Vm::frame(fib).locals[i as usize] = Value::Num(n);
+}
+
+/// `op_aug_local`'s number case: the local and the eval register.
+#[inline(always)]
+pub fn aug_num_local(fib: &mut Fiber, i: u32, n: f32) {
+    let f = Vm::frame(fib);
+    f.locals[i as usize] = Value::Num(n);
+    f.eval = Value::Num(n);
+}
 
 /// A number run's value onto the fiber's stack (the run ends, or a check failed).
 #[inline(always)]
@@ -1006,6 +1016,6 @@ pub fn set_flag_num(fib: &mut Fiber, n: f32) {
 pub fn deopt<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
     set_pc(cx.fib, pc);
     let proc = Vm::frame(cx.fib).proc.0;
-    *cx.vm.aot.deopts.entry(proc).or_insert(0) += 1;
+    bump(&mut cx.vm.aot.deopts, proc);
     fallback(cx, pc)
 }

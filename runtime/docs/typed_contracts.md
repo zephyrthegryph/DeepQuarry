@@ -1,0 +1,127 @@
+# Typed contracts checked at compile time (design; nothing here is built into the game)
+
+The question (coordinator for the user, 2026-12-08): if a declared type on a field, a parameter or a list's elements were a
+contract, could a whole-program analysis prove every write against it, and report the sites it cannot, with **no
+run-time checks**? This file is the design, what it would report on the test image today, and the game changes it needs,
+ranked. Every game change below is a **proposal for the user**; no DM file was changed.
+
+The analysis is `crates/type-infer` (`runtime/docs/type_inference.md`). Its numbers come from the runs of that file's
+section 5 on `fluffstation.test.dmb`.
+
+## 1. What a contract is
+
+| contract | written today as | what it promises |
+|---|---|---|
+| field | `var/obj/item/x`, `var/list/x`, `var/x as num` (DM declared type) | every value the field ever holds is of that type, or null |
+| parameter | `proc/f(obj/item/x)` | every argument every call passes is of that type, or null |
+| untyped var or list elements | `SCHEMA(T, var, schema_expr)` (exists: `code/defines/engine/declare/declare.dm:88`, 176 uses) with `num()`, `int()`, `bool()`, `schema_text()`, `schema_path(T)`, `list_of(S)`, `map_of(K, V)` | the value, or every element (key and value), fits the schema |
+| return | none (DM has no syntax) | not proposed: a return is checked through the locations it flows into |
+
+Null is always allowed: DM reads a deleted object as null, and every var starts null unless it has a default. "Never null"
+is a separate, stronger contract that needs constructor order (type_inference.md section 7).
+
+No new declaration form is needed: the DM types and `SCHEMA` already say all of it. `SCHEMA(T, v, list_of(...))` is the
+one way to give list elements a type.
+
+## 2. The check
+
+1. **Solve** the whole program (type_inference.md sections 2 to 6). The check uses the mode the game would be in: Today
+   until the by-name writes are bounded, Removed once they are.
+2. **Compare** each contract location's proven set with its declared type (`declared::judge`):
+   - **agrees**: proven. Nothing to report.
+   - **refused** (`OtherKind`, `OtherClass`): the analysis proves a value outside the type reaches the location. The
+     report names the location, the declared type, the proven set, and the write sites whose value falls outside (from the
+     recording pass: `Event::FieldWrite` per site, and the call sites' arguments; the list stores need a store event,
+     which the recording pass does not emit yet).
+   - **unprovable** (`Unknown`): something the analysis cannot follow reaches the location. The report gives the cause
+     (the root the value traces to, or the unbounded by-name write), which is what a game change would have to remove.
+3. **Nothing runs at run time.** A contract that is proven needs no check; one that is refused or unprovable is a report
+   line for a person, at build time. The test-only store check (type_inference.md section 9) is how the analysis itself
+   is tested, never part of the contract.
+
+**Where it would run:** as an `analyze`-style lint over the compiled image, after a build, reporting new refusals against a
+baseline (a ratchet, like the repo's other lints): a contract that becomes refused fails; one that becomes proven shrinks
+the baseline.
+
+**Precision the check needs and does not have yet:**
+
+- **Class sets.** An object value keeps one class, the nearest common ancestor of what reaches it. A parameter declared
+  `/mob/living` that receives a `/mob/living` from one caller and a `/turf` from another is `/atom` to the analysis, and
+  is refused even when the `/turf` caller is unreachable or guarded. 41 to 45 of the parameter refusals are of this kind
+  (`porta_turret.assess_living(L)` declared `/mob/living`, proven `/atom|null`). Keeping a small set of classes per value
+  would separate "a caller passes a `/turf`" (a real refusal) from "joined to `/atom`".
+- **Narrowing at the call.** `istype(x, T)` narrows `x` inside the proc that tests it; a caller that tests and then
+  passes is followed, but a filter through a list (`for (var/mob/M in L)`) narrows only in the loop variable.
+- **Per-site write reports.** The recording pass has the write sites of fields; for parameters it has the call sites, not
+  the argument values per site. Adding the argument values to `Event::Call` is a small change.
+
+## 3. What it would report on the test image
+
+From `runtime/docs/type_inference.md` section 10 (declared types found by the source scan; 27 223 vars, the declared
+parameter types of every proc header):
+
+| contract | Today (no game change) | Removed (all by-name writes bounded; what-if) |
+|---|---:|---:|
+| fields proven | 0 | 839 |
+| fields refused | 0 | 45 (all `OtherKind`) |
+| fields unprovable (declared, unknown) | 7 059 | 6 175 |
+| parameters proven | 0 | 29 292 |
+| parameters refused | 0 | 1 595 (45 `OtherClass`, 1 550 `OtherKind`) |
+| parameters unprovable | 67 890 | 37 003 |
+| untyped fields with one proven kind (could be declared) | 0 | 5 865 |
+| untyped parameters with one proven kind | 0 | 6 922 |
+| fields / parameters / list contents declarable with the proven type | 0 / 0 / 0 | 6 609 / 21 026 / 697 |
+
+**Today the check proves nothing on fields and parameters**: every field is reachable by an unbounded by-name write.
+Locals and returns are proven where flow-local reasoning suffices (type_inference.md section 5), but they carry no
+declared type to check.
+
+**Refused field examples (Removed):**
+
+- `/datum/language/var/space_chance` declared `/list`, proven a number only.
+- `/datum/km_ledger/var/needs_prune`, `/datum/antagonist/var/restricted_jobs`, `/datum/lore/codex/var/keywords`: declared
+  `/list`, also hold a number (a flag or count stored in the list var).
+- `/datum/op_plan/var/problems`, `provenance`, `/datum/rx_fx/var/seen_ops`: declared `/list`, also hold text (`L += "t"`
+  on a null list makes text in DM).
+- `/datum/robolimb/var/monitor_styles`, `/datum/decl/emote/var/emote_sound`: declared `/list`, hold text or a sound file.
+- `/datum/map/var/default_skybox` declared `/datum/skybox_settings`, also holds a list.
+- The `*_static` vars (`/datum/log_category/var/master_static`, `/datum/decl/hierarchy/var/parent_static`, ...): declared
+  an object type, hold a list or a path. These may be the analysis joining a static cache's several uses; each needs a look.
+
+**Refused parameter examples (Removed):**
+
+- `OtherClass`, real: `/obj/item/organ/proc/can_butcher(O)` declared `/obj/item`, called with the gibber;
+  `/datum/till/proc/ui_act_link_account(A)` declared `/datum/act/op`, called with `/datum/test_op_stub` (a test stub).
+- `OtherClass`, from joined classes (section 2): `assess_living(L)`, `splash_turf(T)`, `send_tip(target_mob)`,
+  `is_allowed_vent_crawl_item(carried_item)`, all proven `/atom` against a narrower declaration.
+- `OtherKind`: 1 550, mostly a parameter declared an object type that also receives a text or number from some caller
+  (an id passed where an object is declared, or a list).
+
+## 4. Game changes it needs, ranked by what they unlock (proposals only)
+
+Measured where a run measures it; otherwise the count is the unknown fields and parameters whose value traces to that
+source in the Removed run (an upper bound: a location can have several sources, and the report names one).
+
+| rank | change | unlocks | how measured |
+|---:|---|---|---|
+| 1 | **Bound every by-name write** (type_inference.md section 6, proposals 1 to 4): engine writes through generated direct assignments per entry, decoders and admin edits through `schema_write()` (exists) on a field with a `SCHEMA` or a declared type, same-type copy loops as explicit assignments, test-only writers out of the production image. All or nothing: one unbounded site keeps every field unknown. | 6 989 fields, 23 309 parameters, 2 064 globals become single-kind; 839 fields and 29 292 parameters proven against their declarations | Today against Removed |
+| 2 | **Stat census writes** (`stat_template_census_note`, `code/engine/stats/recompute.dm:1429`): the value it records comes from a host result; give the census a declared record type. | up to 14 746 | Removed cause sites |
+| 3 | **Kernel work items** (`run_item_members`, `code/world/kernel/work_engine.dm:336`): the members are called with a host result; a declared member list (`SCHEMA(..., list_of(...))`) would type them. | up to 5 042 | Removed cause sites |
+| 4 | **Requests and op arguments** (`request_open` `requests.dm:194`, `/datum/act/op/proc/arg` `run.dm:58`, `step_value` `run.dm:103`): answers come back untyped; each `asks()` step already has a prompt type, which could declare the answer's kind. | up to 733 + 477 + 104 | Removed cause sites |
+| 5 | **Handle resolution** (`resolve_handle_keyed` `handles.dm:127`, `slot_datum` `slots.dm:147`): a handle resolves to "any datum"; a typed handle (`schema_ref(T)` already names `T`) would give the class. | up to 682 + 673 | Removed cause sites |
+| 6 | **`getFlatIcon`** (`icons.dm:147-148`): returns an icon or a list; split the two results. | up to 550 | Removed cause sites |
+| 7 | **The declarations themselves**: fix the 45 refused fields (a list var that holds a count, text appended to a null list) and the real parameter refusals. | 45 fields, about 100 parameters | refusals |
+| 8 | **List element contracts** where the analysis already proves one kind: 697 list-holding fields and parameters could carry `SCHEMA(..., list_of(...))` today (in the Removed world). | 697 | proven-declarable count |
+
+The ranks after 1 are upper bounds from one run's cause attribution, not separate runs; measuring each needs a run with
+that source typed, which is cheap (about 2 minutes) once the change exists.
+
+## 5. What it does not cover
+
+- **Admin tools.** Under change 1 an admin edit goes through `schema_write()`, which refuses a value its schema rejects.
+  That is a run-time check, but an existing one at an input boundary, in the game, not in the analysis; the analysis
+  takes the schema as the write's type. A var with no schema and no declared type stays untyped, so an admin can still
+  write anything into it, and the analysis keeps it unknown.
+- **Savefiles and the database.** Same as admin tools: decoders through `schema_write()`.
+- **Map files.** `.dmm` overrides are in the image and are joined into the field family (type_inference.md section 4).
+- **Natives.** `call_ext` results and the two `_extools_*` fields stay as section 3 of type_inference.md describes.

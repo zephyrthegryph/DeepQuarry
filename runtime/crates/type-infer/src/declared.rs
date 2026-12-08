@@ -3,8 +3,8 @@
 //! analysis: this only reports where the two agree and where they do not.
 //!
 //! The scan is line-based: it follows the indentation of type blocks (`/obj/item` then indented `var/x`), path-form
-//! declarations (`/obj/item/var/x`), `var` blocks, and skips proc bodies. It reads only type vars, which is what the
-//! comparison needs.
+//! declarations (`/obj/item/var/x`), `var` blocks, and skips proc bodies. It reads type vars, and the parameters of a
+//! proc header written on one line (`/mob/proc/x(mob/living/L, n = 1)`).
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -16,9 +16,15 @@ use crate::report::Class;
 
 const MODIFIERS: &[&str] = &["global", "static", "const", "tmp", "final"];
 
-/// `(type path, var name)` to the declared type path (`""`: untyped).
-pub fn scan(root: &Path) -> HashMap<(String, String), String> {
+/// Declared types: `(type path, var name)` and `(proc path, parameter name)` to the declared type path (`""`: untyped).
+pub struct Decls {
+    pub vars: HashMap<(String, String), String>,
+    pub params: HashMap<(String, String), String>,
+}
+
+pub fn scan(root: &Path) -> Decls {
     let mut out = HashMap::new();
+    let mut params = HashMap::new();
     let mut files = Vec::new();
     for d in ["code", "maps", "interface"] {
         walk(&root.join(d), &mut files);
@@ -26,10 +32,52 @@ pub fn scan(root: &Path) -> HashMap<(String, String), String> {
     files.sort();
     for f in files {
         if let Ok(text) = std::fs::read(&f) {
-            scan_file(&String::from_utf8_lossy(&text), &mut out);
+            scan_file(&String::from_utf8_lossy(&text), &mut out, &mut params);
         }
     }
-    out
+    Decls { vars: out, params }
+}
+
+/// The parameters of a one-line proc header: `(a, mob/living/L, var/n = 1, x as num)`.
+fn header_params(proc_path: &str, rest: &str, params: &mut HashMap<(String, String), String>) {
+    let Some(open) = rest.find('(') else { return };
+    let inner = &rest[open + 1..];
+    let mut depth = 0i32;
+    let mut cur = String::new();
+    let mut args = Vec::new();
+    let mut closed = false;
+    for ch in inner.chars() {
+        match ch {
+            '(' | '[' => {
+                depth += 1;
+                cur.push(ch);
+            }
+            ')' | ']' if depth > 0 => {
+                depth -= 1;
+                cur.push(ch);
+            }
+            ')' => {
+                args.push(std::mem::take(&mut cur));
+                closed = true;
+                break;
+            }
+            ',' if depth == 0 => args.push(std::mem::take(&mut cur)),
+            _ => cur.push(ch),
+        }
+    }
+    if !closed {
+        return;
+    }
+    for a in args {
+        let a = a.split('=').next().unwrap_or("").split(" as ").next().unwrap_or("").trim().to_string();
+        if a.is_empty() || !a.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '/') {
+            continue;
+        }
+        let segs: Vec<&str> = a.split('/').filter(|s| !s.is_empty() && *s != "var" && !MODIFIERS.contains(s)).collect();
+        let Some((name, ty)) = segs.split_last() else { continue };
+        let ty = if ty.is_empty() { String::new() } else { format!("/{}", ty.join("/")) };
+        params.entry((proc_path.to_string(), name.to_string())).or_insert(ty);
+    }
 }
 
 fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
@@ -118,7 +166,7 @@ fn indent_of(line: &str) -> usize {
     n
 }
 
-fn scan_file(text: &str, out: &mut HashMap<(String, String), String>) {
+fn scan_file(text: &str, out: &mut HashMap<(String, String), String>, params: &mut HashMap<(String, String), String>) {
     let mut stack: Vec<(usize, Ctx)> = Vec::new();
     let mut in_block = false;
     let mut cont = false;
@@ -172,6 +220,11 @@ fn scan_file(text: &str, out: &mut HashMap<(String, String), String>) {
             continue;
         }
         if segs.iter().any(|s| *s == "proc" || *s == "verb") || rest.trim_start().starts_with('(') {
+            if rest.trim_start().starts_with('(') {
+                let mut full = path.clone();
+                full.extend(segs.iter().map(|s| s.to_string()));
+                header_params(&format!("/{}", full.join("/")), rest, params);
+            }
             stack.push((ind, Ctx::Proc));
             continue;
         }
@@ -210,6 +263,69 @@ pub enum Agree {
     NotFound,
 }
 
+/// How a declared type (`""`: untyped) compares with an inferred set.
+pub fn judge(m: &Model, decl: &str, v: AVal) -> Agree {
+    let h = &m.hier;
+    let class = Class::of(v);
+    if decl.is_empty() {
+        return if class.single() { Agree::UntypedSingle } else { Agree::UntypedMixed };
+    }
+    if class == Class::Unknown {
+        return Agree::Unknown;
+    }
+    if decl == "/list" || decl.starts_with("/list/") || decl == "/alist" {
+        return if v.bits & !(LIST | NULL) == 0 { Agree::Agrees } else { Agree::OtherKind };
+    }
+    let dc = h.by_path.get(decl.as_bytes()).copied().unwrap_or(ANY);
+    // An `/icon` or `/sound` var also holds a resource file (`'x.dmi'`, `'x.ogg'`).
+    let res = if matches!(decl, "/icon" | "/sound") { RES } else { 0 };
+    if v.bits & !(OBJ | NULL | res) != 0 {
+        Agree::OtherKind
+    } else if v.bits & OBJ == 0 || v.obj == ANY || dc == ANY || h.is_sub(v.obj, dc) {
+        Agree::Agrees
+    } else {
+        Agree::OtherClass
+    }
+}
+
+/// The type a location could be declared with from what the analysis proves (`None`: not one declarable type).
+pub fn declarable(m: &Model, v: AVal) -> Option<String> {
+    let nn = v.without(NULL);
+    Some(match nn.bits {
+        NUM => "num".into(),
+        STR => "text".into(),
+        OBJ if nn.obj != ANY => crate::hier::type_label(m.image, nn.obj),
+        LIST => "/list".into(),
+        TYPE => "path".into(),
+        _ => return None,
+    })
+}
+
+/// Parameters: declared against inferred, by comparison.
+pub fn compare_params(m: &Model, decls: &Decls) -> (HashMap<Agree, usize>, Vec<(Agree, String, String, String)>) {
+    let image = m.image;
+    let mut counts: HashMap<Agree, usize> = HashMap::new();
+    let mut bad = Vec::new();
+    for (p, d) in image.procs.iter().enumerate() {
+        let Some(path) = d.path.map(|s| image.text(s)) else { continue };
+        for (i, prm) in d.params.iter().enumerate() {
+            let name = image.text(prm.name).to_string();
+            let v = m.vals[m.arg_loc(p as u32, i as u32).unwrap() as usize];
+            let Some(decl) = decls.params.get(&(path.clone(), name.clone())) else {
+                *counts.entry(Agree::NotFound).or_default() += 1;
+                continue;
+            };
+            let a = judge(m, decl, v);
+            *counts.entry(a).or_default() += 1;
+            if matches!(a, Agree::OtherClass | Agree::OtherKind) {
+                bad.push((a, format!("{path}({name})"), decl.clone(), m.hier.show(v, image)));
+            }
+        }
+    }
+    bad.sort();
+    (counts, bad)
+}
+
 pub fn compare(m: &Model, decls: &HashMap<(String, String), String>, which: &str) -> (String, String) {
     let image = m.image;
     let h = &m.hier;
@@ -228,29 +344,10 @@ pub fn compare(m: &Model, decls: &HashMap<(String, String), String>, which: &str
             continue;
         };
         let class = Class::of(v);
-        let a = if decl.is_empty() {
-            if class.single() {
-                *untyped_kinds.entry(class.name()).or_default() += 1;
-                Agree::UntypedSingle
-            } else {
-                Agree::UntypedMixed
-            }
-        } else if class == Class::Unknown {
-            Agree::Unknown
-        } else if decl == "/list" || decl.starts_with("/list/") || decl == "/alist" {
-            if v.bits & !(LIST | NULL) == 0 { Agree::Agrees } else { Agree::OtherKind }
-        } else {
-            let dc = h.by_path.get(decl.as_bytes()).copied().unwrap_or(ANY);
-            // An `/icon` or `/sound` var also holds a resource file (`'x.dmi'`, `'x.ogg'`).
-            let res = if matches!(decl.as_str(), "/icon" | "/sound") { RES } else { 0 };
-            if v.bits & !(OBJ | NULL | res) != 0 {
-                Agree::OtherKind
-            } else if v.bits & OBJ == 0 || v.obj == ANY || dc == ANY || h.is_sub(v.obj, dc) {
-                Agree::Agrees
-            } else {
-                Agree::OtherClass
-            }
-        };
+        let a = judge(m, decl, v);
+        if a == Agree::UntypedSingle {
+            *untyped_kinds.entry(class.name()).or_default() += 1;
+        }
         *counts.entry(a).or_default() += 1;
         if matches!(a, Agree::OtherClass | Agree::OtherKind) {
             bad.push((a, format!("{owner}.{name}"), decl.clone(), h.show(v, image)));

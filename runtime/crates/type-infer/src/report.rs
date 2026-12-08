@@ -119,6 +119,9 @@ pub fn category(l: Loc) -> &'static str {
         Loc::Arg(..) => "params",
         Loc::Local(..) => "locals",
         Loc::Sink(..) => "wide call slots",
+        Loc::Items(_) | Loc::Values(_) => "list elements",
+        Loc::Extra(_) => "extra args",
+        Loc::Agg(_) => "by-name aggregates",
     }
 }
 
@@ -260,338 +263,587 @@ pub struct Report {
     pub summary: String,
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn build(today: &Model, limited: &Model, events: &[(u32, u32, Event)], prof: Option<&Profile>, sleep: &rustydream_aot_gen::sleep::Analysis, solve_s: (f64, f64), limited_events: &[(u32, u32, Event)]) -> Report {
-    let image = today.image;
-    let mut md = String::new();
-    let mut sum = String::new();
-    let h = &today.hier;
+/// Counts of one category of locations.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct CatCounts {
+    pub total: usize,
+    pub single: usize,
+    pub num: usize,
+    pub num_or_null: usize,
+    pub unknown: usize,
+    /// Locations that can hold a list; of those, the ones whose elements are one kind, and one class of object.
+    pub lists: usize,
+    pub lists_one_kind: usize,
+    pub lists_one_class: usize,
+    /// Declarable with the proven type (`declared::declarable`).
+    pub declarable: usize,
+}
 
-    // ---- counts
-    let mut counts: HashMap<(&str, Class), usize> = HashMap::new();
-    let mut lcounts: HashMap<(&str, Class), usize> = HashMap::new();
-    let mut totals: HashMap<&str, usize> = HashMap::new();
-    for (i, l) in today.locs.iter().enumerate() {
-        if let Loc::Field(f) = l {
-            if today.field_loc[*f as usize] != i as u32 {
-                continue; // a `var/global` field: counted as its global
-            }
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Boot {
+    pub getvar: f64,
+    pub field_reads: f64,
+    pub field_single: f64,
+    pub field_num: f64,
+    pub field_known_recv: f64,
+    pub slot_reads: f64,
+    pub slot_num: f64,
+    pub slot_num_null: f64,
+    pub field_writes: f64,
+    pub field_write_single: f64,
+    pub arith: f64,
+    pub arith_num: f64,
+    pub arith_num_null: f64,
+    pub calls: f64,
+    pub calls_one: f64,
+    pub calls_nosleep: f64,
+    pub calls_dynamic: f64,
+    pub calls_wide: f64,
+    pub calls_wide_known: f64,
+    pub calls_known_recv: f64,
+}
+
+/// What the report keeps of one run (a mode, with list elements followed or not), so its model can be dropped.
+pub struct RunStats {
+    pub label: String,
+    pub solve_s: f64,
+    pub analyses: u64,
+    pub escaped_vars: bool,
+    pub cats: HashMap<&'static str, CatCounts>,
+    pub never_null: usize,
+    pub never_null_init: usize,
+    pub boot: Option<Boot>,
+    pub causes: Vec<(String, usize)>,
+    pub cause_sites: Vec<(String, String, usize)>,
+    /// The same for the unknown type fields and parameters only (what a contract on them would need).
+    pub contract_sites: Vec<(String, String, usize)>,
+    pub list_esc: Vec<(String, u32)>,
+    pub list_esc_sites: Vec<(String, String, u32)>,
+    pub cells: usize,
+    pub groups: usize,
+    pub fields_agree: HashMap<String, usize>,
+    pub params_agree: HashMap<String, usize>,
+    pub refused: Vec<(String, String, String, String)>,
+    pub hot_num: Vec<(String, f64)>,
+}
+
+pub const RUN_CATEGORIES: [&str; 5] = ["type fields", "globals", "params", "locals", "returns"];
+
+/// The element set of a list value: the items of its cells (unknown for an untracked list).
+pub fn list_elems(m: &Model, v: AVal) -> AVal {
+    let mut e = AVal::BOT;
+    for c in m.members(v) {
+        if c == TOP_CELL {
+            return m.opaque();
         }
-        if matches!(l, Loc::Sink(..)) {
-            continue; // the analysis's own shared call slots, not program locations
+        let i = c as usize;
+        if i < m.cell_items.len() && m.cell_items[i] != u32::MAX {
+            e = m.hier.join(e, m.vals[m.cell_items[i] as usize]);
+        }
+    }
+    e
+}
+
+pub fn run_stats(label: &str, m: &Model, events: &[(u32, u32, Event)], prof: Option<&Profile>, sleep: &rustydream_aot_gen::sleep::Analysis, decls: Option<&crate::declared::Decls>) -> RunStats {
+    let image = m.image;
+    let mut cats: HashMap<&'static str, CatCounts> = HashMap::new();
+    for (i, l) in m.locs.iter().enumerate() {
+        if let Loc::Field(f) = l {
+            if m.field_loc[*f as usize] != i as u32 {
+                continue;
+            }
         }
         let c = category(*l);
-        *counts.entry((c, Class::of(today.vals[i]))).or_default() += 1;
-        *lcounts.entry((c, Class::of(limited.vals[i]))).or_default() += 1;
-        *totals.entry(c).or_default() += 1;
-    }
-    let _ = writeln!(md, "### Locations by kind (today: no game change)\n");
-    let _ = write!(md, "| kind |");
-    for c in CATEGORIES {
-        let _ = write!(md, " {c} |");
-    }
-    let _ = writeln!(md, "\n|---|{}", "---:|".repeat(CATEGORIES.len()));
-    for k in Class::ALL {
-        let _ = write!(md, "| {} |", k.name());
-        for c in CATEGORIES {
-            let _ = write!(md, " {} |", counts.get(&(c, k)).copied().unwrap_or(0));
+        if !RUN_CATEGORIES.contains(&c) {
+            continue;
         }
-        let _ = writeln!(md);
-    }
-    let _ = write!(md, "| **total** |");
-    for c in CATEGORIES {
-        let _ = write!(md, " {} |", totals.get(c).copied().unwrap_or(0));
-    }
-    let _ = writeln!(md, "\n");
-    let single = |cs: &HashMap<(&str, Class), usize>, c: &str| -> usize { Class::ALL.iter().filter(|k| k.single()).map(|k| cs.get(&(c, *k)).copied().unwrap_or(0)).sum() };
-    let unknown = |cs: &HashMap<(&str, Class), usize>, c: &str| -> usize { cs.get(&(c, Class::Unknown)).copied().unwrap_or(0) };
-    let _ = writeln!(md, "Single kind (one kind of value, null allowed), today and with the by-name sites limited (section 6):\n");
-    let _ = writeln!(md, "| category | locations | single today | single limited | unknown today | unknown limited |\n|---|---:|---:|---:|---:|---:|");
-    for c in CATEGORIES {
-        let t = totals.get(c).copied().unwrap_or(0);
-        let _ = writeln!(
-            md,
-            "| {c} | {t} | {} ({:.1} %) | {} ({:.1} %) | {} | {} |",
-            single(&counts, c),
-            100.0 * single(&counts, c) as f64 / t.max(1) as f64,
-            single(&lcounts, c),
-            100.0 * single(&lcounts, c) as f64 / t.max(1) as f64,
-            unknown(&counts, c),
-            unknown(&lcounts, c)
-        );
-        let _ = writeln!(sum, "{c:>14}: {t:>7} locations, single today {:>7} ({:>5.1} %), limited {:>7} ({:>5.1} %), unknown {:>7} / {:>7}", single(&counts, c), 100.0 * single(&counts, c) as f64 / t.max(1) as f64, single(&lcounts, c), 100.0 * single(&lcounts, c) as f64 / t.max(1) as f64, unknown(&counts, c), unknown(&lcounts, c));
-    }
-    let _ = writeln!(md);
-
-    // Fields never null after construction: no null in the set and no object kind (a deleted object reads as null).
-    for (m, which) in [(today, "today"), (limited, "by-name sites limited")] {
-        let mut never_null = 0;
-        let mut never_null_init = 0;
-        let mut nfields = 0;
-        for (i, l) in m.locs.iter().enumerate() {
-            let Loc::Field(f) = l else { continue };
-            if m.field_loc[*f as usize] != i as u32 {
-                continue; // a `var/global` field: its global
-            }
-            nfields += 1;
-            let v = m.vals[i];
-            if v.bits != 0 && !v.has(NULL) && !v.has(OBJ) {
-                never_null += 1;
-            }
-            // Null only from the initial value: every write is non-null.
-            let init_null = m.fields.fields[*f as usize].defaults.iter().all(|(_, c)| matches!(c, rustydream_image::Const::Null | rustydream_image::Const::Hidden(_)));
-            if v.has(NULL) && init_null && Class::of(v.without(NULL)).single() {
-                never_null_init += 1;
+        let v = m.vals[i];
+        let k = Class::of(v);
+        let e = cats.entry(c).or_default();
+        e.total += 1;
+        if k.single() {
+            e.single += 1;
+        }
+        if k == Class::Num {
+            e.num += 1;
+        }
+        if k == Class::NumOrNull {
+            e.num_or_null += 1;
+        }
+        if k == Class::Unknown {
+            e.unknown += 1;
+        }
+        if crate::declared::declarable(m, v).is_some() {
+            e.declarable += 1;
+        }
+        if v.has(LIST) && k != Class::Unknown {
+            e.lists += 1;
+            let el = list_elems(m, v);
+            let ek = Class::of(el);
+            if ek.single() {
+                e.lists_one_kind += 1;
+                if el.without(NULL).bits == OBJ && el.obj != ANY {
+                    e.lists_one_class += 1;
+                }
             }
         }
-        let _ = writeln!(md, "Null ({which}): of {nfields} fields, {never_null} provably never hold null (no null initial value, no null write, no object kind). {never_null_init} more are one kind or null where the null is only the declared default (null after construction only if no constructor write runs first; telling those apart needs the constructor order, section 7).\n");
-        let _ = writeln!(sum, "never null ({which}): {never_null} of {nfields} fields; one kind or null with null only from the default: {never_null_init}");
     }
-
-    // ---- unknowns by cause
-    let _ = writeln!(md, "### Where unknowns come from (today)\n");
-    unknown_sources(today, &mut md);
-    let _ = writeln!(md, "### Where unknowns come from (by-name sites limited)\n");
-    unknown_sources(limited, &mut md);
-
-    // ---- escape sites
-    let mut kinds: HashMap<EscKind, usize> = HashMap::new();
-    for e in &today.escapes {
-        *kinds.entry(e.kind).or_default() += 1;
+    let (mut never_null, mut never_null_init) = (0, 0);
+    for (i, l) in m.locs.iter().enumerate() {
+        let Loc::Field(f) = l else { continue };
+        if m.field_loc[*f as usize] != i as u32 {
+            continue;
+        }
+        let v = m.vals[i];
+        if v.bits != 0 && !v.has(NULL) && !v.has(OBJ) {
+            never_null += 1;
+        }
+        let init_null = m.fields.fields[*f as usize].defaults.iter().all(|(_, c)| matches!(c, rustydream_image::Const::Null | rustydream_image::Const::Hidden(_)));
+        if v.has(NULL) && init_null && Class::of(v.without(NULL)).single() {
+            never_null_init += 1;
+        }
     }
-    let _ = writeln!(md, "### Escape sites (by-name writes and dynamic calls)\n\n| kind | sites |\n|---|---:|");
-    let mut kv: Vec<_> = kinds.into_iter().collect();
-    kv.sort();
-    for (k, n) in &kv {
-        let _ = writeln!(md, "| {k:?} | {n} |");
-        let _ = writeln!(sum, "escape {k:?}: {n} sites");
+    // Unknowns by cause: the root the chain of writes that grew each location ends at; else, walking that chain back, the
+    // first by-name or unknown-receiver write of an unknown value that reaches a location on it.
+    let mut esc_hit: HashMap<u32, usize> = HashMap::new();
+    for (k, e) in m.escapes.iter().enumerate() {
+        if Class::of(e.value) != Class::Unknown {
+            continue;
+        }
+        let hit: std::rc::Rc<[u32]> = match e.kind {
+            EscKind::UntrackedListByName if m.mode == crate::model::Mode::Removed => continue,
+            EscKind::VarsByName | EscKind::VarsByLiteralName | EscKind::UntrackedListByName => match m.by_name_locs(e.proc, e.class, e.kind == EscKind::VarsByLiteralName) {
+                Some(h) => h,
+                None => continue,
+            },
+            EscKind::GlobalVarsByName => m.global_loc.clone().into(),
+            EscKind::UnknownReceiverWrite => match escape_name(m, e) {
+                Some(n) => m.field_locs(ANY, n),
+                None => continue,
+            },
+            _ => continue,
+        };
+        for &l in hit.iter() {
+            esc_hit.entry(l).or_insert(k);
+        }
     }
-    let _ = writeln!(md);
+    let trace = |l: u32| -> (String, String) {
+        // The value's origin first (the root its chain of writes ends at); else the first unbounded write that reaches it.
+        if let Some(r) = m.root_of(l) {
+            return (format!("{:?}", r.0), site_text(image, r.0, r.1, r.2));
+        }
+        let mut cur = l;
+        for _ in 0..64 {
+            if let Some(&k) = esc_hit.get(&cur) {
+                let e = &m.escapes[k];
+                return (format!("{:?}", e.kind), format!("`{}` {}", crate::hier::proc_label(image, ProcId(e.proc)), line_of(image, e.proc, e.pc)));
+            }
+            let w = m.why[cur as usize];
+            if w == crate::model::NOPROV {
+                break;
+            }
+            if w & crate::model::ROOT != 0 {
+                let r = m.roots[(w & !crate::model::ROOT) as usize];
+                return (format!("{:?}", r.0), site_text(image, r.0, r.1, r.2));
+            }
+            cur = w;
+        }
+        ("no recorded source".to_string(), "-".to_string())
+    };
+    let mut causes: HashMap<String, usize> = HashMap::new();
+    let mut sites: HashMap<(String, String), usize> = HashMap::new();
+    let mut csites: HashMap<(String, String), usize> = HashMap::new();
+    for (i, l) in m.locs.iter().enumerate() {
+        if !RUN_CATEGORIES.contains(&category(*l)) || Class::of(m.vals[i]) != Class::Unknown {
+            continue;
+        }
+        let (c, site) = trace(i as u32);
+        *causes.entry(c.clone()).or_default() += 1;
+        if matches!(category(*l), "type fields" | "params") {
+            *csites.entry((c.clone(), site.clone())).or_default() += 1;
+        }
+        *sites.entry((c, site)).or_default() += 1;
+    }
+    let mut causes: Vec<(String, usize)> = causes.into_iter().collect();
+    causes.sort_by(|a, b| b.1.cmp(&a.1));
+    let mut sv: Vec<_> = sites.into_iter().collect();
+    sv.sort_by(|a, b| b.1.cmp(&a.1));
+    let cause_sites = sv.into_iter().take(15).map(|((c, s), n)| (c, s, n)).collect();
+    let mut cv: Vec<_> = csites.into_iter().collect();
+    cv.sort_by(|a, b| b.1.cmp(&a.1));
+    let contract_sites = cv.into_iter().take(30).map(|((c, s), n)| (c, s, n)).collect();
+    let mut le: HashMap<crate::model::ListEsc, u32> = HashMap::new();
+    let mut les: Vec<((crate::model::ListEsc, u32, u32), u32)> = m.list_escapes.iter().map(|(k, v)| (*k, *v)).collect();
+    for ((w, _, _), n) in &les {
+        *le.entry(*w).or_default() += n;
+    }
+    les.sort_by(|a, b| b.1.cmp(&a.1));
+    let list_esc_sites = les
+        .iter()
+        .take(12)
+        .map(|((w, p, pc), n)| (format!("{w:?}"), if (*p as usize) < image.procs.len() { format!("`{}` {}", crate::hier::proc_label(image, ProcId(*p)), line_of(image, *p, *pc)) } else { "-".into() }, *n))
+        .collect();
+    let mut list_esc: Vec<(String, u32)> = le.into_iter().map(|(w, n)| (format!("{w:?}"), n)).collect();
+    list_esc.sort_by(|a, b| b.1.cmp(&a.1));
 
-    // ---- boot-weighted shares
-    let mut hot_w: HashMap<u32, f64> = HashMap::new();
-    let mut site_w: HashMap<(u32, u32), f64> = HashMap::new();
+    // Boot-weighted shares.
+    let mut boot = None;
+    let mut hot_num = Vec::new();
     if let Some(prof) = prof {
         let w = site_weights(image, prof);
-        site_w = w.clone();
         let sites = Sites::new(events);
-        let lsites = Sites::new(limited_events);
-        let mut field_reads = [0.0f64; 4]; // all, single, num-only, unknown
-        let mut field_writes = [0.0f64; 4];
-        let mut lfield_reads = [0.0f64; 2];
-        let mut getvar_total = 0.0;
-        let mut setvar_total = 0.0;
-        let mut slot_reads = [0.0f64; 3]; // all, num-only, num|null
-        let mut arith = [0.0f64; 3]; // all, both num-only, both num-or-null
-        let mut calls = [0.0f64; 4]; // all, single target, single target that cannot sleep, dynamic
-        let mut hot_fields: HashMap<u32, f64> = HashMap::new();
+        let mut b = Boot::default();
+        let mut hot: HashMap<u32, f64> = HashMap::new();
         for ((p, pc), wt) in &w {
             let insn = &image.procs[*p as usize].code[*pc as usize];
-            let evs = sites.by_site.get(&(*p, *pc));
+            let Some(evs) = sites.by_site.get(&(*p, *pc)) else { continue };
             match insn.opcode {
                 0x33 => {
-                    getvar_total += wt;
-                    if let Some(evs) = evs {
-                        if let Some(Event::FieldRead { value, locs, .. }) = evs.iter().rev().find(|e| matches!(e, Event::FieldRead { .. })) {
-                            field_reads[0] += wt;
-                            let c = Class::of(*value);
-                            if c.single() {
-                                field_reads[1] += wt;
+                    b.getvar += wt;
+                    if let Some(Event::FieldRead { value, locs, recv }) = evs.iter().rev().find(|e| matches!(e, Event::FieldRead { .. })) {
+                        b.field_reads += wt;
+                        let c = Class::of(*value);
+                        if c.single() {
+                            b.field_single += wt;
+                        }
+                        if c == Class::Num {
+                            b.field_num += wt;
+                        }
+                        if recv.has(OBJ) && recv.obj != ANY && recv.bits & !(OBJ | NULL) == 0 {
+                            b.field_known_recv += wt;
+                        }
+                        if locs.len() == 1 {
+                            *hot.entry(locs[0]).or_default() += wt;
+                        }
+                    } else if let Some(Event::Slot { value, .. }) = evs.iter().find(|e| matches!(e, Event::Slot { write: false, .. })) {
+                        b.slot_reads += wt;
+                        match Class::of(*value) {
+                            Class::Num => {
+                                b.slot_num += wt;
+                                b.slot_num_null += wt;
                             }
-                            if matches!(c, Class::Num) {
-                                field_reads[2] += wt;
-                            }
-                            if c == Class::Unknown {
-                                field_reads[3] += wt;
-                            }
-                            if locs.len() == 1 {
-                                *hot_fields.entry(locs[0]).or_default() += wt;
-                            }
-                            if let Some(le) = lsites.by_site.get(&(*p, *pc)) {
-                                if let Some(Event::FieldRead { value, .. }) = le.iter().rev().find(|e| matches!(e, Event::FieldRead { .. })) {
-                                    lfield_reads[0] += wt;
-                                    if Class::of(*value).single() {
-                                        lfield_reads[1] += wt;
-                                    }
-                                }
-                            }
-                        } else if let Some(Event::Slot { value, .. }) = evs.iter().find(|e| matches!(e, Event::Slot { write: false, .. })) {
-                            slot_reads[0] += wt;
-                            match Class::of(*value) {
-                                Class::Num => {
-                                    slot_reads[1] += wt;
-                                    slot_reads[2] += wt;
-                                }
-                                Class::NumOrNull => slot_reads[2] += wt,
-                                _ => {}
-                            }
+                            Class::NumOrNull => b.slot_num_null += wt,
+                            _ => {}
                         }
                     }
                 }
                 0x34 | 0x35 => {
-                    setvar_total += wt;
-                    if let Some(evs) = evs {
-                        if let Some(Event::FieldWrite { locs, .. }) = evs.iter().rev().find(|e| matches!(e, Event::FieldWrite { .. })) {
-                            field_writes[0] += wt;
-                            let target: AVal = locs.iter().fold(AVal::BOT, |a, l| h.join(a, today.vals[*l as usize]));
-                            let c = Class::of(target);
-                            if c.single() && locs.len() == 1 {
-                                field_writes[1] += wt;
-                            }
-                            if matches!(c, Class::Num) && locs.len() == 1 {
-                                field_writes[2] += wt;
-                            }
-                            if c == Class::Unknown {
-                                field_writes[3] += wt;
-                            }
-                            if locs.len() == 1 {
-                                *hot_fields.entry(locs[0]).or_default() += wt;
-                            }
+                    if let Some(Event::FieldWrite { locs, .. }) = evs.iter().rev().find(|e| matches!(e, Event::FieldWrite { .. })) {
+                        b.field_writes += wt;
+                        if locs.len() == 1 && Class::of(m.vals[locs[0] as usize]).single() {
+                            b.field_write_single += wt;
+                        }
+                        if locs.len() == 1 {
+                            *hot.entry(locs[0]).or_default() += wt;
                         }
                     }
                 }
                 0x3e | 0x3f | 0x40 | 0x41 | 0x42 | 0x39 | 0x3a | 0x3b | 0x3c | 0x45..=0x4e | 0x62..=0x67 => {
-                    if let Some(evs) = evs {
-                        if let Some(Event::Arith { a, b, .. }) = evs.iter().find(|e| matches!(e, Event::Arith { .. })) {
-                            arith[0] += wt;
-                            let (ca, cb) = (Class::of(*a), Class::of(*b));
-                            if ca == Class::Num && cb == Class::Num {
-                                arith[1] += wt;
-                            }
-                            if matches!(ca, Class::Num | Class::NumOrNull) && matches!(cb, Class::Num | Class::NumOrNull) {
-                                arith[2] += wt;
-                            }
+                    if let Some(Event::Arith { a, b: bb, .. }) = evs.iter().find(|e| matches!(e, Event::Arith { .. })) {
+                        b.arith += wt;
+                        let (ca, cb) = (Class::of(*a), Class::of(*bb));
+                        if ca == Class::Num && cb == Class::Num {
+                            b.arith_num += wt;
+                        }
+                        if matches!(ca, Class::Num | Class::NumOrNull) && matches!(cb, Class::Num | Class::NumOrNull) {
+                            b.arith_num_null += wt;
                         }
                     }
                 }
                 0x29 | 0x2a => {
-                    if let Some(evs) = evs {
-                        if let Some(Event::Call { targets, dynamic, host }) = evs.iter().find(|e| matches!(e, Event::Call { .. })) {
-                            calls[0] += wt;
-                            if targets.len() == 1 && !host && !dynamic {
-                                calls[1] += wt;
-                                if sleep.cannot_sleep(ProcId(targets[0])) {
-                                    calls[2] += wt;
-                                }
+                    if let Some(Event::Call { targets, dynamic, host, wide, recv_known, .. }) = evs.iter().find(|e| matches!(e, Event::Call { .. })) {
+                        b.calls += wt;
+                        if targets.len() == 1 && !host && !dynamic {
+                            b.calls_one += wt;
+                            if sleep.cannot_sleep(ProcId(targets[0])) {
+                                b.calls_nosleep += wt;
                             }
-                            if *dynamic {
-                                calls[3] += wt;
+                        }
+                        if *dynamic {
+                            b.calls_dynamic += wt;
+                        }
+                        if *wide {
+                            b.calls_wide += wt;
+                            if *recv_known {
+                                b.calls_wide_known += wt;
                             }
+                        }
+                        if *recv_known {
+                            b.calls_known_recv += wt;
                         }
                     }
                 }
                 _ => {}
             }
         }
-        let pct = |a: f64, b: f64| 100.0 * a / b.max(1.0);
-        let m_ = |x: f64| x / 1e6;
-        let _ = writeln!(md, "### Weighted by the boot profile\n");
-        let _ = writeln!(md, "Profile: {} procs matched to this image, {} not; {:.0} M sampled instructions in all.\n", prof.matched, prof.unmatched, m_(prof.total_samples));
-        let _ = writeln!(md, "| what | runs (M) | share |\n|---|---:|---:|");
-        let rows = [
-            ("GetVar (all)", getvar_total, getvar_total),
-            ("GetVar of a field", field_reads[0], getvar_total),
-            ("field read, single kind (null allowed)", field_reads[1], field_reads[0]),
-            ("field read, number only", field_reads[2], field_reads[0]),
-            ("field read, unknown", field_reads[3], field_reads[0]),
-            ("field read, single kind, by-name sites limited", lfield_reads[1], lfield_reads[0]),
-            ("GetVar of a local/arg", slot_reads[0], getvar_total),
-            ("local/arg read, number only (check provably unnecessary)", slot_reads[1], slot_reads[0]),
-            ("local/arg read, number or null", slot_reads[2], slot_reads[0]),
-            ("SetVar (all)", setvar_total, setvar_total),
-            ("SetVar of a field", field_writes[0], setvar_total),
-            ("field write to one single-kind field", field_writes[1], field_writes[0]),
-            ("field write to one number-only field", field_writes[2], field_writes[0]),
-            ("field write, target unknown", field_writes[3], field_writes[0]),
-            ("arithmetic/comparison operands", arith[0], arith[0]),
-            ("both operands number only", arith[1], arith[0]),
-            ("both operands number or null", arith[2], arith[0]),
-            ("method calls (Call)", calls[0], calls[0]),
-            ("one possible target (devirtualisable)", calls[1], calls[0]),
-            ("one target that cannot sleep", calls[2], calls[0]),
-            ("dynamic", calls[3], calls[0]),
-        ];
-        for (n, a, b) in rows {
-            let _ = writeln!(md, "| {n} | {:.1} | {:.1} % |", m_(a), pct(a, b));
-            let _ = writeln!(sum, "{n:>58}: {:>8.1} M  {:>5.1} %", m_(a), pct(a, b));
+        let mut hv: Vec<(u32, f64)> = hot.into_iter().filter(|(l, _)| matches!(m.locs[*l as usize], Loc::Field(_)) && Class::of(m.vals[*l as usize]) == Class::Num).collect();
+        hv.sort_by(|a, b| b.1.total_cmp(&a.1));
+        hot_num = hv.iter().take(20).map(|(l, w)| (m.loc_label(*l), *w)).collect();
+        boot = Some(b);
+    }
+
+    // The contract check: declared types the analysis cannot prove, and the types it would declare.
+    let mut fields_agree = HashMap::new();
+    let mut params_agree = HashMap::new();
+    let mut refused = Vec::new();
+    if let Some(d) = decls {
+        for (i, f) in m.fields.fields.iter().enumerate() {
+            if f.is_static {
+                continue;
+            }
+            let owner = crate::hier::type_label(image, f.root);
+            let name = image.text(f.name).to_string();
+            let v = m.vals[m.field_loc[i] as usize];
+            let a = match d.vars.get(&(owner.clone(), name.clone())) {
+                Some(decl) => {
+                    let a = crate::declared::judge(m, decl, v);
+                    if matches!(a, crate::declared::Agree::OtherClass | crate::declared::Agree::OtherKind) {
+                        refused.push((format!("{a:?}"), format!("`{owner}/var/{name}`"), decl.clone(), m.hier.show(v, image)));
+                    }
+                    a
+                }
+                None => crate::declared::Agree::NotFound,
+            };
+            *fields_agree.entry(format!("{a:?}")).or_default() += 1;
+        }
+        let (pc, pbad) = crate::declared::compare_params(m, d);
+        params_agree = pc.into_iter().map(|(a, n)| (format!("{a:?}"), n)).collect();
+        refused.extend(pbad.into_iter().map(|(a, f, d, v)| (format!("{a:?}"), format!("`{f}`"), d, v)));
+    }
+    RunStats {
+        label: label.to_string(),
+        solve_s: m.elapsed,
+        analyses: m.analyses,
+        escaped_vars: m.escaped_vars,
+        cats,
+        never_null,
+        never_null_init,
+        boot,
+        causes,
+        cause_sites,
+        contract_sites,
+        list_esc,
+        list_esc_sites,
+        cells: m.cell_items.len(),
+        groups: m.groups.len(),
+        fields_agree,
+        params_agree,
+        refused,
+        hot_num,
+    }
+}
+
+fn site_text(image: &ProgramImage, c: Cat, p: u32, pc: u32) -> String {
+    match c {
+        Cat::BuiltinVar => format!("builtin `{}`", image.text(rustydream_image::StrId(p))),
+        Cat::HostParam => format!("params of `{}`", crate::hier::proc_label(image, ProcId(p))),
+        _ if (p as usize) < image.procs.len() => format!("`{}` {}", crate::hier::proc_label(image, ProcId(p)), line_of(image, p, pc)),
+        _ => "-".into(),
+    }
+}
+
+/// The report over every run.
+pub fn build_runs(runs: &[RunStats], removed: Option<&str>) -> Report {
+    let mut md = String::new();
+    let mut sum = String::new();
+    let pct = |a: f64, b: f64| 100.0 * a / b.max(1e-9);
+    let head = |md: &mut String, first: &str| {
+        let _ = write!(md, "| {first} |");
+        for r in runs {
+            let _ = write!(md, " {} |", r.label);
+        }
+        let _ = writeln!(md, "\n|---|{}", "---:|".repeat(runs.len()));
+    };
+
+    let _ = writeln!(md, "### Single kind by category (null allowed)\n");
+    head(&mut md, "category");
+    for c in RUN_CATEGORIES {
+        let _ = write!(md, "| {c} |");
+        for r in runs {
+            let k = r.cats.get(c).copied().unwrap_or_default();
+            let _ = write!(md, " {} ({:.1} %) |", k.single, pct(k.single as f64, k.total as f64));
+            let _ = writeln!(sum, "{:>24} {c:>11}: single {:>7} of {:>7} ({:>5.1} %), unknown {:>7}", r.label, k.single, k.total, pct(k.single as f64, k.total as f64), k.unknown);
         }
         let _ = writeln!(md);
+    }
+    let _ = writeln!(md);
+    let _ = writeln!(md, "### Number only, number or null, unknown\n");
+    head(&mut md, "category");
+    for c in RUN_CATEGORIES {
+        let _ = write!(md, "| {c} |");
+        for r in runs {
+            let k = r.cats.get(c).copied().unwrap_or_default();
+            let _ = write!(md, " {} / {} / {} |", k.num, k.num_or_null, k.unknown);
+        }
+        let _ = writeln!(md);
+    }
+    let _ = write!(md, "| fields never null (+ null only by default) |");
+    for r in runs {
+        let _ = write!(md, " {} (+{}) |", r.never_null, r.never_null_init);
+    }
+    let _ = writeln!(md, "\n");
 
-        // Hot number-only fields, today and with the by-name sites limited.
-        for (m, which) in [(today, "today"), (limited, "by-name sites limited")] {
-            let mut hot: Vec<(u32, f64)> = hot_fields.iter().map(|(l, w)| (*l, *w)).filter(|(l, _)| matches!(m.locs[*l as usize], Loc::Field(_)) && Class::of(m.vals[*l as usize]) == Class::Num).collect();
-            hot.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
-            let _ = writeln!(md, "### 20 hot fields proven number only ({which}; {} in all)\n\n| field | boot reads+writes (M) | set |\n|---|---:|---|", hot.len());
-            for (l, wt) in hot.iter().take(20) {
-                let _ = writeln!(md, "| `{}` | {:.2} | {} |", m.loc_label(*l), m_(*wt), h.show(m.vals[*l as usize], image));
+    let _ = writeln!(md, "### Lists: locations that can hold a followed list, with one element kind, with one class\n");
+    head(&mut md, "category");
+    for c in RUN_CATEGORIES {
+        let _ = write!(md, "| {c} |");
+        for r in runs {
+            let k = r.cats.get(c).copied().unwrap_or_default();
+            let _ = write!(md, " {} / {} / {} |", k.lists, k.lists_one_kind, k.lists_one_class);
+        }
+        let _ = writeln!(md);
+    }
+    let _ = write!(md, "| list cells (allocation sites and `args`) |");
+    for r in runs {
+        let _ = write!(md, " {} |", r.cells);
+    }
+    let _ = writeln!(md, "\n");
+
+    if runs.iter().any(|r| r.boot.is_some()) {
+        let _ = writeln!(md, "### Weighted by the boot profile (M runs, share)\n");
+        head(&mut md, "what");
+        let rows: [(&str, fn(&Boot) -> (f64, f64)); 12] = [
+            ("field reads, single kind", |b| (b.field_single, b.field_reads)),
+            ("field reads, number only", |b| (b.field_num, b.field_reads)),
+            ("field reads, receiver class known", |b| (b.field_known_recv, b.field_reads)),
+            ("local/arg reads, number only", |b| (b.slot_num, b.slot_reads)),
+            ("local/arg reads, number or null", |b| (b.slot_num_null, b.slot_reads)),
+            ("field writes to one single-kind field", |b| (b.field_write_single, b.field_writes)),
+            ("arithmetic, both operands number only", |b| (b.arith_num, b.arith)),
+            ("calls with one target", |b| (b.calls_one, b.calls)),
+            ("calls with one target that cannot sleep", |b| (b.calls_nosleep, b.calls)),
+            ("calls with the receiver class known", |b| (b.calls_known_recv, b.calls)),
+            ("calls through a wide group", |b| (b.calls_wide, b.calls)),
+            ("dynamic calls", |b| (b.calls_dynamic, b.calls)),
+        ];
+        for (n, f) in rows {
+            let _ = write!(md, "| {n} |");
+            for r in runs {
+                match &r.boot {
+                    Some(b) => {
+                        let (a, t) = f(b);
+                        let _ = write!(md, " {:.2} ({:.1} %) |", a / 1e6, pct(a, t));
+                        let _ = writeln!(sum, "{:>24} {n:>42}: {:>8.2} M ({:>5.1} %)", r.label, a / 1e6, pct(a, t));
+                    }
+                    None => {
+                        let _ = write!(md, " - |");
+                    }
+                }
             }
             let _ = writeln!(md);
         }
-        hot_w = hot_fields;
+        if let Some(b) = runs.iter().find_map(|r| r.boot) {
+            let _ = writeln!(md, "\nTotals: {:.1} M field reads, {:.1} M local/arg reads, {:.1} M arithmetic, {:.1} M calls.", b.field_reads / 1e6, b.slot_reads / 1e6, b.arith / 1e6, b.calls / 1e6);
+        }
+        let _ = writeln!(md);
     }
 
-    // ---- tainted fields: single when the by-name sites are limited, not today
-    let mut tainted: Vec<u32> = Vec::new();
-    for (i, l) in today.locs.iter().enumerate() {
-        if matches!(l, Loc::Field(_)) && Class::of(limited.vals[i]).single() && !Class::of(today.vals[i]).single() {
-            tainted.push(i as u32);
-        }
-    }
-    tainted.sort_by(|a, b| hot_w.get(b).copied().unwrap_or(0.0).total_cmp(&hot_w.get(a).copied().unwrap_or(0.0)));
-    let _ = writeln!(md, "### Fields that look single-typed but are tainted ({} in all; the 20 hottest in the boot)\n", tainted.len());
-    let _ = writeln!(md, "| field | without the by-name sites | today | tainting site |\n|---|---|---|---|");
-    for &l in tainted.iter().take(20) {
-        let site = taint_site(today, l);
-        let _ = writeln!(md, "| `{}` | {} | {} | {} |", today.loc_label(l), h.show(limited.vals[l as usize], image), h.show(today.vals[l as usize], image), site);
+    let _ = writeln!(md, "### Runs\n");
+    let _ = writeln!(md, "| run | fixpoint s | proc analyses | vars lists escaped | wide groups |\n|---|---:|---:|---|---:|");
+    for r in runs {
+        let _ = writeln!(md, "| {} | {:.1} | {} | {} | {} |", r.label, r.solve_s, r.analyses, r.escaped_vars, r.groups);
     }
     let _ = writeln!(md);
-    let _ = writeln!(sum, "tainted fields (single only when by-name sites are limited): {}", tainted.len());
 
-    // ---- escape sites ranked by what they taint (direct writes into locations single in the limited run)
-    let mut ranked: Vec<(usize, usize, f64)> = Vec::new();
-    for (i, e) in today.escapes.iter().enumerate() {
-        let locs: Vec<u32> = match e.kind {
-            EscKind::VarsByName => today.all_field_locs(e.class).to_vec(),
-            EscKind::VarsByLiteralName => today.literal_field_locs(e.class).to_vec(),
-            EscKind::GlobalVarsByName => today.global_loc.clone(),
-            // Not a by-name write: a constant name through a receiver the analysis lost (counted above, not ranked).
-            _ => Vec::new(),
-        };
-        let mut n = 0;
-        for l in locs {
-            let lv = limited.vals[l as usize];
-            if Class::of(lv).single() && !Class::of(h.join(lv, e.value)).single() {
-                n += 1;
+    for r in runs.iter().filter(|r| r.label.ends_with("+lists")) {
+        let _ = writeln!(md, "### Unknowns by cause ({})\n\n| cause | locations |\n|---|---:|", r.label);
+        for (c, n) in &r.causes {
+            let _ = writeln!(md, "| {c} | {n} |");
+        }
+        let _ = writeln!(md, "\n| cause | site | locations |\n|---|---|---:|");
+        for (c, s, n) in &r.cause_sites {
+            let _ = writeln!(md, "| {c} | {s} | {n} |");
+        }
+        let _ = writeln!(md);
+        if !r.contract_sites.is_empty() {
+            let _ = writeln!(md, "Unknown type fields and parameters only ({}), by the site their value traces to:\n\n| cause | site | fields and params |\n|---|---|---:|", r.label);
+            for (c, s, n) in &r.contract_sites {
+                let _ = writeln!(md, "| {c} | {s} | {n} |");
+            }
+            let _ = writeln!(md);
+        }
+        let _ = writeln!(md, "Followed lists that stopped being followed ({}), cells by reason: {}\n", r.label, r.list_esc.iter().map(|(w, n)| format!("{w} {n}")).collect::<Vec<_>>().join(", "));
+        let _ = writeln!(md, "| reason | site | cells |\n|---|---|---:|");
+        for (w, s, n) in &r.list_esc_sites {
+            let _ = writeln!(md, "| {w} | {s} | {n} |");
+        }
+        let _ = writeln!(md);
+        if !r.hot_num.is_empty() {
+            let _ = writeln!(md, "Hot number-only fields ({}): {}\n", r.label, r.hot_num.iter().take(12).map(|(l, w)| format!("`{l}` {:.2} M", w / 1e6)).collect::<Vec<_>>().join(", "));
+        }
+    }
+
+    // The contract check.
+    let _ = writeln!(md, "### Contract check: declared types against what the analysis proves\n");
+    let order = [
+        crate::declared::Agree::Agrees,
+        crate::declared::Agree::OtherClass,
+        crate::declared::Agree::OtherKind,
+        crate::declared::Agree::Unknown,
+        crate::declared::Agree::UntypedSingle,
+        crate::declared::Agree::UntypedMixed,
+        crate::declared::Agree::NotFound,
+    ];
+    head(&mut md, "fields / params");
+    for a in order {
+        let _ = write!(md, "| {a:?} |");
+        for r in runs {
+            let _ = write!(md, " {} / {} |", r.fields_agree.get(&format!("{a:?}")).copied().unwrap_or(0), r.params_agree.get(&format!("{a:?}")).copied().unwrap_or(0));
+        }
+        let _ = writeln!(md);
+    }
+    let _ = write!(md, "| declarable with the proven type (fields / params / lists with one element kind) |");
+    for r in runs {
+        let f = r.cats.get("type fields").copied().unwrap_or_default();
+        let p = r.cats.get("params").copied().unwrap_or_default();
+        let _ = write!(md, " {} / {} / {} |", f.declarable, p.declarable, f.lists_one_kind + p.lists_one_kind);
+    }
+    let _ = writeln!(md, "\n");
+    for r in runs.iter().filter(|r| r.label.ends_with("+lists")) {
+        let _ = writeln!(md, "Declarations refused ({}, {} in all; first 25):\n\n| how | declared at | declared | proven |\n|---|---|---|---|", r.label, r.refused.len());
+        for (a, f, d, v) in r.refused.iter().take(25) {
+            let _ = writeln!(md, "| {a} | {f} | `{d}` | {v} |");
+        }
+        let _ = writeln!(md);
+    }
+
+    if let Some(t) = removed {
+        md.push_str(t);
+    }
+    Report { markdown: md, summary: sum }
+}
+
+/// The Removed mode's entries and how its by-name sites were classed (written by the Removed run's process).
+pub fn removed_section(m: &Model) -> String {
+    let mut md = String::new();
+    {
+        let r = m.removed.as_ref().unwrap();
+        let mut by_kind: Vec<(&String, usize)> = r.by_kind.iter().map(|(k, v)| (k, v.len())).collect();
+        by_kind.sort_by(|a, b| b.1.cmp(&a.1));
+        let _ = writeln!(md, "### Removed mode: entries and site classes\n");
+        let _ = writeln!(md, "{} entries read from the image name {} field families ({} with a literal type). By kind: {}\n", r.entries.len(), r.all_entry_locs.len(), r.entry_type.len(), by_kind.iter().take(20).map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", "));
+        let mut seen: Vec<(String, String)> = Vec::new();
+        for e in &m.escapes {
+            if matches!(e.kind, EscKind::VarsByName | EscKind::VarsByLiteralName) {
+                let c = r.class_of(m, e.proc);
+                seen.push((format!("{c:?}"), format!("`{}` {}", crate::hier::proc_label(m.image, ProcId(e.proc)), line_of(m.image, e.proc, e.pc))));
+            } else if e.kind == EscKind::UntrackedListByName {
+                seen.push(("a store into a list that may be a `vars` list: no field (vars is read-only)".into(), String::new()));
             }
         }
-        ranked.push((i, n, 0.0));
+        let mut cls: HashMap<String, usize> = HashMap::new();
+        for (c, _) in &seen {
+            *cls.entry(c.clone()).or_default() += 1;
+        }
+        let mut cv: Vec<_> = cls.into_iter().collect();
+        cv.sort_by(|a, b| b.1.cmp(&a.1));
+        let _ = writeln!(md, "| class | by-name sites |\n|---|---:|");
+        for (c, n) in &cv {
+            let _ = writeln!(md, "| {c} | {n} |");
+        }
+        let _ = writeln!(md);
     }
-    for r in ranked.iter_mut() {
-        let e = &today.escapes[r.0];
-        r.2 = site_w.get(&(e.proc, e.pc)).copied().unwrap_or(0.0);
-    }
-    ranked.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.total_cmp(&a.2)));
-    let _ = writeln!(md, "### By-name write sites ranked by the single-kind locations each one taints (then by boot runs)\n");
-    let _ = writeln!(md, "| # | kind | site | receiver | value written | locations tainted | boot runs |\n|---:|---|---|---|---|---:|---:|");
-    for (k, (i, n, wt)) in ranked.iter().filter(|r| r.1 > 0).enumerate() {
-        let e = &today.escapes[*i];
-        let _ = writeln!(
-            md,
-            "| {} | {:?} | `{}` {} | {} | {} | {} | {:.0} |",
-            k + 1,
-            e.kind,
-            crate::hier::proc_label(image, ProcId(e.proc)),
-            line_of(image, e.proc, e.pc),
-            crate::hier::type_label(image, e.class),
-            h.show(e.value, image),
-            n,
-            wt
-        );
-    }
-    let _ = writeln!(md);
-
-    let _ = writeln!(md, "Fixpoint: today {:.1} s, limited {:.1} s ({} proc analyses today).\n", solve_s.0, solve_s.1, today.analyses);
-    Report { markdown: md, summary: sum }
+    md
 }
 
 fn escape_name(m: &Model, e: &crate::model::Escape) -> Option<u32> {
@@ -610,70 +862,178 @@ fn escape_name(m: &Model, e: &crate::model::Escape) -> Option<u32> {
     None
 }
 
-/// The site a tainted location's value came through: the first escape site whose writes reach it.
-fn taint_site(m: &Model, l: u32) -> String {
-    let image = m.image;
-    for e in &m.escapes {
-        let hit = match e.kind {
-            EscKind::VarsByName => m.all_field_locs(e.class).contains(&l),
-            EscKind::VarsByLiteralName => m.literal_field_locs(e.class).contains(&l),
-            EscKind::GlobalVarsByName => m.global_loc.contains(&l),
-            EscKind::UnknownReceiverWrite => escape_name(m, e).is_some_and(|n| m.field_locs(ANY, n).contains(&l)),
-            _ => false,
-        };
-        if hit {
-            return format!("{:?} `{}` {} writes {}", e.kind, crate::hier::proc_label(image, ProcId(e.proc)), line_of(image, e.proc, e.pc), m.hier.show(e.value, image));
+/// Single-kind counts per category of one model, and the list escapes (`TYPE_INFER_QUICK`).
+pub fn quick(m: &Model) -> String {
+    let mut out = String::new();
+    let mut totals: HashMap<&str, (usize, usize, usize)> = HashMap::new();
+    for (i, l) in m.locs.iter().enumerate() {
+        if let Loc::Field(f) = l {
+            if m.field_loc[*f as usize] != i as u32 {
+                continue;
+            }
+        }
+        let c = category(*l);
+        let k = Class::of(m.vals[i]);
+        let e = totals.entry(c).or_default();
+        e.0 += 1;
+        if k.single() {
+            e.1 += 1;
+        }
+        if k == Class::Unknown {
+            e.2 += 1;
         }
     }
-    match m.root_of(l) {
-        Some((c, p, pc)) if (p as usize) < image.procs.len() => format!("{c:?} via `{}` {}", crate::hier::proc_label(image, ProcId(p)), line_of(image, p, pc)),
-        Some((c, ..)) => format!("{c:?}"),
-        None => "-".into(),
+    let mut keys: Vec<_> = totals.keys().copied().collect();
+    keys.sort();
+    for c in keys {
+        let (t, s, u) = totals[c];
+        let _ = writeln!(out, "{c:>20}: {t:>7}  single {s:>7} ({:>5.1} %)  unknown {u:>7}", 100.0 * s as f64 / t.max(1) as f64);
     }
+    let mut esc: HashMap<crate::model::ListEsc, u32> = HashMap::new();
+    for ((w, _, _), n) in &m.list_escapes {
+        *esc.entry(*w).or_default() += n;
+    }
+    let _ = writeln!(out, "list cells escaped: {esc:?}");
+    out
 }
 
-/// Where the unknown locations of `m` come from: by cause, and the 25 sites that reach the most.
-fn unknown_sources(m: &Model, md: &mut String) {
-    let image = m.image;
-    let mut causes: HashMap<Cat, usize> = HashMap::new();
-    let mut cause_sites: HashMap<(Cat, u32, u32), usize> = HashMap::new();
-    let mut spread_unknown = 0;
-    for (i, l) in m.locs.iter().enumerate() {
-        if matches!(l, Loc::Builtin(_) | Loc::Sink(..)) {
-            continue;
-        }
-        if Class::of(m.vals[i]) == Class::Unknown {
-            if m.spread[i] {
-                spread_unknown += 1;
-            }
-            match m.root_of(i as u32) {
-                Some(r) => {
-                    *causes.entry(r.0).or_default() += 1;
-                    *cause_sites.entry(r).or_default() += 1;
-                }
-                None => *causes.entry(Cat::Unhandled).or_default() += 1,
-            }
-        }
-    }
-    let mut cv: Vec<_> = causes.into_iter().collect();
-    cv.sort_by(|a, b| b.1.cmp(&a.1));
-    let _ = writeln!(md, "#### Unknown locations by cause\n\n| cause | locations |\n|---|---:|");
-    for (c, n) in &cv {
-        let _ = writeln!(md, "| {c:?} | {n} |");
-    }
-    let _ = writeln!(md, "\n{spread_unknown} of the unknown locations also took a write through an unknown receiver (`x.name = v` with `x` of no known class).\n");
-    let mut sv: Vec<_> = cause_sites.into_iter().collect();
-    sv.sort_by(|a, b| b.1.cmp(&a.1));
-    let _ = writeln!(md, "Top 25 single sources of unknowns (locations whose value traces back to the site):\n\n| cause | site | locations |\n|---|---|---:|");
-    for ((c, p, pc), n) in sv.iter().take(25) {
-        let site = match c {
-            Cat::BuiltinVar => format!("builtin `{}`", image.text(rustydream_image::StrId(*p))),
-            Cat::HostParam => format!("params of `{}`", crate::hier::proc_label(image, ProcId(*p))),
-            _ if (*p as usize) < image.procs.len() => format!("`{}` {}", crate::hier::proc_label(image, ProcId(*p)), line_of(image, *p, *pc)),
-            _ => "-".into(),
-        };
-        let _ = writeln!(md, "| {c:?} | {site} | {n} |");
-    }
-    let _ = writeln!(md);
+// A run's statistics as text, one record per line (`kind<TAB>fields...`), so each mode can be solved in its own process.
+fn clean(t: &str) -> String {
+    t.replace(['\t', '\n'], " ")
+}
 
+impl RunStats {
+    pub fn to_text(&self) -> String {
+        let mut o = String::new();
+        let _ = writeln!(o, "run\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", clean(&self.label), self.solve_s, self.analyses, self.escaped_vars, self.never_null, self.never_null_init, self.cells, self.groups);
+        for (c, k) in &self.cats {
+            let _ = writeln!(o, "cat\t{c}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", k.total, k.single, k.num, k.num_or_null, k.unknown, k.lists, k.lists_one_kind, k.lists_one_class, k.declarable);
+        }
+        if let Some(b) = &self.boot {
+            let v = [
+                b.getvar, b.field_reads, b.field_single, b.field_num, b.field_known_recv, b.slot_reads, b.slot_num, b.slot_num_null, b.field_writes, b.field_write_single, b.arith, b.arith_num, b.arith_num_null, b.calls, b.calls_one, b.calls_nosleep, b.calls_dynamic, b.calls_wide, b.calls_wide_known, b.calls_known_recv,
+            ];
+            let _ = writeln!(o, "boot\t{}", v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("\t"));
+        }
+        for (c, n) in &self.causes {
+            let _ = writeln!(o, "cause\t{c}\t{n}");
+        }
+        for (c, s, n) in &self.cause_sites {
+            let _ = writeln!(o, "csite\t{c}\t{}\t{n}", clean(s));
+        }
+        for (c, s, n) in &self.contract_sites {
+            let _ = writeln!(o, "ksite\t{c}\t{}\t{n}", clean(s));
+        }
+        for (c, n) in &self.list_esc {
+            let _ = writeln!(o, "lesc\t{c}\t{n}");
+        }
+        for (c, s, n) in &self.list_esc_sites {
+            let _ = writeln!(o, "lsite\t{c}\t{}\t{n}", clean(s));
+        }
+        for (a, n) in &self.fields_agree {
+            let _ = writeln!(o, "fagree\t{a}\t{n}");
+        }
+        for (a, n) in &self.params_agree {
+            let _ = writeln!(o, "pagree\t{a}\t{n}");
+        }
+        for (a, f, d, v) in &self.refused {
+            let _ = writeln!(o, "refused\t{a}\t{}\t{}\t{}", clean(f), clean(d), clean(v));
+        }
+        for (l, w) in &self.hot_num {
+            let _ = writeln!(o, "hot\t{}\t{w}", clean(l));
+        }
+        o
+    }
+
+    pub fn from_text(t: &str) -> Option<RunStats> {
+        let mut r = RunStats {
+            label: String::new(),
+            solve_s: 0.0,
+            analyses: 0,
+            escaped_vars: false,
+            cats: HashMap::new(),
+            never_null: 0,
+            never_null_init: 0,
+            boot: None,
+            causes: vec![],
+            cause_sites: vec![],
+            contract_sites: vec![],
+            list_esc: vec![],
+            list_esc_sites: vec![],
+            cells: 0,
+            groups: 0,
+            fields_agree: HashMap::new(),
+            params_agree: HashMap::new(),
+            refused: vec![],
+            hot_num: vec![],
+        };
+        let n = |s: &str| s.parse::<usize>().ok();
+        for line in t.lines() {
+            let f: Vec<&str> = line.split('\t').collect();
+            match f[0] {
+                "run" => {
+                    r.label = f[1].to_string();
+                    r.solve_s = f[2].parse().ok()?;
+                    r.analyses = f[3].parse().ok()?;
+                    r.escaped_vars = f[4] == "true";
+                    r.never_null = n(f[5])?;
+                    r.never_null_init = n(f[6])?;
+                    r.cells = n(f[7])?;
+                    r.groups = n(f[8])?;
+                }
+                "cat" => {
+                    let c = *RUN_CATEGORIES.iter().find(|c| **c == f[1])?;
+                    r.cats.insert(
+                        c,
+                        CatCounts { total: n(f[2])?, single: n(f[3])?, num: n(f[4])?, num_or_null: n(f[5])?, unknown: n(f[6])?, lists: n(f[7])?, lists_one_kind: n(f[8])?, lists_one_class: n(f[9])?, declarable: n(f[10])? },
+                    );
+                }
+                "boot" => {
+                    let v: Vec<f64> = f[1..].iter().filter_map(|x| x.parse().ok()).collect();
+                    if v.len() != 20 {
+                        return None;
+                    }
+                    r.boot = Some(Boot {
+                        getvar: v[0],
+                        field_reads: v[1],
+                        field_single: v[2],
+                        field_num: v[3],
+                        field_known_recv: v[4],
+                        slot_reads: v[5],
+                        slot_num: v[6],
+                        slot_num_null: v[7],
+                        field_writes: v[8],
+                        field_write_single: v[9],
+                        arith: v[10],
+                        arith_num: v[11],
+                        arith_num_null: v[12],
+                        calls: v[13],
+                        calls_one: v[14],
+                        calls_nosleep: v[15],
+                        calls_dynamic: v[16],
+                        calls_wide: v[17],
+                        calls_wide_known: v[18],
+                        calls_known_recv: v[19],
+                    });
+                }
+                "cause" => r.causes.push((f[1].to_string(), n(f[2])?)),
+                "csite" => r.cause_sites.push((f[1].to_string(), f[2].to_string(), n(f[3])?)),
+                "ksite" => r.contract_sites.push((f[1].to_string(), f[2].to_string(), n(f[3])?)),
+                "lesc" => r.list_esc.push((f[1].to_string(), f[2].parse().ok()?)),
+                "lsite" => r.list_esc_sites.push((f[1].to_string(), f[2].to_string(), f[3].parse().ok()?)),
+                "fagree" => {
+                    r.fields_agree.insert(f[1].to_string(), n(f[2])?);
+                }
+                "pagree" => {
+                    r.params_agree.insert(f[1].to_string(), n(f[2])?);
+                }
+                "refused" => r.refused.push((f[1].to_string(), f[2].to_string(), f[3].to_string(), f[4].to_string())),
+                "hot" => r.hot_num.push((f[1].to_string(), f[2].parse().ok()?)),
+                _ => {}
+            }
+        }
+        r.causes.sort_by(|a, b| b.1.cmp(&a.1));
+        r.list_esc.sort_by(|a, b| b.1.cmp(&a.1));
+        Some(r)
+    }
 }
