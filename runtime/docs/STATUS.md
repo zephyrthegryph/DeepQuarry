@@ -1403,6 +1403,12 @@ on one connection): MouseEntered, MouseMove over the same atom, MouseExited (wit
 earlier table's "8 MouseDrag, 9 MouseEntered" was wrong; drag, drop and wheel stay unproven (no DreamDaemon form found).
 `net-threads.md` section 5; proof: the same test, now with a hover sequence.
 
+## 2026-12-08 Network lane 2, step 4: prompts park the asking proc (feat/runtime-net-2)
+
+`alert()` and `input()` to a client send the prompt and park the fiber until the client's reply (a small interpreter hook:
+`Host::take_park`/`park_answer`, `Fiber::waiting`); the answer is the button, the text, the number or null. `input() in list`
+and reference answers are not done (null, noted). `net-threads.md` section 6; proof: `net_login` `prompts_park_until_the_reply`.
+
 ## 2026-12-07 Generated native bodies (AOT) (feat/runtime-aot-1, design `_briefs/runtime_aot_design.md`)
 
 How it works, the flags and the tools: `runtime/docs/aot.md`. Crates `aot-gen` (the generator, the may-sleep analysis) and

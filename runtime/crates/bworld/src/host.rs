@@ -1513,6 +1513,20 @@ impl Host for World {
         }
     }
 
+    fn take_park(&mut self) -> Option<u64> {
+        self.clients.park.take()
+    }
+
+    /// A prompt's answer once its reply came (or its client left); a prompt no longer open answers null.
+    fn park_answer(&mut self, token: u64) -> Option<Value> {
+        let id = u32::try_from(token).ok()?;
+        match self.clients.prompts.get(&id) {
+            Some(p) if p.answer.is_none() => None,
+            Some(_) => self.clients.prompts.remove(&id).and_then(|p| p.answer),
+            None => Some(Value::Null),
+        }
+    }
+
     fn is_deleted(&self, obj: ObjId) -> bool {
         self.objects.get(obj.0 as usize).is_some_and(|o| o.deleted)
     }
@@ -2018,6 +2032,19 @@ impl Host for World {
             // `receiver << browse_rsc(file, filename)`: the file goes into the client's cache under `filename` (default: the file's
             // own name). The connection task registers it (an archive resource keeps its registration; another file is loaded
             // and advertised late, `lib.rs` `BrowseResource`).
+            // `alert()` and `input()` to a client: the prompt goes out and the fiber parks until the reply (`client.rs`).
+            "Alert" => Ok(self.prompt_alert(args)),
+            "Input" => {
+                if self.net.as_ref().is_some_and(|n| n.trace) {
+                    eprintln!("[net] Input args {args:?} operands {_operands:?}");
+                }
+                let word = |k: usize| match _operands.get(k) {
+                    Some(Operand::Word(w)) => *w,
+                    _ => 0,
+                };
+                Ok(self.prompt_input(args, word(0), word(2) & 0x40 != 0))
+            }
+            "PromptCheck" => Ok(a0.cloned().unwrap_or(Value::Null)),
             "BrowseRsc" => {
                 let target = match a0 {
                     Some(Value::Obj(o)) => self.client_conn_of(*o),
@@ -2797,7 +2824,7 @@ use rustydream_server::runtime_listener::RuntimeServerCommand;
 
 impl World {
     /// A value as the text a client command carries: text as is, a number as DM prints it, null as nothing.
-    fn client_bytes(&mut self, v: Option<&Value>) -> Vec<u8> {
+    pub(crate) fn client_bytes(&mut self, v: Option<&Value>) -> Vec<u8> {
         match v {
             Some(Value::Str(s)) => s.to_vec(),
             Some(Value::Num(n)) => rustydream_bvm::format_number(*n).into_bytes(),

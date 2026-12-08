@@ -360,9 +360,18 @@ fn handle_event_inner(runner: &mut crate::run::Runner, event: RuntimeServerEvent
         RuntimeServerEvent::Mouse { connection, operation, target, values } => {
             crate::client::mouse(runner, connection, operation, target, values);
         }
+        RuntimeServerEvent::PromptReply { connection, prompt_id, value } => {
+            crate::client::prompt_reply(runner, connection, prompt_id, value);
+        }
+        RuntimeServerEvent::AlertReply { connection, prompt_id, button } => {
+            let v = if button.is_empty() { Value::Null } else { Value::bytes(&button) };
+            if trace {
+                eprintln!("[net] c{} alert {prompt_id} answered {:?}", connection.0, String::from_utf8_lossy(&button));
+            }
+            runner.world.prompt_reply(connection, prompt_id, v);
+        }
+        #[allow(unreachable_patterns)]
         other => {
-            // Prompt and alert replies wait for prompts (`input()`/`alert()` to a client need the interpreter to park a
-            // fiber on a reply): counted, not served.
             runner.world.gap(format!("note: network event not handled yet ({})", event_name(&other)));
             if trace {
                 eprintln!("[net] event not handled yet: {other:?}");

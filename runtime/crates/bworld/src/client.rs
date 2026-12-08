@@ -53,6 +53,18 @@ pub struct Clients {
     pub key_policy: Option<String>,
     /// The resource catalog the listener serves, to describe icons only by a registration the client has.
     pub(crate) catalog: Option<Arc<RuntimeResourceCatalog>>,
+    /// Prompts (`input()`, `alert()`) sent and not answered yet, by prompt id: the fiber that asked is parked on the id.
+    pub(crate) prompts: BTreeMap<u32, Prompt>,
+    pub(crate) next_prompt: u32,
+    /// The park request of the host opcode that just ran ([`rustydream_bvm::Host::take_park`]).
+    pub(crate) park: Option<u64>,
+}
+
+/// One open prompt: the connection it went to, the DM type mask of an `input()` (0 for an alert), the answer once it came.
+pub(crate) struct Prompt {
+    pub connection: ConnectionId,
+    pub type_mask: u32,
+    pub answer: Option<Value>,
 }
 
 impl Clients {
@@ -652,6 +664,7 @@ pub fn logout(runner: &mut Runner, connection: ConnectionId) {
     if runner.world.net.as_ref().is_some_and(|n| n.trace) {
         eprintln!("[net] c{} logout", connection.0);
     }
+    runner.world.prompts_closed(connection);
     let ty = runner.world.obj(c).ty;
     if let Some(p) = ty.and_then(|t| dm_proc(runner, t, b"Del")) {
         runner.call_now(p, Value::Obj(c), Vec::new());
@@ -832,4 +845,109 @@ pub(crate) fn client_mouse_default(
         return Ok(Value::Null);
     };
     vm.call_sync_as(world, p, Value::Obj(o), usr, args[1..].to_vec()).map_err(|e| e.message)
+}
+
+impl World {
+    /// Open a prompt on connection `i` and park the running fiber on it; the instruction's value is the answer.
+    fn open_prompt(&mut self, i: usize, type_mask: u32, command: impl FnOnce(u32) -> RuntimeServerCommand) -> Value {
+        self.clients.next_prompt = self.clients.next_prompt.wrapping_add(1).max(1);
+        let id = self.clients.next_prompt;
+        let connection = self.clients.conns[i].connection;
+        self.clients.prompts.insert(id, Prompt { connection, type_mask, answer: None });
+        self.clients.park = Some(u64::from(id));
+        if self.net.as_ref().is_some_and(|n| n.trace) {
+            eprintln!("[net] c{} prompt {id} opened (type mask {type_mask:#x})", connection.0);
+        }
+        self.send_client(i, command(id));
+        Value::Null
+    }
+
+    /// `alert(usr, message, title, b1, b2, b3)` (stack [user, message, title, b1, b2, b3]): an alert on the user's client
+    /// (button "Ok" when none is named); the answer is the button's text, null when dismissed. No client: null at once.
+    pub(crate) fn prompt_alert(&mut self, args: &[Value]) -> Value {
+        let Some(i) = (match args.first() {
+            Some(Value::Obj(o)) => self.client_conn_of(*o),
+            _ => None,
+        }) else {
+            self.gap("note: alert() to no client (null)");
+            return Value::Null;
+        };
+        let message = self.client_bytes(args.get(1));
+        let title = self.client_bytes(args.get(2));
+        let mut buttons: Vec<Vec<u8>> = args.iter().skip(3).filter(|v| !matches!(v, Value::Null)).map(|v| self.client_bytes(Some(v))).collect();
+        if buttons.is_empty() {
+            buttons.push(b"Ok".to_vec());
+        }
+        self.open_prompt(i, 0, |prompt_id| RuntimeServerCommand::Alert { prompt_id, title, message, buttons })
+    }
+
+    /// `input(usr, message, title, default) as type` (`Input`: stack [user, message, title, default], first operand the DM type
+    /// mask): a prompt on the user's client; the answer is the reply converted, null when cancelled. The wire's `input_flags`
+    /// is the DM mask itself (`docs/client-packets-516.1687.md`: text 0x4, nullable text 0x84, nullable number 0x88). A choice
+    /// list (`in list`, third operand 0x40) goes to the client from an external list source that is not mapped yet: null at
+    /// once, noted. No client: null at once.
+    pub(crate) fn prompt_input(&mut self, args: &[Value], type_mask: u32, choice_list: bool) -> Value {
+        let Some(i) = (match args.first() {
+            Some(Value::Obj(o)) => self.client_conn_of(*o),
+            _ => None,
+        }) else {
+            self.gap("note: input() to no client (null)");
+            return Value::Null;
+        };
+        if choice_list {
+            self.gap("note: input() in a list not sent (the choice-list source packet is not mapped; null)");
+            return Value::Null;
+        }
+        let message = self.client_bytes(args.get(1));
+        let title = self.client_bytes(args.get(2));
+        let default_value = self.client_bytes(args.get(3));
+        self.open_prompt(i, type_mask, |prompt_id| RuntimeServerCommand::Prompt { prompt_id, title, default_value, message, input_flags: type_mask })
+    }
+
+    /// The reply to prompt `id` from `connection`: its answer, which wakes the parked fiber. A reply from another connection, or
+    /// to a prompt not open, is ignored (noted).
+    pub(crate) fn prompt_reply(&mut self, connection: ConnectionId, id: u32, value: Value) {
+        match self.clients.prompts.get_mut(&id) {
+            Some(p) if p.connection == connection && p.answer.is_none() => p.answer = Some(value),
+            _ => self.gap("note: prompt reply for no open prompt of that client (ignored)"),
+        }
+    }
+
+    /// A connection closed: its open prompts answer null.
+    pub(crate) fn prompts_closed(&mut self, connection: ConnectionId) {
+        for p in self.clients.prompts.values_mut() {
+            if p.connection == connection && p.answer.is_none() {
+                p.answer = Some(Value::Null);
+            }
+        }
+    }
+}
+
+/// A reply to an `input()` prompt: the typed value converted for the prompt's type (a number, text; null when cancelled). A
+/// reference answer (an `as mob`/`as obj` prompt) is not resolved yet (null, noted).
+pub fn prompt_reply(runner: &mut Runner, connection: ConnectionId, prompt_id: u32, value: rustydream_protocol::typed_value::OwnedClientTypedValue) {
+    use rustydream_protocol::typed_value::OwnedClientTypedValue as T;
+    let v = match value {
+        T::NumberBits(bits) => Value::Num(f32::from_bits(bits)),
+        T::Text(t) | T::TaggedFour(t) => {
+            // A number prompt's text reply is the number (`as num`: bit 0x8; text is 0x4).
+            let mask = runner.world.clients.prompts.get(&prompt_id).map_or(0, |p| p.type_mask);
+            match std::str::from_utf8(&t).ok().and_then(|s| s.trim().parse::<f32>().ok()) {
+                Some(n) if mask & 0x8 != 0 && mask & 0x4 == 0 => Value::Num(n),
+                _ => Value::bytes(&t),
+            }
+        }
+        T::TaggedZero { discriminator: 0, scalar_bits: 0 } => Value::Null,
+        other => {
+            runner.world.gap("note: prompt reply of an unconverted client form (null)");
+            if trace(runner) {
+                eprintln!("[net] c{} prompt {prompt_id} reply not converted: {other:?}", connection.0);
+            }
+            Value::Null
+        }
+    };
+    if trace(runner) {
+        eprintln!("[net] c{} prompt {prompt_id} answered {v:?}", connection.0);
+    }
+    runner.world.prompt_reply(connection, prompt_id, v);
 }

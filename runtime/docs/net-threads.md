@@ -16,13 +16,13 @@ are marked **corrected**.
 | Login bootstrap, tile and area runs, appearance encoding | `server::send_login_bootstrap`, `encode_tile_appearances`, `encode_area_instances`, `encode_runtime_appearance*` | the login layout (`client.rs` `login_layout`) |
 | Verbs (`0x0011`), verb input (`0x0002`) | `protocol::input::VerbInvocation`, `server` `RegisterVerb`; engine `verb_argument_descriptor`, `convert_verb_argument` | the client's verb set; the verb call (`client.rs`) |
 | Movement keys | `protocol::input::MovementCommand`, `SessionAction::Movement` | `client/North()`... / `client/Move` / step (`client.rs`) |
-| Mouse (`0x0002` mouse forms) **corrected**: decoded, not missing | `protocol::input::MouseCommand` (every mouse proc and slot shape), `SessionAction::Mouse`; the listener only acknowledges it (research endpoint) | an event to the world thread and the call into the game's `/client` mouse procs (`code/engine/kernel/entry.dm`) |
+| Mouse (`0x0002` mouse forms) **corrected**: decoded, not missing | `protocol::input::MouseCommand` (every mouse proc and slot shape), `SessionAction::Mouse`; the listener only acknowledges it (research endpoint) | Done: an event to the world thread and the game's `/client` mouse procs (section 5); drag, drop, wheel unproven |
 | Keys | `protocol::input` physical key forms | routing to `/client` key verbs |
-| Topic link (`0x0081`) | `SessionAction::Topic`; engine `parse_href_list` | `/client/Topic`, BYOND's default `hsrc` dispatch |
+| Topic link (`0x0081`) | `SessionAction::Topic`; engine `parse_href_list` | Done: `/client/Topic`, BYOND's default `hsrc` dispatch (section 5) |
 | Output, browse, winset | `server` `TargetedOutput`, `Browse`, `Winset`, `Text` | host builtins route to the client queue (lane 1) |
-| `browse_rsc` | `server` `BrowseResource` and its late-resource table | the host builtin (`BrowseRsc`) to the command |
+| `browse_rsc` | `server` `BrowseResource` and its late-resource table | Done: the host builtin (`BrowseRsc`) sends the command |
 | winget | `server` `InterfaceQuery` (`0x00a7` control query) and the `0x00a9` browser-control reply in the session | the call that waits for the reply (a parked fiber) |
-| Prompts, alerts | `server` `Prompt`/`Alert` commands, `PromptReply`/`AlertReply` events; engine `prompt_input_flags`, `convert_prompt_reply`; world `prompt`/`resolve_prompt` bookkeeping | parking the calling fiber until the reply (bvm hook) |
+| Prompts, alerts | `server` `Prompt`/`Alert` commands, `PromptReply`/`AlertReply` events; engine `prompt_input_flags`, `convert_prompt_reply`; world `prompt`/`resolve_prompt` bookkeeping | Done: the calling fiber parks until the reply (`Host::take_park`, section 6); `in list` and reference answers not yet |
 | Sounds | `protocol::ui::SoundCommand` encoder, the channel tracker in `server` tests; world `SoundPlayback`/`SoundUpdate` model | a `/sound` to a client becomes a command (no `RuntimeServerCommand` carries a sound yet) |
 | Stat panel | `protocol::ui::StatPanelUpdate` (`0x006a` stat form), `SessionAction::StatPanelSelection` | running `Stat()` for each client and its rows |
 | Screen objects, client images **corrected**: in protocol | `protocol::world` `ScreenUpdate`, `ClientImageAdd`, `ClientVisualStateTracker`; world `add_screen`/`add_image` | watching `client.screen` / `client.images` |
@@ -190,3 +190,26 @@ followed by MouseUp there (that ran MouseDown, MouseEntered, MouseUp only). Sett
 Seeker's drag (not taken: this lane does not drive the mouse). Decision: operation 7 and 0x1e keep the stock producer's slots
 (`MouseSourceAndTargetSlots`, marked in `client.rs`) so a real client's drop or wheel has a route; 0x1c and 0x1d are not
 routed (a gap note). Probe: `fixtures/byond-516/mouse_target_probe.dm` and `mouse_hover_sequences.sh`.
+
+## 6. Prompts and alerts
+
+Code: `bvm/src/host.rs` `Host::take_park`/`park_answer`, `bvm/src/vm.rs` `Fiber::waiting` and the check at the head of
+`Vm::run`, `bvm/src/simple.rs` (after a host-class opcode); `bworld/src/client.rs` `prompt_alert`, `prompt_input`,
+`prompt_reply`, `prompts_closed`; `host.rs` builtins `Alert`, `Input`, `PromptCheck`.
+
+`alert()` and `input()` to a client send the prompt (`0x0092` / `0x0062`) and park the calling fiber: the instruction pushes a
+placeholder and the fiber sleeps, looking once a tick (`PARK_POLL_TICKS`) for its answer; the answer replaces the placeholder
+and the proc carries on. `set waitfor = FALSE` detaches as for `sleep` (the caller gets null at once). A reply from another
+connection, or for a prompt not open, is ignored; a client that leaves answers its open prompts with null. Alert answers are
+the button text (empty: null; no buttons named: one "Ok"). `input()` stack: [user, message, title, default], operand 0 the
+DM type mask, which is also the wire's `input_flags` (`client-packets-516.1687.md`: text 0x4, nullable text 0x84, nullable
+number 0x88); a number prompt's reply is a number, text otherwise; tag 0 all zero is null.
+
+Not done: `input() in list` (operand 2 bit 0x40; the wire sends input flags 0 and descriptor 0x4000 and the choices from an
+external list source no capture has mapped) answers null at once with a gap note; reference answers (`as mob`, `as obj`)
+are null (they need the connection's map references, as the mouse has). Procs with a prompt are not replaced by native
+bodies (`replace.rs` `sleeping_op` now lists `Alert`; the AOT may-sleep analysis already did).
+
+Proof: `net_login.rs` `prompts_park_until_the_reply` (`fixtures/byond-516/prompt_route_probe.dm`): an alert answered "No", a
+text input "Ada", a number input 10 (the proc logs 11), a nullable input cancelled (null), each logged after its reply in order,
+with input flags 0x4, 0x8, 0x84 on the wire; the `in list` input logs null.

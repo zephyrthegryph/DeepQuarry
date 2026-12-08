@@ -911,3 +911,77 @@ fn mouse_commands_reach_the_game() {
         ]
     );
 }
+
+/// `alert()` and `input()` to a client park the asking proc until the reply (`docs/net-threads.md` "Prompts"): the client
+/// answers each prompt by the id the server gave it and the world logs the answers in order.
+#[test]
+fn prompts_park_until_the_reply() {
+    use rustydream_protocol::packet::ServerPacket;
+    let cap = capture("official-516.1687-login.json");
+    let key = session_key(&cap);
+    let mut runner = boot_fixture("prompt_route_probe.dmb");
+    runner.world.clients.key_policy = Some("BigBadE".into());
+    runner.world.log_capture = Some(Vec::new());
+    let mut phase_two = runner.world.phase_two_fields();
+    phase_two.authentication_disabled = true;
+    let net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two), ..Default::default() }).unwrap();
+    let port = net.port;
+    runner.world.net = Some(net);
+    let cap2 = cap.clone();
+    let client = std::thread::spawn(move || {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.set_read_timeout(Some(Duration::from_millis(400))).unwrap();
+        let mut received = Vec::new();
+        for chunk in cap2.chunks.iter().filter(|ch| ch.direction == Direction::ClientToServer) {
+            s.write_all(&chunk.bytes().unwrap()).unwrap();
+            read_quiet(&mut s, &mut received);
+        }
+        let n = u16::from_be_bytes([received[2], received[3]]) as usize;
+        let mut pending = received[4 + n..].to_vec();
+        let mut seq = last_client_sequence(&cap2);
+        let mut asked = Vec::new();
+        let until = Instant::now() + Duration::from_secs(30);
+        let mut buf = [0u8; 65536];
+        while asked.len() < 4 && Instant::now() < until {
+            for (kind, payload) in take_frames(&mut pending, key) {
+                let reply = match ServerPacket::decode(kind, &payload) {
+                    Ok(ServerPacket::Alert(a)) => {
+                        asked.push(format!("alert {:?}", a.buttons.iter().map(|b| String::from_utf8_lossy(b).into_owned()).collect::<Vec<_>>()));
+                        let mut body = a.prompt_id.to_le_bytes().to_vec();
+                        body.extend_from_slice(b"No\0");
+                        Some((0x0092, body))
+                    }
+                    Ok(ServerPacket::Prompt(p)) => {
+                        asked.push(format!("prompt {} {:#x}", String::from_utf8_lossy(p.title), p.input_flags));
+                        let mut body = match asked.len() {
+                            2 => b"\x02Ada\0".to_vec(),
+                            3 => b"\x01\x00\x00\x20\x41".to_vec(),
+                            _ => vec![0, 0, 0, 0, 0, 0],
+                        };
+                        body.extend_from_slice(&p.prompt_id.to_le_bytes());
+                        Some((0x0062, body))
+                    }
+                    _ => None,
+                };
+                if let Some((t, body)) = reply {
+                    seq = advance_interactive_sequence(seq);
+                    s.write_all(&encode_encrypted_client_frame(seq, t, &body, key).unwrap()).unwrap();
+                }
+            }
+            match s.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => pending.extend_from_slice(&buf[..n]),
+                Err(_) => {}
+            }
+        }
+        read_quiet(&mut s, &mut pending);
+        asked
+    });
+    runner.serve(Instant::now() + Duration::from_secs(60), |_| client.is_finished());
+    let asked = client.join().unwrap();
+    let log: Vec<String> = runner.world.log_capture.take().unwrap().into_iter().filter(|l| l.contains('|')).collect();
+    eprintln!("asked {asked:?}\nlog {log:?}");
+    assert_eq!(asked, ["alert [\"Yes\", \"No\"]", "prompt Text title 0x4", "prompt Number title 0x8", "prompt Null title 0x84"]);
+    // `input() in list` is not sent (the choice-list source is not mapped): null at once.
+    assert_eq!(log, ["ALERT|No", "TEXT|Ada", "NUM|11", "NULL|1", "CHOICE|"]);
+}
