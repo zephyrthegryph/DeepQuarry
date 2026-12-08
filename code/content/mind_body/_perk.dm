@@ -78,9 +78,9 @@
 		return
 	for(var/V in var_changes)
 		if(V == "flags") // Bitflag merge, like traits.
-			S.vars[V] |= var_changes[V]
+			S.set_var_by_name(V, S.vars[V] | var_changes[V])
 		else
-			S.vars[V] = var_changes[V] // ALLOW(api): perk var_changes table
+			S.set_var_by_name(V, var_changes[V])
 
 /datum/perk/body
 	abstract_type = /datum/perk/body

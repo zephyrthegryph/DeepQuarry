@@ -425,7 +425,7 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 	var/list/shared = tables_by_type[type]
 	if(shared)
 		for(var/name in shared)
-			vars[name] = shared[name] // ALLOW(api): species copy and shared-list interning
+			set_var_by_name(name, shared[name])
 		return
 	resolve_limb_table()
 	shared = list()
@@ -990,7 +990,7 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 		if(istype(event_copy) && var_name == nameof(event_copy.use_bodyshape))
 			event_copy.set_use_bodyshape(value)
 			continue
-		copy.vars[var_name] = value // ALLOW(api): a species copy writes every species var by name, which is what copying one means
+		copy.set_var_by_name(var_name, value)
 	return copy
 
 /datum/species/proc/copy_variables(datum/species/S, list/whitelist)
@@ -1008,7 +1008,7 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 			if(istype(event_copy) && i == nameof(event_copy.use_bodyshape))
 				event_copy.set_use_bodyshape(vars[i])
 				continue
-			S.vars[i] = vars[i] // ALLOW(api): species copy and shared-list interning
+			S.set_var_by_name(i, vars[i])
 
 /datum/species/get_bodytype()
 	return base_species

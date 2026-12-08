@@ -24,7 +24,8 @@
 		return null
 	if(!isnull(value) && !is_registered(value))
 		OWN_REPORT("[holder.type].[var_name] is SHARED but [value.type] is not a registered instance (own it, or make the var PROTO)")
-	holder.vars[var_name] = value // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+	if(!holder.set_var_by_name(var_name, value))
+		declare_report("shared.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 	own_field_changed(holder, var_name)
 	return value
 

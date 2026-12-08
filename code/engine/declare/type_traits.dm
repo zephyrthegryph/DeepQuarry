@@ -31,7 +31,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_trait)
 		if(!(name in vars))
 			stack_trace("[type]: the trait has no value [name]")
 			continue
-		vars[name] = value // ALLOW(api): a trait datum's values are set from its declaration's arguments by name
+		if(!set_var_by_name(name, value))
+			declare_report("type_traits.dm: [src.type].[name] refused the engine's value: it does not fit the var's declared type")
 
 /// Writes this trait's values into `into` (a fresh one of the same type). A subtype copies its own vars.
 /datum/type_trait/proc/copy_values(datum/type_trait/into)
@@ -207,7 +208,8 @@ GLOBAL_LIST_EMPTY(type_trait_interned)
 	else
 		target = type_trait_own(holder, kind)
 	if(target)
-		target.vars[field] = value // ALLOW(api): the one generic trait writer; the field is checked against the trait's vars above
+		if(!target.set_var_by_name(field, value))
+			declare_report("type_traits.dm: [target.type].[field] refused the engine's value: it does not fit the var's declared type")
 	var/key = type_trait_engine(kind)?.publish_key
 	if(key)
 		tracked_changed(holder, key)

@@ -309,13 +309,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 		return null
 	// Legacy flat blobs (the pre-L1 /datum/proc/serialize()): every key but "type" is a var.
 	if(isnull(blob[STATE_KEY_VERSION]) && isnull(blob[STATE_KEY_VARS]))
-		var/list/vars = list()
+		var/list/flat = list()
 		for(var/key in blob)
 			if(key != STATE_KEY_TYPE)
-				vars[key] = blob[key] // ALLOW(api): state serializer: restores saved vars
-		for(var/key in vars)
+				flat[key] = blob[key]
+		for(var/key in flat)
 			blob -= key
-		blob[STATE_KEY_VARS] = vars
+		blob[STATE_KEY_VARS] = flat
 		blob[STATE_KEY_VERSION] = STATE_VERSION_LEGACY
 	var/type_text = blob[STATE_KEY_TYPE]
 	var/path
@@ -396,7 +396,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 		for(var/name in A.vars)
 			var/value = A.vars[name]
 			if(isdatum(value) && (value in removed))
-				A.vars[name] = null // ALLOW(api): state serializer: restores saved vars
+				A.set_var_by_name(name, null)
 	var/index = 0
 	for(var/list/child_blob as anything in blob[STATE_KEY_CONTENTS])
 		index++
@@ -470,7 +470,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 		// an owned child stamped to D (an orphan) or a relation's reverse index behind.
 		if(state_reset_owned_var(D, name, default))
 			continue
-		D.vars[name] = default // ALLOW(api): state serializer: restores saved vars
+		D.set_var_by_name(name, default)
 	for(var/name in vars)
 		if(!(name in schema.saved_vars))
 			// The pre-L1 loader ignored keys it did not save; keep doing that for legacy blobs.
@@ -486,7 +486,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 			var/datum/state_codec/codec = state_codec(codec_path)
 			codec.decode(D, name, vars[name], src)
 		else
-			D.vars[name] = decode_value(vars[name]) // ALLOW(api): state serializer: restores saved vars
+			if(!D.set_var_by_name(name, decode_value(vars[name])))
+				refuse("[D.type].[name]: the saved value does not fit the var's declared type")
 	if(istype(D, /obj))
 		var/obj/holder = D
 		var/list/encoded_extra = blob[STATE_KEY_EXTRA]
@@ -519,7 +520,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 				var/datum/state_codec/codec = state_codec(codec_path)
 				codec.decode(D, target, vars[name], src)
 			else
-				D.vars[target] = decode_value(vars[name]) // ALLOW(api): state serializer: restores legacy component vars
+				D.set_var_by_name(target, decode_value(vars[name]))
 
 /// The ownership codec for a saved value with no codec of its own: from the var's declaration,
 /// or from the shape the ownership codecs write (state_ownership_codec()).

@@ -280,7 +280,8 @@ GLOBAL_ALIST_EMPTY(rel_pending)
 	var/list/entry = _rel_entry(source, var_name)
 	BOOT_PHASE_END(bp_head, "rel_view_set: guard and entry [var_name]", source)
 	if(!entry)
-		source.vars[var_name] = target // ALLOW(api): an undeclared view is reported by _rel_entry() above and still written, so a live round keeps the value
+		if(!source.set_var_by_name(var_name, target))
+			declare_report("views.dm: [source.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 		own_field_changed(source, var_name)
 		return target
 	if(entry[OWNE_LIST])
@@ -499,7 +500,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 			E.Cut()
 			rel_keys_clear(source, var_name)
 		else
-			source.vars[var_name] = null // ALLOW(api): a view var no type declared: the accessor clears it and reports the missing declaration
+			source.set_var_by_name(var_name, null)
 		own_field_changed(source, var_name)
 		return
 	if(REL_LISTLIKE(value))
@@ -523,7 +524,8 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 		var/list/L = source.vars[var_name]
 		if(!REL_LISTLIKE(L))
 			L = list()
-			source.vars[var_name] = L // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+			if(!source.set_var_by_name(var_name, L))
+				declare_report("views.dm: [source.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 		// rel_add() (the only list caller) already found `target` absent: append, don't rescan.
 		if(istype(L, /alist))
 			L[target] = TRUE
@@ -533,7 +535,8 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 		own_field_changed(source, var_name) // a member added is a write: what draws or reads the list follows
 		BOOT_PHASE_END(bp_src, "rel_attach: own_field_changed(source) [source.type]/[var_name]", null)
 	else
-		source.vars[var_name] = target // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+		if(!source.set_var_by_name(var_name, target))
+			declare_report("views.dm: [source.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 		BOOT_PHASE_BEGIN(bp_src1)
 		own_field_changed(source, var_name)
 		BOOT_PHASE_END(bp_src1, "rel_attach: own_field_changed(source) [source.type]/[var_name]", null)
@@ -565,7 +568,8 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 		var/list/TL = theirs
 		if(!REL_LISTLIKE(TL))
 			TL = list()
-			target.vars[partner_var] = TL // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+			if(!target.set_var_by_name(partner_var, TL))
+				declare_report("views.dm: [target.type].[partner_var] refused the engine's value: it does not fit the var's declared type")
 		if(istype(TL, /alist))
 			TL[source] = TRUE
 		else
@@ -583,7 +587,8 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 		return
 	if(theirs) // exclusive: the partner's old partner loses it
 		_rel_detach(target, partner_var, theirs, pentry)
-	target.vars[partner_var] = source // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+	if(!target.set_var_by_name(partner_var, source))
+		declare_report("views.dm: [target.type].[partner_var] refused the engine's value: it does not fit the var's declared type")
 	own_field_changed(target, partner_var)
 	_rel_index(source, target, partner_var)
 	if(pentry[OWNE_WATCH])
@@ -602,7 +607,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 		if(notify_source)
 			own_field_changed(source, var_name)
 	else if(value == target)
-		source.vars[var_name] = null // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+		source.set_var_by_name(var_name, null)
 		if(notify_source)
 			own_field_changed(source, var_name)
 	if(length(entry) >= OWNE_UNINDEXED && entry[OWNE_UNINDEXED])
@@ -629,7 +634,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 			_rel_unindex(source, target, partner_var)
 			unlinked = TRUE
 	else if(theirs == source)
-		target.vars[partner_var] = null // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+		target.set_var_by_name(partner_var, null)
 		own_field_changed(target, partner_var)
 		_rel_unindex(source, target, partner_var)
 		unlinked = TRUE
@@ -768,7 +773,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 				var/value = S.vars[name]
 				var/dropped = FALSE
 				if(value == D)
-					S.vars[name] = null // ALLOW(api): relation teardown clears the view var; the relation machinery is the accessor
+					S.set_var_by_name(name, null)
 					own_field_changed(S, name)
 					dropped = TRUE
 				else if(istype(value, /alist))
@@ -808,7 +813,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 			// The list is emptied in one cut (an alist keeps a reference to its object keys even when freed) and the var goes: each member is unlinked
 			// without scanning or publishing the list it is leaving, with one publish at the end.
 			L.Cut()
-			D.vars[var_name] = null // ALLOW(api): relation teardown clears the view var; the relation machinery is the accessor
+			D.set_var_by_name(var_name, null)
 			rel_keys_clear(D, var_name)
 			for(var/datum/target as anything in members)
 				_rel_detach(D, var_name, target, entry, FALSE)
@@ -839,7 +844,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 					continue
 				var/value = S.vars[name]
 				if(value == T)
-					S.vars[name] = null // ALLOW(api): releasing a z-level clears the view var; the relation machinery is the accessor
+					S.set_var_by_name(name, null)
 					own_field_changed(S, name)
 					.++
 				else if(islist(value))
@@ -930,7 +935,8 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 				if(islist(value))
 					var/list/L = value
 					value = L.Copy()
-				successor.vars[name] = value // ALLOW(api): declared forwarded state
+				if(!successor.set_var_by_name(name, value))
+					declare_report("views.dm: [successor.type].[name] refused the engine's value: it does not fit the var's declared type")
 				own_field_changed(successor, name)
 
 // ---------------------------------------------------------------- keyed auto-linking
@@ -1053,7 +1059,8 @@ GLOBAL_LIST_EMPTY(rel_key_waiters)
 		var/list/spec = T.entries[var_name][OWNE_EXTRA]
 		if(spec[2] == key_var)
 			rel_clear(D, var_name)
-	D.vars[key_var] = new_value // ALLOW(api): the keyed-link accessor writes the id var it re-keys
+	if(!D.set_var_by_name(key_var, new_value))
+		declare_report("views.dm: [D.type].[key_var] refused the engine's value: it does not fit the var's declared type")
 	own_field_changed(D, key_var)
 	if(materialized)
 		rel_keyed_materialize(D)

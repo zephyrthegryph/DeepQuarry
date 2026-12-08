@@ -1,0 +1,4 @@
+author: "BigBadE"
+delete-after: true
+changes:
+  - code_imp: "Variables written by a run-time name (view variables, SDQL, build mode, save loading, map edits, copy loops) go through one generated typed setter; a value that does not fit an object- or list-typed variable is refused and logged."

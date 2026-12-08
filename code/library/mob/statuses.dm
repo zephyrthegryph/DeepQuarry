@@ -126,7 +126,7 @@ GLOBAL_LIST_INIT(status_policies, status_policies_build(list(
 		P.id = row[1]
 		for(var/key in row)
 			if(istext(key))
-				P.vars[key] = row[key] // ALLOW(api): a policy row's named fields copied onto its policy datum, once at build
+				P.set_var_by_name(key, row[key])
 		.["[P.id]"] = P
 
 /// Status id -> /datum/status_policy.

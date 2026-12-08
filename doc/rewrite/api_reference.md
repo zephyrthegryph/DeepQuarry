@@ -173,6 +173,13 @@ Example: `SCHEMA(/datum/alarm, last_name, schema_text())`, `code/content/alarm/a
 Replaces / bans: untyped vars (the `untyped` lint is a hard ban: an untyped var assigned an atom, datum or call result is a relation or a `SCHEMA`).
 Notes: on its own line.
 
+#### `D.set_var_by_name(name, value)`
+Need: write a variable whose name is only known at run time (view variables, SDQL, build mode, the state decoders, the map loader, a copy loop, a table of var changes).
+Defined: `var_setters` at `tools/analyze/src/gens/var_setters.rs:1`
+Example: `if(!what.set_var_by_name(attribute, value))`, `code/content/maps/preloader.dm:34`
+Replaces / bans: `D.vars[name] = v` (and `+=`, `|=`, ...) with a computed name, rejected by the `byname_write` lint (hard; no ALLOW). A literal name (`D.vars["amount"]`) or `nameof(x)` stays a plain write; the engine's own writers (relations, ownership, stats, params) call `set_var_by_name()` too and report a refusal through `declare_report()`. The vars list is not written by name anywhere else.
+Notes: generated per type: one `switch` branch per variable the type declares, each a direct assignment. A var declared with an object type takes an object of that type, a type path below it, or null; `var/list/x` a list or null; anything else returns FALSE (refused, nothing written). Untyped vars take any value; a built-in var takes any value and is written as `src.vars["name"]` with a constant name (the native compiler stores only the built-ins its engine catalog proves); a static or global var (the `GLOB` globals) has a branch, a const var none. TRUE when written. `vars_write()` (view variables) calls it after the schema, stat, relation and trait branches. It is what lets `runtime/crates/type-infer` bound every by-name write (runtime/docs/typed_contracts.md section 4, change 1).
+
 #### Tracked list mutators: add, include, remove, set_at, clear, insert, swap, cut (all `<verb>_<v>()`)
 Need: mutate a list that reactive code reads.
 Defined: `tracked_lists` at `tools/analyze/src/gens/tracked_lists.rs:1`

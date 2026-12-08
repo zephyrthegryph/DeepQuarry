@@ -781,7 +781,11 @@ R <proc path> <shape hash> <ordinal> <pc> <receiver class path>
   declaration and the var's type disagree; the three found (`/datum/reagents.my_atom` given a hose connector, the sense
   handle `gas`, a test fixture's `view`) were fixed at the declaration.
 - **The analysis indexes ignore the generated setter** (`tracked`, `untracked_inputs`, `reads`, `derived_reads`, `api`,
-  `ownership`): it names every var of every type, and counting it would make every var look written.
+  `ownership`) and the global index (`sem/globals.rs`, which decides what boot alone writes): it names every var of every type,
+  and counting it would make every var look written, and every global singleton's field written per tick. A worktree generated
+  before that exclusion keeps the vars it made tracked (their generated `set_v()` is itself a write outside boot) until
+  `code/engine/_generated/auto_tracked.dm` and `tracked_lists.dm` are regenerated from nothing. `GLOBALS_DEBUG=<var>` prints
+  every writer of a var and whether the boot set holds it.
 - **Builtin vars are written as `src.vars["name"]`** with a constant name in the setter: the native compiler knows a builtin
   only through its engine catalog, which has no storage for a direct store.
 - **A type with more than 400 branches is split into part procs**, because one switch over the GLOB vars exceeded the
