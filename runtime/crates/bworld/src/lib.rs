@@ -13,6 +13,7 @@
 //! * `net`: the network side: `world.OpenPort`, the queue of client events the scheduler drains each tick.
 //! * `sight`: the visibility kernel behind view(), oview(), viewers(), hearers() and the order of range().
 
+pub mod aot;
 pub mod boot;
 pub mod census;
 pub mod client;
