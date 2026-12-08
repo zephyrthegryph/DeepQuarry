@@ -1,0 +1,101 @@
+proc /turf/proc/turf_instance_setup
+  local "AM" = null
+  local "Ab" = null
+  local "Be" = null
+  2 GetVar {(src -> ."contents")}
+  3 Length
+  4 Test
+  5 Jz @32
+  8 PushVal v[null]
+  9 SetVar {local0}
+  10 GetVar {src}
+  11 PushVal v[type 9 /atom/movable]
+  12 CallGlob w2 p[/proc/turf_contents_of_type]
+  13 IterLoad w5 w3
+  16 IterNext
+  17 SetVar {local0}
+  18 Jz @32
+  19 GetVar {local0}
+  20 PushVal v[type 9 /atom/movable]
+  21 IsType
+  22 Test
+  23 JzLoop @14
+  26 GetVar {local0}
+  27 CallStatement {(src -> dproc "Entered")} w1
+  28 Pop
+  31 JmpLoop @14
+  34 GetVar {(src -> ."luminosity")}
+  35 PushInt w1
+  36 Tne
+  37 Test
+  38 Jz @44
+  41 PushInt w1
+  42 CallStatement {(src -> sproc /turf/proc/set_luminosity)} w1
+  43 Pop
+  46 Call {(global "SSlighting" -> sproc /datum/system/lighting/proc/is_initialized)} w0
+  47 JmpAnd @50
+  48 Call {(src -> sproc /turf/proc/has_dynamic_lighting)} w0
+  49 Not
+  52 Test
+  53 Jz @58
+  56 CallStatement {(src -> sproc /turf/proc/client_glow_white)} w0
+  57 Pop
+  60 GetVar {(src -> ."opacity")}
+  61 Test
+  62 Jz @76
+  65 PushInt w15
+  66 SetVar {(src -> ."directional_opacity")}
+  69 CallStatement {(src -> sproc /turf/proc/client_glow_wall_sync)} w0
+  70 Pop
+  73 GetVar {src}
+  74 CallGlob w1 p[/proc/sight_opacity_changed]
+  75 Pop
+  78 GetVar {(src -> ."movement_cost")}
+  79 JmpAnd @85
+  80 GetVar {(src -> ."path_weight")}
+  81 PushInt w1
+  82 Teq
+  83 Pop
+  84 GetFlag
+  87 Test
+  88 Jz @93
+  91 GetVar {(src -> ."movement_cost")}
+  92 SetVar {."path_weight"}
+  95 CallGlob w0 p[/proc/atoms_booting]
+  96 Test
+  97 Jz @101
+  100 End
+  103 GetVar {(src -> ."z")}
+  104 CallGlob w1 p[/proc/HasAbove]
+  105 Test
+  106 Jz @125
+  109 GetVar {src}
+  110 PushInt w16
+  111 GetStep
+  112 SetVar {local1}
+  115 GetVar {local1}
+  116 SetCacheJmpIfNull @122
+  117 PushCache
+  118 GetVar {src}
+  119 PushInt w32
+  120 PopCache
+  121 Call {sproc /turf/proc/multiz_turf_new} w2
+  124 Pop
+  127 GetVar {(src -> ."z")}
+  128 CallGlob w1 p[/proc/HasBelow]
+  129 Test
+  130 Jz @149
+  133 GetVar {src}
+  134 PushInt w32
+  135 GetStep
+  136 SetVar {local2}
+  139 GetVar {local2}
+  140 SetCacheJmpIfNull @146
+  141 PushCache
+  142 GetVar {src}
+  143 PushInt w16
+  144 PopCache
+  145 Call {sproc /turf/proc/multiz_turf_new} w2
+  148 Pop
+  151 End
+  sealed = /turf/proc/turf_instance_setup

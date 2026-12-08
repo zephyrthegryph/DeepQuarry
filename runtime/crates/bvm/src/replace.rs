@@ -54,6 +54,14 @@ pub struct TypeKey(pub u16);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CallKey(pub u16);
 
+/// Index into [`Replacement::procs`]: a proc definition by exact path, resolved at install ([`Native::call_def`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProcKey(pub u16);
+
+/// Index into [`Replacement::globals`]: a global variable by name, resolved at install ([`Native::global`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GlobalKey(pub u16);
+
 pub type RunFn = fn(&mut Native<'_>, &Value, &Value, &Args) -> Result<Value, Trap>;
 
 /// One Rust function standing in for one DM proc definition (and the helpers it covers).
@@ -72,6 +80,12 @@ pub struct Replacement {
     pub calls: &'static [&'static str],
     /// Types by path the function tests values against ([`Native::is_a`], `istype()`); a missing one refuses the install.
     pub types: &'static [&'static str],
+    /// Proc definitions by exact path (`path` or `path#k`, as `proc`) the function calls as DM calls with a given `src`
+    /// ([`Native::call_def`]: a global proc, or a static call such as `CallGlob`). A missing one refuses the install. Calling
+    /// one assumes nothing about its body: it runs as DM (or as its own replacement), so it is not locked.
+    pub procs: &'static [&'static str],
+    /// Global variables by name ([`Native::global`], [`Native::set_global`]); a missing one refuses the install.
+    pub globals: &'static [&'static str],
     /// `(n, src, usr, args)`: the value the call returns. A runtime error (`Trap::Runtime`) ends the call as a DM error in the
     /// replaced proc would: logged, the caller goes on with null (unwound to a `try` when there is one).
     pub run: RunFn,
@@ -120,6 +134,8 @@ pub(crate) struct Installed {
     fields: Arc<[Field]>,
     calls: Arc<[StrId]>,
     types: Arc<[TypeId]>,
+    procs: Arc<[ProcId]>,
+    globals: Arc<[usize]>,
     pub calls_made: u64,
     pub nanos: u64,
     pub verified: u64,
@@ -181,6 +197,8 @@ pub struct Native<'a> {
     fields: &'a [Field],
     calls: &'a [StrId],
     types: &'a [TypeId],
+    procs: &'a [ProcId],
+    globals: &'a [usize],
     /// The running replacement's name (errors name it).
     pub name: &'static str,
     proc: ProcId,
@@ -267,6 +285,57 @@ impl Native<'_> {
     pub fn global_set(&mut self, name: &[u8], v: Value) -> bool {
         self.ops.global_set(name, v)
     }
+    /// A declared global ([`Replacement::globals`]).
+    #[inline]
+    pub fn global(&mut self, key: GlobalKey) -> Value {
+        let i = self.globals[key.0 as usize];
+        let v = self.ops.vm().globals[i].clone();
+        self.ops.live(v)
+    }
+    /// `global = v` for a declared global, counted as the interpreter's own global write.
+    pub fn set_global(&mut self, key: GlobalKey, v: Value) {
+        let i = self.globals[key.0 as usize];
+        self.ops.set_global_at(i, v)
+    }
+    /// A declared proc definition ([`Replacement::procs`]) called with `src`, as a DM call (`CallGlob`, a static call).
+    pub fn call_def(&mut self, key: ProcKey, src: Value, args: Vec<Value>) -> Result<Value, Trap> {
+        let p = self.procs[key.0 as usize];
+        self.ops.call_proc(p, src, args, self.name)
+    }
+    /// The id of a declared proc definition (to compare with a `Value::Proc`).
+    pub fn def_id(&self, key: ProcKey) -> ProcId {
+        self.procs[key.0 as usize]
+    }
+    /// `call(obj, handler)(args)`: a proc path value runs that definition with `src` = obj; a text names a proc found on
+    /// obj's type (a path's last segment). As the `CallName` opcode, without its search of a `set name` spelling.
+    pub fn call_value(&mut self, obj: &Value, handler: &Value, args: Vec<Value>) -> Result<Value, Trap> {
+        self.ops.call_value(obj, handler, args, self.name)
+    }
+    /// `list[key]` (or an object's `operator[]`), as the interpreter reads it.
+    pub fn index(&mut self, list: &Value, key: &Value) -> Result<Value, Trap> {
+        self.ops.index(list, key)
+    }
+    /// `list[key] = v`, as the interpreter writes it.
+    pub fn set_index(&mut self, list: &Value, key: &Value, v: Value) -> Result<(), Trap> {
+        self.ops.set_index(list, key, v)
+    }
+    /// `old <op>= rhs` with an augmented-assignment opcode (`0x45` AugAdd, `0x4b` AugBor, `0x4a` AugBand ...): the new value
+    /// (a list is edited in place and returned). The caller stores it back where `old` came from.
+    pub fn augment(&mut self, op: u32, old: Value, rhs: Value) -> Result<Value, Trap> {
+        self.ops.augment(op, old, rhs)
+    }
+    /// A host built-in opcode (`IsTurf`, `GetStep`, ...) on `args`, as the interpreter runs it.
+    pub fn builtin(&mut self, opcode: u32, args: &[Value]) -> Result<Value, Trap> {
+        self.ops.builtin(opcode, args)
+    }
+    /// The exception value a `catch` receives for a runtime error `message`.
+    pub fn runtime_exception(&mut self, message: &str) -> Value {
+        self.ops.runtime_exception(message)
+    }
+    /// The `world` object.
+    pub fn world(&mut self) -> Value {
+        self.ops.world()
+    }
 }
 
 /// The object-safe face of `(Vm, H)` a [`Native`] holds.
@@ -285,6 +354,14 @@ trait Ops {
     fn live(&self, v: Value) -> Value;
     fn to_text(&mut self, v: &Value) -> Vec<u8>;
     fn global_set(&mut self, name: &[u8], v: Value) -> bool;
+    fn set_global_at(&mut self, i: usize, v: Value);
+    fn call_value(&mut self, obj: &Value, handler: &Value, args: Vec<Value>, from: &'static str) -> Result<Value, Trap>;
+    fn index(&mut self, list: &Value, key: &Value) -> Result<Value, Trap>;
+    fn set_index(&mut self, list: &Value, key: &Value, v: Value) -> Result<(), Trap>;
+    fn augment(&mut self, op: u32, old: Value, rhs: Value) -> Result<Value, Trap>;
+    fn builtin(&mut self, opcode: u32, args: &[Value]) -> Result<Value, Trap>;
+    fn runtime_exception(&mut self, message: &str) -> Value;
+    fn world(&self) -> Value;
 }
 
 struct Ctx<'a, H: Host> {
@@ -373,6 +450,54 @@ impl<H: Host> Ops for Ctx<'_, H> {
     }
     fn global_set(&mut self, name: &[u8], v: Value) -> bool {
         self.vm.global_set(self.host, name, v)
+    }
+    fn set_global_at(&mut self, i: usize, v: Value) {
+        self.vm.globals_gen += 1;
+        Vm::store_counted(self.host, &mut self.vm.globals[i], v);
+    }
+    fn call_value(&mut self, obj: &Value, handler: &Value, args: Vec<Value>, from: &'static str) -> Result<Value, Trap> {
+        match handler {
+            Value::Proc(p) => self.vm.nested_call(self.host, *p, obj.clone(), self.usr.clone(), args, from),
+            Value::Str(n) => {
+                let mut short: &[u8] = n;
+                for marker in [&b"/proc/"[..], &b"/verb/"[..]] {
+                    if let Some(at) = n.windows(marker.len()).rposition(|w| w == marker) {
+                        short = &n[at + marker.len()..];
+                    }
+                }
+                let undefined = || Trap::Runtime(format!("undefined proc: {}", String::from_utf8_lossy(n)));
+                let id = self.vm.proc_name_id(short).ok_or_else(undefined)?;
+                let recv = Vm::live(self.host, obj.clone());
+                let found = match &recv {
+                    Value::Obj(o) => self.host.type_of(*o).and_then(|ty| self.vm.find_proc(ty, id)),
+                    _ => None,
+                };
+                match found {
+                    Some(p) => self.vm.nested_call(self.host, p, recv, self.usr.clone(), args, from),
+                    None => Err(undefined()),
+                }
+            }
+            _ => Err(Trap::Runtime("bad proc".into())),
+        }
+    }
+    fn index(&mut self, list: &Value, key: &Value) -> Result<Value, Trap> {
+        let v = self.vm.index_value(self.host, list, key)?;
+        Ok(Vm::live(self.host, v))
+    }
+    fn set_index(&mut self, list: &Value, key: &Value, v: Value) -> Result<(), Trap> {
+        self.vm.set_index_value(self.host, list, key, v)
+    }
+    fn augment(&mut self, op: u32, old: Value, rhs: Value) -> Result<Value, Trap> {
+        self.vm.augment(self.host, op, old, rhs)
+    }
+    fn builtin(&mut self, opcode: u32, args: &[Value]) -> Result<Value, Trap> {
+        self.host.builtin_vm(self.vm, opcode, args, &[]).map_err(Trap::Runtime)
+    }
+    fn runtime_exception(&mut self, message: &str) -> Value {
+        self.host.runtime_exception(message)
+    }
+    fn world(&self) -> Value {
+        Value::Obj(self.host.world())
     }
 }
 
@@ -533,10 +658,10 @@ impl Vm {
         if self.profile {
             *self.counters.proc_calls.entry(proc.0).or_insert(0) += 1;
         }
-        let (rep, fields, calls, types) = {
+        let (rep, fields, calls, types, procs, globals) = {
             let inst = &mut self.repl.installed[i as usize];
             inst.calls_made += 1;
-            (inst.rep, inst.fields.clone(), inst.calls.clone(), inst.types.clone())
+            (inst.rep, inst.fields.clone(), inst.calls.clone(), inst.types.clone(), inst.procs.clone(), inst.globals.clone())
         };
         if let Some(pat) = self.repl.trace.as_ref() {
             if rep.name.contains(pat.as_str()) || rep.proc.contains(pat.as_str()) {
@@ -548,7 +673,7 @@ impl Vm {
         let verify = self.repl.verify && rep.kind == Kind::Pure;
         let r = {
             let mut ctx = Ctx { vm: self, host, usr: usr.clone() };
-            let mut n = Native { ops: &mut ctx, fields: &fields, calls: &calls, types: &types, name: rep.name, proc, index: i };
+            let mut n = Native { ops: &mut ctx, fields: &fields, calls: &calls, types: &types, procs: &procs, globals: &globals, name: rep.name, proc, index: i };
             (rep.run)(&mut n, &src, &usr, &args)
         };
         if let Some(t) = started {
@@ -733,7 +858,8 @@ impl Vm {
             if !declares(image, self, ty, name) {
                 return Err(Problem::Refused(format!("field {}.{}: not declared on {} or its parents", f.ty, f.var, f.ty)));
             }
-            if f.write {
+            // A var the covered DM body itself writes raw (no setter) is written raw by the Rust too: the same write.
+            if f.write && !defs.iter().any(|(_, p)| writes_raw(&listing(image, index, *p), f.var)) {
                 let setter = format!("set_{}", f.var);
                 for s in setters(image, self, ty, setter.as_bytes()) {
                     let sp = index.ident(s);
@@ -755,6 +881,15 @@ impl Vm {
         for t in rep.types {
             types.push(self.type_by_path(t.as_bytes()).ok_or_else(|| Problem::Refused(format!("type {t}: not in the image")))?);
         }
+        let mut procs = Vec::with_capacity(rep.procs.len());
+        for p in rep.procs {
+            procs.push(index.find(p).ok_or_else(|| Problem::Refused(format!("proc {p}: not in the image")))?);
+        }
+        let mut globals = Vec::with_capacity(rep.globals.len());
+        for g in rep.globals {
+            let id = self.find_str(g.as_bytes()).ok_or_else(|| Problem::Refused(format!("global {g}: no such name in the image")))?;
+            globals.push(*self.global_names.get(&id).ok_or_else(|| Problem::Refused(format!("global {g}: no such global")))?);
+        }
         if self.repl.by_proc.iter().any(|&x| x != NONE) && self.repl.slot(proc).is_some() {
             return Err(Problem::Refused(format!("{} is already replaced", rep.proc)));
         }
@@ -762,7 +897,7 @@ impl Vm {
             self.repl.by_proc.resize(image.procs.len(), NONE);
         }
         let k = self.repl.installed.len() as u32;
-        self.repl.installed.push(Installed { rep, fields: fields.into(), calls: calls.into(), types: types.into(), calls_made: 0, nanos: 0, verified: 0, fallbacks: 0 });
+        self.repl.installed.push(Installed { rep, fields: fields.into(), calls: calls.into(), types: types.into(), procs: procs.into(), globals: globals.into(), calls_made: 0, nanos: 0, verified: 0, fallbacks: 0 });
         self.repl.by_proc[proc.index()] = k;
         Ok(())
     }
@@ -778,7 +913,18 @@ fn declares(image: &ProgramImage, vm: &Vm, ty: TypeId, name: StrId) -> bool {
     vm.type_chain(ty).iter().any(|t| {
         let d = &image.types[t.index()];
         d.var_decls.iter().any(|v| v.name == name) || d.var_defaults.iter().any(|(n, _)| *n == name) || d.builtin_overrides.iter().any(|(n, _)| *n == name)
-    }) || matches!(image.string(name), b"name" | b"desc" | b"icon" | b"icon_state" | b"loc" | b"x" | b"y" | b"z" | b"dir" | b"type" | b"tag" | b"layer" | b"density" | b"opacity" | b"contents")
+    }) || matches!(image.string(name), b"name" | b"desc" | b"icon" | b"icon_state" | b"loc" | b"x" | b"y" | b"z" | b"dir" | b"type" | b"tag" | b"layer" | b"density" | b"opacity" | b"contents" | b"appearance" | b"luminosity")
+}
+
+/// Whether a body's listing writes `var` by name without a setter: a `SetVar`, augmented assignment, `Inc` or `Dec` whose
+/// operand is the variable `var` of some object (`."var"`).
+fn writes_raw(listing: &str, var: &str) -> bool {
+    let operand = format!(".\"{var}\"");
+    listing.lines().any(|l| {
+        let mut words = l.split_whitespace();
+        let (Some(_pc), Some(op)) = (words.next(), words.next()) else { return false };
+        (op == "SetVar" || op.starts_with("Aug") || op == "Inc" || op == "Dec") && l.contains(&operand)
+    })
 }
 
 /// The definitions named `name` (a proc) on `ty`'s chain and in its subtree: the generated `set_<var>` setters a write must go

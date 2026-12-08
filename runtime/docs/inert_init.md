@@ -1,0 +1,275 @@
+# Inert init in Rust
+
+The inert path is `SSatoms.InitAtomInert()`, the init the game gives an atom type whose plan is `CTOR_INERT`. On the test
+world 184,711 of the 202,274 atoms scanned take it, and 184,361 of those are `/turf/space`.
+`crates/game-fast/src/inert_init.rs` runs it, and every proc it calls that matters, as Rust through the replacement table
+(`docs/replacements.md`). The DM is unchanged: DreamDaemon runs it, and the runtime falls back to it per atom whenever the
+Rust does not reproduce a case.
+
+## What it replaces
+
+Nine Effectful entries. Each one mirrors its compiled listing (`crates/game-fast/bodies/<name>.txt`) step by step, and the
+lock pins every listing.
+
+| Entry | Proc | Falls back to the DM when |
+|---|---|---|
+| `init_atom_inert` | `/datum/system/atoms/proc/InitAtomInert` | the boot phase timers are on; the plan bits are not a number; there is no argument list |
+| `atom_table_initialize` | `/atom/proc/table_initialize` | the boot phase timers are on |
+| `caps_init` | `/proc/caps_init` | the boot phase timers are on; there is no holder |
+| `type_look_stamped` | `/proc/type_look_stamped` | never |
+| `boot_created_hold` | `/proc/boot_created_hold` | never |
+| `turf_instance_setup` | `/turf/proc/turf_instance_setup` | the turf has contents, or `contents` is not a list |
+| `ctor_setup_rows` | `/proc/ctor_setup_rows` | a `name_prefix` row, or a row that is not a list |
+| `open_air_start` | `/turf/open/proc/open_air_start` | not a map load |
+| `space_appearance` | `/turf/space/proc/space_appearance` | never |
+
+- **Generic.** Nothing is special to space tiles: each entry replaces one DM definition, whatever the atom.
+- **Per-instance procs are their own entries.** `space_appearance` and `open_air_start` are examples.
+- **DM work stays DM.** What the Rust does not inline (the starlight config read, the skybox tables, hooks, notices,
+  `engine_holder_init`, the per-type table builders) is called as the DM, through `Native::call`/`call_def`. A config
+  such as starlight is therefore read by the DM itself on every atom, never cached by the Rust.
+- **Writes.** The Rust makes the same raw writes the DM body makes (`flags`, `datum_flags`, `edge`, `appearance`). A
+  tracked var the body writes through a setter is written through the same setter.
+
+Counters (always on, printed at the end of the boot report):
+- `inert <entry>: N in Rust; as DM: <count> <reason>, ...` for each entry.
+- `inert atoms initialized in Rust: N of T types (...)`, broken down by type.
+
+Debug flag: `BWORLD_INERT_AB=1` (below). `BWORLD_REPLACE=0` turns every replacement off for comparison.
+
+## Step 0: where the time per inert atom goes
+
+### Method
+
+The machine is shared, so single boots are not comparable. Two in-process measurements were used:
+
+1. **Sampled profile.** `BVM_PROFILE=1` with `BVM_PROFILE_STACKS`, folded by `tools/inert_profile.py`, gives every
+   proc's inclusive time under `InitAtomInert` per atom type. It separates the once-per-type builders.
+2. **Exact alternating A/B.** `BWORLD_INERT_AB=1` alternates DM and Rust on each outermost call of an inert entry in
+   the same boot, timed with `Instant`, so both sides see the same load. It reports:
+   - the time per outermost call;
+   - the inclusive time of every call;
+   - the time per `InitAtomInert` call, by type.
+
+### Sampled profile (DM only, before)
+
+`/turf/space`: 81.8 us per atom inclusive under `InitAtomInert`. On top of that, 6.15 s of once-per-type builders (see
+B4 below).
+
+| Proc under InitAtomInert (space) | us/atom, inclusive | Per-instance or per-type |
+|---|---:|---|
+| `/turf/table_initialize` | 31.9 | per instance (flags, holder, enrolment) around per-type lookups |
+| `space_appearance` | 26.1 | per instance (edge and dust index from x, y, z); the 25 dust and edge appearances are per type (skybox tables) |
+| `/atom/table_initialize` | 25.6 | per instance; the plan (`CTOR_PLAN_FOR`) is per type |
+| `ctor_setup_rows` / `open_air_start` | 23.9 | rows are per type; running them is per instance (air registration by z) |
+| `caps_init` | 22.6 | per-instance holder init and rx enrolment; own table, derived flags, verbs and enrolment lists are per type (cached) |
+| `boot_created_hold` | 15.6 | per instance (the hold bucket of its turf) |
+| `materialization_host` | 7.5 | per type (one host) |
+| `turf_instance_setup` | 5.4 | per instance (lighting, glow, multi-z) |
+| `type_look_stamped` | 1.4 | per type check, per instance stamp |
+| `ready`, `starlight_value`, `register_open_air`, `frame_running`, `is_initialized` | 0.7 to 1.9 each | per type answers asked per instance |
+
+The sampler put a few costs on single instructions, and these concentrations look like aliasing on a uniform loop:
+- 3.75 s on one `GLOB.air_bulk_levels["[z]"]` index;
+- 1.33 s on one global read in `materialization_host`;
+- 2.1 s on the `appearance` write.
+
+The exact A/B below is the measurement to trust.
+
+### Exact A/B (same boot, alternating)
+
+Two figures per entry, from boot `ab1`:
+- **outermost**: the time of the replacement called on its own, timed as a whole;
+- **inclusive**: the time of every call, nested ones included.
+
+| Entry | DM, outermost (us) | Rust, outermost (us) | DM, inclusive (us) | Rust, inclusive (us) |
+|---|---:|---:|---:|---:|
+| `InitAtomInert` | 67.33 | 44.11 | 67.33 | 44.11 |
+| `atom_table_initialize` | 29.57 | 22.69 | 22.30 | 14.27 |
+| `caps_init` | 271.67 | 272.25 | 33.74 | 26.52 |
+| `space_appearance` | 17.42 | 14.97 | 17.30 | 15.06 |
+| `turf_instance_setup` | 28.07 | 29.38 | 15.33 | 15.09 |
+| `type_look_stamped` | 15.79 | 14.27 | 11.89 | 10.21 |
+| `ctor_setup_rows` | 11.65 | 9.84 | 10.08 | 6.92 |
+| `boot_created_hold` | n/a | n/a | 6.91 | 4.76 |
+| `open_air_start` | 4.39 | 3.65 | 3.21 | 2.13 |
+
+`InitAtomInert` by type:
+
+| Type | DM (us per atom) | Rust (us per atom) |
+|---|---:|---:|
+| `/turf/space` | 67.25 (92,185 atoms) | 43.96 (92,176 atoms) |
+| `/turf/open/fixed/wall` | 89.41 | 57.01 |
+
+The handful of inert `/obj/structure` types run a few calls each. Their figures are dominated by the first call's table
+builds, so they say nothing about speed.
+
+What this says:
+- **The Rust saves 23.3 us per space turf.** That is 35 % of the per-atom path, about 4.3 s of CPU over 184k space turfs.
+- **What is left is the DM the entries call.** The skybox and starlight procs, `engine_holder_init`, notices, and the
+  lighting and multi-z procs in `turf_instance_setup`. `turf_instance_setup` gains nothing (15.1 vs 15.3 us): its cost is
+  the DM procs it calls.
+- **The next gains are per-type answers asked per instance.** `starlight_value()`, `ready()`, `is_initialized()` and
+  `has_dynamic_lighting()` return one value per type or per world for the whole Atoms phase. A replacement may not cache
+  them unless the cache is proven invisible, so each one needs its own replacement, through the table.
+
+## Verify
+
+1. **Effectful proof.** `tools/digest_pair.sh` boots one image with replacements off and on, from the same saved round
+   state. The script restores `data/persistent` before each side, because a boot's round end writes filth (with its age)
+   that the next boot loads.
+   - It compares every global, every live object's vars and every list at the end of init.
+   - Result: 1,228,014 digest lines compared; every object exists in both runs, in the same creation order, and every
+     var, list, queue, rx record and appearance is equal. The two kinds of difference that remain are explained below.
+   - **Clock readings.** Log timestamps, `init_time_ms`, and the per-step timing tables in milliseconds.
+   - **Ref numbering, 154 lines.** These are text values that embed an object's `\ref` number:
+     - `/obj/machinery/power/apc.pushed_cell_ref`, 6 APCs;
+     - the `appearance_changer_[0x...]_map` names of one mirror's tgui module and its screen objects.
+
+     In every case the object named is the same one by creation index (the APC's `cell` var is equal on both sides).
+     Only its heap slot number differs.
+   - **Cause of the ref numbering.** The interpreter reclaims garbage only at nest 0 (`bvm/src/lifetime.rs`, `reclaim`).
+     DM code that a replacement calls runs nested, so the garbage made during an inert init is freed when the
+     replacement returns, not at the DM's own instruction boundaries. Freed slots then come back in a different order,
+     and a later `new` gets a different slot number. That number is runtime allocation policy: DreamDaemon numbers
+     references by its own scheme, which the runtime does not follow either.
+   - **Reproduce.** First run each side separately: `DUMP=1 SIDE=off|on bash runtime/tools/digest_pair.sh
+     data/ex-new/explore.exe <image> <out> "" "test-focus=data/runtime-boot/focus12.txt&staleness=bounded"`.
+     Then run the same command with `SIDE=compare`.
+   - Without the round-state restore, a second off boot differs from the first in filth (count and `age`), because it
+     loads the first boot's round-end save.
+2. **Parity.** `init_inert_parity` checks that the inert path and the full `InitAtom()` path leave the same state, for
+   every inert type the map load initialized. It runs at the end of both digest boots (focus list
+   `data/runtime-boot/focus12.txt`): with replacements on, the inert path is the Rust.
+   - It passes on both sides, comparing 8 types: `/turf/space`, `/turf/open/fixed/wall`, and the inert shuttle engine,
+     sign, bedsheet bin and coat rack.
+   - `table_initialize`, `caps_init` and the rest are replaced for every atom, so the full path also runs them as Rust.
+     This test therefore checks `InitAtomInert` against `InitAtom`. The digest is what checks the Rust against the DM.
+3. **Test runs.** The A/B boot and the digest boots logged 0 runtime errors. In the A/B boot, the 11 focused tests pass.
+
+## Boot before and after (paired)
+
+Setup:
+- `runtime/tools/pair_boot.sh inert1 data/ex-new data/ex-new 3`: one build, with the two sides booted at the same time,
+  3 pairs.
+- Side A: `PAIR_ENV_A="BWORLD_REPLACE=entry_signature|entry_value_signature"`, the replacements master already had.
+  Side B: every replacement.
+- Test world, `focus11` list. Seconds as the game reports them.
+
+| | Atoms (s) | Init complete (s) | Atoms CPU (s) |
+|---|---:|---:|---:|
+| A (inert as DM), pairs 1/2/3 | 30.26 / 29.24 / 30.31 | 48.35 / 47.89 / 47.82 | 29.18 / 28.22 / 29.28 |
+| B (inert as Rust), pairs 1/2/3 | 28.19 / 26.43 / 27.59 | 45.70 / 43.42 / 45.19 | 27.14 / 25.80 / 26.73 |
+| median A to B | 30.26 to 27.59 (-2.67) | 47.89 to 45.19 (-2.70) | 29.18 to 26.73 (-2.45) |
+| per-pair change | -2.07, -2.81, -2.72 | -2.65, -4.47, -2.63 | -2.04, -2.42, -2.55 |
+
+All 11 tests pass on every boot.
+
+The gain is a little more than the 23 us times 184k space turfs that the A/B gives (4.3 s of A/B-timed work, about 2.5 s
+of interpreter CPU without the timing overhead). The reason is that `table_initialize`, `caps_init`, `type_look_stamped`,
+`ctor_setup_rows` and `space_appearance` are also replaced for the atoms that take the full `InitAtom()` path: 315k
+`table_initialize` calls in all.
+
+## Deferred turf materialisation
+
+**Idea.** Leave a default space turf uninitialized until something reads it. Initialize it on first touch, or once a
+chunk is published.
+
+**Upper bound.** After this change an inert space turf costs 44 us. At 184,361 turfs that is 8.1 s of CPU, which is
+about 6 s of the Atoms phase at the wall/cpu ratio of these boots. Deferral would save at most that, minus the cost of
+every turf something touches.
+
+**What makes it hard.** Every effect of a space turf's init is read by something other than the turf:
+- its appearance, by the map snapshot sent to clients;
+- its air registration, by SSair's bulk levels;
+- its `created` notice, by listeners on the location;
+- its hold bucket, by the boot hold release;
+- its rx enrolment, by the reaction tables;
+- its `flags`, by `is_initialized` checks in any proc.
+
+**What invisibility would need.** A read barrier on every way DM code can reach a turf: `locate()`, `block()`,
+`range()`/`view()`, `get_step()`, `contents` and `loc` walks, `world` iteration, and the map stream. On each such read,
+the turf would have to be materialised first, in DM order, so that later effects (notice listeners, rx order) happen in
+the same sequence as a full init. The conformance tests would have to show, for every one of those paths, that the state
+seen is the state the eager init leaves.
+
+**Decision: not built.**
+- The ceiling passes the 2 s bar.
+- Invisibility cannot be proven with conformance tests in this lane. The barrier touches the interpreter's hottest
+  paths (every turf read), and the order of notices and enrolments would change, which the digest would flag.
+- The number is reported above instead: at most about 6 s of Atoms, before barrier costs.
+
+## What the shared chunk grid should offer init
+
+No shared chunk grid has landed. Net lane 2 (`feat/runtime-net-2`, paused) has a 16x16 chunk snapshot for the map
+stream (`crates/bworld/src/mapnet.rs`), keyed by position, rebuilt from dirty marks. For init it should offer:
+1. **A run of same-type default turfs as one unit.** A chunk, or a run inside one, records "N turfs of type T, every
+   var at its type default". Init can then do the per-type work once and the per-instance work as a tight loop: the
+   edge and dust index, the air level, the hold bucket.
+2. **A per-chunk "all default" flag.** Set while no turf in the chunk has been written since the map load. Cleared by
+   the same write points `mapnet.rs` marks (an appearance var, `relocate`, `replace_turf`). That is the precondition
+   deferral would need, and the snapshot can send such a chunk from the type's appearance without reading 256 turfs.
+3. **One grid.** The map stream and init both index by chunk. The grid belongs in `World` (one owner), not in the net
+   code, so init does not build a second one.
+
+## B4: per-type table builders
+
+### Where the time is
+
+Per-type table builds, from the sampled profile of the boot to init complete (290 sampled s in all; the unprofiled boot
+is about 52 s of CPU, so multiply by about 0.18 for real time):
+
+| Builder (inclusive, every call) | Sampled s |
+|---|---:|
+| `static_entries_build` | 45.2 |
+| `table_build` (`table_build_chain`, `table_compile`, `table_validate`) | 29.9 |
+| `stat_type_build` | 22.2 |
+| `build_own_table` | 17.0 |
+| `op_index_build` / `op_plan_build` | 14.6 / 14.4 |
+| `op_validate_table` | 18.6 |
+| `op_clash_candidates` | 3.7 (`sortTim` 3.4) |
+| `rules_for_type` | 3.2 |
+
+These are trees of DM procs, each tens of procs deep. Two things limit a direct port of one of them to Rust:
+- a port must reproduce every list and datum the tree builds, in the same order;
+- most of the time is spent in shared helpers the trees call.
+
+The first step was therefore the shared helper with the clearest measured cost.
+
+### `sortTim()` (`crates/game-fast/src/sort_tim.rs`)
+
+The boot sorts 46,349 lists with `sortTim()`. Nearly all of them use `cmp_text_asc` (`sorttext(b, a)`) or
+`cmp_numeric_asc` (`a - b`), for example every type table's op clash pairs.
+
+What the DM costs: TimSort makes a DM comparator call per comparison.
+
+What the Rust does:
+- Sorts the list in place with a stable sort under the same comparator: `x - y`, or the interpreter's own `sorttext`.
+- Leaves `GLOB.sortInstance` as `timSort()` leaves it: `L`, `cmp`, `associative`, and the `runBases`/`runLens` lists
+  (empty, or one run of `n` from 32 items up). On that path `minGallop` is reset to 7.
+
+When it falls back to the DM, by reason (each counted):
+- another comparator (the reason names it);
+- `associative`;
+- a sub-range;
+- an item that is not a finite number or not text, for the comparator in use;
+- an alist, a `vars` list, or a list with associations.
+
+The covered bodies pin the comparators and every `/datum/sort_instance` proc.
+
+A first try replaced `op_clash_candidates()` itself, as a Pure entry. Pure verify refused it: its `sortTim()` call writes
+`GLOB.sortInstance`. Replacing `sortTim()` instead takes the same cost and every other sort with it.
+
+| | Calls | Taken in Rust | DM (us per call, A/B) | Rust (us per call, A/B) |
+|---|---:|---:|---:|---:|
+| `sortTim` | 46,349 | 22,762 of 23,180 timed on the Rust side; the rest are other comparators (166 `cmp_xform_asc`, 71 `cmp_type_text_asc`, 50 `cmp_behaviour_id`, ...), 49 associative, 29 lists with associations | 31.3 | 6.0 |
+
+Verify: three digest boots from the same round state:
+1. replacements off;
+2. every replacement but `sort_tim`;
+3. every replacement.
+
+Comparing 2 with 3 isolates `sort_tim`. The 1,228,014 digest lines are equal except clock readings: no ref numbering
+difference, because `sortTim()` calls no DM.
+
+Paired boots (3 pairs, side A: every replacement but `sort_tim`, side B: all): Atoms 26.51 to 25.73 s (per pair -0.42, -0.95, +0.26), init complete 43.16 to 42.80 s (-0.34, -0.76, +0.73), init CPU 47.09 to 47.11 s. The boot gain is inside the spread: most of the 25 us per call the A/B saves is not on the path to init complete. **Parked, not landed** (low-gain perf work is dropped): the replacement, its lock entry and its listing are on the local branch `feat/runtime-sorttim-parked`.

@@ -1,0 +1,46 @@
+proc /turf/open/proc/open_air_start
+  param "mapload" = null
+  local "now_space" = null
+  local "pipe" = null
+  2 GetVar {arg0}
+  3 Not
+  4 Test
+  5 Jz @36
+  8 GetVar {src}
+  9 PushVal v[type 10 /turf/space]
+  10 IsType
+  11 SetVar {local0}
+  14 PushVal v[null]
+  15 SetVar {local1}
+  16 GetVar {(src -> ."contents")}
+  17 IterLoad w5 w2
+  20 IterNext
+  21 SetVar {local1}
+  22 Jz @36
+  23 GetVar {local1}
+  24 PushVal v[type 9 /obj/machinery/atmospherics/pipe/simple/heat_exchanging]
+  25 IsType
+  26 Test
+  27 JzLoop @18
+  30 GetVar {local0}
+  31 CallStatement {(local1 -> sproc /obj/machinery/atmospherics/pipe/simple/heat_exchanging/proc/set_in_space)} w1
+  32 Pop
+  35 JmpLoop @18
+  38 GetVar {arg0}
+  39 JmpAnd @46
+  40 GetVar {(src -> ."immutable_atmos")}
+  41 JmpAnd @46
+  42 GetVar {global "air_bulk_levels"}
+  43 GetVar {(src -> ."z")}
+  44 Format s"\xff\x02" w1
+  45 ListGet
+  48 Test
+  49 Jz @54
+  52 PushInt w0
+  53 Ret
+  56 CallStatement {(src -> sproc /turf/open/proc/register_open_air)} w0
+  57 Pop
+  60 PushInt w0
+  61 Ret
+  64 End
+  sealed = /turf/open/proc/open_air_start
