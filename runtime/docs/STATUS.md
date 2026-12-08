@@ -1606,7 +1606,22 @@ the test build's `guarded()` lookup count and snapshot check. 332,677 of 334,108
 - Paired boots (3): init complete median 43.14 to 39.48 s, init CPU 46.94 to 41.97 s; every pair gains.
 - `declares()` knows the built-in atom vars `color`, `alpha`, `plane`, `invisibility`, `pixel_x`, `pixel_y`.
 
-Digest boots in this checkout run to their 560 s timeout: after the test run writes its result markers,
-`world_next_tick()`'s shutdown never runs under the digest's deterministic clock (pair boots, which are not digest runs,
-exit). The digest is taken at init, so the result stands; each side costs about 9 minutes instead of 2.
+Digest boots ran to their 560 s timeout: after the test run shuts the world down, the clock jumps to about 2^28
+deciseconds (`[fiber-dump] requested tick 268435460`), where adding a tick to a float no longer moves it, and the kernel
+loop spins there. `digest_pair.sh` now passes `BWORLD_MAX_TICK=60000` by default, as `pair_boot.sh` does: a side takes
+about 105 s again. The digest is taken at init, so earlier results stand.
+
+## 2026-12-08 The DM the inert Rust still ran (feat/runtime-small-gains-2)
+
+`frame_running` (Pure getter) and `turf_table_initialize` (the `/turf/table_initialize()` frame between two Rust calls):
+`docs/inert_init.md`, "What the inert Rust still ran as DM". `engine_holder_init()` is not entered for inert types; its
+cost elsewhere is capability hooks and the chemistry build, not a port.
+- Digest isolating them: equal except clock readings and the checkout revision.
+- Paired boots (3, loaded machine): init CPU -1.81, -0.97, -1.09 s; wall within the noise.
+
+## 2026-12-08 `sortTim()` sorts by `cmp_type_text_asc` and `cmp_xform_asc` (feat/runtime-small-gains-2)
+
+`docs/inert_init.md`, "`sortTim()`: two more comparators": 475 of the 874 DM sorts (`xform_build()`). 399 remain as DM,
+none of them visible in the profile. Cross-build digest equal except clock readings (`digest_pair.sh` now takes
+`OFF_EX`/`OFF_IMG`/`OFF_REPLACE`). Paired boots: Static entries -0.97, -0.28, -1.18 s; init CPU -0.99, +0.19, -0.81 s.
 

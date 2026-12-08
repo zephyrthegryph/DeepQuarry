@@ -8,15 +8,20 @@
 #   [SIDE=off|on|compare|all] [DUMP=n,m] bash runtime/tools/digest_pair.sh <explore.exe> <image> <out-dir> [ticks=] [params=]
 # The two boots run one after the other, each with a fresh log directory (data/logs/digest-pair, the `log-directory` param):
 # boots that share log files count their writes differently. SIDE= runs one, so each call stays under the 10-minute cap. Each boot runs under its own test-world machine
-# slot and `timeout 580`. Run from the worktree root.
+# slot and `timeout 580`. Run from the worktree root. BWORLD_MAX_TICK defaults to 60000 (as pair_boot.sh): after the test run
+# shuts the world down, the clock jumps to about 2^28 deciseconds, where a float tick no longer advances, and the kernel loop
+# spins there until the timeout (560 s a side instead of about 100).
+# OFF_REPLACE=<selection> boots the off side with that selection instead of none (isolating a new entry: every replacement
+# but the new ones), and OFF_EX=<explore.exe> OFF_IMG=<image> boot it with another build (a cross-build pair: a replacement
+# changed in place, old build off, new build on).
 # PAIR_VAR=<name> pairs on another switch than BWORLD_REPLACE (off sets it to 0, on to $REPLACE or all): PAIR_VAR=BWORLD_AOT
 # compares generated bodies off and on (runtime/docs/aot.md), with the replacements as they are by default on both sides.
 set -euo pipefail
 ex="$1"; img="$2"; out="$3"; ticks="${4:-}"; params="${5:-}"
 side_sel="${SIDE:-all}"
 mkdir -p "$out"
-one() { # side replace-selection
-  local side="$1" sel="$2"
+one() { # side replace-selection [explore image]
+  local side="$1" sel="$2" exe="${3:-$ex}" image="${4:-$img}"
   rm -rf "$out/$side"; mkdir -p "$out/$side"
   # Each side starts from no log files: a second boot that finds the first one's logs counts its writes differently.
   rm -rf data/logs/digest-pair
@@ -25,25 +30,27 @@ one() { # side replace-selection
   # decal's `age` is the saved age + 1). The first side of an out dir keeps a copy; every side starts from that copy.
   if [ -d data/persistent ] && [ ! -d "$out/persistent.start" ]; then cp -r data/persistent "$out/persistent.start"; fi
   if [ -d "$out/persistent.start" ]; then rm -rf data/persistent; cp -r "$out/persistent.start" data/persistent; fi
-  # The same for the human bake cache (tmp/human_bakes): a side that finds bakes another boot left builds fewer of them and
-  # counts fewer shared-cache misses than one that starts cold (aot-3: a cold off side against a warm on side differed by
-  # 443,536 lines, and off against off differed too). The first side keeps a copy (or a marker that there was none).
-  if [ ! -e "$out/bakes.start" ]; then
-    if [ -d tmp/human_bakes ]; then cp -r tmp/human_bakes "$out/bakes.start"; else touch "$out/bakes.start"; fi
+  # The same for the world's scratch files (tmp/: the human bake cache, the preview icons): a side that finds what another
+  # boot left there builds less than one that starts without it (aot-3: a cold off side against a warm on side differed by
+  # 443,536 lines from the shared-cache counters on; with only the bakes reset, a second pair differed by one object id
+  # from /datum/system/research on and was equal when both sides ran from the same tmp/). The first side keeps a copy (or a
+  # marker that there was none); every side starts from it.
+  if [ ! -e "$out/tmp.start" ]; then
+    if [ -d tmp ]; then cp -r tmp "$out/tmp.start"; else touch "$out/tmp.start"; fi
   fi
-  rm -rf tmp/human_bakes
-  if [ -d "$out/bakes.start" ]; then mkdir -p tmp; cp -r "$out/bakes.start" tmp/human_bakes; fi
+  rm -rf tmp
+  if [ -d "$out/tmp.start" ]; then cp -r "$out/tmp.start" tmp; fi
   local t0; t0=$(date +%s)
   env "${PAIR_VAR:-BWORLD_REPLACE}=$sel" BWORLD_STATE_DIGEST="$out/$side" BWORLD_STATE_DIGEST_TICKS="$ticks" BWORLD_TIMEOUT=560 \
-    BWORLD_STATE_DIGEST_DUMP="${DUMP:-}" BWORLD_PARAMS="${params:+$params&}log-directory=digest-pair" BWORLD_MAX_TICK="${BWORLD_MAX_TICK:-}" \
+    BWORLD_STATE_DIGEST_DUMP="${DUMP:-}" BWORLD_PARAMS="${params:+$params&}log-directory=digest-pair" BWORLD_MAX_TICK="${BWORLD_MAX_TICK:-60000}" \
     bash tools/machine_slots.sh run test_world --label "digest $side" -- \
-    timeout 580 "$ex" "$img" > "$out/$side.out" 2> "$out/$side.log" || true
+    timeout 580 "$exe" "$image" > "$out/$side.out" 2> "$out/$side.log" || true
   echo $(( $(date +%s) - t0 )) > "$out/$side.wall"
 }
 case "$side_sel" in
-  off) one off 0 ;;
+  off) one off "${OFF_REPLACE:-0}" "${OFF_EX:-}" "${OFF_IMG:-}" ;;
   on) one on "${REPLACE:-all}" ;;
-  all) one off 0; one on "${REPLACE:-all}" ;;
+  all) one off "${OFF_REPLACE:-0}" "${OFF_EX:-}" "${OFF_IMG:-}"; one on "${REPLACE:-all}" ;;
   compare) ;;
   *) echo "SIDE must be off, on, compare or all" >&2; exit 2 ;;
 esac
@@ -58,8 +65,13 @@ CLOCK_VAR_NAMES = {'init_time_ms'}
 # The checkout's git revisions (`/datum/getrev` reads origin/master and HEAD from the checkout at boot, and logs them): a landing
 # by another lane between the two boots moves origin/master. Counted apart when the values differ only in 40-digit hashes.
 SHA = re.compile(r'[0-9a-f]{40}')
+# The revision log names HEAD only when it differs from origin/master, so a landing can also add or drop that line.
+HEAD_LINE = re.compile(r'HEAD: [0-9a-f]{40}(\\n|\n)?')
 def checkout_reading(ty, u, w):
-    return ty in ('/datum/getrev', '/datum/log_entry') and SHA.search(u) and SHA.sub('#', u) == SHA.sub('#', w)
+    if ty not in ('/datum/getrev', '/datum/log_entry') or not SHA.search(u):
+        return False
+    norm = lambda v: SHA.sub('#', HEAD_LINE.sub('', v))
+    return norm(u) == norm(w)
 def digits(v):
     return re.sub(r'[0-9][0-9.e+-]*', '#', v)
 def index(side):

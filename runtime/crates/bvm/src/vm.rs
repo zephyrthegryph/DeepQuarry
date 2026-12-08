@@ -96,6 +96,9 @@ pub struct Counters {
     pub field_ic: [u64; 6],
     /// Field cache entries replaced by another site (direct-mapped collisions).
     pub field_ic_evictions: u64,
+    /// Reclaim passes (`lifetime.rs`): `[passes, passes through decide_batch, values decided, kept entries looked at]` (aot-3:
+    /// the boot report compares the reclaim work of two runs).
+    pub rc_work: [u64; 4],
     /// `BVM_PROFILE=1`: (hits, misses) by site (the `VarRef::Field` node's address); hits move here when an entry is replaced.
     pub ic_sites: crate::fxhash::FxHashMap<usize, (u64, u64)>,
     /// `BVM_PROFILE=1`: field reads served by name (a cache miss or a site with no slot), by variable name.
@@ -1344,6 +1347,10 @@ impl Vm {
                 if self.aot.counting {
                     let depth = fib.frames.len();
                     self.aot.note_transition(seg, (body.is_some(), depth));
+                    // An interpreted proc calling a body: count the caller (`AotState::crossings`).
+                    if body.is_some() && matches!(seg, Some((false, d)) if depth > d) && depth >= 2 {
+                        crate::aot::bump(&mut self.aot.crossings, fib.frames[depth - 2].proc.0);
+                    }
                     seg = Some((body.is_some(), depth));
                 }
                 if let Some(body) = body {

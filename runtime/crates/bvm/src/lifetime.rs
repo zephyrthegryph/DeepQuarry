@@ -567,6 +567,8 @@ impl Vm {
         // The table's buffer becomes the work list and the spare one the table (no allocation per pass).
         let spare = std::mem::take(&mut self.rc_spare);
         let mut work = std::mem::replace(&mut host.lists().rc.zero, spare);
+        self.counters.rc_work[0] += 1;
+        self.counters.rc_work[3] += self.rc_kept_list.len() as u64;
         let mut i = 0;
         while i < self.rc_kept_list.len() {
             let v = &self.rc_kept_list[i];
@@ -602,6 +604,7 @@ impl Vm {
         }
         // Freed depth first, last held first, as DreamDaemon does (`lt_chain`): what a freed value held is decided (one scan for
         // the lot) and freed before the freed value's siblings.
+        self.counters.rc_work[2] += work.len() as u64;
         let mut stack = if work.len() == 1 && extra.is_empty() && !trace {
             // The common pass: one value let go (a local overwritten, a frame returned). Decided without the batch machinery.
             let v = work.pop().unwrap_or(Value::Null);
@@ -610,6 +613,7 @@ impl Vm {
             }
             work
         } else {
+            self.counters.rc_work[1] += 1;
             self.decide_batch(host, fib, work, extra, trace, true)
         };
         while let Some(v) = stack.pop() {

@@ -108,6 +108,35 @@ proc /proc/cmp_text_asc
   5 Ret
   8 End
   sealed = 
+proc /proc/cmp_type_text_asc
+  param "a" = null
+  param "b" = null
+  2 GetVar {arg0}
+  3 Format s"\xff\x02" w1
+  4 GetVar {arg1}
+  5 Format s"\xff\x02" w1
+  6 CallGlob w2 p[/proc/cmp_text_asc]
+  7 Ret
+  10 End
+  sealed = 
+proc /proc/cmp_xform_asc
+  param "a" = null
+  param "b" = null
+  2 GetVar {(arg0 -> ."priority")}
+  3 GetVar {(arg1 -> ."priority")}
+  4 Tne
+  5 Test
+  6 Jz @13
+  9 GetVar {(arg0 -> ."priority")}
+  10 GetVar {(arg1 -> ."priority")}
+  11 Sub
+  12 Ret
+  15 GetVar {(arg0 -> ."order")}
+  16 GetVar {(arg1 -> ."order")}
+  17 Sub
+  18 Ret
+  21 End
+  sealed = 
 proc /datum/sort_instance/proc/timSort
   param "start" = null
   param "end" = null
