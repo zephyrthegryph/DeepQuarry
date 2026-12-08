@@ -3,7 +3,8 @@
 #   1. an exhaustive-tier test is refused (exit 3) unless --allow-exhaustive, and the refusal names its /representative;
 #   2. the wall-clock cap: FOCUSED_MAX_MIN is clamped to 10 without --allow-exhaustive, and a run that passes the cap has its
 #      DreamDaemon killed, its slot freed and "FOCUSED RUN CAPPED" printed;
-#   3. no orphans: when the run's shell is killed, the world it started dies and the test-world slot a dead holder showed is freed.
+#   3. no orphans: when the run's shell is killed, the world it started dies and the test-world slot a dead holder showed is freed;
+#      when only the run's caller dies (an abandoned run), the guard stops the run the same way.
 # The fixture is a scratch git repo holding copies of the tools, a tiny unit-test tree and a fake tools/build/build.sh that starts
 # a "dreamdaemon" (a copy of sleep) and holds a test_world slot like the real runner does.
 #
@@ -24,7 +25,7 @@ R="$T/repo"
 mkdir -p "$R/tools/build" "$R/code" "$R/code/tests/unit_tests" "$T/bin" "$T/slots"
 export FOCUSED_NO_TOOL_PREBUILD=1 # the fake tree has a stub build.sh; the prebuild is not what this test measures
 for f in focused_test.sh test_tiers.sh run_guard.js machine_slots.sh run_below_normal.sh; do cp "$ROOT/tools/$f" "$R/tools/$f"; done
-mkdir -p "$R/tools/lib" && cp "$ROOT/tools/lib/lockfile.sh" "$R/tools/lib/lockfile.sh" && cp "$ROOT/tools/lib/detach_process.sh" "$R/tools/lib/detach_process.sh"   # machine_slots.sh sources it (holder liveness, the reap guard)
+mkdir -p "$R/tools/lib" && cp "$ROOT/tools/lib/lockfile.sh" "$R/tools/lib/lockfile.sh" && cp "$ROOT/tools/lib/detach_process.sh" "$ROOT/tools/lib/detach_run.sh" "$R/tools/lib/"   # machine_slots.sh sources lockfile.sh (holder liveness, the reap guard, the caller watch); the guard starts through detach_process, whose far side is detach_run.sh
 # The fake world: a process whose image name matches the guard's pattern (dreamdaemon), sleeping.
 SLEEP="$(command -v sleep)"
 case "$SLEEP" in *.exe) cp "$SLEEP" "$T/bin/dreamdaemon.exe" ;; *) cp "$SLEEP" "$T/bin/dreamdaemon" 2>/dev/null || cp "$(readlink -f "$SLEEP")" "$T/bin/dreamdaemon" ;; esac
@@ -167,6 +168,28 @@ else
 	alive "$dd_pid" && fail "the orphaned DreamDaemon is still running 30 s after its shell died" || ok "an orphaned DreamDaemon is killed when its shell dies"
 	for _ in $(seq 1 15); do [ "$(slot_dirs)" -eq 0 ] && break; sleep 1; done
 	[ "$(slot_dirs)" -eq 0 ] && ok "the dead run's test_world slot is freed" || fail "a dead holder's slot is still there: $(cat "$T"/slots/test_world/slot.*/owner 2>&1)"
+fi
+
+# ---- 3b. an abandoned run stops: its caller dies while the run's own shell lives ---------------------------------------------
+# What a tool call that ends, is stopped or times out leaves behind: the focused script itself keeps running with no console, and the
+# compiles and worlds it would start next open visible windows (tools/lib/lockfile.sh "the caller watch"). The guard watches the caller.
+rm -f "$T/dd.pid" "$T/build.pid" "$T/run.pid"
+# (the caller is this bash -c itself: `cd x && run &` would background a subshell, which would then be the run's parent)
+bash -c 'cd "$1" || exit 1; FAKE_MODE=hang FOCUSED_GUARD_POLL_MS=1000 bash tools/focused_test.sh --force hang >"$2/abandoned.out" 2>&1 & echo $! >"$2/run.pid"; wait' _ "$R" "$T" &
+caller_pid=$!
+for _ in $(seq 1 60); do [ -s "$T/dd.pid" ] && break; sleep 1; done
+dd_pid="$(cat "$T/dd.pid" 2>/dev/null)"; run_pid="$(cat "$T/run.pid" 2>/dev/null)"
+if [ -z "$dd_pid" ] || ! alive "$dd_pid"; then
+	fail "the abandoned run's fake world did not start: $(cat "$T/abandoned.out")"
+else
+	sleep 3 # let the guard record the world
+	kill -9 "$caller_pid" 2>/dev/null
+	alive "$run_pid" && ok "setup: the run outlived its caller" || fail "setup: the run died with its caller, so the test proves nothing"
+	for _ in $(seq 1 30); do alive "$run_pid" || alive "$dd_pid" || break; sleep 1; done
+	alive "$run_pid" && fail "the abandoned run's shell is still running 30 s after its caller died" || ok "an abandoned run's shell is stopped when its caller dies"
+	alive "$dd_pid" && fail "the abandoned run's DreamDaemon is still running" || ok "an abandoned run's DreamDaemon is killed"
+	for _ in $(seq 1 15); do [ "$(slot_dirs)" -eq 0 ] && break; sleep 1; done
+	[ "$(slot_dirs)" -eq 0 ] && ok "the abandoned run's test_world slot is freed" || fail "an abandoned run's slot is still there: $(cat "$T"/slots/test_world/slot.*/owner 2>&1)"
 fi
 
 # 4. every compile goes through the one shared dmbc daemon (user order 2026-12-06): no entry point forces a one-shot compile or

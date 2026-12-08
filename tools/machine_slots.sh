@@ -53,6 +53,12 @@
 #
 # Waiting prints the class, your place in the queue and who holds the slots every 30 s. SLOT_PRIORITY=0 forces the
 # front of the queue for any caller.
+#
+# Orphans: a waiter never outlives the process that asked for the slot. It records its caller when it queues (tools/lib/lockfile.sh
+# caller_watch_init: the parent shell, or WAIT_CALLER_WINPID for a native caller such as build.ts) and, once the caller is gone, leaves
+# the queue, hands back any slot it took and exits 125 without running anything. A waiter that outlived its agent's tool call used to
+# start its command (cargo) minutes later with no console, and Git's bash then opened a visible window on the desktop (2026-12-07). A
+# command already running when its caller dies is left to finish. Work meant to outlive its caller goes through tools/lib/detach_process.sh.
 
 slots_dir() {
 	if [ -n "${MACHINE_SLOTS_DIR:-}" ]; then
@@ -216,9 +222,9 @@ _slots_dead() { # file
 	if [ "$kind" = "bash" ] && [ -n "$pid" ]; then
 		owner_alive "$f"; [ "$?" -eq 1 ] && return 0 || return 1   # pid gone, or reused (its start time differs from the recorded one)
 	fi
-	if [ -n "$winpid" ] && command -v tasklist >/dev/null 2>&1; then
-		tasklist //FI "PID eq $winpid" //NH 2>/dev/null | grep -qw "$winpid" && return 1 || return 0
-	fi
+	# a node holder: its Windows pid through `ps -W` (tools/lib/lockfile.sh winpid_alive). Never tasklist: a native console program started by a
+	# waiter whose caller's console is gone opens a visible window (see "Orphans" above)
+	if [ -n "$winpid" ]; then winpid_alive "$winpid" && return 1 || return 0; fi
 	if [ -n "$pid" ]; then kill -0 "$pid" 2>/dev/null && return 1 || return 0; fi
 	return 1
 }
@@ -244,6 +250,18 @@ _slots_clear_waiting() {
 }
 
 SLOTS_SELF="${BASH_SOURCE[0]}"
+SLOTS_ORPHAN_RC=125   # a waiter whose caller is gone exits with this, without running anything
+
+_slots_orphaned() { # cls: the caller is gone: leave the queue, hand back what a group took, and exit (a script that sourced this exits too: its caller is gone)
+	local cls="$1" dir
+	shift
+	echo "== machine slots: $cls: the process that asked for this slot is gone (pid ${CALLER_PID:-${CALLER_WINPID:-?}}); leaving the queue without running anything" >&2
+	[ -n "$SLOTS_QUEUE" ] && rm -f "$SLOTS_QUEUE"
+	SLOTS_QUEUE=""
+	_slots_clear_waiting
+	for dir in "$@"; do _slots_remove_mine "$dir"; done
+	exit "$SLOTS_ORPHAN_RC"
+}
 SLOTS_HELD=""        # the slot directory this shell holds
 SLOTS_HELD_CLASS=""
 SLOTS_QUEUE=""       # this shell's queue file
@@ -354,7 +372,9 @@ _slots_acquire() {
 	printf 'kind=bash\npid=%s\nstart=%s\nwinpid=%s\nworktree=%s\nlabel=%s\nqueued=%s\n' "$$" "$(_slots_start "$$")" "$(_slots_winpid "$$")" "$top" "$label" "$now" >"$SLOTS_QUEUE"
 	SLOTS_T_QUEUED="$now"
 	_slots_mark_waiting
+	caller_watch_init
 	while true; do
+		caller_alive || _slots_orphaned "$cls"
 		_slots_reap "$d"
 		if _slots_single_may_go "$d" "$name"; then
 			for ((i = 1; i <= usable; i++)); do
@@ -517,8 +537,10 @@ _slots_group_acquire() {
 	printf 'kind=bash\npid=%s\nstart=%s\nwinpid=%s\nworktree=%s\nlabel=%s\nqueued=%s\ngroup=%s\n' "$$" "$(_slots_start "$$")" "$(_slots_winpid "$$")" "$top" "$label" "$now" "$want" >"$SLOTS_QUEUE"
 	SLOTS_GROUP_T_QUEUED="$now"
 	_slots_mark_waiting
+	caller_watch_init
 	local free take
 	while true; do
+		caller_alive || _slots_orphaned "$cls" ${dirs[@]+"${dirs[@]}"}
 		_slots_reap "$d"
 		# The head takes slots only when it can take all it wants at once, or (past its patience) whatever is free, at least one: it does
 		# not sit on a partial group while single worlds wait behind it. A smaller group starts its other worlds as its slots come back.
@@ -606,6 +628,7 @@ slots_run() { # class [--label TEXT] -- command...
 	trap 'slots_release; exit 130' INT
 	trap 'slots_release; exit 143' TERM
 	slots_acquire "$cls" "${label:0:80}" || { rc=$?; slots_release; return "$rc"; }
+	unset WAIT_CALLER_WINPID   # the caller watch is this waiter's; the command's own waits watch their own callers
 	"$@"
 	rc=$?
 	slots_release
@@ -787,6 +810,25 @@ slots_selftest() {
 	_slots_claim "$cd/slot.1" "$(_slots_owner_text /x/selftest claim 1)"; _slots_remove_mine "$cd/slot.1" 2>/dev/null
 	[ ! -d "$cd/slot.1" ] || { echo "FAIL: a holder could not remove its own slot"; ok=0; }
 	SLOTS_HELD=""
+	# 8. orphans: a waiter whose caller is gone leaves the queue and exits 125 without running its command: a parent shell that exits, and a
+	# native caller named by WAIT_CALLER_WINPID (build.ts) that dies. The slot is held by this shell meanwhile, so both wait.
+	local sp w op
+	_slots_claim "$cd/slot.1" "$(_slots_owner_text /x/selftest holder 1)"
+	bash -c 'bash "$0" run cargo --label orphan -- touch "$1/orphan.ran" >"$1/orphan.log" 2>&1 & sleep 3' "$self" "$tmp"
+	for ((i = 0; i < 20; i++)); do grep -q "is gone" "$tmp/orphan.log" 2>/dev/null && break; sleep 1; done
+	grep -q "is gone" "$tmp/orphan.log" 2>/dev/null || { echo "FAIL: a waiter whose parent shell exited kept waiting: $(cat "$tmp/orphan.log" 2>/dev/null)"; ok=0; }
+	sleep 1
+	sleep 60 & sp=$!
+	w="$(cat "/proc/$sp/winpid" 2>/dev/null || echo "$sp")"
+	WAIT_CALLER_WINPID="$w" CALLER_CHECK_SEC=1 bash "$self" run cargo --label orphan2 -- touch "$tmp/orphan2.ran" >"$tmp/orphan2.log" 2>&1 & op=$!
+	sleep 2
+	kill "$sp" 2>/dev/null; wait "$sp" 2>/dev/null
+	for ((i = 0; i < 20; i++)); do kill -0 "$op" 2>/dev/null || break; sleep 1; done
+	if kill -0 "$op" 2>/dev/null; then echo "FAIL: a waiter whose native caller died kept waiting"; kill "$op" 2>/dev/null; ok=0
+	else wait "$op"; [ $? -eq 125 ] || { echo "FAIL: an orphaned waiter should exit 125: $(cat "$tmp/orphan2.log")"; ok=0; }; fi
+	[ ! -e "$tmp/orphan.ran" ] && [ ! -e "$tmp/orphan2.ran" ] || { echo "FAIL: an orphaned waiter ran its command"; ok=0; }
+	[ -z "$(ls -A "$cd/queue" 2>/dev/null)" ] || { echo "FAIL: an orphaned waiter left its queue entry: $(ls "$cd/queue")"; ok=0; }
+	_slots_remove_mine "$cd/slot.1" 2>/dev/null
 	rm -rf "$tmp"
 	# lane classes: a compiler worktree is priority 0 with one extra cargo slot; a light worktree is refused a compile or test world
 	[ "$(_slots_priority /x/pool-c2)" = 0 ] && [ "$(_slots_priority /x/pool-3)" = 1 ] && [ "$(_slots_extra cargo /x/pool-c1)" = 1 ] && [ "$(_slots_extra cargo /x/pool-3)" = 0 ] && [ "$(_slots_extra dm_compile /x/pool-c1)" = 0 ] 		|| { echo "FAIL: compiler lane priority / extra cargo slot"; ok=0; }

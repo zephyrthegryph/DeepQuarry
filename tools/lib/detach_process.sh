@@ -15,6 +15,12 @@
 # headless conhost.exe was tried first: it exits early and takes the job with it.) Elsewhere it is an ordinary nohup.
 #
 # Every detached start in tools/ goes through here; tools/ci/test_detach.sh checks it and that no other `nohup` start remains.
+#
+# The rule for everything else: a process NOT started here must not outlive its caller. A long wait that later starts a native program
+# (a machine slot queue, a queued lane lease, a focused run) records its caller and leaves when it is gone (tools/lib/lockfile.sh "the
+# caller watch"). Seen 2026-12-07: a `machine_slots.sh run cargo` waiter whose build.ts had died started cargo minutes later with no
+# console, and Git's bash opened a visible window. Even when Windows Terminal is not the default terminal, Cygwin's invisible console can
+# fall back (cygwin-console-helper.exe) to a visible one. A liveness check never starts a native program either (`ps -W`, not tasklist).
 
 # resolved once, when sourced: callers may change directory before calling
 _DETACH_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
