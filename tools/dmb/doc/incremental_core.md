@@ -3475,6 +3475,33 @@ static, read by lowering only), so the generation correctly stands; the result s
 test now states that (both stand, the rows proved before stay admitted) and keeps the changed default as the edit that
 moves the generation. 3 of 3 runs pass.
 
+### Procedures added by delta (dmeadd; landed)
+
+A procedure added to a class of the set composes from the delta. Read against the code: the link appends an added
+`Proc`/`Verb` key at the procedure table's end and its three lists at the list table's end (no key moves), so the pieces
+that already exist carry it:
+
+- admission (`composition/delta.rs`): the added units are the batch units whose keys the delta added; each one's class
+  must be of the set (its procedure list is written again), its key and its lists join the keys that may come, and the
+  roster check compares the retained roster with the current one less the added units. The retained slots keep their
+  table indexes with their artifacts mapped to the current roster; each added unit gets a slot past them and is a
+  dirty row, written by `rewrite` like any dirty unit (`emit_at`, certificate, metadata).
+- `resize_tails` grows the procedure table (rows to be written hold the sentinel record, reserved rows keep it;
+  `Undo::Procs`); the state's slots and roster are replaced and undone with the rest (`Undo::Procedures`).
+- the projection (`class_projection.rs`): a declaration absent before whose owner is in the set no longer refuses (the
+  added row writes its frame); a changed or removed declaration still does.
+- grown list rows are checked after both writers (an added procedure's lists are its own, not the set's).
+- the non-text stage's skin sources no longer carry the include occurrence: `skin::attach` reads the sources' count and
+  the selected source's text, and an include added before the skin (every dmeadd) moved that number and nothing written.
+
+Verified (`warm midtype dmeadd`, the session warmed at midtype, then dmeadd one step from it; the full order did not fit
+the 30-minute shell on the loaded machine): test dme `native compose: delta (1 procedure rows, ..., procedures: 0 cut,
+1 added, ...)`, compose verify 0 mismatches, image equal; production dme the same (144,540 procedure rows). dmb-equiv
+without `--ignore-order` against a cold compile: only appended-key orders, the class of decision 6: `order.proc_table`
+(the added `pe` at the table's end, a cold compile numbers it in source order; the full composition of the same request
+shows it too) and `order.var_name_strings`. Still full: an added procedure with argument-source helpers (the helper
+roster must be equal) and a set class with an initializer; an added verb takes the same path but no shape exercises it.
+
 ## 21. Where lane 19 stopped (lane `tools/dmb-incremental-core-19`, 2026-12-07)
 
 ### Landed
