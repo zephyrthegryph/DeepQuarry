@@ -3645,3 +3645,41 @@ output and the type answers differ (`projection.difference`, `values.output_iden
 1. Compose by delta for addvar/rmvar: the class side above (section 15 item 2).
 2. The architectural path's remaining CPU over the patch path: abi 0.2, init 0.5 (class projection default index and
    local warnings rerun on body edits), link 0.6 (the session's rows split and class strings).
+
+## 22. Lane 21 (`tools/dmb-incremental-21`, 2026-12-08): the init stage
+
+**Launcher guard (landed first).** `dmbd` refuses when `DMB_LAUNCHER_PARENT` is set (a launcher started by
+a launcher) and when its sibling `dmbc` holds its own bytes; it sets the marker on the child. Test:
+`crates/dmbc/tests/dmbd_launcher_guard.rs` (private copies in test scratch, one process, one error).
+
+**Profile of init on newtype (e21-1).** Classify keys 0.49 s, facts 0.35, locators 0.52, values 1.49,
+finish 0.12; projection default_index 0.91, members 0.28; local warnings 2.12; startup allocation 0.32.
+The answer rebind proved every asked answer equal (176,428 equal, generation stands), yet receipt
+admission iterated 904,345 leaves for 12.8 CPU-s (accumulator `admission.iterate`). A structural edit
+invalidates almost nothing the init stage reads; it paid for proving that again.
+
+**Decision 1: local warnings depend on declarations through two reads.** A body's findings read the
+declarations only through `shared_field(owner, field)` and `known_type(path)`. Each body's capture
+records those reads; under a new declaration identity each distinct previous read is asked once
+(14,781 reads, about 0.01 s) and only bodies whose reads changed are scanned again. Proof:
+`DMB_SOURCE_CHECKS_VERIFY=1` rescans every reused body (e21-2: 120,740 bodies reused, 0 differ).
+
+**Decision 2: a leaf proven at the current answer generation holds.** Admission records a leaf that
+passed through the answer oracle under the generation it passed at (`ProvenLeaves` in `query_db.rs`,
+keyed by the leaf's address and keeping the leaf alive, cleared per shard when the generation moves).
+While the generation stands no answer it read can have changed, so the leaf is delivered without
+iterating its reads: the reasoning of the ABI `changed_after_proof`. Proof: `DMB_QUERY_VERIFY=1`
+iterates every proven leaf and reports any that would differ.
+
+**Measured** (test dme, one session each without verify modes, e21-4; the machine was shared, so single sessions):
+
+| shape | init CPU-s (e21-1 before) | init CPU-s after | admission proven / iterated leaves | iterate CPU-s | local warnings |
+|---|---|---|---|---|---|
+| newtype | 12.1 | 7.4 | 661,874 / 6 | 0.00 | 0.08 s (was 2.12) |
+| addvar | - | 4.4 | 160,608 / 743,737 | 5.70 | 0.08 s |
+| rmvar | - | 6.3 | 160,609 / 743,743 | 4.40 | 0.08 s |
+
+On addvar and rmvar the rebind finds the edited variable's answers changed (`VarStorage`, `DeclaredVarType`), so the
+generation moves and most leaves are iterated again: a per-request re-proof, which section 23 replaces with
+dependency-driven invalidation. Verified (e21-3): compose verify 0 mismatches, no proven leaf differs, local warnings
+0 differ, dmb-equiv against a cold compile only `order.var_name_strings` (decision 6).

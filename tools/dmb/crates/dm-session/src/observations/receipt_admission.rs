@@ -75,7 +75,13 @@ impl<'host, Q: Clone, A: Eq, D, H: ObservationHost<Q, A, D>>
         &self,
         receipt: &Receipt<Q, A, D>,
         mut admitted: impl FnMut(&Arc<[Observation<Q, A, D>]>),
-    ) -> Option<Q> {
+    ) -> Option<Q>
+    where
+        Q: Send + Sync + 'static,
+        A: Send + Sync + 'static,
+        D: Send + Sync + 'static,
+    {
+        static PROVEN: dm_profile::Accumulator = dm_profile::Accumulator::new("admission.proven");
         static ITERATE: dm_profile::Accumulator = dm_profile::Accumulator::new("admission.iterate");
         static DELIVER: dm_profile::Accumulator = dm_profile::Accumulator::new("admission.deliver");
         // An observing host must see every answer it is asked for unless it accepts admitted leaves.
@@ -86,19 +92,44 @@ impl<'host, Q: Clone, A: Eq, D, H: ObservationHost<Q, A, D>>
                 return;
             }
             if let ReceiptStorageView::Flat(leaf) = view {
+                let address = Arc::as_ptr(leaf) as *const () as usize;
+                // A leaf this oracle proved at its current answer generation holds without being asked again.
+                if let Some(oracle) = oracle.filter(|oracle| oracle.leaf_proven(address)) {
+                    let _proven = PROVEN.time();
+                    if oracle.verify_leaf_proofs()
+                        && leaf.iter().any(|read| oracle.unchanged(&read.query, &read.answer) != Some(true))
+                    {
+                        oracle.proven_leaf_differs(address);
+                    }
+                    AdmittedLeaf {
+                        host: self.host,
+                        owner: leaf,
+                    }
+                    .deliver();
+                    admitted(leaf);
+                    return;
+                }
                 let iterate_timer = ITERATE.time();
                 changed = match oracle {
-                    Some(oracle) => leaf
-                        .iter()
-                        .find(|read| match oracle.unchanged(&read.query, &read.answer) {
-                            Some(unchanged) => !unchanged,
-                            // Not an answer the oracle holds (a producer input): compare it.
-                            None => !self.host.equivalent(
-                                &self.host.answer_for_admission(&read.query),
-                                &read.answer,
-                            ),
-                        })
-                        .map(|read| read.query.clone()),
+                    Some(oracle) => {
+                        // Proven by the oracle alone when it answered every read.
+                        let mut by_oracle = true;
+                        let changed = leaf
+                            .iter()
+                            .find(|read| match oracle.unchanged(&read.query, &read.answer) {
+                                Some(unchanged) => !unchanged,
+                                // Not an answer the oracle holds (a producer input): compare it.
+                                None => {
+                                    by_oracle = false;
+                                    !self.host.equivalent(&self.host.answer_for_admission(&read.query), &read.answer)
+                                }
+                            })
+                            .map(|read| read.query.clone());
+                        if changed.is_none() && by_oracle {
+                            oracle.note_leaf_proven(address, Box::new(Arc::clone(leaf)));
+                        }
+                        changed
+                    }
                     None => super::first_changed_iter(
                         leaf.iter(),
                         |query| self.host.answer_for_admission(query),
