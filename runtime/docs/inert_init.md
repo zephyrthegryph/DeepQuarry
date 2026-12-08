@@ -211,3 +211,65 @@ stream (`crates/bworld/src/mapnet.rs`), keyed by position, rebuilt from dirty ma
    deferral would need, and the snapshot can send such a chunk from the type's appearance without reading 256 turfs.
 3. **One grid.** The map stream and init both index by chunk. The grid belongs in `World` (one owner), not in the net
    code, so init does not build a second one.
+
+## B4: per-type table builders
+
+### Where the time is
+
+Per-type table builds, from the sampled profile of the boot to init complete (290 sampled s in all; the unprofiled boot
+is about 52 s of CPU, so multiply by about 0.18 for real time):
+
+| Builder (inclusive, every call) | Sampled s |
+|---|---:|
+| `static_entries_build` | 45.2 |
+| `table_build` (`table_build_chain`, `table_compile`, `table_validate`) | 29.9 |
+| `stat_type_build` | 22.2 |
+| `build_own_table` | 17.0 |
+| `op_index_build` / `op_plan_build` | 14.6 / 14.4 |
+| `op_validate_table` | 18.6 |
+| `op_clash_candidates` | 3.7 (`sortTim` 3.4) |
+| `rules_for_type` | 3.2 |
+
+These are trees of DM procs, each tens of procs deep. Two things limit a direct port of one of them to Rust:
+- a port must reproduce every list and datum the tree builds, in the same order;
+- most of the time is spent in shared helpers the trees call.
+
+The first step was therefore the shared helper with the clearest measured cost.
+
+### `sortTim()` (`crates/game-fast/src/sort_tim.rs`)
+
+The boot sorts 46,349 lists with `sortTim()`. Nearly all of them use `cmp_text_asc` (`sorttext(b, a)`) or
+`cmp_numeric_asc` (`a - b`), for example every type table's op clash pairs.
+
+What the DM costs: TimSort makes a DM comparator call per comparison.
+
+What the Rust does:
+- Sorts the list in place with a stable sort under the same comparator: `x - y`, or the interpreter's own `sorttext`.
+- Leaves `GLOB.sortInstance` as `timSort()` leaves it: `L`, `cmp`, `associative`, and the `runBases`/`runLens` lists
+  (empty, or one run of `n` from 32 items up). On that path `minGallop` is reset to 7.
+
+When it falls back to the DM, by reason (each counted):
+- another comparator (the reason names it);
+- `associative`;
+- a sub-range;
+- an item that is not a finite number or not text, for the comparator in use;
+- an alist, a `vars` list, or a list with associations.
+
+The covered bodies pin the comparators and every `/datum/sort_instance` proc.
+
+A first try replaced `op_clash_candidates()` itself, as a Pure entry. Pure verify refused it: its `sortTim()` call writes
+`GLOB.sortInstance`. Replacing `sortTim()` instead takes the same cost and every other sort with it.
+
+| | Calls | Taken in Rust | DM (us per call, A/B) | Rust (us per call, A/B) |
+|---|---:|---:|---:|---:|
+| `sortTim` | 46,349 | 22,762 of 23,180 timed on the Rust side; the rest are other comparators (166 `cmp_xform_asc`, 71 `cmp_type_text_asc`, 50 `cmp_behaviour_id`, ...), 49 associative, 29 lists with associations | 31.3 | 6.0 |
+
+Verify: three digest boots from the same round state:
+1. replacements off;
+2. every replacement but `sort_tim`;
+3. every replacement.
+
+Comparing 2 with 3 isolates `sort_tim`. The 1,228,014 digest lines are equal except clock readings: no ref numbering
+difference, because `sortTim()` calls no DM.
+
+Paired boots (3 pairs, side A: every replacement but `sort_tim`, side B: all): Atoms 26.51 to 25.73 s (per pair -0.42, -0.95, +0.26), init complete 43.16 to 42.80 s (-0.34, -0.76, +0.73), init CPU 47.09 to 47.11 s. The boot gain is inside the spread: most of the 25 us per call the A/B saves is not on the path to init complete. **Parked, not landed** (low-gain perf work is dropped): the replacement, its lock entry and its listing are on the local branch `feat/runtime-sorttim-parked`.
