@@ -1,0 +1,8 @@
+proc /datum/system/skybox/proc/mapedge_appearance
+  param "key" = null
+  2 GetVar {global "mapedge_cache"}
+  3 GetVar {arg0}
+  4 ListGet
+  5 Ret
+  8 End
+  sealed = /datum/system/skybox/proc/mapedge_appearance
