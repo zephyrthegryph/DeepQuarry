@@ -15,7 +15,7 @@
 	// built yet, and then each step asks its own table as before.
 	var/plan = ctor_plan_of(A)
 	A.datum_flags |= DF_CONSTRUCTING // under construction until its birth below, after its setup() rows (silent construction, E3)
-	if((plan ? (plan & CTOR_RESOLVER) : GLOB.map_resolvers[the_type]) && map_resolve_instance(A))
+	if((plan ? (plan & CTOR_RESOLVER) : map_resolver_info_of(the_type)) && map_resolve_instance(A))
 		return TRUE
 
 	// An atom initializes with the air under it already made: whatever it reads of it in Initialize() or in a condition (a sensor, a generator's

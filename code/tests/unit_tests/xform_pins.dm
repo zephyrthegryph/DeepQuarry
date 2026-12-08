@@ -54,7 +54,7 @@
 /// Every chemical rule of the compiled tables, in order: what the chemistry tests walk.
 /proc/chem_rules()
 	. = list()
-	for(var/datum/xform/X as anything in GLOB.xform_rules)
+	for(var/datum/xform/X as anything in xform_all_rules())
 		if(X.medium == MEDIUM_REAGENTS && ispath(X.rule_type, /transformation/chem))
 			. += X
 

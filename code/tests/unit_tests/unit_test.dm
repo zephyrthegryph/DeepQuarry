@@ -1414,6 +1414,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 		"client_glow_last_flush_redrawn" = TRUE, "client_glow_trace_lines" = TRUE, "client_flat_light_makes" = TRUE, "client_flat_light_recolours" = TRUE, "client_flat_light_refreshes" = TRUE,
 		"lighting_smooth_samples_taken" = TRUE, "lighting_smooth_samples_changed" = TRUE, "lighting_smooth_corner_updates" = TRUE, "lighting_smooth_redraws" = TRUE,
 		"lighting_smooth_applied" = TRUE, "lighting_smooth_look_hits" = TRUE, "lighting_smooth_look_made" = TRUE, "lighting_smooth_dark_joined" = TRUE,
+		"static_worst_type" = TRUE, // the static tables' slowest first use so far (static_entries_report()): any test that reads a type's table first may set it
 	)
 	return ignored
 

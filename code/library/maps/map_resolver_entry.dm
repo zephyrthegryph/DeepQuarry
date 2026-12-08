@@ -17,7 +17,7 @@
 //   - the map reader (templates, expedition sites, anything load_map() places): before instancing, so a resolved atom is never created;
 //   - SSatoms.InitAtom() (the compiled station map, which BYOND instances itself, and `new` at runtime): before Initialize, so the atom is never
 //     initialized nor qdel'd; it is detached and BYOND frees it.
-// Resolvers run inside map loading: they must not sleep. The per-type cache is built at world setup (the static_entries system), before the first load.
+// Resolvers run inside map loading: they must not sleep. A type's resolver is built the first time the type is asked for (map_resolver_info_of()).
 
 STATIC_ENTRY(map_resolver)
 
@@ -40,24 +40,14 @@ STATIC_ENTRY(map_resolver)
 /datum/entry_engine/map_resolver/merge(datum/entry/old, datum/entry/changes)
 	return entry_make(ENTRY_MAP_RESOLVER, null, entry_merge_args(old, changes))
 
-/// Builds the per-type resolver cache: every type under a declaring type, with inheritance resolved, keyed by type. SSatoms.InitAtom() and the map
-/// reader read it; nothing builds after setup.
-/datum/entry_engine/map_resolver/static_built(list/by_type)
-	var/list/info_of_table = list()
-	var/list/resolvers = list()
-	for(var/type in by_type)
-		var/datum/type_table/T = by_type[type]
-		if(!(T in info_of_table))
-			var/datum/centry/C = static_find(T, ENTRY_MAP_RESOLVER)
-			var/datum/map_resolver_info/info = null
-			var/datum/entry/E = C?.item
-			if(E?.args["resolver"])
-				info = new
-				info.resolver = E.args["resolver"]
-				var/list/named = E.args["vars"]
-				info.reads = named ? named.Copy() : list()
-			info_of_table[T] = info
-		var/datum/map_resolver_info/known = info_of_table[T]
-		if(known)
-			resolvers[type] = known
-	GLOB.map_resolvers = resolvers
+/// The resolver of a table that holds a map_resolver() entry with a resolver, shared by the types that read the table (inheritance resolved by the
+/// static table). Built the first time a type of the table is asked for (map_resolver_info_of()).
+/datum/entry_engine/map_resolver/static_build(datum/type_table/T, datum/centry/C)
+	var/datum/entry/E = C.item
+	if(!E?.args["resolver"])
+		return null
+	var/datum/map_resolver_info/info = new
+	info.resolver = E.args["resolver"]
+	var/list/named = E.args["vars"]
+	info.reads = named ? named.Copy() : list()
+	return info

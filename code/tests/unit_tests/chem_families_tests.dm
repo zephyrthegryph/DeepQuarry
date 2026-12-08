@@ -56,7 +56,7 @@
 			continue
 		depth[id] = 0
 	var/list/rules = list()
-	for(var/datum/xform/X as anything in GLOB.xform_rules)
+	for(var/datum/xform/X as anything in xform_all_rules())
 		if(X.medium != MEDIUM_REAGENTS || X.regime != REGIME_INSTANT || !X.result)
 			continue
 		if(!with_exotic && (X.subject_type || !length(X.reagent_takes)))
@@ -952,7 +952,7 @@
 	var/list/from_extracts = list(REAGENT_ID_NEOLIQUIDFIRE, REAGENT_ID_SENSEENHANCER, REAGENT_ID_BERSERKMED, REAGENT_ID_MUTATIONTOXIN)
 	for(var/id in fam_blends())
 		var/routes = 0
-		for(var/datum/xform/X as anything in GLOB.xform_rules)
+		for(var/datum/xform/X as anything in xform_all_rules())
 			if(X.medium != MEDIUM_REAGENTS || X.result != id)
 				continue
 			var/datum/chem_route/R = chem_route_of(X)

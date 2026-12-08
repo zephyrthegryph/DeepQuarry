@@ -2,8 +2,6 @@ SYSTEM_DEF(atoms)
 	name = "Atoms"
 	needs = list(
 		/datum/system/garbage,
-		// The map-time resolver table and the loot declarations (static entries) are read as the atoms initialize.
-		/datum/system/static_entries,
 		// The early assets load before the atoms (they set the tracked init state the atoms then read).
 		/datum/system/early_assets,
 		/datum/system/mapping,
@@ -75,18 +73,9 @@ SYSTEM_DEF(atoms)
 	atoms_phase_start = REALTIMEOFDAY
 	validate_property_registry()
 	log_world("Atoms boot: validate_property_registry took [(REALTIMEOFDAY - atoms_phase_start) / 10]s.")
-	atoms_phase_start = REALTIMEOFDAY
-	// Map load and the initial materialize batch are done: validate the ownership table of every
-	// mapped and registered type now, not on first use (doc/rewrite/ownership.md sec 8).
-	#ifdef UNIT_TESTS
-	if(unit_test_boot_skips(BOOT_NEED_OWN_VALIDATE))
-		unit_test_boot_skipped(BOOT_NEED_OWN_VALIDATE, "own_validate_boot (ownership tables are built on first use instead)")
-	else
-		own_validate_boot()
-	#else
-	own_validate_boot()
-	#endif
-	log_world("Atoms boot: own_validate_boot took [(REALTIMEOFDAY - atoms_phase_start) / 10]s.")
+	// The ownership, declaration and static tables are built the first time a type is asked for (a declaration conflict is reported then; the
+	// unit tests build every one): what the map load asked for so far.
+	static_entries_report("atoms")
 
 /datum/system/atoms/proc/InitializeAtoms(list/atoms, list/atoms_to_return)
 	// -params bench_construction_census=1: the hook-firing census of construction writes, with construction publishing as before (refresh.dm).

@@ -84,10 +84,10 @@
 /datum/unit_test/loot_tables_hold_whole_entries
 
 /datum/unit_test/loot_tables_hold_whole_entries/Run()
-	static_entries_ensure("loot_tables_hold_whole_entries")
 	var/checked = 0
-	for(var/path in GLOB.loot_decls)
-		var/datum/loot_decl/decl = GLOB.loot_decls[path]
+	var/list/decls = static_every_loot_decl()
+	for(var/path in decls)
+		var/datum/loot_decl/decl = decls[path]
 		for(var/datum/loot_entry/sub/table in list(decl.main_table, decl.unlucky, decl.uncommon, decl.rare))
 			checked += loot_table_check(src, path, table)
 	TEST_ASSERT(checked > 0, "some loot table has entries")
