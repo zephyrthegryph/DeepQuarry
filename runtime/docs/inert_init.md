@@ -437,3 +437,28 @@ same 21 replacements):
 
 Static entries, where `xform_build()` sorts, gains in every pair (-0.97, -0.28, -1.18 s). Init CPU -0.99, +0.19,
 -0.81 s: a small gain, about the 0.3 to 0.5 s the profile gives it, at the edge of the noise. All 11 tests pass.
+
+### The four builders: no clean port (2026-12-08)
+
+Own time against callee time through init complete (sampled profile `prof1`, inclusive of every call):
+
+| Builder | Total (s) | Own (s) | Where the rest goes |
+|---|---:|---:|---|
+| `table_build` | 5.30 | 0.03 | `table_build_chain` 4.15 (compile, validate, merge), `declared_entries` of each type |
+| `build_own_table` | 5.21 | 0.62 | `table_of` 1.31, `table_own_entries` 0.70, `link_entries_for` 0.58, `table_hook_flags_cached` 0.58, `own_validate_table` 0.43, `table_start_entries` 0.41 |
+| `stat_type_build` | 2.88 | 1.58 | `stat_index_inputs` 0.74, `stat_defs_declared_under` 0.19, `stat_contrib_from` 0.11 |
+| `static_entries_build` | 6.54 | 0.91 | `static_compile` 2.38, the engines' `static_built` (transformation 1.28, type_trait 0.60, loot 0.26), `declared_static_blocks` 0.73 |
+
+- `table_build` and `build_own_table`: almost all of the time is in the DM trees they call, which create datums and lists
+  per type (a port must make every one, in order, for the digest serials). Porting the frame alone gains nothing.
+- `static_entries_build`: its own 0.91 s is mostly the `typesof()` list walk; the rest is per-engine `static_built()`
+  procs that each build datums of their own. No single clean piece.
+- `stat_type_build`: the one with real own time. The candidate was a fast path for a type with no stats and no
+  contributions (the DM allocates an info and nine lists, finds them empty and records FALSE). It was written and boot
+  counted, and it never applies: stats are declared on `/datum` and `/atom` (`STAT(/datum, ...)`, `STAT(/atom, ...)`), so
+  every one of the 3,807 types built at boot has declared stats (3,807 of 3,809 calls fell back for that reason; 2 because
+  the index was not built yet) and the DM builds a full info for each. A port would be the whole proc (stat defs,
+  formula reads, ranks, `stat_check_contribs`, `stat_untracked_propagate`), not a clean one. Not landed.
+
+What would move these: making the per-type work lazier in the DM (a type's info built when a stat is first read rather
+than for every type at boot), which is a DM design change outside this lane's rule.
