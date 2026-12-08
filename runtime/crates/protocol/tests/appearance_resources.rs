@@ -116,3 +116,22 @@ fn malformed_typed_appearance_cannot_skip_dependency_validation() {
     let bytes = [7, 0, 0, 0, b'x', 0, 1, 1, 1, 1, 1, 1];
     assert!(ServerPacket::decode(kind::server::APPEARANCE, &bytes).is_err());
 }
+
+/// DreamDaemon names no icon (the FluffStation login: 4102 advertised, none named): a `0x000e` advertisement introduces
+/// its registrations by position, across frames, so an appearance may reference any advertised index.
+#[test]
+fn advertised_registrations_need_no_name() {
+    let mut builder = OutboundServerBuilder::new();
+    let table: Vec<u8> = [0x35ee_9956_u32, 0x2671_06a6, 0x7e02_e06b].iter().flat_map(|id| [&id.to_le_bytes()[..], &[0]].concat()).collect();
+    builder.encode(&ServerPacket::decode(kind::server::CACHE_LIST, &table).unwrap()).unwrap();
+    let in_table = appearance("examined", 2, "red");
+    builder.encode(&ServerPacket::decode(kind::server::APPEARANCE, &in_table).unwrap()).unwrap();
+    let past = appearance("examined", 3, "red");
+    let past = ServerPacket::decode(kind::server::APPEARANCE, &past).unwrap();
+    assert_eq!(builder.encode(&past), Err(OutboundServerError::UnregisteredResource { registration_index: 3 }));
+    // A late `browse_rsc()` advertisement (one entry) is the next registration.
+    let late = [0x38dd_31f0_u32.to_le_bytes().as_slice(), &[0]].concat();
+    builder.encode(&ServerPacket::decode(kind::server::CACHE_LIST, &late).unwrap()).unwrap();
+    assert!(builder.is_resource_registered(3) && !builder.is_resource_registered(4));
+    builder.encode(&past).unwrap();
+}

@@ -34,6 +34,9 @@ struct Args {
     /// Packet kinds (hex, comma separated) not to send, e.g. `00fe,0011`.
     #[arg(long, value_delimiter = ',')]
     drop: Vec<String>,
+    /// Milliseconds to wait after the client's `0x00b7` before the rest (a live world's login takes about 2 s).
+    #[arg(long, default_value_t = 0)]
+    delay_ms: u64,
     /// Seconds to keep the connection open after the last frame is sent.
     #[arg(long, default_value_t = 30)]
     linger: u64,
@@ -167,6 +170,7 @@ fn main() -> Result<()> {
             break;
         }
     }
+    std::thread::sleep(Duration::from_millis(args.delay_ms));
     for (kind, plain, _) in frames.iter().filter(|f| !f.2) {
         stream.write_all(&encode(*kind, plain)?)?;
         sent += 1;

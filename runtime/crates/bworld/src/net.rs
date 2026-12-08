@@ -452,8 +452,7 @@ pub fn open_port(world: &mut World, arg: &Value) -> f32 {
     let hub = world.listener_hub();
     match Net::open(port, world.rsc_path.as_deref(), phase_two, hub) {
         Ok(net) => {
-            world.clients.catalog = Some(Arc::clone(&net.catalog));
-            world.net = Some(net);
+            world.attach_net(net);
             1.0
         }
         Err(e) => {
@@ -474,6 +473,12 @@ impl World {
 
     /// What phase two (`0x003b`) says about the program: `/client` overrides of `Click()` and of the built-in input procs,
     /// and `client.authenticate`.
+    /// Serve clients through `net`: the world's listener, and its resource catalog for the icons appearances name.
+    pub fn attach_net(&mut self, net: Net) {
+        self.clients.catalog = Some(Arc::clone(&net.catalog));
+        self.net = Some(net);
+    }
+
     pub fn phase_two_fields(&mut self) -> WorldPhaseTwo {
         let Some(ty) = self.image.world.client_type.or_else(|| self.types.by_path("/client")) else { return WorldPhaseTwo::default() };
         let has = |w: &mut World, name: &[u8]| {

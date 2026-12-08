@@ -1234,7 +1234,8 @@ fn world_interface_reaches_the_client() {
     let options = RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two), world_hub: hub, ..Default::default() };
     let net = Net::open_with(0, Some(&rsc), options).unwrap();
     let port = net.port;
-    runner.world.net = Some(net);
+    // As `OpenPort` does: appearances find their icons' registrations in the listener's catalog.
+    runner.world.attach_net(net);
     let cap2 = cap.clone();
     let client = std::thread::spawn(move || replay(port, &cap2));
     runner.serve(Instant::now() + Duration::from_secs(60), |_| client.is_finished());
@@ -1253,6 +1254,18 @@ fn world_interface_reaches_the_client() {
     // The order DreamDaemon keeps: the script and the interface before the server information and the first browse().
     let at = |kind: u16| frames.iter().position(|(k, _)| *k == kind).unwrap();
     assert!(at(0x008d) < at(0x00af) && at(0x00af) < at(0x0072) && at(0x0072) < at(0x0084));
+    // The mob's icon: its appearance references the PNG's registration, which only the `0x000e` table introduced (no
+    // `0x00fe` names it); the game's login died here once names were no longer sent (`docs/net-threads.md` 12).
+    let mob = frames
+        .iter()
+        .filter(|(k, _)| *k == 0x0026)
+        .filter_map(|(_, p)| rustydream_protocol::world::decode_appearance_icon_sections(p).ok().and_then(|s| s.icon_resource_index()))
+        .next()
+        .expect("an appearance with an icon");
+    assert!(!frames.iter().any(|(k, p)| *k == 0x00fe && p[..4] == mob.to_le_bytes()), "the icon was named");
+    // DreamDaemon's probe capture: the same table (skin, the mob's icon, ...) and the mob's appearance at registration 1.
+    assert_eq!(hex::encode(first(0x000e)), "bd378f3300a46574de06dbdab026006a5d83bd069ea3bc0f00");
+    assert_eq!(mob, 1);
 }
 
 /// A resource the page names (`browse_rsc()`) and the client lacks is selected with `0x003c` and served the way
@@ -1356,7 +1369,8 @@ fn interface_probe_session<T: Send + 'static>(
     let options = RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two), world_hub: hub, ..Default::default() };
     let net = Net::open_with(0, Some(&rsc), options).unwrap();
     let port = net.port;
-    runner.world.net = Some(net);
+    // As `OpenPort` does: appearances find their icons' registrations in the listener's catalog.
+    runner.world.attach_net(net);
     let handle = std::thread::spawn(move || {
         let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
         stream.set_read_timeout(Some(Duration::from_millis(400))).unwrap();

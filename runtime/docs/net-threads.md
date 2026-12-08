@@ -392,11 +392,21 @@ game login in seconds instead of a 300 s world boot; cutting or dropping frames 
 DreamDaemon's game capture reproduces its client's answers (the `output_file` answer, `0x000b` with the mob ref, the
 wingets, the bundle part requests).
 
-Live game run 2026-12-08 (cap 3, after the fixes above): every server frame of the login went out within 2 s of the
-client's `0x00b7`, then neither side sent anything for 200 s (no `0x000b`, no winget answers, and no world output either).
-The same server stream replayed to Dream Seeker with `rd-replay` was answered at once: `0x000b`, the wingets and the tgui
-`type=ready` Topics of `lobby_browser`, `browseroutput` and `rpane.mediapanel`. So the frames are not what stalled the
-client; see the next run.
+Live game runs 2026-12-08 (after the fixes above) stopped 2 s after the client's `0x00b7`: neither side sent anything more.
+The same server stream replayed with `rd-replay` (direct, on the same port, through `rd-proxy`, with the live 2.2 s delay) was
+answered at once (`0x000b`, the wingets, the tgui `type=ready` Topics of `lobby_browser`, `browseroutput`,
+`rpane.mediapanel`), so the frames were not the cause. The world's trace was: `connection failed: appearance references
+unregistered resource index 451`. The per-connection encoder (`OutboundServerBuilder`) accepted an icon only once a `0x00fe`
+had named its registration; with no names at login, the first icon-bearing appearance (a lobby screen object) ended the
+connection task. DreamDaemon names no icon: a `0x000e` advertisement introduces its registrations by position (login table
+then each late entry), and the builder now counts them. Tests: `appearance_resources::advertised_registrations_need_no_name`;
+`net_login::world_interface_reaches_the_client` (the probe's mob has an icon nobody names: DreamDaemon's `0x000e` table, byte
+for byte, and the appearance at registration 1, as in its capture). A test that attaches a `Net` by hand now uses
+`World::attach_net` (as `OpenPort`), which also hands the world the catalog its appearances find icons in.
+
+A fixture `.rsc` keeps every resource it ever held, in the order first compiled: two archives built from the same sources
+order their `0x000e` tables differently unless built fresh (`interface_dd.rsc` and `interface_probe.rsc` are). The game's
+table also differs from DreamDaemon's (4102 entries starting `35ee9956`, bworld 4075 starting `284fd600`); not followed yet.
 
 Still different (no client effect seen yet): `0x0071` is the mob's ref on DreamDaemon (0 on bworld) and it comes after the
 login's first winsets and `output()`; winget query ids increment on DreamDaemon (all 0 on bworld); phase-two byte 5, the

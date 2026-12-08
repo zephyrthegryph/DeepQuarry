@@ -37,7 +37,10 @@ client
 				del(world)
 #endif
 
+// An icon on the mob: DreamDaemon names no icon (`0x00fe`), so its appearance references a registration only advertised.
 mob/ip
+	icon = 'interface_probe_icon.png'
+
 	Login()
 		..()
 		src << browse_rsc('interface_probe.js', "probe.js")

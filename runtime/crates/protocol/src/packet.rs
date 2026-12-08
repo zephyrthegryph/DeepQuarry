@@ -916,12 +916,16 @@ impl OutboundPacket {
 
 /// Per-client outbound encoder enforcing packet-order invariants.
 ///
-/// Resource-name packets introduce registration indices. An icon-bearing
-/// appearance is accepted only after its referenced index has been introduced
-/// to this same builder. Use one builder per client session.
+/// A `0x000e` cache advertisement introduces registration indices by position: its entries are registrations
+/// `advertised..advertised + n` in the order sent (DreamDaemon's FluffStation login: 4102 entries, then the first
+/// `browse_rsc()` advertisement is registration 4102 and its `0x00fe` names index 4102). Resource-name packets introduce
+/// the index they name. An icon-bearing appearance is accepted only after its referenced index has been introduced to
+/// this same builder; DreamDaemon names no icon, so an advertised index is enough. Use one builder per client session.
 #[derive(Debug, Clone, Default)]
 pub struct OutboundServerBuilder {
     registered_resources: HashSet<u32>,
+    /// How many registrations the `0x000e` advertisements sent so far introduced.
+    advertised_resources: u32,
 }
 
 impl OutboundServerBuilder {
@@ -930,7 +934,8 @@ impl OutboundServerBuilder {
     }
 
     pub fn is_resource_registered(&self, registration_index: u32) -> bool {
-        self.registered_resources.contains(&registration_index)
+        registration_index < self.advertised_resources
+            || self.registered_resources.contains(&registration_index)
     }
 
     /// Encode an owned mixed lifecycle packet with the negotiated connection
@@ -974,7 +979,7 @@ impl OutboundServerBuilder {
                 let sections = crate::world::decode_appearance_icon_sections(&payload)
                     .map_err(|_| OutboundServerError::MalformedAppearance)?;
                 if let Some(registration_index) = sections.icon_resource_index()
-                    && !self.registered_resources.contains(&registration_index)
+                    && !self.is_resource_registered(registration_index)
                 {
                     return Err(OutboundServerError::UnregisteredResource { registration_index });
                 }
@@ -982,6 +987,14 @@ impl OutboundServerBuilder {
             ServerPacket::ResourceName(resource) => {
                 self.registered_resources
                     .insert(resource.registration_index);
+            }
+            ServerPacket::CacheList(entries) => {
+                self.advertised_resources = u32::try_from(entries.len())
+                    .ok()
+                    .and_then(|n| self.advertised_resources.checked_add(n))
+                    .ok_or(OutboundServerError::Packet(ServerPacketEncodeError::InvalidPacket {
+                        kind: CACHE_LIST_TYPE,
+                    }))?;
             }
             _ => {}
         }
