@@ -132,11 +132,38 @@ fn moves(out: &mut String, call: &str, g0: usize) {
 }
 
 /// Go to `t` (a constant): the arm's own first instruction is a `continue`, anything else goes back to the dispatcher.
-fn goto(out: &mut String, t: usize, g0: usize) {
+fn goto(out: &mut String, pc: usize, t: usize, g0: usize) {
     if t == g0 {
         let _ = writeln!(out, "                entry = {g0}; continue 'top;");
+    } else if t > pc {
+        forward(out, t);
     } else {
         let _ = writeln!(out, "                return {t};");
+    }
+}
+
+thread_local! {
+    /// The body being emitted: its name and, per entry point, the block function that holds it (`emit_body`).
+    static GROUPS: std::cell::RefCell<(String, BTreeMap<usize, usize>)> = Default::default();
+}
+
+/// A forward jump (or the fall-through into the next block function) calls the target's block function in tail position
+/// (aot-4) instead of returning its pc to the dispatcher, which matched the pc again: 1,249 of the top-300 boot's 3,182 samples
+/// in bodies were in the dispatchers. Every jump target starts a block function and groups are runs of the sorted entries, so a
+/// forward call always enters a later block function: a chain nests at most once per block function, and a backward jump
+/// returns to the dispatcher, so a loop never nests. LLVM emits the call as a jump (443 of 444 in a sample of the top 300).
+fn forward(out: &mut String, t: usize) {
+    let g = GROUPS.with(|g| {
+        let g = g.borrow();
+        g.1.get(&t).map(|g0| format!("{}_{g0}", g.0))
+    });
+    match g {
+        Some(f) => {
+            let _ = writeln!(out, "                return {f}(cx, {t});");
+        }
+        None => {
+            let _ = writeln!(out, "                return {t};");
+        }
     }
 }
 
@@ -448,12 +475,12 @@ fn emit_one(out: &mut String, pc: usize, g0: usize, f: &Fast) -> bool {
         Fast::Arith(op) => straight(out, &format!("aot::arith(cx, {pc}, {op:#x})")),
         // Jumps are written in place (aot-3): no call, no pc store; a backward one charges the budget as the loop does.
         Fast::Jmp(t) => {
-            goto(out, t as usize, g0);
+            goto(out, pc, t as usize, g0);
             return false;
         }
         Fast::JmpBack(t) => {
             let _ = writeln!(out, "                if !aot::back_edge(cx.vm, cx.fib, cx.left) {{ return aot::spent(cx, {pc}, {t}); }}");
-            goto(out, t as usize, g0);
+            goto(out, pc, t as usize, g0);
             return false;
         }
         Fast::Jz(t) | Fast::Jnz(t) => {
@@ -462,7 +489,7 @@ fn emit_one(out: &mut String, pc: usize, g0: usize, f: &Fast) -> bool {
             if (t as usize) <= pc {
                 let _ = writeln!(out, "                if !aot::back_edge(cx.vm, cx.fib, cx.left) {{ return aot::spent(cx, {pc}, {t}); }}");
             }
-            goto(out, t as usize, g0);
+            goto(out, pc, t as usize, g0);
             let _ = writeln!(out, "                }}");
         }
         // `inline()` lists exactly the arms above.
@@ -503,6 +530,11 @@ pub fn emit_body(name: &str, code: &[Insn], fast: &[Fast]) -> String {
             _ => groups.push(vec![e]),
         }
     }
+    GROUPS.with(|m| {
+        let mut m = m.borrow_mut();
+        m.0 = name.to_string();
+        m.1 = groups.iter().flat_map(|g| g.iter().map(move |e| (*e, g[0]))).collect();
+    });
     let mut out = String::new();
     let sig = "cx: &mut aot::Cx<'_, H>, entry: usize";
     let _ = writeln!(out, "pub fn {name}<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, code: &[Insn], fast: &[Fast], at: &mut usize, left: &mut u64) -> Flow {{");
@@ -552,7 +584,7 @@ pub fn emit_body(name: &str, code: &[Insn], fast: &[Fast]) -> String {
             if open {
                 v.flush(&mut out, end);
                 if j + 1 == g.len() {
-                    let _ = writeln!(out, "                return {end};");
+                    forward(&mut out, end);
                 }
             }
         }

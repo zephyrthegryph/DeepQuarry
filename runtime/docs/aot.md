@@ -430,3 +430,103 @@ message differences are form only (the on rows came from the log) plus the known
 bisect's first check (all 300 on, in the off side's out dir) was equal too: the two sides of the first pair had started
 from different `tmp/` contents (the bake reset covered only `tmp/human_bakes`). `digest_pair.sh` now gives each side the same
 `tmp/`.
+
+## Is it capacity? (aot-4, 2026-12-08)
+
+Hypothesis from the brief: the bodies and the helpers' monomorphised copies fill the instruction cache, iTLB or branch-target
+buffer, and the interpreter, which still runs everything else, slows down. Experiments, with no hardware counters (no admin
+rights, so no xperf PMC; `typeperf` has no cache or branch counters):
+
+**Sizes** (the top-300 build's pdb, `llvm-pdbutil dump -symbols`): bodies 2,346,413 bytes in 4,374 functions for 300 procs
+(49,355 instructions, about 48 bytes an instruction); the top 20 alone are 282 KB, the top 160 1.49 MB, a random 160 of the
+300 1.26 MB. The aot helpers are 57 instances and 137 KB (`xk` 34 copies, 56 KB; `fallback` 33 KB; `step_other` 31 KB). The
+run loop is 48 KB, `step` 136 KB. An emitted op is about 22 bytes of machine code (two moves, a call, a compare, a branch);
+bodies are large because of their instruction count, the number runs and the duplicated block heads, not inlined helpers.
+
+**Threshold curve** (one top-300 build; on side `BWORLD_AOT=@<set>`, off side `BWORLD_AOT=0`, 3 concurrent pairs each,
+focus11; init CPU = interpreter thread CPU to "Initializations complete"; the off-against-off control gives the harness's
+bias, +0.4 s mean):
+
+| set | body bytes | frames entered | crossings | init CPU gap, mean less control | per-pair init gaps |
+|---|---:|---:|---:|---:|---|
+| top 20 | 0.28 MB | 2.26 M | 1.90 M | +1.3 s | +1.8 +1.9 +1.7 |
+| top 40 | 0.54 MB | 3.42 M | 2.88 M | +0.4 s | +2.8 +3.0 -3.3 |
+| top 80 | 0.93 MB | 6.82 M | 4.63 M | +1.6 s | +1.2 +2.1 +2.6 |
+| top 160 | 1.49 MB | 9.72 M | 5.61 M | +2.7 s | +4.5 +3.5 +1.4 |
+| random 160 | 1.26 MB | 9.03 M | 6.03 M | +3.2 s | +3.6 +3.8 +3.5 |
+| top 300 | 2.35 MB | 12.66 M | 4.71 M | +3.8 s | +4.2 +4.4 +4.1 |
+| none (control) | 0 | 0 | 0 | 0 | +1.2 +0.1 0.0 |
+
+No knee: a rising line with an intercept, as well explained by the work the bodies do as by their bytes. The second
+yardstick, interpreter CPU from init complete to exit (the 11 focus tests and the ticks to the cap, the same work on both
+sides), is slower on too: +6.5 % for the top 300 (22.95 / 24.45 s), +4.6 % for the random 160, +1.3 % for the control.
+
+**The test that decides it: pc samples by containing function** (one top-300 pair, `BWORLD_PCSAMPLE=1`, each sample assigned
+to the function whose pdb range holds it). The out-of-line functions both sides share (the list store, field reads, hashing,
+`Value` drops, everything outside the run loop and the aot code) do identical work off and on, so interference would show as
+more samples there:
+
+| group | off | on | change |
+|---|---:|---:|---:|
+| run loop, `step`, `exec` | 19,325 | 9,952 | -9,373 |
+| bodies | 0 | 3,452 | +3,452 |
+| aot helpers | 307 | 11,037 | +10,730 |
+| everything else (shared work) | 56,202 | 56,943 | +741 (+1.3 %) |
+
+The shared work does not get slower: **not capacity**, as far as sampling can tell. The gap is the replaced work itself:
+what the run loop did in about 9.4 k samples, the bodies and helpers do in about 14.5 k. The helpers are the cost: `slow`
+1,975, `xk` Generic (K=0) 1,628, `xk` GetLocalField 580, GetGlobal 562, GetArgField 538, `call_direct` 509, `line` 508,
+`test` 430, ... The cheap helpers' fast paths take numbers only, and boot code is objects, lists and texts, so its locals,
+arguments, tests and negations went helper -> `slow` (out of line, `#[cold]`, a dispatch on the op) -> the `op_*` method,
+where the run loop has one inlined dispatch. Experiments 3 and 4 (cold-block splitting, layout) address capacity and are not
+run.
+
+**What was tried against the helper cost** (pc-sampled top-300 pair each, then 3 timed pairs on the same quiet machine):
+
+- `slow` inlined into each cheap helper, `op` a constant (`#[inline(always)]`, was `#[cold] #[inline(never)]`): the helpers'
+  samples fell by about 800 (`slow`'s 1,975 became about 540 more in `get_local`, `set_local`, `get_arg`, `test`, `not`).
+  Alone it was no measured boot gain (init gaps +4.8, +3.9, +5.0 s); kept, since it is the cheaper path for the boot's values.
+- **Forward jumps call the block function** (`aot-gen`: `forward()`). The bodies spent 1,249 of their 3,182 samples in the
+  dispatcher: every forward jump and every fall-through into the next block function returned its pc to the body's `loop {
+  match pc }` and was dispatched again. Now a forward jump or a fall-through to an entry of another block function is a call
+  of that function (`return b_<shape>_<g0>(cx, t)`); a back jump still returns to the dispatcher (a call there could recurse
+  without bound in a loop), a jump inside its own block function is `continue 'top`. The call chain is bounded by the block
+  functions of one body. Body samples 3,452 to 2,593; total samples on/off +3.1 % (was +7.2 %). Three timed pairs (top 300):
+  init CPU 48.17 / 51.59, 47.00 / 49.92, 46.92 / 48.92 (gaps +3.4, +2.9, +2.0 s; median +6.2 %, was +8.5-9.1 %); post-init
+  CPU 22.52 / 23.07 median (+2.4 %, was +5.8-6.5 %). Still slower on than off.
+
+Where the remaining helper time goes (hot addresses in `xk<0,1>`, the Generic op, 1,506 samples): the loads of `fast[pc]`'s
+tag and `code[pc]`'s opcode and the moves of `exec`'s result after the call. The run loop walks `code` and `fast` in order and
+keeps them in cache; a body touches them only at its out-of-line ops, so each such op pays a data-cache miss on its
+instruction. `xk<13,0>` (GetLocalField, 2,848 bytes) saves eight registers and a 0x148-byte frame, and computes
+`Vm::frame(fib)` (the frame vector's last, a multiply by 0x1b0, a null test) again for each access.
+
+**The three micro rows of step 1b** (`new_datum_drop`, `new_datum_del`, `L+=i` slower on) do not reproduce. The landed emission
+(aot-3 step 1b), 3 alternating rounds on a quiet machine: `L+=i` 289.0 off / 209.0 on ns, `new_datum_drop` 672.9 / 426.3,
+`new_datum_del` 843.2 / 725.8; with forward calls 323.7 / 203.6, 576.3 / 459.8, 783.1 / 701.4. The step-1b rows were three
+rounds on a loaded machine with a wide spread; all three are faster on.
+
+**Decisions (aot-4, overnight):**
+- Cold-block splitting and layout (points 3 and 4 of the brief) are not run: they reduce code bytes and their placement, and
+  the samples show the shared code does not slow down when the bodies are in (+1.3 %, within the control's +0.4 s). The cost
+  is per op, not per byte.
+- The micro rows of step 1b need no fix (they do not reproduce; above).
+- Landed: `slow` inlined and forward block calls, with the corpora, the digest and the census on this emission (below).
+- Not landed, not started: per-proc keys, direct field slots and widening to 632. The brief gates them on ON being at least
+  equal on boot, and it is not: the top 300 are still +2.0 to +3.4 s init CPU (+6 %) and +2.4 % after init.
+- The gap that is left, plainly: the boot's code is object, list and text work, so most of a body's instructions are
+  out-of-line ops (an `xk` or a cheap helper's object path). Each costs a call with a large prologue (up to eight saved
+  registers and a 0x148-byte frame for the field ops), the frame looked up again per access, and a data-cache miss on its
+  `code[pc]` and `fast[pc]` entries, which the run loop has in cache from walking them in order. Per replaced instruction the
+  bodies and helpers take about 1.2x the run loop's samples (12.2 k added against 10.0 k removed in the forward-call pair). The number runs
+  that make the micro-benchmark 2-10x faster are a small share of the boot. Removing the `fast[pc]` tag test from the
+  Generic `xk` would save one of the two loads; it is about 2 % of the helper samples and was left (small gain).
+
+**Proofs on this emission** (forward block calls and inlined `slow`; top 300 for the digest and the census):
+- Corpora (`aot_corpus_proof.sh`, 1,403 bodies): host 588 and sight 326 snippets identical off and on, the interpreter
+  corpus 2,491 lines identical with 1,127 procs generated.
+- State digest at the end of init (`DUMP=1`, `BWORLD_MAX_TICK=40`): equal except the clock readings and the timing tables.
+- Census, the first 600 normal-tier tests (off, then on, each in a test-world slot): the off world was cut at its cap after
+  549 rows, the on world after 466; on the 466 both have, 451 pass and 15 fail on both sides, no status and no failure
+  message changed. A first on world stopped after 377 rows with "memory allocation of 1048576 bytes failed": the machine's
+  commit charge was at its limit (98.1 of 98.2 GB, held by other processes); the rerun's world peaked at 3.4 GB private.
