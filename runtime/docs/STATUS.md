@@ -1458,3 +1458,43 @@ taken. They generate whole programs from OpenDream MIR (`rustydream_ir`) onto a 
 `DmList` and natives: a second implementation of every operation's semantics, over a different IR, needing `bevy_ecs` (a new
 dependency). The one idea that fits is their sharding of generated code into many crates (`plan_code_units`), the way past
 the build cap above.
+
+## 2026-12-07 Inert init in Rust (feat/runtime-inert-native-1, brief opus_inert_native)
+
+**What landed.** Nine Effectful replacements, in `crates/game-fast/src/inert_init.rs`, for `InitAtomInert` and the procs it
+calls. Design, measurements and verify results are in `docs/inert_init.md`.
+- They take 184,719 of 184,719 inert atoms (184,362 `/turf/space`).
+- Fallbacks, each counted by reason: `turf_instance_setup` 2,205 (turf has contents), `open_air_start` 4 (not a map load).
+- The replacement API gained static calls and globals (`procs`, `globals`, `call_def`, `global`), plus `index`/`set_index`,
+  `augment`, `builtin`, `call_value`, `runtime_exception` and `world`.
+- The install check now lets a replacement write a var raw when the covered DM body writes that var raw itself.
+- `replacements --listing=<proc>` prints the listing of any proc.
+
+**Debug flag.** `BWORLD_INERT_AB=1` alternates DM and Rust per call in one boot and times both sides.
+
+**Measured.**
+- Exact A/B: a `/turf/space` init takes 67.3 us as DM and 44.0 us as Rust.
+- Paired boots, 3 pairs: Atoms 30.26 to 27.59 s, init complete 47.89 to 45.19 s (medians).
+
+**Verify.**
+- Digest off/on: equal except clock readings and `\ref` numbers embedded in text (154 lines). The ref numbers differ
+  because garbage is reclaimed only at nest 0, so slots are freed in a different order.
+- `init_inert_parity` passes on both sides.
+
+**Next.** B4, the per-type table builders: 6.15 s sampled.
+
+**Reproduce.**
+- `BWORLD_INERT_AB=1 bash runtime/tools/boot_profile_run.sh <tag> <examples> plain`
+- `PAIR_ENV_A="BWORLD_REPLACE=entry_signature|entry_value_signature" bash runtime/tools/pair_boot.sh <tag> <ex> <ex> 3`
+
+## 2026-12-07 B4 first step: `sortTim()` in Rust, parked (feat/runtime-inert-native-1)
+
+**Where the per-type builders' time goes** (sampled profile): `docs/inert_init.md`, "B4".
+
+**The `sortTim()` replacement.** It covers `cmp_numeric_asc` and `cmp_text_asc`, about 98 % of the boot's 46k sorts.
+- Exact: the digest isolating it shows no difference beyond clock readings.
+- Per call (A/B): 31.3 us as DM, 6.0 us as Rust.
+
+**Paired boots.** The gain is inside the spread: init CPU 47.09 vs 47.11 s.
+
+**Decision.** Parked on the local branch `feat/runtime-sorttim-parked`, not landed.

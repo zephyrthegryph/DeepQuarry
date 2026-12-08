@@ -410,6 +410,9 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
             let fell = fallbacks.iter().find(|f| f.0 == name).map_or(0, |f| f.1);
             eprintln!("[boot-image] replacement {name} ({proc}): {calls} calls, {fell} fell through to the DM, {:.1} ms (BVM_PROFILE), {verified} verified", ns as f64 / 1e6);
         }
+        for line in rustydream_game_fast::report() {
+            eprintln!("[boot-image] {line}");
+        }
         if runner.vm.replacement_verify_failures() > 0 {
             eprintln!("[boot-image] replacement verify FAILED {} times (`[replace-verify]` lines)", runner.vm.replacement_verify_failures());
         }

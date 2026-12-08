@@ -31,6 +31,8 @@ pub const ENTRY_SIGNATURE: Replacement = Replacement {
     fields: FIELDS,
     calls: &[],
     types: TYPES,
+    procs: &[],
+    globals: &[],
     run: run_entry_signature,
 };
 
@@ -42,6 +44,8 @@ pub const ENTRY_VALUE_SIGNATURE: Replacement = Replacement {
     fields: FIELDS,
     calls: &[],
     types: TYPES,
+    procs: &[],
+    globals: &[],
     run: run_entry_value_signature,
 };
 

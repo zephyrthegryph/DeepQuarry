@@ -1,0 +1,129 @@
+proc /turf/space/proc/space_appearance
+  local "max_x" = null
+  local "max_y" = null
+  local "my_edge" = null
+  local "my_forced" = null
+  local "sky" = null
+  local "dust" = null
+  local "dust_by_index" = null
+  2 Call {(global "SSskybox" -> sproc /datum/system/skybox/proc/starlight_value)} w0
+  3 Test
+  4 Jz @9
+  7 CallStatement {(src -> sproc /turf/space/proc/update_starlight)} w0
+  8 Pop
+  11 GetVar {(src -> ."keep_sprite")}
+  12 Test
+  13 Jz @17
+  16 End
+  19 GetVar {(world -> ."maxx")}
+  20 SetVar {local0}
+  23 GetVar {(world -> ."maxy")}
+  24 SetVar {local1}
+  27 GetVar {(src -> ."edge")}
+  28 SetVar {local2}
+  31 GetVar {."forced_dirs"}
+  32 SetVar {local3}
+  35 GetVar {."y"}
+  36 GetVar {local1}
+  37 Teq
+  38 Pop
+  39 GetFlag
+  40 JmpOr @44
+  41 GetVar {local3}
+  42 PushInt w1
+  43 Band
+  46 Test
+  47 Jz @55
+  50 PushInt w1
+  51 AugBor {local2}
+  54 Jmp @74
+  57 GetVar {(src -> ."y")}
+  58 PushInt w1
+  59 Teq
+  60 Pop
+  61 GetFlag
+  62 JmpOr @66
+  63 GetVar {local3}
+  64 PushInt w2
+  65 Band
+  68 Test
+  69 Jz @74
+  72 PushInt w2
+  73 AugBor {local2}
+  76 GetVar {(src -> ."x")}
+  77 PushInt w1
+  78 Teq
+  79 Pop
+  80 GetFlag
+  81 JmpOr @85
+  82 GetVar {local3}
+  83 PushInt w8
+  84 Band
+  87 Test
+  88 Jz @96
+  91 PushInt w8
+  92 AugBor {local2}
+  95 Jmp @115
+  98 GetVar {(src -> ."x")}
+  99 GetVar {local0}
+  100 Teq
+  101 Pop
+  102 GetFlag
+  103 JmpOr @107
+  104 GetVar {local3}
+  105 PushInt w4
+  106 Band
+  109 Test
+  110 Jz @115
+  113 PushInt w4
+  114 AugBor {local2}
+  117 Call {(global "SSskybox" -> sproc /datum/system/proc/ready)} w0
+  118 SetVar {local4}
+  121 GetVar {local2}
+  122 Test
+  123 Jz @137
+  126 GetVar {local2}
+  127 SetVar {(src -> ."edge")}
+  130 GetVar {local2}
+  131 Format s"\xff\x02" w1
+  132 Call {(local4 -> sproc /datum/system/skybox/proc/mapedge_appearance)} w1
+  133 SetVar {(src -> ."appearance")}
+  136 Jmp @187
+  139 GetVar {(src -> ."x")}
+  140 GetVar {."y"}
+  141 Add
+  142 GetVar {(src -> ."x")}
+  143 GetVar {."y"}
+  144 Mul
+  145 Bnot
+  146 GetVar {(src -> ."z")}
+  147 Add
+  148 Bxor
+  149 PushInt w25
+  150 Mod
+  151 SetVar {local5}
+  154 Call {(local4 -> sproc /datum/system/skybox/proc/dust_appearance_index)} w0
+  155 SetVar {local6}
+  158 GetVar {local5}
+  159 PushInt w0
+  160 Tge
+  161 JmpAnd @166
+  162 GetVar {local5}
+  163 GetVar {local6}
+  164 Length
+  165 Tl
+  168 Test
+  169 Jz @181
+  172 GetVar {local6}
+  173 GetVar {local5}
+  174 PushInt w1
+  175 Add
+  176 ListGet
+  177 SetVar {(src -> ."appearance")}
+  180 Jmp @187
+  183 GetVar {local5}
+  184 Format s"\xff\x02" w1
+  185 Call {(local4 -> sproc /datum/system/skybox/proc/dust_appearance)} w1
+  186 SetVar {(src -> ."appearance")}
+  189 End
+  sealed = /turf/space/proc/space_appearance
