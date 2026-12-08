@@ -142,7 +142,7 @@ def verify_incremental():
     full = build(None)
     with tempfile.TemporaryDirectory() as tmp:
         for label in ("cold", "warm"):
-            cache = dm_filecache.FileCache(tmp, "verify", "v", force=True)
+            cache = dm_filecache.FileCache(tmp, "verify", "v", force=True, store=tmp)
             if build(cache) != full:
                 print("gen_mapping_dme: the %s incremental build differs from a full build" % label)
                 return 1

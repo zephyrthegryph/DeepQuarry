@@ -89,6 +89,10 @@ status_cmd() {
 	state="$(sed -n 's/^state=//p' "$f")"
 	if [ "$state" = "running" ]; then
 		echo "elapsed_s=$(( $(date +%s) - $(sed -n 's/^started_epoch=//p' "$f") ))"
+		# still queued for a machine slot (the last slot line of the log is a wait), or holding one: queue time is not run time
+		local q
+		q="$(grep -E '== machine slots: .*(waiting [0-9]|slot [0-9]+ of|group of)' "$RUN_DIR/$id.log" 2>/dev/null | tail -n 1)"
+		case "$q" in *"waiting "*) echo "queued: yes (${q#== machine slots: })" ;; ?*) echo "queued: no (${q#== machine slots: })" ;; *) echo "queued: not yet asked for a slot" ;; esac
 		echo "--- last log lines ($RUN_DIR/$id.log)"
 		tail -n 8 "$RUN_DIR/$id.log" 2>/dev/null || true
 	fi

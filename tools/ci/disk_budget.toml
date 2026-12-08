@@ -212,6 +212,12 @@ policy = children-lru
 cap_gb = 2
 age_days = 1
 
+[cache.dme-gen-cache]
+# the manifest generators' per-file cache (tools/build/dm_filecache.py), one child per checkout; recomputed on a miss
+policy = children-lru
+cap_mb = 512
+age_days = 14
+
 [cache.dm-equivalence-tool-tests]
 policy = children-lru
 cap_gb = 1

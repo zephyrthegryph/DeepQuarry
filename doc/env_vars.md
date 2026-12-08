@@ -89,12 +89,13 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `DMB_DAEMON_AUTOSTART` | `tools/build/lib/dmbc_prewarm.ts` |  | `if (!oneShot && env.DMB_DAEMON_AUTOSTART === '0') return { skipped: 'DMB_DAEMON_AUTOSTART=0' };` |
 | `DMB_DAEMON_DIR` | `tools/build/lib/dmbc_prewarm.ts` |  | `if (env.DMB_DAEMON_DIR) return env.DMB_DAEMON_DIR;` |
 | `DMB_DAEMON_FREE_RESERVE_GB` | `tools/build/lib/dmbc_daemons.test.ts`, `tools/build/lib/dmbc_daemons.ts` | `12` | `const gb = Number(process.env.DMB_DAEMON_FREE_RESERVE_GB ?? '12');` |
-| `DMB_DAEMON_NAMESPACE` | `tools/build/lib/dmbc_daemons.test.ts`, `tools/build/lib/dmbc_daemons.ts` | `undefined` | `delete process.env.DMB_DAEMON_NAMESPACE;` |
+| `DMB_DAEMON_NAMESPACE` | `tools/build/build.ts`, `tools/build/lib/dmbc_daemons.test.ts`, `tools/build/lib/dmbc_daemons.ts` | `undefined` | hold its sessions until its idle exit. With a caller namespace (DMB_DAEMON_NAMESPACE) the daemon is shared by name: left alone. |
 | `DMB_INSPECT` | `tools/build/lib/compiler_selection.test.ts`, `tools/build/lib/compiler_selection.ts` |  | `const inspector = process.env.DMB_INSPECT;` |
 | `DMB_INSTALL_LINK` | `tools/build/lib/compile_root.ts` |  | `return (env.DMB_INSTALL_LINK ?? '1') !== '0';` |
 | `DMB_PRIORITY` | `tools/build/lib/low_priority.ts` |  | `switch (env.BUILD_PRIORITY ?? env.DMB_PRIORITY ?? '') {` |
 | `DMB_WORKERS` | `tools/build/lib/compiler_selection.test.ts`, `tools/build/lib/compiler_selection.ts` | `process.env.NATIVE_WORKERS ?? '4` | `const workers = process.env.DMB_WORKERS ?? process.env.NATIVE_WORKERS ?? '4';` |
 | `DME_CACHE` | `tools/build/dm_filecache.py` | `1` | `return os.environ.get("DME_CACHE", "1") != "0" and "--no-cache" not in sys.argv and not os.environ.get("CI")` |
+| `DME_CACHE_DIR` | `tools/build/dm_filecache.py` |  | DME_CACHE_DIR: where the manifest generators keep their per-file cache (one subdirectory per checkout); never inside a worktree |
 | `DME_EQUIV_DIR` | `tools/ci/dme_order_equiv.sh` | `data/dme_order_equiv` | `out="${DME_EQUIV_DIR:-data/dme_order_equiv}"` |
 | `DME_EQUIV_FLAVORS` | `tools/ci/dme_order_equiv.sh` | `production test` | `flavors="${DME_EQUIV_FLAVORS:-production test}"` |
 | `DME_GEN` | `tools/build/build.ts` |  | `if (process.env.DME_GEN === '0') {` |

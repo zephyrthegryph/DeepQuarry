@@ -9,6 +9,10 @@ fail=0
 ok() { echo "PASS: $1"; }; bad() { echo "FAIL: $1"; fail=1; }
 land="$here/tools/land.sh"
 export HEALTH_STATE="$tmp/h" HEALTH_CMD=true
+# the manifest generator and the module it imports, copied into a fixture lane that regenerates fluffstation.dme (the fixture has no
+# code/tests, so gen_dme.py writes no test include lists there)
+gen_files=("$here/tools/build/gen_dme.py" "$here/tools/build/dm_filecache.py")
+export DME_CACHE_DIR="$tmp/dme-cache"   # the manifest generators' cache: outside every fixture repository, and gone with the test
 git init -q --bare "$tmp/o.git"; git -C "$tmp/o.git" symbolic-ref HEAD refs/heads/master
 mkdir -p "$tmp/lanes"; git init -q "$tmp/lanes/a"; cd "$tmp/lanes/a" || exit 1
 git config user.email t@t; git config user.name t; git remote add origin "$tmp/o.git"
@@ -31,6 +35,10 @@ cp "$here/tools/hooks/pre-push" .git/hooks/pre-push
 git fetch -q origin; lane l/dirty; echo z >>code/b.dm; out="$(bash "$land" 2>&1)"; rc=$?
 if [ "$rc" != 0 ] && grep -q 'not clean' <<<"$out"; then ok "a dirty tree is refused"; else bad "dirty: rc=$rc $out"; fi
 git add -A; git commit -qm tidy -q
+# a stat-only phantom: the index entry was recorded from a CRLF copy and the file is LF now (same content): it does not block a landing
+git switch -qc l/phantom origin/master; printf '* text=auto\n' >.gitattributes; printf 'a\r\nb\r\n' >code/p.txt; git add -A; git commit -qm phantom; printf 'a\nb\n' >code/p.txt
+phantom="$(git status --porcelain code/p.txt)"; out="$(bash "$land" 2>&1)"; rc=$?
+if [ -n "$phantom" ] && [ "$rc" = 0 ] && [ -z "$(git status --porcelain)" ] && [ -z "$(git diff --cached --name-only)" ]; then ok "a stat-only phantom (CRLF recorded, LF on disk) does not block landing"; else bad "phantom: before='$phantom' rc=$rc $out"; fi
 git switch -qc l/saves origin/master; mkdir -p data/player_saves/a; echo s >data/player_saves/a/p.sav; git add -A -f; git commit -qm saves; before="$(git rev-parse origin/master)"; out="$(bash "$land" 2>&1)"; rc=$?
 if [ "$rc" != 0 ] && grep -q 'save data' <<<"$out" && [ "$(git rev-parse origin/master)" = "$before" ]; then ok "user save data is refused"; else bad "saves: rc=$rc $out"; fi
 git switch -qc l/conflict origin/master; echo mine >code/b.dm; git commit -qam mine; git switch -qc l/other origin/master; echo theirs >code/b.dm; git commit -qam theirs; git push -q origin HEAD:refs/heads/master; git fetch -q origin; git switch -q l/conflict; out="$(bash "$land" 2>&1)"; rc=$?
@@ -39,13 +47,13 @@ echo mine >code/b.dm; git add -A; git commit -qm resolved; out="$(bash "$land" 2
 [ "$rc" = 0 ] && ok "after resolving it lands" || bad "resolved: rc=$rc $out"
 # a fluffstation.dme both sides edited at the same line merges through the dme driver, not into a conflict
 git fetch -q origin; git switch -qc l/dme-base origin/master; mkdir -p tools/build
-cp "$here/tools/build/dme_merge_driver.sh" "$here/tools/build/gen_dme.py" tools/build/; printf "scan code\n" >tools/build/dme_spec.txt; cp "$here/.gitattributes" .gitattributes
+cp "$here/tools/build/dme_merge_driver.sh" "${gen_files[@]}" tools/build/; printf "scan code\n" >tools/build/dme_spec.txt; cp "$here/.gitattributes" .gitattributes
 printf '#include "code\\a.dm"\n#include "code\\b.dm"\n' >fluffstation.dme; echo c >code/c.dm; echo d >code/d.dm; git add -A; git commit -qm dme; bash "$land" >/dev/null 2>&1; git fetch -q origin
 git switch -qc l/dme-theirs origin/master; printf '#include "code\\a.dm"\n#include "code\\c.dm"\n#include "code\\b.dm"\n' >fluffstation.dme; git commit -qam theirs; git push -q origin HEAD:master; git fetch -q origin
 git switch -qc l/dme-mine HEAD~1; printf '#include "code\\a.dm"\n#include "code\\d.dm"\n#include "code\\b.dm"\n' >fluffstation.dme; git commit -qam mine; out="$(bash "$land" 2>&1)"; rc=$?
 if [ "$rc" = 0 ] && git show origin/master:fluffstation.dme | grep -q 'c\.dm' && git show origin/master:fluffstation.dme | grep -q 'd\.dm' && ! git show origin/master:fluffstation.dme | grep -q '<<<<'; then ok "a fluffstation.dme conflict resolves through the driver"; else bad "dme: rc=$rc $out"; fi
 # a lane whose merged manifest is stale (an order gen_dme.py would not write) lands with it regenerated, never stale
-git fetch -q origin; git switch -qc l/dme-stale origin/master; mkdir -p tools/build; cp "$here/tools/build/gen_dme.py" tools/build/; printf "scan code\n" >tools/build/dme_spec.txt; echo e >code/e.dm; printf '#include "code\\e.dm"\n#include "code\\a.dm"\n' >fluffstation.dme; git add -A; git commit -qm stale; out="$(bash "$land" 2>&1)"; rc=$?
+git fetch -q origin; git switch -qc l/dme-stale origin/master; mkdir -p tools/build; cp "${gen_files[@]}" tools/build/; printf "scan code\n" >tools/build/dme_spec.txt; echo e >code/e.dm; printf '#include "code\\e.dm"\n#include "code\\a.dm"\n' >fluffstation.dme; git add -A; git commit -qm stale; out="$(bash "$land" 2>&1)"; rc=$?
 want="$(python3 tools/build/gen_dme.py >/dev/null 2>&1; cat fluffstation.dme)"
 if [ "$rc" = 0 ] && grep -q 'regenerated' <<<"$out" && [ "$(git show origin/master:fluffstation.dme)" = "$want" ] && [ -z "$(git status --porcelain)" ]; then ok "a stale manifest is regenerated and committed before the push"; else bad "stale dme: rc=$rc $out"; fi
 git switch -q master; out="$(bash "$land" 2>&1)"; rc=$?

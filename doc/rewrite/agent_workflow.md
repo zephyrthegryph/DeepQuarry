@@ -139,6 +139,15 @@ syntax pre-check.
 
 `focused_test.sh` ends every run with one line, `FOCUSED RESULT: N passed, M failed (json: path)`, and its exit status. A long batch is started with `--detach`, which prints `FOCUSED RUN STARTED: <runid>` and returns at once; poll `--status <runid>` (exit 0 passed, 1 failed, 3 still running, 2 unknown; it prints the state, elapsed time and the last log lines) until the state is `passed` or `failed`. Status files live in `data/focused-runs/<runid>.{status,log}`.
 
+**A run that may queue is detached** (2026-12-08). Every agent shell has a hard 30-minute limit (`timeout 1800`), a background task included,
+and a focused run whose shell is gone is stopped by its guard (`run_guard.js --caller`, section 10). On a busy machine a run can queue for
+its compile and test-world slots longer than that, and several lanes lost runs this way. So start any run that might wait with
+`--detach`: it runs in a hidden console of its own (`tools/lib/detach_process.sh`), outlives the shell, and keeps its place in the queue.
+Then poll `--status <runid>` from later, short commands (a background task that polls and ends is fine; never one long wait). While the run
+waits, `--status` prints `queued: yes (<class>: waiting Ns, place P of Q ...)`; once it holds its slot, `queued: no`. Queue time never counts
+against the 10-minute cap (`FOCUSED_QUEUE_MAX_SEC`, default 90 min, bounds it), and the result reports it on its own line:
+`FOCUSED RUN TIME: queued N min (...) for its compile/test slots ..., then ran M min of the 10 min cap`.
+
 ## 10. Machine-wide build slots (`tools/machine_slots.sh`, `tools/build/lib/machine_slots.ts`)
 
 A dozen worktrees compiling at once turn a 90 second DM compile into five minutes. The heavy steps now take a slot from a counting
@@ -342,6 +351,13 @@ proc, and `nameof(call().var)`). Two guards now stop that:
 ## 29. Landing (2 November 2026, the user's decision)
 
 The batch train, its prechecks and the push stamp are gone. From a lane's worktree, with everything committed: `bash tools/land.sh`. It fetches, merges origin/master, pushes to master and retries a lost race, in seconds. It refuses only a non-lane checkout, a dirty tree, a merge conflict and committed user save data. Nothing gates master: run the tests you judge reasonable, and `bash tools/ci/check_ratchets.sh --changed-only` before a DM change. `--changed-only` judges per-file lints on your changed files only (tree-scanning lints are judged whole) and skips the non-analyze steps and the unused-ALLOW check; run the full `bash tools/ci/check_ratchets.sh` before landing when you moved a proc or type between layers, edited a line a baseline fingerprints, or changed a manifest/doc.
+
+`land.sh` refuses a tree that is not clean, but a path git lists as modified whose content equals the index is re-recorded first, not
+refused (2026-12-08): its index entry was recorded from a CRLF copy (an editor wrote CRLF before `git add` normalised it) and the file is LF
+now, so `git status` reports ` M` with an empty `git diff` and a refresh does not clear it (git skips the content comparison when the
+recorded size differs; `runtime/tools/run_dd.js` in one lane). The repository side was already right: `*.js text eol=lf` and an LF blob. The
+manifest generators keep their per-file cache outside the worktree (`E:/fluff-cache/dme-gen-cache/<checkout hash>`, `DME_CACHE_DIR`;
+it used to be `data/dme-gen-cache`), so a regenerate leaves nothing in the tree.
 
 The test server's Rust library uses `[profile.server]` (opt-level 3, no LTO, incremental; `VERDIGRIS_PROFILE=server`, set by `tools/test_server.sh`) and keeps its cargo target between restarts; see doc/testing.md.
 

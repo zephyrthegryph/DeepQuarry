@@ -2,7 +2,11 @@
 
 The generators read every .dm file under code/ to learn a few facts about each (what it #includes, whether it holds a variant table,
 the types it declares). A restart after a merge changes a handful of files, so the facts of every other file are kept in
-`data/dme-gen-cache/<name>.pkl`, keyed by the file's path, size and mtime in nanoseconds: a file whose stat is unchanged is never opened.
+`<cache>/<checkout>/<name>.pkl`, keyed by the file's path, size and mtime in nanoseconds: a file whose stat is unchanged is never opened.
+The store lives OUTSIDE the worktree (nothing a build writes may dirty a checkout; it used to be `data/dme-gen-cache`, which showed as
+untracked in a fixture repository with no .gitignore; an old one is left alone, ignored by git): `<cache>` is DME_CACHE_DIR, else E:/fluff-cache/dme-gen-cache (disk budget table
+`dme-gen-cache`), else ~/.cache/fluff/dme-gen-cache, and `<checkout>` is a hash of the checkout's absolute path. A caller with a scratch
+tree (a selftest) passes its own `store` directory.
 A fact is a pure function of the file's text, so a hit gives exactly what a read would. The store carries a stamp (a hash of the
 generator sources that compute the facts); a different stamp drops it. `DME_CACHE=0`, `--no-cache` or `CI` turns the cache off, and a
 missing or corrupt store is a miss, never an error. Entries of files that no longer exist are dropped on save.
@@ -15,7 +19,21 @@ import pickle
 import sys
 import tempfile
 
-DIR = os.path.join("data", "dme-gen-cache")
+
+def cache_root() -> str:
+    # DME_CACHE_DIR: where the manifest generators keep their per-file cache (one subdirectory per checkout); never inside a worktree
+    env = os.environ.get("DME_CACHE_DIR")
+    if env:
+        return os.path.abspath(env)
+    if os.name == "nt" and os.path.isdir("E:/fluff-cache"):
+        return "E:/fluff-cache/dme-gen-cache"
+    return os.path.join(os.path.expanduser("~"), ".cache", "fluff", "dme-gen-cache")
+
+
+def store_for(root: str) -> str:
+    """The cache directory of the checkout at `root`: a hash of its absolute path (case-folded on Windows) under cache_root()."""
+    key = os.path.normcase(os.path.abspath(root)).replace("\\", "/")
+    return os.path.join(cache_root(), hashlib.sha256(key.encode("utf-8")).hexdigest()[:16])
 
 
 def enabled() -> bool:
@@ -70,9 +88,9 @@ def walk(top: str, root: str, suffix: str = ".dm"):
 class FileCache:
     """`get(key, size, mtime_ns, compute)`: the stored fact when (size, mtime_ns) match, else `compute()` (stored)."""
 
-    def __init__(self, root: str, name: str, stamp: str, use: bool = True, force: bool = False):
+    def __init__(self, root: str, name: str, stamp: str, use: bool = True, force: bool = False, store: str | None = None):
         self.use = use and (force or enabled())
-        self.path = os.path.join(root, DIR, name + ".pkl")
+        self.path = os.path.join(store or store_for(root), name + ".pkl")
         self.stamp = stamp
         self.entries: dict = {}
         self.memo: dict = {}
@@ -129,3 +147,4 @@ class FileCache:
             os.replace(tmp, self.path)
         except OSError:
             pass
+

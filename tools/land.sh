@@ -43,6 +43,13 @@ cd "$root" || exit 1
 branch="$(git symbolic-ref -q --short HEAD)" || die "a detached HEAD: land from a lane branch"
 case "$branch" in master|main) die "you are on $branch: land from a lane branch" ;; esac
 git update-index -q --refresh >/dev/null 2>&1
+# A file git lists as modified whose content equals the index is not an edit: its index entry was recorded from a CRLF copy (an editor
+# wrote CRLF before `git add` normalised it) and the file is LF now, or the other way round. Git skips the content comparison when the
+# recorded size differs, so `status` reports it modified for good and a refresh does not heal it (runtime/tools/run_dd.js, 2026-12-08).
+# `git add` of such a path stages nothing and records the stat again; a path with a real change is left alone.
+while IFS= read -r -d '' p; do
+	git diff --quiet -- "$p" 2>/dev/null && git add -- "$p" 2>/dev/null
+done < <(git diff-files --name-only -z 2>/dev/null)
 [ -z "$(git status --porcelain --untracked-files=normal | head -n 1)" ] || { git status --short | head -8 >&2; die "the tree is not clean: commit your change first"; }
 t0=$(date +%s)
 for round in 1 2 3 4 5 6; do

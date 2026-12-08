@@ -601,8 +601,9 @@ def main(argv: list[str]) -> int:
         print(f"gen_dme: {e}", file=sys.stderr)
         return 2
     tests_rc = 0
-    if "--out" not in argv:
+    if "--out" not in argv and os.path.isdir(os.path.join(root, "code", "tests")):
         # the test tree's include lists (code/tests/_tests.dm, _unit_tests.dm) are generated with the manifest: gen_test_includes.py
+        # (a tree with no test tree, such as tools/ci/test_land.sh's fixture repository, has none to generate)
         import gen_test_includes
         tests_rc = gen_test_includes.main((["--check"] if "--check" in argv else []) + ["--root", root])
     try:
@@ -696,10 +697,10 @@ ifdef DOC code/doc.dm
         check(generate(tmp, spec) == text, "deterministic")
         # The incremental path (per-file #include cache and the finished-text memo) gives exactly what a full run gives, after every kind of
         # change: nothing, a file's text, a new #include (an aggregator), a new file, a deleted file, an edit that keeps the size.
-        inc = dm_filecache.FileCache(tmp, "selftest", "s", force=True)
+        inc = dm_filecache.FileCache(tmp, "selftest", "s", force=True, store=os.path.join(tmp, ".dme-cache"))
         check(generate(tmp, spec, cache=inc) == generate(tmp, spec), "incremental: cold cache matches a full run")
         inc.save()
-        inc = dm_filecache.FileCache(tmp, "selftest", "s", force=True)
+        inc = dm_filecache.FileCache(tmp, "selftest", "s", force=True, store=os.path.join(tmp, ".dme-cache"))
         check(generate(tmp, spec, cache=inc) == text and inc.memo, "incremental: a warm cache matches and reuses the finished text")
         later = os.path.join(tmp, "code", "game", "z.dm")
         steps = [
@@ -712,7 +713,7 @@ ifdef DOC code/doc.dm
         for what, change in steps:
             change()
             os.utime(os.path.join(tmp, "code", "game"), None)
-            inc = dm_filecache.FileCache(tmp, "selftest", "s", force=True)
+            inc = dm_filecache.FileCache(tmp, "selftest", "s", force=True, store=os.path.join(tmp, ".dme-cache"))
             got = generate(tmp, spec, cache=inc)
             inc.save()
             check(got == generate(tmp, spec), f"incremental: after {what} the text is the full run's")
