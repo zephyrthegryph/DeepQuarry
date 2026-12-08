@@ -88,6 +88,13 @@ impl DigestPlan {
             if let Err(e) = std::fs::write(&file, &text) {
                 eprintln!("[digest] {}: {e}", file.display());
             }
+            // The object behind each `\ref` number at this point (`NNN_refs.txt`, `<id hex> #<creation index>`): two runs may
+            // give one object different slot numbers, and `digest_pair.sh` names a `[0x...]` text by the object it resolves to.
+            let refs = ref_table(world, &self.serials);
+            let file = self.dir.join(format!("{:03}_refs.txt", self.taken));
+            if let Err(e) = std::fs::write(&file, refs) {
+                eprintln!("[digest] {}: {e}", file.display());
+            }
         }
         {
             use std::io::Write as _;
@@ -97,6 +104,20 @@ impl DigestPlan {
         }
         eprintln!("[digest] {:03} {label} at t{}: {hash:016x} ({} lines, {:.1} MB)", self.taken, world.time, text.lines().count(), text.len() as f64 / 1e6);
     }
+}
+
+/// `<object id in hex> #<creation index>` for every live object: the object a `\ref` text (`[0x2000000 + id]`) names.
+fn ref_table(world: &World, serials: &[u64]) -> String {
+    let mut out = String::new();
+    for (i, o) in world.objects.iter().enumerate() {
+        if o.freed {
+            continue;
+        }
+        if let Some(s) = serials.get(i).filter(|s| **s != u64::MAX) {
+            let _ = writeln!(out, "{i:x} #{s}");
+        }
+    }
+    out
 }
 
 /// The digest text: `G <name> = <value>`, `W <var> = <value>`, then `#n <type> in <#m|null> | var=value; ...` by creation order.

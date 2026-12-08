@@ -1585,3 +1585,16 @@ about 98 % of the boot's 46k sorts.
 49.07 to 48.25 s. An earlier 3-pair run was mixed.
 
 **Install check.** A global name that two globals share now refuses the replacement that names it.
+
+## 2026-12-08 Getters in Rust; the digest names refs by object (feat/runtime-small-gains-2)
+
+**Eight Pure getters** (`crates/game-fast/src/getters.rs`, `docs/inert_init.md` "Getters"): lighting/system/skybox
+ready, starlight, dust and map edge appearance, atoms booting, materialization host; about 1.9 M calls a boot.
+- Digest isolating them: equal except clock readings, the checkout revision and 312 ref-numbering values, all of which
+  resolve to the same object on both sides.
+- Paired boots (3, loaded machine): init CPU -2.69, -2.97, -3.20 s; Atoms CPU median 28.92 to 27.20 s.
+
+**Digest tooling.** Each dumped point writes `NNN_refs.txt` (object id to creation index); `digest_pair.sh` names a ref
+text by its object and counts "ref numbering (same object both sides)" apart, and counts a checkout-revision difference
+(`/datum/getrev`) apart. Making reclaim independent of nesting was looked at and left (`docs/replacements.md`).
+
