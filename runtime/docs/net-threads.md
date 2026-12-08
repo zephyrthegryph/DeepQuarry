@@ -107,6 +107,29 @@ cell with its stat refresh, ours on each change); `scene2_map_matches_dreamdaemo
 obj slot reuse, contents not on the map, turf rename and replace as `0x00f1`). Screen objects and sounds are built since
 (sections 7, 8); overlays/underlays in appearances and client images are not.
 
+Big maps (`fixtures/byond-516/net_bigmap_probe.dm`, a 100x100x2 map with view 7, captured from DreamDaemon with the headless
+client in `captures/headless-net-bigmap-516.1687/`, reduced to the region packets): the client never holds the map, only a
+region around the eye, 27x27 for view 7 (the `0x003e` outer span: view, 2 x 2 overscan, 8), clamped to the map.
+- `0x0061` is that region: its 0-based origin (x, y, z as three u16) and the first cell's appearance, then the runs (the
+  protocol crate read the origin as part of the first appearance: every older capture had origin 0 and appearance 0). It
+  comes when the eye lands on the map or changes level, after the `0x0026` of its turfs, followed by `0x0020` (the same
+  cells' area instances, then the mappings of instances new to the client). Nothing while the eye is in nullspace: the
+  game's lobby mob never gets turfs.
+- When the padded view (radius plus 2) would leave the region, the region is centred on the eye again (both axes):
+  `0x0014` carries the new origin and only the cells new to the client, row by row, and `0x0020` their areas (no mappings
+  when nothing is new). Every 5 steps for view 7.
+- `0x00f1` turf changes reach the client only for cells inside its region (a change out of it is not sent; the cell comes
+  with the region later).
+- Runs: a value, then up to 255 more as one repeat (`ffffffff` and the count less one), a single repeat written out again
+  except at the end of the stream, and the value written out again after 256 cells (`tile_run_operations`).
+bworld sent the whole map at login (the game: a 178 KB `0x0061` and an 89 KB `0x0020`, in large envelopes) with the first
+turf's appearance id where the origin goes; a real Dream Seeker stopped after its first wingets (section 12). Now
+`ClientMapState` keeps the client's `TurfRegion` and sends `0x0061`/`0x0014`/`0x0020` from the snapshot's turfs and the login
+layout's areas. Test: `net_login::big_map_regions_match_dreamdaemon` (every region packet of the probe's run equal to
+DreamDaemon's, appearance ids by first use: landing, 25 scrolls, a level change, one change in view and one out of it),
+`wire::tests::tile_runs_match_dreamdaemon`. Not followed: bworld's default `Move()` does not refuse dense turfs (the probe's
+wall columns are not dense for that reason).
+
 Measured with the map on (same `synthetic_clients` run; every client's mob stands in the probe's 3x3 world, so every client
 sees every mob: each step reaches every client; `MapStats`):
 

@@ -810,7 +810,7 @@ use rustydream_protocol::{
     world::{
         AppearanceAssignment, AppearanceAssignmentTarget, AppearanceDescription,
         AppearanceOptionalField, AppearanceOptionalMask, AreaComposition, AreaInstanceAppearance,
-        DecodedTileAppearanceOperations, TileAppearanceOperation, ViewportUpdate,
+        ViewportUpdate,
         encode_appearance_optional_fields, encode_pixel_position,
     },
 };
@@ -3736,18 +3736,6 @@ async fn send_world_bootstrap(
     Ok(())
 }
 
-fn repeat_previous_operations(mut additional: usize) -> Vec<TileAppearanceOperation> {
-    let mut operations = Vec::with_capacity(additional.div_ceil(256));
-    while additional != 0 {
-        let count = additional.min(256);
-        operations.push(TileAppearanceOperation::RepeatPrevious {
-            additional_minus_one: (count - 1) as u8,
-        });
-        additional -= count;
-    }
-    operations
-}
-
 #[cfg(test)]
 fn encode_runtime_appearance(
     appearance: &RuntimeAppearance,
@@ -4080,46 +4068,14 @@ async fn send_login_bootstrap(
         &ServerPacket::ViewBounds(runtime_view_layout(world_layout, 2)),
         key,
     )?);
-    // Each appearance is described before the first stream that names it: turfs before `0x0061`, areas before `0x0020`.
-    let by_id = world_layout
-        .appearances
-        .iter()
-        .map(|a| (a.id, a))
-        .collect::<BTreeMap<_, _>>();
-    let mut describe = |output: &mut Vec<u8>,
-                        outbound: &mut OutboundServerBuilder,
-                        ids: &mut dyn Iterator<Item = u32>|
-     -> Result<()> {
-        for id in ids {
-            if map_state.describe_once(id) {
-                let record = by_id
-                    .get(&id)
-                    .with_context(|| format!("layout names undescribed appearance {id}"))?;
-                appearance(output, outbound, record, None)?;
-            }
-        }
-        Ok(())
-    };
-    describe(&mut output, outbound, &mut world_layout.turf_appearances.iter().copied())?;
-    let tiles = encode_tile_appearances(&world_layout.turf_appearances)?;
-    output.extend_from_slice(&encode_typed_server_frame(
-        outbound,
-        &ServerPacket::decode(0x0061, &tiles)?,
-        key,
-    )?);
-    describe(&mut output, outbound, &mut world_layout.area_appearances.values().copied())?;
-    let areas = encode_area_instances(&world_layout.area_instances, &world_layout.area_appearances)?;
-    output.extend_from_slice(&encode_typed_server_frame(
-        outbound,
-        &ServerPacket::AreaComposition(areas),
-        key,
-    )?);
+    // The turfs and areas come with the map: the region around the eye (`0x0061`, `0x0020`, each after the appearances it
+    // names), none while the eye is in nullspace (`mapfeed` module doc).
+    map_state.set_world(login.layout.clone());
     // The map as the client first sees it: `0x0008`, `0x0007` and the mob's cell in `0x006a` (DreamDaemon's order). Dream
     // Seeker sends its initialization acknowledgements only after a `0x006a` (see `send_world_bootstrap`): without a map,
     // a typed initial index stands in.
     match &login.map {
         Some(frame) => {
-            map_state.set_turfs(frame.snapshot.turfs.clone());
             let update = map_state.update(frame, true);
             let had_cell = update.mob_cell.is_some();
             encode_map_output(&mut output, outbound, update, runtime_resources, built_in_resources.len(), key)?;
@@ -4153,22 +4109,35 @@ fn encode_map_output(
     resource_base: usize,
     key: u32,
 ) -> Result<()> {
-    for appearance in &update.describe {
-        let (core, icon_resource_index) =
-            encode_runtime_appearance_with_base(appearance, runtime_resources, resource_base)?;
-        output.extend_from_slice(&encode_typed_server_frame(
-            outbound,
-            &ServerPacket::Appearance(AppearanceDescription {
-                appearance_id: appearance.id,
-                name: &appearance.name,
-                description: &appearance.description,
-                icon_resource_index,
-                icon_state: &appearance.icon_state,
-                core_data: &core,
-            }),
-            key,
-        )?);
+    let describe = |output: &mut Vec<u8>, outbound: &mut OutboundServerBuilder, list: &[Arc<RuntimeAppearance>]| -> Result<()> {
+        for appearance in list {
+            let (core, icon_resource_index) =
+                encode_runtime_appearance_with_base(appearance, runtime_resources, resource_base)?;
+            output.extend_from_slice(&encode_typed_server_frame(
+                outbound,
+                &ServerPacket::Appearance(AppearanceDescription {
+                    appearance_id: appearance.id,
+                    name: &appearance.name,
+                    description: &appearance.description,
+                    icon_resource_index,
+                    icon_state: &appearance.icon_state,
+                    core_data: &core,
+                }),
+                key,
+            )?);
+        }
+        Ok(())
+    };
+    // The region first (DreamDaemon: `0x0026` turfs, `0x0061` or `0x0014`, `0x0026` areas, `0x0020`, then the atoms).
+    describe(output, outbound, &update.turf_region_describe)?;
+    if let Some((kind, payload)) = &update.turf_region {
+        output.extend_from_slice(&encode_outbound_frame(*kind, payload, key)?);
     }
+    describe(output, outbound, &update.area_region_describe)?;
+    if let Some(area) = update.area_region {
+        output.extend_from_slice(&encode_typed_server_frame(outbound, &ServerPacket::AreaComposition(area), key)?);
+    }
+    describe(output, outbound, &update.describe)?;
     for payload in &update.turf_changes {
         output.extend_from_slice(&encode_outbound_frame(0x00f1, payload, key)?);
     }
@@ -4208,32 +4177,8 @@ fn encode_uniform_tile_appearances(cells: usize, appearance_id: u32) -> Vec<u8> 
 }
 
 fn encode_tile_appearances(appearances: &[u32]) -> Result<Vec<u8>> {
-    let (&first_appearance, tail) = appearances
-        .split_first()
-        .context("world must contain at least one turf")?;
-    let mut operations = Vec::new();
-    let mut previous = first_appearance;
-    let mut repeated = 0usize;
-    for &appearance in tail {
-        if appearance == previous {
-            repeated += 1;
-            continue;
-        }
-        operations.extend(repeat_previous_operations(repeated));
-        repeated = 0;
-        operations.push(TileAppearanceOperation::Appearance(appearance));
-        previous = appearance;
-    }
-    operations.extend(repeat_previous_operations(repeated));
-    Ok(
-        rustydream_protocol::world::encode_tile_appearance_operations(
-            &DecodedTileAppearanceOperations {
-                first_appearance,
-                header_tail: [0; 6],
-                operations,
-            },
-        ),
-    )
+    anyhow::ensure!(!appearances.is_empty(), "world must contain at least one turf");
+    Ok(rustydream_protocol::world::encode_tile_region([0; 3], appearances))
 }
 
 #[cfg(test)]
@@ -4254,25 +4199,9 @@ fn encode_area_instances(
     instances: &[u32],
     appearances: &BTreeMap<u32, u32>,
 ) -> Result<AreaComposition> {
-    let (&first, tail) = instances
-        .split_first()
-        .context("world must contain at least one area cell")?;
-    let mut instance_operations = vec![TileAppearanceOperation::Appearance(first)];
-    let mut previous = first;
-    let mut repeated = 0usize;
-    for &instance in tail {
-        if instance == previous {
-            repeated += 1;
-            continue;
-        }
-        instance_operations.extend(repeat_previous_operations(repeated));
-        repeated = 0;
-        instance_operations.push(TileAppearanceOperation::Appearance(instance));
-        previous = instance;
-    }
-    instance_operations.extend(repeat_previous_operations(repeated));
+    anyhow::ensure!(!instances.is_empty(), "world must contain at least one area cell");
     Ok(AreaComposition {
-        instance_operations,
+        instance_operations: rustydream_protocol::world::tile_run_operations(instances),
         mappings: appearances
             .iter()
             .map(|(&instance_id, &appearance_id)| AreaInstanceAppearance {
@@ -5120,7 +5049,8 @@ mod tests {
     fn uniform_world_streams_cover_full_chomp_sized_grid_compactly() {
         let cells = 256 * 256 * 6;
         let turf_payload = encode_uniform_tile_appearances(cells, 7);
-        assert!(turf_payload.len() < 8_000);
+        // Nine bytes per 256 cells: DreamDaemon writes the value again after 255 repeats (`tile_run_operations`).
+        assert!(turf_payload.len() < 14_000);
         let turf =
             rustydream_protocol::world::decode_tile_appearance_operations(&turf_payload).unwrap();
         let expanded =

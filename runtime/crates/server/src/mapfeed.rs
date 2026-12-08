@@ -26,8 +26,15 @@
 //! - Login: `0x0008` (flags 0x01) then `0x0007` (flags 0xe7: both pairs, the block with word 0x46-style flags, state byte
 //!   0, the mob reference as an internal value, the extended view block), then `0x006a` with the mob's cell index.
 //! - Turf changes are `0x00f1`: a count, then per cell its index, its appearance and a zero word.
+//! - The client holds the turfs and areas of one region, not the map (`fixtures/byond-516/net_bigmap_probe.dm`, a 100x100x2
+//!   world with view 7): the eye's cell plus the view radius plus 6 on each side (the `0x003e` outer span, 27 cells for view
+//!   7), clamped to the map. It arrives as `0x0061` (origin and the region's turfs) and `0x0020` (its area instances, with
+//!   the mappings of instances new to the client) when the eye first lands on the map or changes level; nothing while the
+//!   eye is in nullspace (the game's lobby mob). When the padded view (radius plus 2) would leave it, the region is centred
+//!   on the eye again: `0x0014` (the new origin and the cells new to the client, row by row) and `0x0020` (their areas).
+//!   Turf changes (`0x00f1`) are sent only for cells the client holds.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -38,12 +45,60 @@ use rustydream_protocol::world::{
     MapUpdatePrefix5161687, MapWorldUpdate5161687, MapWorldUpdateSections5161687,
 };
 
-use crate::RuntimeAppearance;
+use rustydream_protocol::world::{AreaComposition, AreaInstanceAppearance, encode_tile_region, tile_run_operations};
+
+use crate::{RuntimeAppearance, RuntimeWorldLayout};
 
 /// Chunk side, in cells.
 pub const CHUNK: u16 = 16;
 /// Cells past the view radius the stream still carries (DreamDaemon: the npc of scene 1 appears 5 cells out with view 3).
 pub const REGION_MARGIN: u16 = 2;
+/// Cells past the view radius the client's turf region holds on each side (the `0x003e` outer span: view, 2 x 2 overscan,
+/// 8; `net_bigmap_probe.dm`).
+pub const TURF_REGION_MARGIN: u16 = 6;
+
+/// The turfs and areas a client holds: 0-based origin (x, y, z) and size (see the module doc).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TurfRegion {
+    pub origin: [u16; 3],
+    pub span: [u16; 2],
+}
+
+impl TurfRegion {
+    /// The region centred on `eye`, clamped to the map.
+    pub fn around(eye: [u16; 3], radius: [u16; 2], dims: [u16; 3]) -> Self {
+        let mut origin = [0, 0, eye[2]];
+        let mut span = [0; 2];
+        for axis in 0..2 {
+            let reach = radius[axis].saturating_add(TURF_REGION_MARGIN);
+            span[axis] = reach.saturating_mul(2).saturating_add(1).min(dims[axis]);
+            origin[axis] = eye[axis].saturating_sub(reach).min(dims[axis] - span[axis]);
+        }
+        Self { origin, span }
+    }
+
+    pub fn contains(&self, pos: [u16; 3]) -> bool {
+        pos[2] == self.origin[2]
+            && (0..2).all(|a| pos[a] >= self.origin[a] && pos[a] - self.origin[a] < self.span[a])
+    }
+
+    /// Whether the padded view around `eye` (radius plus 2, within the map) lies inside the region.
+    fn holds_view(&self, eye: [u16; 3], radius: [u16; 2], dims: [u16; 3]) -> bool {
+        eye[2] == self.origin[2]
+            && (0..2).all(|a| {
+                let reach = radius[a].saturating_add(REGION_MARGIN);
+                let lo = eye[a].saturating_sub(reach);
+                let hi = eye[a].saturating_add(reach).min(dims[a].saturating_sub(1));
+                lo >= self.origin[a] && hi < self.origin[a] + self.span[a]
+            })
+    }
+
+    /// Every cell, row by row (x fastest).
+    pub fn cells(&self) -> impl Iterator<Item = [u16; 3]> + '_ {
+        let [x0, y0, z] = self.origin;
+        (y0..y0 + self.span[1]).flat_map(move |y| (x0..x0 + self.span[0]).map(move |x| [x, y, z]))
+    }
+}
 
 /// What a client's mouse reference resolved to on its connection task ([`ClientMapState::resolve_cid`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -239,6 +294,14 @@ struct Known {
 /// The packets one update produced, in sending order.
 #[derive(Debug, Default)]
 pub struct MapOutput {
+    /// Turf appearances to describe (`0x0026`) before [`Self::turf_region`] names them.
+    pub turf_region_describe: Vec<Arc<RuntimeAppearance>>,
+    /// The client's turf region, first: `0x0061` (a new region) or `0x0014` (a scroll), with its payload.
+    pub turf_region: Option<(u16, Vec<u8>)>,
+    /// Area appearances to describe before [`Self::area_region`] maps them.
+    pub area_region_describe: Vec<Arc<RuntimeAppearance>>,
+    /// `0x0020` for the same cells as [`Self::turf_region`].
+    pub area_region: Option<AreaComposition>,
     /// Appearances to describe (`0x0026`) before anything below names them.
     pub describe: Vec<Arc<RuntimeAppearance>>,
     /// `0x00f1` payloads.
@@ -259,7 +322,9 @@ pub struct MapOutput {
 
 impl MapOutput {
     pub fn is_empty(&self) -> bool {
-        self.describe.is_empty()
+        self.turf_region.is_none()
+            && self.area_region.is_none()
+            && self.describe.is_empty()
             && self.turf_changes.is_empty()
             && self.screen.is_empty()
             && self.objs.is_none()
@@ -319,6 +384,12 @@ pub struct ClientMapState {
     next_generation: u16,
     described: std::collections::HashSet<u32>,
     turfs: Option<Arc<[u32]>>,
+    /// The world's area instances and their appearances (the login layout); without it no `0x0020` is sent.
+    world: Option<Arc<RuntimeWorldLayout>>,
+    /// The turfs and areas the client holds.
+    region: Option<TurfRegion>,
+    /// Area instances whose appearance the client was told (`0x0020` mappings).
+    mapped_areas: std::collections::HashSet<u32>,
     eye: Option<[u16; 3]>,
     /// Eye steps on x and y so far.
     steps: [u16; 2],
@@ -358,9 +429,77 @@ impl ClientMapState {
         self.described.insert(id)
     }
 
-    /// The turf grid the client was given at login.
-    pub fn set_turfs(&mut self, turfs: Arc<[u32]>) {
-        self.turfs = Some(turfs);
+    /// The world's areas (the login layout's instances and their appearances), for the `0x0020` of the client's region.
+    pub fn set_world(&mut self, world: Arc<RuntimeWorldLayout>) {
+        self.world = Some(world);
+    }
+
+    /// The turfs and areas the client holds.
+    pub fn region(&self) -> Option<TurfRegion> {
+        self.region
+    }
+
+    /// Move the client's region for an eye at `eye` (see the module doc): `0x0061` for a new region (first landing, another
+    /// level, another view size, or no overlap), `0x0014` with the cells new to the client when the padded view leaves the
+    /// region, each followed by the `0x0020` of the same cells.
+    fn move_region(&mut self, frame: &MapFrame, eye: [u16; 3], out: &mut MapOutput) {
+        let snap = &frame.snapshot;
+        let radius = frame.view.radius;
+        let old = self.region;
+        let fresh = TurfRegion::around(eye, radius, snap.dims);
+        let target = match old {
+            Some(o) if o.span == fresh.span && o.holds_view(eye, radius, snap.dims) => o,
+            _ => fresh,
+        };
+        if old == Some(target) {
+            return;
+        }
+        let scroll = old.filter(|o| {
+            o.origin[2] == target.origin[2]
+                && o.span == target.span
+                && (0..2).all(|a| o.origin[a].abs_diff(target.origin[a]) < o.span[a])
+        });
+        let cells: Vec<[u16; 3]> = match scroll {
+            Some(o) => target.cells().filter(|c| !o.contains(*c)).collect(),
+            None => target.cells().collect(),
+        };
+        self.region = Some(target);
+        if cells.is_empty() {
+            return;
+        }
+        let turfs: Vec<u32> = cells.iter().map(|c| snap.turfs.get(snap.cell_index(*c) as usize).copied().unwrap_or(0)).collect();
+        let mut seen = std::collections::HashSet::new();
+        for &id in &turfs {
+            if seen.insert(id) && self.described.insert(id) {
+                if let Some(a) = snap.appearances.get(id) {
+                    out.turf_region_describe.push(a);
+                }
+            }
+        }
+        let kind = if scroll.is_some() { 0x0014 } else { 0x0061 };
+        out.turf_region = Some((kind, encode_tile_region(target.origin, &turfs)));
+        let Some(world) = self.world.clone() else {
+            return;
+        };
+        let instances: Vec<u32> =
+            cells.iter().map(|c| world.area_instances.get(snap.cell_index(*c) as usize).copied().unwrap_or(0)).collect();
+        let mut new_mappings = BTreeMap::new();
+        for &instance in &instances {
+            if !self.mapped_areas.contains(&instance) {
+                new_mappings.insert(instance, world.area_appearances.get(&instance).copied().unwrap_or(0));
+            }
+        }
+        let mut mappings = Vec::with_capacity(new_mappings.len());
+        for (instance_id, appearance_id) in new_mappings {
+            self.mapped_areas.insert(instance_id);
+            if self.described.insert(appearance_id) {
+                if let Some(a) = snap.appearances.get(appearance_id) {
+                    out.area_region_describe.push(a);
+                }
+            }
+            mappings.push(AreaInstanceAppearance { instance_id, appearance_id });
+        }
+        out.area_region = Some(AreaComposition { instance_operations: tile_run_operations(&instances), mappings });
     }
 
     fn slot(&mut self, mob: bool) -> u32 {
@@ -397,14 +536,21 @@ impl ClientMapState {
         let mut out = MapOutput::default();
         let mut sec = [Sections::default(), Sections::default()];
 
-        // Turfs the client holds that changed (the login grid was sent whole).
-        if let Some(old) = &self.turfs {
+        // The region first (its cells carry the turfs as they are now), then the turfs the client held before and still
+        // holds that changed.
+        let held = self.region;
+        if let Some(eye) = view.eye {
+            self.move_region(frame, eye, &mut out);
+        }
+        if let (Some(old), Some(held), Some(now)) = (&self.turfs, held, self.region) {
             if !Arc::ptr_eq(old, &snap.turfs) && old.len() == snap.turfs.len() {
+                let [dx, dy, _] = snap.dims.map(usize::from);
+                let pos = |i: usize| [(i % dx) as u16, ((i / dx) % dy) as u16, (i / (dx * dy)) as u16];
                 let changed: Vec<(u32, u32)> = old
                     .iter()
                     .zip(snap.turfs.iter())
                     .enumerate()
-                    .filter(|(_, (a, b))| a != b)
+                    .filter(|(i, (a, b))| a != b && held.contains(pos(*i)) && now.contains(pos(*i)))
                     .map(|(i, (_, b))| (i as u32, *b))
                     .collect();
                 for (_, a) in &changed {

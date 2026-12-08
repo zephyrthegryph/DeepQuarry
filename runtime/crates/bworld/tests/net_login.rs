@@ -740,30 +740,8 @@ fn scene_compare(dmb: &str, capture_name: &str) -> (usize, usize, usize) {
             map_line(kind, &p, &mut names)
         })
         .collect();
-    let cap = capture("official-516.1687-login.json");
-    let key = session_key(&cap);
-    // The probe's world/New opens its port and spawns its 60 s cap: with a port open the scheduler follows the wall clock,
-    // so boot is cut after world/New returns instead of waiting out the cap.
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/byond-516").join(dmb);
-    let image = Arc::new(from_dmb(&path).unwrap());
-    let mut runner = Runner::new(Vm::new(image.clone()), World::from_image(image));
-    let out = runner.boot(Some(Duration::from_secs(2)), None, false, |_| {});
-    assert!(out.world_new_returned, "{dmb}: world/New did not return");
-    runner.world.clients.key_policy = Some("BigBadE".into());
-    let mut phase_two = runner.world.phase_two_fields();
-    phase_two.authentication_disabled = true;
-    // The probe opened its own port in world/New; the replayed login needs the pinned handshake.
-    let net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two), ..Default::default() }).unwrap();
-    let port = net.port;
-    runner.world.net = Some(net);
-    let cap2 = cap.clone();
-    let client = std::thread::spawn(move || replay_then(port, &cap2, &[Vec::new(), Vec::new(), Vec::new()]));
-    runner.serve(Instant::now() + Duration::from_secs(30), |_| client.is_finished());
-    let (_, received, after) = client.join().unwrap();
-    let mut all = received;
-    all.extend_from_slice(&after);
+    let (our_frames, runner) = probe_frames(dmb, 3);
     let mut names = BTreeMap::new();
-    let our_frames = server_frames(&all, key);
     let ours: Vec<String> = our_frames.iter().filter_map(|(k, p)| map_line(*k, p, &mut names)).collect();
     // A screen object's appearance (`screen_loc` at core offset 33, flag 0x200): equal to DreamDaemon's past the id.
     for l in theirs_text.lines().filter(|l| l.starts_with("type=0x0026")) {
@@ -820,6 +798,119 @@ fn scene_compare(dmb: &str, capture_name: &str) -> (usize, usize, usize) {
         println!("  runtime: {f:?}");
     }
     (differ, extra_eye, equal_prefix)
+}
+
+/// Run probe `dmb` (it opens its own port in world/New) under bworld, log in with the replayed login capture and wait
+/// `waits` times 5 s for what the world sends on its own: the server frames after the login, and the runner.
+fn probe_frames(dmb: &str, waits: usize) -> (Vec<(u16, Vec<u8>)>, Runner) {
+    let cap = capture("official-516.1687-login.json");
+    let key = session_key(&cap);
+    // The probe's world/New opens its port and spawns its cap: with a port open the scheduler follows the wall clock,
+    // so boot is cut after world/New returns instead of waiting out the cap.
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/byond-516").join(dmb);
+    let image = Arc::new(from_dmb(&path).unwrap());
+    let mut runner = Runner::new(Vm::new(image.clone()), World::from_image(image));
+    let out = runner.boot(Some(Duration::from_secs(2)), None, false, |_| {});
+    assert!(out.world_new_returned, "{dmb}: world/New did not return");
+    runner.world.clients.key_policy = Some("BigBadE".into());
+    let mut phase_two = runner.world.phase_two_fields();
+    phase_two.authentication_disabled = true;
+    // The probe opened its own port in world/New; the replayed login needs the pinned handshake.
+    let net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two), ..Default::default() }).unwrap();
+    let port = net.port;
+    runner.world.net = Some(net);
+    let cap2 = cap.clone();
+    let client = std::thread::spawn(move || replay_then(port, &cap2, &vec![Vec::new(); waits]));
+    runner.serve(Instant::now() + Duration::from_secs(15 + 5 * waits as u64), |_| client.is_finished());
+    let (_, received, after) = client.join().unwrap();
+    let mut all = received;
+    all.extend_from_slice(&after);
+    (server_frames(&all, key), runner)
+}
+
+/// One region packet (`0x0061`, `0x0014`, `0x0020`, `0x00f1`) as a line, appearance ids by order of first use.
+fn region_line(kind: u16, payload: &[u8], names: &mut BTreeMap<u32, usize>) -> Option<String> {
+    use rustydream_protocol::world::*;
+    let mut name = |id: u32| {
+        let n = names.len();
+        format!("A{}", *names.entry(id).or_insert(n))
+    };
+    let runs = |first: Option<u32>, ops: &[TileAppearanceOperation], name: &mut dyn FnMut(u32) -> String| {
+        let mut l: Vec<String> = first.map(|f| name(f)).into_iter().collect();
+        for op in ops {
+            l.push(match op {
+                TileAppearanceOperation::Appearance(id) => name(*id),
+                TileAppearanceOperation::RepeatPrevious { additional_minus_one } => format!("r{additional_minus_one}"),
+            });
+        }
+        l.join(" ")
+    };
+    match kind {
+        0x0061 | 0x0014 => {
+            let d = decode_tile_appearance_operations(payload).ok()?;
+            Some(format!("{kind:04x} origin={:?} {}", d.origin, runs(Some(d.first_appearance), &d.operations, &mut name)))
+        }
+        0x0020 => {
+            let a = decode_area_composition_structural(payload).ok()?;
+            let maps: Vec<String> = a.mappings.iter().map(|m| format!("{}->{}", m.instance_id, name(m.appearance_id))).collect();
+            let ops: Vec<String> = a
+                .instance_operations
+                .iter()
+                .map(|op| match op {
+                    TileAppearanceOperation::Appearance(id) => format!("i{id}"),
+                    TileAppearanceOperation::RepeatPrevious { additional_minus_one } => format!("r{additional_minus_one}"),
+                })
+                .collect();
+            Some(format!("0020 {} map [{}]", ops.join(" "), maps.join(" ")))
+        }
+        0x00f1 => {
+            let count = u16::from_le_bytes([payload[0], payload[1]]) as usize;
+            let cells: Vec<String> = (0..count)
+                .map(|i| {
+                    let at = 2 + i * 12;
+                    let cell = u32::from_le_bytes(payload[at..at + 4].try_into().unwrap());
+                    format!("{cell}={}", name(u32::from_le_bytes(payload[at + 4..at + 8].try_into().unwrap())))
+                })
+                .collect();
+            Some(format!("00f1 {}", cells.join(" ")))
+        }
+        _ => None,
+    }
+}
+
+/// `net_bigmap_probe.dm` (a 100x100x2 map, view 7: the mob logs in to nullspace, lands at (51,51,1), walks 30 steps each
+/// way, jumps to (3,97,2), sees one turf change in view and one out of it) under bworld against DreamDaemon's region
+/// packets for the same run (`captures/headless-net-bigmap-516.1687/bigmap.headless.txt`): no turfs while in nullspace,
+/// a 27x27 `0x0061` region around the eye, `0x0014` scrolls with the new cells when the padded view leaves it, a new
+/// region for another level, `0x00f1` only inside the region. A client given the whole map at login (178 KB for the game)
+/// stalled after its first wingets (docs/net-threads.md "Big maps").
+#[test]
+fn big_map_regions_match_dreamdaemon() {
+    let text = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../captures/headless-net-bigmap-516.1687/bigmap.headless.txt"),
+    )
+    .unwrap();
+    let mut names = BTreeMap::new();
+    let theirs: Vec<String> = text
+        .lines()
+        .filter(|l| l.starts_with("type="))
+        .filter_map(|l| {
+            let kind = u16::from_str_radix(&l[7..11], 16).ok()?;
+            let p = hex::decode(l.split("hex=").nth(1).unwrap_or("").trim()).ok()?;
+            region_line(kind, &p, &mut names)
+        })
+        .collect();
+    let (frames, runner) = probe_frames("net_bigmap_probe.dmb", 8);
+    let mut names = BTreeMap::new();
+    let ours: Vec<String> = frames.iter().filter_map(|(k, p)| region_line(*k, p, &mut names)).collect();
+    for f in runner.failures.iter().take(5) {
+        println!("  runtime: {f:?}");
+    }
+    for i in 0..theirs.len().max(ours.len()) {
+        let (a, b) = (theirs.get(i).map_or("-", String::as_str), ours.get(i).map_or("-", String::as_str));
+        println!("{} theirs {}\n  ours   {}", if a == b { "=" } else { "!" }, &a[..a.len().min(160)], &b[..b.len().min(160)]);
+    }
+    assert_eq!(ours, theirs, "the region packets differ from DreamDaemon's");
 }
 
 /// A `0x0002` mouse payload: operation, the stock `0xffff` command reference, the header reference (kind, payload), values.

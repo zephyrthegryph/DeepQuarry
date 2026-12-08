@@ -3025,10 +3025,61 @@ pub enum TileAppearanceOperation {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// A turf stream (`0x0061`, and the cells a scroll adds in `0x0014`): the 0-based origin of the region it fills (x, y, z),
+/// then the region's cells row by row (x fastest) as runs. DreamDaemon 516.1687 sends the region around the eye, not the
+/// world (`fixtures/byond-516/net_bigmap_probe.dm`, a 100x100x2 world with view 7: a 27x27 region at origin (37,37,0) for
+/// an eye at (50,50,0), and (0,73,1) for an eye at (2,96,1), clamped to the map). Older captures (maps no larger than the
+/// region, first turf appearance 0) read the same either way.
 pub struct DecodedTileAppearanceOperations {
+    pub origin: [u16; 3],
     pub first_appearance: u32,
-    pub header_tail: [u8; 6],
     pub operations: Vec<TileAppearanceOperation>,
+}
+
+/// The runs DreamDaemon 516.1687 writes for `cells` (turf streams and the instances of `0x0020`): each value written out,
+/// then up to 255 more of it as one repeat (`ffffffff` and the count less one), a single repeat written out again (four
+/// bytes, not five) except at the stream's end, and past 256 cells the value written out again (`net_bigmap_probe.dm`: a
+/// 729-cell area is `0 rFE 0 rFE 0 rD7`, a run of two turfs `0 0`, the same run ending the stream `0 r0`). The first
+/// operation is the first cell's value.
+pub fn tile_run_operations(cells: &[u32]) -> Vec<TileAppearanceOperation> {
+    let mut operations = Vec::new();
+    let mut at = 0;
+    while at < cells.len() {
+        let value = cells[at];
+        let mut run = 1;
+        while at + run < cells.len() && cells[at + run] == value && run < 256 {
+            run += 1;
+        }
+        operations.push(TileAppearanceOperation::Appearance(value));
+        let last = at + run == cells.len();
+        match run - 1 {
+            0 => {}
+            1 if !last => operations.push(TileAppearanceOperation::Appearance(value)),
+            more => operations.push(TileAppearanceOperation::RepeatPrevious {
+                additional_minus_one: (more - 1) as u8,
+            }),
+        }
+        at += run;
+    }
+    operations
+}
+
+/// A turf stream payload (`0x0061` / `0x0014`) for `cells` of the region at `origin` (see
+/// [`DecodedTileAppearanceOperations`]). `cells` must not be empty.
+pub fn encode_tile_region(origin: [u16; 3], cells: &[u32]) -> Vec<u8> {
+    let mut operations = tile_run_operations(cells);
+    let first_appearance = match operations.first() {
+        Some(TileAppearanceOperation::Appearance(id)) => *id,
+        _ => 0,
+    };
+    if !operations.is_empty() {
+        operations.remove(0);
+    }
+    encode_tile_appearance_operations(&DecodedTileAppearanceOperations {
+        origin,
+        first_appearance,
+        operations,
+    })
 }
 
 pub fn decode_tile_appearance_operations(
@@ -3055,17 +3106,20 @@ pub fn decode_tile_appearance_operations(
             operations.push(TileAppearanceOperation::Appearance(value));
         }
     }
+    let word = |at: usize| u16::from_le_bytes([stream.header[at], stream.header[at + 1]]);
     Ok(DecodedTileAppearanceOperations {
-        first_appearance: u32::from_le_bytes(stream.header[..4].try_into().expect("fixed header")),
-        header_tail: stream.header[4..].try_into().expect("fixed header"),
+        origin: [word(0), word(2), word(4)],
+        first_appearance: u32::from_le_bytes(stream.header[6..].try_into().expect("fixed header")),
         operations,
     })
 }
 
 pub fn encode_tile_appearance_operations(value: &DecodedTileAppearanceOperations) -> Vec<u8> {
     let mut out = Vec::new();
+    for word in value.origin {
+        out.extend_from_slice(&word.to_le_bytes());
+    }
     out.extend_from_slice(&value.first_appearance.to_le_bytes());
-    out.extend_from_slice(&value.header_tail);
     for operation in &value.operations {
         match operation {
             TileAppearanceOperation::Appearance(id) => out.extend_from_slice(&id.to_le_bytes()),
@@ -9887,6 +9941,32 @@ pub fn decode_topic_response(frame: Frame<'_>) -> Result<TopicResponse<'_>, Deco
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// DreamDaemon's runs and region header (`captures/headless-net-bigmap-516.1687`): a 27x27 area of one instance, a turf
+    /// row starting with two floors, and a run of two that ends the stream.
+    #[test]
+    fn tile_runs_match_dreamdaemon() {
+        let ops = |cells: &[u32]| {
+            tile_run_operations(cells)
+                .iter()
+                .map(|op| match op {
+                    TileAppearanceOperation::Appearance(id) => id.to_string(),
+                    TileAppearanceOperation::RepeatPrevious { additional_minus_one } => format!("r{additional_minus_one}"),
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(ops(&[0; 729]), "0 r254 0 r254 0 r215");
+        assert_eq!(ops(&[0, 0, 2, 0, 0, 0]), "0 0 2 0 r1");
+        assert_eq!(ops(&[2, 0, 0]), "2 0 r0");
+        // The 0x0061 of an eye landing at (3,97,2) on a 100x100 map with view 7: origin (0,73,1), 729 floors.
+        assert_eq!(
+            hex::encode(encode_tile_region([0, 73, 1], &[0; 729])),
+            "00004900010000000000fffffffffe00000000fffffffffe00000000ffffffffd7"
+        );
+        let decoded = decode_tile_appearance_operations(&encode_tile_region([37, 37, 0], &[5, 5, 2])).unwrap();
+        assert_eq!((decoded.origin, decoded.first_appearance), ([37, 37, 0], 5));
+    }
 
     fn hex_bytes(value: &str) -> Vec<u8> {
         value
