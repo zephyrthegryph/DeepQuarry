@@ -41,6 +41,8 @@ pub struct QueryDb {
     answers: Answers,
     /// Read lists of the stored lowering units, rebuilt only for new stored values.
     unit_proofs: UnitProofs,
+    /// The answer table's reader index (`AnswerReaders`).
+    readers: AnswerReaders,
     /// Sources of the previous revision by path: key, the prepared owner (held, so an unchanged
     /// capture is recognised by identity without rehashing) and its content hash.
     sources: Mutex<BTreeMap<PathBuf, (Key, Arc<PreparedSource>, u128)>>,
@@ -80,6 +82,7 @@ impl Default for QueryDb {
             db,
             answers: Answers::default(),
             unit_proofs: UnitProofs::default(),
+            readers: AnswerReaders::default(),
             sources: Mutex::new(BTreeMap::new()),
             changes: Mutex::new(std::collections::VecDeque::new()),
         }
@@ -418,6 +421,13 @@ struct Answers {
     /// or the table is dropped. Equal generations at two points therefore mean every answer asked at the first gives the
     /// same value at the second (`QueryDb::answers_generation`).
     generation: std::sync::atomic::AtomicU64,
+    /// The changes the reader index follows (`AnswerReaders`): ids of held answers whose value changed or that were
+    /// dropped as changed, since the index last took them.
+    changes: Mutex<Vec<u128>>,
+    pending_changes: std::sync::atomic::AtomicBool,
+    /// Moves when answers may have changed in a way no id names (the table dropped, a world with no version, a pair bound
+    /// with no classified change from the previous one): the reader index is emptied.
+    untracked: std::sync::atomic::AtomicU64,
 }
 impl Default for Answers {
     fn default() -> Self {
@@ -438,10 +448,22 @@ impl Default for Answers {
             epoch: Default::default(),
             resource_queries: Default::default(),
             generation: Default::default(),
+            changes: Default::default(),
+            pending_changes: Default::default(),
+            untracked: Default::default(),
         }
     }
 }
 impl Answers {
+    /// A held answer `id` changed value or was dropped as changed: its readers are reached (`AnswerReaders::sync`).
+    fn changed(&self, id: u128) {
+        self.changes.lock().unwrap_or_else(|error| error.into_inner()).push(id);
+        self.pending_changes.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+    /// Answers may have changed with no id to name: every reader is to be proven again.
+    fn changed_untracked(&self) {
+        self.untracked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
     fn next_request(&self) {
         use std::sync::atomic::Ordering;
         if std::env::var_os("DMB_MEM_MARKS").is_some() {
@@ -473,6 +495,7 @@ impl Answers {
     }
     fn clear(&self) {
         self.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.changed_untracked();
         let request = self.current.read().unwrap_or_else(|error| error.into_inner()).request;
         self.cleared.store(request, std::sync::atomic::Ordering::Relaxed);
         self.drops.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -773,6 +796,7 @@ impl RequestAnswers<'_> {
             answers.replaced.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if prior.value.hash != value.hash {
                 answers.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                answers.changed(id);
             }
         }
         let slot = AnswerSlot::replaced_by(
@@ -847,6 +871,260 @@ impl dm_session::AnswerOracle<dm_ir::ResolveQuery, dm_ir::ResolvedMeaning> for R
         recorded: &dm_ir::ResolvedMeaning,
     ) -> Option<bool> {
         Some(self.unchanged_hash(query, answer_hash(recorded)))
+    }
+    fn leaf_clean(&self, address: usize) -> bool {
+        self.db.readers.clean(address, &self.db.answers)
+    }
+    fn note_leaf_reads(
+        &self,
+        address: usize,
+        keep: Box<dyn dm_session::KeptLeaf>,
+        reads: &mut dyn Iterator<Item = &dm_ir::ResolveQuery>,
+    ) {
+        self.db.readers.note(address, keep, reads.map(query_id), None, &self.db.answers);
+    }
+    fn verify_leaf_proofs(&self) -> bool {
+        verify_answers()
+    }
+    fn proven_leaf_differs(&self, address: usize) {
+        let differed = self.db.readers.differed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if differed < 4 {
+            crate::daemon_eprintln!("native answer verify: a clean leaf differs (leaf {address:#x})");
+        }
+    }
+}
+
+/// The reader index of the answer table (`incremental_core.md` section 23): every read leaf proven against the table,
+/// entered under each answer it read, with the lowered units whose record holds it. A change to a held answer
+/// (`Answers::changed`) reaches exactly the leaves that read it and makes them dirty, and with them their units; a leaf no
+/// change reached is clean and holds without its reads being asked again (`dm_session::AnswerOracle::leaf_clean`), and a
+/// unit no change reached is carried by the lowering (`QueryDb::units_dirty_since`). A request costs the readers a change
+/// reached, not every reader. A change no id names (`Answers::changed_untracked`) empties the index and moves its epoch.
+/// Each leaf entry holds its leaf, so its address is not reused while the entry lives; entries nothing else holds are
+/// dropped as the index grows.
+struct AnswerReaders {
+    leaves: Vec<Mutex<std::collections::HashMap<usize, ReaderLeaf>>>,
+    /// Answer id -> the addresses of the leaves that read it (an address may be stale: marking it is then a no-op).
+    readers: Vec<Mutex<std::collections::HashMap<u128, Vec<usize>>>>,
+    /// The `Answers::untracked` count the index follows: the epoch of everything it holds.
+    synced: std::sync::atomic::AtomicU64,
+    /// Serializes `sync` and `prune`.
+    serial: Mutex<()>,
+    /// Units a change reached, with the change sequence that reached them last (`QueryDb::units_dirty_since`).
+    dirty_units: Mutex<std::collections::HashMap<u128, u64>>,
+    /// Moves with every batch of changes `sync` takes.
+    sequence: std::sync::atomic::AtomicU64,
+    /// Leaves held after the last pruning; the index prunes when it holds twice as many.
+    kept: std::sync::atomic::AtomicUsize,
+    held: std::sync::atomic::AtomicUsize,
+    /// Leaves a change reached (diagnostic, since the daemon started).
+    reached: std::sync::atomic::AtomicUsize,
+    /// Leaves found clean whose proof failed in a verify run (`DMB_QUERY_VERIFY=1`).
+    differed: std::sync::atomic::AtomicUsize,
+}
+struct ReaderLeaf {
+    keep: Box<dyn dm_session::KeptLeaf>,
+    dirty: bool,
+    /// The lowered units whose record holds this leaf (`QueryDb::note_unit_reads`).
+    units: Vec<u128>,
+}
+const READER_SHARDS: usize = 64;
+impl Default for AnswerReaders {
+    fn default() -> Self {
+        Self {
+            leaves: (0..READER_SHARDS).map(|_| Mutex::new(Default::default())).collect(),
+            readers: (0..READER_SHARDS).map(|_| Mutex::new(Default::default())).collect(),
+            synced: Default::default(),
+            serial: Mutex::new(()),
+            dirty_units: Default::default(),
+            sequence: Default::default(),
+            kept: std::sync::atomic::AtomicUsize::new(1 << 16),
+            held: Default::default(),
+            reached: Default::default(),
+            differed: Default::default(),
+        }
+    }
+}
+impl AnswerReaders {
+    fn leaf_shard(&self, address: usize) -> std::sync::MutexGuard<'_, std::collections::HashMap<usize, ReaderLeaf>> {
+        self.leaves[(address >> 4) % READER_SHARDS].lock().unwrap_or_else(|error| error.into_inner())
+    }
+    fn reader_shard(&self, id: u128) -> std::sync::MutexGuard<'_, std::collections::HashMap<u128, Vec<usize>>> {
+        self.readers[(id as usize) % READER_SHARDS].lock().unwrap_or_else(|error| error.into_inner())
+    }
+    /// Take the answer changes since the last call: each one's readers become dirty; an untracked change empties the index.
+    fn sync(&self, answers: &Answers) {
+        use std::sync::atomic::Ordering;
+        let _serial = self.serial.lock().unwrap_or_else(|error| error.into_inner());
+        let untracked = answers.untracked.load(Ordering::SeqCst);
+        if self.synced.load(Ordering::SeqCst) != untracked {
+            for shard in &self.leaves {
+                shard.lock().unwrap_or_else(|error| error.into_inner()).clear();
+            }
+            for shard in &self.readers {
+                shard.lock().unwrap_or_else(|error| error.into_inner()).clear();
+            }
+            self.dirty_units.lock().unwrap_or_else(|error| error.into_inner()).clear();
+            self.held.store(0, Ordering::Relaxed);
+            answers.changes.lock().unwrap_or_else(|error| error.into_inner()).clear();
+            answers.pending_changes.store(false, Ordering::SeqCst);
+            self.synced.store(untracked, Ordering::SeqCst);
+            crate::daemon_eprintln!("native answer readers: emptied (an answer change no id names)");
+            return;
+        }
+        if !answers.pending_changes.swap(false, Ordering::SeqCst) {
+            return;
+        }
+        let changed = std::mem::take(&mut *answers.changes.lock().unwrap_or_else(|error| error.into_inner()));
+        let sequence = self.sequence.fetch_add(1, Ordering::SeqCst) + 1;
+        let (mut reached, mut units) = (0usize, Vec::new());
+        for id in &changed {
+            let Some(addresses) = self.reader_shard(*id).remove(id) else {
+                continue;
+            };
+            for address in addresses {
+                if let Some(entry) = self.leaf_shard(address).get_mut(&address) {
+                    reached += usize::from(!entry.dirty);
+                    entry.dirty = true;
+                    units.extend(entry.units.iter().copied());
+                }
+            }
+        }
+        let unit_count = units.len();
+        {
+            let mut dirty = self.dirty_units.lock().unwrap_or_else(|error| error.into_inner());
+            for unit in units {
+                dirty.insert(unit, sequence);
+            }
+        }
+        self.reached.fetch_add(reached, Ordering::Relaxed);
+        crate::daemon_eprintln!(
+            "native answer readers: {} answers changed, {reached} leaves and {unit_count} unit reads reached",
+            changed.len()
+        );
+    }
+    fn needs_sync(&self, answers: &Answers) -> bool {
+        use std::sync::atomic::Ordering;
+        answers.pending_changes.load(Ordering::SeqCst)
+            || self.synced.load(Ordering::SeqCst) != answers.untracked.load(Ordering::SeqCst)
+    }
+    fn clean(&self, address: usize, answers: &Answers) -> bool {
+        if self.needs_sync(answers) {
+            self.sync(answers);
+        }
+        self.leaf_shard(address).get(&address).is_some_and(|entry| !entry.dirty)
+    }
+    /// Enter a leaf proven against the table now (clean), with the unit whose record holds it, if any.
+    fn note(
+        &self,
+        address: usize,
+        keep: Box<dyn dm_session::KeptLeaf>,
+        reads: impl Iterator<Item = u128>,
+        unit: Option<u128>,
+        answers: &Answers,
+    ) {
+        use std::sync::atomic::Ordering;
+        if self.needs_sync(answers) {
+            self.sync(answers);
+        }
+        let enter = {
+            let mut shard = self.leaf_shard(address);
+            match shard.get_mut(&address) {
+                // Held and clean: its reads are entered; a unit joins it.
+                Some(entry) if !entry.dirty => {
+                    if let Some(unit) = unit.filter(|unit| !entry.units.contains(unit)) {
+                        entry.units.push(unit);
+                    }
+                    false
+                }
+                // A dirty leaf proven again enters its reads again (the change that reached it took that answer's
+                // entries; the duplicates the others gain are dropped by `prune`).
+                Some(entry) => {
+                    entry.dirty = false;
+                    if let Some(unit) = unit.filter(|unit| !entry.units.contains(unit)) {
+                        entry.units.push(unit);
+                    }
+                    true
+                }
+                None => {
+                    shard.insert(address, ReaderLeaf { keep, dirty: false, units: unit.into_iter().collect() });
+                    if self.held.fetch_add(1, Ordering::Relaxed) + 1 > 2 * self.kept.load(Ordering::Relaxed) {
+                        drop(shard);
+                        for id in reads {
+                            self.reader_shard(id).entry(id).or_default().push(address);
+                        }
+                        self.prune();
+                        return;
+                    }
+                    true
+                }
+            }
+        };
+        if enter {
+            for id in reads {
+                self.reader_shard(id).entry(id).or_default().push(address);
+            }
+        }
+    }
+    /// Drop the leaves only the index holds, and reader entries naming no held leaf.
+    fn prune(&self) {
+        use std::sync::atomic::Ordering;
+        let _serial = self.serial.lock().unwrap_or_else(|error| error.into_inner());
+        let mut held = 0usize;
+        let mut live = std::collections::HashSet::new();
+        for shard in &self.leaves {
+            let mut shard = shard.lock().unwrap_or_else(|error| error.into_inner());
+            shard.retain(|_, entry| entry.keep.holders() > 1);
+            held += shard.len();
+            live.extend(shard.keys().copied());
+        }
+        for shard in &self.readers {
+            let mut shard = shard.lock().unwrap_or_else(|error| error.into_inner());
+            shard.retain(|_, addresses| {
+                addresses.retain(|address| live.contains(address));
+                addresses.sort_unstable();
+                addresses.dedup();
+                !addresses.is_empty()
+            });
+        }
+        self.held.store(held, Ordering::Relaxed);
+        self.kept.store(held.max(1 << 16), Ordering::Relaxed);
+        crate::daemon_eprintln!("native answer readers: pruned to {held} leaves");
+    }
+    /// Where the index stands now.
+    fn mark(&self) -> ReaderMark {
+        use std::sync::atomic::Ordering;
+        ReaderMark { epoch: self.synced.load(Ordering::SeqCst), sequence: self.sequence.load(Ordering::SeqCst) }
+    }
+    /// The units a change reached after `mark`; None when the index was emptied since (nothing it held then stands).
+    /// Entries `mark` already saw are dropped: a reader asks with the mark of the last result it kept.
+    fn units_dirty_since(&self, mark: ReaderMark) -> Option<std::collections::HashSet<u128>> {
+        use std::sync::atomic::Ordering;
+        let _serial = self.serial.lock().unwrap_or_else(|error| error.into_inner());
+        if self.synced.load(Ordering::SeqCst) != mark.epoch {
+            return None;
+        }
+        let mut dirty = self.dirty_units.lock().unwrap_or_else(|error| error.into_inner());
+        dirty.retain(|_, sequence| *sequence > mark.sequence);
+        Some(dirty.keys().copied().collect())
+    }
+    /// (leaves held, leaves a change reached since the daemon started).
+    pub(crate) fn counts(&self) -> (usize, usize) {
+        use std::sync::atomic::Ordering;
+        (self.held.load(Ordering::Relaxed), self.reached.load(Ordering::Relaxed))
+    }
+}
+
+/// Where a reader of the answer index stands: the index's epoch and the last change sequence it took
+/// (`QueryDb::reader_mark`, `QueryDb::units_dirty_since`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ReaderMark {
+    epoch: u64,
+    sequence: u64,
+}
+impl ReaderMark {
+    pub(crate) fn epoch(&self) -> u64 {
+        self.epoch
     }
 }
 
@@ -1045,6 +1323,7 @@ impl QueryDb {
         };
         let Some(change) = change else {
             crate::daemon_eprintln!("native answer rebind: no classified change from the bound declarations, generation moves");
+            self.answers.changed_untracked();
             return false;
         };
         let (mut carried, mut other) = (0usize, 0usize);
@@ -1088,6 +1367,7 @@ impl QueryDb {
                 // its own resolver with no prior to differ from (a held prior would move the generation a second time,
                 // after this request's carry read it, and the next request would carry nothing).
                 slots.remove(&id);
+                self.answers.changed(id);
                 if differed < 4 {
                     crate::daemon_eprintln!("native answer rebind: differs: {query:?}");
                 }
@@ -1131,6 +1411,7 @@ impl QueryDb {
             let mut rebind = None;
             if world == 0 {
                 self.answers.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                self.answers.changed_untracked();
             } else if current.bound != Some(pair) {
                 match (previous, previous_stamp) {
                     (Some(previous), Some(from)) if previous.0 != 0 && previous.1 != 0 && pair.0 != 0 => {
@@ -1138,6 +1419,7 @@ impl QueryDb {
                     }
                     _ => {
                         self.answers.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        self.answers.changed_untracked();
                     }
                 }
             }
@@ -1168,6 +1450,7 @@ impl QueryDb {
             let prior = slots.get(&id).cloned();
             if prior.as_ref().is_some_and(|prior| prior.value.hash != value.hash) {
                 self.answers.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                self.answers.changed(id);
             }
             slots.insert(
                 id,
@@ -1213,6 +1496,9 @@ impl QueryDb {
                         }
                         let prior = held.map(|slot| slot.clone());
                         let value = self.answers.values.intern(*id, &read.query, &read.answer);
+                        if prior.as_ref().is_some_and(|prior| prior.value.hash != value.hash) {
+                            self.answers.changed(*id);
+                        }
                         if prior.is_some() {
                             differed += usize::from(prior.as_ref().is_some_and(|slot| slot.stamp != stamp));
                         }
@@ -1253,6 +1539,43 @@ impl QueryDb {
     }
     /// The answer generation (see `Answers::generation`), None while no versioned world is bound. A result computed from
     /// answers at generation `g` stands, as far as answers go, at any later point whose generation is still `g`.
+    /// Where the answer reader index stands now (after taking the changes made so far).
+    pub(crate) fn reader_mark(&self) -> ReaderMark {
+        if self.readers.needs_sync(&self.answers) {
+            self.readers.sync(&self.answers);
+        }
+        self.readers.mark()
+    }
+    /// The lowered units (keys of `note_unit_reads`) a change to an answer their records read reached after `mark`; None
+    /// when the index was emptied since.
+    pub(crate) fn units_dirty_since(&self, mark: ReaderMark) -> Option<std::collections::HashSet<u128>> {
+        if self.readers.needs_sync(&self.answers) {
+            self.readers.sync(&self.answers);
+        }
+        self.readers.units_dirty_since(mark)
+    }
+    /// Enter the record of the lowered unit `unit` in the reader index: each leaf of its receipt under the answers it read,
+    /// after `note_reads` made the table give those answers. A later change to one of them reaches the unit.
+    pub(crate) fn note_unit_reads(
+        &self,
+        unit: u128,
+        receipt: &dm_session::Receipt<dm_ir::ResolveQuery, dm_ir::ResolvedMeaning, dm_ir::ReadDomain>,
+    ) {
+        for leaf in receipt.leaves() {
+            let proof = self.unit_proofs.leaves.proof(leaf);
+            self.readers.note(
+                Arc::as_ptr(leaf) as *const () as usize,
+                Box::new(Arc::clone(leaf)),
+                proof.reads.iter().map(|(id, _)| *id),
+                Some(unit),
+                &self.answers,
+            );
+        }
+    }
+    /// (leaves the reader index holds, leaves a change reached since the daemon started).
+    pub(crate) fn reader_counts(&self) -> (usize, usize) {
+        self.readers.counts()
+    }
     pub(crate) fn answers_generation(&self) -> Option<(u64, u64)> {
         let current = self.answers.current.read().unwrap_or_else(|error| error.into_inner());
         if current.world == 0 || current.identity() == 0 {
@@ -1636,6 +1959,33 @@ impl QueryDb {
 mod tests {
     use super::*;
     use dm_preprocess::regions::prepared_source::PreparedSources;
+
+    #[test]
+    fn a_change_reaches_exactly_the_leaves_that_read_it() {
+        let answers = Answers::default();
+        let readers = AnswerReaders::default();
+        let (a, b) = (std::sync::Arc::new(1u8), std::sync::Arc::new(2u8));
+        let (at_a, at_b) = (std::sync::Arc::as_ptr(&a) as usize, std::sync::Arc::as_ptr(&b) as usize);
+        assert!(!readers.clean(at_a, &answers), "a leaf the index does not hold is proven read by read");
+        readers.note(at_a, Box::new(a.clone()), [1u128, 2].into_iter(), None, &answers);
+        readers.note(at_b, Box::new(b.clone()), [3u128].into_iter(), Some(7), &answers);
+        assert!(readers.clean(at_a, &answers) && readers.clean(at_b, &answers));
+        let mark = readers.mark();
+        answers.changed(2);
+        assert!(!readers.clean(at_a, &answers), "a read changed");
+        assert!(readers.clean(at_b, &answers), "no read of this leaf changed");
+        assert_eq!(readers.units_dirty_since(mark), Some(Default::default()), "no unit holds the changed leaf");
+        readers.note(at_a, Box::new(a.clone()), [1u128, 2].into_iter(), None, &answers);
+        assert!(readers.clean(at_a, &answers), "proven again");
+        answers.changed(9);
+        assert!(readers.clean(at_a, &answers) && readers.clean(at_b, &answers), "an answer nobody read");
+        answers.changed(3);
+        assert!(!readers.clean(at_b, &answers));
+        assert_eq!(readers.units_dirty_since(mark), Some([7u128].into_iter().collect()), "the unit holding the leaf");
+        answers.changed_untracked();
+        assert!(!readers.clean(at_a, &answers) && !readers.clean(at_b, &answers), "an untracked change empties the index");
+        assert_eq!(readers.units_dirty_since(mark), None, "a mark from before an untracked change carries nothing");
+    }
 
     fn sources(files: &[(&str, &str)]) -> PreparedSources {
         PreparedSources::from_prepared(files.iter().map(|(path, text)| {
