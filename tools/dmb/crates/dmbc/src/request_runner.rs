@@ -1320,6 +1320,8 @@ fn run_build_attempt(
                 let (resolved, carried, _) = db.answer_counts();
                 dmbc::daemon_eprintln!("native answer diff: {summary}, resolved={resolved} carried={carried} ({:.4}s)", started.elapsed().as_secs_f64());
                 dmbc::daemon_eprintln!("native answer kinds (resolved/carried): {}", db.answer_kind_summary());
+                let (held, reached) = db.reader_counts();
+                dmbc::daemon_eprintln!("native answer readers: {held} leaves held, {reached} reached by a change since the daemon started");
             }
             dmbc::daemon_eprintln!("native accumulated: {}", dm_profile::take_accumulated());
             dmbc::daemon_eprintln!("native {}", dmbc::body_digest_report());
