@@ -481,9 +481,17 @@ mkdir -p data/focused-runs
 rm -f "$CAP_MARKER"
 # The guard outlives this shell by a poll or two on purpose: if this shell dies or is killed it kills the run's worlds and reaps their slots.
 start_run_guard() {
-	local root
+	local root caller=()
 	root="$$"
 	[ -r "/proc/$$/winpid" ] && root="$(cat "/proc/$$/winpid")"
+	# the shell that started this run: when it is gone the guard stops the run (an abandoned run would start compiles and worlds with no
+	# console, and Git's bash opens a visible window: tools/lib/lockfile.sh "the caller watch"). PPID 1 is a native parent (a --detach
+	# run, started by tools/lib/detach_process.sh): no caller.
+	if [ "${PPID:-1}" -gt 1 ] 2>/dev/null; then
+		local cw="$PPID"
+		[ -r "/proc/$PPID/winpid" ] && cw="$(cat "/proc/$PPID/winpid")"
+		caller=(--caller "$cw")
+	fi
 	command -v node >/dev/null 2>&1 || { echo "focused_test: node not found; the wall-clock cap and orphan guard are off" >&2; return 0; }
 	local cap_sec=$(( CAP_MIN * 60 ))
 	# FOCUSED_MAX_SEC is for tools/ci/test_focused_caps.sh: it can only lower the cap, never raise it.
@@ -496,7 +504,7 @@ start_run_guard() {
 	local boot_cap_s=$(( ${FOCUSED_BOOT_CAP_MIN:-15} * 60 ))
 	case "${FOCUSED_MAX_SEC:-}" in '' | *[!0-9]* | 0) ;; *) boot_cap_s="$cap_sec" ;; esac
 	: >"$GUARD_LOG"
-	detach_process "$GUARD_LOG" node tools/run_guard.js --root "$root" --cap-s "$cap_sec" --queue-max-s "${FOCUSED_QUEUE_MAX_SEC:-5400}" --registry "$WORLD_REGISTRY" --marker "$CAP_MARKER" --poll-ms "${FOCUSED_GUARD_POLL_MS:-3000}" --boot-dir "${FOCUSED_BOOT_DIR:-data/logs}" --boot-cap-s "$boot_cap_s" --on-kill "bash tools/machine_slots.sh reap"
+	detach_process "$GUARD_LOG" node tools/run_guard.js --root "$root" --cap-s "$cap_sec" --queue-max-s "${FOCUSED_QUEUE_MAX_SEC:-5400}" --registry "$WORLD_REGISTRY" --marker "$CAP_MARKER" --poll-ms "${FOCUSED_GUARD_POLL_MS:-3000}" --boot-dir "${FOCUSED_BOOT_DIR:-data/logs}" --boot-cap-s "$boot_cap_s" --on-kill "bash tools/machine_slots.sh reap" ${caller[@]+"${caller[@]}"}
 	echo "focused_test: hard cap $CAP_MIN min for the tests, counted from the boot gate (FOCUSED_MAX_MIN); compile + boot may take $(( boot_cap_s / 60 )) min (FOCUSED_BOOT_CAP_MIN); worlds die with this shell (guard log $GUARD_LOG)"
 }
 start_run_guard

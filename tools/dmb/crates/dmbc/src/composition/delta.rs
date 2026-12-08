@@ -559,6 +559,8 @@ pub(super) fn compose(
             state.stage = Some(stage.output_identity().ok_or_else(|| unsupported("non-text output is not comparable"))?);
         }
     }
+    // The encode is its own stage of the request timeline (wall and CPU, `stages.py` column `encode`).
+    dm_profile::request_mark("compilation.encode_begin");
     let timer = dm_profile::detail_timer("compose.delta.encode");
     let mut inputs = generation::CertifiedGenerationInputs::after_validation(dmb)
         .with_string_seed(Some(seed))
@@ -572,6 +574,7 @@ pub(super) fn compose(
     }
     let encoded = generation.encode(inputs, executor)?;
     drop(timer);
+    dm_profile::request_mark("compilation.encoded");
     if let Some(full) = verified_model {
         // The image too: the delta's bytes against the full model's canonical encoding.
         let _timer = dm_profile::detail_timer("compose.delta.verify");
