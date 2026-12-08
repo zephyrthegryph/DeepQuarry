@@ -184,7 +184,7 @@ pub fn lower_frontend_completed_input_on_execution<
     let kept_timer = dm_profile::detail_timer("lowering.kept_units");
     let basis = match (carry.as_ref(), local_inputs.as_ref(), memo) {
         (Some(carry), Some(roster), Some(memo)) if execution.keeps_units => Some(
-            symbolic_input::UnitsBasis::of(carry.generation(), memo.facts_policy, roster, frontend),
+            symbolic_input::UnitsBasis::of(carry.epoch(), memo.facts_policy, roster, frontend),
         ),
         _ => None,
     };

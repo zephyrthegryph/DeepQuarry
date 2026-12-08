@@ -81,7 +81,7 @@ impl<'host, Q: Clone, A: Eq, D, H: ObservationHost<Q, A, D>>
         A: Send + Sync + 'static,
         D: Send + Sync + 'static,
     {
-        static PROVEN: dm_profile::Accumulator = dm_profile::Accumulator::new("admission.proven");
+        static PROVEN: dm_profile::Accumulator = dm_profile::Accumulator::new("admission.clean");
         static ITERATE: dm_profile::Accumulator = dm_profile::Accumulator::new("admission.iterate");
         static DELIVER: dm_profile::Accumulator = dm_profile::Accumulator::new("admission.deliver");
         // An observing host must see every answer it is asked for unless it accepts admitted leaves.
@@ -93,8 +93,8 @@ impl<'host, Q: Clone, A: Eq, D, H: ObservationHost<Q, A, D>>
             }
             if let ReceiptStorageView::Flat(leaf) = view {
                 let address = Arc::as_ptr(leaf) as *const () as usize;
-                // A leaf this oracle proved at its current answer generation holds without being asked again.
-                if let Some(oracle) = oracle.filter(|oracle| oracle.leaf_proven(address)) {
+                // A clean leaf (in the oracle's reader index, reached by no change since) holds without being asked again.
+                if let Some(oracle) = oracle.filter(|oracle| oracle.leaf_clean(address)) {
                     let _proven = PROVEN.time();
                     if oracle.verify_leaf_proofs()
                         && leaf.iter().any(|read| oracle.unchanged(&read.query, &read.answer) != Some(true))
@@ -126,7 +126,11 @@ impl<'host, Q: Clone, A: Eq, D, H: ObservationHost<Q, A, D>>
                             })
                             .map(|read| read.query.clone());
                         if changed.is_none() && by_oracle {
-                            oracle.note_leaf_proven(address, Box::new(Arc::clone(leaf)));
+                            oracle.note_leaf_reads(
+                                address,
+                                Box::new(Arc::clone(leaf)),
+                                &mut leaf.iter().map(|read| &read.query),
+                            );
                         }
                         changed
                     }
