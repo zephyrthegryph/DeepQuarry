@@ -101,8 +101,9 @@ impl QueryDb {
         let computed_before = self.db.stats(PROGRAM).computed;
         let revision_before = self.db.revision();
         let mut changed_paths = Vec::new();
-        // A new request: every answer is proven again (or carried) before it is used.
-        self.answers.next_request();
+        // A new request: every answer is proven again (or carried) before it is used; the leaves the last one proved are
+        // entered in the reader index.
+        self.next_request();
         // The previous revision's map is updated in place: a source whose prepared owner is the held one is unchanged
         // without a lookup of its hash or a copy of its path, and a removal is looked for only when the walk did not
         // account for every held path. `DMB_INPUTS_VERIFY=1` rehashes every source and compares with the held hashes.
@@ -347,10 +348,14 @@ struct AnswerRequest {
     stamps: Vec<(u128, u128)>,
     /// Digest of the procedure static inventory under each stamp (0: not known), parallel to `stamps`.
     stamp_statics: Vec<u128>,
+    /// Per stamp, the stamp its slots hold under (parallel to `stamps`; itself when none): a rebind from stamp `s` to `t`
+    /// (`QueryDb::carry_rebind`) proves the slots of `s` a change reached and leaves the others as they are, valid under
+    /// `t`. Every entry names a stamp whose own entry is itself (`carry_stamp` redirects), so one step finds it.
+    carried: Vec<u32>,
     /// The digest this request's answers were given under (`QueryDb::set_answer_statics`).
     statics: u128,
-    /// The (declaration identity, world) pair the last [`QueryDb::begin_answers`] bound: a request binding another pair moves
-    /// [`Answers::generation`].
+    /// The (declaration identity, world) pair the last [`QueryDb::begin_answers`] bound: a request binding another pair
+    /// proves the answers asked under the previous one again (`QueryDb::carry_rebind`).
     bound: Option<(u128, u128)>,
 }
 impl Default for AnswerRequest {
@@ -363,6 +368,7 @@ impl Default for AnswerRequest {
             stamp: 0,
             stamps: vec![(0, 0)],
             stamp_statics: vec![0],
+            carried: vec![0],
             statics: 0,
             bound: None,
         }
@@ -384,14 +390,37 @@ impl AnswerRequest {
             None => {
                 self.stamps.push(pair);
                 self.stamp_statics.push(0);
+                self.carried.push(self.stamps.len() as u32 - 1);
                 (self.stamps.len() - 1) as u32
             }
         };
+        // The pair is bound again: its slots hold under it by their own stamp (same declarations, same world), not under
+        // the stamp a later rebind carried them to.
+        self.carried[self.stamp as usize] = self.stamp;
+    }
+    /// The stamp the slots of `stamp` hold under.
+    fn holds_under(&self, stamp: u32) -> u32 {
+        self.carried.get(stamp as usize).copied().unwrap_or(stamp)
+    }
+    /// The slots of `from` that a rebind did not reach hold under `to` (`QueryDb::carry_rebind`).
+    fn carry_stamp(&mut self, from: u32, to: u32) {
+        if from == to {
+            return;
+        }
+        for entry in self.carried.iter_mut() {
+            if *entry == from {
+                *entry = to;
+            }
+        }
+        self.carried[from as usize] = to;
+        self.carried[to as usize] = to;
     }
 }
 struct Answers {
     values: Arc<AnswerValues>,
     shards: Box<[Mutex<std::collections::HashMap<u128, AnswerSlot>>]>,
+    /// Per shard of `shards`, the slots by what a declaration change reaches them through (`Reach`).
+    reach: Box<[Mutex<Reach>]>,
     current: std::sync::RwLock<AnswerRequest>,
     requests: std::sync::atomic::AtomicU64,
     resolved: std::sync::atomic::AtomicUsize,
@@ -416,11 +445,6 @@ struct Answers {
     /// Every resource search the table holds: the world version does not cover the filesystem,
     /// so these are proven again when a request opens (see [`QueryDb::begin_answers`]).
     resource_queries: Mutex<std::collections::HashMap<u128, dm_ir::ResolveQuery>>,
-    /// Moves whenever an answer the table gives may differ from the one it gave before: another (declaration identity,
-    /// world) pair is bound, a held slot is answered with another value (a resource search, or any answer resolved again),
-    /// or the table is dropped. Equal generations at two points therefore mean every answer asked at the first gives the
-    /// same value at the second (`QueryDb::answers_generation`).
-    generation: std::sync::atomic::AtomicU64,
     /// The changes the reader index follows (`AnswerReaders`): ids of held answers whose value changed or that were
     /// dropped as changed, since the index last took them.
     changes: Mutex<Vec<u128>>,
@@ -434,6 +458,7 @@ impl Default for Answers {
         Self {
             values: crate::shared_store::answer_values(),
             shards: (0..ANSWER_SHARDS).map(|_| Mutex::new(Default::default())).collect(),
+            reach: (0..ANSWER_SHARDS).map(|_| Mutex::new(Default::default())).collect(),
             current: Default::default(),
             requests: std::sync::atomic::AtomicU64::new(0),
             resolved: Default::default(),
@@ -447,14 +472,107 @@ impl Default for Answers {
             marked_drops: Default::default(),
             epoch: Default::default(),
             resource_queries: Default::default(),
-            generation: Default::default(),
             changes: Default::default(),
             pending_changes: Default::default(),
             untracked: Default::default(),
         }
     }
 }
+/// The slots of one answer shard by what a declaration change reaches them through (`answer_reachable`), so a rebind
+/// (`QueryDb::carry_rebind`) visits the slots a change may reach, not every slot: an owner-keyed answer under its owner
+/// and its member name, a hierarchy answer under its type, and every value-bearing answer (reached by any change). An id
+/// is entered when its slot is created; an id whose slot was dropped stays until the index is rebuilt (`Answers::reach`).
+#[derive(Default)]
+struct Reach {
+    by_owner: std::collections::HashMap<dm_ir::SymbolId, Vec<u128>>,
+    by_name: std::collections::HashMap<dm_ir::SymbolId, Vec<u128>>,
+    valued: Vec<u128>,
+    /// Ids entered (an id entered under both an owner and a name counts once).
+    entered: usize,
+}
+/// The member name a hierarchy answer is reached through: none (`answer_reachable`).
+fn no_member() -> dm_ir::SymbolId {
+    dm_ir::SymbolId::of("\0dm-query-no-member")
+}
+/// What a declaration change reaches `query` through (`answer_reachable`): its owner and member name, or None for an
+/// answer any change reaches. Resource searches are proven by `begin_answers`, not by a rebind: never entered.
+enum ReachKey {
+    Owner(dm_ir::SymbolId, dm_ir::SymbolId),
+    Valued,
+    Resource,
+}
+fn reach_key(query: &dm_ir::ResolveQuery) -> ReachKey {
+    use dm_ir::ResolveQuery as Q;
+    if matches!(query.domain(), dm_ir::ReadDomain::ResourceSearch) {
+        return ReachKey::Resource;
+    }
+    match *query {
+        Q::HasMemberVar { owner, name }
+        | Q::DeclaredVarType { owner, name }
+        | Q::VarStorage { owner, name }
+        | Q::StaticVar { owner, name }
+        | Q::HasMemberProc { owner, name }
+        | Q::Proc { owner, name, .. }
+        | Q::ProcedureValue { owner, name, .. }
+        | Q::OverrideChain { owner, name, .. }
+        | Q::MethodProcedureValue { owner, name, .. }
+        | Q::DeclarationChain { owner, name, .. } => ReachKey::Owner(owner, name),
+        Q::Type(path) | Q::Parent(path) | Q::Ancestry(path) => ReachKey::Owner(path, no_member()),
+        Q::GlobalProc(name) => ReachKey::Owner(dm_ir::SymbolId::of("/"), name),
+        _ => ReachKey::Valued,
+    }
+}
+impl Reach {
+    fn enter(&mut self, id: u128, query: &dm_ir::ResolveQuery) {
+        match reach_key(query) {
+            ReachKey::Owner(owner, name) => {
+                self.by_owner.entry(owner).or_default().push(id);
+                if name != no_member() {
+                    self.by_name.entry(name).or_default().push(id);
+                }
+            }
+            ReachKey::Valued => self.valued.push(id),
+            ReachKey::Resource => return,
+        }
+        self.entered += 1;
+    }
+    /// The ids `change` may reach (a superset: `answer_reachable` decides each).
+    fn reached(&self, change: &dm_tree::change_set::ChangeSince, tree: &dm_tree::SemanticTree, out: &mut Vec<u128>) {
+        out.extend_from_slice(&self.valued);
+        if !change.set.hierarchy.is_empty() {
+            for (owner, ids) in &self.by_owner {
+                if change.owner_name_dirty(tree, *owner, no_member()) {
+                    out.extend_from_slice(ids);
+                }
+            }
+        }
+        for name in &change.set.names {
+            if let Some(ids) = self.by_name.get(name) {
+                out.extend_from_slice(ids);
+            }
+        }
+    }
+}
 impl Answers {
+    /// A new slot `id` for `query` is held in shard `shard`: enter it in that shard's reach index.
+    fn reach_new(&self, id: u128, query: &dm_ir::ResolveQuery) {
+        self.reach[(id as usize) % ANSWER_SHARDS].lock().unwrap_or_else(|error| error.into_inner()).enter(id, query);
+    }
+    /// Rebuild the reach index from the held slots when it holds twice as many entries as there are slots (ids of
+    /// dropped slots accumulate).
+    fn reach_compact(&self) {
+        for (shard, reach) in self.shards.iter().zip(self.reach.iter()) {
+            let slots = shard.lock().unwrap_or_else(|error| error.into_inner());
+            let mut reach = reach.lock().unwrap_or_else(|error| error.into_inner());
+            if reach.entered > 2 * slots.len().max(1024) {
+                let mut fresh = Reach::default();
+                for (id, slot) in slots.iter() {
+                    fresh.enter(*id, &slot.value.query);
+                }
+                *reach = fresh;
+            }
+        }
+    }
     /// A held answer `id` changed value or was dropped as changed: its readers are reached (`AnswerReaders::sync`).
     fn changed(&self, id: u128) {
         self.changes.lock().unwrap_or_else(|error| error.into_inner()).push(id);
@@ -494,13 +612,15 @@ impl Answers {
         }
     }
     fn clear(&self) {
-        self.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.changed_untracked();
         let request = self.current.read().unwrap_or_else(|error| error.into_inner()).request;
         self.cleared.store(request, std::sync::atomic::Ordering::Relaxed);
         self.drops.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         for shard in self.shards.iter() {
             shard.lock().unwrap_or_else(|error| error.into_inner()).clear();
+        }
+        for reach in self.reach.iter() {
+            *reach.lock().unwrap_or_else(|error| error.into_inner()) = Reach::default();
         }
         self.resource_queries.lock().unwrap_or_else(|error| error.into_inner()).clear();
         {
@@ -510,9 +630,11 @@ impl Answers {
             let open_statics = current.stamp_statics[current.stamp as usize];
             current.stamps = vec![(0, 0)];
             current.stamp_statics = vec![0];
+            current.carried = vec![0];
             if open != (0, 0) {
                 current.stamps.push(open);
                 current.stamp_statics.push(open_statics);
+                current.carried.push(1);
                 current.stamp = 1;
             } else {
                 current.stamp = 0;
@@ -563,7 +685,7 @@ impl AnswerDiff {
 
 /// `DMB_QUERY_VERIFY=1` (and every debug build) re-resolves each shared or carried answer through
 /// the asking stage's resolver.
-/// `DMB_UNITS_VERIFY=1`: a unit proof carried by the answer generation (`QueryDb::proven_unchanged`) is checked leaf by
+/// `DMB_UNITS_VERIFY=1`: a unit proof carried by the reader index (`QueryDb::proven_unchanged`) is checked leaf by
 /// leaf as well, and a refuted carry is counted (`native unit proof verify: N mismatches`).
 fn verify_units() -> bool {
     static VERIFY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -652,7 +774,7 @@ fn answer_reachable(
         | Q::MethodProcedureValue { owner, name, .. }
         | Q::DeclarationChain { owner, name, .. } => change.owner_name_dirty(tree, owner, name),
         Q::Type(path) | Q::Parent(path) | Q::Ancestry(path) => {
-            change.owner_name_dirty(tree, path, dm_ir::SymbolId::of("\0dm-query-no-member"))
+            change.owner_name_dirty(tree, path, no_member())
         }
         // A root procedure is the member `name` of the root type (see the tree's `resolve`).
         Q::GlobalProc(name) => change.owner_name_dirty(tree, dm_ir::SymbolId::of("/"), name),
@@ -734,6 +856,22 @@ impl RequestAnswers<'_> {
                     }
                     return hash;
                 }
+                // A slot a rebind carried to this request's stamp (no change reached it): it holds as it is.
+                if slot.stamp != current.stamp
+                    && current.holds_under(slot.stamp) == current.stamp
+                    && !matches!(query.domain(), dm_ir::ReadDomain::ResourceSearch)
+                {
+                    slot.request = open;
+                    slot.stamp = current.stamp;
+                    let hash = slot.value.hash;
+                    drop(slots);
+                    answers.carried.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    answers.kind_counts[query_kind(query)].1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if verify_answers() {
+                        self.verify(query, hash, "carried by the rebind");
+                    }
+                    return hash;
+                }
                 // The same resolver inputs give the same answer: carry it without resolving.
                 // Resource searches read the filesystem, which the world version does not cover.
                 let same_world = current.world != 0
@@ -795,7 +933,6 @@ impl RequestAnswers<'_> {
         if let Some(prior) = &prior {
             answers.replaced.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if prior.value.hash != value.hash {
-                answers.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 answers.changed(id);
             }
         }
@@ -820,7 +957,10 @@ impl RequestAnswers<'_> {
                 .insert(id, *query);
         }
         let hash = slot.value.hash;
-        shard.lock().unwrap_or_else(|error| error.into_inner()).insert(id, slot);
+        let new = shard.lock().unwrap_or_else(|error| error.into_inner()).insert(id, slot).is_none();
+        if new {
+            answers.reach_new(id, query);
+        }
         hash
     }
     /// Every stage shares one answer per query, so every stage's resolver must give it: a
@@ -846,6 +986,34 @@ impl RequestAnswers<'_> {
     /// Whether the current answer to `query` has the recorded hash.
     pub(crate) fn unchanged_hash(&self, query: &dm_ir::ResolveQuery, recorded: u128) -> bool {
         self.matches(query_id(query), query, recorded)
+    }
+    /// Whether the reader index holds the leaf at `address` clean (`dm_session::AnswerOracle::leaf_clean`). Only under
+    /// a versioned answer world (`QueryDb::answers_versioned`): changes reach the index when the table proves what it
+    /// holds as a request binds its pair (`QueryDb::begin_answers`); before that, or without a world version, nothing has
+    /// proven that an answer no reader asks still stands.
+    pub(crate) fn leaf_clean(&self, address: usize) -> bool {
+        self.db.answers_versioned() && self.db.readers.clean(address, &self.db.answers)
+    }
+    /// Enter a leaf whose every read the table gave again now in the reader index, under the answers `reads` names
+    /// (`dm_session::AnswerOracle::note_leaf_reads`).
+    pub(crate) fn note_leaf<'q>(
+        &self,
+        address: usize,
+        keep: Box<dyn dm_session::KeptLeaf>,
+        reads: impl Iterator<Item = &'q dm_ir::ResolveQuery>,
+    ) {
+        self.db.readers.note(address, keep, reads.map(query_id), None, &self.db.answers);
+    }
+    /// A leaf the index held clean failed its proof in a verify run (`DMB_QUERY_VERIFY=1`).
+    pub(crate) fn clean_leaf_differs(&self, address: usize) {
+        let differed = self.db.readers.differed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if differed < 4 {
+            crate::daemon_eprintln!("native answer verify: a clean leaf differs (leaf {address:#x})");
+        }
+    }
+    /// Whether clean leaves are proven anyway and compared (`DMB_QUERY_VERIFY=1`).
+    pub(crate) fn verifies(&self) -> bool {
+        verify_answers()
     }
     /// Whether the current answer has the hash a stored unit recorded. A different value marks
     /// the slot changed in this request: the slot is created by the first stage to ask, so the
@@ -873,7 +1041,7 @@ impl dm_session::AnswerOracle<dm_ir::ResolveQuery, dm_ir::ResolvedMeaning> for R
         Some(self.unchanged_hash(query, answer_hash(recorded)))
     }
     fn leaf_clean(&self, address: usize) -> bool {
-        self.db.readers.clean(address, &self.db.answers)
+        RequestAnswers::leaf_clean(self, address)
     }
     fn note_leaf_reads(
         &self,
@@ -881,16 +1049,13 @@ impl dm_session::AnswerOracle<dm_ir::ResolveQuery, dm_ir::ResolvedMeaning> for R
         keep: Box<dyn dm_session::KeptLeaf>,
         reads: &mut dyn Iterator<Item = &dm_ir::ResolveQuery>,
     ) {
-        self.db.readers.note(address, keep, reads.map(query_id), None, &self.db.answers);
+        self.note_leaf(address, keep, reads);
     }
     fn verify_leaf_proofs(&self) -> bool {
-        verify_answers()
+        self.verifies()
     }
     fn proven_leaf_differs(&self, address: usize) {
-        let differed = self.db.readers.differed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if differed < 4 {
-            crate::daemon_eprintln!("native answer verify: a clean leaf differs (leaf {address:#x})");
-        }
+        self.clean_leaf_differs(address);
     }
 }
 
@@ -902,13 +1067,19 @@ impl dm_session::AnswerOracle<dm_ir::ResolveQuery, dm_ir::ResolvedMeaning> for R
 /// reached, not every reader. A change no id names (`Answers::changed_untracked`) empties the index and moves its epoch.
 /// Each leaf entry holds its leaf, so its address is not reused while the entry lives; entries nothing else holds are
 /// dropped as the index grows.
+/// A proven leaf is first queued on its thread's own list and entered in batches (`flush`): many threads prove leaves at
+/// once, and entering each read under a shared lock as it is proven made them wait on each other. Every taking of changes
+/// (`sync`) enters the queued leaves first, so a change reaches every leaf proven before it; a queued leaf is not yet
+/// clean, so until it is entered it is only proven again.
 struct AnswerReaders {
     leaves: Vec<Mutex<std::collections::HashMap<usize, ReaderLeaf>>>,
     /// Answer id -> the addresses of the leaves that read it (an address may be stale: marking it is then a no-op).
     readers: Vec<Mutex<std::collections::HashMap<u128, Vec<usize>>>>,
+    /// Proven leaves not yet entered, one list per thread slot (`queue_slot`).
+    queued: Vec<Mutex<Vec<NotedLeaf>>>,
     /// The `Answers::untracked` count the index follows: the epoch of everything it holds.
     synced: std::sync::atomic::AtomicU64,
-    /// Serializes `sync` and `prune`.
+    /// Serializes `sync`, `flush` and `prune`.
     serial: Mutex<()>,
     /// Units a change reached, with the change sequence that reached them last (`QueryDb::units_dirty_since`).
     dirty_units: Mutex<std::collections::HashMap<u128, u64>>,
@@ -928,12 +1099,31 @@ struct ReaderLeaf {
     /// The lowered units whose record holds this leaf (`QueryDb::note_unit_reads`).
     units: Vec<u128>,
 }
+/// A leaf proven against the table, queued to be entered (`AnswerReaders::note`).
+struct NotedLeaf {
+    address: usize,
+    keep: Box<dyn dm_session::KeptLeaf>,
+    reads: Box<[u128]>,
+    unit: Option<u128>,
+}
 const READER_SHARDS: usize = 64;
+/// A thread's queue is entered when it holds this many leaves.
+const QUEUE_BATCH: usize = 4096;
+/// The queue list of the calling thread: threads are numbered as they first note, so up to `READER_SHARDS` threads never
+/// share a list.
+fn queue_slot() -> usize {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    thread_local! {
+        static SLOT: usize = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % READER_SHARDS;
+    }
+    SLOT.with(|slot| *slot)
+}
 impl Default for AnswerReaders {
     fn default() -> Self {
         Self {
             leaves: (0..READER_SHARDS).map(|_| Mutex::new(Default::default())).collect(),
             readers: (0..READER_SHARDS).map(|_| Mutex::new(Default::default())).collect(),
+            queued: (0..READER_SHARDS).map(|_| Mutex::new(Vec::new())).collect(),
             synced: Default::default(),
             serial: Mutex::new(()),
             dirty_units: Default::default(),
@@ -952,12 +1142,16 @@ impl AnswerReaders {
     fn reader_shard(&self, id: u128) -> std::sync::MutexGuard<'_, std::collections::HashMap<u128, Vec<usize>>> {
         self.readers[(id as usize) % READER_SHARDS].lock().unwrap_or_else(|error| error.into_inner())
     }
-    /// Take the answer changes since the last call: each one's readers become dirty; an untracked change empties the index.
+    /// Take the answer changes since the last call: the queued leaves are entered first, then each change's readers
+    /// become dirty; an untracked change empties the index (queued leaves included).
     fn sync(&self, answers: &Answers) {
         use std::sync::atomic::Ordering;
         let _serial = self.serial.lock().unwrap_or_else(|error| error.into_inner());
         let untracked = answers.untracked.load(Ordering::SeqCst);
         if self.synced.load(Ordering::SeqCst) != untracked {
+            for shard in &self.queued {
+                shard.lock().unwrap_or_else(|error| error.into_inner()).clear();
+            }
             for shard in &self.leaves {
                 shard.lock().unwrap_or_else(|error| error.into_inner()).clear();
             }
@@ -975,6 +1169,7 @@ impl AnswerReaders {
         if !answers.pending_changes.swap(false, Ordering::SeqCst) {
             return;
         }
+        self.enter_queued();
         let changed = std::mem::take(&mut *answers.changes.lock().unwrap_or_else(|error| error.into_inner()));
         let sequence = self.sequence.fetch_add(1, Ordering::SeqCst) + 1;
         let (mut reached, mut units) = (0usize, Vec::new());
@@ -1014,7 +1209,8 @@ impl AnswerReaders {
         }
         self.leaf_shard(address).get(&address).is_some_and(|entry| !entry.dirty)
     }
-    /// Enter a leaf proven against the table now (clean), with the unit whose record holds it, if any.
+    /// Queue a leaf proven against the table now, with the unit whose record holds it, if any; it is entered clean by the
+    /// next `flush` or `sync`, or when its thread's queue is full.
     fn note(
         &self,
         address: usize,
@@ -1023,53 +1219,97 @@ impl AnswerReaders {
         unit: Option<u128>,
         answers: &Answers,
     ) {
-        use std::sync::atomic::Ordering;
         if self.needs_sync(answers) {
             self.sync(answers);
         }
-        let enter = {
-            let mut shard = self.leaf_shard(address);
-            match shard.get_mut(&address) {
-                // Held and clean: its reads are entered; a unit joins it.
-                Some(entry) if !entry.dirty => {
-                    if let Some(unit) = unit.filter(|unit| !entry.units.contains(unit)) {
-                        entry.units.push(unit);
-                    }
-                    false
-                }
-                // A dirty leaf proven again enters its reads again (the change that reached it took that answer's
-                // entries; the duplicates the others gain are dropped by `prune`).
-                Some(entry) => {
-                    entry.dirty = false;
-                    if let Some(unit) = unit.filter(|unit| !entry.units.contains(unit)) {
-                        entry.units.push(unit);
-                    }
-                    true
-                }
-                None => {
-                    shard.insert(address, ReaderLeaf { keep, dirty: false, units: unit.into_iter().collect() });
-                    if self.held.fetch_add(1, Ordering::Relaxed) + 1 > 2 * self.kept.load(Ordering::Relaxed) {
-                        drop(shard);
-                        for id in reads {
-                            self.reader_shard(id).entry(id).or_default().push(address);
-                        }
-                        self.prune();
-                        return;
-                    }
-                    true
-                }
-            }
+        let slot = queue_slot();
+        let full = {
+            let mut queue = self.queued[slot].lock().unwrap_or_else(|error| error.into_inner());
+            queue.push(NotedLeaf { address, keep, reads: reads.collect(), unit });
+            queue.len() >= QUEUE_BATCH
         };
-        if enter {
-            for id in reads {
-                self.reader_shard(id).entry(id).or_default().push(address);
-            }
+        if full {
+            let _serial = self.serial.lock().unwrap_or_else(|error| error.into_inner());
+            let batch = std::mem::take(&mut *self.queued[slot].lock().unwrap_or_else(|error| error.into_inner()));
+            self.enter(batch);
         }
     }
-    /// Drop the leaves only the index holds, and reader entries naming no held leaf.
-    fn prune(&self) {
-        use std::sync::atomic::Ordering;
+    /// Enter every queued leaf (a request's end: the next request finds them clean).
+    fn flush(&self) {
         let _serial = self.serial.lock().unwrap_or_else(|error| error.into_inner());
+        self.enter_queued();
+    }
+    /// Enter every queued leaf; the caller holds `serial`.
+    fn enter_queued(&self) {
+        let mut batch = Vec::new();
+        for queue in &self.queued {
+            batch.append(&mut queue.lock().unwrap_or_else(|error| error.into_inner()));
+        }
+        if !batch.is_empty() {
+            self.enter(batch);
+        }
+    }
+    /// Enter proven leaves clean, each shard locked once per batch; the caller holds `serial`.
+    fn enter(&self, batch: Vec<NotedLeaf>) {
+        use std::sync::atomic::Ordering;
+        let mut by_leaf: Vec<Vec<NotedLeaf>> = (0..READER_SHARDS).map(|_| Vec::new()).collect();
+        for noted in batch {
+            by_leaf[(noted.address >> 4) % READER_SHARDS].push(noted);
+        }
+        let mut by_reader: Vec<Vec<(u128, usize)>> = (0..READER_SHARDS).map(|_| Vec::new()).collect();
+        let mut added = 0usize;
+        for (shard, noted) in self.leaves.iter().zip(by_leaf) {
+            if noted.is_empty() {
+                continue;
+            }
+            let mut shard = shard.lock().unwrap_or_else(|error| error.into_inner());
+            for NotedLeaf { address, keep, reads, unit } in noted {
+                let enter = match shard.get_mut(&address) {
+                    // Held and clean: its reads are entered; a unit joins it.
+                    Some(entry) if !entry.dirty => {
+                        if let Some(unit) = unit.filter(|unit| !entry.units.contains(unit)) {
+                            entry.units.push(unit);
+                        }
+                        false
+                    }
+                    // A dirty leaf proven again enters its reads again (the change that reached it took that answer's
+                    // entries; the duplicates the others gain are dropped by `prune_held`).
+                    Some(entry) => {
+                        entry.dirty = false;
+                        if let Some(unit) = unit.filter(|unit| !entry.units.contains(unit)) {
+                            entry.units.push(unit);
+                        }
+                        true
+                    }
+                    None => {
+                        shard.insert(address, ReaderLeaf { keep, dirty: false, units: unit.into_iter().collect() });
+                        added += 1;
+                        true
+                    }
+                };
+                if enter {
+                    for &id in reads.iter() {
+                        by_reader[(id as usize) % READER_SHARDS].push((id, address));
+                    }
+                }
+            }
+        }
+        for (shard, entries) in self.readers.iter().zip(by_reader) {
+            if entries.is_empty() {
+                continue;
+            }
+            let mut shard = shard.lock().unwrap_or_else(|error| error.into_inner());
+            for (id, address) in entries {
+                shard.entry(id).or_default().push(address);
+            }
+        }
+        if self.held.fetch_add(added, Ordering::Relaxed) + added > 2 * self.kept.load(Ordering::Relaxed) {
+            self.prune_held();
+        }
+    }
+    /// Drop the leaves only the index holds, and reader entries naming no held leaf; the caller holds `serial`.
+    fn prune_held(&self) {
+        use std::sync::atomic::Ordering;
         let mut held = 0usize;
         let mut live = std::collections::HashSet::new();
         for shard in &self.leaves {
@@ -1094,7 +1334,7 @@ impl AnswerReaders {
     /// Where the index stands now.
     fn mark(&self) -> ReaderMark {
         use std::sync::atomic::Ordering;
-        ReaderMark { epoch: self.synced.load(Ordering::SeqCst), sequence: self.sequence.load(Ordering::SeqCst) }
+        ReaderMark { db: 0, epoch: self.synced.load(Ordering::SeqCst), sequence: self.sequence.load(Ordering::SeqCst) }
     }
     /// The units a change reached after `mark`; None when the index was emptied since (nothing it held then stands).
     /// Entries `mark` already saw are dropped: a reader asks with the mark of the last result it kept.
@@ -1119,6 +1359,8 @@ impl AnswerReaders {
 /// (`QueryDb::reader_mark`, `QueryDb::units_dirty_since`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ReaderMark {
+    /// The database (`QueryDb::id`): a mark names a point of one database's index.
+    db: u64,
     epoch: u64,
     sequence: u64,
 }
@@ -1161,10 +1403,6 @@ impl LeafReads {
 struct UnitReads {
     _owner: Arc<dyn std::any::Any + Send + Sync>,
     leaves: Vec<Arc<LeafReads>>,
-    /// The answer generation (`QueryDb::generation_key`) under which every leaf last held (0: none). While the database's
-    /// generation stays there, every answer the leaves read gives the value it gave then, so the unit still holds without
-    /// visiting its leaves (`QueryDb::proven_unchanged`).
-    held: std::sync::atomic::AtomicU64,
 }
 /// Derived read lists by leaf address (the held leaf keeps the address from being reused while an entry is alive; entries
 /// die with their last unit). Daemon-wide when the daemon runs.
@@ -1297,12 +1535,13 @@ impl QueryDb {
 }
 impl QueryDb {
     /// A rebind from the pair stamped `from_stamp` (declaration identity `from_identity`) to this request's pair `stamp`:
-    /// whether every answer asked under the previous pair gives its value again, so the answer generation stands. An
-    /// owner-keyed answer the classified change does not reach (`answer_reachable`) is carried as it is; every other one
-    /// (value-bearing answers: constants, defaults, global variables, procedure statics; and reached owner-keyed ones) is
-    /// resolved again now and compared. Each proven slot takes the new stamp, so the stages carry it without resolving; a
-    /// differing one keeps its old stamp, so the stage that asks it resolves it through its own resolver. False (the generation must move) when the tree holds no classified change from
-    /// the previous declarations, or any answer differs. Resource searches are proven by `begin_answers` itself.
+    /// every answer asked under the previous pair is proven to give its value again, or reported changed. An owner-keyed
+    /// answer the classified change does not reach (`answer_reachable`) is carried as it is; every other one (value-bearing
+    /// answers: constants, defaults, global variables, procedure statics; and reached owner-keyed ones) is resolved again
+    /// now and compared. Each proven slot takes the new stamp, so the stages carry it without resolving; a differing one is
+    /// dropped and reported to the reader index (`Answers::changed`), so the stage that asks it resolves it through its own
+    /// resolver. When the tree holds no classified change from the previous declarations, no answer can be named: the
+    /// change is untracked (`Answers::changed_untracked`). Resource searches are proven by `begin_answers` itself.
     fn carry_rebind(
         &self,
         tree: &dm_tree::SemanticTree,
@@ -1310,7 +1549,7 @@ impl QueryDb {
         from_stamp: u32,
         stamp: u32,
         resolve: &(dyn Fn(&dm_ir::ResolveQuery) -> dm_ir::ResolvedMeaning + Sync),
-    ) -> bool {
+    ) {
         use rayon::prelude::*;
         static UNCHANGED: std::sync::LazyLock<dm_tree::change_set::ChangeSince> =
             std::sync::LazyLock::new(|| dm_tree::change_set::ChangeSince { from_identity: 0, set: Default::default() });
@@ -1322,28 +1561,41 @@ impl QueryDb {
             tree.change_since().filter(|change| change.from_identity == from_identity).map(|change| &**change)
         };
         let Some(change) = change else {
-            crate::daemon_eprintln!("native answer rebind: no classified change from the bound declarations, generation moves");
+            crate::daemon_eprintln!("native answer rebind: no classified change from the bound declarations, every reader proves again");
             self.answers.changed_untracked();
-            return false;
+            return;
         };
-        let (mut carried, mut other) = (0usize, 0usize);
-        let mut asked: Vec<(u128, dm_ir::ResolveQuery)> = Vec::new();
-        for shard in self.answers.shards.iter() {
-            let mut slots = shard.lock().unwrap_or_else(|error| error.into_inner());
-            for (id, slot) in slots.iter_mut() {
-                let query = &slot.value.query;
-                if slot.stamp != from_stamp || matches!(query.domain(), dm_ir::ReadDomain::ResourceSearch) {
-                    other += 1;
-                    continue;
-                }
-                if answer_reachable(change, tree, query) {
-                    asked.push((*id, *query));
-                } else {
-                    slot.stamp = stamp;
-                    carried += 1;
-                }
-            }
-        }
+        // Only the slots the change may reach are visited (`Reach`): each one held under the previous pair that the change
+        // reaches (`answer_reachable`) is resolved again; every other slot of that pair holds as it is under this request's
+        // pair (`AnswerRequest::carry_stamp`, below), without being visited.
+        self.answers.reach_compact();
+        let holds_under: Vec<u32> =
+            self.answers.current.read().unwrap_or_else(|error| error.into_inner()).carried.clone();
+        let under_previous = |slot: &AnswerSlot| holds_under.get(slot.stamp as usize).copied().unwrap_or(slot.stamp) == from_stamp;
+        let per_shard: Vec<(usize, Vec<(u128, dm_ir::ResolveQuery)>)> = (0..ANSWER_SHARDS)
+            .into_par_iter()
+            .map(|index| {
+                let mut candidates = Vec::new();
+                self.answers.reach[index].lock().unwrap_or_else(|error| error.into_inner()).reached(change, tree, &mut candidates);
+                candidates.sort_unstable();
+                candidates.dedup();
+                let slots = self.answers.shards[index].lock().unwrap_or_else(|error| error.into_inner());
+                let asked = candidates
+                    .iter()
+                    .filter_map(|id| {
+                        let slot = slots.get(id)?;
+                        let query = &slot.value.query;
+                        (under_previous(slot)
+                            && !matches!(query.domain(), dm_ir::ReadDomain::ResourceSearch)
+                            && answer_reachable(change, tree, query))
+                        .then_some((*id, *query))
+                    })
+                    .collect();
+                (candidates.len(), asked)
+            })
+            .collect();
+        let visited: usize = per_shard.iter().map(|(visited, _)| visited).sum();
+        let asked: Vec<(u128, dm_ir::ResolveQuery)> = per_shard.into_iter().flat_map(|(_, asked)| asked).collect();
         let resolve_started = std::time::Instant::now();
         let answered: Vec<(u128, dm_ir::ResolveQuery, u128)> = asked
             .par_iter()
@@ -1363,9 +1615,9 @@ impl QueryDb {
                 slots.get_mut(&id).expect("held above").stamp = stamp;
                 equal += 1;
             } else {
-                // Dropped: the generation moves with this rebind, and the stage that asks it next resolves it through
-                // its own resolver with no prior to differ from (a held prior would move the generation a second time,
-                // after this request's carry read it, and the next request would carry nothing).
+                // Dropped and reported: its readers are reached, and the stage that asks it next resolves it through its
+                // own resolver with no prior to differ from (a held prior would report it a second time, after this
+                // request's carry read it).
                 slots.remove(&id);
                 self.answers.changed(id);
                 if differed < 4 {
@@ -1374,13 +1626,13 @@ impl QueryDb {
                 differed += 1;
             }
         }
+        self.answers.current.write().unwrap_or_else(|error| error.into_inner()).carry_stamp(from_stamp, stamp);
         crate::daemon_eprintln!(
-            "native answer rebind: carried {carried} unreached, resolved {} ({equal} equal, {differed} differ, {resolve_seconds:.3}s), {other} not asked under the bound pair; generation {}; {:.3}s",
+            "native answer rebind: visited {visited} of {} held, resolved {} ({equal} equal, {differed} differ, {resolve_seconds:.3}s); the rest carried unvisited; {:.3}s",
+            self.answers.len(),
             equal + differed,
-            if differed == 0 { "stands" } else { "moves" },
             started.elapsed().as_secs_f64()
         );
-        differed == 0
     }
 }
 impl QueryDb {
@@ -1406,11 +1658,11 @@ impl QueryDb {
             let previous_stamp = previous.and_then(|pair| current.stamps.iter().rposition(|held| *held == pair));
             current.bind(Some(Arc::clone(tree)), world);
             let pair = (current.identity(), world);
-            // Another (declaration identity, world) pair: the generation stands when every answer asked under the
-            // previous pair is proven to give its value again (`carry_rebind`), else it moves.
+            // Another (declaration identity, world) pair: every answer asked under the previous pair is proven to give its
+            // value again or reported changed (`carry_rebind`); without a previous pair to prove from, the change is
+            // untracked.
             let mut rebind = None;
             if world == 0 {
-                self.answers.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 self.answers.changed_untracked();
             } else if current.bound != Some(pair) {
                 match (previous, previous_stamp) {
@@ -1418,7 +1670,6 @@ impl QueryDb {
                         rebind = Some((previous.0, from as u32))
                     }
                     _ => {
-                        self.answers.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                         self.answers.changed_untracked();
                     }
                 }
@@ -1430,9 +1681,7 @@ impl QueryDb {
             (current.request, current.stamp, rebind)
         };
         if let Some((from_identity, from_stamp)) = rebind {
-            if !self.carry_rebind(tree, from_identity, from_stamp, stamp, resolve) {
-                self.answers.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            }
+            self.carry_rebind(tree, from_identity, from_stamp, stamp, resolve);
         }
         let queries: Vec<(u128, dm_ir::ResolveQuery)> = self
             .answers
@@ -1449,7 +1698,6 @@ impl QueryDb {
             let mut slots = shard.lock().unwrap_or_else(|error| error.into_inner());
             let prior = slots.get(&id).cloned();
             if prior.as_ref().is_some_and(|prior| prior.value.hash != value.hash) {
-                self.answers.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 self.answers.changed(id);
             }
             slots.insert(
@@ -1463,8 +1711,8 @@ impl QueryDb {
     }
     /// Reads a stage made outside the table this request (a freshly lowered unit's receipt): each enters the table under
     /// this request's pair with its recorded answer, so a later rebind (`carry_rebind`) proves it like any answer asked
-    /// through the table, and a result kept by the generation never rests on a read the table did not see. A held slot of
-    /// this pair that gave another value (two resolvers disagreeing) moves the generation. Returns (entered, restamped).
+    /// through the table, and a result kept by the reader index never rests on a read the table did not see. A held slot
+    /// that gave another value is reported changed (`Answers::changed`). Returns (entered, restamped).
     pub(crate) fn note_reads(
         &self,
         receipt: &dm_session::Receipt<dm_ir::ResolveQuery, dm_ir::ResolvedMeaning, dm_ir::ReadDomain>,
@@ -1501,6 +1749,8 @@ impl QueryDb {
                         }
                         if prior.is_some() {
                             differed += usize::from(prior.as_ref().is_some_and(|slot| slot.stamp != stamp));
+                        } else {
+                            self.answers.reach_new(*id, &read.query);
                         }
                         slots.insert(
                             *id,
@@ -1522,9 +1772,6 @@ impl QueryDb {
                 }
             }
         }
-        if differed > 0 {
-            self.answers.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        }
         (entered, restamped)
     }
     /// The version of every answer the table holds now: the tree, the answer world and each
@@ -1537,18 +1784,32 @@ impl QueryDb {
         let current = self.answers.current.read().unwrap_or_else(|error| error.into_inner());
         current.tree.as_deref().is_some_and(|bound| std::ptr::eq(bound, tree))
     }
-    /// The answer generation (see `Answers::generation`), None while no versioned world is bound. A result computed from
-    /// answers at generation `g` stands, as far as answers go, at any later point whose generation is still `g`.
-    /// Where the answer reader index stands now (after taking the changes made so far).
+    /// Where the answer reader index stands now (after taking the changes made so far). Equal marks at two points mean no
+    /// answer the table held changed in between: a result computed from answers at the first stands, as far as answers go,
+    /// at the second.
     pub(crate) fn reader_mark(&self) -> ReaderMark {
         if self.readers.needs_sync(&self.answers) {
             self.readers.sync(&self.answers);
         }
-        self.readers.mark()
+        ReaderMark { db: self.id, ..self.readers.mark() }
+    }
+    /// [`Self::reader_mark`], None while no versioned world is bound (nothing may be kept on such answers).
+    pub(crate) fn versioned_mark(&self) -> Option<ReaderMark> {
+        self.answers_versioned().then(|| self.reader_mark())
+    }
+    /// Whether this request bound a versioned answer world (`begin_answers` with a declaration identity and a world
+    /// version): only then has every change to a held answer been reported to the reader index (`carry_rebind`, the
+    /// resource searches), so a reader no change reached may stand without asking.
+    pub(crate) fn answers_versioned(&self) -> bool {
+        let current = self.answers.current.read().unwrap_or_else(|error| error.into_inner());
+        current.world != 0 && current.identity() != 0
     }
     /// The lowered units (keys of `note_unit_reads`) a change to an answer their records read reached after `mark`; None
     /// when the index was emptied since.
     pub(crate) fn units_dirty_since(&self, mark: ReaderMark) -> Option<std::collections::HashSet<u128>> {
+        if mark.db != self.id || !self.answers_versioned() {
+            return None;
+        }
         if self.readers.needs_sync(&self.answers) {
             self.readers.sync(&self.answers);
         }
@@ -1575,13 +1836,6 @@ impl QueryDb {
     /// (leaves the reader index holds, leaves a change reached since the daemon started).
     pub(crate) fn reader_counts(&self) -> (usize, usize) {
         self.readers.counts()
-    }
-    pub(crate) fn answers_generation(&self) -> Option<(u64, u64)> {
-        let current = self.answers.current.read().unwrap_or_else(|error| error.into_inner());
-        if current.world == 0 || current.identity() == 0 {
-            return None;
-        }
-        Some((self.id, self.answers.generation.load(std::sync::atomic::Ordering::SeqCst)))
     }
     /// Name the part of this request's answer world that excludes the procedure static inventory.
     pub(crate) fn set_answer_core(&self, core: u128) {
@@ -1790,9 +2044,10 @@ impl QueryDb {
     pub(crate) fn answer_mismatches(&self) -> usize {
         self.answers.mismatches.load(std::sync::atomic::Ordering::Relaxed)
     }
-    /// Open a request without source inputs (fixtures): every answer is proven again.
-    #[cfg(test)]
+    /// Open a request (`revise`, or a fixture without source inputs): every answer is proven again, and the leaves the
+    /// last request proved are entered in the reader index.
     pub(crate) fn next_request(&self) {
+        self.readers.flush();
         self.answers.next_request();
     }
     /// This request's answers, resolving through `answer`.
@@ -1829,12 +2084,6 @@ impl QueryDb {
         let request = self.answers.current.read().unwrap_or_else(|error| error.into_inner()).request;
         (self.id << TOKEN_REVISION_BITS | (request & ((1 << TOKEN_REVISION_BITS) - 1))).max(1)
     }
-    /// A nonzero key of this database and its answer generation (`Answers::generation`), 0 while no versioned world is
-    /// bound. Equal keys at two points mean every answer asked at the first gives the same value at the second.
-    pub(crate) fn generation_key(&self) -> u64 {
-        self.answers_generation()
-            .map_or(0, |(id, generation)| xxhash_rust::xxh3::xxh3_64(&[id.to_le_bytes(), generation.to_le_bytes()].concat()).max(1))
-    }
     /// The stored units whose every recorded answer equals the current one.
     pub(crate) fn proven_unchanged<T: Send + Sync + 'static>(
         &self,
@@ -1855,7 +2104,7 @@ impl QueryDb {
                     let unit = cache.remove(&address).unwrap_or_else(|| {
                         let leaves = artifact.reads.leaves().map(|leaf| self.unit_proofs.leaves.proof(leaf)).collect();
                         let owner: Arc<dyn std::any::Any + Send + Sync> = artifact.value.clone();
-                        Arc::new(UnitReads { _owner: owner, leaves, held: Default::default() })
+                        Arc::new(UnitReads { _owner: owner, leaves })
                     });
                     live.insert(address, Arc::clone(&unit));
                     unit
@@ -1869,10 +2118,11 @@ impl QueryDb {
         let threads = workers.clamp(1, 16);
         let chunk = units.len().div_ceil(threads).max(1);
         let stamp = self.proof_stamp();
-        // A unit that held under this answer generation holds again without visiting its leaves; the generation is read
-        // before the check, so a change any read makes during it leaves the next request a different key.
-        let generation = self.generation_key();
+        // A leaf the reader index holds clean (no change reached it since it was proven) holds again without its reads
+        // being asked; any other is proven read by read and, when it holds, entered clean. A unit whose every leaf is
+        // clean is carried.
         let verify = verify_units();
+        let versioned = self.answers_versioned();
         let carried = std::sync::atomic::AtomicUsize::new(0);
         let mismatched = std::sync::atomic::AtomicUsize::new(0);
         let verdicts: Vec<bool> = std::thread::scope(|scope| {
@@ -1884,15 +2134,31 @@ impl QueryDb {
                         part.iter()
                             .map(|unit| {
                                 use std::sync::atomic::Ordering::Relaxed;
-                                if generation != 0 && unit.held.load(Relaxed) == generation {
+                                let mut all_clean = true;
+                                let holds = unit.leaves.iter().all(|leaf| {
+                                    let address = Arc::as_ptr(&leaf.owner) as *const () as usize;
+                                    if versioned && self.readers.clean(address, &self.answers) {
+                                        return true;
+                                    }
+                                    all_clean = false;
+                                    let holds = leaf.holds(stamp, answers);
+                                    if holds {
+                                        self.readers.note(
+                                            address,
+                                            Box::new(Arc::clone(&leaf.owner)),
+                                            leaf.reads.iter().map(|(id, _)| *id),
+                                            None,
+                                            &self.answers,
+                                        );
+                                    }
+                                    holds
+                                });
+                                if all_clean {
                                     carried.fetch_add(1, Relaxed);
                                     if verify && !unit.leaves.iter().all(|leaf| leaf.holds(stamp, answers)) {
                                         mismatched.fetch_add(1, Relaxed);
                                     }
-                                    return true;
                                 }
-                                let holds = unit.leaves.iter().all(|leaf| leaf.holds(stamp, answers));
-                                unit.held.store(if holds { generation } else { 0 }, Relaxed);
                                 holds
                             })
                             .collect::<Vec<_>>()
@@ -1910,14 +2176,8 @@ impl QueryDb {
         }
         if verify {
             crate::daemon_eprintln!(
-                "native unit proof verify: {mismatched} mismatches ({carried} units carried by answer generation)"
+                "native unit proof verify: {mismatched} mismatches ({carried} units carried by the reader index)"
             );
-            if mismatched > 0 {
-                // A carried verdict that the leaves refute: forget every carried verdict so the next request checks all.
-                for unit in &units {
-                    unit.held.store(0, std::sync::atomic::Ordering::Relaxed);
-                }
-            }
         }
         let proven: Vec<Stored<T>> = stored
             .into_iter()
@@ -1937,10 +2197,10 @@ impl QueryDb {
                 dm_profile::detail_note(format_args!("detail query leaves: {visits} unit leaves, {} distinct", distinct.len()));
             } else {
                 // No leaf was visited: the answer and leaf census would only repeat the last request's.
-                dm_profile::detail_note(format_args!("detail query leaves: every unit carried by answer generation, census skipped"));
+                dm_profile::detail_note(format_args!("detail query leaves: every unit carried by the reader index, census skipped"));
             }
             dm_profile::detail_note(format_args!(
-                "detail query units: stored={} proven={} carried by generation={carried} answers resolved={} carried={} held={} mismatches={} reads={:.3}s check={:.3}s",
+                "detail query units: stored={} proven={} carried by the reader index={carried} answers resolved={} carried={} held={} mismatches={} reads={:.3}s check={:.3}s",
                 units.len(),
                 proven.len(),
                 resolved,
@@ -1969,6 +2229,8 @@ mod tests {
         assert!(!readers.clean(at_a, &answers), "a leaf the index does not hold is proven read by read");
         readers.note(at_a, Box::new(a.clone()), [1u128, 2].into_iter(), None, &answers);
         readers.note(at_b, Box::new(b.clone()), [3u128].into_iter(), Some(7), &answers);
+        assert!(!readers.clean(at_a, &answers), "a queued leaf is not clean before it is entered");
+        readers.flush();
         assert!(readers.clean(at_a, &answers) && readers.clean(at_b, &answers));
         let mark = readers.mark();
         answers.changed(2);
@@ -1976,12 +2238,18 @@ mod tests {
         assert!(readers.clean(at_b, &answers), "no read of this leaf changed");
         assert_eq!(readers.units_dirty_since(mark), Some(Default::default()), "no unit holds the changed leaf");
         readers.note(at_a, Box::new(a.clone()), [1u128, 2].into_iter(), None, &answers);
-        assert!(readers.clean(at_a, &answers), "proven again");
+        answers.changed(9);
+        assert!(readers.clean(at_a, &answers), "proven again: taking a change enters the queued leaves first");
         answers.changed(9);
         assert!(readers.clean(at_a, &answers) && readers.clean(at_b, &answers), "an answer nobody read");
         answers.changed(3);
         assert!(!readers.clean(at_b, &answers));
         assert_eq!(readers.units_dirty_since(mark), Some([7u128].into_iter().collect()), "the unit holding the leaf");
+        let c = std::sync::Arc::new(3u8);
+        let at_c = std::sync::Arc::as_ptr(&c) as usize;
+        readers.note(at_c, Box::new(c.clone()), [5u128].into_iter(), None, &answers);
+        answers.changed(5);
+        assert!(!readers.clean(at_c, &answers), "a change reaches a leaf proven before it and still queued");
         answers.changed_untracked();
         assert!(!readers.clean(at_a, &answers) && !readers.clean(at_b, &answers), "an untracked change empties the index");
         assert_eq!(readers.units_dirty_since(mark), None, "a mark from before an untracked change carries nothing");
@@ -2228,6 +2496,32 @@ mod tests {
         (tree, Box::new(resolve))
     }
 
+    /// The slots a rebind did not reach hold under the stamp it carried them to, through any number of rebinds, and a
+    /// pair bound again holds its own slots by its own stamp (no cycle).
+    #[test]
+    fn rebinds_carry_unreached_slots_forward_by_stamp() {
+        let mut request = AnswerRequest::default();
+        request.bind(None, 1);
+        let a = request.stamp;
+        request.bind(None, 2);
+        let b = request.stamp;
+        request.carry_stamp(a, b);
+        assert_eq!((request.holds_under(a), request.holds_under(b)), (b, b));
+        request.bind(None, 1);
+        assert_eq!(request.stamp, a, "a pair bound again takes its stamp");
+        assert_eq!(request.holds_under(a), a, "and holds its slots by it");
+        request.carry_stamp(b, a);
+        assert_eq!((request.holds_under(a), request.holds_under(b)), (a, a));
+        request.bind(None, 3);
+        let c = request.stamp;
+        request.carry_stamp(a, c);
+        assert_eq!(
+            (request.holds_under(a), request.holds_under(b), request.holds_under(c)),
+            (c, c, c),
+            "a stamp carried to one that is carried on follows it in one step"
+        );
+    }
+
     /// A carried answer (an absence the change set cannot reach, a global procedure) equals a fresh resolve in every
     /// revision of an edit sequence.
     #[test]
@@ -2290,45 +2584,45 @@ mod tests {
     }
 
     #[test]
-    fn the_answer_generation_stands_exactly_while_no_answer_can_differ() {
+    fn the_reader_mark_stands_exactly_while_no_answer_can_differ() {
         let searches = ["icons/a.dmi"];
         let db = QueryDb::default();
         open_with_searches(&db, BASE, 9, true, &asked(), &searches);
-        let first = db.answers_generation().expect("a bound tree and a versioned world");
+        let first = db.versioned_mark().expect("a bound tree and a versioned world");
         // The same declarations and world again, then a body edit: no answer can differ.
         open_with_searches(&db, BASE, 9, true, &asked(), &searches);
-        assert_eq!(db.answers_generation(), Some(first));
+        assert_eq!(db.versioned_mark(), Some(first));
         open_with_searches(&db, &BASE.replace("return 1", "return 2"), 9, true, &asked(), &searches);
-        assert_eq!(db.answers_generation(), Some(first), "a body edit");
+        assert_eq!(db.versioned_mark(), Some(first), "a body edit");
         // A declaration edit that an asked answer reads, a declaration change without a classified change set (each tree
         // here is built fresh), a resource search that answers otherwise and a dropped table each move it; asking again
         // under the same pair keeps the new one. Another answer world (a changed startup input) under which every asked
         // answer gives its value again keeps it (`carry_rebind`).
         let mut seen = vec![first];
-        let mut moved = |label: &str, generation: Option<(u64, u64)>| {
-            let generation = generation.expect("still versioned");
-            assert!(!seen.contains(&generation), "{label} moves the answer generation");
-            seen.push(generation);
-            generation
+        let mut moved = |label: &str, mark: Option<ReaderMark>| {
+            let mark = mark.expect("still versioned");
+            assert!(!seen.contains(&mark), "{label} moves the reader mark");
+            seen.push(mark);
+            mark
         };
         open_with_searches(&db, &BASE.replace("= 25", "= 26"), 9, true, &asked(), &searches);
-        let declaration = moved("a declaration edit", db.answers_generation());
+        let declaration = moved("a declaration edit", db.versioned_mark());
         open_with_searches(&db, &BASE.replace("= 25", "= 26"), 9, true, &asked(), &searches);
-        assert_eq!(db.answers_generation(), Some(declaration), "the same declarations again");
+        assert_eq!(db.versioned_mark(), Some(declaration), "the same declarations again");
         let layout = format!("{BASE}/datum/a\n\tvar/added = 1\n");
         open_with_searches(&db, &layout, 9, true, &asked(), &searches);
-        let added = moved("an added var with no classified change", db.answers_generation());
+        let added = moved("an added var with no classified change", db.versioned_mark());
         open_with_searches(&db, &layout, 10, true, &asked(), &searches);
-        assert_eq!(db.answers_generation(), Some(added), "another answer world that answers alike");
+        assert_eq!(db.versioned_mark(), Some(added), "another answer world that answers alike");
         open_with_searches(&db, &layout, 10, false, &asked(), &searches);
-        moved("a resource search that answers otherwise", db.answers_generation());
+        moved("a resource search that answers otherwise", db.versioned_mark());
         db.answers.clear();
-        moved("a dropped table", db.answers_generation());
-        // No versioned world, no generation: nothing may be reused on it.
+        moved("a dropped table", db.versioned_mark());
+        // No versioned world, no mark: nothing may be reused on it.
         let tree = tree(BASE);
         db.next_request();
         db.begin_answers(&tree, None, &|query| dm_ir::Resolver::resolve(tree.as_ref(), *query));
-        assert!(db.answers_generation().is_none());
+        assert!(db.versioned_mark().is_none());
     }
 
     #[test]

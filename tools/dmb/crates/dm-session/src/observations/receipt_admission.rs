@@ -38,10 +38,6 @@ impl<'host, Q: Clone, A: Eq, D, H: ObservationHost<Q, A, D>>
     pub fn host(&self) -> &'host H {
         self.host
     }
-    /// Whether receipts are proven by an answer table (`with_oracle`) rather than by replaying each answer.
-    pub fn has_oracle(&self) -> bool {
-        self.oracle.is_some() && self.allows_certificate_reuse()
-    }
     pub fn allows_certificate_reuse(&self) -> bool {
         !self.host.observes_answers() || self.host.supports_admitted_observation()
     }
@@ -58,15 +54,6 @@ impl<'host, Q: Clone, A: Eq, D, H: ObservationHost<Q, A, D>>
             oracle,
             leaves: Mutex::new(BTreeMap::new()),
         }
-    }
-    /// Deliver `leaf` as admitted without proving it again, for a caller that proved this very leaf earlier under answers
-    /// it knows cannot have changed since: the host sees the same admitted reads it sees after a proof.
-    pub fn deliver_proven(&self, leaf: &Arc<[Observation<Q, A, D>]>) {
-        AdmittedLeaf {
-            host: self.host,
-            owner: leaf,
-        }
-        .deliver();
     }
     /// The ordinary artifact admission rule: every recorded answer is proven, by the oracle when the request has one
     /// and holds it, else by replaying it through the host, in canonical order. A partial success never seeds the
@@ -154,6 +141,31 @@ impl<'host, Q: Clone, A: Eq, D, H: ObservationHost<Q, A, D>>
             }
         });
         changed
+    }
+    /// Enter a receipt this request recorded in the oracle's reader index (`AnswerOracle::note_leaf_reads`): each leaf
+    /// whose every read the oracle gives again now is held clean from here on, so the next request finds it clean
+    /// without proving it read by read. Called where a computed value is stored with its receipt; without an oracle it
+    /// does nothing. The receipt must be the stored one (its leaves are entered by address).
+    pub fn note_recorded(&self, receipt: &Receipt<Q, A, D>)
+    where
+        Q: Send + Sync + 'static,
+        A: Send + Sync + 'static,
+        D: Send + Sync + 'static,
+    {
+        static NOTE: dm_profile::Accumulator = dm_profile::Accumulator::new("admission.note_recorded");
+        let Some(oracle) = self.oracle.filter(|_| self.allows_certificate_reuse()) else {
+            return;
+        };
+        let _note = NOTE.time();
+        for leaf in receipt.leaves() {
+            let address = Arc::as_ptr(leaf) as *const () as usize;
+            if oracle.leaf_clean(address) {
+                continue;
+            }
+            if leaf.iter().all(|read| oracle.unchanged(&read.query, &read.answer) == Some(true)) {
+                oracle.note_leaf_reads(address, Box::new(Arc::clone(leaf)), &mut leaf.iter().map(|read| &read.query));
+            }
+        }
     }
     /// Every accepted leaf reaches the observer, including memo hits. A recording
     /// adapter can preserve the shared leaf directly without dropping read edges.
