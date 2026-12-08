@@ -42,7 +42,8 @@ static AREA: Replacement = Replacement {
   dispatch, as a DM call), `call_proc`, `new_object`, `lists` and `list_changed`, `global_get`/`global_set`, `to_text`, `vm`.
   No built-in is re-implemented in `game-fast`.
 - Static calls and globals: `call_def(ProcKey, src, args)` runs an exact definition (a global proc, a parent's body), `def_id`
-  names it; `global`/`set_global` read and write a declared global (resolved at install; a missing name refuses the entry).
+  names it; `global`/`set_global` read and write a declared global (resolved at install; a missing name refuses the entry, and so does a name
+  two globals share, such as two types' `var/static` of one name).
 - DM operators without re-implementing them: `index`/`set_index` (`a[k]`, `a[k] = v`, the interpreter's own paths, alists and
   byond lists included), `augment(op, old, rhs)` (`+=`, `|=`, `&=` ... with the interpreter's operand rules), `builtin(opcode,
   args)` (a built-in instruction such as `get_step`, run by the host), `call_value(obj, handler, args)` (a proc value or a proc

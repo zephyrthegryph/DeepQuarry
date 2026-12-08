@@ -272,4 +272,20 @@ Verify: three digest boots from the same round state:
 Comparing 2 with 3 isolates `sort_tim`. The 1,228,014 digest lines are equal except clock readings: no ref numbering
 difference, because `sortTim()` calls no DM.
 
-Paired boots (3 pairs, side A: every replacement but `sort_tim`, side B: all): Atoms 26.51 to 25.73 s (per pair -0.42, -0.95, +0.26), init complete 43.16 to 42.80 s (-0.34, -0.76, +0.73), init CPU 47.09 to 47.11 s. The boot gain is inside the spread: most of the 25 us per call the A/B saves is not on the path to init complete. **Parked, not landed** (low-gain perf work is dropped): the replacement, its lock entry and its listing are on the local branch `feat/runtime-sorttim-parked`.
+Paired boots. Side A runs every replacement but `sort_tim`; side B runs all of them.
+
+| Run | Pair | Atoms change (s) | Init complete change (s) | Init CPU change (s) |
+|---|---:|---:|---:|---:|
+| Before the master merge | 1 | -0.42 | -0.34 | 0.00 |
+| Before the master merge | 2 | -0.95 | -0.76 | -0.09 |
+| Before the master merge | 3 | +0.26 | +0.73 | +0.77 |
+| After the master merge | 1 | -0.75 | -0.98 | -0.80 |
+| After the master merge | 2 | -0.63 | -0.87 | -0.84 |
+
+Medians after the merge:
+- Atoms: 27.05 to 26.37 s.
+- Init complete: 44.87 to 43.95 s.
+- Init CPU: 49.07 to 48.25 s.
+
+Four of the five pairs gain. The gain is small, under 1 s, and it was first parked under the low-gain rule. Landed once
+that rule was withdrawn.
