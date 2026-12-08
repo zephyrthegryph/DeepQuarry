@@ -392,3 +392,41 @@ started with, as it already did for `data/persistent`.
 
 **Decision** (overnight): landed. The boot is still slower on (+10 % on the top 300, against +15 % before), so the set is
 not widened; the micro-benchmarks gain 2-3x on straight-line code and the proofs hold.
+
+## Step 1b (aot-3, after the landing)
+
+**The stricter number guess dropped every `for` loop counter.** `for(var/i = 1; ...)` compiles to `PushNull; SetLocal(i);
+PushNum 1; SetLocal(i)`, and the null store failed the every-store rule, so the counter went back to the frame: after the
+master merge the micro-benchmark read `x=y+i` 58 ns (was 10.4 before the rule). A null store that a number store overwrites
+at the next two instructions (neither a jump target) is dead and no longer counts. `x=y+i` is 13.7 ns again (off 132.7,
+a loaded machine), `x=y` 11.7.
+
+**Crossings, counted.** The boot report prints the interpreted procs at a body's boundary (`aot crossing`, every row under
+`BWORLD_AOT_TRACE`): an interpreted callee of a body, or an interpreted caller of one (`AotState::crossings`). The top 300
+cross 4.77 M times, spread thin (the top 25 procs are 1.4 M). Adding those 25 to the set (325 procs) took the crossings
+to 3.62 M and the direct calls from 8.7 M to 10.2 M; its three pairs ran on a loaded machine (Atoms CPU 29.16 / 30.42,
+per-pair gaps +1.8, +2.0, +0.5 s) and show no clear gain. The call micro-benchmark with the callee interpreted against
+generated (`nof0` against `all`, 3 rounds each: 298-333 against 267-353 ns) puts a crossing within the noise, a few tens
+of ns: 4.77 M crossings are a few tenths of a second, not the gap.
+
+**Where the micro-benchmark is slower on:** `new_datum_drop` 1.15, `new_datum_del` 1.40, `L+=i` 1.25 (3 rounds, wide
+spread on a loaded machine). Each drops a reference in the loop body (a reclaim comes due) or calls into a host op that
+may push a frame (`NewNoArgs` is a may-call op). Not explained yet.
+
+**Not the reclaim pass either.** The boot report counts reclaim work now (`reclaim:` line, `Counters::rc_work`). One top-300
+pair: 8,334,879 passes off and 8,333,163 on (1.887 M batched on both), 12.05 M values decided on both, 88.9 M and 88.8 M
+kept entries looked at. The pc samples' rise in `live`/`find_holder`/`decide_batch` is not more passes or more values;
+together with the counts above (failed checks 49.5 k, crossings a few tenths of a second, reclaim equal), the on side's
+extra 2-3 s CPU on the top 300 is not work it does in addition. Still open; the next things to measure are cache and branch
+behaviour (hardware counters are not available to this lane on Windows without a profiler driver).
+
+Top 300 with the dead-null fix, 3 pairs: Atoms CPU 27.11 / 30.39 (per-pair gaps +2.9, +3.3, +5.9 s on a loaded machine;
+failed checks 49,500, as before the fix). The fix is a loop gain, not a boot gain.
+
+**Proofs on step 1b** (top 300): corpora identical (host 586, sight 326, interpreter 2,491 lines with 1,127 procs). The
+census, first 600: off 600 rows, on cut at its cap after 467; on those 467 no status changed, 452 pass on both, and the
+message differences are form only (the on rows came from the log) plus the known `dx_work_enrol_ancestor_walk` count (28 off,
+30 on). The digest first differed by one object id from `/datum/system/research` on; off against off was equal, and a proc
+bisect's first check (all 300 on, in the off side's out dir) was equal too: the two sides of the first pair had started
+from different `tmp/` contents (the bake reset covered only `tmp/human_bakes`). `digest_pair.sh` now gives each side the same
+`tmp/`.

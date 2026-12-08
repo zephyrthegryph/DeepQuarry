@@ -393,6 +393,8 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
             "[boot-image] field cache (whole run): reads {} hit, {} miss, {} by name; writes {} hit, {} miss, {} by name; {} evictions",
             ic[0], ic[1], ic[2], ic[3], ic[4], ic[5], runner.vm.counters.field_ic_evictions
         );
+        let rw = runner.vm.counters.rc_work;
+        eprintln!("[boot-image] reclaim: {} passes ({} batched), {} values decided, {} kept entries looked at", rw[0], rw[1], rw[2], rw[3]);
         eprintln!("[boot-image] object storage: {}", runner.world.storage_report());
         // Generated bodies (`runtime/docs/aot.md`): frames entered, and what they handed back to the interpreter.
         if runner.vm.aot_entered() > 0 {
@@ -401,6 +403,11 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
             eprintln!("[boot-image] aot: {} frames entered a generated body; {d} number checks failed, {f} instructions through the fallback", runner.vm.aot_entered());
             for l in runner.vm.aot_transitions().lines() {
                 eprintln!("[boot-image] aot transitions {l}");
+            }
+            // The top 25; every row under BWORLD_AOT_TRACE (the list to widen a proc set by).
+            let shown = if std::env::var_os("BWORLD_AOT_TRACE").is_some() { usize::MAX } else { 25 };
+            for (p, n) in runner.vm.aot_crossings().iter().take(shown) {
+                eprintln!("[boot-image] aot crossing {n} {}", label(*p));
             }
             for (p, d, f) in rows.iter().take(15) {
                 let path = image.procs[p.index()].path.map(|s| String::from_utf8_lossy(image.string(s)).into_owned()).unwrap_or_default();

@@ -79,6 +79,10 @@ pub(crate) struct AotState {
     pub direct_returns: u64,
     /// Calls a body handed to the run loop: the callee is interpreted, the native stack is deep, or the budget ran out.
     pub direct_declined: [u64; 3],
+    /// Calls that cross between a body and the interpreter, by the interpreted proc at the boundary (aot-3): an interpreted
+    /// callee a body called (the body leaves and is entered again when it returns), or an interpreted caller of a body. The
+    /// boot report prints the top rows: the procs whose bodies would turn the most crossings into direct calls.
+    pub crossings: Vec<u64>,
     /// Generated frames on the native stack now, and the stack address where the outermost one started.
     direct_depth: u32,
     direct_base: usize,
@@ -251,6 +255,14 @@ impl Vm {
             .filter(|r| r.1 + r.2 > 0)
             .collect();
         out.sort_by_key(|r| std::cmp::Reverse(r.1 + r.2));
+        out
+    }
+
+    /// Calls across a body's boundary so far, by the interpreted proc at the boundary, heaviest first ([`AotState::crossings`]).
+    pub fn aot_crossings(&self) -> Vec<(ProcId, u64)> {
+        let mut out: Vec<(ProcId, u64)> =
+            self.aot.crossings.iter().enumerate().filter(|r| *r.1 > 0).map(|(i, n)| (ProcId(i as u32), *n)).collect();
+        out.sort_by_key(|r| std::cmp::Reverse(r.1));
         out
     }
 
@@ -563,7 +575,7 @@ impl<'a, H: Host> Cx<'a, H> {
 
 /// One more in a per-proc counter.
 #[inline(always)]
-fn bump(v: &mut Vec<u64>, proc: u32) {
+pub(crate) fn bump(v: &mut Vec<u64>, proc: u32) {
     let i = proc as usize;
     if i >= v.len() {
         v.resize(i + 1, 0);
@@ -625,6 +637,7 @@ fn call_direct<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
     let proc = Vm::frame(cx.fib).proc;
     let Some(body) = cx.host.aot_body(cx.vm, proc) else {
         cx.vm.aot.direct_declined[0] += 1;
+        bump(&mut cx.vm.aot.crossings, proc.0);
         return cx.leave(pc, Flow::Out(Ok(Step::Next)));
     };
     let here = &proc as *const ProcId as usize;

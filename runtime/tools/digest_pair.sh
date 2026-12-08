@@ -25,14 +25,16 @@ one() { # side replace-selection
   # decal's `age` is the saved age + 1). The first side of an out dir keeps a copy; every side starts from that copy.
   if [ -d data/persistent ] && [ ! -d "$out/persistent.start" ]; then cp -r data/persistent "$out/persistent.start"; fi
   if [ -d "$out/persistent.start" ]; then rm -rf data/persistent; cp -r "$out/persistent.start" data/persistent; fi
-  # The same for the human bake cache (tmp/human_bakes): a side that finds bakes another boot left builds fewer of them and
-  # counts fewer shared-cache misses than one that starts cold (aot-3: a cold off side against a warm on side differed by
-  # 443,536 lines, and off against off differed too). The first side keeps a copy (or a marker that there was none).
-  if [ ! -e "$out/bakes.start" ]; then
-    if [ -d tmp/human_bakes ]; then cp -r tmp/human_bakes "$out/bakes.start"; else touch "$out/bakes.start"; fi
+  # The same for the world's scratch files (tmp/: the human bake cache, the preview icons): a side that finds what another
+  # boot left there builds less than one that starts without it (aot-3: a cold off side against a warm on side differed by
+  # 443,536 lines from the shared-cache counters on; with only the bakes reset, a second pair differed by one object id
+  # from /datum/system/research on and was equal when both sides ran from the same tmp/). The first side keeps a copy (or a
+  # marker that there was none); every side starts from it.
+  if [ ! -e "$out/tmp.start" ]; then
+    if [ -d tmp ]; then cp -r tmp "$out/tmp.start"; else touch "$out/tmp.start"; fi
   fi
-  rm -rf tmp/human_bakes
-  if [ -d "$out/bakes.start" ]; then mkdir -p tmp; cp -r "$out/bakes.start" tmp/human_bakes; fi
+  rm -rf tmp
+  if [ -d "$out/tmp.start" ]; then cp -r "$out/tmp.start" tmp; fi
   local t0; t0=$(date +%s)
   env "${PAIR_VAR:-BWORLD_REPLACE}=$sel" BWORLD_STATE_DIGEST="$out/$side" BWORLD_STATE_DIGEST_TICKS="$ticks" BWORLD_TIMEOUT=560 \
     BWORLD_STATE_DIGEST_DUMP="${DUMP:-}" BWORLD_PARAMS="${params:+$params&}log-directory=digest-pair" BWORLD_MAX_TICK="${BWORLD_MAX_TICK:-}" \
