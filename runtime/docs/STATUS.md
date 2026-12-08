@@ -1663,3 +1663,34 @@ none of them visible in the profile. Cross-build digest equal except clock readi
 `docs/inert_init.md`, "The four builders: no clean port". `table_build`, `build_own_table` and `static_entries_build` spend
 their time in DM trees that create datums per type. `stat_type_build`'s no-stats fast path was written and counted at boot:
 0 of 3,809 calls qualify, because stats are declared on `/datum` and `/atom`. Not landed; the code was dropped.
+
+## 2026-12-08 DreamDaemon against RustyDream as a server, production world (bench/dd-vs-rustydream)
+
+`runtime/tools/server_pair.py` (`pair`, `one`, `table`; marks and counters in its header). Production `fluffstation.dmb` of
+3b61407a95 (native compiler; Southern Cross), DreamDaemon 516 `dd.exe <dmb> <port> -trusted -invisible -logself` against
+release `explore.exe <dmb>` (default build: `aot` feature off, so no generated bodies; replacements selected but **0 installed,
+40 stale**, because the lock holds the test build's bodies). Loopback port 47811, DD and RD in turn, 3 each, medians (range).
+Machine at 99-100 % busy throughout (other lanes compiling): read CPU, not wall.
+
+| | DreamDaemon | RustyDream | RD/DD |
+|---|---:|---:|---:|
+| boot (`World loaded at`) wall / CPU s | 53.5 (50.3-86.9) / 39.5 (39.0-40.2) | 24.2 (18.1-38.0) / 12.3 (11.4-13.0) | 0.45 / 0.31 |
+| init (`Initializations complete within`) wall / CPU s | 384.6 (324.2-421.1) / 266.7 (260.9-270.6) | 424.6 (360.5-450.9) / 279.3 (277.6-279.3) | 1.10 / 1.05 |
+| serve (first text reply to a `0x83` topic) wall / CPU s | 57.5 (54.0-92.4) / 42.8 (42.1-43.5) | 43.8 (29.7-60.2) / 21.6 (21.6-25.8) | 0.76 / 0.51 |
+| idle 120 s: process CPU % of a core | 6.4 (6.0-6.8) | 82.4 (48.1-87.0) | 12.8 |
+| idle: ticks / world time advanced s | 12 / 0.3 | 3 119 / 78.0 | |
+| idle: working set start-end MB | 1 570 - 1 618 | 3 229 - 3 469 | 2.06 - 2.14 |
+| idle: private start-end MB | 1 576 - 1 625 | 3 556 - 3 940 | 2.26 - 2.43 |
+| peak working set in boot MB | 1 587 | 3 235 | 2.04 |
+
+Per system (game-reported wall s): Atoms 257.6 / 319.3 (1.24), Atmospherics 11.4 / 11.8, Lighting 8.4 / 5.3, Early Assets
+5.8 / 0.3, HoloMiniMaps 3.6 / 2.5, Assets 3.4 / 3.1.
+
+- Idle is not like for like: DreamDaemon sleeps with no client (`sleep_offline`, set after init), 0.3 s of world time in 120 s.
+  bworld stores `world.sleep_offline` (`host.rs`) but its scheduler never acts on it, so it keeps ticking: mean tick 34.8 ms against a
+  25 ms lag, 884 of 3 119 ticks over budget, world time at 65 % of real time, private bytes +385 MB in 120 s.
+- `?ping` (world/Topic returns a number) got no reply from bworld (connection closed, the null-answer path), so the serve
+  probe asks `kmticks`, which both answer with text.
+- bworld logs 16 `multiz/turf.dm:66: Assertion failed: HasBelow(z)` runtimes and two shuttle errors during the production
+  boot; DreamDaemon's runtime.log has none.
+- The port: DreamDaemon accepts TCP at 0.65 s, bworld at 11.0 s (opened after the .dmb load and type tables).
