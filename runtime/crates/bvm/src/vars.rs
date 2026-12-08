@@ -465,12 +465,14 @@ impl Vm {
                     self.globals.resize(*i + 1, Value::Null);
                 }
                 self.globals_gen += 1;
+                infer_note!(host, crate::infercheck::Place::Global(*i as u32), &v);
                 Vm::store_counted(host, &mut self.globals[*i], v);
             }
             Place::Dot => self.store_frame_place(host, fib, crate::lifetime::FramePlace::Dot, v),
             Place::Src => self.store_frame_place(host, fib, crate::lifetime::FramePlace::Src, v),
             Place::Usr => self.store_frame_place(host, fib, crate::lifetime::FramePlace::Usr, v),
             Place::Field(o, n, key) => {
+                infer_note!(host, crate::infercheck::Place::Field(host.type_of(*o), *n), &v);
                 let Some(v) = self.write_obj_field_fast(host, *o, *key, v) else { return Ok(()) };
                 self.write_obj_field_slow(host, *o, *n, *key, crate::fieldic::index(*key), v)?;
             }
@@ -498,6 +500,7 @@ impl Vm {
     pub(crate) fn write_obj_field_slow<H: Host>(&mut self, host: &mut H, o: ObjId, n: StrId, key: usize, idx: usize, v: Value) -> Result<(), Trap> {
         if let Some(i) = self.static_slot(host, o, n) {
             self.globals_gen += 1;
+            infer_note!(host, crate::infercheck::Place::Global(i as u32), &v);
             Vm::store_counted(host, &mut self.globals[i], v);
             return Ok(());
         }
@@ -562,6 +565,7 @@ impl Vm {
                 Value::Str(name) => match self.find_str(name).and_then(|id| self.global_names.get(&id).copied()) {
                     Some(i) => {
                         self.globals_gen += 1;
+                        infer_note!(host, crate::infercheck::Place::Global(i as u32), &v);
                     Vm::store_counted(host, &mut self.globals[i], v);
                         Ok(())
                     }
@@ -678,6 +682,7 @@ impl Vm {
                 let known = host.lists().get(l).is_some_and(|x| x.position(key).is_some());
                 match (known, self.find_str(name)) {
                     (true, Some(id)) => {
+                        infer_note!(host, crate::infercheck::Place::Field(host.type_of(o), id), &v);
                         if let Some(i) = self.static_slot(host, o, id) {
                             self.globals_gen += 1;
                     Vm::store_counted(host, &mut self.globals[i], v);

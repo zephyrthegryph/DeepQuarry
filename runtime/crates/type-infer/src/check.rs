@@ -1,0 +1,104 @@
+//! The store check (test-only, `check` feature): compares every store a run of the interpreter makes with the inferred
+//! set of the location it lands in, and writes what fell outside (`runtime/docs/type_inference.md` section 9).
+//!
+//! It is installed by bworld's `infer-check` feature (`BVM_INFER_CHECK=<image>`), solves the "today" model of that image
+//! in process, and looks every store up by id (the run and the analysis read the same image). The shipped runtime has no
+//! such check: nothing depends on it, it only proves the analysis on a real run.
+
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::path::PathBuf;
+
+use rustydream_bvm::infercheck::{Place, Seen, StoreCheck};
+use rustydream_image::ProgramImage;
+
+use crate::lattice::*;
+use crate::model::{Mode, Model};
+
+pub struct Checker {
+    model: Model<'static>,
+    out: PathBuf,
+    stores: u64,
+    checked: u64,
+    unresolved: u64,
+    /// (location, kind seen) -> (count, the seen class)
+    bad: HashMap<(u32, u16), (u64, Option<u32>)>,
+}
+
+impl Checker {
+    pub fn new(image: &'static ProgramImage, out: PathBuf) -> Checker {
+        let mut model = Model::new(image, Mode::Today);
+        model.solve();
+        eprintln!("[infer-check] model solved: {} locations in {:.1} s; violations go to {}", model.locs.len(), model.elapsed, out.display());
+        Checker { model, out, stores: 0, checked: 0, unresolved: 0, bad: HashMap::new() }
+    }
+
+    fn loc(&self, place: Place) -> Option<u32> {
+        let m = &self.model;
+        match place {
+            Place::Local(p, i) => m.local_loc(p.0, i),
+            Place::Arg(p, i) => m.arg_loc(p.0, i),
+            Place::Dot(p) => Some(m.dot_loc(p.0)),
+            Place::Ret(p) => Some(m.ret_loc(p.0)),
+            Place::Global(i) => m.global_loc.get(i as usize).copied(),
+            Place::Field(Some(t), name) => m.fields.resolve(&m.hier, t.0, name.0).map(|f| m.field_loc[f as usize]),
+            Place::Field(None, _) => None,
+        }
+    }
+
+    /// Whether the inferred set `v` holds the stored value.
+    fn holds(&self, v: AVal, s: Seen) -> bool {
+        if v.bits & s.bits == 0 {
+            return false;
+        }
+        let h = &self.model.hier;
+        let sub = |want: u32| want == ANY || s.class.is_none_or(|c| h.is_sub(c.0, want));
+        match s.bits {
+            OBJ => sub(v.obj),
+            VARS => sub(v.vars),
+            TYPE => match s.class {
+                // An inferred type path is a path at or below `ty` (paths join to their nearest common ancestor).
+                Some(t) => v.ty == ANY || (v.ty & PRIM == 0 && h.is_sub(t.0, v.ty)),
+                None => v.ty == ANY || v.ty == (PRIM | s.prim as u32),
+            },
+            _ => true,
+        }
+    }
+}
+
+impl StoreCheck for Checker {
+    fn store(&mut self, place: Place, seen: Seen) {
+        self.stores += 1;
+        let Some(l) = self.loc(place) else {
+            self.unresolved += 1;
+            return;
+        };
+        self.checked += 1;
+        let v = self.model.vals[l as usize];
+        if !self.holds(v, seen) {
+            let e = self.bad.entry((l, seen.bits)).or_insert((0, seen.class.map(|c| c.0)));
+            e.0 += 1;
+        }
+    }
+
+    fn finish(&mut self) {
+        let m = &self.model;
+        let image = m.image;
+        let mut rows: Vec<_> = self.bad.iter().collect();
+        rows.sort_by(|a, b| b.1.0.cmp(&a.1.0));
+        let mut s = String::new();
+        let _ = writeln!(s, "# infer-check: {} stores, {} checked, {} with no analysed location, {} violating locations", self.stores, self.checked, self.unresolved, rows.len());
+        for ((l, bits), (n, class)) in rows {
+            let seen = AVal { bits: *bits, obj: class.unwrap_or(ANY), vars: class.unwrap_or(ANY), ty: class.unwrap_or(ANY), ..AVal::BOT };
+            let why = match m.root_of(*l) {
+                Some((cat, a, b)) => format!("{cat:?} {a} {b}"),
+                None => String::from("-"),
+            };
+            let _ = writeln!(s, "{n}\t{}\tinferred {}\tstored {}\troot {why}", m.loc_label(*l), m.hier.show(m.vals[*l as usize], image), m.hier.show(seen, image));
+        }
+        if let Err(e) = std::fs::write(&self.out, &s) {
+            eprintln!("[infer-check] {}: {e}", self.out.display());
+        }
+        eprintln!("[infer-check] {} stores checked, {} violating locations (written to {})", self.checked, self.bad.len(), self.out.display());
+    }
+}

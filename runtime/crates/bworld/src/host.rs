@@ -450,6 +450,12 @@ impl Host for World {
         &mut self.lists
     }
 
+    /// Generated native bodies (`rustydream_bvm::aot`, installed by `Runner::new` when built with the `aot` feature).
+    #[inline(always)]
+    fn aot_body(&self, vm: &rustydream_bvm::Vm, proc: rustydream_image::ProcId) -> Option<rustydream_bvm::aot::NativeBody<Self>> {
+        vm.aot_body::<Self>(proc)
+    }
+
     fn world(&self) -> ObjId {
         WORLD_OBJ
     }

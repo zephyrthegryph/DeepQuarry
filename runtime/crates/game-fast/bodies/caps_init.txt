@@ -1,0 +1,243 @@
+proc /proc/caps_init
+  param "holder" = null
+  param "mapload" = null
+  local "plan" = null
+  local "bp_engine" = null
+  local "own" = null
+  local "bp_engine" = null
+  local "flags" = null
+  local "C" = null
+  local "enrols" = null
+  local "fresh" = null
+  2 GetVar {global "ctor_plan_current"}
+  3 JmpAnd @9
+  4 GetVar {arg0}
+  5 GetVar {global "atom_initializing"}
+  6 Teq
+  7 Pop
+  8 GetFlag
+  11 Test
+  12 Jz @15
+  13 GetVar {global "ctor_plan_current"}
+  14 Jmp @18
+  17 PushInt w0
+  20 SetVar {local0}
+  23 GetVar {local0}
+  24 Test
+  25 Jz @97
+  28 GetVar {local0}
+  29 PushInt w256
+  30 Band
+  31 JmpAnd @36
+  32 GetVar {local0}
+  33 PushInt w2048
+  34 Band
+  35 Not
+  38 Test
+  39 Jz @94
+  42 GetVar {global "boot_phase_on"}
+  43 Test
+  44 Jz @55
+  45 GetVar {global "__rust_g"}
+  46 JmpOr @48
+  47 CallGlob w0 p[/proc/__detect_rust_g]
+  50 PushVal v["time_microseconds"]
+  51 PushVal v["boot_phase_clock"]
+  52 CallLib w1
+  53 Text2Num
+  54 Jmp @58
+  57 GetVar {nullref}
+  60 SetVar {local1}
+  63 GetVar {arg0}
+  64 GetVar {arg1}
+  65 CallGlob w2 p[/proc/engine_holder_init]
+  66 Pop
+  69 GetVar {local1}
+  70 IsNull
+  71 Not
+  72 Test
+  73 Jz @94
+  76 PushVal v["caps_init: engine_holder_init"]
+  77 GetVar {arg0}
+  78 CallGlob w1 p[/proc/boot_kind]
+  79 Add
+  80 GetVar {global "__rust_g"}
+  81 JmpOr @83
+  82 CallGlob w0 p[/proc/__detect_rust_g]
+  85 PushVal v["time_microseconds"]
+  86 PushVal v["boot_phase_clock"]
+  87 CallLib w1
+  88 Text2Num
+  89 GetVar {local1}
+  90 Sub
+  91 GetVar {arg0}
+  92 CallGlob w3 p[/proc/boot_phase_add]
+  93 Pop
+  96 Jmp @170
+  99 GetVar {global "_scs_own_table"}
+  100 GetVar {(arg0 -> ."type")}
+  101 ListGet
+  102 JmpOr @106
+  103 GetVar {(arg0 -> ."type")}
+  104 GetVar {arg0}
+  105 Call {(global "_sc_own_table" -> sproc /datum/shared_cache/proc/miss)} w2
+  108 SetVar {local2}
+  111 GetVar {(local2 -> ."engine_hooks")}
+  112 PushInt w2
+  113 Band
+  114 Test
+  115 Jz @170
+  118 GetVar {global "boot_phase_on"}
+  119 Test
+  120 Jz @131
+  121 GetVar {global "__rust_g"}
+  122 JmpOr @124
+  123 CallGlob w0 p[/proc/__detect_rust_g]
+  126 PushVal v["time_microseconds"]
+  127 PushVal v["boot_phase_clock"]
+  128 CallLib w1
+  129 Text2Num
+  130 Jmp @134
+  133 GetVar {nullref}
+  136 SetVar {local3}
+  139 GetVar {arg0}
+  140 GetVar {arg1}
+  141 CallGlob w2 p[/proc/engine_holder_init]
+  142 Pop
+  145 GetVar {local3}
+  146 IsNull
+  147 Not
+  148 Test
+  149 Jz @170
+  152 PushVal v["caps_init: engine_holder_init"]
+  153 GetVar {arg0}
+  154 CallGlob w1 p[/proc/boot_kind]
+  155 Add
+  156 GetVar {global "__rust_g"}
+  157 JmpOr @159
+  158 CallGlob w0 p[/proc/__detect_rust_g]
+  161 PushVal v["time_microseconds"]
+  162 PushVal v["boot_phase_clock"]
+  163 CallLib w1
+  164 Text2Num
+  165 GetVar {local3}
+  166 Sub
+  167 GetVar {arg0}
+  168 CallGlob w3 p[/proc/boot_phase_add]
+  169 Pop
+  172 GetVar {global "type_derives_cache"}
+  173 GetVar {(arg0 -> ."type")}
+  174 ListGet
+  175 SetVar {local4}
+  178 GetVar {local4}
+  179 IsNull
+  180 Test
+  181 Jz @187
+  184 GetVar {arg0}
+  185 CallGlob w1 p[/proc/type_derive_flags]
+  186 SetVar {local4}
+  189 GetVar {local4}
+  190 PushInt w16
+  191 Band
+  192 Test
+  193 Jz @201
+  196 GetVar {arg0}
+  197 GetVar {arg0}
+  198 CallGlob w1 p[/proc/type_verbs_always]
+  199 CallGlob w2 p[/proc/verb_store_refresh]
+  200 Pop
+  203 GetVar {local4}
+  204 PushInt w1
+  205 Band
+  206 Test
+  207 Jz @240
+  210 PushVal v[null]
+  211 SetVar {local5}
+  212 GetVar {arg0}
+  213 CallGlob w1 p[/proc/caps_of]
+  214 IterLoad w5 w4096
+  217 IterNext
+  218 SetVar {local5}
+  219 Jz @235
+  222 GetVar {arg0}
+  223 GetVar {arg1}
+  224 CallStatement {(local5 -> sproc /datum/capability/proc/legacy_holder_init)} w2
+  225 Pop
+  228 GetVar {arg0}
+  229 GetVar {local5}
+  230 CallGlob w2 p[/proc/cap_join_systems]
+  231 Pop
+  234 JmpLoop @215
+  237 GetVar {arg0}
+  238 CallGlob w1 p[/proc/refresh_granted_verbs]
+  239 Pop
+  242 GetVar {local4}
+  243 PushInt w32
+  244 Band
+  245 Test
+  246 Jz @252
+  249 GetVar {arg0}
+  250 CallGlob w1 p[/proc/derived_attach]
+  251 Pop
+  254 GetVar {local0}
+  255 Test
+  256 Jz @261
+  257 GetVar {local0}
+  258 PushInt w512
+  259 Band
+  260 Jmp @270
+  263 GetVar {global "rx_enrol_cache"}
+  264 SetCacheJmpIfNull @270
+  265 PushCache
+  266 GetVar {cache}
+  267 GetVar {(arg0 -> ."type")}
+  268 ListGet
+  269 PopCache
+  272 SetVar {local6}
+  275 GetVar {local6}
+  276 IsNull
+  277 Test
+  278 Jz @284
+  281 GetVar {arg0}
+  282 CallGlob w1 p[/proc/rx_type_enrols]
+  283 SetVar {local6}
+  286 GetVar {local6}
+  287 Test
+  288 Jz @294
+  291 GetVar {arg0}
+  292 CallGlob w1 p[/proc/rx_enrol]
+  293 Pop
+  296 GetVar {local4}
+  297 Test
+  298 Jz @350
+  301 GetVar {(arg0 -> ."refresh_queued")}
+  302 Not
+  303 JmpAnd @306
+  304 GetVar {arg0}
+  305 CallGlob w1 p[/proc/type_look_stamped]
+  308 Test
+  309 Jz @316
+  312 Inc {global "type_look_stamp_skipped"}
+  315 End
+  318 GetVar {(arg0 -> ."refresh_queued")}
+  319 Not
+  320 JmpAnd @323
+  321 GetVar {arg0}
+  322 CallGlob w1 p[/proc/boot_created_hold]
+  325 Test
+  326 Jz @330
+  329 End
+  332 GetVar {(arg0 -> ."refresh_queued")}
+  333 Not
+  334 SetVar {local7}
+  337 GetVar {arg0}
+  338 PushVal v[n47ffff00]
+  339 CallGlob w2 p[/proc/refresh_mark]
+  340 Pop
+  343 GetVar {local7}
+  344 Test
+  345 Jz @350
+  348 PushVal v[n48000000]
+  349 AugBor {(arg0 -> ."refresh_queued")}
+  352 End
+  sealed = 

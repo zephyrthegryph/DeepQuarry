@@ -10,6 +10,8 @@
 use rustydream_bvm::replace::Replacement;
 
 mod entry_signature;
+pub mod inert_init;
+pub mod sort_tim;
 
 /// The lock text the table was written against.
 pub const LOCK: &str = include_str!("../replacements.lock");
@@ -21,4 +23,22 @@ pub const LOCK_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/replacements.l
 pub const BODIES_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/bodies");
 
 /// Every game replacement.
-pub static REPLACEMENTS: &[Replacement] = &[entry_signature::ENTRY_SIGNATURE, entry_signature::ENTRY_VALUE_SIGNATURE];
+pub static REPLACEMENTS: &[Replacement] = &[
+    entry_signature::ENTRY_SIGNATURE,
+    entry_signature::ENTRY_VALUE_SIGNATURE,
+    inert_init::INIT_ATOM_INERT,
+    inert_init::ATOM_TABLE_INITIALIZE,
+    inert_init::CAPS_INIT,
+    inert_init::TYPE_LOOK_STAMPED,
+    inert_init::BOOT_CREATED_HOLD,
+    inert_init::TURF_INSTANCE_SETUP,
+    inert_init::CTOR_SETUP_ROWS,
+    inert_init::OPEN_AIR_START,
+    inert_init::SPACE_APPEARANCE,
+    sort_tim::SORT_TIM,
+];
+
+/// Lines for the boot report: what the replacements counted (calls run in Rust, calls run as DM by reason).
+pub fn report() -> Vec<String> {
+    inert_init::report()
+}

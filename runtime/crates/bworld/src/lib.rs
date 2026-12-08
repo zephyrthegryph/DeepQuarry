@@ -14,6 +14,7 @@
 //! * `mapnet`: the world side of the map stream: marked changes, per-publish snapshots, one frame per client.
 //! * `sight`: the visibility kernel behind view(), oview(), viewers(), hearers() and the order of range().
 
+pub mod aot;
 pub mod boot;
 pub mod census;
 pub mod client;
@@ -24,6 +25,7 @@ pub mod ext;
 pub mod files;
 pub mod host;
 pub mod icons;
+pub mod infercheck;
 pub mod map;
 pub mod mapnet;
 pub mod matrix;

@@ -1,0 +1,821 @@
+//! Storage locations, their inferred value sets, and the whole-program fixpoint (`runtime/docs/type_inference.md`).
+//!
+//! A location is a field (every declaration of one name on one root type and its subtypes), a builtin variable name, a
+//! global, `usr`, and per proc: its return value, `src`, `.`, each argument and each local. Its value is the join of every
+//! value any write in the program, the constant initial values, and the host can store into it. Procs are interpreted
+//! (`interp.rs`) until no location grows; a proc is analysed again when a location it read grew.
+
+use std::collections::{HashMap, VecDeque};
+use std::time::Instant;
+
+use rustydream_image::{Const, ProcOwner, ProgramImage};
+
+use crate::hier::{Fields, Hier, Procs, name_key};
+use crate::lattice::*;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Loc {
+    Field(u32),
+    Builtin(u32),
+    Global(u32),
+    Usr,
+    Ret(u32),
+    Src(u32),
+    Dot(u32),
+    Arg(u32, u32),
+    Local(u32, u32),
+    /// A wide call's shared slot (`Model::wide_group`): group, slot (0 return, 1 `src`, 2.. arguments).
+    Sink(u32, u32),
+}
+
+/// Calls with more targets than this go through a shared group (`Model::wide_group`) instead of entering each target.
+pub const WIDE_CALL: usize = 64;
+
+/// The targets of wide calls that reach the same set, with the slots they share: a call writes `src` and its arguments
+/// into the group's slots, which forward to every member's (each slot grows a bounded number of times); every member's
+/// return value feeds the group's return slot.
+pub struct WideGroup {
+    pub members: std::rc::Rc<[u32]>,
+    /// Slot locations: return, `src`, then one per argument position.
+    pub slots: Vec<u32>,
+}
+
+/// Where a value that is not followed further comes from (the root of an "unknown").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Cat {
+    /// A parameter of a proc the host, a verb, the client or a native calls: its arguments come from outside.
+    HostParam,
+    /// Arguments passed through `arglist()` or by name (`new T(a = 1)`, `call(...)(arglist(L))`).
+    ArglistParam,
+    /// A call whose target is a proc value or name computed at run time (`call(x)()`, `call(o, name)()`).
+    DynamicCall,
+    /// An element read out of a list (lists are not followed element by element).
+    ListElement,
+    /// A builtin variable the host owns (`loc`, `name`, `icon`, `world.time`, ...).
+    BuiltinVar,
+    /// The result of a built-in operation or host proc the analysis gives no kind (a native, `pick()`, `locate()`, ...).
+    HostResult,
+    /// The value of an operator overload or of the host's operator (an object operand of `+`, `[]`, `++`, ...).
+    Operator,
+    /// `S[key] >> x` and other savefile reads.
+    Savefile,
+    /// `json_decode`, `params2list`, `text2path`.
+    Decode,
+    /// The receiver of a call or a field the analysis knows nothing about (`usr`, `world`'s builtins, `args`).
+    Frame,
+    /// An instruction no rule covers (reported; should be none).
+    Unhandled,
+}
+
+pub const ROOT: u32 = 0x8000_0000;
+pub const NOPROV: u32 = u32::MAX;
+
+/// An escape site: a write or call by a name or value the code computes at run time.
+#[derive(Clone, Debug)]
+pub struct Escape {
+    pub kind: EscKind,
+    pub proc: u32,
+    pub pc: u32,
+    /// The receiver's class (`ANY`: unknown).
+    pub class: u32,
+    /// The kind of the value written.
+    pub value: AVal,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum EscKind {
+    /// `D.vars[name] = x` with a name the analysis cannot bound.
+    VarsByName,
+    /// `L[name] = x` into a list the analysis does not follow (an element, a host result), which may be an object's or
+    /// the global `vars` list once one escaped into a container: writes every variable by name.
+    UntrackedListByName,
+    /// `D.vars[name] = x` where the name is always one of the program's literal texts (reaches only fields a literal
+    /// names).
+    VarsByLiteralName,
+    /// `global.vars[name] = x` with a name the analysis cannot bound.
+    GlobalVarsByName,
+    /// `x.name = v` where `x` can be any object: the write reaches every field of that name.
+    UnknownReceiverWrite,
+    /// `call(o, name)(...)` / `call(path)(...)` with a name or proc value the analysis cannot bound.
+    DynamicCall,
+    /// A native (Verdigris) writing a DM variable by name.
+    NativeWrite,
+}
+
+/// How the analysis runs: `Today` is the sound result. `Limited` is what limiting the by-name sites in the game would
+/// prove: every write by a computed variable name reaches only the variables whose name the program spells as a literal
+/// (a declared name, `nameof(v)`), and every call by a computed proc value, path or name only the procs the program
+/// names (`PROC_REF`, a literal path or name). The values those sites write still reach those variables.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Today,
+    Limited,
+}
+
+pub struct Model<'a> {
+    pub image: &'a ProgramImage,
+    pub hier: Hier,
+    pub fields: Fields,
+    pub procs: Procs,
+    pub mode: Mode,
+    pub locs: Vec<Loc>,
+    pub vals: Vec<AVal>,
+    /// Per location: the provenance of the value whose join last grew it (a location index or `ROOT | root`).
+    pub why: Vec<u32>,
+    /// Per location: grown through an unknown receiver's name (the write spread over every field of the name).
+    pub spread: Vec<bool>,
+    pub readers: Vec<Vec<u32>>,
+    pub roots: Vec<(Cat, u32, u32)>,
+    root_index: HashMap<(Cat, u32, u32), u32>,
+    pub field_loc: Vec<u32>,
+    pub global_loc: Vec<u32>,
+    pub builtin_loc: HashMap<u32, u32>,
+    pub usr_loc: u32,
+    /// Per proc: the index of its return location; `src`, `.`, the arguments and the locals follow it.
+    pub proc_base: Vec<u32>,
+    pub global_by_name: HashMap<u32, u32>,
+    pub host_root: Vec<bool>,
+    pub escapes: Vec<Escape>,
+    pub esc_seen: HashMap<(EscKind, u32, u32), usize>,
+    pub escaped_vars: bool,
+    pub escaped_gvars: bool,
+    pub world_cls: u32,
+    pub list_cls: u32,
+    pub cls: HashMap<&'static str, u32>,
+    pub name_texts: HashMap<Vec<u8>, u32>,
+    /// Procs by key (`hier::name_key`), and the global procs by name.
+    pub global_procs: HashMap<Vec<u8>, Vec<u32>>,
+    pub all_procs: Vec<u32>,
+    pub taken_procs: Vec<u32>,
+    pub src_type: Vec<Option<u32>>,
+    pub field_locs_cache: std::cell::RefCell<HashMap<(u32, u32), std::rc::Rc<[u32]>>>,
+    pub all_fields_cache: std::cell::RefCell<HashMap<u32, std::rc::Rc<[u32]>>>,
+    pub literal_fields_cache: std::cell::RefCell<HashMap<u32, std::rc::Rc<[u32]>>>,
+    /// Variable names (text ids) equal to some literal text of the program.
+    pub literal_names: std::collections::HashSet<u32>,
+    /// Every literal text of the program.
+    pub literal_texts: std::collections::HashSet<Vec<u8>>,
+    pub groups: Vec<WideGroup>,
+    /// When each location last grew (`clock` ticks on every growth): a proc that read a location which grew during its own
+    /// analysis (before it was registered as a reader) is analysed again.
+    pub grew_at: Vec<u64>,
+    pub clock: u64,
+    /// Where an object's `vars` list escaped into a container or the host (proc, pc; `u32::MAX`, loc: a builtin var).
+    pub vars_escapes: Vec<(u32, u32, AVal)>,
+    pub group_by_set: HashMap<(u64, usize), u32>,
+    /// Per proc: the wide groups it is a member of.
+    pub groups_of: Vec<Vec<u32>>,
+    pub unhandled: HashMap<String, u64>,
+    pub stack_mismatch: u64,
+    pub analyses: u64,
+    pub elapsed: f64,
+    pub dirty: Vec<bool>,
+}
+
+/// Names the host or a native calls on objects with arguments it supplies (`bworld`'s `call_sync` sites, `client.rs` verbs,
+/// `net.rs` Topic, `map.rs` New(loc), `host.rs` Move, the movement and mouse hooks, Verdigris' `held_call_id` names).
+pub const HOST_HOOKS: &[&str] = &[
+    "New", "Del", "Login", "Logout", "Topic", "Move", "Enter", "Entered", "Exit", "Exited", "Cross", "Crossed", "Uncross",
+    "Uncrossed", "Bump", "Click", "DblClick", "MouseDown", "MouseUp", "MouseDrag", "MouseDrop", "MouseEntered", "MouseExited",
+    "MouseMove", "MouseWheel", "Stat", "Error", "Read", "Write", "Export", "Import", "IsBanned", "Reboot", "SetConfig",
+    "GetConfig", "Profile", "OpenPort", "react", "handle_owner_label", "air_template", "byondapi_stack_trace",
+];
+
+/// Builtin variable names of every kind of object the host makes (`host.rs` `builtin_var_names`, client, world, list,
+/// regex, matrix, sound, callee, datum).
+pub const BUILTIN_VARS: &[&str] = &[
+    "type", "parent_type", "tag", "vars", "name", "desc", "suffix", "text", "icon", "icon_state", "overlays", "underlays", "dir",
+    "visibility", "luminosity", "opacity", "density", "layer", "gender", "mouse_over_pointer", "mouse_drag_pointer",
+    "mouse_drop_pointer", "mouse_drop_zone", "verbs", "contents", "invisibility", "infra_luminosity", "pixel_x", "pixel_y",
+    "mouse_opacity", "pixel_z", "override", "maptext", "maptext_width", "maptext_height", "transform", "alpha", "color",
+    "blend_mode", "appearance", "maptext_x", "maptext_y", "plane", "appearance_flags", "pixel_w", "filters", "render_source",
+    "render_target", "icon_w", "icon_z", "animate_movement", "loc", "x", "y", "z", "screen_loc", "pixel_step_size", "bounds",
+    "locs", "step_x", "step_y", "step_size", "bound_x", "bound_y", "bound_width", "bound_height", "glide_size", "vis_contents",
+    "vis_locs", "vis_flags", "particles", "pixloc", "sight", "client", "group", "ckey", "key", "see_in_dark", "see_invisible",
+    "see_infrared", "len", "address", "authenticate", "byond_version", "byond_build", "command_text", "computer_id",
+    "connection", "control_freak", "default_verb_category", "edge_limit", "eye", "fps", "images", "inactivity", "lazy_eye",
+    "mob", "mouse_pointer_icon", "perspective", "preload_rsc", "screen", "script", "show_map", "show_popup_menus",
+    "show_verb_panel", "statobj", "statpanel", "tick_lag", "timezone", "view", "virtual_eye", "tooltips", "area",
+    "cache_lifespan", "cpu", "executor", "game_state", "host", "hub", "hub_password", "icon_size", "internet_address", "log",
+    "loop_checks", "map_cpu", "map_format", "maxx", "maxy", "maxz", "movement_mode", "params", "port", "process", "realtime",
+    "reachable", "sleep_offline", "status", "system_type", "tick_usage", "time", "timeofday", "turf", "url", "version",
+    "a", "b", "c", "d", "e", "f", "index", "match", "group", "flags", "next", "file", "repeat", "wait", "channel", "volume",
+    "frequency", "pan", "priority", "falloff", "environment", "echo", "offset", "atom", "proc", "line", "src", "usr", "args",
+    "caller", "byond_status", "map_tick_usage", "visibility",
+];
+
+/// DM fields a Verdigris native writes by name (`write_var_id`): always a number or null.
+pub const NATIVE_FIELDS: &[&str] = &["_extools_pointer_gasmixture", "_extools_generation_gasmixture"];
+
+pub fn const_kind(c: &Const) -> AVal {
+    match c {
+        Const::Null | Const::Hidden(_) => AVal::NULLV,
+        Const::Number(_) => AVal::NUMV,
+        Const::Str(s) => AVal::text(s.0),
+        Const::Resource(_) => AVal::bits(RES),
+        Const::Type { ty, .. } => AVal::ty(ty.0),
+        Const::Primitive(t) => AVal::ty(PRIM | *t as u32),
+        Const::Proc(p) => AVal::proc(p.0),
+        Const::Instance(_) => AVal::bits(INST),
+        Const::GlobalVars(_) => AVal::bits(GVARS),
+    }
+}
+
+impl<'a> Model<'a> {
+    pub fn new(image: &'a ProgramImage, mode: Mode) -> Model<'a> {
+        let hier = Hier::new(image);
+        let fields = Fields::new(image, &hier);
+        let procs = Procs::new(image);
+        let name_texts: HashMap<Vec<u8>, u32> = image.strings.iter().enumerate().map(|(i, s)| (s.clone(), i as u32)).collect();
+        let mut m = Model {
+            image,
+            hier,
+            fields,
+            procs,
+            mode,
+            locs: Vec::new(),
+            vals: Vec::new(),
+            why: Vec::new(),
+            spread: Vec::new(),
+            readers: Vec::new(),
+            roots: Vec::new(),
+            root_index: HashMap::new(),
+            field_loc: Vec::new(),
+            global_loc: Vec::new(),
+            builtin_loc: HashMap::new(),
+            usr_loc: 0,
+            proc_base: Vec::new(),
+            global_by_name: HashMap::new(),
+            host_root: Vec::new(),
+            escapes: Vec::new(),
+            esc_seen: HashMap::new(),
+            escaped_vars: false,
+            escaped_gvars: false,
+            world_cls: ANY,
+            list_cls: ANY,
+            cls: HashMap::new(),
+            name_texts,
+            global_procs: HashMap::new(),
+            all_procs: (0..image.procs.len() as u32).collect(),
+            taken_procs: Vec::new(),
+            src_type: vec![None; image.procs.len()],
+            field_locs_cache: Default::default(),
+            all_fields_cache: Default::default(),
+            literal_fields_cache: Default::default(),
+            literal_names: Default::default(),
+            literal_texts: Default::default(),
+            groups: Vec::new(),
+            grew_at: Vec::new(),
+            clock: 0,
+            vars_escapes: Vec::new(),
+            group_by_set: HashMap::new(),
+            groups_of: vec![Vec::new(); image.procs.len()],
+            unhandled: HashMap::new(),
+            stack_mismatch: 0,
+            analyses: 0,
+            elapsed: 0.0,
+            dirty: vec![false; image.procs.len()],
+        };
+        for p in ["/world", "/client", "/image", "/matrix", "/icon", "/regex", "/sound", "/atom", "/atom/movable", "/obj", "/mob", "/turf", "/area", "/datum", "/mutable_appearance", "/savefile", "/database", "/database/query", "/callee", "/list", "/alist", "/generator", "/vector", "/particles", "/filter"] {
+            if let Some(&t) = m.hier.by_path.get(p.as_bytes()) {
+                m.cls.insert(p, t);
+            }
+        }
+        m.world_cls = m.cls.get("/world").copied().unwrap_or(ANY);
+        m.taken_procs = (0..image.procs.len() as u32).filter(|&p| m.procs.taken[p as usize]).collect();
+        // Variable names some literal text of the program spells (what a by-name write with a literal key can reach).
+        let mut lits: std::collections::HashSet<&[u8]> = std::collections::HashSet::new();
+        let mut lit = |c: &Const| {
+            if let Const::Str(id) = c {
+                lits.insert(image.string(*id));
+            }
+        };
+        for d in &image.procs {
+            for insn in &d.code {
+                for o in &insn.operands {
+                    if let rustydream_image::Operand::Value(v) = o {
+                        lit(&v.constant);
+                    }
+                }
+            }
+            for prm in &d.params {
+                lit(&prm.default);
+            }
+        }
+        for t in &image.types {
+            t.var_decls.iter().for_each(|d| lit(&d.default));
+            t.var_defaults.iter().for_each(|(_, c)| lit(c));
+        }
+        for g in &image.globals {
+            lit(&g.default);
+        }
+        let mut names: Vec<u32> = m.fields.fields.iter().map(|f| f.name.0).collect();
+        names.extend(image.globals.iter().map(|g| g.name.0));
+        names.extend(m.name_texts.values().copied());
+        for n in names {
+            if lits.contains(image.string(rustydream_image::StrId(n))) {
+                m.literal_names.insert(n);
+            }
+        }
+        m.literal_texts = lits.into_iter().map(|t| t.to_vec()).collect();
+        m.build_locs();
+        m
+    }
+
+    pub fn cls_of(&self, path: &str) -> u32 {
+        self.cls.get(path).copied().unwrap_or(ANY)
+    }
+
+    fn add_loc(&mut self, l: Loc, v: AVal) -> u32 {
+        self.locs.push(l);
+        self.vals.push(v);
+        self.grew_at.push(0);
+        self.why.push(NOPROV);
+        self.spread.push(false);
+        self.readers.push(Vec::new());
+        self.locs.len() as u32 - 1
+    }
+
+    pub fn root(&mut self, cat: Cat, proc: u32, pc: u32) -> u32 {
+        if let Some(&r) = self.root_index.get(&(cat, proc, pc)) {
+            return ROOT | r;
+        }
+        let r = self.roots.len() as u32;
+        self.roots.push((cat, proc, pc));
+        self.root_index.insert((cat, proc, pc), r);
+        ROOT | r
+    }
+
+    pub fn opaque(&self) -> AVal {
+        let mut v = AVal::OPAQUEV;
+        if self.escaped_vars {
+            v.bits |= VARS;
+        }
+        if self.escaped_gvars {
+            v.bits |= GVARS;
+        }
+        v
+    }
+
+    fn build_locs(&mut self) {
+        let image = self.image;
+        for (i, g) in image.globals.iter().enumerate() {
+            self.global_by_name.insert(g.name.0, i as u32);
+        }
+        for i in 0..self.fields.fields.len() {
+            let f = &self.fields.fields[i];
+            let mut v = AVal::BOT;
+            for (_, c) in &f.defaults {
+                v = self.hier.join(v, const_kind(c));
+            }
+            let l = self.add_loc(Loc::Field(i as u32), v);
+            self.field_loc.push(l);
+        }
+        for (i, g) in image.globals.iter().enumerate() {
+            let l = self.add_loc(Loc::Global(i as u32), const_kind(&g.default));
+            self.global_loc.push(l);
+        }
+        // A `var/global` declared on a type is the global of that name.
+        for i in 0..self.fields.fields.len() {
+            let f = &self.fields.fields[i];
+            if f.is_static {
+                if let Some(&g) = self.global_by_name.get(&f.name.0) {
+                    let gl = self.global_loc[g as usize];
+                    let fv = self.vals[self.field_loc[i]as usize];
+                    self.vals[gl as usize] = self.hier.join(self.vals[gl as usize], fv);
+                    self.field_loc[i] = gl;
+                }
+            }
+        }
+        // Fields a native writes by name: number or null, from the host.
+        for n in NATIVE_FIELDS {
+            let Some(&name) = self.name_texts.get(n.as_bytes()) else { continue };
+            for i in 0..self.fields.fields.len() {
+                if self.fields.fields[i].name.0 != name {
+                    continue;
+                }
+                let l = self.field_loc[i];
+                let r = self.root(Cat::HostResult, name, 0);
+                self.vals[l as usize] = self.hier.join(self.vals[l as usize], AVal::bits(NUM | NULL));
+                self.why[l as usize] = r;
+                self.note_escape(EscKind::NativeWrite, u32::MAX, 0, self.fields.fields[i].root, AVal::bits(NUM | NULL));
+            }
+        }
+        let names: Vec<u32> = BUILTIN_VARS.iter().filter_map(|n| self.name_texts.get(n.as_bytes()).copied()).collect();
+        for n in names {
+            if self.builtin_loc.contains_key(&n) {
+                continue;
+            }
+            let r = self.root(Cat::BuiltinVar, n, 0);
+            let l = self.add_loc(Loc::Builtin(n), self.opaque());
+            self.why[l as usize] = r;
+            self.builtin_loc.insert(n, l);
+        }
+        let r = self.root(Cat::Frame, 0, 0);
+        self.usr_loc = self.add_loc(Loc::Usr, AVal::obj(ANY).with(NULL));
+        self.why[self.usr_loc as usize] = r;
+        // The type each generated proc runs on: a type's initializer, a map instance's override proc.
+        for (t, def) in image.types.iter().enumerate() {
+            if let Some(p) = def.initializer {
+                self.src_type[p.index()] = Some(t as u32);
+            }
+        }
+        for inst in &image.instances {
+            if let Some(p) = inst.init {
+                self.src_type[p.index()] = Some(inst.ty.0);
+            }
+        }
+        let hooks: Vec<Vec<u8>> = HOST_HOOKS.iter().map(|h| name_key(h.as_bytes())).collect();
+        let client = self.cls_of("/client");
+        let turf = self.cls_of("/turf");
+        let matrix = self.cls_of("/matrix");
+        for (i, d) in image.procs.iter().enumerate() {
+            let path = d.path.map(|p| image.string(p).to_vec()).unwrap_or_default();
+            let owner = match d.owner {
+                ProcOwner::Type(t) => Some(t.0),
+                _ => None,
+            };
+            if owner.is_none() && path.starts_with(b"/proc/") {
+                self.global_procs.entry(name_key(&path[6..])).or_default().push(i as u32);
+            }
+            let world_proc = owner.is_none() && path.starts_with(b"/world/");
+            let name = d.name.map(|n| name_key(image.string(n))).unwrap_or_default();
+            let is_hook = hooks.contains(&name) || name.starts_with(b"operator");
+            let root = d.is_verb
+                || world_proc
+                || owner.is_some_and(|o| (self.world_cls != ANY && self.hier.is_sub(o, self.world_cls)) || (client != ANY && self.hier.is_sub(o, client)))
+                || is_hook;
+            self.host_root.push(root);
+            let base = self.locs.len() as u32;
+            self.proc_base.push(base);
+            self.add_loc(Loc::Ret(i as u32), AVal::BOT);
+            let src = match (owner, self.src_type[i]) {
+                (Some(o), _) => AVal::obj(o),
+                (None, Some(t)) => AVal::obj(t),
+                (None, None) if world_proc => AVal::obj(self.world_cls).with(NULL),
+                (None, None) if matches!(d.owner, ProcOwner::Generated) => AVal::obj(ANY).with(NULL),
+                _ => AVal::NULLV,
+            };
+            self.add_loc(Loc::Src(i as u32), src);
+            self.add_loc(Loc::Dot(i as u32), AVal::NULLV);
+            for (a, p) in d.params.iter().enumerate() {
+                let mut v = AVal::BOT;
+                let mut why = NOPROV;
+                if root {
+                    // `New(loc)` from the map loader passes the turf; a `/matrix` New and every other hook take what the host gives.
+                    if name == b"New" && a == 0 && owner.is_some_and(|o| matrix == ANY || !self.hier.is_sub(o, matrix)) && !d.is_verb {
+                        v = AVal::obj(turf).with(NULL);
+                    } else {
+                        v = self.opaque();
+                        why = self.root(Cat::HostParam, i as u32, 0);
+                    }
+                    v = self.hier.join(v, const_kind(&p.default));
+                }
+                let l = self.add_loc(Loc::Arg(i as u32, a as u32), v);
+                self.why[l as usize] = why;
+            }
+            for (a, l) in d.locals.iter().enumerate() {
+                self.add_loc(Loc::Local(i as u32, a as u32), const_kind(&l.default));
+            }
+        }
+    }
+
+    pub fn ret_loc(&self, p: u32) -> u32 {
+        self.proc_base[p as usize]
+    }
+    pub fn src_loc(&self, p: u32) -> u32 {
+        self.proc_base[p as usize] + 1
+    }
+    pub fn dot_loc(&self, p: u32) -> u32 {
+        self.proc_base[p as usize] + 2
+    }
+    pub fn arg_loc(&self, p: u32, i: u32) -> Option<u32> {
+        let n = self.image.procs[p as usize].params.len() as u32;
+        (i < n).then(|| self.proc_base[p as usize] + 3 + i)
+    }
+    pub fn local_loc(&self, p: u32, i: u32) -> Option<u32> {
+        let d = &self.image.procs[p as usize];
+        let (np, nl) = (d.params.len() as u32, d.locals.len() as u32);
+        (i < nl).then(|| self.proc_base[p as usize] + 3 + np + i)
+    }
+
+    /// The builtin location of `name`, if it is a builtin name.
+    pub fn builtin(&self, name: u32) -> Option<u32> {
+        self.builtin_loc.get(&name).copied()
+    }
+
+    /// Every location `o.name` can be for an object `o` of class `c`.
+    pub fn field_locs(&self, c: u32, name: u32) -> std::rc::Rc<[u32]> {
+        if let Some(hit) = self.field_locs_cache.borrow().get(&(c, name)) {
+            return hit.clone();
+        }
+        let mut out: Vec<u32> = Vec::new();
+        if c == ANY || c & PRIM != 0 {
+            if let Some(fs) = self.fields.by_name.get(&name) {
+                out.extend(fs.iter().map(|&f| self.field_loc[f as usize]));
+            }
+            if let Some(b) = self.builtin(name) {
+                out.push(b);
+            }
+        } else if let Some(f) = self.fields.resolve(&self.hier, c, name) {
+            out.push(self.field_loc[f as usize]);
+        } else {
+            out.extend(self.fields.below(&self.hier, c, name).iter().map(|&f| self.field_loc[f as usize]));
+            if let Some(b) = self.builtin(name) {
+                out.push(b);
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+        let rc: std::rc::Rc<[u32]> = out.into();
+        self.field_locs_cache.borrow_mut().insert((c, name), rc.clone());
+        rc
+    }
+
+    /// The fields of an object of class `c` whose name is one of the program's literal texts.
+    pub fn literal_field_locs(&self, c: u32) -> std::rc::Rc<[u32]> {
+        if let Some(hit) = self.literal_fields_cache.borrow().get(&c) {
+            return hit.clone();
+        }
+        let all = self.all_field_locs(c);
+        let out: Vec<u32> = all
+            .iter()
+            .copied()
+            .filter(|&l| match self.locs[l as usize] {
+                Loc::Field(f) => self.literal_names.contains(&self.fields.fields[f as usize].name.0),
+                Loc::Builtin(n) => self.literal_names.contains(&n),
+                Loc::Global(g) => self.literal_names.contains(&self.image.globals[g as usize].name.0),
+                _ => true,
+            })
+            .collect();
+        let rc: std::rc::Rc<[u32]> = out.into();
+        self.literal_fields_cache.borrow_mut().insert(c, rc.clone());
+        rc
+    }
+
+    /// Every field of an object of class `c` (a write by a name the code computes).
+    pub fn all_field_locs(&self, c: u32) -> std::rc::Rc<[u32]> {
+        if let Some(hit) = self.all_fields_cache.borrow().get(&c) {
+            return hit.clone();
+        }
+        let mut out = Vec::new();
+        for (i, f) in self.fields.fields.iter().enumerate() {
+            if c == ANY || self.hier.is_sub(f.root, c) || self.hier.is_sub(c, f.root) {
+                out.push(self.field_loc[i]);
+            }
+        }
+        out.extend(self.builtin_loc.values().copied());
+        out.sort_unstable();
+        out.dedup();
+        let rc: std::rc::Rc<[u32]> = out.into();
+        self.all_fields_cache.borrow_mut().insert(c, rc.clone());
+        rc
+    }
+
+    /// Join `v` (from `prov`) into location `l`. Returns true when it grew; the readers are queued.
+    pub fn write(&mut self, l: u32, v: AVal, prov: u32, spread: bool, queue: &mut VecDeque<u32>) -> bool {
+        if v.is_bot() {
+            return false;
+        }
+        let old = self.vals[l as usize];
+        let new = self.hier.join(old, v);
+        if new == old {
+            return false;
+        }
+        self.vals[l as usize] = new;
+        self.clock += 1;
+        self.grew_at[l as usize] = self.clock;
+        if prov != NOPROV && prov != l {
+            self.why[l as usize] = prov;
+        }
+        if spread {
+            self.spread[l as usize] = true;
+        }
+        // A builtin variable keeps no reference to a `vars` list: a host list variable (`contents`, `overlays`,
+        // `verbs`, ...) copies what it is assigned, and the others take no list.
+        for &r in &self.readers[l as usize] {
+            if !self.dirty[r as usize] {
+                self.dirty[r as usize] = true;
+                queue.push_back(r);
+            }
+        }
+        match self.locs[l as usize] {
+            Loc::Ret(p) if !self.groups_of[p as usize].is_empty() => {
+                for g in self.groups_of[p as usize].clone() {
+                    let sink = self.groups[g as usize].slots[0];
+                    self.write(sink, new, l, false, queue);
+                }
+            }
+            Loc::Sink(g, slot) if slot >= 1 => {
+                let members = self.groups[g as usize].members.clone();
+                for &t in members.iter() {
+                    let target = if slot == 1 { Some(self.src_loc(t)) } else { self.arg_loc(t, slot - 2) };
+                    let Some(target) = target else { continue };
+                    let mut v = new;
+                    if slot == 1 && v.has(OBJ) {
+                        if let Some(o) = self.procs.owner[t as usize] {
+                            v.obj = self.hier.meet(v.obj, o);
+                        }
+                    }
+                    self.write(target, v, l, spread, queue);
+                }
+            }
+            _ => {}
+        }
+        true
+    }
+
+    /// The shared group of a wide call's target set (made on first use: each member's parameters take their defaults, a
+    /// call may pass fewer arguments).
+    pub fn wide_group(&mut self, targets: &[u32], queue: &mut VecDeque<u32>) -> u32 {
+        use std::hash::{Hash, Hasher};
+        let mut hs = std::collections::hash_map::DefaultHasher::new();
+        targets.hash(&mut hs);
+        let key = (hs.finish(), targets.len());
+        if let Some(&g) = self.group_by_set.get(&key) {
+            return g;
+        }
+        let g = self.groups.len() as u32;
+        let width = targets.iter().map(|&t| self.image.procs[t as usize].params.len()).max().unwrap_or(0);
+        let mut ret = AVal::BOT;
+        for &t in targets {
+            ret = self.hier.join(ret, self.vals[self.ret_loc(t) as usize]);
+        }
+        let mut slots = Vec::with_capacity(width + 2);
+        slots.push(self.add_loc(Loc::Sink(g, 0), ret));
+        for i in 0..width + 1 {
+            slots.push(self.add_loc(Loc::Sink(g, i as u32 + 1), AVal::BOT));
+        }
+        self.groups.push(WideGroup { members: targets.into(), slots });
+        self.group_by_set.insert(key, g);
+        for &t in targets {
+            self.groups_of[t as usize].push(g);
+            for i in 0..self.image.procs[t as usize].params.len() {
+                let d = const_kind(&self.image.procs[t as usize].params[i].default);
+                let l = self.arg_loc(t, i as u32).unwrap();
+                self.write(l, d, NOPROV, false, queue);
+            }
+        }
+        g
+    }
+
+    pub fn escape_vars(&mut self, queue: &mut VecDeque<u32>) {
+        if self.escaped_vars {
+            return;
+        }
+        self.escaped_vars = true;
+        self.requeue_all(queue);
+    }
+
+    pub fn escape_gvars(&mut self, queue: &mut VecDeque<u32>) {
+        if self.escaped_gvars {
+            return;
+        }
+        self.escaped_gvars = true;
+        self.requeue_all(queue);
+    }
+
+    fn requeue_all(&mut self, queue: &mut VecDeque<u32>) {
+        // Every location seeded with the opaque set takes the bound lists too.
+        let o = self.opaque();
+        for i in 0..self.vals.len() {
+            if self.vals[i].bits & OPAQUE == OPAQUE {
+                self.vals[i] = self.hier.join(self.vals[i], o);
+            }
+        }
+        for p in 0..self.dirty.len() {
+            if !self.dirty[p] {
+                self.dirty[p] = true;
+                queue.push_back(p as u32);
+            }
+        }
+    }
+
+    pub fn note_escape(&mut self, kind: EscKind, proc: u32, pc: u32, class: u32, value: AVal) {
+        match self.esc_seen.get(&(kind, proc, pc)) {
+            Some(&i) => {
+                let e = &mut self.escapes[i];
+                e.class = self.hier.nca(e.class, class);
+                e.value = self.hier.join(e.value, value);
+            }
+            None => {
+                self.esc_seen.insert((kind, proc, pc), self.escapes.len());
+                self.escapes.push(Escape { kind, proc, pc, class, value });
+            }
+        }
+    }
+
+    /// Run to the fixpoint.
+    pub fn solve(&mut self) {
+        let t = Instant::now();
+        let mut queue: VecDeque<u32> = VecDeque::new();
+        for p in 0..self.image.procs.len() as u32 {
+            self.dirty[p as usize] = true;
+            queue.push_back(p);
+        }
+        let mut reads: Vec<Vec<u32>> = vec![Vec::new(); self.image.procs.len()];
+        let mut interp = crate::interp::Interp::new();
+        let mut last = Instant::now();
+        let mut slow: Vec<(f64, u32)> = Vec::new();
+        while let Some(p) = queue.pop_front() {
+            self.dirty[p as usize] = false;
+            self.analyses += 1;
+            if last.elapsed().as_secs_f64() >= 10.0 {
+                last = Instant::now();
+                eprintln!("type-infer: {:?} solve: {:.0} s, {} analyses, {} queued", self.mode, t.elapsed().as_secs_f64(), self.analyses, queue.len());
+            }
+            let one = Instant::now();
+            let started = self.clock;
+            let mut got = interp.run(self, p, &mut queue, None);
+            got.sort_unstable();
+            got.dedup();
+            // Register the new reads.
+            let old = &reads[p as usize];
+            let mut merged = Vec::with_capacity(old.len().max(got.len()));
+            let (mut i, mut j) = (0, 0);
+            while i < old.len() || j < got.len() {
+                if j >= got.len() || (i < old.len() && old[i] < got[j]) {
+                    merged.push(old[i]);
+                    i += 1;
+                } else if i >= old.len() || got[j] < old[i] {
+                    self.readers[got[j] as usize].push(p);
+                    merged.push(got[j]);
+                    j += 1;
+                } else {
+                    merged.push(old[i]);
+                    i += 1;
+                    j += 1;
+                }
+            }
+            reads[p as usize] = merged;
+            // A location this run read and that grew while it ran: the read may be stale.
+            if got.iter().any(|&l| self.grew_at[l as usize] > started) && !self.dirty[p as usize] {
+                self.dirty[p as usize] = true;
+                queue.push_back(p);
+            }
+            let took = one.elapsed().as_secs_f64();
+            if took > 0.05 {
+                slow.push((took, p));
+                if took > 0.5 && std::env::var_os("TYPE_INFER_TRACE").is_some() {
+                    let d = &self.image.procs[p as usize];
+                    eprintln!(
+                        "type-infer: slow analysis {took:.2} s: {} ({} insns, {} locals, {} blocks run, {} call targets, {} reads)",
+                        crate::hier::proc_label(self.image, rustydream_image::ProcId(p)),
+                        d.code.len(),
+                        d.locals.len(),
+                        interp.stat_blocks,
+                        interp.stat_targets,
+                        got.len()
+                    );
+                }
+            }
+        }
+        self.elapsed = t.elapsed().as_secs_f64();
+        if std::env::var_os("TYPE_INFER_TRACE").is_some() {
+            // Where the fixpoint spent its time: the slowest single proc analyses.
+            slow.sort_by(|a, b| b.0.total_cmp(&a.0));
+            let total: f64 = slow.iter().map(|s| s.0).sum();
+            eprintln!("type-infer: {} proc analyses over 50 ms took {total:.1} s; slowest:", slow.len());
+            for (took, p) in slow.iter().take(15) {
+                eprintln!("  {took:.2} s  {}", crate::hier::proc_label(self.image, rustydream_image::ProcId(*p)));
+            }
+        }
+    }
+
+    pub fn loc_label(&self, l: u32) -> String {
+        let image = self.image;
+        let proc = |p: u32| crate::hier::proc_label(image, rustydream_image::ProcId(p));
+        match self.locs[l as usize] {
+            Loc::Field(f) => {
+                let f = &self.fields.fields[f as usize];
+                format!("{}/var/{}", crate::hier::type_label(image, f.root), image.text(f.name))
+            }
+            Loc::Builtin(n) => format!("builtin {}", image.text(rustydream_image::StrId(n))),
+            Loc::Global(g) => format!("global {}", image.text(image.globals[g as usize].name)),
+            Loc::Usr => "usr".into(),
+            Loc::Ret(p) => format!("{} return", proc(p)),
+            Loc::Sink(g, slot) => format!("wide call group {g} slot {slot}"),
+            Loc::Src(p) => format!("{} src", proc(p)),
+            Loc::Dot(p) => format!("{} .", proc(p)),
+            Loc::Arg(p, i) => format!("{} arg {}", proc(p), image.text(image.procs[p as usize].params[i as usize].name)),
+            Loc::Local(p, i) => format!("{} local {}", proc(p), image.text(image.procs[p as usize].locals[i as usize].name)),
+        }
+    }
+
+    /// The root an unknown location's value came from: follow `why` through locations.
+    pub fn root_of(&self, l: u32) -> Option<(Cat, u32, u32)> {
+        let mut cur = self.why[l as usize];
+        let mut seen = 0;
+        while cur != NOPROV {
+            if cur & ROOT != 0 {
+                return Some(self.roots[(cur & !ROOT) as usize]);
+            }
+            seen += 1;
+            if seen > 64 {
+                return None;
+            }
+            cur = self.why[cur as usize];
+        }
+        None
+    }
+}

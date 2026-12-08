@@ -9,6 +9,8 @@
 # The two boots run one after the other, each with a fresh log directory (data/logs/digest-pair, the `log-directory` param):
 # boots that share log files count their writes differently. SIDE= runs one, so each call stays under the 10-minute cap. Each boot runs under its own test-world machine
 # slot and `timeout 580`. Run from the worktree root.
+# PAIR_VAR=<name> pairs on another switch than BWORLD_REPLACE (off sets it to 0, on to $REPLACE or all): PAIR_VAR=BWORLD_AOT
+# compares generated bodies off and on (runtime/docs/aot.md), with the replacements as they are by default on both sides.
 set -euo pipefail
 ex="$1"; img="$2"; out="$3"; ticks="${4:-}"; params="${5:-}"
 side_sel="${SIDE:-all}"
@@ -18,8 +20,13 @@ one() { # side replace-selection
   rm -rf "$out/$side"; mkdir -p "$out/$side"
   # Each side starts from no log files: a second boot that finds the first one's logs counts its writes differently.
   rm -rf data/logs/digest-pair
+  # Each side starts from the same persistence files (data/persistent: filth, paintings, ...): every boot rewrites them at
+  # shutdown, so a side that loads what the previous boot (or any other world of this checkout) saved differs from it (a dirt
+  # decal's `age` is the saved age + 1). The first side of an out dir keeps a copy; every side starts from that copy.
+  if [ -d data/persistent ] && [ ! -d "$out/persistent.start" ]; then cp -r data/persistent "$out/persistent.start"; fi
+  if [ -d "$out/persistent.start" ]; then rm -rf data/persistent; cp -r "$out/persistent.start" data/persistent; fi
   local t0; t0=$(date +%s)
-  BWORLD_REPLACE="$sel" BWORLD_STATE_DIGEST="$out/$side" BWORLD_STATE_DIGEST_TICKS="$ticks" BWORLD_TIMEOUT=560 \
+  env "${PAIR_VAR:-BWORLD_REPLACE}=$sel" BWORLD_STATE_DIGEST="$out/$side" BWORLD_STATE_DIGEST_TICKS="$ticks" BWORLD_TIMEOUT=560 \
     BWORLD_STATE_DIGEST_DUMP="${DUMP:-}" BWORLD_PARAMS="${params:+$params&}log-directory=digest-pair" BWORLD_MAX_TICK="${BWORLD_MAX_TICK:-}" \
     bash tools/machine_slots.sh run test_world --label "digest $side" -- \
     timeout 580 "$ex" "$img" > "$out/$side.out" 2> "$out/$side.log" || true

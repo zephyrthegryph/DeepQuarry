@@ -285,6 +285,8 @@ pub struct Vm {
     pub(crate) del_procs: Vec<Option<Option<ProcId>>>,
     /// What the reclaim step did (`lifetime.rs`).
     pub lifetime: crate::lifetime::LifetimeStats,
+    /// Generated native bodies by proc (`aot.rs`, [`Vm::install_aot`]).
+    pub(crate) aot: crate::aot::AotState,
     /// The replacement table (`replace.rs`): procs a Rust function runs in place of the DM body.
     pub(crate) repl: crate::replace::Table,
 }
@@ -407,7 +409,9 @@ pub(crate) fn target(insn: &Insn, i: usize) -> usize {
     }
 }
 
-pub(crate) enum Step {
+/// What an instruction did (public for generated code, `crate::aot`).
+#[doc(hidden)]
+pub enum Step {
     Next,
     Sleep(f32),
     Done(Value),
@@ -480,6 +484,7 @@ impl Vm {
             rc_cands: Vec::new(),
             del_procs: Vec::new(),
             lifetime: Default::default(),
+            aot: Default::default(),
             repl: Default::default(),
             image,
         };
@@ -560,6 +565,7 @@ impl Vm {
         match self.find_str(name).and_then(|id| self.global_names.get(&id).copied()) {
             Some(i) => {
                 self.globals_gen += 1;
+                infer_note!(host, crate::infercheck::Place::Global(i as u32), &value);
                 Vm::store_counted(host, &mut self.globals[i], value);
                 true
             }
@@ -1097,6 +1103,10 @@ impl Vm {
             args.extend_from_slice(&d.params[passed..]);
         }
         debug_assert!(args.len() >= nparams);
+        #[cfg(feature = "infer-check")]
+        for (i, a) in args.iter().take(nparams).enumerate() {
+            crate::infercheck::note(host, crate::infercheck::Place::Arg(proc, i as u32), a);
+        }
         // The frame's places (arguments, `src`, `usr`) are not counted while the fiber runs (`lifetime.rs`); a fiber that waits
         // to start is parked ([`Vm::spawn_call`]).
         let pushed_at = {
@@ -1272,6 +1282,8 @@ impl Vm {
         let mut cur_proc: Option<ProcId> = None;
         let mut cur_fast: Arc<[crate::fastcode::Fast]> = Arc::from(Vec::new());
         let mut recent: [(Option<ProcId>, Option<Arc<[crate::fastcode::Fast]>>); 4] = Default::default();
+        // The last frame segment's mode and depth (generated bodies installed: `AotState::transitions`).
+        let mut seg: Option<(bool, usize)> = None;
         'frame: loop {
             let Some(frame) = fib.frames.last() else {
                 return Ok(Outcome::Done(Value::Null));
@@ -1306,6 +1318,32 @@ impl Vm {
                 cur_proc = Some(proc);
             }
             let code = &image.procs[proc.index()].code;
+            // A generated body (`aot.rs`): it runs the frame until it calls, returns, traps, sleeps or spends the budget, then
+            // the loop goes on as after an interpreted instruction. Off under `BVM_PROFILE` (the profile counts instructions).
+            if !PROFILE {
+                let body = host.aot_body(self, proc);
+                if self.aot.counting {
+                    let depth = fib.frames.len();
+                    self.aot.note_transition(seg, (body.is_some(), depth));
+                    seg = Some((body.is_some(), depth));
+                }
+                if let Some(body) = body {
+                    self.aot.entered += 1;
+                    let mut at = Vm::frame(fib).pc;
+                    match body(self, host, fib, code, &cur_fast, &mut at, &mut left) {
+                        crate::fastcode::Flow::Out(Ok(Step::Next)) | crate::fastcode::Flow::Same | crate::fastcode::Flow::Back => continue 'frame,
+                        crate::fastcode::Flow::Out(r) => {
+                            // The frame that raised it: a body runs its generated callees directly (`aot::call_direct`), so
+                            // that is the frame on top, not always `proc`.
+                            let raised = fib.frames.last().map_or(proc, |f| f.proc);
+                            if let Some(out) = self.settle(host, fib, &image, raised, at, r)? {
+                                return Ok(out);
+                            }
+                            continue 'frame;
+                        }
+                    }
+                }
+            }
             loop {
                 if self.nest == 0 && host.lists().rc.due {
                     self.reclaim(host, fib, &[]);
@@ -1474,7 +1512,7 @@ impl Vm {
     /// back-edge.
     #[cold]
     #[inline(never)]
-    fn stall_dump(&mut self, fib: &Fiber) {
+    pub(crate) fn stall_dump(&mut self, fib: &Fiber) {
         DUMP_REQUEST.store(false, std::sync::atomic::Ordering::Relaxed);
         let frames: Vec<String> = fib.backtrace().iter().rev().take(24).map(|(p, pc)| format!("{} pc {pc}", self.proc_label(*p))).collect();
         eprintln!(
@@ -1634,6 +1672,7 @@ impl Vm {
             // `.` stops holding the value: it is the call's result now, a temporary of the caller.
             None => std::mem::replace(&mut frame.dot, Value::Null),
         };
+        infer_note!(host, crate::infercheck::Place::Ret(frame.proc), &value);
         self.release_frame_places(host, &mut frame, top);
         // The value given back leaves the frame's places too (`.` or a `return x` of a local): when nothing counts it, the next
         // instruction's pass sees it on the caller's stack (or gone, for a discarded call).
