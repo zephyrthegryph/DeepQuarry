@@ -154,7 +154,12 @@ impl<T: Send + Sync, Q: Clone + Ord, A: Clone + Eq, D: Clone + Ord> PublicationS
         key: &[u8],
         host: &H,
         accept: &mut dyn FnMut(&Arc<T>) -> bool,
-    ) -> (Option<Arc<T>>, Option<Q>) {
+    ) -> (Option<Arc<T>>, Option<Q>)
+    where
+        Q: Send + Sync + 'static,
+        A: Send + Sync + 'static,
+        D: Send + Sync + 'static,
+    {
         if host.observes_answers() {
             return self.visit_explained(key, host, accept);
         }
@@ -168,7 +173,12 @@ impl<T: Send + Sync, Q: Clone + Ord, A: Clone + Eq, D: Clone + Ord> PublicationS
         key: &[u8],
         admission: &dm_session::observations::ReceiptAdmission<'_, Q, A, D, H>,
         accept: &mut dyn FnMut(&Arc<T>) -> bool,
-    ) -> (Option<Arc<T>>, Option<Q>) {
+    ) -> (Option<Arc<T>>, Option<Q>)
+    where
+        Q: Send + Sync + 'static,
+        A: Send + Sync + 'static,
+        D: Send + Sync + 'static,
+    {
         let mut validate =
             |reads: &Receipt<Q, A, D>| admission.first_changed_receipted(reads, |_| {});
         let (accepted, changed) = match &self.attempt {

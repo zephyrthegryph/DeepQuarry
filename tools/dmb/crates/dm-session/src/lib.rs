@@ -18,5 +18,5 @@ pub mod observations;
 pub use observations::{
     DependencyCoverage, InputDelta, Observation,
     ObservationHost, ObservationLedger, Receipt, ReceiptAdmission, ReceiptGroupPool,
-    ReceiptStorageView, AnswerOracle,
+    ReceiptStorageView, AnswerOracle, KeptLeaf,
 };
