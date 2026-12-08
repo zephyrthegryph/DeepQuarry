@@ -1426,6 +1426,13 @@ Step 8: winget. `winget()` and `winexists()` send DreamDaemon's `0x00a9` query a
 which a real Dream Seeker sent as `text NUL u32 0`, in order (captured through `rd-proxy`). `net-threads.md` section 10;
 proof: `net_login` `winget_parks_until_the_answer`.
 
+Step 9: the game logs in. FluffStation on bworld with a real Dream Seeker: `client/New` completes with no runtime error on the
+client path, chat reaches the client, the round starts, wingets are answered. Fixed on the way (each against DreamDaemon):
+`istype(C)` on a `/client` var, a client's text, `world/IsBanned()`'s default, verbs by name in `call()`, a client's own var
+initializers and `view`, sound files output with `<<`. Not reached: the browser windows never call back (no Topic), so the
+lobby, chat panel and stat panel do not initialize; that is the next blocker. `net-threads.md` section 11; tool
+`runtime/tools/game_login_attempt.sh` (`CLIENT=seeker` for the real client).
+
 ## 2026-12-07 Generated native bodies (AOT) (feat/runtime-aot-1, design `_briefs/runtime_aot_design.md`)
 
 How it works, the flags and the tools: `runtime/docs/aot.md`. Crates `aot-gen` (the generator, the may-sleep analysis) and

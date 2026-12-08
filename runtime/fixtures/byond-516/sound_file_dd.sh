@@ -10,4 +10,5 @@ for i in $(seq 1 120); do grep -q "port=17996" "$LOG" 2>/dev/null && break; slee
 timeout 20 "$HERE/../../target/lane/rd-headless-bootstrap.exe" 127.0.0.1:17996 --linger-ms 3000 > "$OUT/sf_client.out" 2>&1
 wait $DDJS
 grep "type=0x006d" "$OUT/sf_client.out"
+grep -v "^Logging\|^World opened\|^Welcome\|^connected\|^Logged" "$LOG"
 rm -f "$LOG"

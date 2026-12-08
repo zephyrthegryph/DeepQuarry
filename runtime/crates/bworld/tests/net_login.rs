@@ -1096,6 +1096,7 @@ fn sounds_reach_the_client() {
     let key = session_key(&cap);
     let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/byond-516");
     let mut runner = boot_fixture("sound_route_probe.dmb");
+    runner.world.log_capture = Some(Vec::new());
     runner.world.clients.key_policy = Some("BigBadE".into());
     let mut phase_two = runner.world.phase_two_fields();
     phase_two.authentication_disabled = true;
@@ -1113,7 +1114,11 @@ fn sounds_reach_the_client() {
     for s in &sounds {
         eprintln!("sound {}", s.iter().map(|b| format!("{b:02x}")).collect::<String>());
     }
-    assert_eq!(sounds.len(), 5, "five sound commands");
+    assert_eq!(sounds.len(), 6, "six sound commands");
+    // `world << 'sound_probe.wav'` reaches the client the same way (and DreamDaemon writes nothing to the log for it).
+    assert_eq!(&sounds[5][2..], &sounds[4][2..]);
+    let log = runner.world.log_capture.take().unwrap();
+    assert!(log.iter().any(|l| l.contains("SOUND|sent")) && !log.iter().any(|l| l.contains("sound_probe")), "{log:?}");
     // `<< 'sound_probe.wav'`: DreamDaemon's bytes after the resource index (`fixtures/byond-516/sound_file_dd.sh`).
     assert_eq!(&sounds[4][2..], &[0, 0, 0, 0, 0, 0xff, 0, 1, 0xff, 0xff, 0, 0, 0, 0, 0, 0, 0xff]);
     assert_ne!(&sounds[0][..2], &[0xff, 0xff], "a play names a resource");
@@ -1200,8 +1205,9 @@ fn kick_logout_and_reconnect() {
         lines,
         ["ISBANNED|banned", "ISBANNED|bigbade", "LOGIN|BigBadE", "CLIENT|1", "KICK|BigBadE", "LOGOUT|BigBadE", "ISBANNED|bigbade", "LOGIN|BigBadE", "CLIENT|1", "LOGOUT|BigBadE"]
     );
-    // `istype(C)` with `var/client/C` (the type is primitive 59) and a client's text (its key), as DreamDaemon logged them.
-    assert!(log.iter().filter(|l| l.starts_with("CLIENT|")).all(|l| l == "CLIENT|1|BigBadE|1"), "{log:?}");
+    // `istype(C)` with `var/client/C` (the type is primitive 59), a client's text (its key), its own var initializers and its
+    // `view` from `world.view`, as DreamDaemon logged them.
+    assert!(log.iter().filter(|l| l.starts_with("CLIENT|")).all(|l| l == "CLIENT|1|BigBadE|1|2|15x13"), "{log:?}");
     let mob_of = |prefix: &str| log.iter().filter(|l| l.starts_with(prefix)).map(|l| l.rsplit('|').next().unwrap().to_string()).collect::<Vec<_>>();
     let logins = mob_of("LOGIN|");
     assert_eq!(logins.len(), 2);

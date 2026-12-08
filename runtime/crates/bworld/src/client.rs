@@ -311,7 +311,16 @@ pub fn login(
         }
     }
     let c = runner.world.create_object(ty);
+    // The client's own var initializers (`var/list/sent_assets = list()`), as DreamDaemon has them before `client/New()`.
+    if let Err(e) = runner.vm.init_object(&mut runner.world, c) {
+        runner.world.gap(format!("note: /client initializer failed at a login ({})", e.message));
+    }
     let w = &mut runner.world;
+    // `client.view` starts as `world.view` (a number or "WxH" text; the game's `getviewsize(view)` reads it).
+    if matches!(var(w, c, b"view"), Value::Null) {
+        let v = var(w, WORLD_OBJ, b"view");
+        w.set_named(c, b"view", v);
+    }
     w.set_named(c, b"key", Value::text(&key));
     w.set_named(c, b"ckey", Value::text(&ckey(&key)));
     w.set_named(c, b"address", Value::text(&peer.ip().to_string()));

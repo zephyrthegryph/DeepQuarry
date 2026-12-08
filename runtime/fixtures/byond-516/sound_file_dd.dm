@@ -23,6 +23,8 @@ mob/sf
 		spawn(5)
 			src << 'sound_probe.wav'
 			src << sound('sound_probe.wav')
+			world << 'sound_probe.wav'
+			world << sound('sound_probe.wav')
 			world.log << "SOUND|sent"
 			sleep(10)
 			world.log << "# end"

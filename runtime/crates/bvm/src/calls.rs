@@ -465,6 +465,21 @@ impl Vm {
         Ok(())
     }
 
+    /// The instance initializers of `obj`'s type, root first, each to completion: for an object the host makes without `new`
+    /// (a connecting `/client`: its `var/list/x = list()` declarations hold their lists before `client/New()`).
+    pub fn init_object<H: Host>(&mut self, host: &mut H, obj: ObjId) -> Result<(), VmError> {
+        let Some(tid) = host.type_of(obj) else { return Ok(()) };
+        self.run_inits_now(host, obj, tid).map_err(|t| VmError {
+            message: match t {
+                Trap::Runtime(m) => m,
+                _ => "initializer trapped".into(),
+            },
+            proc: None,
+            pc: 0,
+            unimplemented: None,
+        })
+    }
+
     /// Construct the objects the host made itself (see [`Host::take_host_created`]): the initializer procs root to leaf, then
     /// `New()` with no arguments, each to completion (a sleep detaches as in [`Vm::call_sync`]).
     pub(crate) fn construct_host_created<H: Host>(&mut self, host: &mut H) -> Result<(), Trap> {

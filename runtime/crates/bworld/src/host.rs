@@ -1116,6 +1116,26 @@ impl Host for World {
     fn output(&mut self, target: &Value, _value: &Value, text: &[u8]) -> HostResult<()> {
         match target {
             Value::Obj(o) if matches!(self.obj(*o).kind, Kind::World | Kind::Log) => {
+                // `world << 'file.ogg'` and `world << sound(...)` play on every client and write nothing to the log
+                // (`fixtures/byond-516/sound_file_dd.sh`; the game's `SEND_SOUND(world, ...)` round-start announcement).
+                if matches!(self.obj(*o).kind, Kind::World) {
+                    let is_sound_datum = match _value {
+                        Value::Obj(v) => self.types.by_path("/sound").is_some_and(|t| self.obj(*v).ty.is_some_and(|vt| self.types.is_a(vt, t))),
+                        _ => false,
+                    };
+                    let file = if is_sound_datum { None } else { self.sound_file_of(_value) };
+                    if is_sound_datum || file.is_some() {
+                        for i in 0..self.clients.conns.len() {
+                            let command = match (&file, _value) {
+                                (Some(path), _) => self.sound_file_command(path.clone()),
+                                (None, Value::Obj(v)) => self.sound_command(*v),
+                                _ => continue,
+                            };
+                            self.send_client(i, command);
+                        }
+                        return Ok(());
+                    }
+                }
                 // `world << x` also reaches every connected client (`world.log << x` only the log).
                 if matches!(self.obj(*o).kind, Kind::World) {
                     for i in 0..self.clients.conns.len() {
