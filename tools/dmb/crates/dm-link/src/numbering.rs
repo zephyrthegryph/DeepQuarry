@@ -177,6 +177,60 @@ pub(crate) fn number_by_order(
     Ok(())
 }
 
+/// The table whose indexes are slots (doc `incremental_core.md`, "Stable type slots"): its supplied order is observable
+/// (`typesof()`), so the order gives each key its position, while the index every row and word carries is a slot that
+/// survives an order change. Only the final `.dmb` write maps a slot to its position (`byond_dmb::dmb::ClassOrder`).
+pub(crate) const SLOTTED: Table = Table::Type;
+
+/// Slots of the ordered table `SLOTTED`. `positions`: every key at its position (`number_by_order`, pins included).
+/// `rows`: the previous assignment's rows whose key is not pinned now. Survivors keep their slot by `carry_table`
+/// (swap-remove fills the slot a removed key leaves); fresh keys take the next slots in order sequence. Without previous
+/// rows, or when they do not carry, the slots are the positions. Returns the slot assignment (pins first) and each
+/// slot's position (`None`: every slot is its position).
+pub(crate) fn slot_ordered(
+    table: Table,
+    positions: &[(Key, u32)],
+    rows: &[(Key, u32)],
+    fixed: &[(Key, u32)],
+    present: impl Fn(&Key) -> bool,
+    prefix: Option<u32>,
+) -> Result<(Vec<(Key, u32)>, Option<std::sync::Arc<[u32]>>), LinkError> {
+    let fixed_indexes: Vec<u32> = fixed.iter().map(|(_, index)| *index).collect();
+    let pins = match carry_table(table, rows, &present, &fixed_indexes, prefix) {
+        Carry::Renumber => return Ok((positions.to_vec(), None)),
+        Carry::Pins { pins, .. } => pins,
+    };
+    let pinned: FxHashSet<Key> = fixed.iter().map(|(key, _)| *key).collect();
+    let kept: FxHashSet<Key> = pins.iter().map(|(key, _)| *key).collect();
+    let mut assignment: Vec<(Key, u32)> = fixed.to_vec();
+    assignment.extend(pins);
+    let highest = assignment.iter().map(|(_, index)| *index).max();
+    let mut in_order: Vec<(Key, u32)> = positions
+        .iter()
+        .copied()
+        .filter(|(key, _)| !pinned.contains(key) && !kept.contains(key))
+        .collect();
+    in_order.sort_unstable_by_key(|(_, position)| *position);
+    allocate(table, highest, prefix.unwrap_or(0), in_order.into_iter().map(|(key, _)| key), |key, index| {
+        assignment.push((key, index))
+    })?;
+    let position_of: FxHashMap<Key, u32> = positions.iter().copied().collect();
+    let mut by_slot = vec![u32::MAX; assignment.len()];
+    for &(key, slot) in &assignment {
+        let position = *position_of.get(&key).ok_or(LinkError::UnknownKey(key))?;
+        let entry = by_slot.get_mut(slot as usize).ok_or(LinkError::IncompleteOrder(table))?;
+        if *entry != u32::MAX {
+            return Err(LinkError::FixedIndexCollision(table, slot));
+        }
+        *entry = position;
+    }
+    if by_slot.iter().any(|position| *position == u32::MAX) || assignment.len() != positions.len() {
+        return Err(LinkError::IncompleteOrder(table));
+    }
+    let identity = by_slot.iter().enumerate().all(|(slot, position)| slot as u32 == *position);
+    Ok((assignment, (!identity).then(|| by_slot.into())))
+}
+
 pub(crate) use crate::sharded::FxHashSet;
 
 #[cfg(test)]

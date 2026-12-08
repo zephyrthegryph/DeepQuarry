@@ -102,7 +102,8 @@ pub(crate) fn materialize_projection(
             }
         }
     }
-    mob_order.sort_by_key(|path| tables.index(Key::Type(*path)));
+    // The mob table follows the class table's observable order: class positions, not slots.
+    mob_order.sort_by_key(|path| tables.index(Key::Type(*path)).map(|slot| tables.class_position(slot)));
     materialize(dmb, tables, &mob_order)
 }
 #[cfg(test)]
