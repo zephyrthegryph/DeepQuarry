@@ -231,6 +231,11 @@ DreamDaemon captures): the repeating play on channel 7 at volume 42 is DreamDaem
 byte (resource index 0 included), the stop is DreamDaemon's `ff ff 00 00 00 00 07 ff 00`, pan -50 gives pan byte 0x41, and a
 position gives the 26-byte form with 1, -2, 3, falloff 1. Not proven: what Dream Seeker plays (no audio capture here).
 
+`client << 'file.wav'` (a sound file output without `sound()`; the game's round-start announcement) is a sound too, not text:
+DreamDaemon sends the 19-byte form with channel 0, full volume and the extension bytes `01 ff ff 00000000 00 00 ff`, while
+`<< sound('file.wav')` is the 9-byte form (`fixtures/byond-516/sound_file_dd.sh`). `World::sound_file_command` sends those bytes
+for a resource or file whose name ends in a sound extension; `sounds_reach_the_client` checks them.
+
 ## 8. Screen objects
 
 Code: `bworld/src/mapnet.rs` `map_screen` (read at each tick and at a login), `server/src/mapfeed.rs` (`MapFrame::screen`,

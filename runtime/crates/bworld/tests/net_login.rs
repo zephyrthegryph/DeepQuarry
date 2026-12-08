@@ -1113,7 +1113,9 @@ fn sounds_reach_the_client() {
     for s in &sounds {
         eprintln!("sound {}", s.iter().map(|b| format!("{b:02x}")).collect::<String>());
     }
-    assert_eq!(sounds.len(), 4, "four sound commands");
+    assert_eq!(sounds.len(), 5, "five sound commands");
+    // `<< 'sound_probe.wav'`: DreamDaemon's bytes after the resource index (`fixtures/byond-516/sound_file_dd.sh`).
+    assert_eq!(&sounds[4][2..], &[0, 0, 0, 0, 0, 0xff, 0, 1, 0xff, 0xff, 0, 0, 0, 0, 0, 0, 0xff]);
     assert_ne!(&sounds[0][..2], &[0xff, 0xff], "a play names a resource");
     assert_eq!(&sounds[0][2..], &[0x00, 0x00, 0x01, 0x00, 0x07, 0x6b, 0x00]);
     assert_eq!(sounds[1], [0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x07, 0xff, 0x00]);
@@ -1196,8 +1198,10 @@ fn kick_logout_and_reconnect() {
     let lines: Vec<String> = log.iter().map(|l| l.split('|').take(2).collect::<Vec<_>>().join("|")).collect();
     assert_eq!(
         lines,
-        ["ISBANNED|banned", "ISBANNED|bigbade", "LOGIN|BigBadE", "KICK|BigBadE", "LOGOUT|BigBadE", "ISBANNED|bigbade", "LOGIN|BigBadE", "LOGOUT|BigBadE"]
+        ["ISBANNED|banned", "ISBANNED|bigbade", "LOGIN|BigBadE", "CLIENT|1", "KICK|BigBadE", "LOGOUT|BigBadE", "ISBANNED|bigbade", "LOGIN|BigBadE", "CLIENT|1", "LOGOUT|BigBadE"]
     );
+    // `istype(C)` with `var/client/C` (the type is primitive 59) and a client's text (its key), as DreamDaemon logged them.
+    assert!(log.iter().filter(|l| l.starts_with("CLIENT|")).all(|l| l == "CLIENT|1|BigBadE|1"), "{log:?}");
     let mob_of = |prefix: &str| log.iter().filter(|l| l.starts_with(prefix)).map(|l| l.rsplit('|').next().unwrap().to_string()).collect::<Vec<_>>();
     let logins = mob_of("LOGIN|");
     assert_eq!(logins.len(), 2);

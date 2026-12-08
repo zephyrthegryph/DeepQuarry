@@ -35,6 +35,8 @@ mob/lr
 		..()
 		loc = locate(2, 2, 1)
 		world.log << "LOGIN|[key]|[ref(src)]"
+		var/client/C = client
+		world.log << "CLIENT|[istype(C)]|[C]|[istype(C, /client)]"
 		if(!kicked)
 			kicked = TRUE
 			spawn(10)

@@ -30,4 +30,5 @@ mob/sr
 			P.y = -2
 			P.z = 3
 			src << P
+			src << 'sound_probe.wav'
 			world.log << "SOUND|sent"

@@ -164,7 +164,9 @@ impl Vm {
             Value::Obj(o) => {
                 let found = match host.type_of(*o) {
                     Some(ty) if stat.is_some_and(|p| self.image.procs[p.index()].is_verb) => stat.map(|p| self.verb_override(ty, p)),
-                    Some(ty) => self.find_proc(ty, name),
+                    // A name no proc has runs the verb of that name (`call(obj, "name")()`, the game's
+                    // `after(src, delay, VERB_REF(fit_viewport))` on a /client verb; host corpus `call_by_name_verb`).
+                    Some(ty) => self.find_proc(ty, name).or_else(|| self.find_verb_by_name(ty, name)),
                     None if *o == host.world() => self.world_procs.get(&name).copied(),
                     None => None,
                 };
@@ -354,6 +356,35 @@ impl Vm {
         };
         self.set_cache(host, fib, obj);
         self.dispatch_call(host, fib, CallTarget::Dynamic(id), args)
+    }
+
+    /// The most derived verb named `name` (either spelling, `find_proc`'s) on `ty`'s chain; a verb with `set name = "Fit
+    /// Viewport"` is found by the last segment of its path, as `find_proc` finds such a proc.
+    fn find_verb_by_name(&mut self, ty: TypeId, name: StrId) -> Option<ProcId> {
+        let alt = self.alt_spelling(name);
+        let want: Vec<u8> = self.image.string(name).iter().map(|&c| if c == b' ' { b'_' } else { c }).collect();
+        let mut by_path = None;
+        for t in self.type_chain(ty) {
+            let info = &self.image.types[t.index()];
+            for p in info.verbs.iter().chain(info.procs.iter()) {
+                let def = &self.image.procs[p.index()];
+                if !def.is_verb {
+                    continue;
+                }
+                if def.name == Some(name) || (alt.is_some() && def.name == alt) {
+                    return Some(*p);
+                }
+                if by_path.is_none() {
+                    if let Some(path) = def.path {
+                        let path = self.image.string(path);
+                        if path.rsplit(|&c| c == b'/').next() == Some(want.as_slice()) {
+                            by_path = Some(*p);
+                        }
+                    }
+                }
+            }
+        }
+        by_path
     }
 
     /// Constant variable defaults of `tid`'s chain onto `obj`, root first so a subtype overrides.
