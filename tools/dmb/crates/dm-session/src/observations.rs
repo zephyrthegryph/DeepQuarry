@@ -12,20 +12,30 @@ pub use receipt_admission::ReceiptAdmission;
 /// `None`: unknown, the admission compares the host's answer itself.
 pub trait AnswerOracle<Q, A>: Sync {
     fn unchanged(&self, query: &Q, recorded: &A) -> Option<bool>;
-    /// Whether the leaf at `address` was proven (every read answered by this oracle, unchanged) under the oracle's current
-    /// answer generation: while the generation stands every answer is the one it was then, so the leaf still holds.
-    fn leaf_proven(&self, _address: usize) -> bool {
+    /// Whether the leaf at `address` is clean: its reads were entered in the oracle's reader index (`note_leaf_reads`) and
+    /// no answer among them changed since (a change reaches its readers through the index). A clean leaf holds without its
+    /// reads being asked again; a leaf the index does not hold, or one a change reached, is proven read by read.
+    fn leaf_clean(&self, _address: usize) -> bool {
         false
     }
-    /// Note that the leaf at `address` was proven against this oracle alone; `keep` holds the leaf so its address is not
-    /// reused while the note lives.
-    fn note_leaf_proven(&self, _address: usize, _keep: Box<dyn std::any::Any + Send + Sync>) {}
-    /// Whether a leaf found proven is to be proven again as well (a verify run), with `proven_leaf_differs` told when that
+    /// Enter the leaf at `address`, just proven against this oracle alone, in its reader index under each query it read;
+    /// `keep` holds the leaf so its address is not reused while the entry lives.
+    fn note_leaf_reads(&self, _address: usize, _keep: Box<dyn KeptLeaf>, _reads: &mut dyn Iterator<Item = &Q>) {}
+    /// Whether a leaf found clean is to be proven again as well (a verify run), with `proven_leaf_differs` told when that
     /// proof fails.
     fn verify_leaf_proofs(&self) -> bool {
         false
     }
     fn proven_leaf_differs(&self, _address: usize) {}
+}
+/// A leaf an oracle's reader index holds: the index drops it once nothing else does.
+pub trait KeptLeaf: Send + Sync {
+    fn holders(&self) -> usize;
+}
+impl<T: ?Sized + Send + Sync> KeptLeaf for std::sync::Arc<T> {
+    fn holders(&self) -> usize {
+        std::sync::Arc::strong_count(self)
+    }
 }
 pub use receipt_pool::ReceiptGroupPool;
 use std::{
