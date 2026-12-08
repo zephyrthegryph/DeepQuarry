@@ -858,7 +858,8 @@ impl Vm {
             if !declares(image, self, ty, name) {
                 return Err(Problem::Refused(format!("field {}.{}: not declared on {} or its parents", f.ty, f.var, f.ty)));
             }
-            if f.write {
+            // A var the covered DM body itself writes raw (no setter) is written raw by the Rust too: the same write.
+            if f.write && !defs.iter().any(|(_, p)| writes_raw(&listing(image, index, *p), f.var)) {
                 let setter = format!("set_{}", f.var);
                 for s in setters(image, self, ty, setter.as_bytes()) {
                     let sp = index.ident(s);
@@ -912,7 +913,18 @@ fn declares(image: &ProgramImage, vm: &Vm, ty: TypeId, name: StrId) -> bool {
     vm.type_chain(ty).iter().any(|t| {
         let d = &image.types[t.index()];
         d.var_decls.iter().any(|v| v.name == name) || d.var_defaults.iter().any(|(n, _)| *n == name) || d.builtin_overrides.iter().any(|(n, _)| *n == name)
-    }) || matches!(image.string(name), b"name" | b"desc" | b"icon" | b"icon_state" | b"loc" | b"x" | b"y" | b"z" | b"dir" | b"type" | b"tag" | b"layer" | b"density" | b"opacity" | b"contents" | b"appearance")
+    }) || matches!(image.string(name), b"name" | b"desc" | b"icon" | b"icon_state" | b"loc" | b"x" | b"y" | b"z" | b"dir" | b"type" | b"tag" | b"layer" | b"density" | b"opacity" | b"contents" | b"appearance" | b"luminosity")
+}
+
+/// Whether a body's listing writes `var` by name without a setter: a `SetVar`, augmented assignment, `Inc` or `Dec` whose
+/// operand is the variable `var` of some object (`."var"`).
+fn writes_raw(listing: &str, var: &str) -> bool {
+    let operand = format!(".\"{var}\"");
+    listing.lines().any(|l| {
+        let mut words = l.split_whitespace();
+        let (Some(_pc), Some(op)) = (words.next(), words.next()) else { return false };
+        (op == "SetVar" || op.starts_with("Aug") || op == "Inc" || op == "Dec") && l.contains(&operand)
+    })
 }
 
 /// The definitions named `name` (a proc) on `ty`'s chain and in its subtree: the generated `set_<var>` setters a write must go

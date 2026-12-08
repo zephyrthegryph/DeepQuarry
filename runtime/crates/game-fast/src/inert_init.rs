@@ -1079,7 +1079,7 @@ mod oas {
     use super::*;
     pub const IMMUTABLE_ATMOS: FieldKey = FieldKey(0);
     pub const Z: FieldKey = FieldKey(1);
-    pub const FIELDS: &[FieldDecl] = &[FieldDecl { ty: "/turf", var: "immutable_atmos", write: false }, FieldDecl { ty: "/atom", var: "z", write: false }];
+    pub const FIELDS: &[FieldDecl] = &[FieldDecl { ty: "/turf/open", var: "immutable_atmos", write: false }, FieldDecl { ty: "/atom", var: "z", write: false }];
     pub const REGISTER_OPEN_AIR: CallKey = CallKey(0);
     pub const CALLS: &[&str] = &["register_open_air"];
     pub const AIR_BULK_LEVELS: GlobalKey = GlobalKey(0);

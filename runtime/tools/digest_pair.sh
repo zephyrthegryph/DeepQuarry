@@ -18,6 +18,17 @@ one() { # side replace-selection
   rm -rf "$out/$side"; mkdir -p "$out/$side"
   # Each side starts from no log files: a second boot that finds the first one's logs counts its writes differently.
   rm -rf data/logs/digest-pair
+  # Each side starts from the same saved round state: a boot's round end writes data/persistent (filth with its age, paintings)
+  # and data/job_camp_list.json, which the next boot loads. The first side to run keeps a copy; every side starts from it.
+  if [ ! -d "$out/round-state" ]; then
+    mkdir -p "$out/round-state"
+    [ -d data/persistent ] && cp -r data/persistent "$out/round-state/"
+    [ -f data/job_camp_list.json ] && cp data/job_camp_list.json "$out/round-state/"
+  else
+    rm -rf data/persistent data/job_camp_list.json
+    [ -d "$out/round-state/persistent" ] && cp -r "$out/round-state/persistent" data/
+    [ -f "$out/round-state/job_camp_list.json" ] && cp "$out/round-state/job_camp_list.json" data/
+  fi
   local t0; t0=$(date +%s)
   BWORLD_REPLACE="$sel" BWORLD_STATE_DIGEST="$out/$side" BWORLD_STATE_DIGEST_TICKS="$ticks" BWORLD_TIMEOUT=560 \
     BWORLD_STATE_DIGEST_DUMP="${DUMP:-}" BWORLD_PARAMS="${params:+$params&}log-directory=digest-pair" BWORLD_MAX_TICK="${BWORLD_MAX_TICK:-}" \

@@ -1372,3 +1372,33 @@ the client mobs 0x46).
 
 Reproduce: `cargo test --profile lane -p rustydream-bworld --test net_login -- --nocapture` (`flooding_client_does_not_delay_another`
 runs by default) and `NET_CLIENTS=1,10,50,100 ... synthetic_clients -- --ignored --nocapture`.
+
+## 2026-12-07 Inert init in Rust (feat/runtime-inert-native-1, brief opus_inert_native)
+
+**What landed.** Nine Effectful replacements, in `crates/game-fast/src/inert_init.rs`, for `InitAtomInert` and the procs it
+calls. Design, measurements and verify results are in `docs/inert_init.md`.
+- They take 184,719 of 184,719 inert atoms (184,362 `/turf/space`).
+- Fallbacks, each counted by reason: `turf_instance_setup` 2,205 (turf has contents), `open_air_start` 4 (not a map load).
+- The replacement API gained static calls and globals (`procs`, `globals`, `call_def`, `global`), plus `index`/`set_index`,
+  `augment`, `builtin`, `call_value`, `runtime_exception` and `world`.
+- The install check now lets a replacement write a var raw when the covered DM body writes that var raw itself.
+- `replacements --listing=<proc>` prints the listing of any proc.
+
+**Debug flag.** `BWORLD_INERT_AB=1` alternates DM and Rust per call in one boot and times both sides.
+
+**Measured.**
+- Exact A/B: a `/turf/space` init takes 67.3 us as DM and 44.0 us as Rust.
+- Paired boots, 3 pairs: Atoms 30.26 to 27.59 s, init complete 47.89 to 45.19 s (medians).
+
+**Verify.**
+- Digest off/on: equal except clock readings and `\ref` numbers embedded in text (154 lines). The ref numbers differ
+  because garbage is reclaimed only at nest 0, so slots are freed in a different order.
+- `init_inert_parity` passes on both sides.
+
+**Tooling fix.** `digest_pair.sh` now starts each side from the same `data/persistent` and `job_camp_list.json`.
+
+**Next.** B4, the per-type table builders: 6.15 s sampled.
+
+**Reproduce.**
+- `BWORLD_INERT_AB=1 bash runtime/tools/boot_profile_run.sh <tag> <examples> plain`
+- `PAIR_ENV_A="BWORLD_REPLACE=entry_signature|entry_value_signature" bash runtime/tools/pair_boot.sh <tag> <ex> <ex> 3`

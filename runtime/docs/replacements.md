@@ -49,7 +49,9 @@ static AREA: Replacement = Replacement {
   path string, as `call(obj, handler)(...)` would), `runtime_exception(msg)` (the exception object a DM `try` would catch, for a
   replacement that mirrors a `try`/`catch`), `world()`.
 - A tracked var (one with a generated `set_<var>` setter, the `TRACKED` form) is written through its setter with `call`, unless the
-  setter is in `covers` and the Rust reproduces it: declaring `write: true` on such a var without covering the setter is refused.
+  setter is in `covers` and the Rust reproduces it: declaring `write: true` on such a var without covering the setter is refused. A var
+  a covered body itself writes raw (`SetVar`, an augmented assignment, `Inc`/`Dec` on `."var"`) may be written raw: the Rust makes
+  the same write the DM does.
 - Nothing may sleep: a covered body with `Sleep`, `Spawn` or a prompt is refused at install; a DM callee that sleeps is a runtime
   error naming the replacement.
 - An error (`Err(Trap::Runtime(..))`) ends the replaced call as a DM error in its body would: counted at the proc (pc 0), logged,
