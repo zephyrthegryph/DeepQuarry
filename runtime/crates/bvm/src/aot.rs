@@ -815,10 +815,11 @@ pub fn line<H: Host>(cx: &mut Cx<'_, H>, _pc: usize) -> usize {
     cx.post(FALL)
 }
 
-/// The `op_*` method of a cheap op when its number case does not apply, out of line and cold, so the helpers below stay small
-/// (their fast path saves few registers and has no flow to drop).
-#[cold]
-#[inline(never)]
+/// The `op_*` method of a cheap op when its number case does not apply. Inlined into each helper with `op` a constant (aot-4):
+/// the boot's locals, arguments and tests are mostly objects, lists and texts, so this is the common path, not a cold one.
+/// Out of line and `#[cold]` (aot-3) it cost the boot a second call, a dispatch on `op` and cold-section placement: 1,975 of the
+/// top-300 boot's 81,384 pc samples were in it.
+#[inline(always)]
 fn slow<H: Host>(cx: &mut Cx<'_, H>, pc: usize, op: u8, n: u32) -> usize {
     set_pc(cx.fib, pc + 1);
     let fl = match op {
