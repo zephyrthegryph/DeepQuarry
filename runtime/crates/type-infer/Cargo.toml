@@ -10,6 +10,10 @@ rustydream-image = { path = "../image" }
 rustydream-bvm = { path = "../bvm" }
 rustydream-aot-gen = { path = "../aot-gen" }
 
+[features]
+# The store check (`check.rs`): test-only, built into bworld by its `infer-check` feature, never into a normal build.
+check = ["rustydream-bvm/infer-check"]
+
 [[bin]]
 name = "type-infer"
 path = "src/main.rs"

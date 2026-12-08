@@ -4486,6 +4486,7 @@ dependencies = [
  "rustydream-protocol",
  "rustydream-resources",
  "rustydream-server",
+ "rustydream-type-infer",
  "serde_json",
  "tokio",
  "vg-host",

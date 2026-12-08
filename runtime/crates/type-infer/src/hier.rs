@@ -227,6 +227,8 @@ pub struct Procs {
     /// Procs whose path appears as a constant (`Const::Proc`) somewhere: what a proc value can name.
     pub taken: Vec<bool>,
     pub owner: Vec<Option<u32>>,
+    /// `targets` answers by (class, name key).
+    pub cache: std::cell::RefCell<HashMap<(u32, Vec<u8>), std::rc::Rc<[u32]>>>,
 }
 
 pub fn name_key(text: &[u8]) -> Vec<u8> {
@@ -292,22 +294,33 @@ impl Procs {
         for g in &image.globals {
             mark(&g.default);
         }
-        Procs { key_of, by_key, taken, owner }
+        Procs { key_of, by_key, taken, owner, cache: Default::default() }
     }
 
     /// Every proc a call of `name` can reach on an object of class `c` (`ANY`: any object): the definition `find_proc`
     /// finds on the chain and every definition below `c`.
-    pub fn targets(&self, image: &ProgramImage, hier: &Hier, c: u32, name: &[u8]) -> Vec<u32> {
+    pub fn targets(&self, image: &ProgramImage, hier: &Hier, c: u32, name: &[u8]) -> std::rc::Rc<[u32]> {
+        let c = if c & PRIM != 0 { ANY } else { c };
         let key = name_key(name);
-        let Some(cands) = self.by_key.get(&key) else { return Vec::new() };
-        if c == ANY || c & PRIM != 0 {
+        if let Some(hit) = self.cache.borrow().get(&(c, key.clone())) {
+            return hit.clone();
+        }
+        let out: std::rc::Rc<[u32]> = self.targets_uncached(image, hier, c, &key).into();
+        self.cache.borrow_mut().insert((c, key), out.clone());
+        out
+    }
+
+    fn targets_uncached(&self, image: &ProgramImage, hier: &Hier, c: u32, key: &[u8]) -> Vec<u32> {
+        let Some(cands) = self.by_key.get(key) else { return Vec::new() };
+        if c == ANY {
             return cands.clone();
         }
+        let cand_set: std::collections::HashSet<u32> = cands.iter().copied().collect();
         let mut out = Vec::new();
         // The chain's own definition: the first type on the chain listing one (its first listed definition).
         'chain: for t in hier.chain(c) {
             for p in &image.types[t as usize].procs {
-                if cands.contains(&p.0) && !image.procs[p.index()].is_verb {
+                if cand_set.contains(&p.0) && !image.procs[p.index()].is_verb {
                     out.push(p.0);
                     break 'chain;
                 }
@@ -317,7 +330,7 @@ impl Procs {
         if out.is_empty() {
             'v: for t in hier.chain(c) {
                 for p in &image.types[t as usize].verbs {
-                    if cands.contains(&p.0) {
+                    if cand_set.contains(&p.0) {
                         out.push(p.0);
                         break 'v;
                     }
@@ -326,7 +339,7 @@ impl Procs {
         }
         for &p in cands {
             if let Some(o) = self.owner[p as usize] {
-                if o != c && hier.is_sub(o, c) && !out.contains(&p) {
+                if o != c && hier.is_sub(o, c) && out.first() != Some(&p) {
                     out.push(p);
                 }
             }

@@ -320,6 +320,7 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
     });
     let timeout = Some(Duration::from_secs(cap).saturating_sub(total.elapsed()));
     let outcome = runner.boot(timeout, opts.max_tick, opts.exit_after_ready, |line| eprintln!("[boot-image] {line}"));
+    crate::infercheck::finish();
     if outcome.timed_out {
         eprintln!("[boot-image] CUT: the run reached its {cap} s cap at tick {}", outcome.ticks);
     }

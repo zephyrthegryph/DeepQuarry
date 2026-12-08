@@ -35,6 +35,8 @@ pub const OPAQUE: u16 = ALL & !(VARS | GVARS);
 pub const ANY: u32 = u32::MAX;
 /// A proc value of any proc whose path appears as a constant in the program (`Const::Proc`).
 pub const ANY_TAKEN: u32 = u32::MAX - 1;
+/// In `AVal::s`: the text is one of the program's literal texts (two different literals joined), not a computed one.
+pub const LIT: u32 = u32::MAX - 1;
 /// A type id for a primitive path (`/list`, `/savefile`, ...): the tag in the low byte.
 pub const PRIM: u32 = 0x8000_0000;
 
@@ -82,6 +84,10 @@ impl AVal {
     pub fn vars(c: u32) -> AVal {
         AVal { bits: VARS, vars: c, ..AVal::BOT }
     }
+    /// The one literal text this can be, if any.
+    pub fn one_text(&self) -> Option<u32> {
+        (self.has(STR) && self.s != ANY && self.s != LIT).then_some(self.s)
+    }
     pub fn has(&self, b: u16) -> bool {
         self.bits & b != 0
     }
@@ -128,7 +134,13 @@ fn join_sym(a: u32, b: u32) -> u32 {
 }
 
 fn join_text(a: u32, b: u32) -> u32 {
-    if a == b { a } else { ANY }
+    if a == b {
+        a
+    } else if a == ANY || b == ANY {
+        ANY
+    } else {
+        LIT
+    }
 }
 
 impl Hier {
@@ -209,7 +221,9 @@ impl Hier {
         };
         for (b, n) in [(NUM, "num"), (STR, "text"), (LIST, "list"), (RES, "resource"), (INST, "instance"), (HIDDEN, "hidden"), (GVARS, "global.vars")] {
             if v.has(b) {
-                if b == STR && v.s != ANY {
+                if b == STR && v.s == LIT {
+                    parts.push("text(literal)".into());
+                } else if b == STR && v.s != ANY {
                     parts.push(format!("text({:?})", image.text(rustydream_image::StrId(v.s))));
                 } else {
                     parts.push(n.to_string());

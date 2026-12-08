@@ -24,6 +24,20 @@ pub enum Loc {
     Dot(u32),
     Arg(u32, u32),
     Local(u32, u32),
+    /// A wide call's shared slot (`Model::wide_group`): group, slot (0 return, 1 `src`, 2.. arguments).
+    Sink(u32, u32),
+}
+
+/// Calls with more targets than this go through a shared group (`Model::wide_group`) instead of entering each target.
+pub const WIDE_CALL: usize = 64;
+
+/// The targets of wide calls that reach the same set, with the slots they share: a call writes `src` and its arguments
+/// into the group's slots, which forward to every member's (each slot grows a bounded number of times); every member's
+/// return value feeds the group's return slot.
+pub struct WideGroup {
+    pub members: std::rc::Rc<[u32]>,
+    /// Slot locations: return, `src`, then one per argument position.
+    pub slots: Vec<u32>,
 }
 
 /// Where a value that is not followed further comes from (the root of an "unknown").
@@ -72,6 +86,12 @@ pub struct Escape {
 pub enum EscKind {
     /// `D.vars[name] = x` with a name the analysis cannot bound.
     VarsByName,
+    /// `L[name] = x` into a list the analysis does not follow (an element, a host result), which may be an object's or
+    /// the global `vars` list once one escaped into a container: writes every variable by name.
+    UntrackedListByName,
+    /// `D.vars[name] = x` where the name is always one of the program's literal texts (reaches only fields a literal
+    /// names).
+    VarsByLiteralName,
     /// `global.vars[name] = x` with a name the analysis cannot bound.
     GlobalVarsByName,
     /// `x.name = v` where `x` can be any object: the write reaches every field of that name.
@@ -82,8 +102,10 @@ pub enum EscKind {
     NativeWrite,
 }
 
-/// How the analysis runs: `Today` is the sound result; `Limited` assumes every unbounded by-name write and dynamic call
-/// site reaches nothing new (the estimate of what limiting those sites in the game would prove).
+/// How the analysis runs: `Today` is the sound result. `Limited` is what limiting the by-name sites in the game would
+/// prove: every write by a computed variable name reaches only the variables whose name the program spells as a literal
+/// (a declared name, `nameof(v)`), and every call by a computed proc value, path or name only the procs the program
+/// names (`PROC_REF`, a literal path or name). The values those sites write still reach those variables.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Today,
@@ -127,6 +149,22 @@ pub struct Model<'a> {
     pub taken_procs: Vec<u32>,
     pub src_type: Vec<Option<u32>>,
     pub field_locs_cache: std::cell::RefCell<HashMap<(u32, u32), std::rc::Rc<[u32]>>>,
+    pub all_fields_cache: std::cell::RefCell<HashMap<u32, std::rc::Rc<[u32]>>>,
+    pub literal_fields_cache: std::cell::RefCell<HashMap<u32, std::rc::Rc<[u32]>>>,
+    /// Variable names (text ids) equal to some literal text of the program.
+    pub literal_names: std::collections::HashSet<u32>,
+    /// Every literal text of the program.
+    pub literal_texts: std::collections::HashSet<Vec<u8>>,
+    pub groups: Vec<WideGroup>,
+    /// When each location last grew (`clock` ticks on every growth): a proc that read a location which grew during its own
+    /// analysis (before it was registered as a reader) is analysed again.
+    pub grew_at: Vec<u64>,
+    pub clock: u64,
+    /// Where an object's `vars` list escaped into a container or the host (proc, pc; `u32::MAX`, loc: a builtin var).
+    pub vars_escapes: Vec<(u32, u32, AVal)>,
+    pub group_by_set: HashMap<(u64, usize), u32>,
+    /// Per proc: the wide groups it is a member of.
+    pub groups_of: Vec<Vec<u32>>,
     pub unhandled: HashMap<String, u64>,
     pub stack_mismatch: u64,
     pub analyses: u64,
@@ -163,8 +201,11 @@ pub const BUILTIN_VARS: &[&str] = &[
     "reachable", "sleep_offline", "status", "system_type", "tick_usage", "time", "timeofday", "turf", "url", "version",
     "a", "b", "c", "d", "e", "f", "index", "match", "group", "flags", "next", "file", "repeat", "wait", "channel", "volume",
     "frequency", "pan", "priority", "falloff", "environment", "echo", "offset", "atom", "proc", "line", "src", "usr", "args",
-    "caller", "byond_status", "map_tick_usage", "visibility", "_extools_pointer_gasmixture", "_extools_generation_gasmixture",
+    "caller", "byond_status", "map_tick_usage", "visibility",
 ];
+
+/// DM fields a Verdigris native writes by name (`write_var_id`): always a number or null.
+pub const NATIVE_FIELDS: &[&str] = &["_extools_pointer_gasmixture", "_extools_generation_gasmixture"];
 
 pub fn const_kind(c: &Const) -> AVal {
     match c {
@@ -219,6 +260,16 @@ impl<'a> Model<'a> {
             taken_procs: Vec::new(),
             src_type: vec![None; image.procs.len()],
             field_locs_cache: Default::default(),
+            all_fields_cache: Default::default(),
+            literal_fields_cache: Default::default(),
+            literal_names: Default::default(),
+            literal_texts: Default::default(),
+            groups: Vec::new(),
+            grew_at: Vec::new(),
+            clock: 0,
+            vars_escapes: Vec::new(),
+            group_by_set: HashMap::new(),
+            groups_of: vec![Vec::new(); image.procs.len()],
             unhandled: HashMap::new(),
             stack_mismatch: 0,
             analyses: 0,
@@ -232,6 +283,41 @@ impl<'a> Model<'a> {
         }
         m.world_cls = m.cls.get("/world").copied().unwrap_or(ANY);
         m.taken_procs = (0..image.procs.len() as u32).filter(|&p| m.procs.taken[p as usize]).collect();
+        // Variable names some literal text of the program spells (what a by-name write with a literal key can reach).
+        let mut lits: std::collections::HashSet<&[u8]> = std::collections::HashSet::new();
+        let mut lit = |c: &Const| {
+            if let Const::Str(id) = c {
+                lits.insert(image.string(*id));
+            }
+        };
+        for d in &image.procs {
+            for insn in &d.code {
+                for o in &insn.operands {
+                    if let rustydream_image::Operand::Value(v) = o {
+                        lit(&v.constant);
+                    }
+                }
+            }
+            for prm in &d.params {
+                lit(&prm.default);
+            }
+        }
+        for t in &image.types {
+            t.var_decls.iter().for_each(|d| lit(&d.default));
+            t.var_defaults.iter().for_each(|(_, c)| lit(c));
+        }
+        for g in &image.globals {
+            lit(&g.default);
+        }
+        let mut names: Vec<u32> = m.fields.fields.iter().map(|f| f.name.0).collect();
+        names.extend(image.globals.iter().map(|g| g.name.0));
+        names.extend(m.name_texts.values().copied());
+        for n in names {
+            if lits.contains(image.string(rustydream_image::StrId(n))) {
+                m.literal_names.insert(n);
+            }
+        }
+        m.literal_texts = lits.into_iter().map(|t| t.to_vec()).collect();
         m.build_locs();
         m
     }
@@ -243,6 +329,7 @@ impl<'a> Model<'a> {
     fn add_loc(&mut self, l: Loc, v: AVal) -> u32 {
         self.locs.push(l);
         self.vals.push(v);
+        self.grew_at.push(0);
         self.why.push(NOPROV);
         self.spread.push(false);
         self.readers.push(Vec::new());
@@ -298,6 +385,20 @@ impl<'a> Model<'a> {
                     self.vals[gl as usize] = self.hier.join(self.vals[gl as usize], fv);
                     self.field_loc[i] = gl;
                 }
+            }
+        }
+        // Fields a native writes by name: number or null, from the host.
+        for n in NATIVE_FIELDS {
+            let Some(&name) = self.name_texts.get(n.as_bytes()) else { continue };
+            for i in 0..self.fields.fields.len() {
+                if self.fields.fields[i].name.0 != name {
+                    continue;
+                }
+                let l = self.field_loc[i];
+                let r = self.root(Cat::HostResult, name, 0);
+                self.vals[l as usize] = self.hier.join(self.vals[l as usize], AVal::bits(NUM | NULL));
+                self.why[l as usize] = r;
+                self.note_escape(EscKind::NativeWrite, u32::MAX, 0, self.fields.fields[i].root, AVal::bits(NUM | NULL));
             }
         }
         let names: Vec<u32> = BUILTIN_VARS.iter().filter_map(|n| self.name_texts.get(n.as_bytes()).copied()).collect();
@@ -431,8 +532,32 @@ impl<'a> Model<'a> {
         rc
     }
 
+    /// The fields of an object of class `c` whose name is one of the program's literal texts.
+    pub fn literal_field_locs(&self, c: u32) -> std::rc::Rc<[u32]> {
+        if let Some(hit) = self.literal_fields_cache.borrow().get(&c) {
+            return hit.clone();
+        }
+        let all = self.all_field_locs(c);
+        let out: Vec<u32> = all
+            .iter()
+            .copied()
+            .filter(|&l| match self.locs[l as usize] {
+                Loc::Field(f) => self.literal_names.contains(&self.fields.fields[f as usize].name.0),
+                Loc::Builtin(n) => self.literal_names.contains(&n),
+                Loc::Global(g) => self.literal_names.contains(&self.image.globals[g as usize].name.0),
+                _ => true,
+            })
+            .collect();
+        let rc: std::rc::Rc<[u32]> = out.into();
+        self.literal_fields_cache.borrow_mut().insert(c, rc.clone());
+        rc
+    }
+
     /// Every field of an object of class `c` (a write by a name the code computes).
-    pub fn all_field_locs(&self, c: u32) -> Vec<u32> {
+    pub fn all_field_locs(&self, c: u32) -> std::rc::Rc<[u32]> {
+        if let Some(hit) = self.all_fields_cache.borrow().get(&c) {
+            return hit.clone();
+        }
         let mut out = Vec::new();
         for (i, f) in self.fields.fields.iter().enumerate() {
             if c == ANY || self.hier.is_sub(f.root, c) || self.hier.is_sub(c, f.root) {
@@ -442,7 +567,9 @@ impl<'a> Model<'a> {
         out.extend(self.builtin_loc.values().copied());
         out.sort_unstable();
         out.dedup();
-        out
+        let rc: std::rc::Rc<[u32]> = out.into();
+        self.all_fields_cache.borrow_mut().insert(c, rc.clone());
+        rc
     }
 
     /// Join `v` (from `prov`) into location `l`. Returns true when it grew; the readers are queued.
@@ -456,22 +583,80 @@ impl<'a> Model<'a> {
             return false;
         }
         self.vals[l as usize] = new;
+        self.clock += 1;
+        self.grew_at[l as usize] = self.clock;
         if prov != NOPROV && prov != l {
             self.why[l as usize] = prov;
         }
         if spread {
             self.spread[l as usize] = true;
         }
-        if v.has(VARS) && !self.escaped_vars && matches!(self.locs[l as usize], Loc::Builtin(_)) {
-            self.escape_vars(queue);
-        }
+        // A builtin variable keeps no reference to a `vars` list: a host list variable (`contents`, `overlays`,
+        // `verbs`, ...) copies what it is assigned, and the others take no list.
         for &r in &self.readers[l as usize] {
             if !self.dirty[r as usize] {
                 self.dirty[r as usize] = true;
                 queue.push_back(r);
             }
         }
+        match self.locs[l as usize] {
+            Loc::Ret(p) if !self.groups_of[p as usize].is_empty() => {
+                for g in self.groups_of[p as usize].clone() {
+                    let sink = self.groups[g as usize].slots[0];
+                    self.write(sink, new, l, false, queue);
+                }
+            }
+            Loc::Sink(g, slot) if slot >= 1 => {
+                let members = self.groups[g as usize].members.clone();
+                for &t in members.iter() {
+                    let target = if slot == 1 { Some(self.src_loc(t)) } else { self.arg_loc(t, slot - 2) };
+                    let Some(target) = target else { continue };
+                    let mut v = new;
+                    if slot == 1 && v.has(OBJ) {
+                        if let Some(o) = self.procs.owner[t as usize] {
+                            v.obj = self.hier.meet(v.obj, o);
+                        }
+                    }
+                    self.write(target, v, l, spread, queue);
+                }
+            }
+            _ => {}
+        }
         true
+    }
+
+    /// The shared group of a wide call's target set (made on first use: each member's parameters take their defaults, a
+    /// call may pass fewer arguments).
+    pub fn wide_group(&mut self, targets: &[u32], queue: &mut VecDeque<u32>) -> u32 {
+        use std::hash::{Hash, Hasher};
+        let mut hs = std::collections::hash_map::DefaultHasher::new();
+        targets.hash(&mut hs);
+        let key = (hs.finish(), targets.len());
+        if let Some(&g) = self.group_by_set.get(&key) {
+            return g;
+        }
+        let g = self.groups.len() as u32;
+        let width = targets.iter().map(|&t| self.image.procs[t as usize].params.len()).max().unwrap_or(0);
+        let mut ret = AVal::BOT;
+        for &t in targets {
+            ret = self.hier.join(ret, self.vals[self.ret_loc(t) as usize]);
+        }
+        let mut slots = Vec::with_capacity(width + 2);
+        slots.push(self.add_loc(Loc::Sink(g, 0), ret));
+        for i in 0..width + 1 {
+            slots.push(self.add_loc(Loc::Sink(g, i as u32 + 1), AVal::BOT));
+        }
+        self.groups.push(WideGroup { members: targets.into(), slots });
+        self.group_by_set.insert(key, g);
+        for &t in targets {
+            self.groups_of[t as usize].push(g);
+            for i in 0..self.image.procs[t as usize].params.len() {
+                let d = const_kind(&self.image.procs[t as usize].params[i].default);
+                let l = self.arg_loc(t, i as u32).unwrap();
+                self.write(l, d, NOPROV, false, queue);
+            }
+        }
+        g
     }
 
     pub fn escape_vars(&mut self, queue: &mut VecDeque<u32>) {
@@ -530,9 +715,17 @@ impl<'a> Model<'a> {
         }
         let mut reads: Vec<Vec<u32>> = vec![Vec::new(); self.image.procs.len()];
         let mut interp = crate::interp::Interp::new();
+        let mut last = Instant::now();
+        let mut slow: Vec<(f64, u32)> = Vec::new();
         while let Some(p) = queue.pop_front() {
             self.dirty[p as usize] = false;
             self.analyses += 1;
+            if last.elapsed().as_secs_f64() >= 10.0 {
+                last = Instant::now();
+                eprintln!("type-infer: {:?} solve: {:.0} s, {} analyses, {} queued", self.mode, t.elapsed().as_secs_f64(), self.analyses, queue.len());
+            }
+            let one = Instant::now();
+            let started = self.clock;
             let mut got = interp.run(self, p, &mut queue, None);
             got.sort_unstable();
             got.dedup();
@@ -555,8 +748,38 @@ impl<'a> Model<'a> {
                 }
             }
             reads[p as usize] = merged;
+            // A location this run read and that grew while it ran: the read may be stale.
+            if got.iter().any(|&l| self.grew_at[l as usize] > started) && !self.dirty[p as usize] {
+                self.dirty[p as usize] = true;
+                queue.push_back(p);
+            }
+            let took = one.elapsed().as_secs_f64();
+            if took > 0.05 {
+                slow.push((took, p));
+                if took > 0.5 && std::env::var_os("TYPE_INFER_TRACE").is_some() {
+                    let d = &self.image.procs[p as usize];
+                    eprintln!(
+                        "type-infer: slow analysis {took:.2} s: {} ({} insns, {} locals, {} blocks run, {} call targets, {} reads)",
+                        crate::hier::proc_label(self.image, rustydream_image::ProcId(p)),
+                        d.code.len(),
+                        d.locals.len(),
+                        interp.stat_blocks,
+                        interp.stat_targets,
+                        got.len()
+                    );
+                }
+            }
         }
         self.elapsed = t.elapsed().as_secs_f64();
+        if std::env::var_os("TYPE_INFER_TRACE").is_some() {
+            // Where the fixpoint spent its time: the slowest single proc analyses.
+            slow.sort_by(|a, b| b.0.total_cmp(&a.0));
+            let total: f64 = slow.iter().map(|s| s.0).sum();
+            eprintln!("type-infer: {} proc analyses over 50 ms took {total:.1} s; slowest:", slow.len());
+            for (took, p) in slow.iter().take(15) {
+                eprintln!("  {took:.2} s  {}", crate::hier::proc_label(self.image, rustydream_image::ProcId(*p)));
+            }
+        }
     }
 
     pub fn loc_label(&self, l: u32) -> String {
@@ -571,6 +794,7 @@ impl<'a> Model<'a> {
             Loc::Global(g) => format!("global {}", image.text(image.globals[g as usize].name)),
             Loc::Usr => "usr".into(),
             Loc::Ret(p) => format!("{} return", proc(p)),
+            Loc::Sink(g, slot) => format!("wide call group {g} slot {slot}"),
             Loc::Src(p) => format!("{} src", proc(p)),
             Loc::Dot(p) => format!("{} .", proc(p)),
             Loc::Arg(p, i) => format!("{} arg {}", proc(p), image.text(image.procs[p as usize].params[i as usize].name)),

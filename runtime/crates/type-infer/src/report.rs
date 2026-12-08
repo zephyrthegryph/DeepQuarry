@@ -118,6 +118,7 @@ pub fn category(l: Loc) -> &'static str {
         Loc::Dot(_) => "dot",
         Loc::Arg(..) => "params",
         Loc::Local(..) => "locals",
+        Loc::Sink(..) => "wide call slots",
     }
 }
 
@@ -276,6 +277,9 @@ pub fn build(today: &Model, limited: &Model, events: &[(u32, u32, Event)], prof:
                 continue; // a `var/global` field: counted as its global
             }
         }
+        if matches!(l, Loc::Sink(..)) {
+            continue; // the analysis's own shared call slots, not program locations
+        }
         let c = category(*l);
         *counts.entry((c, Class::of(today.vals[i]))).or_default() += 1;
         *lcounts.entry((c, Class::of(limited.vals[i]))).or_default() += 1;
@@ -320,67 +324,35 @@ pub fn build(today: &Model, limited: &Model, events: &[(u32, u32, Event)], prof:
     let _ = writeln!(md);
 
     // Fields never null after construction: no null in the set and no object kind (a deleted object reads as null).
-    let mut never_null = 0;
-    let mut never_null_init = 0;
-    let mut nfields = 0;
-    for (i, l) in today.locs.iter().enumerate() {
-        if let Loc::Field(f) = l {
+    for (m, which) in [(today, "today"), (limited, "by-name sites limited")] {
+        let mut never_null = 0;
+        let mut never_null_init = 0;
+        let mut nfields = 0;
+        for (i, l) in m.locs.iter().enumerate() {
+            let Loc::Field(f) = l else { continue };
+            if m.field_loc[*f as usize] != i as u32 {
+                continue; // a `var/global` field: its global
+            }
             nfields += 1;
-            let v = today.vals[i];
+            let v = m.vals[i];
             if v.bits != 0 && !v.has(NULL) && !v.has(OBJ) {
                 never_null += 1;
-                let _ = f;
             }
             // Null only from the initial value: every write is non-null.
-            let init_null = today.fields.fields[*f as usize].defaults.iter().all(|(_, c)| matches!(c, rustydream_image::Const::Null | rustydream_image::Const::Hidden(_)));
-            if v.has(NULL) && init_null {
+            let init_null = m.fields.fields[*f as usize].defaults.iter().all(|(_, c)| matches!(c, rustydream_image::Const::Null | rustydream_image::Const::Hidden(_)));
+            if v.has(NULL) && init_null && Class::of(v.without(NULL)).single() {
                 never_null_init += 1;
             }
         }
+        let _ = writeln!(md, "Null ({which}): of {nfields} fields, {never_null} provably never hold null (no null initial value, no null write, no object kind). {never_null_init} more are one kind or null where the null is only the declared default (null after construction only if no constructor write runs first; telling those apart needs the constructor order, section 7).\n");
+        let _ = writeln!(sum, "never null ({which}): {never_null} of {nfields} fields; one kind or null with null only from the default: {never_null_init}");
     }
-    let _ = writeln!(md, "Null: of {nfields} fields, {never_null} provably never hold null (no null initial value, no null write, no object kind). {never_null_init} more start null (their declared default) and hold null after that only if a write stores it; telling those apart needs the constructor order (section 7).\n");
 
     // ---- unknowns by cause
-    let mut causes: HashMap<Cat, usize> = HashMap::new();
-    let mut cause_sites: HashMap<(Cat, u32, u32), usize> = HashMap::new();
-    let mut spread_unknown = 0;
-    for (i, l) in today.locs.iter().enumerate() {
-        if matches!(l, Loc::Builtin(_)) {
-            continue;
-        }
-        if Class::of(today.vals[i]) == Class::Unknown {
-            if today.spread[i] {
-                spread_unknown += 1;
-            }
-            match today.root_of(i as u32) {
-                Some(r) => {
-                    *causes.entry(r.0).or_default() += 1;
-                    *cause_sites.entry(r).or_default() += 1;
-                }
-                None => *causes.entry(Cat::Unhandled).or_default() += 1,
-            }
-        }
-    }
-    let mut cv: Vec<_> = causes.into_iter().collect();
-    cv.sort_by(|a, b| b.1.cmp(&a.1));
-    let _ = writeln!(md, "### Unknown locations by where the unknown value comes from\n\n| cause | locations |\n|---|---:|");
-    for (c, n) in &cv {
-        let _ = writeln!(md, "| {c:?} | {n} |");
-    }
-    let _ = writeln!(md, "\n{spread_unknown} of the unknown locations also took a write through an unknown receiver (`x.name = v` with `x` of no known class).\n");
-    let mut sv: Vec<_> = cause_sites.into_iter().collect();
-    sv.sort_by(|a, b| b.1.cmp(&a.1));
-    let _ = writeln!(md, "Top 25 single sources of unknowns (locations whose value traces back to the site):\n\n| cause | site | locations |\n|---|---|---:|");
-    for ((c, p, pc), n) in sv.iter().take(25) {
-        let site = match c {
-            Cat::BuiltinVar => format!("builtin `{}`", image.text(rustydream_image::StrId(*p))),
-            Cat::HostParam => format!("params of `{}`", crate::hier::proc_label(image, ProcId(*p))),
-            _ if (*p as usize) < image.procs.len() => format!("`{}` {}", crate::hier::proc_label(image, ProcId(*p)), line_of(image, *p, *pc)),
-            _ => "-".into(),
-        };
-        let _ = writeln!(md, "| {c:?} | {site} | {n} |");
-    }
-    let _ = writeln!(md);
+    let _ = writeln!(md, "### Where unknowns come from (today)\n");
+    unknown_sources(today, &mut md);
+    let _ = writeln!(md, "### Where unknowns come from (by-name sites limited)\n");
+    unknown_sources(limited, &mut md);
 
     // ---- escape sites
     let mut kinds: HashMap<EscKind, usize> = HashMap::new();
@@ -397,8 +369,11 @@ pub fn build(today: &Model, limited: &Model, events: &[(u32, u32, Event)], prof:
     let _ = writeln!(md);
 
     // ---- boot-weighted shares
+    let mut hot_w: HashMap<u32, f64> = HashMap::new();
+    let mut site_w: HashMap<(u32, u32), f64> = HashMap::new();
     if let Some(prof) = prof {
         let w = site_weights(image, prof);
+        site_w = w.clone();
         let sites = Sites::new(events);
         let lsites = Sites::new(limited_events);
         let mut field_reads = [0.0f64; 4]; // all, single, num-only, unknown
@@ -542,14 +517,17 @@ pub fn build(today: &Model, limited: &Model, events: &[(u32, u32, Event)], prof:
         }
         let _ = writeln!(md);
 
-        // Hot number-only fields.
-        let mut hot: Vec<(u32, f64)> = hot_fields.into_iter().filter(|(l, _)| matches!(today.locs[*l as usize], Loc::Field(_)) && Class::of(today.vals[*l as usize]) == Class::Num).collect();
-        hot.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
-        let _ = writeln!(md, "### 20 hot fields proven number only\n\n| field | boot reads+writes (M) | set |\n|---|---:|---|");
-        for (l, wt) in hot.iter().take(20) {
-            let _ = writeln!(md, "| `{}` | {:.2} | {} |", today.loc_label(*l), m_(*wt), h.show(today.vals[*l as usize], image));
+        // Hot number-only fields, today and with the by-name sites limited.
+        for (m, which) in [(today, "today"), (limited, "by-name sites limited")] {
+            let mut hot: Vec<(u32, f64)> = hot_fields.iter().map(|(l, w)| (*l, *w)).filter(|(l, _)| matches!(m.locs[*l as usize], Loc::Field(_)) && Class::of(m.vals[*l as usize]) == Class::Num).collect();
+            hot.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+            let _ = writeln!(md, "### 20 hot fields proven number only ({which}; {} in all)\n\n| field | boot reads+writes (M) | set |\n|---|---:|---|", hot.len());
+            for (l, wt) in hot.iter().take(20) {
+                let _ = writeln!(md, "| `{}` | {:.2} | {} |", m.loc_label(*l), m_(*wt), h.show(m.vals[*l as usize], image));
+            }
+            let _ = writeln!(md);
         }
-        let _ = writeln!(md);
+        hot_w = hot_fields;
     }
 
     // ---- tainted fields: single when the by-name sites are limited, not today
@@ -559,7 +537,8 @@ pub fn build(today: &Model, limited: &Model, events: &[(u32, u32, Event)], prof:
             tainted.push(i as u32);
         }
     }
-    let _ = writeln!(md, "### Fields that look single-typed but are tainted ({} in all; 20 shown)\n", tainted.len());
+    tainted.sort_by(|a, b| hot_w.get(b).copied().unwrap_or(0.0).total_cmp(&hot_w.get(a).copied().unwrap_or(0.0)));
+    let _ = writeln!(md, "### Fields that look single-typed but are tainted ({} in all; the 20 hottest in the boot)\n", tainted.len());
     let _ = writeln!(md, "| field | without the by-name sites | today | tainting site |\n|---|---|---|---|");
     for &l in tainted.iter().take(20) {
         let site = taint_site(today, l);
@@ -572,9 +551,10 @@ pub fn build(today: &Model, limited: &Model, events: &[(u32, u32, Event)], prof:
     let mut ranked: Vec<(usize, usize, f64)> = Vec::new();
     for (i, e) in today.escapes.iter().enumerate() {
         let locs: Vec<u32> = match e.kind {
-            EscKind::VarsByName => today.all_field_locs(e.class),
+            EscKind::VarsByName => today.all_field_locs(e.class).to_vec(),
+            EscKind::VarsByLiteralName => today.literal_field_locs(e.class).to_vec(),
             EscKind::GlobalVarsByName => today.global_loc.clone(),
-            EscKind::UnknownReceiverWrite => escape_name(today, e).map(|n| today.field_locs(ANY, n).to_vec()).unwrap_or_default(),
+            // Not a by-name write: a constant name through a receiver the analysis lost (counted above, not ranked).
             _ => Vec::new(),
         };
         let mut n = 0;
@@ -586,21 +566,26 @@ pub fn build(today: &Model, limited: &Model, events: &[(u32, u32, Event)], prof:
         }
         ranked.push((i, n, 0.0));
     }
-    ranked.sort_by(|a, b| b.1.cmp(&a.1));
-    let _ = writeln!(md, "### By-name write sites ranked by the single-kind locations each one taints\n");
-    let _ = writeln!(md, "| # | kind | site | receiver | value written | locations tainted |\n|---:|---|---|---|---|---:|");
-    for (k, (i, n, _)) in ranked.iter().filter(|r| r.1 > 0).take(40).enumerate() {
+    for r in ranked.iter_mut() {
+        let e = &today.escapes[r.0];
+        r.2 = site_w.get(&(e.proc, e.pc)).copied().unwrap_or(0.0);
+    }
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.total_cmp(&a.2)));
+    let _ = writeln!(md, "### By-name write sites ranked by the single-kind locations each one taints (then by boot runs)\n");
+    let _ = writeln!(md, "| # | kind | site | receiver | value written | locations tainted | boot runs |\n|---:|---|---|---|---|---:|---:|");
+    for (k, (i, n, wt)) in ranked.iter().filter(|r| r.1 > 0).enumerate() {
         let e = &today.escapes[*i];
         let _ = writeln!(
             md,
-            "| {} | {:?} | `{}` {} | {} | {} | {} |",
+            "| {} | {:?} | `{}` {} | {} | {} | {} | {:.0} |",
             k + 1,
             e.kind,
             crate::hier::proc_label(image, ProcId(e.proc)),
             line_of(image, e.proc, e.pc),
             crate::hier::type_label(image, e.class),
             h.show(e.value, image),
-            n
+            n,
+            wt
         );
     }
     let _ = writeln!(md);
@@ -631,6 +616,7 @@ fn taint_site(m: &Model, l: u32) -> String {
     for e in &m.escapes {
         let hit = match e.kind {
             EscKind::VarsByName => m.all_field_locs(e.class).contains(&l),
+            EscKind::VarsByLiteralName => m.literal_field_locs(e.class).contains(&l),
             EscKind::GlobalVarsByName => m.global_loc.contains(&l),
             EscKind::UnknownReceiverWrite => escape_name(m, e).is_some_and(|n| m.field_locs(ANY, n).contains(&l)),
             _ => false,
@@ -644,4 +630,50 @@ fn taint_site(m: &Model, l: u32) -> String {
         Some((c, ..)) => format!("{c:?}"),
         None => "-".into(),
     }
+}
+
+/// Where the unknown locations of `m` come from: by cause, and the 25 sites that reach the most.
+fn unknown_sources(m: &Model, md: &mut String) {
+    let image = m.image;
+    let mut causes: HashMap<Cat, usize> = HashMap::new();
+    let mut cause_sites: HashMap<(Cat, u32, u32), usize> = HashMap::new();
+    let mut spread_unknown = 0;
+    for (i, l) in m.locs.iter().enumerate() {
+        if matches!(l, Loc::Builtin(_) | Loc::Sink(..)) {
+            continue;
+        }
+        if Class::of(m.vals[i]) == Class::Unknown {
+            if m.spread[i] {
+                spread_unknown += 1;
+            }
+            match m.root_of(i as u32) {
+                Some(r) => {
+                    *causes.entry(r.0).or_default() += 1;
+                    *cause_sites.entry(r).or_default() += 1;
+                }
+                None => *causes.entry(Cat::Unhandled).or_default() += 1,
+            }
+        }
+    }
+    let mut cv: Vec<_> = causes.into_iter().collect();
+    cv.sort_by(|a, b| b.1.cmp(&a.1));
+    let _ = writeln!(md, "#### Unknown locations by cause\n\n| cause | locations |\n|---|---:|");
+    for (c, n) in &cv {
+        let _ = writeln!(md, "| {c:?} | {n} |");
+    }
+    let _ = writeln!(md, "\n{spread_unknown} of the unknown locations also took a write through an unknown receiver (`x.name = v` with `x` of no known class).\n");
+    let mut sv: Vec<_> = cause_sites.into_iter().collect();
+    sv.sort_by(|a, b| b.1.cmp(&a.1));
+    let _ = writeln!(md, "Top 25 single sources of unknowns (locations whose value traces back to the site):\n\n| cause | site | locations |\n|---|---|---:|");
+    for ((c, p, pc), n) in sv.iter().take(25) {
+        let site = match c {
+            Cat::BuiltinVar => format!("builtin `{}`", image.text(rustydream_image::StrId(*p))),
+            Cat::HostParam => format!("params of `{}`", crate::hier::proc_label(image, ProcId(*p))),
+            _ if (*p as usize) < image.procs.len() => format!("`{}` {}", crate::hier::proc_label(image, ProcId(*p)), line_of(image, *p, *pc)),
+            _ => "-".into(),
+        };
+        let _ = writeln!(md, "| {c:?} | {site} | {n} |");
+    }
+    let _ = writeln!(md);
+
 }

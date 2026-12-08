@@ -3,7 +3,7 @@
 //! that branch); fields, globals, returns and parameters are the model's locations. Every write joins into its location.
 //! Semantics follow the interpreter (`bvm` `vm.rs` `step`, `vars.rs`, `calls.rs`, `arith.rs`): each rule cites what it reads.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 
 use rustydream_bvm::ops::{self, Count};
 use rustydream_image::{Operand, ProcOwner, VarRef};
@@ -80,6 +80,21 @@ pub struct Interp {
     recording: bool,
     reads: Vec<u32>,
     own_grew: bool,
+    /// Work of the last `run` (`TYPE_INFER_TRACE`): blocks interpreted, call targets entered.
+    pub stat_blocks: u64,
+    pub stat_targets: u64,
+    /// `TYPE_INFER_OPTIME=<proc path>`: time spent per opcode while analysing that proc.
+    optime: Option<(String, HashMap<u32, (f64, u64)>)>,
+    timed: bool,
+    /// The instruction being interpreted (for escape sites).
+    at: (u32, u32),
+    /// The store being interpreted names `vars` in its own variable chain (`D.vars[k] = v`): its by-name write is an
+    /// explicit one, not a store into an untracked list.
+    vars_chain: bool,
+    /// The operator procs (`operator+`, `operator+=`, ...) an object of a class can run, by class.
+    operators: HashMap<u32, std::rc::Rc<[u32]>>,
+    /// Targets of `call()` by proc value, path or name, by (opcode, called value, receiver): (targets, dynamic, host).
+    dyn_targets: HashMap<(u32, AVal, AVal), (std::rc::Rc<[u32]>, bool, bool)>,
 }
 
 /// Result kinds of the built-in operations with no rule of their own (a missing row means "anything").
@@ -106,12 +121,20 @@ fn result_bits(name: &str) -> Option<u16> {
 }
 
 /// Built-in operations that read an operand and keep nothing of it (a bound `vars` list passed to one does not escape).
-fn pure_reader(name: &str) -> bool {
-    matches!(
-        name,
-        "Length" | "IsList" | "IsNull" | "Not" | "Test" | "JsonEncode" | "JsonEncodeFlags" | "List2Params" | "Ref" | "Output"
-            | "OutputFormat" | "Format" | "AddText" | "IsType" | "Teq" | "Tne" | "IsIn"
-    )
+/// Whether a built-in operation with no rule of its own can keep a reference to an argument: only a native call
+/// (`call_ext`) and a call. Every other host operation reads its arguments (a list argument's contents are copied, as
+/// `list + L`, `L.Add(L2)`, `matrix(L)` and the database's bound values do) and keeps no reference to them.
+fn may_retain(row: &ops::OpInfo) -> bool {
+    matches!(row.name, "CallExt" | "CallExtArgList") || matches!(row.flow, ops::Flow::Call)
+}
+
+/// Whether a variable chain reads a `vars` variable (`x.vars`, `vars`).
+fn names_vars(m: &Model, var: &VarRef) -> bool {
+    match var {
+        VarRef::Field(n) => m.image.string(*n) == b"vars",
+        VarRef::SetCache(a, b) => names_vars(m, a) || names_vars(m, b),
+        _ => false,
+    }
 }
 
 fn word(insn: &rustydream_image::Insn, i: usize) -> u32 {
@@ -158,13 +181,16 @@ impl Interp {
                 *slot = result_bits(r.name);
             }
         }
-        Interp { result_kind, events: Vec::new(), recording: false, reads: Vec::new(), own_grew: false }
+        Interp { result_kind, events: Vec::new(), recording: false, reads: Vec::new(), own_grew: false, stat_blocks: 0, stat_targets: 0, optime: std::env::var("TYPE_INFER_OPTIME").ok().map(|s| (s, HashMap::new())), timed: false, at: (0, 0), dyn_targets: HashMap::new(), operators: HashMap::new(), vars_chain: false }
     }
 
     /// Analyse proc `p` to its own fixpoint; with `record`, then run every reachable block once more recording events.
     /// Returns the locations it read.
     pub fn run(&mut self, m: &mut Model, p: u32, queue: &mut VecDeque<u32>, record: Option<()>) -> Vec<u32> {
         self.reads.clear();
+        self.stat_blocks = 0;
+        self.stat_targets = 0;
+        self.timed = self.optime.as_ref().is_some_and(|(want, _)| crate::hier::proc_label(m.image, rustydream_image::ProcId(p)) == *want);
         let code = &m.image.procs[p as usize].code;
         if code.is_empty() {
             return Vec::new();
@@ -208,6 +234,7 @@ impl Interp {
                 inq[pc] = false;
                 let Some(st) = states[pc].as_deref().cloned() else { continue };
                 let mut out: Vec<(usize, St)> = Vec::new();
+                self.stat_blocks += 1;
                 self.block(m, p, pc, st, &leader, queue, &mut out);
                 for (to, s) in out {
                     if to > n {
@@ -224,6 +251,15 @@ impl Interp {
                         inq[to] = true;
                         work.push_back(to);
                     }
+                }
+            }
+            if let Some((_, times)) = self.optime.as_mut() {
+                if self.timed {
+                    let mut v: Vec<_> = times.iter().map(|(k, v)| (*k, *v)).collect();
+                    v.sort_by(|a, b| b.1.0.total_cmp(&a.1.0));
+                    let names: Vec<String> = v.iter().take(8).map(|(k, (t, n))| format!("{}={t:.2}s/{n}", ops::lookup(*k).map_or("?", |r| r.name))).collect();
+                    eprintln!("type-infer: optime round {rounds} has_try {has_try} grew {}: {}", self.own_grew, names.join(" "));
+                    times.clear();
                 }
             }
             if !(has_try && self.own_grew) || rounds > 20 {
@@ -298,7 +334,15 @@ impl Interp {
                 return;
             }
             let insn = &code[pc];
+            let timed = self.timed;
+            self.at = (p, pc as u32);
+            let t0 = std::time::Instant::now();
             let fall = self.step(m, p, pc, insn, &mut st, queue, out);
+            if timed {
+                let e = self.optime.as_mut().unwrap().1.entry(insn.opcode).or_default();
+                e.0 += t0.elapsed().as_secs_f64();
+                e.1 += 1;
+            }
             if !fall {
                 return;
             }
@@ -346,6 +390,9 @@ impl Interp {
     /// list there may come back from any opaque read.
     fn escape(&mut self, m: &mut Model, v: AVal, queue: &mut VecDeque<u32>) {
         if v.has(VARS) {
+            if m.vars_escapes.len() < 64 && !m.vars_escapes.iter().any(|e| (e.0, e.1) == self.at) {
+                m.vars_escapes.push((self.at.0, self.at.1, v));
+            }
             m.escape_vars(queue);
         }
         if v.has(GVARS) {
@@ -402,10 +449,6 @@ impl Interp {
     }
 
     // ---- variables
-
-    fn slot_loc(m: &Model, p: u32, slot: u32) -> Option<u32> {
-        if slot & ARG != 0 { m.arg_loc(p, slot & !ARG) } else { m.local_loc(p, slot) }
-    }
 
     fn read_var(&mut self, m: &mut Model, p: u32, pc: usize, var: &VarRef, st: &mut St, queue: &mut VecDeque<u32>) -> SV {
         match var {
@@ -534,7 +577,10 @@ impl Interp {
             VarRef::SetCache(a, b) => {
                 let r = self.read_var(m, p, pc, a, st, queue);
                 st.cache = r.v;
+                let outer = self.vars_chain;
+                self.vars_chain |= names_vars(m, a);
                 self.write_var(m, p, pc, b, v, st, queue);
+                self.vars_chain = outer;
             }
             _ => {}
         }
@@ -613,11 +659,9 @@ impl Interp {
             if spread {
                 m.note_escape(EscKind::UnknownReceiverWrite, p, pc as u32, ANY, v.v);
             }
-            if !(spread && m.mode == crate::model::Mode::Limited) {
-                for &l in locs.iter() {
-                    self.write_loc(m, l, v.v, v.prov, spread, queue);
-                }
-            } else if let Some(&l) = locs.iter().find(|&&l| matches!(m.locs[l as usize], crate::model::Loc::Builtin(_))) {
+            // A write by a constant name to a receiver of unknown class reaches every field of that name, in both modes:
+            // it is not a by-name write (`Mode::Limited` bounds only those), just a receiver the analysis lost.
+            for &l in locs.iter() {
                 self.write_loc(m, l, v.v, v.prov, spread, queue);
             }
             locs_out.extend(locs.iter().copied());
@@ -632,32 +676,30 @@ impl Interp {
         let mut v = AVal::BOT;
         let mut prov = NOPROV;
         if list.has(VARS) {
-            if key.has(STR) && key.s != ANY && key.bits & !(STR) == 0 {
+            if key.one_text().is_some() && key.bits & !(STR) == 0 {
                 let r = self.field_read(m, p, pc, AVal::obj(list.vars), key.s);
                 v = m.hier.join(v, r.v);
                 prov = r.prov;
             } else {
-                // A name the code computes: any variable of the object.
-                for l in m.all_field_locs(list.vars) {
-                    let x = self.read_loc(m, l);
-                    v = m.hier.join(v, x);
-                }
-                v = v.with(NULL);
+                // A name the code computes: any variable of the object. Not followed (reading every field would make
+                // this proc a reader of all of them): the value is opaque, or the object's own `vars` list (its `vars`
+                // variable; found by the store check in `init_special_list_names`).
+                v = m.hier.join(v, m.opaque());
+                v = m.hier.join(v, AVal::vars(list.vars));
                 prov = m.root(Cat::ListElement, p, pc as u32);
             }
         }
         if list.has(GVARS) {
-            if key.has(STR) && key.s != ANY && key.bits & !STR == 0 {
+            if key.one_text().is_some() && key.bits & !STR == 0 {
                 if let Some(&g) = m.global_by_name.get(&key.s) {
                     let l = m.global_loc[g as usize];
                     v = m.hier.join(v, self.read_loc(m, l));
                     prov = l;
                 }
             } else {
-                for i in 0..m.global_loc.len() {
-                    let l = m.global_loc[i];
-                    v = m.hier.join(v, self.read_loc(m, l));
-                }
+                // A computed global name: opaque, as above (`global.vars["vars"]` is the list itself).
+                v = m.hier.join(v, m.opaque());
+                v = m.hier.join(v, AVal::bits(GVARS));
                 prov = m.root(Cat::ListElement, p, pc as u32);
             }
         }
@@ -683,32 +725,47 @@ impl Interp {
     #[allow(clippy::too_many_arguments)]
     fn index_write(&mut self, m: &mut Model, p: u32, pc: usize, list: AVal, key: AVal, v: SV, queue: &mut VecDeque<u32>) {
         if list.has(VARS) {
-            if key.has(STR) && key.s != ANY && key.bits & !STR == 0 {
+            if key.one_text().is_some() && key.bits & !STR == 0 {
                 self.field_write(m, p, pc, AVal::obj(list.vars), key.s, v, queue);
             } else {
-                m.note_escape(EscKind::VarsByName, p, pc as u32, list.vars, v.v);
-                if m.mode == crate::model::Mode::Today {
-                    let locs = m.all_field_locs(list.vars);
-                    for l in &locs {
-                        self.write_loc(m, *l, v.v, v.prov, true, queue);
-                    }
-                    self.ev(p, pc, Event::FieldWrite { recv: AVal::obj(list.vars), locs, value: v.v });
+                // A key that is only ever a literal text reaches only the fields some literal names.
+                let literal = key.has(STR) && key.s == LIT && key.bits & !(STR | NULL) == 0;
+                // A list that may also be an ordinary list (an element, a host result: any list once a `vars` list
+                // escaped) is counted apart from a store into a list read as `x.vars` or known to be one.
+                let untracked = !self.vars_chain && list.bits & !(VARS | GVARS | NULL) != 0;
+                let kind = if literal {
+                    EscKind::VarsByLiteralName
+                } else if untracked {
+                    EscKind::UntrackedListByName
+                } else {
+                    EscKind::VarsByName
+                };
+                m.note_escape(kind, p, pc as u32, list.vars, v.v);
+                let limited = literal || m.mode == crate::model::Mode::Limited;
+                let locs = if limited { m.literal_field_locs(list.vars) } else { m.all_field_locs(list.vars) };
+                for l in locs.iter() {
+                    self.write_loc(m, *l, v.v, v.prov, true, queue);
                 }
+                self.ev(p, pc, Event::FieldWrite { recv: AVal::obj(list.vars), locs: locs.iter().take(2).copied().collect(), value: v.v });
             }
         }
         if list.has(GVARS) {
-            if key.has(STR) && key.s != ANY && key.bits & !STR == 0 {
+            if key.one_text().is_some() && key.bits & !STR == 0 {
                 if let Some(&g) = m.global_by_name.get(&key.s) {
                     let l = m.global_loc[g as usize];
                     self.write_loc(m, l, v.v, v.prov, false, queue);
                 }
             } else {
-                m.note_escape(EscKind::GlobalVarsByName, p, pc as u32, ANY, v.v);
-                if m.mode == crate::model::Mode::Today {
-                    for i in 0..m.global_loc.len() {
-                        let l = m.global_loc[i];
-                        self.write_loc(m, l, v.v, v.prov, true, queue);
+                // Explicit only when the list is `global.vars` and nothing else (`D.vars[k]` stores are counted above).
+                let kind = if list.bits & !(GVARS | NULL) != 0 { EscKind::UntrackedListByName } else { EscKind::GlobalVarsByName };
+                m.note_escape(kind, p, pc as u32, ANY, v.v);
+                let limited = m.mode == crate::model::Mode::Limited;
+                for i in 0..m.global_loc.len() {
+                    if limited && !m.literal_names.contains(&m.image.globals[i].name.0) {
+                        continue;
                     }
+                    let l = m.global_loc[i];
+                    self.write_loc(m, l, v.v, v.prov, true, queue);
                 }
             }
         }
@@ -734,12 +791,12 @@ impl Interp {
             if !chain_has || recv.obj == ANY {
                 host = true;
             }
-            out.extend(t);
+            out.extend(t.iter().copied());
         }
         if recv.has(TYPE) {
             // `T.proc()` on a type path runs the static definition with the path as src.
             let t = m.procs.targets(m.image, &m.hier, if recv.ty & PRIM != 0 { ANY } else { recv.ty }, name);
-            for x in t {
+            for &x in t.iter() {
                 if !out.contains(&x) {
                     out.push(x);
                 }
@@ -753,8 +810,35 @@ impl Interp {
     fn call(&mut self, m: &mut Model, p: u32, pc: usize, targets: &[u32], src: Option<AVal>, args: &[SV], arglist: bool, host: bool, dynamic: bool, queue: &mut VecDeque<u32>) -> SV {
         let mut r = AVal::BOT;
         let mut prov = NOPROV;
-        let skip = dynamic && m.mode == crate::model::Mode::Limited;
-        if !skip {
+        let skip = false;
+        let wide = !skip && targets.len() > crate::model::WIDE_CALL;
+        if wide {
+            // Through the target set's shared slots: one write per argument, not one per target.
+            self.stat_targets += 1;
+            let g = m.wide_group(targets, queue);
+            let slots = m.groups[g as usize].slots.clone();
+            if let Some(s) = src {
+                self.write_loc(m, slots[1], s, NOPROV, false, queue);
+            }
+            if arglist {
+                let o = m.opaque();
+                let why = m.root(Cat::ArglistParam, p, pc as u32);
+                for &l in &slots[2..] {
+                    self.write_loc(m, l, o, why, false, queue);
+                }
+            } else {
+                for (i, a) in args.iter().enumerate() {
+                    if let Some(&l) = slots.get(i + 2) {
+                        self.write_loc(m, l, a.v, a.prov, false, queue);
+                    }
+                }
+            }
+            let x = self.read_loc(m, slots[0]);
+            r = m.hier.join(r, x);
+            prov = slots[0];
+        }
+        if !skip && !wide {
+            self.stat_targets += targets.len() as u64;
             for &t in targets {
                 if let Some(s) = src {
                     let mut s = s;
@@ -804,8 +888,36 @@ impl Interp {
             r = m.hier.join(r, o);
             prov = m.root(Cat::DynamicCall, p, pc as u32);
         }
-        self.ev(p, pc, Event::Call { targets: targets.to_vec(), dynamic, host });
+        // A wide call's event keeps two targets (enough to say it is not devirtualisable).
+        let kept = if wide { &targets[..2] } else { targets };
+        self.ev(p, pc, Event::Call { targets: kept.to_vec(), dynamic, host });
         SV::of(r, prov)
+    }
+
+    /// Enter every `operator` proc an object of `obj`'s class can run, with `obj` as `src` and `arg`: which operator the
+    /// instruction picks is not modelled, so all of them take the argument (their results stay opaque at the caller).
+    #[allow(clippy::too_many_arguments)]
+    fn operator_call(&mut self, m: &mut Model, p: u32, pc: usize, obj: AVal, arg: AVal, queue: &mut VecDeque<u32>) {
+        let c = obj.obj;
+        let targets = match self.operators.get(&c) {
+            Some(t) => t.clone(),
+            None => {
+                let mut t: Vec<u32> = Vec::new();
+                let keys: Vec<Vec<u8>> = m.procs.by_key.keys().filter(|k| k.starts_with(b"operator")).cloned().collect();
+                for k in keys {
+                    t.extend(m.procs.targets(m.image, &m.hier, c, &k).iter().copied());
+                }
+                t.sort_unstable();
+                t.dedup();
+                let t: std::rc::Rc<[u32]> = t.into();
+                self.operators.insert(c, t.clone());
+                t
+            }
+        };
+        if !targets.is_empty() {
+            let src = AVal { bits: OBJ, ..obj }.norm();
+            self.call(m, p, pc, &targets, Some(src), &[SV::of(arg, NOPROV)], false, false, false, queue);
+        }
     }
 
     fn parents(m: &Model, p: u32) -> Vec<u32> {
@@ -824,7 +936,7 @@ impl Interp {
                     }
                 }
                 let Some(parent) = image.types[owner.index()].parent else { return Vec::new() };
-                let mut t = m.procs.targets(image, &m.hier, parent.0, image.string(name));
+                let mut t = m.procs.targets(image, &m.hier, parent.0, image.string(name)).to_vec();
                 // Only the chain's definition: the ones below `parent` are not reached by `..()`.
                 t.retain(|&q| m.procs.owner[q as usize].is_some_and(|o| m.hier.is_sub(parent.0, o)));
                 t.truncate(1);
@@ -1299,30 +1411,40 @@ impl Interp {
             0x2b | 0xcb => {
                 let (args, arglist) = if op == 0x2b { (self.popn(st, m, word(insn, 0) as usize), false) } else { (vec![self.pop(st, m)], true) };
                 let path = self.pop(st, m);
+                let key = (0x2b, path.v, AVal::BOT);
+                let (t, dynamic) = if let Some((t, d, _)) = self.dyn_targets.get(&key) {
+                    (t.clone(), *d)
+                } else {
                 let mut t: Vec<u32> = Vec::new();
                 let mut dynamic = false;
                 if path.v.has(PROC) {
                     match path.v.p {
                         ANY => {
-                            t.extend(m.all_procs.iter().copied());
+                            // Limited: a computed proc value is one the program names.
+                            let all = if m.mode == crate::model::Mode::Limited { &m.taken_procs } else { &m.all_procs };
+                            t.extend(all.iter().copied());
                             dynamic = true;
                         }
                         ANY_TAKEN => {
+                            // A proc reference (`PROC_REF`): one of the procs the program names; bounded, not dynamic.
                             t.extend(m.taken_procs.iter().copied());
-                            dynamic = true;
                         }
                         q => t.push(q),
                     }
                 }
                 if path.v.has(STR) {
-                    if path.v.s != ANY {
+                    if path.v.one_text().is_some() {
                         let s = m.image.string(rustydream_image::StrId(path.v.s));
                         let s = s.strip_prefix(b"/proc/").unwrap_or(s);
                         if let Some(g) = m.global_procs.get(&crate::hier::name_key(s)) {
                             t.extend(g.iter().copied());
                         }
                     } else {
-                        for g in m.global_procs.values() {
+                        let limited = m.mode == crate::model::Mode::Limited;
+                        for (name, g) in m.global_procs.iter() {
+                            if limited && !m.literal_texts.contains(name) {
+                                continue;
+                            }
                             t.extend(g.iter().copied());
                         }
                         dynamic = true;
@@ -1331,11 +1453,15 @@ impl Interp {
                 if path.v.bits & OPAQUE == OPAQUE {
                     dynamic = true;
                 }
+                t.sort_unstable();
+                t.dedup();
+                let t: std::rc::Rc<[u32]> = t.into();
+                self.dyn_targets.insert(key, (t.clone(), dynamic, false));
+                (t, dynamic)
+                };
                 if dynamic {
                     m.note_escape(EscKind::DynamicCall, p, pc as u32, ANY, AVal::BOT);
                 }
-                t.sort_unstable();
-                t.dedup();
                 // A type proc named by path runs on the caller's src; a global one on null.
                 let src = m.hier.join(self.read_loc(m, m.src_loc(p)), AVal::NULLV);
                 let r = self.call(m, p, pc, &t, Some(src), &args, arglist, false, dynamic, queue);
@@ -1345,24 +1471,30 @@ impl Interp {
                 let (args, arglist) = if op == 0xb5 { (self.popn(st, m, word(insn, 0) as usize), false) } else { (vec![self.pop(st, m)], true) };
                 let name = self.pop(st, m);
                 let obj = self.pop(st, m);
+                let key = (0xb5, name.v, obj.v);
+                let (t, dynamic, host) = if let Some((t, d, h)) = self.dyn_targets.get(&key) {
+                    (t.clone(), *d, *h)
+                } else {
                 let mut t: Vec<u32> = Vec::new();
                 let mut dynamic = false;
                 let mut host = false;
                 if name.v.has(PROC) {
                     match name.v.p {
                         ANY => {
-                            t.extend(m.all_procs.iter().copied());
+                            // Limited: a computed proc value is one the program names.
+                            let all = if m.mode == crate::model::Mode::Limited { &m.taken_procs } else { &m.all_procs };
+                            t.extend(all.iter().copied());
                             dynamic = true;
                         }
                         ANY_TAKEN => {
+                            // A proc reference (`PROC_REF`): one of the procs the program names; bounded, not dynamic.
                             t.extend(m.taken_procs.iter().copied());
-                            dynamic = true;
                         }
                         q => t.push(q),
                     }
                 }
                 if name.v.has(STR) {
-                    if name.v.s != ANY {
+                    if name.v.one_text().is_some() {
                         let s = m.image.string(rustydream_image::StrId(name.v.s)).to_vec();
                         let mut short: &[u8] = &s;
                         for marker in [&b"/proc/"[..], &b"/verb/"[..]] {
@@ -1374,12 +1506,14 @@ impl Interp {
                         t.extend(d);
                         host |= h;
                     } else {
-                        // Any proc of the object's class.
+                        // Any proc of the object's class (limited: one whose name the program spells as a literal).
+                        let limited = m.mode == crate::model::Mode::Limited;
+                        let named = |q: u32| !limited || m.image.procs[q as usize].name.is_some_and(|n| m.literal_texts.contains(m.image.string(n)));
                         if obj.v.has(OBJ) && obj.v.obj != ANY {
                             let c = obj.v.obj;
-                            t.extend((0..m.image.procs.len() as u32).filter(|&q| m.procs.owner[q as usize].is_some_and(|o| m.hier.is_sub(o, c) || m.hier.is_sub(c, o))));
+                            t.extend((0..m.image.procs.len() as u32).filter(|&q| named(q) && m.procs.owner[q as usize].is_some_and(|o| m.hier.is_sub(o, c) || m.hier.is_sub(c, o))));
                         } else {
-                            t.extend(m.all_procs.iter().copied());
+                            t.extend(m.all_procs.iter().copied().filter(|&q| named(q)));
                         }
                         dynamic = true;
                         host = true;
@@ -1388,11 +1522,15 @@ impl Interp {
                 if name.v.bits & OPAQUE == OPAQUE {
                     dynamic = true;
                 }
+                t.sort_unstable();
+                t.dedup();
+                let t: std::rc::Rc<[u32]> = t.into();
+                self.dyn_targets.insert(key, (t.clone(), dynamic, host));
+                (t, dynamic, host)
+                };
                 if dynamic {
                     m.note_escape(EscKind::DynamicCall, p, pc as u32, if obj.v.has(OBJ) { obj.v.obj } else { ANY }, AVal::BOT);
                 }
-                t.sort_unstable();
-                t.dedup();
                 let r = self.call(m, p, pc, &t, Some(obj.v), &args, arglist, host, dynamic, queue);
                 self.push(st, r);
             }
@@ -1454,7 +1592,12 @@ impl Interp {
                 let k = self.pop(st, m);
                 let l = self.pop(st, m);
                 let v = self.pop(st, m);
+                // `L[k] = v` where `L` was just read as `x.vars` is an explicit by-name write.
+                let code = &m.image.procs[p as usize].code;
+                let outer = self.vars_chain;
+                self.vars_chain |= (pc.saturating_sub(3)..pc).any(|i| matches!(code[i].operands.first(), Some(Operand::Var(r)) if code[i].opcode == 0x33 && names_vars(m, r)));
                 self.index_write(m, p, pc, l.v, k.v, v, queue);
+                self.vars_chain = outer;
             }
             0x1a | 0xc8 | 0x17c => {
                 let k = word(insn, 0) as usize;
@@ -1510,6 +1653,14 @@ impl Interp {
     fn binary(&mut self, m: &mut Model, p: u32, pc: usize, op: u32, a: AVal, b: AVal, queue: &mut VecDeque<u32>) -> SV {
         // `arith.rs` `binary`: an object operand goes to `operator+` or the host; an icon resource to the host.
         if a.has(OBJ) || (b.has(OBJ) && !a.has(LIST | VARS)) || a.has(RES) {
+            // An object runs one of its `operator` procs with the other operand (the left operand's `vars` list part
+            // is not passed); the host's arithmetic otherwise, which keeps no reference.
+            if a.has(OBJ) {
+                self.operator_call(m, p, pc, a, b, queue);
+            }
+            if b.has(OBJ) && !a.has(LIST | VARS) {
+                self.operator_call(m, p, pc, b, a, queue);
+            }
             let o = m.opaque();
             return self.root_sv(m, Cat::Operator, p, pc, o);
         }
@@ -1528,8 +1679,9 @@ impl Interp {
                     r |= STR;
                 }
                 if a_list || (a.has(NULL) && b.has(LIST)) {
+                    // `L + x`: a list `x` gives its contents (a bound `vars` list its names), anything else itself; no
+                    // reference to a list is kept.
                     r |= LIST;
-                    self.escape(m, b, queue);
                 }
             }
             0x3f => {
@@ -1564,12 +1716,14 @@ impl Interp {
         let mut r = AVal::BOT;
         let mut prov = NOPROV;
         if old.has(OBJ) {
+            // `operator+=` (or `operator+`) runs with `rhs`.
+            self.operator_call(m, p, pc, old, rhs, queue);
             r = m.hier.join(r, m.opaque());
             prov = m.root(Cat::Operator, p, pc as u32);
         }
         if old.has(LIST | VARS | GVARS) {
+            // `L += x` adds a list's contents, not the list (as `binary`).
             r = m.hier.join(r, AVal { bits: old.bits & (LIST | VARS | GVARS), ..old }.norm());
-            self.escape(m, rhs, queue);
         }
         let rest = old.without(OBJ | LIST | VARS | GVARS);
         if !rest.is_bot() {
@@ -1618,7 +1772,7 @@ impl Interp {
             return true;
         };
         let args = self.popn(st, m, pops);
-        if !pure_reader(row.name) {
+        if may_retain(row) {
             for a in &args {
                 self.escape(m, a.v, queue);
             }
