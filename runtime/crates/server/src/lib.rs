@@ -1783,7 +1783,11 @@ pub(crate) async fn handle_connection(
                 let login = loop {
                     match tokio::time::timeout(LOGIN_TIMEOUT, receiver.recv()).await {
                         Ok(Some(runtime_listener::RuntimeServerCommand::LoginComplete(login))) => break login,
-                        Ok(Some(runtime_listener::RuntimeServerCommand::LoginRefused)) | Ok(None) => {
+                        Ok(Some(
+                            runtime_listener::RuntimeServerCommand::LoginRefused
+                            | runtime_listener::RuntimeServerCommand::Disconnect,
+                        ))
+                        | Ok(None) => {
                             tracing::info!(%peer, "world refused the login");
                             let rejection = encode_clean_disconnect_frame(session_key)?;
                             write_all_bounded(&mut stream, &rejection).await?;
@@ -1962,6 +1966,12 @@ pub(crate) async fn handle_connection(
                     }
                     command = receiver.recv() => {
                         match command {
+                            Some(runtime_listener::RuntimeServerCommand::Disconnect) => {
+                                tracing::info!(%peer, "world closed the connection (del client)");
+                                let frame = encode_clean_disconnect_frame(session_key)?;
+                                let _ = write_all_bounded(&mut stream, &frame).await;
+                                break;
+                            }
                             Some(command) => {
                                 awaiting_browser_control = send_runtime_server_command(
                                     &mut stream,
@@ -2015,6 +2025,13 @@ pub(crate) async fn handle_connection(
                 kind,
                 payload: &payload,
             }) {
+                Ok(SessionAction::ActiveControl { kind: 0x00a9, payload }) if world_registration.is_some() => {
+                    // With a world: a winget answer: the text up to its NUL (then a zero u32).
+                    let value = payload.split(|b| *b == 0).next().unwrap_or_default().to_vec();
+                    if let Some(registration) = world_registration.as_mut() {
+                        registration.publish_winget_reply(value)?;
+                    }
+                }
                 Ok(SessionAction::ActiveControl {
                     kind: 0x00a9,
                     payload,
@@ -2676,6 +2693,16 @@ async fn send_runtime_server_command(
             )?);
             frames
         }
+        RuntimeServerCommand::Winget { payload } => {
+            let frames = encode_typed_server_frame(
+                outbound,
+                &ServerPacket::Unknown(rustydream_protocol::packet::RawPacket { kind: 0x00a9, payload: &payload }),
+                key,
+            )?;
+            write_all_bounded(stream, &frames).await?;
+            // Commands keep flowing: answers come in order and the world pairs them (not `awaiting_browser_control`).
+            return Ok(false);
+        }
         RuntimeServerCommand::InterfaceQuery { control } => {
             let mut payload = control;
             payload.extend_from_slice(&[0, 0, 0, 0, 0, 0, 1]);
@@ -2783,6 +2810,8 @@ async fn send_runtime_server_command(
             key,
         )?,
         // A login answer belongs inside the bootstrap; one arriving afterwards has nothing left to do.
+        // Handled by the connection loop before it gets here.
+        RuntimeServerCommand::Disconnect => return Ok(false),
         RuntimeServerCommand::LoginComplete(_) | RuntimeServerCommand::LoginRefused => {
             tracing::warn!("login answer after the bootstrap ignored");
             return Ok(false);

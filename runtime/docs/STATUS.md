@@ -1418,6 +1418,14 @@ Step 6: screen objects. `client.screen` is a list from login; its objects reach 
 equals scene 2's byte for byte. Client images and overlays are not built. `net-threads.md` section 8; proof: `net_login`
 `screen_objects_reach_the_client`, `scene2_map_matches_dreamdaemon`.
 
+Step 7: logout, reconnect, bans. `world/IsBanned` refuses a login before the client exists; `del(client)` closes the
+connection and runs the mob's `Logout()`; a reconnect gets the same mob back, in DreamDaemon's order on the same probe.
+`net-threads.md` section 9; proof: `net_login` `kick_logout_and_reconnect`.
+
+Step 8: winget. `winget()` and `winexists()` send DreamDaemon's `0x00a9` query and park the proc until the client's answer,
+which a real Dream Seeker sent as `text NUL u32 0`, in order (captured through `rd-proxy`). `net-threads.md` section 10;
+proof: `net_login` `winget_parks_until_the_answer`.
+
 ## 2026-12-07 Generated native bodies (AOT) (feat/runtime-aot-1, design `_briefs/runtime_aot_design.md`)
 
 How it works, the flags and the tools: `runtime/docs/aot.md`. Crates `aot-gen` (the generator, the may-sleep analysis) and

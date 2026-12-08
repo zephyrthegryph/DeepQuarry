@@ -500,6 +500,17 @@ impl Host for World {
         if o.deleted || !matches!(o.kind, Kind::Real) {
             return Ok(());
         }
+        // `del(client)`: the connection closes; the next net poll runs the rest of the logout (`client::logout`).
+        if let Some(i) = self.clients.conns.iter().position(|c| c.obj == obj) {
+            if self.net.as_ref().is_some_and(|n| n.trace) {
+                eprintln!("[net] c{} del client: closing the connection", self.clients.conns[i].connection.0);
+            }
+            self.send_client(i, RuntimeServerCommand::Disconnect);
+            let connection = self.clients.conns[i].connection;
+            // The deleted client's vars read null from here on: its mob is kept for the logout.
+            let mob = crate::client::var(self, obj, b"mob");
+            self.clients.kicked.push((connection, mob));
+        }
         self.relocate(obj, None);
         self.walks.remove(&obj.0);
         self.contents_fresh.remove(&obj);
@@ -2035,6 +2046,8 @@ impl Host for World {
             // and advertised late, `lib.rs` `BrowseResource`).
             // `alert()` and `input()` to a client: the prompt goes out and the fiber parks until the reply (`client.rs`).
             "Alert" => Ok(self.prompt_alert(args)),
+            "WinGet" => Ok(self.winget(args, false)),
+            "WinExists" => Ok(self.winget(args, true)),
             "Input" => {
                 if self.net.as_ref().is_some_and(|n| n.trace) {
                     eprintln!("[net] Input args {args:?} operands {_operands:?}");

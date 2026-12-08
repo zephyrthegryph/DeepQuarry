@@ -90,7 +90,8 @@ fn connection_of(event: &RuntimeServerEvent) -> Option<u64> {
         | RuntimeServerEvent::Topic { connection, .. }
         | RuntimeServerEvent::Mouse { connection, .. }
         | RuntimeServerEvent::PromptReply { connection, .. }
-        | RuntimeServerEvent::AlertReply { connection, .. } => Some(connection.0),
+        | RuntimeServerEvent::AlertReply { connection, .. }
+        | RuntimeServerEvent::WingetReply { connection, .. } => Some(connection.0),
     }
 }
 
@@ -102,6 +103,8 @@ fn is_input(event: &RuntimeServerEvent) -> bool {
             | RuntimeServerEvent::InteractiveReady { .. }
             | RuntimeServerEvent::InteractiveDisconnected { .. }
             | RuntimeServerEvent::ClientLogin { .. }
+            // An answer the world asked for: never dropped, or the asking proc stays parked.
+            | RuntimeServerEvent::WingetReply { .. }
     )
 }
 
@@ -346,7 +349,7 @@ fn handle_event_inner(runner: &mut crate::run::Runner, event: RuntimeServerEvent
             crate::client::login(runner, connection, peer, identity, outbound);
         }
         RuntimeServerEvent::InteractiveDisconnected { connection, .. } => {
-            crate::client::logout(runner, connection);
+            crate::client::logout(runner, connection, None);
         }
         RuntimeServerEvent::InvokeVerb { connection, verb_index, arguments } => {
             crate::client::invoke_verb(runner, connection, verb_index, arguments);
@@ -370,6 +373,7 @@ fn handle_event_inner(runner: &mut crate::run::Runner, event: RuntimeServerEvent
             }
             runner.world.prompt_reply(connection, prompt_id, v);
         }
+        RuntimeServerEvent::WingetReply { connection, value } => runner.world.winget_reply(connection, &value),
         #[allow(unreachable_patterns)]
         other => {
             runner.world.gap(format!("note: network event not handled yet ({})", event_name(&other)));
@@ -390,6 +394,7 @@ fn event_name(event: &RuntimeServerEvent) -> &'static str {
         RuntimeServerEvent::Mouse { .. } => "Mouse",
         RuntimeServerEvent::PromptReply { .. } => "PromptReply",
         RuntimeServerEvent::AlertReply { .. } => "AlertReply",
+        RuntimeServerEvent::WingetReply { .. } => "WingetReply",
         RuntimeServerEvent::TopicQuery { .. } => "TopicQuery",
         RuntimeServerEvent::ClientLogin { .. } => "ClientLogin",
     }

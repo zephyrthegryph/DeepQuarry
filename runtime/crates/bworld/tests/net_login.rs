@@ -1015,6 +1015,77 @@ fn prompts_park_until_the_reply() {
     assert_eq!(log, ["ALERT|No", "TEXT|Ada", "NUM|11", "NULL|1", "CHOICE|"]);
 }
 
+/// `winget()` and `winexists()` park the asking proc until the client answers (`docs/net-threads.md` "winget"). The queries
+/// are DreamDaemon's bytes for the same probe and the answers a real Dream Seeker's (`fixtures/byond-516/winget_capture.sh`):
+/// `0x00a9` with the text, NUL and a zero u32, in the order asked.
+#[test]
+fn winget_parks_until_the_answer() {
+    let cap = capture("official-516.1687-login.json");
+    let key = session_key(&cap);
+    let mut runner = boot_fixture("winget_probe.dmb");
+    runner.world.clients.key_policy = Some("BigBadE".into());
+    runner.world.log_capture = Some(Vec::new());
+    let mut phase_two = runner.world.phase_two_fields();
+    phase_two.authentication_disabled = true;
+    let net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two), ..Default::default() }).unwrap();
+    let port = net.port;
+    runner.world.net = Some(net);
+    let cap2 = cap.clone();
+    let client = std::thread::spawn(move || {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.set_read_timeout(Some(Duration::from_millis(400))).unwrap();
+        let mut received = Vec::new();
+        for chunk in cap2.chunks.iter().filter(|ch| ch.direction == Direction::ClientToServer) {
+            s.write_all(&chunk.bytes().unwrap()).unwrap();
+            read_quiet(&mut s, &mut received);
+        }
+        let n = u16::from_be_bytes([received[2], received[3]]) as usize;
+        let mut pending = received[4 + n..].to_vec();
+        let mut seq = last_client_sequence(&cap2);
+        // Dream Seeker's answers to the probe's five queries.
+        let answers: [&[u8]; 5] = [b"640x440", b"pos=960%2c500;is-visible=true", b"", b"true", b"MAIN"];
+        let mut asked: Vec<String> = Vec::new();
+        let until = Instant::now() + Duration::from_secs(30);
+        let mut buf = [0u8; 65536];
+        while asked.len() < answers.len() && Instant::now() < until {
+            for (kind, payload) in take_frames(&mut pending, key) {
+                if kind != 0x00a9 {
+                    continue;
+                }
+                let mut body = answers[asked.len()].to_vec();
+                body.extend_from_slice(&[0, 0, 0, 0, 0]);
+                asked.push(payload.iter().map(|b| format!("{b:02x}")).collect());
+                seq = advance_interactive_sequence(seq);
+                s.write_all(&encode_encrypted_client_frame(seq, 0x00a9, &body, key).unwrap()).unwrap();
+            }
+            match s.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => pending.extend_from_slice(&buf[..n]),
+                Err(_) => {}
+            }
+        }
+        read_quiet(&mut s, &mut pending);
+        asked
+    });
+    runner.serve(Instant::now() + Duration::from_secs(60), |_| client.is_finished());
+    let asked = client.join().unwrap();
+    let log: Vec<String> = runner.world.log_capture.take().unwrap().into_iter().filter(|l| l.contains('|')).collect();
+    eprintln!("asked {asked:?}\nlog {log:?}");
+    // DreamDaemon's queries for the same calls (capture of `winget_capture.sh`).
+    assert_eq!(
+        asked,
+        [
+            "6d61696e77696e646f770073697a650000000000",
+            "6d61696e77696e646f7700706f733b69732d76697369626c650000000000",
+            "6e6f73756368636f6e74726f6c0073697a650000000000",
+            "0068776d6f64650000000000",
+            "6d61696e77696e646f7700000000000001",
+        ]
+    );
+    // What DreamDaemon logged with the real Dream Seeker.
+    assert_eq!(log, ["WINGET1|640x440", "WINGET2|pos=960%2c500;is-visible=true", "WINGET3|", "WINGET4|true", "WINEXISTS|MAIN"]);
+}
+
 /// `client << sound(...)` reaches the client as sound commands (`0x006d`, `docs/net-threads.md` "Sounds"): the one-sample WAV
 /// on channel 7 repeating at volume 42 has DreamDaemon's bytes after the resource index (`01 00 00 00 07 6b 00` with flags
 /// 0x00010000), the stop is DreamDaemon's exact `ff ff 00 00 00 00 07 ff 00`, a pan of -50 is the 19-byte form with pan byte
@@ -1095,4 +1166,41 @@ fn screen_objects_reach_the_client() {
     assert!(lines[1].starts_with("0008") && lines[1].matches("Absolute { x: 65535, y: 65535, scalar: Some(65535) }").count() == 2, "{}", lines[1]);
     assert!(lines[2].starts_with("0076 rm ") && lines[2].ends_with("trailer [00, 01, 00]"), "{}", lines[2]);
     assert!(lines[3].starts_with("0008") && lines[3].contains(" del "), "{}", lines[3]);
+}
+
+/// Logout, reconnect and bans (`docs/net-threads.md` "Logout, reconnect, bans"): `world/IsBanned` refuses a key before a
+/// client exists; `del(client)` closes the connection and runs the mob's `Logout()`; the key's next login gets the same mob
+/// back (BYOND's default `client/New`); the last connection closing logs out too. The order without the IsBanned lines is
+/// DreamDaemon's (`fixtures/byond-516/login_route_sequence.sh`).
+#[test]
+fn kick_logout_and_reconnect() {
+    let cap = capture("official-516.1687-login.json");
+    let mut runner = boot_fixture("login_route_probe.dmb");
+    runner.world.log_capture = Some(Vec::new());
+    let mut phase_two = runner.world.phase_two_fields();
+    phase_two.authentication_disabled = true;
+    let net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two), ..Default::default() }).unwrap();
+    let port = net.port;
+    runner.world.net = Some(net);
+    for key in ["banned", "BigBadE", "BigBadE"] {
+        runner.world.clients.key_policy = Some(key.into());
+        let cap2 = cap.clone();
+        // Wait 5 s after the login: the kick comes a second in.
+        let client = std::thread::spawn(move || replay_then(port, &cap2, &[Vec::new()]));
+        runner.serve(Instant::now() + Duration::from_secs(60), |_| client.is_finished());
+        client.join().unwrap();
+        runner.serve(Instant::now() + Duration::from_millis(500), |_| false);
+    }
+    let log: Vec<String> = runner.world.log_capture.take().unwrap().into_iter().filter(|l| l.contains('|')).collect();
+    eprintln!("{log:#?}");
+    let lines: Vec<String> = log.iter().map(|l| l.split('|').take(2).collect::<Vec<_>>().join("|")).collect();
+    assert_eq!(
+        lines,
+        ["ISBANNED|banned", "ISBANNED|bigbade", "LOGIN|BigBadE", "KICK|BigBadE", "LOGOUT|BigBadE", "ISBANNED|bigbade", "LOGIN|BigBadE", "LOGOUT|BigBadE"]
+    );
+    let mob_of = |prefix: &str| log.iter().filter(|l| l.starts_with(prefix)).map(|l| l.rsplit('|').next().unwrap().to_string()).collect::<Vec<_>>();
+    let logins = mob_of("LOGIN|");
+    assert_eq!(logins.len(), 2);
+    assert_eq!(logins[0], logins[1], "the reconnect gets the same mob");
+    assert_eq!(runner.world.clients.conns.len(), 0, "every connection is gone");
 }
