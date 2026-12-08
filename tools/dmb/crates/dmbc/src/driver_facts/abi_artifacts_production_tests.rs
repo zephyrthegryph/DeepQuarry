@@ -184,8 +184,9 @@ fn structural_abi_scheduler_reuses_unrelated_owner_and_rebinds_formal_wave() {
     }
 }
 /// A row the scheduler proved against the session's answers is not asked again while the answer generation stands: a body
-/// edit proves only what is new, and a declaration edit, a var (layout) edit or a changed startup input (a proc static, part
-/// of the answer world) moves the generation, after which every row is proved again. Each result equals a fresh preparation.
+/// edit proves only what is new, a declaration edit that changes no answer a row read (an unread var, a procedure static)
+/// leaves the generation (its answers are rebound equal), and one that changes an answer read moves the generation, after
+/// which every row is proved again. Each result equals a fresh preparation.
 #[test]
 fn rows_proved_at_the_same_answer_generation_are_not_asked_again() {
     let owner = crate::runner_host::EnginePayload::capture(
@@ -234,18 +235,25 @@ fn rows_proved_at_the_same_answer_generation_are_not_asked_again() {
     request(&settings.replace("set invisibility = 3", "set invisibility = 4"));
     let (proven, _, _) = request(&settings.replace("set invisibility = 3", "set invisibility = 4").replace("return y", "return y + 5"));
     assert!(proven >= 3, "{proven}");
-    // Each edit that can move an answer moves the generation, and every row is proved against the table again.
+    // A declaration edit no answer the rows read depends on (a var no row resolves, a procedure static: its answer is read
+    // by lowering, not by a row) is rebound with every asked answer proved equal (`QueryDb::begin_answers`,
+    // `carry_rebind`): the generation stands and the rows proved before stay admitted.
     for edit in [
-        BASE.replace("(x=1)", "(x=5)"),
         format!("{BASE}/datum/b\n    var/added = 3\n"),
         BASE.replace("return z", "var/static/held = 1\n    return z + held"),
     ] {
         request(BASE);
         request(BASE);
         let (proven, before, after) = request(&edit);
-        assert_ne!(before, after, "{edit:?} moves the answer generation");
-        assert_eq!(proven, 0, "{edit:?}: no row is admitted on an earlier proof");
+        assert_eq!(before, after, "{edit:?} leaves the answer generation");
+        assert!(proven >= 3, "{edit:?}: rows proved before stand ({proven})");
     }
+    // An edit that changes an answer the rows read moves the generation, and every row is proved against the table again.
+    request(BASE);
+    request(BASE);
+    let (proven, before, after) = request(&BASE.replace("(x=1)", "(x=5)"));
+    assert_ne!(before, after, "a changed default moves the answer generation");
+    assert_eq!(proven, 0, "a changed default: no row is admitted on an earlier proof");
 }
 #[test]
 fn real_abi_artifact_rebinds_body_edits_and_invalidates_constant_and_parent_signature() {
