@@ -277,13 +277,21 @@ fn number_locals(code: &[Insn], fast: &[Fast]) -> BTreeSet<u32> {
             if !out.contains(&i) {
                 continue;
             }
+            // A null store a number store overwrites at once (`var/i` then `i = 1`: a `for` loop's counter) is dead.
+            let dead_null = pc > 0
+                && matches!(fast[pc - 1], Fast::PushNull)
+                && matches!(fast.get(pc + 1), Some(Fast::PushNum(_)))
+                && matches!(fast.get(pc + 2), Some(Fast::SetLocal(j)) if *j == i)
+                && !targets_at.contains(&(pc + 1))
+                && !targets_at.contains(&(pc + 2));
             let num = pc > 0
                 && !targets_at.contains(&pc)
-                && match fast[pc - 1] {
-                    Fast::PushNum(_) | Fast::Arith(_) | Fast::Cmp(_) => true,
-                    Fast::GetLocal(j) => out.contains(&j),
-                    _ => false,
-                };
+                && (dead_null
+                    || match fast[pc - 1] {
+                        Fast::PushNum(_) | Fast::Arith(_) | Fast::Cmp(_) => true,
+                        Fast::GetLocal(j) => out.contains(&j),
+                        _ => false,
+                    });
             if !num {
                 out.remove(&i);
             }
