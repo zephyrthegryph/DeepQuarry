@@ -1273,6 +1273,16 @@ impl Host for World {
         if name == b"New" && self.clients.by_obj(*c).is_some() {
             return Some(Ok(crate::client::default_client_new(vm, self, *c)));
         }
+        // The default `/client` mouse procs forward to the atom's own (`/client/Click()`'s `..()` in the game, `entry.dm`).
+        if matches!(name, b"Click" | b"DblClick" | b"MouseDown" | b"MouseUp" | b"MouseDrop" | b"MouseDrag" | b"MouseEntered" | b"MouseExited" | b"MouseMove" | b"MouseWheel")
+            && self.clients.by_obj(*c).is_some()
+        {
+            let usr = crate::client::var(self, *c, b"mob");
+            return Some(crate::client::client_mouse_default(vm, self, name, _args, usr).or_else(|e| {
+                self.gap(format!("note: default client/{} failed ({e})", String::from_utf8_lossy(name)));
+                Ok(Value::Null)
+            }));
+        }
         None
     }
 

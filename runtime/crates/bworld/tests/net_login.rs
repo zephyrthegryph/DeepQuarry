@@ -792,3 +792,93 @@ fn scene_compare(dmb: &str, capture_name: &str) -> (usize, usize, usize) {
     }
     (differ, extra_eye, equal_prefix)
 }
+
+/// A `0x0002` mouse payload: operation, the stock `0xffff` command reference, the header reference (kind, payload), values.
+fn mouse_payload(op: u16, kind: u8, payload: u32, values: &[Vec<u8>]) -> Vec<u8> {
+    let mut p = Vec::new();
+    p.extend_from_slice(&op.to_le_bytes());
+    p.extend_from_slice(&0xffffu16.to_le_bytes());
+    p.push(kind);
+    p.extend_from_slice(&payload.to_le_bytes());
+    p.push(values.len() as u8);
+    for v in values {
+        p.extend_from_slice(v);
+    }
+    p
+}
+
+fn mouse_text(s: &str) -> Vec<u8> {
+    let mut v = vec![2];
+    v.extend_from_slice(s.as_bytes());
+    v.push(0);
+    v
+}
+
+fn mouse_ref(kind: u8, payload: u32) -> Vec<u8> {
+    let mut v = vec![0, kind];
+    v.extend_from_slice(&payload.to_le_bytes());
+    v
+}
+
+/// Mouse commands after login reach the game's procs (`mouse_route_probe.dm`): the header reference names the clicked
+/// atom by the forms DreamDaemon resolves (`fixtures/byond-516/mouse_target_probe.dm`: kind 2 a mob by its `0x0007`
+/// slot, kind 1 an obj by its `0x0008` slot, kind 3 a turf by `x | y << 16`, kind 4 an area), a tag-0 value is a
+/// reference too, `/client/Click`'s `..()` runs the atom's `Click()` as the client's mob, and the operation words pick
+/// the procs (3 Click, 4 DblClick, 5 MouseUp, 6 MouseDown).
+#[test]
+fn mouse_commands_reach_the_game() {
+    let cap = capture("official-516.1687-login.json");
+    let key = session_key(&cap);
+    let mut runner = boot_fixture("mouse_route_probe.dmb");
+    runner.world.clients.key_policy = Some("BigBadE".into());
+    runner.world.log_capture = Some(Vec::new());
+    let mut phase_two = runner.world.phase_two_fields();
+    phase_two.authentication_disabled = true;
+    let net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two), ..Default::default() }).unwrap();
+    let port = net.port;
+    runner.world.net = Some(net);
+    let commands = [
+        // The client's own mob: generation 1, mob slot 0.
+        mouse_payload(3, 2, 0, &[mouse_ref(3, 2 | (2 << 16)), mouse_text("mapwindow.map"), mouse_text("icon-x=1")]),
+        // The turf at (2,3,1) (0-based 1,2).
+        mouse_payload(3, 3, 1 | (2 << 16), &[mouse_text("l"), mouse_text("c"), mouse_text("p")]),
+        // The area.
+        mouse_payload(4, 4, 0, &[]),
+        // The objs: slots 0 and 1 in the order the client was sent them.
+        mouse_payload(6, 1, 0, &[]),
+        mouse_payload(5, 1, 1, &[]),
+        // Nothing (kind 0) and a slot the client was never sent: no proc runs.
+        mouse_payload(3, 0, 0, &[]),
+        mouse_payload(3, 1, 40, &[]),
+    ];
+    let mut seq = last_client_sequence(&cap);
+    let frames: Vec<Vec<u8>> = commands
+        .iter()
+        .map(|p| {
+            seq = advance_interactive_sequence(seq);
+            encode_encrypted_client_frame(seq, 0x0002, p, key).unwrap()
+        })
+        .collect();
+    let cap2 = cap.clone();
+    let client = std::thread::spawn(move || replay_then(port, &cap2, &frames));
+    runner.serve(Instant::now() + Duration::from_secs(60), |_| client.is_finished());
+    client.join().unwrap();
+    let log: Vec<String> = runner.world.log_capture.take().unwrap().into_iter().filter(|l| l.contains('|')).collect();
+    for l in &log {
+        eprintln!("{l}");
+    }
+    let want = [
+        "CLIENT_CLICK|1=BigBadE;2=turf 3,3;3=text:mapwindow.map;4=text:icon-x=1;",
+        "CLICK|src=BigBadE|usr=BigBadE|1=turf 3,3;2=text:mapwindow.map;3=text:icon-x=1;",
+        "CLIENT_CLICK|1=turf 2,3;2=text:l;3=text:c;4=text:p;",
+        "CLICK|src=turf 2,3|usr=BigBadE|1=text:l;2=text:c;3=text:p;",
+        "DBLCLICK|src=probe area|1=null;2=null;3=null;",
+    ];
+    for w in want {
+        assert!(log.iter().any(|l| l == w), "missing log line {w:?}");
+    }
+    let downs: Vec<&String> = log.iter().filter(|l| l.starts_with("MOUSEDOWN|") || l.starts_with("MOUSEUP|")).collect();
+    assert_eq!(downs.len(), 2, "MouseDown on obj slot 0 and MouseUp on obj slot 1: {downs:?}");
+    assert!(downs.iter().any(|l| l.contains("src=obj A")) && downs.iter().any(|l| l.contains("src=obj B")), "{downs:?}");
+    assert_eq!(log.iter().filter(|l| l.starts_with("CLIENT_CLICK|")).count(), 2, "kind 0 and an unknown slot run no proc");
+}

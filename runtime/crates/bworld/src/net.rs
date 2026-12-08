@@ -88,6 +88,7 @@ fn connection_of(event: &RuntimeServerEvent) -> Option<u64> {
         | RuntimeServerEvent::InvokeVerb { connection, .. }
         | RuntimeServerEvent::Movement { connection, .. }
         | RuntimeServerEvent::Topic { connection, .. }
+        | RuntimeServerEvent::Mouse { connection, .. }
         | RuntimeServerEvent::PromptReply { connection, .. }
         | RuntimeServerEvent::AlertReply { connection, .. } => Some(connection.0),
     }
@@ -356,6 +357,9 @@ fn handle_event_inner(runner: &mut crate::run::Runner, event: RuntimeServerEvent
         RuntimeServerEvent::Topic { connection, topic } => {
             crate::client::topic(runner, connection, &topic);
         }
+        RuntimeServerEvent::Mouse { connection, operation, target, values } => {
+            crate::client::mouse(runner, connection, operation, target, values);
+        }
         other => {
             // Prompt and alert replies wait for prompts (`input()`/`alert()` to a client need the interpreter to park a
             // fiber on a reply): counted, not served.
@@ -374,6 +378,7 @@ fn event_name(event: &RuntimeServerEvent) -> &'static str {
         RuntimeServerEvent::InvokeVerb { .. } => "InvokeVerb",
         RuntimeServerEvent::Movement { .. } => "Movement",
         RuntimeServerEvent::Topic { .. } => "Topic",
+        RuntimeServerEvent::Mouse { .. } => "Mouse",
         RuntimeServerEvent::PromptReply { .. } => "PromptReply",
         RuntimeServerEvent::AlertReply { .. } => "AlertReply",
         RuntimeServerEvent::TopicQuery { .. } => "TopicQuery",

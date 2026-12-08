@@ -26,7 +26,8 @@ use rustydream_protocol::initialization::ClientPhaseOneForm5161687;
 use rustydream_server::client_lifecycle::ConnectionId;
 use rustydream_server::runtime_listener::{RuntimeLogin, RuntimeLoginMob, RuntimeServerCommand};
 use rustydream_server::{RuntimeAppearance, RuntimeAppearanceKind, RuntimeResourceCatalog, RuntimeWorldLayout};
-use rustydream_server::mapfeed::MapFrame;
+use rustydream_server::mapfeed::{MapFrame, MouseTarget};
+use rustydream_server::runtime_listener::MouseValue;
 use rustydream_server::runtime_listener::ClientOutbound;
 
 use crate::run::Runner;
@@ -639,4 +640,132 @@ pub fn logout(runner: &mut Runner, connection: ConnectionId) {
     if runner.world.clients.conns.is_empty() {
         runner.world.map_stop();
     }
+}
+
+/// The world object of a mouse reference the connection task resolved ([`MouseTarget`]).
+fn mouse_object(world: &mut World, target: MouseTarget) -> Value {
+    match target {
+        MouseTarget::None => Value::Null,
+        MouseTarget::Atom(key) => {
+            let o = ObjId(key);
+            if (o.0 as usize) < world.objects.len() && !world.obj(o).deleted {
+                Value::Obj(o)
+            } else {
+                Value::Null
+            }
+        }
+        MouseTarget::Turf([x, y, z]) => world
+            .turf_at(i32::from(x) + 1, i32::from(y) + 1, i32::from(z) + 1)
+            .map_or(Value::Null, Value::Obj),
+        // Area instances are numbered by first occurrence in map order, as `login_layout` sends them.
+        MouseTarget::Area(n) => {
+            let mut seen: Vec<ObjId> = Vec::new();
+            for t in world.cells.clone().into_iter().flatten() {
+                if let Some(a) = world.obj(t).loc {
+                    if !seen.contains(&a) {
+                        if seen.len() as u32 == n {
+                            return Value::Obj(a);
+                        }
+                        seen.push(a);
+                    }
+                }
+            }
+            Value::Null
+        }
+        MouseTarget::Unresolved { .. } => {
+            world.gap("note: mouse reference to something the client was not sent (null)");
+            Value::Null
+        }
+    }
+}
+
+fn mouse_value(world: &mut World, v: MouseValue) -> Value {
+    match v {
+        MouseValue::Null => Value::Null,
+        MouseValue::Num(n) => Value::Num(n),
+        MouseValue::Text(t) => Value::bytes(&t),
+        MouseValue::Target(t) => mouse_object(world, t),
+    }
+}
+
+/// The `/client` mouse proc an operation runs and how the command's values become its arguments (`object` is the command's
+/// header reference). DreamDaemon 516.1687 (`runtime/docs/net-threads.md` "Mouse", `fixtures/byond-516/mouse_target_probe.dm`
+/// and `mouse_receiver_probe.dm`): one-target operations pass their first three values as `location, control, params`.
+fn mouse_proc(operation: u16) -> Option<&'static [u8]> {
+    Some(match operation {
+        3 => b"Click",
+        4 => b"DblClick",
+        5 => b"MouseUp",
+        6 => b"MouseDown",
+        7 => b"MouseDrop",
+        8 => b"MouseDrag",
+        9 => b"MouseEntered",
+        0x1c => b"MouseMove",
+        0x1e => b"MouseWheel",
+        _ => return None,
+    })
+}
+
+/// A mouse command (`0x0002` mouse form): the client's DM proc (`/client/Click(object, location, control, params)`, ...)
+/// when the game overrides it, else BYOND's default, which calls the atom's own proc; both run as the client's mob.
+pub fn mouse(runner: &mut Runner, connection: ConnectionId, operation: u16, target: MouseTarget, values: Vec<MouseValue>) {
+    let Some((c, mob)) = input_target(runner, connection) else { return };
+    let Some(name) = mouse_proc(operation) else {
+        runner.world.gap(format!("note: mouse operation {operation:#x} not routed"));
+        if trace(runner) {
+            eprintln!("[net] c{} mouse operation {operation:#x}: not routed", connection.0);
+        }
+        return;
+    };
+    let object = mouse_object(&mut runner.world, target);
+    let mut vals: Vec<Value> = values.into_iter().map(|v| mouse_value(&mut runner.world, v)).collect();
+    let arg = |vals: &[Value], i: usize| vals.get(i).cloned().unwrap_or(Value::Null);
+    let args: Vec<Value> = match operation {
+        // MouseDrop/MouseDrag(src_object, over_object, src_location, over_location, src_control, over_control, params):
+        // values are [src_location, over_location? ...] as the stock producer lays them out (see `mouse_args_two_target`).
+        7 | 8 => mouse_args_two_target(object.clone(), &mut vals),
+        // MouseWheel(object, delta_x, delta_y, location, control, params): the producer sends [control, params, dx, dy].
+        0x1e => vec![object.clone(), arg(&vals, 2), arg(&vals, 3), Value::Null, arg(&vals, 0), arg(&vals, 1)],
+        _ => vec![object.clone(), arg(&vals, 0), arg(&vals, 1), arg(&vals, 2)],
+    };
+    if trace(runner) {
+        eprintln!("[net] c{} mouse {} on {:?}", connection.0, String::from_utf8_lossy(name), target);
+    }
+    if matches!(object, Value::Null) {
+        return;
+    }
+    let ty = runner.world.obj(c).ty;
+    if let Some(p) = ty.and_then(|t| dm_proc(runner, t, name)) {
+        runner.call_now_as(p, Value::Obj(c), mob, args);
+        return;
+    }
+    runner.world.time = runner.now;
+    let out = client_mouse_default(&mut runner.vm, &mut runner.world, name, &args, mob);
+    if let Err(e) = out {
+        runner.world.gap(format!("note: mouse {} failed ({e})", String::from_utf8_lossy(name)));
+    }
+}
+
+/// Values of a two-target command into the `/client/MouseDrop`/`MouseDrag` arguments. Producer slots (static
+/// `MouseSourceAndTargetSlots::PINNED_516_1687`): [source x, source y, target reference, target params, source params].
+fn mouse_args_two_target(object: Value, vals: &mut [Value]) -> Vec<Value> {
+    let get = |i: usize| vals.get(i).cloned().unwrap_or(Value::Null);
+    vec![object, get(2), Value::Null, Value::Null, Value::Null, get(3), get(4)]
+}
+
+/// BYOND's default `/client` mouse procs: the atom's own proc, with the client's arguments after the object, as `usr`
+/// (`/client/Click(object, location, control, params)` calls `object.Click(location, control, params)`; MouseDrop and
+/// MouseDrag call `src_object.MouseDrop(over_object, ...)`; MouseWheel `object.MouseWheel(delta_x, ...)`).
+pub(crate) fn client_mouse_default(
+    vm: &mut rustydream_bvm::Vm,
+    world: &mut World,
+    name: &[u8],
+    args: &[Value],
+    usr: Value,
+) -> Result<Value, String> {
+    let Some(Value::Obj(o)) = args.first().cloned() else { return Ok(Value::Null) };
+    let Some(p) = world.obj(o).ty.and_then(|t| vm.find_str(name).and_then(|n| vm.find_proc(t, n))) else {
+        return Ok(Value::Null);
+    };
+    vm.call_sync_as(world, p, Value::Obj(o), usr, args[1..].to_vec()).map_err(|e| e.message)
 }

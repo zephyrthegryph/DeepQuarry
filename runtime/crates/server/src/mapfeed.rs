@@ -45,6 +45,20 @@ pub const CHUNK: u16 = 16;
 /// Cells past the view radius the stream still carries (DreamDaemon: the npc of scene 1 appears 5 cells out with view 3).
 pub const REGION_MARGIN: u16 = 2;
 
+/// What a client's mouse reference resolved to on its connection task ([`ClientMapState::resolve_cid`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MouseTarget {
+    None,
+    /// The world key ([`MapAtom::key`]) of a movable atom the client was sent.
+    Atom(u32),
+    /// A turf, 0-based x, y, z.
+    Turf([u16; 3]),
+    /// An area instance as the client names it.
+    Area(u32),
+    /// A reference this client does not hold (or a kind not resolved).
+    Unresolved { kind: u8, payload: u32 },
+}
+
 /// One movable atom on the map, as the snapshot holds it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MapAtom {
@@ -306,6 +320,30 @@ pub struct ClientMapState {
 }
 
 impl ClientMapState {
+    /// The world object a client's mouse reference names (a "Cid": kind byte, u32 payload; `runtime/docs/net-threads.md`
+    /// "Mouse"). DreamDaemon 516.1687, probed with `fixtures/byond-516/mouse_target_probe.dm`: kind 1 is an atom of the
+    /// obj table (`0x0008`) and kind 2 of the mob table (`0x0007`), the payload its slot; kind 3 a turf, payload
+    /// `x | y << 16` (0-based, on the client's z); kind 4 an area by instance; kind 0 nothing. Kind 15 (the client's
+    /// `TurfCid` for a turf on another z, payload `(z * maxy + y) * maxx + x`) did not resolve on the server.
+    pub fn resolve_cid(&self, kind: u8, payload: u32) -> MouseTarget {
+        match kind {
+            0 => MouseTarget::None,
+            1 | 2 => {
+                let mob = kind == 2;
+                self.known
+                    .iter()
+                    .find(|(_, k)| k.mob == mob && k.slot == payload)
+                    .map_or(MouseTarget::Unresolved { kind, payload }, |(key, _)| MouseTarget::Atom(*key))
+            }
+            3 => match self.eye {
+                Some(eye) => MouseTarget::Turf([(payload & 0xffff) as u16, (payload >> 16) as u16, eye[2]]),
+                None => MouseTarget::Unresolved { kind, payload },
+            },
+            4 => MouseTarget::Area(payload),
+            _ => MouseTarget::Unresolved { kind, payload },
+        }
+    }
+
     /// Whether appearance `id` was described to this client; marks it described.
     pub fn describe_once(&mut self, id: u32) -> bool {
         self.described.insert(id)

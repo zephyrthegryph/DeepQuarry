@@ -2174,16 +2174,27 @@ pub(crate) async fn handle_connection(
                     }
                 }
                 Ok(SessionAction::Mouse {
-                    operation, values, ..
+                    operation,
+                    target_reference_kind,
+                    target_reference_payload,
+                    values,
+                    ..
                 }) => {
-                    let acknowledgement = format!("mouse:{operation:?}:{}", values.len());
-                    send_action_acknowledgement(
-                        &mut stream,
-                        session_key,
-                        &mut outbound,
-                        acknowledgement.as_bytes(),
-                    )
-                    .await?;
+                    if let Some(registration) = world_registration.as_mut() {
+                        // References resolve here, against what this connection sent the client (`ClientMapState`).
+                        let target = map_state.resolve_cid(target_reference_kind, target_reference_payload);
+                        let values = values.into_iter().map(|v| mouse_value(&map_state, v)).collect();
+                        registration.publish_mouse(u16::from(operation), target, values)?;
+                    } else {
+                        let acknowledgement = format!("mouse:{operation:?}:{}", values.len());
+                        send_action_acknowledgement(
+                            &mut stream,
+                            session_key,
+                            &mut outbound,
+                            acknowledgement.as_bytes(),
+                        )
+                        .await?;
+                    }
                 }
                 Ok(SessionAction::PromptReply { prompt_id, value }) => {
                     if let Some(registration) = world_registration.as_mut() {
@@ -2936,6 +2947,22 @@ async fn apply_failure_disposition(
         }
     }
     Ok(())
+}
+
+/// One mouse value as the world takes it: tag 0 carries a client reference (kind byte, u32 payload; all zero is null),
+/// resolved like the command's header target.
+fn mouse_value(map: &mapfeed::ClientMapState, value: rustydream_protocol::typed_value::OwnedClientTypedValue) -> runtime_listener::MouseValue {
+    use rustydream_protocol::typed_value::OwnedClientTypedValue;
+    use runtime_listener::MouseValue;
+    match value {
+        OwnedClientTypedValue::TaggedZero { discriminator: 0, .. } => MouseValue::Null,
+        OwnedClientTypedValue::TaggedZero { discriminator, scalar_bits } => {
+            MouseValue::Target(map.resolve_cid(discriminator, scalar_bits))
+        }
+        OwnedClientTypedValue::NumberBits(bits) => MouseValue::Num(f32::from_bits(bits)),
+        OwnedClientTypedValue::Text(t) | OwnedClientTypedValue::TaggedFour(t) => MouseValue::Text(t),
+        OwnedClientTypedValue::TaggedThree { trailing, .. } => MouseValue::Text(trailing),
+    }
 }
 
 /// Close a connection after sending it a disconnect frame. Shut down our side, then read and discard what the client still

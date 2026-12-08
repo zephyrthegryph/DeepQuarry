@@ -244,6 +244,15 @@ fn client_outbound_channel() -> (ClientOutbound, ClientOutboundReceiver, Arc<tok
     )
 }
 
+/// One value of a mouse command: the client sends references (tag 0: a kind byte and a u32) beside numbers and text.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MouseValue {
+    Null,
+    Num(f32),
+    Text(Vec<u8>),
+    Target(crate::mapfeed::MouseTarget),
+}
+
 #[derive(Clone, Debug)]
 pub enum RuntimeServerEvent {
     /// A stateless `0x83` query (not a client). The world thread calls `world/Topic` and sends its result on `reply`; the I/O
@@ -288,6 +297,16 @@ pub enum RuntimeServerEvent {
     Topic {
         connection: ConnectionId,
         topic: Vec<u8>,
+    },
+    /// A mouse command (`0x0002` mouse form). `target` (the command's header reference) and every reference among `values`
+    /// are resolved on the connection task against what the client was sent ([`crate::mapfeed::ClientMapState::resolve_cid`]).
+    Mouse {
+        connection: ConnectionId,
+        /// The operation word (3 Click, 4 DblClick, 5 MouseUp, 6 MouseDown, 7 Drop, 8 Drag, 9 MouseOver, 0x1c MouseMove,
+        /// 0x1d DragMove, 0x1e MouseWheel).
+        operation: u16,
+        target: crate::mapfeed::MouseTarget,
+        values: Vec<MouseValue>,
     },
     PromptReply {
         connection: ConnectionId,
@@ -653,6 +672,27 @@ impl ConnectionRegistration {
                 topic,
             })
             .context("world thread stopped before Topic dispatch")
+    }
+
+    pub(crate) fn publish_mouse(
+        &mut self,
+        operation: u16,
+        target: crate::mapfeed::MouseTarget,
+        values: Vec<MouseValue>,
+    ) -> Result<()> {
+        anyhow::ensure!(self.published, "connection is not published to the world");
+        if !self.admit() {
+            return Ok(());
+        }
+        self.events
+            .send(RuntimeServerEvent::Mouse {
+                connection: self.connection,
+                operation,
+                target,
+                values,
+            })
+            .context("send mouse command to world")?;
+        Ok(())
     }
 
     pub(crate) fn publish_prompt_reply(
