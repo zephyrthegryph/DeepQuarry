@@ -1664,6 +1664,22 @@ none of them visible in the profile. Cross-build digest equal except clock readi
 their time in DM trees that create datums per type. `stat_type_build`'s no-stats fast path was written and counted at boot:
 0 of 3,809 calls qualify, because stats are declared on `/datum` and `/atom`. Not landed; the code was dropped.
 
+## 2026-12-08 Production server investigation (perf/rd-prod-investigation)
+
+[`prod_server_investigation.md`](prod_server_investigation.md):
+
+- **Idle.** Awake, DreamDaemon does the same post-init work: the closet fill and the draw/hook drains, at about 100 % of a core
+  on both servers. Its 6 % was `sleep_offline` with no client. RustyDream ignores `sleep_offline`, and it sets world time from
+  the wall clock, so it runs 58 % more ticks.
+- **Init.** Init CPU is 0.9-1.2x DreamDaemon's. RustyDream-only costs: `alist` key lookups after an insert are O(n)
+  (`draw_file`), `json_encode` is about 10x DreamDaemon's, and after-init arming takes 2.8x. The stale replacements cover at
+  most 11 % of Atoms.
+- **Memory.** About 2x DreamDaemon. The objects are 648 MB measured, and a value is 24 B against 8 B. About 2 GB is not
+  attributed.
+- **The 18 production runtimes are fixed.** World iteration now follows DreamDaemon's kind order, and `locate(/area/x)` makes
+  the area. Host corpus `world_iter_kind_order` and `locate_area_type_makes_one` cover both. The production boot now logs 0
+  runtimes on both servers. `world.Profile()` drives the stack profiler. `server_pair.py profile` gives side-by-side tables.
+
 ## 2026-12-08 DreamDaemon against RustyDream as a server, production world (bench/dd-vs-rustydream)
 
 `runtime/tools/server_pair.py` (`pair`, `one`, `table`; marks and counters in its header). Production `fluffstation.dmb` of
