@@ -366,7 +366,11 @@ pub(super) fn write_reusing_lists(
     {
         return Err(invalid("unsupported DMB header"));
     }
-    dmb.validate_references()?;
+    {
+        let _timer = dm_profile::detail_timer("dmb.write.validate_references");
+        dmb.validate_references()?;
+    }
+    let head_timer = dm_profile::detail_timer("dmb.write.head");
     let cells = dmb
         .dimensions
         .iter()
@@ -425,6 +429,7 @@ pub(super) fn write_reusing_lists(
     // every class id is translated. The rows that hold class ids are needed to translate them and to decide whether a
     // previous row's bytes, written under another order, still hold.
     let order = &dmb.class_order;
+    let sites_timer = dm_profile::detail_timer("dmb.write.class_sites");
     let class_slots = order.slots_in_order(dmb.classes.len())?;
     let roles = if !order.is_identity() || previous.is_some_and(|previous| !previous.order().same(order)) {
         Some(super::class_order::class_rows(dmb)?)
@@ -435,6 +440,7 @@ pub(super) fn write_reusing_lists(
         Some(roles) => super::class_order::sites_for(dmb, roles, previous, !order.is_identity(), executor)?,
         None => Vec::new(),
     };
+    drop(sites_timer);
     let mut hash = CanonicalHash::default();
     let mut w = Writer::new(
         if dmb.header.flags & 0x4000_0000 != 0 {
@@ -559,6 +565,8 @@ pub(super) fn write_reusing_lists(
                 .ok_or_else(|| invalid("list serialization size overflow"))
         })
         .collect::<io::Result<Vec<_>>>()?;
+    drop(head_timer);
+    let lists_timer = dm_profile::detail_timer("dmb.write.lists");
     let rows: Vec<_> = dmb.lists.storage().iter().enumerate().collect();
     let list_spans = table(
         &mut w,
@@ -600,6 +608,8 @@ pub(super) fn write_reusing_lists(
             Ok(())
         },
     )?;
+    drop(lists_timer);
+    let _tail_timer = dm_profile::detail_timer("dmb.write.tail");
     table(
         &mut w,
         &mut hash,
