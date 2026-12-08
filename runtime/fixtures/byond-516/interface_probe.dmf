@@ -1,0 +1,24 @@
+macro "probe_macro"
+	elem
+		name = "F1"
+		command = "probe-verb"
+
+window "probe_main"
+	elem "probe_main"
+		type = MAIN
+		size = 400x300
+		is-default = true
+	elem "probe_map"
+		type = MAP
+		pos = 0,0
+		size = 200x300
+		is-default = true
+	elem "probe_browser"
+		type = BROWSER
+		pos = 200,0
+		size = 200x300
+	elem "probe_spy"
+		type = BROWSER
+		pos = 0,0
+		size = 200x200
+		is-visible = false

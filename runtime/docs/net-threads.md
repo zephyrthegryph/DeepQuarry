@@ -107,6 +107,29 @@ cell with its stat refresh, ours on each change); `scene2_map_matches_dreamdaemo
 obj slot reuse, contents not on the map, turf rename and replace as `0x00f1`). Screen objects and sounds are built since
 (sections 7, 8); overlays/underlays in appearances and client images are not.
 
+Big maps (`fixtures/byond-516/net_bigmap_probe.dm`, a 100x100x2 map with view 7, captured from DreamDaemon with the headless
+client in `captures/headless-net-bigmap-516.1687/`, reduced to the region packets): the client never holds the map, only a
+region around the eye, 27x27 for view 7 (the `0x003e` outer span: view, 2 x 2 overscan, 8), clamped to the map.
+- `0x0061` is that region: its 0-based origin (x, y, z as three u16) and the first cell's appearance, then the runs (the
+  protocol crate read the origin as part of the first appearance: every older capture had origin 0 and appearance 0). It
+  comes when the eye lands on the map or changes level, after the `0x0026` of its turfs, followed by `0x0020` (the same
+  cells' area instances, then the mappings of instances new to the client). Nothing while the eye is in nullspace: the
+  game's lobby mob never gets turfs.
+- When the padded view (radius plus 2) would leave the region, the region is centred on the eye again (both axes):
+  `0x0014` carries the new origin and only the cells new to the client, row by row, and `0x0020` their areas (no mappings
+  when nothing is new). Every 5 steps for view 7.
+- `0x00f1` turf changes reach the client only for cells inside its region (a change out of it is not sent; the cell comes
+  with the region later).
+- Runs: a value, then up to 255 more as one repeat (`ffffffff` and the count less one), a single repeat written out again
+  except at the end of the stream, and the value written out again after 256 cells (`tile_run_operations`).
+bworld sent the whole map at login (the game: a 178 KB `0x0061` and an 89 KB `0x0020`, in large envelopes) with the first
+turf's appearance id where the origin goes; a real Dream Seeker stopped after its first wingets (section 12). Now
+`ClientMapState` keeps the client's `TurfRegion` and sends `0x0061`/`0x0014`/`0x0020` from the snapshot's turfs and the login
+layout's areas. Test: `net_login::big_map_regions_match_dreamdaemon` (every region packet of the probe's run equal to
+DreamDaemon's, appearance ids by first use: landing, 25 scrolls, a level change, one change in view and one out of it),
+`wire::tests::tile_runs_match_dreamdaemon`. Not followed: bworld's default `Move()` does not refuse dense turfs (the probe's
+wall columns are not dense for that reason).
+
 Measured with the map on (same `synthetic_clients` run; every client's mob stands in the probe's 3x3 world, so every client
 sees every mob: each step reaches every client; `MapStats`):
 
@@ -341,3 +364,98 @@ Not reached (the blockers, in the order a player meets them):
 
 What was seen in the Dream Seeker window is not recorded: the lane does not take screenshots (no screen access was granted),
 so the check is by the frames both ways.
+
+## 12. Browser windows (blocker 1 of section 11)
+
+Method: the same login through `rd-proxy` against DreamDaemon and against bworld, decoded with `rd-decrypt --timeline` (both
+directions in capture order; `0x00a0` large frames decoded). Tools: `runtime/tools/game_seeker_capture.sh` (`BACKEND=dd|bworld`,
+the game; server 17997, proxy 17998) and `runtime/fixtures/byond-516/interface_capture.sh` (`BACKEND=dd|bworld`, the interface
+probe `interface_probe.dm`: a `.dmf` skin, `client.script`, a page whose `<img>` and `<script>` come from `browse_rsc()` and
+whose script calls back with `byond://?probe=page`). Dream Seeker runs minimized inside a kill-on-close job object
+(`runtime/tools/run_seeker_job.ps1`), which reports any pid it cannot end. Raw captures stay out of git (they hold the
+client's key).
+
+What DreamDaemon does and bworld did not (each fixed, with its test):
+- `0x00af` is the world's own interface: the `.dmf` text of `world.skin`, read from the `.rsc`, then `\0`, the hub, `00 00`.
+  bworld sent the built-in default interface, so the game's skin controls (`lobby_browser`, `browseroutput`, the stat
+  browser) did not exist on the client and every page sent to them was dropped. This was the blocker. Test:
+  `net_login::world_interface_reaches_the_client`.
+- `0x008d` carries `client.script` then `\0\n\0` (`ServerPacket::ClientScript`; `packet_dispatch.rs`).
+- `0x00ef` (phase three) and `0x0072` carry `world.hub` (`RuntimeListenerOptions.world_hub`, `World::listener_hub()`).
+- No `0x00fe` resource names at login: DreamDaemon names a resource only when the world `browse_rsc()`s it. bworld named all
+  ~4000 resources at login; the client then selected the skin's registration and waited for metadata that never came.
+- A `0x003c` selection is answered at once, in the initial phase too, with compressed metadata (`##action=load_rsc`,
+  namespace `resources`); the client pulls part 1 (`0x009f`, 13 bytes) and gets the gzipped `.rsc` bundle (`0x00a0` frames
+  past 64 KB). One `0x003c` may carry several registrations (the game's held 15). A DMI or PNG goes in transformed (type
+  `0x86`), anything else as it is under its project path. Test: `net_login::selected_resources_arrive_as_a_bundle`.
+
+Decision: every selection is served as a bundle. DreamDaemon serves a small single file as plain metadata (the probe's 75 B
+PNG and 146 B script); the size where it switches was not measured, and the client accepts a bundle for any size (the
+probe's real Dream Seeker loaded both files from bundles and called back).
+
+The 214 MB `.rsc` is not the wait: DreamDaemon never sends it at login; a client fetches only what it selects.
+
+Result: on the probe, a real Dream Seeker against bworld selects the PNG, loads it, runs the page's script and sends the
+Topic (`TOPIC|probe=page` in the world log), as on DreamDaemon.
+
+- `output(file, control)` sends the file, not its path: plain `0x009f` metadata (the file's type byte, its last path
+  segment, `##action=output_file;window=<control>`) with no selection before it; the client pulls part 1 by the file's id
+  or, when it has the file, answers `id ffffffff 01`. bworld sent the path as `0x00a7` text (the game's commandbar spy got
+  the words `html/typing_indicator.html`). The session learns the ids it announced (`ConnectionState::expect_output_file`)
+  and gives their requests their own actions. Tests: `net_login::output_file_reaches_the_client` (DreamDaemon's bytes for
+  the probe's spy page), `resources::output_file_metadata_matches_dreamdaemon`,
+  `session::tests::output_file_transfers_need_no_selection`.
+- A 9-byte `0x009f` ending in 1 is "I have it" (DreamDaemon's client sends it for a cached file); only 2 ("received") was
+  accepted, so a client with a cached file was disconnected. Both are accepted now (`ResourceComplete.cached`).
+
+Replaying a recorded server stream: `rd-replay <capture> --port N [--cut N] [--drop 00fe,...]` decrypts the recording's
+server frames and sends them again under a new client's key (the recorded hello, the frames before the client's `0x00b7`
+after its phase one, the rest after its `0x00b7`) and prints what the client sends. A real Dream Seeker is shown a recorded
+game login in seconds instead of a 300 s world boot; cutting or dropping frames finds the one a client stalls on. Replaying
+DreamDaemon's game capture reproduces its client's answers (the `output_file` answer, `0x000b` with the mob ref, the
+wingets, the bundle part requests).
+
+Live game runs 2026-12-08 (after the fixes above) stopped 2 s after the client's `0x00b7`: neither side sent anything more.
+The same server stream replayed with `rd-replay` (direct, on the same port, through `rd-proxy`, with the live 2.2 s delay) was
+answered at once (`0x000b`, the wingets, the tgui `type=ready` Topics of `lobby_browser`, `browseroutput`,
+`rpane.mediapanel`), so the frames were not the cause. The world's trace was: `connection failed: appearance references
+unregistered resource index 451`. The per-connection encoder (`OutboundServerBuilder`) accepted an icon only once a `0x00fe`
+had named its registration; with no names at login, the first icon-bearing appearance (a lobby screen object) ended the
+connection task. DreamDaemon names no icon: a `0x000e` advertisement introduces its registrations by position (login table
+then each late entry), and the builder now counts them. Tests: `appearance_resources::advertised_registrations_need_no_name`;
+`net_login::world_interface_reaches_the_client` (the probe's mob has an icon nobody names: DreamDaemon's `0x000e` table, byte
+for byte, and the appearance at registration 1, as in its capture). A test that attaches a `Net` by hand now uses
+`World::attach_net` (as `OpenPort`), which also hands the world the catalog its appearances find icons in.
+
+A fixture `.rsc` keeps every resource it ever held, in the order first compiled: two archives built from the same sources
+order their `0x000e` tables differently unless built fresh (`interface_dd.rsc` and `interface_probe.rsc` are). The game's
+table also differs from DreamDaemon's (4102 entries starting `35ee9956`, bworld 4075 starting `284fd600`); not followed yet.
+
+Still different (no client effect seen yet): `0x0071` is the mob's ref on DreamDaemon (0 on bworld) and it comes after the
+login's first winsets and `output()`; winget query ids increment on DreamDaemon (all 0 on bworld); phase-two byte 5, the
+feature word and the mouse word differ; DreamDaemon's verb descriptors (`0x0011`) for the game carry a 4-byte verb id and
+end `ff 00 05 00` (bworld: 2 bytes, `ff 00 04 00`). The bworld probe world did not end on `del(world)` inside
+`client/Topic` (it ran to its cap).
+
+Live game run after the map fix (2026-12-08, `game_seeker_capture.sh`, bworld): the client went on past its wingets and sent
+the game's Topics (19 `0x0081`: tgui lifecycle logs, `asset_cache_confirm_arrival=3`, ping replies, `visible`), and the world
+answered with tgui updates and chat. The sequence of server commands from the first `browse()` to the mediapanel page is the
+same as DreamDaemon's (pages, `browse_rsc` names and advertisements, `winget`s, the asset cache verify pages, `winset`s); the
+pages differ only in `documentId` (the world time). The same run against DreamDaemon with the client's cache warm gives the
+same client messages, React error 299 and `bundle-not-started` included: the cached bundles run before `#react-root` is parsed
+(`tgui-setup/helpers.js` releases held assets on a 1.5 s timeout while the document is still loading). The cold-cache
+DreamDaemon capture downloaded the bundles first (a `0x003c` selection, two `load_rsc` bundles of 133 and 437 KB) and its
+windows reported `ready`. Still different: the client sends bworld two `0x000c` messages (`01000000`, `00000000 05000000`)
+it does not send DreamDaemon.
+
+Lobby join, first attempt (2026-12-08, `CLIENT_ARGS="--auto-browser-callbacks --tgui-act ready" game_login_attempt.sh`, the
+synthetic client, bworld): the lobby's `ready` act reached `ui_act_ready` (`[net] c1 Topic "...type=act/ready..."`), the
+round started ("Starting game...", the station welcome, the welcome sound), and 35 s later the world logged `Mob with client
+has been deleted` (code/content/mob/mob.dm:22) with no map sent: the readied player's new mob never became the client's mob.
+Not followed yet; two leads: the synthetic client answers no `winget` (each parks as a prompt, 28 of them, so a spawn path
+that asks the client waits forever), and bworld's client-mob transfer at spawn (`key`/`ckey` or `client.mob` assignment)
+is unproven. The synthetic client used to stop at phase two on the game ("declared 3819 initialization resources but
+advertised 4075"): DreamDaemon declares 3819 and advertises 4102 for the game too, so it is now a note.
+
+Leftover processes: Dream Seeker children 38008, 6048, 35140 (before the job was used), 259732 and 148552 (outside the job);
+each refuses termination ("Access is denied", no command line, tiny memory) and is reported, not fought.

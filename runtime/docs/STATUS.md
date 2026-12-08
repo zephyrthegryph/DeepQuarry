@@ -1598,6 +1598,38 @@ ready, starlight, dust and map edge appearance, atoms booting, materialization h
 text by its object and counts "ref numbering (same object both sides)" apart, and counts a checkout-revision difference
 (`/datum/getrev`) apart. Making reclaim independent of nesting was looked at and left (`docs/replacements.md`).
 
+
+## 2026-12-08 Network: browser windows call back (feat/runtime-net-3)
+
+The browser windows never called back because bworld sent the built-in interface instead of the world's `.dmf`, named every
+resource at login, and left selections unanswered. Fixed against DreamDaemon captures (`docs/net-threads.md` section 12): the
+world's skin and hub, `client.script`, names only on `browse_rsc()`, and selections served as gzipped `.rsc` bundles. A real
+Dream Seeker now loads a page's `browse_rsc()` files from bworld and sends its Topic. The 214 MB `.rsc` is not sent at login,
+by DreamDaemon or bworld.
+
+Reproduce: `cd runtime && cargo test --profile lane -p rustydream-bworld --test net_login` (`world_interface_reaches_the_client`,
+`selected_resources_arrive_as_a_bundle`); live: `BACKEND=bworld OUT=<dir> bash runtime/fixtures/byond-516/interface_capture.sh`.
+
+## 2026-12-08 Network: the game login on bworld reaches the windows (feat/runtime-net-3)
+
+A real Dream Seeker logged in to FluffStation on bworld now sends the game's Topics: the tgui lifecycle logs of
+`lobby_browser`, `browseroutput` and `rpane.mediapanel`, `asset_cache_confirm_arrival`, the ping replies and `visible`, and the
+server answers with the tgui updates, asset mappings and chat. Three causes, each with a DreamDaemon capture and a test
+(`docs/net-threads.md` sections 4 and 12):
+- `output(file, control)` is a plain resource offer (`output_file` action), not text; a cached-file answer is accepted.
+- Appearance icons need no `0x00fe` name: the `0x000e` advertisements number them (the connection died on the first icon).
+- The client holds a region of the map, not the map: bworld sent the whole map at login (the game: 178 KB of turfs, 89 KB of
+  areas) with an appearance id in the region's origin, and the client stopped. Now `0x0061`/`0x0014`/`0x0020` follow
+  DreamDaemon (`net_bigmap_probe.dm`; nothing while the lobby mob is in nullspace).
+With Dream Seeker's cache warm, DreamDaemon and bworld give the same windows: the cached `tgui` bundles run before the page's
+`#react-root` exists (React error 299, `bundle-not-started`), a race in `tgui/packages/tgui-setup/helpers.js` (held assets
+released on a 1.5 s timeout while the document is still loading), not a network difference; with a cold cache DreamDaemon's
+windows report `ready`.
+
+Reproduce: `cd runtime && cargo test --profile lane -p rustydream-bworld --test net_login` (`big_map_regions_match_dreamdaemon`,
+`output_file_reaches_the_client`, `world_interface_reaches_the_client`); live: `BACKEND=bworld|dd bash
+runtime/tools/game_seeker_capture.sh <out>` through the test_world slot.
+
 ## 2026-12-08 `look_cache_key()` in Rust (C2, feat/runtime-small-gains-2)
 
 `crates/game-fast/src/look_key.rs` (`docs/inert_init.md`, "`look_cache_key()`"): the appearance cache key, including
@@ -1625,3 +1657,9 @@ cost elsewhere is capability hooks and the chemistry build, not a port.
 none of them visible in the profile. Cross-build digest equal except clock readings (`digest_pair.sh` now takes
 `OFF_EX`/`OFF_IMG`/`OFF_REPLACE`). Paired boots: Static entries -0.97, -0.28, -1.18 s; init CPU -0.99, +0.19, -0.81 s.
 
+
+## 2026-12-08 B4 builders: no clean port (feat/runtime-small-gains-2)
+
+`docs/inert_init.md`, "The four builders: no clean port". `table_build`, `build_own_table` and `static_entries_build` spend
+their time in DM trees that create datums per type. `stat_type_build`'s no-stats fast path was written and counted at boot:
+0 of 3,809 calls qualify, because stats are declared on `/datum` and `/atom`. Not landed; the code was dropped.

@@ -12,6 +12,20 @@ fn main() {
         println!("{m:?}");
         return;
     }
+    // `clientscript`: the world's client.script text and script files (what DreamDaemon's `0x008d` and `0x00af` carry).
+    if a[2] == "clientscript" {
+        println!("script {:?}", w.image.world.client_script.map(|s| w.image.text(s)));
+        for r in &w.image.world.client_script_files {
+            let def = &w.image.resources[r.index()];
+            println!("file id={:#010x} kind={} path={:?}", def.id, def.kind, def.path.map(|p| w.image.text(p)));
+        }
+        if let Some(r) = w.image.world.skin {
+            let def = &w.image.resources[r.index()];
+            println!("skin id={:#010x} kind={} path={:?}", def.id, def.kind, def.path.map(|p| w.image.text(p)));
+        }
+        println!("hub {:?}", w.image.world.hub.map(|s| w.image.text(s)));
+        return;
+    }
     if let Some(q) = a[2].strip_prefix("worldprocs:") {
         for (i, p) in w.image.world.global_procs.iter().enumerate() {
             let l = w.proc_label(*p);

@@ -877,9 +877,12 @@ pub fn encode_client_resource_registration_payload(registration_index: u32) -> [
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InterfaceDefinition<'a> {
-    /// Raw DMF bytes. This length-delimited field is not NUL terminated.
+    /// The world's compiled interface: the `.dmf` text byte for byte (DreamDaemon reads it from the `.rsc`; the
+    /// FluffStation capture's is `interface/skin.dmf` exactly). Empty selects the client's built-in interface.
     pub definition: &'a [u8],
     pub encoding: InterfaceDefinitionEncoding<'a>,
+    /// `world.hub`, after the definition (`interface_probe.dm`: `Probe.interfaceprobe`; the game's `Exadv1.spacestation13`).
+    pub hub: &'a str,
 }
 
 /// Receiver-selected `0x00af` content mode. There is no discriminator byte:
@@ -913,8 +916,9 @@ pub const DEFAULT_MAX_INTERFACE_DEFINITION_LEN: usize = 4 * 1024 * 1024;
 /// capture or static branch supports a non-zero bit.
 pub const INTERFACE_DEFINITION_RESERVED_WORD: u32 = 0;
 
-/// Decode the capture-backed `0x00af` form. Both the stock default interface
-/// and a controlled custom DMF end in an invariant four-zero trailer.
+/// Decode the capture-backed `0x00af` form: the definition, NUL, `world.hub`, NUL, two zero bytes. A world without a hub
+/// (the stock default interface and the controlled custom DMF captures) ends in four zeros; `interface_probe.dm` and the
+/// FluffStation login carry their hub there.
 pub fn decode_interface_definition(payload: &[u8]) -> Result<InterfaceDefinition<'_>, DecodeError> {
     decode_interface_definition_with_limit(payload, DEFAULT_MAX_INTERFACE_DEFINITION_LEN)
 }
@@ -924,8 +928,8 @@ pub fn decode_interface_definition_with_limit(
     maximum_definition_len: usize,
 ) -> Result<InterfaceDefinition<'_>, DecodeError> {
     let definition_len = payload
-        .len()
-        .checked_sub(4)
+        .iter()
+        .position(|&byte| byte == 0)
         .ok_or(DecodeError::InvalidInitializationPacket)?;
     if definition_len > maximum_definition_len {
         return Err(DecodeError::FrameTooLarge {
@@ -933,9 +937,15 @@ pub fn decode_interface_definition_with_limit(
             maximum: maximum_definition_len,
         });
     }
-    if payload[definition_len..] != [0, 0, 0, 0] {
+    let rest = &payload[definition_len + 1..];
+    let hub_len = rest
+        .iter()
+        .position(|&byte| byte == 0)
+        .ok_or(DecodeError::InvalidInitializationPacket)?;
+    if rest[hub_len + 1..] != [0, 0] {
         return Err(DecodeError::InvalidInitializationPacket);
     }
+    let hub = std::str::from_utf8(&rest[..hub_len]).map_err(|_| DecodeError::InvalidInitializationPacket)?;
     let definition = &payload[..definition_len];
     let encoding = if definition.is_empty() {
         InterfaceDefinitionEncoding::Default
@@ -947,13 +957,21 @@ pub fn decode_interface_definition_with_limit(
     Ok(InterfaceDefinition {
         definition,
         encoding,
+        hub,
     })
 }
 
 pub fn encode_interface_definition_payload(definition: &[u8]) -> Vec<u8> {
-    let mut payload = Vec::with_capacity(definition.len() + 4);
+    encode_world_interface_payload(definition, "")
+}
+
+/// `0x00af` for a world with a hub: the definition, NUL, `world.hub`, NUL, two zero bytes.
+pub fn encode_world_interface_payload(definition: &[u8], hub: &str) -> Vec<u8> {
+    let mut payload = Vec::with_capacity(definition.len() + hub.len() + 4);
     payload.extend_from_slice(definition);
-    payload.extend_from_slice(&[0; 4]);
+    payload.push(0);
+    payload.extend_from_slice(hub.as_bytes());
+    payload.extend_from_slice(&[0; 3]);
     payload
 }
 
@@ -3007,10 +3025,61 @@ pub enum TileAppearanceOperation {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// A turf stream (`0x0061`, and the cells a scroll adds in `0x0014`): the 0-based origin of the region it fills (x, y, z),
+/// then the region's cells row by row (x fastest) as runs. DreamDaemon 516.1687 sends the region around the eye, not the
+/// world (`fixtures/byond-516/net_bigmap_probe.dm`, a 100x100x2 world with view 7: a 27x27 region at origin (37,37,0) for
+/// an eye at (50,50,0), and (0,73,1) for an eye at (2,96,1), clamped to the map). Older captures (maps no larger than the
+/// region, first turf appearance 0) read the same either way.
 pub struct DecodedTileAppearanceOperations {
+    pub origin: [u16; 3],
     pub first_appearance: u32,
-    pub header_tail: [u8; 6],
     pub operations: Vec<TileAppearanceOperation>,
+}
+
+/// The runs DreamDaemon 516.1687 writes for `cells` (turf streams and the instances of `0x0020`): each value written out,
+/// then up to 255 more of it as one repeat (`ffffffff` and the count less one), a single repeat written out again (four
+/// bytes, not five) except at the stream's end, and past 256 cells the value written out again (`net_bigmap_probe.dm`: a
+/// 729-cell area is `0 rFE 0 rFE 0 rD7`, a run of two turfs `0 0`, the same run ending the stream `0 r0`). The first
+/// operation is the first cell's value.
+pub fn tile_run_operations(cells: &[u32]) -> Vec<TileAppearanceOperation> {
+    let mut operations = Vec::new();
+    let mut at = 0;
+    while at < cells.len() {
+        let value = cells[at];
+        let mut run = 1;
+        while at + run < cells.len() && cells[at + run] == value && run < 256 {
+            run += 1;
+        }
+        operations.push(TileAppearanceOperation::Appearance(value));
+        let last = at + run == cells.len();
+        match run - 1 {
+            0 => {}
+            1 if !last => operations.push(TileAppearanceOperation::Appearance(value)),
+            more => operations.push(TileAppearanceOperation::RepeatPrevious {
+                additional_minus_one: (more - 1) as u8,
+            }),
+        }
+        at += run;
+    }
+    operations
+}
+
+/// A turf stream payload (`0x0061` / `0x0014`) for `cells` of the region at `origin` (see
+/// [`DecodedTileAppearanceOperations`]). `cells` must not be empty.
+pub fn encode_tile_region(origin: [u16; 3], cells: &[u32]) -> Vec<u8> {
+    let mut operations = tile_run_operations(cells);
+    let first_appearance = match operations.first() {
+        Some(TileAppearanceOperation::Appearance(id)) => *id,
+        _ => 0,
+    };
+    if !operations.is_empty() {
+        operations.remove(0);
+    }
+    encode_tile_appearance_operations(&DecodedTileAppearanceOperations {
+        origin,
+        first_appearance,
+        operations,
+    })
 }
 
 pub fn decode_tile_appearance_operations(
@@ -3037,17 +3106,20 @@ pub fn decode_tile_appearance_operations(
             operations.push(TileAppearanceOperation::Appearance(value));
         }
     }
+    let word = |at: usize| u16::from_le_bytes([stream.header[at], stream.header[at + 1]]);
     Ok(DecodedTileAppearanceOperations {
-        first_appearance: u32::from_le_bytes(stream.header[..4].try_into().expect("fixed header")),
-        header_tail: stream.header[4..].try_into().expect("fixed header"),
+        origin: [word(0), word(2), word(4)],
+        first_appearance: u32::from_le_bytes(stream.header[6..].try_into().expect("fixed header")),
         operations,
     })
 }
 
 pub fn encode_tile_appearance_operations(value: &DecodedTileAppearanceOperations) -> Vec<u8> {
     let mut out = Vec::new();
+    for word in value.origin {
+        out.extend_from_slice(&word.to_le_bytes());
+    }
     out.extend_from_slice(&value.first_appearance.to_le_bytes());
-    out.extend_from_slice(&value.header_tail);
     for operation in &value.operations {
         match operation {
             TileAppearanceOperation::Appearance(id) => out.extend_from_slice(&id.to_le_bytes()),
@@ -7979,17 +8051,22 @@ pub fn decode_resource_request(payload: &[u8]) -> Result<ResourceRequest, Decode
     ResourceRequest::decode_exact(payload).map_err(|_| DecodeError::InvalidInitializationPacket)
 }
 
+/// The client's 9-byte `0x009f` end of a transfer: the id, the sentinel and 2 when it received the parts, or 1 when it
+/// already had the file and pulls nothing (DreamDaemon's FluffStation capture: `89b4d6a0 ffffffff 01` for the cached
+/// `typing_indicator.html` of an `output(file, control)`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResourceComplete {
     pub resource_id: u32,
+    pub cached: bool,
 }
 
 pub fn decode_resource_complete(payload: &[u8]) -> Result<ResourceComplete, DecodeError> {
-    if payload.len() != 9 || payload[4..8] != u32::MAX.to_le_bytes() || payload[8] != 2 {
+    if payload.len() != 9 || payload[4..8] != u32::MAX.to_le_bytes() || !matches!(payload[8], 1 | 2) {
         return Err(DecodeError::InvalidInitializationPacket);
     }
     Ok(ResourceComplete {
         resource_id: u32::from_le_bytes(payload[..4].try_into().expect("length checked")),
+        cached: payload[8] == 1,
     })
 }
 
@@ -8052,23 +8129,43 @@ pub fn encode_resource_metadata_payload(
     filename: &str,
     content_len: u32,
 ) -> Result<Vec<u8>, DecodeError> {
-    if filename.as_bytes().contains(&0) {
+    encode_plain_resource_metadata(ResourceMetadata {
+        resource_id,
+        sentinel: u32::MAX,
+        part_index: 0,
+        part_count: 2,
+        metadata_kind: 1,
+        content_len,
+        resource_type: 0,
+        filename,
+        action: RESOURCE_ACTION_LOAD_RSC,
+    })
+}
+
+/// The action of a resource the client stores in its cache (`browse_rsc()`, a selection).
+pub const RESOURCE_ACTION_LOAD_RSC: &str = "##action=load_rsc";
+/// The action prefix of `output(file, control)`: DreamDaemon names the control after it (`##action=output_file;window=commandbar_spy`).
+pub const RESOURCE_ACTION_OUTPUT_FILE: &str = "##action=output_file;window=";
+
+/// Plain (uncompressed, one content part) metadata: the header, kind 1, the content length, the resource type (`0x86` for a
+/// transformed PNG in DreamDaemon's probe capture, 0 for a text file), the name and the action.
+pub fn encode_plain_resource_metadata(metadata: ResourceMetadata<'_>) -> Result<Vec<u8>, DecodeError> {
+    if metadata.filename.as_bytes().contains(&0) || metadata.action.as_bytes().contains(&0) {
         return Err(DecodeError::InvalidInitializationPacket);
     }
-    let action = b"##action=load_rsc";
-    let mut payload = Vec::with_capacity(26 + filename.len() + action.len());
-    payload.extend_from_slice(&resource_id.to_le_bytes());
-    payload.extend_from_slice(&u32::MAX.to_le_bytes());
-    payload.extend_from_slice(&0_u32.to_le_bytes());
-    payload.extend_from_slice(&2_u32.to_le_bytes());
-    payload.push(1);
+    let mut payload = Vec::with_capacity(26 + metadata.filename.len() + metadata.action.len());
+    payload.extend_from_slice(&metadata.resource_id.to_le_bytes());
+    payload.extend_from_slice(&metadata.sentinel.to_le_bytes());
+    payload.extend_from_slice(&metadata.part_index.to_le_bytes());
+    payload.extend_from_slice(&metadata.part_count.to_le_bytes());
+    payload.push(metadata.metadata_kind);
     // Differential v1/v4 captures prove this is the resource byte length, not
     // the length of the metadata strings (the v1 values merely coincided).
-    payload.extend_from_slice(&content_len.to_le_bytes());
+    payload.extend_from_slice(&metadata.content_len.to_le_bytes());
+    payload.push(metadata.resource_type);
+    payload.extend_from_slice(metadata.filename.as_bytes());
     payload.push(0);
-    payload.extend_from_slice(filename.as_bytes());
-    payload.push(0);
-    payload.extend_from_slice(action);
+    payload.extend_from_slice(metadata.action.as_bytes());
     payload.extend_from_slice(&[0, 0]);
     Ok(payload)
 }
@@ -8081,6 +8178,7 @@ pub struct ResourceMetadata<'a> {
     pub part_count: u32,
     pub metadata_kind: u8,
     pub content_len: u32,
+    pub resource_type: u8,
     pub filename: &'a str,
     pub action: &'a str,
 }
@@ -8311,7 +8409,7 @@ pub fn decode_compressed_resource_metadata_payload(
 pub fn decode_resource_metadata_payload(
     payload: &[u8],
 ) -> Result<ResourceMetadata<'_>, DecodeError> {
-    if payload.len() < 24 || payload[16] != 1 || payload[21] != 0 || !payload.ends_with(&[0, 0]) {
+    if payload.len() < 24 || payload[16] != 1 || !payload.ends_with(&[0, 0]) {
         return Err(DecodeError::InvalidInitializationPacket);
     }
     let filename_end = payload[22..]
@@ -8331,6 +8429,7 @@ pub fn decode_resource_metadata_payload(
         part_count: u32::from_le_bytes(payload[12..16].try_into().expect("length checked")),
         metadata_kind: payload[16],
         content_len: u32::from_le_bytes(payload[17..21].try_into().expect("length checked")),
+        resource_type: payload[21],
         filename: std::str::from_utf8(&payload[22..filename_end])
             .map_err(|_| DecodeError::InvalidInitializationPacket)?,
         action: std::str::from_utf8(&payload[action_start..action_end])
@@ -9843,6 +9942,32 @@ pub fn decode_topic_response(frame: Frame<'_>) -> Result<TopicResponse<'_>, Deco
 mod tests {
     use super::*;
 
+    /// DreamDaemon's runs and region header (`captures/headless-net-bigmap-516.1687`): a 27x27 area of one instance, a turf
+    /// row starting with two floors, and a run of two that ends the stream.
+    #[test]
+    fn tile_runs_match_dreamdaemon() {
+        let ops = |cells: &[u32]| {
+            tile_run_operations(cells)
+                .iter()
+                .map(|op| match op {
+                    TileAppearanceOperation::Appearance(id) => id.to_string(),
+                    TileAppearanceOperation::RepeatPrevious { additional_minus_one } => format!("r{additional_minus_one}"),
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(ops(&[0; 729]), "0 r254 0 r254 0 r215");
+        assert_eq!(ops(&[0, 0, 2, 0, 0, 0]), "0 0 2 0 r1");
+        assert_eq!(ops(&[2, 0, 0]), "2 0 r0");
+        // The 0x0061 of an eye landing at (3,97,2) on a 100x100 map with view 7: origin (0,73,1), 729 floors.
+        assert_eq!(
+            hex::encode(encode_tile_region([0, 73, 1], &[0; 729])),
+            "00004900010000000000fffffffffe00000000fffffffffe00000000ffffffffd7"
+        );
+        let decoded = decode_tile_appearance_operations(&encode_tile_region([37, 37, 0], &[5, 5, 2])).unwrap();
+        assert_eq!((decoded.origin, decoded.first_appearance), ([37, 37, 0], 5));
+    }
+
     fn hex_bytes(value: &str) -> Vec<u8> {
         value
             .as_bytes()
@@ -11244,6 +11369,11 @@ mod tests {
             decoded.encoding,
             InterfaceDefinitionEncoding::Text(std::str::from_utf8(definition).unwrap())
         );
+        let with_hub = encode_world_interface_payload(definition, "Probe.interfaceprobe");
+        assert!(with_hub.ends_with(b"\0Probe.interfaceprobe\0\0\0"));
+        let decoded_hub = decode_interface_definition(&with_hub).unwrap();
+        assert_eq!((decoded_hub.definition, decoded_hub.hub), (&definition[..], "Probe.interfaceprobe"));
+        assert_eq!(decoded.hub, "");
         let legacy = decode_interface_definition(&[0xff, 0, 0, 0, 0]).unwrap();
         assert_eq!(
             legacy.encoding,

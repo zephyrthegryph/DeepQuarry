@@ -901,9 +901,11 @@ fn read_phase_two_and_cache(stream: &mut TcpStream, key: u32) -> Result<()> {
             0x00cd => {
                 let declared =
                     declared_resources.context("cache finalization preceded phase two")?;
+                // Equal in the probe captures, not for the game: DreamDaemon's FluffStation login declares 3819 and
+                // advertises 4102 (docs/net-threads.md section 12), and Dream Seeker goes on.
                 if declared != advertised_resources {
-                    bail!(
-                        "phase two declared {declared} initialization resources but advertised {advertised_resources}"
+                    println!(
+                        "note: phase two declared {declared} initialization resources but advertised {advertised_resources}"
                     );
                 }
                 return Ok(());
