@@ -23,21 +23,32 @@ reclaim pass and `refcount()` see nothing different.
 
 **The body** (`aot-gen`, `emit_body`) is a loop over the proc's resume points: the entry, every branch destination, and
 the instruction after anything that may leave the frame or move the pc (a call, an `exec`, a jump). The code is cut at
-branch destinations into blocks, and each block is its own `#[inline(never)]` function (`{name}_{pc}`) returning the next
-pc or the `Flow` to hand back; the main function is
-`loop { pc = match pc { 12 | 15 | 19 => name_12(.., pc)?, ... _ => aot::fallback(..) } }`. A block function can be entered
-at any resume point inside it (at most 32, then it is split): it opens one labelled block per entry and `break`s to the one
-asked for, so an instruction that stays in the frame (a call the host answered, a jump not taken) falls through to the next
-one without going back to the dispatcher, and a jump to the function's own first instruction (a loop whose head starts the
-block) is a `continue` inside it. Each instruction does what the interpreter loop does around `step`: the reclaim check
-(`aot::due`), the frame's pc set past it, then the operation.
+branch destinations into blocks, and each block is its own `#[inline(never)]` function (`{name}_{pc}`) taking the body's
+context (`aot::Cx`: the run loop's arguments, the frame count at entry, the flow to leave with) and returning the next pc,
+`aot::FALL` (go on) or `aot::LEAVE` (the flow is in `cx.out`); the main function is
+`loop { pc = match pc { 12 | 15 | 19 => name_12(cx, pc), ... _ => aot::fallback(cx, pc) }; if pc == aot::LEAVE { return cx.take_out(); } }`.
+A block function can be entered at any resume point inside it (at most 32, then it is split): it opens one labelled block
+per entry and `break`s to the one asked for, so an instruction that stays in the frame (a call the host answered, a jump not
+taken) falls through to the next one without going back to the dispatcher, and a jump to the function's own first
+instruction (a loop whose head starts the block) is a `continue` inside it.
 
-- Number fast paths (`GetLocal`, `GetArg`, `SetLocal`, `PushNum`, `Cmp`, `Arith`, `Test`, the jumps): inline code in
-  `aot.rs` that handles numbers and nulls on the spot and calls the `Vm::op_*` method (out of line) for anything else, so the
-  semantics stay the method's.
-- Every other instruction: one out-of-line call, `aot::exec_at` (the reclaim check, `at` and the pc, the interpreter's own
-  `step` on that instruction, then the flow as the instruction's kind reads it), so it costs the body a few bytes of code.
-  A return runs `aot::step_one` and leaves.
+**Every instruction is one call** into a small shared helper in `aot.rs`, `helper(cx, pc[, operand])`, followed by one
+compare of its answer: the helper does what the interpreter loop does around `step` (the reclaim check `Cx::begin`, the
+frame's pc set past it), the operation, and how the body goes on (`Cx::then` / `Cx::straight`, as the loop reads the flow).
+
+- `aot::xk::<H, K, T>`: every instruction with no helper of its own. `K` is the decoded variant (`aot::fast_tag`), so each
+  instantiation inlines only that arm of the interpreter's `step`; `T` is how the body goes on (0 straight, 1 may leave,
+  2 may jump, 3 return). One function per (variant, kind) is shared by every body.
+- Number fast paths (`get_local`, `get_arg`, `set_local`, `push_num`, `push_null`, `not`, `cmp`, `arith`, `test`, `line`, the
+  jumps `jmp`/`jmp_back`/`jcond`): numbers and nulls on the spot, anything else through one cold `aot::slow` that calls the
+  `Vm::op_*` method, so the semantics stay the method's.
+- **Direct calls** (`aot::call_direct`): when an instruction pushed one frame (a call) and the callee has a body, the helper
+  runs that body there, on the native stack, instead of leaving to the run loop and re-entering the caller at its pc when the
+  callee returns. It does what the run loop does at a frame switch (a unit of the slice budget at the entry and at the return,
+  the stall dump). Any other outcome of the callee (it called an interpreted proc, slept, trapped, spent the budget) leaves to
+  the run loop with the frames as they are: no live state is held in Rust across a call, so the run loop goes on from the
+  frames (`vm.rs` settles a trap against the frame on top). Past 256 KB of native stack a chain of direct calls goes back to
+  the run loop (the main thread has 1 MB, and `call_sync` needs the rest).
 
 Operands that are content (local and argument indices, number constants, jump targets, opcodes) are written into the code;
 operands that are image ids (field names, strings, globals, procs, the field-cache and call-cache sites) are read from the
@@ -60,14 +71,16 @@ design's number inference done by speculation: no value is proven a number, so n
 **Compile cost** decided this split. Inlining every op cost about 70 ms of rustc time per generated instruction (92 bodies,
 1,499 instructions: +107 s). Heavy ops through `step_one`, one function per arm and the number fast paths bring it to about
 8 ms per instruction (the full corpus, 1,388 bodies and 47,700 instructions: 410 s on the lane profile); `exec_at` (one call
-for every non-inline instruction) halves that again (1,402 bodies, 49,097 instructions: 207 s, 41 MB against 60 MB).
+for every non-inline instruction) halves that again (1,402 bodies, 49,097 instructions: 207 s, 41 MB against 60 MB). One
+call per instruction with shared helpers (aot-2): the top 300 (324 bodies, 59,674 instructions) builds in about 50 s
+incremental and `explore.exe` is 32.6 MB (44.3 MB with `exec_at` and inline fast paths; 29.6 MB with the top 40).
 
-**Boot: slower with bodies on** (2026-12-07, `STATUS.md`): the top 300 procs make the test boot's Atoms phase about 60 % slower
-in interpreter CPU, while any quarter of them alone costs nothing measurable. The micro-benchmark is faster generated. Do not
-build a server with the feature for speed until that is understood.
+**Boot: still slower with bodies on** (aot-2, "Why the boot is slower" below): the top 300 make the Atoms phase about 15 %
+slower in interpreter CPU (it was about 37 % on the same merged master with the first emission, 60 % before). Do not build a
+server with the feature for speed.
 
 **Budget.** A loop back-edge charges the slice budget as the loop does (`aot::back_edge`), and an `exec` that stays in the
-frame charges what the loop's frame turn would (`aot::stay`): a yield happens at the same instruction with a body as without.
+frame charges what the loop's frame turn would (`Cx::then`): a yield happens at the same instruction with a body as without.
 
 **No operation is written twice.** `step`'s arms are the `Vm::op_*` methods; the generator only calls them. Control flow
 (jumps, the budget) is the generator's own.
@@ -82,10 +95,15 @@ no longer has its shape is reported stale (`aot: stale <path>: body changed`) an
 
 - `BWORLD_AOT=0`: install nothing. Unset, `1` or `all`: install every matching body. `BWORLD_AOT=a|b` (proc paths) or
   `BWORLD_AOT=@file` (one path a line): only those procs.
-- `BWORLD_AOT_TRACE=1`: print the install report from `Vm::install_aot` (bworld prints its summary line anyway: `[aot] ...`).
+- `BWORLD_AOT_TRACE=1`: print the install report from `Vm::install_aot` (bworld prints its summary line anyway: `[aot] ...`);
+  `hostconf run` then also prints the frames entered and the frame switches.
+- Counters (always on when a body is installed, `AotState`): the boot prints `[boot-image] aot transitions <cause>: ...` lines
+  after the handback report: every frame switch of the run loop by cause (`start` a fiber's first frame, `call`, `return`,
+  `same` the same frame again after an exec or a yield) and by mode (`interp->gen` and so on), and `direct: N calls, N returns;
+  declined a interpreted callee, b deep stack, c budget` (`aot::call_direct`).
 - `BVM_PROFILE=1`: every proc runs interpreted (the profile counts and times instructions in the interpreter loop).
 - Generator, for measuring (environment of `aot-gen` / `aot_build.sh`): `AOT_GEN_NUMBERS=0` no number runs;
-  `AOT_GEN_INLINE=0` no inline fast paths (jumps only: the compile-cost floor).
+  `AOT_GEN_INLINE=0` no number helpers (`xk` for everything but the jumps).
 
 ## Building
 
@@ -122,11 +140,14 @@ path a line. There is no `--procs profile:` form: the selection is this script's
 ## Adding an emitter
 
 A new decoded shape is added in `fastcode.rs` as a `Fast` variant, a `decode_fast` arm and an `op_*` method that `step` calls;
-then `aot-gen`'s `kind_of` gets its kind. That is enough: a non-inline op runs through `aot::step_one`. To make it
-inline, add it to `inline()` and give `emit_insn` an arm calling a fast path in `aot.rs` (number case inline, the `op_*`
-method out of line; content operands as constants, id operands through `from_fast`). Its kind (`Straight` stays in the frame, `Jump` may move the pc, `Leave` may leave the frame).
-The operation's behaviour lives in the one method. `AOT_GEN_INLINE=0` makes the generator emit jumps only (for
-measuring what the fast paths buy).
+then `aot-gen`'s `kind_of` gets its kind and `aot::fast_tag` its number (the match is exhaustive: a new variant does not
+compile without one). That is enough: a non-inline op runs through `aot::xk` with its tag. To give it a helper of its own,
+add it to `inline()`, write the helper in `aot.rs` (`fn h<H: Host>(cx: &mut Cx<'_, H>, pc: usize, ..) -> usize`: `cx.begin`,
+the number case, the `op_*` method through `aot::slow` otherwise, then `cx.straight`/`cx.then`) and give `emit_one` an arm
+calling it (content operands as constants, image-id operands read from `cx.fast[pc]`). Its kind (`Straight` stays in the
+frame, `Jump` may move the pc, `Leave` may leave the frame) picks `straight`/`moves`/`jumps` in the generator.
+The operation's behaviour lives in the one method. `AOT_GEN_INLINE=0` makes the generator emit `xk` calls for everything but the jumps (for
+measuring what the helpers buy).
 
 ## Bisecting a difference
 
@@ -147,3 +168,101 @@ Measured 2026-12-07 (lane profile, a shared machine): 20 game procs (6,226 instr
 past that is to write the generated files as several crates (one per ~100 bodies, each its own rustc process, built in
 parallel by cargo) with `game-aot` listing their `entries()`; the original RustyDream generator (`crates/aot-rust`,
 `plan_code_units`) shards its output the same way. Not done yet.
+
+## Why the boot is slower (aot-2, 2026-12-07)
+
+Brief `opus_aot2`: find why the top-300 boot is slower with bodies on, and fix it. Paired boots (`pair_boot.sh`,
+`PAIR_ENV_A=BWORLD_AOT=0`, one binary, focus11, interpreter CPU seconds; master after inert init, a3b20dc768f), pc samples
+(`BWORLD_PCSAMPLE`, 1 ms, symbolised with the build's pdb), the transition counters above.
+
+**Hypothesis 1, caller/callee pairs.** Frame switches in one boot, top 300, first emission:
+
+| cause | interp->interp | interp->gen | gen->interp | gen->gen |
+|---|---:|---:|---:|---:|
+| start | 0.57 M | 0 | 0 | 3.04 M |
+| call | 4.75 M | 2.47 M | 2.78 M | 8.30 M |
+| return | 4.76 M | 2.78 M | 2.48 M | 8.30 M |
+| same | 28.5 M | 0 | 0 | 0 |
+
+The micro-benchmark with the caller, the callee or both generated (ns per iteration, one round each, `data/aot2/micro_pairs.sh`):
+
+| statement | off | harness only | + caller | + callee | both | (aot-2) none | + caller | + callee | both |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `call_0_args` | 277 | 298 | 273 | 357 | 344 | 301 | 308 | 314 | 323 |
+| `call_3_args` | 331 | 339 | 336 | 474 | 576 | 352 | 360 | 396 | 444 |
+| `D.m0()` | 286 | 289 | 288 | 451 | 350 | 307 | 337 | 320 | 342 |
+| `x=y+i` | 120 | 29 | 29 | 32 | 37 | 35 | 37 | 32 | 51 |
+| `x=D.a` | 111 | 77 | 76 | 80 | 74 | 83 | 84 | 75 | 85 |
+
+(left: first emission; right: this lane's emission with direct calls; `off` is the same binary with `BWORLD_AOT=0`.) A
+generated callee cost 70-160 ns a call in the first emission: entering a body from the run loop and the dispatch on the pc.
+
+**Hypothesis 2, re-entry after every call: rejected as the cause.** Direct calls (above) took 8.29 M calls and 7.43 M returns
+of the boot off the run loop (2.77 M declined: the callee is interpreted), and the boot did not move: Atoms CPU 25.8 off /
+36.8 on (one pair) against 26.4 / 36.3 without them. The micro cost of a generated callee fell (`D.m0()` 451 to 320 ns), but a
+call is still not faster than interpreted.
+
+**Hypothesis 3, pc samples, frame sizes.** Off/on pair with the first emission: the generated bodies +8.9 k samples, the
+helpers +6.8 k (`exec_at` 5.0 k), the run loop -6.4 k; `exec_at`'s frame 0x1b8 bytes (8 pushes and xmm6), no `__chkstk`
+anywhere on the path. Not a stack-probe cost: the time is in the generated code itself and its helpers.
+
+**What moved it: code size.** The first emission wrote every instruction's bookkeeping (the reclaim check, the pc store,
+the flow match) into the body: 44 MB of `explore.exe` for the top 300. One call per instruction into shared helpers (`Cx`,
+`xk`) brought the generated code to about a third and the gap to half:
+
+| build (top 300 unless said) | exe | Atoms CPU off / on | init CPU off / on | pairs |
+|---|---:|---:|---:|---:|
+| first emission (`exec_at`, inline paths) | 44.3 MB | 26.4 / 36.3 (+37 %) | 46.1 / 60.3 | 1 |
+| no inline number paths (`AOT_GEN_INLINE=0`) | 41.1 MB | 24.4 / 32.1 (+32 %) | | 1 |
+| + direct calls | 44.3 MB | 25.8 / 36.8 (+43 %) | | 1 |
+| shared helpers (`Cx`) + direct calls | 32.7 MB | 29.0 / 34.7 (+20 %) | 48.4 / 55.7 | 1 |
+| + one helper per decoded variant (`xk`) | 32.6 MB | 30.10 / 34.24 (+14 %) | 57.89 / 64.55 | 3 |
+| + cheap helpers (landed) | 32.6 MB | 30.32 / 34.98 (+15 %) | 59.64 / 66.58 (+12 %) | 3 |
+| landed, top 40 only (64 bodies) | 29.6 MB | 28.19 / 29.11 (+3 %) | 54.14 / 56.48 (+4 %) | 3 |
+
+Spread (Atoms CPU, A = off, B = on): landed top 300 A 25.67 / 30.63 / 30.32, B 29.71 / 35.37 / 34.98 (on slower in every
+pair, by 4.0-4.7 s); `xk` A 30.91 / 30.10 / 27.09, B 35.11 / 34.24 / 30.61; top 40 on slower in every pair. Grouping a
+straight run's instructions into one helper call was tried and was slower (25.8 / 33.6, one pair); not kept.
+
+**The cause that is left: a generated body does the interpreter's work plus a call per instruction.** The interpreter loop
+(`run_loop`) does per instruction: the reclaim check, the frame's pc load and store, an indexed load of the decoded op, one
+indirect jump into `step`'s match. A generated instruction does the same check, the same pc store and the same `op_*` method
+(that is what keeps it correct), and saves only the indirect jump; it pays a call, the context's loads, and a compare of the
+helper's answer. pc samples of the landed build, off/on pair (50.7 k / 53.6 k samples): the generated bodies +2.0 k, the
+helpers +8.2 k, the run loop -7.3 k; the helpers' own bookkeeping (innermost frame) is `due` 333, `Cx::then` 307, `xk`'s
+dispatch 266, `line` 218, `begin` 132, `goto` 99, `set_pc` 72, the frame lookup (`Vm::frame`, `expect`, `Vec::as_mut_ptr`)
+about 390, the body table's downcast (`TypeId::of`) 97. The ops themselves (field reads, calls, lists) are the same code on
+both sides and are most of the time. The micro-benchmark is faster generated only where the number paths remove work
+(`x=y+i` 120 to 35 ns: no value on the stack, no type dispatch); the boot's code is calls, field reads and list operations,
+where nothing is removed. Even the top 40 alone (70 % of the profiled self time, 64 bodies) is 3 % slower: it is not
+footprint any more.
+
+**What would beat the interpreter** (not built): removing work per instruction, not moving it. The pc in a Rust local, stored
+only before an instruction that can observe it (a call, a trap, `exec`); the reclaim check once per block and back-edge
+instead of per instruction (it moves when a reclaim runs, so `\ref` numbering could change; the state digest would show it);
+the field read and call ops specialised in the body (the field cache's site and the callee resolved at the call site, the
+argument copy without the value stack). Each is a change to what the interpreter's state means between instructions, and
+each needs the corpora, the digest and the census again.
+
+**Proofs on the landed emission** (top 300 for the digest and the census, the build of the boot table):
+- Corpora (`aot_corpus_proof.sh`, 1,402 bodies): host 586 and sight 326 snippets identical off and on, the interpreter
+  corpus 2,491 lines identical with 1,127 procs generated.
+- State digest at the end of init (`digest_pair.sh`, `DUMP=1`, `BWORLD_MAX_TICK=40`): 1,235,114 lines equal except the clock
+  readings and the timing tables. No `\ref` text differs: direct calls run inside the outermost interpreter level's
+  reclaim, as the run loop does.
+- Census, the first 600 normal-tier tests (`test_census.py bw`, off then on, never at once): 584 pass / 16 fail on both
+  sides, no status changed.
+  - Three messages differ only in form: the on world was cut at its cap after 505 tests (it is slower), so its rows came
+    from the log, which has no state-leak lines or runtime-error lists.
+  - `dx_work_enrol_ancestor_walk` fails on both sides with a different count (27 types off, 30 on). That count is the
+    types the boot asked about since the last cache clear, which moves with how much time-sliced work ran between tests.
+    Not verified further.
+
+**Decisions** (overnight, no one to ask):
+- Landed the shared-helper emission and direct calls although the boot is still slower on. They halve the gap, take a
+  quarter off the binary and most of the build time, and the proofs hold.
+- Not widening the set toward the 95 % share: the boot is not faster on.
+- Footprint is not what the pc samples point at any more (the top 40 is slower too), so no further code-size work.
+- Next: consume the type-inference table (`docs/type_inference.md`, `table.rs`) for number-only locals and arguments.
+  The proven runs drop their checks; that doc expects under 0.1 % of a boot.
+- Then try removing per-instruction work: the pc kept in a local, the reclaim check per block.

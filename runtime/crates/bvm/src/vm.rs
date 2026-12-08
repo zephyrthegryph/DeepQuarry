@@ -1328,7 +1328,10 @@ impl Vm {
                     match body(self, host, fib, code, &cur_fast, &mut at, &mut left) {
                         crate::fastcode::Flow::Out(Ok(Step::Next)) | crate::fastcode::Flow::Same | crate::fastcode::Flow::Back => continue 'frame,
                         crate::fastcode::Flow::Out(r) => {
-                            if let Some(out) = self.settle(host, fib, &image, proc, at, r)? {
+                            // The frame that raised it: a body runs its generated callees directly (`aot::call_direct`), so
+                            // that is the frame on top, not always `proc`.
+                            let raised = fib.frames.last().map_or(proc, |f| f.proc);
+                            if let Some(out) = self.settle(host, fib, &image, raised, at, r)? {
                                 return Ok(out);
                             }
                             continue 'frame;

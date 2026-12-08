@@ -1459,6 +1459,31 @@ taken. They generate whole programs from OpenDream MIR (`rustydream_ir`) onto a 
 dependency). The one idea that fits is their sharding of generated code into many crates (`plan_code_units`), the way past
 the build cap above.
 
+## 2026-12-07 AOT: why the boot is slower, shared helpers, direct calls (feat/runtime-aot-2, brief opus_aot2)
+
+Details and every table: `runtime/docs/aot.md`, "Why the boot is slower".
+- **Counters:** every frame switch of the run loop by cause and mode, and direct calls (`[boot-image] aot transitions` lines).
+- **Emission:** one call per instruction into shared helpers (`aot::Cx`, `aot::xk::<H, variant, kind>`, the number helpers),
+  replacing the inline bookkeeping and `exec_at`. Top 300: `explore.exe` 44.3 to 32.6 MB, build about 50 s incremental.
+- **Direct calls:** a generated caller runs a generated callee on the native stack (`aot::call_direct`). The 256 KB stack
+  guard and the budget are charged as at a run-loop frame switch.
+- **Result:** the top-300 boot is still slower with bodies on.
+  - Atoms CPU 30.32 off / 34.98 on (+15 %, 3 pairs, on slower in each by 4.0-4.7 s); init CPU 59.64 / 66.58.
+  - Before: +37 % on the same master (one pair).
+  - Top 40 alone: +3 %.
+- **Rejected causes:**
+  - Re-entry after calls: direct calls removed 8.3 M round trips and the boot did not move.
+  - Stack probes: none on the path.
+- **What did move it:** code size.
+- **The cause left:** a body does the interpreter's per-instruction work (reclaim check, pc store, the same `op_*` method) plus a
+  call. It saves only `step`'s indirect jump. Beating the interpreter needs bodies that remove work (the pc in a local, the
+  reclaim check per block, specialised field and call ops); not built.
+- **Proofs (top 300):**
+  - Corpora identical (586 host, 326 sight, 2,491 interpreter lines).
+  - End-of-init digest: 1,235,114 lines equal except clock readings, no `\ref` differences.
+  - Census of the first 600 tests: 584/16 on both sides, no status change.
+  - One count differs inside an already failing test (see aot.md).
+
 ## 2026-12-07 Inert init in Rust (feat/runtime-inert-native-1, brief opus_inert_native)
 
 **What landed.** Nine Effectful replacements, in `crates/game-fast/src/inert_init.rs`, for `InitAtomInert` and the procs it
