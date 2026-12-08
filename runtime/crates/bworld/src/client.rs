@@ -198,6 +198,7 @@ impl World {
             text,
             client: false,
             verbs: Vec::new(),
+            screen_loc: None,
         }
     }
 
@@ -289,6 +290,13 @@ pub fn login(
     w.set_named(c, b"byond_version", Value::Num(516.0));
     w.set_named(c, b"byond_build", Value::Num(1687.0));
     w.set_named(c, b"connection", Value::text("seeker"));
+    // `client.screen` and `client.images` are lists from the start (`client.screen += S`).
+    for name in [&b"screen"[..], b"images"] {
+        if matches!(var(w, c, name), Value::Null) {
+            let l = w.lists.alloc(rustydream_bvm::DmList::default());
+            w.set_named(c, name, Value::List(l));
+        }
+    }
     w.clients.conns.push(ClientConn { connection, obj: c, peer, key: key.clone(), outbound: outbound.clone(), hover: None });
     if trace {
         eprintln!("[net] c{} login: key {key:?} from {peer}, /client {:?}", connection.0, c);
@@ -407,6 +415,7 @@ fn login_answer(runner: &mut Runner, c: ObjId) -> Result<LoginAnswer, String> {
         text: Some(b'c'),
         client: false,
         verbs: Vec::new(),
+        screen_loc: None,
     };
     let mut view_center_record = view_center.clone();
     view_center_record.id = w.map_intern(view_center);

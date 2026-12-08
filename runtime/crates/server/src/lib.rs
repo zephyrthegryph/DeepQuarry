@@ -214,6 +214,8 @@ pub struct RuntimeAppearance {
     pub client: bool,
     /// The verbs the appearance carries (proc indices): the client mob's (`official-516.1687-login.json`: one verb, 3).
     pub verbs: Vec<u16>,
+    /// `screen_loc` of a screen object: the text at core offset 33 (`docs/map-appearance-516.1687.md`), carried byte for byte.
+    pub screen_loc: Option<String>,
 }
 
 impl RuntimeAppearance {
@@ -232,7 +234,8 @@ impl RuntimeAppearance {
         if self.client {
             flags |= 0x40;
         }
-        if self.direction != 2 {
+        // A screen object has it too while facing south (scene 2's screen thing: 0x204).
+        if self.direction != 2 || self.screen_loc.is_some() {
             flags |= 0x200;
         }
         flags
@@ -2405,6 +2408,83 @@ fn cache_advertisement_chunks(
         .chain(advertisements.is_empty().then_some(advertisements))
 }
 
+/// The registration index of the resource at `logical_path` for this client: an advertised archive resource keeps its
+/// registration, a file registered late before keeps its own, another file is loaded and advertised now (the frames returned
+/// carry the advertisement). `browse_rsc` and sounds use it.
+#[allow(clippy::too_many_arguments)]
+fn register_runtime_resource(
+    logical_path: &str,
+    filename: &str,
+    key: u32,
+    outbound: &mut OutboundServerBuilder,
+    runtime_resources: &RuntimeResourceCatalog,
+    built_in_resources: &[RegisteredResource<'_>],
+    session: &mut ConnectionState,
+    late_resources: &mut Vec<LoadedRuntimeResource>,
+) -> Result<(Vec<u8>, u32)> {
+    let logical_path = logical_path.to_string();
+    let filename = filename.to_string();
+        let catalog_registration = runtime_resources.registration_for(&logical_path);
+        let mut newly_registered_id = None;
+        let registration = if let Some(position) = late_resources
+            .iter()
+            .position(|resource| resource.logical_path == logical_path)
+        {
+            u32::try_from(built_in_resources.len() + runtime_resources.len() + position)?
+        } else if let Some(registration) = catalog_registration {
+            // Archive-backed browse_rsc values already have an advertised
+            // resource ID and registration. Reuse it: load_path() also
+            // succeeds for these paths, and treating that as a late file
+            // creates a second ID for the same filename. Dream Seeker can
+            // then resolve a browser asset through the conflicting entry.
+            registration
+                .checked_add(u32::try_from(built_in_resources.len())?)
+                .context("browse_rsc registration overflow")?
+        } else if let Ok((mut id, normalized, bytes)) =
+            runtime_resources.load_path(&logical_path)
+        {
+            while built_in_resources
+                .iter()
+                .any(|resource| resource.id() == id)
+                || runtime_resources.contains_id(id)
+                || late_resources.iter().any(|resource| resource.id == id)
+            {
+                id = id.wrapping_add(1);
+            }
+            let registration = u32::try_from(
+                built_in_resources.len() + runtime_resources.len() + late_resources.len(),
+            )?;
+            anyhow::ensure!(
+                session.extend_resource_registrations(1),
+                "resource registration count overflow"
+            );
+            late_resources.push(LoadedRuntimeResource {
+                id,
+                logical_path: normalized,
+                filename: filename.clone(),
+                bytes,
+            });
+            newly_registered_id = Some(id);
+            registration
+        } else {
+            // Re-run for its detailed path/containment error.
+            runtime_resources.load_path(&logical_path)?;
+            unreachable!("failed load_path returned success on retry")
+        };
+        let mut frames = Vec::new();
+        if let Some(resource_id) = newly_registered_id {
+            frames.extend_from_slice(&encode_typed_server_frame(
+                outbound,
+                &ServerPacket::CacheList(vec![ResourceCacheAdvertisement {
+                    resource_id,
+                    resource_type: 0,
+                }]),
+                key,
+            )?);
+        }
+        Ok((frames, registration))
+}
+
 async fn send_runtime_server_command(
     stream: &mut TcpStream,
     key: u32,
@@ -2615,64 +2695,16 @@ async fn send_runtime_server_command(
             filename,
         } => {
             tracing::info!(%logical_path, %filename, "sending DM browse_rsc registration");
-            let catalog_registration = runtime_resources.registration_for(&logical_path);
-            let mut newly_registered_id = None;
-            let registration = if let Some(position) = late_resources
-                .iter()
-                .position(|resource| resource.logical_path == logical_path)
-            {
-                u32::try_from(built_in_resources.len() + runtime_resources.len() + position)?
-            } else if let Some(registration) = catalog_registration {
-                // Archive-backed browse_rsc values already have an advertised
-                // resource ID and registration. Reuse it: load_path() also
-                // succeeds for these paths, and treating that as a late file
-                // creates a second ID for the same filename. Dream Seeker can
-                // then resolve a browser asset through the conflicting entry.
-                registration
-                    .checked_add(u32::try_from(built_in_resources.len())?)
-                    .context("browse_rsc registration overflow")?
-            } else if let Ok((mut id, normalized, bytes)) =
-                runtime_resources.load_path(&logical_path)
-            {
-                while built_in_resources
-                    .iter()
-                    .any(|resource| resource.id() == id)
-                    || runtime_resources.contains_id(id)
-                    || late_resources.iter().any(|resource| resource.id == id)
-                {
-                    id = id.wrapping_add(1);
-                }
-                let registration = u32::try_from(
-                    built_in_resources.len() + runtime_resources.len() + late_resources.len(),
-                )?;
-                anyhow::ensure!(
-                    session.extend_resource_registrations(1),
-                    "resource registration count overflow"
-                );
-                late_resources.push(LoadedRuntimeResource {
-                    id,
-                    logical_path: normalized,
-                    filename: filename.clone(),
-                    bytes,
-                });
-                newly_registered_id = Some(id);
-                registration
-            } else {
-                // Re-run for its detailed path/containment error.
-                runtime_resources.load_path(&logical_path)?;
-                unreachable!("failed load_path returned success on retry")
-            };
-            let mut frames = Vec::new();
-            if let Some(resource_id) = newly_registered_id {
-                frames.extend_from_slice(&encode_typed_server_frame(
-                    outbound,
-                    &ServerPacket::CacheList(vec![ResourceCacheAdvertisement {
-                        resource_id,
-                        resource_type: 0,
-                    }]),
-                    key,
-                )?);
-            }
+            let (mut frames, registration) = register_runtime_resource(
+                &logical_path,
+                &filename,
+                key,
+                outbound,
+                runtime_resources,
+                built_in_resources,
+                session,
+                late_resources,
+            )?;
             frames.extend_from_slice(&encode_typed_server_frame(
                 outbound,
                 &ServerPacket::ResourceName(ResourceName {
@@ -2681,6 +2713,35 @@ async fn send_runtime_server_command(
                 }),
                 key,
             )?);
+            frames
+        }
+        RuntimeServerCommand::Sound { file, mut command } => {
+            let mut frames = Vec::new();
+            if let Some(path) = file {
+                // The sound's file is a resource the client has, or one registered now (as `browse_rsc` registers it); the
+                // command names it by its registration index.
+                let filename = path.rsplit('/').next().unwrap_or(&path).to_string();
+                // A sound whose file cannot be served is dropped (logged), not a reason to close the connection.
+                let registered = register_runtime_resource(
+                    &path,
+                    &filename,
+                    key,
+                    outbound,
+                    runtime_resources,
+                    built_in_resources,
+                    session,
+                    late_resources,
+                );
+                let index = registered.as_ref().ok().and_then(|(_, r)| u16::try_from(*r).ok()).filter(|r| *r != u16::MAX);
+                let (Ok((registered, _)), Some(index)) = (registered, index) else {
+                    tracing::warn!(%path, "sound dropped: its file is not a resource this client can get");
+                    return Ok(false);
+                };
+                frames = registered;
+                command.resource_index = index;
+            }
+            tracing::info!(resource = command.resource_index, channel = command.channel, volume = command.volume_wire, "sending DM sound");
+            frames.extend_from_slice(&encode_typed_server_frame(outbound, &ServerPacket::Sound(command), key)?);
             frames
         }
         RuntimeServerCommand::Prompt {
@@ -3478,6 +3539,10 @@ fn encode_runtime_appearance_with_base(
         "appearance layer is outside f32 wire range"
     );
     core[29..33].copy_from_slice(&(layer as f32).to_le_bytes());
+    if let Some(loc) = appearance.screen_loc.as_deref().filter(|l| !l.is_empty()) {
+        anyhow::ensure!(!loc.as_bytes().contains(&0), "screen_loc holds a NUL");
+        core.splice(33..33, loc.bytes());
+    }
 
     let mut mask = 0_u32;
     let mut owned = Vec::<(u32, Vec<u8>)>::new();
@@ -3840,6 +3905,9 @@ fn encode_map_output(
     }
     for payload in &update.turf_changes {
         output.extend_from_slice(&encode_outbound_frame(0x00f1, payload, key)?);
+    }
+    for payload in &update.screen {
+        output.extend_from_slice(&encode_outbound_frame(0x0076, payload, key)?);
     }
     let objs = update.objs.as_ref().map(|p| (0x0008, p));
     let mobs = update.mobs.as_ref().map(|p| (0x0007, p));
@@ -4899,6 +4967,7 @@ mod tests {
             text: None,
             client: false,
             verbs: Vec::new(),
+            screen_loc: None,
         };
         let (core, resource) =
             encode_runtime_appearance(&appearance, &RuntimeResourceCatalog::default()).unwrap();
@@ -4981,6 +5050,7 @@ mod tests {
             text: None,
             client: false,
             verbs: Vec::new(),
+            screen_loc: None,
         };
         let (_, registration) =
             encode_runtime_appearance_with_base(&appearance, &resources, 0).unwrap();

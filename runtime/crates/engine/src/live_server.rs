@@ -1387,6 +1387,7 @@ fn runtime_movable_appearance(appearance: AtomAppearanceSnapshot) -> RuntimeAppe
         text: None,
         client: false,
         verbs: Vec::new(),
+        screen_loc: None,
     }
 }
 

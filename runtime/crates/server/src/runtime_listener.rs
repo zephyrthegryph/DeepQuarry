@@ -74,6 +74,12 @@ pub enum RuntimeServerCommand {
         message: Vec<u8>,
         buttons: Vec<Vec<u8>>,
     },
+    /// `client << sound(...)`: a sound command (`0x006d`). `file` is the sound's resource path (registered for the client
+    /// if it has not got it; the server fills `command.resource_index`); `None` with `resource_index` 0xffff stops the channel.
+    Sound {
+        file: Option<String>,
+        command: rustydream_protocol::ui::SoundCommand,
+    },
     /// `mob << "text"` / `client << "text"`: incoming text (`0x0027`) for the default output control.
     Text {
         text: Vec<u8>,

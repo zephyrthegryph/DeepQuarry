@@ -170,12 +170,15 @@ pub struct ClientView {
 pub struct MapFrame {
     pub snapshot: Arc<MapSnapshot>,
     pub view: ClientView,
+    /// The client's screen objects (`client.screen`), in list order: objs of the `0x0008` table at position 0xffff (scene 2),
+    /// each named in `0x0076` by its table slot and generation.
+    pub screen: Arc<[MapAtom]>,
 }
 
 /// Two frames are the same when they are the same snapshot seen the same way.
 impl PartialEq for MapFrame {
     fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.snapshot, &other.snapshot) && self.view == other.view
+        Arc::ptr_eq(&self.snapshot, &other.snapshot) && self.view == other.view && self.screen == other.screen
     }
 }
 
@@ -229,6 +232,8 @@ struct Known {
     appearance: u32,
     /// The update that last saw it in the region.
     seen: u64,
+    /// A screen object (position 0xffff, member of the client's screen, not of the region).
+    screen: bool,
 }
 
 /// The packets one update produced, in sending order.
@@ -238,6 +243,9 @@ pub struct MapOutput {
     pub describe: Vec<Arc<RuntimeAppearance>>,
     /// `0x00f1` payloads.
     pub turf_changes: Vec<Vec<u8>>,
+    /// `0x0076` payloads (screen additions and removals; one packet holds up to 255 bytes of records). DreamDaemon sends them
+    /// before the `0x0008` that creates the objects (scene 2).
+    pub screen: Vec<Vec<u8>>,
     /// `0x0008` payload.
     pub objs: Option<Vec<u8>>,
     /// `0x0007` payload.
@@ -253,6 +261,7 @@ impl MapOutput {
     pub fn is_empty(&self) -> bool {
         self.describe.is_empty()
             && self.turf_changes.is_empty()
+            && self.screen.is_empty()
             && self.objs.is_none()
             && self.mobs.is_none()
             && self.mob_cell.is_none()
@@ -473,20 +482,74 @@ impl ClientMapState {
                         dir: a.dir,
                         appearance: a.appearance,
                         seen: stamp,
+                        screen: false,
                     };
                     sec[t].create(&k);
                     self.known.insert(a.key, k);
                 }
             }
         }
-        // What left the region (or the world).
+        // The screen: objects of the obj table at 0xffff, added and removed in `0x0076` as well.
+        let mut screen_records: Vec<Vec<u8>> = Vec::new();
+        for a in frame.screen.iter() {
+            match self.known.get(&a.key).copied() {
+                Some(mut k) if k.screen => {
+                    k.seen = stamp;
+                    let dir = k.dir != a.dir;
+                    let look = k.appearance != a.appearance;
+                    k.dir = a.dir;
+                    k.appearance = a.appearance;
+                    if look {
+                        self.need(frame, a.appearance, &mut out);
+                    }
+                    if dir || look {
+                        sec[0].look(&k, dir);
+                    }
+                    self.known.insert(a.key, k);
+                }
+                other => {
+                    if let Some(k) = other {
+                        // On the map before: it leaves the map for the screen.
+                        sec[usize::from(k.mob)].s1.push(Sections::record(&k, ()));
+                        self.free[usize::from(k.mob)].push(k.slot);
+                    }
+                    self.need(frame, a.appearance, &mut out);
+                    let k = Known {
+                        mob: false,
+                        slot: self.slot(false),
+                        generation: self.generation(),
+                        pos: [0xffff; 3],
+                        dir: a.dir,
+                        appearance: a.appearance,
+                        seen: stamp,
+                        screen: true,
+                    };
+                    sec[0].create(&k);
+                    // Control word 2 (big-endian), the obj table slot (u32), the generation (u16), the appearance (scene 2:
+                    // slot 3, generation 6, matching its `0x0008` creation).
+                    let mut add = 0x0002_u16.to_be_bytes().to_vec();
+                    add.extend_from_slice(&k.slot.to_le_bytes());
+                    add.extend_from_slice(&k.generation.to_le_bytes());
+                    add.extend_from_slice(&a.appearance.to_le_bytes());
+                    screen_records.push([&[2u8][..], &add].concat());
+                    self.known.insert(a.key, k);
+                }
+            }
+        }
+        // What left the region (or the world), or the screen.
         let gone: Vec<u32> = self.known.iter().filter(|(_, k)| k.seen != stamp).map(|(key, _)| *key).collect();
         for key in gone {
             if let Some(k) = self.known.remove(&key) {
+                if k.screen {
+                    let mut rm = k.slot.to_le_bytes().to_vec();
+                    rm.extend_from_slice(&rustydream_protocol::world::PINNED_SCREEN_REMOVAL_TRAILER_516_1687);
+                    screen_records.push([&[1u8][..], &rm].concat());
+                }
                 sec[usize::from(k.mob)].s1.push(Sections::record(&k, ()));
                 self.free[usize::from(k.mob)].push(k.slot);
             }
         }
+        out.screen = pack_screen_records(&screen_records);
 
         let eye_moved = moved[0] || moved[1];
         out.mobs_first = !login;
@@ -659,4 +722,24 @@ pub fn encode_turf_changes(changes: &[(u32, u32)]) -> Vec<Vec<u8>> {
             out
         })
         .collect()
+}
+
+/// `0x0076` packets from screen records (operation byte then data): each record is `operation, end offset, data`, and a packet
+/// holds records up to the 255-byte end offset.
+fn pack_screen_records(records: &[Vec<u8>]) -> Vec<Vec<u8>> {
+    let mut packets: Vec<Vec<u8>> = Vec::new();
+    let mut cur: Vec<u8> = Vec::new();
+    for r in records {
+        let len = r.len() + 1;
+        if cur.len() + len > usize::from(u8::MAX) {
+            packets.push(std::mem::take(&mut cur));
+        }
+        cur.push(r[0]);
+        cur.push((cur.len() + len - 1) as u8);
+        cur.extend_from_slice(&r[1..]);
+    }
+    if !cur.is_empty() {
+        packets.push(cur);
+    }
+    packets
 }

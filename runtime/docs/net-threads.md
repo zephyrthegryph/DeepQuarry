@@ -23,9 +23,9 @@ are marked **corrected**.
 | `browse_rsc` | `server` `BrowseResource` and its late-resource table | Done: the host builtin (`BrowseRsc`) sends the command |
 | winget | `server` `InterfaceQuery` (`0x00a7` control query) and the `0x00a9` browser-control reply in the session | the call that waits for the reply (a parked fiber) |
 | Prompts, alerts | `server` `Prompt`/`Alert` commands, `PromptReply`/`AlertReply` events; engine `prompt_input_flags`, `convert_prompt_reply`; world `prompt`/`resolve_prompt` bookkeeping | Done: the calling fiber parks until the reply (`Host::take_park`, section 6); `in list` and reference answers not yet |
-| Sounds | `protocol::ui::SoundCommand` encoder, the channel tracker in `server` tests; world `SoundPlayback`/`SoundUpdate` model | a `/sound` to a client becomes a command (no `RuntimeServerCommand` carries a sound yet) |
+| Sounds | `protocol::ui::SoundCommand` encoder, the channel tracker in `server` tests; world `SoundPlayback`/`SoundUpdate` model | Done: `RuntimeServerCommand::Sound` from the `/sound` vars (section 7) |
 | Stat panel | `protocol::ui::StatPanelUpdate` (`0x006a` stat form), `SessionAction::StatPanelSelection` | running `Stat()` for each client and its rows |
-| Screen objects, client images **corrected**: in protocol | `protocol::world` `ScreenUpdate`, `ClientImageAdd`, `ClientVisualStateTracker`; world `add_screen`/`add_image` | watching `client.screen` / `client.images` |
+| Screen objects, client images **corrected**: in protocol | `protocol::world` `ScreenUpdate`, `ClientImageAdd`, `ClientVisualStateTracker`; world `add_screen`/`add_image` | Done for `client.screen` (section 8); `client.images` not yet |
 | Appearance table **corrected**: exists | world `AppearanceStore` (interning of the old world's `Appearance`). Done: one world-level table, `server::mapfeed::AppearanceTable` (append-only, shared), interned by `bworld::mapnet`; the per-login `client::AppearanceIds` is gone | the interning (`mapnet.rs`) |
 | The map after login (`0x0007`, `0x0008`, `0x00f1`, `0x006a` cell) | encoders: `LifecycleMixedPacket`, `MapWorldUpdate5161687` (both corrected against DreamDaemon, section 4), `ViewportUpdate`. **No live map diff existed anywhere** (the old endpoint sent a pinned transition batch). Done: `server::mapfeed` (snapshot types, per-client slot, per-client diff on the connection task) | marks, rows, chunked snapshot, one frame per client (`mapnet.rs`) |
 
@@ -213,3 +213,43 @@ bodies (`replace.rs` `sleeping_op` now lists `Alert`; the AOT may-sleep analysis
 Proof: `net_login.rs` `prompts_park_until_the_reply` (`fixtures/byond-516/prompt_route_probe.dm`): an alert answered "No", a
 text input "Ada", a number input 10 (the proc logs 11), a nullable input cancelled (null), each logged after its reply in order,
 with input flags 0x4, 0x8, 0x84 on the wire; the `in list` input logs null.
+
+## 7. Sounds
+
+Code: `bworld/src/host.rs` `World::sound_command` (from `output()` when the value is a `/sound` and the receiver a client or a
+client's mob), `runtime_listener.rs` `RuntimeServerCommand::Sound`, `server/src/lib.rs` (the arm and
+`register_runtime_resource`, shared with `browse_rsc`).
+
+The world builds the `0x006d` command from the `/sound` vars (`docs/ui-packets-516.1687.md` has the captured layout); the
+connection task names the file by its registration index for that client (an archive resource keeps its registration, another
+file is registered late as `browse_rsc` does). A file the client cannot get drops the sound with a warning; the connection
+stays. Decisions: the 19-byte (pan, frequency, priority, status, environment) and 26-byte (x, y, z, falloff) forms are
+exclusive on the wire, and a sound with both is sent spatial; a channel above 255 is clamped (one byte on the wire; DM allows
+1024), noted.
+
+Proof: `net_login.rs` `sounds_reach_the_client` (`fixtures/byond-516/sound_route_probe.dm` with the one-sample WAV of the
+DreamDaemon captures): the repeating play on channel 7 at volume 42 is DreamDaemon's `00 00 00 00 01 00 07 6b 00` byte for
+byte (resource index 0 included), the stop is DreamDaemon's `ff ff 00 00 00 00 07 ff 00`, pan -50 gives pan byte 0x41, and a
+position gives the 26-byte form with 1, -2, 3, falloff 1. Not proven: what Dream Seeker plays (no audio capture here).
+
+## 8. Screen objects
+
+Code: `bworld/src/mapnet.rs` `map_screen` (read at each tick and at a login), `server/src/mapfeed.rs` (`MapFrame::screen`,
+`ClientMapState::update`, `pack_screen_records`), `server/src/lib.rs` (`RuntimeAppearance::screen_loc`, `encode_map_output`);
+`client.rs` `login` makes `client.screen` and `client.images` lists.
+
+Grammar (scene 2 of `captures/headless-net-scene-516.1687`, `client.screen += S`): the screen object is described (`0x0026`,
+`screen_loc` at core offset 33, flag 0x200 although it faces south), then `0x0076` adds it (record: operation 2, end offset,
+control word 2 big-endian, the obj table slot u32, the generation u16, the appearance u32), then `0x0008` creates it at
+position 0xffff, 0xffff, 0xffff with the usual link, direction, appearance and rectangle sections. (The earlier note read
+"screen index, atom reference": they are the slot and the generation of the `0x0008` creation.) Removal is `0x0076` operation
+1 (slot and the pinned trailer `00 01 00`) and the `0x0008` removal. Decision: a screen object's look is read each tick (its
+vars are not marked: it is not on the map); a HUD of many objects costs one appearance read per object per tick per client,
+to be marked like map atoms if it shows in the tick time.
+
+Proof: `scene2_map_matches_dreamdaemon` now runs past the screen step: our screen appearance equals DreamDaemon's byte for
+byte, and the add and creation have its shape (the slot and generation differ by one: DreamDaemon also numbers the obj in
+the mob's contents, which the stream does not send; and the overlay step before it is not built). `screen_objects_reach_the_client`
+(`fixtures/byond-516/screen_route_probe.dm`): two objects with `CENTER` and `1:5,2:-4` added in one `0x0076` and created at
+0xffff, one removed from the screen. Not done: client images (`0x0033`/`0x0034`: the object- and mob-located selectors carry
+no atom reference that the captures link to the image's `loc`), overlays.

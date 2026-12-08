@@ -1152,11 +1152,12 @@ impl Host for World {
                 std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(&text_file_write(&[text, b"\n"].concat()))).map_err(|e| format!("{path}: {e}"))
             }
             Value::Obj(o) => {
-                // `<< sound(...)` is not text: the sound packets are not sent yet (no server command carries them; step 3 gap).
+                // `<< sound(...)` is not text: a sound command to the client (`World::sound_command`).
                 if let Value::Obj(v) = _value {
                     if self.types.by_path("/sound").is_some_and(|t| self.obj(*v).ty.is_some_and(|vt| self.types.is_a(vt, t))) {
-                        if self.client_conn_of(*o).is_some() {
-                            self.gap("note: sound to a client not sent (no sound packet yet)");
+                        if let Some(i) = self.client_conn_of(*o) {
+                            let command = self.sound_command(*v);
+                            self.send_client(i, command);
                         }
                         return Ok(());
                     }
@@ -2864,5 +2865,69 @@ impl World {
             }
             _ => Value::Null,
         }
+    }
+}
+
+impl World {
+    /// A `/sound` as the client's sound command (`0x006d`, `docs/ui-packets-516.1687.md`): `file` null stops the channel
+    /// (index 0xffff); `repeat` and `wait` are base flags 0x00010000 / 0x01000000; volume 0..100 is the byte `v * 255 / 100`;
+    /// pan, frequency, priority, status or environment set the 19-byte form (pan -100..100 is `128 + pan * 1.27`, environment
+    /// -1 is 0xff); `x`, `y`, `z` or a falloff other than 1 the 26-byte spatial form (the two are exclusive on the wire; the
+    /// spatial one wins). The channel byte holds 0..255 (DM allows 1024: higher channels are clamped, noted).
+    pub(crate) fn sound_command(&mut self, snd: ObjId) -> RuntimeServerCommand {
+        use rustydream_protocol::ui::{SoundCommand, SoundExtension, SoundSpatialExtension};
+        let n = |w: &mut World, name: &[u8], default: f32| match crate::client::var(w, snd, name) {
+            Value::Null => default,
+            v => v.as_num().unwrap_or(default),
+        };
+        let file = crate::client::var(self, snd, b"file");
+        let path = match file {
+            Value::Null => None,
+            ref f => self.path_of(f).map(|p| String::from_utf8_lossy(&p).replace('\\', "/")),
+        };
+        let mut flags = 0;
+        if n(self, b"repeat", 0.0) != 0.0 {
+            flags |= rustydream_protocol::ui::SOUND_FLAG_REPEAT;
+        }
+        if n(self, b"wait", 0.0) != 0.0 {
+            flags |= rustydream_protocol::ui::SOUND_FLAG_WAIT;
+        }
+        let channel = n(self, b"channel", 0.0);
+        if channel > 255.0 {
+            self.gap("note: sound channel above 255 clamped (the wire's channel is one byte)");
+        }
+        let volume = n(self, b"volume", 100.0).clamp(0.0, 100.0);
+        let (pan, frequency, priority, status, environment) =
+            (n(self, b"pan", 0.0), n(self, b"frequency", 0.0), n(self, b"priority", 0.0), n(self, b"status", 0.0), n(self, b"environment", -1.0));
+        let (x, y, z, falloff) = (n(self, b"x", 0.0), n(self, b"y", 0.0), n(self, b"z", 0.0), n(self, b"falloff", 1.0));
+        let spatial = x != 0.0 || y != 0.0 || z != 0.0 || falloff != 1.0;
+        let extended = pan != 0.0 || frequency != 0.0 || priority != 0.0 || status != 0.0 || environment != -1.0;
+        let command = SoundCommand {
+            resource_index: if path.is_none() { u16::MAX } else { 0 },
+            flags,
+            channel: channel.clamp(0.0, 255.0) as u8,
+            volume_wire: (volume * 255.0 / 100.0).round() as u8,
+            trailing: 0,
+            extension: (extended && !spatial).then(|| SoundExtension {
+                marker: 1,
+                pan_wire: (128.0 + pan.clamp(-100.0, 100.0) * 1.27).round().clamp(0.0, 255.0) as u8,
+                reserved: 0,
+                frequency_bits: frequency.to_bits(),
+                priority: priority.clamp(0.0, 255.0) as u8,
+                status: status.clamp(0.0, 255.0) as u8,
+                environment: if environment < 0.0 { 0xff } else { environment.min(254.0) as u8 },
+            }),
+            spatial_extension: spatial.then(|| SoundSpatialExtension {
+                marker: 2,
+                x_bits: x.to_bits(),
+                y_bits: y.to_bits(),
+                z_bits: z.to_bits(),
+                falloff_bits: falloff.to_bits(),
+            }),
+        };
+        if self.net.as_ref().is_some_and(|n| n.trace) {
+            eprintln!("[net] sound {path:?} {command:?}");
+        }
+        RuntimeServerCommand::Sound { file: path, command }
     }
 }

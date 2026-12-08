@@ -86,6 +86,9 @@ pub struct MapNet {
     seq: u64,
     /// Each client's last frame view, by `/client` object.
     views: HashMap<ObjId, ClientView>,
+    /// Each client's screen as last read, and as last sent.
+    screens: HashMap<ObjId, Arc<[MapAtom]>>,
+    sent_screens: HashMap<ObjId, Arc<[MapAtom]>>,
     /// Mobs a client plays (their appearance carries the client flag and the client's verbs).
     client_mobs: HashMap<ObjId, ObjId>,
     pub stats: MapStats,
@@ -125,6 +128,8 @@ impl MapNet {
             snapshot: None,
             seq: 0,
             views: HashMap::new(),
+            screens: HashMap::new(),
+            sent_screens: HashMap::new(),
             client_mobs: HashMap::new(),
             stats: MapStats::default(),
             trace: std::env::var("BWORLD_MAP_TRACE").is_ok_and(|v| v == "1"),
@@ -370,6 +375,33 @@ impl World {
         (view, (mob, eye))
     }
 
+    /// Client `c`'s screen objects (`client.screen`, objs and mobs in list order, each once) as frame rows: position 0xffff,
+    /// the appearance with its `screen_loc`.
+    fn map_screen(&mut self, c: ObjId) -> Arc<[MapAtom]> {
+        let Value::List(l) = crate::client::var(self, c, b"screen") else { return Arc::from(Vec::new()) };
+        let items = self.lists.get(l).map(|x| x.items.clone()).unwrap_or_default();
+        let mut out: Vec<MapAtom> = Vec::new();
+        for item in items {
+            let Value::Obj(o) = item else { continue };
+            if self.obj(o).deleted || !self.is_type(o, self.roots.movable) || out.iter().any(|a| a.key == o.0) {
+                continue;
+            }
+            let mut a = self.atom_appearance(o, RuntimeAppearanceKind::Movable);
+            a.screen_loc = match crate::client::var(self, o, b"screen_loc") {
+                Value::Str(s) => Some(String::from_utf8_lossy(&s).into_owned()),
+                _ => Some(String::new()),
+            };
+            let dir = a.direction.clamp(0, 255) as u8;
+            let Some(m) = self.map.as_mut() else { break };
+            let appearance = m.intern(a);
+            out.push(MapAtom { key: o.0, mob: false, pos: [0xffff; 3], dir, appearance });
+        }
+        if self.net.as_ref().is_some_and(|n| n.trace) && !out.is_empty() {
+            eprintln!("[net] screen of {c:?}: {:?}", out.iter().map(|a| (a.key, a.appearance)).collect::<Vec<_>>());
+        }
+        Arc::from(out)
+    }
+
     /// When marks are waiting for the next publish ([`MAP_PUBLISH_INTERVAL`]): the world thread wakes then.
     pub(crate) fn map_publish_due(&self) -> Option<Instant> {
         let m = self.map.as_ref().filter(|_| self.map_live)?;
@@ -499,16 +531,25 @@ impl World {
                     view
                 }
             };
+            // The screen is read at each tick and at a login (its objects' looks are not marked: they are not on the map).
+            let screen = if new_tick || Some(c) == only || !self.map.as_ref().is_some_and(|m| m.screens.contains_key(&c)) {
+                let s = self.map_screen(c);
+                self.map.as_mut().expect("live").screens.insert(c, s.clone());
+                s
+            } else {
+                self.map.as_ref().expect("live").screens[&c].clone()
+            };
             let m = self.map.as_mut().expect("live");
-            let same = m.views.get(&c) == Some(&view);
+            let same = m.views.get(&c) == Some(&view) && m.sent_screens.get(&c).is_some_and(|s| *s == screen);
+            m.sent_screens.insert(c, screen.clone());
             if Some(c) == only {
                 m.views.insert(c, view);
-                answer = Some(MapFrame { snapshot: snapshot.clone(), view });
+                answer = Some(MapFrame { snapshot: snapshot.clone(), view, screen });
                 continue;
             }
             if changed || !same {
                 m.views.insert(c, view);
-                self.clients.conns[i].outbound.map.publish(MapFrame { snapshot: snapshot.clone(), view });
+                self.clients.conns[i].outbound.map.publish(MapFrame { snapshot: snapshot.clone(), view, screen });
                 fed += 1;
             }
         }

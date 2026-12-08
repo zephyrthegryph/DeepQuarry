@@ -1409,6 +1409,15 @@ earlier table's "8 MouseDrag, 9 MouseEntered" was wrong; drag, drop and wheel st
 `Host::take_park`/`park_answer`, `Fiber::waiting`); the answer is the button, the text, the number or null. `input() in list`
 and reference answers are not done (null, noted). `net-threads.md` section 6; proof: `net_login` `prompts_park_until_the_reply`.
 
+Step 5: sounds. `client << sound(...)` becomes the `0x006d` command (base, pan/frequency form, spatial form; the file named by
+its registration for the client, registered late when needed). The play and the stop match DreamDaemon's captured bytes.
+`net-threads.md` section 7; proof: `net_login` `sounds_reach_the_client`.
+
+Step 6: screen objects. `client.screen` is a list from login; its objects reach the client as DreamDaemon sends them
+(`0x0026` with `screen_loc`, `0x0076` add by slot and generation, `0x0008` at 0xffff; removal both ways). The screen appearance
+equals scene 2's byte for byte. Client images and overlays are not built. `net-threads.md` section 8; proof: `net_login`
+`screen_objects_reach_the_client`, `scene2_map_matches_dreamdaemon`.
+
 ## 2026-12-07 Generated native bodies (AOT) (feat/runtime-aot-1, design `_briefs/runtime_aot_design.md`)
 
 How it works, the flags and the tools: `runtime/docs/aot.md`. Crates `aot-gen` (the generator, the may-sleep analysis) and

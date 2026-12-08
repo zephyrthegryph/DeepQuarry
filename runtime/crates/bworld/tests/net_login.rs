@@ -639,6 +639,23 @@ fn map_line(kind: u16, payload: &[u8], names: &mut BTreeMap<u32, usize>) -> Opti
     let ctx = MapInternalValueCodecContext { reference_width: LifecycleReferenceWidth::ExtendedU32, maximum_depth: 32, maximum_list_count: 65535 };
     let r = |p: u32, c: Option<u16>| format!("{p}/{}", c.unwrap_or(0));
     match kind {
+        // Screen records: control word, obj table slot, generation, appearance (removal: slot and trailer).
+        0x0076 => {
+            let mut l = String::from("0076");
+            for u in decode_screen_updates(payload).ok()? {
+                match u.operation {
+                    2 if u.data.len() == 12 => {
+                        let slot = u32::from_le_bytes(u.data[2..6].try_into().unwrap());
+                        let generation = u16::from_le_bytes([u.data[6], u.data[7]]);
+                        let app = u32::from_le_bytes(u.data[8..12].try_into().unwrap());
+                        l += &format!(" add ctl={:02x}{:02x} {slot}/{generation} app {}", u.data[0], u.data[1], name(app));
+                    }
+                    1 if u.data.len() == 7 => l += &format!(" rm {} trailer {:02x?}", u32::from_le_bytes(u.data[..4].try_into().unwrap()), &u.data[4..]),
+                    op => l += &format!(" op{op} {:02x?}", u.data),
+                }
+            }
+            Some(l)
+        }
         0x0008 => {
             let p = decode_lifecycle_mixed_packet(payload, LifecycleMixedCodecContext::PINNED_516_1687).ok()?;
             let mut l = format!("0008 flags={:#04x} w2={:?} w4={:?}", p.header.raw_flags, p.header.optional_word_02, p.header.optional_word_04);
@@ -704,6 +721,8 @@ fn scene2_map_matches_dreamdaemon() {
     let (_, _, equal_prefix) = scene_compare("net_scene2_probe.dmb", "scene2.headless.txt");
     // Login (3), A, B, A deleted (slot reused by C), C, the two turf changes: 9 packets.
     assert!(equal_prefix >= 9, "the map stream differs from DreamDaemon's before the overlay step ({equal_prefix} equal)");
+    // Past the overlay step (not built) the screen step has DreamDaemon's shape; `scene_compare` checks the screen
+    // appearance byte for byte.
 }
 
 /// Run scene probe `dmb` under bworld with a replayed login and compare its map stream with DreamDaemon's `capture`
@@ -744,7 +763,17 @@ fn scene_compare(dmb: &str, capture_name: &str) -> (usize, usize, usize) {
     let mut all = received;
     all.extend_from_slice(&after);
     let mut names = BTreeMap::new();
-    let ours: Vec<String> = server_frames(&all, key).iter().filter_map(|(k, p)| map_line(*k, p, &mut names)).collect();
+    let our_frames = server_frames(&all, key);
+    let ours: Vec<String> = our_frames.iter().filter_map(|(k, p)| map_line(*k, p, &mut names)).collect();
+    // A screen object's appearance (`screen_loc` at core offset 33, flag 0x200): equal to DreamDaemon's past the id.
+    for l in theirs_text.lines().filter(|l| l.starts_with("type=0x0026")) {
+        let p = hex::decode(l.split("hex=").nth(1).unwrap_or("").trim()).unwrap();
+        if p[4..].starts_with(b"screen thing\0") {
+            let mine = our_frames.iter().find(|(k, q)| *k == 0x0026 && q[4..].starts_with(b"screen thing\0"));
+            assert_eq!(mine.map(|(_, q)| hex::encode(&q[4..])), Some(hex::encode(&p[4..])), "screen appearance");
+            println!("  screen appearance equal");
+        }
+    }
     let strict = |v: &[String]| v.iter().filter(|l| !l.starts_with("006a") || l.starts_with("006a initial")).cloned().collect::<Vec<_>>();
     let (t, o) = (strict(&theirs), strict(&ours));
     // Walk both in step. Allowed: an eye-move `0x0008` with no records that DreamDaemon did not send (it sent five of the six
@@ -984,4 +1013,86 @@ fn prompts_park_until_the_reply() {
     assert_eq!(asked, ["alert [\"Yes\", \"No\"]", "prompt Text title 0x4", "prompt Number title 0x8", "prompt Null title 0x84"]);
     // `input() in list` is not sent (the choice-list source is not mapped): null at once.
     assert_eq!(log, ["ALERT|No", "TEXT|Ada", "NUM|11", "NULL|1", "CHOICE|"]);
+}
+
+/// `client << sound(...)` reaches the client as sound commands (`0x006d`, `docs/net-threads.md` "Sounds"): the one-sample WAV
+/// on channel 7 repeating at volume 42 has DreamDaemon's bytes after the resource index (`01 00 00 00 07 6b 00` with flags
+/// 0x00010000), the stop is DreamDaemon's exact `ff ff 00 00 00 00 07 ff 00`, a pan of -50 is the 19-byte form with pan byte
+/// 0x41, and a position the 26-byte form with the floats 1, -2, 3 and falloff 1.
+#[test]
+fn sounds_reach_the_client() {
+    let cap = capture("official-516.1687-login.json");
+    let key = session_key(&cap);
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/byond-516");
+    let mut runner = boot_fixture("sound_route_probe.dmb");
+    runner.world.clients.key_policy = Some("BigBadE".into());
+    let mut phase_two = runner.world.phase_two_fields();
+    phase_two.authentication_disabled = true;
+    let rsc = fixtures.join("sound_route_probe.rsc");
+    let net = Net::open_with(0, Some(&rsc), RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two), ..Default::default() }).unwrap();
+    let port = net.port;
+    runner.world.net = Some(net);
+    let cap2 = cap.clone();
+    let client = std::thread::spawn(move || replay_then(port, &cap2, &[Vec::new()]));
+    runner.serve(Instant::now() + Duration::from_secs(60), |_| client.is_finished());
+    let (_, login, after) = client.join().unwrap();
+    let mut all = login;
+    all.extend_from_slice(&after);
+    let sounds: Vec<Vec<u8>> = take_frames(&mut all, key).into_iter().filter(|(k, _)| *k == 0x006d).map(|(_, p)| p).collect();
+    for s in &sounds {
+        eprintln!("sound {}", s.iter().map(|b| format!("{b:02x}")).collect::<String>());
+    }
+    assert_eq!(sounds.len(), 4, "four sound commands");
+    assert_ne!(&sounds[0][..2], &[0xff, 0xff], "a play names a resource");
+    assert_eq!(&sounds[0][2..], &[0x00, 0x00, 0x01, 0x00, 0x07, 0x6b, 0x00]);
+    assert_eq!(sounds[1], [0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x07, 0xff, 0x00]);
+    assert_eq!(sounds[2].len(), 19);
+    assert_eq!(&sounds[2][6..12], &[0x03, 0xff, 0x00, 0x01, 0x41, 0x00]);
+    assert_eq!(sounds[2][18], 0xff, "environment default");
+    assert_eq!(sounds[3].len(), 26);
+    assert_eq!(sounds[3][9], 2);
+    let f = |i: usize| f32::from_le_bytes(sounds[3][i..i + 4].try_into().unwrap());
+    assert_eq!((f(10), f(14), f(18), f(22)), (1.0, -2.0, 3.0, 1.0));
+}
+
+/// `client.screen` reaches the client (`docs/net-threads.md` "Screen objects"): two objects are described with their
+/// `screen_loc`, added in one `0x0076` before the `0x0008` that creates them at 0xffff, and the one taken off the screen is
+/// removed in `0x0076` (slot and DreamDaemon's trailer `00 01 00`) and in `0x0008`.
+#[test]
+fn screen_objects_reach_the_client() {
+    let cap = capture("official-516.1687-login.json");
+    let key = session_key(&cap);
+    let mut runner = boot_fixture("screen_route_probe.dmb");
+    runner.world.clients.key_policy = Some("BigBadE".into());
+    let mut phase_two = runner.world.phase_two_fields();
+    phase_two.authentication_disabled = true;
+    let net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two), ..Default::default() }).unwrap();
+    let port = net.port;
+    runner.world.net = Some(net);
+    let cap2 = cap.clone();
+    let client = std::thread::spawn(move || replay_then(port, &cap2, &[Vec::new()]));
+    runner.serve(Instant::now() + Duration::from_secs(60), |_| client.is_finished());
+    let (_, login, after) = client.join().unwrap();
+    let mut all = login;
+    all.extend_from_slice(&after);
+    let frames = server_frames(&all, key);
+    let mut names = BTreeMap::new();
+    let lines: Vec<String> = frames.iter().filter_map(|(k, p)| map_line(*k, p, &mut names)).filter(|l| l.contains("65535") || l.starts_with("0076") || l.contains(" del ")).collect();
+    for l in &lines {
+        eprintln!("{l}");
+    }
+    let locs: Vec<String> = frames
+        .iter()
+        .filter(|(k, p)| *k == 0x0026 && p[4..].starts_with(b"hud\0"))
+        .map(|(_, p)| {
+            let d = rustydream_protocol::world::decode_appearance_description(p).unwrap();
+            rustydream_protocol::world::decode_icon_screen_loc(d.core_data).unwrap_or("?").to_string()
+        })
+        .collect();
+    assert_eq!(locs, ["CENTER", "1:5,2:-4"]);
+    assert_eq!(lines.len(), 4, "{lines:?}");
+    assert!(lines[0].starts_with("0076 add ctl=0002 ") && lines[0].matches(" add ").count() == 2, "{}", lines[0]);
+    assert!(lines[1].starts_with("0008") && lines[1].matches("Absolute { x: 65535, y: 65535, scalar: Some(65535) }").count() == 2, "{}", lines[1]);
+    assert!(lines[2].starts_with("0076 rm ") && lines[2].ends_with("trailer [00, 01, 00]"), "{}", lines[2]);
+    assert!(lines[3].starts_with("0008") && lines[3].contains(" del "), "{}", lines[3]);
 }
