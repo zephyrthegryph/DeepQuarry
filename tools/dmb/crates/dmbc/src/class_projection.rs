@@ -242,9 +242,14 @@ impl ProjectionOutput {
             }
         }
         // A procedure's declaration mode is part of its row's frame (`frame_contribution`), which the delta writes only
-        // for the rows the link marks dirty: any difference composes in full (named, with whether its owner is in the
-        // set).
+        // for the rows the link marks dirty and for procedures added (`composition::delta`, which admits an added one only
+        // when its class is of the set): a declaration added there is written; any other difference composes in full
+        // (named, with whether its owner is in the set).
         if !same(&self.procedure_declarations, &current.procedure_declarations) {
+            let added_in_set = |key: &Key| {
+                !self.procedure_declarations.contains_key(key)
+                    && matches!(key, Key::Proc { owner, .. } | Key::Verb { owner, .. } if set.contains(owner))
+            };
             let differs = self
                 .procedure_declarations
                 .iter()
@@ -253,20 +258,22 @@ impl ProjectionOutput {
                     current
                         .procedure_declarations
                         .iter()
-                        .find(|(key, mode)| self.procedure_declarations.get(*key) != Some(*mode))
+                        .find(|(key, mode)| self.procedure_declarations.get(*key) != Some(*mode) && !added_in_set(key))
                 })
                 .map(|(key, _)| *key);
-            let owner = match differs {
-                Some(Key::Proc { owner, .. } | Key::Verb { owner, .. }) => Some(owner),
-                _ => None,
-            };
-            return Err(format!(
-                "procedure declarations: {} against {} keys, first difference {} (its owner in the set: {})",
-                self.procedure_declarations.len(),
-                current.procedure_declarations.len(),
-                key_named(differs),
-                owner.is_some_and(|owner| set.contains(&owner))
-            ));
+            if let Some(differs) = differs {
+                let owner = match differs {
+                    Key::Proc { owner, .. } | Key::Verb { owner, .. } => Some(owner),
+                    _ => None,
+                };
+                return Err(format!(
+                    "procedure declarations: {} against {} keys, first difference {} (its owner in the set: {})",
+                    self.procedure_declarations.len(),
+                    current.procedure_declarations.len(),
+                    key_named(Some(differs)),
+                    owner.is_some_and(|owner| set.contains(&owner))
+                ));
+            }
         }
         // Membership is written as one procedure list per owner (`methods::procedure_membership`): outside the set each
         // owner's list must be the same, in order (the encounter order across owners is not written).

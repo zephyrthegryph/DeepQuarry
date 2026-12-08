@@ -1571,14 +1571,18 @@ impl RowCensus {
 /// Native wide ProcIDs keep the nullable NONE slot as an exact blank record.
 fn reserve_procedure_sentinel(dmb: &mut Dmb) {
     if dm_link::is_reserved_table_index(dm_link::Table::Procedure, dmb.procs.len() as u32) {
-        dmb.procs.push(Proc {
-            strings: [byond_dmb::ids::NONE; 4],
-            source_parameter: 255,
-            source_kind: 0,
-            flags: 4,
-            extended_flags: None,
-            code_locals_args: [byond_dmb::ids::NONE; 3],
-        });
+        dmb.procs.push(procedure_sentinel());
+    }
+}
+/// The record of a reserved procedure-table row.
+fn procedure_sentinel() -> Proc {
+    Proc {
+        strings: [byond_dmb::ids::NONE; 4],
+        source_parameter: 255,
+        source_kind: 0,
+        flags: 4,
+        extended_flags: None,
+        code_locals_args: [byond_dmb::ids::NONE; 3],
     }
 }
 mod helper_metadata;

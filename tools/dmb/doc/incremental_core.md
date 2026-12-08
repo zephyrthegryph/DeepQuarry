@@ -3475,6 +3475,60 @@ static, read by lowering only), so the generation correctly stands; the result s
 test now states that (both stand, the rows proved before stay admitted) and keeps the changed default as the edit that
 moves the generation. 3 of 3 runs pass.
 
+### Procedures added by delta (dmeadd; landed)
+
+A procedure added to a class of the set composes from the delta. Read against the code: the link appends an added
+`Proc`/`Verb` key at the procedure table's end and its three lists at the list table's end (no key moves), so the pieces
+that already exist carry it:
+
+- admission (`composition/delta.rs`): the added units are the batch units whose keys the delta added; each one's class
+  must be of the set (its procedure list is written again), its key and its lists join the keys that may come, and the
+  roster check compares the retained roster with the current one less the added units. The retained slots keep their
+  table indexes with their artifacts mapped to the current roster; each added unit gets a slot past them and is a
+  dirty row, written by `rewrite` like any dirty unit (`emit_at`, certificate, metadata).
+- `resize_tails` grows the procedure table (rows to be written hold the sentinel record, reserved rows keep it;
+  `Undo::Procs`); the state's slots and roster are replaced and undone with the rest (`Undo::Procedures`).
+- the projection (`class_projection.rs`): a declaration absent before whose owner is in the set no longer refuses (the
+  added row writes its frame); a changed or removed declaration still does.
+- grown list rows are checked after both writers (an added procedure's lists are its own, not the set's).
+- the non-text stage's skin sources no longer carry the include occurrence: `skin::attach` reads the sources' count and
+  the selected source's text, and an include added before the skin (every dmeadd) moved that number and nothing written.
+
+Verified (`warm midtype dmeadd`, the session warmed at midtype, then dmeadd one step from it; the full order did not fit
+the 30-minute shell on the loaded machine): test dme `native compose: delta (1 procedure rows, ..., procedures: 0 cut,
+1 added, ...)`, compose verify 0 mismatches, image equal; production dme the same (144,540 procedure rows). dmb-equiv
+without `--ignore-order` against a cold compile: only appended-key orders, the class of decision 6: `order.proc_table`
+(the added `pe` at the table's end, a cold compile numbers it in source order; the full composition of the same request
+shows it too) and `order.var_name_strings`. Still full: an added procedure with argument-source helpers (the helper
+roster must be equal) and a set class with an initializer; an added verb takes the same path but no shape exercises it.
+
+### Where lane 20 stopped
+
+Landed: the encode as a stage with per-part timers (`ab71dd73c2c`), cheap instruction walks and the item 5 test
+(`385031fff31`), procedures added by delta (`09a8a206906`). Medians of 3 against master were not taken: four lanes'
+test worlds held the machine (a reparent request took 177 s wall, a daemon start passed its 20 s deadline, and the
+daemon evicted sessions at its memory reserve), so the numbers above are single sessions; the verify proofs hold
+regardless.
+
+Decline reasons on master now (full shape order, test dme): rmproc `procedure chains ... outside the set` (a removed
+procedure's chain), dmeadd with the skin fix and this lane's piece: delta; rmtype `keys changed (0 added, 8 removed,
+8 moved; first other: String)`; dmerm and revert `procedure declarations` (a removed declaration).
+
+- **Removals (rmtype, dmerm, revert, rmproc)** all come down to the link's swap-remove: the highest row of each table
+  moves into a removed key's hole (rmtype: strings, a type, variables, lists; rmproc: a procedure), and a moved key's
+  users outside the rewritten rows hold its old index. Decided design, not built: (1) no move of a slotted key: a
+  removed class leaves its slot empty and `ClassOrder` gains holes (a position per live slot, the write compacts), so
+  class ids in rows never change for a removal; (2) for every other table the moved key's users are found by a scan
+  only on a request that moves one: procedure rows whose linked image words changed (compared by pointer per slot) join
+  the dirty rows, and class records, variable records and class value lists are scanned for the old index (typed
+  fields: a string id in a record, a tag-6 value). The walk is now cheap enough for that (all code rows in 0.14 s).
+  Stable slots for strings, variables and lists instead (no hole-filling at all) were rejected on cost: after the first
+  removal of a session every row that holds a string id would be written translated on every encode (a site walk of
+  all code rows plus every variable and list row, and no byte reuse for those rows until a cold compile), where the
+  scan costs only the requests that remove something.
+- **The CPU gap on body edits** was not worked. Seen on the way: the `init` stage costs 10-12 CPU-s on every request
+  that leaves the patch path (newtype 12.1 of 33.8 CPU-s, rmtype 10.1 of 39.5), the largest stage of those requests.
+
 ## 21. Where lane 19 stopped (lane `tools/dmb-incremental-core-19`, 2026-12-07)
 
 ### Landed

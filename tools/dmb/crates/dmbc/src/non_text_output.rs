@@ -381,13 +381,15 @@ impl crate::composition::NonTextOutputStage for PreparedOutputStage {
         self.resources.roster.iter().map(|row| (row.content, row.alias)).collect()
     }
     /// What `apply_output` reads: the map projection and descriptors, the resource rows, inventory, aliases and archive,
-    /// and the skin selection with its captured sources (the source receipt only validates, it writes nothing).
+    /// and the skin selection with its captured sources (the source receipt only validates, it writes nothing). A skin
+    /// source's include occurrence is not read (`skin::attach` reads the sources' count and the selected one's text): an
+    /// include added before it moves that number and nothing written.
     fn output_identity(&self) -> Option<Box<dyn crate::composition::OutputIdentity>> {
         let skin_sources: Vec<_> = self
             .skin
             .sources
             .iter()
-            .map(|skin| (std::sync::Arc::clone(&skin.path), skin.include_occurrence, skin.source_identity, std::sync::Arc::clone(&skin.source)))
+            .map(|skin| (std::sync::Arc::clone(&skin.path), skin.source_identity, std::sync::Arc::clone(&skin.source)))
             .collect();
         use crate::composition::output_identity;
         Some(Box::new(crate::composition::PartsIdentity(vec![

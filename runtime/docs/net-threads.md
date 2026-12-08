@@ -448,5 +448,14 @@ DreamDaemon capture downloaded the bundles first (a `0x003c` selection, two `loa
 windows reported `ready`. Still different: the client sends bworld two `0x000c` messages (`01000000`, `00000000 05000000`)
 it does not send DreamDaemon.
 
+Lobby join, first attempt (2026-12-08, `CLIENT_ARGS="--auto-browser-callbacks --tgui-act ready" game_login_attempt.sh`, the
+synthetic client, bworld): the lobby's `ready` act reached `ui_act_ready` (`[net] c1 Topic "...type=act/ready..."`), the
+round started ("Starting game...", the station welcome, the welcome sound), and 35 s later the world logged `Mob with client
+has been deleted` (code/content/mob/mob.dm:22) with no map sent: the readied player's new mob never became the client's mob.
+Not followed yet; two leads: the synthetic client answers no `winget` (each parks as a prompt, 28 of them, so a spawn path
+that asks the client waits forever), and bworld's client-mob transfer at spawn (`key`/`ckey` or `client.mob` assignment)
+is unproven. The synthetic client used to stop at phase two on the game ("declared 3819 initialization resources but
+advertised 4075"): DreamDaemon declares 3819 and advertises 4102 for the game too, so it is now a note.
+
 Leftover processes: Dream Seeker children 38008, 6048, 35140 (before the job was used), 259732 and 148552 (outside the job);
 each refuses termination ("Access is denied", no command line, tiny memory) and is reported, not fought.
