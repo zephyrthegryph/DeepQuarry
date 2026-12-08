@@ -1,6 +1,7 @@
 //! The test-only store check of the type inference (`runtime/docs/type_inference.md` section 9). With the `infer-check`
 //! feature and `BVM_INFER_CHECK=<image>` set, `Runner::new` installs type-infer's checker, and [`finish`] writes the
-//! violations to `BVM_INFER_CHECK_OUT` (default `infer-check.tsv`). Without the feature both are no-ops: a normal or
+//! violations to `BVM_INFER_CHECK_OUT` (default `infer-check.tsv`). With `BVM_INFER_CHECK_TABLE=<table>` the checker checks
+//! that table (`type-infer --table`, what the generator reads) instead of solving the image in process. Without the feature both are no-ops: a normal or
 //! production build checks nothing.
 
 /// Install the checker when the feature is on and `BVM_INFER_CHECK` names the image.

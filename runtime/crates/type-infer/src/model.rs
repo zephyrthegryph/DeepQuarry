@@ -24,9 +24,36 @@ pub enum Loc {
     Dot(u32),
     Arg(u32, u32),
     Local(u32, u32),
-    /// A wide call's shared slot (`Model::wide_group`): group, slot (0 return, 1 `src`, 2.. arguments).
+    /// A wide call's shared slot (`Model::wide_group`): group, slot (0 return, 1 `src`, 2.. arguments, the last one the
+    /// arguments past every member's parameters).
     Sink(u32, u32),
+    /// A list cell's items (section 2a).
+    Items(u32),
+    /// A list cell's associated values (`L[k]` for a key `k`, an alist's values).
+    Values(u32),
+    /// The arguments a proc is passed past its declared parameters (what `args` holds there).
+    Extra(u32),
+    /// The join of a set of fields a by-name read can reach (`Model::agg`).
+    Agg(u32),
 }
+
+/// Why a followed list stopped being followed (its elements became unknown; section 2a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ListEsc {
+    /// Stored into a list the analysis does not follow (an element of a host result, a decoded list, an escaped list).
+    IntoUntrackedList,
+    /// Passed to a native (`call_ext`).
+    NativeCall,
+    /// Passed to a call whose target is not followed (a dynamic call with no known target).
+    UnfollowedCall,
+    /// The elements of a list that escaped (a list inside one).
+    Contained,
+    /// Stored by name into more than `BYNAME_FOLLOW` fields at once (a by-name site no bound narrows): followed no further.
+    ByNameStore,
+}
+
+/// A by-name store reaching more fields than this escapes the lists it stores instead of following them into each field.
+pub const BYNAME_FOLLOW: usize = 256;
 
 /// Calls with more targets than this go through a shared group (`Model::wide_group`) instead of entering each target.
 pub const WIDE_CALL: usize = 64;
@@ -106,10 +133,15 @@ pub enum EscKind {
 /// prove: every write by a computed variable name reaches only the variables whose name the program spells as a literal
 /// (a declared name, `nameof(v)`), and every call by a computed proc value, path or name only the procs the program
 /// names (`PROC_REF`, a literal path or name). The values those sites write still reach those variables.
+///
+/// `Removed` is what removing the by-name writes would prove: every engine site becomes direct writes and reads of the
+/// fields its entry kind names (the entry's literal type, when it gives one, is the class of an object it writes), and
+/// the other sites are bounded or dropped as `removed.rs` lists (section 6a). Dynamic calls are bounded as in `Limited`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Today,
     Limited,
+    Removed,
 }
 
 pub struct Model<'a> {
@@ -129,6 +161,8 @@ pub struct Model<'a> {
     root_index: HashMap<(Cat, u32, u32), u32>,
     pub field_loc: Vec<u32>,
     pub global_loc: Vec<u32>,
+    /// What the by-name stores wrote into each set of fields so far (`interp::index_write`).
+    pub byname_written: HashMap<(usize, usize, bool), AVal>,
     pub builtin_loc: HashMap<u32, u32>,
     pub usr_loc: u32,
     /// Per proc: the index of its return location; `src`, `.`, the arguments and the locals follow it.
@@ -166,6 +200,29 @@ pub struct Model<'a> {
     /// Per proc: the wide groups it is a member of.
     pub groups_of: Vec<Vec<u32>>,
     pub unhandled: HashMap<String, u64>,
+    /// Per list cell: its items and values locations (`u32::MAX` until the cell is first used).
+    pub cell_items: Vec<u32>,
+    pub cell_vals: Vec<u32>,
+    /// Allocation sites: (proc, pc, tag) to cell.
+    pub cell_sites: HashMap<(u32, u32, u32), u32>,
+    /// Per proc: the cell of its `args` list; per representative cell with `CELL_ARGS`: the procs whose `args` it is.
+    pub args_cell: HashMap<u32, u32>,
+    pub args_of: HashMap<u32, Vec<u32>>,
+    /// Per proc: the location of the arguments past its parameters.
+    pub extra_loc: Vec<u32>,
+    /// Host list variables (`contents`, ...): their pinned cell's set, by builtin name.
+    pub pinned_sets: HashMap<u32, u32>,
+    /// Cells that stopped being followed, by reason and site (proc, pc), counting cells.
+    pub list_escapes: HashMap<(ListEsc, u32, u32), u32>,
+    /// Aggregates for by-name reads: the field set's key, its location; per member location, the aggregates it feeds.
+    pub aggs: HashMap<Vec<u32>, u32>,
+    pub agg_members: HashMap<u32, Vec<u32>>,
+    /// `Mode::Removed`: the entries and the site classes (`removed.rs`).
+    pub removed: Option<crate::removed::Removed>,
+    /// The entry type an entry-named field takes in `Mode::Removed` (refines the class of an object written by name).
+    pub entry_type: HashMap<u32, u32>,
+    /// The interpreter position a union or escape is attributed to.
+    pub at: (u32, u32),
     pub stack_mismatch: u64,
     pub analyses: u64,
     pub elapsed: f64,
@@ -223,7 +280,13 @@ pub fn const_kind(c: &Const) -> AVal {
 
 impl<'a> Model<'a> {
     pub fn new(image: &'a ProgramImage, mode: Mode) -> Model<'a> {
+        Model::new_with(image, mode, true)
+    }
+
+    /// `lists`: follow list elements (section 2a); off, every list is the untracked `{TOP}` (the earlier analysis).
+    pub fn new_with(image: &'a ProgramImage, mode: Mode, lists: bool) -> Model<'a> {
         let hier = Hier::new(image);
+        hier.cells.borrow_mut().on = lists;
         let fields = Fields::new(image, &hier);
         let procs = Procs::new(image);
         let name_texts: HashMap<Vec<u8>, u32> = image.strings.iter().enumerate().map(|(i, s)| (s.clone(), i as u32)).collect();
@@ -242,6 +305,7 @@ impl<'a> Model<'a> {
             root_index: HashMap::new(),
             field_loc: Vec::new(),
             global_loc: Vec::new(),
+            byname_written: HashMap::new(),
             builtin_loc: HashMap::new(),
             usr_loc: 0,
             proc_base: Vec::new(),
@@ -271,6 +335,19 @@ impl<'a> Model<'a> {
             group_by_set: HashMap::new(),
             groups_of: vec![Vec::new(); image.procs.len()],
             unhandled: HashMap::new(),
+            cell_items: Vec::new(),
+            cell_vals: Vec::new(),
+            cell_sites: HashMap::new(),
+            args_cell: HashMap::new(),
+            args_of: HashMap::new(),
+            extra_loc: Vec::new(),
+            pinned_sets: HashMap::new(),
+            list_escapes: HashMap::new(),
+            aggs: HashMap::new(),
+            agg_members: HashMap::new(),
+            removed: None,
+            entry_type: HashMap::new(),
+            at: (u32::MAX, 0),
             stack_mismatch: 0,
             analyses: 0,
             elapsed: 0.0,
@@ -319,6 +396,13 @@ impl<'a> Model<'a> {
         }
         m.literal_texts = lits.into_iter().map(|t| t.to_vec()).collect();
         m.build_locs();
+        if mode == Mode::Removed {
+            let r = crate::removed::Removed::build(&m);
+            for (&l, &t) in &r.entry_type {
+                m.entry_type.insert(l, t);
+            }
+            m.removed = Some(r);
+        }
         m
     }
 
@@ -407,7 +491,18 @@ impl<'a> Model<'a> {
                 continue;
             }
             let r = self.root(Cat::BuiltinVar, n, 0);
-            let l = self.add_loc(Loc::Builtin(n), self.opaque());
+            let mut v = self.opaque();
+            // A host list variable: its own pinned cell (what the host keeps there), not any list.
+            if let Some(seed) = self.pinned_seed(image.string(rustydream_image::StrId(n))) {
+                let c = self.new_cell(CELL_PINNED);
+                let (il, _) = self.cell_locs(c);
+                self.vals[il as usize] = seed;
+                self.why[il as usize] = r;
+                let set = self.hier.cells.borrow_mut().single(c);
+                self.pinned_sets.insert(n, set);
+                v.lst = set;
+            }
+            let l = self.add_loc(Loc::Builtin(n), v);
             self.why[l as usize] = r;
             self.builtin_loc.insert(n, l);
         }
@@ -477,6 +572,13 @@ impl<'a> Model<'a> {
             for (a, l) in d.locals.iter().enumerate() {
                 self.add_loc(Loc::Local(i as u32, a as u32), const_kind(&l.default));
             }
+            // A host-called proc can be passed more arguments than it declares.
+            let extra = if root { self.opaque() } else { AVal::BOT };
+            let el = self.add_loc(Loc::Extra(i as u32), extra);
+            if root {
+                self.why[el as usize] = self.root(Cat::HostParam, i as u32, 0);
+            }
+            self.extra_loc.push(el);
         }
     }
 
@@ -577,9 +679,25 @@ impl<'a> Model<'a> {
         if v.is_bot() {
             return false;
         }
+        let mut v = v;
+        if let Loc::Builtin(n) = self.locs[l as usize] {
+            // A host variable copies a list it is assigned (`overlays = L`, `contents = L`): it keeps no reference to it.
+            if v.has(LIST) {
+                v.lst = self.pinned_sets.get(&n).copied().unwrap_or(TOP_SET);
+            }
+        }
         let old = self.vals[l as usize];
         let new = self.hier.join(old, v);
         if new == old {
+            return false;
+        }
+        if new.lst != old.lst && (AVal { lst: old.lst, ..new }) == old && {
+            let mut c = self.hier.cells.borrow_mut();
+            c.members(new.lst) == c.members(old.lst)
+        } {
+            // Only the id of the list cell set changed (its cells were unified since): the same set, nothing grew. The
+            // readers of the absorbed cells' elements were requeued by `flush_cells`.
+            self.vals[l as usize] = new;
             return false;
         }
         self.vals[l as usize] = new;
@@ -609,7 +727,8 @@ impl<'a> Model<'a> {
             Loc::Sink(g, slot) if slot >= 1 => {
                 let members = self.groups[g as usize].members.clone();
                 for &t in members.iter() {
-                    let target = if slot == 1 { Some(self.src_loc(t)) } else { self.arg_loc(t, slot - 2) };
+                    // An argument past a member's parameters is one of its extra arguments.
+                    let target = if slot == 1 { Some(self.src_loc(t)) } else { self.arg_loc(t, slot - 2).or(Some(self.extra_loc[t as usize])) };
                     let Some(target) = target else { continue };
                     let mut v = new;
                     if slot == 1 && v.has(OBJ) {
@@ -620,9 +739,263 @@ impl<'a> Model<'a> {
                     self.write(target, v, l, spread, queue);
                 }
             }
+            Loc::Items(c) => {
+                let rep = self.hier.cells.borrow_mut().find(c);
+                let flags = self.hier.cells.borrow_mut().flags_of(rep);
+                if flags & CELL_ARGS != 0 {
+                    // A store into a proc's `args` list writes its arguments.
+                    for q in self.args_of.get(&rep).cloned().unwrap_or_default() {
+                        for a in 0..self.image.procs[q as usize].params.len() as u32 {
+                            let al = self.arg_loc(q, a).unwrap();
+                            self.write(al, new, l, false, queue);
+                        }
+                        let el = self.extra_loc[q as usize];
+                        self.write(el, new, l, false, queue);
+                    }
+                }
+                if flags & CELL_PINNED != 0 {
+                    // The host converts or copies what is stored into its lists.
+                    self.escape_value(v, ListEsc::IntoUntrackedList, queue);
+                }
+            }
+            Loc::Arg(p, _) | Loc::Extra(p) => {
+                if let Some(&c) = self.args_cell.get(&p) {
+                    let rep = self.hier.cells.borrow_mut().find(c);
+                    if rep != TOP_CELL {
+                        let (il, _) = self.cell_locs(rep);
+                        self.write(il, new, l, false, queue);
+                    }
+                }
+            }
             _ => {}
         }
+        if let Some(aggs) = self.agg_members.get(&l).cloned() {
+            for a in aggs {
+                self.write(a, new, l, spread, queue);
+            }
+        }
         true
+    }
+
+    // ---- list cells (section 2a)
+
+    /// The elements the host keeps in a host list variable, by name (`None`: not a host list).
+    pub fn pinned_seed(&self, name: &[u8]) -> Option<AVal> {
+        let atom = self.cls_of("/atom");
+        Some(match name {
+            b"contents" | b"vis_contents" | b"locs" | b"vis_locs" => AVal::obj(atom),
+            b"verbs" => AVal::proc(ANY),
+            b"screen" | b"images" => AVal::obj(ANY),
+            b"overlays" | b"underlays" | b"filters" => AVal { bits: OPAQUE & !LIST, ..AVal::BOT }.with(OBJ).norm(),
+            _ => return None,
+        })
+    }
+
+    pub fn new_cell(&mut self, flags: u8) -> u32 {
+        let c = self.hier.cells.borrow_mut().new_cell(flags);
+        self.cell_locs(c);
+        c
+    }
+
+    /// The items and values locations of cell `c` (made on first use).
+    pub fn cell_locs(&mut self, c: u32) -> (u32, u32) {
+        let i = c as usize;
+        if self.cell_items.len() <= i {
+            self.cell_items.resize(i + 1, u32::MAX);
+            self.cell_vals.resize(i + 1, u32::MAX);
+        }
+        if self.cell_items[i] == u32::MAX {
+            self.cell_items[i] = self.add_loc(Loc::Items(c), AVal::BOT);
+            self.cell_vals[i] = self.add_loc(Loc::Values(c), AVal::BOT);
+        }
+        (self.cell_items[i], self.cell_vals[i])
+    }
+
+    /// The set of the cell allocated at (proc, pc, tag) (made on first use with `flags`); `{TOP}` when lists are not followed.
+    pub fn alloc_set(&mut self, p: u32, pc: u32, tag: u32, flags: u8) -> u32 {
+        if !self.hier.cells.borrow().on {
+            return TOP_SET;
+        }
+        let c = match self.cell_sites.get(&(p, pc, tag)) {
+            Some(&c) => c,
+            None => {
+                let c = self.new_cell(flags);
+                self.cell_sites.insert((p, pc, tag), c);
+                c
+            }
+        };
+        self.hier.cells.borrow_mut().single(c)
+    }
+
+    /// The set of proc `p`'s `args` list: its items are the arguments and the extra arguments.
+    pub fn args_set(&mut self, p: u32, queue: &mut VecDeque<u32>) -> u32 {
+        if !self.hier.cells.borrow().on {
+            return TOP_SET;
+        }
+        if let Some(&c) = self.args_cell.get(&p) {
+            return self.hier.cells.borrow_mut().single(c);
+        }
+        let c = self.new_cell(CELL_ARGS);
+        self.args_cell.insert(p, c);
+        self.args_of.entry(c).or_default().push(p);
+        let (il, _) = self.cell_locs(c);
+        let mut v = AVal::BOT;
+        for a in 0..self.image.procs[p as usize].params.len() as u32 {
+            v = self.hier.join(v, self.vals[self.arg_loc(p, a).unwrap() as usize]);
+        }
+        v = self.hier.join(v, self.vals[self.extra_loc[p as usize] as usize]);
+        self.write(il, v, NOPROV, false, queue);
+        self.hier.cells.borrow_mut().single(c)
+    }
+
+    /// The representative cells of a list value's set.
+    pub fn members(&self, v: AVal) -> Vec<u32> {
+        if !v.has(LIST) {
+            return Vec::new();
+        }
+        self.hier.cells.borrow_mut().members(v.lst)
+    }
+
+    pub fn requeue(&mut self, l: u32, queue: &mut VecDeque<u32>) {
+        for i in 0..self.readers[l as usize].len() {
+            let r = self.readers[l as usize][i];
+            if !self.dirty[r as usize] {
+                self.dirty[r as usize] = true;
+                queue.push_back(r);
+            }
+        }
+    }
+
+    /// A value handed to something the analysis does not follow: a bound `vars` list there may come back from any opaque
+    /// read, and a followed list there stops being followed (its cell joins the top cell).
+    pub fn escape_value(&mut self, v: AVal, why: ListEsc, queue: &mut VecDeque<u32>) {
+        if v.has(VARS) {
+            if self.vars_escapes.len() < 64 && !self.vars_escapes.iter().any(|e| (e.0, e.1) == self.at) {
+                self.vars_escapes.push((self.at.0, self.at.1, v));
+            }
+            self.escape_vars(queue);
+        }
+        if v.has(GVARS) {
+            self.escape_gvars(queue);
+        }
+        if v.has(LIST) {
+            for c in self.members(v) {
+                if c != TOP_CELL {
+                    self.hier.cells.borrow_mut().union(c, TOP_CELL);
+                    *self.list_escapes.entry((why, self.at.0, self.at.1)).or_default() += 1;
+                }
+            }
+        }
+    }
+
+    /// Apply the unions and flag changes of the cells to their element locations.
+    pub fn flush_cells(&mut self, queue: &mut VecDeque<u32>) {
+        loop {
+            let (pending, flagged) = {
+                let mut c = self.hier.cells.borrow_mut();
+                (std::mem::take(&mut c.pending), std::mem::take(&mut c.flagged))
+            };
+            if pending.is_empty() && flagged.is_empty() {
+                break;
+            }
+            for (o, rep) in pending {
+                let (oi, ov) = self.cell_locs(o);
+                self.requeue(oi, queue);
+                self.requeue(ov, queue);
+                if let Some(ps) = self.args_of.remove(&o) {
+                    self.args_of.entry(rep).or_default().extend(ps);
+                }
+                if rep == TOP_CELL {
+                    // The elements of a list that stopped being followed are reachable from unknown code too.
+                    let v = self.hier.join(self.vals[oi as usize], self.vals[ov as usize]);
+                    self.escape_value(v, ListEsc::Contained, queue);
+                } else {
+                    let (ri, rv) = self.cell_locs(rep);
+                    let (a, b) = (self.vals[oi as usize], self.vals[ov as usize]);
+                    self.write(ri, a, oi, false, queue);
+                    self.write(rv, b, ov, false, queue);
+                    if self.hier.cells.borrow_mut().flags_of(rep) & CELL_ARGS != 0 {
+                        // The items written before the union reach the arguments of every proc whose `args` this is now.
+                        let items = self.vals[ri as usize];
+                        for q in self.args_of.get(&rep).cloned().unwrap_or_default() {
+                            for k in 0..self.image.procs[q as usize].params.len() as u32 {
+                                let al = self.arg_loc(q, k).unwrap();
+                                self.write(al, items, ri, false, queue);
+                            }
+                        }
+                    }
+                }
+            }
+            for (rep, gained) in flagged {
+                if rep == TOP_CELL {
+                    continue;
+                }
+                let (ri, rv) = self.cell_locs(rep);
+                if gained & CELL_ALIST != 0 {
+                    // A number-keyed store recorded as an item (`L[n] = v`) is a key and a value in an alist.
+                    let items = self.vals[ri as usize];
+                    self.write(ri, AVal::NUMV, NOPROV, false, queue);
+                    self.write(rv, items, ri, false, queue);
+                }
+                self.requeue(ri, queue);
+                self.requeue(rv, queue);
+            }
+        }
+    }
+
+    /// The location holding the join of the fields `locs` (a by-name read's targets), made on first use.
+    pub fn agg(&mut self, locs: &[u32], queue: &mut VecDeque<u32>) -> u32 {
+        if let Some(&a) = self.aggs.get(locs) {
+            return a;
+        }
+        let id = self.aggs.len() as u32;
+        let a = self.add_loc(Loc::Agg(id), AVal::BOT);
+        self.aggs.insert(locs.to_vec(), a);
+        let mut v = AVal::BOT;
+        for &l in locs {
+            v = self.hier.join(v, self.vals[l as usize]);
+            self.agg_members.entry(l).or_default().push(a);
+        }
+        self.write(a, v, NOPROV, false, queue);
+        a
+    }
+
+    /// The locations a by-name store or read of the variables of class `c` at the site in proc `p` reaches, by mode
+    /// (`None`: the site is dropped in `Mode::Removed`). `literal`: the name is always a literal text.
+    pub fn by_name_locs(&self, p: u32, c: u32, literal: bool) -> Option<std::rc::Rc<[u32]>> {
+        match self.mode {
+            Mode::Today if !literal => Some(self.all_field_locs(c)),
+            Mode::Today | Mode::Limited => Some(self.literal_field_locs(c)),
+            Mode::Removed => {
+                let r = self.removed.as_ref().unwrap();
+                match r.class_of(self, p) {
+                    crate::removed::SiteClass::Dropped(_) => None,
+                    crate::removed::SiteClass::Engine(kinds) => Some(r.group_locs(&kinds)),
+                    crate::removed::SiteClass::Bounded(Some(path)) => Some(self.literal_field_locs(self.cls_of_path(path))),
+                    crate::removed::SiteClass::Bounded(None) => Some(self.literal_field_locs(c)),
+                    crate::removed::SiteClass::BoundedSubtypes(path) => {
+                        let base = self.cls_of_path(path);
+                        let all = self.literal_field_locs(base);
+                        let out: Vec<u32> = all
+                            .iter()
+                            .copied()
+                            .filter(|&l| match self.locs[l as usize] {
+                                Loc::Field(f) => {
+                                    let root = self.fields.fields[f as usize].root;
+                                    root != base && self.hier.is_sub(root, base)
+                                }
+                                _ => false,
+                            })
+                            .collect();
+                        Some(out.into())
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn cls_of_path(&self, path: &str) -> u32 {
+        self.hier.by_path.get(path.as_bytes()).copied().unwrap_or(ANY)
     }
 
     /// The shared group of a wide call's target set (made on first use: each member's parameters take their defaults, a
@@ -643,7 +1016,8 @@ impl<'a> Model<'a> {
         }
         let mut slots = Vec::with_capacity(width + 2);
         slots.push(self.add_loc(Loc::Sink(g, 0), ret));
-        for i in 0..width + 1 {
+        // `src`, one slot per argument position, and one for the arguments past every member's parameters.
+        for i in 0..width + 2 {
             slots.push(self.add_loc(Loc::Sink(g, i as u32 + 1), AVal::BOT));
         }
         self.groups.push(WideGroup { members: targets.into(), slots });
@@ -727,6 +1101,7 @@ impl<'a> Model<'a> {
             let one = Instant::now();
             let started = self.clock;
             let mut got = interp.run(self, p, &mut queue, None);
+            self.flush_cells(&mut queue);
             got.sort_unstable();
             got.dedup();
             // Register the new reads.
@@ -799,6 +1174,10 @@ impl<'a> Model<'a> {
             Loc::Dot(p) => format!("{} .", proc(p)),
             Loc::Arg(p, i) => format!("{} arg {}", proc(p), image.text(image.procs[p as usize].params[i as usize].name)),
             Loc::Local(p, i) => format!("{} local {}", proc(p), image.text(image.procs[p as usize].locals[i as usize].name)),
+            Loc::Items(c) => format!("list cell {c} items"),
+            Loc::Values(c) => format!("list cell {c} values"),
+            Loc::Extra(p) => format!("{} extra args", proc(p)),
+            Loc::Agg(a) => format!("by-name read aggregate {a}"),
         }
     }
 
