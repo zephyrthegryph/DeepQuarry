@@ -3,9 +3,10 @@
 The question (user, 2026-12-07): can we work out the type of the things that are only ever assigned one type? This file
 describes the whole-program analysis that answers it on the real game image, gives the numbers, and sets out what the
 native-code generator could do with them. Lane 2 (2026-12-08) asked what list elements, removed by-name writes and typed
-receivers and parameters would buy: list elements are followed (section 2a), `Mode::Removed` models a game with no
-by-name writes (section 6a), and every result is given for Today, Limited and Removed, with and without lists (section
-5). The compile-time contract check built on it is `runtime/docs/typed_contracts.md`.
+receivers and parameters would buy: list elements are followed (section 2a), and two what-if modes (Limited, Removed)
+modelled a game with bounded by-name writes (sections 6 and 6a). Lane 3 (2026-12-08) made that game change: every write by
+a computed name goes through the generated typed `set_var_by_name()` (section 6b), the what-if modes are gone, and the one
+mode is the game as it is. The compile-time contract check built on it is `runtime/docs/typed_contracts.md`.
 
 The rule for using the answer (user, 2026-12-07): **no asserts, no runtime checks, no deoptimisation.** A kind is used only
 where static analysis proves every write. Anything an escape hatch can reach is unknown. Writes by a run-time name are
@@ -13,42 +14,45 @@ handled by bounding them statically: from the code where the names can be enumer
 (section 6). The store check in section 9 is a test tool behind a test-only cargo feature. **The shipped runtime contains no
 such check and nothing depends on it.**
 
-Code: `crates/type-infer` (`lattice.rs`, `hier.rs`, `model.rs`, `interp.rs`, `removed.rs`, `report.rs`, `table.rs`, `declared.rs`, and
+Code: `crates/type-infer` (`lattice.rs`, `hier.rs`, `model.rs`, `interp.rs`, `report.rs`, `table.rs`, `declared.rs`, and
 `check.rs` under the `check` feature). The test-only hooks are in `crates/bvm/src/infercheck.rs` and the `infer_note!`
 macro (bvm feature `infer-check`), and in `crates/bworld/src/infercheck.rs` (bworld feature `infer-check`). Tool:
 `target/<profile>/type-infer`.
 
 ```
-type-infer <image.dmb|.img> [--run today|limited|removed[,nolists]] [--stats-out FILE] [--removed-out FILE]
+type-infer <image.dmb|.img> [--run today[,nolists]] [--stats-out FILE]
                             [--table FILE] [--report FILE.md] [--profile STACKS_DIR] [--source REPO_ROOT] [--dump PROC_PATH]
-type-infer --combine STATS [--combine STATS ...] [--removed-in FILE] --report FILE.md
+type-infer --combine STATS [--combine STATS ...] --report FILE.md
 type-infer --check-table FILE
 ```
 
-One process solves one run (a mode, with list elements followed or not: `nolists`) and writes its statistics
-(`--stats-out`); `--combine` builds the report over several runs. `bash runtime/tools/type_infer_runs.sh <out> [stacks]`
-does the six runs (each capped at 590 s) and the combined report. `--table` is written only by the `today` run (lists
-followed), the sound result. `TYPE_INFER_QUICK=<mode>[,nolists]` solves one mode and prints counts per category (a
-development aid). `--profile` weights the report by a boot profile (`BVM_PROFILE_STACKS`, `tools/boot_profile_run.sh <tag> <examples>
+One process solves one run (list elements followed or not: `nolists`) and writes its statistics (`--stats-out`);
+`--combine` builds the report over several runs. `bash runtime/tools/type_infer_runs.sh <out> [stacks]` does the two runs
+(each capped at 590 s) and the combined report. `--table` is written only by the run with lists followed.
+`TYPE_INFER_QUICK=today[,nolists]` solves and prints counts per category (a development aid). `TYPE_INFER_BYNAME=<file>`
+(either path) lists every by-name write site, the `vars` lists that escaped, and (`VarsFirst` rows, a debug trace) the first
+locations that took a `vars` list before any escaped. `--profile` weights the report by a boot profile (`BVM_PROFILE_STACKS`, `tools/boot_profile_run.sh <tag> <examples>
 profile`). `--source` compares the result with the declared types in the DM source. `--dump` prints a proc's
 instructions. `TYPE_INFER_TRACE=1` lists slow proc analyses, and `TYPE_INFER_OPTIME=<proc path>` times each opcode of one
 proc.
 
 ## 1. Answer in one paragraph
 
-On `fluffstation.test.dmb` (132 484 procs, 53 321 types, 8.0 M instructions), **nothing about type fields, globals or
-parameters can be proven today**, with or without list elements followed: 126 engine sites write `D.vars[name] = value`
-with a computed name, and any one of them can write anything into any variable. Following list elements (section 2a)
-proves one element kind for 1 690 local lists today, and in the what-if worlds for 392 field lists and 2 265 returned
-lists; it adds 1 463 single-kind locals today and about 300 globals and 250 parameters in the what-ifs. **Removing by-name
-writes (`Mode::Removed`, section 6a) buys exactly what limiting them to literal names buys** (section 6): 25 % of fields
-(6 989), 43 % of globals and 22 % of parameters single-kind, 839 fields and 29 292 parameters proven against their declared
-types. Past that point the unknowns come from the values written (host results, list elements the analysis cannot
-follow, operator results), not from the by-name writes. Weighted by a boot, the what-if worlds prove 3.2 % of field reads
-single-kind, 9.3 % of field reads with a known receiver class, 18.8 % of calls with one target and 15 % of arithmetic with
-both operands numbers (today: 0.3 %, 3.4 %, 0.3 % and 12 %). Wide call groups carry 0.3 % of the boot's calls, so
-splitting them by receiver class buys nothing measurable (section 3). A typed or unboxed field layout still would not pay
-for itself (section 11).
+**Lane 3 (the game changed).** Every write by a computed name now goes through the generated, typed `set_var_by_name()`
+(section 6b), and a lint holds that. On `fluffstation.test.dmb` the analysis still proves **no type field, global or
+parameter**. The reason has moved from the writes to the reads: a by-name read `D.vars[k]` whose name the analysis cannot
+bound may return the `vars` list itself (`D.vars["vars"]`). About 600 such reads let a `vars` list into ordinary values, it
+escapes into what the analysis does not follow, and every store into an unfollowed list by a computed key (20 741 sites)
+is then a possible field write. `global.vars` escapes the same way. The analysis changes of the lane still move the
+boot-weighted numbers (section 8): field reads with one kind 0.6 % (lane 2 Today 0.3 %), field reads with a known receiver
+class 11.2 % (3.4 %), calls with one target 0.6 % (0.3 %), arithmetic with both operands numbers 12.4 % (12 %). Locals with
+one kind 32.3 % (30.5 %), returns 83.4 % (82.2 %). The store check passes on the new table (section 9). Bounding the reads
+is the next game change (`typed_contracts.md` section 6); it is not part of the approved decision 1.
+
+**Lane 2 (what-ifs, history).** Following list elements (section 2a) proves one element kind for 1 690 local lists; in the
+what-if worlds (Limited: by-name writes reach only literal-named variables; Removed: no by-name writes) 25 % of fields
+(6 989), 43 % of globals and 22 % of parameters were single-kind, and the two gave the same answer (section 6a). Those
+worlds also assumed no `vars` list escapes; lane 3 found that is the condition that remains.
 
 ## 2. What a location can hold (the lattice)
 
@@ -228,7 +232,63 @@ unbounded: in the limited run (section 6) they are bounded the same way.
 
 ## 5. Results
 
-Six runs: Today (sound, no game change), Limited and Removed (what-ifs: the game changes of section 6 and 6a, not made),
+### Lane 3 (the game with bounded by-name writes; the one mode)
+
+Two runs, list elements not followed and followed (`+lists`), `runtime/tools/type_infer_runs.sh` on this lane's
+`fluffstation.test.dmb` (the report: `type-infer --combine`). Locations are counted once per field family.
+
+**Single kind by category (null allowed)**
+
+| category | today | today +lists |
+|---|---:|---:|
+| type fields | 0 (0.0 %) | 0 (0.0 %) |
+| globals | 0 (0.0 %) | 0 (0.0 %) |
+| params | 0 (0.0 %) | 0 (0.0 %) |
+| locals | 51392 (31.3 %) | 52896 (32.3 %) |
+| returns | 117187 (83.4 %) | 117213 (83.4 %) |
+
+**Number only, number or null, unknown**
+
+| category | today | today +lists |
+|---|---:|---:|
+| type fields | 0 / 0 / 27869 | 0 / 0 / 27869 |
+| globals | 0 / 0 / 4781 | 0 / 0 / 4781 |
+| params | 0 / 0 / 118564 | 0 / 0 / 118564 |
+| locals | 0 / 22287 / 111129 | 0 / 22507 / 109254 |
+| returns | 30746 / 1455 / 21769 | 30746 / 1466 / 21742 |
+| fields never null (+ null only by default) | 0 (+0) | 0 (+0) |
+
+**Lists: locations that can hold a followed list, with one element kind, with one class**
+
+| category | today | today +lists |
+|---|---:|---:|
+| type fields | 0 / 0 / 0 | 0 / 0 / 0 |
+| globals | 0 / 0 / 0 | 0 / 0 / 0 |
+| params | 0 / 0 / 0 | 0 / 0 / 0 |
+| locals | 9846 / 0 / 0 | 10043 / 1747 / 368 |
+| returns | 7822 / 0 / 0 | 7821 / 0 / 0 |
+| list cells (allocation sites and `args`) | 11 | 242648 |
+
+**Runs**
+
+| run | fixpoint s | proc analyses | vars lists escaped | wide groups |
+|---|---:|---:|---|---:|
+| today | 31.2 | 216753 | true | 74 |
+| today +lists | 87.2 | 579073 | true | 80 |
+
+**Where unknowns come from** (lists followed; one source per location, an upper bound per site): host result 124 105, no
+recorded source 123 566, list element 13 426, by-name write 10 401 (all from the generated `/sound` `operator:=` copy, which
+iterates a `vars` list), operator result 8 750, built-in var 858, other 1 104. Top sites: `refresh_resistance`
+(`material_power_graph.dm:160`, a host result) 21 807, the `/sound` copy 10 401, `state_changed` (`refresh.dm:87`, an operator
+result) 2 691.
+
+Against lane 2's Today (the same categories): locals with one kind 52 896 (lane 2: 50 016), returns 117 213 of 140 553
+(108 902 of 132 484; the image has more procs), local lists with one element kind 1 747 (1 690). Fields, globals and
+parameters: 0 in both.
+
+### Lane 2 (history: Today, Limited, Removed)
+
+Six runs: Today (sound, no game change), Limited and Removed (what-ifs: the game changes of section 6 and 6a, not made then; the modes are gone since lane 3),
 each with list elements not followed and followed (`+lists`). "Before and after" the lane's two analysis changes is the
 column without and with `+lists`; the receiver-class split of wide groups changes nothing (section 3). Locations are
 counted once per field family.
@@ -305,6 +365,9 @@ That attribution says little: every field is reachable by every one of the 126 b
 
 ## 6. Writes by a run-time name: what bounds them
 
+Lane 3 bounded them in the game (section 6b). The text down to 6a is lane 2's analysis of the 126 sites and its proposals;
+proposals 1 to 4 are what lane 3 built, through one generated setter instead of `var_write`.
+
 **What "limited" assumes** (`Mode::Limited`):
 
 - every `vars[name]` write with a computed name reaches only the variables whose name the program spells as a literal
@@ -377,7 +440,7 @@ Two totals, from section 5 (lists not followed / followed):
 The proposals above use `var_write`; `typed_contracts.md` section 4 proposes the existing `schema_write()` (a setter that
 validates against a `SCHEMA`) for the decoders and admin tools instead of a new helper.
 
-### 6a. `Mode::Removed`: no writes by a run-time name (a what-if)
+### 6a. `Mode::Removed`: no writes by a run-time name (lane 2 what-if; the mode is gone)
 
 **The assumption:** the game has no by-name var writes. Every engine entry that writes a field today is, instead, a
 generated direct assignment of that entry's value to that entry's field. `removed.rs` builds this from the image:
@@ -432,6 +495,32 @@ every entry the site serves):
 | `adjacency` | the neighbour set (a list of atoms) |
 | `look_from`, `edible`, `needle` | the value the site copies (a look field, a bite count, a mode) |
 
+### 6b. Lane 3: every by-name write goes through `set_var_by_name()`
+
+The game change (`typed_contracts.md` section 6, `doc/rewrite/api_reference.md` section 4): a generated `switch(name)` per type
+over its own vars, each branch a direct assignment, a typed var refusing a value outside its type. Every computed-name
+write calls it (admin tools, decoders, copies, and the engine's writers), and the `byname_write` lint rejects a new one.
+
+**What the analysis does with it.** Nothing special: the setter is ordinary code. A call with an unknown name reaches every
+override's branches; a branch of a typed var stores only what its `istype()` / `ispath()` / `islist()` / `isnull()` test
+admits (new narrowings: `Narrow::Kind` for `islist`, `ispath`, `isnum`, `istext` and two-argument `ispath`; `istype()` on a
+program class narrows to an object only). An untyped var takes the value as written, as an admin can write anything into it.
+
+**What changed in the analysis** (lane 3):
+
+- The modes are gone (`Mode::Limited`, `Mode::Removed`, `removed.rs`): there is one mode, sound on the game as it is.
+- What Limited assumed is now applied where it is proven: a by-name write whose name is always a literal text (the `LIT`
+  provenance of section 4) reaches only literal-named fields; a `call()` by a name that is always a literal reaches only
+  literal-named procs; a computed `global.vars[k]` with a literal `k` reaches only literal-named globals.
+- Literals that are only `switch` case operands are not counted as names (the generated setter would otherwise make every
+  variable "literal-named").
+
+**What still keeps fields unknown:** the `vars` list escapes (section 1): through by-name reads that may read `"vars"`, and
+through the generated `/sound` `operator:=` (a built-in copy that iterates `b.vars`). The first locations that take a `vars`
+list are listed by `TYPE_INFER_BYNAME` (`VarsFirst`): the view-variables special lists, `glasses.overlay()`
+(`GLOB.global_hud.vars[...]`), the integrated-circuit pin setup (`vars[io_var]`), `type_var_lookup()`, the AI law lists,
+`diff_appearances()`, and work items' handler calls. 64 escape sites follow.
+
 ## 7. Null, and what needs constructor order
 
 "Never null after construction" needs to know that a constructor write always runs before the first read. That needs the
@@ -441,7 +530,29 @@ Limited) from those that are null only by default (1 230 and 1 221).
 
 ## 8. Weighted by a boot
 
-The profile is `data/boot-profile/ti2-prof`: `runtime/tools/boot_profile_run.sh ti2-prof target/lane/examples profile` on
+**Lane 3.** The profile is `data/boot-profile/tbw-prof`: `runtime/tools/boot_profile_run.sh tbw-prof target/lane/examples profile`
+on this lane's image (the focus-list boot, 847 M instructions, 163 s). | what | today | today +lists |
+|---|---:|---:|
+| field reads, single kind | 0.24 (0.6 %) | 0.24 (0.6 %) |
+| field reads, number only | 0.02 (0.0 %) | 0.02 (0.0 %) |
+| field reads, receiver class known | 4.65 (11.2 %) | 4.65 (11.2 %) |
+| local/arg reads, number only | 5.15 (4.8 %) | 5.20 (4.8 %) |
+| local/arg reads, number or null | 6.59 (6.1 %) | 6.69 (6.2 %) |
+| field writes to one single-kind field | 0.00 (0.0 %) | 0.00 (0.0 %) |
+| arithmetic, both operands number only | 1.67 (12.3 %) | 1.68 (12.4 %) |
+| calls with one target | 0.02 (0.6 %) | 0.02 (0.6 %) |
+| calls with one target that cannot sleep | 0.00 (0.0 %) | 0.00 (0.0 %) |
+| calls with the receiver class known | 0.04 (1.6 %) | 0.04 (1.6 %) |
+| calls through a wide group | 0.01 (0.5 %) | 0.01 (0.5 %) |
+| dynamic calls | 0.00 (0.0 %) | 0.00 (0.0 %) |
+
+Totals: 41.6 M field reads, 107.5 M local/arg reads, 13.5 M arithmetic, 2.5 M calls.
+
+The gains over lane 2's Today (0.3 % / 3.4 % / 0.3 % for single-kind field reads, known receivers, one-target calls) come
+from the narrowings and literal bounds of section 6b, on a different profile (a shorter boot of a newer master), so the two
+columns are not run for run.
+
+**Lane 2 (history).** The profile is `data/boot-profile/ti2-prof`: `runtime/tools/boot_profile_run.sh ti2-prof target/lane/examples profile` on
 this image (the focus-list boot, 943 M instructions, 194 s). A count spreads a proc's per-opcode runs evenly over that
 opcode's sites in the proc. Totals: 45.7 M field reads, 120.3 M local/argument reads, 15.0 M arithmetic and comparisons,
 3.4 M calls. Millions of runs, and the share of the total:
@@ -496,6 +607,20 @@ not rounds.
   arguments and locals; not `src`), and keeps the check off the boot's clock: the in-process solve with lists followed
   takes about 90 s.
 - Nothing in a normal build, in `aot`, or in the generator reads it.
+
+**Lane 3 run** (the one mode, the game with bounded by-name writes; table `data/tbw/ti3/today.table`; `explore` built with
+`--features infer-check`; the focus-list boot, 11 tests, all passed):
+
+| run | stores checked | violations |
+|---|---:|---:|
+| first run | 98 790 318 | 4 |
+| after the fix below | 98 834 467 | **0** |
+
+The four violating locations (`resolve_landmark`, `shuttle_start_tag`, `/datum/persistent/filth/CreateEntryInstance`,
+`make_build`) shared one cause: the false branch of two-argument `ispath(x, T)` removed paths from `x`, which may be a path
+outside `T`. In `make_build` it left `type` with no path after `if(ispath(type, /atom)) ... return`, so `new type` made
+nothing and the local `D` was inferred null only. The test now narrows only when it holds (`Narrow::KindSome`). A further
+573 515 stores per boot have no analysed location.
 
 **Lane 2 run** (the today table with list elements followed, `data/ti2/runs/today.table`; `explore` built with
 `--features infer-check`; the focus-list boot):
@@ -609,8 +734,7 @@ R <proc path> <shape hash> <ordinal> <pc> <receiver class path>
 - **Lookup:** `Table::parse(text)` (reads versions 1 and 2), then `Table::proc_row(image, proc)` (path and shape) and
   `Table::receivers`. `type-infer --check-table FILE` reads a table back. Lane 2 found the reader rejected every `P` row
   (it wanted ten columns; the writer writes nine) and fixed it: nothing had read a table before the store check did.
-- **Soundness:** the table holds only the sound ("today") result, checked by the store check (section 9). The limited
-  and removed results are what-ifs and are not written.
+- **Soundness:** the table holds the one sound result, checked by the store check (section 9).
 
 ## 12. Not verified
 
@@ -623,7 +747,7 @@ R <proc path> <shape hash> <ordinal> <pc> <receiver class path>
   variable copies what it is assigned) is a reading of the host code, not a test.
 - **Host operations:** "every host operation but `call_ext` and calls keeps no reference to its arguments, and returns
   at most a list it was passed" likewise.
-- **Limited and Removed columns:** what-ifs. Limited assumes every by-name write reaches only literal-named variables
+- **Limited and Removed columns (lane 2):** what-ifs, and the modes are gone. Limited assumes every by-name write reaches only literal-named variables
   and every dynamic call only named procs; Removed assumes the site classes of section 6a. No game change was made to test
   them, and their recording passes grew three locations after the fixpoint (section 3).
 - **Cause attribution:** one source per unknown location, the last that grew it; a count is an upper bound of what
@@ -647,3 +771,23 @@ R <proc path> <shape hash> <ordinal> <pc> <receiver class path>
   what a consumer would read, and the solve with lists followed would take a large part of the boot's time cap.
 - **`typesof()` lists paths or procs.** The store check found three locals holding procs from `typesof(/x/proc)`; the
   seed was a path only.
+
+## 13a. Decisions taken without the user (lane 3, overnight)
+
+- **The setter's type test is input validation at a boundary, not an analysis check.** `set_var_by_name()` refuses a value
+  that does not fit the var's declared type (approved as decision 1 of `typed_contracts.md`). The analysis never relies on a
+  run-time test: it reads the setter's switch as a closed set of direct stores, which hold whatever the caller passes.
+- **Engine writers report a refusal** through `declare_report()` instead of crashing or writing anyway. A refusal means the
+  declaration and the var's type disagree; the three found (`/datum/reagents.my_atom` given a hose connector, the sense
+  handle `gas`, a test fixture's `view`) were fixed at the declaration.
+- **The analysis indexes ignore the generated setter** (`tracked`, `untracked_inputs`, `reads`, `derived_reads`, `api`,
+  `ownership`): it names every var of every type, and counting it would make every var look written.
+- **Builtin vars are written as `src.vars["name"]`** with a constant name in the setter: the native compiler knows a builtin
+  only through its engine catalog, which has no storage for a direct store.
+- **A type with more than 400 branches is split into part procs**, because one switch over the GLOB vars exceeded the
+  compiler's u16 element count.
+- **Reads by a run-time name are not bounded in this lane.** They are outside decision 1, and a switch on the hot
+  relation and ownership reads costs a dispatch per read. They are why fields, globals and arguments are still 0 proven
+  (section 5); `typed_contracts.md` section 6 proposes `get_var_by_name()` with no `vars` branch as the next change.
+- **Two-argument `ispath(x, T)` narrows only when it holds.** The store check (section 9) found that its false branch
+  removed paths from `x`, which can be a path outside `T` (four locations).

@@ -33,7 +33,7 @@ use std::fmt::Write as _;
 use rustydream_image::{ProcId, ProgramImage};
 
 use crate::lattice::*;
-use crate::model::{Loc, Mode, Model};
+use crate::model::{Loc, Model};
 
 pub const MAGIC: &str = "#rustydream-type-infer 2";
 pub const MAGIC_V1: &str = "#rustydream-type-infer 1";
@@ -94,7 +94,7 @@ pub fn write(m: &Model, events: &[(u32, u32, crate::interp::Event)]) -> String {
     let image = m.image;
     let mut out = String::new();
     let _ = writeln!(out, "{MAGIC}");
-    let _ = writeln!(out, "#image procs={} types={} instructions={} mode={}", image.procs.len(), image.types.len(), image.instruction_count(), if m.mode == Mode::Today { "today" } else { "limited" });
+    let _ = writeln!(out, "#image procs={} types={} instructions={} mode={}", image.procs.len(), image.types.len(), image.instruction_count(), "today");
     for (i, l) in m.locs.iter().enumerate() {
         match l {
             Loc::Field(f) => {

@@ -8,6 +8,5 @@ pub mod hier;
 pub mod interp;
 pub mod lattice;
 pub mod model;
-pub mod removed;
 pub mod report;
 pub mod table;
