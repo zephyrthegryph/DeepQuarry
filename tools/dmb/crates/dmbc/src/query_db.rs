@@ -1084,8 +1084,10 @@ impl QueryDb {
                 slots.get_mut(&id).expect("held above").stamp = stamp;
                 equal += 1;
             } else {
-                // Left under its old stamp: the stage that asks it next resolves it through its own resolver and
-                // replaces it, as for any reached answer.
+                // Dropped: the generation moves with this rebind, and the stage that asks it next resolves it through
+                // its own resolver with no prior to differ from (a held prior would move the generation a second time,
+                // after this request's carry read it, and the next request would carry nothing).
+                slots.remove(&id);
                 if differed < 4 {
                     crate::daemon_eprintln!("native answer rebind: differs: {query:?}");
                 }
