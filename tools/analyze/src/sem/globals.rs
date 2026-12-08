@@ -3,8 +3,9 @@
 //! The reads walk follows a global proc like any other proc. What it finds inside is a read of global state (`GLOB.x`, a real global var,
 //! a var of a global singleton such as `SSair.x`), and global state is not an entity the runtime can subscribe to. The walk therefore asks
 //! one question of each global var it meets: is it written only while the world boots? A var that is written only by code that runs before
-//! the first round (the `InitGlobal<X>` initializer, a system's `New`/`preinit`/`initialize`, the static-entry build) and by procs that
-//! only such code calls is constant after init and reads like a constant. Any other global var is dynamic state: reactive code that reads
+//! the first round (the `InitGlobal<X>` initializer, a system's `New`/`preinit`/`initialize`) and by procs that
+//! only such code calls is constant after init and reads like a constant. The builder of a shared cache that is never invalidated is a root
+//! too: it fills what it makes once, on first use, and the cache keeps it. Any other global var is dynamic state: reactive code that reads
 //! it has an input nothing publishes, until the state moves into a system's tracked vars.
 //!
 //! The proof is a call graph over proc *names* (a call `x.f()` or `f()` may run any proc named `f`, so the graph is an over-approximation of
@@ -29,9 +30,48 @@ use super::Sem;
 /// The lifecycle procs of a system and a controller: the kernel calls them once, while the world boots.
 const BOOT_PROCS: &[&str] = &["New", "preinit", "initialize", "Initialize", "on_members_ready", "kernel_members_ready", "OnConfigLoad"];
 
-/// Procs that run once before the first map load by the engine's own contract, though a late atom may call them as a fallback
-/// (`static_entries_ensure`, `static_entries_setup_early`): both are guarded by `ready`.
-const BOOT_ONCE: &[&str] = &["static_entries_build"];
+/// The builders of the shared caches that are never invalidated (`DECLARE_SHARED_CACHE(N, GLOBAL_PROC_REF(builder), SC_NEVER)`, the global
+/// `_sc_N = new /datum/shared_cache("N", /proc/builder, null, ...)`): a builder runs once per key, the first time the key is asked for, and what it
+/// makes is the cache's value from then on (a hit is the builder's value, doc/rewrite/caching.md). What it writes is filled once and kept, as
+/// boot code fills a registry, so it is a root of the boot set: a table built on first use reads like one built at boot.
+fn never_invalidated_cache_builders(sem: &Sem) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for (name, v) in sem.objtree.root().get().vars.iter() {
+        if !name.starts_with("_sc_") {
+            continue;
+        }
+        let Some(Expression::Base { term, follow }) = &v.value.expression else { continue };
+        if !follow.is_empty() {
+            continue;
+        }
+        let Term::NewPrefab { args: Some(args), .. } = &term.elem else { continue };
+        let policy_never = match args.get(2) {
+            None => true,
+            Some(Expression::Base { term, follow }) => follow.is_empty() && matches!(term.elem, Term::Null),
+            _ => false,
+        };
+        if !policy_never {
+            continue;
+        }
+        let mut builder = args.get(1);
+        while let Some(Expression::Base { term, follow }) = builder {
+            if !follow.is_empty() {
+                break;
+            }
+            match &term.elem {
+                Term::Expr(inner) => builder = Some(&**inner),
+                Term::Prefab(p) => {
+                    if p.path.len() == 2 && p.path[0].1 == "proc" {
+                        out.insert(p.path[1].1.clone());
+                    }
+                    break;
+                }
+                _ => break,
+            }
+        }
+    }
+    out
+}
 
 /// Calls that change the list they are called on.
 const LIST_MUTATORS: &[&str] = &["Add", "Cut", "Remove", "Insert", "Swap", "Splice"];
@@ -212,14 +252,15 @@ impl GlobalIndex {
                     referenced.insert(r.as_str());
                 }
             }
+            let cache_builders = never_invalidated_cache_builders(sem);
             let is_root = |n: &Node| -> bool {
+                if n.0 == "/" && cache_builders.contains(&n.1) {
+                    return true;
+                }
                 if n.0 == "/datum/controller/global_vars" && n.1.starts_with("InitGlobal") {
                     return true;
                 }
                 if n.0 == "/world" && n.1 == "New" {
-                    return true;
-                }
-                if BOOT_ONCE.contains(&n.1.as_str()) && n.0 == "/" {
                     return true;
                 }
                 (sem.is_subtype(&n.0, "/datum/system") || sem.is_subtype(&n.0, "/datum/world_service") || sem.is_subtype(&n.0, "/datum/controller")) && BOOT_PROCS.contains(&n.1.as_str())

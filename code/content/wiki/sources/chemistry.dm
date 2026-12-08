@@ -42,7 +42,7 @@ GLOBAL_TABLE(wiki_used_in_table, GLOBAL_PROC_REF(build_wiki_used_in))
 
 /proc/build_wiki_used_in()
 	var/list/out = list()
-	for(var/datum/xform/CR as anything in GLOB.xform_rules)
+	for(var/datum/xform/CR as anything in xform_all_rules())
 		if(CR.medium != MEDIUM_REAGENTS || (!CR.route_id && !ispath(CR.rule_type, /transformation/chem)))
 			continue
 		if((CR.wiki & WIKI_SPOILER) || !CR.result || wiki_xform_is_clash(CR))

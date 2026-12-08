@@ -1,18 +1,19 @@
 // Map-time resolvers (doc/rewrite/systems.md §9). Macro and contract: code/defines/engine/map_resolvers.dm.
 
-/// type => its /datum/map_resolver_info, for every type under one that declares map_resolver(...): built at world setup, never after.
-GLOBAL_LIST_EMPTY(map_resolvers)
+/// The /datum/map_resolver_info of `type` (its map_resolver entry's, or an ancestor's), or null: built the first time a type of its static table is
+/// asked for.
+/proc/map_resolver_info_of(type)
+	RETURN_TYPE(/datum/map_resolver_info)
+	return static_built_of(static_table_of(type), ENTRY_MAP_RESOLVER)
 
 /// The vars (besides the common ones) the resolver of `type` reads, in the order they were written: its map_resolver entry's `vars` (or an ancestor's).
 /proc/map_resolver_vars_of(type)
-	static_entries_ensure("map_resolver_vars_of([type])")
-	var/datum/map_resolver_info/info = GLOB.map_resolvers[type]
+	var/datum/map_resolver_info/info = map_resolver_info_of(type)
 	return info ? info.reads : list()
 
 /// The resolver proc of `type`, or null: its map_resolver entry (or an ancestor's).
 /proc/map_resolver_proc(type)
-	static_entries_ensure("map_resolver_proc([type])")
-	var/datum/map_resolver_info/info = GLOB.map_resolvers[type]
+	var/datum/map_resolver_info/info = map_resolver_info_of(type)
 	return info?.resolver
 
 /// Per-load scratch state for resolvers (key -> value), cleared when the load's atoms finish.
@@ -45,7 +46,7 @@ GLOBAL_LIST_EMPTY(map_resolve_scratch)
 /// initialized nor qdel'd. TRUE when resolved.
 /proc/map_resolve_instance(atom/A)
 	var/list/varedits = map_varedits_of(A)
-	var/datum/map_resolver_info/info = GLOB.map_resolvers[A.type]
+	var/datum/map_resolver_info/info = map_resolver_info_of(A.type)
 	if(!call(info.resolver)(A.loc, A.type, varedits))
 		return FALSE
 	A.tag = null
