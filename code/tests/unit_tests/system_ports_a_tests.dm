@@ -222,7 +222,7 @@
 	TEST_ASSERT_EQUAL(SSchemistry.ready(), SSchemistry, "ready() must return the system")
 	assert_system_ported(SSchemistry, /datum/system/chemistry)
 	TEST_ASSERT(length(SSchemistry.chemical_reagents), "the chemistry system has no reagents")
-	TEST_ASSERT(length(GLOB.xform_rules), "no chemical transformation was compiled")
+	TEST_ASSERT(length(xform_all_rules()), "no chemical transformation was compiled")
 	TEST_ASSERT(length(xform_bucket_table(MEDIUM_REAGENTS, REGIME_INSTANT)), "no reaction is indexed by its first reagent")
 	var/reagents = length(SSchemistry.chemical_reagents)
 	SSchemistry.ready()

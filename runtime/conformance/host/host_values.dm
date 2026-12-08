@@ -53,3 +53,49 @@
     var/obj/O = new(T)
     var/turf/W = new /turf/snip_replacement(T)
     world.log << "[W == T] [T.type] [W.x],[W.y],[W.z] [(O in W.contents)] [W == locate(2, 1, 1)]"
+// for(var/atom/A in world) yields mobs, then objs, then areas, then turfs, each kind in creation order, whatever order they
+// were made in (code/world/systems/atoms.dm CreateAtoms(): the boot's world scan initializes a compiled map's landmarks before
+// its turfs; Southern Cross's map_data landmark links the decks before the open turfs check the level below).
+/obj/wik_thing
+/mob/wik_mob
+/proc/snip_world_iter_kind_order()
+    var/obj/wik_thing/A = new(locate(1, 1, 1))
+    A.name = "objA"
+    var/mob/wik_mob/M = new(locate(2, 2, 1))
+    M.name = "mobM"
+    var/obj/wik_thing/B = new(locate(3, 3, 1))
+    B.name = "objB"
+    var/obj/wik_thing/N = new
+    N.name = "objNull"
+    var/list/kinds = list()
+    var/list/mine = list()
+    for(var/atom/X as anything in world)
+        var/k = ismob(X) ? "mob" : isobj(X) ? "obj" : isarea(X) ? "area" : isturf(X) ? "turf" : "other"
+        if(!length(kinds) || kinds[length(kinds)] != k)
+            kinds += k
+        if(istype(X, /obj/wik_thing) || istype(X, /mob/wik_mob))
+            mine += X.name
+    world.log << "[jointext(kinds, " ")]"
+    world.log << "[jointext(mine, " ")]"
+    for(var/atom/movable/X in list(A, M, B, N))
+        del(X)
+// locate(/area/x) with no area of that type makes one: no location, no turfs, its New() run; a second locate finds it; other
+// types answer null (code/content/shuttles/shuttle.dm /datum/shuttle/New: a shuttle area no map places, the Space Bus).
+/area/lat_unplaced
+    var/newed = 0
+/area/lat_unplaced/New()
+    ..()
+    newed++
+/area/lat_unplaced/sub
+/obj/lat_never
+/proc/snip_locate_area_type_makes_one()
+    var/before = 0
+    for(var/area/lat_unplaced/X in world)
+        before++
+    var/area/lat_unplaced/A = locate(/area/lat_unplaced)
+    world.log << "[before] [A?.type] [A?.newed] [isnull(A?.loc)] [A?.x] [length(A?.contents)]"
+    var/area/lat_unplaced/B = locate(/area/lat_unplaced)
+    var/after = 0
+    for(var/area/lat_unplaced/X in world)
+        after++
+    world.log << "[A == B] [after] [isnull(locate(/obj/lat_never))]"

@@ -133,3 +133,6 @@
 #define SPAWN_PER_MADE "per_made"
 /// One stack of n * FLOOR(made) units (nothing when that is 0).
 #define SPAWN_STACK_MADE "stack_made"
+
+/// The one key of the xform_table shared cache (code/library/transformations/transformation_entry.dm): the whole transformation table.
+#define XFORM_TABLE_ALL "all"
