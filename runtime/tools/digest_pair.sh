@@ -57,6 +57,11 @@ out = sys.argv[1]
 # deterministic clock: these variables differ between any two boots and are counted apart, not as differences.
 CLOCK_VARS = {('/datum/log_entry', 'timestamp'), ('/datum/log_holder', 'logging_start_timestamp')}
 CLOCK_VAR_NAMES = {'init_time_ms'}
+# The checkout's git revisions (`/datum/getrev` reads origin/master and HEAD from the checkout at boot, and logs them): a landing
+# by another lane between the two boots moves origin/master. Counted apart when the values differ only in 40-digit hashes.
+SHA = re.compile(r'[0-9a-f]{40}')
+def checkout_reading(ty, u, w):
+    return ty in ('/datum/getrev', '/datum/log_entry') and SHA.search(u) and SHA.sub('#', u) == SHA.sub('#', w)
 def digits(v):
     return re.sub(r'[0-9][0-9.e+-]*', '#', v)
 def index(side):
@@ -83,6 +88,23 @@ def text(side, n):
     d = os.path.join(out, side)
     f = [x for x in os.listdir(d) if x.startswith(n + '_') and x.endswith('.txt')]
     return os.path.join(d, f[0]) if f else None
+# `\ref` texts: an object's `[0x...]` number is its slot, which two runs may give out differently (garbage reclaimed at another
+# moment frees slots in another order). Each dump point has `NNN_refs.txt` (slot to creation index): a ref text is named by
+# the object it resolves to, and a value that differs only in ref numbers of the same objects is counted apart.
+def refs(side, n):
+    d = os.path.join(out, side)
+    p = os.path.join(d, n + '_refs.txt')
+    if not os.path.exists(p):
+        return None
+    return dict(l.split() for l in open(p) if l.strip())
+REF = re.compile(r'\[0x([0-9a-f]+)\]')
+def named(v, table):
+    def one(m):
+        x = int(m.group(1), 16)
+        if table is not None and 0x2000000 <= x < 0x3000000:
+            return '[' + table.get(format(x - 0x2000000, 'x'), 'stale ' + m.group(1)) + ']'
+        return m.group(0)
+    return REF.sub(one, v)
 def obj_vars(line):
     head, _, rest = line.partition(' | ')
     return head, dict(p.strip().split('=', 1) for p in rest.split(';') if '=' in p)
@@ -96,7 +118,8 @@ for a, b in zip(off, on):
         print(f'point {n}: no text; rerun both sides with DUMP={int(n)}')
         verdict = max(verdict, 1)
         continue
-    clock = collections.Counter(); real = []; numeric_lists = []; lines = 0
+    clock = collections.Counter(); refnum = collections.Counter(); real = []; numeric_lists = []; lines = 0
+    ra, rb = refs('off', n), refs('on', n)
     with open(fa, errors='replace') as A, open(fb, errors='replace') as B:
         for i, (x, y) in enumerate(zip(A, B)):
             lines += 1
@@ -113,8 +136,14 @@ for a, b in zip(off, on):
                         continue
                     if (ty, k) in CLOCK_VARS or k in CLOCK_VAR_NAMES or (ty, k) == ('/datum/log_entry', 'message') and digits(u) == digits(w):
                         clock[(ty, k)] += 1
+                    elif checkout_reading(ty, u, w):
+                        clock[(ty, k + ' (checkout revision)')] += 1
+                    elif ra is not None and rb is not None and REF.search(u) and named(u, ra) == named(w, rb):
+                        refnum[(ty, k)] += 1
                     else:
                         real.append((i + 1, ha[:80], k, f'off {u[:160]} | on {w[:160]}'))
+            elif ra is not None and rb is not None and REF.search(x) and named(x, ra) == named(y, rb):
+                refnum[(x.split(' ', 1)[0][:1] + ' line', '')] += 1
             elif digits(x) == digits(y):
                 numeric_lists.append((i + 1, x[:70].strip()))
             else:
@@ -126,6 +155,10 @@ for a, b in zip(off, on):
         by_var[k][0] += c; by_var[k][1].add(ty)
     for k, (c, tys) in sorted(by_var.items()):
         print(f'  clock reading {k}: {c} on {len(tys)} type(s) ({", ".join(sorted(tys)[:3])}{", ..." if len(tys) > 3 else ""})')
+    for (ty, k), c in sorted(refnum.items()):
+        print(f'  ref numbering (same object both sides) {ty} {k}: {c}')
+    if ra is None or rb is None:
+        print('  no _refs.txt on a side: ref texts are compared as text')
     for ln, head in numeric_lists:
         print(f'  line {ln}: differs only in numbers (check it is a timing table): {head}')
     if rest_a or rest_b:
@@ -133,6 +166,9 @@ for a, b in zip(off, on):
     for r in real[:20]:
         print(f'  DIFFERENT line {r[0]}: {r[1]} {r[2]} {r[3]}')
     if real:
+        groups = collections.Counter((r[1].split(' ')[1] if r[3] != '<line>' and ' ' in r[1] else r[3], r[2] if r[3] != '<line>' else '') for r in real)
+        for (ty, k), c in groups.most_common(40):
+            print(f'  differs: {ty} {k}: {c}')
         print(f'  {len(real)} differences outside clock readings')
         verdict = max(verdict, 1)
     else:

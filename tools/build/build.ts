@@ -1236,7 +1236,9 @@ export const DmbcTarget = new Juke.Target({
     const target = privateBuild ? devCompilerDir() : sharedDmbcBuildTarget();
     const runCargo = (args: string[], extraEnv: Record<string, string> = {}) =>
       fs.existsSync(slots)
-        ? Juke.exec('bash', [slots, 'run', 'cargo', '--label', 'dmbc', '--', ...args], { env: { ...process.env, CARGO_TARGET_DIR: target, ...extraEnv }, throw: false })
+        ? // WAIT_CALLER_WINPID: the waiter leaves the queue when this build is gone (a bash started by a native process sees PPID 1), so it never
+          // starts cargo minutes later with no console, which opened a visible bash.exe window (tools/lib/lockfile.sh "the caller watch")
+          Juke.exec('bash', [slots, 'run', 'cargo', '--label', 'dmbc', '--', ...args], { env: { ...process.env, CARGO_TARGET_DIR: target, WAIT_CALLER_WINPID: String(process.pid), ...extraEnv }, throw: false })
         : Juke.exec(args[0], args.slice(1), { env: { ...process.env, CARGO_TARGET_DIR: target, ...extraEnv }, throw: false });
     let result = await runCargo(cargo);
     if (result.code !== 0 && staleCargoArtifactSignature(result.combined ?? '')) {

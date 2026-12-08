@@ -1426,6 +1426,13 @@ Step 8: winget. `winget()` and `winexists()` send DreamDaemon's `0x00a9` query a
 which a real Dream Seeker sent as `text NUL u32 0`, in order (captured through `rd-proxy`). `net-threads.md` section 10;
 proof: `net_login` `winget_parks_until_the_answer`.
 
+Step 9: the game logs in. FluffStation on bworld with a real Dream Seeker: `client/New` completes with no runtime error on the
+client path, chat reaches the client, the round starts, wingets are answered. Fixed on the way (each against DreamDaemon):
+`istype(C)` on a `/client` var, a client's text, `world/IsBanned()`'s default, verbs by name in `call()`, a client's own var
+initializers and `view`, sound files output with `<<`. Not reached: the browser windows never call back (no Topic), so the
+lobby, chat panel and stat panel do not initialize; that is the next blocker. `net-threads.md` section 11; tool
+`runtime/tools/game_login_attempt.sh` (`CLIENT=seeker` for the real client).
+
 ## 2026-12-07 Generated native bodies (AOT) (feat/runtime-aot-1, design `_briefs/runtime_aot_design.md`)
 
 How it works, the flags and the tools: `runtime/docs/aot.md`. Crates `aot-gen` (the generator, the may-sleep analysis) and
@@ -1578,3 +1585,28 @@ about 98 % of the boot's 46k sorts.
 49.07 to 48.25 s. An earlier 3-pair run was mixed.
 
 **Install check.** A global name that two globals share now refuses the replacement that names it.
+
+## 2026-12-08 Getters in Rust; the digest names refs by object (feat/runtime-small-gains-2)
+
+**Eight Pure getters** (`crates/game-fast/src/getters.rs`, `docs/inert_init.md` "Getters"): lighting/system/skybox
+ready, starlight, dust and map edge appearance, atoms booting, materialization host; about 1.9 M calls a boot.
+- Digest isolating them: equal except clock readings, the checkout revision and 312 ref-numbering values, all of which
+  resolve to the same object on both sides.
+- Paired boots (3, loaded machine): init CPU -2.69, -2.97, -3.20 s; Atoms CPU median 28.92 to 27.20 s.
+
+**Digest tooling.** Each dumped point writes `NNN_refs.txt` (object id to creation index); `digest_pair.sh` names a ref
+text by its object and counts "ref numbering (same object both sides)" apart, and counts a checkout-revision difference
+(`/datum/getrev`) apart. Making reclaim independent of nesting was looked at and left (`docs/replacements.md`).
+
+## 2026-12-08 `look_cache_key()` in Rust (C2, feat/runtime-small-gains-2)
+
+`crates/game-fast/src/look_key.rs` (`docs/inert_init.md`, "`look_cache_key()`"): the appearance cache key, including
+the test build's `guarded()` lookup count and snapshot check. 332,677 of 334,108 boot calls in Rust.
+- Digest isolating it: equal except clock readings.
+- Paired boots (3): init complete median 43.14 to 39.48 s, init CPU 46.94 to 41.97 s; every pair gains.
+- `declares()` knows the built-in atom vars `color`, `alpha`, `plane`, `invisibility`, `pixel_x`, `pixel_y`.
+
+Digest boots in this checkout run to their 560 s timeout: after the test run writes its result markers,
+`world_next_tick()`'s shutdown never runs under the digest's deterministic clock (pair boots, which are not digest runs,
+exit). The digest is taken at init, so the result stands; each side costs about 9 minutes instead of 2.
+

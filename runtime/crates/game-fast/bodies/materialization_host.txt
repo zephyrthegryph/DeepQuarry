@@ -1,0 +1,12 @@
+proc /proc/materialization_host
+  2 GetVar {global "materialization_host"}
+  3 Not
+  4 Test
+  5 Jz @11
+  8 PushVal v[type 32 /datum/materialization_host]
+  9 New w0
+  10 SetVar {global "materialization_host"}
+  13 GetVar {global "materialization_host"}
+  14 Ret
+  17 End
+  sealed = 

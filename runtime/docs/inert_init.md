@@ -128,6 +128,8 @@ What this says:
 
      In every case the object named is the same one by creation index (the APC's `cell` var is equal on both sides).
      Only its heap slot number differs.
+     Since 2026-12-08 the compare checks this itself: each dumped point writes `NNN_refs.txt`, and a ref text is named by
+     the object it resolves to (`docs/replacements.md`, "Effectful").
    - **Cause of the ref numbering.** The interpreter reclaims garbage only at nest 0 (`bvm/src/lifetime.rs`, `reclaim`).
      DM code that a replacement calls runs nested, so the garbage made during an inert init is freed when the
      replacement returns, not at the DM's own instruction boundaries. Freed slots then come back in a different order,
@@ -289,3 +291,83 @@ Medians after the merge:
 
 Four of the five pairs gain. The gain is small, under 1 s, and it was first parked under the low-gain rule. Landed once
 that rule was withdrawn.
+
+### Getters (`crates/game-fast/src/getters.rs`)
+
+Eight small DM procs that the init path asks per atom and that only read one variable. Each call into DM costs a frame;
+these answer from the variable. All are Pure (checked by `BWORLD_REPLACE_VERIFY=1`: 0 failures). Each runs its DM for
+the case where it would do more than read (a system not yet initialized, a value still null), counted by reason.
+
+| Replacement | DM proc | Calls in a boot | As DM |
+|---|---|---:|---|
+| `lighting_is_initialized` | `/datum/system/lighting/proc/is_initialized` | 327,765 | 0 |
+| `atoms_booting` | `/proc/atoms_booting` | 327,688 | 0 |
+| `materialization_host` | `/proc/materialization_host` | 329,777 | 1, no host yet |
+| `skybox_ready` | `/datum/system/skybox/ready` | 315,336 | 1, not initialized yet |
+| `starlight_value` | `/datum/system/skybox/proc/starlight_value` | 315,336 | 1, not read from the config yet |
+| `dust_appearance_index` | `/datum/system/skybox/proc/dust_appearance_index` | 310,263 | 0 |
+| `system_ready` | `/datum/system/proc/ready` | 12,275 | 4, not initialized yet |
+| `mapedge_appearance` | `/datum/system/skybox/proc/mapedge_appearance` | 5,074 | 0 |
+
+Counts from the digest boot (`native <entry>` lines).
+
+Verify. Digest of every replacement but the getters against every replacement, both from one round state
+(`data/digest/g`): 1,227,989 lines.
+- Equal except clock readings, the checkout revision (origin/master moved between the two boots: another lane landed) and
+  312 ref-numbering values.
+- **All 312 resolve to the same object on both sides** (`NNN_refs.txt`, `docs/replacements.md` "Effectful"): the screen
+  objects' `assigned_map`/`screen_loc` (96 plane masters and 100 more screens), 20 APC `pushed_cell_ref`, 4
+  `map_name`, 4 list lines. The getters remove a DM frame per call, which moves the moment a reclaim pass runs at nest 0,
+  so freed ids come back in another order. No `stale` ref, no other difference.
+- `init_inert_parity` passes on both sides.
+
+Paired boots (`pair_boot.sh getters1 data/ex data/ex 3`; A runs every replacement but the getters, B all). The machine was
+loaded by three other lanes (pair 3 most), so wall seconds swing; the interpreter thread's CPU is the steadier number.
+
+| Pair | Atoms (s) A to B | Init complete (s) A to B | Atoms CPU (s) A to B | Init CPU (s) A to B |
+|---:|---:|---:|---:|---:|
+| 1 | 33.91 to 29.71 | 56.30 to 53.98 | 28.92 to 27.20 | 54.61 to 51.92 |
+| 2 | 33.35 to 28.25 | 54.31 to 50.18 | 28.63 to 25.63 | 53.16 to 50.19 |
+| 3 | 57.90 to 47.66 | 86.54 to 76.38 | 32.08 to 29.83 | 59.53 to 56.33 |
+| median | 33.91 to 29.71 | 56.30 to 53.98 | 28.92 to 27.20 | 54.61 to 51.92 |
+
+B gains in every pair: init CPU -2.69, -2.97, -3.20 s. All 11 tests pass on every boot.
+
+### `look_cache_key()` (`crates/game-fast/src/look_key.rs`)
+
+The appearance cache's key of an atom's next draw (`code/engine/present/look_cache.dm`): the type, then each var the
+type's draw reads as a key part, then the base vars no look has set. Where the boot spends it (profiled boot, sampled
+seconds): 5.77 s in the window that ends at "Initializations complete" (4.51 s under `boot_created_release()`, which
+settles every atom the boot held back; 1.03 s under `refresh_look()`) and 3.67 s after it. In the test build the type's
+var list is read through the shared cache's `guarded()`, which counts the lookup and checks the list against its
+build-time snapshot; that check was 1.21 s of it.
+
+What the Rust does:
+- reads `look_cache_vars_of` for the type as `guarded()` does, compares the list with its snapshot, then counts the lookup
+  (`guard_lookups`);
+- builds the key text: `look_key_part()` per value (null `_`, a number or path as text, text `t...`, a file `f...`, `\`
+  and `|` escaped as `look_key_escape()` escapes them), the base vars or `~` for each one `look_set_bits` marks, joined
+  with `|` as `jointext()` joins them.
+
+When it runs the DM (before anything is written), by reason: the type not in the cache yet (its builder runs), the
+cache's store not resolved, a list that differs from its snapshot, a holder with activations (`look_cache_granted()`),
+a holder with capability data, a value the key does not model (a primitive or proc path).
+
+Counts in the digest boot: 334,108 calls, 332,677 in Rust; as DM 854 type not in the cache yet, 477 activations,
+99 capability data, 1 store not resolved.
+
+Verify. Digest of every replacement but `look_cache_key` against every replacement (`data/digest/c2`): 1,225,085 lines,
+equal except clock readings (no ref numbering: the Rust frees nothing the DM would not). `init_inert_parity` and the
+other 11 focused tests pass on both sides.
+
+Paired boots (`pair_boot.sh c2a data/ex2 data/ex2 3`; A runs every replacement but `look_cache_key`, B all):
+
+| Pair | Atoms (s) A to B | Init complete (s) A to B | Atoms CPU (s) A to B | Init CPU (s) A to B |
+|---:|---:|---:|---:|---:|
+| 1 | 26.08 to 24.88 | 44.04 to 39.48 | 24.66 to 23.74 | 47.97 to 44.05 |
+| 2 | 25.72 to 24.08 | 43.14 to 40.92 | 24.77 to 23.48 | 46.94 to 41.97 |
+| 3 | 24.22 to 23.17 | 39.88 to 37.23 | 23.03 to 22.45 | 43.41 to 41.19 |
+| median | 25.72 to 24.08 | 43.14 to 39.48 | 24.66 to 23.48 | 46.94 to 41.97 |
+
+B gains in every pair: init complete -4.56, -2.22, -2.65 s; init CPU -3.92, -4.97, -2.22 s. Most of it is after Atoms
+(`boot_created_release()`). All 11 tests pass on every boot.

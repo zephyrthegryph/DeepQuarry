@@ -3356,6 +3356,97 @@ through the same set path when their keys sit at the tables' ends; a removed key
 table into the hole (`carry_table`'s swap-remove: rmvar 1 `Variable` moved, rmtype `String`, `Type`, `Variable` and
 `List` moves), which this lane does not compose.
 
+### Measured: piece C against master (test dme, medians of 3 sessions, wall s / CPU s)
+
+Each session runs warm newtype addvar rmvar body addstr dropstr header rmproc reparent midtype dmeadd rmtype in order
+(`run_shapes.sh`, `WORKERS=2`, release builds: master `8895cb2e3a3` against this lane at `51fc353e741`); four lanes shared
+the machine, so read CPU. Link and compose are the stage columns of `stages.py`; encode is `compose.encode` (full) or
+`compose.delta.encode` (wall only); "delta other" is `compose.delta.admit` + `compose.delta.classes`.
+
+| shape | path (master / lane) | request | link | compose | encode | delta other |
+|---|---|---|---|---|---|---|
+| newtype | full / delta | 30.9/32.6 -> 17.0/26.7 | 2.14/2.3 -> 1.54/1.4 | 5.86/5.8 -> 2.05/3.1 | 0.52 -> 0.89 | 0.61 |
+| addvar | full / delta | 18.5/27.0 -> 14.6/21.6 | 1.90/1.9 -> 1.62/1.7 | 5.14/5.7 -> 1.28/2.2 | 0.44 -> 0.38 | 0.45 |
+| rmvar | full / delta | 28.7/33.0 -> 21.9/29.0 | 1.39/1.4 -> 1.06/1.2 | 5.52/5.7 -> 1.28/2.2 | 0.63 -> 0.41 | 0.52 |
+| reparent | full / delta | 34.5/37.5 -> 31.4/33.5 | 1.37/2.0 -> 1.75/1.3 | 6.40/5.9 -> 1.96/2.6 | 1.27 -> 0.68 | 0.51 |
+| midtype | full / delta | 34.6/28.9 -> 20.4/25.0 | 3.63/2.6 -> 1.83/1.5 | 6.54/5.8 -> 1.64/2.6 | 0.66 -> 0.57 | 0.58 |
+| rmtype | full / full | 24.2/33.0 -> 27.5/32.3 | 3.80/3.5 -> 3.07/3.0 | 4.34/5.2 -> 4.13/5.0 | 0.47 -> 0.49 | - |
+
+Compose CPU falls by 2.7-3.5 s on every shape that composes from the delta; the link by about 0.9 CPU-s on newtype (no
+`Type` key moves). The delta encode (no row splice when a class record or list table changed, the full encode with row
+reuse) is not cheaper than the full composition's on newtype (0.89 against 0.52 s): the splice is the next gain there.
+
+Equivalence: `DMB_COMPOSE_VERIFY=1` sessions over newtype, addvar, rmvar, reparent and midtype (test and production dme),
+0 mismatches and the image equal each time; `dmb-equiv --all --ignore-debug` (no `--ignore-order`) of the session's output
+after midtype and after rmvar against a cold compile of the same tree, test and production dme: one difference,
+`order.var_name_strings` (`v3`), the one recorded in decision 6. Unit tests: `cargo test -p dmbc -p dm-link -p byond-dmb
+--lib`, all pass but `consuming_current_image_transfers_unique_words_and_invalidates_feature_receipt`, the flaky
+`fs_watch` rearm test and, in one run each, the two `resource_patch` tests and
+`rows_proved_at_the_same_answer_generation_are_not_asked_again` (ABI answer generations; none touch composition).
+
+### Where the type-slots lane stopped
+
+Landed: A (class order at the write), B (classes numbered by stable slot), C (class sets from the delta: newtype,
+addvar, reparent, midtype), rmvar (a set's record moved into the removed one's row). Lane 19's four class-side pieces
+(class-set entries through the undo log, a projection difference that names classes, `resize_tails` for `Variable` and
+`List` keys, `base/globals` and `base/nontext` dirty contributors) are part of C.
+
+Still full, and why:
+
+- **rmtype, dmerm, revert** (a type or file removed): the link's swap-remove moves `String`, `Type`, `Variable` and
+  `List` rows of other owners into the holes (rmtype: 3, 1, 2, 2). A moved string or class is referenced from procedure
+  images (re-bound by `LatestImage` when the delta `invalidates` their answers, but composition rewrites only the dirty
+  units' rows) and from class records, lists and variable records outside the set, which nothing indexes. Decided next
+  design: no `Type` moves at all (a removed class's slot stays empty and `ClassOrder` skips it at the write, positions
+  compacted, so the output is the cold one), and for strings the procedure rows whose image words changed (retain each
+  slot's image words, compare by pointer) join the rewritten rows, with the non-procedure users of a moved string found
+  by a scan of the class, list and variable rows for its old index (or the string table's own end order kept, as for
+  types). Not built.
+- **dmeadd, rmproc** (procedures added or removed): the procedure roster and declarations change; the delta rewrites
+  only existing procedure rows. Not built.
+- **header** after a patched body: "no retained model with its composition state" (the patch path keeps no compose
+  state); unchanged from master.
+- Lane 19's 27.8 s answer-rebind outlier (header#1) did not recur: header resolve 0.03-0.05 s, rebind 0.36-0.41 s in
+  every session of this lane (8 sessions). The about 1 CPU-s of the architectural path over the patch path on body
+  edits (abi, init, link) was not worked on.
+
+### Where the design was wrong against the code (piece C)
+
+- A class added anywhere moves the shared records' order: the ledger places a new class's declarations among the shared
+  ones and a shared variable and a procedure static swap (newtype, 3041 of 4706). The footer, assumed untouched by a set
+  without shared fields, is laid out again.
+- Procedure statics and runtime writes carry program-wide source ordinals that shift with any earlier type; no writer
+  reads them, so they compare without.
+- Membership is an encounter order across all owners, but only each owner's own list is written: compared per owner.
+- The modified-instance stage carries the type answers a second time; it needed its own comparison outside the set and
+  its retained identity refreshed after a set delta (a stale one refused the next set).
+- The shapes run cumulatively: a shape run right after another skips the steps between (reparent straight after newtype
+  also carries rmvar and rmproc), so a shape's decline must be read in the full order.
+
+## Lane 20 (`tools/dmb-incremental-20`): the encode, removals, procedures
+
+### The encode, measured by part
+
+The encode is now a stage of its own: request marks `compilation.encode_begin` and `compilation.encoded` around the full
+and the delta encode give `stages.py` an `encode` column (wall and CPU), and the writer has detail timers per part
+(`dmb.write.validate_references`, `.class_sites`, `.head`, `.lists`, `.tail`, `.certificate`; `compose.encode_reusing_rows`,
+`compose.validate_encoded`). One test-dme session (dev-fast build, loaded machine, wall s):
+
+| request | class sites | head (classes, mobs, strings) | lists | tail | certificate | total |
+|---|---|---|---|---|---|---|
+| warm (identity order) | 0 | 0.14 | 0.17 | 0.06 | 0.05 | 0.45 |
+| newtype (order changes) | 0.72 | 0.42 | 0.28 | 0.06 | 0.09 | 1.63 |
+| addvar (same order) | 0.04 | 0.22 | 0.13 | 0.07 | 0.11 | 0.61 |
+| rmvar (same order) | 0.04 | 0.15 | 0.09 | 0.05 | 0.10 | 0.46 |
+
+Where the newtype gap is: not the list rows (0.1-0.3 s, already copied from the previous image's bytes row by row) but
+the class sites. Under the identity order (every cold compile) no site is recorded; the first request that moves a
+class position walks every procedure's code for class-tagged operands (`class_order::sites_for`, 132k rows), and every
+later encode in the session carries the certified sites. A splice of the list table (the original plan) saves at most
+the lists and certificate parts (about 0.2 s); the walk is the part to remove: sites taken from the link's relocations
+(a code row's class operands are `Type` key references the image binds) or kept with the lowered unit, instead of found
+by decoding the words. Decided order: sites first, then the splice.
+
 ## 21. Where lane 19 stopped (lane `tools/dmb-incremental-core-19`, 2026-12-07)
 
 ### Landed

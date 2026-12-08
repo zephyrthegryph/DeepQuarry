@@ -11,6 +11,8 @@ use rustydream_bvm::replace::Replacement;
 
 mod entry_signature;
 pub mod inert_init;
+pub mod getters;
+pub mod look_key;
 pub mod sort_tim;
 
 /// The lock text the table was written against.
@@ -36,6 +38,15 @@ pub static REPLACEMENTS: &[Replacement] = &[
     inert_init::OPEN_AIR_START,
     inert_init::SPACE_APPEARANCE,
     sort_tim::SORT_TIM,
+    getters::LIGHTING_IS_INITIALIZED,
+    getters::SYSTEM_READY,
+    getters::SKYBOX_READY,
+    getters::STARLIGHT_VALUE,
+    getters::DUST_APPEARANCE_INDEX,
+    getters::MAPEDGE_APPEARANCE,
+    getters::ATOMS_BOOTING,
+    getters::MATERIALIZATION_HOST,
+    look_key::LOOK_CACHE_KEY,
 ];
 
 /// Lines for the boot report: what the replacements counted (calls run in Rust, calls run as DM by reason).

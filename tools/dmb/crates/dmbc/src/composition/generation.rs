@@ -259,10 +259,13 @@ impl RetainedGeneration {
             };
             match by_rows {
                 Some(encoded) => Ok(encoded),
-                None => inputs
-                    .model
-                    .encode_reusing_rows(previous.as_ref(), executor)
-                    .map_err(CompositionError::Decode),
+                None => {
+                    let _timer = dm_profile::detail_timer("compose.encode_reusing_rows");
+                    inputs
+                        .model
+                        .encode_reusing_rows(previous.as_ref(), executor)
+                        .map_err(CompositionError::Decode)
+                }
             }
         };
         // The previous generation is only a source of immutable row encodings.
@@ -272,7 +275,10 @@ impl RetainedGeneration {
         *current = None;
         self.evict_published_wire_memo();
         let (encoded, certificate) = encoded_result?;
-        validate_encoded(&encoded)?;
+        {
+            let _timer = dm_profile::detail_timer("compose.validate_encoded");
+            validate_encoded(&encoded)?;
+        }
         if !inputs.model.lists.retain_encoded_rows(certificate) {
             return Err(unsupported(
                 "canonical row certificate differs from current words",

@@ -927,6 +927,11 @@ impl Vm {
     pub(crate) fn is_type<H: Host>(&mut self, host: &mut H, v: &Value, ty: &Value) -> bool {
         match (v, ty) {
             (Value::Obj(o), Value::Type { ty, .. }) => host.type_of(*o).map(|t| self.is_subtype(t, *ty)).unwrap_or(false),
+            // `/client` compiles to primitive 59 (`istype(C)` with `var/client/C`): a /client object is one.
+            (Value::Obj(o), Value::Prim(59)) => match (host.type_of(*o), self.type_by_path(b"/client")) {
+                (Some(t), Some(c)) => self.is_subtype(t, c),
+                _ => false,
+            },
             // An alist is not a /list to istype() (islist() is TRUE for both), and is an /alist (host corpus `census_islist_alist`).
             (Value::List(l), Value::Prim(40)) => !host.lists().get(*l).is_some_and(|l| l.alist),
             (Value::List(l), Value::Type { ty, .. }) => {
