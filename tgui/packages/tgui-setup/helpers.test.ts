@@ -87,6 +87,8 @@ describe('the inlined copy', () => {
       'script-start',
       'dom-content-loaded',
       'asset-held',
+      'document-parsed',
+      'calls-deferred',
       'byond://',
     ]) {
       expect(source).toContain(text);
@@ -96,64 +98,98 @@ describe('the inlined copy', () => {
   });
 });
 
-describe('held sync assets', () => {
-  // happy-dom drops a script whose fetch fails, so record the insertions instead of querying the body.
-  let inserted: string[] = [];
-  const scripts = () => inserted;
-  const reset = () => {
+describe('the page start', () => {
+  // happy-dom drops a script whose fetch fails, so record the insertions instead of querying the body. Each insertion
+  // records whether #react-root was in the document at that moment: a bundle injected without it is React error 299.
+  let inserted: { src: string; root: boolean }[] = [];
+  let left: string[] = [];
+  const bundles = () => inserted.filter((n) => n.src.includes('held-'));
+  const freshPage = () => {
     document.body.innerHTML = '<div id="x"></div>';
     inserted = [];
+    left = [];
     const real = Object.getPrototypeOf(document.body).insertBefore;
     (document.body as any).insertBefore = function (node: any, ref: any) {
-      if (node.src) inserted.push(node.src);
+      if (node.src) {
+        inserted.push({
+          src: node.src,
+          root: document.getElementById('react-root') !== null,
+        });
+      }
       return real.call(this, node, ref);
     };
-  };
-  const loading = () =>
     Object.defineProperty(document, 'readyState', {
       value: 'loading',
       configurable: true,
     });
-  const loaded = () => delete (document as any).readyState;
-  it('are injected in order, once, when the page calls releaseHeldAssets and DOMContentLoaded never comes', () => {
-    reset();
-    loading();
+    // A fresh copy of the helpers, as the page's head runs them: the start is once per page.
+    new Function(source)();
+    // This copy's own record: an older copy's timers must not write into it.
+    const mine: string[] = [];
+    left = mine;
+    w.Byond.navigate = (href: string) => mine.push(href);
+  };
+  const parsed = () => delete (document as any).readyState;
+  const parseRoot = () => {
+    const root = document.createElement('div');
+    root.id = 'react-root';
+    document.body.appendChild(root);
+  };
+
+  it('waits for the parsed document: no bundle and no call to BYOND leaves while the parser is on the page', async () => {
+    freshPage();
     try {
+      // The page's assets script, then the parser still working through the body over several tasks
+      // (the script-start report fires from a timer meanwhile: a navigation then cut the body off).
       w.Byond.loadJs('http://127.0.0.1/held-a.js', true);
       w.Byond.loadJs('http://127.0.0.1/held-b.js', true);
-      expect(scripts().filter((u) => u.includes('held-'))).toEqual([]);
-      w.Byond.releaseHeldAssets('body-end');
-      w.Byond.releaseHeldAssets('body-end');
-      const got = scripts().filter((u) => u.includes('held-'));
-      expect(got.length).toBe(2);
-      expect(got[0]).toContain('held-a.js');
-      expect(got[1]).toContain('held-b.js');
+      w.Byond.sendMessage('early', { n: 1 });
+      await wait(40);
+      expect(bundles()).toEqual([]);
+      expect(left).toEqual([]);
+      expect(w.Byond.crumbs.map((c: any) => c.stage)).toContain(
+        'calls-deferred',
+      );
+      // The parser reaches #react-root, then the body-end script.
+      parseRoot();
+      w.Byond.documentParsed('body-end');
+      w.Byond.documentParsed('body-end');
+      w.Byond.sendMessage('ready');
+      expect(bundles().map((n) => n.src.slice(-9))).toEqual([
+        'held-a.js',
+        'held-b.js',
+      ]);
+      expect(bundles().every((n) => n.root)).toBe(true);
+      await wait(60);
+      const calls = left.map((h) => decodeURIComponent(h));
+      // All of them, in the order made: the early message, the page's script-start report (a timer), then ready.
+      expect(calls.length).toBe(3);
+      expect(calls[0]).toContain('type=early');
+      expect(calls[1]).toContain('ns=lifecycle');
+      expect(calls[2]).toContain('type=ready');
     } finally {
-      loaded();
+      parsed();
     }
   });
-  it('are injected by the timeout fallback when nothing else releases them', async () => {
-    reset();
-    // A fresh copy of the helpers: the release is once per page.
-    new Function(source)();
-    loading();
-    try {
-      w.Byond.loadJs('http://127.0.0.1/held-c.js', true);
-      expect(scripts().some((u) => u.includes('held-c.js'))).toBe(false);
-      await wait(1800);
-      expect(scripts().some((u) => u.includes('held-c.js'))).toBe(true);
-    } finally {
-      loaded();
-    }
+
+  it('a page without the body-end script starts when readyState leaves loading', () => {
+    freshPage();
+    w.Byond.loadJs('http://127.0.0.1/held-c.js', true);
+    expect(bundles()).toEqual([]);
+    parseRoot();
+    parsed();
+    document.dispatchEvent(new Event('readystatechange'));
+    expect(bundles().map((n) => n.src.slice(-9))).toEqual(['held-c.js']);
+    expect(bundles()[0].root).toBe(true);
   });
-  it('go straight in once the release has happened', () => {
-    reset();
-    loading();
-    try {
-      w.Byond.loadJs('http://127.0.0.1/held-d.js', true);
-      expect(scripts().some((u) => u.includes('held-d.js'))).toBe(true);
-    } finally {
-      loaded();
-    }
+
+  it('goes straight in once the document is parsed', () => {
+    freshPage();
+    parsed();
+    w.Byond.documentParsed('body-end');
+    w.Byond.loadJs('http://127.0.0.1/held-d.js', true);
+    w.Byond.sendMessage('late');
+    expect(bundles().map((n) => n.src.slice(-9))).toEqual(['held-d.js']);
+    expect(left.length).toBe(1);
   });
 });
