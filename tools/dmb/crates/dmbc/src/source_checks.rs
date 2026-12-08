@@ -18,9 +18,163 @@ use std::collections::{BTreeMap, HashSet};
 pub fn check(frontend: &ColdFrontend) -> Vec<Diagnostic> {
     check_with_store(frontend, None)
 }
-type CleanBodies = Option<(u128, HashSet<(SymbolId, u128)>)>;
-fn clean_bodies() -> &'static std::sync::Mutex<CleanBodies> {
-    static CLEAN: std::sync::Mutex<CleanBodies> = std::sync::Mutex::new(None);
+/// What one body's checks read of the tree: member names asked through an owner's ancestry (`constant_member`) or by name
+/// alone (`var_names`), the owners those were asked through, type paths looked up, and types whose own members were listed
+/// (`typesof(/T/verb)`). A declaration change that names none of them leaves the body's result as it was.
+#[derive(Default)]
+struct BodyReads {
+    names: HashSet<SymbolId>,
+    owners: HashSet<SymbolId>,
+    paths: HashSet<SymbolId>,
+    members_of: HashSet<SymbolId>,
+}
+impl BodyReads {
+    fn owner(&mut self, tree: &dm_tree::SemanticTree, owner: dm_ir::TypeId) {
+        if let Some(node) = tree.type_node(owner) {
+            self.owners.insert(node.path);
+        }
+    }
+}
+/// The bodies found clean, keyed by (owner path, body digest), each entered under what its checks read (`BodyReads`), so a
+/// classified declaration change reaches exactly the bodies that read something it changed and every other one stays clean
+/// unvisited (incremental_core.md section 23). Bodies seeded from a stored record carry no reads (`unread`): any change drops
+/// them.
+#[derive(Default)]
+struct CleanBodies {
+    identity: u128,
+    slots: std::collections::HashMap<(SymbolId, u128), u32>,
+    keys: Vec<Option<(SymbolId, u128)>>,
+    by_name: std::collections::HashMap<SymbolId, Vec<u32>>,
+    by_owner: std::collections::HashMap<SymbolId, Vec<u32>>,
+    by_path: std::collections::HashMap<SymbolId, Vec<u32>>,
+    by_members: std::collections::HashMap<SymbolId, Vec<u32>>,
+    unread: Vec<u32>,
+}
+impl CleanBodies {
+    fn new(identity: u128) -> Self {
+        Self { identity, ..Self::default() }
+    }
+    fn len(&self) -> usize {
+        self.slots.len()
+    }
+    fn contains(&self, key: &(SymbolId, u128)) -> bool {
+        self.slots.contains_key(key)
+    }
+    fn keys(&self) -> impl Iterator<Item = (SymbolId, u128)> + '_ {
+        self.slots.keys().copied()
+    }
+    fn insert(&mut self, key: (SymbolId, u128), reads: Option<BodyReads>) {
+        if self.slots.contains_key(&key) {
+            return;
+        }
+        let slot = self.keys.len() as u32;
+        self.keys.push(Some(key));
+        self.slots.insert(key, slot);
+        let Some(reads) = reads else {
+            self.unread.push(slot);
+            return;
+        };
+        for name in reads.names {
+            self.by_name.entry(name).or_default().push(slot);
+        }
+        for owner in reads.owners {
+            self.by_owner.entry(owner).or_default().push(slot);
+        }
+        for path in reads.paths {
+            self.by_path.entry(path).or_default().push(slot);
+        }
+        for owner in reads.members_of {
+            self.by_members.entry(owner).or_default().push(slot);
+        }
+    }
+    /// Move the memo to `tree`: through `change` (the classified change from the held tree) only the bodies that read
+    /// something it changed are dropped; without one, all of them.
+    fn carry(&mut self, tree: &dm_tree::SemanticTree, change: Option<&dm_tree::change_set::ChangeSince>) {
+        let identity = tree.declaration_identity();
+        if self.identity == identity {
+            return;
+        }
+        let held = self.len();
+        let Some(change) = change.filter(|change| change.from_identity == self.identity && change.set.unclassified.is_none())
+        else {
+            crate::daemon_eprintln!(
+                "native source checks: no classified change from the checked declarations, {held} clean bodies checked again"
+            );
+            *self = Self::new(identity);
+            return;
+        };
+        let mut reached: Vec<u32> = std::mem::take(&mut self.unread);
+        let unread = reached.len();
+        for name in &change.set.names {
+            reached.extend(self.by_name.get(name).into_iter().flatten());
+        }
+        for path in &change.set.hierarchy {
+            reached.extend(self.by_path.get(path).into_iter().flatten());
+        }
+        for owner in change.set.member_owners.iter().chain(&change.set.hierarchy) {
+            reached.extend(self.by_members.get(owner).into_iter().flatten());
+        }
+        let mut owners = 0usize;
+        if !change.set.hierarchy.is_empty() {
+            for (owner, slots) in &self.by_owner {
+                owners += 1;
+                if change.owner_dirty(tree, *owner) {
+                    reached.extend(slots);
+                }
+            }
+        }
+        let mut dropped = 0usize;
+        for slot in reached {
+            if let Some(key) = self.keys[slot as usize].take() {
+                self.slots.remove(&key);
+                dropped += 1;
+            }
+        }
+        self.identity = identity;
+        crate::daemon_eprintln!(
+            "native source checks: {dropped} of {held} clean bodies reached by the declaration change ({} names, {} types, {unread} unread, {owners} owners asked); the rest stay clean unvisited",
+            change.set.names.len(),
+            change.set.hierarchy.len()
+        );
+        if self.keys.len() > 2 * self.slots.len() + 1024 {
+            self.compact();
+        }
+    }
+    /// Drop the dead slots from every index.
+    fn compact(&mut self) {
+        let mut renumber = vec![u32::MAX; self.keys.len()];
+        let mut keys = Vec::with_capacity(self.slots.len());
+        for (old, key) in self.keys.iter().enumerate() {
+            if let Some(key) = key {
+                renumber[old] = keys.len() as u32;
+                keys.push(Some(*key));
+            }
+        }
+        let remap = |index: &mut std::collections::HashMap<SymbolId, Vec<u32>>| {
+            index.retain(|_, slots| {
+                slots.retain_mut(|slot| {
+                    *slot = renumber[*slot as usize];
+                    *slot != u32::MAX
+                });
+                !slots.is_empty()
+            });
+        };
+        remap(&mut self.by_name);
+        remap(&mut self.by_owner);
+        remap(&mut self.by_path);
+        remap(&mut self.by_members);
+        self.unread.retain_mut(|slot| {
+            *slot = renumber[*slot as usize];
+            *slot != u32::MAX
+        });
+        for slot in self.slots.values_mut() {
+            *slot = renumber[*slot as usize];
+        }
+        self.keys = keys;
+    }
+}
+fn clean_bodies() -> &'static std::sync::Mutex<Option<CleanBodies>> {
+    static CLEAN: std::sync::Mutex<Option<CleanBodies>> = std::sync::Mutex::new(None);
     &CLEAN
 }
 /// As `check`; a process that holds no memo for this tree (a one-shot compile) first seeds every memo from the record an
@@ -32,7 +186,7 @@ pub fn check_with_store(frontend: &ColdFrontend, store: Option<&crate::stored_re
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .as_ref()
-        .is_none_or(|(held, _)| *held != identity);
+        .is_none_or(|held| held.identity != identity);
     let seeded = match store.filter(|_| fresh) {
         Some(store) => {
             let _timer = dm_profile::detail_timer("source_checks.stored_load");
@@ -54,26 +208,28 @@ pub fn check_with_store(frontend: &ColdFrontend, store: Option<&crate::stored_re
 }
 fn check_all(frontend: &ColdFrontend) -> Vec<Diagnostic> {
     let tree = &frontend.snapshot.tree;
-    let var_names: HashSet<SymbolId> = tree
-        .members()
-        .iter()
-        .filter(|member| member.kind == MemberKind::Var)
-        .map(|member| member.name)
-        .collect();
+    // Every var name of the tree, gathered only when a body is checked.
+    let var_names: std::sync::OnceLock<HashSet<SymbolId>> = std::sync::OnceLock::new();
+    let var_names = || {
+        var_names.get_or_init(|| {
+            tree.members().iter().filter(|member| member.kind == MemberKind::Var).map(|member| member.name).collect()
+        })
+    };
     let mut bodies: Vec<&BodyOccurrence> = frontend.bodies.iter().collect();
     bodies.sort_by_key(|body| (body.source.encounter_ordinal, body.expanded_span.start));
-    // A body's checks read only the tree and the body's own text, so a body found clean under one tree (its declaration
-    // identity) is clean again with the same text and owner: a hot body edit re-checks the bodies it changed, not all of them.
+    // A body's checks read only the body's own text and what `BodyReads` records of the tree, so a body found clean is clean
+    // again with the same text and owner until a declaration change reaches one of its reads (`CleanBodies::carry`): a body
+    // edit re-checks the bodies it changed, a declaration change also the bodies that read what it changed, not all of them.
     // Only clean results are remembered; a body with errors is checked (and reported) every time.
     let identity = tree.declaration_identity();
     let clean = {
         let mut held = clean_bodies().lock().unwrap_or_else(|error| error.into_inner());
-        match held.take() {
-            Some((previous, set)) if previous == identity => set,
-            _ => HashSet::new(),
-        }
+        let mut clean = held.take().unwrap_or_else(|| CleanBodies::new(identity));
+        clean.carry(tree, tree.change_since().map(|change| &**change));
+        clean
     };
-    let checked: Vec<(Vec<(usize, String, Option<SourceLocation>)>, Option<(SymbolId, u128)>)> = bodies
+    type Checked = (Vec<(usize, String, Option<SourceLocation>)>, Option<((SymbolId, u128), Option<BodyReads>)>);
+    let checked: Vec<Checked> = bodies
         .par_iter()
         .map(|body| {
             // The body's digest is held on its code identity (`body_digest`): a carried body is not hashed again.
@@ -86,29 +242,33 @@ fn check_all(frontend: &ColdFrontend) -> Vec<Diagnostic> {
                 .map(|owner| owner.path);
             let key = owner.map(|owner| (owner, digest));
             if key.is_some_and(|key| clean.contains(&key)) {
-                return (Vec::new(), key);
+                return (Vec::new(), None);
             }
             let Ok(input) = frontend.body_input(body) else {
                 return (Vec::new(), None);
             };
-            let errors = body_errors(frontend, body, input.source(), &var_names);
-            let key = if errors.is_empty() { key } else { None };
+            let mut reads = BodyReads::default();
+            let errors = body_errors(frontend, body, input.source(), &var_names, &mut reads);
+            let key = if errors.is_empty() { key.map(|key| (key, Some(reads))) } else { None };
             (errors, key)
         })
         .collect();
     let mut clean = clean;
     let mut found = Vec::with_capacity(checked.len());
+    let mut entered = 0usize;
     for (errors, key) in checked {
-        if let Some(key) = key {
-            clean.insert(key);
+        if let Some((key, reads)) = key {
+            clean.insert(key, reads);
+            entered += 1;
         }
         found.push(errors);
     }
+    crate::daemon_eprintln!("native source checks: {entered} bodies checked and found clean, {} clean held", clean.len());
     // Bounded like the other process-wide memos: a long session of distinct texts starts over.
     if clean.len() > 1 << 20 {
-        clean.clear();
+        clean = CleanBodies::new(identity);
     }
-    *clean_bodies().lock().unwrap_or_else(|error| error.into_inner()) = Some((identity, clean));
+    *clean_bodies().lock().unwrap_or_else(|error| error.into_inner()) = Some(clean);
     dm_profile::request_mark("source_checks.bodies");
     let mut errors = Vec::new();
     for (body, found) in bodies.iter().zip(found) {
@@ -388,7 +548,11 @@ fn type_path(tree: &dm_tree::SemanticTree, owner: dm_ir::TypeId) -> Option<&str>
     tree.type_node(owner).and_then(|node| tree.symbols().text(node.path))
 }
 
-fn constant_member(tree: &dm_tree::SemanticTree, owner: Option<dm_ir::TypeId>, name: &str) -> bool {
+fn constant_member(tree: &dm_tree::SemanticTree, owner: Option<dm_ir::TypeId>, name: &str, reads: &mut BodyReads) -> bool {
+    if let Some(owner) = owner {
+        reads.owner(tree, owner);
+        reads.names.insert(SymbolId::of(name));
+    }
     owner
         .and_then(|owner| tree.resolve(owner, SymbolId::of(name), MemberKind::Var))
         .and_then(|member| tree.member(member))
@@ -493,6 +657,7 @@ fn typesof_errors(
     tree: &dm_tree::SemanticTree,
     lines: &[Line<'_>],
     errors: &mut Vec<(usize, String, Option<SourceLocation>)>,
+    reads: &mut BodyReads,
 ) {
     for line in lines {
         let tokens = &line.tokens;
@@ -520,6 +685,8 @@ fn typesof_errors(
             if path == "/world" {
                 errors.push((offset, "/world: not a prototype".to_owned(), None));
             } else if let Some(owner) = path.strip_suffix("/verb") {
+                reads.paths.insert(SymbolId::of(owner));
+                reads.members_of.insert(SymbolId::of(owner));
                 let declares = tree
                     .lookup_type(SymbolId::of(owner))
                     .is_some_and(|owner| tree.members().iter().any(|member| member.owner == owner && member.kind == MemberKind::Verb));
@@ -531,11 +698,12 @@ fn typesof_errors(
     }
 }
 
-fn body_errors(
+fn body_errors<'v>(
     frontend: &ColdFrontend,
     body: &BodyOccurrence,
     source: &str,
-    var_names: &HashSet<SymbolId>,
+    var_names: &dyn Fn() -> &'v HashSet<SymbolId>,
+    reads: &mut BodyReads,
 ) -> Vec<(usize, String, Option<SourceLocation>)> {
     let tree = &frontend.snapshot.tree;
     let owner = tree.member(body.member).map(|member| member.owner);
@@ -553,7 +721,7 @@ fn body_errors(
     }
     keyword_argument_errors(&lines, &mut errors);
     keyword_local_errors(&lines, &mut errors);
-    typesof_errors(tree, &lines, &mut errors);
+    typesof_errors(tree, &lines, &mut errors, reads);
     let mut braces = 0isize;
     let mut reported_types = HashSet::new();
     for line in lines.iter().skip(1) {
@@ -580,10 +748,10 @@ fn body_errors(
                     let owner_type = if receiver == "src" {
                         owner
                     } else {
-                        locals
-                            .get(receiver)
-                            .and_then(|(path, _)| path.as_deref())
-                            .and_then(|path| tree.lookup_type(SymbolId::of(path)))
+                        locals.get(receiver).and_then(|(path, _)| path.as_deref()).and_then(|path| {
+                            reads.paths.insert(SymbolId::of(path));
+                            tree.lookup_type(SymbolId::of(path))
+                        })
                     };
                     let field = tokens[index + 2].1;
                     (index + 2, owner_type, field, format!("{receiver}.{field}"))
@@ -592,11 +760,11 @@ fn body_errors(
                 };
                 let local = locals.get(token.1);
                 let constant = if member {
-                    constant_member(tree, field_owner, field)
+                    constant_member(tree, field_owner, field, reads)
                 } else if let Some((_, constant)) = local {
                     *constant
                 } else {
-                    !parameters.contains(token.1) && constant_member(tree, owner, field)
+                    !parameters.contains(token.1) && constant_member(tree, owner, field, reads)
                 };
                 if constant && writes(tokens, index, end) {
                     errors.push((token.2, format!("{subject}: cannot change constant value"), None));
@@ -610,7 +778,10 @@ fn body_errors(
                 && (tokens[index - 2].0 == TokenKind::Ident || matches!(tokens[index - 2].1, ")" | "]"))
                 && tokens.get(index + 1).is_none_or(|next| next.1 != "(")
                 && !tokens[..index].iter().any(|earlier| earlier.1 == "?")
-                && !var_names.contains(&SymbolId::of(token.1))
+                && {
+                    reads.names.insert(SymbolId::of(token.1));
+                    !var_names().contains(&SymbolId::of(token.1))
+                }
                 && !dm_ir::builtin_names::is_builtin_var(token.1)
             {
                 errors.push((
@@ -624,7 +795,10 @@ fn body_errors(
                 if let Some((Some(path), _)) = locals.get(token.1) {
                     if !parameters.contains(token.1)
                         && !path.starts_with("/list")
-                        && !known_type(tree, path)
+                        && {
+                            reads.paths.insert(SymbolId::of(path));
+                            !known_type(tree, path)
+                        }
                         && reported_types.insert(token.1)
                     {
                         let statement = line_text(source, line);
@@ -1214,6 +1388,73 @@ mod tests {
             .iter()
             .any(|message| message.contains("cannot change constant value")));
     }
+    fn tree_of(source: &str) -> std::sync::Arc<dm_tree::SemanticTree> {
+        let front =
+            dm_tree::frontend::build(std::path::Path::new("source-check-carry.dme"), &Text(source.into()), &Default::default(), 1)
+                .unwrap();
+        std::sync::Arc::clone(&front.snapshot.tree)
+    }
+    /// A classified declaration change drops exactly the clean bodies that read something it changed (a name, a type path, a
+    /// type under a changed ancestry, a type whose own members were listed) and every unread (seeded) body; a change the
+    /// memo cannot place (another starting tree, none at all) drops them all.
+    #[test]
+    fn a_declaration_change_reaches_only_the_clean_bodies_that_read_it() {
+        use super::{BodyReads, CleanBodies};
+        use dm_ir::SymbolId;
+        use dm_tree::change_set::{ChangeSince, StructuralChangeSet};
+        let key = |n: u128| (SymbolId::of("/datum/a"), n);
+        let reads = |names: &[&str], owners: &[&str], paths: &[&str], members_of: &[&str]| {
+            let set = |items: &[&str]| items.iter().map(|item| SymbolId::of(item)).collect();
+            BodyReads { names: set(names), owners: set(owners), paths: set(paths), members_of: set(members_of) }
+        };
+        let first = tree_of("/datum/a\n    var/x = 1\n/datum/b\n/datum/b/c\n");
+        let second = tree_of("/datum/a\n    var/x = 2\n/datum/b\n/datum/b/c\n/datum/d\n");
+        let third = tree_of("/datum/a\n    var/x = 3\n/datum/b\n/datum/d\n");
+        let mut memo = CleanBodies::new(7);
+        memo.insert(key(1), Some(reads(&["x"], &["/datum/a"], &[], &[])));
+        memo.insert(key(2), Some(reads(&["y"], &["/datum/b/c"], &[], &[])));
+        memo.insert(key(3), Some(reads(&[], &[], &["/datum/d"], &[])));
+        memo.insert(key(4), Some(reads(&[], &[], &[], &["/datum/a"])));
+        memo.insert(key(5), Some(BodyReads::default()));
+        memo.insert(key(6), None);
+        let names = ChangeSince {
+            from_identity: 7,
+            set: StructuralChangeSet {
+                member_owners: [SymbolId::of("/datum/a")].into(),
+                names: [SymbolId::of("x")].into(),
+                rows_changed: 1,
+                ..Default::default()
+            },
+        };
+        memo.carry(&first, Some(&names));
+        let held = |memo: &CleanBodies| (1..=6).filter(|n| memo.contains(&key(*n))).collect::<Vec<_>>();
+        assert_eq!(held(&memo), vec![2, 3, 5], "a changed name and owner reach bodies 1 and 4; the unread body 6 drops");
+        let hierarchy = ChangeSince {
+            from_identity: first.declaration_identity(),
+            set: StructuralChangeSet { hierarchy: [SymbolId::of("/datum/b")].into(), ..Default::default() },
+        };
+        memo.carry(&second, Some(&hierarchy));
+        assert_eq!(held(&memo), vec![3, 5], "a reparented ancestor reaches body 2, read through /datum/b/c");
+        memo.insert(key(1), Some(reads(&["x"], &[], &[], &[])));
+        let added = ChangeSince {
+            from_identity: second.declaration_identity(),
+            set: StructuralChangeSet { hierarchy: [SymbolId::of("/datum/d")].into(), ..Default::default() },
+        };
+        memo.carry(&second, Some(&added));
+        assert_eq!(held(&memo), vec![1, 3, 5], "the same tree carries nothing away");
+        let removed = ChangeSince {
+            from_identity: second.declaration_identity(),
+            set: StructuralChangeSet { hierarchy: [SymbolId::of("/datum/b/c")].into(), ..Default::default() },
+        };
+        let mut other = CleanBodies::new(second.declaration_identity());
+        other.insert(key(3), Some(reads(&[], &[], &["/datum/b/c"], &[])));
+        other.insert(key(5), Some(BodyReads::default()));
+        other.carry(&third, Some(&removed));
+        assert_eq!(held(&other), vec![5], "a removed type reaches the body that looked its path up");
+        let stale = ChangeSince { from_identity: 1, set: Default::default() };
+        memo.carry(&third, Some(&stale));
+        assert_eq!(held(&memo), Vec::<u128>::new(), "a change from another tree drops every body");
+    }
     #[test]
     fn indent_unit_is_the_first_indented_line() {
         // Pinned 516.1681: fixtures/diagnostics/cases/tab_space_mix.
@@ -1417,7 +1658,7 @@ mod stored {
     pub(super) fn sizes() -> [usize; 4] {
         let lock = |count: usize| count;
         [
-            lock(clean_bodies().lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or(0, |(_, set)| set.len())),
+            lock(clean_bodies().lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or(0, |held| held.len())),
             lock(braces_cache().lock().unwrap_or_else(|e| e.into_inner()).len()),
             lock(unterminated_cache().lock().unwrap_or_else(|e| e.into_inner()).len()),
             lock(piece_cache().lock().unwrap_or_else(|e| e.into_inner()).len()),
@@ -1445,11 +1686,11 @@ mod stored {
     fn snapshot(identity: u128) -> Option<Memo> {
         let clean = {
             let held = clean_bodies().lock().unwrap_or_else(|e| e.into_inner());
-            let (held_identity, set) = held.as_ref()?;
-            if *held_identity != identity {
+            let held = held.as_ref()?;
+            if held.identity != identity {
                 return None;
             }
-            let mut clean: Vec<_> = set.iter().copied().collect();
+            let mut clean: Vec<_> = held.keys().collect();
             clean.sort_unstable();
             clean
         };
@@ -1572,9 +1813,12 @@ mod stored {
         let taken = memo.clean.len() + memo.braces.len() + memo.unterminated.len() + memo.pieces.len();
         {
             let mut held = clean_bodies().lock().unwrap_or_else(|e| e.into_inner());
-            match held.as_mut() {
-                Some((held_identity, set)) if *held_identity == identity => set.extend(memo.clean),
-                _ => *held = Some((identity, memo.clean.into_iter().collect())),
+            let clean = match held.as_mut() {
+                Some(clean) if clean.identity == identity => clean,
+                _ => held.insert(CleanBodies::new(identity)),
+            };
+            for key in memo.clean {
+                clean.insert(key, None);
             }
         }
         braces_cache().lock().unwrap_or_else(|e| e.into_inner()).extend(memo.braces);

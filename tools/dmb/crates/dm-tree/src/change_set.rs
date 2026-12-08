@@ -39,6 +39,11 @@ impl ChangeSince {
             || (self.set.names.contains(&name)
                 && StructuralChangeSet::under(tree, owner, &self.set.member_owners))
     }
+    /// Whether anything read through `owner`'s ancestry may differ: `owner` or one of its ancestors was added, removed
+    /// or reparented.
+    pub fn owner_dirty(&self, tree: &SemanticTree, owner: SymbolId) -> bool {
+        StructuralChangeSet::under(tree, owner, &self.set.hierarchy)
+    }
     /// Whether a name-global answer (any owner) may differ.
     pub fn name_dirty(&self, name: SymbolId) -> bool {
         self.set.names.contains(&name) || !self.set.hierarchy.is_empty()
