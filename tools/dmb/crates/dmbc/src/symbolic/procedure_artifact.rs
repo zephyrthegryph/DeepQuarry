@@ -73,6 +73,11 @@ impl Contribution {
     pub(super) fn current_source(&self) -> &dm_tree::frontend::SourceLocation {
         &self.binding.origin.source
     }
+    /// The body moved (same text, same source place; its expanded span, declaration occurrence or member id shifted by an
+    /// earlier edit): the origin is the one value of the contribution that names those positions.
+    pub(super) fn rebase_origin(&mut self, body: &dm_tree::frontend::BodyOccurrence) {
+        self.binding.origin = body.clone();
+    }
 
 }
 impl ReusableProcedureArtifact {
@@ -621,5 +626,15 @@ impl Contribution {
             })
             && self.binding.debug == other.binding.debug
             && self.binding.helpers == other.binding.helpers
+            && {
+                // The origin too: a kept unit whose body moved is rebased, and must name the place the walk does.
+                let (a, b) = (&self.binding.origin, &other.binding.origin);
+                a.declaration == b.declaration
+                    && a.member == b.member
+                    && a.expanded_span == b.expanded_span
+                    && a.ast_path == b.ast_path
+                    && a.source == b.source
+                    && a.setting_context_origins == b.setting_context_origins
+            }
     }
 }

@@ -12,6 +12,8 @@ GLOBAL_REAL_VAR(list/ctor_plans)
 GLOBAL_REAL_VAR(ctor_plan_current) = 0
 /// Plans built (the bench reads it).
 GLOBAL_REAL_VAR(ctor_plans_built) = 0
+/// Atoms CreateAtoms() initialized through InitAtomInert() (the plan census logs it).
+GLOBAL_REAL_VAR(ctor_inert_inits) = 0
 
 /// The CTOR_* bits of A's type, or 0 while they cannot be worked out yet (the steps take their old path then).
 /proc/ctor_plan_of(atom/A)
@@ -50,6 +52,8 @@ GLOBAL_REAL_VAR(ctor_plans_built) = 0
 		bits |= CTOR_DECLS_INIT
 	if(rx_type_enrols(A))
 		bits |= CTOR_ENROLS
+	if((bits & CTOR_FROM_TABLE) && !(bits & (CTOR_EARLY_STARTS | CTOR_PARAM_EARLY | CTOR_RESOLVER)) && (!(bits & CTOR_ENGINE_INIT) || (bits & CTOR_SETUP_ONLY)))
+		bits |= CTOR_INERT
 	if(!ctor_plans)
 		ctor_plans = list()
 	ctor_plans[A.type] = bits
@@ -86,7 +90,7 @@ GLOBAL_REAL_VAR(list/ctor_plan_miss_types)
 	var/missed = 0
 	for(var/reason in ctor_plan_misses)
 		missed += ctor_plan_misses[reason]
-	log_world("CTOR PLAN census ([label]): [ctor_plans_built] plans built, [length(ctor_plans)] types planned; [missed] ctor_plan_of() answers without a plan")
+	log_world("CTOR PLAN census ([label]): [ctor_plans_built] plans built, [length(ctor_plans)] types planned; [missed] ctor_plan_of() answers without a plan; [ctor_inert_inits] atoms took the inert path (InitAtomInert())")
 	for(var/reason in ctor_plan_misses)
 		var/list/by_type = ctor_plan_miss_types[reason]
 		var/list/top = list()
@@ -108,7 +112,7 @@ GLOBAL_REAL_VAR(list/ctor_plan_scanned)
 /proc/ctor_plan_bits_text(bits)
 	var/static/list/names = list("early_starts" = CTOR_EARLY_STARTS, "param_early" = CTOR_PARAM_EARLY, "setup_early" = CTOR_SETUP_EARLY, "from_table" = CTOR_FROM_TABLE,
 		"resolver" = CTOR_RESOLVER, "preinit" = CTOR_PREINIT, "starts" = CTOR_STARTS, "decls_init" = CTOR_DECLS_INIT, "engine_init" = CTOR_ENGINE_INIT,
-		"enrols" = CTOR_ENROLS, "setup_only" = CTOR_SETUP_ONLY, "materialize_known" = CTOR_MATERIALIZE_KNOWN, "materialize_work" = CTOR_MATERIALIZE_WORK)
+		"enrols" = CTOR_ENROLS, "setup_only" = CTOR_SETUP_ONLY, "materialize_known" = CTOR_MATERIALIZE_KNOWN, "materialize_work" = CTOR_MATERIALIZE_WORK, "inert" = CTOR_INERT)
 	if(!bits)
 		return "no plan"
 	var/list/held = list()

@@ -215,6 +215,8 @@ SYSTEM_DEF(atoms)
 /// Exists solely so a runtime in the creation logic doesn't cause initialized to totally break.
 /datum/system/atoms/proc/CreateAtoms(datum/materialize_batch/batch, list/atoms)
 	var/list/mapload_arg = list(TRUE)
+	var/last_type
+	var/last_bits = 0
 	#ifdef TESTING
 	var/count = 0
 	#endif
@@ -228,7 +230,16 @@ SYSTEM_DEF(atoms)
 				var/atom/A = atoms[I]
 				if(!(A.flags & ATOM_INITIALIZED))
 					PROFILE_INIT_ATOM_BEGIN()
-					InitAtom(A, TRUE, mapload_arg)
+					// The type's plan, read again only where the type changes (a load meets its types in runs): an inert type's atom takes the lean
+					// InitAtomInert(), every other InitAtom().
+					if(A.type != last_type)
+						last_type = A.type
+						last_bits = ctor_plan_of(A)
+					if((last_bits & CTOR_INERT) && !A.color && !QDELING(A))
+						InitAtomInert(A, last_bits, mapload_arg, TRUE)
+						ctor_inert_inits++
+					else
+						InitAtom(A, TRUE, mapload_arg)
 					PROFILE_INIT_ATOM_END(A)
 					#ifdef TESTING
 					count++
@@ -267,7 +278,14 @@ SYSTEM_DEF(atoms)
 				PROFILE_INIT_ATOM_BEGIN()
 				// One atom's throw is reported with its type and the scan goes on: an abort here left every later atom uninitialized.
 				try
-					InitAtom(A, FALSE, mapload_arg)
+					if(A.type != last_type)
+						last_type = A.type
+						last_bits = ctor_plan_of(A)
+					if((last_bits & CTOR_INERT) && !A.color && !QDELING(A))
+						InitAtomInert(A, last_bits, mapload_arg, FALSE)
+						ctor_inert_inits++
+					else
+						InitAtom(A, FALSE, mapload_arg)
 				catch(var/exception/scan_e)
 					A.flags |= ATOM_INITIALIZED
 					LAZYADD(GLOB.boot_system_failures, "world scan: [A.type] at [A.x],[A.y],[A.z]: [scan_e.name]")

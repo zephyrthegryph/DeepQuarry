@@ -33,7 +33,11 @@ ORDER = [
 # toggles p2's second parameter (present after odd k). Run them after warm newtype addvar rmvar.
 # `edit#k` is a body edit of its own (p1 returns 10k + 2) that never toggles the header: edit#1 ... edit#10 is the
 # repeated body shape with edits accumulating in one session.
-REPEATED = ("body", "addstr", "dropstr", "header", "edit")
+# `objaddvar#k` / `objrmvar#k` add and remove a var on a base class (`/obj`, thousands of descendants) on top of the rmvar
+# state: objaddvar#k declares x_k and x_(k+1) on /obj (from objrmvar#(k-1)'s x_k it adds one var; objaddvar#1 adds two),
+# objrmvar#k keeps only x_(k+1). Run them as objaddvar#1 objrmvar#1 objaddvar#2 objrmvar#2 ... after warm newtype addvar
+# rmvar; objaddvar#1 is the warm-up of the cycle.
+REPEATED = ("body", "addstr", "dropstr", "header", "edit", "objaddvar", "objrmvar")
 
 
 def repeated(shape):
@@ -52,6 +56,9 @@ def features(shape):
     if rep:
         base, k = rep
         f = features("rmvar")
+        if base in ("objaddvar", "objrmvar"):
+            f["objvars"] = [k, k + 1] if base == "objaddvar" else [k + 1]
+            return f
         f["header"] = (k % 2 == 1) if base == "header" else (base != "edit" and (k - 1) % 2 == 1)
         f["body"] = {"body": ("edit", k), "edit": ("edit", k), "addstr": ("str", k), "dropstr": ("drop", k),
                      "header": ("drop", k)}[base]
@@ -70,6 +77,7 @@ def features(shape):
         "reparent": "reparent" in done,
         "midtype": "midtype" in done,
         "extra": "dmeadd" in done and "dmerm" not in done,
+        "objvars": [],
     }
     if "dropstr" in done:
         f["body"] = "drop"
@@ -110,6 +118,8 @@ def block(salt, f):
         lines += [""]
     if f["midtype"]:
         lines += [f"/datum/ticket/lane_bench_{salt}_mid", "\tvar/m = 1", ""]
+    if f["objvars"]:
+        lines += ["/obj"] + [f"\tvar/lane_bench_ov_{salt}_{n} = {n}" for n in f["objvars"]] + [""]
     return "\n".join(lines) + "\n"
 
 
