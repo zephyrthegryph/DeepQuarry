@@ -109,6 +109,7 @@ GLOBAL_LIST_EMPTY(derives_running)
 	LAZYREMOVE(GLOB.derives_running, holder)
 	if(holder.vars[target] == value)
 		return
-	holder.vars[target] = value // ALLOW(api): the engine writes a derives() target and publishes it
+	if(!holder.set_var_by_name(target, value))
+		declare_report("derives.dm: [holder.type].[target] refused the engine's value: it does not fit the var's declared type")
 	if(!init)
 		tracked_changed(holder, target)

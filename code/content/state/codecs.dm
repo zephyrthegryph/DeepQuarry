@@ -61,10 +61,10 @@
 
 /datum/state_codec/frame_type/decode(datum/owner, var_name, encoded, datum/state_context/ctx)
 	if(isnull(encoded))
-		owner.vars[var_name] = null // ALLOW(api): state serializer codecs
+		owner.set_var_by_name(var_name, null)
 		return
 	if(!islist(encoded))
-		owner.vars[var_name] = encoded // ALLOW(api): state serializer codecs
+		owner.set_var_by_name(var_name, encoded)
 		return
 	var/list/nested = encoded[STATE_WRAP_OWNED]
-	owner.vars[var_name] = ctx.materialize_datum(nested) // ALLOW(api): state serializer codecs
+	owner.set_var_by_name(var_name, ctx.materialize_datum(nested))

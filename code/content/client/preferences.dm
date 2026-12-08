@@ -569,7 +569,7 @@ CAPABILITIES(/datum/preferences)
 					continue
 				for(var/key, value in instance.var_changes)
 					if(!own_species.set_acceptance_shape_field(key, value))
-						own_species.vars[key] = value // ALLOW(api): custom species prefs copied by name
+						own_species.set_var_by_name(key, value)
 	character.update_transform()
 
 	// Snowflake shapeshifter bodytype derivation — this is what makes vanity_copy_to

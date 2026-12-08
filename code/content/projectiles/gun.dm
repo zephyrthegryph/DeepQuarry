@@ -28,7 +28,7 @@
 		var/propvalue = LAZYACCESS(settings, propname)
 		if(gun.vars[propname] == propvalue)
 			continue
-		gun.vars[propname] = propvalue // ALLOW(api): firemode settings table applied to the gun
+		gun.set_var_by_name(propname, propvalue)
 		tracked_changed(gun, propname) // a setting the gun tracks (modifystate, charge_cost) redraws what reads it
 
 //Parent gun type. Guns are weapons that can be aimed at mobs and act over a distance

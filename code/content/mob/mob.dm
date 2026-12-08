@@ -1602,7 +1602,7 @@ MSG_DEF_SELF(vv/no_languages, "This mob knows no languages.")
 	for(var/variable in remembered)
 		if(variable in user.vars)
 			if(user.vars[variable] == to_edit?[variable])
-				user.vars[variable] = remembered[variable] // ALLOW(api): remembered user vars restored by name (admin possession)
+				user.set_var_by_name(variable, remembered[variable])
 	STATE_SET(src, item_misc, user_vars_remembered, null)
 
 /obj/item/equipped(mob/living/user, slot_equipped)

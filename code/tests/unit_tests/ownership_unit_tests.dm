@@ -7,7 +7,8 @@
 	var/datum/own_test_partner/partner
 	var/list/members
 	var/list/peers
-	var/datum/own_test_child/view
+	/// The tests point it at a child, a turf and a registry species.
+	var/datum/view
 	var/datum/species/species
 	var/released = 0
 

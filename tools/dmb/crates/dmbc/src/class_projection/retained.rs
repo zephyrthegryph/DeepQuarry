@@ -103,6 +103,8 @@ struct Owner<'a> {
 }
 pub(super) struct Request<'a> {
     store: &'a ClassProjections,
+    /// The tree the request reads: `finish` enters the receipts it stores in the answer reader index against it.
+    tree: &'a dm_tree::SemanticTree,
     owners: HashMap<SymbolId, Owner<'a>>,
 }
 fn source_bearing(value: &SemanticValue) -> bool {
@@ -285,25 +287,10 @@ impl ClassProjections {
             self.declined.fetch_add(1, Ordering::Relaxed);
             return None;
         };
-        // With a query database, a stored owner's reads are proven by the session's answer table (one answer per query,
-        // shared with every stage of the request; `DMB_QUERY_VERIFY=1` checks the tree gives the same answers) and its
-        // receipts carry no domain versions. Without one, the tree's domain versions certify them as before.
-        let answer = |query: &ResolveQuery| Resolver::resolve(tree, *query);
-        let answers = self
-            .answers
-            .as_deref()
-            .filter(|db| db.answers_bound_to(tree))
-            .map(|db| db.request_answers(&answer));
-        let admission = dm_session::ReceiptAdmission::with_oracle(
-            tree,
-            answers.as_ref().map(|answers| {
-                answers as &dyn dm_session::AnswerOracle<dm_ir::ResolveQuery, dm_ir::ResolvedMeaning>
-            }),
-        );
         // Owners are independent: compare each with its retained projection in parallel (43k owners).
         use rayon::prelude::*;
         let keys: Vec<_> = keys.into_iter().collect();
-        let owners =
+        let owners = self.with_admission(tree, |admission| {
             keys.into_par_iter()
                 .filter_map(|(owner, key)| {
                     let Some((key, inputs, pending)) = key else {
@@ -362,11 +349,38 @@ impl ClassProjections {
                         },
                     ))
                 })
-                .collect();
+                .collect()
+        });
         Some(Request {
             store: self,
+            tree,
             owners,
         })
+    }
+    /// Run `f` with this request's receipt admission. With a query database, a stored owner's reads are proven by the
+    /// session's answer table (one answer per query, shared with every stage of the request; `DMB_QUERY_VERIFY=1` checks
+    /// the tree gives the same answers) and its receipts carry no domain versions. Without one, the tree's domain
+    /// versions certify them as before.
+    fn with_admission<R>(
+        &self,
+        tree: &dm_tree::SemanticTree,
+        f: impl FnOnce(
+            &dm_session::ReceiptAdmission<'_, ResolveQuery, dm_ir::ResolvedMeaning, dm_ir::ReadDomain, dm_tree::SemanticTree>,
+        ) -> R,
+    ) -> R {
+        let answer = |query: &ResolveQuery| Resolver::resolve(tree, *query);
+        let answers = self
+            .answers
+            .as_deref()
+            .filter(|db| db.answers_bound_to(tree))
+            .map(|db| db.request_answers(&answer));
+        let admission = dm_session::ReceiptAdmission::with_oracle(
+            tree,
+            answers.as_ref().map(|answers| {
+                answers as &dyn dm_session::AnswerOracle<dm_ir::ResolveQuery, dm_ir::ResolvedMeaning>
+            }),
+        );
+        f(&admission)
     }
     pub(crate) fn visit_storage(
         &self,
@@ -474,12 +488,14 @@ impl Request<'_> {
         });
     }
     pub(super) fn finish(self) {
+        let (store, tree) = (self.store, self.tree);
+        store.with_admission(tree, |admission| {
         for owner in self.owners.into_values() {
             if owner.hit.is_some() {
                 continue;
             }
             if owner.produced.len() != owner.next || owner.next != owner.inputs.len() {
-                self.store.declined.fetch_add(1, Ordering::Relaxed);
+                store.declined.fetch_add(1, Ordering::Relaxed);
                 continue;
             }
             let reads = owner.recorder.reads();
@@ -489,18 +505,20 @@ impl Request<'_> {
                 &owner.key,
                 &reads,
             ) else {
-                self.store.declined.fetch_add(1, Ordering::Relaxed);
+                store.declined.fetch_add(1, Ordering::Relaxed);
                 continue;
             };
-            self.store.recomputed.fetch_add(1, Ordering::Relaxed);
-            self.store.attempt.with_pending(|leases| {
+            store.recomputed.fetch_add(1, Ordering::Relaxed);
+            let receipt: dm_session::Receipt<_, _, _> = reads.into();
+            let noted = receipt.clone();
+            let stored = store.attempt.with_pending(|leases| {
                 if owner.rejected_local_input {
                     // Locator and semantic reads do not contain local defaults
                     // or metadata. Preserve the actual fresh owner after this
                     // rejection; equal ledgers cannot re-admit its old payload.
                     return leases.values.insert_fresh_with_qualified_receipt(
                         owner.key.into(),
-                        reads.into(),
+                        receipt,
                         weight,
                         || OwnerProjection {
                             inputs: owner.inputs,
@@ -511,14 +529,20 @@ impl Request<'_> {
                 }
                 leases
                     .values
-                    .insert_with(owner.key.into(), reads, weight, || {
+                    .insert_with_receipt(owner.key.into(), receipt, weight, || {
                         OwnerProjection {
                             inputs: owner.inputs,
                             values: owner.produced,
                         }
                     })
+                    .is_some()
             });
+            // Held clean in the answer reader index from now: the next request does not prove it read by read.
+            if stored == Some(true) {
+                admission.note_recorded(&noted);
+            }
         }
+        });
     }
 }
 #[cfg(test)]

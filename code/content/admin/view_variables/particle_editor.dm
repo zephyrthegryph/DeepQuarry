@@ -201,7 +201,7 @@ CAPABILITIES(/datum/particle_editor)
 			target().particles.datum_flags |= DF_VAR_EDITED
 			return TRUE
 
-	owner.vars[param_var_name] = var_value // ALLOW(api): admin particle editor
+	owner.set_var_by_name(param_var_name, var_value)
 	target().particles.datum_flags |= DF_VAR_EDITED
 	return TRUE
 
