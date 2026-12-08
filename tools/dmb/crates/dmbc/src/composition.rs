@@ -1245,6 +1245,8 @@ fn compose_records_core(
     if mode == Mode::FinalModel {
         return Ok(Composed::Model(Box::new(dmb)));
     }
+    // The encode is its own stage of the request timeline (wall and CPU, `stages.py` column `encode`).
+    dm_profile::request_mark("compilation.encode_begin");
     let phase = dm_profile::detail_timer("compose.encode");
     let bytes = match generation {
         Some(generation) => {
@@ -1267,6 +1269,7 @@ fn compose_records_core(
     })
     .map_err(CompositionError::Decode)?;
     drop(phase);
+    dm_profile::request_mark("compilation.encoded");
     Ok(Composed::Encoded(bytes))
 }
 fn attached_key_present(dmb: &Dmb, key: Key, index: u32, map_initializers: &HashSet<u32>) -> bool {
