@@ -4486,6 +4486,7 @@ dependencies = [
  "rustydream-protocol",
  "rustydream-resources",
  "rustydream-server",
+ "rustydream-type-infer",
  "serde_json",
  "tokio",
  "vg-host",
@@ -4706,6 +4707,15 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "rustydream-type-infer"
+version = "0.1.0"
+dependencies = [
+ "rustydream-aot-gen",
+ "rustydream-bvm",
+ "rustydream-image",
 ]
 
 [[package]]

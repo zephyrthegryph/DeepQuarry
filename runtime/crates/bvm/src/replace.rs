@@ -381,6 +381,7 @@ impl<H: Host> Ops for Ctx<'_, H> {
     fn write_field(&mut self, obj: &Value, name: StrId, site: u32, v: Value) -> Result<(), Trap> {
         match obj {
             Value::Obj(o) => {
+                infer_note!(self.host, crate::infercheck::Place::Field(self.host.type_of(*o), name), &v);
                 let Some(v) = self.vm.write_obj_field_fast_at(self.host, *o, site as usize, v) else { return Ok(()) };
                 self.vm.write_obj_field_slow(self.host, *o, name, crate::fieldic::dense_key(site as usize), site as usize, v)
             }
@@ -888,6 +889,10 @@ impl Vm {
         let mut globals = Vec::with_capacity(rep.globals.len());
         for g in rep.globals {
             let id = self.find_str(g.as_bytes()).ok_or_else(|| Problem::Refused(format!("global {g}: no such name in the image")))?;
+            // Two globals of one name (two types' `var/static` of the same name) would make the name name either: refused.
+            if image.globals.iter().filter(|x| x.name == id).count() > 1 {
+                return Err(Problem::Refused(format!("global {g}: more than one global has that name")));
+            }
             globals.push(*self.global_names.get(&id).ok_or_else(|| Problem::Refused(format!("global {g}: no such global")))?);
         }
         if self.repl.by_proc.iter().any(|&x| x != NONE) && self.repl.slot(proc).is_some() {

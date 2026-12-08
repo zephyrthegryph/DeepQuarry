@@ -24,6 +24,7 @@ pub mod ext;
 pub mod files;
 pub mod host;
 pub mod icons;
+pub mod infercheck;
 pub mod map;
 pub mod matrix;
 pub mod names;

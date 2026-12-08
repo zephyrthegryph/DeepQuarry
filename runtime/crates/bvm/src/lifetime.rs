@@ -163,6 +163,7 @@ impl Vm {
     /// last real reference goes, as on DreamDaemon (the `lt_chain` and `lt_gc_pattern` goldens).
     #[inline(always)]
     pub(crate) fn store_var<H: Host>(&mut self, host: &mut H, f: &mut Frame, depth: usize, arg: bool, i: usize, v: Value) {
+        infer_note!(host, if arg { crate::infercheck::Place::Arg(f.proc, i as u32) } else { crate::infercheck::Place::Local(f.proc, i as u32) }, &v);
         let slot = if arg { &mut f.args[i] } else { &mut f.locals[i] };
         let old = std::mem::replace(slot, v);
         if same_ref(&old, slot) {
@@ -239,6 +240,10 @@ impl Vm {
     #[inline(always)]
     pub(crate) fn store_frame_place<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, which: FramePlace, v: Value) {
         let depth = fib.frames.len();
+        if matches!(which, FramePlace::Dot) {
+            let _p = Vm::frame(fib).proc;
+            infer_note!(host, crate::infercheck::Place::Dot(_p), &v);
+        }
         let f = Vm::frame(fib);
         let slot = match which {
             FramePlace::Dot => &mut f.dot,

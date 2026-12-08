@@ -1495,7 +1495,7 @@ calls. Design, measurements and verify results are in `docs/inert_init.md`.
 - The install check now lets a replacement write a var raw when the covered DM body writes that var raw itself.
 - `replacements --listing=<proc>` prints the listing of any proc.
 
-**Debug flag.** `BWORLD_INERT_AB=1` alternates DM and Rust per call in one boot and times both sides.
+**Debug flag.** `BWORLD_NATIVE_AB=1` alternates DM and Rust per call in one boot and times both sides.
 
 **Measured.**
 - Exact A/B: a `/turf/space` init takes 67.3 us as DM and 44.0 us as Rust.
@@ -1509,17 +1509,19 @@ calls. Design, measurements and verify results are in `docs/inert_init.md`.
 **Next.** B4, the per-type table builders: 6.15 s sampled.
 
 **Reproduce.**
-- `BWORLD_INERT_AB=1 bash runtime/tools/boot_profile_run.sh <tag> <examples> plain`
+- `BWORLD_NATIVE_AB=1 bash runtime/tools/boot_profile_run.sh <tag> <examples> plain`
 - `PAIR_ENV_A="BWORLD_REPLACE=entry_signature|entry_value_signature" bash runtime/tools/pair_boot.sh <tag> <ex> <ex> 3`
 
-## 2026-12-07 B4 first step: `sortTim()` in Rust, parked (feat/runtime-inert-native-1)
+## 2026-12-07 B4 first step: `sortTim()` in Rust (feat/runtime-small-gains-1)
 
 **Where the per-type builders' time goes** (sampled profile): `docs/inert_init.md`, "B4".
 
-**The `sortTim()` replacement.** It covers `cmp_numeric_asc` and `cmp_text_asc`, about 98 % of the boot's 46k sorts.
-- Exact: the digest isolating it shows no difference beyond clock readings.
+**The `sortTim()` replacement** (`crates/game-fast/src/sort_tim.rs`). It covers `cmp_numeric_asc` and `cmp_text_asc`,
+about 98 % of the boot's 46k sorts.
+- Exact: the digest that isolates it shows no difference beyond clock readings.
 - Per call (A/B): 31.3 us as DM, 6.0 us as Rust.
 
-**Paired boots.** The gain is inside the spread: init CPU 47.09 vs 47.11 s.
+**Paired boots after the master merge** (2 pairs): Atoms 27.05 to 26.37 s, init complete 44.87 to 43.95 s, init CPU
+49.07 to 48.25 s. An earlier 3-pair run was mixed.
 
-**Decision.** Parked on the local branch `feat/runtime-sorttim-parked`, not landed.
+**Install check.** A global name that two globals share now refuses the replacement that names it.

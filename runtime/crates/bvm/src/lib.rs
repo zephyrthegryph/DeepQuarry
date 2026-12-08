@@ -4,7 +4,21 @@
 //! `rustydream_image::ProgramImage` against a [`Host`] that owns objects and
 //! the world. See `runtime/docs/byond_ops.md`.
 
+/// Test-only store check (`infercheck.rs`, feature `infer-check`): expands to nothing in a normal build.
+#[cfg(feature = "infer-check")]
+macro_rules! infer_note {
+    ($host:expr, $place:expr, $v:expr) => {
+        $crate::infercheck::note($host, $place, $v)
+    };
+}
+#[cfg(not(feature = "infer-check"))]
+macro_rules! infer_note {
+    ($host:expr, $place:expr, $v:expr) => {};
+}
+
 pub mod conformance;
+#[cfg(feature = "infer-check")]
+pub mod infercheck;
 pub mod ops;
 
 pub mod aot;

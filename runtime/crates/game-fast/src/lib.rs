@@ -11,6 +11,7 @@ use rustydream_bvm::replace::Replacement;
 
 mod entry_signature;
 pub mod inert_init;
+pub mod sort_tim;
 
 /// The lock text the table was written against.
 pub const LOCK: &str = include_str!("../replacements.lock");
@@ -34,6 +35,7 @@ pub static REPLACEMENTS: &[Replacement] = &[
     inert_init::CTOR_SETUP_ROWS,
     inert_init::OPEN_AIR_START,
     inert_init::SPACE_APPEARANCE,
+    sort_tim::SORT_TIM,
 ];
 
 /// Lines for the boot report: what the replacements counted (calls run in Rust, calls run as DM by reason).

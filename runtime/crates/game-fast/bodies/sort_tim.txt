@@ -1,0 +1,1591 @@
+proc /proc/sortTim
+  param "to_sort" = null
+  param "cmp" = null
+  param "associative" = null
+  param "fromIndex" = null
+  param "toIndex" = null
+  local "sorter" = null
+  2 GetVar {arg1}
+  3 IsNull
+  4 Test
+  5 Jz @8
+  6 PushVal v[proc /proc/cmp_numeric_asc]
+  7 SetVar {arg1}
+  10 GetVar {arg2}
+  11 IsNull
+  12 Test
+  13 Jz @16
+  14 PushInt w0
+  15 SetVar {arg2}
+  18 GetVar {arg3}
+  19 IsNull
+  20 Test
+  21 Jz @24
+  22 PushInt w1
+  23 SetVar {arg3}
+  26 GetVar {arg4}
+  27 IsNull
+  28 Test
+  29 Jz @32
+  30 PushInt w0
+  31 SetVar {arg4}
+  34 GetVar {arg0}
+  35 Length
+  36 PushInt w2
+  37 Tl
+  38 Test
+  39 Jz @44
+  42 GetVar {arg0}
+  43 Ret
+  46 GetVar {arg3}
+  47 GetVar {arg0}
+  48 Length
+  49 Mod
+  50 SetVar {arg3}
+  53 GetVar {arg4}
+  54 GetVar {arg0}
+  55 Length
+  56 PushInt w1
+  57 Add
+  58 Mod
+  59 SetVar {arg4}
+  62 GetVar {arg3}
+  63 PushInt w0
+  64 Tle
+  65 Test
+  66 Jz @72
+  69 GetVar {arg0}
+  70 Length
+  71 AugAdd {arg3}
+  74 GetVar {arg4}
+  75 PushInt w0
+  76 Tle
+  77 Test
+  78 Jz @86
+  81 GetVar {arg0}
+  82 Length
+  83 PushInt w1
+  84 Add
+  85 AugAdd {arg4}
+  88 GetVar {global "sortInstance"}
+  89 SetVar {local0}
+  92 GetVar {local0}
+  93 IsNull
+  94 Test
+  95 Jz @101
+  98 PushVal v[type 32 /datum/sort_instance]
+  99 New w0
+  100 SetVar {local0}
+  103 GetVar {arg0}
+  104 SetVar {(local0 -> ."L")}
+  107 GetVar {arg1}
+  108 SetVar {(local0 -> ."cmp")}
+  111 GetVar {arg2}
+  112 SetVar {(local0 -> ."associative")}
+  115 GetVar {arg3}
+  116 GetVar {arg4}
+  117 CallStatement {(local0 -> sproc /datum/sort_instance/proc/timSort)} w2
+  118 Pop
+  121 GetVar {arg0}
+  122 Ret
+  125 End
+  sealed = 
+proc /proc/cmp_numeric_asc
+  param "a" = null
+  param "b" = null
+  2 GetVar {arg0}
+  3 GetVar {arg1}
+  4 Sub
+  5 Ret
+  8 End
+  sealed = 
+proc /proc/cmp_text_asc
+  param "a" = null
+  param "b" = null
+  2 GetVar {arg1}
+  3 GetVar {arg0}
+  4 SortText w2
+  5 Ret
+  8 End
+  sealed = 
+proc /datum/sort_instance/proc/timSort
+  param "start" = null
+  param "end" = null
+  local "remaining" = null
+  local "initRunLen" = null
+  local "minRun" = null
+  local "runLen" = null
+  local "force" = null
+  2 CallStatement {((src -> ."runBases") -> dproc "Cut")} w0
+  3 Pop
+  6 CallStatement {((src -> ."runLens") -> dproc "Cut")} w0
+  7 Pop
+  10 GetVar {arg1}
+  11 GetVar {arg0}
+  12 Sub
+  13 SetVar {local0}
+  16 GetVar {local0}
+  17 PushInt w32
+  18 Tl
+  19 Test
+  20 Jz @39
+  23 GetVar {arg0}
+  24 GetVar {arg1}
+  25 Call {(src -> sproc /datum/sort_instance/proc/countRunAndMakeAscending)} w2
+  26 SetVar {local1}
+  29 GetVar {arg0}
+  30 GetVar {arg1}
+  31 GetVar {arg0}
+  32 GetVar {local1}
+  33 Add
+  34 CallStatement {(src -> sproc /datum/sort_instance/proc/binarySort)} w3
+  35 Pop
+  38 End
+  41 GetVar {local0}
+  42 Call {(src -> sproc /datum/sort_instance/proc/minRunLength)} w1
+  43 SetVar {local2}
+  46 GetVar {arg0}
+  47 GetVar {arg1}
+  48 Call {(src -> sproc /datum/sort_instance/proc/countRunAndMakeAscending)} w2
+  49 SetVar {local3}
+  52 GetVar {local3}
+  53 GetVar {local2}
+  54 Tl
+  55 Test
+  56 Jz @87
+  59 GetVar {local0}
+  60 GetVar {local2}
+  61 Tle
+  62 Test
+  63 Jz @66
+  64 GetVar {local0}
+  65 Jmp @69
+  68 GetVar {local2}
+  71 SetVar {local4}
+  74 GetVar {arg0}
+  75 GetVar {arg0}
+  76 GetVar {local4}
+  77 Add
+  78 GetVar {arg0}
+  79 GetVar {local3}
+  80 Add
+  81 CallStatement {(src -> sproc /datum/sort_instance/proc/binarySort)} w3
+  82 Pop
+  85 GetVar {local4}
+  86 SetVar {local3}
+  89 GetVar {arg0}
+  90 CallStatement {((src -> ."runBases") -> dproc "Add")} w1
+  91 Pop
+  94 GetVar {local3}
+  95 CallStatement {((src -> ."runLens") -> dproc "Add")} w1
+  96 Pop
+  99 CallStatement {(src -> sproc /datum/sort_instance/proc/mergeCollapse)} w0
+  100 Pop
+  103 GetVar {local3}
+  104 AugAdd {arg0}
+  107 GetVar {local3}
+  108 AugSub {local0}
+  111 GetVar {local0}
+  112 PushInt w0
+  113 Tg
+  114 Test
+  115 JnzLoop @44
+  118 CallStatement {(src -> sproc /datum/sort_instance/proc/mergeForceCollapse)} w0
+  119 Pop
+  122 PushInt w7
+  123 SetVar {(src -> ."minGallop")}
+  126 GetVar {."L"}
+  127 Ret
+  130 End
+  sealed = /datum/sort_instance/proc/timSort
+proc /datum/sort_instance/proc/binarySort
+  param "lo" = null
+  param "hi" = null
+  param "start" = null
+  local "L" = null
+  local "pivot" = null
+  local "left" = null
+  local "right" = null
+  local "mid" = null
+  2 GetVar {arg2}
+  3 GetVar {arg0}
+  4 Tle
+  5 Test
+  6 Jz @13
+  9 GetVar {arg0}
+  10 PushInt w1
+  11 Add
+  12 SetVar {arg2}
+  15 GetVar {(src -> ."L")}
+  16 SetVar {local0}
+  19 GetVar {arg2}
+  20 GetVar {arg1}
+  21 PushInt w1
+  22 Sub
+  23 Check2Numbers
+  26 ForRange @120 {arg2}
+  29 GetVar {(src -> ."associative")}
+  30 Test
+  31 Jz @38
+  32 GetVar {local0}
+  33 GetVar {local0}
+  34 GetVar {arg2}
+  35 ListGet
+  36 ListGet
+  37 Jmp @43
+  40 GetVar {local0}
+  41 GetVar {arg2}
+  42 ListGet
+  45 SetVar {local1}
+  48 GetVar {arg0}
+  49 SetVar {local2}
+  52 GetVar {arg2}
+  53 SetVar {local3}
+  56 GetVar {local2}
+  57 GetVar {local3}
+  58 Tl
+  59 Test
+  60 Jz @110
+  63 GetVar {local2}
+  64 GetVar {local3}
+  65 Add
+  66 PushInt w1
+  67 RShift
+  68 SetVar {local4}
+  71 GetVar {(src -> ."cmp")}
+  72 GetVar {."associative"}
+  73 Test
+  74 Jz @81
+  75 GetVar {local0}
+  76 GetVar {local0}
+  77 GetVar {local4}
+  78 ListGet
+  79 ListGet
+  80 Jmp @86
+  83 GetVar {local0}
+  84 GetVar {local4}
+  85 ListGet
+  88 GetVar {local1}
+  89 CallPath w2
+  90 PushInt w0
+  91 Tg
+  92 Test
+  93 Jz @101
+  96 GetVar {local4}
+  97 SetVar {local3}
+  100 Jmp @107
+  103 GetVar {local4}
+  104 PushInt w1
+  105 Add
+  106 SetVar {local2}
+  109 JmpLoop @54
+  112 GetVar {local0}
+  113 GetVar {arg2}
+  114 GetVar {local2}
+  115 CallGlob w3 p[/proc/moveElement]
+  116 Pop
+  119 JmpLoop @24
+  122 PopN w2
+  125 End
+  sealed = /datum/sort_instance/proc/binarySort
+proc /datum/sort_instance/proc/countRunAndMakeAscending
+  param "lo" = null
+  param "hi" = null
+  local "runHi" = null
+  local "L" = null
+  local "last" = null
+  local "current" = null
+  2 GetVar {arg0}
+  3 PushInt w1
+  4 Add
+  5 SetVar {local0}
+  8 GetVar {local0}
+  9 GetVar {arg1}
+  10 Tge
+  11 Test
+  12 Jz @17
+  15 PushInt w1
+  16 Ret
+  19 GetVar {(src -> ."L")}
+  20 SetVar {local1}
+  23 GetVar {."associative"}
+  24 Test
+  25 Jz @32
+  26 GetVar {local1}
+  27 GetVar {local1}
+  28 GetVar {arg0}
+  29 ListGet
+  30 ListGet
+  31 Jmp @37
+  34 GetVar {local1}
+  35 GetVar {arg0}
+  36 ListGet
+  39 SetVar {local2}
+  42 GetVar {(src -> ."associative")}
+  43 Test
+  44 Jz @51
+  45 GetVar {local1}
+  46 GetVar {local1}
+  47 PostInc {local0}
+  48 ListGet
+  49 ListGet
+  50 Jmp @56
+  53 GetVar {local1}
+  54 PostInc {local0}
+  55 ListGet
+  58 SetVar {local3}
+  61 GetVar {(src -> ."cmp")}
+  62 GetVar {local3}
+  63 GetVar {local2}
+  64 CallPath w2
+  65 PushInt w0
+  66 Tl
+  67 Test
+  68 Jz @128
+  71 GetVar {local0}
+  72 GetVar {arg1}
+  73 Tl
+  74 Test
+  75 Jz @118
+  78 GetVar {local3}
+  79 SetVar {local2}
+  82 GetVar {(src -> ."associative")}
+  83 Test
+  84 Jz @91
+  85 GetVar {local1}
+  86 GetVar {local1}
+  87 GetVar {local0}
+  88 ListGet
+  89 ListGet
+  90 Jmp @96
+  93 GetVar {local1}
+  94 GetVar {local0}
+  95 ListGet
+  98 SetVar {local3}
+  101 GetVar {(src -> ."cmp")}
+  102 GetVar {local3}
+  103 GetVar {local2}
+  104 CallPath w2
+  105 PushInt w0
+  106 Tge
+  107 Test
+  108 Jz @112
+  111 Jmp @118
+  114 Inc {local0}
+  117 JmpLoop @69
+  120 GetVar {local1}
+  121 GetVar {arg0}
+  122 GetVar {local0}
+  123 CallGlob w3 p[/proc/reverse_range]
+  124 Pop
+  127 Jmp @177
+  130 GetVar {local0}
+  131 GetVar {arg1}
+  132 Tl
+  133 Test
+  134 Jz @177
+  137 GetVar {local3}
+  138 SetVar {local2}
+  141 GetVar {(src -> ."associative")}
+  142 Test
+  143 Jz @150
+  144 GetVar {local1}
+  145 GetVar {local1}
+  146 GetVar {local0}
+  147 ListGet
+  148 ListGet
+  149 Jmp @155
+  152 GetVar {local1}
+  153 GetVar {local0}
+  154 ListGet
+  157 SetVar {local3}
+  160 GetVar {(src -> ."cmp")}
+  161 GetVar {local3}
+  162 GetVar {local2}
+  163 CallPath w2
+  164 PushInt w0
+  165 Tl
+  166 Test
+  167 Jz @171
+  170 Jmp @177
+  173 Inc {local0}
+  176 JmpLoop @128
+  179 GetVar {local0}
+  180 GetVar {arg0}
+  181 Sub
+  182 Ret
+  185 End
+  sealed = /datum/sort_instance/proc/countRunAndMakeAscending
+proc /datum/sort_instance/proc/minRunLength
+  param "n" = null
+  local "r" = null
+  2 PushInt w0
+  3 SetVar {local0}
+  6 GetVar {arg0}
+  7 PushInt w32
+  8 Tge
+  9 Test
+  10 Jz @24
+  13 GetVar {arg0}
+  14 PushInt w1
+  15 Band
+  16 AugBor {local0}
+  19 PushInt w1
+  20 AugRShift {arg0}
+  23 JmpLoop @4
+  26 GetVar {arg0}
+  27 GetVar {local0}
+  28 Add
+  29 Ret
+  32 End
+  sealed = /datum/sort_instance/proc/minRunLength
+proc /datum/sort_instance/proc/mergeCollapse
+  local "n" = null
+  2 GetVar {((src -> ."runBases") -> ."len")}
+  3 PushInt w2
+  4 Tge
+  5 Test
+  6 Jz @91
+  9 GetVar {((src -> ."runBases") -> ."len")}
+  10 PushInt w1
+  11 Sub
+  12 SetVar {local0}
+  15 GetVar {local0}
+  16 PushInt w1
+  17 Tg
+  18 JmpAnd @34
+  19 GetVar {(src -> ."runLens")}
+  20 GetVar {local0}
+  21 PushInt w1
+  22 Sub
+  23 ListGet
+  24 GetVar {(src -> ."runLens")}
+  25 GetVar {local0}
+  26 ListGet
+  27 GetVar {(src -> ."runLens")}
+  28 GetVar {local0}
+  29 PushInt w1
+  30 Add
+  31 ListGet
+  32 Add
+  33 Tle
+  36 Test
+  37 Jz @64
+  40 GetVar {(src -> ."runLens")}
+  41 GetVar {local0}
+  42 PushInt w1
+  43 Sub
+  44 ListGet
+  45 GetVar {(src -> ."runLens")}
+  46 GetVar {local0}
+  47 PushInt w1
+  48 Add
+  49 ListGet
+  50 Tl
+  51 Test
+  52 Jz @56
+  55 Dec {local0}
+  58 GetVar {local0}
+  59 CallStatement {(src -> sproc /datum/sort_instance/proc/mergeAt)} w1
+  60 Pop
+  63 Jmp @88
+  66 GetVar {(src -> ."runLens")}
+  67 GetVar {local0}
+  68 ListGet
+  69 GetVar {(src -> ."runLens")}
+  70 GetVar {local0}
+  71 PushInt w1
+  72 Add
+  73 ListGet
+  74 Tle
+  75 Test
+  76 Jz @85
+  79 GetVar {local0}
+  80 CallStatement {(src -> sproc /datum/sort_instance/proc/mergeAt)} w1
+  81 Pop
+  84 Jmp @88
+  87 Jmp @91
+  90 JmpLoop @0
+  93 End
+  sealed = /datum/sort_instance/proc/mergeCollapse
+proc /datum/sort_instance/proc/mergeForceCollapse
+  local "n" = null
+  2 GetVar {((src -> ."runBases") -> ."len")}
+  3 PushInt w2
+  4 Tge
+  5 Test
+  6 Jz @45
+  9 GetVar {((src -> ."runBases") -> ."len")}
+  10 PushInt w1
+  11 Sub
+  12 SetVar {local0}
+  15 GetVar {local0}
+  16 PushInt w1
+  17 Tg
+  18 JmpAnd @30
+  19 GetVar {(src -> ."runLens")}
+  20 GetVar {local0}
+  21 PushInt w1
+  22 Sub
+  23 ListGet
+  24 GetVar {(src -> ."runLens")}
+  25 GetVar {local0}
+  26 PushInt w1
+  27 Add
+  28 ListGet
+  29 Tl
+  32 Test
+  33 Jz @37
+  36 Dec {local0}
+  39 GetVar {local0}
+  40 CallStatement {(src -> sproc /datum/sort_instance/proc/mergeAt)} w1
+  41 Pop
+  44 JmpLoop @0
+  47 End
+  sealed = /datum/sort_instance/proc/mergeForceCollapse
+proc /datum/sort_instance/proc/mergeAt
+  param "i" = null
+  local "base1" = null
+  local "base2" = null
+  local "len1" = null
+  local "len2" = null
+  local "k" = null
+  2 GetVar {(src -> ."runBases")}
+  3 GetVar {arg0}
+  4 ListGet
+  5 SetVar {local0}
+  8 GetVar {(src -> ."runBases")}
+  9 GetVar {arg0}
+  10 PushInt w1
+  11 Add
+  12 ListGet
+  13 SetVar {local1}
+  16 GetVar {(src -> ."runLens")}
+  17 GetVar {arg0}
+  18 ListGet
+  19 SetVar {local2}
+  22 GetVar {(src -> ."runLens")}
+  23 GetVar {arg0}
+  24 PushInt w1
+  25 Add
+  26 ListGet
+  27 SetVar {local3}
+  30 GetVar {(src -> ."runLens")}
+  31 GetVar {arg0}
+  32 PushInt w1
+  33 Add
+  34 ListGet
+  35 GetVar {(src -> ."runLens")}
+  36 GetVar {arg0}
+  37 SetVar {cachekey}
+  38 SetVar {cache}
+  39 AugAdd {cacheindex}
+  42 GetVar {arg0}
+  43 PushInt w1
+  44 Add
+  45 GetVar {arg0}
+  46 PushInt w2
+  47 Add
+  48 CallStatement {((src -> ."runLens") -> dproc "Cut")} w2
+  49 Pop
+  52 GetVar {arg0}
+  53 PushInt w1
+  54 Add
+  55 GetVar {arg0}
+  56 PushInt w2
+  57 Add
+  58 CallStatement {((src -> ."runBases") -> dproc "Cut")} w2
+  59 Pop
+  62 GetVar {(src -> ."associative")}
+  63 Test
+  64 Jz @71
+  65 GetVar {(src -> ."L")}
+  66 GetVar {."L"}
+  67 GetVar {local1}
+  68 ListGet
+  69 ListGet
+  70 Jmp @76
+  73 GetVar {(src -> ."L")}
+  74 GetVar {local1}
+  75 ListGet
+  78 GetVar {local0}
+  79 GetVar {local2}
+  80 PushInt w0
+  81 Call {(src -> sproc /datum/sort_instance/proc/gallopRight)} w4
+  82 SetVar {local4}
+  85 GetVar {local4}
+  86 AugAdd {local0}
+  89 GetVar {local4}
+  90 AugSub {local2}
+  93 GetVar {local2}
+  94 PushInt w0
+  95 Teq
+  96 Pop
+  97 Jz @101
+  100 End
+  103 GetVar {(src -> ."associative")}
+  104 Test
+  105 Jz @116
+  106 GetVar {(src -> ."L")}
+  107 GetVar {."L"}
+  108 GetVar {local0}
+  109 GetVar {local2}
+  110 Add
+  111 PushInt w1
+  112 Sub
+  113 ListGet
+  114 ListGet
+  115 Jmp @125
+  118 GetVar {(src -> ."L")}
+  119 GetVar {local0}
+  120 GetVar {local2}
+  121 Add
+  122 PushInt w1
+  123 Sub
+  124 ListGet
+  127 GetVar {local1}
+  128 GetVar {local3}
+  129 GetVar {local3}
+  130 PushInt w1
+  131 Sub
+  132 Call {(src -> sproc /datum/sort_instance/proc/gallopLeft)} w4
+  133 SetVar {local3}
+  136 GetVar {local3}
+  137 PushInt w0
+  138 Teq
+  139 Pop
+  140 Jz @144
+  143 End
+  146 GetVar {local2}
+  147 GetVar {local3}
+  148 Tle
+  149 Test
+  150 Jz @162
+  153 GetVar {local0}
+  154 GetVar {local2}
+  155 GetVar {local1}
+  156 GetVar {local3}
+  157 CallStatement {(src -> sproc /datum/sort_instance/proc/mergeLo)} w4
+  158 Pop
+  161 Jmp @170
+  164 GetVar {local0}
+  165 GetVar {local2}
+  166 GetVar {local1}
+  167 GetVar {local3}
+  168 CallStatement {(src -> sproc /datum/sort_instance/proc/mergeHi)} w4
+  169 Pop
+  172 End
+  sealed = /datum/sort_instance/proc/mergeAt
+proc /datum/sort_instance/proc/gallopLeft
+  param "key" = null
+  param "base" = null
+  param "len" = null
+  param "hint" = null
+  local "L" = null
+  local "lastOffset" = null
+  local "offset" = null
+  local "maxOffset" = null
+  local "maxOffset" = null
+  local "temp" = null
+  local "m" = null
+  2 GetVar {(src -> ."L")}
+  3 SetVar {local0}
+  6 PushInt w0
+  7 SetVar {local1}
+  10 PushInt w1
+  11 SetVar {local2}
+  14 GetVar {."cmp"}
+  15 GetVar {arg0}
+  16 GetVar {."associative"}
+  17 Test
+  18 Jz @27
+  19 GetVar {local0}
+  20 GetVar {local0}
+  21 GetVar {arg1}
+  22 GetVar {arg3}
+  23 Add
+  24 ListGet
+  25 ListGet
+  26 Jmp @34
+  29 GetVar {local0}
+  30 GetVar {arg1}
+  31 GetVar {arg3}
+  32 Add
+  33 ListGet
+  36 CallPath w2
+  37 PushInt w0
+  38 Tg
+  39 Test
+  40 Jz @123
+  43 GetVar {arg2}
+  44 GetVar {arg3}
+  45 Sub
+  46 SetVar {local3}
+  49 GetVar {local2}
+  50 GetVar {local3}
+  51 Tl
+  52 JmpAnd @82
+  53 GetVar {(src -> ."cmp")}
+  54 GetVar {arg0}
+  55 GetVar {."associative"}
+  56 Test
+  57 Jz @68
+  58 GetVar {local0}
+  59 GetVar {local0}
+  60 GetVar {arg1}
+  61 GetVar {arg3}
+  62 Add
+  63 GetVar {local2}
+  64 Add
+  65 ListGet
+  66 ListGet
+  67 Jmp @77
+  70 GetVar {local0}
+  71 GetVar {arg1}
+  72 GetVar {arg3}
+  73 Add
+  74 GetVar {local2}
+  75 Add
+  76 ListGet
+  79 CallPath w2
+  80 PushInt w0
+  81 Tg
+  84 Test
+  85 Jz @101
+  88 GetVar {local2}
+  89 SetVar {local1}
+  92 GetVar {local2}
+  93 PushInt w1
+  94 LShift
+  95 PushInt w1
+  96 Add
+  97 SetVar {local2}
+  100 JmpLoop @47
+  103 GetVar {local2}
+  104 GetVar {local3}
+  105 Tg
+  106 Test
+  107 Jz @112
+  110 GetVar {local3}
+  111 SetVar {local2}
+  114 GetVar {arg3}
+  115 AugAdd {local1}
+  118 GetVar {arg3}
+  119 AugAdd {local2}
+  122 Jmp @210
+  125 GetVar {arg3}
+  126 PushInt w1
+  127 Add
+  128 SetVar {local4}
+  131 GetVar {local2}
+  132 GetVar {local4}
+  133 Tl
+  134 JmpAnd @164
+  135 GetVar {(src -> ."cmp")}
+  136 GetVar {arg0}
+  137 GetVar {."associative"}
+  138 Test
+  139 Jz @150
+  140 GetVar {local0}
+  141 GetVar {local0}
+  142 GetVar {arg1}
+  143 GetVar {arg3}
+  144 Add
+  145 GetVar {local2}
+  146 Sub
+  147 ListGet
+  148 ListGet
+  149 Jmp @159
+  152 GetVar {local0}
+  153 GetVar {arg1}
+  154 GetVar {arg3}
+  155 Add
+  156 GetVar {local2}
+  157 Sub
+  158 ListGet
+  161 CallPath w2
+  162 PushInt w0
+  163 Tle
+  166 Test
+  167 Jz @183
+  170 GetVar {local2}
+  171 SetVar {local1}
+  174 GetVar {local2}
+  175 PushInt w1
+  176 LShift
+  177 PushInt w1
+  178 Add
+  179 SetVar {local2}
+  182 JmpLoop @129
+  185 GetVar {local2}
+  186 GetVar {local4}
+  187 Tg
+  188 Test
+  189 Jz @194
+  192 GetVar {local4}
+  193 SetVar {local2}
+  196 GetVar {local1}
+  197 SetVar {local5}
+  200 GetVar {arg3}
+  201 GetVar {local2}
+  202 Sub
+  203 SetVar {local1}
+  206 GetVar {arg3}
+  207 GetVar {local5}
+  208 Sub
+  209 SetVar {local2}
+  212 Inc {local1}
+  215 GetVar {local1}
+  216 GetVar {local2}
+  217 Tl
+  218 Test
+  219 Jz @275
+  222 GetVar {local1}
+  223 GetVar {local2}
+  224 GetVar {local1}
+  225 Sub
+  226 PushInt w1
+  227 RShift
+  228 Add
+  229 SetVar {local6}
+  232 GetVar {(src -> ."cmp")}
+  233 GetVar {arg0}
+  234 GetVar {."associative"}
+  235 Test
+  236 Jz @245
+  237 GetVar {local0}
+  238 GetVar {local0}
+  239 GetVar {arg1}
+  240 GetVar {local6}
+  241 Add
+  242 ListGet
+  243 ListGet
+  244 Jmp @252
+  247 GetVar {local0}
+  248 GetVar {arg1}
+  249 GetVar {local6}
+  250 Add
+  251 ListGet
+  254 CallPath w2
+  255 PushInt w0
+  256 Tg
+  257 Test
+  258 Jz @268
+  261 GetVar {local6}
+  262 PushInt w1
+  263 Add
+  264 SetVar {local1}
+  267 Jmp @272
+  270 GetVar {local6}
+  271 SetVar {local2}
+  274 JmpLoop @213
+  277 GetVar {local2}
+  278 Ret
+  281 End
+  sealed = /datum/sort_instance/proc/gallopLeft
+proc /datum/sort_instance/proc/gallopRight
+  param "key" = null
+  param "base" = null
+  param "len" = null
+  param "hint" = null
+  local "L" = null
+  local "offset" = null
+  local "lastOffset" = null
+  local "maxOffset" = null
+  local "temp" = null
+  local "maxOffset" = null
+  local "m" = null
+  2 GetVar {(src -> ."L")}
+  3 SetVar {local0}
+  6 PushInt w1
+  7 SetVar {local1}
+  10 PushInt w0
+  11 SetVar {local2}
+  14 GetVar {."cmp"}
+  15 GetVar {arg0}
+  16 GetVar {."associative"}
+  17 Test
+  18 Jz @27
+  19 GetVar {local0}
+  20 GetVar {local0}
+  21 GetVar {arg1}
+  22 GetVar {arg3}
+  23 Add
+  24 ListGet
+  25 ListGet
+  26 Jmp @34
+  29 GetVar {local0}
+  30 GetVar {arg1}
+  31 GetVar {arg3}
+  32 Add
+  33 ListGet
+  36 CallPath w2
+  37 PushInt w0
+  38 Tl
+  39 Test
+  40 Jz @131
+  43 GetVar {arg3}
+  44 PushInt w1
+  45 Add
+  46 SetVar {local3}
+  49 GetVar {local1}
+  50 GetVar {local3}
+  51 Tl
+  52 JmpAnd @82
+  53 GetVar {(src -> ."cmp")}
+  54 GetVar {arg0}
+  55 GetVar {."associative"}
+  56 Test
+  57 Jz @68
+  58 GetVar {local0}
+  59 GetVar {local0}
+  60 GetVar {arg1}
+  61 GetVar {arg3}
+  62 Add
+  63 GetVar {local1}
+  64 Sub
+  65 ListGet
+  66 ListGet
+  67 Jmp @77
+  70 GetVar {local0}
+  71 GetVar {arg1}
+  72 GetVar {arg3}
+  73 Add
+  74 GetVar {local1}
+  75 Sub
+  76 ListGet
+  79 CallPath w2
+  80 PushInt w0
+  81 Tl
+  84 Test
+  85 Jz @101
+  88 GetVar {local1}
+  89 SetVar {local2}
+  92 GetVar {local1}
+  93 PushInt w1
+  94 LShift
+  95 PushInt w1
+  96 Add
+  97 SetVar {local1}
+  100 JmpLoop @47
+  103 GetVar {local1}
+  104 GetVar {local3}
+  105 Tg
+  106 Test
+  107 Jz @112
+  110 GetVar {local3}
+  111 SetVar {local1}
+  114 GetVar {local2}
+  115 SetVar {local4}
+  118 GetVar {arg3}
+  119 GetVar {local1}
+  120 Sub
+  121 SetVar {local2}
+  124 GetVar {arg3}
+  125 GetVar {local4}
+  126 Sub
+  127 SetVar {local1}
+  130 Jmp @210
+  133 GetVar {arg2}
+  134 GetVar {arg3}
+  135 Sub
+  136 SetVar {local5}
+  139 GetVar {local1}
+  140 GetVar {local5}
+  141 Tl
+  142 JmpAnd @172
+  143 GetVar {(src -> ."cmp")}
+  144 GetVar {arg0}
+  145 GetVar {."associative"}
+  146 Test
+  147 Jz @158
+  148 GetVar {local0}
+  149 GetVar {local0}
+  150 GetVar {arg1}
+  151 GetVar {arg3}
+  152 Add
+  153 GetVar {local1}
+  154 Add
+  155 ListGet
+  156 ListGet
+  157 Jmp @167
+  160 GetVar {local0}
+  161 GetVar {arg1}
+  162 GetVar {arg3}
+  163 Add
+  164 GetVar {local1}
+  165 Add
+  166 ListGet
+  169 CallPath w2
+  170 PushInt w0
+  171 Tge
+  174 Test
+  175 Jz @191
+  178 GetVar {local1}
+  179 SetVar {local2}
+  182 GetVar {local1}
+  183 PushInt w1
+  184 LShift
+  185 PushInt w1
+  186 Add
+  187 SetVar {local1}
+  190 JmpLoop @137
+  193 GetVar {local1}
+  194 GetVar {local5}
+  195 Tg
+  196 Test
+  197 Jz @202
+  200 GetVar {local5}
+  201 SetVar {local1}
+  204 GetVar {arg3}
+  205 AugAdd {local2}
+  208 GetVar {arg3}
+  209 AugAdd {local1}
+  212 Inc {local2}
+  215 GetVar {local2}
+  216 GetVar {local1}
+  217 Tl
+  218 Test
+  219 Jz @275
+  222 GetVar {local2}
+  223 GetVar {local1}
+  224 GetVar {local2}
+  225 Sub
+  226 PushInt w1
+  227 RShift
+  228 Add
+  229 SetVar {local6}
+  232 GetVar {(src -> ."cmp")}
+  233 GetVar {arg0}
+  234 GetVar {."associative"}
+  235 Test
+  236 Jz @245
+  237 GetVar {local0}
+  238 GetVar {local0}
+  239 GetVar {arg1}
+  240 GetVar {local6}
+  241 Add
+  242 ListGet
+  243 ListGet
+  244 Jmp @252
+  247 GetVar {local0}
+  248 GetVar {arg1}
+  249 GetVar {local6}
+  250 Add
+  251 ListGet
+  254 CallPath w2
+  255 PushInt w0
+  256 Tl
+  257 Test
+  258 Jz @266
+  261 GetVar {local6}
+  262 SetVar {local1}
+  265 Jmp @272
+  268 GetVar {local6}
+  269 PushInt w1
+  270 Add
+  271 SetVar {local2}
+  274 JmpLoop @213
+  277 GetVar {local1}
+  278 Ret
+  281 End
+  sealed = /datum/sort_instance/proc/gallopRight
+proc /datum/sort_instance/proc/mergeLo
+  param "base1" = null
+  param "len1" = null
+  param "base2" = null
+  param "len2" = null
+  local "L" = null
+  local "cursor1" = null
+  local "cursor2" = null
+  local "count1" = null
+  local "count2" = null
+  2 GetVar {(src -> ."L")}
+  3 SetVar {local0}
+  6 GetVar {arg0}
+  7 SetVar {local1}
+  10 GetVar {arg2}
+  11 SetVar {local2}
+  14 GetVar {arg3}
+  15 PushInt w1
+  16 Teq
+  17 Pop
+  18 Jz @29
+  21 GetVar {local0}
+  22 GetVar {local2}
+  23 GetVar {local1}
+  24 CallGlob w3 p[/proc/moveElement]
+  25 Pop
+  28 End
+  31 GetVar {arg1}
+  32 PushInt w1
+  33 Teq
+  34 Pop
+  35 Jz @48
+  38 GetVar {local0}
+  39 GetVar {local1}
+  40 GetVar {local2}
+  41 GetVar {arg3}
+  42 Add
+  43 CallGlob w3 p[/proc/moveElement]
+  44 Pop
+  47 End
+  50 GetVar {local0}
+  51 PostInc {local2}
+  52 PostInc {local1}
+  53 CallGlob w3 p[/proc/moveElement]
+  54 Pop
+  57 Dec {arg3}
+  60 PushInt w0
+  61 SetVar {local3}
+  64 PushInt w0
+  65 SetVar {local4}
+  68 GetVar {(src -> ."cmp")}
+  69 GetVar {."associative"}
+  70 Test
+  71 Jz @78
+  72 GetVar {local0}
+  73 GetVar {local0}
+  74 GetVar {local2}
+  75 ListGet
+  76 ListGet
+  77 Jmp @83
+  80 GetVar {local0}
+  81 GetVar {local2}
+  82 ListGet
+  85 GetVar {(src -> ."associative")}
+  86 Test
+  87 Jz @94
+  88 GetVar {local0}
+  89 GetVar {local0}
+  90 GetVar {local1}
+  91 ListGet
+  92 ListGet
+  93 Jmp @99
+  96 GetVar {local0}
+  97 GetVar {local1}
+  98 ListGet
+  101 CallPath w2
+  102 PushInt w0
+  103 Tl
+  104 Test
+  105 Jz @136
+  108 GetVar {local0}
+  109 PostInc {local2}
+  110 PostInc {local1}
+  111 CallGlob w3 p[/proc/moveElement]
+  112 Pop
+  115 Dec {arg3}
+  118 Inc {local4}
+  121 PushInt w0
+  122 SetVar {local3}
+  125 GetVar {arg3}
+  126 PushInt w0
+  127 Teq
+  128 Pop
+  129 Jz @133
+  132 Jmp @335
+  135 Jmp @156
+  138 Inc {local1}
+  141 Inc {local3}
+  144 PushInt w0
+  145 SetVar {local4}
+  148 PreDec {arg1}
+  149 PushInt w1
+  150 Teq
+  151 Pop
+  152 Jz @156
+  155 Jmp @335
+  158 GetVar {local3}
+  159 GetVar {local4}
+  160 Bor
+  161 GetVar {(src -> ."minGallop")}
+  162 Tl
+  163 Test
+  164 JnzLoop @66
+  167 GetVar {(src -> ."associative")}
+  168 Test
+  169 Jz @176
+  170 GetVar {local0}
+  171 GetVar {local0}
+  172 GetVar {local2}
+  173 ListGet
+  174 ListGet
+  175 Jmp @181
+  178 GetVar {local0}
+  179 GetVar {local2}
+  180 ListGet
+  183 GetVar {local1}
+  184 GetVar {arg1}
+  185 PushInt w0
+  186 Call {(src -> sproc /datum/sort_instance/proc/gallopRight)} w4
+  187 SetVar {local3}
+  190 GetVar {local3}
+  191 Test
+  192 Jz @211
+  195 GetVar {local3}
+  196 AugAdd {local1}
+  199 GetVar {local3}
+  200 AugSub {arg1}
+  203 GetVar {arg1}
+  204 PushInt w1
+  205 Tle
+  206 Test
+  207 Jz @211
+  210 Jmp @335
+  213 GetVar {local0}
+  214 GetVar {local2}
+  215 GetVar {local1}
+  216 CallGlob w3 p[/proc/moveElement]
+  217 Pop
+  220 Inc {local2}
+  223 Inc {local1}
+  226 PreDec {arg3}
+  227 PushInt w0
+  228 Teq
+  229 Pop
+  230 Jz @234
+  233 Jmp @335
+  236 GetVar {(src -> ."associative")}
+  237 Test
+  238 Jz @245
+  239 GetVar {local0}
+  240 GetVar {local0}
+  241 GetVar {local1}
+  242 ListGet
+  243 ListGet
+  244 Jmp @250
+  247 GetVar {local0}
+  248 GetVar {local1}
+  249 ListGet
+  252 GetVar {local2}
+  253 GetVar {arg3}
+  254 PushInt w0
+  255 Call {(src -> sproc /datum/sort_instance/proc/gallopLeft)} w4
+  256 SetVar {local4}
+  259 GetVar {local4}
+  260 Test
+  261 Jz @292
+  264 GetVar {local0}
+  265 GetVar {local2}
+  266 GetVar {local1}
+  267 GetVar {local4}
+  268 CallGlob w4 p[/proc/moveRange]
+  269 Pop
+  272 GetVar {local4}
+  273 AugAdd {local2}
+  276 GetVar {local4}
+  277 AugAdd {local1}
+  280 GetVar {local4}
+  281 AugSub {arg3}
+  284 GetVar {arg3}
+  285 PushInt w0
+  286 Teq
+  287 Pop
+  288 Jz @292
+  291 Jmp @335
+  294 Inc {local1}
+  297 PreDec {arg1}
+  298 PushInt w1
+  299 Teq
+  300 Pop
+  301 Jz @305
+  304 Jmp @335
+  307 Dec {(src -> ."minGallop")}
+  310 GetVar {local3}
+  311 GetVar {local4}
+  312 Bor
+  313 PushInt w7
+  314 Tg
+  315 Test
+  316 JnzLoop @165
+  319 GetVar {(src -> ."minGallop")}
+  320 PushInt w0
+  321 Tl
+  322 Test
+  323 Jz @328
+  326 PushInt w0
+  327 SetVar {(src -> ."minGallop")}
+  330 PushInt w2
+  331 AugAdd {(src -> ."minGallop")}
+  334 JmpLoop @58
+  337 GetVar {arg1}
+  338 PushInt w1
+  339 Teq
+  340 Pop
+  341 Jz @351
+  344 GetVar {local0}
+  345 GetVar {local1}
+  346 GetVar {local2}
+  347 GetVar {arg3}
+  348 Add
+  349 CallGlob w3 p[/proc/moveElement]
+  350 Pop
+  353 End
+  sealed = /datum/sort_instance/proc/mergeLo
+proc /datum/sort_instance/proc/mergeHi
+  param "base1" = null
+  param "len1" = null
+  param "base2" = null
+  param "len2" = null
+  local "L" = null
+  local "cursor1" = null
+  local "cursor2" = null
+  local "count1" = null
+  local "count2" = null
+  2 GetVar {(src -> ."L")}
+  3 SetVar {local0}
+  6 GetVar {arg0}
+  7 GetVar {arg1}
+  8 Add
+  9 PushInt w1
+  10 Sub
+  11 SetVar {local1}
+  14 GetVar {arg2}
+  15 GetVar {arg3}
+  16 Add
+  17 PushInt w1
+  18 Sub
+  19 SetVar {local2}
+  22 GetVar {arg3}
+  23 PushInt w1
+  24 Teq
+  25 Pop
+  26 Jz @37
+  29 GetVar {local0}
+  30 GetVar {arg2}
+  31 GetVar {arg0}
+  32 CallGlob w3 p[/proc/moveElement]
+  33 Pop
+  36 End
+  39 GetVar {arg1}
+  40 PushInt w1
+  41 Teq
+  42 Pop
+  43 Jz @56
+  46 GetVar {local0}
+  47 GetVar {arg0}
+  48 GetVar {local2}
+  49 PushInt w1
+  50 Add
+  51 CallGlob w3 p[/proc/moveElement]
+  52 Pop
+  55 End
+  58 GetVar {local0}
+  59 PostDec {local1}
+  60 PostDec {local2}
+  61 PushInt w1
+  62 Add
+  63 CallGlob w3 p[/proc/moveElement]
+  64 Pop
+  67 Dec {arg1}
+  70 PushInt w0
+  71 SetVar {local3}
+  74 PushInt w0
+  75 SetVar {local4}
+  78 GetVar {(src -> ."cmp")}
+  79 GetVar {."associative"}
+  80 Test
+  81 Jz @88
+  82 GetVar {local0}
+  83 GetVar {local0}
+  84 GetVar {local2}
+  85 ListGet
+  86 ListGet
+  87 Jmp @93
+  90 GetVar {local0}
+  91 GetVar {local2}
+  92 ListGet
+  95 GetVar {(src -> ."associative")}
+  96 Test
+  97 Jz @104
+  98 GetVar {local0}
+  99 GetVar {local0}
+  100 GetVar {local1}
+  101 ListGet
+  102 ListGet
+  103 Jmp @109
+  106 GetVar {local0}
+  107 GetVar {local1}
+  108 ListGet
+  111 CallPath w2
+  112 PushInt w0
+  113 Tl
+  114 Test
+  115 Jz @148
+  118 GetVar {local0}
+  119 PostDec {local1}
+  120 PostDec {local2}
+  121 PushInt w1
+  122 Add
+  123 CallGlob w3 p[/proc/moveElement]
+  124 Pop
+  127 Dec {arg1}
+  130 Inc {local3}
+  133 PushInt w0
+  134 SetVar {local4}
+  137 GetVar {arg1}
+  138 PushInt w0
+  139 Teq
+  140 Pop
+  141 Jz @145
+  144 Jmp @363
+  147 Jmp @171
+  150 Dec {local2}
+  153 Dec {arg3}
+  156 Inc {local4}
+  159 PushInt w0
+  160 SetVar {local3}
+  163 GetVar {arg3}
+  164 PushInt w1
+  165 Teq
+  166 Pop
+  167 Jz @171
+  170 Jmp @363
+  173 GetVar {local3}
+  174 GetVar {local4}
+  175 Bor
+  176 GetVar {(src -> ."minGallop")}
+  177 Tl
+  178 Test
+  179 JnzLoop @76
+  182 GetVar {arg1}
+  183 GetVar {(src -> ."associative")}
+  184 Test
+  185 Jz @192
+  186 GetVar {local0}
+  187 GetVar {local0}
+  188 GetVar {local2}
+  189 ListGet
+  190 ListGet
+  191 Jmp @197
+  194 GetVar {local0}
+  195 GetVar {local2}
+  196 ListGet
+  199 GetVar {arg0}
+  200 GetVar {arg1}
+  201 GetVar {arg1}
+  202 PushInt w1
+  203 Sub
+  204 Call {(src -> sproc /datum/sort_instance/proc/gallopRight)} w4
+  205 Sub
+  206 SetVar {local3}
+  209 GetVar {local3}
+  210 Test
+  211 Jz @246
+  214 GetVar {local3}
+  215 AugSub {local1}
+  218 GetVar {local0}
+  219 GetVar {local1}
+  220 PushInt w1
+  221 Add
+  222 GetVar {local2}
+  223 PushInt w1
+  224 Add
+  225 GetVar {local3}
+  226 CallGlob w4 p[/proc/moveRange]
+  227 Pop
+  230 GetVar {local3}
+  231 AugSub {local2}
+  234 GetVar {local3}
+  235 AugSub {arg1}
+  238 GetVar {arg1}
+  239 PushInt w0
+  240 Teq
+  241 Pop
+  242 Jz @246
+  245 Jmp @363
+  248 Dec {local2}
+  251 PreDec {arg3}
+  252 PushInt w1
+  253 Teq
+  254 Pop
+  255 Jz @259
+  258 Jmp @363
+  261 GetVar {arg3}
+  262 GetVar {(src -> ."associative")}
+  263 Test
+  264 Jz @271
+  265 GetVar {local0}
+  266 GetVar {local0}
+  267 GetVar {local1}
+  268 ListGet
+  269 ListGet
+  270 Jmp @276
+  273 GetVar {local0}
+  274 GetVar {local1}
+  275 ListGet
+  278 GetVar {local1}
+  279 PushInt w1
+  280 Add
+  281 GetVar {arg3}
+  282 GetVar {arg3}
+  283 PushInt w1
+  284 Sub
+  285 Call {(src -> sproc /datum/sort_instance/proc/gallopLeft)} w4
+  286 Sub
+  287 SetVar {local4}
+  290 GetVar {local4}
+  291 Test
+  292 Jz @311
+  295 GetVar {local4}
+  296 AugSub {local2}
+  299 GetVar {local4}
+  300 AugSub {arg3}
+  303 GetVar {arg3}
+  304 PushInt w1
+  305 Tle
+  306 Test
+  307 Jz @311
+  310 Jmp @363
+  313 GetVar {local0}
+  314 PostDec {local1}
+  315 PostDec {local2}
+  316 PushInt w1
+  317 Add
+  318 CallGlob w3 p[/proc/moveElement]
+  319 Pop
+  322 Dec {arg1}
+  325 GetVar {arg1}
+  326 PushInt w0
+  327 Teq
+  328 Pop
+  329 Jz @333
+  332 Jmp @363
+  335 Dec {(src -> ."minGallop")}
+  338 GetVar {local3}
+  339 GetVar {local4}
+  340 Bor
+  341 PushInt w7
+  342 Tg
+  343 Test
+  344 JnzLoop @180
+  347 GetVar {(src -> ."minGallop")}
+  348 PushInt w0
+  349 Tl
+  350 Test
+  351 Jz @356
+  354 PushInt w0
+  355 SetVar {(src -> ."minGallop")}
+  358 PushInt w2
+  359 AugAdd {(src -> ."minGallop")}
+  362 JmpLoop @68
+  365 GetVar {arg3}
+  366 PushInt w1
+  367 Teq
+  368 Pop
+  369 Jz @386
+  372 GetVar {arg1}
+  373 AugSub {local1}
+  376 GetVar {local0}
+  377 GetVar {local1}
+  378 PushInt w1
+  379 Add
+  380 GetVar {local2}
+  381 PushInt w1
+  382 Add
+  383 GetVar {arg1}
+  384 CallGlob w4 p[/proc/moveRange]
+  385 Pop
+  388 End
+  sealed = /datum/sort_instance/proc/mergeHi

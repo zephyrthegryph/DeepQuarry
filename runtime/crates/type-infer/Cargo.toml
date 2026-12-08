@@ -1,0 +1,19 @@
+[package]
+name = "rustydream-type-infer"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Whole-program value-kind inference over a ProgramImage (runtime/docs/type_inference.md)"
+
+[dependencies]
+rustydream-image = { path = "../image" }
+rustydream-bvm = { path = "../bvm" }
+rustydream-aot-gen = { path = "../aot-gen" }
+
+[features]
+# The store check (`check.rs`): test-only, built into bworld by its `infer-check` feature, never into a normal build.
+check = ["rustydream-bvm/infer-check"]
+
+[[bin]]
+name = "type-infer"
+path = "src/main.rs"
