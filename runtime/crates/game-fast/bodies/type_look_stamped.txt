@@ -2,51 +2,51 @@ proc /proc/type_look_stamped
   param "D" = null
   local "flags" = null
   local "sample_key" = null
-  2 GetVar {global "type_look_stamp"}
-  3 GetVar {(arg0 -> ."type")}
-  4 ListGet
-  5 Not
-  6 JmpOr @9
-  7 GetVar {(arg0 -> ."open_tguis")}
-  8 Length
-  11 Test
-  12 Jz @17
-  15 PushInt w0
-  16 Ret
-  19 GetVar {global "type_derives_cache"}
-  20 GetVar {(arg0 -> ."type")}
-  21 ListGet
-  22 SetVar {local0}
-  25 GetVar {local0}
-  26 IsNull
-  27 JmpOr @31
-  28 GetVar {local0}
-  29 PushInt w8
-  30 Band
-  33 Test
-  34 Jz @39
-  37 PushInt w0
-  38 Ret
-  41 GetVar {global "type_look_stamp_key"}
-  42 GetVar {(arg0 -> ."type")}
-  43 ListGet
-  44 SetVar {local1}
-  47 GetVar {local1}
-  48 JmpAnd @58
-  49 GetVar {arg0}
-  50 PushVal v[type 10 /atom]
-  51 IsType
-  52 JmpAnd @58
-  53 GetVar {arg0}
-  54 PushInt w0
-  55 CallGlob w2 p[/proc/look_cache_key]
-  56 GetVar {local1}
-  57 Tne
-  60 Test
-  61 Jz @66
-  64 PushInt w0
-  65 Ret
-  68 PushInt w1
-  69 Ret
-  72 End
+  0 GetVar {global "type_look_stamp"}
+  1 GetVar {(arg0 -> ."type")}
+  2 ListGet
+  3 Not
+  4 JmpOr @7
+  5 GetVar {(arg0 -> ."open_tguis")}
+  6 Length
+  7 Test
+  8 Jz @11
+  9 PushInt w0
+  10 Ret
+  11 GetVar {global "type_derives_cache"}
+  12 GetVar {(arg0 -> ."type")}
+  13 ListGet
+  14 SetVar {local0}
+  15 GetVar {local0}
+  16 IsNull
+  17 JmpOr @21
+  18 GetVar {local0}
+  19 PushInt w8
+  20 Band
+  21 Test
+  22 Jz @25
+  23 PushInt w0
+  24 Ret
+  25 GetVar {global "type_look_stamp_key"}
+  26 GetVar {(arg0 -> ."type")}
+  27 ListGet
+  28 SetVar {local1}
+  29 GetVar {local1}
+  30 JmpAnd @40
+  31 GetVar {arg0}
+  32 PushVal v[type 10 /atom]
+  33 IsType
+  34 JmpAnd @40
+  35 GetVar {arg0}
+  36 PushInt w0
+  37 CallGlob w2 p[/proc/look_cache_key]
+  38 GetVar {local1}
+  39 Tne
+  40 Test
+  41 Jz @44
+  42 PushInt w0
+  43 Ret
+  44 PushInt w1
+  45 Ret
+  46 End
   sealed = 

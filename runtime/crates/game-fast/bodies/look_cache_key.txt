@@ -1,3 +1,4 @@
+# test build
 proc /proc/look_cache_key
   param "A" = null
   param "base" = null
@@ -7,513 +8,748 @@ proc /proc/look_cache_key
   local "name" = null
   local "value" = null
   local "was" = null
-  2 GetVar {arg1}
-  3 IsNull
-  4 Test
-  5 Jz @8
-  6 PushInt w1
-  7 SetVar {arg1}
-  10 GetVar {global "look_cache_on"}
-  11 Not
-  12 Test
-  13 Jz @18
-  16 GetVar {nullref}
-  17 Ret
-  20 GetVar {(arg0 -> ."type")}
+  0 GetVar {arg1}
+  1 IsNull
+  2 Test
+  3 Jz @6
+  4 PushInt w1
+  5 SetVar {arg1}
+  6 GetVar {global "look_cache_on"}
+  7 Not
+  8 Test
+  9 Jz @12
+  10 GetVar {nullref}
+  11 Ret
+  12 GetVar {(arg0 -> ."type")}
+  13 GetVar {arg0}
+  14 Call {(global "_sc_look_cache_vars_of" -> sproc /datum/shared_cache/proc/guarded)} w2
+  15 SetVar {local0}
+  16 GetVar {local0}
+  17 PushVal v[prim 40]
+  18 IsType
+  19 Not
+  20 JmpOr @29
   21 GetVar {arg0}
-  22 Call {(global "_sc_look_cache_vars_of" -> sproc /datum/shared_cache/proc/guarded)} w2
-  23 SetVar {local0}
-  26 GetVar {local0}
-  27 PushVal v[prim 40]
-  28 IsType
-  29 Not
-  30 JmpOr @39
-  31 GetVar {arg0}
-  32 CallGlob w1 p[/proc/capability_data]
-  33 SetCacheJmpIfNull @39
-  34 PushCache
-  35 GetVar {cache}
-  36 PushVal v[type 32 /datum/cap_engine_state]
-  37 ListGet
-  38 PopCache
-  41 Test
-  42 Jz @47
-  45 GetVar {nullref}
-  46 Ret
-  49 GetVar {(arg0 -> ."rx")}
-  50 SetCacheJmpIfNull @52
-  51 GetVar {."activations"}
-  54 Length
-  55 JmpAnd @58
-  56 GetVar {arg0}
-  57 CallGlob w1 p[/proc/look_cache_granted]
-  60 Test
-  61 Jz @66
-  64 GetVar {nullref}
-  65 Ret
-  68 GetVar {(arg0 -> ."vars")}
-  69 SetVar {local1}
-  72 GetVar {(arg0 -> ."type")}
-  73 Format s"\xff\x02" w1
-  74 NewList w1
-  75 SetVar {local2}
-  78 PushVal v[null]
-  79 SetVar {local3}
-  80 GetVar {local0}
-  81 IterLoad w5 w0
-  84 IterNext
-  85 SetVar {local3}
-  86 Jz @130
-  89 GetVar {local1}
-  90 GetVar {local3}
-  91 ListGet
-  92 SetVar {local4}
-  95 GetVar {local4}
-  96 IsNull
-  97 JmpOr @113
-  98 GetVar {local4}
-  99 IsNum
-  100 JmpOr @113
-  101 GetVar {local4}
+  22 CallGlob w1 p[/proc/capability_data]
+  23 SetCacheJmpIfNull @29
+  24 PushCache
+  25 GetVar {cache}
+  26 PushVal v[type 32 /datum/cap_engine_state]
+  27 ListGet
+  28 PopCache
+  29 Test
+  30 Jz @33
+  31 GetVar {nullref}
+  32 Ret
+  33 GetVar {(arg0 -> ."rx")}
+  34 SetCacheJmpIfNull @36
+  35 GetVar {."activations"}
+  36 Length
+  37 JmpAnd @40
+  38 GetVar {arg0}
+  39 CallGlob w1 p[/proc/look_cache_granted]
+  40 Test
+  41 Jz @44
+  42 GetVar {nullref}
+  43 Ret
+  44 GetVar {(arg0 -> ."vars")}
+  45 SetVar {local1}
+  46 GetVar {(arg0 -> ."type")}
+  47 Format s"\xff\x02" w1
+  48 NewList w1
+  49 SetVar {local2}
+  50 PushVal v[null]
+  51 SetVar {local3}
+  52 GetVar {local0}
+  53 IterLoad w5 w0
+  54 IterNext
+  55 SetVar {local3}
+  56 Jz @88
+  57 GetVar {local1}
+  58 GetVar {local3}
+  59 ListGet
+  60 SetVar {local4}
+  61 GetVar {local4}
+  62 IsNull
+  63 JmpOr @79
+  64 GetVar {local4}
+  65 IsNum
+  66 JmpOr @79
+  67 GetVar {local4}
+  68 IsText
+  69 JmpOr @79
+  70 GetVar {local4}
+  71 IsPath
+  72 JmpOr @79
+  73 GetVar {local4}
+  74 IsFile
+  75 JmpAnd @79
+  76 GetVar {local4}
+  77 Format s"\xff\x02" w1
+  78 Length
+  79 Not
+  80 Test
+  81 Jz @84
+  82 GetVar {nullref}
+  83 Ret
+  84 GetVar {local4}
+  85 CallGlob w1 p[/proc/look_key_part]
+  86 AugAdd {local2}
+  87 JmpLoop @54
+  88 GetVar {arg1}
+  89 Not
+  90 Test
+  91 Jz @98
+  92 GetVar {local2}
+  93 PushVal v["|"]
+  94 PushInt w1
+  95 PushVal v[null]
+  96 JoinText
+  97 Ret
+  98 GetVar {(arg0 -> ."icon")}
+  99 IsNull
+  100 JmpOr @110
+  101 GetVar {(arg0 -> ."icon")}
   102 IsText
-  103 JmpOr @113
-  104 GetVar {local4}
-  105 IsPath
-  106 JmpOr @113
-  107 GetVar {local4}
-  108 IsFile
-  109 JmpAnd @113
-  110 GetVar {local4}
-  111 Format s"\xff\x02" w1
-  112 Length
-  115 Not
-  116 Test
-  117 Jz @122
-  120 GetVar {nullref}
-  121 Ret
-  124 GetVar {local4}
-  125 CallGlob w1 p[/proc/look_key_part]
-  126 AugAdd {local2}
-  129 JmpLoop @82
-  132 GetVar {arg1}
-  133 Not
+  103 JmpOr @110
+  104 GetVar {(arg0 -> ."icon")}
+  105 IsFile
+  106 JmpAnd @110
+  107 GetVar {(arg0 -> ."icon")}
+  108 Format s"\xff\x02" w1
+  109 Length
+  110 Not
+  111 Test
+  112 Jz @115
+  113 GetVar {nullref}
+  114 Ret
+  115 GetVar {(arg0 -> ."rx")}
+  116 SetCacheJmpIfNull @118
+  117 GetVar {."look_set_bits"}
+  118 JmpOr @120
+  119 PushInt w0
+  120 SetVar {local5}
+  121 GetVar {local5}
+  122 PushInt w1
+  123 Band
+  124 Test
+  125 Jz @128
+  126 PushVal v["~"]
+  127 Jmp @130
+  128 GetVar {(arg0 -> ."icon")}
+  129 CallGlob w1 p[/proc/look_key_part]
+  130 AugAdd {local2}
+  131 GetVar {local5}
+  132 PushInt w2
+  133 Band
   134 Test
-  135 Jz @144
-  138 GetVar {local2}
-  139 PushVal v["|"]
-  140 PushInt w1
-  141 PushVal v[null]
-  142 JoinText
-  143 Ret
-  146 GetVar {(arg0 -> ."icon")}
-  147 IsNull
-  148 JmpOr @158
-  149 GetVar {(arg0 -> ."icon")}
-  150 IsText
-  151 JmpOr @158
-  152 GetVar {(arg0 -> ."icon")}
-  153 IsFile
-  154 JmpAnd @158
-  155 GetVar {(arg0 -> ."icon")}
-  156 Format s"\xff\x02" w1
-  157 Length
-  160 Not
-  161 Test
-  162 Jz @167
-  165 GetVar {nullref}
-  166 Ret
-  169 GetVar {(arg0 -> ."rx")}
-  170 SetCacheJmpIfNull @172
-  171 GetVar {."look_set_bits"}
-  174 JmpOr @176
-  175 PushInt w0
-  178 SetVar {local5}
-  181 GetVar {local5}
-  182 PushInt w1
-  183 Band
-  184 Test
-  185 Jz @188
-  186 PushVal v["~"]
-  187 Jmp @192
-  190 GetVar {(arg0 -> ."icon")}
-  191 CallGlob w1 p[/proc/look_key_part]
-  194 AugAdd {local2}
-  197 GetVar {local5}
-  198 PushInt w2
-  199 Band
-  200 Test
-  201 Jz @204
-  202 PushVal v["~"]
-  203 Jmp @208
-  206 GetVar {(arg0 -> ."icon_state")}
-  207 CallGlob w1 p[/proc/look_key_part]
+  135 Jz @138
+  136 PushVal v["~"]
+  137 Jmp @140
+  138 GetVar {(arg0 -> ."icon_state")}
+  139 CallGlob w1 p[/proc/look_key_part]
+  140 AugAdd {local2}
+  141 GetVar {local5}
+  142 PushInt w4
+  143 Band
+  144 Test
+  145 Jz @148
+  146 PushVal v["~"]
+  147 Jmp @150
+  148 GetVar {(arg0 -> ."color")}
+  149 CallGlob w1 p[/proc/look_key_part]
+  150 AugAdd {local2}
+  151 GetVar {local5}
+  152 PushInt w8
+  153 Band
+  154 Test
+  155 Jz @158
+  156 PushVal v["~"]
+  157 Jmp @159
+  158 GetVar {(arg0 -> ."alpha")}
+  159 AugAdd {local2}
+  160 GetVar {local5}
+  161 PushInt w32
+  162 Band
+  163 Test
+  164 Jz @167
+  165 PushVal v["~"]
+  166 Jmp @168
+  167 GetVar {(arg0 -> ."dir")}
+  168 AugAdd {local2}
+  169 GetVar {local5}
+  170 PushInt w64
+  171 Band
+  172 Test
+  173 Jz @176
+  174 PushVal v["~"]
+  175 Jmp @177
+  176 GetVar {(arg0 -> ."plane")}
+  177 AugAdd {local2}
+  178 GetVar {local5}
+  179 PushInt w128
+  180 Band
+  181 Test
+  182 Jz @185
+  183 PushVal v["~"]
+  184 Jmp @186
+  185 GetVar {(arg0 -> ."layer")}
+  186 AugAdd {local2}
+  187 GetVar {local5}
+  188 PushInt w1024
+  189 Band
+  190 Test
+  191 Jz @194
+  192 PushVal v["~"]
+  193 Jmp @195
+  194 GetVar {(arg0 -> ."invisibility")}
+  195 AugAdd {local2}
+  196 GetVar {local5}
+  197 PushInt w512
+  198 Band
+  199 Test
+  200 Jz @203
+  201 PushVal v["~"]
+  202 Jmp @206
+  203 GetVar {(arg0 -> ."pixel_x")}
+  204 GetVar {(arg0 -> ."pixel_y")}
+  205 Format s"\xff\x02,\xff\x01" w2
+  206 AugAdd {local2}
+  207 GetVar {local2}
+  208 PushVal v["|"]
+  209 PushInt w1
+  210 PushVal v[null]
+  211 JoinText
+  212 Ret
+  213 End
+  sealed = 
+# production build
+proc /proc/look_cache_key
+  param "A" = null
+  param "base" = null
+  local "names" = null
+  local "vars_of" = null
+  local "parts" = null
+  local "name" = null
+  local "value" = null
+  local "was" = null
+  0 GetVar {arg1}
+  1 IsNull
+  2 Test
+  3 Jz @6
+  4 PushInt w1
+  5 SetVar {arg1}
+  6 GetVar {global "look_cache_on"}
+  7 Not
+  8 Test
+  9 Jz @12
+  10 GetVar {nullref}
+  11 Ret
+  12 GetVar {global "_scs_look_cache_vars_of"}
+  13 GetVar {(arg0 -> ."type")}
+  14 ListGet
+  15 JmpOr @19
+  16 GetVar {(arg0 -> ."type")}
+  17 GetVar {arg0}
+  18 Call {(global "_sc_look_cache_vars_of" -> sproc /datum/shared_cache/proc/miss)} w2
+  19 SetVar {local0}
+  20 GetVar {local0}
+  21 PushVal v[prim 40]
+  22 IsType
+  23 Not
+  24 JmpOr @33
+  25 GetVar {arg0}
+  26 CallGlob w1 p[/proc/capability_data]
+  27 SetCacheJmpIfNull @33
+  28 PushCache
+  29 GetVar {cache}
+  30 PushVal v[type 32 /datum/cap_engine_state]
+  31 ListGet
+  32 PopCache
+  33 Test
+  34 Jz @37
+  35 GetVar {nullref}
+  36 Ret
+  37 GetVar {(arg0 -> ."rx")}
+  38 SetCacheJmpIfNull @40
+  39 GetVar {."activations"}
+  40 Length
+  41 JmpAnd @44
+  42 GetVar {arg0}
+  43 CallGlob w1 p[/proc/look_cache_granted]
+  44 Test
+  45 Jz @48
+  46 GetVar {nullref}
+  47 Ret
+  48 GetVar {(arg0 -> ."vars")}
+  49 SetVar {local1}
+  50 GetVar {(arg0 -> ."type")}
+  51 Format s"\xff\x02" w1
+  52 NewList w1
+  53 SetVar {local2}
+  54 PushVal v[null]
+  55 SetVar {local3}
+  56 GetVar {local0}
+  57 IterLoad w5 w0
+  58 IterNext
+  59 SetVar {local3}
+  60 Jz @92
+  61 GetVar {local1}
+  62 GetVar {local3}
+  63 ListGet
+  64 SetVar {local4}
+  65 GetVar {local4}
+  66 IsNull
+  67 JmpOr @83
+  68 GetVar {local4}
+  69 IsNum
+  70 JmpOr @83
+  71 GetVar {local4}
+  72 IsText
+  73 JmpOr @83
+  74 GetVar {local4}
+  75 IsPath
+  76 JmpOr @83
+  77 GetVar {local4}
+  78 IsFile
+  79 JmpAnd @83
+  80 GetVar {local4}
+  81 Format s"\xff\x02" w1
+  82 Length
+  83 Not
+  84 Test
+  85 Jz @88
+  86 GetVar {nullref}
+  87 Ret
+  88 GetVar {local4}
+  89 CallGlob w1 p[/proc/look_key_part]
+  90 AugAdd {local2}
+  91 JmpLoop @58
+  92 GetVar {arg1}
+  93 Not
+  94 Test
+  95 Jz @102
+  96 GetVar {local2}
+  97 PushVal v["|"]
+  98 PushInt w1
+  99 PushVal v[null]
+  100 JoinText
+  101 Ret
+  102 GetVar {(arg0 -> ."icon")}
+  103 IsNull
+  104 JmpOr @114
+  105 GetVar {(arg0 -> ."icon")}
+  106 IsText
+  107 JmpOr @114
+  108 GetVar {(arg0 -> ."icon")}
+  109 IsFile
+  110 JmpAnd @114
+  111 GetVar {(arg0 -> ."icon")}
+  112 Format s"\xff\x02" w1
+  113 Length
+  114 Not
+  115 Test
+  116 Jz @119
+  117 GetVar {nullref}
+  118 Ret
+  119 GetVar {(arg0 -> ."rx")}
+  120 SetCacheJmpIfNull @122
+  121 GetVar {."look_set_bits"}
+  122 JmpOr @124
+  123 PushInt w0
+  124 SetVar {local5}
+  125 GetVar {local5}
+  126 PushInt w1
+  127 Band
+  128 Test
+  129 Jz @132
+  130 PushVal v["~"]
+  131 Jmp @134
+  132 GetVar {(arg0 -> ."icon")}
+  133 CallGlob w1 p[/proc/look_key_part]
+  134 AugAdd {local2}
+  135 GetVar {local5}
+  136 PushInt w2
+  137 Band
+  138 Test
+  139 Jz @142
+  140 PushVal v["~"]
+  141 Jmp @144
+  142 GetVar {(arg0 -> ."icon_state")}
+  143 CallGlob w1 p[/proc/look_key_part]
+  144 AugAdd {local2}
+  145 GetVar {local5}
+  146 PushInt w4
+  147 Band
+  148 Test
+  149 Jz @152
+  150 PushVal v["~"]
+  151 Jmp @154
+  152 GetVar {(arg0 -> ."color")}
+  153 CallGlob w1 p[/proc/look_key_part]
+  154 AugAdd {local2}
+  155 GetVar {local5}
+  156 PushInt w8
+  157 Band
+  158 Test
+  159 Jz @162
+  160 PushVal v["~"]
+  161 Jmp @163
+  162 GetVar {(arg0 -> ."alpha")}
+  163 AugAdd {local2}
+  164 GetVar {local5}
+  165 PushInt w32
+  166 Band
+  167 Test
+  168 Jz @171
+  169 PushVal v["~"]
+  170 Jmp @172
+  171 GetVar {(arg0 -> ."dir")}
+  172 AugAdd {local2}
+  173 GetVar {local5}
+  174 PushInt w64
+  175 Band
+  176 Test
+  177 Jz @180
+  178 PushVal v["~"]
+  179 Jmp @181
+  180 GetVar {(arg0 -> ."plane")}
+  181 AugAdd {local2}
+  182 GetVar {local5}
+  183 PushInt w128
+  184 Band
+  185 Test
+  186 Jz @189
+  187 PushVal v["~"]
+  188 Jmp @190
+  189 GetVar {(arg0 -> ."layer")}
+  190 AugAdd {local2}
+  191 GetVar {local5}
+  192 PushInt w1024
+  193 Band
+  194 Test
+  195 Jz @198
+  196 PushVal v["~"]
+  197 Jmp @199
+  198 GetVar {(arg0 -> ."invisibility")}
+  199 AugAdd {local2}
+  200 GetVar {local5}
+  201 PushInt w512
+  202 Band
+  203 Test
+  204 Jz @207
+  205 PushVal v["~"]
+  206 Jmp @210
+  207 GetVar {(arg0 -> ."pixel_x")}
+  208 GetVar {(arg0 -> ."pixel_y")}
+  209 Format s"\xff\x02,\xff\x01" w2
   210 AugAdd {local2}
-  213 GetVar {local5}
-  214 PushInt w4
-  215 Band
-  216 Test
-  217 Jz @220
-  218 PushVal v["~"]
-  219 Jmp @224
-  222 GetVar {(arg0 -> ."color")}
-  223 CallGlob w1 p[/proc/look_key_part]
-  226 AugAdd {local2}
-  229 GetVar {local5}
-  230 PushInt w8
-  231 Band
-  232 Test
-  233 Jz @236
-  234 PushVal v["~"]
-  235 Jmp @239
-  238 GetVar {(arg0 -> ."alpha")}
-  241 AugAdd {local2}
-  244 GetVar {local5}
-  245 PushInt w32
-  246 Band
-  247 Test
-  248 Jz @251
-  249 PushVal v["~"]
-  250 Jmp @254
-  253 GetVar {(arg0 -> ."dir")}
-  256 AugAdd {local2}
-  259 GetVar {local5}
-  260 PushInt w64
-  261 Band
-  262 Test
-  263 Jz @266
-  264 PushVal v["~"]
-  265 Jmp @269
-  268 GetVar {(arg0 -> ."plane")}
-  271 AugAdd {local2}
-  274 GetVar {local5}
-  275 PushInt w128
-  276 Band
-  277 Test
-  278 Jz @281
-  279 PushVal v["~"]
-  280 Jmp @284
-  283 GetVar {(arg0 -> ."layer")}
-  286 AugAdd {local2}
-  289 GetVar {local5}
-  290 PushInt w1024
-  291 Band
-  292 Test
-  293 Jz @296
-  294 PushVal v["~"]
-  295 Jmp @299
-  298 GetVar {(arg0 -> ."invisibility")}
-  301 AugAdd {local2}
-  304 GetVar {local5}
-  305 PushInt w512
-  306 Band
-  307 Test
-  308 Jz @311
-  309 PushVal v["~"]
-  310 Jmp @316
-  313 GetVar {(arg0 -> ."pixel_x")}
-  314 GetVar {(arg0 -> ."pixel_y")}
-  315 Format s"\xff\x02,\xff\x01" w2
-  318 AugAdd {local2}
-  321 GetVar {local2}
-  322 PushVal v["|"]
-  323 PushInt w1
-  324 PushVal v[null]
-  325 JoinText
-  326 Ret
-  329 End
+  211 GetVar {local2}
+  212 PushVal v["|"]
+  213 PushInt w1
+  214 PushVal v[null]
+  215 JoinText
+  216 Ret
+  217 End
   sealed = 
 proc /proc/look_key_part
   param "v" = null
-  2 GetVar {arg0}
-  3 IsNull
-  4 Test
-  5 Jz @10
-  8 PushVal v["_"]
-  9 Ret
-  12 GetVar {arg0}
-  13 IsText
-  14 Test
-  15 Jz @44
-  18 GetVar {arg0}
-  19 PushVal v["|"]
-  20 PushInt w1
-  21 PushVal v[null]
-  22 FindText
-  23 JmpOr @29
-  24 GetVar {arg0}
-  25 PushVal v["\\"]
-  26 PushInt w1
-  27 PushVal v[null]
-  28 FindText
-  31 Test
-  32 Jz @37
-  33 GetVar {arg0}
-  34 CallGlob w1 p[/proc/look_key_escape]
-  35 Format s"t\xff\x01" w1
-  36 Jmp @41
+  0 GetVar {arg0}
+  1 IsNull
+  2 Test
+  3 Jz @6
+  4 PushVal v["_"]
+  5 Ret
+  6 GetVar {arg0}
+  7 IsText
+  8 Test
+  9 Jz @30
+  10 GetVar {arg0}
+  11 PushVal v["|"]
+  12 PushInt w1
+  13 PushVal v[null]
+  14 FindText
+  15 JmpOr @21
+  16 GetVar {arg0}
+  17 PushVal v["\\"]
+  18 PushInt w1
+  19 PushVal v[null]
+  20 FindText
+  21 Test
+  22 Jz @27
+  23 GetVar {arg0}
+  24 CallGlob w1 p[/proc/look_key_escape]
+  25 Format s"t\xff\x01" w1
+  26 Jmp @29
+  27 GetVar {arg0}
+  28 Format s"t\xff\x01" w1
+  29 Ret
+  30 GetVar {arg0}
+  31 IsFile
+  32 Test
+  33 Jz @39
+  34 GetVar {arg0}
+  35 Format s"\xff\x02" w1
+  36 CallGlob w1 p[/proc/look_key_escape]
+  37 Format s"f\xff\x01" w1
+  38 Ret
   39 GetVar {arg0}
-  40 Format s"t\xff\x01" w1
-  43 Ret
-  46 GetVar {arg0}
-  47 IsFile
-  48 Test
-  49 Jz @57
-  52 GetVar {arg0}
-  53 Format s"\xff\x02" w1
-  54 CallGlob w1 p[/proc/look_key_escape]
-  55 Format s"f\xff\x01" w1
-  56 Ret
-  59 GetVar {arg0}
-  60 Format s"\xff\x02" w1
-  61 Ret
-  64 End
+  40 Format s"\xff\x02" w1
+  41 Ret
+  42 End
   sealed = 
 proc /proc/look_key_escape
   param "text" = null
-  2 GetVar {arg0}
-  3 PushVal v["\\"]
-  4 PushVal v["\\\\"]
-  5 PushInt w1
-  6 PushVal v[null]
-  7 ReplaceText
-  8 PushVal v["|"]
-  9 PushVal v["\\!"]
-  10 PushInt w1
-  11 PushVal v[null]
-  12 ReplaceText
-  13 Ret
-  16 End
+  0 GetVar {arg0}
+  1 PushVal v["\\"]
+  2 PushVal v["\\\\"]
+  3 PushInt w1
+  4 PushVal v[null]
+  5 ReplaceText
+  6 PushVal v["|"]
+  7 PushVal v["\\!"]
+  8 PushInt w1
+  9 PushVal v[null]
+  10 ReplaceText
+  11 Ret
+  12 End
   sealed = 
 proc /proc/look_cache_granted
   param "A" = null
   local "T" = null
   local "act" = null
-  2 GetVar {arg0}
-  3 CallGlob w1 p[/proc/table_of]
-  4 SetVar {local0}
-  7 PushVal v[null]
-  8 SetVar {local1}
-  9 GetVar {(arg0 -> ."rx")}
-  10 SetCacheJmpIfNull @12
-  11 GetVar {."activations"}
-  14 IterLoad w5 w4096
-  17 IterNext
-  18 SetVar {local1}
-  19 Jz @44
-  22 GetVar {(local1 -> ."dead")}
-  23 JmpOr @30
-  24 GetVar {(local1 -> ."runs")}
-  25 Not
-  26 JmpOr @30
-  27 GetVar {(local0 -> ."caps")}
-  28 GetVar {((local1 -> ."def") -> ."key")}
-  29 ListGet
-  32 Test
-  33 Jz @37
-  36 JmpLoop @15
-  39 PushInt w1
-  40 Ret
-  43 JmpLoop @15
-  46 PushInt w0
-  47 Ret
-  50 End
+  0 GetVar {arg0}
+  1 CallGlob w1 p[/proc/table_of]
+  2 SetVar {local0}
+  3 PushVal v[null]
+  4 SetVar {local1}
+  5 GetVar {(arg0 -> ."rx")}
+  6 SetCacheJmpIfNull @8
+  7 GetVar {."activations"}
+  8 IterLoad w5 w4096
+  9 IterNext
+  10 SetVar {local1}
+  11 Jz @26
+  12 GetVar {(local1 -> ."dead")}
+  13 JmpOr @20
+  14 GetVar {(local1 -> ."runs")}
+  15 Not
+  16 JmpOr @20
+  17 GetVar {(local0 -> ."caps")}
+  18 GetVar {((local1 -> ."def") -> ."key")}
+  19 ListGet
+  20 Test
+  21 Jz @23
+  22 JmpLoop @9
+  23 PushInt w1
+  24 Ret
+  25 JmpLoop @9
+  26 PushInt w0
+  27 Ret
+  28 End
   sealed = 
 proc /proc/capability_data
   param "holder" = null
   local "runtime" = null
-  2 GetVar {arg0}
-  3 CallGlob w1 p[/proc/capability_runtime_peek]
-  4 SetVar {local0}
-  7 GetVar {local0}
-  8 SetCacheJmpIfNull @10
-  9 GetVar {."data"}
-  12 Ret
-  15 End
+  0 GetVar {arg0}
+  1 CallGlob w1 p[/proc/capability_runtime_peek]
+  2 SetVar {local0}
+  3 GetVar {local0}
+  4 SetCacheJmpIfNull @6
+  5 GetVar {."data"}
+  6 Ret
+  7 End
   sealed = 
 proc /proc/capability_runtime_peek
   param "holder" = null
-  2 GetVar {arg0}
-  3 SetCacheJmpIfNull @5
-  4 GetVar {."shared_cache_uid"}
-  7 Test
-  8 Jz @19
-  9 GetVar {global "capability_runtime_records"}
-  10 SetCacheJmpIfNull @16
-  11 PushCache
-  12 GetVar {cache}
-  13 GetVar {(arg0 -> ."shared_cache_uid")}
-  14 ListGet
-  15 PopCache
-  18 Jmp @22
-  21 GetVar {nullref}
-  24 Ret
-  27 End
+  0 GetVar {arg0}
+  1 SetCacheJmpIfNull @3
+  2 GetVar {."shared_cache_uid"}
+  3 Test
+  4 Jz @13
+  5 GetVar {global "capability_runtime_records"}
+  6 SetCacheJmpIfNull @12
+  7 PushCache
+  8 GetVar {cache}
+  9 GetVar {(arg0 -> ."shared_cache_uid")}
+  10 ListGet
+  11 PopCache
+  12 Jmp @14
+  13 GetVar {nullref}
+  14 Ret
+  15 End
   sealed = 
+# test build
 proc /datum/shared_cache/proc/guarded
   param "key" = null
   local "value" = null
-  2 GetVar {(src -> ."store")}
-  3 Not
-  4 Test
-  5 Jz @10
-  8 CallStatement {(src -> sproc /datum/shared_cache/proc/resolve_store)} w0
-  9 Pop
-  12 GetVar {arg0}
-  13 IsText
-  14 Not
-  15 JmpAnd @19
-  16 GetVar {arg0}
-  17 IsPath
-  18 Not
-  21 Test
-  22 Jz @51
-  25 GetVar {arg0}
-  26 IsNum
-  27 Test
-  28 Jz @35
-  31 GetVar {(src -> ."name")}
-  32 GetVar {arg0}
-  33 Format s"shared cache \xff\x01: numeric key \xff\x01 (use CACHED_INT or a text key)" w2
-  34 Crash
-  37 GetVar {arg0}
-  38 CallGlob w1 p[/proc/shared_cache_stable_datum]
-  39 Not
-  40 Test
-  41 Jz @48
-  44 GetVar {(src -> ."name")}
-  45 GetVar {arg0}
-  46 Format s"shared cache \xff\x01: key \xff\x01 is an object without a stable identity; key by its registry id, type path or SHARED_CACHE_UID() instead" w2
-  47 Crash
-  50 Jmp @71
-  53 GetVar {arg0}
-  54 IsText
-  55 JmpAnd @61
-  56 GetVar {arg0}
-  57 PushVal v["[0x"]
+  0 GetVar {(src -> ."store")}
+  1 Not
+  2 Test
+  3 Jz @6
+  4 CallStatement {(src -> sproc /datum/shared_cache/proc/resolve_store)} w0
+  5 Pop
+  6 GetVar {arg0}
+  7 IsText
+  8 Not
+  9 JmpAnd @13
+  10 GetVar {arg0}
+  11 IsPath
+  12 Not
+  13 Test
+  14 Jz @33
+  15 GetVar {arg0}
+  16 IsNum
+  17 Test
+  18 Jz @23
+  19 GetVar {(src -> ."name")}
+  20 GetVar {arg0}
+  21 Format s"shared cache \xff\x01: numeric key \xff\x01 (use CACHED_INT or a text key)" w2
+  22 Crash
+  23 GetVar {arg0}
+  24 CallGlob w1 p[/proc/shared_cache_stable_datum]
+  25 Not
+  26 Test
+  27 Jz @32
+  28 GetVar {(src -> ."name")}
+  29 GetVar {arg0}
+  30 Format s"shared cache \xff\x01: key \xff\x01 is an object without a stable identity; key by its registry id, type path or SHARED_CACHE_UID() instead" w2
+  31 Crash
+  32 Jmp @47
+  33 GetVar {arg0}
+  34 IsText
+  35 JmpAnd @41
+  36 GetVar {arg0}
+  37 PushVal v["[0x"]
+  38 PushInt w1
+  39 PushVal v[null]
+  40 FindText
+  41 Test
+  42 Jz @47
+  43 GetVar {(src -> ."name")}
+  44 GetVar {arg0}
+  45 Format s"shared cache \xff\x01: key \"\xff\x01\" embeds a ref, which is recycled when its datum is deleted; use a registry id, type path or SHARED_CACHE_UID()" w2
+  46 Crash
+  47 Inc {(src -> ."guard_lookups")}
+  48 GetVar {(src -> ."store")}
+  49 GetVar {arg0}
+  50 ListGet
+  51 SetVar {local0}
+  52 GetVar {local0}
+  53 Not
+  54 Test
+  55 Jz @68
+  56 GetVar {args}
+  57 Length
   58 PushInt w1
-  59 PushVal v[null]
-  60 FindText
-  63 Test
-  64 Jz @71
-  67 GetVar {(src -> ."name")}
+  59 Tg
+  60 Test
+  61 Jz @65
+  62 GetVar {args}
+  63 Call {(src -> sproc /datum/shared_cache/proc/miss)} w65535
+  64 Jmp @67
+  65 GetVar {arg0}
+  66 Call {(src -> sproc /datum/shared_cache/proc/miss)} w1
+  67 Ret
   68 GetVar {arg0}
-  69 Format s"shared cache \xff\x01: key \"\xff\x01\" embeds a ref, which is recycled when its datum is deleted; use a registry id, type path or SHARED_CACHE_UID()" w2
-  70 Crash
-  73 Inc {(src -> ."guard_lookups")}
-  76 GetVar {(src -> ."store")}
-  77 GetVar {arg0}
-  78 ListGet
-  79 SetVar {local0}
-  82 GetVar {local0}
-  83 Not
-  84 Test
-  85 Jz @104
-  88 GetVar {args}
-  89 Length
-  90 PushInt w1
-  91 Tg
-  92 Test
-  93 Jz @97
-  94 GetVar {args}
-  95 Call {(src -> sproc /datum/shared_cache/proc/miss)} w65535
-  96 Jmp @101
-  99 GetVar {arg0}
-  100 Call {(src -> sproc /datum/shared_cache/proc/miss)} w1
-  103 Ret
-  106 GetVar {arg0}
-  107 GetVar {local0}
-  108 CallStatement {(src -> sproc /datum/shared_cache/proc/verify)} w2
-  109 Pop
-  112 GetVar {local0}
-  113 Ret
-  116 End
+  69 GetVar {local0}
+  70 CallStatement {(src -> sproc /datum/shared_cache/proc/verify)} w2
+  71 Pop
+  72 GetVar {local0}
+  73 Ret
+  74 End
   sealed = /datum/shared_cache/proc/guarded
+# production build: no /datum/shared_cache/proc/guarded
+# test build
 proc /datum/shared_cache/proc/verify
   param "key" = null
   param "value" = null
   local "snap" = null
-  2 GetVar {arg1}
-  3 PushVal v[prim 40]
-  4 IsType
-  5 Not
-  6 Test
-  7 Jz @11
-  10 End
-  13 GetVar {(src -> ."snapshots")}
-  14 SetCacheJmpIfNull @20
-  15 PushCache
-  16 GetVar {cache}
-  17 GetVar {arg0}
-  18 ListGet
-  19 PopCache
-  22 SetVar {local0}
-  25 GetVar {local0}
-  26 Not
-  27 JmpOr @31
-  28 GetVar {arg1}
-  29 GetVar {local0}
-  30 CallGlob w2 p[/proc/shared_cache_snapshot_matches]
-  33 Test
-  34 Jz @38
-  37 End
-  40 Inc {(src -> ."mutations")}
-  43 GetVar {arg1}
-  44 GetVar {local0}
-  45 CallGlob w2 p[/proc/shared_cache_snapshot_restore]
-  46 Pop
-  49 GetVar {(src -> ."name")}
-  50 GetVar {arg0}
-  51 Format s"shared cache \xff\x01: a caller mutated the shared list for key \xff\x01; Copy() a cached value before writing" w2
-  52 Crash
-  55 End
+  0 GetVar {arg1}
+  1 PushVal v[prim 40]
+  2 IsType
+  3 Not
+  4 Test
+  5 Jz @7
+  6 End
+  7 GetVar {(src -> ."snapshots")}
+  8 SetCacheJmpIfNull @14
+  9 PushCache
+  10 GetVar {cache}
+  11 GetVar {arg0}
+  12 ListGet
+  13 PopCache
+  14 SetVar {local0}
+  15 GetVar {local0}
+  16 Not
+  17 JmpOr @21
+  18 GetVar {arg1}
+  19 GetVar {local0}
+  20 CallGlob w2 p[/proc/shared_cache_snapshot_matches]
+  21 Test
+  22 Jz @24
+  23 End
+  24 Inc {(src -> ."mutations")}
+  25 GetVar {arg1}
+  26 GetVar {local0}
+  27 CallGlob w2 p[/proc/shared_cache_snapshot_restore]
+  28 Pop
+  29 GetVar {(src -> ."name")}
+  30 GetVar {arg0}
+  31 Format s"shared cache \xff\x01: a caller mutated the shared list for key \xff\x01; Copy() a cached value before writing" w2
+  32 Crash
+  33 End
   sealed = /datum/shared_cache/proc/verify
+# production build: no /datum/shared_cache/proc/verify
+# test build
 proc /proc/shared_cache_snapshot_matches
   param "L" = null
   param "snap" = null
   local "nested" = null
   local "i" = null
   local "sub" = null
-  2 GetVar {arg0}
-  3 GetVar {arg1}
-  4 PushInt w1
-  5 ListGet
-  6 TestEquiv
-  7 Not
-  8 Test
-  9 Jz @14
-  12 PushInt w0
-  13 Ret
-  16 GetVar {arg1}
-  17 PushInt w2
-  18 ListGet
-  19 SetVar {local0}
-  22 PushVal v[null]
-  23 SetVar {local1}
-  24 PushInt w1
-  25 GetVar {local0}
-  26 Length
-  27 PushInt w2
-  28 Check3Numbers
-  31 ForRangeStep @57 {local1}
-  34 GetVar {local0}
-  35 GetVar {local1}
-  36 ListGet
-  37 SetVar {local2}
-  40 GetVar {local2}
-  41 GetVar {local0}
-  42 GetVar {local1}
-  43 PushInt w1
-  44 Add
-  45 ListGet
-  46 TestEquiv
-  47 Not
-  48 Test
-  49 Jz @54
-  52 PushInt w0
-  53 Ret
-  56 JmpLoop @29
-  59 PopN w3
-  62 PushInt w1
-  63 Ret
-  66 End
+  0 GetVar {arg0}
+  1 GetVar {arg1}
+  2 PushInt w1
+  3 ListGet
+  4 TestEquiv
+  5 Not
+  6 Test
+  7 Jz @10
+  8 PushInt w0
+  9 Ret
+  10 GetVar {arg1}
+  11 PushInt w2
+  12 ListGet
+  13 SetVar {local0}
+  14 PushVal v[null]
+  15 SetVar {local1}
+  16 PushInt w1
+  17 GetVar {local0}
+  18 Length
+  19 PushInt w2
+  20 Check3Numbers
+  21 ForRangeStep @39 {local1}
+  22 GetVar {local0}
+  23 GetVar {local1}
+  24 ListGet
+  25 SetVar {local2}
+  26 GetVar {local2}
+  27 GetVar {local0}
+  28 GetVar {local1}
+  29 PushInt w1
+  30 Add
+  31 ListGet
+  32 TestEquiv
+  33 Not
+  34 Test
+  35 Jz @38
+  36 PushInt w0
+  37 Ret
+  38 JmpLoop @21
+  39 PopN w3
+  40 PushInt w1
+  41 Ret
+  42 End
   sealed = 
+# production build: no /proc/shared_cache_snapshot_matches
