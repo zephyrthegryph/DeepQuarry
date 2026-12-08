@@ -1470,7 +1470,7 @@ calls. Design, measurements and verify results are in `docs/inert_init.md`.
 - The install check now lets a replacement write a var raw when the covered DM body writes that var raw itself.
 - `replacements --listing=<proc>` prints the listing of any proc.
 
-**Debug flag.** `BWORLD_INERT_AB=1` alternates DM and Rust per call in one boot and times both sides.
+**Debug flag.** `BWORLD_NATIVE_AB=1` alternates DM and Rust per call in one boot and times both sides.
 
 **Measured.**
 - Exact A/B: a `/turf/space` init takes 67.3 us as DM and 44.0 us as Rust.
@@ -1484,5 +1484,5 @@ calls. Design, measurements and verify results are in `docs/inert_init.md`.
 **Next.** B4, the per-type table builders: 6.15 s sampled.
 
 **Reproduce.**
-- `BWORLD_INERT_AB=1 bash runtime/tools/boot_profile_run.sh <tag> <examples> plain`
+- `BWORLD_NATIVE_AB=1 bash runtime/tools/boot_profile_run.sh <tag> <examples> plain`
 - `PAIR_ENV_A="BWORLD_REPLACE=entry_signature|entry_value_signature" bash runtime/tools/pair_boot.sh <tag> <ex> <ex> 3`
