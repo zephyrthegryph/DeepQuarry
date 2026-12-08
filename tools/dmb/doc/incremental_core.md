@@ -3316,11 +3316,16 @@ type answers and the added keys. `composition/delta.rs` now composes over a **cl
   writer reads); the set holds `/`, `/world`, `/savefile`, a client
   configuration owner or a class with a shared field (`class_projection::scope_refusal`), a class with an initializer, an
   engine class (checked when the engine is decoded) or a mob (`PreparedTypeValues::difference_outside`: a mob answer for
-  a set path on either side); the type and resource answers differ outside the set; any key moved; a key other than a
+  a set path on either side); the type and resource answers differ outside the set; a key other than a set's declaration record or class list moved;
+  a key other than a
   string, a local variable or the set's own (`Type`, `Variable { owner }`, its five class-list `ListRow`s) was added or
   removed; the non-text identity differs outside the set (a modified map instance of a set class reads its answers,
   `composition::ClassesRead`), or the engine or the procedure roster differ.
-- **Tails** (`resize_tails`, `tail_shape`). Added and removed keys must sit at their table's end (reserved indexes
+- **Tails** (`resize_tails`, `tail_shape`). A removed key's hole is filled by the table's highest row (the link's
+  swap-remove, `carry_table`); a moved key is admitted when it is a set class's own declaration record or class list
+  (rmvar: the last record of the class moves into the removed one's row), and its writer writes it at its new row.
+  Per table, the rows vacated (removed and moved keys' old rows) and filled (added and moved keys' new rows) that are not
+  both must sit at the table's end (reserved indexes
   padded as the full composition pads them); the string, variable, class and list tables are cut and grown, recorded
   for undo. Added class slots hold the placeholder record, added lists and records the unwritten row.
 - **Writers over the set** (`rewrite_classes`). Each set class gets its skeleton (`class_projection::class_skeleton`:
