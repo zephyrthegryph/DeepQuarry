@@ -94,7 +94,7 @@ import {
   verdigrisCacheKey,
 } from './lib/verdigris_cache';
 import { cargoWithIceRetry as runCargoWithIceRetry } from './lib/cargo_ice';
-import { cachedDmbcDir, cargoProfileArgs, compilerSourcesDirty, privateDmbcProfile, currentIsCommit, devCompilerDir, dmbcBinOverride, dmbcCacheDir, dmbcCacheKey, dmbcCacheKeyOnce, mayAdvanceCurrent, pruneDmbcVersions, publishDmbc, publishDmbcVersion, stageDmbcVersion, sharedDmbcBinDir, sharedDmbcBuildTarget, sharedDmbcExe, staleCargoArtifactSignature, storeDmbc } from './lib/dmbc_cache';
+import { cachedDmbcDir, cargoProfileArgs, compilerSourcesDirty, privateDmbcProfile, currentIsCommit, devCompilerDir, devCompilerRunDir, dmbcBinOverride, dmbcCacheDir, dmbcCacheKey, dmbcCacheKeyOnce, mayAdvanceCurrent, pruneDmbcVersions, publishDevCompiler, publishDmbc, publishDmbcVersion, stageDmbcVersion, sharedDmbcBinDir, sharedDmbcBuildTarget, sharedDmbcExe, staleCargoArtifactSignature, storeDmbc } from './lib/dmbc_cache';
 import { planPrewarm, runPrewarmBuild, warmAndPromote, type PrewarmDecision } from './lib/dmbc_prewarm';
 
 // Every build runs below normal priority, and so does everything it starts (DreamMaker, DreamChecker, dmbc and its daemon, cargo and
@@ -1259,7 +1259,17 @@ export const DmbcTarget = new Juke.Target({
     }
     if (result.code !== 0) throw new Error(`dmbc: cargo build failed (exit ${result.code})`);
     if (privateBuild) {
-      Juke.logger.info(`dmbc: private compiler build at ${target}/${profile} (profile ${profile}; not published; this checkout runs it)`);
+      // Run it from an immutable copy (lib/dmbc_cache.ts publishDevCompiler), never from the cargo output: the next build could not
+      // overwrite an executable the private daemon runs ("Access is denied" on dmb-dev/<hash>/release/dmbc.exe).
+      const { id, previous } = publishDevCompiler(`${target}/${profile}`);
+      Juke.logger.info(`dmbc: private compiler build ${id} at ${devCompilerRunDir()}/${id} (profile ${profile}, built in ${target}/${profile}; not published; this checkout runs it)`);
+      // The replaced build's private daemon serves only this checkout: retire it (it drains running builds first) instead of letting it
+      // hold its sessions until its idle exit. With a caller namespace (DMB_DAEMON_NAMESPACE) the daemon is shared by name: left alone.
+      if (previous && !process.env.DMB_DAEMON_NAMESPACE) {
+        const old = `${devCompilerRunDir()}/${previous}/dmbc${process.platform === 'win32' ? '.exe' : ''}`;
+        const r = spawnSync(old, ['--daemon-retire'], { env: { ...process.env, DMB_DAEMON_AUTOSTART: '0' }, encoding: 'utf8', timeout: 15_000, windowsHide: true });
+        Juke.logger.info(`dmbc: retiring the replaced private daemon (${previous}): ${r.status === 0 ? (r.stdout || 'retiring').trim() : `not running or failed (${(r.stderr || r.error?.message || `status ${r.status}`).trim().slice(0, 160)})`}`);
+      }
       return;
     }
     const published = dmbcCacheKey(process.cwd());

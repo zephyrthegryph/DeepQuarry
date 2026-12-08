@@ -7,7 +7,10 @@ import {
   cargoProfileArgs,
   currentIsCommit,
   devCompilerDir,
+  devCompilerRunDir,
   privateDmbcProfile,
+  publishDevCompiler,
+  readDevCompilerVersion,
   dmbcCacheKey,
   dmbcVersionDir,
   mayAdvanceCurrent,
@@ -311,5 +314,46 @@ describe('private build profile', () => {
   test('DMBC_DEV_DIR places the private target', () => {
     process.env.DMBC_DEV_DIR = path.join(tmp, 'lane-target');
     expect(devCompilerDir()).toBe(path.resolve(tmp, 'lane-target').split(path.sep).join('/'));
+  });
+});
+
+describe('private compiler builds run from an immutable copy', () => {
+  const saved = process.env.DMBC_DEV_DIR;
+  afterEach(() => {
+    if (saved === undefined) delete process.env.DMBC_DEV_DIR;
+    else process.env.DMBC_DEV_DIR = saved;
+  });
+
+  test('each build is copied to run/<id>; the cargo output is never what runs, and a running copy is never rewritten', () => {
+    process.env.DMBC_DEV_DIR = path.join(tmp, 'dev');
+    const built = pair('dev/release', 'one');
+    expect(readDevCompilerVersion()).toBeNull();
+    const first = publishDevCompiler(built);
+    expect(first.previous).toBeNull();
+    expect(readDevCompilerVersion()).toBe(first.id);
+    const exe1 = `${devCompilerRunDir()}/${first.id}/dmbc${SUFFIX}`;
+    expect(fs.readFileSync(exe1, 'utf8')).toBe('dmbc:one');
+    // the next build rewrites the cargo output only; the copy the daemon runs is untouched
+    pair('dev/release', 'two');
+    const second = publishDevCompiler(built);
+    expect(second.id).not.toBe(first.id);
+    expect(second.previous).toBe(first.id);
+    expect(readDevCompilerVersion()).toBe(second.id);
+    expect(fs.readFileSync(exe1, 'utf8')).toBe('dmbc:one');
+    // the copy it replaced stays (its daemon may still drain); the one before that goes
+    pair('dev/release', 'three');
+    const third = publishDevCompiler(built);
+    expect(fs.existsSync(`${devCompilerRunDir()}/${second.id}`)).toBe(true);
+    expect(fs.existsSync(`${devCompilerRunDir()}/${first.id}`)).toBe(false);
+    expect(readDevCompilerVersion()).toBe(third.id);
+    // the same bytes again: nothing replaced
+    expect(publishDevCompiler(built)).toEqual({ id: third.id, previous: null });
+  });
+
+  test('the private copies are not under a v/ directory (the compiler would take them for the published compiler and share its daemon)', () => {
+    process.env.DMBC_DEV_DIR = path.join(tmp, 'dev');
+    const { id } = publishDevCompiler(pair('dev/release', 'one'));
+    const exe = `${devCompilerRunDir()}/${id}/dmbc${SUFFIX}`;
+    expect(path.basename(path.dirname(path.dirname(exe)))).not.toBe('v');
   });
 });

@@ -160,6 +160,9 @@ export const cargoProfileArgs = (profile: DmbcProfile): string[] => (profile ===
 
 export function sharedDmbcExe(name: 'dmbc' | 'dmbd' = 'dmbc'): string {
   if (compilerSourcesDirty()) {
+    // the checkout's private compiler runs from its published copy, never from the cargo output the next build rewrites
+    const id = readDevCompilerVersion();
+    if (id) return `${devCompilerRunDir()}/${id}/${name}${EXE_SUFFIX}`;
     const own = `${devCompilerDir()}/${privateDmbcProfile()}/${name}${EXE_SUFFIX}`;
     if (fs.existsSync(own)) return own;
   }
@@ -314,10 +317,15 @@ export type PublishFor = { root: string; commit: string };
 
 /** Install the pair in `srcDir` as the immutable version directory `<bin>/v/<id>` (a no-op when it exists); touches no pointer. */
 export function installDmbcVersionDir(srcDir: string, binDir: string): string {
+  return installPairDir(srcDir, `${binDir}/v`);
+}
+
+/** Copy the pair in `srcDir` to `<versions>/<id>` (assembled under a temporary name, renamed into place, never rewritten); returns the id. */
+function installPairDir(srcDir: string, versions: string): string {
   const id = dmbcPairId(srcDir);
-  const dest = dmbcVersionDir(binDir, id);
+  const dest = `${versions}/${id}`;
   if (!fs.existsSync(`${dest}/dmbc${EXE_SUFFIX}`) || !fs.existsSync(`${dest}/dmbd${EXE_SUFFIX}`)) {
-    const tmp = `${binDir}/v/.tmp-${id}-${process.pid}-${Date.now()}`;
+    const tmp = `${versions}/.tmp-${id}-${process.pid}-${Date.now()}`;
     fs.mkdirSync(tmp, { recursive: true });
     for (const name of ['dmbc', 'dmbd']) fs.copyFileSync(`${srcDir}/${name}${EXE_SUFFIX}`, `${tmp}/${name}${EXE_SUFFIX}`);
     try {
@@ -432,6 +440,59 @@ export function pruneDmbcVersions(keep = 1, binDir: string = sharedDmbcBinDir())
     }
   }
   return removed;
+}
+
+/**
+ * A checkout's private compiler (uncommitted compiler sources) runs from an immutable copy, `<devCompilerDir>/run/<id>/`, never from
+ * the cargo output: cargo cannot overwrite an executable a running daemon or compile holds ("Access is denied" on
+ * dmb-dev/<hash>/release/dmbc.exe, 2026-12-08), so each private build is copied there and `run/current` names it, as the shared
+ * compiler does with `dmb-bin/v` and `current`. The directory is `run`, not `v`, on purpose: the compiler treats a binary outside a
+ * `v/<id>` directory with a `current` pointer as a development build and gives it a private daemon namespace
+ * (tools/dmb/crates/dmbc/src/daemon/resident.rs provenance_of); under `v` it would join the published compiler's daemon.
+ */
+export function devCompilerRunDir(root: string = process.env.CHECKOUT_BUILD_ROOT ?? process.cwd()): string {
+  return `${devCompilerDir(root)}/run`;
+}
+
+/** The private version this checkout runs (`run/current`), when it exists whole. */
+export function readDevCompilerVersion(root: string = process.env.CHECKOUT_BUILD_ROOT ?? process.cwd()): string | null {
+  const run = devCompilerRunDir(root);
+  try {
+    const id = fs.readFileSync(`${run}/current`, 'utf8').trim();
+    if (/^[0-9a-f]{16}$/.test(id) && fs.existsSync(`${run}/${id}/dmbc${EXE_SUFFIX}`) && fs.existsSync(`${run}/${id}/dmbd${EXE_SUFFIX}`)) return id;
+  } catch {
+    // no private build published yet
+  }
+  return null;
+}
+
+/**
+ * Publish a private build (`builtDir`, the cargo profile directory) for this checkout: copy the pair to `run/<id>`, point `run/current`
+ * at it, and remove older copies except the one it replaces (its daemon may still be draining; a copy a process still runs is skipped
+ * and removed by a later publish). Returns the new id and the one it replaced (null when none, or when it is the same build).
+ */
+export function publishDevCompiler(builtDir: string, root: string = process.env.CHECKOUT_BUILD_ROOT ?? process.cwd()): { id: string; previous: string | null } {
+  const run = devCompilerRunDir(root);
+  const before = readDevCompilerVersion(root);
+  const id = installPairDir(builtDir, run);
+  if (before !== id) writePointer(`${run}/current`, id);
+  let entries: string[] = [];
+  try {
+    entries = fs.readdirSync(run);
+  } catch {
+    entries = [];
+  }
+  for (const name of entries) {
+    if (name === id || name === before || name === 'current' || name.startsWith('current.tmp-')) continue;
+    const full = `${run}/${name}`;
+    try {
+      if (name.startsWith('.tmp-') && Date.now() - fs.statSync(full).mtimeMs < 10 * 60_000) continue; // a publisher may still be copying
+      fs.rmSync(full, { recursive: true, force: true });
+    } catch {
+      // still running under a daemon or a compile; the next publish retries
+    }
+  }
+  return { id, previous: before !== id ? before : null };
 }
 
 /** Publish a freshly built compiler pair (a cargo `release` dir) as the new shared version. */

@@ -80,6 +80,14 @@ build it: a checkout with uncommitted compiler sources builds privately, and `DM
 lane's own target, where its incremental state is not evicted (the default private target is under `E:/fluff-cache/dmb-dev`, capped at
 4 GB for all checkouts). A committed tree always builds and publishes `release`, whatever `DMBC_PROFILE` says.
 
+The private build never runs from its cargo output: cargo cannot overwrite an executable a running daemon holds ("Access is denied" on
+`dmb-dev/<hash>/release/dmbc.exe`, 2026-12-08). Each private build is copied to `<private target>/run/<id>/` and `run/current` names
+it (`publishDevCompiler` in `tools/build/lib/dmbc_cache.ts`), the same immutable-version scheme as `dmb-bin/v`; the build tool then
+retires the replaced build's private daemon (`dmbc --daemon-retire`, which drains first) unless a caller namespace is set. The copies
+sit under `run/`, not `v/`: a binary under `v/<id>` beside a `current` pointer counts as a published compiler (`provenance_of` in
+`crates/dmbc/src/daemon/resident.rs`) and would join the shared daemon. Running `DMBC_BIN=<target>/dev-fast/dmbc.exe` by hand still
+runs the cargo output and has the old problem; prefer the build tool's private build.
+
 Measured 2026-11-28 on the 5070 Ti machine, `CARGO_BUILD_JOBS=8`, below-normal priority, exclusive (no other build running):
 
 Rebuild after a one-line edit (a log string inside a function), `cargo build -p dmbc` wall time:
