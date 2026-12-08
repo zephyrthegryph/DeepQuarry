@@ -60,6 +60,12 @@ pub trait OutputIdentity: Send + Sync {
     fn same(&self, other: &dyn OutputIdentity) -> bool {
         self.difference(other).is_none()
     }
+    /// The first part that differs for anything but the classes of `set` (a composition over a class set, `delta.rs`);
+    /// an identity without per-class parts compares whole.
+    fn difference_outside(&self, other: &dyn OutputIdentity, set: &BTreeSet<SymbolId>) -> Option<String> {
+        let _ = set;
+        self.difference(other)
+    }
 }
 struct ValueIdentity<T>(&'static str, T);
 impl<T: PartialEq + Send + Sync + 'static> OutputIdentity for ValueIdentity<T> {
@@ -89,6 +95,34 @@ impl OutputIdentity for PartsIdentity {
             return Some("part count".into());
         }
         self.0.iter().zip(&other.0).find_map(|(a, b)| a.difference(b.as_ref()))
+    }
+    fn difference_outside(&self, other: &dyn OutputIdentity, set: &BTreeSet<SymbolId>) -> Option<String> {
+        let Some(other) = other.as_any().downcast_ref::<Self>() else {
+            return Some("parts (another kind)".into());
+        };
+        if self.0.len() != other.0.len() {
+            return Some("part count".into());
+        }
+        self.0.iter().zip(&other.0).find_map(|(a, b)| a.difference_outside(b.as_ref(), set))
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+/// The classes a stage writes rows for by their answers (a modified instance's runtime type): equal lists compare
+/// equal, and outside a class set they must also name no class of the set (its answers may have changed).
+pub struct ClassesRead(pub &'static str, pub Vec<SymbolId>);
+impl OutputIdentity for ClassesRead {
+    fn difference(&self, other: &dyn OutputIdentity) -> Option<String> {
+        match other.as_any().downcast_ref::<Self>() {
+            Some(other) if other.1 == self.1 => None,
+            _ => Some(self.0.to_string()),
+        }
+    }
+    fn difference_outside(&self, other: &dyn OutputIdentity, set: &BTreeSet<SymbolId>) -> Option<String> {
+        self.difference(other).or_else(|| {
+            self.1.iter().any(|class| set.contains(class)).then(|| format!("{} (a class of the set)", self.0))
+        })
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self
@@ -161,6 +195,11 @@ pub(crate) fn renumber_engine_classes(
     placeholder.initial_ids[0] = byond_dmb::ids::NONE;
     dmb.renumber_classes(&map, len, &placeholder)
         .map_err(|error| unsupported(format!("engine class renumbering: {error}")))
+}
+/// The link's class order as the model's (`Dmb::class_order`): class slot to written position.
+pub(crate) fn class_order_of(tables: &dm_link::LinkTables) -> Result<byond_dmb::dmb::ClassOrder, CompositionError> {
+    byond_dmb::dmb::ClassOrder::from_shared(tables.class_order())
+        .map_err(|error| unsupported(format!("class order: {error}")))
 }
 /// Every retained linker binding is checked against the pinned wire artifact.
 /// VM Global operands index `Dmb.variables`; the footer only orders declarations.
@@ -540,6 +579,8 @@ fn compose_records_core(
         Dmb::from_bytes(engine_bytes).map_err(CompositionError::Decode)?
     };
     renumber_engine_classes(&mut dmb, &batch.tables, symbols)?;
+    // Classes are composed at their link slots; the `.dmb` write places each at its position in the class order.
+    dmb.class_order = class_order_of(&batch.tables)?;
     if let Some((plan, _)) = projection {
         let required: BTreeMap<_, _> = plan.runtime_writes.iter().copied().collect();
         let mut actual = BTreeMap::new();
@@ -1042,6 +1083,8 @@ fn compose_records_core(
     let keep_state = generation.is_some() && projection.is_some() && mode == Mode::Encode;
     let retained_mobs = keep_state.then(|| mob_bindings.clone());
     let mut retained_fields = None;
+    let mut retained_recipes = None;
+    let mut callback_headers = None;
     if let Some((plan, values)) = projection {
         let members_profile = dm_profile::stage("composition.member_records");
         let _mh_members = dm_profile::detail_timer("compose.mh.members");
@@ -1078,7 +1121,7 @@ fn compose_records_core(
         drop(_mh_members);
         let headers_profile = dm_profile::stage("composition.authored_headers");
         let _mh_headers = dm_profile::detail_timer("compose.mh.headers");
-        crate::class_projection::finalize_headers_retained(
+        let recipes = crate::class_projection::finalize_headers_retained(
             &mut dmb,
             engine_bytes,
             plan,
@@ -1090,6 +1133,9 @@ fn compose_records_core(
             &mut class_lists,
         )
         .map_err(|e| unsupported(format!("class headers {e:?}")))?;
+        if keep_state {
+            retained_recipes = Some(recipes);
+        }
         appended.note("headers", &string_index);
         row_census.note("headers", &dmb);
         drop(headers_profile);
@@ -1103,8 +1149,10 @@ fn compose_records_core(
         drop(_mh_lists);
         let _profile = dm_profile::stage("composition.callback_flags");
         let _mh_callbacks = dm_profile::detail_timer("compose.mh.callbacks");
+        let before_callbacks = keep_state.then(|| dmb.header.clone());
         crate::class_projection::materialize_callback_flags(&mut dmb, plan, &batch.tables)
             .map_err(|e| unsupported(format!("class callbacks {e:?}")))?;
+        callback_headers = before_callbacks.map(|before| (before, dmb.header.clone()));
         row_census.note("callbacks", &dmb);
     }
     drop(class_roster);
@@ -1149,8 +1197,16 @@ fn compose_records_core(
     let header_before_flags = dmb.header.clone();
     delta::apply_final_flags(&mut dmb, &feature_images, projection.map(|(plan, _)| plan), executor)?;
     drop(final_validation);
-    let compose_state = match (keep_state, projection, retained_mobs, retained_fields) {
-        (true, Some((plan, values)), Some(mobs), Some(fields)) => delta::ComposeState::of_full(
+    let compose_state = match (
+        keep_state,
+        projection,
+        retained_mobs,
+        retained_fields,
+        retained_recipes,
+        callback_headers,
+    ) {
+        (true, Some((plan, values)), Some(mobs), Some(fields), Some(recipes), Some(before_callbacks)) => {
+            delta::ComposeState::of_full(
             delta::FullComposition {
                 engine: engine_bytes,
                 batch: &batch,
@@ -1162,10 +1218,13 @@ fn compose_records_core(
                 references: std::sync::Arc::clone(&source_references),
                 mobs,
                 fields,
+                recipes,
+                callback_headers: before_callbacks,
             },
             feature_images,
             header_before_flags,
-        ),
+        )
+        }
         _ => {
             drop(feature_images);
             None

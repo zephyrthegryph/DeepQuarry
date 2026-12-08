@@ -70,15 +70,16 @@ pub(crate) fn finalize_headers_retained(
     roster: Option<&MaterializedClassRoster>,
     recipes: Option<&HeaderRecipes>,
     lists: &mut super::class_lists::ClassLists,
-) -> Result<(), ProjectionError> {
+) -> Result<ClassRecipes, ProjectionError> {
     let engine = Dmb::from_bytes(engine_bytes)
         .map_err(|error| ProjectionError::Unsupported(format!("header engine {error}")))?;
-    finalize_headers_with_engine(
-        dmb, &engine, projection, tables, symbols, pool, roster, recipes, lists,
-    )
+    finalize_headers_scoped(dmb, &engine, projection, tables, symbols, pool, roster, recipes, lists, None)
 }
-/// The supplied model must be the authenticated pinned engine owner used by composition.
+/// Each class's effective header recipe by class slot, as the header writer left it (`ComposeState` keeps it: a
+/// composition over a class set takes an unchanged parent's recipe from it).
+pub(crate) type ClassRecipes = Arc<HashMap<u32, Arc<header_recipes::HeaderRecipe>>>;
 #[allow(clippy::too_many_arguments)]
+#[cfg(test)]
 pub(crate) fn finalize_headers_with_engine(
     dmb: &mut Dmb,
     engine: &Dmb,
@@ -90,6 +91,27 @@ pub(crate) fn finalize_headers_with_engine(
     recipes: Option<&HeaderRecipes>,
     lists: &mut super::class_lists::ClassLists,
 ) -> Result<(), ProjectionError> {
+    finalize_headers_scoped(dmb, engine, projection, tables, symbols, pool, roster, recipes, lists, None).map(|_| ())
+}
+/// The supplied model must be the authenticated pinned engine owner used by composition. With a `scope` (composition
+/// from the delta) only the set's classes are finalized, in parent order, each unchanged parent's recipe taken from the
+/// scope's retained recipes; the recipe store keeps every other class's recipes.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn finalize_headers_scoped(
+    dmb: &mut Dmb,
+    engine: &Dmb,
+    projection: &ClassProjection,
+    tables: &dm_link::LinkTables,
+    symbols: &SymbolTable,
+    pool: &mut crate::composition::StringIndex,
+    roster: Option<&MaterializedClassRoster>,
+    recipes: Option<&HeaderRecipes>,
+    lists: &mut super::class_lists::ClassLists,
+    scope: Option<&ClassScope<'_>>,
+) -> Result<ClassRecipes, ProjectionError> {
+    if scope.is_some() && recipes.is_none() {
+        return Err(ProjectionError::Unsupported("a class set needs the retained header recipes".into()));
+    }
     let engine_classes = engine
         .classes
         .iter()
@@ -173,6 +195,7 @@ pub(crate) fn finalize_headers_with_engine(
         .types
         .iter()
         .filter(|ty| !routing::separate_type_record(ty.path))
+        .filter(|ty| scope.is_none_or(|scope| scope.owners.contains(&ty.path)))
         .map(|ty| projected_class_index(ty.path, tables, class_ids, symbols))
         .collect::<Result<BTreeSet<_>, _>>()?;
     let order = parent_order(dmb, &ids)?;
@@ -185,10 +208,24 @@ pub(crate) fn finalize_headers_with_engine(
     let mut authored_text = HashSet::new();
     let mut effective_recipes = HashMap::new();
     let mut retained_request = super::header_recipes::HeaderRequest {
-        store: recipes,
+        // Over a class set the store keeps every recipe: this request names only the set's.
+        store: recipes.filter(|_| scope.is_none()),
         recipes: Vec::new(),
         defaults: Vec::new(),
     };
+    if let Some(scope) = scope {
+        for (&id, recipe) in scope.recipes.iter() {
+            if !ids.contains(&id) {
+                if recipe.authored_name {
+                    authored_name.insert(id);
+                }
+                if recipe.authored_text {
+                    authored_text.insert(id);
+                }
+                effective_recipes.insert(id, Arc::clone(recipe));
+            }
+        }
+    }
 
     for id in order {
         let authored = own.get(&id).cloned().unwrap_or_default();
@@ -377,7 +414,7 @@ pub(crate) fn finalize_headers_with_engine(
             };
         }
     }
-    Ok(())
+    Ok(Arc::new(effective_recipes))
 }
 
 fn extend_provenance<'a>(
