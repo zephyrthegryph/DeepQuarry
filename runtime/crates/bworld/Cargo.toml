@@ -38,3 +38,5 @@ infer-check = ["dep:rustydream-type-infer", "rustydream-type-infer/check", "rust
 rustydream-conformance = { path = "../conformance" }
 serde_json.workspace = true
 hex.workspace = true
+# Gunzips the resource bundle a selection brings (`tests/net_login.rs`); already a dependency of the server crate.
+flate2 = "1.1"

@@ -877,9 +877,12 @@ pub fn encode_client_resource_registration_payload(registration_index: u32) -> [
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InterfaceDefinition<'a> {
-    /// Raw DMF bytes. This length-delimited field is not NUL terminated.
+    /// The world's compiled interface: the `.dmf` text byte for byte (DreamDaemon reads it from the `.rsc`; the
+    /// FluffStation capture's is `interface/skin.dmf` exactly). Empty selects the client's built-in interface.
     pub definition: &'a [u8],
     pub encoding: InterfaceDefinitionEncoding<'a>,
+    /// `world.hub`, after the definition (`interface_probe.dm`: `Probe.interfaceprobe`; the game's `Exadv1.spacestation13`).
+    pub hub: &'a str,
 }
 
 /// Receiver-selected `0x00af` content mode. There is no discriminator byte:
@@ -913,8 +916,9 @@ pub const DEFAULT_MAX_INTERFACE_DEFINITION_LEN: usize = 4 * 1024 * 1024;
 /// capture or static branch supports a non-zero bit.
 pub const INTERFACE_DEFINITION_RESERVED_WORD: u32 = 0;
 
-/// Decode the capture-backed `0x00af` form. Both the stock default interface
-/// and a controlled custom DMF end in an invariant four-zero trailer.
+/// Decode the capture-backed `0x00af` form: the definition, NUL, `world.hub`, NUL, two zero bytes. A world without a hub
+/// (the stock default interface and the controlled custom DMF captures) ends in four zeros; `interface_probe.dm` and the
+/// FluffStation login carry their hub there.
 pub fn decode_interface_definition(payload: &[u8]) -> Result<InterfaceDefinition<'_>, DecodeError> {
     decode_interface_definition_with_limit(payload, DEFAULT_MAX_INTERFACE_DEFINITION_LEN)
 }
@@ -924,8 +928,8 @@ pub fn decode_interface_definition_with_limit(
     maximum_definition_len: usize,
 ) -> Result<InterfaceDefinition<'_>, DecodeError> {
     let definition_len = payload
-        .len()
-        .checked_sub(4)
+        .iter()
+        .position(|&byte| byte == 0)
         .ok_or(DecodeError::InvalidInitializationPacket)?;
     if definition_len > maximum_definition_len {
         return Err(DecodeError::FrameTooLarge {
@@ -933,9 +937,15 @@ pub fn decode_interface_definition_with_limit(
             maximum: maximum_definition_len,
         });
     }
-    if payload[definition_len..] != [0, 0, 0, 0] {
+    let rest = &payload[definition_len + 1..];
+    let hub_len = rest
+        .iter()
+        .position(|&byte| byte == 0)
+        .ok_or(DecodeError::InvalidInitializationPacket)?;
+    if rest[hub_len + 1..] != [0, 0] {
         return Err(DecodeError::InvalidInitializationPacket);
     }
+    let hub = std::str::from_utf8(&rest[..hub_len]).map_err(|_| DecodeError::InvalidInitializationPacket)?;
     let definition = &payload[..definition_len];
     let encoding = if definition.is_empty() {
         InterfaceDefinitionEncoding::Default
@@ -947,13 +957,21 @@ pub fn decode_interface_definition_with_limit(
     Ok(InterfaceDefinition {
         definition,
         encoding,
+        hub,
     })
 }
 
 pub fn encode_interface_definition_payload(definition: &[u8]) -> Vec<u8> {
-    let mut payload = Vec::with_capacity(definition.len() + 4);
+    encode_world_interface_payload(definition, "")
+}
+
+/// `0x00af` for a world with a hub: the definition, NUL, `world.hub`, NUL, two zero bytes.
+pub fn encode_world_interface_payload(definition: &[u8], hub: &str) -> Vec<u8> {
+    let mut payload = Vec::with_capacity(definition.len() + hub.len() + 4);
     payload.extend_from_slice(definition);
-    payload.extend_from_slice(&[0; 4]);
+    payload.push(0);
+    payload.extend_from_slice(hub.as_bytes());
+    payload.extend_from_slice(&[0; 3]);
     payload
 }
 
@@ -11244,6 +11262,11 @@ mod tests {
             decoded.encoding,
             InterfaceDefinitionEncoding::Text(std::str::from_utf8(definition).unwrap())
         );
+        let with_hub = encode_world_interface_payload(definition, "Probe.interfaceprobe");
+        assert!(with_hub.ends_with(b"\0Probe.interfaceprobe\0\0\0"));
+        let decoded_hub = decode_interface_definition(&with_hub).unwrap();
+        assert_eq!((decoded_hub.definition, decoded_hub.hub), (&definition[..], "Probe.interfaceprobe"));
+        assert_eq!(decoded.hub, "");
         let legacy = decode_interface_definition(&[0xff, 0, 0, 0, 0]).unwrap();
         assert_eq!(
             legacy.encoding,

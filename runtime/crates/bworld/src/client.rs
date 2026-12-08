@@ -88,7 +88,7 @@ pub(crate) fn var(world: &mut World, o: ObjId, name: &[u8]) -> Value {
     Host::get_var(world, o, Name { id, text: name }).unwrap_or(Value::Null)
 }
 
-fn text_of(v: &Value) -> Option<String> {
+pub(crate) fn text_of(v: &Value) -> Option<String> {
     match v {
         Value::Str(s) => Some(String::from_utf8_lossy(s).into_owned()),
         _ => None,
@@ -224,6 +224,18 @@ impl World {
         layout.tick_interval_ms = u16::try_from(tick_ms).unwrap_or(u16::MAX);
         layout.icon_dimensions = [if iw == 0 { 32 } else { iw }, if ih == 0 { 32 } else { ih }];
         layout.view_size = view_size;
+        // The program's own interface (`world.skin`: its `.dmf`, read from the `.rsc` as DreamDaemon does) and
+        // client.script: the client builds its windows from them before the first browse() (docs/net-threads.md
+        // "Browser windows").
+        if let Some(skin) = self.image.world.skin {
+            match self.resource_bytes(&Value::Res(skin)) {
+                Ok(bytes) => layout.interface_definition = bytes,
+                Err(e) => self.gap(format!("note: the interface (.dmf) is not loaded: {e}")),
+            }
+        }
+        if let Some(script) = self.image.world.client_script {
+            layout.client_script = self.image.string(script).to_vec();
+        }
         let cells = self.cells.clone();
         let area_of_cell: Vec<Option<ObjId>> = cells.iter().map(|t| t.and_then(|t| self.obj(t).loc)).collect();
         // Area instances are dense by first occurrence in map order; each maps to its area's appearance.

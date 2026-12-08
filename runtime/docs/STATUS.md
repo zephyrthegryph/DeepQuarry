@@ -1598,3 +1598,14 @@ ready, starlight, dust and map edge appearance, atoms booting, materialization h
 text by its object and counts "ref numbering (same object both sides)" apart, and counts a checkout-revision difference
 (`/datum/getrev`) apart. Making reclaim independent of nesting was looked at and left (`docs/replacements.md`).
 
+
+## 2026-12-08 Network: browser windows call back (feat/runtime-net-3)
+
+The browser windows never called back because bworld sent the built-in interface instead of the world's `.dmf`, named every
+resource at login, and left selections unanswered. Fixed against DreamDaemon captures (`docs/net-threads.md` section 12): the
+world's skin and hub, `client.script`, names only on `browse_rsc()`, and selections served as gzipped `.rsc` bundles. A real
+Dream Seeker now loads a page's `browse_rsc()` files from bworld and sends its Topic. The 214 MB `.rsc` is not sent at login,
+by DreamDaemon or bworld.
+
+Reproduce: `cd runtime && cargo test --profile lane -p rustydream-bworld --test net_login` (`world_interface_reaches_the_client`,
+`selected_resources_arrive_as_a_bundle`); live: `BACKEND=bworld OUT=<dir> bash runtime/fixtures/byond-516/interface_capture.sh`.

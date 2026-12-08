@@ -171,7 +171,10 @@ fn canonicalize_rsc_catalog(
 pub struct RuntimeWorldLayout {
     pub world_name: String,
     pub status: String,
+    /// The world's interface (`0x00af`): its `.dmf` text, empty for the client's built-in one.
     pub interface_definition: Vec<u8>,
+    /// `client.script` (`0x008d`), empty for none.
+    pub client_script: Vec<u8>,
     pub tick_interval_ms: u16,
     pub icon_dimensions: [u16; 2],
     pub view_size: [u16; 2],
@@ -259,6 +262,7 @@ impl RuntimeWorldLayout {
             world_name: "RustyDream".into(),
             status: String::new(),
             interface_definition: Vec::new(),
+            client_script: Vec::new(),
             tick_interval_ms: 100,
             icon_dimensions: [32, 32],
             view_size: [15, 15],
@@ -295,6 +299,7 @@ impl RuntimeWorldLayout {
             world_name: "RustyDream".into(),
             status: String::new(),
             interface_definition: Vec::new(),
+            client_script: Vec::new(),
             tick_interval_ms: 100,
             icon_dimensions: [32, 32],
             view_size: [15, 15],
@@ -769,6 +774,8 @@ use rustydream_protocol::{
         SERVER_PHASE_THREE_TYPE, SERVER_PHASE_TWO_TYPE, ServerPhaseThree5161687, ServerPhaseTwo5161687,
         TickInterval,
         ViewLayout, ViewOverscan, decode_client_phase_one_form_516_1687,
+        PINNED_DEFAULT_INTERFACE_TOKEN_516_1687, PINNED_DEFAULT_INTERFACE_TOKEN_BYTES_516_1687,
+        ServerInformationRemainder5161687, encode_configured_server_information_516_1687,
         encode_pinned_default_server_information_516_1687, encode_server_phase_three_516_1687,
     },
     packet::{
@@ -1656,7 +1663,11 @@ pub(crate) async fn handle_connection(
         } else {
             phase_two_payload_for_resource_count(phase_two_resource_count)?.to_vec()
         };
-        let world_hub = std::env::var("RUSTYDREAM_WORLD_HUB").unwrap_or_default();
+        let world_hub = if options.world_hub.is_empty() {
+            std::env::var("RUSTYDREAM_WORLD_HUB").unwrap_or_default()
+        } else {
+            options.world_hub.to_string()
+        };
         let phase_three_payload = encode_server_phase_three_516_1687(
             runtime_resources
                 .interface_resource_id()
@@ -1804,6 +1815,7 @@ pub(crate) async fn handle_connection(
                     session_key,
                     &mut outbound,
                     &login,
+                    &world_hub,
                     buffered,
                     &runtime_resources,
                     built_in_resources,
@@ -1935,6 +1947,8 @@ pub(crate) async fn handle_connection(
                 .map(runtime_listener::ConnectionRegistration::take_outbound_receiver),
         };
         let mut resource_serve = ResourceServeState::new(registration.unwrap_or(0));
+        // A world-login client's selections are served as bundles (`BundleTransfer`); the one in flight.
+        let mut bundle_transfer: Option<BundleTransfer> = None;
         let mut awaiting_browser_control = false;
         // The map stream (world-login connections): the newest frame is diffed and sent here, on this task.
         let map_feed = login_outbound_map.clone();
@@ -2042,6 +2056,50 @@ pub(crate) async fn handle_connection(
                 Ok(SessionAction::CompleteInitialization { registration }) => {
                     tracing::info!(%peer, sequence, ?registration, "client reported resource readiness");
                     resource_serve = ResourceServeState::new(registration.unwrap_or(0));
+                    // A world-login client's first selection: DreamDaemon sends the bundle's metadata at once.
+                    if let (true, Some(registration)) = (options.world_login, registration) {
+                        if let Some(bundle) = BundleTransfer::build(&[registration], built_in_resources, &runtime_resources, &late_resources)? {
+                            write_all_bounded(&mut stream, &encode_compressed_metadata(&bundle.gzip, bundle.uncompressed_len, bundle.transfer_id, session_key)?).await?;
+                            tracing::info!(%peer, sequence, registration, transfer_id = bundle.transfer_id, bytes = bundle.gzip.len(), "sent resource bundle metadata");
+                            bundle_transfer = Some(bundle);
+                        }
+                    }
+                }
+                Ok(SessionAction::SelectResources { registrations }) => {
+                    let Some(bundle) = BundleTransfer::build(&registrations, built_in_resources, &runtime_resources, &late_resources)? else {
+                        anyhow::bail!("a selection of several registrations names a built-in resource");
+                    };
+                    write_all_bounded(&mut stream, &encode_compressed_metadata(&bundle.gzip, bundle.uncompressed_len, bundle.transfer_id, session_key)?).await?;
+                    tracing::info!(%peer, sequence, ?registrations, transfer_id = bundle.transfer_id, bytes = bundle.gzip.len(), "sent resource bundle metadata");
+                    bundle_transfer = Some(bundle);
+                }
+                Ok(SessionAction::SelectResource { registration })
+                    if options.world_login
+                        && usize::try_from(registration).is_ok_and(|index| index >= built_in_resources.len()) =>
+                {
+                    let bundle = BundleTransfer::build(&[registration], built_in_resources, &runtime_resources, &late_resources)?
+                        .context("bundle of a runtime registration")?;
+                    write_all_bounded(&mut stream, &encode_compressed_metadata(&bundle.gzip, bundle.uncompressed_len, bundle.transfer_id, session_key)?).await?;
+                    tracing::info!(%peer, sequence, registration, transfer_id = bundle.transfer_id, bytes = bundle.gzip.len(), "sent resource bundle metadata");
+                    bundle_transfer = Some(bundle);
+                }
+                Ok(SessionAction::RequestResource { request, .. })
+                    if bundle_transfer.as_ref().is_some_and(|bundle| bundle.transfer_id == request.resource_id) =>
+                {
+                    let bundle = bundle_transfer.as_ref().expect("guarded");
+                    let reply = if request.part_index == 0 {
+                        encode_compressed_metadata(&bundle.gzip, bundle.uncompressed_len, bundle.transfer_id, session_key)?
+                    } else {
+                        encode_compressed_part(&bundle.gzip, bundle.transfer_id, request.part_index, session_key)?
+                    };
+                    write_all_bounded(&mut stream, &reply).await?;
+                    tracing::info!(%peer, sequence, transfer_id = bundle.transfer_id, part = request.part_index, "served resource bundle part");
+                }
+                Ok(SessionAction::ResourceComplete { resource_id, .. })
+                    if bundle_transfer.as_ref().is_some_and(|bundle| bundle.transfer_id == resource_id) =>
+                {
+                    bundle_transfer = None;
+                    tracing::info!(%peer, sequence, resource_id, "client completed resource bundle");
                 }
                 Ok(SessionAction::Quit(_)) => {
                     tracing::info!(%peer, sequence, "client requested a clean disconnect");
@@ -3236,29 +3294,39 @@ fn encode_compressed_resource_replies(
     request: ResourceRequest,
     key: u32,
 ) -> Result<Vec<u8>> {
-    let content_parts = gzip.len().div_ceil(RESOURCE_COMPRESSED_CHUNK_MAX);
-    let part_count = u32::try_from(content_parts + 1)?;
     if request.resource_id == resource_id {
-        return encode_typed_resource_exchange_frame(
-            ResourceExchangePayload::CompressedMetadata(CompressedResourceMetadata {
-                header: ResourceTransferHeader {
-                    transfer_id,
-                    sentinel: u32::MAX,
-                    part_index: 0,
-                    part_count,
-                },
-                metadata_kind: 1,
-                uncompressed_len,
-                namespace: "resources",
-                action: "##action=load_rsc",
-                compression: 1,
-                compressed_len: u32::try_from(gzip.len())?,
-            }),
-            key,
-        );
+        return encode_compressed_metadata(gzip, uncompressed_len, transfer_id, key);
     }
     anyhow::ensure!(request.resource_id == transfer_id, "unexpected transfer id");
-    let index = usize::from(request.part_index)
+    encode_compressed_part(gzip, transfer_id, request.part_index, key)
+}
+
+/// Part 0 of a compressed transfer: the `resources` bundle's metadata (`##action=load_rsc`).
+fn encode_compressed_metadata(gzip: &[u8], uncompressed_len: u32, transfer_id: u32, key: u32) -> Result<Vec<u8>> {
+    let part_count = u32::try_from(gzip.len().div_ceil(RESOURCE_COMPRESSED_CHUNK_MAX) + 1)?;
+    encode_typed_resource_exchange_frame(
+        ResourceExchangePayload::CompressedMetadata(CompressedResourceMetadata {
+            header: ResourceTransferHeader {
+                transfer_id,
+                sentinel: u32::MAX,
+                part_index: 0,
+                part_count,
+            },
+            metadata_kind: 1,
+            uncompressed_len,
+            namespace: "resources",
+            action: "##action=load_rsc",
+            compression: 1,
+            compressed_len: u32::try_from(gzip.len())?,
+        }),
+        key,
+    )
+}
+
+/// Content part `part_index` (from 1) of a compressed transfer.
+fn encode_compressed_part(gzip: &[u8], transfer_id: u32, part_index: u16, key: u32) -> Result<Vec<u8>> {
+    let part_count = u32::try_from(gzip.len().div_ceil(RESOURCE_COMPRESSED_CHUNK_MAX) + 1)?;
+    let index = usize::from(part_index)
         .checked_sub(1)
         .context("metadata part cannot be pulled as content")?;
     let chunk = gzip
@@ -3269,13 +3337,83 @@ fn encode_compressed_resource_replies(
         ResourceExchangePayload::Content(ResourceContent {
             resource_id: transfer_id,
             sentinel: u32::MAX,
-            part_index: u32::from(request.part_index),
+            part_index: u32::from(part_index),
             part_count,
             opaque_word: 0,
             content: chunk,
         }),
         key,
     )
+}
+
+/// One selection served the way DreamDaemon serves a world-login client's `0x003c` (the FluffStation capture): every
+/// selected registration in one gzipped `.rsc` bundle (`resources`, `##action=load_rsc`) under a transfer id of its own.
+/// The client pulls the content parts by that id.
+struct BundleTransfer {
+    transfer_id: u32,
+    gzip: Vec<u8>,
+    uncompressed_len: u32,
+}
+
+impl BundleTransfer {
+    /// Bundle the selected registrations. A DMI or PNG goes in DreamDaemon-transformed (type with bit 7, transformed id
+    /// and bytes: the capture's `chat_32x10.png` is type `0x86`); any other file goes in as it is, named by its project
+    /// path (the capture's `tgui/public/tgui-shared.bundle.js`, type 0, the advertised id). `None` when a registration
+    /// is a built-in resource (the research endpoint's, served one at a time).
+    fn build(
+        registrations: &[u32],
+        built_in_resources: &[RegisteredResource<'_>],
+        runtime_resources: &RuntimeResourceCatalog,
+        late_resources: &[LoadedRuntimeResource],
+    ) -> Result<Option<Self>> {
+        let mut entries: Vec<(u8, u32, String, Vec<u8>)> = Vec::with_capacity(registrations.len());
+        for &registration in registrations {
+            let index = usize::try_from(registration)?;
+            if index < built_in_resources.len() {
+                return Ok(None);
+            }
+            let index = index - built_in_resources.len();
+            let (id, resource_type, name, bytes) = if index < runtime_resources.len() {
+                runtime_resources.load(u32::try_from(index)?)?
+            } else {
+                let late = late_resources
+                    .get(index - runtime_resources.len())
+                    .context("late resource registration is out of range")?;
+                (late.id, 0, late.logical_path.clone(), late.bytes.clone())
+            };
+            entries.push(if matches!(resource_type, 3 | 6) {
+                (resource_type | 0x80, byond_516_transformed_resource_id(id), name, byond_516_transform_resource(id, &bytes))
+            } else {
+                (resource_type, id, name, bytes)
+            });
+        }
+        let records: Vec<RscRecord<'_>> = entries
+            .iter()
+            .map(|(resource_type, unique_id, name, data)| {
+                RscRecord::Resource(RscResource {
+                    resource_type: *resource_type,
+                    unique_id: *unique_id,
+                    archive_timestamp: 0,
+                    original_timestamp: 0,
+                    name,
+                    data,
+                })
+            })
+            .collect();
+        let bundle = encode_rsc(&records)?;
+        let uncompressed_len = u32::try_from(bundle.len())?;
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(&bundle)?;
+        let gzip = encoder.finish()?;
+        // A transfer id no selected resource has (DreamDaemon's look random: `cb599104`, `f7535bb3`).
+        let mut transfer_id = entries
+            .iter()
+            .fold(0x9e37_79b9_u32, |acc, (_, id, _, _)| acc.rotate_left(5) ^ id.rotate_left(13) ^ 0xa5c3_71e9);
+        while entries.iter().any(|(_, id, _, _)| *id == transfer_id) {
+            transfer_id = transfer_id.wrapping_add(1);
+        }
+        Ok(Some(Self { transfer_id, gzip, uncompressed_len }))
+    }
 }
 
 async fn read_client_interactive_frame(stream: &mut TcpStream) -> Result<Vec<u8>> {
@@ -3386,6 +3524,7 @@ async fn send_world_bootstrap(
             } else {
                 InterfaceDefinitionEncoding::LegacyBytes(&world_layout.interface_definition)
             },
+            hub: "",
         }),
         information,
         ServerPacket::ClientMobReference(ClientMobReference { reference: 0 }),
@@ -3712,6 +3851,7 @@ async fn send_login_bootstrap(
     key: u32,
     outbound: &mut OutboundServerBuilder,
     login: &runtime_listener::RuntimeLogin,
+    world_hub: &str,
     buffered: Vec<runtime_listener::RuntimeServerCommand>,
     runtime_resources: &RuntimeResourceCatalog,
     built_in_resources: &[RegisteredResource<'_>],
@@ -3722,10 +3862,23 @@ async fn send_login_bootstrap(
 ) -> Result<()> {
     let world_layout = &*login.layout;
     world_layout.validate()?;
-    let information_payload = encode_pinned_default_server_information_516_1687(
+    // The pinned default remainder with the world's hub (the FluffStation capture differs from ours only there).
+    let information_payload = encode_configured_server_information_516_1687(
         &world_layout.world_name,
         &world_layout.status,
         runtime_world_instance_word(&world_layout.world_name),
+        &ServerInformationRemainder5161687 {
+            format: 1,
+            world_hub,
+            reserved_zero: 0,
+            interface_name: "default",
+            marker: [4, 2],
+            reserved_zeros: [0; 6],
+            opaque_word: 1,
+            token: PINNED_DEFAULT_INTERFACE_TOKEN_516_1687,
+            token_bytes: PINNED_DEFAULT_INTERFACE_TOKEN_BYTES_516_1687,
+            suffix: [4, 2, 0, 0],
+        },
     )?;
     let information = ServerPacket::decode(0x0072, &information_payload)?;
     let prefix = [
@@ -3738,7 +3891,13 @@ async fn send_login_bootstrap(
             control: IconDimensionControl(0),
         }),
         ServerPacket::ViewBounds(runtime_view_layout(world_layout, 1)),
-        ServerPacket::InitializationControlA,
+        // DreamDaemon sends the world's client.script and its own interface here (`interface_probe.dm`, the FluffStation
+        // login): a world whose browser windows are skin controls needs that skin before any browse().
+        if world_layout.client_script.is_empty() {
+            ServerPacket::InitializationControlA
+        } else {
+            ServerPacket::ClientScript(&world_layout.client_script)
+        },
         ServerPacket::Interface(InterfaceDefinition {
             definition: &world_layout.interface_definition,
             encoding: if world_layout.interface_definition.is_empty() {
@@ -3746,6 +3905,7 @@ async fn send_login_bootstrap(
             } else {
                 InterfaceDefinitionEncoding::LegacyBytes(&world_layout.interface_definition)
             },
+            hub: world_hub,
         }),
         information,
         ServerPacket::ClientMobReference(ClientMobReference { reference: 0 }),
@@ -3754,22 +3914,10 @@ async fn send_login_bootstrap(
     for packet in &prefix {
         output.extend_from_slice(&encode_typed_server_frame(outbound, packet, key)?);
     }
-    for (index, resource) in built_in_resources.iter().enumerate() {
-        let packet = ServerPacket::ResourceName(ResourceName {
-            registration_index: u32::try_from(index)?,
-            filename: resource.name,
-        });
-        output.extend_from_slice(&encode_typed_server_frame(outbound, &packet, key)?);
-    }
-    for (index, filename) in runtime_resources.names() {
-        let packet = ServerPacket::ResourceName(ResourceName {
-            registration_index: u32::try_from(built_in_resources.len())?
-                .checked_add(index)
-                .context("runtime resource registration overflow")?,
-            filename,
-        });
-        output.extend_from_slice(&encode_typed_server_frame(outbound, &packet, key)?);
-    }
+    // No resource names here: DreamDaemon names a resource (`0x00fe`) only when a browser needs it by filename
+    // (`browse_rsc`, a browsed file), and the client finds icons and sounds by registration alone. Naming all 3844 of the
+    // game's at login sent the client fetching the first named file it lacked (the skin `.dmf`) before anything else
+    // (docs/net-threads.md "Browser windows").
     write_all_bounded(stream, &output).await?;
     for command in buffered {
         send_runtime_server_command(

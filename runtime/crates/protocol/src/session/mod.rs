@@ -74,6 +74,11 @@ pub enum SessionAction {
     SelectResource {
         registration: u32,
     },
+    /// One `0x003c` naming several registrations (DreamDaemon answers with one `resources` bundle holding them all: the
+    /// FluffStation login's second selection names 15). The first is the selected registration later requests bind to.
+    SelectResources {
+        registrations: Vec<u32>,
+    },
     RequestResource {
         registration: u32,
         request: ResourceRequest,
@@ -606,6 +611,11 @@ impl ConnectionState {
             self.phase = SessionPhase::Active;
             return self.accept_active(kind, payload);
         }
+        if payload.len() > 4 {
+            // Several at once completes initialization the same way; the selection is handled as an active one.
+            self.phase = SessionPhase::Active;
+            return self.accept_active(kind, payload);
+        }
         let registration = self.decode_registration(payload)?;
         self.selected_resource = Some(registration);
         self.phase = SessionPhase::Active;
@@ -629,6 +639,17 @@ impl ConnectionState {
                 let quit = decode_client_quit(payload)?;
                 self.phase = SessionPhase::Closing;
                 Ok(SessionAction::Quit(quit))
+            }
+            CLIENT_RESOURCE_REGISTRATION_TYPE if payload.len() > 4 => {
+                if payload.len() % 4 != 0 {
+                    return Err(DecodeError::InvalidInitializationPacket.into());
+                }
+                let registrations = payload
+                    .chunks_exact(4)
+                    .map(|word| self.decode_registration(word))
+                    .collect::<Result<Vec<_>, _>>()?;
+                self.selected_resource = registrations.first().copied();
+                Ok(SessionAction::SelectResources { registrations })
             }
             CLIENT_RESOURCE_REGISTRATION_TYPE => {
                 let registration = self.decode_registration(payload)?;
@@ -1255,6 +1276,13 @@ mod tests {
             }
         );
         assert_eq!(state.selected_resource(), Some(1));
+        // Several in one `0x003c` (the FluffStation login under DreamDaemon): every one in range, the first selected.
+        let several: Vec<u8> = [1_u32, 0].iter().flat_map(|r| r.to_le_bytes()).collect();
+        let action = send(&mut state, &mut sequence, CLIENT_RESOURCE_REGISTRATION_TYPE, &several).unwrap();
+        assert_eq!(action, SessionAction::SelectResources { registrations: vec![1, 0] });
+        assert_eq!(state.selected_resource(), Some(1));
+        let out_of_range: Vec<u8> = [0_u32, 2].iter().flat_map(|r| r.to_le_bytes()).collect();
+        assert!(send(&mut state, &mut sequence, CLIENT_RESOURCE_REGISTRATION_TYPE, &out_of_range).is_err());
     }
 
     #[test]
