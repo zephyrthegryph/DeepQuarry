@@ -15,7 +15,7 @@
 		else if(has_declarations)
 			lifecycle_initialize(src)
 		// rx_type_enrols()'s per-type cache read inline: every datum made passes here (1.1 M at a full-map boot), almost none enrol.
-		var/enrols = GLOB?.rx_enrol_cache?[type]
+		var/enrols = rx_enrol_cache?[type]
 		if(isnull(enrols))
 			enrols = rx_type_enrols(src)
 		if(enrols)

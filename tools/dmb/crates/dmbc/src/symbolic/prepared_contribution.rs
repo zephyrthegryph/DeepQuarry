@@ -56,6 +56,19 @@ impl PreparedContribution {
             }
             && self.contribution.verification_equal(&other.contribution)
     }
+    /// A kept unit whose body only moved (`lowering/symbolic_carry.rs`, `CertVerdict::Moved`): its origin takes the body's
+    /// new place. False when the unit holds other absolute positions (modified-instance seeds and their
+    /// recipes, selected references): it is completed again.
+    pub(crate) fn rebase_origin(&mut self, body: &dm_tree::frontend::BodyOccurrence) -> bool {
+        if !self.modified_seeds.is_empty()
+            || self.modified_recipes.as_ref().is_some_and(|recipes| !recipes.is_empty())
+            || self.selected_facts.is_some()
+        {
+            return false;
+        }
+        self.contribution.rebase_origin(body);
+        true
+    }
     pub(crate) fn patch_record(&self) -> PreparedPatchRecord {
         PreparedPatchRecord {
             record: self.contribution.patch_record(),
@@ -337,11 +350,12 @@ pub fn link_prepared_artifact_tables(
     initialization: Vec<crate::initialization_artifact::InitializationArtifact>,
 ) -> Result<FrozenBatch, IntegrationError> {
     link_prepared_execution(
-        contributions,
+        contributions.iter(),
         symbols,
         external,
         inventory,
         initialization,
+        None,
         None,
         None,
         None,
@@ -356,12 +370,13 @@ pub fn link_prepared_artifact_tables_on_executor(
     executor: &dm_exec::BuildExecutor,
 ) -> Result<FrozenBatch, IntegrationError> {
     link_prepared_execution(
-        contributions,
+        contributions.iter(),
         symbols,
         external,
         inventory,
         initialization,
         Some(executor),
+        None,
         None,
         None,
     )
@@ -378,7 +393,7 @@ pub fn link_prepared_artifact_tables_on_executor_with_bindings(
     strings: Option<&crate::class_projection::string_demands::CompositionStrings<'_>>,
 ) -> Result<FrozenBatch, IntegrationError> {
     link_prepared_execution(
-        contributions,
+        contributions.iter(),
         symbols,
         external,
         inventory,
@@ -386,11 +401,38 @@ pub fn link_prepared_artifact_tables_on_executor_with_bindings(
         Some(executor),
         bindings,
         strings,
+        None,
+    )
+}
+/// As `link_prepared_artifact_tables_on_executor_with_bindings`, reading the completed units in place: cold compilation
+/// keeps them for the next request (`lowering/symbolic_carry.rs`), so linking copies what it freezes instead of taking it.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn link_prepared_units_on_executor_with_bindings(
+    units: &[crate::lowering::CompletedUnit<PreparedContribution>],
+    symbols: &SymbolTable,
+    external: &ReferenceBindings,
+    inventory: LinkInventory,
+    initialization: Vec<crate::initialization_artifact::InitializationArtifact>,
+    executor: &dm_exec::BuildExecutor,
+    bindings: Option<&dm_link::RetainedBindings>,
+    strings: Option<&crate::class_projection::string_demands::CompositionStrings<'_>>,
+    order: &mut Option<Arc<super::freezing::UnitOrder>>,
+) -> Result<FrozenBatch, IntegrationError> {
+    link_prepared_execution(
+        units.iter().map(|unit| &unit.value),
+        symbols,
+        external,
+        inventory,
+        initialization,
+        Some(executor),
+        bindings,
+        strings,
+        Some(order),
     )
 }
 #[allow(clippy::too_many_arguments)]
-fn link_prepared_execution(
-    contributions: Vec<PreparedContribution>,
+fn link_prepared_execution<'c>(
+    contributions: impl ExactSizeIterator<Item = &'c PreparedContribution> + Clone,
     symbols: &SymbolTable,
     external: &ReferenceBindings,
     inventory: LinkInventory,
@@ -398,6 +440,7 @@ fn link_prepared_execution(
     executor: Option<&dm_exec::BuildExecutor>,
     bindings: Option<&dm_link::RetainedBindings>,
     strings: Option<&crate::class_projection::string_demands::CompositionStrings<'_>>,
+    mut order: Option<&mut Option<Arc<super::freezing::UnitOrder>>>,
 ) -> Result<FrozenBatch, IntegrationError> {
     let setup_timer = dm_profile::detail_timer("link.setup");
     let mut units = Vec::with_capacity(contributions.len());
@@ -414,19 +457,63 @@ fn link_prepared_execution(
             source_bindings.push(SymRef::Type(id));
         }
     }
-    let mut identities: Vec<UnitIdentity> = contributions.iter().map(|unit| unit.identity).collect();
-    identities.sort_unstable();
-    if let Some(pair) = identities.windows(2).find(|pair| pair[0] == pair[1]) {
-        return Err(IntegrationError::DuplicateUnit(pair[0]));
-    }
-    drop(identities);
-    source_bindings.extend(
+    // The unit order (`freezing::UnitOrder`): held with the kept unit vector while every position names the same unit
+    // (`completion.rs` proves it by position), so setup sorts neither the identities nor the licenses. Without a held one
+    // (the first request, or a unit changed identity) the identities are sorted once to prove no unit repeats, and the
+    // order is built for the next request. `DMB_LINK_VERIFY=1` sorts as well and compares.
+    let link_verify = std::env::var_os("DMB_LINK_VERIFY").is_some_and(|value| value == "1");
+    let unit_count = contributions.len();
+    let sorted_identities = || {
+        let mut identities: Vec<UnitIdentity> = contributions.clone().map(|unit| unit.identity).collect();
+        identities.sort_unstable();
+        match identities.windows(2).find(|pair| pair[0] == pair[1]) {
+            Some(pair) => Err(IntegrationError::DuplicateUnit(pair[0])),
+            None => Ok(()),
+        }
+    };
+    let unit_licenses = || {
         contributions
-            .iter()
+            .clone()
             .filter(|unit| unit.effective)
-            .map(|unit| unit_reference(unit.identity)),
-    );
-    let source_bindings = super::freezing::SortedLicenses::new(source_bindings);
+            .map(|unit| unit_reference(unit.identity))
+    };
+    let held = order
+        .as_mut()
+        .and_then(|slot| slot.take())
+        .filter(|held| held.units == unit_count);
+    let kept = held.is_some();
+    let unit_order = match held {
+        Some(held) => {
+            let all: Option<Vec<SymRef>> =
+                link_verify.then(|| source_bindings.iter().copied().chain(unit_licenses()).collect());
+            let now = held.with_types(source_bindings);
+            if let Some(all) = all {
+                let unique = sorted_identities().is_ok();
+                let equal = now.verify(all);
+                crate::daemon_eprintln!(
+                    "native link verify: held unit order: {} units, licenses {}, identities {}{}",
+                    unit_count,
+                    if equal { "equal the sort" } else { "differ from the sort" },
+                    if unique { "unique" } else { "repeat" },
+                    if equal && unique { "" } else { " MISMATCH" }
+                );
+            }
+            now
+        }
+        None => {
+            sorted_identities()?;
+            Arc::new(super::freezing::UnitOrder::build(source_bindings, unit_licenses().collect(), unit_count))
+        }
+    };
+    let source_bindings = unit_order.licenses();
+    if let Some(slot) = order {
+        *slot = Some(unit_order);
+    }
+    dm_profile::detail_note(format_args!(
+        "detail link.setup order: units {}, {} licenses",
+        if kept { "held with the kept units (no sort)" } else { "sorted" },
+        source_bindings.len()
+    ));
     drop(setup_timer);
     let replay_timer = dm_profile::detail_timer("link.replay_contributions");
     let mut spellings = super::link_sources::Spellings::default();
@@ -452,7 +539,7 @@ fn link_prepared_execution(
             None => prepared.contribution.link_source(symbols, &mut spellings, declared),
         };
         sources.push(dm_link::session::Contributor { id, source });
-        prepared.contribution.into_frozen(&mut units, &mut helpers);
+        prepared.contribution.frozen_copy(&mut units, &mut helpers);
     }
     dm_profile::detail_note(format_args!(
         "detail link.replay_contributions reused: {reused} of {} unit sources",

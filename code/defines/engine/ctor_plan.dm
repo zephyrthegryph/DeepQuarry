@@ -27,6 +27,11 @@
 #define CTOR_MATERIALIZE_KNOWN (1<<12)
 /// The type has on_materialize() work: registries, rules, the scheduler or materialize declarations.
 #define CTOR_MATERIALIZE_WORK (1<<13)
+/// A map-loaded instance (one argument, no mapper colour) needs of InitAtom() only what InitAtomInert() does (code/world/systems/atoms_init.dm): its
+/// setup(early = TRUE) rows, the table_initialize() chain, its plain setup() rows (CTOR_SETUP_ONLY), the construction flags, materializing and the
+/// location's notice. On the init_from_table path, and none of CTOR_EARLY_STARTS, CTOR_PARAM_EARLY, CTOR_RESOLVER, or engine init work beyond the
+/// setup rows (which is what notes setup_pending, keeps_if, param drops and after_init rows on an instance). CreateAtoms() takes InitAtomInert() for it.
+#define CTOR_INERT (1<<14)
 /// Set on every built plan, so a plan with no other fact is still told from "not built".
 #define CTOR_PLANNED (1<<10)
 /// The CTOR_* bits of `D` when it is the atom whose Initialize() chain InitAtom() is running, else 0 (the caller takes its old path).

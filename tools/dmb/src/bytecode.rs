@@ -137,10 +137,7 @@ impl Instruction {
             offset: 0,
             reason: format!("unknown opcode {:#x}", self.opcode),
         })?;
-        let mut reader = Decoder {
-            words: &self.operands,
-            at: 0,
-        };
+        let mut reader = Decoder::new(&self.operands);
         let mut operands = Vec::new();
         for kind in descriptor.operands.chars() {
             operands.push(reader.operand(kind)?);
@@ -194,6 +191,20 @@ fn descriptors() -> &'static HashMap<u32, Descriptor> {
 struct Decoder<'a> {
     words: &'a [u32],
     at: usize,
+    /// With a filter, the offset of every operand value it accepts is recorded in `sites` (`value_sites`).
+    site_filter: Option<fn(&crate::operands::Value) -> bool>,
+    sites: Vec<u32>,
+}
+
+impl<'a> Decoder<'a> {
+    fn new(words: &'a [u32]) -> Self {
+        Self {
+            words,
+            at: 0,
+            site_filter: None,
+            sites: Vec::new(),
+        }
+    }
 }
 
 impl Decoder<'_> {
@@ -221,6 +232,9 @@ impl Decoder<'_> {
                 offset: self.at,
                 reason: "value re-encoding changed words".into(),
             });
+        }
+        if self.site_filter.is_some_and(|accept| accept(&value)) {
+            self.sites.push(self.at as u32);
         }
         self.at += consumed;
         Ok(value)
@@ -348,7 +362,7 @@ impl Decoder<'_> {
 
 #[path = "bytecode_validation.rs"]
 mod validation;
-pub use validation::{visit_instructions, InstructionView};
+pub use validation::{value_sites, visit_instructions, InstructionView};
 
 pub fn decode(words: &[u32]) -> Result<Vec<Instruction>, DecodeError> {
     let mut instructions = Vec::new();

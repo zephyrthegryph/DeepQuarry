@@ -3110,3 +3110,187 @@ path. The architectural path is not at or under the patch path; its excess is in
 2. `InputSnapshot` maps shared copy-on-write, then the first record's proof copy and the resource manifest (0.1 s) go.
 3. Per-procedure startup receipts so the static inventory and spelling overlay update by difference (0.2 s).
 4. Classes by delta (addvar, rmvar) was not started.
+
+## 20. Where lane 18 stopped (lane `tools/dmb-incremental-core-18`, 2026-12-07)
+
+### Landed
+
+1. **Lowering by dirty unit** (`lowering/completion.rs`, `lowering/symbolic_carry.rs`, `cold.rs`). The batch keeps the last
+   request's completed unit vector in the lowering owner (`HeldUnits`: the vector, a certificate per position and the basis it
+   was built on: carry generation, facts policy, the prepared ABI units, graph and tree by pointer). A request whose basis is
+   the same takes the vector back (`take_held_units`), completes only the positions whose certificate does not hold (`UnitCert`:
+   unit identity, the body's code identity by pointer, declaration, member, expanded span, AST path, source, setting origins)
+   and swaps the new units in place. Link takes the vector by reference and returns it (`return_units`) for the next request.
+   `DMB_LOWERING_VERIFY=1` completes every position and compares the kept vector with the walked one by position
+   (`native lowering kept units verify`).
+   **Link setup without the per-request sort** (`symbolic/prepared_contribution.rs`, `symbolic/freezing.rs`): the units arrive
+   in identity order, so one walk proves order and uniqueness; the licenses are two ascending runs (types in key order, units
+   in identity order) merged in one pass (`SortedLicenses::from_runs`). An unordered list falls back to the sort;
+   `DMB_LINK_VERIFY=1` sorts too and compares.
+2. **Input snapshot maps shared copy-on-write** (`cow_map.rs`, `input_snapshot.rs`). `CowMap`/`CowSet`: a sorted map in
+   `Arc` chunks of 128 entries (split at 256), no new crate; a clone shares every chunk, an insert or removal copies one. The
+   wire form is the `BTreeMap`'s byte for byte (serde_json and `dm_wire` checked in the unit tests), so session records decode
+   as before. `validate` starts the new snapshot as this one's maps and replaces or removes only the entries the provider
+   shows differently; `merge` into an empty capture takes the other's chunks; `select_files` shares folders and negatives.
+   `DMB_INPUTS_VERIFY=1` runs the old validation beside it (`validate_reference`) and compares every entry, `scanned_ns` and
+   the report (`native inputs verify: shared snapshot ...`), and compares the shared merge with an entry-by-entry one.
+3. **Per-procedure startup receipts** (`startup_receipts.rs`, `startup_artifacts.rs`, `startup.rs`, dm-ir `symbols.rs`).
+   The static inventory keeps, per position, the procedure, its roster `Arc` and its admitted layout; a procedure whose roster
+   is the same `Arc` (or both are empty plans) takes the held layout without the sort and store lookup. The captured symbols
+   overlay is reused when it holds the same local texts over the same parent (`same_overlay`). The spelling overlay is updated
+   by difference: the common prefix and suffix of the spelling list are kept, the rest removed then added with per-name
+   reference counts (a full rebuild past 4096 changed spellings). `DMB_STARTUP_RECEIPTS_VERIFY=1` admits every layout and
+   rebuilds the overlay and compares.
+4. **Classes by delta: the measurement** (`query_db.rs`, `DMB_CLASS_DELTA_CENSUS=1`). On every rebind to other declarations
+   the census counts the held answers the classified change reaches (`answer_reachable`, the same test the per-answer carry
+   already uses) and what an explicit per-answer class set would cost. Not built further (see below).
+
+All four parts landed in one push: `land.sh` lands HEAD from a clean tree, and each verify session needs a release build
+(13-25 min on a loaded machine), so the parts were verified together.
+
+### Verify
+
+Every verify flag on (lane 17's set plus `DMB_STARTUP_RECEIPTS_VERIFY`, `DMB_CLASS_DELTA_CENSUS`), patchers off. The
+19 requests ran as three sessions, each from its own warm compile, because verify mode makes each request 30-80 s on the
+loaded machine and one session does not fit a 10-minute run: (warm newtype addvar rmvar edit#1-2), (warm edit#3-10),
+(warm body#1 addstr#1 dropstr#1 header#1 body#2). Results: kept units 0 differences on every request that kept them
+(edit#2-9: 120,715 of 120,723 compared, 8 dirty; edit#1, edit#10, addstr#1, dropstr#1: 52,327 compared, 68,396 dirty);
+startup receipts 120,723 of 120,723 layouts carried with 0 mismatches and the spelling overlay by difference equal to the
+rebuild; inputs verify (shared validation and merge) no mismatch; prepared merge differed 0; query db 0 differences; link
+0 mismatches and 0 orphan string rows on 21 of 21; compose image equal on 13 of 13; no MISMATCH line anywhere.
+dmb-equiv against a cold compile after body#2: EQUIVALENT (`var_name_strings` ordering only).
+
+### Body edit (`edit#1-5`), medians of 5 (wall s / CPU s)
+
+| run | wall | CPU | inputs | frontend | resources | patch | startup | abi | init | lowering | required | link | compose | publish | final |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| master, architectural | 3.83 | 4.55 | 0.55/0.7 | 0.25/0.4 | 0.20/0.2 | 0.09/0.1 | 0.38/0.8 | 0.15/0.2 | 0.16/0.2 | 0.21/0.5 | 0.04/0.0 | 0.29/0.4 | 0.15/0.2 | 0.74/0.2 | 0.10/0.2 |
+| master, patch path | 4.53 | 4.32 | 0.85/0.9 | 0.44/0.6 | 0.24/0.2 | 0.19/0.2 | 0.45/0.9 | 0.15/0.1 | - | - | - | - | 0.09/0.1 | 0.98/0.3 | 0.08/0.2 |
+| lane 18, architectural | 5.86 | 4.84 | 0.76/0.8 | 0.42/0.6 | 0.28/0.2 | 0.04/0.0 | 0.31/0.5 | 0.30/0.4 | 0.35/0.3 | 0.20/0.1 | 0.08/0.0 | 0.61/0.5 | 0.28/0.3 | 1.18/0.3 | 0.15/0.2 |
+| lane 18, patch path | 4.95 | 4.49 | 0.99/0.7 | 0.86/0.9 | 0.34/0.2 | 0.31/0.2 | 0.44/0.5 | 0.31/0.3 | - | - | - | - | 0.19/0.2 | 0.99/0.3 | 0.13/0.1 |
+
+Compile-root layout (publish minus the install copy): master architectural 3.52 s / 4.49 CPU-s, patch path 4.09 / 4.23;
+lane 18 architectural 5.52 / 4.71, patch path 4.52 / 4.37. The master rows are from earlier in the day; the lane 18 rows
+ran back to back with the processor at 100% (other lanes' cargo builds), which inflates every wall column and the rows
+neither path changed (abi, link, init, the patch path's frontend). Read the CPU of the rows the parts touched: lowering
+0.5 to 0.1 CPU-s (120,715 of 120,723 units kept on edit#2-5; edit#1 completes 68,396, see below),
+startup 0.8 to 0.5 on both paths (receipts), the patch row 0.1 to 0.0. Inputs and the resource manifest did not move
+(below). The architectural path is not at or under the patch path: 4.71 against 4.37 CPU-s, a gap of 0.34 (0.26 on master
+under a quieter machine), so the shared gains are real but the architectural-only rows (init 0.3, link 0.5, compose 0.1
+more than the patch path) remain.
+
+### Patcher shapes the architectural path equals or beats
+
+None of the body-edit patcher's shapes (`changed_bodies`, `patched_rows`) yet: 0.34 CPU-s behind. On newtype, addvar and
+rmvar the patch path declines ("program text outside bodies changed", "v3 is referenced outside its declaration and
+bodies") and both run the whole program; there the architectural path is ahead (31.8 / 27.0 / 28.7 CPU-s against
+33.7 / 29.6 / 31.9), which says nothing about a patcher. addstr, dropstr and header were measured only under verify.
+
+### Classes by delta: the measurement
+
+| request | answers held | reached by the change | owner-keyed | owner-keyed reached | explicit class sets |
+|---|---|---|---|---|---|
+| addvar | 1,556,970 | 180,236 | 1,368,947 | 0 | 9.0 M rows, 34 MiB |
+| rmvar | 1,556,975 | 180,238 | 1,368,952 | 2 | 9.0 M rows, 34 MiB |
+
+An explicit per-answer class set (each owner's ancestor chain) would cost 34 MiB against a daemon of 8.3-8.9 GB private
+bytes (0.4%), under the 5% bound. It is not needed at all for the owner-keyed answers: their dependency is the query's own
+(owner, name), which `answer_reachable` already tests against the classified change; of 1.37 M such answers the addvar
+change reaches none and the rmvar change reaches two. What a per-class epoch would not cover are the 180 k answers that
+are not owner-keyed (constants, defaults, global variables: `answer_reachable` resolves them always, since a default can
+fold other declarations). They, not the class sets, are the cost of an answer-level split: the global generation would
+become "no owner-keyed answer reached and every value-bearing answer resolved equal", which is 180 k resolutions on
+addvar instead of a global bump. Not built: the measurement is the deliverable before building, and only one addvar
+shape exists (a var on one class); the many-descendants case needs a shape on a base class (`/obj`) first.
+
+### Where the design was wrong against the code
+
+- Part 1: the kept vector cannot be certified by the `Arc`s of the request's tree and prepared ABI units: a body edit
+  rebuilds the tree's `Arc` and re-issues the ABI units (the first build kept nothing: "basis changed" on every edit). The
+  basis is the answer generation, the facts policy and the declaration identity; the ABI and graph are only reported.
+  The certificate's `expanded_span` makes every unit after a length-changing edit dirty (edit#1 and edit#10: 68,396 of
+  120,723 completed), so the gain is full only for an edit that keeps the text length. A position-independent certificate
+  (span relative to the body) is the next step there.
+- Part 1, link: the units are not in identity order (they are in roster order), so "keep the list sorted" is not a walk:
+  link setup still sorts 120 k identities and 173 k licenses (the merge of two sorted runs falls back because the unit run
+  is not sorted). Keeping it sorted needs the permutation held with the kept vector; not done (link.setup is 0.05 s).
+- Part 2: the first record's copy and the resource manifest's 0.1 s were not the map copies. The shared maps are in and
+  verified (96 of 97 file chunks shared after a body edit), but `inputs` and the resource manifest did not move:
+  the manifest's 0.09 CPU-s is `ResourceManifest::capture` itself (catalog and archive order), not `select_files`.
+- Part 3: as designed. All 120,723 layouts are carried on every request after warm; the spelling overlay is kept outright
+  on body edits (no spelling changes) and updated by difference otherwise.
+
+### Next step
+
+1. A position-independent unit certificate (body-relative spans) so a length-changing edit keeps every other unit.
+2. Hold the identity order (and the license list) with the kept unit vector so link setup does no sort.
+3. Init (0.3 CPU-s) and link replay (0.5) are now the architectural path's whole excess over the patch path.
+4. Classes by delta: add a base-class addvar shape, then decide whether resolving the 180 k value-bearing answers on a
+   member delta is cheaper than the global bump it replaces.
+
+## Stable type slots (lane tools/dmb-type-slots-1)
+
+User decision 2026-12-07: the class table's observable order (DreamMaker's path-tree postorder,
+`class_inventory/dreammaker_type_order.rs`, observed by `typesof()`) is no longer the numbering the compiler works in.
+Inside the compiler a type keeps a permanent **slot**; only the write of the `.dmb` places each slot at its class index.
+This reverses "the class table is not stable under the link session ... a remap at encode, the mechanism the numbering
+design ruled out" (lane 12, slice B). The output stays equivalent to a cold compile with the class order included
+(`dmb-equiv --all --ignore-debug`, no `--ignore-order`).
+
+### Where a type index lives (read against the code)
+
+- **Link.** `Key::Type` rows; `number_table` numbers the table by the supplied order (`orders[Type]`, `number_by_order`)
+  on every request, so a type added mid-tree moves every later key (newtype: 34,624 `Type` keys moved) and `users`
+  rebinds every unit whose code relocates against one of them.
+- **Unit words.** `SymRef::Type` relocations: `PackedValue24 { tag }` carries the class id split over two words (bits
+  16-23 in the tag word's bits 8-15, bits 0-15 in the data word); tags 8 and 59 are rewired to the **mob** index
+  (`type_path_binding.rs`), which is not a class id. Builds without `DEBUG` strip debug instructions after binding, so
+  relocation offsets are not composed offsets.
+- **Composition.** `dmb.classes` order and each record's parent (`initial_ids[1]`); class value lists (initialized and
+  overriding variables); variable records with a class-tagged value; instances (`class`, kind != 8); mob rows (`class`;
+  the mob table is ordered by class index, `mob_writer::materialize_projection`, and the mob index is what tag-8 words
+  hold); `world.ids[1..2]`, `client`, `image`; the engine template's classes, moved to their link index by
+  `renumber_engine_classes` (`Dmb::renumber_classes`).
+- **Encode.** The class table precedes the string table, whose cipher is the byte offset: a class added or removed
+  re-ciphers every string, so a type add is a full encode in any design. Code lists and class value lists are the only
+  list rows that hold class ids.
+- **Retained.** `ComposeState.bindings`, the list-row certificate (`ListEncoding`), the patch base (`PatchLink.tables`,
+  `PatchImage`, spilled by `variant_spill`).
+
+### Measured: the remap (test dme model, 53,320 classes, 132,471 procedures, 482,965 lists; loaded desktop)
+
+| remap | CPU s |
+|---|---|
+| `Dmb::renumber_classes` (decode every code list to typed instructions and re-encode) | 7.1-7.8 |
+| walk every code list (`visit_instructions`, 18.8 M words, 8.0 M instructions) | 0.71-0.73 |
+| typed decode, counting class-valued sites | 3.2 (194,658 sites in 46,779 code lists) |
+| model clone (rows are shared) | 0.08 |
+
+What it replaces on newtype (base compiler, same run): link 2.5 CPU-s, compose 5.1 CPU-s (full: projection, roster and
+type answers changed). The existing remap costs as much as it saves and is not used. The remap that is built finds the
+class sites of a row once (the walk, 0.7 CPU-s for the whole model, paid by the first encode whose order is not the
+identity, never by a cold compile) and keeps them in the list-row certificate with the row; a later order change
+rewrites the known sites only (O(sites), about 0.2 M words), and a request whose order did not change reuses the row's
+bytes.
+
+### Design
+
+1. **Link** (`dm-link`). The `Type` table is numbered like every other table (`numbering::carry_table`: survivors keep
+   their slot, a removed slot is filled by the highest survivor, fresh keys are appended) with fresh keys taken in the
+   supplied order. The supplied order still goes through `number_by_order` (completeness, pins) and yields each slot's
+   **position**; `LinkTables::class_order()` is the slot-to-position map, absent when it is the identity (always for a
+   cold build: slots are allocated in the order). `LinkDelta::class_order_changed` says the positions moved. A type
+   added mid-tree is one added key; no unit rebinds for it.
+2. **Model** (`byond-dmb`). `Dmb::class_order: ClassOrder` (identity by default, and for every decoded image). The
+   composed model is in slot space: every class id composition writes is the link's slot.
+3. **Encode** (`dmb_write.rs`). With a non-identity order the writer writes classes in position order with translated
+   parents, and translates mob, instance, variable-value and world class ids and the class sites of code and class value
+   rows. The list-row certificate records the order its bytes were written under and each class row's sites; a row is
+   reused when it is unchanged and either the order is the same or it has no sites; an unchanged row whose sites are known
+   is rewritten from them; any other class row is walked. `encode_changed_rows` requires the base's order to be the
+   model's (else it encodes in full) and translates the rows it splices.
+4. **Composition** (`dmbc`). The model takes `tables.class_order()`; the mob table is ordered by position; a model whose
+   order is not the identity installs no patch base (the patchers splice words into image bytes and would need their own
+   translation; they decline, the architectural path composes).
+5. **Then** (not in this lane's first pieces): `compose(delta)` for an added, removed or reparented class (lane 13 step
+   3, with lane 19's class deltas), which slots make a handful of rows.
