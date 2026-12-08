@@ -74,12 +74,12 @@ fn dimensions_bound_area_grammar_and_linear_indices() {
 #[test]
 fn turf_and_area_run_streams_apply_transactionally() {
     let mut state = WorldStreamState::new([2, 2, 1], 4).unwrap();
-    let turf = common::hex("09000000000000000000ffffffff02");
+    let turf = common::hex("00000000000009000000ffffffff02");
     assert_eq!(state.apply_turf_stream(&turf).unwrap(), vec![9, 9, 9, 9]);
     assert_eq!(state.turf_appearances(), &[9, 9, 9, 9]);
     assert!(
         state
-            .apply_turf_stream(&common::hex("09000000000000000000ffffffff03"))
+            .apply_turf_stream(&common::hex("00000000000009000000ffffffff03"))
             .is_err()
     );
     assert_eq!(state.turf_appearances(), &[9, 9, 9, 9]);

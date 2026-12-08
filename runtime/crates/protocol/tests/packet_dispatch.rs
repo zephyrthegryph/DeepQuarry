@@ -612,6 +612,12 @@ fn fixed_shape_control_packets_are_no_longer_opaque() {
     assert!(ServerPacket::decode(kind::server::SERVER_CONTROL, &[0; 3]).is_err());
     assert!(ServerPacket::decode(kind::server::INITIALIZATION_CONTROL_A, &[0]).is_err());
     assert!(ServerPacket::decode(kind::server::INITIALIZATION_CONTROL_B, &[0]).is_err());
+    // A world's client.script (interface_probe.dm under DreamDaemon): the script, NUL, `\n`, NUL.
+    let script = b"<style>body{color:#123456}</style>\0\n\0";
+    let packet = ServerPacket::decode(kind::server::INITIALIZATION_CONTROL_A, script).unwrap();
+    assert_eq!(packet, ServerPacket::ClientScript(b"<style>body{color:#123456}</style>"));
+    assert_eq!(packet.encode_payload().unwrap(), script);
+    assert!(ServerPacket::decode(kind::server::INITIALIZATION_CONTROL_A, b"a\0b\0\n\0").is_err());
 }
 
 #[test]

@@ -4474,6 +4474,7 @@ name = "rustydream-bworld"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "flate2",
  "hex",
  "rusqlite",
  "rustydream-bvm",

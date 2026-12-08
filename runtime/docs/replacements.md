@@ -106,6 +106,8 @@ static AREA: Replacement = Replacement {
   only for the points in `DUMP=`. The tool prints both hashes per point and, at the first difference, the object line and variable
   that differ with both values, or the `DUMP=` to rerun with. The two boots run one after the other (`SIDE=off`, `SIDE=on`,
   `SIDE=compare` split them across calls): side by side they write the same `data/logs` files and their log counters differ.
+  `OFF_REPLACE=<selection>` gives the off side a selection instead of none: every replacement but the new ones isolates
+  them. `OFF_EX`/`OFF_IMG` boot the off side with another build: a replacement changed in place (old build off, new on).
   Two kinds of difference are counted apart, not as differences:
   - **Ref numbering.** A text that embeds a `\ref` number (`[0x2000123]`: an APC's `pushed_cell_ref`, a screen's
     `assigned_map`) names an object slot. Garbage is reclaimed only at nest 0 (`bvm/src/lifetime.rs`), so a replacement that

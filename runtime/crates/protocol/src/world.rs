@@ -83,7 +83,7 @@ pub use crate::wire::{
     encode_map_initialization_prefix_payload, encode_map_internal_value,
     encode_map_post_sections_516_1687, encode_map_section_9_entries_516_1687,
     encode_map_update_payload, encode_map_update_prefix_516_1687, encode_map_world_update_516_1687,
-    encode_parallel_animation_payload, encode_tile_appearance_operations,
+    encode_parallel_animation_payload, encode_tile_appearance_operations, encode_tile_region, tile_run_operations,
     encode_tile_appearance_stream_payload, encode_view_bounds_payload,
     encode_viewport_delta_code_payload, encode_viewport_initial_index_payload,
     expand_area_composition_instances, expand_tile_appearance_operations,

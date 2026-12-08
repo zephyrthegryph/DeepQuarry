@@ -2060,6 +2060,14 @@ impl Host for World {
                 let text = |w: &mut Self, v: Option<&Value>| w.client_bytes(v);
                 let command = match name {
                     // Output to a control is a line, like `<<` text: the newline is on the wire (headless `ui-output` capture).
+                    // `output(file, control)` sends the file, not its path: DreamDaemon's `0x009f` metadata with
+                    // `##action=output_file;window=<control>` (`docs/net-threads.md` "Browser windows").
+                    "WinOutput" if matches!(args.get(1), Some(Value::Res(_)))
+                        || matches!(args.get(1), Some(Value::Obj(o)) if matches!(self.obj(*o).kind, Kind::File(_))) =>
+                    {
+                        let path = self.path_of(&args[1]).map(|p| String::from_utf8_lossy(&p).replace('\\', "/")).unwrap_or_default();
+                        RuntimeServerCommand::OutputFile { logical_path: path, control: String::from_utf8_lossy(&text(self, args.get(2))).into_owned() }
+                    }
                     "WinOutput" => RuntimeServerCommand::TargetedOutput { text: [text(self, args.get(1)), b"\n".to_vec()].concat(), control: text(self, args.get(2)) },
                     "WinSet" => RuntimeServerCommand::Winset { control: text(self, args.get(1)), parameters: text(self, args.get(2)) },
                     _ => {

@@ -66,6 +66,12 @@ pub enum RuntimeServerCommand {
         logical_path: String,
         filename: String,
     },
+    /// `output(file, control)`: DreamDaemon sends the file's plain metadata with `##action=output_file;window=<control>`
+    /// (`0x009f`); the client pulls the content or reports it has the file.
+    OutputFile {
+        logical_path: String,
+        control: String,
+    },
     Prompt {
         prompt_id: u32,
         title: Vec<u8>,
@@ -135,6 +141,9 @@ pub struct RuntimeListenerOptions {
     /// Phase two (`0x003b`) from the world rather than the pinned CHOMP template (world-login listeners): these are the
     /// fields the differential captures tie to the program (`initialization-packets-516.1687.md`).
     pub world_phase_two: Option<WorldPhaseTwo>,
+    /// `world.hub` (phase three `0x00ef`, the server information `0x0072` and the interface `0x00af` carry it; empty for
+    /// none). `'static` keeps the options `Copy`: a world leaks its one hub string once when it opens the port.
+    pub world_hub: &'static str,
     /// The per-connection input flood guard (see [`InputRate`]).
     pub input_rate: InputRate,
 }

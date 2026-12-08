@@ -171,7 +171,10 @@ fn canonicalize_rsc_catalog(
 pub struct RuntimeWorldLayout {
     pub world_name: String,
     pub status: String,
+    /// The world's interface (`0x00af`): its `.dmf` text, empty for the client's built-in one.
     pub interface_definition: Vec<u8>,
+    /// `client.script` (`0x008d`), empty for none.
+    pub client_script: Vec<u8>,
     pub tick_interval_ms: u16,
     pub icon_dimensions: [u16; 2],
     pub view_size: [u16; 2],
@@ -259,6 +262,7 @@ impl RuntimeWorldLayout {
             world_name: "RustyDream".into(),
             status: String::new(),
             interface_definition: Vec::new(),
+            client_script: Vec::new(),
             tick_interval_ms: 100,
             icon_dimensions: [32, 32],
             view_size: [15, 15],
@@ -295,6 +299,7 @@ impl RuntimeWorldLayout {
             world_name: "RustyDream".into(),
             status: String::new(),
             interface_definition: Vec::new(),
+            client_script: Vec::new(),
             tick_interval_ms: 100,
             icon_dimensions: [32, 32],
             view_size: [15, 15],
@@ -769,6 +774,8 @@ use rustydream_protocol::{
         SERVER_PHASE_THREE_TYPE, SERVER_PHASE_TWO_TYPE, ServerPhaseThree5161687, ServerPhaseTwo5161687,
         TickInterval,
         ViewLayout, ViewOverscan, decode_client_phase_one_form_516_1687,
+        PINNED_DEFAULT_INTERFACE_TOKEN_516_1687, PINNED_DEFAULT_INTERFACE_TOKEN_BYTES_516_1687,
+        ServerInformationRemainder5161687, encode_configured_server_information_516_1687,
         encode_pinned_default_server_information_516_1687, encode_server_phase_three_516_1687,
     },
     packet::{
@@ -784,8 +791,8 @@ use rustydream_protocol::{
     resources::{
         CACHE_LIST_TYPE, CompressedResourceMetadata, RESOURCE_COMPRESSED_CHUNK_MAX,
         ResourceCacheAdvertisement, ResourceCacheOutcome, ResourceContent, ResourceExchangePayload,
-        ResourceMetadata, ResourceName, ResourceRequest, ResourceTransferHeader,
-        encode_large_server_frame, encode_resource_cache_advertisements,
+        RESOURCE_ACTION_OUTPUT_FILE, ResourceMetadata, ResourceName, ResourceRequest,
+        ResourceTransferHeader, encode_large_server_frame, encode_resource_cache_advertisements,
     },
     session::{
         ConnectionState, FailureDisposition, InboundPacket, InitializationSignal, ProtocolFailure,
@@ -803,7 +810,7 @@ use rustydream_protocol::{
     world::{
         AppearanceAssignment, AppearanceAssignmentTarget, AppearanceDescription,
         AppearanceOptionalField, AppearanceOptionalMask, AreaComposition, AreaInstanceAppearance,
-        DecodedTileAppearanceOperations, TileAppearanceOperation, ViewportUpdate,
+        ViewportUpdate,
         encode_appearance_optional_fields, encode_pixel_position,
     },
 };
@@ -1031,6 +1038,7 @@ impl ResourceServeState {
                     part_count: 2,
                     metadata_kind: 1,
                     content_len: u32::try_from(content.len())?,
+                    resource_type: 0,
                     filename: resource.name,
                     action: "##action=load_rsc",
                 }),
@@ -1656,7 +1664,11 @@ pub(crate) async fn handle_connection(
         } else {
             phase_two_payload_for_resource_count(phase_two_resource_count)?.to_vec()
         };
-        let world_hub = std::env::var("RUSTYDREAM_WORLD_HUB").unwrap_or_default();
+        let world_hub = if options.world_hub.is_empty() {
+            std::env::var("RUSTYDREAM_WORLD_HUB").unwrap_or_default()
+        } else {
+            options.world_hub.to_string()
+        };
         let phase_three_payload = encode_server_phase_three_516_1687(
             runtime_resources
                 .interface_resource_id()
@@ -1767,6 +1779,8 @@ pub(crate) async fn handle_connection(
         tracing::info!(%peer, sequence = ack_sequence, "Dream Seeker accepted capture-backed phase packets");
 
         let mut late_resources = Vec::<LoadedRuntimeResource>::new();
+        // `output(file, control)` transfers the client has not completed (`OutputFileTransfer`).
+        let mut output_files = Vec::<OutputFileTransfer>::new();
         // Runtime appearances occupy a high connection-local range so they
         // cannot collide with pinned bootstrap or map appearance ids.
         let mut next_runtime_appearance_id = 0x8000_u32;
@@ -1804,11 +1818,13 @@ pub(crate) async fn handle_connection(
                     session_key,
                     &mut outbound,
                     &login,
+                    &world_hub,
                     buffered,
                     &runtime_resources,
                     built_in_resources,
                     &mut session,
                     &mut late_resources,
+                    &mut output_files,
                     &mut next_runtime_appearance_id,
                     &mut map_state,
                 )
@@ -1935,6 +1951,8 @@ pub(crate) async fn handle_connection(
                 .map(runtime_listener::ConnectionRegistration::take_outbound_receiver),
         };
         let mut resource_serve = ResourceServeState::new(registration.unwrap_or(0));
+        // A world-login client's selections are served as bundles (`BundleTransfer`); the one in flight.
+        let mut bundle_transfer: Option<BundleTransfer> = None;
         let mut awaiting_browser_control = false;
         // The map stream (world-login connections): the newest frame is diffed and sent here, on this task.
         let map_feed = login_outbound_map.clone();
@@ -1982,6 +2000,7 @@ pub(crate) async fn handle_connection(
                                     built_in_resources,
                                     &mut session,
                                     &mut late_resources,
+                                    &mut output_files,
                                     &mut next_runtime_appearance_id,
                                 ).await?;
                                 continue;
@@ -2042,6 +2061,74 @@ pub(crate) async fn handle_connection(
                 Ok(SessionAction::CompleteInitialization { registration }) => {
                     tracing::info!(%peer, sequence, ?registration, "client reported resource readiness");
                     resource_serve = ResourceServeState::new(registration.unwrap_or(0));
+                    // A world-login client's first selection: DreamDaemon sends the bundle's metadata at once.
+                    if let (true, Some(registration)) = (options.world_login, registration) {
+                        if let Some(bundle) = BundleTransfer::build(&[registration], built_in_resources, &runtime_resources, &late_resources)? {
+                            write_all_bounded(&mut stream, &encode_compressed_metadata(&bundle.gzip, bundle.uncompressed_len, bundle.transfer_id, session_key)?).await?;
+                            tracing::info!(%peer, sequence, registration, transfer_id = bundle.transfer_id, bytes = bundle.gzip.len(), "sent resource bundle metadata");
+                            bundle_transfer = Some(bundle);
+                        }
+                    }
+                }
+                Ok(SessionAction::SelectResources { registrations }) => {
+                    let Some(bundle) = BundleTransfer::build(&registrations, built_in_resources, &runtime_resources, &late_resources)? else {
+                        anyhow::bail!("a selection of several registrations names a built-in resource");
+                    };
+                    write_all_bounded(&mut stream, &encode_compressed_metadata(&bundle.gzip, bundle.uncompressed_len, bundle.transfer_id, session_key)?).await?;
+                    tracing::info!(%peer, sequence, ?registrations, transfer_id = bundle.transfer_id, bytes = bundle.gzip.len(), "sent resource bundle metadata");
+                    bundle_transfer = Some(bundle);
+                }
+                Ok(SessionAction::SelectResource { registration })
+                    if options.world_login
+                        && usize::try_from(registration).is_ok_and(|index| index >= built_in_resources.len()) =>
+                {
+                    let bundle = BundleTransfer::build(&[registration], built_in_resources, &runtime_resources, &late_resources)?
+                        .context("bundle of a runtime registration")?;
+                    write_all_bounded(&mut stream, &encode_compressed_metadata(&bundle.gzip, bundle.uncompressed_len, bundle.transfer_id, session_key)?).await?;
+                    tracing::info!(%peer, sequence, registration, transfer_id = bundle.transfer_id, bytes = bundle.gzip.len(), "sent resource bundle metadata");
+                    bundle_transfer = Some(bundle);
+                }
+                Ok(SessionAction::RequestOutputFile { request }) => {
+                    let transfer = output_files
+                        .iter()
+                        .find(|pending| pending.resource_id == request.resource_id)
+                        .context("output(file) request for a transfer this connection did not send")?;
+                    anyhow::ensure!(request.part_index == 1, "output(file) is one content part");
+                    let reply = encode_typed_resource_exchange_frame(
+                        ResourceExchangePayload::Content(ResourceContent {
+                            resource_id: transfer.resource_id,
+                            sentinel: u32::MAX,
+                            part_index: 1,
+                            part_count: 2,
+                            opaque_word: 0,
+                            content: &transfer.bytes,
+                        }),
+                        session_key,
+                    )?;
+                    write_all_bounded(&mut stream, &reply).await?;
+                    tracing::info!(%peer, sequence, resource_id = transfer.resource_id, file = %transfer.filename, "served output(file) content");
+                }
+                Ok(SessionAction::OutputFileComplete { resource_id }) => {
+                    output_files.retain(|pending| pending.resource_id != resource_id);
+                    tracing::info!(%peer, sequence, resource_id, "client has the output(file) file");
+                }
+                Ok(SessionAction::RequestResource { request, .. })
+                    if bundle_transfer.as_ref().is_some_and(|bundle| bundle.transfer_id == request.resource_id) =>
+                {
+                    let bundle = bundle_transfer.as_ref().expect("guarded");
+                    let reply = if request.part_index == 0 {
+                        encode_compressed_metadata(&bundle.gzip, bundle.uncompressed_len, bundle.transfer_id, session_key)?
+                    } else {
+                        encode_compressed_part(&bundle.gzip, bundle.transfer_id, request.part_index, session_key)?
+                    };
+                    write_all_bounded(&mut stream, &reply).await?;
+                    tracing::info!(%peer, sequence, transfer_id = bundle.transfer_id, part = request.part_index, "served resource bundle part");
+                }
+                Ok(SessionAction::ResourceComplete { resource_id, .. })
+                    if bundle_transfer.as_ref().is_some_and(|bundle| bundle.transfer_id == resource_id) =>
+                {
+                    bundle_transfer = None;
+                    tracing::info!(%peer, sequence, resource_id, "client completed resource bundle");
                 }
                 Ok(SessionAction::Quit(_)) => {
                     tracing::info!(%peer, sequence, "client requested a clean disconnect");
@@ -2511,6 +2598,7 @@ async fn send_runtime_server_command(
     built_in_resources: &[RegisteredResource<'_>],
     session: &mut ConnectionState,
     late_resources: &mut Vec<LoadedRuntimeResource>,
+    output_files: &mut Vec<OutputFileTransfer>,
     next_runtime_appearance_id: &mut u32,
 ) -> Result<bool> {
     use runtime_listener::RuntimeServerCommand;
@@ -2716,6 +2804,29 @@ async fn send_runtime_server_command(
             )?;
             write_all_bounded(stream, &frames).await?;
             return Ok(true);
+        }
+        RuntimeServerCommand::OutputFile { logical_path, control } => {
+            let transfer = OutputFileTransfer::load(&logical_path, runtime_resources)?;
+            let action = format!("{RESOURCE_ACTION_OUTPUT_FILE}{control}");
+            let frame = encode_typed_resource_exchange_frame(
+                ResourceExchangePayload::PlainMetadata(ResourceMetadata {
+                    resource_id: transfer.resource_id,
+                    sentinel: u32::MAX,
+                    part_index: 0,
+                    part_count: 2,
+                    metadata_kind: 1,
+                    content_len: u32::try_from(transfer.bytes.len())?,
+                    resource_type: transfer.resource_type,
+                    filename: &transfer.filename,
+                    action: &action,
+                }),
+                key,
+            )?;
+            tracing::info!(%logical_path, %control, resource_id = transfer.resource_id, bytes = transfer.bytes.len(), "sending output(file) metadata");
+            session.expect_output_file(transfer.resource_id);
+            output_files.retain(|pending| pending.resource_id != transfer.resource_id);
+            output_files.push(transfer);
+            frame
         }
         RuntimeServerCommand::BrowseResource {
             logical_path,
@@ -3160,6 +3271,7 @@ pub fn encode_resource_replies(
                     part_count: 2,
                     metadata_kind: 1,
                     content_len: u32::try_from(content.len())?,
+                    resource_type: 0,
                     filename: resource.name,
                     action: "##action=load_rsc",
                 }),
@@ -3236,29 +3348,39 @@ fn encode_compressed_resource_replies(
     request: ResourceRequest,
     key: u32,
 ) -> Result<Vec<u8>> {
-    let content_parts = gzip.len().div_ceil(RESOURCE_COMPRESSED_CHUNK_MAX);
-    let part_count = u32::try_from(content_parts + 1)?;
     if request.resource_id == resource_id {
-        return encode_typed_resource_exchange_frame(
-            ResourceExchangePayload::CompressedMetadata(CompressedResourceMetadata {
-                header: ResourceTransferHeader {
-                    transfer_id,
-                    sentinel: u32::MAX,
-                    part_index: 0,
-                    part_count,
-                },
-                metadata_kind: 1,
-                uncompressed_len,
-                namespace: "resources",
-                action: "##action=load_rsc",
-                compression: 1,
-                compressed_len: u32::try_from(gzip.len())?,
-            }),
-            key,
-        );
+        return encode_compressed_metadata(gzip, uncompressed_len, transfer_id, key);
     }
     anyhow::ensure!(request.resource_id == transfer_id, "unexpected transfer id");
-    let index = usize::from(request.part_index)
+    encode_compressed_part(gzip, transfer_id, request.part_index, key)
+}
+
+/// Part 0 of a compressed transfer: the `resources` bundle's metadata (`##action=load_rsc`).
+fn encode_compressed_metadata(gzip: &[u8], uncompressed_len: u32, transfer_id: u32, key: u32) -> Result<Vec<u8>> {
+    let part_count = u32::try_from(gzip.len().div_ceil(RESOURCE_COMPRESSED_CHUNK_MAX) + 1)?;
+    encode_typed_resource_exchange_frame(
+        ResourceExchangePayload::CompressedMetadata(CompressedResourceMetadata {
+            header: ResourceTransferHeader {
+                transfer_id,
+                sentinel: u32::MAX,
+                part_index: 0,
+                part_count,
+            },
+            metadata_kind: 1,
+            uncompressed_len,
+            namespace: "resources",
+            action: "##action=load_rsc",
+            compression: 1,
+            compressed_len: u32::try_from(gzip.len())?,
+        }),
+        key,
+    )
+}
+
+/// Content part `part_index` (from 1) of a compressed transfer.
+fn encode_compressed_part(gzip: &[u8], transfer_id: u32, part_index: u16, key: u32) -> Result<Vec<u8>> {
+    let part_count = u32::try_from(gzip.len().div_ceil(RESOURCE_COMPRESSED_CHUNK_MAX) + 1)?;
+    let index = usize::from(part_index)
         .checked_sub(1)
         .context("metadata part cannot be pulled as content")?;
     let chunk = gzip
@@ -3269,13 +3391,116 @@ fn encode_compressed_resource_replies(
         ResourceExchangePayload::Content(ResourceContent {
             resource_id: transfer_id,
             sentinel: u32::MAX,
-            part_index: u32::from(request.part_index),
+            part_index: u32::from(part_index),
             part_count,
             opaque_word: 0,
             content: chunk,
         }),
         key,
     )
+}
+
+/// An `output(file, control)` transfer the client may still pull (`RuntimeServerCommand::OutputFile`): the file as the
+/// client receives it (a DMI or PNG transformed, type with bit 7, as in a bundle; anything else as it is, type 0).
+pub struct OutputFileTransfer {
+    resource_id: u32,
+    resource_type: u8,
+    filename: String,
+    bytes: Vec<u8>,
+}
+
+impl OutputFileTransfer {
+    fn load(logical_path: &str, runtime_resources: &RuntimeResourceCatalog) -> Result<Self> {
+        let (id, resource_type, path, bytes) = match runtime_resources.registration_for(logical_path) {
+            Some(registration) => runtime_resources.load(registration)?,
+            None => {
+                let (id, path, bytes) = runtime_resources.load_path(logical_path)?;
+                (id, 0, path, bytes)
+            }
+        };
+        // DreamDaemon names the file by its last path segment (`html/typing_indicator.html` is `typing_indicator.html`).
+        let filename = path.rsplit('/').next().unwrap_or(&path).to_string();
+        Ok(if matches!(resource_type, 3 | 6) {
+            Self {
+                resource_id: byond_516_transformed_resource_id(id),
+                resource_type: resource_type | 0x80,
+                filename,
+                bytes: byond_516_transform_resource(id, &bytes),
+            }
+        } else {
+            Self { resource_id: id, resource_type, filename, bytes }
+        })
+    }
+}
+
+/// One selection served the way DreamDaemon serves a world-login client's `0x003c` (the FluffStation capture): every
+/// selected registration in one gzipped `.rsc` bundle (`resources`, `##action=load_rsc`) under a transfer id of its own.
+/// The client pulls the content parts by that id.
+struct BundleTransfer {
+    transfer_id: u32,
+    gzip: Vec<u8>,
+    uncompressed_len: u32,
+}
+
+impl BundleTransfer {
+    /// Bundle the selected registrations. A DMI or PNG goes in DreamDaemon-transformed (type with bit 7, transformed id
+    /// and bytes: the capture's `chat_32x10.png` is type `0x86`); any other file goes in as it is, named by its project
+    /// path (the capture's `tgui/public/tgui-shared.bundle.js`, type 0, the advertised id). `None` when a registration
+    /// is a built-in resource (the research endpoint's, served one at a time).
+    fn build(
+        registrations: &[u32],
+        built_in_resources: &[RegisteredResource<'_>],
+        runtime_resources: &RuntimeResourceCatalog,
+        late_resources: &[LoadedRuntimeResource],
+    ) -> Result<Option<Self>> {
+        let mut entries: Vec<(u8, u32, String, Vec<u8>)> = Vec::with_capacity(registrations.len());
+        for &registration in registrations {
+            let index = usize::try_from(registration)?;
+            if index < built_in_resources.len() {
+                return Ok(None);
+            }
+            let index = index - built_in_resources.len();
+            let (id, resource_type, name, bytes) = if index < runtime_resources.len() {
+                runtime_resources.load(u32::try_from(index)?)?
+            } else {
+                let late = late_resources
+                    .get(index - runtime_resources.len())
+                    .context("late resource registration is out of range")?;
+                (late.id, 0, late.logical_path.clone(), late.bytes.clone())
+            };
+            entries.push(if matches!(resource_type, 3 | 6) {
+                (resource_type | 0x80, byond_516_transformed_resource_id(id), name, byond_516_transform_resource(id, &bytes))
+            } else {
+                (resource_type, id, name, bytes)
+            });
+        }
+        let records: Vec<RscRecord<'_>> = entries
+            .iter()
+            .map(|(resource_type, unique_id, name, data)| {
+                RscRecord::Resource(RscResource {
+                    resource_type: *resource_type,
+                    unique_id: *unique_id,
+                    archive_timestamp: 0,
+                    original_timestamp: 0,
+                    name,
+                    data,
+                })
+            })
+            .collect();
+        let bundle = encode_rsc(&records)?;
+        let uncompressed_len = u32::try_from(bundle.len())?;
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(&bundle)?;
+        let gzip = encoder.finish()?;
+        // A transfer id no selected resource has (DreamDaemon's look random: `cb599104`, `f7535bb3`).
+        let mut transfer_id = entries
+            .iter()
+            .fold(0x9e37_79b9_u32, |acc, (_, id, _, _)| acc.rotate_left(5) ^ id.rotate_left(13) ^ 0xa5c3_71e9);
+        while entries.iter().any(|(_, id, _, _)| *id == transfer_id) {
+            transfer_id = transfer_id.wrapping_add(1);
+        }
+        Ok(Some(Self { transfer_id, gzip, uncompressed_len }))
+    }
 }
 
 async fn read_client_interactive_frame(stream: &mut TcpStream) -> Result<Vec<u8>> {
@@ -3386,6 +3611,7 @@ async fn send_world_bootstrap(
             } else {
                 InterfaceDefinitionEncoding::LegacyBytes(&world_layout.interface_definition)
             },
+            hub: "",
         }),
         information,
         ServerPacket::ClientMobReference(ClientMobReference { reference: 0 }),
@@ -3508,18 +3734,6 @@ async fn send_world_bootstrap(
     }
     write_all_bounded(stream, &output).await?;
     Ok(())
-}
-
-fn repeat_previous_operations(mut additional: usize) -> Vec<TileAppearanceOperation> {
-    let mut operations = Vec::with_capacity(additional.div_ceil(256));
-    while additional != 0 {
-        let count = additional.min(256);
-        operations.push(TileAppearanceOperation::RepeatPrevious {
-            additional_minus_one: (count - 1) as u8,
-        });
-        additional -= count;
-    }
-    operations
 }
 
 #[cfg(test)]
@@ -3712,20 +3926,35 @@ async fn send_login_bootstrap(
     key: u32,
     outbound: &mut OutboundServerBuilder,
     login: &runtime_listener::RuntimeLogin,
+    world_hub: &str,
     buffered: Vec<runtime_listener::RuntimeServerCommand>,
     runtime_resources: &RuntimeResourceCatalog,
     built_in_resources: &[RegisteredResource<'_>],
     session: &mut ConnectionState,
     late_resources: &mut Vec<LoadedRuntimeResource>,
+    output_files: &mut Vec<OutputFileTransfer>,
     next_runtime_appearance_id: &mut u32,
     map_state: &mut mapfeed::ClientMapState,
 ) -> Result<()> {
     let world_layout = &*login.layout;
     world_layout.validate()?;
-    let information_payload = encode_pinned_default_server_information_516_1687(
+    // The pinned default remainder with the world's hub (the FluffStation capture differs from ours only there).
+    let information_payload = encode_configured_server_information_516_1687(
         &world_layout.world_name,
         &world_layout.status,
         runtime_world_instance_word(&world_layout.world_name),
+        &ServerInformationRemainder5161687 {
+            format: 1,
+            world_hub,
+            reserved_zero: 0,
+            interface_name: "default",
+            marker: [4, 2],
+            reserved_zeros: [0; 6],
+            opaque_word: 1,
+            token: PINNED_DEFAULT_INTERFACE_TOKEN_516_1687,
+            token_bytes: PINNED_DEFAULT_INTERFACE_TOKEN_BYTES_516_1687,
+            suffix: [4, 2, 0, 0],
+        },
     )?;
     let information = ServerPacket::decode(0x0072, &information_payload)?;
     let prefix = [
@@ -3738,7 +3967,13 @@ async fn send_login_bootstrap(
             control: IconDimensionControl(0),
         }),
         ServerPacket::ViewBounds(runtime_view_layout(world_layout, 1)),
-        ServerPacket::InitializationControlA,
+        // DreamDaemon sends the world's client.script and its own interface here (`interface_probe.dm`, the FluffStation
+        // login): a world whose browser windows are skin controls needs that skin before any browse().
+        if world_layout.client_script.is_empty() {
+            ServerPacket::InitializationControlA
+        } else {
+            ServerPacket::ClientScript(&world_layout.client_script)
+        },
         ServerPacket::Interface(InterfaceDefinition {
             definition: &world_layout.interface_definition,
             encoding: if world_layout.interface_definition.is_empty() {
@@ -3746,6 +3981,7 @@ async fn send_login_bootstrap(
             } else {
                 InterfaceDefinitionEncoding::LegacyBytes(&world_layout.interface_definition)
             },
+            hub: world_hub,
         }),
         information,
         ServerPacket::ClientMobReference(ClientMobReference { reference: 0 }),
@@ -3754,22 +3990,10 @@ async fn send_login_bootstrap(
     for packet in &prefix {
         output.extend_from_slice(&encode_typed_server_frame(outbound, packet, key)?);
     }
-    for (index, resource) in built_in_resources.iter().enumerate() {
-        let packet = ServerPacket::ResourceName(ResourceName {
-            registration_index: u32::try_from(index)?,
-            filename: resource.name,
-        });
-        output.extend_from_slice(&encode_typed_server_frame(outbound, &packet, key)?);
-    }
-    for (index, filename) in runtime_resources.names() {
-        let packet = ServerPacket::ResourceName(ResourceName {
-            registration_index: u32::try_from(built_in_resources.len())?
-                .checked_add(index)
-                .context("runtime resource registration overflow")?,
-            filename,
-        });
-        output.extend_from_slice(&encode_typed_server_frame(outbound, &packet, key)?);
-    }
+    // No resource names here: DreamDaemon names a resource (`0x00fe`) only when a browser needs it by filename
+    // (`browse_rsc`, a browsed file), and the client finds icons and sounds by registration alone. Naming all 3844 of the
+    // game's at login sent the client fetching the first named file it lacked (the skin `.dmf`) before anything else
+    // (docs/net-threads.md "Browser windows").
     write_all_bounded(stream, &output).await?;
     for command in buffered {
         send_runtime_server_command(
@@ -3781,6 +4005,7 @@ async fn send_login_bootstrap(
             built_in_resources,
             session,
             late_resources,
+            output_files,
             next_runtime_appearance_id,
         )
         .await?;
@@ -3843,46 +4068,14 @@ async fn send_login_bootstrap(
         &ServerPacket::ViewBounds(runtime_view_layout(world_layout, 2)),
         key,
     )?);
-    // Each appearance is described before the first stream that names it: turfs before `0x0061`, areas before `0x0020`.
-    let by_id = world_layout
-        .appearances
-        .iter()
-        .map(|a| (a.id, a))
-        .collect::<BTreeMap<_, _>>();
-    let mut describe = |output: &mut Vec<u8>,
-                        outbound: &mut OutboundServerBuilder,
-                        ids: &mut dyn Iterator<Item = u32>|
-     -> Result<()> {
-        for id in ids {
-            if map_state.describe_once(id) {
-                let record = by_id
-                    .get(&id)
-                    .with_context(|| format!("layout names undescribed appearance {id}"))?;
-                appearance(output, outbound, record, None)?;
-            }
-        }
-        Ok(())
-    };
-    describe(&mut output, outbound, &mut world_layout.turf_appearances.iter().copied())?;
-    let tiles = encode_tile_appearances(&world_layout.turf_appearances)?;
-    output.extend_from_slice(&encode_typed_server_frame(
-        outbound,
-        &ServerPacket::decode(0x0061, &tiles)?,
-        key,
-    )?);
-    describe(&mut output, outbound, &mut world_layout.area_appearances.values().copied())?;
-    let areas = encode_area_instances(&world_layout.area_instances, &world_layout.area_appearances)?;
-    output.extend_from_slice(&encode_typed_server_frame(
-        outbound,
-        &ServerPacket::AreaComposition(areas),
-        key,
-    )?);
+    // The turfs and areas come with the map: the region around the eye (`0x0061`, `0x0020`, each after the appearances it
+    // names), none while the eye is in nullspace (`mapfeed` module doc).
+    map_state.set_world(login.layout.clone());
     // The map as the client first sees it: `0x0008`, `0x0007` and the mob's cell in `0x006a` (DreamDaemon's order). Dream
     // Seeker sends its initialization acknowledgements only after a `0x006a` (see `send_world_bootstrap`): without a map,
     // a typed initial index stands in.
     match &login.map {
         Some(frame) => {
-            map_state.set_turfs(frame.snapshot.turfs.clone());
             let update = map_state.update(frame, true);
             let had_cell = update.mob_cell.is_some();
             encode_map_output(&mut output, outbound, update, runtime_resources, built_in_resources.len(), key)?;
@@ -3916,22 +4109,35 @@ fn encode_map_output(
     resource_base: usize,
     key: u32,
 ) -> Result<()> {
-    for appearance in &update.describe {
-        let (core, icon_resource_index) =
-            encode_runtime_appearance_with_base(appearance, runtime_resources, resource_base)?;
-        output.extend_from_slice(&encode_typed_server_frame(
-            outbound,
-            &ServerPacket::Appearance(AppearanceDescription {
-                appearance_id: appearance.id,
-                name: &appearance.name,
-                description: &appearance.description,
-                icon_resource_index,
-                icon_state: &appearance.icon_state,
-                core_data: &core,
-            }),
-            key,
-        )?);
+    let describe = |output: &mut Vec<u8>, outbound: &mut OutboundServerBuilder, list: &[Arc<RuntimeAppearance>]| -> Result<()> {
+        for appearance in list {
+            let (core, icon_resource_index) =
+                encode_runtime_appearance_with_base(appearance, runtime_resources, resource_base)?;
+            output.extend_from_slice(&encode_typed_server_frame(
+                outbound,
+                &ServerPacket::Appearance(AppearanceDescription {
+                    appearance_id: appearance.id,
+                    name: &appearance.name,
+                    description: &appearance.description,
+                    icon_resource_index,
+                    icon_state: &appearance.icon_state,
+                    core_data: &core,
+                }),
+                key,
+            )?);
+        }
+        Ok(())
+    };
+    // The region first (DreamDaemon: `0x0026` turfs, `0x0061` or `0x0014`, `0x0026` areas, `0x0020`, then the atoms).
+    describe(output, outbound, &update.turf_region_describe)?;
+    if let Some((kind, payload)) = &update.turf_region {
+        output.extend_from_slice(&encode_outbound_frame(*kind, payload, key)?);
     }
+    describe(output, outbound, &update.area_region_describe)?;
+    if let Some(area) = update.area_region {
+        output.extend_from_slice(&encode_typed_server_frame(outbound, &ServerPacket::AreaComposition(area), key)?);
+    }
+    describe(output, outbound, &update.describe)?;
     for payload in &update.turf_changes {
         output.extend_from_slice(&encode_outbound_frame(0x00f1, payload, key)?);
     }
@@ -3971,32 +4177,8 @@ fn encode_uniform_tile_appearances(cells: usize, appearance_id: u32) -> Vec<u8> 
 }
 
 fn encode_tile_appearances(appearances: &[u32]) -> Result<Vec<u8>> {
-    let (&first_appearance, tail) = appearances
-        .split_first()
-        .context("world must contain at least one turf")?;
-    let mut operations = Vec::new();
-    let mut previous = first_appearance;
-    let mut repeated = 0usize;
-    for &appearance in tail {
-        if appearance == previous {
-            repeated += 1;
-            continue;
-        }
-        operations.extend(repeat_previous_operations(repeated));
-        repeated = 0;
-        operations.push(TileAppearanceOperation::Appearance(appearance));
-        previous = appearance;
-    }
-    operations.extend(repeat_previous_operations(repeated));
-    Ok(
-        rustydream_protocol::world::encode_tile_appearance_operations(
-            &DecodedTileAppearanceOperations {
-                first_appearance,
-                header_tail: [0; 6],
-                operations,
-            },
-        ),
-    )
+    anyhow::ensure!(!appearances.is_empty(), "world must contain at least one turf");
+    Ok(rustydream_protocol::world::encode_tile_region([0; 3], appearances))
 }
 
 #[cfg(test)]
@@ -4017,25 +4199,9 @@ fn encode_area_instances(
     instances: &[u32],
     appearances: &BTreeMap<u32, u32>,
 ) -> Result<AreaComposition> {
-    let (&first, tail) = instances
-        .split_first()
-        .context("world must contain at least one area cell")?;
-    let mut instance_operations = vec![TileAppearanceOperation::Appearance(first)];
-    let mut previous = first;
-    let mut repeated = 0usize;
-    for &instance in tail {
-        if instance == previous {
-            repeated += 1;
-            continue;
-        }
-        instance_operations.extend(repeat_previous_operations(repeated));
-        repeated = 0;
-        instance_operations.push(TileAppearanceOperation::Appearance(instance));
-        previous = instance;
-    }
-    instance_operations.extend(repeat_previous_operations(repeated));
+    anyhow::ensure!(!instances.is_empty(), "world must contain at least one area cell");
     Ok(AreaComposition {
-        instance_operations,
+        instance_operations: rustydream_protocol::world::tile_run_operations(instances),
         mappings: appearances
             .iter()
             .map(|(&instance_id, &appearance_id)| AreaInstanceAppearance {
@@ -4883,7 +5049,8 @@ mod tests {
     fn uniform_world_streams_cover_full_chomp_sized_grid_compactly() {
         let cells = 256 * 256 * 6;
         let turf_payload = encode_uniform_tile_appearances(cells, 7);
-        assert!(turf_payload.len() < 8_000);
+        // Nine bytes per 256 cells: DreamDaemon writes the value again after 255 repeats (`tile_run_operations`).
+        assert!(turf_payload.len() < 14_000);
         let turf =
             rustydream_protocol::world::decode_tile_appearance_operations(&turf_payload).unwrap();
         let expanded =

@@ -80,12 +80,12 @@ async fn main() -> Result<()> {
     tokio::pin!(duration);
     tokio::select! {
         result = &mut client_to_server => {
-            result??;
+            report_end(result);
             server_to_client.abort();
             let _ = server_to_client.await;
         }
         result = &mut server_to_client => {
-            result??;
+            report_end(result);
             client_to_server.abort();
             let _ = client_to_server.await;
         }
@@ -121,6 +121,15 @@ async fn main() -> Result<()> {
         args.output.display()
     );
     Ok(())
+}
+
+/// A stream that ends in an error (the client killed mid-write) still ends the recording: what was captured is written.
+fn report_end(result: std::result::Result<Result<()>, tokio::task::JoinError>) {
+    match result {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => eprintln!("stream ended with an error: {error:#}"),
+        Err(error) => eprintln!("stream task failed: {error}"),
+    }
 }
 
 async fn pump<R, W>(

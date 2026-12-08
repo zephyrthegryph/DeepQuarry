@@ -408,3 +408,57 @@ number to read.
 
 CPU gains in every pair: Atoms CPU -1.06, -0.77, -1.35 s; init CPU -1.81, -0.97, -1.09 s. Wall time is within the
 noise (pair 2 lost 3.6 s of wall with 0.97 s less CPU). All 11 tests pass on every boot.
+
+### `sortTim()`: two more comparators
+
+Of the 874 sorts a boot still ran as DM, 475 were `cmp_xform_asc` (331) and `cmp_type_text_asc` (144), nearly all from
+`xform_build()`: 0.57 s sampled of the 0.89 s the DM TimSort still took (the rest is under 0.05 s per comparator).
+`sortTim()` now sorts by both:
+- `cmp_type_text_asc`: `cmp_text_asc("[a]", "[b]")`, so each item's text (a path or text) compared by `sorttext()`;
+- `cmp_xform_asc`: by `priority`, then `order`, both finite numbers of a `/datum/xform` (else the DM runs).
+
+Counts in the digest boot: 46,848 sorts, 46,449 in Rust (was 45,974); 399 as DM, by reason: 102 `cmp_behaviour_id`,
+102 associative, 69 `cmp_job_datums`, 46 lists with associations, 46 `cmp_slot_decl_order`, 18
+`cmp_filter_data_priority`, and single sorts of a dozen other comparators. None of those shows in the profile.
+
+Verify: a cross-build digest (`digest_pair.sh` with `OFF_EX`/`OFF_IMG`: the off side boots the build with the old
+`sortTim()`, the on side the new one, the same 21 replacements on both (`OFF_REPLACE`, `REPLACE`), one round state):
+1,225,085 lines, equal except clock readings.
+
+Paired boots (`pair_boot.sh st1 data/ex2 data/ex3 3`: A the build with the old `sortTim()`, B the new one, both with the
+same 21 replacements):
+
+| Pair | Static entries (s) A to B | Atoms (s) A to B | Init complete (s) A to B | Init CPU (s) A to B |
+|---:|---:|---:|---:|---:|
+| 1 | 4.56 to 3.59 | 30.62 to 29.09 | 50.61 to 47.40 | 46.41 to 45.42 |
+| 2 | 3.35 to 3.07 | 25.45 to 24.77 | 39.04 to 39.67 | 42.53 to 42.72 |
+| 3 | 4.41 to 3.23 | 27.98 to 27.82 | 44.98 to 42.88 | 47.72 to 46.91 |
+| median | 4.41 to 3.23 | 27.98 to 27.82 | 44.98 to 42.88 | 46.41 to 45.42 |
+
+Static entries, where `xform_build()` sorts, gains in every pair (-0.97, -0.28, -1.18 s). Init CPU -0.99, +0.19,
+-0.81 s: a small gain, about the 0.3 to 0.5 s the profile gives it, at the edge of the noise. All 11 tests pass.
+
+### The four builders: no clean port (2026-12-08)
+
+Own time against callee time through init complete (sampled profile `prof1`, inclusive of every call):
+
+| Builder | Total (s) | Own (s) | Where the rest goes |
+|---|---:|---:|---|
+| `table_build` | 5.30 | 0.03 | `table_build_chain` 4.15 (compile, validate, merge), `declared_entries` of each type |
+| `build_own_table` | 5.21 | 0.62 | `table_of` 1.31, `table_own_entries` 0.70, `link_entries_for` 0.58, `table_hook_flags_cached` 0.58, `own_validate_table` 0.43, `table_start_entries` 0.41 |
+| `stat_type_build` | 2.88 | 1.58 | `stat_index_inputs` 0.74, `stat_defs_declared_under` 0.19, `stat_contrib_from` 0.11 |
+| `static_entries_build` | 6.54 | 0.91 | `static_compile` 2.38, the engines' `static_built` (transformation 1.28, type_trait 0.60, loot 0.26), `declared_static_blocks` 0.73 |
+
+- `table_build` and `build_own_table`: almost all of the time is in the DM trees they call, which create datums and lists
+  per type (a port must make every one, in order, for the digest serials). Porting the frame alone gains nothing.
+- `static_entries_build`: its own 0.91 s is mostly the `typesof()` list walk; the rest is per-engine `static_built()`
+  procs that each build datums of their own. No single clean piece.
+- `stat_type_build`: the one with real own time. The candidate was a fast path for a type with no stats and no
+  contributions (the DM allocates an info and nine lists, finds them empty and records FALSE). It was written and boot
+  counted, and it never applies: stats are declared on `/datum` and `/atom` (`STAT(/datum, ...)`, `STAT(/atom, ...)`), so
+  every one of the 3,807 types built at boot has declared stats (3,807 of 3,809 calls fell back for that reason; 2 because
+  the index was not built yet) and the DM builds a full info for each. A port would be the whole proc (stat defs,
+  formula reads, ranks, `stat_check_contribs`, `stat_untracked_propagate`), not a clean one. Not landed.
+
+What would move these: making the per-type work lazier in the DM (a type's info built when a stat is first read rather
+than for every type at boot), which is a DM design change outside this lane's rule.

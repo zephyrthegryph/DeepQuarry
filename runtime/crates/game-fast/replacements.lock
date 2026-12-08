@@ -43,6 +43,10 @@ replacement sort_tim /proc/sortTim
   sealed /proc/cmp_numeric_asc = -
   body /proc/cmp_text_asc a20606b8ff66f7f9
   sealed /proc/cmp_text_asc = -
+  body /proc/cmp_type_text_asc 96df448224943731
+  sealed /proc/cmp_type_text_asc = -
+  body /proc/cmp_xform_asc 5f75f566ae3ad898
+  sealed /proc/cmp_xform_asc = -
   body /datum/sort_instance/proc/timSort c759bab30dca36d7
   sealed /datum/sort_instance/proc/timSort = /datum/sort_instance/proc/timSort
   body /datum/sort_instance/proc/binarySort 6c901d60ca57ea53
