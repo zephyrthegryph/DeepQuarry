@@ -3502,6 +3502,33 @@ without `--ignore-order` against a cold compile: only appended-key orders, the c
 shows it too) and `order.var_name_strings`. Still full: an added procedure with argument-source helpers (the helper
 roster must be equal) and a set class with an initializer; an added verb takes the same path but no shape exercises it.
 
+### Where lane 20 stopped
+
+Landed: the encode as a stage with per-part timers (`ab71dd73c2c`), cheap instruction walks and the item 5 test
+(`385031fff31`), procedures added by delta (`09a8a206906`). Medians of 3 against master were not taken: four lanes'
+test worlds held the machine (a reparent request took 177 s wall, a daemon start passed its 20 s deadline, and the
+daemon evicted sessions at its memory reserve), so the numbers above are single sessions; the verify proofs hold
+regardless.
+
+Decline reasons on master now (full shape order, test dme): rmproc `procedure chains ... outside the set` (a removed
+procedure's chain), dmeadd with the skin fix and this lane's piece: delta; rmtype `keys changed (0 added, 8 removed,
+8 moved; first other: String)`; dmerm and revert `procedure declarations` (a removed declaration).
+
+- **Removals (rmtype, dmerm, revert, rmproc)** all come down to the link's swap-remove: the highest row of each table
+  moves into a removed key's hole (rmtype: strings, a type, variables, lists; rmproc: a procedure), and a moved key's
+  users outside the rewritten rows hold its old index. Decided design, not built: (1) no move of a slotted key: a
+  removed class leaves its slot empty and `ClassOrder` gains holes (a position per live slot, the write compacts), so
+  class ids in rows never change for a removal; (2) for every other table the moved key's users are found by a scan
+  only on a request that moves one: procedure rows whose linked image words changed (compared by pointer per slot) join
+  the dirty rows, and class records, variable records and class value lists are scanned for the old index (typed
+  fields: a string id in a record, a tag-6 value). The walk is now cheap enough for that (all code rows in 0.14 s).
+  Stable slots for strings, variables and lists instead (no hole-filling at all) were rejected on cost: after the first
+  removal of a session every row that holds a string id would be written translated on every encode (a site walk of
+  all code rows plus every variable and list row, and no byte reuse for those rows until a cold compile), where the
+  scan costs only the requests that remove something.
+- **The CPU gap on body edits** was not worked. Seen on the way: the `init` stage costs 10-12 CPU-s on every request
+  that leaves the patch path (newtype 12.1 of 33.8 CPU-s, rmtype 10.1 of 39.5), the largest stage of those requests.
+
 ## 21. Where lane 19 stopped (lane `tools/dmb-incremental-core-19`, 2026-12-07)
 
 ### Landed
