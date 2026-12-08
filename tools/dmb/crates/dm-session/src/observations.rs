@@ -12,6 +12,20 @@ pub use receipt_admission::ReceiptAdmission;
 /// `None`: unknown, the admission compares the host's answer itself.
 pub trait AnswerOracle<Q, A>: Sync {
     fn unchanged(&self, query: &Q, recorded: &A) -> Option<bool>;
+    /// Whether the leaf at `address` was proven (every read answered by this oracle, unchanged) under the oracle's current
+    /// answer generation: while the generation stands every answer is the one it was then, so the leaf still holds.
+    fn leaf_proven(&self, _address: usize) -> bool {
+        false
+    }
+    /// Note that the leaf at `address` was proven against this oracle alone; `keep` holds the leaf so its address is not
+    /// reused while the note lives.
+    fn note_leaf_proven(&self, _address: usize, _keep: Box<dyn std::any::Any + Send + Sync>) {}
+    /// Whether a leaf found proven is to be proven again as well (a verify run), with `proven_leaf_differs` told when that
+    /// proof fails.
+    fn verify_leaf_proofs(&self) -> bool {
+        false
+    }
+    fn proven_leaf_differs(&self, _address: usize) {}
 }
 pub use receipt_pool::ReceiptGroupPool;
 use std::{

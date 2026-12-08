@@ -41,6 +41,8 @@ pub struct QueryDb {
     answers: Answers,
     /// Read lists of the stored lowering units, rebuilt only for new stored values.
     unit_proofs: UnitProofs,
+    /// Read leaves proven against the answer table at its current generation (`ProvenLeaves`).
+    proven_leaves: ProvenLeaves,
     /// Sources of the previous revision by path: key, the prepared owner (held, so an unchanged
     /// capture is recognised by identity without rehashing) and its content hash.
     sources: Mutex<BTreeMap<PathBuf, (Key, Arc<PreparedSource>, u128)>>,
@@ -80,6 +82,7 @@ impl Default for QueryDb {
             db,
             answers: Answers::default(),
             unit_proofs: UnitProofs::default(),
+            proven_leaves: ProvenLeaves::default(),
             sources: Mutex::new(BTreeMap::new()),
             changes: Mutex::new(std::collections::VecDeque::new()),
         }
@@ -847,6 +850,59 @@ impl dm_session::AnswerOracle<dm_ir::ResolveQuery, dm_ir::ResolvedMeaning> for R
         recorded: &dm_ir::ResolvedMeaning,
     ) -> Option<bool> {
         Some(self.unchanged_hash(query, answer_hash(recorded)))
+    }
+    fn leaf_proven(&self, address: usize) -> bool {
+        self.db.answers_generation().is_some_and(|(_, generation)| self.db.proven_leaves.holds(address, generation))
+    }
+    fn note_leaf_proven(&self, address: usize, keep: Box<dyn std::any::Any + Send + Sync>) {
+        if let Some((_, generation)) = self.db.answers_generation() {
+            self.db.proven_leaves.note(address, generation, keep);
+        }
+    }
+    fn verify_leaf_proofs(&self) -> bool {
+        verify_answers()
+    }
+    fn proven_leaf_differs(&self, address: usize) {
+        let differed = self.db.proven_leaves.differed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if differed < 4 {
+            crate::daemon_eprintln!("native answer verify: a leaf proven at the current generation differs (leaf {address:#x})");
+        }
+    }
+}
+
+/// The read leaves an admission proved against the answer table alone, by leaf address, under the generation they were
+/// proven at (`QueryDb::answers_generation`). While the generation stands every answer a leaf read is the one it was, so
+/// the leaf holds without its reads being asked again (`dm_session::AnswerOracle::leaf_proven`): a structural edit whose
+/// rebind proves every answer equal re-admits every receipt by lookup. A shard whose generation is not the current one
+/// is emptied when next used. Each entry holds its leaf, so the address is not reused while the entry lives.
+struct ProvenLeaves {
+    shards: Vec<Mutex<(u64, std::collections::HashMap<usize, Box<dyn std::any::Any + Send + Sync>>)>>,
+    /// Leaves found proven whose proof failed in a verify run (`DMB_QUERY_VERIFY=1`).
+    differed: std::sync::atomic::AtomicUsize,
+}
+const PROVEN_SHARDS: usize = 64;
+impl Default for ProvenLeaves {
+    fn default() -> Self {
+        Self {
+            shards: (0..PROVEN_SHARDS).map(|_| Mutex::new((0, std::collections::HashMap::new()))).collect(),
+            differed: Default::default(),
+        }
+    }
+}
+impl ProvenLeaves {
+    fn shard(&self, address: usize, generation: u64) -> std::sync::MutexGuard<'_, (u64, std::collections::HashMap<usize, Box<dyn std::any::Any + Send + Sync>>)> {
+        let mut shard = self.shards[(address >> 4) % PROVEN_SHARDS].lock().unwrap_or_else(|error| error.into_inner());
+        if shard.0 != generation {
+            shard.1.clear();
+            shard.0 = generation;
+        }
+        shard
+    }
+    fn holds(&self, address: usize, generation: u64) -> bool {
+        self.shard(address, generation).1.contains_key(&address)
+    }
+    fn note(&self, address: usize, generation: u64, keep: Box<dyn std::any::Any + Send + Sync>) {
+        self.shard(address, generation).1.insert(address, keep);
     }
 }
 

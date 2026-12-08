@@ -181,7 +181,7 @@ struct FileReceipts<T> {
 }
 static BRACES: std::sync::LazyLock<FileReceipts<bool>> = std::sync::LazyLock::new(FileReceipts::new);
 static RAW_TEXT: std::sync::LazyLock<FileReceipts<Vec<usize>>> = std::sync::LazyLock::new(FileReceipts::new);
-fn source_checks_verify() -> bool {
+pub(crate) fn source_checks_verify() -> bool {
     static VERIFY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *VERIFY.get_or_init(|| std::env::var_os("DMB_SOURCE_CHECKS_VERIFY").is_some_and(|value| value == "1"))
 }
