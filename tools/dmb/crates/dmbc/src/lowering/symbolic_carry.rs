@@ -1,9 +1,9 @@
-//! Lowering by dirty set: the last published request's admitted units, carried while the answer generation holds
-//! (tools/dmb/doc/incremental_core.md section 18).
+//! Lowering by dirty set: the last published request's admitted units, carried except the units a change to an answer
+//! they read reached (tools/dmb/doc/incremental_core.md sections 18 and 23).
 //!
-//! A published request leaves, per unit, the record its roster claims. The next request whose answer generation is the
-//! same (`QueryDb::generation_key`: every answer asked then gives the same value now) needs no proof of those records'
-//! reads: its pending lease takes every published claim in one pass (`claim_all_held_by`, a bit per variant), the
+//! A published request leaves, per unit, the record its roster claims, and enters each record in the answer table's
+//! reader index (`QueryDb::note_unit_reads`). The next request takes the units a changed answer reached since then
+//! (`QueryDb::units_dirty_since`); every other unit needs no proof of its record's reads: its pending lease takes every published claim in one pass (`claim_all_held_by`, a bit per variant), the
 //! candidate roster (a snapshot of every stored variant, its proof and the sharded roster) is not built, and each body
 //! asks its carried record only the unit's own local witnesses (the local certificate: body text, ABI, inputs, metadata)
 //! before the same rebind the unchanged-local path does. A unit whose witness fails is dirty: it takes the ordinary keyed
@@ -13,7 +13,7 @@
 //!
 //! The completed units themselves are kept too (section 20, part 1): after publication the session holds the request's
 //! per-unit result vector with a certificate per position (unit identity, code identity, body occurrence) and one for the
-//! request (answer generation, the prepared ABI units, the callable ABI graph, the semantic tree and the policy, each held
+//! request (the answer index epoch, the prepared ABI units, the callable ABI graph, the semantic tree and the policy, each held
 //! by its allocation). The next request with the same request certificate takes the vector as a whole, finds the positions
 //! whose certificate differs by one pass of pointer and span comparisons, admits only those, and swaps their results in
 //! place: a clean unit is not admitted, rebound or prepared again. `DMB_LOWERING_VERIFY=1` admits every position as well
@@ -23,11 +23,11 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 const SHARDS: usize = 16;
 
-/// The units the last published request admitted, by position in its prepared body roster, and the answer generation
-/// it read before lowering. A body edit keeps every position; a request whose roster has another length carries nothing.
+/// The units the last published request admitted, by position in its prepared body roster, and where the answer reader
+/// index stood when it began lowering (a change after that mark reaches the units that read it). A body edit keeps every position; a request whose roster has another length carries nothing.
 #[derive(Clone, Default)]
 pub(super) struct LoweringCarry {
-    generation: u64,
+    mark: Option<crate::query_db::ReaderMark>,
     rows: Vec<Option<(UnitIdentity, Arc<Record>)>>,
 }
 impl LoweringCarry {
@@ -39,7 +39,8 @@ impl LoweringCarry {
 /// What a request's lowering read for all units at once: units kept from it are valid while every part is the same.
 #[derive(Clone)]
 pub(in crate::lowering) struct UnitsBasis {
-    generation: u64,
+    /// The answer index epoch (`RequestCarry::epoch`); the units a change reached are not carried rows.
+    epoch: u64,
     policy: u128,
     /// The declarations the units were completed under (a body edit rebuilds the tree's `Arc` but keeps this).
     declarations: u128,
@@ -48,13 +49,13 @@ pub(in crate::lowering) struct UnitsBasis {
 }
 impl UnitsBasis {
     pub(in crate::lowering) fn of(
-        generation: u64,
+        epoch: u64,
         policy: u128,
         roster: &LocalInputRoster<'_>,
         frontend: &ColdFrontend,
     ) -> Self {
         Self {
-            generation,
+            epoch,
             policy,
             declarations: frontend.snapshot.tree.declaration_identity(),
             abi: Arc::clone(roster.units_owner()),
@@ -62,13 +63,13 @@ impl UnitsBasis {
         }
     }
     /// Whether units completed under `other` are this request's where their certificate holds; the reason when not. The
-    /// answer generation and the facts policy decide. A declaration change that every answer asked gives again keeps the
-    /// generation (`QueryDb::carry_rebind`), so the declaration identity, the prepared ABI units and the graph are only
-    /// reported: a unit reads the declarations through answers, its body through its certificate (a kept unit is also
-    /// checked by position under `DMB_LOWERING_VERIFY=1`).
+    /// answer index epoch and the facts policy decide; a unit a changed answer reached is not a carried row
+    /// (`RequestCarry::carries_row`), so it is completed again. The declaration identity, the prepared ABI units and the
+    /// graph are only reported: a unit reads the declarations through answers, its body through its certificate (a kept
+    /// unit is also checked by position under `DMB_LOWERING_VERIFY=1`).
     fn differs(&self, other: &Self) -> Option<&'static str> {
-        if self.generation != other.generation {
-            return Some("answer generation");
+        if self.epoch != other.epoch {
+            return Some("answer index epoch");
         }
         if self.policy != other.policy {
             return Some("facts policy");
@@ -170,10 +171,13 @@ pub(super) struct HeldUnits {
 
 /// One request's use of the carry and what it admitted otherwise.
 pub(in crate::lowering) struct RequestCarry {
-    /// The carry this request reads: present only when its generation is the request's and the pending lease holds
-    /// exactly its claims.
+    /// The carry this request reads: present only when the answer index kept its entries since the carry's mark and the
+    /// pending lease holds exactly its claims.
     previous: Option<Arc<LoweringCarry>>,
-    generation: u64,
+    /// Where the answer reader index stood when this request began lowering.
+    mark: Option<crate::query_db::ReaderMark>,
+    /// Units of the carry a change to an answer their record read reached since the carry's mark (`unit_key`).
+    dirty: std::collections::HashSet<u128>,
     verify: bool,
     /// Units admitted other than by the carry (keyed, unchanged-local or freshly lowered), with the record claimed.
     admitted: Box<[Mutex<Vec<(UnitIdentity, Arc<Record>)>>]>,
@@ -200,6 +204,16 @@ fn verify_enabled() -> bool {
     static VERIFY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *VERIFY.get_or_init(|| std::env::var_os("DMB_LOWERING_VERIFY").is_some_and(|value| value == "1"))
 }
+/// A unit's key in the answer reader index.
+fn unit_key(identity: &UnitIdentity) -> u128 {
+    let mut hash = xxhash_rust::xxh3::Xxh3::new();
+    hash.update(b"dmbc-lowered-unit\0");
+    hash.update(&identity.owner.bits().to_le_bytes());
+    hash.update(&identity.name.bits().to_le_bytes());
+    hash.update(&identity.occurrence.to_le_bytes());
+    hash.update(&[u8::from(matches!(identity.namespace, Namespace::Verb))]);
+    hash.digest128()
+}
 fn shard_of(identity: &UnitIdentity) -> usize {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -215,9 +229,9 @@ impl RequestCarry {
     pub(in crate::lowering) fn verifies(&self) -> bool {
         self.verify
     }
-    /// The answer generation this request read before lowering.
-    pub(in crate::lowering) fn generation(&self) -> u64 {
-        self.generation
+    /// The answer index epoch this request read before lowering (0: no index).
+    pub(in crate::lowering) fn epoch(&self) -> u64 {
+        self.mark.map_or(0, |mark| mark.epoch())
     }
     /// A row the carry did not admit: what it admits instead is taken into the next carry at this position.
     pub(in crate::lowering) fn not_carried(&self, position: usize, identity: UnitIdentity) {
@@ -232,6 +246,7 @@ impl RequestCarry {
             .as_ref()
             .and_then(|previous| previous.rows.get(position))
             .is_some_and(|row| row.as_ref().is_some_and(|(held, _)| *held == identity))
+            && !self.dirty.contains(&unit_key(&identity))
     }
     /// Units kept from the last request count as carried.
     pub(in crate::lowering) fn count_kept(&self, kept: usize) {
@@ -256,7 +271,7 @@ impl SessionSymbolicMemo {
         let owner = self.publication.as_ref()?;
         let db = self.query_db.as_deref()?;
         let timer = dm_profile::detail_timer("lowering.carry.begin");
-        let generation = db.generation_key();
+        let mark = db.reader_mark();
         let verify = verify_enabled();
         let held = owner
             .carry
@@ -265,10 +280,14 @@ impl SessionSymbolicMemo {
             .clone();
         let mut reason = "no carry";
         let mut units = 0;
+        let mut dirty = std::collections::HashSet::new();
         let previous = held.filter(|carry| {
-            if generation == 0 || carry.generation != generation {
-                reason = "answer generation changed";
-                return false;
+            match carry.mark.and_then(|from| db.units_dirty_since(from)) {
+                Some(reached) => dirty = reached,
+                None => {
+                    reason = "the answer reader index was emptied";
+                    return false;
+                }
             }
             if carry.rows.len() != roster_len {
                 reason = "the body roster changed length";
@@ -292,7 +311,8 @@ impl SessionSymbolicMemo {
         drop(timer);
         if previous.is_some() {
             crate::daemon_eprintln!(
-                "native lowering carry: {units} units carried by answer generation{}",
+                "native lowering carry: {units} units, {} reached by a changed answer{}",
+                dirty.len(),
                 if verify { " (verify)" } else { "" }
             );
         } else {
@@ -300,7 +320,8 @@ impl SessionSymbolicMemo {
         }
         let request = Arc::new(RequestCarry {
             previous,
-            generation,
+            mark: Some(mark),
+            dirty,
             verify,
             admitted: (0..SHARDS).map(|_| Mutex::new(Vec::new())).collect(),
             replaced: Mutex::new(Vec::new()),
@@ -390,7 +411,7 @@ impl SessionSymbolicMemo {
         let previous = carry.previous.as_ref()?;
         let identity = row.source().identity;
         let (held, record) = previous.rows.get(position)?.as_ref()?;
-        if *held != identity {
+        if *held != identity || carry.dirty.contains(&unit_key(&identity)) {
             // The position names another unit now: its claim is released unless that unit comes back to it.
             carry
                 .replaced
@@ -552,10 +573,11 @@ impl SessionSymbolicMemo {
         if let Some(db) = self.query_db.as_deref() {
             let _timer = dm_profile::detail_timer("lowering.carry.note_reads");
             let (mut entered, mut restamped) = (0usize, 0usize);
-            for record in admitted.values() {
+            for (identity, record) in &admitted {
                 let (e, r) = db.note_reads(&record.reads);
                 entered += e;
                 restamped += r;
+                db.note_unit_reads(unit_key(identity), &record.reads);
             }
             crate::daemon_eprintln!(
                 "native lowering carry: {} admitted records noted in the answer table ({entered} reads entered, {restamped} restamped)",
@@ -563,7 +585,7 @@ impl SessionSymbolicMemo {
             );
         }
         let positions = std::mem::take(&mut *request.positions.lock().unwrap_or_else(|error| error.into_inner()));
-        let generation = request.generation;
+        let mark = request.mark;
         let roster_len = request.roster_len;
         // Update the session's carry in place by what changed: drop this request's and the session's reference first.
         let previous = Arc::try_unwrap(request).ok().and_then(|request| request.previous);
@@ -577,6 +599,6 @@ impl SessionSymbolicMemo {
                 *row = admitted.get(&identity).map(|record| (identity, Arc::clone(record)));
             }
         }
-        *held = Some(Arc::new(LoweringCarry { generation, rows }));
+        *held = Some(Arc::new(LoweringCarry { mark, rows }));
     }
 }
