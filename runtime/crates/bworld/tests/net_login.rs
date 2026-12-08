@@ -852,13 +852,25 @@ fn mouse_commands_reach_the_game() {
         mouse_payload(3, 1, 40, &[]),
     ];
     let mut seq = last_client_sequence(&cap);
-    let frames: Vec<Vec<u8>> = commands
+    let mut frames: Vec<Vec<u8>> = commands
         .iter()
         .map(|p| {
             seq = advance_interactive_sequence(seq);
             encode_encrypted_client_frame(seq, 0x0002, p, key).unwrap()
         })
         .collect();
+    // A link (`0x0081`) to obj A by its `ref()` text: BYOND's default `/client/Topic` calls `hsrc.Topic(href, href_list)`.
+    let obj_a = {
+        use rustydream_bvm::Host;
+        let t = runner.world.turf_at(2, 3, 1).unwrap();
+        match runner.world.contents(&rustydream_bvm::Value::Obj(t)).unwrap().first() {
+            Some(rustydream_bvm::Value::Obj(o)) => o.0,
+            other => panic!("obj A not at (2,3,1): {other:?}"),
+        }
+    };
+    let link = format!("?src=[0x{:x}];x=1\0", 0x200_0000 | obj_a);
+    seq = advance_interactive_sequence(seq);
+    frames.push(encode_encrypted_client_frame(seq, 0x0081, link.as_bytes(), key).unwrap());
     let cap2 = cap.clone();
     let client = std::thread::spawn(move || replay_then(port, &cap2, &frames));
     runner.serve(Instant::now() + Duration::from_secs(60), |_| client.is_finished());
@@ -873,6 +885,7 @@ fn mouse_commands_reach_the_game() {
         "CLIENT_CLICK|1=turf 2,3;2=text:l;3=text:c;4=text:p;",
         "CLICK|src=turf 2,3|usr=BigBadE|1=text:l;2=text:c;3=text:p;",
         "DBLCLICK|src=probe area|1=null;2=null;3=null;",
+        "TOPIC|src=obj A|usr=BigBadE|x=1",
     ];
     for w in want {
         assert!(log.iter().any(|l| l == w), "missing log line {w:?}");

@@ -1273,6 +1273,14 @@ impl Host for World {
         if name == b"New" && self.clients.by_obj(*c).is_some() {
             return Some(Ok(crate::client::default_client_new(vm, self, *c)));
         }
+        // The default `/client/Topic()` calls `hsrc.Topic(href, href_list)` (`client.rs` `topic`).
+        if name == b"Topic" && self.clients.by_obj(*c).is_some() {
+            let usr = crate::client::var(self, *c, b"mob");
+            return Some(crate::client::client_topic_default(vm, self, _args, usr).or_else(|e| {
+                self.gap(format!("note: default client/Topic failed ({e})"));
+                Ok(Value::Null)
+            }));
+        }
         // The default `/client` mouse procs forward to the atom's own (`/client/Click()`'s `..()` in the game, `entry.dm`).
         if matches!(name, b"Click" | b"DblClick" | b"MouseDown" | b"MouseUp" | b"MouseDrop" | b"MouseDrag" | b"MouseEntered" | b"MouseExited" | b"MouseMove" | b"MouseWheel")
             && self.clients.by_obj(*c).is_some()
@@ -1826,28 +1834,7 @@ impl Host for World {
                         })
                         .map_or(Value::Null, |i| Value::Obj(ObjId(i as u32))))
                 }
-                Some(Value::Str(s)) => {
-                    if let Some(o) = self.tags.get(&s[..]) {
-                        return Ok(Value::Obj(*o));
-                    }
-                    // `[0x2xxxxxx]` references from `ref()`.
-                    let t = String::from_utf8_lossy(s).into_owned();
-                    let hex = t.trim_start_matches('[').trim_end_matches(']').trim_start_matches("0x");
-                    match u32::from_str_radix(hex, 16) {
-                        Ok(n) if n >> 24 == 0x2 && self.objects.get((n & 0xff_ffff) as usize).is_some_and(|o| !o.freed) => {
-                            Ok(Value::Obj(ObjId(n & 0xff_ffff)))
-                        }
-                        Ok(n) if n >> 24 == 0x50 && self.lists.get(ListId(n & 0xff_ffff)).is_some() => Ok(Value::List(ListId(n & 0xff_ffff))),
-                        // A compiled (or loaded) resource's `ref()` (tag 0x0c) gives the resource back: get_icon_dmi_path() reads an
-                        // icon file's path as `"[locate(REF(icon))]"` (vending_product_forge_matches; host corpus `locate_ref_resource`).
-                        Ok(n) if n >> 24 == 0x0c => {
-                            let r = rustydream_image::ResId(n & 0xff_ffff);
-                            let known = r.index() < self.image.resources.len() || self.dyn_res_of(r).is_some();
-                            Ok(if known { Value::Res(r) } else { Value::Null })
-                        }
-                        _ => Ok(Value::Null),
-                    }
-                }
+                Some(Value::Str(s)) => Ok(self.locate_ref_text(&s.clone())),
                 Some(Value::Obj(o)) => Ok(Value::Obj(*o)),
                 _ => Ok(Value::Null),
             },
@@ -2022,8 +2009,31 @@ impl Host for World {
                 self.send_client(i, command);
                 Ok(Value::Null)
             }
+            // `receiver << browse_rsc(file, filename)`: the file goes into the client's cache under `filename` (default: the file's
+            // own name). The connection task registers it (an archive resource keeps its registration; another file is loaded
+            // and advertised late, `lib.rs` `BrowseResource`).
             "BrowseRsc" => {
-                self.gap("note: BrowseRsc not sent yet (late resource registration from the world: step 3 follow-up)");
+                let target = match a0 {
+                    Some(Value::Obj(o)) => self.client_conn_of(*o),
+                    _ => None,
+                };
+                let Some(i) = target else {
+                    self.gap("note: BrowseRsc dropped (no client plays the receiver)");
+                    return Ok(Value::Null);
+                };
+                let file = args.get(1).cloned().unwrap_or(Value::Null);
+                let Some(path) = self.path_of(&file).map(|p| String::from_utf8_lossy(&p).replace('\\', "/")) else {
+                    self.gap("note: BrowseRsc of a value that is not a file (dropped)");
+                    return Ok(Value::Null);
+                };
+                let filename = match args.get(2) {
+                    Some(Value::Str(t)) if !t.is_empty() => String::from_utf8_lossy(t).into_owned(),
+                    _ => path.rsplit('/').next().unwrap_or(&path).to_string(),
+                };
+                if self.net.as_ref().is_some_and(|n| n.trace) {
+                    eprintln!("[net] BrowseRsc {path} as {filename} to client {i}");
+                }
+                self.send_client(i, RuntimeServerCommand::BrowseResource { logical_path: path, filename });
                 Ok(Value::Null)
             }
             "Time2Text" | "Time2TextTZ" => {
@@ -2796,4 +2806,30 @@ fn client_text(text: &[u8]) -> rustydream_server::runtime_listener::RuntimeServe
     let mut t = text.to_vec();
     t.push(b'\n');
     rustydream_server::runtime_listener::RuntimeServerCommand::Text { text: t }
+}
+
+impl World {
+    /// `locate(text)`: a tag, or the reference text `ref()` makes (`[0x2xxxxxx]` an object, `[0x50xxxxxx]` a list, `[0x0cxxxxxx]`
+    /// a resource); null otherwise. Also `/client/Topic`'s `hsrc` (the `src=` of a link).
+    pub(crate) fn locate_ref_text(&mut self, s: &[u8]) -> Value {
+        if let Some(o) = self.tags.get(s) {
+            return Value::Obj(*o);
+        }
+        let t = String::from_utf8_lossy(s).into_owned();
+        let hex = t.trim_start_matches('[').trim_end_matches(']').trim_start_matches("0x");
+        match u32::from_str_radix(hex, 16) {
+            Ok(n) if n >> 24 == 0x2 && self.objects.get((n & 0xff_ffff) as usize).is_some_and(|o| !o.freed) => {
+                Value::Obj(ObjId(n & 0xff_ffff))
+            }
+            Ok(n) if n >> 24 == 0x50 && self.lists.get(ListId(n & 0xff_ffff)).is_some() => Value::List(ListId(n & 0xff_ffff)),
+            // A compiled (or loaded) resource's `ref()` (tag 0x0c) gives the resource back: get_icon_dmi_path() reads an icon
+            // file's path as `"[locate(REF(icon))]"` (vending_product_forge_matches; host corpus `locate_ref_resource`).
+            Ok(n) if n >> 24 == 0x0c => {
+                let r = rustydream_image::ResId(n & 0xff_ffff);
+                let known = r.index() < self.image.resources.len() || self.dyn_res_of(r).is_some();
+                if known { Value::Res(r) } else { Value::Null }
+            }
+            _ => Value::Null,
+        }
+    }
 }

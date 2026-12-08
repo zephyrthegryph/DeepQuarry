@@ -657,6 +657,16 @@ pub struct ServerPhaseTwo5161687 {
 pub fn decode_server_phase_two_516_1687(
     payload: &[u8],
 ) -> Result<ServerPhaseTwo5161687, DecodeError> {
+    // The 45-byte form: mouse word bit 0x8000 says a u32 follows the flags (`/client/MouseMove`, `MouseWheel`).
+    let payload: std::borrow::Cow<[u8]> = if payload.len() == 45
+        && u16::from_le_bytes([payload[14], payload[15]]) & ServerPhaseTwo5161687::MOUSE_EXTENSION != 0
+    {
+        let mut base = payload[..16].to_vec();
+        base.extend_from_slice(&payload[20..]);
+        std::borrow::Cow::Owned(base)
+    } else {
+        std::borrow::Cow::Borrowed(payload)
+    };
     if payload.len() != 41 || payload[0] > 1 || payload[1] > 1 || payload[3] > 1 || payload[31] != 0
     {
         return Err(DecodeError::InvalidInitializationPacket);
@@ -669,8 +679,27 @@ pub fn decode_server_phase_two_516_1687(
         icon_resource_present: payload[3] != 0,
         feature_flags: u16::from_le_bytes(payload[12..14].try_into().expect("length checked")),
         command_category: payload[23..32].try_into().expect("length checked"),
-        raw_payload: payload.try_into().expect("length checked"),
+        raw_payload: payload[..].try_into().expect("length checked"),
     })
+}
+
+/// The extension word of a 45-byte phase two (`None` in the 41-byte form).
+pub fn decode_server_phase_two_extension_516_1687(payload: &[u8]) -> Option<u32> {
+    (payload.len() == 45 && u16::from_le_bytes([payload[14], payload[15]]) & ServerPhaseTwo5161687::MOUSE_EXTENSION != 0)
+        .then(|| u32::from_le_bytes(payload[16..20].try_into().expect("length checked")))
+}
+
+/// Encode phase two with its mouse extension word: the 41-byte body, and when `extension` is set the 45-byte form (mouse word
+/// bit 0x8000, the u32 after the flags).
+pub fn encode_server_phase_two_with_extension_516_1687(value: ServerPhaseTwo5161687, extension: Option<u32>) -> Vec<u8> {
+    let mut base = encode_server_phase_two_516_1687(value);
+    let Some(ext) = extension else { return base.to_vec() };
+    let word = u16::from_le_bytes([base[14], base[15]]) | ServerPhaseTwo5161687::MOUSE_EXTENSION;
+    base[14..16].copy_from_slice(&word.to_le_bytes());
+    let mut out = base[..16].to_vec();
+    out.extend_from_slice(&ext.to_le_bytes());
+    out.extend_from_slice(&base[16..]);
+    out
 }
 
 /// Re-encode phase two while preserving fields whose semantics are not yet
@@ -687,6 +716,30 @@ pub fn encode_server_phase_two_516_1687(value: ServerPhaseTwo5161687) -> [u8; 41
 }
 
 impl ServerPhaseTwo5161687 {
+    /// Bytes 14..16, the mouse procs the world defines (DreamDaemon 516.1687, one probe world per proc,
+    /// `runtime/docs/net-threads.md` "Mouse"): the client sends only the mouse events these name.
+    pub const MOUSE_UP: u16 = 0x0020;
+    pub const MOUSE_DOWN: u16 = 0x0040;
+    pub const MOUSE_DROP: u16 = 0x0080;
+    pub const MOUSE_DRAG: u16 = 0x0100;
+    /// `/client/MouseEntered` or `MouseExited` (an `/atom` override alone sets nothing).
+    pub const MOUSE_HOVER: u16 = 0x0200;
+    /// A u32 follows the flags: 1 `/client/MouseMove`, 2 `/client/MouseWheel`.
+    pub const MOUSE_EXTENSION: u16 = 0x8000;
+    pub const EXTENSION_MOUSE_MOVE: u32 = 1;
+    pub const EXTENSION_MOUSE_WHEEL: u32 = 2;
+    /// Feature bit of a `DblClick()` override (with byte 1 set).
+    pub const FEATURE_CUSTOM_DBLCLICK_PROC: u16 = 0x0008;
+
+    /// The mouse word (bytes 14..16).
+    pub fn mouse_procs(self) -> u16 {
+        u16::from_le_bytes([self.raw_payload[14], self.raw_payload[15]])
+    }
+
+    pub fn set_mouse_procs(&mut self, word: u16) {
+        self.raw_payload[14..16].copy_from_slice(&word.to_le_bytes());
+    }
+
     /// Correlates with an overridden built-in movement/input proc.
     pub const FEATURE_CUSTOM_INPUT_PROC: u16 = 0x0200;
     /// Correlates specifically with an overridden `client.Click()` proc.

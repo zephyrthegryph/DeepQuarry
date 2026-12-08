@@ -126,3 +126,64 @@ Fixed on the way: the connection task's active loop `select!`ed a socket read ag
 dropped the half-read frame and the stream fell out of step (a flooding client was closed the moment a map frame came). Reads
 now go through `ClientFrameReader` (`read_buf`, cancellation-safe). A connection the server closes on an error is printed
 (`[net] connection failed: ...`).
+
+## 5. Mouse and links
+
+Code: `server/src/mapfeed.rs` `ClientMapState::resolve_cid` (on the connection task), `server/src/lib.rs` `mouse_value`,
+`runtime_listener.rs` `RuntimeServerEvent::Mouse`, `bworld/src/client.rs` `mouse`, `client_mouse_default`, `topic`,
+`client_topic_default`; the defaults also answer a DM override's `..()` (`host.rs` `call_parent_vm`).
+
+A mouse command (`0x0002` mouse form) names its target with a client reference (a "Cid": kind byte, u32 payload); values of
+tag 0 are references in the same form (all zero is null). Probed on DreamDaemon 516.1687 with a synthetic client
+(`fixtures/byond-516/mouse_target_probe.dm`, one connection per reference, the clicked atom logs its `ref()`), and read in the
+client's `MouseParams::TurfCid` (`byondcore.dll` 0x1007cda0, llvm-objdump):
+
+| kind | payload | names |
+| --- | --- | --- |
+| 0 | any | nothing (no proc runs) |
+| 1 | `0x0008` table slot | an obj (DreamDaemon's slot is the obj's id: `[0x2000000+slot]`) |
+| 2 | `0x0007` table slot | a mob (`[0x3000000+slot]`) |
+| 3 | `x \| y << 16`, 0-based | the turf on the client's z |
+| 4 | area instance | the area |
+| 15 | `(z * maxy + y) * maxx + x` | the client's form for a turf on another z; DreamDaemon resolved none |
+
+Kinds 5-10 resolved nothing. The connection task maps a slot back to the world key with what it sent the client, so a
+reference to something the client never had is null.
+
+Procs: operation 3 Click, 4 DblClick, 5 MouseUp, 6 MouseDown (`mouse_receiver_probe.dm`: the first three values are
+`location, control, params`), 7 MouseDrop, 8 MouseDrag, 9 MouseEntered, 0x1c MouseMove, 0x1e MouseWheel. The game's
+`/client` proc runs when it overrides it (CHOMP: `entry.dm`), else BYOND's default, which calls the atom's proc with the
+client's arguments after the object; both run with `usr` the client's mob (`Vm::call_sync_as`).
+
+Links (`0x0081`): `/client/Topic(href, href_list, hsrc)` with `hsrc = locate(href_list["src"])` (a tag or a `ref()` text,
+`World::locate_ref_text`); BYOND's default calls `hsrc.Topic(href, href_list)`. Not done: a compile-time `tag` default is not
+in bworld's tag registry (only a runtime `tag =` write registers), so `src=<tag>` finds such an object only after DM sets the
+tag; the registry belongs to object creation (the interpreter lanes), so the test links by `ref()` text.
+
+Phase two tells the client which mouse events to send. DreamDaemon, one probe world per overridden proc (0x003b; base word
+0x8340 at offset 12):
+
+| proc | where | 0x003b |
+| --- | --- | --- |
+| Click | `/client` or an atom | byte 0 = 1, flag 0x0004 |
+| DblClick | `/client` or an atom | byte 1 = 1, flag 0x0008 |
+| MouseUp / MouseDown / MouseDrop / MouseDrag | `/client` or an atom | bytes 14..16: 0x0020 / 0x0040 / 0x0080 / 0x0100 |
+| MouseEntered or MouseExited | `/client` only | 0x0200 |
+| MouseMove / MouseWheel | `/client` only | 0x8000 and a u32 after the flags (1 / 2): the 45-byte form |
+
+An `/atom` MouseEntered, MouseExited, MouseMove or MouseWheel alone changes nothing. `World::phase_two_fields` computes the
+same from the program (`WorldPhaseTwo::mouse_procs`, `mouse_extension`). The game defines `/atom/MouseEntered` and
+`/atom/MouseWheel` but no `/client` hover proc, so its clients send no hover or wheel events (as with DreamDaemon).
+
+Proof: `net_login.rs` `mouse_commands_reach_the_game` (`fixtures/byond-516/mouse_route_probe.dm`): clicks on the client's
+mob, a turf, the area and two objs through kinds 1-4, a tag-0 value, `/client/Click`'s `..()` reaching the atom as the mob,
+kind 0 and an unknown slot running nothing, and a link reaching `obj.Topic` through the default `hsrc` dispatch;
+`protocol/tests/phase_two_mouse.rs` decodes and re-encodes DreamDaemon's 41- and 45-byte forms byte for byte.
+
+Not proven yet: the argument layout of MouseDrop/MouseDrag (operations 7, 8) and MouseWheel (0x1e) values; the routing
+uses the stock producer's slots (`MouseSourceAndTargetSlots`) and is marked in `client.rs`. A DreamDaemon probe (the same
+world with every mouse proc logged) ran no proc for commands whose values carried a tag-0 reference (`00 kind u32`) or a tag-3
+reference, for operations 7, 8, 9, 0x1c, 0x1d, nor for a wheel command with text and number values, while plain Clicks in the
+same run did: the value form a real Dream Seeker sends for an atom is not the header's form, and settling it needs a capture
+of a real client's drag (not taken: this lane does not drive the mouse). Our server accepts tag-0 references in values (they
+are the only reference form the protocol crate names); a real client's other form would arrive as text and be passed on.

@@ -1643,7 +1643,7 @@ pub(crate) async fn handle_connection(
                 bytes.len() == 41,
                 "RUSTYDREAM_PHASE_TWO_HEX must encode 41 bytes"
             );
-            bytes.try_into().expect("length checked")
+            bytes
         } else if let Some(world) = options.world_phase_two {
             world_phase_two_payload(
                 phase_two_resource_count,
@@ -1651,7 +1651,7 @@ pub(crate) async fn handle_connection(
                 runtime_resources.first_dmi_registration().is_some(),
             )
         } else {
-            phase_two_payload_for_resource_count(phase_two_resource_count)?
+            phase_two_payload_for_resource_count(phase_two_resource_count)?.to_vec()
         };
         let world_hub = std::env::var("RUSTYDREAM_WORLD_HUB").unwrap_or_default();
         let phase_three_payload = encode_server_phase_three_516_1687(
@@ -2360,7 +2360,7 @@ fn world_phase_two_payload(
     resource_count: usize,
     world: runtime_listener::WorldPhaseTwo,
     icon_resource_present: bool,
-) -> [u8; 41] {
+) -> Vec<u8> {
     let mut phase = rustydream_protocol::initialization::decode_server_phase_two_516_1687(&hex_literal::hex!(
         "00000100000100000000000040a100000402ea01000000436f6d6d616e647300ff9706000004020000"
     ))
@@ -2381,8 +2381,15 @@ fn world_phase_two_payload(
     if world.authentication_disabled {
         flags |= ServerPhaseTwo5161687::FEATURE_AUTHENTICATION_DISABLED;
     }
+    // Byte 1 and feature bit 0x0008: a `DblClick()` override (one probe world per mouse proc, `docs/net-threads.md` "Mouse").
+    phase.raw_payload[1] = u8::from(world.custom_dblclick);
+    if world.custom_dblclick {
+        flags |= ServerPhaseTwo5161687::FEATURE_CUSTOM_DBLCLICK_PROC;
+    }
     phase.feature_flags = flags;
-    rustydream_protocol::initialization::encode_server_phase_two_516_1687(phase)
+    phase.set_mouse_procs(world.mouse_procs & !ServerPhaseTwo5161687::MOUSE_EXTENSION);
+    let extension = (world.mouse_extension != 0).then_some(world.mouse_extension);
+    rustydream_protocol::initialization::encode_server_phase_two_with_extension_516_1687(phase, extension)
 }
 
 // The encrypted server frame stores `payload length + 1` in a u16. Each cache

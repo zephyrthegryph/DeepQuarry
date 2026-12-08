@@ -465,6 +465,37 @@ impl World {
             Some(rustydream_image::Const::Number(n)) => f32::from_bits(*n) == 0.0,
             _ => std::env::var("BWORLD_CLIENT_AUTHENTICATE").is_ok_and(|v| v.trim() == "0"),
         };
-        WorldPhaseTwo { custom_click, custom_input, authentication_disabled }
+        // The mouse procs the program overrides, as DreamDaemon reports them in phase two (one probe world per proc,
+        // `docs/net-threads.md` "Mouse"): Click, DblClick, MouseUp/Down/Drop/Drag on `/client` or any atom; hover,
+        // MouseMove and MouseWheel only on `/client` (an `/atom` override alone sets nothing).
+        use rustydream_protocol::initialization::ServerPhaseTwo5161687 as P;
+        let atom = self.roots.atom;
+        let mut on_atom: std::collections::BTreeSet<Vec<u8>> = std::collections::BTreeSet::new();
+        for def in self.image.procs.iter() {
+            let (rustydream_image::ProcOwner::Type(t), Some(name)) = (def.owner, def.name) else { continue };
+            if atom.is_some_and(|a| self.types.is_a(t, a)) {
+                on_atom.insert(self.image.strings[name.0 as usize].to_vec());
+            }
+        }
+        let any = |w: &mut World, name: &[u8]| has(w, name) || on_atom.contains(name);
+        let custom_click = custom_click || any(self, b"Click");
+        let custom_dblclick = any(self, b"DblClick");
+        let mut mouse_procs = 0;
+        for (name, bit) in [(&b"MouseUp"[..], P::MOUSE_UP), (b"MouseDown", P::MOUSE_DOWN), (b"MouseDrop", P::MOUSE_DROP), (b"MouseDrag", P::MOUSE_DRAG)] {
+            if any(self, name) {
+                mouse_procs |= bit;
+            }
+        }
+        if has(self, b"MouseEntered") || has(self, b"MouseExited") {
+            mouse_procs |= P::MOUSE_HOVER;
+        }
+        let mut mouse_extension = 0;
+        if has(self, b"MouseMove") {
+            mouse_extension |= P::EXTENSION_MOUSE_MOVE;
+        }
+        if has(self, b"MouseWheel") {
+            mouse_extension |= P::EXTENSION_MOUSE_WHEEL;
+        }
+        WorldPhaseTwo { custom_click, custom_input, authentication_disabled, custom_dblclick, mouse_procs, mouse_extension }
     }
 }

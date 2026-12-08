@@ -600,21 +600,45 @@ pub fn movement(runner: &mut Runner, connection: ConnectionId, direction: u16) {
     }
 }
 
-/// A browser link (`0x0081`, `byond://?...`): `/client/Topic(href, href_list, hsrc)` when the game defines it; BYOND's
-/// default would call `hsrc.Topic` for a `src=` reference, which needs ref-to-object resolution (not yet).
+/// A browser link (`0x0081`, `byond://?...`): `/client/Topic(href, href_list, hsrc)`, `hsrc` the object the link's `src=`
+/// names (`locate()` of it); BYOND's default (no DM `/client/Topic`, or its `..()`) calls `hsrc.Topic(href, href_list)`.
 pub fn topic(runner: &mut Runner, connection: ConnectionId, topic: &[u8]) {
     let Some((c, mob)) = input_target(runner, connection) else { return };
     let href = topic.strip_prefix(b"?").unwrap_or(topic);
     if trace(runner) {
         eprintln!("[net] c{} Topic {:?}", connection.0, String::from_utf8_lossy(href));
     }
-    let ty = runner.world.obj(c).ty;
-    let Some(p) = ty.and_then(|t| dm_proc(runner, t, b"Topic")) else {
-        runner.world.gap("note: Topic to a client without a DM /client/Topic (the default hsrc dispatch is not done)");
-        return;
-    };
     let list = runner.vm.params2list(&mut runner.world, href);
-    runner.call_now_as(p, Value::Obj(c), mob, vec![Value::bytes(href), list, Value::Null]);
+    let hsrc = match &list {
+        Value::List(l) => {
+            let src = runner.world.lists.get(*l).map(|x| x.assoc_get(&Value::text("src")));
+            match src {
+                Some(Value::Str(t)) => runner.world.locate_ref_text(&t.clone()),
+                _ => Value::Null,
+            }
+        }
+        _ => Value::Null,
+    };
+    let args = vec![Value::bytes(href), list, hsrc];
+    let ty = runner.world.obj(c).ty;
+    if let Some(p) = ty.and_then(|t| dm_proc(runner, t, b"Topic")) {
+        runner.call_now_as(p, Value::Obj(c), mob, args);
+        return;
+    }
+    runner.world.time = runner.now;
+    if let Err(e) = client_topic_default(&mut runner.vm, &mut runner.world, &args, mob) {
+        runner.world.gap(format!("note: default client/Topic failed ({e})"));
+    }
+}
+
+/// BYOND's default `/client/Topic(href, href_list, hsrc)`: `hsrc.Topic(href, href_list)` when `hsrc` is a datum, as `usr`.
+pub(crate) fn client_topic_default(vm: &mut rustydream_bvm::Vm, world: &mut World, args: &[Value], usr: Value) -> Result<Value, String> {
+    let Some(Value::Obj(h)) = args.get(2).cloned() else { return Ok(Value::Null) };
+    let Some(p) = world.obj(h).ty.and_then(|t| vm.find_str(b"Topic").and_then(|n| vm.find_proc(t, n))) else {
+        return Ok(Value::Null);
+    };
+    let pass = vec![args.first().cloned().unwrap_or(Value::Null), args.get(1).cloned().unwrap_or(Value::Null)];
+    vm.call_sync_as(world, p, Value::Obj(h), usr, pass).map_err(|e| e.message)
 }
 
 /// The connection closed: `/client/Del()` (the game's, else the default, which runs the mob's `Logout()`), then the client

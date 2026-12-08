@@ -1,5 +1,5 @@
 // Network lane 2 (runtime/docs/net-threads.md "Mouse"): the world a bworld test clicks into. Every atom and the client
-// log the mouse procs they receive (src and arguments) to world.log, where the test reads them.
+// log the mouse procs and links (Topic) they receive (src and arguments) to world.log, where the test reads them.
 world
 	name = "RustyDream Mouse Route Probe"
 	maxx = 5
@@ -46,6 +46,8 @@ atom
 		world.log << "MOUSEDOWN|src=[src]|[describe_args(args)]"
 	MouseUp(location, control, params)
 		world.log << "MOUSEUP|src=[src]|[describe_args(args)]"
+	Topic(href, href_list)
+		world.log << "TOPIC|src=[src]|usr=[usr]|x=[href_list["x"]]"
 
 turf/mr
 	New()

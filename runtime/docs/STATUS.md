@@ -1388,3 +1388,12 @@ Proof: `net_login` `login_replay_matches_dreamdaemon` (all 28 login packets), `s
 images, sounds, prompts, mouse routing.
 
 Flags: `BWORLD_MAP_TRACE=1` (each publish: rows, chunks, frames).
+
+## 2026-12-08 Network lane 2, step 3: mouse and links reach the game (feat/runtime-net-2)
+
+Mouse commands are routed: the connection task resolves the client's references (kind 1 obj slot, 2 mob slot, 3 turf
+`x | y << 16`, 4 area; probed on DreamDaemon) and the world runs the game's `/client` mouse procs or BYOND's default (the
+atom's proc, as the client's mob). Links run `/client/Topic` with `hsrc` resolved, and BYOND's default `hsrc.Topic`. Phase
+two now tells the client which mouse procs the world defines (the mouse word and the 45-byte form, mapped one DreamDaemon
+probe world per proc). `net-threads.md` section 5. Proof: `net_login` `mouse_commands_reach_the_game`,
+`protocol` `phase_two_mouse`.

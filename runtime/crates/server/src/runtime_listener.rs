@@ -152,6 +152,12 @@ pub struct WorldPhaseTwo {
     pub custom_input: bool,
     /// `client.authenticate` is 0.
     pub authentication_disabled: bool,
+    /// A `DblClick()` override (on `/client` or an atom).
+    pub custom_dblclick: bool,
+    /// The phase-two mouse word: `ServerPhaseTwo5161687::MOUSE_*` bits of the mouse procs the world overrides.
+    pub mouse_procs: u16,
+    /// The 45-byte form's extension word (`EXTENSION_MOUSE_MOVE`, `EXTENSION_MOUSE_WHEEL`), 0 for none.
+    pub mouse_extension: u32,
 }
 
 /// The world's answer to a stateless `0x83` query: what `world/Topic` returned. A null (or any value that is neither text nor
