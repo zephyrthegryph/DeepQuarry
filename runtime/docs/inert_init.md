@@ -128,6 +128,8 @@ What this says:
 
      In every case the object named is the same one by creation index (the APC's `cell` var is equal on both sides).
      Only its heap slot number differs.
+     Since 2026-12-08 the compare checks this itself: each dumped point writes `NNN_refs.txt`, and a ref text is named by
+     the object it resolves to (`docs/replacements.md`, "Effectful").
    - **Cause of the ref numbering.** The interpreter reclaims garbage only at nest 0 (`bvm/src/lifetime.rs`, `reclaim`).
      DM code that a replacement calls runs nested, so the garbage made during an inert init is freed when the
      replacement returns, not at the DM's own instruction boundaries. Freed slots then come back in a different order,
@@ -289,3 +291,44 @@ Medians after the merge:
 
 Four of the five pairs gain. The gain is small, under 1 s, and it was first parked under the low-gain rule. Landed once
 that rule was withdrawn.
+
+### Getters (`crates/game-fast/src/getters.rs`)
+
+Eight small DM procs that the init path asks per atom and that only read one variable. Each call into DM costs a frame;
+these answer from the variable. All are Pure (checked by `BWORLD_REPLACE_VERIFY=1`: 0 failures). Each runs its DM for
+the case where it would do more than read (a system not yet initialized, a value still null), counted by reason.
+
+| Replacement | DM proc | Calls in a boot | As DM |
+|---|---|---:|---|
+| `lighting_is_initialized` | `/datum/system/lighting/proc/is_initialized` | 327,765 | 0 |
+| `atoms_booting` | `/proc/atoms_booting` | 327,688 | 0 |
+| `materialization_host` | `/proc/materialization_host` | 329,777 | 1, no host yet |
+| `skybox_ready` | `/datum/system/skybox/ready` | 315,336 | 1, not initialized yet |
+| `starlight_value` | `/datum/system/skybox/proc/starlight_value` | 315,336 | 1, not read from the config yet |
+| `dust_appearance_index` | `/datum/system/skybox/proc/dust_appearance_index` | 310,263 | 0 |
+| `system_ready` | `/datum/system/proc/ready` | 12,275 | 4, not initialized yet |
+| `mapedge_appearance` | `/datum/system/skybox/proc/mapedge_appearance` | 5,074 | 0 |
+
+Counts from the digest boot (`native <entry>` lines).
+
+Verify. Digest of every replacement but the getters against every replacement, both from one round state
+(`data/digest/g`): 1,227,989 lines.
+- Equal except clock readings, the checkout revision (origin/master moved between the two boots: another lane landed) and
+  312 ref-numbering values.
+- **All 312 resolve to the same object on both sides** (`NNN_refs.txt`, `docs/replacements.md` "Effectful"): the screen
+  objects' `assigned_map`/`screen_loc` (96 plane masters and 100 more screens), 20 APC `pushed_cell_ref`, 4
+  `map_name`, 4 list lines. The getters remove a DM frame per call, which moves the moment a reclaim pass runs at nest 0,
+  so freed ids come back in another order. No `stale` ref, no other difference.
+- `init_inert_parity` passes on both sides.
+
+Paired boots (`pair_boot.sh getters1 data/ex data/ex 3`; A runs every replacement but the getters, B all). The machine was
+loaded by three other lanes (pair 3 most), so wall seconds swing; the interpreter thread's CPU is the steadier number.
+
+| Pair | Atoms (s) A to B | Init complete (s) A to B | Atoms CPU (s) A to B | Init CPU (s) A to B |
+|---:|---:|---:|---:|---:|
+| 1 | 33.91 to 29.71 | 56.30 to 53.98 | 28.92 to 27.20 | 54.61 to 51.92 |
+| 2 | 33.35 to 28.25 | 54.31 to 50.18 | 28.63 to 25.63 | 53.16 to 50.19 |
+| 3 | 57.90 to 47.66 | 86.54 to 76.38 | 32.08 to 29.83 | 59.53 to 56.33 |
+| median | 33.91 to 29.71 | 56.30 to 53.98 | 28.92 to 27.20 | 54.61 to 51.92 |
+
+B gains in every pair: init CPU -2.69, -2.97, -3.20 s. All 11 tests pass on every boot.
