@@ -75,7 +75,7 @@
 
 /// The declared reagent rule with this id, or null.
 /datum/unit_test/proc/chem_declared_rule(rule_id)
-	for(var/datum/xform/X as anything in GLOB.xform_rules)
+	for(var/datum/xform/X as anything in xform_all_rules())
 		if(X.medium == MEDIUM_REAGENTS && !X.route_id && X.id == rule_id)
 			return X
 	return null
@@ -122,7 +122,7 @@
 			if(R.matched && (product_id in R.products))
 				routed++
 		TEST_ASSERT(routed > 0, "[product_id] has a generated route")
-		for(var/datum/xform/X as anything in GLOB.xform_rules)
+		for(var/datum/xform/X as anything in xform_all_rules())
 			TEST_ASSERT(!(X.medium == MEDIUM_REAGENTS && !X.route_id && X.result == product_id && !ispath(X.rule_type, /transformation/chem/instant/slime)), "[product_id] is also made by the hand recipe [X.rule_type]")
 
 #endif

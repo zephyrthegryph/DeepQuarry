@@ -4,10 +4,10 @@
 //	CAPABILITIES(/obj/machinery/firealarm)
 //		configure(uses_power(channel = ENVIRON, idle = 2, active = 6))
 //
-// A trait kind is a static singleton entry (code/engine/declare/static_entries.dm): read without an instance, compiled once at world setup,
-// parents first. The base type of a domain declares the trait with its defaults; a subtype changes what it inherits with configure(kind(...)),
-// naming only what changes (an argument left null is inherited). Each type ends up with one shared, read-only /datum/type_trait of the kind,
-// built at setup: type_trait_of(holder, kind) reads it with no instance cost.
+// A trait kind is a static singleton entry (code/engine/declare/static_entries.dm): read without an instance, compiled the first time a type
+// under it is asked for, parents first. The base type of a domain declares the trait with its defaults; a subtype changes what it inherits with
+// configure(kind(...)), naming only what changes (an argument left null is inherited). Each type ends up with one shared, read-only
+// /datum/type_trait of the kind, built the first time a type of its table reads it: type_trait_of(holder, kind) reads it with no instance cost.
 //
 // A value that changes at run time (a machine whose parts set its draw) is an override: type_trait_own(holder, kind) gives the holder its own copy
 // (copy on write: a row of the per_type_copies table keyed by slot, code/engine/lifeforms/per_type.dm, never a var on the base type), and the domain's setter writes it and publishes the change under the key
@@ -64,42 +64,25 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_trait)
 			merged[name] = changes.args[name]
 	return entry_make(kind, null, merged)
 
-/// One shared trait per declaring table, indexed by the table (a type reads it through its table).
-/datum/entry_engine/type_trait/static_built(list/by_type)
-	GLOB.type_trait_tables[kind] = type_trait_table_build(by_type, kind, trait_type)
+/// The shared trait of a table: one per distinct declaring entry (entries are interned, so a subtype table that inherits its declaration
+/// unchanged holds the very entry its parent's does, and every table that holds one entry reads the same trait object).
+/datum/entry_engine/type_trait/static_build(datum/type_table/T, datum/centry/C)
+	var/datum/entry/E = C.item
+	if(!E)
+		return null
+	return CACHED_KEY(type_traits_of_entry, E.sig, E, trait_type)
 
-/// table -> the shared trait of `kind` for every table of `by_type` that declares one. Each table is visited once (the grouping of types by table
-/// and the first entry of each kind per table come from static_table_groups(), built once at setup), and one trait is built per distinct declaring
-/// entry, shared by the tables that hold it. Keyed by table, not by type: a type reads its table first (type_trait_of()), so the build writes one row
-/// per table instead of one per type (25 kinds over 22 k types was 220 k rows and most of the build's 1.2 s). The equality test
-/// (table_cache_tests.dm) compares it, read per type, with the scanning original, including which types share a trait object.
-/proc/type_trait_table_build(list/by_type, kind, trait_type)
-	var/list/first_by_kind
-	if(by_type == SSstatic_entries.tables_by_type && SSstatic_entries.first_by_kind)
-		first_by_kind = SSstatic_entries.first_by_kind
-	else
-		first_by_kind = static_table_groups(by_type)[2]
-	var/list/table = list()
-	// Entries are interned, so a subtype table that inherits its declaration unchanged holds the very entry its parent's does: one trait per
-	// distinct entry, not per table (5100 tables of atom_rules came down to a few hundred distinct entries; each trait was an apply_args walk).
-	var/list/built_of_entry = list()
-	for(var/datum/type_table/T as anything in first_by_kind)
-		var/datum/centry/C = first_by_kind[T][kind]
-		var/datum/entry/E = C?.item
-		if(!E)
-			continue
-		var/datum/type_trait/made = built_of_entry[E]
-		if(!made)
-			made = new trait_type
-			made.kind = kind
-			made.apply_args(E.args)
-			built_of_entry[E] = made
-		table[T] = made
-	log_world("TYPE_TRAIT_TABLE: [kind] built [length(built_of_entry)] traits for [length(table)] tables")
-	return table
+/// Interned declaring entry's signature (its kind included) => the type trait built from it: built the first time a table holding the entry is read,
+/// never invalidated (entries are immutable).
+DECLARE_SHARED_CACHE(type_traits_of_entry, GLOBAL_PROC_REF(type_trait_build), SC_NEVER)
 
-/// kind -> type table -> the shared /datum/type_trait (built once at setup by the kinds' engines); a type reads it through SSstatic_entries.tables_by_type.
-GLOBAL_LIST_EMPTY(type_trait_tables)
+/// The type_traits_of_entry builder: a trait of `trait_type` holding entry `E`'s arguments.
+/proc/type_trait_build(datum/entry/E, trait_type)
+	RETURN_TYPE(/datum/type_trait)
+	var/datum/type_trait/made = new trait_type
+	made.kind = E.kind
+	made.apply_args(E.args)
+	return made
 
 /// kind -> the trait a type with no declaration reads (the datum's defaults).
 GLOBAL_LIST_EMPTY(type_trait_defaults)
@@ -114,31 +97,24 @@ GLOBAL_LIST_EMPTY(type_trait_defaults)
 		var/datum/type_trait/own = per_type_copy_peek(holder, kind)
 		if(own)
 			return own
-	if(!SSstatic_entries.ready)
-		static_entries_ensure("type_trait_of([holder.type], [kind])")
-	var/datum/type_table/T = SSstatic_entries.tables_by_type[holder.type] // type_trait_shared(), inlined: this read runs on every trait read
-	var/list/by_table = T && GLOB.type_trait_tables[kind]
-	var/datum/type_trait/shared = by_table?[T]
+	var/datum/type_table/T = CACHED(static_tables, holder.type) // static_table_of() and static_built_of(), inlined: this read runs on every trait read
+	var/datum/type_trait/shared = T?.static_built?[kind]
+	if(isnull(shared) && T)
+		shared = static_built_of(T, kind)
 	if(shared)
 		return shared
 	return type_trait_default(kind)
 
 /// The trait of `kind` that `type` declares (no instance), or the kind's defaults.
 /proc/type_trait_of_type(type, kind)
-	READS_FROM() // declared per type: constant after setup
+	READS_FROM() // declared per type: constant once built
 	RETURN_TYPE(/datum/type_trait)
-	if(!SSstatic_entries.ready)
-		static_entries_ensure("type_trait_of_type([type], [kind])")
 	return type_trait_shared(type, kind) || type_trait_default(kind)
 
-/// The shared trait of `kind` that `type`'s table declares, or null. Setup must have run.
+/// The shared trait of `kind` that `type`'s table declares, or null.
 /proc/type_trait_shared(type, kind)
 	RETURN_TYPE(/datum/type_trait)
-	var/datum/type_table/T = SSstatic_entries.tables_by_type[type]
-	if(!T)
-		return null
-	var/list/by_table = GLOB.type_trait_tables[kind]
-	return by_table?[T]
+	return static_built_of(static_table_of(type), kind)
 
 /// The kind's defaults (a type under no declaration).
 /proc/type_trait_default(kind)

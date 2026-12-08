@@ -326,8 +326,8 @@ fn engine_procs(cx: &GenCx) -> std::sync::Arc<BTreeSet<String>> {
 }
 
 /// The entry kinds that are read without an instance: `STATIC_ENTRY(loot)` in DM names a constructor `loot(...)` whose entries a
-/// CAPABILITIES block may carry, but which are not part of the type's instance table (the library reads them at world setup,
-/// before the first map load, from `declared_static_blocks()`).
+/// CAPABILITIES block may carry, but which are not part of the type's instance table (the library reads them through
+/// `declared_static_block_procs()` the first time a type's static table is asked for).
 fn static_kinds(cx: &GenCx) -> BTreeSet<String> {
     cx.markers("STATIC_ENTRY").filter_map(|m| m.args.first().map(|a| a.trim().to_string())).filter(|a| !a.is_empty()).collect()
 }
@@ -530,13 +530,14 @@ impl Generator for Declare {
 }
 
 
-/// The entries of the static kinds (`STATIC_ENTRY`), by type: the library reads them at world setup without making an instance of the type
-/// (a map-time resolver and a loot table belong to a type that is never made). Each row is the block's file, the line of the block, and its
-/// static entries with their own lines, in order; a type that declares none has no row.
+/// The entries of the static kinds (`STATIC_ENTRY`), by type: the library reads them without making an instance of the type (a map-time
+/// resolver and a loot table belong to a type that is never made), one block the first time the type's static table is asked for. Each
+/// declaring type gets a typed proc that returns its block: the block's file, the line of the block, and its static entries with their own
+/// lines, in order. `declared_static_block_procs()` maps each declaring type to its proc; a type that declares none has no row.
 fn static_blocks(cx: &GenCx, out: &mut GenOut, caps: &[Cap], globals: &BTreeSet<String>, statics: &BTreeSet<String>) {
-    out.doc("declared_static_blocks(): type -> list(file, line, entries) for the entries of the static kinds (STATIC_ENTRY), read without an instance.");
-    // Rows go into numbered part procs of at most 150 rows (one proc of every row is past DM's proc size limit).
+    // Index rows go into numbered part procs of at most 500 rows (DM's proc size limit); each block is a proc of its own.
     let mut rows: Vec<Vec<String>> = Vec::new();
+    let mut procs: Vec<Vec<String>> = Vec::new();
     if !statics.is_empty() {
         let all: Vec<&Marker> = cx.markers("CAPABILITIES").collect();
         let (groups, _) = type_blocks(&all);
@@ -558,27 +559,38 @@ fn static_blocks(cx: &GenCx, out: &mut GenOut, caps: &[Cap], globals: &BTreeSet<
                 continue;
             }
             let test_only = crate::sem::gen::test_only(&m.rel);
+            let name = static_block_proc_name(ty.trim());
             let mut row: Vec<String> = Vec::new();
+            let mut body: Vec<String> = Vec::new();
             if test_only {
                 row.push(crate::sem::gen::TEST_GUARD.to_string());
+                body.push(crate::sem::gen::TEST_GUARD.to_string());
             }
-            row.push(format!("	// CAPABILITIES({}) at {}:{}", ty, m.rel, m.line));
-            row.push(format!("	into[{}] = list({}, {}, list({}))", ty.trim(), quote(&m.rel), m.line, parts.join(", ")));
+            row.push(format!("\tprocs[{0}] = {0}/proc/{1}", ty.trim(), name));
+            body.push(format!("// CAPABILITIES({}) at {}:{}", ty, m.rel, m.line));
+            body.push(format!("{}/proc/{}()", ty.trim(), name));
+            body.push(format!("\treturn list({}, {}, list({}))", quote(&m.rel), m.line, parts.join(", ")));
             if test_only {
                 row.push("#endif".to_string());
+                body.push("#endif".to_string());
             }
             rows.push(row);
+            procs.push(body);
         }
     }
-    let chunks: Vec<&[Vec<String>]> = rows.chunks(150).collect();
-    out.line("/proc/declared_static_blocks()");
-    out.line("	. = list()");
+    let chunks: Vec<&[Vec<String>]> = rows.chunks(500).collect();
+    out.doc("declared_static_block_procs(): declaring type -> the typed proc that returns its static block, list(file, line, entries), for the entries of the static kinds (STATIC_ENTRY), read without an instance.");
+    out.line("/proc/declared_static_block_procs()");
+    out.line("\tvar/static/list/procs");
+    out.line("\tif(!procs)");
+    out.line("\t\tprocs = list()");
     for i in 0..chunks.len() {
-        out.line(format!("	declared_static_blocks_part{}(.)", i + 1));
+        out.line(format!("\t\tdeclared_static_block_procs_part{}(procs)", i + 1));
     }
+    out.line("\treturn procs");
     out.blank();
     for (i, chunk) in chunks.iter().enumerate() {
-        out.line(format!("/proc/declared_static_blocks_part{}(list/into)", i + 1));
+        out.line(format!("/proc/declared_static_block_procs_part{}(list/procs)", i + 1));
         for row in chunk.iter() {
             for l in row {
                 out.line(l.clone());
@@ -586,6 +598,16 @@ fn static_blocks(cx: &GenCx, out: &mut GenOut, caps: &[Cap], globals: &BTreeSet<
         }
         out.blank();
     }
+    for body in &procs {
+        for l in body {
+            out.line(l.clone());
+        }
+        out.blank();
+    }
+}
+
+fn static_block_proc_name(ty: &str) -> String {
+    format!("declared_static{}", ty.trim().replace('/', "_"))
 }
 
 /// Every type that declares a CAPABILITIES block, so a test can compile every block's table without waiting for an instance of the type
@@ -1719,11 +1741,17 @@ CAPABILITIES(/obj/random/x/y)
 ";
         let (_, decl, diags) = gen(vec![("code/a.dm", src)]);
         assert!(diags.is_empty(), "{:?}", diags);
-        assert!(decl.contains("/proc/declared_static_blocks()
-	. = list()
-	declared_static_blocks_part1(.)"), "{}", decl);
-        assert!(decl.contains("	into[/obj/random/x] = list(\"code/a.dm\", 2, list(entry_line(3), global.loot(table = list(/obj/a = 2))))"), "{}", decl);
-        assert!(decl.contains("	into[/obj/random/x/y] = list(\"code/a.dm\", 5, list(entry_line(6), configure(global.loot(chance = 5))))"), "{}", decl);
+        assert!(decl.contains("/proc/declared_static_block_procs()
+	var/static/list/procs
+	if(!procs)
+		procs = list()
+		declared_static_block_procs_part1(procs)
+	return procs"), "{}", decl);
+        assert!(decl.contains("	procs[/obj/random/x] = /obj/random/x/proc/declared_static_obj_random_x"), "{}", decl);
+        assert!(decl.contains("/obj/random/x/proc/declared_static_obj_random_x()
+	return list(\"code/a.dm\", 2, list(entry_line(3), global.loot(table = list(/obj/a = 2))))"), "{}", decl);
+        assert!(decl.contains("/obj/random/x/y/proc/declared_static_obj_random_x_y()
+	return list(\"code/a.dm\", 5, list(entry_line(6), configure(global.loot(chance = 5))))"), "{}", decl);
         assert!(!decl.contains("into += list(global.loot"), "a static entry is not in the instance chain: {}", decl);
         assert!(!decl.contains("configure(global.loot(chance = 5))
 	into"), "{}", decl);

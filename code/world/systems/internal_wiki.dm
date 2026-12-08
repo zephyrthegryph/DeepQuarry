@@ -438,7 +438,7 @@ SCHEMA(/datum/system/internal_wiki, highest_cached_donator, schema_text())
 
 	// The transformation index keeps a rule under its first take only (that is what the settle looks up by), so a reagent that is a later take or a catalyst
 	// is found by checking every rule's own terms.
-	for(var/datum/xform/D as anything in GLOB.xform_rules)
+	for(var/datum/xform/D as anything in xform_all_rules())
 		if(D.medium != MEDIUM_REAGENTS || ispath(D.rule_type, /transformation/chem/instant/slime))
 			continue
 		if(!D.result)
