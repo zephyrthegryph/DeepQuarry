@@ -393,6 +393,16 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
             ic[0], ic[1], ic[2], ic[3], ic[4], ic[5], runner.vm.counters.field_ic_evictions
         );
         eprintln!("[boot-image] object storage: {}", runner.world.storage_report());
+        // Generated bodies (`runtime/docs/aot.md`): frames entered, and what they handed back to the interpreter.
+        if runner.vm.aot_entered() > 0 {
+            let rows = runner.vm.aot_handbacks();
+            let (d, f) = rows.iter().fold((0, 0), |a, r| (a.0 + r.1, a.1 + r.2));
+            eprintln!("[boot-image] aot: {} frames entered a generated body; {d} number checks failed, {f} instructions through the fallback", runner.vm.aot_entered());
+            for (p, d, f) in rows.iter().take(15) {
+                let path = image.procs[p.index()].path.map(|s| String::from_utf8_lossy(image.string(s)).into_owned()).unwrap_or_default();
+                eprintln!("[boot-image]   aot handback {path}: {d} failed checks, {f} fallback instructions");
+            }
+        }
         // The replacement table's rows (`runtime/docs/replacements.md`): calls, time (BVM_PROFILE=1), pure verifies.
         let fallbacks = runner.vm.replacement_fallbacks();
         for (name, proc, calls, ns, verified) in runner.vm.replacement_profile() {

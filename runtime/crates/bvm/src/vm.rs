@@ -285,6 +285,8 @@ pub struct Vm {
     pub(crate) del_procs: Vec<Option<Option<ProcId>>>,
     /// What the reclaim step did (`lifetime.rs`).
     pub lifetime: crate::lifetime::LifetimeStats,
+    /// Generated native bodies by proc (`aot.rs`, [`Vm::install_aot`]).
+    pub(crate) aot: crate::aot::AotState,
     /// The replacement table (`replace.rs`): procs a Rust function runs in place of the DM body.
     pub(crate) repl: crate::replace::Table,
 }
@@ -407,7 +409,9 @@ pub(crate) fn target(insn: &Insn, i: usize) -> usize {
     }
 }
 
-pub(crate) enum Step {
+/// What an instruction did (public for generated code, `crate::aot`).
+#[doc(hidden)]
+pub enum Step {
     Next,
     Sleep(f32),
     Done(Value),
@@ -480,6 +484,7 @@ impl Vm {
             rc_cands: Vec::new(),
             del_procs: Vec::new(),
             lifetime: Default::default(),
+            aot: Default::default(),
             repl: Default::default(),
             image,
         };
@@ -1306,6 +1311,23 @@ impl Vm {
                 cur_proc = Some(proc);
             }
             let code = &image.procs[proc.index()].code;
+            // A generated body (`aot.rs`): it runs the frame until it calls, returns, traps, sleeps or spends the budget, then
+            // the loop goes on as after an interpreted instruction. Off under `BVM_PROFILE` (the profile counts instructions).
+            if !PROFILE {
+                if let Some(body) = host.aot_body(self, proc) {
+                    self.aot.entered += 1;
+                    let mut at = Vm::frame(fib).pc;
+                    match body(self, host, fib, code, &cur_fast, &mut at, &mut left) {
+                        crate::fastcode::Flow::Out(Ok(Step::Next)) | crate::fastcode::Flow::Same | crate::fastcode::Flow::Back => continue 'frame,
+                        crate::fastcode::Flow::Out(r) => {
+                            if let Some(out) = self.settle(host, fib, &image, proc, at, r)? {
+                                return Ok(out);
+                            }
+                            continue 'frame;
+                        }
+                    }
+                }
+            }
             loop {
                 if self.nest == 0 && host.lists().rc.due {
                     self.reclaim(host, fib, &[]);
@@ -1474,7 +1496,7 @@ impl Vm {
     /// back-edge.
     #[cold]
     #[inline(never)]
-    fn stall_dump(&mut self, fib: &Fiber) {
+    pub(crate) fn stall_dump(&mut self, fib: &Fiber) {
         DUMP_REQUEST.store(false, std::sync::atomic::Ordering::Relaxed);
         let frames: Vec<String> = fib.backtrace().iter().rev().take(24).map(|(p, pc)| format!("{} pc {pc}", self.proc_label(*p))).collect();
         eprintln!(

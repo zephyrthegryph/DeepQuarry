@@ -116,8 +116,8 @@ What this says:
 ## Verify
 
 1. **Effectful proof.** `tools/digest_pair.sh` boots one image with replacements off and on, from the same saved round
-   state. The script now restores `data/persistent` and `data/job_camp_list.json` before each side, because a boot's
-   round end writes filth ages and job camp lists that the next boot loads.
+   state. The script restores `data/persistent` before each side, because a boot's round end writes filth (with its age)
+   that the next boot loads.
    - It compares every global, every live object's vars and every list at the end of init.
    - Result: 1,228,014 digest lines compared; every object exists in both runs, in the same creation order, and every
      var, list, queue, rx record and appearance is equal. The two kinds of difference that remain are explained below.
@@ -136,8 +136,8 @@ What this says:
    - **Reproduce.** First run each side separately: `DUMP=1 SIDE=off|on bash runtime/tools/digest_pair.sh
      data/ex-new/explore.exe <image> <out> "" "test-focus=data/runtime-boot/focus12.txt&staleness=bounded"`.
      Then run the same command with `SIDE=compare`.
-   - Before the round-state fix, a second off boot differed from the first in filth (count and `age`), because it loaded
-     the first boot's round-end save.
+   - Without the round-state restore, a second off boot differs from the first in filth (count and `age`), because it
+     loads the first boot's round-end save.
 2. **Parity.** `init_inert_parity` checks that the inert path and the full `InitAtom()` path leave the same state, for
    every inert type the map load initialized. It runs at the end of both digest boots (focus list
    `data/runtime-boot/focus12.txt`): with replacements on, the inert path is the Rust.
