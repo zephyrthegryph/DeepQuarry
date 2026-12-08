@@ -1354,7 +1354,7 @@ impl Host for World {
                     Some(Value::Obj(l)) => Some(*l),
                     _ => None,
                 };
-                self.relocate(o, to);
+                self.move_default(o, to, args.get(1).and_then(Value::as_num))?;
                 self.gap("note: Move() relocates without running Enter/Entered/Exited/Cross hooks");
                 // A successful move answers the distance in pixels: 32 for a one-tile step on DreamDaemon 516 (world.icon_size 32;
                 // host corpus `step_rand_moves_once`, where `. = ..()` in an override reads it). step() and friends answer 1.
@@ -2227,10 +2227,34 @@ impl World {
                     .map(|r| Value::bool(r.truthy()))
                     .map_err(|e| e.message),
                 None => {
-                    self.relocate(m, Some(to));
+                    self.move_default(m, Some(to), Some(dir as f32))?;
                     Ok(Value::Num(1.0))
                 }
             }
+    }
+
+    /// BYOND's default `Move(NewLoc, Dir)` as far as it is built: the mover faces the way it moves (`Dir` when given, else
+    /// the direction from its turf to the new one; the scene capture: a mob stepped east faces east, an npc stepped west
+    /// faces west, `net-threads.md`), then it is relocated (no Enter/Exit/Cross hooks yet).
+    pub(crate) fn move_default(&mut self, o: ObjId, to: Option<ObjId>, dir: Option<f32>) -> HostResult<()> {
+        let dir = match dir {
+            Some(d) if d != 0.0 => Some(d),
+            _ => match (self.coords(o), to.and_then(|t| self.coords(t))) {
+                (Some(a), Some(b)) => {
+                    let mut d = 0u8;
+                    d |= if b[1] > a[1] { 1 } else if b[1] < a[1] { 2 } else { 0 };
+                    d |= if b[0] > a[0] { 4 } else if b[0] < a[0] { 8 } else { 0 };
+                    (d != 0).then_some(f32::from(d))
+                }
+                _ => None,
+            },
+        };
+        if let Some(d) = dir {
+            let id = self.names.builtin.dir;
+            self.set_var(o, Name { id, text: b"dir" }, Value::Num(d))?;
+        }
+        self.relocate(o, to);
+        Ok(())
     }
 
     /// Start or stop a walk (`walk()`, `walk_to()`, ...): `step` is the builtin it repeats, `target` its object or direction,

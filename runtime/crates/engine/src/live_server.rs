@@ -1382,6 +1382,8 @@ fn runtime_movable_appearance(appearance: AtomAppearanceSnapshot) -> RuntimeAppe
         blend_mode: appearance.blend_mode,
         appearance_flags: appearance.appearance_flags,
         text: None,
+        client: false,
+        verbs: Vec::new(),
     }
 }
 

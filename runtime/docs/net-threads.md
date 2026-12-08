@@ -26,8 +26,8 @@ are marked **corrected**.
 | Sounds | `protocol::ui::SoundCommand` encoder, the channel tracker in `server` tests; world `SoundPlayback`/`SoundUpdate` model | a `/sound` to a client becomes a command (no `RuntimeServerCommand` carries a sound yet) |
 | Stat panel | `protocol::ui::StatPanelUpdate` (`0x006a` stat form), `SessionAction::StatPanelSelection` | running `Stat()` for each client and its rows |
 | Screen objects, client images **corrected**: in protocol | `protocol::world` `ScreenUpdate`, `ClientImageAdd`, `ClientVisualStateTracker`; world `add_screen`/`add_image` | watching `client.screen` / `client.images` |
-| Appearance table **corrected**: exists | world `AppearanceStore` (interning of the old world's `Appearance`); bworld interns `RuntimeAppearance` per login (`client::AppearanceIds`) | one world-level table (step: the map) |
-| The map after login (`0x0007`, `0x0008`, `0x00f1`, stat `0x006a`) | encoders and the receiver model: `LifecycleMixedPacket`, `MapWorldUpdate5161687`, `WorldStreamState` (decode/validate). **No live map diff exists anywhere**: the old endpoint sent a pinned transition batch (`send_pinned_live_transition_batch`) | the snapshot, the per-client diff and its worker pool (new) |
+| Appearance table **corrected**: exists | world `AppearanceStore` (interning of the old world's `Appearance`). Done: one world-level table, `server::mapfeed::AppearanceTable` (append-only, shared), interned by `bworld::mapnet`; the per-login `client::AppearanceIds` is gone | the interning (`mapnet.rs`) |
+| The map after login (`0x0007`, `0x0008`, `0x00f1`, `0x006a` cell) | encoders: `LifecycleMixedPacket`, `MapWorldUpdate5161687` (both corrected against DreamDaemon, section 4), `ViewportUpdate`. **No live map diff existed anywhere** (the old endpoint sent a pinned transition batch). Done: `server::mapfeed` (snapshot types, per-client slot, per-client diff on the connection task) | marks, rows, chunked snapshot, one frame per client (`mapnet.rs`) |
 
 ## 2. Threads: what is async and what is not
 
@@ -73,3 +73,56 @@ Under load the round trip is the 100-200 client threads of the test sharing the 
 side stays in microseconds. Flood (`flooding_client_does_not_delay_another`): one client writes 5000 verbs without waiting while
 another plays; the guard drops the flood above 240/s and the other client's 50 verbs come back in p50 0.10 / p95 0.26 / max
 0.36 ms.
+
+## 4. The map stream
+
+Code: `server/src/mapfeed.rs` (snapshot, per-client slot, diff, packet building with the protocol crate's types),
+`bworld/src/mapnet.rs` (marks, rows, snapshot, frames), `server/src/lib.rs` `encode_map_output` (framing, on the connection task).
+
+World thread, while a client is logged in: the write points mark what the map may show differently (`set_slot` of an appearance
+variable of an atom on the map, `relocate`, `replace_turf`; a grown grid rebuilds). When the thread goes idle
+(`Runner::idle_until`) it publishes: marked objects become rows (cell, dir, appearance id interned in the world table), only
+the 16x16 chunks they touched are rebuilt, and each client's one-frame slot (`MapFeed`) gets the snapshot and its view (eye,
+`client.view`). Within a tick a publish waits at least `MAP_PUBLISH_INTERVAL` (5 ms) after the last; a new tick publishes at
+once. Views are read again at each tick, at a login and when the client's mob or eye was marked.
+
+Connection task (tokio worker, one per client, in parallel): takes the newest frame, diffs it against what the client holds
+(`ClientMapState`: atoms by table slot and generation, appearances described, turf grid, eye) and writes `0x0026`
+descriptions, `0x00f1`, `0x0007`/`0x0008`, `0x006a`. Encoding never runs on the world thread.
+
+Slow clients: the slot holds one frame; a newer one replaces it (counted: `MapFeed::coalesced`), so a client that reads slowly
+gets the newest map, never a backlog. Commands (output, verbs) stay in the counted queue with its drop limit (section 2).
+
+Grammar (what DreamDaemon 516.1687 sends; sources: `captures/headless-net-scene-516.1687/scene{1,2}.headless.txt` from
+`fixtures/byond-516/net_scene{,2}_probe.dm` under DreamDaemon with the headless client; the receiver at `byondcore.dll` VA
+0x10048890, disassembled with llvm-objdump): see the `mapfeed.rs` module doc. Settled on the way: the login mob's flag 0x40 is
+"a client plays this mob" (npc 0x06, client mob 0x46); flag 0x200 is "does not face south"; the one-byte `0x006a` difference of
+lane 1 is the mob's cell index; the `0x0007` common block is 22 bytes and `0x0008` section 4 is one byte (the protocol crate had
+both wrong, corrected with its tests).
+
+Proof: `net_login.rs` `login_replay_matches_dreamdaemon` (all 28 login packets equal to the official login capture, appearance
+ids mapped, `0x0072`'s instance word allowed); `scene_map_matches_dreamdaemon` (every `0x0007`/`0x0008`/`0x00f1` of scene 1
+equal, appearance ids by first use; allowed: DreamDaemon left out one record-less eye-move `0x0008`, and sends the `0x006a`
+cell with its stat refresh, ours on each change); `scene2_map_matches_dreamdaemon` (scene 2 equal up to the overlay step:
+obj slot reuse, contents not on the map, turf rename and replace as `0x00f1`). Not built yet: overlays/underlays in appearances,
+screen objects (DreamDaemon puts them in the obj table at 0xffff), client images, sounds; bworld stops scene 2 at
+`client.screen += S`.
+
+Measured with the map on (same `synthetic_clients` run; every client's mob stands in the probe's 3x3 world, so every client
+sees every mob: each step reaches every client; `MapStats`):
+
+| clients | map world-thread time per 100 ms tick | publishes / frames fed in the run | coalesced frames | verb round trip p50 / p95 / max |
+| --- | --- | --- | --- | --- |
+| 1 | 0.58 ms (1 tick) | 21 / 4 | 0 | 0.1 / 0.4 / 2.1 ms |
+| 10 | 2.6 ms | 38 / 184 | 0 | 0.3 / 0.6 / 6.8 ms |
+| 50 | 8.8 ms | 140 / 5001 | 26 | 1.7 / 3.6 / 19.6 ms |
+| 100 | 7.7 ms | 439 / 36891 | 75 | 7.5 / 14.8 / 30.5 ms |
+
+Each client here sends 40 inputs a tick (30x a player), so a tick carries 4000 marked moves at 100 clients; the map cost is the
+rows of what moved plus one slot store per client per publish, not the bytes sent (the 100-client run fed 36891 frames,
+encoded on the workers). Without the publish interval the same run made 16 000 publishes and spent 1.7 s of world-thread time.
+
+Fixed on the way: the connection task's active loop `select!`ed a socket read against the world's commands; a lost race
+dropped the half-read frame and the stream fell out of step (a flooding client was closed the moment a map frame came). Reads
+now go through `ClientFrameReader` (`read_buf`, cancellation-safe). A connection the server closes on an error is printed
+(`[net] connection failed: ...`).

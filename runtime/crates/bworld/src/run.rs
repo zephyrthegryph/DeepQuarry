@@ -325,6 +325,10 @@ impl Runner {
     /// The world thread's idle wait with a port open: block until a network event arrives (it wakes the thread at once)
     /// or `until` comes. Nothing polls: there is no sleep interval in the input path.
     fn idle_until(&mut self, until: Instant) {
+        // What this burst changed on the map goes out before the wait (`mapnet.rs`); marks held back by the publish interval
+        // wake the thread when they are due.
+        self.world.map_publish(None);
+        let until = self.world.map_publish_due().map_or(until, |due| until.min(due));
         let left = until.saturating_duration_since(Instant::now());
         if left.is_zero() {
             return;

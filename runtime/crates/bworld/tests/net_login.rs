@@ -76,6 +76,23 @@ fn server_frames(bytes: &[u8], key: u32) -> Vec<(u16, Vec<u8>)> {
     out
 }
 
+/// The complete frames at the front of `pending`, taken out of it (a frame cut by a read stays for the next call).
+fn take_frames(pending: &mut Vec<u8>, key: u32) -> Vec<(u16, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while pending.len() - at >= 4 {
+        let n = u16::from_be_bytes([pending[at + 2], pending[at + 3]]) as usize;
+        if pending.len() - at < 4 + n {
+            break;
+        }
+        let (k, p, _) = decode_encrypted_server_frame(&pending[at..at + 4 + n], key, 65535).unwrap();
+        out.push((k, p));
+        at += 4 + n;
+    }
+    pending.drain(..at);
+    out
+}
+
 /// Replay the capture's client chunks in order; after each, read what the server sends until it is quiet. Returns the
 /// server's handshake bytes and everything after it.
 fn replay(port: u16, c: &Capture) -> (Vec<u8>, Vec<u8>) {
@@ -220,7 +237,7 @@ fn ui_output_matches_headless_capture() {
     }
 }
 
-/// Packets of the map step: listed, not compared.
+/// The map packets of the login (compared with appearance ids mapped, `mapfeed.rs`): counted for the shape check.
 fn map_step(kind: u16, payload: &[u8]) -> bool {
     matches!(kind, 0x0008 | 0x0007) || (kind == 0x006a && payload.first() == Some(&0x09))
 }
@@ -256,9 +273,31 @@ fn login_replay_matches_dreamdaemon() {
     let id_map: BTreeMap<u32, u32> = ids(&ours).into_iter().zip(ids(&theirs)).collect();
     let remap = |kind: u16, p: &[u8]| -> Vec<u8> {
         let mut p = p.to_vec();
+        // The map's appearance ids sit in section 5 of `0x0008` and `0x0007` (`mapfeed.rs`).
+        let map_id = |id: u32| id_map.get(&id).copied().unwrap_or(id);
+        if kind == 0x0008 {
+            let ctx = rustydream_protocol::world::LifecycleMixedCodecContext::PINNED_516_1687;
+            if let Ok(mut packet) = rustydream_protocol::world::decode_lifecycle_mixed_packet(&p, ctx) {
+                packet.section_5.iter_mut().for_each(|r| r.value.secondary = map_id(r.value.secondary));
+                return rustydream_protocol::world::encode_lifecycle_mixed_packet(&packet, ctx).unwrap();
+            }
+        }
+        if kind == 0x0007 {
+            let ctx = rustydream_protocol::world::MapInternalValueCodecContext {
+                reference_width: rustydream_protocol::world::LifecycleReferenceWidth::ExtendedU32,
+                maximum_depth: 32,
+                maximum_list_count: 65535,
+            };
+            if let Ok(mut update) = rustydream_protocol::world::decode_map_world_update_516_1687(&p, ctx) {
+                update.sections.section_5.iter_mut().for_each(|r| r.value.secondary = map_id(r.value.secondary));
+                return rustydream_protocol::world::encode_map_world_update_516_1687(&update, ctx).unwrap();
+            }
+        }
         let at = match kind {
             0x0026 | 0x0038 => Some(0),
             0x0009 => Some(4),
+            // The area composition names the area's appearance after the instance table's header.
+            0x0020 => Some(15),
             _ => None,
         };
         if let Some(at) = at {
@@ -271,25 +310,11 @@ fn login_replay_matches_dreamdaemon() {
     };
 
     let mut lines = Vec::new();
-    let (mut equal, mut allowed, mut differ, mut step4, mut extra, mut known) = (0, 0, Vec::new(), 0, 0, 0);
+    let (mut equal, mut allowed, mut differ, mut map, mut extra) = (0, 0, Vec::new(), 0, 0);
     let mut o = ours.iter().peekable();
     for (tk, tp) in &theirs {
         if map_step(*tk, tp) {
-            // Ours sends the typed initial viewport index where DreamDaemon sends its map viewport.
-            if *tk == 0x006a {
-                if let Some((0x006a, p)) = o.peek() {
-                    lines.push(format!("{tk:04x} map step: theirs {} ours {}", hex::encode(tp), hex::encode(p)));
-                    o.next();
-                    step4 += 1;
-                    continue;
-                }
-            }
-            if o.peek().is_some_and(|(k, p)| *k == *tk && map_step(*k, p)) {
-                o.next();
-            }
-            lines.push(format!("{tk:04x} map step (not produced yet): {}", hex::encode(tp)));
-            step4 += 1;
-            continue;
+            map += 1;
         }
         let Some((ok, op)) = o.next() else {
             lines.push(format!("{tk:04x} MISSING (ours ended)"));
@@ -308,12 +333,6 @@ fn login_replay_matches_dreamdaemon() {
         } else if *tk == 0x0072 && server_information_differs_only_in_instance(tp, &op) {
             lines.push(format!("{tk:04x} equal except the instance word"));
             allowed += 1;
-        } else if *tk == 0x0026 && mob_flag_only(tp, &op) {
-            // Known, unexplained: DreamDaemon's login mob has raw appearance flag 0x40 (0x46 = 0x04 | density 0x02 | 0x40),
-            // ours 0x06. No turf, area, screen object or view center in the corpus has it; both captured login mobs (key
-            // BigBadE) do. Hypothesis, untested: the player's gender, which BYOND gives a mob it makes for a key.
-            lines.push(format!("{tk:04x} KNOWN DIFFERENCE: login mob raw flag 0x40\n    theirs {}\n    ours   {}", hex::encode(tp), hex::encode(&op)));
-            known += 1;
         } else {
             lines.push(format!("{tk:04x} DIFFERS\n    theirs {}\n    ours   {}", hex::encode(tp), hex::encode(&op)));
             differ.push(*tk);
@@ -327,12 +346,12 @@ fn login_replay_matches_dreamdaemon() {
     for l in &lines {
         println!("  {l}");
     }
-    println!("equal {equal}, equal except allowed fields {allowed}, known differences {known}, map step {step4}, differ {}, extra {extra}", differ.len());
+    println!("equal {equal} (map packets {map}), equal except allowed fields {allowed}, differ {}, extra {extra}", differ.len());
     for (g, n) in runner.world.gaps.iter().filter(|(g, _)| g.contains("client") || g.contains("network") || g.contains("verb") || g.contains("Login") || g.contains("login")) {
         println!("  gap x{n}: {g}");
     }
     assert!(differ.is_empty() && extra == 0, "packets differ from DreamDaemon's: {differ:04x?}");
-    assert_eq!((equal, allowed, known, step4), (23, 1, 1, 3), "the comparison's shape changed");
+    assert_eq!((equal, allowed, map), (27, 1, 3), "the comparison's shape changed");
 }
 
 /// `0x0072` is `world.name | 00 | "SR" | status | 00 | nine zero bytes | instance_word:u32le | remainder`
@@ -346,21 +365,6 @@ fn server_information_differs_only_in_instance(theirs: &[u8], ours: &[u8]) -> bo
     let Some(status_len) = theirs[status_at..].iter().position(|b| *b == 0) else { return false };
     let word = status_at + status_len + 1 + 9;
     theirs.iter().zip(ours).enumerate().all(|(i, (a, b))| a == b || (word..word + 4).contains(&i))
-}
-
-/// Two `0x0026` that differ only in bit 0x40 of the raw flags (core byte 12).
-fn mob_flag_only(theirs: &[u8], ours: &[u8]) -> bool {
-    if theirs.len() != ours.len() {
-        return false;
-    }
-    let skip = |p: &[u8], at: usize| p[at..].iter().position(|b| *b == 0).map(|n| at + n + 1);
-    let core = (|| {
-        let a = skip(theirs, 4)?;
-        let b = skip(theirs, a)?;
-        skip(theirs, b + 4)
-    })();
-    let Some(core) = core else { return false };
-    theirs.iter().zip(ours).enumerate().all(|(i, (a, b))| a == b || (i == core + 12 && (a ^ b) == 0x40))
 }
 
 /// Print a capture decrypted, frame by frame (`NET_DUMP=<capture file name> cargo test ... -- --ignored dump_capture
@@ -444,16 +448,17 @@ fn synthetic_clients() {
                 let mut seq = last;
                 let mut trips = Vec::new();
                 let mut buf = [0u8; 65536];
+                // Map frames flow between the pings: keep a frame cut by a read for the next one.
+                let mut pending = Vec::new();
                 for round in 0..rounds {
                     seq = advance_interactive_sequence(seq);
                     let t = Instant::now();
                     s.write_all(&encode_encrypted_client_frame(seq, 0x0002, &verb, key).unwrap()).unwrap();
-                    let mut got = Vec::new();
                     let until = Instant::now() + Duration::from_secs(10);
                     'wait: while Instant::now() < until {
                         if let Ok(k) = s.read(&mut buf) {
-                            got.extend_from_slice(&buf[..k]);
-                            if server_frames(&got, key).iter().any(|(k, p)| *k == 0x0027 && p.starts_with(b"PROBE ping")) {
+                            pending.extend_from_slice(&buf[..k]);
+                            if take_frames(&mut pending, key).iter().any(|(k, p)| *k == 0x0027 && p.starts_with(b"PROBE ping")) {
                                 break 'wait;
                             }
                         }
@@ -478,6 +483,25 @@ fn synthetic_clients() {
         let ticks = runner.serve(Instant::now() + Duration::from_secs(120), |_| d2.load(Ordering::SeqCst) == n);
         let play_wall = t1.elapsed();
         let play_busy = runner.serve_busy - login_busy;
+        let (coalesced, published): (u64, u64) = runner
+            .world
+            .clients
+            .conns
+            .iter()
+            .map(|c| (c.outbound.map.coalesced.load(Ordering::Relaxed), c.outbound.map.published.load(Ordering::Relaxed)))
+            .fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
+        if let Some(m) = runner.world.map.as_ref() {
+            let st = m.stats;
+            eprintln!(
+                "clients {n}: map: {} publishes, {} rows built, {} chunks rebuilt, {} frames fed ({published} published, {coalesced} coalesced before the connection took them), world thread {:.3} ms in all, {:.4} ms per tick",
+                st.publishes,
+                st.rows_built,
+                st.chunks_rebuilt,
+                st.frames_fed,
+                st.busy.as_secs_f64() * 1000.0,
+                st.busy.as_secs_f64() * 1000.0 / ticks.max(1) as f64
+            );
+        }
         let mut trips: Vec<Duration> = threads.into_iter().flat_map(|t| t.join().unwrap()).collect();
         let net = runner.world.net.as_ref().unwrap();
         if let Some((count, p50, p95, max)) = net.input_latency() {
@@ -602,4 +626,169 @@ fn flooding_client_does_not_delay_another() {
     );
     assert!(answered < flood_sent, "the flood guard dropped nothing");
     assert!(trips[47] < Duration::from_millis(100), "the other client waited behind the flood");
+}
+
+/// One map packet as a comparable line: tables' slots and generations as sent, appearance ids renamed `A<n>` in order of
+/// first use (DreamDaemon numbers appearances it never sends; the order of first use is what must agree).
+fn map_line(kind: u16, payload: &[u8], names: &mut BTreeMap<u32, usize>) -> Option<String> {
+    use rustydream_protocol::world::*;
+    let mut name = |id: u32| {
+        let n = names.len();
+        format!("A{}", *names.entry(id).or_insert(n))
+    };
+    let ctx = MapInternalValueCodecContext { reference_width: LifecycleReferenceWidth::ExtendedU32, maximum_depth: 32, maximum_list_count: 65535 };
+    let r = |p: u32, c: Option<u16>| format!("{p}/{}", c.unwrap_or(0));
+    match kind {
+        0x0008 => {
+            let p = decode_lifecycle_mixed_packet(payload, LifecycleMixedCodecContext::PINNED_516_1687).ok()?;
+            let mut l = format!("0008 flags={:#04x} w2={:?} w4={:?}", p.header.raw_flags, p.header.optional_word_02, p.header.optional_word_04);
+            for x in &p.section_1 { l += &format!(" del {}", r(x.primary, x.context)); }
+            for x in &p.section_2 { l += &format!(" pos {} {:?}", r(x.primary, x.context), x.value); }
+            for x in &p.section_4 { l += &format!(" dir {} {}", r(x.primary, x.context), x.value); }
+            for x in &p.section_5 { l += &format!(" look {} {}", r(x.primary, x.context), name(x.value.secondary)); }
+            l += &format!(" rect {} link {}", p.section_6.len(), p.section_3.len());
+            Some(l)
+        }
+        0x0007 => {
+            let u = decode_map_world_update_516_1687(payload, ctx).ok()?;
+            let pre = &u.prefix;
+            let mut l = format!("0007 flags={:#04x}", pre.flags.raw());
+            if let Some(c) = &pre.common { l += &format!(" eye=({},{}) state={:#x} word={:#x}", c.position[0], c.position[1], c.state_byte, c.words[0]); }
+            if let Some(a) = pre.skipped_a { l += &format!(" A={}", u16::from_le_bytes(a)); }
+            if let Some(b) = pre.skipped_b { l += &format!(" B={}", u16::from_le_bytes(b)); }
+            let s = &u.sections;
+            for x in &s.section_1 { l += &format!(" del {}", r(x.primary, x.context)); }
+            for x in &s.section_2 { l += &format!(" pos {} {:?}", r(x.primary, x.context), x.value); }
+            for x in &s.section_4 { l += &format!(" dir {} {}", r(x.primary, x.context), x.value); }
+            for x in &s.section_5 { l += &format!(" look {} {}", r(x.primary, x.context), name(x.value.secondary)); }
+            l += &format!(" rect {} link {}", s.section_6.len(), s.section_3.len());
+            Some(l)
+        }
+        0x00f1 => {
+            let n = u16::from_le_bytes(payload.get(..2)?.try_into().ok()?) as usize;
+            let mut l = "00f1".to_string();
+            for i in 0..n {
+                let at = 2 + i * 12;
+                let cell = u32::from_le_bytes(payload.get(at..at + 4)?.try_into().ok()?);
+                let a = u32::from_le_bytes(payload.get(at + 4..at + 8)?.try_into().ok()?);
+                l += &format!(" cell {cell} {}", name(a));
+            }
+            Some(l)
+        }
+        0x006a if payload.first() == Some(&0x09) => Some(format!("006a initial cell {}", u32::from_le_bytes(payload[14..18].try_into().ok()?))),
+        // The initial form with the stat panel (selector 0x0b: three more bytes before the index; scene 2's mob has Stat()).
+        0x006a if payload.first() == Some(&0x0b) => Some(format!("006a initial cell {}", u32::from_le_bytes(payload[17..21].try_into().ok()?))),
+        0x006a if payload.first() == Some(&0x08) => Some(format!("006a cell {}", u32::from_le_bytes(payload[3..7].try_into().ok()?))),
+        _ => None,
+    }
+}
+
+/// `net_scene_probe.dm` (a mob walks, an obj is made, moved, turned, renamed and deleted, an npc walks in and out of view,
+/// the mob turns and walks north) under bworld, its map stream next to DreamDaemon's for the same scene
+/// (`captures/headless-net-scene-516.1687/scene1.headless.txt`). Every `0x0008`, `0x0007` and `0x00f1` must agree (appearance
+/// ids by order of first use); the `0x006a` cell updates are listed, not compared: DreamDaemon sends them with its stat
+/// refresh (3 of the 7 moves in the capture), ours on every change of the mob's cell.
+#[test]
+fn scene_map_matches_dreamdaemon() {
+    let (differ, extra_eye, _) = scene_compare("net_scene_probe.dmb", "scene1.headless.txt");
+    assert_eq!(differ, 0, "the map stream differs from DreamDaemon's");
+    assert!(extra_eye <= 2, "more eye-move 0008 than the one DreamDaemon left out");
+}
+
+/// `net_scene2_probe.dm` (objs made and deleted with slot reuse, an obj in the mob's contents, a turf renamed and one
+/// replaced, an overlay, a screen object, an image, a sound) against `scene2.headless.txt`: the same comparison, up to the
+/// overlay. Not built yet, listed by the run: overlays (appearances carry none), screen objects (DreamDaemon puts them in
+/// the obj table at position 0xffff), and the scene stops at `client.screen += S` under bworld.
+#[test]
+fn scene2_map_matches_dreamdaemon() {
+    let (_, _, equal_prefix) = scene_compare("net_scene2_probe.dmb", "scene2.headless.txt");
+    // Login (3), A, B, A deleted (slot reused by C), C, the two turf changes: 9 packets.
+    assert!(equal_prefix >= 9, "the map stream differs from DreamDaemon's before the overlay step ({equal_prefix} equal)");
+}
+
+/// Run scene probe `dmb` under bworld with a replayed login and compare its map stream with DreamDaemon's `capture`
+/// (see [`scene_map_matches_dreamdaemon`]). Returns (packets that differ, eye-move `0x0008` of ours only, packets equal
+/// before the first difference).
+fn scene_compare(dmb: &str, capture_name: &str) -> (usize, usize, usize) {
+    let theirs_text = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../captures/headless-net-scene-516.1687").join(capture_name)).unwrap();
+    let mut names = BTreeMap::new();
+    let theirs: Vec<String> = theirs_text
+        .lines()
+        .filter(|l| l.starts_with("type="))
+        .filter_map(|l| {
+            let kind = u16::from_str_radix(&l[7..11], 16).ok()?;
+            let p = hex::decode(l.split("hex=").nth(1).unwrap_or("").trim()).ok()?;
+            map_line(kind, &p, &mut names)
+        })
+        .collect();
+    let cap = capture("official-516.1687-login.json");
+    let key = session_key(&cap);
+    // The probe's world/New opens its port and spawns its 60 s cap: with a port open the scheduler follows the wall clock,
+    // so boot is cut after world/New returns instead of waiting out the cap.
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/byond-516").join(dmb);
+    let image = Arc::new(from_dmb(&path).unwrap());
+    let mut runner = Runner::new(Vm::new(image.clone()), World::from_image(image));
+    let out = runner.boot(Some(Duration::from_secs(2)), None, false, |_| {});
+    assert!(out.world_new_returned, "{dmb}: world/New did not return");
+    runner.world.clients.key_policy = Some("BigBadE".into());
+    let mut phase_two = runner.world.phase_two_fields();
+    phase_two.authentication_disabled = true;
+    // The probe opened its own port in world/New; the replayed login needs the pinned handshake.
+    let net = Net::open_with(0, None, RuntimeListenerOptions { world_login: true, pinned_handshake: true, world_phase_two: Some(phase_two), ..Default::default() }).unwrap();
+    let port = net.port;
+    runner.world.net = Some(net);
+    let cap2 = cap.clone();
+    let client = std::thread::spawn(move || replay_then(port, &cap2, &[Vec::new(), Vec::new(), Vec::new()]));
+    runner.serve(Instant::now() + Duration::from_secs(30), |_| client.is_finished());
+    let (_, received, after) = client.join().unwrap();
+    let mut all = received;
+    all.extend_from_slice(&after);
+    let mut names = BTreeMap::new();
+    let ours: Vec<String> = server_frames(&all, key).iter().filter_map(|(k, p)| map_line(*k, p, &mut names)).collect();
+    let strict = |v: &[String]| v.iter().filter(|l| !l.starts_with("006a") || l.starts_with("006a initial")).cloned().collect::<Vec<_>>();
+    let (t, o) = (strict(&theirs), strict(&ours));
+    // Walk both in step. Allowed: an eye-move `0x0008` with no records that DreamDaemon did not send (it sent five of the six
+    // in the capture, the counter word skipping none; the receiver ignores the word, `mapfeed.rs`); and, where the capture
+    // ends (DreamDaemon's world deleted itself), packets of ours past its end.
+    let eye_only = |l: &str| l.starts_with("0008 flags=0x03") || l.starts_with("0008 flags=0x05");
+    let eye_only = |l: &str| eye_only(l) && l.ends_with("rect 0 link 0") && !l.contains(" pos ") && !l.contains(" del ");
+    let (mut i, mut j, mut differ, mut extra_eye, mut equal_prefix) = (0, 0, 0, 0, 0);
+    while i < t.len() || j < o.len() {
+        match (t.get(i), o.get(j)) {
+            (Some(a), Some(b)) if a == b => {
+                println!("  = {a}");
+                if differ == 0 {
+                    equal_prefix += 1;
+                }
+                i += 1;
+                j += 1;
+            }
+            (_, Some(b)) if eye_only(b) => {
+                println!("  ours only (eye-move 0008 DreamDaemon did not send): {b}");
+                extra_eye += 1;
+                j += 1;
+            }
+            (None, Some(b)) => {
+                println!("  past the capture's end: {b}");
+                j += 1;
+            }
+            (a, b) => {
+                differ += 1;
+                println!("  theirs {}\n  ours   {}", a.map_or("-", String::as_str), b.map_or("-", String::as_str));
+                i += 1;
+                j += 1;
+            }
+        }
+    }
+    println!(
+        "scene: {} map packets theirs, {} ours, {differ} differ, {extra_eye} eye-move 0008 of ours only; 006a cell updates theirs {} ours {}",
+        t.len(),
+        o.len(),
+        theirs.len() - t.len(),
+        ours.len() - o.len()
+    );
+    for f in runner.failures.iter().take(5) {
+        println!("  runtime: {f:?}");
+    }
+    (differ, extra_eye, equal_prefix)
 }

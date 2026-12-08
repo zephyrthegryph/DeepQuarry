@@ -26,6 +26,7 @@ use rustydream_protocol::initialization::ClientPhaseOneForm5161687;
 use rustydream_server::client_lifecycle::ConnectionId;
 use rustydream_server::runtime_listener::{RuntimeLogin, RuntimeLoginMob, RuntimeServerCommand};
 use rustydream_server::{RuntimeAppearance, RuntimeAppearanceKind, RuntimeResourceCatalog, RuntimeWorldLayout};
+use rustydream_server::mapfeed::MapFrame;
 use rustydream_server::runtime_listener::ClientOutbound;
 
 use crate::run::Runner;
@@ -60,29 +61,7 @@ impl Clients {
     }
 }
 
-/// Dense appearance ids, in the order the bootstrap first needs each appearance.
-#[derive(Default)]
-pub struct AppearanceIds {
-    ids: BTreeMap<RuntimeAppearance, u32>,
-    pub list: Vec<RuntimeAppearance>,
-}
-
-impl AppearanceIds {
-    pub fn intern(&mut self, mut appearance: RuntimeAppearance) -> u32 {
-        appearance.id = 0;
-        if let Some(id) = self.ids.get(&appearance) {
-            return *id;
-        }
-        let id = self.list.len() as u32;
-        let mut record = appearance.clone();
-        record.id = id;
-        self.ids.insert(appearance, id);
-        self.list.push(record);
-        id
-    }
-}
-
-fn var(world: &mut World, o: ObjId, name: &[u8]) -> Value {
+pub(crate) fn var(world: &mut World, o: ObjId, name: &[u8]) -> Value {
     let id = world.names.intern(name);
     Host::get_var(world, o, Name { id, text: name }).unwrap_or(Value::Null)
 }
@@ -96,6 +75,23 @@ fn text_of(v: &Value) -> Option<String> {
 
 fn num_of(v: &Value) -> f32 {
     v.as_num().unwrap_or(0.0)
+}
+
+/// A `view` value (`client.view`, `world.view`) as a radius per axis: a number is the radius, `"WxH"` a box.
+pub(crate) fn view_radius(v: &Value) -> [u16; 2] {
+    match v {
+        Value::Num(r) => {
+            let r = r.max(0.0).min(127.0) as u16;
+            [r, r]
+        }
+        Value::Str(s) => {
+            let s = String::from_utf8_lossy(s);
+            let mut it = s.split('x').map(|p| p.trim().parse::<u16>().unwrap_or(15).max(1));
+            let (w, h) = (it.next().unwrap_or(15), it.next().unwrap_or(15));
+            [(w - 1) / 2, (h - 1) / 2]
+        }
+        _ => [7, 7],
+    }
 }
 
 /// BYOND's `ckey()`: the key lowercased with everything but letters and digits removed.
@@ -184,26 +180,18 @@ impl World {
             blend_mode: num_of(&var(self, o, b"blend_mode")).clamp(0.0, 255.0) as u8,
             appearance_flags: num_of(&var(self, o, b"appearance_flags")) as u32,
             text,
+            client: false,
+            verbs: Vec::new(),
         }
     }
 
-    /// The world as a login bootstrap describes it: settings, map size, and every cell's turf and area with their
-    /// appearances (interned into `ids`). Computed at each login (the map step replaces it with the published snapshot).
-    pub(crate) fn login_layout(&mut self, ids: &mut AppearanceIds) -> Result<RuntimeWorldLayout, String> {
+    /// The world as a login bootstrap describes it: settings, map size, and every cell's turf (the map snapshot's grid) and
+    /// area, with the appearances they name (ids of the world's table, `mapnet.rs`).
+    pub(crate) fn login_layout(&mut self, frame: &MapFrame) -> Result<RuntimeWorldLayout, String> {
         let world_name = text_of(&var(self, WORLD_OBJ, b"name")).unwrap_or_default();
         let status = text_of(&var(self, WORLD_OBJ, b"status")).unwrap_or_default();
-        let view_size = match var(self, WORLD_OBJ, b"view") {
-            Value::Num(r) => {
-                let side = (2.0 * r.max(0.0) + 1.0) as u16;
-                [side, side]
-            }
-            Value::Str(s) => {
-                let s = String::from_utf8_lossy(&s).into_owned();
-                let mut it = s.split('x').map(|p| p.trim().parse::<u16>().unwrap_or(15));
-                [it.next().unwrap_or(15), it.next().unwrap_or(15)]
-            }
-            _ => [15, 15],
-        };
+        let r = view_radius(&var(self, WORLD_OBJ, b"view"));
+        let view_size = [2 * r[0] + 1, 2 * r[1] + 1];
         let [iw, ih, _] = self.image.world.icon_dimensions_format;
         let tick_ms = if self.image.world.tick_lag_ms == 0 { 100 } else { self.image.world.tick_lag_ms };
         let dims = self.dims;
@@ -214,21 +202,7 @@ impl World {
         layout.icon_dimensions = [if iw == 0 { 32 } else { iw }, if ih == 0 { 32 } else { ih }];
         layout.view_size = view_size;
         let cells = self.cells.clone();
-        let mut turfs = Vec::with_capacity(cells.len());
-        let mut area_of_cell = Vec::with_capacity(cells.len());
-        for t in &cells {
-            match t {
-                Some(t) => {
-                    let a = self.atom_appearance(*t, RuntimeAppearanceKind::Turf);
-                    turfs.push(ids.intern(a));
-                    area_of_cell.push(self.obj(*t).loc);
-                }
-                None => {
-                    turfs.push(0);
-                    area_of_cell.push(None);
-                }
-            }
-        }
+        let area_of_cell: Vec<Option<ObjId>> = cells.iter().map(|t| t.and_then(|t| self.obj(t).loc)).collect();
         // Area instances are dense by first occurrence in map order; each maps to its area's appearance.
         let mut instance_of: BTreeMap<Option<ObjId>, u32> = BTreeMap::new();
         let mut instances = Vec::with_capacity(cells.len());
@@ -240,7 +214,7 @@ impl World {
                 let appearance = match a {
                     Some(a) => {
                         let ap = self.atom_appearance(*a, RuntimeAppearanceKind::Area);
-                        ids.intern(ap)
+                        self.map_intern(ap)
                     }
                     None => 0,
                 };
@@ -248,7 +222,11 @@ impl World {
             }
             instances.push(instance);
         }
-        layout.turf_appearances = turfs;
+        layout.turf_appearances = frame.snapshot.turfs.to_vec();
+        let mut named: Vec<u32> = layout.turf_appearances.iter().chain(area_appearances.values()).copied().collect();
+        named.sort_unstable();
+        named.dedup();
+        layout.appearances = named.into_iter().filter_map(|id| self.map_appearance(id).map(|a| (*a).clone())).collect();
         layout.area_instances = instances;
         layout.area_appearances = area_appearances;
         Ok(layout)
@@ -311,6 +289,9 @@ pub fn login(
         }
         runner.world.clients.conns.retain(|x| x.connection != connection);
         let _ = Host::delete_object(&mut runner.world, c);
+        if runner.world.clients.conns.is_empty() {
+            runner.world.map_stop();
+        }
         let _ = outbound.send(RuntimeServerCommand::LoginRefused);
         return;
     }
@@ -380,8 +361,10 @@ fn login_answer(runner: &mut Runner, c: ObjId) -> Result<LoginAnswer, String> {
         });
         verb_indices.push(index);
     }
-    let mut ids = AppearanceIds::default();
-    let layout = w.login_layout(&mut ids)?;
+    // The map as this client first sees it (every other client is fed the same snapshot).
+    w.map_go_live();
+    let frame = w.map_publish(Some(c)).ok_or("the map stream is not live")?;
+    let layout = w.login_layout(&frame)?;
     // DreamDaemon's view center: an appearance named "client", text "c", facing south.
     let view_center = RuntimeAppearance {
         id: 0,
@@ -406,18 +389,27 @@ fn login_answer(runner: &mut Runner, c: ObjId) -> Result<LoginAnswer, String> {
         blend_mode: 0,
         appearance_flags: 0,
         text: Some(b'c'),
+        client: false,
+        verbs: Vec::new(),
     };
     let mut view_center_record = view_center.clone();
-    view_center_record.id = ids.intern(view_center);
+    view_center_record.id = w.map_intern(view_center);
+    // The mob's appearance is its map row's (the client flag and the client's verbs); a mob off the map gets one made the
+    // same way.
     let mob = mob.map(|m| {
-        let a = w.atom_appearance(m, RuntimeAppearanceKind::Movable);
-        let mut record = a.clone();
-        record.id = ids.intern(a);
-        RuntimeLoginMob { appearance: record, verb_indices }
+        let id = match w.map.as_ref().and_then(|x| x.row(m)) {
+            Some(row) => row.appearance,
+            None => {
+                let mut a = w.atom_appearance(m, RuntimeAppearanceKind::Movable);
+                a.client = true;
+                a.verbs = verb_indices.clone();
+                w.map_intern(a)
+            }
+        };
+        let appearance = w.map_appearance(id).map(|a| (*a).clone()).expect("interned");
+        RuntimeLoginMob { appearance }
     });
-    let mut layout = layout;
-    layout.appearances = ids.list;
-    Ok(LoginAnswer { verbs, login: RuntimeLogin { layout: Arc::new(layout), view_center: view_center_record, mob } })
+    Ok(LoginAnswer { verbs, login: RuntimeLogin { layout: Arc::new(layout), view_center: view_center_record, mob, map: Some(frame) } })
 }
 
 /// BYOND's default `/client/New()`: the mob whose key is the client's (and that nobody plays), else a new `world.mob`
@@ -644,4 +636,7 @@ pub fn logout(runner: &mut Runner, connection: ConnectionId) {
     }
     runner.world.clients.conns.retain(|x| x.connection != connection);
     let _ = Host::delete_object(&mut runner.world, c);
+    if runner.world.clients.conns.is_empty() {
+        runner.world.map_stop();
+    }
 }

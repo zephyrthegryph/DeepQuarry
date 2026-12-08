@@ -1372,3 +1372,19 @@ the client mobs 0x46).
 
 Reproduce: `cargo test --profile lane -p rustydream-bworld --test net_login -- --nocapture` (`flooding_client_does_not_delay_another`
 runs by default) and `NET_CLIENTS=1,10,50,100 ... synthetic_clients -- --ignored --nocapture`.
+
+## 2026-12-07 Network lane 2, step 2: the map stream (feat/runtime-net-2)
+
+A logged-in client gets the map: turf runs and turf changes (`0x00f1`), the eye block and atoms in view (`0x0007`/`0x0008`:
+creation, move, turn, appearance change, deletion, slot reuse), appearance descriptions (`0x0026`, interned in one world table)
+and the mob's cell (`0x006a`). The world thread marks what changed and, when idle, publishes a snapshot (16x16 chunks rebuilt
+only where something moved) into each client's one-frame slot; the per-client diff and encoding run on the connection tasks.
+`net-threads.md` section 4 has the design, the grammar sources and the numbers (100 clients each sending 30x a player's rate:
+map world-thread time 7.7 ms per tick, verb round trip p50 7.5 ms). The protocol crate's `0x0007` common block (22 bytes) and
+`0x0008` section 4 (one byte) were wrong and are corrected with their tests. Movement now sets the mob's `dir` (`move_default`).
+
+Proof: `net_login` `login_replay_matches_dreamdaemon` (all 28 login packets), `scene_map_matches_dreamdaemon`,
+`scene2_map_matches_dreamdaemon` (against `captures/headless-net-scene-516.1687/`). Not built: overlays, screen objects, client
+images, sounds, prompts, mouse routing.
+
+Flags: `BWORLD_MAP_TRACE=1` (each publish: rows, chunks, frames).

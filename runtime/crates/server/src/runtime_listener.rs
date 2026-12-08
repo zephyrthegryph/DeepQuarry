@@ -96,15 +96,16 @@ pub struct RuntimeLogin {
     pub view_center: RuntimeAppearance,
     /// The client's mob, when `/client/New` gave it one.
     pub mob: Option<RuntimeLoginMob>,
+    /// The map as the client first sees it (the login forms of `0x0008`, `0x0007` and `0x006a`); `None`: the world
+    /// publishes no map, and a typed initial index stands in.
+    pub map: Option<crate::mapfeed::MapFrame>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuntimeLoginMob {
-    /// The mob's appearance (its `id` is the world's appearance id).
+    /// The mob's appearance (its `id` is the world's appearance id; its `verbs` are the client's, registered with
+    /// `RegisterVerb` before `LoginComplete`).
     pub appearance: RuntimeAppearance,
-    /// The verbs the client has (indices registered with `RegisterVerb` before `LoginComplete`), carried in the mob
-    /// appearance's verb section.
-    pub verb_indices: Vec<u16>,
 }
 
 /// How a listener serves its connections.
@@ -174,6 +175,8 @@ pub struct ClientOutbound {
     tx: tokio_mpsc::UnboundedSender<RuntimeServerCommand>,
     queued: Arc<std::sync::atomic::AtomicUsize>,
     overflow: Arc<tokio::sync::Notify>,
+    /// The connection's map slot (`mapfeed.rs`): map frames do not queue, the newest replaces the one not yet taken.
+    pub map: Arc<crate::mapfeed::MapFeed>,
 }
 
 /// The queue was full (the client is being dropped) or the connection is gone.
@@ -211,6 +214,7 @@ impl ClientOutbound {
 pub struct ClientOutboundReceiver {
     rx: tokio_mpsc::UnboundedReceiver<RuntimeServerCommand>,
     queued: Arc<std::sync::atomic::AtomicUsize>,
+    pub map: Arc<crate::mapfeed::MapFeed>,
 }
 
 impl ClientOutboundReceiver {
@@ -232,9 +236,10 @@ fn client_outbound_channel() -> (ClientOutbound, ClientOutboundReceiver, Arc<tok
     let (tx, rx) = tokio_mpsc::unbounded_channel();
     let queued = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let overflow = Arc::new(tokio::sync::Notify::new());
+    let map = Arc::new(crate::mapfeed::MapFeed::default());
     (
-        ClientOutbound { tx, queued: Arc::clone(&queued), overflow: Arc::clone(&overflow) },
-        ClientOutboundReceiver { rx, queued },
+        ClientOutbound { tx, queued: Arc::clone(&queued), overflow: Arc::clone(&overflow), map: Arc::clone(&map) },
+        ClientOutboundReceiver { rx, queued, map },
         overflow,
     )
 }
@@ -453,8 +458,14 @@ async fn wait_for_shutdown(shutdown: &mut watch::Receiver<bool>) {
 
 fn log_connection_result(joined: Option<Result<Result<()>, tokio::task::JoinError>>) {
     match joined {
-        Some(Ok(Err(error))) => tracing::warn!(%error, "runtime connection failed"),
+        // Also on stderr: a world host (bworld) installs no tracing subscriber, and a connection the server closes on
+        // an error is otherwise invisible.
+        Some(Ok(Err(error))) => {
+            eprintln!("[net] connection failed: {error:#}");
+            tracing::warn!(%error, "runtime connection failed")
+        }
         Some(Err(error)) if !error.is_cancelled() => {
+            eprintln!("[net] connection task failed: {error}");
             tracing::warn!(%error, "runtime connection task failed")
         }
         _ => {}
