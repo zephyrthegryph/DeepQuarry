@@ -20,7 +20,8 @@ Columns (wall s / CPU-s each):
   lowering   procedure lowering (candidate roster, admission loop, prepare)
   required   modified initializers and required types (class inventory)
   link       the link stage (cold.required_types -> cold.linked)
-  compose    composition: prepared -> sealed -> composed (bind_assignments, emit_procedures, members, headers, encode)
+  compose    composition: prepared -> sealed -> composed (bind_assignments, emit_procedures, members, headers)
+  encode     the model's encode and its decoder validation (compilation.encode_begin -> compilation.encoded)
   publish    publication (pair store, install, session admission, resource manifest)
   final      finalization (declarations, generation, memos, cache batch, stats, telemetry) and the reply
   unacc      the client's wall minus the last daemon mark (connect, transfer, client start and exit)
@@ -56,11 +57,12 @@ STAGES = [
     ("lowering", ("cold.lowered",)),
     ("required", ("cold.modified_collected", "cold.required_types")),
     ("link", ("cold.linked",)),
+    ("encode", ("compilation.encoded",)),
     ("compose", ("compilation", "splice.")),
     ("publish", ("publication", "cache_flush")),
 ]
 COLUMNS = ["admission", "setup", "inputs", "frontend", "resources", "patch", "startup", "abi", "init", "lowering",
-           "required", "link", "compose", "publish", "final", "unacc"]
+           "required", "link", "compose", "encode", "publish", "final", "unacc"]
 
 
 def stage_of(label):

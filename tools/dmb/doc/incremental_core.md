@@ -3423,6 +3423,30 @@ Still full, and why:
 - The shapes run cumulatively: a shape run right after another skips the steps between (reparent straight after newtype
   also carries rmvar and rmproc), so a shape's decline must be read in the full order.
 
+## Lane 20 (`tools/dmb-incremental-20`): the encode, removals, procedures
+
+### The encode, measured by part
+
+The encode is now a stage of its own: request marks `compilation.encode_begin` and `compilation.encoded` around the full
+and the delta encode give `stages.py` an `encode` column (wall and CPU), and the writer has detail timers per part
+(`dmb.write.validate_references`, `.class_sites`, `.head`, `.lists`, `.tail`, `.certificate`; `compose.encode_reusing_rows`,
+`compose.validate_encoded`). One test-dme session (dev-fast build, loaded machine, wall s):
+
+| request | class sites | head (classes, mobs, strings) | lists | tail | certificate | total |
+|---|---|---|---|---|---|---|
+| warm (identity order) | 0 | 0.14 | 0.17 | 0.06 | 0.05 | 0.45 |
+| newtype (order changes) | 0.72 | 0.42 | 0.28 | 0.06 | 0.09 | 1.63 |
+| addvar (same order) | 0.04 | 0.22 | 0.13 | 0.07 | 0.11 | 0.61 |
+| rmvar (same order) | 0.04 | 0.15 | 0.09 | 0.05 | 0.10 | 0.46 |
+
+Where the newtype gap is: not the list rows (0.1-0.3 s, already copied from the previous image's bytes row by row) but
+the class sites. Under the identity order (every cold compile) no site is recorded; the first request that moves a
+class position walks every procedure's code for class-tagged operands (`class_order::sites_for`, 132k rows), and every
+later encode in the session carries the certified sites. A splice of the list table (the original plan) saves at most
+the lists and certificate parts (about 0.2 s); the walk is the part to remove: sites taken from the link's relocations
+(a code row's class operands are `Type` key references the image binds) or kept with the lowered unit, instead of found
+by decoding the words. Decided order: sites first, then the splice.
+
 ## 21. Where lane 19 stopped (lane `tools/dmb-incremental-core-19`, 2026-12-07)
 
 ### Landed
