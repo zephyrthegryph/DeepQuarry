@@ -46,6 +46,12 @@ atom
 		world.log << "MOUSEDOWN|src=[src]|[describe_args(args)]"
 	MouseUp(location, control, params)
 		world.log << "MOUSEUP|src=[src]|[describe_args(args)]"
+	MouseEntered(location, control, params)
+		world.log << "ENTERED|src=[src]|[describe_args(args)]"
+	MouseExited(location, control, params)
+		world.log << "EXITED|src=[src]|[describe_args(args)]"
+	MouseMove(location, control, params)
+		world.log << "MOVE|src=[src]|[describe_args(args)]"
 	Topic(href, href_list)
 		world.log << "TOPIC|src=[src]|usr=[usr]|x=[href_list["x"]]"
 

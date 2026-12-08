@@ -1397,6 +1397,12 @@ atom's proc, as the client's mob). Links run `/client/Topic` with `hsrc` resolve
 two now tells the client which mouse procs the world defines (the mouse word and the 45-byte form, mapped one DreamDaemon
 probe world per proc). `net-threads.md` section 5. Proof: `net_login` `mouse_commands_reach_the_game`,
 `protocol` `phase_two_mouse`.
+
+Step 3b: hover. Operation 8 is the pointer over an atom, with server-side state (DreamDaemon, probed with several commands
+on one connection): MouseEntered, MouseMove over the same atom, MouseExited (with the Entered arguments) on leaving. The
+earlier table's "8 MouseDrag, 9 MouseEntered" was wrong; drag, drop and wheel stay unproven (no DreamDaemon form found).
+`net-threads.md` section 5; proof: the same test, now with a hover sequence.
+
 ## 2026-12-07 Generated native bodies (AOT) (feat/runtime-aot-1, design `_briefs/runtime_aot_design.md`)
 
 How it works, the flags and the tools: `runtime/docs/aot.md`. Crates `aot-gen` (the generator, the may-sleep analysis) and

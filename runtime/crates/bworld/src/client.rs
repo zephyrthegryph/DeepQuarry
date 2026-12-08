@@ -41,6 +41,9 @@ pub struct ClientConn {
     pub peer: SocketAddr,
     pub key: String,
     pub outbound: ClientOutbound,
+    /// The atom the pointer is over (operation 8) and the arguments its MouseEntered got: DreamDaemon calls MouseExited
+    /// with those same arguments when the pointer leaves it (`docs/net-threads.md` "Hover").
+    pub(crate) hover: Option<(Value, Vec<Value>)>,
 }
 
 #[derive(Default)]
@@ -274,7 +277,7 @@ pub fn login(
     w.set_named(c, b"byond_version", Value::Num(516.0));
     w.set_named(c, b"byond_build", Value::Num(1687.0));
     w.set_named(c, b"connection", Value::text("seeker"));
-    w.clients.conns.push(ClientConn { connection, obj: c, peer, key: key.clone(), outbound: outbound.clone() });
+    w.clients.conns.push(ClientConn { connection, obj: c, peer, key: key.clone(), outbound: outbound.clone(), hover: None });
     if trace {
         eprintln!("[net] c{} login: key {key:?} from {peer}, /client {:?}", connection.0, c);
     }
@@ -721,10 +724,9 @@ fn mouse_proc(operation: u16) -> Option<&'static [u8]> {
         4 => b"DblClick",
         5 => b"MouseUp",
         6 => b"MouseDown",
+        // Unproven layouts (DreamDaemon ran no proc for any form tried, `docs/net-threads.md` "Mouse and links"): kept on the
+        // stock producer's slots so a real client's drop or wheel has a route.
         7 => b"MouseDrop",
-        8 => b"MouseDrag",
-        9 => b"MouseEntered",
-        0x1c => b"MouseMove",
         0x1e => b"MouseWheel",
         _ => return None,
     })
@@ -732,8 +734,43 @@ fn mouse_proc(operation: u16) -> Option<&'static [u8]> {
 
 /// A mouse command (`0x0002` mouse form): the client's DM proc (`/client/Click(object, location, control, params)`, ...)
 /// when the game overrides it, else BYOND's default, which calls the atom's own proc; both run as the client's mob.
+/// Operation 8 is the pointer over an atom; the server keeps which one (DreamDaemon, probed): over a new atom it calls
+/// MouseExited on the old one (with the arguments its MouseEntered got) and MouseEntered on the new one, over the same atom
+/// again MouseMove, over nothing (kind 0) MouseExited only. Every value is passed through as the proc's arguments.
 pub fn mouse(runner: &mut Runner, connection: ConnectionId, operation: u16, target: MouseTarget, values: Vec<MouseValue>) {
     let Some((c, mob)) = input_target(runner, connection) else { return };
+    let object = mouse_object(&mut runner.world, target);
+    let mut vals: Vec<Value> = values.into_iter().map(|v| mouse_value(&mut runner.world, v)).collect();
+    if operation == 8 {
+        let Some(i) = runner.world.clients.conns.iter().position(|x| x.connection == connection) else { return };
+        let old = runner.world.clients.conns[i].hover.take();
+        let mut calls: Vec<(&'static [u8], Vec<Value>)> = Vec::new();
+        match old {
+            Some((o, a)) if matches!((&o, &object), (Value::Obj(x), Value::Obj(y)) if x == y) => {
+                runner.world.clients.conns[i].hover = Some((o.clone(), a));
+                calls.push((b"MouseMove", std::iter::once(o).chain(vals).collect()));
+            }
+            old => {
+                if let Some((o, a)) = old {
+                    let gone = matches!(o, Value::Obj(x) if Host::is_deleted(&runner.world, x));
+                    if !gone {
+                        calls.push((b"MouseExited", std::iter::once(o).chain(a).collect()));
+                    }
+                }
+                if !matches!(object, Value::Null) {
+                    runner.world.clients.conns[i].hover = Some((object.clone(), vals.clone()));
+                    calls.push((b"MouseEntered", std::iter::once(object.clone()).chain(vals).collect()));
+                }
+            }
+        }
+        for (name, args) in calls {
+            if trace(runner) {
+                eprintln!("[net] c{} mouse {} on {:?}", connection.0, String::from_utf8_lossy(name), args.first());
+            }
+            mouse_call(runner, c, mob.clone(), name, args);
+        }
+        return;
+    }
     let Some(name) = mouse_proc(operation) else {
         runner.world.gap(format!("note: mouse operation {operation:#x} not routed"));
         if trace(runner) {
@@ -741,13 +778,11 @@ pub fn mouse(runner: &mut Runner, connection: ConnectionId, operation: u16, targ
         }
         return;
     };
-    let object = mouse_object(&mut runner.world, target);
-    let mut vals: Vec<Value> = values.into_iter().map(|v| mouse_value(&mut runner.world, v)).collect();
     let arg = |vals: &[Value], i: usize| vals.get(i).cloned().unwrap_or(Value::Null);
     let args: Vec<Value> = match operation {
-        // MouseDrop/MouseDrag(src_object, over_object, src_location, over_location, src_control, over_control, params):
-        // values are [src_location, over_location? ...] as the stock producer lays them out (see `mouse_args_two_target`).
-        7 | 8 => mouse_args_two_target(object.clone(), &mut vals),
+        // MouseDrop(src_object, over_object, src_location, over_location, src_control, over_control, params): values as the
+        // stock producer lays them out (see `mouse_args_two_target`).
+        7 => mouse_args_two_target(object.clone(), &mut vals),
         // MouseWheel(object, delta_x, delta_y, location, control, params): the producer sends [control, params, dx, dy].
         0x1e => vec![object.clone(), arg(&vals, 2), arg(&vals, 3), Value::Null, arg(&vals, 0), arg(&vals, 1)],
         _ => vec![object.clone(), arg(&vals, 0), arg(&vals, 1), arg(&vals, 2)],
@@ -758,6 +793,11 @@ pub fn mouse(runner: &mut Runner, connection: ConnectionId, operation: u16, targ
     if matches!(object, Value::Null) {
         return;
     }
+    mouse_call(runner, c, mob, name, args);
+}
+
+/// One mouse proc: the game's `/client` override, else BYOND's default (the atom's own proc).
+fn mouse_call(runner: &mut Runner, c: ObjId, mob: Value, name: &[u8], args: Vec<Value>) {
     let ty = runner.world.obj(c).ty;
     if let Some(p) = ty.and_then(|t| dm_proc(runner, t, name)) {
         runner.call_now_as(p, Value::Obj(c), mob, args);

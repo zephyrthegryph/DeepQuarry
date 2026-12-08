@@ -151,9 +151,13 @@ Kinds 5-10 resolved nothing. The connection task maps a slot back to the world k
 reference to something the client never had is null.
 
 Procs: operation 3 Click, 4 DblClick, 5 MouseUp, 6 MouseDown (`mouse_receiver_probe.dm`: the first three values are
-`location, control, params`), 7 MouseDrop, 8 MouseDrag, 9 MouseEntered, 0x1c MouseMove, 0x1e MouseWheel. The game's
-`/client` proc runs when it overrides it (CHOMP: `entry.dm`), else BYOND's default, which calls the atom's proc with the
-client's arguments after the object; both run with `usr` the client's mob (`Vm::call_sync_as`).
+`location, control, params`). Operation 8 is the pointer over an atom, and DreamDaemon keeps the hovered atom per client
+(probed 2026-12-07, several commands on one connection, `rd-headless-bootstrap --then-payload-hex`): over a new atom it calls
+MouseEntered with the values; over the same atom again MouseMove with the new values; over another atom MouseExited on the old
+one with the values its MouseEntered got, then MouseEntered on the new one; over nothing (kind 0) MouseExited only. Every value
+is passed through as an argument, whatever its count (a tag-3 reference arrived as null). Operation 9 ran nothing in any
+form. The game's `/client` proc runs when it overrides it (CHOMP: `entry.dm`), else BYOND's default, which calls the atom's
+proc with the client's arguments after the object; both run with `usr` the client's mob (`Vm::call_sync_as`).
 
 Links (`0x0081`): `/client/Topic(href, href_list, hsrc)` with `hsrc = locate(href_list["src"])` (a tag or a `ref()` text,
 `World::locate_ref_text`); BYOND's default calls `hsrc.Topic(href, href_list)`. Not done: a compile-time `tag` default is not
@@ -180,10 +184,9 @@ mob, a turf, the area and two objs through kinds 1-4, a tag-0 value, `/client/Cl
 kind 0 and an unknown slot running nothing, and a link reaching `obj.Topic` through the default `hsrc` dispatch;
 `protocol/tests/phase_two_mouse.rs` decodes and re-encodes DreamDaemon's 41- and 45-byte forms byte for byte.
 
-Not proven yet: the argument layout of MouseDrop/MouseDrag (operations 7, 8) and MouseWheel (0x1e) values; the routing
-uses the stock producer's slots (`MouseSourceAndTargetSlots`) and is marked in `client.rs`. A DreamDaemon probe (the same
-world with every mouse proc logged) ran no proc for commands whose values carried a tag-0 reference (`00 kind u32`) or a tag-3
-reference, for operations 7, 8, 9, 0x1c, 0x1d, nor for a wheel command with text and number values, while plain Clicks in the
-same run did: the value form a real Dream Seeker sends for an atom is not the header's form, and settling it needs a capture
-of a real client's drag (not taken: this lane does not drive the mouse). Our server accepts tag-0 references in values (they
-are the only reference form the protocol crate names); a real client's other form would arrive as text and be passed on.
+Not proven yet: MouseDrop, MouseDrag and MouseWheel. DreamDaemon ran none of them for operations 7, 9, 0x1c, 0x1d or 0x1e
+with values of text, numbers, tag-0 or tag-3 references (3 or 6 values), alone or after MouseDown and a hover on another atom
+followed by MouseUp there (that ran MouseDown, MouseEntered, MouseUp only). Settling it needs a capture of a real Dream
+Seeker's drag (not taken: this lane does not drive the mouse). Decision: operation 7 and 0x1e keep the stock producer's slots
+(`MouseSourceAndTargetSlots`, marked in `client.rs`) so a real client's drop or wheel has a route; 0x1c and 0x1d are not
+routed (a gap note). Probe: `fixtures/byond-516/mouse_target_probe.dm` and `mouse_hover_sequences.sh`.

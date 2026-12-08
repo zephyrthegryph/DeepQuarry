@@ -847,6 +847,11 @@ fn mouse_commands_reach_the_game() {
         // The objs: slots 0 and 1 in the order the client was sent them.
         mouse_payload(6, 1, 0, &[]),
         mouse_payload(5, 1, 1, &[]),
+        // The pointer over obj A, over it again, over obj B, over nothing (operation 8; DreamDaemon's hover order).
+        mouse_payload(8, 1, 0, &[mouse_text("e1"), mouse_text("c"), mouse_text("p")]),
+        mouse_payload(8, 1, 0, &[mouse_text("m1"), mouse_text("c"), mouse_text("p")]),
+        mouse_payload(8, 1, 1, &[mouse_text("e2"), mouse_text("c"), mouse_text("p")]),
+        mouse_payload(8, 0, 0, &[mouse_text("n"), mouse_text("c"), mouse_text("p")]),
         // Nothing (kind 0) and a slot the client was never sent: no proc runs.
         mouse_payload(3, 0, 0, &[]),
         mouse_payload(3, 1, 40, &[]),
@@ -894,4 +899,15 @@ fn mouse_commands_reach_the_game() {
     assert_eq!(downs.len(), 2, "MouseDown on obj slot 0 and MouseUp on obj slot 1: {downs:?}");
     assert!(downs.iter().any(|l| l.contains("src=obj A")) && downs.iter().any(|l| l.contains("src=obj B")), "{downs:?}");
     assert_eq!(log.iter().filter(|l| l.starts_with("CLIENT_CLICK|")).count(), 2, "kind 0 and an unknown slot run no proc");
+    let hover: Vec<&str> = log.iter().filter(|l| l.starts_with("ENTERED|") || l.starts_with("EXITED|") || l.starts_with("MOVE|")).map(String::as_str).collect();
+    assert_eq!(
+        hover,
+        [
+            "ENTERED|src=obj A|1=text:e1;2=text:c;3=text:p;",
+            "MOVE|src=obj A|1=text:m1;2=text:c;3=text:p;",
+            "EXITED|src=obj A|1=text:e1;2=text:c;3=text:p;",
+            "ENTERED|src=obj B|1=text:e2;2=text:c;3=text:p;",
+            "EXITED|src=obj B|1=text:e2;2=text:c;3=text:p;",
+        ]
+    );
 }
