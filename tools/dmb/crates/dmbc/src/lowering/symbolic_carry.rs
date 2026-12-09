@@ -294,6 +294,60 @@ impl RequestCarry {
     }
 }
 
+/// A held unit is found by an aligned cursor over the held positions: the identity at the cursor, or within this many
+/// positions after it (both rosters are in declaration order, so a body added or removed shifts the rest by a few).
+const ALIGN_WINDOW: usize = 256;
+
+/// Where each of `identities` was held (`held`: the last request's positions, `None` for an empty one), and the held
+/// positions no identity takes (units gone). An aligned cursor matches what moved by a few positions; a unit moved farther
+/// (an identity unmatched by the cursor that a gone position holds) is matched through a map of the gone positions only,
+/// which are few. Positions are matched by identity alone, so the answer is the map a whole-roster lookup gives when
+/// identities are unique (a duplicate takes its first position, as the cursor meets it).
+fn align_positions(held: &[Option<UnitIdentity>], identities: &[UnitIdentity]) -> (Vec<Option<usize>>, Vec<usize>) {
+    let mut from = vec![None; identities.len()];
+    let mut taken = vec![false; held.len()];
+    let mut cursor = 0usize;
+    let mut unmatched = Vec::new();
+    for (position, identity) in identities.iter().enumerate() {
+        let at = held[cursor.min(held.len())..]
+            .iter()
+            .take(ALIGN_WINDOW)
+            .position(|held| held.as_ref() == Some(identity))
+            .map(|offset| cursor + offset);
+        match at {
+            Some(at) => {
+                from[position] = Some(at);
+                taken[at] = true;
+                cursor = at + 1;
+            }
+            None => unmatched.push(position),
+        }
+    }
+    if !unmatched.is_empty() {
+        let mut gone: std::collections::HashMap<UnitIdentity, usize> = std::collections::HashMap::new();
+        for (at, identity) in held.iter().enumerate() {
+            if let (false, Some(identity)) = (taken[at], identity) {
+                gone.entry(*identity).or_insert(at);
+            }
+        }
+        for position in unmatched {
+            if let Some(at) = gone.remove(&identities[position]) {
+                from[position] = Some(at);
+                taken[at] = true;
+            }
+        }
+    }
+    let gone: Vec<usize> = (0..held.len()).filter(|at| !taken[*at] && held[*at].is_some()).collect();
+    dm_profile::detail_note(format_args!(
+        "detail lowering.align: {} positions, {} held, {} matched, {} gone",
+        identities.len(),
+        held.len(),
+        from.iter().filter(|at| at.is_some()).count(),
+        gone.len()
+    ));
+    (from, gone)
+}
+
 impl SessionSymbolicMemo {
     /// Start this request's carry. Called once per lowering stage, before any body is admitted.
     pub(in crate::lowering) fn begin_carry(
@@ -348,14 +402,21 @@ impl SessionSymbolicMemo {
             }
             let _timer = dm_profile::detail_timer("lowering.carry.align");
             let identities = identities();
-            let mut by_identity: std::collections::HashMap<UnitIdentity, Arc<Record>> =
-                carry.rows.iter().flatten().map(|(identity, record)| (*identity, Arc::clone(record))).collect();
-            let rows: Vec<_> = identities
+            let held: Vec<Option<UnitIdentity>> =
+                carry.rows.iter().map(|row| row.as_ref().map(|(identity, _)| *identity)).collect();
+            let (from, gone) = align_positions(&held, &identities);
+            let rows: Vec<_> = from
                 .iter()
-                .map(|identity| by_identity.remove(identity).map(|record| (*identity, record)))
+                .zip(&identities)
+                .map(|(at, identity)| {
+                    at.and_then(|at| carry.rows[at].as_ref()).map(|(_, record)| (*identity, Arc::clone(record)))
+                })
                 .collect();
             let added = rows.iter().filter(|row| row.is_none()).count();
-            removed = by_identity.into_iter().collect();
+            removed = gone
+                .into_iter()
+                .filter_map(|at| carry.rows[at].as_ref().map(|(identity, record)| (*identity, Arc::clone(record))))
+                .collect();
             crate::daemon_eprintln!(
                 "native lowering carry: the roster changed length ({} to {roster_len}): rows moved to their unit's position, {} units gone, {added} positions new",
                 carry.rows.len(),
@@ -448,23 +509,25 @@ impl SessionSymbolicMemo {
         if units.len() != certs.len() {
             return Err("unit count differs");
         }
-        let mut by_identity = std::collections::HashMap::with_capacity(certs.len());
-        for (unit, cert) in units.into_iter().zip(certs) {
-            if unit.identity != cert.identity || by_identity.insert(cert.identity, (unit, cert)).is_some() {
-                return Err("a unit held twice");
-            }
+        if units.iter().zip(&certs).any(|(unit, cert)| unit.identity != cert.identity) {
+            return Err("a unit held twice");
         }
+        let held: Vec<Option<UnitIdentity>> = certs.iter().map(|cert| Some(cert.identity)).collect();
+        let (from, gone) = align_positions(&held, identities);
+        let mut slots: Vec<Option<(CompletedUnit<T>, UnitCert)>> = units.into_iter().zip(certs).map(Some).collect();
         let mut aligned_units = Vec::with_capacity(identities.len());
         let mut aligned_certs = Vec::with_capacity(identities.len());
-        for identity in identities {
-            let (unit, cert) = by_identity.remove(identity).ok_or("a body added")?;
+        for at in from {
+            // A position no held unit moves to, or a unit held twice (its second position finds the slot taken).
+            let at = at.ok_or("a body added")?;
+            let (unit, cert) = slots[at].take().ok_or("a unit held twice")?;
             aligned_units.push(unit);
             aligned_certs.push(cert);
         }
         crate::daemon_eprintln!(
             "native lowering kept units: moved to the new roster ({} positions, {} units gone)",
             identities.len(),
-            by_identity.len()
+            gone.len()
         );
         Ok((aligned_units, aligned_certs))
     }
@@ -694,5 +757,46 @@ impl SessionSymbolicMemo {
             }
         }
         *held = Some(Arc::new(LoweringCarry { mark, rows }));
+    }
+}
+
+#[cfg(test)]
+mod align_tests {
+    use super::*;
+    fn unit(name: &str) -> UnitIdentity {
+        UnitIdentity {
+            owner: SymbolId::of("/datum"),
+            name: SymbolId::of(name),
+            namespace: crate::lowering::Namespace::Proc,
+            occurrence: 0,
+        }
+    }
+    fn held(names: &[&str]) -> Vec<Option<UnitIdentity>> {
+        names.iter().map(|name| (!name.is_empty()).then(|| unit(name))).collect()
+    }
+    fn now(names: &[&str]) -> Vec<UnitIdentity> {
+        names.iter().map(|name| unit(name)).collect()
+    }
+    #[test]
+    fn positions_follow_units_added_removed_and_moved() {
+        // Added in front and in the middle: the rest keep their rows.
+        let (from, gone) = align_positions(&held(&["a", "b", "c"]), &now(&["n", "a", "b", "m", "c"]));
+        assert_eq!(from, vec![None, Some(0), Some(1), None, Some(2)]);
+        assert!(gone.is_empty());
+        // Removed: its row is gone, an empty held position is not.
+        let (from, gone) = align_positions(&held(&["a", "", "b", "c"]), &now(&["a", "c"]));
+        assert_eq!((from, gone), (vec![Some(0), Some(3)], vec![2]));
+        // Moved past the others (the cursor passes it) and moved farther than the window: matched by identity.
+        let (from, gone) = align_positions(&held(&["a", "b", "c"]), &now(&["b", "c", "a"]));
+        assert_eq!((from, gone), (vec![Some(1), Some(2), Some(0)], vec![]));
+        let names: Vec<String> = (0..2 * ALIGN_WINDOW).map(|n| format!("u{n}")).collect();
+        let mut moved: Vec<&str> = names.iter().map(String::as_str).collect();
+        let last = moved.pop().unwrap();
+        moved.insert(0, last);
+        let previous: Vec<&str> = names.iter().map(String::as_str).collect();
+        let (from, gone) = align_positions(&held(&previous), &now(&moved));
+        assert!(gone.is_empty());
+        assert_eq!(from[0], Some(names.len() - 1));
+        assert!(from[1..].iter().enumerate().all(|(at, from)| *from == Some(at)));
     }
 }
