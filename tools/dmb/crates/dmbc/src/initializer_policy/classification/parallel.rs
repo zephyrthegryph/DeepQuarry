@@ -282,9 +282,27 @@ fn classify_keyed(
     // Keys, modifier facts and class keys. A write equal to its row whose modifier receipt holds keeps the row's fact.
     // No value is classified unless every modifier boundary was admitted.
     let phase = dm_profile::detail_timer("init.classify.modifier_facts");
+    let whole = (AtomicUsize::new(0), AtomicUsize::new(0));
     let keyed = map_buckets(buckets, evaluator, executor, |_, bucket, worker| {
         let owner = writes[bucket.ordinals[0]].lexical_owner;
-        let held = BucketRows::new(previous.as_ref().and_then(|rows| rows.owners.get(&owner)));
+        let group = previous.as_ref().and_then(|rows| rows.owners.get(&owner));
+        // An owner whose writes are its rows' writes, position for position, keeps every key: no locator, key or
+        // duplicate count is computed for it (`take_owner_whole`).
+        if let Some(keyed) = group.and_then(|group| {
+            take_owner_whole(
+                group,
+                &bucket.ordinals,
+                writes,
+                modifier_context,
+                class_context,
+                &admission,
+            )
+        }) {
+            whole.0.fetch_add(1, Ordering::Relaxed);
+            whole.1.fetch_add(keyed.len(), Ordering::Relaxed);
+            return Ok(keyed);
+        }
+        let held = BucketRows::new(group);
         let mut modifier_duplicates = HashMap::<Vec<u8>, u32>::new();
         let mut class_duplicates = HashMap::<Vec<u8>, u32>::new();
         let mut keyed = Vec::with_capacity(bucket.ordinals.len());
@@ -512,6 +530,10 @@ fn classify_keyed(
         .store
         .rows_reused
         .fetch_add(kept_rows as u64, Ordering::Relaxed);
+    reuse
+        .store
+        .owners_whole
+        .fetch_add(whole.0.load(Ordering::Relaxed) as u64, Ordering::Relaxed);
     let pending: Vec<PendingWrite> = ordered
         .into_iter()
         .map(|pending| pending.expect("all successful initializer buckets cover source roster"))
@@ -529,14 +551,17 @@ fn classify_keyed(
             &keyed,
             &admission,
             &pending,
+            factory_policy,
         )
     });
     let _phase = dm_profile::detail_timer("init.classify.tokens");
     crate::daemon_eprintln!(
-        "native init rows: {kept_rows} of {} writes kept by key, {} classified through the stores ({modifier_kept} of them kept the modifier fact); owners kept whole {kept_owners} of {}; claims carried {}, released {}",
+        "native init rows: {kept_rows} of {} writes kept by key, {} classified through the stores ({modifier_kept} of them kept the modifier fact); owners kept whole {kept_owners} of {}; owners taken by position {} ({} writes, no key computed); claims carried {}, released {}",
         writes.len(),
         writes.len() - kept_rows,
         buckets.len(),
+        whole.0.load(Ordering::Relaxed),
+        whole.1.load(Ordering::Relaxed),
         match carried {
             Some((Some(modifiers), Some(values))) => format!("{modifiers}+{values}"),
             Some(_) => "none (no published lease)".into(),
@@ -575,6 +600,48 @@ fn classify_keyed(
     }
     Ok(classified)
 }
+/// One owner's keys taken from its previous rows by position (incremental_core.md section 23, piece 7b): the owner has as
+/// many writes as rows, each write equals its row's write, each row is complete, was keyed under this request's two
+/// contexts (the digest a modifier and a class key carry after their tag byte) and its modifier receipt holds. Then each
+/// write's locator, duplicate counts and both keys are its row's (they are functions of the owner's writes in order, the
+/// contexts and the modifier fact), so none is computed. Any other owner takes the per-write path; a value receipt is
+/// still checked per row by the value pass.
+fn take_owner_whole(
+    rows: &[Arc<Row>],
+    ordinals: &[usize],
+    writes: &[InitializerWrite],
+    modifier_context: u128,
+    class_context: u128,
+    admission: &super::super::current_admission::Admission<'_, '_>,
+) -> Option<Vec<Keyed>> {
+    if rows.len() != ordinals.len() {
+        return None;
+    }
+    let (modifier_context, class_context) = (modifier_context.to_le_bytes(), class_context.to_le_bytes());
+    let mut keyed = Vec::with_capacity(rows.len());
+    for (row, &ordinal) in rows.iter().zip(ordinals) {
+        let value = row.value.as_ref()?;
+        let modifier = row.modifier.as_ref()?;
+        if row.key.get(1..17) != Some(&modifier_context[..])
+            || value.key.get(1..17) != Some(&class_context[..])
+            || row.input.as_ref() != &writes[ordinal]
+            || admission
+                .first_changed_receipted(&modifier.receipt, |_| {})
+                .is_some()
+        {
+            return None;
+        }
+        keyed.push(Keyed {
+            modifier: ModifierKey::new(Arc::clone(&row.key), Arc::clone(&row.input)),
+            fact: row.fact,
+            modifier_part: Some(modifier.clone()),
+            modifier_kept: true,
+            class_key: Arc::clone(&value.key),
+            held: Some(Arc::clone(row)),
+        });
+    }
+    Some(keyed)
+}
 /// `DMB_INIT_VERIFY`: classify every write through the stores as well (the path every write took before the rows) and
 /// compare each with the keyed result. Returns the full path's pending writes for the token comparison.
 #[allow(clippy::too_many_arguments)]
@@ -588,8 +655,15 @@ fn verify_classification(
     keyed: &[Vec<Keyed>],
     admission: &super::super::current_admission::Admission<'_, '_>,
     pending: &[PendingWrite],
+    factory_policy: u128,
 ) -> Option<Vec<PendingWrite>> {
+    let modifier_context = modifier_facts::modifier_context(evaluator, reuse)
+        .expect("a recording factory has a modifier context");
+    let class_context = artifact::key_context(reuse, factory_policy);
     let full = map_buckets(buckets, evaluator, executor, |index, bucket, worker| {
+        // The keys as the per-write path computes them, to check the keys an owner took by position.
+        let mut modifier_duplicates = HashMap::<Vec<u8>, u32>::new();
+        let mut class_duplicates = HashMap::<Vec<u8>, u32>::new();
         bucket
             .ordinals
             .iter()
@@ -597,6 +671,10 @@ fn verify_classification(
             .map(|(local, &ordinal)| {
                 let write = &writes[ordinal];
                 let keyed = &keyed[index][local];
+                let locator = crate::initializer_lowering::receipts::fragment_locator(write);
+                let duplicate = modifier_duplicates.entry(locator.clone()).or_default();
+                let modifier_bytes = modifier_facts::modifier_key_bytes(modifier_context, &locator, *duplicate);
+                *duplicate += 1;
                 let key = ModifierKey::new(
                     Arc::clone(keyed.modifier.bytes()),
                     Arc::clone(&keyed.modifier.input),
@@ -626,9 +704,14 @@ fn verify_classification(
                     Some(admission),
                 )
                 .map_err(|failure| failure.to_string())?;
-                Ok((fact, pending))
+                let mut class_key = artifact::key_in(class_context, write, fact, &locator);
+                let duplicate = class_duplicates.entry(class_key.clone()).or_default();
+                class_key.extend_from_slice(&duplicate.to_le_bytes());
+                *duplicate += 1;
+                let keys_same = keyed.modifier.bytes()[..] == modifier_bytes[..] && keyed.class_key[..] == class_key[..];
+                Ok((fact, pending, keys_same))
             })
-            .collect::<Vec<Result<(ModifierFact, PendingWrite), String>>>()
+            .collect::<Vec<Result<(ModifierFact, PendingWrite, bool), String>>>()
     });
     let Ok(full) = full else {
         crate::daemon_eprintln!("native init verify: 0 writes compared, 1 differ MISMATCH (the full path panicked)");
@@ -643,13 +726,15 @@ fn verify_classification(
             let kept = &pending[ordinal];
             let what = match result {
                 Err(reason) => Some(format!("full path failed: {reason}")),
-                Ok((fact, full)) => {
+                Ok((fact, full, keys_same)) => {
                     let accepted_same = match (&full.accepted, &kept.accepted) {
                         (Some(a), Some(b)) => Arc::ptr_eq(a, b),
                         (None, None) => true,
                         _ => false,
                     };
-                    let what = if fact != keyed.fact {
+                    let what = if !keys_same {
+                        Some("modifier or class key".into())
+                    } else if fact != keyed.fact {
                         Some(format!("modifier fact {:?} != {fact:?}", keyed.fact))
                     } else if full.write.write != kept.write.write {
                         Some("write".into())
