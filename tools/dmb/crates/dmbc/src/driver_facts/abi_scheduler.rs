@@ -386,10 +386,6 @@ struct RowsTaken {
     boundaries_changed: usize,
 }
 
-/// A previous row is found by an aligned cursor over the previous graph (the identity at the cursor, or within this many
-/// rows after it): the rosters are both in declaration order, so no map of identities is built.
-const ROW_ALIGN_WINDOW: usize = 256;
-
 /// Which current roster entries the retained rows admit unasked: the same engine and policies as the rows were prepared
 /// with, an answer index that can say which leaves a change reached since the rows' mark, and per entry the same graph
 /// meaning, owner ancestry and boundary, and no reached semantic leaf. `None`: no row stands (nothing retained, or the
@@ -412,41 +408,8 @@ fn rows_retained(
         return None;
     }
     let reached = store.query_db.as_ref()?.leaves_reached_since(rows.mark)?;
-    // Owners whose ancestry differs (both lists are sorted by owner).
-    let mut owners_changed: std::collections::HashSet<SymbolId> = std::collections::HashSet::new();
-    previous.graph.visit_storage(|_, before| graph.visit_storage(|_, now| {
-        let (mut a, mut b) = (before.iter().peekable(), now.iter().peekable());
-        loop {
-            match (a.peek(), b.peek()) {
-                (None, None) => break,
-                (Some((owner, _)), None) => {
-                    owners_changed.insert(*owner);
-                    a.next();
-                }
-                (None, Some((owner, _))) => {
-                    owners_changed.insert(*owner);
-                    b.next();
-                }
-                (Some((x, old)), Some((y, new))) => match x.cmp(y) {
-                    std::cmp::Ordering::Less => {
-                        owners_changed.insert(*x);
-                        a.next();
-                    }
-                    std::cmp::Ordering::Greater => {
-                        owners_changed.insert(*y);
-                        b.next();
-                    }
-                    std::cmp::Ordering::Equal => {
-                        if !(Arc::ptr_eq(old, new) || old == new) {
-                            owners_changed.insert(*x);
-                        }
-                        a.next();
-                        b.next();
-                    }
-                },
-            }
-        }
-    }));
+    // Owners whose ancestry differs.
+    let owners_changed = graph.owners_changed_since(&previous.graph);
     // Units whose boundary differs (both maps are ordered by identity).
     let mut boundaries_changed: std::collections::HashSet<UnitIdentity> = std::collections::HashSet::new();
     {
@@ -484,20 +447,14 @@ fn rows_retained(
     }
     let before = previous.graph.entries();
     let now = graph.entries();
+    let aligned = graph.aligned_with(&previous.graph);
     let mut from_rows = vec![None; now.len()];
     let mut counts = [0usize; 6];
-    let mut cursor = 0usize;
     for (ordinal, meaning) in now.iter().enumerate() {
-        let at = before[cursor.min(before.len())..]
-            .iter()
-            .take(ROW_ALIGN_WINDOW)
-            .position(|held| held.identity == meaning.identity)
-            .map(|offset| cursor + offset);
-        let Some(at) = at else {
+        let Some(at) = aligned[ordinal] else {
             counts[0] += 1;
             continue;
         };
-        cursor = at + 1;
         if before[at] != *meaning {
             counts[1] += 1;
             continue;

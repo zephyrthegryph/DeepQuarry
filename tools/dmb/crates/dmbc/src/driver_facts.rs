@@ -381,19 +381,33 @@ pub fn prepare_pinned_source_abi_with_startup_on_executor_with_artifacts<R: Reso
     executor: &dm_exec::BuildExecutor,
     artifacts: Option<&AbiArtifacts>,
 ) -> Result<PreparedPinnedSourceAbi, AbiError> {
+    let timer = dm_profile::detail_timer("abi.inputs.validate");
     startup
         .validate_for(frontend)
         .map_err(AbiError::unsupported)?;
+    drop(timer);
+    let timer = dm_profile::detail_timer("abi.inputs.resolver");
     let static_resolver = startup
         .resolver(frontend, resolver)
         .map_err(AbiError::unsupported)?;
+    drop(timer);
     let resolver = &static_resolver;
+    let timer = dm_profile::detail_timer("abi.inputs.coverage");
     let coverage = crate::engine_abi_coverage::NamedEngineCoverage::pinned(engine)
         .map_err(AbiError::unsupported)?;
     let policy_identity = coverage.policy_identity();
-    let boundaries = coverage
-        .boundaries_with_units(frontend, startup.unit_members())
-        .map_err(AbiError::unsupported)?;
+    drop(timer);
+    // The boundaries by unit identity across requests (`SelectionRows`), when the session keeps ABI artifacts.
+    let boundaries = match artifacts {
+        Some(store) => coverage.boundaries_retained(
+            frontend,
+            startup.unit_members(),
+            &store.boundary_rows,
+            abi_artifacts::retained::verify(),
+        ),
+        None => coverage.boundaries_with_units(frontend, startup.unit_members()),
+    }
+    .map_err(AbiError::unsupported)?;
     let evaluator = DriverEvaluator {
         pure_calls: None,
         resource_search_context,
