@@ -6,14 +6,14 @@
 	item_state_slots = list(slot_r_hand_str = "magboots", slot_l_hand_str = "magboots")
 	overshoes = 1
 	shoes_under_pants = -1	//These things are huge
-	var/magpulse = 0
-	var/icon_base = "magboots"
+	var/magpulse = 0 as num
+	var/icon_base = "magboots" as text|null
 	///The message that gets shown when we enable the magboots.
-	var/mag_enable = "You enable the mag-pulse traction system."
+	var/mag_enable = "You enable the mag-pulse traction system." as text
 	///The message that gets shown when we disable the magboots.
-	var/mag_disable = "You disable the mag-pulse traction system."
+	var/mag_disable = "You disable the mag-pulse traction system." as text
 	///If the magboots can be removed when enabled or not.
-	var/unremovable_when_enabled = FALSE
+	var/unremovable_when_enabled = FALSE as num
 	step_volume_mod = 1.3
 	resistance_flags = FIRE_PROOF
 

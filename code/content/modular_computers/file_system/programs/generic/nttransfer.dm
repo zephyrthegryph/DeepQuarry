@@ -13,15 +13,15 @@
 	available_on_ntnet = TRUE
 	category = PROG_UTIL
 
-	var/error = ""										// Error screen
-	var/server_password = ""							// Optional password to download the file.
+	var/error = "" as text										// Error screen
+	var/server_password = "" as text							// Optional password to download the file.
 	var/tmp/datum/computer_file/provided_file	// File which is provided to clients.
 	var/datum/computer_file/downloaded_file = null		// File which is being downloaded
 	var/list/connected_clients					// List of connected clients.
 	var/tmp/datum/computer_file/program/nttransfer/remote	// Client var, specifies who are we downloading from.
-	var/download_completion = 0							// Download progress in GQ
-	var/actual_netspeed = 0								// Displayed in the UI, this is the actual transfer speed.
-	var/upload_menu = FALSE								// Whether we show the program list and upload menu
+	var/download_completion = 0 as num							// Download progress in GQ
+	var/actual_netspeed = 0 as num								// Displayed in the UI, this is the actual transfer speed.
+	var/upload_menu = FALSE as num								// Whether we show the program list and upload menu
 
 /datum/computer_file/program/nttransfer/process_tick()
 	..()

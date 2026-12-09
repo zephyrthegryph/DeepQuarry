@@ -8,7 +8,7 @@
 	anchored = TRUE
 	flags = WALL_ITEM
 	var/list/notices
-	var/base_icon_state = "nboard0"
+	var/base_icon_state = "nboard0" as text
 	var/const/max_notices = 5
 
 CAPABILITIES(/obj/structure/noticeboard)

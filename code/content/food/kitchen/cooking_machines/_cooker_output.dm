@@ -5,11 +5,11 @@
 	desc = "If you can see this description then something is wrong. Please report the bug on the tracker."
 	bitesize = 2
 
-	var/size = 5 //The quantity of reagents which is considered "normal" for this kind of food
+	var/size = 5 as num //The quantity of reagents which is considered "normal" for this kind of food
 	//These objects will change size depending on the ratio of reagents to this value
-	var/min_scale = 0.5
-	var/max_scale = 2
-	var/scale = 1
+	var/min_scale = 0.5 as num
+	var/max_scale = 2 as num
+	var/scale = 1 as num
 
 	w_class = ITEMSIZE_SMALL
 	var/prefix
@@ -165,4 +165,4 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/variable/cereal)
 	desc = "Poor little thing."
 	size = 5
 	w_class = ITEMSIZE_TINY
-	var/kitchen_tag = "animal"
+	var/kitchen_tag = "animal" as text

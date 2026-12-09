@@ -55,10 +55,10 @@ MSG_DEF_SELF(stage/lightswitch/finished, "It is finished.")
 	name = "simple frame prototype"
 	desc = "This is a prototype object and you should not see it, report to a developer"
 	anchored = TRUE
-	var/base_icon = "something"
+	var/base_icon = "something" as text
 	var/build_machine_type = null
-	var/x_offset = 26
-	var/y_offset = 26
+	var/x_offset = 26 as num
+	var/y_offset = 26 as num
 
 CAPABILITIES(/obj/structure/construction)
 	param(nameof(dir), pos = 1)

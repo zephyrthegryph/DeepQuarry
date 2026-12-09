@@ -8,8 +8,8 @@
 	density = TRUE
 	anchored = TRUE
 	w_class = ITEMSIZE_HUGE
-	var/oxygentanks = TANK_DISPENSER_CAPACITY
-	var/phorontanks = TANK_DISPENSER_CAPACITY
+	var/oxygentanks = TANK_DISPENSER_CAPACITY as num
+	var/phorontanks = TANK_DISPENSER_CAPACITY as num
 
 
 /obj/structure/dispenser/oxygen

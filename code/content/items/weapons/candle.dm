@@ -4,8 +4,8 @@
 	icon = 'icons/obj/candle.dmi'
 	icon_state = "candle1"
 	w_class = ITEMSIZE_TINY
-	var/wax = 7200 // FOUR HOUR burn time, taking into account process only calling once every two seconds or so.
-	var/icon_type = "candle"
+	var/wax = 7200 as num // FOUR HOUR burn time, taking into account process only calling once every two seconds or so.
+	var/icon_type = "candle" as text
 
 
 /// 1 (fresh) to 3 (nearly gone) by remaining wax.

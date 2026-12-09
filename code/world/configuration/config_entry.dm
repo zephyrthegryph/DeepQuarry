@@ -8,17 +8,17 @@
 	/// The file which this was loaded from, if any
 	var/resident_file
 	/// Set to TRUE if the default has been overridden by a config entry
-	var/modified = FALSE
+	var/modified = FALSE as num
 	/// The config name of a configuration type that depricates this, if it exists
 	var/deprecated_by
 	/// The /datum/config_entry type that supercedes this one
-	var/protection = NONE
+	var/protection = NONE as num
 	/// Do not instantiate if type matches this
 	var/config_abstract_type = /datum/config_entry
 	/// Force validate and set on VV. VAS proccall guard will run regardless.
-	var/vv_VAS = TRUE
+	var/vv_VAS = TRUE as num
 	/// Controls if error is thrown when duplicate configuration values for this entry type are encountered
-	var/dupes_allowed = FALSE
+	var/dupes_allowed = FALSE as num
 	/// Stores the original protection configuration, used for reset_to_default()
 	var/default_protection
 
@@ -92,9 +92,9 @@ SCHEMA(/datum/config_entry, config_entry_value, schema_any())
 /datum/config_entry/string
 	default = ""
 	config_abstract_type = /datum/config_entry/string
-	var/auto_trim = TRUE
+	var/auto_trim = TRUE as num
 	/// whether the string will be lowercased on ValidateAndSet or not.
-	var/lowercase = FALSE
+	var/lowercase = FALSE as num
 
 /datum/config_entry/string/vv_edit_var(var_name, var_value)
 	return var_name != NAMEOF(src, auto_trim) && ..()
@@ -110,9 +110,9 @@ SCHEMA(/datum/config_entry, config_entry_value, schema_any())
 /datum/config_entry/number
 	default = 0
 	config_abstract_type = /datum/config_entry/number
-	var/integer = TRUE
-	var/max_val = INFINITY
-	var/min_val = -INFINITY
+	var/integer = TRUE as num
+	var/max_val = INFINITY as num
+	var/min_val = -INFINITY as num
 
 /datum/config_entry/number/ValidateAndSet(str_val)
 	if(!VASProcCallGuard(str_val))
@@ -145,7 +145,7 @@ SCHEMA(/datum/config_entry, config_entry_value, schema_any())
 	default = list()
 	dupes_allowed = TRUE
 	/// whether the string elements will be lowercased on ValidateAndSet or not.
-	var/lowercase = FALSE
+	var/lowercase = FALSE as num
 
 /datum/config_entry/str_list/ValidateAndSet(str_val)
 	if (!VASProcCallGuard(str_val))
@@ -182,9 +182,9 @@ SCHEMA(/datum/config_entry, config_entry_value, schema_any())
 	vv_VAS = FALSE //VAS will not allow things like deleting from lists, it'll just bug horribly.
 	var/key_mode
 	var/value_mode
-	var/splitter = " "
+	var/splitter = " " as text
 	/// whether the key names will be lowercased on ValidateAndSet or not.
-	var/lowercase_key = TRUE
+	var/lowercase_key = TRUE as num
 
 /datum/config_entry/keyed_list/New()
 	. = ..()

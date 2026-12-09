@@ -120,13 +120,13 @@ CAPABILITIES(/obj/machinery/pointdefense_control)
 	circuit = VARIANT(/obj/item/circuitboard/pointdefense)
 	appearance_flags = PIXEL_SCALE
 	active = TRUE
-	var/charge_cooldown = 1 SECOND  //time between it can fire at different targets
-	var/last_shot = 0
-	var/kill_range = 18
-	var/rotation_speed = 4.5 SECONDS  //How quickly we turn to face threats
+	var/charge_cooldown = 1 SECOND as num  //time between it can fire at different targets
+	var/last_shot = 0 as num
+	var/kill_range = 18 as num
+	var/rotation_speed = 4.5 SECONDS as num  //How quickly we turn to face threats
 	var/obj/effect/meteor/engaging = null // The meteor we're shooting at (a relation view)
 	var/id_tag = null
-	var/fire_sounds = SFX_WEAPONS_FRIGATE_TURRET_FRIGATE_TURRET_FIRE_MIX
+	var/fire_sounds = SFX_WEAPONS_FRIGATE_TURRET_FRIGATE_TURRET_FIRE_MIX as text
 
 /// Steps (watches for and shoots meteors) while switched on and working.
 

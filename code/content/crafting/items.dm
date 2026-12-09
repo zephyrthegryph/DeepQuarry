@@ -223,8 +223,8 @@ CAPABILITIES(/obj/item/material/twohanded/sledgehammer/gravity)
 	force_wielded = 18
 	force_divisor = 0.3 // 18 with hardness 60 (steel)
 	unwielded_force_divisor = 0.10
-	var/defend_chance = 50
-	var/projectile_parry_chance = 50
+	var/defend_chance = 50 as num
+	var/projectile_parry_chance = 50 as num
 
 /obj/item/clothing/suit/armor/alien/dreamercloak
 	name = "Dreamer Cloak"
@@ -274,7 +274,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/alien/dreamercloak)
 	..()
 
 /// TRUE while worn (equipped() sets it): the slow step purges the wearer's toxins; taken off, it parks.
-/obj/item/clothing/gloves/toxinregen/var/tmp/purging = FALSE
+/obj/item/clothing/gloves/toxinregen/var/tmp/purging = FALSE as num
 
 CAPABILITIES(/obj/item/clothing/gloves/toxinregen)
 	configure(item_protection(siemens = 0, cold_parts = HANDS, min_cold = GLOVES_MIN_COLD_PROTECTION_TEMPERATURE, heat_parts = HANDS, max_heat = GLOVES_MAX_HEAT_PROTECTION_TEMPERATURE))

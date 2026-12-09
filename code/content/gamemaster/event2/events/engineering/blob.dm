@@ -6,8 +6,8 @@
 	event_class = "blob" // This makes it so there is no potential for multiple blob events of different types happening in the same round.
 	event_type = /datum/event2/event/blob
 	// In the distant future, if a mechanical skill system were to come into being, these vars could be replaced with skill checks so off duty people could count.
-	var/required_fighters = 2 // Fighters refers to engineering OR security.
-	var/required_support = 1 // Support refers to doctors AND roboticists, depending on fighter composition.
+	var/required_fighters = 2 as num // Fighters refers to engineering OR security.
+	var/required_support = 1 as num // Support refers to doctors AND roboticists, depending on fighter composition.
 
 /datum/event2/meta/blob/hard
 	name = "harder blob"
@@ -81,7 +81,7 @@
 	)
 	var/list/open_turfs
 	var/spawn_blob_type = /obj/structure/blob/core/random_medium
-	var/number_of_blobs = 1
+	var/number_of_blobs = 1 as num
 	/// Relation list: the blob cores created (a destroyed core leaves it).
 	var/list/obj/structure/blob/core/blobs
 

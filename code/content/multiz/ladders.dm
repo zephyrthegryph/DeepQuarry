@@ -11,7 +11,7 @@
 	var/obj/structure/ladder/target_up
 	var/obj/structure/ladder/target_down
 
-	var/climb_time = 2 SECONDS
+	var/climb_time = 2 SECONDS as num
 
 /obj/structure/ladder/proc/init_connect(datum/act/timer/A)
 	attempt_connection()

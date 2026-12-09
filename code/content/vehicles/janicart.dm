@@ -17,10 +17,10 @@
 	mob_offset_y = 7
 	flags = OPENCONTAINER
 
-	var/scrubbing = FALSE //Floor cleaning enabled
-	var/amount_per_transfer_from_this = 5 //shit I dunno, adding this so syringes stop runtime erroring. --NeoFite
+	var/scrubbing = FALSE as num //Floor cleaning enabled
+	var/amount_per_transfer_from_this = 5 as num //shit I dunno, adding this so syringes stop runtime erroring. --NeoFite
 	var/tmp/obj/item/storage/bag/trash/mybag
-	var/callme = "janitor cart" //how do people refer to it?
+	var/callme = "janitor cart" as text //how do people refer to it?
 
 	key_type = /obj/item/key/janicart
 

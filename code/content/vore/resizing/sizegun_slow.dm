@@ -6,24 +6,24 @@
 	desc = "A highly advanced ray gun, designed for progressive and gradual changing of size. Size trading can be toggled on via alt-clicking."
 	icon = 'icons/obj/gun.dmi'
 	icon_state = "sizegun-old-0"
-	var/base_icon_state = "sizegun-old"
+	var/base_icon_state = "sizegun-old" as text
 	w_class = ITEMSIZE_NORMAL
-	var/beam_range = 4 // How many tiles away it can scan. Changing this also changes the box size.
+	var/beam_range = 4 as num // How many tiles away it can scan. Changing this also changes the box size.
 	/// The running beam (sizegun_step()): target, user and held-item handles, the target's starting
 	/// scale, the beam handle, the outline filter, the box segments and the user's client.
 	var/tmp/list/beam_state
-	var/sizeshift_mode = SIZE_SHRINK
-	var/size_increment = 0.01
+	var/sizeshift_mode = SIZE_SHRINK as num
+	var/size_increment = 0.01 as num
 	// The scan in progress (relation views: a deleted target, user or beam reads null, and the
 	// next step still reaches sizegun_finish() to clean up).
 	var/atom/current_target
 	var/mob/living/scan_user
 	var/obj/item/scan_hand
 	var/datum/beam/scan_beam_effect
-	var/trading = 0
+	var/trading = 0 as num
 
 /// Set to true when scanning, to stop multiple scans.
-/obj/item/slow_sizegun/var/busy = FALSE
+/obj/item/slow_sizegun/var/busy = FALSE as num
 /// The look (the draw sweep: from its template).
 /obj/item/slow_sizegun/draw(datum/look/look)
 	..()

@@ -8,27 +8,27 @@ GLOBAL_VAR(bomb_set)
 	icon = 'icons/obj/stationobjs.dmi'
 	icon_state = "nuclearbomb0"
 	density = TRUE
-	var/deployable = 0.0
-	var/extended = 0.0
-	var/lighthack = 0
-	var/opened = 0
-	var/timeleft = 60.0
-	var/timing = 0.0
-	var/r_code = "ADMIN"
-	var/code = ""
-	var/yes_code = 0.0
-	var/safety = 1.0
+	var/deployable = 0.0 as num
+	var/extended = 0.0 as num
+	var/lighthack = 0 as num
+	var/opened = 0 as num
+	var/timeleft = 60.0 as num
+	var/timing = 0.0 as num
+	var/r_code = "ADMIN" as text
+	var/code = "" as text|null
+	var/yes_code = 0.0 as num
+	var/safety = 1.0 as num
 	var/obj/item/disk/nuclear/auth
 	var/list/wires_list
 	var/light_wire
 	var/safety_wire
 	var/timing_wire
-	var/removal_stage = 0 // 0 is no removal, 1 is covers removed, 2 is covers open,
+	var/removal_stage = 0 as num // 0 is no removal, 1 is covers removed, 2 is covers open,
 	  					// 3 is sealant open, 4 is unwrenched, 5 is removed from bolts.
 	// TGUI: which view the same TGUI window shows. attack_hand sets
 	// it FALSE for the main control panel; wirecutter/multitool use sets it
 	// TRUE for the wire-defusion panel.
-	var/wire_view = FALSE
+	var/wire_view = FALSE as num
 	use_power = USE_POWER_OFF
 
 /obj/machinery/nuclearbomb/proc/seed_wire_states()

@@ -12,8 +12,8 @@ If the spell_projectile is seeking, it will update its target every process and 
 
 	var/proj_type = /obj/item/projectile/spell_projectile //use these. They are very nice
 
-	var/proj_step_delay = 1 //lower = faster
-	var/cast_prox_range = 1
+	var/proj_step_delay = 1 as num //lower = faster
+	var/cast_prox_range = 1 as num
 
 /datum/spell/targeted/projectile/cast(list/targets, mob/user, target_zone)
 

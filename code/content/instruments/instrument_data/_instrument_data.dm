@@ -20,17 +20,17 @@
 	/// Used for categorization subtypes
 	abstract_type = /datum/instrument
 	/// Name of the instrument
-	var/name = "Generic instrument"
+	var/name = "Generic instrument" as text
 	/// Uniquely identifies this instrument so runtime changes are possible as opposed to paths. If this is unset, things will use path instead.
 	var/id
 	/// Category
-	var/category = "Unsorted"
+	var/category = "Unsorted" as text
 	/// Write here however many samples, follow this syntax: "%note num%"='%sample file%' eg. "27"='synthesizer/e2.ogg'. Key must never be lower than 0 and higher than 127
 	var/list/real_samples
 	/// assoc list key = /datum/instrument_key. do not fill this yourself!
 	var/list/samples
 	/// See __DEFINES/flags/instruments.dm
-	var/instrument_flags = NONE
+	var/instrument_flags = NONE as num
 	/// For legacy instruments, the path to our notes
 	var/legacy_instrument_path
 	/// For legacy instruments, our file extension
@@ -38,13 +38,13 @@
 	/// What songs are using us
 	var/list/songs_using	// a relation list: a deleted song leaves it
 	/// Don't touch this
-	var/static/HIGHEST_KEY = 127
+	var/static/HIGHEST_KEY = 127 as num
 	/// Don't touch this x2
-	var/static/LOWEST_KEY = 0
+	var/static/LOWEST_KEY = 0 as num
 	/// Oh no - For truly troll instruments.
-	var/admin_only = FALSE
+	var/admin_only = FALSE as num
 	/// Volume multiplier. Synthesized instruments are quite loud and I don't like to cut off potential detail via editing. (someone correct me if this isn't a thing)
-	var/volume_multiplier = 0.33
+	var/volume_multiplier = 0.33 as num
 
 CAPABILITIES(/datum/instrument)
 	ref_many(nameof(songs_using))

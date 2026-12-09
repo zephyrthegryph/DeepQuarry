@@ -121,6 +121,16 @@ impl<'a> SkeletonView<'a> {
             None => std::borrow::Cow::Owned(self.to_vec()),
         }
     }
+    /// Whether this view is exactly `leaves` (empty leaves aside), each the same allocation: then its
+    /// rows are theirs without visiting one. False says nothing (compare the rows).
+    pub(crate) fn is_leaves(self, leaves: &[Arc<Vec<Skeleton>>]) -> bool {
+        let Backing::Shared(roster) = self.backing else {
+            return false;
+        };
+        self.begin == 0
+            && self.len == roster.len
+            && roster.chunks.iter().map(Arc::as_ptr).eq(leaves.iter().filter(|leaf| !leaf.is_empty()).map(Arc::as_ptr))
+    }
     pub(crate) fn iter(self) -> SkeletonIter<'a> {
         SkeletonIter {
             view: self,

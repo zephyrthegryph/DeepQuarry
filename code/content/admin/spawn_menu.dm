@@ -1,12 +1,12 @@
 /datum/spawn_menu
 	/// Does the menu default to a regex prefix?
-	var/regex_search = FALSE
+	var/regex_search = FALSE as num
 	/// Does the search include atom names?
-	var/name_search = TRUE
+	var/name_search = TRUE as num
 	/// Should we display full typepaths or the condensed versions?
-	var/fancy_types = TRUE
+	var/fancy_types = TRUE as num
 	/// Should abstract types be included in the search?
-	var/include_abstracts = FALSE
+	var/include_abstracts = FALSE as num
 	/// Initial search value from the latest command
 	var/init_value = null
 

@@ -15,7 +15,7 @@
 /// Batches nest; only the outermost end flushes.
 
 /datum/system/contracts
-	var/contract_batch_depth = 0
+	var/contract_batch_depth = 0 as num
 	/// handle_of(atom) -> /datum/contract_damage_report, in first-hit order.
 	var/alist/pending_damage_reports
 	/// window key -> TRUE when the batch revised it (the event is the window's batch_event).
@@ -49,9 +49,9 @@ CAPABILITIES(/datum/system/contracts)
 	var/x
 	var/y
 	var/z
-	var/total_amount = 0
-	var/integrity = 0
-	var/max_integrity = 0
+	var/total_amount = 0 as num
+	var/integrity = 0 as num
+	var/max_integrity = 0 as num
 
 /datum/contract_damage_report/New(atom/source)
 	. = ..()

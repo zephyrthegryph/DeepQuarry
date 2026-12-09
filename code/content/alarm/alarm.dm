@@ -2,10 +2,10 @@
 
 /datum/alarm_source
 	var/source		= null	// The source trigger
-	var/source_name = ""	// The name of the source should it be lost (for example a destroyed camera)
-	var/duration	= 0		// How long this source will be alarming, 0 for indefinetely.
-	var/severity 	= 1		// How severe the alarm from this source is.
-	var/start_time = 0 // When this source began alarming.
+	var/source_name = "" as text	// The name of the source should it be lost (for example a destroyed camera)
+	var/duration	= 0 as num		// How long this source will be alarming, 0 for indefinetely.
+	var/severity 	= 1 as num		// How severe the alarm from this source is.
+	var/start_time = 0 as num // When this source began alarming.
 	COOLDOWN_DECLARE(end_time)		// Use to set when this trigger should clear, in case the source is lost.
 
 /datum/alarm_source/New(atom/source)
@@ -21,7 +21,7 @@
 	var/last_name	//The last acquired name, used should origin be lost
 	var/tmp/area/last_camera_area	//The last area in which cameras where fetched, used to see if the camera list should be updated.
 	COOLDOWN_DECLARE(end_time)//Used to set when this alarm should clear, in case the origin is lost.
-	var/hidden = FALSE				//If this alarm can be seen from consoles or other things.
+	var/hidden = FALSE as num				//If this alarm can be seen from consoles or other things.
 
 CAPABILITIES(/datum/alarm)
 	ref_one(nameof(origin), /atom)

@@ -6,7 +6,7 @@
 	density = TRUE
 	opacity = 1
 	anchored = TRUE
-	var/excavation_level = 0
+	var/excavation_level = 0 as num
 	/// Owned: the boulder's own geosample and the artifact find it took over from its mine turf.
 	var/tmp/datum/geosample/geological_data_static
 	var/tmp/datum/artifact_find/artifact_find_static

@@ -13,18 +13,18 @@ STATIC_ENTRY(mob_nature)
 	return entry_make(ENTRY_MOB_NATURE, null, list("can_pain_emote" = can_pain_emote, "pain_1p" = pain_1p, "pain_3p" = pain_3p, "death_sound" = death_sound, "name_the_meat" = name_the_meat, "gib_on_butchery" = gib_on_butchery, "drops_organs" = drops_organs, "no_vore" = no_vore, "restrict_vore_ventcrawl" = restrict_vore_ventcrawl, "faction_bump_vore" = faction_bump_vore, "belly_size" = belly_size, "vore_eyes" = vore_eyes))
 
 /datum/type_trait/mob_nature
-	var/can_pain_emote = TRUE
+	var/can_pain_emote = TRUE as num
 	var/pain_1p = null
 	var/pain_3p = null
 	var/death_sound = null
-	var/name_the_meat = TRUE
-	var/gib_on_butchery = FALSE
-	var/drops_organs = TRUE
-	var/no_vore = FALSE
-	var/restrict_vore_ventcrawl = FALSE
-	var/faction_bump_vore = FALSE
-	var/belly_size = 1
-	var/vore_eyes = FALSE
+	var/name_the_meat = TRUE as num
+	var/gib_on_butchery = FALSE as num
+	var/drops_organs = TRUE as num
+	var/no_vore = FALSE as num
+	var/restrict_vore_ventcrawl = FALSE as num
+	var/faction_bump_vore = FALSE as num
+	var/belly_size = 1 as num
+	var/vore_eyes = FALSE as num
 
 /datum/type_trait/mob_nature/copy_values(datum/type_trait/mob_nature/into)
 	into.can_pain_emote = can_pain_emote

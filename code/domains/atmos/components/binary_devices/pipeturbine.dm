@@ -9,23 +9,23 @@
 	anchored = FALSE
 	density = TRUE
 
-	var/efficiency = 0.4
-	var/kin_energy = 0
+	var/efficiency = 0.4 as num
+	var/kin_energy = 0 as num
 	/// PROTO gas ports (atmos_air_set()): private until bound to a pipe network's mixture.
 	var/datum/gas_mixture/air_in
 	var/datum/gas_mixture/air_out
-	var/volume_ratio = 0.2
-	var/kin_loss = 0.001
+	var/volume_ratio = 0.2 as num
+	var/kin_loss = 0.001 as num
 
-	var/dP = 0
+	var/dP = 0 as num
 
 	var/datum/pipe_network/network1
 	var/datum/pipe_network/network2
 	/// It has work each service interval: bolted, whole, and spinning or with a pressure head across it (reconsider()).
-	var/spinning = FALSE
+	var/spinning = FALSE as num
 	/// What it shows: a pressure head across it (the motor overlay) and its speed band (0 to 3).
-	var/driven = FALSE
-	var/speed_band = 0
+	var/driven = FALSE as num
+	var/speed_band = 0 as num
 	/// The watches it sleeps on: its two sides' mixtures.
 	var/list/datum/native_watch/world/side_watches
 
@@ -248,10 +248,10 @@ CAPABILITIES(/obj/machinery/atmospherics/pipeturbine)
 	anchored = FALSE
 	density = TRUE
 
-	var/kin_to_el_ratio = 0.1	//How much kinetic energy will be taken from turbine and converted into electricity
+	var/kin_to_el_ratio = 0.1 as num	//How much kinetic energy will be taken from turbine and converted into electricity
 	var/obj/machinery/atmospherics/pipeturbine/turbine
 	/// It has work each service interval: bolted, whole, on a turbine with spin to draw (reconsider(); the turbine's step asks it).
-	var/converting = FALSE
+	var/converting = FALSE as num
 
 
 CAPABILITIES(/obj/machinery/power/turbinemotor)

@@ -11,9 +11,9 @@ GLOBAL_VAR_INIT(Recycled_Items, 0)
 	var/tmp/obj/machinery/recycling/crusher/crusher	//Connects to regular crusher
 	var/tmp/obj/machinery/button/garbosystem/button
 	var/list/affecting
-	var/voracity = 5 //How much stuff is swallowed at once.
+	var/voracity = 5 as num //How much stuff is swallowed at once.
 
-/obj/machinery/v_garbosystem/var/operating = FALSE
+/obj/machinery/v_garbosystem/var/operating = FALSE as num
 /// Grinds what sits on it every frame while operating and operable.
 /obj/machinery/v_garbosystem/proc/bind_adjacent_crusher()
 	for(var/dir in GLOB.cardinal)

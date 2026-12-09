@@ -104,7 +104,7 @@ DECLARE_REGISTRY(/obj/structure/ghost_pod/ghost_activated/maintpred/redgate, REG
 	anchored = TRUE
 	invisibility = INVISIBILITY_OBSERVER
 	spawn_active = TRUE
-	var/redgate_restricted = FALSE
+	var/redgate_restricted = FALSE as num
 
 /// Requirement for the lurker spawners: not banned, whitelisted for the loaded species, OOC notes set, unused.
 /obj/structure/ghost_pod/ghost_activated/maint_lurker/can_inhabit(datum/act/op/A)

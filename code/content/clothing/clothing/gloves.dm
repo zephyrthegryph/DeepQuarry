@@ -10,16 +10,16 @@
 	w_class = ITEMSIZE_SMALL
 	icon = 'icons/inventory/hands/item.dmi'
 	blood_sprite_state = "bloodyhands"
-	var/wired = 0
+	var/wired = 0 as num
 	var/obj/item/cell/cell = 0 // owned: the installed power cell, kept in the gloves' contents
-	var/fingerprint_chance = 0					//How likely the glove is to let fingerprints through
+	var/fingerprint_chance = 0 as num					//How likely the glove is to let fingerprints through
 	// owned: the ring worn under the gloves, kept in their contents
 	var/obj/item/clothing/accessory/ring = null	//Covered ring
 	// owned: the undergloves worn under gauntlets, kept in their contents
 	var/obj/item/clothing/gloves/gloves = null	//Undergloves. Used for gauntlets.
-	var/glove_level = 2							//What "layer" the glove is on
-	var/overgloves = 0							//Used by gauntlets and arm_guards
-	var/punch_force = 0							//How much damage do these gloves add to a punch?
+	var/glove_level = 2 as num							//What "layer" the glove is on
+	var/overgloves = 0 as num							//Used by gauntlets and arm_guards
+	var/punch_force = 0 as num							//How much damage do these gloves add to a punch?
 	var/punch_injury_kind						//What punches in these gloves inflict (INJURY_*); null = the punch's own kind.
 	sprite_sheets = list(
 		SPECIES_TESHARI = 'icons/inventory/hands/mob_teshari.dmi',

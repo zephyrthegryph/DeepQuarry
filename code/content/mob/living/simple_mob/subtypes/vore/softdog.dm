@@ -26,7 +26,7 @@
 	melee_damage_lower = 5
 	melee_damage_upper = 1
 
-	var/knockdown_chance = 20
+	var/knockdown_chance = 20 as num
 
 	min_oxy = 0
 	max_oxy = 0
@@ -252,7 +252,7 @@ GLOBAL_VAR_INIT(woof_maximum, 0)
 GLOBAL_VAR_INIT(woof_current, 0)
 /mob/living/simple_mob/vore/woof/hostile/aweful
 	endurance = 100
-	var/static/killswitch = FALSE
+	var/static/killswitch = FALSE as num
 
 /// Declared setup: join woof population, after the complete parent chain.
 /mob/living/simple_mob/vore/woof/hostile/aweful/proc/join_woof_population()

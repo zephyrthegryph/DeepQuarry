@@ -8,8 +8,8 @@ STATIC_ENTRY(item_thrown)
 	return entry_make(ENTRY_ITEM_THROWN, null, list("force" = force, "catchable" = catchable))
 
 /datum/type_trait/item_thrown
-	var/force = 0	// damage when it hits after a throw
-	var/catchable = TRUE	// a thrown one can be caught
+	var/force = 0 as num	// damage when it hits after a throw
+	var/catchable = TRUE as num	// a thrown one can be caught
 
 /datum/type_trait/item_thrown/copy_values(datum/type_trait/item_thrown/into)
 	into.force = force

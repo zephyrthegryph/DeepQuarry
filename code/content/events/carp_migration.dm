@@ -2,7 +2,7 @@
 	startWhen		= 0		// Start immediately
 	announceWhen	= 45	// Adjusted by setup
 	endWhen			= 75	// Adjusted by setup
-	var/carp_cap	= 10
+	var/carp_cap	= 10 as num
 	var/list/spawned_carp
 
 CAPABILITIES(/datum/event/carp_migration)

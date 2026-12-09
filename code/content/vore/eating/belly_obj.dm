@@ -15,111 +15,111 @@
 	// Initialize(), so it matches initial() and stays out of the belly prefs.
 	name = "belly"							// Name of this location
 	desc = "It's a belly! You're in it!"	// Flavor text description of inside sight/sound/smells/feels.
-	var/display_name = ""					// Optional display name
-	var/message_mode = FALSE				// If all options for messages are shown
-	var/vore_sound = "Gulp"					// Sound when ingesting someone
-	var/vore_verb = "ingest"				// Verb for eating with this in messages
-	var/release_verb = "expels"				// Verb for releasing something from a stomach
-	var/human_prey_swallow_time = 100		// Time in deciseconds to swallow /mob/living/carbon/human
-	var/nonhuman_prey_swallow_time = 30		// Time in deciseconds to swallow anything else
-	var/nutrition_percent = 100				// Nutritional percentage per tick in digestion mode
-	var/digest_max = 36						// maximum total damage across all types
-	var/digest_brute = 0.5					// Brute damage per tick in digestion mode
-	var/digest_burn = 0.5					// Burn damage per tick in digestion mode
-	var/digest_oxy = 0						// Oxy damage per tick in digestion mode
-	var/digest_tox = 0						// Toxins damage per tick in digestion mode
-	var/digest_clone = 0					// Clone damage per tick in digestion mode
-	var/immutable = FALSE					// Prevents this belly from being deleted
-	var/escapable = B_ESCAPABLE_NONE		// Belly can be resisted out of at any time
-	var/escapetime = 10 SECONDS				// Deciseconds, how long to escape this belly
-	var/selectchance = 0					// % Chance of stomach switching to selective mode if prey struggles
-	var/digestchance = 0					// % Chance of stomach beginning to digest if prey struggles
-	var/absorbchance = 0					// % Chance of stomach beginning to absorb if prey struggles
-	var/escapechance = 0 					// % Chance of prey beginning to escape if prey struggles.
-	var/escapechance_absorbed = 0			// % Chance of absorbed prey finishing an escape. Requires a successful escape roll against the above as well.
-	var/escape_stun = 0						// AI controlled mobs with a number here will be weakened by the provided var when someone escapes, to prevent endless nom loops
-	var/transferchance = 0 					// % Chance of prey being trasnsfered, goes from 0-100%
-	var/transferchance_secondary = 0 		// % Chance of prey being transfered to transferchance_secondary, also goes 0-100%
-	var/save_digest_mode = TRUE				// Whether this belly's digest mode persists across rounds
-	var/can_taste = FALSE					// If this belly prints the flavor of prey when it eats someone.
-	var/bulge_size = 0.25					// The minimum size the prey has to be in order to show up on examine.
-	var/display_absorbed_examine = FALSE	// Do we display absorption examine messages for this belly at all?
+	var/display_name = "" as text					// Optional display name
+	var/message_mode = FALSE as num				// If all options for messages are shown
+	var/vore_sound = "Gulp" as text					// Sound when ingesting someone
+	var/vore_verb = "ingest" as text				// Verb for eating with this in messages
+	var/release_verb = "expels" as text				// Verb for releasing something from a stomach
+	var/human_prey_swallow_time = 100 as num		// Time in deciseconds to swallow /mob/living/carbon/human
+	var/nonhuman_prey_swallow_time = 30 as num		// Time in deciseconds to swallow anything else
+	var/nutrition_percent = 100 as num				// Nutritional percentage per tick in digestion mode
+	var/digest_max = 36 as num						// maximum total damage across all types
+	var/digest_brute = 0.5 as num					// Brute damage per tick in digestion mode
+	var/digest_burn = 0.5 as num					// Burn damage per tick in digestion mode
+	var/digest_oxy = 0 as num						// Oxy damage per tick in digestion mode
+	var/digest_tox = 0 as num						// Toxins damage per tick in digestion mode
+	var/digest_clone = 0 as num					// Clone damage per tick in digestion mode
+	var/immutable = FALSE as num					// Prevents this belly from being deleted
+	var/escapable = B_ESCAPABLE_NONE as num		// Belly can be resisted out of at any time
+	var/escapetime = 10 SECONDS as num				// Deciseconds, how long to escape this belly
+	var/selectchance = 0 as num					// % Chance of stomach switching to selective mode if prey struggles
+	var/digestchance = 0 as num					// % Chance of stomach beginning to digest if prey struggles
+	var/absorbchance = 0 as num					// % Chance of stomach beginning to absorb if prey struggles
+	var/escapechance = 0 as num 					// % Chance of prey beginning to escape if prey struggles.
+	var/escapechance_absorbed = 0 as num			// % Chance of absorbed prey finishing an escape. Requires a successful escape roll against the above as well.
+	var/escape_stun = 0 as num						// AI controlled mobs with a number here will be weakened by the provided var when someone escapes, to prevent endless nom loops
+	var/transferchance = 0 as num 					// % Chance of prey being trasnsfered, goes from 0-100%
+	var/transferchance_secondary = 0 as num 		// % Chance of prey being transfered to transferchance_secondary, also goes 0-100%
+	var/save_digest_mode = TRUE as num				// Whether this belly's digest mode persists across rounds
+	var/can_taste = FALSE as num					// If this belly prints the flavor of prey when it eats someone.
+	var/bulge_size = 0.25 as num					// The minimum size the prey has to be in order to show up on examine.
+	var/display_absorbed_examine = FALSE as num	// Do we display absorption examine messages for this belly at all?
 	var/absorbed_desc						// Desc shown to absorbed prey. Defaults to regular if left empty.
-	var/shrink_grow_size = 1				// This horribly named variable determines the minimum/maximum size it will shrink/grow prey to.
+	var/shrink_grow_size = 1 as num				// This horribly named variable determines the minimum/maximum size it will shrink/grow prey to.
 	var/transferlocation					// Location that the prey is released if they struggle and get dropped off.
 	var/transferlocation_secondary			// Secondary location that prey is released to.
 	var/transferlocation_absorb				// Location that prey is moved to if they get absorbed.
-	var/release_sound = "Splatter"			// Sound for letting someone out. Replaced from True/false
-	var/mode_flags = 0						// Stripping, numbing, etc.
-	var/fancy_vore = FALSE					// Using the new sounds?
-	var/is_wet = TRUE						// Is this belly's insides made of slimy parts?
-	var/wet_loop = TRUE						// Does the belly have a fleshy loop playing?
+	var/release_sound = "Splatter" as text			// Sound for letting someone out. Replaced from True/false
+	var/mode_flags = 0 as num						// Stripping, numbing, etc.
+	var/fancy_vore = FALSE as num					// Using the new sounds?
+	var/is_wet = TRUE as num						// Is this belly's insides made of slimy parts?
+	var/wet_loop = TRUE as num						// Does the belly have a fleshy loop playing?
 	var/tmp/obj/item/storage/vore_egg/ownegg	// Is this belly creating an egg?
-	var/egg_type = "Egg"					// Default egg type and path.
+	var/egg_type = "Egg" as text					// Default egg type and path.
 	var/tmp/egg_path = /obj/item/storage/vore_egg
 	var/egg_name = null						// Custom egg name
-	var/egg_size = 0						// Custom egg size
+	var/egg_size = 0 as num						// Custom egg size
 	var/list/list/emote_lists			// Shared empty list until customized (own_emote_lists()). Idle emotes that happen on their own, depending on the bellymode. Contains lists of strings indexed by bellymode
-	var/emote_time = 60						// How long between stomach emotes at prey (in seconds)
-	var/emote_active = TRUE					// Are we even giving emotes out at all or not?
-	var/tmp/next_emote = 0						// When we're supposed to print our next emote, as a world.time
-	var/selective_preference = DM_DIGEST	// Which type of selective bellymode do we default to?
-	var/eating_privacy_local = "default"	//Overrides eating_privacy_global if not "default". Determines if attempt/success messages are subtle/loud
-	var/is_feedable = TRUE					// If this belly shows up in belly selections for others.
-	var/silicon_belly_overlay_preference = "Sleeper" //Selects between placing belly overlay in sleeper or normal vore mode. Exclusive
-	var/belly_mob_mult = 1					//Multiplier for how filling mob types are in borg bellies
-	var/belly_item_mult = 1 				//Multiplier for how filling items are in borg borg bellies. Items are also weighted on item size
-	var/belly_overall_mult = 1				//Multiplier applied ontop of any other specific multipliers
-	var/private_struggle = FALSE			// If struggles are made public or not
-	var/prevent_saving = FALSE				// Can this belly be saved? For special bellies that mobs and adminbus might have.
-	var/absorbedrename_enabled = FALSE		// If absorbed prey are renamed.
-	var/absorbedrename_name = "%pred's %belly"	// What absorbed prey are renamed to.
+	var/emote_time = 60 as num						// How long between stomach emotes at prey (in seconds)
+	var/emote_active = TRUE as num					// Are we even giving emotes out at all or not?
+	var/tmp/next_emote = 0 as num						// When we're supposed to print our next emote, as a world.time
+	var/selective_preference = DM_DIGEST as text	// Which type of selective bellymode do we default to?
+	var/eating_privacy_local = "default" as text	//Overrides eating_privacy_global if not "default". Determines if attempt/success messages are subtle/loud
+	var/is_feedable = TRUE as num					// If this belly shows up in belly selections for others.
+	var/silicon_belly_overlay_preference = "Sleeper" as text //Selects between placing belly overlay in sleeper or normal vore mode. Exclusive
+	var/belly_mob_mult = 1 as num					//Multiplier for how filling mob types are in borg bellies
+	var/belly_item_mult = 1 as num 				//Multiplier for how filling items are in borg borg bellies. Items are also weighted on item size
+	var/belly_overall_mult = 1 as num				//Multiplier applied ontop of any other specific multipliers
+	var/private_struggle = FALSE as num			// If struggles are made public or not
+	var/prevent_saving = FALSE as num				// Can this belly be saved? For special bellies that mobs and adminbus might have.
+	var/absorbedrename_enabled = FALSE as num		// If absorbed prey are renamed.
+	var/absorbedrename_name = "%pred's %belly" as text	// What absorbed prey are renamed to.
 
-	var/vore_sprite_flags = DM_FLAG_VORESPRITE_BELLY
+	var/vore_sprite_flags = DM_FLAG_VORESPRITE_BELLY as num
 	var/tmp/static/list/vore_sprite_flag_list= list(
 		"Normal Belly Sprite" = DM_FLAG_VORESPRITE_BELLY,
 		//"Tail adjustment" = DM_FLAG_VORESPRITE_TAIL,
 		//"Marking addition" = DM_FLAG_VORESPRITE_MARKING
 		"Undergarment addition" = DM_FLAG_VORESPRITE_ARTICLE,
 		)
-	var/affects_vore_sprites = FALSE
-	var/count_absorbed_prey_for_sprite = TRUE
-	var/absorbed_multiplier = 1
-	var/count_liquid_for_sprite = FALSE
-	var/liquid_multiplier = 1
-	var/count_items_for_sprite = FALSE
-	var/item_multiplier = 1
-	var/health_impacts_size = TRUE
-	var/resist_triggers_animation = TRUE
-	var/size_factor_for_sprite = 1
-	var/belly_sprite_to_affect = "stomach"
+	var/affects_vore_sprites = FALSE as num
+	var/count_absorbed_prey_for_sprite = TRUE as num
+	var/absorbed_multiplier = 1 as num
+	var/count_liquid_for_sprite = FALSE as num
+	var/liquid_multiplier = 1 as num
+	var/count_items_for_sprite = FALSE as num
+	var/item_multiplier = 1 as num
+	var/health_impacts_size = TRUE as num
+	var/resist_triggers_animation = TRUE as num
+	var/size_factor_for_sprite = 1 as num
+	var/belly_sprite_to_affect = "stomach" as text
 	var/tmp/datum/sprite_accessory/tail/tail_to_change_to_static
-	var/tmp/tail_colouration = FALSE
-	var/tmp/tail_extra_overlay = FALSE
-	var/tmp/tail_extra_overlay2 = FALSE
-	var/undergarment_chosen = "Underwear, bottom"
+	var/tmp/tail_colouration = FALSE as num
+	var/tmp/tail_extra_overlay = FALSE as num
+	var/tmp/tail_extra_overlay2 = FALSE as num
+	var/undergarment_chosen = "Underwear, bottom" as text
 	var/undergarment_if_none
-	var/undergarment_color = COLOR_GRAY
+	var/undergarment_color = COLOR_GRAY as text
 
 	// Generally just used by AI
-	var/autotransferchance = 0 				// % Chance of prey being autotransferred to transfer location
-	var/autotransferwait = 10 				// Time between trying to transfer.
+	var/autotransferchance = 0 as num 				// % Chance of prey being autotransferred to transfer location
+	var/autotransferwait = 10 as num 				// Time between trying to transfer.
 	var/autotransferlocation				// Place to send them
 	var/list/autotransferextralocation	// List of extra places this could go (shared until written)
-	var/autotransfer_whitelist = 0			// Flags for what can be transferred to the primary location
-	var/autotransfer_blacklist = 2			// Flags for what can not be transferred to the primary location, defaults to Absorbed
-	var/autotransfer_whitelist_items = 0	// Flags for what can be transferred to the primary location
-	var/autotransfer_blacklist_items = 0	// Flags for what can not be transferred to the primary location
-	var/autotransferchance_secondary = 0 	// % Chance of prey being autotransferred to secondary transfer location
+	var/autotransfer_whitelist = 0 as num			// Flags for what can be transferred to the primary location
+	var/autotransfer_blacklist = 2 as num			// Flags for what can not be transferred to the primary location, defaults to Absorbed
+	var/autotransfer_whitelist_items = 0 as num	// Flags for what can be transferred to the primary location
+	var/autotransfer_blacklist_items = 0 as num	// Flags for what can not be transferred to the primary location
+	var/autotransferchance_secondary = 0 as num 	// % Chance of prey being autotransferred to secondary transfer location
 	var/autotransferlocation_secondary		// Second place to send them
 	var/list/autotransferextralocation_secondary	// List of extra places the secondary transfer could go (shared until written)
-	var/autotransfer_secondary_whitelist = 0// Flags for what can be transferred to the secondary location
-	var/autotransfer_secondary_blacklist = 2// Flags for what can not be transferred to the secondary location, defaults to Absorbed
-	var/autotransfer_secondary_whitelist_items = 0// Flags for what can be transferred to the secondary location
-	var/autotransfer_secondary_blacklist_items = 0// Flags for what can not be transferred to the secondary location
-	var/autotransfer_enabled = FALSE		// Player toggle
-	var/autotransfer_min_amount = 0			// Minimum amount of things to pass at once.
-	var/autotransfer_max_amount = 0			// Maximum amount of things to pass at once.
+	var/autotransfer_secondary_whitelist = 0 as num// Flags for what can be transferred to the secondary location
+	var/autotransfer_secondary_blacklist = 2 as num// Flags for what can not be transferred to the secondary location, defaults to Absorbed
+	var/autotransfer_secondary_whitelist_items = 0 as num// Flags for what can be transferred to the secondary location
+	var/autotransfer_secondary_blacklist_items = 0 as num// Flags for what can not be transferred to the secondary location
+	var/autotransfer_enabled = FALSE as num		// Player toggle
+	var/autotransfer_min_amount = 0 as num			// Minimum amount of things to pass at once.
+	var/autotransfer_max_amount = 0 as num			// Maximum amount of things to pass at once.
 	//Auto-transfer flags for whitelist
 	var/tmp/static/list/autotransfer_flags_list = list("Creatures" = AT_FLAG_CREATURES, "Absorbed" = AT_FLAG_ABSORBED, "Carbon" = AT_FLAG_CARBON, "Silicon" = AT_FLAG_SILICON, "Mobs" = AT_FLAG_MOBS, "Animals" = AT_FLAG_ANIMALS, "Mice" = AT_FLAG_MICE, "Dead" = AT_FLAG_DEAD, "Digestable Creatures" = AT_FLAG_CANDIGEST, "Absorbable Creatures" = AT_FLAG_CANABSORB, "Full Health" = AT_FLAG_HEALTHY)
 	var/tmp/static/list/autotransfer_flags_list_items = list("Items" = AT_FLAG_ITEMS, "Trash" = AT_FLAG_TRASH, "Eggs" = AT_FLAG_EGGS, "Remains" = AT_FLAG_REMAINS, "Indigestible Items" = AT_FLAG_INDIGESTIBLE, "Recyclable Items" = AT_FLAG_RECYCLABLE, "Ores" = AT_FLAG_ORES, "Clothes and Bags" = AT_FLAG_CLOTHES, "Food" = AT_FLAG_FOOD)
@@ -138,31 +138,31 @@
 	var/tmp/static/list/slots = list(SLOT_ID_BACK,SLOT_ID_HANDCUFFED,SLOT_ID_POCKET_L,SLOT_ID_POCKET_R,SLOT_ID_MASK,SLOT_ID_HAND_L,SLOT_ID_HAND_R,SLOT_ID_ID,SLOT_ID_EYES,SLOT_ID_GLOVES,SLOT_ID_HEAD,SLOT_ID_SHOES,SLOT_ID_BELT,SLOT_ID_SUIT,SLOT_ID_UNIFORM,SLOT_ID_SUIT_STORAGE,SLOT_ID_EAR_L,SLOT_ID_EAR_R)
 
 	var/tmp/mob/living/owner					// The mob whose belly this is.
-	var/digest_mode = DM_HOLD				// Current mode the belly is set to from digest_modes (+transform_modes if human)
+	var/digest_mode = DM_HOLD as text				// Current mode the belly is set to from digest_modes (+transform_modes if human)
 	var/tmp/list/items_preserved		// Lazy. Stuff that wont digest so we shouldn't process it again.
-	var/tmp/recent_sound = FALSE				// Prevent audio spam
-	var/tmp/drainmode = DR_NORMAL				// Simply drains the prey then does nothing.
-	var/tmp/digested_prey_count = 0				// Amount of prey that have been digested
+	var/tmp/recent_sound = FALSE as num				// Prevent audio spam
+	var/tmp/drainmode = DR_NORMAL as text				// Simply drains the prey then does nothing.
+	var/tmp/digested_prey_count = 0 as num				// Amount of prey that have been digested
 
-	var/item_digest_mode = IM_DIGEST_FOOD	// Current item-related mode from item_digest_modes
-	var/contaminates = TRUE // Whether the belly will contaminate stuff //
-	var/contamination_flavor = "Generic"	// Determines descriptions of contaminated items
-	var/contamination_color = "green"		// Color of contamination overlay
+	var/item_digest_mode = IM_DIGEST_FOOD as text	// Current item-related mode from item_digest_modes
+	var/contaminates = TRUE as num // Whether the belly will contaminate stuff //
+	var/contamination_flavor = "Generic" as text	// Determines descriptions of contaminated items
+	var/contamination_color = "green" as text		// Color of contamination overlay
 
 	// Lets you do a fullscreen overlay. Set to an icon_state string.
-	var/belly_fullscreen = ""
-	var/disable_hud = FALSE
-	var/colorization_enabled = TRUE
-	var/belly_fullscreen_color = "#823232"
-	var/belly_fullscreen_color2 = "#FFFFFF"
-	var/belly_fullscreen_color3 = "#823232"
-	var/belly_fullscreen_color4 = "#FFFFFF"
-	var/belly_fullscreen_alpha = 255
+	var/belly_fullscreen = "" as text
+	var/disable_hud = FALSE as num
+	var/colorization_enabled = TRUE as num
+	var/belly_fullscreen_color = "#823232" as text
+	var/belly_fullscreen_color2 = "#FFFFFF" as text
+	var/belly_fullscreen_color3 = "#823232" as text
+	var/belly_fullscreen_color4 = "#FFFFFF" as text
+	var/belly_fullscreen_alpha = 255 as num
 
 	// Liquid belly vars
-	var/reagent_gen_cost_limit = 10			//Our lower percentage limit of nutrition / charge until which we produce liquids
-	var/reagentbellymode = FALSE			// Belly has abilities to make liquids from digested/absorbed/drained prey and/or nutrition
-	var/reagent_mode_flags = 0
+	var/reagent_gen_cost_limit = 10 as num			//Our lower percentage limit of nutrition / charge until which we produce liquids
+	var/reagentbellymode = FALSE as num			// Belly has abilities to make liquids from digested/absorbed/drained prey and/or nutrition
+	var/reagent_mode_flags = 0 as num
 
 	var/tmp/static/list/reagent_mode_flag_list= list(
 		"Produce Liquids" = DM_FLAG_REAGENTSNUTRI,
@@ -171,51 +171,51 @@
 		"Draining Liquids" = DM_FLAG_REAGENTSDRAIN
 		)
 
-	var/show_liquids = FALSE //Moved from vorepanel_ch to be a belly var
-	var/show_fullness_messages = FALSE //Moved from vorepanel_ch to be a belly var
-	var/liquid_overlay = TRUE						//Belly-specific liquid overlay toggle
-	var/max_liquid_level = 100						//Custom max level for liquid overlay
-	var/mush_overlay = FALSE						//Toggle for nutrition mush overlay
-	var/reagent_touches = TRUE						//If reagents touch and interact with things in belly
-	var/mush_color = "#664330"						//Nutrition mush overlay color
-	var/mush_alpha = 255							//Mush overlay transparency.
-	var/max_mush = 500								//How much nutrition for full mush overlay
-	var/min_mush = 0								//Manual setting for lowest mush level
-	var/item_mush_val = 0							//How much solid belly contents raise mush level per item
-	var/metabolism_overlay = FALSE					//Extra mush layer for ingested reagents currently in metabolism.
-	var/metabolism_mush_ratio = 15					//Metabolism reagent volume per unit compared to nutrition units.
-	var/max_ingested = 500							//How much metabolism content for full overlay.
+	var/show_liquids = FALSE as num //Moved from vorepanel_ch to be a belly var
+	var/show_fullness_messages = FALSE as num //Moved from vorepanel_ch to be a belly var
+	var/liquid_overlay = TRUE as num						//Belly-specific liquid overlay toggle
+	var/max_liquid_level = 100 as num						//Custom max level for liquid overlay
+	var/mush_overlay = FALSE as num						//Toggle for nutrition mush overlay
+	var/reagent_touches = TRUE as num						//If reagents touch and interact with things in belly
+	var/mush_color = "#664330" as text						//Nutrition mush overlay color
+	var/mush_alpha = 255 as num							//Mush overlay transparency.
+	var/max_mush = 500 as num								//How much nutrition for full mush overlay
+	var/min_mush = 0 as num								//Manual setting for lowest mush level
+	var/item_mush_val = 0 as num							//How much solid belly contents raise mush level per item
+	var/metabolism_overlay = FALSE as num					//Extra mush layer for ingested reagents currently in metabolism.
+	var/metabolism_mush_ratio = 15 as num					//Metabolism reagent volume per unit compared to nutrition units.
+	var/max_ingested = 500 as num							//How much metabolism content for full overlay.
 	var/custom_ingested_color = null				//Custom color for ingested reagent layer.
-	var/custom_ingested_alpha = 255					//Custom alpha for ingested reagent layer if not using normal mush layer.
+	var/custom_ingested_alpha = 255 as num					//Custom alpha for ingested reagent layer if not using normal mush layer.
 
-	var/nutri_reagent_gen = FALSE					//if belly produces reagent over time using nutrition, needs to be optimized to use subsystem - Jack
-	var/is_beneficial = FALSE							//Sets a reagent as a beneficial one / healing reagents
+	var/nutri_reagent_gen = FALSE as num					//if belly produces reagent over time using nutrition, needs to be optimized to use subsystem - Jack
+	var/is_beneficial = FALSE as num							//Sets a reagent as a beneficial one / healing reagents
 	var/list/generated_reagents //Shared default: water. Any number of reagents, the associated value is how many units are generated per process()
-	var/reagent_name = REAGENT_ID_WATER 						//What is shown when reagents are removed, doesn't need to be an actual reagent
-	var/reagentid = REAGENT_ID_WATER							//Selected reagent's id, for use in puddle system currently
-	var/reagentcolor = "#0064C877"					//Selected reagent's color, for use in puddle system currently
+	var/reagent_name = REAGENT_ID_WATER as text 						//What is shown when reagents are removed, doesn't need to be an actual reagent
+	var/reagentid = REAGENT_ID_WATER as text							//Selected reagent's id, for use in puddle system currently
+	var/reagentcolor = "#0064C877" as text					//Selected reagent's color, for use in puddle system currently
 	var/custom_reagentcolor							//Custom reagent color. Blank for normal reagent color
 	var/custom_reagentalpha							//Custom reagent alpha. Blank for capacity based alpha
-	var/gen_cost = 1 								//amount of nutrient taken from the host everytime nutrition is used to make reagents
-	var/gen_amount = 1							//Does not actually influence amount produced, but is used as a way to tell the system how much total reagent it has to take into account when filling a belly
+	var/gen_cost = 1 as num 								//amount of nutrient taken from the host everytime nutrition is used to make reagents
+	var/gen_amount = 1 as num							//Does not actually influence amount produced, but is used as a way to tell the system how much total reagent it has to take into account when filling a belly
 
-	var/tmp/gen_interval = 0							//Interval in seconds for generating fluids, once it reaches the value of gen_time one cycle of reagents generation will occur
-	var/gen_time = 5								//Time it takes in seconds to produce one cycle of reagents, technically add 1 second to it for the tick where the fluid is produced
-	var/gen_time_display = "1 hour"					//The displayed time it takes from a belly to go from 0 to 100
-	var/custom_max_volume = 100						//Variable for people to limit amount of liquid they can receive/produce in a belly
-	var/tmp/digest_nutri_gain = 0						//variable to store temporary nutrition gain from digestion and allow a seperate proc to ease up on the wall of code
-	var/reagent_transfer_verb = "injects"			//verb for transfer of reagent from a vore belly
+	var/tmp/gen_interval = 0 as num							//Interval in seconds for generating fluids, once it reaches the value of gen_time one cycle of reagents generation will occur
+	var/gen_time = 5 as num								//Time it takes in seconds to produce one cycle of reagents, technically add 1 second to it for the tick where the fluid is produced
+	var/gen_time_display = "1 hour" as text					//The displayed time it takes from a belly to go from 0 to 100
+	var/custom_max_volume = 100 as num						//Variable for people to limit amount of liquid they can receive/produce in a belly
+	var/tmp/digest_nutri_gain = 0 as num						//variable to store temporary nutrition gain from digestion and allow a seperate proc to ease up on the wall of code
+	var/reagent_transfer_verb = "injects" as text			//verb for transfer of reagent from a vore belly
 
-	var/vorefootsteps_sounds = FALSE				//If this belly can make sounds when someone walks around
-	var/liquid_fullness1_messages = FALSE
-	var/liquid_fullness2_messages = FALSE
-	var/liquid_fullness3_messages = FALSE
-	var/liquid_fullness4_messages = FALSE
-	var/liquid_fullness5_messages = FALSE
-	var/displayed_message_flags = ALL
-	var/vorespawn_blacklist = FALSE
+	var/vorefootsteps_sounds = FALSE as num				//If this belly can make sounds when someone walks around
+	var/liquid_fullness1_messages = FALSE as num
+	var/liquid_fullness2_messages = FALSE as num
+	var/liquid_fullness3_messages = FALSE as num
+	var/liquid_fullness4_messages = FALSE as num
+	var/liquid_fullness5_messages = FALSE as num
+	var/displayed_message_flags = ALL as num
+	var/vorespawn_blacklist = FALSE as num
 	var/list/vorespawn_whitelist // Shared empty list until written
-	var/vorespawn_absorbed = 0
+	var/vorespawn_absorbed = 0 as num
 
 	var/list/fullness1_messages
 	var/list/fullness2_messages
@@ -223,7 +223,7 @@
 	var/list/fullness4_messages
 	var/list/fullness5_messages
 
-	var/tmp/reagent_chosen = REAGENT_WATER				// variable for switch to figure out what to set variables when a certain reagent is selected
+	var/tmp/reagent_chosen = REAGENT_WATER as text				// variable for switch to figure out what to set variables when a certain reagent is selected
 	var/tmp/static/list/reagent_choices = list(		// List of reagents people can chose, maybe one day expand so it covers criterias like dogborgs who can make meds, booze, etc - Jack
 	REAGENT_WATER,
 	REAGENT_MILK,
@@ -242,25 +242,25 @@
 
 	// Special var section
 	var/tmp/special_entrance_sound				// Mob specific custom entry sound set by mob's init_vore when applicable
-	var/slow_digestion = FALSE				// Gradual corpse digestion
-	var/slow_brutal = FALSE					// Gradual corpse digestion: Stumpy's Special
-	var/sound_volume = 100					// Volume knob.
-	var/speedy_mob_processing = FALSE		// Turbo mode: the belly cycles three times as often (BELLY_TURBO_TICK), same rates.
-	var/tmp/cycle_sloshed = FALSE				// Has vorgan entrance made a wet slosh this cycle? Soundspam prevention for multiple items entered.
-	var/tmp/egg_cycles = 0						// Process egg mode after 10 cycles.
-	var/recycling = FALSE					// Recycling mode.
-	var/entrance_logs = TRUE				// Belly-specific entry message toggle.
-	var/noise_freq = 42500					// Tasty sound prefs.
-	var/item_digest_logs = FALSE			// Chat messages for digested items.
-	var/storing_nutrition = FALSE			// Storing gained nutrition as paste instead of absorbing it.
-	var/belchchance = 0						// % Chance of pred belching on prey struggle
+	var/slow_digestion = FALSE as num				// Gradual corpse digestion
+	var/slow_brutal = FALSE as num					// Gradual corpse digestion: Stumpy's Special
+	var/sound_volume = 100 as num					// Volume knob.
+	var/speedy_mob_processing = FALSE as num		// Turbo mode: the belly cycles three times as often (BELLY_TURBO_TICK), same rates.
+	var/tmp/cycle_sloshed = FALSE as num				// Has vorgan entrance made a wet slosh this cycle? Soundspam prevention for multiple items entered.
+	var/tmp/egg_cycles = 0 as num						// Process egg mode after 10 cycles.
+	var/recycling = FALSE as num					// Recycling mode.
+	var/entrance_logs = TRUE as num				// Belly-specific entry message toggle.
+	var/noise_freq = 42500 as num					// Tasty sound prefs.
+	var/item_digest_logs = FALSE as num			// Chat messages for digested items.
+	var/storing_nutrition = FALSE as num			// Storing gained nutrition as paste instead of absorbing it.
+	var/belchchance = 0 as num						// % Chance of pred belching on prey struggle
 
 	var/tmp/list/belly_surrounding		// Lazy. A list of living mobs surrounded by this belly, including inside containers, food, on mobs, etc. Exclusing inside other bellies.
-	var/bellytemperature = T20C				// Temperature applied to humans in the belly.
-	var/temperature_damage = FALSE			// Does temperature damage prey?
-	var/tmp/last_transfer_log = 0				// Prevent server message spam!
-	var/tmp/next_transfer_log = 0				// Prevent server message spam!
-	var/tmp/entrance_log_count = 0				// Entrance count before spawm
+	var/bellytemperature = T20C as num				// Temperature applied to humans in the belly.
+	var/temperature_damage = FALSE as num			// Does temperature damage prey?
+	var/tmp/last_transfer_log = 0 as num				// Prevent server message spam!
+	var/tmp/next_transfer_log = 0 as num				// Prevent server message spam!
+	var/tmp/entrance_log_count = 0 as num				// Entrance count before spawm
 	flags = NOREACT							// We dont want bellies to start bubling nonstop due to people mixing when transfering and making different reagents
 
 // A belly's saved state is its saved vars (code/datums/state/schema.dm): mark
@@ -1222,7 +1222,7 @@ CAPABILITIES(/obj/belly)
 	icon_state = "matdust"
 	color = "#664330"
 	w_class = ITEMSIZE_SMALL
-	var/stored_nutrition = 0
+	var/stored_nutrition = 0 as num
 
 // Updates the belly_surrounding list variable. Called in bellymodes_vr.dm
 /obj/belly/proc/update_belly_surrounding()

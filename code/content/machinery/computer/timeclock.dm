@@ -15,7 +15,7 @@
 	density = FALSE
 	circuit = VARIANT(/obj/item/circuitboard/timeclock)
 	flags = WALL_ITEM
-	var/channel = "Common" //Radio channel to announce on
+	var/channel = "Common" as text //Radio channel to announce on
 
 	var/obj/item/card/id/card // Inserted Id card
 	var/obj/item/radio/intercom/announce	// Integreated announcer
@@ -228,14 +228,14 @@ CAPABILITIES(/obj/machinery/computer/timeclock)
 		return TRUE
 
 /obj/item/card/id
-	var/last_job_switch = 0
+	var/last_job_switch = 0 as num
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 	///Var for event IDs
-	var/can_configure = FALSE
-	var/configured = FALSE
+	var/can_configure = FALSE as num
+	var/configured = FALSE as num
 
 /obj/item/card/id/proc/stamp_job_switch()
 	STAMP(src, last_job_switch, CLOCK_WORLD)

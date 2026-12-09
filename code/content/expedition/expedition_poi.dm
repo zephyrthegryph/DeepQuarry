@@ -14,11 +14,11 @@
 
 /datum/expedition_poi
 	/// Display name (used in logs / future map markers).
-	var/name = "site of interest"
+	var/name = "site of interest" as text
 	/// Relative weight when the controller scatters ambient POIs.
-	var/weight = 10
+	var/weight = 10 as num
 	/// Minimum site difficulty this POI may appear at when scattered.
-	var/min_difficulty = EXP_DIFF_LOW
+	var/min_difficulty = EXP_DIFF_LOW as num
 
 /datum/expedition_poi/proc/stamp(turf/center, datum/expedition_site/site)
 	return null

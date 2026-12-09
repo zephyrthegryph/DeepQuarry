@@ -5,17 +5,17 @@
 	icon = 'icons/obj/integrated_electronics/electronic_tools.dmi'
 	icon_state = "circuit_printer"
 	w_class = ITEMSIZE_LARGE
-	var/metal = 0
-	var/max_metal = 100
-	var/metal_per_sheet = 10 // One sheet equals this much metal.
-	var/debug = FALSE // If true, metal is infinite.
+	var/metal = 0 as num
+	var/max_metal = 100 as num
+	var/metal_per_sheet = 10 as num // One sheet equals this much metal.
+	var/debug = FALSE as num // If true, metal is infinite.
 
-	var/upgraded = FALSE		// When hit with an upgrade disk, will turn true, allowing it to print the higher tier circuits.
-	var/illegal_upgraded = FALSE // When hit with an illegal upgrade disk, will turn true, allowing it to print the illegal circuits.
-	var/can_clone = FALSE		// Same for above, but will allow the printer to duplicate a specific assembly.
+	var/upgraded = FALSE as num		// When hit with an upgrade disk, will turn true, allowing it to print the higher tier circuits.
+	var/illegal_upgraded = FALSE as num // When hit with an illegal upgrade disk, will turn true, allowing it to print the illegal circuits.
+	var/can_clone = FALSE as num		// Same for above, but will allow the printer to duplicate a specific assembly.
 
 	// Printing state variables
-	var/is_printing = FALSE		// If true, printer is busy cloning.
+	var/is_printing = FALSE as num		// If true, printer is busy cloning.
 	COOLDOWN_DECLARE(print_end_time) // World time when printing will finish
 	var/tmp/obj/item/electronic_assembly/queued_assembly	// The assembly being cloned.
 

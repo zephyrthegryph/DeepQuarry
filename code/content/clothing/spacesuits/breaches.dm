@@ -3,9 +3,9 @@
 //They can be healed with plastic or metal sheeting.
 
 /datum/breach
-	var/class = 0                           // Size. Lower is smaller. Uses floating point values!
+	var/class = 0 as num                           // Size. Lower is smaller. Uses floating point values!
 	var/descriptor                          // 'gaping hole' etc.
-	var/breach_type = BURN                      // Punctured or melted
+	var/breach_type = BURN as text                      // Punctured or melted
 	var/tmp/obj/item/clothing/suit/space/holder	// Suit containing the list of breaches holding this instance.
 
 CAPABILITIES(/datum/breach)
@@ -13,13 +13,13 @@ CAPABILITIES(/datum/breach)
 
 /obj/item/clothing/suit/space
 
-	var/can_breach = 1                      // Set to 0 to disregard all breaching.
+	var/can_breach = 1 as num                      // Set to 0 to disregard all breaching.
 	var/list/breaches                       // Breach datum container (lazylist; empty for an undamaged suit).
-	var/resilience = 0.2                    // Multiplier that turns damage into breach class. 1 is 100% of damage to breach, 0.1 is 10%. 0.2 -> 50 brute/burn damage to cause 10 breach damage
-	var/breach_threshold = 3                // Min damage before a breach is possible. Damage is subtracted by this amount, it determines the "hardness" of the suit.
-	var/damage = 0                          // Current total damage
-	var/brute_damage = 0                    // Specifically brute damage.
-	var/burn_damage = 0                     // Specifically burn damage.
+	var/resilience = 0.2 as num                    // Multiplier that turns damage into breach class. 1 is 100% of damage to breach, 0.1 is 10%. 0.2 -> 50 brute/burn damage to cause 10 breach damage
+	var/breach_threshold = 3 as num                // Min damage before a breach is possible. Damage is subtracted by this amount, it determines the "hardness" of the suit.
+	var/damage = 0 as num                          // Current total damage
+	var/brute_damage = 0 as num                    // Specifically brute damage.
+	var/burn_damage = 0 as num                     // Specifically burn damage.
 	var/base_name                           // Used to keep the original name safe while we apply modifiers.
 	resistance_flags = FIRE_PROOF | ACID_PROOF
 

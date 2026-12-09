@@ -21,11 +21,11 @@ STATIC_ENTRY(light_glow)
 
 /datum/type_trait/light_glow
 	/// Range in tiles; 0 is no light.
-	var/range = 0
+	var/range = 0 as num
 	/// Intensity: the stronger, the fewer shadows on the lit area.
-	var/power = 1
+	var/power = 1 as num
 	/// The colour, an RGB string.
-	var/color = COLOR_WHITE
+	var/color = COLOR_WHITE as text
 
 /datum/type_trait/light_glow/copy_values(datum/type_trait/light_glow/into)
 	into.range = range

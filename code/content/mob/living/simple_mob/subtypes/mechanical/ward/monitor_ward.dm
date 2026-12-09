@@ -34,7 +34,7 @@
 	You can also <b>see invisible entities, and will automatically uncloak</b> nearby invisible or hidden enemies."
 
 	var/list/seen_mobs = list() // ALLOW(instance_list): d: per-mob seen_mobs, filled at runtime; mobs are few
-	var/view_range = 5
+	var/view_range = 5 as num
 
 // For PoIs.
 /mob/living/simple_mob/mechanical/ward/monitor/syndicate
@@ -75,7 +75,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/ward/monitor/crew)
 	src.detect_mobs()
 
 /mob/living/simple_mob/mechanical/ward/monitor
-	var/spotted = FALSE // TRUE while it has seen someone (update_spotted())
+	var/spotted = FALSE as num // TRUE while it has seen someone (update_spotted())
 
 /// The ward's look is the base life state: icon_living follows whether it has spotted anyone (update_spotted()).
 /// Whether anyone is in sight: swaps the living sprite and the glow, and redraws.

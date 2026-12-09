@@ -7,12 +7,12 @@
 	icon = 'icons/obj/weapons.dmi'
 	icon_state = "esword"
 	var/lcolor
-	var/rainbow = FALSE
+	var/rainbow = FALSE as num
 	item_icons = list(
 		slot_l_hand_str = 'icons/mob/items/lefthand_melee.dmi',
 		slot_r_hand_str = 'icons/mob/items/righthand_melee.dmi',
 		)
-	var/active = 0
+	var/active = 0 as num
 	w_class = ITEMSIZE_SMALL
 
 CAPABILITIES(/obj/item/toy/sword)

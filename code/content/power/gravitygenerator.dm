@@ -23,7 +23,7 @@ GLOBAL_LIST_EMPTY(gravity_generators)
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_OFF
-	var/sprite_number = 0
+	var/sprite_number = 0 as num
 
 	pixel_y = 16
 
@@ -182,17 +182,17 @@ CAPABILITIES(/obj/machinery/gravity_generator/part)
 	use_power = USE_POWER_IDLE
 
 	on = TRUE
-	var/breaker = TRUE
+	var/breaker = TRUE as num
 	/// The eight part objects around it (owned: created here, destroyed with it).
 	var/list/obj/machinery/gravity_generator/part/parts
 	var/tmp/obj/middle
-	var/charge_count = 100
+	var/charge_count = 100 as num
 	var/current_overlay = null
-	var/broken_state = 0
+	var/broken_state = 0 as num
 	var/list/levels
 	var/list/areas
 	/// GRAVGEN_IDLE, GRAVGEN_UP or GRAVGEN_DOWN: spinning up or down (spin_step()) or settled.
-	var/charging_state = GRAVGEN_IDLE
+	var/charging_state = GRAVGEN_IDLE as num
 
 
 // The main part: its window and breaker, its eight parts (owned), and its spin (spin_step(), every machine service interval while it spins

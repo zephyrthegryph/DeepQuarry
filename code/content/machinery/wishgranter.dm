@@ -8,8 +8,8 @@
 	density = 1
 	use_power = USE_POWER_OFF
 
-	var/chargesa = 1
-	var/insistinga = 0
+	var/chargesa = 1 as num
+	var/insistinga = 0 as num
 
 
 
@@ -83,7 +83,7 @@ CAPABILITIES(/obj/machinery/wish_granter)
 
 /// The original second touch spends its charge when the question opens, even if cancelled.
 /datum/prompt/choice/wish_granter
-	var/selection_ready = FALSE
+	var/selection_ready = FALSE as num
 	var/readiness_refusal
 	recheck_on_open = TRUE
 

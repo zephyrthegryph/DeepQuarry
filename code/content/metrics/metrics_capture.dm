@@ -25,10 +25,10 @@
 	/// The profile capture running: list("reason", "from_t", "spike" = the tick record that started it, or null).
 	var/list/profile_capture
 	/// REALTIMEOFDAY the last spike capture started, for METRICS_PROFILE_COOLDOWN.
-	var/last_spike_capture = -INFINITY
+	var/last_spike_capture = -INFINITY as num
 	/// REALTIMEOFDAY the next steady-play capture is due (maybe_profile_steady()); 0 before the round starts or once
 	/// none is due again.
-	var/next_steady_profile = 0
+	var/next_steady_profile = 0 as num
 
 /// A tick went far over budget (note_overrun()): unless a capture is running or one ran recently, profile
 /// the next few seconds, so a recurring cause is stored with the procs behind it.
@@ -168,19 +168,19 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/tick_frame)
 /datum/tick_frame
 	/// Before the MC's iteration (or the whole tick when the MC did not run): resumed sleeping procs, verbs
 	/// run on the spot, Topic, clicks.
-	var/pre = 0
-	var/mc = 0
+	var/pre = 0 as num
+	var/mc = 0 as num
 	/// After the MC recorded the tick, up to /world/Tick: sleeping procs resumed later in the tick.
-	var/post = 0
+	var/post = 0 as num
 	/// /world/Tick's own callbacks (world_next_tick()).
-	var/callbacks = 0
+	var/callbacks = 0 as num
 	/// Topic calls (client/Topic), wherever in the tick they ran. Part of pre or post.
-	var/topic = 0
+	var/topic = 0 as num
 	/// BYOND's map send (world.map_cpu), which runs after /world/Tick.
-	var/map = 0
-	var/ticks = 0
+	var/map = 0 as num
+	var/ticks = 0 as num
 	/// Ticks whose time outside the MC alone was over budget.
-	var/outside_overruns = 0
+	var/outside_overruns = 0 as num
 
 GLOBAL_DATUM_INIT(tick_frame, /datum/tick_frame, new)
 

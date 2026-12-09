@@ -5,12 +5,12 @@
 	icon_state = "camcorder"
 	item_state = "camcorder"
 	w_class = ITEMSIZE_LARGE
-	var/channel = "NCS Northern Star News Feed"
+	var/channel = "NCS Northern Star News Feed" as text
 	var/obj/machinery/camera/network/thunder/camera
 	var/obj/item/radio/radio
 	var/showing_name
 	/// The camera streams: what the drone shows (its camera's status, which publishes nothing, mirrored here when it is toggled).
-	var/streaming = FALSE
+	var/streaming = FALSE as num
 
 /// Relation view: the atom being broadcast; the feed follows it while set.
 /obj/item/tvcamera/var/atom/showing
@@ -123,7 +123,7 @@ DECLARE_REGISTRY(/obj/item/tvcamera, REGISTRY_LISTENING_OBJECTS)
 	w_class = ITEMSIZE_COST_TINY
 	appearance_flags = RESET_COLOR
 	icon = 'icons/obj/weapons.dmi'
-	var/channel = "Default Bodycamera Feed"
+	var/channel = "Default Bodycamera Feed" as text
 	var/obj/machinery/camera/network/bodycamera/bcamera
 	var/obj/item/radio/bradio
 	var/showing_name
@@ -231,7 +231,7 @@ DECLARE_REGISTRY(/obj/item/clothing/accessory/bodycam, REGISTRY_LISTENING_OBJECT
 	icon = 'icons/obj/robot_parts.dmi'
 	icon_state = "head"
 	item_state = "head"
-	var/buildstep = 0
+	var/buildstep = 0 as num
 	w_class = ITEMSIZE_LARGE
 
 

@@ -66,7 +66,7 @@
 	name = "ablative hivebot"
 	desc = "A robot specialized in photonic defense."
 	player_msg = "You are heavily armored against laser weapons."
-	var/reflect_chance = 40 // Same as regular ablative.
+	var/reflect_chance = 40 as num // Same as regular ablative.
 
 // Ablative Hivebots can reflect lasers just like humans.
 /mob/living/simple_mob/mechanical/hivebot/tank/armored/anti_laser/bullet_act(obj/item/projectile/P)

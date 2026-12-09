@@ -181,14 +181,14 @@ ACTION(ui_act, mob/usr_, action, FIXED, notice = /datum/notice/ui_act)
 /client/var/list/tgui_resolved_geometries
 /// The all-interface HTTP chunk manifest has been dispatched to one browser
 /// shell for this client. Chromium's cache is shared by that client's shells.
-/client/var/tgui_chunk_warm_started = FALSE
+/client/var/tgui_chunk_warm_started = FALSE as num
 
 /**
  * global
  *
  * TRUE if cache was reloaded by tgui dev server at least once.
  */
-/client/var/tgui_cache_reloaded = FALSE
+/client/var/tgui_cache_reloaded = FALSE as num
 
 /**
  * public

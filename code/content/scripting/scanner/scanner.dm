@@ -54,11 +54,11 @@ CAPABILITIES(/datum/n_Scanner)
 	Variable: codepos
 	The scanner's position in the source code.
 */
-	var/codepos = 1
-	var/line = 1
-	var/linepos = 0 //column=codepos-linepos
+	var/codepos = 1 as num
+	var/line = 1 as num
+	var/linepos = 0 as num //column=codepos-linepos
 	var/tmp/datum/n_scriptOptions/nS_Options/options_ref
-	var/commenting = 0 /// 1 is a single-line comment, 2 is a multi-line comment
+	var/commenting = 0 as num /// 1 is a single-line comment, 2 is a multi-line comment
 /*
 	Variable: ignore
 	A list of characters that are ignored by the scanner.

@@ -18,8 +18,8 @@
 	var/prey_ckey
 	var/prey_name
 	var/obj/belly/belly
-	var/belly_selected = FALSE
-	var/absorbed = FALSE
+	var/belly_selected = FALSE as num
+	var/absorbed = FALSE as num
 	var/stage
 
 CAPABILITIES(/datum/inbelly_spawn_review)
@@ -29,7 +29,7 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 /datum/prompt/yes_no/inbelly_spawn
 	title = "Inbelly Spawning"
 	timeout = 0
-	var/accept_no = FALSE
+	var/accept_no = FALSE as num
 
 /datum/prompt/yes_no/inbelly_spawn/recheck_extra()
 	. = ..()
@@ -332,7 +332,7 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 	buttons = TRUE
 	timeout = 1 MINUTES
 	recheck_on_open = TRUE
-	var/req_time = 0
+	var/req_time = 0 as num
 
 /datum/prompt/choice/soulcatcher_admission/recheck_extra()
 	var/mob/living/recipient = owner

@@ -30,23 +30,23 @@ MSG_DEF(emitter/shorted, "You short out the lock.", "%U% emags %T%.")
 
 	active = 0
 	/// It had the energy for its last shot (the beam overlay shows while it has).
-	var/powered = 0
-	var/fire_delay = 100
-	var/max_burst_delay = 100
-	var/min_burst_delay = 20
-	var/burst_shots = 3
+	var/powered = 0 as num
+	var/fire_delay = 100 as num
+	var/max_burst_delay = 100 as num
+	var/min_burst_delay = 20 as num
+	var/burst_shots = 3 as num
 	COOLDOWN_DECLARE(shot_cooldown)
-	var/shot_number = 0
-	var/state = 0
+	var/shot_number = 0 as num
+	var/state = 0 as num
 
 	// Anomaly harvesting stuff
-	var/anomalous = FALSE
-	var/particle = ANOMALY_PARTICLE_SIGMA
+	var/anomalous = FALSE as num
+	var/particle = ANOMALY_PARTICLE_SIGMA as text
 
-	var/burst_delay = 2
-	var/initial_fire_delay = 100
+	var/burst_delay = 2 as num
+	var/initial_fire_delay = 100 as num
 	/// The rung the sprite last showed, for the flick between rungs.
-	var/previous_state = 0
+	var/previous_state = 0 as num
 
 	max_integrity = 80
 

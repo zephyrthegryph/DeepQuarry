@@ -14,12 +14,12 @@
 	/// The terminal this till sells for.
 	var/obj/holder
 	/// The controls are locked: no ticket edit, no relink. Unlocked by someone the terminal's access lets in.
-	var/locked = TRUE
-	var/machine_id = ""
+	var/locked = TRUE as num
+	var/machine_id = "" as text
 	/// Cumulated amount of money to pay in a single purchase.
-	var/transaction_amount = 0
+	var/transaction_amount = 0 as num|null
 	/// Text that gets used in ATM transaction logs.
-	var/transaction_purpose = ""
+	var/transaction_purpose = "" as text
 	/// Rows shown in the window's log for a seller that is not a department.
 	var/list/transaction_logs
 	// ALLOW(instance_list): d: current transaction, index-parallel with price_list
@@ -29,16 +29,16 @@
 	/// Scanned item handle text -> the price it scanned at: the physical objects scanned into this ticket.
 	var/list/verified_sale_items
 	/// Monotonic ticket identity. Any item, price, staff, or provider change invalidates confirmations and sleeping PIN/tip prompts.
-	var/ticket_revision = 1
+	var/ticket_revision = 1 as num
 	var/obj/item/confirm_item
-	var/confirm_revision = 0
+	var/confirm_revision = 0 as num
 	var/datum/money_account/linked_account
-	var/service_staff_account_number = 0
+	var/service_staff_account_number = 0 as num
 	var/service_staff_name
 	/// The icon state the terminal flicks when a sale goes through.
-	var/approve_flick = "retail_approve"
+	var/approve_flick = "retail_approve" as text
 	/// The icon state the terminal flicks when an item is scanned (null: none).
-	var/scan_flick = "retail_scan"
+	var/scan_flick = "retail_scan" as text|null
 
 CAPABILITIES(/datum/till)
 	ref_one(nameof(holder), /obj)

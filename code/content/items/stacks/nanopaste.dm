@@ -93,10 +93,10 @@ CAPABILITIES(/obj/item/stack/nanopaste)
 	return OP_OK
 
 /obj/item/stack/nanopaste
-	var/restoration_external = 5
-	var/restoration_internal = 20
-	var/repair_external = FALSE
-	var/mech_repair = 10
+	var/restoration_external = 5 as num
+	var/restoration_internal = 20 as num
+	var/repair_external = FALSE as num
+	var/mech_repair = 10 as num
 
 /obj/item/stack/nanopaste/advanced
 	name = "advanced nanopaste"

@@ -21,10 +21,10 @@
 	anchored = TRUE
 
 	var/id_tag
-	var/frequency = PUMPS_FREQ
+	var/frequency = PUMPS_FREQ as num
 
 	on = 1
-	var/output = 3
+	var/output = 3 as num
 	//Flags:
 	// 1 for pressure
 	// 2 for temperature
@@ -197,7 +197,7 @@ CAPABILITIES(/obj/machinery/air_sensor)
 	icon_screen = "tank"
 	name = "Computer"
 	desc = "Control atmospheric systems, remotely."
-	var/frequency = PUMPS_FREQ
+	var/frequency = PUMPS_FREQ as num
 	var/list/sensors
 	var/list/sensor_information
 	var/datum/radio_frequency/radio_connection
@@ -394,8 +394,8 @@ CAPABILITIES(/datum/prompt/text/air_control_sensor_name)
 	var/output_tag
 	var/list/input_info
 	var/list/output_info
-	var/input_flow_setting = 200
-	var/pressure_setting = ONE_ATMOSPHERE * 45
+	var/input_flow_setting = 200 as num
+	var/pressure_setting = ONE_ATMOSPHERE * 45 as num
 	circuit = /obj/item/circuitboard/air_management/tank_control
 
 CAPABILITIES(/obj/machinery/computer/general_air_control/large_tank_control)
@@ -535,8 +535,8 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/large_tank_control)
 	var/output_tag
 	var/list/input_info
 	var/list/output_info
-	var/input_flow_setting = 700
-	var/pressure_setting = 100
+	var/input_flow_setting = 700 as num
+	var/pressure_setting = 100 as num
 	circuit = /obj/item/circuitboard/air_management/supermatter_core
 
 CAPABILITIES(/obj/machinery/computer/general_air_control/supermatter_core)
@@ -676,12 +676,12 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/supermatter_core)
 	icon_screen = "alert:0"
 	var/device_tag
 	var/list/device_info
-	var/cutoff_temperature = 2000
-	var/on_temperature = 1200
+	var/cutoff_temperature = 2000 as num
+	var/on_temperature = 1200 as num
 	circuit = /obj/item/circuitboard/air_management/injector_control
 
 /// Automation: each step re-reads the latest sensor broadcasts and commands the injectors.
-/obj/machinery/computer/general_air_control/fuel_injection/var/automation = 0
+/obj/machinery/computer/general_air_control/fuel_injection/var/automation = 0 as num
 
 /// While its automation is on, every machine service interval; without a radio the work stops until automation is switched again.
 /obj/machinery/computer/general_air_control/fuel_injection/proc/work_step(datum/act/timer/A)

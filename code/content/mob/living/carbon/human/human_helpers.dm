@@ -356,13 +356,13 @@ GLOBAL_DATUM_INIT(ingame_hud_med_vr, /icon, icon('icons/mob/hud_med_vr.dmi'))
 /// What transform_into_other_human() copies besides appearance (P2-F6).
 /datum/human_transform_options
 	/// Take the target's name and nickname.
-	var/copy_name = FALSE
+	var/copy_name = FALSE as num
 	/// Take the target's flavour text.
-	var/copy_flavour = TRUE
+	var/copy_flavour = TRUE as num
 	/// Rebuild our limbs as prostheses matching the target (proteans).
-	var/convert_to_prosthetics = FALSE
+	var/convert_to_prosthetics = FALSE as num
 	/// Take the target's blood type. An incompatible type kills on transfusion.
-	var/apply_bloodtype = TRUE
+	var/apply_bloodtype = TRUE as num
 
 /datum/human_transform_options/New(copy_name = FALSE, copy_flavour = TRUE, convert_to_prosthetics = FALSE, apply_bloodtype = TRUE)
 	..()

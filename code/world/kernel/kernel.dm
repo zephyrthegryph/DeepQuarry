@@ -18,14 +18,14 @@
 /datum/controller/kernel
 	name = "Kernel"
 	/// world.time of the last kernel_tick() (the failsafe heartbeat), and how many ran.
-	var/last_tick = 0
-	var/ticks = 0
+	var/last_tick = 0 as num
+	var/ticks = 0 as num
 	/// The live scheduler, or null before SSbehaviours initialized it.
 	var/datum/time_scheduler/sched
 	/// world.time phase G last got its floor slice (KERNEL_GARBAGE_FLOOR percent of a tick, once a second).
-	var/last_g_floor = 0
+	var/last_g_floor = 0 as num
 	/// world.time of the last native frame (deciseconds elapsed feed native_frame()).
-	var/last_native = 0
+	var/last_native = 0 as num
 
 	// ---- work items
 	/// Every registered item, in registration order; by owner type; by key.
@@ -36,7 +36,7 @@
 	var/list/phase_items
 	/// Phase P's items by lane (LANE_* -> items in dependency order), rebuilt with phase_items.
 	var/list/phase_lane_items
-	var/work_dirty = TRUE
+	var/work_dirty = TRUE as num
 	/// Phase P items that ran out of their lane's share this tick with work left (a yielded fire(), an open sweep):
 	/// phase R gives them what is left of the tick, as the scheduler's leftovers pass does for its rings.
 	var/list/p_carry
@@ -45,27 +45,27 @@
 	/// Reset by rebuild_work_graph() and by any wake (work_due_reset()).
 	var/list/phase_due
 	/// world/New sets it: the live work (cadence and sequence sweeps) may register now, and kernel() does it once.
-	var/registration_open = FALSE
-	var/live_registered = FALSE
+	var/registration_open = FALSE as num
+	var/live_registered = FALSE as num
 
 	// ---- the test clock (code/tests/driver/kernel_clock.dm; all null/FALSE live)
 	/// The injected kernel clock, deciseconds, while a test owns it (kernel_test_begin()); null live.
 	var/test_now
 	/// TRUE while a test slot or phase runs: the phase lists below are the test-owned items' (test_enter()).
-	var/test_stepping = FALSE
+	var/test_stepping = FALSE as num
 	/// A test graph's phase lists, due dates and dirt, and the live graph's while a test step runs (test_enter(), test_leave()).
 	var/list/test_items
 	var/list/test_lane_items
 	var/list/test_due
-	var/test_dirty = TRUE
+	var/test_dirty = TRUE as num
 	var/list/live_items
 	var/list/live_lane_items
 	var/list/live_due
 	var/list/live_errors
-	var/live_dirty = TRUE
+	var/live_dirty = TRUE as num
 	/// The loop's init stage this tick: during boot the carry is off (run_leftover_phase()), so the leftovers of a tick
 	/// go to the initializing subsystems sleeping in CHECK_TICK, not to a presentation backlog.
-	var/tick_init_stage = INITSTAGE_MAX
+	var/tick_init_stage = INITSTAGE_MAX as num
 	/// kernel_latency(), held so the per-item gate is a var read. Taken on first use: the live kernel can be built during
 	/// global init, before kernel_latency()'s static is.
 	var/datum/kernel_latency/latency_state
@@ -78,29 +78,29 @@
 
 	// ---- urgent requests (urgent.dm)
 	var/list/urgent_queue = list()
-	var/urgent_requested = 0
-	var/urgent_deduped = 0
-	var/urgent_run = 0
-	var/urgent_breaches = 0
-	var/urgent_lateness_ds = 0
-	var/urgent_dropped = 0
+	var/urgent_requested = 0 as num
+	var/urgent_deduped = 0 as num
+	var/urgent_run = 0 as num
+	var/urgent_breaches = 0 as num
+	var/urgent_lateness_ds = 0 as num
+	var/urgent_dropped = 0 as num
 
 	// ---- accounting
 	/// Per phase (index = KERNEL_PHASE_*): ms last tick, total ms, and the tick usage the K phase took over its cap.
 	var/list/phase_ms_last
 	var/list/phase_ms_total
-	var/k_over_cap = 0
-	var/phase_faults = 0
-	var/last_tick_ms = 0
+	var/k_over_cap = 0 as num
+	var/phase_faults = 0 as num
+	var/last_tick_ms = 0 as num
 	/// This tick's milliseconds inside the scheduler's own pass pieces (pass_begin/deadlines/borrow/lanes/leftovers/
 	/// pass_end), without the native frame and the work items that share phases N..R. It is what SSbehaviours' run_pass
 	/// measured before the kernel, so the life benchmark compares like for like (SSbehaviours.bench_ms).
-	var/sched_ms_tick = 0
+	var/sched_ms_tick = 0 as num
 	/// Milliseconds of the whole N..R span since boot (scheduler, native frame and those phases' work items).
-	var/pass_ms_total = 0
+	var/pass_ms_total = 0 as num
 	/// Caught faults (phases, work items, urgent runs), newest last, bounded. Tests that fault on purpose set expect_errors.
 	var/list/fault_log
-	var/expect_errors = FALSE
+	var/expect_errors = FALSE as num
 
 /datum/controller/kernel/New()
 	..()

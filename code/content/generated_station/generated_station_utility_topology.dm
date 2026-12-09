@@ -16,7 +16,7 @@ CAPABILITIES(/obj/structure/cable/generated_station)
 	name = "compact station turbine"
 	desc = "A self-contained turbine-generator supplying the installation's main bus."
 	anchored = TRUE
-	var/generation_rate = 350000
+	var/generation_rate = 350000 as num
 
 /// A compact station turbine has no circulators or loops: it supplies its rate steadily while it is not broken.
 /obj/machinery/power/generator/generated_station/reconsider(datum/act/A)

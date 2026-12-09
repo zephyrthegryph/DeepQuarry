@@ -8,8 +8,8 @@
 	density = FALSE
 	anchored = TRUE
 	flags = WALL_ITEM
-	var/shattered = 0
-	var/glass = 1
+	var/shattered = 0 as num
+	var/glass = 1 as num
 	var/datum/tgui_module/appearance_changer/mirror/M
 
 
@@ -28,7 +28,7 @@ CAPABILITIES(/obj/structure/mirror)
 	rolls(ROLL_PIXEL, WALL_OFFSET(28, 30), when = nameof(building))
 
 /// A mirror built on a wall (its constructor param).
-/obj/structure/mirror/var/building = FALSE
+/obj/structure/mirror/var/building = FALSE as num
 
 /// Constructor-built mirrors are empty frames; mapped glass and broken variants keep their defaults.
 /obj/structure/mirror/proc/initial_mirror_glass(target)

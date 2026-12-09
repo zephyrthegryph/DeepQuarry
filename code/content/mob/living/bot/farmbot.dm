@@ -11,14 +11,14 @@
 	endurance = 50
 	req_one_access = list(ACCESS_ROBOTICS, ACCESS_HYDROPONICS, ACCESS_XENOBIOLOGY)
 
-	var/action = "" // Used to update icon
-	var/waters_trays = 1
-	var/refills_water = 1
-	var/uproots_weeds = 1
-	var/replaces_nutriment = 0
-	var/collects_produce = 0
-	var/removes_dead = 0
-	var/times_idle = 0
+	var/action = "" as text // Used to update icon
+	var/waters_trays = 1 as num
+	var/refills_water = 1 as num
+	var/uproots_weeds = 1 as num
+	var/replaces_nutriment = 0 as num
+	var/collects_produce = 0 as num
+	var/removes_dead = 0 as num
+	var/times_idle = 0 as num
 	var/obj/structure/reagent_dispensers/watertank/tank
 
 
@@ -342,8 +342,8 @@ CAPABILITIES(/mob/living/bot/farmbot)
 	desc = "A water tank with a robot arm permanently grafted to it."
 	icon = 'icons/obj/chemical_tanks.dmi'
 	icon_state = "water_arm"
-	var/build_step = 0
-	var/created_name = "Farmbot"
+	var/build_step = 0 as num
+	var/created_name = "Farmbot" as text
 	var/obj/tank
 	w_class = ITEMSIZE_NORMAL
 

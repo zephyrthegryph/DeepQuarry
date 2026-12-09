@@ -124,10 +124,10 @@ GLOBAL_LIST_INIT(dreams, populate_dream_list())
  */
 /datum/dream
 	/// The relative chance this dream will be randomly selected
-	var/weight = 0
+	var/weight = 0 as num
 
 	/// Causes the mob to sleep long enough for the dream to finish if begun
-	var/sleep_until_finished = FALSE
+	var/sleep_until_finished = FALSE as num
 
 /**
  * Called when beginning a new dream for the dreamer.

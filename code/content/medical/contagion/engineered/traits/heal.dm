@@ -8,7 +8,7 @@
 	base_message_chance = 20
 	symptom_delay_min = 1
 	symptom_delay_max = 1
-	var/passive_message = ""
+	var/passive_message = "" as text
 	threshold_descs = list(
 		"Stealth 4" = "Healing will no longer be visible to onlookers."
 	)
@@ -51,7 +51,7 @@
 	transmission = -2
 	level = 6
 	power = 2
-	var/food_conversion = FALSE
+	var/food_conversion = FALSE as num
 
 	threshold_descs = list(
 		"Resistance 7" = "Increases chem removal speed.",
@@ -89,9 +89,9 @@
 	symptom_delay_min = 10 SECONDS
 	symptom_delay_max = 20 SECONDS
 
-	var/current_size = 1
-	var/tetsuo = FALSE
-	var/bruteheal = FALSE
+	var/current_size = 1 as num
+	var/tetsuo = FALSE as num
+	var/bruteheal = FALSE as num
 
 	var/tmp/datum/mind/ownermind
 
@@ -163,8 +163,8 @@
 	stage_speed = 2
 	transmission = 1
 	level = 6
-	var/triple_metabolism = FALSE
-	var/reduced_hunger = FALSE
+	var/triple_metabolism = FALSE as num
+	var/reduced_hunger = FALSE as num
 
 	threshold_descs = list(
 		"Stealth 3" = "Reduces hunger rate.",
@@ -206,7 +206,7 @@
 	base_message_chance = 5
 	symptom_delay_min = 5 SECONDS
 	symptom_delay_max = 20 SECONDS
-	var/regenerate_blood = FALSE
+	var/regenerate_blood = FALSE as num
 
 	threshold_descs = list(
 		"Resistance 8" = "Additionally regenerates lost blood."
@@ -239,7 +239,7 @@
 		"Stage Speed 7" = "Increases healing speed."
 	)
 
-	var/absorption_coeff = 1
+	var/absorption_coeff = 1 as num
 
 	prefixes = list("Hydro", "Moist ")
 	bodies = list("Water")

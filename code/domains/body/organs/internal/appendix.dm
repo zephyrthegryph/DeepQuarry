@@ -3,8 +3,8 @@
 	icon_state = "appendix"
 	parent_organ = BP_GROIN
 	organ_tag = "appendix"
-	var/inflamed = 0
-	var/inflame_progress = 0
+	var/inflamed = 0 as num
+	var/inflame_progress = 0 as num
 
 /mob/living/carbon/human/proc/appendicitis()
 	// The template is detached and unreferenced once the body holds its copy.

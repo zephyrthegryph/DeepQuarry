@@ -2,7 +2,7 @@
 /// read authoritative simulation state. They never place arbitrary target props.
 /datum/expedition_objective/generated_department
 	var/list/department_ids
-	var/action = "disable"
+	var/action = "disable" as text
 
 /datum/expedition_objective/generated_department/New(_required = TRUE)
 	..()
@@ -84,7 +84,7 @@
 	density = TRUE
 	anchored = TRUE
 	var/station_id
-	var/uploaded = FALSE
+	var/uploaded = FALSE as num
 
 CAPABILITIES(/obj/machinery/generated_station_upload_terminal)
 	op("upload", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Upload payload"), needs(req_is(nameof(uploaded), FALSE, because = MSG(generated_station_upload_terminal/uploaded))),

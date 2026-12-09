@@ -232,6 +232,16 @@ impl Select {
 pub const CODE_DM: Select = Select::dm(&[("code", "dm")]);
 /// `code/**/*.dm` and `maps/**/*.dm`.
 pub const CODE_MAPS_DM: Select = Select::dm(&[("code", "dm"), ("maps", "dm")]);
+/// The semantic model's scope: every root `fluffstation.dme` includes `.dm` files from (`tools/build/gen_dme.py` scans `code/`,
+/// `interface/` and the `maps/` trees). The model parses the `.dme`, so a lint that reads it (`cx.sem()`) reports sites in these files
+/// whichever lints run beside it: the engine always loads them for a run with a `code/**/*.dm` lint, and keys such a lint's tree result
+/// on them ([`model_scope_lint`]).
+pub const MODEL_DM: Select = Select::dm(&[("code", "dm"), ("interface", "dm"), ("maps", "dm")]);
+
+/// Whether a lint selecting `sel` may read the semantic model: it selects `code/**/*.dm` (every lint that calls `cx.sem()` does).
+pub fn model_scope_lint(sel: &Select) -> bool {
+    sel.roots.iter().any(|(d, e)| *d == "code" && *e == "dm")
+}
 
 #[derive(Serialize, Deserialize, Default, Clone, PartialEq)]
 pub struct FileMeta {

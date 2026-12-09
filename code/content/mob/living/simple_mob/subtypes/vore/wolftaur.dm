@@ -16,7 +16,7 @@
 	attacktext = list("kicked","bit")
 
 
-	var/random_skin = 1
+	var/random_skin = 1 as num
 	var/list/skins
 
 	default_pixel_x = -16

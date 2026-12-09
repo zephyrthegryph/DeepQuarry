@@ -17,7 +17,7 @@
 	industrial_use = REFINERYEXPORT_REASON_DRUG
 	medallergen_type = MEDALLERGEN_BICARD
 	/// Nutrition burned per unit metabolised in the blood (the raised metabolism's hunger).
-	var/hunger_per_unit = 10
+	var/hunger_per_unit = 10 as num
 
 /datum/reagent/bicaridine/affect_blood(mob/living/carbon/M, alien, removed)
 	M.adjust_nutrition(-hunger_per_unit * removed)

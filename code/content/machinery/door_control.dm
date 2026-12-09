@@ -5,10 +5,10 @@
 	icon_state = "doorctrl0"
 	layer = ABOVE_WINDOW_LAYER
 	flags = WALL_ITEM
-	var/desiredstate = 0
+	var/desiredstate = 0 as num
 	/// TRUE for a moment after a press: the button draws pressed.
-	var/shown_pressed = FALSE
-	var/wires_num = 3
+	var/shown_pressed = FALSE as num
+	var/wires_num = 3 as num
 	/*
 	Bitflag,	1=checkID
 				2=Network Access
@@ -131,7 +131,7 @@ CAPABILITIES(/obj/machinery/button/remote)
 	name = "remote door-control"
 	desc = "It controls doors, remotely."
 
-	var/specialfunctions = 1
+	var/specialfunctions = 1 as num
 	/*
 	Bitflag, 	1= open
 				2= idscan,
@@ -332,7 +332,7 @@ CAPABILITIES(/obj/machinery/button/remote/airlock/release)
 
 /obj/machinery/button/remote/blast_door/single_use
 	name = "single use button"
-	var/has_been_pressed = FALSE
+	var/has_been_pressed = FALSE as num
 
 
 /obj/machinery/button/remote/blast_door/single_use/can_press(datum/act/A)
@@ -349,7 +349,7 @@ CAPABILITIES(/obj/machinery/button/remote/airlock/release)
 	icon_state = "slab1-off"
 	use_power = USE_POWER_OFF
 	/// The sprite once pressed.
-	var/pressed_state = "slab1"
+	var/pressed_state = "slab1" as text
 
 /obj/machinery/button/remote/blast_door/single_use/slab/pressed(datum/act/op/A)
 	. = ..()

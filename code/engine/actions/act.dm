@@ -105,7 +105,7 @@ GLOBAL_VAR(act_next_authority)
 /// Why an ACT_ATTEMPT did not go ahead: the outcome (ACT_REFUSED or ACT_REPLACED), the refusal reason and the taker's reply. Made only for a caller
 /// that asked (act_answer); ACT_ATTEMPT answers it.
 /datum/act_refusal
-	var/outcome = ACT_REFUSED
+	var/outcome = ACT_REFUSED as num
 	var/reason
 	var/reply
 

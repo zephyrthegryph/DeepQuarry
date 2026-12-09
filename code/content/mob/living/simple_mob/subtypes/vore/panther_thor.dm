@@ -28,12 +28,12 @@
 	can_buckle = TRUE
 	mount_offset_y = 12
 
-	var/cloaked_alpha = 60			// Lower = Harder to see.
-	var/cloaked_bonus_damage = 30	// This is added on top of the normal melee damage.
-	var/cloaked_weaken_amount = 10	// How long to stun for.
-	var/cloak_cooldown = 8 SECONDS	// Amount of time needed to re-cloak after losing it.
+	var/cloaked_alpha = 60 as num			// Lower = Harder to see.
+	var/cloaked_bonus_damage = 30 as num	// This is added on top of the normal melee damage.
+	var/cloaked_weaken_amount = 10 as num	// How long to stun for.
+	var/cloak_cooldown = 8 SECONDS as num	// Amount of time needed to re-cloak after losing it.
 	COOLDOWN_DECLARE(uncloak_cooldown)
-	var/cooperative = FALSE
+	var/cooperative = FALSE as num
 
 /mob/living/simple_mob/vore/aggressive/panther/thor
 	vore_active = 1

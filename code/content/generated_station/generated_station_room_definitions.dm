@@ -1,10 +1,10 @@
 /// Placement vocabulary shared by room features, groups, and authored fragments.
 /datum/generated_room_constraint
-	var/hard = TRUE
-	var/weight = 1
+	var/hard = TRUE as num
+	var/weight = 1 as num
 	var/subject_id
 	var/target_id
-	var/radius = 0
+	var/radius = 0 as num
 	var/utility_id
 
 /datum/generated_room_constraint/New(new_subject_id = null, new_target_id = null, new_hard = TRUE, new_weight = 1)
@@ -29,11 +29,11 @@
 
 /// One independently placeable object and the contracts needed to use it.
 /datum/generated_room_feature
-	var/id = "feature"
+	var/id = "feature" as text
 	var/atom_type
-	var/placement_kind = "floor"
-	var/interaction_clearance = 0
-	var/weight = 1
+	var/placement_kind = "floor" as text
+	var/interaction_clearance = 0 as num
+	var/weight = 1 as num
 	var/list/constraints
 	var/list/utility_requirements
 	var/list/variant_options
@@ -262,13 +262,13 @@ TYPE_TABLE(/datum/generated_room_feature/operating_computer, build_utility_requi
 
 /// A functional arrangement whose member features are solved together.
 /datum/generated_room_feature_group
-	var/id = "group"
+	var/id = "group" as text
 	var/list/feature_types
 	var/list/constraints
-	var/min_instances = 1
-	var/max_instances = 1
+	var/min_instances = 1 as num
+	var/max_instances = 1 as num
 	/// Approximate usable floor area supported by one complete activity cluster.
-	var/tiles_per_instance = 0
+	var/tiles_per_instance = 0 as num
 
 CAPABILITIES(/datum/generated_room_feature_group)
 	owns_many(nameof(constraints))
@@ -421,10 +421,10 @@ TYPE_TABLE(/datum/generated_room_feature_group/cargo_workstation, build_group_fe
 /// Connection exposed by a fragment to its containing room.
 /datum/generated_room_fragment_socket
 	var/id
-	var/kind = "access"
+	var/kind = "access" as text
 	var/edge = NORTH
-	var/offset = 1
-	var/required = TRUE
+	var/offset = 1 as num
+	var/required = TRUE as num
 
 /datum/generated_room_fragment_socket/New(new_id, new_kind = "access", new_edge = NORTH, new_offset = 1, new_required = TRUE)
 	..()
@@ -436,14 +436,14 @@ TYPE_TABLE(/datum/generated_room_feature_group/cargo_workstation, build_group_fe
 
 /// Metadata for a small authored arrangement embedded inside a generated shell.
 /datum/generated_room_fragment
-	var/id = "fragment"
+	var/id = "fragment" as text
 	var/template_path
-	var/width = 1
-	var/height = 1
-	var/allow_rotation = TRUE
-	var/allow_mirroring = FALSE
-	var/anchor_kind = "wall"
-	var/anchor_edge = 0
+	var/width = 1 as num
+	var/height = 1 as num
+	var/allow_rotation = TRUE as num
+	var/allow_mirroring = FALSE as num
+	var/anchor_kind = "wall" as text
+	var/anchor_edge = 0 as num|null
 	var/list/sockets
 	var/list/constraints
 	var/list/occupied_offsets
@@ -631,10 +631,10 @@ TYPE_TABLE(/datum/generated_room_fragment/storage_bay, build_occupied_offsets, l
 
 /// Content modifier selected by station faction and architectural style.
 /datum/generated_room_variant
-	var/id = "default"
+	var/id = "default" as text
 	var/list/faction_ids
 	var/list/style_ids
-	var/weight = 1
+	var/weight = 1 as num
 	var/list/added_feature_types
 	var/list/removed_feature_ids
 	var/list/added_group_types
@@ -687,7 +687,7 @@ TYPE_TABLE(/datum/generated_room_variant/salvage_industrial, build_style_ids, li
 /// Deterministic, geometry-independent content request consumed by a room solver.
 /datum/generated_room_content_plan
 	var/definition_id
-	var/variant_id = "default"
+	var/variant_id = "default" as text
 	var/list/feature_types
 	var/list/group_types
 	var/list/fragment_types
@@ -701,10 +701,10 @@ TYPE_TABLE(/datum/generated_room_variant/salvage_industrial, build_style_ids, li
 /// Visual language for a generated room, independent of its functional contents.
 /datum/generated_room_style
 	var/floor_type = /turf/simulated/floor/tiled
-	var/accent_color = COLOR_WHITE
-	var/aesthetic_id = "general"
-	var/trim_density = 0.18
-	var/decoration_density = 0.14
+	var/accent_color = COLOR_WHITE as text
+	var/aesthetic_id = "general" as text
+	var/trim_density = 0.18 as num
+	var/decoration_density = 0.14 as num
 
 /datum/generated_room_style/proc/is_valid()
 	return ispath(floor_type, /turf/simulated/floor) && accent_color && aesthetic_id && trim_density >= 0 && trim_density <= 1 && decoration_density >= 0 && decoration_density <= 1
@@ -776,23 +776,23 @@ TYPE_TABLE(/datum/generated_room_variant/salvage_industrial, build_style_ids, li
 
 /// Functional contract used to synthesize one room inside an authored shell.
 /datum/generated_room_definition
-	var/id = "room"
-	var/name = "Generated Room"
-	var/min_width = 5
-	var/max_width = 12
-	var/min_height = 5
-	var/max_height = 12
-	var/ideal_usable_tiles = 36
-	var/min_short_side = 3
-	var/max_aspect_ratio_millis = 3000
-	var/requires_center_activity = FALSE
-	var/min_entrances = 1
-	var/max_entrances = 2
-	var/density_min = 0.12
-	var/density_max = 0.42
-	var/wall_utilization_target = 0.35
-	var/circulation_min = 0.25
-	var/allow_narrow_irregular = FALSE
+	var/id = "room" as text
+	var/name = "Generated Room" as text
+	var/min_width = 5 as num
+	var/max_width = 12 as num
+	var/min_height = 5 as num
+	var/max_height = 12 as num
+	var/ideal_usable_tiles = 36 as num
+	var/min_short_side = 3 as num
+	var/max_aspect_ratio_millis = 3000 as num
+	var/requires_center_activity = FALSE as num
+	var/min_entrances = 1 as num
+	var/max_entrances = 2 as num
+	var/density_min = 0.12 as num
+	var/density_max = 0.42 as num
+	var/wall_utilization_target = 0.35 as num
+	var/circulation_min = 0.25 as num
+	var/allow_narrow_irregular = FALSE as num
 	var/list/required_features
 	var/list/required_groups
 	var/list/optional_groups

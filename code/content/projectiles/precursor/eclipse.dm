@@ -99,7 +99,7 @@ CAPABILITIES(/obj/item/projectile/bullet/frostshotgun)
 	icon_state = "spark"
 	nodamage = 1
 	speed = 2
-	var/power = 20				//How hard it will hit for with electrocute_act(), decreases with each bounce.
+	var/power = 20 as num				//How hard it will hit for with electrocute_act(), decreases with each bounce.
 
 CAPABILITIES(/obj/item/projectile/energy/lightingspark)
 	configure(item_combat(injury_kind = INJURY_PAIN))

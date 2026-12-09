@@ -41,15 +41,15 @@
 	heat_resist = 1
 
 	var/flames
-	var/charge_warmup = 3 SECOND
-	var/tf_warmup = 2 SECOND
+	var/charge_warmup = 3 SECOND as num
+	var/tf_warmup = 2 SECOND as num
 
 	special_attack_min_range = 2
 	special_attack_max_range = 6
 	special_attack_cooldown = 15 SECONDS
 
-	var/leap_warmup = 2 SECOND // How long the leap telegraphing is.
-	var/leap_sound = SFX_WEAPONS_SPIDERLUNGE
+	var/leap_warmup = 2 SECOND as num // How long the leap telegraphing is.
+	var/leap_sound = SFX_WEAPONS_SPIDERLUNGE as text
 
 	status_flags = null
 

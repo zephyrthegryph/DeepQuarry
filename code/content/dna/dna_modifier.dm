@@ -7,8 +7,8 @@
 //list("data" = null, "owner" = null, "label" = null, "type" = null, "ue" = 0),
 /datum/dna2/record
 	var/datum/dna/dna = null
-	var/types=0
-	var/name="Empty"
+	var/types=0 as num
+	var/name="Empty" as text
 
 	// Stuff for cloners
 	var/id=null
@@ -70,7 +70,7 @@ CAPABILITIES(/datum/dna2/record)
 	locked = 0
 	VAR_PRIVATE/mob/living/occupant = null
 	var/obj/item/reagent_containers/glass/beaker = null
-	var/opened = 0
+	var/opened = 0 as num
 	var/damage_coeff
 	var/scan_level
 	var/precision_coeff
@@ -329,22 +329,22 @@ CAPABILITIES(/obj/machinery/dna_scannernew)
 	icon_screen = "dna"
 	density = TRUE
 	circuit = VARIANT(/obj/item/circuitboard/scan_consolenew)
-	var/selected_ui_block = 1.0
-	var/selected_ui_subblock = 1.0
-	var/selected_se_block = 1.0
-	var/selected_se_subblock = 1.0
-	var/selected_ui_target = 1
-	var/selected_ui_target_hex = 1
-	var/radiation_duration = 2.0
-	var/radiation_intensity = 1.0
+	var/selected_ui_block = 1.0 as num
+	var/selected_ui_subblock = 1.0 as num
+	var/selected_se_block = 1.0 as num
+	var/selected_se_subblock = 1.0 as num
+	var/selected_ui_target = 1 as num
+	var/selected_ui_target_hex = 1 as num
+	var/radiation_duration = 2.0 as num
+	var/radiation_intensity = 1.0 as num
 	// ALLOW(instance_list): d: fixed three buffer slots (list/x[3]) indexed by slot number
 	var/list/datum/transhuman/body_record/buffers[3] // Traitgenes Use bodyrecords
-	var/irradiating = 0
-	var/injector_ready = 0	//Quick fix for issue 286 (screwdriver the screen twice to restore injector)	-Pete
+	var/irradiating = 0 as num
+	var/injector_ready = 0 as num	//Quick fix for issue 286 (screwdriver the screen twice to restore injector)	-Pete
 	var/obj/machinery/dna_scannernew/connected
 	// Traitgenes body record disks are used instead of a unique disk
 	var/obj/item/disk/body_record/disk = null
-	var/selected_menu_key = PAGE_SE
+	var/selected_menu_key = PAGE_SE as text
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 

@@ -142,7 +142,7 @@ impl MetadataDependencies {
                 _ => return None,
             }
         }
-        let keys: Vec<_> = keys.into_iter().collect::<Option<_>>()?;
+        // A freed slot (a member a stable splice removed) has no key; every declared one has one.
         let projection: HashMap<_, _> = nodes
             .iter()
             .enumerate()
@@ -157,10 +157,10 @@ impl MetadataDependencies {
             // Dependants in declaration order.
             for (id, member) in tree.members_in_order() {
                 if let Some(previous) = member.previous {
-                    let edges = nodes[*projection.get(&keys[previous.index()])?]
+                    let edges = nodes[*projection.get(keys.get(previous.index())?.as_ref()?)?]
                         .dependants
                         .get_or_insert_with(|| Arc::new(Vec::new()));
-                    Arc::make_mut(edges).push(keys[id.index()]);
+                    Arc::make_mut(edges).push((*keys.get(id.index())?)?);
                 }
             }
         }

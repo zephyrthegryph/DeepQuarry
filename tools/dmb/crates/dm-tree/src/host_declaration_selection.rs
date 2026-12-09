@@ -39,21 +39,26 @@ pub(crate) fn select<M: crate::member_binding::MemberRead + ?Sized>(
         scalar_requests: scalar_requests.into(),
     })
 }
+/// The selections of every owner of `ids`. A selection lists its owner's members in the owner's
+/// roster order (declaration order), whatever order `ids` comes in (the full constructor passes
+/// the metadata resolution order, which pulls an ancestor's member ahead of its later siblings);
+/// the splices and `refresh_host_selections` select from the roster too, so one tree has one
+/// selection however it was built.
 pub(crate) fn collect<M: crate::member_binding::MemberRead + ?Sized>(
     tree: &SemanticTree,
     members: &M,
     ids: impl IntoIterator<Item = MemberId>,
 ) -> Selections {
-    let mut owners = BTreeMap::<SymbolId, Vec<MemberId>>::new();
-    for id in ids {
-        owners
-            .entry(tree.types[members.member(id.index()).owner.index()].path)
-            .or_default()
-            .push(id);
-    }
+    let owners = ids
+        .into_iter()
+        .map(|id| members.member(id.index()).owner)
+        .collect::<std::collections::BTreeSet<_>>();
     owners
         .into_iter()
-        .map(|(owner, ids)| (owner, select(owner, members, ids)))
+        .map(|owner| {
+            let node = &tree.types[owner.index()];
+            (node.path, select(node.path, members, node.members.iter().copied()))
+        })
         .collect()
 }
 impl SemanticTree {

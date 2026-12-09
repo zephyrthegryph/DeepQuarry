@@ -10,14 +10,14 @@
 	construction_type = /obj/item/pipe/quaternary
 	level = 1
 
-	var/configuring = 0
+	var/configuring = 0 as num
 	/// The volume each of its four port mixtures is made with.
-	var/port_volume = 200
+	var/port_volume = 200 as num
 
-	var/tag_north = ATM_NONE
-	var/tag_south = ATM_NONE
-	var/tag_east = ATM_NONE
-	var/tag_west = ATM_NONE
+	var/tag_north = ATM_NONE as num
+	var/tag_south = ATM_NONE as num
+	var/tag_east = ATM_NONE as num
+	var/tag_west = ATM_NONE as num
 
 	var/overlays_on[5]
 	var/overlays_off[5]

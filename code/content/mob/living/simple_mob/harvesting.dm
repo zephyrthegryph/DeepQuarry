@@ -3,15 +3,15 @@
 	// What do you hit the mob with (on help) to get something from it?
 	var/harvest_tool // a type path, never an instance
 	// How long do we have to wait until it's harvestable again?
-	var/harvest_cooldown = 10 MINUTES
+	var/harvest_cooldown = 10 MINUTES as num
 	// How long does it take to harvest?
-	var/harvest_delay = 30 SECONDS
+	var/harvest_delay = 30 SECONDS as num
 	// When can we be harvested again? (harvest_cooldown after the last harvest)
 	COOLDOWN_DECLARE(harvest_ready_cooldown)
 	// How many times can we roll at max on the chance table?
-	var/harvest_per_hit = 1
+	var/harvest_per_hit = 1 as num
 	// Verb for harvesting. "sheared" "clipped" etc.
-	var/harvest_verb = "harvested"
+	var/harvest_verb = "harvested" as text
 	// Associative list of paths and their chances. path = straws in the lot
 	var/list/harvest_results
 

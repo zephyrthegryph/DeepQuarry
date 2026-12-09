@@ -133,7 +133,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	var/id
 	var/desc
 	var/medium
-	var/regime = REGIME_INSTANT
+	var/regime = REGIME_INSTANT as text
 	/// Rows of list(currency, key, amount, into).
 	var/list/takes
 	var/list/catalysts
@@ -151,39 +151,39 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	var/min_temp
 	var/max_temp
 	/// A gas rule that makes fires bigger (hotspot = TRUE).
-	var/expands_hotspot = FALSE
+	var/expands_hotspot = FALSE as num
 	/// A kitchen rule's ingredients: the item types in order (one entry per term, duplicates kept) and the grown items by kitchen tag.
 	var/list/cook_items
 	var/list/fruit_takes
-	var/cooks_in = 0
-	var/cook_time = 0
-	var/mix = 0
+	var/cooks_in = 0 as num
+	var/cook_time = 0 as num
+	var/mix = 0 as num
 	/// The coating the items must carry: null for none, -1 for any, or a type.
 	var/coating
 	/// A fusion rule: its two reactants (the first two reagent terms of `takes`), the energy it consumes and releases, the radiation and instability it adds per pair,
 	/// the field energy and temperature it needs, and what it makes (reagent id => amount per pair).
 	var/reactant_a
 	var/reactant_b
-	var/energy_in = 0
-	var/energy_out = 0
-	var/radiation = 0
-	var/instability = 0
-	var/min_level = 0
-	var/min_heat = 0
+	var/energy_in = 0 as num
+	var/energy_out = 0 as num
+	var/radiation = 0 as num
+	var/instability = 0 as num
+	var/min_level = 0 as num
+	var/min_heat = 0 as num
 	var/list/field_products
 	/// A stack recipe (chosen mode, code/library/transformations/stack_recipes.dm): its title, who it is for, what it costs and makes, and how it is built.
 	var/title
 	var/subject
-	var/cost = 1
-	var/max_made = 1
-	var/build_time = 0
-	var/one_per_turf = 0
-	var/on_floor = 0
+	var/cost = 1 as num
+	var/max_made = 1 as num
+	var/build_time = 0 as num
+	var/one_per_turf = 0 as num
+	var/on_floor = 0 as num
 	var/use_material
 	var/pass_color
 	var/matter_material
 	var/group
-	var/replaces = FALSE
+	var/replaces = FALSE as num
 	var/list/drops
 	/// A crafting recipe (code/library/transformations/crafting_recipes.dm): what the crafting window and steps read.
 	var/list/reqs
@@ -195,56 +195,56 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	var/list/machinery
 	var/category
 	var/subcategory
-	var/always_available = TRUE
+	var/always_available = TRUE as num
 	var/additional_req_text
 	var/material_template
-	var/material_total = 0
+	var/material_total = 0 as num
 	/// Gas taken from the air around the subject once per step, gas => moles, or null.
 	var/list/takes_ambient
 	var/holds
-	var/rate = RATE_INSTANT
-	var/yield = 1
-	var/floor = 2
+	var/rate = RATE_INSTANT as num
+	var/yield = 1 as num
+	var/floor = 2 as num
 	var/data_proc
 	/// The constant data of the product (a paint's colour), or null: `with_data =`. Wins nothing over data_proc; a rule declares one of the two.
 	var/data_const
 	/// list(reagent id, key, default) from `data_from = data_from_reagent(...)`: the product's data is that key of the settled holder's reagent data, else the default.
 	var/list/data_from
-	var/energy = 0
-	var/heat_to = XFORM_HEAT_AIR
-	var/priority = PRIORITY_DEFAULT
+	var/energy = 0 as num
+	var/heat_to = XFORM_HEAT_AIR as text
+	var/priority = PRIORITY_DEFAULT as num
 	/// The declaration order of the type (its place in subtypesof(/transformation)), stamped at compile: what decides between rules of one priority.
-	var/order = 0
-	var/capacity = CAPACITY_TRUNCATE
+	var/order = 0 as num
+	var/capacity = CAPACITY_TRUNCATE as text
 	var/says
 	var/plays
-	var/wiki = 0
+	var/wiki = 0 as num
 	var/notice_type = /datum/notice/transformed
 	var/then_proc
 	/// The subject var whose uses a step spends (`spends`), or null; spends_all spends them all.
 	var/spends
-	var/spends_all = FALSE
+	var/spends_all = FALSE as num
 	/// The compiled spawns() rows of the rule (xform_spawn_rows()), or null.
 	var/list/spawn_rows
 	/// The compiled sets_off() rows of the rule (xform_effect_rows()), or null.
 	var/list/effect_rows
-	var/important = FALSE
+	var/important = FALSE as num
 	// ---- derived at compile ----
 	/// The first take's key: the index key.
 	var/anchor
 	/// The reagent a reagent rule makes and how much per reaction unit.
 	var/result
-	var/result_amount = 0
+	var/result_amount = 0 as num
 	/// The reagent terms a reagent rule makes after its product, as rows of list(reagent id, units per reaction unit), or null.
 	var/list/byproducts
 	/// The number of terms taken: the specificity of the rule.
-	var/specificity = 0
+	var/specificity = 0 as num
 	/// The type a subject_is() condition pins, or null.
 	var/subject_type
 	/// Rows of list(lo, hi): the temperature bounds of the rule's conditions, registered as watch bands.
 	var/list/bands
 	/// TRUE when nothing but data decides the rule: no `then`, no `data`, no PROC_REF condition.
-	var/plain = TRUE
+	var/plain = TRUE as num
 
 /// The instance that owns the rule's procs.
 /datum/xform/proc/owner_of()

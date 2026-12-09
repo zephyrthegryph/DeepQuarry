@@ -8,9 +8,9 @@ SCHEMA(/obj/machinery/atmospherics, rust_budget_group, num())
 	/// Pipes' temporary mixtures that a commit's binds replaced: destroyed as one batch when the commit ends (about 11,000 at boot).
 	var/list/rust_pipe_replaced_air
 	/// Topology changed since the last vg_pipe_commit().
-	var/rust_pipe_topology_dirty = FALSE
+	var/rust_pipe_topology_dirty = FALSE as num
 	/// Registered device edges (M2, simulation.md §5), for the step's early out.
-	var/rust_pipe_device_count = 0
+	var/rust_pipe_device_count = 0 as num
 
 /// One physical gas port of a pipe machine: a World entity (its handle is
 /// the port's identity in Rust), found again through SSvg's entity table.
@@ -18,7 +18,7 @@ SCHEMA(/obj/machinery/atmospherics, rust_budget_group, num())
 	var/obj/machinery/atmospherics/machine
 	/// The machine's port index (rust_pipe_port_ids).
 	var/index
-	var/handle = 0
+	var/handle = 0 as num
 
 CAPABILITIES(/datum/pipe_port)
 	ref_one(nameof(machine))
@@ -65,9 +65,9 @@ CAPABILITIES(/datum/pipe_port)
 	/// registered. Single-edge devices (pump, volume pump, passive gate,
 	/// vent pump, vent scrubber) use this; a multi-port device (filter,
 	/// mixer) uses `rust_device_ids`/the `_n` procs below instead.
-	var/rust_device_id = 0
+	var/rust_device_id = 0 as num
 	/// The budget group this machine's filter / mixer legs share (rust_set_budget_leg()); 0 until it has one.
-	var/rust_budget_group = 0
+	var/rust_budget_group = 0 as num
 	/// A multi-port device's (filter, mixer) device edges, one per named
 	/// slot (an arbitrary string key the caller picks, e.g. "filtered"/
 	/// "clean", or "a"/"b") -- the N-edges-per-machine extension of

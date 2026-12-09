@@ -6,8 +6,8 @@
 	item_state = "electronic"
 	w_class = ITEMSIZE_SMALL
 	var/list/signs
-	var/max_signs = 10
-	var/creation_time = 0 //time to create a holosign in deciseconds.
+	var/max_signs = 10 as num
+	var/creation_time = 0 as num //time to create a holosign in deciseconds.
 	var/holosign_type = /obj/structure/holosign/wetsign
 
 /obj/item/holosign_creator/proc/create_sign(mob/user, turf/T, waited = TRUE)

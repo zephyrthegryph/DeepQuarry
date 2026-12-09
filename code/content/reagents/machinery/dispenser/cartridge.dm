@@ -12,11 +12,11 @@
 	min_transfer_amount = 50
 
 	var/spawn_reagent = null
-	var/label = ""
+	var/label = "" as text
 	/// The grade of the stock this cartridge comes filled with (GRADE_*): Standard from the chemical supply, Pharma for the medicine cartridges.
-	var/source_grade = GRADE_STANDARD
+	var/source_grade = GRADE_STANDARD as num
 	/// Names the source in chem_source_profile(): cartridges with the same key and reagent hold the same per-round impurities.
-	var/source_key = "chemical supply"
+	var/source_key = "chemical supply" as text
 
 /// Puts `amount` units of the stock `reagent_id` in, with the contaminants its source comes with (chem_source_profile(): units of each per unit of stock;
 /// nothing for a reagent that cannot carry impurities). As much as fits. Returns the units of stock added. The starting fill and the recharge of a

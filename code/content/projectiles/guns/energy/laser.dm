@@ -349,7 +349,7 @@ CAPABILITIES(/obj/item/gun/energy/laser/old)
 	accuracy = 10
 	scoped_accuracy = 15
 	charge_meter = FALSE
-	var/scope_multiplier = 1.5
+	var/scope_multiplier = 1.5 as num
 
 /obj/item/gun/energy/monorifle/ui_action_click(mob/user, actiontype)
 	perform_scope_interaction(user, "monorifle_verb_sights")
@@ -414,9 +414,9 @@ CAPABILITIES(/obj/item/gun/energy/zip)
 	name = "NT LC-525 Laser Rifle"
 	desc = "A relatively new, mass produced Nanotrasen laser carbine designed to kill with concentrated energy blasts. Just like the G40E, it has two firemodes, standard, and suppressive, which fires more efficent but weaker beams."
 	icon_expected_width = 64
-	var/is64x32 = TRUE
-	var/is64x32_override = FALSE
-	var/is_picked_up = FALSE
+	var/is64x32 = TRUE as num
+	var/is64x32_override = FALSE as num
+	var/is_picked_up = FALSE as num
 
 /obj/item/gun/energy/laser/equipped(mob/living/user, slot)
 	. = ..()
@@ -521,7 +521,7 @@ CAPABILITIES(/obj/item/gun/energy/tommylaser)
 	fire_delay = 0.5
 	projectile_type = /obj/item/projectile/energy/plasma/vepr
 	w_class = ITEMSIZE_HUGE //Probably gonna make it a rifle sooner or later //and so I did.
-	var/is64x32_override = TRUE
+	var/is64x32_override = TRUE as num
 	accept_cell_type = /obj/item/cell/vepr
 	cell_type = /obj/item/cell/vepr
 

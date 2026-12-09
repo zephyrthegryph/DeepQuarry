@@ -8,10 +8,10 @@
 	wear = 0
 	p_drain = 0.01
 
-	var/setting_flags = (NIF_SC_ALLOW_EARS|NIF_SC_ALLOW_EYES|NIF_SC_BACKUPS|NIF_SC_PROJECTING)
+	var/setting_flags = (NIF_SC_ALLOW_EARS|NIF_SC_ALLOW_EYES|NIF_SC_BACKUPS|NIF_SC_PROJECTING) as num
 	/// Occupants the soulcatcher creates and owns (lazy; deleted with it). Each names it back through `soulcatcher`.
 	var/list/brainmobs
-	var/inside_flavor = "A small completely white room with a couch, and a window to what seems to be the outside world. A small sign in the corner says 'Configure Me'."
+	var/inside_flavor = "A small completely white room with a couch, and a window to what seems to be the outside world. A small sign in the corner says 'Configure Me'." as text
 
 CAPABILITIES(/datum/nifsoft/soulcatcher)
 	owns_many(nameof(brainmobs))
@@ -300,11 +300,11 @@ CAPABILITIES(/datum/nifsoft/soulcatcher)
 /mob/living/carbon/brain/caught_soul
 	name = "recorded mind"
 	desc = "A mind recorded and being played on digital hardware."
-	var/ext_deaf = FALSE		//Forbidden from 'ear' access on host
-	var/ext_blind = FALSE		//Forbidden from 'eye' access on host
-	var/parent_mob = FALSE		//If we've captured our owner
-	var/transient = FALSE		//Someone who ghosted into the NIF
-	var/client_missing = 0		//How long the client has been missing
+	var/ext_deaf = FALSE as num		//Forbidden from 'ear' access on host
+	var/ext_blind = FALSE as num		//Forbidden from 'eye' access on host
+	var/parent_mob = FALSE as num		//If we've captured our owner
+	var/transient = FALSE as num		//Someone who ghosted into the NIF
+	var/client_missing = 0 as num		//How long the client has been missing
 
 	var/tmp/obj/item/nif/nif
 	var/tmp/datum/nifsoft/soulcatcher/soulcatcher
@@ -782,7 +782,7 @@ CAPABILITIES(/mob/observer/eye/ar_soul)
 /datum/prompt/text/soulcatcher_settings
 	timeout = 0
 	var/mob/living/carbon/human/settings_operator
-	var/settings_operator_expected = FALSE
+	var/settings_operator_expected = FALSE as num
 	var/mob/living/carbon/brain/caught_soul/selected_soul
 	var/list/soul_answers
 	var/soul_key
@@ -810,7 +810,7 @@ CAPABILITIES(/datum/prompt/text/soulcatcher_settings)
 /datum/prompt/choice/soulcatcher_settings
 	timeout = 0
 	var/mob/living/carbon/human/settings_operator
-	var/settings_operator_expected = FALSE
+	var/settings_operator_expected = FALSE as num
 	var/mob/living/carbon/brain/caught_soul/selected_soul
 	var/list/soul_answers
 	var/soul_key

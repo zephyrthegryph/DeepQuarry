@@ -15,7 +15,7 @@
 /datum/prompt
 	/// asks(..., fields = list("inline" = TRUE)): the question is shown inside the window of the holder that asked, as a tgui modal of that window (doc section 13,
 	/// "Transport"), not in a window of its own. The text, number, list (not radial) and yes_no kinds have an inline form; any other opens its own window as before.
-	var/inline = FALSE
+	var/inline = FALSE as num
 	/// The inline modal's id (the client's ComplexModal reads it: "analyze", "add_to_buffer"): the op's window action without its `modal:` prefix by default.
 	var/modal_id
 	/// What the client passed to the modal and takes back (modal_open's `arguments`: how windows chain modals); the op's arg("arguments") by default.
@@ -27,7 +27,7 @@
 	/// The tgui window or radial ring showing it, while it is open. Closing it is a cancellation.
 	var/datum/window
 	/// How many times the answerer asked it again while it was open (the window was focused, not duplicated).
-	var/focused = 0
+	var/focused = 0 as num
 
 CAPABILITIES(/datum/prompt)
 	ref_one(nameof(window), /datum)
@@ -138,10 +138,10 @@ CAPABILITIES(/datum/prompt)
 	question = "Are you sure?"
 	timeout = 30 SECONDS
 	/// The labels of the two buttons ("Confirm" / "Cancel", "Launch" / "Cancel"). A label that depends on the asking op is computed(PROC_REF(x)).
-	var/yes_text = "Yes"
-	var/no_text = "No"
+	var/yes_text = "Yes" as text
+	var/no_text = "No" as text
 	/// The no button comes first.
-	var/no_first = FALSE
+	var/no_first = FALSE as num
 
 /datum/prompt/yes_no/normalize(given)
 	return !!given
@@ -172,15 +172,15 @@ CAPABILITIES(/datum/prompt)
 	question = "Enter text."
 	timeout = 60 SECONDS
 	/// The longest answer; a longer one is cut.
-	var/max_len = MAX_MESSAGE_LEN
+	var/max_len = MAX_MESSAGE_LEN as num
 	/// The text window shows a multi-line box.
-	var/multiline = FALSE
+	var/multiline = FALSE as num
 	/// The answer names something (an atom, a label, a tag): its % is stripped.
-	var/name_text = FALSE
+	var/name_text = FALSE as num
 	/// What the box starts with.
 	var/default
 	/// The window HTML-encodes the answer (the default; a prompt whose answer is shown as plain text, or fed to say(), turns it off).
-	var/encode = TRUE
+	var/encode = TRUE as num
 
 /datum/prompt/text/normalize(given)
 	if(!istext(given))
@@ -207,9 +207,9 @@ CAPABILITIES(/datum/prompt)
 	var/max_value
 	/// Answers are rounded to a multiple of this (null: any).
 	var/step
-	var/default = 0
+	var/default = 0 as num
 	/// The window rounds what is typed to a whole number (when no step is set). FALSE takes decimals.
-	var/round_entry = TRUE
+	var/round_entry = TRUE as num
 
 /datum/prompt/number/normalize(given)
 	if(!isnum(given))

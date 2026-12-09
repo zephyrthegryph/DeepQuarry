@@ -25,10 +25,10 @@
 	var/mob/owner
 	var/list/categories
 
-	var/cur_category = CAT_NONE
-	var/cur_subcategory = CAT_NONE
-	var/display_craftable_only = FALSE
-	var/display_compact = TRUE
+	var/cur_category = CAT_NONE as text
+	var/cur_subcategory = CAT_NONE as text
+	var/display_craftable_only = FALSE as num
+	var/display_compact = TRUE as num
 	var/tgui_category_hint
 
 /* This is what procs do:

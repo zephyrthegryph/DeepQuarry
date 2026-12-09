@@ -26,10 +26,10 @@
 	mount_offset_y = 32
 	mount_offset_x = -16
 	can_buckle = TRUE
-	var/initial_icon = "raptorpurple"
-	var/wg_state = 0
+	var/initial_icon = "raptorpurple" as text
+	var/wg_state = 0 as num
 
-	var/random_skin = 1
+	var/random_skin = 1 as num
 	var/list/skins
 
 

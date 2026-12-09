@@ -18,8 +18,8 @@
 	icon_state = "toilet"
 	density = FALSE
 	anchored = TRUE
-	var/open = FALSE			//if the lid is up
-	var/cistern = FALSE			//if the cistern bit is open
+	var/open = FALSE as num			//if the lid is up
+	var/cistern = FALSE as num			//if the cistern bit is open
 
 	/// Used to both track the crystal needed to upgrade the toilet, and to tell if the toilet is teleplumbed. Set to True in subtypes or mapping if you'd like it to be teleplumbed on init.
 	var/obj/item/teleplumb_crystal = null
@@ -27,8 +27,8 @@
 	var/obj/item/stock_parts/matter_bin/bin	= /obj/item/stock_parts/matter_bin
 
 	//Flushing stuff
-	var/panic_mult = 1
-	var/refilling = FALSE
+	var/panic_mult = 1 as num
+	var/refilling = FALSE as num
 	/// Relation view: the mob being given a swirlie.
 	var/mob/living/swirlie_mob
 	/// Relation view: the destination of this toilet if it's teleplumbed.
@@ -541,10 +541,10 @@ CAPABILITIES(/obj/structure/urinal)
 	anchored = TRUE
 	use_power = USE_POWER_OFF
 	on = 0
-	var/current_temperature = SHOWER_NORMAL		//SHOWER_FREEZING, SHOWER_NORMAL, or SHOWER_BOILING
+	var/current_temperature = SHOWER_NORMAL as text		//SHOWER_FREEZING, SHOWER_NORMAL, or SHOWER_BOILING
 	var/datum/looping_sound/showering/soundloop
-	var/reagent_id = REAGENT_ID_WATER
-	var/reaction_volume = 200
+	var/reagent_id = REAGENT_ID_WATER as text
+	var/reaction_volume = 200 as num
 
 CAPABILITIES(/obj/machinery/shower)
 	reagents(nameof(reaction_volume), starts_from = list(nameof(reagent_id) = nameof(reaction_volume)))
@@ -759,7 +759,7 @@ MSG_DEF_SELF(toilet/refilling, span_notice("Wait for %T% to finish refilling..."
 	icon_state = "rubberducky_red"
 	item_state = "rubberducky_red"
 	honk_sound = SFX_EFFECTS_ADMINHELP
-	var/honk_count = 0
+	var/honk_count = 0 as num
 	special_handling = TRUE
 
 CAPABILITIES(/obj/item/bikehorn/rubberducky/red)
@@ -1232,7 +1232,7 @@ CAPABILITIES(/obj/structure/toilet/item)
 	desc = "It appears to be a massive sealed container attached to some heavy machinery and thick tubes containing a whole network of interdimensional pipeworks. It appears whatever vanished down the station's toilets ends up in this thing."
 	anchored = TRUE
 	density = TRUE
-	var/muffin_mode = FALSE
+	var/muffin_mode = FALSE as num
 	var/mob/living/simple_mob/vore/aggressive/corrupthound/muffinmonster
 	var/obj/machinery/recycling/crusher/crusher //Bluespace connection for recyclables
 

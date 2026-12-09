@@ -9,26 +9,26 @@ MATERIAL_MIX(/obj/item/radio, list(MAT_GLASS = 25,MAT_STEEL = 75))
 	icon_state = "walkietalkie"
 	item_state = "radio"
 
-	var/on = 1 // 0 for off
+	var/on = 1 as num // 0 for off
 	COOLDOWN_DECLARE(transmission_cooldown)
-	var/frequency = PUB_FREQ //common chat
-	var/traitor_frequency = 0 //tune to frequency to unlock traitor supplies
-	var/canhear_range = 3 // the range which mobs can hear this radio from
-	var/loudspeaker = TRUE // Allows borgs to disable canhear_range.
-	var/b_stat = 0
-	var/broadcasting = FALSE
-	var/listening = TRUE
+	var/frequency = PUB_FREQ as num //common chat
+	var/traitor_frequency = 0 as num //tune to frequency to unlock traitor supplies
+	var/canhear_range = 3 as num // the range which mobs can hear this radio from
+	var/loudspeaker = TRUE as num // Allows borgs to disable canhear_range.
+	var/b_stat = 0 as num
+	var/broadcasting = FALSE as num
+	var/listening = TRUE as num
 	// ALLOW(instance_list): d: radios are given channels on creation
 	var/list/channels = list() //see communications.dm for full list. First channel is a "default" for :h
-	var/subspace_transmission = FALSE
-	var/subspace_switchable = FALSE
-	var/adhoc_fallback = FALSE //Falls back to 'radio' mode if subspace not available
-	var/syndie = FALSE//Holder to see if it's a syndicate encrypted radio
-	var/centComm = FALSE//Holder to see if it's a CentCom encrypted radio
+	var/subspace_transmission = FALSE as num
+	var/subspace_switchable = FALSE as num
+	var/adhoc_fallback = FALSE as num //Falls back to 'radio' mode if subspace not available
+	var/syndie = FALSE as num//Holder to see if it's a syndicate encrypted radio
+	var/centComm = FALSE as num//Holder to see if it's a CentCom encrypted radio
 	w_class = ITEMSIZE_SMALL
 
 	// Bluespace radios talk directly to telecomms equipment
-	var/bluespace_radio = FALSE
+	var/bluespace_radio = FALSE as num
 	/// The telecomms receiver (or all-in-one) a bluespace radio TRANSMITS TO: one end of a link, the receiver's bs_tx_senders the other. Read with bs_tx_target().
 	var/obj/machinery/telecomms/bs_tx_receiver
 	/// The telecomms broadcaster (or all-in-one) a bluespace radio RECEIVES FROM: one end of a link, the broadcaster's bs_rx_listeners the other. Read with bs_rx_source().
@@ -45,9 +45,9 @@ MATERIAL_MIX(/obj/item/radio, list(MAT_GLASS = 25,MAT_STEEL = 75))
 	var/tmp/alist/secure_radio_connections // SSradio's live subscriptions (shared frequency datums the radio does not own)
 
 	///If we're a syndicate beacon or not.
-	var/beacon = FALSE
-	var/electric_pack = FALSE
-	var/uplink = FALSE
+	var/beacon = FALSE as num
+	var/electric_pack = FALSE as num
+	var/uplink = FALSE as num
 
 /obj/item/radio/proc/set_frequency(new_frequency)
 	SSradio.remove_object(src, frequency)

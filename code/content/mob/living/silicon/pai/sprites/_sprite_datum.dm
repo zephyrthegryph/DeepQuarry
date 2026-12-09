@@ -1,26 +1,26 @@
 /datum/pai_sprite
-	var/name = DEVELOPER_WARNING_NAME
-	var/hidden = FALSE
+	var/name = DEVELOPER_WARNING_NAME as text
+	var/hidden = FALSE as num
 
 	var/sprite_icon = null
 	var/sprite_icon_state = null
-	var/has_eye_sprites = TRUE
-	var/flying = FALSE
-	var/belly_states = 1
+	var/has_eye_sprites = TRUE as num
+	var/flying = FALSE as num
+	var/belly_states = 1 as num
 
-	var/can_rest = TRUE // We really shouldn't be permitting this... eventually. Remove when all sprite can rest.
-	var/resting_belly = TRUE
+	var/can_rest = TRUE as num // We really shouldn't be permitting this... eventually. Remove when all sprite can rest.
+	var/resting_belly = TRUE as num
 
-	var/holo_projector = FALSE // Special AI hologram-like handling
+	var/holo_projector = FALSE as num // Special AI hologram-like handling
 	var/holo_eyes_icon_state = null
 
-	var/pixel_x = 0
-	var/pixel_y = 0
-	var/icon_x = 32
-	var/icon_y = 32
-	var/vis_height = 32
+	var/pixel_x = 0 as num
+	var/pixel_y = 0 as num
+	var/icon_x = 32 as num
+	var/icon_y = 32 as num
+	var/vis_height = 32 as num
 
-	var/emagged = FALSE
+	var/emagged = FALSE as num
 
 // PAI sprites
 /datum/pai_sprite/drone

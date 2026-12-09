@@ -28,10 +28,10 @@ MSG_DEF(collector/tank_in, "You load %I% into %T%.", "%U% loads %I% into %T%.")
 	/// The loaded phoron tank (owned, in its contents; dropped when the collector is destroyed).
 	var/tmp/obj/item/tank/phoron/P
 	/// What the meter shows: the power of the pulse before the last.
-	var/last_power = 0
-	var/last_power_new = 0
+	var/last_power = 0 as num
+	var/last_power_new = 0 as num
 	active = 0
-	var/drainratio = 1
+	var/drainratio = 1 as num
 	rad_insulation = RAD_EXTREME_INSULATION //It sucks up the radiation. If you're standing behind it, you're pretty safe.
 
 CAPABILITIES(/obj/machinery/power/rad_collector)

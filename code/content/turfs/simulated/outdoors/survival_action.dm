@@ -89,7 +89,7 @@ CAPABILITIES(/turf/simulated/floor/outdoors/newdirt)
 			. += span_notice("There are some rocks in the dirt.")
 
 /obj/structure/flora/tree
-	var/sticks = TRUE
+	var/sticks = TRUE as num
 
 
 /obj/structure/flora/tree/proc/sticks_found(datum/act/op/A)

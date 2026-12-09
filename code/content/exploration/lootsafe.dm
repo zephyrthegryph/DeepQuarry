@@ -7,7 +7,7 @@
 	density = TRUE
 	max_integrity = 500 //Cause in heavy defended areas and thermite resistaint
 	locked = 1
-	var/hackguard = 10
+	var/hackguard = 10 as num
 
 // A safe takes the emag only while it is locked: one that is open spends no charge. The sequencer may open it, call a drone, or do nothing.
 CAPABILITIES(/obj/structure/closet/crate/secure/lootsafe)
@@ -95,8 +95,8 @@ CAPABILITIES(/obj/structure/closet/crate/secure/lootsafe)
 /obj/structure/closet/crate/secure/lootsafe
 	var/list/code
 	var/list/lastattempt
-	var/attempts = 10
-	var/codelen = 5
+	var/attempts = 10 as num
+	var/codelen = 5 as num
 
 MSG_DEF_SELF(lootsafe/locked_with_code, "The crate is locked with a Deca-code lock.")
 

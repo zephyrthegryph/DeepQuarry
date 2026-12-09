@@ -15,7 +15,7 @@
 	industrial_use = REFINERYEXPORT_REASON_WEAPONS
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA)
 	/// SPECIES_TAG_BIT mask of species whose exposed flesh the spray burns (gel bodies).
-	var/skin_burned_species = SPECIES_TAG_BIT(IS_SLIME)
+	var/skin_burned_species = SPECIES_TAG_BIT(IS_SLIME) as num
 
 /datum/reagent/condensedcapsaicin/affect_blood(mob/living/carbon/M, alien, removed)
 	M.injure(INJURY_TOXIN, 0.5 * removed, source = src)

@@ -5,7 +5,7 @@
 	icon = 'icons/obj/ammo_vr.dmi'
 	icon_state = "nsfw_batt"
 	w_class = ITEMSIZE_TINY
-	var/shots_left = 4
+	var/shots_left = 4 as num
 
 	leaves_residue = 0
 	caliber = "nsfw"

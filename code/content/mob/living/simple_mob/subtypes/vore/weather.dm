@@ -29,7 +29,7 @@
 	vore_standing_too = TRUE
 	grab_resist = 100
 	size_multiplier = 2
-	var/regenration_rate = -15
+	var/regenration_rate = -15 as num
 
 	loot_list = list(/obj/item/personal_shield_generator/belt/fossiltank  = 100,
 		/obj/item/prop/tyrlore/fossiltank = 100,
@@ -126,12 +126,12 @@ CAPABILITIES(/mob/living/simple_mob/vore/fossiltank)
 		/obj/item/cell/slime/jellyfish  = 100,
 		)
 
-	var/leech = 50
+	var/leech = 50 as num
 
 /mob/living/simple_mob/vore/boss_jellyfish
 
 /// Attacks still to chain after a warp. A field: one chained attack every 4 s while it is non-zero.
-/mob/living/simple_mob/vore/boss_jellyfish/var/chain_number = 0
+/mob/living/simple_mob/vore/boss_jellyfish/var/chain_number = 0 as num
 /// Who the chained attacks go at (a relation view).
 /mob/living/simple_mob/vore/boss_jellyfish/var/atom/chain_target
 

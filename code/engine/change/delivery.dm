@@ -12,9 +12,9 @@ PROC_SUMMARY(/proc/rx_call) // vars[] / call() dispatcher: the walk cannot enter
 /// A runtime subscription made by observe().
 /datum/rx_listener
 	/// The slots of the observed datum and of the listener (source() and listener() read them back): a listener record keeps no reference to either end.
-	var/source_slot = 0
+	var/source_slot = 0 as num
 	var/datum/reaction/trigger
-	var/listener_slot = 0
+	var/listener_slot = 0 as num
 	var/handler
 
 /// The observed datum, or null once it is deleted.
@@ -406,7 +406,7 @@ GLOBAL_LIST_EMPTY(rx_cross_jobs)
 	/// A read-back notice (a request the handlers answer): the sender reads, after PUBLISH returns, what the handlers wrote into it (examine
 	/// lines, a shield's scaled amount, post-change callbacks). Delivery is synchronous, so the sender always reads the answers; the flag is what the
 	/// read_back lint looks for on every notice a handler writes into.
-	var/read_back = FALSE
+	var/read_back = FALSE as num
 
 /// Sets the notice up from PUBLISH's arguments.
 /datum/notice/proc/fill(...)

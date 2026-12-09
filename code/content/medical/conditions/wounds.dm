@@ -46,41 +46,41 @@
 	restoration_rate = 1
 	shares_mend_budget = TRUE
 	/// Multiplier on continuous (per-tick) healing of wound damage.
-	var/continuous_scale = 0.5
+	var/continuous_scale = 0.5 as num
 
 	/// Index into `stages` of the current stage.
-	var/current_stage = 0
+	var/current_stage = 0 as num
 	/// Description of the current stage ("deep cut", "healing burn", …).
-	var/desc = "wound"
+	var/desc = "wound" as text
 	/// Damage this wound carries (all merged instances together).
-	var/damage = 0
+	var/damage = 0 as num
 	/// Life cycles of bleeding left, run down by the body clock while the wound bleeds (run_bleed()).
-	var/bleed_timer = 0
+	var/bleed_timer = 0 as num
 	/// Above this per-wound damage the wound must be treated to stop bleeding.
-	var/bleed_threshold = 30
+	var/bleed_threshold = 30 as num
 	/// Damage of the current stage; below it the wound heals into the next.
-	var/min_damage = 0
-	var/bandaged = FALSE
-	var/clamped = FALSE
-	var/salved = FALSE
-	var/disinfected = FALSE
+	var/min_damage = 0 as num
+	var/bandaged = FALSE as num
+	var/clamped = FALSE as num
+	var/salved = FALSE as num
+	var/disinfected = FALSE as num
 	/// When it was made, on the scheduler clock (scheduler_time_of()).
-	var/created = 0
+	var/created = 0 as num
 	/// Number of merged wounds of this type.
-	var/amount = 1
-	var/germ_level = 0
+	var/amount = 1 as num
+	var/germ_level = 0 as num
 
 	// --- Defined by the wound type ---
 	/// Stage ladder: desc -> minimum damage, worst first.
 	var/list/stages
 	/// Internal wounds (arterial bleeds) only heal through surgery.
-	var/internal = FALSE
+	var/internal = FALSE as num
 	/// Highest stage index that still bleeds.
-	var/max_bleeding_stage = 0
+	var/max_bleeding_stage = 0 as num
 	/// CUT, PIERCE, BRUISE or BURN.
-	var/damage_type = CUT
+	var/damage_type = CUT as text
 	/// Max per-wound damage that still autoheals.
-	var/autoheal_cutoff = 10
+	var/autoheal_cutoff = 10 as num
 	/// The injury_category this wound reports while it carries damage.
 	var/wound_category
 

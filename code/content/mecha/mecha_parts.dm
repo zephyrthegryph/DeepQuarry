@@ -477,4 +477,4 @@ CAPABILITIES(/obj/item/mecha_parts/chassis/hades)
 	name = "stange control circuit"
 
 /// A chassis: which of its blueprint's parts are on, one bit per part. Tracked: the chassis draws a "+o" overlay for each.
-/obj/item/mecha_parts/var/parts_mask = 0
+/obj/item/mecha_parts/var/parts_mask = 0 as num

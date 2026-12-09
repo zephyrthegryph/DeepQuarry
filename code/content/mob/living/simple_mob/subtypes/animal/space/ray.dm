@@ -53,7 +53,7 @@
 
 
 
-	var/knockdown_chance = 66
+	var/knockdown_chance = 66 as num
 
 CAPABILITIES(/mob/living/simple_mob/animal/space/ray)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/fauna/ray)))

@@ -8,9 +8,9 @@ MATERIAL_MIX(/obj/item/taperecorder, list(MAT_STEEL = 60,MAT_GLASS = 30))
 	w_class = ITEMSIZE_SMALL
 
 
-	var/emagged = 0.0
-	var/playing = 0.0
-	var/playsleepseconds = 0.0
+	var/emagged = 0.0 as num
+	var/playing = 0.0 as num
+	var/playsleepseconds = 0.0 as num
 	var/obj/item/rectape/mytape = /obj/item/rectape/random
 	COOLDOWN_DECLARE(canprint)
 
@@ -40,7 +40,7 @@ CAPABILITIES(/obj/item/taperecorder)
 	op("playback", menu(button = "Playback Tape"), label("Playback Tape"), needs(carried(), req(PROC_REF(playback_refusal))), then(PROC_REF(verb_playback)))
 	op("print", menu(button = "Print Transcript"), label("Print Transcript"), needs(carried(), req(PROC_REF(print_refusal))), then(PROC_REF(verb_print)))
 
-/obj/item/taperecorder/var/recording = 0
+/obj/item/taperecorder/var/recording = 0 as num
 // The requirements as op parts: each old check is TRUE or why not.
 
 /obj/item/taperecorder/proc/has_no_tape(datum/act/op/A)
@@ -440,11 +440,11 @@ MATERIAL_MIX(/obj/item/rectape, list(MAT_STEEL=20, MAT_GLASS=5))
 	icon_state = "tape_white"
 	item_state = "analyzer"
 	w_class = ITEMSIZE_TINY
-	var/max_capacity = 1800
-	var/used_capacity = 0
+	var/max_capacity = 1800 as num
+	var/used_capacity = 0 as num
 	var/list/storedinfo
 	var/list/timestamp = new/list() // ALLOW(instance_list): d: index-parallel with storedinfo
-	var/ruined = 0
+	var/ruined = 0 as num
 
 /// The look (the draw sweep: from its layers).
 /obj/item/rectape/draw(datum/look/look)

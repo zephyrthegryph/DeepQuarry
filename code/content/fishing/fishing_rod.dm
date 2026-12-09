@@ -11,13 +11,13 @@
 	applies_material_colour = TRUE
 	default_material = MAT_WOOD
 	can_dull = FALSE
-	var/strung = TRUE
-	var/line_break = TRUE
+	var/strung = TRUE as num
+	var/line_break = TRUE as num
 
 	var/obj/item/reagent_containers/food/snacks/Bait
 	var/bait_type = /obj/item/reagent_containers/food/snacks
 
-	var/cast = FALSE
+	var/cast = FALSE as num
 
 
 /obj/item/material/fishing_rod/built

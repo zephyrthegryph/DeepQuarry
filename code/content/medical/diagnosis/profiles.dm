@@ -24,21 +24,21 @@
 //   sees_masked      reads through drug masking (hides = list(HIDE_*), code/content/reagents/drug_profile.dm)
 
 /datum/diagnostic_profile
-	var/name = "unknown instrument"
-	var/senses = PRESENT_VISIBLE
-	var/biology = BIOLOGY_ALL
-	var/vitals = NONE
-	var/part_detail = DIAG_PARTS_NONE
-	var/localize = FALSE
-	var/describe = FALSE
-	var/hints = FALSE
-	var/signs = FALSE
-	var/trends = FALSE
-	var/scan_level = SCANNABLE_BENEFICIAL
-	var/scanner_machine = FALSE
-	var/sees_fake_death = FALSE
+	var/name = "unknown instrument" as text
+	var/senses = PRESENT_VISIBLE as num
+	var/biology = BIOLOGY_ALL as num
+	var/vitals = NONE as num
+	var/part_detail = DIAG_PARTS_NONE as num
+	var/localize = FALSE as num
+	var/describe = FALSE as num
+	var/hints = FALSE as num
+	var/signs = FALSE as num
+	var/trends = FALSE as num
+	var/scan_level = SCANNABLE_BENEFICIAL as num
+	var/scanner_machine = FALSE as num
+	var/sees_fake_death = FALSE as num
 	/// Reads through the readings a drug masks (HIDE_*): admin scans.
-	var/sees_masked = FALSE
+	var/sees_masked = FALSE as num
 
 /// Profile type -> its registered singleton (created on first use).
 GLOBAL_LIST_EMPTY(diagnostic_profiles)

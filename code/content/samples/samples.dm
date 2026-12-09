@@ -4,20 +4,20 @@
 	icon = 'icons/obj/samples.dmi'
 	icon_state = "sample"
 	w_class = ITEMSIZE_TINY
-	var/supply_value = 5
-	var/fixed_name = FALSE
+	var/supply_value = 5 as num
+	var/fixed_name = FALSE as num
 
 	persist_storable = FALSE //don't shove hazardous shinies into the item bank!! also their properties are (usually) randomized on creation, so saving them is pointless-- you won't get out what you put in
 
 	//handling requirements; you need gloves with a low permeability threshold, RIG gauntlets, or luck- otherwise you get hand burns
-	var/handle_risk		= 20		//20% chance to hurty if you handle it wrong
-	var/min_damage		= 3			//min: 3 burn per hand
-	var/max_damage		= 5			//max: 5 burn per hand
-	var/hazard_type		= "BURN"	//defaults to burn, but randomized and can be preset if desired; currently supports brute, burn, tox, oxy, emp, and pain
+	var/handle_risk		= 20 as num		//20% chance to hurty if you handle it wrong
+	var/min_damage		= 3 as num			//min: 3 burn per hand
+	var/max_damage		= 5 as num			//max: 5 burn per hand
+	var/hazard_type		= "BURN" as text	//defaults to burn, but randomized and can be preset if desired; currently supports brute, burn, tox, oxy, emp, and pain
 
 	//resource returns when crunched; a small amount of OK stuff by default
-	var/min_ore			= 3
-	var/max_ore			= 5
+	var/min_ore			= 3 as num
+	var/max_ore			= 5 as num
 
 TYPE_TABLE_DECLARE(/obj/item/research_sample, research_sample_resources, list(/obj/item/ore/glass,/obj/item/ore/coal,/obj/item/ore/iron,/obj/item/ore/lead,/obj/item/ore/marble,/obj/item/ore/phoron,/obj/item/ore/silver,/obj/item/ore/gold))
 
@@ -255,7 +255,7 @@ TYPE_TABLE(/obj/item/research_sample/rare, research_sample_resources, list(/obj/
 	desc = "A small, solidified fragment of bluespace? It shimmers in and out of phase with reality, flickering ominously."
 	icon_state = "sample_bluespace"
 	fixed_name = TRUE
-	var/lightcolor = "#0066CC"
+	var/lightcolor = "#0066CC" as text
 	supply_value = 100
 
 	handle_risk		= 80

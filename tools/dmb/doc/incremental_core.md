@@ -3946,10 +3946,14 @@ Ranked by the CPU-s they still cost on a structural request (`rmarks.py` over l-
   recomputes only changed owners, but every request still walks every write in the plan producer's draft, the token
   finish (a shift re-issues every token: 7c, needs late-bound tokens) and the startup allocation (execution order and
   capture; by delta needs its positions re-keyed, the same late binding).
-- Frontend tree update (1.4 CPU-s; 7.2 on objaddvar#1): identity refresh, dependency capture and publication over the
-  whole tree; needs the tree update by declaration delta.
-- Compose (1.2-4.7 CPU-s): a full compose whenever a key is removed or a procedure declaration added or cut (rmproc,
-  rmtype, dmerm, revert, objrmvar): the delta handles added keys only. Part of the removals item.
+- Frontend tree update: by declaration delta for member edits, removals and type rows of existing types (piece 9: rmvar
+  0.84 -> 0.14 CPU-s, objaddvar#1 3.3 -> 0.13). Still whole: types added or removed (0.7-1.0 CPU-s, needs stable type
+  slots), reparent (full constructor, 3.8), the callable roster after a removed callable (0.2), `capture_view` in
+  adopt_authored (0.1), and the inventory selectors and callable names over all members (0.04-0.13).
+- Compose: removed and moved keys and changes to procedures, chains and membership compose over a class set (piece
+  10: rmproc, rmtype, dmerm, revert, objaddvar#1, objrmvar#1 3.4-3.8 -> 0.7-1.1 CPU-s). Still in full: a request after
+  one whose output was reused (no retained model: objrmvar#2, header), helper or initializer roster changes, `/` and
+  `/world` in the set, and the declines piece 10 lists.
 - Link (1-2.5 CPU-s): class strings (275k) and table assignment walk everything; replay after any unit move.
 - ABI batch inputs (0.4-5.2 CPU-s, objaddvar#1 the most): the batch inputs are rebuilt and hashed per unit when the
   callable roster changes.
@@ -4125,6 +4129,265 @@ Stage timers on rmvar (same sessions): `init.class_projection` 0.36-0.65 s befor
 show its cost is the execution order (`init.allocation.execution_order` 0.18-0.61 s, inside `finalize`) and the capture
 (0.11-0.21 s), not the lookups.
 
+### Piece 7e: late-bound token ids (design, lane 21, 2026-12-09)
+
+7c and the startup allocation by delta both stop at the same fact: a value carries a position. A token id is the dense
+first-encounter number of an accepted shared expression (`finish_pending_shared`), and it is written into
+`DefaultValue::InitializerExpression { token, .. }`, so every classified write, the class projection's payloads, the
+assembly's `GroupWrite.default` (its reuse key), the disk recipe (`initializer_disk_recipe.rs`) and the emitted field
+record (`members.rs`: tag 62 and the token) hold a number that one added or removed write shifts for every later write.
+The startup allocation's inputs hold encounter ordinals and body declaration positions the same way.
+
+The model's answer is to keep identity and numbering apart:
+
+- **Values carry a key, not a number.** `InitializerExpression` holds a `TokenKey`: the identity of the accepted shared
+  expression (the row key 7a already has: lexical owner, `fragment_locator`, per-owner duplicate ordinal; for a
+  procedure static its `ProcedureStaticIdentity`). Classified rows, projections, assemblies and disk recipes then do not
+  change when a write is added elsewhere: they are kept by key, and the assembly reuse key is the key plus the canonical
+  bytes.
+- **One numbering value maps keys to dense ids.** `TokenNumbering` is a derived value of the ordered key list (source
+  order, first encounter), with its own reader set: the emitters (`members.rs` field records, the initializer procedure
+  table, the disk recipe's write) read `numbering.id(key)` at emission and record that read. A request with no key
+  added or removed keeps the previous numbering `Arc` (early cutoff: no reader is visited). A request that adds or
+  removes keys rebuilds the numbering (a pass over keys, no semantic work) and its readers are the emitted records whose
+  id changed: those are changed output bytes, so emitting them again is the change itself, not a recheck.
+- **The startup allocation takes the same shape.** Its inputs name writes by `TokenKey` and declarations by their
+  `DeclarationKey`; encounter ordinals and declaration positions come from the numbering (and the existing occurrence
+  order) at the allocation's final step. `AllocationInput`/`FinalInput` are then compared per key, and only changed keys
+  are allocated again; the execution order is the numbering's order, recomputed only when the numbering changes.
+- **Output is unchanged.** Dense ids are still first-encounter in source order, so a cold compile and a delta compile
+  number identically (dmb-equiv holds); the verify (`DMB_INIT_VERIFY`) recomputes the numbering from scratch and
+  compares, and compares every emitted record's id.
+
+Order of work: (1) `TokenKey` in `DefaultValue` and the classification rows, numbering applied where tokens are issued
+today (no behaviour change; equivalence proof); (2) emitters read the numbering (projection payloads and assemblies
+become key-stable; 7c falls out); (3) the startup allocation by key. Each step lands with its verify and per-stage
+timers.
+
+### Piece 9: frontend tree update by declaration delta (lane 21, 2026-12-09)
+
+Every structural request walked all 380,333 declaration rows several times in the tree update (`TreeResolution`, 1.0-1.5
+CPU-s on newtype, rmvar, rmproc, midtype, dmeadd, rmtype, dmerm, revert; 3.5-7 s on objaddvar#1, which took the full
+constructor) and the callable roster was issued again (0.2-0.3 s). The causes, read against the code and the detail timers:
+
+- **Removals renumbered every slot.** The stable-slot splice (retained_frontend.md, "Stable member slots", increment 3)
+  took only added or changed member rows. A removed member (rmvar, rmproc, rmtype, dmerm, revert, objrmvar) took the
+  renumbering path: the arena rebuilt in declaration order (0.5-0.9 s), the dependency graph captured afresh (0.25-0.35 s),
+  and every slot a downstream reader held changed meaning, so the callable roster was issued again.
+- **A type row of an existing type declined.** objaddvar#1 adds a second `/obj` block: a `Type` row of a type that exists,
+  with no parent clause. `splice_types` declined any type row of an existing type ("type row of an existing type changed"),
+  so the full constructor ran (3.2-7 s), and the change set reported `/obj` as a hierarchy change, so every reader through
+  `/obj`'s ancestry was dirty downstream.
+- **Per-request walks around the splice.** `take_authored_index` compared every row of the admitted index with the
+  request's rows (0.05-0.3 s), `unchanged_declarations` compared every row again, and the identity hashed every row's
+  bytes through a per-row owner lookup (`projected_identity_indexed`, 0.09-0.29 s, plus `seed_hierarchy_rows` over every
+  row in declaration order).
+
+What changed (one path; the renumbering path stays the fallback with its reason logged):
+
+- **Freed slots.** `stable_rows` (`metadata_splice.rs`) walks both rosters in step and now also takes removed member rows:
+  a removed member's slot is freed, never reissued. It leaves the order array (`MemberOrder::remove`, one chunk copied),
+  its owner's roster and `direct`; its group is renormalized by the shared `rebind` core like a changed row's, and the
+  arena keeps its last node (nothing reaches it: no order position, no roster, no declaration target, no `previous`).
+  The rule that kept the type roster unchanged is kept: every added or removed row must come after a retained row of
+  its own owner, so no type's first encounter moves. Freed slots are bounded: past one in 16 slots the splice renumbers
+  (the compaction), logged as `freed slots over budget`.
+- **Type rows of existing types.** A `Type` row added to or removed from a type that both trees hold is placed by shape in
+  the same walk (type rows name no slot; an occurrence shift of the owner's later type rows is not a change), provided the
+  type stays declared (or undeclared) and its set of parent clauses is the same; `splice_types` no longer declines such a
+  row on the renumbering path either (its hierarchy comparison decides). `StructuralChangeSet::between` reports a type row
+  as a hierarchy change only when the type's parent, explicit flag or synthetic flag differs between the trees.
+- **The dependency graph follows.** `after_stable_splice` (`metadata_stable_graph.rs`) drops the removed rows and nodes
+  and inserts added member and type rows; the predecessors of freed slots get their dependant lists again, like those of
+  relinked and added ones. `MetadataDependencies::capture` (the fresh capture and the verify) handles freed slots.
+- **Readers of slot storage.** Every reader that iterated the arena rather than the declared members now walks the order
+  array: callable names, the inventory facts without an executor, the storage inventory's keys by slot, the source
+  checks' var-name set and verb test. The stored tree codec accepts an order array shorter than the arena (each slot
+  at most once). The callable roster counts a freed slot as touched: a removed var keeps the roster, a removed callable
+  issues it again.
+- **Identity by owner digest (v4).** The declaration identity is now the xxh3 of the owner of every row in declaration
+  order (8 bytes a row, read from the roster handles), the row count, and per owner (symbol order) the digest of that
+  owner's rows (`tree_identity::owner_digest`), then the field catalog. `TypeContribution` computes its digest once, when
+  its rows change; an owner with engine prefix rows (a handful of engine types) is hashed on the spot. Flat, retained and
+  projected identities are the same function of the row sequence (tests rewritten against an independent statement of
+  v4). `seed_hierarchy_rows` reads the contributions' rows instead of the roster.
+- **Leaves instead of rows.** `take_authored_index` takes the admitted index when the request's roster is exactly the
+  admitted leaves (`SkeletonView::is_leaves`, pointer equality per chunk) and compares rows only otherwise;
+  `unchanged_declarations` compares the entry's leaves (`SkeletonRoster::same_rows`, shared chunks by pointer).
+
+Verify: `DMB_FRONTEND_VERIFY=1` (added to `verify_env.sh`) now also builds the tree with the full constructor beside every
+splice and compares it by declaration position (`splice::first_difference`: types, members, rosters, `direct`, targets,
+selections, callable names, identity), keeping the spliced tree: one line per request, `frontend verify: stable tree splice
+equals the built tree (M members, S slots)` or `... TREE SPLICE MISMATCH: <first difference>`; the stable graph update is
+compared with a fresh capture as before. Census line per request: `frontend tree census: path=<stable|renumbered|update>
+slots kept=K of S; freed=F; declaration rows compared=C of R` (`census.py` rows `frontend.tree.slots`,
+`frontend.tree.rows`, `frontend.tree.full`). Unit tests: `removed_members_free_their_slots_and_keep_retained_ones`
+(removed var, inherited var with its override, proc, override, formal under an override; then an addition and the revert
+from the tree with a freed slot), `removals_past_the_freed_budget_renumber_the_arena`, `type_rows_of_existing_types_keep_slots`
+(a block appended, a block shifting a later type row's occurrence, a block of a subtype with an override; each reverted),
+`a_moved_member_renumbers_and_matches_fresh`, `a_tree_with_a_freed_slot_round_trips_exactly` (codec), and
+`stable_splice_updates_the_dependency_graph_like_a_fresh_capture` extended with removals and a type row.
+- **One selection order.** The full constructor listed a host selection's members in metadata resolution order (an
+  ancestor's member that a descendant override declared earlier resolves first), the splices in owner roster order. On
+  `/obj` the two differ, and the verify reported `TREE SPLICE MISMATCH: host selections` on objaddvar#1 (proof e21-20,
+  binary 21r). Every path now selects from the owner roster (`host_declaration_selection::collect`, the owner pass in
+  `owner_metadata.rs`; the full constructor publishes the rosters before it selects). Test
+  `a_selection_lists_its_owner_roster_however_resolution_orders_it`.
+
+What stays on the renumbering path, and why (recorded, not done):
+
+- **Types added or removed** (newtype, midtype, dmeadd, rmtype, dmerm, revert): `TypeId`s are dense first-encounter
+  positions, so a new or removed type moves every later type's id and every member's owner id with it; the arena is
+  rebuilt in declaration order (0.4-0.6 s) and the dependency graph captured afresh (0.2-0.3 s). Proportional needs stable
+  type slots (the "Stable type slots" section above), then the same freed-slot rule for types.
+- **Reparent** (an existing type's parent changes): the full constructor, now declined after 0.15-0.22 s on the hierarchy
+  comparison instead of the type-row rule. The resolution of every member below the moved type changes; a splice would
+  have to recompute that subtree's `previous` links and metadata, which is the cone the rebind already computes for a
+  group, but across owners. Not attempted.
+- **A removed callable** (rmproc) issues the callable roster again (0.2 s): the roster's slots are the callable list's
+  identity downstream; a freed callable slot is a removal the roster consumers do not yet take by delta.
+- **adopt_authored** stays about 0.13-0.2 s: `KeyedDeclarations::capture_view` still walks every roster chunk to regroup
+  rows by owner (0.09-0.11 s) and the request's rows are compared with the index (0.04 s). By chunk delta needs the parse
+  stage to hand over which leaves changed (it knows: `carried` chunks) and per-chunk owner lists.
+- `rebuild_inventory_selectors`, `refresh_member_callable_names` and `change_since`'s type loop walk all types or members
+  (together 0.04-0.13 s per stable splice): an index from name to slots and a type loop over the delta's owners would
+  make them proportional.
+
+Measured (DMB_TIMINGS_DETAIL, `data/c21/fronttimers.py`). Before: 21q (master before this piece); after: 21s. Single
+interleaved sessions (q-a4, s-a1, q-b1, s-b1), not medians: other lanes held both cargo slots throughout, so unchanged
+code (`callable_names`, the header shape's metadata update) varied up to 3x between sessions; read differences under 0.1 s
+as noise. CPU-s of the frontend tree stage (`frontend tree detail` total) and the callable roster:
+
+| shape | path before -> after | tree before | tree after | identity_rows | capture_dependencies | callable roster |
+|---|---|---|---|---|---|---|
+| rmvar | renumbered -> stable (1 freed) | 0.835 | 0.144 | 0.077 -> 0.007 | 0.208 -> 0.033 | 0.188 -> 0.003 |
+| rmproc | renumbered -> stable | 0.831 | 0.178 | 0.075 -> 0.011 | 0.175 -> 0.017 | 0.240 -> 0.216 |
+| objaddvar#1 | full -> stable (1 type row) | 3.286 | 0.131 | - -> 0.006 | - -> 0.020 | 0.181 -> 0.002 |
+| objrmvar#1 | renumbered -> stable | 0.878 | 0.112 | 0.078 -> 0.005 | 0.193 -> 0.018 | 0.181 -> 0.002 |
+| objaddvar#2 | stable -> stable | 0.290 | 0.163 | 0.085 -> 0.009 | 0.022 -> 0.021 | 0.003 -> 0.002 |
+| objrmvar#2 | renumbered -> stable | 0.995 | 0.165 | 0.111 -> 0.011 | 0.254 -> 0.027 | 0.195 -> 0.008 |
+| addvar | stable -> stable | 0.276 | 0.275 | 0.087 -> 0.008 | 0.023 -> 0.023 | 0.003 -> 0.004 |
+| newtype | renumbered | 1.028 | 0.800 | 0.099 -> 0.007 | 0.241 -> 0.210 | 0.213 -> 0.187 |
+| midtype | renumbered | 1.254 | 0.958 | 0.104 -> 0.007 | 0.317 -> 0.281 | 0.197 -> 0.195 |
+| dmeadd | renumbered | 1.213 | 0.673 | 0.104 -> 0.007 | 0.250 -> 0.197 | 0.203 -> 0.169 |
+| rmtype | renumbered | 1.363 | 0.847 | 0.127 -> 0.007 | 0.281 -> 0.226 | 0.203 -> 0.204 |
+| dmerm | renumbered | 0.863 | 0.847 | 0.072 -> 0.007 | 0.207 -> 0.215 | 0.192 -> 0.225 |
+| revert | renumbered | 1.371 | 0.728 | 0.109 -> 0.007 | 0.309 -> 0.183 | 0.265 -> 0.192 |
+| reparent | full | 5.064 | 3.780 | - | - | 0.308 -> 0.224 |
+
+The index lap (`take_authored_index`) went from 0.04-0.06 s to 0.001-0.006 s and `update_attempt` from 0.02 s to 0 on every
+splice shape. Whole-request CPU-s (same pairs): objaddvar#1 30.6 -> 17.3, rmvar 15.5 -> 15.4 (a) / 15.9 -> 15.2 (b),
+objrmvar#1 18.6 -> 16.5, reparent 20.8 -> 17.9; the rest within the sessions' noise. Census (s-a1, s-b1): rmvar, rmproc
+keep 333073 of 333074 slots and compare 4 of 386069 rows; objaddvar#1 keeps 333074 of 333076 and compares 238 rows (the
+`/obj` contribution); newtype, midtype, dmeadd renumber (0 kept, every row compared); reparent runs the full constructor.
+
+Proofs (`DMB_FRONTEND_VERIFY` and every verify in `verify_env.sh`): e21-18 (21r: newtype addvar rmvar rmproc), e21-19 (21r:
+dmeadd dmerm revert), e21-21 (21s: newtype addvar rmvar objaddvar#1 objrmvar#1 objaddvar#2 reparent), e21-22 (21s: newtype
+addvar rmvar rmproc dmeadd dmerm revert): no MISMATCH, every tree splice equal to the built tree, every verify 0 differ,
+`EQUIVALENT` after the last shape, dmb-equiv against cold only `order.var_name_strings`. e21-20 (21r, the obj shapes) found
+the selection order mismatch fixed above. In e21-22 dmeadd (after rmproc) took the full constructor ("existing type
+hierarchy changed", decided after 0.11 s), as it did on 21q in that order; the added file redeclares a type's parent there.
+Detail laps added for this piece: the splice's `tree splice: stable slots (...)` / `renumbered (reason; ...)` lines (laps
+arena, rebind, publish on the renumbering path) and `frontend authored (leaves changed)` (roster, capture, adopt, compare,
+publish).
+
+### Piece 10: compose on removals (lane 21, 2026-12-09)
+
+Before this piece the composition delta (`composition/delta.rs`) composed in full (3.3-3.8 CPU-s) whenever the link
+removed or moved a key, a procedure declaration was added, removed or changed mode outside the class set, or procedure
+chains or membership differed outside it (rmproc, rmtype, dmerm, revert, objrmvar; objaddvar for "engine class /obj is in
+the class set"). It now composes those over a set. Nothing is patched: every row that changes is written again by the
+writer the full composition uses, and the rows to write come from what the request changed.
+
+- **Procedure changes join the set** (`ProjectionOutput::class_set`, now a `ClassSet`). Chains, declared procedures
+  and membership are compared per owner. An owner whose chains, declarations or membership differ joins the set, so its
+  procedure lists are written again (counts `chains`, `declarations`, `membership`). A declaration whose mode alone
+  differs joins no class: its procedure row is written again (`modes`). Source features, procedure statics and runtime
+  writes still decline.
+- **Removed and moved keys** (`admit`). The link removes by swap: a removed key's hole is filled by the table's last
+  row, so that key moves. The owner of a removed or moved type or declaration record joins the set. A removed or moved
+  string, local, list row, procedure or verb is handled by the rows that hold its old index. A moved initializer
+  (global, class, map, modified) has its row written again at the new index and attached the way the full composition
+  attaches it: `world.ids[4]`, the class's `lists_and_procs[2]`, or the instances holding its old index
+  (`attach_instances`, one pass over an old-to-new map).
+- **The readers of an old index** (`Invalid`, `users`). These are found by a typed scan of the retained model, run only
+  when the delta removed or moved a key (`compose.delta.users`, 0.05-0.16 s). The scan covers class records (strings,
+  parent, lists), class lists, initial values, declaration records, builtin overrides, and procedure records (strings,
+  lists, locals, arguments). A class found joins the set; a procedure row found is written again. A procedure static
+  whose record holds such an index is written again by its own writer (`ClassScope::statics`; the footer is laid out
+  from the link's rows either way). A variable record that holds one and that no found row writes declines; so do the
+  world, a mob, an instance outside an initializer attachment, the grid, a procedure reference and the footer. The
+  decline names the record's fields, its link key and the lists holding it.
+- **Tables** (`resize_tails`, `table_shape`). A removed row at the end is cut. A hole filled by a moved key is reset and
+  written in place by that key's writer (`filled in place`). Added rows grow the tail. Moved and added string content
+  is written from `tables.content(key)`. The string index keeps the seed's rows below the cut, drops the in-place rows
+  and indexes them again (first row of equal bytes wins; `StringSeed::extend`). Final instruction certificates of cut
+  procedure rows are dropped.
+- **Procedure slots and images** (`RetainedImages`). Unit slots are rebuilt when units were added, removed or moved:
+  removed slots dropped, moved slots at their new row, added slots appended. A unit, helper or initializer whose
+  current image is not the retained one (pointer compare; images are interned) has its row written again. The retained
+  images and initializer slots are composition state, swapped in with undo.
+- **Engine classes in the set.** An engine class starts from its engine record, as `materialize_types_with_roster` keeps
+  it: engine lists and header, with the parent edge at the parent's class slot. Then the scoped member and header
+  writers write it like any set class (objaddvar and objrmvar on `/obj`).
+- **Callback flags.** A class outside the set whose inherited callback flags changed (a callback procedure added to or
+  removed from an ancestor in the set) is recorded for undo, not refused. A changed callback header still declines.
+
+Census. `native compose census:` gives, per request, the set size by source (projection: chains, declarations,
+membership; key owners; index users), the rows written by source (link, images, modes, moved, holding, added, set
+initializers), the statics, the invalid indexes and the scan time, then the rows written over the retained model by
+table. A full compose prints `native compose census: full (<reason>)`. `data/c21/census.py` has rows for both, and
+`data/c21/composetimers.py` prints the composition total, the path and the `compose.*` timers per shape. Under
+`DMB_COMPOSE_VERIFY` every new path is checked: string index equal to the built one, 0 mismatches over procedure rows,
+lists and variables, and every grown or filled row written. A mismatch logs `native compose verify: MISMATCH (N
+differences; the delta was undone)`.
+
+Unit tests: `class_set_tests` (a removed procedure brings its class in, an added chain outside the set does, membership
+alone does, a mode change writes the row and joins no class, runtime writes still refuse). In `delta::tests`: a removed
+key filled by a moved one is written in place, rows holding a removed or moved index are found (and an uncovered record
+declines unless its writer covers it), instances follow a moved initializer (an exchange of two rows included), and the
+string index follows a string moved into a hole.
+
+Proofs (every verify in `verify_env.sh`). e21-24 (21u: newtype addvar rmvar rmproc dmeadd dmerm revert) and e21-26 (21w:
+newtype addvar rmvar rmproc rmtype objaddvar#1 objrmvar#1 dmeadd dmerm revert). In both: no MISMATCH, every compose
+verify 0 mismatches and image equal, every other verify 0 differ, `equiv-after-revert EQUIVALENT`, and dmb-equiv against
+cold only `order.var_name_strings`. In e21-26 every shape composed from the delta. On the way, e21-23 (21t) and e21-24
+declined rmproc and revert on a moved modified initializer, then (21u) revert on a procedure static record. e21-25 (21v)
+named that record ("taken_types", a `ProcedureStatic`) and declined objaddvar#1, objrmvar#1 and dmeadd after them on
+"engine class /obj is in the class set". 21w composes all of these.
+
+Timing. These are single sessions (other machine slot holders ran, so no medians), test dme, before s-a1/s-b1 (21s) and
+after s-a2/s-b2 (21w). Composition is the total of `native compile:`, in CPU-s; set and rows are this piece's census:
+
+| shape | before path | before | after | set / rows | rows written p/l/v/c/s |
+|---|---|---|---|---|---|
+| rmproc | full (procedure chains) | 3.35 | 0.91 | 2 / 2 | 4/14/7/2/2 |
+| rmtype | full (keys removed and moved) | 3.67 | 1.00 | 3 / 1 | 1/10/4/4/6 |
+| dmerm | full (procedure declarations) | 3.72 | 0.94 | 2 / 0 | 1/7/2/3/6 |
+| revert | full (procedure declarations) | 3.77 | 1.05 | 3 / 5 | 7/29/27/4/9 |
+| objaddvar#1 | full (engine class /obj) | 3.48 | 0.67 | 1 / 0 | 0/3/11/1/0 |
+| objrmvar#1 | full (keys removed and moved) | 3.66 | 1.10 | 1 / 0 | 0/3/13/1/2 |
+| dmeadd | delta | 0.81 | 0.93 | 1 / 1 | 1/4/0/1/0 |
+| newtype, addvar, rmvar, reparent, midtype | delta | 0.65-1.16 | 0.73-1.26 | 1 / 0 | |
+
+The full stages that are gone on those shapes: bind_assignments 0.37-0.55, strings 0.14-0.17, types_and_mobs 0.16-0.24,
+patch_link_and_references 0.45-0.61, emit_procedures 0.65-0.74, members_headers 0.68-0.92, output_stage 0.22-0.29 and
+encode 0.31-0.54. The delta in their place: admit 0.13-0.32 (users scan 0.05-0.08 of it), classes 0.23-0.33, encode
+0.25-0.47, final validation 0.02-0.03. Whole requests (CPU-s, same sessions): rmproc 19.9 -> 17.0, rmtype 20.5 -> 17.1,
+dmerm 22.1 -> 19.3, revert 20.3 -> 15.8, objaddvar#1 17.3 -> 14.6, objrmvar#1 16.5 -> 15.8.
+
+Still composed in full:
+- A request after one that did not compose (objrmvar#2 after objaddvar#2, header after dropstr): "no retained model
+  with its composition state". A request whose output is reused leaves no model to compose from. This piece does not
+  change that.
+- Changed helper (`ArgumentSource`) rows or a changed helper or initializer roster; a removed map initializer; source
+  features, procedure statics and runtime writes changing in the projection; a changed callback header; `/`, `/world`,
+  `/savefile`, client configuration owners and shared fields in the set (`scope_refusal`); a removed or moved key of
+  another kind (resources, instances, map keys). None of these came up in the shapes above. Each names itself in the
+  census line.
+- A variable record holding a moved or removed index that no found row writes, outside procedure statics (none came
+  up).
+
 ### Piece 8: kept units across a file added to or removed from the include order
 
 A file added to or removed from the include order shifts the include numbering (encounter ordinal, include occurrence and
@@ -4144,5 +4407,5 @@ attempt compared the whole span and kept nothing (the span holds the file id); t
 Medians of 3 interleaved sessions (n-c1..3 piece 7a, p-c1..3 with piece 8; CPU-s): dmeadd 27.5 to 25.7, dmerm 27.1 to
 25.1, warm 109.5 / 108.7. (revert 11.1 / 1.6 depends on whether the warm session record is still on disk, not on the
 piece.) What dmeadd and dmerm still cost is the full compose (an added or removed procedure chain declines the class set:
-about 4 CPU-s, the compose-on-removals item) and the link (3.3-3.9 CPU-s).
+about 4 CPU-s, the compose-on-removals item, done in piece 10) and the link (3.3-3.9 CPU-s).
 

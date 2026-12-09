@@ -7,7 +7,7 @@
 
 	var/list/summoned_items //list of items we summoned and will dispose when the spell runs out
 
-	var/delete_old = 1 //if the item previously in the slot is deleted - otherwise, it's dropped
+	var/delete_old = 1 as num //if the item previously in the slot is deleted - otherwise, it's dropped
 
 CAPABILITIES(/datum/spell/targeted/equip_item)
 	owns_many(nameof(summoned_items))

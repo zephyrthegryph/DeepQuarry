@@ -1,8 +1,8 @@
 // Formerly /datum/shuttle/ferry/supply
 /datum/shuttle/autodock/ferry/supply
-	var/away_location = FERRY_LOCATION_OFFSITE	//the location to hide at while pretending to be in-transit
-	var/late_chance = 80
-	var/max_late_time = 300
+	var/away_location = FERRY_LOCATION_OFFSITE as num	//the location to hide at while pretending to be in-transit
+	var/late_chance = 80 as num
+	var/max_late_time = 300 as num
 	shuttle_flags = SHUTTLE_FLAGS_PROCESS|SHUTTLE_FLAGS_SUPPLY
 	category = /datum/shuttle/autodock/ferry/supply
 

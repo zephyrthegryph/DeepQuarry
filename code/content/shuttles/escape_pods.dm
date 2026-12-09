@@ -115,10 +115,10 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/simple_docking_controller/
 
 // The berth's port: its hatch opens only when the pod is armed, and the launch (the undock) closes it after a grace for latecomers.
 /datum/docking_port/escape_pod_berth
-	var/armed = 0
-	var/eject_delay = 10	//give latecomers some time to get out of the way if they don't make it onto the pod
+	var/armed = 0 as num
+	var/eject_delay = 10 as num	//give latecomers some time to get out of the way if they don't make it onto the pod
 	COOLDOWN_DECLARE(eject_time)
-	var/closing = 0
+	var/closing = 0 as num
 
 /datum/docking_port/escape_pod_berth/proc/arm()
 	if(!armed)

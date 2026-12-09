@@ -53,7 +53,7 @@
 	/// The default button to be selected
 	var/default
 	/// The time at which the tgui_list_input was created, for displaying timeout progress.
-	var/start_time = 0
+	var/start_time = 0 as num
 	/// The lifespan of the tgui_list_input, after which the window will close and delete itself.
 	var/timeout
 	/// Boolean field describing if the tgui_list_input was closed by the user.
@@ -61,7 +61,7 @@
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state
 	var/tmp/datum/tgui_state/state_static
 	/// Whether the tgui list input is invalid or not (i.e. due to all list entries being null)
-	var/invalid = FALSE
+	var/invalid = FALSE as num
 
 /datum/tgui_list_input/New(mob/user, message, title, list/items, default, timeout, ui_state)
 	src.title = title

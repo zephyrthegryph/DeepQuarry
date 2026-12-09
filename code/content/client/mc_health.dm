@@ -57,12 +57,12 @@ GLOBAL_LIST_INIT(mc_health_groups, list(MC_GROUP_FAST, MC_GROUP_WINDOWS, MC_GROU
 	var/list/pieces
 	/// section -> the value as published (tests, and the rare payload that needs the admin-link pass).
 	var/list/values
-	var/version = 0
+	var/version = 0 as num
 	/// group -> world time it was last started.
 	var/list/started_at
 	/// The group being built, the unit it is at, and what its units carry to the next one.
 	var/group
-	var/step = 1
+	var/step = 1 as num
 	var/list/pending
 	/// The state a sliced unit carries between pumps: a table walk, a sample window, the churn read (the one its group is at is set, the rest are null).
 	var/datum/km_ledger_walk/ledger_walk
@@ -74,25 +74,25 @@ GLOBAL_LIST_INIT(mc_health_groups, list(MC_GROUP_FAST, MC_GROUP_WINDOWS, MC_GROU
 	/// The recent-tick rows as last built, and how many ticks the flight recorder had counted then (only the new ticks are read each time).
 	var/list/tick_rows
 	var/list/tick_pieces
-	var/tick_count = 0
+	var/tick_count = 0 as num
 	/// TRUE when a published section holds the admin-link placeholder (its piece cannot be shared: send_message() fills it per client).
-	var/has_href = FALSE
+	var/has_href = FALSE as num
 	// ---- the counters the bounds are tested against ----
-	var/pumps = 0
-	var/units = 0
-	var/groups_built = 0
+	var/pumps = 0 as num
+	var/units = 0 as num
+	var/groups_built = 0 as num
 	/// The ms of the dearest pump and unit so far, and the ms spent in all pumps.
-	var/max_pump_ms = 0
-	var/max_unit_ms = 0
-	var/total_ms = 0
+	var/max_pump_ms = 0 as num
+	var/max_unit_ms = 0 as num
+	var/total_ms = 0 as num
 	/// Pumps that ran well past their budget (a native call or one section's JSON cannot be cut).
-	var/overruns = 0
+	var/overruns = 0 as num
 	/// Rows and samples walked in slices, and the slices.
-	var/walked = 0
-	var/slices = 0
+	var/walked = 0 as num
+	var/slices = 0 as num
 	/// The ms the group being built has taken over its pumps, and the dearest group so far.
-	var/group_ms = 0
-	var/group_max_ms = 0
+	var/group_ms = 0 as num
+	var/group_max_ms = 0 as num
 
 CAPABILITIES(/datum/mc_health_build)
 	owns_one(nameof(ledger_walk), /datum/km_ledger_walk)
@@ -502,15 +502,15 @@ CAPABILITIES(/datum/mc_health_build)
 	/// kind -> the live counts of the window (read, never written), the kinds' names, and the one being read.
 	var/list/kinds
 	var/list/names
-	var/kind_at = 1
+	var/kind_at = 1 as num
 	var/kind
 	var/list/counts
-	var/key_at = 1
+	var/key_at = 1 as num
 	var/list/top
 	/// kind -> its busiest keys, list("key", count) each.
 	var/list/out
 	/// Keys read.
-	var/visited = 0
+	var/visited = 0 as num
 
 /datum/mc_churn_walk/New()
 	. = ..()

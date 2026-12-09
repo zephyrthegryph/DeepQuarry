@@ -16,15 +16,15 @@
 	/// The process it performs (CHEM_PROCESS_*): its routes are filed under it.
 	var/process_id
 	/// The share (0..1) of a step's product that is clean: the rest is organic residue.
-	var/selectivity = 0.7
+	var/selectivity = 0.7 as num
 	/// An explicit band, kelvin: list(range low, ideal low, ideal high, range high), or null for its process's.
 	var/list/band
 	/// reagent id => units left per unit of product (its own residue, and the poisons it carries).
 	var/list/leaves
 	/// A condensation by it goes on in water (a coupling agent does not remove it).
-	var/ignores_water = FALSE
+	var/ignores_water = FALSE as num
 	/// What it says in the book.
-	var/desc = ""
+	var/desc = "" as text
 
 /// The variants this agent performs on a substrate: chem_variant() rows whose `agents` name this agent in place of the process's own.
 /datum/chem_agent/proc/variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
@@ -78,7 +78,7 @@ GLOBAL_LIST_EMPTY(chem_agents)
 	var/list/makes
 	/// An explicit band (kelvin: range low, ideal low, ideal high, range high), or null: it runs at any temperature.
 	var/list/band
-	var/note = ""
+	var/note = "" as text
 
 /proc/chem_clash(a, b, list/makes, list/band = null, note = "")
 	RETURN_TYPE(/datum/chem_clash)

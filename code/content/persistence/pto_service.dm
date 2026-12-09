@@ -8,11 +8,11 @@ SYSTEM_DEF(persist)
 	name = "Persist"
 	periodic_runlevels = RUNLEVEL_GAME | RUNLEVEL_POSTGAME
 	/// Accrual period; must match the every() interval below.
-	var/accrual_interval = 15 MINUTES
+	var/accrual_interval = 15 MINUTES as num
 	var/list/currentrun = list()
 	var/list/query_stack = list()
 	/// TRUE while an accrual pass that ran out of budget waits to resume.
-	VAR_PRIVATE/accrual_resuming = FALSE
+	VAR_PRIVATE/accrual_resuming = FALSE as num
 
 /datum/system/persist/reactions()
 	. = ..()

@@ -5,21 +5,21 @@
 	var/tmp/obj/item/modular_computer/holder2
 
 	/// If the hardware uses extra power, change this.
-	var/power_usage = 0
+	var/power_usage = 0 as num
 	/// If the hardware is turned off set this to FALSE.
-	var/enabled = TRUE
+	var/enabled = TRUE as num
 	/// Prevent disabling for important component, like the HDD.
-	var/critical = 1
+	var/critical = 1 as num
 	/// Limits which devices can contain this component. 1: All, 2: Laptops/Consoles, 3: Consoles only
-	var/hardware_size = 1
+	var/hardware_size = 1 as num
 	// Hardware uses integrity. Below integrity_failure it does not work at all;
 	// at zero it is wrecked, but it stays a (broken) part.
 	max_integrity = 100
 	/// "Malfunction" threshold. When missing integrity exceeds this value the hardware piece will semi-randomly fail and do !!FUN!! things
-	var/damage_malfunction = 20
+	var/damage_malfunction = 20 as num
 	/// Chance of malfunction when the component is damaged
-	var/malfunction_probability = 10
-	var/usage_flags = PROGRAM_ALL
+	var/malfunction_probability = 10 as num
+	var/usage_flags = PROGRAM_ALL as num
 
 CAPABILITIES(/obj/item/computer_hardware)
 	configure(atom_rules(integrity_failure = 0.5))

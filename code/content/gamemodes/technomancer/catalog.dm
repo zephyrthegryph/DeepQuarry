@@ -6,15 +6,15 @@ GLOBAL_LIST_INIT(all_technomancer_consumables, subtypesof(/datum/technomancer/co
 GLOBAL_LIST_INIT(all_technomancer_assistance, subtypesof(/datum/technomancer/assistance))
 
 /datum/technomancer
-	var/name = "technomancer thing"
-	var/desc = "If you can see this, something broke."
-	var/cost = 100
-	var/hidden = 0
+	var/name = "technomancer thing" as text
+	var/desc = "If you can see this, something broke." as text
+	var/cost = 100 as num
+	var/hidden = 0 as num
 	var/obj_path = null
 	var/ability_icon_state = null
 
 /datum/technomancer/spell
-	var/category = ALL_SPELLS
+	var/category = ALL_SPELLS as text
 	var/enhancement_desc = null
 	var/spell_power_desc = null
 
@@ -25,16 +25,16 @@ GLOBAL_LIST_INIT(all_technomancer_assistance, subtypesof(/datum/technomancer/ass
 	icon = 'icons/obj/storage.dmi'
 	icon_state ="scientology" //placeholder
 	w_class = ITEMSIZE_SMALL
-	var/budget = 1000
-	var/max_budget = 1000
+	var/budget = 1000 as num
+	var/max_budget = 1000 as num
 	var/mob/living/carbon/human/owner = null
 	var/list/spell_instances
 	var/list/equipment_instances
 	var/list/consumable_instances
 	var/list/assistance_instances
-	var/tab = 4 // Info tab, so new players can read it before doing anything.
-	var/spell_tab = ALL_SPELLS
-	var/universal = FALSE // Allows non-technomancers to use this catalog
+	var/tab = 4 as num // Info tab, so new players can read it before doing anything.
+	var/spell_tab = ALL_SPELLS as text
+	var/universal = FALSE as num // Allows non-technomancers to use this catalog
 
 CAPABILITIES(/obj/item/technomancer_catalog)
 	setup(PROC_REF(set_up))

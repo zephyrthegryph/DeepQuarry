@@ -6,7 +6,7 @@
 	glass = 1
 
 	var/datum/radio_frequency/air_connection
-	var/air_frequency = ALERT_FREQ
+	var/air_frequency = ALERT_FREQ as num
 	autoclose = 0
 
 CAPABILITIES(/obj/machinery/door/airlock/alarmlock)

@@ -17,7 +17,7 @@
 		/area/solar
 	)
 
-	var/electrify = FALSE
+	var/electrify = FALSE as num
 	var/releaseWhen
 
 /datum/event/hostile_runtime/setup()

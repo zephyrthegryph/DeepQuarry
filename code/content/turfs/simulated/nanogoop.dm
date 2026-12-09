@@ -20,10 +20,10 @@ REGISTRY_MEMBERSHIP(/turf/simulated/floor/water/digestive_enzymes/nanites, REGIS
 	oxygen		= MOLES_O2STANDARD
 	nitrogen	= MOLES_N2STANDARD
 	initial_temperature = T20C
-	var/digesting = FALSE
-	var/digest_synth = FALSE
-	var/digest_robot = FALSE
-	var/active = FALSE
+	var/digesting = FALSE as num
+	var/digest_synth = FALSE as num
+	var/digest_robot = FALSE as num
+	var/active = FALSE as num
 	/// The mob fed by the nanites: a relation view.
 	var/mob/living/moblink
 	var/obj/machinery/power/smes/linkedsmes //when the nanites digest something, it becomes power in an SMES (a relation view)
@@ -87,7 +87,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 	title = "Desired state"
 	timeout = 0
 	choices = list("On", "Off")
-	var/from_ai = FALSE
+	var/from_ai = FALSE as num
 
 /datum/prompt/choice/nanite_state/prepare(datum/act/A)
 	. = ..()
@@ -97,7 +97,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 	title = "Desired targets"
 	timeout = 0
 	choices = list("None", "All", "Organics and Cyborgs", "Organics and Synthetics", "Only Organics")
-	var/from_ai = FALSE
+	var/from_ai = FALSE as num
 
 /datum/prompt/choice/nanite_targets/prepare(datum/act/A)
 	. = ..()

@@ -11,7 +11,7 @@ STATIC_ENTRY(butchery_rules)
 	return entry_make(ENTRY_BUTCHERY_RULES, null, list("meat_amount" = meat_amount, "butchery_loot" = butchery_loot, "meat_type" = meat_type))
 
 /datum/type_trait/butchery_rules
-	var/meat_amount = 0
+	var/meat_amount = 0 as num
 	var/list/butchery_loot = null
 	var/meat_type = null
 

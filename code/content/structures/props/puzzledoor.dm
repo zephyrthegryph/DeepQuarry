@@ -17,7 +17,7 @@
 
 	var/list/locks
 	var/lockID = null
-	var/checkrange_mult = 1
+	var/checkrange_mult = 1 as num
 
 /obj/machinery/door/blast/puzzle/proc/check_locks()
 	if(!locks || length(locks) <= 0) // Puzzle doors with no locks will only listen to boring buttons.

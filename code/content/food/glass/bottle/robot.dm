@@ -3,7 +3,7 @@
 	amount_per_transfer_from_this = 10
 	max_transfer_amount = 60
 	volume = 60
-	var/reagent = ""
+	var/reagent = "" as text
 
 // The robot's internal bottle is open.
 CAPABILITIES(/obj/item/reagent_containers/glass/bottle/robot)

@@ -3,12 +3,12 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/planet_sunlight_handler)
 /datum/planet_sunlight_handler
 	/// The sun's light overhead and in an opening's shade (0.6 of it), 0..1 a channel: what a sunlit turf's floor takes (sunlight_handler sun_light()).
-	var/red = 0.0
-	var/green = 0.0
-	var/blue = 0.0
-	var/redshade = 0.0
-	var/greenshade = 0.0
-	var/blueshade = 0.0
+	var/red = 0.0 as num
+	var/green = 0.0 as num
+	var/blue = 0.0 as num
+	var/redshade = 0.0 as num
+	var/greenshade = 0.0 as num
+	var/blueshade = 0.0 as num
 	var/datum/simple_sun/sun
 	/// The planetary sun this handler made for itself (a fake sun hands in its own).
 	var/datum/simple_sun/owned_sun
@@ -60,8 +60,8 @@ CAPABILITIES(/datum/planet_sunlight_handler)
 //A simplified datum for controlling the sun color/brightness
 //This allows for the sunlight system to be used outside of only planets
 /datum/simple_sun
-	var/brightness = 1.0
-	var/color = "#FFFFFF"
+	var/brightness = 1.0 as num
+	var/color = "#FFFFFF" as text
 
 //Called from planet_sunlight_handler.update_sun()
 //Should update brightness and color values

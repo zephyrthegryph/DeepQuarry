@@ -14,7 +14,7 @@
 
 	used_weapon = /obj/item/gun/energy/taser
 
-	var/shot_delay = 4
+	var/shot_delay = 4 as num
 	COOLDOWN_DECLARE(shot_cooldown)
 
 CAPABILITIES(/mob/living/bot/secbot/ed209)
@@ -73,7 +73,7 @@ CAPABILITIES(/mob/living/bot/secbot/ed209)
 	icon_state = "ed209_frame"
 	item_state = "buildpipe"
 	created_name = "ED-209 Security Robot"
-	var/lasercolor = ""
+	var/lasercolor = "" as text
 
 // Renaming with a pen is inherited from /obj/item/secbot_assembly (secbot_assembly_rename).
 

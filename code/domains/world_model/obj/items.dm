@@ -17,7 +17,7 @@
 	//It should be used purely for appearance. For gameplay effects caused by items covering body parts, use body_parts_covered.
 
 
-	var/canremove = TRUE //Mostly for Ninja code at this point but basically will not allow the item to be removed if set to 0. /N
+	var/canremove = TRUE as num //Mostly for Ninja code at this point but basically will not allow the item to be removed if set to 0. /N
 
 
 	var/icon_override = null  //Used to override hardcoded clothing dmis in human clothing proc.
@@ -52,15 +52,15 @@
 
 
 
-	var/persist_storable = TRUE		//If this is true, this item can be stored in the item bank.
+	var/persist_storable = TRUE as num		//If this is true, this item can be stored in the item bank.
 									//This is automatically set to false when an item is removed from storage
 
 	var/list/possessed_voice //Allows for items to be possessed/inhabited by voices.
 	var/list/tool_qualities
 	var/datum/identification/identity = null // owned: identification datum, refers back to its holder
 
-	var/d_mult = 1 //digest stage descriptions
-	var/gurgled = FALSE
+	var/d_mult = 1 as num //digest stage descriptions
+	var/gurgled = FALSE as num
 	var/gurgled_color
 
 
@@ -1154,15 +1154,15 @@ STATIC_ENTRY(item_protection)
 	return entry_make(ENTRY_ITEM_PROTECTION, null, list("heat_parts" = heat_parts, "cold_parts" = cold_parts, "max_heat" = max_heat, "min_cold" = min_cold, "max_pressure" = max_pressure, "min_pressure" = min_pressure, "gas_transfer" = gas_transfer, "permeability" = permeability, "siemens" = siemens))
 
 /datum/type_trait/item_protection
-	var/heat_parts = 0
-	var/cold_parts = 0
+	var/heat_parts = 0 as num
+	var/cold_parts = 0 as num
 	var/max_heat
 	var/min_cold
 	var/max_pressure
 	var/min_pressure
-	var/gas_transfer = 1
-	var/permeability = 1
-	var/siemens = 1
+	var/gas_transfer = 1 as num
+	var/permeability = 1 as num
+	var/siemens = 1 as num
 
 /datum/type_trait/item_protection/copy_values(datum/type_trait/item_protection/into)
 	into.heat_parts = heat_parts

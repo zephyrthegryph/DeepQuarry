@@ -28,16 +28,16 @@
 	// The shared airlock program: each console subtype opens its own window.
 	abstract_type = /obj/machinery/embedded_controller/radio/airlock
 	/// Where the cycle is (AIRLOCK_STATE_*) and where it is going (AIRLOCK_TARGET_*).
-	var/cycle_state = AIRLOCK_STATE_IDLE
-	var/target_state = AIRLOCK_TARGET_NONE
+	var/cycle_state = AIRLOCK_STATE_IDLE as num
+	var/target_state = AIRLOCK_TARGET_NONE as num
 	/// The chamber pressure the cycle pumps to (kPa).
-	var/target_pressure = ONE_ATMOSPHERE
+	var/target_pressure = ONE_ATMOSPHERE as num
 	/// Purge: empty the chamber to vacuum before filling it (an external-air airlock always purges).
-	var/purge = FALSE
+	var/purge = FALSE as num
 	/// Doors are bolted shut and opened with their bolts (starts as tag_secure).
-	var/secure = FALSE
+	var/secure = FALSE as num
 	/// The chamber's gas watch reported a change since the last step.
-	var/chamber_heard = FALSE
+	var/chamber_heard = FALSE as num
 	var/tag_pump_out_internal
 	var/tag_pump_out_external
 

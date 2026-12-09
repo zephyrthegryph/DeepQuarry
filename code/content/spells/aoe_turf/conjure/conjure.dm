@@ -16,8 +16,8 @@ How they spawn stuff is decided by behaviour vars, which are explained below
 	selection_type = "view"
 
 	duration = 0 // 0=permanent, any other time in deciseconds - how long the summoned objects last for
-	var/summon_amt = 1 //amount of objects summoned
-	var/summon_exclusive = 0 //spawn one of everything, instead of random things
+	var/summon_amt = 1 as num //amount of objects summoned
+	var/summon_exclusive = 0 as num //spawn one of everything, instead of random things
 
 	var/list/newVars //vars of the summoned objects will be replaced with those where they meet
 	//should have format of list("emagged" = 1,"name" = "Wizard's Justicebot"), for example

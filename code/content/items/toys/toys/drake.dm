@@ -1,6 +1,6 @@
 /obj/item/toy/plushie/borgplushie/drake
 	icon = 'icons/obj/drakietoy.dmi'
-	var/lights_glowing = FALSE
+	var/lights_glowing = FALSE as num
 
 CAPABILITIES(/obj/item/toy/plushie/borgplushie/drake)
 	op("alt", hand(), ungated(), gesture(GESTURE_ALT), label("Alternate use"), then(PROC_REF(interaction_alt)))

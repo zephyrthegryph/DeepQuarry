@@ -5,13 +5,13 @@
 
 /datum/controller/kernel
 	/// The generation of the live loop. A loop that wakes to find another generation has superseded it exits.
-	var/loop_gen = 0
+	var/loop_gen = 0 as num
 	/// Detects a stack overflow that killed the loop's stack (the failsafe asks it).
 	var/datum/stack_end_detector/stack_end_detector
 	/// Rate limit of Recreate_kernel(): not before this world.time, the window it is forgiven after, how often it ran.
-	var/static/restart_clear = 0
-	var/static/restart_timeout = 0
-	var/static/restart_count = 0
+	var/static/restart_clear = 0 as num
+	var/static/restart_timeout = 0 as num
+	var/static/restart_count = 0 as num
 
 CAPABILITIES(/datum/controller/kernel)
 	ref_one(nameof(sched))

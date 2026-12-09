@@ -13,20 +13,20 @@
 	/// ROBOT_SLOT_* this component occupies.
 	var/slot
 	/// ROBOT_PART_INSTALLED / _MISSING / _DESTROYED.
-	var/installed = ROBOT_PART_MISSING
+	var/installed = ROBOT_PART_MISSING as num
 	/// Set by the robot's power ledger: TRUE while the bus delivers power.
-	var/powered = FALSE
+	var/powered = FALSE as num
 	/// Player toggle (robot UI).
-	var/toggled = TRUE
+	var/toggled = TRUE as num
 	/// Joules drawn every Life cycle while toggled on.
-	var/idle_usage = 0
+	var/idle_usage = 0 as num
 	/// Joules drawn per action (a step, a transmission, a scan).
-	var/active_usage = 0
+	var/active_usage = 0 as num
 	/// Load at which the part is destroyed.
-	var/max_damage = 30
+	var/max_damage = 30 as num
 	/// Internal parts (core, cooling) can't be pried out and aren't hit by
 	/// spread damage; they are reached by their own afflictions and injuries.
-	var/internal = FALSE
+	var/internal = FALSE as num
 	var/mob/living/silicon/robot/owner
 	/// The item type that installs into this slot.
 	var/external_type = null
@@ -430,10 +430,10 @@ CAPABILITIES(/obj/item/broken_device/random)
 /obj/item/robot_parts/robot_component
 	icon = 'icons/obj/robot_component.dmi'
 	icon_state = "working"
-	var/icon_state_broken = "broken"
-	var/idle_usage = 0
-	var/active_usage = 0
-	var/max_damage = 0
+	var/icon_state_broken = "broken" as text
+	var/idle_usage = 0 as num
+	var/active_usage = 0 as num
+	var/max_damage = 0 as num
 
 /obj/item/robot_parts/robot_component/examine(mob/user)
 	. = ..()

@@ -1,6 +1,6 @@
 // Similar to the anti-rev objective, but for traitors
 /datum/objective/brig
-	var/already_completed = 0
+	var/already_completed = 0 as num
 
 /datum/objective/brig/find_target()
 	..()

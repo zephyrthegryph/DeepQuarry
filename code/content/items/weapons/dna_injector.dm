@@ -7,18 +7,18 @@
 	desc = "This injects the person with DNA."
 	icon = 'icons/obj/items.dmi'
 	icon_state = "dnainjector"
-	var/block=0
+	var/block=0 as num
 	var/datum/dna2/record/buf=null
 	w_class = ITEMSIZE_TINY
-	var/uses = 1
+	var/uses = 1 as num
 	var/nofail
 
 	// USE ONLY IN PREMADE SYRINGES.  WILL NOT WORK OTHERWISE.
-	var/datatype=0
-	var/value=0
+	var/datatype=0 as num
+	var/value=0 as num
 
 	// Removed subtype, replaced with flag. Allows for safe injectors. Mostly for admin usage.
-	var/has_radiation = TRUE
+	var/has_radiation = TRUE as num
 
 MSG_DEF(dnainjector/injecting, null, span_danger("%U% is trying to inject %T% with %I%!"))
 
@@ -32,12 +32,12 @@ CAPABILITIES(/obj/item/dnainjector)
 		needs(req_adjacent(), req(PROC_REF(advanced_user), silent = TRUE)), begins(MSG(dnainjector/injecting)), wait(5 SECONDS), then(PROC_REF(injected)))
 
 /// A random injector rolls its gene (rolls()) from these pools (DNA_POOL_*), and is labelled with it, or may remove it, as its type says.
-/obj/item/dnainjector/var/random_pools = 0
-/obj/item/dnainjector/var/random_labeled = FALSE
-/obj/item/dnainjector/var/random_disable = FALSE
+/obj/item/dnainjector/var/random_pools = 0 as num
+/obj/item/dnainjector/var/random_labeled = FALSE as num
+/obj/item/dnainjector/var/random_disable = FALSE as num
 /// The gene it starts loaded with (rolled before init), and whether it removes that gene.
 /obj/item/dnainjector/var/tmp/datum/gene/trait/rolled_gene
-/obj/item/dnainjector/var/disabling = FALSE
+/obj/item/dnainjector/var/disabling = FALSE as num
 
 /// Rolled before init (rolls()): a gene from the type's pools, or none for an injector that is not random.
 /obj/item/dnainjector/proc/roll_gene(datum/roller/R)

@@ -31,8 +31,8 @@
 	special_attack_max_range = 10
 	special_attack_cooldown = 20 SECONDS
 
-	var/next_special_attack = GA_ADS
-	var/recently_used_attack = GA_SPEEDUP
+	var/next_special_attack = GA_ADS as num
+	var/recently_used_attack = GA_SPEEDUP as num
 	var/all_special_attacks = list(GA_ADS, GA_CALLDOWN, GA_LINES, GA_BULLETHELL, GA_ILLUSION, GA_CONFUSION, GA_SPEEDUP)
 
 	loot_list = list(/obj/item/nif/glitch = 100)
@@ -273,7 +273,7 @@ CAPABILITIES(/obj/item/projectile/energy/slow_orb)
 	projectiletype = /obj/item/projectile/energy/slow_orb_fake
 	projectilesound = SFX_EFFECTS_UNCLOAK
 
-	var/prob_respawn = 15
+	var/prob_respawn = 15 as num
 
 
 

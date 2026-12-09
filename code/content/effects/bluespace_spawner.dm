@@ -5,11 +5,11 @@
 	icon = 'icons/obj/stationobjs.dmi'
 	icon_state = "portalgateway"
 	var/spawn_type = /obj/item/stack/telecrystal
-	var/item_arg = 8
-	var/time_between_spawn = 1 MINUTE
-	var/time_to_end = 45 MINUTES
-	var/spawned_num = 0
-	var/init_time = 0
+	var/item_arg = 8 as num
+	var/time_between_spawn = 1 MINUTE as num
+	var/time_to_end = 45 MINUTES as num
+	var/spawned_num = 0 as num
+	var/init_time = 0 as num
 
 /obj/effect/bspawner/proc/stamp_creation_time()
 	STAMP(src, init_time, CLOCK_WORLD)

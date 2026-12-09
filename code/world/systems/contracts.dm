@@ -17,11 +17,11 @@ SYSTEM_DEF(contracts)
 	var/list/datum/contract_offer_candidate/offer_candidates
 	var/list/offer_cooldowns
 	var/list/datum/contract_lifecycle_entry/lifecycle_history
-	var/suppress_offer_reconcile = FALSE
-	var/offers_materialized = 0
-	var/offers_declined = 0
-	var/offers_expired = 0
-	var/offers_withdrawn = 0
+	var/suppress_offer_reconcile = FALSE as num
+	var/offers_materialized = 0 as num
+	var/offers_declined = 0 as num
+	var/offers_expired = 0 as num
+	var/offers_withdrawn = 0 as num
 	/// Event type -> the slots of the contracts subscribed to it (slot_datums() reads them back).
 	var/list/event_subscriptions
 	var/list/definitions
@@ -34,11 +34,11 @@ SYSTEM_DEF(contracts)
 	/// Round-local idempotency ledger, keyed by event type and producer occurrence ID.
 	var/list/seen_event_occurrences
 	var/list/event_occurrence_order
-	var/events_published = 0
-	var/events_dispatched = 0
-	var/events_matched = 0
-	var/events_rejected = 0
-	var/events_deduplicated = 0
+	var/events_published = 0 as num
+	var/events_dispatched = 0 as num
+	var/events_matched = 0 as num
+	var/events_rejected = 0 as num
+	var/events_deduplicated = 0 as num
 	var/list/completions_by_definition
 	var/list/payout_by_definition
 	var/list/custody_started_by_subject
@@ -46,7 +46,7 @@ SYSTEM_DEF(contracts)
 	/// Stable record-to-mob bindings established only from an unambiguous live identity.
 	var/list/security_record_subject_ids
 	var/alist/infrastructure_fact_revisions
-	var/next_custody_revision = 1
+	var/next_custody_revision = 1 as num
 	/// Event-indexed, rolling opportunity detector. Rules observe the same
 	/// validated immutable facts as contracts, but never count trigger facts as
 	/// completion evidence for the offers they create.
@@ -55,9 +55,9 @@ SYSTEM_DEF(contracts)
 	var/list/opportunity_windows
 	var/list/opportunity_cooldowns
 	var/list/datum/contract_opportunity_history_entry/opportunity_history
-	var/opportunity_events_observed = 0
-	var/opportunities_triggered = 0
-	var/opportunities_suppressed = 0
+	var/opportunity_events_observed = 0 as num
+	var/opportunities_triggered = 0 as num
+	var/opportunities_suppressed = 0 as num
 
 /datum/system/contracts/initialize()
 	contracts_by_id = list()

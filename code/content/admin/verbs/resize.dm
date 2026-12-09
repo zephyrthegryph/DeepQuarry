@@ -66,7 +66,7 @@ ADMIN_VERB(mob_resize, (R_ADMIN|R_FUN|R_VAREDIT), "Resize Mob", "Resizes any liv
 /datum/admin_resize_review
 	var/mob/actor
 	var/mob/target
-	var/target_expected = FALSE
+	var/target_expected = FALSE as num
 	var/client_ckey
 
 CAPABILITIES(/datum/admin_resize_review)

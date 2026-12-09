@@ -1,10 +1,10 @@
 /datum/trait_state/waddle_trait
 
-	var/waddling = 1
-	var/waddle_z = 4
-	var/waddle_min = -12
-	var/waddle_max = 12
-	var/waddle_time = 2
+	var/waddling = 1 as num
+	var/waddle_z = 4 as num
+	var/waddle_min = -12 as num
+	var/waddle_max = 12 as num
+	var/waddle_time = 2 as num
 
 /datum/trait_state/waddle_trait/setup()
 	if(!isliving(owner))
@@ -113,7 +113,7 @@
 	timeout = 0
 	var/list/waddle_answers
 	var/answer_key
-	var/fractional_window = FALSE
+	var/fractional_window = FALSE as num
 
 /datum/prompt/number/waddle_settings/present(mob/user)
 	var/datum/tgui_input_number/prompt/box = new(user, question, title || "Number Input", default, isnull(max_value) ? INFINITY : max_value, isnull(min_value) ? 0 : min_value, timeout, !fractional_window, GLOB.tgui_always_state)

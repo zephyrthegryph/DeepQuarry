@@ -601,24 +601,24 @@ GLOBAL_TABLE(global_hud_overlays, GLOBAL_PROC_REF(build_global_hud_overlays))
 // the generated set_<name>() setters, and the stages that read them wake on them.
 
 /// Technomancer instability.
-/mob/living/var/instability = 0
+/mob/living/var/instability = 0 as num
 /// Gross boolean for keeping VR mobs in VR.
-/mob/living/var/virtual_reality_mob = FALSE
+/mob/living/var/virtual_reality_mob = FALSE as num
 /// If they're glowing!
-/mob/living/var/glow_toggle = FALSE
+/mob/living/var/glow_toggle = FALSE as num
 /// Ignore the manual toggle.
-/mob/living/var/glow_override = FALSE
-/mob/living/var/glow_range = 2
+/mob/living/var/glow_override = FALSE as num
+/mob/living/var/glow_range = 2 as num
 /mob/living/var/glow_intensity = null
 /// The color they're glowing!
-/mob/living/var/glow_color = "#FFFFFF"
+/mob/living/var/glow_color = "#FFFFFF" as text
 /// The mob this one was transformed from (vore/mob_tf.dm).
 /mob/living/var/mob/living/tf_mob_holder = null
 /// sdisabilities and ear_damage are /mob vars (every mob type writes them); Life reads them.
-/mob/var/sdisabilities = 0
-/mob/var/ear_damage = 0
+/mob/var/sdisabilities = 0 as num
+/mob/var/ear_damage = 0 as num
 /// Cult stuff.
-/mob/living/simple_mob/var/purge = 0
+/mob/living/simple_mob/var/purge = 0 as num
 
 // ---------------------------------------------------------------- identity
 

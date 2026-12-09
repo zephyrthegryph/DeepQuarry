@@ -56,51 +56,51 @@
 	abstract_type = /datum/affliction/contagion
 
 	//Flags
-	var/visibility_flags = 0
-	var/disease_flags = CURABLE|CAN_CARRY|CAN_RESIST
+	var/visibility_flags = 0 as num
+	var/disease_flags = CURABLE|CAN_CARRY|CAN_RESIST as num
 
 	//Fluff
 	/// Used for identification of viruses in the Medical Records Virus Database
 	var/medical_name
-	var/form = "Virus"
-	var/desc = ""
-	var/agent = "some microbes"
-	var/spread_text = ""
-	var/cure_text = ""
+	var/form = "Virus" as text
+	var/desc = "" as text
+	var/agent = "some microbes" as text
+	var/spread_text = "" as text
+	var/cure_text = "" as text
 
 	//Stages. `stage` (inherited) is the numeric stage 1..max_stages.
-	var/max_stages = 0
-	var/stage_prob = 4
+	var/max_stages = 0 as num
+	var/stage_prob = 4 as num
 
 	/// The fraction of stages the virus must at least be at to show up on medical HUDs. Rounded up.
-	var/discovery_threshold = 0.5
+	var/discovery_threshold = 0.5 as num
 
 	// Other
 	/// Reagent ids that cure this disease (all of them with NEEDS_ALL_CURES).
 	var/list/cures
-	var/cure_chance = 8
-	var/permeability_mod = 1
-	var/danger = DISEASE_MINOR
+	var/cure_chance = 8 as num
+	var/permeability_mod = 1 as num
+	var/danger = DISEASE_MINOR as text
 	/// Organ typepaths the host must have; losing one ends the disease.
 	var/list/required_organs
 	var/list/strain_data
-	var/initial = TRUE
+	var/initial = TRUE as num
 
 	/// The host immune response, 0..CONTAGION_IMMUNITY_CLEAR.
-	var/immunity = 0
+	var/immunity = 0 as num
 	/// Multiplier on the immune response this pathogen provokes. 0 = the
 	/// host never fights it off on its own.
-	var/immunogenicity = 1
+	var/immunogenicity = 1 as num
 	/// Immunity accrued from this tick's continuous treatment.
-	var/tmp/pending_immunity = 0
+	var/tmp/pending_immunity = 0 as num
 
 /// Typed view of the owner while attached (contagions are humanoid-only).
 /datum/affliction/contagion/var/tmp/mob/living/carbon/human/host
 /// DISEASE_SPREAD_* routes.
-/datum/affliction/contagion/var/spread_flags = DISEASE_SPREAD_AIRBORNE
+/datum/affliction/contagion/var/spread_flags = DISEASE_SPREAD_AIRBORNE as num
 /// Strain modifier bits (NEEDS_ALL_CURES, DORMANT, SPREAD_DEAD, PROCESSING, ...).
-/datum/affliction/contagion/var/virus_modifiers = NEEDS_ALL_CURES
-/datum/affliction/contagion/var/infectivity = 10
+/datum/affliction/contagion/var/virus_modifiers = NEEDS_ALL_CURES as num
+/datum/affliction/contagion/var/infectivity = 10 as num
 
 /datum/affliction/contagion
 	stage = 1

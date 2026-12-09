@@ -6,12 +6,12 @@
 	amount_per_transfer_from_this = 10
 	volume = 100
 	item_state = "broken_beer" //Generic held-item sprite until unique ones are made.
-	var/smash_duration = 5 //Directly relates to the 'weaken' duration. Lowered by armor (i.e. helmets)
-	var/isGlass = 1 //Whether the 'bottle' is made of glass or not so that milk cartons dont shatter when someone gets hit by it
+	var/smash_duration = 5 as num //Directly relates to the 'weaken' duration. Lowered by armor (i.e. helmets)
+	var/isGlass = 1 as num //Whether the 'bottle' is made of glass or not so that milk cartons dont shatter when someone gets hit by it
 
 	var/obj/item/reagent_containers/glass/rag/rag = null
-	var/rag_underlay = "rag"
-	var/violent_throw = FALSE
+	var/rag_underlay = "rag" as text
+	var/violent_throw = FALSE as num
 	special_handling = TRUE
 
 /obj/item/reagent_containers/food/drinks/bottle/on_reagent_change() return // To suppress price updating. Bottles have their own price tags.

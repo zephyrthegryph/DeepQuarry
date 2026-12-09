@@ -75,7 +75,7 @@
 	anchored = TRUE
 	movement_type = UNSTOPPABLE
 	var/turf/despawn_loc
-	var/has_hunted_unlucky = FALSE
+	var/has_hunted_unlucky = FALSE as num
 
 /obj/effect/immovablerod/proc/TakeFlight(turf/end)
 	rel_set(src, nameof(despawn_loc), end)

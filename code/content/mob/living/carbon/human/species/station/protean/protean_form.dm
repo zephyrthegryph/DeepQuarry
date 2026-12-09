@@ -7,7 +7,7 @@
 	/// There is only ever the one: if it is destroyed, it is gone.
 	var/obj/item/rig/protean/rig
 	/// world.time of the last form change (form strain).
-	var/last_switch_time = 0
+	var/last_switch_time = 0 as num
 
 CAPABILITIES(/datum/forms/protean)
 	ref_one(nameof(rig), /obj/item/rig/protean)
@@ -145,15 +145,15 @@ TYPE_TABLE(/datum/forms/protean, get_form_types, list(/datum/form/human, /datum/
 	holder_type = /obj/item/holder/protoblob
 	enter_message = "collapses into a gooey blob!"
 	/// Id of the /datum/protean_blob_style being worn.
-	var/style_id = "puddle1"
-	var/color_primary = "#363636"
-	var/color_highlight = "#ba3636"
+	var/style_id = "puddle1" as text
+	var/color_primary = "#363636" as text
+	var/color_highlight = "#ba3636" as text
 	/// style id -> list of layer states, for layered styles. Lazy.
 	var/list/layer_states
 	/// style id -> list of layer colours, for layered styles. Lazy.
 	var/list/layer_colors
 	/// Dispersed into a thin veil (the Hide Self power).
-	var/hiding = FALSE
+	var/hiding = FALSE as num
 
 /datum/form/protean_blob/proc/get_style()
 	RETURN_TYPE(/datum/protean_blob_style)
@@ -241,8 +241,8 @@ GLOBAL_TABLE(protean_blob_styles, GLOBAL_PROC_REF(build_protean_blob_styles))
 	var/name
 	var/icon = 'icons/mob/species/protean/protean.dmi'
 	/// Horizontal offset of wide sprites.
-	var/pixel_x = 0
-	var/vore_capacity = 1
+	var/pixel_x = 0 as num
+	var/vore_capacity = 1 as num
 	/// Radial preview.
 	var/preview_icon
 	var/preview_state
@@ -420,17 +420,17 @@ TYPE_TABLE_DECLARE(/datum/protean_blob_style/layered, layer_specs, list())
 	var/list/options
 	var/default_state
 	/// The colour can be picked; otherwise it stays white.
-	var/colorable = TRUE
+	var/colorable = TRUE as num
 	/// Players choose this layer; FALSE for layers derived from others.
-	var/editable = TRUE
+	var/editable = TRUE as num
 	/// Draw the belly-fullness variant.
-	var/shows_fullness = TRUE
+	var/shows_fullness = TRUE as num
 	/// Draw above lighting (eyes).
-	var/glows = FALSE
+	var/glows = FALSE as num
 	/// Radial preview placement.
 	var/preview_dir = SOUTH
-	var/preview_pixel_x = 0
-	var/preview_pixel_y = 0
+	var/preview_pixel_x = 0 as num
+	var/preview_pixel_y = 0 as num
 
 /datum/protean_blob_layer/New(label, list/options, default_state, colorable = TRUE, editable = TRUE, shows_fullness = TRUE, glows = FALSE, preview_dir = SOUTH, preview_pixel_x = 0, preview_pixel_y = 0)
 	src.label = label

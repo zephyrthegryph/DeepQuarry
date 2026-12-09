@@ -105,17 +105,17 @@ CAPABILITIES(/obj/item/clothing/gloves/stamina)
 	desc = "A really strange armor made of a similar substance as the creatures near it."
 	icon_state = "armor"
 	blood_overlay_type = "armor"
-	var/tension_threshold = 125
+	var/tension_threshold = 125 as num
 	var/cooldown = null // world.time of when this was last triggered.
-	var/cooldown_duration = 3 MINUTES // How long the cooldown should be.
+	var/cooldown_duration = 3 MINUTES as num // How long the cooldown should be.
 	var/flavor_equip = null // Message displayed to someone who puts this on their head. Drones don't get a message.
 	var/flavor_unequip = null // Ditto, but for taking it off.
 	var/flavor_drop = null // Ditto, but for dropping it.
 	var/flavor_activate = null // Ditto, for but activating.
-	var/brainloss_cost = 0
+	var/brainloss_cost = 0 as num
 
 /// TRUE while worn in the suit slot by a sentient mob.
-/obj/item/clothing/suit/armor/buffvest/var/worn_by_sentient = FALSE
+/obj/item/clothing/suit/armor/buffvest/var/worn_by_sentient = FALSE as num
 CAPABILITIES(/obj/item/clothing/suit/armor/buffvest)
 	configure(atom_rules(armor_spec = "melee=70;bullet=60;laser=50;energy=50"))
 	every(2 SECONDS, then(PROC_REF(buffvest_step)), when = nameof(worn_by_sentient))

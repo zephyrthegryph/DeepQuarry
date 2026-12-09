@@ -39,18 +39,18 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/human_baker)
 	var/list/waiters = list()
 	/// Facing sets -> the facing mask's disk path (human_dirs_mask()).
 	var/list/masks = list()
-	var/inflight = 0
-	var/asked = 0
-	var/started = 0
-	var/landed = 0
-	var/failed = 0
-	var/mask_builds = 0
+	var/inflight = 0 as num
+	var/asked = 0 as num
+	var/started = 0 as num
+	var/landed = 0 as num
+	var/failed = 0 as num
+	var/mask_builds = 0 as num
 	/// TRUE while the pump job runs (it starts the queued bakes a step at a time).
-	var/pumping = FALSE
+	var/pumping = FALSE as num
 
 /// Bakes that landed for this human's looks: the draw reads it, so a landing draws the human again (human_look.dm).
 /mob/living/carbon/human
-	var/bake_landed = 0
+	var/bake_landed = 0 as num
 
 /// The picture baked for `key`: its icon resource, HUMAN_BAKE_FAILED, or null (not baked yet). A read only: asking is human_bake_ask().
 /proc/human_bake_get(key)

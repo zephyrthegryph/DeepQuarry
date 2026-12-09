@@ -66,18 +66,18 @@ GLOBAL_LIST_INIT(recharger_battery_exempt, list(
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 	/// The charge given per machine frame, in watts; the capacitors set it (RefreshParts()).
-	var/efficiency = 40000
-	var/icon_state_charged = "recharger2"
-	var/icon_state_charging = "recharger1"
-	var/icon_state_idle = "recharger0" //also when unpowered
+	var/efficiency = 40000 as num
+	var/icon_state_charged = "recharger2" as text
+	var/icon_state_charging = "recharger1" as text
+	var/icon_state_idle = "recharger0" as text //also when unpowered
 	///If we can be wrenched and moved around or not.
-	var/portable = TRUE
+	var/portable = TRUE as num
 	///If we can charge everything or use a smaller list.
-	var/small = FALSE
+	var/small = FALSE as num
 	/// The item being recharged.
 	var/obj/item/charging
 	/// RECHARGER_*: what the look shows.
-	var/charge_phase = RECHARGER_IDLE
+	var/charge_phase = RECHARGER_IDLE as num
 	circuit = /obj/item/circuitboard/recharger
 
 

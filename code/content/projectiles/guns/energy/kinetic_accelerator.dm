@@ -55,14 +55,14 @@
 	charge_cost = 1200
 	battery_lock = TRUE
 	fire_sound = SFX_WEAPONS_KENETIC_ACCEL
-	var/overheat_time = 16
-	var/holds_charge = FALSE
-	var/unique_frequency = FALSE // modified by KA modkits
-	var/overheat = FALSE
-	var/emptystate = "kineticgun_empty"
+	var/overheat_time = 16 as num
+	var/holds_charge = FALSE as num
+	var/unique_frequency = FALSE as num // modified by KA modkits
+	var/overheat = FALSE as num
+	var/emptystate = "kineticgun_empty" as text
 	shot_counter = FALSE
 
-	var/max_mod_capacity = 100
+	var/max_mod_capacity = 100 as num
 	var/list/modkits
 
 
@@ -230,9 +230,9 @@ CAPABILITIES(/obj/item/gun/energy/kinetic_accelerator)
 	damage = 30
 	range = 4
 
-	var/pressure_decrease_active = FALSE
-	var/pressure_decrease = 1/3
-	var/environment = KA_ENVIRO_TYPE_COLD
+	var/pressure_decrease_active = FALSE as num
+	var/pressure_decrease = 1/3 as num
+	var/environment = KA_ENVIRO_TYPE_COLD as num
 	var/tmp/obj/item/gun/energy/kinetic_accelerator/kinetic_gun
 
 /obj/item/projectile/kinetic/premium
@@ -337,11 +337,11 @@ CAPABILITIES(/obj/item/gun/energy/kinetic_accelerator)
 	w_class = ITEMSIZE_SMALL
 	require_module = 1
 	var/denied_type = null
-	var/maximum_of_type = 1
-	var/cost = 30
-	var/modifier = 1 //For use in any mod kit that has numerical modifiers
-	var/minebot_upgrade = TRUE
-	var/minebot_exclusive = FALSE
+	var/maximum_of_type = 1 as num
+	var/cost = 30 as num
+	var/modifier = 1 as num //For use in any mod kit that has numerical modifiers
+	var/minebot_upgrade = TRUE as num
+	var/minebot_exclusive = FALSE as num
 
 /obj/item/borg/upgrade/modkit/examine(mob/user)
 	. = ..()
@@ -456,8 +456,8 @@ CAPABILITIES(/obj/item/borg/upgrade/modkit)
 //AoE blasts
 /obj/item/borg/upgrade/modkit/aoe
 	modifier = 0
-	var/turf_aoe = FALSE
-	var/stats_stolen = FALSE
+	var/turf_aoe = FALSE as num
+	var/stats_stolen = FALSE as num
 
 /obj/item/borg/upgrade/modkit/aoe/install(obj/item/gun/energy/kinetic_accelerator/KA, mob/user)
 	. = ..()
@@ -667,8 +667,8 @@ CAPABILITIES(/obj/item/borg/upgrade/modkit)
 	desc = "Makes your KA yellow. All the fun of having a more powerful KA without actually having a more powerful KA."
 	cost = 0
 	denied_type = /obj/item/borg/upgrade/modkit/chassis_mod
-	var/chassis_icon = "kineticgun_u"
-	var/chassis_name = "super-kinetic accelerator"
+	var/chassis_icon = "kineticgun_u" as text
+	var/chassis_name = "super-kinetic accelerator" as text
 
 /obj/item/borg/upgrade/modkit/chassis_mod/install(obj/item/gun/energy/kinetic_accelerator/KA, mob/user)
 	. = ..()
@@ -692,7 +692,7 @@ CAPABILITIES(/obj/item/borg/upgrade/modkit)
 	desc = "Causes kinetic accelerator bolts to have a white tracer trail and explosion."
 	cost = 0
 	denied_type = /obj/item/borg/upgrade/modkit/tracer
-	var/bolt_color = "#FFFFFF"
+	var/bolt_color = "#FFFFFF" as text
 
 /obj/item/borg/upgrade/modkit/tracer/modify_projectile(obj/item/projectile/kinetic/K)
 	K.set_icon_state("ka_tracer")

@@ -5,7 +5,7 @@
 	plane = DIRTY_PLANE
 	layer = DIRTY_LAYER
 	anchored = TRUE
-	var/amount = 1
+	var/amount = 1 as num
 	generic_filth = TRUE
 	persistent = FALSE
 
@@ -16,7 +16,7 @@ CAPABILITIES(/obj/effect/decal/cleanable/liquid_fuel)
 	param(nameof(quiet_spill), pos = 2)
 
 /// A spill that tells no admins (its constructor param).
-/obj/effect/decal/cleanable/liquid_fuel/var/quiet_spill = TRUE
+/obj/effect/decal/cleanable/liquid_fuel/var/quiet_spill = TRUE as num
 
 /// Spilled fuel lies on a turf.
 /obj/effect/decal/cleanable/liquid_fuel/proc/lies_on_a_turf()

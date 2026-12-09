@@ -103,14 +103,14 @@
 	/obj/item/reagent_containers/food/snacks/meat = 20
 	)
 
-	var/poison_type = REAGENT_ID_SPIDERTOXIN	// The reagent that gets injected when it attacks.
-	var/poison_chance = 10			// Chance for injection to occur.
-	var/poison_per_bite = 5			// Amount added per injection.
+	var/poison_type = REAGENT_ID_SPIDERTOXIN as text	// The reagent that gets injected when it attacks.
+	var/poison_chance = 10 as num			// Chance for injection to occur.
+	var/poison_per_bite = 5 as num			// Amount added per injection.
 
 
 
-	var/warning_warmup = 2 SECONDS // How long the leap telegraphing is.
-	var/warning_sound = SFX_WEAPONS_SPIDERLUNGE
+	var/warning_warmup = 2 SECONDS as num // How long the leap telegraphing is.
+	var/warning_sound = SFX_WEAPONS_SPIDERLUNGE as text
 
 
 

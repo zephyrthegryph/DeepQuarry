@@ -8,9 +8,9 @@
 	anchored = TRUE
 	req_access = list(ACCESS_KITCHEN,ACCESS_MORGUE)
 
-	var/operating = 0 //Is it on?
-	var/dirty = 0 // Does it need cleaning?
-	var/gib_time = 40        // Time from starting until meat appears
+	var/operating = 0 as num //Is it on?
+	var/dirty = 0 as num // Does it need cleaning?
+	var/gib_time = 40 as num        // Time from starting until meat appears
 	var/gib_throw_dir = WEST // Direction to spit meat and gibs in.
 
 	use_power = USE_POWER_IDLE

@@ -1,16 +1,16 @@
 /// A reagent hose socket on an atom. Plain datum owned by its carrier's `hose_connectors` list
 /// (several per carrier). Create with carrier.add_hose_connector(type, name).
 /datum/hose_connector
-	var/name = ""
-	VAR_PROTECTED/force_name = FALSE // If it gets doesn't do automatic naming
+	var/name = "" as text
+	VAR_PROTECTED/force_name = FALSE as num // If it gets doesn't do automatic naming
 	VAR_PROTECTED/atom/movable/carrier = null
-	VAR_PROTECTED/flow_direction = HOSE_NEUTRAL
+	VAR_PROTECTED/flow_direction = HOSE_NEUTRAL as text
 	VAR_PROTECTED/datum/hose/my_hose = null
-	VAR_PROTECTED/connector_number = 0
+	VAR_PROTECTED/connector_number = 0 as num
 	// Atom reagent code piggyback
-	var/flags = NOREACT // Prevent reagent explosions runtiming because no turf or by deleting the hose datum
+	var/flags = NOREACT as num // Prevent reagent explosions runtiming because no turf or by deleting the hose datum
 	var/datum/reagents/reagents = null
-	var/makes_gurgles = TRUE
+	var/makes_gurgles = TRUE as num
 
 /// The hose plugged into this socket (a relation view). It pumps every 2 s while one is: the gate is the relation var, so the every() polls.
 CAPABILITIES(/datum/hose_connector)

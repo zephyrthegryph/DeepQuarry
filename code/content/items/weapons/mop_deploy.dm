@@ -6,7 +6,7 @@
 	anchored = TRUE    // Never spawned outside of inventory, should be fine.
 	w_class = ITEMSIZE_LARGE//So you can't hide it in your pocket or some such.
 	var/mob/living/creator
-	var/mopping = 0
+	var/mopping = 0 as num
 
 
 /turf/proc/clean_deploy(atom/source)

@@ -27,7 +27,7 @@ BONUS
 	symptom_delay_min = 15 SECONDS
 	symptom_delay_max = 35 SECONDS
 
-	var/scratch = FALSE
+	var/scratch = FALSE as num
 
 	threshold_descs = list(
 		"Transmission 6" = "Increases frequency of itching.",

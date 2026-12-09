@@ -11,7 +11,7 @@
 /mob/living/simple_mob/slime
 
 /mob/living/simple_mob
-	var/kitchen_tag = "animal" //Used for cooking with animals
+	var/kitchen_tag = "animal" as text //Used for cooking with animals
 
 /// A mindless eater who finished the food asks for more.
 /proc/food_finished_emote(mob/user, finished)

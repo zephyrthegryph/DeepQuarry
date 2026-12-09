@@ -20,13 +20,13 @@ CAPABILITIES(/obj/item/rocksliver)
 	return "sliver[R.number(1, 3)]"
 
 /datum/geosample
-	var/age = 0
-	var/age_thousand = 0
-	var/age_million = 0
-	var/age_billion = 0
-	var/artifact_id = ""
-	var/artifact_distance = -1
-	var/source_mineral = REAGENT_ID_CHLORINE
+	var/age = 0 as num
+	var/age_thousand = 0 as num
+	var/age_million = 0 as num
+	var/age_billion = 0 as num
+	var/artifact_id = "" as text
+	var/artifact_distance = -1 as num
+	var/source_mineral = REAGENT_ID_CHLORINE as text
 	var/list/find_presence
 
 /// A geosample of `container` (a mine turf): its ages, mineral and nearby finds.
@@ -112,8 +112,8 @@ CAPABILITIES(/obj/item/rocksliver)
 	item_state = "screwdriver_brown"
 	w_class = ITEMSIZE_TINY
 
-	var/sampled_turf = ""
-	var/num_stored_bags = 10
+	var/sampled_turf = "" as text
+	var/num_stored_bags = 10 as num
 	var/obj/item/evidencebag/filled_bag
 
 CAPABILITIES(/obj/item/core_sampler)

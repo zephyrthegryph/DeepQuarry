@@ -11,7 +11,7 @@
 	icon = 'icons/obj/props/decor.dmi'
 	icon_state = "dominator"
 	/// The damage overlay is shown.
-	var/dominator_damaged = FALSE
+	var/dominator_damaged = FALSE as num
 
 /// The look: the damage overlay.
 /obj/structure/prop/dominator/draw(datum/look/look)

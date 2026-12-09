@@ -17,11 +17,11 @@ CAPABILITIES(/obj/effect/effect)
 	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_GENERIC, unacidable = TRUE))
 
 /datum/effect/effect/system
-	var/number = 3
-	var/cardinals = 0
+	var/number = 3 as num
+	var/cardinals = 0 as num
 	var/turf/location
 	var/atom/holder
-	var/setup = 0
+	var/setup = 0 as num
 
 CAPABILITIES(/datum/effect/effect/system)
 	ref_one(nameof(holder))
@@ -113,7 +113,7 @@ GLOBAL_VAR_INIT(fx_live_sparks, 0)
 /obj/effect/effect/sparks
 	name = "sparks"
 	icon_state = "sparks"
-	var/amount = 6.0
+	var/amount = 6.0 as num
 	anchored = TRUE
 	mouse_opacity = 0
 
@@ -161,8 +161,8 @@ CAPABILITIES(/obj/effect/effect/sparks)
 	opacity = 1
 	anchored = FALSE
 	mouse_opacity = 0
-	var/amount = 6.0
-	var/time_to_live = 100
+	var/amount = 6.0 as num
+	var/time_to_live = 100 as num
 
 	//Remove this bit to use the old smoke
 	icon = 'icons/effects/96x96.dmi'
@@ -290,7 +290,7 @@ CAPABILITIES(/obj/effect/effect/smoke/bad/burntfood)
 	name = "cloud"
 	desc = "A cloud of some kind that seems really generic and boring."
 	opacity = FALSE
-	var/strength = 5 // How much damage to do inside each affect()
+	var/strength = 5 as num // How much damage to do inside each affect()
 
 CAPABILITIES(/obj/effect/effect/smoke/elemental)
 	every(2 SECONDS, then(PROC_REF(elemental_step)))
@@ -350,7 +350,7 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 /////////////////////////////////////////////
 
 /datum/effect/effect/system/smoke_spread
-	var/total_smoke = 0 // To stop it being spammed and lagging!
+	var/total_smoke = 0 as num // To stop it being spammed and lagging!
 	var/direction
 	var/smoke_type = /obj/effect/effect/smoke
 
@@ -436,8 +436,8 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 
 /datum/effect/effect/system/ion_trail_follow
 	var/turf/oldposition
-	var/processing = 1
-	var/on = 1
+	var/processing = 1 as num
+	var/on = 1 as num
 
 /// A starting occupant (owns_one(nameof(ion_trail), ..., starts = /datum/effect/effect/system/ion_trail_follow)) is made as new type(holder): it
 /// follows its holder from the start, and `start_now` (starts_args = list(TRUE)) lights it at once.
@@ -496,8 +496,8 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 
 /datum/effect/effect/system/steam_trail_follow
 	var/turf/oldposition
-	var/processing = 1
-	var/on = 1
+	var/processing = 1 as num
+	var/on = 1 as num
 
 /datum/effect/effect/system/steam_trail_follow/set_up(atom/atom)
 	attach(atom)
@@ -535,8 +535,8 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 
 /datum/effect/effect/system/reagents_explosion
 	var/amount 						// TNT equivalent
-	var/flashing = 0			// does explosion creates flash effect?
-	var/flashing_factor = 0		// factor of how powerful the flash effect relatively to the explosion
+	var/flashing = 0 as num			// does explosion creates flash effect?
+	var/flashing_factor = 0 as num		// factor of how powerful the flash effect relatively to the explosion
 
 /datum/effect/effect/system/reagents_explosion/set_up(amt, loc, flash = 0, flash_fact = 0)
 	amount = amt
@@ -604,7 +604,7 @@ CAPABILITIES(/obj/effect/effect/teleport_greyscale)
 	configure(movable_motion(lifecycle_lifetime = 2 SECONDS))
 
 /datum/effect/effect/system/teleport_greyscale
-	var/color = "#FFFFFF"
+	var/color = "#FFFFFF" as text
 
 /datum/effect/effect/system/teleport_greyscale/set_up(cl, loca)
 	if(istype(loca, /turf/))
@@ -630,14 +630,14 @@ CAPABILITIES(/obj/effect/effect/teleport_greyscale)
 	opacity = 0
 	anchored = 0.0
 	mouse_opacity = 0
-	var/amount = 6.0
-	var/time_to_live = 500
+	var/amount = 6.0 as num
+	var/time_to_live = 500 as num
 
 CAPABILITIES(/obj/effect/effect/confetti)
 	lives_for(nameof(time_to_live))
 
 /datum/effect/effect/system/confetti_spread
-	var/total_confetti = 0 // To stop it being spammed and lagging!
+	var/total_confetti = 0 as num // To stop it being spammed and lagging!
 	var/direction
 	var/confetti_type = /obj/effect/effect/confetti
 

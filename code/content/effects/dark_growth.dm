@@ -4,11 +4,11 @@
 	icon = 'icons/turf/flooring/weird_vr.dmi'
 	icon_state = "dark"
 
-	var/health = 10
+	var/health = 10 as num
 	var/obj/structure/prop/dark_node/linked_node = null
 
 /// Whether this growth may glow (its constructor param).
-/obj/effect/dark/var/check_glow = FALSE
+/obj/effect/dark/var/check_glow = FALSE as num
 
 /// Dark growth that may glow does so one time in twenty (setup hook).
 /obj/effect/dark/proc/maybe_glow()
@@ -112,9 +112,9 @@ CAPABILITIES(/obj/effect/dark/floor)
 	icon_state = "bsc"
 
 	var/list/children_effects
-	var/until_full_process = 0
+	var/until_full_process = 0 as num
 
-	var/node_range = 9
+	var/node_range = 9 as num
 
 CAPABILITIES(/obj/structure/prop/dark_node)
 	configure(light_glow(range = 3, power = -20, color = "#FFFFFF")) // a dark light: it casts shadow, declared so it needs no write at init

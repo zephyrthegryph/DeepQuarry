@@ -12,9 +12,9 @@ GLOBAL_REAL(Kernel, /datum/controller/kernel)
 	name = "Kernel"
 
 	/// Are we processing (higher values increase the processing delay by n ticks)
-	var/processing = TRUE
+	var/processing = TRUE as num
 	/// How many times have we ran
-	var/iteration = 0
+	var/iteration = 0 as num
 	/// world.time of last fire, for tracking lag outside of the mc
 	var/last_run
 
@@ -25,49 +25,49 @@ GLOBAL_REAL(Kernel, /datum/controller/kernel)
 	var/init_timeofday
 	var/init_time
 	/// Wall-clock seconds the last full system initialization took.
-	var/initializations_seconds = 0
+	var/initializations_seconds = 0 as num
 	/// Deciseconds each step after the last system took at boot (members ready, settle, boot drain, ambient), for the bench.
 	var/list/boot_tail_ds
-	var/tickdrift = 0
+	var/tickdrift = 0 as num
 	/// Tickdrift as of last tick, w no averaging going on
-	var/olddrift = 0
+	var/olddrift = 0 as num
 
 	/// How long is the loop sleeping between runs, read only (set by the kernel loop off of anti-tick-contention heuristics)
-	var/sleep_delta = 1
+	var/sleep_delta = 1 as num
 	/// Run only the phase K work for the next n ticks (a laggy map update is coming).
-	var/skip_ticks = 0
+	var/skip_ticks = 0 as num
 
 	/// makes the mc main loop runtime
-	var/make_runtime = FALSE
+	var/make_runtime = FALSE as num
 
 	var/initializations_finished_with_no_players_logged_in //I wonder what this could be?
 
-	var/map_loading = FALSE //!Are we loading in a new map?
+	var/map_loading = FALSE as num //!Are we loading in a new map?
 	/// Map loads placing right now (a sync load can run while a job load is between chunks).
-	var/map_loading_depth = 0
+	var/map_loading_depth = 0 as num
 
 	var/current_runlevel //!for scheduling different systems for different stages of the round
-	var/sleep_offline_after_initializations = TRUE
+	var/sleep_offline_after_initializations = TRUE as num
 
 	/// During initialization, the system that is currently initializing. Outside of initialization, null.
 	var/datum/system/current_initializing = null
 
 	/// The last decisecond we force dumped profiling information
 	/// Used to avoid spamming profile reads since they can be expensive (string memes)
-	var/last_profiled = 0
+	var/last_profiled = 0 as num
 
 	var/static/random_seed
 
 	///current tick limit, assigned before running a subsystem.
 	///used by CHECK_TICK as well so that the procs subsystems call can obey that SS's tick limits
-	var/static/current_ticklimit = TICK_LIMIT_RUNNING
+	var/static/current_ticklimit = TICK_LIMIT_RUNNING as num
 
 	/// Whether the Overview UI will update as fast as possible for viewers.
-	var/overview_fast_update = FALSE
+	var/overview_fast_update = FALSE as num
 	/// Enables rolling usage averaging
-	var/use_rolling_usage = FALSE
+	var/use_rolling_usage = FALSE as num
 	/// How long to run our rolling usage averaging
-	var/rolling_usage_length = 5 SECONDS
+	var/rolling_usage_length = 5 SECONDS as num
 
 	/// Bounded per-MC-tick history used by the admin performance dashboard.
 	var/list/perf_tick_usage = list() // MC singleton, filled every tick
@@ -75,24 +75,24 @@ GLOBAL_REAL(Kernel, /datum/controller/kernel)
 	var/list/perf_outliers = list() // MC singleton, filled every tick
 	/// Breakdown for the highest-usage tick since the last explicit reset.
 	var/list/perf_worst_tick
-	var/perf_history_limit = 12000
+	var/perf_history_limit = 12000 as num
 	/// Names of one system dependency cycle found at boot, or null (boot_dependencies.dm).
 	var/boot_dependency_cycle
 	/// Boot DAG errors (a system's need that names no node), or null before boot (kernel/boot.dm).
 	var/list/boot_errors
 	/// Every sample ever recorded, so callers can hold a position that survives trimming.
-	var/perf_samples_total = 0
-	var/perf_tick_top_name = "None"
-	var/perf_tick_top_usage = 0
-	var/perf_tick_peak_usage = 0
+	var/perf_samples_total = 0 as num
+	var/perf_tick_top_name = "None" as text
+	var/perf_tick_top_usage = 0 as num|null
+	var/perf_tick_peak_usage = 0 as num
 	var/list/perf_tick_breakdown
 	/// TICK_USAGE when this tick's MC iteration began: everything before it this tick ran outside the MC
 	/// (resumed sleeping procs, verbs run on the spot, Topic, clicks).
-	var/perf_tick_start_usage = 0
+	var/perf_tick_start_usage = 0 as num
 	/// TICK_USAGE when the MC iteration recorded the tick, and the world.time it did: /world/Tick reads them
 	/// to tell what ran after the MC (tick_frame_end()).
-	var/perf_tick_end_usage = 0
-	var/perf_tick_end_time = -1
+	var/perf_tick_end_usage = 0 as num
+	var/perf_tick_end_time = -1 as num
 
 /// The boot step before the globals exist (world/New): the config, the random seed, every system created (so the SS<X>
 /// globals exist before anything reads them: some globals read SSmapping and friends), and the globals themselves.
@@ -495,14 +495,14 @@ GLOBAL_LIST_INIT(empty_performance_window, list("samples" = 0, "avg" = 0, "p50" 
 /// window is never copied or sorted (Q7). Usage above PERF_HISTOGRAM_BINS% lands in the top bin; "max" stays exact.
 /datum/perf_window_walk
 	/// The absolute positions of the first and last sample of the window, and the next one to read.
-	var/first_pos = 0
-	var/last_pos = 0
-	var/next_pos = 0
-	var/samples = 0
+	var/first_pos = 0 as num
+	var/last_pos = 0 as num
+	var/next_pos = 0 as num
+	var/samples = 0 as num
 	var/list/histogram
-	var/sum = 0
-	var/overruns = 0
-	var/window_max = 0
+	var/sum = 0 as num
+	var/overruns = 0 as num
+	var/window_max = 0 as num
 	/// REALTIMEOFDAY of the first and last sample read.
 	var/real_first
 	var/real_last

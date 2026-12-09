@@ -16,14 +16,14 @@ BLIND     // can't see anything
 	icon = 'icons/inventory/eyes/item.dmi'
 	w_class = ITEMSIZE_SMALL
 	plane_slots = list(SLOT_ID_EYES)
-	var/vision_flags = 0
-	var/darkness_view = 0//Base human is 2
-	var/see_invisible = -1
-	var/prescription = FALSE
-	var/toggleable = 0
-	var/off_state = "degoggles"
-	var/active = 1
-	var/activation_sound = SFX_ITEMS_GOGGLES_CHARGE
+	var/vision_flags = 0 as num
+	var/darkness_view = 0 as num//Base human is 2
+	var/see_invisible = -1 as num
+	var/prescription = FALSE as num
+	var/toggleable = 0 as num
+	var/off_state = "degoggles" as text
+	var/active = 1 as num
+	var/activation_sound = SFX_ITEMS_GOGGLES_CHARGE as text|null
 	var/tmp/atom/movable/screen/overlay
 	/// The shared global HUD screen these glasses lay over the view (a /datum/global_hud var name), when overlay holds none of its own.
 	var/hud_overlay
@@ -44,9 +44,9 @@ BLIND     // can't see anything
 		SPECIES_VULPKANIN 	= 'icons/inventory/eyes/mob_vulpkanin.dmi',
 		SPECIES_XENOCHIMERA	= 'icons/inventory/eyes/mob_tajaran.dmi'
 		)
-	var/glasses_layer_above = FALSE
+	var/glasses_layer_above = FALSE as num
 	///Var for attack_self chain
-	var/specialty_goggles = FALSE
+	var/specialty_goggles = FALSE as num
 
 /obj/item/clothing/glasses/proc/can_toggle(mob/living/user)
 	if(!toggleable)
@@ -366,7 +366,7 @@ CAPABILITIES(/obj/item/clothing/glasses/gglasses)
 	name = "colored glasses"
 	desc = "A pair of glasses with uniquely colored lenses to make you feel like a \[BIG SHOT]."
 	icon_state = "salesman"
-	var/ar = 0
+	var/ar = 0 as num
 
 /obj/item/clothing/glasses/sunglasses/bigshot/examine(mob/user)
 	. = ..()
@@ -399,7 +399,7 @@ MATERIAL_MIX(/obj/item/clothing/glasses/welding, list(MAT_STEEL = 1500, MAT_GLAS
 	desc = "Protects the eyes from welders, approved by the mad scientist association."
 	icon_state = "welding-g"
 	item_state_slots = list(slot_r_hand_str = "welding-g", slot_l_hand_str = "welding-g")
-	var/up = 0
+	var/up = 0 as num
 	flash_protection = FLASH_PROTECTION_MAJOR
 	tint = TINT_HEAVY
 	specialty_goggles = TRUE
@@ -523,7 +523,7 @@ CAPABILITIES(/obj/item/clothing/glasses/sunglasses/sechud/tactical)
 	desc = "Modified aviator glasses that can be switch between HUD and flash protection modes."
 	icon_state = "aviator_sec"
 	off_state = "aviator"
-	var/on = 1
+	var/on = 1 as num
 	toggleable = 1
 	activation_sound = SFX_EFFECTS_POP
 	specialty_goggles = TRUE
@@ -643,7 +643,7 @@ CAPABILITIES(/obj/item/clothing/glasses/thermal/plain/eyepatch)
 	desc = "Teshari designed lightweight goggles."
 	icon_state = "orange-g"
 	item_state_slots = list(slot_r_hand_str = "glasses", slot_l_hand_str = "glasses")
-	var/up = 0
+	var/up = 0 as num
 	specialty_goggles = TRUE
 
 
@@ -701,7 +701,7 @@ CAPABILITIES(/obj/item/clothing/glasses/aerogelgoggles)
 	desc = "A kit containing all the needed tools and parts to develop and apply a prescription for someone."
 	icon = 'icons/obj/device.dmi'
 	icon_state = "modkit"
-	var/scrip_loaded = 0
+	var/scrip_loaded = 0 as num
 
 
 // Five seconds with the kit on someone's eyes (it builds a prescription) or on a pair of glasses (it applies it). Used on yourself it does nothing.

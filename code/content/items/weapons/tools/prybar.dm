@@ -10,7 +10,7 @@
 	item_state = "crowbar"
 	w_class = ITEMSIZE_SMALL
 	material_total = 30
-	var/random_color = TRUE
+	var/random_color = TRUE as num
 
 /obj/item/tool/prybar/red
 	icon_state = "prybar_red"

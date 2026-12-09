@@ -5,7 +5,7 @@
 
 	effect_color = "#ffff00"
 	COOLDOWN_DECLARE(use_cooldown)
-	var/use_delay = 5 SECONDS //Time between uses.
+	var/use_delay = 5 SECONDS as num //Time between uses.
 
 /datum/artifact_effect/electric_field/DoEffectTouch(mob/user)
 	var/atom/holder = get_master_holder()

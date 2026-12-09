@@ -21,7 +21,7 @@
 
 	interface_name = "radiation absorption system"
 	interface_desc = "Provides passive protection against radiation, at the cost of power."
-	var/stored_rad_armor = 0
+	var/stored_rad_armor = 0 as num
 
 /obj/item/rig_module/rad_shield/activate(skip_engage = 0, mob/user)
 
@@ -121,8 +121,8 @@
 
 	interface_name = "atmospheric protection enhancements"
 	interface_desc = "Provides passive protection against the atmosphere, at the cost of power."
-	var/stored_max_pressure = 0
-	var/stored_max_temp = 0
+	var/stored_max_pressure = 0 as num
+	var/stored_max_temp = 0 as num
 
 /obj/item/rig_module/atmos_shield/activate(skip_engage = 0, mob/user)
 
@@ -217,8 +217,8 @@
 
 	interface_name = "faraday shielding system"
 	interface_desc = "Provides passive protection against electrical assaults, at the cost of power."
-	var/stored_siemens_coefficient = 0
-	var/stored_gloves_siemens_coefficient = 0
+	var/stored_siemens_coefficient = 0 as num
+	var/stored_gloves_siemens_coefficient = 0 as num
 
 /obj/item/rig_module/faraday_shield/activate(skip_engage = 0, mob/user)
 	if(!..())

@@ -9,10 +9,10 @@
 	can_dismantle = FALSE
 
 	var/folded_type = /obj/item/wheelchair
-	var/driving = 0
+	var/driving = 0 as num
 	var/bloodiness
-	var/min_mob_buckle_size = MOB_SMALL
-	var/max_mob_buckle_size = MOB_LARGE
+	var/min_mob_buckle_size = MOB_SMALL as num
+	var/max_mob_buckle_size = MOB_LARGE as num
 
 /obj/structure/bed/chair/wheelchair/motor
 	name = "electric wheelchair"

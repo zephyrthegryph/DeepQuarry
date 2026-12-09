@@ -23,18 +23,18 @@
 	desc = "A pneumatic waste disposal unit."
 	icon = 'icons/obj/pipes/disposal.dmi'
 	icon_state = "disposal"
-	var/controls_iconstate = "disposal"
+	var/controls_iconstate = "disposal" as text
 	anchored = TRUE
 	density = TRUE
 	var/datum/gas_mixture/air_contents	// internal reservoir
 	/// While a charging bin sleeps: a gas watch on the air of its turf, which it draws from (gas_watch_many()).
 	var/list/datum/native_watch/world/intake_watches
 	mode = DISPOSALMODE_CHARGING
-	var/flush = FALSE	// true if flush handle is pulled
-	var/flushing = FALSE	// true if flushing in progress
-	var/flush_every_ticks = 30 //Every 30 ticks it will look whether it is ready to flush
-	var/flush_count = 0 //this var adds 1 once per tick. When it reaches flush_every_ticks it resets and tries to flush.
-	var/stat_tracking = TRUE
+	var/flush = FALSE as num	// true if flush handle is pulled
+	var/flushing = FALSE as num	// true if flushing in progress
+	var/flush_every_ticks = 30 as num //Every 30 ticks it will look whether it is ready to flush
+	var/flush_count = 0 as num //this var adds 1 once per tick. When it reaches flush_every_ticks it resets and tries to flush.
+	var/stat_tracking = TRUE as num
 	flags = REMOTEVIEW_ON_ENTER
 
 MSG_DEF_SELF(disposal/controls_inside, "You cannot reach the controls from inside.")
@@ -611,7 +611,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	sync_occupied()
 
 /// Whether anything is inside, kept for the look.
-/obj/machinery/disposal/var/occupied = FALSE
+/obj/machinery/disposal/var/occupied = FALSE as num
 
 /// Whether anything is inside, as the look reads it: refreshed wherever the contents change.
 /obj/machinery/disposal/proc/sync_occupied()

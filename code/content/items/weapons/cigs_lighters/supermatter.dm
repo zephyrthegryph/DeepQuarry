@@ -7,7 +7,7 @@
 	deactivation_sound = SFX_ITEMS_ZIPPO_OFF
 	special_variant = TRUE
 	///Special supermatter var used for attack_self chain logic.
-	var/special_supermatter = FALSE
+	var/special_supermatter = FALSE as num
 
 CAPABILITIES(/obj/item/flame/lighter/supermatter)
 	configure(atom_rules(description_fluff = "A zippo style lighter with a tiny supermatter sliver held by a hardlight shield. When lighting a cigar, make sure to hover the tip near the sliver, not against it!"))

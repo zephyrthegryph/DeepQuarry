@@ -836,9 +836,10 @@ impl RetainedSemanticTree {
                 .map(|(index, _)| index)
             });
         tick!("index");
+        // The entry's index is the index of its leaves: compare the leaves (a shared leaf is equal
+        // without visiting its rows) instead of every row of the index.
         let unchanged_declarations = self.entry.as_ref().is_some_and(|entry| {
-            same_engine(entry.engine.as_ref(), engine)
-                && entry.index.skeletons().eq(adapted.skeletons.iter())
+            !entry.restored && same_engine(entry.engine.as_ref(), engine) && entry.leaves.same_rows(&adapted.skeletons)
         });
         let update_timer = dm_profile::detail_timer("tree.metadata_update_attempt");
         let updated = self.entry.as_ref().and_then(|entry| {
@@ -914,6 +915,13 @@ impl RetainedSemanticTree {
             .is_none()
             .then(|| dm_profile::detail_timer("tree.full_resolution_total"));
         if let Some(mut tree) = updated {
+            // DMB_FRONTEND_VERIFY: the spliced tree is compared with the tree the full constructor
+            // builds from the same rows (below, once the identity is refreshed); the spliced one is kept.
+            let verify_built = (crate::frontend_verify_enabled() && spliced_dependencies).then(|| {
+                let mut built = adapted.clone();
+                built.origins = origins.clone().into();
+                built
+            });
             let identity_timer = dm_profile::detail_timer("tree.update.identity_refresh");
             if !unchanged_declarations {
                 let (identity, hierarchy) = crate::adapter::projected_identity_indexed(
@@ -965,6 +973,27 @@ impl RetainedSemanticTree {
                 }));
             }
             tick!("change_since");
+            if let Some(built) = verify_built {
+                let mut ignore_errors = |_: &SnapshotError, _: &[Skeleton], _: &[Provenance]| {};
+                let ignore: &mut dyn FnMut(&SnapshotError, &[Skeleton], &[Provenance]) = &mut ignore_errors;
+                let path = if stable_splice.is_some() { "stable" } else { "renumbered" };
+                let difference = match RetainedSemanticTree::new().resolve(built, engine, ignore, executor) {
+                    Ok(snapshot) => crate::metadata_update::splice::first_difference(&tree, &snapshot.tree),
+                    Err(error) => Some(format!("the built tree failed: {error:?}")),
+                };
+                crate::change_set::record_outcome(match &difference {
+                    None => format!(
+                        "frontend verify: {path} tree splice equals the built tree ({} members, {} slots)",
+                        tree.member_count(),
+                        tree.members.len()
+                    ),
+                    Some(difference) => {
+                        eprintln!("frontend verify: {path} TREE SPLICE MISMATCH: {difference}");
+                        format!("frontend verify: {path} TREE SPLICE MISMATCH: {difference}")
+                    }
+                });
+                tick!("verify");
+            }
             let tree = Arc::new(tree);
             let entry = self
                 .entry
@@ -1019,6 +1048,8 @@ impl RetainedSemanticTree {
             entry.symbols = symbol_owner;
             // Body indexing follows this return and may fail. Do not keep the
             // previous tree rooted through its now-foreign callable roster.
+            // A freed slot is touched: its last node is the removed member (a removed callable
+            // issues the roster again).
             let touched: Option<Vec<MemberId>> = stable_splice.as_ref().map(|stable| {
                 stable
                     .relinked
@@ -1026,6 +1057,7 @@ impl RetainedSemanticTree {
                     .copied()
                     .chain(stable.added.iter().map(|added| added.1))
                     .chain(stable.changed.iter().map(|changed| changed.0))
+                    .chain(stable.removed.iter().map(|removed| removed.1))
                     .collect()
             });
             self.discard_foreign_callable_roster_after(&tree, touched.as_deref());
@@ -1035,6 +1067,25 @@ impl RetainedSemanticTree {
                 self.symbol_only_rebinds += 1;
             }
             tick!("capture_dependencies");
+            // Census: the slots the update kept (every one but the cone, the changed and the added on
+            // a stable splice; none on a renumbering splice) and the declaration rows it compared.
+            {
+                let slots = tree.members.len();
+                let (path, kept, compared) = match (&stable_splice, spliced_dependencies) {
+                    (Some(stable), _) => (
+                        "stable",
+                        slots.saturating_sub(stable.added.len() + stable.changed.len() + stable.removed.len() + stable.relinked.len()),
+                        stable.compared,
+                    ),
+                    (None, true) => ("renumbered", 0, tree.declarations().len()),
+                    (None, false) => ("update", slots, 0),
+                };
+                crate::change_set::record_outcome(format!(
+                    "frontend tree census: path={path} slots kept={kept} of {slots}; freed={}; declaration rows compared={compared} of {}",
+                    slots - tree.member_count(),
+                    tree.declarations().len()
+                ));
+            }
             report!(if spliced_dependencies { "splice" } else { "update" });
             self.store_entry(if spliced_dependencies { "splice" } else { "update" });
             return Ok(TreeSnapshot {

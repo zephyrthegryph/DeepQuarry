@@ -2,10 +2,10 @@
 
 
 /mob/living/silicon/robot
-	var/shell = FALSE
-	var/deployed = FALSE
+	var/shell = FALSE as num
+	var/deployed = FALSE as num
 	var/mob/living/silicon/ai/mainframe = null
-	var/first_transfer = TRUE
+	var/first_transfer = TRUE as num
 
 // Premade AI shell, for roundstart shells: its brain is the AI remote interface (the robot's setup_brain() step, a setup() hook);
 // post_mmi_setup() makes it a shell and grants the transfer verb.

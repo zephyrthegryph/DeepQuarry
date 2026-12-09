@@ -6,7 +6,7 @@
 	desc = "Used to upload code to telecommunication consoles for execution."
 	icon_screen = "generic"
 
-	var/screen = 0				// the screen number:
+	var/screen = 0 as num				// the screen number:
 	var/list/servers	// the servers located by the computer
 	var/mob/lasteditor
 	var/list/viewingcode
@@ -15,7 +15,7 @@
 	req_access = list(ACCESS_TCOMSAT)
 
 
-	var/storedcode = ""			// code stored
+	var/storedcode = "" as text			// code stored
 
 /// The mob typing in the IDE (a relation view), or null.
 /obj/machinery/computer/telecomms/traffic/var/mob/editingcode

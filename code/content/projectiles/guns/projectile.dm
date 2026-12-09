@@ -6,15 +6,15 @@
 	recoil = 1
 	projectile_type = /obj/item/projectile/bullet/pistol/strong	//Only used for chameleon guns
 
-	var/caliber = ".357"		//determines which casings will fit
-	var/handle_casings = EJECT_CASINGS	//determines how spent casings should be handled
-	var/load_method = SINGLE_CASING|SPEEDLOADER //1 = Single shells, 2 = box or quick loader, 3 = magazine
+	var/caliber = ".357" as text		//determines which casings will fit
+	var/handle_casings = EJECT_CASINGS as num|null	//determines how spent casings should be handled
+	var/load_method = SINGLE_CASING|SPEEDLOADER as num //1 = Single shells, 2 = box or quick loader, 3 = magazine
 	var/obj/item/ammo_casing/chambered = null
 
 	reload_time = 1				//Ballistics reload fast, but not instantly
 
 	//For SINGLE_CASING or SPEEDLOADER guns
-	var/max_shells = 0			//the number of casings that will fit inside
+	var/max_shells = 0 as num			//the number of casings that will fit inside
 	var/ammo_type = null		//the type of ammo that the gun comes preloaded with
 	// ALLOW(instance_list): d: guns spawn loaded; the chamber list is indexed everywhere
 	var/list/loaded = list()	//stored ammo
@@ -23,19 +23,19 @@
 	var/magazine_type = null	//the type of magazine that the gun comes preloaded with
 	var/obj/item/ammo_magazine/ammo_magazine = null //stored magazine
 	var/allowed_magazines		//determines list of which magazines will fit in the gun
-	var/auto_eject = 0			//if the magazine should automatically eject itself when empty.
+	var/auto_eject = 0 as num			//if the magazine should automatically eject itself when empty.
 	var/auto_eject_sound = null
 	//TODO generalize ammo icon states for guns
 	//var/magazine_states = 0
 	//var/list/icon_keys = list()		//keys
 	//var/list/ammo_states = list()	//values
 
-	var/random_start_ammo = FALSE	//randomize amount of starting ammo
+	var/random_start_ammo = FALSE as num	//randomize amount of starting ammo
 
 	special_handling = TRUE
 
 	///Var for attack_self chain
-	var/special_weapon_handling = FALSE
+	var/special_weapon_handling = FALSE as num
 
 CAPABILITIES(/obj/item/gun/projectile)
 	setup(PROC_REF(gun_projectile_setup))
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/item/gun/projectile)
 TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE)
 
 /// Whether the gun starts loaded (its constructor param).
-/obj/item/gun/projectile/var/starts_loaded = TRUE
+/obj/item/gun/projectile/var/starts_loaded = TRUE as num
 
 /obj/item/gun/projectile/proc/gun_projectile_setup()
 	if(starts_loaded)
@@ -319,17 +319,17 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /obj/item/gun/projectile
-	var/manual_chamber = TRUE
-	var/only_open_load = FALSE
-	var/auto_loading_type = CLOSED_BOLT | LOCK_MANUAL_LOCK | LOCK_SLAPPABLE
-	var/misc_loading_flags = 0
-	var/bolt_name = "bolt"
-	var/bolt_open = FALSE
-	var/bolt_locked = FALSE
-	var/bolt_release = "bolt release"
-	var/sound_ejectchamber = SFX_WEAPONS_BALLISTICS_PISTOL_EJECTCHAMBER
-	var/sound_eject = SFX_WEAPONS_BALLISTICS_PISTOL_EJECT
-	var/sound_chamber = SFX_WEAPONS_BALLISTICS_PISTOL_CHAMBER
+	var/manual_chamber = TRUE as num
+	var/only_open_load = FALSE as num
+	var/auto_loading_type = CLOSED_BOLT | LOCK_MANUAL_LOCK | LOCK_SLAPPABLE as num
+	var/misc_loading_flags = 0 as num
+	var/bolt_name = "bolt" as text
+	var/bolt_open = FALSE as num
+	var/bolt_locked = FALSE as num
+	var/bolt_release = "bolt release" as text|null
+	var/sound_ejectchamber = SFX_WEAPONS_BALLISTICS_PISTOL_EJECTCHAMBER as text
+	var/sound_eject = SFX_WEAPONS_BALLISTICS_PISTOL_EJECT as text
+	var/sound_chamber = SFX_WEAPONS_BALLISTICS_PISTOL_CHAMBER as text
 	special_handling = TRUE
 
 /obj/item/gun/projectile/handle_post_fire(mob/user, atom/target, pointblank=0, reflex=0)

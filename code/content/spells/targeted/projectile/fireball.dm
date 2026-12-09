@@ -20,10 +20,10 @@
 	amt_dam_brute = 20
 	amt_dam_fire = 25
 
-	var/ex_severe = -1
-	var/ex_heavy = 1
-	var/ex_light = 2
-	var/ex_flash = 5
+	var/ex_severe = -1 as num
+	var/ex_heavy = 1 as num
+	var/ex_light = 2 as num
+	var/ex_flash = 5 as num
 
 	hud_state = "wiz_fireball"
 

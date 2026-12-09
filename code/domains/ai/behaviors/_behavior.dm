@@ -39,16 +39,16 @@ GLOBAL_LIST_EMPTY(behaviors)
 
 /datum/ai_behavior
 	/// Human-readable; used in radial menus + logs.
-	var/name = "abstract behavior"
-	var/desc = ""
+	var/name = "abstract behavior" as text
+	var/desc = "" as text
 	var/icon_state = null         // optional radial icon
 
 	/// Bitmask of INTENT_* flags the behavior is valid under. Used only by
 	/// player-controlled mobs; AI ignores. Default: hurt-only.
-	var/valid_intents = INTENT_HURT_FLAG
+	var/valid_intents = INTENT_HURT_FLAG as num
 
 	/// Class for the priority-class comparator. INTERRUPT > OVERRIDE > NORMAL > IDLE.
-	var/priority_class = BEHAVIOR_PRIORITY_NORMAL
+	var/priority_class = BEHAVIOR_PRIORITY_NORMAL as num
 
 	/// Cooldown after a successful execution, in deciseconds. 0 = no cooldown.
 	/// Applied to brain.behavior_state_of(type) for innate behaviors only —
@@ -56,15 +56,15 @@ GLOBAL_LIST_EMPTY(behaviors)
 	/// source's own state (e.g. gun.next_fire_time, grenade.active). The
 	/// combat_ai_item_granted_behaviors_have_no_brain_cooldown unit test
 	/// enforces this.
-	var/cooldown = 0
+	var/cooldown = 0 as num
 
 
 	/// Bitmask description of what evaluate()'s target field will be.
-	var/target_kind = TARGET_MOB
+	var/target_kind = TARGET_MOB as num
 
 	/// Range constraints. Optional; behaviors can compute their own.
-	var/min_range = 0
-	var/max_range = INFINITY
+	var/min_range = 0 as num
+	var/max_range = INFINITY as num
 
 	/// Signal types the brain should subscribe this behavior's owner to so the
 	/// brain re-evaluates only when something relevant changes. Empty = re-eval
@@ -73,19 +73,19 @@ GLOBAL_LIST_EMPTY(behaviors)
 
 	/// If TRUE, the brain marks itself busy() during start/tick, blocking new
 	/// behavior selection. For long windup attacks like charge_slam.
-	var/blocks_reselection = FALSE
+	var/blocks_reselection = FALSE as num
 
 	/// If TRUE, the behaviour is one action that start() does and answers BEHAVIOR_DONE for: the brain runs it and ends it in one call (run_instant()) without
 	/// making it the active behaviour. A tick() it has is never called.
-	var/instant = FALSE
+	var/instant = FALSE as num
 
 	/// If TRUE, the behavior should be considered even if the brain has no
 	/// primary_threat (e.g. wander, idle_speak).
-	var/no_threat_required = FALSE
+	var/no_threat_required = FALSE as num
 
 	/// If TRUE, the behavior's source must be in the mob's hands (granted from
 	/// a held item).
-	var/requires_held_source = FALSE
+	var/requires_held_source = FALSE as num
 
 	/// Deciseconds between ticks of this behaviour while it is the active one: null is ACTION_TICK (today's rate for every behaviour).
 	/// IDLE and BACKGROUND behaviours stretch x3 while their mob is below RELEVANCE_VISIBLE (interval_for()); NORMAL and above never do.

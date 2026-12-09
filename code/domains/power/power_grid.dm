@@ -6,11 +6,11 @@ READ_LOOKUP(/proc/power_grid_lookup, registry = GLOBAL_PROC_REF(power_grid_regis
 // Negative identities remain detached test ledgers and are never sent to Rust.
 
 /datum/power_grid
-	var/avail = 0
-	var/load = 0
-	var/brownout = FALSE
-	var/problem_timed = FALSE
-	var/material_problem = FALSE
+	var/avail = 0 as num
+	var/load = 0 as num
+	var/brownout = FALSE as num
+	var/problem_timed = FALSE as num
+	var/material_problem = FALSE as num
 	var/list/nodes
 
 
@@ -304,17 +304,17 @@ PROC_SUMMARY(/proc/vg_power_region_read)
 
 /datum/material_power_overlay
 	/// The region this overlays (0 for a detached test overlay).
-	var/region_id = 0
+	var/region_id = 0 as num
 	/// Member cables (two-sided with each cable's material_overlay), rebuilt with the material graph.
 	var/list/obj/structure/cable/cables
-	var/material_cache_dirty = TRUE
+	var/material_cache_dirty = TRUE as num
 	var/datum/material_power_graph/material_graph
 	/// Demand this interval: vertex index -> watts (material_graph.vertex_for()).
 	var/alist/material_consumers
-	var/material_loss_watts = 0
-	var/material_pending_heat = 0
-	var/material_pending_heat_elapsed = 0
-	var/last_material_process = 0
+	var/material_loss_watts = 0 as num
+	var/material_pending_heat = 0 as num
+	var/material_pending_heat_elapsed = 0 as num
+	var/last_material_process = 0 as num
 
 CAPABILITIES(/datum/material_power_overlay)
 	owns_one(nameof(material_graph), /datum/material_power_graph)

@@ -35,10 +35,10 @@
 	var/list/datum/category_item/partslathe/queue = list() // Queue of things to build
 	/// Producer account parallel to each queued design.
 	var/list/queue_producer_accounts = list() // ALLOW(instance_list): d: kept index-parallel with queue (Cut() by index)
-	var/busy = 0			// Currently building stuff y/n
-	var/progress = 0		// How many machine ticks have we spent building current thing?
-	var/mat_efficiency = 3	// Material usage efficiency (less efficient than protolathe)
-	var/speed = 1			// Ticks per tick build speed multiplier
+	var/busy = 0 as num			// Currently building stuff y/n
+	var/progress = 0 as num		// How many machine ticks have we spent building current thing?
+	var/mat_efficiency = 3 as num	// Material usage efficiency (less efficient than protolathe)
+	var/speed = 1 as num			// Ticks per tick build speed multiplier
 
 	// Static list of recipies we will lazily generate
 	// type -> /datum/category_item/partslathe/
@@ -365,7 +365,7 @@ CAPABILITIES(/obj/machinery/partslathe)
 /datum/category_item/partslathe
 	var/path
 	var/list/resources
-	var/time = 2 // In machine controller ticks, so about 4 seconds.
+	var/time = 2 as num // In machine controller ticks, so about 4 seconds.
 
 /datum/category_item/partslathe/dd_SortValue()
 	return name

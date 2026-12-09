@@ -6,21 +6,21 @@
 	desc = "You're not sure what this is. You should probably ahelp it."
 	var/icon_on
 	var/type_butt = null
-	var/chem_volume = 0
-	var/max_smoketime = 0	//Related to sprites
-	var/smoketime = 0
-	var/is_pipe = 0		//Prevents a runtime with pipes
-	var/matchmes = "USER lights NAME with FLAME"
-	var/lightermes = "USER lights NAME with FLAME"
-	var/zippomes = "USER lights NAME with FLAME"
-	var/weldermes = "USER lights NAME with FLAME"
-	var/ignitermes = "USER lights NAME with FLAME"
+	var/chem_volume = 0 as num
+	var/max_smoketime = 0 as num	//Related to sprites
+	var/smoketime = 0 as num
+	var/is_pipe = 0 as num		//Prevents a runtime with pipes
+	var/matchmes = "USER lights NAME with FLAME" as text
+	var/lightermes = "USER lights NAME with FLAME" as text
+	var/zippomes = "USER lights NAME with FLAME" as text
+	var/weldermes = "USER lights NAME with FLAME" as text
+	var/ignitermes = "USER lights NAME with FLAME" as text
 	var/brand
 	blood_sprite_state = null //Can't bloody these
 	flags = NOREACT // so it doesn't react until you light it
 
 /// Smokes (smokable_step) every 2 s while lit.
-/obj/item/clothing/mask/smokable/var/lit = 0
+/obj/item/clothing/mask/smokable/var/lit = 0 as num
 
 /// Lighting or putting it out changes what it looks like worn and held: the in-hand and worn state follow it (a draw never writes them).
 /obj/item/clothing/mask/smokable/proc/set_lit(value)

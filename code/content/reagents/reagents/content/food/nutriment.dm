@@ -11,8 +11,8 @@
 	reagent_state = SOLID
 	metabolism = REM * 4
 	ingest_met = REM * 4
-	var/nutriment_factor = 30 // Per unit
-	var/injectable = 0
+	var/nutriment_factor = 30 as num // Per unit
+	var/injectable = 0 as num
 	color = "#664330"
 	affects_robots = 1
 	wiki_flag = WIKI_FOOD

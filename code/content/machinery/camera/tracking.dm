@@ -2,7 +2,7 @@
 #define TRACKING_NO_COVERAGE 1
 #define TRACKING_TERMINATE 2
 
-/mob/living/silicon/ai/var/max_locations = 30
+/mob/living/silicon/ai/var/max_locations = 30 as num
 /mob/living/silicon/ai/var/stored_locations[0]
 
 /proc/InvalidPlayerTurf(turf/T as turf)
@@ -163,7 +163,7 @@
 	return TRUE
 
 /// Delay until the next follow-camera step: a second, or ten while the target is out of coverage.
-/mob/living/silicon/ai/var/track_delay = 1 SECOND
+/mob/living/silicon/ai/var/track_delay = 1 SECOND as num
 
 /// The every() interval of ai_track_step(): track_delay.
 /mob/living/silicon/ai/proc/track_interval(datum/act/A)

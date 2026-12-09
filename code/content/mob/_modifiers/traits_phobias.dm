@@ -4,8 +4,8 @@
 /datum/body_effect/trait/phobia
 	tick_interval = 2 SECONDS
 	// Per-application state: how 'afraid' the mob is (body_effect_state(), 0 when unset).
-	var/max_fear = 100						// Cap for current_fear.
-	var/fear_decay_rate = 1					// How much is subtracted every Life() tick when not being spooked by something.
+	var/max_fear = 100 as num						// Cap for current_fear.
+	var/fear_decay_rate = 1 as num					// How much is subtracted every Life() tick when not being spooked by something.
 
 	var/list/zero_fear_up		// Message displayed to holder when current_fear raises above 0.
 	var/list/zero_fear_down	// Message displayed when reaching 0.
@@ -240,7 +240,7 @@
 	on_created_text = span_warning("You are terrified of the dark.")
 	on_expired_text = span_notice("You feel that darkness isn't quite as scary anymore.")
 
-	var/fear_threshold = 0.5 // Average lighting needs to be below this to start increasing fear.
+	var/fear_threshold = 0.5 as num // Average lighting needs to be below this to start increasing fear.
 
 	zero_fear_up = list(
 		span_warning(span_large("It's so dark here!")),
@@ -314,7 +314,7 @@
 	desc = "Small spaces and tight quarters makes you feel distressed.  Unfortunately both are rather common when living in space."
 	fear_decay_rate = 2
 
-	var/open_tiles_needed = 15 // Tends to be just right, as maint triggers this but hallways don't.
+	var/open_tiles_needed = 15 as num // Tends to be just right, as maint triggers this but hallways don't.
 
 	on_created_text = span_warning("You are terrified of tight spaces.  Why did you come to space?")
 	on_expired_text = span_notice("Small rooms aren't so bad now.")
@@ -578,7 +578,7 @@
 	on_expired_text = span_notice("Aliens aren't so bad after all.")
 
 	// Per-application state: the world.time the next message may be shown.
-	var/message_cooldown = 1 MINUTE
+	var/message_cooldown = 1 MINUTE as num
 
 /datum/body_effect/trait/phobia/xenophobia/on_tick(mob/living/L)
 	if(L.stat)

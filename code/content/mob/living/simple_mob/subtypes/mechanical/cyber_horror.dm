@@ -24,7 +24,7 @@
 	attacktext = list ("wildly struck", "lunged against", "battered")
 	attack_sound = SFX_WEAPONS_PUNCH3
 
-	var/emp_damage = 0
+	var/emp_damage = 0 as num
 
 
 CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror)
@@ -62,9 +62,9 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror)
 	attack_sound = SFX_EFFECTS_SLIME_SQUISH
 
 // Do y'like brain damage?
-	var/poison_chance = 100
-	var/poison_per_bite = 3
-	var/poison_type = "neurophage_nanites"
+	var/poison_chance = 100 as num
+	var/poison_per_bite = 3 as num
+	var/poison_type = "neurophage_nanites" as text
 
 CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror/plasma_cyber_horror)
 	configure(atom_rules(armor_spec = "melee=40;bullet=-10;laser=40;bio=100;rad=100"))
@@ -117,8 +117,8 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror/plasma_cyber_horror)
 	special_attack_max_range = 7
 	special_attack_cooldown = 60 SECONDS
 // How long the leap telegraphing is.
-	var/leap_warmup = 2 SECOND
-	var/leap_sound = SFX_MOB_ROBOTS_CYBER_HORROR_CHANGELINGLEAP
+	var/leap_warmup = 2 SECOND as num
+	var/leap_sound = SFX_MOB_ROBOTS_CYBER_HORROR_CHANGELINGLEAP as text
 
 CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror/ling_cyber_horror)
 	configure(atom_rules(armor_spec = "melee=75;bullet=-10;laser=-25;bio=100;rad=100"))
@@ -215,10 +215,10 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror/vox)
 
 
 
-	var/cloaked_alpha = 30
-	var/cloaked_bonus_damage = 30
-	var/cloaked_weaken_amount = 3
-	var/cloak_cooldown = 10 SECONDS
+	var/cloaked_alpha = 30 as num
+	var/cloaked_bonus_damage = 30 as num
+	var/cloaked_weaken_amount = 3 as num
+	var/cloak_cooldown = 10 SECONDS as num
 	COOLDOWN_DECLARE(uncloak_cooldown)
 
 /datum/say_list/cyber_horror/tajaran
@@ -343,9 +343,9 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror/corgi)
 	attacktext = list("jabbed", "injected")
 
 // Do y'like drugs?
-	var/poison_chance = 75
-	var/poison_per_bite = 3
-	var/poison_type = REAGENT_ID_MINDBREAKER
+	var/poison_chance = 75 as num
+	var/poison_per_bite = 3 as num
+	var/poison_type = REAGENT_ID_MINDBREAKER as text
 
 CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror/cat_cyber_horror)
 	configure(living_rules(say_list_type = /datum/say_list/cyber_horror/cat))

@@ -7,7 +7,7 @@
 	effect_type = EFFECT_CELL
 	effect_color = "#ffee06"
 	COOLDOWN_DECLARE(message_cooldown)
-	var/charge_type = CELL_CHARGE
+	var/charge_type = CELL_CHARGE as num
 
 /datum/artifact_effect/cell/New()
 	..()

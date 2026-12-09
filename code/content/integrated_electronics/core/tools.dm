@@ -14,7 +14,7 @@
 	item_state = "wirer"
 	w_class = ITEMSIZE_SMALL
 	var/datum/integrated_io/selected_io = null
-	var/mode = WIRE
+	var/mode = WIRE as text
 
 
 /// The look (the draw sweep: from its template).
@@ -115,7 +115,7 @@ CAPABILITIES(/obj/item/integrated_electronics/wirer)
 	icon_state = "debugger"
 	w_class = ITEMSIZE_SMALL
 	var/data_to_write = null
-	var/accepting_refs = 0
+	var/accepting_refs = 0 as num
 
 CAPABILITIES(/obj/item/integrated_electronics/debugger)
 	op("debugger_self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))
@@ -188,7 +188,7 @@ CAPABILITIES(/obj/item/integrated_electronics/debugger)
 /obj/item/multitool
 	var/accepting_refs
 	var/tmp/datum/integrated_io/selected_io
-	var/mode = 0
+	var/mode = 0 as num
 
 /obj/item/multitool/draw(datum/look/look)
 	..()
@@ -350,7 +350,7 @@ CAPABILITIES(/obj/item/storage/bag/circuits/all)
 	name = "circuit box"
 	desc = "Used to partition categories of circuits, for a neater workspace."
 	w_class = ITEMSIZE_SMALL
-	var/spawn_flags_to_use = IC_SPAWN_DEFAULT
+	var/spawn_flags_to_use = IC_SPAWN_DEFAULT as num
 	/// The circuit types this box stocks, four of each spawnable one (a shared constant list).
 	var/list/circuit_kinds
 
@@ -523,9 +523,9 @@ CAPABILITIES(/obj/item/storage/bag/circuits/mini)
 	var/mob/actor
 	var/obj/item/source_item
 	var/obj/item/original_held
-	var/held_expected = FALSE
+	var/held_expected = FALSE as num
 	var/original_client_ckey
-	var/constant_chip = FALSE
+	var/constant_chip = FALSE as num
 	var/type_name
 
 CAPABILITIES(/datum/circuit_memory_review)

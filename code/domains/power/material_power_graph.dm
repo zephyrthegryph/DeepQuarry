@@ -12,13 +12,13 @@
 	var/list/edges
 	var/list/voltages
 	var/list/efficiencies
-	var/residual = 0
-	var/iterations = 0
-	var/loss_watts = 0
+	var/residual = 0 as num
+	var/iterations = 0 as num
+	var/loss_watts = 0 as num
 	var/list/last_injections
-	var/resistance_dirty = TRUE
-	var/has_superconductors = FALSE
-	var/has_custom_conductors = FALSE
+	var/resistance_dirty = TRUE as num
+	var/has_superconductors = FALSE as num
+	var/has_custom_conductors = FALSE as num
 	COOLDOWN_DECLARE(next_solve)
 	var/list/numeric_topology
 	var/list/energized_cables
@@ -26,9 +26,9 @@
 	var/list/core_edges
 	var/list/leaf_order
 	var/list/solver_source_edges
-	var/solve_ms = 0
-	var/deposit_ms = 0
-	var/resistance_ms = 0
+	var/solve_ms = 0 as num
+	var/deposit_ms = 0 as num
+	var/resistance_ms = 0 as num
 	var/list/cable_edges
 	var/list/dirty_edges
 	/// Stable turf-to-vertex lookup (keyed by turf index). Resolving every APC through
@@ -37,13 +37,13 @@
 	/// Large station meshes solve away from the BYOND thread: the Rust solver's graph id
 	/// (a number, 0 when none). Results carry solve_generation so a topology rebuild can
 	/// never publish stale voltages.
-	var/rust_graph_id = 0
-	var/solve_generation = 0
-	var/solve_pending = FALSE
+	var/rust_graph_id = 0 as num
+	var/solve_generation = 0 as num
+	var/solve_pending = FALSE as num
 	var/list/pending_reduced
 	var/list/pending_sources
 	var/list/pending_consumers
-	var/pending_total_source = 0
+	var/pending_total_source = 0 as num
 
 /// Phase 1 (unbind): the Rust material power graph is dropped.
 /datum/material_power_graph/lifecycle_unbind()

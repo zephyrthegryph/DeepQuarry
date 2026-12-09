@@ -26,7 +26,7 @@
 	/// Organ tags this goes on; null = any limb.
 	var/list/allowed_zones
 	/// How long one application takes.
-	var/apply_time = 3 SECONDS
+	var/apply_time = 3 SECONDS as num
 
 CAPABILITIES(/obj/item/stack/medical/field)
 	// Applied to a limb (attack() checks and starts it): the user stays still for apply_time.

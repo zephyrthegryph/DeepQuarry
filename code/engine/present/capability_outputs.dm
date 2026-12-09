@@ -29,7 +29,7 @@
 	/// Slot -> count of the atoms whose draw composes THIS atom's look (look.watch_look()); look_published() marks them. Lazy.
 	var/alist/look_watchers
 	/// How many times look_published() announced this atom's look (only counted while someone composes it): a draw that composes it keeps the number in its change key.
-	var/look_serial = 0
+	var/look_serial = 0 as num
 
 /// A's engine record, or null when the engine has kept nothing for it.
 /proc/cap_engine_state_of(atom/A)

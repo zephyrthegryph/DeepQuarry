@@ -20,7 +20,7 @@
 SYSTEM_DEF(blackbox)
 	name = "Blackbox"
 	// Feedback-recording compat shim only: no periodic work, nothing to boot.
-	var/sealed = FALSE
+	var/sealed = FALSE as num
 
 
 
@@ -44,13 +44,13 @@ GLOBAL_LIST_INIT(contrast_colors, list("#ff0000", "#00ff00", "#0000ff", "#ffff00
 // === /datum/atmosphere (planet atmosphere descriptor) ===
 /datum/atmosphere
 	var/id
-	var/gas_string = ""
-	var/temperature = T20C
+	var/gas_string = "" as text
+	var/temperature = T20C as num
 
 // === SSmapping multi-z helpers (FLUFF doesn't expose these as GLOB lists) ===
 /datum/system/mapping
 	var/list/z_list = list() // subsystem singleton; one entry per z-level
-	var/max_plane_offset = 0
+	var/max_plane_offset = 0 as num
 	var/list/multiz_levels = list() // subsystem singleton; one entry per z-level
 
 
@@ -60,12 +60,12 @@ GLOBAL_LIST_INIT(contrast_colors, list("#ff0000", "#00ff00", "#0000ff", "#ffff00
 
 
 /// Whether SSair.setup_allturfs registers this turf's air at round start.
-/turf/var/init_air = TRUE
+/turf/var/init_air = TRUE as num
 
 
 // === /tg/ looping_sound extra vars (LINDA fire ambience uses these) ===
 /datum/looping_sound
-	var/falloff_distance = 0
+	var/falloff_distance = 0 as num
 	var/atom/parent
 
 
@@ -112,7 +112,7 @@ GLOBAL_LIST_INIT(contrast_colors, list("#ff0000", "#00ff00", "#0000ff", "#ffff00
 // spray). Sets a per-turf cooldown that hotspot_expose checks before igniting.
 #define FIRE_PROTECTION_DURATION (30 SECONDS)
 /turf
-	var/fire_protection = 0
+	var/fire_protection = 0 as num
 
 /turf/proc/apply_fire_protection()
 	STAMP(src, fire_protection, CLOCK_WORLD)
@@ -214,7 +214,7 @@ GLOBAL_LIST_INIT(diagonals_multiz, list(NORTHEAST, NORTHWEST, SOUTHEAST, SOUTHWE
 // is_helpers.dm in the .dme, so the macro isn't defined yet here.)
 /// Whether this turf is a hole air falls through (openspace): its floor, its DOWN face, lets air pass. Type data, read by
 /// the Rust atmos core when it registers the map's turfs (vg_hook_register_world_turfs()), so DM asks nothing per turf.
-/turf/var/air_z_open = FALSE
+/turf/var/air_z_open = FALSE as num
 /turf/simulated/open/air_z_open = TRUE
 
 /turf/proc/zAirIn(direction, turf/source)

@@ -2,7 +2,7 @@ CAPABILITIES(/obj/structure/closet/debug)
 	param(nameof(closet_appearance), pos = 1)
 
 /datum/decl/closet_appearance
-	var/color = COLOR_GRAY40
+	var/color = COLOR_GRAY40 as text
 	var/decals = list(
 		"upper_vent",
 		"lower_vent"
@@ -11,16 +11,16 @@ CAPABILITIES(/obj/structure/closet/debug)
 	var/icon/icon
 	var/base_icon =  'icons/obj/closets/bases/closet.dmi'
 	var/decal_icon = 'icons/obj/closets/decals/closet.dmi'
-	var/can_lock = FALSE
+	var/can_lock = FALSE as num
 
 	/// Length of time (ds) to animate the door transform
-	var/door_anim_time = 2.0
+	var/door_anim_time = 2.0 as num
 	/// Amount to 'squish' the full width of the door by
-	var/door_anim_squish = 0.730
+	var/door_anim_squish = 0.730 as num
 	/// Virtual angle at which the door is opened to (136 by default, so not a full 180)
-	var/door_anim_angle = 136
+	var/door_anim_angle = 136 as num
 	/// Offset for the door hinge location from centerline
-	var/door_hinge = -6.5
+	var/door_hinge = -6.5 as num
 
 /datum/decl/closet_appearance/New()
 	// Build our colour and decal lists.

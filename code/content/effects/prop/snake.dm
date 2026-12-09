@@ -12,14 +12,14 @@
 // Relation view: the atom which created this.
 	var/atom/movable/creator
 // Will the snake ever intentionally move onto its creator's turf?
-	var/safe = FALSE
+	var/safe = FALSE as num
 
-	var/ignore_density = FALSE
+	var/ignore_density = FALSE as num
 
 // The turfs this snake has already crossed.
 	var/list/iterated_turfs
 // How many turfs this snake should remember.
-	var/total_turf_memory = 5
+	var/total_turf_memory = 5 as num
 // Relation view: is the snake hunting a specific atom? (Will always try to meander toward this target.)
 	var/atom/hunting
 

@@ -12,23 +12,23 @@
 	 * approximation of MOLES_O2STANDARD and MOLES_N2STANDARD pending byond allowing constant expressions to be embedded in constant strings
 	 * If someone will place 0 of some gas there, SHIT WILL BREAK. Do not do that.
 	**/
-	var/initial_gas_mix = OPENTURF_DEFAULT_ATMOS
+	var/initial_gas_mix = OPENTURF_DEFAULT_ATMOS as text
 
 /turf/open
 	//used for spacewind
 	///Pressure difference between two turfs
-	var/pressure_difference = 0
+	var/pressure_difference = 0 as num
 	///Where the difference come from (from higher pressure to lower pressure)
-	var/pressure_direction = 0
+	var/pressure_direction = 0 as num
 	///Our gas mix
 	var/datum/gas_mixture/_air
 
 	///If there is an active hotspot on us store a reference to it here
 	var/obj/effect/hotspot/active_hotspot
 	/// air will slowly revert to initial_gas_mix
-	var/planetary_atmos = FALSE
+	var/planetary_atmos = FALSE as num
 	/// The gas mixture is a constant source or sink and cannot be changed by diffusion.
-	var/immutable_atmos = FALSE
+	var/immutable_atmos = FALSE as num
 
 	///gas IDs of current active gas overlays
 	var/list/atmos_overlay_types
@@ -370,7 +370,7 @@ GLOBAL_VAR_INIT(air_turfs_registered_alone, 0)
 
 /atom/movable
 	///How much delta pressure is needed for us to move
-	var/pressure_resistance = 10
+	var/pressure_resistance = 10 as num
 
 /atom/movable/proc/experience_pressure_difference(pressure_difference, direction, pressure_resistance_prob_delta = 0)
 	var/const/PROBABILITY_OFFSET = 25

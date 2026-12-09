@@ -8,8 +8,8 @@ MRE Stuff
 	icon = 'icons/obj/food.dmi'
 	icon_state = "mre"
 	grid_w = 3
-	var/opened = FALSE
-	var/meal_desc = "This one is menu 1, meat pizza."
+	var/opened = FALSE as num
+	var/meal_desc = "This one is menu 1, meat pizza." as text
 	starts_with = list(
 	/obj/item/storage/mrebag,
 	/obj/item/storage/mrebag/side,
@@ -226,7 +226,7 @@ CAPABILITIES(/obj/item/storage/mre)
 	grid_w = 1
 	grid_h = 1
 	w_class = ITEMSIZE_SMALL
-	var/opened = FALSE
+	var/opened = FALSE as num
 	starts_with = list(/obj/item/reagent_containers/food/snacks/slice/meatpizza/filled)
 	special_handling = TRUE
 
@@ -305,7 +305,7 @@ CAPABILITIES(/obj/item/storage/mrebag)
 	w_class = ITEMSIZE_SMALL
 	grid_w = 5
 	foldable = null
-	var/isopened = 0
+	var/isopened = 0 as num
 
 
 CAPABILITIES(/obj/item/storage/box/tgmc_mre)
@@ -352,7 +352,7 @@ CAPABILITIES(/obj/item/storage/box/tgmc_mre)
 	package = TRUE
 	bitesize = 1
 	icon_state = "tgmcmre_entree"
-	var/flavor = "boneless pork ribs"
+	var/flavor = "boneless pork ribs" as text
 
 /obj/item/reagent_containers/food/snacks/tgmc_mre_component
 	/// The one reagent the flavour adds (a per-instance pick, so not a declaration).

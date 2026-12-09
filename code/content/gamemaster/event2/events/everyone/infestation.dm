@@ -24,7 +24,7 @@
 
 /datum/event2/event/infestation
 	var/vermin_string = null
-	var/max_vermin = 0
+	var/max_vermin = 0 as num
 	var/list/things_to_spawn
 
 	var/list/turfs

@@ -22,11 +22,11 @@ other types of metals and chemistry for reagents).
 
 /datum/design_techweb //Datum for object designs, used in construction
 	/// Name of the created object
-	var/name = "Name"
+	var/name = "Name" as text
 	/// Description of the created object
 	var/desc = null
 	/// The ID of the design. Used for quick reference. Alphanumeric, lower-case, no symbols
-	var/id = DESIGN_ID_IGNORE
+	var/id = DESIGN_ID_IGNORE as text
 	/// Bitflags indicating what machines this design is compatable with. ([IMPRINTER]|[AWAY_IMPRINTER]|[PROTOLATHE]|[AWAY_LATHE]|[AUTOLATHE]|[MECHFAB]|[BIOGENERATOR]|[LIMBGROWER]|[SMELTER])
 	var/build_type = null
 	/// List of materials required to create one unit of the product. Format is (typepath or caregory) -> amount
@@ -38,15 +38,15 @@ other types of metals and chemistry for reagents).
 	/// from the design's application profile.
 	var/material_template
 	/// Material units the blueprint splits between its parts.
-	var/material_total = 0
+	var/material_total = 0 as num
 	/// Original canonical material costs retained for coverage tests, UI
 	/// comparison, and exact standard-configuration accounting.
 	var/list/standard_material_costs
 	/// Total physical feedstock used by the original recipe. Family blueprints
 	/// must conserve this even when they replace abstract ingredients.
-	var/original_material_total = 0
+	var/original_material_total = 0 as num
 	/// The amount of time required to create one unit of the product.
-	var/construction_time = 3.2 SECONDS
+	var/construction_time = 3.2 SECONDS as num
 	/// The typepath of the object produced by this design
 	var/build_path = null
 	/// Reagent produced by this design. Currently only supported by the biogenerator.
@@ -56,9 +56,9 @@ other types of metals and chemistry for reagents).
 	/// List of reagents required to create one unit of the product. Currently only supported by the limb grower.
 	var/list/reagents_list // Lazy
 	/// How many times faster than normal is this to build on the protolathe
-	var/lathe_time_factor = 1
+	var/lathe_time_factor = 1 as num
 	/// Bitflags indicating what departmental lathes should be allowed to process this design.
-	var/departmental_flags = ALL
+	var/departmental_flags = ALL as num
 	/// What techwebs nodes unlock this design. Constructed by SSresearch
 	var/list/unlocked_by // Lazy list of node ids; built by SSresearch
 	/// Override for the automatic icon generation used for the research console.

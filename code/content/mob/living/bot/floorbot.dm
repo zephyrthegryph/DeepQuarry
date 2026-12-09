@@ -12,13 +12,13 @@
 	wait_if_pulled = 1
 	min_target_dist = 0
 
-	var/vocal = 1
-	var/amount = 10 // 1 for tile, 2 for lattice
-	var/maxAmount = 60
-	var/tilemake = 0 // When it reaches 100, bot makes a tile
-	var/improvefloors = 0
-	var/eattiles = 0
-	var/maketiles = 0
+	var/vocal = 1 as num
+	var/amount = 10 as num // 1 for tile, 2 for lattice
+	var/maxAmount = 60 as num
+	var/tilemake = 0 as num // When it reaches 100, bot makes a tile
+	var/improvefloors = 0 as num
+	var/eattiles = 0 as num
+	var/maketiles = 0 as num
 	var/targetdirection = null
 	var/floor_build_type = /datum/decl/flooring/tiling // Basic steel floor.
 
@@ -348,7 +348,7 @@ CAPABILITIES(/obj/item/storage/toolbox/mechanical)
 	icon = 'icons/obj/aibots.dmi'
 	icon_state = "toolbox_tiles"
 	w_class = ITEMSIZE_NORMAL
-	var/created_name = "Floorbot"
+	var/created_name = "Floorbot" as text
 
 CAPABILITIES(/obj/item/toolbox_tiles)
 	configure(movable_motion(throw_range = 5, throw_speed = 2))
@@ -377,7 +377,7 @@ CAPABILITIES(/obj/item/toolbox_tiles)
 	icon = 'icons/obj/aibots.dmi'
 	icon_state = "toolbox_tiles_sensor"
 	w_class = ITEMSIZE_NORMAL
-	var/created_name = "Floorbot"
+	var/created_name = "Floorbot" as text
 
 CAPABILITIES(/obj/item/toolbox_tiles_sensor)
 	configure(movable_motion(throw_range = 5, throw_speed = 2))

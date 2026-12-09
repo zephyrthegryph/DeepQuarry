@@ -13,13 +13,13 @@ SYSTEM_DEF(air)
 	wait = 0.5 SECONDS
 	periodic_runlevels = RUNLEVEL_GAME | RUNLEVEL_POSTGAME
 
-	var/phase_cost = 0
+	var/phase_cost = 0 as num
 	/// Set once the turfs are registered in the Rust arena (setup_allturfs()): gas watches armed before wait for it (defer_gas_watch()).
-	var/turfs_registered = FALSE
+	var/turfs_registered = FALSE as num
 	/// Rows list(the watch's handle, the mixture's entity handle, channel bits) of the gas world watches armed before the turfs registered.
 	var/list/early_gas_watches = list()
 	/// The last run stopped for budget in the middle of `currentpart`: the next run resumes it.
-	var/resuming = FALSE
+	var/resuming = FALSE as num
 
 	// cost_atoms / atom_process / process_atoms removed alongside
 	// /atom/proc/process_exposure. /tg/'s atom-exposure pipeline (paper
@@ -28,19 +28,19 @@ SYSTEM_DEF(air)
 	// list (nothing was ever registered) so the dispatcher's hot loop only
 	// touches code that does work.
 	/// Main-thread cost of the native gas frame (step plus event delivery), in milliseconds, MC average; read from the native system's frame timer.
-	var/cost_turfs = 0
-	var/cost_highpressure = 0
-	var/cost_superconductivity = 0
-	var/cost_pipenets = 0
+	var/cost_turfs = 0 as num
+	var/cost_highpressure = 0 as num
+	var/cost_superconductivity = 0 as num
+	var/cost_pipenets = 0 as num
 	/// Pipenet-stage breakdown (ms, MC average): topology commit (the device step is a frame period; cost_pipe_devices stays 0).
-	var/cost_pipe_commit = 0
-	var/cost_pipe_devices = 0
-	var/cost_rebuilds = 0
+	var/cost_pipe_commit = 0 as num
+	var/cost_pipe_devices = 0 as num
+	var/cost_rebuilds = 0 as num
 	// Informational counters read by the stat panel, the profiler and benches.
-	var/low_pressure_turfs = 0
-	var/high_pressure_turfs = 0
-	var/num_group_turfs_processed = 0
-	var/num_equalize_processed = 0
+	var/low_pressure_turfs = 0 as num
+	var/high_pressure_turfs = 0 as num
+	var/num_group_turfs_processed = 0 as num
+	var/num_equalize_processed = 0 as num
 
 	/// Turf gas runs on the Rust gas field (verdigris/domains/gas, M1b): each
 	/// fire pins the newest frame, starts the next, and pushes its events
@@ -48,13 +48,13 @@ SYSTEM_DEF(air)
 	/// (code/datums/native/system.dm) dispatches them to SSvg's on_gas_cell_*() overrides, same as every
 	/// other domain's events (rust_architecture.md §4.8).
 	/// Gas frames started so far (vg_gas_stats()[1]).
-	var/gas_frames = 0
+	var/gas_frames = 0 as num
 	/// Events dispatched by the last fire.
-	var/gas_events_last = 0
+	var/gas_events_last = 0 as num
 	/// Reaction, visual and spacewind events dispatched by the last fire.
-	var/gas_reactions_last = 0
-	var/gas_visuals_last = 0
-	var/gas_pressure_last = 0
+	var/gas_reactions_last = 0 as num
+	var/gas_visuals_last = 0 as num
+	var/gas_pressure_last = 0 as num
 
 	// hotspots stays as a registry (counts, admin panel); they burn as kernel work items (LINDA_fire.dm). networks stays
 	// (pipe network wrappers). The rebuild/expansion queues below are unchanged.
@@ -89,11 +89,11 @@ SYSTEM_DEF(air)
 
 	/// A cache of objects that perisists between processing runs when resumed == TRUE. Dangerous, qdel'd objects not cleared from this may cause runtimes on processing.
 	var/list/currentrun = list()
-	var/currentpart = SSAIR_PIPENETS
+	var/currentpart = SSAIR_PIPENETS as num
 
-	var/map_loading = TRUE
+	var/map_loading = TRUE as num
 	var/list/queued_for_activation
-	var/display_all_groups = FALSE
+	var/display_all_groups = FALSE as num
 
 
 

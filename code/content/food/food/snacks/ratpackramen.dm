@@ -16,7 +16,7 @@
 										"fleet" = 6,
 										"trans" = 3,
 										"ace" = 3)
-	var/randomize_bowl_color = TRUE
+	var/randomize_bowl_color = TRUE as num
 	/// The bowl colour it rolled (when randomize_bowl_color): its package states and trash follow it.
 	var/bowl_color
 

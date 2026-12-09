@@ -141,7 +141,7 @@ CAPABILITIES(/obj/item/storage/toolbox/syndicate)
 	item_state_slots = list(slot_r_hand_str = "toolbox_pink", slot_l_hand_str = "toolbox_pink")
 	desc = "A little lunchbox. This one is the colors of the rainbow!"
 	w_class = ITEMSIZE_NORMAL
-	var/filled = FALSE
+	var/filled = FALSE as num
 
 
 CAPABILITIES(/obj/item/storage/toolbox/lunchbox)

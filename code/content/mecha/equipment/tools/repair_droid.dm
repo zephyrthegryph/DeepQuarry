@@ -5,14 +5,14 @@
 	equip_cooldown = 20
 	energy_drain = 100
 	range = 0
-	var/health_boost = 2
+	var/health_boost = 2 as num
 	var/static/list/repairable_damage = list(MECHA_INT_TEMP_CONTROL,MECHA_INT_TANK_BREACH)
 
 	step_delay = 1
 
 	equip_type = EQUIP_HULL
 
-/obj/item/mecha_parts/mecha_equipment/repair_droid/var/repairing = FALSE
+/obj/item/mecha_parts/mecha_equipment/repair_droid/var/repairing = FALSE as num
 
 CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/repair_droid)
 	every(2 SECONDS, then(PROC_REF(repair_droid_step)), when = nameof(repairing))

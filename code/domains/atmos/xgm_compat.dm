@@ -456,13 +456,13 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 // Original definition was in deleted code/modules/xgm/xgm_gas_data.dm; restored
 // here so subtype declarations resolve.
 /datum/decl/xgm_gas
-	var/id = ""
-	var/name = ""
-	var/specific_heat = 0
-	var/molar_mass = 0
-	var/overlay_limit = 0
+	var/id = "" as text
+	var/name = "" as text
+	var/specific_heat = 0 as num
+	var/molar_mass = 0 as num
+	var/overlay_limit = 0 as num
 	var/tile_overlay = null
-	var/flags = 0
+	var/flags = 0 as num
 
 // XGM contamination machinery + GLOB.vsc config holders fully
 // removed. /atom.contaminated had no setter under LINDA (ZAS contamination

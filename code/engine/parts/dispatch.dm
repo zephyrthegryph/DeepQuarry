@@ -54,7 +54,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 	/// full resolution.
 	var/list/fast_sides
 	/// TRUE for a compiled resolution.
-	var/fast = FALSE
+	var/fast = FALSE as num
 	/// The compiled survivors made so far, in resolution order: the row (list), its side, and its provider's place in `providers` (0: none).
 	/// Empty once they are records in `ordered` (a shape with a relative priority, the parity check).
 	var/list/fast_rows
@@ -63,7 +63,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 
 /datum/op_cand
 	/// The candidate's place among a compiled resolution's survivors (dispatch.dm), or 0.
-	var/fast_index = 0
+	var/fast_index = 0 as num
 
 /// The compiled resolution of a gestured input, or null when the compiled path does not take it (the caller resolves it with op_resolve()). Its
 /// survivors are made as op_resolution_winner() and op_resolution_next() walk it.

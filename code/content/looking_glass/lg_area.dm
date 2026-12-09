@@ -7,7 +7,7 @@
 
 	var/lg_id
 
-	var/active = FALSE
+	var/active = FALSE as num
 
 CAPABILITIES(/area/looking_glass)
 	setup(PROC_REF(link_viewing_tiles))

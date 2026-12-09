@@ -136,17 +136,17 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 
 	var/list/stored_material
 	var/obj/machinery/computer/transhuman/resleeving/connected      //What console it's done up with (relation)
-	var/body_cost = 15000  //Cost of a cloned body (metal and glass ea.)
-	var/max_res_amount = 30000 //Max the thing can hold
+	var/body_cost = 15000 as num  //Cost of a cloned body (metal and glass ea.)
+	var/max_res_amount = 30000 as num //Max the thing can hold
 	var/datum/transhuman/body_record/current_br // the record being printed (relation)
 
-	var/broken = 0
-	var/burn_value = 0 //Setting these to 0, if resleeving as organic with unupgraded sleevers gives them no damage, resleeving synths with unupgraded synthfabs should not give them potentially 105 damage.
-	var/brute_value = 0
+	var/broken = 0 as num
+	var/burn_value = 0 as num //Setting these to 0, if resleeving as organic with unupgraded sleevers gives them no damage, resleeving synths with unupgraded synthfabs should not give them potentially 105 damage.
+	var/brute_value = 0 as num
 
 // This board declares no req_components, so its default parts are listed here instead of read off the board.
 /// Print progress (percent); 0 while idle.
-/obj/machinery/transhuman/synthprinter/var/busy = 0
+/obj/machinery/transhuman/synthprinter/var/busy = 0 as num
 /obj/machinery/transhuman/synthprinter/default_parts(obj/item/circuitboard/board)
 	var/list/gen = list(
 		/obj/item/stock_parts/matter_bin = 1,
@@ -313,7 +313,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	var/mob/living/carbon/human/sleever_occupant
 	var/obj/machinery/computer/transhuman/resleeving/connected //What console it's done up with (relation)
 
-	var/sleevecards = 2
+	var/sleevecards = 2 as num
 
 // This board declares no req_components, so its default parts are listed here instead of read off the board.
 /obj/machinery/transhuman/resleever/default_parts(obj/item/circuitboard/board)

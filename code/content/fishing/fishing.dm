@@ -49,7 +49,7 @@ GLOBAL_LIST_INIT(generic_fishing_pool_list, list(
 GLOBAL_LIST_INIT(generic_fishing_chance_list, list(FISHING_RARE = 5, FISHING_UNCOMMON = 15, FISHING_COMMON = 30, FISHING_JUNK = 30, FISHING_NOTHING = 40))
 
 /turf/simulated/floor/water
-	var/has_fish = TRUE //If the water has fish or not.
+	var/has_fish = TRUE as num //If the water has fish or not.
 
 	var/list/rare_fish_list	// Rare list.
 
@@ -61,12 +61,12 @@ GLOBAL_LIST_INIT(generic_fishing_chance_list, list(FISHING_RARE = 5, FISHING_UNC
 
 	var/list/fishing_loot	// Chance list.
 
-	var/fishing_cooldown = 30 SECONDS
+	var/fishing_cooldown = 30 SECONDS as num
 	COOLDOWN_DECLARE(fishing_cooldown_until)
 
 	var/fish_type
-	var/min_fishing_time = 30	// Time in seconds.
-	var/max_fishing_time = 90
+	var/min_fishing_time = 30 as num	// Time in seconds.
+	var/max_fishing_time = 90 as num
 
 
 /turf/simulated/floor/water/proc/handle_fish()	// Subtypes should over-ride this, and supply their own GLOB lists for maximum Mix and Match power.

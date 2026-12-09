@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 pub(super) fn bind(
     tree: &SemanticTree,
-    keys: &[DeclarationKey],
+    keys: &[Option<DeclarationKey>],
     projection: &HashMap<DeclarationKey, usize>,
     nodes: &mut [DependencyNode],
     previous: &MetadataDependencies,
@@ -19,7 +19,7 @@ pub(super) fn bind(
     for id in tree.member_order().iter().rev() {
         let index = id.index();
         if let Some(parent) = tree.members[index].previous {
-            let parent = *projection.get(keys.get(parent.index())?)?;
+            let parent = *projection.get(keys.get(parent.index())?.as_ref()?)?;
             next[index] = first[parent];
             first[parent] = index;
         }
@@ -36,7 +36,7 @@ pub(super) fn bind(
                 None => equal = cursor == absent,
                 Some(edges) => {
                     for key in edges.iter() {
-                        if cursor == absent || keys.get(cursor) != Some(key) {
+                        if cursor == absent || keys.get(cursor).copied().flatten() != Some(*key) {
                             equal = false;
                             break;
                         }
@@ -57,7 +57,7 @@ pub(super) fn bind(
         }
         let mut edges = Vec::new();
         while cursor != absent {
-            edges.push(*keys.get(cursor)?);
+            edges.push((*keys.get(cursor)?)?);
             cursor = next[cursor];
         }
         node.dependants = Some(Arc::new(edges));

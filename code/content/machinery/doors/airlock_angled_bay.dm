@@ -42,7 +42,7 @@
 	icon_state = "preview"
 	dir = 2
 
-	var/fill_type = FILL_NONE
+	var/fill_type = FILL_NONE as num
 
 	var/static/list/angled_airlock_icon_cache = list() // ALLOW(cache): per-type icon composite built from many src vars across a long proc; conversion risky
 	/// Mandatory: The base door structure icon, very required.

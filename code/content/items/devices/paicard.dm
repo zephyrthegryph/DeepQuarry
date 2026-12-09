@@ -14,35 +14,35 @@
 	var/obj/item/radio/borg/pai/radio
 	var/mob/living/silicon/pai/pai
 	/// The tint of the screen's face (the occupant's eye colour).
-	var/face_color = "#00ff0d"
-	var/screen_color = "#00ff0d"
-	var/current_emotion = 1
+	var/face_color = "#00ff0d" as text
+	var/screen_color = "#00ff0d" as text
+	var/current_emotion = 1 as num
 	COOLDOWN_DECLARE(notify_cooldown)
 	var/screen_msg
 
 	// Parts and upgrades
-	var/panel_open = FALSE
-	var/cell = PP_FUNCTIONAL				//critical- power
-	var/processor = PP_FUNCTIONAL			//critical- the thinky part
-	var/board = PP_FUNCTIONAL				//critical- makes everything work
-	var/capacitor = PP_FUNCTIONAL			//critical- power processing
-	var/projector = PP_FUNCTIONAL			//non-critical- affects unfolding
-	var/emitter = PP_FUNCTIONAL				//non-critical- affects unfolding
-	var/speech_synthesizer = PP_FUNCTIONAL	//non-critical- affects speech
+	var/panel_open = FALSE as num
+	var/cell = PP_FUNCTIONAL as num				//critical- power
+	var/processor = PP_FUNCTIONAL as num			//critical- the thinky part
+	var/board = PP_FUNCTIONAL as num				//critical- makes everything work
+	var/capacitor = PP_FUNCTIONAL as num			//critical- power processing
+	var/projector = PP_FUNCTIONAL as num			//non-critical- affects unfolding
+	var/emitter = PP_FUNCTIONAL as num				//non-critical- affects unfolding
+	var/speech_synthesizer = PP_FUNCTIONAL as num	//non-critical- affects speech
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 	var/selected_pai
 
 	// Special modules
-	var/emagged = FALSE
-	var/has_emag_toolkit = TRUE
+	var/emagged = FALSE as num
+	var/has_emag_toolkit = TRUE as num
 	var/obj/item/multitool/multitool
 	var/obj/item/assembly/signaler/signaler
 
 	//Currently selected SubSystem
 	var/static/list/systems_list = list("pAI","MultiTool","Emag","Signaler")
-	var/selected_system = "pAI"
+	var/selected_system = "pAI" as text
 
 
 CAPABILITIES(/obj/item/paicard)

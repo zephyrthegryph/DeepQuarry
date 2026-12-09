@@ -8,16 +8,16 @@
 	anchored = TRUE
 	density = TRUE
 	movement_type = UNSTOPPABLE // for bumps to trigger
-	var/movement_range = 10
-	var/energy = 10		//energy in eV
-	var/mega_energy = 0	//energy in MeV
-	var/frequency = 1
-	var/ionizing = 0
+	var/movement_range = 10 as num
+	var/energy = 10 as num		//energy in eV
+	var/mega_energy = 0 as num	//energy in MeV
+	var/frequency = 1 as num
+	var/ionizing = 0 as num
 	var/particle_type
-	var/additional_particles = 0
+	var/additional_particles = 0 as num
 	var/tmp/turf/target
 	var/tmp/turf/source
-	var/movetotarget = 1
+	var/movetotarget = 1 as num
 
 /// Flies one step every 0.1 s for as long as it exists; move() deletes it when its range runs out. A mob that walks into it is hit as if
 /// the particle had hit it.

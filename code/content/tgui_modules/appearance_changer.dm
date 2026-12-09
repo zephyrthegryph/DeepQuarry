@@ -17,7 +17,7 @@
 
 /datum/tgui_module/appearance_changer
 	name = "Appearance Editor"
-	var/flags = APPEARANCE_ALL_HAIR
+	var/flags = APPEARANCE_ALL_HAIR as num
 	var/tmp/mob/living/carbon/human/owner
 	/// A body the designer builds for itself (owned); the owner view then names it.
 	var/mob/living/carbon/human/mannequin
@@ -29,7 +29,7 @@
 	var/list/whitelist
 	var/list/blacklist
 
-	var/customize_usr = FALSE
+	var/customize_usr = FALSE as num
 
 	// Stuff needed to render the map
 	var/map_name

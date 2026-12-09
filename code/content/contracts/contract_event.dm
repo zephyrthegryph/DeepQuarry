@@ -5,13 +5,13 @@
 /datum/contract_event
 	var/id
 	var/event_type
-	var/occurred_at = 0
+	var/occurred_at = 0 as num
 	var/occurrence_id
 	/// Stable identity and monotonic revision for gameplay facts that can be
 	/// corrected (for example, a paid invoice becoming refunded).
 	var/fact_id
-	var/fact_revision = 0
-	var/fact_active = TRUE
+	var/fact_revision = 0 as num
+	var/fact_active = TRUE as num
 	var/actor_account
 	/// Account credited for the work represented by this event. This may differ
 	/// from the actor who filed, faxed, or otherwise transmitted the evidence.
@@ -26,9 +26,9 @@
 	var/source_type
 	var/location_ref
 	var/area_name
-	var/x = 0
-	var/y = 0
-	var/z = 0
+	var/x = 0 as num
+	var/y = 0 as num
+	var/z = 0 as num
 	var/list/tags
 	var/list/metrics
 	var/list/evidence_ids

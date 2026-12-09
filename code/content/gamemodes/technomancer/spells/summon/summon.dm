@@ -5,8 +5,8 @@
 	aspect = ASPECT_TELE
 	var/summoned_mob_type = null // The type to use when making new mobs when summoned.
 	var/list/summon_options
-	var/energy_cost = 0
-	var/instability_cost = 0
+	var/energy_cost = 0 as num
+	var/instability_cost = 0 as num
 
 /obj/item/spell/summon/on_ranged_cast(atom/hit_atom, mob/living/user)
 	var/turf/T = get_turf(hit_atom)

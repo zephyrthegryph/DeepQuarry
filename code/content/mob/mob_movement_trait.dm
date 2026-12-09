@@ -9,18 +9,18 @@ STATIC_ENTRY(mob_movement)
 	return entry_make(ENTRY_MOB_MOVEMENT, null, list("softfall" = softfall, "hovering" = hovering, "parachuting" = parachuting, "bump" = bump, "swap" = swap, "push" = push, "always_swap" = always_swap, "makes_dirt" = makes_dirt, "can_climb" = can_climb, "pull_size" = pull_size, "pull_mobs" = pull_mobs, "no_pull_when_living" = no_pull_when_living))
 
 /datum/type_trait/mob_movement
-	var/bump = 0	// what this mob counts as when bumping (HUMAN, MONKEY, ...)
-	var/swap = 0	// the bump flags it swaps places with
-	var/push = 0	// the bump flags it pushes
-	var/always_swap = 0	// swaps with anything
-	var/makes_dirt = TRUE	// leaves dirt on the floor as it walks
-	var/can_climb = FALSE	// climbs walls with climb_wall()
-	var/pull_size = ITEMSIZE_NO_CONTAINER	// the largest w_class it can pull
-	var/pull_mobs = MOB_PULL_LARGER	// which mobs it can pull
-	var/no_pull_when_living = FALSE	// can be pulled only when dead
-	var/softfall = FALSE	// survives falls between levels
-	var/hovering = FALSE	// floats over the floor (no falling, no step triggers)
-	var/parachuting = FALSE	// drifts down when it falls
+	var/bump = 0 as num	// what this mob counts as when bumping (HUMAN, MONKEY, ...)
+	var/swap = 0 as num	// the bump flags it swaps places with
+	var/push = 0 as num	// the bump flags it pushes
+	var/always_swap = 0 as num	// swaps with anything
+	var/makes_dirt = TRUE as num	// leaves dirt on the floor as it walks
+	var/can_climb = FALSE as num	// climbs walls with climb_wall()
+	var/pull_size = ITEMSIZE_NO_CONTAINER as num	// the largest w_class it can pull
+	var/pull_mobs = MOB_PULL_LARGER as num	// which mobs it can pull
+	var/no_pull_when_living = FALSE as num	// can be pulled only when dead
+	var/softfall = FALSE as num	// survives falls between levels
+	var/hovering = FALSE as num	// floats over the floor (no falling, no step triggers)
+	var/parachuting = FALSE as num	// drifts down when it falls
 
 /datum/type_trait/mob_movement/copy_values(datum/type_trait/mob_movement/into)
 	into.bump = bump

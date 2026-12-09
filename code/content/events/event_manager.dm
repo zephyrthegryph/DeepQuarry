@@ -1,6 +1,6 @@
 //The UI portion. Should probably be made its own thing/made into a NanoUI thing later.
 /datum/system/events
-	var/report_at_round_end = 0
+	var/report_at_round_end = 0 as num
 	var/tmp/datum/event_container/selected_event_container
 
 /datum/system/events/proc/Interact(mob/living/user)

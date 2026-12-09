@@ -87,18 +87,18 @@ GLOBAL_VAR_INIT(air_election_runs, 0)
 	mode = AALARM_MODE_SCRUBBING
 
 	var/alarm_id = null
-	var/breach_detection = 1 // Whether to use automatic breach detection or not
-	var/frequency = PUMPS_FREQ
-	var/alarm_frequency = ALERT_FREQ
+	var/breach_detection = 1 as num // Whether to use automatic breach detection or not
+	var/frequency = PUMPS_FREQ as num
+	var/alarm_frequency = ALERT_FREQ as num
 	/// Remote control from the atmospherics console: RCON_NO, RCON_AUTO (in an emergency) or RCON_YES.
-	var/rcon_setting = RCON_AUTO
+	var/rcon_setting = RCON_AUTO as num
 	/// The ID lock is engaged when the alarm is made (a map clears it for the alarms it leaves open).
-	var/lock_at_start = TRUE
+	var/lock_at_start = TRUE as num
 
 	/// The area it serves (the other end of /area::air_alarms).
 	var/tmp/area/alarm_area
 	var/area_uid
-	var/target_temperature = T0C+20
+	var/target_temperature = T0C+20 as num
 	var/datum/radio_frequency/radio_connection
 
 	/// Its thresholds: env ("pressure", "temperature", a gas id, "other") -> list(red min, yellow min, yellow max, red max). A starting list: every alarm
@@ -107,35 +107,35 @@ GLOBAL_VAR_INIT(air_election_runs, 0)
 	var/list/TLV
 	var/static/list/trace_gas = list(GAS_N2O, GAS_VOLATILE_FUEL) //list of other gases that this air alarm is able to detect
 
-	var/danger_level = 0
-	var/pressure_dangerlevel = 0
-	var/report_danger_level = 1
-	var/alarms_hidden = FALSE //If the alarms from this machine are visible on consoles
+	var/danger_level = 0 as num
+	var/pressure_dangerlevel = 0 as num
+	var/report_danger_level = 1 as num
+	var/alarms_hidden = FALSE as num //If the alarms from this machine are visible on consoles
 
 	var/datum/looping_sound/alarm/decompression_alarm/soundloop // Looping Alarms
-	var/atmoswarn = FALSE // Looping Alarms
+	var/atmoswarn = FALSE as num // Looping Alarms
 	/// The thermostat's direction while it works (HEAT_PUMP_HEAT or HEAT_PUMP_COOL): its heat pump's mode.
-	var/thermostat_mode = HEAT_PUMP_HEAT
+	var/thermostat_mode = HEAT_PUMP_HEAT as num
 	/// The thermostat pump's electrical rating, W (its old 1000 J per service interval).
-	var/thermostat_watts = 500
+	var/thermostat_watts = 500 as num
 	/// What the thermostat is doing: GAS_HEATER_IDLE, _COOLING or _HEATING.
-	var/regulating_temperature = GAS_HEATER_IDLE
+	var/regulating_temperature = GAS_HEATER_IDLE as num
 	/// What the alarm last announced of it (the click when it starts or stops).
-	var/announced_regulating = GAS_HEATER_IDLE
+	var/announced_regulating = GAS_HEATER_IDLE as num
 
 	/// It is the area's main alarm (the area's election says).
-	var/is_main = FALSE
+	var/is_main = FALSE as num
 	/// The area has no working main alarm (none, or it is shorted): the display is dark.
-	var/main_down = FALSE
+	var/main_down = FALSE as num
 	/// The area's atmospherics alarm level, as it shows it.
-	var/area_alert = 0
+	var/area_alert = 0 as num
 	/// Its room scan runs (every MACHINE_SERVICE_INTERVAL): set when the room changed across a band (the thermostat's stop is one) and on every
 	/// change of its own settings; the scan clears it.
-	var/scanning = TRUE
+	var/scanning = TRUE as num
 	/// The bands the last scan found the room in (room_signature()): a gas change that does not move them wakes nothing.
 	var/last_signature
 	/// Monotonic revision for correction-aware contract atmosphere telemetry.
-	var/contract_atmos_revision = 0
+	var/contract_atmos_revision = 0 as num
 
 /// The AI control wire locks the AI out: cut, until mended; pulsed, for ten seconds (ai_control()).
 STAT(/obj/machinery/alarm, aidisabled, ANY)

@@ -13,7 +13,7 @@
 	cargo_capacity = 5
 	max_equip = 3
 	var/datum/effect/effect/system/ion_trail_follow/ion_trail
-	var/stabilization_enabled = 1
+	var/stabilization_enabled = 1 as num
 
 	stomp_sound = 'sound/machines/hiss.ogg'
 	swivel_sound = null

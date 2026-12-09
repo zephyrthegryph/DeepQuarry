@@ -32,7 +32,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 	var/icon_state		// the icon_state of the accessory
 	var/preview_state	// a custom preview state for whatever reason
 
-	var/name = DEVELOPER_WARNING_NAME // the preview name of the accessory
+	var/name = DEVELOPER_WARNING_NAME as text // the preview name of the accessory
 
 	/// Determines if the accessory will be skipped or included in random hair generations
 	var/gender = NEUTER
@@ -41,18 +41,18 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 	var/list/species_allowed = list(SPECIES_HUMAN, SPECIES_SKRELL, SPECIES_UNATHI, SPECIES_TAJARAN, SPECIES_TESHARI, SPECIES_NEVREAN, SPECIES_AKULA, SPECIES_SERGAL, SPECIES_FENNEC, SPECIES_ZORREN_HIGH, SPECIES_VULPKANIN, SPECIES_XENOCHIMERA, SPECIES_XENOHYBRID, SPECIES_VASILISSAN, SPECIES_RAPALA, SPECIES_PROTEAN, SPECIES_ALRAUNE, SPECIES_WEREBEAST, SPECIES_SHADEKIN, SPECIES_SHADEKIN_CREW, SPECIES_ALTEVIAN, SPECIES_LLEILL, SPECIES_HANNER, SPECIES_ZADDAT, SPECIES_SPARKLE, SPECIES_PROMETHEAN, SPECIES_ZORREN_DARK) // ALLOW(instance_list): kept: interned by contents in New() (intern_list); read-only
 
 	/// If the accessory can be selected normally. If FALSE, only staff can select it.
-	var/can_be_selected = TRUE
+	var/can_be_selected = TRUE as num
 
 	/// Whether or not the accessory can be affected by colouration
-	var/do_colouration = 1
+	var/do_colouration = 1 as num
 
-	var/color_blend_mode = ICON_MULTIPLY	// If checked.
+	var/color_blend_mode = ICON_MULTIPLY as num	// If checked.
 
 	/// Ckey of person allowed to use this, if defined.
 	var/list/ckeys_allowed = null
 
 	/// Should this sprite block emissives?
-	var/em_block = FALSE
+	var/em_block = FALSE as num
 
 	/// What body parts we hide when this accessory is worn. Only blocks the body part if the accompanying organ in body_parts is also enabled.
 	var/list/hide_body_parts //Uses organ tag defines. Bodyparts in this list do not have their icons rendered, allowing for more spriter freedom when doing taur/digitigrade stuff.

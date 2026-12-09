@@ -1,5 +1,5 @@
 /datum/event/apc_damage
-	var/apcSelectionRange	= 25
+	var/apcSelectionRange	= 25 as num
 
 /datum/event/apc_damage/start()
 	var/obj/machinery/power/apc/A = acquire_random_apc()

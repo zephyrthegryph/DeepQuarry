@@ -6,11 +6,11 @@ SYSTEM_DEF(dbcore)
 
 	COOLDOWN_DECLARE(failed_connection_timeout)
 
-	var/failed_connections = 0
+	var/failed_connections = 0 as num
 
 	var/last_error
 
-	var/max_concurrent_queries = 25
+	var/max_concurrent_queries = 25 as num
 
 	var/connection  // Arbitrary handle returned from rust_g.
 

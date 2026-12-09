@@ -10,7 +10,7 @@
 	desc = "A very compact personal teleportation device.  It's very precise and safe, however it can only be used a few times."
 	icon = 'icons/obj/device.dmi'
 	icon_state = "hand_tele" //temporary
-	var/uses = 3.0
+	var/uses = 3.0 as num
 	w_class = ITEMSIZE_TINY
 	item_state = "paper"
 

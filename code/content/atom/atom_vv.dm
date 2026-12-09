@@ -24,7 +24,7 @@
 	timeout = 0
 	var/transform_kind
 	var/x_mod
-	var/num_spins = -1
+	var/num_spins = -1 as num
 	var/spins_per_sec
 	recheck_on_open = TRUE
 
@@ -50,7 +50,7 @@ CAPABILITIES(/datum/prompt/choice/vv_edit)
 	step = 1
 	var/transform_kind
 	var/x_mod
-	var/num_spins = -1
+	var/num_spins = -1 as num
 	var/spins_per_sec
 	recheck_on_open = TRUE
 

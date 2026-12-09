@@ -42,7 +42,7 @@
 	description = "It's grrrrrape!"
 	taste_description = "grapes"
 	color = "#863333"
-	var/sugary = TRUE ///So non-sugary juices don't make Unathi snooze.
+	var/sugary = TRUE as num ///So non-sugary juices don't make Unathi snooze.
 
 	glass_name = "grape juice"
 	glass_desc = "It's grrrrrape!"

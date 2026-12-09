@@ -208,7 +208,7 @@
 	var/id
 	var/text
 	var/list/arguments
-	var/modal_type = "message"
+	var/modal_type = "message" as text
 
 /datum/tgui_modal/New(id, text, list/arguments)
 	src.id = id

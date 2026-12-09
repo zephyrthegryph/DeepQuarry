@@ -5,7 +5,7 @@
 GLOBAL_LIST(capability_runtime_records)
 
 /datum/capability_runtime
-	var/bits = 0
+	var/bits = 0 as num
 	var/list/data
 	var/list/extras
 

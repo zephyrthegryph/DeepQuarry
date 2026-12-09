@@ -30,12 +30,12 @@
 	var/obj/machinery/embedded_controller/radio/console
 	/// The port it is docking, docked or undocking with.
 	var/datum/docking_port/peer
-	var/dock_state = DOCK_UNDOCKED
-	var/control_mode = DOCK_MODE_NONE
+	var/dock_state = DOCK_UNDOCKED as num
+	var/control_mode = DOCK_MODE_NONE as num
 	/// Client: its ready report went to the server for the operation in flight. Server: the client's ready report came.
-	var/ready_reported = FALSE
+	var/ready_reported = FALSE as num
 	/// When on, docking and undocking leave the airlocks and hatches to the crew.
-	var/override_enabled = FALSE
+	var/override_enabled = FALSE as num
 	/// A server takes only requests carrying these, when set.
 	var/docking_codes
 	/// The name on the docking monitor; area and coordinates when unset.

@@ -12,8 +12,8 @@
 	var/tmp/client/client
 	/// job id text -> TRUE, for acked asset jobs.
 	var/tmp/list/completed_asset_jobs
-	var/tmp/last_asset_job = 0
-	var/tmp/last_completed_asset_job = 0
+	var/tmp/last_asset_job = 0 as num
+	var/tmp/last_completed_asset_job = 0 as num
 	/// job id text -> list(target, proc_ref, args): who continues when the ack arrives.
 	var/tmp/list/asset_waiters
 	/// Window id -> the /datum/tgui_window open on this connection (a declared keyed relation: a deleted window leaves it).

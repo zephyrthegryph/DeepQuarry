@@ -13,11 +13,11 @@ STATIC_ENTRY(atom_shielding)
 	return entry_make(ENTRY_ATOM_SHIELDING, null, list("deflection" = deflection, "damage_wear" = damage_wear, "announce_bands" = announce_bands, "rad_material" = rad_material, "rad_thickness_mm" = rad_thickness_mm))
 
 /datum/type_trait/atom_shielding
-	var/deflection = 0
-	var/damage_wear = "scrapes and dents"
-	var/announce_bands = FALSE
+	var/deflection = 0 as num
+	var/damage_wear = "scrapes and dents" as text
+	var/announce_bands = FALSE as num
 	var/rad_material = null
-	var/rad_thickness_mm = 0
+	var/rad_thickness_mm = 0 as num
 
 /datum/type_trait/atom_shielding/copy_values(datum/type_trait/atom_shielding/into)
 	into.deflection = deflection

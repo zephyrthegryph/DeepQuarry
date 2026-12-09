@@ -7,15 +7,15 @@
 	w_class = ITEMSIZE_SMALL
 	volume = 80
 
-	var/bitesize = 1
-	var/bitecount = 0
+	var/bitesize = 1 as num
+	var/bitecount = 0 as num
 	var/trash = null
 	var/slice_path
 	var/slices_num
 	var/dried_type = null
-	var/dry = 0
-	var/survivalfood = FALSE
-	var/nutriment_amt = 0
+	var/dry = 0 as num
+	var/survivalfood = FALSE as num
+	var/nutriment_amt = 0 as num
 	var/list/nutriment_desc = list("food" = 1) // ALLOW(instance_list): d: add_reagent() stores it by reference as the nutriment data, and nutriment mix_data() edits that list; sharing it gains nothing (see memory_lists_audit.md)
 	var/tmp/datum/reagent/nutriment/coating/coating
 	/// The batter or breading over the food, as an image of its flattened icon (raw while it is uncooked, cooked after cook()).
@@ -25,17 +25,17 @@
 	var/icon/flat_icon = null //Used to cache a flat icon generated from dipping in batter. This is used again to make the cooked-batter-overlay
 	/// Batter looks waiting for flat_icon to land from the portrait cache, in order ("raw", "cooked").
 	var/list/coating_stages
-	var/do_coating_prefix = 1 //If 0, we wont do "battered thing" or similar prefixes. Mainly for recipes that include batter but have a special name
+	var/do_coating_prefix = 1 as num //If 0, we wont do "battered thing" or similar prefixes. Mainly for recipes that include batter but have a special name
 
 	/// Used for foods that are "cooked" without being made into a specific recipe or combination.
 	/// Generally applied during modification cooking with oven/fryer
 	/// Used to stop deepfried meat from looking like slightly tanned raw meat, and make it actually look cooked
 	var/cooked_icon = null
 	/// Monotonic serving sequence used by the generic contract event ledger.
-	var/contract_consumption_sequence = 0
+	var/contract_consumption_sequence = 0 as num
 
 	/// If this has a wrapper on it. If true, it will print a message and ask you to remove it
-	var/package = FALSE
+	var/package = FALSE as num
 	/// Packaged meals drop this trash type item when opened, if set
 	var/package_trash
 	/// Packaged meals switch to this state when opened, if set
@@ -44,14 +44,14 @@
 	var/package_opening_state
 
 	/// If this is canned. If true, it will print a message and ask you to open it
-	var/canned = FALSE
+	var/canned = FALSE as num
 	/// Canned food switch to this state when opened, if set
 	var/canned_open_state
 
 	/// For packaged/canned food sounds
 	var/opening_sound = null
 	/// Sound of eating.
-	var/eating_sound = SFX_ITEMS_EATFOOD
+	var/eating_sound = SFX_ITEMS_EATFOOD as text
 
 	/// What it says when it is emptied into an open container held to it (a /datum/msg type), or null: it is not (an egg is cracked, a fruit torn open).
 	var/opens_into
@@ -60,7 +60,7 @@
 	food_can_insert_micro = TRUE
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 /// The nutriment a snack starts with: two units per point of `nutriment_amt`.
 /obj/item/reagent_containers/food/snacks/proc/nutriment_units()
@@ -480,7 +480,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/chocolateegg)
 	nutriment_desc = list("sweetness", "donut")
 	nutriment_amt = 3
 	bitesize = 4
-	var/overlay_state = "donut_inbox"
+	var/overlay_state = "donut_inbox" as text
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/donut)
 	configure(atom_rules(price_tag = 1, description_fluff = "These donuts claim to be made fresh daily in a boutique bakery in New Reykjavik and delivered to Nanotrasen's hardworking asset protection crew. They're probably synthesized."))
@@ -770,8 +770,8 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/boiledegg)
 
 /obj/item/reagent_containers/food/snacks/organ
 	/// The protein and toxin units it rolled (rolls()).
-	var/organ_protein = 0
-	var/organ_toxin = 0
+	var/organ_protein = 0 as num
+	var/organ_toxin = 0 as num
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/organ)
 	configure(item_handling(center_x = 16, center_y = 16))

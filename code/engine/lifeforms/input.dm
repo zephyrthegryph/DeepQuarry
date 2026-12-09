@@ -58,7 +58,7 @@
 	/// A drag's destination.
 	var/atom/over
 	/// A hover: TRUE on enter, FALSE on exit.
-	var/entered = FALSE
+	var/entered = FALSE as num
 	/// The native hook's own arguments by name (location, control, src_location, over_location, src_control, over_control, params).
 	var/list/native
 

@@ -12,9 +12,9 @@
 	icon_state = "syndbeacon"
 	anchored = TRUE
 	density = TRUE
-	var/temptext = ""
-	var/selfdestructing = 0
-	var/charges = 1
+	var/temptext = "" as text
+	var/selfdestructing = 0 as num
+	var/charges = 1 as num
 
 
 
@@ -96,7 +96,7 @@ CAPABILITIES(/obj/machinery/syndicate_beacon)
 	layer = MOB_LAYER - 0.1 //so people can't hide it and it's REALLY OBVIOUS
 
 	active = 0
-	var/icontype = "beacon"
+	var/icontype = "beacon" as text
 
 /// Draws its (stealth) power while active.
 /obj/machinery/power/singularity_beacon/proc/Activate(mob/user = null)

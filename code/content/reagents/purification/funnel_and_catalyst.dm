@@ -11,7 +11,7 @@
 	/// How far each solid that is dissolving has got (a record per solid; one that is not dissolving has none).
 	var/list/datum/solid_progress/dissolutions
 	/// When the solids were last stepped (CLOCK_WORLD): the dissolving counts the time since, whoever asks.
-	var/dissolve_at = 0
+	var/dissolve_at = 0 as num
 	/// The clip-on electrode pair dipping into the liquid, or null: what an electrolysis needs besides a hot plate that is on.
 	var/obj/item/chem_electrode/electrode
 

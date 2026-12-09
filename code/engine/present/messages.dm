@@ -16,11 +16,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/msg)
 	var/self
 	var/others
 	var/blind
-	var/span_class = "notice"
+	var/span_class = "notice" as text
 	/// Range for the others line.
 	var/range
 	/// MSG_DISPLAY_*: how a refusal is shown to the actor (MSG_BALLOON declares a balloon alert).
-	var/display = MSG_DISPLAY_CHAT
+	var/display = MSG_DISPLAY_CHAT as num
 	/// The chat category (MESSAGE_TYPE_*) the lines are filed under; null lets the panel file them by span class.
 	var/chat_type
 

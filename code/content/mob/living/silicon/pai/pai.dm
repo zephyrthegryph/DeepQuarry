@@ -10,12 +10,12 @@
 
 
 	idcard_type = /obj/item/card/id
-	var/idaccessible = 0
+	var/idaccessible = 0 as num
 
-	var/network = "SS13"
+	var/network = "SS13" as text
 	var/obj/machinery/camera/current = null
 
-	var/ram = 100	// Used as currency to purchase different abilities
+	var/ram = 100 as num	// Used as currency to purchase different abilities
 	/// Installed software: id -> TRUE. The definitions are GLOB.pai_software_by_key[id].
 	var/list/software = list() // ALLOW(instance_list): d: per-mob software, sized at creation and filled in place; mobs are few
 
@@ -26,14 +26,14 @@
 
 	var/atom/movable/screen/pai/pai_fold_display = null
 
-	var/chassis_name = PAI_DEFAULT_CHASSIS	// A record of your chosen chassis.
+	var/chassis_name = PAI_DEFAULT_CHASSIS as text	// A record of your chosen chassis.
 
 	var/obj/item/pai_cable/cable		// The cable we produce and use when door or camera jacking
 
 	var/master				// Name of the one who commands us
 	var/master_dna			// DNA string for owner verification
 							// Keeping this separate from the laws var, it should be much more difficult to modify
-	var/pai_law0 = "Serve your master."
+	var/pai_law0 = "Serve your master." as text
 	var/pai_laws				// String for additional operating instructions our master might give us
 
 	var/silence_time			// Timestamp when we were silenced (normally via EMP burst), set to null after silence has faded
@@ -45,23 +45,23 @@
 
 	var/obj/item/pda/ai/pai/pda = null
 
-	var/paiHUD = 0			// Toggles whether the AR HUD is active or not
-	var/paiDA = 0			// Death alarm
+	var/paiHUD = 0 as num			// Toggles whether the AR HUD is active or not
+	var/paiDA = 0 as num			// Death alarm
 
-	var/medical_cannotfind = 0
+	var/medical_cannotfind = 0 as num
 	var/datum/data/record/medicalActive1		// Datacore record declarations for record software
 	var/datum/data/record/medicalActive2
 
-	var/security_cannotfind = 0
+	var/security_cannotfind = 0 as num
 	var/datum/data/record/securityActive1		// Could probably just combine all these into one
 	var/datum/data/record/securityActive2
 
-	var/hackprogress = 0				// Possible values: 0 - 1000, >= 1000 means the hack is complete and will be reset upon next check
-	var/hack_aborted = 0
+	var/hackprogress = 0 as num				// Possible values: 0 - 1000, >= 1000 means the hack is complete and will be reset upon next check
+	var/hack_aborted = 0 as num
 
 	var/obj/item/radio/integrated/signal/sradio // AI's signaller
 
-	var/translator_on = 0 // keeps track of the translator module
+	var/translator_on = 0 as num // keeps track of the translator module
 	/// Languages the translator module actually granted (as opposed to ones this pai
 	/// already knew) -- only these are removed when the translator toggles off, so
 	/// toggling doesn't strip a language the pai natively knows. See
@@ -70,23 +70,23 @@
 
 
 
-	var/eye_glow = TRUE
-	var/hide_glow = FALSE
-	var/eye_color = "#00ff0d"
+	var/eye_glow = TRUE as num
+	var/hide_glow = FALSE as num
+	var/eye_color = "#00ff0d" as text
 	var/icon/holo_icon_south
 	var/icon/holo_icon_north
 	var/icon/holo_icon_east
 	var/icon/holo_icon_west
 
 	//These vars keep track of whether you have the related software, used for easily updating the UI
-	var/soft_ut = FALSE	//universal translator
-	var/soft_mr = FALSE	//medical records
-	var/soft_sr = FALSE	//security records
-	var/soft_dj = FALSE	//door jack
-	var/soft_as = FALSE	//atmosphere sensor
-	var/soft_si = FALSE	//signaler
-	var/soft_ar = FALSE	//ar hud
-	var/soft_da = FALSE //death alarm
+	var/soft_ut = FALSE as num	//universal translator
+	var/soft_mr = FALSE as num	//medical records
+	var/soft_sr = FALSE as num	//security records
+	var/soft_dj = FALSE as num	//door jack
+	var/soft_as = FALSE as num	//atmosphere sensor
+	var/soft_si = FALSE as num	//signaler
+	var/soft_ar = FALSE as num	//ar hud
+	var/soft_da = FALSE as num //death alarm
 
 	var/datum/tgui_module/pai_chassis/pai_ui_chassis
 

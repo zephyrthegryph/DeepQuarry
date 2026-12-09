@@ -11,13 +11,13 @@
 	slot = ACCESSORY_SLOT_MEDAL
 
 	var/stored_name
-	var/badge_string = "Corporate Security"
+	var/badge_string = "Corporate Security" as text|null
 	special_handling = TRUE
 	///var for attack_self chain
-	var/sheriff_badge = FALSE
+	var/sheriff_badge = FALSE as num
 	///Another var for attack_self chain
-	var/fluff_badge = FALSE
-	var/holo = FALSE
+	var/fluff_badge = FALSE as num
+	var/holo = FALSE as num
 
 /obj/item/clothing/accessory/badge/proc/set_name(new_name)
 	stored_name = new_name
@@ -394,7 +394,7 @@ CAPABILITIES(/obj/item/clothing/accessory/dosimeter)
 
 /// How dark the film is: 0 white, 1 darker, 2 black (same as the icon states). A dosimeter holding it
 /// reads it as current_film.state.
-/obj/item/dosimeter_film/var/state = 0
+/obj/item/dosimeter_film/var/state = 0 as num
 
 /obj/item/dosimeter_film/proc/update_state(tostate)
 	set_icon_state(tostate)

@@ -15,9 +15,9 @@
 
 /datum/medical_scenario
 	/// Display name in the picker.
-	var/name = "scenario"
+	var/name = "scenario" as text
 	/// One-line clinical hook shown next to the name in the picker.
-	var/description = ""
+	var/description = "" as text
 
 /// Default severity for a freshly-seeded condition. Lets symptoms show
 /// up immediately on inspection without bypassing the progression curve.

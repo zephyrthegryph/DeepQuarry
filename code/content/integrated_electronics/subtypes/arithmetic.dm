@@ -327,7 +327,7 @@
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
 	complexity = 1
 	power_draw_per_use = 1 // one of the most basic operators there is.
-	var/i = 1
+	var/i = 1 as num
 
 
 /obj/item/integrated_circuit/arithmetic/iterator/do_work()

@@ -14,18 +14,18 @@
 	var/obj/item/modular_computer/tablet/fabricated_tablet = null
 
 	// Utility vars
-	var/state = 0 							// 0: Select device type, 1: Select loadout, 2: Payment, 3: Thankyou screen
-	var/devtype = 0 						// 0: None(unselected), 1: Laptop, 2: Tablet
-	var/total_price = 0						// Price of currently vended device.
+	var/state = 0 as num 							// 0: Select device type, 1: Select loadout, 2: Payment, 3: Thankyou screen
+	var/devtype = 0 as num 						// 0: None(unselected), 1: Laptop, 2: Tablet
+	var/total_price = 0 as num						// Price of currently vended device.
 
 	// Device loadout
-	var/dev_cpu = 1							// 1: Default, 2: Upgraded
-	var/dev_battery = 1						// 1: Default, 2: Upgraded, 3: Advanced
-	var/dev_disk = 1						// 1: Default, 2: Upgraded, 3: Advanced
-	var/dev_netcard = 0						// 0: None, 1: Basic, 2: Long-Range
-	var/dev_tesla = 0						// 0: None, 1: Standard
-	var/dev_nanoprint = 0					// 0: None, 1: Standard
-	var/dev_card = 0						// 0: None, 1: Standard
+	var/dev_cpu = 1 as num							// 1: Default, 2: Upgraded
+	var/dev_battery = 1 as num						// 1: Default, 2: Upgraded, 3: Advanced
+	var/dev_disk = 1 as num						// 1: Default, 2: Upgraded, 3: Advanced
+	var/dev_netcard = 0 as num						// 0: None, 1: Basic, 2: Long-Range
+	var/dev_tesla = 0 as num						// 0: None, 1: Standard
+	var/dev_nanoprint = 0 as num					// 0: None, 1: Standard
+	var/dev_card = 0 as num						// 0: None, 1: Standard
 
 CAPABILITIES(/obj/machinery/lapvend)
 	owns_one(nameof(fabricated_laptop), /obj/item/modular_computer/laptop)

@@ -1,5 +1,5 @@
 /mob/living/silicon
-	var/register_alarms = 1
+	var/register_alarms = 1 as num
 	var/datum/tgui_module/alarm_monitor/all/robot/alarm_monitor
 	var/datum/tgui_module/atmos_control/robot/atmos_control
 	var/datum/tgui_module/crew_manifest/robot/crew_manifest

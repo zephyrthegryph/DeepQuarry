@@ -25,9 +25,9 @@
 	open = TRUE
 	cell_type =  /obj/item/cell/protean
 	var/obj/item/rig/assimilated_rig
-	var/can_assimilate_rig = TRUE
+	var/can_assimilate_rig = TRUE as num
 	/// The protean is dormant: the cluster is a dead weight that protects nobody.
-	var/inert = FALSE
+	var/inert = FALSE as num
 	/// The wearer whose injuries this cluster soaks (not the protean itself).
 	var/mob/living/carbon/human/soaking_wearer
 

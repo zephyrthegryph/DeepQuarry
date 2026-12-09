@@ -21,11 +21,11 @@
 	desc = "Primarily for blocking subspace communications, preventing the use of headsets, PDAs, and communicators. Also masks suit sensors."	// Added suit sensor jamming
 	icon = 'icons/obj/device.dmi'
 	icon_state = "jammer0"
-	var/active_state = "jammer1"
+	var/active_state = "jammer1" as text
 
-	var/jam_range = 7
+	var/jam_range = 7 as num
 	var/obj/item/cell/device/weapon/power_source
-	var/tick_cost = 5 // For the ERPs.
+	var/tick_cost = 5 as num // For the ERPs.
 
 
 CAPABILITIES(/obj/item/radio_jammer)
@@ -38,7 +38,7 @@ CAPABILITIES(/obj/item/radio_jammer)
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
 	op("item", item(/obj/item/cell/device/weapon), label("Insert cell"), then(PROC_REF(interaction_item)))
 
-/obj/item/radio_jammer/var/on = FALSE
+/obj/item/radio_jammer/var/on = FALSE as num
 
 // a running jammer stops jamming.
 /obj/item/radio_jammer/on_destroy(force)

@@ -46,7 +46,7 @@
 
 	supernatural = TRUE
 
-	var/construct_type = "shade"
+	var/construct_type = "shade" as text
 	var/list/construct_spells = list() // ALLOW(instance_list): d: per-mob construct_spells, sized at creation and filled in place; mobs are few
 
 

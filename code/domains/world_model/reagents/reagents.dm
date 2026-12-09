@@ -1,85 +1,85 @@
 /datum/reagent
-	var/name = REAGENT_DEVELOPER_WARNING
-	var/id = REAGENT_ID_DEVELOPER_WARNING
-	var/description = REAGENT_DESC_DEVELOPER_WARNING
-	var/taste_description = "bitterness"
-	var/taste_mult = 1 //how this taste compares to others. Higher values means it is more noticable
+	var/name = REAGENT_DEVELOPER_WARNING as text
+	var/id = REAGENT_ID_DEVELOPER_WARNING as text
+	var/description = REAGENT_DESC_DEVELOPER_WARNING as text
+	var/taste_description = "bitterness" as text
+	var/taste_mult = 1 as num //how this taste compares to others. Higher values means it is more noticable
 	var/tmp/datum/reagents/holder = null
-	var/reagent_state = SOLID
+	var/reagent_state = SOLID as num
 	var/list/data = null
-	var/volume = 0
+	var/volume = 0 as num
 	/// Heat capacity per unit, J/K (holders sum it: /datum/reagents/proc/heat_capacity()).
-	var/specific_heat = REAGENT_SPECIFIC_HEAT_DEFAULT
-	var/metabolism = REM // This would be 0.2 normally
+	var/specific_heat = REAGENT_SPECIFIC_HEAT_DEFAULT as num
+	var/metabolism = REM as num // This would be 0.2 normally
 	var/list/filtered_organs	// Organs that will slow the processing of this chemical.
-	var/mrate_static = FALSE	//If the reagent should always process at the same speed, regardless of species, make this TRUE
-	var/ingest_met = 0
-	var/touch_met = 0
-	var/dose = 0
-	var/max_dose = 0
-	var/overdose = 0		//Amount at which overdose starts
-	var/overdose_mod = 1	//Modifier to overdose damage
-	var/can_overdose_touch = FALSE	// Can the chemical OD when processing on touch?
-	var/scannable = SCANNABLE_SECRETIVE // Shows up on health analyzers.
+	var/mrate_static = FALSE as num	//If the reagent should always process at the same speed, regardless of species, make this TRUE
+	var/ingest_met = 0 as num
+	var/touch_met = 0 as num
+	var/dose = 0 as num
+	var/max_dose = 0 as num
+	var/overdose = 0 as num		//Amount at which overdose starts
+	var/overdose_mod = 1 as num	//Modifier to overdose damage
+	var/can_overdose_touch = FALSE as num	// Can the chemical OD when processing on touch?
+	var/scannable = SCANNABLE_SECRETIVE as num // Shows up on health analyzers.
 
-	var/affects_dead = 0	// Does this chem process inside a corpse without outside intervention required?
-	var/affects_robots = 0	// Does this chem process inside a Synth?
+	var/affects_dead = 0 as num	// Does this chem process inside a corpse without outside intervention required?
+	var/affects_robots = 0 as num	// Does this chem process inside a Synth?
 
 	var/allergen_type		// What potential allergens does this contain?
 	var/medallergen_type	// What potential medical allergens does this contain?
-	var/allergen_factor = 2	// If the potential allergens are mixed and low-volume, they're a bit less dangerous. Needed for drinks because they're a single reagent compared to food which contains multiple seperate reagents.
+	var/allergen_factor = 2 as num	// If the potential allergens are mixed and low-volume, they're a bit less dangerous. Needed for drinks because they're a single reagent compared to food which contains multiple seperate reagents.
 
 	var/cup_icon_state = null
 	var/cup_name = null
 	var/cup_desc = null
-	var/cup_center_of_mass_x = 0
-	var/cup_center_of_mass_y = 0
+	var/cup_center_of_mass_x = 0 as num
+	var/cup_center_of_mass_y = 0 as num
 	var/cup_prefix = null
 
-	var/color = "#000000"
-	var/color_weight = 1
+	var/color = "#000000" as text
+	var/color_weight = 1 as num
 
-	var/glass_icon = DRINK_ICON_DEFAULT
-	var/glass_name = "something"
-	var/glass_desc = "It's a glass of... what, exactly?"
+	var/glass_icon = DRINK_ICON_DEFAULT as text
+	var/glass_name = "something" as text
+	var/glass_desc = "It's a glass of... what, exactly?" as text
 	var/list/glass_special = null // null equivalent to list()
 
-	var/from_belly = FALSE
-	var/dialysis_returnable = TRUE
-	var/wiki_flag = 0 // Bitflags for secret/food/drink reagent sorting
+	var/from_belly = FALSE as num
+	var/dialysis_returnable = TRUE as num
+	var/wiki_flag = 0 as num // Bitflags for secret/food/drink reagent sorting
 	var/supply_conversion_value = null
 	var/industrial_use = null // unique description for export off station
 	/// A list of traits to apply while the reagent is being metabolized.
 	var/list/metabolized_traits
 
 	/// This cycle's body dose factor (body_dose_factor(): blood capacity), set by on_mob_life() for the length of the cycle: what scales the effect of the dose.
-	var/tmp/dose_factor = 1
+	var/tmp/dose_factor = 1 as num
 
 	/// This cycle's base overdose injury, set by on_mob_life() around its overdose() call (Rust worked it out with the cycle).
 	var/tmp/overdose_injury
 
-	var/coolant_modifier = -0.5 // this is multiplied by the volume of the reagent. Most things are not good coolant. EX: Water is 1, coolant is 2. -1 would be a bad reagent for cooling.
+	var/coolant_modifier = -0.5 as num // this is multiplied by the volume of the reagent. Most things are not good coolant. EX: Water is 1, coolant is 2. -1 would be a bad reagent for cooling.
 
 	var/glass_icon_file = null
 	var/glass_icon_state = null
-	var/glass_center_of_mass_x = 0
-	var/glass_center_of_mass_y = 0
+	var/glass_center_of_mass_x = 0 as num
+	var/glass_center_of_mass_y = 0 as num
 
 	///How much (if any) of this reagent penetrates through skin and into the bloodstream. Ranges from 0 (none at all) to 1 (100% transfer from skin to blood).
 	///This is for chemicals that don't have any special touch effects.
-	var/dermal_absorption = 0
+	var/dermal_absorption = 0 as num
 
 	// P2-S13: species gates as data. SPECIES_TAG_BIT(IS_*) masks of species this
 	// reagent does nothing to by that route (the affect_* proc is not called).
 	// Numbers, not lists: reagent datums are instanced per holder.
-	var/immune_species_blood = 0
-	var/immune_species_ingest = 0
-	var/immune_species_touch = 0
+	var/immune_species_blood = 0 as num
+	var/immune_species_ingest = 0 as num
+	var/immune_species_touch = 0 as num
 	/// SPECIES_TAG_BIT mask of species for which this type's own extra effects are
 	/// inert (read with `inert_for()`): parent-type effects a proc chains to still
 	/// run, only the extras it gates are skipped. Also gates the base overdose and
 	/// withdrawal. Default: diona, who ignore most drugs.
-	var/inert_species = SPECIES_TAG_BIT(IS_DIONA)
+	var/inert_species = SPECIES_TAG_BIT(IS_DIONA) as num
 	/// Per-species multiplier on this reagent's own effect strength: IS_* -> mult.
 	/// Read with `species_mult()`; unlisted species get 1.
 	var/alist/species_strength
@@ -91,7 +91,7 @@
 	var/alist/species_injuries_ingest
 	var/alist/species_injuries_touch
 	/// SPECIES_TAG_BIT mask of species a sugary reagent sedates (see `sugar_sedation()`).
-	var/sugar_sedated_species = SPECIES_TAG_BIT(IS_UNATHI)
+	var/sugar_sedated_species = SPECIES_TAG_BIT(IS_UNATHI) as num
 
 /// Is `owner`'s species in the SPECIES_TAG_BIT mask `mask`?
 /datum/reagent/proc/species_in(mob/living/owner, mask)

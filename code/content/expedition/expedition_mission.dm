@@ -12,22 +12,22 @@
 
 /datum/expedition_mission
 	/// Short title shown on the launch console.
-	var/name = "Expedition"
+	var/name = "Expedition" as text
 	/// Flavour / briefing text.
-	var/desc = "A standard expedition."
+	var/desc = "A standard expedition." as text
 	/// Difficulty band (EXP_DIFF_*). Scales content and rewards.
-	var/difficulty = EXP_DIFF_LOW
+	var/difficulty = EXP_DIFF_LOW as num
 	/// EXP_MISSION_* state.
-	var/state = EXP_MISSION_ACTIVE
+	var/state = EXP_MISSION_ACTIVE as num
 	/// Back-reference to the site, set in populate().
 	var/tmp/datum/expedition_site/site
 	/// Base survey points / Thalers paid on success.
-	var/reward_points = 100
-	var/reward_cash = 250
+	var/reward_points = 100 as num
+	var/reward_cash = 250 as num
 	/// The objectives this mission is made of.
 	var/list/objectives
 	/// Optional time limit (0 = none); failure if the deadline passes.
-	var/time_limit = 0
+	var/time_limit = 0 as num
 	COOLDOWN_DECLARE(deadline)
 	/// Optional: pin the enemy faction (EXP_FACTION_*). 0/null = roll one for the site.
 	var/faction_type = null

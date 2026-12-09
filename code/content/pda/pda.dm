@@ -11,22 +11,22 @@
 	sprite_sheets = list(SPECIES_TESHARI = 'icons/mob/species/teshari/id.dmi')
 
 	//Main variables
-	var/pdachoice = 1
+	var/pdachoice = 1 as num
 	var/owner = null
 	var/default_cartridge = 0 // Access level defined by cartridge
 	var/obj/item/cartridge/cartridge = null //current cartridge
 
 	//Secondary variables
-	var/model_name = "Thinktronic 5230 Personal Data Assistant"
+	var/model_name = "Thinktronic 5230 Personal Data Assistant" as text
 	var/tmp/datum/data/pda/utility/scanmode/scanmode
 
-	var/lock_code = "" // Lockcode to unlock uplink
+	var/lock_code = "" as text // Lockcode to unlock uplink
 
-	var/honkamt = 0 //How many honks left when infected with honk.exe
-	var/detonate = 1 // Can the PDA be blown up?
-	var/ttone = "beep" //The ringtone!
-	var/hidden = 0 // Is the PDA hidden from the PDA list?
-	var/touch_silent = 0 //If 1, no beeps on interacting.
+	var/honkamt = 0 as num //How many honks left when infected with honk.exe
+	var/detonate = 1 as num // Can the PDA be blown up?
+	var/ttone = "beep" as text //The ringtone!
+	var/hidden = 0 as num // Is the PDA hidden from the PDA list?
+	var/touch_silent = 0 as num //If 1, no beeps on interacting.
 
 	var/obj/item/card/id/id = null //Making it possible to slot an ID card into the PDA so it can function as both.
 	var/ownjob = null //related to above - this is assignment (potentially alt title)
@@ -34,7 +34,7 @@
 
 	var/obj/item/paicard/pai = null	// A slot for a personal AI device
 
-	var/spam_proof = FALSE // If true, it can't be spammed by random events.
+	var/spam_proof = FALSE as num // If true, it can't be spammed by random events.
 
 	var/tmp/datum/data/pda/app/current_app
 	var/tmp/datum/data/pda/app/lastapp
@@ -57,13 +57,13 @@
 	var/list/shortcut_cat_order
 	var/list/notifying_programs
 	/// A pen is in its slot (drawn as the pen on the edge); a new PDA holds one (Initialize makes it).
-	var/pen_slotted = TRUE
+	var/pen_slotted = TRUE as num
 	/// The flashlight app has the light on (drawn as the lit lamp).
-	var/flashlight_lit = FALSE
-	var/retro_mode = 0
+	var/flashlight_lit = FALSE as num
+	var/retro_mode = 0 as num
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 /obj/item/pda/draw(datum/look/look)
 	..()
@@ -490,7 +490,7 @@ CAPABILITIES(/obj/item/storage/box/PDAs)
 
 // === merged from pda_vr.dm during hard-fork de-suffix (chain-verified, vr->ch order preserved) ===
 /obj/item/pda
-	var/delete_id = FALSE			//Guaranteed deletion of ID upon deletion of PDA
+	var/delete_id = FALSE as num			//Guaranteed deletion of ID upon deletion of PDA
 
 /obj/item/pda/multicaster/exploration
 	owner = "Exploration Department"

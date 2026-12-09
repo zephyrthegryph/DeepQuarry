@@ -7,12 +7,12 @@
 	w_class = ITEMSIZE_SMALL
 	MATERIAL_BULK(MAT_GLASS, 200)
 	flags = NOBLUDGEON
-	var/contains = 0 // 0 = nothing, 1 = money, 2 = animal, 3 = spiderling
+	var/contains = 0 as num // 0 = nothing, 1 = money, 2 = animal, 3 = spiderling
 
 	///If we can fill it with water
-	var/can_fill = FALSE
+	var/can_fill = FALSE as num
 	///If we are filled with water.
-	var/filled = FALSE
+	var/filled = FALSE as num
 
 TYPE_TABLE_DECLARE(/obj/item/glass_jar, glass_jar_mobs, list(/mob/living/simple_mob/animal/passive/lizard, /mob/living/simple_mob/animal/passive/mouse, /mob/living/simple_mob/animal/sif/leech, /mob/living/simple_mob/animal/sif/frostfly, /mob/living/simple_mob/animal/sif/glitterfly))
 

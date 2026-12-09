@@ -6,12 +6,12 @@
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 	circuit = VARIANT(/obj/item/circuitboard/quantumpad)
-	var/teleport_cooldown = 400 //30 seconds base due to base parts
-	var/teleport_speed = 50
+	var/teleport_cooldown = 400 as num //30 seconds base due to base parts
+	var/teleport_speed = 50 as num
 	COOLDOWN_DECLARE(teleport_cooldown_until) //to handle the cooldown
-	var/teleporting = 0 //if it's in the process of teleporting
-	var/power_efficiency = 1
-	var/boosted = 0 // do we teleport mecha?
+	var/teleporting = 0 as num //if it's in the process of teleporting
+	var/power_efficiency = 1 as num
+	var/boosted = 0 as num // do we teleport mecha?
 	var/tmp/obj/machinery/power/quantumpad/linked_pad
 
 	//mapping: a pad whose map_pad_link_id names another pad's map_pad_id links to it (REL_KEYED below)

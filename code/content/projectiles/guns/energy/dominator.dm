@@ -22,7 +22,7 @@
 	list(mode_name="lethal", charge_cost=480,projectile_type=/obj/item/projectile/beam/dominator, modifystate="dominatorkill", fire_sound=SFX_WEAPONS_GAUSS_SHOOT),
 	)
 
-	var/emagged = FALSE
+	var/emagged = FALSE as num
 
 
 /obj/item/gun/energy/gun/fluff/dominator/special_check(mob/user)

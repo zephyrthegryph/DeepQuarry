@@ -5,7 +5,7 @@
 	desc = "Balanced power generation and zapping."
 	icon = 'icons/obj/tesla_engine/tesla_coil.dmi'
 	icon_state = "coil0"
-	var/icontype = "coil"
+	var/icontype = "coil" as text
 	anchored = FALSE
 	density = TRUE
 
@@ -14,12 +14,12 @@
 
 	circuit = /obj/item/circuitboard/tesla_coil
 
-	var/power_loss = 2
-	var/input_power_multiplier = 1
-	var/zap_cooldown = 10
+	var/power_loss = 2 as num
+	var/input_power_multiplier = 1 as num
+	var/zap_cooldown = 10 as num
 	COOLDOWN_DECLARE(zap_cooldown_until)
-	var/zap_range = 5
-	var/lossy_transfer = TRUE  //If true, we lose power upon shooting the next beam by our power_loss var. Only comes to play if power_loss is > 1
+	var/zap_range = 5 as num
+	var/lossy_transfer = TRUE as num  //If true, we lose power upon shooting the next beam by our power_loss var. Only comes to play if power_loss is > 1
 
 /obj/machinery/power/tesla_coil/examine(mob/user)
 	. = ..()
@@ -168,7 +168,7 @@ CAPABILITIES(/obj/machinery/power/tesla_coil)
 
 	power_loss = 1
 
-	var/relay_efficiency = 0.9
+	var/relay_efficiency = 0.9 as num
 
 /obj/machinery/power/tesla_coil/relay/RefreshParts()
 	..()
@@ -203,7 +203,7 @@ CAPABILITIES(/obj/machinery/power/tesla_coil)
 	power_loss = 2
 	lossy_transfer = FALSE
 
-	var/split_count = 1
+	var/split_count = 1 as num
 
 /obj/machinery/power/tesla_coil/splitter/RefreshParts()
 	..()
@@ -231,7 +231,7 @@ CAPABILITIES(/obj/machinery/power/tesla_coil)
 
 	circuit = /obj/item/circuitboard/tesla_coil
 
-	var/amp_eff = 1.075
+	var/amp_eff = 1.075 as num
 	power_loss = 1
 
 /obj/machinery/power/tesla_coil/amplifier/RefreshParts()

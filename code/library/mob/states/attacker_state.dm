@@ -2,8 +2,8 @@
 // read a field with STATE_GET(M, attacker, field), write with STATE_SET(M, attacker, field, value), end it with attacker_clear(M).
 
 /datum/attacker_state
-	var/lastattacker_key = ""
-	var/lastattacker_name = ""
+	var/lastattacker_key = "" as text
+	var/lastattacker_name = "" as text
 	var/lastattacker
 	var/LAssailant
 

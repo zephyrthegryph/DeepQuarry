@@ -8,17 +8,17 @@
 	density = TRUE
 	circuit = VARIANT(/obj/item/circuitboard/ntnet_relay)
 	var/tmp/datum/ntnet/NTNet_static	// This is mostly for backwards reference and to allow varedit modifications from ingame.
-	var/enabled = 1				// Set to 0 if the relay was turned off
-	var/dos_failure = 0			// Set to 1 if the relay failed due to (D)DoS attack
+	var/enabled = 1 as num				// Set to 0 if the relay was turned off
+	var/dos_failure = 0 as num			// Set to 1 if the relay failed due to (D)DoS attack
 	var/list/dos_sources	// DoS programs attacking us (a relation list)
 
 	// Denial of Service attack variables
-	var/dos_overload = 0		// Amount of DoS "packets" in this relay's buffer
-	var/dos_capacity = 500		// Amount of DoS "packets" in buffer required to crash the relay
-	var/dos_dissipate = 1		// Amount of DoS "packets" dissipated over time.
+	var/dos_overload = 0 as num		// Amount of DoS "packets" in this relay's buffer
+	var/dos_capacity = 500 as num		// Amount of DoS "packets" in buffer required to crash the relay
+	var/dos_dissipate = 1 as num		// Amount of DoS "packets" dissipated over time.
 
 	var/datum/looping_sound/tcomms/soundloop
-	var/noisy = TRUE
+	var/noisy = TRUE as num
 
 CAPABILITIES(/obj/machinery/ntnet_relay)
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))

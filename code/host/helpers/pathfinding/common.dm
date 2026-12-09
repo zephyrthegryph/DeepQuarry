@@ -30,7 +30,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/atom/movable/pathfinding_predicate)
 	var/turf/goal
 
 	/// when the pathfinder service took this search (the wait for its mutex and the search's total are read from it)
-	var/started_at = 0
+	var/started_at = 0 as num
 
 	//* options
 	/// how far away to the end we want to get; 0 = get ontop of the tile, 1 = get adjacent to the tile
@@ -39,7 +39,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/atom/movable/pathfinding_predicate)
 	/// this means that 1 tile away diagonally = 1, 2 diagonally away = 2, etc.
 	var/target_distance
 	/// if target distance is one, we require adjacency
-	var/require_adjacency_when_going_adjacent = TRUE
+	var/require_adjacency_when_going_adjacent = TRUE as num
 	/// how far away total we can search
 	/// this is not distance from source we want to go, this is how far away we can *search*
 	/// (the former might be the case for some algorithms, though).
@@ -60,7 +60,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/atom/movable/pathfinding_predicate)
 	/// called with (turf/current, turf/goal)
 	var/heuristic_call = /proc/default_pathfinding_heuristic
 	/// danger flags to ignore
-	var/turf_path_danger_ignore = NONE
+	var/turf_path_danger_ignore = NONE as num
 
 	//* ss13-specific things
 	/// access list ; used to get through doors and other objects if set

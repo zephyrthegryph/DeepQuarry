@@ -10,8 +10,8 @@
 	release_force = 5
 	var/obj/item/chambered = null // a party ball, banana peel or pie
 
-	var/confetti_charge = 0
-	var/max_confetti = 20
+	var/confetti_charge = 0 as num
+	var/max_confetti = 20 as num
 	special_handling = TRUE
 
 CAPABILITIES(/obj/item/gun/launcher/confetti_cannon)

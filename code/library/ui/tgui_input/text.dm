@@ -60,7 +60,7 @@
 	/// Multiline input for larger input boxes.
 	var/multiline
 	/// The time at which the text input was created, for displaying timeout progress.
-	var/start_time = 0
+	var/start_time = 0 as num
 	/// The lifespan of the text input, after which the window will close and delete itself.
 	var/timeout
 	/// The title of the TGUI window

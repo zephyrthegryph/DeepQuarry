@@ -24,13 +24,13 @@ You can also set the stat of a NIF to NIF_TEMPFAIL without any issues to disable
 	icon_state = "nif_0"
 
 	w_class = ITEMSIZE_TINY
-	var/known_implant = TRUE
+	var/known_implant = TRUE as num
 
-	var/durability = 100					// Durability remaining
-	var/bioadap = FALSE						// If it'll work in fancy species
-	var/gib_nodrop = FALSE					// NIF self-destructs when owner is gibbed
+	var/durability = 100 as num					// Durability remaining
+	var/bioadap = FALSE as num						// If it'll work in fancy species
+	var/gib_nodrop = FALSE as num					// NIF self-destructs when owner is gibbed
 
-	var/tmp/power_usage = 0						// Nifsoft adds to this
+	var/tmp/power_usage = 0 as num						// Nifsoft adds to this
 	var/tmp/mob/living/carbon/human/human		// Our owner!
 	// ALLOW(instance_list): d: fixed-slot software table indexed by list_pos
 	var/tmp/list/nifsofts[TOTAL_NIF_SOFTWARE]	// All our nifsofts
@@ -39,15 +39,15 @@ You can also set the stat of a NIF to NIF_TEMPFAIL without any issues to disable
 	var/owner_key								// Account associated with the nif
 	var/examine_msg								//Message shown on examine.
 
-	var/tmp/vision_flags = 0		// Flags implants set for faster lookups
-	var/tmp/health_flags = 0
-	var/tmp/combat_flags = 0
-	var/tmp/other_flags = 0
+	var/tmp/vision_flags = 0 as num		// Flags implants set for faster lookups
+	var/tmp/health_flags = 0 as num
+	var/tmp/combat_flags = 0 as num
+	var/tmp/other_flags = 0 as num
 
-	var/tmp/stat = NIF_PREINSTALL		// Status of the NIF
+	var/tmp/stat = NIF_PREINSTALL as num		// Status of the NIF
 	COOLDOWN_TMP_DECLARE(install_done) // Time when install will finish
-	var/tmp/open = FALSE				// If it's open for maintenance (1-3)
-	var/tmp/should_be_in = BP_HEAD		// Organ we're supposed to be held in
+	var/tmp/open = FALSE as num				// If it's open for maintenance (1-3)
+	var/tmp/should_be_in = BP_HEAD as text		// Organ we're supposed to be held in
 
 	var/obj/item/communicator/commlink/comm		// The commlink requires this
 

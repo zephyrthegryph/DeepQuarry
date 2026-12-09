@@ -10,7 +10,7 @@
 	plane = PLATING_PLANE
 	layer = PIPES_LAYER - 0.05 //Just below pipes
 	color = null
-	var/static/allow_cutting = TRUE // Allows heavy cables to be cut by welder, up to server preference or admin vv during round. Changing it on one changes them all!
+	var/static/allow_cutting = TRUE as num // Allows heavy cables to be cut by welder, up to server preference or admin vv during round. Changing it on one changes them all!
 
 /obj/structure/cable/heavyduty/wirecutter_used(datum/act/op/A)
 	var/mob/user = A.actor

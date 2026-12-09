@@ -20,14 +20,14 @@
 	pipe_flags = PIPING_ALL_LAYER
 	connect_types = CONNECT_TYPE_REGULAR|CONNECT_TYPE_SUPPLY|CONNECT_TYPE_SCRUBBER //connects to regular, supply and scrubbers pipes
 
-	var/pump_direction = 1 //0 = siphoning, 1 = releasing
+	var/pump_direction = 1 as num //0 = siphoning, 1 = releasing
 
 	// The bounds and the checks are the vent's Rust component's (get_/set_ over native_write()): there is no var for them.
 	init_external_pressure_bound = ONE_ATMOSPHERE
 	init_input_pressure_min = 0
 	init_output_pressure_max = 10000
 
-	var/frequency = ZERO_FREQ
+	var/frequency = ZERO_FREQ as num
 	var/id = null
 	var/datum/radio_frequency/radio_connection
 

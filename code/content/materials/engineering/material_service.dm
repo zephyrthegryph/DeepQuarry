@@ -4,8 +4,8 @@
 SERIAL_DEF(material_assembly, 1, FALSE)
 
 /datum/gas
-	var/material_corrosivity = 0
-	var/material_corrosion_temperature = 0
+	var/material_corrosivity = 0 as num
+	var/material_corrosion_temperature = 0 as num
 
 /datum/gas/plasma
 	material_corrosivity = 0.03
@@ -22,7 +22,7 @@ SERIAL_DEF(material_assembly, 1, FALSE)
 
 /datum/reagent
 	/// Percent liner exposure per second, before material resistance.
-	var/material_corrosivity = 0
+	var/material_corrosivity = 0 as num
 
 /datum/reagent/acid
 	material_corrosivity = 0.8
@@ -190,37 +190,37 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	var/list/movement_sources
 	var/tmp/turf/watched_turf
 	var/timer
-	var/next_update = 0
+	var/next_update = 0 as num
 	var/last_update
 	/// The assembly's heat: a Rust heat store (code/domains/heat/heat_store.dm) of its thermal stock, with its phase plateau.
 	var/heat_store
 	/// Its heat link (or, for a thermoelectric conductor, heat engine) to its turf's air, and its links to the gas it holds.
 	var/ambient_link
 	var/list/port_links
-	var/ambient_engine = FALSE
-	var/chemical_rate = 0
-	var/chemical_last_update = 0
-	var/input_joules = 0
-	var/output_joules = 0
-	var/loss_joules = 0
-	var/last_input_watts = 0
-	var/last_output_watts = 0
-	var/last_stress = 0
-	var/last_pressure_load = 0
-	var/status = "Nominal"
+	var/ambient_engine = FALSE as num
+	var/chemical_rate = 0 as num
+	var/chemical_last_update = 0 as num
+	var/input_joules = 0 as num
+	var/output_joules = 0 as num
+	var/loss_joules = 0 as num
+	var/last_input_watts = 0 as num
+	var/last_output_watts = 0 as num
+	var/last_stress = 0 as num
+	var/last_pressure_load = 0 as num
+	var/status = "Nominal" as text
 	var/limiting_role
-	var/active = FALSE
-	var/updating = FALSE
-	var/electrical_reference_temperature = T20C
+	var/active = FALSE as num
+	var/updating = FALSE as num
+	var/electrical_reference_temperature = T20C as num
 	var/thermal_material_id
 	var/tmp/datum/material/thermal_stock_static
 	var/tmp/datum/material/electrical_stock_static
-	var/thermal_capacity = 1000
-	var/watches_dirty = TRUE
-	var/last_environment_temperature = T20C
+	var/thermal_capacity = 1000 as num
+	var/watches_dirty = TRUE as num
+	var/last_environment_temperature = T20C as num
 	/// The first observation establishes a baseline. Time spent waiting in the
 	/// startup queue is not physical exposure time.
-	var/has_sampled = FALSE
+	var/has_sampled = FALSE as num
 	var/last_admission_event
 
 SCHEMA(/datum/material_service, electrical_reference_temperature, num())

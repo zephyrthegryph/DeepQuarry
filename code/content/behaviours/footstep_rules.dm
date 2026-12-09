@@ -10,10 +10,10 @@ STATIC_ENTRY(footstep_rules)
 	return entry_make(ENTRY_FOOTSTEP_RULES, null, list("footstep_volume" = footstep_volume, "footstep_e_range" = footstep_e_range, "footstep_type" = footstep_type, "custom_footstep" = custom_footstep))
 
 /datum/type_trait/footstep_rules
-	var/footstep_volume = 0.1
-	var/footstep_e_range = -8
-	var/footstep_type = FOOTSTEP_MOB_BAREFOOT
-	var/custom_footstep = FOOTSTEP_MOB_SHOE
+	var/footstep_volume = 0.1 as num
+	var/footstep_e_range = -8 as num
+	var/footstep_type = FOOTSTEP_MOB_BAREFOOT as text
+	var/custom_footstep = FOOTSTEP_MOB_SHOE as text
 
 /datum/type_trait/footstep_rules/copy_values(datum/type_trait/footstep_rules/into)
 	into.footstep_volume = footstep_volume

@@ -15,8 +15,8 @@ CAPABILITIES(/obj/structure/shuttle)
 	anchored = TRUE
 	can_atmos_pass = ATMOS_PASS_NO
 
-	var/window_flags = 0 // Bitflags to indicate connected windows
-	var/wall_flags = 0 // Bitflags to indicate connected walls
+	var/window_flags = 0 as num // Bitflags to indicate connected windows
+	var/wall_flags = 0 as num // Bitflags to indicate connected walls
 
 CAPABILITIES(/obj/structure/shuttle/window)
 	setup(PROC_REF(auto_join))

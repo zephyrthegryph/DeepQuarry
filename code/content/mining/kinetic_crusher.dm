@@ -16,30 +16,30 @@
 	desc = "An early design of the proto-kinetic accelerator, it is little more than an combination of various mining tools cobbled together, forming a high-tech club. \
 	While it is an effective mining tool, it did little to aid any but the most skilled and/or suicidal miners against local fauna."
 	w_class = ITEMSIZE_LARGE
-	var/charged = TRUE
-	var/charge_time = 15
-	var/detonation_damage = 50 //75
-	var/backstab_bonus = 30 //105
+	var/charged = TRUE as num
+	var/charge_time = 15 as num
+	var/detonation_damage = 50 as num //75
+	var/backstab_bonus = 30 as num //105
 	/// does it have a light icon
-	var/integ_light_icon = TRUE
+	var/integ_light_icon = TRUE as num
 	/// is the light on?
-	var/integ_light_on = FALSE
-	var/brightness_on = 7
-	var/wielded = FALSE // track wielded status on item
+	var/integ_light_on = FALSE as num
+	var/brightness_on = 7 as num
+	var/wielded = FALSE as num // track wielded status on item
 	/// is this emagged? (unlocks !!!FUN!!!)
-	var/emagged = 0
+	var/emagged = 0 as num
 	/// Damage penalty factor to detonation damage to non simple mobs
-	var/human_damage_nerf = 0.25
+	var/human_damage_nerf = 0.25 as num
 	/// Damage penalty factor to backstab bonus damage to non simple mobs
-	var/human_backstab_nerf = 0.25
+	var/human_backstab_nerf = 0.25 as num
 	/// damage buff for throw impacts
-	var/thrown_bonus = 35 //140
+	var/thrown_bonus = 35 as num //140
 	/// do we need to be wielded?
-	var/requires_wield = FALSE
+	var/requires_wield = FALSE as num
 	/// do we have a charge overlay?
-	var/charge_overlay = TRUE
+	var/charge_overlay = TRUE as num
 	/// do we update item state?
-	var/update_item_state = FALSE
+	var/update_item_state = FALSE as num
 
 /obj/item/kinetic_crusher/cyborg //probably give this a unique sprite later
 	desc = "An integrated version of the standard kinetic crusher with a grinded down axe head to dissuade mis-use against crewmen. Deals damage equal to the standard crusher against creatures, however."
@@ -221,7 +221,7 @@ CAPABILITIES(/obj/item/kinetic_crusher/machete/gauntlets)
 	every(1 SECOND, then(PROC_REF(gauntlets_step)), when = nameof(gauntlets_worn))
 
 /// TRUE from equipped() until dropped(): while worn it checks its offhand still exists.
-/obj/item/kinetic_crusher/machete/gauntlets/var/gauntlets_worn = FALSE
+/obj/item/kinetic_crusher/machete/gauntlets/var/gauntlets_worn = FALSE as num
 
 /obj/item/kinetic_crusher/machete/gauntlets/equipped()
 	. = ..()

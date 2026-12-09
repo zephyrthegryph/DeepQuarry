@@ -21,15 +21,15 @@
 	w_class = ITEMSIZE_HUGE //It's a giant shield generator!!!
 	var/obj/item/gun/energy/gun/generator/active_weapon
 	var/obj/item/cell/device/bcell = null
-	var/upgraded = FALSE 									// If the PSG has been upgraded by some method or not. Only used for the mining belt ATM.
+	var/upgraded = FALSE as num 									// If the PSG has been upgraded by some method or not. Only used for the mining belt ATM.
 
-	var/generator_hit_cost = 100							// Power used when a special effect (such as a bullet being blocked) is performed! Could also be expanded to other things.
-	var/generator_active_cost = 10							// Power used when turned on.
-	var/damage_cost = 25									// 40 damage absorbed per 1000 charge.
+	var/generator_hit_cost = 100 as num							// Power used when a special effect (such as a bullet being blocked) is performed! Could also be expanded to other things.
+	var/generator_active_cost = 10 as num							// Power used when turned on.
+	var/damage_cost = 25 as num									// 40 damage absorbed per 1000 charge.
 	var/modifier_type = /datum/body_effect/shield_projection	// What type of modifier will it add? Used for variant modifiers!
 
-	var/has_weapon = 1										// Backpack units generally have weapons.
-	var/effect_color = "#99FFFF"							// Allows for changing shield colors. Default cyan.
+	var/has_weapon = 1 as num										// Backpack units generally have weapons.
+	var/effect_color = "#99FFFF" as text							// Allows for changing shield colors. Default cyan.
 
 CAPABILITIES(/obj/item/personal_shield_generator)
 	cell_grid(w = 1, h = 2, holds = nameof(bcell), access = needs(req(PROC_REF(cell_reachable))))
@@ -78,7 +78,7 @@ CAPABILITIES(/obj/item/personal_shield_generator)
 			rel_set(active_weapon, nameof(active_weapon.power_supply), bcell)
 
 /// If the shield gen is active; it drains power while it is.
-/obj/item/personal_shield_generator/var/shield_active = 0
+/obj/item/personal_shield_generator/var/shield_active = 0 as num
 
 /obj/item/personal_shield_generator/loaded //starts with a cell
 	bcell = /obj/item/cell/device/shield_generator/backpack
@@ -395,8 +395,8 @@ MSG_DEF_SELF(shield_generator/no_cell, "There is no removable cell.")
 
 	/// Relation view: the generator we are linked to!
 	var/obj/item/personal_shield_generator/linked_generator
-	var/wielded = 0
-	var/cooldown = 0
+	var/wielded = 0 as num
+	var/cooldown = 0 as num
 
 /obj/item/gun/energy/gun/generator/proc/link_generator_cell()
 	rel_set(src, nameof(power_supply), shield_generator()?.bcell)

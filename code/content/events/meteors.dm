@@ -2,12 +2,12 @@
 	startWhen		= 30	// About one minute early warning
 	endWhen 		= 60	// Adjusted automatically in tick()
 	has_skybox_image = TRUE
-	var/alarmWhen   = 30
-	var/next_meteor = 40
-	var/waves = 1
+	var/alarmWhen   = 30 as num
+	var/next_meteor = 40 as num
+	var/waves = 1 as num
 	var/start_side
-	var/next_meteor_lower = 10
-	var/next_meteor_upper = 20
+	var/next_meteor_lower = 10 as num
+	var/next_meteor_upper = 20 as num
 
 /datum/event/meteor_wave/get_skybox_image()
 	var/image/res = image('icons/skybox/rockbox.dmi', "rockbox")

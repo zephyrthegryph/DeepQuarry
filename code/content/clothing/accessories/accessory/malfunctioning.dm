@@ -8,7 +8,7 @@
 	overlay_state = "collar_size"
 	target_size = 1
 	on = 1
-	var/currently_shrinking = 0
+	var/currently_shrinking = 0 as num
 
 CAPABILITIES(/obj/item/clothing/accessory/collar/shock/bluespace/malfunctioning)
 	op("malfunctioning_collar_signaler", item(/obj/item/assembly/signaler), priority(OP_PRIORITY_DEFAULT - 1), label("Wire signaler"), then(PROC_REF(malfunctioning_collar_signaler)))

@@ -11,10 +11,10 @@
 
 	var/mob/living/aiming_at   // Who are we currently targeting, if anyone?
 	var/tmp/mob/owner	// Who do we belong to?
-	var/locked =    0          // Have we locked on?
+	var/locked =    0 as num          // Have we locked on?
 	COOLDOWN_DECLARE(lock_time) // When -will- we lock on?
-	var/active =    0          // Is our owner intending to take hostages?
-	var/target_permissions = 0 // Permission bitflags.
+	var/active =    0 as num          // Is our owner intending to take hostages?
+	var/target_permissions = 0 as num // Permission bitflags.
 
 /// What are we targeting with? Set while aiming; the aim is tracked every slow tick while it is.
 /obj/aiming_overlay/var/obj/item/aiming_with

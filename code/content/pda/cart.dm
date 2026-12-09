@@ -54,7 +54,7 @@ GLOBAL_LIST_INIT(civilian_cartridges, list(
 
 	var/obj/item/radio/integrated/radio = null
 
-	var/charges = 0
+	var/charges = 0 as num
 
 	var/list/stored_data = list() // ALLOW(instance_list): d: cartridge program data
 	var/list/programs
@@ -260,7 +260,7 @@ CAPABILITIES(/obj/item/cartridge/rd)
 /obj/item/cartridge/syndicate
 	name = "\improper Detomatix cartridge"
 	icon_state = "cart"
-	var/initial_remote_door_id = "smindicate" //Make sure this matches the syndicate shuttle's shield/door id!!	//don't ask about the name, testing.
+	var/initial_remote_door_id = "smindicate" as text //Make sure this matches the syndicate shuttle's shield/door id!!	//don't ask about the name, testing.
 	charges = 4
 	programs = list(new/datum/data/pda/utility/toggle_door)
 	messenger_plugins = list(new/datum/data/pda/messenger_plugin/virus/detonate)
@@ -321,7 +321,7 @@ CAPABILITIES(/obj/item/cartridge/syndicate)
 	desc = "It feels heavier for some reason."
 	w_class = ITEMSIZE_SMALL
 	icon_state = "cart-lib"
-	var/slots = 1
+	var/slots = 1 as num
 	var/obj/item/storage/internal/hold
 
 CAPABILITIES(/obj/item/cartridge/storage)

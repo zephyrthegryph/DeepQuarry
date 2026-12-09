@@ -14,7 +14,7 @@
 	desc = "A tiny plaque of plastic. Does card things."
 	icon = 'icons/obj/card_new.dmi'
 	w_class = ITEMSIZE_TINY
-	var/associated_account_number = 0
+	var/associated_account_number = 0 as num
 
 	var/list/initial_sprite_stack
 	var/base_icon = 'icons/obj/card_new.dmi'
@@ -60,8 +60,8 @@ CAPABILITIES(/obj/item/card)
 	name = "data card"
 	desc = "A solid-state storage card, used to back up or transfer information. What knowledge could it contain?"
 	icon_state = "data"
-	var/function = "storage"
-	var/data = "null"
+	var/function = "storage" as text
+	var/data = "null" as text
 	var/special = null
 	item_state = "card-id"
 
@@ -92,7 +92,7 @@ CAPABILITIES(/obj/item/card)
 	name = "cryptographic sequencer"
 	icon_state = "emag"
 	item_state = "card-id"
-	var/uses = 10
+	var/uses = 10 as num
 
 /// Whether the card can still emag anything.
 /obj/item/card/emag/proc/can_emag(mob/user)
@@ -138,7 +138,7 @@ CAPABILITIES(/obj/item/card/emag)
 
 /obj/item/card/emag/borg
 	uses = 12
-	var/burnt_out = FALSE
+	var/burnt_out = FALSE as num
 
 /obj/item/card/emag/borg/can_emag(mob/user)
 	return !burnt_out && ..()

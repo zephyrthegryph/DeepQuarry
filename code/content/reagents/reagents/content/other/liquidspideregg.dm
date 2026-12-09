@@ -12,11 +12,11 @@
 	overdose = REAGENTS_OVERDOSE * 100
 	metabolism = REM * 0.1
 	scannable = 1
-	var/amount_grown = 0
-	var/min_growth = 0
-	var/max_growth = 2
-	var/spiders_min = 6
-	var/spiders_max = 24
+	var/amount_grown = 0 as num
+	var/min_growth = 0 as num
+	var/max_growth = 2 as num
+	var/spiders_min = 6 as num
+	var/spiders_max = 24 as num
 	var/spider_type = /obj/effect/spider/spiderling
 	supply_conversion_value = REFINERYEXPORT_VALUE_NO
 	industrial_use = REFINERYEXPORT_REASON_BIOHAZARD

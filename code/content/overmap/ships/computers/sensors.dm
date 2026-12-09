@@ -174,10 +174,10 @@ CAPABILITIES(/obj/machinery/computer/ship/sensors)
 	icon_state = "sensors"
 	anchored = TRUE
 	max_integrity = 200
-	var/critical_heat = 50 // sparks and takes damage when active & above this heat
-	var/heat_reduction = 1.5 // mitigates this much heat per tick
-	var/heat = 0
-	var/range = 1
+	var/critical_heat = 50 as num // sparks and takes damage when active & above this heat
+	var/heat_reduction = 1.5 as num // mitigates this much heat per tick
+	var/heat = 0 as num
+	var/range = 1 as num
 
 // sensor consoles lose it.
 /obj/machinery/shipsensors/lifecycle_dematerialize()

@@ -1,5 +1,5 @@
 /datum/objective/anti_revolution/brig
-	var/already_completed = 0
+	var/already_completed = 0 as num
 
 /datum/objective/anti_revolution/brig/find_target()
 	..()

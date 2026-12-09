@@ -161,7 +161,7 @@ CAPABILITIES(/obj/item/melee/agate_hammer)
 	icon = 'icons/mob/tribal_gear.dmi'
 	icon_override = 'icons/mob/tribal_gear.dmi'
 	icon_state = "lilly_cloak"
-	var/block_chance = 20
+	var/block_chance = 20 as num
 
 CAPABILITIES(/obj/item/clothing/suit/armor/tyrtribalcloak)
 	configure(atom_rules(armor_spec = "melee=20;bullet=20;laser=20;energy=20;bio=60;rad=60"))

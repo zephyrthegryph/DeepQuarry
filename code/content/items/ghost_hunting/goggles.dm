@@ -10,7 +10,7 @@
 	flash_protection = FLASH_PROTECTION_VULNERABLE
 	enables_planes = list(VIS_GHOSTS)
 	///If we can see without static or not.
-	var/static_vision = TRUE
+	var/static_vision = TRUE as num
 
 /// Declared setup: prepare static overlay, after its parents initialize.
 /obj/item/clothing/glasses/ghost/proc/prepare_static_overlay()

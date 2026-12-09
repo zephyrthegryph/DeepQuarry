@@ -16,20 +16,20 @@
 	var/obj/item/stock_parts/manipulator/smanipulator = /obj/item/stock_parts/manipulator
 	var/obj/item/stock_parts/capacitor/scapacitor = /obj/item/stock_parts/capacitor
 	var/obj/item/stock_parts/micro_laser/slaser = /obj/item/stock_parts/micro_laser
-	var/charging = FALSE
-	var/brutecharge = 0
-	var/toxcharge = 0
-	var/burncharge = 0
-	var/brutevol = 0
-	var/toxvol = 0
-	var/burnvol = 0
-	var/chemcap = 60
-	var/tankmax = 30
-	var/maintenance = FALSE
-	var/smaniptier = 1
-	var/sbintier = 1
-	var/gridstatus = 0
-	var/chargecap = 1000
+	var/charging = FALSE as num
+	var/brutecharge = 0 as num
+	var/toxcharge = 0 as num
+	var/burncharge = 0 as num
+	var/brutevol = 0 as num
+	var/toxvol = 0 as num
+	var/burnvol = 0 as num
+	var/chemcap = 60 as num
+	var/tankmax = 30 as num
+	var/maintenance = FALSE as num
+	var/smaniptier = 1 as num
+	var/sbintier = 1 as num
+	var/gridstatus = 0 as num
+	var/chargecap = 1000 as num
 
 
 CAPABILITIES(/obj/item/medigun_backpack)

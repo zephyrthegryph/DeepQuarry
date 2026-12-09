@@ -16,50 +16,80 @@ impl MetadataDependencies {
         current: &KeyedDeclarations,
         stable: &StableSplice,
     ) -> Option<Self> {
+        let added_rows = stable.added.len() + stable.added_type_rows.len();
         if self.by_slot.len() != previous_tree.members.len()
             || self.nodes.len() != previous_tree.member_count()
-            || current.len() != self.roster.len() + stable.added.len()
+            || current.len() + stable.removed_rows.len() != self.roster.len() + added_rows
         {
             return None;
         }
         let rows = current.roster();
         let row_of = |declaration: usize| current.row(*rows.get(declaration)?);
-        // Rows: insert the added ones at their (final, ascending) row indices, then the changed shapes.
+        // Rows: drop the removed ones (descending previous indices), insert the added ones at
+        // their final, ascending row indices, then the changed shapes.
         let mut roster = self.roster.clone();
-        for &(_, _, _, declaration) in &stable.added {
+        for &declaration in stable.removed_rows.iter().rev() {
+            if declaration >= roster.len() {
+                return None;
+            }
+            roster.remove(declaration);
+        }
+        let mut inserted: Vec<usize> = stable
+            .added
+            .iter()
+            .map(|added| added.3)
+            .chain(stable.added_type_rows.iter().copied())
+            .collect();
+        inserted.sort_unstable();
+        for declaration in inserted {
+            if declaration > roster.len() {
+                return None;
+            }
             roster.insert(declaration, shape(&row_of(declaration)?.skeleton));
         }
         for &(_, declaration) in &stable.changed {
             *roster.get_mut(declaration)? = shape(&row_of(declaration)?.skeleton);
         }
-        // Nodes in declaration order: the added ones at their final member positions.
-        let mut nodes: Vec<DependencyNode> = self
-            .nodes
+        // Nodes in declaration order: the removed ones dropped, the added ones at their final
+        // member positions.
+        let removed_nodes: HashSet<usize> = stable
+            .removed
             .iter()
-            .map(|node| DependencyNode {
-                key: node.key,
-                member: node.member,
-                dependants: node.dependants.clone(),
-            })
-            .collect();
-        let mut old_to_new: Vec<u32> = Vec::with_capacity(self.nodes.len());
-        {
-            let mut inserted = stable.added.iter().map(|added| added.2).peekable();
-            let mut new_index = 0usize;
-            for _ in 0..self.nodes.len() {
-                while inserted.peek() == Some(&new_index) {
-                    inserted.next();
-                    new_index += 1;
-                }
-                old_to_new.push(new_index as u32);
-                new_index += 1;
-            }
+            .map(|(key, _)| self.slot(*key))
+            .collect::<Option<_>>()?;
+        if removed_nodes.len() != stable.removed.len() {
+            return None;
         }
-        for &(key, slot, position, _) in &stable.added {
-            if position > nodes.len() {
+        let mut nodes: Vec<DependencyNode> =
+            Vec::with_capacity(self.nodes.len() + stable.added.len() - stable.removed.len());
+        let mut old_to_new: Vec<u32> = vec![u32::MAX; self.nodes.len()];
+        {
+            let mut added = stable.added.iter().peekable();
+            let mut place_added = |nodes: &mut Vec<DependencyNode>| {
+                while let Some(&&(key, slot, position, _)) = added.peek() {
+                    if position != nodes.len() {
+                        break;
+                    }
+                    nodes.push(DependencyNode { key, member: slot, dependants: None });
+                    added.next();
+                }
+            };
+            for (index, node) in self.nodes.iter().enumerate() {
+                if removed_nodes.contains(&index) {
+                    continue;
+                }
+                place_added(&mut nodes);
+                old_to_new[index] = nodes.len() as u32;
+                nodes.push(DependencyNode {
+                    key: node.key,
+                    member: node.member,
+                    dependants: node.dependants.clone(),
+                });
+            }
+            place_added(&mut nodes);
+            if added.peek().is_some() {
                 return None;
             }
-            nodes.insert(position, DependencyNode { key, member: slot, dependants: None });
         }
         let members_at_declaration: Vec<Option<usize>> = {
             let mut count = 0usize;
@@ -81,11 +111,14 @@ impl MetadataDependencies {
         for (index, node) in nodes.iter().enumerate() {
             *by_slot.get_mut(node.member.index())? = index as u32;
         }
-        // Projection: old entries renumbered, the added ones inserted by key order.
+        // Projection: old entries renumbered (the removed ones dropped), the added ones inserted by key order.
         let mut projection: Vec<usize> = self
             .projection
             .iter()
-            .map(|&old| old_to_new[old] as usize)
+            .filter_map(|&old| {
+                let new = old_to_new[old];
+                (new != u32::MAX).then_some(new as usize)
+            })
             .collect();
         for &(key, _, position, _) in &stable.added {
             let order = key_order(key);
@@ -100,17 +133,23 @@ impl MetadataDependencies {
             let node = *by_slot.get(id.index())?;
             (node != u32::MAX).then(|| keys[node as usize])
         };
-        // Dependants: every predecessor whose dependant list can differ gets its list again, in declaration order.
+        // Dependants: every predecessor whose dependant list can differ gets its list again, in
+        // declaration order. A freed slot is a moved member that is no one's dependant any more.
+        let freed: HashSet<MemberId> = stable.removed.iter().map(|removed| removed.1).collect();
         let moved: HashSet<MemberId> = stable
             .relinked
             .iter()
             .copied()
             .chain(stable.added.iter().map(|added| added.1))
+            .chain(freed.iter().copied())
             .collect();
         let mut predecessors: HashSet<MemberId> = HashSet::new();
         for &id in &moved {
             if let Some(previous) = previous_tree.members.get(id.index()).and_then(|node| node.previous) {
                 predecessors.insert(previous);
+            }
+            if freed.contains(&id) {
+                continue;
             }
             if let Some(previous) = tree.members.get(id.index())?.previous {
                 predecessors.insert(previous);
@@ -119,7 +158,14 @@ impl MetadataDependencies {
         if !predecessors.is_empty() {
             let order = tree.member_order();
             for predecessor in predecessors {
+                // A freed predecessor has no node; its former dependants are relinked.
+                if freed.contains(&predecessor) {
+                    continue;
+                }
                 let node = *by_slot.get(predecessor.index())? as usize;
+                if node == u32::MAX as usize {
+                    return None;
+                }
                 let mut dependants: Vec<MemberId> = Vec::new();
                 for key in nodes[node].dependants.as_deref().into_iter().flatten() {
                     let index = self.slot(*key)?;
@@ -129,7 +175,7 @@ impl MetadataDependencies {
                     }
                 }
                 for &id in &moved {
-                    if tree.members.get(id.index())?.previous == Some(predecessor) {
+                    if !freed.contains(&id) && tree.members.get(id.index())?.previous == Some(predecessor) {
                         dependants.push(id);
                     }
                 }

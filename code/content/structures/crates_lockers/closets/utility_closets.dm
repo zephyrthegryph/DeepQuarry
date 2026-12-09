@@ -75,7 +75,7 @@ CAPABILITIES(/obj/structure/closet/emcloset)
 		/obj/item/tank/oxygen/red,
 		/obj/item/extinguisher,
 		/obj/item/clothing/head/hardhat/red)
-	var/add_emergency_toolbox = TRUE
+	var/add_emergency_toolbox = TRUE as num
 
 /obj/structure/closet/firecloset/full
 	starts_with = list(

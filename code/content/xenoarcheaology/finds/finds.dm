@@ -1,8 +1,8 @@
 /datum/find
-	var/find_type = 0				//random according to the digsite type
-	var/excavation_required = 0		//random 10 - 190
-	var/view_range = 200			//how close excavation has to come to show an overlay on the turf
-	var/prob_delicate = 0			//probability it requires an active suspension field to not insta-crumble. Set to 0 to nullify the need for suspension field.
+	var/find_type = 0 as num				//random according to the digsite type
+	var/excavation_required = 0 as num		//random 10 - 190
+	var/view_range = 200 as num			//how close excavation has to come to show an overlay on the turf
+	var/prob_delicate = 0 as num			//probability it requires an active suspension field to not insta-crumble. Set to 0 to nullify the need for suspension field.
 
 /datum/find/New(digsite, exc_req)
 	excavation_required = exc_req
@@ -26,7 +26,7 @@ CAPABILITIES(/obj/item/strangerock)
 	op("use_welder", tool(TOOL_WELDER), wait(0), costs(RES_FUEL, 0), needs(req_welder_lit(), req(PROC_REF(burn_refusal))), then(PROC_REF(welder_used)))
 
 /// The find the rock holds (its constructor param), or 0 for a research sample at most.
-/obj/item/strangerock/var/inside_item_type = 0
+/obj/item/strangerock/var/inside_item_type = 0 as num
 
 /// Select the find or sample after the rock is initialized. Keep the one d100
 /// draw before the chosen child constructor: its own random draws come next.

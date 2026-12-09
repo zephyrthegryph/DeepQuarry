@@ -50,7 +50,7 @@ GLOBAL_LIST_INIT(preference_editors_by_key, init_preference_editors_by_key())
 
 	/// Sort order within the group (lower = earlier). Editors and widgets share a single sort
 	/// ordering on the page; pick a number that fits.
-	var/sort_order = 100
+	var/sort_order = 100 as num
 
 	/// Display name shown above the editor in the UI. If null the UI doesn't render a header.
 	var/display_name
@@ -59,7 +59,7 @@ GLOBAL_LIST_INIT(preference_editors_by_key, init_preference_editors_by_key())
 	/// stays registered so tgui_act("editor_action") can still dispatch to it. Used when a
 	/// larger composite editor (e.g. loadout) integrates several smaller editors into one panel
 	/// — the smaller editors keep their action handlers but don't render on their own.
-	var/hidden = FALSE
+	var/hidden = FALSE as num
 
 	// / Pref savefile_keys whose change forces this editor's static_data
 	/// cache entry to rebuild. Most editors have a constant catalog (markings,
@@ -70,7 +70,7 @@ GLOBAL_LIST_INIT(preference_editors_by_key, init_preference_editors_by_key())
 
 	/// TRUE when build_ui_data() reads state outside the settings (the body's vore state, the belly setup body): its data is built on every
 	/// answer that carries its tab. FALSE (default): built again only after a setting, an editor action or a slot load changed something.
-	var/data_reads_outside_prefs = FALSE
+	var/data_reads_outside_prefs = FALSE as num
 
 /// Produce the editor-specific UI payload. Free-form list; the matching React component
 /// owns the schema on the other side. Called every time the UI refreshes.

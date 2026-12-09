@@ -397,7 +397,7 @@ MSG_DEF(human/regen_begins, null, span_filter_notice(span_bold("%U%") + "'s fles
 	timeout = 0
 	ask_flags = ASK_CONSCIOUS
 	var/obj/item/organ/external/head/head
-	var/head_expected = FALSE
+	var/head_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/monitor_state)
 	ref_one(nameof(head), /obj/item/organ/external/head)
@@ -538,7 +538,7 @@ CAPABILITIES(/datum/prompt/choice/monitor_state)
 	var/mob/living/carbon/human/partner
 	var/game
 	var/choice1
-	var/second_move = FALSE
+	var/second_move = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/hand_game_move)
 	ref_one(nameof(partner), /mob/living/carbon/human)
@@ -589,7 +589,7 @@ CAPABILITIES(/datum/prompt/choice/hand_game_move)
 	var/mob/living/carbon/human/partner
 	var/game
 	var/choice1
-	var/second_move = FALSE
+	var/second_move = FALSE as num
 
 CAPABILITIES(/datum/prompt/number/hand_game_move)
 	ref_one(nameof(partner), /mob/living/carbon/human)

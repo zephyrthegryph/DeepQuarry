@@ -59,17 +59,17 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 	// Base types set abstract_type to their own path; they are not registered.
 	abstract_type = /datum/surgical_step
 	/// Shown in the step picker and the operating computer.
-	var/name = "surgical step"
-	var/phase = SURGERY_PHASE_OPERATE
+	var/name = "surgical step" as text
+	var/phase = SURGERY_PHASE_OPERATE as text
 	/// Higher priority steps are offered first.
-	var/priority = 0
+	var/priority = 0 as num
 	/// A finding step: the opened limb lists what this step answers to (findings(), findings.dm) and the medical book has an
 	/// entry for it.
-	var/finds = FALSE
+	var/finds = FALSE as num
 	/// One sentence for the medical book: what the step is for.
-	var/about = ""
+	var/about = "" as text
 	/// The medical book's group for the step.
-	var/book_category = "Special"
+	var/book_category = "Special" as text
 	/// Afflictions the step answers to beyond those that list one of its treatment tags (a step with no tag of its own).
 	var/list/extra_treats
 
@@ -86,39 +86,39 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 	/// Zones this step applies to (null = any limb).
 	var/list/zones
 	/// Access depth window the limb must be in.
-	var/min_depth = SURGERY_DEPTH_CLOSED
-	var/max_depth = BONE_RETRACTED
+	var/min_depth = SURGERY_DEPTH_CLOSED as num
+	var/max_depth = BONE_RETRACTED as num
 	/// Needs the limb's full access depth (bone retracted on encased limbs,
 	/// flesh retracted elsewhere).
-	var/needs_full_access = FALSE
+	var/needs_full_access = FALSE as num
 	/// Works on a missing limb (attachment steps).
-	var/needs_missing_part = FALSE
+	var/needs_missing_part = FALSE as num
 
 	/// Treatment mechanisms delivered on success: TREAT_* -> amount.
 	var/list/treatments
 	/// Where the treatments land (SURGERY_SCOPE_*).
-	var/scope = SURGERY_SCOPE_PART
+	var/scope = SURGERY_SCOPE_PART as num
 
-	var/duration = 4 SECONDS
+	var/duration = 4 SECONDS as num
 	/// How much the step hurts (patient pain; with no analgesia a conscious
 	/// patient flinches in proportion).
-	var/pain = 40
+	var/pain = 40 as num
 	/// Carries germs from the surgeon and the surface into the wound.
-	var/infection_risk = TRUE
+	var/infection_risk = TRUE as num
 	/// Blood on the surgeon: 1 hands, 2 whole body.
-	var/blood_level = 1
+	var/blood_level = 1 as num
 
 	/// Complication on failure: injury kind, amount and optional affliction
 	/// (a lesion typepath when the step works on an organ).
-	var/complication_kind = INJURY_CUT
-	var/complication_amount = 10
+	var/complication_kind = INJURY_CUT as num
+	var/complication_amount = 10 as num
 	var/complication_affliction
 
 	// Messages: "[user] starts [begin_text] [target]'s [part] with \the [tool]."
-	var/begin_text = "operating on"
-	var/end_text = "operates on"
-	var/fail_text = "slips, cutting into"
-	var/pain_text = "Something sharp digs into your %PART%!"
+	var/begin_text = "operating on" as text
+	var/end_text = "operates on" as text
+	var/fail_text = "slips, cutting into" as text
+	var/pain_text = "Something sharp digs into your %PART%!" as text
 
 /datum/surgical_step/New()
 	..()

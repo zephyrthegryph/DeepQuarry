@@ -4,11 +4,11 @@
 
 //These now are basically only used to spawn hazards. Will be useful when we need to spawn group of moving hazards
 /datum/overmap_event
-	var/name = "map event"
-	var/radius = 2			// Radius of the spawn circle around chosen epicenter
-	var/count = 6			// How many hazards to spawn
+	var/name = "map event" as text
+	var/radius = 2 as num			// Radius of the spawn circle around chosen epicenter
+	var/count = 6 as num			// How many hazards to spawn
 	var/hazards				// List (or single) typepath of hazard to spawn
-	var/continuous = TRUE //if it should form continous blob, or can have gaps
+	var/continuous = TRUE as num //if it should form continous blob, or can have gaps
 
 /datum/overmap_event/meteor
 	name = "asteroid field"

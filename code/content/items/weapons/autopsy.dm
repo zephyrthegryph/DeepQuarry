@@ -25,7 +25,7 @@ CAPABILITIES(/obj/item/autopsy_scanner)
 	var/weapon = null // this is the DEFINITE weapon type that was used
 	var/list/organs_scanned	// this maps a number of scanned organs to
 										// the wounds to those organs with this data's weapon type
-	var/organ_names = ""
+	var/organ_names = "" as text
 
 CAPABILITIES(/datum/autopsy_data_scanner)
 	owns_many(nameof(organs_scanned))
@@ -33,9 +33,9 @@ CAPABILITIES(/datum/autopsy_data_scanner)
 /datum/autopsy_data
 	var/weapon = null
 	var/pretend_weapon = null
-	var/damage = 0
-	var/hits = 0
-	var/time_inflicted = 0
+	var/damage = 0 as num
+	var/hits = 0 as num
+	var/time_inflicted = 0 as num
 
 /datum/autopsy_data/proc/copy()
 	var/datum/autopsy_data/W = new()

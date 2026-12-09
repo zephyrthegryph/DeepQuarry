@@ -60,10 +60,10 @@ CAPABILITIES(/obj/machinery/chipmachine)
 	density = 0
 	anchored = 0.0
 	w_class = ITEMSIZE_SMALL
-	var/access = ACCESS_CRATE_CASH
-	var/worth = 0
+	var/access = ACCESS_CRATE_CASH as num
+	var/worth = 0 as num
 	/// Where this stack starts in the shared note layouts (rolled once).
-	var/note_seed = 0
+	var/note_seed = 0 as num
 
 /// Old attackby.
 /obj/item/spacecasinocash/proc/casino_combine(datum/act/op/A)
@@ -195,7 +195,7 @@ CAPABILITIES(/obj/item/spacecasinocash)
 	desc = "Ringa-a-Ding-Ding!"
 	icon = 'icons/obj/casino.dmi'
 	icon_state = "platinum_chip"
-	var/sides = 2
+	var/sides = 2 as num
 	opacity = 0
 	density = 0
 	anchored = 0.0
@@ -232,10 +232,10 @@ CAPABILITIES(/obj/item/casino_platinum_chip)
 	density = 0
 	anchored = 0.0
 	w_class = ITEMSIZE_SMALL
-	var/access = ACCESS_CRATE_CASH
-	var/worth = 0
+	var/access = ACCESS_CRATE_CASH as num
+	var/worth = 0 as num
 	/// Where this stack starts in the shared note layouts (rolled once).
-	var/note_seed = 0
+	var/note_seed = 0 as num
 
 /// Old attackby.
 /obj/item/spacecasinocash_fake/proc/casino_fake_combine(datum/act/op/A)

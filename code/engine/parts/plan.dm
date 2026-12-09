@@ -31,7 +31,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_plan)
 	/// The capability definition that brought it, or null.
 	var/datum/capability/owner_def
 	/// Position among the type's ops: the last tie-break (declaration order).
-	var/seq = 0
+	var/seq = 0 as num
 	/// /datum/entry/part/bind, in declaration order.
 	var/list/bindings
 	/// Select columns: "origin", "reach", "by", "authority", "gesture", "presents" -> value; "answers" -> list; "stance" -> list.
@@ -53,13 +53,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_plan)
 	var/list/takes
 	/// A cooldown(t) in deciseconds, or null.
 	var/cooldown_t
-	var/consumes = FALSE
+	var/consumes = FALSE as num
 	/// The captured fields: name -> resume policy.
 	var/list/captured
 	var/datum/entry/part/chance/chance
 	/// Effects in declaration order, the early ones (then(.., early = TRUE)) first.
 	var/list/effects
-	var/early_effects = 0
+	var/early_effects = 0 as num
 	var/datum/entry/part/says/says
 	var/datum/entry/part/begins/begins
 	var/datum/entry/part/plays/plays
@@ -71,15 +71,15 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_plan)
 	var/datum/entry/part/flash/flash
 	var/log_type
 	var/list/delayed
-	var/quiet = FALSE
+	var/quiet = FALSE as num
 	/// claims(mask): what the op holds while it waits (CLAIM_*); null when it declares none (op_derive_claims fills it from the parts at table build:
 	/// hands for a wait with an item/tool/stack binding, body for a wait that keeps STAY). claims() alone is CLAIM_ALL; claims(NONE) holds nothing.
 	var/claim_mask
 	/// TRUE when claim_mask was derived from the parts (op_derive_claims), not written with claims().
-	var/claims_derived = FALSE
-	var/passes = FALSE
+	var/claims_derived = FALSE as num
+	var/passes = FALSE as num
 	/// silent_wait(): the wait draws no progress bar.
-	var/silent_wait = FALSE
+	var/silent_wait = FALSE as num
 	/// on_interrupt(): the handler that runs when the wait is broken.
 	var/interrupted
 	var/label
@@ -89,7 +89,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_plan)
 	/// An explicit OP_PRIORITY_X, or null.
 	var/priority_tier
 	/// The first key of the click order, ahead of the tier: the tier, raised to OP_PRIORITY_PART for an op bound to a tool, item, stack or put_in (op_plan_finish()).
-	var/band = OP_PRIORITY_NORMAL
+	var/band = OP_PRIORITY_NORMAL as num
 	/// list("above"|"below", key), or null.
 	var/list/priority_rel
 	/// What a canonical click_order() puts this op above: list(list(input, key pattern, ...), ...), nearest first; or null.
@@ -102,13 +102,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_plan)
 	/// The href namespace of the topic() binding (null: plain hrefs).
 	var/topic_namespace
 	var/list/topic_args
-	var/toggles = FALSE
-	var/hostile = FALSE
+	var/toggles = FALSE as num
+	var/hostile = FALSE as num
 	var/list/undone
 	/// Every part folded in, as "level part @ origin": what explain_type prints.
 	var/list/provenance
 	/// The tier the op sits at (OP_PRIORITY_X): explicit priority, else the highest its parts yield.
-	var/tier = OP_PRIORITY_NORMAL
+	var/tier = OP_PRIORITY_NORMAL as num
 	/// Build problems found while compiling this plan (also reported through table_error()).
 	var/list/problems
 	/// What a Menu read can know of the op without its state (op_menu_never_lists()): null until asked, 0 nothing, 1 never a Menu line,
@@ -123,11 +123,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 	var/list/by_key
 	var/list/ordered
 	/// TRUE when one of the ops has a clicks() binding: its holder, as an actor, has ops its own clicks can reach.
-	var/has_clicks = FALSE
+	var/has_clicks = FALSE as num
 	/// Topic namespace ("" for plain hrefs) -> topic key -> plan, made on first use (op_topic_table()).
 	var/list/topic_plans
 	/// How many op items (centry of kind op, built or not) the index was built over: a subtype's table that only appends numbers its own ops from here.
-	var/op_items = 0
+	var/op_items = 0 as num
 
 /datum/op_index
 	/// op key -> list(button name, category or null) of the ops of this index that have a menu() button (op_index_buttons()), made on first use.

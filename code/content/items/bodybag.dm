@@ -9,9 +9,9 @@
 
 	//Used for cryogenic bodybags
 	var/obj/item/reagent_containers/syringe/syringe
-	var/cryogenic = FALSE
-	var/robotic = FALSE
-	var/mass_grave = FALSE
+	var/cryogenic = FALSE as num
+	var/robotic = FALSE as num
+	var/mass_grave = FALSE as num
 
 // A folded bag used in hand is unfolded onto the floor (a refused folded bag keeps its owned injector).
 CAPABILITIES(/obj/item/bodybag)
@@ -62,8 +62,8 @@ CAPABILITIES(/obj/item/bodybag)
 	density = FALSE
 	grid_w = 8
 	grid_h = 5 // was (MOB_MEDIUM * 2) - 1 storage units
-	var/contains_body = FALSE
-	var/has_label = FALSE
+	var/contains_body = FALSE as num
+	var/has_label = FALSE as num
 
 
 /obj/item/bodybag/large
@@ -186,7 +186,7 @@ CAPABILITIES(/obj/structure/closet/body_bag)
 	item_path = /obj/item/bodybag/cryobag
 	store_misc = 0
 	store_items = 0
-	var/used = 0
+	var/used = 0 as num
 	var/obj/item/tank/tank = null
 	var/tank_type = /obj/item/tank/stasis/oxygen
 	/// Stasis modifier (/datum/body_effect/stasis/*) applied to whoever lies inside.

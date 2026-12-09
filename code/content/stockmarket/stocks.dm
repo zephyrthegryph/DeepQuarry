@@ -1,41 +1,41 @@
 /datum/borrow
-	var/broker = ""
-	var/borrower = ""
+	var/broker = "" as text
+	var/borrower = "" as text
 	var/tmp/datum/stock/stock
 	COOLDOWN_DECLARE(lease_expires)
-	var/lease_time = 0
-	var/grace_time = 0
-	var/grace_expires = 0
-	var/share_amount = 0
-	var/share_debt = 0
-	var/deposit = 0
-	var/offer_expires = 0
+	var/lease_time = 0 as num
+	var/grace_time = 0 as num
+	var/grace_expires = 0 as num
+	var/share_amount = 0 as num
+	var/share_debt = 0 as num
+	var/deposit = 0 as num
+	var/offer_expires = 0 as num
 
 /datum/stock
-	var/name = "Stock"
-	var/short_name = "STK"
-	var/desc = "A company that does not exist."
+	var/name = "Stock" as text
+	var/short_name = "STK" as text
+	var/desc = "A company that does not exist." as text
 	var/list/values = list() // ALLOW(instance_list): d: stock market singleton state
-	var/current_value = 10
-	var/last_value = 10
+	var/current_value = 10 as num
+	var/last_value = 10 as num
 	var/list/products = list() // ALLOW(instance_list): d: stock market singleton state
 
-	var/performance = 0						// The current performance of the company. Tends itself to 0 when no events happen.
+	var/performance = 0 as num						// The current performance of the company. Tends itself to 0 when no events happen.
 
 	// These variables determine standard fluctuational patterns for this stock.
-	var/fluctuational_coefficient = 1		// How much the price fluctuates on an average daily basis
-	var/average_optimism = 0				// The history of shareholder optimism of this stock
-	var/current_trend = 0
-	var/last_trend = 0
-	var/speculation = 0
-	var/bankrupt = 0
+	var/fluctuational_coefficient = 1 as num		// How much the price fluctuates on an average daily basis
+	var/average_optimism = 0 as num				// The history of shareholder optimism of this stock
+	var/current_trend = 0 as num
+	var/last_trend = 0 as num
+	var/speculation = 0 as num
+	var/bankrupt = 0 as num
 
-	var/disp_value_change = 0
-	var/optimism = 0
-	var/last_unification = 0
-	var/average_shares = 100
-	var/outside_shareholders = 10000		// The amount of offstation people holding shares in this company. The higher it is, the more fluctuation it causes.
-	var/available_shares = 500000
+	var/disp_value_change = 0 as num
+	var/optimism = 0 as num
+	var/last_unification = 0 as num
+	var/average_shares = 100 as num
+	var/outside_shareholders = 10000 as num		// The amount of offstation people holding shares in this company. The higher it is, the more fluctuation it causes.
+	var/available_shares = 500000 as num
 
 	var/list/borrow_brokers
 	var/list/shareholders
@@ -44,8 +44,8 @@
 	var/list/articles
 	/// Account -> world.time that account last read this stock's news (plain data).
 	var/list/last_read
-	var/fluctuation_rate = 15
-	var/fluctuation_counter = 0
+	var/fluctuation_rate = 15 as num
+	var/fluctuation_counter = 0 as num
 	var/datum/industry/industry = null
 
 CAPABILITIES(/datum/stock)

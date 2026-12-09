@@ -8,9 +8,9 @@
 	desc = "A beacon used for bot navigation."
 	plane = PLATING_PLANE
 	anchored = TRUE
-	var/open = FALSE		// true if cover is open
+	var/open = FALSE as num		// true if cover is open
 	locked = TRUE		// true if controls are locked
-	var/location = ""	// location response text
+	var/location = "" as text	// location response text
 	var/list/codes	// assoc. list of transponder codes
 	req_access = list(ACCESS_ENGINE)
 

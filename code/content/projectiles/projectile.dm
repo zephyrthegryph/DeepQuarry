@@ -20,32 +20,32 @@ GLOBAL_VAR_INIT(projectile_iterations_per_move, 16)
 
 	////TG PROJECTILE SYTSEM
 	//Projectile stuff
-	var/range = 50
+	var/range = 50 as num
 	var/originalRange
 
 	//Fired processing vars
-	var/fired = FALSE	//Have we been fired yet
-	var/last_projectile_move = 0
-	var/last_process = 0
-	var/time_offset = 0
+	var/fired = FALSE as num	//Have we been fired yet
+	var/last_projectile_move = 0 as num
+	var/last_process = 0 as num
+	var/time_offset = 0 as num
 	var/datum/point/vector/trajectory
-	var/trajectory_ignore_forcemove = FALSE	//instructs forceMove to NOT reset our trajectory to the new location!
-	var/ignore_source_check = FALSE
+	var/trajectory_ignore_forcemove = FALSE as num	//instructs forceMove to NOT reset our trajectory to the new location!
+	var/ignore_source_check = FALSE as num
 
-	var/speed = 0.8			//Amount of deciseconds it takes for projectile to travel
-	var/Angle = 0
-	var/original_angle = 0		//Angle at firing
-	var/nondirectional_sprite = FALSE //Set TRUE to prevent projectiles from having their sprites rotated based on firing angle
-	var/spread = 0			//amount (in degrees) of projectile spread
+	var/speed = 0.8 as num			//Amount of deciseconds it takes for projectile to travel
+	var/Angle = 0 as num
+	var/original_angle = 0 as num		//Angle at firing
+	var/nondirectional_sprite = FALSE as num //Set TRUE to prevent projectiles from having their sprites rotated based on firing angle
+	var/spread = 0 as num			//amount (in degrees) of projectile spread
 	animate_movement = 0	//Use SLIDE_STEPS in conjunction with legacy
-	var/ricochets = 0
-	var/ricochets_max = 2
-	var/ricochet_chance = 30
-	var/can_miss = TRUE
-	var/bump_targets = TRUE //Should we bump and/or attack objects we hit? Used only for 'raytraces' e.g. subtype /test
+	var/ricochets = 0 as num
+	var/ricochets_max = 2 as num
+	var/ricochet_chance = 30 as num
+	var/can_miss = TRUE as num
+	var/bump_targets = TRUE as num //Should we bump and/or attack objects we hit? Used only for 'raytraces' e.g. subtype /test
 
 	//Hitscan
-	var/hitscan = FALSE		//Whether this is hitscan. If it is, speed is basically ignored.
+	var/hitscan = FALSE as num		//Whether this is hitscan. If it is, speed is basically ignored.
 	var/list/beam_segments	//owned /datum/point list in path order (start, collisions..., end). Consecutive points are the hitscan tracer segments.
 	var/tmp/datum/point/beam_index
 	var/tmp/turf/hitscan_last	//last turf touched during hitscanning.
@@ -54,24 +54,24 @@ GLOBAL_VAR_INIT(projectile_iterations_per_move, 16)
 	var/impact_type
 
 	//Fancy hitscan lighting effects!
-	var/hitscan_light_intensity = 1.5
-	var/hitscan_light_range = 0.75
+	var/hitscan_light_intensity = 1.5 as num
+	var/hitscan_light_range = 0.75 as num
 	var/hitscan_light_color_override
-	var/muzzle_flash_intensity = 3
-	var/muzzle_flash_range = 1.5
+	var/muzzle_flash_intensity = 3 as num
+	var/muzzle_flash_range = 1.5 as num
 	var/muzzle_flash_color_override
-	var/impact_light_intensity = 3
-	var/impact_light_range = 2
+	var/impact_light_intensity = 3 as num
+	var/impact_light_range = 2 as num
 	var/impact_light_color_override
 
 	//Homing
-	var/homing = FALSE
+	var/homing = FALSE as num
 	var/tmp/atom/homing_target
-	var/homing_turn_speed = 10		//Angle per tick.
-	var/homing_inaccuracy_min = 0		//in pixels for these. offsets are set once when setting target.
-	var/homing_inaccuracy_max = 0
-	var/homing_offset_x = 0
-	var/homing_offset_y = 0
+	var/homing_turn_speed = 10 as num		//Angle per tick.
+	var/homing_inaccuracy_min = 0 as num		//in pixels for these. offsets are set once when setting target.
+	var/homing_inaccuracy_max = 0 as num
+	var/homing_offset_x = 0 as num
+	var/homing_offset_y = 0 as num
 
 	//Targetting
 	var/yo = null
@@ -80,60 +80,60 @@ GLOBAL_VAR_INIT(projectile_iterations_per_move, 16)
 	var/turf/starting = null // the projectile's starting turf
 	// ALLOW(instance_list): d: filled as the projectile crosses atoms; projectiles are short-lived
 	var/list/permutated = list() // we've passed through these atoms, don't try to hit them again
-	var/p_x = 16
-	var/p_y = 16			// the pixel location of the tile that the player clicked. Default is the center
+	var/p_x = 16 as num
+	var/p_y = 16 as num			// the pixel location of the tile that the player clicked. Default is the center
 
 	//Misc/Polaris variables
 
-	var/def_zone = ""	 //Aiming at
+	var/def_zone = "" as text	 //Aiming at
 	var/mob/firer = null //Who shot it
-	var/silenced = FALSE //Attack message
-	var/shot_from = ""   // name of the object which shot us
+	var/silenced = FALSE as num //Attack message
+	var/shot_from = "" as text   // name of the object which shot us
 
-	var/accuracy = 0
-	var/dispersion = 0.0
+	var/accuracy = 0 as num
+	var/dispersion = 0.0 as num
 
 	// Sub-munitions. Basically, multi-projectile shotgun, rather than pellets.
-	var/use_submunitions = FALSE
-	var/only_submunitions = FALSE // Will the projectile delete itself after firing the submunitions?
+	var/use_submunitions = FALSE as num
+	var/only_submunitions = FALSE as num // Will the projectile delete itself after firing the submunitions?
 	var/list/submunitions // Assoc list of the paths of any submunitions, and how many they are. [projectilepath] = [projectilecount].
-	var/submunition_spread_max = 30 // Divided by 10 to get the percentile dispersion.
-	var/submunition_spread_min = 5 // Above.
-	var/force_max_submunition_spread = FALSE // Do we just force the maximum?
-	var/spread_submunition_damage = FALSE // Do we assign damage to our sub projectiles based on our main projectile damage?
+	var/submunition_spread_max = 30 as num // Divided by 10 to get the percentile dispersion.
+	var/submunition_spread_min = 5 as num // Above.
+	var/force_max_submunition_spread = FALSE as num // Do we just force the maximum?
+	var/spread_submunition_damage = FALSE as num // Do we assign damage to our sub projectiles based on our main projectile damage?
 
-	var/damage = 10
+	var/damage = 10 as num
 	// injury_kind / injury_kinds (inherited from /obj/item): what this projectile inflicts. Armour is looked up by that kind.
 	/// Ion rounds: pulse the target with an EMP scaled by the unblocked damage instead of injuring it.
-	var/emp_on_hit = FALSE
-	var/mob_bonus_damage = 0 // Some bullets inflict extra damage on simple animals.
-	var/nodamage = 0 //Determines if the projectile will skip any damage inflictions
-	var/taser_effect = 0 //If set then the projectile will apply it's agony damage using stun_effect_act() to mobs it hits, and other damage will be ignored
+	var/emp_on_hit = FALSE as num
+	var/mob_bonus_damage = 0 as num // Some bullets inflict extra damage on simple animals.
+	var/nodamage = 0 as num //Determines if the projectile will skip any damage inflictions
+	var/taser_effect = 0 as num //If set then the projectile will apply it's agony damage using stun_effect_act() to mobs it hits, and other damage will be ignored
 	var/projectile_type = /obj/item/projectile
-	var/penetrating = 0 //If greater than zero, the projectile will pass through dense objects as specified by on_penetrate()
+	var/penetrating = 0 as num //If greater than zero, the projectile will pass through dense objects as specified by on_penetrate()
 		//Effects
-	var/incendiary = 0 //1 for ignite on hit, 2 for trail of fire. 3 for intense fire. - Mech
-	var/flammability = 0 //Amount of fire stacks to add for the above.
-	var/combustion = TRUE	//Does this set off flammable objects on fire/hit?
-	var/stun = 0
-	var/weaken = 0
-	var/paralyze = 0
-	var/irradiate = 0
-	var/stutter = 0
-	var/eyeblur = 0
-	var/drowsy = 0
-	var/agony = 0
-	var/reflected = 0 // This should be set to 1 if reflected by any means, to prevent infinite reflections.
+	var/incendiary = 0 as num //1 for ignite on hit, 2 for trail of fire. 3 for intense fire. - Mech
+	var/flammability = 0 as num //Amount of fire stacks to add for the above.
+	var/combustion = TRUE as num	//Does this set off flammable objects on fire/hit?
+	var/stun = 0 as num
+	var/weaken = 0 as num
+	var/paralyze = 0 as num
+	var/irradiate = 0 as num
+	var/stutter = 0 as num
+	var/eyeblur = 0 as num
+	var/drowsy = 0 as num
+	var/agony = 0 as num
+	var/reflected = 0 as num // This should be set to 1 if reflected by any means, to prevent infinite reflections.
 	var/modifier_type_to_apply = null // If set, will apply a modifier to mobs that are hit by this projectile.
 	var/modifier_duration = null // How long the above modifier should last for. Leave null to be permanent.
-	var/excavation_amount = 0 // How much, if anything, it drills from a mineral turf.
+	var/excavation_amount = 0 as num // How much, if anything, it drills from a mineral turf.
 
 
-	var/fire_sound = SFX_WEAPONS_GUNSHOT_OLD // Can be overriden in gun.dm's fire_sound var. It can also be null but I don't know why you'd ever want to do that. -Ace
+	var/fire_sound = SFX_WEAPONS_GUNSHOT_OLD as text // Can be overriden in gun.dm's fire_sound var. It can also be null but I don't know why you'd ever want to do that. -Ace
 
-	var/vacuum_traversal = TRUE //Determines if the projectile can exist in vacuum, if false, the projectile will be deleted if it enters vacuum.
+	var/vacuum_traversal = TRUE as num //Determines if the projectile can exist in vacuum, if false, the projectile will be deleted if it enters vacuum.
 
-	var/temporary_unstoppable_movement = FALSE
+	var/temporary_unstoppable_movement = FALSE as num
 
 	// When a non-hitscan projectile hits something, a visual effect can be spawned.
 	// This is distinct from the hitscan's "impact_type" var.
@@ -142,17 +142,17 @@ GLOBAL_VAR_INIT(projectile_iterations_per_move, 16)
 	var/list/impacted_mobs
 
 	// TGMC Ammo HUD Port
-	var/hud_state = "unknown" // What HUD state we use when we have ammunition.
-	var/hud_state_empty = "unknown" // The empty state. DON'T USE _FLASH IN THE NAME OF THE EMPTY STATE STRING, THAT IS ADDED BY THE CODE.
+	var/hud_state = "unknown" as text // What HUD state we use when we have ammunition.
+	var/hud_state_empty = "unknown" as text // The empty state. DON'T USE _FLASH IN THE NAME OF THE EMPTY STATE STRING, THAT IS ADDED BY THE CODE.
 
 	///If the rounds dephase or not
-	var/dephasing = FALSE
+	var/dephasing = FALSE as num
 	///If the rounds hit phased entities or not.
-	var/hits_phased = FALSE
+	var/hits_phased = FALSE as num
 
 	var/tmp/obj/item/ammo_casing/my_case
 
-	var/crawl_destroy = FALSE // Making bullet hell lite mobs, need something to add to their projectiles to destroy laying folks
+	var/crawl_destroy = FALSE as num // Making bullet hell lite mobs, need something to add to their projectiles to destroy laying folks
 
 SCHEMA(/obj/item/projectile, def_zone, schema_text())
 

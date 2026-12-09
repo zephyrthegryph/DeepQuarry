@@ -28,7 +28,7 @@
 
 /client
 	/// The splitter percent this client was last put at or reported at.
-	var/map_split_applied = 0
+	var/map_split_applied = 0 as num
 	COOLDOWN_DECLARE(map_split_fit_quiet)
 
 /// Puts the main splitter where the player left it, once the chat page is up (login applies preferences before the skin has loaded).

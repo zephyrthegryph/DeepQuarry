@@ -134,7 +134,7 @@ MSG_DEF_SELF(filingcabinet/empty, "It's empty.")
  * Security Record Cabinets
  */
 /obj/structure/filingcabinet/security
-	var/virgin = 1
+	var/virgin = 1 as num
 
 /obj/structure/filingcabinet/security/proc/populate()
 	if(virgin)
@@ -177,7 +177,7 @@ MSG_DEF_SELF(filingcabinet/empty, "It's empty.")
  * Medical Record Cabinets
  */
 /obj/structure/filingcabinet/medical
-	var/virgin = 1
+	var/virgin = 1 as num
 
 /obj/structure/filingcabinet/medical/proc/populate()
 	if(virgin)

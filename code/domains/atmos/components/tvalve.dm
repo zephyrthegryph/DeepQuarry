@@ -11,10 +11,10 @@
 	dir = SOUTH
 	initialize_directions = SOUTH|NORTH|WEST
 
-	var/state = 0 // 0 = go straight, 1 = go to side
+	var/state = 0 as num // 0 = go straight, 1 = go to side
 
-	var/mirrored = FALSE
-	var/tee = FALSE // Note: Tee not actually supported for T-valves: no sprites
+	var/mirrored = FALSE as num
+	var/tee = FALSE as num // Note: Tee not actually supported for T-valves: no sprites
 
 	// like a trinary component, node1 is input, node2 is side output, node3 is straight output
 	var/obj/machinery/atmospherics/node3
@@ -173,7 +173,7 @@ CAPABILITIES(/obj/machinery/atmospherics/tvalve)
 	icon = 'icons/atmos/digital_tvalve.dmi'
 	pipe_state = "dtvalve"
 
-	var/frequency = ZERO_FREQ
+	var/frequency = ZERO_FREQ as num
 	var/id = null
 	var/datum/radio_frequency/radio_connection
 

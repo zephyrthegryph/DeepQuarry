@@ -5,7 +5,7 @@
 	icon = 'icons/obj/coilgun.dmi'
 	icon_state = "coilgun_construction_1"
 
-	var/construction_stage = 1
+	var/construction_stage = 1 as num
 
 /obj/item/coilgun_assembly/proc/welder_used(datum/act/op/A)
 	var/mob/user = A.actor

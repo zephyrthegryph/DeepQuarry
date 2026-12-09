@@ -14,15 +14,15 @@
 	var/tmp/obj/machinery/disperser/back/back
 	var/const/link_range = 16 //How far can the above stuff be maximum before we start complaining
 
-	var/overmapdir = 0
+	var/overmapdir = 0 as num
 
-	var/caldigit = 4 //number of digits that needs calibration
+	var/caldigit = 4 as num //number of digits that needs calibration
 	var/list/calibration //what it is
 	var/list/calexpected //what is should be
 
-	var/range = 1 //range of the explosion
-	var/strength = 1 //strength of the explosion
-	var/next_shot = 0 //round time where the next shot can start from
+	var/range = 1 as num //range of the explosion
+	var/strength = 1 as num //strength of the explosion
+	var/next_shot = 0 as num //round time where the next shot can start from
 	var/const/coolinterval = 2 MINUTES //time to wait between safe shots in deciseconds
 
 /obj/machinery/computer/ship/disperser/proc/prepare_disperser_parts()
@@ -233,8 +233,8 @@ CAPABILITIES(/obj/machinery/computer/ship/disperser)
 
 /datum/prompt/number/disperser_setting
 	timeout = 0
-	var/display_min = 0
-	var/display_max = 9
+	var/display_min = 0 as num
+	var/display_max = 9 as num
 
 /datum/prompt/number/disperser_setting/normalize(given)
 	return isnum(given) ? given : null

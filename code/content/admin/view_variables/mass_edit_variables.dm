@@ -1,7 +1,7 @@
 /// View Variables editing one variable of every instance of the subject's type. `include_subtypes` is the answer of the subtype question.
 /datum/ask_sequence/admin/vv_mass
 	var/var_name
-	var/include_subtypes = FALSE
+	var/include_subtypes = FALSE as num
 	var/variable
 	var/sure
 	var/gliding

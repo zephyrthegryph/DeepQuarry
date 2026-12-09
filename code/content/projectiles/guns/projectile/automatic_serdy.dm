@@ -9,8 +9,8 @@
 	icon = 'icons/obj/64x32guns_ch.dmi'
 	icon_state = "asval"
 	icon_expected_width = 64
-	var/is_picked_up = FALSE
-	var/is_long = TRUE
+	var/is_picked_up = FALSE as num
+	var/is_long = TRUE as num
 
 /obj/item/gun/projectile/automatic/serdy/update_transform()
 	. = ..()
@@ -1434,8 +1434,8 @@ CAPABILITIES(/obj/item/gun/projectile/revolvingrifle)
 	icon = 'icons/obj/64x32guns_ch.dmi'
 	icon_state = "winchester"
 	icon_expected_width = 64
-	var/is64x32 = TRUE
-	var/is_picked_up = FALSE
+	var/is64x32 = TRUE as num
+	var/is_picked_up = FALSE as num
 
 CAPABILITIES(/obj/item/gun/projectile/shotgun/pump)
 	configure(atom_rules(description_fluff = "The leading civilian-sector high-quality small arms brand of Hephaestus Industries, \
@@ -1484,12 +1484,12 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/pump)
 
 /obj/item/gun/projectile/shotgun/doublebarrel
 	desc = "A classic, external hammer double barrel shotgun. This one has Sif-blue furniture. Chambered in 12 gauge."
-	var/shotgun_variant = "N"
+	var/shotgun_variant = "N" as text
 	manual_chamber = FALSE
 	icon = 'icons/obj/64x32guns_ch.dmi'
 	icon_state = "dshotgunN"
 	icon_expected_width = 64
-	var/is_picked_up = FALSE
+	var/is_picked_up = FALSE as num
 
 /obj/item/gun/projectile/shotgun/doublebarrel/process_accuracy(obj/projectile, mob/living/user, atom/target, burst, held_twohanded)
 	. = ..()

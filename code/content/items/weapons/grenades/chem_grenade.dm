@@ -6,14 +6,14 @@
 	w_class = ITEMSIZE_SMALL
 	det_time = null
 
-	var/stage = 0
-	var/state = 0
-	var/path = 0
+	var/stage = 0 as num
+	var/state = 0 as num
+	var/path = 0 as num
 	/// If TRUE, grenade is permanently sealed when fully assembled, useful for things like off-the-shelf grenades.
-	var/sealed = FALSE
+	var/sealed = FALSE as num
 	var/obj/item/assembly_holder/detonator = null
 	var/list/beakers
-	var/affected_area = 3
+	var/affected_area = 3 as num
 	special_handling = TRUE
 
 

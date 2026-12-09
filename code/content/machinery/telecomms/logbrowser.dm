@@ -9,7 +9,7 @@
 	var/obj/machinery/telecomms/server/SelectedServer
 	circuit = VARIANT(/obj/item/circuitboard/comm_server)
 
-	var/universal_translate = 0 // set to 1 if it can translate nonhuman speech
+	var/universal_translate = 0 as num // set to 1 if it can translate nonhuman speech
 
 	req_access = list(ACCESS_TCOMSAT)
 

@@ -14,8 +14,8 @@
 	/// The diagnostic profile this analyzer scans with.
 	var/profile_type = /datum/diagnostic_profile/health_analyzer
 	/// FALSE = scan with the basic profile only (hides advanced detail).
-	var/showadvscan = TRUE
-	var/guide = FALSE
+	var/showadvscan = TRUE as num
+	var/guide = FALSE as num
 
 
 /obj/item/healthanalyzer/examine(mob/user)

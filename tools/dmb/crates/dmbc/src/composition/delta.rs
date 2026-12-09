@@ -32,6 +32,9 @@ pub(super) struct ComposeState {
     initializers: Vec<dm_link::InitializerIdentity>,
     procedures: Arc<Vec<procedure_plan::Slot<crate::lowering::UnitIdentity>>>,
     helper_slots: Arc<Vec<procedure_plan::Slot<Key>>>,
+    initializer_slots: Arc<Vec<procedure_plan::Slot<dm_link::InitializerIdentity>>>,
+    /// The image each procedure-table row was written from, by roster position.
+    images: RetainedImages,
     references: Arc<dm_link::ArgumentSourceReferences>,
     mobs: Arc<dm_link::MobBindings>,
     fields: crate::class_projection::FieldRecords,
@@ -54,6 +57,8 @@ pub(super) struct FullComposition<'a> {
     pub stage: Option<&'a dyn NonTextOutputStage>,
     pub procedures: Arc<Vec<procedure_plan::Slot<crate::lowering::UnitIdentity>>>,
     pub helper_slots: Arc<Vec<procedure_plan::Slot<Key>>>,
+    pub initializer_slots: Arc<Vec<procedure_plan::Slot<dm_link::InitializerIdentity>>>,
+    pub images: RetainedImages,
     pub references: Arc<dm_link::ArgumentSourceReferences>,
     pub mobs: dm_link::MobBindings,
     pub fields: crate::class_projection::FieldRecords,
@@ -88,6 +93,8 @@ impl ComposeState {
             initializers: full.batch.initializers.iter().map(|unit| unit.identity).collect(),
             procedures: full.procedures,
             helper_slots: full.helper_slots,
+            initializer_slots: full.initializer_slots,
+            images: full.images,
             references: full.references,
             mobs: Arc::new(full.mobs),
             fields: full.fields,
@@ -96,6 +103,32 @@ impl ComposeState {
             certificates,
             header,
         })
+    }
+}
+
+/// The linked image words each procedure-table row is written from, by roster position (units, helpers, initializers).
+/// A row reads its image: the link binds an image again when one of its relocation answers moved or was removed, and
+/// a row whose image is another one than the retained row's is written again (`admit`). Images are interned, so an
+/// image bound again to the same words is the same allocation; pointers are compared.
+#[derive(Clone, Default)]
+pub(super) struct RetainedImages {
+    units: Vec<Option<Arc<Vec<u32>>>>,
+    helpers: Vec<Option<Arc<Vec<u32>>>>,
+    initializers: Vec<Option<Arc<Vec<u32>>>>,
+}
+impl RetainedImages {
+    pub(super) fn of(batch: &FrozenBatch) -> Self {
+        Self {
+            units: batch.units.iter().map(|unit| unit.current_image_words().cloned()).collect(),
+            helpers: batch.helpers.iter().map(|helper| helper.current_image_words().cloned()).collect(),
+            initializers: batch.initializers.iter().map(|unit| unit.current_image_words().cloned()).collect(),
+        }
+    }
+}
+fn same_image(retained: Option<&Option<Arc<Vec<u32>>>>, current: Option<&Arc<Vec<u32>>>) -> bool {
+    match (retained, current) {
+        (Some(Some(retained)), Some(current)) => Arc::ptr_eq(retained, current),
+        _ => false,
     }
 }
 
@@ -133,6 +166,14 @@ enum Undo {
     /// The composition state's declaration records and header recipes before a composition over a class set replaced
     /// them.
     ClassState(crate::class_projection::FieldRecords, crate::class_projection::ClassRecipes),
+    /// A string row written in place (a moved string's new row, below the table's cut).
+    String(usize, DmString),
+    /// The world's global initializer procedure before an initializer row moved.
+    WorldInitializer(u32),
+    /// An instance's initializer procedure before a map or modified initializer row moved.
+    Instance(usize, u32),
+    /// The composition state's initializer slots and retained images before this composition replaced them.
+    Rows(Arc<Vec<procedure_plan::Slot<dm_link::InitializerIdentity>>>, RetainedImages),
 }
 #[derive(Default)]
 struct UndoLog(Vec<Undo>);
@@ -143,8 +184,10 @@ impl UndoLog {
         let mut changed = byond_dmb::dmb::ChangedRows::default();
         for undo in &self.0 {
             match undo {
-                Undo::Class(..) | Undo::Classes(..) | Undo::Lists(..) | Undo::Procs(..) => return None,
-                Undo::ClassState(..) | Undo::Procedures(..) => {}
+                // A string written in place or the world record: the encoder writes every table, reusing rows.
+                Undo::Class(..) | Undo::Classes(..) | Undo::Lists(..) | Undo::Procs(..) | Undo::String(..)
+                | Undo::WorldInitializer(_) | Undo::Instance(..) => return None,
+                Undo::ClassState(..) | Undo::Procedures(..) | Undo::Rows(..) => {}
                 Undo::Proc(index, _) => changed.procs.push(*index),
                 Undo::List(index, _) => changed.lists.push(*index),
                 Undo::Variable(index, _) => changed.variables.push(*index),
@@ -203,26 +246,116 @@ impl UndoLog {
                     state.procedures = procedures;
                     state.units = units;
                 }
+                Undo::String(index, row) => dmb.strings[index] = row,
+                Undo::WorldInitializer(id) => dmb.world.ids[4] = id,
+                Undo::Instance(index, id) => dmb.instances[index].initializer = id,
+                Undo::Rows(initializers, images) => {
+                    state.initializer_slots = initializers;
+                    state.images = images;
+                }
             }
         }
     }
 }
 
-/// A row of the procedure table the delta dirtied.
-#[derive(Clone, Copy)]
+/// A moved map or modified initializer's attachment: every instance holding its old procedure index holds the new one,
+/// the index the non-text stage writes (`map_output`: the initializer key's table index). One pass over the old-to-new
+/// map, so two moves that exchange rows are not applied twice.
+fn attach_instances(dmb: &mut Dmb, undo: &mut UndoLog, moved: &HashMap<u32, u32>) -> usize {
+    if moved.is_empty() {
+        return 0;
+    }
+    let mut written = 0;
+    for (index, instance) in dmb.instances.iter_mut().enumerate() {
+        if let Some(&new) = moved.get(&instance.initializer) {
+            undo.0.push(Undo::Instance(index, std::mem::replace(&mut instance.initializer, new)));
+            written += 1;
+        }
+    }
+    if report() {
+        crate::daemon_eprintln!("native compose: {written} instance initializers follow {} moved rows", moved.len());
+    }
+    written
+}
+
+/// A row of the procedure table the delta dirtied (an index into the state's slots after admission).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum DirtyRow {
     Unit(usize),
     Helper(usize),
+    Initializer(usize),
+}
+
+/// Why each procedure-table row is written again and how the class set was formed (the census line,
+/// `native compose census:`).
+#[derive(Default)]
+struct Census {
+    /// Classes of the projection's set (types, fields, chains, declarations, membership).
+    projected: usize,
+    joined: [usize; 3],
+    /// Classes that own a moved or removed key (a class record, a declaration record) and classes whose rows hold a
+    /// moved or removed index.
+    owners: usize,
+    users: usize,
+    /// Procedure rows: dirty by the link, an image bound again, a declaration mode, a moved key, a row holding a moved or
+    /// removed index, an added procedure, a class initializer of the set.
+    linked: usize,
+    images: usize,
+    modes: usize,
+    moved: usize,
+    holding: usize,
+    added: usize,
+    initializers: usize,
+    /// Procedure static records written again (a record holding a moved or removed index).
+    statics: usize,
+    /// Old indexes the users scan looked for (moved and removed keys) and its seconds.
+    invalid: usize,
+    scan: f64,
+}
+impl Census {
+    fn line(&self, set: usize, rows: usize) -> String {
+        format!(
+            "set={set} (projection {}: chains {}, declarations {}, membership {}; key owners {}; index users {}) \
+             rows={rows} (link {}, images {}, modes {}, moved {}, holding {}, added {}, set initializers {}); \
+             statics {}; invalid indexes {} scanned in {:.3}s",
+            self.projected,
+            self.joined[0],
+            self.joined[1],
+            self.joined[2],
+            self.owners,
+            self.users,
+            self.linked,
+            self.images,
+            self.modes,
+            self.moved,
+            self.holding,
+            self.added,
+            self.initializers,
+            self.statics,
+            self.invalid,
+            self.scan
+        )
+    }
 }
 
 /// What a request composes from the delta: the procedure-table rows it rewrites and the class set whose records, lists
-/// and declaration records it writes again (`ProjectionOutput::class_set`; empty: no class changed).
+/// and declaration records it writes again (`ProjectionOutput::class_set` and the readers of moved or removed keys;
+/// empty: no class changed).
 struct Admitted {
     rows: Vec<DirtyRow>,
     set: BTreeSet<SymbolId>,
-    /// With procedures added: every unit's slot (the retained ones, their artifacts at the current roster, then the added
-    /// ones at the table's end) and the current unit roster.
+    /// When the procedure roster or a procedure row's index changed: every unit's slot (sorted by table index, artifacts
+    /// at the current roster) and the current unit roster.
     procedures: Option<(Arc<Vec<procedure_plan::Slot<crate::lowering::UnitIdentity>>>, Vec<crate::lowering::UnitIdentity>)>,
+    /// The initializer slots at the current table indexes.
+    initializers: Arc<Vec<procedure_plan::Slot<dm_link::InitializerIdentity>>>,
+    /// The request's images (the state's on success).
+    images: RetainedImages,
+    census: Census,
+    /// The procedure statics whose records are written again (indexes into the projection's statics).
+    statics: BTreeSet<usize>,
+    /// Moved map and modified instance initializers, old index to new.
+    instance_initializers: HashMap<u32, u32>,
 }
 
 /// The link keys a class of `set` owns: its class record and its class-side lists (its declaration records are
@@ -239,9 +372,282 @@ fn set_keys(set: &BTreeSet<SymbolId>) -> HashSet<Key> {
         .collect()
 }
 
+/// The old indexes the delta took from their keys (moved and removed keys), per table: a retained row holding one
+/// read a key that is elsewhere now or gone.
+#[derive(Default)]
+struct Invalid {
+    strings: HashSet<u32>,
+    types: HashSet<u32>,
+    procedures: HashSet<u32>,
+    variables: HashSet<u32>,
+    lists: HashSet<u32>,
+    /// A moved map or modified instance's initializer: old index to new. The instances holding the old index are its
+    /// attachment, written again with the new one (`attach_instances`).
+    instance_initializers: HashMap<u32, u32>,
+}
+impl Invalid {
+    fn of(delta: &dm_link::session::LinkDelta) -> Self {
+        let mut invalid = Self::default();
+        for (key, index) in delta.removed.iter().copied().chain(delta.moved.iter().map(|&(key, old, _)| (key, old))) {
+            let table = match key.table() {
+                dm_link::Table::String => &mut invalid.strings,
+                dm_link::Table::Type => &mut invalid.types,
+                dm_link::Table::Procedure => &mut invalid.procedures,
+                dm_link::Table::Variable => &mut invalid.variables,
+                dm_link::Table::List => &mut invalid.lists,
+                _ => continue,
+            };
+            table.insert(index);
+        }
+        for &(key, old, new) in &delta.moved {
+            if let Key::Initializer(dm_link::InitializerIdentity::Map { .. } | dm_link::InitializerIdentity::Modified(_)) = key {
+                invalid.instance_initializers.insert(old, new);
+            }
+        }
+        invalid
+    }
+    fn len(&self) -> usize {
+        self.strings.len() + self.types.len() + self.procedures.len() + self.variables.len() + self.lists.len()
+    }
+    fn string(&self, id: u32) -> bool {
+        id != byond_dmb::ids::NONE && self.strings.contains(&id)
+    }
+    fn class(&self, id: u32) -> bool {
+        id != byond_dmb::ids::NONE && self.types.contains(&id)
+    }
+    fn procedure(&self, id: u32) -> bool {
+        id != byond_dmb::ids::NONE && self.procedures.contains(&id)
+    }
+    fn variable(&self, id: u32) -> bool {
+        id != byond_dmb::ids::NONE && self.variables.contains(&id)
+    }
+    fn list(&self, id: u32) -> bool {
+        id != byond_dmb::ids::NONE && self.lists.contains(&id)
+    }
+    /// A typed value (a class value list entry, a variable record's value) naming an invalid index of its table.
+    fn value(&self, tag: u8, id: u32) -> bool {
+        use byond_dmb::operands::ValueKind;
+        match ValueKind::from_tag(tag) {
+            ValueKind::String => self.string(id),
+            ValueKind::ProcPath => self.procedure(id),
+            ValueKind::MobPath
+            | ValueKind::MovablePath
+            | ValueKind::AtomPath
+            | ValueKind::AreaPath
+            | ValueKind::DatumPath
+            | ValueKind::SavefilePath
+            | ValueKind::FilePath
+            | ValueKind::ListPath
+            | ValueKind::ImagePath
+            | ValueKind::ClientPath
+            | ValueKind::BuiltinPath => self.class(id),
+            _ => false,
+        }
+    }
+    /// A variable record (a declaration, a local, a formal) whose name or value names an invalid index.
+    fn record(&self, record: &Variable) -> bool {
+        self.string(record.name) || (record.kind != 42 && record.kind != 62 && self.value(record.kind, record.value))
+    }
+    fn variable_row(&self, dmb: &Dmb, variable: u32) -> bool {
+        self.variable(variable) || dmb.variables.get(variable as usize).is_some_and(|row| self.record(row))
+    }
+}
+
+/// The variable index of `users`'s uncovered record refusal.
+fn uncovered_variable(reason: &str) -> Option<u32> {
+    reason.strip_prefix("variable record ")?.split(' ').next()?.parse().ok()
+}
+/// A variable record the refusal names, for the census line: its fields, which of them is invalid, the link key at its
+/// index and the lists that hold it.
+fn describe_variable(dmb: &Dmb, tables: &dm_link::LinkTables, invalid: &Invalid, variable: u32) -> String {
+    let Some(row) = dmb.variables.get(variable as usize) else { return "absent".into() };
+    let key = tables
+        .iter_assignments()
+        .find(|(key, index)| *index == variable && key.table() == dm_link::Table::Variable)
+        .map(|(key, _)| format!("{key:?}"))
+        .unwrap_or_else(|| "no key".into());
+    let holders: Vec<String> = dmb
+        .lists
+        .iter()
+        .enumerate()
+        .filter(|(_, words)| words.contains(&variable))
+        .take(4)
+        .map(|(id, _)| id.to_string())
+        .collect();
+    format!(
+        "kind {} value {}{} name {}{} (\"{}\"); key {key}; lists holding it [{}]; footer {}, world globals {}",
+        row.kind,
+        row.value,
+        if row.kind != 42 && row.kind != 62 && invalid.value(row.kind, row.value) { " (invalid)" } else { "" },
+        row.name,
+        if invalid.string(row.name) { " (invalid)" } else { "" },
+        dmb.string(row.name).map(|bytes| String::from_utf8_lossy(bytes).into_owned()).unwrap_or_default(),
+        holders.join(", "),
+        dmb.variable_footer,
+        dmb.world.ids.iter().map(|id| id.to_string()).collect::<Vec<_>>().join("/"),
+    )
+}
+
+/// The rows of the retained model that hold an invalid index: the classes (by slot) whose record, lists or declaration
+/// records hold one, and the procedure-table rows (by index) whose record, locals or arguments do (their code is the
+/// image's, compared apart). A class's initializer attachment (`lists_and_procs[2]`) and the world's global initializer
+/// are the initializer rows' own (written with them). Err names a whole-model row that holds one (the world, a mob, an
+/// instance, the grid, a procedure reference, the variable footer): those are not written over a set.
+struct Users {
+    classes: BTreeSet<usize>,
+    procedures: BTreeSet<usize>,
+}
+fn users(dmb: &Dmb, invalid: &Invalid, statics: &HashSet<u32>) -> Result<Users, String> {
+    let mut classes = BTreeSet::new();
+    for (slot, class) in dmb.classes.iter().enumerate() {
+        let strings = [
+            class.path_string_id(),
+            class.name_string_id(),
+            class.description_string_id(),
+            class.icon_state_string_id(),
+            class.text,
+            class.maptext,
+            class.suffix,
+        ];
+        let lists = [
+            class.verb_list_id(),
+            class.proc_list_id(),
+            class.initialized_variable_list_id(),
+            class.defining_variable_list_id(),
+            class.overriding_variable_list_id(),
+        ];
+        let record = strings.into_iter().any(|id| invalid.string(id))
+            || invalid.class(class.parent_class_id())
+            || lists.into_iter().any(|id| invalid.list(id));
+        let rows = || {
+            [class.verb_list_id(), class.proc_list_id()]
+                .into_iter()
+                .filter(|&id| id != byond_dmb::ids::NONE)
+                .any(|id| dmb.lists.get(id as usize).is_some_and(|words| words.iter().any(|&p| invalid.procedure(p))))
+                || dmb.class_initial_values(slot).is_some_and(|values| {
+                    values.iter().any(|v| invalid.variable(v.variable_id) || invalid.value(v.value.tag(), v.value.id()))
+                })
+                || dmb
+                    .class_variable_declarations(slot)
+                    .is_some_and(|declared| declared.iter().any(|&(variable, _)| invalid.variable_row(dmb, variable)))
+                || dmb.class_builtin_overrides(slot).is_some_and(|overrides| {
+                    overrides.iter().any(|o| invalid.string(o.name_string_id) || invalid.value(o.value.tag(), o.value.id()))
+                })
+        };
+        if record || rows() {
+            classes.insert(slot);
+        }
+    }
+    // The variable records the found classes write (their declarations), and the procedure statics' records (their
+    // writer writes a static's record alone, `ClassScope::statics`).
+    let mut covered: HashSet<u32> = statics.clone();
+    for &slot in &classes {
+        if let Some(declared) = dmb.class_variable_declarations(slot) {
+            covered.extend(declared.iter().map(|&(variable, _)| variable));
+        }
+    }
+    let mut procedures = BTreeSet::new();
+    for (index, row) in dmb.procs.iter().enumerate() {
+        if dmb.is_reserved_proc_slot(index) {
+            continue;
+        }
+        let locals = row.code_locals_args[1];
+        let holds = row.strings.iter().any(|&id| invalid.string(id))
+            || row.code_locals_args.iter().any(|&id| invalid.list(id))
+            || dmb
+                .lists
+                .get(locals as usize)
+                .is_some_and(|words| locals != byond_dmb::ids::NONE && words.iter().any(|&v| invalid.variable_row(dmb, v)))
+            || dmb
+                .proc_arguments_iter(index)
+                .is_some_and(|mut arguments| arguments.any(|argument| invalid.variable_row(dmb, argument.variable_id)));
+        if holds {
+            procedures.insert(index);
+            if let Some(words) = dmb.lists.get(locals as usize).filter(|_| locals != byond_dmb::ids::NONE) {
+                covered.extend(words.iter().copied());
+            }
+            if let Some(arguments) = dmb.proc_arguments_iter(index) {
+                covered.extend(arguments.map(|argument| argument.variable_id));
+            }
+        }
+    }
+    // A variable record holding an invalid index that none of those rows writes (a procedure static, the builtin
+    // `vars` record, a footer record) is not written over a set.
+    if let Some(variable) = dmb
+        .variables
+        .iter()
+        .enumerate()
+        .find(|(index, row)| invalid.record(row) && !covered.contains(&(*index as u32)))
+        .map(|(index, _)| index)
+    {
+        return Err(format!("variable record {variable} holds a moved or removed index and no row found writes it"));
+    }
+    let world = &dmb.world;
+    let named = |what: &str| Err(format!("{what} holds a moved or removed index"));
+    if [world.ids[1], world.ids[2], world.client, world.image].into_iter().any(|id| invalid.class(id)) {
+        return named("the world's classes");
+    }
+    let world_procs = world.ids[3];
+    if invalid.list(world_procs)
+        || (world_procs != byond_dmb::ids::NONE
+            && dmb.lists.get(world_procs as usize).is_some_and(|words| words.iter().any(|&p| invalid.procedure(p))))
+    {
+        return named("the world's procedure list");
+    }
+    if [
+        world.ids[5],
+        world.ids[6],
+        world.client_script,
+        world.hub_password,
+        world.server_name,
+        world.hub_channel_skin[0],
+        world.hub_channel_skin[1],
+    ]
+    .into_iter()
+    .chain(world.command_ids.iter().copied())
+    .any(|id| invalid.string(id))
+    {
+        return named("the world's strings");
+    }
+    if dmb.mobs.iter().any(|mob| invalid.class(mob.class) || invalid.string(mob.key)) {
+        return named("a mob record");
+    }
+    if dmb
+        .instances
+        .iter()
+        .any(|instance| {
+            (instance.kind != 8 && invalid.class(instance.class))
+                || (invalid.procedure(instance.initializer)
+                    && !invalid.instance_initializers.contains_key(&instance.initializer))
+        })
+    {
+        return named("an instance");
+    }
+    if dmb.grid.iter().any(|run| invalid.list(run.contents)) {
+        return named("the grid");
+    }
+    if dmb.proc_references.iter().any(|&id| invalid.procedure(id)) {
+        return named("a procedure reference");
+    }
+    let footer = dmb.variable_footer;
+    if invalid.list(footer)
+        || dmb
+            .lists
+            .get(footer as usize)
+            .is_some_and(|words| {
+                words.chunks(2).any(|pair| invalid.variable(pair[0]) || (!statics.contains(&pair[0]) && invalid.variable_row(dmb, pair[0])))
+            })
+    {
+        return named("the variable footer");
+    }
+    Ok(Users { classes, procedures })
+}
+
 /// Why this request composes in full (Err), else what it composes from the delta.
+#[allow(clippy::too_many_arguments)]
 fn admit(
     state: &ComposeState,
+    dmb: &Dmb,
     engine: &[u8],
     batch: &FrozenBatch,
     projection: &crate::class_projection::ClassProjection,
@@ -249,6 +655,7 @@ fn admit(
     stage: Option<&dyn NonTextOutputStage>,
     symbols: &SymbolTable,
 ) -> Result<Admitted, String> {
+    use crate::lowering::UnitIdentity;
     let delta = batch.tables.delta().ok_or("the link has no delta")?;
     if delta.full {
         return Err("the link was rebuilt".into());
@@ -259,22 +666,98 @@ fn admit(
     if xxhash_rust::xxh3::xxh3_128(engine) != state.engine {
         return Err("the engine image changed".into());
     }
+    if delta.slots_changed {
+        return Err("a slot alias changed".into());
+    }
+    let mut census = Census::default();
     // The classes whose own projection entries changed; a part that is not per class composes in full.
-    let set = state
+    let projected = state
         .projection
         .class_set(&projection.output(), symbols)
         .map_err(|part| format!("class projection changed ({part})"))?;
+    census.projected = projected.classes.len();
+    census.joined = projected.joined;
+    let mut set = projected.classes;
+    // Every key the delta moved or removed is read by the rows that hold its old index: a key's own owner (a class
+    // record, a declaration record) and every class whose rows hold such an index join the set; a procedure-table row
+    // that holds one is written again. Keys of other kinds compose in full.
+    let unit_key = |key: &Key| matches!(key, Key::Proc { .. } | Key::Verb { .. });
+    for (key, _) in &delta.removed {
+        match key {
+            Key::String(_) | Key::LocalVariable { .. } | Key::ListRow { .. } | Key::Proc { .. } | Key::Verb { .. } => {}
+            Key::Type(path) | Key::Variable { owner: path, .. } => {
+                if set.insert(*path) {
+                    census.owners += 1;
+                }
+            }
+            other => return Err(format!("a removed {other:?} is not composed over a set")),
+        }
+    }
+    for (key, _, _) in &delta.moved {
+        match key {
+            Key::String(_) | Key::LocalVariable { .. } | Key::ListRow { .. } | Key::Proc { .. } | Key::Verb { .. } => {}
+            Key::Initializer(_) => {}
+            Key::Type(path) | Key::Variable { owner: path, .. } => {
+                if set.insert(*path) {
+                    census.owners += 1;
+                }
+            }
+            other => return Err(format!("a moved {other:?} is not composed over a set")),
+        }
+    }
+    let invalid = Invalid::of(delta);
+    census.invalid = invalid.len();
+    let instance_initializers = invalid.instance_initializers.clone();
+    // The procedure statics' records by their link row (written by their own writer when one holds an invalid index).
+    let static_rows: HashMap<u32, usize> = projection
+        .procedure_statics
+        .iter()
+        .enumerate()
+        .filter_map(|(at, local)| batch.tables.index(Key::ProcedureStatic(local.identity)).map(|row| (row, at)))
+        .collect();
+    let static_indexes: HashSet<u32> = static_rows.keys().copied().collect();
+    let statics: BTreeSet<usize> = static_rows
+        .iter()
+        .filter(|(row, _)| dmb.variables.get(**row as usize).is_some_and(|record| invalid.record(record)))
+        .map(|(_, at)| *at)
+        .collect();
+    census.statics = statics.len();
+    let held = if census.invalid == 0 {
+        Users { classes: BTreeSet::new(), procedures: BTreeSet::new() }
+    } else {
+        let started = std::time::Instant::now();
+        let _timer = dm_profile::detail_timer("compose.delta.users");
+        let held = users(dmb, &invalid, &static_indexes).map_err(|reason| match uncovered_variable(&reason) {
+            Some(variable) => format!("{reason}: {}", describe_variable(dmb, &batch.tables, &invalid, variable)),
+            None => reason,
+        })?;
+        census.scan = started.elapsed().as_secs_f64();
+        held
+    };
+    // A class row holding a moved or removed index: its path is the retained record's (the slot is its key's old index
+    // or its current one).
+    for &slot in &held.classes {
+        let path = dmb
+            .string(dmb.classes[slot].path_string_id())
+            .and_then(|path| std::str::from_utf8(path).ok())
+            .ok_or_else(|| format!("class slot {slot} holding a moved index has no path"))?;
+        let path = SymbolId::of(path);
+        let key = Key::Type(path);
+        let at = delta.removed.iter().any(|&(removed, index)| removed == key && index as usize == slot)
+            || delta.moved.iter().any(|&(moved, old, _)| moved == key && old as usize == slot)
+            || batch.tables.index(key) == Some(slot as u32);
+        if !at {
+            return Err(format!("class slot {slot} holding a moved index is not its path's"));
+        }
+        if set.insert(path) {
+            census.users += 1;
+        }
+    }
     if !set.is_empty() {
         if let Some(reason) = crate::class_projection::scope_refusal(projection, &batch.tables, &set)
             .map_err(|error| format!("class set: {error:?}"))?
         {
             return Err(reason);
-        }
-        // A class initializer is attached to its class record by the procedure emission, which a class set does not run.
-        if let Some(identity) = batch.initializers.iter().map(|unit| unit.identity).find(
-            |identity| matches!(identity, dm_link::InitializerIdentity::Class(owner) if set.contains(owner)),
-        ) {
-            return Err(format!("a class of the set has an initializer ({identity:?})"));
         }
     }
     let owned = set_keys(&set);
@@ -287,7 +770,9 @@ fn admit(
     // end; its row and its three lists are written like a dirty unit's, and its class is of the set (the class's procedure
     // list is written again).
     let added_keys: HashSet<Key> = delta.added.iter().map(|(key, _)| *key).collect();
-    let added_units: Vec<(usize, crate::lowering::UnitIdentity)> = batch
+    let removed_keys: HashSet<Key> = delta.removed.iter().map(|(key, _)| *key).collect();
+    let moved_to: HashMap<Key, u32> = delta.moved.iter().map(|&(key, _, new)| (key, new)).collect();
+    let added_units: Vec<(usize, UnitIdentity)> = batch
         .units
         .iter()
         .enumerate()
@@ -304,43 +789,25 @@ fn admit(
                 .map(|slot| crate::symbolic::procedure_list_key(crate::symbolic::unit_key(*identity), slot))
         })
         .collect();
-    let added_unit = |key: &Key| {
-        matches!(key, Key::Proc { .. } | Key::Verb { .. })
-            && added_units.iter().any(|(_, identity)| crate::symbolic::unit_key(*identity) == *key)
-    };
-    // String and local-variable keys may come or go (the tables' tails, `resize_tails`), the set's own keys and the added
-    // procedures' keys and lists may come; any other key change, a move or a slot change composes in full.
-    let tails = |key: &Key| {
-        matches!(key, Key::String(_) | Key::LocalVariable { .. })
+    // An added key is a string, a local variable, the set's own or an added procedure's key or list.
+    if let Some((key, _)) = delta.added.iter().find(|(key, _)| {
+        !(matches!(key, Key::String(_) | Key::LocalVariable { .. })
             || of_set(key)
-            || added_unit(key)
-            || added_lists.contains(key)
-    };
-    // A removal fills its hole with the table's highest row (the link's swap-remove): a set's own declaration record or
-    // class list may move so, its writer writes it at its new index (`resize_tails` cuts the vacated end).
-    let movable = |key: &Key| matches!(key, Key::Variable { .. } | Key::ListRow { .. }) && of_set(key);
-    if !delta.same_bindings()
-        && (!delta.moved.iter().all(|(key, _, _)| movable(key))
-            || delta.slots_changed
-            || !delta.added.iter().chain(&delta.removed).all(|(key, _)| tails(key)))
-    {
-        let other = delta
-            .added
-            .iter()
-            .chain(&delta.removed)
-            .map(|(key, _)| key)
-            .find(|key| !tails(key))
-            .or_else(|| delta.moved.iter().map(|(key, _, _)| key).find(|key| !movable(key)))
-            .map_or(String::new(), |key| format!("; first other: {key:?}"));
+            || (unit_key(key) && added_keys.contains(key))
+            || added_lists.contains(key))
+    }) {
         return Err(format!(
-            "keys changed ({} added, {} removed, {} moved{other})",
+            "keys changed ({} added, {} removed, {} moved; first other: {key:?})",
             delta.added.len(),
             delta.removed.len(),
             delta.moved.len()
         ));
     }
-    if !delta.removed_contributors.is_empty() {
-        return Err(format!("{} link contributors removed", delta.removed_contributors.len()));
+    if let Some(id) = delta.removed_contributors.iter().find(|id| match id {
+        dm_link::session::ContributorId::Keyed(key) => !(removed_keys.contains(key) && (unit_key(key) || of_set(key))),
+        dm_link::session::ContributorId::Base(_) => true,
+    }) {
+        return Err(format!("removed link contributor {id:?} is not a removed procedure or class of the set"));
     }
     if let Some(key) = delta.content_changed.iter().find(|key| {
         !(matches!(
@@ -350,21 +817,39 @@ fn admit(
     }) {
         return Err(format!("content of {key:?} changed"));
     }
+    // The unit roster: the retained one less the removed procedures is the current one less the added ones; `kept_at`
+    // maps each retained roster position to its current one.
     let fresh: HashSet<usize> = added_units.iter().map(|(index, _)| *index).collect();
-    if !state.units.iter().copied().eq(batch
-        .units
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| !fresh.contains(index))
-        .map(|(_, unit)| unit.lowered.identity))
+    let mut kept_at = Vec::with_capacity(state.units.len());
+    {
+        let mut current = batch.units.iter().enumerate().filter(|(index, _)| !fresh.contains(index));
+        for identity in &state.units {
+            if removed_keys.contains(&crate::symbolic::unit_key(*identity)) {
+                kept_at.push(None);
+                continue;
+            }
+            match current.next() {
+                Some((index, unit)) if unit.lowered.identity == *identity => kept_at.push(Some(index)),
+                _ => return Err("the procedure roster changed".into()),
+            }
+        }
+        if current.next().is_some() {
+            return Err("the procedure roster changed".into());
+        }
+    }
+    let helper_key = |key: &Key| matches!(key, Key::ArgumentSource { .. });
+    if delta.added.iter().chain(&delta.removed).any(|(key, _)| helper_key(key))
+        || delta.moved.iter().any(|(key, _, _)| helper_key(key))
         || !state
             .helpers
             .iter()
             .copied()
             .eq(batch.helpers.iter().map(|helper| crate::symbolic::helper_key(helper.owner, helper.argument)))
-        || !state.initializers.iter().copied().eq(batch.initializers.iter().map(|unit| unit.identity))
     {
-        return Err("the procedure, helper or initializer roster changed".into());
+        return Err("the helper roster or a helper row's index changed".into());
+    }
+    if !state.initializers.iter().copied().eq(batch.initializers.iter().map(|unit| unit.identity)) {
+        return Err("the initializer roster changed".into());
     }
     match values.output_identity() {
         Some(identity) => {
@@ -386,59 +871,100 @@ fn admit(
         },
         _ => return Err("non-text stage presence changed".into()),
     }
-    let mut rows = Vec::new();
-    // The added procedures' slots follow the retained ones (the link numbers them past every row); the retained slots'
-    // artifacts are their units' indexes in the current roster.
-    let procedures = if added_units.is_empty() {
+    // The unit slots: removed procedures' slots dropped, moved ones at their new rows, added ones at the table's end;
+    // artifacts at the current roster. Rebuilt only when one of those changed.
+    let procedures_changed = !added_units.is_empty()
+        || delta.removed.iter().any(|(key, _)| unit_key(key))
+        || delta.moved.iter().any(|(key, _, _)| unit_key(key));
+    let procedures = if !procedures_changed {
         None
     } else {
-        let kept: Vec<usize> = (0..batch.units.len()).filter(|index| !fresh.contains(index)).collect();
         let mut slots = Vec::with_capacity(state.procedures.len() + added_units.len());
         for slot in state.procedures.iter() {
+            let key = crate::symbolic::unit_key(slot.identity);
+            if removed_keys.contains(&key) {
+                continue;
+            }
             let artifact = match slot.artifact {
-                Some(artifact) => Some(*kept.get(artifact).ok_or("a retained procedure slot's unit is past the roster")?),
+                Some(artifact) => Some(
+                    kept_at
+                        .get(artifact)
+                        .copied()
+                        .flatten()
+                        .ok_or("a retained procedure slot's unit is not in the current roster")?,
+                ),
                 None => None,
             };
-            slots.push(procedure_plan::Slot { artifact, ..*slot });
+            let table_index = moved_to.get(&key).copied().unwrap_or(slot.table_index);
+            slots.push(procedure_plan::Slot { table_index, artifact, ..*slot });
         }
-        let mut added: Vec<(u32, usize, crate::lowering::UnitIdentity)> = Vec::with_capacity(added_units.len());
         for &(index, identity) in &added_units {
             let table_index = batch.tables.index(crate::symbolic::unit_key(identity)).ok_or("an added unit is not linked")?;
-            added.push((table_index, index, identity));
-        }
-        added.sort_unstable_by_key(|(table_index, _, _)| *table_index);
-        for (table_index, index, identity) in added {
-            if slots.last().is_some_and(|last: &procedure_plan::Slot<_>| last.table_index >= table_index) {
-                return Err(format!("an added procedure is not past the retained ones (row {table_index})"));
-            }
-            rows.push(DirtyRow::Unit(slots.len()));
             slots.push(procedure_plan::Slot { table_index, identity, artifact: Some(index) });
+        }
+        slots.sort_by_key(|slot| slot.table_index);
+        if slots.windows(2).any(|pair| pair[0].table_index == pair[1].table_index) {
+            return Err("two procedure slots share a row".into());
         }
         Some((Arc::new(slots), batch.units.iter().map(|unit| unit.lowered.identity).collect::<Vec<_>>()))
     };
     let slots = procedures.as_ref().map_or(&state.procedures, |(slots, _)| slots);
+    let initializers: Arc<Vec<procedure_plan::Slot<dm_link::InitializerIdentity>>> =
+        if delta.moved.iter().any(|(key, _, _)| matches!(key, Key::Initializer(_))) {
+            let mut moved: Vec<_> = state
+                .initializer_slots
+                .iter()
+                .map(|slot| procedure_plan::Slot {
+                    table_index: moved_to.get(&Key::Initializer(slot.identity)).copied().unwrap_or(slot.table_index),
+                    ..*slot
+                })
+                .collect();
+            moved.sort_by_key(|slot| slot.table_index);
+            Arc::new(moved)
+        } else {
+            Arc::clone(&state.initializer_slots)
+        };
+    let initializer_slot = |identity: dm_link::InitializerIdentity| {
+        initializers.iter().position(|slot| slot.identity == identity).ok_or("an initializer has no procedure slot")
+    };
+    // The rows written again.
+    let mut rows = BTreeSet::new();
+    let unit_slot = |key: Key| -> Result<usize, String> {
+        let index = batch.tables.index(key).ok_or("a dirty unit is not linked")?;
+        slots.binary_search_by_key(&index, |slot| slot.table_index).map_err(|_| "a dirty unit has no procedure slot".to_string())
+    };
+    let helpers_of = |identity: UnitIdentity, rows: &mut BTreeSet<DirtyRow>| {
+        for (helper, row) in state.helper_slots.iter().enumerate() {
+            if let Key::ArgumentSource { owner, name, verb, occurrence, .. } = row.identity {
+                if owner == identity.owner
+                    && name == identity.name
+                    && occurrence == identity.occurrence
+                    && verb == (identity.namespace == crate::lowering::Namespace::Verb)
+                {
+                    rows.insert(DirtyRow::Helper(helper));
+                }
+            }
+        }
+    };
+    for (slot, _) in slots.iter().enumerate().filter(|(_, slot)| added_keys.contains(&crate::symbolic::unit_key(slot.identity))) {
+        rows.insert(DirtyRow::Unit(slot));
+        census.added += 1;
+    }
     for id in &delta.dirty {
         match id {
             dm_link::session::ContributorId::Base(_) => {}
             // An added procedure is written as one of the rows above.
-            dm_link::session::ContributorId::Keyed(key) if added_keys.contains(key) && matches!(key, Key::Proc { .. } | Key::Verb { .. }) => {}
+            dm_link::session::ContributorId::Keyed(key) if added_keys.contains(key) && unit_key(key) => {}
             dm_link::session::ContributorId::Keyed(key @ (Key::Proc { .. } | Key::Verb { .. })) => {
-                let index = batch.tables.index(*key).ok_or("a dirty unit is not linked")?;
-                let slot = slots
-                    .binary_search_by_key(&index, |slot| slot.table_index)
-                    .map_err(|_| "a dirty unit has no procedure slot")?;
-                let identity = slots[slot].identity;
-                rows.push(DirtyRow::Unit(slot));
-                for (helper, row) in state.helper_slots.iter().enumerate() {
-                    if let Key::ArgumentSource { owner, name, verb, occurrence, .. } = row.identity {
-                        if owner == identity.owner
-                            && name == identity.name
-                            && occurrence == identity.occurrence
-                            && verb == (identity.namespace == crate::lowering::Namespace::Verb)
-                        {
-                            rows.push(DirtyRow::Helper(helper));
-                        }
-                    }
+                let slot = unit_slot(*key)?;
+                if rows.insert(DirtyRow::Unit(slot)) {
+                    census.linked += 1;
+                }
+                helpers_of(slots[slot].identity, &mut rows);
+            }
+            dm_link::session::ContributorId::Keyed(Key::Initializer(identity)) => {
+                if rows.insert(DirtyRow::Initializer(initializer_slot(*identity)?)) {
+                    census.linked += 1;
                 }
             }
             // A class of the set: its record, lists and declaration records are written again.
@@ -448,7 +974,86 @@ fn admit(
             }
         }
     }
-    Ok(Admitted { rows, set, procedures })
+    // Images bound again (a relocation answer moved or was removed, or the unit changed).
+    let images = RetainedImages::of(batch);
+    for (retained, at) in kept_at.iter().enumerate() {
+        let Some(index) = *at else { continue };
+        if !same_image(state.images.units.get(retained), images.units[index].as_ref()) {
+            let slot = unit_slot(crate::symbolic::unit_key(batch.units[index].lowered.identity))?;
+            if rows.insert(DirtyRow::Unit(slot)) {
+                census.images += 1;
+            }
+        }
+    }
+    for (helper, current) in images.helpers.iter().enumerate() {
+        if !same_image(state.images.helpers.get(helper), current.as_ref()) {
+            let slot = state
+                .helper_slots
+                .iter()
+                .position(|slot| slot.artifact == Some(helper))
+                .ok_or("a helper has no procedure slot")?;
+            if rows.insert(DirtyRow::Helper(slot)) {
+                census.images += 1;
+            }
+        }
+    }
+    for (initializer, current) in images.initializers.iter().enumerate() {
+        if !same_image(state.images.initializers.get(initializer), current.as_ref()) {
+            let slot = initializers
+                .iter()
+                .position(|slot| slot.artifact == Some(initializer))
+                .ok_or("an initializer has no procedure slot")?;
+            if rows.insert(DirtyRow::Initializer(slot)) {
+                census.images += 1;
+            }
+        }
+    }
+    // A declaration mode is its row's frame.
+    for key in &projected.modes {
+        if rows.insert(DirtyRow::Unit(unit_slot(*key)?)) {
+            census.modes += 1;
+        }
+    }
+    // Moved procedure-table rows are written at their new rows.
+    for (key, _, _) in &delta.moved {
+        let row = match key {
+            Key::Proc { .. } | Key::Verb { .. } => DirtyRow::Unit(unit_slot(*key)?),
+            Key::Initializer(identity) => DirtyRow::Initializer(initializer_slot(*identity)?),
+            _ => continue,
+        };
+        if rows.insert(row) {
+            census.moved += 1;
+        }
+    }
+    // Rows holding a moved or removed index (found at the retained row's index; a removed procedure needs nothing).
+    for &old in &held.procedures {
+        let old = old as u32;
+        let row = if let Ok(retained) = state.procedures.binary_search_by_key(&old, |slot| slot.table_index) {
+            let key = crate::symbolic::unit_key(state.procedures[retained].identity);
+            if removed_keys.contains(&key) {
+                continue;
+            }
+            DirtyRow::Unit(unit_slot(key)?)
+        } else if let Some(helper) = state.helper_slots.iter().position(|slot| slot.table_index == old) {
+            DirtyRow::Helper(helper)
+        } else if let Some(slot) = state.initializer_slots.iter().find(|slot| slot.table_index == old) {
+            DirtyRow::Initializer(initializer_slot(slot.identity)?)
+        } else {
+            return Err(format!("procedure row {old} holding a moved index has no slot"));
+        };
+        if rows.insert(row) {
+            census.holding += 1;
+        }
+    }
+    // A class initializer of the set is attached to the class's fresh record by its row's emission.
+    for (slot, initializer) in initializers.iter().enumerate() {
+        if let dm_link::InitializerIdentity::Class(owner) = initializer.identity {
+            if set.contains(&owner) && rows.insert(DirtyRow::Initializer(slot)) {
+                census.initializers += 1;
+            }
+        }
+    }
+    Ok(Admitted { rows: rows.into_iter().collect(), set, procedures, initializers, images, census, statics, instance_initializers })
 }
 
 /// Compose from the delta when the request admits it: `Ok(None)` composes in full (the reason is logged).
@@ -475,17 +1080,22 @@ pub(super) fn compose(
     // unchanged rows.
     let rows_previous = dmb.lists.encoded_rows();
     let mut undo = UndoLog::default();
-    let admitted = admit(&state, engine, batch, projection, values, stage, symbols).and_then(|Admitted { rows, set, procedures }| {
+    let mut census = Census::default();
+    let admitted = admit(&state, &dmb, engine, batch, projection, values, stage, symbols).and_then(|admitted| {
+        let Admitted { rows, set, procedures, initializers, images, census: admitted_census, statics, instance_initializers } =
+            admitted;
+        census = admitted_census;
         if seed.admit_same(&dmb).is_none() {
             return Err("the retained string seed does not cover the retained model".into());
         }
-        // An added local variable is written by its procedure's re-emission: it must be a dirty unit's.
+        // An added local variable is written by its procedure's re-emission: it must be a rewritten row's.
         let slots = procedures.as_ref().map_or(&state.procedures, |(slots, _)| slots);
         let rewritten: Vec<Key> = rows
             .iter()
-            .filter_map(|row| match row {
-                DirtyRow::Unit(slot) => Some(crate::symbolic::unit_key(slots[*slot].identity)),
-                DirtyRow::Helper(_) => None,
+            .map(|row| match row {
+                DirtyRow::Unit(slot) => crate::symbolic::unit_key(slots[*slot].identity),
+                DirtyRow::Helper(slot) => state.helper_slots[*slot].identity,
+                DirtyRow::Initializer(slot) => Key::Initializer(initializers[*slot].identity),
             })
             .collect();
         let delta = batch.tables.delta().ok_or("the link has no delta")?;
@@ -516,12 +1126,14 @@ pub(super) fn compose(
                         _ => None,
                     })
                     .ok_or("the string tail change was not recorded")?;
-                let (index, next) = seed.extend(&dmb, keep).map_err(|error| format!("string index: {error:?}"))?;
+                let (index, next) =
+                    seed.extend(&dmb, keep, &tails.strings_in_place).map_err(|error| format!("string index: {error:?}"))?;
                 if verify_enabled() {
                     let equal = next.equals_built(&dmb).map_err(|error| format!("string index: {error:?}"))?;
                     crate::daemon_eprintln!(
-                        "native compose verify: string index {} the built one (tail from row {keep})",
-                        if equal { "equals" } else { "differs from" }
+                        "native compose verify: string index {} the built one (tail from row {keep}, {} rows in place)",
+                        if equal { "equals" } else { "differs from" },
+                        tails.strings_in_place.len()
                     );
                     if !equal {
                         return Err("the extended string index differs from the built one".into());
@@ -536,13 +1148,30 @@ pub(super) fn compose(
             let units = std::mem::replace(&mut state.units, units);
             undo.0.push(Undo::Procedures(procedures, units));
         }
-        Ok((rows, set, index, tails, next_seed))
+        undo.0.push(Undo::Rows(
+            std::mem::replace(&mut state.initializer_slots, initializers),
+            std::mem::replace(&mut state.images, images),
+        ));
+        // A procedure row cut from the table leaves the final instruction certificates.
+        let cut: Vec<u32> = match tails.procs {
+            Some((removed, _)) if removed > 0 => {
+                state.certificates.keys().copied().filter(|&index| index as usize >= dmb.procs.len()).collect()
+            }
+            _ => Vec::new(),
+        };
+        for index in cut {
+            let old = state.certificates.remove(&index);
+            undo.0.push(Undo::Certificate(index, old));
+        }
+        attach_instances(&mut dmb, &mut undo, &instance_initializers);
+        Ok((rows, set, statics, index, tails, next_seed))
     });
-    let (rows, set, mut string_index, tails, next_seed) = match admitted {
+    let (rows, set, statics, mut string_index, tails, next_seed) = match admitted {
         Ok(admitted) => admitted,
         Err(reason) => {
             if report() {
                 crate::daemon_eprintln!("native compose: full ({reason})");
+                crate::daemon_eprintln!("native compose census: full ({reason})");
             }
             undo.restore(&mut dmb, &mut state);
             if let Some(rows) = rows_previous {
@@ -554,7 +1183,7 @@ pub(super) fn compose(
     };
     drop(timer);
     let final_header = dmb.header.clone();
-    let classes = if set.is_empty() {
+    let classes = if set.is_empty() && statics.is_empty() {
         Ok(())
     } else {
         rewrite_classes(
@@ -565,6 +1194,7 @@ pub(super) fn compose(
             engine,
             &tails,
             &set,
+            &statics,
             ClassInputs { tables: &batch.tables, projection, values, symbols, generation },
         )
     };
@@ -576,13 +1206,29 @@ pub(super) fn compose(
         rewrite(&mut dmb, &mut undo, &mut state, string_index, batch, &rows, projection, symbols, generation)
     })
     .and_then(|()| {
-        // Every list row the tables grew by was written (by a class of the set or an added procedure).
+        // Every list row the tables grew by or a moved key filled in place was written (by a class of the set or a
+        // procedure row written again), and so was every procedure, variable and class row a moved key filled.
         let from = dmb.lists.len() - tails.lists.map_or(0, |(_, added)| added);
         let unwritten = unwritten_list();
-        match (from..dmb.lists.len()).find(|&index| dmb.lists.shared(index).is_some_and(|row| Arc::ptr_eq(row, &unwritten))) {
-            Some(index) => Err(unsupported(format!("grown list row {index} was not written"))),
-            None => Ok(()),
+        let list = (from..dmb.lists.len())
+            .chain(tails.in_place.lists.iter().map(|&index| index as usize))
+            .find(|&index| dmb.lists.shared(index).is_some_and(|row| Arc::ptr_eq(row, &unwritten)));
+        if let Some(index) = list {
+            return Err(unsupported(format!("grown or filled list row {index} was not written")));
         }
+        let sentinel = crate::composition::procedure_sentinel();
+        if let Some(index) = tails.in_place.procs.iter().find(|&&index| dmb.procs[index as usize] == sentinel) {
+            return Err(unsupported(format!("procedure row {index} a moved key filled was not written")));
+        }
+        if let Some(index) = tails.in_place.variables.iter().find(|&&index| dmb.variables[index as usize] == UNWRITTEN_VARIABLE) {
+            return Err(unsupported(format!("variable record {index} a moved key filled was not written")));
+        }
+        if let Some(index) =
+            tails.in_place.classes.iter().find(|&&index| dmb.classes[index as usize].path_string_id() == byond_dmb::ids::NONE)
+        {
+            return Err(unsupported(format!("class slot {index} a moved key filled was not written")));
+        }
+        Ok(())
     })
     .and_then(|()| finish(&mut dmb, &state.certificates, projection, &state.header, executor));
     if let Err(error) = result {
@@ -594,6 +1240,7 @@ pub(super) fn compose(
         }
         generation.give_back(dmb, seed, state, encoded);
         crate::daemon_eprintln!("native compose: full (the composition from the delta failed and was undone: {error:?})");
+        crate::daemon_eprintln!("native compose census: full (the composition from the delta failed: {error:?})");
         return Ok(None);
     }
     let mut verified_model = None;
@@ -630,23 +1277,27 @@ pub(super) fn compose(
                 dmb.lists.retain_encoded_rows(rows);
             }
             generation.give_back(dmb, seed, state, encoded);
+            crate::daemon_eprintln!("native compose verify: MISMATCH ({} differences; the delta was undone)", differences.len());
             crate::daemon_eprintln!("native compose: full (the composition from the delta differs from the full one; undone)");
             return Ok(None);
         }
         verified_model = Some(full);
     }
     let same_header = dmb.header == final_header;
-    let (units, helpers) = rows.iter().fold((0, 0), |(units, helpers), row| match row {
-        DirtyRow::Unit(_) => (units + 1, helpers),
-        DirtyRow::Helper(_) => (units, helpers + 1),
+    let (units, helpers, initializers) = rows.iter().fold((0, 0, 0), |(units, helpers, initializers), row| match row {
+        DirtyRow::Unit(_) => (units + 1, helpers, initializers),
+        DirtyRow::Helper(_) => (units, helpers + 1, initializers),
+        DirtyRow::Initializer(_) => (units, helpers, initializers + 1),
     });
     if report() {
         crate::daemon_eprintln!(
-            "native compose: delta ({units} procedure rows, {helpers} helper rows, {} classes rewritten{}; {} writes undoable)",
+            "native compose: delta ({units} procedure rows, {helpers} helper rows, {initializers} initializer rows, {} classes \
+             rewritten{}; {} writes undoable)",
             set.len(),
             tails.report(),
             undo.0.len()
         );
+        crate::daemon_eprintln!("native compose census: {}; {}", census.line(set.len(), rows.len()), undo.written());
     }
     let seed = next_seed.unwrap_or(seed);
     state.bindings = batch.tables.binding_tables();
@@ -695,7 +1346,8 @@ pub(super) fn compose(
     Ok(Some(encoded))
 }
 
-/// What `resize_tails` cut and added: (rows cut, rows added) per table, None where the table did not change.
+/// What `resize_tails` cut and added: (rows cut, rows added) per table, None where the table did not change; and the
+/// rows below each table's cut that a moved key filled (written again by their writers, or for strings, here).
 #[derive(Default)]
 struct Tails {
     procs: Option<(usize, usize)>,
@@ -703,25 +1355,49 @@ struct Tails {
     variables: Option<(usize, usize)>,
     classes: Option<(usize, usize)>,
     lists: Option<(usize, usize)>,
+    in_place: InPlace,
+    strings_in_place: Vec<u32>,
+}
+/// Rows below a table's cut that a moved key filled: reset to unwritten for their writers, checked after them.
+#[derive(Default)]
+struct InPlace {
+    procs: Vec<u32>,
+    variables: Vec<u32>,
+    classes: Vec<u32>,
+    lists: Vec<u32>,
 }
 impl Tails {
     fn report(&self) -> String {
-        [
+        let mut out: String = [
             ("procedures", self.procs),
             ("strings", self.strings),
             ("variables", self.variables),
             ("classes", self.classes),
             ("lists", self.lists),
         ]
-            .into_iter()
-            .filter_map(|(name, change)| change.map(|(cut, added)| format!(", {name}: {cut} cut, {added} added")))
-            .collect()
+        .into_iter()
+        .filter_map(|(name, change)| change.map(|(cut, added)| format!(", {name}: {cut} cut, {added} added")))
+        .collect();
+        let moved = [
+            ("procedures", self.in_place.procs.len()),
+            ("strings", self.strings_in_place.len()),
+            ("variables", self.in_place.variables.len()),
+            ("classes", self.in_place.classes.len()),
+            ("lists", self.in_place.lists.len()),
+        ];
+        if moved.iter().any(|(_, count)| *count > 0) {
+            let parts: Vec<String> =
+                moved.iter().filter(|(_, count)| *count > 0).map(|(name, count)| format!("{name} {count}")).collect();
+            out.push_str(&format!(", filled in place: {}", parts.join(" ")));
+        }
+        out
     }
 }
 
 /// The rows a table of `len` rows keeps and its new length when the delta removed and added keys only at its end:
 /// removed rows must be the last ones (reserved padding above or below a removed row goes with it), added rows follow
-/// the kept ones (reserved indexes padded between them, as the full composition pads them).
+/// the kept ones (reserved indexes padded between them, as the full composition pads them). A row both vacated and
+/// filled (a removed key's hole a moved key fills) is neither: it stays, written again in place.
 fn tail_shape(
     len: usize,
     mut removed: Vec<u32>,
@@ -758,113 +1434,193 @@ fn tail_shape(
     Ok((keep, end))
 }
 
-/// Bring the tables to the link's rows when only their tails changed. Every string is one the link numbered
-/// (composition appends none), so the string table is the link's: added rows get their content. Variable records
-/// (a dirty procedure's locals, a set class's declarations), class records (a set class) and list rows (a set class's
-/// lists) added at their table's end are left unwritten for their writers (class records as the placeholder record the
-/// full composition starts from). Recorded for undo.
+/// Per table, the rows the delta vacates (removed keys' and moved keys' old rows) and fills (added keys' and moved keys'
+/// new rows): (vacated only, filled only, both). A row both vacated and filled stays (its writer writes it again); the
+/// others are the table's cut end and its grown end.
+fn table_shape(delta: &dm_link::session::LinkDelta, table: dm_link::Table) -> (Vec<u32>, Vec<u32>, Vec<u32>) {
+    let removed: Vec<u32> = delta.removed.iter().filter(|(key, _)| key.table() == table).map(|&(_, index)| index).collect();
+    let moved: Vec<(u32, u32)> =
+        delta.moved.iter().filter(|(key, _, _)| key.table() == table).map(|&(_, old, new)| (old, new)).collect();
+    let added: Vec<u32> = delta.added.iter().filter(|(key, _)| key.table() == table).map(|&(_, index)| index).collect();
+    shape_of(&removed, &moved, &added)
+}
+/// `table_shape` of one table's removed rows, moved rows (old, new) and added rows.
+fn shape_of(removed: &[u32], moved: &[(u32, u32)], added: &[u32]) -> (Vec<u32>, Vec<u32>, Vec<u32>) {
+    let vacated: BTreeSet<u32> = removed.iter().copied().chain(moved.iter().map(|&(old, _)| old)).collect();
+    let filled: BTreeSet<u32> = added.iter().copied().chain(moved.iter().map(|&(_, new)| new)).collect();
+    (
+        vacated.difference(&filled).copied().collect(),
+        filled.difference(&vacated).copied().collect(),
+        vacated.intersection(&filled).copied().collect(),
+    )
+}
+
+/// Bring the tables to the link's rows: each table's cut end and grown end (`tail_shape`), and the rows below the cut a
+/// moved key filled. Every string is one the link numbered (composition appends none), so the string table is the
+/// link's: added and moved rows get their content. Procedure rows (a moved or added procedure's), variable records (a
+/// procedure's locals, a set class's declarations), class records (a set class) and list rows (a set class's lists, a
+/// procedure's) are left unwritten for their writers (procedure rows as the sentinel record, class records as the
+/// placeholder record the full composition starts from). Recorded for undo.
 fn resize_tails(dmb: &mut Dmb, undo: &mut UndoLog, tables: &dm_link::LinkTables) -> Result<Tails, String> {
     let delta = tables.delta().ok_or("the link has no delta")?;
-    // Per table, the rows the delta vacates (removed keys' and moved keys' old rows) and fills (added keys' and moved
-    // keys' new rows): a row both vacated and filled stays (its writer writes it again), the others are the table's
-    // cut end and its grown end.
-    let shape = |table: dm_link::Table| -> (Vec<u32>, Vec<u32>) {
-        let vacated: BTreeSet<u32> = delta
-            .removed
-            .iter()
-            .filter(|(key, _)| key.table() == table)
-            .map(|&(_, index)| index)
-            .chain(delta.moved.iter().filter(|(key, _, _)| key.table() == table).map(|&(_, old, _)| old))
-            .collect();
-        let filled: BTreeSet<u32> = delta
-            .added
-            .iter()
-            .filter(|(key, _)| key.table() == table)
-            .map(|&(_, index)| index)
-            .chain(delta.moved.iter().filter(|(key, _, _)| key.table() == table).map(|&(_, _, new)| new))
-            .collect();
-        (vacated.difference(&filled).copied().collect(), filled.difference(&vacated).copied().collect())
-    };
     let mut tails = Tails::default();
     let none = |_: u32| false;
-    // Procedure rows (procedures added): the grown rows are left for their writers; reserved rows keep the sentinel the
-    // full composition writes there.
-    let (removed, added) = shape(dm_link::Table::Procedure);
-    if !removed.is_empty() || !added.is_empty() {
+    // Procedure rows: the grown and filled rows are left for their writers (`emit_at`); reserved rows keep the sentinel
+    // the full composition writes there.
+    let (removed, added, filled) = table_shape(delta, dm_link::Table::Procedure);
+    if !removed.is_empty() || !added.is_empty() || !filled.is_empty() {
         let len = dmb.procs.len();
         let reserved = |index: u32| dm_link::is_reserved_table_index(dm_link::Table::Procedure, index);
         let (keep, end) = tail_shape(len, removed, added, &reserved, "procedure")?;
-        undo.0.push(Undo::Procs(keep, dmb.procs[keep..].to_vec()));
-        dmb.procs.truncate(keep);
-        // A row to be written holds the sentinel record until its writer replaces it (`emit_at`).
-        dmb.procs.resize(end, crate::composition::procedure_sentinel());
-        tails.procs = Some((len - keep, end - keep));
+        for &index in &filled {
+            let row = std::mem::replace(
+                dmb.procs.get_mut(index as usize).ok_or("a filled procedure row is past the table")?,
+                crate::composition::procedure_sentinel(),
+            );
+            undo.0.push(Undo::Proc(index as usize, row));
+        }
+        if keep != len || end != len {
+            undo.0.push(Undo::Procs(keep, dmb.procs[keep..].to_vec()));
+            dmb.procs.truncate(keep);
+            dmb.procs.resize(end, crate::composition::procedure_sentinel());
+            tails.procs = Some((len - keep, end - keep));
+        }
+        tails.in_place.procs = filled;
     }
     // Variable records.
-    let (removed, added) = shape(dm_link::Table::Variable);
-    if !removed.is_empty() || !added.is_empty() {
+    let (removed, added, filled) = table_shape(delta, dm_link::Table::Variable);
+    if !removed.is_empty() || !added.is_empty() || !filled.is_empty() {
         let len = dmb.variables.len();
         let (keep, end) = tail_shape(len, removed, added, &none, "variable")?;
-        undo.0.push(Undo::Variables(keep, dmb.variables[keep..].to_vec()));
-        dmb.variables.truncate(keep);
-        dmb.variables.resize(end, crate::composition::UNWRITTEN_VARIABLE);
-        tails.variables = Some((len - keep, end - keep));
+        for &index in &filled {
+            let row = std::mem::replace(
+                dmb.variables.get_mut(index as usize).ok_or("a filled variable record is past the table")?,
+                crate::composition::UNWRITTEN_VARIABLE,
+            );
+            undo.0.push(Undo::Variable(index as usize, row));
+        }
+        if keep != len || end != len {
+            undo.0.push(Undo::Variables(keep, dmb.variables[keep..].to_vec()));
+            dmb.variables.truncate(keep);
+            dmb.variables.resize(end, crate::composition::UNWRITTEN_VARIABLE);
+            tails.variables = Some((len - keep, end - keep));
+        }
+        tails.in_place.variables = filled;
     }
     // Class records.
-    let (removed, added) = shape(dm_link::Table::Type);
-    if !removed.is_empty() || !added.is_empty() {
+    let (removed, added, filled) = table_shape(delta, dm_link::Table::Type);
+    if !removed.is_empty() || !added.is_empty() || !filled.is_empty() {
         let len = dmb.classes.len();
         let (keep, end) = tail_shape(len, removed, added, &none, "class")?;
         let mut placeholder = dmb.classes.first().cloned().ok_or("the retained model has no classes")?;
         placeholder.initial_ids[0] = byond_dmb::ids::NONE;
-        undo.0.push(Undo::Classes(keep, dmb.classes[keep..].to_vec()));
-        dmb.classes.truncate(keep);
-        dmb.classes.resize(end, placeholder);
-        tails.classes = Some((len - keep, end - keep));
+        for &index in &filled {
+            let row = std::mem::replace(
+                dmb.classes.get_mut(index as usize).ok_or("a filled class slot is past the table")?,
+                placeholder.clone(),
+            );
+            undo.0.push(Undo::Class(index as usize, row));
+        }
+        if keep != len || end != len {
+            undo.0.push(Undo::Classes(keep, dmb.classes[keep..].to_vec()));
+            dmb.classes.truncate(keep);
+            dmb.classes.resize(end, placeholder);
+            tails.classes = Some((len - keep, end - keep));
+        }
+        tails.in_place.classes = filled;
     }
     // List rows.
-    let (removed, added) = shape(dm_link::Table::List);
-    if !removed.is_empty() || !added.is_empty() {
+    let (removed, added, filled) = table_shape(delta, dm_link::Table::List);
+    if !removed.is_empty() || !added.is_empty() || !filled.is_empty() {
         let len = dmb.lists.len();
         let reserved = |index: u32| dm_link::is_reserved_table_index(dm_link::Table::List, index);
         let (keep, end) = tail_shape(len, removed, added, &reserved, "list")?;
-        undo.0.push(Undo::Lists(keep, dmb.lists.storage()[keep..].to_vec()));
-        dmb.lists.resize_shared(keep, unwritten_list());
-        for index in keep..end {
-            dmb.lists.push_shared(if reserved(index as u32) { Arc::new(Vec::new()) } else { unwritten_list() });
+        for &index in &filled {
+            let old = dmb.lists.shared(index as usize).cloned().ok_or("a filled list row is past the table")?;
+            undo.0.push(Undo::List(index as usize, old));
+            dmb.lists.set_shared(index as usize, unwritten_list());
         }
-        tails.lists = Some((len - keep, end - keep));
+        if keep != len || end != len {
+            undo.0.push(Undo::Lists(keep, dmb.lists.storage()[keep..].to_vec()));
+            dmb.lists.resize_shared(keep, unwritten_list());
+            for index in keep..end {
+                dmb.lists.push_shared(if reserved(index as u32) { Arc::new(Vec::new()) } else { unwritten_list() });
+            }
+            tails.lists = Some((len - keep, end - keep));
+        }
+        tails.in_place.lists = filled;
     }
-    // Strings.
-    let is_string = |key: &Key| matches!(key, Key::String(_));
-    if !delta.added.iter().chain(&delta.removed).any(|(key, _)| is_string(key)) {
+    // Strings: an added or moved key's row gets the link's content.
+    let (removed, added_rows, filled) = table_shape(delta, dm_link::Table::String);
+    if removed.is_empty() && added_rows.is_empty() && filled.is_empty() {
         return Ok(tails);
     }
     let len = dmb.strings.len();
-    let (removed, added_rows) = shape(dm_link::Table::String);
     let (keep, _) = tail_shape(len, removed, added_rows, &|index| dm_link::is_reserved_string_index(index), "string")?;
-    let mut added: Vec<(u32, Vec<u8>)> = Vec::with_capacity(delta.added.len());
-    for &(key, index) in delta.added.iter().filter(|(key, _)| is_string(key)) {
-        let bytes = tables.content(key).ok_or("an added string key has no content")?;
-        added.push((index, bytes.to_vec()));
+    let content = |key: Key| -> Result<DmString, String> {
+        let data = tables.content(key).ok_or("a string key has no content")?.to_vec();
+        let long_chunks = u16::try_from(data.len() / 65535).map_err(|_| "string too large")?;
+        Ok(DmString { data, long_chunks })
+    };
+    let mut rows: Vec<(u32, Key)> = delta
+        .added
+        .iter()
+        .copied()
+        .chain(delta.moved.iter().map(|&(key, _, new)| (key, new)))
+        .filter(|(key, _)| matches!(key, Key::String(_)))
+        .map(|(key, index)| (index, key))
+        .collect();
+    rows.sort_unstable_by_key(|(index, _)| *index);
+    for &(index, key) in rows.iter().filter(|(index, _)| (*index as usize) < keep) {
+        let row = std::mem::replace(
+            dmb.strings.get_mut(index as usize).ok_or("a filled string row is past the table")?,
+            content(key)?,
+        );
+        undo.0.push(Undo::String(index as usize, row));
+        tails.strings_in_place.push(index);
     }
-    added.sort_unstable_by_key(|(index, _)| *index);
     let tail = dmb.strings[keep..].to_vec();
     undo.0.push(Undo::Strings(keep, tail));
     dmb.strings.truncate(keep);
-    let count = added.len();
-    for (index, data) in added {
+    let mut count = 0;
+    for &(index, key) in rows.iter().filter(|(index, _)| (*index as usize) >= keep) {
         while dmb.strings.len() < index as usize && dm_link::is_reserved_string_index(dmb.strings.len() as u32) {
             dmb.strings.push(DmString { data: Vec::new(), long_chunks: 0 });
         }
         if index as usize != dmb.strings.len() {
             return Err(format!("an added string key is not at the table's end (row {index}, {} rows)", dmb.strings.len()));
         }
-        let long_chunks = u16::try_from(data.len() / 65535).map_err(|_| "string too large")?;
-        dmb.strings.push(DmString { data, long_chunks });
+        dmb.strings.push(content(key)?);
+        count += 1;
     }
     tails.strings = Some((len - keep, count));
     Ok(tails)
+}
+
+impl UndoLog {
+    /// The rows this composition wrote, per table (the census line).
+    fn written(&self) -> String {
+        let (mut procs, mut lists, mut variables, mut classes, mut strings) = (0usize, 0usize, 0usize, 0usize, 0usize);
+        for undo in &self.0 {
+            match undo {
+                Undo::Proc(..) => procs += 1,
+                Undo::List(..) => lists += 1,
+                Undo::Variable(..) => variables += 1,
+                Undo::Class(..) => classes += 1,
+                Undo::String(..) => strings += 1,
+                Undo::Procs(_, rows) => procs += rows.len(),
+                Undo::Lists(_, rows) => lists += rows.len(),
+                Undo::Variables(_, rows) => variables += rows.len(),
+                Undo::Classes(_, rows) => classes += rows.len(),
+                Undo::Strings(_, rows) => strings += rows.len(),
+                _ => {}
+            }
+        }
+        format!(
+            "rows written over the retained model: procedures {procs}, lists {lists}, variables {variables}, classes \
+             {classes}, strings {strings} (table tails counted by the rows they replaced)"
+        )
+    }
 }
 
 /// The request inputs a composition over a class set writes from.
@@ -889,6 +1645,7 @@ fn rewrite_classes(
     engine_bytes: &[u8],
     tails: &Tails,
     set: &BTreeSet<SymbolId>,
+    statics: &BTreeSet<usize>,
     inputs: ClassInputs<'_>,
 ) -> Result<(), CompositionError> {
     use crate::class_projection::ProjectionError;
@@ -910,21 +1667,32 @@ fn rewrite_classes(
     let mut slots = HashSet::new();
     for &path in set.iter().filter(|path| parents.contains_key(path)) {
         let spelling = text(symbols, path)?;
-        if engine_paths.contains_key(spelling.as_bytes()) {
-            return Err(unsupported(format!("engine class {spelling} is in the class set")));
-        }
         let slot = tables.index(Key::Type(path)).ok_or(CompositionError::MissingSymbol(path))? as usize;
-        let skeleton = crate::class_projection::class_skeleton(
-            &engine,
-            &engine_paths,
-            dmb,
-            &parents,
-            tables,
-            symbols,
-            string_index,
-            path,
-        )
-        .map_err(projected)?;
+        let skeleton = match engine_paths.get(spelling.as_bytes()) {
+            // An engine class starts from its engine record, as `materialize_types_with_roster` keeps it: the engine's
+            // own lists and header (engine rows of every table keep their engine index), the parent edge at the
+            // parent's class slot.
+            Some(&engine_index) => {
+                let mut record = engine.classes[engine_index].clone();
+                record.initial_ids[1] = match parents.get(&path).copied().flatten() {
+                    None => byond_dmb::ids::NONE,
+                    Some(parent) if text(symbols, parent)? == "/" => byond_dmb::ids::NONE,
+                    Some(parent) => tables.index(Key::Type(parent)).ok_or(CompositionError::MissingSymbol(parent))?,
+                };
+                record
+            }
+            None => crate::class_projection::class_skeleton(
+                &engine,
+                &engine_paths,
+                dmb,
+                &parents,
+                tables,
+                symbols,
+                string_index,
+                path,
+            )
+            .map_err(projected)?,
+        };
         let old = std::mem::replace(
             dmb.classes.get_mut(slot).ok_or_else(|| unsupported("a set class is past the class table"))?,
             skeleton,
@@ -961,8 +1729,24 @@ fn rewrite_classes(
         }
         cleared_variables.push(index);
     }
+    // The procedure statics written again: their records unwritten for their writer.
+    for &at in statics {
+        let identity = projection.procedure_statics[at].identity;
+        let index = tables.index(Key::ProcedureStatic(identity)).ok_or_else(|| unsupported("a static has no row"))? as usize;
+        let row = dmb.variables.get(index).cloned().ok_or_else(|| unsupported("a static record is past the table"))?;
+        if row != UNWRITTEN_VARIABLE {
+            undo.0.push(Undo::Variable(index, row));
+            dmb.variables[index] = UNWRITTEN_VARIABLE;
+        }
+        cleared_variables.push(index);
+    }
     // The writers, over the set.
-    let scope = crate::class_projection::ClassScope { owners: set, declarations: &state.fields, recipes: &state.recipes };
+    let scope = crate::class_projection::ClassScope {
+        owners: set,
+        declarations: &state.fields,
+        recipes: &state.recipes,
+        statics,
+    };
     let roster = crate::class_projection::roster_of_tables(tables);
     let mut lists = crate::class_projection::class_lists::ClassLists::default();
     let fields = crate::class_projection::materialize_members_scoped(
@@ -1015,22 +1799,26 @@ fn rewrite_classes(
     let header = std::mem::replace(&mut dmb.header, state.callback_headers.0.clone());
     let derived = crate::class_projection::materialize_callback_flags(dmb, projection, tables);
     let after = std::mem::replace(&mut dmb.header, header);
-    let outside = dmb
-        .classes
-        .iter()
-        .zip(&flags)
-        .enumerate()
-        .find(|(slot, (class, before))| class.flags != **before && !slots.contains(slot))
-        .map(|(slot, _)| slot);
-    if derived.is_err() || outside.is_some() || after != state.callback_headers.1 {
+    if derived.is_err() || after != state.callback_headers.1 {
         for (class, before) in dmb.classes.iter_mut().zip(flags) {
             class.flags = before;
         }
         derived.map_err(projected)?;
-        return Err(unsupported(match outside {
-            Some(slot) => format!("the callback flags of class {slot}, outside the set, changed"),
-            None => "the callback header flags changed".into(),
-        }));
+        return Err(unsupported("the callback header flags changed"));
+    }
+    // A class outside the set whose inherited callback flags changed (a callback procedure added to or removed from an
+    // ancestor in the set): the flag writer wrote its record; recorded for undo.
+    let mut flagged = 0usize;
+    for (slot, before) in flags.iter().enumerate() {
+        if dmb.classes[slot].flags != *before && !slots.contains(&slot) {
+            let mut old = dmb.classes[slot].clone();
+            old.flags = *before;
+            undo.0.push(Undo::Class(slot, old));
+            flagged += 1;
+        }
+    }
+    if flagged > 0 {
+        crate::daemon_eprintln!("native compose: delta: callback flags of {flagged} classes outside the set written");
     }
     if dmb.strings.len() != strings {
         return Err(unsupported("a class of the set interned a string the link did not number"));
@@ -1082,6 +1870,10 @@ fn rewrite(
             DirtyRow::Helper(slot) => {
                 let slot = &state.helper_slots[slot];
                 (slot.table_index, slot.identity)
+            }
+            DirtyRow::Initializer(slot) => {
+                let slot = &state.initializer_slots[slot];
+                (slot.table_index, Key::Initializer(slot.identity))
             }
         };
         clear(dmb, undo, &batch.tables, index, owner)?;
@@ -1138,6 +1930,47 @@ fn rewrite(
                         Some((owner, &batch.tables)),
                     )
                 })?;
+                (words, features)
+            }
+            DirtyRow::Initializer(slot) => {
+                let slot = state.initializer_slots[slot];
+                let initializer_index = slot.artifact.ok_or_else(|| unsupported("initializer artifact absent"))?;
+                let words = batch.initializer_words(initializer_index, &state.mobs).map_err(CompositionError::Link)?;
+                let initializer = &batch.initializers[initializer_index];
+                let features = initializer.bytecode_features().composed_under(&batch.tables);
+                emit_at(dmb, index, |dmb| {
+                    helper_metadata::emit_numbered(
+                        dmb,
+                        &mut string_index,
+                        Arc::clone(&words),
+                        &initializer.local_names,
+                        &[],
+                        Some((owner, &batch.tables)),
+                    )
+                })?;
+                // The row's attachment, as the full composition's emission writes it: the world's global initializer,
+                // a class's initializer procedure. A map or modified instance's initializer is the instances holding
+                // its index (`attach_instances`, after the rows).
+                match slot.identity {
+                    dm_link::InitializerIdentity::Global => {
+                        if dmb.world.ids[4] != index {
+                            undo.0.push(Undo::WorldInitializer(std::mem::replace(&mut dmb.world.ids[4], index)));
+                        }
+                    }
+                    dm_link::InitializerIdentity::Class(owner) => {
+                        let class = batch.tables.index(Key::Type(owner)).ok_or(CompositionError::MissingSymbol(owner))?;
+                        let record = dmb
+                            .classes
+                            .get_mut(class as usize)
+                            .ok_or_else(|| unsupported("initializer class absent"))?;
+                        if record.lists_and_procs[2] != index {
+                            let old = record.clone();
+                            record.lists_and_procs[2] = index;
+                            undo.0.push(Undo::Class(class as usize, old));
+                        }
+                    }
+                    dm_link::InitializerIdentity::Map { .. } | dm_link::InitializerIdentity::Modified(_) => {}
+                }
                 (words, features)
             }
         };
@@ -1316,7 +2149,7 @@ fn compare(full: &Dmb, delta: &Dmb, tables: &dm_link::LinkTables, limit: usize) 
 
 #[cfg(test)]
 mod tests {
-    use super::tail_shape;
+    use super::*;
 
     /// Removed rows must be the table's last (reserved padding above one goes with it); added rows follow the kept ones
     /// with reserved indexes padded between.
@@ -1331,5 +2164,122 @@ mod tests {
         let reserved = |index: u32| index == 5;
         assert_eq!(tail_shape(5, vec![], vec![6], &reserved, "t"), Ok((5, 7)));
         assert_eq!(tail_shape(7, vec![6], vec![], &reserved, "t"), Ok((5, 5)));
+    }
+
+    /// A removed key's hole filled by the table's highest row (the link's swap-remove): the hole is written again in
+    /// place, the highest row is the cut end. Two removals, one at the end, the other filled.
+    #[test]
+    fn a_removed_key_filled_by_a_moved_one_is_written_in_place() {
+        let none = |_: u32| false;
+        let (removed, added, in_place) = shape_of(&[3], &[(9, 3)], &[]);
+        assert_eq!((removed.clone(), added.clone(), in_place), (vec![9], vec![], vec![3]));
+        assert_eq!(tail_shape(10, removed, added, &none, "t"), Ok((9, 9)));
+        let (removed, added, in_place) = shape_of(&[2, 9], &[(8, 2)], &[]);
+        assert_eq!(in_place, vec![2]);
+        assert_eq!(tail_shape(10, removed, added, &none, "t"), Ok((8, 8)));
+        // A moved row not at the end leaves a hole the shape refuses (the link never does this).
+        let (removed, added, _) = shape_of(&[3], &[(5, 3)], &[]);
+        assert!(tail_shape(10, removed, added, &none, "t").is_err());
+    }
+
+    fn template() -> Dmb {
+        Dmb::from_bytes(include_bytes!("../../../../fixtures/native_template.bin")).unwrap()
+    }
+
+    /// The rows holding a removed or moved index: a class by its record's string and by a declaration record's name, a
+    /// procedure by its record's string and by a local's name; the world holding one refuses.
+    #[test]
+    fn rows_holding_a_removed_index_are_found() {
+        let mut dmb = template();
+        let gone = dmb.strings.len() as u32;
+        dmb.strings.push(DmString { data: b"gone".to_vec(), long_chunks: 0 });
+        let mut invalid = Invalid::default();
+        invalid.strings.insert(gone);
+        assert!(users(&dmb, &invalid, &HashSet::new()).unwrap().classes.is_empty());
+        let mut described = dmb.classes[0].clone();
+        described.initial_ids[3] = gone;
+        dmb.classes.push(described);
+        let described = dmb.classes.len() - 1;
+        let variable = dmb.variables.len() as u32;
+        dmb.variables.push(Variable { kind: 0, value: 0, name: gone });
+        let declarations = crate::composition::append_list(&mut dmb, vec![variable, 0]).unwrap();
+        let mut declaring = dmb.classes[0].clone();
+        declaring.lists_and_procs[4] = declarations;
+        dmb.classes.push(declaring);
+        let declaring = dmb.classes.len() - 1;
+        let mut named = dmb.procs[0].clone();
+        named.strings[0] = gone;
+        dmb.procs.push(named);
+        let named = dmb.procs.len() - 1;
+        let locals = crate::composition::append_list(&mut dmb, vec![variable]).unwrap();
+        let mut with_local = dmb.procs[0].clone();
+        with_local.code_locals_args[1] = locals;
+        dmb.procs.push(with_local);
+        let with_local = dmb.procs.len() - 1;
+        let found = users(&dmb, &invalid, &HashSet::new()).unwrap();
+        assert_eq!(found.classes, BTreeSet::from([described, declaring]));
+        assert!(found.procedures.contains(&named) && found.procedures.contains(&with_local));
+        assert!(!found.procedures.contains(&0));
+        // A moved variable record (its old index): the declaring class and the procedure whose locals hold it.
+        let mut moved = Invalid::default();
+        moved.variables.insert(variable);
+        let found = users(&dmb, &moved, &HashSet::new()).unwrap();
+        assert_eq!(found.classes, BTreeSet::from([declaring]));
+        assert!(found.procedures.contains(&with_local) && !found.procedures.contains(&named));
+        // A record no found row writes (a procedure static's, held by no class or procedure) declines, unless its own
+        // writer covers it.
+        let static_row = dmb.variables.len() as u32;
+        dmb.variables.push(Variable { kind: 0, value: 0, name: gone });
+        assert!(users(&dmb, &invalid, &HashSet::new()).is_err());
+        assert!(users(&dmb, &invalid, &HashSet::from([static_row])).is_ok());
+        assert_eq!(uncovered_variable(&users(&dmb, &invalid, &HashSet::new()).err().unwrap()), Some(static_row));
+        dmb.variables.pop();
+        dmb.world.server_name = gone;
+        assert!(users(&dmb, &invalid, &HashSet::new()).is_err());
+    }
+
+    /// A moved map initializer: the instances holding its old index hold the new one, once each, an exchange of two
+    /// rows included; undone, they hold the old ones again.
+    #[test]
+    fn instances_follow_a_moved_initializer() {
+        let mut dmb = template();
+        let template_instance = dmb.instances.first().cloned().unwrap_or(byond_dmb::dmb::Instance { kind: 0, class: 0, initializer: 0 });
+        dmb.instances.clear();
+        for initializer in [5, 7, 5, 9] {
+            dmb.instances.push(byond_dmb::dmb::Instance { initializer, ..template_instance.clone() });
+        }
+        let mut undo = UndoLog::default();
+        let moved = HashMap::from([(5, 7), (7, 5)]);
+        assert_eq!(attach_instances(&mut dmb, &mut undo, &moved), 3);
+        assert_eq!(dmb.instances.iter().map(|i| i.initializer).collect::<Vec<_>>(), vec![7, 5, 7, 9]);
+        let held: Vec<(usize, u32)> = undo
+            .0
+            .iter()
+            .filter_map(|undo| match undo {
+                Undo::Instance(index, old) => Some((*index, *old)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(held, vec![(0, 5), (1, 7), (2, 5)]);
+        assert!(undo.changed_rows().is_none());
+    }
+
+    /// The string index after a removed string's row was filled by the table's last string and the tail cut equals the
+    /// index built from the model.
+    #[test]
+    fn the_string_index_follows_a_string_moved_into_a_hole() {
+        let mut dmb = template();
+        let first = dmb.strings.len();
+        for text in [&b"kept"[..], b"removed", b"moved"] {
+            dmb.strings.push(DmString { data: text.to_vec(), long_chunks: 0 });
+        }
+        let seed = StringIndex::build(&dmb).unwrap().seed(dmb.strings.len());
+        dmb.strings[first + 1] = DmString { data: b"moved".to_vec(), long_chunks: 0 };
+        dmb.strings.truncate(first + 2);
+        let (index, next) = seed.extend(&dmb, first + 2, &[(first + 1) as u32]).unwrap();
+        assert!(next.equals_built(&dmb).unwrap());
+        assert_eq!(index.lookup(&dmb, b"moved"), Some((first + 1) as u32));
+        assert_eq!(index.lookup(&dmb, b"removed"), None);
+        assert_eq!(index.lookup(&dmb, b"kept"), Some(first as u32));
     }
 }

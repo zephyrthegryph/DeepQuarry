@@ -19,7 +19,7 @@
 /datum/type_verb
 	var/verb_path
 	/// Only on a mob, and only once a player has had it (Login).
-	var/login = FALSE
+	var/login = FALSE as num
 
 /// A type_verbs() entry: the verb path itself, or with login = TRUE an entry the verb store applies at Login.
 /proc/type_verb(verb_path, login = FALSE)

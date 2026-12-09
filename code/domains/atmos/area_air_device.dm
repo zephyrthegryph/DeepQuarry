@@ -185,7 +185,7 @@ SCHEMA(/datum/cap_data/area_air_device, frequency, num())
 /// What an area keeps of one device's last status report: the packet's fields, and when they came.
 /datum/air_device_status
 	var/list/fields
-	var/reported_at = 0
+	var/reported_at = 0 as num
 
 /// The area's key on the air alarms' radio.
 /area/proc/air_uid()

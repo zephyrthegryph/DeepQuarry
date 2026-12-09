@@ -2,8 +2,8 @@
 
 /mob/living/simple_mob
 	var/nameset
-	var/limit_renames = TRUE
-	var/copy_prefs_to_mob = TRUE
+	var/limit_renames = TRUE as num
+	var/copy_prefs_to_mob = TRUE as num
 
 /mob/living/simple_mob/Login()
 	. = ..()

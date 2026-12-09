@@ -21,7 +21,7 @@
 
 
 	var/atom/movable/copying = null // The thing we're trying to look like.
-	var/realistic = FALSE // If true, things like bullets and weapons will hit it, to be a bit more convincing from a distance.
+	var/realistic = FALSE as num // If true, things like bullets and weapons will hit it, to be a bit more convincing from a distance.
 
 
 /mob/living/simple_mob/illusion/proc/copy_appearance(atom/movable/thing_to_copy)

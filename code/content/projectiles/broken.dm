@@ -7,7 +7,7 @@
 	// Materials needed for repair. Associative list, path - number of items
 	var/list/material_needs
 
-	var/do_rotation = TRUE
+	var/do_rotation = TRUE as num
 
 /// A wreck that never learned what gun it was (spawned without a type) cleans itself up.
 CAPABILITIES(/obj/item/broken_gun)

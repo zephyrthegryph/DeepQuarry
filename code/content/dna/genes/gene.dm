@@ -1,17 +1,17 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/gene)
 /datum/gene // Traitgenes Removed /dna/ from path... WHY WAS THIS A SUBTYPE OF DNA!? It's taking a huge struct and making 50 of them at startup, growing with every new var and list stuffed in /datum/dna - Willbird
 	// Display name
-	var/name="BASE GENE"
+	var/name="BASE GENE" as text
 
 	// Probably won't get used but why the fuck not
-	var/desc="Oh god who knows what this does."
+	var/desc="Oh god who knows what this does." as text
 
 	// Set in initialize()!
 	//  What gene activates this?
-	var/block=0
+	var/block=0 as num
 
 	// Any of a number of GENE_ flags.
-	var/flags=0
+	var/flags=0 as num
 
 /**
 * Is the gene active in this mob's DNA?

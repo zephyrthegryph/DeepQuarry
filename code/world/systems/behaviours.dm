@@ -10,13 +10,13 @@ SYSTEM_DEF(behaviours)
 	name = "Behaviours"
 	init_stage = INITSTAGE_MAIN
 	periodic_runlevels = RUNLEVEL_LOBBY|RUNLEVELS_DEFAULT
-	var/last_done = TRUE
+	var/last_done = TRUE as num
 	/// Milliseconds the kernel spent in scheduler passes since boot (benchmarks: life_sweep).
-	var/bench_ms = 0
+	var/bench_ms = 0 as num
 	// Its cost is charged to the systems whose behaviours it runs (the scheduler does that as work finishes), and
 	// what no behaviour owns lands on sched_core, so it is never charged as one lump.
 	/// The pipeline missed-wake audit's admin switch (the audit itself is a kernel work item, controllers/kernel/sched_items.dm).
-	var/audit_forced = FALSE
+	var/audit_forced = FALSE as num
 
 /datum/system/behaviours/initialize()
 	definition_registry()

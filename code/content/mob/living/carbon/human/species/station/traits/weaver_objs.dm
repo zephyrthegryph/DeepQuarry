@@ -122,7 +122,7 @@ CAPABILITIES(/obj/structure/bed/double/weaversilk_nest)
 	name = "weaversilk trap"
 	desc = "A silky, yet firm trap. Be careful not to step into it! Or don't..."
 	icon_state = "trap"
-	var/trap_active = TRUE
+	var/trap_active = TRUE as num
 	can_buckle = TRUE
 
 /obj/effect/weaversilk/trap/Crossed(atom/movable/AM as mob|obj)

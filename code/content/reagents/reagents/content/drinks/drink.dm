@@ -7,20 +7,20 @@
 	ingest_met = REM
 	reagent_state = LIQUID
 	color = "#E78108"
-	var/nutrition = 0 // Per unit
-	var/adj_dizzy = 0 // Per tick
-	var/adj_drowsy = 0
-	var/adj_sleepy = 0
-	var/adj_temp = 0
-	var/nutriment_factor = 0
-	var/water_based = TRUE
+	var/nutrition = 0 as num // Per unit
+	var/adj_dizzy = 0 as num // Per tick
+	var/adj_drowsy = 0 as num
+	var/adj_sleepy = 0 as num
+	var/adj_temp = 0 as num
+	var/nutriment_factor = 0 as num
+	var/water_based = TRUE as num
 	/// Rate at which this drink pulls species in `chilled_species` toward freezing (0: never).
-	var/species_chill = 0
+	var/species_chill = 0 as num
 	/// SPECIES_TAG_BIT mask of species an iced drink chills (gel bodies take on the cold).
-	var/chilled_species = SPECIES_TAG_BIT(IS_SLIME)
+	var/chilled_species = SPECIES_TAG_BIT(IS_SLIME) as num
 	dermal_absorption = 0
 	/// SPECIES_TAG_BIT mask of species a water-based drink poisons three times as hard.
-	var/water_sensitive_species = SPECIES_TAG_BIT(IS_SLIME)
+	var/water_sensitive_species = SPECIES_TAG_BIT(IS_SLIME) as num
 	wiki_flag = WIKI_DRINK
 	supply_conversion_value = REFINERYEXPORT_VALUE_COMMON
 	industrial_use = REFINERYEXPORT_REASON_FOOD

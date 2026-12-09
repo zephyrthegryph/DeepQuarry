@@ -52,8 +52,8 @@
 	special_attack_max_range = 6
 	special_attack_cooldown = 10 SECONDS
 
-	var/tunnel_warning = 0.5 SECONDS	// How long the dig telegraphing is.
-	var/tunnel_tile_speed = 2			// How long to wait between each tile. Higher numbers result in an easier to dodge tunnel attack.
+	var/tunnel_warning = 0.5 SECONDS as num	// How long the dig telegraphing is.
+	var/tunnel_tile_speed = 2 as num			// How long to wait between each tile. Higher numbers result in an easier to dodge tunnel attack.
 
 /mob/living/simple_mob/animal/giant_spider/tunneler/frequent
 	special_attack_cooldown = 5 SECONDS

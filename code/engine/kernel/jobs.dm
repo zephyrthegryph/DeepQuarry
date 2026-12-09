@@ -19,11 +19,11 @@
 	/// A PROC_REF on the owner run once when the job is done, or null.
 	var/then
 	/// Percent of a tick one run of this job may use.
-	var/budget = 10
+	var/budget = 10 as num
 	/// Steps run, ms spent, and the world.time of the last step (the next step's dt).
-	var/steps = 0
-	var/total_ms = 0
-	var/last_step = 0
+	var/steps = 0 as num
+	var/total_ms = 0 as num
+	var/last_step = 0 as num
 
 CAPABILITIES(/datum/kernel_job)
 	ref_one(nameof(owner)) // a deleted owner clears it, and the job is dropped at its next run
@@ -83,11 +83,11 @@ SYSTEM_DEF(kernel_jobs)
 	init_stage = INITSTAGE_FIRST
 	/// The jobs, oldest first.
 	var/list/jobs = list()
-	var/started = 0
-	var/finished = 0
-	var/dropped = 0
+	var/started = 0 as num
+	var/finished = 0 as num
+	var/dropped = 0 as num
 	/// Jobs whose step (or then()) threw.
-	var/faulted = 0
+	var/faulted = 0 as num
 	/// Where the next run starts, so a budget that ends mid-list does not always favour the same jobs.
 	var/datum/kernel_job/next_job
 

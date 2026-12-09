@@ -17,13 +17,13 @@ GLOBAL_PROTECT(href_token)
 	var/datum/admin_rank/custom_rank
 
 	var/target
-	var/name = "nobody's admin datum (no rank)" //Makes for better runtimes
+	var/name = "nobody's admin datum (no rank)" as text //Makes for better runtimes
 	var/tmp/client/owner
 	var/fakekey = null
 
 	var/tmp/datum/marked_datum
 
-	var/admincaster_screen = 0	//See newscaster.dm under machinery for a full description
+	var/admincaster_screen = 0 as num	//See newscaster.dm under machinery for a full description
 	var/datum/feed_message/admincaster_feed_message = new /datum/feed_message   //These two will act as holders.
 	/// The admin newscaster's working channel: a picked network channel (a relation view), or while
 	/// none is picked its own scratch channel (admincaster_feed_channel() reads either).
@@ -31,8 +31,8 @@ GLOBAL_PROTECT(href_token)
 	var/datum/feed_channel/admincaster_scratch_channel = new /datum/feed_channel
 	var/admincaster_signature	//What you'll sign the newsfeeds as
 	/// Tracked mirrors of whether the channel and the Wanted draft can be sent (a requirement cannot read the draft or the network); admincaster_resync() sets them after every change.
-	var/admincaster_channel_ready = FALSE
-	var/admincaster_wanted_ready = FALSE
+	var/admincaster_channel_ready = FALSE as num
+	var/admincaster_wanted_ready = FALSE as num
 
 	/// Code security critcal token used for authorizing href topic calls
 	var/href_token
@@ -40,7 +40,7 @@ GLOBAL_PROTECT(href_token)
 	/// Link from the database pointing to the admin's feedback forum
 	var/fetched_feedback_link
 	/// The io_job job fetching fetched_feedback_link, while one is in flight.
-	var/feedback_link_pending = 0
+	var/feedback_link_pending = 0 as num
 
 	var/deadmined
 
@@ -55,7 +55,7 @@ GLOBAL_PROTECT(href_token)
 	/// A lazylist of tagged datums, for quick reference with the View Tags verb
 	var/list/tagged_datums
 
-	var/given_profiling = FALSE
+	var/given_profiling = FALSE as num
 
 SCHEMA(/datum/admins, feedback_link_pending, int())
 

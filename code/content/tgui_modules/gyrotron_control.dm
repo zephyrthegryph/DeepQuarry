@@ -1,8 +1,8 @@
 /datum/tgui_module/gyrotron_control
 	name = "Gyrotron Control"
 
-	var/gyro_tag = ""
-	var/scan_range = 25
+	var/gyro_tag = "" as text
+	var/scan_range = 25 as num
 
 CAPABILITIES(/datum/tgui_module/gyrotron_control)
 	interface("GyrotronControl")

@@ -9,10 +9,10 @@
 	use_power = USE_POWER_IDLE
 	circuit = VARIANT(/obj/item/circuitboard/mass_driver)
 
-	var/power = 1.0
-	var/code = 1.0
+	var/power = 1.0 as num
+	var/code = 1.0 as num
 	var/id = null
-	var/drive_range = 50 //this is mostly irrelevant since current mass drivers throw into space, but you could make a lower-range mass driver for interstation transport or something I guess.
+	var/drive_range = 50 as num //this is mostly irrelevant since current mass drivers throw into space, but you could make a lower-range mass driver for interstation transport or something I guess.
 
 // Buttons and pod consoles find their drivers by id (REL_KEYED sources).
 

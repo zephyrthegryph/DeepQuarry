@@ -49,13 +49,13 @@
 //
 /datum/vore_look
 	var/tmp/mob/host	// Note, we do this in case we ever want to allow people to view others vore panels
-	var/unsaved_changes = FALSE
-	var/show_pictures = TRUE
-	var/icon_overflow = FALSE
-	var/max_icon_content = 21 //Contents above this disable icon mode. 21 for nice 3 rows to fill the default panel window.
-	var/active_tab = 0 // our current tab
-	var/active_vore_tab = 0 // our vore sub tab
-	var/message_option = 0 // our examine subtab
+	var/unsaved_changes = FALSE as num
+	var/show_pictures = TRUE as num
+	var/icon_overflow = FALSE as num
+	var/max_icon_content = 21 as num //Contents above this disable icon mode. 21 for nice 3 rows to fill the default panel window.
+	var/active_tab = 0 as num // our current tab
+	var/active_vore_tab = 0 as num // our vore sub tab
+	var/message_option = 0 as num // our examine subtab
 	var/message_subtab // our examine subtab
 	var/sc_message_subtab // our soulcatcher message subtab
 	var/aset_message_subtab

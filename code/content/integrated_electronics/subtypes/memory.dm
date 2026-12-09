@@ -9,7 +9,7 @@
 	category_text = "Memory"
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
 	power_draw_per_use = 1
-	var/number_of_pins = 1
+	var/number_of_pins = 1 as num
 
 /obj/item/integrated_circuit/memory/declare_pins()
 	for(var/i = 1 to number_of_pins)
@@ -82,7 +82,7 @@ CAPABILITIES(/obj/item/integrated_circuit/memory)
 	inputs = list()
 	outputs = list("output pin" = IC_PINTYPE_ANY)
 	activators = list("push data" = IC_PINTYPE_PULSE_IN)
-	var/accepting_refs = 0
+	var/accepting_refs = 0 as num
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
 
 /obj/item/integrated_circuit/memory/constant/do_work()

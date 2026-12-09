@@ -302,7 +302,7 @@ CAPABILITIES(/obj/item/clothing/mask/gas/glamour)
 	icon = 'icons/obj/glamour.dmi'
 	icon_state = "unstable"
 	w_class = ITEMSIZE_SMALL
-	var/tele_range = 4
+	var/tele_range = 4 as num
 	var/tf_type = /mob/living/simple_mob/animal/passive/mouse
 	var/tf_possible_types = list(
 		"mouse" = /mob/living/simple_mob/animal/passive/mouse,

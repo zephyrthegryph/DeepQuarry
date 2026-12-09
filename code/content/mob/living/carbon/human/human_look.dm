@@ -13,7 +13,7 @@
 
 /// Set while an organ (the voltaic cyberheart) wraps the body in lightning.
 /mob/living/carbon/human
-	var/shock_aura = FALSE
+	var/shock_aura = FALSE as num
 
 /mob/living/carbon/human/draw(datum/look/look)
 	..()

@@ -10,34 +10,34 @@
 	flags = OPENCONTAINER
 	volume = 100
 
-	var/mechanical = 1         // Set to 0 to stop it from drawing the alert lights.
-	var/base_name = "tray"
+	var/mechanical = 1 as num         // Set to 0 to stop it from drawing the alert lights.
+	var/base_name = "tray" as text
 
 	// Plant maintenance vars.
-	var/waterlevel = 100       // Water (max 100)
-	var/nutrilevel = 10        // Nutrient (max 10)
-	var/pestlevel = 0          // Pests (max 10)
-	var/weedlevel = 0          // Weeds (max 10)
+	var/waterlevel = 100 as num       // Water (max 100)
+	var/nutrilevel = 10 as num        // Nutrient (max 10)
+	var/pestlevel = 0 as num          // Pests (max 10)
+	var/weedlevel = 0 as num          // Weeds (max 10)
 
 	// Tray state vars.
-	var/dead = 0               // Is it dead?
-	var/harvest = 0            // Is it ready to harvest?
-	var/age = 0                // Current plant age
-	var/sampled = 0            // Have we taken a sample?
+	var/dead = 0 as num               // Is it dead?
+	var/harvest = 0 as num            // Is it ready to harvest?
+	var/age = 0 as num                // Current plant age
+	var/sampled = 0 as num            // Have we taken a sample?
 
 	// Harvest/mutation mods.
-	var/yield_mod = 0          // Modifier to yield
-	var/mutation_mod = 0       // Modifier to mutation chance
-	var/toxins = 0             // Toxicity in the tray?
-	var/mutation_level = 0     // When it hits 100, the plant mutates.
-	var/tray_light = 1         // Supplied lighting.
-	var/age_mod = 0            // Variable for chems which speed up plant growth. On average, every 3 age mod reduces growing time by 2.5 minutes.
+	var/yield_mod = 0 as num          // Modifier to yield
+	var/mutation_mod = 0 as num       // Modifier to mutation chance
+	var/toxins = 0 as num             // Toxicity in the tray?
+	var/mutation_level = 0 as num     // When it hits 100, the plant mutates.
+	var/tray_light = 1 as num         // Supplied lighting.
+	var/age_mod = 0 as num            // Variable for chems which speed up plant growth. On average, every 3 age mod reduces growing time by 2.5 minutes.
 
 	// Mechanical concerns.
-	var/health = 0             // Plant health.
-	var/lastproduce = 0        // Last time tray was harvested
-	var/lastcycle = 0 // Cycle timing/tracking var.
-	var/cycledelay = 150       // Delay per cycle.
+	var/health = 0 as num             // Plant health.
+	var/lastproduce = 0 as num        // Last time tray was harvested
+	var/lastcycle = 0 as num // Cycle timing/tracking var.
+	var/cycledelay = 150 as num       // Delay per cycle.
 	var/closed_system          // If set, the tray will attempt to take atmos from a pipe.
 	var/force_update           // Set this to bypass the cycle time check.
 	var/obj/temp_chem_holder   // Something to hold reagents during process_reagents()
@@ -221,7 +221,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 		return OP_OK
 
 /// Is the plant frozen? -1 is used to define trays that can't be frozen. 0 is unfrozen and 1 is frozen.
-/obj/machinery/portable_atmospherics/hydroponics/var/frozen = 0
+/obj/machinery/portable_atmospherics/hydroponics/var/frozen = 0 as num
 
 /// Everything but cryogenically frozen (frozen == 1) grows.
 /obj/machinery/portable_atmospherics/hydroponics/proc/not_frozen()

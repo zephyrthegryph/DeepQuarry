@@ -17,7 +17,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/space/void/zaddat)
 	desc = "A Hegemony environment suit, still favored by the Spacer Zaddat because of its durability and ease of manufacture."
 	icon_state = "zaddat_hegemony"
 	hood = new/obj/item/clothing/head/helmet/space/void/zaddat //shrouds come with helmets built-in
-	var/has_been_customized = FALSE
+	var/has_been_customized = FALSE as num
 
 	breach_threshold = 12
 

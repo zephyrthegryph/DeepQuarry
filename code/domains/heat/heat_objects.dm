@@ -167,7 +167,7 @@ CAPABILITY_TYPE(overheating, CAP_OVERHEATING, /datum/capability/overheating, key
 
 /obj/item/reagent_containers/food/snacks
 	/// Cooked by the cooking rule (time above FOOD_COOKING_TEMPERATURE).
-	var/heat_cooked = FALSE
+	var/heat_cooked = FALSE as num
 
 /// The cook-off rule: the round goes off in a random direction.
 /obj/item/ammo_casing/proc/rule_cook_off(datum/rule/rule)

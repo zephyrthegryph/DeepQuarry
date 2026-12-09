@@ -3,24 +3,24 @@
 /mob/living/simple_mob/slime/xenobio
 	desc = "The most basic of slimes.  The grey slime has no remarkable qualities, however it remains one of the most useful colors for scientists."
 	layer = MOB_LAYER + 1 // Need them on top of other mobs or it looks weird when consuming something.
-	var/is_adult = FALSE // Slimes turn into adults when fed enough. Adult slimes are somewhat stronger, and can reproduce if fed enough.
-	var/endurance_adult = 200
-	var/power_charge = 0 // Disarm attacks can shock someone if high/lucky enough.
+	var/is_adult = FALSE as num // Slimes turn into adults when fed enough. Adult slimes are somewhat stronger, and can reproduce if fed enough.
+	var/endurance_adult = 200 as num
+	var/power_charge = 0 as num // Disarm attacks can shock someone if high/lucky enough.
 	var/mob/living/victim = null // the person the slime is currently feeding on
-	var/rainbow_core_candidate = TRUE // If false, rainbow cores cannot make this type randomly.
-	var/mutation_chance = 30 // Odds of spawning as a new color when reproducing. Can be modified by certain xenobio products. Carried across generations of slimes.
-	var/split_amount = 5 // Amount of children we will normally have. Half of that for dead adult slimes. Is NOT carried across generations.
-	var/untamable = FALSE //Makes slime untamable via discipline.
-	var/untamable_inheirit = FALSE //Makes slime inheirit its untamability.
+	var/rainbow_core_candidate = TRUE as num // If false, rainbow cores cannot make this type randomly.
+	var/mutation_chance = 30 as num // Odds of spawning as a new color when reproducing. Can be modified by certain xenobio products. Carried across generations of slimes.
+	var/split_amount = 5 as num // Amount of children we will normally have. Half of that for dead adult slimes. Is NOT carried across generations.
+	var/untamable = FALSE as num //Makes slime untamable via discipline.
+	var/untamable_inheirit = FALSE as num //Makes slime inheirit its untamability.
 	var/list/slime_mutation = list( // ALLOW(instance_list): c: shared per type by per_type(..., per_type_own) in the type's CAPABILITIES block, so instances share one list
 		/mob/living/simple_mob/slime/xenobio/orange,
 		/mob/living/simple_mob/slime/xenobio/metal,
 		/mob/living/simple_mob/slime/xenobio/blue,
 		/mob/living/simple_mob/slime/xenobio/purple
 	)
-	var/amount_grown = 0 // controls how long the slime has been overfed, if 10, grows or reproduces
-	var/number = 0 // This is used to make the slime semi-unique for indentification.
-	var/harmless = FALSE // Set to true when pacified. Makes the slime harmless, not get hungry, and not be able to grow/reproduce.
+	var/amount_grown = 0 as num // controls how long the slime has been overfed, if 10, grows or reproduces
+	var/number = 0 as num // This is used to make the slime semi-unique for indentification.
+	var/harmless = FALSE as num // Set to true when pacified. Makes the slime harmless, not get hungry, and not be able to grow/reproduce.
 
 /// The slime this one split from (its constructor param, dropped once inherited).
 /mob/living/simple_mob/slime/xenobio/var/tmp/mob/living/simple_mob/slime/xenobio/predecessor
@@ -43,7 +43,7 @@
 
 // TRUE while it is feeding on something.
 /mob/living/simple_mob/slime/xenobio
-	var/consuming = FALSE
+	var/consuming = FALSE as num
 
 /// The slime's sprite names follow its age and whether it is feeding.
 /mob/living/simple_mob/slime/xenobio/proc/sync_slime_sprites(datum/act/A)

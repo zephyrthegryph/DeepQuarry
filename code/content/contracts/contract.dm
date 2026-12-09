@@ -1,5 +1,5 @@
 /datum/contract_audit_entry
-	var/time = 0
+	var/time = 0 as num
 	var/category
 	var/detail
 
@@ -21,13 +21,13 @@
 	var/id
 	var/title
 	var/description
-	var/station_reward_delta = 0
-	var/department_reward_delta = 0
-	var/staff_reward_delta = 0
-	var/station_reputation_delta = 0
-	var/department_reputation_delta = 0
-	var/staff_reputation_delta = 0
-	var/deadline_delta = 0
+	var/station_reward_delta = 0 as num
+	var/department_reward_delta = 0 as num
+	var/staff_reward_delta = 0 as num
+	var/station_reputation_delta = 0 as num
+	var/department_reputation_delta = 0 as num
+	var/staff_reputation_delta = 0 as num
+	var/deadline_delta = 0 as num
 	/// Generic gameplay semantics selected by this option. Contract subtypes
 	/// consume named values without coupling the negotiation engine to content.
 	var/list/effects
@@ -85,25 +85,25 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/contract_definition)
 /datum/contract_definition
 	abstract_type = /datum/contract_definition
 	var/id
-	var/title = "Contract"
-	var/description = ""
-	var/scope = CONTRACT_SCOPE_STATION
+	var/title = "Contract" as text
+	var/description = "" as text
+	var/scope = CONTRACT_SCOPE_STATION as text
 	var/department
-	var/issuer_name = "External issuer"
+	var/issuer_name = "External issuer" as text
 	var/issuer_faction
-	var/reward = 0
-	var/initial_offers = 0
-	var/offer_duration = 15 MINUTES
+	var/reward = 0 as num
+	var/initial_offers = 0 as num
+	var/offer_duration = 15 MINUTES as num
 	/// Expected completion window used to curate a mix of quick and strategic
 	/// work before the concrete contract is materialized.
-	var/expected_duration = 40 MINUTES
-	var/offer_kind = CONTRACT_OFFER_OPPORTUNITY
-	var/offer_cooldown = CONTRACT_DEFAULT_OFFER_COOLDOWN
-	var/repeat_cooldown = CONTRACT_DEFAULT_REPEAT_COOLDOWN
-	var/candidate_duration = 15 MINUTES
-	var/auto_replace = FALSE
-	var/max_simultaneous = 1
-	var/deadline_grace_duration = CONTRACT_DEFAULT_GRACE_DURATION
+	var/expected_duration = 40 MINUTES as num
+	var/offer_kind = CONTRACT_OFFER_OPPORTUNITY as text
+	var/offer_cooldown = CONTRACT_DEFAULT_OFFER_COOLDOWN as num
+	var/repeat_cooldown = CONTRACT_DEFAULT_REPEAT_COOLDOWN as num
+	var/candidate_duration = 15 MINUTES as num
+	var/auto_replace = FALSE as num
+	var/max_simultaneous = 1 as num
+	var/deadline_grace_duration = CONTRACT_DEFAULT_GRACE_DURATION as num
 	var/contract_type = /datum/contract
 
 /datum/contract_definition/proc/is_available(list/context)
@@ -175,42 +175,42 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/contract_definition)
 /datum/contract
 	var/id
 	var/definition_id
-	var/title = "Untitled contract"
-	var/description = ""
-	var/scope = CONTRACT_SCOPE_STATION
-	var/state = CONTRACT_OFFERED
-	var/issuer_name = "External issuer"
+	var/title = "Untitled contract" as text
+	var/description = "" as text
+	var/scope = CONTRACT_SCOPE_STATION as text
+	var/state = CONTRACT_OFFERED as text
+	var/issuer_name = "External issuer" as text
 	var/issuer_faction
 	var/department
 	var/owner_account_number
-	var/funding_mode = CONTRACT_FUNDING_EXTERNAL
+	var/funding_mode = CONTRACT_FUNDING_EXTERNAL as text
 	var/datum/money_account/funding_account
-	var/reward = 0
-	var/escrow_balance = 0
+	var/reward = 0 as num
+	var/escrow_balance = 0 as num
 	/// Cumulative award already settled through project milestones. Final
 	/// settlement pays only the remainder, so every tranche is exactly-once.
-	var/paid_reward = 0
-	var/paid_station_reward = 0
-	var/paid_department_reward = 0
-	var/paid_staff_reward = 0
+	var/paid_reward = 0 as num
+	var/paid_station_reward = 0 as num
+	var/paid_department_reward = 0 as num
+	var/paid_staff_reward = 0 as num
 	/// Set only after every planned recipient has accepted the complete payout.
 	/// This prevents a later lifecycle error from paying the same contract twice.
-	var/payout_distributed = FALSE
-	var/station_share = 1
-	var/department_share = 0
-	var/contributor_share = 0
-	var/station_reputation_reward = 0
-	var/department_reputation_reward = 0
-	var/personal_reputation_reward = 0
+	var/payout_distributed = FALSE as num
+	var/station_share = 1 as num
+	var/department_share = 0 as num
+	var/contributor_share = 0 as num
+	var/station_reputation_reward = 0 as num
+	var/department_reputation_reward = 0 as num
+	var/personal_reputation_reward = 0 as num
 	COOLDOWN_DECLARE(deadline)
-	var/deadline_duration = 0
-	var/deadline_grace_duration = CONTRACT_DEFAULT_GRACE_DURATION
+	var/deadline_duration = 0 as num
+	var/deadline_grace_duration = CONTRACT_DEFAULT_GRACE_DURATION as num
 	COOLDOWN_DECLARE(grace_until)
 	COOLDOWN_DECLARE(offer_expires_at)
-	var/accepted_at = 0
-	var/accepted_by_account = 0
-	var/closed_at = 0
-	var/offer_kind = CONTRACT_OFFER_OPPORTUNITY
+	var/accepted_at = 0 as num
+	var/accepted_by_account = 0 as num
+	var/closed_at = 0 as num
+	var/offer_kind = CONTRACT_OFFER_OPPORTUNITY as text
 	var/offer_key
 	var/board_key
 	var/offer_reason
@@ -225,19 +225,19 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/contract_definition)
 	var/list/negotiation_clauses
 	var/list/negotiation_selections
 	var/list/negotiated_effects
-	var/negotiation_locked = FALSE
-	var/base_terms_captured = FALSE
-	var/base_reward = 0
-	var/base_deadline_duration = 0
-	var/base_station_reputation_reward = 0
-	var/base_department_reputation_reward = 0
-	var/base_personal_reputation_reward = 0
-	var/negotiated_station_bonus = 0
-	var/negotiated_department_bonus = 0
-	var/negotiated_staff_bonus = 0
-	var/standing_score = 0
-	var/standing_tier = AFFILIATION_NEUTRAL
-	var/standing_reward_modifier = 0
+	var/negotiation_locked = FALSE as num
+	var/base_terms_captured = FALSE as num
+	var/base_reward = 0 as num
+	var/base_deadline_duration = 0 as num
+	var/base_station_reputation_reward = 0 as num
+	var/base_department_reputation_reward = 0 as num
+	var/base_personal_reputation_reward = 0 as num
+	var/negotiated_station_bonus = 0 as num
+	var/negotiated_department_bonus = 0 as num
+	var/negotiated_staff_bonus = 0 as num
+	var/standing_score = 0 as num
+	var/standing_tier = AFFILIATION_NEUTRAL as text
+	var/standing_reward_modifier = 0 as num
 	/// Additional station-level faction consequences selected by negotiation.
 	var/list/secondary_faction_reputation_rewards
 

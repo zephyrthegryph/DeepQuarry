@@ -1,8 +1,8 @@
 /// One cooldown of a keyed table (an offer key, a trigger window): when it started and how long it lasts. The contracts system owns each one
 /// (offer_cooldowns, opportunity_cooldowns).
 /datum/contract_cooldown
-	var/duration = 0
-	var/started_at = 0
+	var/duration = 0 as num
+	var/started_at = 0 as num
 
 /// Starts (or restarts) the cooldown under `key` in the system's `table` (a var name), lasting `delay` from now.
 /proc/contract_cooldown_start(table, key, delay)

@@ -1,9 +1,9 @@
-/datum/game_mode/var/next_spawn = 0
-/datum/game_mode/var/min_autotraitor_delay = 4200  // Approx 7 minutes.
-/datum/game_mode/var/max_autotraitor_delay = 12000 // Approx 20 minutes.
-/datum/game_mode/var/process_count = 0
+/datum/game_mode/var/next_spawn = 0 as num
+/datum/game_mode/var/min_autotraitor_delay = 4200 as num  // Approx 7 minutes.
+/datum/game_mode/var/max_autotraitor_delay = 12000 as num // Approx 20 minutes.
+/datum/game_mode/var/process_count = 0 as num
 /// The round is playing: the mode's every() (mode_step) runs while this holds. SSticker sets it at round start and clears it when the round ends.
-/datum/game_mode/var/mode_running = FALSE
+/datum/game_mode/var/mode_running = FALSE as num
 
 /datum/game_mode/proc/get_usable_templates(list/supplied_templates)
 	var/list/usable_templates = list()

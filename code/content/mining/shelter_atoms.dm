@@ -159,7 +159,7 @@
 	desc = "A proprietary hyperstructure of many three-dimensional spaces superposed around a supermatter nano crystal; right-click to reset the pod. There's a license for use printed on the bottom."
 	template_id = null
 	var/list/template_ids
-	var/pod_initialized = FALSE
+	var/pod_initialized = FALSE as num
 
 // Override since the parent proc has a sanity check to delete the capsule if no template is found, which doesn't exactly work with this item considering examining calls this proc.
 /obj/item/survivalcapsule/superpose/get_template()
@@ -273,12 +273,12 @@ GLOBAL_LIST_EMPTY(unique_deployable)
 	icon_state = "houseball"
 	icon = 'icons/obj/device_alt.dmi'
 	w_class = ITEMSIZE_TINY
-	var/template_id = "shelter_alpha"
+	var/template_id = "shelter_alpha" as text|null
 	var/tmp/datum/map_template/shelter/template_static
-	var/used = FALSE
-	var/is_ship = FALSE
+	var/used = FALSE as num
+	var/is_ship = FALSE as num
 	var/unique_id = null
-	var/admin_log_verb = "activated a bluespace capsule" // Just to make the blue/redspace ones distinct for admin logs
+	var/admin_log_verb = "activated a bluespace capsule" as text // Just to make the blue/redspace ones distinct for admin logs
 
 /obj/item/survivalcapsule/proc/get_template()
 	if(template())
@@ -834,7 +834,7 @@ CAPABILITIES(/obj/machinery/smartfridge/survival_pod)
 	density = TRUE
 	can_atmos_pass = ATMOS_PASS_NO
 	var/buildstacktype = /obj/item/stack/material/steel
-	var/buildstackamount = 5
+	var/buildstackamount = 5 as num
 
 // start - fans weren't updating atmos when destroyed or placed
 
@@ -949,7 +949,7 @@ CAPABILITIES(/obj/structure/fans/hardlight)
 	title = "Available Templates"
 	timeout = 0
 	var/obj/item/captured_item
-	var/item_expected = FALSE
+	var/item_expected = FALSE as num
 	var/original_client_ckey
 
 CAPABILITIES(/datum/prompt/choice/shelter_template)

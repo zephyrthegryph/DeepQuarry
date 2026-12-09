@@ -3,21 +3,21 @@
 ///There was also almost 0 commentation.
 /datum/trait_state/schizophrenia
 	///The maximum amount of hallucinations we can have.
-	var/hallucination_max = 60
+	var/hallucination_max = 60 as num
 	///The amount of hallucinations to increase by each tick during an episode.
-	var/hallucination_increase = 3
+	var/hallucination_increase = 3 as num
 
-	var/episode_length_nomeds_avg = 4000
-	var/episode_length_nomeds_dev = 100
+	var/episode_length_nomeds_avg = 4000 as num
+	var/episode_length_nomeds_dev = 100 as num
 
-	var/episode_length_meds_avg = 2000
-	var/episode_length_meds_dev = 500
+	var/episode_length_meds_avg = 2000 as num
+	var/episode_length_meds_dev = 500 as num
 
-	var/break_length_nomeds_avg = 3000
-	var/break_length_nomeds_dev = 600
+	var/break_length_nomeds_avg = 3000 as num
+	var/break_length_nomeds_dev = 600 as num
 
-	var/break_length_meds_avg = 30000
-	var/break_length_meds_dev = 7000
+	var/break_length_meds_avg = 30000 as num
+	var/break_length_meds_dev = 7000 as num
 
 	///When the next episode begins and when it ends.
 	COOLDOWN_DECLARE(next_episode_begin)

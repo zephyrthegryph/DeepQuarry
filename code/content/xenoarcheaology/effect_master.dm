@@ -36,7 +36,7 @@
 /datum/artifact_master
 	var/list/my_effects
 
-	var/effect_generation_chance = 100
+	var/effect_generation_chance = 100 as num
 
 	var/list/make_effects
 

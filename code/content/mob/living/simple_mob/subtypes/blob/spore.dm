@@ -24,8 +24,8 @@
 	organ_names = /datum/decl/mob_organ_names/spore
 
 	var/mob/living/carbon/human/infested = null // The human this thing is totally not making into a zombie.
-	var/can_infest = FALSE
-	var/is_infesting = FALSE
+	var/can_infest = FALSE as num
+	var/is_infesting = FALSE as num
 
 
 CAPABILITIES(/mob/living/simple_mob/blob/spore)

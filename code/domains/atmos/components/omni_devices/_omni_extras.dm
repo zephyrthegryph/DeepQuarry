@@ -22,11 +22,11 @@
 /datum/omni_port
 	var/obj/machinery/atmospherics/omni/master
 	var/dir
-	var/update = 1
-	var/mode = 0
-	var/concentration = 0
-	var/con_lock = 0
-	var/transfer_moles = 0
+	var/update = 1 as num
+	var/mode = 0 as num
+	var/concentration = 0 as num
+	var/con_lock = 0 as num
+	var/transfer_moles = 0 as num
 	var/datum/gas_mixture/air
 	var/obj/machinery/atmospherics/node
 	var/datum/pipe_network/network

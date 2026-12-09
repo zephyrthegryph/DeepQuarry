@@ -10,7 +10,7 @@ MATERIAL_MIX(/obj/item/assembly/infra, list(MAT_STEEL = 1000, MAT_GLASS = 500))
 
 	secured = 0
 
-	var/visible = 0
+	var/visible = 0 as num
 	var/list/i_beams = null
 
 CAPABILITIES(/obj/item/assembly/infra)
@@ -24,7 +24,7 @@ CAPABILITIES(/obj/item/assembly/infra)
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
 	every(2 SECONDS, then(PROC_REF(infra_step)), when = all_of(nameof(secured), nameof(on)))
 
-/obj/item/assembly/infra/var/on = FALSE
+/obj/item/assembly/infra/var/on = FALSE as num
 
 /obj/item/assembly/infra/activate()
 	if(!..())
@@ -128,7 +128,7 @@ CAPABILITIES(/obj/item/assembly/infra)
 	icon = 'icons/obj/projectiles.dmi'
 	icon_state = "ibeam"
 	var/tmp/obj/item/assembly/infra/master
-	var/visible = 0
+	var/visible = 0 as num
 	anchored = TRUE
 
 /obj/effect/beam/i_beam/proc/hit()
