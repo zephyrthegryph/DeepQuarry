@@ -240,7 +240,7 @@ TYPE_TABLE_DECLARE(/datum/io/sql/row, sql_columns, null)
 	for(var/list/columns as anything in raw_rows)
 		var/datum/io/sql/row/row = new row_type
 		for(var/index in 1 to min(length(columns), length(names)))
-			row.vars[names[index]] = columns[index]
+			row.set_var_by_name(names[index], columns[index])
 		rows += row // ALLOW(ownership): the answer rows are plain datums owned by this request until it ends
 	SSdb.answered++
 	request_end(src, REQ_ANSWERED, rows)

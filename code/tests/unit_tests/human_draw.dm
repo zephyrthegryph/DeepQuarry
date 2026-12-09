@@ -7,7 +7,7 @@
 	if(hascall(H, "set_[var_name]"))
 		call(H, "set_[var_name]")(value)
 	else
-		H.vars[var_name] = value
+		H.set_var_by_name(var_name, value)
 
 /// The rows of H: one md5 of the picture's pixels per facing (not of its PNG, whose palette is not part of the look) and the off-plane
 /// layers. The draw runs by itself after every turn: nothing here asks for it.

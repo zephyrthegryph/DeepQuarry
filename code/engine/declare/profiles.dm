@@ -69,7 +69,8 @@
 			if(islist(value))
 				var/list/L = value
 				value = L.Copy()
-			R.vars[field] = value // ALLOW(api): a type's declared starting values of its profile record, before anyone reads it
+			if(!R.set_var_by_name(field, value))
+				declare_report("profiles.dm: [R.type].[field] refused the engine's value: it does not fit the var's declared type")
 		lifecycle_decl_adopt_child(D, var_name, R, FALSE)
 
 /// TRACKED_DATA(T, field) published `field` of record R: the key is published on the record and on its holder.
@@ -119,7 +120,8 @@
 	if(hascall(R, "set_[field]"))
 		call(R, "set_[field]")(value)
 	else
-		R.vars[field] = value // ALLOW(api): the one by-name write of a record's data field
+		if(!R.set_var_by_name(field, value))
+			declare_report("profiles.dm: [R.type].[field] refused the engine's value: it does not fit the var's declared type")
 
 /// TRUE when two records of one type hold equal fields (lists compared by content).
 /proc/record_equal(datum/record/a, datum/record/b)

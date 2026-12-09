@@ -1352,7 +1352,7 @@ GLOBAL_LIST_INIT(metainfo_fields, list(
 	if(new_metadata && CanUseTopic(src))
 		if(F[3] && new_metadata == "!clear")
 			new_metadata = ""
-		identity().vars[F[1]] = new_metadata
+		identity().set_var_by_name(F[1], new_metadata)
 		client.prefs.update_preference_by_type(F[2], new_metadata)
 		to_chat(src, span_filter_notice(F[3] ? "OOC note [field] have been updated. Don't forget to save!" : "OOC notes updated. Don't forget to save!"))
 		log_admin("[key_name(src)] updated their OOC [F[3] ? "note [field]" : "notes"] mid-round.")

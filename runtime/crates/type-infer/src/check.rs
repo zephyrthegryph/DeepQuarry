@@ -16,7 +16,7 @@ use rustydream_bvm::infercheck::{Place, Seen, StoreCheck};
 use rustydream_image::ProgramImage;
 
 use crate::lattice::*;
-use crate::model::{Mode, Model};
+use crate::model::Model;
 
 pub struct Checker {
     model: Model<'static>,
@@ -30,7 +30,7 @@ pub struct Checker {
 
 impl Checker {
     pub fn new(image: &'static ProgramImage, out: PathBuf) -> Checker {
-        let mut model = Model::new(image, Mode::Today);
+        let mut model = Model::new(image);
         match std::env::var_os("BVM_INFER_CHECK_TABLE") {
             Some(t) => {
                 let text = std::fs::read_to_string(&t).unwrap_or_else(|e| panic!("[infer-check] read {}: {e}", t.to_string_lossy()));

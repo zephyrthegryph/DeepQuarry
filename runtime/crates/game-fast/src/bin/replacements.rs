@@ -1,11 +1,14 @@
-//! `replacements <image|dmb> [--check | --update]`: the hash lock of the game's replacement table
-//! (`runtime/docs/replacements.md`).
-//! - no flag: print what installing against the image would do (installed, stale, refused);
-//! - `--check`: the same, exit 1 when any entry is stale or refused (CI, and a lane that edited DM);
-//! - `--update`: rewrite `replacements.lock` and the body listings beside it from the image, printing the diff of every covered
-//!   body it accepts. Run it only after re-reading the DM and bringing the Rust in line.
-//! - `--listing=<proc>` (repeatable): print the canonical listing of any proc definition (`path` or `path#k`), the text a
-//!   replacement is written against, before it has a lock entry.
+//! `replacements <image|dmb>... [--check | --update]`: the hash lock of the game's replacement table
+//! (`runtime/docs/replacements.md`). Give one image of each build (the unit-test `.dmb` and the production `.dmb`): a body that
+//! `#ifdef UNIT_TESTS` code changes compiles differently in the two, and the lock holds each build's hash for it.
+//! - no flag: print what installing against each image would do (installed, stale, refused);
+//! - `--check`: the same, exit 1 when any entry is stale or refused in any image (a lane that edited DM; every production boot
+//!   of bworld runs the same check and refuses to start on a stale entry);
+//! - `--update`: rewrite `replacements.lock` and the body listings beside it from the images (both builds: an update from one
+//!   build alone drops the other's hashes), printing the diff of every covered body it accepts. Run it only after re-reading
+//!   the DM of both builds and bringing the Rust in line.
+//! - `--listing=<proc>` (repeatable): print the canonical listing of any proc definition (`path` or `path#k`) in the first image,
+//!   the text a replacement is written against, before it has a lock entry.
 
 use std::sync::Arc;
 
@@ -14,19 +17,24 @@ use rustydream_game_fast::{BODIES_DIR, LOCK, LOCK_PATH, REPLACEMENTS};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let Some(path) = args.iter().find(|a| !a.starts_with("--")) else {
-        eprintln!("usage: replacements <image|dmb> [--check | --update | --listing=<proc>...]");
+    let paths: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
+    if paths.is_empty() {
+        eprintln!("usage: replacements <image|dmb>... [--check | --update | --listing=<proc>...]");
         std::process::exit(2);
-    };
+    }
     let update = args.iter().any(|a| a == "--update");
     let check = args.iter().any(|a| a == "--check");
-    let image = match rustydream_image::open::open(std::path::Path::new(path)) {
-        Ok((i, _)) => Arc::new(i),
-        Err(e) => {
-            eprintln!("replacements: {e}");
-            std::process::exit(2);
+    let mut images = Vec::new();
+    for path in &paths {
+        match rustydream_image::open::open(std::path::Path::new(path.as_str())) {
+            Ok((i, _)) => images.push(Arc::new(i)),
+            Err(e) => {
+                eprintln!("replacements: {path}: {e}");
+                std::process::exit(2);
+            }
         }
-    };
+    }
+    let image = images[0].clone();
     let listings: Vec<&str> = args.iter().filter_map(|a| a.strip_prefix("--listing=")).collect();
     if !listings.is_empty() {
         let index = replace::ProcIndex::new(&image);
@@ -39,7 +47,14 @@ fn main() {
         return;
     }
     if update {
-        let (lock, listings) = match replace::render_lock(&image, REPLACEMENTS) {
+        let refs: Vec<&rustydream_image::ProgramImage> = images.iter().map(|i| i.as_ref()).collect();
+        let mut builds: Vec<&str> = refs.iter().map(|i| replace::build_variant(i)).collect();
+        builds.sort_unstable();
+        if builds != ["production", "test"] {
+            eprintln!("replacements: --update needs one image of each build (the unit-test .dmb and the production .dmb), got {builds:?}: the lock must hold on both");
+            std::process::exit(2);
+        }
+        let (lock, listings) = match replace::render_lock(&refs, REPLACEMENTS) {
             Ok(x) => x,
             Err(e) => {
                 eprintln!("replacements: {e}");
@@ -66,14 +81,19 @@ fn main() {
         println!("wrote {LOCK_PATH} ({} replacements)", REPLACEMENTS.len());
         return;
     }
-    let mut vm = rustydream_bvm::Vm::new(image);
     let names: Vec<&str> = REPLACEMENTS.iter().map(|r| r.name).collect();
-    let report = vm.install_replacements_named(REPLACEMENTS, LOCK, &names);
-    for l in report.stale.iter().chain(report.refused.iter()) {
-        println!("{l}");
+    let mut failed = false;
+    for (path, image) in paths.iter().zip(images) {
+        let build = replace::build_variant(&image);
+        let mut vm = rustydream_bvm::Vm::new(image);
+        let report = vm.install_replacements_named(REPLACEMENTS, LOCK, &names);
+        for l in report.stale.iter().chain(report.refused.iter()) {
+            println!("{l}");
+        }
+        println!("{path} ({build} build): {}", report.summary());
+        failed |= !report.stale.is_empty() || !report.refused.is_empty();
     }
-    println!("{}", report.summary());
-    if check && (!report.stale.is_empty() || !report.refused.is_empty()) {
+    if check && failed {
         std::process::exit(1);
     }
 }

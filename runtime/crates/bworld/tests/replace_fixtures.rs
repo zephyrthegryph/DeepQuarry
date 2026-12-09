@@ -273,7 +273,7 @@ fn names(table: &[Replacement]) -> Vec<&'static str> {
 #[test]
 fn replacement_table_on_a_fixture_world() {
     let a = compile("a", DM_A);
-    let (lock, _) = render_lock(&a, TABLE).unwrap();
+    let (lock, _) = render_lock(&[&a], TABLE).unwrap();
     eprintln!("{lock}");
 
     // Replacements off: the DM's answers (the reference).
@@ -372,7 +372,7 @@ fn replacement_table_on_a_fixture_world() {
     let mut stale = Fixture::new(&b);
     let r = stale.vm.install_replacements_named(TABLE, &lock, &names(TABLE));
     eprintln!("{}\n{:?}", r.summary(), r.stale);
-    assert!(r.stale.iter().any(|l| l == "replace: stale /datum/shape/proc/describe: body changed"), "{:?}", r.stale);
+    assert!(r.stale.iter().any(|l| l == "replace: stale /datum/shape/proc/describe: body changed (production build)"), "{:?}", r.stale);
     assert!(r.stale.iter().any(|l| l == "replace: stale /datum/shape/proc/weight: override added at /datum/shape/square/weight"), "{:?}", r.stale);
     assert!(!r.installed.contains(&"describe".to_string()) && !r.installed.contains(&"sum".to_string()));
     assert!(r.installed.contains(&"area".to_string()));
@@ -380,4 +380,33 @@ fn replacement_table_on_a_fixture_world() {
     let v = stale.call("/proc/drive_describe", vec![sq]);
     assert_eq!(stale.text(&v), "square-2", "the stale entry falls back to the edited DM");
     assert_eq!(stale.calls("describe"), 0);
+}
+
+/// One lock holds on a unit-test build and a production build whose bodies differ (`#ifdef UNIT_TESTS` code): `--update` over
+/// both images writes `body@test` / `body@production` for the body that differs and one `body` line for the rest; each build
+/// installs against its own hash, and an edit in one build is stale there only.
+#[test]
+fn one_lock_holds_on_the_test_and_the_production_build() {
+    let production = compile("prod", DM_A);
+    let test_src = DM_A.replace("return \"[name_part()]:[w]\"", "var/probe = w\n\treturn \"[name_part()]:[probe]\"") + "\n/datum/unit_test\n";
+    let test = compile("test", &test_src);
+    assert_eq!(rustydream_bvm::replace::build_variant(&test), "test");
+    assert_eq!(rustydream_bvm::replace::build_variant(&production), "production");
+    let (lock, _) = render_lock(&[&test, &production], TABLE).unwrap();
+    eprintln!("{lock}");
+    assert!(lock.contains("  body@test /datum/shape/proc/describe "), "{lock}");
+    assert!(lock.contains("  body@production /datum/shape/proc/describe "), "{lock}");
+    assert!(lock.contains("  body /datum/shape/proc/area "), "a body the same in both builds is one line: {lock}");
+    assert!(render_lock(&[&production, &production], TABLE).is_err(), "two images of one build");
+    for image in [&test, &production] {
+        let mut f = Fixture::new(image);
+        let r = f.vm.install_replacements_named(TABLE, &lock, &names(TABLE));
+        assert!(r.stale.is_empty(), "{:?}", r.stale);
+        assert!(r.installed.contains(&"describe".to_string()));
+    }
+    // The test build's body edited again: stale in the test build, named so.
+    let edited = compile("test2", &test_src.replace("var/probe = w", "var/probe = w + 0"));
+    let mut f = Fixture::new(&edited);
+    let r = f.vm.install_replacements_named(TABLE, &lock, &names(TABLE));
+    assert!(r.stale.iter().any(|l| l == "replace: stale /datum/shape/proc/describe: body changed (test build)"), "{:?}", r.stale);
 }

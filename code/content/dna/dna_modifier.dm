@@ -51,9 +51,9 @@ CAPABILITIES(/datum/dna2/record)
 				continue
 		if(islist(vars[A]))
 			var/list/L = vars[A]
-			newrecord.vars[A] = L.Copy() // ALLOW(api): DNA record copy: every var of the record
+			newrecord.set_var_by_name(A, L.Copy())
 			continue
-		newrecord.vars[A] = vars[A] // ALLOW(api): DNA record copy: every var of the record
+		newrecord.set_var_by_name(A, vars[A])
 	return newrecord
 
 /////////////////////////// DNA MACHINES

@@ -1,7 +1,7 @@
 proc /turf/table_initialize
-  2 CallParent
+  0 CallParent
+  1 Pop
+  2 CallStatement {(src -> sproc /turf/proc/turf_instance_setup)} w0
   3 Pop
-  6 CallStatement {(src -> sproc /turf/proc/turf_instance_setup)} w0
-  7 Pop
-  10 End
+  4 End
   sealed = /turf/table_initialize

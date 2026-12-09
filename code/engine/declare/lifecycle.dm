@@ -140,7 +140,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 				continue
 		if(islist(current) || (isnull(current) && islist(default)))
 			var/list/spec = islist(current) ? current : default
-			D.vars[var_name] = null // ALLOW(api): starting-occupant plumbing replaces the spec with owned children
+			D.set_var_by_name(var_name, null)
 			for(var/datum/child as anything in lifecycle_decl_child_list(D, spec, start_args))
 				lifecycle_decl_adopt_child(D, var_name, child, TRUE)
 			continue
@@ -148,7 +148,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 			continue
 		var/path = ispath(current) ? current : default
 		if(ispath(path))
-			D.vars[var_name] = null // ALLOW(api): the type path placeholder is replaced by the owned child
+			D.set_var_by_name(var_name, null)
 			lifecycle_decl_adopt_child(D, var_name, starts_construct(path, D, start_args), FALSE)
 	if(T.start_sets)
 		for(var/var_name in T.start_sets)
@@ -178,7 +178,8 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 			if(hascall(child, setter))
 				call(child, setter)(setting)
 			else if(key in child.vars)
-				child.vars[key] = setting // ALLOW(api): the declared post-build setting of an occupant that has no setter for it
+				if(!child.set_var_by_name(key, setting))
+					declare_report("lifecycle.dm: [child.type].[key] refused the engine's value: it does not fit the var's declared type")
 			else
 				OWN_REPORT("[D.type].[var_name]: starts_set names '[key]', which [child.type] doesn't have")
 
@@ -192,7 +193,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 /// Adopts what a starts = PROC_REF returned: one value (a type or an instance) for a one var; for a many var a list of types and instances,
 /// or an associative list of key = instance, adopted under the keys.
 /proc/own_start_from_proc(datum/D, var_name, result)
-	D.vars[var_name] = null // ALLOW(api): starting-occupant plumbing replaces the spec with owned children
+	D.set_var_by_name(var_name, null)
 	if(isnull(result))
 		return
 	if(!islist(result))

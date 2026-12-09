@@ -8,22 +8,24 @@
 # the wall seconds to exit, the interpreter thread's CPU seconds in Atoms and to init complete (a build that prints `cpu=` on its
 # world.log lines; nan for an older one) and the tests passed; then the medians. Logs: data/runtime-pair/<tag>/.
 # PAIR_ENV_A / PAIR_ENV_B: extra `NAME=value` words for one side's boot (e.g. PAIR_ENV_A=BWORLD_REPLACE=0 with the same
-# examples dir on both sides compares one build with replacements off and on). PAIR_SERIAL=1 boots the two sides of a pair one
-# after the other (A first on odd pairs, B first on even ones) when the machine has memory for one world only. Run from the
-# worktree root.
+# examples dir on both sides compares one build with replacements off and on). PAIR_DMB_A / PAIR_DMB_B: boot that side from another
+# compiled world (a .dmb with its .rsc beside it, e.g. master's test build copied aside) instead of fluffstation.test.dmb, with one
+# examples dir on both sides: compares two game builds on one runtime. PAIR_SERIAL=1 boots the two sides of a pair one after the
+# other (A first on odd pairs, B first on even ones) when the machine has memory for one world only. Run from the worktree root.
 set -euo pipefail
 tag="$1"; A="$2"; B="$3"; pairs="${4:-3}"; list="${5:-data/runtime-boot/focus11.txt}"
 out="data/runtime-pair/$tag"; mkdir -p "$out"
-rsc="$PWD/fluffstation.test.rsc"
+dmb_of() { local name="PAIR_DMB_$1"; echo "${!name:-fluffstation.test.dmb}"; }
+rsc_of() { local dmb; dmb="$(dmb_of "$1")"; echo "$(cd "$(dirname "$dmb")" && pwd)/$(basename "${dmb%.dmb}").rsc"; }
 for side in A B; do
   ex="${!side}"
-  BWORLD_RSC="$rsc" "$ex/mkimg.exe" fluffstation.test.dmb "$out/$side.img" > /dev/null
+  BWORLD_RSC="$(rsc_of "$side")" "$ex/mkimg.exe" "$(dmb_of "$side")" "$out/$side.img" > /dev/null
 done
 one() { # side pair
   local side="$1" i="$2" ex; ex="${!side}"
   local extra_name="PAIR_ENV_$side"; local -a extra=(${!extra_name:-})
   local t0; t0=$(date +%s)
-  env ${extra[@]+"${extra[@]}"} BWORLD_RSC="$rsc" BWORLD_TIMEOUT=540 BWORLD_MAX_TICK=60000 \
+  env ${extra[@]+"${extra[@]}"} BWORLD_RSC="$(rsc_of "$side")" BWORLD_TIMEOUT=540 BWORLD_MAX_TICK=60000 \
     BWORLD_PARAMS="test-focus=$list&unit-tests-file=$out/$side$i.json&staleness=bounded" \
     bash tools/machine_slots.sh run test_world --label "pair $tag $side$i" -- \
     timeout 580 "$ex/explore.exe" "$out/$side.img" > "$out/$side$i.out" 2> "$out/$side$i.log" || true

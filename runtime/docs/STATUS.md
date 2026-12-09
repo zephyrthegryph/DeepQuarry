@@ -1663,3 +1663,97 @@ none of them visible in the profile. Cross-build digest equal except clock readi
 `docs/inert_init.md`, "The four builders: no clean port". `table_build`, `build_own_table` and `static_entries_build` spend
 their time in DM trees that create datums per type. `stat_type_build`'s no-stats fast path was written and counted at boot:
 0 of 3,809 calls qualify, because stats are declared on `/datum` and `/atom`. Not landed; the code was dropped.
+
+## 2026-12-08 DreamDaemon against RustyDream as a server, production world (bench/dd-vs-rustydream)
+
+`runtime/tools/server_pair.py` (`pair`, `one`, `table`; marks and counters in its header). Production `fluffstation.dmb` of
+3b61407a95 (native compiler; Southern Cross), DreamDaemon 516 `dd.exe <dmb> <port> -trusted -invisible -logself` against
+release `explore.exe <dmb>` (default build: `aot` feature off, so no generated bodies; replacements selected but **0 installed,
+40 stale**, because the lock holds the test build's bodies). Loopback port 47811, DD and RD in turn, 3 each, medians (range).
+Machine at 99-100 % busy throughout (other lanes compiling): read CPU, not wall.
+
+| | DreamDaemon | RustyDream | RD/DD |
+|---|---:|---:|---:|
+| boot (`World loaded at`) wall / CPU s | 53.5 (50.3-86.9) / 39.5 (39.0-40.2) | 24.2 (18.1-38.0) / 12.3 (11.4-13.0) | 0.45 / 0.31 |
+| init (`Initializations complete within`) wall / CPU s | 384.6 (324.2-421.1) / 266.7 (260.9-270.6) | 424.6 (360.5-450.9) / 279.3 (277.6-279.3) | 1.10 / 1.05 |
+| serve (first text reply to a `0x83` topic) wall / CPU s | 57.5 (54.0-92.4) / 42.8 (42.1-43.5) | 43.8 (29.7-60.2) / 21.6 (21.6-25.8) | 0.76 / 0.51 |
+| idle 120 s: process CPU % of a core | 6.4 (6.0-6.8) | 82.4 (48.1-87.0) | 12.8 |
+| idle: ticks / world time advanced s | 12 / 0.3 | 3 119 / 78.0 | |
+| idle: working set start-end MB | 1 570 - 1 618 | 3 229 - 3 469 | 2.06 - 2.14 |
+| idle: private start-end MB | 1 576 - 1 625 | 3 556 - 3 940 | 2.26 - 2.43 |
+| peak working set in boot MB | 1 587 | 3 235 | 2.04 |
+
+Per system (game-reported wall s): Atoms 257.6 / 319.3 (1.24), Atmospherics 11.4 / 11.8, Lighting 8.4 / 5.3, Early Assets
+5.8 / 0.3, HoloMiniMaps 3.6 / 2.5, Assets 3.4 / 3.1.
+
+- Idle is not like for like: DreamDaemon sleeps with no client (`sleep_offline`, set after init), 0.3 s of world time in 120 s.
+  bworld stores `world.sleep_offline` (`host.rs`) but its scheduler never acts on it, so it keeps ticking: mean tick 34.8 ms against a
+  25 ms lag, 884 of 3 119 ticks over budget, world time at 65 % of real time, private bytes +385 MB in 120 s.
+- `?ping` (world/Topic returns a number) got no reply from bworld (connection closed, the null-answer path), so the serve
+  probe asks `kmticks`, which both answer with text.
+- bworld logs 16 `multiz/turf.dm:66: Assertion failed: HasBelow(z)` runtimes and two shuttle errors during the production
+  boot; DreamDaemon's runtime.log has none.
+- The port: DreamDaemon accepts TCP at 0.65 s, bworld at 11.0 s (opened after the .dmb load and type tables).
+
+## 2026-12-08 Production server investigation (perf/rd-prod-investigation)
+
+[`prod_server_investigation.md`](prod_server_investigation.md):
+
+- **Idle.** Awake, DreamDaemon does the same post-init work: the closet fill and the draw/hook drains, at about 100 % of a core
+  on both servers. Its 6 % was `sleep_offline` with no client. RustyDream ignores `sleep_offline`, and it sets world time from
+  the wall clock, so it runs 58 % more ticks.
+- **Init.** Init CPU is 0.9-1.2x DreamDaemon's. RustyDream-only costs: `alist` key lookups after an insert are O(n)
+  (`draw_file`), `json_encode` is about 10x DreamDaemon's, and after-init arming takes 2.8x. The stale replacements cover at
+  most 11 % of Atoms.
+- **Memory.** About 2x DreamDaemon. The objects are 648 MB measured, and a value is 24 B against 8 B. About 2 GB is not
+  attributed.
+- **The 18 production runtimes are fixed.** World iteration now follows DreamDaemon's kind order, and `locate(/area/x)` makes
+  the area. Host corpus `world_iter_kind_order` and `locate_area_type_makes_one` cover both. The production boot now logs 0
+  runtimes on both servers. `world.Profile()` drives the stack profiler. `server_pair.py profile` gives side-by-side tables.
+
+## 2026-12-08 Replacements on the production build (feat/runtime-replacements-prod)
+
+One lock for both builds (`runtime/docs/replacements.md`, "One lock for every build"). Body hashes renumber pcs and branch targets
+as if the line markers were absent, so a body without `#ifdef UNIT_TESTS` code hashes the same in both builds. A body that differs
+has one line per build (`body@test` / `body@production`), and a covered proc that only one build compiles is `-` for the other.
+`replacements <test .dmb> <production .dmb> --check` checks both. `--update` needs one image of each. bworld refuses to boot a
+production image with a stale or refused replacement (`boot.rs`); a unit-test image only reports it.
+
+- Installed: test 23 installed, 0 stale, 0 refused; production 23 installed, 0 stale, 0 refused (was 0 installed, 40 stale).
+- Bodies that differ between the builds:
+  - `/datum/system/atoms/proc/InitAtomInert`: the test build's `BAD_INIT_SLEPT` check.
+  - `/proc/look_cache_key`: `CACHED_KEY` is `guarded()` in the test build.
+  - Its covers `/datum/shared_cache/proc/guarded`, `/datum/shared_cache/proc/verify` and `/proc/shared_cache_snapshot_matches` are
+    test-only.
+  - The test-only field `/datum/shared_cache.snapshots` is read by name in the test build.
+- Pure verify (`BWORLD_REPLACE_VERIFY=1`, production, lane build, 560 s): every call of the Pure entries was compared and none
+  failed.
+  - The getters: `lighting_is_initialized` 395 308, `system_ready` 358 711, `skybox_ready` 326 853, `starlight_value`
+    315 034, `dust_appearance_index` 308 970, `atoms_booting` 393 468, `materialization_host` 1 297 807, `frame_running`
+    710 011.
+  - The rest: `entry_signature` 131 418, `entry_value_signature` 155 077, `mapedge_appearance` 6 064.
+  - Inert init and `sortTim` are not Pure, so the verify does not cover them. On production: 324 413 inert atoms initialized in
+    Rust (85 types); `sort_tim` 69 734 calls, 2 137 fell through to the DM.
+- `digest_pair.sh`, production, off against on: point 001 (every system before Atoms, 3 075 411 lines) is equal. The only
+  differences are clock readings, ref numbering of the same objects and timing tables (`DUMP=1`).
+  - Atoms does not end within the tool's 580 s cap on Southern Cross. In digest mode the clock is deterministic and there are no
+    budget yields; release and lane builds both stopped inside Atoms at 565 s.
+  - So no digest after Atoms on production. The Atoms-path Rust is the same on both builds, and its off/on digests are equal on
+    the test world (above).
+
+`server_pair.py`, production `fluffstation.dmb` (Southern Cross), release `explore.exe`, DD, RD and RD0 (`BWORLD_REPLACE=0`) in
+turn, 3 each, `--idle 30`. Medians (range). Machine load varied from 33 to 100 %, so read CPU, not wall.
+
+| | DreamDaemon | RD (replacements on) | RD0 (off) | RD/RD0 | RD/DD |
+|---|---:|---:|---:|---:|---:|
+| boot CPU s | 34.1 (28.6-39.7) | 6.2 (5.2-6.9) | 8.0 (7.4-8.3) | 0.77 | 0.18 |
+| init CPU s | 230.6 (217.5-267.6) | 229.8 (200.7-234.3) | 251.3 (220.1-268.0) | 0.91 | 1.00 |
+| init wall s | 251.5 (244.5-372.5) | 251.0 (218.0-260.5) | 325.8 (229.9-342.6) | 0.77 | 1.00 |
+| Atoms wall s (game-reported) | 179.3 (176.8-266.4) | 192.4 (168.5-200.1) | 247.3 (182.9-263.0) | 0.78 | 1.07 |
+| serve CPU s | 36.9 (31.4-42.6) | 14.6 (11.6-15.6) | 16.5 (14.7-17.9) | 0.88 | 0.39 |
+| private bytes start of idle MB | 1 567 | 3 465 | 3 097 | 1.12 | 2.21 |
+
+- HoloMiniMaps took 0.01 s on RD0 against 2.3 s on RD and 2.7 s on DD. It is the holomap disk cache
+  (`holomap_cache_key()`), not the replacements: RD0 always booted right after RD and loaded RD's cache, while RD booted after DD
+  and missed it. So the key DD writes differs from the one RD computes.
+- The RD0 memory is probably lower for the same reason (no minimaps built), but that is not measured.

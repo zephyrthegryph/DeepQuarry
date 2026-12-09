@@ -271,6 +271,18 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
         eprintln!("[boot-image] {line}");
     }
     stage("replacements", t, &replaced.summary());
+    // The gate (runtime/docs/replacements.md, "The lock"): a production image with a stale or refused replacement does not boot.
+    // The lock holds each build's bodies, so a production stale entry means a DM edit reached a replaced body and nobody brought
+    // the Rust and the lock in line (`replacements <test .dmb> <production .dmb> --update`); booting on would silently run the DM
+    // where the server is meant to run the Rust. A unit-test image only reports it (a lane mid-edit still runs its tests).
+    // `BWORLD_REPLACE=0` (or a selection without the stale entry) boots anyway.
+    if rustydream_bvm::replace::build_variant(&image) == "production" && !(replaced.stale.is_empty() && replaced.refused.is_empty()) {
+        return Err(format!(
+            "replacements: a production image with {} stale and {} refused replacement(s) (lines above); run `replacements <test .dmb> <production .dmb> --check`, bring the Rust in line and `--update` the lock, or boot with BWORLD_REPLACE=0",
+            replaced.stale.len(),
+            replaced.refused.len()
+        ));
+    }
     let mut runner = Runner::new(vm, world);
     // `BWORLD_PORT=<port>`: DreamDaemon's port argument, opened before world/New (`net.rs`; 0 is any free port, 1337 is refused).
     if let Ok(port) = std::env::var("BWORLD_PORT") {

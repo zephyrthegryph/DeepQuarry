@@ -47,7 +47,8 @@ CAPABILITY_TYPE(sensed, CAP_SENSED, /datum/capability/lib/sensed, key = id, id =
 	var/hysteresis = -1
 	/// A declared sensing: its id on the owner. A made one (sense_gas()): the mixture and the channel read.
 	var/id
-	var/datum/gas_mixture/gas
+	/// A weak handle of the mixture (a weak var holds a handle, not the datum): read with gas().
+	var/gas
 	var/reading
 
 CAPABILITIES(/datum/sense_sub)

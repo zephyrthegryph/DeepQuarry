@@ -58,8 +58,8 @@ o8o        `8    "888"  `Y8bood8P'  8""88888P'
     </noscript>
 
     <script>
-      // The whole body is parsed here: let held bundles in before anything leaves the page.
-      if (Byond.releaseHeldAssets) Byond.releaseHeldAssets('body-end');
+      // The whole body is parsed here: the held bundles and calls to BYOND go now, in order.
+      Byond.documentParsed('body-end');
       // Signal tgui that we're ready to receive updates
       if (Byond.crumb) Byond.crumb('ready-sent');
       Byond.sendMessage('ready');

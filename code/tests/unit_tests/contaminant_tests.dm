@@ -318,7 +318,7 @@ CAPABILITIES(/transformation/contam/plain)
 
 /datum/unit_test/contaminant_never_reacts/Run()
 	var/list/ids = contaminant_ids()
-	for(var/datum/xform/X as anything in GLOB.xform_rules)
+	for(var/datum/xform/X as anything in xform_all_rules())
 		if(X.medium != MEDIUM_REAGENTS)
 			continue
 		if(X.route_id)

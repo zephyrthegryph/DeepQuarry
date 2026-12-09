@@ -411,11 +411,7 @@ pub fn run_stats(label: &str, m: &Model, events: &[(u32, u32, Event)], prof: Opt
             continue;
         }
         let hit: std::rc::Rc<[u32]> = match e.kind {
-            EscKind::UntrackedListByName if m.mode == crate::model::Mode::Removed => continue,
-            EscKind::VarsByName | EscKind::VarsByLiteralName | EscKind::UntrackedListByName => match m.by_name_locs(e.proc, e.class, e.kind == EscKind::VarsByLiteralName) {
-                Some(h) => h,
-                None => continue,
-            },
+            EscKind::VarsByName | EscKind::VarsByLiteralName | EscKind::UntrackedListByName => m.by_name_locs(e.class, e.kind == EscKind::VarsByLiteralName),
             EscKind::GlobalVarsByName => m.global_loc.clone().into(),
             EscKind::UnknownReceiverWrite => match escape_name(m, e) {
                 Some(n) => m.field_locs(ANY, n),
@@ -643,7 +639,7 @@ fn site_text(image: &ProgramImage, c: Cat, p: u32, pc: u32) -> String {
 }
 
 /// The report over every run.
-pub fn build_runs(runs: &[RunStats], removed: Option<&str>) -> Report {
+pub fn build_runs(runs: &[RunStats]) -> Report {
     let mut md = String::new();
     let mut sum = String::new();
     let pct = |a: f64, b: f64| 100.0 * a / b.max(1e-9);
@@ -807,43 +803,7 @@ pub fn build_runs(runs: &[RunStats], removed: Option<&str>) -> Report {
         let _ = writeln!(md);
     }
 
-    if let Some(t) = removed {
-        md.push_str(t);
-    }
     Report { markdown: md, summary: sum }
-}
-
-/// The Removed mode's entries and how its by-name sites were classed (written by the Removed run's process).
-pub fn removed_section(m: &Model) -> String {
-    let mut md = String::new();
-    {
-        let r = m.removed.as_ref().unwrap();
-        let mut by_kind: Vec<(&String, usize)> = r.by_kind.iter().map(|(k, v)| (k, v.len())).collect();
-        by_kind.sort_by(|a, b| b.1.cmp(&a.1));
-        let _ = writeln!(md, "### Removed mode: entries and site classes\n");
-        let _ = writeln!(md, "{} entries read from the image name {} field families ({} with a literal type). By kind: {}\n", r.entries.len(), r.all_entry_locs.len(), r.entry_type.len(), by_kind.iter().take(20).map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", "));
-        let mut seen: Vec<(String, String)> = Vec::new();
-        for e in &m.escapes {
-            if matches!(e.kind, EscKind::VarsByName | EscKind::VarsByLiteralName) {
-                let c = r.class_of(m, e.proc);
-                seen.push((format!("{c:?}"), format!("`{}` {}", crate::hier::proc_label(m.image, ProcId(e.proc)), line_of(m.image, e.proc, e.pc))));
-            } else if e.kind == EscKind::UntrackedListByName {
-                seen.push(("a store into a list that may be a `vars` list: no field (vars is read-only)".into(), String::new()));
-            }
-        }
-        let mut cls: HashMap<String, usize> = HashMap::new();
-        for (c, _) in &seen {
-            *cls.entry(c.clone()).or_default() += 1;
-        }
-        let mut cv: Vec<_> = cls.into_iter().collect();
-        cv.sort_by(|a, b| b.1.cmp(&a.1));
-        let _ = writeln!(md, "| class | by-name sites |\n|---|---:|");
-        for (c, n) in &cv {
-            let _ = writeln!(md, "| {c} | {n} |");
-        }
-        let _ = writeln!(md);
-    }
-    md
 }
 
 fn escape_name(m: &Model, e: &crate::model::Escape) -> Option<u32> {
@@ -1036,4 +996,41 @@ impl RunStats {
         r.list_esc.sort_by(|a, b| b.1.cmp(&a.1));
         Some(r)
     }
+}
+
+/// Every by-name write site (`D.vars[k] = v` with a name the analysis cannot prove a literal, a store into a list that may be
+/// a `vars` list, a computed `global.vars` name), with its receiver, the value it writes and where its name came from: the
+/// sites a game change has to bound (`TYPE_INFER_BYNAME=<file>`).
+pub fn byname_sites(m: &Model) -> String {
+    use std::fmt::Write as _;
+    let mut rows: Vec<(String, String)> = Vec::new();
+    for (i, e) in m.escapes.iter().enumerate() {
+        if !matches!(e.kind, EscKind::VarsByName | EscKind::UntrackedListByName | EscKind::GlobalVarsByName | EscKind::VarsByLiteralName) {
+            continue;
+        }
+        let site = format!("`{}` {}", crate::hier::proc_label(m.image, ProcId(e.proc)), line_of(m.image, e.proc, e.pc));
+        let key = match m.esc_key.get(&i).and_then(|&k| m.prov_root(k)) {
+            Some((c, p, pc)) => format!("{c:?} at {}", site_text(m.image, c, p, pc)),
+            None => "no recorded source".into(),
+        };
+        let class = if e.class == crate::lattice::ANY { "any".to_string() } else { crate::hier::type_label(m.image, e.class) };
+        rows.push((site.clone(), format!("{:?}\t{site}\trecv {class}\tvalue {}\tname from {key}", e.kind, m.hier.show(e.value, m.image))));
+    }
+    rows.sort();
+    let mut out = String::new();
+    for &(p, pc, v) in m.vars_escapes.iter() {
+        if p == u32::MAX {
+            let _ = writeln!(out, "VarsListEscape\tinto {}\t{}", m.loc_label(pc), m.hier.show(v, m.image));
+        } else {
+            let _ = writeln!(out, "VarsListEscape\t`{}` {}\t{}", crate::hier::proc_label(m.image, ProcId(p)), line_of(m.image, p, pc), m.hier.show(v, m.image));
+        }
+    }
+    for &(l, p, pc) in m.vars_first.iter() {
+        let at = if p == u32::MAX { String::from("(seed)") } else { format!("`{}` {}", crate::hier::proc_label(m.image, ProcId(p)), line_of(m.image, p, pc)) };
+        let _ = writeln!(out, "VarsFirst\t{}\t{}", m.loc_label(l), at);
+    }
+    for (_, r) in rows {
+        let _ = writeln!(out, "{r}");
+    }
+    out
 }

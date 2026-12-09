@@ -76,6 +76,15 @@ impl StackProf {
         }))
     }
 
+    /// Drop what was sampled since the last window (`PROFILE_CLEAR`): the next window starts here. `calls` is the cumulative
+    /// call count by proc, so the next window's calls are counted from now.
+    pub fn clear_window(&mut self, calls: &HashMap<u32, u64>) {
+        self.stacks.clear();
+        self.host_exact.clear();
+        self.generic_runs.clear();
+        self.last_calls = calls.clone();
+    }
+
     /// Note a host-class opcode's run.
     #[inline]
     pub fn note_host(&mut self, op: usize, own: u64, all: u64) {

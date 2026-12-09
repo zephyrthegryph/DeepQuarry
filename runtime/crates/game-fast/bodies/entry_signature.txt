@@ -7,82 +7,82 @@ proc /proc/entry_signature
   local "name" = null
   local "v" = null
   local "child" = null
-  2 GetVar {arg0}
-  3 GetVar {arg1}
-  4 IsNull
-  5 Test
-  6 Jz @9
-  7 PushVal v["~"]
-  8 Jmp @13
-  11 GetVar {arg1}
-  12 Format s"k\xff\x01" w1
-  15 Format s"\xff\x02|\xff\x01" w2
-  16 NewList w1
-  17 SetVar {local0}
-  20 PushVal v[null]
-  21 SetVar {local1}
-  22 GetVar {arg2}
-  23 IterLoad w5 w0
-  26 IterNext
-  27 SetVar {local1}
-  28 Jz @91
-  31 GetVar {arg2}
-  32 GetVar {local1}
-  33 ListGet
-  34 SetVar {local2}
-  37 GetVar {local2}
-  38 IsNum
-  39 Test
-  40 Jz @50
-  43 GetVar {local1}
-  44 GetVar {local2}
-  45 Format s"|\xff\x01=n\xff\x01" w2
-  46 AugAdd {local0}
-  49 Jmp @88
+  0 GetVar {arg0}
+  1 GetVar {arg1}
+  2 IsNull
+  3 Test
+  4 Jz @7
+  5 PushVal v["~"]
+  6 Jmp @9
+  7 GetVar {arg1}
+  8 Format s"k\xff\x01" w1
+  9 Format s"\xff\x02|\xff\x01" w2
+  10 NewList w1
+  11 SetVar {local0}
+  12 PushVal v[null]
+  13 SetVar {local1}
+  14 GetVar {arg2}
+  15 IterLoad w5 w0
+  16 IterNext
+  17 SetVar {local1}
+  18 Jz @57
+  19 GetVar {arg2}
+  20 GetVar {local1}
+  21 ListGet
+  22 SetVar {local2}
+  23 GetVar {local2}
+  24 IsNum
+  25 Test
+  26 Jz @32
+  27 GetVar {local1}
+  28 GetVar {local2}
+  29 Format s"|\xff\x01=n\xff\x01" w2
+  30 AugAdd {local0}
+  31 Jmp @56
+  32 GetVar {local2}
+  33 IsNull
+  34 Test
+  35 Jz @40
+  36 GetVar {local1}
+  37 Format s"|\xff\x01=~" w1
+  38 AugAdd {local0}
+  39 Jmp @56
+  40 GetVar {local2}
+  41 IsText
+  42 Test
+  43 Jz @51
+  44 GetVar {local1}
+  45 GetVar {local2}
+  46 Length
+  47 GetVar {local2}
+  48 Format s"|\xff\x01=t\xff\x01:\xff\x01" w3
+  49 AugAdd {local0}
+  50 Jmp @56
+  51 GetVar {local1}
   52 GetVar {local2}
-  53 IsNull
-  54 Test
-  55 Jz @64
-  58 GetVar {local1}
-  59 Format s"|\xff\x01=~" w1
-  60 AugAdd {local0}
-  63 Jmp @88
-  66 GetVar {local2}
-  67 IsText
-  68 Test
-  69 Jz @81
-  72 GetVar {local1}
-  73 GetVar {local2}
-  74 Length
-  75 GetVar {local2}
-  76 Format s"|\xff\x01=t\xff\x01:\xff\x01" w3
-  77 AugAdd {local0}
-  80 Jmp @88
-  83 GetVar {local1}
-  84 GetVar {local2}
-  85 CallGlob w1 p[/proc/entry_value_signature]
-  86 Format s"|\xff\x01=\xff\x01" w2
-  87 AugAdd {local0}
-  90 JmpLoop @24
-  93 PushVal v[null]
-  94 SetVar {local3}
-  95 GetVar {arg3}
-  96 IterLoad w5 w0
-  99 IterNext
-  100 SetVar {local3}
-  101 Jz @111
-  104 GetVar {local3}
-  105 CallGlob w1 p[/proc/entry_value_signature]
-  106 Format s"|(\xff\x01)" w1
-  107 AugAdd {local0}
-  110 JmpLoop @97
-  113 GetVar {local0}
-  114 PushVal v[""]
-  115 PushInt w1
-  116 PushVal v[null]
-  117 JoinText
-  118 Ret
-  121 End
+  53 CallGlob w1 p[/proc/entry_value_signature]
+  54 Format s"|\xff\x01=\xff\x01" w2
+  55 AugAdd {local0}
+  56 JmpLoop @16
+  57 PushVal v[null]
+  58 SetVar {local3}
+  59 GetVar {arg3}
+  60 IterLoad w5 w0
+  61 IterNext
+  62 SetVar {local3}
+  63 Jz @69
+  64 GetVar {local3}
+  65 CallGlob w1 p[/proc/entry_value_signature]
+  66 Format s"|(\xff\x01)" w1
+  67 AugAdd {local0}
+  68 JmpLoop @61
+  69 GetVar {local0}
+  70 PushVal v[""]
+  71 PushInt w1
+  72 PushVal v[null]
+  73 JoinText
+  74 Ret
+  75 End
   sealed = 
 proc /proc/entry_value_signature
   param "value" = null
@@ -96,158 +96,158 @@ proc /proc/entry_value_signature
   local "k" = null
   local "part" = null
   local "def" = null
-  2 GetVar {arg0}
-  3 IsNull
-  4 Test
-  5 Jz @10
-  8 PushVal v["~"]
-  9 Ret
-  12 GetVar {arg0}
-  13 IsNum
-  14 Test
-  15 Jz @21
-  18 GetVar {arg0}
-  19 Format s"n\xff\x01" w1
-  20 Ret
-  23 GetVar {arg0}
-  24 IsText
+  0 GetVar {arg0}
+  1 IsNull
+  2 Test
+  3 Jz @6
+  4 PushVal v["~"]
+  5 Ret
+  6 GetVar {arg0}
+  7 IsNum
+  8 Test
+  9 Jz @13
+  10 GetVar {arg0}
+  11 Format s"n\xff\x01" w1
+  12 Ret
+  13 GetVar {arg0}
+  14 IsText
+  15 Test
+  16 Jz @22
+  17 GetVar {arg0}
+  18 Length
+  19 GetVar {arg0}
+  20 Format s"t\xff\x01:\xff\x01" w2
+  21 Ret
+  22 GetVar {arg0}
+  23 PushVal v[type 32 /datum/entry]
+  24 IsType
   25 Test
-  26 Jz @34
-  29 GetVar {arg0}
-  30 Length
-  31 GetVar {arg0}
-  32 Format s"t\xff\x01:\xff\x01" w2
-  33 Ret
-  36 GetVar {arg0}
-  37 PushVal v[type 32 /datum/entry]
-  38 IsType
-  39 Test
-  40 Jz @50
-  43 GetVar {arg0}
-  44 SetVar {local0}
-  47 GetVar {(local0 -> ."sig")}
-  48 Format s"e:\xff\x01" w1
-  49 Ret
-  52 GetVar {arg0}
-  53 PushVal v[type 89 /alist]
-  54 IsType
-  55 Test
-  56 Jz @100
-  59 GetVar {arg0}
-  60 SetVar {local1}
-  63 NewList w0
-  64 SetVar {local2}
-  67 PushVal v[null]
-  68 SetVar {local3}
-  69 GetVar {local1}
-  70 IterLoad w5 w0
-  73 IterNext
-  74 SetVar {local3}
-  75 Jz @91
-  78 GetVar {local3}
-  79 CallGlob w1 p[/proc/entry_value_signature]
-  80 PushVal v["="]
-  81 Add
-  82 GetVar {local1}
-  83 GetVar {local3}
+  26 Jz @32
+  27 GetVar {arg0}
+  28 SetVar {local0}
+  29 GetVar {(local0 -> ."sig")}
+  30 Format s"e:\xff\x01" w1
+  31 Ret
+  32 GetVar {arg0}
+  33 PushVal v[type 89 /alist]
+  34 IsType
+  35 Test
+  36 Jz @66
+  37 GetVar {arg0}
+  38 SetVar {local1}
+  39 NewList w0
+  40 SetVar {local2}
+  41 PushVal v[null]
+  42 SetVar {local3}
+  43 GetVar {local1}
+  44 IterLoad w5 w0
+  45 IterNext
+  46 SetVar {local3}
+  47 Jz @59
+  48 GetVar {local3}
+  49 CallGlob w1 p[/proc/entry_value_signature]
+  50 PushVal v["="]
+  51 Add
+  52 GetVar {local1}
+  53 GetVar {local3}
+  54 ListGet
+  55 CallGlob w1 p[/proc/entry_value_signature]
+  56 Add
+  57 AugAdd {local2}
+  58 JmpLoop @45
+  59 GetVar {local2}
+  60 PushVal v[","]
+  61 PushInt w1
+  62 PushVal v[null]
+  63 JoinText
+  64 Format s"a[\xff\x01]" w1
+  65 Ret
+  66 GetVar {arg0}
+  67 PushVal v[prim 40]
+  68 IsType
+  69 Test
+  70 Jz @132
+  71 GetVar {arg0}
+  72 SetVar {local4}
+  73 NewList w0
+  74 SetVar {local5}
+  75 PushVal v[null]
+  76 SetVar {local6}
+  77 PushInt w1
+  78 GetVar {local4}
+  79 Length
+  80 Check2Numbers
+  81 ForRange @124 {local6}
+  82 GetVar {local4}
+  83 GetVar {local6}
   84 ListGet
-  85 CallGlob w1 p[/proc/entry_value_signature]
-  86 Add
-  87 AugAdd {local2}
-  90 JmpLoop @71
-  93 GetVar {local2}
-  94 PushVal v[","]
-  95 PushInt w1
-  96 PushVal v[null]
-  97 JoinText
-  98 Format s"a[\xff\x01]" w1
-  99 Ret
-  102 GetVar {arg0}
+  85 SetVar {local7}
+  86 GetVar {local7}
+  87 CallGlob w1 p[/proc/entry_value_signature]
+  88 SetVar {local8}
+  89 GetVar {local7}
+  90 IsNum
+  91 Not
+  92 JmpAnd @112
+  93 GetVar {local7}
+  94 IsNull
+  95 Not
+  96 JmpAnd @112
+  97 GetVar {local7}
+  98 PushVal v[type 32 /datum]
+  99 IsType
+  100 Not
+  101 JmpAnd @112
+  102 GetVar {local7}
   103 PushVal v[prim 40]
   104 IsType
-  105 Test
-  106 Jz @194
-  109 GetVar {arg0}
-  110 SetVar {local4}
-  113 NewList w0
-  114 SetVar {local5}
-  117 PushVal v[null]
-  118 SetVar {local6}
-  119 PushInt w1
-  120 GetVar {local4}
-  121 Length
-  122 Check2Numbers
-  125 ForRange @182 {local6}
-  128 GetVar {local4}
-  129 GetVar {local6}
-  130 ListGet
-  131 SetVar {local7}
-  134 GetVar {local7}
-  135 CallGlob w1 p[/proc/entry_value_signature]
-  136 SetVar {local8}
-  139 GetVar {local7}
-  140 IsNum
-  141 Not
-  142 JmpAnd @162
-  143 GetVar {local7}
-  144 IsNull
-  145 Not
-  146 JmpAnd @162
-  147 GetVar {local7}
-  148 PushVal v[type 32 /datum]
-  149 IsType
-  150 Not
-  151 JmpAnd @162
-  152 GetVar {local7}
-  153 PushVal v[prim 40]
-  154 IsType
-  155 Not
-  156 JmpAnd @162
-  157 GetVar {local4}
-  158 GetVar {local7}
-  159 ListGet
-  160 IsNull
-  161 Not
-  164 Test
-  165 Jz @175
-  168 PushVal v["="]
-  169 GetVar {local4}
-  170 GetVar {local7}
-  171 ListGet
-  172 CallGlob w1 p[/proc/entry_value_signature]
-  173 Add
-  174 AugAdd {local8}
-  177 GetVar {local8}
-  178 AugAdd {local5}
-  181 JmpLoop @123
-  184 PopN w2
-  187 GetVar {local5}
-  188 PushVal v[","]
-  189 PushInt w1
-  190 PushVal v[null]
-  191 JoinText
-  192 Format s"[\xff\x01]" w1
-  193 Ret
-  196 GetVar {arg0}
-  197 PushVal v[type 32 /datum/capability]
-  198 IsType
-  199 Test
-  200 Jz @222
-  203 GetVar {arg0}
-  204 SetVar {local9}
-  207 GetVar {(local9 -> ."type")}
-  208 GetVar {(local9 -> ."key")}
-  209 GetVar {(local9 -> ."ctor")}
-  210 Test
-  211 Jz @215
-  212 GetVar {(local9 -> ."ctor")}
-  213 CallGlob w1 p[/proc/entry_value_signature]
-  214 Jmp @218
-  217 PushVal v[""]
-  220 Format s"c:\xff\x01:\xff\x01:\xff\x01" w3
-  221 Ret
-  224 GetVar {arg0}
-  225 CallGlob w1 p[/proc/datum_signature]
-  226 Ret
-  229 End
+  105 Not
+  106 JmpAnd @112
+  107 GetVar {local4}
+  108 GetVar {local7}
+  109 ListGet
+  110 IsNull
+  111 Not
+  112 Test
+  113 Jz @121
+  114 PushVal v["="]
+  115 GetVar {local4}
+  116 GetVar {local7}
+  117 ListGet
+  118 CallGlob w1 p[/proc/entry_value_signature]
+  119 Add
+  120 AugAdd {local8}
+  121 GetVar {local8}
+  122 AugAdd {local5}
+  123 JmpLoop @81
+  124 PopN w2
+  125 GetVar {local5}
+  126 PushVal v[","]
+  127 PushInt w1
+  128 PushVal v[null]
+  129 JoinText
+  130 Format s"[\xff\x01]" w1
+  131 Ret
+  132 GetVar {arg0}
+  133 PushVal v[type 32 /datum/capability]
+  134 IsType
+  135 Test
+  136 Jz @150
+  137 GetVar {arg0}
+  138 SetVar {local9}
+  139 GetVar {(local9 -> ."type")}
+  140 GetVar {(local9 -> ."key")}
+  141 GetVar {(local9 -> ."ctor")}
+  142 Test
+  143 Jz @147
+  144 GetVar {(local9 -> ."ctor")}
+  145 CallGlob w1 p[/proc/entry_value_signature]
+  146 Jmp @148
+  147 PushVal v[""]
+  148 Format s"c:\xff\x01:\xff\x01:\xff\x01" w3
+  149 Ret
+  150 GetVar {arg0}
+  151 CallGlob w1 p[/proc/datum_signature]
+  152 Ret
+  153 End
   sealed = 

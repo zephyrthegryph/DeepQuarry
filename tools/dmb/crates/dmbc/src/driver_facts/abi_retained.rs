@@ -4,8 +4,8 @@
 //! metadata, settings included, and the graph), the semantic tree's structural facts (definition, ancestry), the issued unit
 //! index, the engine, the boundaries, the two resource contexts, the lexical flag, the pure-call policy, and the session's
 //! answers. The roster is retained by pointer only while the semantic tree is the same `Arc`
-//! (`CallableRoster::authenticates_tree`), so an equal roster pointer covers the first two; the answers are covered by their
-//! generation (no answer moved since every row was proven). When all of them are the ones the last successful preparation
+//! (`CallableRoster::authenticates_tree`), so an equal roster pointer covers the first two; the answers are covered by the
+//! answer reader index's mark (`QueryDb::reader_mark`: no answer the table held changed since every row was proven). When all of them are the ones the last successful preparation
 //! ran on, the admission accepts every row as proven and the result is that preparation's units: a body edit that moves no
 //! declaration and no answer (lane 15, `doc/incremental_core.md` section 17) reuses them without the 0.6-1.3 s walk over
 //! every unit. `DMB_ABI_RETAIN_VERIFY=1` prepares in full anyway and names the first unit that differs.
@@ -16,7 +16,7 @@ use observations::Boundary;
 pub(in crate::driver_facts) struct Key {
     roster: Arc<dm_tree::frontend::CallableAbiRoster>,
     members: Arc<BTreeMap<UnitIdentity, MemberId>>,
-    generation: (u64, u64),
+    mark: crate::query_db::ReaderMark,
     engine: std::sync::Weak<crate::runner_host::EnginePayload>,
     resource: Option<u128>,
     evaluation_resource: Option<u128>,
@@ -70,7 +70,7 @@ pub(in crate::driver_facts) fn key(
     Some(Key {
         roster: Arc::clone(roster),
         members: Arc::clone(members?),
-        generation: store.query_db.as_ref()?.answers_generation()?,
+        mark: store.query_db.as_ref()?.versioned_mark()?,
         engine: Arc::downgrade(engine),
         resource,
         evaluation_resource: evaluator.resource_search_context,
@@ -88,8 +88,8 @@ impl Key {
         if !(Arc::ptr_eq(&self.members, &retained.members) || self.members == retained.members) {
             return Some("unit index");
         }
-        if self.generation != retained.generation {
-            return Some("answer generation");
+        if self.mark != retained.mark {
+            return Some("an answer changed");
         }
         if !observations::same_engine(&self.engine, &retained.engine) {
             return Some("engine");
@@ -136,16 +136,16 @@ pub(in crate::driver_facts) fn lookup(
     Ok(Arc::clone(&retained.units))
 }
 
-/// Keep a successful preparation's units for the next request, when no answer moved while it ran.
+/// Keep a successful preparation's units for the next request, when no answer changed while it ran.
 pub(in crate::driver_facts) fn remember(
     store: &AbiArtifacts,
     key: Key,
     boundaries: &BTreeMap<UnitIdentity, BoundaryAbi>,
     units: &Arc<crate::driver_facts::PreparedAbiUnits>,
 ) {
-    let now = store.query_db.as_ref().and_then(|db| db.answers_generation());
+    let now = store.query_db.as_ref().and_then(|db| db.versioned_mark());
     let mut held = store.retained.lock().unwrap_or_else(|error| error.into_inner());
-    if now != Some(key.generation) {
+    if now != Some(key.mark) {
         *held = None;
         return;
     }

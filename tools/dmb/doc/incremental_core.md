@@ -3645,3 +3645,318 @@ output and the type answers differ (`projection.difference`, `values.output_iden
 1. Compose by delta for addvar/rmvar: the class side above (section 15 item 2).
 2. The architectural path's remaining CPU over the patch path: abi 0.2, init 0.5 (class projection default index and
    local warnings rerun on body edits), link 0.6 (the session's rows split and class strings).
+
+## 22. Lane 21 (`tools/dmb-incremental-21`, 2026-12-08): the init stage
+
+**Launcher guard (landed first).** `dmbd` refuses when `DMB_LAUNCHER_PARENT` is set (a launcher started by
+a launcher) and when its sibling `dmbc` holds its own bytes; it sets the marker on the child. Test:
+`crates/dmbc/tests/dmbd_launcher_guard.rs` (private copies in test scratch, one process, one error).
+
+**Profile of init on newtype (e21-1).** Classify keys 0.49 s, facts 0.35, locators 0.52, values 1.49,
+finish 0.12; projection default_index 0.91, members 0.28; local warnings 2.12; startup allocation 0.32.
+The answer rebind proved every asked answer equal (176,428 equal, generation stands), yet receipt
+admission iterated 904,345 leaves for 12.8 CPU-s (accumulator `admission.iterate`). A structural edit
+invalidates almost nothing the init stage reads; it paid for proving that again.
+
+**Decision 1: local warnings depend on declarations through two reads.** A body's findings read the
+declarations only through `shared_field(owner, field)` and `known_type(path)`. Each body's capture
+records those reads; under a new declaration identity each distinct previous read is asked once
+(14,781 reads, about 0.01 s) and only bodies whose reads changed are scanned again. Proof:
+`DMB_SOURCE_CHECKS_VERIFY=1` rescans every reused body (e21-2: 120,740 bodies reused, 0 differ).
+
+**Decision 2: a leaf proven at the current answer generation holds.** Admission records a leaf that
+passed through the answer oracle under the generation it passed at (`ProvenLeaves` in `query_db.rs`,
+keyed by the leaf's address and keeping the leaf alive, cleared per shard when the generation moves).
+While the generation stands no answer it read can have changed, so the leaf is delivered without
+iterating its reads: the reasoning of the ABI `changed_after_proof`. Proof: `DMB_QUERY_VERIFY=1`
+iterates every proven leaf and reports any that would differ.
+
+**Measured** (test dme, one session each without verify modes, e21-4; the machine was shared, so single sessions):
+
+| shape | init CPU-s (e21-1 before) | init CPU-s after | admission proven / iterated leaves | iterate CPU-s | local warnings |
+|---|---|---|---|---|---|
+| newtype | 12.1 | 7.4 | 661,874 / 6 | 0.00 | 0.08 s (was 2.12) |
+| addvar | - | 4.4 | 160,608 / 743,737 | 5.70 | 0.08 s |
+| rmvar | - | 6.3 | 160,609 / 743,743 | 4.40 | 0.08 s |
+
+On addvar and rmvar the rebind finds the edited variable's answers changed (`VarStorage`, `DeclaredVarType`), so the
+generation moves and most leaves are iterated again: a per-request re-proof, which section 23 replaces with
+dependency-driven invalidation. Verified (e21-3): compose verify 0 mismatches, no proven leaf differs, local warnings
+0 differ, dmb-equiv against a cold compile only `order.var_name_strings` (decision 6).
+
+## 23. One invalidation model: dependency-driven, no per-request re-proof (design, lane 21, 2026-12-08)
+
+The user's order (via the coordinator): remove every recheck. A stage that proves, on every request, that the values it
+holds are still right (walk every leaf, re-admit every receipt, re-resolve every value answer, rebuild a table and compare)
+costs in proportion to the program, not to the edit. Target: cost proportional to what changed, in every stage, for
+every edit shape, with one mechanism.
+
+### The model
+
+- **Keys.** Everything a derived value can read has a key: a source file (path), a declaration row (the tree's stable
+  slot: a type, a member of an owner), an order (the class order; a table's numbering), and an answer (the answer table's
+  query id). Keys are the vocabulary of the reverse index; nothing reads around them.
+- **Values.** Every derived value records the keys it read when it was computed: an answer (the declaration rows its
+  resolve walked, including the value answers: constants, procedure statics, runtime types), a frontend body, an
+  initializer classification entry, a unit (lowering), a body's local-warning findings, a layout, a link contribution, a
+  class row, a source-string scan. Recording is the compute itself through an observing reader (as receipts are now),
+  never a second pass.
+- **Reverse index.** For each key, the values that read it (per stage table, updated when a value is recomputed: its old
+  reads removed, its new ones added). This replaces every forward walk: no stage iterates its table to ask "did you
+  change".
+- **A request.** Its input change set (changed files; the tree's classified declaration change, already exact) is the
+  first dirty set. Dirtiness moves forward through the reverse index: a reached value is recomputed; if its new value
+  equals the old (hash), propagation stops there (early cutoff); otherwise its key joins the dirty set and its readers
+  are reached. A value not reached is never visited.
+- **Order and numbering.** A position read is a key too (`order(class)`); a removal or an insertion that moves positions
+  dirties exactly the readers of the moved positions (the stable-slot work already makes most rows position-free).
+- **Proof is test tooling.** The verify modes recompute everything and compare (they stay as they are), and dmb-equiv
+  against a cold compile. No production path proves anything again.
+
+### What the existing mechanisms become
+
+| now | becomes |
+|---|---|
+| answer rebind (`carry_rebind`): walks all 1.5M answer slots, re-resolves 176k value answers every request | answers are values: reached through the index from changed declaration rows (owner/name/hierarchy keys, what `answer_reachable` tests per slot today); value answers record the rows they read |
+| answer generation and the `carried by answer generation` stamps (lowering, unit proofs) | deleted: a unit is dirty when an answer it read changed, found through the index |
+| `ProvenLeaves` (lane 21, landed) | deleted: classification entries are index readers of their answers |
+| receipt admission (`first_changed_receipted`, 743k leaves per request) | gone from the request path: an entry is reached or untouched; receipts stay as the recorded reads (and the verify mode's input) |
+| local warnings declaration reads (lane 21, landed) | the same reads, entered in the index (`shared_field`, `known_type` keys are declaration rows) |
+| ABI schedule (dirty roots, propagation) | already this shape; its roots come from the index instead of a scan of 120,740 entries |
+| startup layouts and spellings, class inventory, source strings, link replay and class strings | per-row values keyed by their declaration or unit, recomputed when reached |
+| the patch path (retained-output patch) | removed once the general path is not slower on body edits (about 1 CPU-s behind now) |
+| stored tree encode (110 MB every request) | written as the changed rows, not re-encoded |
+
+### Census (visited / changed per request)
+
+Test dme, one session (c21-1, the landed build, no verify modes), visited / changed per request. Body and addstr take
+the patch path, so the stages after the ABI do not run for them. Each row with visited much larger than changed is a
+recheck to remove.
+
+| stage (what is visited) | newtype | addvar | rmvar | body | addstr |
+|---|---|---|---|---|---|
+| input preparation (files validated / misses) | 8,454 / 2 | 8,454 / 2 | 8,454 / 2 | 8,454 / 2 | 8,454 / 2 |
+| source checks (file receipts / redone) | 8,452 / 1 | 8,452 / 1 | 8,452 / 1 | 8,452 / 1 | 8,452 / 1 |
+| frontend parse (chunks / parsed) | 12,148 / 1 | 12,148 / 1 | 12,148 / 1 | 12,148 / 1 | 12,148 / 1 |
+| frontend bodies (bodies / split again) | 120,740 / 120,740 | 120,740 / 120,740 | 120,740 / 120,740 | 120,740 / 751 | 120,740 / 751 |
+| body digests (held / computed) | 248,169 / 23 | 248,169 / 23 | 248,169 / 23 | 248,169 / 23 | 248,169 / 23 |
+| startup layouts (units / redone) | 120,740 / 0 | 120,740 / 0 | 120,740 / 0 | 120,740 / 0 | 120,740 / 0 |
+| startup spellings (interned afresh) | 350,491 | 350,492 | 350,492 | kept | kept |
+| answer rebind (slots walked / differ) | 1,066,793 / 0 | 1,553,318 / 0 | 1,553,323 / 2 | - | - |
+| ABI (entries scheduled / dirty) | 120,740 / 0 | 120,740 / 0 | 120,740 / 0 | 120,740 / 0 | 120,740 / 0 |
+| init classification (entries / recomputed) | 200,838 / 2 | 200,840 / 1 | 200,840 / 0 | - | - |
+| receipt admission (leaves iterated / clean) | 743,737 / 160,608 | 6 / 661,874 | 743,743 / 160,609 | - | - |
+| local warnings (reads asked / differ) | 14,781 / 0 | 14,781 / 0 | 14,781 / 0 | - | - |
+| source strings (initializer scans / scanned) | 187,057 / 0 | 187,058 / 87,170 | 187,057 / 0 | - | - |
+| lowering (units carried / dirty; rebased) | 120,740 / 0; 68,397 | 120,740 / 0; 68,397 | lowered by admission | - | - |
+| class inventory (rows computed) | 58,012 | 58,012 | 58,012 | - | - |
+| link (unit sources replayed / changed) | 120,740 / 0 | 120,740 / 0 | 120,740 / 0 | - | - |
+| link images (rows / bound or moved) | 132,419 / 999 | 132,419 / 1,000 | 132,419 / 1,005 | - | - |
+| stored tree (bytes encoded) | 161.6 MB, 3.1 s | 161.6 MB, 3.7 s | 161.6 MB, 4.4 s | - | - |
+| early admission (files) | 12,293 | 12,293 | 12,293 | 12,293 | 12,293 |
+
+Order of work (largest first, by CPU on the structural shapes): receipt admission and the classification entries
+(addvar/rmvar 4-6 CPU-s), the stored tree encode (3-4 s), rmvar's lowering by admission (6.5 s), the frontend bodies
+split again on a declaration edit, the answer rebind walk, startup spellings, class inventory and the link replay
+(each 0.3-2 s), then the per-file walks every request pays (input preparation, source checks, early admission, body
+digests: 0.5-1.3 s together).
+
+### Piece 1: the answer reader index (replaces `ProvenLeaves`)
+
+`AnswerReaders` in `query_db.rs`: a leaf an admission proves against the answer table alone is entered under each
+answer it read. Every tracked change of a held answer (`Answers::changed`: a slot answered with another value by a
+stage, a resource search, `note_reads`, a slot the rebind drops as differing) reaches the leaves that read it and makes
+them dirty; a clean leaf is delivered without its reads being asked. A change no id names (`Answers::changed_untracked`:
+the table dropped, a world with no version, a pair bound with no classified change) empties the index. `ProvenLeaves` and
+its generation test are deleted. The answer generation itself stays, for now, for the ABI and lowering carries; they move
+to the index in a later piece. Known limit: a change made while a leaf is being proven (a stage answering a slot anew in
+the same request) can be missed by that leaf, as the generation test could; `DMB_QUERY_VERIFY=1` proves every clean leaf
+again.
+
+### Piece 2: lowered units as readers (replaces the carry's answer generation)
+
+rmvar's two changed answers (`VarStorage`, `DeclaredVarType` of the removed var) moved the answer generation, so the
+lowering carry was dropped and all 120,740 units were admitted again one by one (`lowering carry: none (answer generation
+changed)`, 6.5 s on a quiet machine). Now each record the lowering publishes is entered in the reader index with its
+leaves (`QueryDb::note_unit_reads`, at the carry's install, after `note_reads`): a leaf entry names the units whose record
+holds it. A change reaches the leaves that read it and, through them, their units (`ReaderMark`, `units_dirty_since`).
+The carry keeps the index mark of the request that built it instead of a generation; the next request carries every row
+except the units reached since that mark (`RequestCarry::dirty`), and those take the ordinary path. An emptied index (an
+untracked change) carries nothing. The kept units' basis holds the index epoch for the same reason. The answer
+generation is now read only by the ABI retention and schedule.
+
+### Pieces 1 and 2, measured and verified
+
+Verified (e21-6, test dme, every verify mode of `scratchpad/verify_env.sh`, warm newtype addvar rmvar): no clean leaf
+differs (`DMB_QUERY_VERIFY`), lowering carry verify 0 contribution mismatches and claims exact, kept units verify 0
+differ, compose verify 0 mismatches, image after rmvar equivalent; dmb-equiv against a cold compile only
+`order.var_name_strings` (decision 6). Unit test `a_change_reaches_exactly_the_leaves_that_read_it`.
+
+One session each without verify modes, test dme; the machine was heavily loaded (wall far above CPU), so CPU-s are the
+comparable figure and single sessions:
+
+| shape | CPU-s before (c21-1 / e21-4) | CPU-s after (e21-7) | lowering CPU-s before / after | lowering units admitted again before / after | leaves iterated before / after |
+|---|---|---|---|---|---|
+| newtype | 31.1 / 28.4 | 37.1 | 0.2 / 0.2 | 0 / 0 | 743,737 / 743,737 (first structural request: the index starts empty) |
+| addvar | 27.2 / 21.8 | 28.5 | 0.2 / 0.2 | 0 / 0 | 6 / 6 |
+| rmvar | 42.4 / 37.7 | 27.8 | 9.2 / 0.2 | 120,740 / 0 | 743,743 / 242,475 |
+
+The 242,475 leaves rmvar still iterates are the ABI scheduler's receipts: the callable roster is rebuilt, so the ABI
+retention misses and every row is validated, and those leaves read per-unit `Inputs` the answer table does not hold
+(next piece). The index holds 1.14M leaves; peak memory rose 0.1-0.35 GB over e21-4.
+
+### Piece 3: the warm compile fills the index; the answer generation is deleted
+
+newtype went from 28.4 to 37.1 CPU-s in e21-7 because the first structural request filled the index: every leaf an
+admission proved was entered under each of its reads, one shard lock per read, from every worker (206 thread-s of
+contention on 743,737 leaves). Two changes:
+
+- Entries are queued per thread (`AnswerReaders::note` into one of 64 queues, `NotedLeaf`) and entered in batches of
+  4096, grouped by leaf shard and reader shard so each shard is locked once per batch. The queue is drained when full, at
+  `QueryDb::next_request`, and first thing in `sync()`, so a change never reaches an index that is missing a leaf.
+- The warm compile enters what it records. Every store that records a receipt (classification values, modifier facts,
+  the class projection's finish, ABI units) calls `ReceiptAdmission::note_recorded` with the receipt it stored, which
+  enters each leaf whose reads the answer table holds. No request pays the fill: g1's warm compile spends 3.4 thread-s
+  entering 453k leaves, and newtype (the first structural request) iterated 242,472 leaves instead of 743,737, all of
+  them ABI leaves, with 661,873 delivered clean.
+
+The answer generation (`Answers::generation`, `answers_generation()`) is deleted. Every place that moved it also made a
+tracked change (`Answers::changed`) or an untracked one (`changed_untracked`, which empties the index), so its readers
+move to the reader mark: `ReaderMark { db, epoch, sequence }` (`reader_mark()`), and `versioned_mark()`, which is None
+unless the binding is versioned. Its users:
+
+- The ABI. `SemanticAnswers` hands each semantic leaf to the request's answer view: a clean leaf is delivered without
+  its reads (counted as `clean_leaves`), a leaf proven by its reads is entered. `ProvenRows`, `changed_after_proof`,
+  `deliver_proven`, `has_oracle` and `forget_recomputed` are deleted; the scheduler looks every unit up in its store and
+  the leaves decide. The retained ABI key holds the reader mark: it stands exactly while no answer it read can differ.
+- The versioned gate. A leaf is clean, a unit carried and `units_dirty_since` answered only under a versioned binding
+  (`QueryDb::answers_versioned()`): without one nobody asks the answers again in `begin_answers`, so a change would not
+  be found, and an index entry cannot stand for it. (Found by the lowering test
+  `query_database_proves_stored_units_by_their_recorded_answers`.)
+
+Known limit: `units_dirty_since` prunes the entries at or below the asking mark, which is right while the lowering carry
+is its one reader. A second reader with an older mark needs the reached units kept as a log; the commit that adds one
+adds the log.
+
+Verified (e21-8, dmbc-21h, every verify mode, warm newtype addvar rmvar): no clean leaf differs, unit proof verify 0
+mismatches (120,740 units carried by the reader index), lowering carry verify 0 contribution mismatches, kept units 0
+differ, compose verify 0 mismatches, link image 0 mismatches, retained ABI units equal the full preparation, image after
+rmvar equivalent; dmb-equiv against a cold compile only `order.var_name_strings` (decision 6). Unit tests
+`a_change_reaches_exactly_the_leaves_that_read_it` (queued leaves reached; a flush before a clean test),
+`the_reader_mark_stands_exactly_while_no_answer_can_differ`, `row_leaves_no_answer_change_reached_are_not_asked_again`.
+
+### Piece 4: the answer rebind visits only what a change can reach
+
+The rebind (`carry_rebind`, after a declaration change binds a new stamp) walked all 1.55M held slots to decide which
+to keep (0.85 s per structural request). Now:
+
+- Each shard keeps a `Reach` index of its slots by what a change can reach: by owner (a member answer), by name, and
+  the value answers (`valued`), entered when a slot is created (`Answers::reach_new`) and compacted when it holds more
+  than twice the live slots.
+- `carry_rebind` asks each shard for the slots the change set can reach (`Reach::reached`: the valued slots, the slots
+  of owners whose names or members are dirty under the hierarchy change, the slots under changed names), resolves those
+  as before, and carries every other slot forward by aliasing the stamp: `AnswerRequest::carry_stamp(from, to)` makes
+  the old stamp hold under the new one, and `current()` takes a slot whose stamp `holds_under` the current stamp
+  without visiting it. Binding a stamp un-aliases it, so a slot is carried only across the rebind that proved it.
+- The rebind log says what it visited: `native answer rebind: visited V of H held, resolved N (E equal, D differ, ...)`.
+
+`DMB_QUERY_VERIFY=1` resolves a carried slot again (`carried by the rebind`). Unit test
+`rebinds_carry_unreached_slots_forward_by_stamp`.
+
+### Piece 5: source checks keep the clean bodies a declaration change does not reach
+
+`source_checks` remembered the bodies it found clean under one declaration identity, so every declaration change checked
+all 120,740 bodies again (1.9-3.0 CPU-s on each structural request). A body's checks read only its own text and a few
+facts of the tree, now recorded per body (`BodyReads`): the member names it asked through an owner's ancestry
+(`constant_member`) or by name alone (the `X:name` var-name test), the owners it asked them through, the type paths it
+looked up (local types, `typesof`), and the types whose own members it listed (`typesof(/T/verb)`). The clean memo
+(`CleanBodies`) enters each clean body under those reads. On a classified change from the memo's tree
+(`SemanticTree::change_since`) it drops the bodies under a changed name, a changed or removed type path, an owner whose
+ancestry changed (`ChangeSince::owner_dirty`) or a type whose members changed, and keeps every other body clean without
+visiting it; without a classified change from its tree it starts empty. Bodies seeded from a stored record (a one-shot
+compile) carry no reads and are dropped by any change. The var-name set is gathered only when a body is checked. Log:
+`native source checks: D of H clean bodies reached by the declaration change ...`. Unit test
+`a_declaration_change_reaches_only_the_clean_bodies_that_read_it`. The pass still walks the request's body list to find
+each body's memo key (a hash lookup per body); the list itself is rebuilt by the frontend (see "What is left").
+
+### Piece 6: the lowering carry and the kept units follow a removed body
+
+A removed or added body changes the roster's length, and the carry (positional) was dropped: rmproc, dmerm and revert
+lowered every unit again (3-4.5 CPU-s). Now `begin_carry` moves each carried row to its unit's position in the new roster
+(by `UnitIdentity`), and the rows of units no longer in the roster go to `replaced`, so their claims are released at the
+end of the stage unless the unit comes back. The kept units move the same way (`align_units`) when every position's unit
+is held (a removal); a position with no held unit (a body added) completes every unit as before, while the carry rows still
+hold. The consumer's unit order is not handed back after a move (link replays it). The moves are vector re-indexing
+(one hash map of the held rows), no unit is proved or rebound again; `DMB_LOWERING_VERIFY=1` checks the carried units and
+the kept units against the walk as before.
+
+### Pieces 3-6, measured and verified
+
+Verified with every verify mode (`scratchpad/verify_env.sh`): e21-8 (piece 3; warm newtype addvar rmvar), e21-9
+(piece 4; newtype addvar rmvar reparent midtype), e21-10 and e21-11 (pieces 3-6; newtype addvar rmvar rmproc, dmeadd
+dmerm revert): no clean leaf differs, unit proof verify 0 mismatches, lowering carry verify 0 contribution mismatches with
+claims exact (rmproc, dmerm, revert after the move included), kept units 0 differ, compose verify 0 mismatches, link image
+0 mismatches, retained ABI units equal the full preparation, the image after the last shape equivalent; dmb-equiv against
+a cold compile only `order.var_name_strings` (decision 6).
+
+CPU-s and wall s, test dme, medians of 3 sessions each, interleaved on the same (loaded) machine; before is the landed
+master of lane 21's pieces 1-2 (`f-a1..3`), after is pieces 3-6 (`l-a1..3`), one session per round in the full order:
+
+| shape | CPU-s before | CPU-s after | wall before | wall after |
+|---|---|---|---|---|
+| warm | 211.7 | 88.7 | 281.9 | 46.8 |
+| noop | 3.2 | 0.8 | 4.0 | 0.9 |
+| newtype | 45.1 | 16.2 | 55.8 | 9.9 |
+| addvar | 21.5 | 14.0 | 19.9 | 9.2 |
+| rmvar | 22.1 | 15.1 | 18.3 | 9.8 |
+| body (patch) | 4.1 | 3.7 | 3.8 | 3.5 |
+| addstr (patch) | 8.2 | 6.0 | 11.7 | 5.1 |
+| dropstr (patch) | 5.7 | 3.9 | 6.9 | 3.8 |
+| header | 23.5 | 15.8 | 22.0 | 10.4 |
+| rmproc | 34.2 | 19.5 | 31.6 | 13.6 |
+| reparent | 26.5 | 16.9 | 28.7 | 11.6 |
+| midtype | 23.2 | 15.7 | 29.5 | 10.2 |
+| dmeadd | 33.9 | 18.6 | 35.6 | 12.1 |
+| rmtype | 29.9 | 19.5 | 29.9 | 15.0 |
+| dmerm | 37.1 | 21.0 | 54.9 | 16.6 |
+| revert | 33.5 | 20.3 | 29.9 | 15.5 |
+
+The warm compile's before figure is inflated (the before sessions ran beside cargo builds); the warm fill itself costs
+3.4 thread-s (piece 3). The /obj var shapes (medians of 3, `f-b1..3` / `l-b1..3`, CPU-s before → after, wall s before → after): newtype 26.6 → 16.7
+(14.5 → 10.7), addvar 21.6 → 14.0 (19.2 → 9.8), rmvar 20.0 → 15.8 (13.0 → 10.1), objaddvar#1 35.2 → 29.3 (23.3 → 17.4),
+objrmvar#1 27.0 → 18.4 (19.2 → 13.6), objaddvar#2 (ABI retained) 10.5 → 6.5 (9.0 → 6.3), objrmvar#2 25.2 → 19.2
+(19.7 → 12.9).
+
+Visited / changed per request (load-independent; before → after, the same on every structural shape unless named):
+
+| stage | before | after |
+|---|---|---|
+| answer rebind | 1,553,318 visited / 0-10 differ | 176,454-176,482 visited / 0-10 differ (objaddvar#1: 770,630) |
+| ABI leaves asked again | 242,475 (rmvar, rmproc, reparent: callable roster rebuilt) | 0 (242,470 clean, none asked) |
+| init admission, leaves asked again | 743,737 newtype, 242,475 rmvar | 0-3 |
+| source checks, bodies checked | 120,740 | 0-71 (the bodies the change reaches) |
+| lowering units admitted again, rmproc / dmerm / revert | 120,739 (no carry: roster length) | 1 / 1 / 1 (rows moved by identity) |
+| lowering units completed again, rmproc / revert | 120,739 | 3 / 3 (dmerm 68,391: see below) |
+
+### What is left
+
+Ranked by the CPU-s they still cost on a structural request (`rmarks.py` over l-a2, rmvar 15 CPU-s; /obj shapes larger):
+
+- Init (2.5-4.8 CPU-s): classification, modifier facts, locators and the class projection walk the 200,838 initializer
+  writes the startup plan rebuilds each request, each a memo hit. Covering it needs the plan's writes by delta (which
+  declaration rows changed) and the classified output kept and patched, token issuance included. Not started.
+- Frontend tree update (1.4 CPU-s; 7.2 on objaddvar#1): identity refresh, dependency capture and publication over the
+  whole tree; needs the tree update by declaration delta.
+- Compose (1.2-4.7 CPU-s): a full compose whenever a key is removed or a procedure declaration added or cut (rmproc,
+  rmtype, dmerm, revert, objrmvar): the delta handles added keys only. Part of the removals item.
+- Link (1-2.5 CPU-s): class strings (275k) and table assignment walk everything; replay after any unit move.
+- ABI batch inputs (0.4-5.2 CPU-s, objaddvar#1 the most): the batch inputs are rebuilt and hashed per unit when the
+  callable roster changes.
+- Kept units after a file is added or removed (dmeadd, dmerm): 68,391 units are completed again because their source
+  location's encounter ordinal moved (`UnitCert::check` "source"); a rebase of the origin would keep them, as it does for a
+  moved span. A body added (dmeadd) keeps the carry rows but not the kept units (no unit for the new position).
+- Per-request walks that remain cheap but are walks: the source checks' pass over the body list (a hash lookup per
+  body), the lowering carry's move by identity (one hash map of the rows when the roster changes length), the rebind's
+  value answers (176k, all proven equal; a `ProcedureStatic` and value answer index would cut them).
+- `units_dirty_since` prunes at the asking mark: correct for its one reader (the lowering carry); a second reader needs a
+  log.

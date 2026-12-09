@@ -4,6 +4,8 @@
 //! The DM (`code/engine/present/look_cache.dm`) reads the type's var names from the `look_cache_vars_of` shared cache. A test
 //! build reads it through `guarded()`, which counts the lookup (`guard_lookups`) and checks the stored list against the
 //! snapshot taken when it was built; the Rust does the same, and the check is a comparison it makes before anything is written.
+//! A production build reads the store inline (`CACHED_FAST`: no count, no check), and so does the Rust there
+//! (`Native::unit_test_build`); the lock holds the body of each build.
 //!
 //! Each part is the DM's `look_key_part()`: null `_`, a number or a path as text, a text `t<text>` and a file `f<name>`, with
 //! `\` and `|` escaped (`look_key_escape()`) where the DM escapes them. The parts are joined with `|` as `jointext()` joins them.
@@ -49,17 +51,16 @@ mod lk {
     pub const DATA: FieldKey = FieldKey(5);
     pub const STORE: FieldKey = FieldKey(6);
     pub const GUARD_LOOKUPS: FieldKey = FieldKey(7);
-    pub const SNAPSHOTS: FieldKey = FieldKey(8);
-    pub const ICON: FieldKey = FieldKey(9);
-    pub const ICON_STATE: FieldKey = FieldKey(10);
-    pub const COLOR: FieldKey = FieldKey(11);
-    pub const ALPHA: FieldKey = FieldKey(12);
-    pub const DIR: FieldKey = FieldKey(13);
-    pub const PLANE: FieldKey = FieldKey(14);
-    pub const LAYER: FieldKey = FieldKey(15);
-    pub const INVISIBILITY: FieldKey = FieldKey(16);
-    pub const PIXEL_X: FieldKey = FieldKey(17);
-    pub const PIXEL_Y: FieldKey = FieldKey(18);
+    pub const ICON: FieldKey = FieldKey(8);
+    pub const ICON_STATE: FieldKey = FieldKey(9);
+    pub const COLOR: FieldKey = FieldKey(10);
+    pub const ALPHA: FieldKey = FieldKey(11);
+    pub const DIR: FieldKey = FieldKey(12);
+    pub const PLANE: FieldKey = FieldKey(13);
+    pub const LAYER: FieldKey = FieldKey(14);
+    pub const INVISIBILITY: FieldKey = FieldKey(15);
+    pub const PIXEL_X: FieldKey = FieldKey(16);
+    pub const PIXEL_Y: FieldKey = FieldKey(17);
     pub const FIELDS: &[FieldDecl] = &[
         FieldDecl { ty: "/datum", var: "type", write: false },
         FieldDecl { ty: "/datum", var: "rx", write: false },
@@ -69,7 +70,6 @@ mod lk {
         FieldDecl { ty: "/datum/capability_runtime", var: "data", write: false },
         FieldDecl { ty: "/datum/shared_cache", var: "store", write: false },
         FieldDecl { ty: "/datum/shared_cache", var: "guard_lookups", write: true },
-        FieldDecl { ty: "/datum/shared_cache", var: "snapshots", write: false },
         FieldDecl { ty: "/atom", var: "icon", write: false },
         FieldDecl { ty: "/atom", var: "icon_state", write: false },
         FieldDecl { ty: "/atom", var: "color", write: false },
@@ -210,8 +210,9 @@ fn body_look_cache_key(n: &mut Native<'_>, src: &Value, usr: &Value, a: &Args) -
         if !plain {
             return fell(n, src, usr, a, "names list with associations");
         }
-        // verify(): the stored list against its snapshot (a plain list of texts: list(copy, null)).
-        let snaps = n.get(&cache, SNAPSHOTS)?;
+        // verify() (the unit-test build's guarded() only): the stored list against its snapshot (a plain list of texts: list(copy, null)).
+        // `snapshots` is declared in the test build only (code/tests/engine/test_only_defs.dm): read by name, not as a FieldDecl.
+        let snaps = if n.unit_test_build() { n.get_named(&cache, b"snapshots")? } else { Value::Null };
         let snap = if snaps.is_null() { Value::Null } else { n.index(&snaps, &ty)? };
         if truthy(&snap) {
             let Value::List(sl) = snap else { return fell(n, src, usr, a, "snapshot not a list") };
@@ -343,8 +344,13 @@ fn body_look_cache_key(n: &mut Native<'_>, src: &Value, usr: &Value, a: &Args) -
     Ok(Value::bytes(&out))
 }
 
-/// guarded()'s `guard_lookups++`.
+/// guarded()'s `guard_lookups++`: the unit-test build's `CACHED_KEY` only. A production build's `CACHED_KEY` is the inline
+/// `_scs_look_cache_vars_of[A.type] || _sc_look_cache_vars_of.miss(A.type, A)`, which counts nothing (the lock holds both bodies
+/// of `look_cache_key`: `body@test`, `body@production`; `guarded`, `verify` and `shared_cache_snapshot_matches` are test-only).
 fn aug_lookups(n: &mut Native<'_>, cache: &Value) -> Result<(), Trap> {
+    if !n.unit_test_build() {
+        return Ok(());
+    }
     let old = n.get(cache, lk::GUARD_LOOKUPS)?;
     let new = n.augment(crate::inert_init::AUG_ADD, old, Value::Num(1.0))?;
     n.set(cache, lk::GUARD_LOOKUPS, new)

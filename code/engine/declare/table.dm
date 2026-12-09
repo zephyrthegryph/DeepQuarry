@@ -26,7 +26,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/centry)
 	var/eff_key
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_table)
-/// One type's compiled table. Read-only after build: never write one.
+/// One type's compiled table. Read-only after build: never write one (its memos, entries_by_kind and static_built, fill themselves).
 /datum/type_table
 	var/owner_type
 	/// owner_type of the table this one was compiled on (null: compiled on nothing). table_build_chain() reuses a cached block table only on
@@ -52,6 +52,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_table)
 	var/list/entries_by_kind
 	var/list/entries_items
 	var/entries_items_len = 0
+	/// A static table's (static_entries.dm): static kind -> what its engine made of the table's entry of that kind (static_built_of()), FALSE
+	/// for nothing; filled the first time a type of the table asks.
+	var/list/static_built
 
 /// block type -> /datum/type_table. A static, not a GLOB list: global datums are made while the globals are still being built, and their
 /// declarations (a rel_add(..., key) in a global's New()) must already be readable. The table builds lazily on the first lookup.

@@ -2,104 +2,104 @@ proc /atom/proc/table_initialize
   local "decls_plan" = null
   local "bp_decls" = null
   local "bp_caps" = null
-  2 PushVal v[n4b000000]
-  3 AugBor {(src -> ."flags")}
-  6 GetVar {global "ctor_plan_current"}
-  7 JmpAnd @13
-  8 GetVar {src}
-  9 GetVar {global "atom_initializing"}
-  10 Teq
-  11 Pop
-  12 GetFlag
-  15 Test
-  16 Jz @19
-  17 GetVar {global "ctor_plan_current"}
-  18 Jmp @22
-  21 PushInt w0
-  24 SetVar {local0}
-  27 GetVar {local0}
-  28 Not
-  29 JmpOr @33
-  30 GetVar {local0}
-  31 PushInt w224
-  32 Band
-  35 Test
-  36 Jz @91
-  39 GetVar {global "boot_phase_on"}
-  40 Test
-  41 Jz @52
-  42 GetVar {global "__rust_g"}
-  43 JmpOr @45
-  44 CallGlob w0 p[/proc/__detect_rust_g]
-  47 PushVal v["time_microseconds"]
-  48 PushVal v["boot_phase_clock"]
-  49 CallLib w1
-  50 Text2Num
-  51 Jmp @55
-  54 GetVar {nullref}
-  57 SetVar {local1}
-  60 GetVar {src}
-  61 PushInt w1
-  62 CallGlob w2 p[/proc/lifecycle_decls_init]
-  63 Pop
-  66 GetVar {local1}
-  67 IsNull
-  68 Not
-  69 Test
-  70 Jz @91
-  73 PushVal v["lifecycle_decls_init"]
+  0 PushVal v[n4b000000]
+  1 AugBor {(src -> ."flags")}
+  2 GetVar {global "ctor_plan_current"}
+  3 JmpAnd @9
+  4 GetVar {src}
+  5 GetVar {global "atom_initializing"}
+  6 Teq
+  7 Pop
+  8 GetFlag
+  9 Test
+  10 Jz @13
+  11 GetVar {global "ctor_plan_current"}
+  12 Jmp @14
+  13 PushInt w0
+  14 SetVar {local0}
+  15 GetVar {local0}
+  16 Not
+  17 JmpOr @21
+  18 GetVar {local0}
+  19 PushInt w224
+  20 Band
+  21 Test
+  22 Jz @61
+  23 GetVar {global "boot_phase_on"}
+  24 Test
+  25 Jz @34
+  26 GetVar {global "__rust_g"}
+  27 JmpOr @29
+  28 CallGlob w0 p[/proc/__detect_rust_g]
+  29 PushVal v["time_microseconds"]
+  30 PushVal v["boot_phase_clock"]
+  31 CallLib w1
+  32 Text2Num
+  33 Jmp @35
+  34 GetVar {nullref}
+  35 SetVar {local1}
+  36 GetVar {src}
+  37 PushInt w1
+  38 CallGlob w2 p[/proc/lifecycle_decls_init]
+  39 Pop
+  40 GetVar {local1}
+  41 IsNull
+  42 Not
+  43 Test
+  44 Jz @61
+  45 PushVal v["lifecycle_decls_init"]
+  46 GetVar {src}
+  47 CallGlob w1 p[/proc/boot_kind]
+  48 Add
+  49 GetVar {global "__rust_g"}
+  50 JmpOr @52
+  51 CallGlob w0 p[/proc/__detect_rust_g]
+  52 PushVal v["time_microseconds"]
+  53 PushVal v["boot_phase_clock"]
+  54 CallLib w1
+  55 Text2Num
+  56 GetVar {local1}
+  57 Sub
+  58 GetVar {src}
+  59 CallGlob w3 p[/proc/boot_phase_add]
+  60 Pop
+  61 GetVar {global "boot_phase_on"}
+  62 Test
+  63 Jz @72
+  64 GetVar {global "__rust_g"}
+  65 JmpOr @67
+  66 CallGlob w0 p[/proc/__detect_rust_g]
+  67 PushVal v["time_microseconds"]
+  68 PushVal v["boot_phase_clock"]
+  69 CallLib w1
+  70 Text2Num
+  71 Jmp @73
+  72 GetVar {nullref}
+  73 SetVar {local2}
   74 GetVar {src}
-  75 CallGlob w1 p[/proc/boot_kind]
-  76 Add
-  77 GetVar {global "__rust_g"}
-  78 JmpOr @80
-  79 CallGlob w0 p[/proc/__detect_rust_g]
-  82 PushVal v["time_microseconds"]
-  83 PushVal v["boot_phase_clock"]
-  84 CallLib w1
-  85 Text2Num
-  86 GetVar {local1}
-  87 Sub
-  88 GetVar {src}
-  89 CallGlob w3 p[/proc/boot_phase_add]
-  90 Pop
-  93 GetVar {global "boot_phase_on"}
-  94 Test
-  95 Jz @106
-  96 GetVar {global "__rust_g"}
-  97 JmpOr @99
-  98 CallGlob w0 p[/proc/__detect_rust_g]
-  101 PushVal v["time_microseconds"]
-  102 PushVal v["boot_phase_clock"]
-  103 CallLib w1
-  104 Text2Num
-  105 Jmp @109
-  108 GetVar {nullref}
-  111 SetVar {local2}
-  114 GetVar {src}
-  115 PushInt w1
-  116 CallGlob w2 p[/proc/caps_init]
-  117 Pop
-  120 GetVar {local2}
-  121 IsNull
-  122 Not
-  123 Test
-  124 Jz @145
-  127 PushVal v["caps_init"]
-  128 GetVar {src}
-  129 CallGlob w1 p[/proc/boot_kind]
-  130 Add
-  131 GetVar {global "__rust_g"}
-  132 JmpOr @134
-  133 CallGlob w0 p[/proc/__detect_rust_g]
-  136 PushVal v["time_microseconds"]
-  137 PushVal v["boot_phase_clock"]
-  138 CallLib w1
-  139 Text2Num
-  140 GetVar {local2}
-  141 Sub
-  142 GetVar {src}
-  143 CallGlob w3 p[/proc/boot_phase_add]
-  144 Pop
-  147 End
+  75 PushInt w1
+  76 CallGlob w2 p[/proc/caps_init]
+  77 Pop
+  78 GetVar {local2}
+  79 IsNull
+  80 Not
+  81 Test
+  82 Jz @99
+  83 PushVal v["caps_init"]
+  84 GetVar {src}
+  85 CallGlob w1 p[/proc/boot_kind]
+  86 Add
+  87 GetVar {global "__rust_g"}
+  88 JmpOr @90
+  89 CallGlob w0 p[/proc/__detect_rust_g]
+  90 PushVal v["time_microseconds"]
+  91 PushVal v["boot_phase_clock"]
+  92 CallLib w1
+  93 Text2Num
+  94 GetVar {local2}
+  95 Sub
+  96 GetVar {src}
+  97 CallGlob w3 p[/proc/boot_phase_add]
+  98 Pop
+  99 End
   sealed = /atom/movable/table_initialize, /atom/proc/table_initialize, /obj/table_initialize, /turf/table_initialize

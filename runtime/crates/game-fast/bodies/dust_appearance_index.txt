@@ -1,5 +1,5 @@
 proc /datum/system/skybox/proc/dust_appearance_index
-  2 GetVar {global "dust_by_index"}
-  3 Ret
-  6 End
+  0 GetVar {global "dust_by_index"}
+  1 Ret
+  2 End
   sealed = /datum/system/skybox/proc/dust_appearance_index

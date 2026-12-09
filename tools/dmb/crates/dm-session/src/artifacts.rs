@@ -375,7 +375,12 @@ impl<T: Send + Sync, Q: Clone + Ord, A: Clone + Eq, D: Clone + Ord>
         key: &[u8],
         request: &crate::ReceiptAdmission<'_, Q, A, D, R>,
         accept: &mut dyn FnMut(&Arc<T>) -> bool,
-    ) -> (Option<ObservedArtifact<T, Q, A, D>>, Option<Q>) {
+    ) -> (Option<ObservedArtifact<T, Q, A, D>>, Option<Q>)
+    where
+        Q: Send + Sync + 'static,
+        A: Send + Sync + 'static,
+        D: Send + Sync + 'static,
+    {
         self.visit_receipted_with(
             key,
             &mut |reads| request.first_changed_receipted(reads, |_| {}),

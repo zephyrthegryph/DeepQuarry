@@ -192,7 +192,8 @@ GLOBAL_REAL_VAR(list/param_given)
 				if(isatom(D))
 					part.move_for_construction(D)
 				held += part
-			D.vars[E.args["var"]] = held
+			if(!D.set_var_by_name(E.args["var"], held))
+				declare_report("params.dm: [D.type].[E.args["var"]] refused the engine's value: it does not fit the var's declared type")
 			given += E.args["var"]
 	if(M.by && !QDELETED(M.by))
 		// The made instance rolls from its creator's stream: the creator's live roller while it initializes, else its seed text and a serial.
@@ -218,9 +219,11 @@ GLOBAL_REAL_VAR(list/param_given)
 		if(!was_given)
 			var/default = E.args["default"]
 			if(istext(default) && hascall(holder, default))
-				holder.vars[var_name] = call(holder, default)() // ALLOW(api): a param's PROC_REF default, before init
+				if(!holder.set_var_by_name(var_name, call(holder, default)()))
+					declare_report("params.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 			else if(!isnull(default))
-				holder.vars[var_name] = default // ALLOW(api): a param's declared default, before init
+				if(!holder.set_var_by_name(var_name, default))
+					declare_report("params.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 			else if(E.args["required"])
 				declare_report("[C.origin]: [holder.type] was made without its required param [var_name] (make(..., [var_name] = ...))")
 			continue
@@ -229,9 +232,11 @@ GLOBAL_REAL_VAR(list/param_given)
 			var/list/checked = schema_check(S, value, FALSE, holder)
 			if(checked[1] == SCHEMA_REJECT)
 				declare_report("[C.origin]: [holder.type].[var_name] = [value] refused by its schema: [checked[2]]")
-				holder.vars[E.args["var"]] = initial(holder.vars[E.args["var"]])
+				if(!holder.set_var_by_name(E.args["var"], initial(holder.vars[E.args["var"]])))
+					declare_report("params.dm: [holder.type].[E.args["var"]] refused the engine's value: it does not fit the var's declared type")
 			else
-				holder.vars[var_name] = checked[1] // ALLOW(api): a param's schema-normalised value, before init
+				if(!holder.set_var_by_name(var_name, checked[1]))
+					declare_report("params.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 
 /// /datum/New() of a type declaring a form: the top make() record of its type, if one is pending.
 /proc/make_pending_for(datum/D)
@@ -258,7 +263,8 @@ GLOBAL_REAL_VAR(list/param_given)
 			throw e
 		param_writing--
 		return
-	D.vars[var_name] = value // ALLOW(api): a param is written before init, as a map edit would be
+	if(!D.set_var_by_name(var_name, value))
+		declare_report("params.dm: [D.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 
 /// Above 0 while param_write() writes a relation before init (lifeform_published() ignores the write). A real global: atoms take
 /// positional params while the globals are still being made.
@@ -330,7 +336,8 @@ GLOBAL_REAL_VAR(list/param_drop_pending)
 		else if(kind)
 			rel_set(holder, var_name, null)
 		else
-			holder.vars[E.args["var"]] = initial(holder.vars[E.args["var"]])
+			if(!holder.set_var_by_name(E.args["var"], initial(holder.vars[E.args["var"]])))
+				declare_report("params.dm: [holder.type].[E.args["var"]] refused the engine's value: it does not fit the var's declared type")
 
 /// Construction transport policies are provided by the world library.
 /turf/proc/replace_surface(type)
