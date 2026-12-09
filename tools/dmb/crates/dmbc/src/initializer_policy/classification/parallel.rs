@@ -1,6 +1,9 @@
 //! Per-type independent evaluation; token issuance and output ordering remain serial.
-use super::token_roster::preparation::{Bucket, Policy, Preparation};
+use super::keyed_rows::{BucketRows, KeyedRows, Row, ValuePart};
+use super::token_roster::preparation::{Bucket, Preparation};
 use super::*;
+use crate::initializer_policy::modifier_facts::{self, ModifierKey, ModifierPart};
+use std::collections::HashMap;
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Mutex,
@@ -69,6 +72,12 @@ pub(in crate::initializer_policy) fn classify(
 ) -> Result<ClassifiedInitializers, ClassificationError> {
     classify_with_reuse(writes, symbols, evaluator, debug_defined, executor, None)
 }
+/// `DMB_INIT_VERIFY=1`: every write is also classified through the stores (the path each write took before the rows by
+/// key), and the issued tokens and groups are compared with a fresh issue (`native init verify: ...`).
+fn verify_enabled() -> bool {
+    static VERIFY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *VERIFY.get_or_init(|| std::env::var_os("DMB_INIT_VERIFY").is_some_and(|value| value == "1"))
+}
 pub(in crate::initializer_policy) fn classify_with_reuse(
     writes: &[InitializerWrite],
     symbols: &SymbolTable,
@@ -77,86 +86,50 @@ pub(in crate::initializer_policy) fn classify_with_reuse(
     executor: &dm_exec::BuildExecutor,
     reuse: Option<artifact::InitializerReuse<'_>>,
 ) -> Result<ClassifiedInitializers, ClassificationError> {
-    let factory_policy = evaluator.factory.recording_policy_identity();
-    if factory_policy.is_none() {
-        if let Some(reuse) = reuse {
-            artifact::retain_roster(reuse, &[]);
-            reuse.store.roster.clear();
-            reuse.store.modifiers.retain_keys(&[]);
-            reuse
-                .store
-                .declined
-                .fetch_add(writes.len() as u64, Ordering::Relaxed);
+    match (reuse, evaluator.factory.recording_policy_identity()) {
+        (Some(reuse), Some(policy)) => classify_keyed(
+            writes,
+            symbols,
+            evaluator,
+            debug_defined,
+            executor,
+            reuse,
+            policy,
+        ),
+        (reuse, _) => {
+            if let Some(reuse) = reuse {
+                artifact::retain_roster(reuse, &[]);
+                reuse.store.roster.clear();
+                reuse.store.modifiers.retain_keys(&[]);
+                reuse
+                    .store
+                    .declined
+                    .fetch_add(writes.len() as u64, Ordering::Relaxed);
+            }
+            classify_fresh(writes, symbols, evaluator, debug_defined, executor)
         }
     }
-    let reuse = reuse.filter(|_| factory_policy.is_some());
-    // One provider-bound context spans both modifier and value passes. It is
-    // borrowed only by this wave; mutex/cell synchronization comes from the
-    // existing ReceiptAdmission, and observing providers still replay exactly.
-    let admission_host = reuse.map(|reuse| super::super::current_admission::Host(reuse.resolver));
-    // Receipts are certified by the session's current answers when it has a query database.
-    let answer = |query: &dm_ir::ResolveQuery| -> dm_ir::ResolvedMeaning {
-        use dm_session::ObservationHost;
-        admission_host
-            .as_ref()
-            .expect("answers exist only with an admission host")
-            .answer_for_admission(query)
-    };
-    let answers = reuse
-        .and_then(|reuse| reuse.store.query_db.as_deref())
-        .map(|db| db.request_answers(&answer));
-    let admission = admission_host.as_ref().map(|host| {
-        dm_session::observations::ReceiptAdmission::with_oracle(
-            host,
-            answers.as_ref().map(|answers| {
-                answers as &dyn dm_session::AnswerOracle<dm_ir::ResolveQuery, dm_ir::ResolvedMeaning>
-            }),
-        )
-    });
-
+}
+/// No store: every write is classified by the evaluator.
+fn classify_fresh(
+    writes: &[InitializerWrite],
+    symbols: &SymbolTable,
+    evaluator: ParallelEvaluator<'_>,
+    debug_defined: bool,
+    executor: &dm_exec::BuildExecutor,
+) -> Result<ClassifiedInitializers, ClassificationError> {
     let phase = dm_profile::detail_timer("init.classify.preparation");
-    let preparation = match reuse.filter(|reuse| reuse.store.roster_enabled) {
-        Some(reuse) => reuse.store.roster.preparation(writes),
-        None => Preparation::new(writes),
-    };
+    let preparation = Preparation::new(writes);
     drop(phase);
     let buckets = preparation.buckets.as_ref();
-    let phase = dm_profile::detail_timer("init.classify.modifier_keys");
-    let modifier_keys = reuse.and_then(|reuse| {
-        crate::initializer_policy::modifier_facts::keys_in(
-            writes,
-            evaluator,
-            reuse,
-            Some(&preparation),
-        )
-    });
-    drop(phase);
     let phase = dm_profile::detail_timer("init.classify.modifier_facts");
     let facts = map_buckets(buckets, evaluator, executor, |_, bucket, worker| {
-        if let (Some(reuse), Some(keys)) = (reuse, modifier_keys.as_ref()) {
-            return crate::initializer_policy::modifier_facts::modifier_facts_reused_in(
-                bucket.ordinals.iter().map(|&ordinal| &writes[ordinal]),
-                symbols,
-                worker,
-                &bucket.ordinals,
-                evaluator,
-                reuse,
-                keys,
-                admission.as_ref(),
-            );
-        }
         modifier_facts_indexed(
             bucket.ordinals.iter().map(|&ordinal| &writes[ordinal]),
             symbols,
             worker,
             Some(&bucket.ordinals),
         )
-    })
-    .map_err(|error| {
-        if let Some(reuse) = reuse {
-            reuse.store.roster.clear_preparation();
-        }
-        error
     })?;
     drop(phase);
     let mut issues = Vec::new();
@@ -168,119 +141,20 @@ pub(in crate::initializer_policy) fn classify_with_reuse(
         }
     }
     if !issues.is_empty() {
-        if let Some(reuse) = reuse {
-            reuse.store.roster.clear_preparation();
-        }
         issues.sort_by_key(|issue| issue.source_ordinal);
         return Err(ClassificationError { issues });
     }
-    let phase = dm_profile::detail_timer("init.classify.locators");
-    let locators = reuse.map(|reuse| {
-        let policy = factory_policy.expect("certified reuse policy");
-        let preparation_policy = Policy {
-            classification: reuse.policy,
-            factory: policy,
-            resource: reuse.resource_search_context,
-            engine: evaluator.engine.map(|engine| engine.identity()),
-        };
-        if reuse.store.roster_enabled {
-            if let Some(keys) = modifier_keys.as_ref().and_then(|keys| {
-                preparation.admitted_locations(keys, &admitted, preparation_policy)
-            }) {
-                artifact::retain_roster(reuse, &keys.keys);
-                return keys.keys.clone();
-            }
-        }
-        let mut ordered_facts = vec![None; writes.len()];
-        for (bucket, facts) in buckets.iter().zip(&admitted) {
-            for (&ordinal, &fact) in bucket.ordinals.iter().zip(facts) {
-                ordered_facts[ordinal] = Some(fact);
-            }
-        }
-        let ordered_facts: Vec<_> = ordered_facts
-            .into_iter()
-            .map(|fact| fact.expect("modifier buckets cover the write roster"))
-            .collect();
-        let mut duplicates = std::collections::HashMap::<Vec<u8>, usize>::new();
-        let keys = Arc::new(
-            writes
-                .iter()
-                .zip(&ordered_facts)
-                .map(|(write, &fact)| {
-                    let mut key = artifact::key(write, fact, reuse, policy);
-                    let duplicate = duplicates.entry(key.clone()).or_default();
-                    key.extend_from_slice(&(*duplicate as u32).to_le_bytes());
-                    *duplicate += 1;
-                    Arc::<[u8]>::from(key)
-                })
-                .collect::<Vec<_>>(),
-        );
-        artifact::retain_roster(reuse, &keys);
-        if reuse.store.roster_enabled {
-            if let Some(inputs) = modifier_keys.as_ref() {
-                preparation.remember_locations(
-                    inputs,
-                    ordered_facts,
-                    keys.clone(),
-                    preparation_policy,
-                );
-            }
-        }
-        keys
-    });
-    // No evaluation begins unless every modifier boundary was admitted.
-    // Request-local physical sharing only. The pool disappears after this pass;
-    // admitted receipts hold their leaves and replay every original observation.
-    drop(phase);
     let phase = dm_profile::detail_timer("init.classify.values");
-    let mut tokens = super::token_owner::RequestTokens::new(
-        debug_defined,
-        reuse.map(|reuse| reuse.store.roster.as_ref()),
-    );
-    let receipt_pool = reuse.map(|_| crate::shared_store::receipt_pool::<_, _, _>("initializer.classification"));
     let classified = map_buckets(buckets, evaluator, executor, |index, bucket, worker| {
         let mut ordinal = 0;
-        let result = if let Some(reuse) = reuse {
-            bucket
-                .ordinals
-                .iter()
-                .enumerate()
-                .map(|(local, &global)| {
-                    ordinal = local;
-                    artifact::classify_one_keyed_grouped_in(
-                        &writes[global],
-                        symbols,
-                        worker,
-                        admitted[index][local],
-                        global,
-                        evaluator,
-                        reuse,
-                        locators.as_ref().map(|keys| &keys[global]),
-                        receipt_pool.as_deref().filter(|_| bucket.ordinals.len() > 1),
-                        modifier_keys
-                            .as_ref()
-                            .map(|keys| keys[global].shared_input()),
-                        Some(&tokens),
-                        admission.as_ref(),
-                    )
-                })
-                .collect()
-        } else {
-            classify_pending(
-                bucket.ordinals.iter().map(|&ordinal| &writes[ordinal]),
-                symbols,
-                worker,
-                &admitted[index],
-                &mut ordinal,
-            )
-        };
-        result.map_err(|failure| failure.into_issues(bucket.ordinals[ordinal]))
-    })
-    .map_err(|error| {
-        if let Some(reuse) = reuse {
-            reuse.store.roster.clear_preparation();
-        }
-        error
+        classify_pending(
+            bucket.ordinals.iter().map(|&ordinal| &writes[ordinal]),
+            symbols,
+            worker,
+            &admitted[index],
+            &mut ordinal,
+        )
+        .map_err(|failure| failure.into_issues(bucket.ordinals[ordinal]))
     })?;
     drop(phase);
     let _phase = dm_profile::detail_timer("init.classify.finish");
@@ -301,34 +175,567 @@ pub(in crate::initializer_policy) fn classify_with_reuse(
         .into_iter()
         .min_by_key(|issues| issues[0].source_ordinal)
     {
-        if let Some(reuse) = reuse {
-            reuse.store.roster.clear_preparation();
-        }
         return Err(ClassificationError { issues });
     }
     let mut source_ordinal = 0;
-    let pending = ordered
+    let mut tokens = super::token_owner::RequestTokens::new(debug_defined, None);
+    finish_pending_shared(
+        ordered
+            .into_iter()
+            .map(|pending| pending.expect("all successful initializer buckets cover source roster")),
+        &mut source_ordinal,
+        tokens.issuer(),
+    )
+    .map_err(|reason| ClassificationError {
+        issues: vec![ClassificationIssue {
+            kind: ClassificationIssueKind::Unsupported,
+            source_ordinal,
+            reason,
+        }],
+    })
+}
+/// One write's keys and modifier fact, and the previous row it may be taken from.
+struct Keyed {
+    modifier: ModifierKey,
+    fact: ModifierFact,
+    modifier_part: Option<ModifierPart>,
+    /// Whether the modifier fact is the previous row's (its receipt held).
+    modifier_kept: bool,
+    class_key: Arc<[u8]>,
+    /// The previous row whose modifier half this write took and whose class key is this write's: the row is taken as it
+    /// is when its value receipt holds too.
+    held: Option<Arc<Row>>,
+}
+type KeyedRow = (PendingWrite, Arc<Row>, bool);
+/// Classification with the stores and the rows by key (`keyed_rows`, incremental_core.md section 23, piece 7).
+#[allow(clippy::too_many_arguments)]
+fn classify_keyed(
+    writes: &[InitializerWrite],
+    symbols: &SymbolTable,
+    evaluator: ParallelEvaluator<'_>,
+    debug_defined: bool,
+    executor: &dm_exec::BuildExecutor,
+    reuse: artifact::InitializerReuse<'_>,
+    factory_policy: u128,
+) -> Result<ClassifiedInitializers, ClassificationError> {
+    // One provider-bound context spans both modifier and value passes; mutex/cell synchronization comes from the
+    // ReceiptAdmission, and observing providers still replay exactly.
+    let admission_host = super::super::current_admission::Host(reuse.resolver);
+    // Receipts are certified by the session's current answers when it has a query database.
+    let answer = |query: &dm_ir::ResolveQuery| -> dm_ir::ResolvedMeaning {
+        use dm_session::ObservationHost;
+        admission_host.answer_for_admission(query)
+    };
+    let answers = reuse
+        .store
+        .query_db
+        .as_deref()
+        .map(|db| db.request_answers(&answer));
+    let admission = dm_session::observations::ReceiptAdmission::with_oracle(
+        &admission_host,
+        answers.as_ref().map(|answers| {
+            answers as &dyn dm_session::AnswerOracle<dm_ir::ResolveQuery, dm_ir::ResolvedMeaning>
+        }),
+    );
+    let fail = |error: ClassificationError| {
+        reuse.store.roster.clear_rows();
+        error
+    };
+
+    let phase = dm_profile::detail_timer("init.classify.preparation");
+    let preparation = Preparation::new(writes);
+    let buckets = preparation.buckets.as_ref();
+    let mut previous = reuse
+        .store
+        .roster_enabled
+        .then(|| reuse.store.roster.rows())
+        .flatten();
+    // The pending leases take every published claim; the rows not kept release theirs at the end. Claims the rows do
+    // not name exactly (a published lease that lost variants, claims beyond the rows, no published lease) are settled by
+    // retaining the current keys instead.
+    let mut carried = None;
+    let mut exact = false;
+    if let Some(rows) = &previous {
+        let claims = (
+            reuse.store.modifiers.carry_published_claims(),
+            reuse.store.carry_value_claims(),
+        );
+        carried = Some(claims);
+        if let (Some(modifiers), Some(values)) = claims {
+            if modifiers < rows.claims.0 || values < rows.claims.1 {
+                crate::daemon_eprintln!(
+                    "native init rows: none kept (published claims {modifiers}+{values} miss the rows' {}+{})",
+                    rows.claims.0,
+                    rows.claims.1
+                );
+                previous = None;
+            } else {
+                exact = (modifiers, values) == rows.claims;
+            }
+        }
+    }
+    drop(phase);
+    let modifier_context = modifier_facts::modifier_context(evaluator, reuse)
+        .expect("a recording factory has a modifier context");
+    let class_context = artifact::key_context(reuse, factory_policy);
+
+    // Keys, modifier facts and class keys. A write equal to its row whose modifier receipt holds keeps the row's fact.
+    // No value is classified unless every modifier boundary was admitted.
+    let phase = dm_profile::detail_timer("init.classify.modifier_facts");
+    let keyed = map_buckets(buckets, evaluator, executor, |_, bucket, worker| {
+        let owner = writes[bucket.ordinals[0]].lexical_owner;
+        let held = BucketRows::new(previous.as_ref().and_then(|rows| rows.owners.get(&owner)));
+        let mut modifier_duplicates = HashMap::<Vec<u8>, u32>::new();
+        let mut class_duplicates = HashMap::<Vec<u8>, u32>::new();
+        let mut keyed = Vec::with_capacity(bucket.ordinals.len());
+        let mut issues = Vec::new();
+        for (local, &ordinal) in bucket.ordinals.iter().enumerate() {
+            let write = &writes[ordinal];
+            let locator = crate::initializer_lowering::receipts::fragment_locator(write);
+            let duplicate = modifier_duplicates.entry(locator.clone()).or_default();
+            let bytes = modifier_facts::modifier_key_bytes(modifier_context, &locator, *duplicate);
+            *duplicate += 1;
+            let row = held.find(local, &bytes).filter(|row| {
+                row.complete()
+                    && row.input.as_ref() == write
+                    && row.modifier.as_ref().is_some_and(|part| {
+                        admission
+                            .first_changed_receipted(&part.receipt, |_| {})
+                            .is_none()
+                    })
+            });
+            let (modifier, fact, modifier_part) = match row {
+                Some(row) => (
+                    ModifierKey::new(Arc::clone(&row.key), Arc::clone(&row.input)),
+                    row.fact,
+                    row.modifier.clone(),
+                ),
+                None => {
+                    let located = super::token_roster::preparation::shared_locator(bytes, write);
+                    let key = ModifierKey::new(located.bytes, located.input);
+                    match modifier_facts::modifier_fact_one(
+                        write,
+                        symbols,
+                        worker,
+                        ordinal,
+                        evaluator,
+                        reuse,
+                        &key,
+                        Some(&admission),
+                    ) {
+                        Ok((fact, part)) => (key, fact, part),
+                        Err(reason) => {
+                            issues.push(ClassificationIssue {
+                                kind: ClassificationIssueKind::Unsupported,
+                                source_ordinal: ordinal,
+                                reason,
+                            });
+                            continue;
+                        }
+                    }
+                }
+            };
+            let mut class_key = artifact::key_in(class_context, write, fact, &locator);
+            let duplicate = class_duplicates.entry(class_key.clone()).or_default();
+            class_key.extend_from_slice(&duplicate.to_le_bytes());
+            *duplicate += 1;
+            let modifier_kept = row.is_some();
+            let held = row
+                .filter(|row| {
+                    row.value
+                        .as_ref()
+                        .is_some_and(|part| part.key[..] == class_key[..])
+                })
+                .cloned();
+            let class_key = match held.as_ref().and_then(|row| row.value.as_ref()) {
+                Some(part) => Arc::clone(&part.key),
+                None => Arc::from(class_key),
+            };
+            keyed.push(Keyed {
+                modifier,
+                fact,
+                modifier_part,
+                modifier_kept,
+                class_key,
+                held,
+            });
+        }
+        if issues.is_empty() {
+            Ok(keyed)
+        } else {
+            Err(ClassificationError { issues })
+        }
+    })
+    .map_err(fail)?;
+    drop(phase);
+    let mut issues = Vec::new();
+    let mut keys = Vec::with_capacity(keyed.len());
+    for bucket in keyed {
+        match bucket {
+            Ok(bucket) => keys.push(bucket),
+            Err(error) => issues.extend(error.issues),
+        }
+    }
+    if !issues.is_empty() {
+        issues.sort_by_key(|issue| issue.source_ordinal);
+        return Err(fail(ClassificationError { issues }));
+    }
+    let keyed = keys;
+
+    // Values: a row whose value receipt holds is taken as it is; every other write is classified through the store.
+    let phase = dm_profile::detail_timer("init.classify.values");
+    let mut tokens =
+        super::token_owner::RequestTokens::new(debug_defined, Some(reuse.store.roster.as_ref()));
+    let receipt_pool = crate::shared_store::receipt_pool::<_, _, _>("initializer.classification");
+    let classified = map_buckets(buckets, evaluator, executor, |index, bucket, worker| {
+        let mut rows: Vec<KeyedRow> = Vec::with_capacity(bucket.ordinals.len());
+        for (local, &ordinal) in bucket.ordinals.iter().enumerate() {
+            let write = &writes[ordinal];
+            let keyed = &keyed[index][local];
+            let held = keyed.held.as_ref().and_then(|row| {
+                let part = row.value.as_ref()?;
+                admission
+                    .first_changed_receipted(&part.receipt, |_| {})
+                    .is_none()
+                    .then_some((row, part))
+            });
+            if let Some((row, part)) = held {
+                let pending = part.value.reused_pending(write, ordinal, part.runtime.clone());
+                rows.push((pending, Arc::clone(row), true));
+                continue;
+            }
+            let (pending, receipt) = artifact::classify_one_recorded(
+                write,
+                symbols,
+                worker,
+                keyed.fact,
+                ordinal,
+                evaluator,
+                reuse,
+                Some(&keyed.class_key),
+                Some(&*receipt_pool).filter(|_| bucket.ordinals.len() > 1),
+                Some(keyed.modifier.shared_input()),
+                Some(&tokens),
+                Some(&admission),
+            )
+            .map_err(|failure| failure.into_issues(ordinal))?;
+            let value = pending
+                .accepted
+                .clone()
+                .zip(receipt)
+                .map(|(value, receipt)| ValuePart {
+                    key: Arc::clone(&keyed.class_key),
+                    value,
+                    receipt,
+                    runtime: pending.write.runtime_value.clone(),
+                });
+            let row = Arc::new(Row {
+                key: Arc::clone(keyed.modifier.bytes()),
+                input: Arc::clone(keyed.modifier.shared_input()),
+                fact: keyed.fact,
+                modifier: keyed.modifier_part.clone(),
+                value,
+            });
+            rows.push((pending, row, false));
+        }
+        Ok::<_, Vec<ClassificationIssue>>(rows)
+    })
+    .map_err(fail)?;
+    drop(phase);
+
+    let finish_phase = dm_profile::detail_timer("init.classify.finish");
+    let mut ordered: Vec<Option<PendingWrite>> = (0..writes.len()).map(|_| None).collect();
+    let mut errors = Vec::new();
+    let mut owners = HashMap::with_capacity(buckets.len());
+    let (mut kept_rows, mut kept_owners, mut modifier_kept) = (0usize, 0usize, 0usize);
+    for ((bucket, result), keyed) in buckets.iter().zip(classified).zip(&keyed) {
+        match result {
+            Ok(rows) => {
+                let owner = writes[bucket.ordinals[0]].lexical_owner;
+                let mut bucket_rows = Vec::with_capacity(rows.len());
+                for ((&ordinal, (pending, row, kept)), keyed) in
+                    bucket.ordinals.iter().zip(rows).zip(keyed)
+                {
+                    ordered[ordinal] = Some(pending);
+                    bucket_rows.push(row);
+                    kept_rows += usize::from(kept);
+                    modifier_kept += usize::from(keyed.modifier_kept && !kept);
+                }
+                let held = previous.as_ref().and_then(|rows| rows.owners.get(&owner));
+                let bucket_rows = match held {
+                    Some(held)
+                        if held.len() == bucket_rows.len()
+                            && held.iter().zip(&bucket_rows).all(|(a, b)| Arc::ptr_eq(a, b)) =>
+                    {
+                        kept_owners += 1;
+                        Arc::clone(held)
+                    }
+                    _ => Arc::from(bucket_rows),
+                };
+                owners.insert(owner, bucket_rows);
+            }
+            Err(error) => errors.push(error),
+        }
+    }
+    if let Some(issues) = errors
         .into_iter()
-        .map(|pending| pending.expect("all successful initializer buckets cover source roster"));
-    let result = match reuse {
-        Some(reuse) if reuse.store.roster_enabled => reuse.store.roster.finish_shared(
-            pending.collect(),
+        .min_by_key(|issues| issues[0].source_ordinal)
+    {
+        return Err(fail(ClassificationError { issues }));
+    }
+    let rows = KeyedRows::new(owners);
+    let released = match previous.as_ref().filter(|_| exact) {
+        Some(previous) => Some(super::keyed_rows::release_unkept(
+            previous,
+            &rows.owners,
+            reuse.store,
+        )),
+        None => {
+            reuse.store.modifiers.retain_current(
+                keyed
+                    .iter()
+                    .flatten()
+                    .map(|keyed| keyed.modifier.bytes().as_ref()),
+            );
+            artifact::retain_roster(
+                reuse,
+                &keyed
+                    .iter()
+                    .flatten()
+                    .map(|keyed| Arc::clone(&keyed.class_key))
+                    .collect::<Vec<_>>(),
+            );
+            None
+        }
+    };
+    reuse
+        .store
+        .rows_reused
+        .fetch_add(kept_rows as u64, Ordering::Relaxed);
+    let pending: Vec<PendingWrite> = ordered
+        .into_iter()
+        .map(|pending| pending.expect("all successful initializer buckets cover source roster"))
+        .collect();
+    drop(finish_phase);
+    let verified = verify_enabled().then(|| {
+        let _phase = dm_profile::detail_timer("init.classify.verify");
+        verify_classification(
+            writes,
+            symbols,
+            evaluator,
+            executor,
+            reuse,
+            buckets,
+            &keyed,
+            &admission,
+            &pending,
+        )
+    });
+    let _phase = dm_profile::detail_timer("init.classify.tokens");
+    crate::daemon_eprintln!(
+        "native init rows: {kept_rows} of {} writes kept by key, {} classified through the stores ({modifier_kept} of them kept the modifier fact); owners kept whole {kept_owners} of {}; claims carried {}, released {}",
+        writes.len(),
+        writes.len() - kept_rows,
+        buckets.len(),
+        match carried {
+            Some((Some(modifiers), Some(values))) => format!("{modifiers}+{values}"),
+            Some(_) => "none (no published lease)".into(),
+            None => "none (no rows)".into(),
+        },
+        match released {
+            Some((modifiers, values)) => format!("{modifiers}+{values}"),
+            None => "by retaining the current keys".into(),
+        },
+    );
+    let mut source_ordinal = 0;
+    let result = if reuse.store.roster_enabled {
+        reuse.store.roster.finish_shared(
+            pending,
             debug_defined,
             &mut source_ordinal,
             tokens.issuer(),
-        ),
-        _ => finish_pending_shared(pending, &mut source_ordinal, tokens.issuer()),
+        )
+    } else {
+        finish_pending_shared(pending.into_iter(), &mut source_ordinal, tokens.issuer())
     };
-    result.map_err(|reason| {
-        if let Some(reuse) = reuse {
-            reuse.store.roster.clear_preparation();
-        }
-        ClassificationError {
+    let classified = result.map_err(|reason| {
+        fail(ClassificationError {
             issues: vec![ClassificationIssue {
                 kind: ClassificationIssueKind::Unsupported,
                 source_ordinal,
                 reason,
             }],
+        })
+    })?;
+    if let Some(Some(full)) = verified {
+        verify_tokens(full, &classified, debug_defined);
+    }
+    if reuse.store.roster_enabled {
+        reuse.store.roster.set_rows(Arc::new(rows));
+    }
+    Ok(classified)
+}
+/// `DMB_INIT_VERIFY`: classify every write through the stores as well (the path every write took before the rows) and
+/// compare each with the keyed result. Returns the full path's pending writes for the token comparison.
+#[allow(clippy::too_many_arguments)]
+fn verify_classification(
+    writes: &[InitializerWrite],
+    symbols: &SymbolTable,
+    evaluator: ParallelEvaluator<'_>,
+    executor: &dm_exec::BuildExecutor,
+    reuse: artifact::InitializerReuse<'_>,
+    buckets: &[Bucket],
+    keyed: &[Vec<Keyed>],
+    admission: &super::super::current_admission::Admission<'_, '_>,
+    pending: &[PendingWrite],
+) -> Option<Vec<PendingWrite>> {
+    let full = map_buckets(buckets, evaluator, executor, |index, bucket, worker| {
+        bucket
+            .ordinals
+            .iter()
+            .enumerate()
+            .map(|(local, &ordinal)| {
+                let write = &writes[ordinal];
+                let keyed = &keyed[index][local];
+                let key = ModifierKey::new(
+                    Arc::clone(keyed.modifier.bytes()),
+                    Arc::clone(&keyed.modifier.input),
+                );
+                let (fact, _) = modifier_facts::modifier_fact_one(
+                    write,
+                    symbols,
+                    worker,
+                    ordinal,
+                    evaluator,
+                    reuse,
+                    &key,
+                    Some(admission),
+                )?;
+                let (pending, _) = artifact::classify_one_recorded(
+                    write,
+                    symbols,
+                    worker,
+                    fact,
+                    ordinal,
+                    evaluator,
+                    reuse,
+                    Some(&keyed.class_key),
+                    None,
+                    Some(key.shared_input()),
+                    None,
+                    Some(admission),
+                )
+                .map_err(|failure| failure.to_string())?;
+                Ok((fact, pending))
+            })
+            .collect::<Vec<Result<(ModifierFact, PendingWrite), String>>>()
+    });
+    let Ok(full) = full else {
+        crate::daemon_eprintln!("native init verify: 0 writes compared, 1 differ MISMATCH (the full path panicked)");
+        return None;
+    };
+    let mut compared = 0usize;
+    let mut differ = Vec::new();
+    let mut ordered: Vec<Option<PendingWrite>> = (0..writes.len()).map(|_| None).collect();
+    for ((bucket, results), keyed) in buckets.iter().zip(full).zip(keyed) {
+        for ((&ordinal, result), keyed) in bucket.ordinals.iter().zip(results).zip(keyed) {
+            compared += 1;
+            let kept = &pending[ordinal];
+            let what = match result {
+                Err(reason) => Some(format!("full path failed: {reason}")),
+                Ok((fact, full)) => {
+                    let accepted_same = match (&full.accepted, &kept.accepted) {
+                        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                        (None, None) => true,
+                        _ => false,
+                    };
+                    let what = if fact != keyed.fact {
+                        Some(format!("modifier fact {:?} != {fact:?}", keyed.fact))
+                    } else if full.write.write != kept.write.write {
+                        Some("write".into())
+                    } else if full.write.default != kept.write.default {
+                        Some(format!(
+                            "default {:?} != {:?}",
+                            kept.write.default, full.write.default
+                        ))
+                    } else if full.write.phase != kept.write.phase {
+                        Some("phase".into())
+                    } else if full.write.runtime_value != kept.write.runtime_value {
+                        Some("runtime value".into())
+                    } else if full.write.source_features != kept.write.source_features {
+                        Some("source features".into())
+                    } else if !accepted_same {
+                        Some("accepted classification".into())
+                    } else {
+                        None
+                    };
+                    ordered[ordinal] = Some(full);
+                    what
+                }
+            };
+            if let Some(what) = what {
+                differ.push((ordinal, keyed.held.is_some(), what));
+            }
         }
-    })
+    }
+    report_verify(compared, &differ, writes);
+    ordered.into_iter().collect()
+}
+fn report_verify(compared: usize, differ: &[(usize, bool, String)], writes: &[InitializerWrite]) {
+    crate::daemon_eprintln!(
+        "native init verify: {compared} writes compared, {} differ{}",
+        differ.len(),
+        if differ.is_empty() { "" } else { " MISMATCH" }
+    );
+    for (ordinal, kept, what) in differ.iter().take(6) {
+        crate::daemon_eprintln!(
+            "native init verify:   write {ordinal} ({}{:?}): {what}",
+            if *kept { "kept by key, " } else { "" },
+            writes.get(*ordinal).map(|write| &write.target)
+        );
+    }
+}
+/// `DMB_INIT_VERIFY`: issue the full path's tokens and groups afresh and compare them with the keyed result's.
+fn verify_tokens(full: Vec<PendingWrite>, classified: &ClassifiedInitializers, debug_defined: bool) {
+    let mut ordinal = 0;
+    let mut tokens = crate::initializer_tokens::Tokens::new(debug_defined);
+    let fresh = match finish_pending_shared(full.into_iter(), &mut ordinal, &mut tokens) {
+        Ok(fresh) => fresh,
+        Err(reason) => {
+            crate::daemon_eprintln!(
+                "native init verify: 0 tokens compared, 1 differ MISMATCH (not issued: {reason})"
+            );
+            return;
+        }
+    };
+    let mut differ = Vec::new();
+    for (index, (a, b)) in classified.writes.iter().zip(&fresh.writes).enumerate() {
+        if a.default != b.default || a.source_ordinal != b.source_ordinal {
+            differ.push((index, format!("token {:?} != {:?}", a.default, b.default)));
+        }
+    }
+    if classified.writes.len() != fresh.writes.len() {
+        differ.push((0, "write count".into()));
+    }
+    let groups = |value: &ClassifiedInitializers| {
+        value
+            .groups
+            .iter()
+            .map(|group| (group.receiver, group.declaration_presence, group.writes.clone()))
+            .collect::<Vec<_>>()
+    };
+    let groups_equal = groups(classified) == groups(&fresh);
+    if !groups_equal {
+        differ.push((0, "groups".into()));
+    }
+    crate::daemon_eprintln!(
+        "native init verify: {} tokens compared, {} differ ({} groups){}",
+        fresh.writes.len(),
+        differ.len(),
+        fresh.groups.len(),
+        if differ.is_empty() { "" } else { " MISMATCH" }
+    );
+    for (index, what) in differ.iter().take(6) {
+        crate::daemon_eprintln!("native init verify:   write {index}: {what}");
+    }
 }
