@@ -1,0 +1,5 @@
+list_op	code/content/stores.dm	33
+refused	code/content/stores.dm	31
+refused	code/content/stores.dm	38
+unproven	code/content/stores.dm	26
+unproven	code/content/stores.dm	27
