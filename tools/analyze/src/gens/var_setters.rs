@@ -12,7 +12,8 @@
 //!
 //! A const variable has no branch (it cannot be written). A static or global variable has one: the host lists it in `vars` (the
 //! `GLOB` globals are `var/global`), and a write through the branch writes the shared value, as `vars[name] = v` did. A type declared in a test-only file gets its branches in the test
-//! guard (a second definition whose `..()` reaches the production one).
+//! guard (a second definition whose `..()` reaches the production one), and so does a variable declared in the test branch of a conditional
+//! (`#if defined(UNIT_TESTS)`) in any file, generated ones included.
 
 use std::collections::BTreeMap;
 
@@ -69,6 +70,8 @@ impl Generator for VarSetters {
             return;
         };
         let test_types = crate::sem::gen::test_only_types(cx.tree);
+        // file -> per line, whether it is in a test-build branch (`sem::gen::test_guarded_lines`), read once per file that declares a var.
+        let mut guarded: std::collections::HashMap<String, Vec<bool>> = std::collections::HashMap::new();
         // type -> (production branches, test-only branches); a branch is (var name, check).
         let mut rows: BTreeMap<String, (Vec<(String, Option<String>)>, Vec<(String, Option<String>)>)> = BTreeMap::new();
         for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
@@ -98,7 +101,20 @@ impl Generator for VarSetters {
                 } else {
                     Some(declared)
                 };
-                let test = test_types.contains(&path) || (!builtin && sem.file_of(decl.location).is_some_and(crate::sem::gen::test_only));
+                // Test-only: the type is, or the declaration is in a test-only file or in the test branch of a conditional (a
+                // `#if defined(UNIT_TESTS)` global in a production file, a generated test fixture's ACTION variables): a production
+                // compile has no such variable, so its branch would be "undefined var" there.
+                let test = test_types.contains(&path)
+                    || (!builtin
+                        && sem.file_of(decl.location).is_some_and(|f| {
+                            crate::sem::gen::test_only(f)
+                                || guarded
+                                    .entry(f.to_string())
+                                    .or_insert_with(|| cx.tree.get(f).map(|sf| crate::sem::gen::test_guarded_lines(sf.text())).unwrap_or_default())
+                                    .get((decl.location.line as usize).wrapping_sub(1))
+                                    .copied()
+                                    .unwrap_or(false)
+                        }));
                 let e = rows.entry(path.clone()).or_default();
                 if test {
                     e.1.push((name.clone(), check));
