@@ -23,6 +23,9 @@ pub enum Narrow {
     /// A test that holds only for some values of a kind (two-argument `ispath(x, T)`): it narrows to the kind
     /// when it holds and says nothing when it fails (`x` may be a path outside `T`).
     KindSome(u16),
+    /// `x == "t"` (a `StrId`): holds only for that text; when it fails and the text is `"vars"`, `x` is any text but `"vars"`
+    /// (`lattice::NOT_VARS`), what bounds a computed `vars[x]` read after the generated readers' guard.
+    Text(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -525,6 +528,24 @@ impl Interp {
             (Narrow::Kind(k), false) => v.without(k),
             (Narrow::KindSome(k), true) => AVal { bits: v.bits & k, ..v }.norm(),
             (Narrow::KindSome(_), false) => v,
+            (Narrow::Text(t), true) => {
+                let mut r = AVal { bits: v.bits & STR, ..v }.norm();
+                if r.has(STR) {
+                    r.s = t;
+                }
+                r
+            }
+            (Narrow::Text(t), false) => {
+                if !v.has(STR) {
+                    v
+                } else if v.s == t {
+                    v.without(STR)
+                } else if (v.s == ANY || v.s == LIT) && m.name_texts.get(b"vars".as_slice()) == Some(&t) {
+                    AVal { s: crate::lattice::NOT_VARS, ..v }
+                } else {
+                    v
+                }
+            }
             (Narrow::Type(t), true) => {
                 if t & PRIM != 0 {
                     if t & 0xff == 40 { AVal { bits: v.bits & (LIST | VARS | GVARS), ..v }.norm() } else { v }
@@ -793,6 +814,16 @@ impl Interp {
         self.ev(p, pc, Event::FieldWrite { recv, locs: locs_out, value: v.v });
     }
 
+    /// A key that cannot be the text "vars": no text at all, a text proven not to be "vars" (`lattice::NOT_VARS`, the generated
+    /// readers' guard) or one known text other than "vars". Its other kinds cannot reach the list either: a number indexes a name
+    /// (a text, joined by the caller), null and anything else read null.
+    fn not_vars(m: &Model, key: AVal) -> bool {
+        if !key.has(STR) || key.s == crate::lattice::NOT_VARS {
+            return true;
+        }
+        key.one_text().is_some_and(|t| m.name_texts.get(b"vars".as_slice()) != Some(&t))
+    }
+
     fn index_read(&mut self, m: &mut Model, p: u32, pc: usize, list: AVal, key: AVal, queue: &mut VecDeque<u32>) -> SV {
         let mut v = AVal::BOT;
         let mut prov = NOPROV;
@@ -812,7 +843,12 @@ impl Interp {
                 v = m.hier.join(v, x);
                 v = m.hier.join(v, AVal::NULLV);
                 prov = a;
-                v = m.hier.join(v, AVal::vars(list.vars));
+                // Unless the name is proven not to be "vars" (the generated readers' guard): `D.vars["vars"]` is the list itself.
+                if !Self::not_vars(m, key) {
+                    v = m.hier.join(v, AVal::vars(list.vars));
+                } else if key.has(NUM) {
+                    v = m.hier.join(v, AVal::STRV);
+                }
             }
         }
         if list.has(GVARS) {
@@ -823,10 +859,31 @@ impl Interp {
                     prov = l;
                 }
             } else {
-                // A computed global name: opaque, as above (`global.vars["vars"]` is the list itself).
-                v = m.hier.join(v, m.opaque());
-                v = m.hier.join(v, AVal::bits(GVARS));
-                prov = m.root(Cat::ListElement, p, pc as u32);
+                if Self::not_vars(m, key) {
+                    // A name proven not to be "vars" (the generated `global_var_by_name()` guard): any global, read through one
+                    // aggregate location, so a list it returns is the global's own (followed) list, not an unfollowed copy.
+                    // The image lists `global.vars` itself as a global named "vars": the guard excludes it.
+                    let vars_name = m.name_texts.get(b"vars".as_slice()).copied();
+                    let locs: Vec<u32> = (0..m.global_loc.len())
+                        .filter(|&g| Some(m.image.globals[g].name.0) != vars_name)
+                        .map(|g| m.global_loc[g])
+                        .collect();
+                    let a = m.agg(&locs, queue);
+                    v = m.hier.join(v, self.read_loc(m, a));
+                    v = m.hier.join(v, AVal::NULLV);
+                    if key.has(NUM) {
+                        v = m.hier.join(v, AVal::STRV);
+                    }
+                    prov = a;
+                } else {
+                    // A computed global name: opaque, as above (`global.vars["vars"]` is the list itself).
+                    if m.gvars_reads.len() < 64 && !m.gvars_reads.iter().any(|e| (e.0, e.1) == (p, pc as u32)) {
+                        m.gvars_reads.push((p, pc as u32, key));
+                    }
+                    v = m.hier.join(v, m.opaque());
+                    v = m.hier.join(v, AVal::bits(GVARS));
+                    prov = m.root(Cat::ListElement, p, pc as u32);
+                }
             }
         }
         if list.has(LIST) {
@@ -1335,8 +1392,19 @@ impl Interp {
                 };
             }
             0x37 | 0x71 => {
-                self.pop(st, m);
-                st.flag = Fact::None;
+                // Teq: compare the popped value with the one under it (kept), into the flag. `if(x == "t")` compiles to it, so
+                // a slot compared with one constant text gets a fact (`Narrow::Text`), as the pushing form (0x140) does below.
+                let b = self.pop(st, m);
+                let a = st.stack.last().copied();
+                let text = |v: &SV| if v.v.bits == STR { v.v.one_text() } else { None };
+                st.flag = match a {
+                    Some(a) => match (a.fact, b.fact) {
+                        (Fact::Var(s), _) if text(&b).is_some() => Fact::Is(s, Narrow::Text(text(&b).unwrap()), true),
+                        (_, Fact::Var(s)) if text(&a).is_some() => Fact::Is(s, Narrow::Text(text(&a).unwrap()), true),
+                        _ => Fact::None,
+                    },
+                    None => Fact::None,
+                };
             }
             0xa9 => {
                 let k = if word(insn, 0) == 11 { 3 } else { 2 };
@@ -1349,7 +1417,18 @@ impl Interp {
                 if matches!(op, 0x39..=0x3c) {
                     self.ev(p, pc, Event::Arith { op, a: a.v, b: b.v });
                 }
-                self.push(st, SV::of(AVal::NUMV, NOPROV));
+                // `x == "t"` / `x != "t"` with `x` a slot and `"t"` one constant text: a fact on the slot.
+                let fact = if matches!(op, 0x38 | 0x140 | 0x141) {
+                    let text = |v: &SV| if v.v.bits == STR { v.v.one_text() } else { None };
+                    match (a.fact, b.fact) {
+                        (Fact::Var(s), _) if text(&b).is_some() => Fact::Is(s, Narrow::Text(text(&b).unwrap()), op == 0x140),
+                        (_, Fact::Var(s)) if text(&a).is_some() => Fact::Is(s, Narrow::Text(text(&a).unwrap()), op == 0x140),
+                        _ => Fact::None,
+                    }
+                } else {
+                    Fact::None
+                };
+                self.push(st, SV { v: AVal::NUMV, prov: NOPROV, fact });
             }
             0x3e | 0x3f | 0x40 | 0x41 | 0x42 | 0x6a | 0x7e | 0x7f | 0x80 | 0x82 | 0x83 => {
                 let b = self.pop(st, m);
