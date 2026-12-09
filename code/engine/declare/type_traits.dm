@@ -156,7 +156,7 @@ GLOBAL_LIST_EMPTY(type_trait_interned)
 	if(!(field in now.vars))
 		stack_trace("set_trait: [kind] has no field [field]")
 		return FALSE
-	if(now.vars[field] == value)
+	if(now.get_var_by_name(field) == value)
 		return FALSE
 	// Copy on write, shared: instances that make the same write to the same trait (every item of one blueprint sets the same fields) hold one interned
 	// variant, not a copy each. A variant is read-only; a holder writing it again moves to the next variant (or a private copy, for a value that is not
@@ -247,7 +247,7 @@ GLOBAL_LIST_EMPTY(type_trait_engine_list)
 		for(var/field in T.vars)
 			if(type_trait_plain_vars()[field])
 				continue
-			out["@[kind].[field]"] = T.vars[field]
+			out["@[kind].[field]"] = T.get_var_by_name(field)
 	return out
 
 /// The vars every trait datum has (type, kind, ...): not trait fields.

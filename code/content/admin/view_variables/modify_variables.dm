@@ -537,7 +537,7 @@ GLOBAL_PROTECT(VVpixelmovement)
 	var/list/trait_field = O ? type_trait_field_named(O, field_name) : null
 	if(!trait_field)
 		return ASK_STOP
-	var/old_value = type_trait_of(O, trait_field[1]).vars[trait_field[2]]
+	var/old_value = type_trait_of(O, trait_field[1]).get_var_by_name(trait_field[2])
 	var/default = vv_get_class(field_name, old_value)
 	return asked.ask_child(/datum/ask_sequence/picker/vv_pick, "picked", list("default_class" = default, "current_value" = old_value, "var_name" = field_name))
 
@@ -547,7 +547,7 @@ GLOBAL_PROTECT(VVpixelmovement)
 	var/list/trait_field = O ? type_trait_field_named(O, field_name) : null
 	if(!trait_field)
 		return
-	var/old_value = type_trait_of(O, trait_field[1]).vars[trait_field[2]]
+	var/old_value = type_trait_of(O, trait_field[1]).get_var_by_name(trait_field[2])
 	var/list/value = asked.get("picked")
 	if(!value["class"])
 		return

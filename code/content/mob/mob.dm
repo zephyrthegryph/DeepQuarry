@@ -1601,7 +1601,7 @@ MSG_DEF_SELF(vv/no_languages, "This mob knows no languages.")
 	var/list/to_edit = STATE_PEEK(src, item_misc, user_vars_to_edit)
 	for(var/variable in remembered)
 		if(variable in user.vars)
-			if(user.vars[variable] == to_edit?[variable])
+			if(user.get_var_by_name(variable) == to_edit?[variable])
 				user.set_var_by_name(variable, remembered[variable])
 	STATE_SET(src, item_misc, user_vars_remembered, null)
 
@@ -1618,7 +1618,7 @@ MSG_DEF_SELF(vv/no_languages, "This mob knows no languages.")
 					if(!remembered)
 						remembered = list()
 						STATE_SET(src, item_misc, user_vars_remembered, remembered)
-					remembered[variable] = user.vars[variable]
+					remembered[variable] = user.get_var_by_name(variable)
 					user.vv_edit_var(variable, to_edit[variable])
 	else
 		item_restore_user_vars(user)

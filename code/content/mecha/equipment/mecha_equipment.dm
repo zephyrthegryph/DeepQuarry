@@ -180,8 +180,8 @@ MSG_DEF_SELF(mecha/weapon_needs_combat, "Only a combat exosuit can mount a weapo
 	var/list/row = mecha_hardpoint_vars(equip_type)
 	if(!row)
 		return FALSE
-	var/list/held = M.vars[row[1]]
-	return length(held) < M.vars[row[2]]
+	var/list/held = M.get_var_by_name(row[1])
+	return length(held) < M.get_var_by_name(row[2])
 
 /// Why this equipment can't go on M now, or null (a pure requirement: it reads the exosuit, never changes it). A duplicate is refused unless
 /// allow_duplicate; its own hardpoint type first, then the universal hardpoints, which take a weapon only on a combat exosuit.

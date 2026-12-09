@@ -2087,7 +2087,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		list("micro_weapon_equipment", "Micro Weapon"),
 	)
 	for(var/list/k in equip_kinds)
-		var/list/L = vars[k[1]]
+		var/list/L = get_var_by_name(k[1])
 		for(var/obj/item/mecha_parts/mecha_equipment/W as anything in L)
 			equip += list(list(
 				"id" = handle_of(W),

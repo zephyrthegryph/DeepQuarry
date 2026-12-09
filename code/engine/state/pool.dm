@@ -77,7 +77,7 @@ GLOBAL_VAR_INIT(pool_poison, FALSE)
 	. = list()
 	var/list/plan = pool_reset_plan(src)
 	for(var/name in plan)
-		var/value = vars[name]
+		var/value = get_var_by_name(name)
 		.[name] = islist(value) ? json_encode(value) : value
 
 /// The fields of a pooled datum a release resets: var name -> POOL_RESET_VALUE / POOL_RESET_LIST
@@ -100,13 +100,13 @@ GLOBAL_VAR_INIT(pool_poison, FALSE)
 	for(var/name in D.vars)
 		if(base_vars[name])
 			continue
-		var/current = D.vars[name]
+		var/current = D.get_var_by_name(name)
 		if(islist(current))
 			plan[name] = POOL_RESET_LIST
 			GLOB.pool_list_templates["[D.type]:[name]"] = pool_deep_copy(current)
 		else
 			plan[name] = POOL_RESET_VALUE
-			initials[name] = initial(D.vars[name])
+			initials[name] = D.initial_var_by_name(name)
 	GLOB.pool_initial_values[D.type] = initials
 	plans[D.type] = plan
 	return plan
@@ -238,17 +238,15 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/object_pool)
 		#endif
 		direct.reset()
 	else if(pool.plan)
-		// One vars list for the whole release: D.vars builds a fresh list object per evaluation.
-		var/list/fields = D.vars
 		var/list/names = pool.value_names
 		var/list/values = pool.value_initials
 		for(var/i in 1 to length(names))
 			var/name = names[i]
 			var/value = values[i]
-			if(fields[name] != value) // most fields of a context are never written: a read is cheaper than a write, and the write would store the default
-				fields[name] = value
+			if(D.get_var_by_name(name) != value) // most fields of a context are never written: a read is cheaper than a write, and the write would store the default
+				D.set_var_by_name(name, value)
 		for(var/name in pool.list_names)
-			var/list/kept = fields[name]
+			var/list/kept = D.get_var_by_name(name)
 			if(kept)
 				var/list/template = pool.templates[name]
 				if(length(kept) || length(template)) // an empty list that should be empty is already reset
@@ -320,12 +318,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/object_pool)
 
 /// Test builds: after a compiled reset, every field of the reset plan holds what the generic reset would have written. CRASH names the first that does not.
 /proc/pool_direct_reset_check(datum/D, datum/object_pool/pool)
-	var/list/fields = D.vars
 	for(var/i in 1 to length(pool.value_names))
 		var/name = pool.value_names[i]
-		if(fields[name] != pool.value_initials[i])
-			CRASH("pool_reset_direct() of [D.type] left [name] = [fields[name]]: the compiled reset misses a field")
+		if(D.get_var_by_name(name) != pool.value_initials[i])
+			CRASH("pool_reset_direct() of [D.type] left [name] = [D.get_var_by_name(name)]: the compiled reset misses a field")
 	for(var/name in pool.list_names)
-		var/list/kept = fields[name]
+		var/list/kept = D.get_var_by_name(name)
 		if(length(kept) != length(pool.templates[name]))
 			CRASH("pool_reset_direct() of [D.type] left list [name] with [length(kept)] entries")

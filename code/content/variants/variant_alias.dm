@@ -19,7 +19,7 @@
 	var/glob_name = GLOB.variant_tables[parent]
 	if(!glob_name)
 		return null
-	var/list/table = GLOB.vars[glob_name]
+	var/list/table = GLOB.get_var_by_name(glob_name)
 	if(!islist(table) || !islist(table[copytext(path_text, slash + 1)]))
 		return null
 	return path_text
@@ -55,7 +55,7 @@
 		if(!ispath(parent, /atom))
 			continue
 		var/atom/base = parent
-		var/list/table = GLOB.vars[GLOB.variant_tables[parent]]
+		var/list/table = GLOB.get_var_by_name(GLOB.variant_tables[parent])
 		for(var/key in table)
 			var/list/row = table[key]
 			names["[parent]/[key]"] = row["name"] || initial(base.name) || key
@@ -102,7 +102,7 @@
 		if(row && (var_name in row))
 			return row[var_name]
 	var/atom/A = path
-	return initial(A.vars[var_name])
+	return A.initial_var_by_name(var_name)
 
 /// The first thing in the world that `type` names (a path, or a VARIANT() reference), as locate(path) finds one; null when there is none.
 /proc/variant_locate(type)

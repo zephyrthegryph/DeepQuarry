@@ -59,7 +59,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/trait)
 	if(var_changes)
 		for(var/V in var_changes)
 			if(V == "flags") // Is bitflag, implimentation means traits can only GIVE you flags, not remove them.
-				S.set_var_by_name(V, S.vars[V] | var_changes[V])
+				S.set_var_by_name(V, S.get_var_by_name(V) | var_changes[V])
 			else
 				if(!S.set_acceptance_shape_field(V, var_changes[V]))
 					S.set_var_by_name(V, var_changes[V])
@@ -117,22 +117,22 @@ TYPE_TABLE_DECLARE(/datum/trait, granted_verb_list, null)
 	if(var_changes)
 		for(var/V in var_changes)
 			if(V == "flags") // Is bitflag, this assumes traits can only ever GIVE you flags.
-				if(!(initial(S.vars[V]) & var_changes[V]))
-					S.set_var_by_name(V, S.vars[V] & ~var_changes[V])
+				if(!(S.initial_var_by_name(V) & var_changes[V]))
+					S.set_var_by_name(V, S.get_var_by_name(V) & ~var_changes[V])
 			else
-				if(!S.set_acceptance_shape_field(V, initial(S.vars[V])))
-					S.set_var_by_name(V, initial(S.vars[V]))
+				if(!S.set_acceptance_shape_field(V, S.initial_var_by_name(V)))
+					S.set_var_by_name(V, S.initial_var_by_name(V))
 	if (trait_prefs)
 		for (var/trait in trait_prefs)
 			switch(has_preferences[trait][3])
 				if(TRAIT_NO_VAREDIT_TARGET)
 					continue
 				if(TRAIT_VAREDIT_TARGET_SPECIES)
-					if(!S.set_acceptance_shape_field(trait, initial(S.vars[trait])))
-						S.set_var_by_name(trait, initial(S.vars[trait]))
+					if(!S.set_acceptance_shape_field(trait, S.initial_var_by_name(trait)))
+						S.set_var_by_name(trait, S.initial_var_by_name(trait))
 				if(TRAIT_VAREDIT_TARGET_MOB)
 					if(trait in H.vars)
-						H.set_var_by_name(trait, initial(H.vars[trait]))
+						H.set_var_by_name(trait, H.initial_var_by_name(trait))
 					else // a lazy state field or trait field of the mob: back to its default
 						vars_write(H, trait, vv_var_default(H, trait))
 	if(mutation)
@@ -197,7 +197,7 @@ TYPE_TABLE_DECLARE(/datum/trait, granted_verb_list, null)
 			if(migrated)
 				P.update_preference_by_type(migrated.type, migrated.create_default_value())
 			else
-				P.set_var_by_name(V, initial(P.vars[V]))
+				P.set_var_by_name(V, P.initial_var_by_name(V))
 	return
 
 /datum/trait/proc/get_default_prefs()

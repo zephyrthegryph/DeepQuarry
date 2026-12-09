@@ -86,7 +86,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/scheduler_type_table)
 		if("var")
 			if(!holder)
 				return null
-			return holder.vars[L[2]]
+			return holder.get_var_by_name(L[2])
 		if("derived")
 			return holder && derived_derived(holder, L[2])
 	return spec

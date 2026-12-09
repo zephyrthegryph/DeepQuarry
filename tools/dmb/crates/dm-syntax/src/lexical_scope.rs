@@ -17,6 +17,28 @@ pub fn local_name(declaration: &str) -> Option<&str> {
     if raw.starts_with("static/") || raw.starts_with("global/") {
         return None;
     }
+    // `var/n as num`: DreamMaker accepts an input type on a local and ignores it.
+    // Whitespace inside an array dimension (`var/list/l[max(n + 1, 0)]`) is part of the name's declaration, not an input type.
+    let mut depth = 0usize;
+    let split = raw.char_indices().find(|&(_, ch)| {
+        match ch {
+            '[' | '(' => depth += 1,
+            ']' | ')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        depth == 0 && ch.is_whitespace()
+    });
+    let raw = match split.map(|(at, ch)| (&raw[..at], &raw[at + ch.len_utf8()..])) {
+        Some((head, tail)) => {
+            let tail = tail.trim_start();
+            let annotation = tail.strip_prefix("as").filter(|rest| rest.starts_with(char::is_whitespace))?;
+            if annotation.trim().is_empty() {
+                return None;
+            }
+            head
+        }
+        None => raw,
+    };
     let raw_name = raw.rsplit('/').next()?;
     let name = raw_name.split_once('[').map_or(raw_name, |(name, _)| name);
     (!name.is_empty() && name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')).then_some(name)
@@ -116,6 +138,15 @@ impl<T> LexicalScopes<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn local_names_with_input_types_and_dimensions() {
+        assert_eq!(local_name("var/n as num"), Some("n"));
+        assert_eq!(local_name("var/obj/item/x as obj|null"), Some("x"));
+        assert_eq!(local_name("var/list/l[max(n + 1, 0)]"), Some("l"));
+        assert_eq!(local_name("var /mob/living/carbon/a"), Some("a"));
+        assert_eq!(local_name("var/n as"), None);
+        assert_eq!(local_name("var/n junk"), None);
+    }
     #[test]
     fn argument_shadowing_branch_redeclarations_and_frame_order_match_lowering() {
         let mut scopes = LexicalScopes::new(["x", "other", "x"]);

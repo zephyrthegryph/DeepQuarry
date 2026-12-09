@@ -257,6 +257,13 @@ fn walk(items: &[Item], owner: &str, context: &mut AdapterContext<'_>) {
                     } else {
                         absolute(owner, prefix.trim_end_matches('/'))?
                     };
+                    // DreamMaker: `var/x as /obj/item` is `input type (/obj/item) must be atomic`; only the input
+                    // type names (`num`, `text`, `obj`, ...) may follow `as` on a var.
+                    if let Some((_, annotation)) = declaration.split_once(" as ") {
+                        if let Some(part) = annotation.split('|').map(str::trim).find(|part| part.starts_with('/')) {
+                            return Err(format!("input type ({part}) must be atomic").into());
+                        }
+                    }
                     let tail = dm_syntax::normalize_declaration_type(tail)
                         .split_once(" as ")
                         .map_or(tail, |(declaration, _)| declaration)

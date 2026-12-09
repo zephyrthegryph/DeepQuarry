@@ -722,7 +722,7 @@ GLOBAL_VAR(test_select_names)
 			already = TRUE
 			break
 	if(!already)
-		LAZYADD(saved_vars, list(list(target, name, target.vars[name])))
+		LAZYADD(saved_vars, list(list(target, name, target.get_var_by_name(name))))
 	target.set_var_by_name(name, value)
 	return value
 
@@ -937,10 +937,10 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 			continue
 		var/list/row = before[D]
 		for(var/name in row)
-			if(D.vars[name] == row[name])
+			if(D.get_var_by_name(name) == row[name])
 				continue
 			if(log_label)
-				log_test("[log_label]: [D] ([D.type]) [name] = [D.vars[name]] -> [row[name]]")
+				log_test("[log_label]: [D] ([D.type]) [name] = [D.get_var_by_name(name)] -> [row[name]]")
 			var/setter = "set_[name]"
 			if(hascall(D, setter))
 				call(D, setter)(row[name])
@@ -1425,7 +1425,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	for(var/name in GLOB.vars)
 		if(ignored[name])
 			continue
-		var/value = GLOB.vars[name]
+		var/value = GLOB.get_var_by_name(name)
 		if(isnull(value) || isnum(value) || istext(value) || ispath(value))
 			.[name] = list(value)
 
@@ -1443,7 +1443,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	for(var/name in GLOB.vars)
 		if(ignored[name])
 			continue
-		var/value = GLOB.vars[name]
+		var/value = GLOB.get_var_by_name(name)
 		var/list/box = before[name]
 		if(!box)
 			continue
@@ -1688,7 +1688,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 		var/list/seen = list()
 		for(var/name in unit_test_machine_vars())
 			if(name in M.vars)
-				seen[name] = M.vars[name]
+				seen[name] = M.get_var_by_name(name)
 		.[M] = seen
 
 /// Logs "STATE LEAK" for each watched machine whose guarded settings the test changed.
@@ -1698,8 +1698,8 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 			continue
 		var/list/was = before[M]
 		for(var/name in was)
-			if(M.vars[name] != was[name])
-				var/text = "STATE LEAK: [test_path] left [M] ([M.type]) at ([M.x],[M.y],[M.z]) with [name] = [M.vars[name]] (was [was[name]]). Every later test sees the changed machine: set it through set_var() or put it back in the test."
+			if(M.get_var_by_name(name) != was[name])
+				var/text = "STATE LEAK: [test_path] left [M] ([M.type]) at ([M.x],[M.y],[M.z]) with [name] = [M.get_var_by_name(name)] (was [was[name]]). Every later test sees the changed machine: set it through set_var() or put it back in the test."
 				log_test(text)
 				found?.Add(text)
 
@@ -1767,7 +1767,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 		var/list/seen = list()
 		for(var/name in names)
 			if(name in A.vars)
-				seen[name] = A.vars[name]
+				seen[name] = A.get_var_by_name(name)
 		.[A] = seen
 
 /// Logs "STATE LEAK" for each area whose power or alarm state the test changed (and adds it to `found`, which fails the test).
@@ -1777,8 +1777,8 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 			continue
 		var/list/was = before[A]
 		for(var/name in was)
-			if(A.vars[name] != was[name])
-				var/text = "STATE LEAK: [test_path] left [A] ([A.type]) with [name] = [A.vars[name]] (was [was[name]]). Every machine in it behaves differently in later tests: put it back in the test."
+			if(A.get_var_by_name(name) != was[name])
+				var/text = "STATE LEAK: [test_path] left [A] ([A.type]) with [name] = [A.get_var_by_name(name)] (was [was[name]]). Every machine in it behaves differently in later tests: put it back in the test."
 				log_test(text)
 				found?.Add(text)
 

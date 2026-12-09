@@ -174,7 +174,7 @@ GLOBAL_TABLE(belly_default_lists, GLOBAL_PROC_REF(build_belly_default_lists))
 	var/list/defaults = GLOBAL_TABLE_GET(belly_default_lists)
 	var/list/type_lists = GLOB.belly_type_shared_lists[type]
 	for(var/var_name in defaults)
-		var/list/current = vars[var_name]
+		var/list/current = get_var_by_name(var_name)
 		if(isnull(current))
 			set_var_by_name(var_name, defaults[var_name])
 			continue
@@ -190,7 +190,7 @@ GLOBAL_TABLE(belly_default_lists, GLOBAL_PROC_REF(build_belly_default_lists))
 /// After a load: every list equal to the shared one goes back to sharing it.
 /obj/belly/proc/belly_reshare_lists()
 	for(var/var_name in GLOBAL_TABLE_GET(belly_default_lists))
-		var/list/current = vars[var_name]
+		var/list/current = get_var_by_name(var_name)
 		var/list/shared = belly_shared_list(var_name)
 		if(current == shared)
 			continue
@@ -230,7 +230,7 @@ GLOBAL_TABLE(belly_default_lists, GLOBAL_PROC_REF(build_belly_default_lists))
 /obj/belly/proc/belly_unshared_list_names()
 	. = list()
 	for(var/var_name in GLOBAL_TABLE_GET(belly_default_lists))
-		if(vars[var_name] != belly_shared_list(var_name))
+		if(get_var_by_name(var_name) != belly_shared_list(var_name))
 			. += var_name
 
 /// The lists this belly holds for itself rather than shares: customized shared-list vars and

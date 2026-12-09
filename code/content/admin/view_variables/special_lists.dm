@@ -5,7 +5,7 @@ GLOBAL_LIST_INIT(vv_special_lists, init_special_list_names())
 	var/list/output = list()
 	var/obj/sacrifice = new
 	for(var/varname in sacrifice.vars)
-		var/value = sacrifice.vars[varname]
+		var/value = sacrifice.get_var_by_name(varname)
 		if(!islist(value))
 			if(!isdatum(value) && hascall(value, "Cut"))
 				output += varname

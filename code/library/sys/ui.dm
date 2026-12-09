@@ -15,7 +15,7 @@
 /datum/proc/ui_interface(mob/user)
 	var/datum/entry/declared = present_interface(src)
 	var/window_var = declared?.args["window_var"]
-	return declared?.args["window"] || (istext(window_var) && (window_var in vars) ? vars[window_var] : null) || tgui_id
+	return declared?.args["window"] || (istext(window_var) && (window_var in vars) ? get_var_by_name(window_var) : null) || tgui_id
 
 /// The answer to a question one of `host`'s window buttons asked still counts: the window the answerer works it through is still open and
 /// interactive. A window host with no reach rule of its own says `request_usable(R)` as `return window_request_usable(src, R)`.
@@ -116,7 +116,7 @@
 		return null
 	var/state = declared.args["state"]
 	if(istext(state))
-		var/found = GLOB.vars[state]
+		var/found = GLOB.get_var_by_name(state)
 		if(!istype(found, /datum/tgui_state))
 			stack_trace("interface([declared.args["window"]]) on [host.type]: state \"[state]\" is not a tgui state global")
 			return null

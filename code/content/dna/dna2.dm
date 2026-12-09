@@ -83,11 +83,11 @@ SCHEMA(/datum/dna, base_species, schema_text())
 				body_markings_genetic -= GLOB.body_marking_nopersist_list
 				new_dna.set_var_by_name(A, body_markings_genetic)
 				continue
-		if(islist(vars[A]))
-			var/list/L = vars[A]
+		if(islist(get_var_by_name(A)))
+			var/list/L = get_var_by_name(A)
 			new_dna.set_var_by_name(A, L.Copy())
 			continue
-		new_dna.set_var_by_name(A, vars[A])
+		new_dna.set_var_by_name(A, get_var_by_name(A))
 	// uni_identity/struc_enzymes are derived from UI[]/SE[] on demand (see
 	// GetUniIdentity()/GetStrucEnzymes() below) and were copied above along with
 	// the rest of vars, so there is nothing further to refresh here.

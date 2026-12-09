@@ -38,7 +38,7 @@
 
 /datum/lifecycle_decls/proc/create_gas(datum/D)
 	var/var_name = gas[1]
-	if(isdatum(D.vars[var_name]))
+	if(isdatum(D.get_var_by_name(var_name)))
 		return
 	var/volume = lifecycle_decl_value(D, gas[2])
 	var/temperature = lifecycle_decl_value(D, gas[3]) || T20C
@@ -57,7 +57,7 @@
 	for(var/id in decls.registries)
 		registry_join(id, A)
 	for(var/list/service in decls.services)
-		var/datum/target = GLOB.vars[service[1]]
+		var/datum/target = GLOB.get_var_by_name(service[1])
 		if(target && service[2])
 			call(target, service[2])(A)
 	if(decls.binders)
@@ -67,7 +67,7 @@
 /// the core (leave_registries(), entity_teardown_rest()).
 /proc/lifecycle_decls_dematerialize(atom/A, datum/lifecycle_decls/decls)
 	for(var/list/service in decls.services)
-		var/datum/target = GLOB.vars[service[1]]
+		var/datum/target = GLOB.get_var_by_name(service[1])
 		if(target && service[3])
 			call(target, service[3])(A)
 	// A destroy already released them in phase 1.

@@ -247,7 +247,7 @@ GLOBAL_VAR_INIT(adjacency_held_runs, 0)
 	var/datum/entry/E = C.item
 	var/into = E.args["into"]
 	if(into)
-		if(holder.vars[into] == mask)
+		if(holder.get_var_by_name(into) == mask)
 			return
 		if(!holder.set_var_by_name(into, mask))
 			declare_report("adjacency.dm: [holder.type].[into] refused the engine's value: it does not fit the var's declared type")

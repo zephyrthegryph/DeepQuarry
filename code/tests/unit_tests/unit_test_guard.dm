@@ -173,16 +173,16 @@ GLOBAL_DATUM(unit_test_guard, /datum/unit_test_guard)
 		if(!was)
 			continue
 		for(var/name in was)
-			if(M.vars[name] != was[name])
+			if(M.get_var_by_name(name) != was[name])
 				if(is_thermostat_answer(M, name))
-					log_test("MACHINE GUARD: [M] ([M.type]) at ([M.x],[M.y],[M.z]) answered its room's drift: [name] [was[name]] -> [M.vars[name]] (not a leak)")
-					was[name] = M.vars[name]
+					log_test("MACHINE GUARD: [M] ([M.type]) at ([M.x],[M.y],[M.z]) answered its room's drift: [name] [was[name]] -> [M.get_var_by_name(name)] (not a leak)")
+					was[name] = M.get_var_by_name(name)
 					continue
-				var/text = "STATE LEAK: [who] left [M] ([M.type]) at ([M.x],[M.y],[M.z]) with [name] = [M.vars[name]] (was [was[name]]). Every later test sees the changed machine: set it through set_var() or put it back in the test."
+				var/text = "STATE LEAK: [who] left [M] ([M.type]) at ([M.x],[M.y],[M.z]) with [name] = [M.get_var_by_name(name)] (was [was[name]]). Every later test sees the changed machine: set it through set_var() or put it back in the test."
 				if(!quiet)
 					log_test(text)
 				found?.Add(text)
-				was[name] = M.vars[name]
+				was[name] = M.get_var_by_name(name)
 	if(full)
 		since_full = list()
 

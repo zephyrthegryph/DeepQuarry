@@ -305,7 +305,7 @@
 		for(var/name in thing.vars)
 			if(skip[name])
 				continue
-			var/list/value = thing.vars[name]
+			var/list/value = thing.get_var_by_name(name)
 			if(!islist(value))
 				continue
 			var/key = ref(value)
@@ -517,8 +517,8 @@
 	for(var/name in thing.vars)
 		if(skip[name])
 			continue
-		var/value = thing.vars[name]
-		if(value != initial(thing.vars[name]))
+		var/value = thing.get_var_by_name(name)
+		if(value != thing.initial_var_by_name(name))
 			row[3]++
 		if(!islist(value))
 			continue

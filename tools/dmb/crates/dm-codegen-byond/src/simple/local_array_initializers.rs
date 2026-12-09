@@ -7,8 +7,15 @@ impl Compiler<'_> {
         name: &str,
         declaration: &str,
     ) {
-        if let Some((path, _)) = declaration
-            .strip_prefix("var/")
+        // `var/T/x`, and `var /T/x` (DreamMaker reads a space after `var` the same way); an input type (`as num`) is not part of the path.
+        let raw = declaration.strip_prefix("var/").or_else(|| {
+            declaration
+                .strip_prefix("var")
+                .filter(|tail| tail.starts_with(char::is_whitespace))
+                .map(|tail| tail.trim_start().trim_start_matches('/'))
+        });
+        if let Some((path, _)) = raw
+            .map(|raw| raw.split_once(" as ").map_or(raw, |(head, _)| head).trim_end())
             .and_then(|raw| raw.rsplit_once('/'))
         {
             self.local_types

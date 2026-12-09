@@ -489,7 +489,7 @@ CAPABILITIES(/obj/random/multiple/random_size_crate/no_weapons/nofail)
 	var/turf_outdoors = OUTDOORS_AREA	// Will our turf be outdoors?
 
 CAPABILITIES(/obj/random/turf)
-	configure(map_resolver(vars = list("drop_get_turf", "override_outdoors", "turf_outdoors")))
+	configure(map_resolver(reads = list("drop_get_turf", "override_outdoors", "turf_outdoors")))
 	loot(
 		hook = GLOBAL_PROC_REF(loot_hook_random_turf),
 		table = list(
@@ -818,7 +818,7 @@ CAPABILITIES(/obj/random/forgotten_tram)
 
 // Mapping helpers apply to their level or area once the load is in place (map_resolve_later()).
 CAPABILITIES(/obj/effect/map_helper)
-	map_resolver(GLOBAL_PROC_REF(resolve_map_helper), vars = list("baseturf"))
+	map_resolver(GLOBAL_PROC_REF(resolve_map_helper), reads = list("baseturf"))
 
 /proc/resolve_map_helper(atom/loc, path, list/varedits)
 	map_resolve_later(GLOBAL_PROC_REF(map_helper_apply), get_turf(loc), path, varedits)

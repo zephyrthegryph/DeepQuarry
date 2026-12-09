@@ -2,7 +2,7 @@
 
 /// Drops the cooldown under `key` from one of the contracts system's tables (by var name), if it has one.
 /proc/contract_cooldown_clear(table, key)
-	var/list/cooldowns = SScontracts.vars[table]
+	var/list/cooldowns = SScontracts.get_var_by_name(table)
 	var/datum/contract_cooldown/cooldown = LAZYACCESS(cooldowns, key)
 	if(cooldown)
 		rel_remove(SScontracts, table, cooldown)

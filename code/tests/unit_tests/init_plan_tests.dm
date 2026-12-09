@@ -81,7 +81,7 @@
 	for(var/V in A.vars)
 		if(V in skip)
 			continue
-		var/value = A.vars[V]
+		var/value = A.get_var_by_name(V)
 		if(istext(value) && findtext(value, "\[0x"))
 			.[V] = "(instance ref)" // another instance's identity, not state
 		else if(isnull(value) || isnum(value) || istext(value) || ispath(value))
@@ -204,7 +204,7 @@
 	for(var/V in A.vars)
 		if(V in skip)
 			continue
-		var/value = A.vars[V]
+		var/value = A.get_var_by_name(V)
 		if(istext(value) && findtext(value, "\[0x"))
 			.[V] = "(instance ref)"
 		else if(isnull(value) || isnum(value) || istext(value) || ispath(value))

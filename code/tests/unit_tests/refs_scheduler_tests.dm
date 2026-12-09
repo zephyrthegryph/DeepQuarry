@@ -30,7 +30,7 @@ CAPABILITIES(/datum/refs_sched_dying_probe)
 	TEST_ASSERT_EQUAL(rec.owner_h, entity_handle_of(owner), "which is the owner's handle")
 	TEST_ASSERT_EQUAL(rec.owner(), owner, "and resolves to it")
 	for(var/name in rec.vars)
-		TEST_ASSERT(rec.vars[name] != owner, "[name] of the record holds the owner itself")
+		TEST_ASSERT(rec.get_var_by_name(name) != owner, "[name] of the record holds the owner itself")
 
 /// The owner is still reachable from its record while it is being deleted (hooks and the teardown need it), and not after the teardown.
 /datum/unit_test/sched_record_owner_survives_into_teardown

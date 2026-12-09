@@ -92,7 +92,7 @@
 /// `text` with each [var] of `var_names` replaced by that var of `source`.
 /proc/vv_substitute_vars(text, list/var_names, datum/source)
 	for(var/V in var_names)
-		text = replacetext(text, "\[[V]]", "[source.vars[V]]")
+		text = replacetext(text, "\[[V]]", "[source.get_var_by_name(V)]")
 	return text
 
 // ---------------------------------------------------------------- icons

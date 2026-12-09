@@ -137,13 +137,13 @@ CAPABILITIES(/datum/stored_item)
 /datum/stored_item/proc/sample_var(var_name)
 	if(LAZYLEN(instances))
 		var/atom/movable/real = instances[1]
-		return real.vars[var_name]
+		return real.get_var_by_name(var_name)
 	if(amount <= 0)
 		return null
 	var/atom/movable/sample = materialize(null)
 	if(!sample)
 		return null
-	. = sample.vars[var_name]
+	. = sample.get_var_by_name(var_name)
 	spent(sample)
 
 /// The holder calls this when a thing leaves its stock slot some other way.
@@ -162,11 +162,11 @@ CAPABILITIES(/datum/stored_item)
 /// applies (randpixel_xy()) -- none of these are the stack's identity (C5).
 /datum/stored_item/stack/hash_of(list/blob)
 	var/list/copy = blob.Copy()
-	var/list/vars = copy[STATE_KEY_VARS]
-	if(islist(vars))
-		vars = vars.Copy()
-		vars -= list("amount", "amount_at_make", "icon_state", "pixel_x", "pixel_y")
-		copy[STATE_KEY_VARS] = vars
+	var/list/saved = copy[STATE_KEY_VARS]
+	if(islist(saved))
+		saved = saved.Copy()
+		saved -= list("amount", "amount_at_make", "icon_state", "pixel_x", "pixel_y")
+		copy[STATE_KEY_VARS] = saved
 	return state_hash(copy)
 
 /datum/stored_item/stack/get_amount()

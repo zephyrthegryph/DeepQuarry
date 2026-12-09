@@ -651,13 +651,15 @@ results, so an unchanged rebuild takes about 1.3 s and a proc-body edit about 20
 first build is about two minutes.
 
 ```
-tools/build/build.sh dmbc                      # build tools/dmb/target/release/dmbc (cargo machine slot); skipped when current
+tools/build/build.sh dmbc                      # build and publish the compiler (cargo machine slot); skipped when current
 bash tools/focused_test.sh /datum/unit_test/<name>             # native by default
 DM_COMPILER=dreammaker bash tools/focused_test.sh /datum/unit_test/<name>   # the fallback
 ```
 
-No variable is needed: the executable defaults to `tools/dmb/target/release/dmbc[.exe]` and
-the engine template to `tools/dmb/fixtures/native_template.bin`. With the native compiler selected the
+No variable is needed: the executable is the published `current` (`E:/fluff-cache/dmb-bin`), built with the incremental
+`dev-fast` profile from one publish source tree into one shared target, so a one-line compiler edit on master publishes in minutes
+(CI builds `release`; `DMBC_PROFILE=release` builds a private release compiler for compile-speed numbers; both write the same `.dmb`,
+`tools/dmb/README.md` "Build profiles"), and the engine template is `tools/dmb/fixtures/native_template.bin`. With the native compiler selected the
 `dm`, `dm-test`, `test-repeat`, `bench` and `balance` targets depend on `dmbc` and rebuild it
 when its sources changed. Overrides: `NATIVE_COMPILER`, `NATIVE_ENGINE_TEMPLATE` (an explicit
 compiler is never rebuilt), `NATIVE_WORKERS` (default 4; `DMB_WORKERS` wins), `NATIVE_NO_DAEMON=1` (one-shot: no session, a new process per compile; set it only on purpose, no script sets it since 2026-12-06),

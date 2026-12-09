@@ -49,10 +49,12 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	var/frequency
 	var/filter_in
 	var/filter_out
+SCHEMA(/datum/cap_data/area_air_device, device_tag, schema_text())
+SCHEMA(/datum/cap_data/area_air_device, frequency, num())
 
 /datum/capability/lib/area_air_device/on_holder_init(datum/act/eval/A)
 	var/obj/machinery/holder = A.holder
-	if(!holder.vars[tag_var])
+	if(!holder.get_var_by_name(tag_var))
 		holder.assign_uid()
 		call(holder, "set_[tag_var]")(num2text(holder.uid))
 	area_air_join(holder, get_area(holder))
@@ -75,7 +77,7 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 		return
 	area_air_leave(holder)
 	data.area = A
-	data.device_tag = holder.vars[def.tag_var]
+	data.device_tag = holder.get_var_by_name(def.tag_var)
 	if(!A)
 		return
 	holder.name = A.air_device_register(def.kind, data.device_tag)
@@ -95,7 +97,7 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	var/datum/cap_data/area_air_device/data = area_air_data(holder)
 	if(!def || !data)
 		return
-	var/new_tag = holder.vars[def.tag_var]
+	var/new_tag = holder.get_var_by_name(def.tag_var)
 	if(new_tag == data.device_tag)
 		return
 	data.area?.air_device_rekey(def.kind, data.device_tag, new_tag)
@@ -110,7 +112,7 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	var/datum/cap_data/area_air_device/data = area_air_data(holder)
 	if(!def || !data)
 		return
-	var/frequency = holder.vars[def.frequency_var]
+	var/frequency = holder.get_var_by_name(def.frequency_var)
 	var/uid = data.area?.air_uid()
 	data.filter_in = (frequency == PUMPS_FREQ && uid) ? AIRALARM_AREA_FILTER(RADIO_FROM_AIRALARM, uid) : null
 	data.filter_out = (frequency == PUMPS_FREQ && uid) ? AIRALARM_AREA_FILTER(RADIO_TO_AIRALARM, uid) : null
@@ -124,7 +126,7 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	if(!def || !signal)
 		return
 	var/list/data = signal.data
-	if(!data["tag"] || data["tag"] != holder.vars[def.tag_var] || data["sigtype"] != "command")
+	if(!data["tag"] || data["tag"] != holder.get_var_by_name(def.tag_var) || data["sigtype"] != "command")
 		return
 	if(!holder.operable()) // after the addressing test: most packets on the frequency are for another device
 		return
@@ -150,14 +152,14 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	var/list/fields = def.status ? holder_call(holder, def.status) : list()
 	if(!islist(fields))
 		fields = list()
-	var/tag = holder.vars[def.tag_var]
+	var/tag = holder.get_var_by_name(def.tag_var)
 	fields["area"] = data.area?.air_uid()
 	fields["tag"] = tag
 	fields["device"] = def.kind
 	fields["power"] = holder.use_power
 	fields["sigtype"] = "status"
 	data.area?.air_device_report(def.kind, tag, fields)
-	var/datum/radio_frequency/radio = SSradio.return_frequency(holder.vars[def.frequency_var])
+	var/datum/radio_frequency/radio = SSradio.return_frequency(holder.get_var_by_name(def.frequency_var))
 	if(!radio)
 		return
 	var/datum/signal/signal = new

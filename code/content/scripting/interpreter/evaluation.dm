@@ -25,10 +25,10 @@
 			D=Eval(D)
 			if(!isobject(D))
 				return null
-			if(!D.vars.Find(v.id.id_name))
+			if(!(v.id.id_name in D.vars))
 				RaiseError(new/datum/runtimeError/UndefinedVariable("[v.object.ToString()].[v.id.id_name]"))
 				return null
-			return Eval(D.vars[v.id.id_name])
+			return Eval(D.get_var_by_name(v.id.id_name))
 	else if(istype(exp, /datum/node/expression))
 		RaiseError(new/datum/runtimeError/UnknownInstruction())
 	else

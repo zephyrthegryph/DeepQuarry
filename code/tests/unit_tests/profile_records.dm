@@ -137,9 +137,9 @@
 	var/list/wrong = list()
 	for(var/key in map)
 		var/list/where = map[key]
-		var/datum/record/R = H.vars[where[1]]
+		var/datum/record/R = H.get_var_by_name(where[1])
 		var/expected = P.read_preference(applied[key])
-		var/got = R.vars[where[2]]
+		var/got = R.get_var_by_name(where[2])
 		if(istext(expected) && istext(got) ? lowertext(expected) != lowertext(got) : expected != got)
 			wrong += "[key]: [expected] != [got]"
 	TEST_ASSERT(!length(wrong), "the save's values land in the records: [jointext(wrong, "; ")]")

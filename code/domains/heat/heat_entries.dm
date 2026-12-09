@@ -93,7 +93,7 @@ GLOBAL_LIST_EMPTY(heat_entry_edges)
 /// An entry argument's value: a constant, or nameof(v) of the declaring side.
 /proc/heat_entry_value(datum/declarer, spec, default = 0)
 	if(istext(spec) && (spec in declarer.vars))
-		spec = declarer.vars[spec]
+		spec = declarer.get_var_by_name(spec)
 	return isnum(spec) ? spec : default
 
 /// An endpoint of an entry as a reservoir: list(HEAT_TARGET_*, ref), or null.
@@ -123,7 +123,7 @@ GLOBAL_LIST_EMPTY(heat_entry_edges)
 	if(istext(spec) && findtext(spec, "heat:sky:") == 1)
 		return list(HEAT_TARGET_SPACE, text2num(copytext(spec, 10)))
 	if(istext(spec) && (spec in declarer.vars))
-		return heat_reservoir_of(declarer.vars[spec])
+		return heat_reservoir_of(declarer.get_var_by_name(spec))
 	return null
 
 /// Creates the Rust edge of a record. FALSE when an endpoint holds no heat (no gas yet, nowhere to be).

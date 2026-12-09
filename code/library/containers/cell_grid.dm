@@ -81,7 +81,7 @@ MSG_DEF_SELF(cell_grid/not_there, "it doesn't fit there")
 /// A size: the number written in the declaration, or what the holder's var of that name says now.
 /datum/capability/lib/cell_grid/proc/setting(atom/holder, value, fallback)
 	if(istext(value))
-		value = holder.vars[value]
+		value = holder.get_var_by_name(value)
 	return isnum(value) ? value : fallback
 
 /datum/capability/lib/cell_grid/proc/width(atom/holder)
@@ -101,7 +101,7 @@ MSG_DEF_SELF(cell_grid/not_there, "it doesn't fit there")
 	// A thing the holder keeps in a declared var is let go of first (the var is cleared through the relation, so the holder's own reactions to it
 	// run); it is owned again if it cannot be handed over.
 	var/held_in = held_var_of(holder, thing)
-	var/was_list = held_in && islist(holder.vars[held_in])
+	var/was_list = held_in && islist(holder.get_var_by_name(held_in))
 	if(held_in)
 		rel_take(holder, held_in, was_list ? thing : null)
 	if(!holder.grid_take_out(thing, A.actor))
@@ -119,7 +119,7 @@ MSG_DEF_SELF(cell_grid/not_there, "it doesn't fit there")
 /// The name of the declared var (`holds`) of `holder` that keeps `thing`, or null (a slot's thing, or not held).
 /datum/capability/lib/cell_grid/proc/held_var_of(atom/holder, atom/movable/thing)
 	for(var/name in (islist(holds) ? holds : (holds ? list(holds) : list())))
-		var/value = holder.vars[name]
+		var/value = holder.get_var_by_name(name)
 		if(value == thing || (islist(value) && (thing in value)))
 			return name
 	return null
@@ -145,7 +145,7 @@ MSG_DEF_SELF(cell_grid/not_there, "it doesn't fit there")
 			. += in_slot
 	var/list/names = islist(holds) ? holds : (holds ? list(holds) : null)
 	for(var/name in names)
-		var/value = holder.vars[name]
+		var/value = holder.get_var_by_name(name)
 		if(islist(value))
 			for(var/atom/movable/AM in value)
 				. += AM
