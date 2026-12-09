@@ -359,7 +359,9 @@ What this settles:
   7 through `:`; every other store target resolves.
 - **dmbc divergences found** (DreamMaker errors that dmbc accepts: untyped receiver, `as /obj/item` on a field, untyped parameter member;
   one dmbc error DreamMaker accepts: a local `var/n as num`). The first three mean a dmbc-only local build can pass code CI rejects; the
-  last means the local `as num` form cannot be used until dmbc supports it. Reported, not fixed here.
+  last means the local `as num` form cannot be used until dmbc supports it. Fixed in rollout step B1 (section 10): dmbc now reports the
+  three DreamMaker errors (`x.name: undefined var` on an untyped local or parameter, `input type (/obj/item) must be atomic` on a field)
+  and accepts the local `var/n as num` (and `var /T/x`, a space after `var`, which it had read as untyped).
 
 ## 6. The proposal
 
@@ -817,8 +819,9 @@ var/list/obj/item/gl
 
 | step | what | landed |
 |---|---|---|
-| A | the store rule as the `typed_stores` lint, baseline = today's refused, unproven and list-op field stores | in progress |
-| B | dmbc front-end fixes for the four divergences of section 5, then the codemod for the 14,509 initializer-typed fields | |
+| A | the store rule as the `typed_stores` lint, baseline = today's refused, unproven and list-op field stores (11,551 rows) | 9f60581807b2 |
+| B1 | dmbc front-end fixes for the four divergences of section 5 | in progress |
+| B | the codemod for the 14,509 initializer-typed fields | |
 | B2 | decision 9: the `//:` annotation replaces `SCHEMA` (section 11): the hard lint, the one generated table, the 103 lines converted, the macro deleted and banned | |
 | C | decision 3: split the path-then-object fields, family by family | |
 | D | typed generated setters (5) and the two `src` rules (6) | |
