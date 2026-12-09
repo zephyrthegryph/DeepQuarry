@@ -9,9 +9,9 @@
 	w_class = ITEMSIZE_NORMAL
 	MATERIAL_BULK(MAT_STEEL, 3000)
 	var/list/carrying // List of things on the tray. - Doohl
-	var/max_carry = 10
-	var/min_bonus_damage = 3
-	var/max_bonus_damage = 5
+	var/max_carry = 10 as num
+	var/min_bonus_damage = 3 as num
+	var/max_bonus_damage = 5 as num
 	COOLDOWN_DECLARE(shield_bash)
 
 /// Everything the tray carries is shown on it.

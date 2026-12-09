@@ -79,8 +79,8 @@
 	desc = "Something seems to have gone wrong with this alert, so report this bug please"
 	mouse_opacity = 1
 	COOLDOWN_DECLARE(timeout) //If set to a number, this alert will clear itself after that many deciseconds
-	var/severity = 0
-	var/alerttooltipstyle = ""
+	var/severity = 0 as num
+	var/alerttooltipstyle = "" as text
 	var/no_underlay // Don't underlay the UI style's blank template icon under this
 	/// The master item's picture, shown on an item-based alert
 	var/image/item_picture

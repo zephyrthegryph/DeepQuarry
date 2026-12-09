@@ -5,7 +5,7 @@
 	item_state = "assembly"
 	w_class = ITEMSIZE_SMALL
 
-	var/secured = 0
+	var/secured = 0 as num
 	var/obj/item/assembly/a_left = null
 	var/obj/item/assembly/a_right = null
 

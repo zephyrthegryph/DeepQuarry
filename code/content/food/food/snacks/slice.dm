@@ -7,7 +7,7 @@
 /obj/item/reagent_containers/food/snacks/slice
 	name = "slice of... something"
 	var/whole_path  // path for the item from which this slice comes
-	var/filled = FALSE  // should the slice spawn with any reagents
+	var/filled = FALSE as num  // should the slice spawn with any reagents
 
 /**
  *  Spawn a new slice of food

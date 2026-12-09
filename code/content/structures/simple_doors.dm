@@ -13,17 +13,17 @@
 	icon_state = "metal"
 
 	var/datum/material/material
-	var/state = 0 //closed, 1 == open
-	var/isSwitchingStates = 0
-	var/knock_sound = SFX_MACHINES_DOOR_KNOCK_GLASS
-	var/knock_hammer_sound = SFX_WEAPONS_SONIC_JACKHAMMER
+	var/state = 0 as num //closed, 1 == open
+	var/isSwitchingStates = 0 as num
+	var/knock_sound = SFX_MACHINES_DOOR_KNOCK_GLASS as text
+	var/knock_hammer_sound = SFX_WEAPONS_SONIC_JACKHAMMER as text
 
-	var/locked = FALSE	//has the door been locked?
+	var/locked = FALSE as num	//has the door been locked?
 	var/lock_id = null	//does the door have an associated key?
-	var/lock_type = "simple"	//string matched to "pick_type" on /obj/item/lockpick
-	var/can_pick = TRUE	//can it be picked/bypassed?
-	var/lock_difficulty = 1	//multiplier to picking/bypassing time
-	var/keysound = SFX_ITEMS_TOOLBELT_EQUIP
+	var/lock_type = "simple" as text	//string matched to "pick_type" on /obj/item/lockpick
+	var/can_pick = TRUE as num	//can it be picked/bypassed?
+	var/lock_difficulty = 1 as num	//multiplier to picking/bypassing time
+	var/keysound = SFX_ITEMS_TOOLBELT_EQUIP as text
 
 
 /// Heat behaviour rule: a flammable material door burns.
@@ -36,7 +36,7 @@
 		take_damage(burnt * 10, BURN, FIRE, FALSE)
 
 /// The material the door is made of (its constructor param; a subtype's default).
-/obj/structure/simple_door/var/material_name = MAT_STEEL
+/obj/structure/simple_door/var/material_name = MAT_STEEL as text
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A door of no known material is not made.
 /obj/structure/simple_door/proc/make_of(material_key)
@@ -67,7 +67,7 @@
 	return material
 
 /// A door of a radioactive material gives off its radiation every few seconds.
-/obj/structure/simple_door/var/tmp/radiating = FALSE
+/obj/structure/simple_door/var/tmp/radiating = FALSE as num
 
 CAPABILITIES(/obj/structure/simple_door)
 	every(2 SECONDS, then(PROC_REF(radiate_step)), when = nameof(radiating))

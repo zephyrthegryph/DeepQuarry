@@ -6,8 +6,8 @@
 
 /obj/structure/closet/crate
 	/// The last appraisal of this crate at a supply console: an estimate in Thalers, its claimed error and who made it.
-	var/trade_appraisal = 0
-	var/trade_appraisal_spread = 0
+	var/trade_appraisal = 0 as num
+	var/trade_appraisal_spread = 0 as num
 	var/trade_appraiser
 	/// Each appraiser's fixed misjudgement of this crate (name -> -1..1, scaled by their spread): appraising again does not average it away.
 	var/list/trade_appraisal_bias
@@ -18,21 +18,21 @@
 	var/obj/structure/closet/crate/crate
 	var/crate_name
 	var/offered_by
-	var/offered_by_account = 0
-	var/ask = 0
-	var/counter = 0
-	var/status = TRADE_OFFER_OPEN
-	var/patience = TRADE_OFFER_PATIENCE
-	var/rounds = 0
+	var/offered_by_account = 0 as num
+	var/ask = 0 as num
+	var/counter = 0 as num
+	var/status = TRADE_OFFER_OPEN as text
+	var/patience = TRADE_OFFER_PATIENCE as num
+	var/rounds = 0 as num
 	var/last_reply
-	var/settled_price = 0
+	var/settled_price = 0 as num
 
 CAPABILITIES(/datum/trade_offer)
 	ref_one(nameof(crate))
 
 /datum/trade_ship_visit
 	/// The ship's mood this visit: scales what it pays, soured by insulting offers.
-	var/mood = 1
+	var/mood = 1 as num
 	/// Offers made to this ship, keyed by offer id.
 	var/list/trade_offers
 

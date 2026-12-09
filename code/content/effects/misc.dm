@@ -12,7 +12,7 @@
 	desc = "How are you examining what which cannot be seen?"
 	icon = 'icons/effects/effects.dmi'
 	invisibility = INVISIBILITY_NONE
-	var/time_to_die = 10 SECONDS // Afer which, it will delete itself.
+	var/time_to_die = 10 SECONDS as num|null // Afer which, it will delete itself.
 
 CAPABILITIES(/obj/effect/temporary_effect)
 	lives_for(nameof(time_to_die))

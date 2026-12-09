@@ -29,7 +29,7 @@
 /datum/contract_requirement/recorded_stages
 	var/datum/contract_event_filter/filter
 	var/list/stages
-	var/last_interval_end = 0
+	var/last_interval_end = 0 as num
 	var/measurement_field
 	var/unit
 
@@ -86,9 +86,9 @@ CAPABILITIES(/datum/contract_requirement/recorded_stages)
 	issuer_name = CONTRACT_FAX_ENGINEERING
 	issuer_faction = REPUTATION_FACTION_NANOTRASEN
 	reward = 4000
-	var/measurement_kind = "power"
-	var/measurement_field = "minimum_output_watts"
-	var/measurement_unit = "W delivered"
+	var/measurement_kind = "power" as text
+	var/measurement_field = "minimum_output_watts" as text
+	var/measurement_unit = "W delivered" as text
 
 TYPE_TABLE_DECLARE(/datum/contract_definition/social/program/engineering_qualification, qualification_thresholds, list(3500))
 

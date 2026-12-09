@@ -9,14 +9,14 @@
 	sprite_sheets = list(
 		SPECIES_TESHARI = 'icons/inventory/back/mob_teshari.dmi'
 		)
-	var/energy = 10000
-	var/max_energy = 10000
-	var/regen_rate = 50				// 200 seconds to full
-	var/energy_delta = 0			// How much we're gaining (or perhaps losing) every process().
-	var/instability_modifier = 0.8	// Multiplier on how much instability is added.
-	var/energy_cost_modifier = 1.0	// Multiplier on how much spells will cost.
-	var/spell_power_modifier = 1.0	// Multiplier on how strong spells are.
-	var/cooldown_modifier 	 = 1.0	// Multiplier on cooldowns for spells.
+	var/energy = 10000 as num
+	var/max_energy = 10000 as num
+	var/regen_rate = 50 as num				// 200 seconds to full
+	var/energy_delta = 0 as num			// How much we're gaining (or perhaps losing) every process().
+	var/instability_modifier = 0.8 as num	// Multiplier on how much instability is added.
+	var/energy_cost_modifier = 1.0 as num	// Multiplier on how much spells will cost.
+	var/spell_power_modifier = 1.0 as num	// Multiplier on how strong spells are.
+	var/cooldown_modifier 	 = 1.0 as num	// Multiplier on cooldowns for spells.
 	var/list/spells		// This contains the buttons used to make spells in the user's hand.
 	var/static/list/appearances = list(	// Assoc list containing possible icon_states that the wiz can change the core to.
 		"default"			= "technomancer_core",
@@ -27,8 +27,8 @@
 	// mind datums.  It may also allow creative players to try to pull off a 'soul jar' scenario.
 	var/list/summoned_mobs	// Maintained horribly with maintain_summon_list().
 	var/list/wards_in_use	// Wards don't count against the cap for other summons.
-	var/max_summons = 10			// Maximum allowed summoned entities.  Some cores will have different caps.
-	var/universal = FALSE // Allows non-technomancers to use the core -
+	var/max_summons = 10 as num			// Maximum allowed summoned entities.  Some cores will have different caps.
+	var/universal = FALSE as num // Allows non-technomancers to use the core -
 
 CAPABILITIES(/obj/item/technomancer_core)
 	configure(movable_motion(unacidable = TRUE))

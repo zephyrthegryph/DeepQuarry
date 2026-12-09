@@ -27,16 +27,16 @@
 
 	var/atom/movable/load
 
-	var/paused = 0
-	var/crates_only = 1
-	var/auto_return = 1
-	var/safety = 1
+	var/paused = 0 as num
+	var/crates_only = 1 as num
+	var/auto_return = 1 as num
+	var/safety = 1 as num
 
 	var/targetName
 	var/turf/home
 	var/homeName
 
-	var/global/amount = 0
+	var/global/amount = 0 as num
 
 /// Declared setup: prepare home and name, after the complete parent chain.
 /mob/living/bot/mulebot/proc/prepare_home_and_name()

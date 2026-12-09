@@ -3,13 +3,13 @@
 // TODO: Consider writing a conversion proc for noise-to-regular maps.
 /datum/random_map/noise
 	descriptor = "distribution map"
-	var/cell_range = 255            // These values are used to seed ore values rather than to determine a turf type.
-	var/cell_smooth_amt = 5
-	var/random_variance_chance = 25 // % chance of applying random_element.
-	var/random_element = 0.5        // Determines the variance when smoothing out cell values.
+	var/cell_range = 255 as num            // These values are used to seed ore values rather than to determine a turf type.
+	var/cell_smooth_amt = 5 as num
+	var/random_variance_chance = 25 as num // % chance of applying random_element.
+	var/random_element = 0.5 as num        // Determines the variance when smoothing out cell values.
 	var/cell_base                   // Set in New()
 	var/initial_cell_range          // Set in New()
-	var/smoothing_iterations = 0
+	var/smoothing_iterations = 0 as num
 	var/smooth_single_tiles			// Single turfs of different value are not allowed
 
 /datum/random_map/noise/New()

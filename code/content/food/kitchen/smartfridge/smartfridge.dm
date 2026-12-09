@@ -3,26 +3,26 @@
 	desc = "For storing all sorts of things! This one doesn't accept any of them!"
 	icon = 'icons/obj/vending_smartfridge.dmi'
 	icon_state = "smartfridge"
-	var/icon_base = "smartfridge" //Iconstate to base all the broken/deny/etc on
-	var/icon_contents = "food" //Overlay to put on that show contents
+	var/icon_base = "smartfridge" as text //Iconstate to base all the broken/deny/etc on
+	var/icon_contents = "food" as text|null //Overlay to put on that show contents
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 	flags = NOREACT
-	var/max_n_of_items = 999 // Sorry but the BYOND infinite loop detector doesn't look things over 1000.
+	var/max_n_of_items = 999 as num // Sorry but the BYOND infinite loop detector doesn't look things over 1000.
 	var/list/item_records = list() // ALLOW(instance_list): d: the fridge's live stock records
 	var/tmp/datum/stored_item/currently_vending	//What we're putting out of the machine.
 	var/stored_datum_type = /datum/stored_item
 	/// Whether inserted items with identical state fold into counts (C9).
-	var/collapse_stock = TRUE
+	var/collapse_stock = TRUE as num
 	locked = 0
-	var/is_secure = 0
-	var/wrenchable = 0
+	var/is_secure = 0 as num
+	var/wrenchable = 0 as num
 	var/persistent = null // Path of persistence datum used to track contents
 	circuit = /obj/item/circuitboard/smartfridge //This one is meant to be uncraftable, however.
 
 	var/datum/looping_sound/fridge/soundloop
-	var/playing_sound = FALSE
+	var/playing_sound = FALSE as num
 
 /// Throws its stock: the throw wire cut, or pulsed (item_throw()).
 STAT(/obj/machinery/smartfridge, shoot_inventory, ANY)
@@ -389,7 +389,7 @@ CAPABILITIES(/obj/machinery/smartfridge/secure)
  * Expert Jobs
  */
 /obj/machinery/smartfridge
-	var/expert_job = JOB_CHEF
+	var/expert_job = JOB_CHEF as text
 /obj/machinery/smartfridge/seeds
 	expert_job = JOB_BOTANIST
 /obj/machinery/smartfridge/secure/extract

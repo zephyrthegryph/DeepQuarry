@@ -10,7 +10,7 @@
 	var/contract_id
 	var/document_kind
 	var/destination
-	var/submitted = FALSE
+	var/submitted = FALSE as num
 	var/list/payload
 	var/evidence_id
 

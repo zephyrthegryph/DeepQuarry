@@ -9,7 +9,7 @@ Frontend path: tgui\packages\tgui\interfaces\TraitTutorial.tsx
 	var/list/trait_category // name:category
 	var/list/trait_desc // name:desc
 	var/list/trait_tutorial //name:tutorial
-	var/trait_selected = ""
+	var/trait_selected = "" as text
 
 /datum/tgui_module/trait_tutorial_tgui/proc/set_vars(list/names, list/categories, list/descriptions, list/tutorials)
 	set_trait_names(names)

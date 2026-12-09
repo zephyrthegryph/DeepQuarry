@@ -9,11 +9,11 @@
 
 	var/obj/item/card/id/botcard = null
 	var/list/botcard_access = list() // ALLOW(instance_list): d: per-mob botcard_access, filled at runtime; mobs are few
-	var/on = 1
-	var/open = 0
-	var/locked = 1
-	var/emagged = 0
-	var/light_strength = 3
+	var/on = 1 as num
+	var/open = 0 as num
+	var/locked = 1 as num
+	var/emagged = 0 as num
+	var/light_strength = 3 as num
 	var/obj/item/paicard/paicard = null
 	var/obj/access_scanner = null
 	var/list/req_access = list() // ALLOW(instance_list): d: per-mob req_access, filled at runtime; mobs are few
@@ -28,18 +28,18 @@
 	var/list/target_path = list() // ALLOW(instance_list): d: per-mob target_path, sized at creation and filled in place; mobs are few
 	var/turf/obstacle = null
 	/// TRUE while a /datum/io/path request of this bot is open (ask_path()): the bot waits for the answer instead of stepping a stale path.
-	var/path_pending = FALSE
+	var/path_pending = FALSE as num
 
-	var/wait_if_pulled = 0 // Only applies to moving to the target
-	var/will_patrol = 0 // If set to 1, will patrol, duh
-	var/patrol_speed = 1 // How many times per tick we move when patrolling
-	var/target_speed = 2 // Ditto for chasing the target
-	var/panic_on_alert = FALSE	// Will the bot go faster when the alert level is raised?
-	var/min_target_dist = 1 // How close we try to get to the target
-	var/max_target_dist = 50 // How far we are willing to go
+	var/wait_if_pulled = 0 as num // Only applies to moving to the target
+	var/will_patrol = 0 as num // If set to 1, will patrol, duh
+	var/patrol_speed = 1 as num // How many times per tick we move when patrolling
+	var/target_speed = 2 as num // Ditto for chasing the target
+	var/panic_on_alert = FALSE as num	// Will the bot go faster when the alert level is raised?
+	var/min_target_dist = 1 as num // How close we try to get to the target
+	var/max_target_dist = 50 as num // How far we are willing to go
 
-	var/frustration = 0
-	var/max_frustration = 0
+	var/frustration = 0 as num
+	var/max_frustration = 0 as num
 
 
 /// Whoever presses a button of the bot's window leaves their prints on it.
@@ -458,9 +458,9 @@ MSG_DEF_SELF(bot/removing_pai, span_notice("You are attempting to remove the pAI
 		look.glow(GLOW_OFF)
 
 /// What the bot is doing for a time: the inputs of the work and hold ops, and the two flags that make it busy.
-/mob/living/bot/var/tmp/working = FALSE
-/mob/living/bot/var/tmp/holding = FALSE
-/mob/living/bot/var/tmp/work_delay = 0
+/mob/living/bot/var/tmp/working = FALSE as num
+/mob/living/bot/var/tmp/holding = FALSE as num
+/mob/living/bot/var/tmp/work_delay = 0 as num
 /mob/living/bot/var/tmp/work_done
 /mob/living/bot/var/tmp/work_arg
 /mob/living/bot/var/tmp/work_failed

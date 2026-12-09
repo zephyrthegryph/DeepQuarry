@@ -3,13 +3,13 @@
 	desc = "Vroom vroom."
 	icon_state = "chainsaw0"
 	item_state = "chainsaw0"
-	var/max_fuel = 100
+	var/max_fuel = 100 as num
 	w_class = ITEMSIZE_LARGE
 	w_class = ITEMSIZE_LARGE
-	var/active_force = 55
-	var/inactive_force = 10
+	var/active_force = 55 as num
+	var/inactive_force = 10 as num
 
-/obj/item/chainsaw/var/on = FALSE
+/obj/item/chainsaw/var/on = FALSE as num
 
 
 /obj/item/chainsaw/proc/turnOff(mob/user as mob)

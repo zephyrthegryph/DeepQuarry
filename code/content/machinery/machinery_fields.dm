@@ -5,83 +5,83 @@
 // reader for "powered and working".
 
 // on: instance storage belongs to the machine families that use it.
-/obj/machinery/access_button/var/on = FALSE
-/obj/machinery/air_sensor/var/on = FALSE
-/obj/machinery/airlock_sensor/var/on = FALSE
-/obj/machinery/cablelayer/var/on = FALSE
-/obj/machinery/embedded_controller/var/on = FALSE
-/obj/machinery/exonet_node/var/on = FALSE
-/obj/machinery/floodlight/var/on = FALSE
+/obj/machinery/access_button/var/on = FALSE as num
+/obj/machinery/air_sensor/var/on = FALSE as num
+/obj/machinery/airlock_sensor/var/on = FALSE as num
+/obj/machinery/cablelayer/var/on = FALSE as num
+/obj/machinery/embedded_controller/var/on = FALSE as num
+/obj/machinery/exonet_node/var/on = FALSE as num
+/obj/machinery/floodlight/var/on = FALSE as num
 /obj/machinery/floor_light/var/on = FALSE
-/obj/machinery/floorlayer/var/on = FALSE
-/obj/machinery/igniter/var/on = FALSE
-/obj/machinery/ion_engine/var/on = FALSE
-/obj/machinery/light/var/on = FALSE
-/obj/machinery/light_switch/var/on = FALSE
-/obj/machinery/magnetic_module/var/on = FALSE
-/obj/machinery/mech_sensor/var/on = FALSE
-/obj/machinery/pda_multicaster/var/on = FALSE
-/obj/machinery/pipelayer/var/on = FALSE
-/obj/machinery/pump/var/on = FALSE
-/obj/machinery/shower/var/on = FALSE
-/obj/machinery/atmospherics/portables_connector/var/on = FALSE
-/obj/machinery/gravity_generator/main/var/on = FALSE
-/obj/machinery/portable_atmospherics/powered/var/on = FALSE
-/obj/machinery/power/breakerbox/var/on = FALSE
-/obj/machinery/power/thermoregulator/var/on = FALSE
+/obj/machinery/floorlayer/var/on = FALSE as num
+/obj/machinery/igniter/var/on = FALSE as num
+/obj/machinery/ion_engine/var/on = FALSE as num
+/obj/machinery/light/var/on = FALSE as num
+/obj/machinery/light_switch/var/on = FALSE as num
+/obj/machinery/magnetic_module/var/on = FALSE as num
+/obj/machinery/mech_sensor/var/on = FALSE as num
+/obj/machinery/pda_multicaster/var/on = FALSE as num
+/obj/machinery/pipelayer/var/on = FALSE as num
+/obj/machinery/pump/var/on = FALSE as num
+/obj/machinery/shower/var/on = FALSE as num
+/obj/machinery/atmospherics/portables_connector/var/on = FALSE as num
+/obj/machinery/gravity_generator/main/var/on = FALSE as num
+/obj/machinery/portable_atmospherics/powered/var/on = FALSE as num
+/obj/machinery/power/breakerbox/var/on = FALSE as num
+/obj/machinery/power/thermoregulator/var/on = FALSE as num
 // active: instance storage belongs to the machine families that use it.
-/obj/machinery/botany/var/active = FALSE
-/obj/machinery/button/var/active = FALSE
-/obj/machinery/field_generator/var/active = FALSE
-/obj/machinery/giga_drill/var/active = FALSE
-/obj/machinery/keycard_auth/var/active = FALSE
-/obj/machinery/message_server/var/active = FALSE
-/obj/machinery/particle_accelerator/var/active = FALSE
-/obj/machinery/pointdefense/var/active = FALSE
-/obj/machinery/shield_capacitor/var/active = FALSE
-/obj/machinery/shield_gen/var/active = FALSE
-/obj/machinery/shieldgen/var/active = FALSE
-/obj/machinery/shieldwall/var/active = FALSE
-/obj/machinery/shieldwallgen/var/active = FALSE
-/obj/machinery/suit_cycler/var/active = FALSE
-/obj/machinery/vending/var/active = FALSE
-/obj/machinery/computer/HolodeckControl/var/active = FALSE
-/obj/machinery/mineral/processing_unit/var/active = FALSE
-/obj/machinery/mining/drill/var/active = FALSE
-/obj/machinery/power/emitter/var/active = FALSE
-/obj/machinery/power/hydromagnetic_trap/var/active = FALSE
-/obj/machinery/power/port_gen/var/active = FALSE
-/obj/machinery/power/rad_collector/var/active = FALSE
-/obj/machinery/power/singularity_beacon/var/active = FALSE
+/obj/machinery/botany/var/active = FALSE as num
+/obj/machinery/button/var/active = FALSE as num
+/obj/machinery/field_generator/var/active = FALSE as num
+/obj/machinery/giga_drill/var/active = FALSE as num
+/obj/machinery/keycard_auth/var/active = FALSE as num
+/obj/machinery/message_server/var/active = FALSE as num
+/obj/machinery/particle_accelerator/var/active = FALSE as num
+/obj/machinery/pointdefense/var/active = FALSE as num
+/obj/machinery/shield_capacitor/var/active = FALSE as num
+/obj/machinery/shield_gen/var/active = FALSE as num
+/obj/machinery/shieldgen/var/active = FALSE as num
+/obj/machinery/shieldwall/var/active = FALSE as num
+/obj/machinery/shieldwallgen/var/active = FALSE as num
+/obj/machinery/suit_cycler/var/active = FALSE as num
+/obj/machinery/vending/var/active = FALSE as num
+/obj/machinery/computer/HolodeckControl/var/active = FALSE as num
+/obj/machinery/mineral/processing_unit/var/active = FALSE as num
+/obj/machinery/mining/drill/var/active = FALSE as num
+/obj/machinery/power/emitter/var/active = FALSE as num
+/obj/machinery/power/hydromagnetic_trap/var/active = FALSE as num
+/obj/machinery/power/port_gen/var/active = FALSE as num
+/obj/machinery/power/rad_collector/var/active = FALSE as num
+/obj/machinery/power/singularity_beacon/var/active = FALSE as num
 /obj/machinery/door/airlock/uranium/var/active = FALSE
 // mode: instance storage belongs to the machine families that use it.
-/obj/machinery/ai_status_display/var/mode = 0
-/obj/machinery/alarm/var/mode = 0
-/obj/machinery/chem_master/var/mode = 0
-/obj/machinery/disposal/var/mode = 0
-/obj/machinery/iv_drip/var/mode = 0
-/obj/machinery/status_display/var/mode = 0
-/obj/machinery/computer/card/var/mode = 0
+/obj/machinery/ai_status_display/var/mode = 0 as num
+/obj/machinery/alarm/var/mode = 0 as num
+/obj/machinery/chem_master/var/mode = 0 as num
+/obj/machinery/disposal/var/mode = 0 as num
+/obj/machinery/iv_drip/var/mode = 0 as num
+/obj/machinery/status_display/var/mode = 0 as num
+/obj/machinery/computer/card/var/mode = 0 as num
 /obj/machinery/computer/cryopod/var/mode = 0
-/obj/machinery/computer/guestpass/var/mode = 0
-/obj/machinery/power/thermoregulator/var/mode = 0
-/obj/machinery/power/smes/batteryrack/var/mode = 0
+/obj/machinery/computer/guestpass/var/mode = 0 as num
+/obj/machinery/power/thermoregulator/var/mode = 0 as num
+/obj/machinery/power/smes/batteryrack/var/mode = 0 as num
 // locked: instance storage belongs to the machine families that use it.
-/obj/machinery/ai_slipper/var/locked = FALSE
+/obj/machinery/ai_slipper/var/locked = FALSE as num
 /obj/machinery/bodyscanner/var/locked = FALSE
-/obj/machinery/clonepod/var/locked = FALSE
-/obj/machinery/dna_scannernew/var/locked = FALSE
-/obj/machinery/navbeacon/var/locked = FALSE
-/obj/machinery/shield_capacitor/var/locked = FALSE
-/obj/machinery/shield_gen/var/locked = FALSE
-/obj/machinery/shieldgen/var/locked = FALSE
-/obj/machinery/shieldwallgen/var/locked = FALSE
-/obj/machinery/smartfridge/var/locked = FALSE
-/obj/machinery/suit_cycler/var/locked = FALSE
-/obj/machinery/suspension_gen/var/locked = FALSE
-/obj/machinery/computer/rdconsole_tg/var/locked = FALSE
-/obj/machinery/deployable/barrier/var/locked = FALSE
-/obj/machinery/door/unpowered/var/locked = FALSE
+/obj/machinery/clonepod/var/locked = FALSE as num
+/obj/machinery/dna_scannernew/var/locked = FALSE as num
+/obj/machinery/navbeacon/var/locked = FALSE as num
+/obj/machinery/shield_capacitor/var/locked = FALSE as num
+/obj/machinery/shield_gen/var/locked = FALSE as num
+/obj/machinery/shieldgen/var/locked = FALSE as num
+/obj/machinery/shieldwallgen/var/locked = FALSE as num
+/obj/machinery/smartfridge/var/locked = FALSE as num
+/obj/machinery/suit_cycler/var/locked = FALSE as num
+/obj/machinery/suspension_gen/var/locked = FALSE as num
+/obj/machinery/computer/rdconsole_tg/var/locked = FALSE as num
+/obj/machinery/deployable/barrier/var/locked = FALSE as num
+/obj/machinery/door/unpowered/var/locked = FALSE as num
 
 /// Machine conditions are stats held by sources (code/contracts/ids/stats.dm):
 ///   has_power      false while the area's channel is dark (area_gives_equip() and its siblings: the grid's reading) or SRC_GRID holds it (set_grid_power(), a shim)
@@ -179,7 +179,7 @@ READS_AS(/obj/machinery/proc/operable, MACHINE_KEY_STAT)
 	return !!stat_value(src, STAT_OPERABLE)
 
 /// Vehicles keep their own condition bits (BROKEN, ...), same API as machines.
-/obj/vehicle/var/stat = 0
+/obj/vehicle/var/stat = 0 as num
 
 /obj/vehicle/proc/stat_add(bits)
 	return set_stat(stat | bits)
@@ -194,12 +194,12 @@ READS_AS(/obj/machinery/proc/operable, MACHINE_KEY_STAT)
 /obj/machinery/proc/high_gear_enabled()
 	return FALSE
 
-/obj/machinery/mineral/var/speed_process = FALSE
+/obj/machinery/mineral/var/speed_process = FALSE as num
 
 /obj/machinery/mineral/high_gear_enabled()
 	return speed_process
 
-/obj/machinery/conveyor/var/speed_process = FALSE
+/obj/machinery/conveyor/var/speed_process = FALSE as num
 
 /obj/machinery/conveyor/high_gear_enabled()
 	return speed_process

@@ -7,25 +7,25 @@
 /////// Mind-backup record ///////
 /datum/transhuman/mind_record
 	//User visible
-	var/mindname = "!!ERROR!!"
+	var/mindname = "!!ERROR!!" as text
 
 	//0: Normal, 1: Might be dead, 2: Definitely dead, show on console
-	var/dead_state = 0
-	var/last_update = 0
-	var/last_notification = 0
-	var/do_notify = TRUE
+	var/dead_state = 0 as num
+	var/last_update = 0 as num
+	var/last_notification = 0 as num
+	var/do_notify = TRUE as num
 
 	//Backend
-	var/ckey = ""
+	var/ckey = "" as text
 	var/id_gender = MALE
 	var/datum/mind/mind_ref
-	var/cryo_at = 0
+	var/cryo_at = 0 as num
 	var/nif_path
 	var/nif_durability
 	var/list/nif_software
 	var/list/nif_savedata = list() // ALLOW(instance_list): d: per mind record, passed to the new NIF as its save data
 
-	var/one_time = FALSE
+	var/one_time = FALSE as num
 
 
 /datum/transhuman/mind_record/New(datum/mind/mind, mob/living/carbon/human/M, add_to_db = TRUE, one_time = FALSE, database_key)
@@ -90,7 +90,7 @@
 	var/sizemult
 	var/weight
 	var/aflags
-	var/breath_type = GAS_O2
+	var/breath_type = GAS_O2 as text
 
 SCHEMA(/datum/transhuman/body_record, weight, num(min = WEIGHT_MIN, max = WEIGHT_MAX, default = DEFAULT_MOB_WEIGHT))
 

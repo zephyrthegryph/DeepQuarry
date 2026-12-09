@@ -5,12 +5,12 @@
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	var/processing = 0
+	var/processing = 0 as num
 
-	var/icon_keyboard = "generic_key"
-	var/icon_screen = "generic"
-	var/light_range_on = 2
-	var/light_power_on = 1
+	var/icon_keyboard = "generic_key" as text|null
+	var/icon_screen = "generic" as text|null
+	var/light_range_on = 2 as num
+	var/light_power_on = 1 as num
 
 
 MSG_DEF(computer/gripper_use, "You use the gripper's tool with %T%.", "")

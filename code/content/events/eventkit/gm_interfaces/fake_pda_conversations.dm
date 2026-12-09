@@ -122,7 +122,7 @@ Invoked by vv topic "fakepdapropconvo" in code\modules\admin\view_variables\topi
 	timeout = 0
 	rights = R_FUN
 	var/identity
-	var/messages_left = 30
+	var/messages_left = 30 as num
 	var/conversation_message
 	recheck_on_open = TRUE
 
@@ -130,7 +130,7 @@ Invoked by vv topic "fakepdapropconvo" in code\modules\admin\view_variables\topi
 	timeout = 0
 	rights = R_FUN
 	var/identity
-	var/messages_left = 30
+	var/messages_left = 30 as num
 	recheck_on_open = TRUE
 
 /obj/item/pda/proc/prop_conversation_mode_chosen(datum/act/request/A)

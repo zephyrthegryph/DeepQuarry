@@ -2,7 +2,7 @@
 CAPABILITY_TYPE(pollen_disability, CAP_DISABILITY_POLLEN, /datum/capability/disability/pollen, key = NONE)
 /datum/capability/disability/pollen
 	required_type = /mob/living/carbon/human
-	var/allergy_chance = 20
+	var/allergy_chance = 20 as num
 
 /datum/capability/disability/pollen/disability_tick(mob/living/carbon/human/owner)
 

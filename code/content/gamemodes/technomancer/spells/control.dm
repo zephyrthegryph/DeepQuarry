@@ -17,7 +17,7 @@
 	cast_methods = CAST_RANGED|CAST_USE
 	aspect = ASPECT_BIOMED //Not sure if this should be something else.
 	var/list/controlled_mobs
-	var/allowed_mob_classes = MOB_CLASS_ANIMAL|MOB_CLASS_SYNTHETIC
+	var/allowed_mob_classes = MOB_CLASS_ANIMAL|MOB_CLASS_SYNTHETIC as num
 
 //This unfortunately is gonna be rather messy due to the various mobtypes involved.
 /obj/item/spell/control/proc/select(mob/living/L)

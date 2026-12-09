@@ -18,7 +18,7 @@ MSG_DEF(prosfab/uploading, "You begin uploading the modification files from %I%.
 	// Prosfab specific stuff
 	var/manufacturer = null
 	var/species_types = list("Human")
-	var/species = "Human"
+	var/species = "Human" as text
 
 CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg/prosthetics)
 	ui_shape(species_types = list_of(schema_text()), species = schema_text(), manufacturer = nullable(schema_text()), all_manufacturers = list_of(row(id = schema_text(), company = schema_text())))

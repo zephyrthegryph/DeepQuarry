@@ -20,10 +20,10 @@ CAPABILITIES(/obj/item/reagent_containers/glass/replenishing)
 //a talking gas mask!
 /obj/item/clothing/mask/gas/poltergeist
 	var/list/heard_talk
-	var/last_twitch = 0
-	var/max_stored_messages = 100
+	var/last_twitch = 0 as num
+	var/max_stored_messages = 100 as num
 	/// Is it worn and has it something to say? The echo every() below runs while it is.
-	var/echoing = FALSE
+	var/echoing = FALSE as num
 
 
 CAPABILITIES(/obj/item/clothing/mask/gas/poltergeist)
@@ -55,13 +55,13 @@ CAPABILITIES(/obj/item/clothing/mask/gas/poltergeist)
 	name = "statuette"
 	icon_state = "statuette"
 	icon = 'icons/obj/xenoarchaeology.dmi'
-	var/charges = 0
+	var/charges = 0 as num
 	var/list/nearby_mobs
-	var/last_bloodcall = 0
-	var/bloodcall_interval = 50
-	var/last_eat = 0
-	var/eat_interval = 100
-	var/wight_check_index = 1
+	var/last_bloodcall = 0 as num
+	var/bloodcall_interval = 50 as num
+	var/last_eat = 0 as num
+	var/eat_interval = 100 as num
+	var/wight_check_index = 1 as num
 	var/list/shadow_wights
 
 CAPABILITIES(/obj/item/vampiric)

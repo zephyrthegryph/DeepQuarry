@@ -7,23 +7,23 @@
 	icon = 'icons/obj/drinks.dmi'
 	icon_state = null
 	/// Open from the start (a can is shut until it is opened).
-	var/open_at_start = TRUE
+	var/open_at_start = TRUE as num
 	amount_per_transfer_from_this = 5
 	max_transfer_amount = 50
 	volume = 50
 	var/trash = null
-	var/cant_open = 0
-	var/cant_chance = 0
+	var/cant_open = 0 as num
+	var/cant_chance = 0 as num
 	/// Monotonic serving sequence used by the generic contract event ledger.
-	var/contract_consumption_sequence = 0
+	var/contract_consumption_sequence = 0 as num
 
-	var/is_can = FALSE
+	var/is_can = FALSE as num
 
 	/// Yims
 	food_can_insert_micro = TRUE
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
 /obj/item/reagent_containers/food/drinks/proc/roll_cant_open(datum/roller/R)

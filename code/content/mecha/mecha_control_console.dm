@@ -6,7 +6,7 @@
 	req_access = list(ACCESS_ROBOTICS)
 	circuit = VARIANT(/obj/item/circuitboard/mecha_control)
 	var/list/located
-	var/screen = 0
+	var/screen = 0 as num
 	var/list/stored_data
 
 /// The window data: the beacons that sit in an exosuit and the log being read.

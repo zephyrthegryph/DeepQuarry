@@ -7,7 +7,7 @@ SYSTEM_DEF(statpanels)
 	name = "Stat Panels"
 	periodic_runlevels = RUNLEVEL_LOBBY | RUNLEVELS_DEFAULT
 	/// TRUE while a pass that ran out of budget waits to resume.
-	VAR_PRIVATE/resuming = FALSE
+	VAR_PRIVATE/resuming = FALSE as num
 	var/list/currentrun = list()
 	var/list/global_data
 	/// ckey -> (section -> the version of it as last sent to that client): what each admin's MC Health panel already holds.
@@ -15,25 +15,25 @@ SYSTEM_DEF(statpanels)
 	/// What the MC Health panel's data is built into (mc_health.dm), shared by every admin on the panel: made when one first opens it, built a slice a fire.
 	var/datum/mc_health_build/mc_build
 	/// Ready clients on the MC tab at the start of this pass (nothing is built when none is).
-	var/mc_watchers = 0
+	var/mc_watchers = 0 as num
 	/// The ms of the longest MC send to one client so far, how many sends there were, and how many ran past MC_HEALTH_TURN_MS.
-	var/mc_send_max_ms = 0
-	var/mc_sends = 0
-	var/mc_slow_sends = 0
+	var/mc_send_max_ms = 0 as num
+	var/mc_sends = 0 as num
+	var/mc_slow_sends = 0 as num
 	/// The longest single client's turn in refresh_tabs so far, ms, and the turns past STATPANEL_SLOW_MS (the STATPANELS trace line).
-	var/turn_max_ms = 0
-	var/slow_turns = 0
+	var/turn_max_ms = 0 as num
+	var/slow_turns = 0 as num
 
 	///how many subsystem fires between most tab updates
-	var/default_wait = 10
+	var/default_wait = 10 as num
 	///how many subsystem fires between updates of misc tabs
-	var/misc_wait = 3
+	var/misc_wait = 3 as num
 	///how many subsystem fires between updates of the status tab
-	var/status_wait = 2
+	var/status_wait = 2 as num
 	///how many subsystem fires (0.4 s each) between updates of the MC tab: about once a second
-	var/mc_wait = 3
+	var/mc_wait = 3 as num
 	///how many full runs this subsystem has completed. used for variable rate refreshes.
-	var/num_fires = 0
+	var/num_fires = 0 as num
 
 CAPABILITIES(/datum/system/statpanels)
 	owns_one(nameof(mc_build), /datum/mc_health_build)

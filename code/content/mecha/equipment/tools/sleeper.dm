@@ -7,13 +7,13 @@
 	range = MECH_MELEE
 	equip_cooldown = 30
 	mech_flags = EXOSUIT_MODULE_MEDICAL
-	var/inject_amount = 5
+	var/inject_amount = 5 as num
 	required_type = list(/obj/mecha/medical)
 	salvageable = 0
 	allow_duplicate = TRUE
 
 /// Life support is engaged on a loaded occupant.
-/obj/item/mecha_parts/mecha_equipment/tool/sleeper/var/sustaining = FALSE
+/obj/item/mecha_parts/mecha_equipment/tool/sleeper/var/sustaining = FALSE as num
 
 /// Sealed occupant slot (C8, containment.md §10, relations step 3).
 /datum/relation_definition/slot/occupant/mecha_sleeper

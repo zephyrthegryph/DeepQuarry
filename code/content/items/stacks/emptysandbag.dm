@@ -14,7 +14,7 @@
 
 	pass_color = TRUE
 
-	var/bag_material = MAT_CLOTH
+	var/bag_material = MAT_CLOTH as text
 
 /// A bag of a material that does not exist is discarded (keeps_if()).
 /obj/item/stack/emptysandbag/proc/has_material()

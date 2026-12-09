@@ -32,44 +32,44 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 	abstract_type = /datum/sequence
 	var/name
 	/// Deciseconds between a member's frames (its sweep interval).
-	var/interval = 1 SECONDS
+	var/interval = 1 SECONDS as num
 	/// Seconds of fixed step per frame. 0: one frame per sweep, covering the elapsed time.
-	var/step = 0
+	var/step = 0 as num
 	/// At most this many frames for one member in one sweep when it is behind; the rest are dropped.
-	var/max_catchup = 1
+	var/max_catchup = 1 as num
 	/// CLOCK_WORLD, or an entity clock (CLOCK_BIO): the member's elapsed time is read on it, so a
 	/// stasis pause stretches its frames. Its step rewakes follow the member's own timer clock.
-	var/clock = CLOCK_WORLD
+	var/clock = CLOCK_WORLD as num
 	/// LANE_* whose share pays for the sweep.
-	var/lane = LANE_SIMULATION
+	var/lane = LANE_SIMULATION as num
 	/// RUNLEVEL_* bits the sweep runs in. Outside them nothing runs and nothing accumulates.
-	var/runlevels = RUNLEVELS_DEFAULT
+	var/runlevels = RUNLEVELS_DEFAULT as num
 	/// Frames in a row with every step asleep before a member parks. 0: never parks.
-	var/park_after = 2
+	var/park_after = 2 as num
 	/// A member below this relevance (STAT_RELEVANCE) is out of the sweep. RELEVANCE_NONE: always relevant.
-	var/min_relevance = RELEVANCE_NONE
+	var/min_relevance = RELEVANCE_NONE as num
 	/// Change keys (PUBLISH_CHANGE, tracked var names) that wake every step.
 	var/list/wake_keys
 	/// The proc name (PROC_REF) of the table proc, on the entity and on contributors: returns seq_step()s.
 	var/table_proc
 	var/frame_type = /datum/seq_frame
 	/// Time every Nth frame (all members counted together) per step: the per-step cost slots. 0: never.
-	var/profile_stride = 0
+	var/profile_stride = 0 as num
 	/// FALSE: the live kernel does not sweep it (test and bench sequences, which drive their own item).
-	var/autoregister = TRUE
+	var/autoregister = TRUE as num
 	/// TRUE when the sequence overrides admit(): the sweep asks it per member only then.
-	var/admit_guard = FALSE
+	var/admit_guard = FALSE as num
 	/// TRUE when the sequence overrides run_step() and ask_step() (a typed dispatch for entities with big proc tables);
 	/// otherwise steps are called by name directly.
-	var/typed_dispatch = FALSE
+	var/typed_dispatch = FALSE as num
 
 	// ---- built
 	/// Position in sequence_all(): the index of its state in an entity's seq_states.
-	var/idx = 0
+	var/idx = 0 as num
 	/// The sweep item (null for a sequence nothing registered).
 	var/datum/work_item/sequence/work
 	/// The frame type is a subtype (it overrides begin() and reset()).
-	var/frame_hooks = FALSE
+	var/frame_hooks = FALSE as num
 	/// anchors(), built once.
 	var/list/anchor_decls
 	/// Conditions: index -> /datum/seq_condition, name -> index, index -> check proc.
@@ -84,25 +84,25 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 	var/list/step_ms
 	var/list/step_calls
 	/// Frames counted for profile_stride.
-	var/profile_counter = 0
+	var/profile_counter = 0 as num
 	/// The membership key of its parked members (the audit's sample space).
 	var/parked_key
-	var/audit_cursor = 0
-	var/audit_awake_cursor = 0
+	var/audit_cursor = 0 as num
+	var/audit_awake_cursor = 0 as num
 	/// `after` targets some table did not have (key -> TRUE).
 	var/list/unresolved
 	var/list/errors
 	/// Tests expecting a table error: recorded, no stack trace.
-	var/expect_errors = FALSE
+	var/expect_errors = FALSE as num
 
 	// ---- counters (metrics())
-	var/frames = 0
-	var/parks = 0
-	var/unparks = 0
-	var/wakes = 0
-	var/missed = 0
-	var/breaches = 0
-	var/aborts = 0
+	var/frames = 0 as num
+	var/parks = 0 as num
+	var/unparks = 0 as num
+	var/wakes = 0 as num
+	var/missed = 0 as num
+	var/breaches = 0 as num
+	var/aborts = 0 as num
 
 /datum/sequence/New()
 	..()
@@ -209,7 +209,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 	/// never interleave; a nested run takes a scratch frame).
 	var/datum/seq_frame/frame
 	/// TRUE while outside the sequence's run levels: resuming starts every member afresh, it is no catch-up.
-	var/dormant = FALSE
+	var/dormant = FALSE as num
 	/// Tests: the RUNLEVEL_* bit to judge the run levels by instead of the live one.
 	var/test_runlevel
 

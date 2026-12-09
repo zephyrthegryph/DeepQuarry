@@ -18,9 +18,9 @@
 
 	var/obj/machinery/atmospherics/unary/heat_exchanger/partner = null
 	/// W/K between the two loops' gas (an engineered material's conductance lowers it).
-	var/exchange_conductance = HEAT_EXCHANGER_CONDUCTANCE
+	var/exchange_conductance = HEAT_EXCHANGER_CONDUCTANCE as num
 	/// The first of the pair (by map position): it declares the pair's heat link.
-	var/leads_pair = FALSE
+	var/leads_pair = FALSE as num
 
 
 CAPABILITIES(/obj/machinery/atmospherics/unary/heat_exchanger)

@@ -8,12 +8,12 @@
 #define ECLIPSE_VOLLEY_CUTOFF_ULTI 5
 
 /// Shots left in the current counted volley. A field: the volley repeats while it is non-zero.
-/mob/living/simple_mob/mechanical/mecha/eclipse/var/volley_shots_left = 0
+/mob/living/simple_mob/mechanical/mecha/eclipse/var/volley_shots_left = 0 as num
 /mob/living/simple_mob/mechanical/mecha/eclipse/var/volley_kind
 /// What the current volley is fired at (a relation view).
 /mob/living/simple_mob/mechanical/mecha/eclipse/var/atom/volley_target
 /mob/living/simple_mob/mechanical/mecha/eclipse/var/volley_next_cycle
-/mob/living/simple_mob/mechanical/mecha/eclipse/var/volley_fire_delay = 0
+/mob/living/simple_mob/mechanical/mecha/eclipse/var/volley_fire_delay = 0 as num
 
 /// The every() interval of volley_step(): the current volley's fire delay.
 /mob/living/simple_mob/mechanical/mecha/eclipse/proc/volley_interval(datum/act/A)

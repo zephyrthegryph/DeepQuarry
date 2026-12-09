@@ -27,9 +27,9 @@ STATIC_ENTRY(uses_power)
 	return entry_make(ENTRY_USES_POWER, null, list("channel" = channel, "idle" = idle, "active" = active))
 
 /datum/type_trait/power
-	var/channel = EQUIP
-	var/idle = 0
-	var/active = 0
+	var/channel = EQUIP as num
+	var/idle = 0 as num
+	var/active = 0 as num
 
 /datum/type_trait/power/copy_values(datum/type_trait/power/into)
 	into.channel = channel

@@ -8,18 +8,18 @@
 
 	var/cell_type = /obj/item/cell/device/weapon
 	var/obj/item/cell/power_source
-	var/charge_cost = 800 // cell/device/weapon has 2400
-	var/battery_lock = 0	//If set, weapon cannot switch batteries
+	var/charge_cost = 800 as num // cell/device/weapon has 2400
+	var/battery_lock = 0 as num	//If set, weapon cannot switch batteries
 
-	var/longrange = 0 //Can teleport very long distances
-	var/abductor = 0 //Can be used on teleportation blocking turfs
+	var/longrange = 0 as num //Can teleport very long distances
+	var/abductor = 0 as num //Can be used on teleportation blocking turfs
 
 	/// Relation list view: our beacons (see REL_LIST below).
 	var/list/obj/item/perfect_tele_beacon/beacons
 	var/loc_network = null //Used if you want to create pre-made beacons on the maps
-	var/ready = 1
-	var/beacons_left = 3
-	var/failure_chance = 5 //Percent
+	var/ready = 1 as num
+	var/beacons_left = 3 as num
+	var/failure_chance = 5 as num //Percent
 	var/obj/item/perfect_tele_beacon/destination
 	var/list/warned_users
 	var/list/logged_events
@@ -33,8 +33,8 @@
 
 
 	/// What a beacon is called, and what makes them, in the beacon menu's messages (a tome's pages).
-	var/beacon_word = "beacon"
-	var/maker_word = "translocator"
+	var/beacon_word = "beacon" as text
+	var/maker_word = "translocator" as text
 	/// The beacon a new one is made as.
 	var/beacon_type = /obj/item/perfect_tele_beacon
 
@@ -528,8 +528,8 @@ REGISTRY_MEMBERSHIP(/obj/item/perfect_tele_beacon/stationary, REGISTRY_TELE_BEAC
 	battery_lock = 1
 	failure_chance = 0 //Percent
 
-	var/phase_power = 75
-	var/recharging = 0
+	var/phase_power = 75 as num
+	var/recharging = 0 as num
 
 CAPABILITIES(/obj/item/perfect_tele/frontier)
 	configure(movable_motion(unacidable = TRUE))

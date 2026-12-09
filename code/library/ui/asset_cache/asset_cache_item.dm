@@ -11,19 +11,19 @@
 	/// the file this asset represents
 	var/resource
 	/// our file extension e.g. .png, .gif, etc
-	var/ext = ""
+	var/ext = "" as text
 	/// Should this file also be sent via the legacy browse_rsc system
 	/// when cdn transports are enabled?
-	var/legacy = FALSE
+	var/legacy = FALSE as num
 	/// Used by the cdn system to keep legacy css assets with their parent
 	/// css file. (css files resolve urls relative to the css file, so the
 	/// legacy system can't be used if the css file itself could go out over
 	/// the cdn)
 	var/namespace = null
 	/// True if this is the parent css or html file for an asset's namespace
-	var/namespace_parent = FALSE
+	var/namespace_parent = FALSE as num
 	/// TRUE for keeping local asset names when browse_rsc backend is used
-	var/keep_local_name = FALSE
+	var/keep_local_name = FALSE as num
 
 SCHEMA(/datum/asset_cache_item, hash, schema_text())
 // The file the asset represents: a file, an icon or a path, as the registering code handed it.

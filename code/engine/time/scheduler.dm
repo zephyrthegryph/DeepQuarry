@@ -59,14 +59,14 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	var/list/type_costs
 	/// Null: world.time. A number: injected time (deciseconds).
 	var/manual_time
-	var/deterministic = FALSE
+	var/deterministic = FALSE as num
 	/// Next phase handed out. Phases are assigned round robin, so a batch of entities joining
 	/// together spreads evenly over a ring's slots instead of clumping by chance.
-	var/phase_seed = 0
+	var/phase_seed = 0 as num
 	/// Width of one cadence slot, deciseconds. Live: one world tick, so a ring's work is spread
 	/// over every tick of its interval rather than landing on every Nth tick. Tests: SCHED_SLOT_DS.
-	var/slot_ds = SCHED_SLOT_DS
-	var/gen = 0
+	var/slot_ds = SCHED_SLOT_DS as num
+	var/gen = 0 as num
 
 	/// behaviour id -> list of rings (one per interval in use).
 	var/list/rings
@@ -84,15 +84,15 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	/// Recs with eager derived values to recompute.
 	var/list/derived_queue
 
-	var/bulk_depth = 0
+	var/bulk_depth = 0 as num
 	var/list/bulk_list
 
 	/// Deadline wheel: SCHED_DEADLINE_BUCKETS lists of (record handle, bid, gen, due) entries. The record is named by its handle (handle_of()), not held: an
 	/// entry whose owner was torn down resolves to nothing and is skipped, and holds no record in the meantime.
 	var/list/buckets
 	/// Next unprocessed decisecond.
-	var/dl_cursor = 0
-	var/dl_processing = FALSE
+	var/dl_cursor = 0 as num
+	var/dl_processing = FALSE as num
 
 	var/list/event_queue
 
@@ -100,22 +100,22 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	var/list/lane_share = list(0.3, 0.3, 0.15, 0.15, 0.05, 0.05) // ALLOW(instance_list): the scheduler is a singleton (one per live kernel, one per test)
 	/// Tests: max hook calls per lane per run (one per lane), and for deadlines.
 	var/list/harness_caps
-	var/harness_deadline_cap = 0
+	var/harness_deadline_cap = 0 as num
 	/// Current phase's absolute tick usage limit and call cap.
-	var/limit = 0
+	var/limit = 0 as num
 	/// The open pass (pass_begin): when it started, its budget, the scheduler time it covers, and whether all due work finished.
-	var/pass_start = 0
-	var/pass_avail = 0
-	var/pass_t = 0
-	var/pass_done = TRUE
-	var/cap = 0
-	var/calls = 0
+	var/pass_start = 0 as num
+	var/pass_avail = 0 as num
+	var/pass_t = 0 as num
+	var/pass_done = TRUE as num
+	var/cap = 0 as num
+	var/calls = 0 as num
 	/// Borrow threshold: a ring whose oldest due slot is this fraction of max_interval late borrows.
-	var/borrow_fraction = 0.75
+	var/borrow_fraction = 0.75 as num
 
 	/// RUNLEVEL_* bit of the current runlevel (live: read from Master each pass). Rings of
 	/// behaviours whose `runlevels` exclude it go dormant.
-	var/runlevel = 0xFFFFFF
+	var/runlevel = 0xFFFFFF as num
 
 	/// Pipelines (pipeline.dm), indexed by pipeline pipe_idx: free frames, parked entities
 	/// (each entity's pipe state knows its index) and the audit's round-robin cursor.
@@ -126,17 +126,17 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	var/list/stage_cost
 	var/list/stage_calls
 	/// Frames run by profiling pipelines (the stage profiler samples every Nth).
-	var/pipe_frames = 0
+	var/pipe_frames = 0 as num
 
 	/// behaviour id -> list(SCHED_STAT_LEN) counters.
 	var/list/stats
 	var/list/errors
 	/// Tests expecting an error: recorded, no stack trace.
-	var/expect_errors = FALSE
+	var/expect_errors = FALSE as num
 	/// Times a lane loop was aborted by a runtime that escaped per-behaviour isolation (run_lane_guarded()).
-	var/lane_faults = 0
-	var/last_run_ms = 0
-	var/runs = 0
+	var/lane_faults = 0 as num
+	var/last_run_ms = 0 as num
+	var/runs = 0 as num
 	/// Where this scheduler charges what it spends, per system (code/controllers/measure/): the live meter, or a
 	/// test's own (scheduler_test_begin()).
 	var/datum/tick_meter/meter
@@ -228,7 +228,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	var/behaviour_id
 	var/interval
 	/// Slot width, deciseconds (the scheduler's slot_ds when the ring was made).
-	var/slot_ds = SCHED_SLOT_DS
+	var/slot_ds = SCHED_SLOT_DS as num
 	var/size
 	var/list/slots
 	/// Per slot: time (ds) the slot last began running.
@@ -236,15 +236,15 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	/// Absolute slot number to process next (never skipped).
 	var/next_abs
 	/// Slot in progress (deferred mid-slot) or 0, and the position in it.
-	var/cur_slot = 0
-	var/cur_i = 1
-	var/cur_dt = 0
+	var/cur_slot = 0 as num
+	var/cur_i = 1 as num
+	var/cur_dt = 0 as num
 	/// TRUE while the behaviour's runlevels exclude the current one (no slot runs).
-	var/dormant = FALSE
+	var/dormant = FALSE as num
 	/// TRUE when an entity left the slot in progress: its entry is null
 	/// (a tombstone) until the slot finishes, so positions never shift under
 	/// the running loop.
-	var/tombstones = FALSE
+	var/tombstones = FALSE as num
 	/// Entities that joined the slot in progress: appended when it finishes,
 	/// so none runs twice in one slot (leave and rejoin mid-slot).
 	var/list/pending_adds

@@ -5,9 +5,9 @@
 	icon = 'icons/obj/machines/bs_disruptor.dmi'
 	icon_state = "pflash1"
 	layer = ABOVE_WINDOW_LAYER
-	var/range = 4
+	var/range = 4 as num
 	COOLDOWN_DECLARE(pulse_cooldown) //Don't want it getting spammed like regular flashes
-	var/base_state = "mflash"
+	var/base_state = "mflash" as text
 	anchored = FALSE
 	base_state = "pflash"
 	density = TRUE

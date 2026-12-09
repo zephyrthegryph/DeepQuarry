@@ -47,7 +47,7 @@
 	/// The mob receiving diagnostics for the current parse; a relation view.
 	var/mob/requester
 	var/query_type
-	var/error = 0
+	var/error = 0 as num
 
 	var/list/query
 	var/list/tree

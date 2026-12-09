@@ -34,7 +34,7 @@
 
 /datum/capability
 	/// OUTPUT_HOOK_* bits: which of on_draw(), on_examine() and on_ui_data() this definition overrides (the presentation skips it otherwise).
-	var/output_hooks = 0
+	var/output_hooks = 0 as num
 
 /// Draws the capability's own part of the holder's look (after its look_layer entries).
 /datum/capability/proc/on_draw(datum/act/eval/A, datum/look/look)

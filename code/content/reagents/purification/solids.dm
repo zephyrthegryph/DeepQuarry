@@ -17,7 +17,7 @@
 /// How far one solid in a glass has dissolved: a record the glass owns, naming the solid.
 /datum/solid_progress
 	/// 0 (whole) to 1 (gone).
-	var/progress = 0
+	var/progress = 0 as num|null
 
 CAPABILITIES(/datum/solid_progress)
 	ref_one(nameof(item), /obj/item)

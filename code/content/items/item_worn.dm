@@ -11,10 +11,10 @@ STATIC_ENTRY(item_worn)
 
 /datum/type_trait/item_worn
 	var/worn_factors = null
-	var/slots = 0	// SLOT_* flags: where it can be worn
-	var/hides = 0	// HIDE* flags: what it hides when worn
-	var/covers = 0	// body-part flags it covers
-	var/flags = 0	// item flags for equippables
+	var/slots = 0 as num	// SLOT_* flags: where it can be worn
+	var/hides = 0 as num	// HIDE* flags: what it hides when worn
+	var/covers = 0 as num	// body-part flags it covers
+	var/flags = 0 as num	// item flags for equippables
 	var/worn_icon	// the default on-mob icon
 
 /datum/type_trait/item_worn/copy_values(datum/type_trait/item_worn/into)

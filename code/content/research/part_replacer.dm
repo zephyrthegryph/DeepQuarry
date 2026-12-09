@@ -11,9 +11,9 @@
 	allow_quick_gather = 1
 	allow_quick_empty = 1
 	collection_mode = 1
-	var/panel_req = TRUE
-	var/pshoom_or_beepboopblorpzingshadashwoosh = SFX_ITEMS_RPED
-	var/reskin_ran = FALSE
+	var/panel_req = TRUE as num
+	var/pshoom_or_beepboopblorpzingshadashwoosh = SFX_ITEMS_RPED as text
+	var/reskin_ran = FALSE as num
 	var/unique_reskin = list("Soulless" = "RPED",
 							"Soulful" = "RPED_old")
 

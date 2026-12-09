@@ -8,7 +8,7 @@ SYSTEM_DEF(holomaps)
 	needs = list(
 		/datum/system/atoms
 	)
-	var/static/holomaps_initialized = FALSE
+	var/static/holomaps_initialized = FALSE as num
 	var/static/list/holoMiniMaps = list()
 	var/static/list/extraMiniMaps = list()
 

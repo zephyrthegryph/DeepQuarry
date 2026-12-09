@@ -22,7 +22,7 @@ ADMIN_VERB(check_words, R_ADMIN|R_EVENT, "Check Rune Words", "Check the rune-wor
 	anchored = TRUE
 	icon = 'icons/obj/rune.dmi'
 	icon_state = "1"
-	var/visibility = 0
+	var/visibility = 0 as num
 	layer = TURF_LAYER
 
 	var/word1
@@ -198,7 +198,7 @@ CAPABILITIES(/obj/effect/rune)
 	item_state = "tome"
 	w_class = ITEMSIZE_SMALL
 	unique = 1
-	var/tomedat = ""
+	var/tomedat = "" as text
 	var/list/words
 	occult_tier = 1
 
@@ -494,7 +494,7 @@ GLOBAL_LIST_INIT(tome_rune_dictionary, list(
 /obj/item/book/tome/imbued //admin tome, spawns working runes without waiting
 	w_class = ITEMSIZE_SMALL
 	occult_tier = 2
-	var/cultistsonly = 1
+	var/cultistsonly = 1 as num
 CAPABILITIES(/obj/item/book/tome/imbued)
 	// An imbued tome only scribes: its use-in-hand is the rune picker, not the tome's reading menu (both took in_hand at one tier).
 	without("tome")

@@ -9,14 +9,14 @@
 		)
 
 	var/list/access = list() // ALLOW(instance_list): d: ID access; an empty list and null differ for access checks
-	var/registered_name = "Unknown" // The name registered_name on the card
+	var/registered_name = "Unknown" as text // The name registered_name on the card
 
 	var/age = "\[UNSET\]"
-	var/species = "\[UNSET\]"
-	var/blood_type = "\[UNSET\]"
-	var/dna_hash = "\[UNSET\]"
-	var/fingerprint_hash = "\[UNSET\]"
-	var/sex = "\[UNSET\]"
+	var/species = "\[UNSET\]" as text
+	var/blood_type = "\[UNSET\]" as text
+	var/dna_hash = "\[UNSET\]" as text
+	var/fingerprint_hash = "\[UNSET\]" as text
+	var/sex = "\[UNSET\]" as text
 	/// The photo (a base64 PNG for the window), made the first time it is shown (id_photo()), not when the card is issued.
 	var/front
 	/// Who the photo is of until it is taken (set_id_photo()); the photo is taken of them as they are when it is first shown.
@@ -28,7 +28,7 @@
 	//alt titles are handled a bit weirdly in order to unobtrusively integrate into existing ID system
 	var/assignment = null	//can be alt title or the actual job
 	var/rank = null			//actual job
-	var/dorm = 0			// determines if this ID has claimed a dorm already
+	var/dorm = 0 as num			// determines if this ID has claimed a dorm already
 
 
 /obj/item/card/id/examine(mob/user)
@@ -356,12 +356,12 @@ CAPABILITIES(/obj/item/card/id)
 //Event IDs
 /obj/item/card/id/event
 	can_configure = TRUE
-	var/accessset = 0
+	var/accessset = 0 as num
 	initial_sprite_stack = list()
 	var/list/title_strings
-	var/preset_rank = FALSE
+	var/preset_rank = FALSE as num
 	///What type of polymorphic card we have. 0 = none. 1 = take our job state 2 = allow us to select an icon.
-	var/polymorphic_type = 0
+	var/polymorphic_type = 0 as num
 	var/base_icon_state
 
 

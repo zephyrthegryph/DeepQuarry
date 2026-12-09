@@ -11,7 +11,7 @@
 
 
 /datum/event2/event/brand_intelligence
-	var/malware_spread_cooldown = 30 SECONDS
+	var/malware_spread_cooldown = 30 SECONDS as num
 
 	var/list/vending_machines // List of venders that can potentially be infected.
 	var/list/infected_vending_machines // List of venders that have been infected.

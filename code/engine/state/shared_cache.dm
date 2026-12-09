@@ -29,22 +29,22 @@ SHARED_CACHE_GLOBAL(shared_cache_uid_counter = 0)
 	var/list/policy
 	/// 0: unbounded. Otherwise the young generation holds at most max_entries / 2 entries
 	/// before it becomes the old one (approximate LRU: a hit in the old generation promotes).
-	var/max_entries = 0
-	var/flags = 0
+	var/max_entries = 0 as num
+	var/flags = 0 as num
 	/// The store (the same list as the global `_scs_<name>`; resolved on first use).
 	var/list/store
 	/// Previous generation (bounded caches only).
 	var/list/old
 	/// key -> list(value) for built values that are falsy (the fast path cannot hold them).
 	var/list/falsy
-	var/misses = 0
-	var/builds = 0
-	var/evictions = 0
-	var/invalidations = 0
+	var/misses = 0 as num
+	var/builds = 0 as num
+	var/evictions = 0 as num
+	var/invalidations = 0 as num
 	/// Hits counted by the test-build guarded path (the release path counts in `_sch_<name>`).
-	var/guard_lookups = 0
+	var/guard_lookups = 0 as num
 	/// Policy hooks registered (done on the first build, when GLOB exists).
-	var/active = FALSE
+	var/active = FALSE as num
 	/// SC_INTERN caches: signature -> the one shared list with that content. Dropped with the
 	/// entries (invalidate(), and a bounded cache's generation turn), so it stays bounded too.
 	var/list/interned

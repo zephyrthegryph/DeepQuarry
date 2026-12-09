@@ -32,7 +32,7 @@
 	has_langs = list(LANGUAGE_SIGN)
 
 	var/obj/item/clothing/head/hat = null // Scughat.
-	var/can_wear_hat = TRUE				  // Some have inbuilt hats
+	var/can_wear_hat = TRUE as num				  // Some have inbuilt hats
 
 
 	vore_active = 1

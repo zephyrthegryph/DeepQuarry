@@ -4,15 +4,15 @@
 	icon = 'icons/obj/guns/ghost_beam.dmi'
 	icon_state = "ghost_beam"
 	w_class = ITEMSIZE_NORMAL
-	var/grab_range = 5 // How many tiles away it can grab. Changing this also changes the box size.
+	var/grab_range = 5 as num // How many tiles away it can grab. Changing this also changes the box size.
 	/// Stops multiple grabbs if set to TRUE
 	/// The entity we are currently grabbing.
 	/// Relation view: the entity held in the beam.
 	var/atom/movable/grabbed_entity
 	/// How far we can move an entity in one go!
-	var/max_move_distance = 1
+	var/max_move_distance = 1 as num
 	/// If we're held in two hands or not...Used until we get two handed component.
-	var/wielded = FALSE
+	var/wielded = FALSE as num
 
 	COOLDOWN_DECLARE(ghost_cooldown)
 	COOLDOWN_DECLARE(click_cooldown)

@@ -61,7 +61,7 @@ GLOBAL_LIST_INIT(gib_pattern_robot, list( \
 
 /// A mapped gib spray: resolved at map time into its gibs.
 /obj/effect/gibspawner
-	var/sparks = 0 //whether sparks spread
+	var/sparks = 0 as num //whether sparks spread
 	var/fleshcolor //Used for gibbed humans.
 	var/bloodcolor //Used for gibbed humans.
 	invisibility = INVISIBILITY_BADMIN // So a badmin can go view these by changing their see_invisible.

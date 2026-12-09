@@ -1,7 +1,7 @@
 // Formerly /datum/shuttle/ferry/emergency
 /datum/shuttle/autodock/ferry/emergency
 	category = /datum/shuttle/autodock/ferry/emergency
-	var/frequency = AUTODOCK_FREQ // Why this frequency? BECAUSE! Thats what someone decided once.
+	var/frequency = AUTODOCK_FREQ as num // Why this frequency? BECAUSE! Thats what someone decided once.
 	var/tmp/datum/radio_frequency/radio_connection
 
 /datum/shuttle/autodock/ferry/emergency/New()
@@ -122,8 +122,8 @@
 
 /obj/machinery/computer/shuttle_control/emergency
 	shuttle_tag = "Escape"
-	var/debug = 0
-	var/req_authorizations = 2
+	var/debug = 0 as num
+	var/req_authorizations = 2 as num
 	var/list/authorized = list() // ALLOW(instance_list): d: per-console authorisation state; one emergency console
 
 /obj/machinery/computer/shuttle_control/emergency/proc/has_authorization()

@@ -8,9 +8,9 @@
 	ammo_type = /obj/item/ammo_casing/microbattery
 	initial_ammo = 0
 	max_ammo = 3
-	var/x_offset = 5  //for the magazine look- moved here so it can be adjusted for bigger mags
-	var/capname = "nsfw_mag" //as above
-	var/chargename = "nsfw_mag" //as above
+	var/x_offset = 5 as num  //for the magazine look- moved here so it can be adjusted for bigger mags
+	var/capname = "nsfw_mag" as text //as above
+	var/chargename = "nsfw_mag" as text //as above
 	mag_type = MAGAZINE
 
 	var/list/modes

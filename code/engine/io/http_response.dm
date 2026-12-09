@@ -3,5 +3,5 @@
 	var/body
 	var/list/headers
 
-	var/errored = FALSE
+	var/errored = FALSE as num
 	var/error

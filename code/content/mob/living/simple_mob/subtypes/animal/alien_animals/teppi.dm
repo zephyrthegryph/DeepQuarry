@@ -95,23 +95,23 @@ GLOBAL_VAR_CONST(max_teppi, 50)	// How many teppi CAN we have?
 	var/item_color
 	var/marking_type
 	var/horn_type
-	var/inherit_allergen = FALSE
-	var/inherit_colors = FALSE
-	var/teppi_wool = FALSE
-	var/amount_grown = 0
-	var/teppi_adult = TRUE
+	var/inherit_allergen = FALSE as num
+	var/inherit_colors = FALSE as num
+	var/teppi_wool = FALSE as num
+	var/amount_grown = 0 as num
+	var/teppi_adult = TRUE as num
 	var/obj/belly/friend_zone //where friends go when we eat them
 //	var/teppi_id //This is all for anti-incest business, which I might finish eventually, but am not sure if it's really deisrable right now.
 //	var/mom_id
 //	var/dad_id
-	var/baby_countdown = 0
-	var/breedable = FALSE
-	var/prevent_breeding = FALSE
-	var/petcount = 0
-	var/wantpet = 0
-	var/affection_factor = 1	//Some Teppi are more happy to be loved on than others.
-	var/teppi_warned = FALSE
-	var/teppi_mutate = FALSE	//Allows Teppi to get their children's colors scrambled, and possibly other things later on!
+	var/baby_countdown = 0 as num
+	var/breedable = FALSE as num
+	var/prevent_breeding = FALSE as num
+	var/petcount = 0 as num
+	var/wantpet = 0 as num
+	var/affection_factor = 1 as num	//Some Teppi are more happy to be loved on than others.
+	var/teppi_warned = FALSE as num
+	var/teppi_mutate = FALSE as num	//Allows Teppi to get their children's colors scrambled, and possibly other things later on!
 
 	attacktext = list("nipped", "chomped", "bonked", "stamped on")
 	attack_sound = SFX_VOICE_TEPPI_ROAR // make a better one idiot

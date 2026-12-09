@@ -1,6 +1,6 @@
 /datum/stock_log
-	var/user_name = ""
-	var/company_name = ""
+	var/user_name = "" as text
+	var/company_name = "" as text
 	var/shareprice
 	var/money
 	var/stocks

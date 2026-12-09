@@ -15,11 +15,11 @@
 		)
 	icon_state = "satchel"
 	w_class = ITEMSIZE_NORMAL
-	var/current_capacity = 0
-	var/max_storage_space = 100
-	var/max_pickup = 100 //How much ore can be picked up in one go. There to prevent someone from walking on a turf with 10000 ore and making the server cry.
+	var/current_capacity = 0 as num
+	var/max_storage_space = 100 as num
+	var/max_pickup = 100 as num //How much ore can be picked up in one go. There to prevent someone from walking on a turf with 10000 ore and making the server cry.
 	var/list/stored_ore
-	var/last_update = 0
+	var/last_update = 0 as num
 
 /obj/item/ore_bag/holding
 	name = "mining satchel of holding"

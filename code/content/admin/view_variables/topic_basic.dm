@@ -89,8 +89,8 @@
 
 /// Revoking a capability granted through VV, from one datum or (`mass`) from every one of its type.
 /datum/ask_sequence/admin/vv_revoke
-	var/include_subtypes = FALSE
-	var/mass = FALSE
+	var/include_subtypes = FALSE as num
+	var/mass = FALSE as num
 
 /client/proc/vv_remove_behaviour(mob/user, datum/target, mass_remove)
 	var/list/names = list()

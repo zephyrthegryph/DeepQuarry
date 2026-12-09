@@ -6,7 +6,7 @@
 	desc = "A toy chainsaw with a rubber edge. Ages 8 and up"
 	icon = 'icons/obj/weapons.dmi'
 	icon_state = "chainsaw0"
-	var/cooldown = 0
+	var/cooldown = 0 as num
 
 CAPABILITIES(/obj/item/toy/chainsaw)
 	configure(movable_motion(throw_range = 20, throw_speed = 4))

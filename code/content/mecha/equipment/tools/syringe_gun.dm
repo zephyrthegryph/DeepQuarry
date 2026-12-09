@@ -6,11 +6,11 @@
 	icon_state = "syringegun"
 	var/list/syringes
 	var/list/known_reagents
-	var/max_syringes = 10
-	var/max_volume = 75 //max reagent volume
-	var/synth_speed = 5 //[num] reagent units per cycle
+	var/max_syringes = 10 as num
+	var/max_volume = 75 as num //max reagent volume
+	var/synth_speed = 5 as num //[num] reagent units per cycle
 	energy_drain = 10
-	var/mode = 0 //0 - fire syringe, 1 - analyze reagents.
+	var/mode = 0 as num //0 - fire syringe, 1 - analyze reagents.
 	range = MECH_MELEE|RANGED
 	equip_cooldown = 10
 	required_type = list(/obj/mecha/medical)
@@ -31,7 +31,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/syringe_gun)
 
 /// Mounted with reagents selected for synthesis: the every() runs while it holds. Refreshed when the mounting or the selection changes, and
 /// cleared when a step stops the processing (the old sweep dropped the gun until one of those changed).
-/obj/item/mecha_parts/mecha_equipment/tool/syringe_gun/var/synthesizing = FALSE
+/obj/item/mecha_parts/mecha_equipment/tool/syringe_gun/var/synthesizing = FALSE as num
 
 /obj/item/mecha_parts/mecha_equipment/tool/syringe_gun/proc/synthesis_wanted()
 	return (chassis && length(processed_reagents)) ? TRUE : FALSE
@@ -246,21 +246,21 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/syringe_gun)
 	equip_cooldown = 3 SECONDS
 	required_type = list(/obj/mecha/medical)
 
-	var/droid_state = "med_droid"
+	var/droid_state = "med_droid" as text
 
-	var/beam_state = "medbeam"
+	var/beam_state = "medbeam" as text
 
-	var/enabled = FALSE
+	var/enabled = FALSE as num
 
-	var/max_distance = 3
+	var/max_distance = 3 as num
 
 	/// Only patients whose field triage demand for one of the drone's tags is
 	/// at least this urgent (_band_rank: 1 minor .. 4 critical) are treated.
-	var/min_urgency = 2
-	var/heal_dead = FALSE	// Does this device heal the dead?
+	var/min_urgency = 2 as num
+	var/heal_dead = FALSE as num	// Does this device heal the dead?
 
-	var/rad_heal = 0		// Radiation purged per tick while treating.
-	var/bone_heal = 0	// Percent chance it will heal a broken bone. this does not mean 'make it not instantly re-break'.
+	var/rad_heal = 0 as num		// Radiation purged per tick while treating.
+	var/bone_heal = 0 as num	// Percent chance it will heal a broken bone. this does not mean 'make it not instantly re-break'.
 
 	var/mob/living/Target = null
 	var/datum/beam/MyBeam = null
@@ -273,7 +273,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/crisis_drone)
 	every(2 SECONDS, then(PROC_REF(crisis_drone_step)), when = not(nameof(jammed)))
 
 /// Jammed by a critical failure: the drone stays down until it is detached (and so reset).
-/obj/item/mecha_parts/mecha_equipment/crisis_drone/var/jammed = FALSE
+/obj/item/mecha_parts/mecha_equipment/crisis_drone/var/jammed = FALSE as num
 
 /obj/item/mecha_parts/mecha_equipment/crisis_drone/detach(atom/moveto=null)
 	shut_down()

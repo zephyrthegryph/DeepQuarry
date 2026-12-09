@@ -1,13 +1,13 @@
 /turf
 	///Lumcount added by sources other than lighting datum objects, such as the overlay lighting component.
-	var/dynamic_lumcount = 0
+	var/dynamic_lumcount = 0 as num
 
-	var/dynamic_lighting = TRUE
+	var/dynamic_lighting = TRUE as num
 
-	var/tmp/outdoors_adjacent = FALSE
+	var/tmp/outdoors_adjacent = FALSE as num
 
 	///Which directions does this turf block the vision of, taking into account both the turf's opacity and the movable opacity_sources.
-	var/directional_opacity = NONE
+	var/directional_opacity = NONE as num
 	///Lazylist of movable atoms providing opacity sources.
 	/// A relation list view (REL_LIST below): each opaque movable adds and removes itself on move, and a deleted one leaves it.
 	var/list/atom/movable/opacity_sources

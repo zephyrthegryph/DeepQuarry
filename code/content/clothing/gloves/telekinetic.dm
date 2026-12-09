@@ -3,7 +3,7 @@
 	name = "kinesis assistance module"
 	icon_state = "regen"
 	item_state = "graygloves"
-	var/use_power_amount = 12
+	var/use_power_amount = 12 as num
 
 
 

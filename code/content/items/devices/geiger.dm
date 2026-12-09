@@ -17,9 +17,9 @@ MATERIAL_MIX(/obj/item/geiger, list(MAT_STEEL = SHEET_MATERIAL_AMOUNT * 1.5, MAT
 	///How much insulation we're lacking.
 	var/insulation_deficit = null
 
-	var/scanning = FALSE
+	var/scanning = FALSE as num
 
-	var/mounted = FALSE
+	var/mounted = FALSE as num
 
 
 CAPABILITIES(/obj/item/geiger)
@@ -182,9 +182,9 @@ REGISTRY_MEMBERSHIP(/obj/item/geiger, REGISTRY_GEIGER_COUNTERS)
 	w_class = ITEMSIZE_LARGE
 	flags = NOBLOODY|WALL_ITEM
 	var/circuit = /obj/item/circuitboard/geiger
-	var/number = 0
+	var/number = 0 as num
 	var/last_tick //used to delay the powercheck
-	var/wiresexposed = FALSE
+	var/wiresexposed = FALSE as num
 	mounted = TRUE
 
 /// A wall counter mapped switched on starts clicking.

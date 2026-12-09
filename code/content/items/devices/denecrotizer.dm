@@ -1,7 +1,7 @@
 /mob/living/simple_mob //makes it so that any simplemob can potentially be revived by players and joined by ghosts
-	var/ghostjoin = FALSE
-	var/ic_revivable = FALSE
-	var/revivedby = "no one"
+	var/ghostjoin = FALSE as num
+	var/ic_revivable = FALSE as num
+	var/revivedby = "no one" as text
 
 REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_GHOST_PODS)
 
@@ -136,11 +136,11 @@ CAPABILITIES(/mob/living/simple_mob/vore)
 	icon = 'icons/obj/device.dmi'
 	icon_state = "denecrotizer"
 	w_class = ITEMSIZE_COST_NORMAL
-	var/charges = 5 //your army of minions can only be this big
-	var/last_used = 0
-	var/cooldown = 10 MINUTES //LONG
-	var/revive_time = 30 SECONDS //Don't do this in combat
-	var/advanced = 1 //allows for ghosts to join mobs who get revived by this, and updates their faction to yours
+	var/charges = 5 as num //your army of minions can only be this big
+	var/last_used = 0 as num
+	var/cooldown = 10 MINUTES as num //LONG
+	var/revive_time = 30 SECONDS as num //Don't do this in combat
+	var/advanced = 1 as num //allows for ghosts to join mobs who get revived by this, and updates their faction to yours
 
 
 CAPABILITIES(/obj/item/denecrotizer)

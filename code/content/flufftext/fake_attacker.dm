@@ -146,7 +146,7 @@
 /obj/effect/fake_attacker/human
 	/// The mob this attacker haunts: a relation view.
 	VAR_PROTECTED/mob/living/target = null
-	var/requires_hallucinating = TRUE // Mob will qdel if the target is not hallucinating if this is true
+	var/requires_hallucinating = TRUE as num // Mob will qdel if the target is not hallucinating if this is true
 
 CAPABILITIES(/obj/effect/fake_attacker/human)
 	every(2 SECONDS, then(PROC_REF(fake_attacker_human_step)))
@@ -210,7 +210,7 @@ CAPABILITIES(/obj/effect/fake_attacker/human)
 // Fleeing: Runs away when you get close
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////
 /obj/effect/fake_attacker/human/fleeing
-	VAR_PRIVATE/flee = FALSE
+	VAR_PRIVATE/flee = FALSE as num
 
 /obj/effect/fake_attacker/human/fleeing/fake_attacker_human_step(datum/act/timer/A)
 	var/mob/living/M = ..()

@@ -39,7 +39,7 @@
 	/// Tracks achievements they have earned
 
 	/// World.time this player last died
-	var/time_of_death = 0
+	var/time_of_death = 0 as num
 
 REGISTRY_MEMBERSHIP(/datum/persistent_client, REGISTRY_PERSISTENT_CLIENTS)
 

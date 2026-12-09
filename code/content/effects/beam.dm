@@ -5,16 +5,16 @@
 	var/list/elements
 	var/icon/base_icon = null
 	var/icon
-	var/icon_state = "" //icon state of the main segments of the beam
+	var/icon_state = "" as text //icon state of the main segments of the beam
 	var/beam_color = null // Color of the beam segments
-	var/max_distance = 0
+	var/max_distance = 0 as num
 	COOLDOWN_DECLARE(endtime)
-	var/sleep_time = 0.3 SECONDS
-	var/finished = 0
+	var/sleep_time = 0.3 SECONDS as num
+	var/finished = 0 as num
 	/// The handle (handle_of()) of the turf each end stood on at the last draw: a beam redraws when an end moves.
 	var/target_oldloc = null
 	var/origin_oldloc = null
-	var/static_beam = 0
+	var/static_beam = 0 as num
 	var/beam_type = /obj/effect/ebeam //must be subtype
 
 CAPABILITIES(/datum/beam)
@@ -192,7 +192,7 @@ CAPABILITIES(/obj/effect/ebeam/reactive)
 
 // Shocks things that touch it.
 /obj/effect/ebeam/reactive/electric
-	var/shock_amount = 25 // Be aware that high numbers may stun and result in dying due to not being able to get out of the beam.
+	var/shock_amount = 25 as num // Be aware that high numbers may stun and result in dying due to not being able to get out of the beam.
 
 /obj/effect/ebeam/reactive/electric/on_contact(atom/movable/AM)
 	if(isliving(AM))

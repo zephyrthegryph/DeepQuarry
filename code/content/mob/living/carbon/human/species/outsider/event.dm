@@ -105,9 +105,9 @@ Variables you may want to make use of are:
 		O_RESIN =    /obj/item/organ/internal/xenos/resinspinner/grey/colormatch
 		)
 
-	var/use_bodyshape = SPECIES_HUMAN
-	var/overcome_gravity = 0
-	var/hover = 0
+	var/use_bodyshape = SPECIES_HUMAN as text
+	var/overcome_gravity = 0 as num
+	var/hover = 0 as num
 
 /datum/species/event1/proc/set_limbset(setnum = 1) //Will require existing ones to be respawned for changes to take effect.
 	switch(setnum)

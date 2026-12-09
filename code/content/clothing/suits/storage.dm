@@ -30,7 +30,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage)
 //Jackets with buttons, used for labcoats, IA jackets, First Responder jackets, and brown jackets.
 /obj/item/clothing/suit/storage/toggle
 	name = DEVELOPER_WARNING_NAME
-	var/open = 0	//0 is closed, 1 is open, -1 means it won't be able to toggle
+	var/open = 0 as num	//0 is closed, 1 is open, -1 means it won't be able to toggle
 
 CAPABILITIES(/obj/item/clothing/suit/storage/toggle)
 	configure(item_worn(hides = HIDEHOLSTER))
@@ -58,7 +58,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage/toggle)
 
 /obj/item/clothing/suit/storage/hooded/toggle
 	name = DEVELOPER_WARNING_NAME
-	var/open = 0	//0 is closed, 1 is open, -1 means it won't be able to toggle
+	var/open = 0 as num	//0 is closed, 1 is open, -1 means it won't be able to toggle
 
 
 CAPABILITIES(/obj/item/clothing/suit/storage/hooded/toggle)

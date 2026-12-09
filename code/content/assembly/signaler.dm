@@ -8,14 +8,14 @@ MATERIAL_MIX(/obj/item/assembly/signaler, list(MAT_STEEL = 1000, MAT_GLASS = 200
 
 	secured = TRUE
 
-	var/code = 30
-	var/frequency = RSD_FREQ
-	var/delay = 0
+	var/code = 30 as num
+	var/frequency = RSD_FREQ as num
+	var/delay = 0 as num
 	var/tmp/datum/cap_data/wires/connected
 	var/tmp/datum/radio_frequency/radio_connection
 
 /// Someone is threatening to press the button: it may slip while it's not held.
-/obj/item/assembly/signaler/var/deadman = FALSE
+/obj/item/assembly/signaler/var/deadman = FALSE as num
 
 /obj/item/assembly/signaler/proc/join_frequency(datum/act/timer/A)
 	retune(frequency)

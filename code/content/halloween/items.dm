@@ -48,7 +48,7 @@ CAPABILITIES(/obj/item/storage/bag/plasticbag/halloween)
 	icon = 'icons/obj/halloween/bowls.dmi'
 	icon_state = "fullcandy"
 
-	var/has_candy = TRUE
+	var/has_candy = TRUE as num
 
 
 

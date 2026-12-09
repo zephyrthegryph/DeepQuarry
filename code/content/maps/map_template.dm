@@ -1,25 +1,25 @@
 /datum/map_template
-	var/name = "Default Template Name"
-	var/width = 0
-	var/height = 0
+	var/name = "Default Template Name" as text
+	var/width = 0 as num
+	var/height = 0 as num
 	var/mappath = null
-	var/loaded = 0 // Times loaded this round
+	var/loaded = 0 as num // Times loaded this round
 	var/datum/parsed_map/parsed_map
 	/// Loads of this template in progress (owned until each is over).
 	var/list/loads
-	var/keep_cached_map = FALSE
+	var/keep_cached_map = FALSE as num
 
 	// Virgo stuff
-	var/desc = "Some text should go here. Maybe."
+	var/desc = "Some text should go here. Maybe." as text
 	var/name_alias // Override to what this map gets registered as in map_templates_loaded
 	var/template_group = null // If this is set, no more than one template in the same group will be spawned, per submap seeding.
-	var/annihilate = FALSE // If true, all (movable) atoms at the location where the map is loaded will be deleted before the map is loaded in.
+	var/annihilate = FALSE as num // If true, all (movable) atoms at the location where the map is loaded will be deleted before the map is loaded in.
 
 	var/cost = null /* The map generator has a set 'budget' it spends to place down different submaps. It will pick available submaps randomly until
 	it runs out. The cost of a submap should roughly corrispond with several factors such as size, loot, difficulty, desired scarcity, etc.
 	Set to -1 to force the submap to always be made. */
-	var/allow_duplicates = FALSE // If false, only one map template will be spawned by the game. Doesn't affect admins spawning then manually.
-	var/discard_prob = 0 // If non-zero, there is a chance that the map seeding algorithm will skip this template when selecting potential templates to use.
+	var/allow_duplicates = FALSE as num // If false, only one map template will be spawned by the game. Doesn't affect admins spawning then manually.
+	var/discard_prob = 0 as num // If non-zero, there is a chance that the map seeding algorithm will skip this template when selecting potential templates to use.
 
 CAPABILITIES(/datum/map_template)
 	owns_one(nameof(parsed_map), /datum/parsed_map)

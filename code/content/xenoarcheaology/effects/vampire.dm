@@ -2,13 +2,13 @@
 /datum/artifact_effect/vampire
 	name = "Cultic Vampirism"
 	effect_type = EFFECT_VAMPIRE
-	var/last_bloodcall = 0
-	var/bloodcall_interval = 50
-	var/last_eat = 0
-	var/eat_interval = 100
-	var/charges = 0
+	var/last_bloodcall = 0 as num
+	var/bloodcall_interval = 50 as num
+	var/last_eat = 0 as num
+	var/eat_interval = 100 as num
+	var/charges = 0 as num
 	var/list/nearby_mobs
-	var/harvested = FALSE
+	var/harvested = FALSE as num
 
 	effect_state = "gravisphere"
 	effect_color = "#ff0000"

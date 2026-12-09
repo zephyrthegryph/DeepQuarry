@@ -1,10 +1,10 @@
 /obj/mecha/combat
 	force = 30
-	var/melee_cooldown = 10
-	var/melee_can_hit = 1
+	var/melee_cooldown = 10 as num
+	var/melee_can_hit = 1 as num
 	internal_damage_threshold = 50
 	maint_access = 0
-	var/am = "d3c2fbcadca903a41161ccc9df9cf948"
+	var/am = "d3c2fbcadca903a41161ccc9df9cf948" as text
 
 	max_hull_equip = 2
 	max_weapon_equip = 2

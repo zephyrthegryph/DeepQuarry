@@ -78,23 +78,23 @@
 
 	/// base sprite used for our icon states when smoothing
 	/// BAAAASICALY the same as icon_state but is helpful to avoid duplicated work
-	var/fire_stage = ""
+	var/fire_stage = "" as text
 	/**
 	 * Volume is the representation of how big and healthy a fire is.
 	 * Hotspot volume will be divided by turf volume to get the ratio for temperature setting on non bypassing mode.
 	 * Also some visual stuffs for fainter fires.
 	 */
-	var/volume = 125
+	var/volume = 125 as num
 	/// Temperature handles the initial ignition and the colouring.
-	var/temperature = FIRE_MINIMUM_TEMPERATURE_TO_EXIST
+	var/temperature = FIRE_MINIMUM_TEMPERATURE_TO_EXIST as num
 	/// The temperature band the fire is drawn at (HOTSPOT_TEMPERATURE_BAND): changes only when the temperature moves a band.
-	var/heat_band = HOTSPOT_BAND_AT_IGNITION
+	var/heat_band = HOTSPOT_BAND_AT_IGNITION as num
 	/// Whether the hotspot is new or not. Used for bypass logic.
-	var/just_spawned = TRUE
+	var/just_spawned = TRUE as num
 	/// Whether the hotspot becomes passive and follows the gasmix temp instead of changing it.
-	var/bypassing = FALSE
+	var/bypassing = FALSE as num
 	///Are we burning freon?
-	var/cold_fire = FALSE
+	var/cold_fire = FALSE as num
 	///the group of hotspots we are a part of
 	var/datum/hot_group/our_hot_group
 
@@ -409,7 +409,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 	///the sound center turf which the looping sound will play
 	var/turf/open/current_sound_loc
 	var/datum/looping_sound/fire/sound
-	var/tiles_limit = 80 // arbitrary limit so we dont have one giant group
+	var/tiles_limit = 80 as num // arbitrary limit so we dont have one giant group
 	var/average_x
 	var/average_y
 	var/average_Z

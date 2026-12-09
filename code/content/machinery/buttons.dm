@@ -49,7 +49,7 @@ CAPABILITIES(/obj/machinery/button)
 	name = "Mob spawner"
 	var/mob/living/simple_mob/mobspawned
 	///What spawner is linked with this spawner
-	var/link = "MOBSPAWN"
+	var/link = "MOBSPAWN" as text
 
 CAPABILITIES(/obj/machinery/button/mob_spawner_button)
 	op("spawn_mob", hand(), ungated(), priority(OP_PRIORITY_DEFAULT), label("Spawn mob"),

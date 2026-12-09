@@ -1,7 +1,7 @@
 //Dummy object for holding items in vehicles.
 //Prevents items from being interacted with.
 /datum/vehicle_dummy_load
-	var/name = "dummy load"
+	var/name = "dummy load" as text
 	var/atom/movable/actual_load
 
 CAPABILITIES(/datum/vehicle_dummy_load)
@@ -18,37 +18,37 @@ CAPABILITIES(/datum/vehicle_dummy_load)
 
 	can_buckle = TRUE
 
-	var/mechanical = TRUE // If false, doesn't care for things like cells, engines, EMP, keys, etc.
+	var/mechanical = TRUE as num // If false, doesn't care for things like cells, engines, EMP, keys, etc.
 	var/attack_log = null
-	var/on = 0
+	var/on = 0 as num
 	max_integrity = 100	//do not forget to set max_integrity for your vehicle!
-	var/fire_dam_coeff = 1.0
-	var/brute_dam_coeff = 1.0
-	var/open = 0	//Maint panel
-	var/locked = 1
-	var/emagged = 0
-	var/powered = 0		//set if vehicle is powered and should use fuel when moving
-	var/move_delay = 1	//set this to limit the speed of the vehicle
+	var/fire_dam_coeff = 1.0 as num
+	var/brute_dam_coeff = 1.0 as num
+	var/open = 0 as num	//Maint panel
+	var/locked = 1 as num
+	var/emagged = 0 as num
+	var/powered = 0 as num		//set if vehicle is powered and should use fuel when moving
+	var/move_delay = 1 as num	//set this to limit the speed of the vehicle
 	/// Blocks the next flat move until move_delay after the last move (inclusive: moving is allowed on the tick it ends).
 	COOLDOWN_DECLARE(move_cooldown)
 
 	var/obj/item/cell/cell
-	var/charge_use = 5	//set this to adjust the amount of power the vehicle uses per move
+	var/charge_use = 5 as num	//set this to adjust the amount of power the vehicle uses per move
 
-	var/paint_color = "#666666" //For vehicles with special paint overlays.
+	var/paint_color = "#666666" as text //For vehicles with special paint overlays.
 
 	var/atom/movable/load		//all vehicles can take a load, since they should all be a least drivable
-	var/load_item_visible = 1	//set if the loaded item should be overlayed on the vehicle sprite
+	var/load_item_visible = 1 as num	//set if the loaded item should be overlayed on the vehicle sprite
 	/// What a trolley shows of its load: a snapshot of the load, taken (and nudged by the load offsets) when it was put on. Null with no visible load.
 	var/image/load_image
-	var/load_offset_x = 0		//pixel_x offset for item overlay
-	var/load_offset_y = 0		//pixel_y offset for item overlay
-	var/mob_offset_y = 0		//pixel_y offset for mob overlay
+	var/load_offset_x = 0 as num		//pixel_x offset for item overlay
+	var/load_offset_y = 0 as num		//pixel_y offset for item overlay
+	var/mob_offset_y = 0 as num		//pixel_y offset for mob overlay
 
 	var/datum/looping_sound/idle_carengine/soundloop // Looping engine audio.
 
 	/// Whether it was running when the EMP took it down (it restarts when the outage lapses).
-	var/emp_was_on = FALSE
+	var/emp_was_on = FALSE as num
 
 
 /// A vehicle runs unless a pulse knocked its engine out (emp_disable() holds it down).

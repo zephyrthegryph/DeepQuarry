@@ -27,27 +27,27 @@ MSG_DEF(fieldgen/activated, "You turn on %T%.", "%U% turns on %T%.")
 	/// The number of power level overlays the icon has ("+p1" .. "+p6").
 	var/const/num_power_levels = 6
 	/// Admin: the store never drains (calc_power() pays nothing).
-	var/Varpower = 0
+	var/Varpower = 0 as num
 	active = 0
 	/// The store the fields are paid from, J.
-	var/power = 30000
-	var/state = 0
+	var/power = 30000 as num
+	var/state = 0 as num
 	/// The containment fields this generator powers (shared with the generator at the far end; each field is a map object, rooted by its turf).
 	var/list/obj/machinery/containment_field/fields
 	/// Generators linked to this one (a symmetric link).
 	var/list/obj/machinery/field_generator/connected_gens
-	var/clean_up = 0
+	var/clean_up = 0 as num
 
 	//If keeping field generators powered is hard then increase the emitter active power usage.
-	var/gen_power_draw = 5500	//power needed per generator
-	var/field_power_draw = 2000	//power needed per field object
+	var/gen_power_draw = 5500 as num	//power needed per generator
+	var/field_power_draw = 2000 as num	//power needed per field object
 
-	var/light_range_on = 3
-	var/light_power_on = 1
+	var/light_range_on = 3 as num
+	var/light_power_on = 1 as num
 	/// Admin quick-start: the next step brings it straight online.
-	var/Varedit_start = FALSE
+	var/Varedit_start = FALSE as num
 	/// Warm-up stage 0-3 (turn_on(), warm_up_step()); the fields go up at 3.
-	var/warming_up = 0
+	var/warming_up = 0 as num
 
 
 CAPABILITIES(/obj/machinery/field_generator)

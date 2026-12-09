@@ -19,7 +19,7 @@ CAPABILITY_TYPE(ai_role_sworn, CAP_AI_ROLE_SWORN, /datum/capability/ai_role/swor
 
 /datum/capability/ai_role
 	/// What holding the role adds to STAT_AI_AUTHORITY.
-	var/authority = 0
+	var/authority = 0 as num
 
 /datum/capability/ai_role/lord
 	authority = 100

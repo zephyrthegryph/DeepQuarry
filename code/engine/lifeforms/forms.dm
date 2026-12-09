@@ -54,7 +54,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lifeform_plan)
 	var/list/keeps_if
 	var/list/setups
 	/// Immutable plan fact: this type opts into the before-parameter-drop completion phase.
-	var/setup_with_params = FALSE
+	var/setup_with_params = FALSE as num
 	/// The setup() / name_prefix() hooks in declaration order, split by phase at build: lists of (handler, prefix) (handler, prefix, mapload) rows (setup_run() walks one, no entry reads).
 	var/list/setup_rows_plain
 	var/list/setup_rows_params
@@ -72,9 +72,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lifeform_plan)
 	/// The params declared keep = FALSE: dropped once the setters ran.
 	var/list/param_drops
 	/// TRUE when anything must run at preinit / init / destroy.
-	var/pre = FALSE
-	var/init = FALSE
-	var/destroy = FALSE
+	var/pre = FALSE as num
+	var/init = FALSE as num
+	var/destroy = FALSE as num
 
 /// The lifeform plan of D's type (built on first use).
 /proc/lifeform_plan_of(datum/D)
@@ -336,7 +336,7 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 
 /// A non-atom datum whose type declares a lifecycle form runs it from New(): /datum/New() calls this when the generated flag
 /// `lifeform_declared` is set (analyze gen declare sets it for a non-atom CAPABILITIES block that names a form or an owns_* with starts =).
-/datum/var/tmp/lifeform_declared = FALSE
+/datum/var/tmp/lifeform_declared = FALSE as num
 
 /proc/lifeform_datum_new(datum/D)
 	var/datum/make_args/made

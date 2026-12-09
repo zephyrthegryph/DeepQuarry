@@ -4,7 +4,7 @@
 	desc = "How are you examining me?"
 	see_invisible = SEE_INVISIBLE_LIVING
 	var/obj/item/communicator/comm = null
-	var/item_tf = FALSE
+	var/item_tf = FALSE as num
 
 
 

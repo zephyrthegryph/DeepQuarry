@@ -73,13 +73,13 @@ SOURCE_DEF(mutation_hulk)
 /datum/status_policy
 	var/id
 	/// Units that wear off per LIFE_CYCLE (a mob's status_rate() may change it).
-	var/wear = 1
+	var/wear = 1 as num
 	/// The rate while the mob rests (status_resting()); 0: no difference.
-	var/wear_resting = 0
+	var/wear_resting = 0 as num
 	/// Most units the status can hold; 0: no cap.
-	var/max_units = 0
+	var/max_units = 0 as num
 	/// Increases pass through the mob's status_scale() (resistances).
-	var/scaled = FALSE
+	var/scaled = FALSE as num
 	/// The generated publish proc of the notice an increase announces (amount), before it applies: remote view ends on it.
 	var/announce
 	/// A screen alert while active (category and type), and a status indicator (icon state).

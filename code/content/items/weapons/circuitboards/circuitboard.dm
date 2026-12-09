@@ -9,10 +9,10 @@
 	var/build_path = null
 	var/board_type = new /datum/frame/frame_types/computer
 	var/list/req_components = null
-	var/contain_parts = 1
+	var/contain_parts = 1 as num
 
 	/// If true, this board should be ignored during the circuitboard printing unit test, and give an examine hint that the board may be hard to get if so.
-	var/hidden = FALSE
+	var/hidden = FALSE as num
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/circuitboard/proc/variant_table()

@@ -18,14 +18,14 @@
 	var/integrated_object_type	// Object type the organ will spawn.
 	var/target_slot = null
 
-	var/silent_deploy = FALSE
+	var/silent_deploy = FALSE as num
 
 	var/image/my_radial_icon = null
 	var/radial_icon = null	// DMI for the augment's radial icon.
 	var/radial_name = null	// The augment's name in the Radial Menu.
 	var/radial_state = null	// Icon state for the augment's radial icon.
 
-	var/aug_cooldown = 1 SECONDS // no reason for it to be 30 seconds, the powerful implants already have their own values
+	var/aug_cooldown = 1 SECONDS as num // no reason for it to be 30 seconds, the powerful implants already have their own values
 	var/cooldown = null
 
 

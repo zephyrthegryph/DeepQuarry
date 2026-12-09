@@ -5,11 +5,11 @@
 	icon_state = "shield0"
 	item_state = "electronic"
 	w_class = ITEMSIZE_SMALL
-	var/can_use = 1
+	var/can_use = 1 as num
 	var/obj/effect/dummy/chameleon/active_dummy = null
 	var/saved_item = /obj/item/trash/cigbutt
 	var/saved_icon = 'icons/inventory/face/item.dmi'
-	var/saved_icon_state = "cigbutt"
+	var/saved_icon_state = "cigbutt" as text
 	var/saved_overlays
 
 
@@ -97,7 +97,7 @@ CAPABILITIES(/obj/item/chameleon)
 	density = FALSE
 	anchored = TRUE
 	flags = REMOTEVIEW_ON_ENTER
-	var/can_move = 1
+	var/can_move = 1 as num
 	var/obj/item/chameleon/master = null
 
 /obj/effect/dummy/chameleon/proc/activate(obj/O, mob/M, new_icon, new_iconstate, new_overlays, obj/item/chameleon/C)

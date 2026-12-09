@@ -128,6 +128,6 @@ GLOBAL_LIST_INIT(reagent_boiling_categories, list(
 
 /datum/reagent
 	/// This type's own boiling point, K; 0: the tables above decide (boiling_point_k()).
-	var/boiling_point = 0
+	var/boiling_point = 0 as num
 
 SCHEMA(/datum/reagent, boiling_point, num())

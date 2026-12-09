@@ -10,7 +10,7 @@
 	w_class = ITEMSIZE_SMALL
 	material_total = 80
 	tool_qualities = list(TOOL_WIRECUTTER)
-	var/random_color = TRUE
+	var/random_color = TRUE as num
 
 CAPABILITIES(/obj/item/tool/wirecutters)
 	configure(item_combat(injury_kind = INJURY_CUT))

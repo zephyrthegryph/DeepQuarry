@@ -4,23 +4,23 @@
 	icon = 'icons/obj/machines/shielding.dmi'
 	icon_state = "generator0"
 	active = 0
-	var/field_radius = 3
-	var/max_field_radius = 150
+	var/field_radius = 3 as num
+	var/max_field_radius = 150 as num
 	var/list/field
 	density = TRUE
 	locked = 0
-	var/average_field_strength = 0
-	var/strengthen_rate = 0.2
-	var/max_strengthen_rate = 0.5	//the maximum rate that the generator can increase the average field strength
-	var/dissipation_rate = 0.030	//the percentage of the shield strength that needs to be replaced each second
-	var/min_dissipation = 0.01		//will dissipate by at least this rate in renwicks per field tile (otherwise field would never dissipate completely as dissipation is a percentage)
-	var/powered = 0
+	var/average_field_strength = 0 as num
+	var/strengthen_rate = 0.2 as num
+	var/max_strengthen_rate = 0.5 as num	//the maximum rate that the generator can increase the average field strength
+	var/dissipation_rate = 0.030 as num	//the percentage of the shield strength that needs to be replaced each second
+	var/min_dissipation = 0.01 as num		//will dissipate by at least this rate in renwicks per field tile (otherwise field would never dissipate completely as dissipation is a percentage)
+	var/powered = 0 as num
 	var/list/capacitors
-	var/target_field_strength = 10
-	var/max_field_strength = 10
-	var/time_since_fail = 100
-	var/energy_conversion_rate = 0.0006	//how many renwicks per watt?  Higher numbers equals more effiency.
-	var/z_range = 0 // How far 'up and or down' to extend the shield to, in z-levels.  Only works on MultiZ supported z-levels.
+	var/target_field_strength = 10 as num
+	var/max_field_strength = 10 as num
+	var/time_since_fail = 100 as num
+	var/energy_conversion_rate = 0.0006 as num	//how many renwicks per watt?  Higher numbers equals more effiency.
+	var/z_range = 0 as num // How far 'up and or down' to extend the shield to, in z-levels.  Only works on MultiZ supported z-levels.
 	use_power = USE_POWER_OFF	//doesn't use APC power
 	var/id //for button usage
 	var/datum/looping_sound/shield_generator/shield_hum

@@ -1,7 +1,7 @@
 //Engine component object
 
 /datum/ship_engine
-	var/name = "ship engine"
+	var/name = "ship engine" as text
 	var/tmp/obj/machinery/holder	//actual engine object
 
 REGISTRY_MEMBERSHIP(/datum/ship_engine, REGISTRY_SHIP_ENGINES)

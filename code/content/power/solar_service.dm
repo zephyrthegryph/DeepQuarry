@@ -12,7 +12,7 @@ SYSTEM_DEF(solars)
 	// carries its own pending panels (solar_pending) and running sum (solar_pending_sum).
 	VAR_PRIVATE/list/controller_run
 	/// TRUE while a pass that ran out of budget waits to resume.
-	VAR_PRIVATE/resuming = FALSE
+	VAR_PRIVATE/resuming = FALSE as num
 
 /datum/system/solars/reactions()
 	. = ..()

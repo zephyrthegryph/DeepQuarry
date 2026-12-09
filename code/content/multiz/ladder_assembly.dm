@@ -8,7 +8,7 @@
 	anchored = FALSE
 	w_class = ITEMSIZE_HUGE
 
-	var/state = 0
+	var/state = 0 as num
 	var/created_name = null
 
 

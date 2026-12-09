@@ -68,7 +68,7 @@ CAPABILITIES(/obj/effect/decal/cleanable/greenglow)
 	icon = 'icons/effects/effects.dmi'
 	icon_state = "dirt"
 	mouse_opacity = 0
-	var/delete_me = FALSE
+	var/delete_me = FALSE as num
 
 CAPABILITIES(/obj/effect/decal/cleanable/dirt)
 	param(nameof(dirt_level), pos = 2)

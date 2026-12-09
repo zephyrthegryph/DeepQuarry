@@ -17,8 +17,8 @@
 	interface_name = "mounted chem injector"
 	interface_desc = "Dispenses loaded chemicals via an arm-mounted injector."
 
-	var/max_reagent_volume = 20 //Regen to this volume
-	var/chems_to_use = 5 //Per injection
+	var/max_reagent_volume = 20 as num //Regen to this volume
+	var/chems_to_use = 5 as num //Per injection
 
 	charges = list(
 		list(REAGENT_ID_INAPROVALINE,  REAGENT_ID_INAPROVALINE,  0, 20),

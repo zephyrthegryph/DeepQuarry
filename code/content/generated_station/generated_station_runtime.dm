@@ -10,7 +10,7 @@
 	max_integrity = 200
 	var/station_id
 	var/department_id
-	var/captured = FALSE
+	var/captured = FALSE as num
 	var/captured_by
 
 /obj/machinery/generated_station_department_control/on_update_integrity(old_value, new_value)
@@ -57,7 +57,7 @@ MSG_DEF(generated_station_department_control/overriding, span_notice("You begin 
 
 /datum/generated_station_director
 	var/list/registered_defenders
-	var/security_reserves = 6
+	var/security_reserves = 6 as num
 
 /datum/generated_station_director/proc/register_defender(mob/living/defender)
 	if(!defender || QDELETED(defender))

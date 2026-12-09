@@ -9,7 +9,7 @@
 	symptom_delay_min = 1
 	symptom_delay_max = 1
 	var/list/captives
-	var/used = FALSE
+	var/used = FALSE as num
 
 /datum/viral_trait/viralincubate/Activate(datum/affliction/contagion/engineered/A)
 	if(!..())

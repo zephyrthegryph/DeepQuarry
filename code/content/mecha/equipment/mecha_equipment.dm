@@ -5,20 +5,20 @@
 	name = "mecha equipment"
 	icon = 'icons/mecha/mecha_equipment.dmi'
 	icon_state = "mecha_equip"
-	var/equip_cooldown = 0
-	var/equip_ready = TRUE
-	var/energy_drain = 0
-	var/range = MECH_MELEE //bitflags
+	var/equip_cooldown = 0 as num
+	var/equip_ready = TRUE as num
+	var/energy_drain = 0 as num
+	var/range = MECH_MELEE as num //bitflags
 	/// Bitflag. Used by exosuit fabricator to assign sub-categories based on which exosuits can equip this.
-	var/mech_flags = NONE
-	var/salvageable = TRUE
+	var/mech_flags = NONE as num
+	var/salvageable = TRUE as num
 	var/required_type = /obj/mecha //may be either a type or a list of allowed types
 	var/equip_type = null //mechaequip2
-	var/allow_duplicate = FALSE
-	var/ready_sound = SFX_MECHA_MECH_RELOAD_DEFAULT //Sound to play once the fire delay passed.
-	var/enable_special = FALSE	// Will the tool do its special?
+	var/allow_duplicate = FALSE as num
+	var/ready_sound = SFX_MECHA_MECH_RELOAD_DEFAULT as text //Sound to play once the fire delay passed.
+	var/enable_special = FALSE as num	// Will the tool do its special?
 
-	var/step_delay = 0	// Does the component slow/speed up the suit?
+	var/step_delay = 0 as num	// Does the component slow/speed up the suit?
 
 /// The mech this is mounted on. A field: equipment declares its periodic work on it.
 /obj/item/mecha_parts/mecha_equipment/var/obj/mecha/chassis

@@ -1,12 +1,12 @@
 /// Authored department contract shared by generated station specifications.
 /datum/generated_station_department_definition
 	var/id
-	var/name = "Unnamed department"
-	var/minimum_area = 1
-	var/maximum_area = 0
+	var/name = "Unnamed department" as text
+	var/minimum_area = 1 as num
+	var/maximum_area = 0 as num
 	var/list/requirements
 	var/list/provisions
-	var/critical = FALSE
+	var/critical = FALSE as num
 
 CAPABILITIES(/datum/generated_station_department_definition)
 	owns_many(nameof(provisions))
@@ -22,8 +22,8 @@ CAPABILITIES(/datum/generated_station_department_definition)
 /// by rooms, machinery, networks, or another department.
 /datum/generated_station_capability_requirement
 	var/capability_id
-	var/amount = 1
-	var/optional = FALSE
+	var/amount = 1 as num
+	var/optional = FALSE as num
 
 /datum/generated_station_capability_requirement/New(new_capability_id, new_amount = 1, new_optional = FALSE)
 	..()
@@ -34,7 +34,7 @@ CAPABILITIES(/datum/generated_station_department_definition)
 /// A capability made available to the station dependency graph.
 /datum/generated_station_capability_provision
 	var/capability_id
-	var/amount = 1
+	var/amount = 1 as num
 
 /datum/generated_station_capability_provision/New(new_capability_id, new_amount = 1)
 	..()
@@ -46,7 +46,7 @@ CAPABILITIES(/datum/generated_station_department_definition)
 	var/id
 	/// Relation view: this department's definition (owned by the spec's department_definitions).
 	var/tmp/datum/generated_station_department_definition/definition_static
-	var/desired_area = 1
+	var/desired_area = 1 as num
 	var/layout_node_id
 
 CAPABILITIES(/datum/generated_station_department_instance)
@@ -55,20 +55,20 @@ CAPABILITIES(/datum/generated_station_department_instance)
 /// Abstract layout vertex. Geometry generation consumes this graph later.
 /datum/generated_station_layout_node
 	var/id
-	var/kind = GENERATED_STATION_NODE_DEPARTMENT
+	var/kind = GENERATED_STATION_NODE_DEPARTMENT as num
 	var/department_instance_id
-	var/desired_area = 1
-	var/x = 0
-	var/y = 0
-	var/width = 0
-	var/height = 0
+	var/desired_area = 1 as num
+	var/x = 0 as num
+	var/y = 0 as num
+	var/width = 0 as num
+	var/height = 0 as num
 	/// Circulation-facing tile selected before this department claims any floor area.
-	var/frontage_x = 0
-	var/frontage_y = 0
+	var/frontage_x = 0 as num
+	var/frontage_y = 0 as num
 	/// Two-wide local-spine strip reserved before territory exclusions are applied.
 	var/list/frontage_reservation
-	var/frontage_spine_vertical = FALSE
-	var/frontage_spine_coordinate = 0
+	var/frontage_spine_vertical = FALSE as num
+	var/frontage_spine_coordinate = 0 as num
 	/// Sparse set of planner-local tiles owned by this department.
 	var/list/territory
 	/// Walkable department-local circulation. These cells never belong to a room.
@@ -152,7 +152,7 @@ CAPABILITIES(/datum/generated_station_room_allocation)
 	var/room_numeric_id
 	var/network_id
 	var/variant
-	var/blocks_movement = FALSE
+	var/blocks_movement = FALSE as num
 	var/list/required_access
 
 /datum/generated_station_fixture_placement/New()
@@ -176,7 +176,7 @@ CAPABILITIES(/datum/generated_station_room_allocation)
 	var/x
 	var/y
 	var/direction
-	var/kind = "room"
+	var/kind = "room" as text
 	var/from_zone_id
 	var/to_zone_id
 
@@ -224,12 +224,12 @@ CAPABILITIES(/datum/generated_station_eva_vestibule)
 	var/id
 	var/from_node_id
 	var/to_node_id
-	var/kind = GENERATED_STATION_EDGE_ADJACENT
+	var/kind = GENERATED_STATION_EDGE_ADJACENT as num
 	var/service_id
-	var/minimum_width = 1
-	var/required = TRUE
+	var/minimum_width = 1 as num
+	var/required = TRUE as num
 	/// Public circulation hierarchy used by materialization and diagnostics.
-	var/corridor_class = "connector"
+	var/corridor_class = "connector" as text
 	var/list/path
 
 /datum/generated_station_layout_edge/New()
@@ -238,7 +238,7 @@ CAPABILITIES(/datum/generated_station_eva_vestibule)
 
 /// One actionable validation finding.
 /datum/generated_station_validation_issue
-	var/severity = GENERATED_STATION_ISSUE_ERROR
+	var/severity = GENERATED_STATION_ISSUE_ERROR as num
 	var/code
 	var/message
 	var/subject_id
@@ -281,19 +281,19 @@ CAPABILITIES(/datum/generated_station_validation_result)
 /// Complete declarative input to a future station layout/materialization pass.
 /datum/generated_station_spec
 	var/id
-	var/name = "Generated Station"
+	var/name = "Generated Station" as text
 	var/seed
-	var/maximum_area = 0
-	var/grid_width = 0
-	var/grid_height = 0
-	var/architecture_style = "industrial"
-	var/faction_id = "independent"
-	var/security_tier = 1
-	var/size_class = "standard"
+	var/maximum_area = 0 as num
+	var/grid_width = 0 as num
+	var/grid_height = 0 as num
+	var/architecture_style = "industrial" as text
+	var/faction_id = "independent" as text
+	var/security_tier = 1 as num
+	var/size_class = "standard" as text
 	/// Macro circulation pattern selected by the layout candidate scorer.
-	var/layout_archetype = "offset_loop"
+	var/layout_archetype = "offset_loop" as text
 	/// Unitless quality score used for diagnostics and deterministic candidate selection.
-	var/layout_aesthetic_score = 0
+	var/layout_aesthetic_score = 0 as num
 	var/list/department_definitions
 	var/list/departments
 	var/list/layout_nodes

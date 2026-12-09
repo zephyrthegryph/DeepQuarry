@@ -14,10 +14,10 @@
 
 	var/list/serialized_guesses //shortcut for tgui serialization
 
-	var/max_guesses = 6
+	var/max_guesses = 6 as num
 
-	var/completed = FALSE
-	var/failure = FALSE
+	var/completed = FALSE as num
+	var/failure = FALSE as num
 
 
 /datum/data/pda/app/nerdle/start()

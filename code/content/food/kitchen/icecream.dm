@@ -19,8 +19,8 @@
 	flags = OPENCONTAINER | NOREACT
 
 	var/list/product_types
-	var/dispense_flavour = ICECREAM_VANILLA
-	var/flavour_name = "vanilla"
+	var/dispense_flavour = ICECREAM_VANILLA as num
+	var/flavour_name = "vanilla" as text
 
 /// Reagents each flavour / cone uses, indexed by ICECREAM_* / CONE_*. Shared, read-only.
 GLOBAL_LIST_INIT(icecream_ingredients, list( 	list(REAGENT_ID_MILK, REAGENT_ID_ICE), 	list(REAGENT_ID_MILK, REAGENT_ID_ICE, REAGENT_ID_COCO), 	list(REAGENT_ID_MILK, REAGENT_ID_ICE, REAGENT_ID_BERRYJUICE), 	list(REAGENT_ID_MILK, REAGENT_ID_ICE, REAGENT_ID_SINGULO), 	list(REAGENT_ID_FLOUR, REAGENT_ID_SUGAR), 	list(REAGENT_ID_FLOUR, REAGENT_ID_SUGAR, REAGENT_ID_COCO), ))
@@ -171,7 +171,7 @@ CAPABILITIES(/obj/machinery/icecream_vat)
 	icon_state = "icecream_cone_waffle" //default for admin-spawned cones, href_list["cone"] should overwrite this all the time
 	bitesize = 3
 
-	var/ice_creamed = 0
+	var/ice_creamed = 0 as num
 	var/cone_type
 	/// The flavour of the dollop on the cone (its "icecream_<flavour>" layer), null while the cone is empty.
 	var/scoop_flavour

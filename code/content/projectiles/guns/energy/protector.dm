@@ -26,8 +26,8 @@
 	light_state = "prot_light"
 	flight_x_offset = 0
 	flight_y_offset = 0
-	var/gun_light_on = FALSE
-	var/brightness_on = 5
+	var/gun_light_on = FALSE as num
+	var/brightness_on = 5 as num
 
 	w_class = ITEMSIZE_SMALL
 
@@ -36,7 +36,7 @@
 		list(mode_name="lethal", projectile_type=/obj/item/projectile/beam, modifystate="kill", charge_cost = 800),
 		)
 
-	var/emagged = FALSE
+	var/emagged = FALSE as num
 
 CAPABILITIES(/obj/item/gun/energy/gun/protector)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/information/organization/ward_takahashi)))
@@ -112,8 +112,8 @@ CAPABILITIES(/obj/item/gun/energy/gun/protector)
 		)
 
 	req_access = list(ACCESS_ARMORY) //for toggling safety
-	var/locked = 1
-	var/lockable = 1
+	var/locked = 1 as num
+	var/lockable = 1 as num
 
 CAPABILITIES(/obj/item/gun/energy/gun/protector/pilotgun/locked)
 	configure(atom_rules(description_fluff = "A lighter weapon designed for pilots, this gun has a wireless connection to the computer's datacore to ensure it can't be used within the bounds of NT facilities without authorization from ranking members of security, or the Captain."))

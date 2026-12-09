@@ -20,13 +20,13 @@
 /datum/km_stats_set
 	/// System index -> /datum/system_stats, null until the system is first charged.
 	var/list/systems
-	var/ticks = 0
-	var/overruns = 0
-	var/max_streak = 0
+	var/ticks = 0 as num
+	var/overruns = 0 as num
+	var/max_streak = 0 as num
 	/// REALTIMEOFDAY (ds) and world.time when the set opened, for per-second rates. Null until the world runs:
 	/// the live set is built during global init, before REALTIMEOFDAY can be read.
 	var/started_real
-	var/started_time = 0
+	var/started_time = 0 as num
 	var/datum/input_stats/input
 	/// The scheduler per-behaviour counters rolled up per system when the set opened; reports subtract it (km_rollup()).
 	var/list/rollup_base
@@ -88,12 +88,12 @@ CAPABILITIES(/datum/km_stats_set)
 	var/datum/km_hist/verb_wait
 	/// TICK_USAGE (percent of a tick) at the moment input ran.
 	var/datum/km_depth_hist/depth
-	var/clicks = 0
+	var/clicks = 0 as num
 	/// Verbs that were queued (waited for a later tick) vs. ran on the spot (TRY_QUEUE_VERB declined to queue).
-	var/verbs_queued = 0
-	var/verbs_direct = 0
-	var/verbs_run = 0
-	var/queue_hwm = 0
+	var/verbs_queued = 0 as num
+	var/verbs_direct = 0 as num
+	var/verbs_run = 0 as num
+	var/queue_hwm = 0 as num
 
 CAPABILITIES(/datum/input_stats)
 	owns_one(nameof(wait), /datum/km_hist)
@@ -136,11 +136,11 @@ CAPABILITIES(/datum/input_stats)
 	var/list/tick_late
 	/// Indices charged this tick, in the order they were first charged; the first n_touched are live.
 	var/list/touched
-	var/n_touched = 0
+	var/n_touched = 0 as num
 	/// Everything charged this tick, for SSbehaviours to work out its own remainder.
-	var/tick_charged = 0
+	var/tick_charged = 0 as num
 	/// ms of input work (clicks handled outside the MC, plus the input subsystems) since the last end_tick().
-	var/input_ms = 0
+	var/input_ms = 0 as num
 	/// Active stats sets; sets[1] is the live one.
 	var/list/datum/km_stats_set/sets
 	var/datum/km_stats_set/live
@@ -150,10 +150,10 @@ CAPABILITIES(/datum/input_stats)
 	var/datum/slow_tick/slow
 
 	// The flight recorder: flat fixed lists of ring_len entries (top systems: KM_TOP_N per entry).
-	var/ring_len = KM_RING_LEN
+	var/ring_len = KM_RING_LEN as num
 	/// Index of the entry written last, and how many entries hold data.
-	var/ring_pos = 0
-	var/ring_count = 0
+	var/ring_pos = 0 as num
+	var/ring_count = 0 as num
 	var/list/fr_tick
 	var/list/fr_time
 	var/list/fr_usage
@@ -166,27 +166,27 @@ CAPABILITIES(/datum/input_stats)
 	var/list/fr_top_ms
 
 	/// Consecutive overrun ticks so far, and the totals since boot.
-	var/streak = 0
-	var/total_ticks = 0
-	var/total_overruns = 0
+	var/streak = 0 as num
+	var/total_ticks = 0 as num
+	var/total_overruns = 0 as num
 	/// Spike-following peak of world.map_cpu in percent of a tick: the measured BYOND reserve.
-	var/map_peak = 0
+	var/map_peak = 0 as num
 
 	/// Whether an overrun writes its admin-log line. Off in test and benchmark builds, where overruns are the
 	/// harness's own doing and would fill the log; a test sets it to exercise the line.
 #ifdef UNIT_TESTS
 	var/log_overruns = FALSE
 #else
-	var/log_overruns = TRUE
+	var/log_overruns = TRUE as num
 #endif
-	var/last_log_time = -INFINITY
-	var/suppressed_logs = 0
+	var/last_log_time = -INFINITY as num
+	var/suppressed_logs = 0 as num
 	/// The last overrun's line and top systems as list(list("key", "ms"), ...): built on overruns only.
 	var/last_overrun_line
 	var/list/last_overrun_top
-	var/last_overrun_usage = 0
+	var/last_overrun_usage = 0 as num
 	/// Real time of the last end_tick(), and the latest freezes (a verb or proc that holds the server between ticks charges no system).
-	var/last_end_real = 0
+	var/last_end_real = 0 as num
 	var/list/stalls
 
 CAPABILITIES(/datum/tick_meter)

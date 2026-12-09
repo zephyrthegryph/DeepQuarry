@@ -3,17 +3,17 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/pai_software)
 
 /datum/pai_software
 	// Name for the software. This is used as the button text when buying or opening/toggling the software
-	var/name = "pAI software module"
+	var/name = "pAI software module" as text
 	// RAM cost; pAIs start with 100 RAM, spending it on programs
-	var/ram_cost = 0
+	var/ram_cost = 0 as num
 	// ID for the software. This must be unique
-	var/id = ""
+	var/id = "" as text
 	// Whether this software is a toggle or not
 	// Toggled software should override toggle() and is_active()
 	// Non-toggled software should override on_ui_interact() and Topic()
-	var/toggle = 1
+	var/toggle = 1 as num
 	// Whether pAIs should automatically receive this module at no cost
-	var/default = 0
+	var/default = 0 as num
 
 /datum/pai_software/proc/toggle(mob/living/silicon/pai/user)
 	return

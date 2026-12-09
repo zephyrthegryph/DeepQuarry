@@ -3,7 +3,7 @@
 	descriptor = "moon caves"
 	var/list/ore_turfs
 	var/list/turfs_changed
-	var/make_cracked_turfs = TRUE
+	var/make_cracked_turfs = TRUE as num
 	places_turfs = FALSE // carves the mineral substrate in place (make_floor/make_wall): it makes no turfs
 
 /datum/random_map/automata/cave_system/no_cracks

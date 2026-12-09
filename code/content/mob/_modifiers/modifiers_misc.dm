@@ -66,8 +66,8 @@ the artifact triggers the rage.
 
 	// The less good stuff.
 
-	var/nutrition_cost = 150
-	var/exhaustion_duration = 2 MINUTES 	// How long the exhaustion effect lasts after it expires. Set to 0 to not apply one.
+	var/nutrition_cost = 150 as num
+	var/exhaustion_duration = 2 MINUTES as num 	// How long the exhaustion effect lasts after it expires. Set to 0 to not apply one.
 	// Per-application state: the shock stage suppressed while berserk.
 
 

@@ -6,8 +6,8 @@
 	density = TRUE
 	anchored = TRUE
 
-	var/polite = FALSE // polite ones don't violently murder everything
-	var/finished = FALSE
+	var/polite = FALSE as num // polite ones don't violently murder everything
+	var/finished = FALSE as num
 	var/datum/gas_mixture/pod_air/air
 
 
@@ -24,7 +24,7 @@ CAPABILITIES(/obj/structure/drop_pod)
 
 /// What the pod carries down, and whether it opens by itself (its constructor params).
 /obj/structure/drop_pod/var/tmp/atom/movable/cargo_at_make
-/obj/structure/drop_pod/var/auto_open = FALSE
+/obj/structure/drop_pod/var/auto_open = FALSE as num
 
 /// Setup: a pod with cargo falls.
 /obj/structure/drop_pod/proc/load_and_fall()

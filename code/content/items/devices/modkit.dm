@@ -7,8 +7,8 @@
 	desc = "A kit containing all the needed tools and parts to modify a hardsuit for another user."
 	icon = 'icons/obj/device.dmi'
 	icon_state = "modkit"
-	var/parts = MODKIT_FULL
-	var/target_species = SPECIES_HUMAN
+	var/parts = MODKIT_FULL as num
+	var/target_species = SPECIES_HUMAN as text
 
 	var/static/list/permitted_types = list(
 		/obj/item/clothing/head/helmet/space/void,

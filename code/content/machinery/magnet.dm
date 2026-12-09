@@ -13,17 +13,17 @@
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 
-	var/freq = 1449		// radio frequency
-	var/electricity_level = 1 // intensity of the magnetic pull
-	var/magnetic_field = 1 // the range of magnetic attraction
-	var/code = 0 // frequency code, they should be different unless you have a group of magnets working together or something
+	var/freq = 1449 as num		// radio frequency
+	var/electricity_level = 1 as num // intensity of the magnetic pull
+	var/magnetic_field = 1 as num // the range of magnetic attraction
+	var/code = 0 as num // frequency code, they should be different unless you have a group of magnets working together or something
 	var/turf/center // the center of magnetic attraction
 	on = 0
 
 	// x, y modifiers to the center turf; (0, 0) is centered on the magnet, whereas (1, -1) is one tile right, one tile down
-	var/center_x = 0
-	var/center_y = 0
-	var/max_dist = 20 // absolute value of center_x,y cannot exceed this integer
+	var/center_x = 0 as num
+	var/center_y = 0 as num
+	var/max_dist = 20 as num // absolute value of center_x,y cannot exceed this integer
 
 /// Pulls things toward its center every magnet_delay() while switched on.
 
@@ -168,22 +168,22 @@ CAPABILITIES(/obj/machinery/magnetic_module)
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	var/frequency = AMAG_ELE_FREQ
-	var/code = 0
+	var/frequency = AMAG_ELE_FREQ as num
+	var/code = 0 as num
 	var/list/magnets
-	var/title = "Magnetic Control Console"
-	var/autolink = 0 // if set to 1, can't probe for other magnets!
+	var/title = "Magnetic Control Console" as text
+	var/autolink = 0 as num // if set to 1, can't probe for other magnets!
 
-	var/pathpos = 1 // position in the path
-	var/path = "NULL" // text path of the magnet
-	var/speed = 1 // lowest = 1, highest = 10
+	var/pathpos = 1 as num // position in the path
+	var/path = "NULL" as text // text path of the magnet
+	var/speed = 1 as num // lowest = 1, highest = 10
 	var/list/rpath // real path of the magnet, used in iterator
 
 	var/datum/radio_frequency/radio_connection
 
 /// TRUE while the magnets are walked along the path.
-/obj/machinery/magnetic_controller/var/path_moving = FALSE
-/obj/machinery/magnetic_controller/var/path_stopped = FALSE
+/obj/machinery/magnetic_controller/var/path_moving = FALSE as num
+/obj/machinery/magnetic_controller/var/path_stopped = FALSE as num
 /// Walks the magnets one path step every magnet_delay() while moving.
 /obj/machinery/magnetic_controller/proc/reset_path_repeat(datum/act/A)
 	set_path_stopped(FALSE)

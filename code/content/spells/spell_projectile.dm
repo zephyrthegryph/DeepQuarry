@@ -10,10 +10,10 @@
 	penetrating = 0
 	range = 10 //set by the duration of the spell
 
-	var/proj_trail = 0 //if it leaves a trail
-	var/proj_trail_lifespan = 0 //deciseconds
+	var/proj_trail = 0 as num //if it leaves a trail
+	var/proj_trail_lifespan = 0 as num //deciseconds
 	var/proj_trail_icon = 'icons/obj/wizard.dmi'
-	var/proj_trail_icon_state = "trail"
+	var/proj_trail_icon_state = "trail" as text
 	var/list/trails
 
 CAPABILITIES(/obj/item/projectile/spell_projectile)

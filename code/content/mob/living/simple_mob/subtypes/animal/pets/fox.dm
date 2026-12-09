@@ -25,7 +25,7 @@
 
 	holder_type = /obj/item/holder/fox
 
-	var/turns_since_scan = 0
+	var/turns_since_scan = 0 as num
 
 CAPABILITIES(/mob/living/simple_mob/animal/passive/fox)
 	configure(mob_rules(faction = FACTION_FOX))

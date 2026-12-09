@@ -8,7 +8,7 @@
 	icon = 'icons/turf/floors.dmi'
 	icon_state = "sky_slow"
 	dir = SOUTH
-	var/does_skyfall = TRUE
+	var/does_skyfall = TRUE as num
 	var/list/skyfall_levels
 
 /turf/open/fixed/floor/sky/proc/prepare_skyfall_glow()

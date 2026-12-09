@@ -3,10 +3,10 @@
  */
 
 /datum/rig_charge
-	var/short_name = "undef"
-	var/display_name = "undefined"
-	var/product_type = "undefined"
-	var/charges = 0
+	var/short_name = "undef" as text
+	var/display_name = "undefined" as text
+	var/product_type = "undefined" as text
+	var/charges = 0 as num
 
 MATERIAL_MIX(/obj/item/rig_module, list(MAT_STEEL = 800, MAT_PLASTIC = 1000, MAT_GLASS = 200))
 /obj/item/rig_module
@@ -15,26 +15,26 @@ MATERIAL_MIX(/obj/item/rig_module, list(MAT_STEEL = 800, MAT_PLASTIC = 1000, MAT
 	icon = 'icons/obj/rig_modules.dmi'
 	icon_state = "module"
 
-	var/damage = 0
+	var/damage = 0 as num
 	var/obj/item/rig/holder
 
-	var/module_cooldown = 10
-	var/next_use = 0
+	var/module_cooldown = 10 as num
+	var/next_use = 0 as num
 
 	var/toggleable                      // Set to 1 for the device to show up as an active effect.
 	var/usable                          // Set to 1 for the device to have an on-use effect.
 	var/selectable                      // Set to 1 to be able to assign the device as primary system.
 	var/redundant                       // Set to 1 to ignore duplicate module checking when installing.
 	var/permanent                       // If set, the module can't be removed.
-	var/disruptive = 1                  // Can disrupt by other effects.
+	var/disruptive = 1 as num                  // Can disrupt by other effects.
 	var/activates_on_touch              // If set, unarmed attacks will call engage() on the target.
 
 	var/active                          // Basic module status
 	var/disruptable                     // Will deactivate if some other powers are used.
 
-	var/use_power_cost = 0              // Power used when single-use ability called.
-	var/active_power_cost = 0           // Power used when turned on.
-	var/passive_power_cost = 0          // Power used when turned off.
+	var/use_power_cost = 0 as num              // Power used when single-use ability called.
+	var/active_power_cost = 0 as num           // Power used when turned on.
+	var/passive_power_cost = 0 as num          // Power used when turned off.
 
 	var/list/charges                    // Associative list of charge types and remaining numbers.
 	var/charge_selected                 // Currently selected option used for charge dispensing.
@@ -46,11 +46,11 @@ MATERIAL_MIX(/obj/item/rig_module, list(MAT_STEEL = 800, MAT_PLASTIC = 1000, MAT
 	var/suit_overlay_inactive           // As above, inactive.
 
 	//Display fluff
-	var/interface_name = "hardsuit upgrade"
-	var/interface_desc = "A generic hardsuit upgrade."
-	var/engage_string = "Engage"
-	var/activate_string = "Activate"
-	var/deactivate_string = "Deactivate"
+	var/interface_name = "hardsuit upgrade" as text
+	var/interface_desc = "A generic hardsuit upgrade." as text
+	var/engage_string = "Engage" as text
+	var/activate_string = "Activate" as text
+	var/deactivate_string = "Deactivate" as text
 
 	var/list/stat_modules
 
@@ -209,7 +209,7 @@ MSG_DEF_SELF(rig_module/mending, "You start mending the damaged portions of %T%.
 	return 0
 
 /atom/movable/stat_rig_module
-	var/module_mode = ""
+	var/module_mode = "" as text
 	var/obj/item/rig_module/module
 
 /// A stat button is made inside the module it works (keeps_if()); without one it is discarded.

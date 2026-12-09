@@ -33,24 +33,24 @@
 	var/mob/living/simple_mob/animal/space/space_worm/previous //next/previous segments, correspondingly
 	var/mob/living/simple_mob/animal/space/space_worm/next     //head is the nextest segment
 
-	var/severed = FALSE	// Is this a severed segment?
+	var/severed = FALSE as num	// Is this a severed segment?
 
 	var/severed_head_type = /mob/living/simple_mob/animal/space/space_worm/head/severed	// What type of head do we spawn when detaching?
 	var/segment_type = /mob/living/simple_mob/animal/space/space_worm	// What type of segment do our heads make?
 
-	var/stomachProcessProbability = 50
-	var/digestionProbability = 20
-	var/flatPlasmaValue = 5 //flat Phoron amount given for non-items
+	var/stomachProcessProbability = 50 as num
+	var/digestionProbability = 20 as num
+	var/flatPlasmaValue = 5 as num //flat Phoron amount given for non-items
 
 	var/atom/currentlyEating // Worm's current Maw target.
 
-	var/z_transitioning = FALSE	// Are we currently moving between Z-levels, or doing something that might mean we can't rely on distance checking for segments?
-	var/sever_chunks = FALSE	// Do we fall apart when dying?
+	var/z_transitioning = FALSE as num	// Are we currently moving between Z-levels, or doing something that might mean we can't rely on distance checking for segments?
+	var/sever_chunks = FALSE as num	// Do we fall apart when dying?
 
 	COOLDOWN_DECLARE(maw_cooldown_until)	// Ends maw_cooldown after the maw opens; also the auto-stop time while open.
-	var/maw_cooldown = 30 SECONDS
-	var/open_maw = FALSE	// Are we trying to eat things?
-	var/segment_dir = 0	// The directions of the links around this segment, from where its neighbours stand.
+	var/maw_cooldown = 30 SECONDS as num
+	var/open_maw = FALSE as num	// Are we trying to eat things?
+	var/segment_dir = 0 as num	// The directions of the links around this segment, from where its neighbours stand.
 
 
 /mob/living/simple_mob/animal/space/space_worm/head
@@ -71,7 +71,7 @@
 
 	animate_movement = SLIDE_STEPS
 
-	var/segment_count = 6
+	var/segment_count = 6 as num
 
 CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 	op("toggle_devour", menu(button = "Toggle Feeding", desc = "Extends your teeth for 30 seconds so that you can chew through mobs and structures alike."), label("Toggle Feeding"), needs(req_self()), then(PROC_REF(toggle_devour_op)))

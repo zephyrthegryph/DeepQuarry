@@ -11,19 +11,19 @@
 	w_class = ITEMSIZE_NORMAL
 	blood_sprite_state = "uniformblood"
 
-	var/has_sensor = 1 //For the crew computer 2 = unable to change mode
-	var/sensor_mode = 3
-	var/sensorpref = 5
+	var/has_sensor = 1 as num //For the crew computer 2 = unable to change mode
+	var/sensor_mode = 3 as num
+	var/sensorpref = 5 as num
 		/*
 		1 = Report living/dead
 		2 = Report detailed damages
 		3 = Report location
 		*/
-	var/displays_id = 1
-	var/rolled_down = -1 //0 = unrolled, 1 = rolled, -1 = cannot be toggled
-	var/rolled_down_icon_override = TRUE
-	var/rolled_sleeves = -1 //0 = unrolled, 1 = rolled, -1 = cannot be toggled
-	var/rolled_sleeves_icon_override = TRUE
+	var/displays_id = 1 as num
+	var/rolled_down = -1 as num //0 = unrolled, 1 = rolled, -1 = cannot be toggled
+	var/rolled_down_icon_override = TRUE as num
+	var/rolled_sleeves = -1 as num //0 = unrolled, 1 = rolled, -1 = cannot be toggled
+	var/rolled_sleeves_icon_override = TRUE as num
 	sprite_sheets = list(
 		SPECIES_TESHARI = 'icons/inventory/uniform/mob_teshari.dmi',
 		SPECIES_VOX = 'icons/inventory/uniform/mob_vox.dmi',

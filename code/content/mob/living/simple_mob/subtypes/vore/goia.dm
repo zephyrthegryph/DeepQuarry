@@ -27,8 +27,8 @@
 	mount_offset_y = 10
 
 	var/mob/living/carbon/human/friend
-	var/tamed = 0
-	var/tame_chance = 50 //It's a fiddy-fiddy default you may get a buddy pal or you may get mauled and ate. Win-win!
+	var/tamed = 0 as num
+	var/tame_chance = 50 as num //It's a fiddy-fiddy default you may get a buddy pal or you may get mauled and ate. Win-win!
 
 	color = null //color is selected when spawned
 

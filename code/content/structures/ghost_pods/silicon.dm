@@ -62,7 +62,7 @@
 	density = FALSE
 	anchored = FALSE
 
-	var/drone_class = "general"
+	var/drone_class = "general" as text
 	var/drone_type = /mob/living/silicon/robot/drone/swarm
 
 /obj/structure/ghost_pod/ghost_activated/swarm_drone/create_occupant(mob/M)

@@ -18,14 +18,14 @@
 	item_state = "flamethrower_0"
 	w_class = ITEMSIZE_NORMAL
 	MATERIAL_BULK(MAT_STEEL, 500)
-	var/status = FALSE
-	var/throw_amount = THROWER_MIN
+	var/status = FALSE as num
+	var/throw_amount = THROWER_MIN as num
 	COOLDOWN_DECLARE(operating)
 	var/turf/previousturf
 	var/obj/item/weldingtool/weldtool = null
 	var/obj/item/assembly/igniter/igniter = null
 	var/obj/item/tank/phoron/ptank = null
-	var/volume_per_max_burn = 20 // gets divided by the intended burn ratio
+	var/volume_per_max_burn = 20 as num // gets divided by the intended burn ratio
 
 
 CAPABILITIES(/obj/item/flamethrower)
@@ -57,7 +57,7 @@ CAPABILITIES(/obj/item/flamethrower/full)
 	set_status(TRUE)
 
 /// On or off: while lit it heats its turf every 2 s.
-/obj/item/flamethrower/var/lit = FALSE
+/obj/item/flamethrower/var/lit = FALSE as num
 
 /obj/item/flamethrower/proc/flamethrower_step(datum/act/timer/A)
 	var/turf/location = loc

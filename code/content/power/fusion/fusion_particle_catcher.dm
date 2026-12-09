@@ -4,7 +4,7 @@
 	anchored = TRUE
 	invisibility = INVISIBILITY_ABSTRACT
 	var/obj/effect/fusion_em_field/parent
-	var/mysize = 0
+	var/mysize = 0 as num
 
 
 // The field owns its catchers (rel_add in fusion_em_field/Initialize()); a catcher names its field.

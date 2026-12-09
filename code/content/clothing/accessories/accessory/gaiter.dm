@@ -5,7 +5,7 @@
 	icon_state = "gaiter_red"
 	w_class = ITEMSIZE_SMALL
 	slot = ACCESSORY_SLOT_INSIGNIA // snowflakey, i know, shut up
-	var/breath_masked = FALSE
+	var/breath_masked = FALSE as num
 	var/obj/item/clothing/mask/breath/breathmask
 	special_handling = TRUE
 

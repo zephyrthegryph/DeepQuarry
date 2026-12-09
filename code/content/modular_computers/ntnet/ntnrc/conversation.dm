@@ -1,7 +1,7 @@
 /datum/ntnet_conversation/
 	/// The channel's handle (handle_of(src), relations.md D9a): how clients and the window name it.
 	var/id = null
-	var/title = "Untitled Conversation"
+	var/title = "Untitled Conversation" as text
 	var/tmp/datum/computer_file/program/chatclient/operator	// "Administrator" of this channel. Creator starts as channel's operator,
 	var/list/messages = list() // ALLOW(instance_list): d: chat channel history
 	var/list/clients

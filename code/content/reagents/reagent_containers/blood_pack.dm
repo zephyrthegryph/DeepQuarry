@@ -8,20 +8,20 @@
 
 /obj/item/reagent_containers/blood
 	name = "IV pack"
-	var/base_name = " "
+	var/base_name = " " as text
 	desc = "Holds liquids used for transfusion."
-	var/base_desc = " "
+	var/base_desc = " " as text
 	icon = 'icons/obj/bloodpack.dmi'
 	icon_state = "empty"
 	item_state = "bloodpack_empty"
 	volume = 200
-	var/label_text = ""
+	var/label_text = "" as text
 
 	var/blood_type = null
-	var/reag_id = REAGENT_ID_BLOOD
+	var/reag_id = REAGENT_ID_BLOOD as text
 	/// Species and colour of stock blood (blood_incompatible() reads the species).
-	var/blood_species = SPECIES_HUMAN
-	var/blood_colour = COLOR_BLOOD_HUMAN
+	var/blood_species = SPECIES_HUMAN as text
+	var/blood_colour = COLOR_BLOOD_HUMAN as text
 
 /obj/item/reagent_containers/blood/proc/remember_base_text()
 	base_name = name

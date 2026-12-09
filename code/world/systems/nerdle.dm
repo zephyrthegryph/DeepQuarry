@@ -2,10 +2,10 @@
 SYSTEM_DEF(nerdle)
 	name = "nerdle"
 	init_stage = INITSTAGE_MAIN
-	var/target_word = "fuckd"
+	var/target_word = "fuckd" as text
 
 	var/list/player_attempts = list(0,0,0,0,0,0,0)//serialized, index = count of people who win/lose with that many guesses, 7 is for all the losers
-	var/total_players = 0
+	var/total_players = 0 as num
 
 /datum/system/nerdle/initialize()
 	var/list/l = world.file2list("strings/nerdle_dict.txt")

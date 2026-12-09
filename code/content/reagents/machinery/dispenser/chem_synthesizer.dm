@@ -19,19 +19,19 @@
 	density = TRUE
 	panel_open = TRUE
 
-	var/busy = FALSE
+	var/busy = FALSE as num
 	/// The reaction is done and the product is waiting to be bottled.
-	var/finishing = FALSE
-	var/production_mode = FALSE // Toggle between click-step input and comma-delineated text input for creating recipes.
-	var/use_catalyst = TRUE // Determines whether or not the catalyst will be added to reagents while processing a recipe.
-	var/stalled = FALSE  // Required for emergency stop to interrupt on-going recipes.
-	var/drug_substance = 1 // Controls which form medicine takes (bottle, pill, etc). 1 for bottle, 2 for pill, 3 for patch.
-	var/delay_modifier = 4 // This is multiplied by the volume of a step to determine how long each step takes. Bigger volume = slower.
+	var/finishing = FALSE as num
+	var/production_mode = FALSE as num // Toggle between click-step input and comma-delineated text input for creating recipes.
+	var/use_catalyst = TRUE as num // Determines whether or not the catalyst will be added to reagents while processing a recipe.
+	var/stalled = FALSE as num  // Required for emergency stop to interrupt on-going recipes.
+	var/drug_substance = 1 as num // Controls which form medicine takes (bottle, pill, etc). 1 for bottle, 2 for pill, 3 for patch.
+	var/delay_modifier = 4 as num // This is multiplied by the volume of a step to determine how long each step takes. Bigger volume = slower.
 	var/obj/item/reagent_containers/glass/catalyst = null // This is where the user adds catalyst. Usually phoron.
 
-	var/bottle_icon = 4 // Determines icon states of bottles, pills, and patches.
-	var/pill_icon = 2
-	var/patch_icon = 2
+	var/bottle_icon = 4 as num // Determines icon states of bottles, pills, and patches.
+	var/pill_icon = 2 as num
+	var/patch_icon = 2 as num
 
 	// ALLOW(instance_list): d: saved recipes; many call sites
 	var/list/recipes = list() // This holds chemical recipes up to a maximum determined by SYNTHESIZER_MAX_RECIPES. Two-dimensional.
@@ -67,11 +67,11 @@
 			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/calcium)
 		)
 
-	var/process_tick = 0
+	var/process_tick = 0 as num
 	var/list/dispense_reagents
 
 
-/obj/machinery/chemical_synthesizer/var/_recharge_reagents = TRUE
+/obj/machinery/chemical_synthesizer/var/_recharge_reagents = TRUE as num
 /// Refills its cartridges while it recharges at all (full, it sleeps until a cartridge is drawn or added).
 // The reagents datum acts as the machine's reaction vessel.
 
@@ -911,8 +911,8 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 	var/list/synth_answers
 	var/synth_key
 	var/synth_mode
-	var/synth_min = 0
-	var/synth_max = INFINITY
+	var/synth_min = 0 as num
+	var/synth_max = INFINITY as num
 
 /datum/prompt/number/synth_recipe_review/present(mob/user)
 	var/datum/tgui_input_number/prompt/box = new(user, question, title || "Number Input", default, synth_max, synth_min, timeout, TRUE, GLOB.tgui_always_state)

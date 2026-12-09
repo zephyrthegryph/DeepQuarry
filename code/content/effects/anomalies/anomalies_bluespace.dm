@@ -4,9 +4,9 @@
 	density = TRUE
 	anomaly_core = /obj/item/assembly/signaler/anomaly/bluespace
 	///range from which we can teleport someone
-	var/teleport_range = 1
+	var/teleport_range = 1 as num
 	///Distance we can teleport someone passively
-	var/teleport_distance = 4
+	var/teleport_distance = 4 as num
 	danger_mult = 1.1
 
 /obj/effect/anomaly/bluespace/proc/init_wibbly_filters(datum/act/timer/A)

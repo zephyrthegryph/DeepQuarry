@@ -177,10 +177,10 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	var/default_reason = /datum/msg/req_failed
 	/// Whether the answer depends on who acts. The actorless contract (admission.md D2i): a part that does holds when there is no actor (a system
 	/// mover: a conveyor, Bumped, Cross), while the parts that read the holder or the candidate still answer.
-	var/reads_actor = FALSE
+	var/reads_actor = FALSE as num
 	/// FAILS_GREYED or FAILS_HIDDEN: what a failure means for the Menu. A requirement about who the actor is or what kind of thing the target is hides
 	/// the row (it can never be chosen from here); a requirement about state greys it with the reason. A site overrides it with `fails =`.
-	var/fails = FAILS_GREYED
+	var/fails = FAILS_GREYED as num
 
 /// The `fails` this requirement declares at its site (`fails =` on the constructor), else the kind's default.
 /datum/entry/part/req/proc/fails_as()

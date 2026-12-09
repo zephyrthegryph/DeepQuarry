@@ -3,9 +3,9 @@
 /// techweb_item_point_check().
 /obj
 	///Used by R&D to determine how many points the item gives (0: none).
-	var/techweb_points = 0
+	var/techweb_points = 0 as num
 	///Used by R&D to determine what point type the item gives, if any
-	var/techweb_point_type = TECHWEB_POINT_TYPE_GENERIC
+	var/techweb_point_type = TECHWEB_POINT_TYPE_GENERIC as text
 
 /obj/proc/make_deconstructable_research(techweb_points, techweb_point_type)
 	if(!isnull(techweb_points))

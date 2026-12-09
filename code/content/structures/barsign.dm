@@ -6,7 +6,7 @@
 	appearance_flags = 0
 	anchored = TRUE
 	req_access = list(ACCESS_BAR)
-	var/cult = 0
+	var/cult = 0 as num
 
 /obj/structure/sign/double/barsign/proc/get_valid_states(initial=1)
 	. = icon_states_fast(icon).Copy()

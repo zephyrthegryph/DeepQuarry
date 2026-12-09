@@ -8,9 +8,9 @@
 
 /datum/contract_opportunity_observation
 	var/fact_key
-	var/revision = 0
-	var/occurred_at = 0
-	var/value = 0
+	var/revision = 0 as num
+	var/occurred_at = 0 as num
+	var/value = 0 as num
 	var/actor_key
 	var/list/diversity_values
 
@@ -33,15 +33,15 @@ SCHEMA(/datum/contract_opportunity_observation, value, num())
 /datum/contract_opportunity_signal
 	var/id
 	var/event_type
-	var/target = 1
+	var/target = 1 as num
 	var/value_field
-	var/aggregation = CONTRACT_OPPORTUNITY_AGGREGATE_SUM
-	var/minimum_facts = 1
-	var/actor_field = "actor_account"
-	var/minimum_actors = 0
-	var/maximum_fact_value = 0
-	var/maximum_actor_value = 0
-	var/require_station_source = FALSE
+	var/aggregation = CONTRACT_OPPORTUNITY_AGGREGATE_SUM as text
+	var/minimum_facts = 1 as num
+	var/actor_field = "actor_account" as text
+	var/minimum_actors = 0 as num
+	var/maximum_fact_value = 0 as num
+	var/maximum_actor_value = 0 as num
+	var/require_station_source = FALSE as num
 	var/datum/contract_event_filter/filter
 	/// field -> minimum number of distinct values
 	var/list/diversity_targets
@@ -106,9 +106,9 @@ CAPABILITIES(/datum/contract_opportunity_signal)
 /datum/contract_opportunity_window
 	var/key
 	var/bucket
-	var/created_at = 0
-	var/last_event_at = 0
-	var/latched = FALSE
+	var/created_at = 0 as num
+	var/last_event_at = 0 as num
+	var/latched = FALSE as num
 	var/list/facts_by_signal
 	/// Owns the records indexed by facts_by_signal; the nested maps retain their lookup order.
 	var/list/observations
@@ -228,12 +228,12 @@ CAPABILITIES(/datum/contract_opportunity_window)
 	abstract_type = /datum/contract_opportunity_rule
 	var/id
 	var/definition_id
-	var/description = "Authoritative station telemetry identified a new commission."
-	var/window_duration = CONTRACT_OPPORTUNITY_DEFAULT_WINDOW
-	var/cooldown = CONTRACT_OPPORTUNITY_DEFAULT_COOLDOWN
-	var/reset_ratio = CONTRACT_OPPORTUNITY_RESET_RATIO
+	var/description = "Authoritative station telemetry identified a new commission." as text
+	var/window_duration = CONTRACT_OPPORTUNITY_DEFAULT_WINDOW as num
+	var/cooldown = CONTRACT_OPPORTUNITY_DEFAULT_COOLDOWN as num
+	var/reset_ratio = CONTRACT_OPPORTUNITY_RESET_RATIO as num
 	var/bucket_field
-	var/priority = 70
+	var/priority = 70 as num
 	var/list/signals
 	/// event field -> offer-context field
 	var/list/context_fields
@@ -322,7 +322,7 @@ CAPABILITIES(/datum/contract_opportunity_rule)
 	return !!queued || !!controller.find_live_offer(offer_key) || !!controller.find_candidate(offer_key)
 
 /datum/contract_opportunity_history_entry
-	var/time = 0
+	var/time = 0 as num
 	var/rule_id
 	var/bucket
 	var/event_id

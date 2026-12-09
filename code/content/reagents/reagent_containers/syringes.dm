@@ -14,16 +14,16 @@
 	max_transfer_amount = null
 	volume = 15
 	w_class = ITEMSIZE_TINY
-	var/mode = NEEDLE_CAPPED
-	var/visible_name = "a syringe"
-	var/time = 30
-	var/dirtiness = 0
+	var/mode = NEEDLE_CAPPED as num
+	var/visible_name = "a syringe" as text
+	var/time = 30 as num
+	var/dirtiness = 0 as num
 	var/list/targets
 	/// Owned list of /datum/syringe_contamination: the contagion copies picked up from each target. Lazy.
 	var/list/viruses
 
 /// Set once it has been injected into someone: from then on it gets dirtier over time, until it is as dirty as it gets.
-/obj/item/reagent_containers/syringe/var/used = FALSE
+/obj/item/reagent_containers/syringe/var/used = FALSE as num
 
 /// Every 2 seconds while used: dirtier by one per person it went into, up to 75, where it stops (as dirty as it gets).
 /obj/item/reagent_containers/syringe/proc/syringe_step(datum/act/timer/A)

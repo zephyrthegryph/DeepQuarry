@@ -18,10 +18,10 @@ GLOBAL_LIST(construction_frame_floor)
 /datum/frame/frame_types
 	var/icon_override		// Icon to set on frame object when building. If null icon is unchanged.
 	var/name					// Name assigned to the frame object.
-	var/frame_size = 5			// Sheets of metal required to build.
+	var/frame_size = 5 as num			// Sheets of metal required to build.
 	var/frame_class				// Determines construction method.  "machine", "computer", "alarm", or "display"
 	var/circuit					// Type path of the circuit board that comes built in with this frame. Null to require adding a circuit.
-	var/frame_style = FRAME_STYLE_FLOOR	// "floor" or "wall"
+	var/frame_style = FRAME_STYLE_FLOOR as text	// "floor" or "wall"
 	var/x_offset				// For wall frames: pixel_x
 	var/y_offset				// For wall frames: pixel_y
 
@@ -302,9 +302,9 @@ SOURCE_DEF(frame_class)
 	icon = 'icons/obj/stock_parts.dmi'
 	icon_state = "machine_0"
 	flags = WALL_ITEM
-	var/state = FRAME_PLACED
+	var/state = FRAME_PLACED as num
 	var/obj/item/circuitboard/circuit = null
-	var/need_circuit = TRUE
+	var/need_circuit = TRUE as num
 	var/datum/frame/frame_types/frame_type = new /datum/frame/frame_types/machine
 
 	var/list/components
@@ -366,7 +366,7 @@ CAPABILITIES(/obj/structure/frame)
 		req_component_names[ct_path] = initial(ct.name)
 
 /// Whether the frame is being placed, and its frame type (its constructor params).
-/obj/structure/frame/var/building = FALSE
+/obj/structure/frame/var/building = FALSE as num
 /obj/structure/frame/var/datum/frame/frame_types/type_at_make
 
 /// Placed-frame construction is one ordered job: copy, offsets, circuit, then graph seed.

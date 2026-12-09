@@ -5,7 +5,7 @@
 	icon_screen = "robot"
 	req_access = list(ACCESS_ROBOTICS)
 	circuit = VARIANT(/obj/item/circuitboard/robotics)
-	var/safety = 1
+	var/safety = 1 as num
 
 MSG_DEF_SELF(robotics/access_denied, "Access denied.")
 MSG_DEF_SELF(robotics/cannot_hack, "You cannot hack that.")

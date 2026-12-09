@@ -2,8 +2,8 @@
 // read a field with STATE_GET(M, vent_crawl, field), write with STATE_SET(M, vent_crawl, field, value), end it with vent_crawl_clear(M).
 
 /datum/vent_crawl_state
-	var/is_ventcrawling = FALSE
-	var/ventcrawl_layer = 3
+	var/is_ventcrawling = FALSE as num
+	var/ventcrawl_layer = 3 as num
 
 /mob/living
 	var/datum/vent_crawl_state/vent_crawl

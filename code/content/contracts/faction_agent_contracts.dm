@@ -1,35 +1,35 @@
 /datum/contract/faction_agent
 	var/agent_faction
-	var/required_agent_tier = FACTION_AGENT_TIER_ACCREDITED
-	var/red_contract = FALSE
+	var/required_agent_tier = FACTION_AGENT_TIER_ACCREDITED as num
+	var/red_contract = FALSE as num
 	var/list/market_reservation_ids
-	var/market_allowance = 0
-	var/market_spend = 0
+	var/market_allowance = 0 as num
+	var/market_spend = 0 as num
 	/// A shipment contact exists only for this commission. Their signed ordinary
 	/// paper agreement is both their market credential and discoverable evidence.
-	var/contact_account_number = 0
+	var/contact_account_number = 0 as num
 	var/contact_name
 	var/contact_mode
-	var/contact_share_percent = 0
-	var/contact_sales_commission = 0
-	var/contact_exposure = 0
+	var/contact_share_percent = 0 as num
+	var/contact_sales_commission = 0 as num
+	var/contact_exposure = 0 as num
 	var/contact_evidence_id
-	var/contact_cooperated = FALSE
-	var/requires_contact = TRUE
-	var/minimum_contact_risk = 1
-	var/required_endorsements = 0
-	var/fieldwork_documents_issued = FALSE
+	var/contact_cooperated = FALSE as num
+	var/requires_contact = TRUE as num
+	var/minimum_contact_risk = 1 as num
+	var/required_endorsements = 0 as num
+	var/fieldwork_documents_issued = FALSE as num
 	var/operation_kind
 	var/approach
 	var/list/stakeholder_departments
 	var/list/contact_departments
-	var/outcome_grade = CONTRACT_OUTCOME_UNRATED
-	var/outcome_score = 0
-	var/outcome_finalized = FALSE
-	var/discovery_stage = AGENT_DISCOVERY_CLEAN
+	var/outcome_grade = CONTRACT_OUTCOME_UNRATED as text
+	var/outcome_score = 0 as num
+	var/outcome_finalized = FALSE as num
+	var/discovery_stage = AGENT_DISCOVERY_CLEAN as num
 	var/discovery_detail
-	var/failure_reputation_factor = CONTRACT_DEFAULT_FAILURE_REPUTATION_FACTOR
-	var/operation_reward_multiplier = 1
+	var/failure_reputation_factor = CONTRACT_DEFAULT_FAILURE_REPUTATION_FACTOR as num
+	var/operation_reward_multiplier = 1 as num
 
 /datum/contract/faction_agent/New()
 	. = ..()
@@ -86,7 +86,7 @@
 	offer_cooldown = 1 MINUTE
 	repeat_cooldown = 3 MINUTES
 	max_simultaneous = 128
-	var/required_agent_tier = FACTION_AGENT_TIER_ACCREDITED
+	var/required_agent_tier = FACTION_AGENT_TIER_ACCREDITED as num
 
 /datum/contract_definition/faction_agent/is_available(list/context)
 	var/account_number = context?["owner_account"]
@@ -189,7 +189,7 @@
 	contract.description = brief["description"]
 
 /datum/contract/covert_market_investigation
-	var/suspect_account = 0
+	var/suspect_account = 0 as num
 
 /datum/contract/covert_market_investigation/on_accepted(mob/living/user, atom/source)
 	. = ..()

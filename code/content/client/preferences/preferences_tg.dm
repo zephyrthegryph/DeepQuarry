@@ -12,9 +12,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/preferences)
 	var/list/value_cache
 
 	/// If set to TRUE, will update character_profiles on the next ui_data tick.
-	var/tainted_character_profiles = FALSE
+	var/tainted_character_profiles = FALSE as num
 
-	var/current_window = PREFERENCE_TAB_GAME_PREFERENCES
+	var/current_window = PREFERENCE_TAB_GAME_PREFERENCES as num
 
 	/// A list of instantiated middleware
 	var/list/datum/preference_middleware/middleware

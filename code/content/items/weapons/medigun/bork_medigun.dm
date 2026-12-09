@@ -3,17 +3,17 @@
 	desc = "The Bork BSM-92 or 'Blue Space Medigun' utilizes advanced bluespace technology to transfer beneficial reagents directly to torn tissue. This way, even larger wounds can be mended efficiently in short periods of time"
 	icon = 'icons/obj/borkmedigun.dmi'
 	icon_state = "medblaster"
-	var/wielded_item_state = "medblaster-wielded"
-	var/base_icon_state = "medblaster"
+	var/wielded_item_state = "medblaster-wielded" as text
+	var/base_icon_state = "medblaster" as text
 	item_icons = list(
 		slot_l_hand_str = 'icons/mob/items/lefthand_medigun.dmi',
 		slot_r_hand_str = 'icons/mob/items/righthand_medigun.dmi',
 		)
 	w_class = ITEMSIZE_HUGE
-	var/beam_range = 3 // How many tiles away it can scan. Changing this also changes the box size.
-	var/busy = MEDIGUN_IDLE // Set to true when scanning, to stop multiple scans.
-	var/action_cancelled = FALSE
-	var/wielded = FALSE
+	var/beam_range = 3 as num // How many tiles away it can scan. Changing this also changes the box size.
+	var/busy = MEDIGUN_IDLE as num // Set to true when scanning, to stop multiple scans.
+	var/action_cancelled = FALSE as num
+	var/wielded = FALSE as num
 	var/mob/current_target
 	canremove = FALSE
 

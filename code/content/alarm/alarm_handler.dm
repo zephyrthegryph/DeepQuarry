@@ -2,7 +2,7 @@
 #define ALARM_CLEARED 0
 
 /datum/alarm_handler
-	var/category = ""
+	var/category = "" as text
 	/// Every active alarm (owned), kept sorted. alarm_for() finds one by origin.
 	var/list/datum/alarm/alarms
 	var/list/listeners				// A list of all objects interested in alarm changes.
@@ -12,11 +12,11 @@ CAPABILITIES(/datum/alarm_handler)
 	every(2 SECONDS, then(PROC_REF(expire_step)), when = nameof(expiring))
 
 /// TRUE while any alarm is up (a raised alarm sets it); with none left it parks.
-/datum/alarm_handler/var/tmp/expiring = FALSE
+/datum/alarm_handler/var/tmp/expiring = FALSE as num
 
 /// FALSE while a raised alarm has not been put in name order yet. Sorting is paid by the reader that needs the order (visible_alarms()), not by
 /// every raise: a brownout raises one alarm per APC (hundreds), and each used to sort and rewrite the whole list (about 40 ms an APC at 300 alarms).
-/datum/alarm_handler/var/tmp/alarms_in_order = TRUE
+/datum/alarm_handler/var/tmp/alarms_in_order = TRUE as num
 
 /// Expires alarms every 2 s while any is up (a raised alarm starts it); with none left it parks.
 /datum/alarm_handler/proc/expire_step(datum/act/tick)

@@ -8,7 +8,7 @@
 	anchored = TRUE
 	flags = WALL_ITEM
 	var/id_tag = null
-	var/chime_sound = SFX_MACHINES_DOORBELL
+	var/chime_sound = SFX_MACHINES_DOORBELL as text
 
 /obj/machinery/doorbell_chime/proc/chime()
 	if(!operable())
@@ -93,7 +93,7 @@ CAPABILITIES(/obj/machinery/button/doorbell)
 	op("use_wrench", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT), starts(PROC_REF(wrench_used)), wait(1.5 SECONDS), then(PROC_REF(wrench_act_timed_done)))
 
 /// A doorbell built on a wall (its constructor param).
-/obj/machinery/button/doorbell/var/building = FALSE
+/obj/machinery/button/doorbell/var/building = FALSE as num
 
 /obj/machinery/button/doorbell/proc/place_on_wall()
 	if(building)

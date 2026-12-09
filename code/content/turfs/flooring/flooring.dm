@@ -20,7 +20,7 @@ GLOBAL_LIST_INIT(flooring_types, populate_flooring_types())
 // [icon_base]_corners: directional overlays for non-edge corners.
 
 /datum/decl/flooring
-	var/name = "floor"
+	var/name = "floor" as text
 	var/desc
 	var/icon
 	var/icon_base // initial base icon_state without edges or corners.
@@ -34,14 +34,14 @@ GLOBAL_LIST_INIT(flooring_types, populate_flooring_types())
 	var/apply_heat_capacity
 
 	var/build_type      // Unbuildable if not set. Must be /obj/item/stack.
-	var/build_cost = 1  // Stack units.
-	var/build_time = 0  // BYOND ticks.
+	var/build_cost = 1 as num  // Stack units.
+	var/build_time = 0 as num  // BYOND ticks.
 
-	var/descriptor = "tiles"
+	var/descriptor = "tiles" as text
 	var/flags
 	var/can_paint
-	var/can_engrave = FALSE
-	var/is_plating = FALSE
+	var/can_engrave = FALSE as num
+	var/is_plating = FALSE as num
 
 	//Plating types, can be overridden
 	var/plating_type = null
@@ -64,16 +64,16 @@ GLOBAL_LIST_INIT(flooring_types, populate_flooring_types())
 	//SMOOTH_GREYLIST: Objects only: Use both lists
 
 	//How we smooth with other flooring
-	var/floor_smooth = SMOOTH_NONE
+	var/floor_smooth = SMOOTH_NONE as num
 	var/list/flooring_whitelist = null //Smooth with nothing except the contents of this list
 	var/list/flooring_blacklist = null //Smooth with everything except the contents of this list
 
 	//How we smooth with walls
-	var/wall_smooth = SMOOTH_NONE
+	var/wall_smooth = SMOOTH_NONE as num
 	//There are no lists for walls at this time
 
 	//How we smooth with space and openspace tiles
-	var/space_smooth = SMOOTH_NONE
+	var/space_smooth = SMOOTH_NONE as num
 	//There are no lists for spaces
 
 	/*
@@ -103,11 +103,11 @@ GLOBAL_LIST_INIT(flooring_types, populate_flooring_types())
 	)
 
 	*/
-	var/smooth_movable_atom = SMOOTH_NONE
+	var/smooth_movable_atom = SMOOTH_NONE as num
 	var/list/movable_atom_whitelist = null
 	var/list/movable_atom_blacklist = null
 
-	var/check_season = FALSE // ition
+	var/check_season = FALSE as num // ition
 
 /datum/decl/flooring/proc/get_plating_type(turf/T)
 	return plating_type

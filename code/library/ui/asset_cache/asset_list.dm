@@ -91,13 +91,13 @@ GLOBAL_VAR_INIT(asset_known_hashes_dirty, FALSE)
 	var/_abstract = /datum/asset
 
 	/// Whether or not this asset should be loaded in the "early assets" SS
-	var/early = FALSE
+	var/early = FALSE as num
 
 	/// Whether or not this asset can be cached across rounds of the same commit under the `CACHE_ASSETS` config.
 	/// This is not a *guarantee* the asset will be cached. Not all asset subtypes respect this field, and the
 	/// config can, of course, be disabled.
 	/// Disable this if your asset can change between rounds on the same exact version of the code.
-	var/cross_round_cachable = FALSE
+	var/cross_round_cachable = FALSE as num
 
 /datum/asset/New()
 	GLOB.asset_datums[type] = src // ALLOW(registry): GLOB.asset_datums is the REGISTRY_TYPE store for /datum/asset (registry_types.dm): one registered instance per type
@@ -164,9 +164,9 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 	var/assets
 	/// Set to true to have this asset also be sent via the legacy browse_rsc
 	/// system when cdn transports are enabled?
-	var/legacy = FALSE
+	var/legacy = FALSE as num
 	/// TRUE for keeping local asset names when browse_rsc backend is used
-	var/keep_local_name = FALSE
+	var/keep_local_name = FALSE as num
 
 // name => the file the subtype lists, replaced by its /datum/asset_cache_item when the asset registers.
 SCHEMA(/datum/asset/simple, assets, schema_any())
@@ -239,15 +239,15 @@ SCHEMA(/datum/asset/simple, assets, schema_any())
 	var/list/sizes    // "32x32" -> list(10, icon/normal, icon/stripped)
 	var/list/sprites  // "foo_bar" -> list("32x32", 5)
 	var/list/spritesheets_needed
-	var/generating_cache = FALSE
-	var/fully_generated = FALSE
+	var/generating_cache = FALSE as num
+	var/fully_generated = FALSE as num
 	/// If this asset should be fully loaded on new
 	/// Defaults to false so we can process this stuff nicely
-	var/load_immediately = FALSE
+	var/load_immediately = FALSE as num
 	/// Allows resizing all icons it comes across by a multiplier (32x32 * 2 = 64x64)
-	var/resize = 1
+	var/resize = 1 as num
 	/// If this asset should CRASH or ignore when duplicate sprite keys are added
-	var/duplicates_allowed = FALSE
+	var/duplicates_allowed = FALSE as num
 	/// Whether this sheet must be generated rather than read from the
 	/// cross-round cache (null until should_refresh() first decides).
 	var/cache_refresh_needed
@@ -635,11 +635,11 @@ SCHEMA(/datum/asset/simple, assets, schema_any())
 	_abstract = /datum/asset/simple/icon_states
 	var/icon
 	var/list/directions
-	var/frame = 1
-	var/movement_states = FALSE
+	var/frame = 1 as num
+	var/movement_states = FALSE as num
 
-	var/prefix = "default" //asset_name = "[prefix].[icon_state_name].png"
-	var/generic_icon_names = FALSE //generate icon filenames using generate_asset_name() instead the above format
+	var/prefix = "default" as text //asset_name = "[prefix].[icon_state_name].png"
+	var/generic_icon_names = FALSE as num //generate icon filenames using generate_asset_name() instead the above format
 
 /datum/asset/simple/icon_states/register(_icon = icon)
 	for(var/icon_state_name in icon_states_fast(_icon))

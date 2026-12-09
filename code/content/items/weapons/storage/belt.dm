@@ -9,7 +9,7 @@
 		SPECIES_WEREBEAST = 'icons/inventory/belt/mob_werebeast.dmi'
 		)
 
-	var/show_above_suit = 0
+	var/show_above_suit = 0 as num
 
 
 

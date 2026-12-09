@@ -2,9 +2,9 @@
 
 /obj/effect/decal/cleanable/blood
 	name = "blood"
-	var/dryname = "dried blood"
+	var/dryname = "dried blood" as text
 	desc = "It's thick and gooey. Perhaps it's the chef's cooking?"
-	var/drydesc = "It's dry and crusty. Someone is not doing their job."
+	var/drydesc = "It's dry and crusty. Someone is not doing their job." as text
 	gender = PLURAL
 	density = FALSE
 	anchored = TRUE
@@ -14,14 +14,14 @@
 	icon_state = "mfloor1"
 	random_icon_states = list("mfloor1", "mfloor2", "mfloor3", "mfloor4", "mfloor5", "mfloor6", "mfloor7")
 	var/base_icon = 'icons/effects/blood.dmi'
-	var/basecolor="#A10808" // Color when wet.
-	var/synthblood = 0
-	var/amount = 5
+	var/basecolor="#A10808" as text // Color when wet.
+	var/synthblood = 0 as num
+	var/amount = 5 as num
 	generic_filth = TRUE
 	persistent = FALSE
-	var/delete_me = FALSE
+	var/delete_me = FALSE as num
 	/// Dried up (dry()): drawn darker, under its dried name.
-	var/dried = FALSE
+	var/dried = FALSE as num
 
 
 /// The colour of the blood when wet ("rainbow" is a random one, chosen here). A change is drawn.
@@ -128,7 +128,7 @@ SETTER(/obj/effect/decal/cleanable/blood, basecolor)
 	set_amount(amount - 1)
 
 /// How long after init fresh blood dries, or 0 for mapped blood (after_init()).
-/obj/effect/decal/cleanable/blood/var/dry_delay = 0
+/obj/effect/decal/cleanable/blood/var/dry_delay = 0 as num
 
 /obj/effect/decal/cleanable/blood/proc/dry_after_init(datum/act/A)
 	dry()
@@ -217,7 +217,7 @@ CAPABILITIES(/obj/effect/decal/cleanable/blood)
 	icon = 'icons/effects/blood.dmi'
 	icon_state = "gib1"
 	random_icon_states = list("gib1", "gib2", "gib3", "gib5", "gib6")
-	var/fleshcolor = "#FFFFFF"
+	var/fleshcolor = "#FFFFFF" as text
 
 /// The colour of the flesh in the gibs (an empty or "rainbow" one is a random colour, chosen here). A change is drawn.
 /obj/effect/decal/cleanable/blood/gibs/proc/set_fleshcolor(value)
@@ -281,8 +281,8 @@ SETTER(/obj/effect/decal/cleanable/blood/gibs, fleshcolor)
 	icon_state = "mucus"
 	random_icon_states = list("mucus")
 
-	var/dry = 0 // Keeps the lag down
-	var/sampled = FALSE
+	var/dry = 0 as num // Keeps the lag down
+	var/sampled = FALSE as num
 
 //This version should be used for admin spawns and pre-mapped virus vectors (e.g. in PoIs), this version does not dry
 CAPABILITIES(/obj/effect/decal/cleanable/mucus/mapped)

@@ -7,18 +7,18 @@
 /datum/shuttle/autodock/web_shuttle
 	shuttle_flags = SHUTTLE_FLAGS_ZERO_G
 	var/visible_name = null // The pretty name shown to people in announcements, since the regular name var is used internally for other things.
-	var/cloaked = FALSE
-	var/can_cloak = FALSE
-	var/cooldown = 0
+	var/cloaked = FALSE as num
+	var/can_cloak = FALSE as num
+	var/cooldown = 0 as num
 	COOLDOWN_DECLARE(drive_cooldown)	//the drive is charging until cooldown after we last moved
 	var/datum/shuttle_web_master/web_master = null
 	var/web_master_type = null
-	var/flight_time_modifier = 1.0
-	var/autopilot = FALSE
-	var/can_autopilot = FALSE
-	var/autopilot_delay = 60 // How many ticks to not do anything when not following an autopath. Should equal two minutes.
+	var/flight_time_modifier = 1.0 as num
+	var/autopilot = FALSE as num
+	var/can_autopilot = FALSE as num
+	var/autopilot_delay = 60 as num // How many ticks to not do anything when not following an autopath. Should equal two minutes.
 	var/autopilot_first_delay = null // If your want your shuttle to stay for a different amount of time for the first time, set this.
-	var/can_rename = TRUE // Lets the pilot rename the shuttle. Only available once.
+	var/can_rename = TRUE as num // Lets the pilot rename the shuttle. Only available once.
 	category = /datum/shuttle/autodock/web_shuttle
 	/// Relation list: the registered pilot helmets.
 	var/list/obj/item/clothing/head/pilot/helmets

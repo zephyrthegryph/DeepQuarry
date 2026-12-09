@@ -9,13 +9,13 @@
 		slot_r_hand_str = 'icons/mob/items/righthand_vr.dmi',
 	)
 
-	var/powertransfer = 1000 //Transfer per time when charging something
+	var/powertransfer = 1000 as num //Transfer per time when charging something
 	var/cell_type = /obj/item/cell/high //Type of cell to spawn in it
-	var/charge_guns = FALSE //Can it charge guns?
+	var/charge_guns = FALSE as num //Can it charge guns?
 
 	var/obj/item/cell/cell
-	var/recharging = FALSE
-	var/opened = FALSE
+	var/recharging = FALSE as num
+	var/opened = FALSE as num
 
 
 /obj/item/inducer/unloaded

@@ -37,10 +37,10 @@
 	icon_state = "ion" // New icons
 	anchored = TRUE
 	var/datum/ship_engine/ion/controller
-	var/thrust_limit = 1
+	var/thrust_limit = 1 as num
 	on = 1
-	var/burn_cost = 7500
-	var/generated_thrust = 2.5
+	var/burn_cost = 7500 as num
+	var/generated_thrust = 2.5 as num
 
 CAPABILITIES(/obj/machinery/ion_engine)
 	configure(uses_power(channel = ENVIRON, idle = 100))

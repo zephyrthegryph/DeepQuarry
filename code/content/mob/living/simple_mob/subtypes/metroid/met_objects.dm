@@ -19,7 +19,7 @@ CAPABILITIES(/obj/item/projectile/energy/metroidacid)
 	desc = "It seems to pulse slightly with an inner life"
 	icon = 'icons/mob/metroid/small.dmi'
 	icon_state = "egg"
-	var/amount_grown = 0
+	var/amount_grown = 0 as num
 	var/metroid_type = /mob/living/simple_mob/metroid/juvenile/baby
 
 CAPABILITIES(/obj/effect/metroid/egg)

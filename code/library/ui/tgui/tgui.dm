@@ -25,21 +25,21 @@
 	/// Whether this interface explicitly opts into periodic server refreshes.
 	/// Normal interfaces are event-driven through SStgui.update_uis(); continuous
 	/// monitors must opt in with set_autoupdate(TRUE).
-	var/autoupdate = FALSE
+	var/autoupdate = FALSE as num
 	/// If the UI has been initialized yet.
-	var/initialized = FALSE
+	var/initialized = FALSE as num
 	/// Zombie timer rounds that found a core column window still unanswered (the backoff of its re-open).
-	var/ping_rounds = 0
+	var/ping_rounds = 0 as num
 	/// The document of the window's page the armed zombie timer is timing (a column window's page changes when the column page reloads).
 	var/ping_document
 	/// Time of opening the window.
-	var/opened_at = 0
+	var/opened_at = 0 as num
 	/// Stops further updates when close() was called.
-	var/closing = FALSE
+	var/closing = FALSE as num
 	/// The status/visibility of the UI.
-	var/status = STATUS_INTERACTIVE
+	var/status = STATUS_INTERACTIVE as num
 	/// Timed refreshing state
-	var/refreshing = FALSE
+	var/refreshing = FALSE as num
 	/// Topic state used to determine status/interactability.
 	var/tmp/datum/tgui_state/state_static
 	/// Rate limit client refreshes to prevent DoS.
@@ -47,7 +47,7 @@
 	/// The id of any ByondUi elements that we have opened
 	var/list/open_byondui_elements
 	/// The map z-level to display.
-	var/map_z_level = 1
+	var/map_z_level = 1 as num
 	/// The Parent UI
 	var/tmp/datum/tgui/parent_ui
 	/// Children of this UI
@@ -55,7 +55,7 @@
 	/// Any partial packets that we have received from TGUI, waiting to be sent
 	var/partial_packets
 	/// If the window should be closed with other windows when requested
-	var/closeable = TRUE
+	var/closeable = TRUE as num
 
 /**
  * public

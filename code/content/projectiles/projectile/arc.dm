@@ -13,10 +13,10 @@
 	plane = ABOVE_PLANE // Since projectiles are 'in the air', they might visually overlap mobs while in flight, so the projectile needs to be above their plane.
 	var/fired_dir = null		// Which direction was the projectile fired towards. Needed to invert the projectile turning based on if facing left or right.
 	var/distance_to_fly = null // How far, in pixels, to fly for. Will call on_range() when this is passed.
-	var/visual_y_offset = -16 // Adjusts how high the projectile and its shadow start, visually. This is so the projectile and shadow align with the center of the tile.
-	var/projectile_speed_modifier = 0.5 // Slows it down to make the arcing more noticable, and improve pixel calculation accuracy.
+	var/visual_y_offset = -16 as num // Adjusts how high the projectile and its shadow start, visually. This is so the projectile and shadow align with the center of the tile.
+	var/projectile_speed_modifier = 0.5 as num // Slows it down to make the arcing more noticable, and improve pixel calculation accuracy.
 	var/obj/effect/projectile_shadow/shadow = null // Visual indicator for the projectile's 'true' position. Needed due to being bound to two dimensions in reality.
-	var/arc_height_multiplier = 1 // Modifies how 'high' the projectile flies.
+	var/arc_height_multiplier = 1 as num // Modifies how 'high' the projectile flies.
 
 CAPABILITIES(/obj/item/projectile/arc)
 	owns_one(nameof(shadow), /obj/effect/projectile_shadow, starts = PROC_REF(make_shadow))
@@ -129,8 +129,8 @@ CAPABILITIES(/obj/item/projectile/arc)
 	name = "fragmentation shot"
 	icon_state = "shell"
 	var/list/fragment_types
-	var/fragment_amount = 63 // Same as a grenade.
-	var/spread_range = 7
+	var/fragment_amount = 63 as num // Same as a grenade.
+	var/spread_range = 7 as num
 
 /obj/item/projectile/arc/fragmentation/on_impact(turf/T)
 	fragmentate(T, fragment_amount, spread_range, fragment_types)
@@ -157,7 +157,7 @@ CAPABILITIES(/obj/item/projectile/arc)
 	icon_state = "green_pellet"
 	icon_scale_x = 2
 	icon_scale_y = 2
-	var/rad_power = 50
+	var/rad_power = 50 as num
 
 /obj/item/projectile/arc/radioactive/on_impact(turf/T) //This means you can shoot a rad collector to generate power...Might need to be adjusted.
 	radiation_pulse(

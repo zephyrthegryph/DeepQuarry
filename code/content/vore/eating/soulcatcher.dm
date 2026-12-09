@@ -6,15 +6,15 @@
 	var/obj/belly/linked_belly
 	var/tmp/taken_over_name
 
-	var/setting_flags = (NIF_SC_ALLOW_EARS|NIF_SC_ALLOW_EYES|NIF_SC_BACKUPS|NIF_SC_PROJECTING)
+	var/setting_flags = (NIF_SC_ALLOW_EARS|NIF_SC_ALLOW_EYES|NIF_SC_BACKUPS|NIF_SC_PROJECTING) as num
 	var/tmp/mob/selected_soul
 	var/tmp/list/brainmobs = list() // ALLOW(instance_list): d: soulgem occupants, edited in place through many paths
-	var/inside_flavor = "A small completely white room with a couch, and a window to what seems to be the outside world. A small sign in the corner says 'Configure Me'."
-	var/capture_message = "Your vision fades in a haze of static, before returning.\nAround you, you see...\n"
-	var/transit_message = "Your surroundings change to..."
-	var/release_message = "Release Message"
-	var/transfer_message = "Transfer Message"
-	var/delete_message = "Delete Message"
+	var/inside_flavor = "A small completely white room with a couch, and a window to what seems to be the outside world. A small sign in the corner says 'Configure Me'." as text
+	var/capture_message = "Your vision fades in a haze of static, before returning.\nAround you, you see...\n" as text
+	var/transit_message = "Your surroundings change to..." as text
+	var/release_message = "Release Message" as text
+	var/transfer_message = "Transfer Message" as text
+	var/delete_message = "Delete Message" as text
 
 CAPABILITIES(/obj/soulgem)
 	setup(PROC_REF(bind_to_owner))
@@ -633,9 +633,9 @@ CAPABILITIES(/obj/soulgem)
 /datum/prompt/choice/soulgem_consent
 	timeout = 0
 	var/mob/soulgem_mob
-	var/soulgem_mob_expected = FALSE
+	var/soulgem_mob_expected = FALSE as num
 	var/obj/soulgem/soulgem_destination
-	var/soulgem_destination_expected = FALSE
+	var/soulgem_destination_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/soulgem_consent)
 	ref_one(nameof(soulgem_mob), /mob)

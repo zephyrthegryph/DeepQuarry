@@ -10,7 +10,7 @@
 	// 16 integrity with a 6-point "broken" buffer: 10 damage to break it into a passable
 	// stub (integrity_failure), then 6 more to clear it entirely (atom_destruction).
 	max_integrity = 16
-	var/destroyed = FALSE
+	var/destroyed = FALSE as num
 
 /// The look (the draw sweep: from its template).
 /obj/structure/grille/draw(datum/look/look)

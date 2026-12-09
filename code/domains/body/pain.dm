@@ -3,11 +3,11 @@
 
 /datum/body
 	/// The last pain message the person was shown (a repeat waits for its cooldown).
-	var/last_pain_message = ""
+	var/last_pain_message = "" as text
 	/// COOLDOWN: the next pain message.
-	var/next_pain_time = 0
+	var/next_pain_time = 0 as num
 	/// COOLDOWN: the next message about a hurt limb, so several hurt limbs don't spam.
-	var/multilimb_pain_time = 0
+	var/multilimb_pain_time = 0 as num
 
 
 // message is the custom message to be displayed

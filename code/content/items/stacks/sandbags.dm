@@ -12,7 +12,7 @@
 
 	pass_color = TRUE
 
-	var/bag_material = MAT_CLOTH
+	var/bag_material = MAT_CLOTH as text
 
 /obj/item/stack/sandbags/cyborg
 	name = "sandbag synthesizer"

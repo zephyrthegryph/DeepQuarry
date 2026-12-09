@@ -132,7 +132,7 @@ CAPABILITIES(/obj/item/storage/bag/plants)
 	icon_state = "sheetsnatcher"
 	desc = "A patented storage system designed for any kind of mineral sheet."
 
-	var/capacity = 500 //the number of sheets it can carry.
+	var/capacity = 500 as num //the number of sheets it can carry.
 	w_class = ITEMSIZE_NORMAL
 	grid_w = 7
 

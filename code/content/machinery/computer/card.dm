@@ -10,7 +10,7 @@
 	var/obj/item/card/id/scan = null
 	var/obj/item/card/id/modify = null
 	mode = 0.0
-	var/printing = FALSE
+	var/printing = FALSE as num
 
 /obj/machinery/computer/card/proc/is_centcom()
 	return 0

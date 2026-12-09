@@ -7,8 +7,8 @@ MATERIAL_MIX(/obj/item/reagent_scanner, list(MAT_STEEL = 30,MAT_GLASS = 20))
 	item_state = "analyzer"
 	w_class = ITEMSIZE_SMALL
 
-	var/details = 0
-	var/recent_fail = 0
+	var/details = 0 as num
+	var/recent_fail = 0 as num
 
 CAPABILITIES(/obj/item/reagent_scanner)
 	configure(movable_motion(throw_range = 20, throw_speed = 4))

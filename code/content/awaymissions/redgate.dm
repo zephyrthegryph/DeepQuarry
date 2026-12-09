@@ -8,7 +8,7 @@
 	pixel_x = -16
 
 	var/tmp/obj/structure/redgate/target
-	var/secret = FALSE	//If either end of the redgate has this enabled, ghosts will not be able to click to teleport
+	var/secret = FALSE as num	//If either end of the redgate has this enabled, ghosts will not be able to click to teleport
 	var/static/list/exceptions = list(
 		/obj/structure/ore_box,
 		/obj/structure/bed/roller
@@ -220,10 +220,10 @@ CAPABILITIES(/obj/structure/redgate/away)
 			)
 	item_state = "laserdome_flag"
 	icon_state = "flag"
-	var/laser_team = "neutral"
+	var/laser_team = "neutral" as text
 	w_class = ITEMSIZE_NO_CONTAINER //no stashing the flag in a bag for you, bucko!
 	var/atom/start_pos
-	var/flag_return_delay = 3 SECONDS	//how long you have to hold onto your team's flag before it returns home
+	var/flag_return_delay = 3 SECONDS as num	//how long you have to hold onto your team's flag before it returns home
 
 /obj/item/laserdome_flag/proc/remember_start_pos()
 	rel_set(src, nameof(start_pos), src.loc)	//save our starting location for later
@@ -302,8 +302,8 @@ CAPABILITIES(/obj/item/laserdome_flag)
 	icon_state = "flag_base"
 	anchored = TRUE
 	var/base_team
-	var/score = 0
-	var/score_limit = 3
+	var/score = 0 as num
+	var/score_limit = 3 as num
 
 /obj/structure/flag_base/blue
 	name = "Blue team flag base"
@@ -369,7 +369,7 @@ CAPABILITIES(/obj/structure/flag_base)
 	w_class = ITEMSIZE_NO_CONTAINER	//no shoving it in your backpack to hide it
 	var/atom/start_pos
 	var/mob/living/carbon/human/last_holder
-	var/last_holder_name = "" // the holder's name as text, so the announcements still name a holder who is gone
+	var/last_holder_name = "" as text // the holder's name as text, so the announcements still name a holder who is gone
 	var/last_team
 
 /obj/item/laserdome_hyperball/proc/remember_start_pos()
@@ -434,11 +434,11 @@ CAPABILITIES(/obj/item/laserdome_hyperball)
 	icon_state = "hyperball_goal"
 	anchored = TRUE
 	var/goal_team
-	var/score = 0
-	var/score_limit = 21	//3 hand-dunks (hard), or 7 throws (easy), or any combination thereof
-	var/dunk_points = 7
-	var/range_dunk_points = 3
-	var/range_dunk_chance = 75	//chance for a ranged dunk to "hit" the goal
+	var/score = 0 as num
+	var/score_limit = 21 as num	//3 hand-dunks (hard), or 7 throws (easy), or any combination thereof
+	var/dunk_points = 7 as num
+	var/range_dunk_points = 3 as num
+	var/range_dunk_chance = 75 as num	//chance for a ranged dunk to "hit" the goal
 
 /obj/structure/hyperball_goal/blue
 	name = "Blue team HYPERball goal"

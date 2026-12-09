@@ -12,23 +12,23 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/kernel_latency)
 /datum/kernel_latency
 	/// Shedding only acts when enabled (unit-test builds leave it off so a slow test boot cannot change lane behaviour).
-	var/enabled = TRUE
-	var/overrun_streak = 0
-	var/calm_streak = 0
-	var/shedding = FALSE
-	var/overruns_total = 0
+	var/enabled = TRUE as num
+	var/overrun_streak = 0 as num
+	var/calm_streak = 0 as num
+	var/shedding = FALSE as num
+	var/overruns_total = 0 as num
 	/// key (a lane number or a system type) -> world.time of that key's last L3 pass admitted while shedding
 	/// (its floor). One floor per key, so a slow L3 system is not starved by a busy one.
 	var/list/floor_pass = list() // ALLOW(instance_list): one kernel latency datum; an assoc table written on every admitted pass
 	/// Per class (index = LATENCY_L0 + 1): times L3 work was refused.
 	var/list/shed_by_class = list(0, 0, 0, 0) // ALLOW(instance_list): one kernel latency datum; a fixed per-class counter table mutated on every shed
-	var/shed_events = 0
+	var/shed_events = 0 as num
 	/// Input latency: ticks an input waited before it ran (the inbox, code/engine/kernel/inbox.dm). Bin i counts i ticks; the last bin is "or more".
 	var/list/input_bins
-	var/input_immediate = 0
-	var/input_queued = 0
-	var/input_dropped = 0
-	var/input_over_cap = 0
+	var/input_immediate = 0 as num
+	var/input_queued = 0 as num
+	var/input_dropped = 0 as num
+	var/input_over_cap = 0 as num
 
 /datum/kernel_latency/New()
 	..()

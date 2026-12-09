@@ -4,7 +4,7 @@
 	name = "Power RCON"
 
 	/// The page of units the window shows.
-	var/current_page = 1
+	var/current_page = 1 as num
 
 /datum/tgui_module/rcon/proc/set_current_page(value)
 	if(TRACKED_UNCHANGED(current_page, value))

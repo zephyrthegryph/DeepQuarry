@@ -9,10 +9,10 @@
 	icon_rest = "boxfox_rest"
 	icon = 'icons/mob/demon_vr.dmi'
 	vis_height = 47
-	var/cloaked_alpha = 60			// Lower = Harder to see.
-	var/cloaked_bonus_damage = 30	// This is added on top of the normal melee damage.
-	var/cloaked_weaken_amount = 3	// How long to stun for.
-	var/cloak_cooldown = 10 SECONDS	// Amount of time needed to re-cloak after losing it.
+	var/cloaked_alpha = 60 as num			// Lower = Harder to see.
+	var/cloaked_bonus_damage = 30 as num	// This is added on top of the normal melee damage.
+	var/cloaked_weaken_amount = 3 as num	// How long to stun for.
+	var/cloak_cooldown = 10 SECONDS as num	// Amount of time needed to re-cloak after losing it.
 	COOLDOWN_DECLARE(uncloak_cooldown)			// world.time
 
 	endurance = 200
@@ -26,9 +26,9 @@
 
 	melee_damage_lower = 10
 	melee_damage_upper = 5
-	var/poison_chance = 50
-	var/poison_type = REAGENT_ID_MINDBREAKER
-	var/poison_per_bite = 3
+	var/poison_chance = 50 as num
+	var/poison_type = REAGENT_ID_MINDBREAKER as text
+	var/poison_per_bite = 3 as num
 
 	min_oxy = 0
 	max_oxy = 0
@@ -54,11 +54,11 @@
 	vore_icons = SA_ICON_LIVING
 	vore_escape_chance = 25
 
-	var/shifted_out = FALSE
-	var/shift_state = AB_SHIFT_NONE
-	var/last_shift = 0
-	var/blood_spawn = 0
-	var/is_shifting = FALSE
+	var/shifted_out = FALSE as num
+	var/shift_state = AB_SHIFT_NONE as num
+	var/last_shift = 0 as num
+	var/blood_spawn = 0 as num
+	var/is_shifting = FALSE as num
 
 	injury_enrages = TRUE
 

@@ -216,7 +216,7 @@ TYPE_TABLE(/obj/item/bedsheet/ian, bedsheet_dream_messages, list("a dog", "a cor
 	icon = 'icons/obj/structures.dmi'
 	icon_state = "linenbin-full"
 	anchored = TRUE
-	var/amount = 20
+	var/amount = 20 as num
 	var/list/sheets = list() // ALLOW(instance_list): d: the bin's live stock
 	var/obj/item/hidden
 

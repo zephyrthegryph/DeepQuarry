@@ -13,23 +13,23 @@
 
 	use_power = USE_POWER_IDLE
 
-	var/max_power = 500000
-	var/thermal_efficiency = 0.65
+	var/max_power = 500000 as num
+	var/thermal_efficiency = 0.65 as num
 
 	var/tmp/obj/machinery/atmospherics/binary/circulator/circ1
 	var/tmp/obj/machinery/atmospherics/binary/circulator/circ2
 
-	var/last_circ1_gen = 0
-	var/last_circ2_gen = 0
-	var/last_thermal_gen = 0
-	var/stored_energy = 0
-	var/lastgen1 = 0
-	var/lastgen2 = 0
-	var/effective_gen = 0
-	var/lastgenlev = 0
+	var/last_circ1_gen = 0 as num
+	var/last_circ2_gen = 0 as num
+	var/last_thermal_gen = 0 as num
+	var/stored_energy = 0 as num
+	var/lastgen1 = 0 as num
+	var/lastgen2 = 0 as num
+	var/effective_gen = 0 as num
+	var/lastgenlev = 0 as num
 	var/datum/looping_sound/generator/soundloop
 	/// It has work each service interval: bolted, working, both circulators found and a pressure head (or energy) to turn (reconsider()).
-	var/generating = FALSE
+	var/generating = FALSE as num
 	/// The watches it sleeps on: its circulators' four mixtures.
 	var/list/datum/native_watch/world/loop_watches
 

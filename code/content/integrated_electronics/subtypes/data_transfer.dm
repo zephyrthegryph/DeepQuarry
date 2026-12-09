@@ -14,7 +14,7 @@
 	activators = list("select" = IC_PINTYPE_PULSE_IN, "on select" = IC_PINTYPE_PULSE_OUT)
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
 	power_draw_per_use = 4
-	var/number_of_inputs = 2
+	var/number_of_inputs = 2 as num
 
 CAPABILITIES(/obj/item/integrated_circuit/transfer/multiplexer)
 	setup(PROC_REF(describe_inputs))
@@ -67,7 +67,7 @@ CAPABILITIES(/obj/item/integrated_circuit/transfer/multiplexer)
 	activators = list("select" = IC_PINTYPE_PULSE_IN, "on select" = IC_PINTYPE_PULSE_OUT)
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
 	power_draw_per_use = 4
-	var/number_of_outputs = 2
+	var/number_of_outputs = 2 as num
 
 /obj/item/integrated_circuit/transfer/demultiplexer/declare_pins()
 	for(var/i = 1 to number_of_outputs)
@@ -118,7 +118,7 @@ CAPABILITIES(/obj/item/integrated_circuit/transfer/demultiplexer)
 	activators = list("select" = IC_PINTYPE_PULSE_IN)
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
 	power_draw_per_use = 4
-	var/number_of_outputs = 2
+	var/number_of_outputs = 2 as num
 
 /obj/item/integrated_circuit/transfer/pulsedemultiplexer/declare_pins()
 	for(var/i = 1 to number_of_outputs)

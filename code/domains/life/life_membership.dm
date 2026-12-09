@@ -38,7 +38,7 @@ GLOBAL_LIST_EMPTY(life_z_presence)
 
 /datum/life_z_presence
 	var/z
-	var/occupied = FALSE
+	var/occupied = FALSE as num
 	var/list/members
 
 /proc/life_z_presence(z)

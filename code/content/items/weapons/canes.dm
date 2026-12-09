@@ -86,7 +86,7 @@ CAPABILITIES(/obj/item/cane/concealed)
 			slot_r_hand_str = 'icons/mob/items/righthand_melee.dmi',
 		)
 	w_class = ITEMSIZE_SMALL
-	var/on = 0
+	var/on = 0 as num
 
 
 CAPABILITIES(/obj/item/cane/white/collapsible)

@@ -8,11 +8,11 @@
 	desc = "Request crates from here! Delivery not guaranteed."
 	icon_screen = "request"
 	circuit = /obj/item/circuitboard/supplycomp
-	var/authorization = 0
+	var/authorization = 0 as num
 	var/temp = null
 	/// Cooldown between printed requisition forms.
 	COOLDOWN_DECLARE(reqtime)
-	var/can_order_contraband = 0
+	var/can_order_contraband = 0 as num
 	var/active_category = null
 
 // Supply control console

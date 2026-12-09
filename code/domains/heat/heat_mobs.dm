@@ -143,13 +143,13 @@
 
 /datum/body
 	/// The convection to the surrounding air, W/K (slot 0 and the plume links share it).
-	var/environment_conductance = 0
+	var/environment_conductance = 0 as num
 	/// The contact with the floor (and, by BODY_WALL_CONDUCTANCE_FRACTION, the walls beside it), W/K.
-	var/surface_conductance = 0
+	var/surface_conductance = 0 as num
 	/// The area radiating to the sky, m².
-	var/sky_area = 0
+	var/sky_area = 0 as num
 	/// The body's own heat output, W.
-	var/metabolic_power = 0
+	var/metabolic_power = 0 as num
 	/// The heat link ids to the plume's air, the floor, the walls and the sky.
 	var/list/surroundings_edges
 	/// Where those links were made for ("x,y,z" of the turf, "" off a turf; a key, not a reference to the turf).

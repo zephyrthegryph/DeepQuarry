@@ -3,7 +3,7 @@
 	desc = "A tonne of salvage from bad mapping practices. Who spawned the base type? Report this on GitHub"
 	icon = 'icons/obj/salvage/sellable.dmi'
 	w_class = ITEMSIZE_NORMAL
-	var/worth = 100
+	var/worth = 100 as num
 
 CAPABILITIES(/obj/item/salvage)
 	configure(movable_motion(throw_range = 4, throw_speed = 1))

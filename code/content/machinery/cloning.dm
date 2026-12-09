@@ -43,18 +43,18 @@
 	icon_state = "pod_0"
 	req_access = list(ACCESS_GENETICS) // For premature unlocking.
 	VAR_PRIVATE/mob/living/occupant_mob = null
-	var/heal_level = 20				// Growth quality: the clone is released once its genetic damage falls to clone_release_load().
-	var/heal_rate = 1
+	var/heal_level = 20 as num				// Growth quality: the clone is released once its genetic damage falls to clone_release_load().
+	var/heal_rate = 1 as num
 	locked = 0
 	var/obj/machinery/computer/cloning/connected //So we remember the connected clone machine.
 	/// The body record being grown: handed over by the console in growclone(), deleted once the body is made.
 	var/datum/transhuman/body_record/growing_record
-	var/mess = 0					// Need to clean out it if it's full of exploded clone.
-	var/attempting = 0				// One clone attempt at a time thanks
-	var/eject_wait = 0				// Don't eject them as soon as they are created fuckkk
+	var/mess = 0 as num					// Need to clean out it if it's full of exploded clone.
+	var/attempting = 0 as num				// One clone attempt at a time thanks
+	var/eject_wait = 0 as num				// Don't eject them as soon as they are created fuckkk
 
 	var/list/containers	// Beakers for our liquid biomass
-	var/container_limit = 3			// How many beakers can the machine hold?
+	var/container_limit = 3 as num			// How many beakers can the machine hold?
 
 	var/speed_coeff
 	var/efficiency
@@ -528,7 +528,7 @@ CAPABILITIES(/obj/machinery/clonepod/full)
 /obj/item/implant/health
 	name = "health implant"
 	known_implant = TRUE
-	var/healthstring = ""
+	var/healthstring = "" as text
 
 /obj/item/implant/health/proc/sensehealth()
 	if(!implanted)

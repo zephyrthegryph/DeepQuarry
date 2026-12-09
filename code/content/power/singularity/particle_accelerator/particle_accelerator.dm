@@ -81,7 +81,7 @@ MSG_DEF_SELF(stage/pa/closed, "It is assembled.")
 	/// The control box this part answers to (part_scan() links it).
 	var/tmp/obj/machinery/particle_accelerator/control_box/master
 	var/reference = null
-	var/powered = 0
+	var/powered = 0 as num
 	var/strength = null
 	var/desc_holder = null
 
@@ -194,7 +194,7 @@ CAPABILITIES(/obj/structure/particle_accelerator/end_cap/pre_mapped)
 	active = 0
 	var/reference = null
 	var/powered = null
-	var/strength = 0
+	var/strength = 0 as num
 	var/desc_holder = null
 
 CAPABILITIES(/obj/machinery/particle_accelerator)

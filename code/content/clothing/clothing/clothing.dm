@@ -10,22 +10,22 @@
 	/// Trait modification, lazylist of traits to add/take away, on equipment/drop in the correct slot
 	var/list/clothing_traits
 
-	var/flash_protection = FLASH_PROTECTION_NONE
-	var/tint = TINT_NONE
+	var/flash_protection = FLASH_PROTECTION_NONE as num
+	var/tint = TINT_NONE as num
 	var/list/enables_planes		//Enables these planes in the wearing mob's plane_holder
 	var/list/plane_slots		//But only if it's equipped into this specific slot
 
-	var/ear_protection = 0
+	var/ear_protection = 0 as num
 	var/blood_sprite_state
 
 	var/update_icon_define = null	// Only needed if you've got multiple files for the same type of clothing
 
 	/// The carrier may recolour its colour channels (the Recolour verb). Only types with channels (clothing_channels.dm) can be.
-	var/recolourable = FALSE
+	var/recolourable = FALSE as num
 
 	var/update_icon_define_orig = null	// temp storage for original update_icon_define (if it exists)
 	var/update_icon_define_digi = null	// dmi used for the digi sprites
-	var/fit_for_digi = FALSE // flag for if clothing has already been reskinned to digitigrade
+	var/fit_for_digi = FALSE as num // flag for if clothing has already been reskinned to digitigrade
 	var/mob/wearer	//Who the person currently wearing us is.
 
 /// Attaches the accessories the type starts wearing (starting_accessories).

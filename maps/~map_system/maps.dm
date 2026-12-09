@@ -17,8 +17,8 @@ GLOBAL_LIST_EMPTY(all_maps)
 
 
 /datum/map
-	var/name = "Unnamed Map"
-	var/full_name = "Unnamed Map"
+	var/name = "Unnamed Map" as text
+	var/full_name = "Unnamed Map" as text
 	var/path
 
 	var/zlevel_datum_type			// If populated, all subtypes of this type will be instantiated and used to populate the *_levels lists.
@@ -71,7 +71,7 @@ GLOBAL_LIST_EMPTY(all_maps)
 	var/list/holomap_legend_x = list()
 	var/list/holomap_legend_y = list()
 	var/list/meteor_strike_areas // Areas meteor strikes may choose to hit.
-	var/ai_shell_restricted = FALSE // ition - are there z-levels restricted?
+	var/ai_shell_restricted = FALSE as num // ition - are there z-levels restricted?
 	var/ai_shell_allowed_levels = list() // ition - which z-levels ARE we allowed to visit?
 
 	// ition Start
@@ -82,22 +82,22 @@ GLOBAL_LIST_EMPTY(all_maps)
 	var/list/mining_outpost_z = list()
 	// ition End
 
-	var/station_name  = "BAD Station"
-	var/station_short = "Baddy"
-	var/facility_type = "station" // Default to station instead of "facility"
-	var/dock_name	 = "THE PirateBay"
-	var/dock_type	 = "station" // for a list of valid types see the switch block in air_traffic.dm at line 148
-	var/boss_name	 = "Captain Roger"
-	var/boss_short	= "Cap'"
-	var/company_name  = "BadMan"
-	var/company_short = "BM"
-	var/starsys_name  = "Dull Star"
+	var/station_name  = "BAD Station" as text
+	var/station_short = "Baddy" as text
+	var/facility_type = "station" as text // Default to station instead of "facility"
+	var/dock_name	 = "THE PirateBay" as text
+	var/dock_type	 = "station" as text // for a list of valid types see the switch block in air_traffic.dm at line 148
+	var/boss_name	 = "Captain Roger" as text
+	var/boss_short	= "Cap'" as text
+	var/company_name  = "BadMan" as text
+	var/company_short = "BM" as text
+	var/starsys_name  = "Dull Star" as text
 
 	var/shuttle_docked_message
 	var/shuttle_leaving_dock
 	var/shuttle_called_message
 	var/shuttle_recall_message
-	var/shuttle_name  = "NAS |Faraday|" // default name 'NAS |Hawking|'
+	var/shuttle_name  = "NAS |Faraday|" as text // default name 'NAS |Hawking|'
 	var/emergency_shuttle_docked_message
 	var/emergency_shuttle_leaving_dock
 	var/emergency_shuttle_called_message
@@ -106,14 +106,14 @@ GLOBAL_LIST_EMPTY(all_maps)
 	var/list/station_networks = list() 		// Camera networks that will show up on the console.
 	var/list/secondary_networks = list()	// Camera networks that exist, but don't show on regular camera monitors.
 
-	var/bot_patrolling = TRUE				// Determines if this map supports automated bot patrols
+	var/bot_patrolling = TRUE as num				// Determines if this map supports automated bot patrols
 
 	var/allowed_spawns = list("Arrivals Shuttle","Gateway", "Cryogenic Storage", "Cyborg Storage")
 
-	var/use_overmap = 0		  // If overmap should be used (including overmap space travel override)
-	var/overmap_size = 20		 // Dimensions of overmap zlevel if overmap is used.
-	var/overmap_z = 0			 // If 0 will generate overmap zlevel on init. Otherwise will populate the zlevel provided.
-	var/overmap_event_areas = 0  // How many event "clouds" will be generated
+	var/use_overmap = 0 as num		  // If overmap should be used (including overmap space travel override)
+	var/overmap_size = 20 as num		 // Dimensions of overmap zlevel if overmap is used.
+	var/overmap_z = 0 as num			 // If 0 will generate overmap zlevel on init. Otherwise will populate the zlevel provided.
+	var/overmap_event_areas = 0 as num  // How many event "clouds" will be generated
 
 	var/datum/skybox_settings/default_skybox // What skybox do we use if a zlevel doesn't have a custom one? Provide a type.
 
@@ -132,7 +132,7 @@ GLOBAL_LIST_EMPTY(all_maps)
 	/// Skip the whole-station map-validity tests (APC/vent/scrubber coverage, wiring).
 	/// Set on minimal CI harness maps (virgo_minitest) that aren't complete stations —
 	/// those checks are meant for the live playable map and run under its own build.
-	var/skip_map_validity_tests = FALSE
+	var/skip_map_validity_tests = FALSE as num
 
 	var/list/planet_datums_to_make = list() // Types of `/datum/planet`s that will be instantiated by SSPlanets.
 
@@ -303,17 +303,17 @@ GLOBAL_LIST_EMPTY(all_maps)
 
 // Structure to hold zlevel info together in one nice convenient package.
 /datum/map_z_level
-	var/z = 0				// Actual z-index of the zlevel. This had better be right!
+	var/z = 0 as num				// Actual z-index of the zlevel. This had better be right!
 	var/name				// Friendly name of the zlevel
-	var/flags = NONE		// Bitflag of which *_levels lists this z should be put into.
+	var/flags = NONE as num		// Bitflag of which *_levels lists this z should be put into.
 	var/turf/base_turf		// Type path of the base turf for this z
-	var/transit_chance = 0	// Percentile chance this z will be chosen for map-edge space transit.
+	var/transit_chance = 0 as num	// Percentile chance this z will be chosen for map-edge space transit.
 
 // Holomaps
-	var/holomap_offset_x = -1	// Number of pixels to offset the map right (for centering) for this z
-	var/holomap_offset_y = -1	// Number of pixels to offset the map up (for centering) for this z
-	var/holomap_legend_x = 96	// x position of the holomap legend for this z
-	var/holomap_legend_y = 96	// y position of the holomap legend for this z
+	var/holomap_offset_x = -1 as num	// Number of pixels to offset the map right (for centering) for this z
+	var/holomap_offset_y = -1 as num	// Number of pixels to offset the map up (for centering) for this z
+	var/holomap_legend_x = 96 as num	// x position of the holomap legend for this z
+	var/holomap_legend_y = 96 as num	// y position of the holomap legend for this z
 
 // Skybox
 	var/datum/skybox_settings/custom_skybox  // Can override skybox type here for this z

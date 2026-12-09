@@ -7,7 +7,7 @@
 	icon_screen = "mass_driver"
 
 	var/id_tag
-	var/scan_range = 25
+	var/scan_range = 25 as num
 	var/datum/tgui_module/gyrotron_control/monitor
 
 // Its window is its monitor's (a hand on a working console opens it); a multitool sets the ident tag the monitor looks for.

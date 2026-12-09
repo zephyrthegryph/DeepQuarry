@@ -2,7 +2,7 @@
 	see_invisible = SEE_INVISIBLE_LIVING
 
 
-	var/hud_updateflag = 0
+	var/hud_updateflag = 0 as num
 
 	// Health lives in the body (/datum/body, code/modules/body/) — there are no
 	// damage pools on the mob. See doc/body_architecture.md.
@@ -17,12 +17,12 @@
 
 
 
-	var/evasion = 0 // Makes attacks harder to land. Negative numbers increase hit chance. The evasion stat (code/contracts/ids/body_stats.dm): the type's own value here, plus body factors.
+	var/evasion = 0 as num // Makes attacks harder to land. Negative numbers increase hit chance. The evasion stat (code/contracts/ids/body_stats.dm): the type's own value here, plus body factors.
 
 
 	// Edge-detection cache for status alerts so throw_alert/clear_alert only fire on state transition.
 
-	var/see_invisible_default = SEE_INVISIBLE_LIVING
+	var/see_invisible_default = SEE_INVISIBLE_LIVING as num
 
 
 	var/list/hud_list		//Holder for health hud, status hud, wanted hud, etc (not like inventory slots)

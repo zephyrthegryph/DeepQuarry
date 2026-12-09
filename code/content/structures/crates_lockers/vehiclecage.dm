@@ -6,7 +6,7 @@
 	density = TRUE
 	var/obj/vehicle/my_vehicle
 	var/my_vehicle_type
-	var/paint_color = "#666666"
+	var/paint_color = "#666666" as text
 
 
 // C11: one slot for the caged vehicle. No custom Destroy() overrides the

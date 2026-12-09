@@ -123,7 +123,7 @@
 // so cache the current band and reallocate the dict only on band
 // transition — was allocating fresh on every Life tick.
 /datum/affliction/hypovolemic_shock
-	var/_last_effect_band = -1
+	var/_last_effect_band = -1 as num
 	/// This band's factor table, applied at full value.
 	var/alist/band_factors
 
@@ -341,8 +341,8 @@ TYPE_TABLE(/datum/affliction/untreated_fracture, affliction_stages, list( \
 	// Severe stage-3 burns crash the body's ability to hold fluid
 	// balance: stage 3 lowers STAT_CIRCULATION.
 	/// total_burn()'s per-tick cache.
-	var/tmp/burn_cache = 0
-	var/tmp/burn_cache_time = 0
+	var/tmp/burn_cache = 0 as num
+	var/tmp/burn_cache_time = 0 as num
 	burn_cache_time = -1
 
 /datum/affliction/burn_shock/New()

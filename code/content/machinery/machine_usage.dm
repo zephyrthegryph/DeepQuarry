@@ -15,10 +15,10 @@ STATIC_ENTRY(machine_usage)
 
 /datum/type_trait/machine_usage
 	var/interface_sound = null
-	var/click_volume = 40
-	var/interact_offline = 0
-	var/wrench_time = 0
-	var/weld_time = 2 SECONDS
+	var/click_volume = 40 as num
+	var/interact_offline = 0 as num
+	var/wrench_time = 0 as num
+	var/weld_time = 2 SECONDS as num
 
 /datum/type_trait/machine_usage/copy_values(datum/type_trait/machine_usage/into)
 	into.interface_sound = interface_sound

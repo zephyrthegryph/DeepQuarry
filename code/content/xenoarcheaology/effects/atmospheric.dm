@@ -1,8 +1,8 @@
 /// Verified to work with the Artifact Harvester
 /datum/artifact_effect/gas
 	name = "Gas creation"
-	var/gas_type = GAS_O2 //O2 by default. Changed in /New(). Do NOT MODIFY THIS TO SOMETHING
-	var/random = TRUE
+	var/gas_type = GAS_O2 as text //O2 by default. Changed in /New(). Do NOT MODIFY THIS TO SOMETHING
+	var/random = TRUE as num
 	effect_type = EFFECT_GAS
 	effect = EFFECT_AURA
 	can_start_activated = FALSE //This is set to FALSE so we do NOT CREATE IMMEDIATE HELLFIRES

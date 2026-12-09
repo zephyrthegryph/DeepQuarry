@@ -3,8 +3,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/weaver_recipe)
 /datum/weaver_recipe
 	var/title = null
 	var/result_type
-	var/cost = 0
-	var/time = 5 SECONDS
+	var/cost = 0 as num
+	var/time = 5 SECONDS as num
 
 /datum/weaver_recipe/structure
 

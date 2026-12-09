@@ -12,8 +12,8 @@
 	icon = 'icons/obj/stock_parts.dmi'
 	icon_state = "smes_coil"			// Just few icons patched together. If someone wants to make better icon, feel free to do so!
 	w_class = ITEMSIZE_LARGE 						// It's LARGE (backpack size)
-	var/ChargeCapacity = 6000000		// 100 kWh
-	var/IOCapacity = 250000				// 250 kW
+	var/ChargeCapacity = 6000000 as num		// 100 kWh
+	var/IOCapacity = 250000 as num				// 250 kW
 
 // 20% Charge Capacity, 60% I/O Capacity. Used for substation/outpost SMESs.
 /obj/item/smes_coil/weak
@@ -95,19 +95,19 @@
 // SMES itself
 /obj/machinery/power/smes/buildable
 	/// 30M capacity, 1.5MW input/output when fully upgraded /w default coils.
-	var/max_coils = 6
+	var/max_coils = 6 as num
 	/// The coils installed (a mapper sets it to place that many standard coils).
-	var/cur_coils = 1
+	var/cur_coils = 1 as num
 	/// The failsafes: off, modifications can be done without discharging the unit, at risk of critical failure (the wire cuts it).
-	var/safeties_enabled = 1
+	var/safeties_enabled = 1 as num
 	/// A critical failure has occured and an explosion is imminent (an admin may clear it to stop the countdown).
-	var/failing = 0
+	var/failing = 0 as num
 	/// Cut to quickly discharge, at cost of "minor" electrical issues in output grid.
-	var/grounding = 1
+	var/grounding = 1 as num
 	/// Remote (AI and RCON) control: the wire cuts it.
-	var/RCon = 1
+	var/RCon = 1 as num
 	/// The tag an RCON console lists the unit by ("NO_TAG": not listed).
-	var/RCon_tag = "NO_TAG"
+	var/RCon_tag = "NO_TAG" as text
 	initial_charge = 0
 
 

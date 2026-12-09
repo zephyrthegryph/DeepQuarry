@@ -11,14 +11,14 @@
 
 /datum/slime_state
 	var/tmp/mob/living/simple_mob/slime/xenobio/holder
-	var/rabid = FALSE
-	var/discipline = 0
-	var/resentment = 0
-	var/obedience = 0
-	var/always_stun = FALSE
+	var/rabid = FALSE as num
+	var/discipline = 0 as num
+	var/resentment = 0 as num
+	var/obedience = 0 as num
+	var/always_stun = FALSE as num
 	/// Discipline decays by at most one step per discipline_decay_time.
 	COOLDOWN_DECLARE(discipline_decay_cooldown)
-	var/discipline_decay_time = 5 SECONDS
+	var/discipline_decay_time = 5 SECONDS as num
 	var/list/grudges = null   // lazylist of /mob/living/carbon/human
 
 CAPABILITIES(/datum/slime_state)

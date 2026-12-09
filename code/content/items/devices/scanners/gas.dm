@@ -11,7 +11,7 @@ MATERIAL_MIX(/obj/item/analyzer, list(MAT_STEEL = 30,MAT_GLASS = 20))
 
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 /obj/item/analyzer/atmosanalyze(mob/user)
 	var/air = user.return_air()

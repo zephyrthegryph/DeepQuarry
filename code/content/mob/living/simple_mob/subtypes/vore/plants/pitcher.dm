@@ -41,11 +41,11 @@ GLOBAL_LIST_INIT(pitcher_plant_lure_messages, list(
 	melee_damage_lower = 0
 
 
-	var/fruit = FALSE //Has the pitcher produced a fruit?
-	var/meat = 0 //How many units of meat is the plant digesting? Separate from actual vore mechanics.
-	var/meatspeed = 5 //How many units of meat is converted to nutrition each tick?
-	var/pitcher_metabolism = 0.1 //How much nutriment does the pitcher lose every 2 seconds? 0.1 should be around 30 every 10 minutes.
-	var/scent_strength = 5 //How much can a hungry pitcher confuse nearby people?
+	var/fruit = FALSE as num //Has the pitcher produced a fruit?
+	var/meat = 0 as num //How many units of meat is the plant digesting? Separate from actual vore mechanics.
+	var/meatspeed = 5 as num //How many units of meat is converted to nutrition each tick?
+	var/pitcher_metabolism = 0.1 as num //How much nutriment does the pitcher lose every 2 seconds? 0.1 should be around 30 every 10 minutes.
+	var/scent_strength = 5 as num //How much can a hungry pitcher confuse nearby people?
 	COOLDOWN_DECLARE(lifechecks_cooldown) //Throttle to limit vore/hungry proc calls
 
 /mob/living/simple_mob/vore/pitcher_plant //Putting vore variables separately because apparently that's tradition.

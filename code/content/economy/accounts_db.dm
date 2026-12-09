@@ -7,10 +7,10 @@
 	density = TRUE
 	req_one_access = list(ACCESS_HOP, ACCESS_CAPTAIN, ACCESS_CENT_CAPTAIN)
 	anchored = TRUE
-	var/machine_id = ""
+	var/machine_id = "" as text
 	var/obj/item/card/id/held_card
 	var/tmp/datum/money_account/detailed_account_view
-	var/creating_new_account = 0
+	var/creating_new_account = 0 as num
 	var/const/fund_cap = 1000000
 	circuit = VARIANT(/obj/item/circuitboard/account_console)
 

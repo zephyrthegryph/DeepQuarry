@@ -44,7 +44,7 @@
 	tick_interval = 2 SECONDS
 	name = "Camoflauge"
 	desc = "We are near-impossible to see."
-	var/must_walk = TRUE
+	var/must_walk = TRUE as num
 	// Per-application state: the changeling's chem recharge rate, suspended while camouflaged.
 
 

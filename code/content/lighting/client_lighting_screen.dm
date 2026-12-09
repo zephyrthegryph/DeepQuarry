@@ -108,7 +108,7 @@ CAPABILITIES_PART(/datum/controller/global_vars, client_glow_screens)
 
 /client
 	/// What this client's screen shows of client lighting now (CLIENT_GLOW_SCREEN_*).
-	var/tmp/lighting_screen = CLIENT_GLOW_SCREEN_NONE
+	var/tmp/lighting_screen = CLIENT_GLOW_SCREEN_NONE as num
 
 /// Every shared screen object: list(base, visibility master, walls master, spread master, spread relay, floor master, flat master).
 /proc/client_glow_screen_objects()
@@ -250,10 +250,10 @@ DECLARE_SHARED_CACHE(client_glow_white_tiles, GLOBAL_PROC_REF(client_glow_white_
 
 /area
 	/// Client lighting: the plane this area's white tile is on (client_glow_whites_set()), 0 for none. Its draw() reads it.
-	var/client_glow_white_plane = 0
+	var/client_glow_white_plane = 0 as num
 	/// Client lighting: this area draws the visibility tile (client_glow_whites_set(), set_ambient_luminosity() for a later area). Its draw() reads it,
 	/// so the setter redraws the area: an area whose nothing else changes is never redrawn otherwise.
-	var/client_visible_shown = FALSE
+	var/client_visible_shown = FALSE as num
 
 /// The lighting system's boot pass: everything outside dynamic lighting gets its white tile, an area outside dynamic lighting as its overlay and, inside a dynamic
 /// area, a turf outside dynamic lighting as its underlay; every area draws the visibility tile and every opaque turf joins the walls plane. Returns how many carry a

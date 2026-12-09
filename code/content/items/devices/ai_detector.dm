@@ -8,12 +8,12 @@
 // This is another syndie-multitool, except this one detects when the AI and/or Security is peeping on the holder.
 
 /obj/item/multitool/ai_detector
-	var/range_alert = 7			// Will turn red if the AI can observe its holder.
-	var/range_warning = 14		// Will turn yellow if the AI's eye is near the holder.
-	var/detect_state = PROXIMITY_NONE
+	var/range_alert = 7 as num			// Will turn red if the AI can observe its holder.
+	var/range_warning = 14 as num		// Will turn yellow if the AI's eye is near the holder.
+	var/detect_state = PROXIMITY_NONE as text
 
 /// TRUE while it is carried by a mob: the slow sensing step runs only then.
-/obj/item/multitool/ai_detector/var/tmp/sensing = FALSE
+/obj/item/multitool/ai_detector/var/tmp/sensing = FALSE as num
 
 CAPABILITIES(/obj/item/multitool/ai_detector)
 	configure(atom_rules(description_antag = "Functions as a normal multitool with one added benefit.<br>\

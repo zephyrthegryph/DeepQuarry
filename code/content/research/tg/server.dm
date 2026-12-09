@@ -5,15 +5,15 @@
 	desc = "A computer system running a deep neural network that processes arbitrary information to produce data useable in the development of new technologies. In layman's terms, it makes research points."
 	icon = 'icons/obj/machines/research_vr.dmi'
 	icon_state = "RD-server-on"
-	var/base_icon_state = "RD-server"
+	var/base_icon_state = "RD-server" as text
 	circuit = /obj/item/circuitboard/machine/rdserver
 	req_access = list(ACCESS_RD)
 	/// Declared machine heat (heat_objects.dm): watts dumped into the room while working.
 
 	/// if TRUE, we are currently operational and giving out research points.
-	var/working = TRUE
+	var/working = TRUE as num
 	/// if TRUE, someone manually disabled us via console.
-	var/research_disabled = FALSE
+	var/research_disabled = FALSE as num
 
 CAPABILITIES(/obj/machinery/rnd/server)
 	configure(machine_rules(heat_output = 500, heat_dissipation = 150))

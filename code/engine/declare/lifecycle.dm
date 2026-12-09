@@ -47,7 +47,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 /datum/lifecycle_decls
 	var/owner_type
 	/// DECL_WORK_* bits: which lifecycle points have anything to do.
-	var/work = 0
+	var/work = 0 as num
 
 	/// list(var, volume, temperature, list(gas = kPa)), or null.
 	var/list/gas

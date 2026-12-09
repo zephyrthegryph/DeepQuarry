@@ -46,7 +46,7 @@ GLOBAL_VAR_INIT(lazy_state_published, 0)
 /// The base of the state datums of table-form holders.
 /datum/lazy_state
 	/// The slot of the holder this state belongs to.
-	var/tmp/lazy_holder_slot = 0
+	var/tmp/lazy_holder_slot = 0 as num
 	/// The feature (the table) it lives in.
 	var/tmp/lazy_feature
 

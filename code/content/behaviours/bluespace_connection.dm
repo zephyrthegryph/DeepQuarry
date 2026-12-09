@@ -21,7 +21,7 @@ CAPABILITY_TYPE(bluespace_connection, CAP_BLUESPACE_CONNECTION, /datum/capabilit
 	/// The exits this closet's bluespace connection leads to: a relation list view (lazy).
 	var/list/atom/bluespace_exit_points
 	/// TRUE: the exits are the permanent network (GLOB.bslockers), never severed.
-	var/bluespace_permanent = FALSE
+	var/bluespace_permanent = FALSE as num
 
 /// Connects this closet to `exits` (closets or other atoms).
 /obj/structure/closet/proc/connect_bluespace(list/exits)

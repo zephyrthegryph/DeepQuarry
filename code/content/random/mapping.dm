@@ -485,8 +485,8 @@ CAPABILITIES(/obj/random/multiple/random_size_crate/no_weapons/nofail)
 	desc = "This is a random Sif turf."
 
 
-	var/override_outdoors = FALSE	// Do we override our chosen turf's outdoors?
-	var/turf_outdoors = OUTDOORS_AREA	// Will our turf be outdoors?
+	var/override_outdoors = FALSE as num	// Do we override our chosen turf's outdoors?
+	var/turf_outdoors = OUTDOORS_AREA as num	// Will our turf be outdoors?
 
 CAPABILITIES(/obj/random/turf)
 	configure(map_resolver(vars = list("drop_get_turf", "override_outdoors", "turf_outdoors")))

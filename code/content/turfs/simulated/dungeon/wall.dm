@@ -2,7 +2,7 @@
 
 /turf/simulated/wall/solidrock //for more stylish anti-cheese.
 	resistance_flags = INDESTRUCTIBLE //These things are suppose to be unbreakable
-	var/rock_side = "rock_side"
+	var/rock_side = "rock_side" as text
 	block_tele = TRUE
 
 /turf/simulated/wall/solidrock/update_material()
@@ -45,7 +45,7 @@ DECLARE_SHARED_CACHE(rock_border_overlays, GLOBAL_PROC_REF(build_rock_border_ove
 			look.overlay(CACHED_KEY(rock_border_overlays, "[rock_border_state()]_[direction]", rock_border_state(), direction, 32))
 
 /// The cardinal sides of this rock that are open (a neighbour that is not dense), written by the adjacency index (code/game/turfs/turf_edges.dm).
-/turf/simulated/wall/solidrock/var/open_mask = 0
+/turf/simulated/wall/solidrock/var/open_mask = 0 as num
 
 /turf/simulated/wall/solidrock/edges_changed(mask)
 	..()
@@ -69,7 +69,7 @@ CAPABILITIES(/turf/simulated/wall/solidrock)
 
 /turf/simulated/wall/solidrock/mossyrockpoi // Version for POI labyrinths. No teleporting, no breaking.
 	desc = "An old, yet impressively durably rock wall."
-	var/mossyrock_side = "mossyrock_side"
+	var/mossyrock_side = "mossyrock_side" as text
 
 /turf/simulated/wall/solidrock/mossyrockpoi/rock_connection_prefix()
 	return "mossyrock"

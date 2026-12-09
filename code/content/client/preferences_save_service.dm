@@ -53,12 +53,12 @@ CAPABILITIES(/datum/system/character_setup)
 	/// Species names whose thumbnail the warm-up still has to build.
 	var/list/warmup_species
 	/// The preview mannequin warm-up is done (or is not wanted: a test warming only thumbnails).
-	var/warmup_mannequin_done = FALSE
-	var/warmup_running = FALSE
+	var/warmup_mannequin_done = FALSE as num
+	var/warmup_running = FALSE as num
 	/// The warm-up last started has finished (the warm-up test waits on it).
-	var/warmup_done = FALSE
-	var/warmup_built = 0
-	var/warmup_waits = 0
+	var/warmup_done = FALSE as num
+	var/warmup_built = 0 as num
+	var/warmup_waits = 0 as num
 
 /datum/system/character_setup/on_members_ready()
 	start_creator_warmup(GLOB.species_preview_slow_pending.Copy(), TRUE)

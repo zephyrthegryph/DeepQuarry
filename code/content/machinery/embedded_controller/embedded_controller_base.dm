@@ -10,7 +10,7 @@
 	on = 1
 
 /// TRUE while the controller has work (a cycle, a docking handshake): work_step() writes it each step, the display shows it.
-/obj/machinery/embedded_controller/var/processing_shown = FALSE
+/obj/machinery/embedded_controller/var/processing_shown = FALSE as num
 
 CAPABILITIES(/obj/machinery/embedded_controller)
 	configure(uses_power(idle = 10))
@@ -93,7 +93,7 @@ CAPABILITIES(/obj/machinery/embedded_controller)
 
 	var/id_tag
 
-	var/frequency = AIRLOCK_FREQ
+	var/frequency = AIRLOCK_FREQ as num
 	var/radio_filter = null
 	var/datum/radio_frequency/radio_connection
 
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio)
 	radio_listen(freq = nameof(frequency), via = PROC_REF(set_frequency)) // tuned from init: an airlock hears its buttons' commands (airlock_cycle.dm receive_signal())
 
 /// The state names of the controller's display ("<base>_off", "_standby", "_process").
-/obj/machinery/embedded_controller/radio/var/display_base = "airlock_control"
+/obj/machinery/embedded_controller/radio/var/display_base = "airlock_control" as text
 
 /// What the controller shows: off while switched off, else standing by or working.
 /obj/machinery/embedded_controller/radio/draw(datum/look/look)

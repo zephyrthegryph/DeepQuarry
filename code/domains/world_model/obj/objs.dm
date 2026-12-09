@@ -5,7 +5,7 @@
 	//Used to store information about the contents of the object.
 	var/w_class // Size of the object.
 	animate_movement = 2
-	var/tmp/in_use = 0 // If we have a user using us, this will be set on. We will check if the user has stopped using us, and thus stop updating and LAGGING EVERYTHING!
+	var/tmp/in_use = 0 as num // If we have a user using us, this will be set on. We will check if the user has stopped using us, and thus stop updating and LAGGING EVERYTHING!
 
 
 /obj/proc/set_economic_provenance(department, export_value, producer_account = 0)
@@ -233,7 +233,7 @@
 	timeout = 0
 	var/scope
 	/// The second, final confirmation.
-	var/second = FALSE
+	var/second = FALSE as num
 
 /datum/prompt/yes_no/mass_delete/prepare(datum/act/A)
 	..()

@@ -44,10 +44,10 @@
 	Getting attacked will also break your stealth."
 
 
-	var/cloaked_alpha = 45			// Lower = Harder to see.
-	var/cloaked_bonus_damage = 30	// This is added on top of the normal melee damage.
-	var/cloaked_weaken_amount = 3	// How long to stun for.
-	var/cloak_cooldown = 10 SECONDS	// Amount of time needed to re-cloak after losing it.
+	var/cloaked_alpha = 45 as num			// Lower = Harder to see.
+	var/cloaked_bonus_damage = 30 as num	// This is added on top of the normal melee damage.
+	var/cloaked_weaken_amount = 3 as num	// How long to stun for.
+	var/cloak_cooldown = 10 SECONDS as num	// Amount of time needed to re-cloak after losing it.
 	COOLDOWN_DECLARE(uncloak_cooldown)			// world.time
 
 /mob/living/simple_mob/animal/giant_spider/lurker/cloak()

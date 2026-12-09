@@ -4,8 +4,8 @@
 	anchored = FALSE //light enough to push and pull, but you still can't just walk past them. Like people on non-help.
 	opacity = 0 //small enough to see around, like people.
 	step_energy_drain = 2 // They're light and small. A compact is gonna get better MPG than a truck.
-	var/melee_cooldown = 10
-	var/melee_can_hit = 1
+	var/melee_cooldown = 10 as num
+	var/melee_can_hit = 1 as num
 	var/static/list/destroyable_obj = list(/obj/mecha, /obj/structure/window, /obj/structure/grille, /turf/simulated/wall)
 	internal_damage_threshold = 50
 	maint_access = 0
@@ -16,7 +16,7 @@
 	max_special_equip = 1
 	max_micro_utility_equip = 1
 	max_micro_weapon_equip = 1
-	var/am = "d3c2fbcadca903a41161ccc9df9cf948"
+	var/am = "d3c2fbcadca903a41161ccc9df9cf948" as text
 	damage_minimum = 0				//Incoming damage lower than this won't actually deal damage. Scrapes shouldn't be a real thing.
 	minimum_penetration = 0		//Incoming damage won't be fully applied if you don't have at least 20. Almost all AP clears this.
 

@@ -150,8 +150,8 @@ CAPABILITIES(/mob/living/simple_mob/vore/vore_hostile/abyss_lurker)
 	special_attack_max_range = 6
 	special_attack_cooldown = 10 SECONDS
 
-	var/leap_warmup = 1 SECOND // How long the leap telegraphing is.
-	var/leap_sound = SFX_WEAPONS_SPIDERLUNGE
+	var/leap_warmup = 1 SECOND as num // How long the leap telegraphing is.
+	var/leap_sound = SFX_WEAPONS_SPIDERLUNGE as text
 
 CAPABILITIES(/mob/living/simple_mob/vore/vore_hostile/leaper)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/fauna/leaper)))

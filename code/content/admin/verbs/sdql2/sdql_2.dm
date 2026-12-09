@@ -297,20 +297,20 @@ SCHEMA(/datum/SDQL2_query, id, num())
 	/// The actor whose usr/marked values and diagnostics this query uses; a relation view.
 	var/mob/requester
 	var/list/query_tree
-	var/state = SDQL2_STATE_IDLE
-	var/options = SDQL2_OPTIONS_DEFAULT
-	var/superuser = FALSE		//Run things like proccalls without using admin protections
-	var/allow_admin_interact = TRUE		//Allow admins to do things to this excluding varedit these two vars
-	var/id = 0
+	var/state = SDQL2_STATE_IDLE as num
+	var/options = SDQL2_OPTIONS_DEFAULT as num
+	var/superuser = FALSE as num		//Run things like proccalls without using admin protections
+	var/allow_admin_interact = TRUE as num		//Allow admins to do things to this excluding varedit these two vars
+	var/id = 0 as num
 
-	var/qdel_on_finish = FALSE
+	var/qdel_on_finish = FALSE as num
 
 	//Last run
 		//General
-	var/finished = FALSE
+	var/finished = FALSE as num
 	var/start_time
 	var/end_time
-	var/where_switched = FALSE
+	var/where_switched = FALSE as num
 	var/show_next_to_key
 		//Select query only
 	var/alist/select_refs

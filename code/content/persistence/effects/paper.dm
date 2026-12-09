@@ -3,7 +3,7 @@
 	entries_expire_at = 50
 	has_admin_data = TRUE
 	var/paper_type = /obj/item/paper
-	var/requires_noticeboard = TRUE
+	var/requires_noticeboard = TRUE as num
 
 /datum/persistent/paper/CheckTurfContents(turf/T, list/token)
 	if(requires_noticeboard && !(locate_on(T, /obj/structure/noticeboard)))

@@ -17,9 +17,9 @@
 	encode = TRUE
 	multiline = FALSE
 	var/obj/item/captured_item
-	var/item_expected = FALSE
+	var/item_expected = FALSE as num
 	var/original_client_ckey
-	var/tool_edit = FALSE
+	var/tool_edit = FALSE as num
 	var/erasemethod
 	var/erasing
 	var/writemethod

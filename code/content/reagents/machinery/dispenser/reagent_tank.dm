@@ -8,12 +8,12 @@
 	anchored = FALSE
 	pressure_resistance = 2*ONE_ATMOSPHERE
 
-	var/has_sockets = TRUE
+	var/has_sockets = TRUE as num
 
-	var/amount_per_transfer_from_this = 10
+	var/amount_per_transfer_from_this = 10 as num
 	var/possible_transfer_amounts = list(10,25,50,100)
 
-	var/open_top = FALSE
+	var/open_top = FALSE as num
 
 /// What one transfer from the tank moves: its own setting (a container with a tap draws that much).
 /obj/structure/reagent_dispensers/legacy_transfer_amount()
@@ -118,7 +118,7 @@ CAPABILITIES(/obj/structure/reagent_dispensers/watertank/high)
 	desc = "A fuel tank."
 	icon_state = REAGENT_ID_FUEL
 	amount_per_transfer_from_this = 10
-	var/modded = 0
+	var/modded = 0 as num
 	var/obj/item/assembly_holder/rig = null
 
 CAPABILITIES(/obj/structure/reagent_dispensers/fueltank)
@@ -354,9 +354,9 @@ CAPABILITIES(/obj/structure/reagent_dispensers/acid)
 	possible_transfer_amounts = null
 	anchored = TRUE
 	has_sockets = FALSE
-	var/bottle = 0
-	var/cups = 0
-	var/cupholder = 0
+	var/bottle = 0 as num
+	var/cups = 0 as num
+	var/cupholder = 0 as num
 
 /obj/structure/reagent_dispensers/water_cooler/full
 	bottle = 1

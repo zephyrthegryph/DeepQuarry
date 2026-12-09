@@ -1,6 +1,6 @@
 /obj/structure/event_collector_blocker
-	var/blocker_channel = "collector"
-	var/base_icon = "blocker"
+	var/blocker_channel = "collector" as text
+	var/base_icon = "blocker" as text
 
 	icon = 'icons/obj/general_collector.dmi'
 	icon_state = "blocker_on"
@@ -9,13 +9,13 @@
 	anchored = TRUE
 	density = TRUE
 
-	var/tools_to_fix = FALSE
+	var/tools_to_fix = FALSE as num
 
 	//how much we're currently blocking
-	var/block_amount = 0
+	var/block_amount = 0 as num
 
 	//how much we'll block when broken
-	var/default_block_amount = 100
+	var/default_block_amount = 100 as num
 
 	//tool to what's fucked up
 	var/static/list/problem_descs = list(

@@ -5,7 +5,7 @@
 // (chat_focus_input()).
 
 /// Whether this connection's skin already has the chat pane as the whole column (a re-parent reloads the page, so it is done once).
-/client/var/tmp/chat_pane_seated = FALSE
+/client/var/tmp/chat_pane_seated = FALSE as num
 
 /// The channels a speech hotkey can focus the chat input row in (tgui-panel/input/model.ts INPUT_CHANNELS).
 GLOBAL_LIST_INIT(chat_input_channels, list(SAY_CHANNEL, RADIO_CHANNEL, ME_CHANNEL, WHIS_CHANNEL, SUBTLE_CHANNEL, OOC_CHANNEL, LOOC_CHANNEL))

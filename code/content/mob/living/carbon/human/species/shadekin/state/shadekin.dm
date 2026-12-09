@@ -6,63 +6,63 @@
 
 	//Energy Vars
 	///How much energy we have RIGHT NOW
-	var/dark_energy = 100
+	var/dark_energy = 100 as num
 	///How much energy we can have
-	var/max_dark_energy = 100
+	var/max_dark_energy = 100 as num
 	///Always be at our max_dark_energy
-	var/dark_energy_infinite = FALSE
+	var/dark_energy_infinite = FALSE as num
 	///How much energy we generate in the dark
-	var/energy_dark = 0.75
+	var/energy_dark = 0.75 as num
 	///How much energy we generate in the light
-	var/energy_light = 0.25
+	var/energy_light = 0.25 as num
 	///If we care about eye color when it comes to factoring in energy
-	var/eye_color_influences_energy = TRUE
+	var/eye_color_influences_energy = TRUE as num
 	///Energy gain from nutrition
-	var/nutrition_conversion_scaling = 0.5
+	var/nutrition_conversion_scaling = 0.5 as num
 	///If we convert nutrition to energy
-	var/nutrition_energy_conversion = FALSE
+	var/nutrition_energy_conversion = FALSE as num
 
 	//Phase Vars
 	///Are we currently in a phase transition?
-	var/doing_phase = FALSE
+	var/doing_phase = FALSE as num
 	///Are we currently phased?
-	var/in_phase = FALSE
+	var/in_phase = FALSE as num
 	///If TRUE, voice is hidden when phased (shows as "Something")
-	var/hide_voice_in_phase = TRUE
+	var/hide_voice_in_phase = TRUE as num
 	///Chance to break lights on phase-in
-	var/flicker_break_chance = 0
+	var/flicker_break_chance = 0 as num
 	///Color that lights will flicker to on phase-in. Off by default.
 	var/flicker_color
 	///Time that lights will flicker on phase-in. Default is 10 times.
-	var/flicker_time = 10
+	var/flicker_time = 10 as num
 	///Range that we flicker lights. Default is 10.
-	var/flicker_distance = 10
+	var/flicker_distance = 10 as num
 	///If we can get the 'phase debuff' applied to us. (No using guns, dropping things in hands, etc).
-	var/normal_phase = TRUE
+	var/normal_phase = TRUE as num
 	///If we drop items on phase.
-	var/drop_items_on_phase = FALSE
+	var/drop_items_on_phase = FALSE as num
 	///If cameras count as watchers for us
-	var/camera_counts_as_watcher = FALSE
+	var/camera_counts_as_watcher = FALSE as num
 	///Phase in animation
 	var/phase_in_anim = /obj/effect/temp_visual/shadekin/phase_in
 	///Phase out animation
 	var/phase_out_anim = /obj/effect/temp_visual/shadekin/phase_out
 	//How long does it take to complete
-	var/phase_time = 0.5 SECONDS
+	var/phase_time = 0.5 SECONDS as num
 	//Phase sound
-	var/phase_noise = SFX_EFFECTS_STEALTHOFF
+	var/phase_noise = SFX_EFFECTS_STEALTHOFF as text
 
 	//Dark Respite Vars (Unused on Virgo)
 	///If we are in dark respite or not
-	var/in_dark_respite = FALSE
-	var/manual_respite = FALSE
-	var/respite_activating = FALSE
+	var/in_dark_respite = FALSE as num
+	var/manual_respite = FALSE as num
+	var/respite_activating = FALSE as num
 	///If we return to The Dark upon death or not.
-	var/no_retreat = FALSE
+	var/no_retreat = FALSE as num
 
 	//Dark Tunneling Vars (Unused on Virgo)
 	///If we have already made a dark tunnel
-	var/created_dark_tunnel = FALSE
+	var/created_dark_tunnel = FALSE as num
 
 	//Dark Maw Vars (Unused on Virgo)
 	///Our current active dark maws: a relation list view (a maw that dies leaves it)
@@ -70,9 +70,9 @@
 
 	//Misc Vars
 	///Eyecolor
-	var/eye_color = BLUE_EYES
+	var/eye_color = BLUE_EYES as num
 	///For downstream. Enables some extra verbs. Causes things to drop in hand when you phase.
-	var/extended_kin = FALSE
+	var/extended_kin = FALSE as num
 
 /datum/shadekin/full
 	extended_kin = TRUE

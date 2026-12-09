@@ -22,9 +22,9 @@
 	/// Proc path called on `owner` as (watch, ...).
 	var/callback
 	/// SSvg entity handle: this watch's identity, and the subscriber Rust reports.
-	var/handle = 0
+	var/handle = 0 as num
 	/// NATIVE_SRC_* this watch's deliveries are counted under (native_adapter.dm).
-	var/delivery_source = NATIVE_SRC_OTHER
+	var/delivery_source = NATIVE_SRC_OTHER as num
 	/// The on_cross reaction this watch feeds (native_watch_for_reaction()): its crossings deliver through
 	/// rx_crossed() instead of the owner's callback.
 	var/datum/reaction/rx_reaction

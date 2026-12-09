@@ -4,13 +4,13 @@
 	icon = 'icons/obj/food.dmi'
 	icon_state = "pizzabox1"
 
-	var/open = 0 // Is the box open?
-	var/ismessy = 0 // Fancy mess on the lid
+	var/open = 0 as num // Is the box open?
+	var/ismessy = 0 as num // Fancy mess on the lid
 	var/obj/item/reagent_containers/food/snacks/sliceable/pizza/pizza // Content pizza
 	/// The pizza a box starts with (a subtype or a map edit sets it); made into `pizza` at init.
 	var/pizza_type
 	var/list/boxes // If the boxes are stacked, they come here
-	var/boxtag = ""
+	var/boxtag = "" as text
 
 // A pizza box: using it opens and shuts it (a stack stays shut); an empty hand takes the pizza out of an open one, or the top box off a stack held in the
 // other hand; a box goes on a shut box up to five high, a pizza into an open one, and a pen writes on the tag of a shut one.

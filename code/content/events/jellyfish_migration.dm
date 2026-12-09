@@ -2,7 +2,7 @@
 	startWhen		= 0		// Start immediately
 	announceWhen	= 45	// Adjusted by setup
 	endWhen			= 75	// Adjusted by setup
-	var/jellyfish_cap	= 20
+	var/jellyfish_cap	= 20 as num
 	var/list/spawned_jellyfish
 
 CAPABILITIES(/datum/event/jellyfish_migration)

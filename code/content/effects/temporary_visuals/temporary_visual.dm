@@ -6,8 +6,8 @@
 	anchored = TRUE
 	layer = ABOVE_MOB_LAYER
 	mouse_opacity = 0
-	var/duration = 10 //in deciseconds
-	var/randomdir = TRUE
+	var/duration = 10 as num //in deciseconds
+	var/randomdir = TRUE as num
 
 CAPABILITIES(/obj/effect/temp_visual)
 	rolls(nameof(dir), pick_one(list(NORTH, SOUTH, EAST, WEST)), when = nameof(randomdir))

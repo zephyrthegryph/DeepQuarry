@@ -13,7 +13,7 @@
 
 /datum/ask_sequence
 	var/list/steps
-	var/step_index = 0
+	var/step_index = 0 as num
 	/// The spec of the question open now (a step proc's answer is stored under the key and flags of the spec it returned).
 	var/list/open_step
 	/// key -> answer, for keys the type declares no var for.
@@ -28,11 +28,11 @@
 	var/subject_w
 	/// Fields every step's request also gets (rights, ask_flags, usable_state: the re-checks of the whole sequence).
 	var/list/common_fields
-	var/done = FALSE
+	var/done = FALSE as num
 	/// TRUE when the step procs are procs of the sequence itself (called without the sequence argument): a self-contained set of questions.
-	var/self_owned = FALSE
+	var/self_owned = FALSE as num
 	/// TRUE when the owner's procs run with the answerer as usr (admin tools whose code still reads usr).
-	var/as_actor = FALSE
+	var/as_actor = FALSE as num
 	/// The sequence waiting for this one (wrapped), and the key this one's `result` is stored under in it.
 	var/parent_w
 	var/result_key

@@ -14,8 +14,8 @@
 	var/datum/mind_host/host
 	/// Set once the view has read its status from brain tissue. Only digital
 	/// hosts are tissue-less: a view that loses its tissue has lost its brain.
-	var/had_tissue = FALSE
-	var/emp_damage = 0//Handles a type of MMI damage
+	var/had_tissue = FALSE as num
+	var/emp_damage = 0 as num//Handles a type of MMI damage
 	var/alert = null
 	icon = 'icons/obj/surgery.dmi'
 	icon_state = "brain1"

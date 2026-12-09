@@ -20,9 +20,9 @@
 
 	melee_damage_lower = 20
 	melee_damage_upper = 15
-	var/poison_chance = 50
-	var/poison_type = REAGENT_ID_MINDBREAKER
-	var/poison_per_bite = 3
+	var/poison_chance = 50 as num
+	var/poison_type = REAGENT_ID_MINDBREAKER as text
+	var/poison_per_bite = 3 as num
 
 	min_oxy = 0
 	max_oxy = 0
@@ -48,14 +48,14 @@
 	vore_icons = SA_ICON_LIVING
 	vore_escape_chance = 25
 
-	var/shifted_out = FALSE
-	var/shift_state = AB_SHIFT_NONE
-	var/last_shift = 0
-	var/blood_spawn = 0
-	var/is_shifting = FALSE
+	var/shifted_out = FALSE as num
+	var/shift_state = AB_SHIFT_NONE as num
+	var/last_shift = 0 as num
+	var/blood_spawn = 0 as num
+	var/is_shifting = FALSE as num
 
-	var/enable_autolaugh = FALSE //Whether user controlled mob will laugh when interacting automatically.
-	var/laugh = SFX_MISC_DEMONLAUGH //Yknow maybe someone wants a custom laugh, you never know.
+	var/enable_autolaugh = FALSE as num //Whether user controlled mob will laugh when interacting automatically.
+	var/laugh = SFX_MISC_DEMONLAUGH as text //Yknow maybe someone wants a custom laugh, you never know.
 	injury_enrages = TRUE
 
 	var/list/alt_demon_appearances

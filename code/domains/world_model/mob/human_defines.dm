@@ -44,12 +44,12 @@
 
 	var/datum/sprite_accessory/tail/tail_style = null
 
-	var/wagging = 0 //UGH.
+	var/wagging = 0 as num //UGH.
 
 	var/datum/sprite_accessory/wing/wing_style = null
 
 
-	var/flapping = 0
+	var/flapping = 0 as num
 
 	// Custom Species Name
 
@@ -57,15 +57,15 @@
 
 	var/phobias		//For holding a list of phobias
 
-	var/redgate_restricted = FALSE
-	var/hide_headset = FALSE
-	var/hide_glasses = FALSE
+	var/redgate_restricted = FALSE as num
+	var/hide_headset = FALSE as num
+	var/hide_glasses = FALSE as num
 
 
 /mob/living/carbon/human
-	var/vantag_pref = VANTAG_NONE //What's my status?
-	var/wings_hidden = FALSE
-	var/tail_hidden = FALSE
+	var/vantag_pref = VANTAG_NONE as text //What's my status?
+	var/wings_hidden = FALSE as num
+	var/tail_hidden = FALSE as num
 
 	// body_writing (what is written on each body part, by BP_ key) is a lazy state field (code/datums/sparse_vars/mob_state.dm).
 

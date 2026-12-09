@@ -4,53 +4,53 @@
 	plane = TURF_PLANE
 	vis_flags = VIS_INHERIT_ID | VIS_INHERIT_PLANE// Important for interaction with and visualization of openspace.
 	level = 1
-	var/holy = 0
+	var/holy = 0 as num
 
 	// Initial air contents (in moles)
-	var/oxygen = 0
-	var/carbon_dioxide = 0
-	var/nitrogen = 0
-	var/phoron = 0
-	var/nitrous_oxide = 0
-	var/methane = 0
+	var/oxygen = 0 as num
+	var/carbon_dioxide = 0 as num
+	var/nitrogen = 0 as num
+	var/phoron = 0 as num
+	var/nitrous_oxide = 0 as num
+	var/methane = 0 as num
 
 	//* Movement / Pathfinding
 	/// How much the turf slows down movement, if any.
-	var/slowdown = 0
+	var/slowdown = 0 as num
 	/// Pathfinding cost
-	var/path_weight = 1
+	var/path_weight = 1 as num
 	/// danger flags to avoid
-	var/turf_path_danger = NONE
+	var/turf_path_danger = NONE as num
 	/// pathfinding id - used to avoid needing a big closed list to iterate through every cycle of jps
 	var/pathfinding_cycle
 
 	//Properties for airtight tiles (/wall)
-	var/thermal_conductivity = 0.05
-	var/heat_capacity = 1
+	var/thermal_conductivity = 0.05 as num
+	var/heat_capacity = 1 as num
 
 	//Properties for both
 	/// The temperature this turf starts at: a seed, read once when its heat cell and its air are built (the map, a
 	/// type, or set_temperature() write it). The live temperature is the heat field's: read get_temperature(),
 	/// write add_heat()/set_temperature(). DM keeps no other copy (tools/ci/check_grep.sh rejects a turf
 	/// `.temperature`).
-	var/initial_temperature = T20C
-	var/blocks_air = 0          // Does this turf contain air/let air through?
+	var/initial_temperature = T20C as num
+	var/blocks_air = 0 as num          // Does this turf contain air/let air through?
 
 	// General properties.
-	var/pathweight = 1          // How much does it cost to pathfind over this turf?
-	var/blessed = 0             // Has the turf been blessed?
-	var/dig_exhaustion_chance = 60 // Chance that the digging loot will be exhausted, if set to TURF_DIG_LOOT_EXHAUSTED then the turf is exhausted of loot. if set to TURF_DIG_LOOT_ENDLESS it will never run out.
+	var/pathweight = 1 as num          // How much does it cost to pathfind over this turf?
+	var/blessed = 0 as num             // Has the turf been blessed?
+	var/dig_exhaustion_chance = 60 as num // Chance that the digging loot will be exhausted, if set to TURF_DIG_LOOT_EXHAUSTED then the turf is exhausted of loot. if set to TURF_DIG_LOOT_ENDLESS it will never run out.
 
 	var/list/decals
 
-	var/movement_cost = 0       // How much the turf slows down movement, if any.
+	var/movement_cost = 0 as num       // How much the turf slows down movement, if any.
 
-	var/block_tele = FALSE      // If true, most forms of teleporting to or from this turf tile will fail.
-	var/can_build_into_floor = FALSE // Used for things like RCDs (and maybe lattices/floor tiles in the future), to see if a floor should replace it.
+	var/block_tele = FALSE as num      // If true, most forms of teleporting to or from this turf tile will fail.
+	var/can_build_into_floor = FALSE as num // Used for things like RCDs (and maybe lattices/floor tiles in the future), to see if a floor should replace it.
 	var/list/dangerous_objects // List of handles (handle_of) of the 'dangerous' objs that the turf holds that can cause something bad to happen when stepped on, used for AI mobs.
 	var/tmp/changing_turf
 
-	var/blocks_nonghost_incorporeal = FALSE
+	var/blocks_nonghost_incorporeal = FALSE as num
 	var/footstep
 	var/barefootstep
 	var/heavyfootstep

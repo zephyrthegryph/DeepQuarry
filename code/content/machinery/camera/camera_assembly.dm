@@ -13,7 +13,7 @@ MATERIAL_MIX(/obj/item/camera_assembly, list(MAT_STEEL = 700,MAT_GLASS = 300))
 	var/list/upgrades // Lazy: installed upgrade items.
 	var/camera_name
 	var/camera_network
-	var/state = 0
+	var/state = 0 as num
 	/*
 				0 = Nothing done to it
 				1 = Wrenched in place
@@ -166,7 +166,7 @@ CAPABILITIES(/obj/item/camera_assembly)
 
 /datum/prompt/choice/camera_direction
 	var/obj/machinery/camera/camera
-	var/chances = 0
+	var/chances = 0 as num
 
 CAPABILITIES(/datum/prompt/choice/camera_direction)
 	ref_one(nameof(camera), /obj/machinery/camera)
@@ -183,7 +183,7 @@ CAPABILITIES(/datum/prompt/choice/camera_direction)
 
 /datum/prompt/yes_no/camera_direction_ok
 	var/obj/machinery/camera/camera
-	var/chances = 0
+	var/chances = 0 as num
 
 CAPABILITIES(/datum/prompt/yes_no/camera_direction_ok)
 	ref_one(nameof(camera), /obj/machinery/camera)

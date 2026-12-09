@@ -16,10 +16,10 @@
 	var/xc = list(137, 209, 163, 110, 95, 60, 129, 201) // List of x values on the map to go to.
 	var/yc = list(134, 99, 169, 120, 96, 122, 189, 219) // List of y values on the map to go to.
 
-	var/limit_x = 3
-	var/limit_y = 3
+	var/limit_x = 3 as num
+	var/limit_y = 3 as num
 	/// TRUE from the occupant's confirmation until the pod launches.
-	var/in_transit = FALSE
+	var/in_transit = FALSE as num
 
 
 CAPABILITIES(/obj/machinery/transportpod)

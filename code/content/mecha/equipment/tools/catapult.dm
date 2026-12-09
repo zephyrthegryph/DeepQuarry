@@ -6,10 +6,10 @@
 	energy_drain = 100
 	range = MECH_MELEE|RANGED
 	var/atom/movable/locked
-	var/mode = 1 //1 - gravsling 2 - gravpush
+	var/mode = 1 as num //1 - gravsling 2 - gravpush
 
 	COOLDOWN_DECLARE(catapult_fire_cooldown)  //Concept stolen from guns.
-	var/fire_delay = 10 //Used to prevent spam-brute against humans.
+	var/fire_delay = 10 as num //Used to prevent spam-brute against humans.
 
 	equip_type = EQUIP_UTILITY
 

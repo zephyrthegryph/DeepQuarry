@@ -6,9 +6,9 @@
 /datum/sound_set
 	var/id
 	var/list/files
-	var/volume = 50
-	var/vary = FALSE
-	var/extrarange = 0
+	var/volume = 50 as num
+	var/vary = FALSE as num
+	var/extrarange = 0 as num
 	var/falloff = null
 
 /datum/sound_set/New(id, list/files, volume = 50, vary = FALSE, extrarange = 0, falloff = null)

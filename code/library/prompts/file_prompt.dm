@@ -17,7 +17,7 @@
 	/// The extensions accepted, lower case without the dot (null: any).
 	var/list/extensions
 	/// The largest file accepted, in bytes (0: no limit).
-	var/max_bytes = 0
+	var/max_bytes = 0 as num
 
 /datum/prompt/file/normalize(given)
 	return isfile(given) ? given : null

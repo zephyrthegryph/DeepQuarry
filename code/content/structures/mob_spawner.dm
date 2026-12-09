@@ -10,14 +10,14 @@
 	anchored = TRUE
 
 	COOLDOWN_DECLARE(spawn_cooldown)
-	var/spawn_delay = 10 MINUTES
+	var/spawn_delay = 10 MINUTES as num
 
 
-	var/total_spawns = -1 //Total mob spawns, over all time, -1 for no limit
-	var/simultaneous_spawns = 3 //Max spawned mobs active at one time
+	var/total_spawns = -1 as num //Total mob spawns, over all time, -1 for no limit
+	var/simultaneous_spawns = 3 as num //Max spawned mobs active at one time
 	var/mob_faction
 
-	var/destructible = 0
+	var/destructible = 0 as num
 	max_integrity = 50
 
 	var/list/spawned_mobs
@@ -146,7 +146,7 @@ It also makes it so a ghost wont know where all the goodies/mobs are.
 
 /obj/structure/mob_spawner/scanner
 	name ="Lazy Mob Spawner"
-	var/range = 10 //range in tiles from the spawner to detect moving stuff
+	var/range = 10 as num //range in tiles from the spawner to detect moving stuff
 	var/datum/proximity_monitor/mobspawner/prox
 	var/list/mobs_in_range
 

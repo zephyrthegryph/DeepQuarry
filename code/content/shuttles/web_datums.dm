@@ -9,8 +9,8 @@
 	var/tmp/datum/shuttle_destination/start	// One of the two sides of this route.  Start just means it was the creator of this route.
 	var/tmp/datum/shuttle_destination/end	// The second side.
 	var/var/obj/effect/shuttle_landmark/interim	// Where the shuttle sits during the movement.  Make sure no other shuttle shares this or Very Bad Things will happen.
-	var/travel_time = 0							// How long it takes to move from start to end, or end to start.  Set to 0 for instant travel.
-	var/one_way = FALSE							// If true, you can't travel from end to start.
+	var/travel_time = 0 as num							// How long it takes to move from start to end, or end to start.  Set to 0 for instant travel.
+	var/one_way = FALSE as num							// If true, you can't travel from end to start.
 
 /datum/shuttle_route/New(_start, _end, _interim, _time = 0, _oneway = FALSE)
 	rel_set(src, nameof(start), _start)
@@ -44,15 +44,15 @@
 
 // This is the second datum, and contains information on all the potential destinations for a specific shuttle.
 /datum/shuttle_destination
-	var/name = "a place"				// Name of the destination, used for the flight computer.
+	var/name = "a place" as text				// Name of the destination, used for the flight computer.
 	var/tmp/obj/effect/shuttle_landmark/my_landmark	// Where the shuttle will move to when it actually arrives.
 	var/my_landmark_tag	// the tag it starts as; resolved into my_landmark at init
 	var/tmp/datum/shuttle_web_master/master	// The datum that does the coordination with the actual shuttle datum.
 	var/list/routes			// Routes that are connected to this destination.
 	var/preferred_interim_tag = null	// When building a new route, use interim landmark with this tag.
-	var/skip_me = FALSE					// We will not autocreate this one. Some map must be doing it.
+	var/skip_me = FALSE as num					// We will not autocreate this one. Some map must be doing it.
 
-	var/radio_announce = 0				// Whether it will make a station announcement (0) or a radio announcement (1).
+	var/radio_announce = 0 as num				// Whether it will make a station announcement (0) or a radio announcement (1).
 	var/announcer = null				// The name of the 'announcer' that will say the arrival/departure messages.  Defaults to the map's boss name if blank.
 
 	// When this destination is instantiated, it will go and instantiate other destinations in this assoc list and build routes between them.
@@ -312,7 +312,7 @@ CAPABILITIES(/datum/shuttle_web_master)
 	var/tmp/datum/shuttle_web_master/master
 	var/start = null
 	var/list/path_nodes
-	var/index = 1
+	var/index = 1 as num
 
 /datum/shuttle_autopath/proc/reset_path()
 	index = 1

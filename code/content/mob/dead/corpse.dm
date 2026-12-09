@@ -9,7 +9,7 @@
 
 /obj/effect/landmark/mobcorpse
 	name = "Unknown"
-	var/mobname = "Unknown"  //Unused now but it'd fuck up maps to remove it now
+	var/mobname = "Unknown" as text  //Unused now but it'd fuck up maps to remove it now
 	var/corpseuniform = null //Set this to an object path to have the slot filled with said object on the corpse.
 	var/corpsesuit = null
 	var/corpseshoes = null
@@ -22,12 +22,12 @@
 	var/corpsepocket1 = null
 	var/corpsepocket2 = null
 	var/corpseback = null
-	var/corpseid = 0     //Just set to 1 if you want them to have an ID
+	var/corpseid = 0 as num     //Just set to 1 if you want them to have an ID
 	var/corpseidjob = null // Needs to be in quotes, such as "Clown" or "Chef." This just determines what the ID reads as, not their access
 	var/corpseidaccess = null //This is for access. See access.dm for which jobs give what access. Again, put in quotes. Use "Captain" if you want it to be all access.
 	var/corpseidicon = null //For setting it to be a gold, silver, CentCom etc ID
-	var/species = SPECIES_HUMAN	//defaults to generic-ass humans
-	var/random_species = FALSE	//flip to TRUE to randomize species from the list below
+	var/species = SPECIES_HUMAN as text	//defaults to generic-ass humans
+	var/random_species = FALSE as num	//flip to TRUE to randomize species from the list below
 	var/static/list/random_species_list = list(SPECIES_HUMAN,SPECIES_TAJARAN,SPECIES_UNATHI,SPECIES_SKRELL)
 	var/list/tail_type = null
 	var/list/ear_type = null
@@ -36,9 +36,9 @@
 	var/list/ear_secondary_type
 	var/list/wing_type = null
 	var/hair = null
-	var/corpsesynthtype = 0			// 0 for organic, 1 for drone, 2 for posibrain
-	var/corpsesynthbrand = "Unbranded"
-	var/corpsesensormode = 0
+	var/corpsesynthtype = 0 as num			// 0 for organic, 1 for drone, 2 for posibrain
+	var/corpsesynthbrand = "Unbranded" as text
+	var/corpsesensormode = 0 as num
 	delete_me = TRUE
 
 CAPABILITIES(/obj/effect/landmark/mobcorpse)

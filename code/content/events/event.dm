@@ -1,13 +1,13 @@
 // Event Meta instances represent choices for the event manager to choose for random events.
 /datum/event_meta
-	var/name 		= ""
-	var/enabled 	= 1	// Whether or not the event is available for random selection at all
-	var/weight 		= 0 // The base weight of this event. A zero means it may never fire, but see get_weight()
-	var/min_weight	= 0 // The minimum weight that this event will have. Only used if non-zero.
-	var/max_weight	= 0 // The maximum weight that this event will have. Only use if non-zero.
-	var/severity 	= 0 // The current severity of this event
-	var/one_shot	= 0	// If true, then the event will not be re-added to the list of available events
-	var/add_to_queue= 1	// If true, add back to the queue of events upon finishing.
+	var/name 		= "" as text
+	var/enabled 	= 1 as num	// Whether or not the event is available for random selection at all
+	var/weight 		= 0 as num // The base weight of this event. A zero means it may never fire, but see get_weight()
+	var/min_weight	= 0 as num // The minimum weight that this event will have. Only used if non-zero.
+	var/max_weight	= 0 as num // The maximum weight that this event will have. Only use if non-zero.
+	var/severity 	= 0 as num // The current severity of this event
+	var/one_shot	= 0 as num	// If true, then the event will not be re-added to the list of available events
+	var/add_to_queue= 1 as num	// If true, add back to the queue of events upon finishing.
 	var/list/role_weights // null when the event has no job weighting
 	var/list/min_job_count
 	var/event_type
@@ -58,20 +58,20 @@
 
 // Event datums define and execute the actual events themselves.
 /datum/event	//NOTE: Times are measured in master controller ticks!
-	var/startWhen			= 0	//When in the lifetime to call start().
-	var/announceWhen		= 0	//When in the lifetime to call announce().
-	var/endWhen				= 0	//When in the lifetime the event should end.
+	var/startWhen			= 0 as num	//When in the lifetime to call start().
+	var/announceWhen		= 0 as num	//When in the lifetime to call announce().
+	var/endWhen				= 0 as num	//When in the lifetime the event should end.
 
-	var/severity			= 0 //Severity. Lower means less severe, higher means more severe. Does not have to be supported. Is set on New().
-	var/activeFor			= 0	//How long the event has existed. You don't need to change this.
-	var/isRunning			= TRUE //If this event is currently running. You should not change this.
-	var/startedAt = 0 //When this event started.
-	var/endedAt = 0 //When this event ended.
-	var/processing_active 	= TRUE
+	var/severity			= 0 as num //Severity. Lower means less severe, higher means more severe. Does not have to be supported. Is set on New().
+	var/activeFor			= 0 as num	//How long the event has existed. You don't need to change this.
+	var/isRunning			= TRUE as num //If this event is currently running. You should not change this.
+	var/startedAt = 0 as num //When this event started.
+	var/endedAt = 0 as num //When this event ended.
+	var/processing_active 	= TRUE as num
 	/// Relation view: the event_meta this event was started from.
 	var/tmp/datum/event_meta/event_meta
 	var/list/affecting_z	= null // List of z-levels to affect, null lets the event choose (usally station_levels)
-	var/has_skybox_image	= FALSE // True if the skybox service should query this event for an image to put in the skybox.
+	var/has_skybox_image	= FALSE as num // True if the skybox service should query this event for an image to put in the skybox.
 	/// Relation view: the ship this event is acting upon, if due to overmap travel.
 	var/tmp/obj/effect/overmap/visitable/ship/victim	// Ship this event is acting upon (If this is event is due to overmap travel).nt etc.
 
@@ -173,7 +173,7 @@ REGISTRY_MEMBERSHIP(/datum/event, REGISTRY_ACTIVE_EVENTS)
 
 /// TRUE from New() until the event service completes it: one event step every 2 s while set
 /// (its every() in CAPABILITIES(/datum/event)). Events made with external_use never step on their own.
-/datum/event/var/tmp/event_active = FALSE
+/datum/event/var/tmp/event_active = FALSE as num
 
 CAPABILITIES(/datum/event)
 	every(2 SECONDS, then(PROC_REF(event_step)), when = nameof(event_active))

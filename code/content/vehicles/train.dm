@@ -8,16 +8,16 @@
 	fire_dam_coeff = 0.7
 	brute_dam_coeff = 0.5
 
-	var/passenger_allowed = 1
+	var/passenger_allowed = 1 as num
 
-	var/active_engines = 0
-	var/train_length = 0
-	var/latch_on_start = 1
+	var/active_engines = 0 as num
+	var/train_length = 0 as num
+	var/latch_on_start = 1 as num
 
 	var/tmp/obj/vehicle/train/lead
 	var/tmp/obj/vehicle/train/tow
 
-	var/open_top = TRUE
+	var/open_top = TRUE as num
 
 //-------------------------------------------
 // Standard procs

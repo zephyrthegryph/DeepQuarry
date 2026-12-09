@@ -11,10 +11,10 @@
 
 	cooldown_min = 200 //50 deciseconds reduction per rank
 
-	var/emp_heavy = 3
-	var/emp_med = 5
-	var/emp_light = 8
-	var/emp_long = 10
+	var/emp_heavy = 3 as num
+	var/emp_med = 5 as num
+	var/emp_light = 8 as num
+	var/emp_long = 10 as num
 
 	hud_state = "wiz_tech"
 

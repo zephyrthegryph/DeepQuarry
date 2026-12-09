@@ -586,14 +586,14 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	var/atom/movable/screen/grid_cell/hovered
 	/// What the preview shows now: the thing, its placement and whether it would go there (redrawn only when one of them changes).
 	var/atom/movable/preview_thing
-	var/preview_cell = 0
-	var/preview_fits = FALSE
+	var/preview_cell = 0 as num
+	var/preview_fits = FALSE as num
 	/// The thing in the viewer's hand that the viewer turned (a right click or R over the grid) before putting it down: it goes in the other way
 	/// round from how it lies (preview_subject()). Null when nothing held is turned.
 	var/atom/movable/held_turned_for
 	/// Whether layout() has put the window on the viewer's client's screen: until then every screen object of it is new there, the close button and
 	/// the preview (made with the window) as much as the cells.
-	var/on_screen = FALSE
+	var/on_screen = FALSE as num
 
 CAPABILITIES(/datum/cell_grid_view)
 	ref_one(nameof(holder), /obj)
@@ -888,8 +888,8 @@ CAPABILITIES(/atom/movable/screen/grid_button)
 	icon = 'icons/mob/screen1.dmi'
 	icon_state = "block"
 	plane = PLANE_PLAYER_HUD
-	var/cell_x = 1
-	var/cell_y = 1
+	var/cell_x = 1 as num
+	var/cell_y = 1 as num
 
 // Its input is a part of its own: code/content/inventory/cell_grid_input.dm.
 CAPABILITIES(/atom/movable/screen/grid_cell)
@@ -908,12 +908,12 @@ CAPABILITIES(/atom/movable/screen/grid_cell)
 	/// The mob dragging this piece now (set by its drag_over(), cleared on the drop or the mouse's release), or null.
 	var/mob/dragged_by
 	/// The drag was turned (R or a right click while dragging): it is drawn and dropped the other way round.
-	var/drag_turned = FALSE
+	var/drag_turned = FALSE as num
 	/// The placement the piece was last laid out at (its turn and rectangle), for drawing it turned while dragged.
 	var/laid_cell
 	/// The size in cells of the frame drawn round the thing (its footprint as it lies), so a thing of several cells reads as one; 0 draws none.
-	var/outline_w = 0
-	var/outline_h = 0
+	var/outline_w = 0 as num
+	var/outline_h = 0 as num
 SCHEMA(/atom/movable/screen/grid_piece, laid_cell, num())
 SCHEMA(/atom/movable/screen/grid_piece, outline_w, num())
 SCHEMA(/atom/movable/screen/grid_piece, outline_h, num())
@@ -958,10 +958,10 @@ CAPABILITIES(/atom/movable/screen/grid_piece)
 	plane = PLANE_PLAYER_HUD_ABOVE
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
 	/// The footprint shown, in cells; 0 shows nothing.
-	var/preview_w = 0
-	var/preview_h = 0
+	var/preview_w = 0 as num
+	var/preview_h = 0 as num
 	/// Whether the thing would go there (green) or be refused (red).
-	var/preview_fits = FALSE
+	var/preview_fits = FALSE as num
 	/// The thing's ghost over the footprint.
 	var/mutable_appearance/ghost
 SCHEMA(/atom/movable/screen/grid_preview, preview_w, num())

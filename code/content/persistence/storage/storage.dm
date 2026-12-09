@@ -9,12 +9,12 @@
 	entry_decay_weight = 0
 	// // // //
 
-	var/min_storage = 0
+	var/min_storage = 0 as num
 	var/max_storage = 0
-	var/store_per_type = FALSE // If true, will store up to max_storage for each type stored
+	var/store_per_type = FALSE as num // If true, will store up to max_storage for each type stored
 	var/target_type = null // Path of the thing that this expects to put stuff into
 
-	var/go_missing_chance = 0 // Chance an item will fail to be spawned in from persistence and need to be restocked
+	var/go_missing_chance = 0 as num // Chance an item will fail to be spawned in from persistence and need to be restocked
 
 /datum/persistent/storage/SetFilename()
 	if(name)

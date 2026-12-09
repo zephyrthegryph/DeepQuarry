@@ -98,7 +98,7 @@
 	timeout = 0
 	usable_state = "default"
 	var/obj/item/communicator/comm
-	var/comm_expected = FALSE
+	var/comm_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/communicator_reply)
 	ref_one(nameof(comm), /obj/item/communicator)
@@ -177,7 +177,7 @@ CAPABILITIES(/datum/prompt/text/communicator_reply)
 	encode = FALSE
 	multiline = TRUE
 	var/obj/item/communicator/recipient
-	var/recipient_expected = FALSE
+	var/recipient_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/ghost_text)
 	ref_one(nameof(recipient), /obj/item/communicator)

@@ -172,9 +172,9 @@ GLOBAL_DATUM(planet_tyr, /datum/planet/tyr)
 
 	imminent_transition_message = "Fog emerges from nowhere."
 
-	var/next_lightning_strike = 0 // world.time when lightning will strike.
-	var/min_lightning_cooldown = 5 SECONDS
-	var/max_lightning_cooldown = 1 MINUTE
+	var/next_lightning_strike = 0 as num // world.time when lightning will strike.
+	var/min_lightning_cooldown = 5 SECONDS as num
+	var/max_lightning_cooldown = 1 MINUTE as num
 	effect_flags = HAS_PLANET_EFFECT | EFFECT_ONLY_LIVING
 
 /datum/weather/tyr/fog/planet_effect(mob/living/L)

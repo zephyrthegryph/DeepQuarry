@@ -2,7 +2,7 @@
 	icon_state = "drone-lost"
 	modtype = "Lost"
 	restrict_modules_to = list("Lost")
-	var/law_retries = 5
+	var/law_retries = 5 as num
 
 /mob/living/silicon/robot/malf/lost/setup_module()
 	..()

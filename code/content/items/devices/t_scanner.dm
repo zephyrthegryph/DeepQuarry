@@ -9,14 +9,14 @@
 	w_class = ITEMSIZE_SMALL
 	MATERIAL_BULK(MAT_STEEL, 150)
 
-	var/scan_range = 1
+	var/scan_range = 1 as num
 
 	var/alist/active_scanned //assoc list of handles (handle_of) of the objects being scanned, mapped to their overlay
 	var/client/user_client //since making sure overlays are properly added and removed is pretty important, so we track the current user explicitly
-	var/flicker = 0
+	var/flicker = 0 as num
 
 
-/obj/item/t_scanner/var/on = 0
+/obj/item/t_scanner/var/on = 0 as num
 /// The look (the draw sweep: from its template).
 /obj/item/t_scanner/draw(datum/look/look)
 	..()

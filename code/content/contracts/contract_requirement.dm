@@ -16,7 +16,7 @@
 
 /// Declarative, reusable matcher shared by count and sustained-state evidence.
 /datum/contract_event_filter
-	var/scope_mode = CONTRACT_EVIDENCE_SCOPE_ANY
+	var/scope_mode = CONTRACT_EVIDENCE_SCOPE_ANY as text
 	var/list/exact_values
 	var/list/allowed_values
 	var/list/forbidden_values
@@ -109,12 +109,12 @@
 
 /datum/contract_requirement
 	abstract_type = /datum/contract_requirement
-	var/name = "Contract requirement"
-	var/description = "Complete the specified work."
-	var/state = CONTRACT_REQUIREMENT_PENDING
-	var/required = TRUE
-	var/progress = 0
-	var/target = 1
+	var/name = "Contract requirement" as text
+	var/description = "Complete the specified work." as text
+	var/state = CONTRACT_REQUIREMENT_PENDING as text
+	var/required = TRUE as num
+	var/progress = 0 as num
+	var/target = 1 as num
 	var/list/event_types
 	var/datum/contract/contract
 
@@ -263,7 +263,7 @@ CAPABILITIES(/datum/contract_requirement/paired_facts)
 	var/event_type
 	var/datum/contract_event_filter/filter
 	var/value_field
-	var/contributor_field = "contributor_account"
+	var/contributor_field = "contributor_account" as text
 	var/unique_field
 	var/list/accepted_unique_values
 
@@ -412,7 +412,7 @@ CAPABILITIES(/datum/contract_requirement/sustained_event)
 	var/event_type
 	var/entity_field
 	var/numeric_field
-	var/comparator = CONTRACT_EVIDENCE_COMPARE_AT_LEAST
+	var/comparator = CONTRACT_EVIDENCE_COMPARE_AT_LEAST as text
 	var/datum/contract_event_filter/filter
 	/// Ordered entries: list(list("label" = text, "threshold" = number, "duration" = deciseconds)).
 	var/list/stages
@@ -549,7 +549,7 @@ CAPABILITIES(/datum/contract_requirement/staged_sustained_event)
 	var/event_type
 	var/entity_field
 	var/value_field
-	var/contributor_field = "contributor_account"
+	var/contributor_field = "contributor_account" as text
 	var/datum/contract_event_filter/filter
 	var/list/entity_values
 
@@ -604,16 +604,16 @@ CAPABILITIES(/datum/contract_requirement/snapshot_total)
 /datum/contract_requirement/fact_portfolio
 	name = "Evidence portfolio"
 	var/event_type
-	var/fact_field = "fact_id"
-	var/revision_field = "fact_revision"
-	var/active_field = "fact_active"
+	var/fact_field = "fact_id" as text
+	var/revision_field = "fact_revision" as text
+	var/active_field = "fact_active" as text
 	var/category_field
 	var/value_field
-	var/contributor_field = "contributor_account"
-	var/distinct_category_target = 0
-	var/minimum_fact_value = 0
-	var/maximum_fact_value = INFINITY
-	var/maximum_category_value = INFINITY
+	var/contributor_field = "contributor_account" as text
+	var/distinct_category_target = 0 as num
+	var/minimum_fact_value = 0 as num
+	var/maximum_fact_value = INFINITY as num
+	var/maximum_category_value = INFINITY as num
 	var/datum/contract_event_filter/filter
 	var/list/facts
 	var/list/fact_revisions

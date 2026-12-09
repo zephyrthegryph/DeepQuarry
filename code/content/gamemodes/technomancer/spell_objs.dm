@@ -11,8 +11,8 @@
 	var/obj/item/technomancer_core/core = null
 	var/cast_methods = null			// Controls how the spell is casted.
 	var/aspect = null				// Used for combining spells.
-	var/toggled = 0					// Mainly used for overlays.
-	var/cooldown = 0 				// If set, will add a cooldown overlay and adjust click delay.  Must be a multiple of 5 for overlays.
+	var/toggled = 0 as num					// Mainly used for overlays.
+	var/cooldown = 0 as num 				// If set, will add a cooldown overlay and adjust click delay.  Must be a multiple of 5 for overlays.
 	var/cast_sound = null			// Sound file played when this is used.
 
 // Proc: on_use_cast()
@@ -116,7 +116,7 @@ CAPABILITIES(/obj/item/spell)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// A spell that needs no core (its constructor param).
-/obj/item/spell/var/coreless = FALSE
+/obj/item/spell/var/coreless = FALSE as num
 
 /// A spell belongs to the caster it is made on, and needs their core unless coreless: without one it is discarded.
 /obj/item/spell/proc/link_to_core(mapload)

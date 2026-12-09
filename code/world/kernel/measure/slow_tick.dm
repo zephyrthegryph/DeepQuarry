@@ -13,23 +13,23 @@
 
 /datum/slow_tick
 	/// Percent of a tick a closed tick must pass to be traced; 0 is off.
-	var/threshold = KM_SLOW_TRACE_PERCENT
+	var/threshold = KM_SLOW_TRACE_PERCENT as num
 	/// The ring of this tick's spans (fixed size KM_SLOW_SPANS); the first `n` are live.
 	var/list/span_kind
 	var/list/span_key
 	var/list/span_phase
 	var/list/span_ms
-	var/n = 0
+	var/n = 0 as num
 	/// Spans that did not fit this tick, and the smallest ms held once the ring is full.
-	var/dropped = 0
-	var/floor_ms = 0
+	var/dropped = 0 as num
+	var/floor_ms = 0 as num
 	/// The kernel's view of this tick (note_kernel()), null when it was not asked for.
 	var/list/kview
 	/// Traces made, held back by the per-minute limit, and the window that limit counts in.
-	var/traces = 0
-	var/held_back = 0
-	var/window_start = 0
-	var/window_lines = 0
+	var/traces = 0 as num
+	var/held_back = 0 as num
+	var/window_start = 0 as num
+	var/window_lines = 0 as num
 	/// The last trace made: its text, and its ranked rows as list(kind, name, ms, phase).
 	var/last_trace
 	var/list/last_rows

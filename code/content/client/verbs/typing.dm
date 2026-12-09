@@ -1,7 +1,7 @@
 #define IC_VERBS list("say", "me", "whisper", "subtle")
 
-/client/var/commandbar_thinking = FALSE
-/client/var/commandbar_typing = FALSE
+/client/var/commandbar_thinking = FALSE as num
+/client/var/commandbar_typing = FALSE as num
 
 /client/proc/initialize_commandbar_spy()
 	src << output('html/typing_indicator.html', SKIN_COMMANDBAR_SPY)

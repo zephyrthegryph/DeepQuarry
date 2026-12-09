@@ -31,12 +31,12 @@ SYSTEM_DEF(db)
 	latency_class = LATENCY_L0
 	needs = list(/datum/system/dbcore)
 	/// Requests started, answered, found nothing, and failed, since boot.
-	var/started = 0
-	var/answered = 0
-	var/no_result = 0
-	var/failed = 0
+	var/started = 0 as num
+	var/answered = 0 as num
+	var/no_result = 0 as num
+	var/failed = 0 as num
 	/// Fire-and-forget writes handed to the I/O lane.
-	var/writes = 0
+	var/writes = 0 as num
 	/// TRUE/FALSE overrides the connection answer (test builds); null asks SSdbcore.
 	var/connected_override
 
@@ -156,10 +156,10 @@ TYPE_TABLE_DECLARE(/datum/io/sql/row, sql_columns, null)
 	/// The type of one answer row.
 	var/row_type = /datum/io/sql/row
 	/// TRUE for a read: a query that matches nothing ends REQ_NO_RESULT. A write sets FALSE.
-	var/expects_rows = TRUE
+	var/expects_rows = TRUE as num
 	/// The answer: one row_type datum per result row, and the counts a write reports.
 	var/list/rows
-	var/affected = 0
+	var/affected = 0 as num
 	var/last_insert_id
 
 /// The :field names a query binds, in order of appearance, each once.
@@ -252,8 +252,8 @@ TYPE_TABLE_DECLARE(/datum/io/sql/row, sql_columns, null)
 	abstract_type = /datum/io/http
 	var/url
 	/// RUSTG_HTTP_METHOD_*.
-	var/method = RUSTG_HTTP_METHOD_GET
-	var/body = ""
+	var/method = RUSTG_HTTP_METHOD_GET as text
+	var/body = "" as text
 	var/list/headers
 	/// The answer.
 	var/status_code

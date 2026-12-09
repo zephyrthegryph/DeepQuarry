@@ -42,7 +42,7 @@ ADMIN_VERB(map_template_load, R_SPAWN, "Map template - Place At Loc", "Spawns a 
 	var/template_name
 	var/turf/place_at
 	var/list/preview
-	var/preview_transferred = FALSE
+	var/preview_transferred = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/map_template_place)
 	ref_one(nameof(place_at), /turf)

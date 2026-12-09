@@ -17,13 +17,13 @@ SYSTEM_DEF(emergency_shuttle)
 	var/list/escape_pods = list()
 
 	COOLDOWN_DECLARE(launch_time) //the time at which the shuttle will be launched
-	var/auto_recall = FALSE		//if set, the shuttle will be auto-recalled
-	var/evac = FALSE			//1 = emergency evacuation, 0 = crew transfer
-	var/wait_for_launch = FALSE	//if the shuttle is waiting to launch
-	var/autopilot = TRUE		//set to 0 to disable the shuttle automatically launching
+	var/auto_recall = FALSE as num		//if set, the shuttle will be auto-recalled
+	var/evac = FALSE as num			//1 = emergency evacuation, 0 = crew transfer
+	var/wait_for_launch = FALSE as num	//if the shuttle is waiting to launch
+	var/autopilot = TRUE as num		//set to 0 to disable the shuttle automatically launching
 
-	var/deny_shuttle = FALSE	//allows admins to prevent the shuttle from being called
-	var/departed = FALSE		//if the shuttle has left the station at least once
+	var/deny_shuttle = FALSE as num	//allows admins to prevent the shuttle from being called
+	var/departed = FALSE as num		//if the shuttle has left the station at least once
 
 	COOLDOWN_DECLARE(auto_recall_at)		//the time at which the shuttle will be auto-recalled
 	VAR_PRIVATE/datum/announcement/priority/emergency_shuttle_docked
@@ -31,7 +31,7 @@ SYSTEM_DEF(emergency_shuttle)
 	VAR_PRIVATE/datum/announcement/priority/emergency_shuttle_recalled
 	VAR_PRIVATE/list/current_run
 	/// TRUE while a launch step that ran out of budget waits to resume.
-	VAR_PRIVATE/shuttle_resuming = FALSE
+	VAR_PRIVATE/shuttle_resuming = FALSE as num
 
 CAPABILITIES(/datum/system/emergency_shuttle)
 	ref_one(nameof(shuttle), /datum/shuttle/autodock/ferry/emergency)

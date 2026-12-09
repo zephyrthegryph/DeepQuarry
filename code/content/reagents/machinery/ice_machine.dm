@@ -17,7 +17,7 @@
 	use_power = USE_POWER_IDLE
 	circuit = VARIANT(/obj/item/circuitboard/chem_ice_machine)
 	/// The coil is running.
-	var/running = FALSE
+	var/running = FALSE as num
 	/// The container standing in the machine.
 	var/obj/item/reagent_containers/glass/held_container
 

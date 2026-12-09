@@ -15,36 +15,36 @@
 	density = TRUE
 	can_atmos_pass = ATMOS_PASS_PROC
 	layer = DOOR_OPEN_LAYER
-	var/open_layer = DOOR_OPEN_LAYER
-	var/closed_layer = DOOR_CLOSED_LAYER
+	var/open_layer = DOOR_OPEN_LAYER as num
+	var/closed_layer = DOOR_CLOSED_LAYER as num
 
-	var/visible = 1
+	var/visible = 1 as num
 	/// 0: still. 1: mid-swing. -1: emagged open for good (a windoor swings a second time with 1 on an emag).
-	var/operating = 0
-	var/autoclose = 0
-	var/glass = 0
-	var/normalspeed = 1
-	var/heat_proof = FALSE // For glass airlocks/opacity firedoors
-	var/air_properties_vary_with_direction = 0
+	var/operating = 0 as num
+	var/autoclose = 0 as num
+	var/glass = 0 as num
+	var/normalspeed = 1 as num
+	var/heat_proof = FALSE as num // For glass airlocks/opacity firedoors
+	var/air_properties_vary_with_direction = 0 as num
 	max_integrity = 300
-	var/min_force = 10 //minimum amount of force needed to damage the door with a melee weapon
-	var/hitsound = SFX_WEAPONS_SMASH //sound door makes when hit with a weapon
-	var/block_air_zones = 1 //If set, air zones cannot merge across the door even when it is opened.
+	var/min_force = 10 as num //minimum amount of force needed to damage the door with a melee weapon
+	var/hitsound = SFX_WEAPONS_SMASH as text //sound door makes when hit with a weapon
+	var/block_air_zones = 1 as num //If set, air zones cannot merge across the door even when it is opened.
 	var/list/autoclose_blockers
 
-	var/anim_length_before_density = 0.3 SECONDS
-	var/anim_length_before_finalize = 0.7 SECONDS
+	var/anim_length_before_density = 0.3 SECONDS as num
+	var/anim_length_before_finalize = 0.7 SECONDS as num
 
 	//Multi-tile doors
 	dir = EAST
-	var/width = 1
+	var/width = 1 as num
 
 	/// Sheets of plasteel fitted so far (0 to 2): welded into place they make the door heat proof.
-	var/reinforcing = 0
+	var/reinforcing = 0 as num
 	var/icon_tinted
 	var/id_tint
 
-	var/update_adjacent_tiles = TRUE
+	var/update_adjacent_tiles = TRUE as num
 
 
 MSG_DEF_SELF(door/already_reinforced, "It is already reinforced.")

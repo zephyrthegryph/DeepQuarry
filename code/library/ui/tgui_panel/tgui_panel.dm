@@ -10,17 +10,17 @@
 /datum/tgui_panel
 	var/tmp/client/client
 	var/datum/tgui_window/window
-	var/broken = FALSE
-	var/initialized_at = 0
-	var/oldchat = FALSE
+	var/broken = FALSE as num
+	var/initialized_at = 0 as num
+	var/oldchat = FALSE as num
 	/// A long entry's packets received so far (speech.dm handle_packets()).
 	var/tmp/list/partial_packets
 	/// Each client notifies on protected playback, so this prevents spamming admins.
-	var/static/admins_warned = 0 // COOLDOWN, shared by every panel
+	var/static/admins_warned = 0 as num // COOLDOWN, shared by every panel
 	/// This client's budget for tgui.log (allow_client_log()): the minute's window, what it let through, what it turned away.
 	COOLDOWN_DECLARE(client_log_window)
-	var/client_log_used = 0
-	var/client_log_dropped = 0
+	var/client_log_used = 0 as num
+	var/client_log_dropped = 0 as num
 
 CAPABILITIES(/datum/tgui_panel)
 	owns_one(nameof(window), /datum/tgui_window)

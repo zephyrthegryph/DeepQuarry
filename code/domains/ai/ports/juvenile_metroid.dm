@@ -27,7 +27,7 @@
 	/// When TRUE the metroid always opens with a stun (I_DISARM) attempt rather
 	/// than rolling on power_charge. Lived on the legacy AI holder; kept here so
 	/// admins / events can still force "always permastun" metroids.
-	var/always_stun = FALSE
+	var/always_stun = FALSE as num
 
 // NOTE: no generic maul_unconscious — metroid_smart_attack's GRAB branch
 // already eats downed prey with the correct (consume) intent. The generic

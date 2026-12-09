@@ -16,11 +16,11 @@ D [1]/  ||
 
 */
 /datum/integrated_io
-	var/name = "input/output"
+	var/name = "input/output" as text
 	var/tmp/obj/item/integrated_circuit/holder
 	var/data = null // A reference is an IC ref (ic_ref(), an handle in a text wrapper), to reduce typecasts.  Note that oftentimes numbers and text may also occupy this.
 	var/list/linked // Lazy: most pins are never wired.
-	var/io_type = DATA_CHANNEL
+	var/io_type = DATA_CHANNEL as text
 
 CAPABILITIES(/datum/integrated_io)
 	ref_one(nameof(holder), /obj/item/integrated_circuit)
@@ -151,9 +151,9 @@ list[](
 	var/value
 	var/default_scalar
 	var/datum/default_entity
-	var/default_entity_selected = FALSE
+	var/default_entity_selected = FALSE as num
 	var/default_client_ckey
-	var/default_client_selected = FALSE
+	var/default_client_selected = FALSE as num
 	var/on_value
 
 CAPABILITIES(/datum/pin_value_review)

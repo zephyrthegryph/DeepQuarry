@@ -18,12 +18,12 @@
 /datum/ai_brain
 	// --- Scheduling ---
 	var/mob/living/holder = null    // the mob this brain drives; its behaviours run the loops.
-	var/process_flags = 0           // loops asked for: AI_PROCESSING / AI_FASTPROCESSING.
+	var/process_flags = 0 as num           // loops asked for: AI_PROCESSING / AI_FASTPROCESSING.
 
 	// --- Configuration ---
-	var/intelligence = AI_NORMAL    // Tiered AI level, mirroring legacy holder.
-	var/vision_range = 7
-	var/autopilot = FALSE           // If TRUE, brain ticks even when a player is in the mob.
+	var/intelligence = AI_NORMAL as num    // Tiered AI level, mirroring legacy holder.
+	var/vision_range = 7 as num
+	var/autopilot = FALSE as num           // If TRUE, brain ticks even when a player is in the mob.
 
 	// --- Cached perception. `model` not `world` — `world` is a BYOND global. ---
 	var/datum/world_model/model = null
@@ -36,7 +36,7 @@
 	var/active_behavior_type = null   // typepath of currently-running behavior
 	var/tmp/atom/active_target
 	var/tmp/atom/active_source	// null for innate, else the item/modifier granting it
-	var/selection_dirty = TRUE
+	var/selection_dirty = TRUE as num
 
 	// --- Behavior aggregation ---
 	var/list/effective_behaviors = null  // typepath => ref text of its source atom (see behavior_source()) or null
@@ -52,36 +52,36 @@
 	var/list/subscribed_signals = null   // AI_TRIGGER_* => list(behavior_typepath, ...)
 
 	// --- Tactical state (read by behaviors) ---
-	var/last_attack_at = 0 // world.time of the most recent successful attack tick
-	var/last_juke_at = 0             // last world.time evasive_juke fired
+	var/last_attack_at = 0 as num // world.time of the most recent successful attack tick
+	var/last_juke_at = 0 as num             // last world.time evasive_juke fired
 	var/tmp/turf/home_turf	// for guard / return_home behaviors
 	var/mob/leader = null  // for follow_leader / cooperative AI (a relation view)
 	/// world.time when primary_threat first left view(). Used to mirror legacy
 	/// ai_holder lose_target_timeout: the mob keeps pursuing for
 	/// LOSE_THREAT_TIMEOUT deciseconds before dropping the target.
-	var/lose_threat_at = 0
+	var/lose_threat_at = 0 as num
 	/// Dependency-driven strategic scheduling: the slow work waits `strategic_wait` from `strategic_set_at`. Events set the wait to zero
 	/// (due now); a calm brain uses a long discovery cadence while combat stays responsive.
-	var/strategic_set_at = 0
-	var/strategic_wait = 0
-	var/idle_strategic_interval = 10 SECONDS
+	var/strategic_set_at = 0 as num
+	var/strategic_wait = 0 as num
+	var/idle_strategic_interval = 10 SECONDS as num
 	/// Tactics started so far (type => times): diagnostics for traces and the creature smoke tests.
 	var/tmp/list/started_counts = null
 	/// The interval the action loop was last armed with (action_interval()); poke_action_loop() re-arms a stretched one.
-	var/tmp/armed_interval = 0
+	var/tmp/armed_interval = 0 as num
 	/// world.time of the last behaviour selection (pick_and_run()); engaged brains re-select at least every ENGAGED_RECHECK.
-	var/last_pick_at = 0
+	var/last_pick_at = 0 as num
 	/// The op the active tactic is waiting on (act_waiting()), null when none.
 	var/datum/op_result/waiting_op = null
 	/// What rebuild_behaviors() last built from: the innate list, the two flags the build injects from, and whether any entry had a source. An unchanged build is skipped.
 	var/tmp/list/built_innate = null
-	var/tmp/built_mauling = FALSE
-	var/tmp/built_returns_home = FALSE
-	var/tmp/built_sourced = FALSE
+	var/tmp/built_mauling = FALSE as num
+	var/tmp/built_returns_home = FALSE as num
+	var/tmp/built_sourced = FALSE as num
 	/// Builds done and skipped as unchanged, and instant behaviours run without becoming active (diagnostics and the cost tests).
-	var/tmp/rebuilds_done = 0
-	var/tmp/rebuilds_skipped = 0
-	var/tmp/instants_run = 0
+	var/tmp/rebuilds_done = 0 as num
+	var/tmp/rebuilds_skipped = 0 as num
+	var/tmp/instants_run = 0 as num
 	/// Where the last strategic run's time went, in ms: rebuilding behaviours, the pack's backstop perception, the threat pick, behaviour selection and the
 	/// instant behaviour it ran (a wander step goes through the op pipeline). ai_slow_tick_log() prints it so a slow run names its stage.
 	var/tmp/list/strategic_stage_ms
@@ -565,9 +565,9 @@ CAPABILITIES(/datum/ai_brain)
 /// What a brain keeps of one behavior type: when its cooldown started and how long it lasts, and its charges (null: unlimited).
 /datum/behavior_state
 	var/behavior
-	var/cooldown_duration = 0
+	var/cooldown_duration = 0 as num
 	var/charges = null
-	var/cooldown_started_at = 0
+	var/cooldown_started_at = 0 as num
 
 /// The brain's record of `btype`, or null when it has none.
 /datum/ai_brain/proc/behavior_state_of(btype)

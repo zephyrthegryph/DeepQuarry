@@ -6,7 +6,7 @@
 	startWhen				= 2
 	announceWhen			= 1
 	endWhen					= revokeAccess
-	var/postStartTicks 		= 0
+	var/postStartTicks 		= 0 as num
 
 /datum/event/radiation_storm/announce()
 	GLOB.command_announcement.Announce("High levels of radiation detected near \the [station_name()]. Please evacuate into one of the shielded maintenance tunnels or dorms. The area of the cafeteria is also shielded.", "Anomaly Alert", new_sound = ANNOUNCER_MSG_RADIATION) // Restored original message, TFF 16/4/20 - mention additional safe place(s) in announcement

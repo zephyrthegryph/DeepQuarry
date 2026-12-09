@@ -13,11 +13,11 @@
 	phase = SURGERY_PHASE_ACCESS
 	priority = 1
 	/// Depth the site is at after this step.
-	var/opens_to = INCISION_MADE
+	var/opens_to = INCISION_MADE as num
 	/// Only on encased limbs (bone layers).
-	var/encased_only = FALSE
+	var/encased_only = FALSE as num
 	/// The step clamps the bleeders as it opens (laser / managed incisions).
-	var/clamps = FALSE
+	var/clamps = FALSE as num
 
 /datum/surgical_step/access/is_needed(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool)
 	if(encased_only && part.surgical_full_access() != BONE_RETRACTED)

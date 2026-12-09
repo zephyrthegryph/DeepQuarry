@@ -6,32 +6,32 @@
 /datum/record/identity
 	/// Age in years (pure fluff).
 	var/age = 30
-	var/home_system = ""
-	var/birthplace = ""
-	var/citizenship = ""
+	var/home_system = "" as text
+	var/birthplace = "" as text
+	var/citizenship = "" as text
 	/// Employer recorded in the station's personnel database. This is not a social reputation faction.
-	var/personal_faction = "NanoTrasen"
-	var/religion = ""
-	var/antag_faction = ""
-	var/antag_vis = ""
-	var/med_record = ""
-	var/sec_record = ""
-	var/gen_record = ""
-	var/exploit_record = ""
+	var/personal_faction = "NanoTrasen" as text
+	var/religion = "" as text
+	var/antag_faction = "" as text
+	var/antag_vis = "" as text
+	var/med_record = "" as text
+	var/sec_record = "" as text
+	var/gen_record = "" as text
+	var/exploit_record = "" as text
 	/// The one examine text of a mob without zones (robots, simple mobs); a human's is built from flavor_texts.
-	var/flavor_text = ""
+	var/flavor_text = "" as text|null
 	/// A human's examine text by zone ("general", "head", ...). Lazy.
 	var/list/flavor_texts
 	var/nickname = null
 	/// A custom species name the character gives itself (shown in place of the species name); null for none.
 	var/custom_species = null
 	/// The headset, backpack and PDA kinds the player chose.
-	var/headset = 1
-	var/backbag = 2
-	var/pdachoice = 1
+	var/headset = 1 as num
+	var/backbag = 2 as num
+	var/pdachoice = 1 as num
 	/// The suit sensor setting a worn jumpsuit starts on (1 off ... 5 random).
-	var/sensorpref = 5
-	var/custom_speech_bubble = "default"
+	var/sensorpref = 5 as num
+	var/custom_speech_bubble = "default" as text
 	var/custom_say = null
 	var/custom_ask = null
 	var/custom_whisper = null

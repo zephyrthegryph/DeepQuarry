@@ -9,14 +9,14 @@ DECLARE_SHARED_CACHE(turf_edge_overlays, GLOBAL_PROC_REF(build_turf_edge_overlay
 /turf
 	// If greater than 0, this turf will apply edge overlays on top of other turfs cardinally adjacent to it, if those adjacent turfs are of a different icon_state,
 	// and if those adjacent turfs have a lower edge_blending_priority.
-	var/edge_blending_priority = 0
+	var/edge_blending_priority = 0 as num
 	// Outdoors var determines if the game should consider the turf to be 'outdoors', which controls certain things such as weather effects.
-	var/outdoors = OUTDOORS_AREA
+	var/outdoors = OUTDOORS_AREA as num
 
 /area
 	// If a turf's `outdoors` variable is set to `OUTDOORS_AREA`,
 	// it will decide if it's outdoors or not when being initialized based on this var.
-	var/outdoors = OUTDOORS_NO
+	var/outdoors = OUTDOORS_NO as num
 
 /turf/simulated/floor/outdoors
 	name = "generic ground"

@@ -8,7 +8,7 @@
 	hud_state = "plasma"
 	hud_state_empty = "battery_empty"
 
-	var/flash_strength = 10
+	var/flash_strength = 10 as num
 
 CAPABILITIES(/obj/item/projectile/energy)
 	configure(item_combat(injury_kind = INJURY_BURN))
@@ -22,9 +22,9 @@ CAPABILITIES(/obj/item/projectile/energy)
 	hitsound_wall = null
 	damage = 5
 	range = 15 //if the shell hasn't hit anything after travelling this far it just explodes.
-	var/flash_range = 0
-	var/brightness = 7
-	var/light_colour = "#ffffff"
+	var/flash_range = 0 as num
+	var/brightness = 7 as num
+	var/light_colour = "#ffffff" as text
 	hud_state = "grenade_dummy"
 
 /obj/item/projectile/energy/flash/on_impact(atom/A)

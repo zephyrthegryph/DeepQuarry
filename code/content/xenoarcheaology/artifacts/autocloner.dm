@@ -4,11 +4,11 @@
 	icon = 'icons/obj/cryogenics.dmi'
 	icon_state = "cellold0"
 	var/spawn_type
-	var/time_spent_spawning = 0
-	var/time_per_spawn = 0
-	var/last_process = 0
+	var/time_spent_spawning = 0 as num
+	var/time_per_spawn = 0 as num
+	var/last_process = 0 as num
 	density = TRUE
-	var/previous_power_state = 0
+	var/previous_power_state = 0 as num
 
 	use_power = USE_POWER_IDLE
 

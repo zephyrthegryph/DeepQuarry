@@ -34,7 +34,7 @@ CAPABILITIES(/obj/item/clothing/mask/muzzle)
 	icon_state = "sterile"
 	item_state_slots = list(slot_r_hand_str = "sterile", slot_l_hand_str = "sterile")
 	w_class = ITEMSIZE_SMALL
-	var/hanging = 0
+	var/hanging = 0 as num
 
 /obj/item/clothing/mask/surgical/proc/adjust_mask(mob/user)
 	if(user.canmove && !user.stat)

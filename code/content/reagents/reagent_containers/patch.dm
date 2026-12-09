@@ -16,7 +16,7 @@
 	w_class = ITEMSIZE_TINY
 	volume = 60
 
-	var/pierce_material = FALSE	// If true, the patch can be used through thick material.
+	var/pierce_material = FALSE as num	// If true, the patch can be used through thick material.
 
 // A patch is a pill that goes on the skin: on the limb aimed at, at once on yourself and in three seconds on somebody else. A missing or robotic limb refuses
 // it, and so does thick material (unless it pierces).

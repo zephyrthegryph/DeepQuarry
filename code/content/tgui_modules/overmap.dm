@@ -2,8 +2,8 @@
 	var/tmp/obj/effect/overmap/visitable/ship/linked
 	var/list/viewers // Mobs in coordinated remote view (relation list, filled by /datum/remote_view/viewer_managed)
 	var/list/watchers //Who is viewing through us (a relation list, kept by look()/unlook())
-	var/extra_view = 0
-	var/map_view_used = FALSE
+	var/extra_view = 0 as num
+	var/map_view_used = FALSE as num
 
 /datum/tgui_module/ship/New()
 	. = ..()
@@ -146,13 +146,13 @@ CAPABILITIES(/datum/tgui_module/ship/nav)
 /datum/tgui_module/ship/fullmonty
 	name = "Full Monty Overmap Control"
 	// HELM
-	var/autopilot = 0
-	var/autopilot_disabled = TRUE
+	var/autopilot = 0 as num
+	var/autopilot_disabled = TRUE as num
 	var/list/known_sectors
 	var/dx		//desitnation
 	var/dy		//coordinates
-	var/speedlimit = 1/(20 SECONDS) //top speed for autopilot, 5
-	var/accellimit = 0.001 //manual limiter for acceleration
+	var/speedlimit = 1/(20 SECONDS) as num //top speed for autopilot, 5
+	var/accellimit = 0.001 as num //manual limiter for acceleration
 	// SENSORS
 	var/tmp/obj/machinery/shipsensors/sensors
 

@@ -6,9 +6,9 @@
 	anchored = TRUE
 	use_power = 1
 	vis_flags = VIS_HIDE // They have an emissive that looks bad in openspace due to their wall-mounted nature
-	var/icon_forced = FALSE
+	var/icon_forced = FALSE as num
 	/// TRUE while a station alert overrides the advert (security_changed()).
-	var/alerting = FALSE
+	var/alerting = FALSE as num
 	/// The advert shown (a key of postertypes), or null before the first pick.
 	var/poster
 

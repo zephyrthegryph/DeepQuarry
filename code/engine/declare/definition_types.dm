@@ -15,7 +15,7 @@
 	abstract_type = /datum/core_definition
 	/// Only built by registries that name it explicitly (unit tests that
 	/// need deliberately broken declarations).
-	var/registry_skip = FALSE
+	var/registry_skip = FALSE as num
 
 // ===================================================================== behaviours
 
@@ -26,64 +26,64 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/scheduled_behaviour)
 	abstract_type = /datum/scheduled_behaviour
 	var/name
 	/// Target interval between tick() calls, deciseconds. 0: no cadence.
-	var/every = 0
+	var/every = 0 as num
 	/// Hard staleness bound, deciseconds. 0: 4 * every. Rings close to it borrow budget.
-	var/max_interval = 0
+	var/max_interval = 0 as num
 	/// Seconds. A tick with a larger dt is split into equal substeps.
-	var/max_dt = 0
+	var/max_dt = 0 as num
 	/// Seconds. Fixed-step discrete work: on_step(E) runs once per step elapsed.
-	var/step_interval = 0
+	var/step_interval = 0 as num
 	/// Max on_step() calls per tick; the rest is dropped and counted as a breach.
-	var/max_catchup = 5
+	var/max_catchup = 5 as num
 	/// CLOCK_* domain id. dt is scaled by the entity's rate in that domain.
 	var/clock
 	/// LANE_*.
-	var/lane = LANE_SIMULATION
+	var/lane = LANE_SIMULATION as num
 	/// Behaviour types this one runs after (topological, compiled at boot).
 	var/list/order_after
 	/// Interval per relevance level: list(NONE, NEAR, VISIBLE, WATCHED), each
 	/// deciseconds, RELEVANCE_PARK, or null for `every`. Null list: `every` always.
 	var/list/relevance
 	/// Channels on the entity that wake this behaviour (on_wake).
-	var/wake_on = 0
+	var/wake_on = 0 as num
 	/// Declared fields (fields.dm) of `reads_of` this behaviour reads to decide there is work.
 	/// The registry ORs their channels into wake_on at boot; list only the other channels there.
 	var/list/reads
 	var/reads_of
 	/// Native (Rust-owned) watch bits; see native.dm.
-	var/wake_on_native = 0
+	var/wake_on_native = 0 as num
 	/// Check spec: on_wake runs only when it passes.
 	var/wake_if
 	/// Check specs gating roster membership (re-checked only when their
 	/// depends_on channels change).
 	var/list/requires
 	/// Output channel. Behaviours waking on it are ordered after this one.
-	var/produces = 0
+	var/produces = 0 as num
 	/// Deciseconds. on_wake runs at most this often per entity: wakes in between are
 	/// coalesced (their bits unioned) and delivered by a deadline when the interval ends.
-	var/min_interval = 0
+	var/min_interval = 0 as num
 	/// RUNLEVEL_* mask. Outside these runlevels the behaviour's rings don't run (one test per
 	/// ring per pass, none per entity) and resume without catch-up. 0: every runlevel.
-	var/runlevels = 0
+	var/runlevels = 0 as num
 	/// The measurement system this behaviour's cost is charged to (code/world/kernel/measure/systems.dm): set to
 	/// override the rule that derives it from the type path.
 	var/system_key
 
 	// ---- compiled by the registry ----
-	var/id = 0
+	var/id = 0 as num
 	/// Fixed-step behaviours: this behaviour's index in rec.steps (the step accumulators).
-	var/step_idx = 0
-	var/clock_idx = 0
+	var/step_idx = 0 as num
+	var/clock_idx = 0 as num
 	var/datum/requirement_definition/compiled_wake_if
 	var/list/compiled_requires
-	var/requires_mask = 0
+	var/requires_mask = 0 as num
 	/// Resolved intervals per relevance level (4 numbers, 0 = no cadence).
 	var/list/compiled_intervals
-	var/compiled_max_interval = 0
+	var/compiled_max_interval = 0 as num
 	/// wake_on | requires_mask, the channels this behaviour contributes to listen masks.
-	var/interest = 0
+	var/interest = 0 as num
 	/// Index of the measurement system (km_bind_behaviours()); 0 until the registry binds it.
-	var/system_idx = 0
+	var/system_idx = 0 as num
 
 SCHEMA(/datum/scheduled_behaviour, system_key, schema_text())
 
@@ -154,14 +154,14 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/relation_definition)
 	abstract_type = /datum/relation_definition
 	var/name
 	/// A source has at most one edge of this relation.
-	var/source_single = FALSE
+	var/source_single = FALSE as num
 	/// A target has at most one edge of this relation.
-	var/target_single = FALSE
+	var/target_single = FALSE as num
 	/// REL_REPLACE or REL_REFUSE when a single end is already taken.
-	var/conflict = REL_REPLACE
+	var/conflict = REL_REPLACE as num
 	/// REL_END_UNLINK or REL_END_DELETE_OTHER when that end is deleted.
-	var/on_source_delete = REL_END_UNLINK
-	var/on_target_delete = REL_END_UNLINK
+	var/on_source_delete = REL_END_UNLINK as num
+	var/on_target_delete = REL_END_UNLINK as num
 	/// Check spec (actor = source, target = target); the edge counts as active only while it passes.
 	var/active_if
 	/// Check spec (actor = source, target = target): the edge holds only while it passes and is
@@ -184,7 +184,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/relation_definition)
 	/// Bundles whose relation fields (contributes, grants_*) are merged in.
 	var/list/include
 
-	var/id = 0
+	var/id = 0 as num
 	var/datum/requirement_definition/compiled_active_if
 	var/datum/requirement_definition/compiled_holds_while
 
@@ -212,7 +212,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/requirement_definition)
 	parent_type = /datum/core_definition
 	abstract_type = /datum/requirement_definition
 	/// Channels whose change can flip the answer (on the actor unless noted).
-	var/depends_on = 0
+	var/depends_on = 0 as num
 	/// Parameter (resolved against the actor if it is FROM_VAR(...)).
 	var/arg
 	/// Cache key (set by definition_check_get()).
@@ -233,18 +233,18 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/derived_definition)
 	/// Name used by derived_derived(E, name); defaults to the type path.
 	var/name
 	/// Channels on the entity that make the value dirty.
-	var/inputs = 0
+	var/inputs = 0 as num
 	/// Other derived names used as inputs (ordered before this one).
 	var/list/derived_inputs
 	/// Output channel raised when the value changes (0: lazy only, no channel).
-	var/channel = 0
+	var/channel = 0 as num
 	/// Deciseconds: recompute on read if older (engine-owned inputs).
-	var/max_age = 0
+	var/max_age = 0 as num
 	/// Check spec for DERIVE() rows.
 	var/expr
 
-	var/idx = 0
-	var/order = 0
+	var/idx = 0 as num
+	var/order = 0 as num
 	var/datum/requirement_definition/compiled_expr
 
 /// Plain derived values compute from the entity.
@@ -262,9 +262,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/clock_definition)
 	parent_type = /datum/core_definition
 	abstract_type = /datum/clock_definition
 	var/id
-	var/idx = 0
-	var/min_rate = 0
-	var/max_rate = 10
+	var/idx = 0 as num
+	var/min_rate = 0 as num
+	var/max_rate = 10 as num
 
 // ===================================================================== services
 
@@ -276,7 +276,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/service_definition)
 	parent_type = /datum/core_definition
 	abstract_type = /datum/service_definition
 	var/list/wake_on_any
-	var/id = 0
+	var/id = 0 as num
 
 /datum/service_definition/proc/on_changes(datum/E, bits)
 	SHOULD_NOT_SLEEP(TRUE)

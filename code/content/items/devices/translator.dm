@@ -5,10 +5,10 @@
 	icon = 'icons/obj/device.dmi'
 	icon_state = "translator"
 	w_class = ITEMSIZE_NORMAL
-	var/mult_icons = 1	//Changes sprite when it translates
-	var/visual = 1		//If you need to see to get the message
-	var/audio = 0		//If you need to hear to get the message
-	var/translation_enabled = 0
+	var/mult_icons = 1 as num	//Changes sprite when it translates
+	var/visual = 1 as num		//If you need to see to get the message
+	var/audio = 0 as num		//If you need to hear to get the message
+	var/translation_enabled = 0 as num
 	var/datum/language/langset_static
 
 

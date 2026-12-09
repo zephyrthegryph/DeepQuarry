@@ -5,11 +5,11 @@
 	icon = 'icons/obj/food_custom.dmi'
 	bitesize = 2
 
-	var/ingMax = 20000
+	var/ingMax = 20000 as num
 	var/list/ingredients
-	var/stackIngredients = 0
-	var/fullyCustom = 0
-	var/addTop = 0
+	var/stackIngredients = 0 as num
+	var/fullyCustom = 0 as num
+	var/addTop = 0 as num
 	/// The working filling image (one per type, recoloured per ingredient): its snapshots are what `food_layers` holds.
 	var/image/filling
 	/// The ingredient layers it draws, bottom first: images made when each ingredient went in (a draw never rebuilds them from the ingredients).

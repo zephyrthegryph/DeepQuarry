@@ -7,9 +7,9 @@
 	emp_message = span_warning("The tesla capacitors beep ominously for a moment.")
 	clothing_traits = list(TRAIT_TESLA_SHOCKIMMUNE)
 	/// How strong are the zaps we give off?
-	var/zap_power = 2.5e4
+	var/zap_power = 2.5e4 as num
 	/// How far to the zaps we give off go?
-	var/zap_range = 20
+	var/zap_range = 20 as num
 
 CAPABILITIES(/obj/item/clothing/suit/armor/reactive/tesla)
 	configure(item_protection(siemens = -1))

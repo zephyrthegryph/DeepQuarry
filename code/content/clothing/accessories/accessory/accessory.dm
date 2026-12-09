@@ -6,14 +6,14 @@
 	item_state_slots = list(slot_r_hand_str = "", slot_l_hand_str = "")
 	appearance_flags = RESET_COLOR	// Stops has_suit's color from being multiplied onto the accessory
 	w_class = ITEMSIZE_SMALL
-	var/glove_level = 1							// What 'level' the accessory is on if equipped on the gloveslot. Lower = things can be put on top of it.
-	var/slot = ACCESSORY_SLOT_DECOR
-	var/can_remove = TRUE						// Can it be taken off once attached?
+	var/glove_level = 1 as num							// What 'level' the accessory is on if equipped on the gloveslot. Lower = things can be put on top of it.
+	var/slot = ACCESSORY_SLOT_DECOR as num
+	var/can_remove = TRUE as num						// Can it be taken off once attached?
 	var/tmp/obj/item/clothing/has_suit	// The suit the tie may be attached to
 	var/overlay_state = null
-	var/punch_force	= 0							// added melee damage
+	var/punch_force	= 0 as num							// added melee damage
 	var/punch_injury_kind						// what punches inflict (INJURY_*); null = the punch's own kind
-	var/concealed_holster = 0
+	var/concealed_holster = 0 as num
 	var/list/on_rolled							// Lazylist. Used when jumpsuit sleeves are rolled ("rolled" entry) or it's rolled down ("down"). Set to "none" to hide in those states.
 	sprite_sheets = list(SPECIES_TESHARI = 'icons/inventory/accessory/mob_teshari.dmi') //Teshari can into webbing, too!
 

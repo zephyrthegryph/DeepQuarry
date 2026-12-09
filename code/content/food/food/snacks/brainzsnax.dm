@@ -6,7 +6,7 @@
 	canned_open_state = "brainzsnax-open"
 	filling_color = "#caa3c9"
 	bitesize = 2
-	var/brainmeat = REAGENT_ID_BRAINPROTEIN
+	var/brainmeat = REAGENT_ID_BRAINPROTEIN as text
 
 /// Ten units of its brain meat.
 /obj/item/reagent_containers/food/snacks/canned/brainzsnax/proc/brain_contents()

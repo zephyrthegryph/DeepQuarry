@@ -12,16 +12,16 @@
 /// Quantitative architectural qualities used by candidate diagnostics and the
 /// publication gate. Values describe the materialized map players actually see.
 /datum/generated_station_architecture_metrics
-	var/module_count = 0
-	var/unique_room_shapes = 0
-	var/largest_identical_room_shape_count = 0
-	var/identical_room_shape_ratio = 0
-	var/longest_straight_hall = 0
-	var/circulation_junction_count = 0
-	var/circulation_loop_rank = 0
-	var/direct_main_hall_room_ratio = 0
-	var/aligned_door_pair_count = 0
-	var/repeated_door_interval_ratio = 0
+	var/module_count = 0 as num
+	var/unique_room_shapes = 0 as num
+	var/largest_identical_room_shape_count = 0 as num
+	var/identical_room_shape_ratio = 0 as num
+	var/longest_straight_hall = 0 as num
+	var/circulation_junction_count = 0 as num
+	var/circulation_loop_rank = 0 as num
+	var/direct_main_hall_room_ratio = 0 as num
+	var/aligned_door_pair_count = 0 as num
+	var/repeated_door_interval_ratio = 0 as num
 	var/structural_signature
 
 /datum/generated_station_architecture_metrics/proc/summary()

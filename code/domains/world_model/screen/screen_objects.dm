@@ -136,7 +136,7 @@ GLOBAL_LIST_INIT(zone_sel_regions, list(
 	name = "damage zone"
 	icon_state = "zone_sel"
 	screen_loc = ui_zonesel
-	var/selecting = BP_TORSO
+	var/selecting = BP_TORSO as text
 	var/static/list/hover_overlays_cache = list() // ALLOW(cache): overlay objects placed in vis_contents (pooled objects)
 	var/hovering_choice
 
@@ -699,7 +699,7 @@ CAPABILITIES(/atom/movable/screen/setup_preview/bg)
 	mouse_opacity = 1
 	plane = PLANE_HOLOMAP
 
-	var/running = FALSE
+	var/running = FALSE as num
 
 	var/atom/movable/screen/mapper/mask_full/mask_full
 	var/atom/movable/screen/mapper/mask_ping/mask_ping
@@ -797,8 +797,8 @@ CAPABILITIES(/atom/movable/screen/mapper)
 
 // Holds the actual map image
 /atom/movable/screen/mapper/map
-	var/offset_x = 32
-	var/offset_y = 32
+	var/offset_x = 32 as num
+	var/offset_y = 32 as num
 
 // I really wish I could use filters for this instead of this multiplication-masking technique
 // but alpha filters can't be animated, which means I can't use them for the 'sonar ping' mode.
@@ -829,7 +829,7 @@ CAPABILITIES(/atom/movable/screen/mapper)
 	mouse_opacity = 1
 	vis_flags = VIS_INHERIT_ID
 	/// The power light shows while the unit runs.
-	var/powered = FALSE
+	var/powered = FALSE as num
 
 /atom/movable/screen/mapper/frame/draw(datum/look/look)
 	..()
@@ -890,8 +890,8 @@ CAPABILITIES(/atom/movable/screen/mapper/mapbutton)
 	icon = 'icons/holomap_markers.dmi'
 	plane = PLANE_HOLOMAP_ICONS
 
-	var/offset_x = -8
-	var/offset_y = -8
+	var/offset_x = -8 as num
+	var/offset_y = -8 as num
 
 // Holds markers in its vis_contents. It uses an alpha filter to crop them to the HUD screen size
 /atom/movable/screen/mapper/extras_holder
@@ -906,7 +906,7 @@ CAPABILITIES(/atom/movable/screen/mapper/mapbutton)
 	icon = 'icons/mob/screen_ammo.dmi'
 	icon_state = "ammo"
 	screen_loc = ui_ammo_hud1
-	var/warned = FALSE
+	var/warned = FALSE as num
 	/// The icon_state of the loaded-rounds light (null while the magazine is empty).
 	var/ammo_state
 	/// The icon_state of the empty-magazine light (null until the empty flash has played).

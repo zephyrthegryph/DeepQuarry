@@ -1,45 +1,45 @@
 
 /datum/money_account
-	var/owner_name = ""
-	var/account_number = 0
-	var/remote_access_pin = 0
-	var/money = 0
+	var/owner_name = "" as text
+	var/account_number = 0 as num
+	var/remote_access_pin = 0 as num
+	var/money = 0 as num
 	var/list/transaction_log
-	var/suspended = 0
-	var/security_level = 0	//0 - auto-identify from worn ID, require only account number
+	var/suspended = 0 as num
+	var/security_level = 0 as num	//0 - auto-identify from worn ID, require only account number
 							//1 - require manual login / account number and pin
 							//2 - require card and manual login
-	var/offmap = FALSE //Should this account be hidden from station consoles?
+	var/offmap = FALSE as num //Should this account be hidden from station consoles?
 	/// Stable department key for station budget accounts; null for personal accounts.
 	var/department_id
 	/// Budget accounts may be selected by procurement and Command allocation UIs.
-	var/is_budget_account = FALSE
+	var/is_budget_account = FALSE as num
 	/// Department policy controls, meaningful only for budget accounts.
-	var/wage_multiplier = 1
+	var/wage_multiplier = 1 as num
 	/// Station-funded operating budget applied at the start of each 15-minute budget period.
-	var/monthly_allocation = 0
+	var/monthly_allocation = 0 as num
 	/// Percentage of the recurring station operating pool assigned to this department.
-	var/allocation_percent = 0
+	var/allocation_percent = 0 as num
 	/// TRUE once Command has deliberately overridden the automatic policy share.
-	var/allocation_configured = FALSE
+	var/allocation_configured = FALSE as num
 	/// Results of the most recently completed payroll cycle.
-	var/last_payroll_due = 0
-	var/last_payroll_paid = 0
+	var/last_payroll_due = 0 as num
+	var/last_payroll_paid = 0 as num
 	/// Unspent operating funds retained across budget periods.
-	var/savings = 0
+	var/savings = 0 as num
 	/// Income and expenditure since the most recent budget rollover.
-	var/monthly_income = 0
-	var/monthly_expenses = 0
-	var/last_month_income = 0
-	var/last_month_expenses = 0
+	var/monthly_income = 0 as num
+	var/monthly_expenses = 0 as num
+	var/last_month_income = 0 as num
+	var/last_month_expenses = 0 as num
 	/// Current-period income grouped by payer/source for Command reporting.
 	var/list/monthly_income_sources
 	var/list/last_month_income_sources
-	var/export_share = 0.75
-	var/service_subsidy = 0
-	var/procurement_limit = 0
-	var/total_revenue = 0
-	var/total_expenses = 0
+	var/export_share = 0.75 as num
+	var/service_subsidy = 0 as num
+	var/procurement_limit = 0 as num
+	var/total_revenue = 0 as num
+	var/total_expenses = 0 as num
 
 CAPABILITIES(/datum/money_account)
 	owns_many(nameof(transaction_log))
@@ -207,12 +207,12 @@ SETTER(/datum/money_account, security_level)
 	return TRUE
 
 /datum/transaction
-	var/target_name = ""
-	var/purpose = ""
+	var/target_name = "" as text
+	var/purpose = "" as text
 	var/amount = 0
-	var/date = ""
-	var/time = ""
-	var/source_terminal = ""
+	var/date = "" as text
+	var/time = "" as text
+	var/source_terminal = "" as text
 
 REGISTRY_MEMBERSHIP(/datum/money_account, REGISTRY_MONEY_ACCOUNTS)
 

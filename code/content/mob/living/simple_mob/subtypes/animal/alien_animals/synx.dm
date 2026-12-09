@@ -15,23 +15,23 @@
 	icon_dead = "synx_dead"
 
 	var/list/speak
-	var/speak_chance = 0 //MAy have forgotten to readd that.
+	var/speak_chance = 0 as num //MAy have forgotten to readd that.
 	//Synx speech code overrides normal speech code but is still a x in 200 chance of triggereing, as all mobs do.
 	//VAR$ SETUP
 	//annoying for player controlled synxes.
 	var/realname = null
-	var/poison_per_bite = 1 //Even with 2 this was OP with a 99% injection chance
-	var/poison_chance = 99.666
-	var/poison_type = "synxchem"//inaprovalin, but evil
-	var/transformed_state = "synx_t"
-	var/stomach_distended_state = "synx_s"
-	var/transformed = FALSE
-	var/memorysize = 50 //Var for how many messages synxes remember if they know speechcode
+	var/poison_per_bite = 1 as num //Even with 2 this was OP with a 99% injection chance
+	var/poison_chance = 99.666 as num
+	var/poison_type = "synxchem" as text//inaprovalin, but evil
+	var/transformed_state = "synx_t" as text
+	var/stomach_distended_state = "synx_s" as text
+	var/transformed = FALSE as num
+	var/memorysize = 50 as num //Var for how many messages synxes remember if they know speechcode
 	var/list/voices
-	var/acid_damage_lower = SYNX_LOWER_DAMAGE - 1 //Variables for a hacky way to change to burn damage when they vomit up their stomachs. Set to 1 less than melee damage because it takes a minimum of 1 brute damage for this to activate.
-	var/acid_damage_upper = SYNX_UPPER_DAMAGE - 1
-	var/stomach_distended = 0 //Check for whether or not the synx has vomitted up its stomach.
-	var/forcefeedchance = 20 //This needs to be defined in the parent because code.
+	var/acid_damage_lower = SYNX_LOWER_DAMAGE - 1 as num //Variables for a hacky way to change to burn damage when they vomit up their stomachs. Set to 1 less than melee damage because it takes a minimum of 1 brute damage for this to activate.
+	var/acid_damage_upper = SYNX_UPPER_DAMAGE - 1 as num
+	var/stomach_distended = 0 as num //Check for whether or not the synx has vomitted up its stomach.
+	var/forcefeedchance = 20 as num //This needs to be defined in the parent because code.
 	// Recycling bigdragon code for modular system. Hope this works! -Azel
 		//Sprites are layered ontop of one-another in order of this list
 	var/list/overlay_colors

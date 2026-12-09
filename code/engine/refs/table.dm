@@ -15,9 +15,9 @@
 	/// The table entry list(kind, arg, partner, extra, is_list, watch, other_deleted, on_unlink), or
 	/// null for an annotation-only entry.
 	var/list/entry
-	var/keep_after_destroy = FALSE
-	var/pool_reset = FALSE
-	var/forward = FALSE
+	var/keep_after_destroy = FALSE as num
+	var/pool_reset = FALSE as num
+	var/forward = FALSE as num
 	/// rel_key(): instances are keyed targets found through this var.
 	var/keyed_key
 	/// The starting occupant (owns()/rel_one()/rel_many(starts =)): a type path, a list of paths (or
@@ -254,9 +254,9 @@
 	/// keep_after_destroy names.
 	var/list/keep_vars
 	/// TRUE when the type declares nothing to tear down (the fast path).
-	var/empty = TRUE
+	var/empty = TRUE as num
 	/// TRUE when materialize/dematerialize has keyed-link work (keyed views, or a keyed target).
-	var/materialize_work = FALSE
+	var/materialize_work = FALSE as num
 	/// forward-annotated var names (rel_forward_state()), or null.
 	var/list/forward_vars
 	/// The key var when instances are keyed targets (rel_key()), or null.
@@ -272,7 +272,7 @@
 	/// var name -> TRUE for the starting occupants built before the Initialize() chain runs (owns_*(early = TRUE)), or null.
 	var/list/early_vars
 	/// ENGINE_HOOK_*: the engine work the type's compiled declarations (code/engine/declare) ask for at init, or 0.
-	var/engine_hooks = 0
+	var/engine_hooks = 0 as num
 
 /// D's ownership table (never null).
 /proc/own_table_of(datum/D)

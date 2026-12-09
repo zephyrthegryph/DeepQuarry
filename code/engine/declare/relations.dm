@@ -502,11 +502,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/list_state)
 /datum/list_state
 	var/owner_type
 	var/var_name
-	var/alloc = ALLOC_LAZY
-	var/kind = KIND_LIST
-	var/owns = OWNS_NONE
+	var/alloc = ALLOC_LAZY as num
+	var/kind = KIND_LIST as num
+	var/owns = OWNS_NONE as num
 	var/row
-	var/empty_differs = FALSE
+	var/empty_differs = FALSE as num
 
 GLOBAL_LIST_EMPTY(list_states) // "[type]|[var]" -> /datum/list_state; built on first use
 GLOBAL_VAR_INIT(list_states_built, FALSE)

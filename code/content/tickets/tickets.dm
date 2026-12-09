@@ -232,17 +232,17 @@ CAPABILITIES(/obj/effect/statclick/ticket_list)
 /datum/ticket
 	var/id
 	var/name
-	var/level = 0 // 0 = Mentor, 1 = Admin
+	var/level = 0 as num // 0 = Mentor, 1 = Admin
 	var/list/tags
-	var/state = AHELP_ACTIVE
+	var/state = AHELP_ACTIVE as num
 
-	var/opened_at = 0
-	var/closed_at = 0
+	var/opened_at = 0 as num
+	var/closed_at = 0 as num|null
 
 	var/tmp/client/initiator	//semi-misnomer, it's the person who ahelped/was bwoinked
 	/// The handling admin's ckey (a client is not a datum, so it is held by key); read with handler_client().
 	var/handler_ckey
-	var/handler = "/Unassigned\\" // The admin handling the ticket
+	var/handler = "/Unassigned\\" as text // The admin handling the ticket
 	var/initiator_ckey
 	var/initiator_key_name
 
@@ -250,7 +250,7 @@ CAPABILITIES(/obj/effect/statclick/ticket_list)
 
 	var/obj/effect/statclick/ticket/statclick
 
-	var/static/ticket_counter = 0
+	var/static/ticket_counter = 0 as num
 
 CAPABILITIES(/datum/ticket)
 	owns_one(nameof(statclick), /obj/effect/statclick/ticket)

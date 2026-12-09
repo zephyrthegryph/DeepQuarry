@@ -14,13 +14,13 @@
 	fire_sound = SFX_WEAPONS_EMITTER
 	w_class = ITEMSIZE_HUGE
 	projectile_type = null
-	var/checks_antimagic = TRUE
-	var/max_charges = 6
-	var/charges = 0
-	var/recharge_rate = 4
-	var/charge_tick = 0
+	var/checks_antimagic = TRUE as num
+	var/max_charges = 6 as num
+	var/charges = 0 as num
+	var/recharge_rate = 4 as num
+	var/charge_tick = 0 as num
 
-/obj/item/gun/magic/var/can_charge = TRUE
+/obj/item/gun/magic/var/can_charge = TRUE as num
 CAPABILITIES(/obj/item/gun/magic)
 	setup(PROC_REF(charge_initial_magic))
 	/// Regains charges while it can charge.

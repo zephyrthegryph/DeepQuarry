@@ -6,7 +6,7 @@
 	var/security_level
 	var/visibility
 
-	var/reboot_mode = TGS_REBOOT_MODE_NORMAL
+	var/reboot_mode = TGS_REBOOT_MODE_NORMAL as num
 
 	/// List of chat messages list()s that attempted to be sent during a topic call. To be bundled in the result of the call
 	var/list/intercepted_message_queue
@@ -20,16 +20,16 @@
 	var/datum/tgs_revision_information/revision
 	var/list/chat_channels
 
-	var/initialized = FALSE
-	var/initial_bridge_request_received = FALSE
+	var/initialized = FALSE as num
+	var/initial_bridge_request_received = FALSE as num
 	var/datum/tgs_version/interop_version
 
-	var/chunked_requests = 0
+	var/chunked_requests = 0 as num
 	var/list/chunked_topics
 
 	var/list/pending_events
 
-	var/detached = FALSE
+	var/detached = FALSE as num
 
 	var/datum/tgs_http_handler/http_handler
 

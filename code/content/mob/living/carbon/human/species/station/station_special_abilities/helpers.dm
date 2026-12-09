@@ -508,8 +508,8 @@
 	var/obj/item/organ/external/T_ext
 	var/obj/item/organ/internal/T_int
 	var/obj/belly/B
-	var/external_selected = FALSE
-	var/internal_selected = FALSE
+	var/external_selected = FALSE as num
+	var/internal_selected = FALSE as num
 
 CAPABILITIES(/datum/shred_limb_review)
 	ref_one(nameof(actor), /mob/living)

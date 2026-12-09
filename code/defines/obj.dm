@@ -51,7 +51,7 @@ CAPABILITIES(/obj/structure/signpost)
 	icon_state = "sign_event_yellow"
 
 /obj/effect/mark
-		var/mark = ""
+		var/mark = "" as text
 		icon = 'icons/misc/mark.dmi'
 		icon_state = "blank"
 		anchored = TRUE
@@ -96,8 +96,8 @@ GLOBAL_LIST_INIT(acting_rank_prefixes, list("acting", "temporary", "interim", "p
 	name = "laser"
 	desc = "IT BURNS!!!"
 	icon = 'icons/obj/projectiles.dmi'
-	var/damage = 0.0
-	var/range = 10.0
+	var/damage = 0.0 as num
+	var/range = 10.0 as num
 
 /obj/effect/projection
 	name = "Projection"

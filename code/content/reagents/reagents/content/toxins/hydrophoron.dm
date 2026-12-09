@@ -7,7 +7,7 @@
 	dermal_absorption = 1 //same as phoron
 	strength = 80
 	poison_affliction = /datum/affliction/poisoning/phoron
-	var/fire_mult = 30
+	var/fire_mult = 30 as num
 	supply_conversion_value = REFINERYEXPORT_VALUE_PROCESSED
 	industrial_use = REFINERYEXPORT_REASON_PRECURSOR
 

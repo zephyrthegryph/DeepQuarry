@@ -1,10 +1,10 @@
 /datum/event/horde_infestation
 	announceWhen	= 30
 	endWhen		= 200
-	var/spawncount = 1
+	var/spawncount = 1 as num
 	var/list/vents
-	var/spiders = FALSE
-	var/metroids = FALSE
+	var/spiders = FALSE as num
+	var/metroids = FALSE as num
 	var/list/alive_metroids
 
 CAPABILITIES(/datum/event/horde_infestation)

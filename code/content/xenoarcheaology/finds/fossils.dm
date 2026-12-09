@@ -7,7 +7,7 @@
 	icon = 'icons/obj/xenoarchaeology.dmi'
 	icon_state = "bone"
 	desc = "It's a fossil."
-	var/animal = 1
+	var/animal = 1 as num
 
 CAPABILITIES(/obj/item/fossil/base)
 	map_resolver(GLOBAL_PROC_REF(resolve_loot))
@@ -47,10 +47,10 @@ CAPABILITIES(/obj/item/fossil/skull)
 	icon = 'icons/obj/xenoarchaeology.dmi'
 	icon_state = "uskel"
 	desc = "Incomplete skeleton."
-	var/bnum = 1
+	var/bnum = 1 as num
 	var/breq
-	var/bstate = 0
-	var/plaque_contents = "Unnamed alien creature"
+	var/bstate = 0 as num
+	var/plaque_contents = "Unnamed alien creature" as text
 
 /obj/skeleton/proc/prepare_missing_bones()
 	breq = rand(6)+3

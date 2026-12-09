@@ -22,11 +22,11 @@
 	pixel_x = -8
 	pixel_y = -8
 
-	var/car_limit = 1	//how many cars an engine can pull before performance degrades. This should be 0 to prevent trailers from unhitching.
+	var/car_limit = 1 as num	//how many cars an engine can pull before performance degrades. This should be 0 to prevent trailers from unhitching.
 						// Set to 1 because the thing slows down to a crawl with even one trailer. Unhitching doesn't occur at regular movement speeds, or even at faster speeds than base.
 	active_engines = 1
 	var/obj/item/key/rover/key
-	var/siren = 0 //This is for eventually getting the siren sprite to work.
+	var/siren = 0 as num //This is for eventually getting the siren sprite to work.
 
 /obj/vehicle/train/rover/engine/dunebuggy
 	name = "Research Dune Buggy"

@@ -3,7 +3,7 @@
 	desc = "Toggles floor scrubbing."
 	icon = 'icons/mob/dogborg_vr.dmi'
 	icon_state = "scrub0"
-	var/enabled = FALSE
+	var/enabled = FALSE as num
 	flags = NOBLUDGEON
 
 CAPABILITIES(/obj/item/pupscrubber)

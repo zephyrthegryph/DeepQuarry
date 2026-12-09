@@ -75,9 +75,9 @@ CAPABILITIES(/datum/ttv_bomb_review)
 	var/assembly_type = /obj/item/assembly/signaler
 
 	//Note that the maximum amount of gas you can put in a 70L air tank at 1013.25 kPa and 519K is 16.44 mol.
-	var/phoron_amt = 12
-	var/oxygen_amt = 18
-	var/carbon_amt = 0
+	var/phoron_amt = 12 as num
+	var/oxygen_amt = 18 as num
+	var/carbon_amt = 0 as num
 
 /obj/effect/spawner/newbomb/timer
 	name = "TTV bomb - timer"
@@ -154,8 +154,8 @@ CAPABILITIES(/obj/effect/spawner/newbomb)
 
 
 	//Note that the maximum amount of gas you can put in a 70L air tank at 1013.25 kPa and 519K is 16.44 mol.
-	var/phoron_amt = 0
-	var/oxygen_amt = 0
+	var/phoron_amt = 0 as num
+	var/oxygen_amt = 0 as num
 
 CAPABILITIES(/obj/effect/spawner/onetankbomb)
 	map_resolver(GLOBAL_PROC_REF(resolve_loot))

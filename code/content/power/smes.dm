@@ -38,56 +38,56 @@ MSG_DEF(smes/terminal_cut, "You cut the cables and dismantle the power terminal.
 	circuit = /obj/item/circuitboard/smes
 	max_integrity = 500
 
-	var/capacity = 5e6 // maximum charge
+	var/capacity = 5e6 as num // maximum charge
 	/// Starting charge, seeded into Rust when the unit registers. Rust owns the live value:
 	/// read it with stored_charge(), change it with adjust_stored_charge()/set_stored_charge().
-	var/initial_charge = 1e6
+	var/initial_charge = 1e6 as num
 
 	/// The input switch (the window's button, a wire's pulse).
-	var/input_attempt = 0
+	var/input_attempt = 0 as num
 	/// What the input lamp shows: 0 off, 1 trying (nothing to take), 2 charging. Rust's reading, applied by power_poll().
-	var/inputting = 0
+	var/inputting = 0 as num
 	/// The power the unit asks of its input terminals (W).
-	var/input_level = 50000
+	var/input_level = 50000 as num
 	/// The cap on input_level (W): its coils' I/O.
-	var/input_level_max = 200000
+	var/input_level_max = 200000 as num
 
 	/// The output switch.
-	var/output_attempt = 1
+	var/output_attempt = 1 as num
 	/// What the output lamp shows: 0 off, 1 trying (nothing drawn), 2 feeding a load. Rust's reading, applied by power_poll().
-	var/outputting = 0
+	var/outputting = 0 as num
 	/// The power the unit offers its network (W).
-	var/output_level = 50000
+	var/output_level = 50000 as num
 	/// The cap on output_level (W).
-	var/output_level_max = 200000
+	var/output_level_max = 200000 as num
 
 	/// What Rust reported last step (W): the leftover supply the input terminals saw, and what the output delivered.
-	var/input_available = 0
-	var/output_used = 0
+	var/input_available = 0 as num
+	var/output_used = 0 as num
 
 	/// The charge gauge the look shows (0..5).
 	var/last_disp
 
 	/// A wire is cut: the input, or the output, is off whatever its switch says.
-	var/input_cut = 0
-	var/output_cut = 0
+	var/input_cut = 0 as num
+	var/output_cut = 0 as num
 
 	var/name_tag = null
 	/// The unit's input terminals (a pair link: each one's `unit` is this unit).
 	var/list/terminals // Lazy
 	/// Placed with no input terminal: dark and idle until one is built (a unit that loses its terminal later keeps working).
-	var/unwired = FALSE
-	var/grid_check = FALSE // If true, suspends all I/O.
+	var/unwired = FALSE as num
+	var/grid_check = FALSE as num // If true, suspends all I/O.
 	/// What a power failure event emptied out of the unit (list(charge, output switch, input switch)), for power_restore() to put back.
 	var/list/held_through_outage
 	/// Power events applied (tests check that an idle SMES hears none).
-	var/power_event_count = 0
+	var/power_event_count = 0 as num
 	/// Whether initial_charge has been written into the Rust entity.
-	var/charge_seeded = FALSE
+	var/charge_seeded = FALSE as num
 
 	/// The hum while the output feeds a load (owned: made with the unit, deleted with it).
 	var/datum/looping_sound/generator/smes/soundloop
-	var/noisy = FALSE
+	var/noisy = FALSE as num
 
 // What Rust is told (push_to_rust() reads these), and what the look and the window read.
 
@@ -643,7 +643,7 @@ CAPABILITIES(/obj/machinery/power/smes)
 	name = "hybrid power storage unit"
 	desc = "A high-capacity superconducting magnetic energy storage (SMES) unit, modified with alien technology to generate small amounts of power from seemingly nowhere."
 	icon = 'icons/obj/power_vr.dmi'
-	var/recharge_rate = 10000
+	var/recharge_rate = 10000 as num
 	var/overlay_icon = 'icons/obj/power_vr.dmi'
 
 // A hybrid unit's casing is full of alien technology: the wirecutters are not for its terminals, and it makes its own charge every frame while

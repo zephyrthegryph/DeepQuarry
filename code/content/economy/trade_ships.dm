@@ -12,22 +12,22 @@
 	/// The fixed counterparty (its `id`) the ship trades for.
 	var/counterparty_id
 	/// How long the ship stays docked.
-	var/stay_time = 15 MINUTES
+	var/stay_time = 15 MINUTES as num
 	/// Its cargo sells at this fraction of the catalog price (before standing).
-	var/sell_rate = 0.8
+	var/sell_rate = 0.8 as num
 	/// What it wants, it pays this multiple of the spot price for (before standing).
-	var/buy_rate = 1.6
+	var/buy_rate = 1.6 as num
 	/// A specific pack shipped in on request costs this multiple of the catalog price.
-	var/special_markup = 1.5
-	var/listing_count = 5
-	var/bid_count = 2
+	var/special_markup = 1.5 as num
+	var/listing_count = 5 as num
+	var/bid_count = 2 as num
 	/// Relative chance of being the next ship to call.
-	var/weight = 10
+	var/weight = 10 as num
 	/// A black-market ship: not announced, seen and dealt with only through an unlocked console or the faction's own
 	/// agents (its counterparty's covert access).
-	var/covert = FALSE
+	var/covert = FALSE as num
 	/// Its cargo and special orders include contraband packs from any group.
-	var/deals_contraband = FALSE
+	var/deals_contraband = FALSE as num
 
 /// Supply pack groups the ship's cargo is drawn from.
 TYPE_TABLE_DECLARE(/datum/trade_ship_profile, ship_cargo_groups, list())
@@ -148,7 +148,7 @@ TYPE_TABLE(/datum/trade_ship_profile/pharma_runner, ship_cover_names, list("Merc
 	var/datum/trade_ship_profile/profile
 	var/name
 	var/counterparty_id
-	var/arrived_at = 0
+	var/arrived_at = 0 as num
 	COOLDOWN_DECLARE(departs_at)
 	/// Market listing and bid ids the ship opened.
 	var/list/listing_ids

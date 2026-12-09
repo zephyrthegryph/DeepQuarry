@@ -9,11 +9,11 @@
 	icon_state = "outlet"
 	density = TRUE
 	anchored = TRUE
-	var/active = FALSE // Code appendix.
+	var/active = FALSE as num // Code appendix.
 	var/tmp/turf/target	// this will be where the output objects are 'thrown' to.
-	var/mode = 0
-	var/start_eject = 0
-	var/eject_range = 3 //Did you know, in TGcode, it's a default of 2 tiles?
+	var/mode = 0 as num
+	var/start_eject = 0 as num
+	var/eject_range = 3 as num //Did you know, in TGcode, it's a default of 2 tiles?
 
 /obj/structure/disposaloutlet/proc/connect_disposal_outlet()
 

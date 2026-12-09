@@ -5,7 +5,7 @@
 /datum/visualnet
 	// The chunks of the map, mapping the areas that an object can see.
 	var/list/chunks
-	var/ready = 0
+	var/ready = 0 as num
 	var/chunk_type = /datum/chunk
 
 CAPABILITIES(/datum/visualnet)

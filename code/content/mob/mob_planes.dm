@@ -111,8 +111,8 @@ CAPABILITIES(/datum/plane_holder)
 	vis_flags = NONE
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT	//Normally unclickable
 	alpha = 0	//Hidden from view
-	var/desired_alpha = 255	//What we go to when we're enabled
-	var/invis_toggle = FALSE
+	var/desired_alpha = 255 as num	//What we go to when we're enabled
+	var/invis_toggle = FALSE as num
 
 /atom/movable/screen/plane_master/proc/set_desired_alpha(new_alpha)
 	if(new_alpha != alpha && new_alpha > 0 && new_alpha <= 255)
@@ -235,7 +235,7 @@ CAPABILITIES(/datum/plane_holder)
 //AR planemaster does some special image handling
 /atom/movable/screen/plane_master/augmented
 	plane = PLANE_AUGMENTED
-	var/state = FALSE //Saves cost with the lists
+	var/state = FALSE as num //Saves cost with the lists
 	var/mob/my_mob
 
 CAPABILITIES(/atom/movable/screen/plane_master/augmented)

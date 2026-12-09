@@ -9,14 +9,14 @@
 	icon_state = "capacitor"
 	active = 0
 	density = TRUE
-	var/stored_charge = 0	//not to be confused with power cell charge, this is in Joules
-	var/last_stored_charge = 0
-	var/time_since_fail = 100
-	var/max_charge = 8e6	//8 MJ
-	var/max_charge_rate = 400000	//400 kW
+	var/stored_charge = 0 as num	//not to be confused with power cell charge, this is in Joules
+	var/last_stored_charge = 0 as num
+	var/time_since_fail = 100 as num
+	var/max_charge = 8e6 as num	//8 MJ
+	var/max_charge_rate = 400000 as num	//400 kW
 	locked = 0
 	use_power = USE_POWER_OFF //doesn't use APC power
-	var/charge_rate = 100000	//100 kW
+	var/charge_rate = 100000 as num	//100 kW
 	var/tmp/obj/machinery/shield_gen/owned_gen
 
 /// Charges from the cable underneath while bolted down (it parks once full or with nothing to draw).

@@ -140,13 +140,13 @@
 
 	var/id_tag
 	var/master_tag
-	var/frequency = AIRLOCK_FREQ
-	var/command = "cycle"
+	var/frequency = AIRLOCK_FREQ as num
+	var/command = "cycle" as text
 
 	var/datum/radio_frequency/radio_connection
 
 	on = 1
-	var/alert = 0
+	var/alert = 0 as num
 	var/previousPressure
 
 
@@ -278,8 +278,8 @@ CAPABILITIES(/obj/machinery/airlock_sensor)
 	circuit = /obj/item/circuitboard/airlock_cycling
 
 	var/master_tag
-	var/frequency = AMAG_ELE_FREQ
-	var/command = "cycle"
+	var/frequency = AMAG_ELE_FREQ as num
+	var/command = "cycle" as text
 
 	var/datum/radio_frequency/radio_connection
 

@@ -327,7 +327,7 @@ CAPABILITIES(/obj/item/clothing/head/hood_vr/turnip_hood)
 /obj/item/clothing/head/hood/toggleable
 	name = "super special hood"
 	desc = "This hood is so special that you weren't even supposed to lay eyes on it! Tell a developer!"
-	var/open = FALSE
+	var/open = FALSE as num
 
 
 /obj/item/clothing/head/hood/toggleable/colorable

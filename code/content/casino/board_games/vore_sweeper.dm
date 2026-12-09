@@ -12,8 +12,8 @@
 /datum/board_game/vore_sweeper
 	name = GAME_SWEEPER
 	table_icon = "gamble_sweeper"
-	var/grid_size = 8
-	var/mine_count = 10
+	var/grid_size = 8 as num
+	var/mine_count = 10 as num
 	var/mob/dealer
 	var/list/placed_mines
 	var/list/revealed_fields

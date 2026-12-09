@@ -25,7 +25,7 @@
 // the object they are overriding. So all /mob/living together, etc.
 //
 /datum/configuration
-	var/items_survive_digestion = TRUE	//For configuring if the important_items survive digestion
+	var/items_survive_digestion = TRUE as num	//For configuring if the important_items survive digestion
 
 //
 // The datum type bolted onto normal preferences datums for storing Virgo stuff
@@ -42,7 +42,7 @@
 	var/spont_belly_left = null
 	var/spont_belly_right = null
 	var/spont_belly_front = null
-	var/autotransferable = TRUE
+	var/autotransferable = TRUE as num
 	var/list/soulcatcher_prefs
 	var/list/belly_prefs
 

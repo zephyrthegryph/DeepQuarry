@@ -20,10 +20,10 @@
 	level = 1
 	/// Its radio tag (area_air_device()): a map gives it, else it is made unique.
 	var/id_tag = null
-	var/frequency = PUMPS_FREQ
+	var/frequency = PUMPS_FREQ as num
 
 	/// 1 releasing into the room, 0 siphoning out of it.
-	var/pump_direction = 1
+	var/pump_direction = 1 as num
 
 	// The bounds and the checks are the vent's Rust component's (get_/set_ over native_write()): there is no var for them.
 	init_external_pressure_bound = ONE_ATMOSPHERE
@@ -33,12 +33,12 @@
 	init_pressure_checks = VENT_CHECK_EXTERNAL
 
 	// What a "default" radio command restores.
-	var/external_pressure_bound_default = ONE_ATMOSPHERE
-	var/internal_pressure_bound_default = 0
-	var/pressure_checks_default = VENT_CHECK_EXTERNAL
+	var/external_pressure_bound_default = ONE_ATMOSPHERE as num
+	var/internal_pressure_bound_default = 0 as num
+	var/pressure_checks_default = VENT_CHECK_EXTERNAL as num
 
 	/// The volume of its pipe-side air, L (a bigger vent moves more: its flow is fifty times this a second).
-	var/vent_volume = ATMOS_DEFAULT_VOLUME_PUMP
+	var/vent_volume = ATMOS_DEFAULT_VOLUME_PUMP as num
 
 
 CAPABILITIES(/obj/machinery/atmospherics/unary/vent_pump)

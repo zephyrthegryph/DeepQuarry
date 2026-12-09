@@ -8,7 +8,7 @@ GLOBAL_VAR_INIT(allowed_ghost_spawns, 2)
 /datum/tgui_module/ghost_spawn_menu
 	name = "Ghost Spawn Menu"
 	tgui_id = "GhostSpawn"
-	var/active_tab = GHOST_POD_TAB
+	var/active_tab = GHOST_POD_TAB as num
 
 
 /datum/tgui_module/ghost_spawn_menu/tgui_close(mob/user)

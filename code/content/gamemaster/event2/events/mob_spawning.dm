@@ -2,8 +2,8 @@
 
 /datum/event2/event/mob_spawning
 	var/list/spawned_mobs
-	var/use_map_edge_with_landmarks = TRUE // Use both landmarks and spawning from the "edge" of the map. Otherise uses landmarks over map edge.
-	var/landmark_name = "carpspawn" // Which landmark to use for spawning.
+	var/use_map_edge_with_landmarks = TRUE as num // Use both landmarks and spawning from the "edge" of the map. Otherise uses landmarks over map edge.
+	var/landmark_name = "carpspawn" as text // Which landmark to use for spawning.
 
 CAPABILITIES(/datum/event2/event/mob_spawning)
 	ref_many(nameof(spawned_mobs))

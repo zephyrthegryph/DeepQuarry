@@ -14,7 +14,7 @@
 /datum/event2/event/mob_spawning/rogue_drones
 	length_lower_bound = 15 MINUTES
 	length_upper_bound = 20 MINUTES
-	var/drones_to_spawn = 6
+	var/drones_to_spawn = 6 as num
 
 /datum/event2/event/mob_spawning/rogue_drones/set_up()
 	if(prob(10)) // Small chance for a false alarm.

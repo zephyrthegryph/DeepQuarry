@@ -154,7 +154,7 @@ CAPABILITIES(/obj/item/aiModule)
 
 /obj/item/aiModule/safeguard
 	name = "\improper 'Safeguard' AI module"
-	var/targetName = ""
+	var/targetName = "" as text
 	desc = "A 'safeguard' AI module: 'Safeguard <name>. Anyone threatening or attempting to harm <name> is no longer to be considered a crew member, and is a threat which must be neutralized.'"
 
 
@@ -214,7 +214,7 @@ CAPABILITIES(/obj/item/aiModule/safeguard)
 
 /obj/item/aiModule/oneHuman
 	name = "\improper 'OneCrewMember' AI module"
-	var/targetName = ""
+	var/targetName = "" as text
 	desc = "A 'one crew member' AI module: 'Only <name> is a crew member.'"
 
 
@@ -292,8 +292,8 @@ CAPABILITIES(/obj/item/aiModule/oneHuman)
 
 /obj/item/aiModule/freeform // Slightly more dynamic freeform module -- TLE
 	name = "\improper 'Freeform' AI module"
-	var/newFreeFormLaw = "freeform"
-	var/lawpos = 15
+	var/newFreeFormLaw = "freeform" as text
+	var/lawpos = 15 as num
 	desc = "A 'freeform' AI module: '<freeform>'"
 
 CAPABILITIES(/obj/item/aiModule/freeform)
@@ -342,7 +342,7 @@ CAPABILITIES(/obj/item/aiModule/freeform)
 
 /obj/item/aiModule/reset
 	name = "\improper 'Reset' AI module"
-	var/targetName = "name"
+	var/targetName = "name" as text
 	desc = "A 'reset' AI module: 'Clears all, except the inherent, laws.'"
 
 // Use map default laws.
@@ -419,7 +419,7 @@ CAPABILITIES(/obj/item/aiModule/freeform)
 
 /obj/item/aiModule/freeformcore // Slightly more dynamic freeform module -- TLE
 	name = "\improper 'Freeform' core AI module"
-	var/newFreeFormLaw = ""
+	var/newFreeFormLaw = "" as text
 	desc = "A 'freeform' Core AI module: '<freeform>'"
 
 
@@ -445,7 +445,7 @@ CAPABILITIES(/obj/item/aiModule/freeformcore)
 
 /obj/item/aiModule/syndicate // Slightly more dynamic freeform module -- TLE
 	name = "hacked AI module"
-	var/newFreeFormLaw = ""
+	var/newFreeFormLaw = "" as text
 	desc = "A hacked AI law module: '<freeform>'"
 
 

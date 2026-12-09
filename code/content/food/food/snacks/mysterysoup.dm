@@ -11,7 +11,7 @@
 
 /obj/item/reagent_containers/food/snacks/mysterysoup
 	/// Which of the ten mystery recipes it rolled (rolls()).
-	var/mystery_recipe = 0
+	var/mystery_recipe = 0 as num
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/mysterysoup)
 	configure(atom_rules(price_tag = 3))

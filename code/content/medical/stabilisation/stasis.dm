@@ -26,9 +26,9 @@ SERIAL_DEF(stasis_hold, 1, FALSE)
 
 /datum/body
 	/// Fractional biology counter: + the clock_rate_bio rate per frame.
-	var/tmp/stasis_clock = 0
+	var/tmp/stasis_clock = 0 as num
 	/// TRUE when stasis paused the current frame.
-	var/tmp/stasis_paused = FALSE
+	var/tmp/stasis_paused = FALSE as num
 
 /// Advance the biology counter by one frame. Returns TRUE if this frame is paused. The only
 /// reader of the biology clock in the life pipeline.
@@ -203,7 +203,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stasis_rate_source)
 /// The source the stat clock_rate_bio holds its stasis under (one per mob, shared): a stasis bed's or a sleeper's hold on STAT_CLOCK_RATE_BIO
 /// (doc/rewrite/final_api.html section 16.4) reaches the body through it.
 /datum/stasis_rate_source
-	var/name = "biological clock rate"
+	var/name = "biological clock rate" as text
 
 GLOBAL_DATUM_INIT(stasis_rate_source, /datum/stasis_rate_source, new)
 

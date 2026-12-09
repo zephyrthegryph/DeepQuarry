@@ -6,8 +6,8 @@
 	desc = "The base type of fightercraft. Don't spawn this one!"
 
 	var/datum/effect/effect/system/ion_trail_follow/ion_trail
-	var/landing_gear_raised = FALSE //If our landing gear for safely crossing ground turfs is on.
-	var/ground_capable = FALSE //If we can fly over normal turfs and not just space
+	var/landing_gear_raised = FALSE as num //If our landing gear for safely crossing ground turfs is on.
+	var/ground_capable = FALSE as num //If we can fly over normal turfs and not just space
 
 	icon = 'icons/mecha/fighters64x64.dmi' //See ATTRIBUTIONS.md for details on license
 

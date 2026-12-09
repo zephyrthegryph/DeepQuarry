@@ -23,8 +23,8 @@ GLOBAL_LIST_INIT(marker_beacon_colors, list(
 	max_amount = 100
 	no_variants = TRUE
 	w_class = ITEMSIZE_SMALL
-	var/icon_base = "marker"
-	var/picked_color = "random"
+	var/icon_base = "marker" as text
+	var/picked_color = "random" as text
 
 
 CAPABILITIES(/obj/item/stack/marker_beacon)
@@ -107,10 +107,10 @@ MSG_DEF_SELF(marker_beacon/already_there, "There is already a marker beacon here
 	icon = 'icons/obj/lighting.dmi'
 	icon_state = "markerrandom"
 	anchored = TRUE
-	var/icon_base = "marker"
-	var/remove_speed = 15
+	var/icon_base = "marker" as text
+	var/remove_speed = 15 as num
 	var/picked_color
-	var/perma = FALSE
+	var/perma = FALSE as num
 	var/mapped_in_color
 
 

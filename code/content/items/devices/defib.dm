@@ -158,16 +158,16 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 	gender = PLURAL
 	w_class = ITEMSIZE_LARGE
 
-	var/safety = 1 //if you can zap people with the paddles on harm mode
-	var/combat = 0 //If it can be used to revive people wearing thick clothing (e.g. spacesuits)
-	var/cooldowntime = (6 SECONDS) // How long in deciseconds until the defib is ready again after use.
-	var/chargetime = (2 SECONDS)
-	var/chargecost = 1250 //units of charge per zap	//With the default APC level cell, this allows 4 shocks
-	var/burn_damage_amt = 5
-	var/use_on_synthetic = 0 //If 1, this is only useful on FBPs, if 0, this is only useful on fleshies
+	var/safety = 1 as num //if you can zap people with the paddles on harm mode
+	var/combat = 0 as num //If it can be used to revive people wearing thick clothing (e.g. spacesuits)
+	var/cooldowntime = (6 SECONDS) as num // How long in deciseconds until the defib is ready again after use.
+	var/chargetime = (2 SECONDS) as num
+	var/chargecost = 1250 as num //units of charge per zap	//With the default APC level cell, this allows 4 shocks
+	var/burn_damage_amt = 5 as num
+	var/use_on_synthetic = 0 as num //If 1, this is only useful on FBPs, if 0, this is only useful on fleshies
 
-	var/wielded = 0
-	var/cooldown = 0
+	var/wielded = 0 as num
+	var/cooldown = 0 as num
 
 
 /obj/item/shockpaddles/proc/start_cooldown(delay)
@@ -626,12 +626,12 @@ CAPABILITIES(/obj/item/shockpaddles)
 
 /obj/item/shockpaddles/standalone
 	desc = "A pair of shockpaddles powered by an experimental miniaturized reactor" //Inspired by the advanced e-gun
-	var/last_event = 0
+	var/last_event = 0 as num
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
 	var/active = null
 
 /// Reactor overload ticks left after an EMP; it irradiates the area while nonzero.
-/obj/item/shockpaddles/standalone/var/fail_counter = 0
+/obj/item/shockpaddles/standalone/var/fail_counter = 0 as num
 CAPABILITIES(/obj/item/shockpaddles/standalone)
 	every(2 SECONDS, then(PROC_REF(standalone_step)), when = nameof(fail_counter))
 

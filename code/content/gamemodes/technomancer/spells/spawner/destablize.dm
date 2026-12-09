@@ -29,9 +29,9 @@ CAPABILITIES(/obj/item/spell/spawner/destablize)
 	desc = "This can't be good..."
 	icon_state = "blueshatter"
 	time_to_die = null
-	var/pulses_remaining = 40 // Lasts 20 seconds.
-	var/instability_power = 5
-	var/instability_range = 6
+	var/pulses_remaining = 40 as num // Lasts 20 seconds.
+	var/instability_power = 5 as num
+	var/instability_range = 6 as num
 
 CAPABILITIES(/obj/effect/temporary_effect/destablize)
 	setup(PROC_REF(radiate_loop))

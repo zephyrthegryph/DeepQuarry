@@ -11,7 +11,7 @@ MSG_DEF_SELF(teleporter/data_card_required, "needs a data card")
 	circuit = VARIANT(/obj/item/circuitboard/teleporter)
 	dir = 4
 	var/id = null
-	var/one_time_use = 0	//Used for one-time-use teleport cards (such as clown planet coordinates.)
+	var/one_time_use = 0 as num	//Used for one-time-use teleport cards (such as clown planet coordinates.)
 							//Setting this to 1 will set locked to null after a player enters the portal and will not allow hand-teles to open portals to that location.
 	var/datum/tgui_module/teleport_control/teleport_control
 
@@ -136,7 +136,7 @@ CAPABILITIES(/obj/machinery/computer/teleporter)
 	desc = "It's the hub of a teleporting machine."
 	icon_state = "tele0"
 	dir = 4
-	var/accurate = 0
+	var/accurate = 0 as num
 	use_power = USE_POWER_IDLE
 	circuit = /obj/item/circuitboard/teleporter_hub
 	var/obj/machinery/computer/teleporter/com
@@ -204,7 +204,7 @@ CAPABILITIES(/obj/machinery/teleport/hub)
 	icon_state = "controller"
 	dir = 4
 	COOLDOWN_DECLARE(teleport_cooldown)
-	var/engaged = 0
+	var/engaged = 0 as num
 	use_power = USE_POWER_IDLE
 	circuit = /obj/item/circuitboard/teleporter_station
 	var/obj/machinery/teleport/hub/com

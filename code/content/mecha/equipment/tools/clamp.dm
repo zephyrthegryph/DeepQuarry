@@ -3,7 +3,7 @@
 	icon_state = "mecha_clamp"
 	equip_cooldown = 15
 	energy_drain = 10
-	var/dam_force = 20
+	var/dam_force = 20 as num
 	/// The chassis whose cargo bay it loads (any working exosuit: a hoverpod carries a clamp too, not only a ripley).
 	var/obj/mecha/working/cargo_holder
 	required_type = list(/obj/mecha/working)

@@ -6,7 +6,7 @@
 /datum/property_provider/type_var/tag/slot_flag
 	applies_to = /obj/item
 	/// SLOT_* bit.
-	var/flag = 0
+	var/flag = 0 as num
 
 /datum/property_provider/type_var/tag/slot_flag/read_initial(path)
 	var/obj/item/I = path

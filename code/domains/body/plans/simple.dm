@@ -4,7 +4,7 @@
 
 /datum/body/simple
 	/// Cached sum of every load affliction, in points.
-	var/total_load = 0
+	var/total_load = 0 as num
 
 /// A hit always lands as immediate load. A named affliction additionally
 /// takes hold (if it can exist on this plan) and harms over time through its
@@ -113,7 +113,7 @@
 	min_symptoms = 0
 	max_symptoms = 0
 	/// Accumulated injury in points.
-	var/load = 0
+	var/load = 0 as num
 
 /datum/affliction/load/load_value()
 	return load

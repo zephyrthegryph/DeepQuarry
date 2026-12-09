@@ -38,30 +38,30 @@ CAPABILITIES(/mob/observer)
 	anchored = TRUE	//  don't get pushed around
 	var/list/visibleChunks = list() // ALLOW(instance_list): d: per-mob visibleChunks, filled at runtime; mobs are few
 	var/datum/visualnet/ghost/visualnet
-	var/static_visibility_range = 16
+	var/static_visibility_range = 16 as num
 
 	var/can_reenter_corpse
 	var/started_as_observer //This variable is set to 1 when you enter the game as an observer.
 							//If you died in the game and are a ghsot - this will remain as null.
 							//Note that this is not a reliable way to determine if admins started as observers, since they change mobs a lot.
-	var/has_enabled_antagHUD = FALSE
-	var/medHUD = FALSE
-	var/secHUD = FALSE
-	var/antagHUD = FALSE
+	var/has_enabled_antagHUD = FALSE as num
+	var/medHUD = FALSE as num
+	var/secHUD = FALSE as num
+	var/antagHUD = FALSE as num
 	universal_speak = TRUE
-	var/admin_ghosted = FALSE
-	var/anonsay = FALSE
-	var/ghostvision = TRUE //is the ghost able to see things humans can't?
-	var/lighting_alpha = 255
+	var/admin_ghosted = FALSE as num
+	var/anonsay = FALSE as num
+	var/ghostvision = TRUE as num //is the ghost able to see things humans can't?
+	var/lighting_alpha = 255 as num
 	incorporeal_move = TRUE
 	/// If set to TRUE, the ghost is able to whisper. Usually only set if a cultist drags them through the veil.
-	var/is_manifest = FALSE
+	var/is_manifest = FALSE as num
 	COOLDOWN_DECLARE(invisible_toggle_cooldown)
 	var/ghost_sprite = null
 	/// If TRUE, the ghost can be interacted with by the corporeal world (ghost traps, photon pack, etc)
-	var/interact_with_world = TRUE
+	var/interact_with_world = TRUE as num
 	COOLDOWN_DECLARE(revive_notification_cooldown) // world.time of last notification, used to avoid spamming players from defibs or cloners.
-	var/selecting_ghostrole = FALSE
+	var/selecting_ghostrole = FALSE as num
 
 	invisibility = INVISIBILITY_OBSERVER
 	layer = BELOW_MOB_LAYER
@@ -692,7 +692,7 @@ REGISTRY_MEMBERSHIP(/mob/observer/dead, REGISTRY_OBSERVERS)
 	var/mob/observer/dead/ghost
 	var/list/choices
 	var/obj/effect/decal/cleanable/blood/blood
-	var/blood_selected = FALSE
+	var/blood_selected = FALSE as num
 	var/direction
 
 CAPABILITIES(/datum/ghost_doodle_review)

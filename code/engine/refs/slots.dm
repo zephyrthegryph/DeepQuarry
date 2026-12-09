@@ -46,7 +46,7 @@ GLOBAL_REAL(handle_ib, /list)
 GLOBAL_REAL(slot_leak_counts, /list)
 
 /// The datum's slot, 0 until slot_of() is first called on it (a turf's is its position and is never stored).
-/datum/var/tmp/handle_slot = 0
+/datum/var/tmp/handle_slot = 0 as num
 
 /// A turf's slot: the negative of its position packed as x + 512 * (y + 512 * z). Turfs are never deleted, and a position says the same turf
 /// after ChangeTurf(); a level of more than 511 by 511, or a z over 63, has no slot (reported).

@@ -9,19 +9,19 @@
 
 	MATERIAL_BULK(MAT_STEEL, 750)
 
-	var/drain_rate = 1500000		// amount of power to drain per tick
-	var/apc_drain_rate = 5000 		// Max. amount drained from single APC. In Watts.
-	var/dissipation_rate = 20000	// Passive dissipation of drained power. In Watts.
-	var/power_drained = 0 			// Amount of power drained.
-	var/max_power = 1e9				// Detonation point.
-	var/drained_this_tick = 0		// One drain per step, however many callers ask.
+	var/drain_rate = 1500000 as num		// amount of power to drain per tick
+	var/apc_drain_rate = 5000 as num 		// Max. amount drained from single APC. In Watts.
+	var/dissipation_rate = 20000 as num	// Passive dissipation of drained power. In Watts.
+	var/power_drained = 0 as num 			// Amount of power drained.
+	var/max_power = 1e9 as num				// Detonation point.
+	var/drained_this_tick = 0 as num		// One drain per step, however many callers ask.
 
-	var/PN = 0			// The power region we drain
+	var/PN = 0 as num			// The power region we drain
 	var/obj/structure/cable/attached		// the attached cable
 
 
 /// 0 = off, 1 = clamped (off), 2 = operating
-/obj/item/powersink/var/mode = 0
+/obj/item/powersink/var/mode = 0 as num
 
 /// Whether the sink drains (its every() gate, polled).
 /obj/item/powersink/proc/operating(datum/act/A)

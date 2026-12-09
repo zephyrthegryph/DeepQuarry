@@ -15,17 +15,17 @@
 	flags = ON_BORDER|WALL_ITEM
 
 	// TODO - Port use_auto_lights from /vg - for now declare here
-	var/light_power_on = 1
-	var/light_range_on = 2
+	var/light_power_on = 1 as num
+	var/light_range_on = 2 as num
 
 	var/image/panel = null
 
-	var/original_zLevel = 1	// zLevel on which the station map was initialized.
-	var/offsets_settled_flag = FALSE
+	var/original_zLevel = 1 as num	// zLevel on which the station map was initialized.
+	var/offsets_settled_flag = FALSE as num
 	/// The pixel offset the machine settled on (a machine built from a frame sets it a moment after init): the floor marking cancels it.
-	var/decal_offset_x = 0
-	var/decal_offset_y = 0
-	var/bogus = TRUE		// set to 0 when you initialize the station map on a zLevel that has its own icon formatted for use by station holomaps.
+	var/decal_offset_x = 0 as num
+	var/decal_offset_y = 0 as num
+	var/bogus = TRUE as num		// set to 0 when you initialize the station map on a zLevel that has its own icon formatted for use by station holomaps.
 	var/datum/station_holomap/holomap_datum
 
 
@@ -230,8 +230,8 @@ MSG_DEF_SELF(station_map/stand_in_front, "you need to stand in front of %T%")
 	var/x
 	var/y
 	var/z
-	var/offset_x = -8
-	var/offset_y = -8
+	var/offset_x = -8 as num
+	var/offset_y = -8 as num
 	var/filter
 	var/id // used for icon_state of the marker on maps
 	var/icon = 'icons/holomap_markers.dmi'

@@ -30,7 +30,7 @@ BONUS
 		"Resistance 6" = "The target will spin more violently."
 	)
 
-	var/bigspin = FALSE
+	var/bigspin = FALSE as num
 
 	prefixes = list("Spinning ", "Rotatory ")
 	bodies = list("Rotato")

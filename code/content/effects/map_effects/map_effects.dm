@@ -9,7 +9,7 @@
 	// Map effects are ambient: the proximity tracker (code/world/systems/proximity.dm) holds them relevant while a client eye is near.
 	proximity_tracked = TRUE
 	/// If true, the effect is held relevant everywhere: it runs even with nobody around to see it.
-	var/always_run = FALSE
+	var/always_run = FALSE as num
 
 /// An always_run effect is relevant everywhere: it runs even with nobody around to see it.
 CAPABILITIES(/obj/effect/map_effect)
@@ -23,8 +23,8 @@ CAPABILITIES(/obj/effect/map_effect)
 
 // Base type for effects that run on variable intervals.
 /obj/effect/map_effect/interval
-	var/interval_lower_bound = 5 SECONDS // Lower number for how often the map_effect will trigger.
-	var/interval_upper_bound = 5 SECONDS // Higher number for above.
+	var/interval_lower_bound = 5 SECONDS as num // Lower number for how often the map_effect will trigger.
+	var/interval_upper_bound = 5 SECONDS as num // Higher number for above.
 
 /// Runs trigger() every interval while a client is near (STAT_RELEVANCE); parks the rest of the time.
 CAPABILITIES(/obj/effect/map_effect/interval)

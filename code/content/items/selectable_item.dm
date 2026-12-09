@@ -3,10 +3,10 @@
 	desc = "If you find this, you should definitely report this..."
 	icon = 'icons/obj/gifts.dmi'
 	icon_state = "gift1"
-	var/preface_string = "You are about to select an item. Are you sure you want to use it and select one?"
-	var/preface_title = "selectable item"
-	var/selection_string = "Select an item:"
-	var/selection_title = "Item Selection"
+	var/preface_string = "You are about to select an item. Are you sure you want to use it and select one?" as text
+	var/preface_title = "selectable item" as text
+	var/selection_string = "Select an item:" as text
+	var/selection_title = "Item Selection" as text
 
 TYPE_TABLE_DECLARE(/obj/item/selectable_item, selectable_item_options, list("Gift" = /obj/item/a_gift, \
 									"Health Analyzer" = /obj/item/healthanalyzer))
