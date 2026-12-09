@@ -3952,11 +3952,104 @@ Ranked by the CPU-s they still cost on a structural request (`rmarks.py` over l-
 - Link (1-2.5 CPU-s): class strings (275k) and table assignment walk everything; replay after any unit move.
 - ABI batch inputs (0.4-5.2 CPU-s, objaddvar#1 the most): the batch inputs are rebuilt and hashed per unit when the
   callable roster changes.
-- Kept units after a file is added or removed (dmeadd, dmerm): 68,391 units are completed again because their source
-  location's encounter ordinal moved (`UnitCert::check` "source"); a rebase of the origin would keep them, as it does for a
-  moved span. A body added (dmeadd) keeps the carry rows but not the kept units (no unit for the new position).
+- Kept units after a file is added or removed (dmeadd, dmerm): piece 8.
 - Per-request walks that remain cheap but are walks: the source checks' pass over the body list (a hash lookup per
   body), the lowering carry's move by identity (one hash map of the rows when the roster changes length), the rebind's
   value answers (176k, all proven equal; a `ProcedureStatic` and value answer index would cut them).
 - `units_dirty_since` prunes at the asking mark: correct for its one reader (the lowering carry); a second reader needs a
   log.
+
+### Piece 7: init by delta (design, lane 21, 2026-12-08)
+
+Today every structural request walks the 200,838 initializer writes four times (modifier keys, modifier facts, locators,
+values) plus the finish, the allocation, the class projection's member loop and the fragment/assembly key maps. Each
+step is a memo hit, but the hit itself is per-write work (`classify_one_keyed_grouped_in` enters the recording
+evaluator, re-visits the receipt's reads and binds), and every retained structure is positional: `Preparation` and the
+token roster match only when every position's owner and identity are the same, so one inserted or removed write rebuilds
+them all.
+
+The model applied to init:
+
+- **Rows by key.** A write's key is its declaration row (`DeclarationKey`: owner, family, occurrence) and its index
+  within that row's writes; a procedure static's key is its `ProcedureStaticIdentity`. The plan producer keeps, per key,
+  the row's writes and origins (`Arc`), and builds the next plan from `KeyedDeclarations::delta_since`: an unchanged key
+  takes its previous rows, a changed key is captured again, and the emission order is spliced (an `order_changed` delta,
+  or none, captures everything, as today).
+- **Classified rows by key.** The classification keeps, per key, the classified write before token issuance (its
+  modifier fact, semantic classification and pending write) with the receipt's leaves in the reader index
+  (`note_recorded`, piece 3). A key whose row is the previous `Arc` and whose leaves are clean is taken as it is: no
+  evaluator, no admission, no bind. Only changed keys and keys a changed answer reached take today's path.
+- **Positional outputs are renumbered only where they changed.** Token ids, source ordinals, group indices and
+  `runtime_writes` are dense in source order and are output bytes (dmb-equiv against a cold compile holds them to the cold
+  numbering). A delta with no write added or removed changes no position: the previous numbering stands and only the
+  changed rows are re-issued in place. A delta that adds or removes writes shifts every later position; those positions
+  are changed values and are renumbered (pointer moves, no semantic work). The assembly receipt key uses the default's
+  canonical bytes instead of its token id, so a shift does not miss every assembly.
+- **Consumers by key.** The fragment key map and the group bindings are patched for the changed keys; the class
+  projection visits the owners whose member rows or ancestry changed (`ChangeSince::owner_name_dirty`, as the rebind's
+  `Reach`) and keeps the other owners' projections; the startup allocation's `AllocationInput`/`FinalInput` compare
+  only the changed global keys.
+
+Order of work: (a) classified rows by key with the in-place delta (no add/remove: addvar-in-place shapes, body edits of
+initializers, objaddvar#2); (b) rows by key in the plan producer; (c) the add/remove renumbering; (d) the projection and
+allocation by owner. Each lands with its verify (`DMB_INIT_VERIFY`-style: the full walk is run and compared, as the
+lowering carry's verify does) and medians.
+
+### Piece 7a: classification rows by key (landed)
+
+`initializer_policy/classification/keyed_rows.rs`. A published request leaves, per initializer write, its row: the
+write, its modifier fact, the classified write before token issuance, the two store variants and the receipts that
+admitted them. The row key is the write's existing modifier key (context digest, `fragment_locator`, and the count of
+earlier writes of the same lexical owner with that locator: the key includes the owner, so counting per owner gives the
+bytes the global count gave), so a write keeps its key while writes are added or removed around it. Rows are grouped by
+lexical owner; an owner whose rows are all kept is kept as one shared pointer. The next request looks each write up (its
+own position in its owner first, a per-owner index only when that misses) and takes the row as it is when the write is
+equal, the class key is the row's and both receipts hold (`first_changed_receipted`: a leaf the reader index holds clean
+costs one lookup): no store visit, no recording evaluator, no bind, no modifier evaluation. The pending lease takes the
+published claims in one pass and releases those of rows not kept; when the published claims do not match the rows the
+request falls back to today's `retain_current_keys`. Token ids, groups and source ordinals are issued by
+`finish_pending_shared` from the rows (dense, source order: the renumbering); with no position shifted the roster's
+positional check still reuses the previous tokens. `Preparation` keeps only the buckets; its positional `Locations`
+and `ModifierLocations` are deleted.
+
+`DMB_INIT_VERIFY=1` runs the store path for every write as well and compares facts, classified writes, tokens and
+groups (`native init verify: N writes compared, M differ`). Verified (v21m1, v21n2: warm newtype addvar rmvar rmproc
+dmeadd dmerm revert, every verify mode): 0 differ on every shape, images equivalent, dmb-equiv only
+`order.var_name_strings`. Writes through the store path / kept by key: newtype 2 / 200,847, addvar 1 / 200,849, rmvar 0 /
+200,849, dmeadd 4 / 200,847, rmproc, dmerm, revert 0 / all (before: every write visited the stores, 200,840 hits).
+Classification wall 0.68-0.80 s to 0.25-0.30 s on the structural shapes. Unit test
+`added_and_removed_writes_keep_every_other_row_and_renumber_tokens`.
+
+Medians of 3 interleaved sessions (l-a4/a6/a7 the landed pieces 3-6, n-a4/a6/a7 with 7a; CPU-s whole request, the
+machine under other lanes' load, so differences under about 1 CPU-s are noise):
+
+| shape | before | after | | shape | before | after |
+|---|---|---|---|---|---|---|
+| warm | 151.4 | 151.1 | | header | 21.7 | 20.2 |
+| noop | 1.6 | 1.4 | | rmproc | 26.4 | 26.3 |
+| newtype | 30.9 | 30.8 | | reparent | 24.4 | 25.1 |
+| addvar | 19.4 | 18.9 | | midtype | 20.5 | 18.7 |
+| rmvar | 20.5 | 19.9 | | dmeadd | 23.4 | 23.4 |
+| body | 4.3 | 4.5 | | rmtype | 25.7 | 24.8 |
+| addstr | 7.8 | 7.5 | | dmerm | 28.1 | 28.7 |
+| dropstr | 5.5 | 4.9 | | revert | 24.4 | 24.4 |
+
+The classification's 0.4-0.5 s of wall is the measurable part; the rest of init (locators, values, the token finish, the
+projection and the allocation) still walks every write and is 7b-7d.
+
+### Piece 8: kept units across a file added to or removed from the include order
+
+A file added to or removed from the include order shifts the include numbering (encounter ordinal, include occurrence and
+chain) of every later file, and `UnitCert::check` called those units dirty ("source": 68,391 units completed again on
+dmeadd and dmerm). A unit whose source location names the same place (`same_place`: path, semantic path, line, span,
+macro expansions; the span's offsets, not its file id, which is include numbering too) and whose setting origins do too
+only moved: it is rebased like a unit whose expanded span moved (`rebase_origin` replaces the origin, which holds the
+location). A place that differs reports which part (`source path`, `source line`, `source span`, `source macro
+expansions`). `DMB_LOWERING_VERIFY=1` compares the rebased kept units with the walk.
+
+Verified (e21-13, warm dmeadd dmerm revert, every verify mode): dmeadd 75,300 moved and rebased, 5 dirty (the added
+body, 1 changed code, 3 "moved, not rebased"); dmerm and revert 75,300-75,301 moved and rebased, 3 dirty; kept units
+verify 127,638-127,639 positions compared, 0 differ; images equivalent after revert (dmb-equiv only
+`order.var_name_strings`). Before (e21-12): 75,296-75,298 dirty by "source", 52,345 positions compared. The first
+attempt compared the whole span and kept nothing (the span holds the file id); the reason split above found it.
+
