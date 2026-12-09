@@ -37,7 +37,7 @@ OUT_FONT_DIR = os.path.join(ROOT, "html", "font-awesome", "webfonts")
 SCAN_ROOTS = ["code", "interface", "strings", "maps", "html", "tgui/packages", "config"]
 SCAN_EXTS = (".dm", ".ts", ".tsx", ".js", ".html", ".json", ".scss", ".dmm", ".txt", ".yml", ".toml")
 SKIP_DIRS = {"node_modules", "font-awesome", "changelogs", ".git"}
-SKIP_FILES = {"font_awesome_icons.dm", "var_setters.dm"}  # generated lists: FA_ICON_* names every icon; set_var_by_name() names every variable (a var called `prescription`)
+SKIP_FILES = {"font_awesome_icons.dm", "var_setters.dm", "var_getters.dm"}  # generated lists: FA_ICON_* names every icon; set_var_by_name() and get_var_by_name() name every variable (a var called `prescription`)
 
 # Icon names assembled at runtime, one entry per site, so nothing goes missing.
 EXTRA_ICONS = {

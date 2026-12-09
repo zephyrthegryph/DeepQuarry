@@ -3747,6 +3747,7 @@
 #include "code\content\structures\stool_bed_chair_nest\wheelchair.dm"
 #include "code\content\structures\stool_bed_chair_nest\wheelchair_item.dm"
 #include "code\domains\world_model\turf\turf.dm"
+#include "code\engine\_generated\var_getters.dm"
 #include "code\engine\_generated\var_setters.dm"
 #include "code\content\turfs\turf_changing.dm"
 #include "code\content\turfs\flooring\seasonal.dm"
