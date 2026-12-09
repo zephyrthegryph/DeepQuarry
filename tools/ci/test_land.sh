@@ -17,6 +17,16 @@ cp "$here/tools/hooks/pre-push" .git/hooks/pre-push; chmod +x .git/hooks/pre-pus
 export LAND_LANE_ROOT="$(cd "$tmp/lanes" && pwd -W 2>/dev/null || pwd)"
 master_moves() { git -C "$tmp/lanes/a" push -q origin "$(git -C "$tmp/lanes/a" commit-tree -p origin/master -m other "$(git -C "$tmp/lanes/a" rev-parse origin/master^{tree})"):refs/heads/master"; git fetch -q origin; }
 lane() { git switch -qc "$1" origin/master; echo "$1" >>code/a.dm; git add -A; git commit -qm "$1"; }
+# The manifest generator as land.sh runs it: gen_dme.py with the modules it imports (dm_filecache.py, gen_test_includes.py) and their specs,
+# and the repo's .gitignore (the generators' cache, data/dme-gen-cache, is ignored there, as in every real checkout).
+stage_gen() {
+	mkdir -p tools/build
+	cp "$here/tools/build/gen_dme.py" "$here/tools/build/dm_filecache.py" "$here/tools/build/gen_test_includes.py" tools/build/
+	printf "scan code\n" >tools/build/dme_spec.txt; : >tools/build/test_includes_spec.txt; cp "$here/.gitignore" .gitignore
+	# The test tree's aggregators gen_test_includes.py fills: a unit-test list with its include block, settled once so the fixture starts current.
+	mkdir -p code/tests/unit_tests; printf '// BEGIN_INCLUDE\n// END_INCLUDE\n\n#undef TEST_FIXTURE\n' >code/tests/unit_tests/_unit_tests.dm
+	python3 tools/build/gen_test_includes.py >/dev/null
+}
 
 lane l/plain; out="$(bash "$land" 2>&1)"; rc=$?
 if [ "$rc" = 0 ] && git merge-base --is-ancestor HEAD origin/master; then ok "a clean lane lands, through the real pre-push hook"; else bad "plain: rc=$rc $out"; fi
@@ -39,13 +49,13 @@ echo mine >code/b.dm; git add -A; git commit -qm resolved; out="$(bash "$land" 2
 [ "$rc" = 0 ] && ok "after resolving it lands" || bad "resolved: rc=$rc $out"
 # a fluffstation.dme both sides edited at the same line merges through the dme driver, not into a conflict
 git fetch -q origin; git switch -qc l/dme-base origin/master; mkdir -p tools/build
-cp "$here/tools/build/dme_merge_driver.sh" "$here/tools/build/gen_dme.py" tools/build/; printf "scan code\n" >tools/build/dme_spec.txt; cp "$here/.gitattributes" .gitattributes
+cp "$here/tools/build/dme_merge_driver.sh" tools/build/; stage_gen; cp "$here/.gitattributes" .gitattributes
 printf '#include "code\\a.dm"\n#include "code\\b.dm"\n' >fluffstation.dme; echo c >code/c.dm; echo d >code/d.dm; git add -A; git commit -qm dme; bash "$land" >/dev/null 2>&1; git fetch -q origin
 git switch -qc l/dme-theirs origin/master; printf '#include "code\\a.dm"\n#include "code\\c.dm"\n#include "code\\b.dm"\n' >fluffstation.dme; git commit -qam theirs; git push -q origin HEAD:master; git fetch -q origin
 git switch -qc l/dme-mine HEAD~1; printf '#include "code\\a.dm"\n#include "code\\d.dm"\n#include "code\\b.dm"\n' >fluffstation.dme; git commit -qam mine; out="$(bash "$land" 2>&1)"; rc=$?
 if [ "$rc" = 0 ] && git show origin/master:fluffstation.dme | grep -q 'c\.dm' && git show origin/master:fluffstation.dme | grep -q 'd\.dm' && ! git show origin/master:fluffstation.dme | grep -q '<<<<'; then ok "a fluffstation.dme conflict resolves through the driver"; else bad "dme: rc=$rc $out"; fi
 # a lane whose merged manifest is stale (an order gen_dme.py would not write) lands with it regenerated, never stale
-git fetch -q origin; git switch -qc l/dme-stale origin/master; mkdir -p tools/build; cp "$here/tools/build/gen_dme.py" tools/build/; printf "scan code\n" >tools/build/dme_spec.txt; echo e >code/e.dm; printf '#include "code\\e.dm"\n#include "code\\a.dm"\n' >fluffstation.dme; git add -A; git commit -qm stale; out="$(bash "$land" 2>&1)"; rc=$?
+git fetch -q origin; git switch -qc l/dme-stale origin/master; stage_gen; echo e >code/e.dm; printf '#include "code\\e.dm"\n#include "code\\a.dm"\n' >fluffstation.dme; git add -A; git commit -qm stale; out="$(bash "$land" 2>&1)"; rc=$?
 want="$(python3 tools/build/gen_dme.py >/dev/null 2>&1; cat fluffstation.dme)"
 if [ "$rc" = 0 ] && grep -q 'regenerated' <<<"$out" && [ "$(git show origin/master:fluffstation.dme)" = "$want" ] && [ -z "$(git status --porcelain)" ]; then ok "a stale manifest is regenerated and committed before the push"; else bad "stale dme: rc=$rc $out"; fi
 git switch -q master; out="$(bash "$land" 2>&1)"; rc=$?
