@@ -70,6 +70,12 @@ pub struct AbiArtifacts {
     pub(super) retained: std::sync::Mutex<Option<retained::Retained>>,
     /// Units served by the retained preparation (`retained`), over the store's life.
     pub(super) retained_reused: AtomicUsize,
+    /// The last successful preparation's rows by roster order (`retained::Rows`): a request whose roster differs admits
+    /// the rows nothing it changed reached without asking them again.
+    pub(super) retained_rows: std::sync::Mutex<Option<Arc<retained::Rows>>>,
+    pub(super) rows_unasked: AtomicUsize,
+    /// The last request's boundary selections by unit identity (`engine_abi_coverage::SelectionRows`).
+    pub(super) boundary_rows: std::sync::Mutex<Option<Arc<crate::engine_abi_coverage::SelectionRows>>>,
 }
 impl Default for AbiArtifacts {
     fn default() -> Self {
@@ -97,6 +103,9 @@ impl Default for AbiArtifacts {
             pruned: Default::default(),
             retained: Default::default(),
             retained_reused: AtomicUsize::new(0),
+            retained_rows: Default::default(),
+            rows_unasked: AtomicUsize::new(0),
+            boundary_rows: Default::default(),
         }
     }
 }
@@ -109,6 +118,8 @@ impl AbiArtifacts {
             .prune_for_pressure(bytes, Self::compact_payload_charge);
         *self.pruned.lock().unwrap_or_else(|error| error.into_inner()) = None;
         retained::release(self);
+        *self.retained_rows.lock().unwrap_or_else(|error| error.into_inner()) = None;
+        *self.boundary_rows.lock().unwrap_or_else(|error| error.into_inner()) = None;
         self.groups.prune();
         report
     }
@@ -201,6 +212,10 @@ impl AbiArtifacts {
     }
     pub fn clean_leaves(&self) -> usize {
         self.clean_leaves.load(Ordering::Relaxed)
+    }
+    /// Rows admitted unasked from the last preparation's rows (`retained::Rows`), over the store's life.
+    pub fn rows_unasked(&self) -> usize {
+        self.rows_unasked.load(Ordering::Relaxed)
     }
     /// Units taken from the retained preparation without admitting any row (`retained`).
     pub fn retained_reused(&self) -> usize {

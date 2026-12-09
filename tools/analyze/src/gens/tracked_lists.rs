@@ -28,7 +28,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::sem::gen::{GenCx, GenOut, Generator};
-use crate::tree::{SourceFile, CODE_DM};
+use crate::tree::SourceFile;
 use crate::pat_match;
 
 /// One TRACKED list var: the type that declares it and the var.
@@ -61,7 +61,7 @@ pub fn declarations_in(f: &SourceFile) -> Vec<Decl> {
 
 /// Every TRACKED declaration in the tree, sorted.
 pub fn declarations(tree: &crate::tree::Tree) -> Vec<Decl> {
-    let files = tree.select(&CODE_DM);
+    let files = crate::sem::decls::decl_files(tree);
     let facts: Vec<Vec<Decl>> = crate::incr::facts("tracked-list-decls", &files, declarations_in);
     let mut all: Vec<Decl> = facts.into_iter().flatten().collect();
     all.sort();
@@ -220,7 +220,7 @@ pub fn op_names_in(f: &SourceFile) -> Vec<String> {
 
 /// Every name any source file uses that could be a generated list op.
 pub fn op_names(tree: &crate::tree::Tree) -> BTreeSet<String> {
-    let files = tree.select(&CODE_DM);
+    let files = crate::sem::decls::decl_files(tree);
     crate::incr::facts("tracked-list-op-names", &files, op_names_in).into_iter().flatten().collect()
 }
 
@@ -244,7 +244,7 @@ fn lookalikes(f: &SourceFile) -> Vec<(u32, String, String)> {
 
 /// The generated proc names some other file already defines on the same type: `(type, name)`.
 fn taken(sem: &crate::sem::Sem, tree: &crate::tree::Tree) -> std::collections::BTreeSet<(String, String)> {
-    let files = tree.select(&CODE_DM);
+    let files = crate::sem::decls::decl_files(tree);
     let facts: Vec<Vec<(u32, String, String)>> = crate::incr::facts("tracked-list-lookalikes", &files, lookalikes);
     let mut out = std::collections::BTreeSet::new();
     for (f, rows) in files.iter().zip(facts) {

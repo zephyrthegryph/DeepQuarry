@@ -78,7 +78,7 @@ The compiler's profile changes how fast it compiles, never what it writes: the s
 (checked when this split was made, below). So game benchmarks, the all-up build and the server run the published dev-fast compiler;
 only a number about the compiler itself needs `release`.
 
-**The publish build.** A committed tree's compiler is built from one source tree, `E:/fluff-cache/dmb-build-src`
+**The publish build.** A committed tree's compiler is built from one source tree, `E:/fluff-cache/publish-src`
 (`tools/build/lib/dmbc_publish_source.ts`): the build copies HEAD's blobs under `tools/dmb`, `tools/analyze` and `runtime` there,
 writing only a file whose blob changed and deleting a file HEAD dropped, then runs cargo there into the one shared target
 `E:/fluff-cache/dmb-build/<profile>`. Every worktree's publish therefore compiles the same paths with the same mtimes, so cargo's
