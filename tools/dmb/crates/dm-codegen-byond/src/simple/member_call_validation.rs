@@ -35,18 +35,8 @@ impl Compiler<'_> {
         // as invalid, independent of other owners declaring the same name.
         // Standalone compatibility APIs without semantic authority retain their
         // existing contract. Explicit call(receiver,name) remains dynamic.
-        if self.lookup.is_some() {
-            if let ExprKind::Ident(name) = &object.kind {
-                let untyped = if self.local_slots.contains_key(name) {
-                    self.local_types.get(name).is_none()
-                } else {
-                    self.bindings.parameters.iter().any(|formal| formal == name)
-                        && !self.bindings.parameter_types.contains_key(name)
-                };
-                if untyped {
-                    return Err(self.undefined_member_call(object, selector, ".", statement));
-                }
-            }
+        if self.lookup.is_some() && self.is_untyped_binding(object) {
+            return Err(self.undefined_member_call(object, selector, ".", statement));
         }
         Ok(self
             .expression_member_proc(object, selector)?
