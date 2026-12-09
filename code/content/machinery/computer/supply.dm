@@ -451,7 +451,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 		"ref" = handle_of(P),
 		"random" = P.num_contained,
 	)
-	tgui_modal_message(src, "view_crate", "", null, payload)
+	tgui_modal_message(src, "view_crate", "", payload)
 	return TRUE
 
 /obj/machinery/computer/supplycomp/proc/ui_act_request_crate_multi(datum/act/op/A, ref, personal)

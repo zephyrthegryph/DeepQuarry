@@ -39,7 +39,7 @@
 			return null
 		owners = list()
 		for(var/text in rows)
-			var/owner = text2path(text)
+			var/owner = text2type(text)
 			if(owner)
 				owners += owner
 		owners_by_table[table_name] = owners

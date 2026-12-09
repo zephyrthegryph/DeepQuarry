@@ -882,6 +882,11 @@ impl<'a, 's> ProcCx<'a, 's> {
         if p.is_builtin() {
             return builtin_result(name, &[]);
         }
+        // `text2type()` (code/host/helpers/text2type.dm) is the one caller of `text2path()` and returns its result or null: a path, as
+        // `text2path()` reads above (runtime/docs/typed_contracts.md section 8). DM has no `as` return that spells a path. Only the global proc has the name, so a call from a type proc's scope is it too.
+        if name == "text2type" {
+            return vec![St::Path, St::Null];
+        }
         match t.get_proc_declaration(name).and_then(|d| return_st(&d.return_type)) {
             Some(s) => vec![s, St::Null],
             None => vec![St::Unk(Reason::UntypedProcReturn)],

@@ -158,7 +158,7 @@
 		common = i - 1
 	if(common < length(ref))
 		ref.Cut(common + 1)
-	return text2path(jointext(ref, "/"))
+	return text2type(jointext(ref, "/"))
 
 /datum/unit_test/gear_variant_sprite
 

@@ -50,7 +50,7 @@
 	else if(istext(I.data))
 		if (length(I.data) > 2) // Ensure string is not empty.
 			if (copytext(I.data, 1, 2) == "/")
-				var/desired_type = text2path(I.data)
+				var/desired_type = text2type(I.data)
 				for(var/atom/thing in nearby_things)
 					var/atom/movable/M = thing
 					if(ismob(M) && M:stat == DEAD && get_pin_data(IC_INPUT, 3) == TRUE) // Ignore dead mobs if requested.

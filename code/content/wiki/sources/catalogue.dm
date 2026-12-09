@@ -198,7 +198,7 @@ GLOBAL_LIST_INIT(wiki_station_map_dirs, list("maps/southern_cross/"))
 					var/at = findtext(line, mark)
 					if(at && at < stop)
 						stop = at
-				var/path = text2path(copytext(line, 1, stop))
+				var/path = text2type(copytext(line, 1, stop))
 				if(path && wiki_catalogue_kind(path))
 					.[path] = TRUE
 
@@ -207,7 +207,7 @@ GLOBAL_LIST_INIT(wiki_station_map_dirs, list("maps/southern_cross/"))
 	. = list()
 	var/list/catalog = vending_catalog_load()
 	for(var/type_text in catalog)
-		var/vendor = text2path(type_text)
+		var/vendor = text2type(type_text)
 		if(!vendor)
 			continue
 		for(var/section in list("products", "premium"))
@@ -574,4 +574,4 @@ GLOBAL_LIST_INIT(wiki_item_size_names, list("Tiny", "Small", "Normal", "Bulky", 
 	var/text = "[path]"
 	var/brace = findtext(text, "{")
 	// A var-edited literal is not a plain path: initial() reads nothing from it. Its text names the base type (with or without the braces).
-	return text2path(brace ? copytext(text, 1, brace) : text) || path
+	return text2type(brace ? copytext(text, 1, brace) : text) || path

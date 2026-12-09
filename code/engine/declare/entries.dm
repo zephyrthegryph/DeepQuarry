@@ -236,7 +236,7 @@
 	if(!at)
 		stack_trace("link(): [end_text] is not /type::var")
 		return list(null, null)
-	return list(text2path(copytext(end_text, 1, at)), copytext(end_text, at + 2))
+	return list(text2type(copytext(end_text, 1, at)), copytext(end_text, at + 2))
 
 /// A slot: an object that lives inside the holder (section 6). Backed by the containment ledger; the entry is the declaration the
 /// ledger, the reach gate and the state-graph's SLOT_CONSTRUCTION read.

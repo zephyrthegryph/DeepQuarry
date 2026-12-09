@@ -456,6 +456,7 @@ refused	code/content/mob/language/station.dm	space_chance = 30
 refused	code/content/mob/language/station.dm	space_chance = 10
 refused	code/content/mob/language/station.dm	space_chance = 50
 refused	code/content/mob/language/station.dm	space_chance = 20
+refused	code/content/mob/living/carbon/human/human_look.dm	colour = T.watercolor || T.color
 refused	code/content/mob/language/station.dm	space_chance = 20
 refused	code/content/mob/living/carbon/human/human_look.dm	colour = T.watercolor || T.color
 refused	code/content/mob/living/carbon/human/species/outsider/vox.dm	pain_verb_1p = "shriek"
@@ -2759,7 +2760,7 @@ unproven	code/content/machinery/jukebox.dm	STAMP(src, media_start_time, CLOCK_WO
 unproven	code/content/machinery/jukebox.dm	hacked = newhacked
 unproven	code/content/machinery/jukebox.dm	set_loop_mode(sanitize_inlist(newval, list(JUKEMODE_NEXT, JUKEMODE_RANDOM, JUKEMODE_REPEAT_SONG, JUKEMODE_PLAY_ONCE), loop_mode))
 unproven	code/content/machinery/lightswitch.dm	area = get_area(src) // a location: a plain var
-unproven	code/content/machinery/lightswitch.dm	area = locate(text2path("/area/[otherarea]"))
+unproven	code/content/machinery/lightswitch.dm	area = locate(text2type("/area/[otherarea]"))
 unproven	code/content/machinery/machine_service.dm	current_cost_machinery += TICK_USAGE_TO_MS(started)
 unproven	code/content/machinery/machine_service.dm	current_cost_powernets += TICK_USAGE_TO_MS(begin_started)
 unproven	code/content/machinery/machine_service.dm	current_cost_powernets += TICK_USAGE_TO_MS(power_started)
@@ -5385,6 +5386,7 @@ unproven	code/engine/kernel/sequence.dm	next_run = now
 unproven	code/engine/kernel/sequence.dm	next_run = now + interval
 unproven	code/engine/kernel/sequence.dm	state.acc = acc - count * step
 unproven	code/engine/kernel/sequence.dm	F.dt = dt
+unproven	code/engine/kernel/sequence.dm	state.asleep = asleep
 unproven	code/engine/kernel/sequence.dm	F.dt = dt
 unproven	code/engine/kernel/sequence.dm	state.asleep = asleep
 unproven	code/engine/kernel/sequence.dm	state.table = seq.table_for(E, null)
@@ -6104,6 +6106,8 @@ unproven	code/world/systems/internal_wiki.dm	title = initial(D.name)
 unproven	code/world/systems/internal_wiki.dm	title = T.get_name()
 unproven	code/world/systems/job.dm	STAMP(src, last_role_request_at, CLOCK_WORLD)
 unproven	code/world/systems/job.dm	user_mail_acc.password = GenerateKey()
+unproven	code/world/systems/lighting.dm	KERNEL_SPLIT_TICK
+unproven	code/world/systems/lighting.dm	KERNEL_SPLIT_TICK
 unproven	code/world/systems/lighting.dm	KERNEL_SPLIT_TICK
 unproven	code/world/systems/lighting.dm	KERNEL_SPLIT_TICK
 unproven	code/world/systems/mapping.dm	using_map.overmap_z = GLOB.map_templates_loaded[using_map.overmap_z]
@@ -7087,7 +7091,7 @@ list_op	code/content/items/devices/translocator.dm	LAZYOR(warned_users, user.cke
 list_op	code/content/items/devices/translocator.dm	LAZYOR(warned_users, user.ckey)
 list_op	code/content/items/devices/uplink_random_lists.dm	GLOBAL_DATUM_INIT(default_uplink_selection, /datum/uplink_random_selection/default, new)
 list_op	code/content/items/devices/uplink_random_lists.dm	GLOBAL_DATUM_INIT(all_uplink_selection, /datum/uplink_random_selection/all, new)
-list_op	code/content/items/paintkit.dm	LAZYOR(allowed_types, text2path(path))
+list_op	code/content/items/paintkit.dm	LAZYOR(allowed_types, text2type(path))
 list_op	code/content/items/stacks/marker_beacons.dm	GLOBAL_LIST_INIT(marker_beacon_colors, list(
 list_op	code/content/items/stacks/stack.dm	GLOBAL_VAR_INIT(fab_trace, FALSE)
 list_op	code/content/items/tool_checks.dm	GLOBAL_LIST_INIT(common_tools, list(

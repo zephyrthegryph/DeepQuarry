@@ -11,7 +11,7 @@
 
 /datum/preference/nif_path/pref_deserialize(input, datum/preferences/preferences)
 	if(istext(input))
-		var/path = text2path(input)
+		var/path = text2type(input)
 		if(ispath(path, /obj/item/nif))
 			return path
 		return null

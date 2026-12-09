@@ -49,7 +49,7 @@ CAPABILITIES(/datum/prompt/text/mob_type)
 		return
 
 	if(istext(new_type))
-		new_type = text2path(new_type)
+		new_type = text2type(new_type)
 
 	if( !ispath(new_type) )
 		to_chat(src, "Invalid type path (new_type = [new_type]) in change_mob_type(). Contact a coder.")

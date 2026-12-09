@@ -355,7 +355,7 @@
 /datum/ask_sequence/picker/vv_pick/proc/read_typed()
 	if(!typed)
 		return ASK_STOP
-	var/path = text2path(typed)
+	var/path = text2type(typed)
 	if(!path)
 		to_chat(actor(), span_warning("Type not found."), confidential = TRUE)
 		return ASK_STOP

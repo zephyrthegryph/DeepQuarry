@@ -115,7 +115,7 @@ GLOBAL_LIST_EMPTY(dispenser_presets)
 			else
 				//Create a tank (if such a thing exists for this species)
 				var/tanktext = "/obj/item/tank/" + "[user.species?.breath_type]"
-				var/obj/item/tank/tankpath = text2path(tanktext)
+				var/obj/item/tank/tankpath = text2type(tanktext)
 
 				if(tankpath)
 					var/obj/item/life_support = new tankpath(voidsuit)
@@ -689,7 +689,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser/custom)
 			if(ispath(t))
 				continue
 			types -= t
-			var/tnew = text2path(t)
+			var/tnew = text2type(t)
 			if(ispath(tnew))
 				types += tnew
 

@@ -484,7 +484,7 @@
 		TEST_ASSERT_EQUAL(S.safety, row[8], "[ref]: safety starts on where there is one")
 	// The old paths are gone as types: only the behaviours that differ (the chem sprayer, the hose nozzle, the water flower) are subtypes.
 	for(var/key in expected)
-		TEST_ASSERT_NULL(text2path("/obj/item/reagent_containers/spray/[key]"), "/obj/item/reagent_containers/spray/[key] is no type any more")
+		TEST_ASSERT_NULL(text2type("/obj/item/reagent_containers/spray/[key]"), "/obj/item/reagent_containers/spray/[key] is no type any more")
 	for(var/path in subtypesof(/obj/item/reagent_containers/spray))
 		TEST_ASSERT(ispath(path, /obj/item/reagent_containers/spray/chemsprayer) || path == /obj/item/reagent_containers/spray/waterflower, "[path] is a subtype of the spray bottle that is not a behaviour")
 	// The old path still resolves for a map (variant_alias_of): the row's vars on the one type.

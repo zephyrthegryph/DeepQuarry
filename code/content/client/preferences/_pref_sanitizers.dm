@@ -150,7 +150,7 @@
 
 /datum/preference/nif_path/sanitize(value, datum/preferences/preferences)
 	if(value && !ispath(value))
-		value = text2path(value)
+		value = text2type(value)
 	if(value && !ispath(value, /obj/item/nif))
 		return null
 	// No-free-NIFs check for protean: handled by /datum/preference_constraint/species_strips_protean_nif.

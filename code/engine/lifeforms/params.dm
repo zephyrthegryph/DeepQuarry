@@ -112,7 +112,7 @@
 		given = given ? given.Copy() : list()
 		var/slash = findlasttext(type, "/")
 		given["variant"] = copytext(type, slash + 1)
-		type = text2path(copytext(type, 1, slash))
+		type = text2type(copytext(type, 1, slash))
 	if(!ispath(type, /datum))
 		CRASH("make([type]): not a type")
 	var/datum/make_args/M = new

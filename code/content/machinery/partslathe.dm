@@ -291,7 +291,7 @@ CAPABILITIES(/obj/machinery/partslathe)
 	var/mob/user = A.actor
 	var/obj/item/card/id/producer_id = user.GetIdCard()
 	var/producer_account = producer_id?.associated_account_number || 0
-	var/type_to_build = text2path(queue)
+	var/type_to_build = text2type(queue)
 	var/datum/category_item/partslathe/to_build = ispath(type_to_build, /datum) ? partslathe_recipies[type_to_build] : null
 	if(to_build)
 		addToQueue(to_build, producer_account)
