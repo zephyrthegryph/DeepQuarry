@@ -294,8 +294,8 @@ CAPABILITIES(/obj/item/gun/magnetic/matfed/phoronbore)
 	set_generator_state(GEN_OFF)
 
 /obj/item/gun/magnetic/matfed/phoronbore/loaded
-	cell = /obj/item/cell/apc
-	capacitor = /obj/item/stock_parts/capacitor
+	cell_type = /obj/item/cell/apc
+	capacitor_type = /obj/item/stock_parts/capacitor
 
 #undef GEN_STARTING
 #undef GEN_OFF

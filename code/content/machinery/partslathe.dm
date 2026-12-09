@@ -20,7 +20,6 @@
 	name = "parts lathe"
 	icon = 'icons/obj/partslathe_vr.dmi'
 	icon_state = "partslathe-idle"
-	circuit = VARIANT(/obj/item/circuitboard/partslathe)
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_IDLE
@@ -217,7 +216,7 @@ CAPABILITIES(/obj/machinery/partslathe)
 	cell_grid(w = 1, h = 2, holds = nameof(copy_board), access = needs(req_is(nameof(busy), FALSE, because = MSG(partslathe/busy))))
 	per_type(nameof(storage_capacity), PROC_REF(build_storage_capacity), copy_on_write = TRUE)
 	per_type(nameof(materials), PROC_REF(build_materials), copy_on_write = TRUE)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/partslathe), maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(update_recipe_list))
 	configure(uses_power(idle = 30, active = 5000))
 	default_parts()

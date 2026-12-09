@@ -13,7 +13,6 @@
 	density = FALSE
 	layer = ABOVE_WINDOW_LAYER
 	vis_flags = VIS_HIDE
-	circuit = VARIANT(/obj/item/circuitboard/injector_maker)
 	var/obj/item/reagent_containers/beaker = null
 	var/list/beaker_reagents_list
 
@@ -52,6 +51,7 @@ CAPABILITIES(/obj/machinery/injector_maker)
 	op("eject_beaker", hand(), ungated(), gesture(GESTURE_ALT), when(PROC_REF(has_beaker)), label("Eject beaker"), then(PROC_REF(beaker_ejected)))
 	op("use", hand(), ungated(), label("Use"), then(PROC_REF(touched)))
 	default_parts()
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/injector_maker)))
 
 /// What it holds: a beaker, injectors, plastic, in every combination.
 /obj/machinery/injector_maker/draw(datum/look/look)

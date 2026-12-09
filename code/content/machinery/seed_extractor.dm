@@ -5,7 +5,6 @@
 	icon_state = "sextractor"
 	density = TRUE
 	anchored = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/botany_seedextractor)
 
 /* Currently part upgrades do nothing
 /obj/machinery/seed_extractor/RefreshParts()
@@ -13,7 +12,7 @@
 */
 
 CAPABILITIES(/obj/machinery/seed_extractor)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/botany_seedextractor), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(machine_usage(wrench_time = 20))
 	op("extract_grown", inputs(item(/obj/item/reagent_containers/food/snacks/grown), item(/obj/item/grown)), priority(OP_PRIORITY_DEFAULT - 1), label("Extract seeds"), then(PROC_REF(interaction_extract_grown)))
 	op("extract_grass", item(/obj/item/stack/tile/grass), priority(OP_PRIORITY_DEFAULT - 1), label("Extract seeds"), then(PROC_REF(interaction_extract_grass)))

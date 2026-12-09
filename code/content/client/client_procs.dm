@@ -90,12 +90,12 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 	var/scale = 1
 	if(rate_class == TOPIC_RATE_STAT_PANEL)
 		if(!stat_topiclimiter)
-			stat_topiclimiter = new(LIMITER_SIZE)
+			stat_topiclimiter = new /list(LIMITER_SIZE)
 		limiter = stat_topiclimiter
 		scale = TOPIC_STAT_PANEL_LIMIT_SCALE
 	else
 		if(!topiclimiter)
-			topiclimiter = new(LIMITER_SIZE)
+			topiclimiter = new /list(LIMITER_SIZE)
 		limiter = topiclimiter
 	if(check_rights_for(src, R_HOLDER))
 		return FALSE

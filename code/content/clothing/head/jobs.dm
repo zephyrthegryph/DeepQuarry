@@ -127,7 +127,7 @@ CAPABILITIES(/obj/item/clothing/head/beret)
 	name = "warden's hat"
 	desc = "It's a special hat issued to the " + JOB_WARDEN + " of a securiy force."
 	icon_state = "policehelm"
-	valid_accessory_slots = null
+	valid_accessory_slots = NONE
 
 /obj/item/clothing/head/helmet/HoS
 	name = JOB_HEAD_OF_SECURITY + " helmet"
@@ -137,14 +137,14 @@ CAPABILITIES(/obj/item/clothing/head/beret)
 	name = JOB_HEAD_OF_SECURITY + " Hat"
 	desc = "The hat of the " + JOB_HEAD_OF_SECURITY + ". For showing the officers who's in charge."
 	icon_state = "hoscap"
-	valid_accessory_slots = null
+	valid_accessory_slots = NONE
 
 /obj/item/clothing/head/helmet/dermal
 	name = "Dermal Armour Patch"
 	desc = "You're not quite sure how you manage to take it on and off, but it implants nicely in your head."
 	icon_state = "dermal"
 	item_state_slots = list(slot_r_hand_str = "", slot_l_hand_str = "")
-	valid_accessory_slots = null
+	valid_accessory_slots = NONE
 
 CAPABILITIES(/obj/item/clothing/head/helmet/dermal)
 	configure(obj_rules(show_examine = FALSE))
@@ -155,7 +155,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/dermal)
 	desc = "A specially designed fedora that is woven with protective fibers. It also makes you look cool."
 	icon_state = "fedora_brown"
 	item_state_slots = list(slot_r_hand_str = "detective", slot_l_hand_str = "detective")
-	valid_accessory_slots = null
+	valid_accessory_slots = NONE
 
 CAPABILITIES(/obj/item/clothing/head/det)
 	configure(atom_rules(armor_spec = "melee=10;bullet=10;laser=15;energy=10"))

@@ -5,7 +5,6 @@
 	icon_state = "pdamulti"
 	density = TRUE
 	anchored = TRUE
-	circuit = /obj/item/circuitboard/telecomms/pda_multicaster
 	use_power = USE_POWER_IDLE
 	on = 1		// If we're currently active,
 	var/toggle = 1 as num	// If we /should/ be active or not,
@@ -14,7 +13,7 @@
 	var/noisy = TRUE as num
 
 CAPABILITIES(/obj/machinery/pda_multicaster)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/telecomms/pda_multicaster, maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(update_power))
 	// one PDA per department it mirrors messages to
 	initial_contents(/obj/item/pda/multicaster/command)

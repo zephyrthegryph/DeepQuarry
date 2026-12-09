@@ -2,7 +2,6 @@
 	name = "sensors console"
 	icon_keyboard = "teleport_key"
 	icon_screen = "teleport"
-	circuit = VARIANT(/obj/item/circuitboard/sensors)
 	extra_view = 4
 	var/tmp/obj/machinery/shipsensors/sensors
 
@@ -53,6 +52,7 @@ CAPABILITIES(/obj/machinery/computer/ship/sensors)
 		then(PROC_REF(ui_act_range)))
 	op("toggle_sensor", ui_act("toggle_sensor"), then(PROC_REF(ui_act_toggle_sensor)))
 	ref_one(nameof(sensors))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/sensors)))
 
 /obj/machinery/computer/ship/sensors/ui_prepare(mob/user, datum/tgui/ui)
 	if(!linked())

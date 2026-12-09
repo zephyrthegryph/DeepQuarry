@@ -21,7 +21,6 @@ Nothing else in the console has ID requirements.
 	desc = "A console used to interface with R&D tools."
 	icon_screen = "rdcomp"
 	icon_keyboard = "rd_key"
-	circuit = VARIANT(/obj/item/circuitboard/rdconsole)
 	req_access = list(ACCESS_RESEARCH) // Locking and unlocking the console requires research access
 	/// Reference to global science techweb (a registered, shared web)
 	var/datum/techweb/stored_research
@@ -59,6 +58,7 @@ CAPABILITIES(/obj/machinery/computer/rdconsole_tg)
 	op("loadTech", ui_act("loadTech"), needs(req(PROC_REF(unlocked_refusal))), then(PROC_REF(ui_act_loadtech)))
 	op("insert_disk", item(/obj/item/disk), priority(OP_PRIORITY_DEFAULT - 1), label("Insert disk"), then(PROC_REF(interaction_insert_disk)))
 	op("open_ui_impl", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/rdconsole)))
 
 /obj/machinery/computer/rdconsole_tg/proc/interaction_insert_disk(datum/act/op/A)
 	var/mob/user = A.actor

@@ -10,7 +10,6 @@
 	icon = 'icons/obj/computer.dmi'
 	icon_keyboard = "med_key"
 	icon_screen = "explosive"
-	circuit = VARIANT(/obj/item/circuitboard/body_designer)
 	req_access = list(ACCESS_MEDICAL) // Used for loading people's designs
 	var/datum/tgui_module/appearance_changer/body_designer/designer_gui
 	var/obj/item/disk/body_record/disk = null
@@ -29,6 +28,7 @@ CAPABILITIES(/obj/machinery/computer/transhuman/designer)
 	owns_one(nameof(designer_gui), /datum/tgui_module/appearance_changer/body_designer)
 	op("body_designer_insert_disk", item(/obj/item/disk/body_record), priority(OP_PRIORITY_DEFAULT - 1), label("Insert disk"), then(PROC_REF(body_designer_interaction_insert_disk)))
 	op("body_designer_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(body_designer_interaction_hand)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/body_designer)))
 
 /obj/machinery/computer/transhuman/designer/proc/connect_initial_database()
 	set_our_db_static(SStranscore.db_by_key(db_key))

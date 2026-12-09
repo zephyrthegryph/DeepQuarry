@@ -15,7 +15,7 @@
 /obj/structure/closet/emcloset
 	name = "emergency closet"
 	desc = "It's a storage unit for emergency breathmasks and O2 tanks."
-	closet_appearance = /datum/decl/closet_appearance/oxygen
+	closet_appearance_type = /datum/decl/closet_appearance/oxygen
 
 CAPABILITIES(/obj/structure/closet/emcloset)
 	rolls(nameof(starts_with), PROC_REF(roll_starts_with))
@@ -67,7 +67,7 @@ CAPABILITIES(/obj/structure/closet/emcloset)
 /obj/structure/closet/firecloset
 	name = "fire-safety closet"
 	desc = "It's a storage unit for fire-fighting supplies."
-	closet_appearance = /datum/decl/closet_appearance/oxygen/fire
+	closet_appearance_type = /datum/decl/closet_appearance/oxygen/fire
 
 	starts_with = list(
 		/obj/item/clothing/suit/fire,
@@ -102,7 +102,7 @@ CAPABILITIES(/obj/structure/closet/emcloset)
 /obj/structure/closet/firecloset/full/atmos
 	name = "atmos fire-safety closet"
 	desc = "It's a storage unit for atmospheric fire-fighting supplies."
-	closet_appearance = /datum/decl/closet_appearance/oxygen/fire/atmos
+	closet_appearance_type = /datum/decl/closet_appearance/oxygen/fire/atmos
 
 	starts_with = list(
 		/obj/item/clothing/suit/fire/heavy,
@@ -117,7 +117,7 @@ CAPABILITIES(/obj/structure/closet/emcloset)
 /obj/structure/closet/toolcloset
 	name = "tool closet"
 	desc = "It's a storage unit for tools."
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/engineering/tools
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/engineering/tools
 
 CAPABILITIES(/obj/structure/closet/toolcloset)
 	rolls(nameof(starts_with), PROC_REF(roll_starts_with))
@@ -165,7 +165,7 @@ CAPABILITIES(/obj/structure/closet/toolcloset)
 /obj/structure/closet/radiation
 	name = "radiation suit closet"
 	desc = "It's a storage unit for rad-protective suits."
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/engineering/tools/radiation
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/engineering/tools/radiation
 
 	starts_with = list(
 		/obj/item/clothing/suit/radiation = 2,
@@ -178,7 +178,7 @@ CAPABILITIES(/obj/structure/closet/toolcloset)
 /obj/structure/closet/bombcloset
 	name = "\improper EOD closet"
 	desc = "It's a storage unit for explosion-protective suits."
-	closet_appearance = /datum/decl/closet_appearance/bomb
+	closet_appearance_type = /datum/decl/closet_appearance/bomb
 
 	starts_with = list(
 		/obj/item/clothing/suit/bomb_suit,
@@ -196,7 +196,7 @@ CAPABILITIES(/obj/structure/closet/toolcloset)
 /obj/structure/closet/bombclosetsecurity
 	name = "\improper EOD closet"
 	desc = "It's a storage unit for explosion-protective suits."
-	closet_appearance = /datum/decl/closet_appearance/bomb/security
+	closet_appearance_type = /datum/decl/closet_appearance/bomb/security
 
 	starts_with = list(
 		/obj/item/clothing/suit/bomb_suit/security,
@@ -211,7 +211,7 @@ CAPABILITIES(/obj/structure/closet/toolcloset)
 	name = "fire-safety closet"
 	desc = "It's a storage unit for fire-fighting supplies."
 	icon = 'icons/obj/closets/bases/wall.dmi'
-	closet_appearance = /datum/decl/closet_appearance/wall/hydrant
+	closet_appearance_type = /datum/decl/closet_appearance/wall/hydrant
 	plane = TURF_PLANE
 	layer = ABOVE_TURF_LAYER
 	anchored = TRUE
@@ -234,7 +234,7 @@ CAPABILITIES(/obj/structure/closet/toolcloset)
 	name = "first-aid closet"
 	desc = "It's wall-mounted storage unit for first aid supplies."
 	icon = 'icons/obj/closets/bases/wall.dmi'
-	closet_appearance = /datum/decl/closet_appearance/wall/medical
+	closet_appearance_type = /datum/decl/closet_appearance/wall/medical
 	plane = TURF_PLANE
 	layer = ABOVE_TURF_LAYER
 	anchored = TRUE
@@ -252,7 +252,7 @@ CAPABILITIES(/obj/structure/closet/hydrant)
 /obj/structure/closet/shuttleemerg //wall mounted fire closet
 	name = "emergency repairs closet"
 	desc = "It's a storage unit for emergency repair supplies."
-	closet_appearance = /datum/decl/closet_appearance/wall/autolok/shuttleemerg
+	closet_appearance_type = /datum/decl/closet_appearance/wall/autolok/shuttleemerg
 	plane = TURF_PLANE
 	layer = ABOVE_TURF_LAYER
 	anchored = 1
@@ -271,4 +271,4 @@ CAPABILITIES(/obj/structure/closet/hydrant)
 /obj/structure/closet/medical
 	name = "medical supply closet"
 	desc = "May or may not contain medical junk."
-	closet_appearance = /datum/decl/closet_appearance/medical_yw
+	closet_appearance_type = /datum/decl/closet_appearance/medical_yw

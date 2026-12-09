@@ -25,7 +25,7 @@ CAPABILITIES(/mob/living/simple_mob/vox)
 	harm_intent_damage = 0
 	melee_damage_lower = 30
 	melee_damage_upper = 40
-	attacktext = "slammed its enormous claws into"
+	attacktext = list("slammed its enormous claws into")
 	movement_cooldown = 2
 	attack_sound = SFX_WEAPONS_BLADESLICE
 	status_flags = 0

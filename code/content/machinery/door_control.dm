@@ -237,7 +237,6 @@ CAPABILITIES(/obj/machinery/button/remote/blast_door)
 	desc = "A remote control switch for a mass driver."
 	icon = 'icons/obj/objects.dmi'
 	icon_state = "launcherbtt"
-	circuit = VARIANT(/obj/item/circuitboard/mass_driver_button)
 
 /// Blast doors and mass drivers whose id matches ours (keyed).
 /obj/machinery/button/remote/driver/var/list/obj/machinery/door/blast/controlled_doors
@@ -246,6 +245,7 @@ CAPABILITIES(/obj/machinery/button/remote/driver)
 	ref_many(nameof(controlled_doors), /obj/machinery/door/blast, by = nameof(id))
 	ref_many(nameof(controlled_drivers), /obj/machinery/mass_driver, by = nameof(id))
 	op("set_id", tool(TOOL_MULTITOOL), label("Set the id"), wait(0), asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(id_question)))), then(PROC_REF(id_entered)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/mass_driver_button)))
 
 /obj/machinery/button/remote/driver/trigger(mob/user)
 	if(active)

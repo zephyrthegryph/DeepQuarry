@@ -9,13 +9,25 @@
 	w_class = ITEMSIZE_HUGE
 
 	var/medigun_path = /obj/item/bork_medigun/linked
-	var/obj/item/cell/bcell = /obj/item/cell
+	var/obj/item/cell/bcell
+	/// The type bcell starts as (owns_one(starts = nameof(bcell_type))).
+	var/bcell_type = /obj/item/cell //: path /obj/item/cell|null
 	var/obj/item/cell/ccell = null
-	var/obj/item/stock_parts/matter_bin/sbin = /obj/item/stock_parts/matter_bin
-	var/obj/item/stock_parts/scanning_module/smodule = /obj/item/stock_parts/scanning_module
-	var/obj/item/stock_parts/manipulator/smanipulator = /obj/item/stock_parts/manipulator
-	var/obj/item/stock_parts/capacitor/scapacitor = /obj/item/stock_parts/capacitor
-	var/obj/item/stock_parts/micro_laser/slaser = /obj/item/stock_parts/micro_laser
+	var/obj/item/stock_parts/matter_bin/sbin
+	/// The type sbin starts as (owns_one(starts = nameof(sbin_type))).
+	var/sbin_type = /obj/item/stock_parts/matter_bin //: path /obj/item/stock_parts/matter_bin|null
+	var/obj/item/stock_parts/scanning_module/smodule
+	/// The type smodule starts as (owns_one(starts = nameof(smodule_type))).
+	var/smodule_type = /obj/item/stock_parts/scanning_module //: path /obj/item/stock_parts/scanning_module|null
+	var/obj/item/stock_parts/manipulator/smanipulator
+	/// The type smanipulator starts as (owns_one(starts = nameof(smanipulator_type))).
+	var/smanipulator_type = /obj/item/stock_parts/manipulator //: path /obj/item/stock_parts/manipulator|null
+	var/obj/item/stock_parts/capacitor/scapacitor
+	/// The type scapacitor starts as (owns_one(starts = nameof(scapacitor_type))).
+	var/scapacitor_type = /obj/item/stock_parts/capacitor //: path /obj/item/stock_parts/capacitor|null
+	var/obj/item/stock_parts/micro_laser/slaser
+	/// The type slaser starts as (owns_one(starts = nameof(slaser_type))).
+	var/slaser_type = /obj/item/stock_parts/micro_laser //: path /obj/item/stock_parts/micro_laser|null
 	var/charging = FALSE as num
 	var/brutecharge = 0 as num
 	var/toxcharge = 0 as num
@@ -42,11 +54,11 @@ CAPABILITIES(/obj/item/medigun_backpack)
 	setup(PROC_REF(link_medigun))
 	// Recharges its tanks and cell every 2 s while its manipulator, capacitor and matter bin are all fitted.
 	every(2 SECONDS, then(PROC_REF(medigun_backpack_step)), when = all_of(nameof(smanipulator), nameof(scapacitor), nameof(sbin)))
-	owns_one(nameof(scapacitor), /obj/item/stock_parts/capacitor, starts = nameof(scapacitor))
-	owns_one(nameof(slaser), /obj/item/stock_parts/micro_laser, starts = nameof(slaser))
-	owns_one(nameof(smanipulator), /obj/item/stock_parts/manipulator, starts = nameof(smanipulator))
-	owns_one(nameof(smodule), /obj/item/stock_parts/scanning_module, starts = nameof(smodule))
-	owns_one(nameof(bcell), starts = nameof(bcell), starts_set = list("charge" = 0)) // starts empty
+	owns_one(nameof(scapacitor), /obj/item/stock_parts/capacitor, starts = nameof(scapacitor_type))
+	owns_one(nameof(slaser), /obj/item/stock_parts/micro_laser, starts = nameof(slaser_type))
+	owns_one(nameof(smanipulator), /obj/item/stock_parts/manipulator, starts = nameof(smanipulator_type))
+	owns_one(nameof(smodule), /obj/item/stock_parts/scanning_module, starts = nameof(smodule_type))
+	owns_one(nameof(bcell), starts = nameof(bcell_type), starts_set = list("charge" = 0)) // starts empty
 	interface("Medigun")
 	ui_shape(maintenance = bool(), generator = num(), gridstatus = int(), tankmax = num(), power_cell_status = nullable(num()), cell_status = nullable(num()), bruteheal_charge = nullable(num()), burnheal_charge = nullable(num()), toxheal_charge = nullable(num()), bruteheal_vol = nullable(num()), burnheal_vol = nullable(num()), toxheal_vol = nullable(num()), patient_name = nullable(schema_text()), patient_health = nullable(num()), patient_diagnosis = nullable(diagnosis_report()), blood_status = nullable(row(volume = num(), max_volume = num())), patient_status = nullable(int()), organ_damage = nullable(bool()), inner_bleeding = nullable(bool()), examine_data = row(smodule = nullable(row(name = schema_text(), range = num(), rating = num())), smanipulator = nullable(row(name = schema_text(), rating = num())), slaser = nullable(row(name = schema_text(), rating = num())), scapacitor = nullable(row(name = schema_text(), chargecap = num(), rating = num())), sbin = nullable(row(name = schema_text(), chemcap = num(), tankmax = num(), rating = num())))) // patient_diagnosis is a /datum/diagnosis report_data(); its TS type is common/Diagnosis
 	without("ui_open")
@@ -63,7 +75,7 @@ CAPABILITIES(/obj/item/medigun_backpack)
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(medigun_backpack_emp)))
 	drag_onto(PROC_REF(drop_input))
 	owns_one(nameof(ccell), on_destroy = ON_DESTROY_CONTAINED)
-	owns_one(nameof(sbin), starts = nameof(sbin), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(sbin), starts = nameof(sbin_type), on_destroy = ON_DESTROY_CONTAINED)
 
 //backpack item
 /obj/item/medigun_backpack/cmo
@@ -71,11 +83,11 @@ CAPABILITIES(/obj/item/medigun_backpack)
 	desc = "Contains a compact version of the bluespace medigun able to be used one handed, this portable unit digitizes and stores chems and battery power used by the attached gun."
 	icon_state = "mg-backpack_cmo"
 	item_state = "mg-backpack_cmo-onmob"
-	scapacitor = /obj/item/stock_parts/capacitor
-	smanipulator = /obj/item/stock_parts/manipulator
-	smodule = /obj/item/stock_parts/scanning_module
-	slaser = /obj/item/stock_parts/micro_laser
-	bcell = /obj/item/cell/apc
+	scapacitor_type = /obj/item/stock_parts/capacitor
+	smanipulator_type = /obj/item/stock_parts/manipulator
+	smodule_type = /obj/item/stock_parts/scanning_module
+	slaser_type = /obj/item/stock_parts/micro_laser
+	bcell_type = /obj/item/cell/apc
 	tankmax = 60
 	brutecharge = 60
 	toxcharge = 60

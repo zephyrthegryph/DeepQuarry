@@ -5,7 +5,6 @@
 	icon_state = "stockmarket"
 	icon_screen = "stocks"
 	icon_keyboard = "stockmarket_key"
-	circuit = VARIANT(/obj/item/circuitboard/stockexchange)
 	var/logged_in = "Cargo Department" as text|null
 	var/vmode = 1 as num
 
@@ -232,6 +231,7 @@ CAPABILITIES(/obj/machinery/computer/stockexchange)
 	op("attackby", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_attackby)))
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_use)))
 	ref_one(nameof(current_stock))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/stockexchange)))
 
 ///// PROCS /////
 

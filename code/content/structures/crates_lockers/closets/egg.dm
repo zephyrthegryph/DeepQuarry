@@ -7,7 +7,7 @@
 	var/icon_closed = "egg" as text
 	var/icon_opened = "egg_open" as text
 	var/icon_locked = "egg" as text
-	closet_appearance = null
+	closet_appearance_type = null
 	open_sound = SFX_VORE_SCHLORP
 	close_sound = SFX_VORE_SCHLORP
 	opened = 0

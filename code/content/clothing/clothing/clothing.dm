@@ -3,8 +3,8 @@
 	resistance_flags = FLAMMABLE
 
 	var/list/accessories
-	var/list/valid_accessory_slots
-	var/list/restricted_accessory_slots
+	var/valid_accessory_slots = NONE as num
+	var/restricted_accessory_slots = NONE as num
 	var/list/starting_accessories
 
 	/// Trait modification, lazylist of traits to add/take away, on equipment/drop in the correct slot

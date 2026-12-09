@@ -6,7 +6,7 @@ this file deals with hats/headwear. */
 	desc = "The hat of the " + JOB_HEAD_OF_SECURITY + ". For showing the officers who's in charge."
 	icon = 'icons/inventory/head/item.dmi'
 	icon_state = "neo_hoshat_blue"
-	valid_accessory_slots = null
+	valid_accessory_slots = NONE
 
 /obj/item/clothing/head/soft/neo_softcap
 	name = "suspect softcap"
@@ -31,4 +31,4 @@ this file deals with hats/headwear. */
 	desc = "The hat of the " + JOB_HEAD_OF_SECURITY + ". For showing the officers who's in charge."
 	icon = 'icons/inventory/head/item.dmi'
 	icon_state = "neo_hoshat_red"
-	valid_accessory_slots = null
+	valid_accessory_slots = NONE

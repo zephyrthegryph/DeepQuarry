@@ -43,7 +43,7 @@
 	var/datum/looping_sound/tcomms/soundloop
 
 	/// The range of a ranged machine (the receiver, the broadcaster): the name of its window option, or FALSE.
-	var/ranged = FALSE
+	var/ranged = null as text
 	var/overmap_range = 0 as num
 	var/overmap_range_min = 0 as num
 	var/overmap_range_max = 5 as num
@@ -272,7 +272,6 @@ REGISTRY_MEMBERSHIP(/obj/machinery/telecomms, REGISTRY_TELECOMMS)
 	use_power = USE_POWER_IDLE
 	machinetype = 1
 	produces_heat = 0
-	circuit = /obj/item/circuitboard/telecomms/receiver
 
 	// Bluespace radios that transmit to this receiver are BS_TX_RADIOS(src).
 
@@ -344,12 +343,12 @@ REGISTRY_MEMBERSHIP(/obj/machinery/telecomms, REGISTRY_TELECOMMS)
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 	machinetype = 7
-	circuit = /obj/item/circuitboard/telecomms/hub
 	long_range_link = 1
 	netspeed = 40
 
 CAPABILITIES(/obj/machinery/telecomms/hub)
 	configure(uses_power(idle = 1600))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/telecomms/hub))
 
 /obj/machinery/telecomms/hub/receive_information(datum/signal/signal, obj/machinery/telecomms/machine_from)
 	if(is_freq_listening(signal))
@@ -379,7 +378,6 @@ CAPABILITIES(/obj/machinery/telecomms/hub)
 	use_power = USE_POWER_IDLE
 	machinetype = 8
 	produces_heat = 0
-	circuit = /obj/item/circuitboard/telecomms/relay
 	netspeed = 5
 	long_range_link = 1
 	var/broadcasting = 1 as num
@@ -433,7 +431,6 @@ CAPABILITIES(/obj/machinery/telecomms/hub)
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 	machinetype = 2
-	circuit = /obj/item/circuitboard/telecomms/bus
 	netspeed = 40
 	var/change_frequency = ZERO_FREQ as num
 
@@ -483,11 +480,11 @@ CAPABILITIES(/obj/machinery/telecomms/hub)
 	use_power = USE_POWER_IDLE
 	machinetype = 3
 	delay = 5
-	circuit = /obj/item/circuitboard/telecomms/processor
 	var/process_mode = 1 as num // 1 = Uncompress Signals, 0 = Compress Signals
 
 CAPABILITIES(/obj/machinery/telecomms/processor)
 	configure(uses_power(idle = 600))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/telecomms/processor))
 
 /obj/machinery/telecomms/processor/receive_information(datum/signal/signal, obj/machinery/telecomms/machine_from)
 
@@ -520,7 +517,6 @@ CAPABILITIES(/obj/machinery/telecomms/processor)
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 	machinetype = 4
-	circuit = /obj/item/circuitboard/telecomms/server
 	var/list/log_entries
 	var/list/stored_names
 	var/totaltraffic = 0 as num // gigabytes (if > 1024, divide by 1024 -> terrabytes)
@@ -545,6 +541,7 @@ CAPABILITIES(/obj/machinery/telecomms/server)
 	owns_one(nameof(server_radio), /obj/item/radio/headset, starts = /obj/item/radio/headset)
 	owns_one(nameof(script_radio), /obj/item/radio, starts = /obj/item/radio)
 	owns_many(nameof(log_entries))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/telecomms/server))
 
 /// The server's script compiler, held by it.
 /obj/machinery/telecomms/server/proc/make_compiler(datum/act/A)

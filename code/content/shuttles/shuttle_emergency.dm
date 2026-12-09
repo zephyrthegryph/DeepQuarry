@@ -111,7 +111,7 @@
 /datum/shuttle/autodock/ferry/emergency/escape
 	name = "Escape"
 	location = FERRY_LOCATION_OFFSITE
-	shuttle_area = /area/shuttle/escape
+	shuttle_area = list(/area/shuttle/escape)
 	warmup_time = 10
 	landmark_offsite_tag = "escape_cc"
 	landmark_station_tag = "escape_station"

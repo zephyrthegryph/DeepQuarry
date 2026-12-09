@@ -3,22 +3,25 @@
 //
 //   heat_dissipation   conductance to its surroundings (null keeps the default)
 //   maintenance_flags   which maintenance steps it takes
+//   circuit_type        the board it is made with: a board type or a VARIANT() reference (TRAIT_NONE: none); start_circuit() makes `circuit` from it
 
 STATIC_ENTRY(machine_rules)
 
-/proc/machine_rules(heat_dissipation = null, maintenance_flags = null, heat_output = null)
+/proc/machine_rules(heat_dissipation = null, maintenance_flags = null, heat_output = null, circuit_type = null)
 	RETURN_TYPE(/datum/entry)
-	return entry_make(ENTRY_MACHINE_RULES, null, list("heat_dissipation" = heat_dissipation, "maintenance_flags" = maintenance_flags, "heat_output" = heat_output))
+	return entry_make(ENTRY_MACHINE_RULES, null, list("heat_dissipation" = heat_dissipation, "maintenance_flags" = maintenance_flags, "heat_output" = heat_output, "circuit_type" = circuit_type))
 
 /datum/type_trait/machine_rules
 	var/heat_dissipation = null
 	var/maintenance_flags = NONE as num
 	var/heat_output = 0 as num
+	var/circuit_type = null //: path /obj/item/circuitboard|text|null
 
 /datum/type_trait/machine_rules/copy_values(datum/type_trait/machine_rules/into)
 	into.heat_dissipation = heat_dissipation
 	into.maintenance_flags = maintenance_flags
 	into.heat_output = heat_output
+	into.circuit_type = circuit_type
 
 /datum/entry_engine/type_trait/machine_rules
 	kind = ENTRY_MACHINE_RULES

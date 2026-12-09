@@ -201,7 +201,6 @@ CAPABILITIES(/obj/machinery/air_sensor)
 	var/list/sensors
 	var/list/sensor_information
 	var/datum/radio_frequency/radio_connection
-	circuit = /obj/item/circuitboard/air_management
 
 /obj/machinery/computer/general_air_control/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag)
 	return proximity_flag
@@ -228,6 +227,7 @@ CAPABILITIES(/obj/machinery/computer/general_air_control)
 		then(PROC_REF(control_option_op)))
 	ui_shape(sensors = list_of(row()))
 	ref_one(nameof(radio_connection), /datum/radio_frequency)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/air_management))
 
 /obj/machinery/computer/general_air_control/ui_data(datum/act/eval/A)
 	var/list/data = list()
@@ -396,7 +396,6 @@ CAPABILITIES(/datum/prompt/text/air_control_sensor_name)
 	var/list/output_info
 	var/input_flow_setting = 200 as num
 	var/pressure_setting = ONE_ATMOSPHERE * 45 as num
-	circuit = /obj/item/circuitboard/air_management/tank_control
 
 CAPABILITIES(/obj/machinery/computer/general_air_control/large_tank_control)
 	op("adj_pressure", ui_act("adj_pressure", arg("adj_pressure", num(0, 50*ONE_ATMOSPHERE))), then(PROC_REF(ui_act_adj_pressure)))
@@ -407,6 +406,7 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/large_tank_control)
 	op("out_refresh_status", ui_act("out_refresh_status"), then(PROC_REF(ui_act_tank_command)))
 	op("out_toggle_power", ui_act("out_toggle_power"), then(PROC_REF(ui_act_tank_command)))
 	op("out_set_pressure", ui_act("out_set_pressure"), then(PROC_REF(ui_act_tank_command)))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/air_management/tank_control))
 
 /obj/machinery/computer/general_air_control/large_tank_control/ui_data(datum/act/eval/A)
 	var/list/data = ..()
@@ -537,7 +537,6 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/large_tank_control)
 	var/list/output_info
 	var/input_flow_setting = 700 as num
 	var/pressure_setting = 100 as num
-	circuit = /obj/item/circuitboard/air_management/supermatter_core
 
 CAPABILITIES(/obj/machinery/computer/general_air_control/supermatter_core)
 	op("adj_pressure", ui_act("adj_pressure", arg("adj_pressure", num(0, 10*ONE_ATMOSPHERE))), then(PROC_REF(ui_act_adj_pressure)))
@@ -548,6 +547,7 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/supermatter_core)
 	op("out_refresh_status", ui_act("out_refresh_status"), then(PROC_REF(ui_act_tank_command)))
 	op("out_toggle_power", ui_act("out_toggle_power"), then(PROC_REF(ui_act_tank_command)))
 	op("out_set_pressure", ui_act("out_set_pressure"), then(PROC_REF(ui_act_tank_command)))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/air_management/supermatter_core))
 
 /obj/machinery/computer/general_air_control/supermatter_core/ui_data(datum/act/eval/A)
 	var/list/data = ..()
@@ -678,7 +678,6 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/supermatter_core)
 	var/list/device_info
 	var/cutoff_temperature = 2000 as num
 	var/on_temperature = 1200 as num
-	circuit = /obj/item/circuitboard/air_management/injector_control
 
 /// Automation: each step re-reads the latest sensor broadcasts and commands the injectors.
 /obj/machinery/computer/general_air_control/fuel_injection/var/automation = 0 as num
@@ -717,6 +716,7 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/fuel_injection)
 	op("toggle_automation", ui_act("toggle_automation"), then(PROC_REF(ui_act_toggle_automation)))
 	op("toggle_injector", ui_act("toggle_injector"), then(PROC_REF(ui_act_toggle_injector)))
 	op("injection", ui_act("injection"), then(PROC_REF(ui_act_injection)))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/air_management/injector_control))
 
 /obj/machinery/computer/general_air_control/fuel_injection/ui_data(datum/act/eval/A)
 	var/list/data = ..()

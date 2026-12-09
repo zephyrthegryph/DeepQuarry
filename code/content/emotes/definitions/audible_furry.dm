@@ -160,24 +160,27 @@
 	var/static/list/smolsound = list('sound/voice/teppi/whine1.ogg', 'sound/voice/teppi/whine2.ogg')
 
 /datum/decl/emote/audible/gyoh/get_emote_sound(mob/living/user)
+	var/chosen
 	if(istype(user, /mob/living/simple_mob/vore/alienanimals/teppi))
 		if(istype(user, /mob/living/simple_mob/vore/alienanimals/teppi/baby))
-			emote_sound = pick(smolsound)
+			chosen = pick(smolsound)
 		else
-			emote_sound = pick(bigsound)
+			chosen = pick(bigsound)
 	else if(ispAI(user))
 		var/mob/living/silicon/pai/me = user
 		if(istype(SSpai.chassis_data(me.chassis_name), /datum/pai_sprite/large))
-			emote_sound = pick(bigsound)
+			chosen = pick(bigsound)
 		else if(user.size_multiplier >= 1.5)
-			emote_sound = pick(bigsound)
+			chosen = pick(bigsound)
 		else
-			emote_sound = pick(smolsound)
+			chosen = pick(smolsound)
 	else if(user.size_multiplier >= 1.5)
-		emote_sound = pick(bigsound)
+		chosen = pick(bigsound)
 	else
-		emote_sound = pick(smolsound)
+		chosen = pick(smolsound)
 	. = ..()
+	if(.)
+		.["sound"] = chosen // a file of the set the user's size picks; the decl itself is shared, so it is never written
 
 /datum/decl/emote/audible/rumble
 	key = "rumble"
@@ -187,24 +190,27 @@
 	var/static/list/smolsound = list('sound/voice/teppi/cute_rumble.ogg')
 
 /datum/decl/emote/audible/rumble/get_emote_sound(mob/living/user)
+	var/chosen
 	if(istype(user, /mob/living/simple_mob/vore/alienanimals/teppi))
 		if(istype(user, /mob/living/simple_mob/vore/alienanimals/teppi/baby))
-			emote_sound = pick(smolsound)
+			chosen = pick(smolsound)
 		else
-			emote_sound = pick(bigsound)
+			chosen = pick(bigsound)
 	else if(ispAI(user))
 		var/mob/living/silicon/pai/me = user
 		if(istype(SSpai.chassis_data(me.chassis_name), /datum/pai_sprite/large))
-			emote_sound = pick(bigsound)
+			chosen = pick(bigsound)
 		else if(user.size_multiplier >= 1.5)
-			emote_sound = pick(bigsound)
+			chosen = pick(bigsound)
 		else
-			emote_sound = pick(smolsound)
+			chosen = pick(smolsound)
 	else if(user.size_multiplier >= 1.5)
-		emote_sound = pick(bigsound)
+		chosen = pick(bigsound)
 	else
-		emote_sound = pick(smolsound)
+		chosen = pick(smolsound)
 	. = ..()
+	if(.)
+		.["sound"] = chosen // a file of the set the user's size picks; the decl itself is shared, so it is never written
 
 /datum/decl/emote/audible/coyawoo
 	key = "coyawoo"

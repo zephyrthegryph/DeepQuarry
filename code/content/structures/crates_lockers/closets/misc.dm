@@ -57,7 +57,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/guncabinet/rifle)
 /obj/structure/closet/secure_closet/explorer
 	name = "explorer locker"
 	req_access = list(ACCESS_EXPLORER)
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/expedition/explorer
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/expedition/explorer
 
 	starts_with = list(
 		/obj/item/clothing/under/explorer,
@@ -102,7 +102,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/explorer)
 /obj/structure/closet/secure_closet/pathfinder
 	name = "pathfinder locker"
 	req_access = list(ACCESS_PATHFINDER)
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/expedition/pathfinder
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/expedition/pathfinder
 
 	starts_with = list(
 		/obj/item/clothing/under/explorer,
@@ -154,7 +154,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/pathfinder)
 	name = "field medic locker"
 	desc = "Supplies for a wilderness first responder."
 	req_access = list(ACCESS_MEDICAL_EQUIP)
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/expedition/sar
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/expedition/sar
 
 	starts_with = list(
 		/obj/item/storage/backpack/dufflebag/emt,
@@ -210,7 +210,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/sar)
 /obj/structure/closet/secure_closet/pilot
 	name = "pilot locker"
 	req_access = list(ACCESS_PILOT)
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/expedition/pilot
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/expedition/pilot
 
 	starts_with = list(
 		/obj/item/storage/backpack/parachute,
@@ -274,7 +274,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/pilot)
 	name = "autolok suit storage"
 	desc = "It's wall-mounted storage unit for an AutoLok suit."
 	icon = 'icons/obj/closets/bases/wall_double.dmi'
-	closet_appearance = /datum/decl/closet_appearance/wall_double/autolok
+	closet_appearance_type = /datum/decl/closet_appearance/wall_double/autolok
 	open_sound = SFX_MACHINES_CLICK
 	close_sound = SFX_MACHINES_CLICK
 	anchored = TRUE
@@ -295,7 +295,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/pilot)
 	name = "emergency suit storage"
 	desc = "It's wall-mounted storage unit for an emergency suit."
 	icon = 'icons/obj/closets/bases/wall.dmi'
-	closet_appearance = /datum/decl/closet_appearance/wall/emergency
+	closet_appearance_type = /datum/decl/closet_appearance/wall/emergency
 	open_sound = SFX_MACHINES_CLICK
 	close_sound = SFX_MACHINES_CLICK
 	anchored = TRUE

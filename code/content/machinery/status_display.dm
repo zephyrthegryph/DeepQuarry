@@ -20,7 +20,6 @@
 	anchored = TRUE
 	density = FALSE
 	use_power = USE_POWER_IDLE
-	circuit =  VARIANT(/obj/item/circuitboard/status_display)
 	flags = WALL_ITEM
 	mode = 1	// 0 = Blank
 					// 1 = Shuttle timer
@@ -168,6 +167,7 @@ CAPABILITIES(/obj/machinery/status_display)
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(status_display_emp))))
 	op("attackby", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_attackby)))
 	display_disconnect_op()
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/status_display)))
 
 /// An EMP blue-screens a working display.
 /obj/machinery/status_display/proc/status_display_emp(datum/act/hit/emp/A)

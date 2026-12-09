@@ -24,7 +24,7 @@
 		var/minute = round(world.time, 1 MINUTES)
 
 		if (!clicklimiter)
-			clicklimiter = new(LIMITER_SIZE)
+			clicklimiter = new /list(LIMITER_SIZE)
 
 		if (minute != clicklimiter[CURRENT_MINUTE])
 			clicklimiter[CURRENT_MINUTE] = minute
@@ -46,7 +46,7 @@
 	if (!check_rights_for(src, R_HOLDER) && scl)
 		var/second = round(world.time, 1 SECONDS)
 		if (!clicklimiter)
-			clicklimiter = new(LIMITER_SIZE)
+			clicklimiter = new /list(LIMITER_SIZE)
 
 		if (second != clicklimiter[CURRENT_SECOND])
 			clicklimiter[CURRENT_SECOND] = second

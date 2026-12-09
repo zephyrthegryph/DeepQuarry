@@ -8,7 +8,7 @@
 	desc = "A special helmet designed for work in a hazardous, low-pressure environment."
 	flags = PHORONGUARD
 	flash_protection = FLASH_PROTECTION_MAJOR
-	valid_accessory_slots = null
+	valid_accessory_slots = NONE
 	resistance_flags = FIRE_PROOF | ACID_PROOF
 
 	var/obj/machinery/camera/camera // owned: helmet camera made on first toggle, kept in the helmet's contents

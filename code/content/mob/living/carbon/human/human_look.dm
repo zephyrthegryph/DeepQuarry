@@ -1139,7 +1139,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 /// refresh_submersion() (it was update_water(), which redrew the overlay by hand). A hovering, flying, buckled or incorporeal mob, or one on a
 /// catwalk, is not in the water.
 /mob/living
-	var/water_depth = 0
+	var/water_depth = 0 //: num|text
 	var/water_color
 
 

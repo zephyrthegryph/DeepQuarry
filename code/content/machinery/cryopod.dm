@@ -13,7 +13,6 @@
 	desc = "An interface between crew and the cryogenic storage oversight systems."
 	icon = 'icons/obj/Cryogenic2.dmi'
 	icon_state = "cellconsole"
-	circuit = VARIANT(/obj/item/circuitboard/cryopodcontrol)
 	density = FALSE
 	mode = null
 
@@ -35,37 +34,45 @@
 	else
 		look.state(initial(icon_state))
 
+CAPABILITIES(/obj/machinery/computer/cryopod/robot)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/robotstoragecontrol)))
+
 /obj/machinery/computer/cryopod/robot
 	name = "robotic storage console"
 	desc = "An interface between crew and the robotic storage systems"
 	icon = 'icons/obj/robot_storage.dmi'
 	icon_state = "console"
-	circuit = VARIANT(/obj/item/circuitboard/robotstoragecontrol)
 
 	storage_type = "cyborgs"
 	storage_name = "Robotic Storage Control"
 	allow_items = 0
 
+CAPABILITIES(/obj/machinery/computer/cryopod/dorms)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/dormscontrol)))
+
 /obj/machinery/computer/cryopod/dorms
 	name = "residential oversight console"
 	desc = "An interface between visitors and the residential oversight systems tasked with keeping track of all visitors in the deeper section of the colony."
-	circuit = VARIANT(/obj/item/circuitboard/dormscontrol)
 
 	storage_type = "visitors"
 	storage_name = "Residential Oversight Control"
 	allow_items = 1
 
+CAPABILITIES(/obj/machinery/computer/cryopod/travel)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/travelcontrol)))
+
 /obj/machinery/computer/cryopod/travel
 	name = "docking oversight console"
 	desc = "An interface between visitors and the docking oversight systems tasked with keeping track of all visitors who enter or exit from the docks."
-	circuit = VARIANT(/obj/item/circuitboard/travelcontrol)
 
 	storage_type = "visitors"
 	storage_name = "Travel Oversight Control"
 	allow_items = 1
 
+CAPABILITIES(/obj/machinery/computer/cryopod/gateway)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/gatewaycontrol)))
+
 /obj/machinery/computer/cryopod/gateway
-	circuit = VARIANT(/obj/item/circuitboard/gatewaycontrol)
 
 	storage_type = "visitors"
 	storage_name = "Travel Oversight Control"
@@ -83,6 +90,7 @@ CAPABILITIES(/obj/machinery/computer/cryopod)
 	interface("CryoStorage")
 	ui_shape(allow_items = bool(), real_name = schema_text(), crew = list_of(schema_text()), items = list_of(schema_text()))
 	op("open_ui_impl", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/cryopodcontrol)))
 
 /obj/machinery/computer/cryopod/ui_title(mob/user)
 	return storage_name

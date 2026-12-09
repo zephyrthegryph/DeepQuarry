@@ -13,7 +13,6 @@
 	anchored = TRUE
 	var/icon_deny = "minevend-deny" as text
 	var/icon_vend = "minevend-vend" as text
-	circuit = VARIANT(/obj/item/circuitboard/mining_equipment_vendor)
 	var/obj/item/card/id/inserted_id
 	var/list/prize_list // per_type(): one table per vendor type, built by build_prize_list()
 	/// Entries an admin added to this one vendor (new_prize()): name -> /datum/data/mining_equipment, shown under "Extra".
@@ -217,7 +216,7 @@
 
 CAPABILITIES(/obj/machinery/mineral/equipment_vendor)
 	cell_grid(w = 1, h = 1, holds = nameof(inserted_id))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/mining_equipment_vendor), maintenance_flags = MACHINE_MAINT_STANDARD))
 	per_type(nameof(prize_list), PROC_REF(build_prize_list))
 	owns_many(nameof(extra_prizes))
 	interface("MiningVendor")

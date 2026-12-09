@@ -23,7 +23,6 @@
 	density = TRUE
 	icon = 'icons/obj/virology.dmi'
 	icon_state = "analyser"
-	circuit = VARIANT(/obj/item/circuitboard/radiocarbon_spectrometer)
 
 	use_power = USE_POWER_IDLE
 
@@ -95,7 +94,7 @@ MSG_DEF_SELF(radiocarbon_spectrometer/no_item, "insert an item to scan")
 
 CAPABILITIES(/obj/machinery/radiocarbon_spectrometer)
 	tabletop(carry = TRUE)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/radiocarbon_spectrometer), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	default_parts()
 	configure(uses_power(idle = 20, active = 300))
 	reagents(100) // COOLANT_MAX (a file-local define the generated table cannot see)

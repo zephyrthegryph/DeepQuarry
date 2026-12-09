@@ -4,7 +4,6 @@
 	icon = 'icons/obj/monitors.dmi'
 	icon_state = "auth_off"
 	layer = ABOVE_WINDOW_LAYER
-	circuit = VARIANT(/obj/item/circuitboard/keycard_auth)
 	flags = WALL_ITEM
 	active = 0 //This gets set to 1 on all devices except the one where the initial request was made.
 	var/event = "" as text
@@ -124,6 +123,7 @@ CAPABILITIES(/obj/machinery/keycard_auth)
 	ref_one(nameof(event_confirmed_by))
 	ref_one(nameof(event_source))
 	ref_one(nameof(event_triggered_by))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/keycard_auth)))
 
 /obj/machinery/keycard_auth/ui_data(datum/act/eval/A)
 	var/list/data = list()

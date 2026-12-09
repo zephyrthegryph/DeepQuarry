@@ -6,7 +6,6 @@
 	name = "resleeving control console"
 	icon_keyboard = "med_key"
 	icon_screen = "dna"
-	circuit = VARIANT(/obj/item/circuitboard/resleeving_control)
 	req_access = list(ACCESS_HEADS) //Only used for record deletion right now.
 	var/list/pods //Linked grower pods (REL_LIST).
 	var/list/spods //Linked synthfabs (REL_LIST).
@@ -716,3 +715,4 @@ CAPABILITIES(/obj/machinery/computer/transhuman/resleeving)
 	ref_one(nameof(selected_pod))
 	ref_one(nameof(selected_printer))
 	ref_one(nameof(selected_sleever))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/resleeving_control)))

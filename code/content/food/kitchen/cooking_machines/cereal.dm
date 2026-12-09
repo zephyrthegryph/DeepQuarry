@@ -8,7 +8,6 @@
 	off_icon = "cereal_off"
 	appliancetype = CEREALMAKER
 	var/datum/looping_sound/cerealmaker/cerealmaker_loop
-	circuit = VARIANT(/obj/item/circuitboard/cerealmaker)
 
 	output_options = list(
 		"Cereal" = /obj/item/reagent_containers/food/snacks/variable/cereal
@@ -17,6 +16,7 @@
 CAPABILITIES(/obj/machinery/appliance/mixer/cereal)
 	owns_one(nameof(cerealmaker_loop), /datum/looping_sound/cerealmaker, starts = /datum/looping_sound/cerealmaker)
 	op("part_replace", item(/obj/item), label("Use"), then(PROC_REF(appliance_interaction_part_replace)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/cerealmaker)))
 
 
 

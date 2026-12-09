@@ -1712,7 +1712,7 @@
 
 /datum/shuttle/autodock/ferry/supply/unit_test
 	defer_initialisation = TRUE
-	shuttle_area = /area
+	shuttle_area = list(/area)
 
 /datum/unit_test/supply_buy_ships_event_queued_orders/Run()
 	var/datum/shuttle/autodock/ferry/supply/unit_test/fake_shuttle = new /datum/shuttle/autodock/ferry/supply/unit_test("Unit Test Supply")
