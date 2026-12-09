@@ -17,7 +17,7 @@ CAPABILITY_TYPE(tank_bay, CAP_TANK_BAY, /datum/capability/lib/tank_bay, key = sl
 
 /// Takes the tank in `holder`'s bay `slot_var` out onto the floor where the holder stands. Returns the tank, or null when the bay was empty.
 /proc/tank_bay_eject(atom/holder, slot_var)
-	var/obj/item/tank/T = holder.vars[slot_var]
+	var/obj/item/tank/T = holder.get_var_by_name(slot_var)
 	if(!istype(T))
 		return null
 	T.forceMove(get_turf(holder))

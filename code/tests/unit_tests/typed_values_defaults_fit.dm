@@ -43,7 +43,7 @@
 				if(!(var_name in proto.vars))
 					continue
 				var/datum/schema/S = by_var[var_name]
-				var/value = initial(proto.vars[var_name])
+				var/value = proto.initial_var_by_name(var_name)
 				if(isnull(value))
 					continue
 				var/list/problem = schema_check(S, value)

@@ -11,11 +11,11 @@
 
 CAPABILITIES(/datum/static_fixture/parent)
 	loot(table = list(/obj/item/tool/wrench = 3, loot_set(1, list(/obj/item/tool/crowbar, /obj/item/tool/screwdriver))), count = 2, chance = 50, hook = GLOBAL_PROC_REF(static_fixture_hook))
-	map_resolver(GLOBAL_PROC_REF(static_fixture_resolver), vars = list("alpha_var"))
+	map_resolver(GLOBAL_PROC_REF(static_fixture_resolver), reads = list("alpha_var"))
 
 CAPABILITIES(/datum/static_fixture/parent/child)
 	configure(loot(all = list(/obj/item/tool/wrench), uncommon = loot_tier(10, list(/obj/item/tool/crowbar))))
-	configure(map_resolver(vars = list("beta_var")))
+	configure(map_resolver(reads = list("beta_var")))
 
 CAPABILITIES(/datum/static_fixture/searcher)
 	loot_search(table = /datum/static_fixture/parent, wake_chance = 5)

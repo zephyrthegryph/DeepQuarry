@@ -26,7 +26,7 @@
 			OWN_REPORT("[holder.type].[var_name] is a weak reference: refused [value], not a datum")
 		return null
 	var/handle = isnull(value) ? null : handle_of(value)
-	if(holder.vars[var_name] == handle)
+	if(holder.get_var_by_name(var_name) == handle)
 		return value
 	if(!holder.set_var_by_name(var_name, handle))
 		declare_report("weak.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
@@ -43,7 +43,7 @@
 			OWN_REPORT("[holder.type].[var_name] is a weak reference: refused [value], not a datum")
 		return null
 	var/handle = handle_of(value)
-	var/list/L = holder.vars[var_name]
+	var/list/L = holder.get_var_by_name(var_name)
 	if(islist(L) && (handle in L))
 		return value
 	if(!islist(L))
@@ -62,7 +62,7 @@
 /proc/weak_remove(datum/holder, var_name, datum/value)
 	if(!weak_entry(holder, var_name, TRUE) || isnull(value))
 		return FALSE
-	var/list/L = holder.vars[var_name]
+	var/list/L = holder.get_var_by_name(var_name)
 	if(!islist(L))
 		return FALSE
 	var/handle = handle_of(value)
@@ -78,7 +78,7 @@
 	if(!entry || entry[OWNE_KIND] != OWNK_WEAK)
 		OWN_REPORT("[holder.type].[var_name] is not declared ref_one/ref_many(weak = TRUE)")
 		return
-	if(isnull(holder.vars[var_name]))
+	if(isnull(holder.get_var_by_name(var_name)))
 		return
 	holder.set_var_by_name(var_name, null)
 	own_field_changed(holder, var_name)

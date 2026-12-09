@@ -139,8 +139,8 @@
 		if(!S)
 			continue
 		for(var/field in GLOB.movable_runtime_fields[feature])
-			var/value = S.vars[field]
-			var/default = initial(S.vars[field])
+			var/value = S.get_var_by_name(field)
+			var/default = S.initial_var_by_name(field)
 			if(value != default || isnull(value) != isnull(default))
 				return TRUE
 	return FALSE

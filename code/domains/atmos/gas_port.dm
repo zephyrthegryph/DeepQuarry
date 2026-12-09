@@ -18,7 +18,7 @@ CAPABILITY_TYPE(gas_port, CAP_GAS_PORT, /datum/capability/lib/gas_port, key = va
 	if(!(var_name in holder.vars))
 		stack_trace("gas_port([var_name]) on [holder.type], which has no such var")
 		return
-	if(isdatum(holder.vars[var_name]))
+	if(isdatum(holder.get_var_by_name(var_name)))
 		return
-	var/litres = istext(volume) ? holder.vars[volume] : volume
+	var/litres = istext(volume) ? holder.get_var_by_name(volume) : volume
 	atmos_air_set(holder, var_name, new /datum/gas_mixture(litres))

@@ -173,7 +173,7 @@ CAPABILITIES(/obj/machinery/petrification)
 		return
 	switch(option)
 		if("able_to_unpetrify", "discard_clothes")
-			set_var_by_name(option, !vars[option])
+			set_var_by_name(option, !get_var_by_name(option))
 		if("target")
 			var/list/targets = get_viable_targets()
 			if (!length(targets))

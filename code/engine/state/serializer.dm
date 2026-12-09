@@ -62,7 +62,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 			continue
 		if(name in derived)
 			continue
-		if(!issaved(D.vars[name]))
+		if(!D.saved_var_by_name(name))
 			continue
 		schema.saved_vars += name
 	// Capability bits moved out of atom vars; retain the original saved key and blob format.
@@ -200,17 +200,17 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 			if(bits && !(variant && (name in variant) && variant[name] == bits))
 				delta[name] = bits
 			continue
-		var/value = D.vars[name]
+		var/value = D.get_var_by_name(name)
 		if(variant && (name in variant) && variant[name] == value)
 			continue
 		var/codec_path = schema.codecs[name]
-		if(!codec_path && !islist(value) && value == initial(D.vars[name]))
+		if(!codec_path && !islist(value) && value == D.initial_var_by_name(name))
 			continue
 		if(!codec_path && (isdatum(value) || islist(value)))
 			codec_path = state_ownership_codec(D, name, value)
 		var/encoded
 		if(codec_path)
-			var/default = initial(D.vars[name])
+			var/default = D.initial_var_by_name(name)
 			if(value == default)
 				continue
 			var/datum/state_codec/codec = state_codec(codec_path)
@@ -394,7 +394,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 	// delta sets them again if the saved object had them.
 	if(length(removed))
 		for(var/name in A.vars)
-			var/value = A.vars[name]
+			var/value = A.get_var_by_name(name)
 			if(isdatum(value) && (value in removed))
 				A.set_var_by_name(name, null)
 	var/index = 0
@@ -439,20 +439,20 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 	return TRUE
 
 /datum/state_context/proc/apply_vars(datum/D, list/blob)
-	var/list/vars = blob[STATE_KEY_VARS] || list()
+	var/list/saved = blob[STATE_KEY_VARS] || list()
 	var/from_version = blob[STATE_KEY_VERSION]
 	if(isnull(from_version))
 		from_version = STATE_VERSION_DEFAULT
 	if(from_version != D.state_version)
-		D.state_migrate(vars, from_version)
-	D.state_pre_apply(vars, flags)
+		D.state_migrate(saved, from_version)
+	D.state_pre_apply(saved, flags)
 	var/datum/state_schema/schema = state_schema_for(D)
 	// The delta is the difference from initial(), so every other saved scalar
 	// goes back to its default: Initialize() may have rolled something else.
 	var/list/excluded = D.state_exclude()
 	var/list/variant = D.state_variant_baseline()
 	for(var/name in schema.saved_vars)
-		if((name in vars) || (name in excluded) || (name in variant) || schema.codecs[name])
+		if((name in saved) || (name in excluded) || (name in variant) || schema.codecs[name])
 			continue
 		if(isatom(D) && name == OP_KEY_CAP_STATE)
 			var/atom/holder = D
@@ -460,10 +460,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 			if(runtime)
 				runtime.bits = 0
 			continue
-		var/value = D.vars[name]
+		var/value = D.get_var_by_name(name)
 		if(islist(value))
 			continue
-		var/default = initial(D.vars[name])
+		var/default = D.initial_var_by_name(name)
 		if(value == default || islist(default))
 			continue
 		// A var with an ownership kind goes back through its accessor: a raw reset would leave
@@ -471,7 +471,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 		if(state_reset_owned_var(D, name, default))
 			continue
 		D.set_var_by_name(name, default)
-	for(var/name in vars)
+	for(var/name in saved)
 		if(!(name in schema.saved_vars))
 			// The pre-L1 loader ignored keys it did not save; keep doing that for legacy blobs.
 			if(from_version != STATE_VERSION_LEGACY)
@@ -479,14 +479,14 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 			continue
 		if(isatom(D) && name == OP_KEY_CAP_STATE)
 			var/atom/holder = D
-			capability_runtime(holder).bits = decode_value(vars[name])
+			capability_runtime(holder).bits = decode_value(saved[name])
 			continue
-		var/codec_path = schema.codecs[name] || state_ownership_decode_codec(D, name, vars[name])
+		var/codec_path = schema.codecs[name] || state_ownership_decode_codec(D, name, saved[name])
 		if(codec_path)
 			var/datum/state_codec/codec = state_codec(codec_path)
-			codec.decode(D, name, vars[name], src)
+			codec.decode(D, name, saved[name], src)
 		else
-			if(!D.set_var_by_name(name, decode_value(vars[name])))
+			if(!D.set_var_by_name(name, decode_value(saved[name])))
 				refuse("[D.type].[name]: the saved value does not fit the var's declared type")
 	if(istype(D, /obj))
 		var/obj/holder = D
@@ -509,8 +509,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 			refuse("[D.type] has legacy component [component_type], which no longer exists")
 			continue
 		var/datum/state_schema/schema = state_schema_for(D)
-		var/list/vars = component_blob[STATE_KEY_VARS] || list()
-		for(var/name in vars)
+		var/list/saved = component_blob[STATE_KEY_VARS] || list()
+		for(var/name in saved)
 			var/target = var_map[name]
 			if(!target || !(target in D.vars))
 				refuse("[D.type] cannot take legacy [component_type] var [name]")
@@ -518,9 +518,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 			var/codec_path = schema.codecs[target]
 			if(codec_path)
 				var/datum/state_codec/codec = state_codec(codec_path)
-				codec.decode(D, target, vars[name], src)
+				codec.decode(D, target, saved[name], src)
 			else
-				D.set_var_by_name(target, decode_value(vars[name]))
+				D.set_var_by_name(target, decode_value(saved[name]))
 
 /// The ownership codec for a saved value with no codec of its own: from the var's declaration,
 /// or from the shape the ownership codecs write (state_ownership_codec()).

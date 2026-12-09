@@ -622,7 +622,7 @@ DESTROY_EFFECTS(/obj/structure/micro_tunnel, new /datum/destroy_effects_data(mes
 	var/chance_to_spawn = 25
 
 CAPABILITIES(/obj/effect/mouse_hole_spawner)
-	map_resolver(GLOBAL_PROC_REF(resolve_mouse_hole_spawner), vars = list("chance_to_spawn"))
+	map_resolver(GLOBAL_PROC_REF(resolve_mouse_hole_spawner), reads = list("chance_to_spawn"))
 
 /// The map resolver of mouse hole spawners: a tunnel, chance_to_spawn percent of the time.
 /proc/resolve_mouse_hole_spawner(atom/loc, path, list/varedits)

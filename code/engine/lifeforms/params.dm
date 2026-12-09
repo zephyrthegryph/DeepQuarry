@@ -214,8 +214,8 @@ GLOBAL_REAL_VAR(list/param_given)
 		var/var_name = E.args["var"]
 		if(!(var_name in holder.vars))
 			continue
-		var/value = holder.vars[var_name]
-		var/was_given = (var_name in given) || value != initial(holder.vars[var_name])
+		var/value = holder.get_var_by_name(var_name)
+		var/was_given = (var_name in given) || value != holder.initial_var_by_name(var_name)
 		if(!was_given)
 			var/default = E.args["default"]
 			if(istext(default) && hascall(holder, default))
@@ -232,7 +232,7 @@ GLOBAL_REAL_VAR(list/param_given)
 			var/list/checked = schema_check(S, value, FALSE, holder)
 			if(checked[1] == SCHEMA_REJECT)
 				declare_report("[C.origin]: [holder.type].[var_name] = [value] refused by its schema: [checked[2]]")
-				if(!holder.set_var_by_name(E.args["var"], initial(holder.vars[E.args["var"]])))
+				if(!holder.set_var_by_name(E.args["var"], holder.initial_var_by_name(E.args["var"])))
 					declare_report("params.dm: [holder.type].[E.args["var"]] refused the engine's value: it does not fit the var's declared type")
 			else
 				if(!holder.set_var_by_name(var_name, checked[1]))
@@ -277,7 +277,7 @@ GLOBAL_REAL_VAR(param_writing) = 0
 		var/datum/entry/E = C.item
 		var/var_name = E.args["var"]
 		try
-			call(holder, E.args["apply"])(holder.vars[var_name])
+			call(holder, E.args["apply"])(holder.get_var_by_name(var_name))
 		catch(var/exception/e)
 			report_caught_exception(e, "param([var_name], apply = [E.args["apply"]]) on [holder.type]")
 		if(QDELETED(holder))
@@ -305,7 +305,7 @@ GLOBAL_REAL_VAR(list/param_early_done)
 		var/datum/entry/E = C.item
 		var/var_name = E.args["var"]
 		try
-			call(A, E.args["apply"])(A.vars[var_name])
+			call(A, E.args["apply"])(A.get_var_by_name(var_name))
 		catch(var/exception/e)
 			report_caught_exception(e, "param([var_name], apply = [E.args["apply"]], early = TRUE) on [A.type]")
 		if(QDELETED(A))
@@ -336,7 +336,7 @@ GLOBAL_REAL_VAR(list/param_drop_pending)
 		else if(kind)
 			rel_set(holder, var_name, null)
 		else
-			if(!holder.set_var_by_name(E.args["var"], initial(holder.vars[E.args["var"]])))
+			if(!holder.set_var_by_name(E.args["var"], holder.initial_var_by_name(E.args["var"])))
 				declare_report("params.dm: [holder.type].[E.args["var"]] refused the engine's value: it does not fit the var's declared type")
 
 /// Construction transport policies are provided by the world library.

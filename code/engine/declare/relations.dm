@@ -131,7 +131,7 @@
 			if(ENTRY_WHEN)
 				value = starts_when(D, inner)
 	if(istext(value))
-		value = (value in D.vars) ? D.vars[value] : call(D, value)(null, mapload) // a PROC_REF start takes (current, mapload), as in the text form of own_init_starts()
+		value = (value in D.vars) ? D.get_var_by_name(value) : call(D, value)(null, mapload) // a PROC_REF start takes (current, mapload), as in the text form of own_init_starts()
 	return list(value, ctor_args)
 
 /**
@@ -159,7 +159,7 @@
 				return
 	if(istext(starts))
 		if(starts in holder.vars)
-			starts = holder.vars[starts]
+			starts = holder.get_var_by_name(starts)
 		else if(hascall(holder, starts))
 			starts = call(holder, starts)(null)
 		else
@@ -216,7 +216,7 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 	// The two leaf forms that need no context answer directly: they are the hot ones (stat and activation gates), and they run before the
 	// object pools exist (a datum built while the globals initialize asks its every() gate's var).
 	if(istext(cond) && (cond in holder.vars))
-		return !!holder.vars[cond]
+		return !!holder.get_var_by_name(cond)
 	if(isnum(cond))
 		return condition_id_holds(holder, cond)
 	if(ctx) // the caller's context for this holder: it keeps and releases it, a run of gates shares one
@@ -381,7 +381,7 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 /// Stores `value` (or null). Accepts ref_one, owns_one, a single link end and a registry-typed var.
 /proc/rel_set(datum/E, var_name, datum/value)
 	// Nothing changes (a New() linking null into an empty view): no table needed, which also keeps datums made during global init off it.
-	if(E.vars[var_name] == value)
+	if(E.get_var_by_name(var_name) == value)
 		return value
 	BOOT_PHASE_BEGIN(bp_kind)
 	var/kind = rel_kind(E, var_name)
@@ -451,7 +451,7 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 	var/list/entry = own_table_of(E).entries[var_name]
 	if(entry && entry[OWNE_LIST])
 		return TRUE
-	return REL_LISTLIKE(E.vars[var_name]) || !isnull(list_state_of(E, var_name))
+	return REL_LISTLIKE(E.get_var_by_name(var_name)) || !isnull(list_state_of(E, var_name))
 
 /// Detaches one value without disposing of it and returns it unowned. On a many, `member` picks one and `key` one keyed member. A many with neither
 /// (a null member or key included: DM cannot tell "omitted" from "passed null") detaches NOTHING and returns null: taking everything is
@@ -563,7 +563,7 @@ GLOBAL_LIST_EMPTY(list_state_cache) // type -> list(var -> /datum/list_state or 
 
 /// The list to write into: allocated on first use.
 /proc/list_state_writable(datum/E, var_name, datum/list_state/S)
-	var/list/L = E.vars[var_name]
+	var/list/L = E.get_var_by_name(var_name)
 	if(isnull(L))
 		L = list()
 		if(!E.set_var_by_name(var_name, L))
@@ -572,7 +572,7 @@ GLOBAL_LIST_EMPTY(list_state_cache) // type -> list(var -> /datum/list_state or 
 
 /// A write finished on a LIST_STATE var: a lazy list that emptied goes back to null (unless empty_differs), and the change publishes.
 /proc/list_state_written(datum/E, var_name, datum/list_state/S)
-	var/list/L = E.vars[var_name]
+	var/list/L = E.get_var_by_name(var_name)
 	if(S.alloc == ALLOC_LAZY && !S.empty_differs && islist(L) && !length(L))
 		E.set_var_by_name(var_name, null)
 	own_field_changed(E, var_name)
@@ -598,7 +598,7 @@ GLOBAL_LIST_EMPTY(list_state_cache) // type -> list(var -> /datum/list_state or 
 	return value
 
 /proc/list_state_remove(datum/E, var_name, value, datum/list_state/S)
-	var/list/L = E.vars[var_name]
+	var/list/L = E.get_var_by_name(var_name)
 	if(!islist(L))
 		return FALSE
 	if(!(value in L))
@@ -612,7 +612,7 @@ GLOBAL_LIST_EMPTY(list_state_cache) // type -> list(var -> /datum/list_state or 
 	return TRUE
 
 /proc/list_state_clear(datum/E, var_name, datum/list_state/S)
-	var/list/L = E.vars[var_name]
+	var/list/L = E.get_var_by_name(var_name)
 	if(!islist(L))
 		return
 	if(S.owns == OWNS_ROWS)

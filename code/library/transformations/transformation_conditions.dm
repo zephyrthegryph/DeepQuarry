@@ -128,7 +128,7 @@
 			var/atom/thing = xform_atom_of(subject)
 			if(!thing || !(E.args["var"] in thing.vars))
 				return FALSE
-			return thing.vars[E.args["var"]] > E.args["value"]
+			return thing.get_var_by_name(E.args["var"]) > E.args["value"]
 		if("appliance")
 			var/atom/thing = xform_atom_of(subject)
 			if(!thing || !("appliancetype" in thing.vars))

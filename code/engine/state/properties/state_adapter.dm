@@ -10,7 +10,7 @@
 	if(isatom(D) && var_name == OP_KEY_CAP_STATE)
 		var/atom/holder = D
 		return capability_bits(holder)
-	return D.vars[var_name]
+	return D.get_var_by_name(var_name)
 
 /// Whether `var_name` is part of `D`'s saved state.
 /proc/property_state_has_var(datum/D, var_name)

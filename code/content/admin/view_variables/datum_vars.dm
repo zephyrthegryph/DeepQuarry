@@ -61,8 +61,8 @@
 			return debug_variable(var_name, vv_slot_value(src, slot), 0, src, viewer = viewer)
 		var/list/trait_field = type_trait_field_named(src, var_name)
 		if(trait_field)
-			return debug_variable(var_name, type_trait_of(src, trait_field[1]).vars[trait_field[2]], 0, src, viewer = viewer)
-	return debug_variable(var_name, vars[var_name], 0, src, viewer = viewer)
+			return debug_variable(var_name, type_trait_of(src, trait_field[1]).get_var_by_name(trait_field[2]), 0, src, viewer = viewer)
+	return debug_variable(var_name, get_var_by_name(var_name), 0, src, viewer = viewer)
 
 /**
  * Gets all the dropdown options in the vv menu.

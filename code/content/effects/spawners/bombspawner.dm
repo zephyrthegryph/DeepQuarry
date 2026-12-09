@@ -97,7 +97,7 @@ CAPABILITIES(/datum/ttv_bomb_review)
 /obj/effect/spawner/newbomb/radio/custom
 
 CAPABILITIES(/obj/effect/spawner/newbomb)
-	map_resolver(GLOBAL_PROC_REF(resolve_newbomb), vars = list("carbon_amt", "oxygen_amt", "phoron_amt"))
+	map_resolver(GLOBAL_PROC_REF(resolve_newbomb), reads = list("carbon_amt", "oxygen_amt", "phoron_amt"))
 
 /// The map resolver of mapped TTV bombs. The bomb goes where the spawner was: a
 /// spawner created inside a container (the syndicate "screwed" kit box) fills

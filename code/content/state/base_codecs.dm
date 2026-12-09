@@ -22,11 +22,11 @@
 /obj/item/state_variant_baseline()
 	return variant_vars(type, variant)
 
-/obj/item/state_pre_apply(list/vars, flags)
+/obj/item/state_pre_apply(list/saved, flags)
 	..()
-	if(!("variant" in vars) || vars["variant"] == variant)
+	if(!("variant" in saved) || saved["variant"] == variant)
 		return
-	set_variant(vars["variant"])
+	set_variant(saved["variant"])
 	apply_variant()
 
 /obj/machinery/state_codecs()

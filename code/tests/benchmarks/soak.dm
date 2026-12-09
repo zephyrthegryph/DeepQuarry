@@ -33,7 +33,7 @@
 /proc/benchmark_glob_lengths()
 	. = list()
 	for(var/name in GLOB.vars)
-		var/value = GLOB.vars[name]
+		var/value = GLOB.get_var_by_name(name)
 		if(islist(value))
 			.[name] = length(value)
 

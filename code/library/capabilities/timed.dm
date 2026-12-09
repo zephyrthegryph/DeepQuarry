@@ -40,7 +40,7 @@ GLOBAL_VAR_INIT(timed_token_seq, 0)
 	var/list/pending = D.timed_until?[var_name]
 	if(keep_longer && pending && time_left(D, var_name) > for_time)
 		return FALSE
-	var/prior = pending ? pending[TIMED_PRIOR] : D.vars[var_name]
+	var/prior = pending ? pending[TIMED_PRIOR] : D.get_var_by_name(var_name)
 	if(!isnull(revert_to))
 		prior = revert_to
 	if(pending)
@@ -49,7 +49,7 @@ GLOBAL_VAR_INIT(timed_token_seq, 0)
 	if(!for_time)
 		return TRUE
 	var/token = ++GLOB.timed_token_seq
-	LAZYSET(D.timed_until, var_name, list(token, prior, clock, D.vars[var_name]))
+	LAZYSET(D.timed_until, var_name, list(token, prior, clock, D.get_var_by_name(var_name)))
 	if(clock == CLOCK_WORLD)
 		// Real time runs on the global owner. It holds a ref text, not D, so the timer never keeps a
 		// deleted holder alive; the token check drops a stale or reused ref.
@@ -71,7 +71,7 @@ GLOBAL_VAR_INIT(timed_token_seq, 0)
 		return
 	LAZYREMOVE(D.timed_until, var_name)
 	// M5: something else wrote the var since (through its setter, the only other writer): keep it.
-	if(D.vars[var_name] != pending[TIMED_SET_VALUE])
+	if(D.get_var_by_name(var_name) != pending[TIMED_SET_VALUE])
 		return
 	timed_write(D, var_name, pending[TIMED_PRIOR])
 

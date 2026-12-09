@@ -52,7 +52,7 @@ MSG_DEF_SELF(bay/full, "There is already something in there.")
 	if(isnull(door))
 		return TRUE
 	if(istext(door))
-		return (door in holder.vars) && !!holder.vars[door]
+		return (door in holder.vars) && !!holder.get_var_by_name(door)
 	var/datum/capability/def = cap_of(holder, door)
 	if(def)
 		return def.door_open(holder)
@@ -138,7 +138,7 @@ CAPABILITY_TYPE(space, CAP_SPACE, /datum/capability/lib/space, key = id, id = nu
 /atom/proc/space_holding(atom/inside)
 	for(var/datum/centry/C as anything in compiled_entries(table_of(src), ENTRY_SPACE_SLOT))
 		var/datum/entry/E = C.item
-		if(vars[E.args["var"]] == inside)
+		if(get_var_by_name(E.args["var"]) == inside)
 			return E.args["space"]
 	if(!ismovable(inside))
 		return null
@@ -358,7 +358,7 @@ CAPABILITY_TYPE(space, CAP_SPACE, /datum/capability/lib/space, key = id, id = nu
 		var/datum/entry/E = C.item
 		if(!(id in space_chain(holder, E.args["space"])))
 			continue
-		var/atom/movable/thing = holder.vars[E.args["var"]]
+		var/atom/movable/thing = holder.get_var_by_name(E.args["var"])
 		if(istype(thing))
 			return thing
 	return null
@@ -383,7 +383,7 @@ CAPABILITY_TYPE(space, CAP_SPACE, /datum/capability/lib/space, key = id, id = nu
 
 /// Why `thing` cannot go into the var-slot, or null.
 /proc/varslot_refusal(atom/holder, var_name, atom/movable/thing, mob/actor)
-	if(!isnull(holder.vars[var_name]))
+	if(!isnull(holder.get_var_by_name(var_name)))
 		return /datum/msg/bay/full
 	return holder.space_transfer_refusal(thing, actor)
 
@@ -401,7 +401,7 @@ CAPABILITY_TYPE(space, CAP_SPACE, /datum/capability/lib/space, key = id, id = nu
 /// Takes what the var-slot holds out: into the carrier that took it (a cyborg's gripper) or the actor's hand when it can take it, else onto the floor.
 /// The thing, or null when the slot is empty.
 /proc/varslot_take(atom/holder, var_name, mob/actor, datum/carrier = null)
-	var/atom/movable/thing = holder.vars[var_name]
+	var/atom/movable/thing = holder.get_var_by_name(var_name)
 	if(!istype(thing))
 		return null
 	varslot_set(holder, var_name, null)

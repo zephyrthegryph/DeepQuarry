@@ -188,7 +188,9 @@ TYPE_TABLE_DECLARE(/datum/io/sql/row, sql_columns, null)
 	var/static/list/base_vars
 	if(!base_vars)
 		var/datum/io/sql/row/plain = new
-		base_vars = plain.vars.Copy()
+		base_vars = list()
+		for(var/name in plain.vars)
+			base_vars += name
 	var/datum/io/sql/row/sample = new row_type
 	var/list/named = TYPE_TABLE_GET(sample, sql_columns)
 	if(named)
@@ -204,7 +206,7 @@ TYPE_TABLE_DECLARE(/datum/io/sql/row, sql_columns, null)
 	for(var/name in bound_fields())
 		if(!(name in vars))
 			CRASH("[type] binds :[name] but declares no var of that name")
-		.[name] = vars[name]
+		.[name] = get_var_by_name(name)
 
 /datum/io/sql/begin()
 	SSdb.count_started()

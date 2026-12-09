@@ -1,6 +1,6 @@
 /// Rebuilds the pin list var `io_var` (a spec list of names/types) into owned pin datums.
 /obj/item/integrated_circuit/proc/setup_io(io_var, io_type, list/io_default_list)
-	var/list/io_list = vars[io_var]
+	var/list/io_list = get_var_by_name(io_var)
 	var/list/io_list_copy = io_list ? io_list.Copy() : list()
 	io_list?.Cut()
 	var/i = 1

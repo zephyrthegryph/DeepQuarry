@@ -486,7 +486,7 @@ Prefixes: `rscadd`, `rscdel`, `bugfix`, `qol`, `balance`, `soundadd`, `sounddel`
   CAPABILITIES block (a pure table is an abstract `/loot/...` type with its own block; a subtype writes
   `configure(loot(...))`), rolled by `loot_spawn()`; a searchable pile names its table with
   `loot_search(table =)` and searches through an op (`code/library/loot/`). A load-time map atom declares
-  `map_resolver(GLOBAL_PROC_REF(x), vars = list(...))`. These are static entries (`STATIC_ENTRY`): read
+  `map_resolver(GLOBAL_PROC_REF(x), reads = list(...))`. These are static entries (`STATIC_ENTRY`): read
   without an instance, compiled once at world setup by the `static_entries` system
   (`code/engine/declare/static_entries.dm`), looked up with `loot_decl_for()` / `map_resolver_proc()`.
   `DECLARE_LOOT`, the `LOOT_*` rows, `MAP_RESOLVER` and `MAP_RESOLVER_VARS` are hard-banned. Don't add

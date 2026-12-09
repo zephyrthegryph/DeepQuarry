@@ -46,9 +46,9 @@
  *   state_version                  the type's schema version (tmp var)
  *   state_codecs()                 list(var name = /datum/state_codec/... path); return ..() + yours
  *   state_exclude()                saved var names to skip for this instance; return ..() + yours
- *   state_migrate(list/vars, from) upgrade a delta written by an older version; call ..() first
+ *   state_migrate(list/saved, from) upgrade a delta written by an older version; call ..() first
  *   state_variant_baseline()       assoc of var -> value the variant sets, excluded from the delta
- *   state_pre_apply(list/vars, flags)   before vars are written (apply the variant here)
+ *   state_pre_apply(list/saved, flags)   before vars are written (apply the variant here)
  *   state_post_apply(list/blob, flags)  after vars, contents and components are in place
  *   state_refusal()                a reason text to refuse serialization, or null; call ..()
  *
@@ -98,9 +98,9 @@ GLOBAL_LIST_INIT(state_legacy_component_vars, list(
 /datum/proc/state_exclude()
 	return list()
 
-/// Upgrades `vars` (a decoded delta written at schema version `from_version`)
+/// Upgrades `saved` (a decoded delta written at schema version `from_version`)
 /// to the current state_version, in place. Call ..() first.
-/datum/proc/state_migrate(list/vars, from_version)
+/datum/proc/state_migrate(list/saved, from_version)
 	return
 
 /// Assoc list of var name -> value that this instance's variant sets. Vars equal
@@ -109,7 +109,7 @@ GLOBAL_LIST_INIT(state_legacy_component_vars, list(
 	return null
 
 /// Called on the target before the delta's vars are written.
-/datum/proc/state_pre_apply(list/vars, flags)
+/datum/proc/state_pre_apply(list/saved, flags)
 	return
 
 /// Called on the target after vars, contents and components are in place.

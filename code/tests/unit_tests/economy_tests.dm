@@ -63,7 +63,7 @@
 	TEST_ASSERT(length(data["department_finances"]), "Captain finance payload contained no department accounts")
 	var/datum/money_account/engineering_budget = GLOB.department_accounts[DEPARTMENT_ENGINEERING]
 	for(var/budget_var in list("wage_multiplier", "monthly_allocation", "allocation_percent", "allocation_configured"))
-		set_var(engineering_budget, budget_var, engineering_budget.vars[budget_var])
+		set_var(engineering_budget, budget_var, engineering_budget.get_var_by_name(budget_var))
 	var/old_allocation_policy = set_var(SSsupply, "allocation_policy", SSsupply.allocation_policy)
 	TEST_ASSERT(console.set_department_wage(DEPARTMENT_ENGINEERING, 1.25), "valid department wage policy was rejected")
 	TEST_ASSERT_EQUAL(engineering_budget.wage_multiplier, 1.25, "department wage policy did not update")

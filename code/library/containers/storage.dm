@@ -143,7 +143,7 @@ MSG_DEF_SELF(storage/too_big_to_climb, "You don't fit in there.")
 /// A setting: the value written in the declaration, or what the holder's var of that name says now; `fallback` when neither is a value.
 /datum/capability/lib/storage/proc/setting(atom/holder, value, fallback)
 	if(istext(value))
-		value = holder.vars[value]
+		value = holder.get_var_by_name(value)
 	return isnull(value) ? fallback : value
 
 /// What one instance has been narrowed to (storage_restrict()): the activation's own data, never made by a read.

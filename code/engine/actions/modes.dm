@@ -129,7 +129,7 @@ PROC_SUMMARY(/proc/modes_sync) // vars[] / call() dispatcher: the walk cannot en
 	. = FALSE
 	var/links = 0
 	while(!QDELETED(holder))
-		var/want = holder.vars[var_name]
+		var/want = holder.get_var_by_name(var_name)
 		var/have = rx.modes?[var_name]
 		if(want == have)
 			break

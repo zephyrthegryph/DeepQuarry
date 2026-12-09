@@ -79,8 +79,8 @@
 			return vv_slot_value(D, slot)
 		var/list/trait_field = type_trait_field_named(D, name)
 		if(trait_field)
-			return type_trait_of(D, trait_field[1]).vars[trait_field[2]]
-	return D.vars[name]
+			return type_trait_of(D, trait_field[1]).get_var_by_name(trait_field[2])
+	return D.get_var_by_name(name)
 
 /// What Restore to Default sets var `name` of `D` to: a field its state type's default, a var its compiled default.
 /proc/vv_var_default(datum/D, name)
@@ -91,8 +91,8 @@
 	if(!(name in D.vars))
 		var/list/trait_field = type_trait_field_named(D, name)
 		if(trait_field)
-			return type_trait_of_type(D.type, trait_field[1]).vars[trait_field[2]]
-	return initial(D.vars[name])
+			return type_trait_of_type(D.type, trait_field[1]).get_var_by_name(trait_field[2])
+	return D.initial_var_by_name(name)
 
 /// The View Variables editor class a field of value kind `kind` opens on while it is unset.
 /proc/vv_slot_class(kind)

@@ -78,7 +78,7 @@
 		if(!own_guard(holder, item, "move_into([slot_id])") || !own_type_ok(holder, slot_id, entry, item))
 			return act_refusal_of(ACT_REFUSED, "it doesn't go there")
 		shape = !isnull(key) ? MOVE_SHAPE_KEYED : (entry[OWNE_LIST] ? MOVE_SHAPE_MANY : MOVE_SHAPE_ONE)
-		if(shape == MOVE_SHAPE_ONE && holder.vars[slot_id] == item)
+		if(shape == MOVE_SHAPE_ONE && holder.get_var_by_name(slot_id) == item)
 			return TRUE // already the var's value: nothing to move or write
 	else if(!thing)
 		return act_refusal_of(ACT_REFUSED, "it can't be moved")

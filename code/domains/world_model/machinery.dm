@@ -345,7 +345,7 @@ PROC_SUMMARY(/proc/type_var_lookup) // vars[] / call() dispatcher: the walk cann
 		path = saved_type_path(path)
 	if(!ispath(path))
 		var/atom/instance = path
-		return instance?.vars[var_name]
+		return instance?.get_var_by_name(var_name)
 	var/static/list/cache = list() // ALLOW(cache): type-var probe; values can be shared type-default lists handed to callers that may mutate
 	var/cache_key = "[path]#[var_name]"
 	if(cache_key in cache)
@@ -358,7 +358,7 @@ PROC_SUMMARY(/proc/type_var_lookup) // vars[] / call() dispatcher: the walk cann
 	// Destroy() cleanup that clears that list in place and corrupt it for
 	// every real instance of the type, not just this throwaway one.
 	var/atom/instance = proto_of(path)
-	var/value = instance.vars[var_name]
+	var/value = instance.get_var_by_name(var_name)
 	cache[cache_key] = value
 	return value
 

@@ -65,7 +65,7 @@
 		var/datum/record/record_value = value
 		var/list/fields = list()
 		for(var/field in record_fields(record_value))
-			fields += debug_variable(field, record_value.vars[field], level + 1, record_value, sanitize, viewer = viewer)
+			fields += debug_variable(field, record_value.get_var_by_name(field), level + 1, record_value, sanitize, viewer = viewer)
 		return "<a href='byond://?_src_=vars;[HREF_TOKEN_PLACEHOLDER];Vars=[REF(record_value)]'>[record_value.type] [REF(record_value)]</a><ul>[fields.Join()]</ul>"
 
 	if(isdatum(value))

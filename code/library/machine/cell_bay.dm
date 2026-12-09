@@ -31,7 +31,7 @@ MSG_DEF_SELF(cell_bay/missing, "The power cell is missing.")
 
 /// The charge meter (or the missing cell, when the bay can be seen into).
 /datum/capability/lib/cell_bay/proc/examine_cell(datum/act/A)
-	var/obj/item/cell/C = A.holder.vars[slot_var]
+	var/obj/item/cell/C = A.holder.get_var_by_name(slot_var)
 	if(!istype(C))
 		var/atom/holder = A.holder
 		return (!isnull(at) && istype(holder) && isnull(holder.space_reason(at, AUTH_PHYSICAL))) ? "The power cell is missing." : null
@@ -41,10 +41,10 @@ MSG_DEF_SELF(cell_bay/missing, "The power cell is missing.")
 /// pick_one(), when(cond, T), PROC_REF(x)) with starts_args. A var a mapper already filled keeps what it holds.
 /datum/capability/lib/cell_bay/on_holder_init(datum/act/eval/A)
 	var/atom/holder = A.holder
-	if(isnull(starts) || !istype(holder) || !isnull(holder.vars[slot_var]))
+	if(isnull(starts) || !istype(holder) || !isnull(holder.get_var_by_name(slot_var)))
 		return
 	for(var/atom/movable/thing in starts_make(holder, starts, starts_args, holder))
-		if(isnull(holder.vars[slot_var]))
+		if(isnull(holder.get_var_by_name(slot_var)))
 			varslot_set(holder, slot_var, thing)
 		else
 			qdel(thing) // ALLOW(lifecycle): a one-item bay keeps the first thing a list-valued starts made; the rest were never placed
@@ -59,6 +59,6 @@ MSG_DEF_SELF(cell_bay/missing, "The power cell is missing.")
 	for(var/key in T.caps)
 		var/datum/capability/lib/cell_bay/bay = T.caps[key]
 		if(istype(bay) && bay.cap_id == CAP_CELL_BAY)
-			var/obj/item/cell/cell = A.vars[bay.slot_var]
+			var/obj/item/cell/cell = A.get_var_by_name(bay.slot_var)
 			return istype(cell) ? cell.percent() : 0
 	return 0

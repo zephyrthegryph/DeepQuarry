@@ -42,7 +42,7 @@
 		return names
 	names = list()
 	for(var/name in D.vars)
-		if(name == "vars" || name == "tag" || !issaved(D.vars[name]))
+		if(name == "vars" || name == "tag" || !D.saved_var_by_name(name))
 			continue
 		names += name
 	by_type[D.type] = names
@@ -82,8 +82,8 @@
 		var/datum/D = value
 		var/list/parts = list()
 		for(var/name in signature_vars_of(D))
-			var/v = D.vars[name]
-			if(v == initial(D.vars[name]))
+			var/v = D.get_var_by_name(name)
+			if(v == D.initial_var_by_name(name))
 				continue
 			parts += isnum(v) ? "[name]:n[v]" : "[name]:[datum_signature(v, depth + 1)]"
 		return "d[D.type]{[jointext(parts, ";")]}"
@@ -126,12 +126,12 @@ GLOBAL_VAR_INIT(type_list_expect_impure, FALSE)
 		for(var/name in da.vars)
 			if(name == "vars" || name == "tag")
 				continue
-			if(!issaved(da.vars[name]))
+			if(!da.saved_var_by_name(name))
 				continue // tmp vars are caches filled on use (a capability's built_entries), not declared data
-			var/va = da.vars[name]
-			if(va == initial(da.vars[name]) && db.vars[name] == initial(db.vars[name]))
+			var/va = da.get_var_by_name(name)
+			if(va == da.initial_var_by_name(name) && db.get_var_by_name(name) == db.initial_var_by_name(name))
 				continue
-			if(!type_list_same(va, db.vars[name], depth + 1))
+			if(!type_list_same(va, db.get_var_by_name(name), depth + 1))
 				return FALSE
 		return TRUE
 	return FALSE

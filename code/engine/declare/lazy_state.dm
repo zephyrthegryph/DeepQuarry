@@ -71,7 +71,7 @@ SCHEMA(/datum/lazy_state, lazy_feature, schema_text())
 
 /// Ends a feature's state on `holder` (x_clear(A), generated): the datum is deleted and the var reads null again, so the next read gives the type's defaults.
 /proc/lazy_state_clear(datum/holder, var_name)
-	if(holder && !isnull(holder.vars[var_name]))
+	if(holder && !isnull(holder.get_var_by_name(var_name)))
 		rel_set(holder, var_name, null)
 		GLOB.lazy_states_cleared++
 
@@ -110,7 +110,7 @@ GLOBAL_LIST_EMPTY(lazy_state_tables)
 /// Field `field` of the holder's `feature` state, or `default` while it has none.
 /proc/lazy_state_get(datum/H, feature, field, default)
 	var/datum/S = lazy_state_peek(H, feature)
-	return S ? S.vars[field] : default
+	return S ? S.get_var_by_name(field) : default
 
 /// Makes the holder's `feature` state (a `state_type`), in the table.
 /proc/lazy_table_make(datum/holder, feature, state_type)
@@ -199,7 +199,7 @@ GLOBAL_LIST_EMPTY(lazy_state_weak_fields_by_type)
 	var/list/weak = list()
 	for(var/name in proto.vars)
 		if(!base_names[name])
-			defaults[name] = proto.vars[name]
+			defaults[name] = proto.get_var_by_name(name)
 			if(hascall(proto, name))
 				weak += name
 	GLOB.lazy_state_weak_fields_by_type["[state_type]"] = weak
@@ -210,8 +210,8 @@ GLOBAL_LIST_EMPTY(lazy_state_weak_fields_by_type)
 /// never the datum vars every state shares.
 /proc/lazy_state_all_default(datum/S)
 	for(var/name in lazy_state_defaults(S.type))
-		var/value = S.vars[name]
-		var/default = initial(S.vars[name])
+		var/value = S.get_var_by_name(name)
+		var/default = S.initial_var_by_name(name)
 		if(value != default || isnull(value) != isnull(default))
 			return FALSE
 	return TRUE
@@ -239,14 +239,14 @@ GLOBAL_LIST_EMPTY(lazy_state_weak_fields_by_type)
 /proc/lazy_row_peek(datum/D, list/row)
 	if(row[4] == "table")
 		return lazy_state_peek(D, row[2])
-	return D.vars[row[2]]
+	return D.get_var_by_name(row[2])
 
 /// Field `field` of the state `row` names on `D`: its value, or the type's default while there is no state.
 /proc/lazy_field_read(datum/D, list/row, field)
 	var/datum/S = lazy_row_peek(D, row)
 	if(S && hascall(S, field))
 		return call(S, field)() // a weak reference field: the datum it names
-	return S ? S.vars[field] : lazy_state_defaults(row[3])[field]
+	return S ? S.get_var_by_name(field) : lazy_state_defaults(row[3])[field]
 
 /// Writes field `field` of the state `row` names on `D` (null is the default), through the feature's write proc: no state is made for a default value.
 /proc/lazy_field_write(datum/D, list/row, field, value)
@@ -271,7 +271,7 @@ GLOBAL_LIST_EMPTY(lazy_state_weak_fields_by_type)
 			continue
 		var/list/defaults = lazy_state_defaults(row[3])
 		for(var/field in defaults)
-			var/value = S.vars[field]
+			var/value = S.get_var_by_name(field)
 			if(value == defaults[field] && isnull(value) == isnull(defaults[field]))
 				continue
 			if(!lazy_value_saveable(value) || hascall(S, field))
@@ -288,7 +288,7 @@ GLOBAL_LIST_EMPTY(lazy_state_weak_fields_by_type)
 			continue
 		var/list/defaults = lazy_state_defaults(row[3])
 		for(var/field in defaults)
-			if(lazy_value_saveable(S.vars[field]) && !hascall(S, field))
+			if(lazy_value_saveable(S.get_var_by_name(field)) && !hascall(S, field))
 				lazy_field_write(D, row, field, defaults[field])
 	for(var/key in saved)
 		var/dot = findtext(key, ".")

@@ -52,7 +52,7 @@
 	//And global.vars is a really weird list
 	var/global_vars = list()
 	for(var/key in global.vars)
-		global_vars[key] = global.vars[key]
+		global_vars[key] = global_var_by_name(key)
 
 	source.DoSearchVar(global_vars, "Native Global", starting_time)
 	log_reftracker("Finished searching native globals")
@@ -107,7 +107,6 @@
 			return
 
 		datum_container.last_find_references = search_time
-		var/list/vars_list = datum_container.vars
 
 		var/is_atom = FALSE
 		var/is_area = FALSE
@@ -115,8 +114,8 @@
 			is_atom = TRUE
 			if(isarea(datum_container))
 				is_area = TRUE
-		for(var/varname in vars_list)
-			var/variable = vars_list[varname]
+		for(var/varname in datum_container.vars)
+			var/variable = datum_container.get_var_by_name(varname)
 			if(islist(variable))
 				//Fun fact, vis_locs don't count for references
 				if(varname == "vars" || (is_atom && (varname == "vis_locs" || varname == "overlays" || varname == "underlays" || varname == "filters" || varname == "verbs" || (is_area && varname == "contents"))))
