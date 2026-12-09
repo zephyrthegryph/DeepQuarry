@@ -31,10 +31,10 @@
 	shock_resist = 0.0
 	water_resist = 1.0
 	taser_kill = 0
-	var/evolve = /mob/living/simple_mob/vore/solarray/galaxyray //: path /mob/living
+	var/evolve = /mob/living/simple_mob/vore/spacecritter/solarray/galaxyray //: path /mob/living
 	var/feed = /obj/item/ore/phoron //: path /obj/item
 	var/evolvekey = /obj/item/stack/material/tritium //: path /obj/item
-	var/copy = "/mob/living/simple_mob/vore/solarray" as text
+	var/copy = /mob/living/simple_mob/vore/spacecritter/solarray //: path /mob/living
 
 
 CAPABILITIES(/mob/living/simple_mob/vore/spacecritter)
@@ -84,10 +84,10 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter)
 	var/set_temperature = T0C + 5000 as num	//Sets the target point of 10k degrees celsius
 	var/heating_power = 50000 as num
 
-	evolve = /mob/living/simple_mob/vore/solarray/galaxyray
+	evolve = /mob/living/simple_mob/vore/spacecritter/solarray/galaxyray
 	feed = /obj/item/ore/phoron
 	evolvekey = /obj/item/stack/material/tritium
-	copy = "/mob/living/simple_mob/vore/spacecritter/solarray"
+	copy = /mob/living/simple_mob/vore/spacecritter/solarray
 
 CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/solarray)
 	configure(living_rules(vore_capacity = 1))
@@ -154,7 +154,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/solarray/galaxyray)
 	evolve = /mob/living/simple_mob/vore/spacecritter/livingice/iceberg
 	feed = /obj/item/stack/material/snow
 	evolvekey = /obj/item/reagent_containers/food/snacks/coldchili
-	copy = "/mob/living/simple_mob/vore/spacecritter/livingice"
+	copy = /mob/living/simple_mob/vore/spacecritter/livingice
 
 	var/chilltemp = -20 as num
 
@@ -199,7 +199,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/livingice)
 	evolve = /mob/living/simple_mob/vore/spacecritter/radcrab/supermattercrab
 	feed = /obj/item/ore/uranium
 	evolvekey = /obj/item/stack/material/uranium
-	copy = "/mob/living/simple_mob/vore/spacecritter/radcrab"
+	copy = /mob/living/simple_mob/vore/spacecritter/radcrab
 
 CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/radcrab)
 	configure(living_rules(vore_capacity = 1))
@@ -241,7 +241,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/radcrab)
 	evolve = /mob/living/simple_mob/vore/spacecritter/dreameel/nightmare
 	feed = /obj/item/reagent_containers/food/snacks/carpmeat
 	evolvekey = /obj/item/stack/material/phoron
-	copy = "/mob/living/simple_mob/vore/spacecritter/dreameel"
+	copy = /mob/living/simple_mob/vore/spacecritter/dreameel
 
 CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/dreameel)
 	configure(living_rules(vore_capacity = 1))
@@ -281,7 +281,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/dreameel)
 	evolve = /mob/living/simple_mob/vore/spacecritter/gravityshell/cleanse
 	feed = /obj/item/stack/material/concrete
 	evolvekey = /obj/item/stack/material/tritium
-	copy = "/mob/living/simple_mob/vore/spacecritter/gravityshell"
+	copy = /mob/living/simple_mob/vore/spacecritter/gravityshell
 
 CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/gravityshell)
 	configure(atom_rules(armor_spec = "melee=14;bullet=14;laser=14;energy=14;bio=100;rad=100"))
