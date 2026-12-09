@@ -367,6 +367,7 @@ pub(super) fn classify_from_facts(
 }
 
 pub(super) mod artifact;
+pub(super) mod keyed_rows;
 pub(super) mod parallel;
 
 #[path = "classification/token_roster.rs"]

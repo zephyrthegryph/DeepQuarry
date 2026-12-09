@@ -279,6 +279,7 @@ pub(super) fn initializer_totals(
                 "hits": store.hits.load(Relaxed),
                 "recomputed": store.recomputed.load(Relaxed),
                 "declined": store.declined.load(Relaxed),
+                "rows_reused": store.rows_reused.load(Relaxed),
                 "modifier_hits": modifier_hits,
                 "modifier_recomputed": modifier_recomputed,
                 "token_roster_hits": token_roster_hits,

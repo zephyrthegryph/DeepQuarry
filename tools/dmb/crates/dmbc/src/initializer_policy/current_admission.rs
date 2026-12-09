@@ -34,3 +34,13 @@ pub(super) fn visit<T: Send + Sync>(
         None => store.visit_current_qualified(key, &Host(resolver), accept),
     }
 }
+pub(super) type ResolverReceipt = dm_session::Receipt<ResolveQuery, ResolvedMeaning, ReadDomain>;
+/// [`visit`] under the request's admission, handing back the accepted variant's receipt (kept with the value by key).
+pub(super) fn visit_receipted<T: Send + Sync>(
+    store: &crate::artifact_publication_store::Store<T, ResolveQuery, ResolvedMeaning, ReadDomain>,
+    key: &[u8],
+    request: &Admission<'_, '_>,
+    accept: &mut dyn FnMut(&Arc<T>) -> bool,
+) -> Option<(Arc<T>, ResolverReceipt)> {
+    store.visit_current_qualified_receipted_in(key, request, accept).0
+}

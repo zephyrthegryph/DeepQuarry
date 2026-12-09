@@ -156,55 +156,29 @@ impl HeapCensus {
                 }
             })
         });
-        store.visit_preparation(|preparation| {
-            if !self.arc_object("initializer_preparation.owner", preparation) {
+        store.visit_rows(|rows| {
+            if !self.arc_object("initializer_rows.owner", rows) {
                 return;
             }
-            self.slice("initializer_preparation.owners", &preparation.owners, true);
-            if self.slice(
-                "initializer_preparation.buckets",
-                &preparation.buckets,
-                true,
-            ) {
-                for bucket in preparation.buckets.iter() {
-                    self.slice("initializer_preparation.ordinals", &bucket.ordinals, true);
+            self.observe_items("initializer_rows.owners", rows.owners.len());
+            if rows.owners.capacity() != 0 {
+                self.unknown("initializer_rows.owners", "private HashMap bucket/control backing excluded; logical entry count and row owners counted");
+            }
+            for bucket in rows.owners.values() {
+                if !self.slice("initializer_rows.bucket", bucket, true) {
+                    continue;
+                }
+                for row in bucket.iter() {
+                    if !self.arc_object("initializer_rows.row", row) {
+                        continue;
+                    }
+                    self.slice("initializer_rows.key", &row.key, true);
+                    self.shared_initializer_write("initializer_rows.input", &row.input);
+                    if let Some(value) = &row.value {
+                        self.slice("initializer_rows.class_key", &value.key, true);
+                    }
                 }
             }
-            preparation.visit_modifier_locations(|locations| {
-                if self.arc_object("initializer_preparation.modifier_locations", locations)
-                    && self.slice(
-                        "initializer_preparation.modifier_rows",
-                        &locations.rows,
-                        true,
-                    )
-                {
-                    for row in locations.rows.iter() {
-                        self.slice("initializer_preparation.modifier_key", &row.bytes, true);
-                        self.shared_initializer_write(
-                            "initializer_preparation.modifier_input",
-                            &row.input,
-                        );
-                    }
-                }
-            });
-            preparation.visit_locations(|locations| {
-                if !self.arc_object("initializer_preparation.locations", locations) {
-                    return;
-                }
-                if self.slice("initializer_preparation.inputs", &locations.inputs, true) {
-                    for input in locations.inputs.iter() {
-                        self.shared_initializer_write("initializer_preparation.inputs", input);
-                    }
-                }
-                self.slice("initializer_preparation.modifiers", &locations.facts, true);
-                if self.arc_object("initializer_preparation.keys_owner", &locations.keys)
-                    && self.vec_payload("initializer_preparation.keys", &locations.keys)
-                {
-                    for key in locations.keys.iter() {
-                        self.slice("initializer_preparation.key_bytes", key, true);
-                    }
-                }
-            });
         });
         store.visit_token_index(|owner| {
             if self.arc_object("initializer_token_roster.index", owner) {
