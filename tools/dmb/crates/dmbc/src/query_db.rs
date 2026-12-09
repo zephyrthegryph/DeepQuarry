@@ -1083,6 +1083,11 @@ struct AnswerReaders {
     serial: Mutex<()>,
     /// Units a change reached, with the change sequence that reached them last (`QueryDb::units_dirty_since`).
     dirty_units: Mutex<std::collections::HashMap<u128, u64>>,
+    /// The leaves each batch of changes reached, by change sequence, oldest first (`QueryDb::leaves_reached_since`): a
+    /// reader that holds proofs of its own (the ABI rows retained by identity) asks which of its leaves a change reached
+    /// after its mark without asking each leaf. Bounded: the older half is dropped past `REACHED_LOG_LIMIT` rows, and a
+    /// mark older than what remains is answered `None`.
+    reached_log: Mutex<ReachedLog>,
     /// Moves with every batch of changes `sync` takes.
     sequence: std::sync::atomic::AtomicU64,
     /// Leaves held after the last pruning; the index prunes when it holds twice as many.
@@ -1093,6 +1098,13 @@ struct AnswerReaders {
     /// Leaves found clean whose proof failed in a verify run (`DMB_QUERY_VERIFY=1`).
     differed: std::sync::atomic::AtomicUsize,
 }
+#[derive(Default)]
+struct ReachedLog {
+    rows: std::collections::VecDeque<(u64, usize)>,
+    /// Changes up to this sequence may have reached leaves no longer listed.
+    floor: u64,
+}
+const REACHED_LOG_LIMIT: usize = 1 << 20;
 struct ReaderLeaf {
     keep: Box<dyn dm_session::KeptLeaf>,
     dirty: bool,
@@ -1127,6 +1139,7 @@ impl Default for AnswerReaders {
             synced: Default::default(),
             serial: Mutex::new(()),
             dirty_units: Default::default(),
+            reached_log: Default::default(),
             sequence: Default::default(),
             kept: std::sync::atomic::AtomicUsize::new(1 << 16),
             held: Default::default(),
@@ -1159,6 +1172,11 @@ impl AnswerReaders {
                 shard.lock().unwrap_or_else(|error| error.into_inner()).clear();
             }
             self.dirty_units.lock().unwrap_or_else(|error| error.into_inner()).clear();
+            {
+                let mut log = self.reached_log.lock().unwrap_or_else(|error| error.into_inner());
+                log.rows.clear();
+                log.floor = self.sequence.load(Ordering::SeqCst);
+            }
             self.held.store(0, Ordering::Relaxed);
             answers.changes.lock().unwrap_or_else(|error| error.into_inner()).clear();
             answers.pending_changes.store(false, Ordering::SeqCst);
@@ -1172,7 +1190,7 @@ impl AnswerReaders {
         self.enter_queued();
         let changed = std::mem::take(&mut *answers.changes.lock().unwrap_or_else(|error| error.into_inner()));
         let sequence = self.sequence.fetch_add(1, Ordering::SeqCst) + 1;
-        let (mut reached, mut units) = (0usize, Vec::new());
+        let (mut reached, mut units, mut leaves) = (0usize, Vec::new(), Vec::new());
         for id in &changed {
             let Some(addresses) = self.reader_shard(*id).remove(id) else {
                 continue;
@@ -1182,7 +1200,22 @@ impl AnswerReaders {
                     reached += usize::from(!entry.dirty);
                     entry.dirty = true;
                     units.extend(entry.units.iter().copied());
+                    leaves.push(address);
                 }
+            }
+        }
+        {
+            let mut log = self.reached_log.lock().unwrap_or_else(|error| error.into_inner());
+            log.rows.extend(leaves.into_iter().map(|address| (sequence, address)));
+            if log.rows.len() > REACHED_LOG_LIMIT {
+                let drop = log.rows.len() / 2;
+                let floor = log.rows[drop - 1].0;
+                log.rows.drain(..drop);
+                // Rows of the floor's own sequence that stayed are dropped too: a mark at the floor is answered `None`.
+                while log.rows.front().is_some_and(|(sequence, _)| *sequence <= floor) {
+                    log.rows.pop_front();
+                }
+                log.floor = floor;
             }
         }
         let unit_count = units.len();
@@ -1347,6 +1380,21 @@ impl AnswerReaders {
         let mut dirty = self.dirty_units.lock().unwrap_or_else(|error| error.into_inner());
         dirty.retain(|_, sequence| *sequence > mark.sequence);
         Some(dirty.keys().copied().collect())
+    }
+    /// The leaf addresses a change reached after `mark`; None when the index was emptied since, or the log no longer
+    /// reaches back to `mark`. Asking prunes nothing: several readers ask with marks of their own.
+    fn leaves_reached_since(&self, mark: ReaderMark) -> Option<std::collections::HashSet<usize>> {
+        use std::sync::atomic::Ordering;
+        let _serial = self.serial.lock().unwrap_or_else(|error| error.into_inner());
+        if self.synced.load(Ordering::SeqCst) != mark.epoch {
+            return None;
+        }
+        let log = self.reached_log.lock().unwrap_or_else(|error| error.into_inner());
+        if mark.sequence < log.floor {
+            return None;
+        }
+        let from = log.rows.partition_point(|(sequence, _)| *sequence <= mark.sequence);
+        Some(log.rows.range(from..).map(|(_, address)| *address).collect())
     }
     /// (leaves held, leaves a change reached since the daemon started).
     pub(crate) fn counts(&self) -> (usize, usize) {
@@ -1815,6 +1863,27 @@ impl QueryDb {
         }
         self.readers.units_dirty_since(mark)
     }
+    /// The leaves (by address) a change to an answer they read reached after `mark`; None when the index was emptied or
+    /// its log of reached leaves no longer reaches back to `mark` (nothing proven before then may stand unasked).
+    pub(crate) fn leaves_reached_since(&self, mark: ReaderMark) -> Option<std::collections::HashSet<usize>> {
+        if mark.db != self.id || !self.answers_versioned() {
+            return None;
+        }
+        if self.readers.needs_sync(&self.answers) {
+            self.readers.sync(&self.answers);
+        }
+        self.readers.leaves_reached_since(mark)
+    }
+    /// Enter every queued proven leaf now (as the end of a request does), so a reader that keeps proofs of its own finds
+    /// the leaves its request proved held.
+    pub(crate) fn flush_readers(&self) {
+        self.readers.flush();
+    }
+    /// Whether the index holds the leaf at `address` clean (entered, no change reached it since) under a versioned answer
+    /// world: a later change to an answer it read reaches it (`leaves_reached_since`).
+    pub(crate) fn leaf_held_clean(&self, address: usize) -> bool {
+        self.answers_versioned() && self.readers.clean(address, &self.answers)
+    }
     /// Enter the record of the lowered unit `unit` in the reader index: each leaf of its receipt under the answers it read,
     /// after `note_reads` made the table give those answers. A later change to one of them reaches the unit.
     pub(crate) fn note_unit_reads(
@@ -2253,6 +2322,32 @@ mod tests {
         answers.changed_untracked();
         assert!(!readers.clean(at_a, &answers) && !readers.clean(at_b, &answers), "an untracked change empties the index");
         assert_eq!(readers.units_dirty_since(mark), None, "a mark from before an untracked change carries nothing");
+    }
+
+    #[test]
+    fn the_leaves_a_change_reached_are_listed_for_every_mark_after_them() {
+        let answers = Answers::default();
+        let readers = AnswerReaders::default();
+        let (a, b) = (std::sync::Arc::new(1u8), std::sync::Arc::new(2u8));
+        let (at_a, at_b) = (std::sync::Arc::as_ptr(&a) as usize, std::sync::Arc::as_ptr(&b) as usize);
+        readers.note(at_a, Box::new(a.clone()), [1u128].into_iter(), None, &answers);
+        readers.note(at_b, Box::new(b.clone()), [2u128].into_iter(), None, &answers);
+        readers.flush();
+        let first = readers.mark();
+        assert_eq!(readers.leaves_reached_since(first), Some(Default::default()));
+        answers.changed(1);
+        assert!(!readers.clean(at_a, &answers));
+        let second = readers.mark();
+        answers.changed(2);
+        assert!(!readers.clean(at_b, &answers));
+        // Asking prunes nothing: two readers with their own marks each see what reached their leaves after it.
+        assert_eq!(readers.leaves_reached_since(first), Some([at_a, at_b].into_iter().collect()));
+        assert_eq!(readers.leaves_reached_since(second), Some([at_b].into_iter().collect()));
+        assert_eq!(readers.leaves_reached_since(first), Some([at_a, at_b].into_iter().collect()));
+        assert_eq!(readers.leaves_reached_since(readers.mark()), Some(Default::default()));
+        answers.changed_untracked();
+        assert!(!readers.clean(at_a, &answers));
+        assert_eq!(readers.leaves_reached_since(second), None, "a mark from before an untracked change carries nothing");
     }
 
     fn sources(files: &[(&str, &str)]) -> PreparedSources {
