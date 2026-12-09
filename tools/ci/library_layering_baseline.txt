@@ -434,9 +434,9 @@ external_dependency	code/library/loot/loot_search.dm	var/datum/loot_decl/decl = 
 external_dependency	code/library/loot/loot_search.dm	var/datum/loot_decl/decl = loot_decl_for(loot_search_table(source.type))
 external_dependency	code/library/loot/loot_search.dm	loot_search_roll(A.holder, A.actor)
 external_dependency	code/library/machine/cell_bay.dm	CAPABILITY_TYPE(cell_bay, CAP_CELL_BAY, /datum/capability/lib/cell_bay, key = slot_var, slot_var = null, at = null, accepts = /obj/item/cell, starts = null, starts_args = null, fits = null)
-external_dependency	code/library/machine/cell_bay.dm	var/obj/item/cell/C = A.holder.vars[slot_var]
+external_dependency	code/library/machine/cell_bay.dm	var/obj/item/cell/C = A.holder.get_var_by_name(slot_var)
 external_dependency	code/library/machine/cell_bay.dm	return "The charge meter reads [round(C.percent())]%."
-external_dependency	code/library/machine/cell_bay.dm	var/obj/item/cell/cell = A.vars[bay.slot_var]
+external_dependency	code/library/machine/cell_bay.dm	var/obj/item/cell/cell = A.get_var_by_name(bay.slot_var)
 external_dependency	code/library/machine/cell_bay.dm	return istype(cell) ? cell.percent() : 0
 external_dependency	code/library/machine/door_parts.dm	STAT(/obj/machinery/door, bolted, ANY)
 external_dependency	code/library/machine/door_parts.dm	var/obj/machinery/door/D = A
@@ -462,7 +462,7 @@ external_dependency	code/library/machine/fabricator.dm	var/datum/design_techweb/
 external_dependency	code/library/machine/fabricator.dm	var/datum/design_techweb/D = asked_design(A)
 external_dependency	code/library/machine/fabricator.dm	var/datum/design_techweb/D = asked_design(A)
 external_dependency	code/library/machine/fabricator.dm	return (D && (!D.material_template || D.material_choice_valid(chosen_of(A)))) ? null : /datum/msg/fabricator/choose_materials
-external_dependency	code/library/machine/fabricator.dm	var/datum/remote_materials/R = A.holder.vars[materials]
+external_dependency	code/library/machine/fabricator.dm	var/datum/remote_materials/R = A.holder.get_var_by_name(materials)
 external_dependency	code/library/machine/fabricator.dm	return (!istype(R) || R.can_use_resource()) ? null : /datum/msg/fabricator/on_hold
 external_dependency	code/library/machine/fabricator.dm	var/datum/design_techweb/D = asked_design(A)
 external_dependency	code/library/machine/fabricator.dm	var/datum/material_container/C = fabricator_store(A.holder, materials)
@@ -479,11 +479,11 @@ external_dependency	code/library/machine/fabricator.dm	for(var/datum/material/ma
 external_dependency	code/library/machine/fabricator.dm	var/obj/item/card/id/card = A.actor?.GetIdCard()
 external_dependency	code/library/machine/fabricator.dm	var/obj/item/card/id/card = A.actor?.GetIdCard()
 external_dependency	code/library/machine/fabricator.dm	run.department = department || department_for_mob(A.actor) || DEPARTMENT_ENGINEERING
-external_dependency	code/library/machine/fabricator.dm	var/datum/looping_sound/loop = sound ? M.vars[sound] : null
+external_dependency	code/library/machine/fabricator.dm	var/datum/looping_sound/loop = sound ? M.get_var_by_name(sound) : null
 external_dependency	code/library/machine/fabricator.dm	var/datum/design_techweb/design
 external_dependency	code/library/machine/fabricator.dm	if(!M.operable())
 external_dependency	code/library/machine/fabricator.dm	var/datum/material_container/C = fabricator_store(M, run.materials)
-external_dependency	code/library/machine/fabricator.dm	var/datum/remote_materials/R = M.vars[run.materials]
+external_dependency	code/library/machine/fabricator.dm	var/datum/remote_materials/R = M.get_var_by_name(run.materials)
 external_dependency	code/library/machine/fabricator.dm	if(istype(R) && !R.can_use_resource())
 external_dependency	code/library/machine/fabricator.dm	var/datum/design_techweb/D = run.design
 external_dependency	code/library/machine/fabricator.dm	var/is_stack = ispath(D.build_path, /obj/item/stack)
@@ -495,7 +495,7 @@ external_dependency	code/library/machine/fabricator.dm	var/obj/item/stack/stack_
 external_dependency	code/library/machine/fabricator.dm	var/obj/item/stack/S = new stack_type(null, min(to_make, max_amount))
 external_dependency	code/library/machine/fabricator.dm	var/atom/movable/made = D.create_item(null, run.chosen)
 external_dependency	code/library/machine/fabricator.dm	split_materials_uniformly(run.needed, run.coefficient, made)
-external_dependency	code/library/machine/fabricator.dm	var/datum/looping_sound/loop = run?.sound ? M.vars[run.sound] : null
+external_dependency	code/library/machine/fabricator.dm	var/datum/looping_sound/loop = run?.sound ? M.get_var_by_name(run.sound) : null
 external_dependency	code/library/machine/fabricator.dm	loop?.stop()
 external_dependency	code/library/machine/fabricator.dm	/proc/fabricator_store(datum/holder, materials) as /datum/material_container
 external_dependency	code/library/machine/fabricator.dm	if(istype(store, /datum/remote_materials))
@@ -505,15 +505,15 @@ external_dependency	code/library/machine/fabricator.dm	M.balloon_alert(A.actor, 
 external_dependency	code/library/machine/fabricator.dm	M.balloon_alert(A.actor, "drop direction reset")
 external_dependency	code/library/machine/fabricator.dm	if(I.has_tool_quality(TOOL_SCREWDRIVER) || I.has_tool_quality(TOOL_CROWBAR) || I.has_tool_quality(TOOL_WIRECUTTER))
 external_dependency	code/library/machine/fabricator.dm	if(I.has_tool_quality(TOOL_MULTITOOL))
-external_dependency	code/library/machine/fabricator.dm	return istype(A.holder.vars[materials], /datum/remote_materials)
+external_dependency	code/library/machine/fabricator.dm	return istype(A.holder.get_var_by_name(materials), /datum/remote_materials)
 external_dependency	code/library/machine/fabricator.dm	return attackby_stopped(A.holder, A.held, A.actor) ? OP_OK : OP_DECLINE
 external_dependency	code/library/machine/fabricator.dm	var/datum/material/M = fabricator_material(A.args ? A.args["id"] : null)
 external_dependency	code/library/machine/fabricator.dm	var/datum/material_container/C = fabricator_store(A.holder, materials)
 external_dependency	code/library/machine/fabricator.dm	return (istype(M) && C && C.get_material_amount(M) > 0) ? null : /datum/msg/fabricator/no_such_material
 external_dependency	code/library/machine/fabricator.dm	var/datum/material/mat = fabricator_material(id)
-external_dependency	code/library/machine/fabricator.dm	var/datum/remote_materials/R = M.vars[materials]
+external_dependency	code/library/machine/fabricator.dm	var/datum/remote_materials/R = M.get_var_by_name(materials)
 external_dependency	code/library/machine/fabricator.dm	R.eject_sheets(mat, amount)
-external_dependency	code/library/machine/fabricator.dm	var/datum/material_container/C = M.vars[materials]
+external_dependency	code/library/machine/fabricator.dm	var/datum/material_container/C = M.get_var_by_name(materials)
 external_dependency	code/library/machine/fabricator.dm	C.retrieve_sheets(amount, mat, get_turf(M))
 external_dependency	code/library/machine/fabricator.dm	/proc/fabricator_material(id) as /datum/material
 external_dependency	code/library/machine/fabricator.dm	var/datum/material/M = GLOB.name_to_material[id]
@@ -535,8 +535,8 @@ external_dependency	code/library/machine/machine.dm	user.setClickCooldown(user.g
 external_dependency	code/library/machine/machine.dm	user.setClickCooldown(user.get_attack_speed())
 external_dependency	code/library/machine/machine.dm	add_hiddenprint(user)
 external_dependency	code/library/machine/parts.dm	return list(op("replace", item(/obj/item/storage/part_replacer), label("Replace parts"), then(CAP_PROC(replace))))
-external_dependency	code/library/machine/runs_on_cell.dm	var/obj/item/cell/C = holder.vars[cell_var]
-external_dependency	code/library/machine/runs_on_cell.dm	var/obj/item/cell/C = holder.vars[cell_var]
+external_dependency	code/library/machine/runs_on_cell.dm	var/obj/item/cell/C = holder.get_var_by_name(cell_var)
+external_dependency	code/library/machine/runs_on_cell.dm	var/obj/item/cell/C = holder.get_var_by_name(cell_var)
 external_dependency	code/library/machine/runs_on_cell.dm	C.use(step_amount(holder))
 external_dependency	code/library/machine/started_work.dm	if(!istype(M) || !cap_key_get(M, STARTED_WORK_WAITING_POWER) || !M.operable())
 external_dependency	code/library/machine/wires.dm	/datum/cap_data/wires/proc/attach(color, obj/item/assembly/signaler/S)
@@ -873,7 +873,7 @@ external_dependency	code/library/reagents/injector.dm	if(!istype(target) || !hud
 external_dependency	code/library/reagents/injector.dm	return 100 - target.thick_skin_hold_chance(target.get_organ(hud_of(A.actor)?.zone_sel?.selecting))
 external_dependency	code/library/reagents/injector.dm	return 100 - target.thick_skin_hold_chance(target.get_organ(hud_of(A.actor)?.zone_sel?.selecting))
 external_dependency	code/library/reagents/injector.dm	return 100 - target.thick_skin_hold_chance(target.get_organ(hud_of(A.actor)?.zone_sel?.selecting))
-external_dependency	code/library/reagents/injector.dm	return !isnull(vial) && !isnull(holder.vars[vial]) && user?.get_inactive_hand() == holder
+external_dependency	code/library/reagents/injector.dm	return !isnull(vial) && !isnull(holder.get_var_by_name(vial)) && user?.get_inactive_hand() == holder
 external_dependency	code/library/reagents/needle.dm	if(H.species && !H.should_have_organ(O_HEART))
 external_dependency	code/library/reagents/needle.dm	if(H.species && !H.should_have_organ(O_HEART))
 external_dependency	code/library/reagents/needle.dm	return (istype(thing) && thing.is_injectable_container()) ? null : /datum/msg/needle/cannot_fill
