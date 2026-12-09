@@ -63,7 +63,7 @@
 
 	// Send it!
 	to_chat(inquirer, span_info("A request has been sent!"))
-	var/datum/prompt/choice/pai_invite/invite = open_request(src, /datum/prompt/choice/pai_invite, PROC_REF(pai_invite_answered), answerer = ghost, valid = PROC_REF(pai_invite_askable), title = "pAI Request", question = "[inquirer] is requesting a pAI personality. Would you like to play as a personal AI?", choices = list("Yes", "No", "Never for this round"), buttons = TRUE, ghost_ref = ghost_ref, timeout = 0)
+	var/datum/prompt/choice/pai_invite/invite = open_request_valid(src, /datum/prompt/choice/pai_invite, PROC_REF(pai_invite_answered), PROC_REF(pai_invite_askable), answerer = ghost, title = "pAI Request", question = "[inquirer] is requesting a pAI personality. Would you like to play as a personal AI?", choices = list("Yes", "No", "Never for this round"), buttons = TRUE, ghost_ref = ghost_ref, timeout = 0)
 	if(invite)
 		rel_set(invite, nameof(invite.card), card)
 		rel_set(invite, nameof(invite.inquirer), inquirer)

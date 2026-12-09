@@ -153,7 +153,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper/alien)
 
 		PUBLISH(avatar(), human_dna_finalized)
 
-		open_request(src, /datum/prompt/text, PROC_REF(alien_avatar_renamed), valid = PROC_REF(asked_is_avatar), answerer = avatar(), title = "Name change", question = "Your mind feels foggy. You're certain your name is [occupant.real_name], but it could also be [avatar().name]. Would you like to change it to something else?", max_len = MAX_NAME_LEN, timeout = 0)
+		open_request_valid(src, /datum/prompt/text, PROC_REF(alien_avatar_renamed), PROC_REF(asked_is_avatar), answerer = avatar(), title = "Name change", question = "Your mind feels foggy. You're certain your name is [occupant.real_name], but it could also be [avatar().name]. Would you like to change it to something else?", max_len = MAX_NAME_LEN, timeout = 0)
 
 		avatar().forceMove(T)
 		visible_message(span_alium("\The [src] [pick("gurgles", "churns", "sloshes")] before spitting out \the [avatar()]!"))
@@ -161,7 +161,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper/alien)
 	else
 
 		// There's only one body per one of these pods, so let's be kind.
-		open_request(src, /datum/prompt/text, PROC_REF(alien_avatar_renamed), valid = PROC_REF(asked_is_avatar), answerer = avatar(), title = "Name change", question = "Your mind feels foggy. You're certain your name is [occupant.real_name], but it feels like it is [avatar().name]. Would you like to change it to something else?", max_len = MAX_NAME_LEN, timeout = 0)
+		open_request_valid(src, /datum/prompt/text, PROC_REF(alien_avatar_renamed), PROC_REF(asked_is_avatar), answerer = avatar(), title = "Name change", question = "Your mind feels foggy. You're certain your name is [occupant.real_name], but it feels like it is [avatar().name]. Would you like to change it to something else?", max_len = MAX_NAME_LEN, timeout = 0)
 		occupant.enter_vr(avatar())
 
 /obj/machinery/vr_sleeper/alien/proc/alien_avatar_renamed(datum/act/request/A)

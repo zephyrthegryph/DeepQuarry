@@ -138,7 +138,7 @@ fn scan_lines(f: &SourceFile, out: &mut Vec<(&'static str, usize)>) {
 
         let Some(c) = ctx.as_mut() else { continue };
         if c.effect {
-            if pat!(r"(?<![\w.])open_request\(").is_match(code) {
+            if pat!(r"(?<![\w.])open_request(_valid)?\(").is_match(code) {
                 out.push(("request_in_effect", number));
             }
             if pat!(r"(?<![\w])(to_chat|atom_say|balloon_alert|act_message)\(|\bA\.reason\s*=").is_match(code) {
