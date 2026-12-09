@@ -94,7 +94,7 @@ import {
   verdigrisCacheKey,
 } from './lib/verdigris_cache';
 import { cargoWithIceRetry as runCargoWithIceRetry } from './lib/cargo_ice';
-import { cachedDmbcDir, cargoProfileArgs, compilerSourcesDirty, privateDmbcProfile, currentIsCommit, devCompilerDir, dmbcBinOverride, dmbcCacheDir, dmbcCacheKey, dmbcCacheKeyOnce, mayAdvanceCurrent, pruneDmbcVersions, publishDmbc, publishDmbcVersion, stageDmbcVersion, sharedDmbcBinDir, sharedDmbcBuildTarget, sharedDmbcExe, staleCargoArtifactSignature, storeDmbc } from './lib/dmbc_cache';
+import { analyzerChangesMissingFromCurrent, cachedDmbcDir, cargoProfileArgs, compilerSourcesDirty, privateDmbcProfile, currentIsCommit, devCompilerDir, dmbcBinOverride, dmbcCacheDir, dmbcCacheKey, dmbcCacheKeyOnce, mayAdvanceCurrent, pruneDmbcVersions, publishDmbc, publishDmbcVersion, stageDmbcVersion, sharedDmbcBinDir, sharedDmbcBuildTarget, sharedDmbcExe, staleCargoArtifactSignature, storeDmbc } from './lib/dmbc_cache';
 import { planPrewarm, runPrewarmBuild, warmAndPromote, type PrewarmDecision } from './lib/dmbc_prewarm';
 
 // Every build runs below normal priority, and so does everything it starts (DreamMaker, DreamChecker, dmbc and its daemon, cargo and
@@ -824,6 +824,18 @@ const analyzeStandalone = (): boolean => process.env.ANALYZE_STANDALONE === '1';
 
 /** Points ANALYZE_BIN at the compiler: a hard link (a copy where links fail) plus `<bin>.target` naming the compiler itself. */
 function linkAnalyzeToCompiler(): void {
+  // A checkout whose committed analyzer changes the published compiler lacks would lint with the published analyzer, not its own: refuse
+  // loudly (a private build covers uncommitted changes; DMBC_BIN names its compiler on purpose).
+  if (!dmbcBinOverride() && !compilerSourcesDirty()) {
+    const missing = analyzerChangesMissingFromCurrent(process.cwd());
+    if (missing.length) {
+      Juke.logger.error(
+        `analyze: this checkout's analyzer differs from the published compiler's (${missing.length} file(s): ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ', ...' : ''}); ` +
+          'the lints would run the published analyzer, not this tree\'s. Run with ANALYZE_STANDALONE=1 (builds this tree\'s tools/analyze) until the change is on master and published.',
+      );
+      throw new Juke.ExitCode(1);
+    }
+  }
   const compiler = path.resolve(dmbcBinOverride() || sharedDmbcExe('dmbc'));
   if (!fs.existsSync(compiler)) {
     Juke.logger.warn(`analyze: the compiler ${compiler} is missing; the lint engine cannot run`);

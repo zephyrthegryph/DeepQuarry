@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
+  analyzerChangesMissingFromCurrent,
   cargoProfileArgs,
   currentIsCommit,
   devCompilerDir,
@@ -274,6 +275,67 @@ describe('current stays on master', () => {
     fs.writeFileSync(`${root}/tools/dmb/Cargo.lock`, 'edited');
     const dirty = dmbcCacheKey(root);
     expect('bypass' in dirty && dirty.bypass).toContain('tools/dmb/Cargo.lock');
+  });
+});
+
+describe('a lane lints with its own analyzer or is told it cannot', () => {
+  const git = (cwd: string, ...args: string[]) => {
+    const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  const write = (root: string, file: string, text: string) => {
+    fs.mkdirSync(path.dirname(`${root}/${file}`), { recursive: true });
+    fs.writeFileSync(`${root}/${file}`, text);
+  };
+  const commit = (root: string, msg: string): string => {
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', msg);
+    return git(root, 'rev-parse', 'HEAD');
+  };
+  // dmbc depends on the analyzer by path, as tools/dmb/crates/dmbc/Cargo.toml does: its sources are compiler inputs.
+  function repo() {
+    const root = path.join(tmp, 'lint-repo').split(path.sep).join('/');
+    fs.mkdirSync(root, { recursive: true });
+    git(root, 'init', '-q', '-b', 'master');
+    write(root, 'tools/dmb/Cargo.toml', '[workspace]\n');
+    write(root, 'tools/dmb/crates/dmbc/Cargo.toml', '[package]\nname = "dmbc"\n[dependencies]\nanalyze-core = { path = "../../../analyze" }\n');
+    write(root, 'tools/dmb/crates/dmbc/src/main.rs', 'fn main() {}\n');
+    write(root, 'tools/analyze/Cargo.toml', '[package]\nname = "analyze-core"\n');
+    write(root, 'tools/analyze/src/lib.rs', 'pub fn lint() {}\n');
+    const published = commit(root, 'published');
+    fs.writeFileSync(`${bin}/current.commit`, `${published}\n`);
+    return { root, published };
+  }
+
+  test('committed analyzer changes the published compiler lacks are named; a test-only file and a non-compiler file are not', () => {
+    const { root } = repo();
+    git(root, 'switch', '-q', '-c', 'lane');
+    write(root, 'tools/analyze/tests/fixture.rs', '#[test] fn t() {}\n');
+    write(root, 'docs.txt', 'x');
+    commit(root, 'test and docs only');
+    expect(analyzerChangesMissingFromCurrent(root, bin)).toEqual([]);
+    write(root, 'tools/analyze/src/lib.rs', 'pub fn lint() { /* changed */ }\n');
+    commit(root, 'analyzer change');
+    expect(analyzerChangesMissingFromCurrent(root, bin)).toEqual(['tools/analyze/src/lib.rs']);
+  });
+
+  test('nothing is missing once current has the change, or for a checkout behind current', () => {
+    const { root, published } = repo();
+    write(root, 'tools/analyze/src/lib.rs', 'pub fn lint() { /* newer */ }\n');
+    const newer = commit(root, 'newer analyzer, published');
+    fs.writeFileSync(`${bin}/current.commit`, `${newer}\n`);
+    expect(analyzerChangesMissingFromCurrent(root, bin)).toEqual([]);
+    git(root, 'switch', '-q', '--detach', published);
+    expect(analyzerChangesMissingFromCurrent(root, bin)).toEqual([]);
+  });
+
+  test('no recorded current, or one this repository does not have: nothing to compare', () => {
+    const { root } = repo();
+    fs.writeFileSync(`${bin}/current.commit`, `${'ab'.repeat(20)}\n`);
+    expect(analyzerChangesMissingFromCurrent(root, bin)).toEqual([]);
+    fs.rmSync(`${bin}/current.commit`);
+    expect(analyzerChangesMissingFromCurrent(root, bin)).toEqual([]);
   });
 });
 
