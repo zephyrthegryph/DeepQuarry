@@ -4125,6 +4125,41 @@ Stage timers on rmvar (same sessions): `init.class_projection` 0.36-0.65 s befor
 show its cost is the execution order (`init.allocation.execution_order` 0.18-0.61 s, inside `finalize`) and the capture
 (0.11-0.21 s), not the lookups.
 
+### Piece 7e: late-bound token ids (design, lane 21, 2026-12-09)
+
+7c and the startup allocation by delta both stop at the same fact: a value carries a position. A token id is the dense
+first-encounter number of an accepted shared expression (`finish_pending_shared`), and it is written into
+`DefaultValue::InitializerExpression { token, .. }`, so every classified write, the class projection's payloads, the
+assembly's `GroupWrite.default` (its reuse key), the disk recipe (`initializer_disk_recipe.rs`) and the emitted field
+record (`members.rs`: tag 62 and the token) hold a number that one added or removed write shifts for every later write.
+The startup allocation's inputs hold encounter ordinals and body declaration positions the same way.
+
+The model's answer is to keep identity and numbering apart:
+
+- **Values carry a key, not a number.** `InitializerExpression` holds a `TokenKey`: the identity of the accepted shared
+  expression (the row key 7a already has: lexical owner, `fragment_locator`, per-owner duplicate ordinal; for a
+  procedure static its `ProcedureStaticIdentity`). Classified rows, projections, assemblies and disk recipes then do not
+  change when a write is added elsewhere: they are kept by key, and the assembly reuse key is the key plus the canonical
+  bytes.
+- **One numbering value maps keys to dense ids.** `TokenNumbering` is a derived value of the ordered key list (source
+  order, first encounter), with its own reader set: the emitters (`members.rs` field records, the initializer procedure
+  table, the disk recipe's write) read `numbering.id(key)` at emission and record that read. A request with no key
+  added or removed keeps the previous numbering `Arc` (early cutoff: no reader is visited). A request that adds or
+  removes keys rebuilds the numbering (a pass over keys, no semantic work) and its readers are the emitted records whose
+  id changed: those are changed output bytes, so emitting them again is the change itself, not a recheck.
+- **The startup allocation takes the same shape.** Its inputs name writes by `TokenKey` and declarations by their
+  `DeclarationKey`; encounter ordinals and declaration positions come from the numbering (and the existing occurrence
+  order) at the allocation's final step. `AllocationInput`/`FinalInput` are then compared per key, and only changed keys
+  are allocated again; the execution order is the numbering's order, recomputed only when the numbering changes.
+- **Output is unchanged.** Dense ids are still first-encounter in source order, so a cold compile and a delta compile
+  number identically (dmb-equiv holds); the verify (`DMB_INIT_VERIFY`) recomputes the numbering from scratch and
+  compares, and compares every emitted record's id.
+
+Order of work: (1) `TokenKey` in `DefaultValue` and the classification rows, numbering applied where tokens are issued
+today (no behaviour change; equivalence proof); (2) emitters read the numbering (projection payloads and assemblies
+become key-stable; 7c falls out); (3) the startup allocation by key. Each step lands with its verify and per-stage
+timers.
+
 ### Piece 8: kept units across a file added to or removed from the include order
 
 A file added to or removed from the include order shifts the include numbering (encounter ordinal, include occurrence and
