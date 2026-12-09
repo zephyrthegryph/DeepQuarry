@@ -757,7 +757,7 @@ CAPABILITIES(/datum/SDQL2_query)
 			if(++i == sets.len)
 				if(superuser)
 					if(temp.vars.Find(v))
-						temp.vars[v] = SDQL_expression(d, set_list[sets]) // ALLOW(api): SDQL UPDATE: admin query sets vars by name
+						temp.set_var_by_name(v, SDQL_expression(d, set_list[sets]))
 					else if(vv_slot_named(temp, v))
 						vv_slot_write(temp, vv_slot_named(temp, v), SDQL_expression(d, set_list[sets]))
 					else if(type_trait_field_named(temp, v))

@@ -1730,7 +1730,8 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	if(hascall(D, "set_[var_name]"))
 		call(D, "set_[var_name]")(value)
 		return
-	D.vars[var_name] = value // ALLOW(api): an op's sets()/toggles() writes the tracked var it names, then publishes it
+	if(!D.set_var_by_name(var_name, value))
+		declare_report("run.dm: [D.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 	tracked_changed(D, var_name)
 
 /datum/entry/part/effect/holds/run_effect(datum/act/op/A)

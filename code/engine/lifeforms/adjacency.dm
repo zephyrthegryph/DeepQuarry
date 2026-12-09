@@ -249,7 +249,8 @@ GLOBAL_VAR_INIT(adjacency_held_runs, 0)
 	if(into)
 		if(holder.vars[into] == mask)
 			return
-		holder.vars[into] = mask // ALLOW(api): the engine writes an adjacency() result into its declared var and publishes it
+		if(!holder.set_var_by_name(into, mask))
+			declare_report("adjacency.dm: [holder.type].[into] refused the engine's value: it does not fit the var's declared type")
 		ADJACENCY_TRACE(holder, "write: var set")
 		tracked_changed(holder, into)
 		ADJACENCY_TRACE(holder, "write: change published")

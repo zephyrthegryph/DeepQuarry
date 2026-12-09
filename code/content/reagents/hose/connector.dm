@@ -43,7 +43,7 @@ CAPABILITIES(/datum/hose_connector)
 /// Binds to `new_carrier`. FALSE when the carrier is incompatible.
 /datum/hose_connector/proc/attach(atom/movable/new_carrier, set_unique_name = null)
 	rel_set(src, nameof(carrier), new_carrier)
-	rel_set(src, nameof(reagents), new /datum/reagents(60, src))
+	rel_set(src, nameof(reagents), new /datum/reagents(60)) // the socket's buffer: no atom holds it (my_atom is an /atom; the socket is a datum)
 	// Handle uniquely named connectors
 	if(set_unique_name)
 		name = set_unique_name

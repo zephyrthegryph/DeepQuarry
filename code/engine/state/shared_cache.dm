@@ -62,8 +62,10 @@ SHARED_CACHE_GLOBAL(shared_cache_uid_counter = 0)
 /datum/shared_cache/proc/resolve_store()
 	store = global.vars["_scs_[name]"]
 	if(!islist(store))
+		// The store global is declared `= list()` beside this cache (DECLARE_SHARED_CACHE_EX), so it is a list once the globals are
+		// set up; before that the cache works on a private list (the global's initializer would replace a list bound into it).
+		declare_report("shared cache [name]: its store global _scs_[name] is not set up yet; using a private list")
 		store = list()
-		global.vars["_scs_[name]"] = store // ALLOW(api): the framework binds its own declared store global by name
 	return store
 
 /// Registers the invalidation policy (lazy: nothing needs invalidating before the first build).

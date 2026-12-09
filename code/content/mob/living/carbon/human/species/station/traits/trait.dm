@@ -59,10 +59,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/trait)
 	if(var_changes)
 		for(var/V in var_changes)
 			if(V == "flags") // Is bitflag, implimentation means traits can only GIVE you flags, not remove them.
-				S.vars[V] |= var_changes[V]
+				S.set_var_by_name(V, S.vars[V] | var_changes[V])
 			else
 				if(!S.set_acceptance_shape_field(V, var_changes[V]))
-					S.vars[V] = var_changes[V] // ALLOW(api): trait var_changes tables
+					S.set_var_by_name(V, var_changes[V])
 	if (trait_prefs)
 		for (var/trait in trait_prefs)
 			switch(has_preferences[trait][3])
@@ -70,10 +70,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/trait)
 					continue
 				if(TRAIT_VAREDIT_TARGET_SPECIES)
 					if(!S.set_acceptance_shape_field(trait, trait_prefs[trait]))
-						S.vars[trait] = trait_prefs[trait] // ALLOW(api): trait var_changes tables
+						S.set_var_by_name(trait, trait_prefs[trait])
 				if(TRAIT_VAREDIT_TARGET_MOB)
 					if(trait in H.vars)
-						H.vars[trait] = trait_prefs[trait] // ALLOW(api): trait var_changes tables
+						H.set_var_by_name(trait, trait_prefs[trait])
 					else // a lazy state field or trait field of the mob
 						vars_write(H, trait, trait_prefs[trait])
 	// Traitgenes Traits can toggle mutations and disabilities
@@ -118,10 +118,10 @@ TYPE_TABLE_DECLARE(/datum/trait, granted_verb_list, null)
 		for(var/V in var_changes)
 			if(V == "flags") // Is bitflag, this assumes traits can only ever GIVE you flags.
 				if(!(initial(S.vars[V]) & var_changes[V]))
-					S.vars[V] &= ~var_changes[V]
+					S.set_var_by_name(V, S.vars[V] & ~var_changes[V])
 			else
 				if(!S.set_acceptance_shape_field(V, initial(S.vars[V])))
-					S.vars[V] = initial(S.vars[V]) // ALLOW(api): trait var_changes tables
+					S.set_var_by_name(V, initial(S.vars[V]))
 	if (trait_prefs)
 		for (var/trait in trait_prefs)
 			switch(has_preferences[trait][3])
@@ -129,10 +129,10 @@ TYPE_TABLE_DECLARE(/datum/trait, granted_verb_list, null)
 					continue
 				if(TRAIT_VAREDIT_TARGET_SPECIES)
 					if(!S.set_acceptance_shape_field(trait, initial(S.vars[trait])))
-						S.vars[trait] = initial(S.vars[trait]) // ALLOW(api): trait var_changes tables
+						S.set_var_by_name(trait, initial(S.vars[trait]))
 				if(TRAIT_VAREDIT_TARGET_MOB)
 					if(trait in H.vars)
-						H.vars[trait] = initial(H.vars[trait]) // ALLOW(api): trait var_changes tables
+						H.set_var_by_name(trait, initial(H.vars[trait]))
 					else // a lazy state field or trait field of the mob: back to its default
 						vars_write(H, trait, vv_var_default(H, trait))
 	if(mutation)
@@ -179,7 +179,7 @@ TYPE_TABLE_DECLARE(/datum/trait, granted_verb_list, null)
 			if(migrated)
 				P.update_preference_by_type(migrated.type, var_changes_pref[V])
 			else
-				P.vars[V] = var_changes_pref[V] // ALLOW(api): trait var_changes tables
+				P.set_var_by_name(V, var_changes_pref[V])
 	return
 
 //Similar to the above, but for removing. Probably won't be called often/ever.
@@ -197,7 +197,7 @@ TYPE_TABLE_DECLARE(/datum/trait, granted_verb_list, null)
 			if(migrated)
 				P.update_preference_by_type(migrated.type, migrated.create_default_value())
 			else
-				P.vars[V] = initial(P.vars[V]) // ALLOW(api): trait var_changes tables
+				P.set_var_by_name(V, initial(P.vars[V]))
 	return
 
 /datum/trait/proc/get_default_prefs()

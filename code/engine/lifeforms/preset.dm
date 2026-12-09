@@ -78,4 +78,5 @@
 		if(!islist(compiled) && compiled != E.args["default"])
 			return
 	var/value = call(holder, E.args["gen"])(target)
-	holder.vars[target] = value // ALLOW(api): a preset writes its declared target before init, as a map edit would
+	if(!holder.set_var_by_name(target, value))
+		declare_report("preset.dm: [holder.type].[target] refused the engine's value: it does not fit the var's declared type")

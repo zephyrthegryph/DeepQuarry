@@ -64,7 +64,7 @@ CAPABILITIES(/datum/client_session)
 			var/datum/owned = client.vars[var_name]
 			if(owned)
 				ended_with(owned, src)
-			client.vars[var_name] = null // ALLOW(api): clears a fixed static list of client-owned panel vars on session teardown
+			client.set_var_by_name(var_name, null)
 		for(var/window_id in tgui_windows)
 			var/datum/tgui_window/window = tgui_windows[window_id]
 			if(window)

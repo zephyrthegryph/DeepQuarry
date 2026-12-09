@@ -1,0 +1,195 @@
+//! `analyze gen var_setters` -> `code/engine/_generated/var_setters.dm`.
+//!
+//! The one by-name variable writer (doc/rewrite/api_reference.md "Reflection writes"; runtime/docs/typed_contracts.md section 4, change 1):
+//! `D.set_var_by_name(name, value)`. For every type that declares instance variables, an override whose `switch(name)` holds one branch per
+//! variable the type itself declares, each a direct assignment, so the name a caller passes reaches only the variables that exist and every
+//! write is a plain field write the compiler and `runtime/crates/type-infer` follow like any other. A variable declared with an object type
+//! (`var/obj/item/x`) or `var/list/x` takes a value of that type or null; any other value is refused (FALSE), so a boundary writer (view
+//! variables, SDQL, build mode, the state decoders, the map loader) never stores a value outside the declaration. An untyped variable takes
+//! any value. A built-in variable (`name`, `icon`, `loc`, ...) takes any value, as the host does, and is written as `src.vars["name"]` with a
+//! constant name (the native compiler stores only the built-ins its engine catalog proves); a read-only one (`type`, `vars`) has no
+//! branch. A name no type on the chain declares falls through to the `/datum` base (which `/client` inherits), which returns FALSE.
+//!
+//! A const variable has no branch (it cannot be written). A static or global variable has one: the host lists it in `vars` (the
+//! `GLOB` globals are `var/global`), and a write through the branch writes the shared value, as `vars[name] = v` did. A type declared in a test-only file gets its branches in the test
+//! guard (a second definition whose `..()` reaches the production one).
+
+use std::collections::BTreeMap;
+
+use crate::sem::gen::{GenCx, GenOut, Generator};
+
+struct VarSetters;
+
+/// Where the setters are written (read by the write indexes, which do not count them: `sem::reads::WriteIndex::build`, `gens::auto_tracked`).
+pub const OUTPUT_REL: &str = "code/engine/_generated/var_setters.dm";
+
+/// The most branches one generated proc holds (see `emit`).
+const PART_BRANCHES: usize = 400;
+
+/// The check marker of a built-in variable (written through `vars` with a constant name, see `emit`).
+const BUILTIN: &str = "@builtin";
+
+/// The roots whose instances can be written by name: everything under `/datum`, and `/client`.
+const ROOTS: &[&str] = &["/datum", "/client"];
+
+/// Built-in types under `/datum` that no by-name writer targets and that cannot all take a proc definition.
+const SKIP: &[&str] = &["/appearance", "/dm_filter", "/list", "/alist", "/world", "/savefile", "/database", "/regex", "/exception", "/callee", "/generator", "/vector", "/pixloc", "/filter", "/icon", "/matrix"];
+
+/// Declared types whose values a check can recognise with `istype()` (an object or a list); a var declared with another built-in type
+/// (`/icon`, `/sound`, `/matrix`, ...) often holds a resource file or a value of another kind, so it is written unchecked.
+fn checkable(sem: &crate::sem::Sem, path: &str) -> bool {
+    if path == "/list" {
+        return true;
+    }
+    if sem.ty(path).is_none() {
+        return false;
+    }
+    ["/datum", "/atom"].iter().any(|r| sem.is_subtype(path, r))
+        && !["/image", "/sound", "/icon", "/matrix", "/mutable_appearance", "/particles", "/regex", "/savefile", "/database", "/generator", "/vector", "/callee", "/exception", "/filter"]
+            .iter()
+            .any(|b| sem.is_subtype(path, b))
+}
+
+impl Generator for VarSetters {
+    fn name(&self) -> &'static str {
+        "var_setters"
+    }
+
+    fn stage(&self) -> u8 {
+        1
+    }
+
+    fn output(&self) -> &'static str {
+        "var_setters.dm"
+    }
+
+    fn generate(&self, cx: &GenCx, out: &mut GenOut) {
+        let Some(sem) = cx.sem() else {
+            out.diag("code/engine/_generated/var_setters.dm", 0, "the semantic model is unavailable: no by-name setters generated");
+            return;
+        };
+        let test_types = crate::sem::gen::test_only_types(cx.tree);
+        // type -> (production branches, test-only branches); a branch is (var name, check).
+        let mut rows: BTreeMap<String, (Vec<(String, Option<String>)>, Vec<(String, Option<String>)>)> = BTreeMap::new();
+        for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+            let path = t.get().path.clone();
+            if path.is_empty() || !ROOTS.iter().any(|r| path == *r || sem.is_subtype(&path, r)) {
+                continue;
+            }
+            if SKIP.iter().any(|r| path == *r || path.starts_with(&format!("{r}/"))) {
+                continue;
+            }
+            for (name, v) in &t.get().vars {
+                let Some(decl) = &v.declaration else { continue };
+                let flags = &decl.var_type.flags;
+                if flags.is_const() {
+                    continue;
+                }
+                let builtin = decl.location.is_builtins();
+                // A benchmark is compiled only into the bench build: its types get no setter (nothing writes them by name).
+                if !builtin && sem.file_of(decl.location).is_some_and(|f| f.starts_with("code/tests/benchmarks/")) {
+                    continue;
+                }
+                let declared = if decl.var_type.type_path.is_empty() { String::new() } else { format!("/{}", decl.var_type.type_path.join("/")) };
+                let check = if builtin {
+                    Some(BUILTIN.to_string())
+                } else if declared.is_empty() || !checkable(&sem, &declared) {
+                    None
+                } else {
+                    Some(declared)
+                };
+                let test = test_types.contains(&path) || (!builtin && sem.file_of(decl.location).is_some_and(crate::sem::gen::test_only));
+                let e = rows.entry(path.clone()).or_default();
+                if test {
+                    e.1.push((name.clone(), check));
+                } else {
+                    e.0.push((name.clone(), check));
+                }
+            }
+        }
+        // One branch's body: the assignment (or the typed tests, then FALSE).
+        let branch = |out: &mut GenOut, name: &str, check: Option<&str>| {
+            out.line(format!("		if(\"{}\")", name));
+            match check {
+                Some(BUILTIN) => {
+                    // A built-in variable is written through the host's own by-name path with its name as a constant: the native
+                    // compiler stores only the built-ins its engine catalog proves (tools/dmb/crates/dmbc/src/engine_catalog.rs),
+                    // and the host checks the value itself. The name stays a closed literal, so the write is still bounded.
+                    out.line(format!("			src.vars[\"{}\"] = value", name));
+                    out.line("			return TRUE");
+                }
+                None => {
+                    out.line(format!("			src.{} = value", name));
+                    out.line("			return TRUE");
+                }
+                Some(c) => {
+                    // One test per branch, so the value each assignment stores is narrowed to what its test admits.
+                    let tests = if c == "/list" { vec!["islist(value)".to_string()] } else { vec![format!("istype(value, {c})"), format!("ispath(value, {c})")] };
+                    for test in tests {
+                        out.line(format!("			if({})", test));
+                        out.line(format!("				src.{} = value", name));
+                        out.line("				return TRUE");
+                    }
+                    out.line("			if(isnull(value))");
+                    out.line(format!("				src.{} = null", name));
+                    out.line("				return TRUE");
+                    out.line("			return FALSE");
+                }
+            }
+        };
+        // A type with more than PART_BRANCHES variables (the GLOB holder has thousands) would overflow one proc's code, so its
+        // switch is split into part procs: each returns TRUE (written), FALSE (refused) or null (not one of its names).
+        let emit = |out: &mut GenOut, ty: &str, branches: &[(String, Option<String>)], tag: &str| {
+            if branches.len() <= PART_BRANCHES {
+                out.line(format!("{}/set_var_by_name(name, value)", ty));
+                out.line("	switch(name)");
+                for (name, check) in branches {
+                    branch(out, name, check.as_deref());
+                }
+                out.line("	return ..()");
+                out.blank();
+                return;
+            }
+            let parts: Vec<_> = branches.chunks(PART_BRANCHES).collect();
+            out.line(format!("{}/set_var_by_name(name, value)", ty));
+            for i in 1..=parts.len() {
+                out.line(format!("	. = set_var_by_name{}_part{}(name, value)", tag, i));
+                out.line("	if(!isnull(.))");
+                out.line("		return .");
+            }
+            out.line("	return ..()");
+            out.blank();
+            for (i, part) in parts.iter().enumerate() {
+                out.line(format!("{}/proc/set_var_by_name{}_part{}(name, value)", ty, tag, i + 1));
+                out.line("	switch(name)");
+                for (name, check) in part.iter() {
+                    branch(out, name, check.as_deref());
+                }
+                out.blank();
+            }
+        };
+        out.doc("The by-name writer's base: no variable of that name (tools/analyze/src/gens/var_setters.rs). TRUE when written, FALSE when refused.");
+        out.line("/datum/proc/set_var_by_name(name, value)");
+        out.line("	return FALSE");
+        out.blank();
+        for (ty, (prod, _)) in &rows {
+            if !prod.is_empty() {
+                emit(out, ty, prod, "");
+            }
+        }
+        if rows.values().any(|r| !r.1.is_empty()) {
+            out.line(crate::sem::gen::TEST_GUARD);
+            out.blank();
+            for (ty, (_, test)) in &rows {
+                if !test.is_empty() {
+                    emit(out, ty, test, "_test");
+                }
+            }
+            out.line("#endif");
+        }
+    }
+}
+
+pub fn register(reg: &mut Vec<Box<dyn Generator>>) {
+    reg.push(Box::new(VarSetters));
+}
