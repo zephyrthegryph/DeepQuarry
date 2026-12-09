@@ -258,6 +258,55 @@ check "over cap: a table held over its cap by leased slots is reported with the 
 mk "$TOOLS_CACHE_ROOT/units/grow.dat" 5242880 "1 minute ago"
 st="$(bash tools/disk_budget.sh status 2>&1)"
 check "status: sizes are measured now, not read from the index" 'grep -Eq "^  units +([5-9]|[1-9][0-9]) MB" <<<"$st"'
+# A target a live build writes (dmb-dev, 2026-12-09: a lane's private compiler target was emptied mid-build): its cargo slot's owner names it
+# as target=, and nothing under it is evicted, whatever its mtimes (one large crate compiles for 10 minutes without touching a directory,
+# longer than the 5-minute idle window under the floor), in a cargo-units table and in a children-lru one.
+cat >>"$T/m.toml" <<'TOML'
+[cache.devt]
+policy = cargo-units
+cap_mb = 1
+[cache.devc]
+policy = children-lru
+cap_mb = 1
+TOML
+cprofile "$TOOLS_CACHE_ROOT/devt/0123abcd/dev-fast" "6 days ago" 3; : >"$TOOLS_CACHE_ROOT/devt/0123abcd/dev-fast/.cargo-lock"; touch -d "6 days ago" "$TOOLS_CACHE_ROOT/devt/0123abcd/dev-fast/.cargo-lock" "$TOOLS_CACHE_ROOT/devt/0123abcd/dev-fast"
+cprofile "$TOOLS_CACHE_ROOT/devt/idle0000/dev-fast" "7 days ago" 3; : >"$TOOLS_CACHE_ROOT/devt/idle0000/dev-fast/.cargo-lock"; touch -d "7 days ago" "$TOOLS_CACHE_ROOT/devt/idle0000/dev-fast/.cargo-lock" "$TOOLS_CACHE_ROOT/devt/idle0000/dev-fast"
+unit "$TOOLS_CACHE_ROOT/devc/building" "6 days ago"; unit "$TOOLS_CACHE_ROOT/devc/idle" "7 days ago"
+mkdir -p "$TOOLS_CACHE_ROOT/slots/cargo/slot.2"
+printf 'kind=bash\npid=1\nworktree=E:/projects/dq-wt/somewhere\ntarget=%s\n' "$TOOLS_CACHE_ROOT/devt/0123abcd" >"$TOOLS_CACHE_ROOT/slots/cargo/slot.2/owner"
+mkdir -p "$TOOLS_CACHE_ROOT/slots/cargo/slot.3"
+printf 'kind=bash\npid=1\nworktree=E:/projects/dq-wt/elsewhere\ntarget=%s\n' "$TOOLS_CACHE_ROOT/devc/building/target" >"$TOOLS_CACHE_ROOT/slots/cargo/slot.3/owner"
+out="$(bash tools/disk_budget.sh enforce --force --aggressive 2>&1)"
+check "live target: a cargo profile a held cargo slot names as target= is never evicted, even under the floor" '[ "$(ls "$TOOLS_CACHE_ROOT/devt/0123abcd/dev-fast/deps" | wc -l)" = 3 ] && grep -q "protected (a live build writes it): .*devt/0123abcd/dev-fast" <<<"$out"'
+check "live target: an idle target beside it still goes whole" '[ ! -e "$TOOLS_CACHE_ROOT/devt/idle0000/dev-fast" ]'
+check "live target: a children-lru unit that holds a live target is kept" '[ -f "$TOOLS_CACHE_ROOT/devc/building/blob" ] && [ ! -e "$TOOLS_CACHE_ROOT/devc/idle" ]'
+rm -rf "$TOOLS_CACHE_ROOT/slots/cargo/slot.2" "$TOOLS_CACHE_ROOT/slots/cargo/slot.3"
+
+# A directory unit with a file a running process holds open: Windows refuses its rename, and the unit must be kept WHOLE. `rm -rf` deletes
+# the open file too (delete-pending), so the old "delete, then see whether it is still there" check reported "kept (in use)" over an empty
+# directory. Only where the platform refuses the rename of a directory with an open file (Windows; probed here).
+probe="$T/probe"; mkdir -p "$probe/d"; : >"$probe/d/f"
+( exec 9<"$probe/d/f"; sleep 3 ) & holder=$!; sleep 1
+if mv "$probe/d" "$probe/e" 2>/dev/null; then refuses=0; else refuses=1; fi
+wait "$holder"
+if [ "$refuses" = 1 ]; then
+	cat >>"$T/m.toml" <<'TOML'
+[cache.openu]
+policy = children-lru
+cap_mb = 1
+TOML
+	unit "$TOOLS_CACHE_ROOT/openu/old" "7 days ago"; mk "$TOOLS_CACHE_ROOT/openu/old/big" 104857600 "7 days ago"; mk "$TOOLS_CACHE_ROOT/openu/old/held" 10 "7 days ago"
+	touch -d "7 days ago" "$TOOLS_CACHE_ROOT/openu/old"
+	unit "$TOOLS_CACHE_ROOT/openu/small" "8 days ago"; mk "$TOOLS_CACHE_ROOT/openu/small/held" 10 "8 days ago"; touch -d "8 days ago" "$TOOLS_CACHE_ROOT/openu/small"
+	# held until the enforce has finished (a full pass over this manifest takes longer than any fixed sleep)
+	( exec 8<"$TOOLS_CACHE_ROOT/openu/old/held" 9<"$TOOLS_CACHE_ROOT/openu/small/held"; until [ -f "$T/release-held" ]; do sleep 0.2; done ) & holder=$!; sleep 1
+	out="$(bash tools/disk_budget.sh enforce --force 2>&1)"
+	: >"$T/release-held"; wait "$holder"
+	check "open file: a big directory unit a process holds a file open in is kept whole, every file" '[ -f "$TOOLS_CACHE_ROOT/openu/old/blob" ] && [ -f "$TOOLS_CACHE_ROOT/openu/old/big" ] && grep -q "kept (in use): .*openu/old" <<<"$out"'
+	check "open file: a small directory unit is kept whole too" '[ -f "$TOOLS_CACHE_ROOT/openu/small/blob" ]'
+	rm -rf "$TOOLS_CACHE_ROOT/openu"
+fi
+
 # the real manifest parses
 DISK_MANIFEST="$PWD/tools/ci/disk_budget.toml" TOOLS_CACHE_ROOT="$T/empty" bash tools/disk_budget.sh status >/dev/null 2>&1; rc=$?
 check "the real manifest parses" '[ "$rc" = 0 ]'

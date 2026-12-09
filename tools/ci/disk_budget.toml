@@ -145,9 +145,22 @@ min_idle_min = 120
 protect = leased-slot
 
 [cache.dmb-build]
+# The one cargo target the published compiler is built in (tools/build/lib/dmbc_cache.ts sharedDmbcBuildTarget): one profile directory per
+# profile (dev-fast locally, incremental; release in CI). Its incremental state is what makes a publish after a one-line edit take
+# seconds instead of a cold build, so it is never squeezed below its own cap; a whole idle profile goes only past the cap or the age. The
+# cap holds a dev-fast build (about 5 GB) even halved under the floor.
+policy = cargo-units
+cap_gb = 10
+age_days = 14
+squeeze = no
+
+[cache.dmb-build-src]
+# The publish source tree (tools/build/lib/dmbc_publish_source.ts): HEAD's compiler sources, copied file by file so the publish build
+# always compiles one path. About 120 MB; a lost file is rewritten by the next publish (a lost .blobs.json rewrites them all, once).
 policy = children-lru
-cap_gb = 6
-age_days = 7
+cap_mb = 1024
+age_days = 30
+squeeze = no
 
 [cache.dmb-build-integration]
 policy = children-lru
@@ -158,8 +171,13 @@ min_idle_min = 60
 protect = live-world
 
 [cache.dmb-dev]
-policy = children-lru
-cap_gb = 4
+# Private compiler builds (tools/build/lib/dmbc_cache.ts devCompilerDir): one cargo target per checkout, <hash>/<profile>. A cargo target,
+# so whole profile directories only; it was children-lru with a 4 GB cap (2 GB under the floor), smaller than one dev-fast build (about
+# 5 GB), and children-lru removed with rm -rf, which on Windows deletes even the files a running build holds open: a lane's target was
+# emptied mid-build. The cap holds one dev-fast and one release build at full size and the larger one under the floor; a target a live
+# build writes (its cargo slot's target=) is never evicted.
+policy = cargo-units
+cap_gb = 10
 age_days = 7
 
 [cache.dmb-prewarm]

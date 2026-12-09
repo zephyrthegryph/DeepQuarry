@@ -11,8 +11,9 @@
 #                                                         # enforce detached (--sync: now), throttled
 #
 # Eviction is least recently modified first, never a unit in use (modified within min_idle_min, the newest `keep`, a leased slot's own
-# cargo target, a live analyzer key, the compiler version in dmb-bin/current) and never a file a running process holds open (its
-# delete fails and it is reported as kept). Sizes come from `find -printf %s` stat listings, never `du`: a file-level table is ranked and
+# cargo target, a target a held cargo slot names as target=, a live analyzer key, the compiler version in dmb-bin/current) and never a
+# directory a running process holds a file open in: a directory unit is renamed aside before it is deleted, and a refused rename keeps it
+# whole and reports it as kept (a bare rm -rf deletes the open files too on Windows). Sizes come from `find -printf %s` stat listings, never `du`: a file-level table is ranked and
 # sized from one listing (one find, one sort and one awk for ALL the file tables of a worktree or of the cache root, because every
 # process start costs 100-200 ms on the dev machine), a directory-level table walks once and keeps the per-child sizes in
 # <cache>/disk-budget/index.tsv for index_ttl_min.
@@ -175,6 +176,7 @@ live_worktree() { # <path>: a running world has this worktree as its -cd directo
 name_protected() { # <table> <unit path> -> 0 when a named protection applies
 	local base="${2##*/}" prot=",${M[$1.protect]:-}," cur=""
 	case "$EXCLUDE" in *" $base "*) return 0 ;; esac
+	under_live_target "$2" && return 0
 	case "$prot" in *,live-world,*) live_unit "$2" && return 0 ;; esac
 	case "$prot" in *,leased-slot,*) [ -f "$LEASE_DIR/$base.lease" ] && return 0 ;; esac
 	case "$prot" in
@@ -188,6 +190,41 @@ name_protected() { # <table> <unit path> -> 0 when a named protection applies
 		*,dmb-current,*) read -r cur <"$CACHE/dmb-bin/current" 2>/dev/null; cur="${cur%$'\r'}"; [ "$base" = "$cur" ] && return 0 ;;
 	esac
 	return 1
+}
+
+# A directory a live build writes: the CARGO_TARGET_DIR of every held cargo machine slot (machine_slots.sh records it as target= in the
+# holder's owner file). Every build of a cargo target in the tooling runs under that slot, so this names exactly the targets being written
+# right now, whatever their mtimes say: a crate that takes 10 minutes to compile changes no directory for 10 minutes, longer than the
+# 5-minute idle window under the floor.
+LIVE_TARGETS=""; LIVE_TARGETS_DONE=0
+live_targets_once() {
+	[ "$LIVE_TARGETS_DONE" -eq 1 ] && return 0
+	LIVE_TARGETS_DONE=1
+	local f t
+	for f in "$SLOTS_DIR"/*/slot.*/owner; do
+		[ -f "$f" ] || continue
+		t="$(sed -n 's/^target=//p' "$f" 2>/dev/null | tr -d '\r')"
+		[ -n "$t" ] || continue
+		live_path "$t"; LIVE_TARGETS+="$LP"$'\n'
+	done
+}
+under_live_target() { # <path>: the path is inside a target a live build writes, or holds one
+	local t
+	live_targets_once
+	[ -n "$LIVE_TARGETS" ] || return 1
+	live_path "$1"
+	while IFS= read -r t; do
+		[ -n "$t" ] || continue
+		case "$LP/" in "$t/"*) return 0 ;; esac
+		case "$t/" in "$LP/"*) return 0 ;; esac
+	done <<<"$LIVE_TARGETS"
+	return 1
+}
+unit_remove() { # <dir> -> 0 removed, 1 in use (nothing changed): renamed aside first, so an open file anywhere inside refuses it
+	local u="$1" tomb="${1%/*}/.evicting-$$-${1##*/}"
+	mv -- "$u" "$tomb" 2>/dev/null || return 1
+	rm -rf -- "$tomb" 2>/dev/null
+	return 0
 }
 
 # ---- selection and eviction -------------------------------------------------------------------------------------------------------
@@ -245,9 +282,19 @@ apply_evictions() { # reads $SCR/*; fills BEFORE/AFTER/NREMOVED/KEPT_BUSY per id
 		while IFS=$'\t' read -r id sz path; do mb "$sz"; log "  would remove $path ($MB_R MB)"; done <"$SCR/del.big"
 		return
 	fi
-	if [ -s "$SCR/del.small" ]; then xargs -d '\n' -r rm -rf -- <"$SCR/del.small" 2>/dev/null; fi
+	# A file goes with rm; a directory only through unit_remove (rename aside first): `rm -rf` of a directory a build is writing deletes
+	# every file in it, the open ones included (Windows marks them delete-pending), and the test "still there? then it was in use" came after.
+	if [ -s "$SCR/del.small" ]; then
+		: >"$SCR/del.files"
+		while IFS= read -r path; do
+			if [ -d "$path" ] && [ ! -L "$path" ]; then
+				unit_remove "$path" || log "  kept (in use): $path"
+			else printf '%s\n' "$path" >>"$SCR/del.files"; fi
+		done <"$SCR/del.small"
+		xargs -d '\n' -r rm -f -- <"$SCR/del.files" 2>/dev/null
+	fi
 	while IFS=$'\t' read -r id sz path; do
-		rm -rf -- "$path" 2>/dev/null
+		if [ -d "$path" ] && [ ! -L "$path" ]; then unit_remove "$path"; else rm -f -- "$path" 2>/dev/null; fi
 		if [ -e "$path" ]; then
 			KEPT_BUSY["$id"]=$(( ${KEPT_BUSY[$id]:-0} + 1 )); AFTER["$id"]=$(( ${AFTER[$id]:-0} + sz )); NREMOVED["$id"]=$(( ${NREMOVED[$id]:-0} - 1 ))
 			mb "$sz"; log "  kept (in use): $path ($MB_R MB)"
@@ -357,11 +404,8 @@ cargo_collect() { # <root dir> <owner> : appends "mtime size path owner" for eve
 	done < <(cargo_profiles "$root" | sort -u) >>"$SCR/cunits"
 }
 cargo_remove() { # <dir> -> 0 removed, 1 in use (nothing changed): rename aside first, so an open file anywhere inside refuses it
-	local u="$1" tomb="${1%/*}/.evicting-$$-${1##*/}"
-	if command -v flock >/dev/null 2>&1 && [ -f "$u/.cargo-lock" ]; then flock -n "$u/.cargo-lock" true 2>/dev/null || return 1; fi
-	mv -- "$u" "$tomb" 2>/dev/null || return 1
-	rm -rf -- "$tomb" 2>/dev/null
-	return 0
+	if command -v flock >/dev/null 2>&1 && [ -f "$1/.cargo-lock" ]; then flock -n "$1/.cargo-lock" true 2>/dev/null || return 1; fi
+	unit_remove "$1"
 }
 # Evicts from $SCR/cunits (least recently modified first) for table <t>: age cap, then the per-owner cap, then the table cap. <id> labels the report.
 cargo_run() { # <id> <table> <table cap override or empty> <per-owner cap bytes or -1>
@@ -381,6 +425,8 @@ cargo_run() { # <id> <table> <table cap override or empty> <per-owner cap bytes 
 		if cargo_protected "${OW[k]}"; then
 			DK[k]=-1
 			if [ -z "${SHOWN[${OW[k]}]:-}" ]; then log "  protected (${CARGO_WHY[${OW[k]}]}): ${OW[k]}"; SHOWN["${OW[k]}"]=1; fi
+		elif under_live_target "${PA[k]}"; then
+			DK[k]=-1; log "  protected (a live build writes it): ${PA[k]}"
 		elif [ $(( NOW - MT[k] )) -lt "$idle" ]; then DK[k]=-1; fi
 		# counted for the OVER CAP line, which said "0 MB protected ... owned by no eviction tool" for a table a leased slot held whole
 		if [ "${DK[k]}" = -1 ]; then PROT_B["$id"]=$(( ${PROT_B[$id]:-0} + SZ[k] )); PROT_N["$id"]=$(( ${PROT_N[$id]:-0} + 1 )); fi
@@ -428,6 +474,7 @@ process_cargo_cache() { # <name> <table> <override>
 	for c in "$dir"/*/; do
 		c="${c%/}"; o="${c##*/}"; [ -d "$c" ] || continue
 		cargo_protected "$o" && continue
+		under_live_target "$c" && continue
 		left="$(cargo_profiles "$c" -quit)"
 		[ -z "$left" ] || continue
 		newest_mtime "$c"; [ $(( NOW - MT_R )) -ge "$IDLE_R" ] || continue

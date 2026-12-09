@@ -6,6 +6,8 @@ import { spawnSync } from 'node:child_process';
 import {
   analyzerChangesMissingFromCurrent,
   cargoProfileArgs,
+  privateCompilerBuild,
+  publishedDmbcProfile,
   currentIsCommit,
   devCompilerDir,
   privateDmbcProfile,
@@ -356,13 +358,23 @@ describe('private build profile', () => {
     }
   });
 
-  test('release unless dev-fast is asked for; anything else is release', () => {
-    delete process.env.DMBC_PROFILE;
-    expect(privateDmbcProfile()).toBe('release');
-    process.env.DMBC_PROFILE = 'dev-fast';
-    expect(privateDmbcProfile()).toBe('dev-fast');
-    process.env.DMBC_PROFILE = 'debug';
-    expect(privateDmbcProfile()).toBe('release');
+  test('the published profile is dev-fast, release in CI; a private build takes DMBC_PROFILE or the published one', () => {
+    expect(publishedDmbcProfile({})).toBe('dev-fast');
+    expect(publishedDmbcProfile({ CI: 'true' })).toBe('release');
+    expect(privateDmbcProfile({})).toBe('dev-fast');
+    expect(privateDmbcProfile({ CI: 'true' })).toBe('release');
+    expect(privateDmbcProfile({ DMBC_PROFILE: 'release' })).toBe('release');
+    expect(privateDmbcProfile({ DMBC_PROFILE: 'debug' })).toBe('dev-fast');
+  });
+
+  test('asking for a profile current is not makes the build private (a compiler benchmark never moves current)', () => {
+    const root = path.join(tmp, 'clean');
+    fs.mkdirSync(root, { recursive: true });
+    spawnSync('git', ['init', '-q'], { cwd: root });
+    expect(privateCompilerBuild(root, {})).toBe(false);
+    expect(privateCompilerBuild(root, { DMBC_PROFILE: 'dev-fast' })).toBe(false);
+    expect(privateCompilerBuild(root, { DMBC_PROFILE: 'release' })).toBe(true);
+    expect(privateCompilerBuild(root, { DMBC_PROFILE: 'release', CI: 'true' })).toBe(false);
   });
 
   test('cargo arguments name the profile', () => {
