@@ -5,7 +5,7 @@
 	name = GAME_TIC_TAC_TOE
 	desc = "A small tic-tac-toe board."
 	icon_state = "gamble_toe"
-	game_ui = /datum/board_game/four_row/tic_tac_toe
+	game_ui_type = /datum/board_game/four_row/tic_tac_toe
 
 /datum/board_game/four_row/tic_tac_toe
 	name = GAME_TIC_TAC_TOE

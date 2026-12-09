@@ -20,7 +20,6 @@ log transactions
 	icon_state = "atm"
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit =  VARIANT(/obj/item/circuitboard/atm)
 	flags = WALL_ITEM
 	var/tmp/datum/money_account/authenticated_account
 	var/number_incorrect_tries = 0 as num
@@ -212,6 +211,7 @@ CAPABILITIES(/obj/machinery/atm)
 	op("atm_insert_card", item(/obj/item/card), priority(OP_PRIORITY_DEFAULT - 1), label("Insert card"), then(PROC_REF(atm_insert_card)))
 	op("atm_deposit_cash", item(/obj/item/spacecash), priority(OP_PRIORITY_DEFAULT - 1), label("Deposit cash"), then(PROC_REF(atm_deposit_cash)))
 	op("atm_use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req(PROC_REF(not_silicon_user))), then(PROC_REF(atm_use)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/atm)))
 
 /obj/machinery/atm/proc/ui_act_insert_card(datum/act/op/A)
 	if(held_card())

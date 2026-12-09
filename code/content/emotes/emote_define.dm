@@ -31,10 +31,10 @@
 	var/emote_message_radio_synthetic                   // As above, but for synthetics.
 	var/emote_message_muffled                           // A message to show if the emote is audible and the user is muzzled.
 
-	var/list/emote_sound                                // A sound for the emote to play.
-														// Can either be a single sound, a list of sounds to pick from, or an
-														// associative array of gender to single sounds/a list of sounds.
-	var/list/emote_sound_synthetic                      // As above, but used when check_synthetic() is true.
+	/// The sound set (an SFX_* id) the emote plays.
+	var/emote_sound = null as text
+	/// As above, but used when check_synthetic() is true.
+	var/emote_sound_synthetic = null as text
 	var/emote_volume = 50 as num                               // Volume of sound to play.
 	var/emote_volume_synthetic = 50 as num                     // As above, but used when check_synthetic() is true.
 	var/emote_delay = 1.2 SECONDS as num // Time in ds that this emote will block further emote use (spam prevention). //

@@ -1,5 +1,5 @@
 CAPABILITIES(/obj/machinery/anomaly_harvester)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/anomaly_harvester), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(machine_usage(wrench_time = 2 SECONDS))
 	ref_one(nameof(harvested), /obj/effect/anomaly)
 	configure(uses_power(active = 40000, idle = 1000))
@@ -21,7 +21,6 @@ CAPABILITIES(/obj/machinery/anomaly_harvester)
 	icon = 'icons/obj/machines/anomaly_harvester.dmi'
 	icon_state = "harvester"
 	density = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/anomaly_harvester)
 
 	var/points = 0 as num
 	var/points_to_create = 100 as num

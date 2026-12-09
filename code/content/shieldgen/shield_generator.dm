@@ -6,7 +6,6 @@
 	desc = "A heavy-duty shield generator and capacitor, capable of generating energy shields at large distances."
 	icon = 'icons/obj/machines/shielding_vr.dmi'
 	icon_state = "generator0"
-	circuit = VARIANT(/obj/item/circuitboard/shield_generator)
 	density = TRUE
 	var/list/field_segments    // List of all shield segments owned by this generator.
 	var/list/damaged_segments  // List of shield segments that have failed and are currently regenerating (a relation view).
@@ -48,7 +47,7 @@ STAT(/obj/machinery/power/shield_generator, ai_control_disabled, ANY)
 
 // Segments currently down and regenerating (they leave the list when they die).
 CAPABILITIES(/obj/machinery/power/shield_generator)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/shield_generator), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(machine_usage(wrench_time = 4 SECONDS))
 	setup(PROC_REF(load_shield_modes))
 	default_parts()

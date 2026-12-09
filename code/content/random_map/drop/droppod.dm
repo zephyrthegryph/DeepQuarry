@@ -16,7 +16,7 @@
 	floor_type = /turf/simulated/floor/reinforced
 	var/list/supplied_drop_types
 	var/door_type = /obj/structure/droppod_door
-	var/drop_type = /mob/living/simple_mob/animal/passive/bird/parrot
+	var/drop_type = /mob/living/simple_mob/animal/passive/bird/parrot //: path /atom/movable|text
 	var/auto_open_doors
 
 	var/placement_explosion_dev =   1 as num

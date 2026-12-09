@@ -6,7 +6,6 @@
 	density = FALSE
 	anchored = FALSE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/grinder)
 	var/obj/item/reagent_containers/beaker = null
 	var/limit = 10 as num
 	var/list/holdingitems
@@ -21,7 +20,7 @@ SOURCE_DEF(grind)
 
 CAPABILITIES(/obj/machinery/reagentgrinder)
 	cell_grid(w = 6, h = 2, holds = list(nameof(beaker), nameof(holdingitems)))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/grinder), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(uses_power(idle = 5, active = 100))
 	owns_many(nameof(holdingitems))
 	owns_one(nameof(beaker), /obj/item/reagent_containers, starts = /obj/item/reagent_containers/glass/beaker/large)

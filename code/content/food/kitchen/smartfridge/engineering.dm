@@ -1,6 +1,9 @@
 /*
  * Industrial Sized Sheet Storage (but not actually industrial sized)
  */
+CAPABILITIES(/obj/machinery/smartfridge/sheets)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/smartfridge/sheets))
+
 /obj/machinery/smartfridge/sheets
 	name = "\improper Industrial Sheet Storage"
 	desc = "An industrial sized storage unit for materials."
@@ -8,7 +11,6 @@
 	icon_base = "industrial"
 	icon_contents = "sheet"
 	stored_datum_type = /datum/stored_item/stack
-	circuit = /obj/item/circuitboard/smartfridge/sheets
 
 /obj/machinery/smartfridge/sheets/persistent
 	persistent = /datum/persistent/storage/smartfridge/sheet_storage
@@ -42,12 +44,14 @@
 /*
  * Mining Variant
  */
+CAPABILITIES(/obj/machinery/smartfridge/sheets/mining)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/smartfridge/sheets/mining))
+
 /obj/machinery/smartfridge/sheets/mining
 	name = "\improper Mining Sheet Storage"
 	icon_state = "base_mining"
 	icon_base = "mining"
 	icon_contents = "sheet"
-	circuit = /obj/item/circuitboard/smartfridge/sheets/mining
 
 /obj/machinery/smartfridge/sheets/mining/persistent
 	persistent = /datum/persistent/storage/smartfridge/sheet_storage

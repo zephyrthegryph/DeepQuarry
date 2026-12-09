@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Space critters (solar rays, living ice, radcrabs, dream eels, gravity shells) take their food and evolve from their key item."
+  - bugfix: "An RCD builds reinforced windows by default, as intended."

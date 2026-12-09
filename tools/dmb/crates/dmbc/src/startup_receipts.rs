@@ -46,15 +46,22 @@ impl LayoutReceipt {
     }
 }
 
-/// The last request's layout receipts, by position in its procedure list.
+/// The last request's layout receipts, in its procedure list's order.
 pub(crate) struct Layouts(Vec<LayoutReceipt>);
+/// A receipt is found by an aligned cursor over the last request's list: the procedure at the cursor, or within this
+/// many receipts after it (a procedure added or removed before it shifts its position, not its certificate).
+const ALIGN_WINDOW: usize = 256;
 impl Layouts {
-    /// The layout the last request admitted at `index`, when this plan has the same certificate there.
-    pub(crate) fn carried(&self, index: usize, plan: &StaticPlan, owner: Option<&Roster>) -> Option<Arc<StaticLayout>> {
-        let held = self.0.get(index)?;
-        if held.procedure != plan.procedure {
-            return None;
-        }
+    /// The layout the last request admitted for this plan's procedure, when the plan has the same certificate. `cursor`
+    /// follows the last request's list across one pass over the plans in order (start it at 0).
+    pub(crate) fn carried(&self, cursor: &mut usize, plan: &StaticPlan, owner: Option<&Roster>) -> Option<Arc<StaticLayout>> {
+        let at = self.0[(*cursor).min(self.0.len())..]
+            .iter()
+            .take(ALIGN_WINDOW)
+            .position(|held| held.procedure == plan.procedure)
+            .map(|offset| *cursor + offset)?;
+        *cursor = at + 1;
+        let held = &self.0[at];
         let same = match (&held.owner, owner) {
             (Some(held), Some(now)) => Arc::ptr_eq(held, now),
             (None, None) => held.empty && plan.declarations.is_empty(),

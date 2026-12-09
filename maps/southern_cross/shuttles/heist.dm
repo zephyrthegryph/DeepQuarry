@@ -13,7 +13,7 @@
 	warmup_time = 0
 	can_cloak = TRUE
 	cloaked = TRUE
-	shuttle_area = /area/skipjack_station/start
+	shuttle_area = list(/area/skipjack_station/start)
 	current_location_tag = "skipjack_start"
 	web_master_type = /datum/shuttle_web_master/heist
 

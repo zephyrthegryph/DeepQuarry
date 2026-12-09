@@ -97,6 +97,31 @@ fn failed_inventory_does_not_publish_or_hide_ordinary_error_and_recovers() {
     store.inventory(&[]).unwrap();
     assert!(weak.upgrade().is_none());
 }
+#[test]
+fn layout_receipts_follow_procedures_added_removed_and_moved() {
+    let store = StartupArtifacts::default();
+    let plan = |name: &str| {
+        let id = dm_ir::ProcedureIdentity {
+            owner: dm_ir::SymbolId::of("/"),
+            name: dm_ir::SymbolId::of(name),
+            verb: false,
+            occurrence: 0,
+        };
+        dm_tree::procedure_statics::capture_declarations(id, &[]).unwrap()
+    };
+    let (n, p, q, r) = (plan("n"), plan("p"), plan("q"), plan("r"));
+    let carried = |plans: &[&dm_tree::procedure_statics::StaticPlan]| {
+        let before = store.layouts_carried.load(Ordering::Relaxed);
+        store.inventory(plans).unwrap();
+        store.layouts_carried.load(Ordering::Relaxed) - before
+    };
+    assert_eq!(carried(&[&p, &q, &r]), 0, "nothing was admitted before");
+    assert_eq!(carried(&[&p, &q, &r]), 3);
+    assert_eq!(carried(&[&n, &p, &q, &r]), 3, "a procedure added in front moves the others, not their receipts");
+    assert_eq!(carried(&[&n, &p, &r]), 3, "a procedure removed leaves the others' receipts");
+    assert_eq!(carried(&[&n, &r, &p]), 2, "a procedure moved past another: the cursor keeps the order it follows");
+    assert_eq!(carried(&[&n, &r, &p]), 3);
+}
 struct Text(&'static str);
 impl dm_preprocess::SourceProvider for Text {
     fn read(&self, _: &Path) -> Result<String, String> {

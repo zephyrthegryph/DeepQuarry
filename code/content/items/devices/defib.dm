@@ -11,6 +11,8 @@
 
 	var/paddle_path = /obj/item/shockpaddles/linked
 	var/obj/item/cell/bcell = null
+	/// The type bcell starts as (owns_one(starts = nameof(bcell_type))).
+	var/bcell_type = null //: path /obj/item/cell|null
 
 CAPABILITIES(/obj/item/defib_kit)
 	cell_grid(w = 1, h = 2, holds = nameof(bcell), access = needs(req(PROC_REF(grid_screwdriver_held))))
@@ -22,7 +24,7 @@ CAPABILITIES(/obj/item/defib_kit)
 	configure(item_combat(force = 5))
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
-	owns_one(nameof(bcell), /obj/item/cell, starts = nameof(bcell))
+	owns_one(nameof(bcell), /obj/item/cell, starts = nameof(bcell_type))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
 	op("item", item(/obj/item), label("Load"), then(PROC_REF(interaction_item)))
@@ -36,7 +38,7 @@ CAPABILITIES(/obj/item/defib_kit)
 	make_tethered(paddle_path)
 
 /obj/item/defib_kit/loaded //starts with a cell
-	bcell = /obj/item/cell/apc
+	bcell_type = /obj/item/cell/apc
 
 /obj/item/defib_kit/proc/get_paddles()
 	return tethered_handheld()
@@ -132,7 +134,7 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 	configure(item_worn(slots = SLOT_BELT))
 
 /obj/item/defib_kit/compact/loaded
-	bcell = /obj/item/cell/high
+	bcell_type = /obj/item/cell/high
 
 /obj/item/defib_kit/compact/combat
 	name = "combat defibrillator"
@@ -140,7 +142,7 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 	paddle_path = /obj/item/shockpaddles/linked/combat
 
 /obj/item/defib_kit/compact/combat/loaded
-	bcell = /obj/item/cell/high
+	bcell_type = /obj/item/cell/high
 
 /obj/item/shockpaddles/linked/combat
 	combat = 1
@@ -686,7 +688,7 @@ CAPABILITIES(/obj/item/shockpaddles/standalone)
 	paddle_path = /obj/item/shockpaddles/linked/jumper
 
 /obj/item/defib_kit/jumper_kit/loaded
-	bcell = /obj/item/cell/high
+	bcell_type = /obj/item/cell/high
 
 /obj/item/shockpaddles/linked/jumper
 	name = "jumper cables"

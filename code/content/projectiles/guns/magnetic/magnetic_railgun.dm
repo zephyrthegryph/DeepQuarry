@@ -10,9 +10,9 @@
 	load_type = /obj/item/rcd_ammo
 	projectile_type = /obj/item/projectile/bullet/magnetic/slug
 
-	cell = /obj/item/cell/device/weapon //.
-	capacitor = /obj/item/stock_parts/capacitor
-	loaded = /obj/item/rcd_ammo/large
+	cell_type = /obj/item/cell/device/weapon //.
+	capacitor_type = /obj/item/stock_parts/capacitor
+	loaded_type = /obj/item/rcd_ammo/large
 	removable_components = TRUE //.
 
 	var/slowdown_held = 2 as num
@@ -56,8 +56,8 @@ CAPABILITIES(/obj/item/gun/magnetic/railgun)
 	desc = "The Mars Military Industries MI-227 Meteor. Originally a vehicle-mounted turret weapon for heavy anti-vehicular and anti-structural fire, the fact that it was made man-portable is mindboggling in itself."
 	icon_state = "heavy_railgun"
 
-	cell = /obj/item/cell/infinite
-	capacitor = /obj/item/stock_parts/capacitor
+	cell_type = /obj/item/cell/infinite
+	capacitor_type = /obj/item/stock_parts/capacitor
 	fire_delay = 0.1
 
 	slowdown_held = 3
@@ -86,8 +86,8 @@ CAPABILITIES(/obj/item/gun/magnetic/railgun/automatic)
 	icon_state = "flechette_gun"
 	item_state = "z8carbine"
 
-	cell = /obj/item/cell/device/weapon //.
-	capacitor = /obj/item/stock_parts/capacitor
+	cell_type = /obj/item/cell/device/weapon //.
+	capacitor_type = /obj/item/stock_parts/capacitor
 	removable_components = TRUE //.
 
 	fire_delay = 0.1
@@ -100,7 +100,7 @@ CAPABILITIES(/obj/item/gun/magnetic/railgun/automatic)
 	power_cost = 100
 	load_type = /obj/item/magnetic_ammo
 	projectile_type = /obj/item/projectile/bullet/magnetic/flechette
-	loaded = /obj/item/magnetic_ammo
+	loaded_type = /obj/item/magnetic_ammo
 	removable_components = TRUE //.
 	empty_sound = SFX_WEAPONS_SMG_EMPTY_ALARM
 
@@ -120,8 +120,8 @@ CAPABILITIES(/obj/item/gun/magnetic/railgun/flechette)
 	item_state = "combatrevolver"
 	w_class = ITEMSIZE_SMALL
 
-	cell = /obj/item/cell/device/weapon //.
-	capacitor = /obj/item/stock_parts/capacitor
+	cell_type = /obj/item/cell/device/weapon //.
+	capacitor_type = /obj/item/stock_parts/capacitor
 	removable_components = TRUE
 
 	fire_delay = 0.1
@@ -134,7 +134,7 @@ CAPABILITIES(/obj/item/gun/magnetic/railgun/flechette)
 	power_cost = 100
 	load_type = /obj/item/magnetic_ammo/pistol
 	projectile_type = /obj/item/projectile/bullet/magnetic/flechette/small
-	loaded = /obj/item/magnetic_ammo/pistol
+	loaded_type = /obj/item/magnetic_ammo/pistol
 	empty_sound = SFX_WEAPONS_SMG_EMPTY_ALARM
 
 	firemodes = list(
@@ -154,8 +154,8 @@ CAPABILITIES(/obj/item/gun/magnetic/railgun/flechette/pistol)
 	icon_state = "railgun_sec"
 	item_state = "cshotgun"
 
-	cell = /obj/item/cell/device/weapon
-	capacitor = /obj/item/stock_parts/capacitor
+	cell_type = /obj/item/cell/device/weapon
+	capacitor_type = /obj/item/stock_parts/capacitor
 	removable_components = TRUE
 
 	fire_delay = 8
@@ -167,7 +167,7 @@ CAPABILITIES(/obj/item/gun/magnetic/railgun/flechette/pistol)
 
 	power_cost = 400
 	projectile_type = /obj/item/projectile/bullet/magnetic/heated
-	loaded = null
+	loaded_type = null
 	empty_sound = SFX_WEAPONS_SMG_EMPTY_ALARM
 
 	firemodes = list(
@@ -192,8 +192,8 @@ CAPABILITIES(/obj/item/gun/magnetic/railgun/heater)
 
 	slowdown_held = 0.1
 
-	cell = /obj/item/cell/device/weapon
-	capacitor = /obj/item/stock_parts/capacitor
+	cell_type = /obj/item/cell/device/weapon
+	capacitor_type = /obj/item/stock_parts/capacitor
 	removable_components = TRUE
 
 
@@ -227,8 +227,8 @@ CAPABILITIES(/obj/item/gun/magnetic/railgun/heater/pistol/hos)
 	icon_state = "railgun_sifguard"
 	item_state = "z8carbine"
 
-	cell = /obj/item/cell/device/weapon //.
-	capacitor = /obj/item/stock_parts/capacitor
+	cell_type = /obj/item/cell/device/weapon //.
+	capacitor_type = /obj/item/stock_parts/capacitor
 	removable_components = TRUE
 
 

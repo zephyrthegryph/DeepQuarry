@@ -47,7 +47,9 @@ GLOBAL_LIST_EMPTY(closet_fit_log)
 
 	var/list/starts_with // List of type = count (or just type for 1)
 
-	var/datum/decl/closet_appearance/closet_appearance = /datum/decl/closet_appearance // The /datum/decl that defines what decals we end up with, that makes our look unique
+	/// The /datum/decl type that defines what decals we end up with, that makes our look unique (closet_looks() finds the decl); null for a
+	/// closet that draws its own icon.
+	var/closet_appearance_type = /datum/decl/closet_appearance //: path /datum/decl/closet_appearance|null
 
 	/// Currently animating the door transform
 	var/is_animating_door = FALSE as num
@@ -433,8 +435,8 @@ CAPABILITIES(/obj/structure/closet)
 /// The decl that defines what decals the closet shows (looked up from its mapped path), or null for a closet with its own icon.
 /obj/structure/closet/proc/closet_looks()
 	RETURN_TYPE(/datum/decl/closet_appearance)
-	if(ispath(closet_appearance))
-		return GLOB.closet_appearances[closet_appearance]
+	if(ispath(closet_appearance_type))
+		return GLOB.closet_appearances[closet_appearance_type]
 	return null
 
 /obj/structure/closet/draw(datum/look/look)
@@ -629,7 +631,7 @@ CAPABILITIES(/obj/structure/closet/bluespace)
 	join_bluespace_network()
 
 
-/// The icon is derived from closet_appearance by the look (C5 parity).
+/// The icon is derived from closet_appearance_type by the look (C5 parity).
 /obj/structure/closet/state_exclude()
 	return ..() + list("icon")
 

@@ -1,7 +1,7 @@
 /obj/structure/closet/secure_closet/hydroponics
 	name = "botanist's locker"
 	req_access = list(ACCESS_HYDROPONICS)
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/hydroponics
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/hydroponics
 
 	starts_with = list(
 		/obj/item/storage/bag/plants,
@@ -37,7 +37,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/hydroponics)
 /obj/structure/closet/secure_closet/hydroponics/sci
 	name = "xenoflorist's locker"
 	req_access = list(ACCESS_XENOBIOLOGY)
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/hydroponics/xenoflora
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/hydroponics/xenoflora
 
 /// Rolled contents (initial_contents()): the botanist's apron, and the xenoflorist's biosuit.
 /obj/structure/closet/secure_closet/hydroponics/sci/roll_starts_with(datum/roller/R)

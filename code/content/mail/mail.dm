@@ -6,7 +6,7 @@
 	w_class = ITEMSIZE_SMALL
 	mouse_drag_pointer = MOUSE_ACTIVE_POINTER
 	/// Destination tagging for the mail sorter.
-	var/sortTag = 0 as num
+	var/sortTag = null as text
 	/// Who this mail is for and who can open it (relation view).
 	var/datum/mind/addressee
 	/// How many goodies this mail contains.
@@ -375,7 +375,7 @@ CAPABILITIES(/datum/prompt/choice/admin_mail)
 	name = "mail crate"
 	desc = "An official mail crate from CentCom"
 	points_per_crate = 0
-	closet_appearance = /datum/decl/closet_appearance/crate/nanotrasen
+	closet_appearance_type = /datum/decl/closet_appearance/crate/nanotrasen
 
 CAPABILITIES(/obj/structure/closet/crate/mail/full)
 	initial_contents(PROC_REF(roll_mail))

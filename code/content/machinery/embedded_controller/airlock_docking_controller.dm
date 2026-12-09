@@ -3,7 +3,7 @@
 // override is on.
 /obj/machinery/embedded_controller/radio/airlock/docking_port
 	name = "docking port controller"
-	port = /datum/docking_port
+	port_type = /datum/docking_port
 	var/display_name		// For mappers to override the port's display_name (how it shows up on the docking monitoring program)
 	tag_secure = 1
 	valid_actions = list("cycle_ext", "cycle_int", "force_ext", "force_int", "abort", "toggle_override")

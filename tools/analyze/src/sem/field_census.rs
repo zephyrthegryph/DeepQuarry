@@ -106,6 +106,50 @@ enum Decl {
     Text,
     /// Untyped; `Some(kind)` when the initializer fixes a primitive kind.
     Untyped(Option<InitKind>),
+    /// The union a `//:` annotation declares on an untyped var (`//: num|text`): a value fits when it fits one alternative.
+    OneOf(Vec<Decl>),
+}
+
+/// What a `//:` annotation declares, as the census judges stores (None: it names no kind, so the initializer decides).
+fn decl_of_annotation(text: &str) -> Option<Decl> {
+    use super::field_annotation::Alt;
+    let ann = super::field_annotation::parse(text).ok()?;
+    let mut out: Vec<Decl> = Vec::new();
+    for a in &ann.ty.0 {
+        let d = match a {
+            Alt::Num | Alt::Int | Alt::Bool => Decl::Num,
+            Alt::Text => Decl::Text,
+            Alt::Msg => {
+                // A message is its text or a /datum/msg path.
+                for d in [Decl::Text, Decl::Untyped(Some(InitKind::Path))] {
+                    if !out.contains(&d) {
+                        out.push(d);
+                    }
+                }
+                continue;
+            }
+            Alt::Null => continue,
+            Alt::Any => return Some(Decl::Untyped(None)),
+            Alt::Path(_) => Decl::Untyped(Some(InitKind::Path)),
+            Alt::Obj(p) => Decl::Obj(p.clone()),
+            Alt::List(..) => Decl::List(None),
+            Alt::Alist(..) => Decl::Alist,
+            Alt::Enum(vals) => {
+                if !vals.iter().all(|v| v.starts_with('"')) {
+                    out.push(Decl::Num);
+                }
+                Decl::Text
+            }
+        };
+        if !out.contains(&d) {
+            out.push(d);
+        }
+    }
+    match out.len() {
+        0 => None,
+        1 => out.pop(),
+        _ => Some(Decl::OneOf(out)),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -232,6 +276,9 @@ struct Field {
     line: u32,
     scope: Scope,
     decl: Decl,
+    /// For a field whose `//:` annotation gives `decl`: what the initializer alone declares. A store whose value the rule cannot type is
+    /// judged against it, as before the annotation was read; the annotation only adds refusals (a value of a kind it does not list).
+    init_decl: Option<Decl>,
     shape: Shape,
     init_null_explicit: bool,
     init_none: bool,
@@ -320,7 +367,24 @@ fn st_of_decl(d: &Decl, reason: Reason) -> St {
         Decl::Alist => St::List(None),
         Decl::Num => St::Num,
         Decl::Text => St::Text,
-        Decl::Untyped(_) => St::Unk(reason),
+        Decl::Untyped(_) | Decl::OneOf(_) => St::Unk(reason),
+    }
+}
+
+/// What a read of a location declared `d` can be: one kind, or each kind of a union (`//: num|list`).
+fn sts_of_decl(d: &Decl, reason: Reason) -> Vec<St> {
+    match d {
+        Decl::OneOf(ds) => {
+            let mut out: Vec<St> = Vec::new();
+            for d in ds {
+                let s = st_of_decl(d, reason);
+                if !out.contains(&s) {
+                    out.push(s);
+                }
+            }
+            out
+        }
+        d => vec![st_of_decl(d, reason)],
     }
 }
 
@@ -451,6 +515,40 @@ impl<'s> Census<'s> {
         Some((owner, decl))
     }
 
+    /// Whether a verb of `owner` may land on every value `holder` can be: proven when each is an object of `owner` or a subtype, a wider
+    /// class when the declared type is a supertype (the value may still be one), refused when it is unrelated or not an object.
+    fn holder_verdict(&self, holder: &[St], owner: &str) -> Verdict {
+        let rank = |v: &Verdict| match v {
+            Verdict::Proven => 0,
+            Verdict::NoContract => 1,
+            Verdict::ListOpNullable => 2,
+            Verdict::WiderClass => 3,
+            Verdict::Unproven(_) => 4,
+            Verdict::Refused => 5,
+        };
+        let mut worst = Verdict::Proven;
+        for h in holder {
+            let v = match h {
+                St::Null => Verdict::Proven,
+                St::Unk(r) => Verdict::Unproven(*r),
+                St::NewImplied => Verdict::Unproven(Reason::Other),
+                St::Obj(t) | St::New(t) => match self.subtype(t, owner) {
+                    Some(true) => Verdict::Proven,
+                    _ => match self.subtype(owner, t) {
+                        Some(true) => Verdict::WiderClass,
+                        Some(false) => Verdict::Refused,
+                        None => Verdict::Unproven(Reason::UnresolvedName),
+                    },
+                },
+                _ => Verdict::Refused,
+            };
+            if rank(&v) > rank(&worst) {
+                worst = v;
+            }
+        }
+        worst
+    }
+
     fn subtype(&self, child: &str, parent: &str) -> Option<bool> {
         if child == parent {
             return Some(true);
@@ -472,6 +570,16 @@ impl<'s> Census<'s> {
         };
         if let Decl::Untyped(None) = decl {
             return Verdict::NoContract;
+        }
+        if let Decl::OneOf(ds) = decl {
+            // Each value takes the alternative it fits best; the store is as good as its worst value.
+            for a in alts {
+                let v = ds.iter().map(|d| self.judge(d, std::slice::from_ref(a))).min_by_key(|v| rank(v)).unwrap_or(Verdict::Refused);
+                if rank(&v) > rank(&worst) {
+                    worst = v;
+                }
+            }
+            return worst;
         }
         for a in alts {
             let v = match (decl, a) {
@@ -561,7 +669,7 @@ impl<'a, 's> ProcCx<'a, 's> {
                             if i == 0 {
                                 if let Some(p) = &prefab {
                                     match self.c.lookup_var(p, name.as_str()) {
-                                        Some((_, d)) => vec![st_of_decl(&d, Reason::UntypedFieldRead)],
+                                        Some((_, d)) => sts_of_decl(&d, Reason::UntypedFieldRead),
                                         None => vec![St::Unk(Reason::UnresolvedName)],
                                     }
                                 } else {
@@ -740,7 +848,7 @@ impl<'a, 's> ProcCx<'a, 's> {
         }
         if !self.owner.is_root() {
             if let Some((_, d)) = self.c.lookup_var(&self.owner_path(), name) {
-                return vec![st_of_decl(&self.read_decl(&d), Reason::UntypedFieldRead)];
+                return sts_of_decl(&self.read_decl(&d), Reason::UntypedFieldRead);
             }
         }
         self.global_st(name)
@@ -748,14 +856,14 @@ impl<'a, 's> ProcCx<'a, 's> {
 
     fn global_st(&self, name: &str) -> Vec<St> {
         if let Some((_, d)) = self.c.lookup_var("/", name) {
-            return vec![st_of_decl(&self.read_decl(&d), Reason::UntypedGlobalRead)];
+            return sts_of_decl(&self.read_decl(&d), Reason::UntypedGlobalRead);
         }
         vec![St::Unk(Reason::UnresolvedName)]
     }
 
     fn local_st(&self, name: &str, l: &Local<'a>) -> Vec<St> {
         if let Some(d) = &l.declared {
-            return vec![st_of_decl(d, if l.param { Reason::UntypedParam } else { Reason::Other })];
+            return sts_of_decl(d, if l.param { Reason::UntypedParam } else { Reason::Other });
         }
         if l.param {
             return vec![St::Unk(Reason::UntypedParam)];
@@ -794,7 +902,14 @@ impl<'a, 's> ProcCx<'a, 's> {
         for r in recv {
             let s = match r {
                 St::Obj(t) | St::New(t) => match self.c.lookup_var(t, name) {
-                    Some((_, d)) => st_of_decl(&self.read_decl(&d), Reason::UntypedFieldRead),
+                    Some((_, d)) => {
+                        for s in sts_of_decl(&self.read_decl(&d), Reason::UntypedFieldRead) {
+                            if !out.contains(&s) {
+                                out.push(s);
+                            }
+                        }
+                        continue;
+                    }
                     None => St::Unk(Reason::UnresolvedName),
                 },
                 St::List(_) if name == "len" => St::Num,
@@ -1115,7 +1230,8 @@ impl<'s> Census<'s> {
                 let init_null = expr.is_some_and(is_null_expr);
                 let init_new = alts.as_ref().is_some_and(|a| a.iter().all(|s| matches!(s, St::New(_) | St::NewImplied | St::List(_))) && !a.is_empty());
                 let keyed_init = expr.is_some_and(is_keyed_list_literal) || matches!(decl, Decl::Alist);
-                let has_schema = schema.contains(&(tpath.clone(), name.clone()));
+                let annotation = schema.get(&(tpath.clone(), name.clone()));
+                let has_schema = annotation.is_some();
                 let shape = match &decl {
                     Decl::Obj(p) => {
                         if VALUE_TYPES.iter().any(|v| p == v || p.starts_with(&format!("{v}/"))) {
@@ -1129,6 +1245,7 @@ impl<'s> Census<'s> {
                     Decl::Alist => Shape::Alist,
                     Decl::Num => Shape::AsNum,
                     Decl::Text => Shape::AsText,
+                    Decl::OneOf(_) => Shape::Schema,
                     Decl::Untyped(_) => {
                         if has_schema {
                             Shape::Schema
@@ -1148,8 +1265,16 @@ impl<'s> Census<'s> {
                         }
                     }
                 };
+                let mut init_decl = None;
                 if let Decl::Untyped(_) = decl {
-                    decl = Decl::Untyped(alts.as_deref().and_then(init_kind));
+                    let by_init = Decl::Untyped(alts.as_deref().and_then(init_kind));
+                    match annotation.and_then(|a| decl_of_annotation(a)) {
+                        Some(d) => {
+                            init_decl = Some(by_init);
+                            decl = d;
+                        }
+                        None => decl = by_init,
+                    }
                 }
                 fields.push(Field {
                     owner: tpath.clone(),
@@ -1158,6 +1283,7 @@ impl<'s> Census<'s> {
                     line: d.location.line,
                     scope,
                     decl,
+                    init_decl,
                     shape,
                     init_null_explicit: init_null,
                     init_none,
@@ -1182,9 +1308,9 @@ impl<'s> Census<'s> {
 
     /// The fields whose declaration line carries a `//:` annotation (`sem::field_annotation`): (declaring type, var), and the annotation's
     /// first word per field.
-    fn schema_vars(&mut self) -> HashSet<(String, String)> {
+    fn schema_vars(&mut self) -> HashMap<(String, String), String> {
         let sem = self.sem;
-        let mut out = HashSet::new();
+        let mut out = HashMap::new();
         let mut texts: HashMap<String, Vec<String>> = HashMap::new();
         for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
             let tpath = type_path(t);
@@ -1199,7 +1325,7 @@ impl<'s> Census<'s> {
                     if text.contains("//:") { text.lines().map(str::to_string).collect() } else { Vec::new() }
                 });
                 let Some(ann) = lines.get((d.location.line as usize).wrapping_sub(1)).and_then(|l| super::field_annotation::annotation_text(l)) else { continue };
-                out.insert((tpath.clone(), name.clone()));
+                out.insert((tpath.clone(), name.clone()), ann.to_string());
                 let head: String = ann.chars().take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '/').collect();
                 *self.schema_kinds.entry(head).or_default() += 1;
             }
@@ -1213,7 +1339,18 @@ impl<'s> Census<'s> {
 
     fn field_store(&mut self, fi: usize, alts: &[St], op: &AssignOp, file: &str, line: u32, origin: &'static str) {
         let decl = self.fields[fi].decl.clone();
-        let verdict = match op {
+        let init_decl = self.fields[fi].init_decl.clone();
+        let verdict = self.field_verdict(&decl, alts, op);
+        let verdict = match (verdict, init_decl) {
+            (Verdict::Unproven(_), Some(d)) => self.field_verdict(&d, alts, op),
+            (v, _) => v,
+        };
+        self.field_store_judged(fi, alts, op, file, line, origin, verdict);
+    }
+
+    fn field_verdict(&self, decl: &Decl, alts: &[St], op: &AssignOp) -> Verdict {
+        let decl = decl.clone();
+        match op {
             AssignOp::Assign | AssignOp::AssignInto => self.judge(&decl, alts),
             AssignOp::AndAssign | AssignOp::OrAssign => self.judge(&decl, alts),
             _ => match &decl {
@@ -1235,7 +1372,11 @@ impl<'s> Census<'s> {
                 Decl::Untyped(_) => Verdict::NoContract,
                 _ => self.judge(&decl, alts),
             },
-        };
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn field_store_judged(&mut self, fi: usize, alts: &[St], op: &AssignOp, file: &str, line: u32, origin: &'static str, verdict: Verdict) {
         let opname = match op {
             AssignOp::Assign | AssignOp::AssignInto => "=",
             _ => "op=",
@@ -1392,6 +1533,9 @@ impl<'s> Census<'s> {
         // Collect the stores first (immutable walk), then record them.
         let mut stores: Vec<(StoreTarget, Vec<St>, AssignOp, u32, Option<(Vec<St>, Vec<St>)>)> = Vec::new();
         let mut args_judged: Vec<(Verdict, u32, String)> = Vec::new();
+        // The two ways into a proc with a `src` outside its owner type (typed_fields.md section 7a): (stage, verdict, line, target).
+        let mut src_judged: Vec<(&'static str, Verdict, u32, String)> = Vec::new();
+        let in_block = pname == "__capabilities" || pname.starts_with("__capabilities_part_");
         let mut rets: Vec<(Vec<St>, u32)> = Vec::new();
         let mut setter_stores: Vec<(usize, Vec<St>, u32)> = Vec::new();
         {
@@ -1399,6 +1543,21 @@ impl<'s> Census<'s> {
             let mut local_judged: Vec<(Verdict, u32, String)> = Vec::new();
             let ret_typed = declared_ret.is_some();
             walk_narrowed(code, &cx, &mut |st, line| {
+                // A verb a type's own block lists (a top-level verb_entry(), not one inside a scope that hands it to another holder).
+                if in_block {
+                    if let Statement::Expr(Expression::Base { term, follow }) = st {
+                        if follow.is_empty() {
+                            if let Term::Call(n, args) = &term.elem {
+                                if n.as_str() == "verb_entry" {
+                                    if let Some(owner) = args.first().and_then(verb_path_owner) {
+                                        let v = cx.c.holder_verdict(&[St::Obj(type_path(t))], &owner);
+                                        src_judged.push(("src verb_entry", v, line, format!("verb_entry({owner}/...) on {}", type_path(t))));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 if ret_typed {
                     if let Statement::Return(Some(e)) = st {
                         rets.push((cx.eval(e), line));
@@ -1407,6 +1566,22 @@ impl<'s> Census<'s> {
                 local_stores_of_stmt(st, line, &cx, &mut local_judged);
                 for top in stmt_all_exprs(st) {
                     walk_stores(top, &mut |e| {
+                if let Expression::Base { term, .. } = e {
+                    match &term.elem {
+                        // call(object, P): P must be a proc name (text); a proc path runs its definition with any object as src.
+                        Term::DynamicCall(a, _) if a.len() >= 2 => {
+                            src_judged.push(("src call", src_call_verdict(&cx.eval(&a[1])), line, "call(object, proc)".to_string()));
+                        }
+                        // grant(holder, granted_verb(/T/proc/x), ...): the holder must be a T.
+                        Term::Call(n, args) | Term::GlobalCall(n, args) if n.as_str() == "grant" && args.len() >= 2 => {
+                            if let Some(owner) = granted_verb_owner(&args[1]) {
+                                let v = cx.c.holder_verdict(&cx.eval(&args[0]), &owner);
+                                src_judged.push(("src grant", v, line, format!("grant(_, granted_verb({owner}/...))")));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
                 if let Expression::AssignOp { op, lhs, rhs } = e {
                     let target = cx.store_target(lhs);
                     let alts = cx.eval(rhs);
@@ -1488,6 +1663,9 @@ impl<'s> Census<'s> {
                 StoreTarget::Other => {}
             }
         }
+        for (stage, v, line, target) in src_judged {
+            self.sites.push(Site { file: file.to_string(), line, stage, target, op: "src", verdict: v });
+        }
         for (fi, alts, line) in setter_stores {
             self.field_store(fi, &alts, &AssignOp::Assign, file, line, "proc (tracked setter)");
         }
@@ -1517,6 +1695,49 @@ impl<'s> Census<'s> {
     }
 }
 
+/// The verdict on the proc argument of `call(object, P)`: proven when every value is text (a proc name; `PROC_REF` is `nameof()`) or null,
+/// refused when one is a proc path or a type path.
+fn src_call_verdict(alts: &[St]) -> Verdict {
+    if alts.iter().any(|s| matches!(s, St::Proc | St::Path)) {
+        return Verdict::Refused;
+    }
+    if let Some(St::Unk(r)) = alts.iter().find(|s| matches!(s, St::Unk(_))) {
+        return Verdict::Unproven(*r);
+    }
+    if alts.iter().all(|s| matches!(s, St::Text | St::Null)) {
+        Verdict::Proven
+    } else {
+        Verdict::Refused
+    }
+}
+
+/// The owner type of a verb or proc path literal (`/mob/living/proc/x` -> `/mob/living`).
+fn verb_path_owner(e: &Expression) -> Option<String> {
+    let e = match e {
+        Expression::AssignOp { op: AssignOp::Assign, rhs, .. } => &**rhs,
+        e => e,
+    };
+    let Some(Term::Prefab(p)) = e.as_term() else { return None };
+    let names: Vec<&str> = p.path.iter().map(|(_, n)| n.as_str()).collect();
+    let at = names.iter().position(|n| *n == "proc" || *n == "verb")?;
+    if at == 0 || at + 2 != names.len() {
+        return None;
+    }
+    Some(format!("/{}", names[..at].join("/")))
+}
+
+/// The owner type of the verb in `granted_verb(/T/proc/x, ...)`.
+fn granted_verb_owner(e: &Expression) -> Option<String> {
+    let Expression::Base { term, follow } = e else { return None };
+    if !follow.is_empty() {
+        return None;
+    }
+    match &term.elem {
+        Term::Call(n, args) | Term::GlobalCall(n, args) if n.as_str() == "granted_verb" => args.first().and_then(verb_path_owner),
+        _ => None,
+    }
+}
+
 fn cx_kind(v: &[St]) -> &'static str {
     let ks: BTreeSet<&'static str> = v.iter().filter(|s| !matches!(s, St::Null)).map(kind_name).collect();
     match ks.len() {
@@ -1538,6 +1759,7 @@ fn param_kind(p: &Parameter) -> &'static str {
         Decl::List(Some(_)) => "list/T",
         Decl::Num => "as num",
         Decl::Text => "as text",
+        Decl::OneOf(_) => "untyped",
         Decl::Untyped(_) => {
             if p.input_type.is_some_and(|i| !i.is_empty()) {
                 "as other"
@@ -1721,6 +1943,56 @@ pub fn field_store_findings(sem: &Sem) -> Vec<StoreFinding> {
         out.push(StoreFinding { why: verdict_label(x.verdict), file: x.file, line: x.line, rule, stage: x.stage, target: x.target });
     }
     out
+}
+
+/// The `src_entry` lint's sites (typed_fields.md section 7a): every `call(object, P)` whose `P` is proven a proc path or type path, every
+/// `grant(holder, granted_verb(/T/proc/x))` whose holder is proven not a `T`, and every verb a type's own block lists from a type it is not
+/// a subtype of. A site the rule cannot prove either way is counted, not reported (`.1`: unproven call sites, `.2`: unproven grants).
+pub fn src_entry_findings(sem: &Sem) -> (Vec<StoreFinding>, usize, usize) {
+    let mut c = Census {
+        sem,
+        fields: Vec::new(),
+        index: HashMap::new(),
+        sites: Vec::new(),
+        with_tests: false,
+        assume_init: false,
+        calls_arglist: 0,
+        calls_unresolved: 0,
+        colon_stores: 0,
+        unresolved_receiver_stores: BTreeMap::new(),
+        params: BTreeMap::new(),
+        locals: BTreeMap::new(),
+        returns_declared: 0,
+        procs_seen: 0,
+        schema_kinds: BTreeMap::new(),
+    };
+    c.declare_fields();
+    c.proc_stores();
+    let (mut calls, mut grants) = (0usize, 0usize);
+    let mut out = Vec::new();
+    for x in c.sites {
+        if !x.stage.starts_with("src ") || x.file.starts_with("code/engine/_generated/") || x.file.starts_with("code/_generated/") {
+            continue;
+        }
+        match x.verdict {
+            Verdict::Refused => {
+                let rule = match x.stage {
+                    "src call" => "call_path",
+                    _ => "verb_holder",
+                };
+                out.push(StoreFinding { why: verdict_label(x.verdict), file: x.file, line: x.line, rule, stage: x.stage, target: x.target });
+            }
+            Verdict::Proven | Verdict::NoContract => {}
+            _ => {
+                if x.stage == "src call" {
+                    calls += 1;
+                } else {
+                    grants += 1;
+                }
+            }
+        }
+    }
+    (out, calls, grants)
 }
 
 /// A field the stage-2 codemod can type with an `as` clause: untyped, its initializer fixes a number or a text.
@@ -2362,4 +2634,30 @@ fn walk_stores<'a>(e: &'a Expression, f: &mut dyn FnMut(&'a Expression)) {
             f(x)
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn annotation_unions_become_one_of() {
+        assert_eq!(decl_of_annotation("num"), Some(Decl::Num));
+        assert_eq!(decl_of_annotation("text|null"), Some(Decl::Text));
+        assert_eq!(decl_of_annotation("num|text"), Some(Decl::OneOf(vec![Decl::Num, Decl::Text])));
+        assert_eq!(
+            decl_of_annotation("path /obj/mecha|list(path /obj/mecha)"),
+            Some(Decl::OneOf(vec![Decl::Untyped(Some(InitKind::Path)), Decl::List(None)]))
+        );
+        assert_eq!(decl_of_annotation("msg"), Some(Decl::OneOf(vec![Decl::Text, Decl::Untyped(Some(InitKind::Path))])));
+        assert_eq!(decl_of_annotation("any"), Some(Decl::Untyped(None)));
+        assert_eq!(decl_of_annotation("not a type ("), None);
+    }
+
+    #[test]
+    fn a_union_read_is_each_kind() {
+        let d = Decl::OneOf(vec![Decl::Num, Decl::List(None)]);
+        assert_eq!(sts_of_decl(&d, Reason::Other), vec![St::Num, St::List(None)]);
+        assert_eq!(sts_of_decl(&Decl::Text, Reason::Other), vec![St::Text]);
+    }
 }

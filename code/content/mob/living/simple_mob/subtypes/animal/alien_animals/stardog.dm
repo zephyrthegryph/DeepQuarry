@@ -1414,7 +1414,6 @@ CAPABILITIES(/obj/structure/auto_flesh_door)
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
 /obj/structure/auto_flesh_door/proc/roll_countdown(datum/roller/R)
-	. = islist(countdown) ? list() + countdown : countdown
 	. = R.number(50, 250)
 
 /// Opens and closes (and squeezes whoever is inside) only while a mob is near; otherwise it waits.

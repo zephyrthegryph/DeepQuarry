@@ -4,7 +4,6 @@
 	desc = "A computer used to control the stationary scrubbers and pumps in the area."
 	icon_keyboard = "atmos_key"
 	icon_screen = "area_atmos"
-	circuit = VARIANT(/obj/item/circuitboard/area_atmos)
 
 	/// Scrubbers found by the last scan (a relation view: dead ones leave by themselves).
 	var/list/obj/machinery/portable_atmospherics/powered/scrubber/huge/connectedscrubbers
@@ -25,6 +24,7 @@ CAPABILITIES(/obj/machinery/computer/area_atmos)
 	interface("AreaScrubberControl")
 	ui_shape(scrubbers = list_of(row(id = schema_text(), name = schema_text(), on = bool(), pressure = num(), flow_rate = num(), load = num(), area = schema_text())))
 	op("toggle", ui_act("toggle", arg("id", schema_text(4096))), then(PROC_REF(ui_act_toggle)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/area_atmos)))
 
 /// The connected scrubber with this id, or null.
 /obj/machinery/computer/area_atmos/proc/scrubber_by_id(scrub_id)

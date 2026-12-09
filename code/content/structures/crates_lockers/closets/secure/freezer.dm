@@ -26,7 +26,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/freezer)
 	name = "meat fridge"
 	icon = 'icons/obj/closets/fridge.dmi'
 	icon_state = ""
-	closet_appearance = null
+	closet_appearance_type = null
 
 	open_sound = SFX_MACHINES_KITCHEN_FRIDGE_OPEN_FRIDGE // Fridge sounds~
 	close_sound = SFX_MACHINES_KITCHEN_FRIDGE_CLOSE_FRIDGE // Fridge sounds~
@@ -39,7 +39,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/freezer)
 	name = "refrigerator"
 	icon = 'icons/obj/closets/fridge.dmi'
 	icon_state = ""
-	closet_appearance = null
+	closet_appearance_type = null
 
 	open_sound = SFX_MACHINES_KITCHEN_FRIDGE_OPEN_FRIDGE // Fridge sounds~
 	close_sound = SFX_MACHINES_KITCHEN_FRIDGE_CLOSE_FRIDGE // Fridge sounds~
@@ -57,7 +57,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/freezer)
 	name = "freezer"
 	icon = 'icons/obj/closets/fridge.dmi'
 	icon_state = ""
-	closet_appearance = null
+	closet_appearance_type = null
 	req_access = list(ACCESS_HEADS_VAULT)
 
 

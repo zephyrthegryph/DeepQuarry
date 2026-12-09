@@ -10,7 +10,6 @@
 	icon_keyboard = "security_key"
 	icon_screen = "security"
 	req_one_access = list(ACCESS_SECURITY, ACCESS_FORENSICS_LOCKERS, ACCESS_LAWYER)
-	circuit = VARIANT(/obj/item/circuitboard/secure_data)
 	var/obj/item/card/id/scan = null
 	var/authenticated = null
 	var/rank = null
@@ -120,6 +119,7 @@ CAPABILITIES(/obj/machinery/computer/secure_data)
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(secure_data_emp)))
 	ref_one(nameof(active1), /datum/data/record)
 	owns_one(nameof(scan), on_destroy = ON_DESTROY_CONTAINED)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/secure_data)))
 
 /obj/machinery/computer/secure_data/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor

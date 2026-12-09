@@ -66,7 +66,6 @@ CAPABILITIES(/datum/dna2/record)
 	anchored = TRUE
 	flags = REMOTEVIEW_ON_ENTER
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/clonescanner)
 	locked = 0
 	VAR_PRIVATE/mob/living/occupant = null
 	var/obj/item/reagent_containers/glass/beaker = null
@@ -94,7 +93,7 @@ CAPABILITIES(/datum/dna2/record)
 
 // the occupant slot is holder-resolved: go_out() ejects and cleans up the occupant.
 CAPABILITIES(/obj/machinery/dna_scannernew)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/clonescanner), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(machine_usage(interact_offline = 1))
 	ref_one(nameof(occupant))
 	configure(uses_power(idle = 50, active = 300))
@@ -328,7 +327,6 @@ CAPABILITIES(/obj/machinery/dna_scannernew)
 	icon_keyboard = "med_key"
 	icon_screen = "dna"
 	density = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/scan_consolenew)
 	var/selected_ui_block = 1.0 as num
 	var/selected_ui_subblock = 1.0 as num
 	var/selected_se_block = 1.0 as num
@@ -390,6 +388,7 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 	op("ejectDisk", ui_act("ejectDisk"), needs(req(PROC_REF(user_standing))), then(PROC_REF(ui_act_ejectdisk)))
 	op("dna_console_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT + 1), label("Use"), then(PROC_REF(dna_console_interaction_item)))
 	owns_one(nameof(disk), on_destroy = ON_DESTROY_CONTAINED)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/scan_consolenew)))
 
 /obj/machinery/computer/scan_consolenew/proc/dna_console_interaction_item(datum/act/op/A)
 	var/mob/user = A.actor

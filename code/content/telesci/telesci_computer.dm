@@ -3,7 +3,6 @@
 	desc = "Used to teleport objects to and from the telescience telepad."
 	icon_screen = "teleport"
 	icon_keyboard = "teleport_key"
-	circuit = VARIANT(/obj/item/circuitboard/telesci_console)
 	var/sending = 1 as num
 	var/tmp/obj/machinery/telepad/telepad
 	var/temp_msg = "Telescience control console initialized. Welcome." as text
@@ -52,6 +51,7 @@ CAPABILITIES(/obj/machinery/computer/telescience)
 	owns_one(nameof(crystals), on_destroy = ON_DESTROY_SPILL)
 	ref_one(nameof(last_target))
 	ref_one(nameof(telepad))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/telesci_console)))
 
 
 // its crystals are ejected.

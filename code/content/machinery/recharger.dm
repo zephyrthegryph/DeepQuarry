@@ -78,12 +78,11 @@ GLOBAL_LIST_INIT(recharger_battery_exempt, list(
 	var/obj/item/charging
 	/// RECHARGER_*: what the look shows.
 	var/charge_phase = RECHARGER_IDLE as num
-	circuit = /obj/item/circuitboard/recharger
 
 
 CAPABILITIES(/obj/machinery/recharger)
 	cell_grid(w = 2, h = 2, holds = nameof(charging))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/recharger, maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(settle_power))
 	configure(uses_power(idle = 4, active = 40000))
 	default_parts()
@@ -118,12 +117,12 @@ CAPABILITIES(/obj/machinery/recharger)
 	icon_state_charging = "wrecharger1"
 	icon_state_idle = "wrecharger0"
 	portable = FALSE
-	circuit = /obj/item/circuitboard/recharger/wrecharger
 	flags = WALL_ITEM
 
 CAPABILITIES(/obj/machinery/recharger/wallcharger)
 	configure(uses_power(active = 60000))
 	without(CAP_ANCHOR)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/recharger/wrecharger))
 
 /obj/machinery/recharger/RefreshParts()
 	var/E = get_part_rating(/obj/item/stock_parts/capacitor)

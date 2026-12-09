@@ -78,7 +78,7 @@ CAPABILITIES(/obj/item/clothing/gloves/stamina)
 /obj/item/clothing/gloves/stamina/equipped(mob/user, slot)
 	..()
 	var/mob/living/carbon/human/H = wearer
-	set_worn_on_hands(H && H.get_equipped_item(SLOT_ID_GLOVES) == src)
+	set_worn_on_hands(!!(H && H.get_equipped_item(SLOT_ID_GLOVES) == src))
 	if(worn_on_hands)
 		if(H.can_feel_pain())
 			to_chat(H, span_danger("You feel strange as hunger vanishes!"), type = MESSAGE_TYPE_WARNING)

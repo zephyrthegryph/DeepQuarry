@@ -58,7 +58,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror)
 
 	melee_damage_lower = 5
 	melee_damage_upper = 10
-	attacktext = "splattered on"
+	attacktext = list("splattered on")
 	attack_sound = SFX_EFFECTS_SLIME_SQUISH
 
 // Do y'like brain damage?

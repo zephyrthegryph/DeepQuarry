@@ -30,7 +30,7 @@
 	//Inbuilt devices.
 	// owned: deployable boots, kept in the suit's contents
 	var/obj/item/clothing/shoes/magboots/boots = null // Deployable boots, if any.
-	hood = null   // Deployable helmet, if any.
+	hood_type = null   // Deployable helmet, if any.
 	// owned: deployable tank, kept in the suit's contents
 	var/obj/item/tank/tank = null              // Deployable tank, if any.
 	// owned: installed cooling unit, kept in the suit's contents
@@ -56,7 +56,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 	suit_storage(list(POCKET_GENERIC, POCKET_ALL_TANKS, POCKET_SUIT_REGULATORS))
 	fits_as(FIT_HUMANOID_HYBRID_SKRELL)
 	configure(item_protection(max_heat = SPACE_SUIT_MAX_HEAT_PROTECTION_TEMPERATURE, min_pressure = 0 * ONE_ATMOSPHERE, max_pressure = 10 * ONE_ATMOSPHERE))
-	owns_one(nameof(hood), /obj/item/clothing/head, starts = nameof(hood))
+	owns_one(nameof(hood), /obj/item/clothing/head, starts = nameof(hood_type))
 	op("voidsuit_eject_tank_alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Eject tank"), needs(any_of(req_is(nameof(tank), TRUE, because = MSG(void/nothing_to_eject)), req_is(nameof(cooler), TRUE, because = MSG(void/nothing_to_eject)))), then(PROC_REF(voidsuit_eject_tank_alt)))
 	op("voidsuit_install_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Voidsuit install item"), when(req(PROC_REF(install_item_applies))), needs(req_not_worn(SLOT_ID_SUIT, because = MSG(void/worn))), then(PROC_REF(voidsuit_install_item)))
 	op("void_toggle_helmet_verb", menu(button = "Toggle Helmet"), label("Toggle Helmet"), needs(carried(), req_is(nameof(hood), TRUE, because = MSG(void/no_helmet))), then(PROC_REF(void_toggle_helmet_verb)))
@@ -358,7 +358,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void/syndicate_contract)
 	breach_threshold = 6 //this thing is basically tissue paper
 	w_class = ITEMSIZE_NORMAL //if it's snug, high-tech, and made of relatively soft materials, it should be much easier to store!
 	sprite_sheets = ALL_SPRITE_SHEETS_SUIT_MOB
-	hood = /obj/item/clothing/head/helmet/space/void/autolok // autoinstall the helmet
+	hood_type = /obj/item/clothing/head/helmet/space/void/autolok // autoinstall the helmet
 
 CAPABILITIES(/obj/item/clothing/suit/space/void/autolok)
 	configure(atom_rules(armor_spec = "melee=15;bullet=5;laser=5;energy=5;bomb=5;bio=100;rad=80;cold=60"))

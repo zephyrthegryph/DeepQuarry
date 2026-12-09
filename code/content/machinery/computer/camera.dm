@@ -6,7 +6,6 @@
 
 	icon_keyboard = "security_key"
 	icon_screen = "cameras"
-	circuit = /obj/item/circuitboard/security
 
 	var/mapping = 0 as num//For the overview file, interesting bit of code.
 	var/list/network = list() // ALLOW(instance_list): d: camera console network filter; many call sites
@@ -20,6 +19,7 @@ CAPABILITIES(/obj/machinery/computer/security)
 	op("station_map", menu(inspect_only = TRUE), label(".map"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_station_map)))
 	op("open_ui_impl", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
 	op("security_robot_use", remote(), when(req_actor_kind(/mob/living/silicon/robot)), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(security_robot_use)))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/security))
 
 /// The starting camera view (owns_one(starts =)): built for the networks the map gave it, else the default ones.
 /obj/machinery/computer/security/proc/make_camera(current)
@@ -56,6 +56,9 @@ CAPABILITIES(/obj/machinery/computer/security)
 	camera.access_based = FALSE
 
 //Camera control: arrow keys.
+CAPABILITIES(/obj/machinery/computer/security/telescreen)
+	configure(machine_rules(circuit_type = TRAIT_NONE))
+
 /obj/machinery/computer/security/telescreen
 	name = "Telescreen"
 	desc = "Used for watching an empty arena."
@@ -66,7 +69,6 @@ CAPABILITIES(/obj/machinery/computer/security)
 	light_range_on = 0
 	network = list(NETWORK_THUNDER)
 	density = FALSE
-	circuit = null
 	flags = WALL_ITEM
 
 /obj/machinery/computer/security/telescreen/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag)
@@ -80,7 +82,6 @@ CAPABILITIES(/obj/machinery/computer/security)
 	icon_screen = null
 	light_range_on = 2
 	network = list(NETWORK_THUNDER)
-	circuit = /obj/item/circuitboard/security/telescreen/entertainment
 	camera_datum_type = /datum/tgui_module/camera/virtual
 
 	var/obj/item/radio/radio = null
@@ -99,6 +100,7 @@ CAPABILITIES(/obj/machinery/computer/security/telescreen/entertainment)
 	ref_one(nameof(showing), /atom)
 	setup(PROC_REF(make_pinboard))
 	setup(PROC_REF(tune_entertainment_radio))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/security/telescreen/entertainment))
 
 /// The pinboard the feed is shown on, cut to the screen, once it is made (setup(), before its radio is tuned).
 /obj/machinery/computer/security/telescreen/entertainment/proc/make_pinboard()
@@ -183,11 +185,11 @@ CAPABILITIES(/obj/machinery/computer/security/telescreen/entertainment)
 	icon_state = "television"
 	icon_keyboard = null
 	icon_screen = "detective_tv"
-	circuit = /obj/item/circuitboard/security/tv
 	light_power_on = 0.5
 
 CAPABILITIES(/obj/machinery/computer/security/wooden_tv)
 	configure(light_glow(color = "#3848B3"))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/security/tv))
 
 /obj/machinery/computer/security/mining
 	name = "outpost camera monitor"
@@ -195,30 +197,32 @@ CAPABILITIES(/obj/machinery/computer/security/wooden_tv)
 	icon_keyboard = "mining_key"
 	icon_screen = "mining"
 	network = list(NETWORK_MINE)
-	circuit = /obj/item/circuitboard/security/mining
 
 CAPABILITIES(/obj/machinery/computer/security/mining)
 	configure(light_glow(color = "#F9BBFC"))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/security/mining))
 
 /obj/machinery/computer/security/engineering
 	name = "engineering camera monitor"
 	desc = "Used to monitor fires and breaches."
 	icon_keyboard = "power_key"
 	icon_screen = "engie_cams"
-	circuit = /obj/item/circuitboard/security/engineering
 
 CAPABILITIES(/obj/machinery/computer/security/engineering)
 	configure(light_glow(color = "#FAC54B"))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/security/engineering))
 
 /obj/machinery/computer/security/engineering/get_default_networks()
 	. = GLOB.engineering_networks.Copy()
+
+CAPABILITIES(/obj/machinery/computer/security/nuclear)
+	configure(machine_rules(circuit_type = TRAIT_NONE))
 
 /obj/machinery/computer/security/nuclear
 	name = "head mounted camera monitor"
 	desc = "Used to access the built-in cameras in helmets."
 	icon_state = "syndie"
 	network = list(NETWORK_MERCENARY)
-	circuit = null
 	req_access = list(150)
 
 /obj/machinery/computer/security/abductor
@@ -254,10 +258,10 @@ CAPABILITIES(/obj/machinery/computer/security/engineering)
 	icon_keyboard = "mining_key"
 	icon_screen = "mining"
 	network = list(NETWORK_XENOBIO)
-	circuit = /obj/item/circuitboard/security/xenobio
 
 CAPABILITIES(/obj/machinery/computer/security/xenobio)
 	configure(light_glow(color = "#F9BBFC"))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/security/xenobio))
 
 /obj/machinery/computer/security/telescreen/entertainment/draw(datum/look/look)
 	..()

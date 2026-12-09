@@ -9,8 +9,8 @@
 	abstract_type = /obj/item/instrument
 	/// Our song datum.
 	var/datum/song/handheld/song
-	/// Our allowed list of instrument ids. This is nulled on initialize.
-	var/list/allowed_instrument_ids
+	/// The instrument id it plays, or a list of the ids it may play. This is nulled on initialize.
+	var/allowed_instrument_ids = null //: text|list(text)|null
 	/// How far away our song datum can be heard.
 	var/instrument_range = 15 as num
 

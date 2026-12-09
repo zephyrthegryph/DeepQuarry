@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 use crate::sem::gen::{GenCx, GenOut, Generator};
 use crate::sem::reads::ReadsEngine;
-use crate::tree::{Tree, CODE_DM};
+use crate::tree::Tree;
 use dreammaker::ast::{Expression, Follow, Term};
 
 /// The file `analyze gen auto_tracked` writes.
@@ -48,7 +48,7 @@ const LIST_CALL: &str = "[]";
 /// The var names `V` of every call `set_V(...)` in the tree (a definition, `proc/set_V(` or a type-path `/t/set_V(` at column 0, is not a call).
 pub fn set_calls(tree: &Tree) -> Arc<BTreeSet<String>> {
     tree.memo("gen/auto-set-calls", || {
-        let files = tree.select(&CODE_DM);
+        let files = crate::sem::decls::decl_files(tree);
         let facts: Vec<Vec<String>> = crate::incr::facts("auto-tracked-set-calls", &files, |f| {
             let mut out: Vec<String> = Vec::new();
             if f.rel == AUTO_REL || !SETTER_PREFIXES.iter().any(|p| f.text().contains(p)) {
@@ -324,7 +324,7 @@ fn from_tracked_macro(tree: &Tree, sem: &crate::sem::Sem, loc: dreammaker::Locat
     let Some(f) = tree.get(rel) else { return false };
     f.raw().lines().nth((loc.line as usize).saturating_sub(1)).is_some_and(|l| {
         let t = l.trim_start();
-        t.starts_with("TRACKED(") || t.starts_with("TRACKED_BRIDGED(") || t.starts_with("TRACKED_STATE(") || t.starts_with("TRACKED_CHECKED(")
+        t.starts_with("TRACKED(") || t.starts_with("TRACKED_BRIDGED(") || t.starts_with("TRACKED_STATE(") || t.starts_with("TRACKED_CHECKED(") || t.starts_with("TRACKED_TYPED(") || t.starts_with("TRACKED_STATE_TYPED(") || t.starts_with("TRACKED_CHECKED_TYPED(")
     })
 }
 
@@ -521,13 +521,44 @@ impl Generator for AutoTracked {
                 "TRACKED"
             }
         };
+        // The setter's argument, declared as the var is (decision 5 of doc/rewrite/proposals/typed_fields.md): `value as num` / `value as
+        // text`, `obj/item/value` for an object var, `list/value` for a list; untyped for any other var (a path, a built-in value type, ...).
+        let param = |a: &Auto| -> Option<String> {
+            let sem = sem.as_ref()?;
+            let sig = sem.var_decl(&a.ty, &a.var)?;
+            if !sig.as_kind.is_empty() {
+                return Some(format!("value as {}", sig.as_kind));
+            }
+            if sig.declared == "/list" || sig.declared.starts_with("/list/") {
+                return Some("list/value".to_string());
+            }
+            if sig.is_object() && sem.ty(&sig.declared).is_some() && ["/datum", "/atom"].iter().any(|r| sem.is_subtype(&sig.declared, r)) {
+                return Some(format!("{}/value", sig.declared.trim_start_matches('/')));
+            }
+            None
+        };
+        let line = |a: &Auto| -> String {
+            match param(a) {
+                Some(p) => format!("{}_TYPED({}, {}, {})", form(a), a.ty, a.var, p),
+                None => format!("{}({}, {})", form(a), a.ty, a.var),
+            }
+        };
+        let (mut typed, mut untyped) = (0usize, 0usize);
+        for a in set.tracked.iter() {
+            if param(a).is_some() {
+                typed += 1;
+            } else {
+                untyped += 1;
+            }
+        }
+        out.doc(format!("{typed} setters declare their argument's kind, {untyped} take any value (the var has no kind DM can declare on an argument)."));
         for a in &content {
-            out.line(format!("{}({}, {})", form(a), a.ty, a.var));
+            out.line(line(a));
         }
         if !test.is_empty() {
             out.line(crate::sem::gen::TEST_GUARD);
             for a in &test {
-                out.line(format!("{}({}, {})", form(a), a.ty, a.var));
+                out.line(line(a));
             }
             out.line("#endif");
         }

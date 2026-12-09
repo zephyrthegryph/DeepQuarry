@@ -192,10 +192,15 @@ CAPABILITIES(/obj/item/gun/projectile/sec)
 	icon_state = "silencer"
 	w_class = ITEMSIZE_SMALL
 
+CAPABILITIES(/obj/item/gun/projectile/pistol)
+	owns_one(nameof(fitted_silencer), /obj/item/silencer, on_destroy = ON_DESTROY_CONTAINED)
+
 /*
  * Compact Pistol
  */
 /obj/item/gun/projectile/pistol
+	/// The silencer screwed on, held inside (silenced says it is on).
+	var/obj/item/silencer/fitted_silencer
 	name = "compact pistol"
 	desc = "The Lumoco Arms P3 \"Whisper\". A compact, easily concealable gun, though it's only compatible with compact magazines. Uses 9mm rounds."
 	icon_state = "pistol"
@@ -219,8 +224,10 @@ CAPABILITIES(/obj/item/gun/projectile/sec)
 		if(silenced)
 			if(!user.item_is_in_hands(src))
 				return ..()
-			to_chat(user, span_notice("You unscrew [silenced] from [src]."))
-			user.put_in_hands(silenced)
+			var/obj/item/silencer/screwed_on = fitted_silencer
+			to_chat(user, span_notice("You unscrew [screwed_on] from [src]."))
+			rel_take(src, nameof(fitted_silencer))
+			user.put_in_hands(screwed_on)
 			set_silenced(0)
 			set_w_class(ITEMSIZE_SMALL)
 			return OP_OK
@@ -236,9 +243,9 @@ CAPABILITIES(/obj/item/gun/projectile/sec)
 			return OP_PASS
 		user.drop_item()
 		to_chat(user, span_notice("You screw [I] onto [src]."))
-		set_silenced(I) //dodgy?
+		move_into(src, nameof(src.fitted_silencer), I, user) //put the silencer into the gun
+		set_silenced(TRUE)
 		set_w_class(ITEMSIZE_NORMAL)
-		I.forceMove(src) //put the silencer into the gun
 		return OP_PASS
 	return ..()
 
@@ -247,10 +254,15 @@ CAPABILITIES(/obj/item/gun/projectile/sec)
 	..()
 	look.state("pistol[silenced ? "-s" : ""][ammo_magazine ? "" : "-e"]")
 
+CAPABILITIES(/obj/item/gun/projectile/aps)
+	owns_one(nameof(fitted_silencer), /obj/item/silencer, on_destroy = ON_DESTROY_CONTAINED)
+
 /*
  * Pistol
  */
 /obj/item/gun/projectile/aps
+	/// The silencer screwed on, held inside (silenced says it is on).
+	var/obj/item/silencer/fitted_silencer
 	name = "pistol"
 	desc = "The Lumoco Arms P6 \"Rustle\". A standard self-defense pistol that takes standard magazines. Uses 9mm rounds."
 	icon_state = "aps"
@@ -269,8 +281,10 @@ CAPABILITIES(/obj/item/gun/projectile/sec)
 		if(silenced)
 			if(!user.item_is_in_hands(src))
 				return ..()
-			to_chat(user, span_notice("You unscrew [silenced] from [src]."))
-			user.put_in_hands(silenced)
+			var/obj/item/silencer/screwed_on = fitted_silencer
+			to_chat(user, span_notice("You unscrew [screwed_on] from [src]."))
+			rel_take(src, nameof(fitted_silencer))
+			user.put_in_hands(screwed_on)
 			set_silenced(0)
 			return OP_OK
 	return ..()
@@ -285,8 +299,8 @@ CAPABILITIES(/obj/item/gun/projectile/sec)
 			return OP_PASS
 		user.drop_item()
 		to_chat(user, span_notice("You screw [I] onto [src]."))
-		set_silenced(I) //dodgy?
-		I.forceMove(src) //put the silencer into the gun
+		move_into(src, nameof(src.fitted_silencer), I, user) //put the silencer into the gun
+		set_silenced(TRUE)
 		return OP_PASS
 	return ..()
 

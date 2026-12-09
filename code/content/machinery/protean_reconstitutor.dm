@@ -26,7 +26,6 @@
 	var/finalize_time = 135 SECONDS as num	//finally, how long we need before popping them out of the tank
 
 	//component vars
-	circuit = VARIANT(/obj/item/circuitboard/protean_reconstitutor)
 
 // This board declares no req_components, so its default parts are listed here instead of read off the board.
 /obj/machinery/protean_reconstitutor/default_parts(obj/item/circuitboard/board)
@@ -99,7 +98,7 @@
 
 CAPABILITIES(/obj/machinery/protean_reconstitutor)
 	default_parts()
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/protean_reconstitutor), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(machine_usage(interface_sound = SFX_MACHINES_BUTTONBEEP))
 	configure(uses_power(channel = EQUIP, idle = 10, active = 1000))
 	op("reconstitutor_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(reconstitutor_interaction_item)))

@@ -7,7 +7,6 @@
 	cook_type = "candied"
 	appliancetype = CANDYMAKER
 	var/datum/looping_sound/candymaker/candymaker_loop
-	circuit = VARIANT(/obj/item/circuitboard/candymachine)
 	cooking_coeff = 1.0 // Original Value 0.6
 
 	output_options = list(
@@ -20,6 +19,7 @@
 CAPABILITIES(/obj/machinery/appliance/mixer/candy)
 	owns_one(nameof(candymaker_loop), /datum/looping_sound/candymaker, starts = /datum/looping_sound/candymaker)
 	op("part_replace", item(/obj/item), label("Use"), then(PROC_REF(appliance_interaction_part_replace)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/candymachine)))
 
 
 

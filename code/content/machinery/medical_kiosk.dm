@@ -22,7 +22,6 @@
 	desc = "A helpful kiosk for finding out whatever is wrong with you."
 	icon = 'icons/obj/machines/medical_kiosk.dmi'
 	icon_state = "kiosk_off"
-	circuit = VARIANT(/obj/item/circuitboard/medical_kiosk)
 	anchored = TRUE
 	density = TRUE
 
@@ -50,7 +49,7 @@ MSG_DEF_SELF(medical_kiosk/patient_only, "Only a living patient can use this kio
 MSG_DEF_SELF(medical_kiosk/panel_open, "The kiosk's maintenance panel is open.")
 
 CAPABILITIES(/obj/machinery/medical_kiosk)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/medical_kiosk), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(atom_rules(bubble_icon = "medical"))
 	configure(machine_usage(wrench_time = 40))
 	configure(uses_power(idle = 5, active = 200))

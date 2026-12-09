@@ -316,9 +316,10 @@ SERIAL_DEF(sdql_query, 1, FALSE)
 	var/list/select_text
 		//Runtime tracked
 			//These three are weird. For best performance, they are only a number when they're not being changed by the SDQL searching/execution code. They only become numbers when they finish changing.
-	var/list/obj_count_all
-	var/list/obj_count_eligible
-	var/list/obj_count_finished
+	/// The counts of objects the query ran over (a number, or the list of them while a step builds it).
+	var/obj_count_all = 0 //: num|list
+	var/obj_count_eligible = 0 //: num|list
+	var/obj_count_finished = 0 //: num|list
 
 	//Statclick
 	var/obj/effect/statclick/SDQL2_delete/delete_click

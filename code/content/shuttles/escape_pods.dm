@@ -86,7 +86,7 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/simple_docking_controller/
 //This controller is for the escape pod berth (station side)
 /obj/machinery/embedded_controller/radio/simple_docking_controller/escape_pod_berth
 	name = "escape pod berth controller"
-	port = /datum/docking_port/escape_pod_berth
+	port_type = /datum/docking_port/escape_pod_berth
 	valid_actions = list("toggle_override", "force_door")
 
 /// The window's data.

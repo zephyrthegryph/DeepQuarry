@@ -381,19 +381,33 @@ pub fn prepare_pinned_source_abi_with_startup_on_executor_with_artifacts<R: Reso
     executor: &dm_exec::BuildExecutor,
     artifacts: Option<&AbiArtifacts>,
 ) -> Result<PreparedPinnedSourceAbi, AbiError> {
+    let timer = dm_profile::detail_timer("abi.inputs.validate");
     startup
         .validate_for(frontend)
         .map_err(AbiError::unsupported)?;
+    drop(timer);
+    let timer = dm_profile::detail_timer("abi.inputs.resolver");
     let static_resolver = startup
         .resolver(frontend, resolver)
         .map_err(AbiError::unsupported)?;
+    drop(timer);
     let resolver = &static_resolver;
+    let timer = dm_profile::detail_timer("abi.inputs.coverage");
     let coverage = crate::engine_abi_coverage::NamedEngineCoverage::pinned(engine)
         .map_err(AbiError::unsupported)?;
     let policy_identity = coverage.policy_identity();
-    let boundaries = coverage
-        .boundaries_with_units(frontend, startup.unit_members())
-        .map_err(AbiError::unsupported)?;
+    drop(timer);
+    // The boundaries by unit identity across requests (`SelectionRows`), when the session keeps ABI artifacts.
+    let boundaries = match artifacts {
+        Some(store) => coverage.boundaries_retained(
+            frontend,
+            startup.unit_members(),
+            &store.boundary_rows,
+            abi_artifacts::retained::verify(),
+        ),
+        None => coverage.boundaries_with_units(frontend, startup.unit_members()),
+    }
+    .map_err(AbiError::unsupported)?;
     let evaluator = DriverEvaluator {
         pure_calls: None,
         resource_search_context,
@@ -605,6 +619,12 @@ fn prepare_source_abi_admitted(
     };
     let roster = frontend.callable_roster().map_err(AbiError::unsupported)?;
     let tree = &frontend.snapshot.tree;
+    // Rows retained by identity (`abi_artifacts::retained::Rows`) stand only where every semantic leaf is proven through
+    // the reader index (an admission with the answer oracle) and no observer records the reads admitted leaves deliver.
+    let rows_allowed = evaluator.resolver.transparent_receipt_observer().is_none()
+        && semantic_answers.is_some()
+        && shared_admission.as_ref().is_some_and(|admission| admission.allows_certificate_reuse());
+    let rows_mark = artifacts.and_then(|store| store.query_db.as_ref()?.versioned_mark());
     let scheduled = artifacts
         .map(|store| executor.install(|| {
             abi_scheduler::admitted(
@@ -620,6 +640,7 @@ fn prepare_source_abi_admitted(
                 batch_inputs.as_deref(),
                 &artifact_keys,
                 batch_capture.as_ref(),
+                rows_allowed,
             )
         }))
         .unwrap_or_default();
@@ -628,6 +649,8 @@ fn prepare_source_abi_admitted(
         provisional,
         candidate_layouts,
         report,
+        rows: rows_taken,
+        from_rows,
     } = scheduled;
     if !report.is_empty() {
         crate::daemon_eprintln!("{report}");
@@ -860,6 +883,19 @@ fn prepare_source_abi_admitted(
     dm_profile::request_mark("abi.certified");
     let prepared = PreparedSourceAbi { units, diagnostics };
     if prepared.diagnostics.is_empty() {
+        if let (Some(store), Some(inputs), Some(capture)) = (artifacts, batch_inputs.as_ref(), batch_capture.as_ref()) {
+            if rows_allowed {
+                abi_artifacts::retained::remember_rows(
+                    store,
+                    Arc::clone(inputs),
+                    rows_mark,
+                    capture,
+                    rows_taken.as_ref(),
+                    &from_rows,
+                    prepared.units_owner(),
+                );
+            }
+        }
         if let (Some(store), Some(inputs)) = (artifacts, batch_inputs) {
             // The recipe serves whole-batch replay, which is opt-in (`DMB_ABI_BATCH_REPLAY=1`); the
             // per-unit scheduler finds the same rows through the exact-key index. Building it costs

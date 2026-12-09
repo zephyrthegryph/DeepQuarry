@@ -5,7 +5,6 @@
 	icon_state = "colormate"
 	density = TRUE
 	anchored = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/colormate)
 	var/atom/movable/inserted
 	var/activecolor = "#FFFFFF" as text
 	var/list/color_matrix_last
@@ -53,7 +52,7 @@ MSG_DEF_SELF(gear_painter/loaded, "the machine is already loaded")
 
 CAPABILITIES(/obj/machinery/gear_painter)
 	tabletop(carry = TRUE)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/colormate), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	default_parts()
 	configure(machine_usage(wrench_time = 40))
 	setup(PROC_REF(seed_colour_matrix))

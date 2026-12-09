@@ -13,7 +13,7 @@
 	name = "\improper Solar Confederate Government helmet"
 	desc = "A helmet painted in Peacekeeper blue. Stands out like a sore thumb."
 	icon_state = "helmet_sol"
-	valid_accessory_slots = null
+	valid_accessory_slots = NONE
 
 /obj/item/clothing/head/helmet/solgov/command
 	name = "command helmet"
@@ -58,7 +58,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/merc)
 	desc = "It's a helmet specifically designed to protect against close range attacks."
 	icon_state = "riot"
 	item_state_slots = list(slot_r_hand_str = "swat", slot_l_hand_str = "swat")
-	valid_accessory_slots = null
+	valid_accessory_slots = NONE
 	special_handling = TRUE
 	var/name_descriptor = "riot helmet" as text // for visor toggle messages
 
@@ -83,7 +83,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/riot)
 	desc = "It's a helmet specifically designed to protect against energy projectiles."
 	icon_state = "helmet_reflec"
 	item_state_slots = list(slot_r_hand_str = "helmet", slot_l_hand_str = "helmet")
-	valid_accessory_slots = null
+	valid_accessory_slots = NONE
 
 CAPABILITIES(/obj/item/clothing/head/helmet/laserproof)
 	configure(atom_rules(armor_spec = "melee=10;bullet=10;laser=80;energy=50"))
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/laserproof)
 	desc = "It's a helmet specifically designed to protect against ballistic projectiles."
 	icon_state = "helmet_bulletproof"
 	item_state_slots = list(slot_r_hand_str = "helmet", slot_l_hand_str = "helmet")
-	valid_accessory_slots = null
+	valid_accessory_slots = NONE
 
 CAPABILITIES(/obj/item/clothing/head/helmet/bulletproof)
 	configure(atom_rules(armor_spec = "melee=10;bullet=80;laser=10;energy=10"))
@@ -105,7 +105,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/bulletproof)
 	desc = "It's a general purpose combat helmet, designed to protect against typical dangers to your head."
 	icon_state = "helmet_combat"
 	item_state_slots = list(slot_r_hand_str = "helmet", slot_l_hand_str = "helmet")
-	valid_accessory_slots = null
+	valid_accessory_slots = NONE
 
 CAPABILITIES(/obj/item/clothing/head/helmet/combat)
 	configure(atom_rules(armor_spec = "melee=50;bullet=50;laser=50;energy=30;bomb=30"))
@@ -148,7 +148,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/swat)
 	name = "alien helmet"
 	desc = "It's quite larger than your head, but it might still protect it."
 	icon_state = "alienhelmet"
-	valid_accessory_slots = null
+	valid_accessory_slots = NONE
 
 CAPABILITIES(/obj/item/clothing/head/helmet/alien)
 	configure(atom_rules(armor_spec = "melee=50;bullet=50;laser=50;energy=50;bomb=50;rad=40"))
@@ -171,7 +171,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/thunderdome)
 	desc = "Ave, Imperator, morituri te salutant."
 	icon_state = "gladiator"
 	item_state_slots = list(slot_r_hand_str = "vhelmet", slot_l_hand_str = "vhelmet")
-	valid_accessory_slots = null
+	valid_accessory_slots = NONE
 
 CAPABILITIES(/obj/item/clothing/head/helmet/gladiator)
 	configure(item_worn(hides = HIDEMASK|HIDEEARS|HIDEEYES|BLOCKHAIR))
@@ -187,7 +187,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/gladiator)
 		SPECIES_UNATHI = 'icons/inventory/head/mob_unathi.dmi',
 		)
 
-	valid_accessory_slots = null
+	valid_accessory_slots = NONE
 
 CAPABILITIES(/obj/item/clothing/head/helmet/tactical)
 	configure(atom_rules(armor_spec = "melee=60;bullet=60;laser=60;energy=40;bomb=40"))
@@ -199,7 +199,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/tactical)
 	desc = "A helmet with optical and cranial augments coupled to it."
 	icon_state = "v62"
 	item_state_slots = list(slot_r_hand_str = "head_m", slot_l_hand_str = "head_m")
-	valid_accessory_slots = null
+	valid_accessory_slots = NONE
 
 CAPABILITIES(/obj/item/clothing/head/helmet/augment)
 	configure(atom_rules(armor_spec = "melee=80;bullet=60;laser=50;energy=25;bomb=50;bio=10"))
@@ -212,7 +212,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/augment)
 	desc = "An in-atmosphere helmet worn by members of the NanoTrasen Emergency Response Team. Protects the head from impacts."
 	icon_state = "erthelmet_cmd"
 	item_state_slots = list(slot_r_hand_str = "syndicate-helm-green", slot_l_hand_str = "syndicate-helm-green")
-	valid_accessory_slots = null
+	valid_accessory_slots = NONE
 
 //Commander
 /obj/item/clothing/head/helmet/ert/command

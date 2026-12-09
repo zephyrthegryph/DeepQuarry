@@ -28,7 +28,6 @@ GLOBAL_LIST_EMPTY(adminfaxes)	//cache for faxes that have been sent to admins
 	density = 0
 
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/fax)
 
 	var/obj/item/card/id/scan = null
 	var/authenticated = null
@@ -201,6 +200,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 	op("faxmachine_open_ui", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 2), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
 	op("faxmachine_remove_card", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), label("Remove ID card"), needs(req_adjacent(), req_capable(), req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon), because = /datum/msg/req_failed), req_is(nameof(scan), TRUE, because = MSG(faxmachine/no_scan))), then(PROC_REF(interaction_remove_card)))
 	owns_one(nameof(scan), on_destroy = ON_DESTROY_CONTAINED)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/fax)))
 
 /// The window data.
 /obj/machinery/photocopier/faxmachine/ui_data(datum/act/eval/A)

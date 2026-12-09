@@ -9,7 +9,6 @@
 	req_access = list(ACCESS_ENGINE)
 	use_power = USE_POWER_IDLE
 
-	circuit = VARIANT(/obj/item/circuitboard/gyrotron)
 
 	var/id_tag
 	var/rate = 3 as num
@@ -21,7 +20,7 @@
 
 
 CAPABILITIES(/obj/machinery/power/emitter/gyrotron)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/gyrotron), maintenance_flags = MACHINE_MAINT_STANDARD))
 	default_parts()
 	configure(uses_power(active = 50000))
 	registry(REGISTRY_GYROTRONS, key = nameof(id_tag))

@@ -7,7 +7,6 @@
 	icon_keyboard = null
 	icon = 'icons/obj/machines/id_restorer_vr.dmi'
 	density = FALSE
-	circuit = VARIANT(/obj/item/circuitboard/id_restorer)
 	flags = WALL_ITEM
 
 
@@ -15,6 +14,7 @@
 CAPABILITIES(/obj/machinery/computer/id_restorer)
 	configure(machine_usage(interface_sound = TRAIT_NONE))
 	configure(light_glow(color = "#11cc00"))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/id_restorer)))
 
 //Frame
 /datum/frame/frame_types/id_restorer

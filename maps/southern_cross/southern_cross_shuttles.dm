@@ -3,7 +3,7 @@
 	name = "Supply"
 	location = FERRY_LOCATION_OFFSITE
 	warmup_time = 10
-	shuttle_area = /area/shuttle/supply
+	shuttle_area = list(/area/shuttle/supply)
 	landmark_offsite_tag = "supply_offsite"
 	landmark_station_tag = "supply_station"
 	docking_controller_tag = "supply_shuttle"
@@ -30,7 +30,7 @@
 	name = "Administration"
 	location = FERRY_LOCATION_OFFSITE
 	warmup_time = 0
-	shuttle_area = /area/shuttle/administration/centcom
+	shuttle_area = list(/area/shuttle/administration/centcom)
 	landmark_offsite_tag = "admin_offsite"
 	landmark_station_tag = "admin_station"
 	docking_controller_tag = "admin_shuttle"
@@ -58,7 +58,7 @@
 	name = "Centcom"
 	location = FERRY_LOCATION_OFFSITE
 	warmup_time = 0
-	shuttle_area = /area/shuttle/transport1/centcom
+	shuttle_area = list(/area/shuttle/transport1/centcom)
 	landmark_offsite_tag = "transport1_offsite"
 	landmark_station_tag = "transport1_station"
 	docking_controller_tag = "centcom_shuttle"
@@ -93,7 +93,7 @@
 	name = "Merchant"
 	location = FERRY_LOCATION_OFFSITE
 	warmup_time = 0
-	shuttle_area = /area/shuttle/merchant/home
+	shuttle_area = list(/area/shuttle/merchant/home)
 	landmark_station_tag = "merchant_station"
 	landmark_offsite_tag = "merchant_offsite"
 	docking_controller_tag = "trade_shuttle"
@@ -114,7 +114,7 @@
 /datum/shuttle/autodock/ferry/arrivals/southern_cross
 	name = "Arrivals"
 	location = FERRY_LOCATION_OFFSITE
-	shuttle_area = /area/shuttle/arrival/pre_game
+	shuttle_area = list(/area/shuttle/arrival/pre_game)
 	landmark_offsite_tag = "arrivals_offsite"
 	landmark_station_tag = "arrivals_station"
 	docking_controller_tag = "arrivals_shuttle"
@@ -136,7 +136,7 @@
 	name = "Escape"
 	location = FERRY_LOCATION_OFFSITE
 	warmup_time = 10
-	shuttle_area = /area/shuttle/escape/centcom
+	shuttle_area = list(/area/shuttle/escape/centcom)
 	landmark_offsite_tag = "escape_offsite"
 	landmark_station_tag = "escape_station"
 	landmark_transition_tag = "escape_transit";
@@ -204,7 +204,7 @@ ESCAPE_POD(8)
 	name = "Cryostorage Shuttle"
 	location = FERRY_LOCATION_STATION
 	warmup_time = 0
-	shuttle_area = /area/shuttle/cryo/station
+	shuttle_area = list(/area/shuttle/cryo/station)
 	landmark_station_tag = "cryostorage_station"
 	landmark_offsite_tag = "cryostorage_offsite"
 	landmark_transition_tag = "cryostorage_transit"
@@ -232,7 +232,7 @@ ESCAPE_POD(8)
 	name = "Large Escape Pod 1"
 	location = FERRY_LOCATION_STATION
 	warmup_time = 0
-	shuttle_area = /area/shuttle/large_escape_pod1/station
+	shuttle_area = list(/area/shuttle/large_escape_pod1/station)
 	landmark_station_tag = "large_escape_pod1_station"
 	landmark_offsite_tag = "large_escape_pod1_offsite"
 	landmark_transition_tag = "large_escape_pod1_transit"
@@ -260,7 +260,7 @@ ESCAPE_POD(8)
 	name = "Large Escape Pod 2"
 	location = FERRY_LOCATION_STATION
 	warmup_time = 0
-	shuttle_area = /area/shuttle/large_escape_pod2/station
+	shuttle_area = list(/area/shuttle/large_escape_pod2/station)
 	landmark_station_tag = "large_escape_pod2_station"
 	landmark_offsite_tag = "large_escape_pod2_offsite"
 	landmark_transition_tag = "large_escape_pod2_transit"

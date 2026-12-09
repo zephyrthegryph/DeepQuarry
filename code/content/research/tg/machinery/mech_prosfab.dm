@@ -13,7 +13,6 @@ MSG_DEF(prosfab/uploading, "You begin uploading the modification files from %I%.
 	desc = "A machine used for the construction of prosthetics."
 
 	fab_type = PROSFAB
-	circuit = VARIANT(/obj/item/circuitboard/prosthetics)
 
 	// Prosfab specific stuff
 	var/manufacturer = null
@@ -30,6 +29,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg/prosthetics)
 		"choices" = computed(PROC_REF(species_choices)), "timeout" = 0)), then(PROC_REF(species_chosen)))
 	op("manufacturer", ui_act(), asks(/datum/prompt/choice, fields = list("question" = "Select a new manufacturer", "title" = "Prosfab Species Selection",
 		"choices" = computed(PROC_REF(manufacturer_choices)), "timeout" = 0)), then(PROC_REF(manufacturer_chosen)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/prosthetics)))
 
 /obj/machinery/mecha_part_fabricator_tg/prosthetics/AfterMaterialInsert()
 	return // its sprite has no loading animation

@@ -4,7 +4,6 @@
 	icon_state = "splitter"
 	density = TRUE
 	anchored = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/industrial_reagent_splitter)
 	default_max_vol = 60 // smoll
 
 CAPABILITIES(/obj/machinery/reagent_refinery/splitter)
@@ -12,6 +11,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/splitter)
 	after_init(0, then(PROC_REF(apply_default_parts)))
 	without("reagent_refinery_set_transfer_amount")
 	climb()
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/industrial_reagent_splitter)))
 
 /obj/machinery/reagent_refinery/splitter/refinery_step()
 	if(!anchored)

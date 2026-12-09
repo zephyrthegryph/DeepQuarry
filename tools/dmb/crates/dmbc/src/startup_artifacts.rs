@@ -29,6 +29,8 @@ pub struct StartupArtifacts {
     pub declined: AtomicU64,
     pub inventory_hits: AtomicU64,
     pub inventory_recomputed: AtomicU64,
+    /// Layouts carried by the per-procedure receipts (`startup_receipts.rs`) in this view's requests.
+    pub layouts_carried: AtomicU64,
     /// Syntax hits over the retained store's life, every request view of it counted (tests read it on the retained store).
     lifetime_hits: Arc<AtomicU64>,
     /// The last request's per-procedure startup receipts (`startup_receipts.rs`), shared by every request view.
@@ -45,6 +47,7 @@ impl Default for StartupArtifacts {
             declined: AtomicU64::new(0),
             inventory_hits: AtomicU64::new(0),
             inventory_recomputed: AtomicU64::new(0),
+            layouts_carried: AtomicU64::new(0),
             lifetime_hits: Default::default(),
             receipts: Default::default(),
         }
@@ -114,6 +117,7 @@ impl StartupArtifacts {
             declined: AtomicU64::new(0),
             inventory_hits: AtomicU64::new(0),
             inventory_recomputed: AtomicU64::new(0),
+            layouts_carried: AtomicU64::new(0),
             lifetime_hits: Arc::clone(&self.lifetime_hits),
             receipts: Arc::clone(&self.receipts),
         })
@@ -248,18 +252,20 @@ impl StartupArtifacts {
         rosters: &[Option<Arc<[Arc<ProcedureStaticDeclaration>]>>],
     ) -> Result<Arc<dm_tree::procedure_statics::StaticInventory>, String> {
         // Per-procedure receipts (`startup_receipts.rs`): a procedure whose plan is certified the same as the last request's
-        // at its position takes that request's layout without sorting its declarations or asking the store.
+        // (found by an aligned cursor, so a procedure added or removed before it does not move it) takes that request's
+        // layout without sorting its declarations or asking the store.
         let held = self.receipts.layouts();
         let verify = crate::startup_receipts::verify_enabled();
         let mut rows = Vec::with_capacity(plans.len());
         let mut receipts = Vec::with_capacity(plans.len());
         let mut reused = 0usize;
         let mut verify_mismatches = 0usize;
+        let mut cursor = 0usize;
         for (index, plan) in plans.iter().enumerate() {
             let owner = rosters.get(index).and_then(Option::as_ref);
             let carried = held
                 .as_ref()
-                .and_then(|held| held.carried(index, plan, owner));
+                .and_then(|held| held.carried(&mut cursor, plan, owner));
             if let Some(layout) = carried.clone().filter(|_| !verify) {
                 reused += 1;
                 receipts.push(crate::startup_receipts::LayoutReceipt::new(plan, owner, &layout));
@@ -309,6 +315,7 @@ impl StartupArtifacts {
         }
         drop(held);
         self.receipts.keep_layouts(receipts);
+        self.layouts_carried.fetch_add(reused as u64, Ordering::Relaxed);
         crate::startup_receipts::note_layouts(plans.len(), reused, verify.then_some(verify_mismatches));
         let mut admitted = None;
         self.values
