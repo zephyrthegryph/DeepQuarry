@@ -840,6 +840,7 @@ pub fn fast_tag(f: &Fast) -> u8 {
         Fast::Check2 { .. } => 46,
         Fast::ForRangeLocal { .. } => 47,
         Fast::CallGlob { .. } => 48,
+        Fast::SrcVarsGet { .. } => 49,
     }
 }
 

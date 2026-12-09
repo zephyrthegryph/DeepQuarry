@@ -131,6 +131,7 @@ fn main() {
         m.stack_mismatch,
         m.cell_items.len()
     );
+    eprintln!("type-infer: arglist calls bound entry by entry {} of {} (analyses)", m.calls_bound, m.calls_bound + m.calls_packed);
     for (&(p, pc), k) in m.anyproc_sources.iter() {
         let op = image.procs[p as usize].code.get(pc as usize).map(|i| i.opcode).unwrap_or(0);
         eprintln!("type-infer: any-proc source {} pc {pc} op {op:#x}: argument {}", rustydream_type_infer::hier::proc_label(&image, rustydream_image::ProcId(p)), m.hier.show(*k, &image));
