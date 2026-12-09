@@ -58,7 +58,7 @@
 	test_driver_begin()
 	var/datum/e6_probe_owner/owner = allocate(/datum/e6_probe_owner)
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human)
-	var/datum/request/R = open_request(owner, /datum/prompt/e6_probe, TYPE_PROC_REF(/datum/e6_probe_owner, done), valid = TYPE_PROC_REF(/datum/e6_probe_owner, is_open), answerer = actor, role = "tester")
+	var/datum/request/R = open_request_valid(owner, /datum/prompt/e6_probe, TYPE_PROC_REF(/datum/e6_probe_owner, done), TYPE_PROC_REF(/datum/e6_probe_owner, is_open), answerer = actor, role = "tester")
 	TEST_ASSERT_NOTNULL(R, "request() opens a request")
 	var/datum/prompt/e6_probe/P = R
 	TEST_ASSERT_EQUAL(P.role, "tester", "named arguments set the request's typed fields")
@@ -77,7 +77,7 @@
 
 	// valid() is asked when the answer arrives: a request that is no longer wanted ends cancelled.
 	owner.still_open = FALSE
-	var/datum/request/stale = open_request(owner, /datum/prompt/e6_probe, TYPE_PROC_REF(/datum/e6_probe_owner, done), valid = TYPE_PROC_REF(/datum/e6_probe_owner, is_open), answerer = actor)
+	var/datum/request/stale = open_request_valid(owner, /datum/prompt/e6_probe, TYPE_PROC_REF(/datum/e6_probe_owner, done), TYPE_PROC_REF(/datum/e6_probe_owner, is_open), answerer = actor)
 	test_answer(actor, 1)
 	TEST_ASSERT_EQUAL(stale.outcome, REQ_CANCELLED, "an answer that fails valid() ends as REQ_CANCELLED")
 
@@ -195,7 +195,7 @@
 	test_driver_begin()
 	var/datum/e6_probe_owner/owner = allocate(/datum/e6_probe_owner)
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human)
-	var/datum/request/R = open_request(owner, /datum/prompt/e6_probe, TYPE_PROC_REF(/datum/e6_probe_owner, done), valid = TYPE_PROC_REF(/datum/e6_probe_owner, throwing_valid), answerer = actor)
+	var/datum/request/R = open_request_valid(owner, /datum/prompt/e6_probe, TYPE_PROC_REF(/datum/e6_probe_owner, done), TYPE_PROC_REF(/datum/e6_probe_owner, throwing_valid), answerer = actor)
 	var/list/saved_capture = GLOB.caught_capture
 	GLOB.caught_capture = list()
 	test_answer(actor, 5)

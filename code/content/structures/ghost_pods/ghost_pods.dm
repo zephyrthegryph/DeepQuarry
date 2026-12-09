@@ -167,7 +167,7 @@ CAPABILITIES(/obj/structure/ghost_pod/automatic)
 
 /// Asks a ghost which maintenance critter to become; spawn_maint_critter() makes it once confirmed.
 /obj/structure/ghost_pod/proc/ask_maint_critter(mob/M, message, title)
-	open_request(src, /datum/prompt/choice, PROC_REF(maint_critter_chosen), valid = PROC_REF(answerer_has_client), answerer = M, question = message, title = title, choices = assoc_to_keys(GLOB.maint_mob_pred_options), timeout = 0)
+	open_request_valid(src, /datum/prompt/choice, PROC_REF(maint_critter_chosen), PROC_REF(answerer_has_client), answerer = M, question = message, title = title, choices = assoc_to_keys(GLOB.maint_mob_pred_options), timeout = 0)
 
 /// Re-checked: the ghost still has a client.
 /obj/structure/ghost_pod/proc/answerer_has_client(datum/request/R)
