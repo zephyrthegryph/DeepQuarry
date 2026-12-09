@@ -561,6 +561,7 @@ fn link_prepared_execution<'c>(
         sources.len()
     ));
     drop(replay_timer);
+    drop(previous);
     let freeze_detail =
         std::env::var_os("DMB_PROFILE_FREEZE_DETAIL").is_some_and(|value| value == "1");
     finish_frozen_inventory(

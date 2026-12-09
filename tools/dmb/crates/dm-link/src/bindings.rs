@@ -242,6 +242,16 @@ impl RetainedBindings {
             _ => None,
         }
     }
+    /// The link session's contributors by id (`LinkSession::contributor_sources`); `None` while the session is checked out
+    /// or empty.
+    pub fn contributor_sources(
+        &self,
+    ) -> Option<super::ShardedMap<super::session::ContributorId, Arc<dyn super::session::ContributorSource>>> {
+        match &*self.session.lock().unwrap_or_else(|e| e.into_inner()) {
+            SessionSlot::Present(session) => Some(session.contributor_sources()),
+            _ => None,
+        }
+    }
     /// Contributors the link session holds (0 while it is checked out or empty).
     pub fn session_contributors(&self) -> usize {
         match &*self.session.lock().unwrap_or_else(|e| e.into_inner()) {

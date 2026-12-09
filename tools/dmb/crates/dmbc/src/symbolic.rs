@@ -596,6 +596,7 @@ fn finish_frozen_inventory(
         // Composition's class, header, configuration and static strings are link rows: one contributor per class,
         // one each for the headers, the configuration and the statics (incremental_core.md section 11, E1).
         let _class_timer = dm_profile::detail_timer("link.class_strings");
+        let lists_timer = dm_profile::detail_timer("link.class_strings.lists");
         let lists = crate::class_projection::string_demands::ClassStringInputs {
             projection,
             symbols,
@@ -607,6 +608,7 @@ fn finish_frozen_inventory(
             world_name_default: world_name_default.clone(),
         }
         .shared_lists();
+        drop(lists_timer);
         let list = |strings: &Arc<[Arc<[u8]>]>| -> Arc<dyn dm_link::session::ContributorSource> {
             Arc::new(link_sources::StringListSource {
                 strings: Arc::clone(strings),
@@ -670,6 +672,8 @@ fn finish_frozen_inventory(
             counts[0], counts[1], counts[2]
         ));
     }
+    // The session's contributor map is shared with `previous` until here: released before the session writes it.
+    drop(previous);
     let tables = link_sources::link_tables(inventory, sources, &units, bindings)?;
     // Validate once and retain images certified for these exact current inputs.
     let image_profile = dm_profile::stage("linking.current_images");

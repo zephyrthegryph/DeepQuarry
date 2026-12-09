@@ -102,6 +102,22 @@ pub(crate) fn carry_table(
     Carry::Pins { pins, moved }
 }
 
+/// How many reserved indexes of `table` lie in `[low, high]` (`is_reserved_table_index`), without visiting each.
+pub(crate) fn reserved_between(table: Table, low: u32, high: u32) -> u64 {
+    if low > high {
+        return 0;
+    }
+    let overlap = |from: u32, to: u32| {
+        let (first, last) = (low.max(from), high.min(to));
+        if first <= last { u64::from(last - first) + 1 } else { 0 }
+    };
+    match table {
+        Table::String => overlap(0xffcd, 0xfff1) + overlap(0xffff, 0xffff),
+        Table::Procedure | Table::List => overlap(0xffff, 0xffff),
+        _ => 0,
+    }
+}
+
 /// Allocate `keys` in order after the table's highest occupied index (or its prefix), skipping reserved indexes.
 pub(crate) fn allocate(
     table: Table,
@@ -253,6 +269,17 @@ mod tests {
             pins,
             vec![(string(0), 10), (string(5), 11), (string(2), 12), (string(4), 13)]
         );
+    }
+    #[test]
+    fn reserved_between_counts_every_reserved_index_in_range() {
+        for table in [Table::String, Table::Procedure, Table::List, Table::Type] {
+            for (low, high) in [(0, 10), (0xffc0, 0xffd0), (0xffcd, 0xfff1), (0xfff0, 0x10010), (0xffff, 0xffff), (0x10000, 0x20000), (5, 4)] {
+                let brute = (u64::from(low)..=u64::from(high))
+                    .filter(|index| is_reserved_table_index(table, *index as u32))
+                    .count() as u64;
+                assert_eq!(reserved_between(table, low, high), brute, "{table:?} {low:#x}..={high:#x}");
+            }
+        }
     }
     #[test]
     fn rows_that_do_not_fit_renumber() {
