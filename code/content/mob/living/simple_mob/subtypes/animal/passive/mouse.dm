@@ -81,7 +81,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mouse)
 
 /// The holder it is scooped into matches its colour (rolls()); a colour with no holder of its own takes the rat's, unless the mouse keeps its own.
 /mob/living/simple_mob/animal/passive/mouse/proc/roll_holder(datum/roller/R)
-	var/path = text2path("/obj/item/holder/mouse/[body_color]")
+	var/path = text2type("/obj/item/holder/mouse/[body_color]")
 	if(path)
 		return path
 	return keep_parent_data ? holder_type : /obj/item/holder/mouse/rat
@@ -219,7 +219,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mouse)
 	set_icon_dead("mouse_[new_mouse_colour]_dead")
 	set_icon_rest("mouse_[new_mouse_colour]_sleep")
 	desc = "A small [new_mouse_colour] rodent, often seen hiding in maintenance areas and making a nuisance of itself."
-	set_holder_type(text2path("/obj/item/holder/mouse/[new_mouse_colour]"))
+	set_holder_type(text2type("/obj/item/holder/mouse/[new_mouse_colour]"))
 	to_chat(src, span_notice("You are now a [new_mouse_colour] mouse!"))
 	grant(src, granted_verb(/mob/living/simple_mob/animal/passive/mouse/proc/set_mouse_colour, hidden = TRUE), src) // one colour change only
 

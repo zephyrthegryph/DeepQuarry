@@ -360,6 +360,7 @@
 #include "code\host\helpers\stack_trace.dm"
 #include "code\host\helpers\storage.dm"
 #include "code\host\helpers\text.dm"
+#include "code\host\helpers\text2type.dm"
 #include "code\host\helpers\time.dm"
 #include "code\host\helpers\type2type.dm"
 #include "code\host\helpers\variant_ref.dm"

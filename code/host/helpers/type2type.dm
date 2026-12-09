@@ -464,7 +464,7 @@ GLOBAL_LIST_INIT(modulo_angle_to_dir, list(NORTH,NORTHEAST,EAST,SOUTHEAST,SOUTH,
 	var/string_type = "[child]"
 	var/last_slash = findlasttext(string_type, "/")
 	if (last_slash != 1)
-		return text2path(copytext(string_type, 1, last_slash))
+		return text2type(copytext(string_type, 1, last_slash))
 	switch (child)
 		if (/datum)
 			return null

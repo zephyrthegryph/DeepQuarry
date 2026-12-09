@@ -323,14 +323,14 @@
 
 	// Determine assembly type
 	if(override_type && custom_type)
-		var/custom_path = text2path(custom_type)
+		var/custom_path = text2type(custom_type)
 		if(custom_path && ispath(custom_path, /obj/item/electronic_assembly))
 			assembly = new custom_path()
 
 	// Use original assembly type if not overriding (use shortened key "t" for type)
 	if(!assembly && assembly_data["t"])
 		var/restored_path = src.restore_assembly_prefix(assembly_data["t"])
-		var/original_path = text2path(restored_path)
+		var/original_path = text2type(restored_path)
 		if(original_path && ispath(original_path, /obj/item/electronic_assembly))
 			// Reject clothing assemblies
 			if(ispath(original_path, /obj/item/electronic_assembly/clothing))
@@ -382,7 +382,7 @@
 			continue
 
 		var/restored_type_path = src.restore_circuit_prefix(component_data["t"])
-		var/component_type_path = text2path(restored_type_path)
+		var/component_type_path = text2type(restored_type_path)
 		if(!component_type_path || !ispath(component_type_path, /obj/item/integrated_circuit))
 			continue
 

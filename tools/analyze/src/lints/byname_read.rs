@@ -42,7 +42,7 @@ struct BynameRead;
 
 /// The text with every `/* ... */` comment's characters blanked to spaces (newlines kept, so line numbers stay). A `/*` inside a string
 /// or after `//` on its line does not open one.
-fn blank_block_comments(text: &str) -> String {
+pub(super) fn blank_block_comments(text: &str) -> String {
     let b = text.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;

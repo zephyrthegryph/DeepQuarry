@@ -107,6 +107,8 @@ pub struct Escape {
     pub class: u32,
     /// The kind of the value written.
     pub value: AVal,
+    /// The value when the site was first met (tracing: what started a cascade).
+    pub first: AVal,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -159,6 +161,18 @@ pub struct Model<'a> {
     pub esc_key: HashMap<usize, u32>,
     pub escaped_vars: bool,
     pub escaped_gvars: bool,
+    /// A proc value that may be any proc (`text2path()`, `typesof()` of procs) reached a place the analysis does not follow: an
+    /// opaque value's proc part is then any proc, not only the procs the program names (`lattice::AVal::OPAQUEV`).
+    pub escaped_anyproc: bool,
+    /// Tracing: where a proc value that may be any proc first escaped (proc, pc).
+    pub anyproc_escapes: Vec<(u32, u32)>,
+    /// Tracing: the first locations that took a proc value that may be any proc (location, proc, pc).
+    pub anyproc_first: Vec<(u32, u32, u32, u32)>,
+    /// Tracing: the sites that make a proc value that may be any proc (`typesof()`, `text2path()`), with the argument kinds.
+    pub anyproc_sources: std::collections::BTreeMap<(u32, u32), AVal>,
+    /// The literal beginnings of computed texts (`"set_[name]"` begins with `set_`), by `lattice::PFX` index.
+    pub prefixes: Vec<Vec<u8>>,
+    prefix_ids: HashMap<Vec<u8>, u32>,
     pub world_cls: u32,
     pub list_cls: u32,
     pub cls: HashMap<&'static str, u32>,
@@ -303,6 +317,12 @@ impl<'a> Model<'a> {
             esc_key: HashMap::new(),
             escaped_vars: false,
             escaped_gvars: false,
+            escaped_anyproc: false,
+            anyproc_escapes: Vec::new(),
+            anyproc_first: Vec::new(),
+            anyproc_sources: Default::default(),
+            prefixes: Vec::new(),
+            prefix_ids: HashMap::new(),
             world_cls: ANY,
             list_cls: ANY,
             cls: HashMap::new(),
@@ -432,6 +452,28 @@ impl<'a> Model<'a> {
             .any(|b| self.cls.get(b).is_some_and(|&c| self.hier.is_sub(t, c)))
     }
 
+    /// The text value "a text that begins with `pre`" (`lattice::PFX`); an empty beginning is any text.
+    pub fn prefix_text(&mut self, pre: &[u8]) -> AVal {
+        if pre.is_empty() {
+            return AVal::STRV;
+        }
+        if let Some(&i) = self.prefix_ids.get(pre) {
+            return AVal::text(PFX + i);
+        }
+        let i = self.prefixes.len() as u32;
+        if PFX + i + 1 >= NOT_VARS.min(0x5000_0000) {
+            return AVal::STRV;
+        }
+        self.prefixes.push(pre.to_vec());
+        self.prefix_ids.insert(pre.to_vec(), i);
+        AVal::text(PFX + i)
+    }
+
+    /// The literal beginning a text field holds, if it is a prefix (`lattice::PFX`).
+    pub fn prefix_of(&self, s: u32) -> Option<&[u8]> {
+        is_prefix(s).then(|| self.prefixes.get((s - PFX) as usize).map(|v| v.as_slice())).flatten()
+    }
+
     pub fn opaque(&self) -> AVal {
         let mut v = AVal::OPAQUEV;
         if self.escaped_vars {
@@ -439,6 +481,9 @@ impl<'a> Model<'a> {
         }
         if self.escaped_gvars {
             v.bits |= GVARS;
+        }
+        if self.escaped_anyproc {
+            v.p = ANY;
         }
         v
     }
@@ -706,6 +751,9 @@ impl<'a> Model<'a> {
             self.vals[l as usize] = new;
             return false;
         }
+        if !self.escaped_anyproc && new.has(PROC) && new.p == ANY && !(old.has(PROC) && old.p == ANY) && self.anyproc_first.len() < 40 {
+            self.anyproc_first.push((l, self.at.0, self.at.1, prov));
+        }
         if ((!self.escaped_vars && new.has(VARS) && !old.has(VARS)) || (!self.escaped_gvars && new.has(GVARS) && !old.has(GVARS)))
             && self.vars_first.len() < 400
         {
@@ -742,9 +790,13 @@ impl<'a> Model<'a> {
                     let target = if slot == 1 { Some(self.src_loc(t)) } else { self.arg_loc(t, slot - 2).or(Some(self.extra_loc[t as usize])) };
                     let Some(target) = target else { continue };
                     let mut v = new;
-                    if slot == 1 && v.has(OBJ) {
+                    if slot == 1 {
                         if let Some(o) = self.procs.owner[t as usize] {
-                            v.obj = self.hier.meet(v.obj, o);
+                            // Only an object of the owner's type is a type proc's `src` (see `Interp::call`).
+                            v = AVal { bits: v.bits & (OBJ | NULL), ..v }.norm();
+                            if v.has(OBJ) {
+                                v.obj = self.hier.meet(v.obj, o);
+                            }
                         }
                     }
                     self.write(target, v, l, spread, queue);
@@ -795,9 +847,9 @@ impl<'a> Model<'a> {
         let atom = self.cls_of("/atom");
         Some(match name {
             b"contents" | b"vis_contents" | b"locs" | b"vis_locs" => AVal::obj(atom),
-            b"verbs" => AVal::proc(ANY),
+            b"verbs" => AVal::proc(ANY_TAKEN),
             b"screen" | b"images" => AVal::obj(ANY),
-            b"overlays" | b"underlays" | b"filters" => AVal { bits: OPAQUE & !LIST, ..AVal::BOT }.with(OBJ).norm(),
+            b"overlays" | b"underlays" | b"filters" => AVal { bits: OPAQUE & !LIST, p: ANY_TAKEN, ..AVal::BOT }.with(OBJ).norm(),
             _ => return None,
         })
     }
@@ -890,6 +942,13 @@ impl<'a> Model<'a> {
         }
         if v.has(GVARS) {
             self.escape_gvars(queue);
+        }
+        if v.has(PROC) && v.p == ANY && !self.escaped_anyproc {
+            if self.anyproc_escapes.len() < 64 {
+                self.anyproc_escapes.push(self.at);
+            }
+            self.escaped_anyproc = true;
+            self.requeue_all(queue);
         }
         if v.has(LIST) {
             for c in self.members(v) {
@@ -1063,7 +1122,7 @@ impl<'a> Model<'a> {
             }
             None => {
                 self.esc_seen.insert((kind, proc, pc), self.escapes.len());
-                self.escapes.push(Escape { kind, proc, pc, class, value });
+                self.escapes.push(Escape { kind, proc, pc, class, value, first: value });
             }
         }
     }

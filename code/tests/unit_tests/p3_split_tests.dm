@@ -189,7 +189,7 @@ GLOBAL_VAR_INIT(p3_pump_draws, 0)
 	var/list/catalog = vending_catalog_load()
 	TEST_ASSERT(length(catalog) > 50, "the catalog is read")
 	for(var/type_text in catalog)
-		var/vendor_type = text2path(type_text)
+		var/vendor_type = text2type(type_text)
 		TEST_ASSERT(vendor_type && ispath(vendor_type, /obj/machinery/vending), "[type_text] is a vendor type")
 		var/list/row = catalog[type_text]
 		for(var/section in row)

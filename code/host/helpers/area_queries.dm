@@ -13,7 +13,7 @@
 //Returns: A list of all turfs in areas of that type of that type in the world.
 /proc/get_area_turfs(areatype)
 	if(!areatype) return null
-	if(istext(areatype)) areatype = text2path(areatype)
+	if(istext(areatype)) areatype = text2type(areatype)
 	if(isarea(areatype))
 		var/area/areatemp = areatype
 		areatype = areatemp.type
@@ -40,7 +40,7 @@
 //Returns: A list of all atoms	(objs, turfs, mobs) in areas of that type of that type in the world.
 /proc/get_area_all_atoms(areatype)
 	if(!areatype) return null
-	if(istext(areatype)) areatype = text2path(areatype)
+	if(istext(areatype)) areatype = text2type(areatype)
 	if(isarea(areatype))
 		var/area/areatemp = areatype
 		areatype = areatemp.type

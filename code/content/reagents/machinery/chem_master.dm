@@ -286,7 +286,7 @@ CAPABILITIES(/obj/machinery/chem_master)
 		result["blood_dna"] = B.data["blood_DNA"]
 		result["changeling"] = B.data["changeling"]
 	arguments["analysis"] = result
-	tgui_modal_message(src, "analyze", "", null, arguments)
+	tgui_modal_message(src, "analyze", "", arguments)
 	return TRUE
 
 /obj/machinery/chem_master/proc/modal_pill_bottle_style(datum/act/op/A, list/arguments)

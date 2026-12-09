@@ -13,7 +13,7 @@
 	var/slash = findlasttext(path_text, "/")
 	if(!slash || slash == 1)
 		return null
-	var/parent = text2path(copytext(path_text, 1, slash))
+	var/parent = text2type(copytext(path_text, 1, slash))
 	if(!ispath(parent))
 		return null
 	var/glob_name = GLOB.variant_tables[parent]
@@ -80,7 +80,7 @@
 		return value
 	if(!istext(value))
 		return null
-	var/path = text2path(value)
+	var/path = text2type(value)
 	if(path)
 		return path
 	return variant_alias_of(value) // a reference is its own old path, so a reference text comes back as itself

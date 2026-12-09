@@ -504,7 +504,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	if(X.medium == MEDIUM_GAS && length(X.bands))
 		X.min_temp = X.bands[1][1]
 		X.max_temp = X.bands[1][2]
-	X.subject_type = text2path("[xform_cond_subject_type(X.holds)]") // a type path, or null
+	X.subject_type = text2type("[xform_cond_subject_type(X.holds)]") // a type path, or null
 	X.plain = !X.then_proc && !X.data_proc && isnull(X.data_const) && !X.data_from && !xform_cond_calls_proc(X.holds)
 	return X
 

@@ -261,11 +261,11 @@ CAPABILITIES(/obj/structure/door_assembly)
 	to_chat(A.actor, span_notice("You finish the airlock!"))
 	var/path
 	if(istext(glass))
-		path = text2path("/obj/machinery/door/airlock/[glass]")
+		path = text2type("/obj/machinery/door/airlock/[glass]")
 	else if (glass == 1)
-		path = text2path("/obj/machinery/door/airlock[glass_type]")
+		path = text2type("/obj/machinery/door/airlock[glass_type]")
 	else
-		path = text2path("/obj/machinery/door/airlock[airlock_type]")
+		path = text2type("/obj/machinery/door/airlock[airlock_type]")
 	replace_with(src, path, src)
 	return OP_OK
 
@@ -297,7 +297,7 @@ CAPABILITIES(/obj/structure/door_assembly)
 	var/mob/user = A.actor
 	if(istext(glass))
 		to_chat(user, span_notice("You welded the [glass] plating off!"))
-		var/M = text2path("/obj/item/stack/material/[glass]")
+		var/M = text2type("/obj/item/stack/material/[glass]")
 		new M(loc, 2)
 	else
 		to_chat(user, span_notice("You welded the glass panel out!"))

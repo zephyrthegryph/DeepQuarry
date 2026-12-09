@@ -270,7 +270,7 @@
 			if(ispath(key))
 				return key
 
-			var/key_path = text2path(key)
+			var/key_path = text2type(key)
 			if(isnull(key_path))
 				log_config("ERROR: Invalid KEY_MODE_TYPE typepath. Is not a valid typepath: [key]")
 				return

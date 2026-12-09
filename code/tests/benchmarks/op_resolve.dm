@@ -18,7 +18,7 @@
 	var/obj/e2_bench_stack/S = new(where)
 	var/list/keys = list()
 	for(var/i in 1 to 30)
-		var/key_type = text2path("/obj/item/e2_bench_key[i]")
+		var/key_type = text2type("/obj/item/e2_bench_key[i]")
 		keys += new key_type(where)
 	// warm: the table, the plans and the type indexes are built
 	op_resolve_click(M, S, keys[1], GESTURE_CLICK, ORIGIN_CLICK, TRUE)

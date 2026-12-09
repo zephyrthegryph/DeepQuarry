@@ -478,7 +478,7 @@ GLOBAL_VAR(test_select_names)
 		line = trim(line)
 		if(!length(line))
 			continue
-		var/path = text2path(line)
+		var/path = text2type(line)
 		if(!path)
 			stack_trace("test_read_name_list: [param_name] file [file] names an unknown type [line]")
 			continue
@@ -500,7 +500,7 @@ GLOBAL_VAR(test_select_names)
 		if(!length(line))
 			continue
 		var/list/parts = splittext(line, "\t")
-		var/path = text2path(parts[1])
+		var/path = text2type(parts[1])
 		var/index = length(parts) > 1 ? text2num(parts[2]) : GLOB.test_shard_index
 		if(!path)
 			log_test("Shard assignment names [parts[1]], which this build doesn't have; skipped.")
