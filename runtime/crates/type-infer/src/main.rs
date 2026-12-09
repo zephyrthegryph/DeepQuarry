@@ -130,6 +130,13 @@ fn main() {
         m.stack_mismatch,
         m.cell_items.len()
     );
+    for &(p, pc, k) in m.gvars_reads.iter().take(20) {
+        eprintln!(
+            "type-infer: global.vars read with a key that may be \"vars\" at {} pc {pc}: key {}",
+            rustydream_type_infer::hier::proc_label(&image, rustydream_image::ProcId(p)),
+            m.hier.show(k, &image)
+        );
+    }
     for &(p, pc, v) in m.vars_escapes.iter().take(20) {
         if p == u32::MAX {
             eprintln!("type-infer: vars list escapes into {}", m.loc_label(pc));

@@ -153,7 +153,7 @@ TYPE_TABLE_DECLARE(/datum/preference_editor/loadout, loadout_outfit_field_to_slo
 		return out
 	var/list/mapping = TYPE_TABLE_GET(src, loadout_outfit_field_to_slot)
 	for(var/field in mapping)
-		var/path = outfit.vars[field]
+		var/path = outfit.get_var_by_name(field)
 		if(!path || !ispath(path))
 			continue
 		var/atom/A = path

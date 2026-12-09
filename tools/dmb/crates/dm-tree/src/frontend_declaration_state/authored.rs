@@ -172,15 +172,16 @@ impl DeclarationClaims {
         &self,
         skeletons: crate::skeleton_roster::SkeletonView<'_>,
     ) -> Option<KeyedDeclarations> {
-        let index = self
-            .authored_current
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .as_ref()?
-            .index
-            .clone();
-        // Public compatibility overlays cannot reuse a receipt for different rows.
-        index.skeletons().eq(skeletons.iter()).then_some(index)
+        let admitted = Arc::clone(
+            self.authored_current
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .as_ref()?,
+        );
+        // Public compatibility overlays cannot reuse a receipt for different rows. The request's roster
+        // is usually the admitted leaves themselves (no row visited); anything else compares the rows.
+        (skeletons.is_leaves(&admitted.leaves) || admitted.index.skeletons().eq(skeletons.iter()))
+            .then(|| admitted.index.clone())
     }
     pub(crate) fn adopt_authored<'a>(
         &self,
@@ -233,24 +234,29 @@ impl DeclarationClaims {
         for current in &currents {
             roster.push_leaf(current.skeletons());
         }
+        let rostered = started.elapsed();
+        let mut changes = crate::declaration_contributions::ContributionChanges::default();
         let (index, previous) = {
             let previous = self
                 .authored_current
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
-            let (index, _) = KeyedDeclarations::capture_view(
+            let (index, captured) = KeyedDeclarations::capture_view(
                 previous.as_ref().map(|value| &value.index),
                 roster.view(),
             )
             .ok()?;
+            changes = captured;
             (index, previous.clone())
         };
+        let captured = started.elapsed();
         // Owners whose rows did not change keep the value the previous request admitted, when this lease took over its
         // claims; the rest are replayed.
         let index = match previous.filter(|previous| previous.admitted_by.is_some() && previous.admitted_by == self.authored_inherited) {
             Some(previous) => authored.adopt_changed(index, &previous.index),
             None => authored.adopt(index),
         };
+        let adopted = started.elapsed();
         let mut rows = index.skeletons();
         for current in &mut currents {
             let mut changed = false;
@@ -289,7 +295,21 @@ impl DeclarationClaims {
             return None;
         }
         drop(rows);
-        self.publish_authored(currents, index)
+        let compared = started.elapsed();
+        let rows = index.len();
+        let published = self.publish_authored(currents, index);
+        crate::change_set::record_outcome(format!(
+            "frontend authored (leaves changed): {rows} rows, owners reused={} changed={} removed={}; roster={:.3}s capture={:.3}s adopt={:.3}s compare={:.3}s publish={:.3}s",
+            changes.reused_owners,
+            changes.changed_owners,
+            changes.removed_owners,
+            rostered.as_secs_f64(),
+            (captured - rostered).as_secs_f64(),
+            (adopted - captured).as_secs_f64(),
+            (compared - adopted).as_secs_f64(),
+            (started.elapsed() - compared).as_secs_f64()
+        ));
+        published
     }
     fn publish_authored(
         &self,

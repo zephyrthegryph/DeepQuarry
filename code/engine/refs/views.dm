@@ -198,7 +198,7 @@ GLOBAL_ALIST_EMPTY(rel_pending)
 	for(var/name in (islist(names) ? names : list(names)))
 		if(!(name in source.vars))
 			continue
-		var/value = source.vars[name]
+		var/value = source.get_var_by_name(name)
 		if(value == target)
 			return TRUE
 		if(istype(value, /alist))
@@ -243,13 +243,13 @@ GLOBAL_ALIST_EMPTY(rel_pending)
 	if(!source || !target)
 		return FALSE
 	if(!rel_tracked(target))
-		var/value = source.vars[var_name]
+		var/value = source.get_var_by_name(var_name)
 		if(istype(value, /alist))
 			return (target in value) || !isnull(rel_keys_of(source, var_name, target))
 		return islist(value) ? (target in value) : value == target
 	var/list/entry = own_table_of(source).entries[var_name]
 	if(length(entry) >= OWNE_UNINDEXED && entry[OWNE_UNINDEXED])
-		return source.vars[var_name] == target
+		return source.get_var_by_name(var_name) == target
 	var/list/index = _rel_index_of(target)
 	if(!index)
 		return FALSE
@@ -272,7 +272,7 @@ GLOBAL_ALIST_EMPTY(rel_pending)
 /proc/rel_view_set(datum/source, var_name, datum/target, refusable = FALSE)
 	// Nothing changes (e.g. New() linking null into an empty view): no table needed, which also
 	// keeps datums made during global init (before the shared caches exist) off the table.
-	if(source.vars[var_name] == target)
+	if(source.get_var_by_name(var_name) == target)
 		return target
 	BOOT_PHASE_BEGIN(bp_head)
 	if(target && !own_guard(source, target, "rel_set([var_name])")) // the one teardown guard (guard.dm)
@@ -289,7 +289,7 @@ GLOBAL_ALIST_EMPTY(rel_pending)
 		return null
 	if(!own_type_ok(source, var_name, entry, target))
 		return null
-	var/datum/old = source.vars[var_name] // unchanged since the check above (_rel_entry writes no var)
+	var/datum/old = source.get_var_by_name(var_name) // unchanged since the check above (_rel_entry writes no var)
 	if(target && rel_pair_refuses(source, entry, old, target))
 		if(!refusable)
 			OWN_REPORT("rel_set([source.type].[var_name]): refused by links(conflict = REFUSE): an end already has a partner (use rel_try_set() where a refusal is an expected answer)")
@@ -327,7 +327,7 @@ GLOBAL_ALIST_EMPTY(rel_pending)
 	for(var/datum/H as anything in holders)
 		if(!isdatum(H) || QDELETED(H))
 			continue
-		if(H.vars[var_name] == target)
+		if(H.get_var_by_name(var_name) == target)
 			.++
 			continue
 		var/list/entry = (rel_kind(H, var_name) == OWNK_REL && !list_state_of(H, var_name)) ? _rel_entry(H, var_name) : null
@@ -336,7 +336,7 @@ GLOBAL_ALIST_EMPTY(rel_pending)
 			if(isnull(partner_var))
 				partner_var = entry[OWNE_PARTNER]
 				pentry = (partner_var in target.vars) ? own_table_of(target).entries[partner_var] : null
-			ok = entry[OWNE_PARTNER] == partner_var && pentry && pentry[OWNE_KIND] == OWNK_REL && pentry[OWNE_LIST] && !istype(target.vars[partner_var], /alist) && own_type_ok(H, var_name, entry, target) && own_guard(H, target, "rel_set_many([var_name])")
+			ok = entry[OWNE_PARTNER] == partner_var && pentry && pentry[OWNE_KIND] == OWNK_REL && pentry[OWNE_LIST] && !istype(target.get_var_by_name(partner_var), /alist) && own_type_ok(H, var_name, entry, target) && own_guard(H, target, "rel_set_many([var_name])")
 		if(!ok)
 			if(rel_set(H, var_name, target) == target)
 				.++
@@ -346,22 +346,22 @@ GLOBAL_ALIST_EMPTY(rel_pending)
 	if(!length(fast))
 		return
 	GLOB.rel_set_many_holders += length(fast)
-	var/list/TL = target.vars[partner_var]
+	var/list/TL = target.get_var_by_name(partner_var)
 	var/first = 1
 	if(!REL_LISTLIKE(TL))
 		// The partner has no list yet: the first holder links the ordinary way, which makes it.
 		var/datum/H1 = fast[1]
-		var/datum/old1 = H1.vars[var_name]
+		var/datum/old1 = H1.get_var_by_name(var_name)
 		if(old1)
 			_rel_detach(H1, var_name, old1, entries[1], notify_source = TRUE)
 		_rel_attach(H1, var_name, target, entries[1])
-		TL = target.vars[partner_var]
+		TL = target.get_var_by_name(partner_var)
 		first = 2
 	// 1. Each holder leaves its old target and names the new one (its write announced, its reverse row and watch), as rel_view_set() does; the
 	// partner side waits for the batch.
 	for(var/i in first to length(fast))
 		var/datum/H = fast[i]
-		var/datum/old = H.vars[var_name]
+		var/datum/old = H.get_var_by_name(var_name)
 		if(old)
 			_rel_detach(H, var_name, old, entries[i], notify_source = TRUE)
 		_rel_attach(H, var_name, target, entries[i], with_partner = FALSE)
@@ -398,7 +398,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 		return null
 	if(!target)
 		if(!isnull(key) && entry[OWNE_LIST]) // rel_add(.., null, key): empties that key of a keyed many
-			var/alist/KL = source.vars[var_name]
+			var/alist/KL = source.get_var_by_name(var_name)
 			if(istype(KL, /alist))
 				_rel_map_drop_key(source, var_name, KL, key, entry)
 		return null
@@ -409,7 +409,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 		return null
 	if(!own_guard(source, target, "rel_add([var_name])")) // the one teardown guard (guard.dm)
 		return null
-	var/list/L = source.vars[var_name]
+	var/list/L = source.get_var_by_name(var_name)
 	// A key on a null or alist var is a keyed many (an alist map). On a plain list the key means nothing here: the member joins the list.
 	if(!isnull(key) && (isnull(L) || istype(L, /alist)))
 		return _rel_map_put(source, var_name, target, key, entry)
@@ -425,7 +425,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 /// rel_set() for a write whose refusal by links(conflict = REFUSE) is an expected answer: null, silently. The plain rel_set() reports a refusal
 /// (a test failure), so a refusal nobody expected is never a silent null. doc/rewrite/proposals/relations.md D3.
 /proc/rel_try_set(datum/E, var_name, datum/value)
-	if(E.vars[var_name] == value)
+	if(E.get_var_by_name(var_name) == value)
 		return value
 	if(rel_kind(E, var_name) != OWNK_REL)
 		return rel_set(E, var_name, value)
@@ -449,14 +449,14 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 	var/partner_var = entry[OWNE_PARTNER]
 	if(!isdatum(target) || !(partner_var in target.vars))
 		return FALSE
-	var/theirs = target.vars[partner_var]
+	var/theirs = target.get_var_by_name(partner_var)
 	return isdatum(theirs) && theirs != source
 
 /// Removes `target` from source.var_name (list view), or clears a single view naming it.
 /proc/rel_view_remove(datum/source, var_name, datum/target)
 	if(!target)
 		return FALSE
-	var/value = source.vars[var_name]
+	var/value = source.get_var_by_name(var_name)
 	if(istype(value, /alist))
 		if(!(target in value) && isnull(rel_keys_of(source, var_name, target)))
 			return FALSE
@@ -474,7 +474,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 /// Returns the target, or null when refused.
 /proc/rel_link(datum/source, var_name, datum/target)
 	var/list/entry = own_table_of(source).entries[var_name]
-	if(entry ? entry[OWNE_LIST] : REL_LISTLIKE(source.vars[var_name]))
+	if(entry ? entry[OWNE_LIST] : REL_LISTLIKE(source.get_var_by_name(var_name)))
 		return rel_add(source, var_name, target)
 	return rel_set(source, var_name, target)
 
@@ -482,7 +482,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 /// `target` is null. Returns TRUE when something was unlinked.
 /proc/rel_unlink(datum/source, var_name, datum/target = null)
 	if(isnull(target))
-		if(isnull(source.vars[var_name]))
+		if(isnull(source.get_var_by_name(var_name)))
 			return FALSE
 		rel_clear(source, var_name)
 		return TRUE
@@ -491,7 +491,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 /// Empties source.var_name: every target unlinked (partners too).
 /proc/rel_view_clear(datum/source, var_name)
 	var/list/entry = own_table_of(source).entries[var_name]
-	var/value = source.vars[var_name]
+	var/value = source.get_var_by_name(var_name)
 	if(isnull(value))
 		return
 	if(!entry)
@@ -521,7 +521,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 /proc/_rel_attach(datum/source, var_name, datum/target, list/entry, with_partner = TRUE)
 	BOOT_PHASE_COUNT("rel_attach: [source.type].[var_name]")
 	if(entry[OWNE_LIST])
-		var/list/L = source.vars[var_name]
+		var/list/L = source.get_var_by_name(var_name)
 		if(!REL_LISTLIKE(L))
 			L = list()
 			if(!source.set_var_by_name(var_name, L))
@@ -561,7 +561,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 	if(!pentry || pentry[OWNE_KIND] != OWNK_REL)
 		OWN_REPORT("[source.type].[var_name]: partner var [target.type].[partner_var] is not declared rel_one/rel_many(back =)")
 		return
-	var/theirs = target.vars[partner_var]
+	var/theirs = target.get_var_by_name(partner_var)
 	if(pentry[OWNE_LIST])
 		if(REL_LISTLIKE(theirs) && rel_list_holds(theirs, target, partner_var, source))
 			return
@@ -596,7 +596,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 
 /// Unlinks source.var_name -> target, and the partner side when it names source.
 /proc/_rel_detach(datum/source, var_name, datum/target, list/entry, notify_source = TRUE)
-	var/value = source.vars[var_name]
+	var/value = source.get_var_by_name(var_name)
 	if(istype(value, /alist))
 		rel_alist_remove(value, source, var_name, target)
 		if(notify_source)
@@ -621,7 +621,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 	var/partner_var = entry?[OWNE_PARTNER]
 	if(!partner_var || entry[OWNE_ARG] == RELS_PLAIN || !isdatum(target) || !(partner_var in target.vars))
 		return
-	var/theirs = target.vars[partner_var]
+	var/theirs = target.get_var_by_name(partner_var)
 	var/unlinked = FALSE
 	if(REL_LISTLIKE(theirs))
 		var/list/TL = theirs
@@ -695,7 +695,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 /// Every live target of source.var_name as a list (a shared empty list when none; never write it).
 /proc/rel_targets(datum/source, var_name)
 	var/static/list/empty = list()
-	var/value = source.vars[var_name]
+	var/value = source.get_var_by_name(var_name)
 	if(istype(value, /alist))
 		return rel_list_members(value)
 	if(islist(value))
@@ -770,7 +770,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 			for(var/name in rel_names_of(index[source_ref]))
 				if(!(name in S.vars))
 					continue
-				var/value = S.vars[name]
+				var/value = S.get_var_by_name(name)
 				var/dropped = FALSE
 				if(value == D)
 					S.set_var_by_name(name, null)
@@ -803,7 +803,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 			ended_with(S, D)
 	var/datum/own_table/T = own_table_of(D)
 	for(var/var_name in T.ref_vars)
-		var/value = D.vars[var_name]
+		var/value = D.get_var_by_name(var_name)
 		if(isnull(value))
 			continue
 		var/list/entry = T.entries[var_name]
@@ -842,7 +842,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 			for(var/name in rel_names_of(index[source_ref]))
 				if(!(name in S.vars))
 					continue
-				var/value = S.vars[name]
+				var/value = S.get_var_by_name(name)
 				if(value == T)
 					S.set_var_by_name(name, null)
 					own_field_changed(S, name)
@@ -903,7 +903,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 					rel_add(S, name, successor, key)
 			else
 				rel_add(S, name, successor)
-		else if(S.vars[name] == original)
+		else if(S.get_var_by_name(name) == original)
 			rel_set(S, name, successor)
 	rel_forward_state(original, successor)
 
@@ -913,7 +913,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 	for(var/name in own_table_of(original).forward_vars)
 		if(!(name in successor.vars))
 			continue
-		var/value = original.vars[name]
+		var/value = original.get_var_by_name(name)
 		var/list/entry = own_table_of(original).entries[name]
 		switch(entry?[OWNE_KIND])
 			if(OWNK_OWN)
@@ -922,7 +922,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 			if(OWNK_REL)
 				var/list/targets = rel_targets(original, name)
 				for(var/datum/target as anything in targets.Copy())
-					if(REL_LISTLIKE(successor.vars[name]) || entry[OWNE_LIST])
+					if(REL_LISTLIKE(successor.get_var_by_name(name)) || entry[OWNE_LIST])
 						var/list/keys = rel_keys_list(original, name, target)
 						if(length(keys))
 							for(var/key in keys)
@@ -949,8 +949,8 @@ GLOBAL_LIST_EMPTY(rel_key_waiters)
 /// On materialize: index src as a keyed target, and link src's keyed views.
 /proc/rel_keyed_materialize(datum/D)
 	var/key_var = own_table_of(D).keyed_key
-	if(key_var && !isnull(D.vars[key_var]))
-		var/key = "[D.vars[key_var]]"
+	if(key_var && !isnull(D.get_var_by_name(key_var)))
+		var/key = "[D.get_var_by_name(key_var)]"
 		for(var/path in rel_keyed_type_chain(D.type))
 			var/list/by_key = GLOB.rel_key_targets[path]
 			if(!by_key)
@@ -970,7 +970,7 @@ GLOBAL_LIST_EMPTY(rel_key_waiters)
 	for(var/var_name in T.keyed_vars)
 		var/list/entry = T.entries[var_name]
 		var/list/spec = entry[OWNE_EXTRA]
-		var/our_key = D.vars[spec[2]]
+		var/our_key = D.get_var_by_name(spec[2])
 		if(isnull(our_key))
 			continue
 		var/key = "[our_key]"
@@ -995,15 +995,15 @@ GLOBAL_LIST_EMPTY(rel_key_waiters)
 		return
 	if(entry[OWNE_LIST])
 		rel_add(S, var_name, target)
-	else if(isnull(S.vars[var_name]))
+	else if(isnull(S.get_var_by_name(var_name)))
 		rel_set(S, var_name, target)
 
 /// On dematerialize: leave the keyed indexes (views naming D clear when it dies; a view to a
 /// dematerialized target is cleared here too, since it left the world).
 /proc/rel_keyed_dematerialize(datum/D)
 	var/key_var = own_table_of(D).keyed_key
-	if(key_var && !isnull(D.vars[key_var]))
-		var/key = "[D.vars[key_var]]"
+	if(key_var && !isnull(D.get_var_by_name(key_var)))
+		var/key = "[D.get_var_by_name(key_var)]"
 		for(var/path in rel_keyed_type_chain(D.type))
 			var/list/refs = GLOB.rel_key_targets[path]?[key]
 			refs?.Remove(SLOT_KNOWN(D))
@@ -1011,7 +1011,7 @@ GLOBAL_LIST_EMPTY(rel_key_waiters)
 	for(var/var_name in T.keyed_vars)
 		var/list/entry = T.entries[var_name]
 		var/list/spec = entry[OWNE_EXTRA]
-		var/our_key = D.vars[spec[2]]
+		var/our_key = D.get_var_by_name(spec[2])
 		if(isnull(our_key))
 			continue
 		var/list/waiting = GLOB.rel_key_waiters["[spec[1]]"]?["[our_key]"]
@@ -1041,7 +1041,7 @@ GLOBAL_LIST_EMPTY(rel_key_waiters)
 /// Sets D's id var `key_var` to `new_value` and re-links every keyed relation that matches on it,
 /// whether D is a keyed source keyed by that var or a keyed target indexed by it.
 /proc/keyed_set_id(datum/D, key_var, new_value)
-	if(!D || D.vars[key_var] == new_value)
+	if(!D || D.get_var_by_name(key_var) == new_value)
 		return
 	var/materialized = isatom(D) && !QDELETED(D)
 	if(materialized)

@@ -16,7 +16,7 @@
 	if(!slot)
 		return // Hardware type has no registered slot; cannot be installed.
 
-	var/existing = vars[slot]
+	var/existing = get_var_by_name(slot)
 	if(existing)
 		to_chat(user, "This computer's [H.name] slot is already occupied by \the [existing].")
 		return
@@ -46,7 +46,7 @@
 // when they carry additional hardware slots beyond the base set.
 /obj/item/modular_computer/proc/uninstall_component(mob/living/user, obj/item/computer_hardware/H, found = 0, critical = 0)
 	var/slot = H.get_slot_var()
-	if(slot && (vars[slot] == H))
+	if(slot && (get_var_by_name(slot) == H))
 		rel_take(src, slot) // moved out below
 		found = 1
 		// Processor and hard drive removal shuts down the computer.

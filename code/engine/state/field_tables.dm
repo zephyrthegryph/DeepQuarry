@@ -206,7 +206,7 @@
 				return rel_targets(E, var_name)
 			if(OWNK_OWN)
 				return own_values(E, var_name)
-	var/value = E.vars[var_name]
+	var/value = E.get_var_by_name(var_name)
 	if(islist(value))
 		. = list()
 		for(var/datum/D in value)

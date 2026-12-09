@@ -57,7 +57,7 @@
 		return
 	for(var/var_name in starts)
 		var/path = starts[var_name]
-		if(!ispath(path, /datum/record) || !isnull(D.vars[var_name]))
+		if(!ispath(path, /datum/record) || !isnull(D.get_var_by_name(var_name)))
 			continue
 		var/datum/record/R = new path
 		var/list/fields = profile_sets_of(D)?[var_name]
@@ -108,7 +108,7 @@
 		stack_trace("record_copy(): [into.type] from [from.type]")
 		return
 	for(var/field in record_fields(from))
-		var/value = from.vars[field]
+		var/value = from.get_var_by_name(field)
 		if(islist(value))
 			var/list/L = value
 			value = L.Copy()
@@ -128,8 +128,8 @@
 	if(!a || !b || a.type != b.type)
 		return FALSE
 	for(var/field in record_fields(a))
-		var/x = a.vars[field]
-		var/y = b.vars[field]
+		var/x = a.get_var_by_name(field)
+		var/y = b.get_var_by_name(field)
 		if(islist(x) && islist(y))
 			var/list/lx = x
 			var/list/ly = y
@@ -149,5 +149,5 @@
 /proc/record_diff(datum/record/a, datum/record/b)
 	. = list()
 	for(var/field in record_fields(a))
-		if("[a.vars[field]]" != "[b.vars[field]]")
+		if("[a.get_var_by_name(field)]" != "[b.get_var_by_name(field)]")
 			. += field

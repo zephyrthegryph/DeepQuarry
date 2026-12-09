@@ -33,7 +33,7 @@ struct BynameWrite;
 
 /// The name of the proc a line sits in: the nearest unindented definition line above it (`/type/proc/name(`, `/proc/name(`,
 /// `/type/name(`), as `/type/proc/name` text up to the parenthesis.
-fn enclosing_proc(lines: &[&str], idx: usize) -> String {
+pub(super) fn enclosing_proc(lines: &[&str], idx: usize) -> String {
     for i in (0..=idx).rev() {
         let l = lines[i];
         if l.starts_with('/') {
@@ -47,7 +47,7 @@ fn enclosing_proc(lines: &[&str], idx: usize) -> String {
 
 /// The raw line with its strings' text and any trailing `//` comment blanked to spaces (a string's quotes kept, an embedded `[...]` kept,
 /// so a key's offsets stay those of the raw line).
-fn blank_strings(raw: &str) -> String {
+pub(super) fn blank_strings(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let b = raw.as_bytes();
     let mut i = 0;
@@ -127,7 +127,7 @@ fn writes(code: &str, raw: &str) -> Vec<String> {
 }
 
 /// A key the analysis can bound: one literal text with no embedded expression, or `nameof(x)`.
-fn bounded(key: &str) -> bool {
+pub(super) fn bounded(key: &str) -> bool {
     let lit = key.len() >= 2 && key.starts_with('"') && key.ends_with('"') && !key[1..key.len() - 1].contains(['"', '[']);
     lit || (key.starts_with("nameof(") && key.ends_with(')'))
 }

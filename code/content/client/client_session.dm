@@ -61,7 +61,7 @@ CAPABILITIES(/datum/client_session)
 	if(client)
 		var/static/list/owned_vars = list("stat_panel", "tgui_panel", "loot_panel", "tooltips", "media", "inspect_panel", "ability_panel", "window_dock", "keybind_editor", "volume_panel", "fakeConversations")
 		for(var/var_name in owned_vars)
-			var/datum/owned = client.vars[var_name]
+			var/datum/owned = client.get_var_by_name(var_name)
 			if(owned)
 				ended_with(owned, src)
 			client.set_var_by_name(var_name, null)

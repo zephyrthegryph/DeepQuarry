@@ -166,7 +166,7 @@
 	for(var/name in thing.vars)
 		if(skip[name])
 			continue
-		var/value = thing.vars[name]
+		var/value = thing.get_var_by_name(name)
 		if(!islist(value))
 			continue
 		var/list/L = value
@@ -213,7 +213,7 @@
 /datum/benchmark/memory_breakdown/report/proc/engine_report()
 	var/list/lengths = list()
 	for(var/name in GLOB.vars)
-		var/value = GLOB.vars[name]
+		var/value = GLOB.get_var_by_name(name)
 		if(islist(value) && length(value) > 500)
 			lengths[name] = length(value)
 	lengths = sortTim(lengths, GLOBAL_PROC_REF(cmp_numeric_desc), associative = TRUE)

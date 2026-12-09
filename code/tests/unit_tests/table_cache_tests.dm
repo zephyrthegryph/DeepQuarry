@@ -199,8 +199,8 @@
 		var/datum/D = value
 		var/list/parts = list()
 		for(var/name in signature_vars_of(D))
-			var/v = D.vars[name]
-			if(v == initial(D.vars[name]))
+			var/v = D.get_var_by_name(name)
+			if(v == D.initial_var_by_name(name))
 				continue
 			parts += "[name]:[ref_datum_signature(v, depth + 1)]"
 		return "d[D.type]{[jointext(parts, ";")]}"

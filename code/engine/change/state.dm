@@ -168,7 +168,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 /// An on_change(when =) gate: a var name truthy on `E`, or a PROC_REF on it answering TRUE.
 /proc/rx_when_holds(datum/E, datum/reaction/R)
 	if(R.when_var)
-		return !!E.vars[R.when]
+		return !!E.get_var_by_name(R.when)
 	return !!call(E, R.when)()
 
 // ---------------------------------------------------------------- the relation ledger

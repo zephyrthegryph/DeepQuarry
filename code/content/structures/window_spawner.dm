@@ -15,7 +15,7 @@
 	var/win_path = /obj/structure/window/basic
 
 CAPABILITIES(/obj/effect/wingrille_spawn)
-	map_resolver(GLOBAL_PROC_REF(resolve_wingrille), vars = list("id", "win_path"))
+	map_resolver(GLOBAL_PROC_REF(resolve_wingrille), reads = list("id", "win_path"))
 
 /// The map resolver of window spawners: records the cell, then (once the load is in place, so every
 /// neighbouring spawner is known) builds a grille and windows on the sides without a neighbour.

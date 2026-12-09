@@ -70,12 +70,11 @@ GLOBAL_LIST_EMPTY(map_resolve_scratch)
 				names -= name
 		names_by_type[A.type] = names
 	var/list/out
-	var/list/all_vars = A.vars
 	for(var/name in names)
-		var/value = all_vars[name]
+		var/value = A.get_var_by_name(name)
 		if(islist(value))
 			LAZYSET(out, name, value)
-		else if(value != initial(A.vars[name]))
+		else if(value != A.initial_var_by_name(name))
 			LAZYSET(out, name, value)
 	return out
 

@@ -21,9 +21,9 @@ CAPABILITY_TYPE(look_from, CAP_LOOK_FROM, /datum/capability/lib/look_from, key =
 	var/datum/holder = A.holder
 	if(!from_var || !(from_var in holder.vars))
 		return
-	if(only_if && !holder.vars[only_if])
+	if(only_if && !holder.get_var_by_name(only_if))
 		return
-	var/value = holder.vars[from_var]
+	var/value = holder.get_var_by_name(from_var)
 	if(isnull(value))
 		return
 	var/list/formats = list("icon_state" = state, "item_state" = item, "icon_living" = living, "icon_dead" = dead, "icon_rest" = rest)

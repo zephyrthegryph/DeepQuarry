@@ -33,7 +33,7 @@
 
 /// Asks for a new name and stores it in `var_name`.
 /atom/proc/ask_name_var(mob/user, var_name = "created_name", message = "Enter new robot name", max_length = MAX_NAME_LEN)
-	open_request(src, /datum/prompt/text/name_var, PROC_REF(name_var_entered), answerer = user, question = message, title = name, default = vars[var_name], max_len = max_length, var_name = var_name)
+	open_request(src, /datum/prompt/text/name_var, PROC_REF(name_var_entered), answerer = user, question = message, title = name, default = get_var_by_name(var_name), max_len = max_length, var_name = var_name)
 
 /atom/proc/name_var_entered(datum/act/request/A)
 	var/datum/prompt/text/name_var/asked = A.answer

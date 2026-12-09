@@ -9,7 +9,7 @@
 
 CAPABILITIES(/obj/fiftyspawner)
 	variants(nameof(variant), PROC_REF(variant_table))
-	map_resolver(GLOBAL_PROC_REF(resolve_fiftyspawner), vars = list("type_to_spawn", "variant"))
+	map_resolver(GLOBAL_PROC_REF(resolve_fiftyspawner), reads = list("type_to_spawn", "variant"))
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/fiftyspawner/proc/variant_table()

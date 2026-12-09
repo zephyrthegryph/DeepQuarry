@@ -63,7 +63,7 @@
 	flash = 0
 
 CAPABILITIES(/obj/effect/instantboom)
-	map_resolver(GLOBAL_PROC_REF(resolve_instantboom), vars = list("devastation", "flash", "heavyboom", "lightboom"))
+	map_resolver(GLOBAL_PROC_REF(resolve_instantboom), reads = list("devastation", "flash", "heavyboom", "lightboom"))
 
 /// The map resolver of instant explosions: the explosion, where it was placed.
 /proc/resolve_instantboom(atom/loc, path, list/varedits)

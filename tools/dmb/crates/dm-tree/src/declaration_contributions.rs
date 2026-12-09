@@ -44,6 +44,8 @@ pub struct TypeContribution {
     owner: SymbolId,
     rows: Arc<[DeclarationRow]>,
     shape: Arc<[DeclarationShape]>,
+    /// `tree_identity::owner_digest` of the rows: the owner's part of the declaration identity.
+    digest: u128,
 }
 impl TypeContribution {
     pub fn owner(&self) -> SymbolId {
@@ -57,6 +59,9 @@ impl TypeContribution {
     }
     pub fn shared_shape(&self) -> &Arc<[DeclarationShape]> {
         &self.shape
+    }
+    pub(crate) fn digest(&self) -> u128 {
+        self.digest
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -193,12 +198,16 @@ impl KeyedDeclarations {
                 .filter(|prior| prior.shape.as_ref() == shape)
                 .map(|prior| Arc::clone(&prior.shape))
                 .unwrap_or_else(|| shape.into());
+            let digest = crate::tree_identity::owner_digest(
+                rows.iter().map(|row| (&row.skeleton, Some(row.metadata_fingerprint))),
+            );
             owners.insert(
                 owner,
                 Arc::new(TypeContribution {
                     owner,
                     rows: rows.into(),
                     shape,
+                    digest,
                 }),
             );
             changes.changed_owners += 1;

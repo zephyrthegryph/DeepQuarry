@@ -20,7 +20,7 @@ CAPABILITY_TYPE(wears, CAP_WEARS, /datum/capability/lib/wears, key = slot, item 
 	var/mob/holder = A.holder
 	if(!ismob(holder) || isnull(slot))
 		return
-	var/path = istext(item) ? holder.vars[item] : item
+	var/path = istext(item) ? holder.get_var_by_name(item) : item
 	if(!ispath(path, /obj/item))
 		return
 	var/obj/item/worn = new path(holder)

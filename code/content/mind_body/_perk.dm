@@ -78,7 +78,7 @@
 		return
 	for(var/V in var_changes)
 		if(V == "flags") // Bitflag merge, like traits.
-			S.set_var_by_name(V, S.vars[V] | var_changes[V])
+			S.set_var_by_name(V, S.get_var_by_name(V) | var_changes[V])
 		else
 			S.set_var_by_name(V, var_changes[V])
 

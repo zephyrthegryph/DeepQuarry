@@ -21,6 +21,6 @@ CAPABILITY_TYPE(body_effect, CAP_BODY_EFFECT, /datum/capability/lib/body_effect,
 		return
 	if(!isnull(when) && !condition_holds(holder, when))
 		return
-	var/path = istext(effect) ? holder.vars[effect] : effect
+	var/path = istext(effect) ? holder.get_var_by_name(effect) : effect
 	if(ispath(path, /datum/body_effect))
 		holder.apply_body_effect(path, null, holder)

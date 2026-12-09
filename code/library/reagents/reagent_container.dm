@@ -131,7 +131,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 /// A setting: the value written in the declaration, or what the holder's var of that name says now; `fallback` when neither is a value.
 /datum/capability/lib/reagent_container/proc/setting(atom/holder, value, fallback)
 	if(istext(value))
-		value = holder.vars[value]
+		value = holder.get_var_by_name(value)
 	return isnull(value) ? fallback : value
 
 /// The amount one transfer moves as the user chose it (the type's own default until they choose).
@@ -148,7 +148,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 /// The holder says how much a person may choose: its max var, if the capability names one, is a number (a golden cup has none: its amount is fixed).
 /datum/capability/lib/reagent_container/proc/range_known(datum/act/op/A)
 	var/atom/holder = A.holder
-	return !istext(transfer_max) || isnum(holder.vars[transfer_max])
+	return !istext(transfer_max) || isnum(holder.get_var_by_name(transfer_max))
 
 /// Whether `value` is an amount a person may choose: one of `transfer`, or (with a range declared) a whole number inside it.
 /datum/capability/lib/reagent_container/proc/amount_allowed(atom/holder, value)

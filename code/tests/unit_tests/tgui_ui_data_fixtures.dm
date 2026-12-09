@@ -71,7 +71,7 @@
 			failed["[type]"] = "spawn: [made.error || "deleted itself"]"
 			continue
 		if(!istext(window))
-			window = host.vars[declared.args["window_var"]]
+			window = host.get_var_by_name(declared.args["window_var"])
 		if(!istext(window) || fixtures[window])
 			continue
 		seen[window] = TRUE

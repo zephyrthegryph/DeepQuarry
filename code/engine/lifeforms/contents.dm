@@ -42,7 +42,7 @@
 	var/type = E.args["type"]
 	var/count = E.args["count"]
 	if(istext(count))
-		count = (count in holder.vars) ? holder.vars[count] : call(holder, count)()
+		count = (count in holder.vars) ? holder.get_var_by_name(count) : call(holder, count)()
 	if(!isnull(E.args["chance"]) && !roller_of(holder).chance(E.args["chance"]))
 		return null
 	if(ispath(type))
@@ -51,7 +51,7 @@
 		return
 	var/rolled
 	if(istext(type) && (type in holder.vars))
-		rolled = holder.vars[type] // nameof(type_var): a var holding the type, so a mapper or a subtype can change it
+		rolled = holder.get_var_by_name(type) // nameof(type_var): a var holding the type, so a mapper or a subtype can change it
 	else if(istext(type))
 		rolled = call(holder, type)(roller_of(holder))
 	else
@@ -136,7 +136,7 @@
 		var/language = E.args["language"]
 		var/list/languages = list(language)
 		if(istext(language) && (language in M.vars)) // nameof(var): the language (or list of them) the var holds
-			var/held = M.vars[language]
+			var/held = M.get_var_by_name(language)
 			languages = islist(held) ? held : (held ? list(held) : list())
 		for(var/name in languages)
 			M.lifeform_learn(name, E.args["speaks"])

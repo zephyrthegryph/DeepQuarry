@@ -8,7 +8,7 @@
 
 CAPABILITIES(/obj/fruitspawner)
 	variants(nameof(variant), PROC_REF(variant_table))
-	map_resolver(GLOBAL_PROC_REF(resolve_fruitspawner), vars = list("seedtype", "variant"))
+	map_resolver(GLOBAL_PROC_REF(resolve_fruitspawner), reads = list("seedtype", "variant"))
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/fruitspawner/proc/variant_table()

@@ -135,7 +135,7 @@ CAPABILITIES(/obj/structure/catwalk)
 	var/platecolor = "#858a8f" as text
 
 CAPABILITIES(/obj/effect/catwalk_plated)
-	map_resolver(GLOBAL_PROC_REF(resolve_catwalk_plated), vars = list("platecolor", "tile"))
+	map_resolver(GLOBAL_PROC_REF(resolve_catwalk_plated), reads = list("platecolor", "tile"))
 
 /// The map resolver of plated catwalk spawners: once the load is in place, a plated catwalk (unless
 /// the tile already has one).

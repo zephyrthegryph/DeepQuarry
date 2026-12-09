@@ -110,7 +110,7 @@
 		var/datum/owner = vars_target
 		if(!isdatum(owner) || !(special in owner.vars))
 			return
-		vars_target = owner.vars[special]
+		vars_target = owner.get_var_by_name(special)
 	debug_variables(vars_target)
 	return TRUE
 

@@ -1329,7 +1329,7 @@ GLOBAL_LIST_INIT(metainfo_fields, list(
 /mob/living/proc/ask_metainfo(mob/user, field, reopen = TRUE, list/chain)
 	var/list/F = metainfo_field(field)
 	var/message = F[3] ? "Enter any information you'd like others to see relating to your [F[3]] roleplay preferences. This will not be saved permanently unless you click save in the OOC notes panel! Type \"!clear\" to empty." : "Enter any information you'd like others to see, such as Roleplay-preferences. This will not be saved permanently unless you click save in the OOC notes panel!"
-	open_request(src, /datum/prompt/text/metainfo, PROC_REF(metainfo_entered), answerer = src, question = message, default = html_decode(identity().vars[F[1]]), field = field, reopen = reopen, chain = chain)
+	open_request(src, /datum/prompt/text/metainfo, PROC_REF(metainfo_entered), answerer = src, question = message, default = html_decode(identity().get_var_by_name(F[1])), field = field, reopen = reopen, chain = chain)
 
 /// One OOC note field. A cancel skips to the next field of the chain.
 /datum/prompt/text/metainfo

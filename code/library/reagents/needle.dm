@@ -81,12 +81,12 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 /datum/capability/lib/needle/proc/mode_of(atom/holder)
 	if(isnull(modes))
 		return holder.reagents?.total_volume ? NEEDLE_INJECT : NEEDLE_DRAW
-	return holder.vars[modes]
+	return holder.get_var_by_name(modes)
 
 /datum/capability/lib/needle/proc/mode_set(atom/holder, value)
 	if(isnull(modes))
 		return
-	if(holder.vars[modes] == value)
+	if(holder.get_var_by_name(modes) == value)
 		return
 	holder.set_var_by_name(modes, value)
 	tracked_changed(holder, modes) // what a TRACKED setter does: a look that shows the mode redraws
@@ -95,7 +95,7 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 /datum/capability/lib/needle/proc/time_of(atom/holder)
 	var/value = needle_time
 	if(istext(value))
-		value = holder.vars[value]
+		value = holder.get_var_by_name(value)
 	return isnum(value) ? value : 3 SECONDS
 
 // ---- conditions: which op a click is (x(datum/act/op/A), pure) ----
@@ -392,7 +392,7 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 /proc/needle_inject_finish(atom/holder, mob/user, mob/living/target, trans, contained, modes)
 	if(QDELETED(holder) || !holder.reagents)
 		return
-	if(!isnull(modes) && holder.reagents.total_volume <= 0 && holder.vars[modes] == NEEDLE_INJECT)
+	if(!isnull(modes) && holder.reagents.total_volume <= 0 && holder.get_var_by_name(modes) == NEEDLE_INJECT)
 		holder.set_var_by_name(modes, NEEDLE_DRAW)
 		tracked_changed(holder, modes)
 	if(QDELETED(user))

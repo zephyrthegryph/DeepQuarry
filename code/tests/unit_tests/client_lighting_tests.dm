@@ -107,7 +107,7 @@
 /// Marks every client lighting counter a test may move, so teardown restores them.
 /datum/unit_test/proc/client_glow_counters_restore()
 	for(var/counter in list(nameof(GLOB.client_glow_trace_lines), nameof(GLOB.client_glow_flushes), nameof(GLOB.client_glow_flush_changes), nameof(GLOB.client_glow_reconsiders), nameof(GLOB.client_glow_reach_builds), nameof(GLOB.client_flat_light_refreshes), nameof(GLOB.client_flat_light_recolours), nameof(GLOB.client_flat_light_makes)))
-		set_global(counter, GLOB.vars[counter])
+		set_global(counter, GLOB.get_var_by_name(counter))
 
 // ---- the screen (client_lighting_screen.dm) ----
 
@@ -117,7 +117,7 @@
 
 /datum/unit_test/client_lighting_dark_base/Run()
 	for(var/screen_var in list(nameof(GLOB.client_glow_base), nameof(GLOB.client_walls_plane_master), nameof(GLOB.client_spread_plane_master), nameof(GLOB.client_visible_plane_master), nameof(GLOB.client_glow_spread_relay), nameof(GLOB.client_floor_plane_master), nameof(GLOB.client_flat_plane_master)))
-		set_global(screen_var, GLOB.vars[screen_var]) // the shared screen objects are made on first use; teardown restores
+		set_global(screen_var, GLOB.get_var_by_name(screen_var)) // the shared screen objects are made on first use; teardown restores
 	var/turf/fixed
 	for(var/turf/T as anything in block(locate(1, 1, 1), locate(world.maxx, world.maxy, world.maxz)))
 		if(!T.has_dynamic_lighting())
@@ -145,7 +145,7 @@
 	wall_tile.client_glow_wall_sync()
 	TEST_ASSERT(client_walls_tile() in wall_tile.underlays, "a turf that stops blocking keeps its walls tile until its floor gradient is drawn: it is never unlit between the two")
 	for(var/counter in list(nameof(GLOB.lighting_smooth_redraws), nameof(GLOB.lighting_smooth_applied), nameof(GLOB.lighting_smooth_rust_ms), nameof(GLOB.lighting_smooth_apply_ms)))
-		set_global(counter, GLOB.vars[counter]) // the draw counts itself; teardown restores
+		set_global(counter, GLOB.get_var_by_name(counter)) // the draw counts itself; teardown restores
 	corner_layer_queue(list(wall_tile))
 	lighting_smooth_draw_batch(LIGHTING_SMOOTH_RENDERS_MAX) // what lighting_smooth_step() does for a redraw it reaches
 	client_glow_wall_release(wall_tile)
@@ -286,7 +286,7 @@
 
 /datum/unit_test/client_flat_light_over_wall_spread/Run()
 	for(var/screen_var in list(nameof(GLOB.client_glow_base), nameof(GLOB.client_walls_plane_master), nameof(GLOB.client_spread_plane_master), nameof(GLOB.client_visible_plane_master), nameof(GLOB.client_glow_spread_relay), nameof(GLOB.client_floor_plane_master), nameof(GLOB.client_flat_plane_master)))
-		set_global(screen_var, GLOB.vars[screen_var]) // the shared screen objects are made on first use; teardown restores
+		set_global(screen_var, GLOB.get_var_by_name(screen_var)) // the shared screen objects are made on first use; teardown restores
 	client_glow_counters_restore()
 	var/turf/T = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
@@ -336,7 +336,7 @@
 
 /datum/unit_test/client_self_drawn_once/Run()
 	for(var/screen_var in list(nameof(GLOB.client_glow_base), nameof(GLOB.client_walls_plane_master), nameof(GLOB.client_spread_plane_master), nameof(GLOB.client_visible_plane_master), nameof(GLOB.client_glow_spread_relay), nameof(GLOB.client_floor_plane_master), nameof(GLOB.client_flat_plane_master)))
-		set_global(screen_var, GLOB.vars[screen_var]) // the shared screen objects are made on first use; teardown restores
+		set_global(screen_var, GLOB.get_var_by_name(screen_var)) // the shared screen objects are made on first use; teardown restores
 	client_glow_counters_restore()
 	var/turf/T = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
@@ -524,7 +524,7 @@
 
 /datum/unit_test/client_flat_light_chain/Run()
 	for(var/screen_var in list(nameof(GLOB.client_glow_base), nameof(GLOB.client_walls_plane_master), nameof(GLOB.client_spread_plane_master), nameof(GLOB.client_visible_plane_master), nameof(GLOB.client_glow_spread_relay), nameof(GLOB.client_floor_plane_master), nameof(GLOB.client_flat_plane_master)))
-		set_global(screen_var, GLOB.vars[screen_var])
+		set_global(screen_var, GLOB.get_var_by_name(screen_var))
 	client_glow_counters_restore()
 	// The chain: floor plane master -> hidden target -> added by the lighting master over the base -> multiplied over the world.
 	var/list/screen = client_glow_screen_objects()

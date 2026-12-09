@@ -69,7 +69,7 @@ GLOBAL_LIST_INIT(gib_pattern_robot, list( \
 	icon_state = "gibspawn"
 
 CAPABILITIES(/obj/effect/gibspawner)
-	map_resolver(GLOBAL_PROC_REF(resolve_gibspawner), vars = list("bloodcolor", "fleshcolor"))
+	map_resolver(GLOBAL_PROC_REF(resolve_gibspawner), reads = list("bloodcolor", "fleshcolor"))
 
 /proc/resolve_gibspawner(atom/loc, path, list/varedits)
 	var/obj/effect/gibspawner/P = path

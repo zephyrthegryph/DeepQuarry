@@ -49,11 +49,11 @@ CAPABILITIES(/datum/dna2/record)
 				own_clear(newrecord, nameof(newrecord.dna), OWN_DELETE)
 				rel_set(newrecord, nameof(newrecord.dna), dna.Clone())
 				continue
-		if(islist(vars[A]))
-			var/list/L = vars[A]
+		if(islist(get_var_by_name(A)))
+			var/list/L = get_var_by_name(A)
 			newrecord.set_var_by_name(A, L.Copy())
 			continue
-		newrecord.set_var_by_name(A, vars[A])
+		newrecord.set_var_by_name(A, get_var_by_name(A))
 	return newrecord
 
 /////////////////////////// DNA MACHINES

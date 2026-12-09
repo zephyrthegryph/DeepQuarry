@@ -1,10 +1,10 @@
-# Typed contracts checked at compile time (design; change 1 is built, section 6)
+# Typed contracts checked at compile time (design; changes 1 and 2 are built, sections 6 and 7)
 
 The question (coordinator for the user, 2026-12-08): if a declared type on a field, a parameter or a list's elements were a
 contract, could a whole-program analysis prove every write against it, and report the sites it cannot, with **no
 run-time checks**? This file is the design, what it would report on the test image today, and the game changes it needs,
-ranked. The user approved change 1 (bound every by-name write) on 2026-12-08; it is built (section 6). The other changes are
-still **proposals for the user**.
+ranked. The user approved change 1 (bound every by-name write) on 2026-12-08; it is built (section 6). The user approved
+change 2 (bound every by-name read) the same day; it is built (section 7). The other changes are still **proposals for the user**.
 
 The analysis is `crates/type-infer` (`runtime/docs/type_inference.md`). Its numbers come from the runs of that file's
 section 5 on `fluffstation.test.dmb`.
@@ -161,4 +161,76 @@ section 5): a by-name **read** `D.vars[k]` with a name it cannot bound may retur
 `vars` list reaches ordinary values (about 600 such reads), escapes into what the analysis does not follow, and every store into
 an unfollowed list is then a possible field write. `global.vars` escapes the same way. The next change is the read side:
 `D.get_var_by_name(name)` with no `vars` branch, and the same lint for reads. That is a new proposal, not part of decision 1.
+(Built as change 2: section 7.)
+
+## 7. Built: change 2, every by-name read bounded (lane 4, 2026-12-09)
+
+What exists now:
+
+- **`D.get_var_by_name(name)`, `D.initial_var_by_name(name)`, `D.saved_var_by_name(name)`, `global_var_by_name(name)`**,
+  generated (`tools/analyze/src/gens/var_getters.rs`, `code/engine/_generated/var_getters.dm`): one proc on `/datum` (`/client`
+  is a datum to the compiler) and one global proc. Each first returns what a missing variable reads (null, FALSE for
+  `issaved`) when the name is `"vars"`, then reads through the host (`vars[name]`, `initial(vars[name])`, `issaved(vars[name])`,
+  `global.vars[name]`). `doc/rewrite/api_reference.md` section 4.
+- **Every computed-name read calls them** (525 sites in 191 files, converted mechanically: `R.vars[K]`, `initial(R.vars[K])`,
+  `issaved(R.vars[K])`, `global.vars[K]`), and every use of a `vars` list as a value is gone: aliases (`var/list/L = D.vars`),
+  copies (`vars.Copy()`), `vars.Find(k)` (now `k in D.vars`), `json_encode(vars)` (a name -> value list built through the reader),
+  locals and parameters named `vars` (the state decoders' `saved`). `map_resolver(vars = ...)` is renamed `reads =`.
+- **The `byname_read` lint** (`tools/analyze/src/lints/byname_read.rs`, hard, no ALLOW, no lists): a `vars[K]` read whose name
+  is not a literal text or `nameof()`, or a `vars` list used as anything but `k in X.vars` / `for(k in X.vars)` /
+  `NAMEOF(D, vars)`, fails. The generated files are the only place the host's read is written.
+- **The analysis proves the bound from the guard** (`runtime/crates/type-infer`): `x == "t"` / `x != "t"` on a slot is a fact
+  (`Narrow::Text`); its failing branch for `"vars"` makes the slot any text but `"vars"` (`lattice::NOT_VARS`), and a computed
+  `vars[x]` or `global.vars[x]` read with such a key no longer joins the `vars` list. No assert, no run-time check: the guard is
+  game code the analysis reads like any `istype()`.
+- **The other two leaks are closed**: `global.vars` (the global reader; `vars lists escape: false, global.vars escapes: false`
+  in both runs; the image lists `global.vars` itself as a global named `vars`, so the guarded read's aggregate leaves that one
+  out, and a key that cannot be `"vars"` (no text, or one known other text) is bounded like a guarded one) and the `/sound` `operator:=` copy, a built-in proc that iterates `vars`: it no longer reaches a `vars` list
+  (with no escape its by-name write is bounded like any other), and it is now the source of 58 unknown fields, not of every field.
+- **The table keys same-named globals apart** (`type-infer` `table::global_keys`): the statics of several procs share a name
+  (`data`, `made`, `pristine`, ...); with them proven, keying by name alone joined them and the store check reported 24
+  violations. Each is now `<name>#<n>`.
+
+**Decision (recorded for the user): one guarded host read, not a switch per type.** The first build generated the proposal as
+written: per type a `switch(name)` with one branch per declared variable, `..()` up the chain. Measured (a micro-benchmark with
+the human chain's branch counts, 2/74/37/88/157/15/50; ns per read, loop included; DreamDaemon / bworld):
+
+| read | `D.vars[k]` inline | switch per type | guarded reader |
+|---|---:|---:|---:|
+| a leaf var, first case | 435 / 382 | 843 / 481 | 852 / 2 387 |
+| a leaf var, last case | 498 / 377 | 1 378 / 1 275 | 932 / 2 707 |
+| a `/datum` var (6 calls up) | 554 / 344 | 6 786 / 8 281 | 893 / 2 470 |
+| an `/atom`-level var, last case | 388 / 357 | 8 617 / 9 312 | 1 761 (noise) / 2 442 |
+| a direct field read, for scale | 492 / 130 | | |
+
+DreamDaemon compares the cases one at a time, so a base var read from a deep type cost 15-20 times the inline read; the boot
+profile spent 4.4 % of its samples in the switch readers. The guarded reader costs an inline read plus one call (about
+0.4 us more) on DreamDaemon. The analysis gets the same bound either way: a computed read reaches the receiver's variables
+through one aggregate location in both.
+
+**bworld (RustyDream) cost.** A `vars[name]` read in a short call built the object's `vars` list again on every call (the list
+dies with the frame; 420 names copied: about 6 us). `bvm` now keeps one freed `vars` list per type and reuses it
+(`ListStore::take_vars_spare`, `crates/bvm/src/list.rs`): 2.2-2.8 us. Still about 7 times the inline read; the readers are
+3.56 % of the profiled bworld boot's samples (4.0 s of 112.5 s; the switch readers were 4.35 %): `pool_release` 0.89 s,
+`refresh_settle_created` 0.52 s, `def_freeze_digest` 0.35 s, `look_cache_key` 0.32 s, `datum_signature` 0.27 s. The next step is a fused read in bworld that does not make the list
+(`GetSrcField vars` + index), not a change to the game.
+
+**Hot sites with a name known when the code is generated: none that matter.** The hot callers read names from tables built at
+run time (the pool's reset plan, the definition digest, the lifecycle scan, the look-cache key's names, the ownership tables);
+the one family that passes a name it knows (`rel_set(src, nameof(x), v)`, from code and from `declare.dm`) is 0.15 % of the
+profiled boot. None was converted to a direct read: there is no static name at those sites to generate it from.
+
+**What it buys** (`fluffstation.test.dmb` of this lane, `runtime/tools/type_infer_runs.sh`; type_inference.md section 5):
+
+| | lane 3 (writes bounded) | lane 4 (reads bounded) |
+|---|---:|---:|
+| fields with one kind | 0 | 1 837 of 27 781 (6.6 %) |
+| globals with one kind | 0 | 2 975 of 4 792 (62.1 %), the same with lists followed |
+| parameters with one kind | 0 | 0 |
+| store check (violations) | 0 | 0 (110.1 M stores checked) |
+
+**Parameters are still 0.** The cause is no longer `vars`: `call(owning_source(), delegate_no)(arguments)`
+(`/datum/tgui_modal/boolean/on_answer`, `code/library/ui/tgui/modal.dm:350`) calls a proc named at run time, so its arguments
+may reach any proc's parameters (in the first bounded run, 133 909 unknown fields and parameters traced to it). Bounding `call()` by a computed name is
+the next change (a proposal: the delegate is a `PROC_REF`, so a declared proc-ref type would give its target set).
 

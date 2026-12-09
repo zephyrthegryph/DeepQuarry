@@ -89,7 +89,7 @@ GLOBAL_LIST_INIT(airlock_editable_tags, list("id_tag", "tag_exterior_door", "tag
 	if(panel_open)
 		var/list/tags = list()
 		for(var/tag_name in editable_tags())
-			tags[tag_name] = vars[tag_name]
+			tags[tag_name] = get_var_by_name(tag_name)
 		data["tags"] = tags
 
 		data["frequency"] = frequency
@@ -138,7 +138,7 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/airlock)
 
 /obj/machinery/embedded_controller/radio/airlock/proc/edit_tag_default(datum/act/op/A)
 	var/tag_name = A.args["tag"]
-	return (tag_name in editable_tags()) ? vars[tag_name] : null
+	return (tag_name in editable_tags()) ? get_var_by_name(tag_name) : null
 
 /// The answered tag is set: its keyed relation drops the old devices and links the new ones.
 /obj/machinery/embedded_controller/radio/airlock/proc/ui_act_edit_tag(datum/act/op/A, tag)

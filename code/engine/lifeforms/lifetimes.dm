@@ -214,7 +214,7 @@ GLOBAL_ALIST_EMPTY(lives_scope_of)
 	var/alive = TRUE
 	var/datum/scope_datum = null
 	if(istext(scope) && (scope in holder.vars))
-		var/value = holder.vars[scope]
+		var/value = holder.get_var_by_name(scope)
 		if(isdatum(value))
 			scope_datum = value
 			alive = !QDELETED(scope_datum)

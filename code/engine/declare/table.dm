@@ -441,7 +441,7 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 		return TRUE
 	var/default_value = null
 	if(info.key_param in def.vars)
-		default_value = initial(def.vars[info.key_param])
+		default_value = def.initial_var_by_name(info.key_param)
 	return isnull(default_value) ? FALSE : "[default_value]" == def.selector
 
 /proc/table_find_cap_centry(datum/type_table/T, datum/capability/def)

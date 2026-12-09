@@ -224,7 +224,10 @@ GLOBAL_VAR_INIT(astar_visualization_persist, 3 SECONDS)
 			#ifdef ASTAR_DEBUGGING
 			astar_wipe_colors_after(turfs_got_colored, GLOB.astar_visualization_persist + debug_t)
 			#endif
-			CRASH("A* hit node limit - something went horribly wrong! args: [json_encode(args)]; vars: [json_encode(vars)]")
+			var/list/fields = list()
+			for(var/name in vars)
+				fields[name] = get_var_by_name(name)
+			CRASH("A* hit node limit - something went horribly wrong! args: [json_encode(args)]; vars: [json_encode(fields)]")
 
 	#ifdef ASTAR_DEBUGGING
 	astar_wipe_colors_after(turfs_got_colored, GLOB.astar_visualization_persist + debug_t)

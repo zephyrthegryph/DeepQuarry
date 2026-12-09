@@ -74,7 +74,7 @@
 		return
 	// A subtype's own compiled value counts as given (`default`: the declaring type's value of the var; BYOND has no initial() by name on a path). overrides = TRUE computes anyway.
 	if(!E.args["overrides"])
-		var/compiled = initial(holder.vars[target])
+		var/compiled = holder.initial_var_by_name(target)
 		if(!islist(compiled) && compiled != E.args["default"])
 			return
 	var/value = call(holder, E.args["gen"])(target)
