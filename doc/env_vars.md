@@ -175,7 +175,7 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `MOVE_EQUIV_OVERLAY` | `tools/ci/move_equiv.sh` |  | `overlay="${MOVE_EQUIV_OVERLAY:-}"` |
 | `MOVE_EQUIV_PLAIN` | `tools/ci/move_equiv.sh` |  | `if [ "${MOVE_EQUIV_PLAIN:-}" = "1" ]; then mapargs=(); fi` |
 | `NATIVE_ADMISSION_MAX_MIN` | `tools/build/lib/admission_retry.ts` |  | `const minutes = Number(process.env.NATIVE_ADMISSION_MAX_MIN);` |
-| `NATIVE_COMPILER` | `tools/build/build.ts`, `tools/build/lib/compiler_invocation.test.ts`, `tools/build/lib/compiler_selection.test.ts`, `tools/build/lib/compiler_selection.ts` | `nativeCompilerPath(` | `return compilerMode() === 'native' && !process.env.NATIVE_COMPILER;` |
+| `NATIVE_COMPILER` | `tools/build/build.ts`, `tools/build/lib/compiler_invocation.test.ts`, `tools/build/lib/compiler_selection.test.ts`, `tools/build/lib/compiler_selection.ts` | `nativeCompilerPath(` | The compiler this build runs: DMBC_BIN, else NATIVE_COMPILER (named on purpose: the prewarm of a candidate compiler sets it to the |
 | `NATIVE_ENGINE_TEMPLATE` | `tools/build/lib/compiler_invocation.test.ts`, `tools/build/lib/compiler_selection.test.ts`, `tools/build/lib/compiler_selection.ts` |  | `if (process.env.NATIVE_ENGINE_TEMPLATE) return process.env.NATIVE_ENGINE_TEMPLATE;` |
 | `NATIVE_NO_DAEMON` | `tools/build/lib/compile_root.ts`, `tools/build/lib/compiler_selection.test.ts`, `tools/build/lib/compiler_selection.ts`, `tools/build/lib/dmbc_prewarm.ts` | `0` | A caller that set NATIVE_NO_DAEMON=1 prewarms with a one-shot compile (the child inherits it): it leaves no session, but the |
 | `NATIVE_OUTPUT_STORE` | `tools/build/lib/compiler_selection.ts` |  | `if (!artifacts && process.env.NATIVE_OUTPUT_STORE) args.push('--output-store', path.resolve(process.env.NATIVE` |
@@ -221,7 +221,7 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `TEST_STALENESS_FULL_EVERY` | `tools/build/lib/suite_runner.ts` |  | `const every = Number(env.TEST_STALENESS_FULL_EVERY);` |
 | `TGUI_PREVIEW_CACHE` | `tools/tgui_preview/capture.ts`, `tools/tgui_preview/render.ts` | `E:/fluff-cache/tgui-preview` | `const CACHE = process.env.TGUI_PREVIEW_CACHE ?? 'E:/fluff-cache/tgui-preview';` |
 | `TGUI_SPRITES` | `tools/tgui_preview/capture.ts`, `tools/tgui_preview/render.ts` | `E:/fluff-cache/tgui-sprites/current` | `process.env.TGUI_SPRITES ?? 'E:/fluff-cache/tgui-sprites/current';` |
-| `TOOLS_CACHE_ROOT` | `tools/build/build.ts`, `tools/build/lib/dmbc_daemons.ts`, `tools/ci/test_disk_budget.sh`, `tools/disk_budget.sh` | `E:/fluff-cache` | `CACHE="${TOOLS_CACHE_ROOT:-E:/fluff-cache}"; CACHE="${CACHE%/}"` |
+| `TOOLS_CACHE_ROOT` | `tools/build/build.ts`, `tools/build/lib/dmbc_daemons.ts`, `tools/ci/test_disk_budget.sh`, `tools/disk_budget.sh` (+1) | `E:/fluff-cache` | `zero_fill_log_path() { printf '%s' "${ZERO_FILL_LOG:-${TOOLS_CACHE_ROOT:-E:/fluff-cache}/lane-pool/zero-fill.t` |
 | `TS_NO_SELF_UPDATE` | `tools/test_server.sh` |  | on the next restart. TS_SELF=1 marks the re-run; TS_NO_SELF_UPDATE=1 turns it off. |
 | `TS_SELF` | `tools/test_server.sh` |  | on the next restart. TS_SELF=1 marks the re-run; TS_NO_SELF_UPDATE=1 turns it off. |
 | `TS_SELF_DIR` | `tools/test_server.sh` | `E:/fluff-cache/test-server-self` | `SELF_DIR="${TS_SELF_DIR:-E:/fluff-cache/test-server-self}"` |
@@ -241,3 +241,4 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `WT_KEEP_FILE` | `tools/worktree.sh` | `E:/fluff-cache/worktree-keep.txt` | `keep_file_names() { sed 's/#.*//' "${WT_KEEP_FILE:-E:/fluff-cache/worktree-keep.txt}" 2>/dev/null \| tr -d '` |
 | `WT_MAX` | `tools/worktree.sh` | `8` | `MAX="${WT_MAX:-8}"; MIN_FREE="${WT_MIN_FREE_GB:-60}"` |
 | `WT_MIN_FREE_GB` | `tools/worktree.sh` | `60` | `MAX="${WT_MAX:-8}"; MIN_FREE="${WT_MIN_FREE_GB:-60}"` |
+| `ZERO_FILL_LOG` | `tools/ci/test_lane_pool.sh`, `tools/lib/zero_fill_repair.sh` | `${TOOLS_CACHE_ROOT:-E:/fluff-cache` | The log (ZERO_FILL_LOG, default <cache>/lane-pool/zero-fill.tsv, a state table of tools/ci/disk_budget.toml) has one line per repaired |
