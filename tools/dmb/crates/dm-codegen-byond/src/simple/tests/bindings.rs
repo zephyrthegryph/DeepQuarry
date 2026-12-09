@@ -205,7 +205,13 @@ fn untyped_lexical_bindings_do_not_inherit_outer_type_queries() {
                     "{errors:?}"
                 );
             } else {
-                assert!(result.is_ok(), "{:?}", result.as_ref().err());
+                // DreamMaker 516.1687: a dot read on a local or formal declared without a type is "value.member: undefined var",
+                // whatever vars exist anywhere.
+                let errors = result.err().expect("an untyped receiver has no members");
+                assert!(
+                    errors.iter().any(|error| error.reason == "value.member: undefined var"),
+                    "{errors:?}"
+                );
             }
             assert!(
                 host.0.lock().unwrap().is_empty(),

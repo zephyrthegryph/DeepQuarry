@@ -66,9 +66,10 @@ fn selected_coordinates_are_body_relative_and_invalid_context_is_an_explicit_gap
 #[test]
 fn property_and_call_facts_record_runtime_dispatch_without_receiver_type_guesses() {
     // DreamMaker 516.1687 rejects `holder.method(value)`, `holder:method(value)` and `holder?.method(value)` on an
-    // untyped formal when no proc `method` exists ("holder.method: undefined proc"), so the only valid runtime
-    // dispatch on an untyped receiver is a property access and `call(holder, "method")`.
-    let source = dm_syntax::parse("/proc/read(holder,value)\n    holder.foo = value\n    call(holder,\"method\")(value)\n    return holder.foo\n");
+    // untyped formal when no proc `method` exists ("holder.method: undefined proc"), and `holder.foo` on one whatever vars exist
+    // ("holder.foo: undefined var"), so the only valid runtime dispatch on an untyped receiver is a colon property access and
+    // `call(holder, "method")`.
+    let source = dm_syntax::parse("/proc/read(holder,value)\n    holder:foo = value\n    call(holder,\"method\")(value)\n    return holder:foo\n");
     let body = dm_syntax::parse_body_items(&source.items[0].children);
     assert!(body.diagnostics.is_empty(), "{:?}", body.diagnostics);
     let inputs = crate::ProcedureInputs {
