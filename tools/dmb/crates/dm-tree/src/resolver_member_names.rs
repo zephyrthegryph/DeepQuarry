@@ -9,7 +9,8 @@ impl SemanticTree {
     pub(crate) fn refresh_member_callable_names(&mut self) {
         let mut names = BTreeMap::new();
         let root = SymbolId::of("/");
-        for node in self.members.iter() {
+        // Declared members only: a freed slot (a member a stable splice removed) names nothing.
+        for (_, node) in self.members_in_order() {
             if self.types[node.owner.index()].path == root || node.metadata.procedure.is_none() {
                 continue;
             }
