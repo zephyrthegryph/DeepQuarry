@@ -825,9 +825,15 @@ const analyzeStandalone = (): boolean => process.env.ANALYZE_STANDALONE === '1';
 
 /** Points ANALYZE_BIN at the compiler: a hard link (a copy where links fail) plus `<bin>.target` naming the compiler itself. */
 function linkAnalyzeToCompiler(): void {
+  // The compiler this build runs: DMBC_BIN, else NATIVE_COMPILER (named on purpose: the prewarm of a candidate compiler sets it to the
+  // candidate, which was built from this very tree), else the published one.
+  const named = process.env.NATIVE_COMPILER;
+  const chosen = dmbcBinOverride() || (named && (path.isAbsolute(named) || /[\\/]/.test(named)) ? path.resolve(named) : undefined);
   // A checkout whose committed analyzer changes the published compiler lacks would lint with the published analyzer, not its own: refuse
-  // loudly (a private build covers uncommitted changes; DMBC_BIN names its compiler on purpose).
-  if (!dmbcBinOverride() && !privateCompilerBuild()) {
+  // loudly (a private build covers uncommitted changes; a named compiler is chosen on purpose). The prewarm of a new compiler used to fail
+  // here: `current` is still the old compiler while the tree already has the new analyzer, so the warm-up exited 1 and the first real
+  // compile on the new compiler was cold.
+  if (!chosen && !privateCompilerBuild()) {
     const missing = analyzerChangesMissingFromCurrent(process.cwd());
     if (missing.length) {
       Juke.logger.error(
@@ -837,7 +843,7 @@ function linkAnalyzeToCompiler(): void {
       throw new Juke.ExitCode(1);
     }
   }
-  const compiler = path.resolve(dmbcBinOverride() || sharedDmbcExe('dmbc'));
+  const compiler = path.resolve(chosen || sharedDmbcExe('dmbc'));
   if (!fs.existsSync(compiler)) {
     Juke.logger.warn(`analyze: the compiler ${compiler} is missing; the lint engine cannot run`);
     return;
