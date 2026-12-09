@@ -722,18 +722,23 @@ slots_selftest() {
 	tmp="$(mktemp -d)"
 	export MACHINE_SLOTS_DIR="$tmp" SLOTS_POLL_SEC=1 SLOTS_HEARTBEAT_SEC=1 SLOTS_CARGO=1 SLOT_WORKTREE=/x/selftest
 	echo "selftest in $tmp"
-	# 1. capacity 1: three 3 s runs finish in order, one at a time.
-	( bash "$0" run cargo --label a -- bash -c 'echo a-start; sleep 4; echo a-end' >"$tmp/a.log" 2>&1 ) & p1=$!
-	sleep 1
-	( bash "$0" run cargo --label b -- bash -c 'echo b-start; sleep 3; echo b-end' >"$tmp/b.log" 2>&1 ) & p2=$!
-	sleep 1
+	# Each step waits for the state it needs (polled, with a ceiling far above an idle machine's time), never a fixed sleep: under load (a
+	# ratchet run beside the engine) the holders took longer than the old 1-3 s sleeps to get or queue for the slot and the cases failed.
+	local _n
+	_st_wait() { _n=300; while [ "$_n" -gt 0 ]; do eval "$1" && return 0; sleep 0.2; _n=$((_n - 1)); done; return 1; }
+	# 1. capacity 1: three runs finish in order, one at a time. a holds the slot until both others are queued.
+	( bash "$0" run cargo --label a -- bash -c 'echo a-start; while [ ! -e "$1/a.go" ]; do sleep 0.2; done; echo a-end' _ "$tmp" >"$tmp/a.log" 2>&1 ) & p1=$!
+	_st_wait 'grep -q a-start "$tmp/a.log" 2>/dev/null'
+	( bash "$0" run cargo --label b -- bash -c 'echo b-start; sleep 1; echo b-end' >"$tmp/b.log" 2>&1 ) & p2=$!
+	_st_wait 'bash "$0" status cargo | grep -q "'"'b'"'"'
 	( SLOT_PRIORITY=0 bash "$0" run cargo --label c-priority -- bash -c 'echo c-start; sleep 1; echo c-end' >"$tmp/c.log" 2>&1 ) & p3=$!
-	sleep 1
+	_st_wait 'bash "$0" status cargo | grep -q "'"'c-priority'"'"'
 	out="$(bash "$0" status cargo)"
+	: >"$tmp/a.go"
 	echo "$out"
 	echo "$out" | grep -q "'a'" && echo "$out" | grep -q "waiting" || { echo "FAIL: status should show a holder and waiters"; ok=0; }
 	wait "$p1" "$p2" "$p3"
-	# c arrived last but has priority 0: it must start before b (a holds the only slot until its 3 s end).
+	# c arrived last but has priority 0: it must start before b (a holds the only slot until both are queued).
 	local order
 	order="$(awk -F'\t' '{ print $5 }' "$tmp/events.tsv" | tr '\n' ' ')"
 	echo "release order: $order"
@@ -741,7 +746,7 @@ slots_selftest() {
 	# 2. a crashed holder (kill -9) is reclaimed by the next waiter.
 	local self="$0" wp
 	bash -c 'source "$0"; slots_acquire cargo doomed >/dev/null; exec sleep 60' "$self" >"$tmp/d.log" 2>&1 &
-	sleep 3
+	_st_wait '[ -n "$(sed -n "s/^pid=//p" "$tmp/cargo/slot.1/owner" 2>/dev/null)" ]'
 	wp="$(sed -n 's/^pid=//p' "$tmp/cargo/slot.1/owner" 2>/dev/null)"
 	[ -n "$wp" ] || { echo "FAIL: the doomed holder never got the slot"; ok=0; }
 	kill -9 "$wp" 2>/dev/null
@@ -757,11 +762,12 @@ slots_selftest() {
 	# 5. a group is clamped to the capacity and starts only when it has all its slots; two groups never run each on part of the budget.
 	export SLOTS_TEST_WORLD=3 SLOTS_MERGE_RESERVE=0
 	[ "$(slots_group_size test_world 9)" = 3 ] && [ "$(slots_group_size test_world 2)" = 2 ] || { echo "FAIL: group size clamp"; ok=0; }
-	bash -c 'source "$0"; slots_group_acquire test_world 2 g1 >/dev/null; sleep 6; slots_group_release' "$self" & p1=$!
-	sleep 2
+	bash -c 'source "$0"; slots_group_acquire test_world 2 g1 >/dev/null; : >"$1/g1.held"; while [ ! -e "$1/g1.go" ]; do sleep 0.2; done; slots_group_release' "$self" "$tmp" & p1=$!
+	_st_wait '[ -e "$tmp/g1.held" ]'
 	bash -c 'source "$0"; slots_group_acquire test_world 2 g2 >"$1"; echo started >>"$1"; slots_group_release' "$self" "$tmp/g2.log" & p2=$!
-	sleep 2
+	sleep 2   # g2 must not start while g1 holds 2 of 3 (a slow host only gives it less time to go wrong)
 	grep -q started "$tmp/g2.log" 2>/dev/null && { echo "FAIL: group g2 started on part of the budget while g1 held 2 of 3"; ok=0; }
+	: >"$tmp/g1.go"
 	wait "$p1" "$p2"
 	grep -q "group of 2" "$tmp/g2.log" && grep -q started "$tmp/g2.log" || { echo "FAIL: group g2 never got its slots"; ok=0; }
 	[ -z "$(ls "$tmp/test_world" | grep '^slot')" ] || { echo "FAIL: a group left slots behind"; ok=0; }
