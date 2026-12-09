@@ -8,18 +8,18 @@ generic_filth = TRUE means when the decal is saved, it will be switched out for 
 /obj/effect/decal/cleanable
 	plane = DIRTY_PLANE
 	layer = DIRTY_LAYER
-	var/persistent = FALSE
+	var/persistent = FALSE as num
 	/// Diseases carried in it (blood, mucus, vomit), passed on by touch. Owned private copies:
 	/// never a mob's own contagion (add_contagions() copies anything another holder owns).
 	var/list/datum/affliction/contagion/viruses
-	var/generic_filth = FALSE
-	var/age = 0
+	var/generic_filth = FALSE as num
+	var/age = 0 as num
 	var/list/random_icon_states
 	/// Which of the janitor HUD's marks it shows (1 to 9), rolled when it is made.
-	var/hud_variant = 1
+	var/hud_variant = 1 as num
 
 	///The type of cleaning required to clean the decal, CLEAN_TYPE_LIGHT_DECAL can be cleaned with mops and soap, CLEAN_TYPE_HARD_DECAL can be cleaned by soap, see __DEFINES/cleaning.dm for the others
-	var/clean_type = CLEAN_TYPE_LIGHT_DECAL
+	var/clean_type = CLEAN_TYPE_LIGHT_DECAL as num
 
 CAPABILITIES(/obj/effect/decal/cleanable)
 	setup(PROC_REF(track_for_persistence), mapload = TRUE)

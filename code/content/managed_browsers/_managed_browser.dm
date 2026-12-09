@@ -10,10 +10,10 @@ SERIAL_DEF(managed_browser, 0, FALSE)
 	var/base_browser_id = null
 
 	var/title = null
-	var/size_x = 200
-	var/size_y = 400
+	var/size_x = 200 as num
+	var/size_y = 400 as num
 
-	var/display_when_created = TRUE
+	var/display_when_created = TRUE as num
 
 /datum/managed_browser/New(client/new_client)
 	if(!new_client)

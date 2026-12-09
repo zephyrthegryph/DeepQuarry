@@ -18,11 +18,11 @@
 	/// numbers). Zeroed when the packet is taken.
 	var/list/amounts
 	/// Armour penetration in armour points (injure()'s armor_pen).
-	var/penetration = 0
+	var/penetration = 0 as num
 	/// Where the hit lands (a BP_* zone), null for spread / whole atom.
 	var/zone
 	/// Direction the hit travels in, or 0.
-	var/direction = 0
+	var/direction = 0 as num
 	/// The atom delivering the hit: a projectile, thrown atom, weapon, blob.
 	var/atom/source
 	/// The mob responsible, for logging, reactions and contracts.
@@ -30,16 +30,16 @@
 	/// The item used, when there is one.
 	var/atom/weapon
 	/// DAMAGE_PACKET_* flags.
-	var/flags = NONE
+	var/flags = NONE as num
 	/// Object damage flag override (FIRE, ACID, ...) for hits whose destruction
 	/// matters (fire burns an object down, acid melts it). Null derives it per
 	/// kind from injury_armor_key(). Mobs ignore it: injure() looks armour up by kind.
 	var/armor_flag
 	/// The entry point that built the packet (DAMAGE_ENTRY_*), 0 for a direct delivery.
 	/// Entry triggers of declared damage reactions match on it (code/library/sys/damage_reactions.dm).
-	var/entry = 0
+	var/entry = 0 as num
 	/// EMP / explosion severity for those entries, 0 otherwise.
-	var/severity = 0
+	var/severity = 0 as num
 
 /datum/damage_packet/New()
 	..()

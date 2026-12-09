@@ -16,7 +16,7 @@ CAPABILITIES(/obj/item/organ/external/stump)
 	lives_while(any_of(not(nameof(stump_joined)), nameof(owner)), watches = list(nameof(owner), nameof(stump_joined)))
 
 /// TRUE once the stump has joined a body.
-/obj/item/organ/external/stump/var/stump_joined = FALSE
+/obj/item/organ/external/stump/var/stump_joined = FALSE as num
 
 /obj/item/organ/external/stump/joined_body(mob/living/M)
 	. = ..()

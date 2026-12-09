@@ -70,18 +70,18 @@ CAPABILITIES(/obj/machinery/sleep_console)
 	var/static/list/amounts = list(5, 10)
 	var/obj/item/reagent_containers/glass/beaker = null
 	/// Dialysis runs: the occupant's blood chemistry drains into the beaker.
-	var/filtering = FALSE
+	var/filtering = FALSE as num
 	/// The stomach pump runs: what the occupant swallowed drains into the beaker.
-	var/pumping = FALSE
+	var/pumping = FALSE as num
 	// Currently never changes. On Paradise, max_chem is based on the matter bins in the sleeper.
-	var/max_chem = 20
+	var/max_chem = 20 as num
 	var/obj/machinery/sleep_console/console
 	/// The share of normal speed the occupant's biology runs at while the sleeper works (1: no stasis). The window's stasis choice sets it.
-	var/stasis_rate = 1
+	var/stasis_rate = 1 as num
 	var/static/list/stasis_choices = list("Complete (1%)" = 0.01, "Deep (10%)" = 0.1, "Moderate (20%)" = 0.2, "Light (50%)" = 0.5, "None (100%)" = 1)
 	/// The occupant can work the window from inside.
-	var/controls_inside = FALSE
-	var/auto_eject_dead = FALSE
+	var/controls_inside = FALSE as num
+	var/auto_eject_dead = FALSE as num
 
 	use_power = USE_POWER_IDLE
 

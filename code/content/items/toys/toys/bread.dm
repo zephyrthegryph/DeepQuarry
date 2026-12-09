@@ -1,5 +1,5 @@
 /obj/item/reagent_containers/food/snacks/slice/bread
-	var/toasted = FALSE
+	var/toasted = FALSE as num
 
 /obj/item/reagent_containers/food/snacks/slice/bread/afterattack(atom/A, mob/user as mob, proximity)
 	if(istype(A, /obj/item/toy/plushie/ipc) && !toasted)

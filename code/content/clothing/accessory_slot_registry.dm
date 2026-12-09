@@ -27,13 +27,13 @@
 // Stat modifier datum — carry a closure over the values to add/remove.
 /datum/accessory_stat_modifier
 	/// Human-readable label for debugging.
-	var/label = "modifier"
+	var/label = "modifier" as text
 	/// Armour adjustment: armour key -> points added while applied. Null = no armour change.
 	var/list/armor_delta
 	/// Slowdown delta (positive = slower).
-	var/slowdown_delta = 0
+	var/slowdown_delta = 0 as num
 	/// Force delta (melee damage).
-	var/force_delta = 0
+	var/force_delta = 0 as num
 	/// The clothing item this modifier was applied to.
 	var/tmp/obj/item/clothing/target
 	/// The registry key ("[accessory ref]:[clothing ref]") this modifier was registered under.

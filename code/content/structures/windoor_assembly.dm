@@ -21,8 +21,8 @@
 	var/created_name = null
 
 	//Vars to help with the icon's name
-	var/facing = "l"	//Does the windoor open to the left or right?
-	var/secure = ""		//Whether or not this creates a secure windoor
+	var/facing = "l" as text	//Does the windoor open to the left or right?
+	var/secure = "" as text		//Whether or not this creates a secure windoor
 
 /obj/structure/windoor_assembly/secure
 	name = "secure windoor assembly"
@@ -31,7 +31,7 @@
 
 /// The facing and whether a player built it (its constructor params).
 /obj/structure/windoor_assembly/var/start_dir = NORTH
-/obj/structure/windoor_assembly/var/constructed = FALSE
+/obj/structure/windoor_assembly/var/constructed = FALSE as num
 
 /// Setup: an assembly faces a cardinal way and starts loose when built.
 /obj/structure/windoor_assembly/proc/face_start_dir()

@@ -6,11 +6,11 @@
 	w_class = ITEMSIZE_SMALL
 	mouse_drag_pointer = MOUSE_ACTIVE_POINTER
 	/// Destination tagging for the mail sorter.
-	var/sortTag = 0
+	var/sortTag = 0 as num
 	/// Who this mail is for and who can open it (relation view).
 	var/datum/mind/addressee
 	/// How many goodies this mail contains.
-	var/goodie_count = 1
+	var/goodie_count = 1 as num
 	// Goodies which can be given to anyone.
 	/// Weight sum will be 1000
 	var/static/list/generic_goodies = list(
@@ -28,28 +28,28 @@
 	)
 	// Overlays (pure fluff)
 	/// Does the letter have the postmark overlay?
-	var/postmarked = TRUE
+	var/postmarked = TRUE as num
 	/// Does the letter have a stamp overlay?
-	var/stamped = TRUE
+	var/stamped = TRUE as num
 	/// List of all stamp overlays on the letter.
 	var/list/stamps // rolled at creation (rolls())
 	/// Maximum number of stamps on the letter.
-	var/stamp_max = 1
+	var/stamp_max = 1 as num
 	/// Physical offset of stamps on the object. X direction.
-	var/stamp_offset_x = 0
+	var/stamp_offset_x = 0 as num
 	/// Physical offset of stamps on the object. Y direction.
-	var/stamp_offset_y = 2
+	var/stamp_offset_y = 2 as num
 	/// If the mail is actively being opened right now
 	/// If the mail has been scanned with a mail scanner
 	var/scanned
 	/// Does it have a colored envelope?
 	var/colored_envelope
 	/// Where the postmark sits, rolled once at creation so a redraw keeps it.
-	var/postmark_dx = 0
-	var/postmark_roll = 0
+	var/postmark_dx = 0 as num
+	var/postmark_roll = 0 as num
 
 	///Var for attack_self chainn
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 	resistance_flags = FLAMMABLE
 
 /obj/item/mail/container_resist(mob/living/M)
@@ -77,9 +77,9 @@
 	desc = "A blank envelope."
 	stamped = FALSE
 	postmarked = FALSE
-	var/set_recipient = FALSE
-	var/set_content = FALSE
-	var/sealed = FALSE
+	var/set_recipient = FALSE as num
+	var/set_content = FALSE as num
+	var/sealed = FALSE as num
 	var/list/mail_recipients
 	special_handling = TRUE
 
@@ -293,7 +293,7 @@ ADMIN_VERB(spawn_mail, R_SPAWN, "Spawn Mail", "Spawn mail for a specific player,
 	var/chosen
 	/// The recipient picked at the second step.
 	var/mob/living/recipient
-	var/recipient_expected = FALSE
+	var/recipient_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/admin_mail)
 	ref_one(nameof(recipient), /mob/living)
@@ -436,7 +436,7 @@ CAPABILITIES(/obj/item/storage/bag/mail)
 	icon = 'icons/obj/bureaucracy.dmi'
 	icon_state = "mail_scanner"
 	w_class = ITEMSIZE_SMALL
-	var/cargo_points = 5
+	var/cargo_points = 5 as num
 	/// Relation view: the last scanned envelope (it stays wherever it is).
 	var/obj/item/mail/saved
 

@@ -5,9 +5,9 @@
 	icon = 'icons/obj/radio.dmi'
 	icon_state = "cypherkey"
 	w_class = ITEMSIZE_TINY
-	var/translate_binary = 0
-	var/translate_hive = 0
-	var/syndie = 0
+	var/translate_binary = 0 as num
+	var/translate_hive = 0 as num
+	var/syndie = 0 as num
 	var/list/channels = list() // ALLOW(instance_list): d: every key defines its channels
 
 CAPABILITIES(/obj/item/encryptionkey)

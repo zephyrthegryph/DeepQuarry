@@ -3,7 +3,7 @@
 	name = "Resurrection Vitality Swap" //Lets give whoever's using this a hint of just what it does.
 	effect_type = EFFECT_RESURRECT
 
-	var/stored_life = 0
+	var/stored_life = 0 as num
 
 	effect_state = "pulsing"
 	effect_color = "#ff0000"

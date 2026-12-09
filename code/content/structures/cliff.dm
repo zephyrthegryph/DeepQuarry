@@ -40,12 +40,12 @@ two tiles on initialization, and which way a cliff is facing may change during m
 	plane = TURF_PLANE
 
 	var/icon_variant = null // Used to make cliffs less repeative by having a selection of sprites to display.
-	var/corner = FALSE // Used for icon things.
-	var/ramp = FALSE // Ditto.
-	var/bottom = FALSE // Used for 'bottom' typed cliffs, to avoid infinite cliffs, and for icons.
+	var/corner = FALSE as num // Used for icon things.
+	var/ramp = FALSE as num // Ditto.
+	var/bottom = FALSE as num // Used for 'bottom' typed cliffs, to avoid infinite cliffs, and for icons.
 
-	var/is_double_cliff = FALSE // Set to true when making the two-tile cliffs, used for projectile checks.
-	var/uphill_penalty = 30 // Odds of a projectile not making it up the cliff.
+	var/is_double_cliff = FALSE as num // Set to true when making the two-tile cliffs, used for projectile checks.
+	var/uphill_penalty = 30 as num // Odds of a projectile not making it up the cliff.
 
 
 /// The tiles around a cliff made at runtime stop spilling their edges onto it (a map load computes them once at its end).

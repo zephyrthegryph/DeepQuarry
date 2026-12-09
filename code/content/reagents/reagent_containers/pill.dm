@@ -8,7 +8,7 @@
 	icon_state = null
 	item_state = "pill"
 
-	var/base_state = "pill"
+	var/base_state = "pill" as text
 
 	max_transfer_amount = null
 	w_class = ITEMSIZE_TINY

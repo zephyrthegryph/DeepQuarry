@@ -11,14 +11,14 @@
 	// component (code/modules/mob/mind_host.dm); its status is read from
 	// `brainobj` when there is one.
 
-	var/locked = 0
+	var/locked = 0 as num
 	var/obj/item/organ/internal/brain/brainobj = null	//The current brain organ.
 	var/obj/mecha = null//This does not appear to be used outside of reference in mecha.dm.
 	var/obj/item/radio/headset/mmi_radio/radio = null//Let's give it a radio.
 	var/mob/living/body_backup = null //add reforming
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 CAPABILITIES(/obj/item/mmi)
 	configure(obj_rules(can_speak = TRUE))
@@ -34,7 +34,7 @@ CAPABILITIES(/obj/item/mmi)
 	owns_one(nameof(brainobj), on_destroy = ON_DESTROY_CONTAINED)
 
 /// An inert MMI hosts no mind (no mind host is made for it).
-/obj/item/mmi/var/hosts_no_mind = FALSE
+/obj/item/mmi/var/hosts_no_mind = FALSE as num
 
 /// The occupant view mob (the hosted mind lives there), if any.
 /obj/item/mmi/proc/get_occupant()
@@ -207,7 +207,7 @@ CAPABILITIES(/obj/item/mmi)
 	PUBLISH_CHANGE(occupant, MOB_KEY_HEALTH)
 
 /obj/item/mmi/digital
-	var/searching = 0
+	var/searching = 0 as num
 	req_access = list(ACCESS_ROBOTICS)
 	locked = 0
 	mecha = null//This does not appear to be used outside of reference in mecha.dm.
@@ -215,7 +215,7 @@ CAPABILITIES(/obj/item/mmi)
 	var/datum/ghost_query/Q //This is used so we can unregister ourself.
 	special_handling = TRUE
 	///Var for attack_self chain
-	var/is_digital_robot = FALSE
+	var/is_digital_robot = FALSE as num
 
 CAPABILITIES(/obj/item/mmi/digital)
 	setup(PROC_REF(boot_synthetic_view))

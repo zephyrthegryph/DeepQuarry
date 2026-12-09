@@ -3,7 +3,7 @@
 	desc = "It's a peaked cap in a tasteless yellow color."
 	icon_state = "cargosoft"
 	item_state_slots = list(slot_r_hand_str = "cargosoft", slot_l_hand_str = "cargosoft")
-	var/flipped = 0
+	var/flipped = 0 as num
 	special_handling = TRUE
 
 /obj/item/clothing/head/soft/dropped(mob/user, equipping, slot)

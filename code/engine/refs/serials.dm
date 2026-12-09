@@ -5,15 +5,15 @@ GLOBAL_LIST_EMPTY(serial_counters)
 /// A serial kind: declared with SERIAL_DEF(), one instance per kind (GLOB.serial_counters), holding its counter.
 /datum/serial
 	/// The first number the kind issues.
-	var/first = 1
+	var/first = 1 as num
 	/// TRUE when the kind counts on from saved data: it is seeded before it issues.
-	var/persisted = FALSE
+	var/persisted = FALSE as num
 	/// The number the next take returns; null until the first take (or seed).
 	var/next_number
 	/// Per-key counters of a keyed take: key -> next number.
 	var/list/keyed
 	/// Numbers issued since the world started, for the log and the debug view.
-	var/issued = 0
+	var/issued = 0 as num
 
 /// Declaration lines made inside an output, logged by the next serial_for() outside one.
 GLOBAL_LIST_EMPTY(serial_unlogged)

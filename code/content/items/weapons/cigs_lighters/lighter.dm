@@ -10,13 +10,13 @@
 	w_class = ITEMSIZE_TINY
 	var/base_state
 	/// Sounds
-	var/activation_sound = SFX_ITEMS_LIGHTER_ON
-	var/deactivation_sound = SFX_ITEMS_LIGHTER_OFF
+	var/activation_sound = SFX_ITEMS_LIGHTER_ON as text
+	var/deactivation_sound = SFX_ITEMS_LIGHTER_OFF as text
 	/// Color of the flame and how big the flame is (pulled from Welder code)
-	var/flame_color = "#FF9933"
-	var/flame_intensity = 2
+	var/flame_color = "#FF9933" as text
+	var/flame_intensity = 2 as num
 	/// Color List
-	var/random_color = FALSE
+	var/random_color = FALSE as num
 	var/available_colors = list(COLOR_ASSEMBLY_BLACK,
 								COLOR_ASSEMBLY_BGRAY,
 								COLOR_ASSEMBLY_WHITE,
@@ -34,11 +34,11 @@
 								COLOR_ASSEMBLY_PURPLE,
 								COLOR_ASSEMBLY_HOT_PINK)
 	/// If we are a special variant (see: override attack_self)
-	var/special_variant = FALSE
+	var/special_variant = FALSE as num
 	/// Var used for detonator zippos
 
 /// Var used for detonator zippos
-/obj/item/flame/lighter/var/detonator_mode = 0
+/obj/item/flame/lighter/var/detonator_mode = 0 as num
 
 CAPABILITIES(/obj/item/flame/lighter)
 	configure(atom_rules(price_tag = 2, description_fluff = "The 'hand-made in Altair' sticker underneath is a charming way of \
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/item/flame/lighter)
 /obj/item/flame/lighter/random
 
 /// A cheap lighter wears a random pattern and colour, rolled when it spawns (a zippo does not).
-/obj/item/flame/lighter/var/cheap_look = TRUE
+/obj/item/flame/lighter/var/cheap_look = TRUE as num
 
 /obj/item/flame/lighter/var/cheap_pattern
 

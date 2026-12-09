@@ -34,9 +34,9 @@ GLOBAL_LIST_EMPTY(grub_machine_overlays)
 	var/image/machine_effect
 
 	var/obj/machinery/abstract_grub_machine/powermachine
-	var/power_drained = 0
+	var/power_drained = 0 as num
 
-	var/tracked = FALSE
+	var/tracked = FALSE as num
 
 	glow_override = TRUE
 
@@ -179,14 +179,14 @@ REGISTRY_MEMBERSHIP(/mob/living/simple_mob/animal/solargrub_larva, REGISTRY_SOLA
 		src.set_glow_override(FALSE)
 
 /obj/machinery/abstract_grub_machine
-	var/total_active_power_usage = 45 KILOWATTS
+	var/total_active_power_usage = 45 KILOWATTS as num
 	var/list/active_power_usages
-	var/total_idle_power_usage = 3 KILOWATTS
+	var/total_idle_power_usage = 3 KILOWATTS as num
 	var/list/idle_power_usages
 	var/mob/living/simple_mob/animal/solargrub_larva/grub
 
 /// 0 stopped, 1 idle drain, 2 active drain.
-/obj/machinery/abstract_grub_machine/var/draining = 1
+/obj/machinery/abstract_grub_machine/var/draining = 1 as num
 /// It names the grub that made it (its owner's owns_one(starts =)).
 /obj/machinery/abstract_grub_machine/default_child_backref()
 	return nameof(grub)

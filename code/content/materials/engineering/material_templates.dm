@@ -45,7 +45,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/material_template)
 	/// Ordered role -> material_template_role(). The last role takes the rounding remainder.
 	var/list/roles
 	/// TRUE for bulk and mix templates: plain material with no functional parts.
-	var/bulk = FALSE
+	var/bulk = FALSE as num
 
 /// Amount of each role for a given total. Every role but the last is rounded; the
 /// last takes the remainder, so the amounts always sum to exactly `total`.
@@ -102,7 +102,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/material_template)
 	bulk = TRUE
 	/// Material -> exact amount.
 	var/list/amounts
-	var/total = 0
+	var/total = 0 as num
 
 /datum/material_template/mix/role_amounts(total)
 	if(total == src.total)

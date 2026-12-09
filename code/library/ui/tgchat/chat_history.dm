@@ -10,7 +10,7 @@
 	/// Per slot: how many times it was resent (CHAT_RELIABILITY_MAX_RESENDS).
 	var/list/resends
 	/// The newest sequence kept, or -1 before the first.
-	var/newest = -1
+	var/newest = -1 as num
 
 /datum/chat_history/New()
 	sequences = new /list(CHAT_HISTORY_SIZE)

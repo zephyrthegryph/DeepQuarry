@@ -4,7 +4,7 @@
 	/// The geiger counter we belong to.
 	var/atom/owner
 	var/last_parent = null
-	var/wall_mounted = FALSE
+	var/wall_mounted = FALSE as num
 
 /// The geiger loop, owned: deleted with this datum.
 /datum/geiger_sound/var/datum/looping_sound/geiger/sound
@@ -94,7 +94,7 @@ CAPABILITIES(/datum/geiger_sound)
 
 	var/tmp/datum/radiation_pulse_information/last_radiation_pulse_ref
 	var/last_insulation_to_target
-	var/wall_mounted = FALSE
+	var/wall_mounted = FALSE as num
 
 CAPABILITIES(/datum/looping_sound/geiger)
 	ref_one(nameof(last_radiation_pulse_ref))

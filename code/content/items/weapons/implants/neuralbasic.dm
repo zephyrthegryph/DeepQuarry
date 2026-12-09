@@ -4,10 +4,10 @@
 	initialize_loc = BP_HEAD
 	var/obj/item/organ/internal/brain/my_brain
 	var/target_state = null
-	var/robotic_brain = FALSE
+	var/robotic_brain = FALSE as num
 
 /// TRUE while it assists a brain and watches for it being ripped out; a meltdown ends it.
-/obj/item/implant/neural/var/monitoring_brain = FALSE
+/obj/item/implant/neural/var/monitoring_brain = FALSE as num
 CAPABILITIES(/obj/item/implant/neural)
 	every(2 SECONDS, then(PROC_REF(neural_step)), when = nameof(monitoring_brain))
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(neural_implant_emp))))

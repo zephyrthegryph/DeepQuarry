@@ -1,7 +1,7 @@
 /datum/prompt/number/lasertag_setting
 	timeout = 0
 	step = 1
-	var/healing_timer = FALSE
+	var/healing_timer = FALSE as num
 
 /datum/prompt/number/lasertag_setting/present(mob/user)
 	var/datum/tgui_input_number/prompt/box = new(user, question, title || "Number Input", default, isnull(max_value) ? INFINITY : max_value, isnull(min_value) ? 0 : min_value, timeout, !isnull(step), GLOB.tgui_always_state)

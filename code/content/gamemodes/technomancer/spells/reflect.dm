@@ -12,8 +12,8 @@
 	desc = "A very protective combat shield that'll reflect the next attack at the unfortunate person who tried to shoot you."
 	aspect = ASPECT_FORCE
 	toggled = 1
-	var/reflecting = 0
-	var/damage_to_energy_multiplier = 60.0 //Determines how much energy to charge for blocking, e.g. 20 damage attack = 1200 energy cost
+	var/reflecting = 0 as num
+	var/damage_to_energy_multiplier = 60.0 as num //Determines how much energy to charge for blocking, e.g. 20 damage attack = 1200 energy cost
 
 CAPABILITIES(/obj/item/spell/reflect)
 	setup(PROC_REF(start_shield_timer))

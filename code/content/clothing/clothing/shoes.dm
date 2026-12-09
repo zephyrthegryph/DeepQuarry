@@ -11,20 +11,20 @@
 	gender = PLURAL //Carn: for grammarically correct text-parsing
 	blood_sprite_state = "shoeblood"
 
-	var/can_hold_knife = 0
+	var/can_hold_knife = 0 as num
 	var/obj/item/holding // owned: the knife tucked in the boot, kept in its contents
 
-	var/shoes_under_pants = 0
+	var/shoes_under_pants = 0 as num
 
-	var/water_speed = 0		//Speed boost/decrease in water, lower/negative values mean more speed
-	var/snow_speed = 0		//Speed boost/decrease on snow, lower/negative values mean more speed
+	var/water_speed = 0 as num		//Speed boost/decrease in water, lower/negative values mean more speed
+	var/snow_speed = 0 as num		//Speed boost/decrease on snow, lower/negative values mean more speed
 
-	var/step_volume_mod = 1	//How quiet or loud footsteps in this shoe are
+	var/step_volume_mod = 1 as num	//How quiet or loud footsteps in this shoe are
 	// owned: the shoes worn under these (magboots), kept in their contents
 	var/obj/item/clothing/shoes/shoes = null	//If we are wearing shoes in our shoes. Used primarily for magboots.
-	var/blocks_footsteps = TRUE //Does this shoe block custom footstep sounds?
+	var/blocks_footsteps = TRUE as num //Does this shoe block custom footstep sounds?
 
-	var/overshoes = 0
+	var/overshoes = 0 as num
 	sprite_sheets = list(
 		SPECIES_TESHARI = 'icons/inventory/feet/mob_teshari.dmi',
 		SPECIES_VOX = 'icons/inventory/feet/mob_vox.dmi',

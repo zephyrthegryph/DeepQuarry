@@ -25,8 +25,8 @@ MATERIAL_MIX(/obj/item/gun/projectile/smartgun, list(MAT_STEEL = 6000, MAT_DIAMO
 	magazine_type = null	//the type of magazine that the gun comes preloaded with
 	allowed_magazines = list(/obj/item/ammo_magazine/smartgun)	//determines list of which magazines will fit in the gun
 
-	var/closed = TRUE
-	var/cycling = FALSE
+	var/closed = TRUE as num
+	var/cycling = FALSE as num
 
 /obj/item/gun/projectile/smartgun/make_worn_icon(body_type, slot_name, inhands, default_icon, default_layer, icon/clip_mask, mob/living/carbon/human/wearer = null)
 	var/image/I = ..()

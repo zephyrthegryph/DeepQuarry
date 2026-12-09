@@ -6,9 +6,9 @@
 	interval_lower_bound = 1 SECOND
 	interval_upper_bound = 2 SECONDS
 
-	var/shake_radius = 7 // How far the shaking effect extends to. By default it is one screen length.
-	var/shake_duration = 2 // How long the shaking lasts.
-	var/shake_strength = 1 // How much it shakes.
+	var/shake_radius = 7 as num // How far the shaking effect extends to. By default it is one screen length.
+	var/shake_duration = 2 as num // How long the shaking lasts.
+	var/shake_strength = 1 as num // How much it shakes.
 
 /obj/effect/map_effect/interval/screen_shaker/trigger()
 	for(var/mob/M as anything in REGISTRY_MEMBERS(REGISTRY_PLAYERS))

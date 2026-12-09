@@ -8,9 +8,9 @@
  */
 /datum/techweb
 	///The id/name of the whole Techweb viewable to players.
-	var/id = "Generic"
+	var/id = "Generic" as text
 	/// Organization name, used for display
-	var/organization = "Third-Party"
+	var/organization = "Third-Party" as text
 
 	/// Already unlocked and all designs are now available. Assoc list, id = TRUE
 	var/list/researched_nodes
@@ -39,7 +39,7 @@
 	/// When >0, update_node_status() defers tier recomputation instead of running a
 	/// full descendant BFS per call. Set of node datums whose tiers must be refreshed
 	/// is accumulated in deferred_tier_roots and flushed once via flush_deferred_tiers().
-	var/tier_recompute_deferred = 0
+	var/tier_recompute_deferred = 0 as num
 	/// Node datums queued for a deferred update_tiers() sweep; see tier_recompute_deferred.
 	var/list/deferred_tier_roots
 	/// This is a list of all incomplete experiment datums that are accessible for scientists to complete
@@ -57,11 +57,11 @@
 	var/list/techweb_servers
 
 	///Boolean on whether the techweb should generate research points overtime.
-	var/should_generate_points = FALSE
+	var/should_generate_points = FALSE as num
 	///A multiplier applied to all research gain, cut in half if the Master server was sabotaged.
-	var/income_modifier = 1
+	var/income_modifier = 1 as num
 	///The amount of research points generated the techweb generated the latest time it generated.
-	var/last_income = 0
+	var/last_income = 0 as num
 
 	/**
 	 * Assoc list of relationships with various partners

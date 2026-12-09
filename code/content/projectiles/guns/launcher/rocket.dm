@@ -8,7 +8,7 @@
 
 	release_force = 15
 	throw_distance = 30
-	var/max_rockets = 1
+	var/max_rockets = 1 as num
 	var/list/rockets
 
 CAPABILITIES(/obj/item/gun/launcher/rocket)

@@ -8,7 +8,7 @@
 	icon_state = "pclamp0"
 	anchored = TRUE
 	var/obj/machinery/atmospherics/pipe/simple/target
-	var/open = 1
+	var/open = 1 as num
 
 	var/datum/pipe_network/network_node1
 	var/datum/pipe_network/network_node2

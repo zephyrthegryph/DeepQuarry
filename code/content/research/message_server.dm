@@ -2,9 +2,9 @@
 #define MESSAGE_SERVER_DEFAULT_SPAM_LIMIT 10
 
 /datum/data_pda_msg
-	var/recipient = "Unspecified" //name of the person
-	var/sender = "Unspecified" //name of the sender
-	var/message = "Blank" //transferred message
+	var/recipient = "Unspecified" as text //name of the person
+	var/sender = "Unspecified" as text //name of the sender
+	var/message = "Blank" as text //transferred message
 
 /datum/data_pda_msg/New(param_rec = "",param_sender = "",param_message = "")
 
@@ -16,12 +16,12 @@
 		message = param_message
 
 /datum/data_rc_msg
-	var/rec_dpt = "Unspecified" //name of the person
-	var/send_dpt = "Unspecified" //name of the sender
-	var/message = "Blank" //transferred message
-	var/stamp = "Unstamped"
-	var/id_auth = "Unauthenticated"
-	var/priority = "Normal"
+	var/rec_dpt = "Unspecified" as text //name of the person
+	var/send_dpt = "Unspecified" as text //name of the sender
+	var/message = "Blank" as text //transferred message
+	var/stamp = "Unstamped" as text
+	var/id_auth = "Unauthenticated" as text
+	var/priority = "Normal" as text
 
 /datum/data_rc_msg/New(param_rec = "",param_sender = "",param_message = "",param_stamp = "",param_id_auth = "",param_priority)
 	if(param_rec)
@@ -58,15 +58,15 @@
 	var/list/datum/data_pda_msg/pda_msgs
 	var/list/datum/data_rc_msg/rc_msgs
 	active = 1
-	var/decryptkey = "password"
+	var/decryptkey = "password" as text
 
 	//Spam filtering stuff
 	var/list/spamfilter
 			//Messages having theese tokens will be rejected by server. Case sensitive
-	var/spamfilter_limit = MESSAGE_SERVER_DEFAULT_SPAM_LIMIT	//Maximal amount of tokens
+	var/spamfilter_limit = MESSAGE_SERVER_DEFAULT_SPAM_LIMIT as num	//Maximal amount of tokens
 
 	var/datum/looping_sound/tcomms/soundloop
-	var/noisy = FALSE
+	var/noisy = FALSE as num
 
 CAPABILITIES(/obj/machinery/message_server)
 	per_type(nameof(spamfilter), PROC_REF(build_spamfilter), copy_on_write = TRUE)

@@ -7,12 +7,12 @@
 	var/turf/old_turf		// Last turf we were on.
 	var/old_dir				// Last direction we were facing.
 	on = 0				// Pipelaying online?
-	var/a_dis = 0			// Auto-dismantling - If enabled it will remove floor tiles
+	var/a_dis = 0 as num			// Auto-dismantling - If enabled it will remove floor tiles
 	var/P_type = null		// Currently selected pipe type
-	var/P_type_t = ""		// Name of currently selected pipe type
-	var/max_metal = 50		// Max capacity for internal metal storage
-	var/metal = 0			// Current amount in internal metal storage
-	var/pipe_cost = 0.25	// Cost in steel for each pipe.
+	var/P_type_t = "" as text		// Name of currently selected pipe type
+	var/max_metal = 50 as num		// Max capacity for internal metal storage
+	var/metal = 0 as num			// Current amount in internal metal storage
+	var/pipe_cost = 0.25 as num	// Cost in steel for each pipe.
 	var/obj/item/tool/wrench/W // Internal wrench used for wrenching down the pipes
 	var/static/list/Pipes = list(
 		"regular pipes" = /obj/machinery/atmospherics/pipe/simple,

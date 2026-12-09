@@ -8,7 +8,7 @@
 /turf/simulated
 	parent_type = /turf/open
 	name = "station"
-	var/wet = TURFSLIP_DRY
+	var/wet = TURFSLIP_DRY as num
 
 	//Mining resources (for the large drills).
 	var/turf_resource_types
@@ -16,12 +16,12 @@
 
 	oxygen = MOLES_O2STANDARD
 	nitrogen = MOLES_N2STANDARD
-	var/can_dirty = TRUE	// If false, tile never gets dirty
-	var/can_start_dirty = TRUE	// If false, cannot start dirty roundstart
-	var/dirty_prob = 2	// Chance of being dirty roundstart
-	var/dirt = 0
+	var/can_dirty = TRUE as num	// If false, tile never gets dirty
+	var/can_start_dirty = TRUE as num	// If false, cannot start dirty roundstart
+	var/dirty_prob = 2 as num	// Chance of being dirty roundstart
+	var/dirt = 0 as num
 	var/special_temperature //Used for turf HE-Pipe interaction
-	var/climbable = FALSE //Adds proc to wall if set to TRUE on its initialization, defined here since not all walls are subtypes of wall
+	var/climbable = FALSE as num //Adds proc to wall if set to TRUE on its initialization, defined here since not all walls are subtypes of wall
 
 	var/icon_edge = 'icons/turf/outdoors_edge.dmi'	//Allows for alternative edge icon files
 

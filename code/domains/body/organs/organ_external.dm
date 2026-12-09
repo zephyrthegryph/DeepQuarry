@@ -32,32 +32,32 @@
 	dir = SOUTH
 	organ_tag = "limb"
 
-	var/brokenpain = 50
+	var/brokenpain = 50 as num
 	// Strings
 	var/broken_description             // fracture string if any.
-	var/damage_state = "00"            // Modifier used for generating the on-mob damage overlay for this limb.
+	var/damage_state = "00" as text            // Modifier used for generating the on-mob damage overlay for this limb.
 
 	// Damage vars.
-	var/brute_mod = 1                  // Multiplier for incoming brute damage.
-	var/burn_mod = 1                   // As above for burn.
-	var/spread_dam = 0
+	var/brute_mod = 1 as num                  // Multiplier for incoming brute damage.
+	var/burn_mod = 1 as num                   // As above for burn.
+	var/spread_dam = 0 as num
 	// Appearance vars.
 	var/nonsolid                       // Snowflake warning, reee. Used for slime limbs.
 	var/transparent                    // As above, so below. Used for transparent limbs.
 	var/icon_name = null               // Icon state base.
 	var/body_part = null               // Part flag
-	var/icon_position = 0              // Used in mob overlay layering calculations.
+	var/icon_position = 0 as num              // Used in mob overlay layering calculations.
 	var/model                          // Used when caching robolimb icons.
 	var/force_icon                     // Used to force override of species-specific limb icons (for prosthetics). Also used for any limbs chopped from a simple mob, and then attached to humans.
 	var/icon/mob_icon                  // Cached icon for use in mob overlays.
-	var/gendered_icon = 0              // Whether or not the icon state appends a gender.
+	var/gendered_icon = 0 as num              // Whether or not the icon state appends a gender.
 	var/list/s_col                     // skin colour
 	var/list/h_col                     // hair colour
 	var/body_hair                      // Icon blend for body hair if any.
 	var/mob/living/applied_pressure
 	var/list/markings                  // Markings (body_markings) to apply to the icon
-	var/skip_robo_icon = FALSE 			//to force it to use the normal species icon
-	var/digi_prosthetic = FALSE 		//is it a prosthetic that can be digitigrade
+	var/skip_robo_icon = FALSE as num 			//to force it to use the normal species icon
+	var/digi_prosthetic = FALSE as num 		//is it a prosthetic that can be digitigrade
 
 	// Wound and structural data.
 	// Wounds are /datum/affliction/wound located on this limb: see get_wounds() (body/parts/limb.dm).
@@ -65,29 +65,29 @@
 	/// This robotic limb's tint: its own colour from the character, or its parent's (a hand made robotic with its arm).
 	var/synth_rgb
 	var/list/children                  // Sub-limbs.
-	var/sabotaged = 0                  // If a prosthetic limb is emagged, it will detonate when it fails.
+	var/sabotaged = 0 as num                  // If a prosthetic limb is emagged, it will detonate when it fails.
 	var/list/implants                  // Currently implanted objects.
-	var/organ_rel_size = 25            // Relative size of the organ.
-	var/base_miss_chance = 20          // Chance of missing.
+	var/organ_rel_size = 25 as num            // Relative size of the organ.
+	var/base_miss_chance = 20 as num          // Chance of missing.
 	var/atom/movable/splinted
 
 	// Joint/state stuff.
 	var/can_grasp                      // It would be more appropriate if these two were named "affects_grasp" and "affects_stand" at this point
 	var/can_stand                      // Modifies stance tally/ability to stand.
-	var/disfigured = 0                 // Scarred/burned beyond recognition.
+	var/disfigured = 0 as num                 // Scarred/burned beyond recognition.
 	var/cannot_amputate                // Impossible to amputate.
 	var/cannot_break                   // Impossible to fracture.
 	var/cannot_gib                     // Impossible to gib, distinct from amputation.
-	var/joint = "joint"                // Descriptive string used in dislocation.
+	var/joint = "joint" as text                // Descriptive string used in dislocation.
 	var/amputation_point               // Descriptive string used in amputation.
-	var/dislocated = 0    // If you target a joint, you can dislocate the limb, impairing it's usefulness and causing pain
+	var/dislocated = 0 as num    // If you target a joint, you can dislocate the limb, impairing it's usefulness and causing pain
 	var/encased                        // Needs to be opened with a saw to access the organs.
 
 	/// Surgical access depth. A cache of this limb's surgical incision
 	/// affliction (code/content/surgery/incision.dm); only the incision writes it.
-	var/open = 0
+	var/open = 0 as num
 	/// Dissection stage of a severed limb on the bench.
-	var/stage = 0
+	var/stage = 0 as num
 
 	// HUD element variable, see organ_icon.dm get_damage_hud_image()
 	var/image/hud_damage_image

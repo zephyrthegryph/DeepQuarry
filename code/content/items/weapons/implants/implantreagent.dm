@@ -153,10 +153,10 @@ CAPABILITIES(/obj/item/implant/reagent_generator/egg)
 	desc = "This is an implant that has attached storage and generates a reagent."
 	implant_color = "r"
 	var/list/generated_reagents
-	var/reagent_name = REAGENT_ID_WATER //What is shown when reagents are removed, doesn't need to be an actual reagent
-	var/gen_cost = 0.5 //amount of nutrient taken from the host per process tick
-	var/transfer_amount = 30 //amount transferred when using verb
-	var/usable_volume = 120
+	var/reagent_name = REAGENT_ID_WATER as text //What is shown when reagents are removed, doesn't need to be an actual reagent
+	var/gen_cost = 0.5 as num //amount of nutrient taken from the host per process tick
+	var/transfer_amount = 30 as num //amount transferred when using verb
+	var/usable_volume = 120 as num
 
 	var/list/empty_message
 	var/list/full_message = "You feel as though your internal reagent implant is full."
@@ -168,7 +168,7 @@ TYPE_TABLE_DECLARE(/obj/item/implant/reagent_generator, reagent_implant_self_emo
 
 
 /// Makes its reagents every 2 s from implantation on.
-/obj/item/implant/reagent_generator/var/generating = FALSE
+/obj/item/implant/reagent_generator/var/generating = FALSE as num
 CAPABILITIES(/obj/item/implant/reagent_generator)
 	per_type(nameof(emote_descriptor), PROC_REF(build_emote_descriptor), copy_on_write = TRUE)
 	per_type(nameof(generated_reagents), PROC_REF(build_generated_reagents), copy_on_write = TRUE)

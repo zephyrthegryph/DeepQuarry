@@ -6,7 +6,7 @@
 	icon = 'icons/misc/random_spawners.dmi'
 	icon_state = "generic"
 	/// Spawn on the turf (TRUE) or inside what holds the spawner (a crate, for supply packs).
-	var/drop_get_turf = TRUE
+	var/drop_get_turf = TRUE as num
 
 // Junk: 20% clutter, 56% trash and remains, 24% small useful items.
 CAPABILITIES(/loot/junk/useful)

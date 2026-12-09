@@ -11,4 +11,4 @@
 	network_destination = "shutoff valve control computer"
 	size = 5
 	category = PROG_ENG
-	var/has_alert = 0
+	var/has_alert = 0 as num

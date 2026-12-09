@@ -6,13 +6,13 @@
 
 
 	vore_fullness_ex = list("stomach" = 0, "taur belly" = 0)
-	var/struggle_anim_stomach = FALSE
-	var/struggle_anim_taur = FALSE
+	var/struggle_anim_stomach = FALSE as num
+	var/struggle_anim_taur = FALSE as num
 
 	var/embedded_flag					//To check if we've need to roll for damage on movement while an item is imbedded in us.
-	var/spitting = 0 					//Spitting and spitting related things. Any human based ranged attacks, be it innate or added abilities.
+	var/spitting = 0 as num 					//Spitting and spitting related things. Any human based ranged attacks, be it innate or added abilities.
 
-	var/rest_dir = 0					//To lay down in a specific direction
+	var/rest_dir = 0 as num					//To lay down in a specific direction
 
 TYPE_TABLE_DECLARE(/mob/living/carbon/human, initial_species_copy, FALSE)
 
@@ -622,7 +622,7 @@ TYPE_TABLE_DECLARE(/mob/living/carbon/human, hud_record_kinds, list( \
 	timeout = 0
 	var/datum/data/record/record
 	var/hud_type
-	var/record_expected = FALSE
+	var/record_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/hud_status)
 	ref_one(nameof(record), /datum/data/record)
@@ -650,7 +650,7 @@ CAPABILITIES(/datum/prompt/choice/hud_status)
 	timeout = 0
 	var/datum/data/record/record
 	var/hud_type
-	var/record_expected = FALSE
+	var/record_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/hud_comment)
 	ref_one(nameof(record), /datum/data/record)
@@ -1051,7 +1051,7 @@ CAPABILITIES(/datum/morph_review)
 	timeout = 0
 	ask_flags = ASK_CONSCIOUS
 	var/mob/recipient
-	var/recipient_expected = FALSE
+	var/recipient_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/remotesay)
 	ref_one(nameof(recipient), /mob)

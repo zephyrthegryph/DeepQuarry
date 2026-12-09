@@ -21,7 +21,7 @@
 	/// "everything tries to kill the spider" case for mobs whose faction string
 	/// isn't enumerated in /datum/faction_data. Override to FALSE on pets,
 	/// neutral wildlife, etc.
-	var/ai_attack_on_sight = TRUE
+	var/ai_attack_on_sight = TRUE as num
 
 	// Flip the framework on for every simple_mob by default.
 

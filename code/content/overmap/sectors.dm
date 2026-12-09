@@ -9,13 +9,13 @@
 	icon_state = "generic"
 
 	/// Shows up on nav computers automatically
-	var/known = TRUE
+	var/known = TRUE as num
 	/// Name prior to being scanned if !known
-	var/unknown_name = "unknown sector"
+	var/unknown_name = "unknown sector" as text
 	var/real_name // Used for late-load overmap ship distress beacons and scan_data for lateload/vvar'd scannable overmap objects
 	var/real_desc
 	/// Icon_state prior to being scanned if !known
-	var/unknown_state = "field"
+	var/unknown_state = "field" as text
 	//Set to null. Exists only for admins/GMs when spawning overmap objects.
 	//We need these as normal functionality relies on initial() which do not work at all with GM shenanigans.
 	var/real_icon //Holds the .dmi file for icon_state to pick from. Leave null if using standard overmap.dmi
@@ -35,8 +35,8 @@
 	var/start_x			//Coordinates for self placing
 	var/start_y			//will use random values if unset
 
-	var/base = 0		//starting sector, counts as station_levels
-	var/in_space = 1	//can be accessed via lucky EVA
+	var/base = 0 as num		//starting sector, counts as station_levels
+	var/in_space = 1 as num	//can be accessed via lucky EVA
 	/// The player and sealed levels registering this sector added (the ones it takes back when it unregisters).
 	var/list/added_player_levels
 	var/list/added_sealed_levels

@@ -31,11 +31,11 @@
 
 /datum/preferences
 	/// Bumped for every preview render. Only the latest generation's result is applied.
-	var/preview_generation = 0
+	var/preview_generation = 0 as num
 	/// Number of async preview renders whose poller hasn't finished yet.
-	var/preview_jobs_in_flight = 0
+	var/preview_jobs_in_flight = 0 as num
 	/// Set after an async render failed: the next render uses getFlatIcon for every direction.
-	var/preview_force_sync = FALSE
+	var/preview_force_sync = FALSE as num
 	/// Why the most recent direction fell back to getFlatIcon, for debugging.
 	var/last_preview_fallback
 
@@ -153,12 +153,12 @@ GLOBAL_LIST_EMPTY(preview_runtime_icon_paths)
 /// when `done` its `result` is what flatten() returns. The portrait cache steps it one layer per job step (portrait_cache.dm), so a dressed human
 /// is translated over a few ticks instead of in one call.
 /datum/flatten_frame
-	var/done = FALSE
+	var/done = FALSE as num
 	var/list/result
 	var/image/appearance
 	/// The layers in draw order (the keys of getFlatIcon's `layers`), and the next one to draw.
 	var/list/layers
-	var/next_layer = 1
+	var/next_layer = 1 as num
 	var/image/copy
 	var/curicon
 	var/curstate
@@ -168,9 +168,9 @@ GLOBAL_LIST_EMPTY(preview_runtime_icon_paths)
 	var/base_icon_dir
 	var/list/flat
 	var/list/flat_transforms
-	var/flatX1 = 1
+	var/flatX1 = 1 as num|null
 	var/flatX2
-	var/flatY1 = 1
+	var/flatY1 = 1 as num|null
 	var/flatY2
 
 SCHEMA(/datum/flatten_frame, icon_key, schema_text())
@@ -430,7 +430,7 @@ SERIAL_DEF(preview_sheet, 1, FALSE)
 	COOLDOWN_DECLARE(timeout_at)
 
 /// Jobs still outstanding: poll_step() runs once a tick while set.
-/datum/preview_poll/var/polling = FALSE
+/datum/preview_poll/var/polling = FALSE as num
 
 CAPABILITIES(/datum/preview_poll)
 	every(0.25 SECONDS, then(PROC_REF(poll_step)), when = nameof(polling)) // a render takes tens of ms: a poll each tick (40 a second) cost 12-97 ms a tick while one ran

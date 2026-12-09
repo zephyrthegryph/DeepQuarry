@@ -20,9 +20,9 @@
 
 /datum/entry_engine
 	/// TRUE: entries of this kind are declared in CAPABILITIES blocks but read from the static tables (no instance).
-	var/static_kind = FALSE
+	var/static_kind = FALSE as num
 	/// TRUE: a type declares at most one entry of this kind; a subtype changes it with configure().
-	var/singleton = FALSE
+	var/singleton = FALSE as num
 	/// A static kind read as a whole (every entry of it, not one type's): the type every declaring type must be under, so the reader compiles
 	/// only the blocks under it. Null for a kind read one type at a time.
 	var/static_root

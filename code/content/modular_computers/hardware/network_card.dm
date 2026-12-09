@@ -13,12 +13,12 @@ SERIAL_DEF(ntnet_card, 1, FALSE)
 	/// Identification ID. Technically MAC address of this device. Can't be changed by user.
 	var/identification_id = null
 	/// Identification string, technically nickname seen in the network. Can be set by user.
-	var/identification_string = ""
+	var/identification_string = "" as text
 
 	/// Long-range cards have stronger connections, letting them reach relays from connected Z-levels.
-	var/long_range = 0
+	var/long_range = 0 as num
 	/// Hard-wired, therefore always on, ignores NTNet wireless checks.
-	var/ethernet = 0
+	var/ethernet = 0 as num
 
 /obj/item/computer_hardware/network_card/diagnostics(mob/user)
 	..()

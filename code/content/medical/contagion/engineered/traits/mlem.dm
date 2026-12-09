@@ -25,7 +25,7 @@ BONUS
 	level = 1
 	threat = 1
 
-	var/infective = FALSE
+	var/infective = FALSE as num
 
 	threshold_descs = list(
 		"Resistance 5" = "The host may occasionally go on a mlemming spree.",

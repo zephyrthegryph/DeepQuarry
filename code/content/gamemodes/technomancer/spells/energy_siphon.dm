@@ -17,7 +17,7 @@
 	cast_methods = CAST_RANGED
 	aspect = ASPECT_SHOCK
 	var/list/atom/movable/things_to_siphon //Things which are actually drained as a result of the above not being null (a relation list view, rebuilt each cycle).
-	var/flow_rate = 1000 // Limits how much electricity can be drained per second.  Measured by default in god knows what.
+	var/flow_rate = 1000 as num // Limits how much electricity can be drained per second.  Measured by default in god knows what.
 
 /// What the spell is currently draining (a relation view). A field: it drains every 2 s while linked.
 /obj/item/spell/energy_siphon/var/atom/movable/siphoning

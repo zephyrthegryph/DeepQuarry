@@ -18,16 +18,16 @@
 	var/list/beaker_reagents_list
 
 
-	var/count_large_injector = 0
-	var/count_small_injector = 0
-	var/capacity_large_injector = 40
-	var/capacity_small_injector = 40
+	var/count_large_injector = 0 as num
+	var/count_small_injector = 0 as num
+	var/capacity_large_injector = 40 as num
+	var/capacity_small_injector = 40 as num
 
-	var/count_plastic = 0 //Given in "units", not sheets
-	var/value_plastic = 2000 //1 sheet translates to 2000 units
-	var/cost_plastic_small = 25
-	var/cost_plastic_large = 250
-	var/capacity_plastic = 60000 // 30 sheets of plastic
+	var/count_plastic = 0 as num //Given in "units", not sheets
+	var/value_plastic = 2000 as num //1 sheet translates to 2000 units
+	var/cost_plastic_small = 25 as num
+	var/cost_plastic_large = 250 as num
+	var/capacity_plastic = 60000 as num // 30 sheets of plastic
 
 
 MSG_DEF_SELF(injector_maker/rack_full, "Storage is full.")
@@ -443,9 +443,9 @@ CAPABILITIES(/obj/machinery/injector_maker)
 	var/maker_key
 	var/maker_route
 	var/mob/maker_operator
-	var/maker_operator_expected = FALSE
+	var/maker_operator_expected = FALSE as num
 	var/obj/item/stack/maker_stack
-	var/maker_stack_expected = FALSE
+	var/maker_stack_expected = FALSE as num
 	var/maker_size
 	var/maker_amount
 	var/maker_name
@@ -478,9 +478,9 @@ CAPABILITIES(/datum/prompt/text/injector_maker_review)
 	var/maker_key
 	var/maker_route
 	var/mob/maker_operator
-	var/maker_operator_expected = FALSE
+	var/maker_operator_expected = FALSE as num
 	var/obj/item/stack/maker_stack
-	var/maker_stack_expected = FALSE
+	var/maker_stack_expected = FALSE as num
 	var/maker_size
 	var/maker_amount
 	var/maker_name
@@ -513,15 +513,15 @@ CAPABILITIES(/datum/prompt/choice/injector_maker_review)
 	var/maker_key
 	var/maker_route
 	var/mob/maker_operator
-	var/maker_operator_expected = FALSE
+	var/maker_operator_expected = FALSE as num
 	var/obj/item/stack/maker_stack
-	var/maker_stack_expected = FALSE
+	var/maker_stack_expected = FALSE as num
 	var/maker_size
 	var/maker_amount
 	var/maker_name
 	var/maker_material
-	var/maker_min = 0
-	var/maker_max = INFINITY
+	var/maker_min = 0 as num
+	var/maker_max = INFINITY as num
 
 CAPABILITIES(/datum/prompt/number/injector_maker_review)
 	ref_one(nameof(maker_operator), /mob)

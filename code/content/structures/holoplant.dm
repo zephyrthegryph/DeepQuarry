@@ -4,10 +4,10 @@
 	icon = 'icons/obj/holoplants.dmi'
 	icon_state = "holopot"
 	anchored = TRUE
-	var/interference = FALSE
+	var/interference = FALSE as num
 	var/icon/plant = null
 	/// The projection is out for a moment while something walks through it.
-	var/plant_flickered_out = FALSE
+	var/plant_flickered_out = FALSE as num
 
 /obj/machinery/holoplant/proc/init_activate(datum/act/timer/A)
 	activate()

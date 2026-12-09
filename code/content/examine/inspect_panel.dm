@@ -20,7 +20,7 @@
 	/// The target's portrait as a base64 PNG (composited off-thread when it is examined), or null while it renders.
 	var/portrait
 	/// Bumped for every portrait request; only the newest request's result is applied.
-	var/portrait_generation = 0
+	var/portrait_generation = 0 as num
 	/// Portrait renders still in flight (owned /datum/inspect_portrait_job).
 	var/list/portrait_jobs
 	/// The examine text lines, as safe html (what examine() said when the target was last examined).
@@ -28,7 +28,7 @@
 	/// Extra labelled sections, each list(title, text): mechanics, fluff, antag, interaction notes.
 	var/list/notes
 	/// Is the target's full flavor text open?
-	var/show_flavor = FALSE
+	var/show_flavor = FALSE as num
 
 /datum/inspect_panel/New(client/owner)
 	rel_set(src, nameof(owner), owner)
@@ -244,7 +244,7 @@ CAPABILITIES(/datum/inspect_panel)
 	var/queued_in
 	var/described
 	COOLDOWN_DECLARE(timeout_at)
-	var/polling = FALSE
+	var/polling = FALSE as num
 
 CAPABILITIES(/datum/inspect_portrait_job)
 	every(0.25 SECONDS, then(PROC_REF(poll_step)), when = nameof(polling))

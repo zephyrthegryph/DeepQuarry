@@ -12,21 +12,21 @@
 	/// Energy cost per full stack of materials spent. Material insertion is 40% of this.
 
 	/// The efficiency coefficient. Material costs and print times are multiplied by this number;
-	var/efficiency_coeff = 1
+	var/efficiency_coeff = 1 as num
 	/// The material storage used by this fabricator.
 	var/datum/remote_materials/materials
 	/// Which departments are allowed to process this design
-	var/allowed_department_flags = ALL
+	var/allowed_department_flags = ALL as num
 	/// Icon state when production has started
 	var/production_animation
 	/// The types of designs this fabricator can print.
-	var/allowed_buildtypes = NONE
+	var/allowed_buildtypes = NONE as num
 	/// All designs in the techweb that can be fabricated by this machine, since the last update.
 	var/list/datum/design_techweb/available_designs
 	/// What color is this machine's stripe? Leave null to not have a stripe.
 	var/stripe_color = null
 	///direction we output onto (if 0, on top of us)
-	var/drop_direction = 0
+	var/drop_direction = 0 as num
 	///looping sound for printing items
 	var/datum/looping_sound/lathe_print/print_sound
 	/// The print run under way (fabricator()), owned while it runs.

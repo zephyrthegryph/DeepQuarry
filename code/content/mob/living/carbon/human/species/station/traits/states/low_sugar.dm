@@ -1,9 +1,9 @@
 ///Trait state that gives negative effects when at low nutrition.
 /datum/trait_state/diabetic
-	var/nutrition_threshold = 200
-	var/nutrition_weak = 100
-	var/nutrition_danger = 50
-	var/nutrition_critical = 25
+	var/nutrition_threshold = 200 as num
+	var/nutrition_weak = 100 as num
+	var/nutrition_danger = 50 as num
+	var/nutrition_critical = 25 as num
 
 /datum/trait_state/diabetic/life_tick()
 	var/mob/living/living_guy = owner

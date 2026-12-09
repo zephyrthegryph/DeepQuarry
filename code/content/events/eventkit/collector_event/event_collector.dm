@@ -5,51 +5,51 @@
 
 	icon = 'icons/obj/general_collector.dmi'
 
-	var/blocker_channel = "collector" //used for list management - blockers that have the same key will add themselves as a disabler to every collector with the same key
+	var/blocker_channel = "collector" as text //used for list management - blockers that have the same key will add themselves as a disabler to every collector with the same key
 
-	var/recipe_size = 3 //how many ingredients do we pick out from the ingredients list for a "recipe"?
+	var/recipe_size = 3 as num //how many ingredients do we pick out from the ingredients list for a "recipe"?
 
-	var/blocker_insertion_impedement_threshold = -1 //if we have more blockers than this, we can't place item in :(
-	var/show_blocker_in_examine = TRUE
+	var/blocker_insertion_impedement_threshold = -1 as num //if we have more blockers than this, we can't place item in :(
+	var/show_blocker_in_examine = TRUE as num
 
 
-	var/no_dupes_in_recipe = FALSE //do we care about repeats? if so, set to true
-	var/need_recipe_in_order = FALSE //start from the first one! or ignore it and do whatever, man...
-	var/item_theft_mode = TRUE //if true, we store it in our contents for later use, otherwise, we just delete it.
+	var/no_dupes_in_recipe = FALSE as num //do we care about repeats? if so, set to true
+	var/need_recipe_in_order = FALSE as num //start from the first one! or ignore it and do whatever, man...
+	var/item_theft_mode = TRUE as num //if true, we store it in our contents for later use, otherwise, we just delete it.
 
-	var/completion_time = 60  //how long to "complete" a recipe before starting the next one - this is in processing calls, 2 seconds if no time dialation
+	var/completion_time = 60 as num  //how long to "complete" a recipe before starting the next one - this is in processing calls, 2 seconds if no time dialation
 
-	var/step_insertion_time = 2 SECONDS //how long it takes to put an object into us!
+	var/step_insertion_time = 2 SECONDS as num //how long it takes to put an object into us!
 	var/static/list/step_insertion_verbs = list("inserts") //X inserts Item into [Src], picks from the list! Tosses, inserts, throws, etc
 	var/static/list/step_initiation_verbs = list("insert") //when we start it. X starts to insert Item into [src]. picks from list. put, insert, shove, etc
 
-	var/automatic_recipe_restart = TRUE //do we start a new recipe as soon as the active one's done? if not, admin only!
+	var/automatic_recipe_restart = TRUE as num //do we start a new recipe as soon as the active one's done? if not, admin only!
 
-	var/noisy_recipe_completion = TRUE //if true, alerts admins when a recipe is completed
-	var/noisy_step_completion = TRUE //if true, tells admins when a step is completed
+	var/noisy_recipe_completion = TRUE as num //if true, alerts admins when a recipe is completed
+	var/noisy_step_completion = TRUE as num //if true, tells admins when a step is completed
 
-	var/step_in_examine = TRUE //if true, simply tells the user what type of item they need next. note that we use typeof here, so a gold screwdriver counts as a screwdriver, but it'll just ask for a screwdriver
+	var/step_in_examine = TRUE as num //if true, simply tells the user what type of item they need next. note that we use typeof here, so a gold screwdriver counts as a screwdriver, but it'll just ask for a screwdriver
 
-	var/animate_on_recipe_complete = TRUE //jiggle on complete?
-	var/animate_on_recipe_process = TRUE //jiggle with less intensity when working?
+	var/animate_on_recipe_complete = TRUE as num //jiggle on complete?
+	var/animate_on_recipe_process = TRUE as num //jiggle with less intensity when working?
 
 	var/sound_for_recipe_complete
 
-	var/wait_between_items = 0 //How long must you wait before adding another item
+	var/wait_between_items = 0 as num //How long must you wait before adding another item
 	COOLDOWN_DECLARE(next_item_added) //world time when the next item can be added
 
 	var/type_to_spawn_on_complete
 
-	var/static/recipe_process_sounds = SFX_EFFECTS_SMOKE_MIX
-	var/recipe_process_sound_chance = 50 //prob(50) per active process tick
+	var/static/recipe_process_sounds = SFX_EFFECTS_SMOKE_MIX as text
+	var/recipe_process_sound_chance = 50 as num //prob(50) per active process tick
 
 	//internal stuff, don't touch this with subtypes.
 	var/calls_remaining
 	var/list/active_recipe //volatile, when given an item it removes it
-	var/current_step = 0 //current step for icon states
+	var/current_step = 0 as num //current step for icon states
 
 /// Are we waiting for the timer to get negatives? event_collector_step() works the recipe while set (its every()).
-/obj/structure/event_collector/var/awaiting_next_recipe = FALSE
+/obj/structure/event_collector/var/awaiting_next_recipe = FALSE as num
 CAPABILITIES(/obj/structure/event_collector)
 	every(2 SECONDS, then(PROC_REF(event_collector_step)), when = nameof(awaiting_next_recipe))
 	op("item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_item)))

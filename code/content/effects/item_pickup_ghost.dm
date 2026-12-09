@@ -4,7 +4,7 @@
 	layer = ABOVE_MOB_LAYER
 	mouse_opacity = 0//just in case something dumb happens
 	time_to_die = 0.5 SECONDS
-	var/lifetime = 0.25 SECONDS //so it doesn't die before animation ends
+	var/lifetime = 0.25 SECONDS as num //so it doesn't die before animation ends
 
 /obj/effect/temporary_effect/item_pickup_ghost/proc/assumeform(obj/item/picked_up)
 	set_icon(picked_up.icon)

@@ -61,8 +61,8 @@ CAPABILITIES(/obj/structure/casino_table/board_game)
 /datum/board_game
 	var/name
 	var/tmp/atom/parent
-	var/game_state = GAME_SETUP
-	var/table_icon = "gamble_preview"
+	var/game_state = GAME_SETUP as num
+	var/table_icon = "gamble_preview" as text
 
 CAPABILITIES(/datum/board_game)
 	ref_one(nameof(parent), /obj/structure/casino_table/board_game)

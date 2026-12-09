@@ -13,21 +13,21 @@
 
 /datum/expedition_objective
 	/// Console label.
-	var/name = "Objective"
+	var/name = "Objective" as text
 	/// Required for mission success, or an optional bonus.
-	var/required = TRUE
+	var/required = TRUE as num
 	/// EXP_OBJ_* state.
-	var/state = EXP_OBJ_INCOMPLETE
+	var/state = EXP_OBJ_INCOMPLETE as num
 	/// Extra rewards if this (optional) objective is completed.
-	var/bonus_points = 0
-	var/bonus_cash = 0
+	var/bonus_points = 0 as num
+	var/bonus_cash = 0 as num
 	/// Back-reference to the site.
 	var/tmp/datum/expedition_site/site
 	/// Relation list: atoms this objective spawned / tracks (they live on the site; dead ones leave it).
 	var/list/atom/tracked
 	/// Progress / target for the console readout.
-	var/progress = 0
-	var/target = 1
+	var/progress = 0 as num
+	var/target = 1 as num
 
 /datum/expedition_objective/New(_required = TRUE)
 	required = _required
@@ -337,7 +337,7 @@ CAPABILITIES(/datum/expedition_objective/reach)
 /datum/expedition_objective/commission_engine
 	name = "Commission the engine"
 	/// Power output (watts) the generator must reach to count as commissioned.
-	var/power_threshold = 50000
+	var/power_threshold = 50000 as num
 	/// Generators found in the stamped engine bay.
 	/// Relation list: the generators to restore.
 	var/list/obj/machinery/power/generator/generators
@@ -419,10 +419,10 @@ CAPABILITIES(/datum/expedition_objective/destroy)
 // isn't present, so it can't tick down while nobody's aboard.
 /datum/expedition_objective/survive
 	name = "Hold position"
-	var/hold_time = 90 SECONDS
-	var/started_at = 0
+	var/hold_time = 90 SECONDS as num
+	var/started_at = 0 as num
 	COOLDOWN_DECLARE(wave_cooldown)
-	var/wave_interval = 12 SECONDS
+	var/wave_interval = 12 SECONDS as num
 
 /datum/expedition_objective/survive/populate(datum/expedition_site/S)
 	..()

@@ -2,9 +2,9 @@
 	var/datum/planet/our_planet = null // Reference to the planet datum that holds this datum.
 	var/datum/weather/current_weather = null // The current weather that is affecting the planet.
 	var/imminent_weather = null // The current weather that is affecting the planet.
-	var/temperature = T20C // The temperature to set planetary walls to.
-	var/wind_dir = 0 // The direction the wind is blowing. Moving against the wind slows you down, while moving with it speeds you up.
-	var/wind_speed = 0 // How fast or slow a mob can be due to wind acting on them.
+	var/temperature = T20C as num // The temperature to set planetary walls to.
+	var/wind_dir = 0 as num // The direction the wind is blowing. Moving against the wind slows you down, while moving with it speeds you up.
+	var/wind_speed = 0 as num // How fast or slow a mob can be due to wind acting on them.
 	var/list/allowed_weather_types // Assoc list of weather identifiers, containing the actual weather datum.
 	var/list/roundstart_weather_chances // Assoc list of weather identifiers and their odds of being picked to happen at roundstart.
 	COOLDOWN_DECLARE(next_weather_shift) // world.time when the weather subsystem will advance the forecast.
@@ -16,7 +16,7 @@
 	var/atom/movable/weather_visuals/visuals = null
 	var/atom/movable/weather_visuals/special/special_visuals = null
 
-	var/firework_override = FALSE
+	var/firework_override = FALSE as num
 
 CAPABILITIES(/datum/weather_holder)
 	owns_one(nameof(special_visuals), /atom/movable/weather_visuals/special)
@@ -180,26 +180,26 @@ CAPABILITIES(/datum/weather_holder)
 	message_all_outdoor_players(message)
 
 /datum/weather
-	var/name = "weather base"
+	var/name = "weather base" as text
 	var/icon = 'icons/effects/weather.dmi' // I am making custom weather and I am not touching upstream.
 	var/icon_state = null // Icon to apply to turf undergoing weather.
-	var/temp_high = T20C // Temperature to apply when at noon.
-	var/temp_low = T0C // Temperature to apply when at midnight.
-	var/wind_high = 0 // Upper bound for mob slowdown when walking against the wind, and speedup when walking with it. Randomized between this and wind_low.
-	var/wind_low = 0 // Lower bound for above.
-	var/light_modifier = 1.0 // Lower numbers means more darkness.
+	var/temp_high = T20C as num // Temperature to apply when at noon.
+	var/temp_low = T0C as num // Temperature to apply when at midnight.
+	var/wind_high = 0 as num // Upper bound for mob slowdown when walking against the wind, and speedup when walking with it. Randomized between this and wind_low.
+	var/wind_low = 0 as num // Lower bound for above.
+	var/light_modifier = 1.0 as num // Lower numbers means more darkness.
 	var/light_color = null // If set, changes how the day/night light looks.
-	var/flight_failure_modifier = 0 // Some types of weather make flying harder, and therefore make crashes more likely. (This is not implemented)
+	var/flight_failure_modifier = 0 as num // Some types of weather make flying harder, and therefore make crashes more likely. (This is not implemented)
 	var/list/transition_chances // Assoc list of weather identifiers and the odds to shift to a specific type of weather. Can contain its own identifier to prolong it.
 	var/datum/weather_holder/holder = null // Reference to the datum that manages the planet's weather.
-	var/timer_low_bound = 5			// How long this weather must run before it tries to change, in minutes
-	var/timer_high_bound = 10		// How long this weather can run before it tries to change, in minutes
-	var/sky_visible = FALSE			// If the sky can be clearly seen while this is occuring, used for flavor text when looking up.
+	var/timer_low_bound = 5 as num			// How long this weather must run before it tries to change, in minutes
+	var/timer_high_bound = 10 as num		// How long this weather can run before it tries to change, in minutes
+	var/sky_visible = FALSE as num			// If the sky can be clearly seen while this is occuring, used for flavor text when looking up.
 
 	var/effect_message = null		// Should be a string, this is what is shown to a mob caught in the weather
 	COOLDOWN_DECLARE(message_cooldown)			// Keeps track of when the weather last tells EVERY player it's hitting them
-	var/message_delay = 10 SECONDS	// Delay in between weather hit messages
-	var/show_message = FALSE		// Is set to TRUE and plays the messsage every [message_delay]
+	var/message_delay = 10 SECONDS as num	// Delay in between weather hit messages
+	var/show_message = FALSE as num		// Is set to TRUE and plays the messsage every [message_delay]
 
 	var/list/transition_messages// List of messages shown to all outdoor mobs when this weather is transitioned to, for flavor. Not shown if already this weather.
 	var/imminent_transition_message = null
@@ -210,7 +210,7 @@ CAPABILITIES(/datum/weather_holder)
 	var/datum/looping_sound/indoor_sounds = null
 	var/outdoor_sounds_type = null
 	var/indoor_sounds_type = null
-	var/effect_flags = NONE
+	var/effect_flags = NONE as num
 
 	VAR_PROTECTED/color_grading = null // Color blending for weather to feel hotter, colder, or stranger
 

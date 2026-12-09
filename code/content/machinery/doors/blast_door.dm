@@ -25,11 +25,11 @@
 	var/icon_state_opening = null
 	var/icon_state_closed = null
 	var/icon_state_closing = null
-	var/open_sound = SFX_MACHINES_DOOR_BLASTDOOROPEN
-	var/close_sound = SFX_MACHINES_DOOR_BLASTDOORCLOSE
-	var/damage = BLAST_DOOR_CRUSH_DAMAGE
-	var/multiplier = 1 // The multiplier for how powerful our YEET is.
-	var/istransparent = 0
+	var/open_sound = SFX_MACHINES_DOOR_BLASTDOOROPEN as text
+	var/close_sound = SFX_MACHINES_DOOR_BLASTDOORCLOSE as text
+	var/damage = BLAST_DOOR_CRUSH_DAMAGE as num
+	var/multiplier = 1 as num // The multiplier for how powerful our YEET is.
+	var/istransparent = 0 as num
 
 	closed_layer = ON_WINDOW_LAYER // Above airlocks when closed
 	var/id = 1.0

@@ -3,7 +3,7 @@
 /datum/metrics_source/churn
 	/// FALSE until the first sample: what was counted before it is boot (every type drawn once, every first
 	/// timer), which is neither a rate nor cheap to rank.
-	var/started = FALSE
+	var/started = FALSE as num
 
 /datum/metrics_source/churn/collect(datum/system/server_metrics/M, dt)
 	var/list/kinds = GLOB.churn_census.take()

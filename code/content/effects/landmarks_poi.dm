@@ -3,7 +3,7 @@
 	var/size_x
 	var/size_y
 	var/poi_type = null
-	var/remove_from_pool = TRUE
+	var/remove_from_pool = TRUE as num
 
 INITIALIZE_IMMEDIATE(/obj/effect/landmark/poi_loader)
 

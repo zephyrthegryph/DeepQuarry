@@ -13,9 +13,9 @@
 
 	var/tmp/obj/item/grenade/chambered
 	var/list/grenades
-	var/max_grenades = 5 //holds this + one in the chamber
+	var/max_grenades = 5 as num //holds this + one in the chamber
 	special_handling = TRUE
-	var/underslung = FALSE
+	var/underslung = FALSE as num
 
 // Loaded grenades sit in the launcher's contents; the chambered one is a view (chambered).
 

@@ -20,15 +20,15 @@
 	name = "Pylon"
 	desc = "A floating crystal that hums with an unearthly energy."
 	icon_state = "pylon"
-	var/shatter_message = "The pylon shatters!"
-	var/impact_sound = SFX_EFFECTS_GLASSHIT
-	var/shatter_sound = SFX_EFFECTS_GLASSBR3
+	var/shatter_message = "The pylon shatters!" as text
+	var/impact_sound = SFX_EFFECTS_GLASSHIT as text
+	var/shatter_sound = SFX_EFFECTS_GLASSBR3 as text
 
-	var/activation_cooldown = 30 SECONDS
+	var/activation_cooldown = 30 SECONDS as num
 	COOLDOWN_DECLARE(activation_cooldown_until)
 	proximity_tracked = TRUE
 
-/obj/structure/cult/pylon/var/isbroken = FALSE
+/obj/structure/cult/pylon/var/isbroken = FALSE as num
 CAPABILITIES(/obj/structure/cult/pylon)
 	configure(light_glow(range = 5, color = "#3e0000"))
 	/// Surges near players while intact; a broken pylon does nothing until repaired.

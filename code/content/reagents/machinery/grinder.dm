@@ -8,7 +8,7 @@
 	use_power = USE_POWER_IDLE
 	circuit = VARIANT(/obj/item/circuitboard/grinder)
 	var/obj/item/reagent_containers/beaker = null
-	var/limit = 10
+	var/limit = 10 as num
 	var/list/holdingitems
 
 	var/static/radial_examine = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_examine")

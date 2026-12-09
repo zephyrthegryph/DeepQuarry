@@ -45,9 +45,9 @@
 	copy_prefs_to_mob = FALSE
 	player_msg = "The dog accepts you into itself, allowing you to dictate what will happen. The dog occasionally thinks unknowable thoughts, though you can understand some of its needs and desires. The dog shares its experience with you. You can navigate space, 'transition' to certain locations, and you can dine upon some of the space weather. The dog doesn't seem to know how any of this works exactly, this is just how things are for the dog, they come as naturally to the dog as blinking."
 
-	var/affinity = 0
+	var/affinity = 0 as num
 	var/obj/structure/control_pod/control_node = null
-	var/admin_override = FALSE	//If true, makes affinity and nutrition irrelevant.
+	var/admin_override = FALSE as num	//If true, makes affinity and nutrition irrelevant.
 	// ALLOW(instance_list): d: per-mob weather_areas, sized at creation and filled in place; mobs are few
 	var/list/weather_areas = list()	//We'll call a proc on these areas when we eat, don't worry!
 
@@ -418,7 +418,7 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 	edge_blending_priority = 4
 	initial_flooring = /datum/decl/flooring/fur
 	resistance_flags = BOMB_PROOF // it's a living hide: blasts don't tear it up
-	var/tree_chance = 25
+	var/tree_chance = 25 as num
 	var/tree_color = null
 	var/tree_type = /obj/structure/flora/tree/fur
 
@@ -546,7 +546,7 @@ MSG_DEF_SELF(fur/ic_muted, "you cannot speak in IC (muted)")
 	pixel_y = 0
 	shake_animation_degrees = 2
 	sticks = FALSE
-	var/mob_chance = 5
+	var/mob_chance = 5 as num
 	var/static/list/mob_list = list(	//Just, all the vore mobs. If some of the paths weren't shitty I would just put like `subtypesof(/mob/living/simple_mob/vore)` here. Maybe I'll fix that later, I am dying right now, I hope I will be remembered fondly when I die
 		/mob/living/simple_mob/vore/aggressive/corrupthound,
 		/mob/living/simple_mob/vore/aggressive/corrupthound/prettyboi,
@@ -668,8 +668,8 @@ CAPABILITIES(/obj/structure/flora/tree/fur/wall)
 			)
 			)
 
-	var/mob_chance = 10
-	var/treasure_chance = 50
+	var/mob_chance = 10 as num
+	var/treasure_chance = 50 as num
 	var/static/list/valid_treasure = list(
 		/obj/item/cell/infinite = 5,
 		/obj/item/cell/device/weapon/recharge/alien = 5,
@@ -698,9 +698,9 @@ CAPABILITIES(/obj/structure/flora/tree/fur/wall)
 	no_comms = TRUE
 	ghostjoin = TRUE
 	sound_env = SOUND_ENVIRONMENT_CAVE
-	var/treasuremax = 3
-	var/spawnstuff = TRUE
-	var/include_enzyme = FALSE
+	var/treasuremax = 3 as num
+	var/spawnstuff = TRUE as num
+	var/include_enzyme = FALSE as num
 
 /area/redgate/stardog/flesh_abyss/EvalValidSpawnTurfs()
 	for(var/turf/simulated/floor/F in area_contents_of_type(src, /turf/simulated/floor))
@@ -1051,14 +1051,14 @@ CAPABILITIES(/obj/effect/dog_nose)
 	invisibility = INVISIBILITY_NONE
 	anchored = TRUE
 	pixel_x = -16
-	var/id = "mouth_a"							//same id will be linked
-	var/reciever = FALSE						//If true, doesn't teleport, only recieves
+	var/id = "mouth_a" as text							//same id will be linked
+	var/reciever = FALSE as num						//If true, doesn't teleport, only recieves
 	var/obj/effect/dog_teleporter/target		//Target for teleporting to, automatically set by id
-	var/throw_through = TRUE					//When moved the mob/obj will be thrown south
-	var/teleport_sound = SFX_VORE_SCHLORP	//The sound that plays when we use the teleporter. Respects vore sound preferences.
-	var/teleport_message = ""
-	var/check_keys = FALSE
-	var/check_prefs = TRUE
+	var/throw_through = TRUE as num					//When moved the mob/obj will be thrown south
+	var/teleport_sound = SFX_VORE_SCHLORP as text	//The sound that plays when we use the teleporter. Respects vore sound preferences.
+	var/teleport_message = "" as text
+	var/check_keys = FALSE as num
+	var/check_prefs = TRUE as num
 
 // Every teleporter, for pairing by id (do_setup() pairs a sender on its first use).
 REGISTRY_MEMBERSHIP(/obj/effect/dog_teleporter, REGISTRY_DOG_TELEPORTERS)
@@ -1238,10 +1238,10 @@ CAPABILITIES(/obj/effect/dog_teleporter/mouth_return)
 	reagent_type = REAGENT_ID_SACID //why not
 	outdoors = FALSE
 	var/mob/living/simple_mob/vore/overmap/stardog/linked_mob
-	var/mobstuff = TRUE		//if false, we don't care about dogs, and that's terrible
+	var/mobstuff = TRUE as num		//if false, we don't care about dogs, and that's terrible
 
 /// Something on it is still being digested. A field: it digests every 2 s while set.
-/turf/simulated/floor/water/digestive_enzymes/var/we_process = FALSE
+/turf/simulated/floor/water/digestive_enzymes/var/we_process = FALSE as num
 CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 	every(2 SECONDS, then(PROC_REF(digestive_enzymes_step)), when = nameof(we_process))
 	ref_one(nameof(linked_mob))
@@ -1374,10 +1374,10 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 	icon = 'icons/turf/stomach_vr.dmi'
 	icon_state = "fleshdoor"
 
-	var/state = 0 //closed, 1 == open
-	var/isSwitchingStates = 0
-	var/countdown = 0
-	var/knock_sound = SFX_EFFECTS_ATTACKBLOB
+	var/state = 0 as num //closed, 1 == open
+	var/isSwitchingStates = 0 as num
+	var/countdown = 0 as num
+	var/knock_sound = SFX_EFFECTS_ATTACKBLOB as text
 	var/static/list/open_sounds = list(
 		'sound/vore/sunesound/prey/squish_01.ogg',
 		'sound/vore/sunesound/prey/squish_02.ogg',
@@ -1385,7 +1385,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 		'sound/vore/sunesound/prey/squish_04.ogg',
 		'sound/vore/sunesound/prey/stomachmove.ogg'
 		)
-	var/faction = FACTION_MACROBACTERIA
+	var/faction = FACTION_MACROBACTERIA as text
 
 CAPABILITIES(/obj/structure/auto_flesh_door)
 	rolls(nameof(countdown), PROC_REF(roll_countdown))

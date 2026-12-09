@@ -34,25 +34,25 @@
 
 /datum/flight_destination
 	var/id
-	var/name = "Unknown Destination"
-	var/description = "No navigational data is available."
-	var/kind = FLIGHT_DEST_ORBIT
+	var/name = "Unknown Destination" as text
+	var/description = "No navigational data is available." as text
+	var/kind = FLIGHT_DEST_ORBIT as text
 	/// Celestial body whose transform this destination inherits.
 	var/orbit_parent_id
-	var/x = 0
-	var/y = 0
-	var/orbit_radius = 0
-	var/orbit_period = 0
-	var/orbit_phase = 0
-	var/orbit_inclination = 0
-	var/body_radius = 1
-	var/body_color = "#93a9c7"
+	var/x = 0 as num
+	var/y = 0 as num
+	var/orbit_radius = 0 as num
+	var/orbit_period = 0 as num
+	var/orbit_phase = 0 as num
+	var/orbit_inclination = 0 as num
+	var/body_radius = 1 as num
+	var/body_color = "#93a9c7" as text
 	var/surface_latitude
 	var/surface_longitude
-	var/required_capabilities = 0
+	var/required_capabilities = 0 as num
 	var/tmp/atom/target
 	var/tmp/datum/expedition_site/expedition
-	var/discovered = TRUE
+	var/discovered = TRUE as num
 	/// Relation list: the flight plans leasing this destination (a destroyed plan leaves it).
 	var/list/datum/flight_plan/active_plans
 
@@ -65,8 +65,8 @@
 
 /datum/flight_vessel
 	var/id
-	var/name = "Unregistered Vessel"
-	var/capabilities = 0
+	var/name = "Unregistered Vessel" as text
+	var/capabilities = 0 as num
 	var/tmp/obj/effect/overmap/visitable/ship/ship
 	var/tmp/datum/shuttle/autodock/overmap/shuttle
 	var/datum/flight_plan/active_plan
@@ -95,7 +95,7 @@ CAPABILITIES(/datum/flight_vessel)
 
 /datum/flight_port
 	var/id
-	var/name = "Unnamed port"
+	var/name = "Unnamed port" as text
 	/// Destination which owns this physical port.
 	var/host_destination_id
 	/// Logical destinations whose routes may terminate at this port. The physical
@@ -139,18 +139,18 @@ CAPABILITIES(/datum/flight_port)
 	var/tmp/datum/flight_destination/origin
 	var/tmp/datum/flight_destination/destination
 	var/tmp/datum/flight_port/arrival_port
-	var/state = FLIGHT_PLAN_DRAFT
+	var/state = FLIGHT_PLAN_DRAFT as num
 	var/failure_reason
-	var/created_at = 0
-	var/departure_at = 0
-	var/arrival_at = 0
+	var/created_at = 0 as num
+	var/departure_at = 0 as num
+	var/arrival_at = 0 as num
 	COOLDOWN_DECLARE(estimated_arrival_at)
 	COOLDOWN_DECLARE(departure_deadline)
 	COOLDOWN_DECLARE(terminal_cleanup_at)
-	var/generation_state = FLIGHT_GENERATION_NONE
-	var/generation_progress = 0
-	var/generation_stage = "Not required"
-	var/cancel_requested = FALSE
+	var/generation_state = FLIGHT_GENERATION_NONE as num
+	var/generation_progress = 0 as num
+	var/generation_stage = "Not required" as text
+	var/cancel_requested = FALSE as num
 
 CAPABILITIES(/datum/flight_plan)
 	ref_one(nameof(vessel), /datum/flight_vessel)

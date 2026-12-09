@@ -7,7 +7,7 @@
 	var/role
 	var/allow_numbers
 	var/attempt
-	var/started_at = 0
+	var/started_at = 0 as num
 
 /datum/prompt/text/rename_self/prepare(datum/act/A)
 	. = ..()

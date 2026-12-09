@@ -7,14 +7,14 @@
 	opacity = FALSE
 	anchored = TRUE
 	layer = MOB_LAYER + 0.1
-	var/point_return = 0 //How many points the blob gets back when it removes a blob of that type. If less than 0, blob cannot be removed.
+	var/point_return = 0 as num //How many points the blob gets back when it removes a blob of that type. If less than 0, blob cannot be removed.
 	max_integrity = 30
-	var/health_regen = 2 //how much health this blob regens when pulsed
-	var/pulsed_at = 0 //we got pulsed when?
-	var/healed_at = 0 //we got healed when?
+	var/health_regen = 2 as num //how much health this blob regens when pulsed
+	var/pulsed_at = 0 as num //we got pulsed when?
+	var/healed_at = 0 as num //we got healed when?
 	var/mob/observer/blob/overmind = null
-	var/base_name = "blob" // The name that gets appended along with the blob_type's name.
-	var/faction = FACTION_BLOB
+	var/base_name = "blob" as text // The name that gets appended along with the blob_type's name.
+	var/faction = FACTION_BLOB as text
 	/// The name and colour of the overmind's blob type, copied here by sync_overmind_look() (the look reads only this blob's own state).
 	var/look_title
 	var/look_tint

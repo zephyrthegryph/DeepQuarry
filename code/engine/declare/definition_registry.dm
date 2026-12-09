@@ -21,12 +21,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 	parent_type = /datum/core_definition
 	var/list/errors
 	/// Collect errors without stack traces (tests of broken tables).
-	var/quiet = FALSE
+	var/quiet = FALSE as num
 	/// Null: every non-skipped bundle/decl. Else only these (plus their includes).
 	var/list/only_bundles
 	/// Also build DEFs marked registry_skip (private test registries).
-	var/include_skipped = FALSE
-	var/built = FALSE
+	var/include_skipped = FALSE as num
+	var/built = FALSE as num
 
 	var/list/behaviours
 	var/list/behaviour_by_type

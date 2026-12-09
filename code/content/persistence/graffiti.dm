@@ -12,8 +12,8 @@
 	anchored = TRUE
 
 	var/message
-	var/graffiti_age = 0
-	var/author = "unknown"
+	var/graffiti_age = 0 as num
+	var/author = "unknown" as text
 
 CAPABILITIES(/obj/effect/decal/writing)
 	setup(PROC_REF(track_for_persistence), mapload = TRUE)

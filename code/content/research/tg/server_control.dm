@@ -8,7 +8,7 @@
 
 	///Connected techweb node the server is connected to.
 	var/tmp/datum/techweb/stored_research_static
-	var/badmin = FALSE // old compatibility
+	var/badmin = FALSE as num // old compatibility
 
 /obj/machinery/computer/rdservercontrol/proc/connect_initial_server_control()
 	if(!stored_research())

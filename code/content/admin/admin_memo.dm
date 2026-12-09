@@ -121,7 +121,7 @@ ADMIN_VERB(admin_memo, R_ADMIN|R_MOD|R_EVENT, "Memo", "Manage admin memos.", ADM
 /datum/admin_memo_review
 	var/mob/actor
 	var/client_ckey
-	var/writing = FALSE
+	var/writing = FALSE as num
 
 CAPABILITIES(/datum/admin_memo_review)
 	ref_one(nameof(actor), /mob)

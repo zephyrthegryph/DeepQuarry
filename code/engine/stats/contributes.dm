@@ -38,7 +38,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_contrib)
 	var/value_kind
 	/// The constant, var name, stat id, key id, proc name or condition tree.
 	var/value_spec
-	var/priority = PRIORITY_DEFAULT
+	var/priority = PRIORITY_DEFAULT as num
 	var/reason
 	var/key
 	var/origin
@@ -49,21 +49,21 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_contrib)
 	/// The target entity's relation var, for a contributes_to entry.
 	var/rel
 	/// A factors() entry: how its table, scale and stacks are read (CV_*), what each names, and the part its rows go under. table_kind is 0 for every other entry.
-	var/table_kind = 0
+	var/table_kind = 0 as num
 	var/table_spec
-	var/scale_kind = CV_CONST
-	var/scale_spec = 1
-	var/stacks_kind = CV_CONST
-	var/stacks_spec = 1
+	var/scale_kind = CV_CONST as num
+	var/scale_spec = 1 as num
+	var/stacks_kind = CV_CONST as num
+	var/stacks_spec = 1 as num
 	var/part
-	var/serial = 0
+	var/serial = 0 as num
 	/// One CG_* per entry of `whens`, read from the type when it is built: whether a when() condition is a var or a holder proc is a fact of the type, and
 	/// asking the instance (`cond in vars`, a scan of every var, twice) on each gate evaluation was most of what a closed gate cost.
 	var/list/gate_kinds
 	/// The stat a contributes_to entry feeds on its target, resolved once when the type is built (null: undeclared, reported at the first evaluation).
 	var/datum/stat_def/def
 	/// TRUE when the entry's relation var is a var of the type (a fact of the type, read once at build: `rel in vars` is a linear scan on every evaluation).
-	var/rel_declared = FALSE
+	var/rel_declared = FALSE as num
 	/// "[serial]" and "ct:[serial]", made once by set_serial(): the keys of this entry's record rows, read on every evaluation.
 	var/serial_text
 	var/row_key
@@ -87,13 +87,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_contrib)
 	var/stat_id
 	var/datum/stat_contrib/ct
 	/// SETTLE_INLINE for a single-valued edge, SETTLE_MARKED for a collection or a system edge.
-	var/settle = SETTLE_MARKED
+	var/settle = SETTLE_MARKED as num
 	/// For a system read: the system name and var.
 	var/system
 	/// The stat's text key, or null for a contributes_to reader.
 	var/skey
 	/// TRUE for a one-relation hop: the reverse index on the target (stat_record.hop_in) finds its readers.
-	var/fast = FALSE
+	var/fast = FALSE as num
 	/// The relation vars to walk from the written entity back to the reader, nearest the reader first: one for "rel.var", more for "a.b.var".
 	var/list/path
 	/// The contribution that reads this hop when it sits inside a when() block, else null: a reader whose gate is closed is not reached.
@@ -123,7 +123,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_type_info)
 	/// A stat key -> the type's own default of that var (the type-level constant), for the stats that have a var.
 	var/list/consts
 	/// TRUE when instances need their stats computed at init (any static contribution or gating).
-	var/init_needed = FALSE
+	var/init_needed = FALSE as num
 	/// The stats an instance computes at init, in rank order (stat_type_init_todo()): built on the first init, never written after.
 	var/list/init_todo
 	/// The relation vars of this type's one-relation hops, whose targets the stat layer indexes (stat_hop_attach).

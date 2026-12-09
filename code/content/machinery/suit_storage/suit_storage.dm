@@ -15,15 +15,15 @@
 	var/helmet_type = null
 	var/obj/item/clothing/mask/MASK = null  //All the stuff that's gonna be stored insiiiiiiiiiiiiiiiiiiide, nyoro~n
 	var/mask_type = null //Erro's idea on standarising SSUs whle keeping creation of other SSU types easy: Make a child SSU, name it something then set the TYPE vars to your desired suit output. New() should take it from there by itself.
-	var/isopen = 0
-	var/islocked = 0
-	var/isUV = 0
-	var/ispowered = 1 //starts powered
-	var/isbroken = 0
-	var/issuperUV = 0
-	var/panelopen = 0
-	var/safetieson = 1
-	var/cycletime_left = 0
+	var/isopen = 0 as num
+	var/islocked = 0 as num
+	var/isUV = 0 as num
+	var/ispowered = 1 as num //starts powered
+	var/isbroken = 0 as num
+	var/issuperUV = 0 as num
+	var/panelopen = 0 as num
+	var/safetieson = 1 as num
+	var/cycletime_left = 0 as num
 
 CAPABILITIES(/obj/machinery/suit_storage_unit)
 	owns_one(nameof(HELMET), /obj/item/clothing/head/helmet/space, starts = nameof(helmet_type))

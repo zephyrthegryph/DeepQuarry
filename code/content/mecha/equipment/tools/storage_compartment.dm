@@ -4,7 +4,7 @@
 	icon_state = "mecha_tiler"
 	icon = 'icons/mecha/mecha_equipment_vr.dmi'
 	range = 0
-	var/storage_added = 5
+	var/storage_added = 5 as num
 	equip_type = EQUIP_SPECIAL
 
 /obj/item/mecha_parts/mecha_equipment/storage/attach(obj/mecha/M)

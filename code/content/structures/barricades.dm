@@ -17,7 +17,7 @@ CAPABILITIES(/obj/structure/barricade)
 	op("repair_or_hit", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// The barricade's material (its constructor param; a subtype's default).
-/obj/structure/barricade/var/barricade_material = MAT_WOOD
+/obj/structure/barricade/var/barricade_material = MAT_WOOD as text
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
 /obj/structure/barricade/proc/build_of(material_name)

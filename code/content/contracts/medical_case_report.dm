@@ -43,7 +43,7 @@
 	var/target_name
 	var/target_condition_type
 	var/target_condition_name
-	var/consent_time = 0
+	var/consent_time = 0 as num
 	var/tmp/obj/item/paper/consent_record
 	var/consent_evidence_id
 	var/datum/contract_requirement/event_count/evidence_requirement

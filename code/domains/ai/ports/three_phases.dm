@@ -89,7 +89,7 @@ TYPE_TABLE(/mob/living/simple_mob/mechanical/mecha/eclipse, get_ai_target_select
 	priority_class = BEHAVIOR_PRIORITY_NORMAL
 	target_kind = TARGET_MOB
 	/// Mirrors legacy closest_desired_distance.
-	var/desired_distance = 6
+	var/desired_distance = 6 as num
 
 /datum/ai_behavior/three_phases_kite/applicable_to(mob/living/owner)
 	if(!istype(owner, /mob/living/simple_mob/mechanical/mecha/eclipse))

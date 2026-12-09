@@ -26,20 +26,20 @@
 	Var: status
 	A variable indicating that the rest of the current block should be skipped. This may be set to any combination of <Status Macros>.
 */
-	var/status=0
+	var/status=0 as num
 	var/returnVal
 
-	var/max_statements=1000 // maximum amount of statements that can be called in one execution. this is to prevent massive crashes and exploitation
-	var/cur_statements=0    // current amount of statements called
-	var/alertadmins=0		// set to 1 if the admins shouldn't be notified of anymore issues
-	var/max_iterations=100 	// max number of uninterrupted loops possible
-	var/max_recursion=50   	// max recursions without returning anything (or completing the code block)
-	var/cur_recursion=0	   	// current amount of recursion
+	var/max_statements=1000 as num // maximum amount of statements that can be called in one execution. this is to prevent massive crashes and exploitation
+	var/cur_statements=0 as num    // current amount of statements called
+	var/alertadmins=0 as num		// set to 1 if the admins shouldn't be notified of anymore issues
+	var/max_iterations=100 as num 	// max number of uninterrupted loops possible
+	var/max_recursion=50 as num   	// max recursions without returning anything (or completing the code block)
+	var/cur_recursion=0 as num	   	// current amount of recursion
 /*
 	Var: persist
 	If 0, global variables will be reset after Run() finishes.
 */
-	var/persist=1
+	var/persist=1 as num
 /*
 	Var: yield_for
 	Set by the script's sleep() (deciseconds): the run unwinds after the current statement, leaving

@@ -6,7 +6,7 @@
 	w_class = ITEMSIZE_TINY
 
 	var/list/genes
-	var/genesource = "unknown"
+	var/genesource = "unknown" as text
 
 CAPABILITIES(/obj/item/disk/botany)
 	owns_many(nameof(genes))
@@ -51,13 +51,13 @@ CAPABILITIES(/obj/item/disk/botany)
 	var/obj/item/seeds/seed // Currently loaded seed packet.
 	var/obj/item/disk/botany/loaded_disk //Currently loaded data disk.
 
-	var/open = 0
+	var/open = 0 as num
 	active = 0
-	var/action_time = 5
+	var/action_time = 5 as num
 	COOLDOWN_DECLARE(action_cooldown)
-	var/eject_disk = 0
-	var/failed_task = 0
-	var/disk_needs_genes = 0
+	var/eject_disk = 0 as num
+	var/failed_task = 0 as num
+	var/disk_needs_genes = 0 as num
 
 /* Currently part upgrades do nothing
 /obj/machinery/botany/RefreshParts()
@@ -173,7 +173,7 @@ CAPABILITIES(/obj/machinery/botany)
 	icon_state = "traitcopier"
 
 	var/tmp/datum/seed/genetics_static	// Currently scanned seed genetic structure.
-	var/degradation = 0     // Increments with each scan, stops allowing gene mods after a certain point.
+	var/degradation = 0 as num     // Increments with each scan, stops allowing gene mods after a certain point.
 	circuit = VARIANT(/obj/item/circuitboard/botany_extractor)
 
 /obj/machinery/botany/extractor/ui_data(datum/act/eval/A)

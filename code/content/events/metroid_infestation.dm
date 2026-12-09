@@ -1,10 +1,10 @@
 /datum/event/metroid_infestation
 	announceWhen	= 90
 	endWhen			= 200
-	var/spawncount = 1
+	var/spawncount = 1 as num
 	var/list/vents
-	var/give_positions = 0
-	var/active_metroid_event = TRUE
+	var/give_positions = 0 as num
+	var/active_metroid_event = TRUE as num
 	var/list/alive_metroids
 
 CAPABILITIES(/datum/event/metroid_infestation)

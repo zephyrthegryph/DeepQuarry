@@ -18,7 +18,7 @@
 /obj/item/gun/energy/robotic
 	name = "Cybernetic Gun"
 	desc = "A gun commonly used by cyborgs and other robotic lifeforms to stun"
-	var/borg_flags = COUNTS_AS_ROBOT_GUN //We add flags to this!
+	var/borg_flags = COUNTS_AS_ROBOT_GUN as num //We add flags to this!
 	self_recharge = 1
 	use_external_power = 1
 	projectile_type = /obj/item/projectile/beam/lasertag //This is the base gun and should never be used.
@@ -152,7 +152,7 @@ CAPABILITIES(/obj/item/gun/energy/robotic/laser/rifle)
 	desc = "A robotic weapon of some sort."
 	icon = 'icons/mob/dogborg_vr.dmi'
 	icon_state = "swordtail"
-	var/borg_flags = COUNTS_AS_ROBOTIC_MELEE
+	var/borg_flags = COUNTS_AS_ROBOTIC_MELEE as num
 
 /obj/item/melee/robotic/jaws
 	icon = 'icons/mob/dogborg_vr.dmi'
@@ -180,7 +180,7 @@ CAPABILITIES(/obj/item/melee/robotic/jaws/big)
 	icon_state = "smalljaws"
 	desc = "The jaws of a small dog."
 	defend_chance = 5
-	var/emagged = 0
+	var/emagged = 0 as num
 
 CAPABILITIES(/obj/item/melee/robotic/jaws/small)
 	configure(item_combat(force = 15, attack_verbs = list("nibbled", "bit", "gnawed", "chomped", "nommed")))
@@ -239,8 +239,8 @@ CAPABILITIES(/obj/item/melee/robotic/jaws/small)
 	icon_state = "combatshocker"
 	desc = "Shocking!"
 	w_class = ITEMSIZE_NORMAL
-	var/charge_cost = 15
-	var/dogborg = FALSE
+	var/charge_cost = 15 as num
+	var/dogborg = FALSE as num
 
 CAPABILITIES(/obj/item/melee/robotic/borg_combat_shocker)
 	configure(item_thrown(force = 0))
@@ -305,9 +305,9 @@ CAPABILITIES(/obj/item/melee/robotic/borg_combat_shocker)
 	icon = 'icons/mob/dogborg_vr.dmi'
 	icon_state = "swordtail"
 	w_class = ITEMSIZE_NORMAL
-	var/active_force = 35
-	var/active = 0 //Off by default.
-	var/lcolor = "#38e541"
+	var/active_force = 35 as num
+	var/active = 0 as num //Off by default.
+	var/lcolor = "#38e541" as text
 
 CAPABILITIES(/obj/item/melee/robotic/blade)
 	configure(item_combat(injury_kind = INJURY_CUT))
@@ -436,11 +436,11 @@ CAPABILITIES(/obj/item/melee/robotic/blade/ionic/lance)
 	item_state = "baton"
 	flags = NOCONDUCT
 	w_class = ITEMSIZE_NORMAL
-	var/stunforce = 0
-	var/agonyforce = 60
-	var/hitcost = 500
-	var/status = 0 //Off by default.
-	var/lightcolor = "#FF6A00"
+	var/stunforce = 0 as num
+	var/agonyforce = 60 as num
+	var/hitcost = 500 as num
+	var/status = 0 as num //Off by default.
+	var/lightcolor = "#FF6A00" as text
 	borg_flags = COUNTS_AS_ROBOTIC_MELEE
 
 /// The look: the active state and its glow.

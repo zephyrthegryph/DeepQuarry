@@ -16,7 +16,7 @@ CAPABILITIES(/datum/error_viewer)
 
 /datum/error_viewer
 	/// "organized" | "linear" — only meaningful when viewing the error_cache.
-	var/linear = FALSE
+	var/linear = FALSE as num
 	/// Backwards-navigation target for the panel.
 	var/tmp/datum/error_viewer/back_to
 

@@ -31,10 +31,10 @@
 	var/chat_channels_json_path
 	var/chat_commands_json_path
 	var/server_commands_json_path
-	var/reboot_mode = TGS_REBOOT_MODE_NORMAL
+	var/reboot_mode = TGS_REBOOT_MODE_NORMAL as num
 	var/security_level
 
-	var/requesting_new_port = FALSE
+	var/requesting_new_port = FALSE as num
 
 	var/list/intercepted_message_queue
 
@@ -43,7 +43,7 @@
 	var/list/cached_test_merges
 	var/datum/tgs_revision_information/cached_revision
 
-	var/export_lock = FALSE
+	var/export_lock = FALSE as num
 	var/list/last_interop_response
 
 CAPABILITIES(/datum/tgs_api/v4)

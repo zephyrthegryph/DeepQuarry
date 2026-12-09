@@ -99,7 +99,7 @@ CAPABILITIES(/obj/item/clothing/accessory/ring/reagent/sleepy)
 	name = "signet ring"
 	desc = "A signet ring, for when you're too sophisticated to sign letters."
 	icon_state = "seal-signet"
-	var/nameset = FALSE
+	var/nameset = FALSE as num
 	special_handling = TRUE
 
 
@@ -124,7 +124,7 @@ CAPABILITIES(/obj/item/clothing/accessory/ring/seal/signet)
 	icon = 'icons/inventory/hands/item.dmi'
 	icon_state = "wedring_g"
 	item_state = "wedring_g"
-	var/partnername = ""
+	var/partnername = "" as text
 	special_handling = TRUE
 
 

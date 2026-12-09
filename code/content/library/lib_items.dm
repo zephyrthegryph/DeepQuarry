@@ -181,16 +181,16 @@ CAPABILITIES(/obj/structure/bookcase/manuals/research_and_development)
 	flags = NOCONDUCT
 	w_class = ITEMSIZE_NORMAL		 //upped to three because books are, y'know, pretty big. (and you could hide them inside eachother recursively forever)
 	var/dat			 // Actual page content
-	var/due_date = 0 // Game time in 1/10th seconds
+	var/due_date = 0 as num // Game time in 1/10th seconds
 	var/author		 // Who wrote the thing, can be changed by pen or PC. It is not automatically assigned
-	var/libcategory = "Miscellaneous"	// The library category this book sits in. "Fiction", "Non-Fiction", "Adult", "Reference", "Religion"
-	var/unique = 0   // 0 - Normal book, 1 - Should not be treated as normal book, unable to be copied, unable to be modified
+	var/libcategory = "Miscellaneous" as text	// The library category this book sits in. "Fiction", "Non-Fiction", "Adult", "Reference", "Religion"
+	var/unique = 0 as num   // 0 - Normal book, 1 - Should not be treated as normal book, unable to be copied, unable to be modified
 	var/title		 // The real name of the book.
-	var/carved = 0	 // Has the book been hollowed out for use as a secret storage item?
+	var/carved = 0 as num	 // Has the book been hollowed out for use as a secret storage item?
 	var/tmp/obj/item/store	//What's in the book?
-	var/occult_tier = 0 //If the book is an occult book or not and how strong it is. Used for attack_self
+	var/occult_tier = 0 as num //If the book is an occult book or not and how strong it is. Used for attack_self
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 	resistance_flags = FLAMMABLE
 
 /// Old attack_self: read the book. Occult and specially handled books leave it to their own self-use.
@@ -393,7 +393,7 @@ CAPABILITIES(/obj/item/book)
 */
 
 /obj/item/book/bundle
-	var/page = 1 //current page
+	var/page = 1 as num //current page
 	// ALLOW(instance_list): d: a bundle holds pages
 	var/list/pages = list() //the contents of each page
 	special_handling = TRUE
@@ -495,7 +495,7 @@ CAPABILITIES(/obj/item/book/bundle)
 	w_class = ITEMSIZE_SMALL
 	var/tmp/obj/machinery/librarycomp/computer	// Associated computer - Modes 1 to 3 use this
 	var/tmp/obj/item/book/book	//  Currently scanned book
-	var/mode = 0 					// 0 - Scan only, 1 - Scan and Set Buffer, 2 - Scan and Attempt to Check In, 3 - Scan and Attempt to Add to Inventory
+	var/mode = 0 as num 					// 0 - Scan only, 1 - Scan and Set Buffer, 2 - Scan and Attempt to Check In, 3 - Scan and Attempt to Add to Inventory
 
 CAPABILITIES(/obj/item/barcodescanner)
 	configure(movable_motion(throw_range = 5, throw_speed = 1))

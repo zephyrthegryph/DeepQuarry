@@ -3,27 +3,27 @@
 	desc = "A complex machine that is most definitely <i>not</i> just a large tub into which one pours a large amount of untethered nanites, then adds a protean positronic brain and orchestrator, in order to reconstitute a disintegrated protean... it's complicated, really!"
 	icon = 'icons/obj/protean_recon.dmi'
 	icon_state = "recon-nopower"
-	var/state_base = "recon"
+	var/state_base = "recon" as text
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_IDLE
-	var/processing_revive = FALSE
-	var/dingsound = SFX_MACHINES_KITCHEN_MICROWAVE_MICROWAVE_END	//sound to play when the process is complete
-	var/buzzsound = SFX_ITEMS_NIF_TONE_BAD	//sound to play when we have to abort due to loss of posibrain client
+	var/processing_revive = FALSE as num
+	var/dingsound = SFX_MACHINES_KITCHEN_MICROWAVE_MICROWAVE_END as text	//sound to play when the process is complete
+	var/buzzsound = SFX_ITEMS_NIF_TONE_BAD as text	//sound to play when we have to abort due to loss of posibrain client
 
 	//vars for basic functionality
 	var/obj/item/mmi/digital/posibrain/nano/protean_brain = null	//only allow protean brains, no midround upgrades to bypass the whitelist!
 	var/obj/item/organ/internal/nano/orchestrator/protean_orchestrator = null	//essential
 	var/obj/item/organ/internal/nano/refactory/protean_refactory = null	//not essential, but nice to have; lets us transfer stored materials
-	var/nanomass_reserve = 0		//starting reserve - will be wiped if it's deconstructed!
-	var/nanotank_max = 300			//how much we can store at once, higher = better
-	var/nanomass_required = 150		//how much we need in order to make a new body, non-adjustable
-	var/paste_inefficiency = 5		//divisor to mech_repair value of paste added; higher = less effective; adv paste is +40 reserve at base, or +200 at max!
+	var/nanomass_reserve = 0 as num		//starting reserve - will be wiped if it's deconstructed!
+	var/nanotank_max = 300 as num			//how much we can store at once, higher = better
+	var/nanomass_required = 150 as num		//how much we need in order to make a new body, non-adjustable
+	var/paste_inefficiency = 5 as num		//divisor to mech_repair value of paste added; higher = less effective; adv paste is +40 reserve at base, or +200 at max!
 
 	//time vars
-	var/base_cook_time = 150 SECONDS	//how long to initially delay before starting the overall cooking cycle
-	var/per_organ_delay = 5 SECONDS	//how long to delay the cycle per organ and per synch step (multiply by three to get time for all three organs), then add base cook time for total time
-	var/finalize_time = 135 SECONDS	//finally, how long we need before popping them out of the tank
+	var/base_cook_time = 150 SECONDS as num	//how long to initially delay before starting the overall cooking cycle
+	var/per_organ_delay = 5 SECONDS as num	//how long to delay the cycle per organ and per synch step (multiply by three to get time for all three organs), then add base cook time for total time
+	var/finalize_time = 135 SECONDS as num	//finally, how long we need before popping them out of the tank
 
 	//component vars
 	circuit = VARIANT(/obj/item/circuitboard/protean_reconstitutor)

@@ -20,7 +20,7 @@
 	// blend_objects defined on subtypes
 	noblend_objects = list(/obj/machinery/door/window, /obj/machinery/door/firedoor)
 
-	var/default_material = DEFAULT_WALL_MATERIAL
+	var/default_material = DEFAULT_WALL_MATERIAL as text
 	var/datum/material/material
 	var/grille_type
 

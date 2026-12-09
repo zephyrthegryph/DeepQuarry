@@ -2,10 +2,10 @@
 
 /datum/objective
 	var/datum/mind/owner = null			//Who owns the objective.
-	var/explanation_text = "Nothing"	//What that person is supposed to do.
+	var/explanation_text = "Nothing" as text	//What that person is supposed to do.
 	var/datum/mind/target = null		//If they are focused on a particular person.
-	var/target_amount = 0				//If they are focused on a particular number. Steal objectives have their own counter.
-	var/completed = 0					//currently only used for custom objectives.
+	var/target_amount = 0 as num				//If they are focused on a particular number. Steal objectives have their own counter.
+	var/completed = 0 as num					//currently only used for custom objectives.
 
 REGISTRY_MEMBERSHIP(/datum/objective, REGISTRY_OBJECTIVES)
 

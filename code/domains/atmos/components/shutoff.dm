@@ -12,7 +12,7 @@
 
 	name = "automatic shutoff valve"
 	desc = "An automatic valve with control circuitry and pipe integrity sensor, capable of automatically isolating damaged segments of the pipe network."
-	var/close_on_leaks = TRUE	// If false it will be always open
+	var/close_on_leaks = TRUE as num	// If false it will be always open
 	level = 1
 
 /obj/machinery/atmospherics/valve/shutoff/draw(datum/look/look)

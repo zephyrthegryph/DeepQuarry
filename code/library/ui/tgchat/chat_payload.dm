@@ -1,11 +1,11 @@
 /// Stores information about a chat payload
 /datum/chat_payload
 	/// Sequence number of this payload
-	var/sequence = 0
+	var/sequence = 0 as num
 	/// Message we are sending
 	var/list/content
 	/// Resend count
-	var/resends = 0
+	var/resends = 0 as num
 	/// The encoded message (into_message()), made once when the payload is made: sent, kept for resends and replays.
 	var/encoded
 

@@ -9,24 +9,24 @@
 /datum/generated_station_materialization_job
 	var/tmp/datum/generated_station_materializer/materializer
 	var/tmp/datum/flight_plan/flight_plan
-	var/phase = "queued"
-	var/progress = 0
-	var/tick_budget = GENERATED_STATION_TICK_BUDGET_NORMAL
-	var/yield_count = 0
-	var/peak_tick_usage = 0
+	var/phase = "queued" as text
+	var/progress = 0 as num
+	var/tick_budget = GENERATED_STATION_TICK_BUDGET_NORMAL as num
+	var/yield_count = 0 as num
+	var/peak_tick_usage = 0 as num
 	var/peak_phase
 	var/timer_id
-	var/last_checkpoint_microseconds = 0
+	var/last_checkpoint_microseconds = 0 as num
 	var/started_at
 	var/finished_at
-	var/failed = FALSE
+	var/failed = FALSE as num
 	var/failure_reason
 	var/tmp/datum/generated_station_materialization/materialization
 	/// Runs every phase at once (materialize()), or as lane work (materialize_async()).
-	var/now = TRUE
+	var/now = TRUE as num
 	/// The materializer's phases, the one running and where it resumes.
 	var/list/phases
-	var/phase_index = 1
+	var/phase_index = 1 as num
 	var/phase_cursor
 	/// materialize_async(): at the end, after(then_owner, 0, then, with = then_with + the materialization (or null)) runs; the caller made it.
 	var/then

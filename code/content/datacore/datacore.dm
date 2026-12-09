@@ -1,7 +1,7 @@
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/datacore)
 /datum/datacore
-	var/name = "datacore"
+	var/name = "datacore" as text
 	//For general station crew
 	var/list/medical = list() // ALLOW(instance_list): owned records of the one data core; not static so the ownership accessors reach it through vars
 	var/list/general = list() // ALLOW(instance_list): owned records of the one data core; not static so the ownership accessors reach it through vars

@@ -28,7 +28,7 @@ Bonus
 	symptom_delay_min = 30 SECONDS
 	symptom_delay_max = 80 SECONDS
 
-	var/remove_eyes = FALSE
+	var/remove_eyes = FALSE as num
 
 	threshold_descs = list(
 		"Resistance 12" = "Weakens extraocular muscles, eventually leading to complete detachment of the eyes.",

@@ -11,7 +11,7 @@
 
 	/// How many hostiles need to be in a 1-tile radius around the candidate
 	/// turf before a grenade is worth using.
-	var/min_cluster_size = 2
+	var/min_cluster_size = 2 as num
 
 /datum/ai_behavior/throw_grenade/evaluate(datum/ai_brain/brain, atom/source)
 	if(!istype(source, /obj/item/grenade))

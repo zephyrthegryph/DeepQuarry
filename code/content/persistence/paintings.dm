@@ -1,7 +1,7 @@
 /datum/persistent/paintings
 	name = "paintings"
 	//entries_expire_at = 1000 // Basically forever
-	var/max_entries = 1000 //1000 paintings is a lot, and will take a long time to cycle through.
+	var/max_entries = 1000 as num //1000 paintings is a lot, and will take a long time to cycle through.
 
 /datum/persistent/paintings/SetFilename()
 	filename = "data/persistent/paintings.json"

@@ -7,25 +7,25 @@
 		slot_l_hand_str = 'icons/mob/items/lefthand_suits.dmi',
 		slot_r_hand_str = 'icons/mob/items/righthand_suits.dmi',
 		)
-	var/fire_resist = T0C+100
+	var/fire_resist = T0C+100 as num
 	//Switch to taur sprites if a taur equips
 	sprite_sheets = list(
 		SPECIES_TESHARI = 'icons/inventory/suit/mob_teshari.dmi',
 		SPECIES_VOX = 'icons/inventory/suit/mob_vox.dmi',
 		SPECIES_WEREBEAST = 'icons/inventory/suit/mob_werebeast.dmi')
-	var/blood_overlay_type = "suit"
+	var/blood_overlay_type = "suit" as text
 	blood_sprite_state = "suitblood" //Defaults to the suit's blood overlay, so that some blood renders instead of no blood.
 
 	//Hood stuff. See hooded.dm for more info. This should be expanded so all suits can have hoods if desired.
 	//Currently only used by /obj/item/clothing/suit/storage/hooded.
 	var/obj/item/clothing/head/hood // owned: the attached hood, kept in the suit's contents while down
 	var/hoodtype = null //so the chaplain hoodie or other hoodies can override this
-	var/hood_up = FALSE
-	var/has_hood_sprite = FALSE
-	var/special_hood_handling = FALSE
+	var/hood_up = FALSE as num
+	var/has_hood_sprite = FALSE as num
+	var/special_hood_handling = FALSE as num
 	var/toggleicon
 
-	var/taurized = FALSE
+	var/taurized = FALSE as num
 	w_class = ITEMSIZE_NORMAL
 
 	sprite_sheets = list(

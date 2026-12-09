@@ -40,15 +40,15 @@
 	/// The item this state belongs to.
 	var/obj/item/parent
 	var/material_id
-	var/electrical_form = FALSE
-	var/medical_form = FALSE
-	var/armor_form = FALSE
-	var/tool_form = FALSE
-	var/last_energy_settlement = 0
+	var/electrical_form = FALSE as num
+	var/medical_form = FALSE as num
+	var/armor_form = FALSE as num
+	var/tool_form = FALSE as num
+	var/last_energy_settlement = 0 as num
 	var/reference_temperature
-	var/next_piezo_response = 0
-	var/stored_phase_energy = 0
-	var/stored_reactive_energy = 0
+	var/next_piezo_response = 0 as num
+	var/stored_phase_energy = 0 as num
+	var/stored_reactive_energy = 0 as num
 
 CAPABILITIES(/datum/material_response)
 	ref_one(nameof(parent), /obj/item)

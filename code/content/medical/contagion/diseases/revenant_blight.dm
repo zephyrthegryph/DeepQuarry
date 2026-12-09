@@ -23,8 +23,8 @@
 	disease_flags = CURABLE | CAN_NOT_POPULATE
 	permeability_mod = 1
 	danger = DISEASE_HARMFUL
-	var/stagedamage = 0
-	var/finalstage = 0
+	var/stagedamage = 0 as num
+	var/finalstage = 0 as num
 	var/original_hair_colour
 
 /datum/affliction/contagion/revblight/cure(add_resistance = FALSE)

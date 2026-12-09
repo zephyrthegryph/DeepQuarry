@@ -6,10 +6,10 @@
 	w_class = ITEMSIZE_TINY
 
 	var/list/stored_dna	//list of the dna stored in the gun, used to allow users to use it or not
-	var/safety_level = 0			//either 0 or 1, at 0 the game buzzes and tells the user they can't use it, at 1 it self destructs after 10 seconds
+	var/safety_level = 0 as num			//either 0 or 1, at 0 the game buzzes and tells the user they can't use it, at 1 it self destructs after 10 seconds
 	var/controller_dna = null		//The dna of the person who is the primary controller of the gun
-	var/controller_lock = 0			//whether or not the gun is locked by the primar controller, 0 or 1, at 1 it is locked and does not allow
-	var/exploding = 0
+	var/controller_lock = 0 as num			//whether or not the gun is locked by the primar controller, 0 or 1, at 1 it is locked and does not allow
+	var/exploding = 0 as num
 
 /// Requirement for the DNA lock Menu entries: replaces the verbs gun.dm added and removed with the lock.
 /obj/item/gun/proc/pred_has_dna_lock_holds(datum/act/op/A)

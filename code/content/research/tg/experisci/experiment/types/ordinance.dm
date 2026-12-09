@@ -4,10 +4,10 @@
 	exp_tag = EXPERIMENT_TAG_ORDINANCE
 	performance_hint = "Perform research using explosive devices."
 	allowed_experimentors = list(/obj/machinery/doppler_array)
-	var/required_devastation_range = 0
-	var/required_heavy_impact_range = 0
-	var/required_light_impact_range = 0
-	var/explosion_criteria_met = FALSE
+	var/required_devastation_range = 0 as num
+	var/required_heavy_impact_range = 0 as num
+	var/required_light_impact_range = 0 as num
+	var/explosion_criteria_met = FALSE as num
 
 /datum/experiment/ordnance/is_complete()
 	return explosion_criteria_met

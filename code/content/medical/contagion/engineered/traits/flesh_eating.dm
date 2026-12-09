@@ -28,8 +28,8 @@ Bonus
 	symptom_delay_min = 20 SECONDS
 	symptom_delay_max = 60 SECONDS
 
-	var/bleed = FALSE
-	var/damage = FALSE
+	var/bleed = FALSE as num
+	var/damage = FALSE as num
 
 	threshold_descs = list(
 		"Resistance 10" = "The host takes brute damage as their flesh is burst open.",

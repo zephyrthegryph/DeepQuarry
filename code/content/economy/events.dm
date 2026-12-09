@@ -2,7 +2,7 @@
 /datum/event/economic_event
 	endWhen = 50			//this will be set randomly, later
 	announceWhen = 15
-	var/event_type = 0
+	var/event_type = 0 as num|null
 	var/list/cheaper_goods
 	var/list/dearer_goods
 	var/tmp/datum/trade_destination/affected_dest_static

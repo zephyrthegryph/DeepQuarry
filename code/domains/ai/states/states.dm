@@ -23,9 +23,9 @@ ACTION(ai_perceive, FIXED, notice = /datum/notice/ai_perceived)
 
 /datum/capability/ai_state
 	/// For traces.
-	var/state_name = "state"
+	var/state_name = "state" as text
 	/// Deciseconds the pack waits between perceptions while a member is in this state.
-	var/perceive_window = PACK_PERCEIVE_ACTIVE
+	var/perceive_window = PACK_PERCEIVE_ACTIVE as num
 
 /// May `B` run in this state? Calm and alert take what a brain with no target ran before; engaged everything.
 /datum/capability/ai_state/proc/allows(datum/ai_behavior/B)
@@ -122,7 +122,7 @@ CAPABILITY_TYPE(ai_state_regroup, CAP_AI_STATE_REGROUP, /datum/capability/ai_sta
 
 /datum/ai_behavior
 	/// TRUE for a tactic whose job is to get away (flee, retreat, hit and run): a brain running one is fleeing.
-	var/flees = FALSE
+	var/flees = FALSE as num
 
 /datum/ai_behavior/flee_low_hp
 	flees = TRUE

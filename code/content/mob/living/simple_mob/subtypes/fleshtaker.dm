@@ -15,7 +15,7 @@ Only physical attributes are copied.
 	//Lets write down our base stats so we can revert easily
 	var/list/base_values = list() // ALLOW(instance_list): d: per-mob base_values, sized at creation and filled in place; mobs are few
 
-	var/flesh_mimic = FALSE //are we currently posing as something else?
+	var/flesh_mimic = FALSE as num //are we currently posing as something else?
 	var/mimic_icon = null //the icon file of what we pose as (null while we look like ourselves)
 
 

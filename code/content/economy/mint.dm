@@ -6,7 +6,7 @@
 	icon_state = "coinpress0"
 	density = TRUE
 	anchored = TRUE
-	var/coinsToProduce = 6	//how many coins do we make per sheet? a sheet is 2000 units whilst a coin is 250, and some material should be lost in the process
+	var/coinsToProduce = 6 as num	//how many coins do we make per sheet? a sheet is 2000 units whilst a coin is 250, and some material should be lost in the process
 
 CAPABILITIES(/obj/machinery/mineral/mint)
 	// One sheet every 2 seconds until the stack runs out: a lap per sheet. The stack is cleaned up when the last one is pressed.

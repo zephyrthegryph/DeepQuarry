@@ -12,24 +12,24 @@
 //     starve_below_nutrition the tissue withers (starve_injury blunt, starve_shock).
 // "boost" is the mob's photosynthesis_boost (0..1), the CO2 share of its last skin breath.
 /datum/trait_state/photosynth
-	var/nutrition_per_light = 0.1
-	var/nutrition_max = 1000
-	var/boosted_nutrition_mult = 0
-	var/boosted_nutrition_max = 0
-	var/shock_relief_per_light = 0
+	var/nutrition_per_light = 0.1 as num
+	var/nutrition_max = 1000 as num
+	var/boosted_nutrition_mult = 0 as num
+	var/boosted_nutrition_max = 0 as num
+	var/shock_relief_per_light = 0 as num
 	/// Light needed before light heals. Null: light never heals.
 	var/heal_min_light = null
 	/// TREAT_* tag -> amount mended per unit of light.
 	var/alist/heal_per_light
-	var/heal_needs_boost = FALSE
-	var/heal_blocked_by_toxins = FALSE
+	var/heal_needs_boost = FALSE as num
+	var/heal_blocked_by_toxins = FALSE as num
 	/// Light under a sealed suit and helmet is multiplied by this.
-	var/sealed_light_mult = 1
+	var/sealed_light_mult = 1 as num
 	/// Organ type photosynthesis needs, present and unbroken. Null: none.
 	var/light_organ
-	var/starve_below_nutrition = 0
-	var/starve_injury = 0
-	var/starve_shock = 0
+	var/starve_below_nutrition = 0 as num
+	var/starve_injury = 0 as num
+	var/starve_shock = 0 as num
 
 /// Diona: the nymph node drinks light; without it the gestalt withers.
 /datum/trait_state/photosynth/diona

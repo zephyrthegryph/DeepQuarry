@@ -5,19 +5,19 @@
 	desc = "A bulky scanning device, used to extract genetic material of potential pathogens."
 	w_class = ITEMSIZE_NORMAL
 	/// Whether the extrapolator is curently in use
-	var/using = FALSE
+	var/using = FALSE as num
 	/// Whether the extrapolator is curently in SCAN or EXTRACT mode
-	var/scan = TRUE
+	var/scan = TRUE as num
 	/// The scanning module installed in the extrapolator. Used to determine extraction speed, and the stealthiest virus that's possible to extract.
 	var/obj/item/stock_parts/scanning_module/scanner
 	/// A list of advance IDs that this extrapolator has already extracted.
 	var/list/extracted_ids
 	/// How long it takes for the extrapolator to extract a virus.
-	var/extract_time = 10 SECONDS
+	var/extract_time = 10 SECONDS as num
 	/// How long it tkaes for the extrapolator to isolate a symptom.
-	var/isolate_time = 15 SECONDS
+	var/isolate_time = 15 SECONDS as num
 	/// The extrapolator can extract any symptom with a stealth below this value.
-	var/maximum_level = 5
+	var/maximum_level = 5 as num
 	/// The typepath of the default scanning module that will generate in the extrapolator, if it starts with none.
 	var/default_scanning_module = /obj/item/stock_parts/scanning_module
 	/// Cooldown for when the extrapolator can be used next.
@@ -136,8 +136,8 @@ CAPABILITIES(/obj/item/extrapolator)
 	timeout = 0
 	var/atom/extraction_target
 	var/datum/affliction/contagion/extraction_disease
-	var/target_expected = FALSE
-	var/disease_expected = FALSE
+	var/target_expected = FALSE as num
+	var/disease_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/viral_extrapolator)
 	ref_one(nameof(extraction_target), /atom)

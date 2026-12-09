@@ -55,11 +55,11 @@ when portals are shortly lived, or when portals are made to be obvious with spec
 
 	// Information used to apply `pixel_[x|y]` offsets so that the visuals line up.
 	// Set automatically by `calculate_dimensions()`.
-	var/total_height = 0 // Measured in tiles.
-	var/total_width = 0
+	var/total_height = 0 as num // Measured in tiles.
+	var/total_width = 0 as num
 
-	var/portal_distance_x = 0 // How far the portal is from the left edge, in tiles.
-	var/portal_distance_y = 0 // How far the portal is from the top edge.
+	var/portal_distance_x = 0 as num // How far the portal is from the left edge, in tiles.
+	var/portal_distance_y = 0 as num // How far the portal is from the top edge.
 
 CAPABILITIES(/obj/effect/map_effect/portal)
 	links(/obj/effect/map_effect/portal::counterpart, /obj/effect/map_effect/portal::counterpart)
@@ -134,7 +134,7 @@ CAPABILITIES(/obj/effect/map_effect/portal)
 // This is the base type. Use `/side_a` or `/side_b` with matching IDs for actual portals.
 /obj/effect/map_effect/portal/master
 	name = "portal master"
-	var/portal_id = "test" // For a portal to be made, both the A and B sides need to share the same ID value.
+	var/portal_id = "test" as text // For a portal to be made, both the A and B sides need to share the same ID value.
 	var/list/portal_lines
 
 REGISTRY_MEMBERSHIP(/obj/effect/map_effect/portal/master, REGISTRY_PORTAL_MASTERS)

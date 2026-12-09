@@ -2,7 +2,7 @@
 /// type vars, behaviour is overrides. The kernel registers every non-abstract subtype once: a system registers itself
 /// in system_table() when created (SYSTEM_DEF, or system(path)).
 /datum/system
-	var/name = "system"
+	var/name = "system" as text
 	// A type whose abstract_type equals its own path (/datum abstract_type, is_abstract()) is never
 	// instantiated or registered by the kernel.
 	abstract_type = /datum/system
@@ -11,45 +11,45 @@
 	/// Nodes (subsystem or system typepaths) whose initialize() must have finished before ours. The boot DAG.
 	var/list/needs
 	/// TRUE once initialize() has run. A lazy (data-only) service initializes on first use.
-	var/initialized = FALSE
+	var/initialized = FALSE as num
 
 	/// The membership roles this system accepts (join(system, E, source, role)): empty accepts any. A role that is not in
 	/// a non-empty list is a CRASH in join().
 	var/list/roles
 	/// The kernel phase (KERNEL_PHASE_*) the system's every() items run in when the declaration names none: a host system
 	/// sets KERNEL_PHASE_K or KERNEL_PHASE_N, the rest keep phase P.
-	var/phase = KERNEL_PHASE_P
+	var/phase = KERNEL_PHASE_P as num
 	/// TRUE: the boot passes (kernel_create_systems(), kernel_systems()) never create it; only system(path), on demand, does.
 	/// A test fixture system sets it so it does not boot with the live kernel.
-	var/lazy_only = FALSE
+	var/lazy_only = FALSE as num
 
 	// ---- time
 	/// RUNLEVEL_* bits the system's every() work runs in, or 0 for every runlevel.
-	var/periodic_runlevels = 0
+	var/periodic_runlevels = 0 as num
 	/// The one place a system's latency class lives (LATENCY_L0..L3): what sheds its work under overload.
-	var/latency_class = LATENCY_L1
+	var/latency_class = LATENCY_L1 as num
 
 	/// The init stage the system boots in at the earliest (INITSTAGE_*): a gameplay system converted from a subsystem keeps
 	/// the stage it had. kernel_system_stage() takes the later of this and the stages of its needs.
-	var/init_stage = INITSTAGE_FIRST
+	var/init_stage = INITSTAGE_FIRST as num
 
 	// ---- periodic work accounting (the kernel keeps it for every memberless every() item the system declares)
 	/// FALSE parks the system's periodic work (an admin toggle, an init that failed): its every() items carry
 	/// `when = PROC_REF(work_ready)`.
-	var/can_fire = TRUE
+	var/can_fire = TRUE as num
 	/// Deciseconds between runs of the system's main every() (code that counts time per run reads it).
-	var/wait = 20
+	var/wait = 20 as num
 	/// Completed runs of the system's work items, the last one's world.time, an EMA of one run's cost in ms, and the last
 	/// run's cost.
-	var/times_fired = 0
-	var/last_fire = 0
-	var/fire_cost = 0
-	var/run_ms = 0
+	var/times_fired = 0 as num
+	var/last_fire = 0 as num
+	var/fire_cost = 0 as num
+	var/run_ms = 0 as num
 	/// Milliseconds initialize() took at boot (benchmarks).
-	var/init_time_ms = 0
+	var/init_time_ms = 0 as num
 	/// Passes one completed run took, and the tick share it ran past its budget (always 0: work is budgeted).
-	var/ticks = 1
-	var/tick_overrun = 0
+	var/ticks = 1 as num
+	var/tick_overrun = 0 as num
 
 	// ---- contract
 	/// Event types this system raises.
@@ -57,7 +57,7 @@
 
 	// ---- members (kernel_join / kernel_leave; the store is controllers/kernel/membership.dm, MEMBER relations)
 	/// TRUE once the boot pass has run on_members_ready(). Members joining before it wait for that pass.
-	var/members_ready = FALSE
+	var/members_ready = FALSE as num
 
 /// The table of registered systems, type -> instance. A static so a GLOBAL_DATUM_INIT service can
 /// register during global init regardless of GLOB var order.

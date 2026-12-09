@@ -1,24 +1,24 @@
 /datum/tgui_module/email_client
 	name = "Email Client"
 
-	var/stored_login = ""
-	var/stored_password = ""
-	var/error = ""
+	var/stored_login = "" as text
+	var/stored_password = "" as text
+	var/error = "" as text
 
-	var/msg_title = ""
-	var/msg_body = ""
-	var/msg_recipient = ""
+	var/msg_title = "" as text
+	var/msg_body = "" as text
+	var/msg_recipient = "" as text
 	var/datum/computer_file/msg_attachment = null
-	var/folder = "Inbox"
-	var/addressbook = FALSE
-	var/new_message = FALSE
+	var/folder = "Inbox" as text
+	var/addressbook = FALSE as num
+	var/new_message = FALSE as num
 
-	var/last_message_count = 0	// How many messages were there during last check.
-	var/read_message_count = 0	// How many messages were there when user has last accessed the UI.
+	var/last_message_count = 0 as num	// How many messages were there during last check.
+	var/read_message_count = 0 as num	// How many messages were there when user has last accessed the UI.
 
 	var/datum/computer_file/downloading = null
-	var/download_progress = 0
-	var/download_speed = 0
+	var/download_progress = 0 as num
+	var/download_speed = 0 as num
 
 	var/tmp/datum/computer_file/data/email_account/current_account
 	var/tmp/datum/computer_file/data/email_message/current_message

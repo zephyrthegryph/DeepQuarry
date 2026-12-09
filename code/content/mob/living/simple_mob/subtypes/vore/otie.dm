@@ -34,8 +34,8 @@
 
 
 	var/mob/living/carbon/human/friend
-	var/tamed = 0
-	var/tame_chance = 50 //It's a fiddy-fiddy default you may get a buddy pal or you may get mauled and ate. Win-win!
+	var/tamed = 0 as num
+	var/tame_chance = 50 as num //It's a fiddy-fiddy default you may get a buddy pal or you may get mauled and ate. Win-win!
 
 
 
@@ -189,8 +189,8 @@ CAPABILITIES(/mob/living/simple_mob/vore/otie/cotie)
 	loot_list = list(/obj/item/clothing/glasses/sunglasses/sechud,/obj/item/clothing/suit/armor/vest/alt)
 	vore_pounce_chance = 60 // Good boys don't do too much police brutality.
 
-	var/check_records = 0 // If true, arrests people without a record.
-	var/check_arrest = 1 // If true, arrests people who are set to arrest.
+	var/check_records = 0 as num // If true, arrests people without a record.
+	var/check_arrest = 1 as num // If true, arrests people who are set to arrest.
 
 CAPABILITIES(/mob/living/simple_mob/vore/otie/security)
 	configure(mob_rules(faction = FACTION_NEUTRAL))

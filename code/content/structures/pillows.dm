@@ -5,7 +5,7 @@
 	desc = "A surprisingly soft stuffed pillow."
 	icon = 'icons/obj/pillows.dmi'
 	icon_state = "pillow_pink_square"
-	var/pile_type = "/obj/structure/bed/pillowpile"
+	var/pile_type = "/obj/structure/bed/pillowpile" as text
 
 /// Old attack_self: set the pillow down.
 /obj/item/bedsheet/pillow/proc/pillow_self(datum/act/op/A)
@@ -48,8 +48,8 @@ CAPABILITIES(/obj/item/bedsheet/pillow)
 	desc = "A massive pile of pillows!"
 	icon = 'icons/obj/pillows.dmi'
 	icon_state = "pillowpile_large_pink"
-	var/pillowpilefront = "/obj/structure/bed/pillowpilefront"
-	var/sourcepillow = "/obj/item/bedsheet/pillow"
+	var/pillowpilefront = "/obj/structure/bed/pillowpilefront" as text
+	var/sourcepillow = "/obj/item/bedsheet/pillow" as text
 	/// The separate front-overlay piece this pile spawned.
 	var/obj/structure/bed/pillowpilefront/front
 	flippable = FALSE
@@ -68,7 +68,7 @@ CAPABILITIES(/obj/structure/bed/pillowpile)
 	icon_state = "pillowpile_large_pink_overlay"
 	layer = ABOVE_MOB_LAYER
 	plane = MOB_PLANE
-	var/sourcepillow = "/obj/item/bedsheet/pillow"
+	var/sourcepillow = "/obj/item/bedsheet/pillow" as text
 	/// The pile this is the front of.
 	var/obj/structure/bed/pillowpile/pile
 

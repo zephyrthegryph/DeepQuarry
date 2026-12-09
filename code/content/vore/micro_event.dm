@@ -3,8 +3,8 @@
 	desc = "It leads to someplace else!"
 	icon = 'icons/obj/stationobjs.dmi'
 	icon_state = "type-d-portal"
-	var/shrinking = TRUE
-	var/size_limit = 0.5
+	var/shrinking = TRUE as num
+	var/size_limit = 0.5 as num
 
 CAPABILITIES(/obj/structure/portal_event/resize)
 	op("portal_resize_settings", observer(), priority(OP_PRIORITY_NORMAL + 2), when(all_of(req_empty(nameof(target)), req_rights(R_HOLDER))), passes(), 		asks(/datum/prompt/choice, fields = list("title" = "Change portal size settings", "question" = "Would you like to adjust the portal's size settings?", "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), step = "adjust"), 		asks(/datum/prompt/choice, fields = list("title" = "Change portal size settings", "question" = "Should this portal shrink people who are over the limit, or grow people who are under the limit?", "choices" = list("Shrink", "Grow"), "buttons" = TRUE, "timeout" = 0), step = "mode", when = PROC_REF(size_adjusting)), 		asks(/datum/prompt/number, fields = list("title" = "Pick a Size", "question" = computed(PROC_REF(size_limit_question)), "default" = 1, "min_value" = 0, "max_value" = INFINITY, "timeout" = 0), step = "limit", when = PROC_REF(size_adjusting)), 		then(PROC_REF(apply_size_settings)))
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/structure/portal_event/resize)
 	anchored = TRUE
 
 	var/start_time
-	var/time_til_open = 5 MINUTES
+	var/time_til_open = 5 MINUTES as num
 
 /obj/structure/timer_door/examine(mob/user, infix, suffix)
 	. = ..()

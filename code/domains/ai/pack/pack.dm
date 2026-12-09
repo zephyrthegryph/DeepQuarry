@@ -22,7 +22,7 @@ ACTION(ai_pack_stir, FIXED, notice = /datum/notice/ai_pack_stirred)
 
 /datum/ai_pack
 	/// Which pack this is, for traces and for choosing which of two merging packs survives (the older one).
-	var/serial = 0
+	var/serial = 0 as num
 	/// The faction every member shares (a pack never mixes factions).
 	var/faction_key = null
 	/// The brains in the pack (a link: brain.pack is the other end).
@@ -30,17 +30,17 @@ ACTION(ai_pack_stir, FIXED, notice = /datum/notice/ai_pack_stirred)
 	/// The member with the highest authority (elect_leader()); null in an empty pack.
 	var/datum/ai_brain/leader = null
 	/// TRUE while the pack's upkeep runs: its faction forms packs (pack_join_radius > 0). A pack of one in a faction that forms none has no timer at all.
-	var/needs_upkeep = FALSE
+	var/needs_upkeep = FALSE as num
 	/// Perception state (perception.dm).
 	var/alist/sightings = null     // handle of a mob (handle_of) => list(spotter handle, first seen at, seen, last classified at)
 	var/list/covered_ids = null   // the chunk ids watched now
 	var/list/chunk_tokens = null  // the chunk datums watched now
-	var/last_perceived_at = 0
+	var/last_perceived_at = 0 as num
 	/// Perception passes this pack made (tests and the trace).
-	var/perceptions = 0
+	var/perceptions = 0 as num
 	/// Line-of-sight checks made by those passes, and view() builds behind them.
-	var/los_checks = 0
-	var/view_builds = 0
+	var/los_checks = 0 as num
+	var/view_builds = 0 as num
 
 
 CAPABILITIES(/datum/ai_pack)
@@ -169,7 +169,7 @@ CAPABILITIES(/datum/ai_pack)
 	/// The pack this brain is in (a link; null only while it is dead, being deleted, or before it has one).
 	var/datum/ai_pack/pack = null
 	/// world.time the brain was made: the seniority half of its authority.
-	var/born_at = 0
+	var/born_at = 0 as num
 
 /// Puts this brain in a pack: the pack of the nearest leader within its faction's join radius, else a pack of its own.
 /datum/ai_brain/proc/seek_pack()

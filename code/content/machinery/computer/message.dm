@@ -4,7 +4,7 @@
 	name = "messaging monitor console"
 	desc = "Used to access and maintain data on messaging servers. Allows you to view PDA and request console messages."
 	icon_screen = "comm_logs"
-	var/hack_icon = "error"
+	var/hack_icon = "error" as text
 	circuit = VARIANT(/obj/item/circuitboard/message_monitor)
 	//Server linked to.
 	var/obj/machinery/message_server/linkedServer
@@ -14,14 +14,14 @@
 	var/defaultmsg = list("text" = "Welcome. Please select an option.", "style" = "info")
 	var/rebootmsg = list("text" = "%$&(£: Critical %$$@ Error // !RestArting! <lOadiNg backUp iNput ouTput> - ?pLeaSe wAit!", "style" = "warning")
 	//Computer properties
-	var/hacking = 0		// Is it being hacked into by the AI/Cyborg
-	var/emag = 0		// When it is emagged.
-	var/auth = 0 // Are they authenticated?
+	var/hacking = 0 as num		// Is it being hacked into by the AI/Cyborg
+	var/emag = 0 as num		// When it is emagged.
+	var/auth = 0 as num // Are they authenticated?
 	// Custom temp Properties
-	var/customsender = "System Administrator"
+	var/customsender = "System Administrator" as text
 	var/obj/item/pda/customrecepient
-	var/customjob		= "Admin"
-	var/custommessage 	= "This is a test, please ignore."
+	var/customjob		= "Admin" as text
+	var/custommessage 	= "This is a test, please ignore." as text
 	var/list/temp = null
 
 MSG_DEF_SELF(message_monitor/too_hot, "It is too hot to mess with!")

@@ -9,12 +9,12 @@
 
 	var/list/leaks = list() // ALLOW(instance_list): the network's leaking nodes: filled and cleared in place while the network runs
 	/// TRUE while this network needs one reconciliation pass.
-	var/update = TRUE
+	var/update = TRUE as num
 	/// Monotonic mutation generation: gas_touched() and the topology and leak marks move it (diagnostics and tests read it).
-	var/revision = 1
+	var/revision = 1 as num
 	/// Region wrapper retained by the Rust topology owner. Legacy component code
 	/// may request deletion, but only the Rust commit may actually retire it.
-	var/rust_authoritative = FALSE
+	var/rust_authoritative = FALSE as num
 	/// The port handles of the Rust region this wrapper stands for, as the last commit gave them: what rust_update_pipe_region() compares the next commit with.
 	var/list/rust_ports
 

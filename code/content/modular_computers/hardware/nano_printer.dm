@@ -5,8 +5,8 @@
 	critical = 0
 	icon_state = "printer"
 	hardware_size = 1
-	var/stored_paper = 5
-	var/max_paper = 10
+	var/stored_paper = 5 as num
+	var/max_paper = 10 as num
 
 /obj/item/computer_hardware/nano_printer/get_slot_var()
 	return "nano_printer"

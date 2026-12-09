@@ -4,7 +4,7 @@
 	desc = "Useful for slurping mess off the floor before affectionately licking the crew members in the face."
 	icon = 'icons/mob/dogborg_vr.dmi'
 	icon_state = "synthtongue"
-	var/emagged = 0
+	var/emagged = 0 as num
 	var/datum/matter_synth/water = null // readds water
 	flags = NOBLUDGEON //No more attack messages
 

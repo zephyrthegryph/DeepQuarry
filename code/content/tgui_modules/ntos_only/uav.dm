@@ -2,10 +2,10 @@
 	name = "UAV Control"
 	ntos = TRUE
 	var/tmp/obj/item/uav/current_uav	//The UAV we're watching
-	var/signal_strength = 0 //Our last signal strength report (cached for a few seconds)
+	var/signal_strength = 0 as num //Our last signal strength report (cached for a few seconds)
 	var/list/viewers // Mobs in coordinated remote view (relation list, filled by /datum/remote_view/viewer_managed)
 	var/list/watchers //Who's viewing a UAV through us (a relation list, kept by look()/unlook())
-	var/adhoc_range = 30 //How far we can operate on a UAV without NTnet
+	var/adhoc_range = 30 as num //How far we can operate on a UAV without NTnet
 
 CAPABILITIES(/datum/tgui_module/uav)
 	ref_many(nameof(viewers))

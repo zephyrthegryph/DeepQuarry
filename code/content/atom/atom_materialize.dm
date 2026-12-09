@@ -18,7 +18,7 @@
 /// While positive, SSatoms.InitAtom() initializes atoms without materializing
 /// them. Only the sandbox helpers below change it.
 /datum/system/atoms
-	var/materialize_suppressed = 0
+	var/materialize_suppressed = 0 as num
 
 /// Enter the live world. Does nothing if already materialized.
 /// A movable brings along initialized contents that are not yet live (parts a

@@ -2,11 +2,11 @@
 
 // Base sequencer type.
 /datum/looping_sound/sequence
-	var/sequence = "The quick brown fox jumps over the lazy dog"	// The string to iterate over.
-	var/position = 1				// Where we are inside the sequence. IE the index we're on for the above.
-	var/loop_sequence = TRUE		// If it should loop the entire sequence upon reaching the end. Otherwise stop() is called.
-	var/repeat_sequnce_delay = 2 SECONDS // How long to wait when reaching the end, if the above var is true, in deciseconds.
-	var/next_iteration_delay = 0
+	var/sequence = "The quick brown fox jumps over the lazy dog" as text	// The string to iterate over.
+	var/position = 1 as num				// Where we are inside the sequence. IE the index we're on for the above.
+	var/loop_sequence = TRUE as num		// If it should loop the entire sequence upon reaching the end. Otherwise stop() is called.
+	var/repeat_sequnce_delay = 2 SECONDS as num // How long to wait when reaching the end, if the above var is true, in deciseconds.
+	var/next_iteration_delay = 0 as num
 
 /datum/looping_sound/sequence/vv_edit_var(var_name, var_value)
 	if(var_name == "sequence")
@@ -76,18 +76,18 @@
 	// Dots.
 	// In Morse Code, the dot's length is one unit.
 	var/dot_soundfile = 'sound/effects/tones/440_sine_01.ogg'	// The sound file to play for a 'dot'.
-	var/dot_delay = MORSE_BASE_DELAY // How long the sound above plays for, in deciseconds.
+	var/dot_delay = MORSE_BASE_DELAY as num // How long the sound above plays for, in deciseconds.
 
 	// Dashes.
 	// In Morse Code, a dash's length is equal to three units (or three dots).
 	var/dash_soundfile = 'sound/effects/tones/440_sine_03.ogg'	// The sound file to play for a 'dash'.
-	var/dash_delay = MORSE_BASE_DELAY * 3 // Same as the dot delay, except for the dash sound.
+	var/dash_delay = MORSE_BASE_DELAY * 3 as num // Same as the dot delay, except for the dash sound.
 
 	// Spaces.
 	// In Morse Code, a space's length is equal to one unit (or one dot).
-	var/spaces_between_sounds = MORSE_BASE_DELAY	// How many spaces are between parts of the same letter.
-	var/spaces_between_letters = MORSE_BASE_DELAY * 3	// How many spaces are between different letters in the same word.
-	var/spaces_between_words = MORSE_BASE_DELAY * 7	// How many spaces are between different words.
+	var/spaces_between_sounds = MORSE_BASE_DELAY as num	// How many spaces are between parts of the same letter.
+	var/spaces_between_letters = MORSE_BASE_DELAY * 3 as num	// How many spaces are between different letters in the same word.
+	var/spaces_between_words = MORSE_BASE_DELAY * 7 as num	// How many spaces are between different words.
 
 	// Morse Alphabet.
 	// Note that it is case-insensative. 'A' and 'a' will make the same sounds.

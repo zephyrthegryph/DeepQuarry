@@ -6,8 +6,8 @@
 	icon_keyboard = "tech_key"
 	icon_screen = "core_control"
 
-	var/id_tag = ""
-	var/scan_range = 25
+	var/id_tag = "" as text
+	var/scan_range = 25 as num
 	var/tmp/obj/machinery/power/fusion_core/cur_viewed_device
 	var/datum/tgui_module/rustcore_monitor/monitor
 

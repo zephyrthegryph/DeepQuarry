@@ -3,34 +3,34 @@
 //###-Agouri###################################
 
 /datum/feed_message
-	var/author =""
+	var/author ="" as text
 	var/title
-	var/body =""
-	var/message_type ="Story"
+	var/body ="" as text
+	var/message_type ="Story" as text
 	var/datum/feed_channel/parent_channel
-	var/is_admin_message = 0
+	var/is_admin_message = 0 as num
 	var/img = null
-	var/caption = ""
-	var/time_stamp = ""
-	var/backup_body = ""
-	var/backup_author = ""
+	var/caption = "" as text
+	var/time_stamp = "" as text
+	var/backup_body = "" as text
+	var/backup_author = "" as text
 	var/backup_img = null
-	var/backup_caption = ""
-	var/post_time = 0
+	var/backup_caption = "" as text
+	var/post_time = 0 as num
 
 CAPABILITIES(/datum/feed_message)
 	ref_one(nameof(parent_channel), /datum/feed_channel)
 
 /datum/feed_channel
-	var/channel_name=""
+	var/channel_name="" as text
 	var/list/datum/feed_message/messages = list() // ALLOW(instance_list): d: newscaster channel posts
-	var/locked=0
-	var/author=""
-	var/backup_author=""
-	var/censored=0
-	var/is_admin_channel=0
-	var/updated = 0
-	var/announcement = ""
+	var/locked=0 as num
+	var/author="" as text
+	var/backup_author="" as text
+	var/censored=0 as num
+	var/is_admin_channel=0 as num
+	var/updated = 0 as num
+	var/announcement = "" as text
 
 CAPABILITIES(/datum/feed_channel)
 	owns_many(nameof(messages))
@@ -125,30 +125,30 @@ CAPABILITIES(/datum/feed_network)
 	layer = ABOVE_WINDOW_LAYER
 	vis_flags = VIS_HIDE // They have an emissive that looks bad in openspace due to their wall-mounted nature
 	flags = WALL_ITEM
-	var/ispowered = 1 //starts powered, changes with power_change()
+	var/ispowered = 1 as num //starts powered, changes with power_change()
 	//var/list/datum/feed_channel/channel_list = list() //This list will contain the names of the feed channels. Each name will refer to a data region where the messages of the feed channels are stored.
 	//OBSOLETE: We're now using a global news network
-	var/paper_remaining = 15
-	var/securityCaster = 0
+	var/paper_remaining = 15 as num
+	var/securityCaster = 0 as num
 		// 0 = Caster cannot be used to issue wanted posters
 		// 1 = the opposite
-	var/static/unit_no_cur = 0 //Each newscaster has a unit number
+	var/static/unit_no_cur = 0 as num //Each newscaster has a unit number
 	var/unit_no
 	//var/datum/feed_message/wanted //We're gonna use a feed_message to store data of the wanted person because fields are similar
 	//var/wanted_issue = 0          //OBSOLETE
 		// 0 = there's no WANTED issued, we don't need a special icon_state
 		// 1 = Guess what.
-	var/alert_delay = 500
-	var/alert = 0
+	var/alert_delay = 500 as num
+	var/alert = 0 as num
 		// 0 = there hasn't been a news/wanted update in the last alert_delay
 		// 1 = there has
-	var/scanned_user = "Unknown" //Will contain the name of the person who currently uses the newscaster
+	var/scanned_user = "Unknown" as text //Will contain the name of the person who currently uses the newscaster
 	var/msg = "";                //Feed message
 	var/title = "";				// Feed title
 	var/datum/news_photo/photo_data = null
 	var/channel_name = ""; //the feed channel which will be receiving the feed, or being created
 	var/c_locked=0;        //Will our new channel be locked to public submissions?
-	var/hitstaken = 0      //Death at 3 hits from an item with force>=15
+	var/hitstaken = 0 as num      //Death at 3 hits from an item with force>=15
 	var/datum/feed_channel/viewing_channel
 	anchored = TRUE
 	var/obj/machinery/exonet_node/node
@@ -206,7 +206,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/newscaster, REGISTRY_CASTERS)
 
 
 /// TRUE while the network circulates a wanted issue: every caster shows it (set by the network, wanted_changed()).
-/obj/machinery/newscaster/var/wanted_up = FALSE
+/obj/machinery/newscaster/var/wanted_up = FALSE as num
 
 /// What the caster shows: dark (and cracked) without power or broken; else the wanted notice, which hides everything else, or the normal
 /// screen with the new-message alert and its cracks, lit while it is on.
@@ -607,7 +607,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/newscaster, REGISTRY_CASTERS)
 	no_text = "Cancel"
 	var/author
 	var/channel
-	var/locked = FALSE
+	var/locked = FALSE as num
 
 /// Prompt fields are sampled at opening, as the former request captured them.
 /obj/machinery/newscaster/proc/channel_author(datum/act/op/A)
@@ -708,7 +708,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/newscaster, REGISTRY_CASTERS)
 		SStgui.update_uis(src)
 
 /datum/news_photo
-	var/is_synth = 0
+	var/is_synth = 0 as num
 	var/obj/item/photo/photo
 
 CAPABILITIES(/datum/news_photo)

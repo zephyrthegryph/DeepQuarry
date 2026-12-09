@@ -2,8 +2,8 @@
 	var/atom/movable/sun_visuals/sun
 	var/tmp/datum/planet/our_planet_static
 
-	var/our_color = "#FFFFFF"
-	var/our_brightness = 1.0
+	var/our_color = "#FFFFFF" as text
+	var/our_brightness = 1.0 as num
 
 CAPABILITIES(/datum/sun_holder)
 	owns_one(nameof(sun), /atom/movable/sun_visuals)
@@ -14,7 +14,7 @@ CAPABILITIES(/datum/sun_holder)
 	COOLDOWN_TMP_DECLARE(rainbow_ends_at)
 
 /// The running rainbow's next colour, and the light to restore when it ends.
-/datum/sun_holder/var/tmp/rainbow_index = 1
+/datum/sun_holder/var/tmp/rainbow_index = 1 as num
 /datum/sun_holder/var/tmp/rainbow_original_brightness
 /datum/sun_holder/var/tmp/rainbow_original_color
 

@@ -98,8 +98,8 @@ ADMIN_VERB(advanced_proc_call, R_DEBUG, "Advanced ProcCall", "Call a proc on any
 /// A proc call asked for: the target (or none), the proc and the arguments. `want_result`: the call's return value is the sequence's result (View Variables'
 /// "proc call" value).
 /datum/ask_sequence/admin/callproc
-	var/want_result = FALSE
-	var/targetselected = FALSE
+	var/want_result = FALSE as num
+	var/targetselected = FALSE as num
 	var/procname
 	var/procpath
 	var/proctype
@@ -211,7 +211,7 @@ ADMIN_VERB(advanced_proc_call, R_DEBUG, "Advanced ProcCall", "Call a proc on any
 /datum/ask_sequence/picker/proc_args
 	var/argnum
 	var/named_arg
-	var/arg_index = 0
+	var/arg_index = 0 as num
 	var/list/named_args
 	var/list/arg_list
 	var/list/picked

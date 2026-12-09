@@ -10,7 +10,7 @@
 	energy_drain = 100
 	range = RANGED
 
-	var/shock_damage = 15
+	var/shock_damage = 15 as num
 	var/active
 
 	equip_type = EQUIP_HULL

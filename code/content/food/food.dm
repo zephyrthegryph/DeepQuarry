@@ -4,9 +4,9 @@
 /obj/item/reagent_containers/food
 	max_transfer_amount = null
 	volume = 50 //Sets the default container amount for all food items.
-	var/filling_color = "#FFFFFF" //Used by sandwiches and custom food.
+	var/filling_color = "#FFFFFF" as text //Used by sandwiches and custom food.
 
-	var/food_can_insert_micro = FALSE
+	var/food_can_insert_micro = FALSE as num
 	var/list/food_inserted_micros
 	resistance_flags = FLAMMABLE
 

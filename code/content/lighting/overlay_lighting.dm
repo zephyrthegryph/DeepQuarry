@@ -29,15 +29,15 @@
 	///The movable atom that owns this light (was the component parent).
 	var/atom/movable/owner
 	///How far the light reaches, float.
-	var/range = 1
+	var/range = 1 as num
 	///Ceiling of range, integer without decimal entries.
-	var/lumcount_range = 0
+	var/lumcount_range = 0 as num
 	///How much this light affects the dynamic_lumcount of turfs.
-	var/lum_power = 0.5
+	var/lum_power = 0.5 as num
 	///Transparency value.
-	var/set_alpha = 0
+	var/set_alpha = 0 as num
 	///For light sources that can be turned on and off.
-	var/overlay_lighting_flags = NONE
+	var/overlay_lighting_flags = NONE as num
 
 	///Cache of the possible light overlays, according to size.
 	var/static/list/light_overlays = list(
@@ -55,17 +55,17 @@
 		)
 
 	///Tracing counters, shared by every light (read by tests and by lighting_trace()): footprint updates asked for, sight reads made (the footprint is no longer a DM view()), turfs whose lumcount was written, updates skipped as unchanged.
-	var/static/stat_updates = 0
-	var/static/stat_views = 0
-	var/static/stat_turfs_written = 0
-	var/static/stat_skipped = 0
-	var/static/stat_worst_step = 0
+	var/static/stat_updates = 0 as num
+	var/static/stat_views = 0 as num
+	var/static/stat_turfs_written = 0 as num
+	var/static/stat_skipped = 0 as num
+	var/static/stat_worst_step = 0 as num
 	///Where and at what range the affected_turfs were last worked out (lit_z 0: nowhere), and the sight layer version then.
-	var/lit_x = 0
-	var/lit_y = 0
-	var/lit_z = 0
-	var/lit_range = 0
-	var/lit_version = 0
+	var/lit_x = 0 as num
+	var/lit_y = 0 as num
+	var/lit_z = 0 as num
+	var/lit_range = 0 as num
+	var/lit_version = 0 as num
 
 	///Overlay effect to cut into the darkness and provide light.
 	var/obj/effect/overlay/light_visible/visible_mask
@@ -84,7 +84,7 @@
 	///Current tracked direction for the directional cast behaviour
 	var/current_direction
 	///Cast range for the directional cast (how far away the atom is moved)
-	var/cast_range = 2
+	var/cast_range = 2 as num
 	///Cone offset X hint from atom, used when facing south, inverted when facing north
 	var/cone_hint_x
 	///Cone offset Y hint from atom, when facing east/west, ignored for north/south (uses 16 in those cases)

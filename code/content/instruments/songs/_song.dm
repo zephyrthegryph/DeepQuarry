@@ -6,10 +6,10 @@
  */
 /datum/song
 	/// Name of the song
-	var/name = "Untitled"
+	var/name = "Untitled" as text
 
 	/// ID for syncing songs together
-	var/id = ""
+	var/id = "" as text
 
 	/// The atom we're attached to/playing from
 	var/tmp/atom/parent
@@ -18,23 +18,23 @@
 	var/list/lines
 
 	/// delay between notes in deciseconds
-	var/tempo = 5
+	var/tempo = 5 as num
 
 	/// How far we can be heard
-	var/instrument_range = 15
+	var/instrument_range = 15 as num
 
 
 	/// Repeats left
-	var/repeat = 0
+	var/repeat = 0 as num
 	/// Maximum times we can repeat
-	var/max_repeats = 10
+	var/max_repeats = 10 as num
 
 	/// Our volume
-	var/volume = 35
+	var/volume = 35 as num
 	/// Max volume
-	var/max_volume = 75
+	var/max_volume = 75 as num
 	/// Min volume - This is so someone doesn't decide it's funny to set it to 0 and play invisible songs.
-	var/min_volume = 1
+	var/min_volume = 1 as num
 
 	/// What instruments our built in picker can use. The picker won't show unless this is longer than one.
 	var/list/allowed_instrument_ids
@@ -43,7 +43,7 @@
 	/// Instrument we are currently using
 	var/tmp/datum/instrument/using_instrument_static
 	/// Are we operating in legacy mode (so if the instrument is a legacy instrument)
-	var/legacy = FALSE
+	var/legacy = FALSE as num|null
 	//////////////////////////////////////////////////////
 
 	/////////////////// Playing variables ////////////////
@@ -69,45 +69,45 @@
 	//////////////////////////////////////////////////////
 
 	/// Last world.time we checked for who can hear us
-	var/last_hearcheck = 0
+	var/last_hearcheck = 0 as num
 	/// The list of mobs that can hear us
 	var/list/hearing_mobs
 	/// If this is enabled, some things won't be strictly cleared when they usually are (liked compiled_chords on play stop)
-	var/debug_mode = FALSE
+	var/debug_mode = FALSE as num
 	/// Max sound channels to occupy
-	var/max_sound_channels = CHANNELS_PER_INSTRUMENT
+	var/max_sound_channels = CHANNELS_PER_INSTRUMENT as num
 	/// Current channels, so we can save a length() call.
-	var/using_sound_channels = 0
+	var/using_sound_channels = 0 as num
 	/// Last channel to play. text.
 	var/last_channel_played
 	/// Should we not decay our last played note?
-	var/full_sustain_held_note = TRUE
+	var/full_sustain_held_note = TRUE as num
 
 	/////////////////////// DO NOT TOUCH THESE ///////////////////
-	var/octave_min = INSTRUMENT_MIN_OCTAVE
-	var/octave_max = INSTRUMENT_MAX_OCTAVE
-	var/key_min = INSTRUMENT_MIN_KEY
-	var/key_max = INSTRUMENT_MAX_KEY
+	var/octave_min = INSTRUMENT_MIN_OCTAVE as num
+	var/octave_max = INSTRUMENT_MAX_OCTAVE as num
+	var/key_min = INSTRUMENT_MIN_KEY as num
+	var/key_max = INSTRUMENT_MAX_KEY as num
 	var/static/list/note_offset_lookup = list(9, 11, 0, 2, 4, 5, 7)
 	var/static/list/accent_lookup = list("b" = -1, "s" = 1, "#" = 1, "n" = 0)
 	//////////////////////////////////////////////////////////////
 
 	///////////// !!FUN!! - Only works in synthesized mode! /////////////////
 	/// Note numbers to shift.
-	var/note_shift = 0
-	var/note_shift_min = -100
-	var/note_shift_max = 100
+	var/note_shift = 0 as num
+	var/note_shift_min = -100 as num
+	var/note_shift_max = 100 as num
 	/// The kind of sustain we're using
-	var/sustain_mode = SUSTAIN_LINEAR
+	var/sustain_mode = SUSTAIN_LINEAR as text
 	/// When a note is considered dead if it is below this in volume
-	var/sustain_dropoff_volume = 0
+	var/sustain_dropoff_volume = 0 as num
 	/// Total duration of linear sustain for 100 volume note to get to SUSTAIN_DROPOFF
-	var/sustain_linear_duration = 5
+	var/sustain_linear_duration = 5 as num
 	/// Exponential sustain dropoff rate per decisecond
-	var/sustain_exponential_dropoff = 1.4
+	var/sustain_exponential_dropoff = 1.4 as num
 
 /// Are we currently playing? song_step() plays the song while set (its every() in CAPABILITIES(/datum/song)).
-/datum/song/var/playing = FALSE
+/datum/song/var/playing = FALSE as num
 
 /datum/song/New(atom/parent, list/instrument_ids, new_range)
 	..()

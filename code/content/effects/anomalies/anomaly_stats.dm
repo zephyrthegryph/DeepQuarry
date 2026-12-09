@@ -1,5 +1,5 @@
 /datum/anomaly_stats
-	var/severity = 1
+	var/severity = 1 as num
 	var/stability
 	var/max_health
 
@@ -21,8 +21,8 @@
 	var/curr_health
 	var/flags
 
-	var/min_activation = 45 SECONDS
-	var/max_activation = 90 SECONDS
+	var/min_activation = 45 SECONDS as num
+	var/max_activation = 90 SECONDS as num
 
 
 CAPABILITIES(/datum/anomaly_stats)

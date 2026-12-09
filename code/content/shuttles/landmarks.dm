@@ -25,7 +25,7 @@
 	//Name of the shuttle, null for generic waypoint
 	var/shuttle_restricted
 	//does it use docking codes?
-	var/use_docking_codes = TRUE
+	var/use_docking_codes = TRUE as num
 
 /// Works out the area and turf it lands on and registers under its tag.
 /obj/effect/shuttle_landmark/proc/register_landing()
@@ -156,7 +156,7 @@ CAPABILITIES(/obj/effect/shuttle_landmark/automatic)
 
 //Subtype that calls explosion on init to clear space for shuttles
 /obj/effect/shuttle_landmark/automatic/clearing
-	var/radius = 10
+	var/radius = 10 as num
 
 /// A clearing landmark also clears the dense turfs around it.
 /obj/effect/shuttle_landmark/automatic/clearing/find_docking_controller(datum/act/timer/A)

@@ -1,36 +1,36 @@
 /datum/robot_sprite
 	var/name
 	var/module_type
-	var/default_sprite = FALSE
+	var/default_sprite = FALSE as num
 	var/sprite_flags
 
 	var/sprite_icon
 	var/sprite_icon_state
 	var/sprite_hud_icon_state
 
-	var/has_eye_sprites = TRUE
-	var/has_eye_light_sprites = FALSE
-	var/has_custom_open_sprites = FALSE
-	var/has_vore_belly_sprites = FALSE
-	var/has_vore_belly_resting_sprites = FALSE
-	var/has_sleeper_light_indicator = FALSE //Moved here because there's no reason lights should be limited to just medical borgs. Or redefined every time they ARE used.
-	var/has_vore_struggle_sprite = FALSE
-	var/has_rest_sprites = FALSE
-	var/has_rest_eyes_sprites = FALSE
-	var/has_rest_lights_sprites = FALSE
+	var/has_eye_sprites = TRUE as num
+	var/has_eye_light_sprites = FALSE as num
+	var/has_custom_open_sprites = FALSE as num
+	var/has_vore_belly_sprites = FALSE as num
+	var/has_vore_belly_resting_sprites = FALSE as num
+	var/has_sleeper_light_indicator = FALSE as num //Moved here because there's no reason lights should be limited to just medical borgs. Or redefined every time they ARE used.
+	var/has_vore_struggle_sprite = FALSE as num
+	var/has_rest_sprites = FALSE as num
+	var/has_rest_eyes_sprites = FALSE as num
+	var/has_rest_lights_sprites = FALSE as num
 	var/list/rest_sprite_options
-	var/has_dead_sprite = FALSE
-	var/has_dead_sprite_overlay = FALSE
-	var/has_extra_customization = FALSE
-	var/has_custom_equipment_sprites = FALSE
-	var/has_glow_sprites = FALSE
-	var/vis_height = 32
-	var/pixel_x = 0
-	var/icon_x = 32
-	var/icon_y = 32
-	var/dogborg_sprites = FALSE //If we have dogborg sprites or not. Used for puppyjaws.
+	var/has_dead_sprite = FALSE as num
+	var/has_dead_sprite_overlay = FALSE as num
+	var/has_extra_customization = FALSE as num
+	var/has_custom_equipment_sprites = FALSE as num
+	var/has_glow_sprites = FALSE as num
+	var/vis_height = 32 as num
+	var/pixel_x = 0 as num
+	var/icon_x = 32 as num
+	var/icon_y = 32 as num
+	var/dogborg_sprites = FALSE as num //If we have dogborg sprites or not. Used for puppyjaws.
 
-	var/is_whitelisted = FALSE
+	var/is_whitelisted = FALSE as num
 	var/whitelist_ckey
 	var/whitelist_charname
 	// ALLOW(instance_list): d: tested for truth (!belly_light_list), so an empty list and null behave differently

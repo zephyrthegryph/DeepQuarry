@@ -17,19 +17,19 @@ GLOBAL_LIST_INIT(perk_categories, init_perk_categories())
 	var/id = null
 
 	/// Human-readable name shown on the category tab.
-	var/display_name = "Unnamed Category"
+	var/display_name = "Unnamed Category" as text
 
 	/// Short blurb shown in the category header.
-	var/description = ""
+	var/description = "" as text
 
 	/// Accent hex used for the tab chip, the pool fill bar, and perk-card borders.
-	var/color = "#888888"
+	var/color = "#888888" as text
 
 	/// FontAwesome icon name for the tab chip.
 	var/icon_name = null
 
 	/// PERK_CATEGORY_TYPE_BODY or PERK_CATEGORY_TYPE_MIND. Decides which top-level pane.
-	var/category_type = PERK_CATEGORY_TYPE_BODY
+	var/category_type = PERK_CATEGORY_TYPE_BODY as text
 
 // ─── Body categories ────────────────────────────────────────────────────────────────
 

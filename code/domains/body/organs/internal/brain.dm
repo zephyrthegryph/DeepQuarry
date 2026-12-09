@@ -8,17 +8,17 @@ REGISTRY_MEMBERSHIP(/obj/item/organ/internal/brain, REGISTRY_BRAIN_ORGANS)
 	vital = TRUE
 	icon_state = "brain2"
 	w_class = ITEMSIZE_SMALL
-	var/clone_source = FALSE
-	var/can_assist = TRUE
+	var/clone_source = FALSE as num
+	var/can_assist = TRUE as num
 	/// Biological time the defibrillation window has run down, deciseconds (audit D10). Read it
 	/// through defib_window_left(); sync_defib_window() charges it on the body clock.
-	var/defib_elapsed = 0
+	var/defib_elapsed = 0 as num
 	/// clock_now(CLOCK_BIO) of the last sync, or null before the first.
 	var/tmp/defib_clock_at
 	/// Whether that reading came from the owner's clock (TRUE) or the loose brain's own.
-	var/tmp/defib_clock_on_owner = FALSE
+	var/tmp/defib_clock_on_owner = FALSE as num
 	/// Whether the window was running down (dead or loose, not preserved) since the last sync.
-	var/tmp/defib_decaying = FALSE
+	var/tmp/defib_decaying = FALSE as num
 
 CAPABILITIES(/obj/item/organ/internal/brain)
 	configure(movable_motion(throw_range = 5, throw_speed = 3))

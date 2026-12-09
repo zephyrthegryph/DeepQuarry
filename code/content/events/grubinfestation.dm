@@ -1,9 +1,9 @@
 /datum/event/grub_infestation
 	announceWhen	= 90
 	endWhen			= 200
-	var/spawncount = 1
+	var/spawncount = 1 as num
 	var/list/vents
-	var/give_positions = 0
+	var/give_positions = 0 as num
 
 /datum/event/grub_infestation/setup()
 	announceWhen = rand(announceWhen, announceWhen + 60)

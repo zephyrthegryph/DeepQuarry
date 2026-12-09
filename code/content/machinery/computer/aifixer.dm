@@ -12,7 +12,7 @@
 
 
 /// Variable dictating if we are in the process of restoring the occupier AI
-/obj/machinery/computer/aifixer/var/restoring = FALSE
+/obj/machinery/computer/aifixer/var/restoring = FALSE as num
 
 /obj/machinery/computer/aifixer/proc/can_use_card(datum/act/op/A)
 	if(!operable())

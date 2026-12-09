@@ -6,8 +6,8 @@
 	desc = "A thin spire of slightly swaying tendrils."
 	max_integrity = 40
 	point_return = 15
-	var/resource_delay = 0
-	var/resource_cooldown = 4 SECONDS
+	var/resource_delay = 0 as num
+	var/resource_cooldown = 4 SECONDS as num
 
 // Pairs with the overmind's resource_blobs (declared in base_blob.dm): setting overmind lists us.
 CAPABILITIES(/obj/structure/blob/resource)

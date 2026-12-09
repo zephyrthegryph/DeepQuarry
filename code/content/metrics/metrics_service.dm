@@ -11,17 +11,17 @@ SYSTEM_DEF(server_metrics)
 	name = "Metrics"
 	periodic_runlevels = RUNLEVELS_DEFAULT
 	/// TRUE while a sample or flush that ran out of budget waits to resume.
-	VAR_PRIVATE/resuming = FALSE
+	VAR_PRIVATE/resuming = FALSE as num
 	/// REALTIMEOFDAY when the world booted; sample and event times are seconds since then.
 	var/boot_realtime
 	/// Whether samples are being recorded (config flag, a round id and the database); refreshed
 	/// every sample. Events are buffered whenever metrics are enabled (wants_recording()), so
 	/// one that comes before the first sample (the round start) isn't lost.
-	var/recording = FALSE
+	var/recording = FALSE as num
 	/// REALTIMEOFDAY of the previous sample, for each source's dt.
 	var/last_sample_realtime
 	/// Seconds since boot of the sample being collected.
-	var/sample_t = 0
+	var/sample_t = 0 as num
 	/// Every metric name seen this process, so a name's metric_key row is only sent once.
 	var/list/known_keys
 	/// metric_key rows to create on the next flush: list(name, category, subcategory, unit).
@@ -35,16 +35,16 @@ SYSTEM_DEF(server_metrics)
 	/// The worst overrun ticks since the last flush (Master's tick records), worst first.
 	var/list/overrun_buffer
 	/// Overrun ticks since the last sample (every one, not just the recorded few).
-	var/overruns_since_sample = 0
+	var/overruns_since_sample = 0 as num
 	/// Events not recorded since the last sample because the buffer was full.
-	var/events_dropped = 0
-	var/samples_since_flush = 0
+	var/events_dropped = 0 as num
+	var/samples_since_flush = 0 as num
 	/// The sources, one instance of each concrete /datum/metrics_source subtype.
 	var/list/sources
 	/// The source the sample being collected goes on with (continue_sample()), or 0 between samples.
-	var/sample_index = 0
+	var/sample_index = 0 as num
 	/// Seconds since the previous sample, for the sample being collected.
-	var/sample_dt = 0
+	var/sample_dt = 0 as num
 	/// The flush being built (begin_flush()): the buffers it took and the statements built so far, or null.
 	var/list/flush_plan
 	/// What the last flush cost to build and send, ms; reported with the next sample.

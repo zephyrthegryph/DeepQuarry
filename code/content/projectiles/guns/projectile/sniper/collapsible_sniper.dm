@@ -38,7 +38,7 @@ MSG_DEF_SELF(sniper/removing_barrel, span_warning("You begin removing %T%'s barr
 	var/tmp/obj/item/sniper_rifle_part/barrel
 	var/tmp/obj/item/sniper_rifle_part/stock
 	var/tmp/obj/item/sniper_rifle_part/trigger_group
-	var/part_count = 1
+	var/part_count = 1 as num
 
 
 /obj/item/sniper_rifle_part/barrel

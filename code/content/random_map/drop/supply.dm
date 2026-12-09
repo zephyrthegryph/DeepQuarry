@@ -49,7 +49,7 @@ ADMIN_VERB(call_supply_drop, R_FUN, "Call Supply Drop", "Call an immediate suppl
 		"Do you wish to add ABSOLUTELY ANYTHING ELSE? (you really shouldn't need to)" = /atom/movable,
 	)
 	/// How many of `categories` have been offered so far.
-	var/categories_offered = 0
+	var/categories_offered = 0 as num
 	var/current_root
 	var/list/chosen_loot_types
 	var/chosen_loot_type

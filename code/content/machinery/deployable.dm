@@ -10,7 +10,7 @@ Deployable items
 	req_access = list(ACCESS_SECURITY)//I'm changing this until these are properly tested./N
 
 /obj/machinery/deployable/barrier
-	var/emagged = 0
+	var/emagged = 0 as num
 	name = "deployable barrier"
 	desc = "A deployable barrier. Swipe your ID card to lock/unlock it."
 	icon = 'icons/obj/objects.dmi'
@@ -148,12 +148,12 @@ CAPABILITIES(/obj/machinery/deployable/barrier)
 	max_integrity = 15 //Weaker than normal barricade
 	anchored = FALSE
 
-	var/fake_name = "unknown"
-	var/fake_desc = "You have to be closer to examine this creature."
-	var/construct_name = "basic cutout"
+	var/fake_name = "unknown" as text
+	var/fake_desc = "You have to be closer to examine this creature." as text
+	var/construct_name = "basic cutout" as text
 
-	var/toppled = FALSE
-	var/human_name = TRUE
+	var/toppled = FALSE as num
+	var/human_name = TRUE as num
 
 	var/list/cutout_types
 	resistance_flags = FLAMMABLE

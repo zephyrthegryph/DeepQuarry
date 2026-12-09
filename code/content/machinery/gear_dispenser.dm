@@ -12,9 +12,9 @@ GLOBAL_LIST_EMPTY(dispenser_presets)
 
 // Standard generic item list
 /datum/gear_disp
-	var/name = "gear"
+	var/name = "gear" as text
 	var/list/to_spawn
-	var/amount = 0
+	var/amount = 0 as num
 	var/list/req_one_access
 
 /datum/gear_disp/proc/allowed(mob/living/carbon/human/user)
@@ -57,8 +57,8 @@ GLOBAL_LIST_EMPTY(dispenser_presets)
 	var/voidsuit_type
 	var/voidhelmet_type
 	var/magboots_type
-	var/life_support = TRUE // try to spawn a tank or suit cooler
-	var/refit = TRUE // should we adapt this to the user's species
+	var/life_support = TRUE as num // try to spawn a tank or suit cooler
+	var/refit = TRUE as num // should we adapt this to the user's species
 
 /datum/gear_disp/voidsuit/spawn_gear(turf/T, mob/living/carbon/human/user)
 	ASSERT(voidsuit_type)
@@ -151,9 +151,9 @@ GLOBAL_LIST_EMPTY(dispenser_presets)
 	density = TRUE
 	var/list/dispenses
 	var/datum/gear_disp/one_setting
-	var/dispenser_flags = GD_NOGREED|GD_UNLIMITED
+	var/dispenser_flags = GD_NOGREED|GD_UNLIMITED as num
 	var/list/unique_dispense_list
-	var/needs_power = 0
+	var/needs_power = 0 as num
 	//req_one_access = list(whatever) // Note that each gear datum can have access, too.
 
 
@@ -276,7 +276,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser)
 		to_chat(user,span_notice("[S.name] dispensing processed. Have a good day."))
 
 /// Deciseconds animate_dispensing() takes; dispense() hands the gear out after it.
-/obj/machinery/gear_dispenser/var/dispense_anim_time = 45
+/obj/machinery/gear_dispenser/var/dispense_anim_time = 45 as num
 
 /obj/machinery/gear_dispenser/proc/animate_dispensing()
 	flick("[icon_state]-scan",src)
@@ -312,7 +312,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser)
 	var/datum/gear_disp/held_gear_disp
 	var/special_frame
 	/// The scanner is working while the gear is being dispensed (drawn as the "working" layer).
-	var/dispense_working = FALSE
+	var/dispense_working = FALSE as num
 
 /obj/machinery/gear_dispenser/suit_fancy/proc/create_display_door()
 	rel_set(src, nameof(door), add_vis_overlay("closed", layer = 4, unique = TRUE)) // the vis overlay service owns it
@@ -843,14 +843,14 @@ CAPABILITIES(/obj/machinery/gear_dispenser/custom)
 		/datum/gear_disp/adventure_box/armor,
 		/datum/gear_disp/adventure_box/light
 		)
-	var/chance_to_delete = 0
+	var/chance_to_delete = 0 as num
 
 CAPABILITIES(/obj/machinery/gear_dispenser/adventure_box)
 	rolls(nameof(discarded), PROC_REF(roll_discarded))
 	after_init(0, then(PROC_REF(discard_rolled)))
 
 /// Rolled at creation: this box is not placed after all (chance_to_delete percent).
-/obj/machinery/gear_dispenser/adventure_box/var/discarded = FALSE
+/obj/machinery/gear_dispenser/adventure_box/var/discarded = FALSE as num
 
 /// Rolled before init (rolls()): whether this box is one of those removed.
 /obj/machinery/gear_dispenser/adventure_box/proc/roll_discarded(datum/roller/R)
@@ -932,7 +932,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser/adventure_box)
 
 /// The prompt owns the dispenser's temporary busy state; every end path dismisses it.
 /datum/prompt/choice/gear_dispenser
-	var/selection_ready = FALSE
+	var/selection_ready = FALSE as num
 	var/obj/machinery/gear_dispenser/dispenser
 	recheck_on_open = TRUE
 

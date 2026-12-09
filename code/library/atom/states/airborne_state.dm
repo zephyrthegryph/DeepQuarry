@@ -5,6 +5,6 @@
 	parent_type = /datum/lazy_state
 	/// The fields of one holder's row.
 	var/hovering
-	var/parachute = FALSE
+	var/parachute = FALSE as num
 	var/parachuting
 	var/softfall

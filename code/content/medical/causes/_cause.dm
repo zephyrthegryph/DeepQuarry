@@ -22,13 +22,13 @@
 
 /datum/affliction_trigger
 	/// Display name in the book.
-	var/name = "cause"
+	var/name = "cause" as text
 	/// Reference-book category. Used for grouping in the Causes tab:
 	///   "Trauma"        — damage events from injury
 	///   "Complication"  — progressed from another condition
 	///   "Environmental" — from external state (cold, low oxygen, ...)
 	///   "Infection"     — germ-driven, including the wound→sepsis chain
-	var/category = "Trauma"
+	var/category = "Trauma" as text
 	/// Optional finer grouping rendered as a grey subheader in the
 	/// book index. Use to cluster related causes inside a category —
 	/// e.g. "Blunt impact" groups every cause whose subcategory is
@@ -38,7 +38,7 @@
 	/// (damage_event, blood_loss, etc.); on causes whose "kind" is
 	/// already self-explanatory (severity_gate from another condition)
 	/// the book uses the source condition's description instead.
-	var/description = ""
+	var/description = "" as text
 	/// list of /datum/affliction_trigger_outcome describing each condition this
 	/// cause can spawn. Authored by subtype New().
 	// dm-health: type list</datum/affliction_trigger_outcome>?
@@ -79,7 +79,7 @@ CAPABILITIES(/datum/affliction_trigger)
 	var/condition_type
 	/// % chance per qualifying event (damage_event causes) or unused for
 	/// gate-style causes where the condition is either present or not.
-	var/chance = 100
+	var/chance = 100 as num
 	var/requires_present
 	var/requires_absent
 	/// Per-outcome organ-damage threshold (overrides the cause's
@@ -138,11 +138,11 @@ CAPABILITIES(/datum/affliction_trigger)
 	// dm-health: type list<text>?
 	var/list/body_regions
 	/// Minimum single-event damage to qualify.
-	var/min_damage = 1
+	var/min_damage = 1 as num
 	/// Minimum cumulative damage on the organ post-event to qualify.
 	/// 0 = ignore cumulative. Used for burn shock and similar where
 	/// the threshold is total limb burn load (get_burn()), not per-hit.
-	var/min_cumulative_damage = 0
+	var/min_cumulative_damage = 0 as num
 
 
 /datum/affliction_trigger/injury/proc/matches(wound_type, organ_tag, single_damage, cumulative_damage)
@@ -247,7 +247,7 @@ CAPABILITIES(/datum/affliction_trigger)
 	/// Organ tag this condition mounts on.
 	var/host_organ
 	/// Comparison direction: ">=" (default) or "<=".
-	var/cmp = ">="
+	var/cmp = ">=" as text
 
 
 // --- Registry -----------------------------------------------------------

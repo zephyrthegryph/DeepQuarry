@@ -1,6 +1,6 @@
 ///////////////////// Simple Animal /////////////////////
 /mob/living/simple_mob
-	var/swallowTime = (3 SECONDS)		//How long it takes to eat its prey in 1/10 of a second. The default is 3 seconds.
+	var/swallowTime = (3 SECONDS) as num		//How long it takes to eat its prey in 1/10 of a second. The default is 3 seconds.
 	var/list/prey_excludes = null		//For excluding people from being eaten (a relation list: a deleted mob leaves it).
 
 /mob/living/simple_mob/insidePanel() //On-demand belly loading.
@@ -152,7 +152,7 @@
 	buttons = TRUE
 	var/enable_answer
 	var/disable_answer
-	var/enabling = FALSE
+	var/enabling = FALSE as num
 
 /datum/prompt/choice/animal_digestion/enable
 	choices = list("Enable", "Cancel")

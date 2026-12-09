@@ -2311,4 +2311,4 @@
 
 
 /mob/living/carbon
-	var/synth_cosmetic_pain = FALSE
+	var/synth_cosmetic_pain = FALSE as num

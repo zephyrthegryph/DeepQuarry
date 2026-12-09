@@ -72,7 +72,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/unarmed_attack/hardclaws)
 	illegal = TRUE
 	wear = 6
 	access = 999 //Prevents anyone from buying it without an emag.
-	var/used = FALSE
+	var/used = FALSE as num
 	combat_flags = (NIF_C_HIDELASER)
 
 /datum/nifsoft/hidelaser/activate()

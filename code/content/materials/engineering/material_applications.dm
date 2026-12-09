@@ -241,7 +241,7 @@ GLOBAL_LIST_EMPTY(pristine_blueprint_effects)
 	return TRUE
 
 /obj/item/cell
-	var/material_discharge_limit = INFINITY
+	var/material_discharge_limit = INFINITY as num
 
 /// How clean the material is, 0-100: an ordinary material 80, a processed alloy its batch's quality (100 minus its flaws).
 /datum/material/proc/quality()

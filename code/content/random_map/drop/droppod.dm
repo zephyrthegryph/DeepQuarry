@@ -19,10 +19,10 @@
 	var/drop_type = /mob/living/simple_mob/animal/passive/bird/parrot
 	var/auto_open_doors
 
-	var/placement_explosion_dev =   1
-	var/placement_explosion_heavy = 2
-	var/placement_explosion_light = 6
-	var/placement_explosion_flash = 4
+	var/placement_explosion_dev =   1 as num
+	var/placement_explosion_heavy = 2 as num
+	var/placement_explosion_light = 6 as num
+	var/placement_explosion_flash = 4 as num
 
 /datum/random_map/droppod/New(seed, tx, ty, tz, tlx, tly, do_not_apply, do_not_announce, supplied_drop, list/supplied_drops, automated)
 

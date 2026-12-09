@@ -105,7 +105,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/dog)
 	real_name = "Ian"	//Intended to hold the name without altering it.
 	gender = MALE
 	desc = "It's a corgi."
-	var/turns_since_scan = 0
+	var/turns_since_scan = 0 as num
 	holder_type = /obj/item/holder/corgi
 
 CAPABILITIES(/mob/living/simple_mob/animal/passive/dog/corgi/Ian)
@@ -151,8 +151,8 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/dog/corgi/Ian)
 	response_help  = "pets"
 	response_disarm = "bops"
 	response_harm   = "kicks"
-	var/turns_since_scan = 0
-	var/puppies = 0
+	var/turns_since_scan = 0 as num
+	var/puppies = 0 as num
 	holder_type = /obj/item/holder/lisa
 
 //Lisa already has a cute bow!

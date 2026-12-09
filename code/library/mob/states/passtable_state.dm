@@ -2,7 +2,7 @@
 // read a field with STATE_GET(M, passtable, field), write with STATE_SET(M, passtable, field, value), end it with passtable_clear(M).
 
 /datum/passtable_state
-	var/passtable_crawl_checked = FALSE
+	var/passtable_crawl_checked = FALSE as num
 	var/passtable_reset
 
 /mob/living

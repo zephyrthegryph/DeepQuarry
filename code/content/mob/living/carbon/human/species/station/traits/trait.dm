@@ -2,23 +2,23 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/trait)
 /datum/trait
 	var/name
-	var/desc = "Contact a developer if you see this trait."
-	var/tutorial = "This trait has no detailed tutorial yet. Suggest one at #Dev-Suggestions on the discord!" //Use <br> for newlines, NOT \n
+	var/desc = "Contact a developer if you see this trait." as text
+	var/tutorial = "This trait has no detailed tutorial yet. Suggest one at #Dev-Suggestions on the discord!" as text //Use <br> for newlines, NOT \n
 
-	var/cost = 0
-	var/sort = TRAIT_SORT_NORMAL	// Sort order, 1 before 2 before 3 etc. Alphabetical is used for same-group traits.
-	var/category = TRAIT_TYPE_NEUTRAL	// What category this trait is. -1 is Negative, 0 is Neutral, 1 is Positive
+	var/cost = 0 as num
+	var/sort = TRAIT_SORT_NORMAL as num	// Sort order, 1 before 2 before 3 etc. Alphabetical is used for same-group traits.
+	var/category = TRAIT_TYPE_NEUTRAL as num	// What category this trait is. -1 is Negative, 0 is Neutral, 1 is Positive
 	var/list/var_changes			// A list to apply to the custom species vars.
 	var/alist/factors				// Body factors (stat id -> value) this trait grants the species. See code/modules/body/factors.dm.
 	var/list/var_changes_pref		// A list to apply to the preference vars.
 	var/list/excludes				// Store a list of paths of traits to exclude, but done automatically if they change the same vars.
-	var/can_take = ORGANICS|SYNTHETICS	// Can freaking synths use those.
+	var/can_take = ORGANICS|SYNTHETICS as num	// Can freaking synths use those.
 	var/list/banned_species			// A list of species that can't take this trait
 	var/list/allowed_species		// A list of species that CAN take this trait, use this if only a few species can use it. -shark
-	var/custom_only = TRUE			// Trait only available for custom species
-	var/varchange_type = TRAIT_VARCHANGE_ALWAYS_OVERRIDE	//Mostly used for non-custom species.
+	var/custom_only = TRUE as num			// Trait only available for custom species
+	var/varchange_type = TRAIT_VARCHANGE_ALWAYS_OVERRIDE as num	//Mostly used for non-custom species.
 	var/has_preferences //if set, should be a list of the preferences for this trait in the format: list("identifier/name of var to edit" = list(typeofpref, "text to display in prefs", TRAIT_NO_VAREDIT_TARGET/TRAIT_VAREDIT_TARGET_SPECIES/etc, (optional: default value)), etc) typeofpref should follow the defines in _traits.dm (eg. TRAIT_PREF_TYPE_BOOLEAN)
-	var/special_env = FALSE
+	var/special_env = FALSE as num
 	var/added_component_path		//What per-mob state (a /datum/trait_state path, see species_state_add()) this trait applies, if any.
 	var/added_capability		//What capability (a /datum/capability path: a disability, absorbent, slip prone) this trait grants, with itself as the source.
 
@@ -32,12 +32,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/trait)
 	// You probably shouldn't mark traits as traitgenes if they are custom species only, species locked, or species banned traits however... - Willbird
 	///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-	var/is_genetrait = FALSE // When their trait's datum is init, it will be added to the library of genes a carbon can be mutated to have or not have
+	var/is_genetrait = FALSE as num // When their trait's datum is init, it will be added to the library of genes a carbon can be mutated to have or not have
 	var/list/activity_bounds = DNA_DEFAULT_BOUNDS // Activation requirement for trait to turn on/off. Dna is automatically configured for this when first spawned
-	var/hidden = FALSE  // If a trait does not show on the list, only useful for genetics only traits that cannot be taken at character creation
-	var/mutation = 0 	// Mutation to give (or 0)
-	var/disability = 0 	// Disability to give (or 0)
-	var/sdisability = 0 // SDisability to give (or 0)
+	var/hidden = FALSE as num  // If a trait does not show on the list, only useful for genetics only traits that cannot be taken at character creation
+	var/mutation = 0 as num 	// Mutation to give (or 0)
+	var/disability = 0 as num 	// Disability to give (or 0)
+	var/sdisability = 0 as num // SDisability to give (or 0)
 	var/addiction = null // Addiction reagent, null otherwise
 	var/activation_message = null // If not null, shows a message when activated as a gene
 	var/deactivation_message = null // If not null, shows a message when deactivated as a gene

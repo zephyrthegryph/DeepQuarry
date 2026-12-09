@@ -23,24 +23,24 @@
 	use_power = USE_POWER_IDLE
 	flags = MICROWAVE_FLAGS
 	circuit = /obj/item/circuitboard/microwave
-	var/operating = FALSE
-	var/dirty = 0 // = {0..100} Does it need cleaning?
-	var/broken = NOT_BROKEN // ={0,1,2} How broken is it???
-	var/advanced_microwave = FALSE // is this an advanced microwave?
-	var/always_advanced = FALSE // is this advanced no matter what?
-	var/efficiency = 0
+	var/operating = FALSE as num
+	var/dirty = 0 as num // = {0..100} Does it need cleaning?
+	var/broken = NOT_BROKEN as num // ={0,1,2} How broken is it???
+	var/advanced_microwave = FALSE as num // is this an advanced microwave?
+	var/always_advanced = FALSE as num // is this advanced no matter what?
+	var/efficiency = 0 as num
 	/// The running cook loop (begin_cook_loop()): MICROWAVE_NORMAL/PRE/MUCK, cycles left, delay.
-	var/loop_type = MICROWAVE_NORMAL
-	var/loop_cycles = 0
-	var/loop_wait = 1 SECOND
+	var/loop_type = MICROWAVE_NORMAL as num
+	var/loop_cycles = 0 as num
+	var/loop_wait = 1 SECOND as num
 
 	/// Columns and rows of its ingredient grid (RefreshParts() sizes them from its matter bins).
-	var/grid_w = 10
-	var/grid_h = 2
-	var/appliancetype = MICROWAVE
+	var/grid_w = 10 as num
+	var/grid_h = 2 as num
+	var/appliancetype = MICROWAVE as num
 	var/datum/looping_sound/microwave/soundloop
 
-	var/visible_action = "turns on"
+	var/visible_action = "turns on" as text
 	var/audible_action = null
 
 MSG_DEF_SELF(microwave/running, "it is running")
@@ -437,7 +437,7 @@ MSG_DEF(microwave/clean_begins, span_notice("You start to clean %T%."), span_inf
 	start()
 
 /// A cook loop is running: cook_loop() every loop_wait until its cycles run out.
-/obj/machinery/microwave/var/loop_running = FALSE
+/obj/machinery/microwave/var/loop_running = FALSE as num
 
 /// The cook loop's cadence.
 /obj/machinery/microwave/proc/loop_delay(datum/act/A)

@@ -53,7 +53,7 @@
 	target_kind = TARGET_MOB
 	eval_triggers = list(AI_TRIGGER_TARGET_CHANGED)
 	/// Tile distance below which we want to back off.
-	var/kite_distance = 4
+	var/kite_distance = 4 as num
 
 /datum/ai_behavior/kite_away/evaluate(datum/ai_brain/brain, atom/source)
 	var/mob/threat = brain.primary_target()
@@ -188,7 +188,7 @@
 	target_kind = TARGET_TURF
 	no_threat_required = TRUE
 	/// How far from home triggers a return.
-	var/return_threshold = 5
+	var/return_threshold = 5 as num
 
 /datum/ai_behavior/return_home/evaluate(datum/ai_brain/brain, atom/source)
 	if(brain.primary_target())
@@ -221,7 +221,7 @@
 	priority_class = BEHAVIOR_PRIORITY_IDLE
 	target_kind = TARGET_MOB
 	no_threat_required = TRUE
-	var/follow_distance = 2
+	var/follow_distance = 2 as num
 
 /datum/ai_behavior/follow_leader/evaluate(datum/ai_brain/brain, atom/source)
 	if(brain.primary_target())

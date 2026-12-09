@@ -65,7 +65,7 @@
 
 /datum
 	/// Schema version of this type's saved state. See STATE_VERSION_DEFAULT.
-	var/tmp/state_version = STATE_VERSION_DEFAULT
+	var/tmp/state_version = STATE_VERSION_DEFAULT as num
 
 
 /// Renamed or removed types: "/old/path" = /new/path, or "/old/path" = null to drop blobs of it.

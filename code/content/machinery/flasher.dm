@@ -7,11 +7,11 @@
 	layer = ABOVE_WINDOW_LAYER
 	flags = WALL_ITEM
 	var/id = null
-	var/range = 2 //this is roughly the size of brig cell
-	var/disable = 0
+	var/range = 2 as num //this is roughly the size of brig cell
+	var/disable = 0 as num
 	COOLDOWN_DECLARE(flash_cooldown) //Don't want it getting spammed like regular flashes
-	var/strength = 10 //How weakened targets are when flashed.
-	var/base_state = "mflash"
+	var/strength = 10 as num //How weakened targets are when flashed.
+	var/base_state = "mflash" as text
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 

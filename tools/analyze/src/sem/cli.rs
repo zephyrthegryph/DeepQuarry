@@ -79,6 +79,7 @@ pub fn run(args: &[String], root: &Path) -> ExitCode {
         }
         "closure" => super::closure::run(&engine.tree, root, args.iter().any(|a| a == "--write")),
         "fields" => super::field_census::run(&sem, root, &args[1..]),
+        "annotate-as" => super::field_as::run(&sem, root, &args[1..]),
         "oracle" => {
             let cfg_path = root.join("tools/analyze/oracle/spike.toml");
             let cfg = std::fs::read_to_string(&cfg_path).map(|t| super::oracle::SpikeConfig::parse(&t)).unwrap_or_default();

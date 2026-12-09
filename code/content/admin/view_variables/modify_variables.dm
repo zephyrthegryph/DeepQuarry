@@ -40,7 +40,7 @@ GLOBAL_PROTECT(VVpixelmovement)
 	var/list/target_list
 	var/original_name
 	var/objectvar
-	var/has_object = FALSE
+	var/has_object = FALSE as num
 	var/associate
 
 /datum/ask_sequence/admin/vv_list_add/initial_steps()
@@ -127,14 +127,14 @@ GLOBAL_PROTECT(VVpixelmovement)
 	var/list/target_list
 	var/original_name
 	var/objectvar
-	var/has_object = FALSE
+	var/has_object = FALSE as num
 	var/index
-	var/autodetect_class = FALSE
+	var/autodetect_class = FALSE as num
 	var/list/names
 	var/long
 	var/entry
 	var/which
-	var/assoc = 0
+	var/assoc = 0 as num
 	var/assoc_key
 	var/old_assoc_value
 	var/original_var
@@ -374,8 +374,8 @@ GLOBAL_PROTECT(VVpixelmovement)
 /// dir, ckey and real_name rows are refreshed after the edit.
 /datum/ask_sequence/admin/vv_edit
 	var/variable
-	var/autodetect_class = 0
-	var/edit_displays = FALSE
+	var/autodetect_class = 0 as num
+	var/edit_displays = FALSE as num
 
 /datum/ask_sequence/admin/vv_edit/initial_steps()
 	return list(

@@ -5,14 +5,14 @@
 	icon = 'icons/obj/structures.dmi'
 	var/ghost_query_type = null
 	var/icon_state_opened = null	// Icon to switch to when 'used'.
-	var/used = FALSE
-	var/busy = FALSE // Don't spam ghosts by spamclicking.
+	var/used = FALSE as num
+	var/busy = FALSE as num // Don't spam ghosts by spamclicking.
 	/// Operator who started this query, distinct from its volunteer winner.
 	var/mob/opening_actor
 	var/needscharger //For drone pods that want their pod to turn into a charger.
 	var/datum/ghost_query/Q //This is used so we can unregister ourself.
-	var/delay_to_self_open = 0 // How long to wait for first attempt.  Note that the timer by default starts when the pod is created.
-	var/delay_to_try_again = 0 // How long to wait if first attempt fails.  Set to 0 to never try again.
+	var/delay_to_self_open = 0 as num // How long to wait for first attempt.  Note that the timer by default starts when the pod is created.
+	var/delay_to_try_again = 0 as num // How long to wait if first attempt fails.  Set to 0 to never try again.
 
 
 CAPABILITIES(/obj/structure/ghost_pod)
@@ -74,7 +74,7 @@ CAPABILITIES(/obj/structure/ghost_pod)
 
 // This type is triggered manually by a player discovering the pod and deciding to open it.
 /obj/structure/ghost_pod/manual
-	var/confirm_before_open = FALSE // Recommended to be TRUE if the pod contains a surprise.
+	var/confirm_before_open = FALSE as num // Recommended to be TRUE if the pod contains a surprise.
 
 
 CAPABILITIES(/obj/structure/ghost_pod/manual)
@@ -105,9 +105,9 @@ CAPABILITIES(/obj/structure/ghost_pod/manual)
 	delay_to_self_open = 10 MINUTES
 	delay_to_try_again = 20 MINUTES
 	/// How long until auto_trigger() next runs: delay_to_self_open first, then delay_to_try_again.
-	var/next_auto_delay = 0
+	var/next_auto_delay = 0 as num
 	/// Set when the pod will not try again (it gave its one try, or has no retry delay).
-	var/auto_done = FALSE
+	var/auto_done = FALSE as num
 
 CAPABILITIES(/obj/structure/ghost_pod/automatic)
 	every(PROC_REF(auto_delay), then(PROC_REF(auto_trigger)), when = all_of(not(nameof(used)), not(nameof(auto_done))))
@@ -234,11 +234,11 @@ CAPABILITIES(/obj/structure/ghost_pod/automatic)
 REGISTRY_MEMBERSHIP(/obj/structure/ghost_pod, REGISTRY_GHOST_PODS)
 
 /obj/structure/ghost_pod
-	var/spawn_active = FALSE
+	var/spawn_active = FALSE as num
 
 /obj/structure/ghost_pod/manual
-	var/remains_active = FALSE
-	var/activated = FALSE
+	var/remains_active = FALSE as num
+	var/activated = FALSE as num
 
 
 /// A ghost may take over the pod: not banned, OOC notes set, the pod stays open to ghosts, is activated and unused.

@@ -1,77 +1,77 @@
 /datum/job
 
 	//The name of the job
-	var/title = "NOPE"
+	var/title = "NOPE" as text
 	// Job access. The use of minimal_access or access is determined by a config setting: CONFIG_GET(flag/jobs_have_minimal_access) //
 	var/list/minimal_access      // Useful for servers which prefer to only have access given to the places a job absolutely needs (Larger server population)
 	// ALLOW(instance_list): d: every job defines its access (singletons)
 	var/list/access = list()              // Useful for servers which either have fewer players, so each person needs to fill more than one role, or servers which like to give more access, so players can't hide forever in their super secure departments (I'm looking at you, chemistry!)
-	var/flag = 0 	                      // Bitflags for the job
-	var/department_flag = 0
-	var/faction = FACTION_NONE            // Players will be allowed to spawn in as jobs that are set to FACTION_STATION
-	var/total_positions = 0               // How many players can be this job
-	var/spawn_positions = 0               // How many players can spawn in as this job
-	var/current_positions = 0             // How many players have this job
+	var/flag = 0 as num 	                      // Bitflags for the job
+	var/department_flag = 0 as num
+	var/faction = FACTION_NONE as text            // Players will be allowed to spawn in as jobs that are set to FACTION_STATION
+	var/total_positions = 0 as num               // How many players can be this job
+	var/spawn_positions = 0 as num               // How many players can spawn in as this job
+	var/current_positions = 0 as num             // How many players have this job
 	var/supervisors = null                // Supervisors, who this person answers to directly
-	var/selection_color = "#ffffff"       // Selection screen color
+	var/selection_color = "#ffffff" as text       // Selection screen color
 	var/list/alt_titles = null            // List of alternate titles; There is no need for an alt-title datum for the base job title.
 	var/req_admin_notify                  // If this is set to 1, a text is printed to the player when jobs are assigned, telling him that he should let admins know that he has to disconnect.
-	var/minimal_player_age = 0            // If you have use_age_restriction_for_jobs config option enabled and the database set up, this option will add a requirement for players to be at least minimal_player_age days old. (meaning they first signed in at least that many days before.)
+	var/minimal_player_age = 0 as num            // If you have use_age_restriction_for_jobs config option enabled and the database set up, this option will add a requirement for players to be at least minimal_player_age days old. (meaning they first signed in at least that many days before.)
 	// ALLOW(instance_list): d: every job belongs to departments (singletons)
 	var/list/departments = list()         // List of departments this job belongs to, if any. The first one on the list will be the 'primary' department.
-	var/sorting_order = 0                 // Used for sorting jobs so boss jobs go above regular ones, and their boss's boss is above that. Higher numbers = higher in sorting.
+	var/sorting_order = 0 as num                 // Used for sorting jobs so boss jobs go above regular ones, and their boss's boss is above that. Higher numbers = higher in sorting.
 	var/departments_managed = null        // Is this a management position?  If yes, list of departments managed.  Otherwise null.
 	var/department_accounts = null        // Which department accounts should people with this position be given the pin for?
-	var/assignable = TRUE                 // Should it show up on things like the ID computer?
-	var/minimum_character_age = 0
+	var/assignable = TRUE as num                 // Should it show up on things like the ID computer?
+	var/minimum_character_age = 0 as num
 	var/list/min_age_by_species = null
-	var/ideal_character_age = 30
+	var/ideal_character_age = 30 as num
 	var/list/ideal_age_by_species = null
 	var/list/banned_job_species = null
-	var/has_headset = TRUE                //Do people with this job need to be given headsets and told how to use them?  E.g. Cyborgs don't.
+	var/has_headset = TRUE as num                //Do people with this job need to be given headsets and told how to use them?  E.g. Cyborgs don't.
 
-	var/account_allowed = 1				  // Does this job type come with a station account?
-	var/economic_modifier = 2			  // With how much does this job modify the initial account amount?
+	var/account_allowed = 1 as num				  // Does this job type come with a station account?
+	var/economic_modifier = 2 as num			  // With how much does this job modify the initial account amount?
 
 	var/outfit_type						  // What outfit datum does this job use in its default title?
 
-	var/any_spawn_point = FALSE // An offmap job that still spawns wherever the player chose, like a normal job.
-	var/offmap_spawn = FALSE			  // Do we require weird and special spawning and datacore handling?
-	var/mob_type = JOB_CARBON 		      // Bitflags representing mob type this job spawns
+	var/any_spawn_point = FALSE as num // An offmap job that still spawns wherever the player chose, like a normal job.
+	var/offmap_spawn = FALSE as num			  // Do we require weird and special spawning and datacore handling?
+	var/mob_type = JOB_CARBON as num 		      // Bitflags representing mob type this job spawns
 
 	// Description of the job's role and minimum responsibilities.
-	var/job_description = "This Job doesn't have a description! Please report it!"
+	var/job_description = "This Job doesn't have a description! Please report it!" as text
 
-	var/camp_protection = FALSE
+	var/camp_protection = FALSE as num
 	var/list/restricted_keys
 	var/list/shift_keys
 
 	//Requires a ckey to be whitelisted in jobwhitelist.txt
-	var/whitelist_only = 0
+	var/whitelist_only = 0 as num
 
 	//Does not display this job on the occupation setup screen
-	var/latejoin_only = 0
+	var/latejoin_only = 0 as num
 
 	//Every hour playing this role gains this much time off. (Can be negative for off duty jobs!)
-	var/timeoff_factor = 3
+	var/timeoff_factor = 3 as num
 
 	//What type of PTO is that job earning?
 	var/pto_type
 
 	//Disallow joining as this job midround from off-duty position via going on-duty
-	var/disallow_jobhop = FALSE
+	var/disallow_jobhop = FALSE as num
 
 	//Time required in the department as other jobs before playing this one (in hours)
-	var/dept_time_required = 0
+	var/dept_time_required = 0 as num
 
 	//Do we forbid ourselves from earning PTO?
-	var/playtime_only = FALSE
+	var/playtime_only = FALSE as num
 
-	var/requestable = TRUE
+	var/requestable = TRUE as num
 
 	VAR_PROTECTED/list/mail_goodies = null		  // Goodies that can be received via the mail system
-	VAR_PROTECTED/exclusive_mail_goodies = FALSE	  // If this job's mail goodies compete with generic goodies.
-	VAR_PROTECTED/mail_color = "#FFF"
+	VAR_PROTECTED/exclusive_mail_goodies = FALSE as num	  // If this job's mail goodies compete with generic goodies.
+	VAR_PROTECTED/mail_color = "#FFF" as text
 
 	var/list/symptoms // A list of symptoms that this job might have when we roll a dormant diseas.
 

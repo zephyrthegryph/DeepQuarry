@@ -173,15 +173,15 @@ CAPABILITIES(/obj/item/poi/brokenoldreactor)
 	icon = 'icons/obj/module.dmi'
 	icon_state = "mainboard"
 	w_class = ITEMSIZE_NORMAL
-	var/drone_name = ""	//Randomly picked unless pre-defined. Used by tool examines
-	var/examine_multitool = "TEST_multi - CONTACT DEV"	//Read by attacking with multitool
-	var/examine_canalyzer = "TEST_canalyzer spoken - CONTACT DEV"	//Read by attacking with cyborg analyzer. Define in New() if using vars
-	var/examine_canalyzer_printed = ""	//If we want different formatting or more detals for printed. By default unused
-	var/wirecutted = FALSE
-	var/unscrewed = FALSE
-	var/unlocked = FALSE
-	var/fried = FALSE
-	var/has_paper = FALSE
+	var/drone_name = "" as text	//Randomly picked unless pre-defined. Used by tool examines
+	var/examine_multitool = "TEST_multi - CONTACT DEV" as text	//Read by attacking with multitool
+	var/examine_canalyzer = "TEST_canalyzer spoken - CONTACT DEV" as text	//Read by attacking with cyborg analyzer. Define in New() if using vars
+	var/examine_canalyzer_printed = "" as text	//If we want different formatting or more detals for printed. By default unused
+	var/wirecutted = FALSE as num
+	var/unscrewed = FALSE as num
+	var/unlocked = FALSE as num
+	var/fried = FALSE as num
+	var/has_paper = FALSE as num
 
 /// Rolled before init (rolls()): the drone's model and serial.
 /obj/item/poi/broken_drone_circuit/proc/roll_drone_name(datum/roller/R)

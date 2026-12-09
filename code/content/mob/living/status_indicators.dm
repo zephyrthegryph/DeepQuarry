@@ -26,7 +26,7 @@
 
 /// The glamour shimmer that plays while a beast shift or polymorph is under way.
 /mob/living
-	var/glamour_shift = FALSE
+	var/glamour_shift = FALSE as num
 
 /// The row of status indicators over the mob's head, centred on its sprite, whatever its scale (called from the living draw).
 /mob/living/proc/look_status_indicators(datum/look/look)

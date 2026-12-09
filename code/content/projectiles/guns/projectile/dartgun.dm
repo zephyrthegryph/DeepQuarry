@@ -2,7 +2,7 @@
 	name = "dart"
 	icon_state = "dart"
 	damage = 5
-	var/reagent_amount = 15
+	var/reagent_amount = 15 as num
 	range = 15 //shorter range
 
 	muzzle_type = null
@@ -40,7 +40,7 @@ CAPABILITIES(/obj/item/projectile/bullet/chemdart)
 	desc = "Zeng-Hu Pharmaceutical's entry into the arms market, the Z-H P Artemis is a gas-powered dart gun capable of delivering chemical cocktails swiftly across short distances."
 	icon_state = "dartgun-empty"
 	item_state = null
-	var/base_state = "dartgun"
+	var/base_state = "dartgun" as text
 
 	caliber = "dart"
 	fire_sound = SFX_WEAPONS_EMPTY
@@ -50,13 +50,13 @@ CAPABILITIES(/obj/item/projectile/bullet/chemdart)
 	load_method = MAGAZINE
 	magazine_type = /obj/item/ammo_magazine/chemdart
 	allowed_magazines = list(/obj/item/ammo_magazine/chemdart)
-	var/default_magazine_casing_count = 5
-	var/track_magazine = 1
+	var/default_magazine_casing_count = 5 as num
+	var/track_magazine = 1 as num
 	auto_eject = 0
 
 	var/list/beakers //All containers inside the gun.
 	var/list/mixing //Containers being used for mixing.
-	var/max_beakers = 3
+	var/max_beakers = 3 as num
 	var/container_type = /obj/item/reagent_containers/glass/beaker
 	var/list/starting_chems = null
 	special_weapon_handling = TRUE

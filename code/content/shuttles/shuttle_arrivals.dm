@@ -6,9 +6,9 @@
 	location = FERRY_LOCATION_OFFSITE
 	warmup_time = 25 // Warmup takes 5 seconds, so 30 total.
 	always_process = TRUE
-	var/launch_delay = 3
+	var/launch_delay = 3 as num
 	/// Idle off-station with nobody aboard: it takes no step until a mob enters one of its areas (passenger_entered()).
-	var/tmp/awaiting_passengers = FALSE
+	var/tmp/awaiting_passengers = FALSE as num
 
 	// Maps must implement their own subtype for their arrivals shuttle, and define at least:
 	// shuttle_area

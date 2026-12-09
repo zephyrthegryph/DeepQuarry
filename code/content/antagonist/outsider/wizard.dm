@@ -110,11 +110,11 @@
 		remove_spell(spell_to_remove)
 
 /obj/item/clothing
-	var/wizard_garb = 0
+	var/wizard_garb = 0 as num
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 	///Var for attack_self chain as well
-	var/helmet_handling = FALSE
+	var/helmet_handling = FALSE as num
 
 // Does this clothing slot count as wizard garb? (Combines a few checks)
 /proc/is_wiz_garb(obj/item/clothing/C)

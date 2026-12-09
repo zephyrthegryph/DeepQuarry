@@ -1,6 +1,6 @@
 /datum/trait_state/drippy
-	var/drip_chance = 5
-	var/blood_color = "#A10808"
+	var/drip_chance = 5 as num
+	var/blood_color = "#A10808" as text
 
 /datum/trait_state/drippy/attach()
 	..()

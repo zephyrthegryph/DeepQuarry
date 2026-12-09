@@ -1,6 +1,6 @@
 /datum/shuttle/autodock/ferry
-	var/location = FERRY_LOCATION_STATION	//0 = at area_station, 1 = at area_offsite
-	var/direction = FERRY_GOING_TO_STATION	//0 = going to station, 1 = going to offsite.
+	var/location = FERRY_LOCATION_STATION as num	//0 = at area_station, 1 = at area_offsite
+	var/direction = FERRY_GOING_TO_STATION as num	//0 = going to station, 1 = going to offsite.
 
 	var/tmp/obj/effect/shuttle_landmark/landmark_station	// the landmark (set the _tag var, New() resolves it)
 	var/landmark_station_tag	// the tag it starts as; resolved into landmark_station at init

@@ -4,15 +4,15 @@
 	icon = 'icons/obj/deadringer.dmi'
 	icon_state = "deadringer"
 	w_class = ITEMSIZE_SMALL
-	var/bruteloss_prev = 999999
-	var/fireloss_prev = 999999
+	var/bruteloss_prev = 999999 as num
+	var/fireloss_prev = 999999 as num
 	var/tmp/mob/living/carbon/human/corpse
 	var/tmp/mob/living/carbon/human/watchowner
 
 /// Armed: watching the holder for injury.
-/obj/item/deadringer/var/activated = FALSE
+/obj/item/deadringer/var/activated = FALSE as num
 /// Cooldown steps left after triggering.
-/obj/item/deadringer/var/timer = 0
+/obj/item/deadringer/var/timer = 0 as num
 /// Armed or cooling down: deadringer_step() runs (its every()).
 CAPABILITIES(/obj/item/deadringer)
 	ref_one(nameof(corpse), /mob/living/carbon/human)

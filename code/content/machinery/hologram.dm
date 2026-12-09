@@ -36,13 +36,13 @@ Possible to do for anyone motivated enough:
 	circuit = VARIANT(/obj/item/circuitboard/holopad)
 	plane = TURF_PLANE
 	layer = ABOVE_TURF_LAYER
-	var/power_per_hologram = 500 //per usage per hologram
+	var/power_per_hologram = 500 as num //per usage per hologram
 	use_power = USE_POWER_IDLE
 	var/list/mob/living/silicon/ai/masters //Lazy list of AIs that use the holopad (a relation view)
 	/// The holograms this pad projects, one per master (owned; each names its AI in `master`).
 	var/list/obj/effect/overlay/aiholo/holograms
 	COOLDOWN_DECLARE(request_cooldown) //to prevent request spam. ~Carn
-	var/holo_range = 5 // Change to change how far the AI can move away from the holopad before deactivating.
+	var/holo_range = 5 as num // Change to change how far the AI can move away from the holopad before deactivating.
 
 CAPABILITIES(/obj/machinery/hologram/holopad)
 	configure(obj_rules(show_messages = 1))

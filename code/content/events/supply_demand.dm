@@ -3,7 +3,7 @@
 // The Supply Demand Event - CentCom asks for us to put some stuff on the shuttle
 //
 /datum/event/supply_demand
-	var/my_department = "Supply Division"
+	var/my_department = "Supply Division" as text
 	var/list/required_items
 	var/end_time
 	announceWhen = 1

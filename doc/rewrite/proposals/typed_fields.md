@@ -820,8 +820,9 @@ var/list/obj/item/gl
 | step | what | landed |
 |---|---|---|
 | A | the store rule as the `typed_stores` lint, baseline = today's refused, unproven and list-op field stores (11,551 rows) | 9f60581807b2 |
-| B1 | dmbc front-end fixes for the four divergences of section 5 | in progress |
-| B | the codemod for the 14,509 initializer-typed fields | |
+| B1 | dmbc front-end fixes for the four divergences of section 5 | fde585a19e6f |
+| B | the codemod (`analyze sem annotate-as --apply`): 12,328 fields declared `as num` (10,574), `as num\|null` (36), `as text` (1,671), `as text\|null` (47); typed_stores baseline 11,551 -> 9,397 rows (refused 974 -> 976: two stores now judged against a typed source, no new field typed wrongly; unproven 7,346 -> 5,190) | in progress |
+| B residue | left untyped on purpose: 860 declarations (778 declared by a macro or in a grouped `var` block, 61 continued lines, 11 lines with several declarations, 7 with an `as` already, 2 call initializers DreamMaker cannot take an `as` after, 1 without an initializer; `/mob/living.water_depth` by hand: it also takes the text `WATER_DEPTH_FUR` through an untyped local), and every field whose stores already take another kind (a refused store, or another known kind beside an unknown one: these need a split or a union annotation, steps B2 and C) | |
 | B2 | decision 9: the `//:` annotation replaces `SCHEMA` (section 11): the hard lint, the one generated table, the 103 lines converted, the macro deleted and banned | |
 | C | decision 3: split the path-then-object fields, family by family | |
 | D | typed generated setters (5) and the two `src` rules (6) | |

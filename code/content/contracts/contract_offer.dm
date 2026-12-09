@@ -9,9 +9,9 @@
 	var/board_key
 	var/offer_kind
 	var/reason
-	var/created_at = 0
+	var/created_at = 0 as num
 	COOLDOWN_DECLARE(expires_at)
-	var/priority = 50
+	var/priority = 50 as num
 	var/list/context
 
 /datum/contract_offer_candidate/New(_id, _definition_id, _offer_key, _board_key, _offer_kind, _reason, list/_context, _expires_at, _priority)
@@ -28,7 +28,7 @@
 	context = _context ? deepCopyList(_context) : list()
 
 /datum/contract_lifecycle_entry
-	var/time = 0
+	var/time = 0 as num
 	var/action
 	var/contract_id
 	var/definition_id

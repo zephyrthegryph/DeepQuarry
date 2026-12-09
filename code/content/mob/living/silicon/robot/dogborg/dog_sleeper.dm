@@ -11,44 +11,44 @@
 	w_class = ITEMSIZE_TINY
 	var/mob/living/carbon/patient = null
 	var/mob/living/silicon/robot/hound = null
-	var/inject_amount = 10
+	var/inject_amount = 10 as num
 	/// Below this vitality the patient is too unstable for anything but inaprovaline.
-	var/min_vitality = 0
-	var/cleaning = 0
-	var/working = FALSE
+	var/min_vitality = 0 as num
+	var/cleaning = 0 as num
+	var/working = FALSE as num
 	var/patient_laststat = null
-	var/eject_port = "ingestion"
+	var/eject_port = "ingestion" as text
 	/// Things in our contents spared from digestion.
 	var/list/items_preserved
-	var/stabilizer = TRUE
-	var/compactor = FALSE
-	var/analyzer = FALSE
-	var/decompiler = FALSE
-	var/delivery = FALSE
-	var/delivery_tag = "Fuel"
+	var/stabilizer = TRUE as num
+	var/compactor = FALSE as num
+	var/analyzer = FALSE as num
+	var/decompiler = FALSE as num
+	var/delivery = FALSE as num
+	var/delivery_tag = "Fuel" as text
 	var/list/list/deliverylists = list() // ALLOW(instance_list): d: nested per-slot lists created with the sleeper and edited in place
 	var/list/deliveryslot_1
 	var/list/deliveryslot_2
 	var/list/deliveryslot_3
-	var/synced = FALSE
-	var/startdrain = 500
-	var/max_item_count = 1
-	var/upgraded_capacity = FALSE
-	var/gulpsound = SFX_VORE_GULP
+	var/synced = FALSE as num
+	var/startdrain = 500 as num
+	var/max_item_count = 1 as num
+	var/upgraded_capacity = FALSE as num
+	var/gulpsound = SFX_VORE_GULP as text
 	var/datum/matter_synth/metal/metal = null
 	var/datum/matter_synth/glass/glass = null
 	var/datum/matter_synth/wood/wood = null
 	var/datum/matter_synth/plastic/plastic = null
 	var/datum/matter_synth/water = null
-	var/digest_brute = 2
+	var/digest_brute = 2 as num
 	/// world.time of the last digestion pass (0: none yet).
-	var/tmp/last_digest_time = 0
-	var/digest_burn = 3
-	var/digest_multiplier = 1
-	var/recycles = FALSE
-	var/medsensor = TRUE //Does belly sprite come with patient ok/dead light?
+	var/tmp/last_digest_time = 0 as num
+	var/digest_burn = 3 as num
+	var/digest_multiplier = 1 as num
+	var/recycles = FALSE as num
+	var/medsensor = TRUE as num //Does belly sprite come with patient ok/dead light?
 	var/obj/item/healthanalyzer/med_analyzer = null
-	var/ore_storage = FALSE
+	var/ore_storage = FALSE as num
 	var/obj/item/ore_bag/sleeper/ore_bag //Used by supply compactor
 	flags = NOBLUDGEON
 

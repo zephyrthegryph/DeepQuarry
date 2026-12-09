@@ -7,8 +7,8 @@
 	build_path = /obj/machinery/computer/security
 	req_access = list(ACCESS_SECURITY)
 	var/list/network
-	var/locked = 1
-	var/emagged = 0
+	var/locked = 1 as num
+	var/emagged = 0 as num
 
 
 MSG_DEF_SELF(camera_board/broken, "Circuit lock does not respond.")

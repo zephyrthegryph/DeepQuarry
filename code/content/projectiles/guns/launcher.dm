@@ -3,8 +3,8 @@
 	desc = "A device that launches things."
 	w_class = ITEMSIZE_HUGE
 
-	var/release_force = 0
-	var/throw_distance = 10
+	var/release_force = 0 as num
+	var/throw_distance = 10 as num
 	muzzle_flash = 0
 	fire_sound_text = "a launcher firing"
 

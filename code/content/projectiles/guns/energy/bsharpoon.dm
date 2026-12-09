@@ -10,11 +10,11 @@
 
 
 
-	var/mode = 1  // 1 mode - teleport you to turf  0 mode teleport turf to you
+	var/mode = 1 as num  // 1 mode - teleport you to turf  0 mode teleport turf to you
 	COOLDOWN_DECLARE(firable)
-	var/failure_chance = 15 // This can become negative with part tiers above 3, which helps offset penalties
+	var/failure_chance = 15 as num // This can become negative with part tiers above 3, which helps offset penalties
 	var/obj/item/stock_parts/scanning_module/scanmod
-	var/dropnoms_active = TRUE
+	var/dropnoms_active = TRUE as num
 
 /obj/item/bluespace_harpoon/examine(mob/user)
 	. = ..()

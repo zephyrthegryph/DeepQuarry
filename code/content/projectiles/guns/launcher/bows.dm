@@ -41,11 +41,11 @@ CAPABILITIES(/obj/item/arrow/energy)
 	fire_delay = 25
 	release_force = 20
 	release_speed = 15
-	var/drawn = FALSE
+	var/drawn = FALSE as num
 	is_bow = TRUE
 
 	///Var for attack_self chain
-	var/hardlight = FALSE
+	var/hardlight = FALSE as num
 
 /obj/item/gun/launcher/crossbow/bow/update_release_force(obj/item/projectile)
 	return 0

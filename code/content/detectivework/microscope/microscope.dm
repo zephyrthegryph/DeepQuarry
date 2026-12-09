@@ -9,7 +9,7 @@
 	circuit = VARIANT(/obj/item/circuitboard/microscope)
 
 	var/tmp/obj/item/sample
-	var/report_num = 0
+	var/report_num = 0 as num
 
 MSG_DEF_SELF(microscope/sample, "there is already a slide in the microscope")
 MSG_DEF_SELF(microscope/no_sample, "the microscope has no sample to examine")

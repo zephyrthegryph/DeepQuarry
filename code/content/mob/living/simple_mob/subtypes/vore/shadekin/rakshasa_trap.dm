@@ -4,10 +4,10 @@
 	icon = 'icons/effects/blood.dmi'
 	var/base_icon = 'icons/effects/blood.dmi'
 	icon_state = "mfloor1"
-	var/basecolor="#030303"
+	var/basecolor="#030303" as text
 	desc = ""
 	w_class = ITEMSIZE_NORMAL
-	var/deployed = 1
+	var/deployed = 1 as num
 	anchored = 1
 
 /obj/structure/gootrap/proc/can_use(mob/user)

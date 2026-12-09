@@ -33,7 +33,7 @@ CAPABILITIES(/mob/living/simple_mob/vox)
 
 	var/armour = null
 	var/amp = null
-	var/quills = 3
+	var/quills = 3 as num
 
 /mob/living/simple_mob/vox/armalis
 

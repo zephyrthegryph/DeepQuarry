@@ -90,8 +90,8 @@
 	resistance_flags = BOMB_PROOF
 	icon = 'icons/effects/effects.dmi'
 	icon_state = "nothing"
-	var/canmove = 1
-	var/reappearing = 0
+	var/canmove = 1 as num
+	var/reappearing = 0 as num
 	density = FALSE
 	anchored = TRUE
 	var/tmp/turf/last_valid_turf

@@ -3,9 +3,9 @@
 	icon_state = "flux"
 	density = TRUE
 	anomaly_core = /obj/item/assembly/signaler/anomaly/flux
-	var/canshock = FALSE
-	var/shockdamage = 20
-	var/emp_zap = FLUX_EMP
+	var/canshock = FALSE as num
+	var/shockdamage = 20 as num
+	var/emp_zap = FLUX_EMP as num
 
 /obj/effect/anomaly/flux/proc/start_flux_filters()
 	apply_wibbly_filters(src)

@@ -17,11 +17,11 @@ GLOBAL_VAR_INIT(prison_shuttle_timeleft, 0)
 	icon_screen = "syndishuttle"
 	req_access = list(ACCESS_SECURITY)
 	circuit = VARIANT(/obj/item/circuitboard/prison_shuttle)
-	var/hacked = 0
-	var/allowedtocall = 0
-	var/prison_break = 0
+	var/hacked = 0 as num
+	var/allowedtocall = 0 as num
+	var/prison_break = 0 as num
 	/// The shuttle this console sent is in flight.
-	var/in_flight = FALSE
+	var/in_flight = FALSE as num
 
 /// The shuttle this console sent is in flight: prison_process() counts it down every half second.
 

@@ -226,16 +226,16 @@ CAPABILITIES(/obj/item/organ/external/hand)
 	cannot_gib = TRUE
 	encased = "skull"
 	base_miss_chance = 40
-	var/can_intake_reagents = 1
-	var/head_offset = 0
-	var/eye_icon = "eyes_s"
+	var/can_intake_reagents = 1 as num
+	var/head_offset = 0 as num
+	var/eye_icon = "eyes_s" as text
 	var/eye_icon_location = 'icons/mob/human_face.dmi'
-	var/eye_icon_override = FALSE		// if true, we dont reset our icon back to default
-	var/eyes_over_markings = FALSE
+	var/eye_icon_override = FALSE as num		// if true, we dont reset our icon back to default
+	var/eyes_over_markings = FALSE as num
 	/// A head whose gib protection does not depend on the server setting.
-	var/headgib_exempt = FALSE
+	var/headgib_exempt = FALSE as num
 	/// A head that cannot be mangled.
-	var/cannot_disfigure = FALSE
+	var/cannot_disfigure = FALSE as num
 
 SCHEMA(/obj/item/organ/external/head, eye_icon_location, schema_any())
 

@@ -15,7 +15,7 @@ SYSTEM_DEF(pai)
 	VAR_PRIVATE/list/pai_ghosts
 	VAR_PRIVATE/alist/asked = alist()
 	/// TRUE while a candidate refresh that ran out of budget waits to resume.
-	VAR_PRIVATE/refresh_resuming = FALSE
+	VAR_PRIVATE/refresh_resuming = FALSE as num
 
 CAPABILITIES(/datum/system/pai)
 	ref_many(nameof(pai_ghosts))

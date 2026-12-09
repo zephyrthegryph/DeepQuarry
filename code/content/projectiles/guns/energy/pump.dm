@@ -43,8 +43,8 @@
 //Gun Locking Mechanism
 /obj/item/gun/energy/locked
 	req_access = list(ACCESS_ARMORY) //for toggling safety
-	var/locked = 1
-	var/lockable = 1
+	var/locked = 1 as num
+	var/lockable = 1 as num
 
 /// Old attackby.
 /obj/item/gun/energy/locked/gun_item(datum/act/op/A)
@@ -90,8 +90,8 @@
 
 	battery_lock = 1
 
-	var/recharging = 0
-	var/phase_power = 15
+	var/recharging = 0 as num
+	var/phase_power = 15 as num
 
 	projectile_type = /obj/item/projectile/beam/phaser
 	//Changed beam type to new phaser beam type.

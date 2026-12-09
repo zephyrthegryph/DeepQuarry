@@ -5,7 +5,7 @@
 	density = TRUE
 	var/obj/structure/cable/last_piece
 	var/obj/item/stack/cable_coil/cable
-	var/max_cable = 100
+	var/max_cable = 100 as num
 	on = 0
 
 /// The starting coil (owns(starts =)): a full load.

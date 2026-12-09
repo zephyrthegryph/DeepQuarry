@@ -82,13 +82,13 @@
 	/// What this shuttle floor landed on (a nullspace holder). Owned: the var
 	/// is the holder's only reference, so a handle let BYOND free it at once.
 	var/datum/landed_holder/landed_holder_ref
-	var/interior_corner = 0
-	var/takes_underlays = 0
+	var/interior_corner = 0 as num
+	var/takes_underlays = 0 as num
 	var/under_turf //Underlay override turf path.
-	var/join_flags = 0 //Bitstring to represent adjacency of joining walls
-	var/join_group = "shuttle" //A tag for what other walls to join with. Null if you don't want them to.
+	var/join_flags = 0 as num //Bitstring to represent adjacency of joining walls
+	var/join_group = "shuttle" as text|null //A tag for what other walls to join with. Null if you don't want them to.
 	/// Whether this joined corner cancels the lighting overlay of the dynamic lighting beside it (update_breaklights()).
-	var/breaks_light = FALSE
+	var/breaks_light = FALSE as num
 	rad_insulation = RAD_MEDIUM_INSULATION
 
 CAPABILITIES(/turf/simulated/shuttle)

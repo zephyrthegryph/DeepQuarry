@@ -11,7 +11,7 @@
 	move_chance = 80
 
 	COOLDOWN_DECLARE(pulse_cooldown)
-	var/pulse_delay = 5 SECONDS
+	var/pulse_delay = 5 SECONDS as num
 
 /obj/effect/anomaly/dust/proc/start_dust_animation()
 	animate(src, transform = matrix()*0.85, time = 0.3 SECONDS, loop = -1)

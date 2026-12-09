@@ -43,8 +43,8 @@
 
 	vore_default_mode = DM_SELECT
 
-	var/extra_possessive = FALSE					// Enable if you want their tummy hugs to be inescapable
-	var/autorest_cooldown = 100
+	var/extra_possessive = FALSE as num					// Enable if you want their tummy hugs to be inescapable
+	var/autorest_cooldown = 100 as num
 
 	nom_mob = TRUE
 

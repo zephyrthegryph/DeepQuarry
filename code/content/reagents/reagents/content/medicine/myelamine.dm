@@ -17,7 +17,7 @@
 	overdose = REAGENTS_OVERDOSE * 0.5
 	overdose_mod = 1.5
 	scannable = SCANNABLE_BENEFICIAL
-	var/repair_strength = 6
+	var/repair_strength = 6 as num
 	supply_conversion_value = REFINERYEXPORT_VALUE_HIGHREFINED
 	industrial_use = REFINERYEXPORT_REASON_SPECIALDRUG
 

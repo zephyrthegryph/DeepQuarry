@@ -8,11 +8,11 @@
  *	shares stay real, in the holder's stock slot and in `instances`.
  */
 /datum/stored_item
-	var/item_name = "name"	//Name of the item(s) displayed
+	var/item_name = "name" as text	//Name of the item(s) displayed
 	var/item_desc
 	var/item_path = null
 	/// Counted copies (no atom).
-	var/amount = 0
+	var/amount = 0 as num
 	/// Real items with state of their own, held in the stock slot. Lazy.
 	var/list/instances
 	var/stored				//The thing holding it is
@@ -22,11 +22,11 @@
 	/// state_hash() of counted_blob.
 	var/counted_hash
 	/// Whether inserted items may collapse into the count at all.
-	var/collapsible = TRUE
+	var/collapsible = TRUE as num
 	/// Whether the first collapsible item inserted into an empty record sets the
 	/// counted state (smartfridges). Otherwise counted copies are always pristine
 	/// and only items identical to a pristine one collapse (vending).
-	var/adopt_state = TRUE
+	var/adopt_state = TRUE as num
 
 CAPABILITIES(/datum/stored_item)
 	ref_many(nameof(instances)) // the stock ledger holds the actual products

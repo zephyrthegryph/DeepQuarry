@@ -10,15 +10,15 @@
 	desc = "Large machine with heavy duty switching circuits used for advanced grid control."
 	icon = 'icons/obj/power.dmi'
 	icon_state = "bbox_off"
-	var/icon_state_on = "bbox_on"
-	var/icon_state_off = "bbox_off"
+	var/icon_state_on = "bbox_on" as text
+	var/icon_state_off = "bbox_off" as text
 	density = TRUE
 	anchored = TRUE
 	circuit = VARIANT(/obj/item/circuitboard/breakerbox)
 	on = 0
 	var/directions = list(1,2,4,8,5,6,9,10)
-	var/RCon_tag = "NO_TAG"
-	var/update_locked = 0
+	var/RCon_tag = "NO_TAG" as text
+	var/update_locked = 0 as num
 
 // the cables it switched go with it (an RCON console reads its breakers live, so it needs no rescan).
 /obj/machinery/power/breakerbox/on_destroy(force)

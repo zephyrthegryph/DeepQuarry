@@ -20,21 +20,21 @@
 
 	// ---- Cooling system ----
 	/// Whether the active cooling system is running.
-	var/cooling_on = 0
+	var/cooling_on = 0 as num
 	/// Maximum degrees Kelvin the cooling unit can remove per second.
-	var/max_cooling = 15
+	var/max_cooling = 15 as num
 	/// Power consumed per second (cell charge units) at max_cooling.
-	var/charge_consumption = 2
+	var/charge_consumption = 2 as num
 	/// Target body temperature when cooling is active (Kelvin).
-	var/thermostat = T20C
+	var/thermostat = T20C as num
 
 	// ---- Offline state machine ----
 	/// 0 = online, 1 = offline-pending-deactivation, 2 = offline-stable.
-	var/offline = 1
+	var/offline = 1 as num
 	/// Slowdown applied to the wearer when the suit is offline/unpowered.
-	var/offline_slowdown = 1.5
+	var/offline_slowdown = 1.5 as num
 	/// Vision restriction when offline. 0 = none, 1 = welder vision, 2 = blind.
-	var/offline_vision_restriction = 1
+	var/offline_vision_restriction = 1 as num
 
 CAPABILITIES(/datum/rig_power_system)
 	ref_one(nameof(holder), /obj/item/rig)

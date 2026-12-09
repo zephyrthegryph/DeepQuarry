@@ -10,7 +10,7 @@ MSG_DEF_SELF(upload/module_required, "needs a AI module")
 	icon_screen = "command"
 	circuit = VARIANT(/obj/item/circuitboard/aiupload)
 	var/mob/living/silicon/ai/current
-	var/opened = 0
+	var/opened = 0 as num
 
 
 CAPABILITIES(/obj/machinery/computer/aiupload)

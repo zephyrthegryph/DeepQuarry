@@ -11,7 +11,7 @@
 	/// The chassis this belly belongs to.
 	var/mob/living/silicon/robot/owner
 	/// SLEEPER_STATE_*: drives the red/green belly light.
-	var/sleeper_state = SLEEPER_STATE_EMPTY
+	var/sleeper_state = SLEEPER_STATE_EMPTY as num
 	/// Ore bags currently autoloading (their sleeper is equipped): a relation list, a deleted bag leaves it.
 	var/list/active_ore_bags
 

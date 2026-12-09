@@ -4,7 +4,7 @@
 	chaos = 15
 	chaotic_threshold = EVENT_CHAOS_THRESHOLD_MEDIUM_IMPACT
 	event_type = /datum/event2/event/airlock_failure
-	var/needs_medical = FALSE
+	var/needs_medical = FALSE as num
 
 /datum/event2/meta/airlock_failure/emag
 	name = "airlock failure - emag"
@@ -42,8 +42,8 @@
 /datum/event2/event/airlock_failure
 	announce_delay_lower_bound = 20 SECONDS
 	announce_delay_upper_bound = 40 SECONDS
-	var/announce_odds = 0
-	var/doors_to_break = 1
+	var/announce_odds = 0 as num
+	var/doors_to_break = 1 as num
 	var/list/affected_areas
 
 /datum/event2/event/airlock_failure/emag

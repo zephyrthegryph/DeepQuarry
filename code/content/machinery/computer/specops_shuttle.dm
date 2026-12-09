@@ -17,8 +17,8 @@ GLOBAL_VAR_INIT(specops_shuttle_timeleft, 0)
 	icon_screen = "syndishuttle"
 	req_access = list(ACCESS_CENT_SPECOPS)
 	var/temp = null
-	var/hacked = 0
-	var/allowedtocall = 0
+	var/hacked = 0 as num
+	var/allowedtocall = 0 as num
 	COOLDOWN_DECLARE(specops_shuttle_timereset)
 
 /proc/specops_release_announcer(obj/item/radio/intercom/announcer)

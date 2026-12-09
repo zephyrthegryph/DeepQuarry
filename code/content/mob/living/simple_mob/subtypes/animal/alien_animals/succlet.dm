@@ -53,10 +53,10 @@
 	vore_default_item_mode = IM_DIGEST
 
 
-	var/succlet_move_chance = 2
-	var/succlet_eat_chance = 50
-	var/succlet_weaken_rate = 2
-	var/succlet_last_health = 1 // vitality() last tick
+	var/succlet_move_chance = 2 as num
+	var/succlet_eat_chance = 50 as num
+	var/succlet_weaken_rate = 2 as num
+	var/succlet_last_health = 1 as num // vitality() last tick
 
 /datum/say_list/succlet
 	speak = list("...")

@@ -26,7 +26,7 @@
 
 /// One pending I/O job. Holds no object references: the owner and datum context args are handles.
 /datum/io_job
-	var/id = 0
+	var/id = 0 as num
 	/// The owner's handle, or null for a job nobody owns.
 	var/owner_h
 	var/backend_type
@@ -38,19 +38,19 @@
 	var/list/context
 	var/list/positions
 	/// REALTIMEOFDAY when the job was queued, and when it was handed to rust-g.
-	var/queued_at = 0
-	var/started_at = 0
+	var/queued_at = 0 as num
+	var/started_at = 0 as num
 	/// Set when the job is already answered (it failed to start); delivered next pass.
 	var/preset_error
 
 // ---------------------------------------------------------------- backends
 
 /datum/io_backend
-	var/name = "io"
+	var/name = "io" as text
 	/// Request args io_job() takes before the callback.
-	var/arg_count = 0
+	var/arg_count = 0 as num
 	/// Jobs of this backend that may be in flight at once (0: no limit). The rest queue.
-	var/max_active = 0
+	var/max_active = 0 as num
 
 /// Hands the request to rust-g. Returns the job id, or null and sets `J.preset_error`.
 /datum/io_backend/proc/start(datum/io_job/J)
@@ -172,19 +172,19 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/io_lane)
 /// The I/O lane: its pending jobs, its poll cursor and its counters. Its own after() polls it.
 /datum/io_lane
 	var/list/jobs
-	var/seq = 0
+	var/seq = 0 as num
 	/// Poll cursor: the lane resumes here when the budget ran out mid-list.
-	var/cursor = 1
+	var/cursor = 1 as num
 	/// Passes that stopped for the tick limit or IO_POLL_BUDGET_MS with jobs left (trace).
-	var/poll_cut = 0
+	var/poll_cut = 0 as num
 	/// Passes in a row that delivered nothing because the tick was already spent when they began (after IO_POLL_SKIPS_MAX the next one runs).
-	var/poll_skips = 0
+	var/poll_skips = 0 as num
 	/// Passes held back that way since boot.
-	var/poll_held = 0
+	var/poll_held = 0 as num
 	/// Answers whose callback took IO_SLOW_DELIVERY_MS or more, the dearest one's ms and what it was.
-	var/slow_deliveries = 0
-	var/slow_ms_max = 0
-	var/slow_what = ""
+	var/slow_deliveries = 0 as num
+	var/slow_ms_max = 0 as num
+	var/slow_what = "" as text
 	/// Per backend name: list(started, completed, errors, dropped, latency total ms, latency max ms).
 	var/list/stats
 

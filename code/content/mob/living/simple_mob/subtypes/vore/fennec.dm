@@ -118,7 +118,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/fennec)
 	response_help = "pats the paw of"
 	response_disarm = "somehow shoves aside"
 
-	var/autodoom = TRUE
+	var/autodoom = TRUE as num
 
 CAPABILITIES(/mob/living/simple_mob/vore/fennec/huge)
 	configure(living_rules(vore_capacity = 5))

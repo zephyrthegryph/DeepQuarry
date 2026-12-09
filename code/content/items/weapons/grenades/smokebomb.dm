@@ -8,7 +8,7 @@
 	hud_state = "grenade_smoke"
 	var/datum/effect/effect/system/smoke_spread/bad/smoke
 	var/smoke_color
-	var/smoke_strength = 8
+	var/smoke_strength = 8 as num
 
 /// Declared setup: attach smoke, after its parents initialize.
 /obj/item/grenade/smokebomb/proc/attach_smoke()

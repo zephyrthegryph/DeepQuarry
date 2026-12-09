@@ -10,16 +10,16 @@
 	var/tag_interior_sensor
 	var/tag_airlock_mech_sensor
 	var/tag_shuttle_mech_sensor
-	var/tag_secure = 0
-	var/cycle_to_external_air = 0
+	var/tag_secure = 0 as num
+	var/cycle_to_external_air = 0 as num
 	valid_actions = list("cycle_ext", "cycle_int", "force_ext", "force_int", "abort", "purge", "secure")
 	layer = ABOVE_WINDOW_LAYER
 
-	var/deconstructable = FALSE
+	var/deconstructable = FALSE as num
 	/// The docking port that has this airlock docked (from its prepare until the undock finishes), or null.
 	var/datum/docking_port/docked_port
 	/// This airlock's own override: its port leaves it to the crew when docking (a multi-airlock port's children).
-	var/override_enabled = FALSE
+	var/override_enabled = FALSE as num
 
 /// The tags an airlock console's panel edits: each is a var of the console, and a keyed relation re-links when it changes.
 GLOBAL_LIST_INIT(airlock_editable_tags, list("id_tag", "tag_exterior_door", "tag_interior_door", "tag_airpump", "tag_chamber_sensor", "tag_exterior_sensor", "tag_interior_sensor", "tag_airlock_mech_sensor", "tag_shuttle_mech_sensor"))

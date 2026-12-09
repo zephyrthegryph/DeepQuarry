@@ -7,7 +7,7 @@
 	w_class = ITEMSIZE_SMALL
 	desc = "This is rubbish."
 	MATERIAL_BULK(MAT_STEEL, 30)
-	var/age = 0
+	var/age = 0 as num
 
 CAPABILITIES(/obj/item/trash)
 	variants(nameof(variant), PROC_REF(variant_table))

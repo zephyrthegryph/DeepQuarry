@@ -742,7 +742,7 @@ ADMIN_VERB(remove_spell, R_FUN, "Remove Spell", ADMIN_VERB_NO_DESCRIPTION, ADMIN
 	rights = R_FUN
 	timeout = 0
 	var/mob/target_mob
-	var/target_expected = FALSE
+	var/target_expected = FALSE as num
 	recheck_on_open = TRUE
 
 CAPABILITIES(/datum/prompt/choice/admin_spell)

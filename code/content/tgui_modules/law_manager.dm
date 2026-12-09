@@ -22,11 +22,11 @@ CAPABILITIES(/datum/tgui_module/law_manager)
 
 /datum/tgui_module/law_manager
 	name = "Law manager"
-	var/ion_law	= "IonLaw"
-	var/zeroth_law = "ZerothLaw"
-	var/inherent_law = "InherentLaw"
-	var/supplied_law = "SuppliedLaw"
-	var/supplied_law_position = MIN_SUPPLIED_LAW_NUMBER
+	var/ion_law	= "IonLaw" as text
+	var/zeroth_law = "ZerothLaw" as text
+	var/inherent_law = "InherentLaw" as text
+	var/supplied_law = "SuppliedLaw" as text
+	var/supplied_law_position = MIN_SUPPLIED_LAW_NUMBER as num
 	var/tmp/mob/living/silicon/owner
 
 /datum/tgui_module/law_manager/New(mob/living/silicon/S)

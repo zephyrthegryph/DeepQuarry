@@ -6,14 +6,14 @@
 	var/obj/machinery/atmospherics/pipe/target
 	var/list/pipes_on_turf
 	anchored = TRUE
-	var/frequency = 0
+	var/frequency = 0 as num
 	var/id
-	var/open = FALSE
+	var/open = FALSE as num
 	use_power = USE_POWER_IDLE
 	/// The mixture it reads (its pipe's, or a turf meter's turf's): what its gas watch is on.
 	var/datum/gas_mixture/watched_air
 	/// What the needle shows (an icon state of meter.dmi) and the kPa it last sent, so a change below the display's resolution is not a change.
-	var/needle = "meterX"
+	var/needle = "meterX" as text
 	var/sent_kpa
 
 

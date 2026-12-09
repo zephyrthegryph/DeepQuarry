@@ -3,10 +3,10 @@
 GLOBAL_LIST_EMPTY(areas_by_type)
 
 /area
-	var/fire = 0
-	var/atmos = 1
-	var/atmosalm = 0
-	var/poweralm = 1
+	var/fire = 0 as num
+	var/atmos = 1 as num
+	var/atmosalm = 0 as num
+	var/poweralm = 1 as num
 	var/party = null
 	level = null
 	name = "Unknown"
@@ -15,37 +15,37 @@ GLOBAL_LIST_EMPTY(areas_by_type)
 	plane = PLANE_LIGHTING_ABOVE //In case we color them
 	luminosity = 0
 	mouse_opacity = 0
-	var/lightswitch = 1
+	var/lightswitch = 1 as num
 
 	var/eject = null
 
-	var/debug = 0
-	var/requires_power = 1
-	var/always_unpowered = 0	//this gets overriden to 1 for space in area/New()
+	var/debug = 0 as num
+	var/requires_power = 1 as num
+	var/always_unpowered = 0 as num	//this gets overriden to 1 for space in area/New()
 
 	// Power channel status - Is it currently energized?
-	var/power_equip = TRUE
-	var/power_light = TRUE
-	var/power_environ = TRUE
+	var/power_equip = TRUE as num
+	var/power_light = TRUE as num
+	var/power_environ = TRUE as num
 
 	// Oneoff power usage - Used once and cleared each power cycle
-	var/oneoff_equip = 0
-	var/oneoff_light = 0
-	var/oneoff_environ = 0
+	var/oneoff_equip = 0 as num
+	var/oneoff_light = 0 as num
+	var/oneoff_environ = 0 as num
 
 	var/music = null
-	var/has_gravity = TRUE // Don't check this var directly; use get_gravity() instead
+	var/has_gravity = TRUE as num // Don't check this var directly; use get_gravity() instead
 	var/obj/machinery/power/apc/apc = null
 	/// The APC runs night-shift lighting (derived from it; the lights read it).
-	var/lights_nightshift = FALSE
+	var/lights_nightshift = FALSE as num
 	/// The APC switched emergency lighting off (derived from it; the lights read it).
-	var/lights_emergency_off = FALSE
+	var/lights_emergency_off = FALSE as num
 	var/list/all_doors = null		//Added by Strumpetplaya - Alarm Change - Contains a list of doors adjacent to this area
-	var/firedoors_closed = 0
-	var/arfgs_active = 0
+	var/firedoors_closed = 0 as num
+	var/arfgs_active = 0 as num
 	var/list/ambience
 	var/list/forced_ambience = null
-	var/sound_env = STANDARD_STATION
+	var/sound_env = STANDARD_STATION as num
 	var/base_turf //The base turf type of the area, which can be used to override the z-level's base turf
 	VAR_PROTECTED/color_grading = null // Color blending for clients that enter this area
 
@@ -560,9 +560,9 @@ SETTER(/area, flags)
 	var/ceiling_type
 
 	// Size of the area in open turfs, only calculated for indoors areas.
-	var/areasize = 0
+	var/areasize = 0 as num
 
-	var/no_comms = FALSE	//When true, blocks radios from working in the area
+	var/no_comms = FALSE as num	//When true, blocks radios from working in the area
 
 /area/Exited(atom/movable/AM, newLoc)
 	. = ..()

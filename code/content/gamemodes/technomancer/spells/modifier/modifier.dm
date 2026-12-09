@@ -5,9 +5,9 @@
 	cast_methods = CAST_MELEE
 	var/modifier_type = null
 	var/modifier_duration = null // Will last forever by default.  Final duration may differ due to 'spell power'
-	var/spell_light_intensity = 2
-	var/spell_light_range = 3
-	var/spell_light_color = COLOR_WHITE
+	var/spell_light_intensity = 2 as num
+	var/spell_light_range = 3 as num
+	var/spell_light_color = COLOR_WHITE as text
 
 CAPABILITIES(/obj/item/spell/modifier)
 	look_glow(PROC_REF(spell_glow))

@@ -25,7 +25,7 @@ CAPABILITY_TYPE(gas_watch, CAP_GAS_WATCH, /datum/capability/lib/gas_watch, key =
 	/// Arena id of the mixture `watch` is on.
 	var/armed_id
 	/// Wakes delivered to the holder (a trace for tests and the profiler).
-	var/wakes = 0
+	var/wakes = 0 as num
 	/// The holder (the watch's callback reaches it through its record).
 	var/tmp/datum/watcher
 

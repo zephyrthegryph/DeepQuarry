@@ -29,7 +29,7 @@ GLOBAL_ALIST_EMPTY(shapeshift_panels)
 	var/mob/living/shifter
 	/// The values the preview was drawn for, and how many more refreshes draw it again.
 	var/preview_key
-	var/preview_settle = 0
+	var/preview_settle = 0 as num
 	var/preview_image
 
 /datum/shapeshift_panel/New(mob/living/shifter_mob)

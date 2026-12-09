@@ -8,8 +8,8 @@
 	icon_state = "pandemic0"
 	use_power = TRUE
 
-	var/printing = FALSE
-	var/wait = FALSE
+	var/printing = FALSE as num
+	var/wait = FALSE as num
 	var/obj/item/reagent_containers/beaker = null
 
 // PanDEMIC Vial

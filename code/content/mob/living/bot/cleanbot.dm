@@ -11,12 +11,12 @@
 	wait_if_pulled = 1
 	min_target_dist = 0
 
-	var/cTimeMult = 1 // A multiplier for how long it should take to clean. Anything bigger than one will increase time, less than one will make it faster.
-	var/vocal = 1
-	var/cleaning = 0
-	var/wet_floors = 0
-	var/spray_blood = 0
-	var/blood = 1
+	var/cTimeMult = 1 as num // A multiplier for how long it should take to clean. Anything bigger than one will increase time, less than one will make it faster.
+	var/vocal = 1 as num
+	var/cleaning = 0 as num
+	var/wet_floors = 0 as num
+	var/spray_blood = 0 as num
+	var/blood = 1 as num
 	var/list/target_types = list() // ALLOW(instance_list): d: per-mob target_types, sized at creation and filled in place; mobs are few
 
 /mob/living/bot/cleanbot/proc/cleanbot_targets_ready(datum/act/timer/A)
@@ -286,7 +286,7 @@ CAPABILITIES(/mob/living/bot/cleanbot)
 	icon = 'icons/obj/aibots.dmi'
 	icon_state = "bucket_proxy"
 	w_class = ITEMSIZE_NORMAL
-	var/created_name = "Cleanbot"
+	var/created_name = "Cleanbot" as text
 
 CAPABILITIES(/obj/item/bucket_sensor)
 	configure(movable_motion(throw_range = 5, throw_speed = 2))

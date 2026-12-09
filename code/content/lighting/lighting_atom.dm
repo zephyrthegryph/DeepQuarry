@@ -4,7 +4,7 @@
 	/// Whether the atom casts is derived: light_on and a glow range and power above 0 (atom_casts_light()). A declared glow is cast
 	/// without any write at init; every writer of the switch or the glow goes through a setter below, and each setter reconciles the
 	/// light source (light_changed()), so no caller can leave the source out of step with what the atom casts.
-	var/light_on = TRUE
+	var/light_on = TRUE as num
 	///Our light source. Don't fuck with this directly unless you have a good reason!
 	var/tmp/datum/light_source/light
 	///Any light sources that are "inside" of us, for example, if src here was a mob that's carrying a flashlight, that flashlight's light source would be part of this list.

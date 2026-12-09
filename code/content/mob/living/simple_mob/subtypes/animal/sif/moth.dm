@@ -51,8 +51,8 @@
 	special_attack_min_range = 0
 	special_attack_max_range = 6
 
-	var/energy = 100
-	var/max_energy = 100
+	var/energy = 100 as num
+	var/max_energy = 100 as num
 
 	var/datum/effect/effect/system/smoke_spread/mothspore/smoke_spore
 

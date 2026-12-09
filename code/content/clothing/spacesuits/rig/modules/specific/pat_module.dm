@@ -3,7 +3,7 @@
 	desc = "A \'Pre-emptive Access Tunneling\' module, for opening every door in a hurry."
 	icon_state = "cloak"
 
-	var/range = 3
+	var/range = 3 as num
 
 	usable = 1
 	toggleable = 1

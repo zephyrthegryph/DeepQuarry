@@ -15,14 +15,14 @@
 			slot_r_hand_str = 'icons/mob/items/righthand_vr.dmi',
 	)
 	w_class = ITEMSIZE_NORMAL
-	var/scancount = 0
-	var/scanreq = 3
-	var/mode = TM_MODE_BRIDGE
-	var/formatx1 = 0
-	var/formatx2 = 0
-	var/formatx3 = 0
-	var/format = ""
-	var/ready = 1
+	var/scancount = 0 as num
+	var/scanreq = 3 as num
+	var/mode = TM_MODE_BRIDGE as text
+	var/formatx1 = 0 as num
+	var/formatx2 = 0 as num
+	var/formatx3 = 0 as num
+	var/format = "" as text
+	var/ready = 1 as num
 	var/static/list/scannables = alist(
 		TM_MODE_BRIDGE = list(
 			/mob/living/simple_mob/animal/passive/dog/corgi/Ian,

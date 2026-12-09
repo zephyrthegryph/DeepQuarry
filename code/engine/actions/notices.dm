@@ -149,7 +149,7 @@ GLOBAL_LIST_EMPTY(notice_unheard)
 /datum/rx_state
 	/// The notice types the activation hooks on this state hear, as of notice_targets_gen (notice_hooks_live_hear()).
 	var/list/notice_targets
-	var/notice_targets_gen = -1
+	var/notice_targets_gen = -1 as num
 
 /// notice_wanted()'s body.
 /proc/notice_wanted_native(datum/E, notice_type, outcome = ACT_COMMITTED)

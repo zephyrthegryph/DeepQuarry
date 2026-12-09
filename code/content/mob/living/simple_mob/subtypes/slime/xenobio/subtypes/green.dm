@@ -9,7 +9,7 @@
 	coretype = /obj/item/slime_extract/green
 	glow_toggle = TRUE
 	reagent_injected = REAGENT_ID_RADIUM
-	var/rads = 25
+	var/rads = 25 as num
 	player_msg = "You <b>passively irradiate your surroundings</b>.<br>\
 	You also inject radium on attack."
 

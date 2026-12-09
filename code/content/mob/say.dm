@@ -164,7 +164,7 @@
 
 /datum/multilingual_say_piece
 	var/datum/language/speaking = null
-	var/message = ""
+	var/message = "" as text
 
 /datum/multilingual_say_piece/New(datum/language/new_speaking, new_message)
 	. = ..()

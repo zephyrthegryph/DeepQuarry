@@ -1,7 +1,7 @@
 
 
 /atom/movable
-	var/can_buckle = FALSE
+	var/can_buckle = FALSE as num
 
 
 /// Re-checked on the answer: still next to it, and the pick is still buckled to it.
@@ -38,7 +38,7 @@
 /atom/movable
 	/// Dragging a mob onto this buckles it (when can_buckle) or climbs it. FALSE for mobs that are
 	/// mounted another way (riding animals use their mount verb) and so ignore the drag.
-	var/drag_buckle = TRUE
+	var/drag_buckle = TRUE as num
 
 
 /// Every movable's default drag (op "drag_buckle", in CAPABILITIES(/atom/movable), code/modules/lighting/lighting_atom.dm): a mob dragged onto it is

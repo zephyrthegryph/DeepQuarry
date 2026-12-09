@@ -12,7 +12,7 @@
 	/// A typecache of all effects we can clear with our item.
 	var/list/effects_we_clear // typecache
 	/// If above 0, how long it takes while standing still to remove the effect.
-	var/time_to_remove = 0 SECONDS
+	var/time_to_remove = 0 SECONDS as num
 
 CAPABILITIES(/datum/effect_remover)
 	ref_one(nameof(owner))

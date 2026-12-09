@@ -2,8 +2,8 @@
 SYSTEM_DEF(mail)
 	name = "Mail"
 	periodic_runlevels = RUNLEVELS_DEFAULT
-	var/mail_waiting = 0					// Pending mail
-	var/mail_per_process = 0.55				// Mail to be generated
+	var/mail_waiting = 0 as num					// Pending mail
+	var/mail_per_process = 0.55 as num				// Mail to be generated
 	var/list/admin_mail						// Mail added by Spawn Mail
 	var/list/banned_jobs = list(JOB_OUTSIDER,JOB_ANOMALY,JOB_VR,JOB_MAINT_LURKER,JOB_TALON_CAPTAIN,JOB_TALON_DOCTOR,JOB_TALON_ENGINEER,JOB_TALON_GUARD,JOB_TALON_PILOT,JOB_TALON_MINER) // Jobs that can't receive mail
 

@@ -7,12 +7,12 @@ MATERIAL_MIX(/obj/item/assembly/prox_sensor, list(MAT_STEEL = 800, MAT_GLASS = 2
 
 	secured = 0
 
-	var/scanning = 0
-	var/time = 10
+	var/scanning = 0 as num
+	var/time = 10 as num
 
-	var/range = 2
+	var/range = 2 as num
 
-/obj/item/assembly/prox_sensor/var/timing = FALSE
+/obj/item/assembly/prox_sensor/var/timing = FALSE as num
 
 /obj/item/assembly/prox_sensor/activate()
 	if(!..())

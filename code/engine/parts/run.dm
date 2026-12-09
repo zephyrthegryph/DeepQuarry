@@ -33,9 +33,9 @@
 	/// The validated UI or topic arguments, in the order the op declared them (they follow the context into a handler).
 	var/list/ordered_args
 	/// TRUE once the op passed Match and Require and started its Wait or Do: refusals after this point are logged.
-	var/started = FALSE
+	var/started = FALSE as num
 	/// TRUE once an effect answered OP_PASS: the op commits and the click goes on to the next candidate.
-	var/passed = FALSE
+	var/passed = FALSE as num
 
 /// The op key of a context. Conditions and requirements read it off the act they are handed (A.key: a surgery step finds its step by it); nothing
 /// subscribes to an act's key, since a wait or a reaction watches entities, never a pooled context. So the change is published only to an act
@@ -458,16 +458,16 @@ SETTER(/datum/act/op, key)
 	/// act's own (act.result): the pending op fills it in through the act and holds no reference to it.
 	var/datum/act/op/act
 	/// TRUE once the op's on_interrupt() ran because its target was deleted (borrow_ended()), so no other ending runs it a second time.
-	var/lost_target_heard = FALSE
+	var/lost_target_heard = FALSE as num
 	/// The step the workflow is at (index into oplan.steps); the next one to start.
-	var/cursor = 1
+	var/cursor = 1 as num
 	var/origin
 	var/authority
-	var/provider_is_held = FALSE
+	var/provider_is_held = FALSE as num
 	var/datum/activation/activation
 	var/datum/capability/cap
 	/// The keeps the current step runs under, and where the target was when the op started.
-	var/keeps = 0
+	var/keeps = 0 as num
 	/// What the actor held when the op started (REF text: a keep compares it, nothing is kept alive).
 	var/start_hand_ref
 	var/turf/target_turf
@@ -476,31 +476,31 @@ SETTER(/datum/act/op, key)
 	/// The progress bar and the cog of the wait now running, and whether this wait was meant to draw one (a headless actor draws none).
 	var/datum/progress_view/progbar
 	var/datum/cog_view/cog
-	var/progress_planned = FALSE
+	var/progress_planned = FALSE as num
 	/// The actor's pending slot, and whether the pending ended.
-	var/active = TRUE
+	var/active = TRUE as num
 	var/key
 	/// The request the current asks() opened.
 	var/datum/request/request
 	/// The mob the open question was put to when it is not the actor (asks(answerer =)).
 	var/mob/answerer
 	/// The open question's answerer must stay conscious and within reach of the actor (asks(answerer_bound = FALSE) clears it: only the window check applies).
-	var/answerer_bound = TRUE
-	var/started_at = 0
+	var/answerer_bound = TRUE as num
+	var/started_at = 0 as num
 	/// REF text of the target a claims() op holds while it waits.
 	var/claim_ref
 	/// What the op holds while it waits (CLAIM_*), and whether a timed wait() step is running now (the actor's hands and body are held only then:
 	/// an open question holds nothing).
-	var/claim_mask = 0
-	var/timed_wait = FALSE
+	var/claim_mask = 0 as num
+	var/timed_wait = FALSE as num
 	/// TRUE while the op is in its actor's pending list.
-	var/registered = FALSE
+	var/registered = FALSE as num
 	/// The actor's ref text when it registered (the relation may be cleared before the op leaves the list).
 	var/registered_ref
 	/// TRUE once the begins() message has been told (it is told at the first wait only).
-	var/began = FALSE
+	var/began = FALSE as num
 	/// The first suspension happened: captured fields are snapshotted.
-	var/captured_taken = FALSE
+	var/captured_taken = FALSE as num
 	var/list/args_saved
 	var/list/ordered_args_saved
 	var/list/log_saved
@@ -508,9 +508,9 @@ SETTER(/datum/act/op, key)
 	var/list/answered_steps
 	var/list/captured_saved
 	/// wait(repeats =): the laps of the current series finished so far (the act reads it as A.laps()).
-	var/laps = 0
+	var/laps = 0 as num
 	/// TRUE while a wait_until() step is open, and its `until` condition (null: only release_op() or a broken keep ends it).
-	var/holding = FALSE
+	var/holding = FALSE as num
 	var/hold_until
 	/// asks(keeps_answer = TRUE): the REF text of the turf the kept answer stood on when it was answered (TARGET_PRESENT compares it).
 	var/kept_turf_ref
@@ -1068,8 +1068,8 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	var/list/watching
 	var/datum/lookup_read_scope/lookup_scope
 	/// TRUE while a re-check runs, so a read published by the re-check itself does not start another.
-	var/rechecking = FALSE
-	var/watch_ready = FALSE
+	var/rechecking = FALSE as num
+	var/watch_ready = FALSE as num
 	var/list/watch_extra
 	var/list/watch_index
 

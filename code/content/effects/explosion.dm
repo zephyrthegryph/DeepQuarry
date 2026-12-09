@@ -1,10 +1,10 @@
 //These are intended to be placed via buildmode for rapid deployment of explosions.
 
 /obj/effect/instantboom //Parent is more like a welder bomb
-	var/devastation = 0
-	var/heavyboom = 1
-	var/lightboom = 2
-	var/flash = 3
+	var/devastation = 0 as num
+	var/heavyboom = 1 as num
+	var/lightboom = 2 as num
+	var/flash = 3 as num
 	icon = null
 
 /obj/effect/instantboom/small //Small and will somewhat harm people without causing severe hull damage.

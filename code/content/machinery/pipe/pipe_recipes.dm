@@ -76,7 +76,7 @@ GLOBAL_LIST_INIT(disposal_pipe_recipes, list(
 // icon_state and icon_state_m must be from among those available from the dmi files included in /datum/asset/iconsheet/pipes
 //
 /datum/pipe_recipe
-	var/name = "Abstract Pipe (fixme)"	// Recipe name
+	var/name = "Abstract Pipe (fixme)" as text	// Recipe name
 	var/icon_state = null				// This tells the RPD what kind of pipe icon to render for the preview.
 	var/icon_state_m = null				// This stores the mirrored version of the regular state (if available).
 	var/dirtype							// If using an RPD, this tells more about what previews to show.
@@ -127,7 +127,7 @@ GLOBAL_LIST_INIT(disposal_pipe_recipes, list(
 //
 /datum/pipe_recipe/pipe
 	var/construction_type 		// The type PATH to the type of pipe fitting object the recipe makes.
-	var/paintable = FALSE // If TRUE, allow the RPD to paint this pipe. //
+	var/paintable = FALSE as num // If TRUE, allow the RPD to paint this pipe. //
 
 /datum/pipe_recipe/pipe/New(label, path) // path: the pipe's type path
 	var/obj/machinery/atmospherics/proto = path

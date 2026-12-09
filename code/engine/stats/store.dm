@@ -35,7 +35,7 @@
 	/// A stat's map-edited constant: "[id]" -> the value the var held when the entity initialized, when it differed from the type's.
 	var/list/constants
 	/// TRUE once the entity's stats have been computed silently at init.
-	var/inited = FALSE
+	var/inited = FALSE as num
 	/// contributes_to entries: "[serial]" -> the slot of the entity currently holding this entity's contribution.
 	var/list/ct_targets
 	/// The slots of the entities holding rows that name this datum as their source (so its deletion can release them; slot_datums() reads them back).

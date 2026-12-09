@@ -24,7 +24,7 @@
 /// every add/remove so arming the wheel never rescans the list.
 /datum/scheduler_record/var/timer_soonest
 /// Timer ids, per record.
-/datum/scheduler_record/var/timer_seq = 0
+/datum/scheduler_record/var/timer_seq = 0 as num
 /// A binary min-heap of (due, id) pairs over rec.timers (SCHED_TIMER_HEAP_STRIDE numbers per entry): the next due timer is its root. Entries are
 /// deleted lazily: one whose id is no longer in rec.timers is stale and dropped when it reaches the root. Null with no timers.
 /datum/scheduler_record/var/list/timer_heap
@@ -43,9 +43,9 @@
 /datum/timer_owner
 
 /datum/time_scheduler/var/datum/timer_owner/global_owner
-/datum/time_scheduler/var/timers_dropped = 0
+/datum/time_scheduler/var/timers_dropped = 0 as num
 /// Timers that ran with at least one deleted argument passed as null (the default, timer_schedule()/after()).
-/datum/time_scheduler/var/timers_nulled = 0
+/datum/time_scheduler/var/timers_nulled = 0 as num
 /// Deleted arguments resolve_captured_value() replaced with null during the current resolution.
 GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 
@@ -394,7 +394,7 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 
 // ---------------------------------------------------------------- sleep guard
 
-/datum/time_scheduler/var/callees_slept = 0
+/datum/time_scheduler/var/callees_slept = 0 as num
 /// Test hook: while set, a sleeping callee is counted and logged but does not fail the test.
 GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 

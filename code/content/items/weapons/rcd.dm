@@ -8,16 +8,16 @@
 	flags = NOBLUDGEON
 	w_class = ITEMSIZE_NORMAL
 	MATERIAL_BULK(DEFAULT_WALL_MATERIAL, 50000)
-	var/stored_matter = 0
-	var/max_stored_matter = RCD_MAX_CAPACITY
-	var/ranged = FALSE
-	var/allow_concurrent_building = FALSE // If true, allows for multiple RCD builds at the same time.
-	var/mode_index = 1
-	var/can_remove_rwalls = FALSE
+	var/stored_matter = 0 as num
+	var/max_stored_matter = RCD_MAX_CAPACITY as num
+	var/ranged = FALSE as num
+	var/allow_concurrent_building = FALSE as num // If true, allows for multiple RCD builds at the same time.
+	var/mode_index = 1 as num
+	var/can_remove_rwalls = FALSE as num
 	var/airlock_type = /obj/machinery/door/airlock
-	var/window_type = /obj/structure/window/reinforced/full
-	var/material_to_use = DEFAULT_WALL_MATERIAL // So badmins can make RCDs that print diamond walls.
-	var/make_rwalls = FALSE // If true, when building walls, they will be reinforced.
+	var/window_type = /obj/structure/window/reinforced/full as text
+	var/material_to_use = DEFAULT_WALL_MATERIAL as text // So badmins can make RCDs that print diamond walls.
+	var/make_rwalls = FALSE as num // If true, when building walls, they will be reinforced.
 
 TYPE_TABLE_DECLARE(/obj/item/rcd, rcd_modes, list(RCD_FLOORWALL, RCD_AIRLOCK, RCD_WINDOWGRILLE, RCD_DECONSTRUCT, RCD_WINDOOR, RCD_FIRELOCK, RCD_FRAME, RCD_WALLFRAME, RCD_CONVEYOR, RCD_TURRET))
 
@@ -160,8 +160,8 @@ TYPE_TABLE(/obj/item/rcd/advanced/loaded, rcd_start_loaded, TRUE)
 	desc = "A device used to rapidly build and deconstruct. It runs directly off of electricity, no matter cartridges needed."
 	icon_state = "electric_rcd"
 	var/obj/item/cell/cell = null
-	var/make_cell = TRUE // If false, initialize() won't spawn a cell for this.
-	var/electric_cost_coefficent = 83.33 // Higher numbers make it less efficent. 86.3... means it should matche the standard RCD capacity on a 10k cell.
+	var/make_cell = TRUE as num // If false, initialize() won't spawn a cell for this.
+	var/electric_cost_coefficent = 83.33 as num // Higher numbers make it less efficent. 86.3... means it should matche the standard RCD capacity on a 10k cell.
 
 CAPABILITIES(/obj/item/rcd/electric)
 	owns_one(nameof(cell), /obj/item/cell, starts = when(nameof(make_cell), /obj/item/cell/high))
@@ -288,7 +288,7 @@ MATERIAL_MIX(/obj/item/rcd_ammo, list(DEFAULT_WALL_MATERIAL = 30000,MAT_GLASS = 
 	icon_state = "rcd"
 	item_state = "rcdammo"
 	w_class = ITEMSIZE_SMALL
-	var/remaining = RCD_MAX_CAPACITY / 0.75
+	var/remaining = RCD_MAX_CAPACITY / 0.75 as num
 
 MATERIAL_MIX(/obj/item/rcd_ammo/large, list(DEFAULT_WALL_MATERIAL = 30000,MAT_GLASS = 15000))
 /obj/item/rcd_ammo/large

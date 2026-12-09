@@ -15,31 +15,31 @@ STATIC_ENTRY(living_rules)
 	return entry_make(ENTRY_LIVING_RULES, null, list("use_modern_ai" = use_modern_ai, "has_huds" = has_huds, "max_nutrition" = max_nutrition, "fire_reaction" = fire_reaction, "fire_trigger_proc" = fire_trigger_proc, "fire_trigger_verb" = fire_trigger_verb, "fire_heats_body" = fire_heats_body, "force_max_speed" = force_max_speed, "adminbus_trash" = adminbus_trash, "parasitic" = parasitic, "appendage_color" = appendage_color, "vore_shred_time" = vore_shred_time, "composition_reagent" = composition_reagent, "low_sorting_priority" = low_sorting_priority, "delete_on_death" = delete_on_death, "say_list_type" = say_list_type, "vore_capacity" = vore_capacity, "vore_capacity_ex" = vore_capacity_ex, "climbing_delay" = climbing_delay, "vore_icon_bellies" = vore_icon_bellies, "species_sounds" = species_sounds, "life_set" = life_set))
 
 /datum/type_trait/living_rules
-	var/life_set = LIFE_SET_LIVING
-	var/use_modern_ai = FALSE
-	var/has_huds = FALSE
-	var/max_nutrition = MAX_NUTRITION
-	var/fire_reaction = FIRE_REACTION_BURN
+	var/life_set = LIFE_SET_LIVING as num
+	var/use_modern_ai = FALSE as num
+	var/has_huds = FALSE as num
+	var/max_nutrition = MAX_NUTRITION as num
+	var/fire_reaction = FIRE_REACTION_BURN as num
 	var/fire_trigger_proc = null
-	var/fire_trigger_verb = "ignited"
-	var/fire_heats_body = FALSE
-	var/force_max_speed = 0
-	var/adminbus_trash = FALSE
-	var/parasitic = FALSE
-	var/appendage_color = "#e03997"
-	var/vore_shred_time = 45 SECONDS
+	var/fire_trigger_verb = "ignited" as text
+	var/fire_heats_body = FALSE as num
+	var/force_max_speed = 0 as num
+	var/adminbus_trash = FALSE as num
+	var/parasitic = FALSE as num
+	var/appendage_color = "#e03997" as text
+	var/vore_shred_time = 45 SECONDS as num
 	var/composition_reagent = null
-	var/low_sorting_priority = FALSE
-	var/delete_on_death = FALSE
+	var/low_sorting_priority = FALSE as num
+	var/delete_on_death = FALSE as num
 	var/say_list_type = /datum/say_list
-	var/vore_capacity = 0
+	var/vore_capacity = 0 as num
 	var/vore_capacity_ex = list("stomach" = 0)
 	/// How long a climb takes by default: mobs climb at quarter speed; the lower the faster. A species and worn gear may beat it.
-	var/climbing_delay = 1.5
+	var/climbing_delay = 1.5 as num
 	/// The belly sprite classes the mob has icons for (a belly picks one as its sprite); declared per type (/mob/living declares "stomach"); shared, never mutate it: set_vore_icon_bellies() writes a new list.
 	var/list/vore_icon_bellies
 	/// The species-sound set it speaks and emotes with (get_species_sound()); "None" has nothing.
-	var/species_sounds = "None"
+	var/species_sounds = "None" as text
 
 /datum/type_trait/living_rules/copy_values(datum/type_trait/living_rules/into)
 	into.life_set = life_set

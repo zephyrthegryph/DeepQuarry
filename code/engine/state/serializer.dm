@@ -104,7 +104,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 	return FALSE
 
 /datum/state_context
-	var/flags = NONE
+	var/flags = NONE as num
 	/// Reasons the call failed; null when it succeeded.
 	var/list/errors
 	/// Serialize: the datum's handle -> child ID for every atom in the subtree.

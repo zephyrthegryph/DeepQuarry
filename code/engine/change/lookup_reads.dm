@@ -114,7 +114,7 @@ CAPABILITIES(/datum/lookup_read_scope)
 	var/root_ref
 	var/list/spec
 	var/list/watching
-	var/rebinding = FALSE
+	var/rebinding = FALSE as num
 
 /datum/lookup_read_binding/proc/bind(datum/reader, datum/root, list/definition)
 	READS_FROM()

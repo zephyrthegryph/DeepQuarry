@@ -15,7 +15,7 @@ MSG_DEF(natural_weapon/attack, "You attack %T%!", "%U% attacks %T%!")
 /// What kind of natural weapon a mob has (the `weapon` param): subtype it for a claw, a sting, a slam.
 /datum/natural_weapon
 	/// The verb in the attack's log line.
-	var/verb_text = "attacks"
+	var/verb_text = "attacks" as text
 
 /datum/natural_weapon/bite
 	verb_text = "bites"

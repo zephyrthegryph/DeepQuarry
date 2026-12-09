@@ -45,7 +45,7 @@ CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NO
 	var/tmp/template_cache
 	var/tmp/template_regime
 	/// The template's units: a holder smaller than this is filled add by add (each add clamps to the space left).
-	var/tmp/template_total = 0
+	var/tmp/template_total = 0 as num
 
 /// configure(reagents(...)): `add` merges into the inherited adds (amounts sum), `starts` replaces the contents and drops inherited adds.
 /datum/capability/lib/reagents/reconfigure_ctor(list/ctor, list/changes)

@@ -5,7 +5,7 @@
 	chaos = 10
 	chaotic_threshold = EVENT_CHAOS_THRESHOLD_LOW_IMPACT
 	event_type = /datum/event2/event/ghost_pod_spawner/stowaway
-	var/safe_for_extended = FALSE
+	var/safe_for_extended = FALSE as num
 
 /datum/event2/meta/stowaway/normal
 	name = "stowaway - normal"
@@ -38,8 +38,8 @@
 	desired_turf_areas = list(/area/maintenance)
 	announce_delay_lower_bound = 15 MINUTES
 	announce_delay_upper_bound = 30 MINUTES
-	var/antag_type = MODE_STOWAWAY
-	var/announce_odds = 20
+	var/antag_type = MODE_STOWAWAY as text
+	var/announce_odds = 20 as num
 
 /datum/event2/event/ghost_pod_spawner/stowaway/renegade
 	antag_type = MODE_RENEGADE

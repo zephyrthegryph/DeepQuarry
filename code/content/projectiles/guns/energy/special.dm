@@ -287,7 +287,7 @@ CAPABILITIES(/obj/item/gun/energy/staff/focus)
 	charge_meter = 0
 	one_handed_penalty = 30
 
-	var/power_cycle = FALSE
+	var/power_cycle = FALSE as num
 
 /obj/item/gun/energy/maghowitzer/proc/pick_random_target(turf/T)
 	var/foundmob = FALSE
@@ -337,7 +337,7 @@ CAPABILITIES(/obj/item/gun/energy/staff/focus)
 	else
 		to_chat(user, span_notice("\The [src] is already powering up!"))
 
-/obj/item/gun/energy/maghowitzer/var/charged_shot = FALSE
+/obj/item/gun/energy/maghowitzer/var/charged_shot = FALSE as num
 
 CAPABILITIES(/obj/item/gun/energy/maghowitzer)
 	configure(atom_rules(description_fluff = "A weapon designed by joint cooperation of NanoTrasen, Hephaestus, and SCG scientists. Everything else is red tape and black highlighters."))
@@ -427,7 +427,7 @@ CAPABILITIES(/obj/item/gun/energy/medigun)
 	one_handed_penalty = 90 // The thing's heavy and huge.
 	accuracy = 45
 	charge_cost = 2400 //yes, this bad boy empties an entire weapon cell in one shot. What of it?
-	var/spinning_up = FALSE
+	var/spinning_up = FALSE as num
 
 /obj/item/gun/energy/bfgtaser/Fire(atom/target, mob/living/user, clickparams, pointblank=0, reflex=0, stance = I_HURT)
 	if(spun)
@@ -445,7 +445,7 @@ CAPABILITIES(/obj/item/gun/energy/medigun)
 	if(spinning.outcome == ACT_REFUSED)
 		spinning_up = FALSE
 
-/obj/item/gun/energy/bfgtaser/var/spun = FALSE
+/obj/item/gun/energy/bfgtaser/var/spun = FALSE as num
 
 /obj/item/gun/energy/bfgtaser/proc/spin_ended(datum/act/op/A)
 	spinning_up = FALSE

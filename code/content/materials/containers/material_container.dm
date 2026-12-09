@@ -22,7 +22,7 @@
 	/// The typecache of things that this material container can accept
 	var/list/allowed_item_typecache
 	/// Whether or not this material container allows specific amounts from sheets to be inserted
-	var/precise_insertion = FALSE
+	var/precise_insertion = FALSE as num
 	/// The material container flags. See __DEFINES/construction/materials.dm.
 	var/mat_container_flags
 	/// The atom this container belongs to (holds it in one of its vars; deleted with it).

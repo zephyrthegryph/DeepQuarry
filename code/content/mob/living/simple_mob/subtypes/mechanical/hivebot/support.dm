@@ -63,8 +63,8 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/hivebot/support/commander/autofol
 	endurance = 3 LASERS_TO_KILL // 90 health
 	player_msg = "You <b>passively restore 'charges' to allies with special abilities</b> who are \
 	limited to using them a specific number of times."
-	var/resupply_range = 5
-	var/resupply_cooldown = 4 SECONDS
+	var/resupply_range = 5 as num
+	var/resupply_cooldown = 4 SECONDS as num
 	COOLDOWN_DECLARE(resupply_cooldown_until)
 
 /mob/living/simple_mob/mechanical/hivebot/support/logistics/life_special(datum/seq_frame/life/F)

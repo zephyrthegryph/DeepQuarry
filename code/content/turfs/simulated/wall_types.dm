@@ -74,9 +74,9 @@ TYPE_TABLE(/turf/simulated/wall/log_sif, wall_forced_materials, list(MAT_SIFLOG)
 	density = TRUE
 	blocks_air = 1
 
-	var/base_state = "light" //The base iconstate to base sprites on
-	var/hard_corner = 0 //Forces hard corners (as opposed to diagonals)
-	var/true_name = "wall" //What to rename this to on init
+	var/base_state = "light" as text //The base iconstate to base sprites on
+	var/hard_corner = 0 as num //Forces hard corners (as opposed to diagonals)
+	var/true_name = "wall" as text //What to rename this to on init
 
 	//Extra things this will try to locate and act like we're joining to. You can put doors, or whatever.
 	//Carefully means only if it's on a /turf/simulated/shuttle subtype turf.
@@ -379,12 +379,12 @@ CAPABILITIES(/obj/structure/hull_corner)
 	var/static/list/blend_objects = list(/obj/machinery/door) // convert to static list
 	var/static/list/noblend_objects = list(/obj/machinery/door/window, /obj/machinery/door/firedoor) // convert to static list
 
-	var/wall_base_state = "metal"
-	var/wall_blend_category = "metal"
+	var/wall_base_state = "metal" as text
+	var/wall_blend_category = "metal" as text
 	var/force_icon
 	var/list/blend_log = list() // ALLOW(instance_list): rare: tgmc walls are unmapped; debug log
-	var/strict_blending = FALSE
-	var/diagonal_blending = FALSE
+	var/strict_blending = FALSE as num
+	var/diagonal_blending = FALSE as num
 
 // *INHALE
 /turf/simulated/wall/tgmc/look_parts(datum/look/look)
@@ -490,7 +490,7 @@ DECLARE_SHARED_CACHE(flesh_side_overlays, GLOBAL_PROC_REF(build_flesh_side_overl
 	return image('icons/turf/stomach_vr.dmi', "flesh_side", dir = place_dir)
 
 /// The cardinal sides of this wall that are open (a neighbour that is not dense), written by the adjacency index (code/game/turfs/turf_edges.dm).
-/turf/simulated/flesh/var/open_mask = 0
+/turf/simulated/flesh/var/open_mask = 0 as num
 
 /turf/simulated/flesh/edges_changed(mask)
 	..()

@@ -10,7 +10,7 @@
 	anchored = TRUE
 	/// Holds info about how this particle emitter works
 	/// See \code\__DEFINES\particles.dm
-	var/particle_flags = NONE
+	var/particle_flags = NONE as num
 
 	var/atom/parent
 

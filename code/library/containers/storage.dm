@@ -149,9 +149,9 @@ MSG_DEF_SELF(storage/too_big_to_climb, "You don't fit in there.")
 /// What one instance has been narrowed to (storage_restrict()): the activation's own data, never made by a read.
 /datum/cap_data/storage
 	var/list/accepts
-	var/has_accepts = FALSE
+	var/has_accepts = FALSE as num
 	var/max_size
-	var/has_max_size = FALSE
+	var/has_max_size = FALSE as num
 
 /datum/capability/lib/storage/cap_data_type()
 	return /datum/cap_data/storage

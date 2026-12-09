@@ -4,13 +4,13 @@ GLOBAL_DATUM_INIT(priority_announcement, /datum/announcement/priority, new(do_lo
 GLOBAL_DATUM_INIT(command_announcement, /datum/announcement/priority/command, new(do_log = 0, do_newscast = 1))
 
 /datum/announcement
-	var/title = "Attention"
-	var/announcer = ""
-	var/log = 0
+	var/title = "Attention" as text
+	var/announcer = "" as text|null
+	var/log = 0 as num
 	var/sound
-	var/newscast = 0
-	var/channel_name = "Station Announcements"
-	var/announcement_type = "Announcement"
+	var/newscast = 0 as num
+	var/channel_name = "Station Announcements" as text
+	var/announcement_type = "Announcement" as text
 
 /datum/announcement/New(do_log = 0, new_sound = null, do_newscast = 0)
 	sound = new_sound

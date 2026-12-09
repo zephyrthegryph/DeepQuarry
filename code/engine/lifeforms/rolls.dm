@@ -76,9 +76,9 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 /datum/roller
 	/// The stream's identity: the seed text every draw hashes.
 	var/base
-	var/draws = 0
+	var/draws = 0 as num
 	/// How many instances this stream has created (each child's stream is base/child_n).
-	var/children = 0
+	var/children = 0 as num
 
 /datum/roller/New(base)
 	src.base = base

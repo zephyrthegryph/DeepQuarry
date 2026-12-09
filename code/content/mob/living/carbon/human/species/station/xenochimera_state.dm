@@ -1,14 +1,14 @@
 /// Xenochimera species state (feralness, regeneration). An owned plain datum held in
 /// /mob/living/carbon/human/var/xenochimera; formerly a component.
 /datum/xenochimera
-	VAR_PRIVATE/laststress = 0
+	VAR_PRIVATE/laststress = 0 as num
 	VAR_PRIVATE/mob/living/carbon/human/owner
-	var/feral = 0
-	var/revive_ready = REVIVING_READY
+	var/feral = 0 as num
+	var/revive_ready = REVIVING_READY as num
 	/// Time before another regeneration may start.
 	COOLDOWN_DECLARE(revive_cooldown)
 	COOLDOWN_DECLARE(revive_finished)
-	VAR_PRIVATE/regen_sounds = SFX_EFFECTS_MOB_EFFECTS_XENOCHIMERA_REGEN_MIX
+	VAR_PRIVATE/regen_sounds = SFX_EFFECTS_MOB_EFFECTS_XENOCHIMERA_REGEN_MIX as text
 	VAR_PRIVATE/datum/transhuman/body_record/revival_record
 
 CAPABILITIES(/datum/xenochimera)

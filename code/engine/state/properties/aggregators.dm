@@ -44,10 +44,10 @@
 	/// SUM and PRODUCT: the running total. MIN, MAX and OR: the cached result.
 	var/total
 	/// PRODUCT: zeros added so far (they can't be divided back out).
-	var/zeros = 0
+	var/zeros = 0 as num
 	/// MIN and MAX: value -> count. OR: bit -> count.
 	var/alist/counts
-	var/entries = 0
+	var/entries = 0 as num
 
 SCHEMA(/datum/property_accumulator, total, num())
 

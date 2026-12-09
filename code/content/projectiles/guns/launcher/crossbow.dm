@@ -64,15 +64,15 @@ CAPABILITIES(/obj/item/arrow/quill)
 	fire_delay = 25
 
 	var/obj/item/bolt
-	var/tension = 0                         // Current draw on the bow.
-	var/max_tension = 5                     // Highest possible tension.
-	var/release_speed = 5                   // Speed per unit of tension.
+	var/tension = 0 as num                         // Current draw on the bow.
+	var/max_tension = 5 as num                     // Highest possible tension.
+	var/release_speed = 5 as num                   // Speed per unit of tension.
 	var/tmp/obj/item/cell/cell	// Used for firing superheated rods.
 	var/current_user                        // A weak handle (read it with current_user()). Used to check if the crossbow has changed hands since being drawn.
 	w_class = ITEMSIZE_HUGE //.
 
 	///Var for attack_self chain
-	var/is_bow = FALSE
+	var/is_bow = FALSE as num
 	special_handling = TRUE
 
 // Drawing the string is one op that waits a notch at a time, 2.5 seconds each, until the string is at its maximum tension; leaving, firing or
@@ -244,7 +244,7 @@ CAPABILITIES(/obj/item/gun/launcher/crossbow)
 	icon_state = "crossbowframe0"
 	item_state = "crossbow-solid"
 
-	var/buildstate = 0
+	var/buildstate = 0 as num
 
 
 /// The look (the draw sweep: from its template).

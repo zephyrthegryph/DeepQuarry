@@ -24,11 +24,11 @@
 	var/datum/entry/part/bind/binding
 	/// The entity whose entry runs (the target, the held item, the actor), and where it sits.
 	var/datum/holder
-	var/side = CAND_TARGET
+	var/side = CAND_TARGET as num
 	var/datum/activation/activation
 	var/datum/capability/cap
 	/// The matched intent's position in the gesture's list (lower first), and the intent itself.
-	var/rank = 0
+	var/rank = 0 as num|null
 	var/intent
 	/// The provider chosen by the reach gate.
 	var/datum/prov/provider
@@ -37,13 +37,13 @@
 	var/dropped_reason
 	var/dropped_cond
 	/// The tier it sits at, and its band (the order's first key: the tier raised to OP_PRIORITY_PART for a tool, item, stack or put_in binding).
-	var/tier = OP_PRIORITY_NORMAL
-	var/band = OP_PRIORITY_NORMAL
+	var/tier = OP_PRIORITY_NORMAL as num
+	var/band = OP_PRIORITY_NORMAL as num
 	/// The type its item() or stack() binding takes, or null.
 	var/item_type
 	/// How specific its binding is about the held item (op_binding_specificity): 0 for a binding that names no held item.
-	var/specificity = 0
-	var/seq = 0
+	var/specificity = 0 as num
+	var/seq = 0 as num
 
 /// What one resolution found: every candidate with the filter that dropped it, the ordered survivors and the winner.
 /datum/op_resolution
@@ -70,10 +70,10 @@
 	var/list/menu_cond_answers
 	/// op_menu_cond_row_key()'s numbers for the objects a read's rows name
 	var/list/menu_cond_ids
-	var/menu_timed = FALSE
+	var/menu_timed = FALSE as num
 	/// Whether the caller wants the near miss (a click's refusal reason): when it does not (a Menu read), a candidate the origin or authority refuses
 	/// is never made, the same as one its binding's input drops.
-	var/near_misses = TRUE
+	var/near_misses = TRUE as num
 	/// providers_for(actor, held), read once by the first candidate that needs a provider: pass 1 runs no effects, so every candidate sees the same set.
 	var/list/providers
 	/// reach_gate_fitting()'s answers for R.providers, by need, authority and policy (reset with the providers)

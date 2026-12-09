@@ -7,30 +7,30 @@
 
 	// General variables.
 	var/list/my_beams // Instances of beams. Deleting one will kill the beam.
-	var/id = "A" // Two beam_points must share the same ID to be connected to each other.
-	var/max_beams = 10 // How many concurrent beams to seperate beam_points to have at once. Set to zero to only act as targets for other beam_points.
-	var/seek_range = 7 // How far to look for an end beam_point when not having a beam. Defaults to screen height/width. Make sure this is below beam_max_distance.
+	var/id = "A" as text // Two beam_points must share the same ID to be connected to each other.
+	var/max_beams = 10 as num // How many concurrent beams to seperate beam_points to have at once. Set to zero to only act as targets for other beam_points.
+	var/seek_range = 7 as num // How far to look for an end beam_point when not having a beam. Defaults to screen height/width. Make sure this is below beam_max_distance.
 
 	// Controls how and when the beam is created.
-	var/make_beams_on_init = FALSE
+	var/make_beams_on_init = FALSE as num
 	var/static/list/on_duration = list(2 SECONDS, 2 SECONDS, 2 SECONDS) // How long the beam should stay on for, if use_timer is true. Alternates between each duration in the list.
 	var/static/list/off_duration = list(3 SECONDS, 0.5 SECOND, 0.5 SECOND) // How long it should stay off for. List length is not needed to be the same as on_duration.
 	/// Turns the beams on and off on a timer while set (only while a client is near).
-	var/use_timer = FALSE
-	var/timer_on_index = 1 // Index to use for on_duration list.
-	var/timer_off_index = 1// Ditto, for off_duration list.
-	var/initial_delay = 0 // How long to wait before first turning on the beam, to sync beam times or create a specific pattern.
-	var/next_beam_delay = 0 // How long until handle_beam_timer() next runs (read by the declared repeat each time it re-arms).
+	var/use_timer = FALSE as num
+	var/timer_on_index = 1 as num // Index to use for on_duration list.
+	var/timer_off_index = 1 as num// Ditto, for off_duration list.
+	var/initial_delay = 0 as num // How long to wait before first turning on the beam, to sync beam times or create a specific pattern.
+	var/next_beam_delay = 0 as num // How long until handle_beam_timer() next runs (read by the declared repeat each time it re-arms).
 	var/beam_creation_sound = null // Optional sound played when one or more beams are created.
 	var/beam_destruction_sound = null // Optional sound played when a beam is destroyed.
 
 	// Beam datum arguments.
 	var/beam_icon = 'icons/effects/beam.dmi' // Icon file to use for beam visuals.
-	var/beam_icon_state = "b_beam" // Icon state to use for visuals.
-	var/beam_time = INFINITY // How long the beam lasts. By default it will last forever until destroyed.
-	var/beam_max_distance = 10 // If the beam is farther than this, it will be destroyed. Make sure it's higher than seek_range.
+	var/beam_icon_state = "b_beam" as text // Icon state to use for visuals.
+	var/beam_time = INFINITY as num // How long the beam lasts. By default it will last forever until destroyed.
+	var/beam_max_distance = 10 as num // If the beam is farther than this, it will be destroyed. Make sure it's higher than seek_range.
 	var/beam_type = /obj/effect/ebeam // The type of beam. Default has no special properties. Some others may do things like hurt things touching it.
-	var/beam_sleep_time = 3 // How often the beam updates visually. Suggested to leave this alone, 3 is already fast.
+	var/beam_sleep_time = 3 as num // How often the beam updates visually. Suggested to leave this alone, 3 is already fast.
 
 REGISTRY_MEMBERSHIP(/obj/effect/map_effect/beam_point, REGISTRY_BEAM_POINTS)
 

@@ -6,72 +6,72 @@
 	unique_type = /datum/trait_state/radiation_effects
 
 	///If we show the user the radiation panel.
-	var/show_panel = TRUE
+	var/show_panel = TRUE as num
 
 	///Below this value, no glow occurs.
-	var/radiation_glow_threshold = 50
+	var/radiation_glow_threshold = 50 as num
 
 	///If we spread radiation or not.
-	var/contamination = FALSE
+	var/contamination = FALSE as num
 
 	///Strength of our contamination, if we contaminate. Each 1 strength is 100% of the rads we're dissipating.
-	var/contamination_strength = 0.1
+	var/contamination_strength = 0.1 as num
 
 	///What level our radiation has to be above to begin to contaminate our surroundings.
-	var/contamination_threshold = 600
+	var/contamination_threshold = 600 as num
 
 	///If we can control if we glow or not
-	var/glow_toggle = TRUE
+	var/glow_toggle = TRUE as num
 
 	///If we glow or not.
-	var/glows = TRUE
+	var/glows = TRUE as num
 
 	///What color we glow.
-	var/radiation_color = "#c3f314"
+	var/radiation_color = "#c3f314" as text
 
 	///Intensity modifier of our glow
-	var/intensity_mod = 1
+	var/intensity_mod = 1 as num
 
 	///Range modifier of our glow
-	var/range_mod = 1
+	var/range_mod = 1 as num
 
 	///How much we divide our radiation by to determine how far our glow is.
-	var/range_coefficient = 100
+	var/range_coefficient = 100 as num
 
 	///How much we divide our radiation by to determine how intense our glow is.
-	var/intensity_coefficient = 150
+	var/intensity_coefficient = 150 as num
 
 	///If we are immune to radiation damage or not.
-	var/radiation_immunity = FALSE
+	var/radiation_immunity = FALSE as num
 
 	///If we heal from radiation or not
-	var/radiation_healing = FALSE
+	var/radiation_healing = FALSE as num
 
 	///If we dissipate radiation or keep it.
-	var/radiation_dissipation = TRUE
+	var/radiation_dissipation = TRUE as num
 
 	//Radiation Nutrition vars
 	///If we gain nutrition from radiation.
-	var/radiation_nutrition = FALSE
+	var/radiation_nutrition = FALSE as num
 
 	///If we can toggle gaining nutrition from radiation.
-	var/nutrition_toggle = FALSE
+	var/nutrition_toggle = FALSE as num
 
 	///What is the max nutrition we can gain from radiation.
-	var/radiation_nutrition_cap = 1000
+	var/radiation_nutrition_cap = 1000 as num
 
 	//Radiation Damage vars
 	///If we do custom damage handling from radiation.
-	var/custom_damage = FALSE
+	var/custom_damage = FALSE as num
 
 	///What type of damage we take from radiation.
-	var/injury_kind = INJURY_TOXIN
+	var/injury_kind = INJURY_TOXIN as num
 
 	///How much the damage we take from rads is multiplied by.
-	var/damage_multiplier = 1.0
+	var/damage_multiplier = 1.0 as num
 
 	///If we use a toony glow instead of a more emmissive one.
-	var/toony = FALSE
+	var/toony = FALSE as num
 
 /datum/trait_state/radiation_effects/setup(glows, radiation_glow_minor_threshold, contamination, contamination_strength, radiation_color, intensity_mod, range_mod, radiation_immunity, radiation_healing, radiation_dissipation, radiation_nutrition, radiation_nutrition_cap, glow_toggle, nutrition_toggle, toony)
 

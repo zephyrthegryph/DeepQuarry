@@ -36,7 +36,7 @@
 	/// Temporary compilers are owned until compilation cleanup, including a crashing visit.
 	var/datum/simulation_condition_compiler/native_compiler
 	var/datum/rule_compiler/trigger_compiler
-	var/effect_kind = RULE_EFFECT_BEHAVIOUR
+	var/effect_kind = RULE_EFFECT_BEHAVIOUR as num
 	/// Behaviour: proc on the object, called with (rule).
 	var/effect_proc
 	/// Behaviour: proc on the object when a fired rule stops holding. Needs once = FALSE.
@@ -44,11 +44,11 @@
 	/// Data: list of RULE_* ops.
 	var/list/transform
 	/// Deciseconds the condition must hold, in total, before the effect.
-	var/hold_for = 0
+	var/hold_for = 0 as num
 	/// Fire at most once per object, then drop the subscriptions.
-	var/once = TRUE
+	var/once = TRUE as num
 	/// Test fixtures: skipped by the type index and boot validation.
-	var/test_only = FALSE
+	var/test_only = FALSE as num
 	/// Concrete types the generated threshold test instantiates; default applies_to.
 	var/list/test_types
 	/// Skips the generated threshold test (rule_thresholds) entirely: for
@@ -56,11 +56,11 @@
 	/// check can't safely contain on a shared test turf (a delayed explosion,
 	/// a spawned singularity, ...). Compilation and boot validation still cover
 	/// these rules; only the auto-instantiated firing test is skipped.
-	var/skip_generated_test = FALSE
+	var/skip_generated_test = FALSE as num
 	/// Every trigger watches the object's heat node (set by compile()). An
 	/// object whose rules are all heat-only subscribes when it first gets a
 	/// heat body, not when it materializes: at rest it cannot cross anything.
-	var/heat_only = FALSE
+	var/heat_only = FALSE as num
 	// Shared parents (abstract_type == type) are skipped like test_only.
 	abstract_type = /datum/rule
 

@@ -5,12 +5,12 @@
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_IDLE
-	var/harvesting = 0
-	var/harvesting_speed = 0
+	var/harvesting = 0 as num
+	var/harvesting_speed = 0 as num
 	var/tmp/obj/item/anobattery/inserted_battery
 	var/tmp/obj/cur_artifact
 	var/tmp/obj/machinery/artifact_scanpad/owned_scanner
-	var/last_process = 0
+	var/last_process = 0 as num
 	circuit = VARIANT(/obj/item/circuitboard/artifact_harvester)
 
 CAPABILITIES(/obj/machinery/artifact_harvester)

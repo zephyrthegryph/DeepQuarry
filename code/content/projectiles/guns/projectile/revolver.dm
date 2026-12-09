@@ -11,7 +11,7 @@
 	max_shells = 6
 	ammo_type = /obj/item/ammo_casing/a357
 	projectile_type = /obj/item/projectile/bullet/pistol/strong
-	var/chamber_offset = 0 //how many empty chambers in the cylinder until you hit a round
+	var/chamber_offset = 0 as num //how many empty chambers in the cylinder until you hit a round
 	fire_sound = SFX_WEAPONS_GUNSHOT4
 
 CAPABILITIES(/obj/item/gun/projectile/revolver)
@@ -258,10 +258,10 @@ CAPABILITIES(/obj/item/gun/projectile/revolver/judge)
 	caliber = ".38"
 	ammo_type = /obj/item/ammo_casing/a38
 	projectile_type = /obj/item/projectile/bullet/pistol
-	var/secondary_max_shells = 1
-	var/secondary_caliber = "12g"
+	var/secondary_max_shells = 1 as num
+	var/secondary_caliber = "12g" as text
 	var/secondary_ammo_type = /obj/item/ammo_casing/a12g
-	var/flipped_firing = 0
+	var/flipped_firing = 0 as num
 	/// Owned rounds of the cylinder not being fired (swapped with loaded when the firing mode flips).
 	var/list/secondary_loaded
 	/// Owned rounds of the primary cylinder while the secondary one is being fired.

@@ -4,15 +4,15 @@
 // has left.
 /datum/expedition_site
 	/// Human-readable designation, e.g. "Site Theta-3".
-	var/name = "Expedition Site"
+	var/name = "Expedition Site" as text
 	/// The z-level this site occupies.
-	var/z_level = 0
+	var/z_level = 0 as num
 	/// Difficulty band the site was rolled at.
-	var/difficulty = EXP_DIFF_LOW
+	var/difficulty = EXP_DIFF_LOW as num
 	/// Size band (EXP_SIZE_*) — scales POI/loot count and building footprints.
-	var/size = EXP_SIZE_SMALL
+	var/size = EXP_SIZE_SMALL as num
 	/// EXP_STATUS_* lifecycle status.
-	var/status = EXP_STATUS_GENERATING
+	var/status = EXP_STATUS_GENERATING as num
 	/// A safe, walkable turf crews arrive on.
 	var/tmp/turf/landing
 	/// Cached walkable floors, for content placement and respawns.
@@ -24,7 +24,7 @@
 	var/datum/generated_station_spec/station_spec
 	var/datum/generated_station_materialization/station_materialization
 	/// The enemy faction (EXP_FACTION_*) guarding this site — themes every hostile spawn.
-	var/faction = EXP_FACTION_FAUNA
+	var/faction = EXP_FACTION_FAUNA as num
 	/// Mobs that have deployed here (for reward payout).
 	var/list/participants
 	/// The short-jump craft assigned to this expedition.
@@ -42,13 +42,13 @@
 	/// Planet destination that owns this surface site.
 	var/parent_destination_id
 	/// world.time at generation, and the last time a player was aboard.
-	var/generated_at = 0
-	var/last_occupied = 0
+	var/generated_at = 0 as num
+	var/last_occupied = 0 as num
 	/// world.time of the most recent deploy; guards against release during the
 	/// bluespace-travel window (0 until the first deploy).
-	var/deployed_at = 0
+	var/deployed_at = 0 as num
 	/// Set once the mission's on_complete() has fired, so it only pays out once.
-	var/rewarded = FALSE
+	var/rewarded = FALSE as num
 
 CAPABILITIES(/datum/expedition_site)
 	links(/datum/expedition_site::origin_console, /obj/machinery/computer/shuttle_control/explore::active_expedition)

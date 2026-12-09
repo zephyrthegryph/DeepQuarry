@@ -3,7 +3,7 @@
 	desc = "A strong door."
 	icon = 'icons/obj/doors/windoor.dmi'
 	icon_state = "left"
-	var/base_state = "left"
+	var/base_state = "left" as text
 	min_force = 4
 	hitsound = SFX_EFFECTS_GLASSHIT
 	max_integrity = 150 //If you change this, consiter changing ../door/window/brigdoor/ max_integrity at the bottom of this .dm file

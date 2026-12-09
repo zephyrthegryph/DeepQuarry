@@ -11,10 +11,10 @@
 	w_class = ITEMSIZE_SMALL
 
 	//Holomap stuff
-	var/marker_prefix = "basic"
-	var/base_prefix = "basic"
+	var/marker_prefix = "basic" as text
+	var/base_prefix = "basic" as text
 	var/map_color = null
-	var/mapper_filter = HOLOMAP_FILTER_STATIONMAP
+	var/mapper_filter = HOLOMAP_FILTER_STATIONMAP as num
 
 	var/list/prefix_update_head
 	var/list/prefix_update_rig
@@ -24,7 +24,7 @@
 	var/list/map_image_cache
 	var/list/icon_image_cache
 
-	var/pinging = FALSE
+	var/pinging = FALSE as num
 	var/global/icon/mask_icon
 	var/atom/movable/screen/mapper/extras_holder/extras_holder
 	var/hud_frame_hint
@@ -34,8 +34,8 @@
 
 	var/obj/item/cell/cell
 	var/cell_type = /obj/item/cell/device
-	var/power_usage = 0.5 // Usage per map scan (doubled for ping mode)
-	var/uses_power = 1 // If it uses power at all
+	var/power_usage = 0.5 as num // Usage per map scan (doubled for ping mode)
+	var/uses_power = 1 as num // If it uses power at all
 
 	var/list/debug_mappers_list
 	var/list/debug_beacons_list
@@ -190,7 +190,7 @@ CAPABILITIES(/obj/item/mapping_unit)
 REGISTRY_MEMBERSHIP(/obj/item/mapping_unit, REGISTRY_MAPPING_UNITS)
 
 /// Showing and refreshing its map (start_updates()/stop_updates()).
-/obj/item/mapping_unit/var/updating = FALSE
+/obj/item/mapping_unit/var/updating = FALSE as num
 
 /obj/item/mapping_unit/proc/start_updates()
 	registry_join(REGISTRY_MAPPING_UNITS, src)
@@ -422,8 +422,8 @@ REGISTRY_MEMBERSHIP(/obj/item/mapping_unit, REGISTRY_MAPPING_UNITS)
 	desc = "When active, the beacon will show itself on mapping units of the same type."
 	icon_state = "holochip"
 	w_class = ITEMSIZE_TINY
-	var/mapper_filter = HOLOMAP_FILTER_STATIONMAP
-	var/in_list = FALSE
+	var/mapper_filter = HOLOMAP_FILTER_STATIONMAP as num
+	var/in_list = FALSE as num
 
 REGISTRY_MEMBERSHIP(/obj/item/holomap_beacon, REGISTRY_MAPPING_BEACONS)
 

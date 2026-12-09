@@ -7,10 +7,10 @@
 	flags = NOCONDUCT | NOBLUDGEON
 	w_class = ITEMSIZE_SMALL
 
-	var/randomize = TRUE
-	var/square_chance = 10
-	var/cleanspeed = 35
-	var/bites = 0
+	var/randomize = TRUE as num
+	var/square_chance = 10 as num
+	var/cleanspeed = 35 as num
+	var/bites = 0 as num
 
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.

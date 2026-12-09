@@ -61,7 +61,7 @@ CAPABILITIES(/mob/living/simple_mob/metroid/jellybrig)
 
 
 /mob/living/simple_mob/metroid/juvenile
-	var/is_juvenile = FALSE
+	var/is_juvenile = FALSE as num
 
 
 /mob/living/simple_mob/metroid/juvenile/baby
@@ -530,7 +530,7 @@ CAPABILITIES(/mob/living/simple_mob/metroid/juvenile/queen)
 
 /mob/living/simple_mob/metroid/juvenile/queen
 	/// Holds a place in GLOB.queen_amount.
-	var/queen_counted = FALSE
+	var/queen_counted = FALSE as num
 
 /mob/living/simple_mob/metroid/juvenile/queen/proc/queen_metroid_ready(datum/act/timer/A)
 	play_sfx(src, SFX_METROID_METROIDQUEEN)

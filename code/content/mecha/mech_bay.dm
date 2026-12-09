@@ -8,8 +8,8 @@
 	layer = TURF_LAYER + 0.1
 	circuit = VARIANT(/obj/item/circuitboard/mech_recharger)
 
-	var/charge = 45
-	var/repair = 0
+	var/charge = 45 as num
+	var/repair = 0 as num
 	var/static/list/chargable_types = list(
 		/obj/mecha,
 		/mob/living/silicon/robot/platform

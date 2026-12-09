@@ -12,7 +12,7 @@
 	var/bot_type				//The type of bot it is.
 	var/bot_filter				//Determines which radio filter to use.
 
-	var/control_freq = BOT_FREQ
+	var/control_freq = BOT_FREQ as num
 
 	on = 0 //Are we currently active??
 
@@ -61,7 +61,7 @@
  */
 /obj/item/radio/integrated/signal
 	frequency = RSD_FREQ
-	var/code = 30.0
+	var/code = 30.0 as num
 
 CAPABILITIES(/obj/item/radio/integrated/signal)
 	setup(PROC_REF(integrated_signal_setup))

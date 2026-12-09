@@ -3,17 +3,17 @@
 	desc = "Copy all your important papers here!"
 	icon = 'icons/obj/library.dmi'
 	icon_state = "photocopier"
-	var/insert_anim = "photocopier_scan"
+	var/insert_anim = "photocopier_scan" as text
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_IDLE
 	circuit = VARIANT(/obj/item/circuitboard/photocopier)
 	can_buckle = TRUE
 	var/obj/item/copyitem = null	//what's in the copier!
-	var/copies = 1	//how many copies to print!
-	var/toner = 30 //how much toner is left! woooooo~
-	var/maxcopies = 10	//how many copies can be copied at once- idea shamelessly stolen from bs12's copier!
-	var/copying = FALSE // Is the printer busy with something? Sanity check variable.
+	var/copies = 1 as num	//how many copies to print!
+	var/toner = 30 as num //how much toner is left! woooooo~
+	var/maxcopies = 10 as num	//how many copies can be copied at once- idea shamelessly stolen from bs12's copier!
+	var/copying = FALSE as num // Is the printer busy with something? Sanity check variable.
 
 /obj/machinery/photocopier/examine(mob/user as mob)
 	. = ..()
@@ -400,7 +400,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 	desc = "A toner cartridge for the photocopier. Insert it when the copier runs dry."
 	icon = 'icons/obj/device.dmi'
 	icon_state = "tonercartridge"
-	var/toner_amount = 30
+	var/toner_amount = 30 as num
 
 CAPABILITIES(/obj/item/toner)
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))

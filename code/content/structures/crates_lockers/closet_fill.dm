@@ -24,15 +24,15 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/closet_fill)
 	/// The closets whose spawn lists are not all made, oldest first.
 	var/list/waiting = list()
 	/// TRUE while the job runs.
-	var/running = FALSE
+	var/running = FALSE as num
 	/// Counters of the current run of the queue and of the round: closets finished, items made, steps run, ms spent, the longest step.
-	var/closets_done = 0
-	var/items_made = 0
-	var/steps = 0
-	var/total_ms = 0
-	var/max_step_ms = 0
-	var/slow_steps = 0
-	var/queued = 0
+	var/closets_done = 0 as num
+	var/items_made = 0 as num
+	var/steps = 0 as num
+	var/total_ms = 0 as num
+	var/max_step_ms = 0 as num
+	var/slow_steps = 0 as num
+	var/queued = 0 as num
 
 CAPABILITIES(/datum/closet_fill)
 	ref_many(nameof(waiting)) // a closet deleted while it waited leaves the queue by itself

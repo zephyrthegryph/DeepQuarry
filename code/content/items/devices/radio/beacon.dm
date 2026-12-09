@@ -4,7 +4,7 @@ MATERIAL_MIX(/obj/item/radio/beacon, list(MAT_STEEL = 20, MAT_GLASS = 10))
 	desc = "A beacon used by a teleporter."
 	icon_state = "beacon"
 	item_state = "signaler"
-	var/code = "electronic"
+	var/code = "electronic" as text
 
 REGISTRY_MEMBERSHIP(/obj/item/radio/beacon, REGISTRY_BEACONS)
 

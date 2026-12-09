@@ -15,10 +15,10 @@ STATIC_ENTRY(item_rules)
 	var/list/sprite_sheets_obj = null
 	var/list/actions_types = null
 	var/storage_cost = null
-	var/climbing_delay = 1
-	var/abstract = FALSE
+	var/climbing_delay = 1 as num
+	var/abstract = FALSE as num
 	/// FALSE: a belly never digests the item.
-	var/digestable = TRUE
+	var/digestable = TRUE as num
 	/// list(w, h) cells in a cell grid, or null to take them from w_class (cell_footprint()).
 	var/list/footprint = null
 

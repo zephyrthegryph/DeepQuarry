@@ -8,7 +8,7 @@
 	//  atom_flags =  ATOM_FLAG_NO_TEMP_CHANGE | ATOM_FLAG_CLIMBABLE
 	var/chargetype
 	var/chargedesc
-	var/static/move_sounds = SFX_EFFECTS_METALSCRAPE
+	var/static/move_sounds = SFX_EFFECTS_METALSCRAPE as text
 
 // make a screeching noise to drive people mad
 /obj/structure/ship_munition/disperser_charge/Moved(atom/old_loc, direction, forced = FALSE)

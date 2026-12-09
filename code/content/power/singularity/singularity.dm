@@ -9,23 +9,23 @@
 	density = TRUE
 	plane = ABOVE_PLANE
 
-	var/current_size = 1
-	var/allowed_size = 1
-	var/contained = 1 //Are we going to move around?
-	var/energy = 100 //How strong are we?
-	var/dissipate = 1 //Do we lose energy over time?
-	var/dissipate_delay = 10
-	var/dissipate_track = 0
-	var/dissipate_strength = 1 //How much energy do we lose?
-	var/move_self = 1 //Do we move on our own?
-	var/grav_pull = 4 //How many tiles out do we pull?
-	var/consume_range = 0 //How many tiles out do we eat.
-	var/event_chance = 15 //Prob for event each tick.
+	var/current_size = 1 as num
+	var/allowed_size = 1 as num
+	var/contained = 1 as num //Are we going to move around?
+	var/energy = 100 as num //How strong are we?
+	var/dissipate = 1 as num //Do we lose energy over time?
+	var/dissipate_delay = 10 as num
+	var/dissipate_track = 0 as num
+	var/dissipate_strength = 1 as num //How much energy do we lose?
+	var/move_self = 1 as num //Do we move on our own?
+	var/grav_pull = 4 as num //How many tiles out do we pull?
+	var/consume_range = 0 as num //How many tiles out do we eat.
+	var/event_chance = 15 as num //Prob for event each tick.
 	var/atom/movable/target = null //Its target: a singularity beacon, or for Nar-Sie a mob. Moves towards the target if it has one.
-	var/last_failed_movement = 0 //Will not move in the same dir if it couldnt before, will help with the getting stuck on fields thing.
-	var/last_warning = 0
+	var/last_failed_movement = 0 as num //Will not move in the same dir if it couldnt before, will help with the getting stuck on fields thing.
+	var/last_warning = 0 as num
 
-	var/chained = 0//Adminbus chain-grab
+	var/chained = 0 as num//Adminbus chain-grab
 
 /// Tells the admins it exists and finds an active beacon to pull toward.
 /obj/singularity/proc/announce_and_find_beacon()

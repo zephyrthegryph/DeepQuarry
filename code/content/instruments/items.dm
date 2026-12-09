@@ -12,7 +12,7 @@
 	/// Our allowed list of instrument ids. This is nulled on initialize.
 	var/list/allowed_instrument_ids
 	/// How far away our song datum can be heard.
-	var/instrument_range = 15
+	var/instrument_range = 15 as num
 
 CAPABILITIES(/obj/item/instrument)
 	setup(PROC_REF(clear_initial_instrument_ids))

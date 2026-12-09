@@ -47,8 +47,8 @@
 	vore_pounce_chance = 25
 	vore_icons = SA_ICON_LIVING
 
-	var/evo_point = 0
-	var/evo_limit = 0
+	var/evo_point = 0 as num
+	var/evo_limit = 0 as num
 	var/next
 
 

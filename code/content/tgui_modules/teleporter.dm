@@ -1,6 +1,6 @@
 /datum/tgui_module/teleport_control
 	name = "Teleporter Control"
-	var/locked_name = "Not Locked"
+	var/locked_name = "Not Locked" as text
 	var/tmp/obj/item/locked
 	var/tmp/obj/machinery/teleport/station/station
 	var/tmp/obj/machinery/teleport/hub/hub

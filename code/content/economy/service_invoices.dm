@@ -59,39 +59,39 @@
 	return id_card && ((ACCESS_CAPTAIN in id_card.access) || (ACCESS_HOP in id_card.access) || (ACCESS_CENT_CAPTAIN in id_card.access))
 
 /datum/service_invoice
-	var/id = 0
-	var/state = SERVICE_INVOICE_PAID
-	var/customer_account_number = 0
+	var/id = 0 as num
+	var/state = SERVICE_INVOICE_PAID as text
+	var/customer_account_number = 0 as num
 	var/customer_name
-	var/provider_department = DEPARTMENT_CIVILIAN
-	var/provider_account_number = 0
+	var/provider_department = DEPARTMENT_CIVILIAN as text
+	var/provider_account_number = 0 as num
 	var/terminal_id
-	var/payment_method = "ID account"
-	var/staff_account_number = 0
+	var/payment_method = "ID account" as text
+	var/staff_account_number = 0 as num
 	var/staff_name
 	var/list/items
 	var/list/prices
-	var/amount = 0
-	var/subsidy = 0
-	var/personal = 0
-	var/tip = 0
-	var/staff_tip = 0
-	var/service_tip = 0
+	var/amount = 0 as num
+	var/subsidy = 0 as num
+	var/personal = 0 as num
+	var/tip = 0 as num
+	var/staff_tip = 0 as num
+	var/service_tip = 0 as num
 	var/created_date
 	var/created_time
-	var/accounting_period = 0
+	var/accounting_period = 0 as num
 	var/refund_time
 	var/refund_by
-	var/refund_accounting_period = 0
-	var/contract_revision = 1
+	var/refund_accounting_period = 0 as num
+	var/contract_revision = 1 as num
 	/// Physical, scanner-verified merchandise attached to this checkout.
-	var/verified_amount = 0
-	var/verified_item_count = 0
+	var/verified_amount = 0 as num
+	var/verified_item_count = 0 as num
 	var/list/verified_item_types
 	/// Handles of the scanned items; a deleted item stops resolving.
 	var/list/verified_items
 	/// Closed accounting periods are final evidence and cannot be refunded.
-	var/settled = FALSE
+	var/settled = FALSE as num
 
 /datum/service_invoice/proc/as_row()
 	return list(
@@ -321,7 +321,7 @@
 	var/customer_department
 	var/provider_department
 	var/value
-	var/adopted = FALSE
+	var/adopted = FALSE as num
 
 CAPABILITIES(/datum/economic_adoption)
 	ref_one(nameof(parent), /obj/item)
@@ -587,9 +587,9 @@ CAPABILITIES(/datum/economic_adoption)
 	var/obj/item/card/id/payer_card
 	var/obj/item/card_holder
 	var/mob/operator
-	var/payer_card_expected = FALSE
-	var/card_holder_expected = FALSE
-	var/operator_expected = FALSE
+	var/payer_card_expected = FALSE as num
+	var/card_holder_expected = FALSE as num
+	var/operator_expected = FALSE as num
 	var/list/answers
 	var/answer_key
 
@@ -626,9 +626,9 @@ CAPABILITIES(/datum/prompt/number/service_checkout_pin)
 	var/obj/item/card/id/payer_card
 	var/obj/item/card_holder
 	var/mob/operator
-	var/payer_card_expected = FALSE
-	var/card_holder_expected = FALSE
-	var/operator_expected = FALSE
+	var/payer_card_expected = FALSE as num
+	var/card_holder_expected = FALSE as num
+	var/operator_expected = FALSE as num
 	var/list/answers
 	var/answer_key
 

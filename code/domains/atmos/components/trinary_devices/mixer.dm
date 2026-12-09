@@ -19,12 +19,12 @@
 	use_power = USE_POWER_IDLE
 	power_rating = 3700	//This also doubles as a measure of how powerful the mixer is, in Watts. 3700 W ~ 5 HP
 
-	var/set_flow_rate = ATMOS_DEFAULT_VOLUME_MIXER
+	var/set_flow_rate = ATMOS_DEFAULT_VOLUME_MIXER as num
 
 	// Input shares. These are the settings; the air datums they apply to are
 	// rebound whenever the pipe topology commits, so nothing is keyed by them.
-	var/node1_concentration = 0.5
-	var/node2_concentration = 0.5
+	var/node1_concentration = 0.5 as num
+	var/node2_concentration = 0.5 as num
 
 	//node 3 is the outlet, nodes 1 & 2 are intakes
 

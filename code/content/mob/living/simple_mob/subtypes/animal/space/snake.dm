@@ -135,7 +135,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/snake)
 
 	vore_default_mode = DM_HOLD
 
-	var/turns_since_scan = 0
+	var/turns_since_scan = 0 as num
 
 /mob/living/simple_mob/animal/passive/snake/python/noodle/life_type_post_due()
 	return TRUE

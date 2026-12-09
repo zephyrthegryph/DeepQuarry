@@ -3,7 +3,7 @@
 	icon_state = "weather"
 	anomaly_core = /obj/item/assembly/signaler/anomaly/weather
 	lifespan = ANOMALY_COUNTDOWN_TIMER * 2.5
-	var/telegraph_percent = 7
+	var/telegraph_percent = 7 as num
 
 	/// Areas are plain vars (not relation targets).
 	var/list/area/affected_areas
@@ -12,7 +12,7 @@
 
 	var/datum/anomalous_weather/selected_weather
 
-	var/is_raining = FALSE
+	var/is_raining = FALSE as num
 
 CAPABILITIES(/obj/effect/anomaly/weather)
 	setup(PROC_REF(prepare_weather_footprint))
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/effect/anomaly/weather)
 			selected_weather.hear_sounds(mob, FALSE)
 
 /// How long after init the telegraphed weather starts (after_init()).
-/obj/effect/anomaly/weather/var/telegraph_delay = 0
+/obj/effect/anomaly/weather/var/telegraph_delay = 0 as num
 
 /obj/effect/anomaly/weather/proc/start_weather_after_init(datum/act/A)
 	start_weather()

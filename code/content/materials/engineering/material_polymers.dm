@@ -21,7 +21,7 @@
 	/// The gas the chamber must be full of (at least MATERIAL_ROAST_OXYGEN moles) and no oxygen to burn in, or null.
 	var/atmosphere
 	/// The process of the chemistry this is, for the log.
-	var/chem_process = CHEM_PROCESS_POLYMERISE
+	var/chem_process = CHEM_PROCESS_POLYMERISE as text
 
 /datum/polymer_recipe/hard_plastic
 	id = "hard_plastic"

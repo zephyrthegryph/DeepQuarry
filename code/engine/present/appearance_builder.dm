@@ -48,7 +48,7 @@
 	/// (look_published()) redraws the holder, and the serials are part of the change key, so the holder's look is applied again when one moved.
 	var/alist/watched_looks
 	/// Anything was set: a type that draws nothing keeps its mapped appearance.
-	var/touched = FALSE
+	var/touched = FALSE as num
 	/// A finished look held by the appearance cache (look_cache.dm): the change key it was built with. Null on the shared builder.
 	var/made_key
 

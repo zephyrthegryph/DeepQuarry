@@ -235,7 +235,7 @@
 	title = "Removal Choice"
 	timeout = 0
 	var/obj/item/captured_tool
-	var/tool_expected = FALSE
+	var/tool_expected = FALSE as num
 	var/mount_choice
 	var/original_client_ckey
 

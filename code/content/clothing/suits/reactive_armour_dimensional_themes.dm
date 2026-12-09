@@ -6,7 +6,7 @@
 	var/replace_floor = /turf/simulated/floor/tiled
 	var/replace_wall = /turf/simulated/wall
 	var/barricade = /obj/structure/barricade
-	var/barricade_anchored = TRUE
+	var/barricade_anchored = TRUE as num
 
 /datum/armour_dimensional_theme/proc/apply_random(turf/source, dangerous = FALSE)
 	var/theme_type

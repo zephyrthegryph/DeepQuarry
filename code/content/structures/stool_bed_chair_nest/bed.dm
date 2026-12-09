@@ -17,13 +17,13 @@
 	can_buckle = TRUE
 	var/datum/material/material
 	var/datum/material/padding_material
-	var/base_icon = "bed"
-	var/applies_material_colour = 1
-	var/flippable = TRUE
+	var/base_icon = "bed" as text
+	var/applies_material_colour = 1 as num
+	var/flippable = TRUE as num
 	/// What a stack, wirecutters and a wrench can do to it: pad it, take the padding off, take it apart. FALSE on the kinds that are built to stay as they are.
-	var/can_pad = TRUE
-	var/can_unpad = TRUE
-	var/can_dismantle = TRUE
+	var/can_pad = TRUE as num
+	var/can_unpad = TRUE as num
+	var/can_dismantle = TRUE as num
 
 /// What a draw reads of the frame and the padding: shared material definitions, which never change, so the look reads them through these and does
 /// not watch them (the redraw comes from the tracked material / padding_material vars).
@@ -52,7 +52,7 @@
 	return padding_material?.use_name
 
 /// The frame's material and the padding's (its constructor params; a subtype's defaults).
-/obj/structure/bed/var/material_key = MAT_STEEL
+/obj/structure/bed/var/material_key = MAT_STEEL as text
 /obj/structure/bed/var/padding_key
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A bed of no known material is not made.

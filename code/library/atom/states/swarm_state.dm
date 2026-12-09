@@ -4,6 +4,6 @@
 /datum/swarm_state
 	parent_type = /datum/lazy_state
 	/// /atom/movable
-	var/is_swarming = FALSE
-	var/swarm_offset_x = 0
-	var/swarm_offset_y = 0
+	var/is_swarming = FALSE as num
+	var/swarm_offset_x = 0 as num
+	var/swarm_offset_y = 0 as num

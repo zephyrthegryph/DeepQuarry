@@ -3,18 +3,18 @@
 	layer = STAIRS_LAYER
 
 /datum/hose
-	VAR_PRIVATE/name = "hose"
+	VAR_PRIVATE/name = "hose" as text
 
 	VAR_PRIVATE/datum/hose_connector/node1 = null
 	VAR_PRIVATE/datum/hose_connector/node2 = null
 
-	VAR_PRIVATE/hose_color = "#ffffff"
+	VAR_PRIVATE/hose_color = "#ffffff" as text
 
-	VAR_PRIVATE/initial_distance = HOSE_MAX_DISTANCE
+	VAR_PRIVATE/initial_distance = HOSE_MAX_DISTANCE as num
 	VAR_PRIVATE/datum/beam/current_beam = null
 
 /// Set once both ends are attached and the hose formed; hose_step() moves reagents while it is (every()).
-/datum/hose/var/tmp/hose_formed = FALSE
+/datum/hose/var/tmp/hose_formed = FALSE as num
 
 CAPABILITIES(/datum/hose)
 	owns_one(nameof(current_beam), /datum/beam)

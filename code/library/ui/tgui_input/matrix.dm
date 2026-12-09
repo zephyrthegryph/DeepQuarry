@@ -20,7 +20,7 @@
 	/// our default list should not be edited as it might be a reference
 	var/list/color_matrix_last
 	/// The time at which the number input was created, for displaying timeout progress.
-	var/start_time = 0
+	var/start_time = 0 as num
 	/// The lifespan of the color matrix input, after which the window will close and delete itself.
 	var/timeout
 	/// The title of the TGUI window
@@ -30,19 +30,19 @@
 	/// Internal var to remember if we only passed a path before
 	var/was_path
 
-	var/activecolor = "#FFFFFF"
-	var/active_mode = COLORMATE_HSV
+	var/activecolor = "#FFFFFF" as text
+	var/active_mode = COLORMATE_HSV as num
 
-	var/build_hue = 0
-	var/build_sat = 1
-	var/build_val = 1
+	var/build_hue = 0 as num
+	var/build_sat = 1 as num
+	var/build_val = 1 as num
 
 	/// Minimum lightness for normal mode
-	var/minimum_normal_lightness = 50
+	var/minimum_normal_lightness = 50 as num
 	/// Minimum lightness for matrix mode, tested using 4 test colors of full red, green, blue, white.
-	var/minimum_matrix_lightness = 75
+	var/minimum_matrix_lightness = 75 as num
 	/// Minimum matrix tests that must pass for something to be considered a valid color (see above)
-	var/minimum_matrix_tests = 2
+	var/minimum_matrix_tests = 2 as num
 	/// Temporary messages
 	var/temp
 

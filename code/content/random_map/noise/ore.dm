@@ -1,8 +1,8 @@
 /datum/random_map/noise/ore
 	descriptor = "ore distribution map"
-	var/deep_val = 0.8              // Threshold for deep metals, set in new as percentage of cell_range.
-	var/rare_val = 0.7              // Threshold for rare metal, set in new as percentage of cell_range.
-	var/chunk_size = 3              // Size each cell represents on map
+	var/deep_val = 0.8 as num              // Threshold for deep metals, set in new as percentage of cell_range.
+	var/rare_val = 0.7 as num              // Threshold for rare metal, set in new as percentage of cell_range.
+	var/chunk_size = 3 as num              // Size each cell represents on map
 	places_turfs = FALSE            // sets resources on the existing turfs: it makes none
 
 /datum/random_map/noise/ore/New()

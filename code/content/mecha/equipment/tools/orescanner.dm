@@ -10,7 +10,7 @@
 	required_type = list(/obj/mecha/working/ripley)
 
 	var/obj/item/mining_scanner/my_scanner = null
-	var/exact_scan = FALSE
+	var/exact_scan = FALSE as num
 
 CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/orescanner)
 	owns_one(nameof(my_scanner), starts = /obj/item/mining_scanner)

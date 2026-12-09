@@ -7,7 +7,7 @@
 	icon_state = "implant_evil"
 
 	var/organ_to_implant = /obj/item/organ/internal/augment/bioaugment/thermalshades
-	var/organ_display_name = "unknown organ"
+	var/organ_display_name = "unknown organ" as text
 
 /obj/item/implant/organ/get_data()
 	var/dat = {"

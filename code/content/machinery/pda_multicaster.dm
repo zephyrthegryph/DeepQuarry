@@ -8,10 +8,10 @@
 	circuit = /obj/item/circuitboard/telecomms/pda_multicaster
 	use_power = USE_POWER_IDLE
 	on = 1		// If we're currently active,
-	var/toggle = 1	// If we /should/ be active or not,
+	var/toggle = 1 as num	// If we /should/ be active or not,
 
 	var/datum/looping_sound/tcomms/soundloop
-	var/noisy = TRUE
+	var/noisy = TRUE as num
 
 CAPABILITIES(/obj/machinery/pda_multicaster)
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))

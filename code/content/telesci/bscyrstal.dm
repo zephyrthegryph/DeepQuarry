@@ -6,7 +6,7 @@
 	icon = 'icons/obj/telescience.dmi'
 	icon_state = "bluespace_crystal"
 	w_class = ITEMSIZE_TINY
-	var/blink_range = 8 // The teleport range when crushed/thrown at someone.
+	var/blink_range = 8 as num // The teleport range when crushed/thrown at someone.
 
 CAPABILITIES(/obj/item/bluespace_crystal)
 	op("self", in_hand(), needs(req(PROC_REF(crystal_releasable))), then(PROC_REF(interaction_self)))

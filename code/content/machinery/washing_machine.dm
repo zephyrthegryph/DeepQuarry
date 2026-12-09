@@ -16,9 +16,9 @@
 	anchored = TRUE
 
 	circuit = VARIANT(/obj/item/circuitboard/washing)
-	var/state = EMPTY_OPEN
-	var/hacked = TRUE //Bleh, screw hacking, let's have it hacked by default.
-	var/gibs_ready = FALSE
+	var/state = EMPTY_OPEN as num
+	var/hacked = TRUE as num //Bleh, screw hacking, let's have it hacked by default.
+	var/gibs_ready = FALSE as num
 	var/obj/crayon
 	var/list/washing
 	var/static/list/disallowed_types = list(

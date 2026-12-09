@@ -5,7 +5,7 @@ SYSTEM_DEF(radiation)
 	name = "Radiation"
 	periodic_runlevels = RUNLEVELS_DEFAULT
 	/// FALSE stops radiation_pulse() queueing new pulses (was the subsystem's can_fire).
-	var/enabled = TRUE
+	var/enabled = TRUE as num
 
 	/// A list of radiation sources (/datum/radiation_pulse_information) that have yet to process.
 	/// Do not interact with this directly, use `radiation_pulse` instead. Owned: a pulse is
@@ -16,19 +16,19 @@ SYSTEM_DEF(radiation)
 	/// entity references; emptied by every flush.
 	var/list/dirty_turfs = list()
 	/// world.maxz the Rust layer last saw; a new z-level forces a flush.
-	var/synced_maxz = 0
+	var/synced_maxz = 0 as num
 	/// Cumulative work counters consumed by the lightweight profiler.
-	var/profile_pulse_invocations = 0
-	var/profile_pulses_completed = 0
-	var/profile_dropped_sources = 0
-	var/profile_targets_processed = 0
-	var/profile_shielding_flushes = 0
-	var/profile_shielding_cells = 0
-	var/profile_signal_dispatches = 0
-	var/profile_irradiations = 0
-	var/profile_yields = 0
-	var/profile_max_queue = 0
-	var/profile_max_targets_remaining = 0
+	var/profile_pulse_invocations = 0 as num
+	var/profile_pulses_completed = 0 as num
+	var/profile_dropped_sources = 0 as num
+	var/profile_targets_processed = 0 as num
+	var/profile_shielding_flushes = 0 as num
+	var/profile_shielding_cells = 0 as num
+	var/profile_signal_dispatches = 0 as num
+	var/profile_irradiations = 0 as num
+	var/profile_yields = 0 as num
+	var/profile_max_queue = 0 as num
+	var/profile_max_targets_remaining = 0 as num
 	var/list/profile_source_cost_ms = list()
 	var/list/profile_source_targets = list()
 

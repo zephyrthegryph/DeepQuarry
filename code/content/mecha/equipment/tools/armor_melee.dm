@@ -5,8 +5,8 @@
 	equip_cooldown = 10
 	energy_drain = 50
 	range = 0
-	var/deflect_coeff = 1.15
-	var/damage_coeff = 0.8
+	var/deflect_coeff = 1.15 as num
+	var/damage_coeff = 0.8 as num
 
 	step_delay = 0.5
 

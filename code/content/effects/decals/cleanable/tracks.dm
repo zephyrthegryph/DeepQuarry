@@ -4,9 +4,9 @@
 #define TRACKS_CRUSTIFY_TIME   50
 
 /datum/fluidtrack
-	var/direction=0
-	var/basecolor="#A10808"
-	var/wet=0
+	var/direction=0 as num
+	var/basecolor="#A10808" as text
+	var/wet=0 as num
 
 
 /datum/fluidtrack/New(_direction,_color,_wet)
@@ -25,11 +25,11 @@
 /obj/effect/decal/cleanable/blood/tracks
 	amount = 0
 	random_icon_states = null
-	var/dirs=0
+	var/dirs=0 as num
 	icon = 'icons/effects/fluidtracks.dmi'
 	icon_state = ""
-	var/coming_state="blood1"
-	var/going_state="blood2"
+	var/coming_state="blood1" as text
+	var/going_state="blood2" as text
 	persistent = TRUE
 	generic_filth = FALSE
 

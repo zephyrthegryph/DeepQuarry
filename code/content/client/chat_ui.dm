@@ -8,7 +8,7 @@
 	/// The client whose chat this is: a one-sided back view (the client owns it).
 	var/client/owner
 	/// What the input row held last (chat/draft): a new window starts with it.
-	var/draft = ""
+	var/draft = "" as text
 	/// This connection's id: the stored chat log's mark names it, and a mark from another connection says nothing about this history
 	/// (tgui-panel/chat/log.ts).
 	var/session

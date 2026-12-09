@@ -1723,6 +1723,9 @@ pub struct AsCandidate {
     pub line: u32,
     /// ` as num`, ` as num|null`, ` as text` or ` as text|null` (`|null` when some store writes null).
     pub clause: &'static str,
+    /// The initializer is a proc call (`= rgb(0, 0, 0)`): DreamMaker reads `rgb(0, 0, 0) as text` as a return type on the call ("proc
+    /// return type cannot be redefined from parent"), so the clause cannot follow it.
+    pub call_init: bool,
 }
 
 /// Every stage-2 candidate outside the generated files and the tests.
@@ -1750,14 +1753,26 @@ pub fn as_candidates(sem: &Sem) -> Vec<AsCandidate> {
     c.fields
         .into_iter()
         .filter(|f| !f.file.starts_with("code/engine/_generated/") && !f.file.starts_with("code/_generated/"))
+        // A field some store already gives another kind (a refused store: text into a number-initialized field) has no one kind to
+        // declare: it is left untyped for the census to settle (a split or a union annotation), never declared what it is not.
+        // The same for a store whose value may be of another known kind beside unknown ones (`depth = "fur"` then `depth = T.depth`):
+        // unproven today, refused once the unknown source is typed.
+        .filter(|f| f.verdicts.get(&Verdict::Refused).copied().unwrap_or(0) == 0)
         .filter_map(|f| {
             let null = f.store_null > 0;
-            let clause = match f.decl {
-                Decl::Untyped(Some(InitKind::Num)) => if null { " as num|null" } else { " as num" },
-                Decl::Untyped(Some(InitKind::Text)) => if null { " as text|null" } else { " as text" },
+            let (clause, own) = match f.decl {
+                Decl::Untyped(Some(InitKind::Num)) => (if null { " as num|null" } else { " as num" }, "num"),
+                Decl::Untyped(Some(InitKind::Text)) => (if null { " as text|null" } else { " as text" }, "text"),
                 _ => return None,
             };
-            Some(AsCandidate { owner: f.owner, name: f.name, file: f.file, line: f.line, clause })
+            if f.kinds.iter().any(|k| !matches!(*k, "null" | "unknown" | "compound") && *k != own) {
+                return None;
+            }
+            let call_init = sem
+                .ty(&f.owner)
+                .and_then(|t| t.get().vars.get(&f.name).and_then(|v| v.value.expression.clone()))
+                .is_some_and(|e| matches!(&e, Expression::Base { term, .. } if matches!(term.elem, Term::Call(..))));
+            Some(AsCandidate { owner: f.owner, name: f.name, file: f.file, line: f.line, clause, call_init })
         })
         .collect()
 }

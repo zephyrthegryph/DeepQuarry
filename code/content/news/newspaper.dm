@@ -8,13 +8,13 @@
 	icon = 'icons/obj/bureaucracy.dmi'
 	icon_state = "newspaper"
 	w_class = ITEMSIZE_SMALL	//Let's make it fit in trashbags!
-	var/screen = 0
-	var/pages = 0
-	var/curr_page = 0
+	var/screen = 0 as num
+	var/pages = 0 as num
+	var/curr_page = 0 as num
 	/// The news network's channels at print time (relation list: the network owns them, the paper only reads them).
 	var/list/datum/feed_channel/news_content
 	var/tmp/datum/feed_message/important_message
-	var/scribble=""
+	var/scribble="" as text
 	var/scribble_page = null
 	resistance_flags = FLAMMABLE
 

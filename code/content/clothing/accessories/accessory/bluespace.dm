@@ -11,8 +11,8 @@
 	/// undoes the collar's own contribution instead of clobbering whatever other
 	/// size sources (potions, sizeguns, etc.) did to the wearer in the meantime.
 	var/applied_ratio
-	var/last_activated = 0
-	var/target_size = 1
+	var/last_activated = 0 as num
+	var/target_size = 1 as num
 	on = 1
 
 /obj/item/clothing/accessory/collar/shock/bluespace/ui_static_data(datum/act/eval/A)

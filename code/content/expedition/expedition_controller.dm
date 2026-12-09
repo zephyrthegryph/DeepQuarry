@@ -19,8 +19,8 @@
 	var/tmp/datum/expedition_site/site
 	var/z_level
 	var/reason
-	var/yield_count = 0
-	var/tick_budget = 60
+	var/yield_count = 0 as num
+	var/tick_budget = 60 as num
 	/// The z's turfs, in wipe order, while the job runs.
 	var/tmp/list/turfs
 
@@ -94,7 +94,7 @@ SYSTEM_DEF(expedition)
 	/// Wiped z-levels available for reuse.
 	var/list/free_z = list()
 	/// Running survey-point score earned by completed missions this round.
-	var/survey_points_total = 0
+	var/survey_points_total = 0 as num
 	/// Z-levels currently being cleared incrementally and unavailable for reuse.
 	var/list/teardown_z = list()
 

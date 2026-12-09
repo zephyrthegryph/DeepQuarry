@@ -11,11 +11,11 @@ ADMIN_VERB_AND_CONTEXT_MENU(modify_robot, R_ADMIN|R_FUN|R_VAREDIT|R_EVENT, "Modi
 	var/tmp/mob/living/silicon/robot/target
 	var/mob/living/silicon/robot/source
 	var/selected_ai
-	var/ion_law	= "IonLaw"
-	var/zeroth_law = "ZerothLaw"
-	var/inherent_law = "InherentLaw"
-	var/supplied_law = "SuppliedLaw"
-	var/supplied_law_position = MIN_SUPPLIED_LAW_NUMBER
+	var/ion_law	= "IonLaw" as text
+	var/zeroth_law = "ZerothLaw" as text
+	var/inherent_law = "InherentLaw" as text
+	var/supplied_law = "SuppliedLaw" as text
+	var/supplied_law_position = MIN_SUPPLIED_LAW_NUMBER as num
 	var/list/datum/ai_laws/law_list
 	var/tmp/obj/item/robotic_multibelt/multibelt_holder	//Currently selected multibelt.
 

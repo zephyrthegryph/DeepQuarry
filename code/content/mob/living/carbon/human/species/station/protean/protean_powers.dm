@@ -30,24 +30,24 @@ GLOBAL_TABLE(protean_power_verbs, GLOBAL_PROC_REF(build_protean_power_verbs))
 	return P?.try_activate(src)
 
 /datum/protean_power
-	var/name = "power"
-	var/desc = ""
+	var/name = "power" as text
+	var/desc = "" as text
 	var/icon = 'icons/mob/species/protean/protean_powers.dmi'
 	var/icon_state
 	/// FORM_FLAG_* this power can be used from.
-	var/allowed_forms = FORM_FLAG_HUMAN | FORM_FLAG_PROTEAN_BLOB
+	var/allowed_forms = FORM_FLAG_HUMAN | FORM_FLAG_PROTEAN_BLOB as num
 	/// Usable while folded into the control cluster.
-	var/usable_in_rig = FALSE
+	var/usable_in_rig = FALSE as num
 	/// ONLY usable while folded into the control cluster.
-	var/rig_only = FALSE
+	var/rig_only = FALSE as num
 	/// Needs open space (a turf) around the character.
-	var/needs_turf = FALSE
+	var/needs_turf = FALSE as num
 	/// Needs the character awake.
-	var/needs_conscious = TRUE
+	var/needs_conscious = TRUE as num
 	/// The hotkey verb that triggers this power.
 	var/verb_path
 	/// Listed in the Protean stat panel.
-	var/in_stat_panel = TRUE
+	var/in_stat_panel = TRUE as num
 	/// Stat panel button (an atom, so the panel can click it).
 	var/obj/effect/protean_power_button/button
 

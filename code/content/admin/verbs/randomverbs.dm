@@ -94,7 +94,7 @@ ADMIN_VERB_ONLY_CONTEXT_MENU(cmd_admin_subtle_message, R_HOLDER, "Subtle Message
 	question = "Message:"
 	encode = FALSE
 	timeout = 0
-	var/subject_required = FALSE
+	var/subject_required = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/admin_narrate)
 	ref_one(nameof(subject), /mob)
@@ -470,14 +470,14 @@ ADMIN_VERB(respawn_character, (R_ADMIN|R_REJUVINATE), "Spawn Character", "(Re)Sp
 	var/mob/actor
 	var/picked_ckey
 	var/location
-	var/announce = FALSE
-	var/inhabit = FALSE
+	var/announce = FALSE as num
+	var/inhabit = FALSE as num
 	/// "Yes"/"Assistant"/"No" when they were spawned before.
 	var/samejob
-	var/records = FALSE
+	var/records = FALSE as num
 	var/pickjob
-	var/equipment = FALSE
-	var/custom_job = FALSE
+	var/equipment = FALSE as num
+	var/custom_job = FALSE as num
 	var/custom_title
 	var/showy
 
@@ -656,7 +656,7 @@ CAPABILITIES(/datum/respawn_review)
 /datum/prompt/choice/respawn_review
 	rights = R_ADMIN|R_REJUVINATE
 	timeout = 0
-	var/stop_on_cancel = FALSE
+	var/stop_on_cancel = FALSE as num
 	var/next_step
 	recheck_on_open = TRUE
 
@@ -899,7 +899,7 @@ ADMIN_VERB(cmd_admin_add_freeform_ai_law, R_FUN, "Add Custom AI law", "Adds a cu
 	rights = R_FUN
 	recheck_on_open = TRUE
 	var/law
-	var/presented = FALSE
+	var/presented = FALSE as num
 
 /datum/prompt/choice/ion_message/recheck_extra()
 	var/mob/admin = answerer
@@ -1062,7 +1062,7 @@ ADMIN_VERB(admin_call_shuttle, R_ADMIN|R_SERVER, "Call Shuttle", "Calls the emer
 /// Each admin shuttle question checks the original actor's rights and the public shuttle location.
 /datum/prompt/choice/admin_call_shuttle
 	timeout = 0
-	var/recall = FALSE
+	var/recall = FALSE as num
 	recheck_on_open = TRUE
 
 /datum/prompt/choice/admin_call_shuttle/recheck_extra()
@@ -1284,7 +1284,7 @@ ADMIN_VERB(cmd_admin_droppod_spawn, R_SPAWN, "Drop Pod Atom", "Spawn a new atom/
 	timeout = 0
 	var/chosen_type
 	var/mob/living/drop_mob
-	var/needs_drop_mob = FALSE
+	var/needs_drop_mob = FALSE as num
 	var/podtype
 	var/feedback
 	recheck_on_open = TRUE
@@ -1379,10 +1379,10 @@ ADMIN_VERB(spawn_character_mob, R_SPAWN, "Spawn Character As Mob", "Spawn a spec
 /datum/prompt/choice/spawn_character
 	timeout = 0
 	var/picked_ckey
-	var/needs_picked = FALSE
+	var/needs_picked = FALSE as num
 	var/mob_type
-	var/use_name = FALSE
-	var/organs = FALSE
+	var/use_name = FALSE as num
+	var/organs = FALSE as num
 	recheck_on_open = TRUE
 
 /datum/prompt/choice/spawn_character/recheck_extra()
@@ -1393,7 +1393,7 @@ ADMIN_VERB(spawn_character_mob, R_SPAWN, "Spawn Character As Mob", "Spawn a spec
 /datum/prompt/text/spawn_character
 	timeout = 0
 	var/picked_ckey
-	var/needs_picked = FALSE
+	var/needs_picked = FALSE as num
 
 /datum/prompt/text/spawn_character/recheck_extra()
 	if(needs_picked && !GLOB.directory[picked_ckey])

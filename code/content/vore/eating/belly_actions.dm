@@ -161,7 +161,7 @@
 	buttons = TRUE
 	choices = list("No", "Yes")
 	var/mob/instigator
-	var/instigator_expected = FALSE
+	var/instigator_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/belly_instant_consent)
 	ref_one(nameof(instigator), /mob)

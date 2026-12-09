@@ -5,6 +5,6 @@
 	parent_type = /datum/lazy_state
 	/// The fields of one holder's row.
 	var/economic_department
-	var/economic_export_value = 0
-	var/economic_producer_account = 0
-	var/economic_sale_invoice_id = 0
+	var/economic_export_value = 0 as num
+	var/economic_producer_account = 0 as num
+	var/economic_sale_invoice_id = 0 as num

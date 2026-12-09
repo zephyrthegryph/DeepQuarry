@@ -26,11 +26,11 @@
 /// A compiled spawns() row.
 /datum/xform_spawn
 	var/what
-	var/n = 1
-	var/per = SPAWN_PER_STEP
+	var/n = 1 as num
+	var/per = SPAWN_PER_STEP as text
 	var/amount
-	var/scatter = 0
-	var/inherit = TRUE
+	var/scatter = 0 as num
+	var/inherit = TRUE as num
 	var/tell
 	var/audit
 	var/sfx

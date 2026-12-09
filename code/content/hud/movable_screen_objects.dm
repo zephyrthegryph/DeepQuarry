@@ -10,12 +10,12 @@
 
 /atom/movable/screen/movable
 	mouse_drag_pointer = 'icons/effects/mouse_pointers/screen_drag.dmi'
-	var/snap2grid = FALSE
+	var/snap2grid = FALSE as num
 	// TODO: Check if these can safely be deleted
-	var/moved = FALSE
-	var/locked = FALSE
-	var/x_off = -16
-	var/y_off = -16
+	var/moved = FALSE as num
+	var/locked = FALSE as num
+	var/x_off = -16 as num
+	var/y_off = -16 as num
 
 //Snap Screen Object
 //Tied to the grid, snaps to the nearest turf

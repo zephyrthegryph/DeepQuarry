@@ -19,7 +19,7 @@
 	attack_message_living = ", and your flesh burns from the blast wave"
 	attack_message_synth = ", and your plating burns from the blast wave"
 	attack_verb = "blasts"
-	var/exploding = FALSE
+	var/exploding = FALSE as num
 
 /datum/blob_type/explosive_lattice/on_attack(obj/structure/blob/B, mob/living/victim, def_zone) // This doesn't use actual bombs since they're too strong and it would hurt the blob.
 	if(exploding) // We're busy, don't infinite loop us.

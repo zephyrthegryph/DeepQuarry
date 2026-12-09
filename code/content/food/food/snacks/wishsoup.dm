@@ -15,7 +15,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/wishsoup)
 	configure(reagents(add = list(REAGENT_ID_WATER = 10, REAGENT_ID_NUTRIMENT = PROC_REF(wish_nutriment)), data = list(REAGENT_ID_NUTRIMENT = list("something good" = 8))))
 
 /// Rolled before init: one wish soup in four came true.
-/obj/item/reagent_containers/food/snacks/wishsoup/var/wished = FALSE
+/obj/item/reagent_containers/food/snacks/wishsoup/var/wished = FALSE as num
 
 /obj/item/reagent_containers/food/snacks/wishsoup/proc/roll_wish_desc(datum/roller/R)
 	return wished ? "A wish come true!" : desc

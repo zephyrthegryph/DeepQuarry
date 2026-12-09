@@ -2,9 +2,9 @@
 	density = TRUE
 	anchored = TRUE
 
-	var/working = FALSE
+	var/working = FALSE as num
 	var/negative_dir = null // ition
-	var/hand_fed = TRUE
+	var/hand_fed = TRUE as num
 
 // Its periodic work: work_step() while it is started (code/library/machine/started_work.dm).
 CAPABILITIES(/obj/machinery/recycling)
@@ -106,7 +106,7 @@ MSG_DEF_SELF(recycling/wrong_input, "it doesn't take that")
 	circuit = VARIANT(/obj/item/circuitboard/recycler_crusher)
 
 	working = FALSE
-	var/effic_factor = 0.5
+	var/effic_factor = 0.5 as num
 
 /obj/machinery/recycling/crusher/RefreshParts()
 	. = ..()
@@ -194,7 +194,7 @@ MSG_DEF_SELF(recycling/wrong_input, "it doesn't take that")
 	working = FALSE
 
 /// TRUE while it hands out dust piles (after a sort): dispense_if_possible() every 2 seconds.
-/obj/machinery/recycling/sorter/var/dispensing = FALSE
+/obj/machinery/recycling/sorter/var/dispensing = FALSE as num
 CAPABILITIES(/obj/machinery/recycling/sorter)
 	every(2 SECONDS, then(PROC_REF(dispense_if_possible)), when = nameof(dispensing))
 

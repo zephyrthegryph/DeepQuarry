@@ -1,27 +1,27 @@
 //Place for abilities that any /mob/living/simple_mob can use. Fluff-modular located file.
 /mob/living/simple_mob
 	// pounce proc specific
-	var/pouncing = 0 // if the user has toggled 'pounce mode' on
-	var/pounce_last = 0 // time of previous pounce
-	var/pounce_delay = 0 // pounce delay in game ticks
-	var/pounce_speed = 1 // pounce speed in idk?? 2 kinda fast tho
+	var/pouncing = 0 as num // if the user has toggled 'pounce mode' on
+	var/pounce_last = 0 as num // time of previous pounce
+	var/pounce_delay = 0 as num // pounce delay in game ticks
+	var/pounce_speed = 1 as num // pounce speed in idk?? 2 kinda fast tho
 
 	// icon handling for pounce: the draw swaps the icon file, state and offset while pouncing
 	var/icon_state_prepounce = null //icon state for 'preparing to pounce'. Null to not use any icon.
 
 	var/icon_pounce = null // icon filepath for pouncing (Flying through air). Null if same as original icon path.
 	var/icon_state_pounce = null // icon state for pouncing (Flying through air). Null to not use any icon.
-	var/icon_pounce_x = 0 // icon pixelshift x
-	var/icon_pounce_y = 0 // icon pixelshift y
+	var/icon_pounce_x = 0 as num // icon pixelshift x
+	var/icon_pounce_y = 0 as num // icon pixelshift y
 
 	//spitting
-	var/spit_delay = 20 // maximum spit fire rate
+	var/spit_delay = 20 as num // maximum spit fire rate
 	var/icon_overlay_spit = null // spit iconstate
 	var/icon_overlay_spit_pounce = null // spit while pouncing
 
 	//speen
-	var/speen_last = 0
-	var/speen_delay = 80 // maximum spin spam
+	var/speen_last = 0 as num
+	var/speen_delay = 80 as num // maximum spin spam
 
 
 

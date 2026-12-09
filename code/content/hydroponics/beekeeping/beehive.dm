@@ -6,16 +6,16 @@
 	density = TRUE
 	anchored = TRUE
 
-	var/closed = 0
-	var/honeycombs = 0 // Percent
+	var/closed = 0 as num
+	var/honeycombs = 0 as num // Percent
 	var/list/frames	// List of frames inside.
-	var/maxFrames = 5
+	var/maxFrames = 5 as num
 
 
 /// Percent.
-/obj/machinery/beehive/var/bee_count = 0
+/obj/machinery/beehive/var/bee_count = 0 as num
 /// Timer (machine steps).
-/obj/machinery/beehive/var/smoked = 0
+/obj/machinery/beehive/var/smoked = 0 as num
 /// Bees inside or smoke still clearing: the hive has something to tick.
 /obj/machinery/beehive/proc/hive_active()
 	return bee_count || smoked
@@ -213,8 +213,8 @@ MSG_DEF_SELF(beehive/bees_angry, span_notice("The bees won't let you take the ho
 	density = TRUE
 	use_power = USE_POWER_IDLE
 
-	var/processing = 0
-	var/honey = 0
+	var/processing = 0 as num
+	var/honey = 0 as num
 
 
 
@@ -294,7 +294,7 @@ MSG_DEF_SELF(honey_extractor/honey, "there is no honey in it")
 	icon_state = "honeyframe"
 	w_class = ITEMSIZE_SMALL
 
-	var/honey = 0
+	var/honey = 0 as num
 
 
 /obj/item/honey_frame/proc/appearance_has_honey()
@@ -351,7 +351,7 @@ CAPABILITIES(/obj/item/beehive_assembly)
 	desc = "Contains a queen bee and some worker bees. Everything you'll need to start a hive!"
 	icon = 'icons/obj/beekeeping.dmi'
 	icon_state = "beepack"
-	var/full = 1
+	var/full = 1 as num
 
 /// The look (the draw sweep: from its layers).
 /obj/item/bee_pack/draw(datum/look/look)

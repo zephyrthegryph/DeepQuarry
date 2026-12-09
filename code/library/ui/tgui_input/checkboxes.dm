@@ -9,7 +9,7 @@
 	/// List of selected items
 	var/list/choices
 	/// Time when the input was created
-	var/start_time = 0
+	var/start_time = 0 as num
 	/// Timeout for the input
 	var/timeout
 	/// Whether the input was closed

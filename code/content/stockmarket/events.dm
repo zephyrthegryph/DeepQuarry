@@ -1,15 +1,15 @@
 #define TIME_MULTIPLIER 0.7 // so I can speed up/slow down shit
 
 /datum/stockEvent
-	var/name = "event"
+	var/name = "event" as text
 	COOLDOWN_DECLARE(next_phase)
 	var/tmp/datum/stock/company
-	var/current_title = "A company holding a pangalactic conference in the Seattle Conference Center, Seattle, Earth"
+	var/current_title = "A company holding a pangalactic conference in the Seattle Conference Center, Seattle, Earth" as text
 	var/current_desc = "We will continue to monitor their stocks as the situation unfolds."
-	var/phase_id = 0
-	var/hidden = 0
-	var/finished = 0
-	var/last_change = 0
+	var/phase_id = 0 as num
+	var/hidden = 0 as num
+	var/finished = 0 as num
+	var/last_change = 0 as num
 
 /datum/stockEvent/proc/event_tick()
 	if (finished)
@@ -28,9 +28,9 @@
 
 /datum/stockEvent/product
 	name = "product"
-	var/product_name = ""
+	var/product_name = "" as text
 	var/tmp/datum/article/product_article
-	var/effect = 0
+	var/effect = 0 as num
 
 /datum/stockEvent/product/New(datum/stock/S)
 	rel_set(src, nameof(company), S)
@@ -65,8 +65,8 @@
 
 /datum/stockEvent/bankruptcy
 	name = "bankruptcy"
-	var/effect = 0
-	var/bailout_millions = 0
+	var/effect = 0 as num
+	var/bailout_millions = 0 as num
 
 /datum/stockEvent/bankruptcy/New(datum/stock/S)
 	hidden = 1
@@ -141,11 +141,11 @@
 
 /datum/stockEvent/arrest
 	name = "arrest"
-	var/female = 0
-	var/tname = "Elvis Presley"
-	var/position = "CEO"
-	var/offenses = "murder"
-	var/effect = 0
+	var/female = 0 as num
+	var/tname = "Elvis Presley" as text
+	var/position = "CEO" as text
+	var/offenses = "murder" as text
+	var/effect = 0 as num
 
 /datum/stockEvent/arrest/New(datum/stock/S)
 	hidden = 1

@@ -132,11 +132,11 @@
 
 /datum/act/eval
 	/// TRUE while the map loads (capability init hooks).
-	var/mapload = FALSE
+	var/mapload = FALSE as num
 
 /datum/capability
 	/// HOLDER_HOOK_* bits: which of the lifecycle hooks below this definition overrides (the lifecycle skips the capability otherwise).
-	var/holder_hooks = 0
+	var/holder_hooks = 0 as num
 
 /// The hooks of a capability with code of its own, all x(datum/act/A) with A.holder and A.cap set: `on_holder_preinit` runs before the
 /// parent type's init code reads the holder, `on_holder_init` after the capability is initialized, `on_holder_destroy` first in the

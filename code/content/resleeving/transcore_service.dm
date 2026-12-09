@@ -15,18 +15,18 @@ SYSTEM_DEF(transcore)
 	name = "Transcore"
 	periodic_runlevels = RUNLEVEL_GAME
 	/// TRUE while a pass that ran out of budget waits to resume.
-	VAR_PRIVATE/resuming = FALSE
+	VAR_PRIVATE/resuming = FALSE as num
 	// The old subsystem depended on SSmapping; boot right after it, as before. SSatoms depends on it,
 	// since mapload resleeving machines register with the databases.
 	needs = list(/datum/system/mapping)
 
 	// THINGS
-	var/overdue_time = 6 MINUTES			// Has to be a multiple of the lane's 3 minute cadence, or else will just round up anyway.
+	var/overdue_time = 6 MINUTES as num			// Has to be a multiple of the lane's 3 minute cadence, or else will just round up anyway.
 
-	var/current_step = SSTRANSCORE_IMPLANTS
+	var/current_step = SSTRANSCORE_IMPLANTS as num
 
-	var/cost_backups = 0
-	var/cost_implants = 0
+	var/cost_backups = 0 as num
+	var/cost_implants = 0 as num
 
 	var/list/datum/transcore_db/databases = list()	// Holds instances of each database
 	var/datum/transcore_db/default_db // The default if no specific one is used
@@ -172,7 +172,7 @@ SYSTEM_DEF(transcore)
 	/// All OPERATING backup implants that are being ticked (a relation list: a deleted one drops out).
 	var/list/implants
 
-	var/core_dumped = FALSE
+	var/core_dumped = FALSE as num
 	var/key // Key for this DB
 
 CAPABILITIES(/datum/transcore_db)

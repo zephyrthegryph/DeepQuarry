@@ -7,7 +7,7 @@
 	icon_state = "coin"
 	w_class = ITEMSIZE_TINY
 	var/string_attached
-	var/sides = 2
+	var/sides = 2 as num
 
 /obj/item/coin/gold
 	name = MAT_GOLD + " coin"
@@ -87,7 +87,7 @@
 	icon_state = "coin_uranium"
 	MATERIAL_BULK(MAT_URANIUM, 250)
 	COOLDOWN_DECLARE(event_cooldown)
-	var/active = 0
+	var/active = 0 as num
 
 CAPABILITIES(/obj/item/coin/uranium)
 	every(2 SECONDS, then(PROC_REF(uranium_coin_step)))
@@ -202,8 +202,8 @@ CAPABILITIES(/obj/item/coin)
 	desc = "A curious triangular coin made primarily of some kind of dark, smooth metal. "
 	icon_state = "triangle"
 	w_class = ITEMSIZE_TINY
-	var/sides = 2
-	var/value = 1
+	var/sides = 2 as num
+	var/value = 1 as num
 
 /obj/item/aliencoin/basic
 

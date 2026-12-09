@@ -14,7 +14,7 @@
 	var/list/welder_salvage
 	var/static/list/wirecutters_salvage = list(/obj/item/stack/cable_coil)
 	var/list/crowbar_salvage
-	var/salvage_num = 5
+	var/salvage_num = 5 as num
 
 CAPABILITIES(/obj/effect/decal/mecha_wreckage)
 	rolls(nameof(welder_salvage), PROC_REF(roll_welder_salvage))

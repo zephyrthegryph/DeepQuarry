@@ -8,8 +8,8 @@
 	size = 7
 	requires_ntnet = TRUE
 	available_on_ntnet = TRUE
-	var/stored_login = ""
-	var/stored_password = ""
+	var/stored_login = "" as text
+	var/stored_password = "" as text
 	usage_flags = PROGRAM_ALL
 	category = PROG_OFFICE
 

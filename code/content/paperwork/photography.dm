@@ -34,7 +34,7 @@ GLOBAL_VAR_INIT(photo_count, 0)
 	var/scribble	//Scribble on the back.
 	var/icon/tiny
 
-	var/photo_size = 3
+	var/photo_size = 3 as num
 	resistance_flags = FLAMMABLE
 	/// The drawing of this photo's picture while its atoms' pictures are being drawn (photo_render); null once it is filled.
 	var/datum/photo_render/rendering
@@ -192,12 +192,12 @@ CAPABILITIES(/obj/item/storage/photo_album)
 	item_state = "camera"
 	w_class = ITEMSIZE_SMALL
 	MATERIAL_BULK(MAT_STEEL, 2000)
-	var/pictures_max = 10
-	var/pictures_left = 10
-	var/on = 1
-	var/icon_on = "camera"
-	var/icon_off = "camera_off"
-	var/size = 3
+	var/pictures_max = 10 as num
+	var/pictures_left = 10 as num
+	var/on = 1 as num
+	var/icon_on = "camera" as text
+	var/icon_off = "camera_off" as text
+	var/size = 3 as num
 	var/list/picture_planes
 
 /// Old Set Photo Focus verb.
@@ -266,13 +266,13 @@ CAPABILITIES(/obj/item/camera)
 	var/obj/item/photo/photo
 	/// Copies made of it before the picture was finished: filled with it too.
 	var/list/copies
-	var/size = 3
+	var/size = 3 as num
 	/// list(list(picture or null, portrait key, lying, x, y, blend)) in layer order.
 	var/list/entries
 	/// The areas, drawn last: entries as above.
 	var/list/tops
-	var/pending = 0
-	var/done = FALSE
+	var/pending = 0 as num
+	var/done = FALSE as num
 
 
 CAPABILITIES(/datum/photo_render)

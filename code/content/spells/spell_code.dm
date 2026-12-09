@@ -1,54 +1,54 @@
 /datum/spell
-	var/name = "Spell"
-	var/desc = "A spell"
+	var/name = "Spell" as text
+	var/desc = "A spell" as text
 	parent_type = /datum
-	var/panel = "Spells"//What panel the proc holder needs to go on.
+	var/panel = "Spells" as text//What panel the proc holder needs to go on.
 
-	var/school = "evocation" //not relevant at now, but may be important later if there are changes to how spells work. the ones I used for now will probably be changed... maybe spell presets? lacking flexibility but with some other benefit?
+	var/school = "evocation" as text //not relevant at now, but may be important later if there are changes to how spells work. the ones I used for now will probably be changed... maybe spell presets? lacking flexibility but with some other benefit?
 
-	var/charge_type = Sp_RECHARGE //can be recharge or charges, see charge_max and charge_counter descriptions; can also be based on the holder's vars now, use "holder_var" for that
+	var/charge_type = Sp_RECHARGE as text //can be recharge or charges, see charge_max and charge_counter descriptions; can also be based on the holder's vars now, use "holder_var" for that
 
-	var/charge_max = 100 //recharge time in deciseconds if charge_type = Sp_RECHARGE or starting charges if charge_type = Sp_CHARGES
-	var/charge_counter = 0 //can only cast spells if it equals recharge, ++ each decisecond if charge_type = Sp_RECHARGE or -- each cast if charge_type = Sp_CHARGES
-	var/still_recharging_msg = span_notice("The spell is still recharging.")
+	var/charge_max = 100 as num //recharge time in deciseconds if charge_type = Sp_RECHARGE or starting charges if charge_type = Sp_CHARGES
+	var/charge_counter = 0 as num //can only cast spells if it equals recharge, ++ each decisecond if charge_type = Sp_RECHARGE or -- each cast if charge_type = Sp_CHARGES
+	var/still_recharging_msg = span_notice("The spell is still recharging.") as text
 
-	var/silenced = 0 //not a binary - the length of time we can't cast this for
+	var/silenced = 0 as num //not a binary - the length of time we can't cast this for
 
-	var/holder_var_type = "trauma" //only used if charge_type equals to "holder_var"
-	var/holder_var_amount = 20 //same. The amount adjusted with the mob's var when the spell is used
+	var/holder_var_type = "trauma" as text //only used if charge_type equals to "holder_var"
+	var/holder_var_amount = 20 as num //same. The amount adjusted with the mob's var when the spell is used
 
-	var/spell_flags = NEEDSCLOTHES
-	var/invocation = "HURP DURP"	//what is uttered when the wizard casts the spell
-	var/invocation_type = SpI_NONE	//can be none, whisper, shout, and emote
-	var/range = 7					//the range of the spell; outer radius for aoe spells
-	var/message = ""				//whatever it says to the guy affected by it
-	var/selection_type = "view"		//can be "range" or "view"
+	var/spell_flags = NEEDSCLOTHES as num
+	var/invocation = "HURP DURP" as text	//what is uttered when the wizard casts the spell
+	var/invocation_type = SpI_NONE as text	//can be none, whisper, shout, and emote
+	var/range = 7 as num					//the range of the spell; outer radius for aoe spells
+	var/message = "" as text				//whatever it says to the guy affected by it
+	var/selection_type = "view" as text		//can be "range" or "view"
 	var/tmp/atom/movable/holder	//where the spell is. Normally the user, can be an item
-	var/duration = 0 //how long the spell lasts
+	var/duration = 0 as num //how long the spell lasts
 
 	var/list/spell_levels
 	var/static/list/level_max = list(Sp_TOTAL = 4, Sp_SPEED = 4, Sp_POWER = 0) //maximum possible levels in each category. Total does cover both.
-	var/cooldown_reduc = 0		//If set, defines how much charge_max drops by every speed upgrade
-	var/delay_reduc = 0
-	var/cooldown_min = 0 //minimum possible cooldown for a charging spell
+	var/cooldown_reduc = 0 as num		//If set, defines how much charge_max drops by every speed upgrade
+	var/delay_reduc = 0 as num
+	var/cooldown_min = 0 as num //minimum possible cooldown for a charging spell
 
-	var/overlay = 0
+	var/overlay = 0 as num
 	var/overlay_icon = 'icons/obj/wizard.dmi'
-	var/overlay_icon_state = "spell"
-	var/overlay_lifespan = 0
+	var/overlay_icon_state = "spell" as text
+	var/overlay_lifespan = 0 as num
 
-	var/sparks_spread = 0
-	var/sparks_amt = 0 //cropped at 10
-	var/smoke_spread = 0 //1 - harmless, 2 - harmful
-	var/smoke_amt = 0 //cropped at 10
+	var/sparks_spread = 0 as num
+	var/sparks_amt = 0 as num //cropped at 10
+	var/smoke_spread = 0 as num //1 - harmless, 2 - harmful
+	var/smoke_amt = 0 as num //cropped at 10
 
-	var/critfailchance = 0
+	var/critfailchance = 0 as num
 
-	var/cast_delay = 1
-	var/cast_sound = ""
+	var/cast_delay = 1 as num
+	var/cast_sound = "" as text|null
 
-	var/hud_state = "" //name of the icon used in generating the spell hud object
-	var/override_base = ""
+	var/hud_state = "" as text //name of the icon used in generating the spell hud object
+	var/override_base = "" as text
 
 CAPABILITIES(/datum/spell)
 	per_type(nameof(spell_levels), PROC_REF(build_spell_levels), copy_on_write = TRUE)
@@ -63,7 +63,7 @@ CAPABILITIES(/datum/spell)
 ///////////////////////
 
 /// TRUE while recharging: recharge_tick() adds a second's worth every second (its every() in CAPABILITIES(/datum/spell)).
-/datum/spell/var/recharging = FALSE
+/datum/spell/var/recharging = FALSE as num
 
 /datum/spell/New()
 	..()
@@ -166,7 +166,7 @@ CAPABILITIES(/datum/spell)
 
 /// The answers to a spell's target questions, and the cast's charge flag.
 /datum/ask_sequence/spell_cast
-	var/skipcharge = 0
+	var/skipcharge = 0 as num
 
 
 /datum/spell/proc/cast(list/targets, mob/user) //the actual meat of the spell

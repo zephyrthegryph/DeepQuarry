@@ -8,10 +8,10 @@
 	item_state = "electronic"
 	flags = NOBLUDGEON
 
-	var/reveal_fingerprints = TRUE
-	var/reveal_incompletes = FALSE
-	var/reveal_blood = TRUE
-	var/reveal_fibers = FALSE
+	var/reveal_fingerprints = TRUE as num
+	var/reveal_incompletes = FALSE as num
+	var/reveal_blood = TRUE as num
+	var/reveal_fibers = FALSE as num
 
 
 CAPABILITIES(/obj/item/detective_scanner)

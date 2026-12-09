@@ -20,33 +20,33 @@
 /obj/machinery/telecomms
 	icon = 'icons/obj/stationobjs.dmi'
 	var/list/links // list of machines this machine is linked to
-	var/traffic = 0 // value increases as traffic increases
-	var/netspeed = 5 // how much traffic to lose per tick (50 gigabytes/second * netspeed)
+	var/traffic = 0 as num // value increases as traffic increases
+	var/netspeed = 5 as num // how much traffic to lose per tick (50 gigabytes/second * netspeed)
 	var/list/autolinkers // list of text/number values to link with
-	var/id = "NULL" // identification string
-	var/network = "NULL" // the network of the machinery
+	var/id = "NULL" as text // identification string
+	var/network = "NULL" as text // the network of the machinery
 
 	var/list/freq_listening // list of frequencies to tune into: if none, will listen to all
 	/// Copies of signals this machine is holding until a delayed handler runs (defer_signal()); it ends each one when the handler is done.
 	var/list/datum/signal/held_signals
 
-	var/machinetype = 0 // just a hacky way of preventing alike machines from pairing
-	var/toggled = TRUE 	// switched on (it runs while switched on and working: STAT running)
+	var/machinetype = 0 as num // just a hacky way of preventing alike machines from pairing
+	var/toggled = TRUE as num 	// switched on (it runs while switched on and working: STAT running)
 	max_integrity = 100
-	var/produces_heat = 1	//whether the machine will produce heat when on.
+	var/produces_heat = 1 as num	//whether the machine will produce heat when on.
 	/// Dissipates its idle heat a few kelvin above the room.
-	var/delay = 10 // how many machine frames between its thermal steps, less one
-	var/long_range_link = 0	// Can you link it across Z levels or on the otherside of the map? (Relay & Hub)
-	var/hide = 0				// Is it a hidden machine?
-	var/listening_level = 0	// 0 = auto set in New() - this is the z level that the machine is listening to.
+	var/delay = 10 as num // how many machine frames between its thermal steps, less one
+	var/long_range_link = 0 as num	// Can you link it across Z levels or on the otherside of the map? (Relay & Hub)
+	var/hide = 0 as num				// Is it a hidden machine?
+	var/listening_level = 0 as num	// 0 = auto set in New() - this is the z level that the machine is listening to.
 
 	var/datum/looping_sound/tcomms/soundloop
 
 	/// The range of a ranged machine (the receiver, the broadcaster): the name of its window option, or FALSE.
 	var/ranged = FALSE
-	var/overmap_range = 0
-	var/overmap_range_min = 0
-	var/overmap_range_max = 5
+	var/overmap_range = 0 as num
+	var/overmap_range_min = 0 as num
+	var/overmap_range_max = 5 as num
 
 /// Whether the node passes signals: switched on and working.
 STAT(/obj/machinery/telecomms, running, ALL)
@@ -382,8 +382,8 @@ CAPABILITIES(/obj/machinery/telecomms/hub)
 	circuit = /obj/item/circuitboard/telecomms/relay
 	netspeed = 5
 	long_range_link = 1
-	var/broadcasting = 1
-	var/receiving = 1
+	var/broadcasting = 1 as num
+	var/receiving = 1 as num
 
 /obj/machinery/telecomms/relay/forceMove(atom/destination, direction, movetime)
 	. = ..(destination, direction, movetime)
@@ -435,7 +435,7 @@ CAPABILITIES(/obj/machinery/telecomms/hub)
 	machinetype = 2
 	circuit = /obj/item/circuitboard/telecomms/bus
 	netspeed = 40
-	var/change_frequency = ZERO_FREQ
+	var/change_frequency = ZERO_FREQ as num
 
 /obj/machinery/telecomms/bus/receive_information(datum/signal/signal, obj/machinery/telecomms/machine_from)
 
@@ -484,7 +484,7 @@ CAPABILITIES(/obj/machinery/telecomms/hub)
 	machinetype = 3
 	delay = 5
 	circuit = /obj/item/circuitboard/telecomms/processor
-	var/process_mode = 1 // 1 = Uncompress Signals, 0 = Compress Signals
+	var/process_mode = 1 as num // 1 = Uncompress Signals, 0 = Compress Signals
 
 CAPABILITIES(/obj/machinery/telecomms/processor)
 	configure(uses_power(idle = 600))
@@ -523,16 +523,16 @@ CAPABILITIES(/obj/machinery/telecomms/processor)
 	circuit = /obj/item/circuitboard/telecomms/server
 	var/list/log_entries
 	var/list/stored_names
-	var/totaltraffic = 0 // gigabytes (if > 1024, divide by 1024 -> terrabytes)
+	var/totaltraffic = 0 as num // gigabytes (if > 1024, divide by 1024 -> terrabytes)
 
 	// ALLOW(instance_list): d: telecomms server state
 	var/list/memory = list()	// stored memory
-	var/rawcode = ""	// the code to compile (raw text)
+	var/rawcode = "" as text	// the code to compile (raw text)
 	var/datum/TCS_Compiler/Compiler	// the compiler that compiles and runs the code
-	var/autoruncode = 0		// 1 if the code is set to run every time a signal is picked up
+	var/autoruncode = 0 as num		// 1 if the code is set to run every time a signal is picked up
 
-	var/encryption = "null" // encryption key: ie "password"
-	var/salt = "null"		// encryption salt: ie "123comsat"
+	var/encryption = "null" as text // encryption key: ie "password"
+	var/salt = "null" as text		// encryption salt: ie "123comsat"
 							// would add up to md5("password123comsat")
 	var/obj/item/radio/headset/server_radio = null
 	/// The radio a script's broadcast() speaks through when it names no source (an intercom).
@@ -670,9 +670,9 @@ CAPABILITIES(/obj/machinery/telecomms/server)
 
 /datum/comm_log_entry
 	var/parameters // lazily populated carbon-copy to signal.data[]
-	var/name = "data packet (#)"
-	var/garbage_collector = 1 // if set to 0, will not be garbage collected
-	var/input_type = "Speech File"
+	var/name = "data packet (#)" as text
+	var/garbage_collector = 1 as num // if set to 0, will not be garbage collected
+	var/input_type = "Speech File" as text
 
 //Generic telecomm connectivity test proc
 /proc/can_telecomm(atom/A, atom/B, ad_hoc = FALSE)

@@ -17,11 +17,11 @@
 	var/list/placed_chips_pone
 	var/list/placed_chips_ptwo
 	var/list/winning_tiles
-	var/grid_x_size = 7
-	var/grid_y_size = 6
-	var/win_count = 4
-	var/player_one_color = "yellow"
-	var/player_two_color = "red"
+	var/grid_x_size = 7 as num
+	var/grid_y_size = 6 as num
+	var/win_count = 4 as num
+	var/player_one_color = "yellow" as text
+	var/player_two_color = "red" as text
 	var/winner
 	var/static/list/possible_colors = list("red", "yellow", "green", "orange", "blue", "cyan")
 

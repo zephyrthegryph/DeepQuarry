@@ -8,7 +8,7 @@
 	icon_screen = "cameras"
 	circuit = /obj/item/circuitboard/security
 
-	var/mapping = 0//For the overview file, interesting bit of code.
+	var/mapping = 0 as num//For the overview file, interesting bit of code.
 	var/list/network = list() // ALLOW(instance_list): d: camera console network filter; many call sites
 
 	var/datum/tgui_module/camera/camera
@@ -87,7 +87,7 @@ CAPABILITIES(/obj/machinery/computer/security)
 	var/obj/effect/overlay/vis/pinboard
 	var/atom/showing
 
-	var/enabled = TRUE // on or off
+	var/enabled = TRUE as num // on or off
 
 REGISTRY_MEMBERSHIP(/obj/machinery/computer/security/telescreen/entertainment, REGISTRY_ENTERTAINMENT_SCREENS)
 

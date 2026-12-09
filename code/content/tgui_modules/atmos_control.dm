@@ -2,7 +2,7 @@
 	name = "Atmospherics Control"
 	/// A private access-check object (owned: built in New).
 	var/obj/access
-	var/emagged = 0
+	var/emagged = 0 as num
 	/// The window it is open in, while it is.
 	var/datum/tgui/ui_ref
 	/// Alarms this console is limited to (weak: the machines own themselves); empty means every alarm.

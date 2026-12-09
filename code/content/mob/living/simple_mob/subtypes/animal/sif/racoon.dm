@@ -40,7 +40,7 @@
 
 	var/obj/item/clothing/head/hat = null // The hat the Sakimm may be wearing.
 	var/static/list/friend_loot_list = list(/obj/item/coin)	// What will make this animal non-hostile if held?
-	var/randomize_size = TRUE
+	var/randomize_size = TRUE as num
 
 /mob/living/simple_mob/animal/sif/sakimm/proc/remove_hat_op(datum/act/op/A)
 	drop_hat(A.actor)

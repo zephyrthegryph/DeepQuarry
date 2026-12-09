@@ -128,15 +128,15 @@
 /datum/ai_brain
 	/// Writes propagate to /mob/living/simple_mob.ai_attack_on_sight; reads
 	/// return that flag directly via vv_edit_var + set_attack_on_sight/get_hostile.
-	var/hostile = TRUE
+	var/hostile = TRUE as num
 	/// Adds /datum/ai_behavior/maul_unconscious to effective behaviors when TRUE.
-	var/mauling = TRUE
+	var/mauling = TRUE as num
 	/// Adds /datum/ai_behavior/return_home when TRUE.
-	var/returns_home = FALSE
+	var/returns_home = FALSE as num
 	/// Toggles whether idle_wander behavior fires. Default TRUE.
-	var/wander = TRUE
+	var/wander = TRUE as num
 	/// Used by return_home behavior to gate the threshold.
-	var/max_home_distance = 7
+	var/max_home_distance = 7 as num
 	/// Destination turf for a one-shot walk. Set via give_destination, read by
 	/// /datum/ai_behavior/walk_to_destination.
 	var/tmp/turf/destination
