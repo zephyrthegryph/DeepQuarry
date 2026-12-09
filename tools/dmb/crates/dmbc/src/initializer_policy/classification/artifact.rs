@@ -79,6 +79,8 @@ pub struct InitializerArtifacts {
     pub declined: AtomicU64,
     /// Writes taken from the classification rows by key (no store visit, evaluation or bind).
     pub rows_reused: AtomicU64,
+    /// Owners whose keys were taken from their rows by position (`parallel::take_owner_whole`): no key computed.
+    pub owners_whole: AtomicU64,
     /// The retained session's query database: receipts are certified by its current answers.
     pub(crate) query_db: Option<Arc<crate::query_db::QueryDb>>,
 }
@@ -100,6 +102,7 @@ impl Default for InitializerArtifacts {
             recomputed: AtomicU64::new(0),
             declined: AtomicU64::new(0),
             rows_reused: AtomicU64::new(0),
+            owners_whole: AtomicU64::new(0),
             query_db: None,
         }
     }
@@ -154,6 +157,7 @@ impl InitializerArtifacts {
             recomputed: AtomicU64::new(0),
             declined: AtomicU64::new(0),
             rows_reused: AtomicU64::new(0),
+            owners_whole: AtomicU64::new(0),
             query_db: self.query_db.clone(),
         })
     }
@@ -293,6 +297,7 @@ impl InitializerArtifacts {
             recomputed: AtomicU64::new(0),
             declined: AtomicU64::new(0),
             rows_reused: AtomicU64::new(0),
+            owners_whole: AtomicU64::new(0),
             query_db: None,
         }
     }

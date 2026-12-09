@@ -491,20 +491,22 @@ fn project_inner(
     };
     drop(phase);
     let phase = dm_profile::detail_timer("init.projection.default_index");
-    let mut seen = HashSet::new();
+    // Each occurrence once, by occurrence id (dense in source order).
+    let mut seen = vec![false; occurrences.len()];
     let mut fields = Vec::new();
     let mut field_placements = FieldPlacements::default();
-    let default_index: HashMap<_, _> = defaults
-        .into_iter()
-        .flat_map(|ledger| ledger.iter())
-        .filter(|value| {
-            matches!(
-                value.origin_kind,
-                dm_tree::initializers::InitializerOriginKind::Declaration(_)
-            )
-        })
-        .map(|value| (value.occurrence, value.value))
-        .collect();
+    // Each occurrence's default by occurrence id (dense in source order): an array slot per occurrence, no hashing.
+    let mut default_index: Vec<Option<&DefaultValue>> = vec![None; occurrences.len()];
+    for value in defaults.into_iter().flat_map(|ledger| ledger.iter()).filter(|value| {
+        matches!(
+            value.origin_kind,
+            dm_tree::initializers::InitializerOriginKind::Declaration(_)
+        )
+    }) {
+        if let Some(slot) = default_index.get_mut(value.occurrence.0 as usize) {
+            *slot = Some(value.value);
+        }
+    }
     let mut retention = artifacts
         .filter(|_| defaults.is_some())
         .and_then(|store| store.begin(source, order, &default_index));
@@ -516,8 +518,10 @@ fn project_inner(
     drop(phase);
     let phase = dm_profile::detail_timer("init.projection.members");
     for &id in order {
-        if !seen.insert(id) {
-            return Err(ProjectionError::IncompleteOrder);
+        match seen.get_mut(id.0 as usize) {
+            Some(seen) if !*seen => *seen = true,
+            Some(_) => return Err(ProjectionError::IncompleteOrder),
+            None => return Err(ProjectionError::InvalidOccurrence(id)),
         }
         let occurrence = source
             .occurrences
@@ -528,13 +532,16 @@ fn project_inner(
             continue;
         };
         let contribution = match retention.as_mut() {
-            Some(request) => {
-                request.produce(tree, member_id, default_index.get(&id).copied(), evaluator)?
-            }
+            Some(request) => request.produce(
+                tree,
+                member_id,
+                default_index.get(id.0 as usize).copied().flatten(),
+                evaluator,
+            )?,
             None => member_contribution::produce(
                 tree,
                 member_id,
-                default_index.get(&id).copied(),
+                default_index.get(id.0 as usize).copied().flatten(),
                 defaults.is_some(),
                 evaluator,
             )?,
@@ -567,10 +574,22 @@ fn project_inner(
     }
     drop(phase);
     let phase = dm_profile::detail_timer("init.projection.retention_finish");
+    let retained = retention.is_some();
     if let Some(request) = retention {
         request.finish();
     }
     drop(phase);
+    if let (true, Some(store)) = (retained, artifacts) {
+        use std::sync::atomic::Ordering::Relaxed;
+        crate::daemon_eprintln!(
+            "native init projection: {} owners kept from the store, {} recomputed, {} declined; {} occurrences placed, {} fields",
+            store.hits.load(Relaxed),
+            store.recomputed.load(Relaxed),
+            store.declined.load(Relaxed),
+            order.len(),
+            fields.len(),
+        );
+    }
     let phase = dm_profile::detail_timer("init.projection.methods");
     let methods = match method_request {
         Some(request) => request.finish(),
