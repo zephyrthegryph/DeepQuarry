@@ -170,9 +170,10 @@ policy = children-lru
 cap_mb = 100
 age_days = 14
 
-[cache.dmb-build-src]
+[cache.publish-src]
 # The publish source tree (tools/build/lib/dmbc_publish_source.ts): HEAD's compiler sources, copied file by file so the publish build
-# always compiles one path. About 120 MB; a lost file is rewritten by the next publish (a lost .blobs.json rewrites them all, once).
+# always compiles one path. Not named dmb-*: a pre-delegation copy of disk_budget.sh removes an unknown dmb-* directory, but only
+# reports one with this name (it was dmb-build-src until 2026-12-09). About 120 MB; a lost file is rewritten by the next publish (a lost .blobs.json rewrites them all, once).
 policy = children-lru
 cap_mb = 1024
 age_days = 30
