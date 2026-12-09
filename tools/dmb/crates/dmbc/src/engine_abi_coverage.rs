@@ -43,7 +43,53 @@ pub enum BoundarySelection {
 /// or a newly decoded unrelated template cannot replace this authority.
 pub struct NamedEngineCoverage<'a> {
     engine: &'a EngineSnapshot,
-    native_names: HashSet<(SymbolId, SymbolId)>,
+    native_names: &'static HashSet<(SymbolId, SymbolId)>,
+}
+
+/// The last request's boundary selections, by ordinal of its callable graph (`None`: a source predecessor, which has no
+/// boundary). A unit's selection is a function of its graph meaning (identity, definition, immediate predecessor), its
+/// owner's ancestry and the engine (`NamedEngineCoverage::select_unit`), so an entry whose meaning and owner ancestry are
+/// its row's keeps the row's selection (`boundaries_retained`).
+pub(crate) struct SelectionRows {
+    engine: u128,
+    graph: std::sync::Arc<dm_tree::frontend::CallableAbiGraph>,
+    rows: Vec<Option<BoundarySelection>>,
+}
+
+/// The native name catalog, parsed once: it is the compiled-in fixture.
+fn native_names() -> Result<&'static HashSet<(SymbolId, SymbolId)>, String> {
+    static NAMES: std::sync::OnceLock<Result<HashSet<(SymbolId, SymbolId)>, String>> = std::sync::OnceLock::new();
+    NAMES
+        .get_or_init(|| {
+            let catalog: serde_json::Value = serde_json::from_slice(include_bytes!(
+                "../../../fixtures/native_template_nativebuiltins_5161687.json"
+            ))
+            .map_err(|e| e.to_string())?;
+            let types = catalog["Types"]
+                .as_array()
+                .ok_or("native type catalog missing")?;
+            let procedures = catalog["Procs"]
+                .as_array()
+                .ok_or("native proc catalog missing")?;
+            let mut native_names = HashSet::new();
+            for proc in procedures {
+                let name = proc["Name"].as_str().ok_or("native proc name missing")?;
+                if name.starts_with('<') {
+                    continue;
+                }
+                let owner = match proc["OwningTypeId"].as_u64() {
+                    Some(id) => types
+                        .get(usize::try_from(id).map_err(|_| "native owner overflow")?)
+                        .and_then(|ty| ty["Path"].as_str())
+                        .ok_or("native owner missing")?,
+                    None => "/",
+                };
+                native_names.insert((SymbolId::of(owner), SymbolId::of(name)));
+            }
+            Ok(native_names)
+        })
+        .as_ref()
+        .map_err(Clone::clone)
 }
 impl<'a> NamedEngineCoverage<'a> {
     /// Captured host configuration must include this value. It binds the finite
@@ -75,17 +121,123 @@ impl<'a> NamedEngineCoverage<'a> {
     ) -> Result<BTreeMap<UnitIdentity, crate::driver_facts::BoundaryAbi>, String> {
         let mut result = BTreeMap::new();
         for (unit, selection) in self.select_with_units(frontend, units)? {
+            if let Some(boundary) = self.boundary_of(frontend, units, unit, selection)? {
+                result.insert(unit, boundary);
+            }
+        }
+        Ok(result)
+    }
+    /// [`Self::boundaries_with_units`] by unit identity: a unit whose graph meaning and owner ancestry are those of the
+    /// last request's row (`held`) keeps the row's selection; only the others are selected (each an ancestry walk).
+    /// `verify` selects every unit as well and reports a kept selection that differs.
+    pub(crate) fn boundaries_retained(
+        &self,
+        frontend: &ColdFrontend,
+        units: &BTreeMap<UnitIdentity, MemberId>,
+        held: &std::sync::Mutex<Option<std::sync::Arc<SelectionRows>>>,
+        verify: bool,
+    ) -> Result<BTreeMap<UnitIdentity, crate::driver_facts::BoundaryAbi>, String> {
+        let _timer = dm_profile::detail_timer("abi.inputs.boundaries");
+        let mut slot = held.lock().unwrap_or_else(|error| error.into_inner());
+        let previous = slot.take().filter(|rows| rows.engine == self.engine.identity());
+        let graph = match frontend.callable_abi_roster() {
+            Ok(Some(roster)) => std::sync::Arc::clone(roster.graph()),
+            _ => return self.boundaries_with_units(frontend, units),
+        };
+        let entries = graph.entries();
+        if frontend.engine.as_ref().map(|status| status.identity) != Some(self.engine.identity())
+            || entries.len() != units.len()
+        {
+            return self.boundaries_with_units(frontend, units);
+        }
+        let unit = |identity: dm_ir::ProcedureIdentity| UnitIdentity {
+            owner: identity.owner,
+            name: identity.name,
+            namespace: if identity.verb { crate::lowering::Namespace::Verb } else { crate::lowering::Namespace::Proc },
+            occurrence: identity.occurrence,
+        };
+        let (aligned, owners) = match &previous {
+            Some(previous) => (graph.aligned_with(&previous.graph), graph.owners_changed_since(&previous.graph)),
+            None => (vec![None; entries.len()], Default::default()),
+        };
+        let tree = &frontend.snapshot.tree;
+        let mut rows = Vec::with_capacity(entries.len());
+        let mut kept = 0usize;
+        for (ordinal, meaning) in entries.iter().enumerate() {
+            let carried = aligned[ordinal].and_then(|at| {
+                let previous = previous.as_ref()?;
+                (previous.graph.entries()[at] == *meaning && !owners.contains(&meaning.identity.owner))
+                    .then(|| previous.rows[at].clone())
+            });
+            let row = match carried {
+                Some(row) => {
+                    kept += 1;
+                    row
+                }
+                None => {
+                    let Some(&member) = units.get(&unit(meaning.identity)) else {
+                        return self.boundaries_with_units(frontend, units);
+                    };
+                    match self.select_unit(tree, member)? {
+                        BoundarySelection::SourcePrevious(_) => None,
+                        selection => Some(selection),
+                    }
+                }
+            };
+            rows.push(row);
+        }
+        let mut result = BTreeMap::new();
+        for (meaning, row) in entries.iter().zip(&rows) {
+            if let Some(selection) = row {
+                let identity = unit(meaning.identity);
+                if let Some(boundary) = self.boundary_of(frontend, units, identity, selection.clone())? {
+                    result.insert(identity, boundary);
+                }
+            }
+        }
+        let mut report = String::new();
+        if verify {
+            let full = self.select_with_units(frontend, units)?;
+            let differ = entries
+                .iter()
+                .zip(&rows)
+                .filter(|(meaning, row)| {
+                    let walked = full.get(&unit(meaning.identity)).filter(|selection| {
+                        !matches!(selection, BoundarySelection::SourcePrevious(_))
+                    });
+                    walked != row.as_ref()
+                })
+                .count();
+            report = format!(
+                "; verify: {} units selected afresh, {differ} differ{}",
+                full.len(),
+                if differ > 0 { " MISMATCH" } else { "" }
+            );
+        }
+        crate::daemon_eprintln!(
+            "native ABI boundaries: {kept} of {} selections kept by identity, {} selected ({} owners changed){report}",
+            entries.len(),
+            entries.len() - kept,
+            owners.len()
+        );
+        *slot = Some(std::sync::Arc::new(SelectionRows { engine: self.engine.identity(), graph, rows }));
+        Ok(result)
+    }
+    /// The boundary a unit's selection names (`None`: a source predecessor, no boundary), or the error it is.
+    fn boundary_of(
+        &self,
+        frontend: &ColdFrontend,
+        units: &BTreeMap<UnitIdentity, MemberId>,
+        unit: UnitIdentity,
+        selection: BoundarySelection,
+    ) -> Result<Option<crate::driver_facts::BoundaryAbi>, String> {
+        {
             match selection {
-                BoundarySelection::SourcePrevious(_) => {}
+                BoundarySelection::SourcePrevious(_) => Ok(None),
                 BoundarySelection::CapturedEngine { owner, name, kind } => {
-                    result.insert(
-                        unit,
-                        crate::driver_facts::BoundaryAbi::Engine { owner, name, kind },
-                    );
+                    Ok(Some(crate::driver_facts::BoundaryAbi::Engine { owner, name, kind }))
                 }
-                BoundarySelection::CertifiedFormalDefault => {
-                    result.insert(unit, crate::driver_facts::BoundaryAbi::Fresh);
-                }
+                BoundarySelection::CertifiedFormalDefault => Ok(Some(crate::driver_facts::BoundaryAbi::Fresh)),
                 BoundarySelection::CertifiedCallback { owner, name } => {
                     let receipt = crate::driver_facts::CertifiedIntrinsicAbi::callback(
                         self.engine,
@@ -93,10 +245,7 @@ impl<'a> NamedEngineCoverage<'a> {
                         name,
                     )
                     .map_err(|e| e.to_string())?;
-                    result.insert(
-                        unit,
-                        crate::driver_facts::BoundaryAbi::CertifiedIntrinsic(receipt),
-                    );
+                    Ok(Some(crate::driver_facts::BoundaryAbi::CertifiedIntrinsic(receipt)))
                 }
                 other => {
                     let symbols = frontend.snapshot.tree.symbols();
@@ -143,13 +292,12 @@ impl<'a> NamedEngineCoverage<'a> {
                             )
                         })
                         .unwrap_or_else(|| "<source origin unavailable>".into());
-                    return Err(format!(
+                    Err(format!(
                         "{origin}: procedure {owner}/{name} ({:?}, occurrence {}) requires unsupported engine ABI: {other:?}", unit.namespace, unit.occurrence
-                    ));
+                    ))
                 }
             }
         }
-        Ok(result)
     }
     pub fn pinned(engine: &'a EngineSnapshot) -> Result<Self, String> {
         const TEMPLATE: &[u8] = include_bytes!("../../../fixtures/native_template.bin");
@@ -160,31 +308,7 @@ impl<'a> NamedEngineCoverage<'a> {
         // exclusion catalog, never a source of ABI layout. OD-only names also
         // remain Unsupported. Fresh applies to explicit formal declarations
         // outside this catalog, under the native language control receipts.
-        let catalog: serde_json::Value = serde_json::from_slice(include_bytes!(
-            "../../../fixtures/native_template_nativebuiltins_5161687.json"
-        ))
-        .map_err(|e| e.to_string())?;
-        let types = catalog["Types"]
-            .as_array()
-            .ok_or("native type catalog missing")?;
-        let procedures = catalog["Procs"]
-            .as_array()
-            .ok_or("native proc catalog missing")?;
-        let mut native_names = HashSet::new();
-        for proc in procedures {
-            let name = proc["Name"].as_str().ok_or("native proc name missing")?;
-            if name.starts_with('<') {
-                continue;
-            }
-            let owner = match proc["OwningTypeId"].as_u64() {
-                Some(id) => types
-                    .get(usize::try_from(id).map_err(|_| "native owner overflow")?)
-                    .and_then(|ty| ty["Path"].as_str())
-                    .ok_or("native owner missing")?,
-                None => "/",
-            };
-            native_names.insert((SymbolId::of(owner), SymbolId::of(name)));
-        }
+        let native_names = native_names()?;
         Ok(Self {
             engine,
             native_names,
@@ -212,12 +336,19 @@ impl<'a> NamedEngineCoverage<'a> {
         let tree = &frontend.snapshot.tree;
         let mut selections = BTreeMap::new();
         for (&identity, &member) in units {
+            selections.insert(identity, self.select_unit(tree, member)?);
+        }
+        Ok(selections)
+    }
+    /// One unit's boundary selection: a pure function of its member's predecessor, owner ancestry (paths), name, kind
+    /// and definition, under this engine and catalog.
+    fn select_unit(&self, tree: &dm_tree::SemanticTree, member: MemberId) -> Result<BoundarySelection, String> {
+        {
             let node = tree
                 .member(member)
                 .ok_or("current procedure member missing")?;
             if let Some(previous) = node.previous {
-                selections.insert(identity, BoundarySelection::SourcePrevious(previous));
-                continue;
+                return Ok(BoundarySelection::SourcePrevious(previous));
             }
             let mut cursor = Some(node.owner);
             let mut selected = None;
@@ -282,22 +413,18 @@ impl<'a> NamedEngineCoverage<'a> {
                 }
                 cursor = tree.parent(owner);
             }
-            selections.insert(
-                identity,
-                selected
-                    .or(known_vm)
-                    .or_else(|| {
-                        (node.definition == DefinitionMode::Declare)
-                            .then_some(BoundarySelection::CertifiedFormalDefault)
-                    })
-                    .or(unnamed)
-                    .unwrap_or(BoundarySelection::UncertifiableAbsence {
-                        name: node.name,
-                        kind: node.kind,
-                    }),
-            );
+            Ok(selected
+                .or(known_vm)
+                .or_else(|| {
+                    (node.definition == DefinitionMode::Declare)
+                        .then_some(BoundarySelection::CertifiedFormalDefault)
+                })
+                .or(unnamed)
+                .unwrap_or(BoundarySelection::UncertifiableAbsence {
+                    name: node.name,
+                    kind: node.kind,
+                }))
         }
-        Ok(selections)
     }
 }
 
@@ -454,6 +581,63 @@ mod tests {
             selections[base.0],
             BoundarySelection::CertifiedFormalDefault
         );
+    }
+    struct Text(String);
+    impl dm_preprocess::SourceProvider for Text {
+        fn read(&self, _: &Path) -> Result<String, String> {
+            Ok(self.0.clone())
+        }
+    }
+    #[test]
+    fn boundaries_kept_by_identity_follow_added_removed_and_reparented_units() {
+        let engine =
+            EngineSnapshot::from_bytes(include_bytes!("../../../fixtures/native_template.bin"), 1)
+                .unwrap();
+        let seed = engine.frontend_seed();
+        let coverage = NamedEngineCoverage::pinned(&engine).unwrap();
+        let held = std::sync::Mutex::new(None);
+        const BASE: &str = "/datum/base/proc/p()\n    return 1\n/datum/base2/proc/p()\n    return 5\n/datum/child\n    parent_type = /datum/base\n/datum/child/p()\n    return 2\n/datum/other/proc/q()\n    return 3\n/datum/other/New()\n    return 4\n";
+        // Each request's boundaries equal the full selection; returns (kept, units).
+        let request = |text: &str| {
+            let frontend = dm_tree::frontend::build_with_config(
+                Path::new("fixture.dme"),
+                &Text(text.into()),
+                &Default::default(),
+                dm_tree::frontend::FrontendConfig { workers: 1, engine: Some(&seed), observer: None },
+            )
+            .unwrap();
+            let units = unit_members(&frontend).unwrap();
+            let kept = coverage.boundaries_retained(&frontend, &units, &held, false).unwrap();
+            let full = coverage.boundaries_with_units(&frontend, &units).unwrap();
+            assert_eq!(kept.keys().collect::<Vec<_>>(), full.keys().collect::<Vec<_>>());
+            let describe = |boundary: &crate::driver_facts::BoundaryAbi| match boundary {
+                crate::driver_facts::BoundaryAbi::Fresh => "fresh".to_string(),
+                crate::driver_facts::BoundaryAbi::CertifiedIntrinsic(_) => "intrinsic".to_string(),
+                crate::driver_facts::BoundaryAbi::Engine { owner, name, kind } => format!("engine {owner:?} {name:?} {kind:?}"),
+            };
+            for (unit, boundary) in &kept {
+                assert_eq!(describe(boundary), describe(&full[unit]), "{unit:?}");
+            }
+            let rows = held.lock().unwrap();
+            let rows = rows.as_ref().unwrap();
+            let walked = coverage.select_with_units(&frontend, &units).unwrap();
+            for (meaning, row) in rows.graph.entries().iter().zip(&rows.rows) {
+                let unit = UnitIdentity {
+                    owner: meaning.identity.owner,
+                    name: meaning.identity.name,
+                    namespace: if meaning.identity.verb { crate::lowering::Namespace::Verb } else { crate::lowering::Namespace::Proc },
+                    occurrence: meaning.identity.occurrence,
+                };
+                let walked = walked.get(&unit).filter(|selection| !matches!(selection, BoundarySelection::SourcePrevious(_)));
+                assert_eq!(walked, row.as_ref(), "{unit:?}");
+            }
+            rows.rows.len()
+        };
+        assert_eq!(request(BASE), 5);
+        assert_eq!(request(&format!("/datum/added/proc/n()\n    return 0\n{BASE}")), 6, "a unit added in front");
+        assert_eq!(request(BASE), 5, "the unit removed");
+        // Reparented: child's p now follows base2's (its owner's ancestry changed, so it is selected again).
+        assert_eq!(request(&BASE.replace("parent_type = /datum/base\n", "parent_type = /datum/base2\n")), 5);
     }
 }
 

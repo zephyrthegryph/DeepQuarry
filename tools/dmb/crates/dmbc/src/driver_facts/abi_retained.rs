@@ -37,7 +37,7 @@ fn enabled() -> bool {
 }
 
 /// `DMB_ABI_RETAIN_VERIFY=1`: a retained hit is prepared in full as well and compared.
-pub(in crate::driver_facts) fn verify() -> bool {
+pub(crate) fn verify() -> bool {
     static VERIFY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *VERIFY.get_or_init(|| std::env::var_os("DMB_ABI_RETAIN_VERIFY").is_some_and(|value| value == "1"))
 }

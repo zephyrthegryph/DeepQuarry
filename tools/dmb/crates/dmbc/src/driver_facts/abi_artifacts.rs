@@ -74,6 +74,8 @@ pub struct AbiArtifacts {
     /// the rows nothing it changed reached without asking them again.
     pub(super) retained_rows: std::sync::Mutex<Option<Arc<retained::Rows>>>,
     pub(super) rows_unasked: AtomicUsize,
+    /// The last request's boundary selections by unit identity (`engine_abi_coverage::SelectionRows`).
+    pub(super) boundary_rows: std::sync::Mutex<Option<Arc<crate::engine_abi_coverage::SelectionRows>>>,
 }
 impl Default for AbiArtifacts {
     fn default() -> Self {
@@ -103,6 +105,7 @@ impl Default for AbiArtifacts {
             retained_reused: AtomicUsize::new(0),
             retained_rows: Default::default(),
             rows_unasked: AtomicUsize::new(0),
+            boundary_rows: Default::default(),
         }
     }
 }
@@ -116,6 +119,7 @@ impl AbiArtifacts {
         *self.pruned.lock().unwrap_or_else(|error| error.into_inner()) = None;
         retained::release(self);
         *self.retained_rows.lock().unwrap_or_else(|error| error.into_inner()) = None;
+        *self.boundary_rows.lock().unwrap_or_else(|error| error.into_inner()) = None;
         self.groups.prune();
         report
     }
