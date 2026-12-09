@@ -307,6 +307,25 @@ TOML
 	rm -rf "$TOOLS_CACHE_ROOT/openu"
 fi
 
+# an old checkout runs origin/master's script and manifest: its own manifest does not name a directory the newer one does, and must not
+# remove it as unknown (2026-12-09: an old copy removed dmb-build-src and emptied dmb-build)
+D="$T/deleg"; mkdir -p "$D"
+git init -q --bare -b master "$D/o.git" && git clone -q "$D/o.git" "$D/new" 2>/dev/null
+mkdir -p "$D/new/tools/lib" "$D/new/tools/ci"
+cp tools/disk_budget.sh tools/run_below_normal.sh "$D/new/tools/"; cp tools/lib/lockfile.sh tools/lib/detach_process.sh tools/lib/detach_run.sh "$D/new/tools/lib/"
+printf '[settings]\ntotal_gb = 60\nfloor_gb = 50\nmin_idle_min = 0\nindex_ttl_min = 0\n[cache.disk-budget]\npolicy = state\n[cache.dmb-keep]\npolicy = children-lru\ncap_mb = 100\n' >"$D/new/tools/ci/disk_budget.toml"
+git -C "$D/new" add -A && git -C "$D/new" -c user.email=t@t -c user.name=t commit -q -m new && git -C "$D/new" push -q origin master 2>/dev/null
+git clone -q "$D/o.git" "$D/old" 2>/dev/null
+printf '[settings]\ntotal_gb = 60\nfloor_gb = 50\nmin_idle_min = 0\nindex_ttl_min = 0\n[cache.disk-budget]\npolicy = state\n' >"$D/old/tools/ci/disk_budget.toml"   # the old manifest: no dmb-keep
+mkdir -p "$D/cache/dmb-keep/x" "$D/cache/dmb-old-probe"; echo k >"$D/cache/dmb-keep/x/f"; echo p >"$D/cache/dmb-old-probe/f"
+touch -d "3 days ago" "$D/cache/dmb-keep/x/f" "$D/cache/dmb-keep/x" "$D/cache/dmb-keep" "$D/cache/dmb-old-probe/f" "$D/cache/dmb-old-probe"
+out="$(env -u DISK_MANIFEST TOOLS_CACHE_ROOT="$D/cache" WORKTREE_ROOT="$D/wt" bash "$D/old/tools/disk_budget.sh" enforce --force 2>&1)"
+check "an old checkout's copy runs origin/master's script and manifest" 'grep -q "running origin/master" <<<"$out"'
+check "a directory only the newer manifest names is not removed as unknown" '[ -f "$D/cache/dmb-keep/x/f" ] && ! grep -q "unknown .*dmb-keep" <<<"$out"'
+check "an unknown cache directory is still removed (the delegated run did enforce)" '[ ! -e "$D/cache/dmb-old-probe" ]'
+out2="$(env -u DISK_MANIFEST TOOLS_CACHE_ROOT="$D/cache" WORKTREE_ROOT="$D/wt" bash "$D/new/tools/disk_budget.sh" status 2>&1)"
+check "a checkout at origin/master runs its own copy" '! grep -q "running origin/master" <<<"$out2"'
+
 # the real manifest parses
 DISK_MANIFEST="$PWD/tools/ci/disk_budget.toml" TOOLS_CACHE_ROOT="$T/empty" bash tools/disk_budget.sh status >/dev/null 2>&1; rc=$?
 check "the real manifest parses" '[ "$rc" = 0 ]'

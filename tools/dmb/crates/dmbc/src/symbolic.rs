@@ -25,6 +25,11 @@ impl FrozenUnit {
     pub(crate) fn bytecode_features(&self) -> BytecodeFeatures {
         self.features
     }
+    /// The request's linked image words, before they are taken for emission (a composition from the delta compares them
+    /// by pointer with the image the retained row was written from).
+    pub(crate) fn current_image_words(&self) -> Option<&Arc<Vec<u32>>> {
+        self.current_image.as_ref().map(|current| &current.image.words)
+    }
     pub(crate) fn latest_image(&self) -> &Arc<latest_image::LatestImage> {
         &self.image_owner
     }
@@ -77,6 +82,10 @@ pub struct FrozenHelper {
 impl FrozenHelper {
     pub(crate) fn bytecode_features(&self) -> BytecodeFeatures {
         self.features
+    }
+    /// The request's linked image words (`FrozenUnit::current_image_words`).
+    pub(crate) fn current_image_words(&self) -> Option<&Arc<Vec<u32>>> {
+        self.current_image.as_ref().map(|current| &current.image.words)
     }
     pub(crate) fn latest_image(&self) -> &Arc<latest_image::LatestImage> {
         &self.image_owner
@@ -248,6 +257,10 @@ pub struct FrozenInitializer {
 impl FrozenInitializer {
     pub(crate) fn bytecode_features(&self) -> BytecodeFeatures {
         self.features
+    }
+    /// The request's linked image words (`FrozenUnit::current_image_words`).
+    pub(crate) fn current_image_words(&self) -> Option<&Arc<Vec<u32>>> {
+        self.current_image.as_ref().map(|current| &current.image.words)
     }
     pub(crate) fn latest_image(&self) -> &Arc<latest_image::LatestImage> {
         &self.image_owner

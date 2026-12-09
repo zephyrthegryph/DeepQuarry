@@ -896,6 +896,10 @@ fn compose_records_core(
     };
     drop(phase);
     let phase = dm_profile::detail_timer("compose.emit_procedures");
+    // The images every procedure-table row is written from (before emission takes them): a composition from the delta
+    // writes again the rows whose image is another one (`delta::RetainedImages`).
+    let retained_images = (generation.is_some() && projection.is_some() && mode == Mode::Encode)
+        .then(|| delta::RetainedImages::of(&batch));
     let mut feature_images = final_instructions::Certificates::new();
     // Units, helpers and initializers share the procedure table. Emit every row in
     // table-index order: a fresh assignment already follows this plan order, while
@@ -1215,6 +1219,8 @@ fn compose_records_core(
                 stage,
                 procedures: std::sync::Arc::clone(&procedures),
                 helper_slots: std::sync::Arc::clone(&helper_slots),
+                initializer_slots: std::sync::Arc::clone(&initializer_slots),
+                images: retained_images.unwrap_or_default(),
                 references: std::sync::Arc::clone(&source_references),
                 mobs,
                 fields,
