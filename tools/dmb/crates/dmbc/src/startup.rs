@@ -421,12 +421,13 @@ fn build_plan(
         .map_err(|e| format!("startup declarations: {e:?}"))?;
     drop(draft_timer);
     let _finish_timer = dm_profile::detail_timer("startup.finish_draft");
-    let mut plan = dm_tree::initializers::finish_declaration_draft(
+    // The capture's table already holds every capture's spellings (`capture_symbols`): the plan shares it instead of
+    // interning them a second time into a table it would drop.
+    dm_tree::initializers::finish_declaration_draft(
         base,
         procedures.iter().map(|(occurrence, plan)| (*occurrence, &**plan)),
-    )?;
-    plan.symbols = std::sync::Arc::clone(symbols);
-    Ok(plan)
+        Some(std::sync::Arc::clone(symbols)),
+    )
 }
 /// Extend only the compilation spelling dictionary. Captured declarations,
 /// source provenance and semantic identity remain the original source model.
