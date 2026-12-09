@@ -66,15 +66,38 @@ static AREA: Replacement = Replacement {
 
 - **Body hash**: FNV-1a 64 over the canonical listing of the compiled body (`replace::listing`): parameters and their constant
   defaults, locals, then each instruction with every identity resolved to content (strings by bytes, procs and types by path,
-  globals by name, constants by value). Source file and line markers are left out, so an edit elsewhere that renumbers ids or moves
-  lines does not touch it. The listings are kept beside the lock in `crates/game-fast/bodies/`.
+  globals by name, constants by value). Source file and line markers are left out and the instructions (and branch targets) are
+  numbered as if they were never there, so an edit elsewhere that renumbers ids or moves lines does not touch it, and the unit-test
+  build (compiled with line markers) and the production build (without) list one body the same. The listings are kept beside the
+  lock in `crates/game-fast/bodies/`.
+- **One lock for every build**: `replace::build_variant` names an image `test` (it compiles the unit tests: the type
+  `/datum/unit_test` exists) or `production`, and each covered body is checked against its hash in the build being loaded. A body
+  that lists the same in both builds is one `body` line. A body that `#ifdef UNIT_TESTS` code changes has one line per build
+  (`body@test`, `body@production`, each with its `sealed@` line), and a covered proc that only one build compiles is
+  `body@production <path> -` (the other build must not have it). The Rust of such an entry does what the build being run does
+  (`Native::unit_test_build`). The bodies that differ today:
+  - `/datum/system/atoms/proc/InitAtomInert` (`init_atom_inert`): the test build's `start_tick` / `BAD_INIT_SLEPT` check. The
+    Rust is the same for both: nothing in it may sleep, so `world.time` cannot move and the check never fires.
+  - `/proc/look_cache_key` (`look_cache_key`): `CACHED_KEY` is `guarded()` in the test build (counts `guard_lookups`, checks the
+    stored list against its snapshot) and the inline `_scs_..[k] || _sc_...miss(k, ..)` in production; the Rust counts and checks
+    in the test build only. The test-only field `/datum/shared_cache.snapshots` (`code/tests/engine/test_only_defs.dm`) is read by
+    name in the test build, not declared as a field (a declared field missing from the image refuses the entry). Its covers `/datum/shared_cache/proc/guarded`, `/datum/shared_cache/proc/verify` and
+    `/proc/shared_cache_snapshot_matches` are test-only (`-` for production).
 - **Sealed set**: the definitions of the proc's name in its owner's subtree. A new override below makes the entry stale (the Rust
   may assume a call reaches a body that is now overridden).
 - **At load** each entry is checked: a match installs, anything else leaves the DM running and prints one line per cause
-  (`replace: stale <proc>: body changed`, `... override added at <path>`) in the boot report; the boot never refuses.
-- **Tool**: `replacements <image|dmb> [--check | --update]` (`cargo run -p rustydream-game-fast --bin replacements`). No flag
-  prints what installing would do; `--check` exits 1 on a stale or refused entry; `--update` rewrites the lock and the listings and
-  prints the diff of every covered body it accepts. Run `--update` only after re-reading the DM and bringing the Rust in line.
+  (`replace: stale <proc>: body changed`, `... override added at <path>`) in the boot report; the boot goes on, except on a production image (the gate, below).
+- **The gate**: bworld refuses to boot a production image on which a selected replacement is stale or refused (`boot.rs`, after
+  the install: the error names the lines and the fix). The production world is what the server runs; a stale entry there means a
+  DM edit reached a replaced body and the Rust and the lock were not brought in line, and booting on would silently run the DM. A
+  unit-test image only reports it, so a lane mid-edit still runs its tests. `BWORLD_REPLACE=0` (or a selection without the
+  entry) boots anyway. Every production boot of bworld (`tools/server_pair.py`, a server) is the check.
+- **Tool**: `replacements <test .dmb> <production .dmb> [--check | --update]` (`cargo run -p rustydream-game-fast --bin
+  replacements`; any number of images, `.dmb` or image). No flag prints what installing would do on each image; `--check` exits 1
+  on a stale or refused entry in any; `--update` needs one image of each build (an update from one alone would drop the other's
+  hashes), rewrites the lock and the listings and prints the diff of every covered body it accepts. Run `--update` only after
+  re-reading the DM of both builds and bringing the Rust in line. A lane that edits DM a replacement covers runs `--check` on both
+  `.dmb`s (`tools/build/build.sh dm` builds the production one) before landing.
 
 ## Flags
 

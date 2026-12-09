@@ -1,5 +1,5 @@
 proc /datum/system/lighting/proc/is_initialized
-  2 GetVar {(src -> ."initialized")}
-  3 Ret
-  6 End
+  0 GetVar {(src -> ."initialized")}
+  1 Ret
+  2 End
   sealed = /datum/system/lighting/proc/is_initialized

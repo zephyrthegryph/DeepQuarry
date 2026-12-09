@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - server: "RustyDream applies its native replacements to the production build too (one lock for test and production), and refuses to boot a production image with a stale replacement."

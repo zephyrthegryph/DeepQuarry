@@ -1710,3 +1710,50 @@ Per system (game-reported wall s): Atoms 257.6 / 319.3 (1.24), Atmospherics 11.4
 - **The 18 production runtimes are fixed.** World iteration now follows DreamDaemon's kind order, and `locate(/area/x)` makes
   the area. Host corpus `world_iter_kind_order` and `locate_area_type_makes_one` cover both. The production boot now logs 0
   runtimes on both servers. `world.Profile()` drives the stack profiler. `server_pair.py profile` gives side-by-side tables.
+
+## 2026-12-08 Replacements on the production build (feat/runtime-replacements-prod)
+
+One lock for both builds (`runtime/docs/replacements.md`, "One lock for every build"). Body hashes renumber pcs and branch targets
+as if the line markers were absent, so a body without `#ifdef UNIT_TESTS` code hashes the same in both builds. A body that differs
+has one line per build (`body@test` / `body@production`), and a covered proc that only one build compiles is `-` for the other.
+`replacements <test .dmb> <production .dmb> --check` checks both. `--update` needs one image of each. bworld refuses to boot a
+production image with a stale or refused replacement (`boot.rs`); a unit-test image only reports it.
+
+- Installed: test 23 installed, 0 stale, 0 refused; production 23 installed, 0 stale, 0 refused (was 0 installed, 40 stale).
+- Bodies that differ between the builds:
+  - `/datum/system/atoms/proc/InitAtomInert`: the test build's `BAD_INIT_SLEPT` check.
+  - `/proc/look_cache_key`: `CACHED_KEY` is `guarded()` in the test build.
+  - Its covers `/datum/shared_cache/proc/guarded`, `/datum/shared_cache/proc/verify` and `/proc/shared_cache_snapshot_matches` are
+    test-only.
+  - The test-only field `/datum/shared_cache.snapshots` is read by name in the test build.
+- Pure verify (`BWORLD_REPLACE_VERIFY=1`, production, lane build, 560 s): every call of the Pure entries was compared and none
+  failed.
+  - The getters: `lighting_is_initialized` 395 308, `system_ready` 358 711, `skybox_ready` 326 853, `starlight_value`
+    315 034, `dust_appearance_index` 308 970, `atoms_booting` 393 468, `materialization_host` 1 297 807, `frame_running`
+    710 011.
+  - The rest: `entry_signature` 131 418, `entry_value_signature` 155 077, `mapedge_appearance` 6 064.
+  - Inert init and `sortTim` are not Pure, so the verify does not cover them. On production: 324 413 inert atoms initialized in
+    Rust (85 types); `sort_tim` 69 734 calls, 2 137 fell through to the DM.
+- `digest_pair.sh`, production, off against on: point 001 (every system before Atoms, 3 075 411 lines) is equal. The only
+  differences are clock readings, ref numbering of the same objects and timing tables (`DUMP=1`).
+  - Atoms does not end within the tool's 580 s cap on Southern Cross. In digest mode the clock is deterministic and there are no
+    budget yields; release and lane builds both stopped inside Atoms at 565 s.
+  - So no digest after Atoms on production. The Atoms-path Rust is the same on both builds, and its off/on digests are equal on
+    the test world (above).
+
+`server_pair.py`, production `fluffstation.dmb` (Southern Cross), release `explore.exe`, DD, RD and RD0 (`BWORLD_REPLACE=0`) in
+turn, 3 each, `--idle 30`. Medians (range). Machine load varied from 33 to 100 %, so read CPU, not wall.
+
+| | DreamDaemon | RD (replacements on) | RD0 (off) | RD/RD0 | RD/DD |
+|---|---:|---:|---:|---:|---:|
+| boot CPU s | 34.1 (28.6-39.7) | 6.2 (5.2-6.9) | 8.0 (7.4-8.3) | 0.77 | 0.18 |
+| init CPU s | 230.6 (217.5-267.6) | 229.8 (200.7-234.3) | 251.3 (220.1-268.0) | 0.91 | 1.00 |
+| init wall s | 251.5 (244.5-372.5) | 251.0 (218.0-260.5) | 325.8 (229.9-342.6) | 0.77 | 1.00 |
+| Atoms wall s (game-reported) | 179.3 (176.8-266.4) | 192.4 (168.5-200.1) | 247.3 (182.9-263.0) | 0.78 | 1.07 |
+| serve CPU s | 36.9 (31.4-42.6) | 14.6 (11.6-15.6) | 16.5 (14.7-17.9) | 0.88 | 0.39 |
+| private bytes start of idle MB | 1 567 | 3 465 | 3 097 | 1.12 | 2.21 |
+
+- HoloMiniMaps took 0.01 s on RD0 against 2.3 s on RD and 2.7 s on DD. It is the holomap disk cache
+  (`holomap_cache_key()`), not the replacements: RD0 always booted right after RD and loaded RD's cache, while RD booted after DD
+  and missed it. So the key DD writes differs from the one RD computes.
+- The RD0 memory is probably lower for the same reason (no minimaps built), but that is not measured.
