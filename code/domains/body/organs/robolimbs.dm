@@ -33,7 +33,7 @@ GLOBAL_DATUM(basic_robolimb, /datum/robolimb)
 	var/skin_color                                       // If set, applies skin color rather than part color.
 	var/blood_color = SYNTH_BLOOD_COLOUR as text                 // Colour for blood splatters.
 	var/blood_name = "oil" as text                               // Descriptor for blood splatters.
-	var/list/monitor_styles                              // If empty, the model of limbs offers a head compatible with monitors.
+	var/monitor_styles = null as text // The monitor states (a params string, name=state;...) the model offers a monitor head; empty: none.
 	var/parts = BP_ALL                                   // Defines what parts said brand can replace on a body.
 	var/health_hud_intensity = 1 as num                         // Intensity modifier for the health GUI indicator.
 	var/suggested_species = "Human" as text                      // If it should make the torso a species

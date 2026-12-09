@@ -2,7 +2,7 @@
 // to undock. The hatch is the door the map tags `tag_door` ("<id_tag>_hatch" by default), a keyed relation linked when the map loads.
 /obj/machinery/embedded_controller/radio/simple_docking_controller
 	name = "docking hatch controller"
-	port = /datum/docking_port
+	port_type = /datum/docking_port
 	var/tag_door
 	/// The hatch door(s) carrying `tag_door`.
 	var/list/obj/machinery/door/airlock/hatches

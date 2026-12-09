@@ -107,7 +107,6 @@ CAPABILITIES(/obj/machinery/power/port_gen)
 /obj/machinery/power/port_gen/pacman
 	name = "\improper P.A.C.M.A.N.-type Portable Generator"
 	desc = "A power generator that runs on solid phoron sheets. Rated for 80 kW max safe output."
-	circuit = /obj/item/circuitboard/pacman
 	var/sheet_name = "Phoron Sheets" as text
 	var/sheet_path = /obj/item/stack/material/phoron
 
@@ -326,7 +325,7 @@ MSG_DEF_SELF(pacman/broken, "It seems to have broken down.")
 // The PACMAN: sheets of its fuel in the hopper, a window for its switch and output, a wrench to bolt it (not while it runs), a part replacer
 // (not while it runs), and an emag that lifts its output limit.
 CAPABILITIES(/obj/machinery/power/port_gen/pacman)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/pacman, maintenance_flags = MACHINE_MAINT_STANDARD))
 	anchor()
 	extend("anchor.toggle", needs(req_is(nameof(active), FALSE, because = MSG(pacman/running))))
 	on_change(nameof(anchored), ANY, then(PROC_REF(anchoring_changed)))
@@ -393,6 +392,9 @@ CAPABILITIES(/obj/machinery/power/port_gen/pacman)
 		set_power_output(power_output + 1)
 		. = TRUE
 
+CAPABILITIES(/obj/machinery/power/port_gen/pacman/super)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/pacman/super))
+
 /obj/machinery/power/port_gen/pacman/super
 	name = "S.U.P.E.R.P.A.C.M.A.N.-type Portable Generator"
 	desc = "A power generator that utilizes uranium sheets as fuel. Can run for much longer than the standard PACMAN type generators. Rated for 80 kW max safe output."
@@ -400,7 +402,6 @@ CAPABILITIES(/obj/machinery/power/port_gen/pacman)
 	sheet_path = /obj/item/stack/material/uranium
 	sheet_name = "Uranium Sheets"
 	time_per_sheet = 576 //same power output, but a 50 sheet stack will last 2 hours at max safe power
-	circuit = /obj/item/circuitboard/pacman/super
 
 /obj/machinery/power/port_gen/pacman/super/UseFuel()
 	//produces a tiny amount of radiation when in use
@@ -428,6 +429,9 @@ CAPABILITIES(/obj/machinery/power/port_gen/pacman)
 	explosion(src.loc, 3, 3, 5, 3)
 	destroyed(src)
 
+CAPABILITIES(/obj/machinery/power/port_gen/pacman/mrs)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/pacman/mrs))
+
 /obj/machinery/power/port_gen/pacman/mrs
 	name = "M.R.S.P.A.C.M.A.N.-type Portable Generator"
 	desc = "An advanced power generator that runs on tritium. Rated for 200 kW maximum safe output!"
@@ -443,7 +447,6 @@ CAPABILITIES(/obj/machinery/power/port_gen/pacman)
 	time_per_sheet = 576
 	max_temperature = 800
 	temperature_gain = 90
-	circuit = /obj/item/circuitboard/pacman/mrs
 
 /obj/machinery/power/port_gen/pacman/mrs/explode()
 	//no special effects, but the explosion is pretty big (same as a supermatter shard).
@@ -527,7 +530,6 @@ CAPABILITIES(/obj/machinery/power/port_gen/pacman)
 	icon_state = "rtg"
 	density = TRUE
 	use_power = USE_POWER_OFF
-	circuit = /obj/item/circuitboard/machine/rtg
 
 	// You can buckle someone to RTG, then open its panel. Fun stuff.
 	can_buckle = TRUE
@@ -538,7 +540,7 @@ CAPABILITIES(/obj/machinery/power/port_gen/pacman)
 // The RTG (doc/rewrite/final_api.html section 16): bolted down, it supplies power_gen W to its cable network every machine service interval
 // (rtg_step()), and irradiates its surroundings while its panel is open.
 CAPABILITIES(/obj/machinery/power/rtg)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/machine/rtg, maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(buckle_rules(lying = FALSE))
 	after_init(0, then(PROC_REF(mapped_upgrades_after_init)))
 	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(rtg_step)), when = nameof(anchored))
@@ -614,17 +616,18 @@ CAPABILITIES(/obj/machinery/power/rtg)
 	..()
 	look.state("[initial(icon_state)][panel_open ? "-open" : ""]")
 
+CAPABILITIES(/obj/machinery/power/rtg/advanced)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/machine/rtg/advanced))
+
 /obj/machinery/power/rtg/advanced
 	desc = "An advanced RTG capable of moderating isotope decay, increasing power output but reducing lifetime. It uses plasma-fueled radiation collectors to increase output even further."
 	power_gen = 1250 // 2500 on T1, 10000 on T4.
-	circuit = /obj/item/circuitboard/machine/rtg/advanced
 
 /obj/machinery/power/rtg/fake_gen
 	name = "area power generator"
 	desc = "Some power generation equipment that might be powering the current area."
 	icon_state = "rtg_gen"
 	power_gen = 6000
-	circuit = /obj/item/circuitboard/machine/rtg
 	can_buckle = FALSE
 
 /obj/machinery/power/rtg/fake_gen/RefreshParts()
@@ -632,6 +635,7 @@ CAPABILITIES(/obj/machinery/power/rtg)
 /// No parts to replace.
 CAPABILITIES(/obj/machinery/power/rtg/fake_gen)
 	without("part_replacement.replace")
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/machine/rtg))
 
 /obj/machinery/power/rtg/fake_gen/grid
 	desc = "An array of conventional power storage units, for when the added charge longivity and cost of a SMES unit is unneded or impractical."
@@ -646,7 +650,6 @@ CAPABILITIES(/obj/machinery/power/rtg/fake_gen)
 	name = "Void Core"
 	icon_state = "core-nocell"
 	desc = "An alien power source that produces energy seemingly out of nowhere."
-	circuit = /obj/item/circuitboard/machine/abductor/core
 	power_gen = 10000
 	irradiate = FALSE // Green energy!
 	can_buckle = FALSE
@@ -687,6 +690,7 @@ CAPABILITIES(/obj/machinery/power/rtg/abductor)
 	op("insert_cell", item(/obj/item/cell/void), label("Insert void cell"), wait(0), when(not(nameof(cell))), put_in(nameof(cell)), then(PROC_REF(cell_inserted)))
 	extend(/datum/act/hit/blob, instead(then(PROC_REF(void_core_hit_asplod))))
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(void_core_blast))))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/machine/abductor/core))
 
 /obj/machinery/power/rtg/abductor/proc/cell_taken(datum/act/op/A)
 	var/obj/item/cell/void/taken = rel_take(src, nameof(cell))
@@ -740,10 +744,12 @@ CAPABILITIES(/obj/machinery/power/rtg/abductor)
 	starting_cell = /obj/item/cell/void
 
 // Bloo version
+CAPABILITIES(/obj/machinery/power/rtg/abductor/hybrid)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/machine/abductor/core/hybrid))
+
 /obj/machinery/power/rtg/abductor/hybrid
 	icon_state = "coreb-nocell"
 	icon_base = "coreb"
-	circuit = /obj/item/circuitboard/machine/abductor/core/hybrid
 
 /obj/machinery/power/rtg/abductor/hybrid/built
 	icon_state = "coreb"
@@ -797,7 +803,6 @@ CAPABILITIES(/obj/machinery/power/rtg/kugelblitz)
 	desc = "It looks kind of like a large hamster wheel."
 	icon = 'icons/obj/power_vrx96.dmi'
 	icon_state = "reg"
-	circuit = /obj/item/circuitboard/machine/reg_d
 	irradiate = FALSE
 	power_gen = 0
 	var/default_power_gen = 1000000 as num	//It's big but it gets adjusted based on what you put into it!!!
@@ -811,6 +816,7 @@ CAPABILITIES(/obj/machinery/power/rtg/kugelblitz)
 CAPABILITIES(/obj/machinery/power/rtg/reg)
 	configure(buckle_rules(dir = EAST))
 	configure(machine_usage(interact_offline = TRUE))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/machine/reg_d))
 
 /obj/machinery/power/rtg/reg/user_buckle_mob(mob/living/M, mob/user, authority = null, silent = TRUE)
 	. = ..()
@@ -893,9 +899,11 @@ CAPABILITIES(/obj/machinery/power/rtg/reg)
 		/obj/item/stack/cable_coil = 5,
 		/obj/item/stock_parts/capacitor = 1)
 
+CAPABILITIES(/obj/machinery/power/rtg/reg/c)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/machine/reg_c))
+
 /obj/machinery/power/rtg/reg/c
 	name = "c-type rotary electric generator"
-	circuit = /obj/item/circuitboard/machine/reg_c
 	default_power_gen = 500000 //Half power
 	nutrition_drain = 0.5	//for half cost - EQUIVALENT EXCHANGE >:O
 

@@ -7,7 +7,7 @@
 	name = GAME_FOUR_ROW
 	desc = "A game where two players need to connect their chips in a row."
 	icon_state = "gamble_four"
-	game_ui = /datum/board_game/four_row
+	game_ui_type = /datum/board_game/four_row
 
 /datum/board_game/four_row
 	name = GAME_FOUR_ROW

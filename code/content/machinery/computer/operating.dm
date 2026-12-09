@@ -7,7 +7,6 @@
 	anchored = TRUE
 	icon_keyboard = "med_key"
 	icon_screen = "crew"
-	circuit = VARIANT(/obj/item/circuitboard/operating)
 	var/obj/machinery/optable/table = null
 	var/mob/living/carbon/human/victim = null
 	var/verbose = 1 as num //general speaker toggle
@@ -42,6 +41,7 @@ CAPABILITIES(/obj/machinery/computer/operating)
 	op("spo2_adj", ui_act(arg("new", num(0, 100))), then(PROC_REF(control_value_used)), then(PROC_REF(spo2_adjusted)))
 	op("health_adj", ui_act(arg("new", num(-100, 100))), then(PROC_REF(control_value_used)), then(PROC_REF(health_adjusted)))
 	ref_one(nameof(victim), /mob/living/carbon/human)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/operating)))
 
 /obj/machinery/computer/operating/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor

@@ -9,7 +9,7 @@
 	warmup_time = 0
 	can_cloak = TRUE
 	cloaked = TRUE
-	shuttle_area = /area/ninja_dojo/start
+	shuttle_area = list(/area/ninja_dojo/start)
 	current_location_tag = "ninja_start"
 	docking_controller_tag = "ninja_shuttle"
 	web_master_type = /datum/shuttle_web_master/ninja

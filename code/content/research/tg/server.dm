@@ -6,7 +6,6 @@
 	icon = 'icons/obj/machines/research_vr.dmi'
 	icon_state = "RD-server-on"
 	var/base_icon_state = "RD-server" as text
-	circuit = /obj/item/circuitboard/machine/rdserver
 	req_access = list(ACCESS_RD)
 	/// Declared machine heat (heat_objects.dm): watts dumped into the room while working.
 
@@ -16,7 +15,7 @@
 	var/research_disabled = FALSE as num
 
 CAPABILITIES(/obj/machinery/rnd/server)
-	configure(machine_rules(heat_output = 500, heat_dissipation = 150))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/machine/rdserver, heat_output = 500, heat_dissipation = 150))
 	setup(PROC_REF(rnd_server_setup))
 	emp_disable(60 SECONDS)
 	on_change(STAT_OPERABLE, ANY, then(PROC_REF(emp_state_changed)))
@@ -99,11 +98,11 @@ CAPABILITIES(/obj/machinery/rnd/server)
 /// Master R&D server. As long as this still exists and still holds the HDD for the theft objective, research points generate at normal speed. Destroy it or an antag steals the HDD? Half research speed.
 /obj/machinery/rnd/server/master
 	// max_integrity = 1800 //takes roughly ~15s longer to break then full deconstruction.
-	circuit = null
 
 CAPABILITIES(/obj/machinery/rnd/server/master)
 	name_prefix("\improper Master")
 	op("block", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_block)))
+	configure(machine_rules(circuit_type = TRAIT_NONE))
 
 /obj/machinery/rnd/server/master/proc/interaction_block(datum/act/op/A)
 	// No doing anything to the master server

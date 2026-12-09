@@ -5,7 +5,6 @@
 	icon_screen = "comm_logs"
 	density = TRUE
 	anchored = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/atmoscontrol)
 	req_access = list(ACCESS_CE)
 	var/list/monitored_alarm_ids = null
 	var/datum/tgui_module/atmos_control/atmos_control
@@ -19,6 +18,7 @@ CAPABILITIES(/obj/machinery/computer/atmoscontrol)
 	op("use", inputs(hand(), remote()), label("Use"), wait(0), needs(req(PROC_REF(console_works))), then(PROC_REF(open_console)))
 	emag(then(PROC_REF(emag_screen)), say = MSG(atmoscontrol/emagged), powered = FALSE)
 	op("atmoscontrol_robot_use", remote(), priority(OP_PRIORITY_NORMAL + 1), when(req_actor_kind(/mob/living/silicon/robot)), label("Use"), then(PROC_REF(atmoscontrol_robot_use)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/atmoscontrol)))
 
 /obj/machinery/computer/atmoscontrol/laptop //[TO DO] Change name to PCU and update mapdata to include replacement computers
 	name = "\improper Atmospherics PCU"

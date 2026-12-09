@@ -151,6 +151,8 @@ GLOBAL_LIST_EMPTY(dispenser_presets)
 	density = TRUE
 	var/list/dispenses
 	var/datum/gear_disp/one_setting
+	/// The type one_setting starts as (owns_one(starts = nameof(one_setting_type))).
+	var/one_setting_type = null //: path /datum/gear_disp|null
 	var/dispenser_flags = GD_NOGREED|GD_UNLIMITED as num
 	var/list/unique_dispense_list
 	var/needs_power = 0 as num
@@ -163,7 +165,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser)
 	setup(PROC_REF(register_distribution_bucket))
 	op("vv_admin_add", topic_in(VV_TOPIC, "admin_add"), needs(req_rights(R_DEBUG|R_FUN)), asks(/datum/prompt/text, fields = list("title" = "Admin-load Dispenser", "question" = "Paste new gear pack JSON below. See example/code comments.", "default" = computed(PROC_REF(gear_pack_example)), "multiline" = TRUE, "timeout" = 0)), then(PROC_REF(vv_topic_admin_add)))
 	op("gear_use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), asks(/datum/prompt/choice/gear_dispenser, fields = list("title" = "Equipment Dispenser", "question" = "Select equipment to dispense.", "timeout" = 0), when = PROC_REF(gear_has_selection)), then(PROC_REF(interaction_use)))
-	owns_one(nameof(one_setting), /datum/gear_disp, starts = nameof(one_setting), starts_args = NO_LOC)
+	owns_one(nameof(one_setting), /datum/gear_disp, starts = nameof(one_setting_type), starts_args = NO_LOC)
 	emag(list(needs(req(PROC_REF(emag_refusal))), then(PROC_REF(on_emag))))
 
 /// The custom dispenser is not emaggable (letting people emag this one would be bad times).
@@ -536,7 +538,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser/custom)
 	name = "Soft Suit Dispenser"
 	desc = "An industrial U-Tak-It Dispenser unit designed to fetch a specific mass produced suit."
 	dispenser_flags = GD_ONEITEM|GD_NOGREED|GD_UNLIMITED
-	one_setting = /datum/gear_disp/station/standard
+	one_setting_type = /datum/gear_disp/station/standard
 
 ////////////////////////////// AUTOLOK SUIT DISPENSERS ///////////////////////////
 /datum/gear_disp/voidsuit/autolok
@@ -549,13 +551,13 @@ CAPABILITIES(/obj/machinery/gear_dispenser/custom)
 	desc = "An industrial U-Tak-It Dispenser unit designed to fetch a specific AutoLok mass produced suit."
 	icon_state = "suitdispenserAL"
 	dispenser_flags = GD_ONEITEM|GD_NOGREED|GD_UNLIMITED
-	one_setting = /datum/gear_disp/voidsuit/autolok
+	one_setting_type = /datum/gear_disp/voidsuit/autolok
 
 /obj/machinery/gear_dispenser/suit_fancy/autolok
 	name = "AutoLok Suit Dispenser"
 	desc = "An industrial U-Tak-It Dispenser unit designed to fetch a specific AutoLok mass produced suit."
 	dispenser_flags = GD_ONEITEM|GD_NOGREED|GD_UNLIMITED
-	one_setting = /datum/gear_disp/voidsuit/autolok
+	one_setting_type = /datum/gear_disp/voidsuit/autolok
 	special_frame = "frame_grey"
 
 ////////////////////////////// MOEBIUS SUIT DISPENSERS ///////////////////////////
@@ -569,13 +571,13 @@ CAPABILITIES(/obj/machinery/gear_dispenser/custom)
 	desc = "An industrial U-Tak-It Dispenser unit designed to fetch a specific Aether-produced high-end suit."
 	icon_state = "suitdispenserMB"
 	dispenser_flags = GD_ONEITEM|GD_NOGREED|GD_UNLIMITED
-	one_setting = /datum/gear_disp/voidsuit/aether
+	one_setting_type = /datum/gear_disp/voidsuit/aether
 
 /obj/machinery/gear_dispenser/suit_fancy/aether
 	name = "\improper Aether Voidsuit Dispenser"
 	desc = "A commercial U-Tak-It Dispenser unit designed to fetch a specific Aether-produced high-end suit."
 	dispenser_flags = GD_ONEITEM|GD_NOGREED|GD_UNLIMITED
-	one_setting = /datum/gear_disp/voidsuit/aether
+	one_setting_type = /datum/gear_disp/voidsuit/aether
 	special_frame = "frame_purple"
 
 ////////////////////////////// COMMONWEALTH SUIT DISPENSERS ///////////////////////////
@@ -639,7 +641,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser/custom)
 	name = "\improper Commonwealth Voidsuit Dispenser"
 	desc = "A commercial U-Tak-It Dispenser unit designed to fetch surplus Commonwealth voidsuits."
 	dispenser_flags = GD_NOGREED|GD_UNLIMITED
-	one_setting = /datum/gear_disp/voidsuit/aether
+	one_setting_type = /datum/gear_disp/voidsuit/aether
 	special_frame = "frame_red"
 	dispenses = list(
 		/datum/gear_disp/voidsuit/com_mining,
@@ -712,7 +714,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser/custom)
 	desc = "An industrial U-Tak-It Dispenser unit designed to fetch voidsuits."
 	icon_state = "suitdispenserAL"
 	dispenser_flags = GD_ONEITEM|GD_NOGREED
-	one_setting = /datum/gear_disp/voidsuit/random
+	one_setting_type = /datum/gear_disp/voidsuit/random
 
 /datum/gear_disp/voidsuit/random
 	name = "Voidsuit"
@@ -814,7 +816,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser/custom)
 	name = "Weapon Dispenser"
 	desc = "An industrial U-Tak-It Dispenser unit designed to fetch weapons."
 	dispenser_flags = GD_ONEITEM|GD_NOGREED
-	one_setting = /datum/gear_disp/randomweapons
+	one_setting_type = /datum/gear_disp/randomweapons
 
 /datum/gear_disp/randomweapons
 	name = "Weapon"

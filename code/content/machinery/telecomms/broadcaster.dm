@@ -21,12 +21,12 @@ GLOBAL_VAR_INIT(message_delay, 0) // To make sure restarting the recentmessages 
 	machinetype = 5
 	produces_heat = 0
 	delay = 7
-	circuit = /obj/item/circuitboard/telecomms/broadcaster
 	// Linked bluespace radios are BS_RX_RADIOS(src) (the bluespace_rx_from relation).
 
 CAPABILITIES(/obj/machinery/telecomms/broadcaster)
 	configure(machine_usage(interact_offline = TRUE))
 	configure(uses_power(idle = 25))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/telecomms/broadcaster))
 
 /obj/machinery/telecomms/broadcaster/receive_information(datum/signal/signal, obj/machinery/telecomms/machine_from)
 	// Don't broadcast rejected signals

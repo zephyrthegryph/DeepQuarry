@@ -23,8 +23,12 @@
 
 	/// Used to both track the crystal needed to upgrade the toilet, and to tell if the toilet is teleplumbed. Set to True in subtypes or mapping if you'd like it to be teleplumbed on init.
 	var/obj/item/teleplumb_crystal = null
+	/// Whether it starts teleplumbed (make_teleplumb_crystal() puts a crystal in).
+	var/starts_teleplumbed = FALSE as num
 	/// Bin used to upgrade this toilet. Turned into a real object on init.
-	var/obj/item/stock_parts/matter_bin/bin	= /obj/item/stock_parts/matter_bin
+	var/obj/item/stock_parts/matter_bin/bin
+	/// The type bin starts as (owns_one(starts = nameof(bin_type))).
+	var/bin_type = /obj/item/stock_parts/matter_bin //: path /obj/item/stock_parts/matter_bin|null
 
 	//Flushing stuff
 	var/panic_mult = 1 as num
@@ -49,7 +53,7 @@ CAPABILITIES(/obj/structure/toilet)
 	slot(CONTAINER_SLOT_CISTERN, fits = part_make(/datum/entry/part/req/storage/cells))
 	setup(PROC_REF(connect_initial_plumbing))
 	hose_sockets(list(/datum/hose_connector/endless_drain))
-	owns_one(nameof(bin), /obj/item/stock_parts/matter_bin, starts = nameof(bin))
+	owns_one(nameof(bin), /obj/item/stock_parts/matter_bin, starts = nameof(bin_type))
 	owns_one(nameof(teleplumb_crystal), /obj/item, starts = PROC_REF(make_teleplumb_crystal))
 	ref_one(nameof(swirlie_mob), /mob/living)
 	ref_one(nameof(teleplumb_dest))
@@ -482,7 +486,7 @@ MSG_DEF_SELF(toilet/inserting_crystal, span_notice("You begin to insert %I% into
 		. *= 2
 
 /obj/structure/toilet/teleplumbed
-	teleplumb_crystal = TRUE
+	starts_teleplumbed = TRUE
 
 /obj/structure/toilet/prison
 	name = "prison toilet"
@@ -1363,7 +1367,9 @@ CAPABILITIES(/obj/structure/biowaste_tank)
 /obj/structure/biowaste_tank/proc/crusher() as /obj/machinery/recycling/crusher
 	return crusher
 
-/// A bluespace toilet (teleplumb_crystal set true on the map) starts with its crystal (owns_one(starts =)).
+/// A bluespace toilet (starts_teleplumbed) starts with its crystal (owns_one(starts =)).
 /obj/structure/toilet/proc/make_teleplumb_crystal(current)
-	if(current)
+	if(isdatum(current))
+		return current
+	if(starts_teleplumbed)
 		return /obj/item/bluespace_crystal

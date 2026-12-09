@@ -192,9 +192,9 @@ SYSTEM_DEF(garbage)
 
 /datum/system/garbage/proc/InitQueues()
 	if (isnull(queues)) // Only init the queues if they don't already exist, prevents overriding of recovered lists
-		queues = new(GC_QUEUE_COUNT)
-		pass_counts = new(GC_QUEUE_COUNT)
-		fail_counts = new(GC_QUEUE_COUNT)
+		queues = new /list(GC_QUEUE_COUNT)
+		pass_counts = new /list(GC_QUEUE_COUNT)
+		fail_counts = new /list(GC_QUEUE_COUNT)
 		for(var/i in 1 to GC_QUEUE_COUNT)
 			queues[i] = list()
 			pass_counts[i] = 0

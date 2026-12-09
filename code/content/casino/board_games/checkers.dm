@@ -12,7 +12,7 @@
 	name = GAME_CHECKERS
 	desc = "A classic checkers game."
 	icon_state = "gamble_chess"
-	game_ui = /datum/board_game/checkers
+	game_ui_type = /datum/board_game/checkers
 
 /datum/board_game/checkers
 	name = GAME_CHECKERS

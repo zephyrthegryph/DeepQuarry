@@ -1,7 +1,7 @@
 /obj/effect/anomaly/hallucination
 	name = "hallucination anomaly"
 	icon_state = "hallucination"
-	anomaly_core = /obj/item/assembly/signaler/anomaly/hallucination
+	anomaly_core_type = /obj/item/assembly/signaler/anomaly/hallucination
 	danger_mult = 0.9
 	/// Time passed since the last effect, increased by seconds_per_tick of the SSobj
 	var/ticks = 0 as num
@@ -66,7 +66,7 @@ CAPABILITIES(/obj/effect/anomaly/hallucination)
 			new /obj/effect/anomaly/hallucination/decoy(floor)
 
 /obj/effect/anomaly/hallucination/decoy
-	anomaly_core = null
+	anomaly_core_type = null
 	var/report_text
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what a scan of the decoy reports.

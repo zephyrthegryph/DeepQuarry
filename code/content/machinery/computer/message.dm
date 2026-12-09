@@ -5,7 +5,6 @@
 	desc = "Used to access and maintain data on messaging servers. Allows you to view PDA and request console messages."
 	icon_screen = "comm_logs"
 	var/hack_icon = "error" as text
-	circuit = VARIANT(/obj/item/circuitboard/message_monitor)
 	//Server linked to.
 	var/obj/machinery/message_server/linkedServer
 	//Messages - Saves me time if I want to change something.
@@ -88,6 +87,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 	op("open_ui_impl", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
 	ref_one(nameof(customrecepient), /obj/item/pda)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/message_monitor)))
 
 /obj/machinery/computer/message_monitor/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor

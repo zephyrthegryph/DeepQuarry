@@ -10,14 +10,14 @@
 
 /obj/structure/closet/secure_closet/personal/patient
 	name = "patient's closet"
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/patient
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/patient
 	starts_with = list(
 		/obj/item/clothing/under/medigown,
 		/obj/item/clothing/under/color/white,
 		/obj/item/clothing/shoes/white)
 
 /obj/structure/closet/secure_closet/personal/cabinet
-	closet_appearance = /datum/decl/closet_appearance/cabinet/secure
+	closet_appearance_type = /datum/decl/closet_appearance/cabinet/secure
 	open_sound = SFX_EFFECTS_WOODEN_CLOSET_OPEN
 	close_sound = SFX_EFFECTS_WOODEN_CLOSET_CLOSE
 	starts_with = list(

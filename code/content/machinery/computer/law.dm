@@ -8,7 +8,6 @@ MSG_DEF_SELF(upload/module_required, "needs a AI module")
 	desc = "Used to upload laws to the AI."
 	icon_keyboard = "rd_key"
 	icon_screen = "command"
-	circuit = VARIANT(/obj/item/circuitboard/aiupload)
 	var/mob/living/silicon/ai/current
 	var/opened = 0 as num
 
@@ -20,6 +19,7 @@ CAPABILITIES(/obj/machinery/computer/aiupload)
 		asks(/datum/prompt/choice/ai_upload_selection, fields = list("title" = "AI selection", "question" = "AI signals detected:"), step = "selection"), then(PROC_REF(interaction_select_ai)))
 	op("observer_view", observer(), priority(OP_PRIORITY_DEFAULT - 1), label("View"), then(TYPE_PROC_REF(/atom, op_swallow)))
 	ref_one(nameof(current), /mob/living/silicon/ai)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/aiupload)))
 /obj/machinery/computer/aiupload/proc/interaction_access_internals(datum/act/op/A)
 	var/mob/user = A.actor
 	if(get_dist(src, user) > 1 || user.restrained() || user.lying || user.stat)
@@ -71,7 +71,6 @@ CAPABILITIES(/obj/machinery/computer/aiupload)
 	desc = "Used to upload laws to Cyborgs."
 	icon_keyboard = "rd_key"
 	icon_screen = "command"
-	circuit = VARIANT(/obj/item/circuitboard/borgupload)
 	var/mob/living/silicon/robot/current
 
 
@@ -81,6 +80,7 @@ CAPABILITIES(/obj/machinery/computer/borgupload)
 		asks(/datum/prompt/choice/borg_upload_selection, fields = list("title" = "Borg selection", "question" = "Unshackled borg signals detected:"), step = "selection"), then(PROC_REF(interaction_select_borg)))
 	op("observer_view", observer(), priority(OP_PRIORITY_DEFAULT - 1), label("View"), then(TYPE_PROC_REF(/atom, op_swallow)))
 	ref_one(nameof(current), /mob/living/silicon/robot)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/borgupload)))
 /obj/machinery/computer/borgupload/proc/interaction_install(datum/act/op/A)
 	var/mob/user = A.actor
 	var/obj/item/aiModule/module = A.held

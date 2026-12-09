@@ -174,7 +174,6 @@ CAPABILITIES(/obj/machinery/botany)
 
 	var/tmp/datum/seed/genetics_static	// Currently scanned seed genetic structure.
 	var/degradation = 0 as num     // Increments with each scan, stops allowing gene mods after a certain point.
-	circuit = VARIANT(/obj/item/circuitboard/botany_extractor)
 
 /obj/machinery/botany/extractor/ui_data(datum/act/eval/A)
 	var/list/data = list()
@@ -308,13 +307,13 @@ CAPABILITIES(/obj/machinery/botany)
 	name = "bioballistic delivery system"
 	icon_state = "traitgun"
 	disk_needs_genes = 1
-	circuit = VARIANT(/obj/item/circuitboard/botany_editor)
 
 CAPABILITIES(/obj/machinery/botany/editor)
 	interface("BotanyEditor")
 	ui_shape(activity = bool(), degradation = num(), disk = bool(), loaded = nullable(schema_text()), sourceName = nullable(schema_text()), locus = nullable(schema_text()))
 	without("ui_open")
 	op("apply_gene", ui_act("apply_gene"), then(PROC_REF(ui_act_apply_gene)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/botany_editor)))
 
 /// /obj/machinery/botany/editor's window data.
 /obj/machinery/botany/editor/ui_data(datum/act/eval/A)
@@ -391,3 +390,4 @@ CAPABILITIES(/obj/machinery/botany/extractor)
 	op("scan_genome", ui_act("scan_genome"), then(PROC_REF(ui_act_scan_genome)))
 	op("get_gene", ui_act("get_gene", arg("get_gene", schema_text(4096))), then(PROC_REF(ui_act_get_gene)))
 	op("clear_buffer", ui_act("clear_buffer"), then(PROC_REF(ui_act_clear_buffer)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/botany_extractor)))

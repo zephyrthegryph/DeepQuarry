@@ -32,7 +32,7 @@
 	var/istransparent = 0 as num
 
 	closed_layer = ON_WINDOW_LAYER // Above airlocks when closed
-	var/id = 1.0
+	var/id = 1 //: num|text
 	dir = 1
 
 	//Most blast doors are infrequently toggled and sometimes used with regular doors anyways,

@@ -5,7 +5,6 @@
 	icon_state = "qpad"
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/quantumpad)
 	var/teleport_cooldown = 400 as num //30 seconds base due to base parts
 	var/teleport_speed = 50 as num
 	COOLDOWN_DECLARE(teleport_cooldown_until) //to handle the cooldown
@@ -55,7 +54,7 @@
 	return OP_OK
 
 CAPABILITIES(/obj/machinery/power/quantumpad)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/quantumpad), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(uses_power(idle = 200, active = 5000))
 	ref_one(nameof(linked_pad), /obj/machinery/power/quantumpad, by = nameof(map_pad_link_id), target_key = nameof(map_pad_id))
 	op("use_multitool", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(multitool_used)))

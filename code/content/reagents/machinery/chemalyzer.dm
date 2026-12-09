@@ -9,7 +9,6 @@
 	density = TRUE
 	anchored = TRUE
 	use_power = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/chemical_analyzer)
 	var/list/found_reagents
 
 /// The analyzer draws its working state while an analysis claims it.
@@ -50,7 +49,7 @@ MSG_DEF_SELF(chemical_analyzer/analyzing, "Analyzing %I%, please stand by...")
 	return OP_OK
 
 CAPABILITIES(/obj/machinery/chemical_analyzer)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/chemical_analyzer), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(machine_usage(interface_sound = SFX_BUTTON))
 	configure(uses_power(idle = 20))
 	op("analyze", item(/obj/item/reagent_containers), label("Analyze"), begins(MSG(chemical_analyzer/analyzing)), wait(2 SECONDS), claims(),

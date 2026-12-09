@@ -5,7 +5,6 @@
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_OFF // Does not require power for pipes
-	circuit = VARIANT(/obj/item/circuitboard/industrial_reagent_pipe)
 	default_max_vol = 60 // smoll
 
 CAPABILITIES(/obj/machinery/reagent_refinery/pipe)
@@ -13,6 +12,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/pipe)
 	after_init(0, then(PROC_REF(apply_default_parts)))
 	without("reagent_refinery_set_transfer_amount")
 	climb()
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/industrial_reagent_pipe)))
 
 /obj/machinery/reagent_refinery/pipe/refinery_step()
 	if(!anchored)

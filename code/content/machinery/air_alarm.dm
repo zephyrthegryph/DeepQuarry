@@ -83,7 +83,6 @@ GLOBAL_VAR_INIT(air_election_runs, 0)
 	use_power = USE_POWER_IDLE
 	req_one_access = list(ACCESS_ATMOSPHERICS, ACCESS_ENGINE_EQUIP)
 	flags = WALL_ITEM
-	circuit = VARIANT(/obj/item/circuitboard/airalarm)
 	mode = AALARM_MODE_SCRUBBING
 
 	var/alarm_id = null
@@ -216,6 +215,7 @@ CAPABILITIES(/obj/machinery/alarm)
 	extend("ui_open", needs(req(PROC_REF(controls_unreachable_reason))))
 	extend("rcon", drop = "lock")
 	extend("temperature", drop = "lock")
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/airalarm)))
 
 /// The switches of the area's devices in the window: one button each, all sent to the device named by id_tag.
 /proc/alarm_device_setting_ops()

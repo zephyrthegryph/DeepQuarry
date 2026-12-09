@@ -523,7 +523,7 @@ CAPABILITIES(/obj/refs_param_probe)
 /// A bare emergency shuttle for the relation test: the real constructor registers radio, landmarks and the shuttle registry.
 /datum/shuttle/autodock/ferry/emergency/w6a4_stub
 	defer_initialisation = TRUE
-	shuttle_area = /area
+	shuttle_area = list(/area)
 
 /datum/shuttle/autodock/ferry/emergency/w6a4_stub/New()
 	return

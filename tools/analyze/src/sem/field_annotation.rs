@@ -387,8 +387,8 @@ pub struct DmDecl {
 pub fn dm_decl(code: &str) -> Option<(String, DmDecl)> {
     let t = code.trim();
     let rest = t.strip_prefix("var/").or_else(|| t.find("/var/").map(|i| &t[i + 5..]))?;
-    let (lhs, as_part) = match rest.split_once(" as ") {
-        Some((l, a)) => (l, Some(a)),
+    let (lhs, as_part) = match as_clause_at(rest) {
+        Some(at) => (&rest[..at], Some(&rest[at + 4..])),
         None => (rest, None),
     };
     let lhs = lhs.split('=').next()?.trim();
@@ -543,6 +543,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn as_clause_skips_literals() {
+        assert_eq!(as_kinds("var/x = \"known as Bob\" as text"), vec!["text".to_string()]);
+        assert!(as_kinds("var/full = \"You feel as though it is full.\"").is_empty());
+        assert!(as_kinds("var/f = 'a as b.ogg'").is_empty());
+        assert_eq!(as_kinds("var/n = 0 as num|null"), vec!["num".to_string(), "null".to_string()]);
+        assert_eq!(dm_decl("var/full = \"as though\"").map(|(n, d)| (n, d.as_kinds.len())), Some(("full".to_string(), 0)));
+    }
+
+    #[test]
     fn grammar() {
         let a = parse("path /datum/blob_type").unwrap();
         assert_eq!(a.ty.0, vec![Alt::Path(Some("/datum/blob_type".into()))]);
@@ -640,6 +649,38 @@ impl Table {
     }
 }
 
+/// Where a declaration's ` as ` clause starts: the last ` as ` outside a text or file literal (`= "known as Bob" as text` is one clause, the
+/// second), or None.
+pub fn as_clause_at(code: &str) -> Option<usize> {
+    let bytes = code.as_bytes();
+    let mut quote: Option<u8> = None;
+    let mut last = None;
+    let mut i = 0;
+    while i < bytes.len() {
+        let c = bytes[i];
+        match quote {
+            Some(q) => {
+                if c == b'\\' {
+                    i += 2;
+                    continue;
+                }
+                if c == q {
+                    quote = None;
+                }
+            }
+            None => {
+                if c == b'"' || c == b'\'' {
+                    quote = Some(c);
+                } else if bytes[i..].starts_with(b" as ") {
+                    last = Some(i);
+                }
+            }
+        }
+        i += 1;
+    }
+    last
+}
+
 /// The code part of a line (before its `//` comment).
 pub fn code_part(line: &str) -> &str {
     comment_start(line).map_or(line, |at| &line[..at])
@@ -647,7 +688,7 @@ pub fn code_part(line: &str) -> &str {
 
 /// The `as` kinds written on a declaration's code (`= 0 as num|null` -> ["num", "null"]).
 fn as_kinds(code: &str) -> Vec<String> {
-    match code.rsplit_once(" as ") {
+    match as_clause_at(code).map(|at| (&code[..at], &code[at + 4..])) {
         Some((_, a)) => a.split(|c: char| c == '|' || c.is_whitespace()).filter(|s| !s.is_empty()).map(str::to_string).collect(),
         None => Vec::new(),
     }

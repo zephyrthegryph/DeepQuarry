@@ -278,7 +278,6 @@ CAPABILITIES(/obj/machinery/organ_printer)
 	name = "bioprinter"
 	desc = "It's a machine that prints replacement organs."
 	icon_state = "bioprinter"
-	circuit = VARIANT(/obj/item/circuitboard/bioprinter)
 
 CAPABILITIES(/obj/machinery/organ_printer/flesh/full)
 	owns_one(nameof(container), starts = /obj/item/reagent_containers/glass/bottle/biomass, on_destroy = ON_DESTROY_CONTAINED)
@@ -313,6 +312,7 @@ MSG_DEF_SELF(flesh_printer/container_loaded, "the printer already has a containe
 CAPABILITIES(/obj/machinery/organ_printer/flesh)
 	op("load_container", item(/obj/item/reagent_containers/glass), needs(req(PROC_REF(container_available))), wait(1 SECOND), then(PROC_REF(load_container_done)))
 	op("flesh_printer_interaction_item", item(/obj/item), then(PROC_REF(flesh_printer_interaction_item)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/bioprinter)))
 
 /// Old attackby; anything else falls through to the base printer's.
 /obj/machinery/organ_printer/flesh/proc/flesh_printer_interaction_item(datum/act/op/A)

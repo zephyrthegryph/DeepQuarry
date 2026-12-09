@@ -54,7 +54,7 @@
 	response_help  = "pets"
 	response_disarm = "gently pushes aside"
 	response_harm   = "kicks"
-	friendly = "pinches"
+	friendly = list("pinches")
 	attacktext = list("clawed", "pinched", "crushed")
 	speak_emote = list("clicks")
 

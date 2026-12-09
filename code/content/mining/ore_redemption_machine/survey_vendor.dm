@@ -1,3 +1,6 @@
+CAPABILITIES(/obj/machinery/mineral/equipment_vendor/survey)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/exploration_equipment_vendor)))
+
 /obj/machinery/mineral/equipment_vendor/survey
 	name = "exploration equipment vendor"
 	desc = "An equipment vendor for explorers, points collected with a survey scanner can be spent here."
@@ -5,7 +8,6 @@
 	icon_state = "exploration"
 	density = TRUE
 	anchored = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/exploration_equipment_vendor)
 	icon_deny = "exploration-deny"
 	icon_vend = "exploration-vend"
 

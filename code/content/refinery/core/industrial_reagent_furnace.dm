@@ -5,7 +5,6 @@
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/industrial_reagent_furnace)
 	VAR_PROTECTED/filter_side = -1 as num // L
 
 	default_max_vol = 60
@@ -23,6 +22,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/furnace)
 	climb()
 	owns_one(nameof(beaker), starts = /obj/item/reagent_containers/glass/beaker/bluespace)
 	op("furnace_flip", menu(inspect_only = TRUE), label("Flip Furnace Direction"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_flip)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/industrial_reagent_furnace)))
 
 
 /obj/machinery/reagent_refinery/furnace/refinery_step()

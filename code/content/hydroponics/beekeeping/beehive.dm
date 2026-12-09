@@ -208,7 +208,6 @@ MSG_DEF_SELF(beehive/bees_angry, span_notice("The bees won't let you take the ho
 	desc = "A machine used to turn honeycombs on the frame into honey and wax."
 	icon = 'icons/obj/beekeeping.dmi'
 	icon_state = "centrifuge"
-	circuit = VARIANT(/obj/item/circuitboard/honey_extractor)
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_IDLE
@@ -380,7 +379,7 @@ CAPABILITIES(/obj/item/beehive_assembly)
 MSG_DEF_SELF(honey_extractor/spinning, "The honey extractor is currently spinning, wait until it's finished.")
 
 CAPABILITIES(/obj/machinery/honey_extractor)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/honey_extractor), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(uses_power(idle = 15, active = 200))
 	default_parts()
 	op("use_crowbar", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(crowbar_used)))

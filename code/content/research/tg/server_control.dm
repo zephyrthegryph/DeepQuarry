@@ -3,7 +3,6 @@
 	desc = "Manages access to research databases and consoles."
 	icon_screen = "rdcomp"
 	icon_keyboard = "rd_key"
-	circuit = VARIANT(/obj/item/circuitboard/rdservercontrol)
 	req_access = list(ACCESS_RD)
 
 	///Connected techweb node the server is connected to.
@@ -45,6 +44,7 @@ CAPABILITIES(/obj/machinery/computer/rdservercontrol)
 	op("lock_console", ui_act("lock_console", arg("selected_console", num())), then(PROC_REF(ui_act_lock_console)))
 	op("connect_techweb", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Connect techweb"), then(PROC_REF(interaction_connect_techweb)))
 	emag(then(PROC_REF(on_emag)), powered = FALSE)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/rdservercontrol)))
 
 /// /obj/machinery/computer/rdservercontrol's window data.
 /obj/machinery/computer/rdservercontrol/ui_data(datum/act/eval/A)

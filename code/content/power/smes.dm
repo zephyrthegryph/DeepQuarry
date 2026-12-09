@@ -35,7 +35,6 @@ MSG_DEF(smes/terminal_cut, "You cut the cables and dismantle the power terminal.
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_OFF
-	circuit = /obj/item/circuitboard/smes
 	max_integrity = 500
 
 	var/capacity = 5e6 as num // maximum charge
@@ -98,7 +97,7 @@ CAPABILITIES(/obj/machinery/power/smes)
 	// The levels of its charge that gates read through watched(WATCH_CHARGE): Rust reports the charge crossing one, and the readers re-evaluate.
 	sensed(id = "charge", source = SENSE_SOURCE_CHARGE, limits_from = PROC_REF(charge_limits), changed = PROC_REF(charge_band_changed))
 	on_change(nameof(capacity), ANY, then(PROC_REF(charge_levels_changed)))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/smes, maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(movable_motion(unacidable = TRUE))
 	configure(machine_usage(interface_sound = SFX_SWITCH))
 	setup(PROC_REF(wire_up), mapload = TRUE)

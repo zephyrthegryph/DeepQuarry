@@ -11,10 +11,9 @@
 	var/tmp/obj/cur_artifact
 	var/tmp/obj/machinery/artifact_scanpad/owned_scanner
 	var/last_process = 0 as num
-	circuit = VARIANT(/obj/item/circuitboard/artifact_harvester)
 
 CAPABILITIES(/obj/machinery/artifact_harvester)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/artifact_harvester), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(atom_rules(bubble_icon = "science"))
 	setup(PROC_REF(find_initial_scanpad))
 	default_parts()

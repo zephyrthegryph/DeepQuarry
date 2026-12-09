@@ -6,6 +6,8 @@
 	use_power = USE_POWER_IDLE
 	/// The docking port this console runs (a docking console's type sets it to the port type it makes), or null.
 	var/datum/docking_port/port
+	/// The type port starts as (owns_one(starts = nameof(port_type))).
+	var/port_type = null //: path /datum/docking_port|null
 	var/list/valid_actions
 	on = 1
 
@@ -16,7 +18,7 @@ CAPABILITIES(/obj/machinery/embedded_controller)
 	configure(uses_power(idle = 10))
 	silicon_ui()
 	started_work(step = PROC_REF(work_step))
-	owns_one(nameof(port), /datum/docking_port, starts = nameof(port))
+	owns_one(nameof(port), /datum/docking_port, starts = nameof(port_type))
 	// Each console type opens its own window (interface() in its block); its buttons are its commands, one op per command, each run by
 	// ui_act_program_command() when the type lists it in valid_actions.
 	op("embedded_controller_open_ui", hand(), ungated(), then(PROC_REF(interaction_open_ui_impl)))

@@ -3,7 +3,6 @@
 	icon = 'icons/obj/stationobjs.dmi'
 	icon_state = "pipe_d"
 	density = TRUE
-	circuit = /obj/item/circuitboard/pipelayer
 	var/turf/old_turf		// Last turf we were on.
 	var/old_dir				// Last direction we were facing.
 	on = 0				// Pipelaying online?
@@ -33,7 +32,7 @@ MSG_DEF(pipelayer/switched, "You switch %T%.", "%U% switches %T%.")
 MSG_DEF(pipelayer/dismantling, "You switch its auto-dismantling.", "%U% switches the auto-dismantling of %T%.")
 
 CAPABILITIES(/obj/machinery/pipelayer)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_PANEL))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/pipelayer, maintenance_flags = MACHINE_MAINT_PANEL))
 	owns_one(nameof(W), starts = /obj/item/tool/wrench)
 	part_replacement()
 	examine_line(PROC_REF(status_text))

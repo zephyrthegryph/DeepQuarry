@@ -6,13 +6,13 @@
 /////// Grower Pod ///////
 /obj/machinery/clonepod/transhuman
 	name = "grower pod"
-	circuit = VARIANT(/obj/item/circuitboard/transhuman_clonepod)
 	var/obj/machinery/computer/transhuman/resleeving/resleeving_console //What console it's done up with (relation); `connected` is the cloning console's alone
 
 // The grower pod is one of the resleeving console's pods (two-sided; clears when either dies).
 CAPABILITIES(/obj/machinery/clonepod/transhuman)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/technology/resleeving)))
 	links(/obj/machinery/computer/transhuman/resleeving::pods, /obj/machinery/clonepod/transhuman::resleeving_console, a_many = TRUE)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/transhuman_clonepod)))
 
 //A full version of the pod
 CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
@@ -130,7 +130,6 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 	desc = "A rapid fabricator for synthetic bodies."
 	icon = 'icons/obj/machines/synthpod.dmi'
 	icon_state = "pod_0"
-	circuit = VARIANT(/obj/item/circuitboard/transhuman_synthprinter)
 	density = TRUE
 	anchored = TRUE
 
@@ -183,7 +182,7 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	per_type(nameof(stored_material), PROC_REF(build_stored_material), copy_on_write = TRUE)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/technology/resleeving)))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/transhuman_synthprinter), maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(prepare_empty_parts))
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(busy), wakes_on = list(nameof(busy)))
 	op("synthprinter_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(synthprinter_interaction_hand)))
@@ -302,7 +301,6 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	desc = "Used to combine mind and body into one unit."
 	icon = 'icons/obj/machines/implantchair.dmi'
 	icon_state = "implantchair"
-	circuit = VARIANT(/obj/item/circuitboard/transhuman_resleever)
 	density = TRUE
 	opacity = 0
 	anchored = TRUE
@@ -359,7 +357,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 
 CAPABILITIES(/obj/machinery/transhuman/resleever)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/technology/resleeving)))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/transhuman_resleever), maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(prepare_empty_parts))
 	interface("ResleevingPod", title = "Resleever")
 	without("ui_open")

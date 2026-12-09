@@ -13,7 +13,6 @@
 	light_power_on = 0.5
 	layer = ABOVE_WINDOW_LAYER
 	density = FALSE
-	circuit = VARIANT(/obj/item/circuitboard/timeclock)
 	flags = WALL_ITEM
 	var/channel = "Common" as text //Radio channel to announce on
 
@@ -59,6 +58,7 @@ CAPABILITIES(/obj/machinery/computer/timeclock)
 	op("insert_id", item(/obj/item/card/id), priority(OP_PRIORITY_DEFAULT - 1), label("Insert ID"), then(PROC_REF(interaction_insert_id)))
 	owns_one(nameof(card), on_destroy = ON_DESTROY_SPILL)
 	owns_one(nameof(announce), starts = /obj/item/radio/intercom, on_destroy = ON_DESTROY_CONTAINED)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/timeclock)))
 
 /obj/machinery/computer/timeclock/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor

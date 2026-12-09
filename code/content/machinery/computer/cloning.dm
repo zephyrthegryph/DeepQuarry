@@ -7,7 +7,6 @@
 	icon = 'icons/obj/computer.dmi'
 	icon_keyboard = "med_key"
 	icon_screen = "dna"
-	circuit = VARIANT(/obj/item/circuitboard/cloning)
 	req_access = list(ACCESS_HEADS) //Only used for record deletion right now.
 	var/obj/machinery/dna_scannernew/scanner //Linked scanner. For scanning.
 	var/list/pods = null //Linked cloning pods.
@@ -58,6 +57,7 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 	ref_one(nameof(active_BR), /datum/transhuman/body_record)
 	ref_one(nameof(selected_pod), /obj/machinery/clonepod)
 	owns_one(nameof(diskette), on_destroy = ON_DESTROY_CONTAINED)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/cloning)))
 
 // Linked pods (two-sided with each pod's connected; a pod leaves when either end dies).
 
