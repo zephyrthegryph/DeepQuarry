@@ -422,7 +422,7 @@ pub(crate) fn materialize_members_scoped(
     for record in record_roster.iter() {
         match record {
             VariableRecord::Field(index) if !in_scope(projection.fields[index].owner) => {}
-            VariableRecord::ProcedureStatic(_) if scope.is_some() => {}
+            VariableRecord::ProcedureStatic(index) if scope.is_some_and(|scope| !scope.statics.contains(&index)) => {}
             VariableRecord::Field(index) => {
                 let field = &projection.fields[index];
                 let flags = field.wire_flags.ok_or_else(|| {
@@ -497,6 +497,10 @@ pub(crate) fn materialize_members_scoped(
                     return Err(ProjectionError::Unsupported(
                         "procedure static VarID disagrees with record allocation".into(),
                     ));
+                }
+                // Over a class set the footer is laid out below from the link's rows; the record alone is written.
+                if scope.is_some() {
+                    continue;
                 }
                 if shared_records
                     .insert(
