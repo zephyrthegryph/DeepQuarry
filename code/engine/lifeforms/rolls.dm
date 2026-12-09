@@ -257,7 +257,8 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 		if(islist(value))
 			A.look_set_pixel_offset(value[1], value[2])
 		return
-	holder.vars[target] = value // ALLOW(api): a roll writes its declared target before init, as a map edit would
+	if(!holder.set_var_by_name(target, value))
+		declare_report("rolls.dm: [holder.type].[target] refused the engine's value: it does not fit the var's declared type")
 
 /// One value of `gen` for `holder` from stream R.
 /proc/roll_generate(datum/holder, datum/roller/R, gen, datum/centry/C)

@@ -423,53 +423,194 @@ fn listener_absent(error: &io::Error) -> bool {
 }
 
 fn start() -> io::Result<()> {
-    let mut command = std::process::Command::new(std::env::current_exe()?);
-    command
-        .arg("--serve-daemon")
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr({
-            let directory = resident::state_dir();
-            std::fs::create_dir_all(&directory)?;
-            resident::rotate_lifecycle_log(&directory);
-            std::process::Stdio::from(
-                std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(directory.join("lifecycle.log"))?,
-            )
-        });
+    let directory = resident::state_dir();
+    std::fs::create_dir_all(&directory)?;
+    resident::rotate_lifecycle_log(&directory);
+    let log = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(directory.join("lifecycle.log"))?;
+    let executable = std::env::current_exe()?;
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x08000000);
-        keep_standard_handles_from_daemon();
+        detached_spawn::spawn(&executable, &log)
     }
-    command.spawn()?;
-    Ok(())
+    #[cfg(not(windows))]
+    {
+        std::process::Command::new(executable)
+            .arg("--serve-daemon")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::from(log))
+            .spawn()?;
+        Ok(())
+    }
 }
 
-/// Windows passes every inheritable handle of this process to a child, not only the three the child is given as its standard
-/// streams. This client's own stdout and stderr are inheritable (that is how it got them), so a daemon started here kept its
-/// caller's pipe open for as long as it lived: a caller reading that pipe to the end (`runCaptured` in the build, a shell's
-/// `$(...)`) waited for the daemon's idle exit, about half an hour, after the client had answered and gone. Clearing the flag on
-/// this process's handles changes nothing for it; a later child given `Stdio::inherit()` gets its own inheritable duplicates.
+/// Starts the daemon with exactly two handles of this process: the null device (its stdin and stdout) and the lifecycle log
+/// (its stderr).
+///
+/// Windows passes every inheritable handle of a process to a child started with handle inheritance, not only the three the
+/// child is given as its standard streams, and `std::process::Command` always starts a child that way. A daemon started so kept
+/// its caller's stdout pipe open for as long as it lived, and a caller reading that pipe to the end (`runCaptured` in the build,
+/// a shell's `$(...)`) waited for the daemon's idle exit after the client had answered and gone. Clearing the inherit flag on
+/// this process's own standard handles was not enough: a client reached through another process (the `analyze` link that hands
+/// the run to its compiler, a superseded version forwarding to the current one, a shell with more descriptors open) also holds
+/// that process's inheritable handles under values it does not know. So the daemon is created with an explicit handle list
+/// (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`): nothing else crosses, whatever this process inherited.
+/// Test: `tests/daemon_autostart_detach.rs`.
 #[cfg(windows)]
-fn keep_standard_handles_from_daemon() {
+mod detached_spawn {
+    use std::ffi::c_void;
+    use std::io;
+    use std::os::windows::ffi::OsStrExt;
     use std::os::windows::io::AsRawHandle;
-    unsafe extern "system" {
-        fn SetHandleInformation(handle: *mut std::ffi::c_void, mask: u32, flags: u32) -> i32;
+
+    type Handle = *mut c_void;
+
+    #[repr(C)]
+    struct StartupInfo {
+        cb: u32,
+        reserved: *mut u16,
+        desktop: *mut u16,
+        title: *mut u16,
+        x: u32,
+        y: u32,
+        x_size: u32,
+        y_size: u32,
+        x_count_chars: u32,
+        y_count_chars: u32,
+        fill_attribute: u32,
+        flags: u32,
+        show_window: u16,
+        cb_reserved2: u16,
+        reserved2: *mut u8,
+        std_input: Handle,
+        std_output: Handle,
+        std_error: Handle,
     }
+
+    #[repr(C)]
+    struct StartupInfoEx {
+        startup: StartupInfo,
+        attributes: *mut c_void,
+    }
+
+    #[repr(C)]
+    struct ProcessInformation {
+        process: Handle,
+        thread: Handle,
+        process_id: u32,
+        thread_id: u32,
+    }
+
+    unsafe extern "system" {
+        fn SetHandleInformation(handle: Handle, mask: u32, flags: u32) -> i32;
+        fn InitializeProcThreadAttributeList(list: *mut c_void, count: u32, flags: u32, size: *mut usize) -> i32;
+        fn UpdateProcThreadAttribute(
+            list: *mut c_void,
+            flags: u32,
+            attribute: usize,
+            value: *const c_void,
+            size: usize,
+            previous: *mut c_void,
+            return_size: *mut usize,
+        ) -> i32;
+        fn DeleteProcThreadAttributeList(list: *mut c_void);
+        fn CreateProcessW(
+            application: *const u16,
+            command_line: *mut u16,
+            process_attributes: *const c_void,
+            thread_attributes: *const c_void,
+            inherit_handles: i32,
+            creation_flags: u32,
+            environment: *const c_void,
+            current_directory: *const u16,
+            startup: *const StartupInfoEx,
+            information: *mut ProcessInformation,
+        ) -> i32;
+        fn CloseHandle(handle: Handle) -> i32;
+    }
+
     const HANDLE_FLAG_INHERIT: u32 = 1;
-    let handles = [
-        io::stdin().as_raw_handle(),
-        io::stdout().as_raw_handle(),
-        io::stderr().as_raw_handle(),
-    ];
-    for handle in handles {
-        if !handle.is_null() {
-            // SAFETY: the handle is this process's own standard handle; a failure (a closed or console handle) is harmless.
-            unsafe { SetHandleInformation(handle.cast(), HANDLE_FLAG_INHERIT, 0) };
+    const PROC_THREAD_ATTRIBUTE_HANDLE_LIST: usize = 0x0002_0002;
+    const STARTF_USESTDHANDLES: u32 = 0x100;
+    const EXTENDED_STARTUPINFO_PRESENT: u32 = 0x0008_0000;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    pub(super) fn spawn(executable: &std::path::Path, log: &std::fs::File) -> io::Result<()> {
+        let null = std::fs::OpenOptions::new().read(true).write(true).open("NUL")?;
+        // The list names each handle once (a repeated entry is refused), and a listed handle must be inheritable.
+        let handles: [Handle; 2] = [null.as_raw_handle().cast(), log.as_raw_handle().cast()];
+        let application: Vec<u16> = executable.as_os_str().encode_wide().chain([0]).collect();
+        // A Windows path holds no quote character, so quoting the executable needs no escaping.
+        let mut command_line: Vec<u16> = std::iter::once(u16::from(b'"'))
+            .chain(executable.as_os_str().encode_wide())
+            .chain("\" --serve-daemon".encode_utf16())
+            .chain([0])
+            .collect();
+        // SAFETY: every pointer is to a live local of the right layout; the attribute list is sized by the system, lives in
+        // `list` until it is deleted below, and points at `handles`, which outlives the call.
+        unsafe {
+            for handle in handles {
+                if SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) == 0 {
+                    return Err(io::Error::last_os_error());
+                }
+            }
+            let mut size = 0usize;
+            InitializeProcThreadAttributeList(std::ptr::null_mut(), 1, 0, &mut size);
+            let mut list = vec![0usize; size.div_ceil(size_of::<usize>()).max(1)];
+            let attributes: *mut c_void = list.as_mut_ptr().cast();
+            if InitializeProcThreadAttributeList(attributes, 1, 0, &mut size) == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let result = (|| {
+                if UpdateProcThreadAttribute(
+                    attributes,
+                    0,
+                    PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                    handles.as_ptr().cast(),
+                    size_of_val(&handles),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                ) == 0
+                {
+                    return Err(io::Error::last_os_error());
+                }
+                let mut startup: StartupInfoEx = std::mem::zeroed();
+                startup.startup.cb = size_of::<StartupInfoEx>() as u32;
+                startup.startup.flags = STARTF_USESTDHANDLES;
+                startup.startup.std_input = handles[0];
+                startup.startup.std_output = handles[0];
+                startup.startup.std_error = handles[1];
+                startup.attributes = attributes;
+                let mut information: ProcessInformation = std::mem::zeroed();
+                // The environment, the working directory and the priority class are this process's, as before.
+                if CreateProcessW(
+                    application.as_ptr(),
+                    command_line.as_mut_ptr(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    1,
+                    EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW,
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    &startup,
+                    &mut information,
+                ) == 0
+                {
+                    return Err(io::Error::last_os_error());
+                }
+                CloseHandle(information.thread);
+                CloseHandle(information.process);
+                Ok(())
+            })();
+            DeleteProcThreadAttributeList(attributes);
+            // Another child this process starts later must not get these two either.
+            for handle in handles {
+                SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0);
+            }
+            result
         }
     }
 }

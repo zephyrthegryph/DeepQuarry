@@ -144,7 +144,7 @@ CAPABILITIES(/datum/relations_refuse_dock)
 				var/list/L = P.vars[name]
 				L += probe
 			else
-				P.vars[name] = probe
+				P.set_var_by_name(name, probe)
 		P.release()
 		var/datum/pooled/again = take(T)
 		var/list/after = again.snapshot()

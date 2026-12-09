@@ -129,27 +129,11 @@ pub enum EscKind {
     NativeWrite,
 }
 
-/// How the analysis runs: `Today` is the sound result. `Limited` is what limiting the by-name sites in the game would
-/// prove: every write by a computed variable name reaches only the variables whose name the program spells as a literal
-/// (a declared name, `nameof(v)`), and every call by a computed proc value, path or name only the procs the program
-/// names (`PROC_REF`, a literal path or name). The values those sites write still reach those variables.
-///
-/// `Removed` is what removing the by-name writes would prove: every engine site becomes direct writes and reads of the
-/// fields its entry kind names (the entry's literal type, when it gives one, is the class of an object it writes), and
-/// the other sites are bounded or dropped as `removed.rs` lists (section 6a). Dynamic calls are bounded as in `Limited`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mode {
-    Today,
-    Limited,
-    Removed,
-}
-
 pub struct Model<'a> {
     pub image: &'a ProgramImage,
     pub hier: Hier,
     pub fields: Fields,
     pub procs: Procs,
-    pub mode: Mode,
     pub locs: Vec<Loc>,
     pub vals: Vec<AVal>,
     /// Per location: the provenance of the value whose join last grew it (a location index or `ROOT | root`).
@@ -162,7 +146,7 @@ pub struct Model<'a> {
     pub field_loc: Vec<u32>,
     pub global_loc: Vec<u32>,
     /// What the by-name stores wrote into each set of fields so far (`interp::index_write`).
-    pub byname_written: HashMap<(usize, usize, bool), AVal>,
+    pub byname_written: HashMap<(usize, usize), AVal>,
     pub builtin_loc: HashMap<u32, u32>,
     pub usr_loc: u32,
     /// Per proc: the index of its return location; `src`, `.`, the arguments and the locals follow it.
@@ -171,6 +155,8 @@ pub struct Model<'a> {
     pub host_root: Vec<bool>,
     pub escapes: Vec<Escape>,
     pub esc_seen: HashMap<(EscKind, u32, u32), usize>,
+    /// The provenance of the name at a by-name site (escape index to a location or root), for the by-name site listing.
+    pub esc_key: HashMap<usize, u32>,
     pub escaped_vars: bool,
     pub escaped_gvars: bool,
     pub world_cls: u32,
@@ -196,6 +182,9 @@ pub struct Model<'a> {
     pub clock: u64,
     /// Where an object's `vars` list escaped into a container or the host (proc, pc; `u32::MAX`, loc: a builtin var).
     pub vars_escapes: Vec<(u32, u32, AVal)>,
+    /// Debug trace: the first locations that took a bound `vars` list before any escaped (location, proc, pc), to find where
+    /// one reaches an escape (`report::byname_sites`, `VarsFirst` rows).
+    pub vars_first: Vec<(u32, u32, u32)>,
     pub group_by_set: HashMap<(u64, usize), u32>,
     /// Per proc: the wide groups it is a member of.
     pub groups_of: Vec<Vec<u32>>,
@@ -217,10 +206,6 @@ pub struct Model<'a> {
     /// Aggregates for by-name reads: the field set's key, its location; per member location, the aggregates it feeds.
     pub aggs: HashMap<Vec<u32>, u32>,
     pub agg_members: HashMap<u32, Vec<u32>>,
-    /// `Mode::Removed`: the entries and the site classes (`removed.rs`).
-    pub removed: Option<crate::removed::Removed>,
-    /// The entry type an entry-named field takes in `Mode::Removed` (refines the class of an object written by name).
-    pub entry_type: HashMap<u32, u32>,
     /// The interpreter position a union or escape is attributed to.
     pub at: (u32, u32),
     pub stack_mismatch: u64,
@@ -279,12 +264,12 @@ pub fn const_kind(c: &Const) -> AVal {
 }
 
 impl<'a> Model<'a> {
-    pub fn new(image: &'a ProgramImage, mode: Mode) -> Model<'a> {
-        Model::new_with(image, mode, true)
+    pub fn new(image: &'a ProgramImage) -> Model<'a> {
+        Model::new_with(image, true)
     }
 
     /// `lists`: follow list elements (section 2a); off, every list is the untracked `{TOP}` (the earlier analysis).
-    pub fn new_with(image: &'a ProgramImage, mode: Mode, lists: bool) -> Model<'a> {
+    pub fn new_with(image: &'a ProgramImage, lists: bool) -> Model<'a> {
         let hier = Hier::new(image);
         hier.cells.borrow_mut().on = lists;
         let fields = Fields::new(image, &hier);
@@ -295,7 +280,6 @@ impl<'a> Model<'a> {
             hier,
             fields,
             procs,
-            mode,
             locs: Vec::new(),
             vals: Vec::new(),
             why: Vec::new(),
@@ -313,6 +297,8 @@ impl<'a> Model<'a> {
             host_root: Vec::new(),
             escapes: Vec::new(),
             esc_seen: HashMap::new(),
+            vars_first: Vec::new(),
+            esc_key: HashMap::new(),
             escaped_vars: false,
             escaped_gvars: false,
             world_cls: ANY,
@@ -345,8 +331,6 @@ impl<'a> Model<'a> {
             list_escapes: HashMap::new(),
             aggs: HashMap::new(),
             agg_members: HashMap::new(),
-            removed: None,
-            entry_type: HashMap::new(),
             at: (u32::MAX, 0),
             stack_mismatch: 0,
             analyses: 0,
@@ -368,7 +352,9 @@ impl<'a> Model<'a> {
             }
         };
         for d in &image.procs {
-            for insn in &d.code {
+            // A switch's case constants (`Switch`, `SwitchRange`) are compared with the subject and never become a value, so they name no
+            // variable a by-name write can reach (the generated `set_var_by_name()` spells every variable name as a case).
+            for insn in d.code.iter().filter(|i| !matches!(i.opcode, 0x78 | 0x7a)) {
                 for o in &insn.operands {
                     if let rustydream_image::Operand::Value(v) = o {
                         lit(&v.constant);
@@ -396,13 +382,6 @@ impl<'a> Model<'a> {
         }
         m.literal_texts = lits.into_iter().map(|t| t.to_vec()).collect();
         m.build_locs();
-        if mode == Mode::Removed {
-            let r = crate::removed::Removed::build(&m);
-            for (&l, &t) in &r.entry_type {
-                m.entry_type.insert(l, t);
-            }
-            m.removed = Some(r);
-        }
         m
     }
 
@@ -428,6 +407,26 @@ impl<'a> Model<'a> {
         self.roots.push((cat, proc, pc));
         self.root_index.insert((cat, proc, pc), r);
         ROOT | r
+    }
+
+    /// A class whose `istype()` admits only its objects: not one of the host's special kinds (an image, a sound, an icon, a list,
+    /// ...), whose values may be appearances, resources or lists.
+    pub fn plain_class(&self, t: u32) -> bool {
+        if t == ANY || t & PRIM != 0 {
+            return false;
+        }
+        if let Some(&atom) = self.cls.get("/atom") {
+            if self.hier.is_sub(t, atom) {
+                return true;
+            }
+        }
+        let Some(&datum) = self.cls.get("/datum") else { return false };
+        if t == datum || !self.hier.is_sub(t, datum) {
+            return false;
+        }
+        !["/image", "/sound", "/icon", "/matrix", "/mutable_appearance", "/particles", "/regex", "/savefile", "/database", "/database/query", "/callee", "/list", "/alist", "/generator", "/vector", "/filter", "/world", "/client"]
+            .iter()
+            .any(|b| self.cls.get(b).is_some_and(|&c| self.hier.is_sub(t, c)))
     }
 
     pub fn opaque(&self) -> AVal {
@@ -700,6 +699,9 @@ impl<'a> Model<'a> {
             self.vals[l as usize] = new;
             return false;
         }
+        if !self.escaped_vars && new.has(VARS) && !old.has(VARS) && self.vars_first.len() < 400 {
+            self.vars_first.push((l, self.at.0, self.at.1));
+        }
         self.vals[l as usize] = new;
         self.clock += 1;
         self.grew_at[l as usize] = self.clock;
@@ -960,37 +962,13 @@ impl<'a> Model<'a> {
         a
     }
 
-    /// The locations a by-name store or read of the variables of class `c` at the site in proc `p` reaches, by mode
-    /// (`None`: the site is dropped in `Mode::Removed`). `literal`: the name is always a literal text.
-    pub fn by_name_locs(&self, p: u32, c: u32, literal: bool) -> Option<std::rc::Rc<[u32]>> {
-        match self.mode {
-            Mode::Today if !literal => Some(self.all_field_locs(c)),
-            Mode::Today | Mode::Limited => Some(self.literal_field_locs(c)),
-            Mode::Removed => {
-                let r = self.removed.as_ref().unwrap();
-                match r.class_of(self, p) {
-                    crate::removed::SiteClass::Dropped(_) => None,
-                    crate::removed::SiteClass::Engine(kinds) => Some(r.group_locs(&kinds)),
-                    crate::removed::SiteClass::Bounded(Some(path)) => Some(self.literal_field_locs(self.cls_of_path(path))),
-                    crate::removed::SiteClass::Bounded(None) => Some(self.literal_field_locs(c)),
-                    crate::removed::SiteClass::BoundedSubtypes(path) => {
-                        let base = self.cls_of_path(path);
-                        let all = self.literal_field_locs(base);
-                        let out: Vec<u32> = all
-                            .iter()
-                            .copied()
-                            .filter(|&l| match self.locs[l as usize] {
-                                Loc::Field(f) => {
-                                    let root = self.fields.fields[f as usize].root;
-                                    root != base && self.hier.is_sub(root, base)
-                                }
-                                _ => false,
-                            })
-                            .collect();
-                        Some(out.into())
-                    }
-                }
-            }
+    /// The locations a by-name store or read of the variables of class `c` reaches: every variable of the class, or only the ones
+    /// whose name is one of the program's literal texts when the name is always a literal text (`literal`).
+    pub fn by_name_locs(&self, c: u32, literal: bool) -> std::rc::Rc<[u32]> {
+        if literal {
+            self.literal_field_locs(c)
+        } else {
+            self.all_field_locs(c)
         }
     }
 
@@ -1079,6 +1057,27 @@ impl<'a> Model<'a> {
         }
     }
 
+    /// Records where the name of a by-name site came from (the first provenance that names a source).
+    pub fn note_escape_key(&mut self, kind: EscKind, proc: u32, pc: u32, key_prov: u32) {
+        if key_prov == NOPROV {
+            return;
+        }
+        if let Some(&i) = self.esc_seen.get(&(kind, proc, pc)) {
+            self.esc_key.entry(i).or_insert(key_prov);
+        }
+    }
+
+    /// The root a provenance (a root or a location) traces to.
+    pub fn prov_root(&self, prov: u32) -> Option<(Cat, u32, u32)> {
+        if prov == NOPROV {
+            None
+        } else if prov & ROOT != 0 {
+            Some(self.roots[(prov & !ROOT) as usize])
+        } else {
+            self.root_of(prov)
+        }
+    }
+
     /// Run to the fixpoint.
     pub fn solve(&mut self) {
         let t = Instant::now();
@@ -1096,7 +1095,7 @@ impl<'a> Model<'a> {
             self.analyses += 1;
             if last.elapsed().as_secs_f64() >= 10.0 {
                 last = Instant::now();
-                eprintln!("type-infer: {:?} solve: {:.0} s, {} analyses, {} queued", self.mode, t.elapsed().as_secs_f64(), self.analyses, queue.len());
+                eprintln!("type-infer: solve: {:.0} s, {} analyses, {} queued", t.elapsed().as_secs_f64(), self.analyses, queue.len());
             }
             let one = Instant::now();
             let started = self.clock;

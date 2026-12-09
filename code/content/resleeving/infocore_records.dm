@@ -225,9 +225,9 @@ CAPABILITIES(/datum/transhuman/body_record)
 				continue
 		if(islist(vars[A]))
 			var/list/L = orig.vars[A]
-			vars[A] = L.Copy() // ALLOW(api): record copy: every var
+			set_var_by_name(A, L.Copy())
 			continue
-		vars[A] = orig.vars[A] // ALLOW(api): record copy: every var
+		set_var_by_name(A, orig.vars[A])
 
 /**
  * Spawning a body was once left entirely up to the machine doing it, but bodies are massivley complex

@@ -270,7 +270,7 @@ CAPABILITIES(/obj/machinery/artifact_harvester)
 
 				//duplicate it's unique settings
 				for(var/varname in list("chargelevelmax","artifact_id","effect","effectrange","trigger"))
-					E.vars[varname] = source_effect.vars[varname] // ALLOW(api): artifact effect copy
+					E.set_var_by_name(varname, source_effect.vars[varname])
 
 				//copy the new datum into the battery
 				rel_set(inserted_battery(), nameof(/obj/item/anobattery::battery_effect), E)

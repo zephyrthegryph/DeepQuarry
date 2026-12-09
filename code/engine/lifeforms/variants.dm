@@ -49,5 +49,6 @@
 			if(!(var_name in holder.vars))
 				declare_report("[C.origin]: variants() row '[key]' of [holder.type] sets '[var_name]', which it doesn't have")
 				continue
-			holder.vars[var_name] = variant_row_value(row[var_name], holder.vars[var_name]) // ALLOW(api): a variant row is the type's data for this key, applied before anything reads it
+			if(!holder.set_var_by_name(var_name, variant_row_value(row[var_name], holder.vars[var_name])))
+				declare_report("variants.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 		. = TRUE

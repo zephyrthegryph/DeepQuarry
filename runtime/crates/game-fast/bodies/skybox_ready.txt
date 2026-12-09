@@ -1,75 +1,75 @@
 proc /datum/system/skybox/ready
-  2 CallParent
-  3 Ret
-  6 End
+  0 CallParent
+  1 Ret
+  2 End
   sealed = /datum/system/skybox/ready
 proc /datum/system/proc/ready
   local "started" = null
   local "took_ds" = null
-  2 GetVar {(src -> ."initialized")}
-  3 Not
-  4 Test
-  5 Jz @89
-  8 GetVar {(world -> ."timeofday")}
-  9 PushVal v[n4952f000]
-  10 CallGlob w0 p[/proc/wall_clock]
-  11 SetVar {cache}
-  12 GetVar {."last_timeofday"}
-  13 GetVar {(world -> ."timeofday")}
-  14 Tne
-  15 Test
-  16 Jz @19
-  17 CallGlob w0 p[/proc/update_midnight_rollover]
-  18 Jmp @24
-  21 CallGlob w0 p[/proc/wall_clock]
-  22 SetVar {cache}
-  23 GetVar {."rollovers"}
-  26 Mul
-  27 Add
-  28 SetVar {local0}
-  31 CallStatement {(src -> sproc /datum/system/proc/initialize)} w0
-  32 Pop
-  35 PushInt w1
-  36 SetVar {(src -> ."initialized")}
-  39 GetVar {(world -> ."timeofday")}
-  40 PushVal v[n4952f000]
-  41 CallGlob w0 p[/proc/wall_clock]
-  42 SetVar {cache}
-  43 GetVar {."last_timeofday"}
-  44 GetVar {(world -> ."timeofday")}
-  45 Tne
+  0 GetVar {(src -> ."initialized")}
+  1 Not
+  2 Test
+  3 Jz @63
+  4 GetVar {(world -> ."timeofday")}
+  5 PushVal v[n4952f000]
+  6 CallGlob w0 p[/proc/wall_clock]
+  7 SetVar {cache}
+  8 GetVar {."last_timeofday"}
+  9 GetVar {(world -> ."timeofday")}
+  10 Tne
+  11 Test
+  12 Jz @15
+  13 CallGlob w0 p[/proc/update_midnight_rollover]
+  14 Jmp @18
+  15 CallGlob w0 p[/proc/wall_clock]
+  16 SetVar {cache}
+  17 GetVar {."rollovers"}
+  18 Mul
+  19 Add
+  20 SetVar {local0}
+  21 CallStatement {(src -> sproc /datum/system/proc/initialize)} w0
+  22 Pop
+  23 PushInt w1
+  24 SetVar {(src -> ."initialized")}
+  25 GetVar {(world -> ."timeofday")}
+  26 PushVal v[n4952f000]
+  27 CallGlob w0 p[/proc/wall_clock]
+  28 SetVar {cache}
+  29 GetVar {."last_timeofday"}
+  30 GetVar {(world -> ."timeofday")}
+  31 Tne
+  32 Test
+  33 Jz @36
+  34 CallGlob w0 p[/proc/update_midnight_rollover]
+  35 Jmp @39
+  36 CallGlob w0 p[/proc/wall_clock]
+  37 SetVar {cache}
+  38 GetVar {."rollovers"}
+  39 Mul
+  40 Add
+  41 GetVar {local0}
+  42 Sub
+  43 SetVar {local1}
+  44 GetVar {global "lazy_system_init_ds"}
+  45 Not
   46 Test
   47 Jz @50
-  48 CallGlob w0 p[/proc/update_midnight_rollover]
-  49 Jmp @55
-  52 CallGlob w0 p[/proc/wall_clock]
-  53 SetVar {cache}
-  54 GetVar {."rollovers"}
-  57 Mul
-  58 Add
-  59 GetVar {local0}
-  60 Sub
-  61 SetVar {local1}
-  64 GetVar {global "lazy_system_init_ds"}
-  65 Not
-  66 Test
-  67 Jz @72
-  70 NewList w0
-  71 SetVar {global "lazy_system_init_ds"}
-  74 GetVar {local1}
-  75 GetVar {global "lazy_system_init_ds"}
-  76 GetVar {(src -> ."name")}
-  77 SetVar {cachekey}
-  78 SetVar {cache}
-  79 AugAdd {cacheindex}
-  82 GetVar {(src -> ."name")}
-  83 GetVar {local1}
-  84 PushInt w10
-  85 Div
-  86 Format s"System \xff\x01 initialized lazily in \xff\x01s." w2
-  87 CallGlob w1 p[/proc/log_world]
-  88 Pop
-  91 GetVar {src}
-  92 Ret
-  95 End
+  48 NewList w0
+  49 SetVar {global "lazy_system_init_ds"}
+  50 GetVar {local1}
+  51 GetVar {global "lazy_system_init_ds"}
+  52 GetVar {(src -> ."name")}
+  53 SetVar {cachekey}
+  54 SetVar {cache}
+  55 AugAdd {cacheindex}
+  56 GetVar {(src -> ."name")}
+  57 GetVar {local1}
+  58 PushInt w10
+  59 Div
+  60 Format s"System \xff\x01 initialized lazily in \xff\x01s." w2
+  61 CallGlob w1 p[/proc/log_world]
+  62 Pop
+  63 GetVar {src}
+  64 Ret
+  65 End
   sealed = /datum/system/chemistry/ready, /datum/system/circuit/ready, /datum/system/instruments/ready, /datum/system/plants/ready, /datum/system/proc/ready, /datum/system/skybox/ready, /datum/system/sounds/ready

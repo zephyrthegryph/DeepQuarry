@@ -152,6 +152,8 @@ pub struct Table {
     verify: bool,
     /// Verify mismatches so far (each also raised as a runtime error).
     pub verify_failures: u64,
+    /// The image is a unit-test build ([`build_variant`]), set at install: a replacement whose DM differs between builds asks it.
+    unit_test_build: bool,
 }
 
 impl Table {
@@ -331,6 +333,11 @@ impl Native<'_> {
     /// The exception value a `catch` receives for a runtime error `message`.
     pub fn runtime_exception(&mut self, message: &str) -> Value {
         self.ops.runtime_exception(message)
+    }
+    /// True on a unit-test build (`UNIT_TESTS`, [`build_variant`]): a replacement whose covered DM has `#ifdef UNIT_TESTS` code
+    /// (a lock entry with `body@test` / `body@production` lines) does what the build being run does.
+    pub fn unit_test_build(&mut self) -> bool {
+        self.ops.vm().repl.unit_test_build
     }
     /// The `world` object.
     pub fn world(&mut self) -> Value {
@@ -776,6 +783,7 @@ impl Vm {
         self.repl.verify = std::env::var("BWORLD_REPLACE_VERIFY").is_ok_and(|v| v == "1");
         let locked = parse_lock(lock);
         let image = self.image.clone();
+        self.repl.unit_test_build = build_variant(&image) == "test";
         let index = ProcIndex::new(&image);
         for rep in table {
             let chosen = match select {
@@ -805,42 +813,55 @@ impl Vm {
 
     fn install_one(&mut self, image: &ProgramImage, index: &ProcIndex, rep: &'static Replacement, locked: &[LockEntry]) -> Result<(), Problem> {
         let proc = index.find(rep.proc).ok_or_else(|| Problem::Stale(vec![format!("replace: stale {}: proc not in the image", rep.proc)]))?;
-        let mut defs = vec![(rep.proc, proc)];
-        for c in rep.covers {
-            let p = index.find(c).ok_or_else(|| Problem::Stale(vec![format!("replace: stale {}: covered proc {c} not in the image", rep.proc)]))?;
-            defs.push((c, p));
-        }
         // The lock.
         let Some(entry) = locked.iter().find(|e| e.name == rep.name) else {
             return Err(Problem::Stale(vec![format!("replace: stale {}: no lock entry for {} (run `replacements --update`)", rep.proc, rep.name)]));
         };
+        // Each covered body is checked against its hash in the build being loaded (`build_variant`): one lock holds on every build.
+        let build = build_variant(image);
         let mut stale = Vec::new();
         if entry.proc != rep.proc {
             stale.push(format!("replace: stale {}: the lock names {}", rep.proc, entry.proc));
         }
-        for (path, p) in &defs {
-            let Some(l) = entry.defs.iter().find(|d| d.path == *path) else {
-                stale.push(format!("replace: stale {}: {path} is not in the lock", rep.proc));
+        let mut defs = Vec::new();
+        for path in std::iter::once(rep.proc).chain(rep.covers.iter().copied()) {
+            let Some(l) = entry.def_for(path, build) else {
+                stale.push(format!("replace: stale {}: {path} is not in the lock for the {build} build", rep.proc));
                 continue;
             };
-            let h = fnv(listing(image, index, *p).as_bytes());
-            if h != l.hash {
-                stale.push(format!("replace: stale {path}: body changed"));
-            }
-            let now = sealed_set(image, index, *p);
-            if now != l.sealed {
-                let added: Vec<&String> = now.iter().filter(|x| !l.sealed.contains(x)).collect();
-                let gone: Vec<&String> = l.sealed.iter().filter(|x| !now.contains(x)).collect();
-                for a in added {
-                    stale.push(format!("replace: stale {path}: override added at {a}"));
+            let found = index.find(path);
+            match (found, l.hash) {
+                (None, None) => continue, // not compiled into this build, and the lock says so
+                (None, Some(_)) => {
+                    stale.push(format!("replace: stale {}: covered proc {path} not in the image", rep.proc));
+                    continue;
                 }
-                for g in gone {
-                    stale.push(format!("replace: stale {path}: override removed at {g}"));
+                (Some(_), None) => {
+                    stale.push(format!("replace: stale {path}: in the image, but the lock says the {build} build has no such body"));
+                    continue;
+                }
+                (Some(p), Some(want)) => {
+                    if fnv(listing(image, index, p).as_bytes()) != want {
+                        stale.push(format!("replace: stale {path}: body changed ({build} build)"));
+                    }
+                    let now = sealed_set(image, index, p);
+                    if now != l.sealed {
+                        let added: Vec<&String> = now.iter().filter(|x| !l.sealed.contains(x)).collect();
+                        let gone: Vec<&String> = l.sealed.iter().filter(|x| !now.contains(x)).collect();
+                        for a in added {
+                            stale.push(format!("replace: stale {path}: override added at {a}"));
+                        }
+                        for g in gone {
+                            stale.push(format!("replace: stale {path}: override removed at {g}"));
+                        }
+                    }
+                    defs.push((path, p));
                 }
             }
         }
-        if entry.defs.len() != defs.len() {
-            stale.push(format!("replace: stale {}: the lock covers {} definitions, the replacement {}", rep.proc, entry.defs.len(), defs.len()));
+        let locked_paths = entry.paths();
+        if locked_paths.len() != 1 + rep.covers.len() {
+            stale.push(format!("replace: stale {}: the lock covers {} definitions, the replacement {}", rep.proc, locked_paths.len(), 1 + rep.covers.len()));
         }
         if !stale.is_empty() {
             return Err(Problem::Stale(stale));
@@ -1020,10 +1041,24 @@ fn generated_key(image: &ProgramImage, p: ProcId) -> String {
 
 /// The canonical listing of `proc`'s compiled body that the lock hashes: parameters (names, constant defaults), the number of
 /// locals, then one line per instruction, every identity resolved to content (strings by bytes, procs and types by path, globals
-/// by name, constants by value); source file and line markers are left out.
+/// by name, constants by value); source file and line markers are left out, and the instructions are numbered (branch targets
+/// too) as if they had never been there: a build compiled with line markers (the unit-test build) and one without (production)
+/// list one body the same, so one lock holds on both.
 pub fn listing(image: &ProgramImage, index: &ProcIndex, proc: ProcId) -> String {
     use std::fmt::Write;
     let d = &image.procs[proc.index()];
+    let is_marker = |opcode| matches!(crate::ops::lookup(opcode).map(|r| r.name), Some("DbgLine" | "DbgFile"));
+    // pc -> its number among the instructions that are not markers (a marker takes the number of the instruction after it).
+    let mut renum = Vec::with_capacity(d.code.len() + 1);
+    let mut n = 0u32;
+    for insn in d.code.iter() {
+        renum.push(n);
+        if !is_marker(insn.opcode) {
+            n += 1;
+        }
+    }
+    renum.push(n);
+    let at = |t: u32| renum.get(t as usize).copied().unwrap_or(n);
     let mut out = String::new();
     let _ = writeln!(out, "proc {}", index.ident(proc));
     for p in &d.params {
@@ -1037,10 +1072,10 @@ pub fn listing(image: &ProgramImage, index: &ProcIndex, proc: ProcId) -> String 
         if matches!(name, "DbgLine" | "DbgFile") {
             continue;
         }
-        let _ = write!(out, "  {pc} {name}");
+        let _ = write!(out, "  {} {name}", renum[pc]);
         for o in &insn.operands {
             out.push(' ');
-            operand(&mut out, image, index, o);
+            operand(&mut out, image, index, o, &at);
         }
         out.push('\n');
     }
@@ -1180,13 +1215,14 @@ fn var(out: &mut String, image: &ProgramImage, index: &ProcIndex, v: &VarRef) {
     };
 }
 
-fn operand(out: &mut String, image: &ProgramImage, index: &ProcIndex, o: &Operand) {
+/// One operand; `at` renumbers a branch target (see [`listing`]).
+fn operand(out: &mut String, image: &ProgramImage, index: &ProcIndex, o: &Operand, at: &dyn Fn(u32) -> u32) {
     use std::fmt::Write;
     let _ = match o {
         Operand::Word(w) => write!(out, "w{w}"),
         Operand::Str(s) => write!(out, "s{}", esc(image.string(*s))),
         Operand::Proc(p) => write!(out, "p[{}]", index.ident(*p)),
-        Operand::Target(t) => write!(out, "@{t}"),
+        Operand::Target(t) => write!(out, "@{}", at(*t)),
         Operand::Value(v) => write!(out, "v[{}]", value(image, index, v)),
         Operand::Var(v) => {
             out.push('{');
@@ -1196,22 +1232,28 @@ fn operand(out: &mut String, image: &ProgramImage, index: &ProcIndex, o: &Operan
         Operand::Switch { cases, default } => {
             out.push_str("switch[");
             for (v, t) in cases {
-                let _ = write!(out, "{}=>@{t},", value(image, index, v));
+                let _ = write!(out, "{}=>@{},", value(image, index, v), at(*t));
             }
-            write!(out, "else @{default}]")
+            write!(out, "else @{}]", at(*default))
         }
-        Operand::PickSwitch { cases, default } => write!(out, "pickswitch{cases:?} else @{default}"),
+        Operand::PickSwitch { cases, default } => {
+            let cases: Vec<(u32, u32)> = cases.iter().map(|(p, t)| (*p, at(*t))).collect();
+            write!(out, "pickswitch{cases:?} else @{}", at(*default))
+        }
         Operand::RangeSwitch { ranges, exact, default } => {
             out.push_str("rangeswitch[");
             for (a, b, t) in ranges {
-                let _ = write!(out, "{}..{}=>@{t},", value(image, index, a), value(image, index, b));
+                let _ = write!(out, "{}..{}=>@{},", value(image, index, a), value(image, index, b), at(*t));
             }
             for (v, t) in exact {
-                let _ = write!(out, "{}=>@{t},", value(image, index, v));
+                let _ = write!(out, "{}=>@{},", value(image, index, v), at(*t));
             }
-            write!(out, "else @{default}]")
+            write!(out, "else @{}]", at(*default))
         }
-        Operand::PickProb(t) => write!(out, "pickprob{t:?}"),
+        Operand::PickProb(t) => {
+            let t: Vec<u32> = t.iter().map(|x| at(*x)).collect();
+            write!(out, "pickprob{t:?}")
+        }
     };
 }
 
@@ -1240,15 +1282,50 @@ pub struct LockEntry {
 #[derive(Debug, Default)]
 pub struct LockDef {
     pub path: String,
-    pub hash: u64,
+    /// The build this line holds for (`body@production ...`); `None`: every build.
+    pub build: Option<String>,
+    /// `None`: the body is not compiled into that build (`body@production <path> -`).
+    pub hash: Option<u64>,
     pub sealed: Vec<String>,
+}
+
+impl LockEntry {
+    /// The line that holds for `path` in a build of kind `build`: its own (`body@<build>`), else the one for every build.
+    pub fn def_for(&self, path: &str, build: &str) -> Option<&LockDef> {
+        self.defs.iter().find(|d| d.path == path && d.build.as_deref() == Some(build)).or_else(|| self.defs.iter().find(|d| d.path == path && d.build.is_none()))
+    }
+
+    /// The covered definitions the entry names, once each.
+    pub fn paths(&self) -> Vec<&str> {
+        let mut out: Vec<&str> = Vec::new();
+        for d in &self.defs {
+            if !out.contains(&d.path.as_str()) {
+                out.push(&d.path);
+            }
+        }
+        out
+    }
+}
+
+/// The kind of build an image is: `test` when it compiles the unit tests (`UNIT_TESTS`: the type `/datum/unit_test` exists),
+/// else `production`. A body that `#ifdef UNIT_TESTS` code changes compiles differently in the two, and the lock holds each
+/// build's hash (`body@test`, `body@production`) for it.
+pub fn build_variant(image: &ProgramImage) -> &'static str {
+    if image.types.iter().any(|t| image.string(t.path) == b"/datum/unit_test") {
+        "test"
+    } else {
+        "production"
+    }
 }
 
 /// The lock file:
 /// ```text
 /// replacement <name> <proc>
-///   body <path> <hash>
+///   body <path> <hash>                    the same body in every build
 ///   sealed <path> = <ident>, <ident>
+///   body@<build> <path> <hash>            a body that differs between builds (`#ifdef UNIT_TESTS`): one line per build
+///   body@<build> <path> -                 not compiled into that build
+///   sealed@<build> <path> = <ident>, ...
 /// ```
 /// `#` starts a comment line.
 pub fn parse_lock(text: &str) -> Vec<LockEntry> {
@@ -1261,44 +1338,90 @@ pub fn parse_lock(text: &str) -> Vec<LockEntry> {
         if let Some(rest) = t.strip_prefix("replacement ") {
             let (name, proc) = rest.split_once(' ').unwrap_or((rest, ""));
             out.push(LockEntry { name: name.to_string(), proc: proc.trim().to_string(), defs: Vec::new() });
-        } else if let Some(rest) = t.strip_prefix("body ") {
-            let Some(e) = out.last_mut() else { continue };
-            if let Some((path, h)) = rest.rsplit_once(' ') {
-                e.defs.push(LockDef { path: path.to_string(), hash: u64::from_str_radix(h, 16).unwrap_or(0), sealed: Vec::new() });
-            }
-        } else if let Some(rest) = t.strip_prefix("sealed ") {
-            let Some(e) = out.last_mut() else { continue };
-            if let Some((path, set)) = rest.split_once(" = ") {
-                if let Some(d) = e.defs.iter_mut().find(|d| d.path == path) {
-                    d.sealed = set.split(", ").map(str::trim).filter(|s| !s.is_empty() && *s != "-").map(str::to_string).collect();
+            continue;
+        }
+        let Some((head, rest)) = t.split_once(' ') else { continue };
+        let (word, build) = match head.split_once('@') {
+            Some((w, b)) => (w, Some(b.to_string())),
+            None => (head, None),
+        };
+        let Some(e) = out.last_mut() else { continue };
+        match word {
+            "body" => {
+                if let Some((path, h)) = rest.rsplit_once(' ') {
+                    let hash = if h == "-" { None } else { Some(u64::from_str_radix(h, 16).unwrap_or(0)) };
+                    e.defs.push(LockDef { path: path.to_string(), build, hash, sealed: Vec::new() });
                 }
             }
+            "sealed" => {
+                if let Some((path, set)) = rest.split_once(" = ") {
+                    if let Some(d) = e.defs.iter_mut().find(|d| d.path == path && d.build == build) {
+                        d.sealed = set.split(", ").map(str::trim).filter(|s| !s.is_empty() && *s != "-").map(str::to_string).collect();
+                    }
+                }
+            }
+            _ => {}
         }
     }
     out
 }
 
-/// The lock text for `table` against `image`, and the body listings it hashes (`(file name, listing)`, kept beside the lock so
-/// `--update` can show what changed). An entry whose proc is missing is an error.
-pub fn render_lock(image: &ProgramImage, table: &[Replacement]) -> Result<(String, Vec<(String, String)>), String> {
-    let index = ProcIndex::new(image);
+/// The lock text for `table` against `images` (one of each build: the unit-test build and production), and the body listings it
+/// hashes (`(file name, listing)`, kept beside the lock so `--update` can show what changed). A body that lists the same in every
+/// image is one `body` line; one that differs (or is missing from a build) gets a `body@<build>` line per build. An entry whose
+/// proc is missing from an image, or two images of one build, is an error.
+pub fn render_lock(images: &[&ProgramImage], table: &[Replacement]) -> Result<(String, Vec<(String, String)>), String> {
+    let builds: Vec<&'static str> = images.iter().map(|i| build_variant(i)).collect();
+    for (i, b) in builds.iter().enumerate() {
+        if builds[..i].contains(b) {
+            return Err(format!("two {b} images: give one image of each build"));
+        }
+    }
+    let indexes: Vec<ProcIndex> = images.iter().map(|i| ProcIndex::new(i)).collect();
     let mut out = String::from(
         "# The replacement lock (runtime/docs/replacements.md): each replacement's covered DM bodies (hash of the canonical listing)\n\
-         # and the overrides of each in its owner's subtree. Written by `replacements <image> --update` only after the Rust was\n\
-         # brought in line with the DM; a mismatch at load leaves the DM running and prints `replace: stale`.\n",
+         # and the overrides of each in its owner's subtree, per build where a body differs between builds (`body@test`,\n\
+         # `body@production`). Written by `replacements <test image> <production image> --update` only after the Rust was brought in\n\
+         # line with the DM of both; a mismatch at load leaves the DM running and prints `replace: stale`.\n",
     );
     let mut listings = Vec::new();
     for rep in table {
         out.push_str(&format!("replacement {} {}\n", rep.name, rep.proc));
         let mut body = String::new();
         for path in std::iter::once(&rep.proc).chain(rep.covers.iter()) {
-            let p = index.find(path).ok_or_else(|| format!("{}: proc {path} not in the image", rep.name))?;
-            let l = listing(image, &index, p);
-            let sealed = sealed_set(image, &index, p);
-            out.push_str(&format!("  body {path} {:016x}\n", fnv(l.as_bytes())));
-            out.push_str(&format!("  sealed {path} = {}\n", if sealed.is_empty() { "-".to_string() } else { sealed.join(", ") }));
-            body.push_str(&l);
-            body.push_str(&format!("  sealed = {}\n", sealed.join(", ")));
+            // Per image: the listing and the sealed set, or None when the build does not compile the body.
+            let mut per: Vec<Option<(String, Vec<String>)>> = Vec::new();
+            for (image, index) in images.iter().zip(indexes.iter()) {
+                per.push(index.find(path).map(|p| (listing(image, index, p), sealed_set(image, index, p))));
+            }
+            if path == &rep.proc && per.iter().any(Option::is_none) {
+                return Err(format!("{}: proc {path} not in every image", rep.name));
+            }
+            if per.iter().all(Option::is_none) {
+                return Err(format!("{}: proc {path} not in the image", rep.name));
+            }
+            let same = per.iter().all(|x| x == &per[0]);
+            for (k, at) in per.iter().enumerate() {
+                if same && k > 0 {
+                    break;
+                }
+                let tag = if same { String::new() } else { format!("@{}", builds[k]) };
+                match at {
+                    Some((l, sealed)) => {
+                        out.push_str(&format!("  body{tag} {path} {:016x}\n", fnv(l.as_bytes())));
+                        out.push_str(&format!("  sealed{tag} {path} = {}\n", if sealed.is_empty() { "-".to_string() } else { sealed.join(", ") }));
+                        if !same {
+                            body.push_str(&format!("# {} build\n", builds[k]));
+                        }
+                        body.push_str(l);
+                        body.push_str(&format!("  sealed = {}\n", sealed.join(", ")));
+                    }
+                    None => {
+                        out.push_str(&format!("  body{tag} {path} -\n"));
+                        body.push_str(&format!("# {} build: no {path}\n", builds[k]));
+                    }
+                }
+            }
         }
         listings.push((format!("{}.txt", rep.name), body));
     }
@@ -1440,4 +1563,22 @@ pub fn line_diff(old: &str, new: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod lock_tests {
+    use super::parse_lock;
+
+    #[test]
+    fn a_body_per_build_and_a_body_missing_from_one() {
+        let lock = parse_lock(
+            "replacement k /proc/k\n  body /proc/k 00000000000000aa\n  sealed /proc/k = -\n  body@test /proc/guard 00000000000000bb\n  sealed@test /proc/guard = /proc/guard\n  body@production /proc/guard -\n",
+        );
+        let e = &lock[0];
+        assert_eq!(e.paths(), vec!["/proc/k", "/proc/guard"]);
+        assert_eq!(e.def_for("/proc/k", "production").and_then(|d| d.hash), Some(0xaa), "a plain line holds in every build");
+        assert_eq!(e.def_for("/proc/guard", "test").and_then(|d| d.hash), Some(0xbb));
+        assert_eq!(e.def_for("/proc/guard", "test").map(|d| d.sealed.clone()), Some(vec!["/proc/guard".to_string()]));
+        assert!(e.def_for("/proc/guard", "production").is_some_and(|d| d.hash.is_none()), "`-`: not compiled into that build");
+    }
 }

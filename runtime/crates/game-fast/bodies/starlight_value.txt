@@ -1,12 +1,12 @@
 proc /datum/system/skybox/proc/starlight_value
-  2 GetVar {(src -> ."starlight")}
-  3 IsNull
-  4 Test
-  5 Jz @11
-  8 PushVal v[type 32 /datum/config_entry/number/starlight]
-  9 Call {(global "config" -> sproc /datum/controller/configuration/proc/Get)} w1
-  10 SetVar {(src -> ."starlight")}
-  13 GetVar {(src -> ."starlight")}
-  14 Ret
-  17 End
+  0 GetVar {(src -> ."starlight")}
+  1 IsNull
+  2 Test
+  3 Jz @7
+  4 PushVal v[type 32 /datum/config_entry/number/starlight]
+  5 Call {(global "config" -> sproc /datum/controller/configuration/proc/Get)} w1
+  6 SetVar {(src -> ."starlight")}
+  7 GetVar {(src -> ."starlight")}
+  8 Ret
+  9 End
   sealed = /datum/system/skybox/proc/starlight_value

@@ -1,122 +1,130 @@
 # The replacement lock (runtime/docs/replacements.md): each replacement's covered DM bodies (hash of the canonical listing)
-# and the overrides of each in its owner's subtree. Written by `replacements <image> --update` only after the Rust was
-# brought in line with the DM; a mismatch at load leaves the DM running and prints `replace: stale`.
+# and the overrides of each in its owner's subtree, per build where a body differs between builds (`body@test`,
+# `body@production`). Written by `replacements <test image> <production image> --update` only after the Rust was brought in
+# line with the DM of both; a mismatch at load leaves the DM running and prints `replace: stale`.
 replacement entry_signature /proc/entry_signature
-  body /proc/entry_signature b72c6574c3cf457e
+  body /proc/entry_signature ba39c98eed2dc01c
   sealed /proc/entry_signature = -
-  body /proc/entry_value_signature 665359a656613200
+  body /proc/entry_value_signature 978f2701ff3178a8
   sealed /proc/entry_value_signature = -
 replacement entry_value_signature /proc/entry_value_signature
-  body /proc/entry_value_signature 665359a656613200
+  body /proc/entry_value_signature 978f2701ff3178a8
   sealed /proc/entry_value_signature = -
 replacement init_atom_inert /datum/system/atoms/proc/InitAtomInert
-  body /datum/system/atoms/proc/InitAtomInert 4b6a971bb81acf95
-  sealed /datum/system/atoms/proc/InitAtomInert = /datum/system/atoms/proc/InitAtomInert
+  body@test /datum/system/atoms/proc/InitAtomInert 590c547dd129884f
+  sealed@test /datum/system/atoms/proc/InitAtomInert = /datum/system/atoms/proc/InitAtomInert
+  body@production /datum/system/atoms/proc/InitAtomInert 6813306adcf40840
+  sealed@production /datum/system/atoms/proc/InitAtomInert = /datum/system/atoms/proc/InitAtomInert
 replacement atom_table_initialize /atom/proc/table_initialize
-  body /atom/proc/table_initialize 2537d9877461c653
+  body /atom/proc/table_initialize 594c8834b0609417
   sealed /atom/proc/table_initialize = /atom/movable/table_initialize, /atom/proc/table_initialize, /obj/table_initialize, /turf/table_initialize
 replacement caps_init /proc/caps_init
-  body /proc/caps_init 4b90d35c41cfb6d3
+  body /proc/caps_init 42e70092e5935bb3
   sealed /proc/caps_init = -
 replacement type_look_stamped /proc/type_look_stamped
-  body /proc/type_look_stamped a94d085d84de5790
+  body /proc/type_look_stamped 17b7bf650a774237
   sealed /proc/type_look_stamped = -
 replacement boot_created_hold /proc/boot_created_hold
-  body /proc/boot_created_hold 033b40319080ce44
+  body /proc/boot_created_hold 7d1579398d37e936
   sealed /proc/boot_created_hold = -
 replacement turf_instance_setup /turf/proc/turf_instance_setup
-  body /turf/proc/turf_instance_setup 61780a5bd3dcdcd9
+  body /turf/proc/turf_instance_setup 8158754de07f04af
   sealed /turf/proc/turf_instance_setup = /turf/proc/turf_instance_setup
 replacement ctor_setup_rows /proc/ctor_setup_rows
-  body /proc/ctor_setup_rows 42e32ce6954ffc68
+  body /proc/ctor_setup_rows d0f4b1317bfc13fd
   sealed /proc/ctor_setup_rows = -
 replacement open_air_start /turf/open/proc/open_air_start
-  body /turf/open/proc/open_air_start 3afca6027918c342
+  body /turf/open/proc/open_air_start 7cbb5b8c8892ff40
   sealed /turf/open/proc/open_air_start = /turf/open/proc/open_air_start
 replacement space_appearance /turf/space/proc/space_appearance
-  body /turf/space/proc/space_appearance 1d45c3607e705805
+  body /turf/space/proc/space_appearance df671a6982d42357
   sealed /turf/space/proc/space_appearance = /turf/space/proc/space_appearance
 replacement sort_tim /proc/sortTim
-  body /proc/sortTim 761e6cc8ac573ffc
+  body /proc/sortTim 0b65c361cdf273ce
   sealed /proc/sortTim = -
-  body /proc/cmp_numeric_asc 0fe2f91e90762f3b
+  body /proc/cmp_numeric_asc 4649febf1c5cf7eb
   sealed /proc/cmp_numeric_asc = -
-  body /proc/cmp_text_asc a20606b8ff66f7f9
+  body /proc/cmp_text_asc c0d4815b473bc835
   sealed /proc/cmp_text_asc = -
-  body /proc/cmp_type_text_asc 96df448224943731
+  body /proc/cmp_type_text_asc 6cd8a63e657cfcf2
   sealed /proc/cmp_type_text_asc = -
-  body /proc/cmp_xform_asc 5f75f566ae3ad898
+  body /proc/cmp_xform_asc 289f8ce97572024e
   sealed /proc/cmp_xform_asc = -
-  body /datum/sort_instance/proc/timSort c759bab30dca36d7
+  body /datum/sort_instance/proc/timSort 887e63ead277a2b4
   sealed /datum/sort_instance/proc/timSort = /datum/sort_instance/proc/timSort
-  body /datum/sort_instance/proc/binarySort 6c901d60ca57ea53
+  body /datum/sort_instance/proc/binarySort 65863d91ca4b725d
   sealed /datum/sort_instance/proc/binarySort = /datum/sort_instance/proc/binarySort
-  body /datum/sort_instance/proc/countRunAndMakeAscending ea33af66650af736
+  body /datum/sort_instance/proc/countRunAndMakeAscending 7ff6eb2ef1627deb
   sealed /datum/sort_instance/proc/countRunAndMakeAscending = /datum/sort_instance/proc/countRunAndMakeAscending
-  body /datum/sort_instance/proc/minRunLength 1c7621cfcaf18022
+  body /datum/sort_instance/proc/minRunLength 863fbfdca076d8c5
   sealed /datum/sort_instance/proc/minRunLength = /datum/sort_instance/proc/minRunLength
-  body /datum/sort_instance/proc/mergeCollapse e77bb3851ba4652c
+  body /datum/sort_instance/proc/mergeCollapse 7ded2e711d75bdfc
   sealed /datum/sort_instance/proc/mergeCollapse = /datum/sort_instance/proc/mergeCollapse
-  body /datum/sort_instance/proc/mergeForceCollapse 9ce57b6f97673ae7
+  body /datum/sort_instance/proc/mergeForceCollapse 97252125aa275f0c
   sealed /datum/sort_instance/proc/mergeForceCollapse = /datum/sort_instance/proc/mergeForceCollapse
-  body /datum/sort_instance/proc/mergeAt 62ee26aac9f51726
+  body /datum/sort_instance/proc/mergeAt 1132d7f45add068a
   sealed /datum/sort_instance/proc/mergeAt = /datum/sort_instance/proc/mergeAt
-  body /datum/sort_instance/proc/gallopLeft ee895ca65a93b982
+  body /datum/sort_instance/proc/gallopLeft e92085d4a81ba926
   sealed /datum/sort_instance/proc/gallopLeft = /datum/sort_instance/proc/gallopLeft
-  body /datum/sort_instance/proc/gallopRight 06071e5786fc77f3
+  body /datum/sort_instance/proc/gallopRight 43c452ab3ddeda15
   sealed /datum/sort_instance/proc/gallopRight = /datum/sort_instance/proc/gallopRight
-  body /datum/sort_instance/proc/mergeLo 3cd1b7f2ef463316
+  body /datum/sort_instance/proc/mergeLo c50066c094a1b77e
   sealed /datum/sort_instance/proc/mergeLo = /datum/sort_instance/proc/mergeLo
-  body /datum/sort_instance/proc/mergeHi 79a26c70050e981f
+  body /datum/sort_instance/proc/mergeHi f5513ce0afbafc7e
   sealed /datum/sort_instance/proc/mergeHi = /datum/sort_instance/proc/mergeHi
 replacement lighting_is_initialized /datum/system/lighting/proc/is_initialized
-  body /datum/system/lighting/proc/is_initialized 3189209f6ad3b463
+  body /datum/system/lighting/proc/is_initialized 5a906332bc978587
   sealed /datum/system/lighting/proc/is_initialized = /datum/system/lighting/proc/is_initialized
 replacement system_ready /datum/system/proc/ready
-  body /datum/system/proc/ready e414e0994f169014
+  body /datum/system/proc/ready 6b40d0b7781e8d82
   sealed /datum/system/proc/ready = /datum/system/chemistry/ready, /datum/system/circuit/ready, /datum/system/instruments/ready, /datum/system/plants/ready, /datum/system/proc/ready, /datum/system/skybox/ready, /datum/system/sounds/ready
 replacement skybox_ready /datum/system/skybox/ready
-  body /datum/system/skybox/ready 9b2cfb0f799ba51d
+  body /datum/system/skybox/ready 180a5bce33eb91b1
   sealed /datum/system/skybox/ready = /datum/system/skybox/ready
-  body /datum/system/proc/ready e414e0994f169014
+  body /datum/system/proc/ready 6b40d0b7781e8d82
   sealed /datum/system/proc/ready = /datum/system/chemistry/ready, /datum/system/circuit/ready, /datum/system/instruments/ready, /datum/system/plants/ready, /datum/system/proc/ready, /datum/system/skybox/ready, /datum/system/sounds/ready
 replacement starlight_value /datum/system/skybox/proc/starlight_value
-  body /datum/system/skybox/proc/starlight_value 3315aa1e9443c9ca
+  body /datum/system/skybox/proc/starlight_value 49cc73576f49ecf5
   sealed /datum/system/skybox/proc/starlight_value = /datum/system/skybox/proc/starlight_value
 replacement dust_appearance_index /datum/system/skybox/proc/dust_appearance_index
-  body /datum/system/skybox/proc/dust_appearance_index 379c147164b3fd94
+  body /datum/system/skybox/proc/dust_appearance_index edd8e8de80ec3ddc
   sealed /datum/system/skybox/proc/dust_appearance_index = /datum/system/skybox/proc/dust_appearance_index
 replacement mapedge_appearance /datum/system/skybox/proc/mapedge_appearance
-  body /datum/system/skybox/proc/mapedge_appearance cbe8982aa0549881
+  body /datum/system/skybox/proc/mapedge_appearance d901021a315e7e51
   sealed /datum/system/skybox/proc/mapedge_appearance = /datum/system/skybox/proc/mapedge_appearance
 replacement atoms_booting /proc/atoms_booting
-  body /proc/atoms_booting e56b99534d141a30
+  body /proc/atoms_booting 883528290fcbe1d3
   sealed /proc/atoms_booting = -
 replacement materialization_host /proc/materialization_host
-  body /proc/materialization_host 9409df6f139265fb
+  body /proc/materialization_host a8d438c60c056072
   sealed /proc/materialization_host = -
 replacement look_cache_key /proc/look_cache_key
-  body /proc/look_cache_key c62c47cfbaf09255
-  sealed /proc/look_cache_key = -
-  body /proc/look_key_part 0a9f378edddf4fb2
+  body@test /proc/look_cache_key 26bd2a7094872149
+  sealed@test /proc/look_cache_key = -
+  body@production /proc/look_cache_key c9c1d84f3eb96417
+  sealed@production /proc/look_cache_key = -
+  body /proc/look_key_part 87ea59945c365558
   sealed /proc/look_key_part = -
-  body /proc/look_key_escape 4023d73fb9569a91
+  body /proc/look_key_escape b4d6c9a56852c35f
   sealed /proc/look_key_escape = -
-  body /proc/look_cache_granted 41c98b4604efb1be
+  body /proc/look_cache_granted dd0a3c930dfb6679
   sealed /proc/look_cache_granted = -
-  body /proc/capability_data 2b60cf8b0d916199
+  body /proc/capability_data 332561a0aeb025a8
   sealed /proc/capability_data = -
-  body /proc/capability_runtime_peek 4dbf10f7f1a861fd
+  body /proc/capability_runtime_peek c997d5a016a6fc0f
   sealed /proc/capability_runtime_peek = -
-  body /datum/shared_cache/proc/guarded d6673931f826c314
-  sealed /datum/shared_cache/proc/guarded = /datum/shared_cache/proc/guarded
-  body /datum/shared_cache/proc/verify 78592f2f6618b554
-  sealed /datum/shared_cache/proc/verify = /datum/shared_cache/proc/verify
-  body /proc/shared_cache_snapshot_matches 7ba23ea4c3d9ef16
-  sealed /proc/shared_cache_snapshot_matches = -
+  body@test /datum/shared_cache/proc/guarded 85f3c3ed39f8d7cf
+  sealed@test /datum/shared_cache/proc/guarded = /datum/shared_cache/proc/guarded
+  body@production /datum/shared_cache/proc/guarded -
+  body@test /datum/shared_cache/proc/verify 150ca3907a37bc0c
+  sealed@test /datum/shared_cache/proc/verify = /datum/shared_cache/proc/verify
+  body@production /datum/shared_cache/proc/verify -
+  body@test /proc/shared_cache_snapshot_matches f25282060bf1195d
+  sealed@test /proc/shared_cache_snapshot_matches = -
+  body@production /proc/shared_cache_snapshot_matches -
 replacement frame_running /datum/materialization_host/frame_running
-  body /datum/materialization_host/frame_running b12b0557617c57e0
+  body /datum/materialization_host/frame_running 678a5ad28663cbe3
   sealed /datum/materialization_host/frame_running = /datum/materialization_host/frame_running, /datum/materialization_host/proc/frame_running
 replacement turf_table_initialize /turf/table_initialize
-  body /turf/table_initialize 9279a96710cc01e5
+  body /turf/table_initialize fa479cada7870564
   sealed /turf/table_initialize = /turf/table_initialize
