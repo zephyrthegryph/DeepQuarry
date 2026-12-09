@@ -628,10 +628,15 @@ print_result() {
 	if [ -z "$json" ]; then
 		json="$(sed -n 's/.*(saved \(data\/test-runs\/[^)]*\.json\)).*/\1/p' "$log" 2>/dev/null | tail -n 1)"
 	fi
+	# The counts come from the record (tools/lib/test_run_counts.js); a record that does not parse (one was found holding raw control bytes,
+	# which JSON.stringify never writes) is named with the reason and the counts come from the log's summary line instead.
+	local counts="" why=""
 	if [ -n "$json" ] && [ -f "$json" ]; then
-		read -r passed failed skipped < <(node -e '
-			const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-			console.log(r.counts.passed, r.counts.failed, r.counts.skipped);' "$json")
+		counts="$(node tools/lib/test_run_counts.js "$json" 2>&1)" || { why="${counts:-node failed}"; counts=""; }
+		[ -z "$why" ] || echo "focused_test: WARNING: ${why#test_run_counts: }; counts are taken from the log's summary line"
+	fi
+	if [ -n "$counts" ]; then
+		read -r passed failed skipped <<<"$counts"
 	elif [ -n "$line" ]; then
 		passed="$(sed -n 's/.*summary: \([0-9]*\) passed.*/\1/p' <<<"$line")"
 		failed="$(sed -n 's/.*passed, \([0-9]*\) failed.*/\1/p' <<<"$line")"
