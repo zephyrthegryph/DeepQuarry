@@ -862,6 +862,13 @@ pub(crate) fn build_with_intrinsic_members_structural(
     drop(previous_resolution_timer);
     let metadata_inheritance_timer = dm_profile::detail_timer("tree.metadata_inheritance");
     let metadata_inheritance_profile = dm_profile::stage("frontend.tree.metadata_inheritance");
+    // Owner rosters before the selections, which list each owner's members in roster order (as
+    // the splices select).
+    let mut mutable_types = tree.types.to_vec();
+    for (node, ids) in mutable_types.iter_mut().zip(owned) {
+        node.members = ids.into();
+    }
+    tree.types = mutable_types.into();
     let order = metadata_update::resolution_order(members.len(), |id| members.member(id).previous);
     tree.host_selections = Arc::new(
         if let (Some((_, retained)), Some(normalized)) = (normalization, normalized) {
@@ -884,11 +891,6 @@ pub(crate) fn build_with_intrinsic_members_structural(
     drop(metadata_inheritance_profile);
     drop(metadata_inheritance_timer);
     let publish_timer = dm_profile::detail_timer("tree.publish_members_and_inventory");
-    let mut mutable_types = tree.types.to_vec();
-    for (node, ids) in mutable_types.iter_mut().zip(owned) {
-        node.members = ids.into();
-    }
-    tree.types = mutable_types.into();
     tree.members = match normalization {
         Some((_, retained)) => retained.publish_members(&members, member_projection.as_ref()),
         None => members.bind_all(),
