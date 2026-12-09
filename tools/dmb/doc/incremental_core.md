@@ -4053,3 +4053,8 @@ verify 127,638-127,639 positions compared, 0 differ; images equivalent after rev
 `order.var_name_strings`). Before (e21-12): 75,296-75,298 dirty by "source", 52,345 positions compared. The first
 attempt compared the whole span and kept nothing (the span holds the file id); the reason split above found it.
 
+Medians of 3 interleaved sessions (n-c1..3 piece 7a, p-c1..3 with piece 8; CPU-s): dmeadd 27.5 to 25.7, dmerm 27.1 to
+25.1, warm 109.5 / 108.7. (revert 11.1 / 1.6 depends on whether the warm session record is still on disk, not on the
+piece.) What dmeadd and dmerm still cost is the full compose (an added or removed procedure chain declines the class set:
+about 4 CPU-s, the compose-on-removals item) and the link (3.3-3.9 CPU-s).
+
