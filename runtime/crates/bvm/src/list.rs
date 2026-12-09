@@ -51,6 +51,11 @@ impl SharedIndex {
     pub fn key(&self) -> usize {
         std::sync::Arc::as_ptr(&self.0.first) as usize
     }
+
+    /// Whether `v` is one of the items the index was built from (a type's variable names: `name in D.vars` without the list).
+    pub fn contains(&self, v: &Value) -> bool {
+        hkey(v).is_some_and(|k| self.0.first.contains_key(&k))
+    }
 }
 
 /// Lists at least this long answer `position` from the index.

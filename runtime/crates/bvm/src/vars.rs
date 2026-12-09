@@ -644,6 +644,27 @@ impl Vm {
         Value::List(l)
     }
 
+    /// `o.vars[name]` without making the list (the fused read, `Fast::SrcVarsGet`): the same answer as [`Vm::list_get_raw`] on
+    /// `o`'s `vars` list. `None`: the name is not text, so the caller takes the list path.
+    pub(crate) fn vars_get_fused<H: Host>(&mut self, host: &mut H, o: ObjId, key: &Value) -> Option<Result<Value, Trap>> {
+        let Value::Str(name) = key else { return None };
+        let known = match host.type_of(o) {
+            Some(ty) => {
+                if !self.vars_names.contains_key(&ty) {
+                    let names: Vec<Value> = self.object_var_names(host, o).iter().map(|n| Value::bytes(n)).collect();
+                    let index = crate::list::DmList::index_of_items(&names);
+                    self.vars_names.insert(ty, (std::sync::Arc::new(names), index));
+                }
+                self.vars_names.get(&ty).is_some_and(|(_, index)| index.contains(key))
+            }
+            None => true,
+        };
+        Some(match (known, self.find_str(name)) {
+            (true, Some(id)) => self.read_field(host, &Value::Obj(o), id),
+            _ => Err(Trap::Runtime(format!("undefined variable {}/var/{}", self.type_path_of(host, o), String::from_utf8_lossy(name)))),
+        })
+    }
+
     fn type_path_of<H: Host>(&self, host: &mut H, o: ObjId) -> String {
         match host.type_of(o) {
             Some(t) => String::from_utf8_lossy(self.image.string(self.image.types[t.index()].path)).into_owned(),

@@ -44,6 +44,8 @@ fn kind_of(f: &Fast) -> Kind {
         | Fast::ListGet
         | Fast::ListSet => Kind::Leave,
         Fast::Jmp(_) | Fast::JmpBack(_) | Fast::Jnz(_) | Fast::Jz(_) | Fast::JmpOr(_) | Fast::JmpAnd(_) | Fast::ForRangeLocal { .. } => Kind::Jump,
+        // Goes on three instructions later (or falls through when it runs only the first): the body dispatches on the pc.
+        Fast::SrcVarsGet { .. } => Kind::Jump,
         Fast::Ret | Fast::End => Kind::Return,
         // Listed, not a wildcard: a new decoded form must be given its kind here (runtime/docs/aot.md, "Adding an emitter").
         Fast::Nop
