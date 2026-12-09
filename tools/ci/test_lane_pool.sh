@@ -43,7 +43,7 @@ fx() { # <section> <pool size>: a scratch origin + repo + pool for one section; 
 	mkdir -p "$b/repo/tools"
 	printf '[user]\n\temail = t@t\n\tname = t\n' >>"$b/repo/.git/config"
 	cp "$here/tools/lane_pool.sh" "$here/tools/git_safe.sh" "$b/repo/tools/"
-	mkdir -p "$b/repo/tools/lib"; cp "$here/tools/lib/lockfile.sh" "$here/tools/lib/detach_process.sh" "$here/tools/lib/detach_run.sh" "$b/repo/tools/lib/"
+	mkdir -p "$b/repo/tools/lib"; cp "$here/tools/lib/lockfile.sh" "$here/tools/lib/detach_process.sh" "$here/tools/lib/detach_run.sh" "$here/tools/lib/zero_fill_repair.sh" "$b/repo/tools/lib/"
 	printf 'fluffstation.dmb\nfluffstation.rsc\n/data/**/*\n/data\nicons/gen/\nnode_modules\n' >"$b/repo/.gitignore"
 	echo a >"$b/repo/a.txt"; echo m >"$b/repo/fluffstation.dme"
 	git -C "$b/repo" add -A && git -C "$b/repo" commit -q -m init && git -C "$b/repo" push -q origin master 2>/dev/null
@@ -51,11 +51,12 @@ fx() { # <section> <pool size>: a scratch origin + repo + pool for one section; 
 	export LANE_POOL_NO_FETCH=1   # tests only: no git fetch per pool call, origin is the local bare repository above
 	export LANE_POOL_PROCS_CMD="echo no processes"   # never spawn powershell (seconds per call) in the fixtures
 	export LANE_POOL_RESERVED=""   # the sections below exercise every slot; sec_reserved sets its own reservation
+	export ZERO_FILL_LOG="$b/state/zero-fill.tsv"   # never the real log
 	real_state_guard
 }
 real_state_guard() { # refuse to run unless every pool path is inside this test's own temp root (never the real E:/fluff-cache/lane-pool or E:/projects/dq-wt)
 	local v n
-	for v in LANE_POOL_STATE LANE_POOL_DIR LANE_POOL_REPO DMBC_DAEMON_DIR; do
+	for v in LANE_POOL_STATE LANE_POOL_DIR LANE_POOL_REPO DMBC_DAEMON_DIR ZERO_FILL_LOG; do
 		n="${!v:-}"; n="${n//\\//}"; n="${n,,}"
 		case "$n" in "${tmp,,}"/*) ;; *) echo "FAIL: $v=${!v:-} is outside the test's temp root $tmp: refusing to run against real state"; exit 1 ;; esac
 		case "$n" in *fluff-cache/lane-pool*|e:/projects/dq-wt*|/e/projects/dq-wt*) echo "FAIL: $v points at real lane-pool state ($n): refusing"; exit 1 ;; esac
@@ -350,8 +351,35 @@ sec_reserved() {
 	check "the stale copy is not run when it matches: origin/master's own copy does not delegate" '[[ "$(LANE_POOL_RESERVED="1 2 c2 light" pool path lane/s 2>&1)" != *"running origin/master"* ]]'
 }
 
+# ---- section: zero-filled files (tools/lib/zero_fill_repair.sh) -------------------------------------------------------------------------
+# A tracked file zero-filled at its recorded size and mtime is clean to git's stat cache, so no switch rewrites it. Lease and release put the
+# index's bytes back and log it; a change that is not zero-fill is left alone.
+zero_fill() { # <file>: every byte 0 at the same size and mtime (the index was refreshed with the file a minute old, so the entry is not racy)
+	local m
+	m="$(stat -c %y "$1")"; head -c "$(stat -c %s "$1")" /dev/zero >"$1"; touch -d "$m" "$1"
+}
+sec_zerofill() {
+	fx zerofill 1
+	echo 'payload line' >"$b/repo/z.txt"; echo keep >"$b/repo/k.txt"; g add z.txt k.txt; g commit -q -m z; g push -q origin master 2>/dev/null
+	p1="$(pool lease lane/z 2>/dev/null)"
+	touch -d '-1 minute' "$p1/z.txt" "$p1/k.txt"; git -C "$p1" update-index -q --really-refresh
+	zero_fill "$p1/z.txt"
+	check "fixture: git's stat cache calls the zero-filled file clean" 'git -C "$p1" diff --quiet'
+	out="$(pool release lane/z 2>&1)"
+	check "release repairs a zero-filled file and says so" '[ "$(cat "$p1/z.txt")" = "payload line" ] && [[ "$out" == *"repairing z.txt"* ]]'
+	IFS=$'\t' read -r _ who wt path size mod _ <"$ZERO_FILL_LOG"
+	check "the repair is logged with the slot, path and size" '[ "$who" = pool-1 ] && [ "$path" = z.txt ] && [ "$size" = 13 ] && [ "$mod" = 13 ]'
+	touch -d '-1 minute' "$p1/z.txt"; git -C "$p1" update-index -q --really-refresh; zero_fill "$p1/z.txt"
+	m="$(stat -c %y "$p1/k.txt")"; echo mine >"$p1/k.txt"; touch -d "$m" "$p1/k.txt"   # a stat-hidden change that is not zero-fill
+	out="$(pool lease lane/z2 2>&1)"
+	check "lease repairs a zero-filled file" '[ "$(cat "$p1/z.txt")" = "payload line" ] && [[ "$out" == *"repairing z.txt"* ]]'
+	check "a change that is not zero-fill is never overwritten" '[ "$(cat "$p1/k.txt")" = mine ] && [[ "$out" == *"k.txt differs from the index but is not zero-filled"* ]]'
+	n=0; while IFS= read -r _; do n=$((n + 1)); done <"$ZERO_FILL_LOG"
+	check "one log line per repair (two)" '[ "$n" -eq 2 ]'
+}
+
 # ---- run the sections in parallel; print their output in order ------------------------------------------------------------------------
-sections=(${TEST_SECTIONS:-lease release reclaim waiter classes stuck cancel cap lock reserved})   # TEST_SECTIONS="classes stuck": run only those (profiling)
+sections=(${TEST_SECTIONS:-lease release reclaim waiter classes stuck cancel cap lock reserved zerofill})   # TEST_SECTIONS="classes stuck": run only those (profiling)
 pids=()
 for s in "${sections[@]}"; do
 	( fail=0; "sec_$s"; exit "$fail" ) >"$tmp/out.$s" 2>"$tmp/err.$s" &
