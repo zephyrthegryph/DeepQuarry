@@ -565,11 +565,33 @@ function dmSource(root: string): string {
   return dmSourceCache;
 }
 
+/**
+ * What the checks below ask of the DM source, indexed in one pass over its lines. They used to run a regular expression over the whole
+ * source (every .dm file joined) per question, several per generated accessor: 60-70 s of every run, check_ratchets.sh's first step
+ * included. The answers are the same: a line that starts with the type and then whitespace or its end (`types`), a line that starts with
+ * `T/proc/name(` (`procs` holds the text before the line's first `(`), and the OM_FIELD lines, kept as text for their own expression.
+ */
+let dmIndexCache: { types: Set<string>; procs: Set<string>; omLines: string } | null = null;
+function dmIndex(root: string): { types: Set<string>; procs: Set<string>; omLines: string } {
+  if (dmIndexCache === null) {
+    const types = new Set<string>();
+    const procs = new Set<string>();
+    const om: string[] = [];
+    for (const line of dmSource(root).split('\n')) {
+      const token = /^\S+/.exec(line);
+      if (token) types.add(token[0]);
+      const paren = line.indexOf('(');
+      if (paren > 0 && line.includes('/proc/')) procs.add(line.slice(0, paren));
+      if (line.startsWith('OM_')) om.push(line);
+    }
+    dmIndexCache = { types, procs, omLines: om.join('\n') };
+  }
+  return dmIndexCache;
+}
+
 /** Generator check (§12): the DM type a component names must exist. */
 function checkDmTypeExists(root: string, comp: Component) {
-  const escaped = comp.dmType.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(`(^|\\n)${escaped}(\\s|\\r?\\n|$)`);
-  if (!re.test(dmSource(root))) {
+  if (!dmIndex(root).types.has(comp.dmType)) {
     throw new Error(
       `${comp.file}: #[vg::component] names DM type \`${comp.dmType}\`, which no .dm file declares`,
     );
@@ -599,14 +621,14 @@ function dmAncestors(dmType: string): string[] {
  * `proc/` of the same name on the type itself is a real clash: error.
  */
 function procHeader(root: string, dmType: string, name: string, args: string): string {
-  const src = dmSource(root);
+  const { procs, omLines } = dmIndex(root);
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // An OM_FIELD()-family declaration (code/__defines/om.dm) generates `T/proc/set_F()` too.
   const field = name.startsWith('set_') ? name.slice(4) : null;
   const declaresField = (t: string) =>
     field !== null &&
-    new RegExp(`(^|\\n)OM_(?:FLAG_)?FIELD(?:_TYPED|_BITS)?\\(\\s*${esc(t)}\\s*,(?:\\s*[\\w/]+\\s*,)?\\s*${esc(field)}\\s*,`).test(src);
-  const declares = (t: string) => new RegExp(`(^|\\n)${esc(t)}/proc/${esc(name)}\\(`).test(src) || declaresField(t);
+    new RegExp(`(^|\\n)OM_(?:FLAG_)?FIELD(?:_TYPED|_BITS)?\\(\\s*${esc(t)}\\s*,(?:\\s*[\\w/]+\\s*,)?\\s*${esc(field)}\\s*,`).test(omLines);
+  const declares = (t: string) => procs.has(`${t}/proc/${name}`) || declaresField(t);
   if (declares(dmType)) {
     throw new Error(`${dmType}/proc/${name}() is hand-written in DM but also generated from a #[vg::component] field; remove one`);
   }

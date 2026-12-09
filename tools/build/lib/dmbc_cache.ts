@@ -301,6 +301,27 @@ export function mayAdvanceCurrent(root: string, commit: string, binDir: string =
   return isAncestor(root, recorded, pub);
 }
 
+/**
+ * The analyzer sources (compiler inputs under tools/analyze) this checkout committed that the `current` compiler was not built with: the
+ * files changed between the merge base of `current.commit` and HEAD, and HEAD. `dmbc analyze` runs the analyzer built into the compiler, so a
+ * lane whose committed analyzer changes are not merged yet (its tree may not become `current`, see `mayAdvanceCurrent`) would lint with the
+ * published analyzer, not its own, and say nothing. Empty when there is nothing to compare (no `current.commit`, or it is not in this
+ * repository), when the changes are uncommitted (the private build runs those) or when `current` already has them.
+ */
+export function analyzerChangesMissingFromCurrent(root: string, binDir: string = sharedDmbcBinDir()): string[] {
+  let recorded = '';
+  try {
+    recorded = fs.readFileSync(`${binDir}/current.commit`, 'utf8').trim();
+  } catch {
+    return [];
+  }
+  if (!/^[0-9a-f]{40}$/.test(recorded) || !revParse(root, `${recorded}^{commit}`)) return [];
+  const base = git(root, ['merge-base', recorded, 'HEAD'])?.trim();
+  if (!base) return [];
+  const out = git(root, ['-c', 'core.quotepath=off', 'diff', '--name-only', base, 'HEAD', '--', 'tools/analyze']);
+  return out === null ? [] : inputLines(root, out, (l) => l.trim());
+}
+
 /** True when `current` was built from `commit` itself: a checkout at that commit has nothing to build or restore. */
 export function currentIsCommit(commit: string, binDir: string = sharedDmbcBinDir()): boolean {
   try {

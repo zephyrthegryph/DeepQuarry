@@ -26,6 +26,12 @@ esac
 target_dir="${CARGO_TARGET_DIR:-$root/tools/analyze/target}"
 bin="$target_dir/$profile/$exe"
 if [ -n "${ANALYZE_NO_BUILD:-}" ] && [ -x "$bin" ]; then
+	# The same path holds either this tree's own analyzer (ANALYZE_STANDALONE=1 builds it) or a link to the published compiler (any other build
+	# writes `<bin>.target`). Reusing it unchecked once linted a lane's own analyzer changes with the published compiler: refuse that mix-up.
+	if [ "${ANALYZE_STANDALONE:-}" = 1 ] && [ -e "$bin.target" ]; then
+		echo "analyze: ANALYZE_NO_BUILD=1 with ANALYZE_STANDALONE=1, but $bin is a link to the compiler $(cat "$bin.target" 2>/dev/null), not this tree's analyzer; build it (drop ANALYZE_NO_BUILD)" >&2
+		exit 1
+	fi
 	echo "$bin"
 	exit 0
 fi
