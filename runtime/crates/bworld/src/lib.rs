@@ -29,15 +29,15 @@ pub mod infercheck;
 pub mod map;
 pub mod mapnet;
 pub mod matrix;
-pub mod names;
 pub mod net;
 pub mod pcsample;
 pub mod run;
 pub mod savefile_byond;
 pub mod sight;
 pub mod stackdump;
-pub mod types;
 pub mod world;
 
+/// The type table and builtin names live with the image (`rustydream_image::layout`): the generator builds the same layout.
+pub use rustydream_image::layout::{names, types};
 pub use rustydream_bvm::{ListId, ObjId, Value};
 pub use world::World;

@@ -519,17 +519,7 @@ impl Vm {
                 vm.global_names.entry(g.name).or_insert(i);
             }
         }
-        for t in &vm.image.types {
-            for d in &t.var_decls {
-                if d.flags & 1 != 0 {
-                    let i = d.name.index();
-                    if vm.static_decl_names.len() <= i {
-                        vm.static_decl_names.resize(i + 1, false);
-                    }
-                    vm.static_decl_names[i] = true;
-                }
-            }
-        }
+        vm.static_decl_names = crate::fieldic::static_decl_names(&vm.image);
         let census_name = std::env::var("BVM_CENSUS_AT").unwrap_or_else(|_| "unit_test_boot_gate".to_string());
         // The global proc's path is `/proc/<name>` (its display name has spaces for underscores).
         let census_path = format!("/proc/{census_name}");
