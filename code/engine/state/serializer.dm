@@ -325,7 +325,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 			return null
 		blob[STATE_KEY_TYPE] = "[path]"
 	else
-		path = text2path(type_text)
+		path = text2type(type_text)
 	if(!path)
 		refuse("unknown type [type_text] and no migration for it")
 		return null
@@ -571,7 +571,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 			var/inner = L[key]
 			switch(key)
 				if(STATE_WRAP_PATH)
-					return text2path(inner)
+					return text2type(inner)
 				if(STATE_WRAP_CHILD)
 					if(!(inner in by_id))
 						refuse("child [inner] is not in the subtree")

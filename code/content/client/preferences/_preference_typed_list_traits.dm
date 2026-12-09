@@ -17,7 +17,7 @@
 
 /datum/preference/typed_list/traits/entry_is_pickable(path, datum/preferences/preferences)
 	if(istext(path))
-		path = text2path(path)
+		path = text2type(path)
 	if(!ispath(path, /datum/trait))
 		return FALSE
 	var/datum/trait/T = path

@@ -174,7 +174,7 @@ PROC_SUMMARY(/proc/rx_call_reaction) // vars[] / call() dispatcher: the walk can
 	var/callee/from = callee?.caller
 	var/from_proc = from ? "[from.proc]" : null
 	if(from_proc && copytext(from_proc, -10) == "/reactions")
-		R.declared_by = text2path(copytext(from_proc, 1, -9))
+		R.declared_by = text2type(copytext(from_proc, 1, -9))
 	R.interval = interval
 	R.when = when
 	R.members = members

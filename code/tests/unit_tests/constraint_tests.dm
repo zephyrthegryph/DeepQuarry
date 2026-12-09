@@ -42,7 +42,7 @@
 /proc/parity_items(list/names, turf/T)
 	. = list()
 	for(var/name in names)
-		var/path = text2path(name)
+		var/path = text2type(name)
 		. += path ? parity_make(path, T) : null
 		CHECK_TICK
 
@@ -96,7 +96,7 @@
 	var/list/holders = fixture[group]
 	var/cells = 0
 	for(var/holder_name in sweep_types(holders))
-		var/obj/item/holder = parity_make(text2path(holder_name), T)
+		var/obj/item/holder = parity_make(text2type(holder_name), T)
 		if(!holder)
 			mismatch("[holder_name]: can't be created any more")
 			continue
@@ -209,7 +209,7 @@
 					continue
 				var/obj/item/I = items[index]
 				if(isnull(I))
-					var/path = text2path(names[index])
+					var/path = text2type(names[index])
 					I = (path && parity_make(path, T)) || FALSE
 					// Off the turf once made: with thousands of probes piled on one
 					// turf every later move scanned them all (doMove was a third of
@@ -414,7 +414,7 @@
 		names |= fixture[group]
 	names |= fixture["equip_items"]
 	for(var/name in sweep_types(names))
-		var/path = text2path(name)
+		var/path = text2type(name)
 		if(!path)
 			continue
 		var/obj/item/I = parity_make(path, T)

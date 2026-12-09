@@ -35,7 +35,7 @@
 
 	var/obj/machinery/chem_master/M = allocate(/obj/machinery/chem_master, run_loc_floor_bottom_left)
 	TEST_ASSERT_NULL(tgui_modal_data(M), "no modal open yet")
-	tgui_modal_input(M, "fixture_test_key", "Enter:", null, list(), "abc")
+	tgui_modal_input(M, "fixture_test_key", "Enter:", list(), "abc")
 	var/list/data = tgui_modal_data(M)
 	TEST_ASSERT(islist(data), "an input modal is open")
 	TEST_ASSERT_EQUAL(data["id"], "fixture_test_key", "the modal carries its id")

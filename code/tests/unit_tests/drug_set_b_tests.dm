@@ -57,7 +57,7 @@
 	var/datum/reagent/dex = _drug_b_reagent(REAGENT_ID_DEXALINP)
 	TEST_ASSERT(dex.treatment_tags[TREAT_OXYGENATION] >= 1, "dexalin plus is a strong oxygenator")
 	TEST_ASSERT(HIDE_LUNG_HEART in dex.hides, "dexalin plus hides lung and heart damage")
-	TEST_ASSERT_NULL(text2path("/datum/affliction/chem_side_effect/dexalinp_dysphoria"), "dexalin plus has no mood side effect")
+	TEST_ASSERT_NULL(text2type("/datum/affliction/chem_side_effect/dexalinp_dysphoria"), "dexalin plus has no mood side effect")
 
 	var/datum/reagent/epi = _drug_b_reagent(REAGENT_ID_ADRENALINE)
 	TEST_ASSERT(epi.treatment_tags[TREAT_VASOPRESSOR] > 0, "adrenaline is a vasopressor")

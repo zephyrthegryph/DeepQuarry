@@ -595,7 +595,7 @@ CAPABILITIES(/datum/SDQL2_query)
 			SDQL2_HALT_CHECK
 		return out
 	if(istext(type))
-		type = text2path(type)
+		type = text2type(type)
 	var/typecache = typecacheof(type)
 
 	if(ispath(type, /mob))

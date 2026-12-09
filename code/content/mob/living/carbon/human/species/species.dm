@@ -489,12 +489,12 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 		var/tanktext = "/obj/item/tank/emergency/" + "[breath_type]"
 		var/obj/item/tank/emergency/tankpath //Will force someone to come look here if they ever alter this path.
 		if(extendedtank)
-			tankpath = text2path(tanktext + "/engi")
+			tankpath = text2type(tanktext + "/engi")
 			if(!tankpath) //Is it just that there's no /engi?
-				tankpath = text2path(tanktext + "/double")
+				tankpath = text2type(tanktext + "/double")
 
 		if(!tankpath)
-			tankpath = text2path(tanktext)
+			tankpath = text2type(tanktext)
 
 		if(tankpath)
 			new tankpath(box)

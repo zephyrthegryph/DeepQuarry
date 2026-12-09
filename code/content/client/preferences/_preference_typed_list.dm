@@ -80,7 +80,7 @@
 	if(ispath(entry, entry_base_type))
 		return entry
 	if(istext(entry))
-		var/path = text2path(entry)
+		var/path = text2type(entry)
 		if(ispath(path, entry_base_type))
 			return path
 	return null

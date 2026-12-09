@@ -286,7 +286,7 @@ ACTION(mob_mind_transferred_out_of, mob/new_character, FIXED, notice = /datum/no
 			var/new_target = detail
 			if (!new_target) return
 
-			var/objective_path = text2path("/datum/objective/[new_obj_type]")
+			var/objective_path = text2type("/datum/objective/[new_obj_type]")
 			var/mob/living/M = new_target
 			if (!istype(M) || !M.mind || new_target == "Free objective")
 				new_objective = new objective_path

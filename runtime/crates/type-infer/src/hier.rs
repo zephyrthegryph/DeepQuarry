@@ -16,6 +16,8 @@ pub struct Hier {
     pub by_path: HashMap<Vec<u8>, u32>,
     /// The list cells (`lattice::Cells`): joins of list values union their sets.
     pub cells: std::cell::RefCell<crate::lattice::Cells>,
+    /// The sets of procs a proc value can be (`lattice::PSET`): joins of two proc values union them.
+    pub psets: std::cell::RefCell<crate::lattice::ProcSets>,
 }
 
 impl Hier {
@@ -57,7 +59,7 @@ impl Hier {
             }
         }
         let by_path = image.types.iter().enumerate().map(|(i, t)| (image.string(t.path).to_vec(), i as u32)).collect();
-        Hier { parent, depth, pre, last, by_path, cells: std::cell::RefCell::new(crate::lattice::Cells::new(true)) }
+        Hier { parent, depth, pre, last, by_path, cells: std::cell::RefCell::new(crate::lattice::Cells::new(true)), psets: Default::default() }
     }
 
     /// `a` is `b` or a subtype of it. `ANY` is an ancestor of everything; nothing but `ANY` is under `ANY`.
@@ -233,6 +235,44 @@ pub struct Procs {
     pub cache: std::cell::RefCell<HashMap<(u32, Vec<u8>), std::rc::Rc<[u32]>>>,
 }
 
+/// The proc path prefixes `typesof()` lists through literal texts naming a proc or verb branch (`"/mob/proc"` -> `/mob/`): any proc
+/// whose path starts with the type's path and continues into a `proc` or `verb` branch. A superset (subtypes' procs included).
+pub fn typesof_literal_prefixes(image: &ProgramImage) -> Vec<Vec<u8>> {
+    let mut out: Vec<Vec<u8>> = Vec::new();
+    for d in &image.procs {
+        for (at, insn) in d.code.iter().enumerate() {
+            if insn.opcode != 0xa7 {
+                continue;
+            }
+            let n = match insn.operands.first() {
+                Some(rustydream_image::Operand::Word(w)) => *w as usize,
+                _ => continue,
+            };
+            for k in 1..=n.min(at) {
+                let prev = &d.code[at - k];
+                if prev.opcode != 0x60 {
+                    continue;
+                }
+                if let Some(rustydream_image::Operand::Value(v)) = prev.operands.first() {
+                    if let Const::Str(s) = &v.constant {
+                        let t = image.string(*s);
+                        for branch in [&b"/proc"[..], &b"/verb"[..]] {
+                            if let Some(ty) = t.strip_suffix(branch) {
+                                let mut pre = ty.to_vec();
+                                pre.push(b'/');
+                                if !out.contains(&pre) {
+                                    out.push(pre);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 pub fn name_key(text: &[u8]) -> Vec<u8> {
     text.iter().map(|&c| if c == b' ' { b'_' } else { c }).collect()
 }
@@ -295,6 +335,25 @@ impl Procs {
         }
         for g in &image.globals {
             mark(&g.default);
+        }
+        // A verb is a proc value the host hands out (`verbs` lists, a client's commands) without a constant naming it.
+        for (i, d) in image.procs.iter().enumerate() {
+            if d.is_verb {
+                taken[i] = true;
+            }
+        }
+        // `typesof("/mob/proc", "/mob/verb")` with literal texts lists the procs (or verbs) of that type and its subtypes: they are
+        // proc values too (`typesof_literal_procs`).
+        let lit = typesof_literal_prefixes(image);
+        if !lit.is_empty() {
+            for (i, d) in image.procs.iter().enumerate() {
+                if let Some(p) = d.path {
+                    let path = image.string(p);
+                    if lit.iter().any(|pre| path.starts_with(pre)) {
+                        taken[i] = true;
+                    }
+                }
+            }
         }
         Procs { key_of, by_key, taken, owner, cache: Default::default() }
     }

@@ -26,17 +26,37 @@
 GLOBAL_LIST_EMPTY(hooks_called) // every hook proc callHook() has run, in order: startup_hooks_exist_and_run reads it
 
 /proc/callHook(hook, list/arguments=null)
-	var/hook_path = text2path("/hook/[hook]")
-	if(!hook_path)
+	var/hook_path = hook_type_of(hook)
+	var/list/hook_procs = hook_procs_of(hook)
+	if(!hook_path || !hook_procs)
 		log_world("## ERROR Invalid hook '/hook/[hook]' called.")
 		return 0
 
 	var/requester = new hook_path
 	var/status = 1
-	for(var/P in typesof("[hook_path]/proc"))
+	for(var/P in hook_procs)
 		LAZYADD(GLOB.hooks_called, P)
 		if(!call(requester, P)(arglist(arguments)))
 			log_world("## ERROR Hook '[P]' failed or runtimed.")
 			status = 0
 
 	return status
+
+/// The type of a hook (a closed table, like hook_procs_of()).
+/proc/hook_type_of(hook)
+	switch(hook)
+		if("startup")
+			return /hook/startup
+		if("roundend")
+			return /hook/roundend
+	return null
+
+/// The procs a hook runs: one literal typesof() per hook type, so the procs a hook can call are the ones the program names (a
+/// typesof() of a computed text could list any proc: runtime/docs/typed_contracts.md section 8). A new /hook type adds its line here.
+/proc/hook_procs_of(hook)
+	switch(hook)
+		if("startup")
+			return typesof("/hook/startup/proc")
+		if("roundend")
+			return typesof("/hook/roundend/proc")
+	return null

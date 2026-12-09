@@ -3544,7 +3544,7 @@ unproven	code/content/machinery/jukebox.dm	STAMP(src, media_start_time, CLOCK_WO
 unproven	code/content/machinery/jukebox.dm	hacked = newhacked
 unproven	code/content/machinery/jukebox.dm	set_loop_mode(sanitize_inlist(newval, list(JUKEMODE_NEXT, JUKEMODE_RANDOM, JUKEMODE_REPEAT_SONG, JUKEMODE_PLAY_ONCE), loop_mode))
 unproven	code/content/machinery/lightswitch.dm	area = get_area(src) // a location: a plain var
-unproven	code/content/machinery/lightswitch.dm	area = locate(text2path("/area/[otherarea]"))
+unproven	code/content/machinery/lightswitch.dm	area = locate(text2type("/area/[otherarea]"))
 unproven	code/content/machinery/lightswitch.dm	set_on(area().lightswitch)
 unproven	code/content/machinery/lightswitch.dm	area().lightswitch = on
 unproven	code/content/machinery/lightswitch.dm	L.set_on(on)
@@ -9242,7 +9242,7 @@ list_op	code/content/items/devices/translocator.dm	LAZYOR(warned_users, user.cke
 list_op	code/content/items/devices/translocator.dm	LAZYOR(warned_users, user.ckey)
 list_op	code/content/items/devices/uplink_random_lists.dm	GLOBAL_DATUM_INIT(default_uplink_selection, /datum/uplink_random_selection/default, new)
 list_op	code/content/items/devices/uplink_random_lists.dm	GLOBAL_DATUM_INIT(all_uplink_selection, /datum/uplink_random_selection/all, new)
-list_op	code/content/items/paintkit.dm	LAZYOR(allowed_types, text2path(path))
+list_op	code/content/items/paintkit.dm	LAZYOR(allowed_types, text2type(path))
 list_op	code/content/items/stacks/marker_beacons.dm	GLOBAL_LIST_INIT(marker_beacon_colors, list(
 list_op	code/content/items/stacks/stack.dm	GLOBAL_VAR_INIT(fab_trace, FALSE)
 list_op	code/content/items/tool_checks.dm	GLOBAL_LIST_INIT(common_tools, list(
