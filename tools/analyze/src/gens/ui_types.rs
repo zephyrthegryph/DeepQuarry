@@ -2,7 +2,7 @@
 //!
 //! The E5 generator for the UI shape (doc/rewrite/final_api.html, section 13 "UI", section 15 "Tests", E0 proof 10): a type that declares
 //! `interface("Window", ...)` and `ui_shape(var, ...)` in its `CAPABILITIES` list gets the TypeScript types of the window. The data type has one
-//! field per name `ui_shape` lists, typed from the tracked var's schema (`TRACKED_SCHEMA(T, var, schema)` or `SCHEMA(T, var, schema)`), and the
+//! field per name `ui_shape` lists, typed from the var's field annotation (`//: num min 0 max 10`, the schema `sem::field_annotation` compiles it to), and the
 //! doc comment on the field is the schema's own range text ("num 0..MAX_PUMP_PRESSURE step 1"), the text `schema_range_text()` returns at runtime,
 //! so the two cannot disagree (proof 10 compares them). The actions type has one entry per `ui_act()` op of the list, with its `arg()`s typed the
 //! same way. The generated TypeScript type of a numeric field stays `number`: the range is documentation, not a brand.
@@ -39,6 +39,7 @@ impl Generator for UiTypes {
         Some(
             crate::incr::FoldInputs::new()
                 .key("markers", cx.decls().markers_key())
+                .value("field-annotations", &crate::sem::field_annotation::annotations_key(cx.tree))
                 .value("text-defines", &defines)
                 .value("op-bodies", &*crate::lints::op_order::body_facts(cx.tree)),
         )
@@ -54,11 +55,9 @@ impl Generator for UiTypes {
     fn files(&self, cx: &GenCx, out: &mut GenOut) -> Vec<(String, String)> {
         // The schemas: (type, var) -> the schema expression as written.
         let mut schemas: BTreeMap<(String, String), String> = BTreeMap::new();
-        for name in ["TRACKED_SCHEMA", "SCHEMA"] {
-            for m in cx.markers(name) {
-                if let (Some(t), Some(v), Some(s)) = (m.args.first(), m.args.get(1), m.args.get(2)) {
-                    schemas.insert((t.clone(), v.clone()), s.clone());
-                }
+        if let Some(sem) = cx.sem() {
+            for r in &crate::sem::field_annotation::table(cx.tree, &sem).rows {
+                schemas.insert((r.owner.clone(), r.var.clone()), r.expr.clone());
             }
         }
         // Named shapes (`UI_SCHEMA(name, schema)`): a nested shape several windows share, written `name()` inside a ui_shape().
@@ -94,7 +93,7 @@ impl Generator for UiTypes {
                     }
                     let schema = explicit.or_else(|| schemas.get(&(owner.clone(), fname.clone())).cloned());
                     if schema.is_none() {
-                        out.diag(&wm.rel, wm.line, format!("ui_shape({}) of {}: `{}` has no schema (TRACKED_SCHEMA or SCHEMA) to type it from", fname, owner, fname));
+                        out.diag(&wm.rel, wm.line, format!("ui_shape({}) of {}: `{}` has no field annotation (`//: ...` on its declaration) to type it from", fname, owner, fname));
                     }
                     w.fields.push(Field { name: fname, schema });
                 }
@@ -353,6 +352,9 @@ fn schema_parts(expr: &str) -> (String, Vec<String>) {
                 "schema_text" => "text",
                 "schema_ref" => "ref",
                 "schema_path" => "path",
+                // The union and null wrappers of a field annotation (`//: path|text|null`).
+                "schema_nullable" => "nullable",
+                "schema_one_of" => "one_of",
                 other => other,
             };
             (kind.to_string(), split_top(body))
@@ -393,7 +395,12 @@ pub fn describe(expr: &str) -> String {
             format!("{}{}{}", kind, range, step)
         }
         "text" => {
-            let max = args.iter().find(|a| !a.contains('=') && !a.trim().is_empty()).map(|a| a.trim().to_string());
+            let max = args
+                .iter()
+                .find_map(|a| match a.split_once('=').filter(|(n, _)| is_ident(n.trim())) {
+                    Some((n, v)) => (n.trim() == "max_len").then(|| v.trim().to_string()),
+                    None => args.first().filter(|f| *f == a && !a.trim().is_empty()).map(|a| a.trim().to_string()),
+                });
             match max {
                 Some(m) => format!("text max {}", m),
                 None => "text".to_string(),
@@ -486,6 +493,8 @@ mod tests {
         assert_eq!(describe("int(1)"), "int 1..");
         assert_eq!(describe("int()"), "int");
         assert_eq!(describe("schema_text(8)"), "text max 8");
+        assert_eq!(describe("schema_text(max_len = 8)"), "text max 8");
+        assert_eq!(describe("num(min = 0, max = MAX_PUMP_PRESSURE, step = 1)"), "num 0..MAX_PUMP_PRESSURE step 1");
         assert_eq!(describe("bool()"), "bool");
     }
 

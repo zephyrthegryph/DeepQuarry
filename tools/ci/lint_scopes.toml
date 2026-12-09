@@ -165,7 +165,7 @@ list_init_exempt_files = ["code/defines/host/tgs.dm"]
 # Homes for base-type vars (doc/rewrite/proposals/base_vars.md). A var a home macro names on its own type
 # (`TRACKED(/mob, stat)`), or whose declared type is under a home type path (the HUD datum, the profile records,
 # the sparse and cooldown stores), is not a `base_var` site. A lane that lands a new home adds it here.
-base_var_home_macros = ["TRACKED", "TRACKED_SCHEMA", "TRACKED_DATA", "SETTER", "STAT"]
+base_var_home_macros = ["TRACKED", "TRACKED_CHECKED", "TRACKED_DATA", "SETTER", "STAT"]
 base_var_home_types = ["/datum/hud", "/datum/record"]
 # A var declared as a relation on its own type is homed (base_vars.md: references live in relations): an entry of one of these
 # kinds naming it in the CAPABILITIES block of the type that declares it, or an end of links(/A::a, /B::b).
@@ -1126,6 +1126,7 @@ exempt_prefixes = ["code/engine/", "code/library/ownership/"]
 banned_outside = [
   "acceptance @ code/engine/;code/content/properties/constraints.dm;code/content/properties/equip_slots.dm;code/content/vore/eating/vore_consent.dm;code/engine/refs/containment/;code/tests/unit_tests/;code/tests/unit_tests/;code/tests/ = content declares what it means: fits_as(FIT_X)/fits_anyone(), suit_storage(list(...))/no_suit_storage(), holder_takes(reqs...), extend(/datum/act/equip, needs(...)); acceptance() is the engine's channel form (doc/rewrite/proposals/admission.md wave 8)",
   "TRACKED @ code/engine/_generated/;code/__defines/;code/defines/engine/;code/defines/library/;code/defines/host/;code/defines/base/;code/defines/content/ = tracking is automatic: a var that reactive code reads (or that is written through set_<v>()) gets its setter from `analyze gen auto_tracked`. Declare nothing; write the var through set_<v>() (`analyze fix` rewrites a raw write). A setter with side effects is a hand-written set_<v>() plus SETTER(T, v) (doc/rewrite/read_driven_tracking.md)",
+  "TRACKED_CHECKED @ code/engine/_generated/;code/defines/engine/ = a checked setter is generated: write `checked` in the field's `//:` annotation and `analyze gen auto_tracked` writes TRACKED_CHECKED (doc/rewrite/proposals/typed_fields.md section 11)",
   "topic_allowed = the clicker's right to use a holder's links is a requirement: use topic_usable() or req_topic_ok() on the operation",
   "state_changed @ code/engine/;code/library/capabilities/;code/content/machinery/machinery_fields.dm;code/tests/unit_tests/;code/tests/unit_tests/;code/tests/benchmarks/;code/__defines/;code/defines/engine/;code/defines/library/;code/defines/host/;code/defines/base/;code/defines/content/ = the engine's own mark. A write publishes through its tracked var, a relation, a stat or a hold; a key that is not one var is PUBLISH_CHANGE(E, key) (doc/rewrite/final_api.html section 7)",
   "CHANGE_EXPLICIT @ code/engine/;code/__defines/;code/defines/engine/;code/defines/library/;code/defines/host/;code/defines/base/;code/defines/content/;code/tests/unit_tests/;code/tests/unit_tests/ = the engine's own channel of a plain mark: a write publishes through its tracked var, relation, stat or hold, and a key that is not one var is PUBLISH_CHANGE(E, key)",
@@ -1917,6 +1918,9 @@ banned = [
   "om_ui_status_unbind = a window's status is /datum/tgui/status_unwatch() (code/library/ui/tgui/ui_status.dm)",
   "om_ui_status = a window's status is re-checked in phase R by the UI push system (code/library/ui/tgui/ui_status.dm)",
   "tgui_change_mask = the window push is the UI push system: nothing names change channels",
+  "SCHEMA = a field's schema is its `//:` annotation on the declaration line (`var/x = 0 //: num min 0 max 10`, doc/rewrite/proposals/typed_fields.md section 11); `analyze sem annotate-schema --apply` converts",
+  "TRACKED_SCHEMA = write `checked` in the field's `//:` annotation: the build generates the checked setter (TRACKED_CHECKED)",
+  "schema_decl = the schemas come from the field annotation table (`analyze gen field_types`, field_type_rows()); there is no registration type",
   "DECLARE_UI = interface(\"Window\") in the type's CAPABILITIES block (doc/rewrite/final_api.html section 13)",
   "DECLARE_UI_STATE = interface(..., state = nameof(GLOB.x_state)), or a tgui_state() override for a state per instance",
   "UI_ACT = op(\"action\", ui_act(\"action\", arg(...)), needs(...), then(PROC_REF(handler))) with handler(datum/act/op/A, args...)",
@@ -2461,6 +2465,12 @@ exempt_prefixes = ["tools/analyze/fixtures/cache/code/modules/foo/"]
 # byname_read.rs: a read by a computed variable name goes through the generated get_var_by_name() / initial_var_by_name() /
 # saved_var_by_name() / global_var_by_name(), and a vars list is never a value (runtime/docs/typed_contracts.md section 7, change 2).
 # Test code is held too. No exceptions.
+
+[lint.annotations]
+# annotations.rs: a `//:` field annotation (doc/rewrite/proposals/typed_fields.md section 11) must parse, sit on a field declaration and agree
+# with the DM type and `as` clause. Hard, no baseline, no ALLOW. `any` is counted against its ceiling, which only falls.
+[lint.annotations.ceilings]
+any = 7
 
 [lint.open_call]
 # open_call.rs: a call of a proc named at run time is bounded (runtime/docs/typed_contracts.md section 8): text2path() only in

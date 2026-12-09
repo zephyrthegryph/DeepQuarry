@@ -21,7 +21,7 @@
 
 	interface_name = "radiation absorption system"
 	interface_desc = "Provides passive protection against radiation, at the cost of power."
-	var/stored_rad_armor = 0 as num
+	var/stored_rad_armor = 0 as num //: num
 
 /obj/item/rig_module/rad_shield/activate(skip_engage = 0, mob/user)
 
@@ -277,4 +277,3 @@
 	on the underside of the casing."
 	use_power_cost = 5
 	active_power_cost = 5
-SCHEMA(/obj/item/rig_module/rad_shield, stored_rad_armor, num())

@@ -3,7 +3,7 @@
 //! Report only; nothing reads its output. On the parsed model (the same dreammaker tree the generators use) it counts:
 //!
 //! 1. every declared field (type vars, `var/static` and `var/global` on types, root globals, the `GLOB` holder's vars) by its
-//!    declaration: a path type, `var/list` with or without an element type, `alist`, `as num`/`as text`, a `SCHEMA`, or untyped with
+//!    declaration: a path type, `var/list` with or without an element type, `alist`, `as num`/`as text`, a `//:` annotation, or untyped with
 //!    the kind its initializer fixes;
 //! 2. every store into a field (proc-body assignments, the declaring initializer, subtype overrides) judged against that field's
 //!    declaration with the rule a compile-time check would use: a store is **proven** when every value the right-hand side can be,
@@ -180,7 +180,7 @@ impl Shape {
             Shape::Alist => "var/alist",
             Shape::AsNum => "untyped, `as num`",
             Shape::AsText => "untyped, `as text`",
-            Shape::Schema => "untyped, SCHEMA()",
+            Shape::Schema => "untyped, `//:` annotation",
             Shape::InitNum => "untyped, number initializer",
             Shape::InitText => "untyped, text initializer",
             Shape::InitNullOnly => "untyped, `= null` initializer",
@@ -1180,24 +1180,27 @@ impl<'s> Census<'s> {
         self.fields = fields;
     }
 
-    /// `SCHEMA(T, V, ...)` defines `T/proc/__schema_V()`: (declaring type of V, V) for each, and the schema's head call per use.
+    /// The fields whose declaration line carries a `//:` annotation (`sem::field_annotation`): (declaring type, var), and the annotation's
+    /// first word per field.
     fn schema_vars(&mut self) -> HashSet<(String, String)> {
         let sem = self.sem;
         let mut out = HashSet::new();
+        let mut texts: HashMap<String, Vec<String>> = HashMap::new();
         for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
-            for (pname, tp) in &t.get().procs {
-                let Some(var) = pname.strip_prefix("__schema_") else { continue };
-                let tpath = type_path(t);
-                let owner = sem.var_owner(&tpath, var).unwrap_or(tpath);
-                out.insert((owner, var.to_string()));
-                let head = tp
-                    .value
-                    .last()
-                    .and_then(|pv| pv.code.as_ref())
-                    .and_then(|b| b.iter().find_map(|s| if let Statement::Return(Some(e)) = &s.elem { Some(e) } else { None }))
-                    .and_then(|e| if let Some(Term::List(items)) = e.as_term() { items.get(1) } else { None })
-                    .and_then(|e| super::ast::as_call(e).map(|(n, _)| n.to_string()))
-                    .unwrap_or_else(|| "(other)".into());
+            let tpath = type_path(t);
+            for (name, v) in &t.get().vars {
+                let Some(d) = &v.declaration else { continue };
+                if d.location.is_builtins() {
+                    continue;
+                }
+                let Some(file) = sem.file_of(d.location) else { continue };
+                let lines = texts.entry(file.to_string()).or_insert_with(|| {
+                    let text = std::fs::read_to_string(sem.root.join(file)).unwrap_or_default();
+                    if text.contains("//:") { text.lines().map(str::to_string).collect() } else { Vec::new() }
+                });
+                let Some(ann) = lines.get((d.location.line as usize).wrapping_sub(1)).and_then(|l| super::field_annotation::annotation_text(l)) else { continue };
+                out.insert((tpath.clone(), name.clone()));
+                let head: String = ann.chars().take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '/').collect();
                 *self.schema_kinds.entry(head).or_default() += 1;
             }
         }
@@ -1909,7 +1912,7 @@ fn report(c: &Census, examples: usize, o: &mut String) {
     for (s, v) in &ss {
         let _ = writeln!(o, "| {} | {} | {} | {} | {} |", s.label(), v[0], v[1], v[2], v[3]);
     }
-    let _ = writeln!(o, "\nSCHEMA() uses by schema head: {:?}\n", c.schema_kinds);
+    let _ = writeln!(o, "\n`//:` annotations by first word: {:?}\n", c.schema_kinds);
 
     // 2. Stores by verdict.
     let _ = writeln!(o, "## 2. Stores judged against declarations\n");

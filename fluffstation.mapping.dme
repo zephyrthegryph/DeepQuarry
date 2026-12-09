@@ -6897,6 +6897,7 @@
 #include "code\engine\_generated\actions.dm"
 #include "code\engine\_generated\auto_tracked.dm"
 #include "code\engine\_generated\tracked_lists.dm"
+#include "code\engine\_generated\field_types.dm"
 #include "code\_generated\reads.dm"
 #include "code\tests\engine\test_only_defs.dm"
 #include "code\tests\unit_tests\_test_build_overrides.dm"

@@ -887,7 +887,7 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 			STAMP(src, last_message, CLOCK_WORLD)
 		return 0
 
-	if(zoom)//:eyes:
+	if(zoom) // :eyes:
 		if(ELAPSED(src, last_message, CLOCK_WORLD) > 2 SECONDS)
 			src.occupant_message("Unable to move while in zoom mode.")
 			STAMP(src, last_message, CLOCK_WORLD)

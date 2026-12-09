@@ -197,7 +197,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	var/subcategory
 	var/always_available = TRUE as num
 	var/additional_req_text
-	var/material_template
+	var/material_template //: path /datum/material_template
 	var/material_total = 0 as num
 	/// Gas taken from the air around the subject once per step, gas => moles, or null.
 	var/list/takes_ambient
@@ -520,5 +520,3 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 		if(XCUR_ORE)
 			return MEDIUM_ORE_STOCK
 	return null
-
-SCHEMA(/datum/xform, material_template, schema_path(/datum/material_template))

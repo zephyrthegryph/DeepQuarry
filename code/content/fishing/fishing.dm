@@ -64,7 +64,7 @@ GLOBAL_LIST_INIT(generic_fishing_chance_list, list(FISHING_RARE = 5, FISHING_UNC
 	var/fishing_cooldown = 30 SECONDS as num
 	COOLDOWN_DECLARE(fishing_cooldown_until)
 
-	var/fish_type
+	var/fish_type //: path /atom/movable
 	var/min_fishing_time = 30 as num	// Time in seconds.
 	var/max_fishing_time = 90 as num
 
@@ -295,5 +295,3 @@ GLOBAL_LIST_INIT(ocean_fishing_common_list, list(
 #undef FISHING_COMMON
 #undef FISHING_JUNK
 #undef FISHING_NOTHING
-
-SCHEMA(/turf/simulated/floor/water, fish_type, schema_path(/atom/movable))

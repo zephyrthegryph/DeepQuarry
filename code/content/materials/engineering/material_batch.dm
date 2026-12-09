@@ -34,7 +34,7 @@
 	var/amount = 0 as num
 	var/phase = MATERIAL_PHASE_SOLID as text
 	/// The batch's temperature while it holds no heat store (at rest, at its surroundings), K.
-	var/rest_temperature = T20C as num
+	var/rest_temperature = T20C as num //: num
 	/// The Rust heat store (code/domains/heat/heat_store.dm) holding the batch's heat while it differs from its surroundings, or null.
 	var/heat_store
 	/// The heat links its store makes to where it cools (edge ids), and the "x,y,z" of the turf they were made for.
@@ -728,4 +728,3 @@
 		heat_store_drop(heat_store)
 		heat_store = null
 	return ..()
-SCHEMA(/datum/material_batch, rest_temperature, num())

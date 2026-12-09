@@ -12,8 +12,8 @@
 	var/sleep_time = 0.3 SECONDS as num
 	var/finished = 0 as num
 	/// The handle (handle_of()) of the turf each end stood on at the last draw: a beam redraws when an end moves.
-	var/target_oldloc = null
-	var/origin_oldloc = null
+	var/target_oldloc = null //: text
+	var/origin_oldloc = null //: text
 	var/static_beam = 0 as num
 	var/beam_type = /obj/effect/ebeam //must be subtype
 
@@ -22,8 +22,6 @@ CAPABILITIES(/datum/beam)
 	ref_one(nameof(target))
 	owns_many(nameof(elements))
 
-SCHEMA(/datum/beam, origin_oldloc, schema_text())
-SCHEMA(/datum/beam, target_oldloc, schema_text())
 
 /datum/beam/New(beam_origin,beam_target,beam_icon='icons/effects/beam.dmi',beam_icon_state="b_beam",time=5 SECONDS,maxdistance=10,btype = /obj/effect/ebeam,beam_sleep_time=0.3 SECONDS,new_beam_color = null)
 	..()

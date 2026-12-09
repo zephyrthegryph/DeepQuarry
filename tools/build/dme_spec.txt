@@ -130,6 +130,7 @@ file code/engine/_generated/auto_tracked.dm
 file code/engine/_generated/tracked_lists.dm
 file code/engine/_generated/var_setters.dm
 file code/engine/_generated/var_getters.dm
+file code/engine/_generated/field_types.dm
 file code/_generated/reads.dm
 ifdef DOC_SNIPPETS tools/ci/generated/doc_snippets.dm
 
@@ -249,6 +250,7 @@ last code/engine/_generated/stats.dm
 last code/engine/_generated/actions.dm
 last code/engine/_generated/auto_tracked.dm
 last code/engine/_generated/tracked_lists.dm
+last code/engine/_generated/field_types.dm   # names constants of every file, the test fixtures included (MAX_PUMP_PRESSURE)
 last code/_generated/reads.dm
 
 # Test-only definitions that need the game's macros in scope, then the test build's appended overrides: an override must come after

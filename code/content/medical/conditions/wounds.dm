@@ -59,7 +59,7 @@
 	/// Above this per-wound damage the wound must be treated to stop bleeding.
 	var/bleed_threshold = 30 as num
 	/// Damage of the current stage; below it the wound heals into the next.
-	var/min_damage = 0 as num
+	var/min_damage = 0 as num //: num
 	var/bandaged = FALSE as num
 	var/clamped = FALSE as num
 	var/salved = FALSE as num
@@ -611,4 +611,3 @@
 	stages = list("melted wiring" = 50, "fused circuitry" = 30, "scorching" = 15, "scorch mark" = 5, "discolouration" = 0)
 
 #undef WOUND_HEMOSTATIC_BLEED_RATE
-SCHEMA(/datum/affliction/wound, min_damage, num())

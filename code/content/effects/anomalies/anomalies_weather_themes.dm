@@ -3,7 +3,7 @@
 	var/icon = 'icons/effects/weather.dmi'
 	var/icon_state = null
 	var/reagent_id
-	var/weather_colour
+	var/weather_colour //: text
 
 	var/datum/reagents/reagent_holder
 	var/atom/movable/weather_visuals/visuals = null
@@ -215,5 +215,3 @@ CAPABILITIES(/datum/anomalous_weather)
 		new cat_or_dog(T.loc)
 		T.visible_message(span_danger("A [cat_or_dog.name] falls from within the strange clouds!"), chat_type = MESSAGE_TYPE_INFO)
 */
-
-SCHEMA(/datum/anomalous_weather, weather_colour, schema_text())

@@ -21,7 +21,7 @@
 	var/monitor_moles = 0 as num
 	var/monitor_minimum_output = INFINITY as num
 	var/monitor_minimum_flow = INFINITY as num
-	var/monitor_maximum_temperature = 0 as num
+	var/monitor_maximum_temperature = 0 as num //: num
 	var/monitor_minimum_pressure = INFINITY as num
 	var/monitor_stored_energy = 0 as num
 
@@ -394,4 +394,3 @@ CAPABILITIES(/datum/material_service)
 	set_toner(toner - 1)
 	use_power(power_of(src).active)
 	return TRUE
-SCHEMA(/datum/material_service, monitor_maximum_temperature, num())

@@ -49,11 +49,12 @@
 	/// ACT_*: how the action ended. Null while an op waits. Set when it ends, and read by the notice and by tests.
 	var/outcome
 	/// The refusal reason (a /datum/msg type) when the action ended refused.
-	var/reason
+	var/reason //: msg
 	/// What the hook that took the action over answered: the value its then() handler returned (HOOK_DECLINE leaves the action to the next taker).
 	/// The caller reads it with ACT_REPLY(R) when ACT_ATTEMPT answered a takeover; it is the payload of a veto (the name a disguise shows, the
 	/// ITEM_INTERACT_* result of an item the holder took over).
-	var/reply
+	/// What the taking hook answered: its handler's return value, whatever it is (a veto payload, an ITEM_INTERACT_* result, a name).
+	var/reply //: any
 	/// Validated UI or topic args (they also arrive as typed proc params), or an after(with =) payload.
 	var/list/args
 
@@ -141,7 +142,7 @@
 	/// ACT_COMMITTED, ACT_REFUSED or ACT_REPLACED; null while the op still waits.
 	var/outcome
 	/// The refusal reason: a /datum/msg type, null unless refused.
-	var/reason
+	var/reason //: msg
 	/// FALSE when the op's chance() failed; otherwise TRUE.
 	var/rolled = TRUE as num
 	/// TRUE when the op committed and said the input is not used up (an effect answered OP_PASS): the click went on to the next candidate.
@@ -155,10 +156,3 @@ CAPABILITIES(/datum/act/timer)
 /// Borrow the current member only for this trigger; deletion clears the link before a later part reads it.
 /datum/act/timer/proc/set_member_target(datum/member)
 	rel_set(src, nameof(target), member)
-
-SCHEMA(/datum/act/action, reason, schema_msg())
-
-// What the taking hook answered: its handler's return value, whatever it is (a veto payload, an ITEM_INTERACT_* result, a name).
-SCHEMA(/datum/act/action, reply, schema_any())
-
-SCHEMA(/datum/op_result, reason, schema_msg())

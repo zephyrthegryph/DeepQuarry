@@ -23,7 +23,7 @@
 	announce_delay_lower_bound = 5 MINUTES
 	announce_delay_upper_bound = 10 MINUTES
 	var/records_to_delete = 2 as num
-	var/record_class_to_delete = null
+	var/record_class_to_delete = null //: text
 
 /datum/event2/event/manifest_malfunction/set_up()
 	record_class_to_delete = pickweight(list("medical" = 10, "security" = 30))
@@ -59,4 +59,3 @@
 		if(R)
 			log_game("Manifest malfunction event is now deleting [R.fields["name"]]'s [record_class_to_delete] record.")
 			spent(R)
-SCHEMA(/datum/event2/event/manifest_malfunction, record_class_to_delete, schema_text())
