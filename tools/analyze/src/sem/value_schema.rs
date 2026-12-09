@@ -1,15 +1,14 @@
-//! Value schemas: `SCHEMA(T, V, schema_path(base))` and its siblings, read from the declaration markers
-//! (doc/rewrite/proposals/typed_values.md section 5).
+//! Value schemas: the field annotations (`//: path /base`, `//: text`, `//: any`, ...; `sem::field_annotation`) read as what the ref lints
+//! need to know (doc/rewrite/proposals/typed_values.md section 5; typed_fields.md section 11).
 //!
 //! DM cannot type a var that holds a path, a refusal reason, a text or a number, so such a var is written `var/x`. The ref lints read an untyped
-//! var as "may hold an entity". A `SCHEMA` declaration is the author's statement that the var holds a value of one kind, and the lints
-//! believe it (the runtime `schema_check` and `typed_values_defaults_fit` back it): the var is a value, never an entity. A schema is found
-//! down the owner's parent chain, as `schema_of` does at run time. A `schema_ref(...)`, `list_of(...)`, `map_of(...)` or `row(...)` schema holds
-//! entities (or a container of them) and is not a value schema here.
+//! var as "may hold an entity". An annotation is the author's statement that the var holds a value of one kind, and the lints believe it (the
+//! runtime `schema_check` and `typed_values_defaults_fit` back it): the var is a value, never an entity. A schema is found down the owner's
+//! parent chain, as `schema_of` does at run time. An annotation naming an object type, or a list of objects, holds entities and is not a value
+//! schema here.
 
 use std::collections::HashMap;
 
-use crate::sem::decls::Decls;
 use crate::sem::Sem;
 
 /// What a value-schema var holds.
@@ -40,6 +39,22 @@ pub fn kind_of(expr: &str) -> Option<ValueKind> {
             Some(ValueKind::Path(first.trim().to_string()))
         }
         "schema_msg" => Some(ValueKind::Msg),
+        // `//: x|null`: the wrapped schema's kind.
+        "schema_nullable" => kind_of(e[open + 1..].strip_suffix(')').unwrap_or(&e[open + 1..])),
+        // A union is a value when every alternative is one: a path union keeps the first base only when it is the one alternative kind.
+        "schema_one_of" => {
+            let inner = &e[open + 1..];
+            let kinds: Option<Vec<ValueKind>> = crate::sem::decls::split_args(inner.strip_suffix(')').unwrap_or(inner)).iter().map(|a| kind_of(a)).collect();
+            let kinds = kinds?;
+            if kinds.iter().all(|k| matches!(k, ValueKind::Path(_))) && kinds.len() == 1 {
+                kinds.into_iter().next()
+            } else if kinds.iter().any(|k| matches!(k, ValueKind::Path(_) | ValueKind::Msg)) {
+                // A path among other values: any path literal is taken (the run-time check is the union's).
+                Some(ValueKind::Many)
+            } else {
+                Some(ValueKind::Plain)
+            }
+        }
         "schema_any" => Some(ValueKind::Any),
         "bool" | "int" | "num" | "enum" | "flags" | "schema_text" => Some(ValueKind::Plain),
         "list_of" | "map_of" => {
@@ -66,14 +81,12 @@ pub struct ValueSchemas {
 }
 
 impl ValueSchemas {
-    pub fn build(decls: &Decls) -> ValueSchemas {
+    pub fn build(tree: &crate::tree::Tree, sem: &Sem) -> ValueSchemas {
         let mut v = ValueSchemas::default();
-        for name in ["SCHEMA", "TRACKED_SCHEMA"] {
-            for m in decls.markers_named(name) {
-                let (Some(t), Some(var), Some(expr)) = (m.args.first(), m.args.get(1), m.args.get(2)) else { continue };
-                if let Some(k) = kind_of(expr) {
-                    v.by_type.entry(t.trim().to_string()).or_default().insert(var.trim().to_string(), k);
-                }
+        let table = crate::sem::field_annotation::table(tree, sem);
+        for r in &table.rows {
+            if let Some(k) = kind_of(&r.expr) {
+                v.by_type.entry(r.owner.clone()).or_default().insert(r.var.clone(), k);
             }
         }
         v

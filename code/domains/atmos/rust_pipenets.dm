@@ -1,6 +1,5 @@
 /// Rust budget group numbers: the devices of one filter or mixer share a group.
 SERIAL_DEF(rust_budget_group, 1, FALSE)
-SCHEMA(/obj/machinery/atmospherics, rust_budget_group, num())
 
 /datum/system/air
 	/// Pipe region gas handle -> its /datum/pipe_network wrapper (numeric keys).
@@ -67,7 +66,7 @@ CAPABILITIES(/datum/pipe_port)
 	/// mixer) uses `rust_device_ids`/the `_n` procs below instead.
 	var/rust_device_id = 0 as num
 	/// The budget group this machine's filter / mixer legs share (rust_set_budget_leg()); 0 until it has one.
-	var/rust_budget_group = 0 as num
+	var/rust_budget_group = 0 as num //: num
 	/// A multi-port device's (filter, mixer) device edges, one per named
 	/// slot (an arbitrary string key the caller picks, e.g. "filtered"/
 	/// "clean", or "a"/"b") -- the N-edges-per-machine extension of

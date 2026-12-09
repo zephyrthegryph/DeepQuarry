@@ -45,12 +45,10 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	/// The area it is registered in. Areas are never deleted.
 	var/area/area
 	/// The tag it is registered under and the frequency it listens on (what a setter changed it from).
-	var/device_tag
-	var/frequency
+	var/device_tag //: text
+	var/frequency //: num
 	var/filter_in
 	var/filter_out
-SCHEMA(/datum/cap_data/area_air_device, device_tag, schema_text())
-SCHEMA(/datum/cap_data/area_air_device, frequency, num())
 
 /datum/capability/lib/area_air_device/on_holder_init(datum/act/eval/A)
 	var/obj/machinery/holder = A.holder

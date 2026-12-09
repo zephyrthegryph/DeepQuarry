@@ -35,8 +35,7 @@ GLOBAL_VAR_INIT(part_trace, FALSE)
 /// The part place_into() is moving between two places in the same body, for
 /// the length of that one move, or null. Its detach half is then a reparent.
 /// The handle of the organ moving inside its own body right now (set and cleared around one commit in place_into()); a handle holds no reference.
-GLOBAL_VAR(part_reparenting)
-SCHEMA(/datum/controller/global_vars, part_reparenting, schema_any())
+GLOBAL_VAR(part_reparenting) //: any
 
 /obj/item/organ
 

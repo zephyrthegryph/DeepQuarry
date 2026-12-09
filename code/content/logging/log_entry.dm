@@ -6,12 +6,11 @@
 
 /// Log entry ids (the first is 0).
 SERIAL_DEF(log_entry, 0, FALSE)
-SCHEMA(/datum/log_entry, id, num())
 
 /// A datum which contains log information.
 /datum/log_entry
 	/// Unique id of the log entry.
-	var/id
+	var/id //: num
 
 	/// Schema version of the log entry.
 	var/schema_version = "1.0.0" as text
@@ -107,4 +106,3 @@ GENERAL_PROTECT_DATUM(/datum/log_entry)
 		WRITE_LOG_NO_FORMAT(file, "[to_readable_text(format = TRUE)]\n")
 	else
 		WRITE_LOG(file, "[to_readable_text(format = FALSE)]")
-

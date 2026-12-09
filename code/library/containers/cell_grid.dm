@@ -868,8 +868,7 @@ CAPABILITIES(/datum/cell_grid_view)
 	maptext_width = 32
 	maptext_y = 11
 	/// The holder op this button runs.
-	var/op_key
-SCHEMA(/atom/movable/screen/grid_button, op_key, schema_text())
+	var/op_key //: text
 
 CAPABILITIES(/atom/movable/screen/grid_button)
 	click_on(PROC_REF(button_pressed))
@@ -910,13 +909,10 @@ CAPABILITIES(/atom/movable/screen/grid_cell)
 	/// The drag was turned (R or a right click while dragging): it is drawn and dropped the other way round.
 	var/drag_turned = FALSE as num
 	/// The placement the piece was last laid out at (its turn and rectangle), for drawing it turned while dragged.
-	var/laid_cell
+	var/laid_cell //: num
 	/// The size in cells of the frame drawn round the thing (its footprint as it lies), so a thing of several cells reads as one; 0 draws none.
-	var/outline_w = 0 as num
-	var/outline_h = 0 as num
-SCHEMA(/atom/movable/screen/grid_piece, laid_cell, num())
-SCHEMA(/atom/movable/screen/grid_piece, outline_w, num())
-SCHEMA(/atom/movable/screen/grid_piece, outline_h, num())
+	var/outline_w = 0 as num //: num
+	var/outline_h = 0 as num //: num
 
 CAPABILITIES(/atom/movable/screen/grid_piece)
 	ref_one(nameof(thing), /atom/movable)
@@ -958,14 +954,12 @@ CAPABILITIES(/atom/movable/screen/grid_piece)
 	plane = PLANE_PLAYER_HUD_ABOVE
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
 	/// The footprint shown, in cells; 0 shows nothing.
-	var/preview_w = 0 as num
-	var/preview_h = 0 as num
+	var/preview_w = 0 as num //: num
+	var/preview_h = 0 as num //: num
 	/// Whether the thing would go there (green) or be refused (red).
 	var/preview_fits = FALSE as num
 	/// The thing's ghost over the footprint.
 	var/mutable_appearance/ghost
-SCHEMA(/atom/movable/screen/grid_preview, preview_w, num())
-SCHEMA(/atom/movable/screen/grid_preview, preview_h, num())
 
 CAPABILITIES(/atom/movable/screen/grid_preview)
 
@@ -1023,4 +1017,3 @@ DECLARE_SHARED_CACHE_EX(cell_grid_rects, GLOBAL_PROC_REF(build_cell_grid_rect_im
 			colour = kind == CELL_GRID_RECT_FITS ? "#30ff30" : "#ff3030"
 			alpha = 70
 	return look_overlay_image('icons/effects/effects.dmi', "white", alpha = alpha, color = colour, transform = M, appearance_flags = PIXEL_SCALE | RESET_COLOR | RESET_ALPHA)
-

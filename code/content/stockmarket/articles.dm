@@ -22,7 +22,7 @@ GLOBAL_LIST_EMPTY(FrozenAccounts)
 		to_chat(user, "[A]: [length(GLOB.FrozenAccounts[A])] borrows")
 
 /datum/article
-	var/headline = "Something big is happening" as text
+	var/headline = "Something big is happening" as text //: text
 	var/subtitle = "Investors panic as stock market collapses"
 	var/article = "God, it's going to be fun to randomly generate this." as text
 	var/author = "P. Pubbie" as text
@@ -60,8 +60,6 @@ GLOBAL_LIST_EMPTY(FrozenAccounts)
 		"success" = list("success", "triumph", "victory"), \
 		"this_time" = list("this week", "last week", "this month", "yesterday", "today", "a few days ago") \
 	)
-
-SCHEMA(/datum/article, headline, schema_text())
 
 /datum/article/New()
 	..()

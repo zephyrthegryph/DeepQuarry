@@ -1,4 +1,4 @@
-// Every var that declares a value schema (SCHEMA / TRACKED_SCHEMA) starts at a value the schema accepts (doc/rewrite/proposals/typed_values.md
+// Every var whose `//:` annotation declares a value schema starts at a value the schema accepts (doc/rewrite/proposals/typed_values.md
 // section 5). The analyzer checks assigned path literals and trusts calls; a plain write is not checked at run time, so this test is the check on
 // defaults.
 //

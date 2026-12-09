@@ -54,7 +54,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/plant, REGISTRY_GROWING_PLANTS)
 	var/floor = 0 as num
 	/// How far a wall plant sits into its wall, rolled once so a redraw keeps it.
 	var/wall_shift = 12 as num
-	var/spread_chance = 40 as num
+	var/spread_chance = 40 as num //: num
 	var/spread_distance = 3 as num
 	COOLDOWN_DECLARE(mature_time) //minimum maturation time
 	COOLDOWN_DECLARE(neighbor_refresh_cooldown)
@@ -388,4 +388,3 @@ CAPABILITIES(/obj/effect/plant)
 /// The seed (PROTO): a registered line, or this holder's own private copy.
 /obj/effect/plant/proc/seed() as /datum/seed
 	return seed_static
-SCHEMA(/obj/effect/plant, spread_chance, num())

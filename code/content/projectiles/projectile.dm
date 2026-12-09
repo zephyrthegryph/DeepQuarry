@@ -85,7 +85,8 @@ GLOBAL_VAR_INIT(projectile_iterations_per_move, 16)
 
 	//Misc/Polaris variables
 
-	var/def_zone = "" as text	 //Aiming at
+	/// Aiming at
+	var/def_zone = "" as text //: text
 	var/mob/firer = null //Who shot it
 	var/silenced = FALSE as num //Attack message
 	var/shot_from = "" as text   // name of the object which shot us
@@ -154,7 +155,6 @@ GLOBAL_VAR_INIT(projectile_iterations_per_move, 16)
 
 	var/crawl_destroy = FALSE as num // Making bullet hell lite mobs, need something to add to their projectiles to destroy laying folks
 
-SCHEMA(/obj/item/projectile, def_zone, schema_text())
 
 CAPABILITIES(/obj/item/projectile)
 	configure(item_combat(embed_chance = 0))

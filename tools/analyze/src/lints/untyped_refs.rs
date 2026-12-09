@@ -19,16 +19,17 @@ use crate::dm::value_procs::{is_call, ValueProcs};
 use crate::lint::{Cx, Lint, Meta, Policy, Registry, RuleMeta, ScanKind, Sink};
 use crate::lints::stored_refs::{collect_locals, path_of, Kinds, Place, ProcScope, Walker};
 use crate::sem::ast::{stmt_blocks, stmt_exprs, strip_parens, walk_expr};
-use crate::sem::decls::Decls;
+
 use crate::sem::procs::engine_line;
 use crate::sem::value_schema::{ValueKind, ValueSchemas};
 use crate::sem::Sem;
 use crate::tree::CODE_DM;
 
 const HINT: &str = "give the var its type and declare it a relation (ref_one / owns_one, weak = TRUE for a null-check-only reader), or declare it a value: \
-`SCHEMA(T, var, schema_path(/base) | schema_msg() | schema_text() | num() | schema_any())` on its own line (doc/rewrite/proposals/typed_values.md)";
-const HINT_SCHEMA: &str = "the var's SCHEMA says it holds a path under a base (schema_path) or a /datum/msg path (schema_msg): assign a path that fits, or fix the declaration. \
-doc/rewrite/proposals/typed_values.md section 5";
+a field annotation on its declaration line, `//: path /base`, `//: msg`, `//: text`, `//: num` (`//: any` only when it truly holds anything; it is counted) \
+(doc/rewrite/proposals/typed_fields.md section 11)";
+const HINT_SCHEMA: &str = "the var's annotation says it holds a path under a base (`//: path /base`) or a /datum/msg path (`//: msg`): assign a path that fits, or fix the annotation. \
+doc/rewrite/proposals/typed_fields.md section 11";
 
 static META: Meta = Meta {
     name: "untyped",
@@ -132,7 +133,7 @@ fn scan(cx: &Cx, out: &mut Sink, lits_out: &mut Lits) {
         let kinds = Kinds { sem, exempt_types: cx.list("exempt_types").to_vec(), registry: Vec::new(), cache: Default::default() };
         let w = Walker { sem, kinds: &kinds };
         let values = ValueProcs::build(sem, &w);
-        let schemas = ValueSchemas::build(&Decls::get(cx.tree));
+        let schemas = ValueSchemas::build(cx.tree, sem);
         if trace {
             eprintln!("untyped: value procs and schemas built after {:.2?}", t_scan.elapsed());
         }
@@ -205,7 +206,7 @@ fn scan(cx: &Cx, out: &mut Sink, lits_out: &mut Lits) {
                                 None if is_call(rhs) && !values.is_value_call(&sc, rhs) => "call",
                                 None => return,
                             };
-                            // `schema_any()` declares the var carries whatever its producer returns: a call's result is that, an atom or datum is not.
+                            // `//: any` declares the var carries whatever its producer returns: a call's result is that, an atom or datum is not.
                             if any_value && rule == "call" {
                                 return;
                             }
@@ -230,7 +231,7 @@ fn scan(cx: &Cx, out: &mut Sink, lits_out: &mut Lits) {
             let Some(sig) = sem.var_decl(&o, &name) else { continue };
             let what = match rule {
                 "typed" => "an atom or datum",
-                "schema" => "a value its SCHEMA refuses",
+                "schema" => "a value its annotation refuses",
                 _ => "a call's result",
             };
             let shown = at.iter().take(MAX_SHOWN).cloned().collect::<Vec<_>>().join(", ");
@@ -269,7 +270,7 @@ fn common_base(sem: &Sem, paths: &[String]) -> Option<String> {
     Some(first[..keep].iter().fold(String::new(), |a, s| format!("{a}/{s}")))
 }
 
-/// `analyze fix --propose-schema`: for each untyped var the lint reports, the `SCHEMA` line it would take. It PROPOSES and never writes a file
+/// `analyze fix --propose-schema`: for each untyped var the lint reports, the `//:` annotation it would take. It PROPOSES and never writes a file
 /// (doc/rewrite/proposals/typed_values.md D4): the machine cannot know that `fish_type` is an `/obj/item/fish`, so a person picks the base.
 pub fn propose_cli(root: &std::path::Path) -> std::process::ExitCode {
     use crate::lint::Cx;
@@ -296,17 +297,17 @@ pub fn propose_cli(root: &std::path::Path) -> std::process::ExitCode {
         let ev = lits.get(&(o.to_string(), v.to_string())).cloned().unwrap_or_default();
         let expr = if !ev.paths.is_empty() && ev.texts == 0 && ev.nums == 0 {
             match common_base(&sem, &ev.paths) {
-                Some(b) => format!("schema_path({b})"),
-                None => "schema_path(/*base: review*/)".to_string(),
+                Some(b) => format!("path {b}"),
+                None => "path (base: review)".to_string(),
             }
         } else if ev.texts > 0 && ev.paths.is_empty() && ev.nums == 0 {
-            "schema_text()".to_string()
+            "text".to_string()
         } else if ev.nums > 0 && ev.paths.is_empty() && ev.texts == 0 {
-            "num()".to_string()
+            "num".to_string()
         } else {
-            "/*kind: review*/".to_string()
+            "(kind: review)".to_string()
         };
-        println!("{}:{}: PROPOSED (not applied; a person reviews the base): SCHEMA({}, {}, {})", site.rel, site.line, o, v, expr);
+        println!("{}:{}: PROPOSED (not applied; a person reviews the base): {}.{} //: {}", site.rel, site.line, o, v, expr);
         n += 1;
     }
     println!("{n} proposal(s); nothing was written (--apply does not apply a schema_path base).");

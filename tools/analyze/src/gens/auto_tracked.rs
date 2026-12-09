@@ -324,7 +324,7 @@ fn from_tracked_macro(tree: &Tree, sem: &crate::sem::Sem, loc: dreammaker::Locat
     let Some(f) = tree.get(rel) else { return false };
     f.raw().lines().nth((loc.line as usize).saturating_sub(1)).is_some_and(|l| {
         let t = l.trim_start();
-        t.starts_with("TRACKED(") || t.starts_with("TRACKED_BRIDGED(") || t.starts_with("TRACKED_STATE(")
+        t.starts_with("TRACKED(") || t.starts_with("TRACKED_BRIDGED(") || t.starts_with("TRACKED_STATE(") || t.starts_with("TRACKED_CHECKED(")
     })
 }
 
@@ -510,9 +510,13 @@ impl Generator for AutoTracked {
         // A var of a lazy owned state (owns_one(lazy = TRUE)) is written through a setter that also publishes the holder's relation var.
         let lazy = super::declare::lazy_state_types(cx);
         let sem = crate::sem::sem_for(cx.tree);
+        // A field annotated `checked` (`//: num min 0 max 10 checked`) gets a setter that checks each write against its schema.
+        let annotations = sem.as_ref().map(|sem| crate::sem::field_annotation::table(cx.tree, sem));
         let form = |a: &Auto| -> &'static str {
             if !a.list && sem.as_ref().is_some_and(|sem| lazy.iter().any(|l| sem.is_subtype(&a.ty, l))) {
                 "TRACKED_STATE"
+            } else if !a.list && annotations.as_ref().and_then(|t| t.declared_on(&a.ty, &a.var)).is_some_and(|r| r.ann.opts.checked) {
+                "TRACKED_CHECKED"
             } else {
                 "TRACKED"
             }

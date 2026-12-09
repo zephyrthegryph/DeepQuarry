@@ -44,7 +44,7 @@ GLOBAL_LIST_INIT(advance_cures, list(
 	var/list/symptoms = list() // ALLOW(instance_list): d: every engineered strain has traits
 
 	var/s_processing = FALSE as num
-	var/id = "" as text|null
+	var/id = "" as text|null //: text
 
 CAPABILITIES(/datum/affliction/contagion/engineered)
 	owns_many(nameof(symptoms))
@@ -774,5 +774,3 @@ CAPABILITIES(/datum/admin_virus_creation)
 			return "[pick(prefixes)][pick(bodies)][pick(suffixes)]"
 		if(3)
 			return "[pick(bodies)][pick(suffixes)]"
-
-SCHEMA(/datum/affliction/contagion/engineered, id, schema_text())

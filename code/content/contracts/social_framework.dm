@@ -56,8 +56,8 @@
 	var/outcome_grade = CONTRACT_OUTCOME_UNRATED as text
 	var/outcome_score = 0 as num
 	var/outcome_finalized = FALSE as num
-	var/minimum_grade_ratio = CONTRACT_GRADE_MINIMUM_RATIO as num
-	var/success_grade_ratio = CONTRACT_GRADE_SUCCESS_RATIO as num
+	var/minimum_grade_ratio = CONTRACT_GRADE_MINIMUM_RATIO as num //: num
+	var/success_grade_ratio = CONTRACT_GRADE_SUCCESS_RATIO as num //: num
 	var/list/stakeholder_roles
 	var/list/stakeholder_proposals
 	var/list/personal_side_definitions
@@ -650,8 +650,6 @@ CAPABILITIES(/datum/contract/social)
 	if(distinct_category_target <= 0)
 		return value_ratio
 	return min(value_ratio, clamp(portfolio_category_count() / distinct_category_target, 0, 1))
-SCHEMA(/datum/contract/social, minimum_grade_ratio, num())
-SCHEMA(/datum/contract/social, success_grade_ratio, num())
 
 // Contract keys put the part that varies first. A key that is a constant prefix and then a number ("infrastructure-damage:<handle>") stalled
 // the server for about 0.9 s at roughly every 490th new key of one prefix (BYOND's string table: the alloc_stall bench reproduces it with

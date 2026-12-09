@@ -821,9 +821,9 @@ var/list/obj/item/gl
 |---|---|---|
 | A | the store rule as the `typed_stores` lint, baseline = today's refused, unproven and list-op field stores (11,551 rows) | 9f60581807b2 |
 | B1 | dmbc front-end fixes for the four divergences of section 5 | fde585a19e6f |
-| B | the codemod (`analyze sem annotate-as --apply`): 12,328 fields declared `as num` (10,574), `as num\|null` (36), `as text` (1,671), `as text\|null` (47); typed_stores baseline 11,551 -> 9,397 rows (refused 974 -> 976: two stores now judged against a typed source, no new field typed wrongly; unproven 7,346 -> 5,190) | in progress |
+| B | the codemod (`analyze sem annotate-as --apply`): 12,328 fields declared `as num` (10,574), `as num\|null` (36), `as text` (1,671), `as text\|null` (47); typed_stores baseline 11,551 -> 9,397 rows (refused 974 -> 976: two stores now judged against a typed source, no new field typed wrongly; unproven 7,346 -> 5,190) | 7a6cc3a198e6 |
 | B residue | left untyped on purpose: 860 declarations (778 declared by a macro or in a grouped `var` block, 61 continued lines, 11 lines with several declarations, 7 with an `as` already, 2 call initializers DreamMaker cannot take an `as` after, 1 without an initializer; `/mob/living.water_depth` by hand: it also takes the text `WATER_DEPTH_FUR` through an untyped local), and every field whose stores already take another kind (a refused store, or another known kind beside an unknown one: these need a split or a union annotation, steps B2 and C) | |
-| B2 | decision 9: the `//:` annotation replaces `SCHEMA` (section 11): the hard lint, the one generated table, the 103 lines converted, the macro deleted and banned | |
+| B2 | decision 9: the `//:` annotation replaces `SCHEMA` (section 11): the hard `annotations` lint, the one generated table (`field_types`), 112 `SCHEMA`/`TRACKED_SCHEMA` lines converted by `analyze sem annotate-schema --apply` (2 more deleted: `/atom.description_fluff` and `/obj.debris_type` named vars those types no longer declare, now trait fields no schema reads), the macros and `/datum/schema_decl` deleted and banned; `any` 7 (ceiling 7) | in progress |
 | C | decision 3: split the path-then-object fields, family by family | |
 | D | typed generated setters (5) and the two `src` rules (6) | |
 | E | report on the no-kind fields, returns and parameters; check-in before the sidecar (7) | |
@@ -854,10 +854,16 @@ alt        := "num" | "int" | "bool" | "text" | "msg" | "null" | "any"
             | "alist" "(" type "=" type ")"         an alist with key and value types
             | "enum" "(" literal ("," literal)* ")" one of these values
 elem       := type | type "=" type
-option     := "min" number | "max" number           a number's range, a text's or list's length
-            | "default" literal                     the value the decoders use when one is missing
-            | "sanitize"                            text is sanitised on the way in (what schema_text(sanitize=) does)
+option     := "min" n | "max" n                     a number's range, a text's length (n: a number or a CONSTANT)
+            | "step" n                              a num's step
+            | "default" literal                     the value the decoders use when one is missing (literal: a number, text or CONSTANT)
+            | "sanitize" ("plain" | "name")         text is sanitised on the way in (schema_text(sanitize = SANITIZE_PLAIN / _NAME))
+            | "checked"                             a tracked var's generated setter checks each write (TRACKED_CHECKED, schema_write())
 ```
+
+As landed: `min`/`max` apply to one `num`, `int` or `text` alternative, `step` to `num`, `sanitize` to `text`, and `checked` is refused on
+a list and on `any`. A union of several kinds (`path|text`) is held by the analyzers; at run time it is `schema_one_of()`, which takes the
+first alternative a value fits.
 
 `any` is valid only alone (never in a union). `null` in a union makes the field nullable; a field without it is never null after
 construction. An `abs_path` alternative is an object of that type.
@@ -876,6 +882,12 @@ construction. An `abs_path` alternative is an object of that type.
 kind, element or key and value types, options), with test-only vars inside the `UNIT_TESTS` guard as `var_setters.dm` does. Its readers:
 the var editor, save and load, `schema_check()` / `schema_write()` and the by-name setter. The by-name setter's generator belongs to the
 by-name reads lane; it is extended to read the table, not forked.
+
+As landed: the table is `field_type_rows()` (and `field_type_test_rows()` inside the test guard) in `code/engine/_generated/field_types.dm`,
+written by `analyze gen field_types`; each row is list(declaring type, var, schema, options, source text). `schemas_build()` builds
+`GLOB.schemas` from it, and every reader goes through `schema_of()`: `schema_write()` (a `checked` setter, and `vars_write()`, which the
+var editor and the by-name setter path call before `set_var_by_name()`), `schema_check()`, the prompts and args. The by-name generators
+were not changed: they reach the table through `vars_write()`.
 
 ### 11d. `any`
 

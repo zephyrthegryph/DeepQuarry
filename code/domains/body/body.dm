@@ -13,7 +13,7 @@
 	/// The mob's body. Created in Initialize(); never null on a live mob.
 	var/datum/body/body
 	/// Body plan used for this mob type.
-	var/body_type = /datum/body/simple
+	var/body_type = /datum/body/simple //: path /datum/body
 	/// Toughness: how much injury load this mob can carry (simple plan), or
 	/// the reference scale for its vitality readouts (other plans). Tuned per
 	/// subtype. Body factors adjust it (STAT_ENDURANCE_FLAT / STAT_ENDURANCE_MULT).
@@ -542,5 +542,3 @@
 /datum/body/proc/get_consciousness()
 	ensure_vitals()
 	return consciousness
-
-SCHEMA(/mob/living, body_type, schema_path(/datum/body))

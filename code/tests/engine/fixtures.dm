@@ -167,11 +167,10 @@ CAPABILITIES(/obj/e0_fixture/door)
 /// The print op of 16.13 without its database step.
 /obj/e0_fixture/library
 	name = "e0 library terminal"
-	var/selected_id = 0
+	var/selected_id = 0 //: int min 0 default 0 checked
 	/// The id the print op's then() read through A.captured(nameof(selected_id)) (written by the handler), and what it logged.
 	var/printed_id
 
-TRACKED_SCHEMA(/obj/e0_fixture/library, selected_id, int(0), default = 0)
 
 MSG_DEF_SELF(library/nothing_selected, "Nothing is selected.")
 
@@ -370,9 +369,8 @@ CAPABILITIES(/obj/e0_fixture/door_assembly/finished)
 
 /obj/e0_fixture/pump
 	name = "e0 pump"
-	var/target_pressure = 101
+	var/target_pressure = 101 //: num min 0 max MAX_PUMP_PRESSURE step 1 default 101 checked
 
-TRACKED_SCHEMA(/obj/e0_fixture/pump, target_pressure, num(0, MAX_PUMP_PRESSURE, step = 1), default = 101)
 
 CAPABILITIES(/obj/e0_fixture/pump)
 	interface("E0Pump", title = "Gas Pump")

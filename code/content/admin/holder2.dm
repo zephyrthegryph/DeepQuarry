@@ -40,7 +40,7 @@ GLOBAL_PROTECT(href_token)
 	/// Link from the database pointing to the admin's feedback forum
 	var/fetched_feedback_link
 	/// The io_job job fetching fetched_feedback_link, while one is in flight.
-	var/feedback_link_pending = 0 as num
+	var/feedback_link_pending = 0 as num //: int
 
 	var/deadmined
 
@@ -56,8 +56,6 @@ GLOBAL_PROTECT(href_token)
 	var/list/tagged_datums
 
 	var/given_profiling = FALSE as num
-
-SCHEMA(/datum/admins, feedback_link_pending, int())
 
 CAPABILITIES(/datum/admins)
 	ref_one(nameof(click_intercept), /datum)

@@ -97,7 +97,7 @@ GLOBAL_VAR_INIT(air_election_runs, 0)
 
 	/// The area it serves (the other end of /area::air_alarms).
 	var/tmp/area/alarm_area
-	var/area_uid
+	var/area_uid //: text
 	var/target_temperature = T0C+20 as num
 	var/datum/radio_frequency/radio_connection
 
@@ -274,7 +274,6 @@ CAPABILITIES(/obj/machinery/alarm)
 	.["pressure"] =		list(0,ONE_ATMOSPHERE*0.10,ONE_ATMOSPHERE*1.50,ONE_ATMOSPHERE*1.60)
 	.["temperature"] =	list(T0C - 40, T0C - 31, T0C + 40, T0C + 120)
 
-SCHEMA(/obj/machinery/alarm, area_uid, schema_text())
 
 /obj/machinery/alarm/proc/register_initial_alarm()
 	// Its thresholds are its type's table from preinit (per_type), so its sensings armed on them in caps_init: joining the area (the pairing below) lets
