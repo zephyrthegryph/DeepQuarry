@@ -2,7 +2,7 @@
 
 // If the height is more than 1, we mark all contained levels as connected.
 CAPABILITIES(/obj/effect/landmark/map_data)
-	configure(map_resolver(GLOBAL_PROC_REF(resolve_map_data), vars = list("height")))
+	configure(map_resolver(GLOBAL_PROC_REF(resolve_map_data), reads = list("height")))
 
 /// The map resolver of map data: marks the levels below this one (height) as connected.
 /proc/resolve_map_data(atom/loc, path, list/varedits)

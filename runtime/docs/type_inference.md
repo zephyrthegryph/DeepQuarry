@@ -6,7 +6,9 @@ native-code generator could do with them. Lane 2 (2026-12-08) asked what list el
 receivers and parameters would buy: list elements are followed (section 2a), and two what-if modes (Limited, Removed)
 modelled a game with bounded by-name writes (sections 6 and 6a). Lane 3 (2026-12-08) made that game change: every write by
 a computed name goes through the generated typed `set_var_by_name()` (section 6b), the what-if modes are gone, and the one
-mode is the game as it is. The compile-time contract check built on it is `runtime/docs/typed_contracts.md`.
+mode is the game as it is. Lane 4 (2026-12-09) bounded the reads by a computed name the same way (`get_var_by_name()` and its
+siblings, typed_contracts.md section 7): no `vars` list escapes, and fields and globals are proven for the first time
+(section 5). The compile-time contract check built on it is `runtime/docs/typed_contracts.md`.
 
 The rule for using the answer (user, 2026-12-07): **no asserts, no runtime checks, no deoptimisation.** A kind is used only
 where static analysis proves every write. Anything an escape hatch can reach is unknown. Writes by a run-time name are
@@ -231,6 +233,23 @@ After that, a store into any list the analysis does not follow may be a by-name 
 unbounded: in the limited run (section 6) they are bounded the same way.
 
 ## 5. Results
+
+### Lane 4 (reads by a computed name bounded too)
+
+`runtime/tools/type_infer_runs.sh` on this lane's `fluffstation.test.dmb` (`data/tbr/ti9`): neither run escapes a `vars` list
+or `global.vars` (lane 3: both escaped).
+
+| category | today | today +lists | lane 3 (+lists) |
+|---|---:|---:|---:|
+| type fields | 1837 of 27781 (6.6 %) | 1837 (6.6 %) | 0 |
+| globals | 2975 of 4792 (62.1 %) | 2975 (62.1 %) | 0 |
+| params | 0 of 117374 | 0 | 0 |
+| locals | 52045 of 163947 (31.7 %) | 53566 (32.7 %) | 52896 |
+| returns | 122099 of 145128 (84.1 %) | 122125 (84.1 %) | 117213 of 140553 |
+
+Parameters stay unknown because of one `call()` by a computed proc name (`/datum/tgui_modal/boolean/on_answer`,
+`modal.dm:350`): its arguments may reach any proc (in the first bounded run 133 909 unknown fields and parameters traced to it; typed_contracts.md
+section 7). The next sources are `/datum/species/proto_copy` (a host result, 17 277) and `_get_flat_icon` (591).
 
 ### Lane 3 (the game with bounded by-name writes; the one mode)
 
@@ -515,7 +534,7 @@ program class narrows to an object only). An untyped var takes the value as writ
 - Literals that are only `switch` case operands are not counted as names (the generated setter would otherwise make every
   variable "literal-named").
 
-**What still keeps fields unknown:** the `vars` list escapes (section 1): through by-name reads that may read `"vars"`, and
+**What still keeps fields unknown (lane 3; lane 4 closed it, section 5):** the `vars` list escapes (section 1): through by-name reads that may read `"vars"`, and
 through the generated `/sound` `operator:=` (a built-in copy that iterates `b.vars`). The first locations that take a `vars`
 list are listed by `TYPE_INFER_BYNAME` (`VarsFirst`): the view-variables special lists, `glasses.overlay()`
 (`GLOB.global_hud.vars[...]`), the integrated-circuit pin setup (`vars[io_var]`), `type_var_lookup()`, the AI law lists,
@@ -529,6 +548,24 @@ the fields that never hold null (no null default and no null write: 4 936 in Rem
 Limited) from those that are null only by default (1 230 and 1 221).
 
 ## 8. Weighted by a boot
+
+**Lane 4.** The profile is `data/boot-profile/tbr-prof3`: the focus-list boot with the world parameter `boot_profile=1`. Since
+`6bbebd1517b` bworld honours `world.Profile()`, and the game's profiler system stops the profile at its start unless that
+parameter (or `AUTO_PROFILE`) is set: without it the profile covers only the first seconds (0.8 M field reads). With it the
+profile runs until the unit-test suite starts, so it holds the boot but not the 11 tests, and the totals are smaller than lane
+3's (which ran through the tests): the shares compare, the counts do not.
+
+| what | lane 4 today | lane 4 +lists | lane 3 +lists |
+|---|---:|---:|---:|
+| field reads, single kind | 0.43 (1.5 %) | 0.43 (1.5 %) | 0.24 (0.6 %) |
+| field reads, receiver class known | 3.86 (13.6 %) | 3.86 (13.6 %) | 4.65 (11.2 %) |
+| local/arg reads, number only | 3.24 (4.4 %) | 3.30 (4.5 %) | 5.20 (4.8 %) |
+| field writes to one single-kind field | 0.49 (10.3 %) | 0.49 (10.3 %) | 0.00 (0.0 %) |
+| arithmetic, both operands number only | 1.80 (18.7 %) | 1.81 (18.7 %) | 1.68 (12.4 %) |
+| calls with one target | 0.02 (1.5 %) | 0.02 (1.5 %) | 0.02 (0.6 %) |
+| calls with the receiver class known | 0.04 (3.0 %) | 0.04 (3.0 %) | 0.04 (1.6 %) |
+
+Totals (lane 4): 28.4 M field reads, 73.7 M local/arg reads, 9.6 M arithmetic, 1.4 M calls.
 
 **Lane 3.** The profile is `data/boot-profile/tbw-prof`: `runtime/tools/boot_profile_run.sh tbw-prof target/lane/examples profile`
 on this lane's image (the focus-list boot, 847 M instructions, 163 s). | what | today | today +lists |
@@ -621,6 +658,11 @@ The four violating locations (`resolve_landmark`, `shuttle_start_tag`, `/datum/p
 outside `T`. In `make_build` it left `type` with no path after `if(ispath(type, /atom)) ... return`, so `new type` made
 nothing and the local `D` was inferred null only. The test now narrows only when it holds (`Narrow::KindSome`). A further
 573 515 stores per boot have no analysed location.
+
+**Lane 4 run** (table `data/tbr/ti9/today.table`, the image with bounded reads): 110 100 160 stores checked, **0** violating
+locations. A first run (with fields and globals proven for the first time) found 24, all globals named `data`, `made`,
+`pristine`, `punctuation`, `whitespace`, `empty`: the statics of several procs, which share a name; the table keyed globals by
+name, so each took the join of the others' kinds. Same-named globals are now keyed `<name>#<n>` (`table::global_keys`).
 
 **Lane 2 run** (the today table with list elements followed, `data/ti2/runs/today.table`; `explore` built with
 `--features infer-check`; the focus-list boot):
@@ -772,6 +814,18 @@ R <proc path> <shape hash> <ordinal> <pc> <receiver class path>
 - **`typesof()` lists paths or procs.** The store check found three locals holding procs from `typesof(/x/proc)`; the
   seed was a path only.
 
+## 13b. Decisions taken without the user (lane 4, overnight)
+
+- **The reader is one guarded host read, not a switch per type** (typed_contracts.md section 7, with the measurements): the
+  switch cost up to 8 us a read on DreamDaemon. The bound comes from the guard (`Narrow::Text`, `NOT_VARS`), which the analysis
+  reads as code.
+- **`x == "t"` on a slot narrows**: the true branch to that text, the false branch for `"vars"` to any other text. Only the
+  `"vars"` case gets its own lattice value; any other excluded text is not represented (the value stays as it was).
+- **The boot profile is taken with `boot_profile=1`** (section 8): bworld now honours `world.Profile()` and the game stops the
+  profile early otherwise.
+- **bworld reuses a freed `vars` list per type** (`ListStore::take_vars_spare`): a by-name read in a short call rebuilt the
+  list each time. Only an unedited list (its shared name index intact, no associated values) is kept.
+
 ## 13a. Decisions taken without the user (lane 3, overnight)
 
 - **The setter's type test is input validation at a boundary, not an analysis check.** `set_var_by_name()` refuses a value
@@ -792,6 +846,7 @@ R <proc path> <shape hash> <ordinal> <pc> <receiver class path>
   compiler's u16 element count.
 - **Reads by a run-time name are not bounded in this lane.** They are outside decision 1, and a switch on the hot
   relation and ownership reads costs a dispatch per read. They are why fields, globals and arguments are still 0 proven
-  (section 5); `typed_contracts.md` section 6 proposes `get_var_by_name()` with no `vars` branch as the next change.
+  (section 5); `typed_contracts.md` section 6 proposes `get_var_by_name()` with no `vars` branch as the next change (built in
+  lane 4, section 13b).
 - **Two-argument `ispath(x, T)` narrows only when it holds.** The store check (section 9) found that its false branch
   removed paths from `x`, which can be a path outside `T` (four locations).

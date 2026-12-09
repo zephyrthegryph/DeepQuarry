@@ -58,7 +58,7 @@ CAPABILITIES(/datum/cap_data/gas_watch)
 /proc/gas_air_of(atom/holder, air_var)
 	RETURN_TYPE(/datum/gas_mixture)
 	if(air_var)
-		return holder.vars[air_var]
+		return holder.get_var_by_name(air_var)
 	var/turf/T = get_turf(holder)
 	return T?.return_air()
 

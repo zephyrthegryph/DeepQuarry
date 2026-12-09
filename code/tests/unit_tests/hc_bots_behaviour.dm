@@ -33,25 +33,25 @@
 /// A toggle button: `var_name` flips for a silicon, flips for anyone when the bot is unlocked, and stays for an ordinary person when it is locked.
 /datum/unit_test/hc_bots/proc/check_locked_toggle(mob/living/bot/bot, window, action, var_name)
 	bot.set_locked(TRUE)
-	var/start = bot.vars[var_name]
+	var/start = bot.get_var_by_name(var_name)
 	hc_bot_press(crew, bot, window, action)
-	TEST_ASSERT_EQUAL(bot.vars[var_name], start, "[action]: a locked panel keeps an ordinary person out of [var_name]")
+	TEST_ASSERT_EQUAL(bot.get_var_by_name(var_name), start, "[action]: a locked panel keeps an ordinary person out of [var_name]")
 	hc_bot_press(borg, bot, window, action)
-	TEST_ASSERT_NOTEQUAL(bot.vars[var_name], start, "[action]: a silicon works [var_name] through the lock")
+	TEST_ASSERT_NOTEQUAL(bot.get_var_by_name(var_name), start, "[action]: a silicon works [var_name] through the lock")
 	hc_bot_press(borg, bot, window, action)
-	TEST_ASSERT_EQUAL(bot.vars[var_name], start, "[action]: pressing again puts [var_name] back")
+	TEST_ASSERT_EQUAL(bot.get_var_by_name(var_name), start, "[action]: pressing again puts [var_name] back")
 	bot.set_locked(FALSE)
 	hc_bot_press(crew, bot, window, action)
-	TEST_ASSERT_NOTEQUAL(bot.vars[var_name], start, "[action]: an unlocked panel is open to anyone")
+	TEST_ASSERT_NOTEQUAL(bot.get_var_by_name(var_name), start, "[action]: an unlocked panel is open to anyone")
 	return null
 
 /// A toggle button with no lock check.
 /datum/unit_test/hc_bots/proc/check_free_toggle(mob/living/bot/bot, window, action, var_name)
-	var/start = bot.vars[var_name]
+	var/start = bot.get_var_by_name(var_name)
 	hc_bot_press(crew, bot, window, action)
-	TEST_ASSERT_NOTEQUAL(bot.vars[var_name], start, "[action]: anyone toggles [var_name]")
+	TEST_ASSERT_NOTEQUAL(bot.get_var_by_name(var_name), start, "[action]: anyone toggles [var_name]")
 	hc_bot_press(crew, bot, window, action)
-	TEST_ASSERT_EQUAL(bot.vars[var_name], start, "[action]: pressing again puts [var_name] back")
+	TEST_ASSERT_EQUAL(bot.get_var_by_name(var_name), start, "[action]: pressing again puts [var_name] back")
 	return null
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -140,14 +140,14 @@
 	TEST_ASSERT_NOTEQUAL(B.on, was_on, "a silicon can")
 	B.set_locked(TRUE)
 	for(var/list/row in list(list("water", "waters_trays"), list("refill", "refills_water"), list("weed", "uproots_weeds"), list("replacenutri", "replaces_nutriment")))
-		var/start = B.vars[row[2]]
+		var/start = B.get_var_by_name(row[2])
 		hc_bot_press(borg, B, "Farmbot", row[1])
-		TEST_ASSERT_EQUAL(B.vars[row[2]], start, "[row[1]]: a locked panel keeps even a silicon out")
+		TEST_ASSERT_EQUAL(B.get_var_by_name(row[2]), start, "[row[1]]: a locked panel keeps even a silicon out")
 	B.set_locked(FALSE)
 	for(var/list/row in list(list("water", "waters_trays"), list("refill", "refills_water"), list("weed", "uproots_weeds"), list("replacenutri", "replaces_nutriment")))
-		var/start = B.vars[row[2]]
+		var/start = B.get_var_by_name(row[2])
 		hc_bot_press(crew, B, "Farmbot", row[1])
-		TEST_ASSERT_NOTEQUAL(B.vars[row[2]], start, "[row[1]]: an unlocked panel toggles [row[2]]")
+		TEST_ASSERT_NOTEQUAL(B.get_var_by_name(row[2]), start, "[row[1]]: an unlocked panel toggles [row[2]]")
 	var/list/data = hc_bot_data(crew, B)
 	TEST_ASSERT(data["tank"], "the window says there is a tank")
 	TEST_ASSERT_EQUAL(data["tankMaxVolume"], B.tank.reagents.maximum_volume, "and how big it is")

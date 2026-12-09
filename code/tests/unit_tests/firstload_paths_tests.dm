@@ -105,7 +105,7 @@
 	name = "nested placement marker"
 
 CAPABILITIES(/obj/effect/fixture_nested_place_marker)
-	map_resolver(GLOBAL_PROC_REF(nested_place_resolve), vars = list())
+	map_resolver(GLOBAL_PROC_REF(nested_place_resolve), reads = list())
 
 /// The turfs the nested builder placed, for the test to read.
 GLOBAL_LIST_EMPTY(nested_placed)

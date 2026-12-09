@@ -71,7 +71,7 @@ GLOBAL_LIST_INIT(variant_tables, list(
 	while(path)
 		var/glob_name = tables[path]
 		if(glob_name)
-			return GLOB.vars[glob_name]
+			return GLOB.get_var_by_name(glob_name)
 		if(path == /datum)
 			return null
 		path = type_parent_of(path)

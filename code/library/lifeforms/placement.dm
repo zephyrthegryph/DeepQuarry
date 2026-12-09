@@ -27,7 +27,7 @@ CAPABILITY_TYPE(spawns_many, CAP_SPAWNS_MANY, /datum/capability/lib/spawns_many,
 	var/atom/holder = A.holder
 	if(!isatom(holder) || !ispath(kind))
 		return
-	if(only_if && !holder.vars[only_if])
+	if(only_if && !holder.get_var_by_name(only_if))
 		return
 	var/turf/origin = get_turf(holder)
 	if(!origin)

@@ -630,7 +630,10 @@ impl Vm {
                         entry
                     }
                 };
-                crate::list::DmList::with_index(names.as_ref().clone(), &index)
+                match host.lists().take_vars_spare(&index) {
+                    Some(spare) => spare,
+                    None => crate::list::DmList::with_index(names.as_ref().clone(), &index),
+                }
             }
             None => crate::list::DmList::from_items(self.object_var_names(host, o).iter().map(|n| Value::bytes(n)).collect()),
         };

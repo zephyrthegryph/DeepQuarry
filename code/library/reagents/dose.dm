@@ -140,7 +140,7 @@ MSG_DEF(dose/dissolved, "You put %I% in %T%; it dissolves.", "%U% puts something
 	var/atom/holder = A.holder
 	var/pierce = pierces
 	if(istext(pierce))
-		pierce = holder.vars[pierce]
+		pierce = holder.get_var_by_name(pierce)
 	return isnull(target.inject_refusal(user, null, pierce, INJECT_METHOD_NEEDLE, FALSE)) ? null : /datum/msg/dose/limb_covered
 
 /// The roll of a thick hide, for the limb aimed at: TRUE when the thing is turned away.

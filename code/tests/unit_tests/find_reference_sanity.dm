@@ -129,7 +129,7 @@
 	//And global.vars is a really weird list
 	var/global_vars = list()
 	for(var/key in global.vars)
-		global_vars[key] = global.vars[key]
+		global_vars[key] = global_var_by_name(key)
 
 	var/refcount = refcount(victim)
 	TEST_ASSERT_EQUAL(refcount, 5, "Should be: test references: 2 + baseline references: 3 (victim var, the allocated list and loc)")

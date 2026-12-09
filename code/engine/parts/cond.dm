@@ -103,7 +103,7 @@ PROC_SUMMARY(/proc/op_cond_eval) // vars[] / call() dispatcher: the walk cannot 
 	if(istext(cond))
 		var/datum/holder = A.holder
 		if(holder && op_type_has_var(holder, cond))
-			return !!holder.vars[cond]
+			return !!holder.get_var_by_name(cond)
 		return !!op_call(A, cond)
 	return !!cond
 
@@ -368,7 +368,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	if(isnull(D))
 		return null
 	if(istext(key))
-		return (key in D.vars) ? D.vars[key] : null
+		return (key in D.vars) ? D.get_var_by_name(key) : null
 	if(isnum(key))
 		if(key >= STAT_ID_BASE && key < CAPKEY_ID_BASE)
 			return stat_value(D, key)
@@ -702,7 +702,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 
 /datum/entry/part/req/rel_state/holds(datum/act/op/A)
 	var/datum/D = A.holder
-	var/value = (D && (src.args["var"] in D.vars)) ? D.vars[src.args["var"]] : null
+	var/value = (D && (src.args["var"] in D.vars)) ? D.get_var_by_name(src.args["var"]) : null
 	var/full = islist(value) ? length(value) > 0 : !isnull(value)
 	return full == src.args["want_full"]
 

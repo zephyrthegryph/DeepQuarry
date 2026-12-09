@@ -21,11 +21,10 @@ GLOBAL_REAL_VAR(globals_init_mismatch)
 	GLOB = src
 
 	var/datum/controller/exclude_these = new
-	// I know this is dumb but the nested vars list hangs a ref to the datum. This fixes that
-	// I have an issue report open, lummox has not responded. It might be a FeaTuRE
-	// Sooo we gotta be dumb
-	var/list/controller_vars = exclude_these.vars.Copy()
-	controller_vars["vars"] = null
+	// Only the names: a copy of the vars list would keep the values, and its nested vars entry hangs a ref to the datum.
+	var/list/controller_vars = list()
+	for(var/name in exclude_these.vars)
+		controller_vars += name
 	gvars_datum_in_built_vars = controller_vars + list(NAMEOF(src, gvars_datum_protected_varlist), NAMEOF(src, gvars_datum_in_built_vars), NAMEOF(src, gvars_datum_init_order))
 
 	Initialize()
@@ -58,11 +57,14 @@ GLOBAL_REAL_VAR(globals_init_mismatch)
 	for(var/I in typesof(/datum/controller/global_vars/proc))
 		if(findtext(replacetext("[I]", "/datum/controller/global_vars/proc/", ""), "InitGlobal") == 1)
 			global_procs += I
-	var/expected_len = vars.len - gvars_datum_in_built_vars.len
+	var/list/own_vars = list()
+	for(var/name in vars)
+		own_vars += name
+	var/expected_len = own_vars.len - gvars_datum_in_built_vars.len
 	if(global_procs.len != expected_len)
 		globals_init_mismatch = "Expected [expected_len] got [global_procs.len]"
 		WARNING("Unable to detect all global initialization procs! [globals_init_mismatch]!")
-		var/list/missing_global_procs = vars - gvars_datum_in_built_vars
+		var/list/missing_global_procs = own_vars - gvars_datum_in_built_vars
 		var/list/unmatched_global_procs = list()
 		for(var/I in global_procs)
 			var/global_name = replacetext(replacetext("[I]", "/datum/controller/global_vars/proc/", ""), "InitGlobal", "")

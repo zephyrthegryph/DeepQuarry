@@ -189,7 +189,7 @@ CAPABILITIES(/datum/lookup_read_scope)
 				rebinding = FALSE
 				CRASH("lookup [spec["key"]] requires actual field [walk.type].[name]; virtual/getter arguments need a typed read descriptor")
 			add_read(walk, name)
-			argument = walk.vars[name]
+			argument = walk.get_var_by_name(name)
 			walk = isdatum(argument) ? argument : null
 	if(!resolved)
 		rebinding = FALSE
@@ -208,7 +208,7 @@ CAPABILITIES(/datum/lookup_read_scope)
 /// walks the chain again (a new wanted issue, a channel added).
 /datum/lookup_read_binding/proc/rebind_global()
 	READS_FROM()
-	var/list/at = list(global.vars[spec["global"]])
+	var/list/at = list(global_var_by_name(spec["global"]))
 	for(var/list/step as anything in spec["chain"])
 		var/name = step[1]
 		var/list/next = list()
@@ -226,7 +226,7 @@ CAPABILITIES(/datum/lookup_read_scope)
 				if(!(name in D.vars))
 					CRASH("global read [spec["key"]]: [D.type] has no var [name]")
 				add_read(D, name)
-				value = D.vars[name]
+				value = D.get_var_by_name(name)
 			if(step[3])
 				if(islist(value))
 					var/list/members = value

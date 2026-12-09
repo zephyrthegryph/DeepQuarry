@@ -107,7 +107,7 @@ GLOBAL_LIST_EMPTY(derives_running)
 		report_caught_exception(e, "derives([target]) on [holder.type]")
 		return
 	LAZYREMOVE(GLOB.derives_running, holder)
-	if(holder.vars[target] == value)
+	if(holder.get_var_by_name(target) == value)
 		return
 	if(!holder.set_var_by_name(target, value))
 		declare_report("derives.dm: [holder.type].[target] refused the engine's value: it does not fit the var's declared type")

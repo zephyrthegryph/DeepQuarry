@@ -7,10 +7,13 @@
 //! #rustydream-type-infer 2
 //! #image procs=<n> types=<n> instructions=<n> mode=today
 //! F  <root type path>  <var name>  <kind>
-//! G  <global name>  <kind>
+//! G  <global name>[#<ordinal>]  <kind>
 //! P  <proc path>  <shape hash, 16 hex digits>  <ordinal among procs of that path>  <ret kind>  <src kind>  <dot kind>  <arg kinds>  <local kinds>
 //! R  <proc path>  <shape hash>  <ordinal>  <pc>  <receiver class path>
 //! ```
+//!
+//! A global's key is its name; when several globals share a name (the `var/static/x` of several procs), each is `<name>#<n>`, n its
+//! ordinal among the globals of that name in image order (as a proc row's ordinal).
 //!
 //! Version 2 adds the list elements and the receiver rows (version 1 tables still read):
 //! - a kind with the list bit whose lists are all followed (`runtime/docs/type_inference.md` section 2a) carries
@@ -28,6 +31,30 @@
 //! key: `bvm::aot::shape_hash`). Only `today` tables (the sound result) are written for use; a `limited` table is an estimate.
 
 use std::collections::HashMap;
+
+/// Each global's table key, by global index: its name, or `<name>#<n>` when several globals share the name (the statics of several
+/// procs), n its ordinal among them in image order. Writer and loader both key by it, so same-named globals keep their own rows.
+pub fn global_keys(image: &ProgramImage) -> Vec<String> {
+    let mut count: HashMap<u32, u32> = HashMap::new();
+    for g in &image.globals {
+        *count.entry(g.name.0).or_insert(0) += 1;
+    }
+    let mut seen: HashMap<u32, u32> = HashMap::new();
+    image
+        .globals
+        .iter()
+        .map(|g| {
+            let name = image.text(g.name).to_string();
+            if count[&g.name.0] == 1 {
+                return name;
+            }
+            let o = seen.entry(g.name.0).or_insert(0);
+            let k = *o;
+            *o += 1;
+            format!("{name}#{k}")
+        })
+        .collect()
+}
 use std::fmt::Write as _;
 
 use rustydream_image::{ProcId, ProgramImage};
@@ -95,6 +122,7 @@ pub fn write(m: &Model, events: &[(u32, u32, crate::interp::Event)]) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "{MAGIC}");
     let _ = writeln!(out, "#image procs={} types={} instructions={} mode={}", image.procs.len(), image.types.len(), image.instruction_count(), "today");
+    let gkeys = global_keys(image);
     for (i, l) in m.locs.iter().enumerate() {
         match l {
             Loc::Field(f) => {
@@ -104,7 +132,7 @@ pub fn write(m: &Model, events: &[(u32, u32, crate::interp::Event)]) -> String {
                 let _ = i;
             }
             Loc::Global(g) => {
-                let _ = writeln!(out, "G\t{}\t{}", image.text(image.globals[*g as usize].name), kind_text(m, m.vals[i]));
+                let _ = writeln!(out, "G\t{}\t{}", gkeys[*g as usize], kind_text(m, m.vals[i]));
             }
             _ => {}
         }

@@ -46,13 +46,13 @@
 	if(!(var_name in holder.vars))
 		stack_trace("gas_store([var_name]) on [holder.type], which has no such var")
 		return
-	if(isdatum(holder.vars[var_name]))
+	if(isdatum(holder.get_var_by_name(var_name)))
 		return
-	var/litres = istext(volume) ? holder.vars[volume] : volume
-	var/kelvin = (istext(temp) ? holder.vars[temp] : temp) || T20C
+	var/litres = istext(volume) ? holder.get_var_by_name(volume) : volume
+	var/kelvin = (istext(temp) ? holder.get_var_by_name(temp) : temp) || T20C
 	var/datum/gas_mixture/mix = new /datum/gas_mixture(litres)
 	heat_set(mix, kelvin)
-	var/scale = isnull(pressure) ? 1 : (istext(pressure) ? holder.vars[pressure] : pressure)
+	var/scale = isnull(pressure) ? 1 : (istext(pressure) ? holder.get_var_by_name(pressure) : pressure)
 	for(var/gas_id in gases)
 		mix.adjust_gas(gas_id, gases[gas_id] * scale * litres / (R_IDEAL_GAS_EQUATION * kelvin))
 	rel_set(holder, var_name, mix)

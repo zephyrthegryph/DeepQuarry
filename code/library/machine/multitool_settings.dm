@@ -57,7 +57,7 @@ CAPABILITY_TYPE(multitool_settings, CAP_MULTITOOL_SETTINGS, /datum/capability/li
 	if(!setting)
 		return "What would you like it to be?"
 	var/atom/holder = A.holder
-	var/current = holder.vars[setting[2]]
+	var/current = holder.get_var_by_name(setting[2])
 	return "[holder] has a [lowertext(setting[1])] of \"[current]\". What would you like it to be?[length(setting) >= 5 && setting[5] ? " [setting[5]]" : ""]"
 
 /datum/capability/lib/multitool_settings/proc/apply(datum/act/op/A)

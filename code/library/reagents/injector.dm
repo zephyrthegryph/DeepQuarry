@@ -43,7 +43,7 @@ MSG_DEF(injector/begin_resisted, "%T% resists your attempt to inject them with %
 
 /// Is the injector slow: a var of the holder says so.
 /datum/capability/lib/injector/proc/is_slow(atom/holder)
-	return !isnull(slow) && !!holder.vars[slow]
+	return !isnull(slow) && !!holder.get_var_by_name(slow)
 
 /// Somebody else is injected after a wait: always with a slow injector, and with any other when the one injected is awake, in combat mode and resists.
 /datum/capability/lib/injector/proc/goes_slowly(datum/act/op/A)
@@ -81,4 +81,4 @@ MSG_DEF(injector/begin_resisted, "%T% resists your attempt to inject them with %
 /datum/capability/lib/injector/proc/unloadable(datum/act/op/A)
 	var/atom/holder = A.holder
 	var/mob/user = A.actor
-	return !isnull(vial) && !isnull(holder.vars[vial]) && user?.get_inactive_hand() == holder
+	return !isnull(vial) && !isnull(holder.get_var_by_name(vial)) && user?.get_inactive_hand() == holder

@@ -48,7 +48,7 @@ SOURCE_DEF(door_bolts)
 /datum/capability/lib/bolts/on_holder_init(datum/act/eval/A)
 	var/wanted = starts
 	if(istext(wanted))
-		wanted = A.holder.vars[wanted]
+		wanted = A.holder.get_var_by_name(wanted)
 	if(wanted)
 		hold(A.holder, STAT_BOLTED, TRUE, SRC_DOOR_BOLTS)
 
@@ -94,7 +94,7 @@ cap_keys(CAP_WELD_SHUT, WELDED = MSG(weld/not_welded))
 /datum/capability/lib/weld_shut/on_holder_init(datum/act/eval/A)
 	var/wanted = starts
 	if(istext(wanted))
-		wanted = A.holder.vars[wanted]
+		wanted = A.holder.get_var_by_name(wanted)
 	if(wanted)
 		key_set(A.holder, WELD_SHUT_WELDED, TRUE)
 

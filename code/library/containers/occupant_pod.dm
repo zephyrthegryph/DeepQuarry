@@ -173,7 +173,7 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 	if(actor != occupant_of(holder))
 		return TRUE
 	if(istext(controls_inside))
-		return !!holder.vars[controls_inside]
+		return !!holder.get_var_by_name(controls_inside)
 	return !!controls_inside
 
 /// req_pod_controls(): the actor is not the pod's occupant, or the pod has controls inside ("You can't reach the controls from in here."). A part of

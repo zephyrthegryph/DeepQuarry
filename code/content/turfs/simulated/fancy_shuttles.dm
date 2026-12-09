@@ -157,7 +157,7 @@ CAPABILITIES(/turf/simulated/wall/fancy_shuttle)
 	var/fancy_shuttle_tag
 
 CAPABILITIES(/obj/effect/floor_decal/fancy_shuttle)
-	configure(map_resolver(GLOBAL_PROC_REF(resolve_fancy_shuttle_decal), vars = list("fancy_shuttle_tag")))
+	configure(map_resolver(GLOBAL_PROC_REF(resolve_fancy_shuttle_decal), reads = list("fancy_shuttle_tag")))
 
 /// The map resolver of fancy shuttle floors: cuts this tile's piece out of the helper's split icon,
 /// once the load is in place (the helper may be loaded after the decal).

@@ -34,7 +34,7 @@
 	var/static/list/owners_by_table = list()
 	var/list/owners = owners_by_table[table_name]
 	if(isnull(owners))
-		var/list/rows = GLOB.vars[table_name]
+		var/list/rows = GLOB.get_var_by_name(table_name)
 		if(!islist(rows))
 			return null
 		owners = list()

@@ -261,9 +261,9 @@
 			rows_total++
 			var/other = FALSE
 			for(var/field in row.vars)
-				if(field == "grid_cell" || field == "grid_holder" || !issaved(row.vars[field]))
+				if(field == "grid_cell" || field == "grid_holder" || !row.saved_var_by_name(field))
 					continue
-				if(row.vars[field] != initial(row.vars[field]))
+				if(row.get_var_by_name(field) != row.initial_var_by_name(field))
 					other = TRUE
 					break
 			if(!other)

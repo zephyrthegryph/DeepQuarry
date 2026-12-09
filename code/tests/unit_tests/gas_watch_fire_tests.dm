@@ -150,7 +150,7 @@
 	for(var/path in kinds)
 		var/air_var = kinds[path]
 		var/obj/machinery/M = allocate(path, T)
-		var/datum/gas_mixture/air = M.vars[air_var]
+		var/datum/gas_mixture/air = M.get_var_by_name(air_var)
 		TEST_ASSERT_NOTNULL(air, "[path] has its [air_var]")
 		var/datum/cap_data/gas_watch/data = gas_watch_data(M)
 		TEST_ASSERT_NOTNULL(data?.watch, "[path] watches its [air_var]")

@@ -132,7 +132,7 @@ GLOBAL_UNMANAGED(capability_infos_built)
 /// The value of a definition's param.
 /proc/cap_param(datum/capability/def, name)
 	if(name in def.vars)
-		return def.vars[name]
+		return def.get_var_by_name(name)
 	return null
 
 /// The definition with the params of `changes` (the non-null params of a constructor call) applied over `def`'s own: rebuilt and interned.

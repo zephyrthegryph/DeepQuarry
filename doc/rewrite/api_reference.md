@@ -180,6 +180,20 @@ Example: `if(!what.set_var_by_name(attribute, value))`, `code/content/maps/prelo
 Replaces / bans: `D.vars[name] = v` (and `+=`, `|=`, ...) with a computed name, rejected by the `byname_write` lint (hard; no ALLOW). A literal name (`D.vars["amount"]`) or `nameof(x)` stays a plain write; the engine's own writers (relations, ownership, stats, params) call `set_var_by_name()` too and report a refusal through `declare_report()`. The vars list is not written by name anywhere else.
 Notes: generated per type: one `switch` branch per variable the type declares, each a direct assignment. A var declared with an object type takes an object of that type, a type path below it, or null; `var/list/x` a list or null; anything else returns FALSE (refused, nothing written). Untyped vars take any value; a built-in var takes any value and is written as `src.vars["name"]` with a constant name (the native compiler stores only the built-ins its engine catalog proves); a static or global var (the `GLOB` globals) has a branch, a const var none. TRUE when written. `vars_write()` (view variables) calls it after the schema, stat, relation and trait branches. It is what lets `runtime/crates/type-infer` bound every by-name write (runtime/docs/typed_contracts.md section 4, change 1).
 
+#### `D.get_var_by_name(name)`, `D.initial_var_by_name(name)`, `D.saved_var_by_name(name)`, `global_var_by_name(name)`
+Need: read a variable whose name is only known at run time (view variables, SDQL, the state encoders, map resolvers, a copy loop, a name in a table).
+Defined: `var_getters` at `tools/analyze/src/gens/var_getters.rs:1`
+Example: `var/value = A.get_var_by_name(name)`, `code/content/maps/map_resolvers.dm:74`
+Replaces / bans: `D.vars[name]`, `initial(D.vars[name])`, `issaved(D.vars[name])` and `global.vars[name]` with a computed name, and the vars list used as a value (`var/list/L = D.vars`, `D.vars.Copy()`, `D.vars.Find(k)`, `json_encode(vars)`, a local or param named `vars`), rejected by the `byname_read` lint (hard; no ALLOW, no lists). What stays: `k in D.vars` and `for(var/k in D.vars)` (the names), `D.vars["literal"]`, `D.vars[nameof(x)]` and `NAMEOF(D, vars)`.
+Notes: generated beside the setters: one proc on `/datum` (`/client` included) and one global proc, each of which first returns null (FALSE for `saved_var_by_name`) for the name `"vars"`, then the host's by-name read. So a read by name never yields a vars list, and `runtime/crates/type-infer` proves it from that guard (the name past it is any text but `"vars"`) and follows each read like a field read (runtime/docs/typed_contracts.md section 7, change 2). A missing name reads what `vars[name]` read. `global_var_by_name()` reads the real globals (`GLOBAL_REAL_VAR`, `var/global/x` at the root); `GLOB` globals are `GLOB.get_var_by_name(name)`. `sem::reads` does not follow a call into the getters: a handler that reads by name is a `dynamic_read`. Cost (DreamDaemon): about 0.85-0.93 us a read against 0.39-0.55 us for an inline `D.vars[k]` (the call); a per-type `switch` was measured at up to 8 us and dropped. `map_resolver(..., reads = list(...))` (was `vars =`) names the vars a resolver reads.
+
+#### Typed field stores (the `typed_stores` lint)
+Need: know that every value a typed field holds is of its declared kind (the var editor, save and load, RustyDream's typed fields).
+Defined: `typed_stores` at `tools/analyze/src/lints/typed_stores.rs:1` (the judgement: `tools/analyze/src/sem/field_census.rs`)
+Example: `var/obj/item/circuitboard/circuit` stored from an untyped proc return is `unproven`; `circuit = /obj/item/circuitboard` is `refused`
+Replaces / bans: a new unproven or refused store into a field with a contract (a declared type, or an initializer that fixes a kind): the lint is a shrink-only ratchet over `tools/ci/typed_stores_baseline.txt`, with no ALLOW. Never add an `istype()` or other run-time check only to pass it.
+Notes: fix a finding by typing the value's source: an `as` return on the proc (`proc/f() as /obj/item`, `as num`, `as text`), a typed parameter, a declared field, `var/list/T` or `SCHEMA(T, v, list_of(...))` / `map_of(K, V)` on the list; an `istype()` the code already makes narrows a local. Generated files and tests are not judged; `set_var_by_name()` is the by-name boundary. `analyze sem fields` prints the census behind it. Design: `doc/rewrite/proposals/typed_fields.md`.
+
 #### Tracked list mutators: add, include, remove, set_at, clear, insert, swap, cut (all `<verb>_<v>()`)
 Need: mutate a list that reactive code reads.
 Defined: `tracked_lists` at `tools/analyze/src/gens/tracked_lists.rs:1`
@@ -760,12 +774,12 @@ Example: `loot(table = list(/obj/item/clothing/head/cueball), chance = 30)`, `co
 Replaces / bans: `DECLARE_LOOT` and the `LOOT_*` rows. Do not hand-roll spawn code.
 Notes: a pure table is an abstract `/loot/...` type with its own `CAPABILITIES` block. Both are static entries built on first use; a declaration is checked then for a roll that comes round to itself (`self_roll`). Row constructors: `loot_set`, `loot_sub`, `loot_stack`, `loot_types`.
 
-#### `map_resolver(GLOBAL_PROC_REF(x), vars = list(...))`
+#### `map_resolver(GLOBAL_PROC_REF(x), reads = list(...))`
 Need: a load-time map atom is resolved by a global proc.
 Defined: `code/library/maps/map_resolver_entry.dm:24`; `map_resolver_proc` at `code/content/maps/map_resolvers.dm:15`, `map_resolver_info_of` at `code/content/maps/map_resolvers.dm:5`
-Example: `map_resolver(GLOBAL_PROC_REF(resolve_instantboom), vars = list("devastation", "flash", "heavyboom", "lightboom"))`, `code/content/effects/explosion.dm:66`
+Example: `map_resolver(GLOBAL_PROC_REF(resolve_instantboom), reads = list("devastation", "flash", "heavyboom", "lightboom"))`, `code/content/effects/explosion.dm:66`
 Replaces / bans: `MAP_RESOLVER`, `MAP_RESOLVER_VARS`.
-Notes: a static entry; a subtype writes `configure(map_resolver(vars = ...))`.
+Notes: a static entry; a subtype writes `configure(map_resolver(reads = ...))`. `reads` names the vars the resolver reads with `MAP_VAR` (it was `vars`; renamed because a `vars` value is banned by `byname_read`).
 
 #### `construction(start(...), stage(...), dismantle(...))`
 Need: a build / dismantle ladder as declared stages.

@@ -302,7 +302,7 @@ GLOBAL_VAR_INIT(rx_drain_loop_expected, FALSE)
 	var/key = R.key
 	if(!(key in E.vars))
 		return
-	var/band = rx_band_of(E.vars[key], R.bands)
+	var/band = rx_band_of(E.get_var_by_name(key), R.bands)
 	rx_crossed(E, R, band, L)
 
 /**

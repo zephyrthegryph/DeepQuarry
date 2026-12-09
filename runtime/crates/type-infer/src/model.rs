@@ -182,7 +182,9 @@ pub struct Model<'a> {
     pub clock: u64,
     /// Where an object's `vars` list escaped into a container or the host (proc, pc; `u32::MAX`, loc: a builtin var).
     pub vars_escapes: Vec<(u32, u32, AVal)>,
-    /// Debug trace: the first locations that took a bound `vars` list before any escaped (location, proc, pc), to find where
+    /// Computed `global.vars[k]` reads whose key may be "vars" (proc, pc, key): each yields `global.vars` itself (tracing).
+    pub gvars_reads: Vec<(u32, u32, AVal)>,
+    /// Debug trace: the first locations that took a bound `vars` list or `global.vars` before it escaped (location, proc, pc), to find where
     /// one reaches an escape (`report::byname_sites`, `VarsFirst` rows).
     pub vars_first: Vec<(u32, u32, u32)>,
     pub group_by_set: HashMap<(u64, usize), u32>,
@@ -318,6 +320,7 @@ impl<'a> Model<'a> {
             grew_at: Vec::new(),
             clock: 0,
             vars_escapes: Vec::new(),
+            gvars_reads: Vec::new(),
             group_by_set: HashMap::new(),
             groups_of: vec![Vec::new(); image.procs.len()],
             unhandled: HashMap::new(),
@@ -457,6 +460,10 @@ impl<'a> Model<'a> {
         for (i, g) in image.globals.iter().enumerate() {
             let l = self.add_loc(Loc::Global(i as u32), const_kind(&g.default));
             self.global_loc.push(l);
+            if self.vals[l as usize].has(VARS | GVARS) {
+                // Debug trace: a global whose initial value is a `vars` list (`VarsFirst` rows, "(seed)").
+                self.vars_first.push((l, u32::MAX, 0));
+            }
         }
         // A `var/global` declared on a type is the global of that name.
         for i in 0..self.fields.fields.len() {
@@ -699,7 +706,9 @@ impl<'a> Model<'a> {
             self.vals[l as usize] = new;
             return false;
         }
-        if !self.escaped_vars && new.has(VARS) && !old.has(VARS) && self.vars_first.len() < 400 {
+        if ((!self.escaped_vars && new.has(VARS) && !old.has(VARS)) || (!self.escaped_gvars && new.has(GVARS) && !old.has(GVARS)))
+            && self.vars_first.len() < 400
+        {
             self.vars_first.push((l, self.at.0, self.at.1));
         }
         self.vals[l as usize] = new;
@@ -871,10 +880,12 @@ impl<'a> Model<'a> {
     /// A value handed to something the analysis does not follow: a bound `vars` list there may come back from any opaque
     /// read, and a followed list there stops being followed (its cell joins the top cell).
     pub fn escape_value(&mut self, v: AVal, why: ListEsc, queue: &mut VecDeque<u32>) {
-        if v.has(VARS) {
+        if v.has(VARS) || v.has(GVARS) {
             if self.vars_escapes.len() < 64 && !self.vars_escapes.iter().any(|e| (e.0, e.1) == self.at) {
                 self.vars_escapes.push((self.at.0, self.at.1, v));
             }
+        }
+        if v.has(VARS) {
             self.escape_vars(queue);
         }
         if v.has(GVARS) {

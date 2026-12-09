@@ -39,7 +39,7 @@ MSG_DEF(wiper/wiped, "You finish wiping %T%!", "%U% finishes wiping %T%!")
 /// The cloth is not alight (a burning one wipes and wrings nothing and soaks nothing).
 /datum/capability/lib/wiper/proc/is_dry_of_flame(datum/act/op/A)
 	var/atom/holder = A.holder
-	return isnull(burning) || !holder.vars[burning]
+	return isnull(burning) || !holder.get_var_by_name(burning)
 
 /// The clicked thing is an open container that is not what the one wringing carries.
 /datum/capability/lib/wiper/proc/target_is_wrung_into(datum/act/op/A)

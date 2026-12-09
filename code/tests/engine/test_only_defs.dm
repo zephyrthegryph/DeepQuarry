@@ -136,7 +136,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 			continue
 		if(!snap)
 			snap = list()
-		snap[key] = seq_snapshot_value(E.vars[key])
+		snap[key] = seq_snapshot_value(E.get_var_by_name(key))
 	if(!snap)
 		return
 	if(length(state.snaps) < S.pos)
@@ -159,7 +159,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 		return null
 	var/list/changed = list()
 	for(var/key in snap)
-		if(seq_snapshot_value(E.vars[key]) != snap[key])
+		if(seq_snapshot_value(E.get_var_by_name(key)) != snap[key])
 			changed += key
 	return length(changed) ? jointext(changed, ", ") : null
 

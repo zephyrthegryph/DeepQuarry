@@ -210,7 +210,7 @@ PROC_SUMMARY(/proc/stat_type_build) // vars[] / call() dispatcher: the walk cann
 		I.defs += def // ALLOW(ownership): a flyweight the declaration engine builds once per type and never mutates
 		I.has_var[def.skey] = (def.name in E.vars) ? TRUE : FALSE
 		if(I.has_var[def.skey])
-			I.consts[def.skey] = initial(E.vars[def.name])
+			I.consts[def.skey] = E.initial_var_by_name(def.name)
 	var/serial = 0
 	for(var/datum/centry/C as anything in T.items)
 		var/datum/entry/entry = C.item

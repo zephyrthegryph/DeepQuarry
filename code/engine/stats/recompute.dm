@@ -75,7 +75,7 @@ PROC_SUMMARY(/proc/stat_value) // vars[] / call() dispatcher: the walk cannot en
 	stat_pending_flush(E) // settles what the init frame queued for E: no reader sees a value a queued contribution has not reached
 	var/datum/stat_type_info/I = stat_type_of(E)
 	if(I ? I.has_var[def.skey] : (def.name in E.vars))
-		. = E.vars[def.name]
+		. = E.get_var_by_name(def.name)
 		if(GLOB.staleness_on)
 			staleness_check_stat(E, def, I || null, ., "stat_value")
 		return .
@@ -157,7 +157,7 @@ PROC_SUMMARY(/proc/stat_compute) // vars[] / call() dispatcher: the walk cannot 
 		var/count = 0
 		var/has_var_sum = I ? I.has_var[def.skey] : (def.name in E.vars)
 		if(has_var_sum)
-			var/constant_sum = I ? I.consts[def.skey] : initial(E.vars[def.name])
+			var/constant_sum = I ? I.consts[def.skey] : E.initial_var_by_name(def.name)
 			if(rec?.constants && (def.skey in rec.constants))
 				constant_sum = rec.constants[def.skey]
 			if(!isnull(constant_sum))
@@ -211,7 +211,7 @@ PROC_SUMMARY(/proc/stat_compute) // vars[] / call() dispatcher: the walk cannot 
 		var/has_var = I ? I.has_var[def.skey] : (def.name in E.vars)
 		// The type's own constant: a var set in the type's definition is a type-level contribution at default priority.
 		if(has_var)
-			var/constant = I ? I.consts[def.skey] : initial(E.vars[def.name])
+			var/constant = I ? I.consts[def.skey] : E.initial_var_by_name(def.name)
 			if(rec?.constants && (def.skey in rec.constants))
 				constant = rec.constants[def.skey]
 			if(!isnull(constant))
@@ -358,7 +358,7 @@ PROC_SUMMARY(/proc/stat_compute) // vars[] / call() dispatcher: the walk cannot 
 		var/cond = W.args["cond"]
 		switch(kinds?[i])
 			if(CG_VAR)
-				if(!E.vars[cond])
+				if(!E.get_var_by_name(cond))
 					return FALSE
 			if(CG_PROC)
 				// A holder proc under the context the caller shares: the pure call, without the evaluator's form tests and its two scans of the vars.
@@ -380,7 +380,7 @@ PROC_SUMMARY(/proc/stat_contrib_value) // vars[] / call() dispatcher: the walk c
 		if(CV_CONST)
 			value = C.value_spec
 		if(CV_VAR)
-			value = E.vars[C.value_spec]
+			value = E.get_var_by_name(C.value_spec)
 		if(CV_STAT)
 			value = stat_value(E, C.value_spec)
 		if(CV_CAPKEY)
@@ -400,7 +400,7 @@ PROC_SUMMARY(/proc/stat_recompute) // vars[] / call() dispatcher: the walk canno
 	if(!rec?.inited)
 		rec = stat_ensure_inited(E, I || null)
 	var/has_var = I ? I.has_var[def.skey] : (def.name in E.vars)
-	var/old = has_var ? E.vars[def.name] : stat_value_now(E, def, FALSE)
+	var/old = has_var ? E.get_var_by_name(def.name) : stat_value_now(E, def, FALSE)
 	var/new_value = stat_compute(E, def, I || null, rec)
 	GLOB.stat_evals++
 	if((old == new_value && !islist(new_value)) || (islist(new_value) && stat_values_equal(old, new_value)))
@@ -450,7 +450,7 @@ PROC_SUMMARY(/proc/stat_value_now) // vars[] / call() dispatcher: the walk canno
 	if(isnull(has_var))
 		has_var = (def.name in E.vars)
 	if(has_var)
-		return E.vars[def.name]
+		return E.get_var_by_name(def.name)
 	var/datum/stat_record/rec = E.rx?.stats
 	if(rec?.virtual && (def.skey in rec.virtual))
 		return rec.virtual[def.skey]
@@ -471,8 +471,8 @@ PROC_SUMMARY(/proc/stat_ensure_inited) // vars[] / call() dispatcher: the walk c
 		return rec
 	for(var/datum/stat_def/def as anything in I.defs)
 		if(I.has_var[def.skey])
-			var/current = E.vars[def.name]
-			if(!stat_values_equal(current, initial(E.vars[def.name])))
+			var/current = E.get_var_by_name(def.name)
+			if(!stat_values_equal(current, E.initial_var_by_name(def.name)))
 				if(!rec.constants)
 					rec.constants = list()
 				rec.constants[def.skey] = current
@@ -516,7 +516,7 @@ PROC_SUMMARY(/proc/stat_ensure_inited) // vars[] / call() dispatcher: the walk c
 			var/datum/stat_def/def = todo[i]
 			var/value = template[i]
 			if(I.has_var[def.skey])
-				if(E.vars[def.name] != value)
+				if(E.get_var_by_name(def.name) != value)
 					stat_store(E, def, value, I)
 			else if(value != STAT_TEMPLATE_UNSTORED)
 				stat_store(E, def, value, I) // a virtual stat the full compute stored (stat_recompute() keeps one that equals its base once its inputs are tracked)
@@ -818,12 +818,12 @@ GLOBAL_LIST_EMPTY(stat_hop_applicable)
 /proc/stat_system_singleton(system_name)
 	var/service_key = "[system_name]_service"
 	if(service_key in GLOB.vars)
-		var/datum/service = GLOB.vars[service_key]
+		var/datum/service = GLOB.get_var_by_name(service_key)
 		if(service)
 			return service
 	var/ss_key = "SS[system_name]"
 	if(ss_key in global.vars)
-		return global.vars[ss_key]
+		return global_var_by_name(ss_key)
 	return null
 
 /// A system's tracked var changed: the readers registered through a SYSTEM_ACCESSOR are marked (an accessor edge is never inline).
@@ -868,7 +868,7 @@ PROC_SUMMARY(/proc/stat_ct_update) // vars[] / call() dispatcher: the walk canno
 	var/datum/stat_record/rec = E.rx?.stats
 	var/ct_key = ct.serial_text
 	var/datum/old_target = slot_datum(rec?.ct_targets?[ct_key])
-	var/datum/target = ct.rel_declared ? E.vars[ct.rel] : null
+	var/datum/target = ct.rel_declared ? E.get_var_by_name(ct.rel) : null
 	BOOT_PHASE_END(bp_pre, "stat_ct_update: prelude [ct.rel]", E)
 	if(old_target && old_target != target)
 		stat_ct_release(old_target, E, ct)
@@ -971,7 +971,7 @@ PROC_SUMMARY(/proc/stat_factors_arg) // vars[] / call() dispatcher: the walk can
 /proc/stat_factors_arg(datum/E, kind, spec)
 	switch(kind)
 		if(CV_VAR)
-			return E.vars[spec]
+			return E.get_var_by_name(spec)
 		if(CV_PROC)
 			return stat_call(E, spec)
 	return spec
@@ -1424,7 +1424,7 @@ GLOBAL_LIST_EMPTY(stat_template_census_rows)
 	var/eligible = stat_template_type_eligible(I) && !rec.constants
 	if(eligible)
 		for(var/key in I.inputs)
-			if(istext(key) && (key in E.vars) && E.vars[key] != initial(E.vars[key]))
+			if(istext(key) && (key in E.vars) && E.get_var_by_name(key) != E.initial_var_by_name(key))
 				eligible = FALSE
 				break
 	var/bucket = eligible ? "eligible" : "ineligible"
@@ -1475,8 +1475,8 @@ GLOBAL_LIST_EMPTY(stat_template_checked)
 	for(var/key in I.inputs)
 		if(!istext(key) || !(key in E.vars))
 			return FALSE
-		var/value = E.vars[key]
-		if(value != initial(E.vars[key]) || islist(value))
+		var/value = E.get_var_by_name(key)
+		if(value != E.initial_var_by_name(key) || islist(value))
 			return FALSE
 	return TRUE
 
@@ -1501,7 +1501,7 @@ GLOBAL_LIST_EMPTY(stat_template_checked)
 	for(var/datum/stat_def/def as anything in todo)
 		var/value
 		if(I.has_var[def.skey])
-			value = E.vars[def.name]
+			value = E.get_var_by_name(def.name)
 		else
 			value = (virtual && (def.skey in virtual)) ? virtual[def.skey] : STAT_TEMPLATE_UNSTORED
 		if(islist(value))

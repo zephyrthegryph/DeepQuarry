@@ -141,7 +141,7 @@ CAPABILITIES(/datum/relations_refuse_dock)
 		var/list/plan = pool_reset_plan(P)
 		for(var/name in plan)
 			if(plan[name] == POOL_RESET_LIST)
-				var/list/L = P.vars[name]
+				var/list/L = P.get_var_by_name(name)
 				L += probe
 			else
 				P.set_var_by_name(name, probe)

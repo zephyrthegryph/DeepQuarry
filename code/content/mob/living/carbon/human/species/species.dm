@@ -430,7 +430,7 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 	resolve_limb_table()
 	shared = list()
 	for(var/name in TYPE_TABLE_GET(src, shared_table_vars))
-		shared[name] = vars[name]
+		shared[name] = get_var_by_name(name)
 	tables_by_type[type] = shared
 
 /// Fills the per-limb data create_organs() used to write into the table on every spawn: a default
@@ -966,10 +966,10 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 /datum/species/proto_copy()
 	var/datum/species/copy = new type()
 	for(var/var_name in vars)
-		if(var_name == "vars" || !issaved(vars[var_name]))
+		if(var_name == "vars" || !saved_var_by_name(var_name))
 			continue
-		var/value = vars[var_name]
-		if(copy.vars[var_name] == value)
+		var/value = get_var_by_name(var_name)
+		if(copy.get_var_by_name(var_name) == value)
 			continue
 		// What we own (hud, unarmed_attacks) the copy built for itself in New(); sharing ours
 		// would have its teardown or rebuild delete our children.
@@ -997,18 +997,18 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 	//List of variables to ignore, trying to copy type will runtime.
 	//Makes thorough copy of species datum.
 	for(var/i in whitelist)
-		if(S.vars[i] != vars[i] && !islist(vars[i])) //If vars are same, no point in copying.
+		if(S.get_var_by_name(i) != get_var_by_name(i) && !islist(get_var_by_name(i))) //If vars are same, no point in copying.
 			if(i == nameof(name))
-				S.set_name(vars[i])
+				S.set_name(get_var_by_name(i))
 				continue
 			if(i == nameof(base_species))
-				S.set_base_species(vars[i])
+				S.set_base_species(get_var_by_name(i))
 				continue
 			var/datum/species/event1/event_copy = S
 			if(istype(event_copy) && i == nameof(event_copy.use_bodyshape))
-				event_copy.set_use_bodyshape(vars[i])
+				event_copy.set_use_bodyshape(get_var_by_name(i))
 				continue
-			S.set_var_by_name(i, vars[i])
+			S.set_var_by_name(i, get_var_by_name(i))
 
 /datum/species/get_bodytype()
 	return base_species

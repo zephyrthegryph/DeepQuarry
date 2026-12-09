@@ -231,7 +231,7 @@ DECLARE_SHARED_CACHE(slot_defs_for, GLOBAL_PROC_REF(build_slot_defs_for), SC_NEV
 /// The limit for this holder: a declared capacity_var is read off the holder (per instance); override for any other rule.
 /datum/relation_definition/slot/proc/capacity_for(atom/holder)
 	if(capacity_var)
-		var/limit = holder.vars[capacity_var]
+		var/limit = holder.get_var_by_name(capacity_var)
 		return isnum(limit) ? limit : 0
 	return capacity
 

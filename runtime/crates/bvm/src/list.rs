@@ -46,6 +46,13 @@ struct KeyIndex {
 #[derive(Clone, Debug)]
 pub struct SharedIndex(KeyIndex);
 
+impl SharedIndex {
+    /// The identity of the shared table (one per type's variable names): the key [`ListStore::take_vars_spare`] files spares under.
+    pub fn key(&self) -> usize {
+        std::sync::Arc::as_ptr(&self.0.first) as usize
+    }
+}
+
 /// Lists at least this long answer `position` from the index.
 const INDEX_MIN: usize = 24;
 /// Linear searches of a long list between edits before its index is built.
@@ -551,6 +558,10 @@ pub struct ListStore {
     tracking: bool,
     dirty: Vec<u32>,
     dirty_overflow: bool,
+    /// Freed `vars` lists, one per type's shared name index ([`SharedIndex::key`]): a by-name read in a short call (`vars[name]` in
+    /// the generated readers, `code/engine/_generated/var_getters.dm`) frees its object's list as the call returns, and the next
+    /// read reuses the items instead of copying every variable name again ([`ListStore::take_vars_spare`]).
+    vars_spare: crate::fxhash::FxHashMap<usize, DmList>,
 }
 
 /// The most dirty list ids kept while tracking; past it the cache is simply rebuilt.
@@ -606,9 +617,24 @@ impl ListStore {
                 }
                 if let Some(o) = old.vars_of {
                     self.rc.dec_obj(o);
+                    // An unedited `vars` list (its items are its type's names, still indexed by the shared table) is kept for reuse.
+                    let key = old.index.borrow().as_ref().filter(|k| k.len == old.items.len()).map(|k| std::sync::Arc::as_ptr(&k.first) as usize);
+                    if let (Some(key), None, false) = (key, &old.assoc, old.alist) {
+                        let mut spare = old;
+                        spare.vars_of = None;
+                        spare.scans.set(0);
+                        self.vars_spare.insert(key, spare);
+                    }
                 }
             }
         }
+    }
+
+    /// A freed `vars` list of the type whose names `index` indexes (what [`DmList::with_index`] of those names would build), or
+    /// None.
+    pub fn take_vars_spare(&mut self, index: &SharedIndex) -> Option<DmList> {
+        let spare = self.vars_spare.remove(&index.key())?;
+        (spare.items.len() == index.0.len).then_some(spare)
     }
 
     /// The id of a freed list nothing holds any more goes back for reuse (the reclaim step, after `del L`).

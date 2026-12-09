@@ -73,7 +73,7 @@ CAPABILITIES(/obj/fixture_setup_early_probe/child)
 	var/obj/belly/second = allocate(/obj/belly, T)
 	var/shared_checked = 0
 	for(var/var_name in GLOBAL_TABLE_GET(belly_default_lists))
-		TEST_ASSERT(first.vars[var_name] == second.vars[var_name], "two bellies share the [var_name] list")
+		TEST_ASSERT(first.get_var_by_name(var_name) == second.get_var_by_name(var_name), "two bellies share the [var_name] list")
 		shared_checked++
 	TEST_ASSERT(shared_checked > 0, "there are shared belly lists to check")
 

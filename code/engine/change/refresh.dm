@@ -454,7 +454,7 @@ GLOBAL_LIST_EMPTY(refresh_self_marks)
 	for(var/datum/capability/C as anything in caps_all(owner))
 		if(!C.draws_var)
 			continue
-		var/held = owner.vars[C.draws_var]
+		var/held = owner.get_var_by_name(C.draws_var)
 		if(held == child || (islist(held) && (child in held)))
 			return TRUE
 	return FALSE
@@ -952,7 +952,7 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 	var/datum/derived_table/T = derived_table_of(A)
 	for(var/datum/derived_var/V as anything in T?.derived_vars)
 		var/value = call_output(A, "derive", V.proc_name)
-		if(value != A.vars[V.name])
+		if(value != A.get_var_by_name(V.name))
 			drift += "derive([V.name])"
 	if(!length(drift))
 		return FALSE
@@ -1183,7 +1183,7 @@ GLOBAL_VAR_INIT(construction_writes_published, 0)
 	if(!isatom(H))
 		return null
 	var/atom/holder = H
-	if(!(holder.datum_flags & DF_CONSTRUCTING) || !(E.own_slot in holder.vars) || holder.vars[E.own_slot] != E)
+	if(!(holder.datum_flags & DF_CONSTRUCTING) || !(E.own_slot in holder.vars) || holder.get_var_by_name(E.own_slot) != E)
 		return null // a member of an owned list, or a stale stamp: published as any write is
 	return holder
 
@@ -1222,7 +1222,7 @@ GLOBAL_VAR_INIT(construction_writes_published, 0)
 		else if(key == "rx")
 			E = A.rx
 		else if(key in A.vars)
-			E = A.vars[key]
+			E = A.get_var_by_name(key)
 		if(!isdatum(E) || QDELETED(E))
 			continue
 		var/list/names = held[key]
