@@ -37,14 +37,17 @@ WT_ROOT="${WORKTREE_ROOT:-E:/projects/dq-wt}"; WT_ROOT="${WT_ROOT%/}"
 STATE="${DISK_STATE:-$CACHE/disk-budget}"
 LEASE_DIR="${LANE_LEASE_DIR:-$CACHE/lane-pool}"
 # test-server is the user's permanent server folder (AGENTS.md section 4): never an ordinary worktree, whatever the environment or manifest say
-EXCLUDE=" test-server ${DISK_EXCLUDE_WT:-} "
+# and the reserved pool slots (tools/lane_pool.sh RESERVED_SLOTS: pool-1, pool-c2, pool-light plus LANE_POOL_RESERVED) are their owners' to manage
+# by hand: nothing in them (growth dirs, cargo targets, their cargo-targets/<slot> directory) is ever evicted. They were only protected while leased.
+RESERVED_WT=""; for _s in 1 c2 light ${LANE_POOL_RESERVED:-}; do RESERVED_WT+=" pool-$_s"; done
+EXCLUDE=" test-server$RESERVED_WT ${DISK_EXCLUDE_WT:-} "
 printf -v NOW '%(%s)T' -1
 
 declare -A M=()                 # manifest: M[<section>.<key>]
 CACHE_TABLES=(); WT_TABLES=()
 declare -A IDX_T=() IDX_S=()    # size index: when a directory was walked, bytes (per path)
 IDX_DIRTY=0
-declare -A BEFORE=() AFTER=() NREMOVED=() KEPT_BUSY=() PROT_B=() PROT_N=()
+declare -A BEFORE=() AFTER=() NREMOVED=() KEPT_BUSY=() PROT_B=() PROT_N=() DIRB=()
 DRY=0; FORCE=0; AGGR=0; QUIET=0; THROTTLE=0; PARSED=0; SYNC=0
 SCR=""   # scratch directory of this run
 TRACKED=""   # a file of absolute paths git tracks in the worktree being processed
@@ -107,11 +110,20 @@ idle_of() { # <table> -> IDLE_R seconds
 	[ -n "${M[$1.min_idle_min]:-}" ] && [ "$AGGR" -eq 0 ] && IDLE_R=$(( ${M[$1.min_idle_min]} * 60 ))
 }
 g2r() { # <glob, | separated> -> G_R: an anchored ERE over the file's base name
-	local r="$1"
+	# One character at a time. The old chain of ${r//x/y} substitutions ended in `${r//\}/\\}}`, whose replacement stops at the first `}`,
+	# so every expression ended in a stray `}` ("^(.*\.bin})$") and no file of a glob table ever matched: those tables never evicted.
+	local r="$1" out="" c i
 	[ -n "$r" ] || { G_R=""; return; }
-	r="${r//\\/\\\\}"; r="${r//./\\.}"; r="${r//+/\\+}"; r="${r//(/\\(}"; r="${r//)/\\)}"; r="${r//\[/\\[}"; r="${r//\]/\\]}"
-	r="${r//\{/\\{}"; r="${r//\}/\\}}"; r="${r//^/\\^}"; r="${r//\$/\\\$}"; r="${r//\*/.*}"; r="${r//\?/.}"
-	G_R="^(${r})\$"
+	for ((i = 0; i < ${#r}; i++)); do
+		c="${r:i:1}"
+		case "$c" in
+			'*') out+='.*' ;;
+			'?') out+='.' ;;
+			'\' | '.' | '+' | '(' | ')' | '[' | ']' | '{' | '}' | '^' | '$') out+="\\$c" ;;
+			*) out+="$c" ;;   # `|` separates the globs: an alternation
+		esac
+	done
+	G_R="^(${out})\$"
 }
 
 # ---- size index -------------------------------------------------------------------------------------------------------------------
@@ -299,7 +311,7 @@ process_children() { # <name> <table> <override>
 # ---- cargo targets: whole units only ----------------------------------------------------------------------------------------------
 # A cargo target is never trimmed file by file: cargo's fingerprints say an artifact is fresh while its file is gone, so a deleted rlib/rmeta
 # breaks the next build ("extern location for <crate> does not exist") and races with a build that is running. The only safe units are a whole
-# profile directory (the one that holds .fingerprint: <target>/debug, <target>/release, ...) and, once it holds none, the whole owner directory.
+# profile directory (the one that holds .fingerprint or .cargo-lock, see cargo_profiles: <target>/debug, <target>/release, ...) and, once it holds none, the whole owner directory.
 # A unit is evicted only when its owner is not protected (a permanent worktree, a leased pool slot, an excluded name, a worktree that holds a
 # machine slot right now), it was not modified for the table's idle time, and it can be renamed away (a running cargo or rustc keeps a file open
 # there, so the rename fails and the unit is reported as kept).
@@ -329,14 +341,20 @@ cargo_protected() { # <owner> -> 0 when its cargo targets must not be touched; C
 	fi
 	[ "${CARGO_PROT[$o]}" = 1 ]
 }
+# The profile directories under <root> (at most 3 levels down), one per line: a directory that holds `.fingerprint` (cargo before 1.100) or
+# `.cargo-lock` (every cargo; since 1.100 the build dir keeps its fingerprints in build/<package>/<hash>/fingerprint and has no .fingerprint,
+# so a .fingerprint-only search found no unit at all and no cargo target was ever evicted). [-quit]: stop at the first.
+cargo_profiles() { # <root> [-quit]
+	find "$1" -maxdepth 4 \( -name '.evicting-*' -prune \) -o \( -type d -name .fingerprint -o -type f -name .cargo-lock \) -printf '%h\n' ${2:+-quit} 2>/dev/null
+}
 cargo_collect() { # <root dir> <owner> : appends "mtime size path owner" for every profile directory under <root> to $SCR/cunits
-	local root="$1" owner="$2" fp u
+	local root="$1" owner="$2" u
 	[ -d "$root" ] || return 0
-	while IFS= read -r fp; do
-		u="${fp%/.fingerprint}"
+	while IFS= read -r u; do
+		[ -n "$u" ] || continue
 		newest_mtime "$u"; path_size "$u"
 		printf '%s\t%s\t%s\t%s\n' "$MT_R" "$SIZE_R" "$u" "$owner"
-	done < <(find "$root" -maxdepth 4 \( -name '.evicting-*' -prune \) -o -type d -name .fingerprint -print 2>/dev/null) >>"$SCR/cunits"
+	done < <(cargo_profiles "$root" | sort -u) >>"$SCR/cunits"
 }
 cargo_remove() { # <dir> -> 0 removed, 1 in use (nothing changed): rename aside first, so an open file anywhere inside refuses it
 	local u="$1" tomb="${1%/*}/.evicting-$$-${1##*/}"
@@ -358,11 +376,14 @@ cargo_run() { # <id> <table> <table cap override or empty> <per-owner cap bytes 
 		n=$((n + 1)); MT[n]="$m"; SZ[n]="$s"; PA[n]="$p"; OW[n]="$o"; DK[n]=0; total=$((total + s)); OWN["$o"]=$(( ${OWN[$o]:-0} + s ))
 	done < <(sort -n "$SCR/cunits")
 	BEFORE["$id"]=$(( ${BEFORE[$id]:-0} + total ))
+	PROT_B["$id"]=0; PROT_N["$id"]=0   # this pass's count (the squeeze pass runs it again)
 	for k in $(seq 1 "$n"); do
 		if cargo_protected "${OW[k]}"; then
 			DK[k]=-1
 			if [ -z "${SHOWN[${OW[k]}]:-}" ]; then log "  protected (${CARGO_WHY[${OW[k]}]}): ${OW[k]}"; SHOWN["${OW[k]}"]=1; fi
 		elif [ $(( NOW - MT[k] )) -lt "$idle" ]; then DK[k]=-1; fi
+		# counted for the OVER CAP line, which said "0 MB protected ... owned by no eviction tool" for a table a leased slot held whole
+		if [ "${DK[k]}" = -1 ]; then PROT_B["$id"]=$(( ${PROT_B[$id]:-0} + SZ[k] )); PROT_N["$id"]=$(( ${PROT_N[$id]:-0} + 1 )); fi
 	done
 	if [ "$age" -gt 0 ]; then
 		for k in $(seq 1 "$n"); do
@@ -407,7 +428,7 @@ process_cargo_cache() { # <name> <table> <override>
 	for c in "$dir"/*/; do
 		c="${c%/}"; o="${c##*/}"; [ -d "$c" ] || continue
 		cargo_protected "$o" && continue
-		left="$(find "$c" -maxdepth 4 \( -name '.evicting-*' -prune \) -o -type d -name .fingerprint -print -quit 2>/dev/null)"
+		left="$(cargo_profiles "$c" -quit)"
 		[ -z "$left" ] || continue
 		newest_mtime "$c"; [ $(( NOW - MT_R )) -ge "$IDLE_R" ] || continue
 		if [ "$DRY" -eq 1 ]; then log "  would remove empty cargo owner $c"; continue; fi
@@ -515,6 +536,8 @@ enforce_once() { # <squeeze percent, 0 for the first pass>
 		[ "$squeeze" -gt 0 ] && [ "${M[$t.squeeze]:-yes}" = no ] && continue   # squeeze = no: only its own cap applies (a hot cache)
 		ov=""; [ "$squeeze" -gt 0 ] && ov=$(( ${AFTER[$name]:-0} * squeeze / 100 ))
 		[ "$squeeze" -eq 0 ] && run_cache_tool "$t"
+		# a glob table owns part of its directory: the whole directory's size before any eviction, for table_total
+		if [ -n "${M[$t.glob]:-}" ] && [ -z "${DIRB[$name]:-}" ]; then path_size "$CACHE/$name"; DIRB["$name"]="$SIZE_R"; fi
 		add_file_table "$name" "$CACHE/$name" "$t" 8 "$ov"
 	done
 	[ -s "$SCR/group.spec" ] && run_file_group "$SCR/group.spec"
@@ -543,7 +566,10 @@ enforce_once() { # <squeeze percent, 0 for the first pass>
 table_total() { # <name> -> TT_R: the whole directory after the pass (a table with a glob only owns part of it: the rest is as it was)
 	local name="$1" t="cache.$1"
 	TT_R="${AFTER[$name]:-0}"
-	if [ -n "${M[$t.glob]:-}" ] && [ -d "$CACHE/$name" ]; then path_size "$CACHE/$name"; TT_R=$(( SIZE_R - ${BEFORE[$name]:-0} + ${AFTER[$name]:-0} )); [ "$TT_R" -ge 0 ] || TT_R=0; fi
+	if [ -n "${M[$t.glob]:-}" ] && [ -d "$CACHE/$name" ]; then
+		if [ -n "${DIRB[$name]:-}" ]; then SIZE_R="${DIRB[$name]}"; else path_size "$CACHE/$name"; fi
+		TT_R=$(( SIZE_R - ${BEFORE[$name]:-0} + ${AFTER[$name]:-0} )); [ "$TT_R" -ge 0 ] || TT_R=0
+	fi
 }
 cache_sum() { # -> SUM_R bytes: evictable tables after the pass, state tables as they are
 	local name
@@ -616,6 +642,14 @@ enforce() {
 		enforce_once "$pct"
 		cache_sum
 		if [ "$SUM_R" -gt "$TOTAL_B" ]; then mb "$SUM_R"; sm="$MB_R"; mb "$TOTAL_B"; log "  STILL OVER the total cap: $sm MB of $MB_R MB (units in use are protected)"; fi
+	fi
+	# A glob table that lost files: its directory's cached walk is the size before this run. Record the size after it, or the next run within
+	# the index TTL reports the old size (a dry run after an enforce that took analysis/ from 10.6 GB to 1 GB still said 10.5 GB over cap).
+	if [ "$DRY" -eq 0 ]; then
+		for name in "${!DIRB[@]}"; do
+			[ "${NREMOVED[$name]:-0}" -gt 0 ] || continue
+			table_total "$name"; IDX_T["$CACHE/$name"]="$NOW"; IDX_S["$CACHE/$name"]="$TT_R"; IDX_DIRTY=1
+		done
 	fi
 	index_save
 	log "disk_budget: per table (MB before -> after, removed units):"

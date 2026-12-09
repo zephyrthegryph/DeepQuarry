@@ -324,8 +324,8 @@ What landed is step 1 of that design (points 1-3 in the form below). Where the d
 - **A direct call borrows the callee's code** instead of cloning two `Arc`s (`call_direct`, the SAFETY note there).
 - **Field slots (point 4):** the host already lays variables out prefix-compatibly (a child keeps its parent's slots, types
   numbered in preorder: `fieldic.rs`), and the field cache guards a site with that preorder range. So `src.x` on the proc's own
-  type could skip the guard, but slot numbers are assigned by the host at run time. A direct slot needs them resolved at
-  install, which is point 5 (per-proc keys). Not started.
+  type could skip the guard, but slot numbers are assigned by the host at run time. Done since in aot-5: the layout is
+  computed from the image by both sides ("Fixed field positions" below).
 
 **Micro-benchmark** (ns per iteration, every bench proc generated, medians of 3 alternated rounds, min-max in brackets;
 `off` is the same binary with `BWORLD_AOT=0`):
@@ -530,3 +530,69 @@ rounds on a loaded machine with a wide spread; all three are faster on.
   549 rows, the on world after 466; on the 466 both have, 451 pass and 15 fail on both sides, no status and no failure
   message changed. A first on world stopped after 377 rows with "memory allocation of 1048576 bytes failed": the machine's
   commit charge was at its limit (98.1 of 98.2 GB, held by other processes); the rerun's world peaked at 3.4 GB private.
+
+## Fixed field positions (aot-5, 2026-12-08): design
+
+**Goal.** A generated body reads and writes `x.name` at a slot written into its code as a constant, where the receiver's class
+is statically proven, instead of going through the field cache (a site entry, a type-range guard, a refill on miss) at
+run time. The user's ruling: a type is used only where static analysis proves it; no asserts and no run-time type checks
+are added to get one.
+
+**One layout, fixed per type by the image.** The slots are already a pure function of the program: `TypeTable::build`
+(bworld `types.rs`, with the builtin defaults of `names.rs`) gives each type its parent's slots and then its own new variables
+in name-id order, so a variable keeps one slot in the whole subtree of the type that first has it, and nothing at run time
+moves it. What is missing is a way for the generator to compute it without the host. The layout code moves, unchanged, into
+`rustydream-image` (`layout::types`, `layout::names`); bworld uses it from there (its object storage is still the only copy of
+the state, indexed by these slots), and `aot-gen` builds the same table from the image it generates for. The host's rule
+for which `(type, name)` pairs are plain stored variables (not a computed built-in, not `visibility` on an atom, not an
+area's `x`/`y`/`z`, the writes with side effects) moves with it as one function, `stored_field(types, ty, name)`, called by
+the host's `field_slot` and by the generator; the interpreter's own exclusions (`vars`, `parent_type`, names declared
+`var/global`, `/regex` objects): the name rule is one function, `fieldic::uncached_name`, that the field cache and
+`aot::Layout::direct` both call, and the generator leaves out any class whose subtree meets `/regex`. No second table exists
+at run time.
+
+**Where the receiver is proven.** The type inference table (`runtime/docs/type_inference.md`, `R` rows) lists each field
+read, write or call whose receiver is, on every run, an object of one class (or a subtype) or null. The generator reads the
+table written for the same image (`aot-gen --infer <table>`). A field site of a body becomes direct when its row exists and
+`stored_field(class, name)` gives a slot: every type under the class stores the name at that slot, by the prefix rule. The
+direct helper does what the interpreter's op does (the Cache register, `live()`) and reads `slot` of a live object; a null
+receiver, a deleted object or a slot past the object's storage takes the op's own path, which raises the same error or
+answers the same value. Those are the op's semantics and memory safety, not a type check. Sites with no row keep the
+guarded field cache path unchanged.
+
+**What invalidates it, and the key.** Two things:
+- The proof is about the whole program, not the proc: a change anywhere (a new caller, a new write) can widen a receiver.
+  A body with a direct site carries the **program fingerprint** it was proven on (`aot::program_fingerprint`: every proc's
+  shape hash in proc order and `ProgramImage::data_fingerprint`, a hash of the image's types, globals, map instances and
+  strings), and installs only on a program with the same fingerprint (`[aot] ... N with direct fields (N left off)`). Bodies without a direct site keep the per-proc shape key (they survive unrelated edits).
+- The layout code itself (a rule change between generating and running): each body lists its direct sites as
+  `(class path, name, slot, write)`, and the install recomputes each with `Layout::direct` (the host's table, built by the
+  same code); any difference and the body is left off (`BWORLD_AOT_TRACE=1` names it).
+
+**Counts reported:** field sites in the top-300 bodies (static), how many have an `R` row and become direct, and how many
+would with typed receivers (a local, argument or field whose declared type resolves the slot, the receiver kinds the
+`typed_contracts.md` change would make proven).
+
+## Fixed field positions: results (aot-5, 2026-12-08)
+
+Top 300 procs by boot self time (`aot_select.py --share 0.95`, first 300 lines; profiled boot of the plain build), the
+type-infer table of the same `fluffstation.test.dmb` (`type-infer --run today --table`: 47,672 `R` rows).
+
+- **Field sites** (static `GetLocalField`/`GetArgField`/`GetSrcField`/`GetCacheField`/`Set*Field` forms in the 300 bodies):
+  1,449. **Receiver proven** for every proc sharing the body's shape: 401. **Direct**: 385 (`Layout::direct` refuses the 16 others:
+  an excluded name, a write with side effects or a computed built-in); 41 bodies carry direct sites and are pinned to the program. **Would be direct once fields are
+  typed**: 277 more `src` sites, where the proc's owner type gives a slot (an upper bound for `src`, proven today only where a
+  row exists: `call(obj, proc)` enters a proc with any `src`). The image keeps no declared types for locals and arguments, so
+  their typed count is not known from the image.
+- **Install**: 300 bodies, 328 procs installed, 41 with direct fields, 0 left off (the generator's dmb and mkimg's
+  `game.img` give the same fingerprint).
+- **Paired digest** (`PAIR_VAR=BWORLD_AOT digest_pair.sh`, `BWORLD_MAX_TICK=12`, `DUMP=1`, init and tick 10): 1,164,049
+  lines compared, equal except clock readings and timing tables (`static_compile_us`, the init-phase cost lists, log header
+  timestamps); the hashes differ only by those.
+- **Boot, top 300**: 3 serial pairs (`PAIR_SERIAL=1`, one build, `PAIR_ENV_A=BWORLD_AOT=0`), under the desktop throttle
+  (cargo on 4 cores, below-normal priority; not comparable with earlier sections). Medians off/on: Atoms 27.99/27.86 s,
+  init complete 39.23/39.24 s, init CPU 42.53/43.56 s (+2.4 % on), wall 81/80 s; 11/11 tests passed on every boot. The spread inside a
+  side (init 33.9-44.6 s on) is larger than the off/on difference: direct fields alone do not close the gap; the remaining
+  per-instruction cost is the generic helpers around them.
+- The WIP commit carried over from the paused aot-5 lane (per-proc op counts, `PAIR_SERIAL`) lands with this one: the serial
+  pairs above use it.
