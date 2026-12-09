@@ -1,6 +1,6 @@
 # Typed fields: a census and a staged plan to type every field in DM syntax (proposal, 2026-12-09)
 
-Status: census measured, proposal for the user. Doc and a report-only counting tool (`analyze sem fields`); no game code changes.
+Status: **approved 2026-12-09** (all eight decisions of section 8, as recommended); rollout in progress (section 10). Doc and a report-only counting tool (`analyze sem fields`); no game code changes.
 Related: `runtime/docs/type_inference.md` (the whole-program inference), `runtime/docs/typed_contracts.md` (contracts checked at compile
 time; change 1, bounded by-name writes, is built), `proposals/typed_values.md` (`SCHEMA` for values DM cannot type), `proposals/dmt.md`
 (the typed language; this proposal stays inside DM syntax), `runtime/docs/aot.md` ("Fixed field positions").
@@ -504,7 +504,7 @@ The image loads only the proven rows. Then:
 Open point: the sidecar is one more output of `dmbc`; DreamMaker builds (CI's cross-check) have none, which is fine because only the
 native runtime reads it.
 
-## 8. Open decisions for the user
+## 8. Decisions (approved by the user 2026-12-09, all eight as recommended)
 
 1. **Number and text fields: `as num` / `as text` on the var line, or `SCHEMA(T, v, num())`?** Recommendation: `as num` / `as text`,
    which is DM syntax on the declaring line, readable by DreamMaker, dmbc and the analyzer. Keep `SCHEMA` for what DM cannot say (paths,
@@ -812,3 +812,98 @@ var/list/obj/item/gl
 	n = "text"
 	return n + k
 ```
+
+## 10. Rollout log
+
+| step | what | landed |
+|---|---|---|
+| A | the store rule as the `typed_stores` lint, baseline = today's refused, unproven and list-op field stores | in progress |
+| B | dmbc front-end fixes for the four divergences of section 5, then the codemod for the 14,509 initializer-typed fields | |
+| B2 | decision 9: the `//:` annotation replaces `SCHEMA` (section 11): the hard lint, the one generated table, the 103 lines converted, the macro deleted and banned | |
+| C | decision 3: split the path-then-object fields, family by family | |
+| D | typed generated setters (5) and the two `src` rules (6) | |
+| E | report on the no-kind fields, returns and parameters; check-in before the sidecar (7) | |
+
+## 11. Decision 9 (approved 2026-12-09): the `//:` annotation replaces `SCHEMA`
+
+What DM cannot say about a var (a type path, a keyed list's key and value, a union, a bound on a number or a text) is written as a
+comment on the declaration line, read by the analyzer. There is one form; `SCHEMA(T, v, ...)` is deleted and hard-banned in the same
+landing, and its per-field `__schema_v()` proc and `/datum/schema_decl` type go away.
+
+```dm
+var/desired_blob_type          //: path /datum/blob_type
+var/list/prices                //: list(text = num)
+var/alist/worn_by_slot         //: alist(num = /obj/item)
+var/label = ""                 //: text max 64
+var/returnVal                  //: any
+```
+
+### 11a. Grammar
+
+```
+annotation := "//:" type option*
+type       := alt ("|" alt)*
+alt        := "num" | "int" | "bool" | "text" | "msg" | "null" | "any"
+            | "path" [abs_path]                     a type path, below abs_path when given
+            | abs_path                              an instance of that type (or a subtype)
+            | "list" ["(" elem ")"]                 a list; elem is its element type, or key = value
+            | "alist" "(" type "=" type ")"         an alist with key and value types
+            | "enum" "(" literal ("," literal)* ")" one of these values
+elem       := type | type "=" type
+option     := "min" number | "max" number           a number's range, a text's or list's length
+            | "default" literal                     the value the decoders use when one is missing
+            | "sanitize"                            text is sanitised on the way in (what schema_text(sanitize=) does)
+```
+
+`any` is valid only alone (never in a union). `null` in a union makes the field nullable; a field without it is never null after
+construction. An `abs_path` alternative is an object of that type.
+
+### 11b. Rules (the `annotations` lint, hard, no baseline)
+
+- A `//:` comment must parse under 11a; an unknown word, a bad path, an option on a type it does not apply to is an error.
+- It must sit on a var declaration line (a type var, a static or global, a `GLOB` var); anywhere else is an error.
+- It must agree with what DM declares on the line: `var/obj/item/x //: text` is an error; on `var/list/x` the annotation is a `list(...)`;
+  on `var/x = 0 as num` it may add a range, never another kind; a path-typed var may narrow to a union with null of its own type only.
+- A typo is never silently ignored: a `//` comment that starts with `:` is an annotation, so `//:text` and `//: txt` both fail.
+
+### 11c. The one generated table
+
+`analyze gen` compiles every annotation and every DM-declared type into one generated table (one row per field: declaring type, name,
+kind, element or key and value types, options), with test-only vars inside the `UNIT_TESTS` guard as `var_setters.dm` does. Its readers:
+the var editor, save and load, `schema_check()` / `schema_write()` and the by-name setter. The by-name setter's generator belongs to the
+by-name reads lane; it is extended to read the table, not forked.
+
+### 11d. `any`
+
+`any` is explicit, counted and shrink-only: a ratchet ceiling on the number of `//: any` annotations, never the default for an
+unannotated field (an unannotated untyped var has no contract until the rollout types it, and the rollout's end state is that every
+field has one).
+
+### 11e. How many fields need `any` once unions exist
+
+Measured with `analyze sem fields --fields F` (column `kinds`: the kinds every store takes) over the 5,517 untyped fields with no kind
+contract today:
+
+| what their stores take | fields | annotation once unions exist |
+|---|---:|---|
+| one kind, with or without null (`num`, `null\|text`, `null\|path`, ...) | 2,036 | that kind, `\|null` where null is stored |
+| several known kinds (`num` with compound ops 47, `null\|path\|text` 9, `compound\|text` 7, `list\|text` 2, ...) | 85 | a union (`path\|text\|null`) |
+| never stored outside the by-name setter | 879 | from their readers, or deleted when dead |
+| at least one value the analyzer cannot type yet (an untyped return, parameter or element) | 2,458 | decided once stages 4 and 5 type the sources |
+
+So no field is forced to `any` by what it stores: every field whose stores are known fits one kind or a small union. The ones that
+really hold "a value of whatever kind" are the seven `SCHEMA(..., schema_any())` fields today:
+
+| field | why it holds anything |
+|---|---|
+| `/datum/n_Interpreter.returnVal` (`code/content/scripting/interpreter/interpreter.dm:73`) | the script interpreter's return value: a script value is a number, a text, a list or null |
+| `/datum/config_entry.config_entry_value` (`code/world/configuration/config_entry.dm:26`) | a config value; each subtype holds one kind, so this becomes a per-subtype annotation rather than `any` |
+| `/datum/act/action.reply` (`code/host/acts/context.dm:162`) | a hook's reply, whatever the hook returns |
+| `/obj/item/organ/external/head.eye_icon_location` (`code/domains/body/organs/subtypes/standard.dm:240`) | an icon or an icon path: a union `resource\|path\|null` |
+| `/datum/asset_cache_item.resource` (`code/library/ui/asset_cache/asset_cache_item.dm:30`) | a file or a resource: a union |
+| `/datum/asset/simple.assets` (`code/library/ui/asset_cache/asset_list.dm:172`) | a keyed list of name to resource: `list(text = resource)` |
+| `GLOB.part_reparenting` (`code/domains/body/parts/attach.dm:39`) | a keyed list: `list(path = path)` |
+
+Two nested `schema_any()` sit inside window shapes (`pref_rule_row.a`, `pref_editor_organs_static.doll_regions`), and the admin var-edit
+buffer goes through `set_var_by_name()`, which needs no field. With unions, `any` is needed by **three fields** (the interpreter's
+return value, the hook reply and, until its subtypes are annotated, the config value). The `any` ratchet starts at that count.
