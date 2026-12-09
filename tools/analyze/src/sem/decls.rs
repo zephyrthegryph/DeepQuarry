@@ -234,6 +234,17 @@ pub const SOURCE_CALLS: &[&str] = &["hold", "hold_until", "hold_override", "gran
 
 /// The position of each `#include`d file of `fluffstation.dme` (repo-relative, forward slashes). A file the dme does not include (generated
 /// output) has no entry and sorts after every included file.
+/// The files whose declarations (TRACKED, SETTER, CAPABILITIES, ...) the generators read: every code/ file, and every other file of the
+/// model scope (maps/, interface/) that `fluffstation.dme` itself includes. A declaration a person wrote in maps/common/common_things.dm
+/// is as real as one in code/, so the generators must not write it a second time (2026-12-09: a duplicate TRACKED(/obj/sc_away_spawner,
+/// spawning) broke the compile once maps/ was in the tree); a file only a map's own `#include` under `#if` reaches
+/// (maps/southern_cross/southern_cross_overrides.dm) is not in every build, and a block generated from it names procs the unit-test build
+/// does not have.
+pub fn decl_files(tree: &Tree) -> Vec<&SourceFile> {
+    let included = dme_include_order(&tree.root);
+    tree.select(&crate::tree::MODEL_DM).into_iter().filter(|f| f.rel.starts_with("code/") || included.contains_key(&f.rel)).collect()
+}
+
 pub fn dme_include_order(root: &std::path::Path) -> HashMap<String, usize> {
     let mut out = HashMap::new();
     let Ok(text) = std::fs::read_to_string(root.join("fluffstation.dme")) else { return out };
@@ -279,9 +290,7 @@ impl Decls {
     pub fn get(tree: &Tree) -> Arc<Decls> {
         tree.memo("sem/decls", || {
             let t_decls = std::time::Instant::now();
-            // The model's scope, not only code/: a declaration a person wrote in a maps/ file the .dme includes (TRACKED in
-            // maps/common/common_things.dm) is as real as one in code/, and the generators must not write it a second time.
-            let files = tree.select(&crate::tree::MODEL_DM);
+            let files = decl_files(tree);
             // Per file, cached on disk by content: a one-file edit rescans one file.
             let stored: Vec<Stored> = crate::incr::facts("sem-decls-2", &files, |f| Stored::from(scan_file(f)));
             let default = Stored::default();
@@ -812,13 +821,18 @@ mod tests {
     /// maps/common/common_things.dm's, a duplicate set_spawning, once maps/ was always in the tree).
     #[test]
     fn a_tracked_declaration_in_maps_is_explicit() {
-        let tree = Tree::from_files(vec![
+        let mut tree = Tree::from_files(vec![
             SourceFile::from_text("code/a.dm", "TRACKED(/obj/a, x)\n"),
             SourceFile::from_text("maps/common/m.dm", "/obj/m\n\tvar/spawning = FALSE\nTRACKED(/obj/m, spawning)\n"),
+            SourceFile::from_text("maps/station/only_under_if.dm", "/obj/s\n\tvar/y = 1\nTRACKED(/obj/s, y)\n"),
         ]);
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("fluffstation.dme"), "#include \"code\\a.dm\"\n#include \"maps\\common\\m.dm\"\n").unwrap();
+        tree.root = dir.path().to_path_buf();
         let d = Decls::get(&tree);
         assert!(d.tracked_explicit.get("/obj/m").is_some_and(|v| v.contains("spawning")), "maps/ TRACKED missing: {:?}", d.tracked_explicit);
         assert!(d.tracked_explicit.get("/obj/a").is_some_and(|v| v.contains("x")));
+        assert!(!d.tracked_explicit.contains_key("/obj/s"), "a maps/ file the .dme does not include is not read: {:?}", d.tracked_explicit);
     }
 
     #[test]

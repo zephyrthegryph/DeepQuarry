@@ -48,7 +48,7 @@ const LIST_CALL: &str = "[]";
 /// The var names `V` of every call `set_V(...)` in the tree (a definition, `proc/set_V(` or a type-path `/t/set_V(` at column 0, is not a call).
 pub fn set_calls(tree: &Tree) -> Arc<BTreeSet<String>> {
     tree.memo("gen/auto-set-calls", || {
-        let files = tree.select(&crate::tree::MODEL_DM);
+        let files = crate::sem::decls::decl_files(tree);
         let facts: Vec<Vec<String>> = crate::incr::facts("auto-tracked-set-calls", &files, |f| {
             let mut out: Vec<String> = Vec::new();
             if f.rel == AUTO_REL || !SETTER_PREFIXES.iter().any(|p| f.text().contains(p)) {
