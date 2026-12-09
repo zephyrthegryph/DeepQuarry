@@ -164,7 +164,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/resource)
 /// A var on an entity, by name: null when the entity has none.
 /proc/op_var(datum/D, var_name)
 	if(D && (var_name in D.vars))
-		return D.vars[var_name]
+		return D.get_var_by_name(var_name)
 	return null
 
 /// RES_USES: the held item's use count (its `uses` var).

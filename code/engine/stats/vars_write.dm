@@ -47,7 +47,7 @@
 	var/written = schema_write(E, name, value)
 	if(written == SCHEMA_REJECT)
 		return FALSE
-	var/old = E.vars[name]
+	var/old = E.get_var_by_name(name)
 	if(old == written)
 		return TRUE
 	if(!E.set_var_by_name(name, written))

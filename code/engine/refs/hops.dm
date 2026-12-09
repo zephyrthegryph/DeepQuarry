@@ -24,7 +24,7 @@
 		return T?.loc
 	if(!(segment in at.vars))
 		return null
-	return at.vars[segment]
+	return at.get_var_by_name(segment)
 
 /// The entities that reach `at` through `segment` (the reverse of hop_step()): what is in it for `loc`, everything standing on it at any depth
 /// (and the turf itself) for "turf", everything in it for "area", and the sources whose relation var names it.

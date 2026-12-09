@@ -84,7 +84,7 @@ CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NO
 		stack_trace("reagents(): [holder] ([holder?.type]) is not an atom; only atoms have reagents")
 		return
 	var/max_volume = reagents_volume_of(holder)
-	var/holder_type = (istext(src.holder) && (src.holder in holder.vars)) ? holder.vars[src.holder] : src.holder // nameof(var): the holder's own type var
+	var/holder_type = (istext(src.holder) && (src.holder in holder.vars)) ? holder.get_var_by_name(src.holder) : src.holder // nameof(var): the holder's own type var
 	holder.create_reagents(max_volume, ispath(holder_type, /datum/reagents) ? holder_type : /datum/reagents)
 	// A starting set no transformation can take (every rule needs a reagent or catalyst it lacks) settles to nothing: each add skips its settle.
 	var/list/template = starting_template(holder, max_volume)
@@ -95,7 +95,7 @@ CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NO
 	var/inert = !isnull(ids) && reagents_set_inert(holder.reagents.xform_regime(), ids)
 	var/total = 0
 	for(var/id_var in starts_from)
-		var/id = holder.vars[id_var]
+		var/id = holder.get_var_by_name(id_var)
 		var/amount = reagents_amount_of(holder, starts_from[id_var])
 		if(!id || amount <= 0)
 			continue
@@ -118,7 +118,7 @@ CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NO
 		declared = TRUE
 		holder.reagents.add_reagent(id, amount, reagents_data_of(holder, id), inert)
 	if(contents_from)
-		var/list/rolled = istext(contents_from) && (contents_from in holder.vars) ? holder.vars[contents_from] : holder_call(holder, contents_from)
+		var/list/rolled = istext(contents_from) && (contents_from in holder.vars) ? holder.get_var_by_name(contents_from) : holder_call(holder, contents_from)
 		for(var/id in rolled)
 			var/amount = reagents_amount_of(holder, rolled[id])
 			if(amount <= 0)
@@ -194,7 +194,7 @@ CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NO
 /datum/capability/lib/reagents/proc/declared_ids(atom/holder)
 	. = list()
 	for(var/id_var in starts_from)
-		var/id = holder.vars[id_var]
+		var/id = holder.get_var_by_name(id_var)
 		if(id)
 			. |= id
 	for(var/id in starts)
@@ -210,7 +210,7 @@ CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NO
 /datum/capability/lib/reagents/proc/reagents_volume_of(atom/holder)
 	var/value = volume
 	if(istext(value))
-		value = (value in holder.vars) ? holder.vars[value] : holder_call(holder, value)
+		value = (value in holder.vars) ? holder.get_var_by_name(value) : holder_call(holder, value)
 	return isnum(value) ? value : 0
 
 /// One declared amount: a number (null means 1), nameof(var) or a PROC_REF read from the holder, or a list of such parts summed.
@@ -223,7 +223,7 @@ CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NO
 			sum += reagents_amount_of(holder, part)
 		return sum
 	if(istext(value))
-		value = (value in holder.vars) ? holder.vars[value] : holder_call(holder, value)
+		value = (value in holder.vars) ? holder.get_var_by_name(value) : holder_call(holder, value)
 	return isnum(value) ? value : 0
 
 /// The data reagent `id` is added with: `data[id]`, a list as written, or read from the holder (nameof(var) or a PROC_REF).
@@ -232,7 +232,7 @@ CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NO
 		return null
 	var/value = data[id]
 	if(istext(value))
-		value = (value in holder.vars) ? holder.vars[value] : holder_call(holder, value)
+		value = (value in holder.vars) ? holder.get_var_by_name(value) : holder_call(holder, value)
 	return value
 
 /// A mob that does not take what a belly made refuses a holder whose contents came from one (a dose, a drink, an injection, a feeding).

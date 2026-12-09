@@ -123,7 +123,7 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 /// A setting: the value written in the declaration, or what the holder's var of that name says now.
 /datum/capability/lib/buckle/proc/setting(atom/holder, value)
 	if(istext(value))
-		value = holder.vars[value]
+		value = holder.get_var_by_name(value)
 	return value
 
 /// The occupants a predator sitting down on a full seat would eat (none when the seat has room or the sitter is no predator).

@@ -456,16 +456,16 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 
 		if(BUILDMODE_EDIT)
 			if(pa.Find("left")) //I cant believe this shit actually compiles.
-				if(object.vars.Find(holder.buildmode.varholder))
+				if((holder.buildmode.varholder in object.vars))
 					log_admin("[key_name(user)] modified [object.name]'s [holder.buildmode.varholder] to [holder.buildmode.valueholder]")
 					object.set_var_by_name(holder.buildmode.varholder, holder.buildmode.valueholder)
 					object.datum_flags |= DF_VAR_EDITED
 				else
 					to_chat(user, span_danger("[initial(object.name)] does not have a var called '[holder.buildmode.varholder]'"), type = MESSAGE_TYPE_WARNING)
 			if(pa.Find("right"))
-				if(object.vars.Find(holder.buildmode.varholder))
+				if((holder.buildmode.varholder in object.vars))
 					log_admin("[key_name(user)] modified [object.name]'s [holder.buildmode.varholder] to initial state.")
-					object.set_var_by_name(holder.buildmode.varholder, initial(object.vars[holder.buildmode.varholder]))
+					object.set_var_by_name(holder.buildmode.varholder, object.initial_var_by_name(holder.buildmode.varholder))
 					object.datum_flags |= DF_VAR_EDITED
 				else
 					to_chat(user, span_danger("[initial(object.name)] does not have a var called '[holder.buildmode.varholder]'"), type = MESSAGE_TYPE_WARNING)

@@ -133,23 +133,23 @@
 	mem_count[thing.type] += 24
 	for(var/variable in thing.vars)
 		if(variable == "vars") continue
-		if(islist(thing.vars[variable]))
-			if(!(variable in exclude_vars) && refcount(thing.vars[variable]) > 1 && (thing.vars[variable] in list_of_lists))
-				if(thing.vars[variable] != initial(thing.vars[variable]))
+		if(islist(thing.get_var_by_name(variable)))
+			if(!(variable in exclude_vars) && refcount(thing.get_var_by_name(variable)) > 1 && (thing.get_var_by_name(variable) in list_of_lists))
+				if(thing.get_var_by_name(variable) != thing.initial_var_by_name(variable))
 					mem_count[thing.type] += 16
 					by_variable[variable] += 16
-				list_of_lists[thing.vars[variable]]++
+				list_of_lists[thing.get_var_by_name(variable)]++
 				continue
-			if(thing.vars[variable] != initial(thing.vars[variable]))
-				if(!(variable in exclude_vars) && refcount(thing.vars[variable]) > 1) list_of_lists[thing.vars[variable]] = 1
-				var/mem_size = list_memory_size(thing.vars[variable],list_of_lists)
+			if(thing.get_var_by_name(variable) != thing.initial_var_by_name(variable))
+				if(!(variable in exclude_vars) && refcount(thing.get_var_by_name(variable)) > 1) list_of_lists[thing.get_var_by_name(variable)] = 1
+				var/mem_size = list_memory_size(thing.get_var_by_name(variable),list_of_lists)
 				mem_count[thing.type] += mem_size
 				by_variable[variable] += mem_size
 				if(variable in exclude_vars)
 					continue
 				if(thing.type in list_count) list_count[thing.type]++
 				else list_count[thing.type] = 1
-		else if(thing.vars[variable] != initial(thing.vars[variable]))
+		else if(thing.get_var_by_name(variable) != thing.initial_var_by_name(variable))
 			mem_count[thing.type] += 16
 			by_variable[variable] += 16
 

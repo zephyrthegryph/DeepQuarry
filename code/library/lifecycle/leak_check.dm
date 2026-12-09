@@ -61,7 +61,7 @@ DECLARE_SHARED_CACHE(lifecycle_leak_candidates, GLOBAL_PROC_REF(build_lifecycle_
 		if(ignored[name] || (keep && (name in keep)))
 			continue
 		names += name
-		if(!issaved(D.vars[name]))
+		if(!D.saved_var_by_name(name))
 			tmp_names[name] = TRUE
 	return list(names, tmp_names)
 
@@ -70,7 +70,7 @@ DECLARE_SHARED_CACHE(lifecycle_leak_candidates, GLOBAL_PROC_REF(build_lifecycle_
 /proc/lifecycle_leak_backref(datum/X, datum/D)
 	var/list/names = lifecycle_leak_candidates(X)[1]
 	for(var/name in names)
-		var/value = X.vars[name]
+		var/value = X.get_var_by_name(name)
 		if(value == D)
 			return name
 		if(islist(value))
@@ -128,10 +128,10 @@ DECLARE_SHARED_CACHE(lifecycle_leak_candidates, GLOBAL_PROC_REF(build_lifecycle_
 	var/list/tmp_names = candidates[2]
 	var/list/lines
 	for(var/name in names)
-		var/value = D.vars[name]
+		var/value = D.get_var_by_name(name)
 		if(isnull(value) || istext(value) || isnum(value) || ispath(value))
 			continue
-		if(value == initial(D.vars[name]))
+		if(value == D.initial_var_by_name(name))
 			continue
 		var/what = lifecycle_leak_describe(D, value, strict && !tmp_names[name])
 		if(what)

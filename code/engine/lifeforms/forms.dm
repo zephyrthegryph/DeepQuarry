@@ -115,7 +115,7 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 		var/list_name = lifeform_kinds()[E.kind]
 		if(!list_name)
 			continue
-		var/list/into = P.vars[list_name]
+		var/list/into = P.get_var_by_name(list_name)
 		if(!into)
 			into = list()
 			if(!P.set_var_by_name(list_name, into))

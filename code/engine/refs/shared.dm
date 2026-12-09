@@ -37,7 +37,7 @@
 	for(var/name in D.vars)
 		if(name in list("vars", "gc_destroyed", "sched_rec", "change_listen", "handle_slot", "refs_in", "datum_flags", "tag", "own_holder_ref", "own_slot", "cached_ref"))
 			continue
-		var/value = D.vars[name]
+		var/value = D.get_var_by_name(name)
 		if(!issaved(value) && !islist(value))
 			continue
 		.[name] = md5(def_freeze_value(value, 2))

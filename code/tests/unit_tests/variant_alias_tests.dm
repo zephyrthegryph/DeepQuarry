@@ -5,7 +5,7 @@
 /proc/variant_alias_families()
 	var/list/families = list()
 	for(var/parent in GLOB.variant_tables)
-		var/table = GLOB.vars[GLOB.variant_tables[parent]]
+		var/table = GLOB.get_var_by_name(GLOB.variant_tables[parent])
 		if(islist(table) && length(table))
 			families[parent] = table
 	return families
@@ -50,7 +50,7 @@
 			for(var/var_name in row)
 				if(!row[var_name])
 					continue
-				TEST_ASSERT_EQUAL(S.vars[var_name], row[var_name], "[parent]/[key] has its row's [var_name]")
+				TEST_ASSERT_EQUAL(S.get_var_by_name(var_name), row[var_name], "[parent]/[key] has its row's [var_name]")
 			qdel(S)
 			made++
 	TEST_ASSERT(made > 0, "some sign rows were made")

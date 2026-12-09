@@ -31,7 +31,7 @@
 		TEST_ASSERT(O.vv_edit_var(name, FALSE), "VV edits [name]")
 		rx_drain()
 		TEST_ASSERT_EQUAL(P.hits, 2, "an admin edit of [name] goes through its setter and publishes")
-		TEST_ASSERT(!O.vars[name], "the edit wrote [name]")
+		TEST_ASSERT(!O.get_var_by_name(name), "the edit wrote [name]")
 
 /// NOPOWER is the power capability's state (set_powered(), published as MACHINE_KEY_POWERED), BROKEN the integrity
 /// state (atom_break() / atom_fix(), INTEGRITY_KEY_BROKEN), and use_power the tracked draw mode.

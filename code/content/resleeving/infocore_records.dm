@@ -223,11 +223,11 @@ CAPABILITIES(/datum/transhuman/body_record)
 			if("mind_ref")
 				rel_set(src, nameof(mind_ref), orig.mind_ref) // a relation view: never a raw copy
 				continue
-		if(islist(vars[A]))
-			var/list/L = orig.vars[A]
+		if(islist(get_var_by_name(A)))
+			var/list/L = orig.get_var_by_name(A)
 			set_var_by_name(A, L.Copy())
 			continue
-		set_var_by_name(A, orig.vars[A])
+		set_var_by_name(A, orig.get_var_by_name(A))
 
 /**
  * Spawning a body was once left entirely up to the machine doing it, but bodies are massivley complex

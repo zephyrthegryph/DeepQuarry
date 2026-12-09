@@ -11,7 +11,7 @@
 
 CAPABILITIES(/obj/effect/falling_effect)
 	configure(movable_motion(unacidable = TRUE))
-	map_resolver(GLOBAL_PROC_REF(resolve_falling_effect), vars = list("admin_spawned", "crushing", "falling_type"))
+	map_resolver(GLOBAL_PROC_REF(resolve_falling_effect), reads = list("admin_spawned", "crushing", "falling_type"))
 
 /// The map resolver of falling effects (mapped, or `new` at runtime): drops its falling_type.
 /proc/resolve_falling_effect(atom/loc, path, list/varedits)

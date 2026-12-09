@@ -10,17 +10,17 @@
 	sleep(world.tick_lag * ticks)
 
 /**
- * Waits, a tick at a time and for at most `max_ticks`, until `D.vars[var_name]` is truthy (a non-empty list
+ * Waits, a tick at a time and for at most `max_ticks`, until `D.get_var_by_name(var_name)` is truthy (a non-empty list
  * counts). A world watch's wake is delivered by the kernel's urgent phase, which a loaded world (sharded test
  * boots, overrun ticks) can skip for several ticks, so a positive assertion waits for the delivery itself
  * instead of guessing a tick count with test_ticks(). Returns whether it arrived.
  */
 /proc/test_wait_for(datum/D, var_name, max_ticks = 60)
 	for(var/attempt in 1 to max_ticks)
-		if(test_has_arrived(D.vars[var_name]))
+		if(test_has_arrived(D.get_var_by_name(var_name)))
 			return TRUE
 		sleep(world.tick_lag)
-	return test_has_arrived(D.vars[var_name])
+	return test_has_arrived(D.get_var_by_name(var_name))
 
 /proc/test_has_arrived(value)
 	return islist(value) ? length(value) > 0 : !!value

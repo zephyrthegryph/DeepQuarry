@@ -115,7 +115,10 @@ CAPABILITIES(/datum/pathfinding)
 	return "[type]|[search_actor()?.type]|[text_ref(start)]|[text_ref(goal)]|[target_distance]|[require_adjacency_when_going_adjacent]|[max_path_length]|[adjacency_call]|[heuristic_call]|[turf_path_danger_ignore]|[access_key]"
 
 /datum/pathfinding/proc/debug_log_string()
-	return json_encode(vars)
+	var/list/fields = list()
+	for(var/name in vars)
+		fields[name] = get_var_by_name(name)
+	return json_encode(fields)
 
 /datum/pathfinding_context
 

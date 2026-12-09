@@ -99,7 +99,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 /// A declared value that may be a var name: the instance's value for a string.
 /proc/lifecycle_decl_value(datum/D, value)
 	if(istext(value))
-		return D.vars[value]
+		return D.get_var_by_name(value)
 	return value
 
 
@@ -122,7 +122,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 	for(var/var_name in starts)
 		if(!!early?[var_name] != !!early_pass)
 			continue // the early occupants are built before the Initialize() chain (InitAtom()), the others at its root
-		var/current = D.vars[var_name]
+		var/current = D.get_var_by_name(var_name)
 		var/default = starts[var_name]
 		var/list/start_args = null
 		if(istype(default, /datum/entry)) // pick_one(), when(), a proc, or starts_args = (code/engine/declare/relations.dm)
@@ -131,7 +131,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 			start_args = starts_args_resolve(D, resolved[2]) // OWNER is the holder (code/engine/lifeforms/contents.dm)
 		else if(istext(default))
 			if(default in D.vars)
-				default = D.vars[default] // a var holding the type
+				default = D.get_var_by_name(default) // a var holding the type
 			else
 				// A PROC_REF decides everything: it is called with the var's current value (and whether the holder is map-loaded) and returns
 				// what the var starts with (a type, a list of types, instances it made, or key = instance for an associative owns_many), which
@@ -163,7 +163,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 	return entry_make("holder_var", null, list("var" = var_name))
 
 /proc/own_apply_starts_set(datum/D, var_name, list/settings)
-	var/value = D.vars[var_name]
+	var/value = D.get_var_by_name(var_name)
 	var/list/children = islist(value) ? value : list(value)
 	for(var/datum/child as anything in children)
 		if(!isdatum(child))
@@ -173,7 +173,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 			if(istype(setting, /datum/entry))
 				var/datum/entry/E = setting
 				if(E.kind == "holder_var")
-					setting = D.vars[E.args["var"]]
+					setting = D.get_var_by_name(E.args["var"])
 			var/setter = "set_[key]"
 			if(hascall(child, setter))
 				call(child, setter)(setting)

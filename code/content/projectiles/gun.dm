@@ -19,14 +19,14 @@
 		if(propname == "mode_name")
 			name = propvalue
 		if(isnull(propvalue))
-			LAZYSET(settings, propname, gun.vars[propname]) //better than initial() as it handles list vars like burst_accuracy
+			LAZYSET(settings, propname, gun.get_var_by_name(propname)) //better than initial() as it handles list vars like burst_accuracy
 		else
 			LAZYSET(settings, propname, propvalue)
 
 /datum/firemode/proc/apply_to(obj/item/gun/gun)
 	for(var/propname in settings)
 		var/propvalue = LAZYACCESS(settings, propname)
-		if(gun.vars[propname] == propvalue)
+		if(gun.get_var_by_name(propname) == propvalue)
 			continue
 		gun.set_var_by_name(propname, propvalue)
 		tracked_changed(gun, propname) // a setting the gun tracks (modifystate, charge_cost) redraws what reads it

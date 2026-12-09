@@ -119,7 +119,7 @@ DECLARE_SHARED_CACHE(change_text_read_keys, GLOBAL_PROC_REF(build_change_text_re
 		if(findtext(cond, "."))
 			return change_walk(E, cond)
 		if(cond in E.vars)
-			return E.vars[cond]
+			return E.get_var_by_name(cond)
 	return change_condition(E, cond, shared)
 
 /// A pooled eval context on holder E for a change condition's proc (the caller releases it).
@@ -307,7 +307,7 @@ GLOBAL_VAR_INIT(change_baselines_skipped, 0)
 	var/cond = H.entry.args["cond"]
 	if(H.entry.args["edge"] != ANY || !istext(cond) || findtext(cond, ".") || !(cond in E.vars))
 		return TRUE
-	return islist(E.vars[cond])
+	return islist(E.get_var_by_name(cond))
 
 /// Takes the baseline of E's type-level on_change hooks (called when the holder initializes), silently.
 /proc/hooks_change_baseline(datum/E)

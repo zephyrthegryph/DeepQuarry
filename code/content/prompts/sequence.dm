@@ -56,7 +56,7 @@ CAPABILITIES(/datum/ask_sequence)
 	if(answers && (key in answers))
 		return answers[key]
 	if(sequence_var(key))
-		return vars[key]
+		return get_var_by_name(key)
 	return null
 
 /// Stores an answer: in the declared var named `key`, else in `answers`.
@@ -72,7 +72,9 @@ CAPABILITIES(/datum/ask_sequence)
 	var/static/list/base_vars
 	if(!base_vars)
 		var/datum/ask_sequence/plain = new
-		base_vars = plain.vars.Copy()
+		base_vars = list()
+		for(var/name in plain.vars)
+			base_vars += name
 	return istext(key) && (key in vars) && !(key in base_vars)
 
 /// The steps a sequence type asks when its starter names none (a self-contained set of questions).

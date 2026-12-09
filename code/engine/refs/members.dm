@@ -173,7 +173,7 @@
 	if(entry[OWNE_PARTNER] && entry[OWNE_ARG] != RELS_PLAIN)
 		OWN_REPORT("[source.type].[var_name]: a keyed many cannot be paired (back =); key the references on each side separately")
 		return null
-	var/alist/L = source.vars[var_name]
+	var/alist/L = source.get_var_by_name(var_name)
 	if(isnull(L))
 		L = alist()
 		if(!source.set_var_by_name(var_name, L))

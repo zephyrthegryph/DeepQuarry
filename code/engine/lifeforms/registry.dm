@@ -107,7 +107,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lifeform_index)
 	if(I.filed[SLOT(holder)])
 		registry_unfile(holder, id)
 	var/key_var = E.args["key"]
-	var/key = istext(key_var) && (key_var in holder.vars) ? holder.vars[key_var] : null
+	var/key = istext(key_var) && (key_var in holder.vars) ? holder.get_var_by_name(key_var) : null
 	var/k = isnull(key) ? "" : "[key]"
 	var/z = null
 	var/area/area = null
@@ -192,7 +192,7 @@ GLOBAL_ALIST_EMPTY(radio_listen_via) // holder's slot -> TRUE when its own tuner
 	var/datum/entry/E = C.item
 	var/freq = E.args["freq"]
 	if(istext(freq))
-		freq = (freq in holder.vars) ? holder.vars[freq] : null
+		freq = (freq in holder.vars) ? holder.get_var_by_name(freq) : null
 	var/via = E.args["via"]
 	if(via) // the holder's own tuner keeps its connection and leaves the old frequency (a radio machine's set_frequency())
 		if(freq && GLOB.radio_listen_tuned[SLOT(holder)] != freq)

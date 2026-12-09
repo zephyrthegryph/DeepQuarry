@@ -884,7 +884,7 @@ CAPABILITIES(/obj/item/clothing/glasses/meson/darksight)
 /obj/item/clothing/glasses/proc/overlay() as /atom/movable/screen
 	if(overlay)
 		return overlay
-	return hud_overlay ? GLOB.global_hud.vars[hud_overlay] : null
+	return hud_overlay ? GLOB.global_hud.get_var_by_name(hud_overlay) : null
 
 CAPABILITIES(/obj/item/clothing/glasses/night/vox)
 	fits_as(FIT_VOX)

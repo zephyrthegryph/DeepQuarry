@@ -34,7 +34,7 @@
 /// The stock build of a per_type() var that only interns the type's own value: per_type(nameof(attacktext), TYPE_PROC_REF(/datum, per_type_own)) makes every
 /// instance of the type share the first one's list (the table an Initialize() once interned by hand).
 /datum/proc/per_type_own(var_name)
-	return vars[var_name]
+	return get_var_by_name(var_name)
 
 /// type -> var -> the built table.
 /proc/per_type_tables()
@@ -53,7 +53,7 @@
 		if(!(var_name in holder.vars))
 			declare_report("[C.origin]: per_type(\"[var_name]\") on [holder.type]: no such var")
 			continue
-		if(E.args["cow"] && !isnull(holder.vars[var_name]))
+		if(E.args["cow"] && !isnull(holder.get_var_by_name(var_name)))
 			continue // a map edit or a param gave this instance its own list
 		if(!(var_name in mine))
 			mine[var_name] = call(holder, E.args["build"])(var_name) // build(var_name): one build proc may serve several vars

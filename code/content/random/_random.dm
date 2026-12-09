@@ -58,7 +58,7 @@ GLOBAL_LIST_EMPTY(multi_point_spawns)
 	var/item_path  // Item type to spawn
 
 CAPABILITIES(/obj/random_multi)
-	map_resolver(GLOBAL_PROC_REF(resolve_random_multi), vars = list("id", "item_path", "weight"))
+	map_resolver(GLOBAL_PROC_REF(resolve_random_multi), reads = list("id", "item_path", "weight"))
 
 /// The map resolver of multi-point spawn points: a weighted row in the point's group.
 /proc/resolve_random_multi(atom/loc, path, list/varedits)

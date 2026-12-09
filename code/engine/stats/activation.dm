@@ -37,7 +37,7 @@
 		if(!(spec in declarer.vars))
 			declare_report("[A.def.key] on [A.holder()?.type]: a while_slotted contributes() reads nameof(v) of the side that declares it; [declarer.type] has no var [spec]")
 			return FALSE
-		spec = declarer.vars[spec]
+		spec = declarer.get_var_by_name(spec)
 	if(islist(spec) || (isnum(spec) && (stat_def_of(spec) || spec >= CAPKEY_ID_BASE)) || (istext(spec) && length(spec)))
 		declare_report("[A.def.key] on [A.holder()?.type]: a granted capability's contributes() takes a constant value; a var, stat, key or proc read belongs in the holder's own CAPABILITIES list")
 		return FALSE

@@ -14,7 +14,7 @@
 
 /// The record's setting for a mechanic: PREF_YES, PREF_NO or PREF_ASK.
 /proc/pref_setting_of(datum/record/vore_prefs/R, datum/pref_mechanic/M)
-	var/value = R.vars[M.field]
+	var/value = R.get_var_by_name(M.field)
 	if(M.flag)
 		return (value & M.flag) ? PREF_YES : PREF_NO
 	if(value == PREF_ASK)
@@ -43,7 +43,7 @@
 /proc/pref_record_set(datum/record/vore_prefs/R, datum/pref_mechanic/M, setting)
 	var/value = setting
 	if(M.flag)
-		value = R.vars[M.field]
+		value = R.get_var_by_name(M.field)
 		if(setting == PREF_YES)
 			value |= M.flag
 		else
@@ -65,7 +65,7 @@
 /proc/pref_encode(datum/record/vore_prefs/R)
 	var/list/out = list()
 	for(var/field in pref_saved_fields(R))
-		var/value = R.vars[field]
+		var/value = R.get_var_by_name(field)
 		if(islist(value))
 			var/list/L = value
 			value = L.Copy()
@@ -79,7 +79,7 @@
 		if(!(field in json))
 			continue
 		var/value = json[field]
-		var/default = R.vars[field]
+		var/default = R.get_var_by_name(field)
 		if(isnum(default))
 			if(!isnum(value))
 				continue
@@ -119,7 +119,7 @@
 		var/datum/pref_mechanic/M = GLOB.pref_mechanics[id]
 		if(M.flag)
 			continue
-		record_write(R, M.field, clamp(round(R.vars[M.field]), PREF_NO, PREF_ASK))
+		record_write(R, M.field, clamp(round(R.get_var_by_name(M.field)), PREF_NO, PREF_ASK))
 	pref_rules_sanitize(R)
 	pref_names_sanitize(R)
 	R.max_voreoverlay_alpha = clamp(R.max_voreoverlay_alpha, 0, 255)

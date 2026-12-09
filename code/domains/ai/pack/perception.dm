@@ -291,7 +291,7 @@ GLOBAL_VAR_INIT(ai_pack_view_builds, 0)
 
 /// One perception list brought to `want` by removing what is gone and adding what is new. TRUE when anything changed.
 /datum/world_model/proc/swap_perceived(var_name, list/want)
-	var/list/have = vars[var_name]
+	var/list/have = get_var_by_name(var_name)
 	if(!length(have) && !length(want))
 		return FALSE
 	var/changed = FALSE

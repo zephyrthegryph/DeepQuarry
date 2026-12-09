@@ -71,7 +71,7 @@ cap_keys(CAP_LOCK, LOCKED = MSG(lock/is_unlocked))
 /datum/capability/lib/lock/on_holder_init(datum/act/eval/A)
 	var/wanted = starts_locked
 	if(istext(wanted))
-		wanted = A.holder.vars[wanted]
+		wanted = A.holder.get_var_by_name(wanted)
 	if(wanted)
 		key_set(A.holder, LOCK_LOCKED, TRUE)
 

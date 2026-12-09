@@ -48,7 +48,7 @@
 		if(!admin_can(C, R.rights))
 			return "no admin rights"
 	if(R.usable_state)
-		var/datum/tgui_state/S = GLOB.vars["tgui_[R.usable_state]_state"]
+		var/datum/tgui_state/S = GLOB.get_var_by_name("tgui_[R.usable_state]_state")
 		if(!ismob(answerer) || !subject || !istype(S) || S.can_use_topic(subject, answerer) < STATUS_INTERACTIVE)
 			return "can't use it"
 	return R.recheck_extra()

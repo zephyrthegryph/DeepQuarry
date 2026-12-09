@@ -348,7 +348,7 @@ DECLARE_SHARED_CACHE(loot_type_hashes, GLOBAL_PROC_REF(build_loot_type_hash), SC
 // ---- /obj/random ----
 
 CAPABILITIES(/obj/random)
-	map_resolver(GLOBAL_PROC_REF(resolve_loot), vars = list("drop_get_turf"))
+	map_resolver(GLOBAL_PROC_REF(resolve_loot), reads = list("drop_get_turf"))
 
 /// The map resolver of /obj/random: rolls its declaration where the spawner stands and applies the
 /// spawner's mapped offset and direction to what it made. Returns what it created (TRUE-ish for

@@ -58,7 +58,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/tickets)
 		return
 	new_ticket.metrics_state_event()
 	// own_move() appended it; slide it back to its sorted position.
-	var/list/ticket_list = vars[list_var]
+	var/list/ticket_list = get_var_by_name(list_var)
 	var/num_tickets = length(ticket_list)
 	for(var/I in 1 to num_tickets - 1)
 		var/datum/ticket/T = ticket_list[I]

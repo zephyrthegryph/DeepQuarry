@@ -266,7 +266,7 @@ CAPABILITIES(/obj/e0_fixture/cabinet)
 
 /// The value of a var an engine has not declared yet (a base stat, a material), or null while the var does not exist.
 /proc/e0_var(datum/entity, var_name)
-	return (var_name in entity.vars) ? entity.vars[var_name] : null
+	return (var_name in entity.vars) ? entity.get_var_by_name(var_name) : null
 
 /// TRUE when a menu read (action_options()) lists `key`, optionally only when it is enabled.
 /proc/e0_menu_has(list/menu, key, enabled_only = FALSE)

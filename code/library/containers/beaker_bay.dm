@@ -44,7 +44,7 @@ CAPABILITY_TYPE(beaker_bay, CAP_BEAKER_BAY, /datum/capability/lib/beaker_bay, ke
 /// or null when the bay was empty.
 /proc/beaker_bay_eject(atom/holder, slot_var)
 	var/datum/capability/lib/beaker_bay/bay = cap_of(holder, CAP_BEAKER_BAY, slot_var)
-	var/atom/movable/thing = holder.vars[slot_var]
+	var/atom/movable/thing = holder.get_var_by_name(slot_var)
 	if(!istype(thing))
 		return null
 	var/turf/here = get_turf(holder)

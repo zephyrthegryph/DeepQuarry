@@ -703,7 +703,7 @@
 	var/list/seen = list()
 	var/list/sizes = list()
 	for(var/name in GLOB.vars)
-		var/value = GLOB.vars[name]
+		var/value = GLOB.get_var_by_name(name)
 		if(!islist(value) && !istype(value, /datum))
 			continue
 		var/list/counts = list(0, 0)
@@ -729,7 +729,7 @@
 				var/datum/D = thing
 				counts[2]++
 				for(var/var_name in D.vars)
-					var/v = D.vars[var_name]
+					var/v = D.get_var_by_name(var_name)
 					if(islist(v) && var_name != "vars")
 						stack += list(v)
 			CHECK_TICK
