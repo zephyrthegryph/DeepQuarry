@@ -170,6 +170,8 @@ enum Undo {
     String(usize, DmString),
     /// The world's global initializer procedure before an initializer row moved.
     WorldInitializer(u32),
+    /// An instance's initializer procedure before a map or modified initializer row moved.
+    Instance(usize, u32),
     /// The composition state's initializer slots and retained images before this composition replaced them.
     Rows(Arc<Vec<procedure_plan::Slot<dm_link::InitializerIdentity>>>, RetainedImages),
 }
@@ -184,7 +186,7 @@ impl UndoLog {
             match undo {
                 // A string written in place or the world record: the encoder writes every table, reusing rows.
                 Undo::Class(..) | Undo::Classes(..) | Undo::Lists(..) | Undo::Procs(..) | Undo::String(..)
-                | Undo::WorldInitializer(_) => return None,
+                | Undo::WorldInitializer(_) | Undo::Instance(..) => return None,
                 Undo::ClassState(..) | Undo::Procedures(..) | Undo::Rows(..) => {}
                 Undo::Proc(index, _) => changed.procs.push(*index),
                 Undo::List(index, _) => changed.lists.push(*index),
@@ -246,6 +248,7 @@ impl UndoLog {
                 }
                 Undo::String(index, row) => dmb.strings[index] = row,
                 Undo::WorldInitializer(id) => dmb.world.ids[4] = id,
+                Undo::Instance(index, id) => dmb.instances[index].initializer = id,
                 Undo::Rows(initializers, images) => {
                     state.initializer_slots = initializers;
                     state.images = images;
@@ -253,6 +256,26 @@ impl UndoLog {
             }
         }
     }
+}
+
+/// A moved map or modified initializer's attachment: every instance holding its old procedure index holds the new one,
+/// the index the non-text stage writes (`map_output`: the initializer key's table index). One pass over the old-to-new
+/// map, so two moves that exchange rows are not applied twice.
+fn attach_instances(dmb: &mut Dmb, undo: &mut UndoLog, moved: &HashMap<u32, u32>) -> usize {
+    if moved.is_empty() {
+        return 0;
+    }
+    let mut written = 0;
+    for (index, instance) in dmb.instances.iter_mut().enumerate() {
+        if let Some(&new) = moved.get(&instance.initializer) {
+            undo.0.push(Undo::Instance(index, std::mem::replace(&mut instance.initializer, new)));
+            written += 1;
+        }
+    }
+    if report() {
+        crate::daemon_eprintln!("native compose: {written} instance initializers follow {} moved rows", moved.len());
+    }
+    written
 }
 
 /// A row of the procedure table the delta dirtied (an index into the state's slots after admission).
@@ -326,6 +349,8 @@ struct Admitted {
     /// The request's images (the state's on success).
     images: RetainedImages,
     census: Census,
+    /// Moved map and modified instance initializers, old index to new.
+    instance_initializers: HashMap<u32, u32>,
 }
 
 /// The link keys a class of `set` owns: its class record and its class-side lists (its declaration records are
@@ -351,6 +376,9 @@ struct Invalid {
     procedures: HashSet<u32>,
     variables: HashSet<u32>,
     lists: HashSet<u32>,
+    /// A moved map or modified instance's initializer: old index to new. The instances holding the old index are its
+    /// attachment, written again with the new one (`attach_instances`).
+    instance_initializers: HashMap<u32, u32>,
 }
 impl Invalid {
     fn of(delta: &dm_link::session::LinkDelta) -> Self {
@@ -365,6 +393,11 @@ impl Invalid {
                 _ => continue,
             };
             table.insert(index);
+        }
+        for &(key, old, new) in &delta.moved {
+            if let Key::Initializer(dm_link::InitializerIdentity::Map { .. } | dm_link::InitializerIdentity::Modified(_)) = key {
+                invalid.instance_initializers.insert(old, new);
+            }
         }
         invalid
     }
@@ -541,7 +574,11 @@ fn users(dmb: &Dmb, invalid: &Invalid) -> Result<Users, String> {
     if dmb
         .instances
         .iter()
-        .any(|instance| (instance.kind != 8 && invalid.class(instance.class)) || invalid.procedure(instance.initializer))
+        .any(|instance| {
+            (instance.kind != 8 && invalid.class(instance.class))
+                || (invalid.procedure(instance.initializer)
+                    && !invalid.instance_initializers.contains_key(&instance.initializer))
+        })
     {
         return named("an instance");
     }
@@ -616,7 +653,7 @@ fn admit(
     for (key, _, _) in &delta.moved {
         match key {
             Key::String(_) | Key::LocalVariable { .. } | Key::ListRow { .. } | Key::Proc { .. } | Key::Verb { .. } => {}
-            Key::Initializer(dm_link::InitializerIdentity::Global | dm_link::InitializerIdentity::Class(_)) => {}
+            Key::Initializer(_) => {}
             Key::Type(path) | Key::Variable { owner: path, .. } => {
                 if set.insert(*path) {
                     census.owners += 1;
@@ -627,6 +664,7 @@ fn admit(
     }
     let invalid = Invalid::of(delta);
     census.invalid = invalid.len();
+    let instance_initializers = invalid.instance_initializers.clone();
     let held = if census.invalid == 0 {
         Users { classes: BTreeSet::new(), procedures: BTreeSet::new() }
     } else {
@@ -955,7 +993,7 @@ fn admit(
             }
         }
     }
-    Ok(Admitted { rows: rows.into_iter().collect(), set, procedures, initializers, images, census })
+    Ok(Admitted { rows: rows.into_iter().collect(), set, procedures, initializers, images, census, instance_initializers })
 }
 
 /// Compose from the delta when the request admits it: `Ok(None)` composes in full (the reason is logged).
@@ -984,7 +1022,7 @@ pub(super) fn compose(
     let mut undo = UndoLog::default();
     let mut census = Census::default();
     let admitted = admit(&state, &dmb, engine, batch, projection, values, stage, symbols).and_then(|admitted| {
-        let Admitted { rows, set, procedures, initializers, images, census: admitted_census } = admitted;
+        let Admitted { rows, set, procedures, initializers, images, census: admitted_census, instance_initializers } = admitted;
         census = admitted_census;
         if seed.admit_same(&dmb).is_none() {
             return Err("the retained string seed does not cover the retained model".into());
@@ -1064,6 +1102,7 @@ pub(super) fn compose(
             let old = state.certificates.remove(&index);
             undo.0.push(Undo::Certificate(index, old));
         }
+        attach_instances(&mut dmb, &mut undo, &instance_initializers);
         Ok((rows, set, index, tails, next_seed))
     });
     let (rows, set, mut string_index, tails, next_seed) = match admitted {
@@ -1820,8 +1859,8 @@ fn rewrite(
                     )
                 })?;
                 // The row's attachment, as the full composition's emission writes it: the world's global initializer,
-                // a class's initializer procedure. A map or modified instance's initializer is the non-text stage's
-                // (admission refused an instance holding a moved index).
+                // a class's initializer procedure. A map or modified instance's initializer is the instances holding
+                // its index (`attach_instances`, after the rows).
                 match slot.identity {
                     dm_link::InitializerIdentity::Global => {
                         if dmb.world.ids[4] != index {
@@ -2099,6 +2138,32 @@ mod tests {
         assert!(found.procedures.contains(&with_local) && !found.procedures.contains(&named));
         dmb.world.server_name = gone;
         assert!(users(&dmb, &invalid).is_err());
+    }
+
+    /// A moved map initializer: the instances holding its old index hold the new one, once each, an exchange of two
+    /// rows included; undone, they hold the old ones again.
+    #[test]
+    fn instances_follow_a_moved_initializer() {
+        let mut dmb = template();
+        let template_instance = dmb.instances.first().cloned().unwrap_or(byond_dmb::dmb::Instance { kind: 0, class: 0, initializer: 0 });
+        dmb.instances.clear();
+        for initializer in [5, 7, 5, 9] {
+            dmb.instances.push(byond_dmb::dmb::Instance { initializer, ..template_instance.clone() });
+        }
+        let mut undo = UndoLog::default();
+        let moved = HashMap::from([(5, 7), (7, 5)]);
+        assert_eq!(attach_instances(&mut dmb, &mut undo, &moved), 3);
+        assert_eq!(dmb.instances.iter().map(|i| i.initializer).collect::<Vec<_>>(), vec![7, 5, 7, 9]);
+        let held: Vec<(usize, u32)> = undo
+            .0
+            .iter()
+            .filter_map(|undo| match undo {
+                Undo::Instance(index, old) => Some((*index, *old)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(held, vec![(0, 5), (1, 7), (2, 5)]);
+        assert!(undo.changed_rows().is_none());
     }
 
     /// The string index after a removed string's row was filled by the table's last string and the tail cut equals the
