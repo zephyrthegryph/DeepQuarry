@@ -7,11 +7,11 @@
 	w_class = ITEMSIZE_TINY
 	MATERIAL_BULK(MAT_STEEL, 500)
 
-	var/gps_tag = "GEN0"
-	var/long_range = FALSE		// If true, can see farther, depending on get_map_levels().
-	var/local_mode = FALSE		// If true, only GPS signals of the same Z level are shown.
-	var/hide_signal = FALSE		// If true, signal is not visible to other GPS devices.
-	var/can_hide_signal = FALSE	// If it can toggle the above var.
+	var/gps_tag = "GEN0" as text
+	var/long_range = FALSE as num		// If true, can see farther, depending on get_map_levels().
+	var/local_mode = FALSE as num		// If true, only GPS signals of the same Z level are shown.
+	var/hide_signal = FALSE as num		// If true, signal is not visible to other GPS devices.
+	var/can_hide_signal = FALSE as num	// If it can toggle the above var.
 
 	var/list/tracking_devices
 	var/list/showing_tracked_names
@@ -19,11 +19,11 @@
 	var/theme
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 REGISTRY_MEMBERSHIP(/obj/item/gps, REGISTRY_GPS)
 /// Will not show other signals or emit its own signal if false.
-/obj/item/gps/var/tracking = FALSE
+/obj/item/gps/var/tracking = FALSE as num
 /// The mob carrying it (a relation view).
 /obj/item/gps/var/mob/holder
 

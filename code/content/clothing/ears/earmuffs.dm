@@ -16,7 +16,7 @@ CAPABILITIES(/obj/item/clothing/ears/earmuffs)
 /obj/item/clothing/ears/earmuffs/headphones
 	name = "headphones"
 	desc = "Unce unce unce unce."
-	var/headphones_on = 0
+	var/headphones_on = 0 as num
 	icon_state = "headphones_off"
 	item_state_slots = list(slot_r_hand_str = "headphones", slot_l_hand_str = "headphones")
 

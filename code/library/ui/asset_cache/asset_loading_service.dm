@@ -7,13 +7,13 @@ SYSTEM_DEF(asset_loading)
 	name = "Asset Loading"
 	periodic_runlevels = RUNLEVEL_LOBBY | RUNLEVELS_DEFAULT
 	var/list/datum/asset/generate_queue = list()
-	var/assets_generating = 0
-	var/max_concurrent_batched_generations = 2
-	var/last_queue_len = 0
+	var/assets_generating = 0 as num
+	var/max_concurrent_batched_generations = 2 as num
+	var/last_queue_len = 0 as num
 	/// The cost of draining the queue, logged when it empties (ASSET_LOADING_COST): the main-thread ms of every step, the longest step, and the steps.
-	var/drain_ms = 0
-	var/drain_max_ms = 0
-	var/drain_steps = 0
+	var/drain_ms = 0 as num
+	var/drain_max_ms = 0 as num
+	var/drain_steps = 0 as num
 
 /datum/system/asset_loading/reactions()
 	. = ..()

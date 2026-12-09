@@ -22,7 +22,7 @@
 	var/tmp/gc_destroyed
 	/// The LIFECYCLE_PHASE_* its destroy transaction has reached (0: alive). Read through
 	/// LIFECYCLE_DYING() / OWN_GUARD(); written only by destroy_transaction_phases().
-	var/tmp/destroy_phase = 0
+	var/tmp/destroy_phase = 0 as num
 
 	/// Open uis owned by this datum
 	/// Lazy, since this case is semi rare
@@ -31,7 +31,7 @@
 	/// Status traits attached to this datum. associative list of the form: list(trait name (string) = list(source1, source2, source3,...))
 
 	/// Datum level flags
-	var/tmp/datum_flags = NONE
+	var/tmp/datum_flags = NONE as num
 
 
 
@@ -49,7 +49,7 @@
 
 	// If we have called dump_harddel_info already. Used to avoid duped calls (since we call it immediately in some cases on failure to process)
 	// Create and destroy is weird and I wanna cover my bases
-	var/tmp/harddel_deets_dumped = FALSE
+	var/tmp/harddel_deets_dumped = FALSE as num
 
 /**
  * Called when a href for this datum is clicked

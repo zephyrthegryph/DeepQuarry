@@ -10,14 +10,14 @@
 
 	//TGUI Helper Vars
 	tgui_id = "EntityNarrate"
-	var/tgui_selection_mode = 0 //0 for single entity, 1 for multi entity
-	var/tgui_selected_name = "" //String for single selection in-game name
-	var/tgui_selected_type = "" //String for single selection type
-	var/tgui_selected_id = ""   //String to retrieve ref from entity_refs
+	var/tgui_selection_mode = 0 as num //0 for single entity, 1 for multi entity
+	var/tgui_selected_name = "" as text //String for single selection in-game name
+	var/tgui_selected_type = "" as text //String for single selection type
+	var/tgui_selected_id = "" as text   //String to retrieve ref from entity_refs
 	var/atom/tgui_selected_refs //the selected object (a relation view)
 	var/list/tgui_selected_id_multi //List of strings containing mob ids for multi selection
-	var/tgui_narrate_mode = 0 //0 for speak, 1 for emote
-	var/tgui_narrate_privacy = 0 //0 for loud, 1 for subtle
+	var/tgui_narrate_mode = 0 as num //0 for speak, 1 for emote
+	var/tgui_narrate_privacy = 0 as num //0 for loud, 1 for subtle
 	COOLDOWN_DECLARE(tgui_message_cooldown) // int to avoid spam
 
 CAPABILITIES(/datum/entity_narrate)

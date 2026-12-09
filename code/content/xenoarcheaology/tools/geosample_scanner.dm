@@ -29,18 +29,18 @@
 
 	flags = OPENCONTAINER
 
-	var/report_num = 0
+	var/report_num = 0 as num
 	var/tmp/obj/item/scanned_item
-	var/last_scan_data = "No scans on record."
-	var/scan_progress = 0
+	var/last_scan_data = "No scans on record." as text
+	var/scan_progress = 0 as num
 
 	// Mechanics:tm:
-	var/scanner_rpm = 0
-	var/scanner_rpm_delta = 0
+	var/scanner_rpm = 0 as num
+	var/scanner_rpm_delta = 0 as num
 
-	var/radiation = 0
+	var/radiation = 0 as num
 
-	var/heat = 0
+	var/heat = 0 as num
 
 MSG_DEF_SELF(radiocarbon_spectrometer/scanning, "you can't do that while it's scanning")
 MSG_DEF_SELF(radiocarbon_spectrometer/no_item, "insert an item to scan")
@@ -185,7 +185,7 @@ CAPABILITIES(/obj/machinery/radiocarbon_spectrometer)
 	set_radiation(CLAMP(radiation + RADIATION_INJECTION_AMT, 0, RADIATION_MAX))
 	return TRUE
 
-/obj/machinery/radiocarbon_spectrometer/var/scanning = FALSE
+/obj/machinery/radiocarbon_spectrometer/var/scanning = FALSE as num
 /// Runs the scan while scanning (start_scanning() .. stop_scanning()).
 /obj/machinery/radiocarbon_spectrometer/proc/work_step(datum/act/timer/A)
 	if(!scanned_item() || scanned_item().loc != src)

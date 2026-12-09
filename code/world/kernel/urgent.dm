@@ -14,11 +14,11 @@
 /datum/urgent_request
 	var/datum/work_item/work
 	/// The slot of the member the work runs for, or 0 for a memberless item (member() reads it back): the request keeps no reference to it.
-	var/member_slot = 0
+	var/member_slot = 0 as num
 	/// Absolute world.time by which the work should have run.
-	var/deadline = 0
-	var/requested_at = 0
-	var/breached = FALSE
+	var/deadline = 0 as num
+	var/requested_at = 0 as num
+	var/breached = FALSE as num
 
 /// The member the work runs for, or null for a memberless item or once it is deleted.
 /datum/urgent_request/proc/member()

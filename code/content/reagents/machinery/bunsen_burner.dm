@@ -4,11 +4,11 @@
 	icon = 'icons/obj/device.dmi'
 	icon_state = "bunsen0"
 	/// Heat the flame puts into the burner and what sits on it, W.
-	var/heat_power = BUNSEN_HEAT_POWER
+	var/heat_power = BUNSEN_HEAT_POWER as num
 	circuit = VARIANT(/obj/item/circuitboard/bunsen_burner)
 	var/obj/item/reagent_containers/held_container
 
-/obj/machinery/bunsen_burner/var/heating = FALSE
+/obj/machinery/bunsen_burner/var/heating = FALSE as num
 /// Boils its container while heating (start_boiling() .. end_boil()).
 // The holder resizes to match the boiling container.
 

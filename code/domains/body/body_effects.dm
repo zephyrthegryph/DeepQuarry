@@ -45,35 +45,35 @@
 	/// MESSAGE_TYPE_* the chat panel files on_created_text and on_expired_text under; null lets the panel sort them by span class.
 	var/message_type
 	/// Hidden from OOC listings.
-	var/hidden = FALSE
+	var/hidden = FALSE as num
 	/// MODIFIER_STACK_EXTEND (reapplying refreshes to the longer duration), MODIFIER_STACK_FORBID
 	/// (reapplying does nothing) or MODIFIER_STACK_ALLOWED (each application is a stack with its
 	/// own timer).
-	var/stacks = MODIFIER_STACK_EXTEND
+	var/stacks = MODIFIER_STACK_EXTEND as num
 	/// Overlay icon_state (icons/mob/modifier_effects.dmi) drawn on the mob while the effect is on.
 	var/mob_overlay_state
 	var/effect_color
 	/// Use icons/mob/modifier_effects_vr.dmi for the overlay.
-	var/icon_override = FALSE
+	var/icon_override = FALSE as num
 	/// A persistent trait of the character: recorded on the identity, so it follows cloning.
-	var/genetic = FALSE
+	var/genetic = FALSE as num
 	/// The client sees the world tinted this colour (or colour matrix) while the effect is on.
 	var/client_color
 	/// Wire colour replacement list while the effect is on (colourblindness).
 	var/list/wire_colors_replace
 	/// A filter added to the mob while the effect is on (a filter parameter list).
 	var/list/filter_parameters
-	var/filter_priority = 1
+	var/filter_priority = 1 as num
 	/// Deciseconds. When set, on_tick(L) runs this often (on the effect's clock) while it is on.
-	var/tick_interval = 0
+	var/tick_interval = 0 as num
 	/// Count duration and ticks in real time rather than the mob's (bio) clock. For effects
 	/// that must keep running while the body is in stasis (stasis itself).
-	var/world_clock = FALSE
+	var/world_clock = FALSE as num
 	/// Ends (silently) when the mob dies. Checked on each tick and on death.
-	var/end_on_death = FALSE
+	var/end_on_death = FALSE as num
 	/// An aura: ends when its origin is gone or further than this many tiles away. Checked
 	/// every tick; set tick_interval with it.
-	var/aura_max_distance = 0
+	var/aura_max_distance = 0 as num
 
 /// Called once when the first stack takes hold. Definitions are shared: keep no state here.
 /datum/body_effect/proc/on_start(mob/living/L)

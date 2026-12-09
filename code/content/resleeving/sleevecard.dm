@@ -100,7 +100,7 @@ MSG_DEF_SELF(sleevecard/no_backup, span_notice("Your sleevemate flashes an error
 	name = "sleevecard" //Has the same name as the card for consistency, but this is the MOB in the card.
 
 	ram = 35
-	var/emagged = FALSE
+	var/emagged = FALSE as num
 
 CAPABILITIES(/mob/living/silicon/pai/infomorph)
 	setup(PROC_REF(set_up_pda))

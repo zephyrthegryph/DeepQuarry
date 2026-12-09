@@ -7,12 +7,12 @@
 	use_power = USE_POWER_IDLE
 	anchored = TRUE
 	dir = EAST
-	var/material = "stone"
-	var/identifier = "statue"
-	var/adjective = "hardens"
-	var/tint = "#ffffff"
-	var/able_to_unpetrify = TRUE
-	var/discard_clothes = TRUE
+	var/material = "stone" as text
+	var/identifier = "statue" as text
+	var/adjective = "hardens" as text
+	var/tint = "#ffffff" as text
+	var/able_to_unpetrify = TRUE as num
+	var/discard_clothes = TRUE as num
 	var/mob/living/carbon/human/target
 	var/list/remotes
 

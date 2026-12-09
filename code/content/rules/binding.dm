@@ -84,7 +84,7 @@ CAPABILITIES_PART(/datum, rules)
 /datum/rule_type_table
 	/// Shared rule list (rules_for_type()).
 	var/list/rules
-	var/count = 0
+	var/count = 0 as num
 	/// Every key kind a trigger of these rules watches. Publishing a kind no
 	/// live watch reads is a cheap no-op.
 	var/list/key_kinds
@@ -112,11 +112,11 @@ CAPABILITIES_PART(/datum, rules)
 	/// Shared per-type table (rules, key kinds): a registered rule_type_table (implicitly shared).
 	var/datum/rule_type_table/table
 	/// Bit per rule: its condition held at the last look.
-	var/holding = 0
+	var/holding = 0 as num
 	/// Bit per rule: subscribed and not done.
-	var/live = 0
+	var/live = 0 as num
 	/// Bit per rule: fired at least once.
-	var/fired = 0
+	var/fired = 0 as num
 	/// Flat [rule index, token, rule index, token, ...] for every live subscription.
 	var/list/tokens
 	/// Per rule, for a hold_for rule: the deciseconds of holding still to go while its count is paused (null before it first holds), or RULE_HOLD_SPENT once it
@@ -127,7 +127,7 @@ CAPABILITIES_PART(/datum, rules)
 	/// DM-owned key kind (text) -> live subscriptions of this binding's rules to it, or null: rx_on_key() and rx_cancel() keep it.
 	var/list/key_subs
 	/// TRUE while a merged key wake is waiting for its tick.
-	var/key_wake_pending = FALSE
+	var/key_wake_pending = FALSE as num
 	/// Every world watch made for this binding (rx_*), deleted with it.
 	/// Deleted by Destroy() (rx_clear()), not by the lifecycle's owned-var pass: it is a
 	/// plain list, and qdel() refuses lists.

@@ -2,12 +2,12 @@
 /obj/effect/map_effect/radiation_emitter
 	name = "radiation emitter"
 	icon_state = "radiation_emitter"
-	var/range = 3
-	var/radiation_power = 30 // Bigger numbers means more radiation.
+	var/range = 3 as num
+	var/radiation_power = 30 as num // Bigger numbers means more radiation.
 	COOLDOWN_DECLARE(event_cooldown)
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
 	var/active = null
-	var/strength = 50
+	var/strength = 50 as num
 
 /// Radiates only while a client is near (STAT_RELEVANCE, a map effect is proximity tracked): otherwise the every() parks.
 CAPABILITIES(/obj/effect/map_effect/radiation_emitter)

@@ -21,14 +21,14 @@ This allows for events that have their announcement happen after the end itself.
 
 //
 /datum/event2/event
-	var/announced = FALSE	// Is set to TRUE when `announce()` is called by `process()`.
-	var/started = FALSE		// Is set to TRUE when `start()` is called by `process()`.
-	var/ended = FALSE		// Is set to TRUE when `end()` is called by `process()`.
-	var/finished = FALSE	// Is set to TRUE when `ended` and `announced` are TRUE.
+	var/announced = FALSE as num	// Is set to TRUE when `announce()` is called by `process()`.
+	var/started = FALSE as num		// Is set to TRUE when `start()` is called by `process()`.
+	var/ended = FALSE as num		// Is set to TRUE when `end()` is called by `process()`.
+	var/finished = FALSE as num	// Is set to TRUE when `ended` and `announced` are TRUE.
 
 	// `world.time`s when this event started, and finished, for bookkeeping.
-	var/time_started = 0
-	var/time_finished = 0
+	var/time_started = 0 as num
+	var/time_finished = 0 as num
 
 	// If these are set, the announcement will be delayed by a random time between the lower and upper bounds.
 	// If the upper bound is not defined, then it will use the lower bound instead.

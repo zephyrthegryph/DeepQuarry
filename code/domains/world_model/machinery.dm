@@ -95,7 +95,7 @@ Class Procs:
 	w_class = ITEMSIZE_NO_CONTAINER
 	layer = UNDER_JUNK_LAYER
 
-	var/use_power = USE_POWER_IDLE
+	var/use_power = USE_POWER_IDLE as num
 		//0 = dont run the auto
 		//1 = run auto, use idle
 		//2 = run auto, use active
@@ -104,7 +104,7 @@ Class Procs:
 	/// handling (rel_set() in Initialize and area_changed()).
 	var/tmp/area/power_area // ALLOW(base_vars): the machine-to-area relation (links() in this block) that area_gives_equip() and its siblings and the three demand contributions read; every powered machine has one, set by machinery_power.dm on move, so no subset of types could hold it
 	/// The has_power reading power_change() last acted on: a flip is a difference from it (power_change()'s result).
-	var/tmp/power_seen = TRUE // ALLOW(base_vars): the has_power reading power_change() last acted on; about 144 hand calls of power_change() across types reach it besides the on_change hook, so it dedups on every machine type, not one capability
+	var/tmp/power_seen = TRUE as num // ALLOW(base_vars): the has_power reading power_change() last acted on; about 144 hand calls of power_change() across types reach it besides the on_change hook, so it dedups on every machine type, not one capability
 	/// The part objects adopt_parts() found in CONTAINER_SLOT_INTERNALS:
 	/// null until then. The circuit board is not in this list; see `circuit`.
 	var/list/component_parts = null
@@ -719,7 +719,7 @@ ACTION(obj_deconstruct, disassembled, FIXED, notice = /datum/notice/obj_deconstr
 	return flipped ? TRUE : FALSE
 
 /// The maintenance panel is open. Written only by the panel's ops (set_panel_open() from each machine's screwdriver op).
-/obj/machinery/var/panel_open = FALSE // ALLOW(base_vars): the machine maintenance panel's tracked state, read by the panel ops and the maintenance requirements
+/obj/machinery/var/panel_open = FALSE as num // ALLOW(base_vars): the machine maintenance panel's tracked state, read by the panel ops and the maintenance requirements
 
 /// Who is in the machine's sealed occupant slot `slot_id` (a /datum/relation_definition/slot/occupant), or null. The accessor requirements read: the slot
 /// publishes OCCUPANT_KEY when someone gets in or out (code/datums/containment/occupant_slot.dm), so a cached menu follows it.

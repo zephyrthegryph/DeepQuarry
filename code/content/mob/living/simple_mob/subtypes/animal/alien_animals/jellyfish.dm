@@ -65,7 +65,7 @@ GLOBAL_VAR_INIT(jellyfish_count, 0)
 	vore_default_item_mode = IM_DIGEST
 
 	/// world.time before which it can't reproduce again.
-	var/reproduce_after = 0
+	var/reproduce_after = 0 as num
 
 // Allows this mob to swarm
 /mob/living/simple_mob/vore/alienanimals/space_jellyfish/CanPass(atom/movable/mover, turf/target)
@@ -167,7 +167,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/space_jellyfish)
 	bitesize = 1000
 	nutriment_desc = list("heavenly space meat" = 100)
 
-	var/inherited_nutriment = 0
+	var/inherited_nutriment = 0 as num
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/jellyfishcore)
 	param(nameof(inherited_nutriment), pos = 1)

@@ -1,10 +1,10 @@
 // Base class for anything that can show up on home screen
 /datum/data/pda
-	var/icon = "tasks"		//options comes from http://fontawesome.io/icons/
-	var/notify_icon = "exclamation-circle"
-	var/notify_silent = 0
-	var/hidden = 0				// program not displayed in main menu
-	var/category = "General"	// the category to list it in on the main menu
+	var/icon = "tasks" as text		//options comes from http://fontawesome.io/icons/
+	var/notify_icon = "exclamation-circle" as text
+	var/notify_silent = 0 as num
+	var/hidden = 0 as num				// program not displayed in main menu
+	var/category = "General" as text	// the category to list it in on the main menu
 	var/tmp/obj/item/pda/pda	// if this is null, and the app is running code, something's gone wrong
 
 
@@ -43,9 +43,9 @@
 	name = "App"
 	size = 3
 	var/title = null	// what is displayed in the title bar when this is the current app
-	var/template = ""
-	var/update = PDA_APP_UPDATE
-	var/has_back = 0
+	var/template = "" as text
+	var/update = PDA_APP_UPDATE as num
+	var/has_back = 0 as num
 
 /datum/data/pda/app/tgui_host(mob/user)
 	return pda() || src

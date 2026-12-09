@@ -29,11 +29,11 @@
 	var/tmp/atom/last_known_threat_turf
 
 	/// world.time of last perception refresh.
-	var/last_update = 0
+	var/last_update = 0 as num
 
 	/// Cumulative damage in the last DAMAGE_HISTORY_CAP entries. Updated on
 	/// damage events, decayed by trim_old_damage.
-	var/recent_damage_total = 0
+	var/recent_damage_total = 0 as num
 
 /datum/world_model/New(mob/living/owner)
 	if(owner)
@@ -90,9 +90,9 @@
 /// A hazard the brain noted: what it is (a relation: a deleted hazard leaves it), how severe, and how long it stays noted from when.
 /datum/known_hazard
 	var/atom/hazard
-	var/severity = 1
-	var/duration = 0
-	var/noted_at = 0
+	var/severity = 1 as num
+	var/duration = 0 as num
+	var/noted_at = 0 as num
 
 CAPABILITIES(/datum/known_hazard)
 	ref_one(nameof(hazard), /atom)

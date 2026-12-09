@@ -13,7 +13,7 @@
 //---Beverages---//
 //***************//
 
-/datum/reagent/var/price_tag = 0
+/datum/reagent/var/price_tag = 0 as num
 
 
 // Juices, soda and similar //

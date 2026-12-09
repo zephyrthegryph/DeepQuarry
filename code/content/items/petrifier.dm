@@ -5,12 +5,12 @@
 	icon_state = "petrifier"
 
 	var/mob/living/carbon/human/target
-	var/identifier = "statue"
-	var/material = "stone"
-	var/adjective = "hardens"
-	var/tint = "#FFFFFF"
-	var/discard_clothes = TRUE
-	var/able_to_unpetrify = TRUE
+	var/identifier = "statue" as text
+	var/material = "stone" as text
+	var/adjective = "hardens" as text
+	var/tint = "#FFFFFF" as text
+	var/discard_clothes = TRUE as num
+	var/able_to_unpetrify = TRUE as num
 	var/obj/machinery/petrification/linked
 
 CAPABILITIES(/obj/item/petrifier)

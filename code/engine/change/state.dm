@@ -13,21 +13,21 @@
 /// Everything a datum holds for the reaction layer, allocated on first use (most datums never have one).
 /datum/rx_state
 	/// Containment lifecycle state, allocated with the holder's reactions.
-	var/containment_move_hooks = 0
+	var/containment_move_hooks = 0 as num
 	var/atom/movable/containment_successor
 	/// Cache of the last applied appearance and derived verb decisions.
 	var/look_key
 	/// How many looks show this atom worn or held (look.watch_worn()): while any does, every write of it is read (rx_readers()).
-	var/worn_watched = 0
+	var/worn_watched = 0 as num
 	/// The dir last published to a drawn mover's look (Moved() compares it, because Move() turns a mover natively).
 	var/look_seen_dir
 	var/list/look_overlays
 	/// The last look drew underlays: the next apply takes them back before it draws its own.
-	var/look_underlays = FALSE
+	var/look_underlays = FALSE as num
 	var/list/refresh_hidden_verbs
 	var/list/refresh_granted_verbs
-	var/refresh_swept = FALSE
-	var/look_set_bits = 0
+	var/refresh_swept = FALSE as num
+	var/look_set_bits = 0 as num
 	var/list/look_filters
 	/// The slots of the shared visuals this draw put in vis_contents (slot_datums() reads them back).
 	var/list/look_vis

@@ -215,7 +215,7 @@ GLOBAL_ALIST_EMPTY(radio_listen_via) // holder's slot -> TRUE when its own tuner
 // ---- moves ----
 
 /// What a movable's Moved() owes the lifecycle forms (LIFEFORM_MOVES_*, set at init): a movable that declares none pays one var read per move.
-/atom/movable/var/tmp/lifeform_moves = 0 // ALLOW(base_vars): one bit field Moved() reads so a movable without a form that follows moves pays one var read
+/atom/movable/var/tmp/lifeform_moves = 0 as num // ALLOW(base_vars): one bit field Moved() reads so a movable without a form that follows moves pays one var read
 
 /// Called from /atom/movable/Moved() when lifeform_moves is set.
 /proc/lifeform_moved(atom/movable/holder, atom/old_loc)

@@ -20,9 +20,9 @@
 
 	step_delay = 1
 
-	var/deflect_chance = 10
+	var/deflect_chance = 10 as num
 
-	var/fail_penetration_value = 0.66
+	var/fail_penetration_value = 0.66 as num
 
 TYPE_TABLE_DECLARE(/obj/item/mecha_parts/component/armor, mecha_armor_absorption, list( \
 		"brute"=	0.8, \

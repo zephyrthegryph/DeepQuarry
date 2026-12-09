@@ -14,9 +14,9 @@ GLOBAL_LIST_EMPTY(shared_particles)
 	anchored = TRUE
 	/// Holds info about how this particle emitter works
 	/// See \code\__DEFINES\particles.dm
-	var/particle_flags = NONE
+	var/particle_flags = NONE as num
 	/// How many atoms currently show this holder in their vis_contents.
-	var/shared_users = 0
+	var/shared_users = 0 as num
 
 CAPABILITIES(/obj/effect/abstract/shared_particle_holder)
 	setup(PROC_REF(install_shared_particles))

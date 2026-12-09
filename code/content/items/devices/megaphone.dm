@@ -5,9 +5,9 @@
 	icon_state = "megaphone"
 	w_class = ITEMSIZE_SMALL
 
-	var/spamcheck = 0
-	var/emagged = 0
-	var/insults = 0
+	var/spamcheck = 0 as num
+	var/emagged = 0 as num
+	var/insults = 0 as num
 
 TYPE_TABLE_DECLARE(/obj/item/megaphone, megaphone_insults, list("FUCK EVERYONE!", "I'M A TERRORIST!", "ALL SECURITY TO SHOOT ME ON SIGHT!", "I HAVE A BOMB!", "CAPTAIN IS A COMDOM!", "GLORY TO ALMACH!"))
 
@@ -72,9 +72,9 @@ CAPABILITIES(/obj/item/megaphone)
 	desc = "A device used to project your voice. Loudly-er."
 	icon_state = "gigaphone"
 
-	var/broadcast_font = "verdana"
-	var/broadcast_size = 3
-	var/broadcast_color = "#000000" //Black by default.
+	var/broadcast_font = "verdana" as text
+	var/broadcast_size = 3 as num
+	var/broadcast_color = "#000000" as text //Black by default.
 	var/list/volume_options
 	var/list/font_options
 	var/list/color_options

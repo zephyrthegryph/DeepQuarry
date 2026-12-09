@@ -308,7 +308,7 @@ CAPABILITIES(/datum/prompt/choice/admin_sendmob)
 	var/list/original_coordinates
 	var/list/coordinate_answers
 	var/coordinate_key
-	var/window_max = INFINITY
+	var/window_max = INFINITY as num
 
 /datum/prompt/number/coordinate_jump/recheck_extra()
 	return admin_can(answerer?.client, 0) ? null : "no admin rights"

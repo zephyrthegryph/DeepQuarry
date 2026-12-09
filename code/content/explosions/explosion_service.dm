@@ -5,32 +5,32 @@ SYSTEM_DEF(explosions)
 	name = "Explosions"
 	periodic_runlevels = RUNLEVEL_GAME | RUNLEVEL_POSTGAME
 	/// An explosion epoch is in progress (was the subsystem's can_fire).
-	var/awake = FALSE
+	var/awake = FALSE as num
 	/// TRUE while an epoch step that ran over budget waits to resume.
-	VAR_PRIVATE/epoch_resuming = FALSE
+	VAR_PRIVATE/epoch_resuming = FALSE as num
 
-	VAR_PRIVATE/resolve_explosions = FALSE
+	VAR_PRIVATE/resolve_explosions = FALSE as num
 	VAR_PRIVATE/list/currentrun = null
 	VAR_PRIVATE/list/currentrun_keys = null
-	VAR_PRIVATE/currentrun_index = 1
+	VAR_PRIVATE/currentrun_index = 1 as num
 	VAR_PRIVATE/list/currentsignals = null
 	VAR_PRIVATE/list/current_signal_keys = null
-	VAR_PRIVATE/current_signal_index = 1
+	VAR_PRIVATE/current_signal_index = 1 as num
 	VAR_PRIVATE/list/pending_explosions = list()
 	VAR_PRIVATE/list/resolving_explosions = list()
 	VAR_PRIVATE/list/explosion_signals = list()
 	VAR_PRIVATE/list/pending_sound_events = list()
-	VAR_PRIVATE/atmos_topology_batch_open = FALSE
+	VAR_PRIVATE/atmos_topology_batch_open = FALSE as num
 	/// What closing the last epoch's batches cost, ms: pipenets, power, contracts (see suspend_and_invoke_deferred_subsystems()).
 	VAR_PRIVATE/list/last_commit_ms
-	VAR_PRIVATE/epoch_started_at = 0
-	VAR_PRIVATE/epoch_prepare_ms = 0
-	VAR_PRIVATE/epoch_resolve_ms = 0
-	VAR_PRIVATE/epoch_turfs_prepared = 0
-	VAR_PRIVATE/epoch_turfs_resolved = 0
-	VAR_PRIVATE/epoch_submissions = 0
-	VAR_PRIVATE/epoch_visuals = 0
-	VAR_PRIVATE/last_epoch_ms = 0
+	VAR_PRIVATE/epoch_started_at = 0 as num
+	VAR_PRIVATE/epoch_prepare_ms = 0 as num
+	VAR_PRIVATE/epoch_resolve_ms = 0 as num
+	VAR_PRIVATE/epoch_turfs_prepared = 0 as num
+	VAR_PRIVATE/epoch_turfs_resolved = 0 as num
+	VAR_PRIVATE/epoch_submissions = 0 as num
+	VAR_PRIVATE/epoch_visuals = 0 as num
+	VAR_PRIVATE/last_epoch_ms = 0 as num
 	/// Epoch-wide blast batches (damage.md §7): type -> list of atoms. Turfs
 	/// collect strongest severity first; atoms receive their packets only after
 	/// all turf transformations complete, one type batch at a time.
@@ -38,48 +38,48 @@ SYSTEM_DEF(explosions)
 	/// Every batch (a list of atoms) in the order it was opened. A type whose
 	/// batch is already delivered opens a new one (contents spilled late).
 	VAR_PRIVATE/list/blast_batch_order = list()
-	VAR_PRIVATE/blast_batch_type_index = 1
-	VAR_PRIVATE/blast_batch_atom_index = 2
+	VAR_PRIVATE/blast_batch_type_index = 1 as num
+	VAR_PRIVATE/blast_batch_atom_index = 2 as num
 	/// Most atoms that receive a blast packet in one fire(); the rest resume next fire.
-	var/blast_batch_budget = 1024
-	VAR_PRIVATE/epoch_blast_batches = 0
+	var/blast_batch_budget = 1024 as num
+	VAR_PRIVATE/epoch_blast_batches = 0 as num
 	/// Atoms may move between affected turfs or be reached by several nested cell
 	/// blasts. Strongest-first resolution plus this epoch set guarantees one
 	/// ex_act per atom instead of repeatedly destroying the same ownership graph.
 	/// Keyed by the atom's handle_of(), so the map never keeps a deleted atom alive.
 	VAR_PRIVATE/alist/resolved_atoms = alist()
-	VAR_PRIVATE/epoch_atoms_resolved = 0
-	VAR_PRIVATE/epoch_atoms_deduplicated = 0
+	VAR_PRIVATE/epoch_atoms_resolved = 0 as num
+	VAR_PRIVATE/epoch_atoms_deduplicated = 0 as num
 	/// Changed turfs (turf -> TRUE, in insertion order). Turfs are changed in
 	/// place, so the ref itself is the key; no coordinate strings.
 	VAR_PRIVATE/list/deferred_turf_updates = list()
-	VAR_PRIVATE/deferred_turf_update_index = 1
+	VAR_PRIVATE/deferred_turf_update_index = 1 as num
 	/// Changed turfs and their neighbours, for one appearance update each.
 	VAR_PRIVATE/list/deferred_appearance_updates = list()
 	/// Atoms this epoch destroyed through batched destroy.
-	var/epoch_batched_destroys = 0
-	VAR_PRIVATE/deferred_appearance_update_index = 1
+	var/epoch_batched_destroys = 0 as num
+	VAR_PRIVATE/deferred_appearance_update_index = 1 as num
 	/// Lattices that asked for a redraw while the epoch resolved (handle_of(lattice) -> TRUE): each is drawn once when the resolve flushes, instead of
 	/// one timer per request (code/content/structures/lattice.dm). A flush moves them into `deferred_lattice_run` (handles, in request order).
 	VAR_PRIVATE/alist/deferred_lattices = alist()
 	VAR_PRIVATE/list/deferred_lattice_run = list()
-	VAR_PRIVATE/deferred_lattice_index = 1
+	VAR_PRIVATE/deferred_lattice_index = 1 as num
 	/// Redraw requests the epoch took, and how many of them named a lattice that was already queued (diagnostics).
-	var/epoch_lattice_redraws_asked = 0
-	var/epoch_lattice_redraws_coalesced = 0
-	VAR_PRIVATE/epoch_lattices_drawn = 0
-	VAR_PRIVATE/bulk_resolution_active = FALSE
+	var/epoch_lattice_redraws_asked = 0 as num
+	var/epoch_lattice_redraws_coalesced = 0 as num
+	VAR_PRIVATE/epoch_lattices_drawn = 0 as num
+	VAR_PRIVATE/bulk_resolution_active = FALSE as num
 	VAR_PRIVATE/list/explosion_resistance_cache = list()
-	VAR_PRIVATE/epoch_atom_collect_ms = 0
-	VAR_PRIVATE/epoch_atom_resolve_ms = 0
+	VAR_PRIVATE/epoch_atom_collect_ms = 0 as num
+	VAR_PRIVATE/epoch_atom_resolve_ms = 0 as num
 	/// Optional low-rate concrete-type timing, enabled by destructive benchmarks.
-	var/profile_atom_types = FALSE
-	VAR_PRIVATE/atom_profile_index = 0
-	VAR_PRIVATE/atom_profile_stride = 16
+	var/profile_atom_types = FALSE as num
+	VAR_PRIVATE/atom_profile_index = 0 as num
+	VAR_PRIVATE/atom_profile_stride = 16 as num
 	VAR_PRIVATE/list/atom_profile_cost = list()
 	VAR_PRIVATE/list/atom_profile_calls = list()
 	/// EXPLOSION_SLOW lines logged this epoch (single work items over EXPLOSION_SLOW_ITEM_MS), capped per epoch.
-	VAR_PRIVATE/epoch_slow_logged = 0
+	VAR_PRIVATE/epoch_slow_logged = 0 as num
 
 #define EXPLOSION_SLOW_ITEM_MS 15
 #define EXPLOSION_SLOW_LOG_CAP 40

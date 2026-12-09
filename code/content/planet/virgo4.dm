@@ -277,9 +277,9 @@ GLOBAL_DATUM(planet_virgo4, /datum/planet/virgo4)
 	flight_failure_modifier = 10
 	effect_message = span_warning("Rain falls on you, drenching you in water.")
 
-	var/next_lightning_strike = 0 // world.time when lightning will strike.
-	var/min_lightning_cooldown = 5 SECONDS
-	var/max_lightning_cooldown = 1 MINUTE
+	var/next_lightning_strike = 0 as num // world.time when lightning will strike.
+	var/min_lightning_cooldown = 5 SECONDS as num
+	var/max_lightning_cooldown = 1 MINUTE as num
 	observed_message = "An intense storm pours down over the region."
 	transition_messages = list(
 		"You feel intense winds hit you as the weather takes a turn for the worst.",
@@ -476,12 +476,12 @@ GLOBAL_DATUM(planet_virgo4, /datum/planet/virgo4)
 	indoor_sounds_type = /datum/looping_sound/weather/wind/indoors
 
 	// How much radiation a mob gets while on an outside tile.
-	var/direct_rad_low = RAD_LEVEL_LOW
-	var/direct_rad_high = RAD_LEVEL_MODERATE
+	var/direct_rad_low = RAD_LEVEL_LOW as num
+	var/direct_rad_high = RAD_LEVEL_MODERATE as num
 
 	// How much radiation is bursted onto a random tile near a mob.
-	var/fallout_rad_low = RAD_LEVEL_HIGH
-	var/fallout_rad_high = RAD_LEVEL_VERY_HIGH
+	var/fallout_rad_low = RAD_LEVEL_HIGH as num
+	var/fallout_rad_high = RAD_LEVEL_VERY_HIGH as num
 	effect_flags = HAS_PLANET_EFFECT | EFFECT_ONLY_LIVING
 
 /datum/weather/virgo4/fallout/planet_effect(mob/living/L)

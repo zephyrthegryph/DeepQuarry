@@ -8,7 +8,7 @@
 	desc = "Filled with songs both past and present!"
 	icon = 'icons/obj/jukebox.dmi'
 	icon_state = "jukebox-nopower"
-	var/state_base = "jukebox"
+	var/state_base = "jukebox" as text
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_IDLE
@@ -16,9 +16,9 @@
 	volume = 0.5
 
 	// Vars for hacking
-	var/hacked = 0 // Whether to show the hidden songs or not
-	var/freq = 0 // Currently no effect, will return in phase II of mediamanager.
-	var/loop_mode = JUKEMODE_PLAY_ONCE			// Behavior when finished playing a song
+	var/hacked = 0 as num // Whether to show the hidden songs or not
+	var/freq = 0 as num // Currently no effect, will return in phase II of mediamanager.
+	var/loop_mode = JUKEMODE_PLAY_ONCE as num			// Behavior when finished playing a song
 	// Paired remotes: REL_PAIR_LIST with each remote's paired_juke (declared in modules/media/juke_remote.dm, w7).
 	var/list/obj/item/juke_remote/remotes
 	var/datum/track/current_track

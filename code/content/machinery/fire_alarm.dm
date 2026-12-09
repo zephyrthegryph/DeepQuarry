@@ -9,29 +9,29 @@ FIRE ALARM
 	layer = ABOVE_WINDOW_LAYER
 	vis_flags = VIS_HIDE // They have an emissive that looks bad in openspace due to their wall-mounted nature
 	flags = WALL_ITEM
-	var/detecting = 1.0
-	var/working = 1.0
-	var/time = 10.0
-	var/lockdownbyai = 0
+	var/detecting = 1.0 as num
+	var/working = 1.0 as num
+	var/time = 10.0 as num
+	var/lockdownbyai = 0 as num
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 	panel_open = FALSE
 	var/seclevel
 	circuit = VARIANT(/obj/item/circuitboard/firealarm)
-	var/alarms_hidden = FALSE //If the alarms from this machine are visible on consoles
+	var/alarms_hidden = FALSE as num //If the alarms from this machine are visible on consoles
 
 	var/datum/looping_sound/alarm/fire_alarm/soundloop // Soundloops
 	var/datum/looping_sound/alarm/engineering_alarm/engalarm // Soundloops
 	var/datum/looping_sound/alarm/sm_critical_alarm/critalarm // Soundloops
 	var/datum/looping_sound/alarm/sm_causality_alarm/causality // Soundloops
 
-	var/firewarn = FALSE // Looping Alarms
-	var/engwarn = FALSE // Looping Alarms
-	var/critwarn = FALSE // Looping Alarms
-	var/causalitywarn = FALSE // Looping Alarms
+	var/firewarn = FALSE as num // Looping Alarms
+	var/engwarn = FALSE as num // Looping Alarms
+	var/critwarn = FALSE as num // Looping Alarms
+	var/causalitywarn = FALSE as num // Looping Alarms
 
 /// TRUE while the fire alarm's lockdown countdown runs.
-/obj/machinery/firealarm/var/timing = 0
+/obj/machinery/firealarm/var/timing = 0 as num
 
 CAPABILITIES(/obj/machinery/firealarm)
 	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_NONE, unacidable = TRUE))
@@ -240,11 +240,11 @@ CAPABILITIES(/obj/machinery/firealarm)
 	desc = "Cuban Pete is in the house!"
 	icon = 'icons/obj/monitors.dmi'
 	icon_state = "fire0"
-	var/detecting = 1.0
-	var/working = 1.0
-	var/time = 10.0
-	var/timing = 0.0
-	var/lockdownbyai = 0
+	var/detecting = 1.0 as num
+	var/working = 1.0 as num
+	var/time = 10.0 as num
+	var/timing = 0.0 as num
+	var/lockdownbyai = 0 as num
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 

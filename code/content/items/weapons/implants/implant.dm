@@ -5,14 +5,14 @@
 	w_class = ITEMSIZE_TINY
 
 	/// Whether it has been implanted (the host is imp_in).
-	var/implanted = FALSE
+	var/implanted = FALSE as num
 	var/mob/imp_in
 	var/obj/item/organ/external/part = null
-	var/implant_color = "b"
-	var/allow_reagents = 0
-	var/malfunction = 0
-	var/initialize_loc = BP_TORSO
-	var/known_implant = FALSE
+	var/implant_color = "b" as text
+	var/allow_reagents = 0 as num
+	var/malfunction = 0 as num
+	var/initialize_loc = BP_TORSO as text
+	var/known_implant = FALSE as num
 
 
 /// The implant site slot is keyed by implant type (organ_external.dm): at
@@ -104,14 +104,14 @@ REGISTRY_MEMBERSHIP(/obj/item/implant/tracking, REGISTRY_TRACKING_IMPLANTS)
 	name = "tracking implant"
 	desc = "An implant normally given to dangerous criminals. Allows security to track your location."
 	known_implant = TRUE
-	var/id = 1
-	var/degrade_time = 10 MINUTES	//How long before the implant stops working outside of a living body.
+	var/id = 1 as num
+	var/degrade_time = 10 MINUTES as num	//How long before the implant stops working outside of a living body.
 
 /obj/item/implant/tracking/weak	//This is for the loadout
 	degrade_time = 2.5 MINUTES
 
 /// Watches its host every 2 s from implantation until it melts down.
-/obj/item/implant/tracking/var/tracking_active = FALSE
+/obj/item/implant/tracking/var/tracking_active = FALSE as num
 CAPABILITIES(/obj/item/implant/tracking)
 	every(2 SECONDS, then(PROC_REF(tracking_step)), when = nameof(tracking_active))
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(tracking_implant_emp))))
@@ -217,8 +217,8 @@ Implant Specifics:<BR>"}
 /obj/item/implant/explosive
 	name = "explosive implant"
 	desc = "A military grade micro bio-explosive. Highly dangerous."
-	var/elevel = "Localized Limb"
-	var/phrase = "supercalifragilisticexpialidocious"
+	var/elevel = "Localized Limb" as text
+	var/phrase = "supercalifragilisticexpialidocious" as text
 	icon_state = "implant_evil"
 
 /obj/item/implant/explosive/get_data()
@@ -546,7 +546,7 @@ CAPABILITIES(/obj/item/implant/chem)
 	name = "death alarm implant"
 	desc = "An alarm which monitors host vital signs and transmits a radio message upon death."
 	known_implant = TRUE
-	var/mobname = "Will Robinson"
+	var/mobname = "Will Robinson" as text
 
 /obj/item/implant/death_alarm/get_data()
 	var/dat = {"
@@ -562,7 +562,7 @@ CAPABILITIES(/obj/item/implant/chem)
 	return dat
 
 /// Monitors its host every 2 s from implantation until it has raised its alarm (or broke).
-/obj/item/implant/death_alarm/var/alarm_armed = FALSE
+/obj/item/implant/death_alarm/var/alarm_armed = FALSE as num
 CAPABILITIES(/obj/item/implant/death_alarm)
 	every(2 SECONDS, then(PROC_REF(death_alarm_step)), when = nameof(alarm_armed))
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(death_alarm_emp))))
@@ -632,7 +632,7 @@ CAPABILITIES(/obj/item/implant/death_alarm)
 	name = "compressed matter implant"
 	desc = "Based on compressed matter technology, can store a single item."
 	icon_state = "implant_evil"
-	var/activation_emote = "sigh"
+	var/activation_emote = "sigh" as text
 	var/obj/item/scanned
 
 CAPABILITIES(/obj/item/implant/compressed)
@@ -708,7 +708,7 @@ CAPABILITIES(/datum/prompt/choice/implant_emote)
 /obj/item/implant/vrlanguage
 	name = "language"
 	desc = "Allows the user to understand and speak almost all known languages.."
-	var/uses = 1
+	var/uses = 1 as num
 
 /obj/item/implant/vrlanguage/get_data()
 	var/dat = {"
@@ -754,7 +754,7 @@ CAPABILITIES(/datum/prompt/choice/implant_emote)
 	desc = "Implant which allows to control host size via voice commands."
 	icon_state = "implant_evil"
 	var/mob/owner
-	var/active = TRUE
+	var/active = TRUE as num
 
 /obj/item/implant/sizecontrol/get_data()
 	var/dat = {"
@@ -916,8 +916,8 @@ CAPABILITIES(/obj/item/implanter/compliance)
 	name = "compliance implant"
 	desc = "Implant which allows for forcing obedience in the host."
 	icon_state = "implant_evil"
-	var/active = TRUE
-	var/laws = "CHANGE BEFORE IMPLANTATION"
+	var/active = TRUE as num
+	var/laws = "CHANGE BEFORE IMPLANTATION" as text
 	var/nif_payload = /datum/nifsoft/compliance
 
 /obj/item/implant/compliance/get_data()

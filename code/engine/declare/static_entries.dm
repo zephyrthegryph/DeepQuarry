@@ -20,9 +20,9 @@
 
 /datum/entry_engine
 	/// TRUE: entries of this kind are declared in CAPABILITIES blocks but read from the static tables (no instance).
-	var/static_kind = FALSE
+	var/static_kind = FALSE as num
 	/// TRUE: a type declares at most one entry of this kind; a subtype changes it with configure().
-	var/singleton = FALSE
+	var/singleton = FALSE as num
 	/// A static kind read as a whole (every entry of it, not one type's): the type every declaring type must be under, so the reader compiles
 	/// only the blocks under it. Null for a kind read one type at a time.
 	var/static_root
@@ -100,7 +100,10 @@ DECLARE_SHARED_CACHE(static_tables, GLOBAL_PROC_REF(static_table_build), SC_NEVE
 
 /// The static tables built so far and the slowest first use, for the boot log.
 /proc/static_entries_report(label)
-	log_world("STATIC_ENTRIES ([label]): [SHARED_CACHE(type_traits_of_entry).entry_count()] type traits built so far")
+	// DreamMaker reads neither a macro call inside a text's embedded expression ("bad embedded expression") nor a member of one
+	// (`SHARED_CACHE(x).y` is "expected end of statement"): name the cache first.
+	var/datum/shared_cache/traits = SHARED_CACHE(type_traits_of_entry)
+	log_world("STATIC_ENTRIES ([label]): [traits.entry_count()] type traits built so far")
 	log_world("STATIC_ENTRIES ([label]): [GLOB.static_blocks_compiled] of [length(declared_static_block_procs())] declaring blocks compiled on first use in [GLOB.static_compile_us / 1000] ms; slowest first use [GLOB.static_worst_type] [GLOB.static_worst_us / 1000] ms")
 
 /// Sorts type paths by their text.

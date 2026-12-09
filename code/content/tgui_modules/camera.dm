@@ -59,7 +59,7 @@ CAPABILITIES(/atom/movable/screen/map_view_tg/camera)
 /datum/tgui_module/camera
 	name = "Security Cameras"
 
-	var/access_based = FALSE
+	var/access_based = FALSE as num
 	var/list/network = list() // ALLOW(instance_list): d: camera console network filter; many call sites
 	var/list/additional_networks
 

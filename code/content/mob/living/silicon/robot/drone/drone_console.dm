@@ -7,7 +7,7 @@
 	circuit = VARIANT(/obj/item/circuitboard/drone_control)
 
 	//Used when pinging drones.
-	var/drone_call_area = "Engineering"
+	var/drone_call_area = "Engineering" as text
 	//Used to enable or disable drone fabrication.
 	var/obj/machinery/drone_fabricator/dronefab
 

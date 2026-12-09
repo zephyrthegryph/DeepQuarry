@@ -62,7 +62,7 @@
 	radial = TRUE
 	autopick_single_option = TRUE
 	timeout = 0
-	var/stance = I_HELP
+	var/stance = I_HELP as text
 
 /obj/item/deskbell/proc/option_chosen(datum/act/request/A)
 	if(!A.answer)

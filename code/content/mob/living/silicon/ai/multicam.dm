@@ -3,7 +3,7 @@
 /atom/movable/screen/movable/pic_in_pic/ai
 	var/mob/living/silicon/ai/ai
 	var/mutable_appearance/highlighted_background
-	var/highlighted = FALSE
+	var/highlighted = FALSE as num
 	var/mob/observer/eye/aiEye/pic_in_pic/aiEye
 
 CAPABILITIES(/atom/movable/screen/movable/pic_in_pic/ai)
@@ -142,8 +142,8 @@ GLOBAL_DATUM(ai_camera_room_landmark, /obj/effect/landmark/ai_multicam_room)
 	var/atom/movable/screen/movable/pic_in_pic/ai/screen
 	/// Cameras whose in_use_lights we raised (REL_LIST); disable_camera_telegraphing() lowers them again.
 	var/list/cameras_telegraphed
-	var/telegraph_cameras = TRUE
-	var/telegraph_range = 7
+	var/telegraph_cameras = TRUE as num
+	var/telegraph_range = 7 as num
 
 /mob/observer/eye/aiEye/pic_in_pic/GetViewerClient()
 	if(screen && screen.ai)

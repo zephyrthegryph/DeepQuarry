@@ -50,7 +50,7 @@ CAPABILITIES(/turf/simulated/floor/lava)
 	resistance_flags = INDESTRUCTIBLE | BOMB_PROOF
 
 /// TRUE while something is burning in it: the slow step re-checks the contents until nothing is left to burn.
-/turf/simulated/floor/lava/var/tmp/burning = FALSE
+/turf/simulated/floor/lava/var/tmp/burning = FALSE as num
 
 /turf/simulated/floor/lava/Entered(atom/movable/AM)
 	if(burn_stuff(AM))

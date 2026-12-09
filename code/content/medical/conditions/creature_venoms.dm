@@ -25,7 +25,7 @@
 	simple_clearance_rate = -1
 	/// If FALSE this venom is felt, not suffered: it contributes nothing to a
 	/// simple creature's injury load.
-	var/counts_on_simple_bodies = TRUE
+	var/counts_on_simple_bodies = TRUE as num
 
 /datum/affliction/venom/load_value()
 	if(!counts_on_simple_bodies && istype(body, /datum/body/simple))

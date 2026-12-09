@@ -7,9 +7,9 @@
 	use_power = USE_POWER_IDLE
 	circuit = VARIANT(/obj/item/circuitboard/industrial_reagent_mixer)
 	default_max_vol = 240 // Two large beakers of volume
-	var/mixer_angle = 0
-	var/mixer_rotation_rate = 45
-	var/got_input = FALSE
+	var/mixer_angle = 0 as num
+	var/mixer_rotation_rate = 45 as num
+	var/got_input = FALSE as num
 
 /// The arm starts pointing the way the mixer faces (derives(), at init).
 /obj/machinery/reagent_refinery/mixer/proc/facing_angle(target)

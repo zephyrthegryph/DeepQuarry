@@ -4,7 +4,7 @@
 	icon = 'icons/obj/items_ch.dmi'
 	icon_state = "gift1_g"
 
-	var/chaos = "I can do anything!"
+	var/chaos = "I can do anything!" as text
 	anchored = 1.0
 	density = 0
 

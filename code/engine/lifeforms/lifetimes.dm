@@ -85,7 +85,7 @@ GLOBAL_ALIST_EMPTY(lives_in)
 /// holder's slot -> (var name -> the slot of the scope datum that var names).
 GLOBAL_ALIST_EMPTY(lives_scope_of)
 
-/datum/var/tmp/lifeform_scoped = FALSE
+/datum/var/tmp/lifeform_scoped = FALSE as num
 
 // ---- the verbs ----
 

@@ -3,9 +3,9 @@
 /datum/computer_file/data
 	filetype = "DAT"
 
-	var/stored_data = "" 			// Stored data in string format.
-	var/block_size = 250
-	var/do_not_edit = FALSE			// Whether the user will be reminded that the file probably shouldn't be edited.
+	var/stored_data = "" as text|null 			// Stored data in string format.
+	var/block_size = 250 as num
+	var/do_not_edit = FALSE as num			// Whether the user will be reminded that the file probably shouldn't be edited.
 
 /datum/computer_file/data/clone()
 	var/datum/computer_file/data/temp = ..()

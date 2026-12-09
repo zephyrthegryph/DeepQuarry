@@ -79,27 +79,27 @@
 	shares_mend_budget = TRUE
 
 	/// Integrity points this lesion takes off its organ.
-	var/damage = 0
+	var/damage = 0 as num
 	/// Worst damage this lesion has reached; drug_floor is a fraction of it.
-	var/peak_damage = 0
+	var/peak_damage = 0 as num
 	/// world.time a continuous treatment mechanism last acted on this lesion
 	/// (see is_stabilised(): halts bleeding, leaking and necrotic spread).
-	var/tmp/stabilised_at = 0
+	var/tmp/stabilised_at = 0 as num
 
 	// --- Defined by the lesion kind ---
 	/// Short noun for the lesion ("contusion", "laceration"…).
-	var/lesion_noun = "lesion"
+	var/lesion_noun = "lesion" as text
 	/// Damage change per tick with no treatment: negative self-heals,
 	/// positive progresses (only while not stabilised).
-	var/drift = 0
+	var/drift = 0 as num
 	/// Natural recovery (passive organ regeneration) may heal this kind.
-	var/self_heals = TRUE
+	var/self_heals = TRUE as num
 	/// Rate of the organ's own repair mechanism against this kind (0 = none).
-	var/organ_tag_rate = 1
+	var/organ_tag_rate = 1 as num
 	/// Fraction of peak damage non-surgical treatment can't heal below.
-	var/drug_floor = 0
+	var/drug_floor = 0 as num
 	/// Multiplier on continuous (drug) partial healing (necrosis barely responds).
-	var/drug_efficiency = 1
+	var/drug_efficiency = 1 as num
 	/// Scanner finding that always presents (what diagnosis finds).
 	var/finding_symptom
 

@@ -12,11 +12,11 @@
 	var/obj/machinery/atmospherics/portables_connector/connected_port
 	var/obj/item/tank/holding
 
-	var/volume = 0
-	var/destroyed = 0
+	var/volume = 0 as num
+	var/destroyed = 0 as num
 
-	var/start_pressure = ONE_ATMOSPHERE
-	var/maximum_pressure = 90 * ONE_ATMOSPHERE
+	var/start_pressure = ONE_ATMOSPHERE as num
+	var/maximum_pressure = 90 * ONE_ATMOSPHERE as num
 
 
 MSG_DEF_SELF(portable/no_port, "Nothing happens.")
@@ -173,10 +173,10 @@ CAPABILITIES(/obj/machinery/portable_atmospherics)
 	material_total = 5 * SHEET_MATERIAL_AMOUNT
 	var/power_rating
 	var/power_losses
-	var/last_power_draw = 0
+	var/last_power_draw = 0 as num
 	var/obj/item/cell/cell
-	var/use_cell = TRUE
-	var/removeable_cell = TRUE
+	var/use_cell = TRUE as num
+	var/removeable_cell = TRUE as num
 
 MSG_DEF(portable/cell_in, "You open the panel on %T% and insert %I%.", "%U% opens the panel on %T% and inserts %I%.")
 MSG_DEF(portable/cell_out, "You open the panel on %T% and remove the power cell.", "%U% opens the panel on %T% and removes the power cell.")

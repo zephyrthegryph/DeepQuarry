@@ -318,7 +318,7 @@ CAPABILITIES(/datum/control_transfer_review)
 
 /datum/control_transfer_review/dominate_predator
 	var/mob/living/pred
-	var/ask_final = FALSE
+	var/ask_final = FALSE as num
 
 CAPABILITIES(/datum/control_transfer_review/dominate_predator)
 	ref_one(nameof(pred), /mob/living)
@@ -438,9 +438,9 @@ CAPABILITIES(/datum/control_transfer_review/dominate_predator)
 
 /datum/control_transfer_review/dominate_prey
 	var/mob/living/prey
-	var/prey_selected = FALSE
+	var/prey_selected = FALSE as num
 	var/obj/item/grab/grab
-	var/grab_selected = FALSE
+	var/grab_selected = FALSE as num
 	var/list/choices
 
 CAPABILITIES(/datum/control_transfer_review/dominate_prey)

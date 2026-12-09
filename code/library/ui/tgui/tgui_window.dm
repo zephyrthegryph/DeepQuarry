@@ -8,20 +8,20 @@
 	var/tmp/client/client
 	var/pooled
 	var/pool_index
-	var/is_browser = FALSE
-	var/status = TGUI_WINDOW_CLOSED
-	var/locked = FALSE
-	var/visible = FALSE
+	var/is_browser = FALSE as num
+	var/status = TGUI_WINDOW_CLOSED as num
+	var/locked = FALSE as num
+	var/visible = FALSE as num
 	/// TRUE when the shared browser shell was initialized before a UI acquired it.
-	var/prewarmed = FALSE
+	var/prewarmed = FALSE as num
 	/// Monotonic token identifying the current use of this reusable shell.
-	var/generation = 0
+	var/generation = 0 as num
 	/// Immutable shell/manifest/chunk publication loaded by this browser window.
 	var/tmp/datum/tgui_asset_generation/asset_generation
 	/// TRUE when this pooled shell was cloned from the hidden native skin template.
-	var/native_shell = FALSE
+	var/native_shell = FALSE as num
 	/// TRUE when acquire_lock applied a generated or previously observed size while hidden.
-	var/geometry_preapplied = FALSE
+	var/geometry_preapplied = FALSE as num
 	/// Exact native geometry applied by acquire_lock, included in the initial
 	/// browser payload so React does not repeat an asynchronous storage lookup.
 	var/list/preapplied_geometry
@@ -34,15 +34,15 @@
 	var/document_id
 	/// world.time at which a prewarm initialize() was issued, so an idle shell that
 	/// never reports `ready` can be timed out and replaced.
-	var/prewarm_started_at = 0
+	var/prewarm_started_at = 0 as num
 	/// Ends the current one-second payload chunk budget window.
 	COOLDOWN_DECLARE(payload_chunk_window_cooldown)
 	/// payloadChunk topics accepted during the current accounting window.
-	var/payload_chunks_this_window = 0
+	var/payload_chunks_this_window = 0 as num
 	var/tmp/datum/tgui/locked_by
 	var/tmp/datum/subscriber_object
 	var/subscriber_delegate
-	var/fatally_errored = FALSE
+	var/fatally_errored = FALSE as num
 	var/message_queue
 	var/sent_assets
 	// Vars passed to initialize proc (and saved for later)
@@ -54,17 +54,17 @@
 	var/initial_inline_css
 	/// Times the ready watch opened this window's page again because it said nothing (ready_watch()); a ready resets it. It sets the
 	/// watch's next delay (ready_watch_delay()).
-	var/ready_watch_rounds = 0
+	var/ready_watch_rounds = 0 as num
 
 	var/list/oversized_payloads
 	/// The JSON of the last message sent under each skip-same key (send_message's `same_key`), so a push that would hand the page what it
 	/// already shows is dropped. Forgotten whenever the page may have lost it: a new page, a close, another UI taking the window.
 	var/tmp/list/last_sent
 	/// State messages dropped because the page already showed them (send_message's same_key), for the trace and the tests.
-	var/tmp/unchanged_skipped = 0
+	var/tmp/unchanged_skipped = 0 as num
 	/// TRUE from initialize() until the last client probe of the open answered. The output control depends on is_browser, which the last probe
 	/// decides, so nothing is flushed to the page while this holds (the messages wait in message_queue).
-	var/opening = FALSE
+	var/opening = FALSE as num
 
 /**
  * public

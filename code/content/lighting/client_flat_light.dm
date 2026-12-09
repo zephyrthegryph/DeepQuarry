@@ -52,7 +52,7 @@ REGISTRY_MEMBERSHIP(/atom/movable, REGISTRY_CLIENT_FLAT_LIT)
 	// parent's colour must not tint the silhouette. The parent's alpha is kept, so a cloaked or fading atom fades its flat light too.
 	appearance_flags = RESET_TRANSFORM | RESET_COLOR
 	/// The quantised colour it shows, one channel per 6 bits (red, green, blue, each 0..CLIENT_FLAT_LIGHT_STEPS), see client_flat_light_key(); -1 before the first.
-	var/lit_key = -1
+	var/lit_key = -1 as num
 
 CAPABILITIES(/atom/movable/client_flat_light)
 	param(nameof(render_source), pos = 1)

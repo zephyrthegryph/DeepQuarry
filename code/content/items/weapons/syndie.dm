@@ -13,11 +13,11 @@
 	desc = "A small wrapped package."
 	w_class = ITEMSIZE_NORMAL
 
-	var/devastate = 1
-	var/heavy_impact = 2
-	var/light_impact = 4
-	var/flash_range = 5
-	var/size = "small"  /*Used for the icon, this one will make c-4small_0 for the off state.*/
+	var/devastate = 1 as num
+	var/heavy_impact = 2 as num
+	var/light_impact = 4 as num
+	var/flash_range = 5 as num
+	var/size = "small" as text  /*Used for the icon, this one will make c-4small_0 for the off state.*/
 
 /obj/item/syndie/c4explosive/heavy
 	icon_state = "c-4large_0"

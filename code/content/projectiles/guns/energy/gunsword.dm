@@ -36,16 +36,16 @@
 	standard_overlays = FALSE
 	w_class = ITEMSIZE_SMALL
 
-	var/active = 0
-	var/active_force = 30
-	var/active_armourpen = 50
-	var/active_throwforce = 20
-	var/active_w_class = ITEMSIZE_LARGE
-	var/active_embed_chance = 0		//In the off chance one of these is supposed to embed, you can just tweak this var
+	var/active = 0 as num
+	var/active_force = 30 as num
+	var/active_armourpen = 50 as num
+	var/active_throwforce = 20 as num
+	var/active_w_class = ITEMSIZE_LARGE as num
+	var/active_embed_chance = 0 as num		//In the off chance one of these is supposed to embed, you can just tweak this var
 	flags = NOBLOODY
-	var/lrange = 2
-	var/lpower = 2
-	var/lcolor = "#800080"
+	var/lrange = 2 as num
+	var/lpower = 2 as num
+	var/lcolor = "#800080" as text
 
 
 /obj/item/cell/device/weapon/gunsword/proc/activate(mob/living/user)

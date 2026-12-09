@@ -4,12 +4,12 @@
 /datum/machinery_misc_state
 	parent_type = /datum/lazy_state
 	/// /obj/machinery
-	var/gas_dependency_wake_count = 0
-	var/heat_output_now = 0
+	var/gas_dependency_wake_count = 0 as num
+	var/heat_output_now = 0 as num
 	/// Whole-machine EMP rejection supplied by insulating component materials: lazy state field material_emp_resistance (default 0).
-	var/material_emp_resistance = 0
+	var/material_emp_resistance = 0 as num
 	var/rebuilding
 	/// A mapped machine's board while it is still data: the path or VARIANT() its type names, until board() makes the item (null once real).
 	var/stock_circuit
-	var/recursive_set = FALSE
+	var/recursive_set = FALSE as num
 	var/list/material_component_manifest

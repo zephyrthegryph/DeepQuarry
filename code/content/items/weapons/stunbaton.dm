@@ -6,17 +6,17 @@
 	item_state = "baton"
 	flags = NOCONDUCT
 	w_class = ITEMSIZE_NORMAL
-	var/lightcolor = "#FF6A00"
-	var/stunforce = 0
-	var/agonyforce = 60
-	var/status = 0		//whether the thing is on or not
+	var/lightcolor = "#FF6A00" as text
+	var/stunforce = 0 as num
+	var/agonyforce = 60 as num
+	var/status = 0 as num		//whether the thing is on or not
 	var/obj/item/cell/bcell = null
-	var/hitcost = 240
-	var/grip_safety = TRUE
-	var/taped_safety = FALSE
+	var/hitcost = 240 as num
+	var/grip_safety = TRUE as num
+	var/taped_safety = FALSE as num
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 
 CAPABILITIES(/obj/item/melee/baton)

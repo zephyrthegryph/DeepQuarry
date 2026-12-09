@@ -10,7 +10,7 @@
 	symptom_delay_min = 15 SECONDS
 	symptom_delay_max = 40 SECONDS
 
-	var/death_roaches = FALSE
+	var/death_roaches = FALSE as num
 
 	threshold_descs = list(
 		"Stage Speed 8" = "Increases roach speed",

@@ -6,7 +6,7 @@ SYSTEM_DEF(runechat)
 
 	VAR_PRIVATE/list/message_queue = list() // rows list(owner, PROC_REF, with), oldest first
 	/// The next message to deliver while a pass runs (dequeue() keeps it pointing at the same message).
-	VAR_PRIVATE/deliver_cursor = 1
+	VAR_PRIVATE/deliver_cursor = 1 as num
 
 /datum/system/runechat/reactions()
 	. = ..()

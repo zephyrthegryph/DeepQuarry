@@ -1,7 +1,7 @@
 /datum/event_container
-	var/severity = -1
-	var/delayed = 0
-	var/delay_modifier = 1
+	var/severity = -1 as num
+	var/delayed = 0 as num
+	var/delay_modifier = 1 as num
 	COOLDOWN_DECLARE(next_event_time)
 	/// Every event_meta this container made (owned); available_events and next_event name members of it.
 	var/list/event_pool
@@ -10,10 +10,10 @@
 	var/alist/last_event_time
 	var/tmp/datum/event_meta/next_event
 
-	var/last_world_time = 0
+	var/last_world_time = 0 as num
 
 /// The random-event clock runs (the events service sets it when it makes the container).
-/datum/event_container/var/clock_running = FALSE
+/datum/event_container/var/clock_running = FALSE as num
 CAPABILITIES(/datum/event_container)
 	every(2 SECONDS, then(PROC_REF(event_clock_step)), when = nameof(clock_running))
 	owns_many(nameof(event_pool))

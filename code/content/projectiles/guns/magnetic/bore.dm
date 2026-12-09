@@ -1,13 +1,13 @@
 /obj/item/gun/magnetic/matfed
 	power_cost = 750
 	load_type = list(/obj/item/stack/material, /obj/item/ore)
-	var/mat_storage = 0			// How much material is stored inside? Input in multiples of 2000 as per auto/protolathe.
-	var/max_mat_storage = 8000	// How much material can be stored inside?
-	var/mat_cost = 500			// How much material is used per-shot?
+	var/mat_storage = 0 as num			// How much material is stored inside? Input in multiples of 2000 as per auto/protolathe.
+	var/max_mat_storage = 8000 as num	// How much material can be stored inside?
+	var/mat_cost = 500 as num			// How much material is used per-shot?
 	var/ammo_material
 	var/obj/item/stock_parts/manipulator/manipulator    // Installed manipulator. Mostly for Phoron Bore, higher rating == less mats consumed upon firing. Set to a path to spawn with one of that type.
-	var/rating_modifier = 0 // rating of installed capacitor + manipulator
-	var/loading = FALSE
+	var/rating_modifier = 0 as num // rating of installed capacitor + manipulator
+	var/loading = FALSE as num
 
 
 CAPABILITIES(/obj/item/gun/magnetic/matfed)
@@ -188,7 +188,7 @@ CAPABILITIES(/obj/item/gun/magnetic/matfed/phoronbore)
 	op("pull_cord", ai(), takes("pulls"), wait(2 SECONDS, repeats = PROC_REF(pull_more), after_step = PROC_REF(pull_lap)), on_interrupt(PROC_REF(pull_abandoned)), then(PROC_REF(start_motor)))
 
 /// Generator stage (GEN_OFF/STARTING/IDLE/ACTIVE).
-/obj/item/gun/magnetic/matfed/phoronbore/var/generator_state = GEN_OFF
+/obj/item/gun/magnetic/matfed/phoronbore/var/generator_state = GEN_OFF as num
 
 /obj/item/gun/magnetic/matfed/phoronbore/consume_next_projectile()
 	if(!check_ammo() || !capacitor || capacitor.charge < power_cost)

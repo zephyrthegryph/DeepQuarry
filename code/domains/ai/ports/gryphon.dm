@@ -21,7 +21,7 @@
 	// Ambush predator: doesn't aggro the room on sight; it stalks a lone meal.
 	ai_attack_on_sight = FALSE
 	/// Stalking ramp counter — climbs while a lone edible player lingers.
-	var/eat_attempts = 0
+	var/eat_attempts = 0 as num
 	/// The player the gryphon is currently fixating on (a relation view).
 	var/mob/living/maybe_eating = null
 

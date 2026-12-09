@@ -5,11 +5,11 @@
 	icon_state = "fab-idle"
 	density = TRUE
 	anchored = TRUE
-	var/metal_amount = 0
-	var/operating = FALSE
+	var/metal_amount = 0 as num
+	var/operating = FALSE as num
 	var/obj/item/robot_parts/being_built = null
 	use_power = USE_POWER_IDLE
-	var/inserting = FALSE
+	var/inserting = FALSE as num
 
 /// The look: metal going in, a part being built.
 /obj/machinery/robotic_fabricator/draw(datum/look/look)

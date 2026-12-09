@@ -5,12 +5,12 @@
 	icon_state = "isolator"
 	anchored = TRUE
 	density = TRUE
-	var/scan_in_progress = 0
+	var/scan_in_progress = 0 as num
 	var/tmp/obj/machinery/artifact_scanpad/owned_scanner
 	COOLDOWN_DECLARE(scan_completion_time)
-	var/scan_duration = 50
+	var/scan_duration = 50 as num
 	var/tmp/obj/scanned_object
-	var/report_num = 0
+	var/report_num = 0 as num
 	var/static/list/priority_objects = list(/obj/machinery/artifact,
 										/obj/machinery/auto_cloner,
 										/obj/machinery/power/supermatter,

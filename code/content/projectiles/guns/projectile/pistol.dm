@@ -648,9 +648,9 @@ CAPABILITIES(/obj/item/gun/projectile/luger/brown)
 /datum/prompt/text/weapon_setting_review
 	timeout = 0
 	var/mob/settings_operator
-	var/settings_operator_expected = FALSE
+	var/settings_operator_expected = FALSE as num
 	var/obj/item/settings_held
-	var/settings_held_expected = FALSE
+	var/settings_held_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/weapon_setting_review)
 	ref_one(nameof(settings_operator), /mob)
@@ -676,9 +676,9 @@ CAPABILITIES(/datum/prompt/text/weapon_setting_review)
 /datum/prompt/choice/weapon_setting_review
 	timeout = 0
 	var/mob/settings_operator
-	var/settings_operator_expected = FALSE
+	var/settings_operator_expected = FALSE as num
 	var/obj/item/settings_held
-	var/settings_held_expected = FALSE
+	var/settings_held_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/weapon_setting_review)
 	ref_one(nameof(settings_operator), /mob)

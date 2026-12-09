@@ -41,7 +41,7 @@
 	battery_lock = 1
 	var/required_vest = /obj/item/clothing/suit/lasertag/omni
 	///Allows firing without a vest.
-	var/vest_override = FALSE
+	var/vest_override = FALSE as num
 
 /obj/item/gun/energy/lasertag/special_check(mob/living/carbon/human/M)
 	if(ishuman(M) && !vest_override)
@@ -99,9 +99,9 @@
 	///The vest we have to wear to use the knife.
 	var/required_vest = /obj/item/clothing/suit/lasertag/omni
 	///If we need a vest on ourselves to use it or not.
-	var/vest_override = FALSE
+	var/vest_override = FALSE as num
 	///How much damage it does to the lasertag vest. Generally for oneshots.
-	var/tag_damage = 5
+	var/tag_damage = 5 as num
 	///What vests we are allowed to hit with the knife.
 
 CAPABILITIES(/obj/item/lasertagknife)

@@ -34,10 +34,10 @@ GLOBAL_LIST_EMPTY(adminfaxes)	//cache for faxes that have been sent to admins
 	var/authenticated = null
 	var/rank = null
 
-	var/sendcooldown = 0 // to avoid spamming fax messages
-	var/department = "Unknown" // our department
+	var/sendcooldown = 0 as num // to avoid spamming fax messages
+	var/department = "Unknown" as text // our department
 	var/destination = null // the department we're sending to
-	var/talon = 0 // So that the talon can access their own crew roles for the request
+	var/talon = 0 as num // So that the talon can access their own crew roles for the request
 
 REGISTRY_MEMBERSHIP(/obj/machinery/photocopier/faxmachine, REGISTRY_FAXES)
 
@@ -562,9 +562,9 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 */
 
 /datum/configuration
-	var/chat_webhook_url = ""		// URL of the webhook for sending announcements/faxes to discord chat.
-	var/chat_webhook_key = ""		// Shared secret for authenticating to the chat webhook
-	var/fax_export_dir = "data/faxes"	// Directory in which to write exported fax HTML files.
+	var/chat_webhook_url = "" as text		// URL of the webhook for sending announcements/faxes to discord chat.
+	var/chat_webhook_key = "" as text		// Shared secret for authenticating to the chat webhook
+	var/fax_export_dir = "data/faxes" as text	// Directory in which to write exported fax HTML files.
 
 /**
  * Write the fax to disk as (potentially multiple) HTML files.

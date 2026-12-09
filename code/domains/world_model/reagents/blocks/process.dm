@@ -60,29 +60,29 @@
 	var/name
 	var/desc
 	/// Reserved: the process is declared but generates nothing yet.
-	var/reserved = FALSE
+	var/reserved = FALSE as num
 	/// The catalyst kinds (CHEM_CATALYST_*) a route can run on: one route per kind.
 	var/list/kinds
 	/// The temperature class (REACTION_TEMP_*) the process runs in with nothing but heat; `band` overrides it.
-	var/band_class = REACTION_TEMP_HOT
+	var/band_class = REACTION_TEMP_HOT as text
 	/// An explicit band, kelvin: list(range low, ideal low, ideal high, range high), or null for the class's.
 	var/list/band
 	/// A catalyst does not move the band (a process that is set apart from another by its temperature).
-	var/fixed_band = FALSE
+	var/fixed_band = FALSE as num
 	/// Water in the mixture stops it (a condensation is undone by water).
-	var/blocked_by_water = FALSE
+	var/blocked_by_water = FALSE as num
 	/// It needs a current through the mixture (an electrolysis: the container stands on a plate that is on).
-	var/needs_current = FALSE
+	var/needs_current = FALSE as num
 	/// What the process makes when no chemical has the structure it ends with.
-	var/residue_id = REAGENT_ID_CONTAMINANT_ORGANIC_RESIDUE
+	var/residue_id = REAGENT_ID_CONTAMINANT_ORGANIC_RESIDUE as text
 	/// A step of it is clean: no share of the product is lost to residue for want of selectivity (neutralising, an electrolysis).
-	var/clean = FALSE
+	var/clean = FALSE as num
 	/// Write a route for a variant that ends in residue only.
-	var/residue_routes = TRUE
+	var/residue_routes = TRUE as num
 	/// What a step of it says, when it is a loud one.
-	var/says = ""
+	var/says = "" as text
 	/// Where its routes stand among the processes' when two want the same reactants: lower first (amination before reduction).
-	var/rank = 50
+	var/rank = 50 as num
 
 /datum/chem_process/New()
 	..()

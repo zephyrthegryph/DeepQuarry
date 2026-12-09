@@ -11,7 +11,7 @@ MATERIAL_MIX(/obj/item/radio/electropack, list(MAT_STEEL = 10000,MAT_GLASS = 250
 	frequency = AMAG_ELE_FREQ
 	w_class = ITEMSIZE_HUGE
 
-	var/code = 2
+	var/code = 2 as num
 	electric_pack = TRUE
 
 /// Is `thing` the item on `user`'s back?

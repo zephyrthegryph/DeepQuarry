@@ -24,12 +24,12 @@ MATERIAL_MIX(/obj/item/flashlight, list(MAT_STEEL = 50,MAT_GLASS = 20))
 
 	var/obj/item/cell/cell
 	var/cell_type = /obj/item/cell/device
-	var/power_usage = 1
-	var/flickering = FALSE
-	var/single_use = FALSE
+	var/power_usage = 1 as num
+	var/flickering = FALSE as num
+	var/single_use = FALSE as num
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 CAPABILITIES(/obj/item/flashlight)
 	cell_grid(w = 1, h = 2, holds = nameof(cell))
@@ -55,8 +55,8 @@ CAPABILITIES(/obj/item/flashlight)
 /obj/item/flashlight/proc/flashlight_glow(datum/act/A)
 	return GLOW(glow_of_type(type).range, glow_of(src).power, glow_of(src).color)
 
-/obj/item/flashlight/var/on = 0
-/obj/item/flashlight/var/power_use = 1
+/obj/item/flashlight/var/on = 0 as num
+/obj/item/flashlight/var/power_use = 1 as num
 
 /obj/item/flashlight/get_cell()
 	return cell
@@ -364,9 +364,9 @@ CAPABILITIES(/obj/item/flashlight/lamp/clown)
 	w_class = ITEMSIZE_TINY // These can fit in more places.
 	icon_state = "flare"
 	item_state = "flare"
-	var/fuel = 800
-	var/on_damage = 7
-	var/produce_heat = 1500
+	var/fuel = 800 as num
+	var/on_damage = 7 as num
+	var/produce_heat = 1500 as num
 	power_use = 0
 	cell_type = null
 	single_use = TRUE
@@ -433,7 +433,7 @@ CAPABILITIES(/obj/item/flashlight/flare)
 	w_class = ITEMSIZE_TINY // These can fit in more places.
 	icon_state = "glowstick_green"
 	item_state = "glowstick_green"
-	var/fuel = 1600
+	var/fuel = 1600 as num
 	power_use = FALSE
 	cell_type = null
 	single_use = TRUE

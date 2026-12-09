@@ -19,19 +19,19 @@ STATIC_ENTRY(atom_rules)
 
 /datum/type_trait/atom_rules
 	var/catalogue_data = null
-	var/bubble_icon = "normal"
-	var/throwpass = 0
-	var/emp_integrity_factor = 0
-	var/emp_protection = NONE
+	var/bubble_icon = "normal" as text
+	var/throwpass = 0 as num
+	var/emp_integrity_factor = 0 as num
+	var/emp_protection = NONE as num
 	var/conflict_id = null
-	var/light_system = STATIC_LIGHT
+	var/light_system = STATIC_LIGHT as num
 	var/description_antag = null
 	var/description_fluff = null
 	var/price_tag = null
-	var/simulated = TRUE
+	var/simulated = TRUE as num
 	var/armor_spec = null
-	var/integrity_failure = 0
-	var/uses_integrity = FALSE
+	var/integrity_failure = 0 as num
+	var/uses_integrity = FALSE as num
 
 /datum/type_trait/atom_rules/copy_values(datum/type_trait/atom_rules/into)
 	into.catalogue_data = catalogue_data

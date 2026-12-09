@@ -22,10 +22,10 @@ includes scars and tattoos
 	//*the only exclusives are vox/teshari, due to the different base body shapes; stuff won't line up7
 
 	color_blend_mode = ICON_ADD
-	var/digitigrade_acceptance = MARKING_NONDIGI_ONLY
+	var/digitigrade_acceptance = MARKING_NONDIGI_ONLY as num
 	var/digitigrade_icon = 'icons/mob/human_races/markings_digi.dmi'
 
-	var/genetic = TRUE
+	var/genetic = TRUE as num
 	/// The picker's category: one of the MARKING_CATEGORY_* defines (MARKING_CATEGORIES lists them in the picker's order).
 	/// Every marking a player can pick declares one; marking_catalog_valid checks it.
 	var/category

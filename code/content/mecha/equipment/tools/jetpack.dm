@@ -4,7 +4,7 @@
 	icon_state = "mecha_jetpack"
 	equip_cooldown = 5
 	energy_drain = 50
-	var/wait = 0
+	var/wait = 0 as num
 	var/datum/effect/effect/system/ion_trail_follow/ion_trail
 
 CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/jetpack)

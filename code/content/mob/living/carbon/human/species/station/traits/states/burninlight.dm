@@ -1,10 +1,10 @@
 /datum/trait_state/burninlight
 	// This is a merge of the old shadow species light burning life code, and Zaddat's environment_effects() proc.
 	// It handles both cases, but shadows behave more like Zaddat do now. By default this code follows Zaddat damage with no healing.
-	var/threshold = 0.2 // percent from 0 to 1
+	var/threshold = 0.2 as num // percent from 0 to 1
 	// Damage or healing per life tick
-	var/damage_rate = 1.25
-	var/heal_rate = 0
+	var/damage_rate = 1.25 as num
+	var/heal_rate = 0 as num
 
 /datum/trait_state/burninlight/shadow
 	threshold = 0.15

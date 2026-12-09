@@ -5,9 +5,9 @@
 	var/validBPspawns = list(BP_GROIN, BP_TORSO, BP_HEAD, BP_L_ARM, BP_R_ARM, BP_L_HAND, BP_R_HAND, BP_L_FOOT, BP_R_FOOT, BP_L_LEG, BP_R_LEG) // copy of BP_ALL
 	var/surgeryAllowedSites = list(BP_GROIN, BP_TORSO, BP_HEAD, BP_L_ARM, BP_R_ARM, BP_L_HAND, BP_R_HAND, BP_L_FOOT, BP_R_FOOT, BP_L_LEG, BP_R_LEG) // everything except engineered uses a BP_ALL copy
 
-	var/cooldown = 0
-	var/cooldownmin = 0
-	var/cooldownmax = 0
+	var/cooldown = 0 as num
+	var/cooldownmin = 0 as num
+	var/cooldownmax = 0 as num
 
 CAPABILITY_TYPE(malignant_identity, CAP_MALIGNANT_IDENTITY, /datum/capability/malignant_identity, key = NONE)
 
@@ -94,8 +94,8 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 	name = "tumor"
 	icon_state = "tumor"
 
-	var/stage = 1
-	var/stage_progress = 0
+	var/stage = 1 as num
+	var/stage_progress = 0 as num
 
 
 
@@ -107,10 +107,10 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 	validBPspawns = list(BP_GROIN, BP_TORSO, BP_HEAD) // unlike tumors, we like certain other places!
 	can_reject = 0
 
-	var/feedchance = 1 	// fixed chance that parasite will feed this loop
-	var/growth = 1 		// some parasites grow! the feedmod vars get multiplied by it as it does!
-	var/feedmodmin = 1
-	var/feedmodmax = 2
+	var/feedchance = 1 as num 	// fixed chance that parasite will feed this loop
+	var/growth = 1 as num 		// some parasites grow! the feedmod vars get multiplied by it as it does!
+	var/feedmodmin = 1 as num
+	var/feedmodmax = 2 as num
 
 /obj/item/organ/internal/malignant/parasite/organ_tick(cycles)
 	. = ..()
@@ -619,9 +619,9 @@ CAPABILITIES(/obj/item/organ/internal/malignant/tumor/moneyorgan)
 	name = "organ lattice"
 	icon_state = "lattice"
 	desc = "A cellular framework made for engineering organs, it needs to grow before it can be mutated."
-	var/growth = 0 		// grows until it hits trigger
-	var/growth_trigger = 1
-	var/prepared = FALSE
+	var/growth = 0 as num 		// grows until it hits trigger
+	var/growth_trigger = 1 as num
+	var/prepared = FALSE as num
 	var/chem_target = null
 	supply_conversion_value = 0
 
@@ -708,9 +708,9 @@ CAPABILITIES(/obj/item/organ/internal/malignant/engineered/lattice)
 /obj/item/organ/internal/malignant/engineered/chemorgan
 	name = "chem organ DO NOT USE THIS"
 	var/chemid = null
-	var/deg_chance = 0.1
-	var/deg_intensity = 1
-	var/side_effect_multiplier = 1
+	var/deg_chance = 0.1 as num
+	var/deg_intensity = 1 as num
+	var/side_effect_multiplier = 1 as num
 
 /obj/item/organ/internal/malignant/engineered/chemorgan/organ_tick(cycles)
 	. = ..()

@@ -8,8 +8,8 @@
 
 /obj/belly/special/teleporter
 	var/tmp/atom/movable/target
-	var/target_turf = TRUE
-	var/teleport_delay = 3 SECONDS
+	var/target_turf = TRUE as num
+	var/teleport_delay = 3 SECONDS as num
 
 CAPABILITIES(/obj/belly/special/teleporter)
 	ref_one(nameof(target), /atom/movable)

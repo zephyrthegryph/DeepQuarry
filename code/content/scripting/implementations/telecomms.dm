@@ -13,7 +13,7 @@
 /datum/TCS_Compiler
 	var/datum/n_Interpreter/TCS_Interpreter/interpreter
 	var/tmp/obj/machinery/telecomms/server/Holder	// the server that is running the code
-	var/ready = 1 // 1 if ready to run code
+	var/ready = 1 as num // 1 if ready to run code
 	/// The signal of a run that called sleep(): the compiler keeps it until the script is done, then ends it (script_step()).
 	var/list/datum/signal/sleeping_signals
 

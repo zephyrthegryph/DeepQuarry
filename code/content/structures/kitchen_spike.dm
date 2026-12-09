@@ -7,10 +7,10 @@
 	desc = "A spike for collecting meat from animals."
 	density = TRUE
 	anchored = TRUE
-	var/meat = 0
-	var/occupied = FALSE
+	var/meat = 0 as num
+	var/occupied = FALSE as num
 	var/meat_type
-	var/victim_name = "corpse"
+	var/victim_name = "corpse" as text
 
 
 CAPABILITIES(/obj/structure/kitchenspike)

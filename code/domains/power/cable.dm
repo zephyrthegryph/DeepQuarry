@@ -53,20 +53,20 @@ GLOBAL_LIST_INIT(possible_cable_coil_colours, list(
 	/// This piece's entity in the Rust power domain (a cable is not a
 	/// `#[vg::component]` -- pure topology data -- so it has no `vg_entity`
 	/// of its own; `vg_power_bind_cable` mints and returns one).
-	var/power_entity = 0
+	var/power_entity = 0 as num
 	name = "power cable"
 	desc = "A flexible superconducting cable for heavy-duty power transfer."
 	icon = 'icons/obj/power_cond_white.dmi'
 	icon_state = "0-1"
-	var/d1 = 0
-	var/d2 = 1
+	var/d1 = 0 as num
+	var/d2 = 1 as num
 	plane = PLATING_PLANE
 	layer = WIRES_LAYER
 	color = COLOR_RED
 	var/tmp/obj/machinery/power/breakerbox/breaker_box
 	/// Optional registered composite. Ordinary mapped cable retains baseline behavior.
 	var/engineered_material_id
-	var/material_current = 0
+	var/material_current = 0 as num
 
 /obj/structure/cable/proc/engineered_material() as /datum/material
 	return material_for_role(MATERIAL_ROLE_CONDUCTOR) || (engineered_material_id ? get_material_by_name(engineered_material_id) : null)

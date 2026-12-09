@@ -5,11 +5,11 @@
 	icon_state = "inf_deployer"
 	w_class = ITEMSIZE_LARGE
 
-	var/stored_walls = 5
-	var/stored_doors = 2
-	var/max_walls = 5
-	var/max_doors = 2
-	var/mode = 0 // 0 - Walls   1 - Doors
+	var/stored_walls = 5 as num
+	var/stored_doors = 2 as num
+	var/max_walls = 5 as num
+	var/max_doors = 2 as num
+	var/mode = 0 as num // 0 - Walls   1 - Doors
 
 /obj/item/inflatable_dispenser/robot
 	w_class = ITEMSIZE_HUGE

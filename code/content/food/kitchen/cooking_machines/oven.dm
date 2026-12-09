@@ -8,7 +8,7 @@
 	food_color = "#A34719"
 	can_burn_food = TRUE
 	/// The icon_state family the oven draws: "<prefix>open", "<prefix>closed_off", "<prefix>closed_on", "<prefix>closed_cooking".
-	var/state_prefix = "oven"
+	var/state_prefix = "oven" as text
 	var/datum/looping_sound/oven/oven_loop
 	circuit = VARIANT(/obj/item/circuitboard/oven)
 	heating_power = 6 KILOWATTS
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker/oven)
 	return OP_OK
 
 /// Start closed just so people don't try to preheat with it open, lol.
-/obj/machinery/appliance/cooker/oven/var/open = FALSE
+/obj/machinery/appliance/cooker/oven/var/open = FALSE as num
 
 /// With the door open it doesn't step at all (the door's heat loss is the body's coupling).
 /obj/machinery/appliance/cooker/oven/cooker_needs_step()

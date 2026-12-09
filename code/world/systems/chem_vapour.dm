@@ -10,15 +10,15 @@
 
 /// One tile's vapour.
 /datum/vapour_cell
-	var/x = 0
-	var/y = 0
-	var/z = 0
+	var/x = 0 as num
+	var/y = 0 as num
+	var/z = 0 as num
 	/// Reagent id => units.
 	var/list/units
 	/// Kelvin.
-	var/kelvin = T20C
+	var/kelvin = T20C as num
 	/// TRUE once the cell has had its turn in the current pass (a cell made or fed during a pass is not spread again in it).
-	var/stepped = FALSE
+	var/stepped = FALSE as num
 
 SYSTEM_DEF(chem_vapour)
 	name = "Chem Vapour"
@@ -26,15 +26,15 @@ SYSTEM_DEF(chem_vapour)
 	/// Tile key ("x,y,z") => /datum/vapour_cell.
 	var/list/cells
 	/// The most tiles that hold vapour at once.
-	var/max_tiles = VAPOUR_MAX_TILES
+	var/max_tiles = VAPOUR_MAX_TILES as num
 	/// The most tiles held at one time since boot, and units refused or condensed away by the bounds.
-	var/peak_tiles = 0
-	var/units_refused = 0
-	var/units_condensed = 0
-	var/units_burnt = 0
+	var/peak_tiles = 0 as num
+	var/units_refused = 0 as num
+	var/units_condensed = 0 as num
+	var/units_burnt = 0 as num
 	VAR_PRIVATE/list/pass_keys
-	VAR_PRIVATE/pass_index = 1
-	VAR_PRIVATE/pass_resuming = FALSE
+	VAR_PRIVATE/pass_index = 1 as num
+	VAR_PRIVATE/pass_resuming = FALSE as num
 
 CAPABILITIES(/datum/system/chem_vapour)
 	owns_many(nameof(cells), /datum/vapour_cell)

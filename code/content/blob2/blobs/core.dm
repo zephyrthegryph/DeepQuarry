@@ -12,11 +12,11 @@
 	var/desired_blob_type = null // If this is set, the core always creates an overmind possessing this blob type.
 	var/difficulty_threshold = null // Otherwise if this is set, it picks a random blob_type that is equal or lower in difficulty.
 	var/difficulty_floor = null // Related to the above var, acts as a floor value to the above, inclusive.
-	var/core_regen = 2
-	var/overmind_get_delay = 0 //we don't want to constantly try to find an overmind, this var tracks when we'll try to get an overmind again
-	var/resource_delay = 0
-	var/point_rate = 2
-	var/ai_controlled = TRUE
+	var/core_regen = 2 as num
+	var/overmind_get_delay = 0 as num //we don't want to constantly try to find an overmind, this var tracks when we'll try to get an overmind again
+	var/resource_delay = 0 as num
+	var/point_rate = 2 as num
+	var/ai_controlled = TRUE as num
 	var/datum/ghost_query/Q //This is used so we can unregister ourself.
 	var/tmp/client/controller	//Whoever is set to be controlling the blob. Used when the blob is created.
 
@@ -110,10 +110,10 @@ REGISTRY_MEMBERSHIP(/obj/structure/blob/core, REGISTRY_BLOB_CORES)
 
 /obj/structure/blob/core
 	/// FALSE when it was placed by an overmind or came with one: then it makes none after init.
-	var/tmp/make_overmind = TRUE
+	var/tmp/make_overmind = TRUE as num
 
 /// A core placed by its player rather than spawned (its constructor param).
-/obj/structure/blob/core/var/placed_at_make = FALSE
+/obj/structure/blob/core/var/placed_at_make = FALSE as num
 
 /obj/structure/blob/core/proc/roll_blob_type()
 	if(placed_at_make || overmind)

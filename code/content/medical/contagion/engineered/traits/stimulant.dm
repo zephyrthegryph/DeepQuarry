@@ -27,7 +27,7 @@ Bonus
 	symptom_delay_min = 25 SECONDS
 	symptom_delay_max = 35 SECONDS
 
-	var/clearacc = FALSE
+	var/clearacc = FALSE as num
 
 	threshold_descs = list(
 		"Resistance 8" = "This virus causes an even greater rate of nutriment loss, able to cause starvation, but it's energy gain greatly increases.",

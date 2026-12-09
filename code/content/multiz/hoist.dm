@@ -114,7 +114,7 @@ CAPABILITIES(/obj/effect/hoist_hook)
 /obj/structure/hoist
 	icon = 'icons/obj/hoists.dmi'
 	icon_state = "hoist_base"
-	var/broken = 0
+	var/broken = 0 as num
 	density = FALSE
 	anchored = TRUE
 	name = "hoist"

@@ -5,7 +5,7 @@
 /obj/item/circuitboard/supplycomp
 	name = T_BOARD("supply ordering console")
 	build_path = /obj/machinery/computer/supplycomp
-	var/contraband_enabled = 0
+	var/contraband_enabled = 0 as num
 
 
 /obj/item/circuitboard/supplycomp/control

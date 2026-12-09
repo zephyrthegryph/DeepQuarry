@@ -28,6 +28,12 @@ impl Compiler<'_> {
         statement: &str,
         span: LowerSpan,
     ) -> Result<(), LowerError> {
+        // DreamMaker 516: a local named after a built-in proc variable is "args: duplicate definition (conflicts with built-in variable)".
+        if matches!(name, "args" | "src" | "usr") {
+            let mut failure = error(statement, &format!("{name}: duplicate definition (conflicts with built-in variable)"));
+            failure.kind = LowerErrorKind::SourceError;
+            return Err(failure);
+        }
         let parameter = self.bindings.parameters.iter().any(|formal| formal == name);
         if !parameter && !self.local_slots.contains_key(name) {
             return Ok(());

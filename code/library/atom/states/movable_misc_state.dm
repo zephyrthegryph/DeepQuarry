@@ -4,15 +4,15 @@
 /datum/movable_misc_state
 	parent_type = /datum/lazy_state
 	/// The fields of one holder's row.
-	var/affecting_dynamic_lumi = 0
+	var/affecting_dynamic_lumi = 0 as num
 	/// Toggle for autotransfer mechanics (default TRUE; the slot is set only when FALSE).
-	var/autotransferable = TRUE
-	var/belly_cycles = 0
+	var/autotransferable = TRUE as num
+	var/belly_cycles = 0 as num
 	/// base_vars wave 3
-	var/blocks_light = FALSE
-	var/icon_rotation = DEFAULT_ICON_ROTATION
-	var/listening_recursive = NON_LISTENING_ATOM
-	var/move_resist = MOVE_RESIST_DEFAULT
+	var/blocks_light = FALSE as num
+	var/icon_rotation = DEFAULT_ICON_ROTATION as num
+	var/listening_recursive = NON_LISTENING_ATOM as num
+	var/move_resist = MOVE_RESIST_DEFAULT as num
 	var/list/dynamic_lights
 	var/list/recursive_listeners
 	var/throw_source

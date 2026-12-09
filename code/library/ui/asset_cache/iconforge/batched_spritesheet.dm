@@ -7,7 +7,7 @@
 #define SPRITESHEET_SYSTEM_VERSION 1
 
 /datum/asset/spritesheet_batched
-	var/queued_generation_active = FALSE
+	var/queued_generation_active = FALSE as num
 	_abstract = /datum/asset/spritesheet_batched
 	var/name
 	/// list("32x32")
@@ -21,19 +21,19 @@
 	/// JSON encoded version of entries.
 	var/entries_json = null
 	/// TRUE once create_spritesheets() has run (at the first realize_spritesheets(), not at register()).
-	var/entries_created = FALSE
+	var/entries_created = FALSE as num
 
 	/// If this spritesheet exists in a completed state.
-	var/fully_generated = FALSE
+	var/fully_generated = FALSE as num
 
 	/// If this asset should be fully loaded on new
 	/// Defaults to false so we can process this stuff nicely
-	var/load_immediately = FALSE
+	var/load_immediately = FALSE as num
 	/// If we should avoid propogating 'invalid dir' errors from rust-g. Because sometimes, you just don't know what dirs are valid.
-	var/ignore_dir_errors = FALSE
+	var/ignore_dir_errors = FALSE as num
 
 	/// Forces use of the smart cache. This is for unit tests, please respect the config <3
-	var/force_cache = FALSE
+	var/force_cache = FALSE as num
 
 	/// If there is currently an async job, its ID
 	var/job_id = null
@@ -49,10 +49,10 @@
 	var/cache_dmi_hashes_json = null
 	/// Used to prevent async cache refresh jobs from looping on failure.
 	var/cache_result = null
-	var/getting_genned = FALSE
+	var/getting_genned = FALSE as num
 	/// The entry_sources() still being built (build_entries()), and the next one to build.
 	var/list/pending_sources
-	var/next_source = 1
+	var/next_source = 1 as num
 
 /datum/asset/spritesheet_batched/proc/should_load_immediately()
 #ifdef DO_NOT_DEFER_ASSETS

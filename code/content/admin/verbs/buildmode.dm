@@ -222,7 +222,7 @@ CAPABILITIES(/obj/effect/bmode/buildquit)
 	/// Mobs selected for AI orders (a relation list)
 	var/list/selected_mobs
 	var/copied_faction = null
-	var/warned = 0
+	var/warned = 0 as num
 
 CAPABILITIES(/obj/effect/bmode/buildholder)
 	ref_one(nameof(throw_atom), /atom/movable)
@@ -288,21 +288,21 @@ REGISTRY_MEMBERSHIP(/obj/effect/bmode/buildholder, REGISTRY_BUILDMODE_HOLDERS)
 /obj/effect/bmode/buildmode
 	icon_state = "buildmode1"
 	screen_loc = "NORTH,WEST+2"
-	var/varholder = "name"
-	var/valueholder = "derp"
+	var/varholder = "name" as text
+	var/valueholder = "derp" as text
 	var/objholder = null
-	var/objsay = 1
+	var/objsay = 1 as num
 
 	var/wall_holder = /turf/simulated/wall
 	var/floor_holder = /turf/simulated/floor/plating
 	var/tmp/turf/coordA
 	var/tmp/turf/coordB
-	var/area_enabled = 0
-	var/area_name = "New Area"
+	var/area_enabled = 0 as num
+	var/area_name = "New Area" as text
 
-	var/new_light_color = "#FFFFFF"
-	var/new_light_range = 3
-	var/new_light_intensity = 3
+	var/new_light_color = "#FFFFFF" as text
+	var/new_light_range = 3 as num
+	var/new_light_intensity = 3 as num
 
 CAPABILITIES(/obj/effect/bmode/buildmode)
 	click_on(PROC_REF(click_input))

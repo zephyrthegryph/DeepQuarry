@@ -40,9 +40,9 @@
 
 	var/body_color 				//brown, black and white, leave blank for random
 
-	var/grumpiness = 0 			// This determines how grumpy we are. Pet us to increase it, leave us alone to decrease.
-	var/last_pet = 0 // This tracks the last time someone patted us.
-	var/grump_decay = 5 SECONDS // This is how quickly our grumpiness decays.
+	var/grumpiness = 0 as num 			// This determines how grumpy we are. Pet us to increase it, leave us alone to decrease.
+	var/last_pet = 0 as num // This tracks the last time someone patted us.
+	var/grump_decay = 5 SECONDS as num // This is how quickly our grumpiness decays.
 
 CAPABILITIES(/mob/living/simple_mob/vore/rabbit)
 	configure(mob_rules(faction = FACTION_RABBIT))

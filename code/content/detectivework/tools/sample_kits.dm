@@ -155,7 +155,7 @@ CAPABILITIES(/obj/item/sample/print)
 	desc = "A magnifying glass and tweezers. Used to lift suit fibers."
 	icon_state = "m_glass"
 	w_class = ITEMSIZE_SMALL
-	var/evidence_type = "fiber"
+	var/evidence_type = "fiber" as text
 	var/evidence_path = /obj/item/sample/fibers
 
 /obj/item/forensics/sample_kit/proc/can_take_sample(mob/user, atom/supplied)

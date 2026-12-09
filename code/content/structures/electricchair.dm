@@ -2,7 +2,7 @@
 	name = "electric chair"
 	desc = "Looks absolutely SHOCKING!"
 	icon_state = "echair0"
-	var/on = 0
+	var/on = 0 as num
 	var/obj/item/assembly/shock_kit/part = null
 	COOLDOWN_DECLARE(shock_cooldown)
 

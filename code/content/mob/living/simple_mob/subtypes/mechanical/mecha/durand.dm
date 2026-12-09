@@ -26,8 +26,8 @@
 	projectile_dispersion = 10
 	projectile_accuracy = -30
 
-	var/defense_mode = FALSE
-	var/defense_deflect = 35
+	var/defense_mode = FALSE as num
+	var/defense_deflect = 35 as num
 
 /mob/living/simple_mob/mechanical/mecha/combat/durand/proc/set_defense_mode(new_mode)
 	defense_mode = new_mode

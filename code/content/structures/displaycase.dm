@@ -6,8 +6,8 @@
 	density = TRUE
 	anchored = TRUE
 	max_integrity = 30
-	var/occupied = 1
-	var/destroyed = 0
+	var/occupied = 1 as num
+	var/destroyed = 0 as num
 
 
 // Glass-on-glass hit sound while the case still stands.

@@ -14,10 +14,10 @@ GLOBAL_LIST_INIT(all_perks, init_perks())
 	var/id = null
 
 	/// Sub-role name shown on the sub-tab (e.g. "Atmos Tech").
-	var/display_name = "Unnamed Tree"
+	var/display_name = "Unnamed Tree" as text
 
 	/// Optional short blurb beneath the tab title.
-	var/description = ""
+	var/description = "" as text
 
 	/// Override accent — usually inherited from the parent category. Set on the tree
 	/// only when a sub-role wants its own tint.

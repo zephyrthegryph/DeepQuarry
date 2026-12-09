@@ -3,9 +3,9 @@
 
 /datum/capture_state
 	/// /mob/living
-	var/capture_caught = FALSE
+	var/capture_caught = FALSE as num
 	/// TRUE once the mob has got out of a crystal on its own: it is not caught again (whether it may be caught at all is pref_allows(PREF_CAPTURE_CRYSTAL)).
-	var/capture_escaped = FALSE
+	var/capture_escaped = FALSE as num
 
 /mob/living
 	var/datum/capture_state/capture

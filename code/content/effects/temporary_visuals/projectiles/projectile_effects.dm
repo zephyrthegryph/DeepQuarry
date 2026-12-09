@@ -43,7 +43,7 @@ CAPABILITIES(/obj/effect/projectile)
 /obj/effect/projectile/var/p_x_at_make
 /obj/effect/projectile/var/p_y_at_make
 /obj/effect/projectile/var/color_at_make
-/obj/effect/projectile/var/scaling_at_make = 1
+/obj/effect/projectile/var/scaling_at_make = 1 as num
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
 /obj/effect/projectile/proc/orient(scaling)

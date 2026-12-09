@@ -23,7 +23,7 @@
 /// Holds the cadence grants for one system and tells its owner when the step length changes.
 /datum/step_cadence
 	/// The step with no grant held, seconds.
-	var/base_dt = CADENCE_BASE_DT
+	var/base_dt = CADENCE_BASE_DT as num
 
 /// The shortest step any live grant names, else the base step, in seconds.
 /datum/step_cadence/proc/dt_seconds()

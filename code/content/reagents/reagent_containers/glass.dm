@@ -3,9 +3,9 @@
 ////////////////////////////////////////////////////////////////////////////////
 /obj/item/reagent_containers/glass
 	name = " "
-	var/base_name = " "
+	var/base_name = " " as text
 	desc = " "
-	var/base_desc = " "
+	var/base_desc = " " as text
 	icon = 'icons/obj/chemical.dmi'
 	icon_state = "null"
 	item_state = "null"
@@ -17,7 +17,7 @@
 	flags = NOCONDUCT
 	resistance_flags = ACID_PROOF
 
-	var/label_text = ""
+	var/label_text = "" as text
 	/// Reagents to fill the container with at the start, formatted as "reagentID" = quantity
 	var/list/prefill = null
 
@@ -221,7 +221,7 @@ ACTION(venom_milk_resisted, mob/living/milker, mob/living/creature, FIXED, notic
 	item_state = "beaker"
 	material_template = /datum/material_template/container
 	material_total = 500
-	var/rating = 1
+	var/rating = 1 as num
 
 CAPABILITIES(/obj/item/reagent_containers/glass/beaker)
 	configure(item_handling(center_x = 15, center_y = 11))

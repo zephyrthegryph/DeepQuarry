@@ -7,15 +7,15 @@
 	flags = OPENCONTAINER
 	var/datum/blob_type/blob_type	// The blob type this dropped from.
 
-	var/active_ability_cooldown = 20 SECONDS
+	var/active_ability_cooldown = 20 SECONDS as num
 	COOLDOWN_DECLARE(active_use_cooldown)
 
-	var/should_tick = TRUE	// Incase it's a toggle. The passive every() runs while it is set.
+	var/should_tick = TRUE as num	// Incase it's a toggle. The passive every() runs while it is set.
 
-	var/passive_ability_cooldown = 5 SECONDS
+	var/passive_ability_cooldown = 5 SECONDS as num
 	COOLDOWN_DECLARE(passive_use_cooldown)
 
-	var/can_genesis = TRUE	// Can the core chunk be used to grow a new blob?
+	var/can_genesis = TRUE as num	// Can the core chunk be used to grow a new blob?
 
 
 

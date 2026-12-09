@@ -11,14 +11,14 @@
 	return FALSE
 
 /obj/item/uplink
-	var/welcome = "Welcome, Operative"	// Welcoming menu message
-	var/faction = ""					//Antag faction holder.
+	var/welcome = "Welcome, Operative" as text	// Welcoming menu message
+	var/faction = "" as text					//Antag faction holder.
 
-	var/offer_time = 10 MINUTES			//The time increment per discount offered
+	var/offer_time = 10 MINUTES as num			//The time increment per discount offered
 	COOLDOWN_DECLARE(next_offer_time)
 	var/datum/uplink_item/discount_item_static	//The item to be discounted
 	var/discount_amount					//The amount as a percent the item will be discounted by
-	var/compact_mode = FALSE
+	var/compact_mode = FALSE as num
 
 	icon = 'icons/obj/device.dmi'
 
@@ -43,7 +43,7 @@ CAPABILITIES(/obj/item/uplink)
 /obj/item/uplink/hidden
 	name = "hidden uplink"
 	desc = "There is something wrong if you're examining this."
-	var/active = 0
+	var/active = 0 as num
 	var/exploit_id								// Id of the current exploit record we are viewing
 	var/selected_cat
 

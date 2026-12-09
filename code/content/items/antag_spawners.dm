@@ -1,8 +1,8 @@
 /obj/item/antag_spawner
 	w_class = ITEMSIZE_TINY
-	var/used = 0
+	var/used = 0 as num
 	var/ghost_query_type = null
-	var/searching = FALSE
+	var/searching = FALSE as num
 	var/datum/ghost_query/Q //This is used so we can unregister ourself.
 
 CAPABILITIES(/obj/item/antag_spawner)

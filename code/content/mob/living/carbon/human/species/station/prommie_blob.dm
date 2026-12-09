@@ -15,9 +15,9 @@ TYPE_TABLE(/datum/forms/promethean, get_form_types, list(/datum/form/human, /dat
 	enter_message = "squishes into their true form!"
 	enter_sound = SFX_EFFECTS_SLIME_SQUISH
 	/// Spread out into an adult-sized puddle.
-	var/is_wide = FALSE
+	var/is_wide = FALSE as num
 	/// Gemstone shine overlay.
-	var/shiny = FALSE
+	var/shiny = FALSE as num
 
 TYPE_TABLE(/datum/form/promethean_blob, get_form_verbs, list( \
 		/mob/living/carbon/human/proc/prommie_toggle_expand, \

@@ -10,7 +10,7 @@ ADMIN_VERB(manage_event_triggers, R_FUN, "Manage Event Triggers", "Open dialogue
 	timeout = 0
 	var/owner_ckey
 	var/obj/effect/landmark/event_trigger/trigger
-	var/needs_trigger = FALSE
+	var/needs_trigger = FALSE as num
 	recheck_on_open = TRUE
 
 CAPABILITIES(/datum/prompt/choice/manage_event_triggers)

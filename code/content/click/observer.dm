@@ -2,7 +2,7 @@
 // edits are mechanical and span the whole file; the commit SHA
 // is the source of truth for per-line diff context.
 
-/client/var/inquisitive_ghost = 1
+/client/var/inquisitive_ghost = 1 as num
 /mob/observer/dead/proc/toggle_inquisition() // warning: unexpected inquisition
 	if(!client) return
 	client.inquisitive_ghost = !client.inquisitive_ghost

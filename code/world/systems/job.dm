@@ -15,11 +15,11 @@ SYSTEM_DEF(job)
 	var/list/type_occupations = list()	//Dict of all jobs, keys are types
 
 	var/list/department_datums = list()
-	var/debug_messages = FALSE
+	var/debug_messages = FALSE as num
 
-	var/savepath = "data/job_camp_list.json"
+	var/savepath = "data/job_camp_list.json" as text
 	/// When the last automated staff request went out over the fax relays (0: none this round).
-	var/last_role_request_at = 0
+	var/last_role_request_at = 0 as num
 	var/list/shift_keys = list()
 	var/list/restricted_keys = list()
 

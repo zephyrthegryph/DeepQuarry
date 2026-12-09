@@ -1,9 +1,9 @@
 /datum/position			//For positions with map x/y/z and pixel x/y so you don't have to return lists. Could use addition/subtraction in the future I guess.
-	var/x = 0
-	var/y = 0
-	var/z = 0
-	var/pixel_x = 0
-	var/pixel_y = 0
+	var/x = 0 as num
+	var/y = 0 as num
+	var/z = 0 as num
+	var/pixel_x = 0 as num
+	var/pixel_y = 0 as num
 
 /datum/position/proc/valid()
 	return x && y && z && !isnull(pixel_x) && !isnull(pixel_y)
@@ -53,9 +53,9 @@
 	return ATAN2((b.y - a.y), (b.x - a.x))
 
 /datum/point		//A precise point on the map in absolute pixel locations based on world.icon_size. Pixels are FROM THE EDGE OF THE MAP!
-	var/x = 0
-	var/y = 0
-	var/z = 0
+	var/x = 0 as num
+	var/y = 0 as num
+	var/z = 0 as num
 
 /datum/point/proc/valid()
 	return x && y && z
@@ -110,14 +110,14 @@
 	return MODULUS(y, world.icon_size) - 16 - 1
 
 /datum/point/vector
-	var/speed = 32				//pixels per iteration
-	var/iteration = 0
-	var/angle = 0
-	var/mpx = 0					//calculated x/y movement amounts to prevent having to do trig every step.
-	var/mpy = 0
-	var/starting_x = 0			//just like before, pixels from EDGE of map! This is set in initialize_location().
-	var/starting_y = 0
-	var/starting_z = 0
+	var/speed = 32 as num				//pixels per iteration
+	var/iteration = 0 as num
+	var/angle = 0 as num
+	var/mpx = 0 as num					//calculated x/y movement amounts to prevent having to do trig every step.
+	var/mpy = 0 as num
+	var/starting_x = 0 as num			//just like before, pixels from EDGE of map! This is set in initialize_location().
+	var/starting_y = 0 as num
+	var/starting_z = 0 as num
 
 /datum/point/vector/New(_x, _y, _z, _pixel_x = 0, _pixel_y = 0, _angle, _speed, initial_increment = 0)
 	..()
@@ -184,9 +184,9 @@
 	return
 
 /datum/point/vector/processed		//pixel_speed is per decisecond.
-	var/last_process = 0
-	var/last_move = 0
-	var/paused = FALSE
+	var/last_process = 0 as num
+	var/last_move = 0 as num
+	var/paused = FALSE as num
 
 /datum/point/vector/processed/proc/start()
 	STAMP(src, last_process, CLOCK_WORLD)

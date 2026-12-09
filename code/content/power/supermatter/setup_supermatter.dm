@@ -80,7 +80,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/engine_setup, REGISTRY_ENGINE_SETUP_MARKERS)
 // Energises the supermatter. Errors when unable to locate supermatter.
 /obj/effect/engine_setup/core/
 	name = "Supermatter Core Marker"
-	var/energy_setting = 0
+	var/energy_setting = 0 as num
 
 /obj/effect/engine_setup/core/activate(last = 0, mob/actor)
 	if(!last)
@@ -173,7 +173,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/engine_setup, REGISTRY_ENGINE_SETUP_MARKERS)
 // Closes the monitoring room shutters so the first Engi to show up doesn't get microwaved
 /obj/effect/engine_setup/shutters/
 	name = "Shutter Button Marker"
-	var/target_button = "Engine Monitoring Room Blast Doors"	// This needs to be set to whatever the shutter button is called
+	var/target_button = "Engine Monitoring Room Blast Doors" as text	// This needs to be set to whatever the shutter button is called
 
 /obj/effect/engine_setup/shutters/activate(last = 0, mob/actor)
 	if(!target_button)

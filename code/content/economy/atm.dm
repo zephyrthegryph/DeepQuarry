@@ -11,7 +11,7 @@ log transactions
 #define TRANSFER_FUNDS 2
 #define VIEW_TRANSACTION_LOGS 3
 
-/obj/item/card/id/var/money = 2000
+/obj/item/card/id/var/money = 2000 as num
 
 /obj/machinery/atm
 	name = "Automatic Teller Machine"
@@ -23,14 +23,14 @@ log transactions
 	circuit =  VARIANT(/obj/item/circuitboard/atm)
 	flags = WALL_ITEM
 	var/tmp/datum/money_account/authenticated_account
-	var/number_incorrect_tries = 0
-	var/previous_account_number = 0
-	var/max_pin_attempts = 3
-	var/ticks_left_locked_down = 0
-	var/ticks_left_timeout = 0
-	var/machine_id = ""
+	var/number_incorrect_tries = 0 as num
+	var/previous_account_number = 0 as num
+	var/max_pin_attempts = 3 as num
+	var/ticks_left_locked_down = 0 as num
+	var/ticks_left_timeout = 0 as num
+	var/machine_id = "" as text
 	var/tmp/obj/item/card/held_card
-	var/view_screen = NO_SCREEN
+	var/view_screen = NO_SCREEN as num
 
 
 /obj/machinery/atm/proc/assign_machine_id(datum/act/timer/A)

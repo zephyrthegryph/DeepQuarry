@@ -12,7 +12,7 @@
 	//Quickmode, as the case starts out (the mode itself is the quickdraw() capability's state QUICKDRAW_DRAWS)
 	//When set to 0, this storage will operate as a regular storage, and clicking on it while equipped will open it as a storage
 	//When set to 1, a click while it is equipped will instead move the first item inside it to your hand
-	var/quickmode = 0
+	var/quickmode = 0 as num
 
 CAPABILITIES(/obj/item/storage/quickdraw)
 	quickdraw(starts = nameof(/obj/item/storage/quickdraw::quickmode))

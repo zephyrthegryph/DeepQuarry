@@ -6,8 +6,8 @@
 	bitesize = 12
 	filling_color = "#ADAC7F"
 
-	var/wrapped = 0
-	var/monkey_type = "Monkey"
+	var/wrapped = 0 as num
+	var/monkey_type = "Monkey" as text
 	special_handling = TRUE
 
 // A wrapped cube is unwrapped by using it in hand.

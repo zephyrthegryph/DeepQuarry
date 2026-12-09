@@ -361,7 +361,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage/vest/hoscoat/russofurcoat)
 	icon_state = "fedcoat"
 
 	blood_overlay_type = "coat"
-	var/unbuttoned = FALSE
+	var/unbuttoned = FALSE as num
 
 
 
@@ -1477,7 +1477,7 @@ CAPABILITIES(/obj/item/clothing/shoes/fluff/morthighs)
 	icon = 'icons/vore/custom_clothes_item.dmi'
 	icon_state = "fjacket"
 
-	var/unbuttoned = FALSE
+	var/unbuttoned = FALSE as num
 
 CAPABILITIES(/obj/item/clothing/suit/storage/fluff/jacket)
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
@@ -2127,7 +2127,7 @@ CAPABILITIES(/obj/item/clothing/suit/fluff/nikki)
 		slot_head_str = 'icons/vore/custom_onmob_32x48_vr.dmi'
 		)
 	w_class = ITEMSIZE_LARGE // THIS HAT IS FUCKIN HUGE YO
-	var/owner = "ryumi"
+	var/owner = "ryumi" as text
 	var/obj/item/perfect_tele/translocator = null // The translocator installed inside, if there is one. Gotta go out and get it first!
 
 CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
@@ -2390,7 +2390,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/memory_crown)
 
 	blood_overlay_type = "coat"
 	has_hood_sprite = FALSE //No need.
-	var/toggled = FALSE
+	var/toggled = FALSE as num
 	COOLDOWN_DECLARE(toggle_cooldown)
 
 

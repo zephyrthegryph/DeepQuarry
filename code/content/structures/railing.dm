@@ -12,10 +12,10 @@
 	anchored = TRUE
 	flags = ON_BORDER
 	icon_state = "railing0"
-	var/broken = FALSE
+	var/broken = FALSE as num
 	max_integrity = 70
-	var/interactable = FALSE
-	var/icon_modifier = ""
+	var/interactable = FALSE as num
+	var/icon_modifier = "" as text
 
 /obj/structure/railing/grey
 	name = "grey railing"
@@ -24,7 +24,7 @@
 	icon_state = "grey_railing0"
 
 /// A railing a player built (its constructor param).
-/obj/structure/railing/var/constructed = FALSE
+/obj/structure/railing/var/constructed = FALSE as num
 
 /// Setup: a player-built railing starts loose.
 /obj/structure/railing/proc/start_loose()

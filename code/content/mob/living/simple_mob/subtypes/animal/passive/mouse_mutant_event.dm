@@ -1,6 +1,6 @@
 /mob/living/simple_mob/animal/passive/mouse/event
 	desc = "This one looks like it is growing huge!"
-	var/amount_grown = 0
+	var/amount_grown = 0 as num
 
 /mob/living/simple_mob/animal/passive/mouse/event/life_type_post_due()
 	return TRUE

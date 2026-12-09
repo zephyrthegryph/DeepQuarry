@@ -7,7 +7,7 @@
 	icon_state = "permit-generic"
 	w_class = ITEMSIZE_TINY
 	slot = ACCESSORY_SLOT_MEDAL
-	var/owner = 0	//To prevent people from just renaming the thing if they steal it
+	var/owner = 0 as num	//To prevent people from just renaming the thing if they steal it
 	special_handling = TRUE
 
 

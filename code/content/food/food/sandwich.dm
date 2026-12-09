@@ -8,7 +8,7 @@
 	var/list/ingredients
 	/// list(filling colour, pixel_x jitter) per layer, bottom first: what the sandwich draws (chosen when it is built, so a redraw never re-rolls it).
 	var/list/layer_looks
-	var/top_jitter = 0
+	var/top_jitter = 0 as num
 
 // A shard is hidden in it, and a food is layered on it until it would collapse.
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/csandwich)

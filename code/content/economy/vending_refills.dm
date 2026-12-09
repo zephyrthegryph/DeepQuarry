@@ -5,7 +5,7 @@
 	icon_state = "rc_generic"
 	item_state = "syringe_kit"
 	var/refill_type
-	var/exact_type = TRUE
+	var/exact_type = TRUE as num
 
 /obj/item/refill_cartridge/proc/can_refill(obj/machinery/vending/V as obj)
 	if(exact_type)

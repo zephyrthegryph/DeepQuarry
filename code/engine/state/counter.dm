@@ -5,4 +5,4 @@
 
 /// A cumulative count. `n` moves up as the engine works; nothing restores it.
 /datum/counter
-	var/n = 0
+	var/n = 0 as num

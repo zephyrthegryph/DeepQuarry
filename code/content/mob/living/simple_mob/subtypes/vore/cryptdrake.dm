@@ -34,8 +34,8 @@
 	special_attack_max_range = 4
 	special_attack_cooldown = 30 SECONDS
 
-	var/leap_warmup = 2 SECOND // How long the leap telegraphing is.
-	var/leap_sound = SFX_WEAPONS_SPIDERLUNGE
+	var/leap_warmup = 2 SECOND as num // How long the leap telegraphing is.
+	var/leap_sound = SFX_WEAPONS_SPIDERLUNGE as text
 
 /mob/living/simple_mob/vore/cryptdrake
 

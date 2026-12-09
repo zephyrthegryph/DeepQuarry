@@ -54,10 +54,10 @@
 
 
 
-	var/knockdown_chance = 15
+	var/knockdown_chance = 15 as num
 
-	var/random_color = FALSE
-	var/rarechance = 1
+	var/random_color = FALSE as num
+	var/rarechance = 1 as num
 
 	var/static/list/carp_colors = list(\
 	"lightpurple" = "#c3b9f1", \
@@ -299,7 +299,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/carp/holographic)
 	icon_dead = "puffercarp_dead"
 	icon_gib = "generic_gib"
 	movement_cooldown = 15
-	var/ready_to_blow = TRUE
+	var/ready_to_blow = TRUE as num
 
 /datum/category_item/catalogue/fauna/carp/puffer
 	name = "Voidborne Fauna - Space Carp: puffer variant"

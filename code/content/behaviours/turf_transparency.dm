@@ -7,7 +7,7 @@
 
 /turf
 	/// Z_TRANSPARENCY_*: whether this turf shows the level below.
-	var/z_transparency = Z_TRANSPARENCY_OFF
+	var/z_transparency = Z_TRANSPARENCY_OFF as num
 
 ///Sets up viscontents of the turf below. Handle plane and layer here too so that they don't cover other obs/turfs in Dream Maker
 /turf/proc/make_z_transparent(show_bottom_level = TRUE)

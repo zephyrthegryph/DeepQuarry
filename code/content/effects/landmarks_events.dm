@@ -7,15 +7,15 @@ Admin verb is called by code\modules\admin\verbs\event_triggers.dm
 /obj/effect/landmark/event_trigger
 	name = "ONLY FOR EVENTS. DO NOT USE WHEN MAPPING"
 	desc = "Please notify staff if you see this!"
-	var/creator_ckey = ""
-	var/isTeamwork = FALSE //Whether to notify creator or whole team.
-	var/isRepeating = FALSE
-	var/coordinates = ""
-	var/cooldown = 0 //Given in seconds in set_vars() but stored in ticks
-	var/last_trigger = 0
+	var/creator_ckey = "" as text
+	var/isTeamwork = FALSE as num //Whether to notify creator or whole team.
+	var/isRepeating = FALSE as num
+	var/coordinates = "" as text
+	var/cooldown = 0 as num //Given in seconds in set_vars() but stored in ticks
+	var/last_trigger = 0 as num
 	COOLDOWN_DECLARE(trigger_cooldown)
-	var/isLoud = FALSE
-	var/isNarrate = FALSE
+	var/isLoud = FALSE as num
+	var/isNarrate = FALSE as num
 	/// The setup questions set_vars() asks.
 	var/setup_flow = /datum/prompt/text/event_trigger_setup/name
 
@@ -245,9 +245,9 @@ CAPABILITIES(/obj/effect/landmark/event_trigger)
 
 /obj/effect/landmark/event_trigger/auto_narrate
 	var/message
-	var/isPersonal_orVis_orAud = 0	//0 for personal, 1 for vis, 2 for aud
+	var/isPersonal_orVis_orAud = 0 as num	//0 for personal, 1 for vis, 2 for aud
 	var/message_range	//Leave at 0 for world.view
-	var/isWarning = FALSE 	//For personal messages
+	var/isWarning = FALSE as num 	//For personal messages
 	isNarrate = TRUE
 	setup_flow = /datum/prompt/text/event_trigger_setup/narrate_name
 

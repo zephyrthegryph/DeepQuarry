@@ -33,15 +33,15 @@
 	var/tmp/obj/machinery/power/turbine/turbine
 	var/datum/gas_mixture/gas_contained
 	var/tmp/turf/simulated/inturf
-	var/starter = 0
-	var/rpm = 0
-	var/rpmtarget = 0
-	var/capacity = 1e6
-	var/comp_id = 0
+	var/starter = 0 as num
+	var/rpm = 0 as num
+	var/rpmtarget = 0 as num
+	var/capacity = 1e6 as num
+	var/comp_id = 0 as num
 	var/efficiency
 
 	/// The compressor overlay's stage (0 none, 1..4 by rpm).
-	var/rpm_stage = 0
+	var/rpm_stage = 0 as num
 
 
 // The gas turbine (doc/rewrite/final_api.html section 16): a compressor draws a tenth of the gas in front of it every machine service interval
@@ -74,9 +74,9 @@ CAPABILITIES(/obj/machinery/compressor)
 	var/tmp/obj/machinery/compressor/compressor
 	var/tmp/turf/simulated/outturf
 	var/lastgen
-	var/productivity = 1
+	var/productivity = 1 as num
 	/// It makes power (its "running" overlay shows).
-	var/generating_shown = FALSE
+	var/generating_shown = FALSE as num
 
 
 /obj/machinery/computer/turbine_computer
@@ -88,8 +88,8 @@ CAPABILITIES(/obj/machinery/compressor)
 	var/tmp/obj/machinery/compressor/compressor
 	/// The vent blast doors found by locate_machinery() (relation list).
 	var/list/obj/machinery/door/blast/doors
-	var/id = 0
-	var/door_status = 0
+	var/id = 0 as num
+	var/door_status = 0 as num
 
 /obj/item/circuitboard/machine/power_compressor
 	name = T_BOARD("power compressor")

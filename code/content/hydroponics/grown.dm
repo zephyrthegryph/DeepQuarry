@@ -9,7 +9,7 @@
 
 	var/plantname
 	var/tmp/datum/seed/seed_static
-	var/potency = -1
+	var/potency = -1 as num
 	special_handling = TRUE
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/grown)

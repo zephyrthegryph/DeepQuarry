@@ -58,10 +58,10 @@
 	var/list/participants
 	var/datum/contract_requirement/event_count/observation_requirement
 	var/datum/contract_requirement/event_count/analysis_requirement
-	var/analysis_attempted = FALSE
-	var/analysis_corrections = 0
-	var/conditional_offer = FALSE
-	var/resupplies_used = 0
+	var/analysis_attempted = FALSE as num
+	var/analysis_corrections = 0 as num
+	var/conditional_offer = FALSE as num
+	var/resupplies_used = 0 as num
 
 CAPABILITIES(/datum/contract/medical_trial)
 	ref_one(nameof(observation_requirement), /datum/contract_requirement/event_count)
@@ -409,21 +409,21 @@ CAPABILITIES(/datum/contract/medical_trial)
 	var/subject_id
 	var/list/baseline_metrics
 	var/list/final_metrics
-	var/healthy_volunteer = FALSE
+	var/healthy_volunteer = FALSE as num
 	var/obj/item/paper/consent_record
 	var/consent_resolution
 	var/consent_evidence_id
-	var/consent_withdrawn = FALSE
+	var/consent_withdrawn = FALSE as num
 	var/clinician_account
 	var/subject_account
-	var/coverup_contract_offered = FALSE
-	var/corpse_contract_offered = FALSE
-	var/dose = 0
-	var/challenge_dose = 0
-	var/exposure_time = 0
-	var/consent_time = 0
-	var/completed = FALSE
-	var/faxed = FALSE
+	var/coverup_contract_offered = FALSE as num
+	var/corpse_contract_offered = FALSE as num
+	var/dose = 0 as num
+	var/challenge_dose = 0 as num
+	var/exposure_time = 0 as num
+	var/consent_time = 0 as num
+	var/completed = FALSE as num
+	var/faxed = FALSE as num
 
 CAPABILITIES(/datum/medical_trial_participant)
 	ref_one(nameof(consent_record), /obj/item/paper)
@@ -462,9 +462,9 @@ GLOBAL_LIST_INIT(medical_trial_target_choices, list("trauma", "infection", "resp
 				return family
 
 /datum/affliction
-	var/contract_eligibility_initialized = FALSE
-	var/contract_eligibility_qualifying = FALSE
-	var/contract_rare_eligibility_qualifying = FALSE
+	var/contract_eligibility_initialized = FALSE as num
+	var/contract_eligibility_qualifying = FALSE as num
+	var/contract_rare_eligibility_qualifying = FALSE as num
 
 SCHEMA(/datum/affliction, contract_rare_eligibility_qualifying, bool())
 

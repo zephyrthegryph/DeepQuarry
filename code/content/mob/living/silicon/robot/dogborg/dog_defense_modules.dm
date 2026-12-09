@@ -12,13 +12,13 @@
 	desc = "A nanite control system to repair damaged armour plating and wiring while not moving. Destroyed armour can't be restored."
 	icon = 'icons/obj/robot_component.dmi'
 	icon_state = "armor"
-	var/repair_time = 25
-	var/repair_amount = 2.5
-	var/power_tick = 25
-	var/disabled_icon = "armor"
-	var/active_icon = "armor_broken"
+	var/repair_time = 25 as num
+	var/repair_amount = 2.5 as num
+	var/power_tick = 25 as num
+	var/disabled_icon = "armor" as text
+	var/active_icon = "armor_broken" as text
 	var/list/target_components
-	var/repairing = FALSE
+	var/repairing = FALSE as num
 	flags = NOBLUDGEON
 
 CAPABILITIES(/obj/item/self_repair_system)

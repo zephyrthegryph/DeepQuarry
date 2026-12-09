@@ -9,8 +9,8 @@
 	use_power = USE_POWER_OFF
 
 	active = 0
-	var/power_gen = 5000
-	var/power_output = 1
+	var/power_gen = 5000 as num
+	var/power_output = 1 as num
 
 // The portable generators (doc/rewrite/final_api.html section 16): switched on and fuelled, bolted down and wired, every machine service
 // interval a generator burns its fuel and supplies power_gen * power_output W to its cable network (a persistent supply: set_power_supply());
@@ -108,7 +108,7 @@ CAPABILITIES(/obj/machinery/power/port_gen)
 	name = "\improper P.A.C.M.A.N.-type Portable Generator"
 	desc = "A power generator that runs on solid phoron sheets. Rated for 80 kW max safe output."
 	circuit = /obj/item/circuitboard/pacman
-	var/sheet_name = "Phoron Sheets"
+	var/sheet_name = "Phoron Sheets" as text
 	var/sheet_path = /obj/item/stack/material/phoron
 
 	/*
@@ -118,17 +118,17 @@ CAPABILITIES(/obj/machinery/power/port_gen)
 		Setting to 5 or higher can only be done temporarily before the generator overheats.
 	*/
 	power_gen = 20000			//Watts output per power_output level
-	var/max_power_output = 5	//The maximum power setting without emagging.
-	var/max_safe_output = 4		// For UI use, maximal output that won't cause overheat.
-	var/time_per_sheet = 96		//fuel efficiency - how long 1 sheet lasts at power level 1
-	var/max_sheets = 100 		//max capacity of the hopper
-	var/max_temperature = 300	//max temperature before overheating increases
-	var/temperature_gain = 50	//how much the temperature increases per power output level, in degrees per level
+	var/max_power_output = 5 as num	//The maximum power setting without emagging.
+	var/max_safe_output = 4 as num		// For UI use, maximal output that won't cause overheat.
+	var/time_per_sheet = 96 as num		//fuel efficiency - how long 1 sheet lasts at power level 1
+	var/max_sheets = 100 as num 		//max capacity of the hopper
+	var/max_temperature = 300 as num	//max temperature before overheating increases
+	var/temperature_gain = 50 as num	//how much the temperature increases per power output level, in degrees per level
 
-	var/sheets = 0			//How many sheets of material are loaded in the generator
-	var/sheet_left = 0		//How much is left of the current sheet
-	var/core_temperature = 0		//The current temperature of the core
-	var/overheating = 0		//if this gets high enough the generator explodes
+	var/sheets = 0 as num			//How many sheets of material are loaded in the generator
+	var/sheet_left = 0 as num		//How much is left of the current sheet
+	var/core_temperature = 0 as num		//The current temperature of the core
+	var/overheating = 0 as num		//if this gets high enough the generator explodes
 
 
 // its unburnt fuel drops as sheets.
@@ -532,8 +532,8 @@ CAPABILITIES(/obj/machinery/power/port_gen/pacman)
 	// You can buckle someone to RTG, then open its panel. Fun stuff.
 	can_buckle = TRUE
 
-	var/power_gen = 1000 // Enough to power a single APC. 4000 output with T4 capacitor.
-	var/irradiate = TRUE // RTGs irradiate surroundings, but only when panel is open.
+	var/power_gen = 1000 as num // Enough to power a single APC. 4000 output with T4 capacitor.
+	var/irradiate = TRUE as num // RTGs irradiate surroundings, but only when panel is open.
 
 // The RTG (doc/rewrite/final_api.html section 16): bolted down, it supplies power_gen W to its cable network every machine service interval
 // (rtg_step()), and irradiates its surroundings while its panel is open.
@@ -651,11 +651,11 @@ CAPABILITIES(/obj/machinery/power/rtg/fake_gen)
 	irradiate = FALSE // Green energy!
 	can_buckle = FALSE
 	pixel_y = 7
-	var/going_kaboom = FALSE // Is it about to explode?
+	var/going_kaboom = FALSE as num // Is it about to explode?
 	var/obj/item/cell/void/cell
 
-	var/icon_base = "core"
-	var/state_change = TRUE
+	var/icon_base = "core" as text
+	var/state_change = TRUE as num
 	/// The cell a core placed built starts with.
 	var/starting_cell
 
@@ -800,9 +800,9 @@ CAPABILITIES(/obj/machinery/power/rtg/kugelblitz)
 	circuit = /obj/item/circuitboard/machine/reg_d
 	irradiate = FALSE
 	power_gen = 0
-	var/default_power_gen = 1000000	//It's big but it gets adjusted based on what you put into it!!!
-	var/part_mult = 0
-	var/nutrition_drain = 1
+	var/default_power_gen = 1000000 as num	//It's big but it gets adjusted based on what you put into it!!!
+	var/part_mult = 0 as num
+	var/nutrition_drain = 1 as num
 	pixel_x = -32
 	plane = ABOVE_MOB_PLANE
 	layer = ABOVE_MOB_LAYER
@@ -911,12 +911,12 @@ CAPABILITIES(/obj/machinery/power/rtg/reg)
 	anchored = TRUE
 	power_gen = 250000
 
-	var/sheet_name = "Phoron Sheets"
+	var/sheet_name = "Phoron Sheets" as text
 	var/sheet_path = /obj/item/stack/material/phoron
-	var/sheets = 0			//How many sheets of material are loaded in the generator
-	var/sheet_left = 0		//How much is left of the current sheet
-	var/time_per_sheet = 120		//fuel efficiency - how long 1 sheet lasts at power level 1
-	var/max_sheets = 100 		//max capacity of the hopper
+	var/sheets = 0 as num			//How many sheets of material are loaded in the generator
+	var/sheet_left = 0 as num		//How much is left of the current sheet
+	var/time_per_sheet = 120 as num		//fuel efficiency - how long 1 sheet lasts at power level 1
+	var/max_sheets = 100 as num 		//max capacity of the hopper
 
 // its unburnt fuel drops as sheets.
 /obj/machinery/power/port_gen/large_altevian/on_destroy(force)

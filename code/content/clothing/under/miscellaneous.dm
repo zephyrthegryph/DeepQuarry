@@ -973,7 +973,7 @@ CAPABILITIES(/obj/item/clothing/under/medigown)
 //On-mob sprites go in icons\mob\uniform.dmi with the format "white_ranger_uniform_s" - with 'white' replaced with green, cyan, etc... of course! Note the _s - this is not optional.
 //Item sprites go in icons\obj\clothing\ranger.dmi with the format "white_ranger_uniform"
 /obj/item/clothing/under/color/ranger
-	var/unicolor = "white"
+	var/unicolor = "white" as text
 	name = "ranger uniform"
 	desc = "Made from a space-proof fibre and tight fitting, this uniform usually gives the agile Rangers all kinds of protection while not inhibiting their movement. \
 	This costume is instead made from genuine cotton fibre and is based on the season three uniform."
@@ -1247,7 +1247,7 @@ CAPABILITIES(/obj/item/clothing/under/cohesion/striped/testfull)
 /obj/item/clothing/under/customs
 	desc = "A standard SolGov customs uniform. Complete with epaulettes." // SolGov
 
-/obj/item/clothing/var/hides_bulges = FALSE // OwO wats this?
+/obj/item/clothing/var/hides_bulges = FALSE as num // OwO wats this?
 
 /obj/item/clothing/under/permit
 	name = "public nudity permit"
@@ -1373,9 +1373,9 @@ CAPABILITIES(/obj/item/clothing/under/hyperfiber/bluespace)
 	w_class = ITEMSIZE_TINY
 	glove_level = 1
 	var/original_size
-	var/last_activated = 0
-	var/emagged = FALSE
-	var/target_size = 1
+	var/last_activated = 0 as num
+	var/emagged = FALSE as num
+	var/target_size = 1 as num
 
 /obj/item/proc/equip_special()
 	return
@@ -1879,7 +1879,7 @@ CAPABILITIES(/obj/item/clothing/under/gestalt/sleeveless)
 	title = "Set Size"
 	timeout = 0
 	step = 1
-	var/large_bounds = FALSE
+	var/large_bounds = FALSE as num
 
 /datum/prompt/number/bluespace_clothing_size/prepare(datum/act/A)
 	. = ..()

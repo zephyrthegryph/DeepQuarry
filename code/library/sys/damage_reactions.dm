@@ -84,7 +84,7 @@ GLOBAL_LIST_EMPTY(projectile_hits)
 	/// Projectile type paths, or the obj damage types BRUTE / BURN.
 	var/list/kinds
 	/// Percent: a number, or a PROC_REF of a holder proc answering it (a legacy REFLECTS() may name a var).
-	var/chance = 100
+	var/chance = 100 as num
 
 /// Projectiles matching `kinds` (projectile type paths, or BRUTE / BURN) bounce with `chance` percent (a number, or
 /// a PROC_REF of a holder proc answering it).

@@ -220,7 +220,7 @@ CAPABILITIES(/mob/living/simple_mob/slime/feral/ruby)
 	coretype = /obj/item/slime_extract/green
 	glow_toggle = TRUE
 	reagent_injected = REAGENT_ID_RADIUM
-	var/rads = 25
+	var/rads = 25 as num
 
 /mob/living/simple_mob/slime/feral/green/life_special(datum/seq_frame/life/F)
 	if(src.stat != DEAD)

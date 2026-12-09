@@ -12,31 +12,31 @@ GLOBAL_VAR_INIT(loot_roll_serial, 0)
 
 /datum/loot_decl
 	/// FALSE until build() ran.
-	var/built = FALSE
+	var/built = FALSE as num
 	/// The main weighted table, or null.
 	var/datum/loot_entry/sub/main_table
-	var/count = 1
+	var/count = 1 as num
 	/// Percent chance that anything spawns.
-	var/chance = 100
+	var/chance = 100 as num
 	/// Entries that always spawn.
 	var/list/all
 	var/hook
 	/// The table roll is fixed per round (LOOT_PER_ROUND): rolling path -> its pick, once made.
-	var/per_round = FALSE
+	var/per_round = FALSE as num
 	var/list/round_picks
 
 	// Search tiers (loot_search()).
 	var/datum/loot_entry/sub/unlucky
 	var/datum/loot_entry/sub/uncommon
 	var/datum/loot_entry/sub/rare
-	var/uncommon_chance = 0
-	var/rare_chance = 0
-	var/gamma_chance = 0
-	var/loot_left = 0
-	var/delete_on_depletion = FALSE
-	var/repeat_search = FALSE
+	var/uncommon_chance = 0 as num
+	var/rare_chance = 0 as num
+	var/gamma_chance = 0 as num
+	var/loot_left = 0 as num
+	var/delete_on_depletion = FALSE as num
+	var/repeat_search = FALSE as num
 	/// TRUE once loot_self_check() looked for a roll of this table that comes round to it again (the first time a type of the table is asked for).
-	var/self_checked = FALSE
+	var/self_checked = FALSE as num
 	/// The path of this table whose roll leads back to it, or null: a roll of the table would repeat at the spawn without end, so loot_spawn() spawns
 	/// nothing for it.
 	var/self_roll
@@ -132,7 +132,7 @@ CAPABILITIES(/datum/loot_decl)
 
 /// One non-path table entry. Weighted by `weight` in the table that holds it.
 /datum/loot_entry
-	var/weight = 1
+	var/weight = 1 as num
 
 /datum/loot_entry/New(weight)
 	src.weight = weight
@@ -157,7 +157,7 @@ CAPABILITIES(/datum/loot_decl)
 /datum/loot_entry/sub
 	var/list/entries
 	var/list/weights
-	var/total = 0
+	var/total = 0 as num
 
 /datum/loot_entry/sub/New(weight, list/source)
 	..()
@@ -216,9 +216,9 @@ CAPABILITIES(/datum/loot_decl)
 
 /// Wichmann-Hill: three small LCGs whose products stay exact in BYOND's floats.
 /datum/loot_rng
-	var/s1 = 1
-	var/s2 = 1
-	var/s3 = 1
+	var/s1 = 1 as num
+	var/s2 = 1 as num
+	var/s3 = 1 as num
 
 /datum/loot_rng/New(seed)
 	seed = abs(round(seed))

@@ -2,7 +2,7 @@
 // read a field with STATE_GET(M, autofire, field), write with STATE_SET(M, autofire, field, value), end it with autofire_clear(M).
 
 /datum/autofire_state
-	var/autofire_delay = 0
+	var/autofire_delay = 0 as num
 	var/autofire_params
 	var/autofire_target
 

@@ -18,14 +18,14 @@ DECLARE_SHARED_CACHE_EX(table_icon, GLOBAL_PROC_REF(build_table_icon), SC_NEVER,
 	anchored = TRUE
 	layer = TABLE_LAYER
 	/// 0: standing; 1: flipped on its side; -1: a kind that is never flipped or stood on (a rack, a bench).
-	var/flipped = 0
+	var/flipped = 0 as num
 	max_integrity = 10
 
 	// For racks.
-	var/can_reinforce = 1
-	var/can_plate = 1
+	var/can_reinforce = 1 as num
+	var/can_plate = 1 as num
 	/// FALSE on the tables nobody can take apart: the alien, dark glass and fancy tables, the pod table, a holo rack.
-	var/can_dismantle = TRUE
+	var/can_dismantle = TRUE as num
 
 	/// A preset's layers: the id of the material it starts plated with, and the one it starts reinforced with (null: none).
 	var/plating_id
@@ -37,7 +37,7 @@ DECLARE_SHARED_CACHE_EX(table_icon, GLOBAL_PROC_REF(build_table_icon), SC_NEVER,
 
 	// Gambling tables. I'd prefer reinforced with carpet/felt/cloth/whatever, but AFAIK it's either harder or impossible to get /obj/item/stack/material of those.
 	// Convert if/when you can easily get stacks of these.
-	var/carpeted = 0
+	var/carpeted = 0 as num
 	var/carpeted_type = /obj/item/stack/tile/carpet
 
 

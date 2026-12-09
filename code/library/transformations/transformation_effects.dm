@@ -17,13 +17,13 @@
 /// A compiled sets_off() row.
 /datum/xform_effect
 	var/kind
-	var/clears = FALSE
+	var/clears = FALSE as num
 	var/tell
 	var/sfx
-	var/variant = 0
-	var/divisor = 1
+	var/variant = 0 as num
+	var/divisor = 1 as num
 	var/list/divisors
-	var/skip_in_tests = FALSE
+	var/skip_in_tests = FALSE as num
 	/// A fixed size for smoke or foam, in place of what the step made; null for the latter.
 	var/amount
 	/// XFORM_FX_AREA: the radius, the body effect path(s) and how long they last (null: until removed).
@@ -40,13 +40,13 @@
 	var/list/ranges
 	var/direction
 	var/pulses
-	var/empties = FALSE
+	var/empties = FALSE as num
 	var/list/gases
-	var/scale_by_made = FALSE
+	var/scale_by_made = FALSE as num
 	var/temperature
 	var/list/hotspot
-	var/line_of_sight = FALSE
-	var/floors_only = FALSE
+	var/line_of_sight = FALSE as num
+	var/floors_only = FALSE as num
 	var/consumes
 	var/mood
 	var/edit
@@ -60,7 +60,7 @@
 	/// list(per cycle, duration) of lingering poison; a line told to each mob reached; sparks at the subject.
 	var/mob_type
 	var/list/statuses
-	var/flash = FALSE
+	var/flash = FALSE as num
 	var/list/mends
 	var/mend_amount
 	var/list/poison
@@ -72,7 +72,7 @@
 	/// XFORM_FX_SCATTER: how far the mobs are thrown (a random turf within it).
 	var/distance
 	/// XFORM_FX_SLICK: the floors are frozen as well as wet.
-	var/freeze = FALSE
+	var/freeze = FALSE as num
 
 /// The rows of a rule's `effects` argument (one sets_off() or a list of them), or null (reported) when one is wrong.
 /proc/xform_effect_rows(type, origin, effects_argument)

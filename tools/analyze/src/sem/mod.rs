@@ -20,6 +20,7 @@ pub mod handlers;
 pub mod hooks;
 pub mod cli;
 pub mod decls;
+pub mod field_as;
 pub mod field_census;
 pub mod globals;
 pub mod graph;

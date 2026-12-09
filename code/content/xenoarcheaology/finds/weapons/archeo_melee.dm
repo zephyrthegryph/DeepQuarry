@@ -16,13 +16,13 @@
 	desc = "A mysterious blade that emanates terrifying power"
 	icon_state = "cultblade"
 	w_class = ITEMSIZE_LARGE
-	var/stored_blood = 0 //How much energy we have!
+	var/stored_blood = 0 as num //How much energy we have!
 	COOLDOWN_DECLARE(special_cooldown) //When our powers may next be used. Can be admin-set to a high number to keep the mode from being changed.
 	var/static/list/abilities = list("Consecrate", "Summon")
 	var/static/list/summonables = list("Soulstone" = SOULSTONE, "Shell" = SHELL, "Cultic Artifact" = ARTIFACT)
-	var/consecrating = FALSE //If we are consecrating or not!
-	var/consecration_cost = 10 //Ten stored_blood per use!
-	var/empowered = FALSE //If our next atack is empowered (2x damage)
+	var/consecrating = FALSE as num //If we are consecrating or not!
+	var/consecration_cost = 10 as num //Ten stored_blood per use!
+	var/empowered = FALSE as num //If our next atack is empowered (2x damage)
 
 //The last human that touched us (an handle): the blade works on them while it has one.
 /obj/item/melee/artifact_blade/var/tmp/mob/living/carbon/human/last_touched
@@ -201,7 +201,7 @@ DESTROY_EFFECTS(/obj/item/melee/artifact_blade, new /datum/destroy_effects_data(
 /datum/prompt/choice/artifact_blade_action
 	timeout = 0
 	var/obj/item/held_item
-	var/held_expected = FALSE
+	var/held_expected = FALSE as num
 	var/list/answers
 	var/answer_key
 

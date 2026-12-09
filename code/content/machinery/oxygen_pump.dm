@@ -11,8 +11,8 @@
 
 	var/spawn_type = /obj/item/tank/emergency/oxygen/engi
 	var/mask_type = /obj/item/clothing/mask/breath/emergency
-	var/icon_state_open = "oxygen_tank_open"
-	var/icon_state_closed = "oxygen_tank"
+	var/icon_state_open = "oxygen_tank_open" as text
+	var/icon_state_closed = "oxygen_tank" as text
 
 
 CAPABILITIES(/obj/machinery/oxygen_pump)

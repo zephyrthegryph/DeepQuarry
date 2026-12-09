@@ -2,14 +2,14 @@
 // Simply instantiate the correct subtype of this datum, call query(), and it will return a list of ghost candidates after a delay.
 /datum/ghost_query
 	var/list/candidates = list() // ALLOW(instance_list): d: ghost query responses; the query exists to collect them
-	var/finished = FALSE
-	var/role_name = "a thing"
+	var/finished = FALSE as num
+	var/role_name = "a thing" as text
 	var/question = "Would you like to play as a thing?"
 	var/query_sound = 'sound/effects/ghost2.ogg' // A sound file to play to the ghost, to help people who are alt-tabbed know something might interest them.
-	var/be_special_flag = 0
+	var/be_special_flag = 0 as num
 	var/list/check_bans
-	var/wait_time = 60 SECONDS 	// How long to wait until returning the list of candidates.
-	var/cutoff_number = 0		// If above 0, when candidates list reaches this number, further potential candidates are rejected.
+	var/wait_time = 60 SECONDS as num 	// How long to wait until returning the list of candidates.
+	var/cutoff_number = 0 as num		// If above 0, when candidates list reaches this number, further potential candidates are rejected.
 
 /// Begin the ghost asking
 /datum/ghost_query/proc/query()

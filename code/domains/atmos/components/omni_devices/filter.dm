@@ -21,8 +21,8 @@
 	use_power = USE_POWER_IDLE
 	power_rating = 7500			//7500 W ~ 10 HP
 
-	var/max_flow_rate = 200
-	var/set_flow_rate = 200
+	var/max_flow_rate = 200 as num
+	var/set_flow_rate = 200 as num
 
 
 /obj/machinery/atmospherics/omni/atmos_filter/sort_ports()

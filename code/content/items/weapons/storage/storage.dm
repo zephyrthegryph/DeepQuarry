@@ -31,20 +31,20 @@
 	MATERIAL_BULK(MAT_FIBERS, 50)
 
 	/// Columns of its cell grid (an item takes cell_footprint() cells: tiny and small 1x1, normal 1x2, large 2x2, huge 2x3).
-	var/grid_w = 2
+	var/grid_w = 2 as num
 	/// Rows of its cell grid.
-	var/grid_h = 2
+	var/grid_h = 2 as num
 	var/use_to_pickup	//Set this to make it possible to use this item in an inverse way, so you can have the item in your hand and click items on the floor to pick them up.
 	var/allow_quick_empty	//Set this variable to allow the object to have the 'empty' verb, which dumps all the contents on the floor.
 	var/allow_quick_gather	//Set this variable to allow the object to have the 'toggle mode' verb, which quickly collects all items from a tile.
 	var/collection_mode = 1;  //0 = pick one at a time, 1 = pick all on tile
-	var/use_sound = SFX_RUSTLE	//sound played when used. null for no sound.
+	var/use_sound = SFX_RUSTLE as text|null	//sound played when used. null for no sound.
 	var/list/starts_with //Things to spawn on the box on spawn
 	var/empty //Mapper override to spawn an empty version of a container that usually has stuff
 	/// If you can use this storage while in a pocket
-	var/pocketable = FALSE
+	var/pocketable = FALSE as num
 	/// Used for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 CAPABILITIES(/obj/item/storage)
 	configure(obj_rules(show_messages = 1))
@@ -638,7 +638,7 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 	desc = "A box that can hold small trinkets, such as a ring."
 	icon = 'icons/obj/items.dmi'
 	icon_state = "trinketbox"
-	var/open = 0
+	var/open = 0 as num
 	grid_w = 1
 	grid_h = 1
 	var/open_state

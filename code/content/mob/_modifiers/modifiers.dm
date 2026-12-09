@@ -61,7 +61,7 @@
 	end_on_death = TRUE // the generator stops protecting you but keeps running
 
 	/// Cell charge used per point of injury the shield absorbs when the generator doesn't say.
-	var/damage_cost = 50
+	var/damage_cost = 50 as num
 	/// Injury multipliers at FULL charge: INJURY_CATEGORY_* -> multiplier
 	/// (SHIELD_RESIST_ALL for every injury). 0 = immune, 1 = full injury.
 	var/alist/resist_full

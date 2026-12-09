@@ -6,13 +6,13 @@
 	desc = "For those documents you don't want seen."
 	icon = 'icons/obj/papershredder.dmi'
 	icon_state = "shredder-off"
-	var/shred_anim = "shredder-shredding"
+	var/shred_anim = "shredder-shredding" as text
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 	circuit = VARIANT(/obj/item/circuitboard/papershredder)
-	var/max_paper = 10
-	var/paperamount = 0
+	var/max_paper = 10 as num
+	var/paperamount = 0 as num
 	var/static/list/shred_amounts = list(
 		/obj/item/photo = 1,
 		/obj/item/shreddedp = 1,

@@ -21,15 +21,15 @@
 
 	var/suit_state //The string used for the suit's icon_state.
 
-	var/interface_path = "RIGSuit"
-	var/ai_interface_path = "RIGSuit"
-	var/interface_title = "Hardsuit Controller"
-	var/interface_intro = "NT"
-	var/wearer_move_delay = 0 //Used for AI moving.
-	var/ai_controlled_move_delay = 10
+	var/interface_path = "RIGSuit" as text
+	var/ai_interface_path = "RIGSuit" as text
+	var/interface_title = "Hardsuit Controller" as text
+	var/interface_intro = "NT" as text
+	var/wearer_move_delay = 0 as num //Used for AI moving.
+	var/ai_controlled_move_delay = 10 as num
 
 	// Keeps track of what this rig should spawn with.
-	var/suit_type = "hardsuit"
+	var/suit_type = "hardsuit" as text
 	var/list/initial_modules
 	var/chest_type = /obj/item/clothing/suit/space/rig
 	var/helm_type =  /obj/item/clothing/head/helmet/space/rig
@@ -51,36 +51,36 @@
 	var/list/installed_modules                       // Power consumption/use bookkeeping.
 
 	// Cooling system vars.
-	var/cooling_on = 0					//is it turned on?
-	var/max_cooling = 15				// in degrees per second - probably don't need to mess with heat capacity here
-	var/charge_consumption = 2			// charge per second at max_cooling		//more effective on a rig, because it's all built in already
-	var/thermostat = T20C
+	var/cooling_on = 0 as num					//is it turned on?
+	var/max_cooling = 15 as num				// in degrees per second - probably don't need to mess with heat capacity here
+	var/charge_consumption = 2 as num			// charge per second at max_cooling		//more effective on a rig, because it's all built in already
+	var/thermostat = T20C as num
 
 	// Rig status vars.
-	var/open = 0                                              // Access panel status.
-	var/locked = 1                                            // Lock status.
-	var/unremovable = FALSE											//If the rig can be removed or not. Used for protean rigs.
-	var/subverted = 0
-	var/interface_locked = 0
-	var/control_overridden = 0
-	var/ai_override_enabled = 0
-	var/security_check_enabled = 1
-	var/malfunctioning = 0
-	var/malfunction_delay = 0
-	var/electrified = 0
-	var/locked_down = 0
+	var/open = 0 as num                                              // Access panel status.
+	var/locked = 1 as num                                            // Lock status.
+	var/unremovable = FALSE as num											//If the rig can be removed or not. Used for protean rigs.
+	var/subverted = 0 as num
+	var/interface_locked = 0 as num
+	var/control_overridden = 0 as num
+	var/ai_override_enabled = 0 as num
+	var/security_check_enabled = 1 as num
+	var/malfunctioning = 0 as num
+	var/malfunction_delay = 0 as num
+	var/electrified = 0 as num
+	var/locked_down = 0 as num
 
-	var/seal_delay = SEAL_DELAY
+	var/seal_delay = SEAL_DELAY as num
 	var/sealing                                               // Keeps track of seal status independantly of canremove.
-	var/offline = 1                                           // Should we be applying suit maluses?
-	var/offline_slowdown = 1.5                                  // If the suit is deployed and unpowered, it sets slowdown to this.
+	var/offline = 1 as num                                           // Should we be applying suit maluses?
+	var/offline_slowdown = 1.5 as num                                  // If the suit is deployed and unpowered, it sets slowdown to this.
 	var/vision_restriction
-	var/offline_vision_restriction = 1                        // 0 - none, 1 - welder vision, 2 - blind. Maybe move this to helmets.
-	var/airtight = 1 //If set, will adjust AIRTIGHT flag and pressure protections on components. Otherwise it should leave them untouched.
-	var/rigsuit_max_pressure = 10 * ONE_ATMOSPHERE			  // Max pressure the rig protects against when sealed
-	var/rigsuit_min_pressure = 0							  // Min pressure the rig protects against when sealed
+	var/offline_vision_restriction = 1 as num                        // 0 - none, 1 - welder vision, 2 - blind. Maybe move this to helmets.
+	var/airtight = 1 as num //If set, will adjust AIRTIGHT flag and pressure protections on components. Otherwise it should leave them untouched.
+	var/rigsuit_max_pressure = 10 * ONE_ATMOSPHERE as num			  // Max pressure the rig protects against when sealed
+	var/rigsuit_min_pressure = 0 as num							  // Min pressure the rig protects against when sealed
 
-	var/emp_protection = 0
+	var/emp_protection = 0 as num
 
 	var/datum/mini_hud/rig/minihud
 
@@ -91,7 +91,7 @@
 	// Action buttons
 
 	// Protean
-	var/protean = 0
+	var/protean = 0 as num
 	var/obj/item/storage/backpack/rig_storage
 	resistance_flags = FIRE_PROOF | ACID_PROOF
 
@@ -208,7 +208,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 			. += "It's equipped with [english_list(installed_modules)]."
 
 /// TRUE while it is on a mob; set by Moved().
-/obj/item/rig/var/carried_by_mob = FALSE
+/obj/item/rig/var/carried_by_mob = FALSE as num
 
 /obj/item/rig/Moved(old_loc, direction, forced)
 	set_carried_by_mob(ismob(loc) ? TRUE : FALSE)

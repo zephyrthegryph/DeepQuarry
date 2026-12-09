@@ -39,19 +39,19 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
 	circuit = /obj/item/circuitboard/unary_atmos/cooler
 
 	/// The share of the Carnot COP its pump achieves (parts and coolant raise it).
-	var/carnot_fraction = FREEZER_CARNOT_FRACTION
+	var/carnot_fraction = FREEZER_CARNOT_FRACTION as num
 	/// Upper bound on its COP.
-	var/max_cop = 10
+	var/max_cop = 10 as num
 	/// TRUE while it pumps: its heat pump exists exactly while this is set.
-	var/pumping = FALSE
-	var/internal_volume = 600		// L
+	var/pumping = FALSE as num
+	var/internal_volume = 600 as num		// L
 
-	var/max_power_rating = 20000	// Power rating when the usage is turned up to 100
-	var/power_setting = 100
+	var/max_power_rating = 20000 as num	// Power rating when the usage is turned up to 100
+	var/power_setting = 100 as num
 
-	var/set_temperature = T20C		// Thermostat
+	var/set_temperature = T20C as num		// Thermostat
 	var/cooling = 0
-	var/reagent_cooling = 0
+	var/reagent_cooling = 0 as num
 
 /obj/machinery/atmospherics/unary/freezer/atmos_init()
 	if(node)

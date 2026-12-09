@@ -6,10 +6,10 @@
 	icon_screen = "stocks"
 	icon_keyboard = "stockmarket_key"
 	circuit = VARIANT(/obj/item/circuitboard/stockexchange)
-	var/logged_in = "Cargo Department"
-	var/vmode = 1
+	var/logged_in = "Cargo Department" as text|null
+	var/vmode = 1 as num
 
-	var/screen = "stocks"
+	var/screen = "stocks" as text
 	var/tmp/datum/stock/current_stock
 
 

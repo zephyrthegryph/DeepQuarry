@@ -6,7 +6,7 @@
 	range = 0
 	equip_type = EQUIP_SPECIAL
 
-/obj/item/mecha_parts/mecha_equipment/cloak/var/cloaking = FALSE
+/obj/item/mecha_parts/mecha_equipment/cloak/var/cloaking = FALSE as num
 
 CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/cloak)
 	every(2 SECONDS, then(PROC_REF(cloak_step)), when = nameof(cloaking))

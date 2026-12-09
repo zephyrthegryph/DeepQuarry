@@ -2,7 +2,7 @@
 // read a field with STATE_GET(M, footfall, field), write with STATE_SET(M, footfall, field, value), end it with footfall_clear(M).
 
 /datum/footfall_state
-	var/footstep_vary = FALSE
+	var/footstep_vary = FALSE as num
 
 /mob/living
 	var/datum/footfall_state/footfall

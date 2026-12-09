@@ -40,10 +40,10 @@
 	vore_escape_chance = 25
 
 	// Special lamia vore tags
-	var/vore_upper_transfer_chance = 50
-	var/vore_tail_digest_chance = 25
-	var/vore_tail_absorb_chance = 0
-	var/vore_tail_transfer_chance = 50
+	var/vore_upper_transfer_chance = 50 as num
+	var/vore_tail_digest_chance = 25 as num
+	var/vore_tail_absorb_chance = 0 as num
+	var/vore_tail_transfer_chance = 50 as num
 
 
 CAPABILITIES(/mob/living/simple_mob/vore/lamia)

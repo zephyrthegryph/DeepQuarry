@@ -45,7 +45,7 @@
 	/// AUTH_*: the permission it is exercised under.
 	var/authority
 	/// FALSE when the op's chance() failed (section 9); otherwise TRUE.
-	var/rolled = TRUE
+	var/rolled = TRUE as num
 	/// ACT_*: how the action ended. Null while an op waits. Set when it ends, and read by the notice and by tests.
 	var/outcome
 	/// The refusal reason (a /datum/msg type) when the action ended refused.
@@ -81,7 +81,7 @@
 	/// Read through A.captured(nameof(v)), never off the live holder.
 	var/list/captured_values
 	/// wait(repeats =): the laps of the repeating wait finished so far. Read it with A.laps().
-	var/laps_done = 0
+	var/laps_done = 0 as num
 	/// Snapshot names, taken when the op starts: later feedback reads these, never a deleted object.
 	var/held_name
 	var/target_name
@@ -96,7 +96,7 @@
 	/// The viewer, for the outputs a person reads (ui_data, examine): set there and nowhere else.
 	var/mob/actor
 	/// ui_data: TRUE when the viewer is a ghost looking at the window read-only (every ui_act it sends is refused; the window renders its buttons disabled).
-	var/observer = FALSE
+	var/observer = FALSE as num
 	/// ui_data: AUTH_* the viewer's inputs carry (its click_authority()): a window shows a silicon what its link may change.
 	var/authority
 
@@ -113,7 +113,7 @@
 /datum/act/timer
 	var/dt
 	/// after_init(): TRUE when it runs for an instance the map loaded (code/engine/actions/after_init.dm).
-	var/mapload = FALSE
+	var/mapload = FALSE as num
 	var/list/args
 	var/datum/target
 	var/held_name
@@ -143,9 +143,9 @@
 	/// The refusal reason: a /datum/msg type, null unless refused.
 	var/reason
 	/// FALSE when the op's chance() failed; otherwise TRUE.
-	var/rolled = TRUE
+	var/rolled = TRUE as num
 	/// TRUE when the op committed and said the input is not used up (an effect answered OP_PASS): the click went on to the next candidate.
-	var/passed = FALSE
+	var/passed = FALSE as num
 	/// ORIGIN_*: where the input arrived.
 	var/origin
 

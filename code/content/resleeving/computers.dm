@@ -12,11 +12,11 @@
 	var/list/spods //Linked synthfabs (REL_LIST).
 	var/list/sleevers //Linked resleeving booths (REL_LIST).
 	var/list/temp = null
-	var/menu = MENU_MAIN //Which menu screen to display
-	var/can_grow_active = FALSE
-	var/can_sleeve_active = FALSE
-	var/organic_capable = 1
-	var/synthetic_capable = 1
+	var/menu = MENU_MAIN as num //Which menu screen to display
+	var/can_grow_active = FALSE as num
+	var/can_sleeve_active = FALSE as num
+	var/organic_capable = 1 as num
+	var/synthetic_capable = 1 as num
 	var/obj/item/disk/transcore/disk // inserted: owned, spilled with the console
 	var/tmp/obj/machinery/clonepod/transhuman/selected_pod
 	var/tmp/obj/machinery/transhuman/synthprinter/selected_printer
@@ -29,7 +29,7 @@
 	// Needs a matching /datum/transcore_db with key defined in code
 	var/db_key
 
-	var/gene_sequencing = FALSE // Traitgenes edit - create a dna injector for fixing dna, but don't let it be abusable
+	var/gene_sequencing = FALSE as num // Traitgenes edit - create a dna injector for fixing dna, but don't let it be abusable
 
 // its pods are released.
 /obj/machinery/computer/transhuman/resleeving/on_destroy(force)

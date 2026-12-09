@@ -11,12 +11,12 @@
 
 	circuit = VARIANT(/obj/item/circuitboard/fusion_injector)
 
-	var/fuel_usage = 30
+	var/fuel_usage = 30 as num
 	var/id_tag
 	var/obj/item/fuel_assembly/cur_assembly
 
 	/// It is firing its rod into the field (its console's switch).
-	var/injecting = FALSE
+	var/injecting = FALSE as num
 
 
 MSG_DEF_SELF(fuel_injector/running, "Shut it off before playing with the fuel rod.")

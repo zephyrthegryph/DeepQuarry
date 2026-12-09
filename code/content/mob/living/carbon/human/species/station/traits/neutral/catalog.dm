@@ -329,7 +329,7 @@
 	desc = "Take this trait to disable the toxic damage effect of being exposed to one of your allergens. Combine with the Disable Suffocation trait to have purely nonlethal reactions."
 	cost = 0
 	custom_only = FALSE
-	var/reaction = AG_TOX_DMG
+	var/reaction = AG_TOX_DMG as num
 
 /datum/trait/neutral/allergy_reaction/apply(datum/species/S,mob/living/carbon/human/H)
 	S.allergen_reaction ^= reaction

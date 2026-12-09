@@ -7,16 +7,16 @@
  *  */
 /datum/trait_state/crowd_detection
 	VAR_PROTECTED/mob/living/carbon/human/human_parent
-	VAR_PROTECTED/discomfort = 0
-	VAR_PROTECTED/hallucination_cap = 25
-	VAR_PROTECTED/warning_cap = 400
-	VAR_PROTECTED/escalation_speed = 0.8
-	VAR_PROTECTED/only_people = FALSE
-	VAR_PROTECTED/invis_matters = TRUE
-	VAR_PROTECTED/belly_is_calming = TRUE
+	VAR_PROTECTED/discomfort = 0 as num
+	VAR_PROTECTED/hallucination_cap = 25 as num
+	VAR_PROTECTED/warning_cap = 400 as num
+	VAR_PROTECTED/escalation_speed = 0.8 as num
+	VAR_PROTECTED/only_people = FALSE as num
+	VAR_PROTECTED/invis_matters = TRUE as num
+	VAR_PROTECTED/belly_is_calming = TRUE as num
 
-	VAR_PRIVATE/is_calm = TRUE
-	VAR_PRIVATE/next_message_time = 0
+	VAR_PRIVATE/is_calm = TRUE as num
+	VAR_PRIVATE/next_message_time = 0 as num
 
 CAPABILITIES(/datum/trait_state/crowd_detection)
 	ref_one(nameof(human_parent), /mob/living/carbon/human)

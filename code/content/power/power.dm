@@ -12,7 +12,7 @@
 	anchored = TRUE
 	/// The Rust power region this machine's node is on (polled, not pushed;
 	/// power_grid.dm), or 0.
-	var/power_region = 0
+	var/power_region = 0 as num
 	/// "entity@x,y,z" of the node last sent to Rust (power_send_node()), or null when it has none: a node already
 	/// there is not sent again.
 	var/tmp/power_node_at
@@ -20,7 +20,7 @@
 	/// Persistent supply registered with set_power_supply() (W). Every
 	/// `/obj/machinery/power` is a `Producer` (verdigris/domains/power);
 	/// most never set a nonzero supply, which costs nothing.
-	var/power_supply_rate = 0
+	var/power_supply_rate = 0 as num
 
 REGISTRY_MEMBERSHIP(/obj/machinery/power, REGISTRY_POWER_MACHINES)
 

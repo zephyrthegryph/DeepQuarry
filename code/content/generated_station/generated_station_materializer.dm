@@ -4,7 +4,7 @@
 	var/x
 	var/y
 	var/dir = SOUTH
-	var/score = 0
+	var/score = 0 as num
 	var/list/reserved_frontage
 
 CAPABILITIES(/datum/generated_room_placement)
@@ -20,14 +20,14 @@ CAPABILITIES(/datum/generated_room_placement)
 	var/definition_id
 	var/module_id
 	var/floor_type = /turf/simulated/floor/tiled
-	var/accent_color = COLOR_WHITE
-	var/aesthetic_id = "general"
-	var/trim_density = 0
-	var/decoration_density = 0
-	var/valid = FALSE
-	var/score = 0
-	var/floor_tiles = 0
-	var/occupied_tiles = 0
+	var/accent_color = COLOR_WHITE as text
+	var/aesthetic_id = "general" as text
+	var/trim_density = 0 as num
+	var/decoration_density = 0 as num
+	var/valid = FALSE as num
+	var/score = 0 as num
+	var/floor_tiles = 0 as num
+	var/occupied_tiles = 0 as num
 	var/list/placements
 	var/list/circulation
 	var/list/door_circulation
@@ -144,12 +144,12 @@ CAPABILITIES(/obj/item/card/id/generated_station_master)
 	var/z_level
 	var/origin_x
 	var/origin_y
-	var/floor_count = 0
-	var/wall_count = 0
-	var/corridor_count = 0
-	var/door_count = 0
-	var/styled_floor_count = 0
-	var/accent_decal_count = 0
+	var/floor_count = 0 as num
+	var/wall_count = 0 as num
+	var/corridor_count = 0 as num
+	var/door_count = 0 as num
+	var/styled_floor_count = 0 as num
+	var/accent_decal_count = 0 as num
 	/// The arrival landmark, created and owned by the materialization.
 	var/tmp/obj/effect/landmark/generated_station_entry/entry
 	var/area/generated_station/transit/transit_area
@@ -258,14 +258,14 @@ CAPABILITIES(/datum/generated_station_materialization)
 	var/tmp/list/synthesis_rooms
 	var/tmp/list/synthesis_solutions
 	var/last_failure_details
-	var/last_yield_count = 0
-	var/last_elapsed_seconds = 0
-	var/last_peak_tick_usage = 0
+	var/last_yield_count = 0 as num
+	var/last_elapsed_seconds = 0 as num
+	var/last_peak_tick_usage = 0 as num
 	var/last_peak_phase
 	/// CI and focused diagnostics default to a fail-closed authored-room contract.
 	/// Live expedition generation disables this: aesthetic shortfalls must degrade
 	/// the affected room, never discard an otherwise playable station.
-	var/strict_room_contracts = TRUE
+	var/strict_room_contracts = TRUE as num
 
 CAPABILITIES(/datum/generated_station_materializer)
 	owns_one(nameof(active_job), /datum/generated_station_materialization_job)

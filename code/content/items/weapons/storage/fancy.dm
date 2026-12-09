@@ -21,8 +21,8 @@
 	icon = 'icons/obj/food.dmi'
 	icon_state = "donutbox6"
 	name = "donut box"
-	var/icon_type = "donut"
-	var/open = 0
+	var/icon_type = "donut" as text
+	var/open = 0 as num
 	var/open_state
 	var/closed_state
 
@@ -255,7 +255,7 @@ CAPABILITIES(/obj/item/storage/fancy/crackers)
 	icon_type = "cigarette"
 	starts_with = list(/obj/item/clothing/mask/smokable/cigarette = 6)
 	flags = NOREACT | OPENCONTAINER
-	var/brand = "\improper Trans-Stellar Duty-free"
+	var/brand = "\improper Trans-Stellar Duty-free" as text
 
 
 CAPABILITIES(/obj/item/storage/fancy/cigarettes)
@@ -540,7 +540,7 @@ CAPABILITIES(/obj/item/storage/lockbox/vials)
 	desc = "A heart-shaped box of chocolates."
 	icon_type = "chocolate"
 
-	var/startswith = 6
+	var/startswith = 6 as num
 	grid_w = 3
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/chocolatepiece,

@@ -26,16 +26,16 @@
 	icon = 'icons/obj/items.dmi'
 	icon_state = "blueprints"
 	in_use = FALSE
-	var/uses_charges = 0 					// If the area editor has limited uses.
-	var/initial_charges = 25
-	var/charges = 25 // The amount of uses the area editor has. //
-	var/station_master = 1					// If the areaeditor can add charges to others.
-	var/wire_schematics = 0					// If the areaeditor can see wires.
-	var/can_override = 0						// If you want the areaeditor to override the 'Don't make a new area where one already exists' logic. Only given to CE blueprints.
+	var/uses_charges = 0 as num 					// If the area editor has limited uses.
+	var/initial_charges = 25 as num
+	var/charges = 25 as num // The amount of uses the area editor has. //
+	var/station_master = 1 as num					// If the areaeditor can add charges to others.
+	var/wire_schematics = 0 as num					// If the areaeditor can see wires.
+	var/can_override = 0 as num						// If you want the areaeditor to override the 'Don't make a new area where one already exists' logic. Only given to CE blueprints.
 
-	var/can_create_areas_into = AREA_SPACE	// New areas will only overwrite space area turfs.
-	var/can_expand_areas_in = AREA_STATION	// Must be standing in station to expand
-	var/can_expand_areas_into = AREA_SPACE	// Can expand station areas only into space.
+	var/can_create_areas_into = AREA_SPACE as num	// New areas will only overwrite space area turfs.
+	var/can_expand_areas_in = AREA_STATION as num	// Must be standing in station to expand
+	var/can_expand_areas_into = AREA_SPACE as num	// Can expand station areas only into space.
 
 	var/const/ROOM_ERR_LOLWAT = 0 			// Don't touch these three consts or BYOND will literally tear out your throat
 	var/const/ROOM_ERR_SPACE = -1
@@ -43,7 +43,7 @@
 	var/const/ROOM_ERR_FORBIDDEN = -3
 
 	var/list/areaColor_turfs
-	var/legend = 0 //If viewing wires or not.
+	var/legend = 0 as num //If viewing wires or not.
 
 /obj/item/areaeditor/examine(mob/user)
 	. =..()
@@ -189,7 +189,7 @@ CAPABILITIES(/obj/item/areaeditor)
 	desc = "A blueprint detailing the various internal wiring of machinery around the station."
 	icon = 'icons/obj/items.dmi'
 	icon_state = "blueprints"
-	var/legend = 1
+	var/legend = 1 as num
 
 CAPABILITIES(/obj/item/wire_reader)
 	configure(item_handling(preserve = 1))
@@ -823,8 +823,8 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 //THIS IS 70 TILES. ANYTHING LARGER SHOULD USE ACTUAL BLUEPRINTS.
 
 /obj/item/paper
-	var/created_area = 0
-	var/area_cooldown = 0
+	var/created_area = 0 as num
+	var/area_cooldown = 0 as num
 
 
 MSG_DEF_SELF(paper/area_made, "This paper has already been used to create an area.")
@@ -1014,7 +1014,7 @@ MSG_DEF_SELF(paper/area_made, "This paper has already been used to create an are
 	timeout = 0
 	var/list/turfs
 	var/tmp/obj/item/areaeditor/editor
-	var/editor_expected = FALSE
+	var/editor_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/blueprint_expand)
 	ref_one(nameof(editor), /obj/item/areaeditor)
@@ -1054,7 +1054,7 @@ CAPABILITIES(/datum/prompt/choice/blueprint_expand)
 	max_len = MAX_NAME_LEN
 	name_text = TRUE
 	var/tmp/obj/item/areaeditor/editor
-	var/editor_expected = FALSE
+	var/editor_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/blueprint_area_name)
 	ref_one(nameof(editor), /obj/item/areaeditor)
@@ -1120,7 +1120,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_area_name)
 	buttons = TRUE
 	var/new_name
 	var/tmp/area/chosen_area
-	var/chosen_area_expected = FALSE
+	var/chosen_area_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/blueprint_whole_confirm)
 	ref_one(nameof(chosen_area), /area)

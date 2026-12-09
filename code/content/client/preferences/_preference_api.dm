@@ -24,7 +24,7 @@
 	/// Widget hint for the UI auto-renderer. Defaults to PREF_WIDGET_AUTO; subtypes can pin to
 	/// a specific widget. Composite prefs that need a registered editor should set
 	/// PREF_WIDGET_EDITOR.
-	var/widget = PREF_WIDGET_AUTO
+	var/widget = PREF_WIDGET_AUTO as text
 
 	/// List of pref keys (other prefs' `savefile_key`) whose changes invalidate this pref's
 	/// cached value or shown choices. The update pipeline uses this to fan out constraint

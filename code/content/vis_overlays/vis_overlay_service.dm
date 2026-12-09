@@ -7,7 +7,7 @@ SYSTEM_DEF(vis_overlays)
 	VAR_PRIVATE/list/vis_overlay_cache = list()
 	VAR_PRIVATE/list/currentrun
 	/// TRUE while a sweep that ran out of budget waits to resume.
-	VAR_PRIVATE/resuming = FALSE
+	VAR_PRIVATE/resuming = FALSE as num
 
 CAPABILITIES(/datum/system/vis_overlays)
 	owns_many(nameof(vis_overlay_cache))

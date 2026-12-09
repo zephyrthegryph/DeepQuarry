@@ -14,17 +14,17 @@
 
 	fire_dam_coeff = 0.6
 	brute_dam_coeff = 0.5
-	var/protection_percent = 60
+	var/protection_percent = 60 as num
 
-	var/land_speed = 1.5 //if 0 it can't go on turf
-	var/space_speed = 0.5
-	var/bike_icon = "bike"
-	var/custom_icon = FALSE
+	var/land_speed = 1.5 as num //if 0 it can't go on turf
+	var/space_speed = 0.5 as num
+	var/bike_icon = "bike" as text
+	var/custom_icon = FALSE as num
 
 	paint_color = "#ffffff"
 
 	var/datum/effect/effect/system/ion_trail_follow/ion
-	var/kickstand = 1
+	var/kickstand = 1 as num
 
 CAPABILITIES(/obj/vehicle/bike)
 	setup(PROC_REF(prepare_initial_bike))

@@ -9,15 +9,15 @@ REGISTRY_MEMBERSHIP(/obj/structure/janitorialcart, REGISTRY_JANITORIAL_CARTS)
 	density = TRUE
 	flags = OPENCONTAINER
 	//copypaste sorry
-	var/amount_per_transfer_from_this = 5 //shit I dunno, adding this so syringes stop runtime erroring. --NeoFite
+	var/amount_per_transfer_from_this = 5 as num //shit I dunno, adding this so syringes stop runtime erroring. --NeoFite
 	var/obj/item/storage/bag/trash/mybag	= null
 	var/obj/item/mop/mymop = null
 	var/obj/item/reagent_containers/spray/myspray = null
 	var/obj/item/lightreplacer/myreplacer = null
 	var/obj/structure/mopbucket/mybucket = null
-	var/has_items = FALSE
-	var/dismantled = TRUE
-	var/signs = 0	//maximum capacity hardcoded below
+	var/has_items = FALSE as num
+	var/dismantled = TRUE as num
+	var/signs = 0 as num	//maximum capacity hardcoded below
 	var/list/tgui_icons
 
 	var/static/list/equippable_item_whitelist

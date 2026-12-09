@@ -6,9 +6,9 @@ REGISTRY_MEMBERSHIP(/obj/structure/dark_portal/minion, REGISTRY_DARKPORTAL_MINIO
 	density = TRUE
 	anchored = TRUE
 	var/atom/locked = null
-	var/locked_name = ""
-	var/one_time_use = FALSE
-	var/precision = 1
+	var/locked_name = "" as text
+	var/one_time_use = FALSE as num
+	var/precision = 1 as num
 
 // A closed hub points at itself; the declared relation lets go of it when the portal is deleted (a cycle never freed).
 CAPABILITIES(/obj/structure/dark_portal)
@@ -270,8 +270,8 @@ CAPABILITIES(/obj/structure/dark_portal/minion)
 	timeout = 0
 	var/mob/living/operator
 	var/obj/item/held_item
-	var/operator_expected = FALSE
-	var/held_item_expected = FALSE
+	var/operator_expected = FALSE as num
+	var/held_item_expected = FALSE as num
 	var/list/answers
 	var/answer_key
 

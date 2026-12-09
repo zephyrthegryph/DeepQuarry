@@ -20,18 +20,18 @@
 	/// Turf the cached path was computed to. Recomputed when target moves far.
 	var/tmp/turf/path_goal
 	/// Consecutive failed step attempts. After 3 we recompute.
-	var/failed_steps = 0
+	var/failed_steps = 0 as num
 	/// How far the goal can drift before recompute. Keeps us from recomputing
 	/// every tick when chasing a moving target.
-	var/path_recompute_tolerance = 2
-	var/path_navigation_revision = 0
+	var/path_recompute_tolerance = 2 as num
+	var/path_navigation_revision = 0 as num
 	/// When the last A* failed (zero when the last pathfind succeeded): a failed A* toward (roughly) the same goal is
 	/// not retried until path_fail_backoff has passed from then.
-	var/path_failed_at = 0
+	var/path_failed_at = 0 as num
 	/// Current failure backoff (deciseconds); grows with consecutive failures.
-	var/path_fail_backoff = 0
+	var/path_fail_backoff = 0 as num
 	/// TRUE while a /datum/io/path request for this brain is open: only one is, and the brain steps directly meanwhile.
-	var/path_pending = FALSE
+	var/path_pending = FALSE as num
 
 /datum/ai_brain/proc/clear_path()
 	planned_path = null

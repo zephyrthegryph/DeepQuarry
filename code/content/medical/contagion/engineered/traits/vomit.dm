@@ -28,8 +28,8 @@ Bonus
 	symptom_delay_min = 20 SECONDS
 	symptom_delay_max = 60 SECONDS
 
-	var/vomit_blood = FALSE
-	var/proj_vomit = 1
+	var/vomit_blood = FALSE as num
+	var/proj_vomit = 1 as num
 
 	threshold_descs = list(
 		"Stage Speed 5" = "Host will vomit blood.",

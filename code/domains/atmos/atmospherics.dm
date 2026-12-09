@@ -13,22 +13,22 @@ Pipelines + Other Objects -> Pipe network
 	material_template = /datum/material_template/pressure
 	material_total = SHEET_MATERIAL_AMOUNT
 	anchored = TRUE
-	var/nodealert = 0
+	var/nodealert = 0 as num
 	var/power_rating //the maximum amount of power the machine can use to do work, affects how powerful the machine is, in Watts
 
 	layer = ATMOS_LAYER
 	plane = PLATING_PLANE
 
-	var/pipe_flags = PIPING_DEFAULT_LAYER_ONLY // Allow other layers by exception basis.
-	var/connect_types = CONNECT_TYPE_REGULAR
-	var/piping_layer = PIPING_LAYER_DEFAULT // This will replace icon_connect_type at some point ~Leshana
-	var/icon_connect_type = "" //"-supply" or "-scrubbers"
+	var/pipe_flags = PIPING_DEFAULT_LAYER_ONLY as num // Allow other layers by exception basis.
+	var/connect_types = CONNECT_TYPE_REGULAR as num
+	var/piping_layer = PIPING_LAYER_DEFAULT as num // This will replace icon_connect_type at some point ~Leshana
+	var/icon_connect_type = "" as text //"-supply" or "-scrubbers"
 	var/construction_type = null // Type path of the pipe item when this is deconstructed.
 	var/pipe_state // icon_state as a pipe item
 
-	var/being_loaded = FALSE //If the atmos machinery is currently being loaded via a map_template
+	var/being_loaded = FALSE as num //If the atmos machinery is currently being loaded via a map_template
 
-	var/initialize_directions = 0
+	var/initialize_directions = 0 as num
 	var/pipe_color
 
 	/// Node topology: foreign neighbours, relation views (cleared by the framework when a
@@ -37,10 +37,10 @@ Pipelines + Other Objects -> Pipe network
 	var/obj/machinery/atmospherics/node2
 	/// Optional material or layered composite retained through construction/deconstruction.
 	var/engineered_material_id
-	var/material_liner_integrity = 100
-	var/material_sorbed_moles = 0
-	var/material_sorbed_thermal_energy = 0
-	var/material_last_exposure = 0
+	var/material_liner_integrity = 100 as num
+	var/material_sorbed_moles = 0 as num
+	var/material_sorbed_thermal_energy = 0 as num
+	var/material_last_exposure = 0 as num
 	/// Every pipe network whose normal_members roster lists this machine (the two-sided
 	/// partner of /datum/pipe_network.normal_members).
 	var/list/datum/pipe_network/network_memberships

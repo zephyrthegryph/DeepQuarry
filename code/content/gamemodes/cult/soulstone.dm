@@ -9,7 +9,7 @@
 	item_state = "electronic"
 	desc = "A fragment of the legendary treasure known simply as the 'Soul Stone'. The shard still flickers with a fraction of the full artefacts power."
 	w_class = ITEMSIZE_SMALL
-	var/imprinted = "empty"
+	var/imprinted = "empty" as text
 	var/possible_constructs = list("Juggernaut","Wraith","Artificer","Harvester")
 
 /obj/item/soulstone/cultify()

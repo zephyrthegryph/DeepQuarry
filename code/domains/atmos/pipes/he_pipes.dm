@@ -14,15 +14,15 @@
 
 	layer = PIPES_HE_LAYER
 	var/initialize_directions_he
-	var/surface = 2	//surface area in m^2
-	var/icon_temperature = T20C //stop small changes in temperature causing an icon refresh
+	var/surface = 2 as num	//surface area in m^2
+	var/icon_temperature = T20C as num //stop small changes in temperature causing an icon refresh
 	/// It has work each service interval: a body lies on it, or its glow is behind its gas (reconsider()).
-	var/tending = FALSE
+	var/tending = FALSE as num
 	/// The watch it sleeps on: its pipeline's gas (temperature), for the glow.
 	var/list/datum/native_watch/world/glow_watches
 	/// It lies on space and radiates: set from its place when it is made (lies_on_space()), and by its turf when the turf is replaced in play
 	/// (open_air_start()) or when the pipe moves (Moved()).
-	var/in_space = FALSE
+	var/in_space = FALSE as num
 
 	minimum_temperature_difference = 20
 	thermal_conductivity = OPEN_HEAT_TRANSFER_COEFFICIENT

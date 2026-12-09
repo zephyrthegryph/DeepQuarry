@@ -123,9 +123,9 @@ CAPABILITIES(/obj/item/spell/unrestricted)
 	desc = "This is a generic template that shoots projectiles.  If you can read this, the game broke!"
 	cast_methods = CAST_RANGED
 	var/spell_projectile = null
-	var/pre_shot_delay = 0
+	var/pre_shot_delay = 0 as num
 	var/fire_sound = null
-	var/energy_cost_per_shot = 5
+	var/energy_cost_per_shot = 5 as num
 
 /// A shot after its pre-shot delay: on_ranged_cast() again, past the delay.
 /obj/item/spell/unrestricted/projectile/proc/delayed_shot(atom/hit_atom, mob/living/user, image/target_image)
@@ -136,7 +136,7 @@ CAPABILITIES(/obj/item/spell/unrestricted)
 	on_ranged_cast(hit_atom, user)
 	shot_ready = FALSE
 
-/obj/item/spell/unrestricted/projectile/var/shot_ready = FALSE
+/obj/item/spell/unrestricted/projectile/var/shot_ready = FALSE as num
 
 /obj/item/spell/unrestricted/projectile/on_ranged_cast(atom/hit_atom, mob/living/user)
 	if(set_up(hit_atom, user))

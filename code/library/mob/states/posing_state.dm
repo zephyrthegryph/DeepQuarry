@@ -4,7 +4,7 @@
 /datum/posing_state
 	var/pose
 	/// /mob/living/carbon
-	var/pose_move = FALSE
+	var/pose_move = FALSE as num
 
 /mob/living/carbon
 	var/datum/posing_state/posing

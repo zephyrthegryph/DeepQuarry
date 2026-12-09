@@ -34,14 +34,14 @@
 	tame_chance = 0
 	has_eye_glow = TRUE
 
-	var/exploded = FALSE
-	var/explosion_dev_range		= 0
-	var/explosion_heavy_range	= 0
-	var/explosion_light_range	= 1
-	var/explosion_flash_range	= 2
+	var/exploded = FALSE as num
+	var/explosion_dev_range		= 0 as num
+	var/explosion_heavy_range	= 0 as num
+	var/explosion_light_range	= 1 as num
+	var/explosion_flash_range	= 2 as num
 
-	var/explosion_delay_lower	= 1 SECOND	// Lower bound for explosion delay.
-	var/explosion_delay_upper	= 3 SECONDS	// Upper bound.
+	var/explosion_delay_lower	= 1 SECOND as num	// Lower bound for explosion delay.
+	var/explosion_delay_upper	= 3 SECONDS as num	// Upper bound.
 
 	special_attack_min_range = 2
 	special_attack_max_range = 12
@@ -134,14 +134,14 @@
 	max_n2 = 0
 	minbodytemp = 0
 
-	var/exploded = FALSE
-	var/explosion_dev_range		= 0
-	var/explosion_heavy_range	= 0
-	var/explosion_light_range	= 1
-	var/explosion_flash_range	= 2
+	var/exploded = FALSE as num
+	var/explosion_dev_range		= 0 as num
+	var/explosion_heavy_range	= 0 as num
+	var/explosion_light_range	= 1 as num
+	var/explosion_flash_range	= 2 as num
 
-	var/explosion_delay_lower	= 1 SECOND	// Lower bound for explosion delay.
-	var/explosion_delay_upper	= 3 SECONDS	// Upper bound.
+	var/explosion_delay_lower	= 1 SECOND as num	// Lower bound for explosion delay.
+	var/explosion_delay_upper	= 3 SECONDS as num	// Upper bound.
 
 
 
@@ -398,14 +398,14 @@ CAPABILITIES(/mob/living/simple_mob/vore/blackhole/taur/ranged/hmg)
 	corpse = null
 	loot_list = null
 
-	var/exploded = FALSE
-	var/explosion_dev_range		= 0
-	var/explosion_heavy_range	= 0
-	var/explosion_light_range	= 1
-	var/explosion_flash_range	= 2
+	var/exploded = FALSE as num
+	var/explosion_dev_range		= 0 as num
+	var/explosion_heavy_range	= 0 as num
+	var/explosion_light_range	= 1 as num
+	var/explosion_flash_range	= 2 as num
 
-	var/explosion_delay_lower	= 0 SECOND	// Lower bound for explosion delay.
-	var/explosion_delay_upper	= 1 SECONDS	// Upper bound.
+	var/explosion_delay_lower	= 0 SECOND as num	// Lower bound for explosion delay.
+	var/explosion_delay_upper	= 1 SECONDS as num	// Upper bound.
 
 
 	projectile_accuracy = 75
@@ -595,20 +595,20 @@ GLOBAL_LIST_INIT(obelisk_lure_messages, list(
 	mob_size = MOB_LARGE
 	vore_active = 0
 
-	var/scent_strength = 5 //How much can a hungry pitcher confuse nearby people?
+	var/scent_strength = 5 as num //How much can a hungry pitcher confuse nearby people?
 	COOLDOWN_DECLARE(lifechecks_cooldown) //Throttle to limit vore/hungry proc calls
 
 	default_pixel_x = -16
 	pixel_x = -16
 	pixel_y = 0
-	var/exploded = FALSE
-	var/explosion_dev_range		= 1
-	var/explosion_heavy_range	= 2
-	var/explosion_light_range	= 4
-	var/explosion_flash_range	= 12
+	var/exploded = FALSE as num
+	var/explosion_dev_range		= 1 as num
+	var/explosion_heavy_range	= 2 as num
+	var/explosion_light_range	= 4 as num
+	var/explosion_flash_range	= 12 as num
 
-	var/explosion_delay_lower	= 5 SECOND	// Lower bound for explosion delay.
-	var/explosion_delay_upper	= 8 SECONDS	// Upper bound.
+	var/explosion_delay_lower	= 5 SECOND as num	// Lower bound for explosion delay.
+	var/explosion_delay_upper	= 8 SECONDS as num	// Upper bound.
 
 	var/datum/looping_sound/obelisk/loopy = 1
 

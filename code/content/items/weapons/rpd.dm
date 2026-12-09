@@ -21,15 +21,15 @@ MATERIAL_MIX(/obj/item/pipe_dispenser, list(MAT_STEEL = 4000, MAT_GLASS = 2000))
 	flags = NOBLUDGEON
 	w_class = ITEMSIZE_NORMAL
 	var/p_dir = NORTH 			// Next pipe will be built with this dir
-	var/p_flipped = FALSE		// If the next pipe should be built flipped
-	var/paint_color = "grey"	// Pipe color index for next pipe painted/built.
-	var/category = ATMOS_CATEGORY
-	var/piping_layer = PIPING_LAYER_DEFAULT
+	var/p_flipped = FALSE as num		// If the next pipe should be built flipped
+	var/paint_color = "grey" as text	// Pipe color index for next pipe painted/built.
+	var/category = ATMOS_CATEGORY as num
+	var/piping_layer = PIPING_LAYER_DEFAULT as num
 	var/obj/item/tool/wrench/tool
 	var/datum/pipe_recipe/recipe_static	// pipe recipie selected for display/construction //, added = null
 	var/static/datum/pipe_recipe/first_atmos
 	var/static/datum/pipe_recipe/first_disposal
-	var/mode = BUILD_MODE | DESTROY_MODE | WRENCH_MODE
+	var/mode = BUILD_MODE | DESTROY_MODE | WRENCH_MODE as num
 	var/static/list/pipe_layers = list(
 		"Regular" = PIPING_LAYER_REGULAR,
 		"Supply" = PIPING_LAYER_SUPPLY,

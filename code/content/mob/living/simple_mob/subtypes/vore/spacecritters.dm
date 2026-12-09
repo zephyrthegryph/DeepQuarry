@@ -31,10 +31,10 @@
 	shock_resist = 0.0
 	water_resist = 1.0
 	taser_kill = 0
-	var/evolve = "/mob/living/simple_mob/vore/solarray/galaxyray"
-	var/feed = "/obj/item/ore/phoron"
-	var/evolvekey = "/obj/item/stack/material/tritium"
-	var/copy = "/mob/living/simple_mob/vore/solarray"
+	var/evolve = "/mob/living/simple_mob/vore/solarray/galaxyray" as text
+	var/feed = "/obj/item/ore/phoron" as text
+	var/evolvekey = "/obj/item/stack/material/tritium" as text
+	var/copy = "/mob/living/simple_mob/vore/solarray" as text
 
 
 CAPABILITIES(/mob/living/simple_mob/vore/spacecritter)
@@ -81,8 +81,8 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter)
 	water_resist = 0
 
 	var/original_temp = null //Value to remember temp
-	var/set_temperature = T0C + 5000	//Sets the target point of 10k degrees celsius
-	var/heating_power = 50000
+	var/set_temperature = T0C + 5000 as num	//Sets the target point of 10k degrees celsius
+	var/heating_power = 50000 as num
 
 	evolve = "/mob/living/simple_mob/vore/solarray/galaxyray"
 	feed = "/obj/item/ore/phoron"
@@ -156,7 +156,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/solarray/galaxyray)
 	evolvekey = "/obj/item/reagent_containers/food/snacks/coldchili"
 	copy = "/mob/living/simple_mob/vore/spacecritter/livingice"
 
-	var/chilltemp = -20
+	var/chilltemp = -20 as num
 
 CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/livingice)
 	configure(living_rules(vore_capacity = 1))
@@ -195,7 +195,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/livingice)
 	melee_damage_upper = 2		// Upper bound of randomized melee damage
 	attacktext = list("pinches") // "You are [attacktext] by the mob!"
 	attack_armor_pen = 100			// How much armor pen this attack has.
-	var/rads = 50
+	var/rads = 50 as num
 	evolve = "/mob/living/simple_mob/vore/spacecritter/radcrab/supermattercrab"
 	feed = "/obj/item/ore/uranium"
 	evolvekey = "/obj/item/stack/material/uranium"

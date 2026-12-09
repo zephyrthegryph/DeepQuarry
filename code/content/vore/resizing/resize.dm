@@ -18,8 +18,8 @@
 // Adding needed defines to /mob/living
 // Note: Polaris had this on /mob/living/carbon/human We need it higher up for animals and stuff.
 /mob
-	var/center_offset = 0.5				// Center offset for uneven scaling symmetry.
-	var/offset_override = TRUE			// Pref toggle for center offset.
+	var/center_offset = 0.5 as num				// Center offset for uneven scaling symmetry.
+	var/offset_override = TRUE as num			// Pref toggle for center offset.
 
 // Define holder_type on types we want to be scoop-able
 /mob/living/carbon/human

@@ -4,9 +4,9 @@
 	///list of types which that can be included in the experiment. Randomly picked from on New
 	var/list/possible_types
 	/// The total desired number of atoms to have scanned
-	var/total_requirement = 0
+	var/total_requirement = 0 as num
 	/// Max amount of a requirement per type
-	var/max_requirement_per_type = 100
+	var/max_requirement_per_type = 100 as num
 
 /datum/experiment/scanning/random/New(datum/techweb/techweb)
 	// Generate random contents

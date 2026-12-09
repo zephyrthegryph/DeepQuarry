@@ -22,7 +22,7 @@
 	var/interaction_message = null
 	var/state
 	/// The service panel of a prop that has one is open (change_state "panel_open" / "panel_closed").
-	var/panel_shown = FALSE
+	var/panel_shown = FALSE as num
 
 
 CAPABILITIES(/obj/structure/prop)

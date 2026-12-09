@@ -13,7 +13,7 @@
 	var/atom/attached_to
 
 /// Ticks its display every fast tick while started.
-/obj/effect/countdown/var/started = FALSE
+/obj/effect/countdown/var/started = FALSE as num
 CAPABILITIES(/obj/effect/countdown)
 	setup(PROC_REF(attach_initial_owner))
 	ref_one(nameof(attached_to))

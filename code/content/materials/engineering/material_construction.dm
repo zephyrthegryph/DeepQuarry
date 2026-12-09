@@ -37,7 +37,7 @@
 	/// different blueprint (a lathe or crafting recipe).
 	var/material_template // ALLOW(base_vars): the type default that about 460 type bodies set (material_template =, MATERIAL_BULK()); DM can only assign a type var an ancestor declares, and designs and recipes read it with initial() on a type path
 	/// Total material units in this object; the template splits it between roles.
-	var/material_total = 0 // ALLOW(base_vars): the type default beside material_template, set in the same type bodies and read with initial() by designs and recipes
+	var/material_total = 0 as num // ALLOW(base_vars): the type default beside material_template, set in the same type bodies and read with initial() by designs and recipes
 	/// Material of the single-role bulk template (MATERIAL_BULK).
 	var/material_bulk_material // ALLOW(base_vars): set by MATERIAL_BULK() in the same type bodies as material_template and read with initial() by type_material_totals()
 	// The roles that differ from the template default are this object's /datum/material_build overrides

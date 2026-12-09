@@ -13,13 +13,13 @@
 	var/name
 	var/desc
 	/// PROP_KIND_MEASURE or PROP_KIND_TAG.
-	var/kind = PROP_KIND_MEASURE
+	var/kind = PROP_KIND_MEASURE as num
 	/// PROP_UNIT_*. Tags have none.
 	var/unit
 	/// PROP_AGG_*: how values combine across contributors and contents.
-	var/aggregator = PROP_AGG_NONE
-	var/min_value = -INFINITY
-	var/max_value = INFINITY
+	var/aggregator = PROP_AGG_NONE as num
+	var/min_value = -INFINITY as num
+	var/max_value = INFINITY as num
 	/// Predicate reasons (predicates.dm): "too [high_word]" when a value is
 	/// too large, "too [low_word]" when too small. Null: "<name> too high".
 	var/high_word
@@ -27,7 +27,7 @@
 	/// Tags: how reasons describe it ("must be [adjective]"). Null: lowercase name.
 	var/adjective
 	/// Test fixtures set this so the global registry skips them.
-	var/test_only = FALSE
+	var/test_only = FALSE as num
 	/// DM-owned properties: the reactor key kind published when the value
 	/// changes (reactor.md §4), so rules re-evaluate on it (rules.md §4).
 	var/dm_key_kind

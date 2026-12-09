@@ -18,7 +18,7 @@
 /datum/event2/event/raise_funds
 	length_lower_bound = 30 MINUTES
 	length_upper_bound = 45 MINUTES
-	var/money_at_start = 0
+	var/money_at_start = 0 as num
 
 /datum/event2/event/raise_funds/announce()
 	var/message = "Due to [pick("recent", "unfortunate", "possible future")] budget \

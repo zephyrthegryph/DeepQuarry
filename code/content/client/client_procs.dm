@@ -420,14 +420,14 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 #define LOGIN_GATE_TIMEOUT (90 SECONDS)
 
 /// TRUE while the login checks are outstanding.
-/client/var/login_pending = FALSE
+/client/var/login_pending = FALSE as num
 
 /// Counts login gates started. Every connection takes the next number, so an answer or the gate timer of an earlier connection of the same
 /// ckey and computer id can be told from the current one's.
 GLOBAL_VAR_INIT(login_seq, 0)
 
 /// This connection's number from GLOB.login_seq; 0 before its gate starts.
-/client/var/login_serial = 0
+/client/var/login_serial = 0 as num
 
 /// Holds the client and starts its login checks. Called once, from client/New().
 /client/proc/start_login_gate()

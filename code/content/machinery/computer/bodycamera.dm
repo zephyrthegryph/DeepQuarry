@@ -12,7 +12,7 @@
 	var/obj/item/radio/bradio = null
 	var/obj/effect/overlay/vis/bpinboard
 
-	var/enabled = TRUE // on or off
+	var/enabled = TRUE as num // on or off
 
 REGISTRY_MEMBERSHIP(/obj/machinery/computer/security/telescreen/bodycamera, REGISTRY_BODYCAMERA_SCREENS)
 

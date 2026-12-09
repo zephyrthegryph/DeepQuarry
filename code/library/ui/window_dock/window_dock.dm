@@ -47,11 +47,11 @@ GLOBAL_LIST_INIT(window_dock_always_open, list(
 
 /datum/tgui
 	/// In the right-hand column's page (a column part, column_part.dm) rather than its own native window.
-	var/docked = FALSE
+	var/docked = FALSE as num
 	/// Docked and off screen (collapsed, or behind another tab in the column): no data goes out.
-	var/view_hidden = FALSE
+	var/view_hidden = FALSE as num
 	/// Data was owed while hidden: one full update when shown.
-	var/view_stale = FALSE
+	var/view_stale = FALSE as num
 	/// Floated out of the column: the screen point ("x,y", physical pixels) its native window opens under, for the update that opens it; "x,y,w,h" when
 	/// the window also keeps the size it had in the column.
 	var/float_at

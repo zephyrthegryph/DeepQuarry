@@ -9,7 +9,7 @@
 	desc = "A large alien device."
 	icon = 'icons/obj/xenoarchaeology.dmi'
 	icon_state = "ano00"
-	var/icon_num = 0
+	var/icon_num = 0 as num
 	density = TRUE
 	//Note: If you adminspawn this, it will NOT have an assosciated artifact_id. You have to manually set it!
 
@@ -18,7 +18,7 @@
 	/// The artifact master type created at Initialize (the instance lives in /atom/var/artifact_master).
 	var/artifact_master_type = /datum/artifact_master
 	/// The air of its tile is at or past ARTIFACT_HEAT_BREAK (sensed()).
-	var/overheated = FALSE
+	var/overheated = FALSE as num
 
 /// Air too hot: it breaks. Its tile's air crossing ARTIFACT_HEAT_BREAK turns `overheated` (sensed(), code/domains/verdigris/sense.dm), and a
 /// move re-points the level at the new tile's air.

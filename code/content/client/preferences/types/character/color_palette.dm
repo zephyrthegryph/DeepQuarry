@@ -30,7 +30,7 @@
 	/// A colour field whose saved colour seeds this slot when the old list has no entry for it.
 	var/seed_key
 	/// A new character's colour, and an old save's when nothing else seeds the slot.
-	var/fallback = "#ffffff"
+	var/fallback = "#ffffff" as text
 
 /datum/preference/color/human/color_slot/create_default_value()
 	return fallback

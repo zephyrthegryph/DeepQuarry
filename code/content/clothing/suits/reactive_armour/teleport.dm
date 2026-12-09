@@ -4,7 +4,7 @@
 	emp_message = span_warning("The reactive armor's teleportation calculations begin spewing errors!")
 	cooldown_message = span_danger("The reactive teleport system is still recharging! It fails to activate!")
 	reactivearmor_cooldown_duration = 10 SECONDS
-	var/tele_range = 6
+	var/tele_range = 6 as num
 
 /obj/item/clothing/suit/armor/reactive/teleport/reactive_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack", final_block_chance = 0, damage = 0)
 	act_message(owner, null, others = span_danger("The reactive teleport system flings %U% clear of [attack_text]!"))

@@ -47,28 +47,28 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_step)
 	var/woken_by
 	/// Runs once per wake: a wake by one of its reads runs it without asking should_run(), and it sleeps after every run
 	/// (an event-driven step: its reads say there is work, nothing else does). Its should_run is seq_never().
-	var/once = FALSE
+	var/once = FALSE as num
 	/// A named no-op: it only orders others.
-	var/anchor = FALSE
+	var/anchor = FALSE as num
 
 	// ---- compiled into its table
 	/// SEQ_TARGET_*.
-	var/target_kind = SEQ_TARGET_ENTITY
+	var/target_kind = SEQ_TARGET_ENTITY as num
 	/// SEQ_TARGET_STATIC: the shared contributor (a capability).
 	var/datum/capability/contributor
 	/// SEQ_TARGET_EXTRA: its contributor's index in the state's extras.
-	var/extra_slot = 0
+	var/extra_slot = 0 as num
 	/// Its position in the table (runnable steps only).
-	var/pos = 0
+	var/pos = 0 as num
 	/// Condition bits `when` needs true / false.
-	var/cond_req = 0
-	var/cond_forbid = 0
+	var/cond_req = 0 as num
+	var/cond_forbid = 0 as num
 	/// Condition bits whose reads all wake this step: a skip blocked only by these sleeps.
-	var/covered = 0
+	var/covered = 0 as num
 	/// publish_change() keys that wake it (its reads' and its conditions').
 	var/list/keys
 	/// Its cost slot in the sequence (profiled frames).
-	var/slot = 0
+	var/slot = 0 as num
 
 /// A step of a sequence's table (see the top of this file). `when`, `after` and `reads` take one value or a list.
 /// Named seq_step() because step() is BYOND's movement proc.
@@ -152,7 +152,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 	var/datum/sequence/seq
 	/// Runnable steps, in run order (anchors are dropped).
 	var/list/steps
-	var/n = 0
+	var/n = 0 as num
 	/// Parallel to steps: TRUE where the step has conditions.
 	var/list/gated
 	/// Every key in run order, anchors included (what the order tests lock).

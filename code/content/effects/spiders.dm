@@ -78,11 +78,11 @@ CAPABILITIES(/obj/effect/spider/stickyweb)
 	name = "egg cluster"
 	desc = "They seem to pulse slightly with an inner life"
 	icon_state = "eggs"
-	var/amount_grown = 0
-	var/spiders_min = 6
-	var/spiders_max = 24
+	var/amount_grown = 0 as num
+	var/spiders_min = 6 as num
+	var/spiders_max = 24 as num
 	var/spider_type = /obj/effect/spider/spiderling
-	var/faction = FACTION_SPIDERS
+	var/faction = FACTION_SPIDERS as text
 
 CAPABILITIES(/obj/effect/spider/eggcluster)
 	rolls(ROLL_PIXEL, PIXEL_JITTER(3))
@@ -143,12 +143,12 @@ CAPABILITIES(/obj/effect/spider/eggcluster)
 	layer = HIDING_LAYER
 	max_integrity = 3
 	COOLDOWN_DECLARE(itch_cooldown)
-	var/amount_grown = 0
+	var/amount_grown = 0 as num
 	var/obj/machinery/atmospherics/unary/vent_pump/entry_vent
-	var/travelling_in_vent = 0
-	var/faction = FACTION_SPIDERS
+	var/travelling_in_vent = 0 as num
+	var/faction = FACTION_SPIDERS as text
 
-	var/stunted = FALSE
+	var/stunted = FALSE as num
 
 TYPE_TABLE_DECLARE(/obj/effect/spider/spiderling, spiderling_grow_as, list(/mob/living/simple_mob/animal/giant_spider, /mob/living/simple_mob/animal/giant_spider/hunter))
 

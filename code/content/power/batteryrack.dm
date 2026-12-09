@@ -30,18 +30,18 @@ MSG_DEF_SELF(batteryrack/full, "It has no empty slot for that.")
 	input_attempt = FALSE
 
 	/// Maximal input/output rate. Determined by used capacitors when building the device.
-	var/max_transfer_rate = 0
+	var/max_transfer_rate = 0 as num
 	mode = PSU_OFFLINE // Current inputting/outputting mode
 	/// Cells stored in this PSU (owned: they go when the rack does).
 	var/list/internal_cells
 	/// Maximal amount of stored cells at once. Capped at 9.
-	var/max_cells = 3
+	var/max_cells = 3 as num
 	/// If true try to equalise charge between cells.
-	var/equalise = FALSE
+	var/equalise = FALSE as num
 	/// Flips every frame: the window's blink.
-	var/ui_tick = FALSE
+	var/ui_tick = FALSE as num
 	/// The overlays the rack shows (comma separated icon states), refreshed when its cells or its charge change.
-	var/shown_overlays = ""
+	var/shown_overlays = "" as text
 	circuit = VARIANT(/obj/item/circuitboard/batteryrack)
 
 
@@ -331,7 +331,7 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 
 /obj/machinery/power/smes/batteryrack/mapped
 	var/cell_type = /obj/item/cell/apc
-	var/cell_number = 3
+	var/cell_number = 3 as num
 
 /// Declared setup: fill mapped cell rack, after the complete parent chain.
 /obj/machinery/power/smes/batteryrack/mapped/proc/fill_mapped_cell_rack()

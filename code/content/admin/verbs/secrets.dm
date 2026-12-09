@@ -5,8 +5,8 @@ ADMIN_VERB(secrets, R_HOLDER, "Secrets", "Abuse harder than you ever have before
 
 /datum/secrets_menu
 	var/tmp/client/holder	//client of whoever is using this datum
-	var/is_debugger = FALSE
-	var/is_funmin = FALSE
+	var/is_debugger = FALSE as num
+	var/is_funmin = FALSE as num
 
 /datum/secrets_menu/New(user)//user can either be a client or a mob due to byondcode(tm)
 	if (istype(user, /client))

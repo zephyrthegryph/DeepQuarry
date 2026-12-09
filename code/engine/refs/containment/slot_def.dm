@@ -33,63 +33,63 @@
 	/// Tie-break among a holder's slots when order matters (worn-protection
 	/// layering caches, state serialization numbering): lower first. Ties fall
 	/// back to registration order. Most holders don't need to set this.
-	var/order = 0
+	var/order = 0 as num
 	/// SLOT_EXPOSURE_*.
-	var/exposure = SLOT_EXPOSURE_INTERNAL
+	var/exposure = SLOT_EXPOSURE_INTERNAL as num
 	/// SLOT_CAPACITY_*.
-	var/capacity_model = SLOT_CAPACITY_NONE
+	var/capacity_model = SLOT_CAPACITY_NONE as num
 	/// Limit in the capacity model's units. See capacity_for().
-	var/capacity = 0
+	var/capacity = 0 as num
 	/// The holder var that holds the limit (a slot(capacity = nameof(v)) entry): per instance. Null: `capacity` is the limit.
 	var/capacity_var
 	/// Whether the slot takes a quantity: a thing carrying several units (a stack, a shell count) may go in partly, as many units as
 	/// there is room for (move_into(amount =)). The cost of a thing is its unit cost times its units.
-	var/quantity = FALSE
+	var/quantity = FALSE as num
 	/// What the slot admits besides its type list, as requirements (accepts_requirements()), compiled once: an acceptance plan, or null. A declared
 	/// slot's `accepts =` splits into accepts_type (the type list) and this.
 	var/accepts_plan
-	var/accepts_planned = FALSE
+	var/accepts_planned = FALSE as num
 	/// The requirement on size and shape (a slot(fits =)), compiled the same way; asked after accepts and before capacity.
 	var/fits_plan
-	var/fits_planned = FALSE
+	var/fits_planned = FALSE as num
 	/// What a full slot does with a newcomer: REFUSE (default), REPLACE (the oldest occupant leaves) or REPLACE_IF_BETTER (the worst occupant leaves when
 	/// the newcomer is better by the stat `replace_by`). A displaced occupant goes to where the newcomer came from, else to the holder's turf.
-	var/replace = REFUSE
+	var/replace = REFUSE as num
 	var/replace_by
 	/// CONSTRAINT_* kind the holder declares for this slot (P3), such as
 	/// CONSTRAINT_HOLD for storage: checked after slot requirements, for holders whose
 	/// acceptance varies by type. Null for none.
 	var/holder_constraint
 	/// SLOT_DROP_*.
-	var/drop_policy = SLOT_DROP_SPILL
+	var/drop_policy = SLOT_DROP_SPILL as num
 	/// SLOT_DROP_HOLDER slots only: the types of thing the contents phase still puts out when the holder is destroyed (spill()), though the holder
 	/// keeps the rest of what the slot holds (a machine's internals keep their board and parts but put an occupant out). Null: none.
 	var/list/spills
 	/// Legacy moves into the holder (forceMove, new(holder)) land in the
 	/// default slot. The first declared slot is the default unless another
 	/// sets this.
-	var/is_default = FALSE
+	var/is_default = FALSE as num
 	/// Keyed slot (J4): a thing's `slot_key()` is stored on its ledger entry
 	/// at insert and indexed for O(1) `slot_lookup()`. A second thing with
 	/// the same key is refused. Only keyed slots pay for the index.
-	var/keyed = FALSE
+	var/keyed = FALSE as num
 	/// L1 (doc/rewrite/lifecycle.md Ãƒâ€šÃ‚Â§2 phase 0.5, Ãƒâ€šÃ‚Â§3): a TRANSFER slot whose
 	/// contents must resolve in the destroy transaction's mind pre-order
 	/// pass, before anything else -- while the mob tree is still fully
 	/// registered and has a loc. Body plans declare this on the mind slot
 	/// (FluffStation Medical, O2). Nothing else may set it.
-	var/is_mind_slot = FALSE
+	var/is_mind_slot = FALSE as num
 
 	// ---- Propagation (containment.md Ãƒâ€šÃ‚Â§3.2, C2; paths.dm walks these) ----
 	/// SLOT_LAYER_*: order among this holder's layered slots, higher is further
 	/// out. Everything in a layer further out covers what is in this one.
-	var/layer = SLOT_LAYER_NONE
+	var/layer = SLOT_LAYER_NONE as num
 	/// Fraction of heat that crosses this slot's own boundary, before the
 	/// holder's insulation (internal and sealed slots) and outer layers.
-	var/heat_transmission = 1
+	var/heat_transmission = 1 as num
 	/// Fraction of radiation that crosses this slot's own boundary, before the
 	/// holder's radiation armour and outer layers.
-	var/radiation_transmission = 1
+	var/radiation_transmission = 1 as num
 	/// Share of each damage kind (DAMAGE_* order) that passes from a hit on the
 	/// holder to this slot's contents, before armour. Null: the exposure's
 	/// default (path_default_damage()).
@@ -97,12 +97,12 @@
 	/// Whether living things in this slot take the heat and damage paths. Off:
 	/// mobs get heat from their environment (H2) and hits through their own
 	/// occupant rules (C8).
-	var/reaches_mobs = FALSE
+	var/reaches_mobs = FALSE as num
 
 	// ---- Operations (operations/routes.dm) ----
 	/// AFF_* mask of what the holder can do through this slot (a hand: hold, manipulate,
 	/// hold small, interface). the provider picks the slot that gives an op's affordance.
-	var/provides = NONE
+	var/provides = NONE as num
 	/// BAY_*: the compartment of the holder this slot sits in; paths cross that bay's boundary.
 	var/at
 

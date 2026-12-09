@@ -15,7 +15,7 @@
 	max_integrity = 150
 	var/global/damage_overlays[16]
 	var/active
-	var/can_open = 0
+	var/can_open = 0 as num
 	var/datum/material/girder_material
 	var/datum/material/material
 	var/datum/material/reinf_material
@@ -90,9 +90,9 @@ CAPABILITIES(/turf/simulated/wall)
 	BOOT_PHASE_END(bp_rad, "wall_take_materials: check_radioactive", src)
 
 /// TRUE while one of its materials is radioactive.
-/turf/simulated/wall/var/radioactive = FALSE
+/turf/simulated/wall/var/radioactive = FALSE as num
 /// TRUE while the wall carries a thermite coating (draws it; lighting it melts the wall).
-/turf/simulated/wall/var/thermite = FALSE
+/turf/simulated/wall/var/thermite = FALSE as num
 
 /// Call after its materials change.
 /turf/simulated/wall/proc/check_radioactive()
@@ -397,17 +397,17 @@ CAPABILITIES(/turf/simulated/wall)
 // sets, so every override stays after its base definition (resolution preserved). ===
 /obj/item/rcd
 	allow_concurrent_building = 1
-	var/airlock_glass = FALSE // So the floor's rcd_act knows how much ammo to use
-	var/advanced_airlock_setting = 1 //Set to 1 if you want more paintjobs available
+	var/airlock_glass = FALSE as num // So the floor's rcd_act knows how much ammo to use
+	var/advanced_airlock_setting = 1 as num //Set to 1 if you want more paintjobs available
 	var/list/conf_access = null
-	var/use_one_access = 0 //If the airlock should require ALL or only ONE of the listed accesses.
+	var/use_one_access = 0 as num //If the airlock should require ALL or only ONE of the listed accesses.
 	var/girder_type = /obj/structure/girder
 	var/frame_type = /obj/structure/frame
 	var/wall_frame_type = /obj/machinery/alarm
-	var/window_dir = "FULL"
+	var/window_dir = "FULL" as text
 	/// A grille's window direction was just picked; the next rcd_values() on a grille uses window_dir without asking.
-	var/window_dir_confirmed = FALSE
-	var/emagged = 0
+	var/window_dir_confirmed = FALSE as num
+	var/emagged = 0 as num
 	window_type = "rglass"
 	var/turret_faction = null
 	var/static/image/radial_image_firelock = image(icon = 'icons/mob/radial.dmi', icon_state = "firelock")
@@ -1038,7 +1038,7 @@ CAPABILITIES(/turf/simulated/wall)
 	timeout = 0
 	radial = TRUE
 	autopick_single_option = TRUE
-	var/optional_pick = FALSE
+	var/optional_pick = FALSE as num
 
 /// Optional RCD menus deliberately apply their existing null-choice fallback on explicit cancellation.
 /datum/prompt/choice/rcd_option_review/proc/deliver_pick()

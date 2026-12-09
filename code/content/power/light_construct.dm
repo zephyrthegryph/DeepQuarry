@@ -23,12 +23,12 @@ MSG_DEF_SELF(light_frame/no_cells, "This casing can't support a power cell!")
 	layer = BELOW_MOB_LAYER
 	/// The fixture type this builds, and the sheets a bare frame comes apart into.
 	var/fixture_type = /obj/machinery/light
-	var/sheets_refunded = 2
+	var/sheets_refunded = 2 as num
 	/// The picture prefix of the type: "[construct_state]-construct-stage1", "-stage2".
-	var/construct_state = "tube"
+	var/construct_state = "tube" as text
 	/// The emergency cell in the casing.
 	var/obj/item/cell/emergency_light/cell
-	var/cell_connectors = TRUE
+	var/cell_connectors = TRUE as num
 
 CAPABILITIES(/obj/machinery/light_construct)
 	construction(start(STAGE_LIGHT_FRAME_BARE),

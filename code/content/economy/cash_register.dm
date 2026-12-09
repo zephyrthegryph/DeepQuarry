@@ -7,9 +7,9 @@
 	req_access = list(ACCESS_HEADS)
 	anchored = TRUE
 
-	var/cash_locked = 1
-	var/cash_open = 0
-	var/cash_stored = 0
+	var/cash_locked = 1 as num
+	var/cash_open = 0 as num
+	var/cash_stored = 0 as num
 	var/account_to_connect = null
 	/// The ticket, the sale and the window's buttons: one till the register owns.
 	var/datum/till/register/till

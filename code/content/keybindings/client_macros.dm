@@ -3,11 +3,11 @@
 // winset whenever its profile or preferences change.
 
 /// How many macro elements we created in this client's macro set.
-/client/var/tmp/keybind_macro_count = 0
+/client/var/tmp/keybind_macro_count = 0 as num
 /// The profile whose macros are applied, or null if none are.
 /client/var/tmp/keybind_profile_applied
 /// Is MouseEntered recorded for this client? Only for screentips or a binding that needs the hovered atom.
-/client/var/tmp/hover_tracking = FALSE
+/client/var/tmp/hover_tracking = FALSE as num
 
 /// The player's key overrides (profile -> id -> keys), or null for all defaults.
 /client/proc/keybinding_overrides()

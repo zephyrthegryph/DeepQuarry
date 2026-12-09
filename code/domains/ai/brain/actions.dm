@@ -6,7 +6,7 @@ GLOBAL_VAR_INIT(ai_trace_all, FALSE)
 
 /datum/ai_brain
 	/// TRUE: this brain writes its decisions to the game log (picks, starts, stops, refused ops).
-	var/traced = FALSE
+	var/traced = FALSE as num
 
 /// Writes one debug line for this brain when it (or every brain, GLOB.ai_trace_all) is traced.
 /datum/ai_brain/proc/trace(text)

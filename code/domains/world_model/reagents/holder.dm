@@ -7,22 +7,22 @@
 	/// Provides O(1) access for has_reagent, get_reagent_amount, get_reagent, get_data, add_reagent (existing check), del_reagent, remove_reagent.
 	var/tmp/list/datum/reagent/reagent_by_id
 	/// How much it holds; written only by update_total(). Tracked: a look that shows a fill level watches the holder (look.watch(reagents)).
-	var/total_volume = 0
+	var/total_volume = 0 as num
 	/// The colour of the mix (get_color()), kept by update_total() for an object's holder: the colour a fill level is drawn in. A mob's holder
 	/// changes with every metabolism tick and draws nothing from it, so it keeps the default.
-	var/tint = "#ffffffff"
+	var/tint = "#ffffffff" as text
 	/// The id of the reagent there is most of (get_master_reagent_id()), kept by update_total() for an object's holder, as `tint` is: what names and
 	/// dresses a glass of it.
 	var/master_id
-	var/maximum_volume = 100
+	var/maximum_volume = 100 as num
 	var/tmp/atom/my_atom = null
 	/// The temperature (K) the contents of a holder with no object of its own carry (the basin a filter catches a pour in): the temperature of what was poured into it.
 	var/tmp/carried_temperature
 	/// Nesting depth of begin_batch()/end_batch(). While positive, removals
 	/// defer their reaction check and change notification to end_batch().
-	var/tmp/batch_depth = 0
+	var/tmp/batch_depth = 0 as num
 	/// A removal happened inside the current batch.
-	var/tmp/batch_changed = FALSE
+	var/tmp/batch_changed = FALSE as num
 
 SCHEMA(/datum/reagents, maximum_volume, num())
 

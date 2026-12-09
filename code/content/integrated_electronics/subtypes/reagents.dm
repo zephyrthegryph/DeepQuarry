@@ -1,6 +1,6 @@
 /obj/item/integrated_circuit/reagent
 	category_text = "Reagent"
-	var/volume = 0
+	var/volume = 0 as num
 
 CAPABILITIES(/obj/item/integrated_circuit/reagent)
 	configure(movable_motion(unacidable = TRUE))
@@ -85,8 +85,8 @@ CAPABILITIES(/obj/item/integrated_circuit/reagent/injector)
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
 	volume = 30
 	power_draw_per_use = 15
-	var/direc = 1
-	var/transfer_amount = 10
+	var/direc = 1 as num
+	var/transfer_amount = 10 as num
 
 /obj/item/integrated_circuit/reagent/injector/interact(mob/user)
 	set_pin_data(IC_OUTPUT, 2, ic_ref(src))
@@ -238,8 +238,8 @@ CAPABILITIES(/obj/item/integrated_circuit/reagent/injector)
 	outputs = list()
 	activators = list("transfer reagents" = IC_PINTYPE_PULSE_IN, "on transfer" = IC_PINTYPE_PULSE_OUT)
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
-	var/transfer_amount = 10
-	var/direc = 1
+	var/transfer_amount = 10 as num
+	var/direc = 1 as num
 	power_draw_per_use = 10
 
 /obj/item/integrated_circuit/reagent/pump/on_data_written()
@@ -358,8 +358,8 @@ CAPABILITIES(/obj/item/integrated_circuit/reagent/storage)
 	outputs = list()
 	activators = list("transfer reagents" = IC_PINTYPE_PULSE_IN, "on transfer" = IC_PINTYPE_PULSE_OUT)
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
-	var/transfer_amount = 10
-	var/direc = 1
+	var/transfer_amount = 10 as num
+	var/direc = 1 as num
 	power_draw_per_use = 10
 
 /obj/item/integrated_circuit/reagent/filter/on_data_written()

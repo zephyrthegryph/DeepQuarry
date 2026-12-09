@@ -134,8 +134,8 @@
 	desc = "A bulbous gourd-like structure."
 	organ_tag = A_FRUIT
 	var/generated_reagents = list(REAGENT_ID_SUGAR = 2) //This actually allows them. This could be anything, but sugar seems most fitting.
-	var/usable_volume = 250 //Five fruit.
-	var/transfer_amount = 50
+	var/usable_volume = 250 as num //Five fruit.
+	var/transfer_amount = 50 as num
 	var/empty_message = list("Your have no fruit on you.", "You have a distinct lack of fruit..")
 	var/full_message = list("You have a multitude of fruit that is ready for harvest!", "You have fruit that is ready to be picked!")
 	var/emote_descriptor = list("fruit right off of the Alraune!", "a fruit from the Alraune!")
@@ -143,9 +143,9 @@
 	var/self_verb_descriptor = list("grab", "snatch", "pick")
 	var/short_emote_descriptor = list("picks", "grabs")
 	var/self_emote_descriptor = list("grab", "pick", "snatch")
-	var/fruit_type = PLANT_APPLE
+	var/fruit_type = PLANT_APPLE as text
 	var/mob/living/organ_owner = null
-	var/gen_cost = 0.5
+	var/gen_cost = 0.5 as num
 	var/poison_reagent
 
 /// Reagents the gland can lace its fruit with (constant).

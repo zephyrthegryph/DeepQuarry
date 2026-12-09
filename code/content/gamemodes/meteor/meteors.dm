@@ -115,20 +115,20 @@ GLOBAL_LIST_INIT(meteors_catastrophic, list(
 	icon_state = "small"
 	density = TRUE
 	anchored = TRUE
-	var/hits = 4
-	var/hitpwr = 2 //Level of ex_act to be called on hit.
+	var/hits = 4 as num
+	var/hitpwr = 2 as num //Level of ex_act to be called on hit.
 	var/dest
 	pass_flags = PASSTABLE
-	var/heavy = FALSE
+	var/heavy = FALSE as num
 	var/z_original
 
 	var/meteordrop = /obj/item/ore/iron
-	var/dropamt = 2
+	var/dropamt = 2 as num
 
 	// How much damage it does to walls, using take_damage().
 	// Normal walls will die to 150 or more, where as reinforced walls need 800 to penetrate.  Durasteel walls need 1200 damage to go through.
 	// Multiply this and the hits var to get a rough idea of how penetrating a meteor is.
-	var/wall_power = 100
+	var/wall_power = 100 as num
 
 REGISTRY_MEMBERSHIP(/obj/effect/meteor, REGISTRY_METEORS)
 

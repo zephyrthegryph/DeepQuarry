@@ -18,7 +18,7 @@
 
 /mob/living/simple_mob/vore/ddraig
 	/// Once-per-life emergency-invisibility latch (legacy ai_holder.used_invis).
-	var/ddraig_used_invis = FALSE
+	var/ddraig_used_invis = FALSE as num
 
 TYPE_TABLE(/mob/living/simple_mob/vore/ddraig, get_ai_behaviors, list( \
 	/datum/ai_behavior/ddraig_panic_cloak, \
@@ -174,9 +174,9 @@ TYPE_TABLE(/datum/ai_behavior/ddraig_tfbeam, get_player_verb_info, list( \
 	target_kind = TARGET_MOB
 	eval_triggers = list(AI_TRIGGER_DAMAGE_TAKEN, AI_TRIGGER_LOW_HEALTH)
 	/// How long the dragon stays cloaked after panicking (legacy spawn(60 SECONDS)).
-	var/cloak_duration = 1 MINUTE
+	var/cloak_duration = 1 MINUTE as num
 	/// How far it flings itself away on activation.
-	var/bolt_distance = 8
+	var/bolt_distance = 8 as num
 
 /datum/ai_behavior/ddraig_panic_cloak/applicable_to(mob/living/owner)
 	return istype(owner, /mob/living/simple_mob/vore/ddraig)

@@ -13,14 +13,14 @@ FLOOR SAFES
 	icon_state = "safe"
 	anchored = TRUE
 	density = TRUE
-	var/open = 0		//is the safe open?
+	var/open = 0 as num		//is the safe open?
 	var/tumbler_1_pos	//the tumbler position- from 0 to 72
 	var/tumbler_1_open	//the tumbler position to open at- 0 to 72
 	var/tumbler_2_pos
 	var/tumbler_2_open
-	var/dial = 0		//where is the dial pointing?
-	var/space = 0		//the combined w_class of everything in the safe
-	var/maxspace = 24	//the maximum combined w_class of stuff in the safe
+	var/dial = 0 as num		//where is the dial pointing?
+	var/space = 0 as num		//the combined w_class of everything in the safe
+	var/maxspace = 24 as num	//the maximum combined w_class of stuff in the safe
 
 
 /// Takes in the items lying on its turf, as space allows.

@@ -4,7 +4,7 @@ GLOBAL_LIST_EMPTY_TYPED(gear_datums, /datum/gear)
 /// Made once at world setup for the loadout and shared: never deleted in a round (relations proposal wave 2).
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/loadout_category)
 /datum/loadout_category
-	var/category = ""
+	var/category = "" as text
 	var/list/gear = list() // ALLOW(instance_list): d: every loadout category holds its gear (singletons)
 
 /datum/loadout_category/New(cat)
@@ -60,14 +60,14 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/gear)
 	var/description        //Description of this gear. If left blank will default to the description of the pathed item.
 	var/path               //Path to item.
 	var/variant // variant key for consolidated parent types
-	var/cost = 1           //Number of points used. Items in general cost 1 point, storage/armor/gloves/special use costs 2 points.
+	var/cost = 1 as num           //Number of points used. Items in general cost 1 point, storage/armor/gloves/special use costs 2 points.
 	var/slot               //Slot to equip to.
 	var/list/allowed_roles //Roles that can spawn with this item.
-	var/show_roles = TRUE	//Show the role restrictions on this item?
+	var/show_roles = TRUE as num	//Show the role restrictions on this item?
 	var/whitelisted        //Term to check the whitelist for..
-	var/sort_category = "General"
+	var/sort_category = "General" as text
 	var/list/gear_tweaks //List of datums which will alter the item after it has been spawned.
-	var/exploitable = 0		//Does it go on the exploitable information list?
+	var/exploitable = 0 as num		//Does it go on the exploitable information list?
 	var/type_category = null
 	var/list/ckeywhitelist	//restricted based on these ckeys?
 	var/list/character_name	//restricted to these character names?

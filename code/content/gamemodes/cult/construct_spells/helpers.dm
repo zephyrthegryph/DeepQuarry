@@ -116,9 +116,9 @@ CAPABILITIES(/obj/item/spell/construct)
 	desc = "This is a generic template that shoots projectiles.  If you can read this, the game broke!"
 	cast_methods = CAST_RANGED
 	var/spell_projectile = null
-	var/pre_shot_delay = 0
+	var/pre_shot_delay = 0 as num
 	var/fire_sound = null
-	var/energy_cost_per_shot = 5
+	var/energy_cost_per_shot = 5 as num
 
 /obj/item/spell/construct/projectile/on_ranged_cast(atom/hit_atom, mob/living/user)
 	if(set_up(hit_atom, user))
@@ -156,7 +156,7 @@ CAPABILITIES(/obj/item/spell/construct)
 	icon_state = "target"
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
 
-/obj/item/spell/construct/projectile/var/shot_ready = FALSE
+/obj/item/spell/construct/projectile/var/shot_ready = FALSE as num
 
 /// A construct's charged shot: the target turf is marked while it charges, then it fires.
 CAPABILITIES(/obj/item/spell/construct/projectile)

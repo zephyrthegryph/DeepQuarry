@@ -11,8 +11,8 @@
 	//Maybe make these calculate based on material?
 	max_integrity = 100
 
-	var/grave_name = ""		//Name of the intended occupant
-	var/epitaph = ""		//A quick little blurb
+	var/grave_name = "" as text		//Name of the intended occupant
+	var/epitaph = "" as text		//A quick little blurb
 
 	var/datum/material/material
 
@@ -28,7 +28,7 @@ CAPABILITIES(/obj/structure/gravemarker)
 	param(nameof(marker_material), pos = 1, apply = PROC_REF(build_of))
 
 /// The marker's material (its constructor param).
-/obj/structure/gravemarker/var/marker_material = MAT_WOOD
+/obj/structure/gravemarker/var/marker_material = MAT_WOOD as text
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
 /obj/structure/gravemarker/proc/build_of(material_name)

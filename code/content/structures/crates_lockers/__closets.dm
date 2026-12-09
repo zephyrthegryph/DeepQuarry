@@ -9,7 +9,7 @@ GLOBAL_LIST_EMPTY(closet_fit_log)
 /obj/structure/closet
 	name = "closet"
 	/// Made closed in play (not by the map), it takes in the loose items on its turf (closet_after_init()).
-	var/collects_in_play = TRUE
+	var/collects_in_play = TRUE as num
 	desc = "It's a basic storage unit."
 	icon = 'icons/obj/closets/bases/closet.dmi'
 	icon_state = "base"
@@ -19,41 +19,41 @@ GLOBAL_LIST_EMPTY(closet_fit_log)
 	flags = REMOTEVIEW_ON_ENTER
 
 	/// The door is open. Written through set_opened(); a map says a closet starts open with `opened = 1`.
-	var/opened = 0
+	var/opened = 0 as num
 	/// Whether the closet takes a tool to seal it shut (a welder; a coffin is screwed, a grave has no lid to seal): see `sealable`.
-	var/sealable = TRUE
-	var/wall_mounted = 0 //never solid (You can always pass over it)
+	var/sealable = TRUE as num
+	var/wall_mounted = 0 as num //never solid (You can always pass over it)
 	max_integrity = 100
 	/// Sheet metal and an air gap (containment paths, C2).
 
-	var/breakout_time = 2 //2 minutes by default
-	var/breakout_sound = SFX_EFFECTS_GRILLEHIT	//Sound that plays while breaking out
+	var/breakout_time = 2 as num //2 minutes by default
+	var/breakout_sound = SFX_EFFECTS_GRILLEHIT as text	//Sound that plays while breaking out
 
 	/// Columns of its cell grid (code/library/containers/cell_grid.dm): an item takes its w_class's cells, a mob its size's (/mob/living/grid_footprint()),
 	/// a closet its storage_cost's. 8x5 holds two people side by side; it keeps anyone from packing hundreds of items in a locker.
-	var/grid_w = 8
+	var/grid_w = 8 as num
 	/// Rows of its cell grid.
-	var/grid_h = 5
+	var/grid_h = 5 as num
 	/// The cells this closet takes when stuffed in another closet (8 wide, as many rows as it needs: 40 is a whole locker).
-	var/storage_cost = 40
+	var/storage_cost = 40 as num
 
-	var/open_sound = SFX_EFFECTS_CLOSET_OPEN
-	var/close_sound = SFX_EFFECTS_CLOSET_CLOSE
+	var/open_sound = SFX_EFFECTS_CLOSET_OPEN as text
+	var/close_sound = SFX_EFFECTS_CLOSET_CLOSE as text
 
-	var/store_misc = 1		//Chameleon item check
-	var/store_items = 1		//Will the closet store items?
-	var/store_mobs = 1		//Will the closet store mobs?
-	var/max_closets = 0		//Number of other closets allowed on tile before it won't close.
+	var/store_misc = 1 as num		//Chameleon item check
+	var/store_items = 1 as num		//Will the closet store items?
+	var/store_mobs = 1 as num		//Will the closet store mobs?
+	var/max_closets = 0 as num		//Number of other closets allowed on tile before it won't close.
 
 	var/list/starts_with // List of type = count (or just type for 1)
 
 	var/datum/decl/closet_appearance/closet_appearance = /datum/decl/closet_appearance // The /datum/decl that defines what decals we end up with, that makes our look unique
 
 	/// Currently animating the door transform
-	var/is_animating_door = FALSE
+	var/is_animating_door = FALSE as num
 	/// Our visual object for the closet door, if we're animating
 	var/obj/effect/overlay/closet_door/door_obj
-	var/vore_sound = SFX_EFFECTS_METALSCRAPE2
+	var/vore_sound = SFX_EFFECTS_METALSCRAPE2 as text
 
 
 MSG_DEF_SELF(closet/wont_budge, "It won't budge!")

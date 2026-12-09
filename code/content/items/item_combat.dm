@@ -18,21 +18,21 @@ STATIC_ENTRY(item_combat)
 	return entry_make(ENTRY_ITEM_COMBAT, null, list("force" = force, "sharp" = sharp, "edge" = edge, "armor_penetration" = armor_penetration, "windup" = windup, "recovery" = recovery, "sweep" = sweep, "can_cleave" = can_cleave, "attack_speed" = attack_speed, "reach" = reach, "attack_verbs" = attack_verbs, "embed_chance" = embed_chance, "injury_kind" = injury_kind, "injury_kinds" = injury_kinds))
 
 /datum/type_trait/item_combat
-	var/force = 0
-	var/sharp = FALSE
-	var/edge = FALSE
-	var/armor_penetration = 0
-	var/windup = 0
-	var/recovery = 0
+	var/force = 0 as num
+	var/sharp = FALSE as num
+	var/edge = FALSE as num
+	var/armor_penetration = 0 as num
+	var/windup = 0 as num
+	var/recovery = 0 as num
 	var/sweep = null
-	var/can_cleave = FALSE
-	var/attack_speed = DEFAULT_ATTACK_COOLDOWN
-	var/reach = 1
+	var/can_cleave = FALSE as num
+	var/attack_speed = DEFAULT_ATTACK_COOLDOWN as num
+	var/reach = 1 as num
 	var/list/attack_verbs
 	/// Chance (0-100) to embed in a body it hits; 0 never, -1 the size default (embed_chance_now()).
-	var/embed_chance = -1
+	var/embed_chance = -1 as num
 	/// INJURY_* this item inflicts as a weapon (or projectile, or thrown); its object damage is derived from it (injury_kind_obj_damage_type()).
-	var/injury_kind = INJURY_BLUNT
+	var/injury_kind = INJURY_BLUNT as num
 	/// Mixed hits: INJURY_* -> share of the damage, e.g. alist(INJURY_BURN = 1/3, INJURY_CUT = 2/3); null = all injury_kind. Shared: never mutate it.
 	var/alist/injury_kinds
 

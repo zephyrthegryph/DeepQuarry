@@ -7,7 +7,7 @@ GLOBAL_LIST_EMPTY(radial_menus)
 	icon = 'icons/mob/radial.dmi'
 	plane = PLANE_PLAYER_HUD_ABOVE
 	vis_flags = VIS_INHERIT_PLANE
-	var/click_on_hover = FALSE
+	var/click_on_hover = FALSE as num
 	var/datum/radial_menu/parent
 
 CAPABILITIES(/atom/movable/screen/radial)
@@ -19,8 +19,8 @@ CAPABILITIES(/atom/movable/screen/radial)
 /atom/movable/screen/radial/slice
 	icon_state = "radial_slice"
 	var/choice
-	var/next_page = FALSE
-	var/tooltips = FALSE
+	var/next_page = FALSE as num
+	var/tooltips = FALSE as num
 	/// The choice's picture (an icon_state, image or icon), drawn over the slice.
 	var/choice_icon
 
@@ -107,20 +107,20 @@ CAPABILITIES(/atom/movable/screen/radial/slice)
 	var/client/current_user
 	var/atom/anchor
 	var/image/menu_holder
-	var/finished = FALSE
+	var/finished = FALSE as num
 
-	var/radius = 32
-	var/starting_angle = 0
-	var/ending_angle = 360
-	var/zone = 360
-	var/min_angle = 45 //Defaults are setup for this value, if you want to make the menu more dense these will need changes.
+	var/radius = 32 as num
+	var/starting_angle = 0 as num
+	var/ending_angle = 360 as num
+	var/zone = 360 as num
+	var/min_angle = 45 as num //Defaults are setup for this value, if you want to make the menu more dense these will need changes.
 	var/max_elements
-	var/pages = 1
-	var/current_page = 1
+	var/pages = 1 as num
+	var/current_page = 1 as num
 
-	var/hudfix_method = TRUE //TRUE to change anchor to user, FALSE to shift by py_shift
-	var/py_shift = 0
-	var/entry_animation = TRUE
+	var/hudfix_method = TRUE as num //TRUE to change anchor to user, FALSE to shift by py_shift
+	var/py_shift = 0 as num
+	var/entry_animation = TRUE as num
 
 	///A replacement icon state for the generic radial slice bg icon. Doesn't affect the next page nor the center buttons
 	var/radial_slice_icon

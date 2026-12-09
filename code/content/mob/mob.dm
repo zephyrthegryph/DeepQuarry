@@ -575,7 +575,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 /datum/prompt/choice/observe_target
 	title = "Select Target"
 	timeout = 0
-	var/is_admin = FALSE
+	var/is_admin = FALSE as num
 
 /mob/proc/observe_target_chosen(datum/act/request/A)
 	if(!A.answer)

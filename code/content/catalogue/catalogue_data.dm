@@ -49,8 +49,8 @@ GLOBAL_DATUM_INIT(catalogue_data, /datum/category_collection/catalogue, new)
 // Items act as individual data for each object.
 /datum/category_item/catalogue
 	var/desc = null		// Paragraph or two about what the object is.
-	var/value = 0		// How many 'exploration points' you get for scanning it. Suggested to use the CATALOGUER_REWARD_* defines for easy tweaking.
-	var/visible = FALSE	// When someone scans the correct object, this gets set to TRUE and becomes viewable in the databanks.
+	var/value = 0 as num		// How many 'exploration points' you get for scanning it. Suggested to use the CATALOGUER_REWARD_* defines for easy tweaking.
+	var/visible = FALSE as num	// When someone scans the correct object, this gets set to TRUE and becomes viewable in the databanks.
 	var/list/cataloguers = null // List of names of those who helped 'discover' this piece of data, in string form.
 	var/list/unlocked_by_any = null // List of types that, if they are discovered, it will also make this datum discovered.
 	var/list/unlocked_by_all = null // Similar to above, but all types on the list must be discovered for this to be discovered.

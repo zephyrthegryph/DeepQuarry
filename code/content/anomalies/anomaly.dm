@@ -35,17 +35,17 @@ CAPABILITIES(/obj/item/anomaly_neutralizer)
 	w_class = ITEMSIZE_SMALL
 
 	///icon state after being used up
-	var/used_icon_state = "anomaly_releaser_used"
+	var/used_icon_state = "anomaly_releaser_used" as text
 	///are we used? if used we can't be used again
-	var/used = FALSE
+	var/used = FALSE as num
 	///Can we be used infinitely?
-	var/infinite = FALSE
+	var/infinite = FALSE as num
 	//If the created anomaly leaves a core behind
-	var/has_core = TRUE
+	var/has_core = TRUE as num
 	//If this will anchor the anomaly in place
-	var/will_anchor = TRUE
+	var/will_anchor = TRUE as num
 	// If it will apply stats to it
-	var/gives_stats = TRUE
+	var/gives_stats = TRUE as num
 
 CAPABILITIES(/obj/item/anomaly_releaser)
 	configure(movable_motion(throw_range = 5, throw_speed = 3))
@@ -130,7 +130,7 @@ CAPABILITIES(/obj/item/anomaly_scanner)
 	recoil_mode = 0
 	accuracy = 30
 
-	var/particle = ANOMALY_PARTICLE_SIGMA
+	var/particle = ANOMALY_PARTICLE_SIGMA as text
 
 /obj/item/gun/energy/anomaly/mounted
 	name = "mounted particle gun"
@@ -183,9 +183,9 @@ CAPABILITIES(/obj/item/gun/energy/anomaly)
 	icon = 'icons/obj/assemblies/new_assemblies.dmi'
 	icon_state = "inert"
 	worth = 0
-	var/options = 3
+	var/options = 3 as num
 	var/list/choices
-	var/picked = FALSE
+	var/picked = FALSE as num
 	anomaly_type = /obj/effect/anomaly/flux // Default
 
 CAPABILITIES(/obj/item/assembly/signaler/anomaly/choice)
@@ -231,8 +231,8 @@ CAPABILITIES(/obj/item/assembly/signaler/anomaly/choice)
 	timeout = 0
 	var/obj/item/captured_item
 	var/datum/captured_callback
-	var/item_expected = FALSE
-	var/callback_expected = FALSE
+	var/item_expected = FALSE as num
+	var/callback_expected = FALSE as num
 	var/original_client_ckey
 
 CAPABILITIES(/datum/prompt/choice/research_anomaly)

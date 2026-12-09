@@ -98,7 +98,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/graph_edge)
 	var/op_key
 	var/list/parts
 	/// TRUE when the graph names an undo for this edge (undo = list(...) or undo = NO_UNDO).
-	var/has_undo = FALSE
+	var/has_undo = FALSE as num
 	var/list/undo_parts
 	/// protrudes(...) among the stage's parts: list("space", "because"): while the instance is at this stage its space's door can't close.
 	var/list/protrudes
@@ -312,7 +312,7 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
 	/// The transitions taken, oldest first: each list(edge key, from stage, to stage, ledger entry).
 	var/list/history
 	/// TRUE once the history has been seeded along the path to a part-built start.
-	var/seeded = FALSE
+	var/seeded = FALSE as num
 
 /datum/capability/construction/cap_data_type()
 	return /datum/cap_data/graph_state

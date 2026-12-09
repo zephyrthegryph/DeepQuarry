@@ -24,7 +24,7 @@ GLOBAL_VAR_CONST(MAX_CHICKENS, 50)	// How many chickens CAN we have?
 
 
 
-	var/eggsleft = 0
+	var/eggsleft = 0 as num
 	var/body_color
 
 // The population cap counts the chickens in the world.
@@ -75,9 +75,9 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/chicken)
 		if(REGISTRY_COUNT(REGISTRY_CHICKENS) < GLOB.MAX_CHICKENS && prob(10))
 			E.set_growing(TRUE)
 
-/obj/item/reagent_containers/food/snacks/egg/var/amount_grown = 0
+/obj/item/reagent_containers/food/snacks/egg/var/amount_grown = 0 as num
 /// TRUE while the egg grows toward hatching (a laid egg that may become a chick starts it); picked up, it stops.
-/obj/item/reagent_containers/food/snacks/egg/var/tmp/growing = FALSE
+/obj/item/reagent_containers/food/snacks/egg/var/tmp/growing = FALSE as num
 
 // This only starts normally if there are less than MAX_CHICKENS chickens
 /obj/item/reagent_containers/food/snacks/egg/proc/grow_step(datum/act/A)
@@ -113,7 +113,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/chicken)
 
 
 
-	var/amount_grown = 0
+	var/amount_grown = 0 as num
 
 CAPABILITIES(/mob/living/simple_mob/animal/passive/chick)
 	configure(living_rules(say_list_type = /datum/say_list/chick))

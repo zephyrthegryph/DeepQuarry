@@ -25,9 +25,9 @@
 /// A histogram of milliseconds.
 /datum/km_hist
 	var/list/bins
-	var/count = 0
-	var/min_seen = 0
-	var/max_seen = 0
+	var/count = 0 as num
+	var/min_seen = 0 as num
+	var/max_seen = 0 as num
 
 /datum/km_hist/New()
 	bins = new /list(KM_HIST_BINS)
@@ -72,7 +72,7 @@
 /// KM_DEPTH_BIN_WIDTH percent, the last open ended.
 /datum/km_depth_hist
 	var/list/bins
-	var/count = 0
+	var/count = 0 as num
 
 /datum/km_depth_hist/New()
 	bins = new /list(KM_DEPTH_BINS)
@@ -104,20 +104,20 @@
 /// Everything one set of accumulators records about one system.
 /datum/system_stats
 	var/key
-	var/kind = KM_KIND_SCHED
+	var/kind = KM_KIND_SCHED as num
 	/// ms charged per tick, over the ticks the system was charged in (an idle tick is not a 0 sample).
 	var/datum/km_hist/hist
 	/// Ticks the system was charged in.
-	var/ticks = 0
+	var/ticks = 0 as num
 	/// Total ms as a low part plus a high part in whole KM_FLUSH_MS steps (single precision cannot add 0.05 to 1e6).
-	var/ms_lo = 0
-	var/ms_hi = 0
+	var/ms_lo = 0 as num
+	var/ms_hi = 0 as num
 	/// Total ms charged on ticks with usage over KM_OVERRUN_USAGE.
-	var/overrun_ms = 0
+	var/overrun_ms = 0 as num
 	/// Ticks the system was among the top KM_TOP_N of an overrun tick.
-	var/overrun_top_ticks = 0
+	var/overrun_top_ticks = 0 as num
 	/// Worst lateness (ds) any of its scheduler slots started with.
-	var/late_max = 0
+	var/late_max = 0 as num
 
 CAPABILITIES(/datum/system_stats)
 	owns_one(nameof(hist), /datum/km_hist)

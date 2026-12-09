@@ -4,7 +4,7 @@
 	icon = 'icons/obj/mining.dmi'
 	icon_state = "gigadrill"
 	active = 0
-	var/drill_time = 10
+	var/drill_time = 10 as num
 	var/tmp/turf/drilling_turf
 	density = TRUE
 	layer = ABOVE_JUNK_LAYER

@@ -13,14 +13,14 @@
 	icon = 'icons/obj/railgun.dmi'
 	w_class = ITEMSIZE_HUGE //.
 
-	var/removable_components = TRUE                            // Whether or not the gun can be dismantled.
-	var/gun_unreliable = 15                                    // Percentage chance of detonating in your hands.
+	var/removable_components = TRUE as num                            // Whether or not the gun can be dismantled.
+	var/gun_unreliable = 15 as num                                    // Percentage chance of detonating in your hands.
 
 	var/obj/item/loaded                                        // Currently loaded object, for retrieval/unloading.
 	var/load_type = /obj/item/stack/rods                       // Type of stack to load with.
 	projectile_type = /obj/item/projectile/bullet/magnetic 	   // Actual fire type, since this isn't throw_at rod launcher.
 
-	var/power_cost = 950                                       // Cost per fire, should consume almost an entire basic cell.
+	var/power_cost = 950 as num                                       // Cost per fire, should consume almost an entire basic cell.
 	var/power_per_tick                                         // Capacitor charge per process(). Updated based on capacitor rating.
 
 

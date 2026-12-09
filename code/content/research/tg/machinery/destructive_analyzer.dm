@@ -13,14 +13,14 @@ MSG_DEF_SELF(analyzer/busy, "It's busy right now.")
 	desc = "Destroys an object to learn from it, earning research."
 	name = "destructive analyzer"
 	icon_state = "d_analyzer"
-	var/decon_mod = 0
+	var/decon_mod = 0 as num
 	circuit = VARIANT(/obj/item/circuitboard/destructive_analyzer)
 	use_power = USE_POWER_IDLE
-	var/rped_recycler_ready = TRUE
+	var/rped_recycler_ready = TRUE as num
 	var/datum/remote_materials/rmat
 
 /// Busy analysing an item (or recycling parts).
-/obj/machinery/rnd/destructive_analyzer/var/busy = FALSE
+/obj/machinery/rnd/destructive_analyzer/var/busy = FALSE as num
 
 ///Reset the state of this machine
 /obj/machinery/rnd/destructive_analyzer/proc/reset_busy()

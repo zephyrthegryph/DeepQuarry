@@ -20,13 +20,13 @@
 	/// HIDE_* readings masked on instruments while at least DRUG_HIDE_MIN_VOLUME is in the blood.
 	var/list/hides
 	/// Blood lost per unit of this reagent metabolised in the blood (0 = none).
-	var/drains_blood = 0
+	var/drains_blood = 0 as num
 	/// TRUE: every other reagent in the stomach is flushed out each tick this is metabolised.
-	var/purges_stomach = FALSE
+	var/purges_stomach = FALSE as num
 	/// TREAT_* -> scale (0 to 1): on a limb where this drug treats wounds of that mechanism, that limb's other wounds heal naturally at the scale.
 	var/alist/slows_other
 	/// Percent chance per unit metabolised of an ischemic event while the heart is damaged or the pressure is low (0 = no risk).
-	var/clot_risk = 0
+	var/clot_risk = 0 as num
 
 /// Every unit this reagent metabolises in the blood strains each organ in `strains`: a toxic lesion on it, through the injury pipeline.
 /datum/reagent/proc/apply_strains(mob/living/carbon/M, removed)

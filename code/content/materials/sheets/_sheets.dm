@@ -8,14 +8,14 @@
 		slot_r_hand_str = 'icons/mob/items/righthand_material.dmi',
 		)
 
-	var/default_type = MAT_STEEL
+	var/default_type = MAT_STEEL as text
 	var/datum/material/material
 	/// Exotic/runtime-material stacks (substance alloys, shellchitin) whose material
 	/// has no static autolathe design and legitimately can't be reprinted from a
 	/// fixed recipe — exempt from all_sheets_must_be_printable_from_autolathe.
-	var/exotic_no_autolathe_reprint = FALSE
+	var/exotic_no_autolathe_reprint = FALSE as num
 	var/coin_type = null
-	var/perunit = SHEET_MATERIAL_AMOUNT
+	var/perunit = SHEET_MATERIAL_AMOUNT as num
 	var/apply_colour //temp pending icon rewrite
 
 CAPABILITIES(/obj/item/stack/material)

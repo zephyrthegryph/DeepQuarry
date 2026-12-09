@@ -4,9 +4,9 @@
 	icon = 'icons/obj/egg.dmi'
 	icon_state = "egg"
 	density = FALSE //Just in case there's a lot of eggs, so it doesn't block hallways/areas.
-	var/icon_closed = "egg"
-	var/icon_opened = "egg_open"
-	var/icon_locked = "egg"
+	var/icon_closed = "egg" as text
+	var/icon_opened = "egg_open" as text
+	var/icon_locked = "egg" as text
 	closet_appearance = null
 	open_sound = SFX_VORE_SCHLORP
 	close_sound = SFX_VORE_SCHLORP

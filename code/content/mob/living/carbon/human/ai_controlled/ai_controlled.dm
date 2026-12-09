@@ -7,8 +7,8 @@
 
 	species_at_make = SPECIES_HUMAN // its species (a constructor argument still wins)
 
-	var/generate_gender = FALSE
-	var/generate_id_gender = FALSE
+	var/generate_gender = FALSE as num
+	var/generate_id_gender = FALSE as num
 
 
 	var/to_wear_helmet = /obj/item/clothing/head/welding
@@ -25,7 +25,7 @@
 	var/to_wear_r_pocket = /obj/item/pda
 	var/to_wear_back = /obj/item/storage/backpack
 	var/to_wear_id_type = /obj/item/card/id
-	var/to_wear_id_job = JOB_ALT_ASSISTANT
+	var/to_wear_id_job = JOB_ALT_ASSISTANT as text
 
 	var/to_wear_l_hand = null
 	var/to_wear_r_hand = /obj/item/melee/baton

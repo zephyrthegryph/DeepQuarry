@@ -23,19 +23,19 @@
 // anything load-bearing belongs on the condition itself.
 /datum/affliction_symptom
 	/// Display name in scanner UI when the symptom is scanner-visible.
-	var/name = "symptom"
+	var/name = "symptom" as text
 	/// Bitfield of SYMPTOM_AUDIENCE_*.
-	var/audiences = SYMPTOM_AUDIENCE_PATIENT | SYMPTOM_AUDIENCE_PUBLIC
+	var/audiences = SYMPTOM_AUDIENCE_PATIENT | SYMPTOM_AUDIENCE_PUBLIC as num
 
 	/// % chance per Life() tick to fire a patient drip message while
 	/// the patient is conscious. The actual message list is shared
 	/// across all instances of a symptom subtype via the per-type
 	/// proc `get_patient_messages()`.
-	var/patient_message_chance = 4
+	var/patient_message_chance = 4 as num
 
 	/// % chance per Life() tick to fire a public emote. Emotes live
 	/// in `get_public_emotes()` — one shared list per symptom subtype.
-	var/public_emote_chance = 3
+	var/public_emote_chance = 3 as num
 
 	/// The phrase the scanner reads when this symptom is active.
 	/// Free-form, e.g. "dry cough", "elevated breathing rate".
@@ -56,7 +56,7 @@
 	///                  (e.g. measurable abdominal tenderness)
 	/// A symptom can sensibly belong to several; we pick the dominant
 	/// one for grouping, since the book also shows the audience list.
-	var/category = "Subjective"
+	var/category = "Subjective" as text
 	/// Optional finer grouping rendered as a grey subheader in the
 	/// book index. Use for theme clusters (e.g. "Pain" / "Vision" /
 	/// "Breathing"). Null = no subgroup.

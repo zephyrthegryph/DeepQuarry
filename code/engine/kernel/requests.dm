@@ -31,11 +31,11 @@
 	/// The entity that asked. A borrow: its deletion ends the request at once (owner_deleted()), which deletes the request.
 	var/datum/owner
 	/// TRUE once an op adopted this answered prompt (pending_op/request_done): request_end() leaves it alive, and the op deletes it when it ends.
-	var/kept_by_op = FALSE
+	var/kept_by_op = FALSE as num
 	/// Who answers a prompt: a mob. Null for a backend request.
 	var/mob/answerer
 	/// TRUE when the request was opened with an answerer: its death ends the request (REQ_CANCELLED).
-	var/answerer_expected = FALSE
+	var/answerer_expected = FALSE as num
 	/// What the answerer gave, or the backend's answer: the one answer field every request kind is read through (A.answer.value).
 	var/value
 	/// A PROC_REF on the owner: handler(datum/act/request/A), run when the request ends.
@@ -43,29 +43,29 @@
 	/// A PROC_REF on the owner: valid(datum/request/R) re-checked when the answer arrives.
 	var/valid
 	/// Deciseconds until it ends as REQ_TIMED_OUT; 0 waits for ever.
-	var/timeout = 0
+	var/timeout = 0 as num
 	/// world.time it was opened at.
-	var/opened_at = 0
+	var/opened_at = 0 as num
 	/// The op the request suspended (E2): its /datum/op_result carries the outcome once the request ends and the op resumes. Owned: deleted with the
 	/// request, unless a caller takes it first (request_answer() hands it to the test driver).
 	var/datum/op_result/waiting
 	/// The fields captured when the op first suspended (name -> value): the op uses what the player saw.
 	var/list/captured
 	/// The re-checks of the answer (ASK_*): who must still be alive, awake, able, near or holding something when it arrives, else the request ends cancelled.
-	var/ask_flags = 0
+	var/ask_flags = 0 as num
 	/// Who started the question, for the re-checks (null: the answerer). A plain reference like the owner's: a gone one fails the check.
 	var/mob/asker
 	/// What the question is about, for the re-checks (null: the owner, when it is an atom).
 	var/atom/subject
 	/// Admin rights (R_* flags) the answerer's player must still hold; 0 asks none, any other value needs them (check_rights_for).
-	var/rights = 0
+	var/rights = 0 as num
 	/// A tgui state name (GLOB.tgui_<name>_state: "default", "physical", ...) the answerer must still be able to work the subject through.
 	var/usable_state
 	/// A backend request's failure text (REQ_TRANSPORT_FAILED, REQ_FAILED), for the log.
 	var/last_error
 	/// TRUE: the re-checks (ask_flags, rights, usable_state, recheck_extra()) also run when the request opens, and one that
 	/// fails ends it REQ_CANCELLED before it is shown (an admin prompt whose asker lost the rights, a target already gone).
-	var/recheck_on_open = FALSE
+	var/recheck_on_open = FALSE as num
 	/// What answering costs (RES_X -> amount), for a request outside an op (doc/rewrite/final_api.html, section 9 "Resource transactions"): the
 	/// require half is asked when it opens (a request that cannot be paid for is not opened, and the payer is told why), the amounts are reserved
 	/// from `payer` once a confirming answer arrives, and committed after the handler, unless it returned OP_REFUSED or OP_FAILED (released). An
@@ -146,11 +146,11 @@ SYSTEM_DEF(requests)
 	/// Every open request, oldest first.
 	var/list/open
 	/// Counters since boot: opened, ended by each outcome.
-	var/opened = 0
-	var/answered = 0
-	var/cancelled = 0
-	var/timed_out = 0
-	var/transport_failed = 0
+	var/opened = 0 as num
+	var/answered = 0 as num
+	var/cancelled = 0 as num
+	var/timed_out = 0 as num
+	var/transport_failed = 0 as num
 
 CAPABILITIES(/datum/system/requests)
 	ref_many(nameof(open), /datum/request)

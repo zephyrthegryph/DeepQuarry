@@ -37,12 +37,12 @@ GLOBAL_LIST_INIT(preference_apply_hooks, init_preference_apply_hooks())
 	abstract_type = /datum/preference_apply_hook
 
 	/// Order in the apply pipeline. Lower runs earlier. Use these named constants when possible.
-	var/priority = APPLY_HOOK_PRIORITY_DEFAULT
+	var/priority = APPLY_HOOK_PRIORITY_DEFAULT as num
 
 	/// If TRUE, the hook is skipped when the target is a preview mannequin (no client, no
 	/// real-character state to apply). Hooks that should always run on the preview leave this
 	/// as FALSE.
-	var/skip_on_preview = FALSE
+	var/skip_on_preview = FALSE as num
 
 /// Run this hook against the character. Read prefs through the passed preferences datum.
 /datum/preference_apply_hook/proc/apply(mob/living/carbon/human/target, datum/preferences/preferences)

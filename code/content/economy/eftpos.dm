@@ -6,13 +6,13 @@
 	desc = "Swipe your ID card to make purchases electronically."
 	icon = 'icons/obj/device.dmi'
 	icon_state = "eftpos"
-	var/machine_id = ""
-	var/eftpos_name = "Default EFTPOS scanner"
-	var/transaction_locked = 0
-	var/transaction_paid = 0
-	var/transaction_amount = 0
-	var/transaction_purpose = "Default charge"
-	var/access_code = 0
+	var/machine_id = "" as text
+	var/eftpos_name = "Default EFTPOS scanner" as text
+	var/transaction_locked = 0 as num
+	var/transaction_paid = 0 as num
+	var/transaction_amount = 0 as num
+	var/transaction_purpose = "Default charge" as text
+	var/access_code = 0 as num
 	var/tmp/datum/money_account/linked_account
 
 /obj/item/eftpos/proc/prepare_financial_terminal()
@@ -402,9 +402,9 @@ CAPABILITIES(/obj/item/eftpos)
 	var/obj/item/card/payer_card
 	var/obj/item/card_holder
 	var/mob/operator
-	var/payer_card_expected = FALSE
-	var/card_holder_expected = FALSE
-	var/operator_expected = FALSE
+	var/payer_card_expected = FALSE as num
+	var/card_holder_expected = FALSE as num
+	var/operator_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/number/eftpos_pin)
 	ref_one(nameof(payer_card), /obj/item/card)
@@ -471,7 +471,7 @@ CAPABILITIES(/datum/prompt/number/eftpos_pin)
 /datum/prompt/text/eftpos_settings
 	timeout = 0
 	var/datum/tgui/eftpos_ui
-	var/eftpos_ui_expected = FALSE
+	var/eftpos_ui_expected = FALSE as num
 	var/list/eftpos_answers
 	var/eftpos_action
 	var/eftpos_key
@@ -502,13 +502,13 @@ CAPABILITIES(/datum/prompt/text/eftpos_settings)
 /datum/prompt/number/eftpos_settings
 	timeout = 0
 	var/datum/tgui/eftpos_ui
-	var/eftpos_ui_expected = FALSE
+	var/eftpos_ui_expected = FALSE as num
 	var/list/eftpos_answers
 	var/eftpos_action
 	var/eftpos_key
 	var/eftpos_stage
-	var/eftpos_min = 0
-	var/eftpos_max = INFINITY
+	var/eftpos_min = 0 as num
+	var/eftpos_max = INFINITY as num
 
 CAPABILITIES(/datum/prompt/number/eftpos_settings)
 	ref_one(nameof(eftpos_ui), /datum/tgui)

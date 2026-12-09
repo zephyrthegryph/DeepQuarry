@@ -101,7 +101,7 @@ CAPABILITIES(/obj/item/surgical/surgicaldrill)
 	icon_state = "scalpel"
 	w_class = ITEMSIZE_TINY
 	material_total = 500
-	var/clamp_chance = 0 // chance that the scalpel will perform cautery on its own
+	var/clamp_chance = 0 as num // chance that the scalpel will perform cautery on its own
 
 CAPABILITIES(/obj/item/surgical/scalpel)
 	configure(item_combat(injury_kind = INJURY_CUT))

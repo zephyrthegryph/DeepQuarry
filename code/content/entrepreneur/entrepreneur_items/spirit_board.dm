@@ -5,11 +5,11 @@
 	icon_state = "spirit_board"
 	var/static/list/possible_results = list("A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z","Yes","No","1","2","3","4","5","6","7","8","9","0","Nothing")
 	///What the next letter/number will be.
-	var/next_result = 0
+	var/next_result = 0 as num
 	///If ghosts can interact with it.
-	var/ghost_enabled = 1
+	var/ghost_enabled = 1 as num
 	///If the board will always display what ghosts put
-	var/accurate = FALSE
+	var/accurate = FALSE as num
 
 CAPABILITIES(/obj/item/entrepreneur/spirit_board)
 	op("item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), needs(req(PROC_REF(can_slide_holds))), wait(3 SECONDS), then(PROC_REF(spirit_slide_done)))

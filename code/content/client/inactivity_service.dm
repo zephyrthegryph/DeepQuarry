@@ -4,9 +4,9 @@ SYSTEM_DEF(inactivity)
 	name = "Inactivity"
 	periodic_runlevels = RUNLEVEL_LOBBY | RUNLEVELS_DEFAULT
 	var/tmp/list/client_list
-	var/number_kicked = 0
+	var/number_kicked = 0 as num
 	/// TRUE while a kick pass that ran out of budget waits to resume.
-	VAR_PRIVATE/kick_resuming = FALSE
+	VAR_PRIVATE/kick_resuming = FALSE as num
 
 /datum/system/inactivity/reactions()
 	. = ..()

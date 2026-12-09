@@ -1,5 +1,5 @@
 /datum/decl/hierarchy
-	var/name = "Hierarchy"
+	var/name = "Hierarchy" as text
 	var/hierarchy_type
 	var/datum/decl/hierarchy/parent_static
 	/// Owned child nodes, sorted (untyped: the lint reads a registry-typed list as SHARED; the

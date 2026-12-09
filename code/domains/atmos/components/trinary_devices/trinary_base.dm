@@ -4,16 +4,16 @@
 	use_power = USE_POWER_OFF
 	pipe_flags = PIPING_DEFAULT_LAYER_ONLY|PIPING_ONE_PER_TURF
 
-	var/mirrored = FALSE
-	var/tee = FALSE
+	var/mirrored = FALSE as num
+	var/tee = FALSE as num
 
 	var/datum/gas_mixture/air1
 	var/datum/gas_mixture/air2
 	var/datum/gas_mixture/air3
 	/// The volumes its three port mixtures are made with (a subtype's filter or mixer sets its own).
-	var/air1_volume = 200
-	var/air2_volume = 200
-	var/air3_volume = 200
+	var/air1_volume = 200 as num
+	var/air2_volume = 200 as num
+	var/air3_volume = 200 as num
 
 	var/obj/machinery/atmospherics/node3
 

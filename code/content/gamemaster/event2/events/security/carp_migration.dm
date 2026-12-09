@@ -15,10 +15,10 @@
 	announce_delay_upper_bound = 2 MINUTES
 	length_lower_bound = 30 SECONDS
 	length_upper_bound = 1 MINUTE
-	var/carp_cap = 30 // No more than this many (living) carp can exist from this event.
-	var/carp_smallest_group = 3
-	var/carp_largest_group = 5
-	var/carp_wave_cooldown = 10 SECONDS
+	var/carp_cap = 30 as num // No more than this many (living) carp can exist from this event.
+	var/carp_smallest_group = 3 as num
+	var/carp_largest_group = 5 as num
+	var/carp_wave_cooldown = 10 SECONDS as num
 
 	COOLDOWN_DECLARE(carp_wave_cooldown_until) // Last world.time we spawned a carp wave.
 

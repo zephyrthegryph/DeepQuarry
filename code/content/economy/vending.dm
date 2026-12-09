@@ -47,17 +47,17 @@ MSG_DEF(vending/shorted, "You short out %T%'s product lock.", "%U% shorts out %T
 
 	// Power
 	use_power = USE_POWER_IDLE
-	var/vend_power_usage = 150 //actuators and stuff
+	var/vend_power_usage = 150 as num //actuators and stuff
 
 	// Vending-related
 	active = 1 //No sales pitches if off!
 	/// Are we ready to vend?? Is it time??
-	var/vend_ready = TRUE
-	var/vend_delay = 10 //How long does it take to vend?
+	var/vend_ready = TRUE as num
+	var/vend_delay = 10 as num //How long does it take to vend?
 	/// Bitmask of cats we're currently showing
-	var/categories = CAT_NORMAL
+	var/categories = CAT_NORMAL as num
 	var/tmp/datum/stored_item/vending_product/currently_vending	// What we're requesting payment for right now
-	var/vending_sound = "machines/vending/vending_drop.ogg"
+	var/vending_sound = "machines/vending/vending_drop.ogg" as text
 
 	/*
 		Variables used to initialize the product list
@@ -68,22 +68,22 @@ MSG_DEF(vending/shorted, "You short out %T%'s product lock.", "%U% shorts out %T
 	var/list/contraband // list(/type/path = amount,/type/path2 = amount2)
 	var/list/premium // No specified amount = only one in stock
 	/// Set automatically, allows coin use
-	var/has_premium = FALSE
+	var/has_premium = FALSE as num
 	var/list/prices // Prices for each item, list(/type/path = price), items not in the list don't have a price.
 	/// Set automatically, enables pricing
-	var/has_prices = FALSE
+	var/has_prices = FALSE as num
 	// This one is used for refill cartridge use.
 	/// Read-only once built: identical tables are shared between vendors (see share_refill_table()).
 	var/list/refill // For each, use the following pattern:
 	// Enables refilling with appropriate cartridges
-	var/refillable = TRUE
+	var/refillable = TRUE as num
 
 	// List of vending_product items available.
 	var/list/product_records = list() // ALLOW(instance_list): the vendor's live stock records: edited in place per machine and always filled
 
 	// Variables used to initialize advertising
-	var/product_slogans = "" //String of slogans spoken out loud, separated by semicolons
-	var/product_ads = "" //String of small ad messages in the vending screen
+	var/product_slogans = "" as text //String of slogans spoken out loud, separated by semicolons
+	var/product_ads = "" as text //String of small ad messages in the vending screen
 
 	var/list/ads_list // Lazy
 
@@ -92,20 +92,20 @@ MSG_DEF(vending/shorted, "You short out %T%'s product lock.", "%U% shorts out %T
 	var/vend_reply //Thank you for shopping!
 	COOLDOWN_DECLARE(reply_cooldown)
 	COOLDOWN_DECLARE(slogan_cooldown) //When did we last pitch?
-	var/slogan_delay = 10 MINUTES //How long until we can pitch again?
+	var/slogan_delay = 10 MINUTES as num //How long until we can pitch again?
 
 	// Things that can go wrong
-	var/shoot_inventory_chance = 1
+	var/shoot_inventory_chance = 1 as num
 
 	var/obj/item/coin/coin
 
 	/// Stop spouting those godawful pitches!
-	var/shut_up = TRUE
+	var/shut_up = TRUE as num
 
 	var/list/log // Lazy: purchase log entries.
-	var/req_log_access = ACCESS_CARGO //default access for checking logs is cargo
-	var/has_logs = 0 //defaults to 0, set to anything else for vendor to have logs
-	var/can_rotate = 1 //Defaults to yes, can be set to 0 for vendors without or with unwanted directionals.
+	var/req_log_access = ACCESS_CARGO as num|null //default access for checking logs is cargo
+	var/has_logs = 0 as num //defaults to 0, set to anything else for vendor to have logs
+	var/can_rotate = 1 as num //Defaults to yes, can be set to 0 for vendors without or with unwanted directionals.
 
 // What the window shows and what the machine's timed work reads.
 /// Shocks its customers like an airlock: the shock wire cut (until mended) or pulsed (30 s), an event; live only while operable (shock_live()).

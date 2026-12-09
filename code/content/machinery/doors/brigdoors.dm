@@ -26,9 +26,9 @@
 	density = FALSE       		// can walk through it.
 	flags = WALL_ITEM
 	var/id = null     		// id of door it controls.
-	var/timer_duration = 0
+	var/timer_duration = 0 as num
 	/// Counting down: true while the timer runs.
-	var/timing = FALSE
+	var/timing = FALSE as num
 
 	/// Brig closets sharing our id, found by find_lockers() after init (a relation view: they leave when they die).
 	var/list/obj/targets
@@ -40,7 +40,7 @@
 	maptext_width = 32
 
 /// The seconds left the display shows while it counts: redraw() writes it each interval, so the display follows the clock.
-/obj/machinery/door_timer/var/shown_seconds = 0
+/obj/machinery/door_timer/var/shown_seconds = 0 as num
 
 // ---- what a door timer is, declared ----
 //

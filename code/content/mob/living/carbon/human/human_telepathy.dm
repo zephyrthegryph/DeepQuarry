@@ -9,7 +9,7 @@
 	question = "Message:"
 	timeout = 0
 	var/mob/recipient
-	var/recipient_expected = FALSE
+	var/recipient_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/telepathy)
 	ref_one(nameof(recipient), /mob)

@@ -4,9 +4,9 @@
 	var/turf/old_turf
 	var/obj/structure/cable/last_piece
 	var/obj/item/stack/cable_coil/cable
-	var/max_cable = 1000
+	var/max_cable = 1000 as num
 	/// Lengths on the reel: a tracked mirror of the cable stack's amount (a requirement cannot read the stack), kept by sync_cable_length().
-	var/cable_length = 0
+	var/cable_length = 0 as num
 	required_type = list(/obj/mecha/working)
 
 /obj/item/mecha_parts/mecha_equipment/tool/cable_layer/MoveAction()

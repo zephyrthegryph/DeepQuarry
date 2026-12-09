@@ -67,8 +67,8 @@ The "dust" will damage the hull of the station causin minor hull breaches.
 	icon_state = "space_dust"
 	density = TRUE
 	anchored = TRUE
-	var/strength = 2 //ex_act severity number
-	var/life = 2 //how many things we hit before qdel(src)
+	var/strength = 2 as num //ex_act severity number
+	var/life = 2 as num //how many things we hit before qdel(src)
 
 /obj/effect/space_dust/weak
 	strength = 3

@@ -7,33 +7,33 @@
 	w_class = ITEMSIZE_SMALL
 
 	///Number of times it's been used.
-	var/times_used = 0
+	var/times_used = 0 as num
 	//Is the flash burnt out?
-	var/broken = FALSE
+	var/broken = FALSE as num
 	///last world.time it was used.
 	COOLDOWN_DECLARE(use_cooldown)
 	///How many times the flash can be used before needing to self recharge.
-	var/max_flashes = 10
+	var/max_flashes = 10 as num
 	///Halloss damage per flash.
-	var/halloss_per_flash = 60
+	var/halloss_per_flash = 60 as num
 
 	/// If the flash can break or not
-	var/can_break = TRUE
+	var/can_break = TRUE as num
 	/// If the flash can be repaired or not.
-	var/can_repair = TRUE
+	var/can_repair = TRUE as num
 
 	/// If the flash can only be used once before breaking
-	var/one_use = FALSE
+	var/one_use = FALSE as num
 
-	var/safe_flashes = 2 // How many flashes are kept in 1% breakchance?
+	var/safe_flashes = 2 as num // How many flashes are kept in 1% breakchance?
 
-	var/charge_only = FALSE // Does the flash run purely on charge?
+	var/charge_only = FALSE as num // Does the flash run purely on charge?
 
-	var/base_icon = "flash"
+	var/base_icon = "flash" as text
 
 	var/obj/item/cell/power_supply //What type of power cell this uses
-	var/charge_cost = 30 //How much energy is needed to flash.
-	var/use_external_power = FALSE // Do we use charge from an external source?
+	var/charge_cost = 30 as num //How much energy is needed to flash.
+	var/use_external_power = FALSE as num // Do we use charge from an external source?
 
 	var/cell_type = /obj/item/cell/device
 

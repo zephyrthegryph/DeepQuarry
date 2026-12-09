@@ -4,7 +4,7 @@
 	desc = "You're highly allergic to gluten proteins, which are found in most common grains. NB: By taking this trait, you acknowledge there is a significant risk your character may suffer a fatal reaction if exposed to this substance."
 	cost = 0
 	custom_only = FALSE
-	var/allergen = ALLERGEN_GRAINS
+	var/allergen = ALLERGEN_GRAINS as num
 
 	// Traitgenes Made ALL ALLERGYS into gene traits
 	is_genetrait = TRUE

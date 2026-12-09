@@ -19,7 +19,7 @@ GENERAL_PROTECT_DATUM(/datum/managed_browser/feedback_form)
 	display_when_created = FALSE
 	var/feedback_topic = null
 	var/feedback_body = null
-	var/feedback_hide_author = FALSE
+	var/feedback_hide_author = FALSE as num
 
 /datum/managed_browser/feedback_form/New(client/new_client)
 	feedback_topic = CONFIG_GET(str_list/sqlite_feedback_topics)[1]

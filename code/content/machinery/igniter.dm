@@ -28,7 +28,7 @@ CAPABILITIES(/obj/machinery/igniter)
 
 /// The air on its tile could catch (hotspot_expose()'s own test: oxygen and a fuel, or a fire already there). Its step only runs while it could:
 /// four igniters exposed vacuum or plain air every machine frame for the whole round (0.65 ms a second on an idle station).
-/obj/machinery/igniter/var/air_burnable = FALSE
+/obj/machinery/igniter/var/air_burnable = FALSE as num
 
 /// The tile's gas changed (its gas watch): it rereads whether the air could catch.
 /obj/machinery/igniter/proc/air_changed(list/observation, index)
@@ -81,9 +81,9 @@ CAPABILITIES(/obj/machinery/igniter)
 	icon_state = "migniter"
 	layer = ABOVE_WINDOW_LAYER
 	var/id = null
-	var/disable = 0
+	var/disable = 0 as num
 	COOLDOWN_DECLARE(spark_cooldown)
-	var/base_state = "migniter"
+	var/base_state = "migniter" as text
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 

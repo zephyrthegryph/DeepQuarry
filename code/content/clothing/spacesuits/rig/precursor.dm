@@ -5,7 +5,7 @@ MATERIAL_MIX(/obj/item/rig/ch/precursor, list(MAT_PLASTEEL = 1200, MAT_GOLD = 50
 	suit_type = "precursor hardsuit"
 	icon = 'icons/obj/rig_modules_ch.dmi'
 	icon_state = "precursor_rig"
-	var/block_chance = 15
+	var/block_chance = 15 as num
 
 	chest_type = /obj/item/clothing/suit/space/rig/ch/precursor
 	helm_type = /obj/item/clothing/head/helmet/space/rig/ch/precursor
@@ -24,28 +24,28 @@ CAPABILITIES(/obj/item/rig/ch/precursor)
 	icon = 'icons/obj/clothing/spacesuits_ch.dmi'
 	icon_state = "precursor_rig"
 	desc = "Light weight but oddly protective plating."
-	var/block_chance = 15
+	var/block_chance = 15 as num
 
 /obj/item/clothing/head/helmet/space/rig/ch/precursor
 	name = "helmet"
 	icon = 'icons/obj/clothing/hats_ch.dmi'
 	icon_state = "precursor_rig"
 	desc = "A protective dome for your head."
-	var/block_chance = 15
+	var/block_chance = 15 as num
 
 /obj/item/clothing/gloves/gauntlets/rig/ch/precursor
 	name = "gloves"
 	icon = 'icons/obj/clothing/gloves_ch.dmi'
 	icon_state = "precursor_rig"
 	desc = "Gloves created with alien tech"
-	var/block_chance = 15
+	var/block_chance = 15 as num
 
 /obj/item/clothing/shoes/magboots/rig/ch/precursor
 	name = "boots"
 	icon = 'icons/obj/clothing/shoes_ch.dmi'
 	icon_state = "precursor_rig"
 	desc = "A pair of grabby boots"
-	var/block_chance = 15
+	var/block_chance = 15 as num
 
 /obj/item/rig/ch/precursor/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
 	if(prob(block_chance))

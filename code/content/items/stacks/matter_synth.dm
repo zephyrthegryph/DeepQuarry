@@ -1,7 +1,7 @@
 /datum/matter_synth
-	var/name = "Generic Synthesizer"
-	var/max_energy = 60000
-	var/recharge_rate = 2000
+	var/name = "Generic Synthesizer" as text
+	var/max_energy = 60000 as num
+	var/recharge_rate = 2000 as num
 	var/energy
 
 /datum/matter_synth/New(store = 0)

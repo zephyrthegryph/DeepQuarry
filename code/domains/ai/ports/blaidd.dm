@@ -22,7 +22,7 @@
 
 /mob/living/simple_mob/vore/blaidd
 	/// world.time the current uninterrupted stare-down began; 0 if not watched.
-	var/blaidd_watched_since = 0
+	var/blaidd_watched_since = 0 as num
 
 TYPE_TABLE(/mob/living/simple_mob/vore/blaidd, get_ai_behaviors, list( \
 	/datum/ai_behavior/blaidd_flee_watched, \
@@ -123,9 +123,9 @@ TYPE_TABLE(/mob/living/simple_mob/vore/blaidd, get_ai_target_selectors, list( \
 	priority_class = BEHAVIOR_PRIORITY_INTERRUPT
 	target_kind = TARGET_MOB
 	/// How long an unbroken stare must persist before the blaidd bolts.
-	var/stare_grace = 0.5 SECONDS
+	var/stare_grace = 0.5 SECONDS as num
 	/// How far it tries to put between itself and the watcher.
-	var/flee_distance = 8
+	var/flee_distance = 8 as num
 
 /datum/ai_behavior/blaidd_flee_watched/applicable_to(mob/living/owner)
 	return istype(owner, /mob/living/simple_mob/vore/blaidd)

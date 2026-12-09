@@ -264,7 +264,7 @@ CAPABILITIES(/obj/item/bug_monitor)
 
 /obj/machinery/camera/bug
 	network = list(NETWORK_SECURITY)
-	var/name_series = "Camera"
+	var/name_series = "Camera" as text
 
 CAPABILITIES(/obj/machinery/camera/bug)
 	rolls(nameof(name), PROC_REF(roll_name))

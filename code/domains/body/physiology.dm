@@ -286,27 +286,27 @@ CAPABILITIES(/datum/body)
 	/// Fraction of normal perfusion, or null when there's no circulation.
 	var/perfusion
 	/// Oxygen used by the tissues relative to a healthy body.
-	var/delivery = 1
+	var/delivery = 1 as num
 	/// STAT_DEMAND.
-	var/demand = 1
+	var/demand = 1 as num
 	/// How far delivery falls below the critical ratio of demand.
-	var/shortfall = 0
+	var/shortfall = 0 as num
 	/// Accumulated oxygen debt, points.
-	var/oxygen_debt = 0
+	var/oxygen_debt = 0 as num
 	/// Breath quality of the last breath, 0..1 (Breathing system).
-	var/breath_quality = 1
+	var/breath_quality = 1 as num
 	/// How many breaths the body cannot take (0 breathes normally): set while it chokes or is held by the throat. The breathing step reads it
 	/// on every wake of every breather, so it is a field here beside the breath state it gates, not a slot looked up by name.
-	var/losebreath = 0
+	var/losebreath = 0 as num
 	/// The air on the owner's turf changed since its last breath (a visible gas arrived or left): breathing must not idle.
-	var/tmp/air_stale = FALSE
+	var/tmp/air_stale = FALSE as num
 	/// The last breath carried a gas that acts on every breath (a poison, N2O, methane, the exhaled gas building up):
 	/// breathing stays awake and keeps breathing on its cadence while it does. Set by the breath exchange.
-	var/tmp/breath_hazard = FALSE
+	var/tmp/breath_hazard = FALSE as num
 	/// Circulating blood volume, fraction of normal (Blood system).
-	var/blood_fraction = 1
+	var/blood_fraction = 1 as num
 	/// Debt band last logged.
-	var/debt_band = 0
+	var/debt_band = 0 as num
 	/// When the post-revival grace ends (a cooldown; 0 = none).
 	COOLDOWN_DECLARE(revival_grace_until)
 
@@ -421,9 +421,9 @@ CAPABILITIES(/datum/body)
 
 /datum/physiology/humanoid
 	/// Does this body breathe at all (lungs, and a species that needs them)?
-	var/breathes = TRUE
+	var/breathes = TRUE as num
 	/// Does this body circulate blood (a heart)?
-	var/circulates = TRUE
+	var/circulates = TRUE as num
 
 /datum/physiology/humanoid/recompute()
 	var/mob/living/carbon/human/H = body.owner

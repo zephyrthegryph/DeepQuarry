@@ -1,7 +1,7 @@
 // Based on Aurora's anti-spam system.
 /client/
-	var/last_message_time = 0
-	var/spam_alert = 0
+	var/last_message_time = 0 as num
+	var/spam_alert = 0 as num
 
 /client/proc/handle_spam_prevention(mute_type = MUTE_ALL, spam_delay = 0.5 SECONDS)
 	if(ELAPSED(src, last_message_time, CLOCK_WORLD) < spam_delay)

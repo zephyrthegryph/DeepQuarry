@@ -89,9 +89,9 @@
 	icon = 'icons/obj/weapons.dmi'
 	icon_state = "electric_hand"
 
-	var/shock_cost = 10
-	var/agony_amount = 60
-	var/electrocute_amount = 10
+	var/shock_cost = 10 as num
+	var/agony_amount = 60 as num
+	var/electrocute_amount = 10 as num
 
 CAPABILITIES(/obj/item/electric_hand)
 	configure(obj_rules(show_examine = FALSE))

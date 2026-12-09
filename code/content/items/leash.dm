@@ -42,7 +42,7 @@ CAPABILITIES(/atom/movable/screen/alert/leash_pet)
 	/// The mob holding this leash. Read with leash_master().
 	var/mob/living/holder
 	/// Is the leash on a pet? The every() below runs while it is.
-	var/leashed = FALSE
+	var/leashed = FALSE as num
 
 
 /// Was LEASH_PET().

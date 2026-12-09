@@ -14,9 +14,9 @@
 	blood_sprite_state = "helmetblood"
 
 
-	var/light_overlay = "helmet_light"
+	var/light_overlay = "helmet_light" as text|null
 	/// The helmet lamp is switched on. The light it casts is derived from this by the look (head_glow()).
-	var/lamp_lit = FALSE
+	var/lamp_lit = FALSE as num
 
 	sprite_sheets = list(
 		SPECIES_TESHARI = 'icons/inventory/head/mob_teshari.dmi',

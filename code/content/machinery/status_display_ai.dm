@@ -80,7 +80,7 @@ GLOBAL_LIST_INIT(ai_status_emotions, list(
 
 	var/picture_state	// icon_state of ai picture
 
-	var/emotion = "Neutral"
+	var/emotion = "Neutral" as text
 
 /obj/machinery/ai_status_display/proc/emotion_options(datum/act/op/A)
 	return get_ai_emotions(A.actor.ckey)

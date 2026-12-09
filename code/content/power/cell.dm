@@ -16,51 +16,51 @@ SCHEMA(/obj/item/cell, c_uid, num())
 	item_state = "cell"
 	w_class = ITEMSIZE_NORMAL
 	var/c_uid
-	var/charge = 1000	// maximum charge on spawn
-	var/maxcharge = 1000
-	var/rigged = 0		// true if rigged to explode
-	var/detonation_pending = FALSE
-	var/minor_fault = 0 //If not 100% reliable, it will build up faults.
-	var/charge_amount = 25 // How much power to give, if self_recharge is true.  The number is in absolute cell charge, as it gets divided by CELLRATE later.
+	var/charge = 1000 as num	// maximum charge on spawn
+	var/maxcharge = 1000 as num
+	var/rigged = 0 as num		// true if rigged to explode
+	var/detonation_pending = FALSE as num
+	var/minor_fault = 0 as num //If not 100% reliable, it will build up faults.
+	var/charge_amount = 25 as num // How much power to give, if self_recharge is true.  The number is in absolute cell charge, as it gets divided by CELLRATE later.
 	COOLDOWN_DECLARE(charge_cooldown) // A tracker for use in self-charging
-	var/connector_type = "standard" //What connector sprite to use when in a cell charger, null if no connectors
-	var/charge_delay = 0  // How long it takes for the cell to start recharging after last use
-	var/robot_durability = 50
+	var/connector_type = "standard" as text //What connector sprite to use when in a cell charger, null if no connectors
+	var/charge_delay = 0 as num  // How long it takes for the cell to start recharging after last use
+	var/robot_durability = 50 as num
 	/// Material-derived resistance to EMP charge loss, as a percentage.
-	var/material_emp_resistance = 0
+	var/material_emp_resistance = 0 as num
 	var/material_discharge_credit
-	var/material_discharge_updated = 0
+	var/material_discharge_updated = 0 as num
 	/// Hysteretic physical state. A quenched conductor must cool meaningfully
 	/// below its transition before it can carry enhanced output again.
-	var/material_superconducting = FALSE
-	var/material_quenched = FALSE
-	var/material_feedback_cooldown = 0
+	var/material_superconducting = FALSE as num
+	var/material_quenched = FALSE as num
+	var/material_feedback_cooldown = 0 as num
 
 
 	/// Whether the cell draws its charge-level overlay.
-	var/standard_overlays = TRUE
+	var/standard_overlays = TRUE as num
 
 	/// gradual_charge(): the charge multiplier, whether it sparks, and whether a user must stay in
 	/// reach, for the steps still left.
-	var/tmp/gradual_multiplier = 0
-	var/tmp/gradual_sparks = FALSE
-	var/tmp/gradual_needs_user = FALSE
+	var/tmp/gradual_multiplier = 0 as num
+	var/tmp/gradual_sparks = FALSE as num
+	var/tmp/gradual_needs_user = FALSE as num
 	/// gradual_charge(): the user who must stay in reach (a relation view; cleared if they die).
 	var/tmp/mob/living/gradual_user
 
 /obj/item/cell
 	/// If true, the cell recharges itself (recharge_step()).
-	var/self_recharge = FALSE
+	var/self_recharge = FALSE as num
 	/// TRUE while a self-charging cell is below full: use() raises it, a step that finds the cell full drops it.
-	var/tmp/recharging = TRUE
+	var/tmp/recharging = TRUE as num
 	/// gradual_charge(): one-second charge steps still to run.
-	var/tmp/gradual_charge_left = 0
+	var/tmp/gradual_charge_left = 0 as num
 	/// The charge overlay's step (0, 25, 50, 75 or 100): what the look reads, so a charge change that keeps the step redraws nothing. An APC's
 	/// cell hears a charge report at every whole percent; drawing on each one redrew every seated cell about 8 times a second station-wide.
-	var/tmp/charge_step = -1
+	var/tmp/charge_step = -1 as num
 	/// Whether any charge is stored: what a machine that runs off this cell reads (a portable pump or scrubber draws its running look from it), so a
 	/// cell that runs dry or is charged again redraws the machine and nothing else.
-	var/tmp/charged = FALSE
+	var/tmp/charged = FALSE as num
 
 
 // A self-charging cell steps every two seconds while it is below full; a gradual charge steps every second while it has steps left.

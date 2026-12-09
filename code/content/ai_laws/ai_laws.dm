@@ -1,7 +1,7 @@
 
 /datum/ai_law
-	var/law = ""
-	var/index = 0
+	var/law = "" as text
+	var/index = 0 as num
 
 /datum/ai_law/New(law, index)
 	src.law = law
@@ -18,9 +18,9 @@
 
 /datum/ai_laws
 	/// The name of the lawset
-	var/name = "Unknown Laws"
-	var/law_header = "Prime Directives"
-	var/selectable = 0
+	var/name = "Unknown Laws" as text
+	var/law_header = "Prime Directives" as text
+	var/selectable = 0 as num
 	var/datum/ai_law/zero/zeroth_law = null
 	var/datum/ai_law/zero/zeroth_law_borg = null
 	var/list/datum/ai_law/inherent_laws = list() // ALLOW(instance_list): d: per law set; every silicon has inherent laws
@@ -29,7 +29,7 @@
 	/// Derived order of the laws this set owns: a relation list view, rebuilt by sort_laws().
 	var/list/datum/ai_law/sorted_laws
 
-	var/state_zeroth = 0
+	var/state_zeroth = 0 as num
 	var/list/state_ion = list() // ALLOW(instance_list): d: per law set, written through the internal law procs; one per silicon
 	var/list/state_inherent = list() // ALLOW(instance_list): d: per law set, written through the internal law procs; one per silicon
 	var/list/state_supplied = list() // ALLOW(instance_list): d: per law set, written through get/set_state_internal(); one per silicon

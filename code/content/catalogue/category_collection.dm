@@ -28,7 +28,7 @@ CAPABILITIES(/datum/category_collection)
 * Category Groups *
 ******************/
 /datum/category_group
-	var/name = ""
+	var/name = "" as text
 	var/category_item_type                      // Type of items to initialize
 	var/list/items                              // List of initialized items (owned; untyped: the lint reads a registry-typed list as SHARED)
 	var/list/datum/category_item/items_by_name  // Associative list of initialized items, by name
@@ -64,7 +64,7 @@ CAPABILITIES(/datum/category_group)
 * Category Items *
 *****************/
 /datum/category_item
-	var/name = ""
+	var/name = "" as text
 	var/datum/category_group/category_static	// The group this item belongs to
 
 /datum/category_item/New(datum/category_group/cg)

@@ -22,8 +22,8 @@
 	construct_spells = list(/datum/spell/targeted/ethereal_jaunt/shift,
 							/datum/spell/targeted/ambush_mode
 							)
-	var/jaunt_warning = 0.5 SECONDS	// How long the jaunt telegraphing is.
-	var/jaunt_tile_speed = 20		// How long to wait between each tile. Higher numbers result in an easier to dodge tunnel attack.
+	var/jaunt_warning = 0.5 SECONDS as num	// How long the jaunt telegraphing is.
+	var/jaunt_tile_speed = 20 as num		// How long to wait between each tile. Higher numbers result in an easier to dodge tunnel attack.
 	special_attack_min_range = 2
 	special_attack_max_range = 6
 	special_attack_cooldown = 10 SECONDS

@@ -5,30 +5,30 @@
 	item_state = "forcemaul"
 
 	//stopping power/lethality
-	var/unwielded_force_divisor = 0.25
-	var/wielded = 0
-	var/force_unwielded = 8.75
+	var/unwielded_force_divisor = 0.25 as num
+	var/wielded = 0 as num
+	var/force_unwielded = 8.75 as num
 	var/wieldsound = null
 	var/unwieldsound = null
-	var/charge_time = 2 SECONDS		//how long it takes to charge the hammer
-	var/charge_force_mult = 1.75	//damage and AP multiplier on charged hits
-	var/launch_force = 3	//yeet distance
-	var/launch_force_unwielded = 1	//awful w/ one hand, but still gets a little distance
-	var/launch_force_disarm = 1.5	//distance multiplier when swinging in disarm mode, since disarm attacks do half damage
-	var/weaken_force = 2	//stun power
-	var/weaken_force_unwielded = 0	//can't stun at all if used onehanded
-	var/weaken_force_disarm = 1.5	//stun multiplier when in disarm mode
+	var/charge_time = 2 SECONDS as num		//how long it takes to charge the hammer
+	var/charge_force_mult = 1.75 as num	//damage and AP multiplier on charged hits
+	var/launch_force = 3 as num	//yeet distance
+	var/launch_force_unwielded = 1 as num	//awful w/ one hand, but still gets a little distance
+	var/launch_force_disarm = 1.5 as num	//distance multiplier when swinging in disarm mode, since disarm attacks do half damage
+	var/weaken_force = 2 as num	//stun power
+	var/weaken_force_unwielded = 0 as num	//can't stun at all if used onehanded
+	var/weaken_force_disarm = 1.5 as num	//stun multiplier when in disarm mode
 
 	//mining interacts
-	var/excavation_amount = 200
-	var/destroy_artefacts = TRUE	//sorry, breaks stuff
+	var/excavation_amount = 200 as num
+	var/destroy_artefacts = TRUE as num	//sorry, breaks stuff
 
 	flags = NOCONDUCT
 	w_class = ITEMSIZE_HUGE
-	var/lightcolor = "#D3FDFD"
-	var/status = 0		//whether the thing is on or not
+	var/lightcolor = "#D3FDFD" as text
+	var/status = 0 as num		//whether the thing is on or not
 	var/obj/item/cell/bcell = null
-	var/hitcost = 400	//you get 6 hits out of a standard cell
+	var/hitcost = 400 as num	//you get 6 hits out of a standard cell
 
 /obj/item/melee/shock_maul/update_held_icon()
 	var/mob/living/M = loc

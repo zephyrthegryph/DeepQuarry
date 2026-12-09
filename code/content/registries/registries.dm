@@ -64,12 +64,12 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 	/// Keyed registries only: member -> the key it is filed under.
 	var/list/member_keys
 	/// Set on registries that file members by registry_key().
-	var/keyed = FALSE
+	var/keyed = FALSE as num
 	/// Set on registries whose members join and leave by state (alive, logged
 	/// in, switched on) through registry_join()/registry_leave(), instead of
 	/// for their whole materialized life. Declared types may join; everyone
 	/// leaves automatically when dematerialized or deleted.
-	var/conditional = FALSE
+	var/conditional = FALSE as num
 
 /datum/registry/New()
 	members = list()

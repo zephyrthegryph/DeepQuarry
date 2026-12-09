@@ -40,13 +40,13 @@
 	/// Var names (text) and /datum/derived_hop.
 	var/list/reads
 	/// Contributed by a capability (derived_reads()): adds reads, doesn't make the holder exact.
-	var/implicit = FALSE
+	var/implicit = FALSE as num
 
 /// A read through a declared relation: the value of `remote` on what `link` names.
 /datum/derived_hop
 	var/link
 	var/remote
-	var/each = FALSE
+	var/each = FALSE as num
 
 /// Interned like own entries: a base type's derived() repeated in every subtype's per-type list is one datum.
 /// Entries are read-only once returned (derived_entry_implicit() makes the implicit twin instead of writing).
@@ -161,12 +161,12 @@
 /datum/derived_use
 	var/link
 	var/remote
-	var/mask = 0
+	var/mask = 0 as num
 
 /datum/derived_table
 	var/owner_type
 	/// The type declares something of its own (a capability's contribution alone doesn't).
-	var/exact = FALSE
+	var/exact = FALSE as num
 	/// local var name -> outputs and value bits that read it.
 	var/list/by_var
 	/// derive() values in dependency order.

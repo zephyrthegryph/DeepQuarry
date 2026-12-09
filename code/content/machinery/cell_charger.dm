@@ -20,11 +20,11 @@ MSG_DEF_SELF(charger/no_area_power, "It blinks red as you try to insert the cell
 	anchored = 1
 	use_power = USE_POWER_IDLE
 	/// The charge given per machine frame, in watts; the capacitors set it (RefreshParts()).
-	var/efficiency = 60000
+	var/efficiency = 60000 as num
 	/// The cell being charged.
 	var/obj/item/cell/charging
 	/// How full the shown cell looks (0 to 4), or -1 with none: the look reads it, the charge frame writes it.
-	var/chargelevel = -1
+	var/chargelevel = -1 as num
 	circuit = VARIANT(/obj/item/circuitboard/cell_charger)
 
 

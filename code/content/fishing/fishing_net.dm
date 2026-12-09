@@ -8,8 +8,8 @@
 	icon_state = "net"
 	item_state = "net"
 
-	var/empty_state = "net"
-	var/contain_state = "net_full"
+	var/empty_state = "net" as text
+	var/contain_state = "net_full" as text
 
 	w_class = ITEMSIZE_SMALL
 	flags = NOBLUDGEON
@@ -19,7 +19,7 @@
 	default_material = MAT_CLOTH
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 TYPE_TABLE_DECLARE(/obj/item/material/fishing_net, fishing_net_accepted_mobs, list(/mob/living/simple_mob/animal/passive/fish))
 

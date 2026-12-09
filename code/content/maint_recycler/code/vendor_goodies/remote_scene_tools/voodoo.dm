@@ -21,7 +21,7 @@
 	var/static/list/wing_data = list( DATA_X_OFFSET = 2, DATA_Y_OFFSET = -2,DATA_SCALE = 1,   DATA_ROTATION = 45)
 	var/static/list/ear_data =  list( DATA_X_OFFSET = 0, DATA_Y_OFFSET = 1, DATA_SCALE = 1.5,   DATA_ROTATION = 45)
 	var/static/list/hat_data =  list( DATA_X_OFFSET = 0, DATA_Y_OFFSET = 3, DATA_SCALE = 1,   DATA_ROTATION = 45)
-	var/outline_size = 1
+	var/outline_size = 1 as num
 
 	var/static/list/discarded_layer_indicies = list(
 		VORE_BELLY_LAYER, //not even gonna try with this lmfao
@@ -40,7 +40,7 @@
 		HEAD_LAYER, //drawn manually
 	)
 	appearance_flags = KEEP_TOGETHER
-	var/no_fun_mode = FALSE //if true, we just draw the mob as an overlay
+	var/no_fun_mode = FALSE as num //if true, we just draw the mob as an overlay
 
 /obj/item/remote_scene_tool/voodoo_necklace
 	name = "Gem-Encrusted Necklace"

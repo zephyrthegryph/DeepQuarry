@@ -15,8 +15,8 @@
 	name = "mining payment card"
 	desc = "A small card preloaded with Thalers. Swipe your ID card over it to deposit them, then discard it."
 	icon_state = "data"
-	var/mine_points = 500
-	var/survey_points = 0
+	var/mine_points = 500 as num
+	var/survey_points = 0 as num
 
 CAPABILITIES(/obj/item/card/mining_point_card)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))

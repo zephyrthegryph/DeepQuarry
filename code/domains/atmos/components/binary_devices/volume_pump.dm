@@ -20,7 +20,7 @@ Thus, the two variables affect pump operation are set in New():
 	construction_type = /obj/item/pipe/directional
 	pipe_state = "volumepump"
 	level = 1
-	var/base_icon = "pump"
+	var/base_icon = "pump" as text
 
 	name = "volumetric gas pump"
 	desc = "A pump that moves gas by volume"
@@ -28,14 +28,14 @@ Thus, the two variables affect pump operation are set in New():
 	use_power = USE_POWER_OFF
 	power_rating = 15000	//15000 W ~ 20.4 HP
 
-	var/max_transfer_rate = ATMOS_DEFAULT_VOLUME_PUMP	// Ls
+	var/max_transfer_rate = ATMOS_DEFAULT_VOLUME_PUMP as num	// Ls
 	init_transfer_rate = 20 // L/s, the Rust-owned setting (get_transfer_rate() / set_transfer_rate())
 
-	var/frequency = ZERO_FREQ
+	var/frequency = ZERO_FREQ as num
 	var/id = null
 	var/datum/radio_frequency/radio_connection
 
-	var/overclocked = FALSE
+	var/overclocked = FALSE as num
 
 /// The pump's flow law is its own VolumePump component (rust_bindings.md section 14): the device edge is the pump's entity, and the native
 /// staging reads transfer_rate, power_scale, running and overclocked from it. What DM publishes is the edge itself, between its two ports

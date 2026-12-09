@@ -9,7 +9,7 @@
 	flags = NOBLUDGEON
 	mouse_drag_pointer = MOUSE_ACTIVE_POINTER
 	var/examtext = null
-	var/nameset = 0
+	var/nameset = 0 as num
 
 /// A fixed offset from low to high for this parcel and a purpose: the same every redraw, different between parcels, so a draw never rolls.
 /proc/parcel_offset(atom/parcel, purpose, low, high)
@@ -168,7 +168,7 @@ DESTROY_EFFECTS(/obj/structure/bigDelivery, new /datum/destroy_effects_data(drop
 	var/obj/item/wrapped = null
 	var/sortTag = null
 	var/examtext = null
-	var/nameset = 0
+	var/nameset = 0 as num
 
 
 CAPABILITIES(/obj/item/smallDelivery)

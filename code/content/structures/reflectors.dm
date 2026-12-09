@@ -6,21 +6,21 @@
 	anchored = FALSE
 	density = FALSE
 	var/deflector_icon_state
-	var/finished = FALSE
-	var/admin = FALSE //Can't be rotated or deconstructed
-	var/can_rotate = TRUE
+	var/finished = FALSE as num
+	var/admin = FALSE as num //Can't be rotated or deconstructed
+	var/can_rotate = TRUE as num
 	var/framebuildstacktype = /obj/item/stack/material//metal
-	var/framebuildstackamount = 5
+	var/framebuildstackamount = 5 as num
 	var/buildstacktype = /obj/item/stack/material//metal
-	var/buildstackamount = 0
+	var/buildstackamount = 0 as num
 	var/fires_projectile = /obj/item/projectile/beam/emitter
 	var/list/allowed_projectile_typecache
-	var/rotation_angle = -1
-	var/can_decon = TRUE
+	var/rotation_angle = -1 as num
+	var/can_decon = TRUE as num
 	var/list/has_projectiles // Lazy: caught beam damage, angle text -> summed damage (numbers; the beams themselves are deleted on catch)
-	var/bullet_act_in_progress = FALSE
+	var/bullet_act_in_progress = FALSE as num
 	/// Has it caught a beam it has yet to re-fire? The every() below runs while it has.
-	var/refiring = FALSE
+	var/refiring = FALSE as num
 
 
 /// The look (the draw sweep: from its layers).
@@ -344,7 +344,7 @@ CAPABILITIES(/transformation/stack/steel__reflector_frame)
 
 
 /obj/machinery/portable_atmospherics/canister
-	var/dont_burst = FALSE
+	var/dont_burst = FALSE as num
 
 CAPABILITIES(/obj/machinery/portable_atmospherics/canister/phoron/cold)
 	setup(PROC_REF(chill_contents))

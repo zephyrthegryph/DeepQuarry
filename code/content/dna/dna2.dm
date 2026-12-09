@@ -27,13 +27,13 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 	// string form. They are now derived on demand -- see GetUniIdentity() /
 	// GetStrucEnzymes() / SetUniIdentity() / SetStrucEnzymes() further down. Do not
 	// re-add uni_identity/struc_enzymes as stored vars; route through those procs.
-	var/unique_enzymes="" // MD5 of player name
+	var/unique_enzymes="" as text // MD5 of player name
 
 	/// TRUE once SE[]/UI[] hold real data (via ResetSE()/ResetUIFrom()/ready_dna()/
 	/// SetStrucEnzymes()/SetUniIdentity()). Replaces the old check of whether the
 	/// now-removed struc_enzymes/uni_identity cache strings were still their blank
 	/// "" default -- see check_integrity() below.
-	var/dna_ready = FALSE
+	var/dna_ready = FALSE as num
 
 	// Okay to read, but you're an idiot if you do.
 	// BLOCK = VALUE
@@ -41,30 +41,30 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 	var/list/UI[DNA_UI_LENGTH] // ALLOW(instance_list): d: fixed-size DNA block list, always filled
 
 	// From old dna.
-	var/b_type = DEFAULT_BLOOD_TYPE  // Should probably change to an integer => string map but I'm lazy.
+	var/b_type = DEFAULT_BLOOD_TYPE as text  // Should probably change to an integer => string map but I'm lazy.
 	var/real_name          // Stores the real name of the person who originally got this dna datum. Used primarily for changelings,
 
 	var/custom_species
-	var/base_species = SPECIES_HUMAN
+	var/base_species = SPECIES_HUMAN as text
 	var/list/species_traits
-	var/blood_color = "#A10808"
-	var/blood_reagents = "iron"
-	var/scale_appearance = 0
-	var/offset_override = 0
-	var/custom_speech_bubble = "default"
-	var/species_sounds = "None"
-	var/gender_specific_species_sounds = FALSE
-	var/species_sounds_male = "None"
-	var/species_sounds_female = "None"
+	var/blood_color = "#A10808" as text
+	var/blood_reagents = "iron" as text
+	var/scale_appearance = 0 as num
+	var/offset_override = 0 as num
+	var/custom_speech_bubble = "default" as text
+	var/species_sounds = "None" as text
+	var/gender_specific_species_sounds = FALSE as num
+	var/species_sounds_male = "None" as text
+	var/species_sounds_female = "None" as text
 	var/custom_say
 	var/custom_ask
 	var/custom_whisper
 	var/custom_exclaim
-	var/digitigrade = 0 //0, Not FALSE, for future use as indicator for digitigrade types
-	var/custom_footstep = FOOTSTEP_MOB_SHOE
+	var/digitigrade = 0 as num //0, Not FALSE, for future use as indicator for digitigrade types
+	var/custom_footstep = FOOTSTEP_MOB_SHOE as text
 
 	// New stuff
-	var/species = SPECIES_HUMAN
+	var/species = SPECIES_HUMAN as text
 	var/list/body_markings
 
 SCHEMA(/datum/dna, base_species, schema_text())

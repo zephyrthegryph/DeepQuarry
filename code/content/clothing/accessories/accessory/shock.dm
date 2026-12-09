@@ -4,9 +4,9 @@
 	icon_state = "collar_shk0"
 	item_state = "collar_shk"
 	overlay_state = "collar_shk"
-	var/on = FALSE // 0 for off, 1 for on, starts off to encourage people to set non-default frequencies and codes.
-	var/frequency = AMAG_ELE_FREQ
-	var/code = 2
+	var/on = FALSE as num // 0 for off, 1 for on, starts off to encourage people to set non-default frequencies and codes.
+	var/frequency = AMAG_ELE_FREQ as num
+	var/code = 2 as num
 	var/tmp/datum/radio_frequency/radio_connection
 	special_collar = TRUE
 

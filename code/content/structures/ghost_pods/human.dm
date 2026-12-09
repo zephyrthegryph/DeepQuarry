@@ -11,14 +11,14 @@
 	anchored = TRUE
 	invisibility = INVISIBILITY_OBSERVER
 
-	var/occupant_type = "stowaway"
+	var/occupant_type = "stowaway" as text
 
-	var/allow_appearance_change = TRUE
+	var/allow_appearance_change = TRUE as num
 
-	var/make_antag = MODE_STOWAWAY
+	var/make_antag = MODE_STOWAWAY as text
 
-	var/start_injured = FALSE
-	var/spawn_with_emag = TRUE
+	var/start_injured = FALSE as num
+	var/spawn_with_emag = TRUE as num
 
 	var/list/clothing_possibilities
 
@@ -136,13 +136,13 @@ CAPABILITIES(/obj/structure/ghost_pod/ghost_activated/human)
 	ghost_query_type = /datum/ghost_query/lost_passenger
 	anchored = FALSE
 
-	var/occupant_type = "lost passenger"
+	var/occupant_type = "lost passenger" as text
 
-	var/allow_appearance_change = TRUE
+	var/allow_appearance_change = TRUE as num
 
-	var/make_antag = MODE_STOWAWAY
+	var/make_antag = MODE_STOWAWAY as text
 
-	var/start_injured = TRUE
+	var/start_injured = TRUE as num
 
 	var/list/clothing_possibilities
 

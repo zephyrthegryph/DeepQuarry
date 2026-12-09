@@ -241,8 +241,8 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirment
 	name = "spacial expirment"
 	icon_state = "UPshield_boss"
 	icon_living = "UPshield_boss"
-	var/fullshield = 300
-	var/shieldrage = 300
+	var/fullshield = 300 as num
+	var/shieldrage = 300 as num
 
 /mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirments/barrier/bullet_act(obj/item/projectile/P)
 	if(fullshield > 0)
@@ -293,7 +293,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirment
 	melee_attack_delay = 2.75 SECONDS
 	movement_cooldown = 4
 	special_attack_cooldown = 10 SECONDS
-	var/parry_chance = 100
+	var/parry_chance = 100 as num
 
 /mob/living/simple_mob/mechanical/mecha/eclipse/tankyboss/crystal_boss/load_default_bellies()
 	. = ..()

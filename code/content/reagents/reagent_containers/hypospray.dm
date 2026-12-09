@@ -12,8 +12,8 @@
 	volume = 30
 	max_transfer_amount = null
 	/// Poured into until it is spent (an autoinjector shuts when it is used).
-	var/open_at_start = TRUE
-	var/filled = 0
+	var/open_at_start = TRUE as num
+	var/filled = 0 as num
 	var/list/filled_reagents
 	var/hyposound	// What sound do we play on use?
 
@@ -403,7 +403,7 @@ CAPABILITIES(/obj/item/reagent_containers/hypospray/autoinjector)
 	)
 
 /obj/item/reagent_containers/hypospray
-	var/prototype = 0
+	var/prototype = 0 as num
 
 /obj/item/reagent_containers/hypospray/science
 	name = "prototype hypospray"

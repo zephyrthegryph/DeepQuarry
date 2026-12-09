@@ -6,9 +6,9 @@
 
 /mob/living/simple_mob/vore/aggressive/corrupthound/swoopie
 	/// Do we go after living pests?
-	var/swoop_pests = FALSE
+	var/swoop_pests = FALSE as num
 	/// Do we go after trash and junk?
-	var/swoop_trash = FALSE
+	var/swoop_trash = FALSE as num
 
 TYPE_TABLE(/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie, get_ai_target_selectors, list( \
 		/datum/target_selector/swoopie_filter, \

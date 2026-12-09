@@ -9,9 +9,9 @@
 	var/turf/start
 	var/turf/end
 	var/tape_type = /obj/item/tape
-	var/icon_base = "tape"
+	var/icon_base = "tape" as text
 
-	var/apply_tape = FALSE
+	var/apply_tape = FALSE as num
 
 /// Declared setup: apply mapped tape, after its parents initialize.
 /obj/item/taperoll/proc/apply_mapped_tape()
@@ -40,10 +40,10 @@ GLOBAL_LIST_EMPTY(tape_roll_applications)
 	icon_state = "tape"
 	anchored = TRUE
 	layer = WINDOW_LAYER
-	var/lifted = 0
-	var/crumpled = 0
-	var/tape_dir = 0
-	var/icon_base = "tape"
+	var/lifted = 0 as num
+	var/crumpled = 0 as num
+	var/tape_dir = 0 as num
+	var/icon_base = "tape" as text
 
 /obj/item/tape/draw(datum/look/look)
 	..()

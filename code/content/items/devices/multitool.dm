@@ -13,8 +13,8 @@ MATERIAL_MIX(/obj/item/multitool, list(MAT_STEEL = 15,MAT_GLASS = 5))
 	w_class = ITEMSIZE_SMALL
 
 
-	var/mode_index = 1
-	var/toolmode = MULTITOOL_MODE_STANDARD
+	var/mode_index = 1 as num
+	var/toolmode = MULTITOOL_MODE_STANDARD as text
 	var/static/list/modes = list(MULTITOOL_MODE_STANDARD, MULTITOOL_MODE_INTCIRCUITS)
 
 	var/obj/machinery/telecomms/buffer // simple machine buffer for device linkage
@@ -23,7 +23,7 @@ MATERIAL_MIX(/obj/item/multitool, list(MAT_STEEL = 15,MAT_GLASS = 5))
 	var/ref_wiring //An IC ref (ic_ref()) for integrated circuitry. This is now the Omnitool.
 	tool_qualities = list(TOOL_MULTITOOL)
 
-	var/uplink = FALSE
+	var/uplink = FALSE as num
 
 
 CAPABILITIES(/obj/item/multitool)

@@ -278,14 +278,14 @@ CAPABILITIES(/obj/item/holo)
 	desc = "May the force be within you. Sorta."
 	icon_state = "esword"
 	var/lcolor
-	var/rainbow = FALSE
+	var/rainbow = FALSE as num
 	item_icons = list(
 			slot_l_hand_str = 'icons/mob/items/lefthand_melee.dmi',
 			slot_r_hand_str = 'icons/mob/items/righthand_melee.dmi',
 			)
 	w_class = ITEMSIZE_SMALL
 	flags = NOBLOODY
-	var/active = 0
+	var/active = 0 as num
 
 
 /obj/item/holo/esword/green
@@ -415,9 +415,9 @@ CAPABILITIES(/obj/structure/holohoop)
 	icon = 'icons/obj/monitors.dmi'
 	icon_state = "auth_off"
 	layer = ABOVE_WINDOW_LAYER
-	var/ready = 0
+	var/ready = 0 as num
 	var/tmp/area/currentarea
-	var/eventstarted = 0
+	var/eventstarted = 0 as num
 
 	anchored = TRUE
 	use_power = USE_POWER_IDLE

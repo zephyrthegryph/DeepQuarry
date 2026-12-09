@@ -4,10 +4,10 @@
 	icon = 'icons/obj/stock_parts.dmi'
 	icon_state = "frame_bitem"
 	var/build_machine_type
-	var/build_wall_only = FALSE
-	var/refund_amt = 5
+	var/build_wall_only = FALSE as num
+	var/refund_amt = 5 as num
 	var/refund_type = /obj/item/stack/material/steel
-	var/reverse = 0 //if resulting object faces opposite its dir (like light fixtures)
+	var/reverse = 0 as num //if resulting object faces opposite its dir (like light fixtures)
 	var/list/frame_types_floor
 	var/list/frame_types_wall
 

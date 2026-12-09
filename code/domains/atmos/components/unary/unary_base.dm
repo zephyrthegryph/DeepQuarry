@@ -6,7 +6,7 @@
 
 	var/datum/gas_mixture/air_contents
 	/// The volume its mixture is made with (an injector or scrubber sets its own).
-	var/air_volume = 200
+	var/air_volume = 200 as num
 
 	var/datum/pipe_network/network
 	/// Its one pipe neighbour (a relation view: it reads null once the neighbour is gone; disconnect() is the domain unlink).

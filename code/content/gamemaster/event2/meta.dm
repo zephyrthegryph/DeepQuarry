@@ -9,7 +9,7 @@
 
 	// If FALSE, the GM system won't pick this.
 	// Some events set this to FALSE after running, to avoid running twice.
-	var/enabled = TRUE
+	var/enabled = TRUE as num
 
 	// What departments the event attached might affect.
 	var/list/departments
@@ -17,14 +17,14 @@
 	// A guess on how disruptive to a round the event might be. If the action is chosen, the GM's
 	// 'danger' score is increased by this number.
 	// Negative numbers could be used to signify helpful events.
-	var/chaos = 0
+	var/chaos = 0 as num
 
 	// A threshold the GM will use alongside its 'danger' score, to determine if it should pass
 	// over the event associated with this object. The decision is based on
 	var/chaotic_threshold = null
 
 	// If true, the event won't have it's `enabled` var set to FALSE when ran by the GM system.
-	var/reusable = FALSE
+	var/reusable = FALSE as num
 
 	// A string used to identify a 'class' of similar events.
 	// If the event is not reusable, than all events sharing the same class are disabled.
@@ -33,7 +33,7 @@
 
 	// Counter for how many times this event has been picked by the GM.
 	// Can be used to make event repeats discouraged but not forbidden by adjusting the weight based on it.
-	var/times_ran = 0
+	var/times_ran = 0 as num
 
 	// The type path to the event associated with this meta object.
 	// When the GM chooses this event, a new instance is made.

@@ -8,17 +8,17 @@
 	flags = REMOTEVIEW_ON_ENTER
 	circuit = VARIANT(/obj/item/circuitboard/recharge_station)
 	use_power = USE_POWER_IDLE
-	var/icon_update_tick = 0	// Used to rebuild the overlay only once every 10 ticks
-	var/charging = 0
+	var/icon_update_tick = 0 as num	// Used to rebuild the overlay only once every 10 ticks
+	var/charging = 0 as num
 
 	var/charging_power			// W. Power rating used for charging the cyborg. 120 kW if un-upgraded
 	var/restore_power_active	// W. Power drawn from APC when an occupant is charging. 40 kW if un-upgraded
 	var/restore_power_passive	// W. Power drawn from APC when idle. 7 kW if un-upgraded
-	var/weld_rate = 0			// How much brute damage is repaired per tick
-	var/wire_rate = 0			// How much burn damage is repaired per tick
+	var/weld_rate = 0 as num			// How much brute damage is repaired per tick
+	var/wire_rate = 0 as num			// How much burn damage is repaired per tick
 
-	var/weld_power_use = 2300	// power used per point of brute damage repaired. 2.3 kW ~ about the same power usage of a handheld arc welder
-	var/wire_power_use = 500	// power used per point of burn damage repaired.
+	var/weld_power_use = 2300 as num	// power used per point of brute damage repaired. 2.3 kW ~ about the same power usage of a handheld arc welder
+	var/wire_power_use = 500 as num	// power used per point of burn damage repaired.
 
 /// The internal buffer cell (the station steps only while it has one).
 /obj/machinery/recharge_station/var/obj/item/cell/cell
@@ -252,7 +252,7 @@
 /// The charge gauge the station shows (build_overlays()), refreshed by refresh_gauge() as the buffer charges.
 /obj/machinery/recharge_station/var/gauge_state
 /// TRUE while it has no external power and its buffer cell is empty.
-/obj/machinery/recharge_station/var/cell_dead = FALSE
+/obj/machinery/recharge_station/var/cell_dead = FALSE as num
 
 /// Writes what the display shows of the buffer: the gauge step and whether the station runs dry.
 /obj/machinery/recharge_station/proc/refresh_gauge()

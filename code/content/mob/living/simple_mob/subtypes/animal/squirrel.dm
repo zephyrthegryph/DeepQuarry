@@ -40,7 +40,7 @@
 
 	mob_size = MOB_SMALL
 
-	var/do_seasons = TRUE
+	var/do_seasons = TRUE as num
 	picked_color = FALSE
 
 
@@ -157,7 +157,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/squirrel)
 	after_init(0, then(PROC_REF(season_coat)))
 
 /// It is wearing its winter coat (rolls(): winterize() puts it on once its init is complete).
-/mob/living/simple_mob/vore/squirrel/var/winter_coat = FALSE
+/mob/living/simple_mob/vore/squirrel/var/winter_coat = FALSE as num
 
 /mob/living/simple_mob/vore/squirrel/proc/roll_season(datum/roller/R, target)
 	switch(target)

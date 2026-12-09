@@ -46,10 +46,10 @@ UI_SCHEMA(pref_editor_vore_rules, row(global_rules = list_of(pref_rule_row()), m
 	var/list/kinds = list()
 	for(var/kind in GLOB.pref_condition_menu)
 		var/list/row = GLOB.pref_condition_menu[kind]
-		var/list/args = list()
+		var/list/arg_rows = list() // not `args`: a local of that name is "duplicate definition" in DreamMaker
 		for(var/arg in row["args"])
-			args += list(list("id" = arg, "label" = row["args"][arg]))
-		kinds += list(list("id" = kind, "label" = row["label"], "args" = args, "amounts" = row["amounts"], "amount_mode" = row["amount_mode"]))
+			arg_rows += list(list("id" = arg, "label" = row["args"][arg]))
+		kinds += list(list("id" = kind, "label" = row["label"], "args" = arg_rows, "amounts" = row["amounts"], "amount_mode" = row["amount_mode"]))
 	var/list/species = list()
 	for(var/name in GLOB.all_species)
 		species += name

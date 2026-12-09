@@ -4,19 +4,19 @@ SYSTEM_DEF(time_track)
 	needs = list(/datum/system/dbcore)
 	periodic_runlevels = RUNLEVEL_LOBBY | RUNLEVELS_DEFAULT
 
-	var/time_dilation_current = 0
+	var/time_dilation_current = 0 as num
 
-	var/time_dilation_avg_fast = 0
-	var/time_dilation_avg = 0
-	var/time_dilation_avg_slow = 0
+	var/time_dilation_avg_fast = 0 as num
+	var/time_dilation_avg = 0 as num
+	var/time_dilation_avg_slow = 0 as num
 
-	var/first_run = TRUE
+	var/first_run = TRUE as num
 	/// Stops sampling after a malformed sendmaps profile (was can_fire = FALSE).
-	var/disabled = FALSE
+	var/disabled = FALSE as num
 
-	var/last_tick_realtime = 0
-	var/last_tick_byond_time = 0
-	var/last_tick_tickcount = 0
+	var/last_tick_realtime = 0 as num
+	var/last_tick_byond_time = 0 as num
+	var/last_tick_tickcount = 0 as num
 	var/list/sendmaps_names_map = list(
 		"SendMaps" = "send_maps",
 		"SendMaps: Initial housekeeping" = "initial_house",

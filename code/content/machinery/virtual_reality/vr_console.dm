@@ -5,7 +5,7 @@
 	icon_state = "body_scanner_0"
 	flags = REMOTEVIEW_ON_ENTER
 
-	var/base_state = "body_scanner_"
+	var/base_state = "body_scanner_" as text
 
 	density = TRUE
 	anchored = TRUE
@@ -16,16 +16,16 @@
 	var/mob/living/carbon/human/avatar
 	var/datum/effect/effect/system/smoke_spread/bad/smoke
 
-	var/eject_dead = TRUE
+	var/eject_dead = TRUE as num
 
-	var/mirror_first_occupant = TRUE	// Do we force the newly produced body to look like the occupant?
+	var/mirror_first_occupant = TRUE as num	// Do we force the newly produced body to look like the occupant?
 
-	var/spawn_with_clothing = TRUE		// Do we spawn the avatar with clothing?
+	var/spawn_with_clothing = TRUE as num		// Do we spawn the avatar with clothing?
 
 	/// If we have a perfect replica of the mob's species that is entering us!
 	/// Because of our player population, I have defaulted this to TRUE.
 	/// If you are a downstream and want to have people spawn as VR prometheans by default, change this to FALSE
-	var/perfect_replica = TRUE
+	var/perfect_replica = TRUE as num
 
 	use_power = USE_POWER_IDLE
 

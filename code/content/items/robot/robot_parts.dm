@@ -4,7 +4,7 @@
 	item_state = "buildpipe"
 	icon_state = "blank"
 	var/list/part = null // Order of args is important for installing robolimbs.
-	var/sabotaged = 0 //Emagging limbs can have repercussions when installed as prosthetics.
+	var/sabotaged = 0 as num //Emagging limbs can have repercussions when installed as prosthetics.
 	var/model_info
 	dir = SOUTH
 
@@ -41,7 +41,7 @@
 	desc = "A heavily reinforced case containing cyborg logic boards, with space for a standard power cell."
 	icon_state = "chest"
 	part = list(BP_GROIN,BP_TORSO)
-	var/wires_const = 0.0
+	var/wires_const = 0.0 as num
 	var/obj/item/cell/cell = null
 
 /obj/item/robot_parts/head
@@ -62,7 +62,7 @@
 	var/obj/item/robot_parts/r_leg/r_leg = null
 	var/obj/item/robot_parts/chest/chest = null
 	var/obj/item/robot_parts/head/head = null
-	var/created_name = ""
+	var/created_name = "" as text
 
 /obj/item/robot_parts/robot_suit/draw(datum/look/look)
 	..()

@@ -6,10 +6,10 @@
  */
 /atom
 	layer = TURF_LAYER //This was here when I got here. Why though?
-	var/level = 2
-	var/flags = NONE
+	var/level = 2 as num|null
+	var/flags = NONE as num
 	// was_bloodied, blood_color, fluorescent are the forensic_* vars (code/datums/sparse_vars/forensics.dm)
-	var/pass_flags = 0
+	var/pass_flags = 0 as num
 	// atom_say_verb removed (no subtype ever overrode it; inlined to "says" in atom_say)
 	var/datum/forensics_crime/forensic_data
 
@@ -40,7 +40,7 @@
 	// Use SET_UPDATE_ON_Z / GET_UPDATE_ON_Z macros (see observer_listener helpers).
 
 	/// Radiation insulation types
-	var/rad_insulation = RAD_NO_INSULATION
+	var/rad_insulation = RAD_NO_INSULATION as num
 
 
 /atom/Destroy()
@@ -602,7 +602,7 @@ STATIC_ENTRY(passable)
 
 /datum/type_trait/passable
 	/// PASS* bits a mover needs one of to go through (barricades, tables, beds: PASSTABLE; glass: PASSGLASS). NONE: density decides.
-	var/pass_flags = NONE
+	var/pass_flags = NONE as num
 
 /datum/type_trait/passable/copy_values(datum/type_trait/passable/into)
 	into.pass_flags = pass_flags

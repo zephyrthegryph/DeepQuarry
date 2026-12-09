@@ -58,65 +58,65 @@
 	// destroy it as though it were an ordinary machine.
 	resistance_flags = INDESTRUCTIBLE | LAVA_PROOF | FIRE_PROOF | ACID_PROOF
 
-	var/gasefficency = 0.25
+	var/gasefficency = 0.25 as num
 
-	var/base_icon_state = "darkmatter"
+	var/base_icon_state = "darkmatter" as text
 
-	var/damage = 0
-	var/damage_archived = 0
-	var/safe_alert = "Crystaline hyperstructure returning to safe operating levels."
-	var/safe_warned = TRUE
-	var/public_alert = FALSE //Stick to Engineering frequency except for big warnings when integrity bad
-	var/warning_point = 100
-	var/warning_alert = "Danger! Crystal hyperstructure instability!"
-	var/emergency_point = 500
-	var/emergency_alert = "CRYSTAL DELAMINATION IMMINENT."
-	var/explosion_point = 1000
+	var/damage = 0 as num
+	var/damage_archived = 0 as num
+	var/safe_alert = "Crystaline hyperstructure returning to safe operating levels." as text
+	var/safe_warned = TRUE as num
+	var/public_alert = FALSE as num //Stick to Engineering frequency except for big warnings when integrity bad
+	var/warning_point = 100 as num
+	var/warning_alert = "Danger! Crystal hyperstructure instability!" as text
+	var/emergency_point = 500 as num
+	var/emergency_alert = "CRYSTAL DELAMINATION IMMINENT." as text
+	var/explosion_point = 1000 as num
 
 	///Are we exploding? (Chompers Edit)
-	var/final_countdown = FALSE
+	var/final_countdown = FALSE as num
 
-	var/warning_color = "#B8B800"
-	var/emergency_color = "#D9D900"
+	var/warning_color = "#B8B800" as text
+	var/emergency_color = "#D9D900" as text
 
-	var/grav_pulling = 0
-	var/pull_radius = 14
+	var/grav_pulling = 0 as num
+	var/pull_radius = 14 as num
 	// Time in ticks between delamination ('exploding') and exploding (as in the actual boom)
-	var/pull_time = 100
-	var/min_explosion_power = 12 // some more damage was 8
-	var/max_explosion_power = 24 // some more damage was 16
+	var/pull_time = 100 as num
+	var/min_explosion_power = 12 as num // some more damage was 8
+	var/max_explosion_power = 24 as num // some more damage was 16
 
 
 	// Time in 1/10th of seconds since the last sent warning
-	var/lastwarning = 0
+	var/lastwarning = 0 as num
 
 	// This stops spawning redundand explosions. Also incidentally makes supermatter unexplodable if set to 1.
-	var/exploded = 0
+	var/exploded = 0 as num
 	/// Set only by the completed delamination path immediately before deletion.
-	var/delamination_delete = FALSE
+	var/delamination_delete = FALSE as num
 
-	var/power = 0
-	var/oxygen = 0
+	var/power = 0 as num
+	var/oxygen = 0 as num
 
 	//Temporary values so that we can optimize this
 	//How much the bullets damage should be multiplied by when it is added to the internal variables
-	var/config_bullet_energy = 2
+	var/config_bullet_energy = 2 as num
 	//How much of the power is left after processing is finished?
 //        var/config_power_reduction_per_tick = 0.5
 	//How much hallucination should it produce per unit of power?
-	var/config_hallucination_power = 0.1
+	var/config_hallucination_power = 0.1 as num
 
-	var/debug = 0
+	var/debug = 0 as num
 
 	/// Cooldown tracker for accent sounds,
-	var/last_accent_sound = 0
+	var/last_accent_sound = 0 as num
 
 	var/datum/looping_sound/supermatter/soundloop
 
-	var/engwarn = FALSE
-	var/critwarn = FALSE
-	var/causalitywarn = FALSE
-	var/stationcrystal = FALSE
+	var/engwarn = FALSE as num
+	var/critwarn = FALSE as num
+	var/causalitywarn = FALSE as num
+	var/stationcrystal = FALSE as num
 
 // The crystal (doc/rewrite/final_api.html section 16): its reaction runs every machine service interval while it sits on a turf (sm_step(); in a
 // crate or an exosuit it waits), whatever touches it is consumed (the touch ops and the bump), and silicons read its monitor window from afar. Its

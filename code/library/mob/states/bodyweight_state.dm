@@ -3,9 +3,9 @@
 
 /datum/bodyweight_state
 	/// Body weight in pounds for the weightgain system; reads as DEFAULT_MOB_WEIGHT when unset.
-	var/weight = DEFAULT_MOB_WEIGHT
-	var/weight_gain = 1
-	var/weight_loss = 0.5
+	var/weight = DEFAULT_MOB_WEIGHT as num
+	var/weight_gain = 1 as num
+	var/weight_loss = 0.5 as num
 
 /mob/living
 	var/datum/bodyweight_state/bodyweight

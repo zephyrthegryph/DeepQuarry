@@ -4,9 +4,9 @@
 	anomaly_core = /obj/item/assembly/signaler/anomaly/hallucination
 	danger_mult = 0.9
 	/// Time passed since the last effect, increased by seconds_per_tick of the SSobj
-	var/ticks = 0
+	var/ticks = 0 as num
 	/// How many seconds between each small hallucination pulses
-	var/release_delay = 5
+	var/release_delay = 5 as num
 	/// Messages sent to people feeling the pulses
 	var/static/list/messages = list(
 		span_warning("You feel your conscious mind fall apart!"),
@@ -15,7 +15,7 @@
 		span_warning("You are going insane!"),
 	)
 	///Do we spawn misleading decoys?
-	var/spawn_decoys = TRUE
+	var/spawn_decoys = TRUE as num
 
 CAPABILITIES(/obj/effect/anomaly/hallucination)
 	setup(PROC_REF(start_hallucination))

@@ -17,21 +17,21 @@
 	icon_state = "ripleytoy"
 
 	// Mech Battle Vars
-	var/timer = 0 // Timer when it'll be off cooldown
-	var/cooldown = 1.5 SECONDS // Cooldown between play sessions (and interactions)
-	var/cooldown_multiplier = 20 // Cooldown multiplier after a battle (by default: battle cooldowns are 30 seconds)
-	var/quiet = FALSE // If it makes noise when played with
-	var/wants_to_battle = FALSE // TRUE = Offering battle to someone || FALSE = Not offering battle
-	var/in_combat = FALSE // TRUE = in combat currently || FALSE = Not in combat
-	var/combat_health = 0 // The mech's health in battle
-	var/max_combat_health = 0 // The mech's max combat health
-	var/special_attack_charged = FALSE // TRUE = the special attack is charged || FALSE = not charged
-	var/special_attack_type = 0 // What type of special attack they use - SPECIAL_ATTACK_DAMAGE, SPECIAL_ATTACK_HEAL, SPECIAL_ATTACK_UTILITY, SPECIAL_ATTACK_OTHER
-	var/special_attack_type_message = "" // What message their special move gets on examining
-	var/special_attack_cry = "*flip" // The battlecry when using the special attack
-	var/special_attack_cooldown = 0 // Current cooldown of their special attack
-	var/wins = 0 // This mech's win count in combat
-	var/losses = 0 // ...And their loss count in combat
+	var/timer = 0 as num // Timer when it'll be off cooldown
+	var/cooldown = 1.5 SECONDS as num // Cooldown between play sessions (and interactions)
+	var/cooldown_multiplier = 20 as num // Cooldown multiplier after a battle (by default: battle cooldowns are 30 seconds)
+	var/quiet = FALSE as num // If it makes noise when played with
+	var/wants_to_battle = FALSE as num // TRUE = Offering battle to someone || FALSE = Not offering battle
+	var/in_combat = FALSE as num // TRUE = in combat currently || FALSE = Not in combat
+	var/combat_health = 0 as num // The mech's health in battle
+	var/max_combat_health = 0 as num // The mech's max combat health
+	var/special_attack_charged = FALSE as num // TRUE = the special attack is charged || FALSE = not charged
+	var/special_attack_type = 0 as num // What type of special attack they use - SPECIAL_ATTACK_DAMAGE, SPECIAL_ATTACK_HEAL, SPECIAL_ATTACK_UTILITY, SPECIAL_ATTACK_OTHER
+	var/special_attack_type_message = "" as text // What message their special move gets on examining
+	var/special_attack_cry = "*flip" as text // The battlecry when using the special attack
+	var/special_attack_cooldown = 0 as num // Current cooldown of their special attack
+	var/wins = 0 as num // This mech's win count in combat
+	var/losses = 0 as num // ...And their loss count in combat
 
 /// The box art's blurb around the toy's own description (derives(), at init).
 /obj/item/toy/mecha/proc/boxed_desc()

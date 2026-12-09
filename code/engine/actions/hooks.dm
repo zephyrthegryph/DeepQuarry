@@ -26,18 +26,18 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/hook)
 	var/datum/entry/entry
 	/// The entry of the declaration this came from (an extend or an on_notice), for removal.
 	var/datum/entry/source_entry
-	var/order = ORDER_NORMAL
+	var/order = ORDER_NORMAL as num
 	/// Declaration order for static hooks, attach order (past the static ones) for dynamic.
-	var/serial = 0
+	var/serial = 0 as num
 	var/datum/activation/activation
 	/// The key of the capability that brought a static hook, or null.
 	var/cap_key
 	/// ACT_* mask a notice hook asked for.
-	var/outcomes = ACT_COMMITTED
+	var/outcomes = ACT_COMMITTED as num
 	/// on_op: the op key the notice must carry.
 	var/op_key
 	/// An observe(): the handler runs on the listener (the activation's source), with A.target the observed entity.
-	var/on_listener = FALSE
+	var/on_listener = FALSE as num
 	/// when() blocks around a static hook (the declaration sat inside them).
 	var/list/whens
 	var/origin
@@ -54,7 +54,7 @@ GLOBAL_VAR_INIT(hook_serial, 0)
 	var/list/adjusts
 	var/list/notices
 	/// OR of what the notice hooks asked for.
-	var/wanted = 0
+	var/wanted = 0 as num
 
 // ---- constructors ----
 
@@ -116,7 +116,7 @@ GLOBAL_VAR_INIT(hook_serial, 0)
 /datum/capability/hook
 	var/list/hook_entries
 	/// observe(): the handlers run on the listener.
-	var/on_listener = FALSE
+	var/on_listener = FALSE as num
 
 /datum/capability/hook/entries()
 	return hook_entries
@@ -663,7 +663,7 @@ SETTER(/datum/rx_state, hooks_generation)
 GLOBAL_VAR_INIT(rx_counter_writes_spared, 0)
 
 /datum/rx_state
-	var/hooks_generation = 0
+	var/hooks_generation = 0 as num
 	/// The /datum/hook records the live activations of this datum brought (the type's own are in its compiled table).
 	var/list/hooks
 

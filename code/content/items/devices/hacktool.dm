@@ -1,10 +1,10 @@
 /obj/item/multitool/hacktool
 	var/max_known_targets
-	var/hackspeed = 1		//time taken to hack: lower is faster
-	var/max_level = 4		//what's the max door security_level we can handle? default is 1, med/eng/atmos are 1.5, sec/sci are 2, command is 3, vault is 5
-	var/full_override = FALSE	//can we override door bolts too? defaults to false for event/safety reasons
+	var/hackspeed = 1 as num		//time taken to hack: lower is faster
+	var/max_level = 4 as num		//what's the max door security_level we can handle? default is 1, med/eng/atmos are 1.5, sec/sci are 2, command is 3, vault is 5
+	var/full_override = FALSE as num	//can we override door bolts too? defaults to false for event/safety reasons
 
-	var/in_hack_mode = 0
+	var/in_hack_mode = 0 as num
 	var/list/known_targets
 	var/static/list/supported_types = list(/obj/machinery/door/airlock,/obj/structure/closet/crate/secure,/obj/structure/closet/secure_closet)
 	var/datum/tgui_state/default/must_hack/hack_state

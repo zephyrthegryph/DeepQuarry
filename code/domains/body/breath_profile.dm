@@ -20,9 +20,9 @@
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/breath_profile)
 /datum/breath_profile
-	var/name = "lungs"
+	var/name = "lungs" as text
 	/// Breathes through lungs. FALSE: through the skin (no lung organ; masks don't filter).
-	var/uses_lungs = TRUE
+	var/uses_lungs = TRUE as num
 
 /// Take one breath for `self`, driven by its breathing Life step.
 /datum/breath_profile/proc/take_breath(mob/living/carbon/self)
@@ -167,7 +167,7 @@ SETTER(/mob/living/carbon, does_not_breathe)
 	name = "skin"
 	uses_lungs = FALSE
 	/// The gas the skin takes in.
-	var/intake_gas = GAS_CO2
+	var/intake_gas = GAS_CO2 as text
 
 /datum/breath_profile/skin/take_breath(mob/living/carbon/self)
 	var/mob/living/carbon/human/H = self

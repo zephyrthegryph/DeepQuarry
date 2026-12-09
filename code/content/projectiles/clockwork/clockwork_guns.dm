@@ -16,7 +16,7 @@
 
 	battery_lock = 1
 
-	var/phase_power = 2400
+	var/phase_power = 2400 as num
 	firemodes = list(
 		list(mode_name="burst", burst=3, fire_delay=8, projectile_type=/obj/item/projectile/bullet/rifle/clockwork, charge_cost = 80),
 		list(mode_name="volt beam", fire_delay=12, projectile_type=/obj/item/projectile/beam/shock/clockwork, charge_cost = 2400),

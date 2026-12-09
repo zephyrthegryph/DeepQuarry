@@ -15,10 +15,10 @@
 	/// Listed in the reference book, content audits and debug pickers.
 	/// FALSE for structural afflictions (injury loads) and runtime-configured
 	/// ones (GM custom afflictions) that have no authored clinical picture.
-	var/catalogued = TRUE
+	var/catalogued = TRUE as num
 	/// TRUE when the condition recedes on its own once its cause is gone
 	/// (its progress() turns progression negative), so it needs no cure.
-	var/recedes_without_cause = FALSE
+	var/recedes_without_cause = FALSE as num
 
 // Simple-body injury loads are bookkeeping, not diagnoses.
 /datum/affliction/load

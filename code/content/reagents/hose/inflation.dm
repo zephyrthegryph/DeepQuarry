@@ -3,7 +3,7 @@
  */
 /datum/hose_connector/inflation
 	flow_direction = HOSE_NEUTRAL
-	var/connection_mode = CHEM_INGEST
+	var/connection_mode = CHEM_INGEST as num
 
 /datum/hose_connector/inflation/attach(atom/movable/new_carrier, set_unique_name = null)
 	if(!ishuman(new_carrier))

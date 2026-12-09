@@ -18,9 +18,9 @@
 	melee_damage_lower = 20
 	melee_damage_upper = 20
 	var/specialattackprojectile = /obj/item/projectile/energy/phase/bolt
-	var/attackcycle = 1
+	var/attackcycle = 1 as num
 	var/artidrop = /obj/effect/artillery_attack
-	var/rng_cycle = 0
+	var/rng_cycle = 0 as num
 
 /mob/living/simple_mob/mechanical/mecha/eclipse/do_special_attack(atom/A, stance)
 	bullet_heck(A, 3, 3)

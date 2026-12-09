@@ -32,7 +32,7 @@ CAPABILITIES(/obj/item/rig/ch/aegis)
 	icon = 'icons/obj/clothing/gloves_ch.dmi'
 	icon_state = "aegis_rig"
 	desc = "Gloves created with alien tech"
-	var/block_chance = 15
+	var/block_chance = 15 as num
 
 /obj/item/clothing/shoes/magboots/rig/ch/aegis
 	name = "hardlight boots"

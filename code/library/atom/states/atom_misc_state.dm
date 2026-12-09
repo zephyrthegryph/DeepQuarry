@@ -7,7 +7,7 @@
 	var/catalogue_delay
 	var/examine_icon_snapshot
 	/// / Bitflags of lighting-related atom properties (LIGHT_ATTACHED, ...): a lazy state field, since almost no atom has any. Read with STATE_PEEK(A, atom_misc, light_flags).
-	var/light_flags = NONE
+	var/light_flags = NONE as num
 	/// base_vars wave 3
 	var/map_json_data
 	/// Integrity while the atom is below max_integrity; null while it is intact (get_integrity()).

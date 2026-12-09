@@ -5,9 +5,9 @@
 /datum/shuttle/autodock
 	/// Relation view: who holds the launch lock (the user or console that launched it). Tells the controller whether this shuttle needs processing, also attempts to prevent double-use
 	var/tmp/datum/in_use
-	var/last_dock_attempt_time = 0
+	var/last_dock_attempt_time = 0 as num
 	/// When the launch was queued (the wait for the docking port to undock is bounded by DOCK_ATTEMPT_TIMEOUT from it).
-	var/launch_queued_at = 0
+	var/launch_queued_at = 0 as num
 
 	var/docking_controller_tag = null // ID of the controller on the shuttle (If multiple, this is the default one)
 	var/datum/docking_port/shuttle_docking_controller // Controller on the shuttle (the one in use)
@@ -18,7 +18,7 @@
 
 	var/tmp/obj/effect/shuttle_landmark/landmark_transition	// the landmark (set the _tag var, New() resolves it)
 	var/landmark_transition_tag	// the tag it starts as; resolved into landmark_transition at init
-	var/move_time = 240		//the time spent in the transition area
+	var/move_time = 240 as num		//the time spent in the transition area
 
 	category = /datum/shuttle/autodock
 	shuttle_flags = SHUTTLE_FLAGS_PROCESS | SHUTTLE_FLAGS_ZERO_G

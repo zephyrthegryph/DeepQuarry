@@ -17,10 +17,10 @@
 	/// Toughness: how much injury load this mob can carry (simple plan), or
 	/// the reference scale for its vitality readouts (other plans). Tuned per
 	/// subtype. Body factors adjust it (STAT_ENDURANCE_FLAT / STAT_ENDURANCE_MULT).
-	var/endurance = DEFAULT_ENDURANCE
+	var/endurance = DEFAULT_ENDURANCE as num
 	/// What the mob's body is made of when it has no per-part biology (simple
 	/// mobs, bots). Humanoids resolve biology per organ instead.
-	var/biology = BIOLOGY_ORGANIC
+	var/biology = BIOLOGY_ORGANIC as num
 
 /// Systemic biology (BIOLOGY_* flags). Non-living mobs have no body: organic.
 /mob/proc/biology()
@@ -63,18 +63,18 @@
 
 	// --- Cached vitals (recomputed by recompute_vitals, read by queries) ---
 	/// Pain after analgesia.
-	var/pain = 0
+	var/pain = 0 as num
 	/// 100 = fully alert; <= CONSCIOUSNESS_THRESHOLD = unconscious.
-	var/consciousness = 100
+	var/consciousness = 100 as num
 	/// 0..1 fraction of wellness left.
-	var/vitality = 1
+	var/vitality = 1 as num
 	/// BODY_DIRTY_* domains awaiting recomputation.
-	var/dirty = BODY_DIRTY_ALL
+	var/dirty = BODY_DIRTY_ALL as num
 	/// BODY_PLAN_* flag for this plan (see /datum/affliction/var/body_plans).
-	var/plan_flag = BODY_PLAN_SIMPLE
+	var/plan_flag = BODY_PLAN_SIMPLE as num
 	/// Re-evaluate every tick even with no afflictions (humanoids: limb and
 	/// organ state changes outside the body, and brainless bodies must die).
-	var/always_evaluate = FALSE
+	var/always_evaluate = FALSE as num
 
 	// --- Treatment snapshot (rebuilt when BODY_DIRTY_TREATMENT is set) ---
 	/// TREAT_* -> level this tick. Null when nothing treats the body.
@@ -89,9 +89,9 @@
 
 	// --- Metabolism ---
 	/// Stored food energy, [0, owner's max_nutrition]. Written only by the owner's set_nutrition(); read nutrition_of(owner).
-	var/food_energy = 0
+	var/food_energy = 0 as num
 	/// How fast the body burns it (a species sets it; DEFAULT_HUNGER_FACTOR otherwise).
-	var/hunger_rate = DEFAULT_HUNGER_FACTOR
+	var/hunger_rate = DEFAULT_HUNGER_FACTOR as num
 
 /datum/body/New(mob/living/new_owner)
 	..()

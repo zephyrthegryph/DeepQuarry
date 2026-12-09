@@ -22,7 +22,7 @@
 
 	var/temp = null // -- TLE
 
-	var/set_flow_rate = ATMOS_DEFAULT_VOLUME_FILTER
+	var/set_flow_rate = ATMOS_DEFAULT_VOLUME_FILTER as num
 
 	/*
 	Filter types:
@@ -34,9 +34,9 @@
 		4: Nitrous Oxide (Formerly called Sleeping Agent) (N2O)
 		5: Methane: Methane only
 	*/
-	var/filter_type = -1
+	var/filter_type = -1 as num
 
-	var/frequency = ZERO_FREQ
+	var/frequency = ZERO_FREQ as num
 	var/datum/radio_frequency/radio_connection
 
 /obj/machinery/atmospherics/trinary/atmos_filter/proc/set_frequency(new_frequency)

@@ -5,7 +5,7 @@
 #define SHRINK_MULTIPLIER 0.3
 
 /datum/trait_state/nutrition_size_change
-	var/grow_mode = 0 // Don't use base state
+	var/grow_mode = 0 as num // Don't use base state
 
 /datum/trait_state/nutrition_size_change/growing
 	grow_mode = GROWMODE_GROW

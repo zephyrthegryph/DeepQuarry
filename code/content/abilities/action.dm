@@ -13,7 +13,7 @@
  */
 /datum/action
 	/// The name of the action
-	var/name = "Generic Action"
+	var/name = "Generic Action" as text
 	/// The description of what the action does, shown when the player hovers its button
 	var/desc
 	/// The datum the action is attached to (action_target()): if it is deleted, the action is as well. Set in New() via link_to().
@@ -23,18 +23,18 @@
 	/// target but is not ALWAYS the same: Grant() and Remove() set and unset it, and the owner being deleted removes the action from them.
 	var/mob/granted_to
 	/// Flags that will determine of the owner / user of the action can... use the action
-	var/check_flags = NONE
+	var/check_flags = NONE as num
 	/// Which source the ability is: ABILITY_CATEGORY_*. It groups the entry in the Abilities tab.
-	var/ability_category = ABILITY_CATEGORY_ITEMS
+	var/ability_category = ABILITY_CATEGORY_ITEMS as text
 
 	/// Whether the player may bind a hotkey to this ability: only an ability that opts in has one of the number-key slots
 	/// (ability_bindable(), ability_in_slot()). Off by default: a passive, one-off or silly ability gets no key.
-	var/ability_hotkey = FALSE
+	var/ability_hotkey = FALSE as num
 
 	/// This is the file for the icon that appears on the button (null: the target's own appearance)
 	var/button_icon = 'icons/mob/actions.dmi'
 	/// This is the icon state for the icon that appears on the button
-	var/button_icon_state = "default"
+	var/button_icon_state = "default" as text|null
 
 CAPABILITIES(/datum/action)
 	ref_one(nameof(acts_for), /datum, on_other_deleted = OTHER_DELETE_ME)

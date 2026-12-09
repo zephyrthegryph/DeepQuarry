@@ -38,7 +38,7 @@
 	var/start_length
 	var/end_sound
 	var/chance
-	var/volume = 100
+	var/volume = 100 as num
 	var/max_loops
 	var/direct
 	var/vary
@@ -51,9 +51,9 @@
 
 	var/started
 	/// TRUE from start() until stop(): the loop is waiting to start, looping or dormant.
-	var/tmp/running = FALSE
+	var/tmp/running = FALSE as num
 	/// world.time of the first loop, so max_loops counts from the real start.
-	var/tmp/loop_started_at = 0
+	var/tmp/loop_started_at = 0 as num|null
 	/// Player chunk tokens while nobody can hear the loop; null while it is looping (Q5).
 	var/tmp/list/dormant_chunk_tokens
 

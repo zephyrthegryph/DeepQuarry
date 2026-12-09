@@ -23,9 +23,9 @@ CAPABILITIES(/obj/machinery/anomaly_harvester)
 	density = TRUE
 	circuit = VARIANT(/obj/item/circuitboard/anomaly_harvester)
 
-	var/points = 0
-	var/points_to_create = 100
-	var/efficiency = 1
+	var/points = 0 as num
+	var/points_to_create = 100 as num
+	var/efficiency = 1 as num
 
 	/// Relation view: the anomaly this harvester is attached to.
 	var/obj/effect/anomaly/harvested

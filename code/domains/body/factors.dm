@@ -32,7 +32,7 @@
 	var/desc
 	/// How the book prints a value: "percent" (multipliers), "points",
 	/// "flag" (on/off), "flags" (bitfield).
-	var/format = "points"
+	var/format = "points" as text
 
 /datum/body_factor_def/New(id, name, format, desc)
 	..()
@@ -159,7 +159,7 @@ GLOBAL_TABLE(body_factor_defs, GLOBAL_PROC_REF(build_body_factor_defs))
 	/// Reagent id -> its /datum/reagent_dose, one for every reagent in the body that can change a factor (the body owns them). Lazy.
 	var/list/reagent_doses
 	/// A reagent holder changed since the volumes were last read (on_reagent_change() sets it and settles it at once).
-	var/tmp/reagent_change_pending = FALSE
+	var/tmp/reagent_change_pending = FALSE as num
 	/// Key (FACTOR_SOURCE_*) -> the plan's /datum/factor_source of it (the body owns them). Lazy.
 	var/list/factor_sources
 

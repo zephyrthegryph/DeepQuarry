@@ -18,14 +18,14 @@
 	start_delay_upper_bound = 1 MINUTE
 	length_lower_bound = 20 SECONDS
 	length_upper_bound = 40 SECONDS
-	var/max_apcs_per_tick = 6
+	var/max_apcs_per_tick = 6 as num
 
 	var/list/valid_apcs = null
 	var/list/valid_z_levels = null
 
-	var/apcs_disabled = 0
-	var/apcs_overloaded = 0
-	var/apcs_emagged = 0
+	var/apcs_disabled = 0 as num
+	var/apcs_overloaded = 0 as num
+	var/apcs_emagged = 0 as num
 
 /datum/event2/event/electrical_fault/announce()
 	// Trying to be vague to avoid 'space lightning storms'.

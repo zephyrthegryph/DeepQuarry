@@ -3,8 +3,8 @@
 
 /datum/regen_state
 	/// /mob/living/carbon/human
-	var/active_regen = FALSE
-	var/active_regen_delay = 300
+	var/active_regen = FALSE as num
+	var/active_regen_delay = 300 as num
 
 /mob/living/carbon/human
 	var/datum/regen_state/regen

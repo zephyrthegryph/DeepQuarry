@@ -16,8 +16,8 @@
 	// power_draw_idle = 5 // Breaks recharging cells, and unnecessary for this circuit.
 	power_draw_per_use = 40
 
-	var/frequency = RSD_FREQ
-	var/code = 30
+	var/frequency = RSD_FREQ as num
+	var/code = 30 as num
 	var/datum/radio_frequency/radio_connection
 
 CAPABILITIES(/obj/item/integrated_circuit/input/signaler)

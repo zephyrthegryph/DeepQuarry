@@ -34,7 +34,7 @@
 	/// Interface name -> TRUE for the interfaces the saved layout docks, or null before it was read.
 	var/list/wants_cache
 	/// Column window ids handed out so far (col-1, col-2, ...).
-	var/parts_made = 0
+	var/parts_made = 0 as num
 	/// Interface name -> the column list index a drop asked for, used by the next column window of that interface.
 	var/list/drop_index
 	/// Interface name -> the body height (CSS px) a native window had when it was docked: its column entry opens at that height.

@@ -5,8 +5,8 @@
 	parent_organ = BP_GROIN
 
 
-	var/acidtype = REAGENT_ID_STOMACID	// Incase you want some stomach organ with, say, polyacid instead, or sulphuric.
-	var/max_acid_volume = 30
+	var/acidtype = REAGENT_ID_STOMACID as text	// Incase you want some stomach organ with, say, polyacid instead, or sulphuric.
+	var/max_acid_volume = 30 as num
 
 CAPABILITIES(/obj/item/organ/internal/stomach)
 	configure(movable_motion(unacidable = TRUE))

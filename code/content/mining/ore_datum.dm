@@ -5,14 +5,14 @@
 	var/smelts_to
 	var/compresses_to
 	var/result_amount     // How much ore?
-	var/spread = 1	      // Does this type of deposit spread?
+	var/spread = 1 as num	      // Does this type of deposit spread?
 	var/spread_chance     // Chance of spreading in any direction
 	var/ore	              // Path to the ore produced when tile is mined.
 	var/scan_icon         // Overlay for ore scanners.
 	// Xenoarch stuff. No idea what it's for, just refactored it to be less awful.
-	var/xarch_source_mineral = REAGENT_ID_IRON
-	var/reagent = REAGENT_ID_SILICATE
-	var/wiki_flag = 0
+	var/xarch_source_mineral = REAGENT_ID_IRON as text
+	var/reagent = REAGENT_ID_SILICATE as text
+	var/wiki_flag = 0 as num
 
 TYPE_TABLE_DECLARE(/datum/ore, ore_xarch_ages, list( \
 	"thousand" = 999, \

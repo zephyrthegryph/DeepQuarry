@@ -20,7 +20,7 @@
 */
 /datum/spawnpanel
 	/// Where and how the atom should be spawned.
-	var/where_target_type = WHERE_FLOOR_BELOW_MOB
+	var/where_target_type = WHERE_FLOOR_BELOW_MOB as text
 	/// The atom selected from the panel.
 	/// The type path to spawn (the copy mode picks an object's type).
 	var/selected_atom = null
@@ -29,25 +29,25 @@
 	/// The icon state selected for the atom from the panel.
 	var/selected_atom_icon_state = null
 	/// Should selected icon/icon state override the initial ones? Added as an edge case to not replace animated GAGS icons.
-	var/apply_icon_override = FALSE
+	var/apply_icon_override = FALSE as num
 	/// A list of icon states to display in preview panels.
 	var/list/available_icon_states = null
 	/// Override for the icon size of the spawned mob.
-	var/atom_icon_size = 100
+	var/atom_icon_size = 100 as num
 	/// How many atoms will be spawned at once.
-	var/atom_amount = 1
+	var/atom_amount = 1 as num
 	/// Custom atom name (leave `null` for initial).
 	var/atom_name = null
 	/// Custom atom description (leave `null` for initial).
 	var/atom_desc = null
 	/// Custom atom dir (leave `null` for `2`).
-	var/atom_dir = 1
+	var/atom_dir = 1 as num
 	/// An associative list of x-y-z offsets.
 	var/list/offset
 	/// The pivot point for offsetting — relative or absolute.
-	var/offset_type = OFFSET_RELATIVE
+	var/offset_type = OFFSET_RELATIVE as text
 	/// Precise mode toggle. Used for build-mode-like spawning experience and targeting datums.
-	var/precise_mode = PRECISE_MODE_OFF
+	var/precise_mode = PRECISE_MODE_OFF as text
 
 /datum/spawnpanel/New()
 	. = ..()

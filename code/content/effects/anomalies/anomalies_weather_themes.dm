@@ -1,5 +1,5 @@
 /datum/anomalous_weather
-	var/name = "Unnamed Weather"
+	var/name = "Unnamed Weather" as text
 	var/icon = 'icons/effects/weather.dmi'
 	var/icon_state = null
 	var/reagent_id
@@ -8,9 +8,9 @@
 	var/datum/reagents/reagent_holder
 	var/atom/movable/weather_visuals/visuals = null
 
-	var/telegraph_message = "The storm is coming..."
-	var/patter_message = "Something patters softly onto your umbrella. You're not quite sure of what it is, actually."
-	var/drench_message = "You're getting... Wet?"
+	var/telegraph_message = "The storm is coming..." as text
+	var/patter_message = "Something patters softly onto your umbrella. You're not quite sure of what it is, actually." as text
+	var/drench_message = "You're getting... Wet?" as text
 
 	var/sounds = null
 	var/datum/looping_sound/loop_sounds = null

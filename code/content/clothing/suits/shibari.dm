@@ -9,9 +9,9 @@
 	desc = "A set of ropes that designed to be tied around another person to restrain them."
 	icon_state = "shibari_None"
 
-	var/resist_time = 1 MINUTE
+	var/resist_time = 1 MINUTE as num
 
-	var/rope_mode = SHIBARI_NONE
+	var/rope_mode = SHIBARI_NONE as text
 
 	special_handling = TRUE
 

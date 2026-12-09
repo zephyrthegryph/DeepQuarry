@@ -15,7 +15,7 @@ DECLARE_SHARED_CACHE(ashtray_overlays, GLOBAL_PROC_REF(build_ashtray_overlay), S
 	force_divisor = 0.1
 	thrown_force_divisor = 0.1
 	w_class = ITEMSIZE_SMALL
-	var/max_butts = 10
+	var/max_butts = 10 as num
 
 /// Declared setup: prepare material dish, after its parents initialize.
 /obj/item/material/ashtray/proc/prepare_material_dish()
@@ -28,7 +28,7 @@ DECLARE_SHARED_CACHE(ashtray_overlays, GLOBAL_PROC_REF(build_ashtray_overlay), S
 	sync_butts()
 
 /// How many butts it holds, as its look shows them.
-/obj/item/material/ashtray/var/butts = 0
+/obj/item/material/ashtray/var/butts = 0 as num
 /// The dish itself, in its material's colour (made once the material is known).
 /obj/item/material/ashtray/var/image/base_overlay
 

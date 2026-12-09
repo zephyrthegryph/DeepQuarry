@@ -4,7 +4,7 @@
 	icon_state = "generic"
 	cast_methods = null
 	aspect = null
-	var/glow_color = "#FFFFFF"
+	var/glow_color = "#FFFFFF" as text
 
 
 CAPABILITIES(/obj/item/spell/aura)

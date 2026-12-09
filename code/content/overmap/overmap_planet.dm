@@ -7,16 +7,16 @@
 	unknown_state = "planet"
 
 
-	var/atmosphere_color = "FFFFFF"
-	var/mountain_color = "#735555"
-	var/surface_color = "#304A35"
-	var/water_color = "#436499"
-	var/has_rings = FALSE // set to true to get rings
+	var/atmosphere_color = "FFFFFF" as text
+	var/mountain_color = "#735555" as text
+	var/surface_color = "#304A35" as text
+	var/water_color = "#436499" as text
+	var/has_rings = FALSE as num // set to true to get rings
 	var/icecaps = null // Iconstate in icons/skybox/planet.dmi for the planet's icecaps
-	var/ice_color = "E6F2F6"
+	var/ice_color = "E6F2F6" as text
 	var/ring_color
-	var/skybox_offset_x = 0
-	var/skybox_offset_y = 0
+	var/skybox_offset_x = 0 as num
+	var/skybox_offset_y = 0 as num
 
 /obj/effect/overmap/visitable/planet/get_skybox_representation()
 	var/image/skybox_image = image('icons/skybox/planet.dmi', "")

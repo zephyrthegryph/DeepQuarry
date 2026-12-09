@@ -39,7 +39,7 @@ CAPABILITIES(/obj/item/inflatable)
 
 	max_integrity = 50
 	/// Set once a hand deflate starts (old: the Deflate verb removed itself).
-	var/deflating = FALSE
+	var/deflating = FALSE as num
 
 /obj/structure/inflatable/proc/refresh_initial_air_tiles()
 	update_nearby_tiles(need_rebuild=1)
@@ -148,8 +148,8 @@ CAPABILITIES(/obj/structure/inflatable)
 	icon = 'icons/obj/inflatable.dmi'
 	icon_state = "door_closed"
 
-	var/state = 0 //closed, 1 == open
-	var/isSwitchingStates = 0
+	var/state = 0 as num //closed, 1 == open
+	var/isSwitchingStates = 0 as num
 
 
 /// Old attack_ai: those aren't machinery, they're just big slabs of a mineral. A cyborg next to it opens it; the AI can't (the op is a cyborg's).

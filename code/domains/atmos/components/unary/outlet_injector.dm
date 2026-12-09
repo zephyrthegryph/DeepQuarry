@@ -14,11 +14,11 @@
 	use_power = USE_POWER_OFF
 	power_rating = 15000	//15000 W ~ 20 HP
 
-	var/injecting = 0
+	var/injecting = 0 as num
 
 	init_volume_rate = 50	//flow rate limit, L/s: the Rust-owned setting (get_volume_rate() / set_volume_rate())
 
-	var/frequency = ZERO_FREQ
+	var/frequency = ZERO_FREQ as num
 	var/id = null
 	var/datum/radio_frequency/radio_connection
 

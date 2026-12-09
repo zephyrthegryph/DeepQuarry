@@ -26,8 +26,8 @@
 	var/tag_east_con
 	var/tag_west_con
 
-	var/max_flow_rate = 200
-	var/set_flow_rate = 200
+	var/max_flow_rate = 200 as num
+	var/set_flow_rate = 200 as num
 
 /// A mapper-set mixer takes its ports' concentrations from the tag_*_con vars.
 /obj/machinery/atmospherics/omni/mixer/proc/apply_mapper_concentrations()

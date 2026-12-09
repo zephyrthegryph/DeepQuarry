@@ -29,4 +29,4 @@
 	l_pocket = /obj/item/ammo_magazine/clip/c762
 	r_pocket = /obj/item/ammo_magazine/clip/c762
 
-	var/faction = "voxpirate"
+	var/faction = "voxpirate" as text

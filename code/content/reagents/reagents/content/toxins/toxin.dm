@@ -11,7 +11,7 @@
 	metabolism = REM * 0.25 // 0.05 by default. Hopefully enough to get some help, or die horribly, whatever floats your boat
 	filtered_organs = list(O_LIVER, O_KIDNEYS)
 	scannable = SCANNABLE_DIFFICULT
-	var/strength = 4 // How much damage it deals per unit
+	var/strength = 4 as num // How much damage it deals per unit
 	/// Affliction this poison causes instead of generic toxic poisoning
 	/// (typepath; null = the body's default response). See toxicology.dm.
 	var/poison_affliction

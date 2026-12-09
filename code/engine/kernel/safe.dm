@@ -11,7 +11,7 @@
 /// What safe_call() returns.
 /datum/result
 	/// TRUE when the call returned; FALSE when it runtimed.
-	var/ok = TRUE
+	var/ok = TRUE as num
 	/// What the call returned.
 	var/value
 	/// The runtime's message ("name (file:line)") when it did not return.

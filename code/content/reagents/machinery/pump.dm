@@ -11,10 +11,10 @@
 	circuit = VARIANT(/obj/item/circuitboard/fluidpump)
 
 	var/obj/item/cell/cell = null
-	var/reagents_per_cycle = 5
+	var/reagents_per_cycle = 5 as num
 	on = 0
-	var/unlocked = 0
-	var/open = 0
+	var/unlocked = 0 as num
+	var/open = 0 as num
 
 /// Pumps every machine frame while on (set_pump_on()).
 CAPABILITIES(/obj/machinery/pump)

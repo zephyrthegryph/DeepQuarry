@@ -31,7 +31,7 @@ It's suggested to start with an if or switch statement for the message, to deter
 */
 
 /datum/exonet_protocol
-	var/address = "" //Resembles IPv6, but with only five 'groups', e.g. XXXX:XXXX:XXXX:XXXX:XXXX
+	var/address = "" as text|null //Resembles IPv6, but with only five 'groups', e.g. XXXX:XXXX:XXXX:XXXX:XXXX
 	var/atom/movable/holder
 
 CAPABILITIES(/datum/exonet_protocol)

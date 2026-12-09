@@ -17,8 +17,8 @@
 /datum/event2/event/ion_storm
 	announce_delay_lower_bound = 7 MINUTES
 	announce_delay_upper_bound = 15 MINUTES
-	var/bot_emag_chance = 30 // This is rolled once, instead of once a second for a minute like the old version.
-	var/announce_odds = 50 // Probability of an announcement actually happening after the delay.
+	var/bot_emag_chance = 30 as num // This is rolled once, instead of once a second for a minute like the old version.
+	var/announce_odds = 50 as num // Probability of an announcement actually happening after the delay.
 
 /datum/event2/event/ion_storm/start()
 	// Ion laws.

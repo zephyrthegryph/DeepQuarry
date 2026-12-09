@@ -6,13 +6,13 @@
 	var/list/queued_floors                     // Where are we moving to next?
 	// ALLOW(instance_list): d: filled when the lift is built
 	var/list/floors = list()                            // All floors in this system.
-	var/move_delay = 30                                 // Time between floor changes.
-	var/floor_wait_delay = 85                           // Time to wait at floor stops.
+	var/move_delay = 30 as num                                 // Time between floor changes.
+	var/floor_wait_delay = 85 as num                           // Time to wait at floor stops.
 	var/obj/structure/lift/panel/control_panel_interior // Lift control panel.
-	var/doors_closing = 0								// Whether doors are in the process of closing
+	var/doors_closing = 0 as num								// Whether doors are in the process of closing
 	var/static/list/music = list('sound/music/elevator.ogg')	// Elevator music to set on areas
-	var/priority_mode = FALSE							// Flag to block buttons from calling the elevator if in priority mode.
-	var/fire_mode = FALSE								// Flag to indicate firefighter mode is active.
+	var/priority_mode = FALSE as num							// Flag to block buttons from calling the elevator if in priority mode.
+	var/fire_mode = FALSE as num								// Flag to indicate firefighter mode is active.
 
 	var/tmp/moving_upwards
 	COOLDOWN_TMP_DECLARE(next_process) // world.time process() should next do something

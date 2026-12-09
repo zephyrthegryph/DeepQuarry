@@ -6,17 +6,17 @@ GLOBAL_PROTECT(protected_ranks)
 
 /datum/admin_rank
 	/// Rank name, key'd to the db
-	var/name = "NoRank"
+	var/name = "NoRank" as text
 	/// Rank source, see RANK_SOURCE_TXT and friends
 	var/source = null
 	/// Our functional rights, these are what we actually use in game
-	var/rights = R_DEFAULT
+	var/rights = R_DEFAULT as num
 	/// Rights we're allowed to use, pre filtering
-	var/include_rights = NONE
+	var/include_rights = NONE as num
 	/// These are the rights of include_rights we aren't allowed to use. Frankly I have no idea why this exists
-	var/exclude_rights = NONE
+	var/exclude_rights = NONE as num
 	/// Rights we're allowed to edit on other folks, impact of this is dependent on R_PERMISSIONS and R_DBRANKS
-	var/can_edit_rights = NONE
+	var/can_edit_rights = NONE as num
 
 /datum/admin_rank/New(init_name, init_source, init_rights, init_exclude_rights, init_edit_rights)
 	if(IsAdminAdvancedProcCall())

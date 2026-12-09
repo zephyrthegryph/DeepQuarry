@@ -5,7 +5,7 @@
 	icon_state = "umbrella_closed"
 	addblends = "umbrella_closed_a"
 	w_class = ITEMSIZE_NORMAL
-	var/open = FALSE
+	var/open = FALSE as num
 
 
 CAPABILITIES(/obj/item/melee/umbrella)

@@ -12,8 +12,8 @@
 	circuit = VARIANT(/obj/item/circuitboard/gyrotron)
 
 	var/id_tag
-	var/rate = 3
-	var/mega_energy = 1
+	var/rate = 3 as num
+	var/mega_energy = 1 as num
 
 /obj/machinery/power/emitter/gyrotron/anchored
 	anchored = TRUE

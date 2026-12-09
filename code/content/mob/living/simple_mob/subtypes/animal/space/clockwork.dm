@@ -34,7 +34,7 @@
 	say_got_target = list("Purge!","Cleanse!","Burn!") */
 
 
-	var/turns_since_scan = 0
+	var/turns_since_scan = 0 as num
 
 CAPABILITIES(/mob/living/simple_mob/clockwork)
 	configure(butchery_rules(meat_type = /obj/item/reagent_containers/food/snacks/meat, meat_amount = 0))

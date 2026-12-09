@@ -47,23 +47,23 @@ DECLARE_SHARED_CACHE_EX(mob_hat, GLOBAL_PROC_REF(build_mob_hat), SC_NEVER, 1024,
 	mob_size = MOB_SMALL
 
 	//Used for self-mailing.
-	var/mail_destination = ""
+	var/mail_destination = "" as text
 	var/law_type = /datum/ai_laws/drone
 	var/module_type = /obj/item/robot_module/drone
-	var/hat_x_offset = 0
-	var/hat_y_offset = -13
-	var/serial_number = 0
-	var/name_override = 0
+	var/hat_x_offset = 0 as num
+	var/hat_y_offset = -13 as num
+	var/serial_number = 0 as num
+	var/name_override = 0 as num
 
-	var/foreign_droid = FALSE
+	var/foreign_droid = FALSE as num
 
 	holder_type = /obj/item/holder/drone
 
 
 	var/static/list/shell_types = list("Classic" = "repairbot", "Eris" = "maintbot")
-	var/can_pick_shell = TRUE
+	var/can_pick_shell = TRUE as num
 	var/list/shell_accessories
-	var/can_blitz = FALSE
+	var/can_blitz = FALSE as num
 
 /mob/living/silicon/robot/drone/is_sentient()
 	return FALSE

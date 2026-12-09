@@ -15,9 +15,9 @@
 
 	vocal = 1
 	cleaning = 0
-	var/red_switch = 0
-	var/blue_switch = 0
-	var/green_switch = 0
+	var/red_switch = 0 as num
+	var/blue_switch = 0 as num
+	var/green_switch = 0 as num
 
 /mob/living/bot/cleanbot/edCLN/draw(datum/look/look)
 	..()

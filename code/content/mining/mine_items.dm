@@ -18,14 +18,14 @@ CAPABILITIES(/obj/item/flashlight/lantern)
 	item_state = "pickaxe"
 	w_class = ITEMSIZE_LARGE
 	MATERIAL_BULK(MAT_STEEL, 2500)
-	var/digspeed = 36 //moving the delay to an item var so R&D can make improved picks. --NEO
-	var/sand_dig = FALSE // does this thing dig sand?
-	var/drill_sound = SFX_PICKAXE
-	var/drill_verb = "picking"
+	var/digspeed = 36 as num //moving the delay to an item var so R&D can make improved picks. --NEO
+	var/sand_dig = FALSE as num // does this thing dig sand?
+	var/drill_sound = SFX_PICKAXE as text
+	var/drill_verb = "picking" as text
 
-	var/excavation_amount = 200
-	var/destroy_artefacts = FALSE // some mining tools will destroy artefacts completely while avoiding side-effects.
-	var/borg_flags = COUNTS_AS_ROBOTIC_MELEE //The ONLY reason this gets this here is because pickaxes are SO hardcoded that it's easier to add it here than everywhere else. Please do not attach this to everything that you desire. Only VERY SPECIFIC THINGS under CERTAIN CIRCUMSTANCES, PLEASE. 99% of things can be added to code\modules\projectiles\guns\energy\cyborg.dm
+	var/excavation_amount = 200 as num
+	var/destroy_artefacts = FALSE as num // some mining tools will destroy artefacts completely while avoiding side-effects.
+	var/borg_flags = COUNTS_AS_ROBOTIC_MELEE as num //The ONLY reason this gets this here is because pickaxes are SO hardcoded that it's easier to add it here than everywhere else. Please do not attach this to everything that you desire. Only VERY SPECIFIC THINGS under CERTAIN CIRCUMSTANCES, PLEASE. 99% of things can be added to code\modules\projectiles\guns\energy\cyborg.dm
 
 CAPABILITIES(/obj/item/pickaxe)
 	configure(item_combat(injury_kind = INJURY_PIERCE))
@@ -136,8 +136,8 @@ CAPABILITIES(/obj/item/pickaxe/plasmacutter)
 	item_state = "shovel"
 	w_class = ITEMSIZE_NORMAL
 	MATERIAL_BULK(MAT_STEEL, 50)
-	var/digspeed = 40
-	var/grave_mode = FALSE
+	var/digspeed = 40 as num
+	var/grave_mode = FALSE as num
 
 
 CAPABILITIES(/obj/item/shovel)
@@ -164,7 +164,7 @@ CAPABILITIES(/obj/item/shovel/wood)
 	param(nameof(shovel_material), pos = 1, apply = PROC_REF(carve))
 
 /// The material a shovel is carved from (its constructor param); a bare one (the survival recipe, a map, a test) is plain wood.
-/obj/item/shovel/wood/var/shovel_material = MAT_WOOD
+/obj/item/shovel/wood/var/shovel_material = MAT_WOOD as text
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
 /obj/item/shovel/wood/proc/carve(_mat)
@@ -224,7 +224,7 @@ CAPABILITIES(/obj/item/ice_pick)
 	amount = 10
 	max_amount = 10
 	icon = 'icons/obj/mining.dmi'
-	var/upright = 0
+	var/upright = 0 as num
 	var/base_state
 
 CAPABILITIES(/obj/item/stack/flag)

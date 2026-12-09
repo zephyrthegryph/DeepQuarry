@@ -5,7 +5,7 @@
 	desc = "An inactive, hacked supply beacon stamped with the local system's Rapid Fabrication logo. Good for one (1) ballistic supply pod shipment."
 	icon_state = "beacon"
 	var/deploy_path = /obj/machinery/power/supply_beacon
-	var/deploy_time = 3 SECONDS
+	var/deploy_time = 3 SECONDS as num
 
 CAPABILITIES(/obj/item/supply_beacon)
 	op("self", in_hand(), starts(PROC_REF(interaction_self)), wait(PROC_REF(deployment_duration)), then(PROC_REF(attack_self_timed_done)))
@@ -36,11 +36,11 @@ CAPABILITIES(/obj/item/supply_beacon)
 	layer = MOB_LAYER - 0.1
 
 	/// after() timer that sends the drop once the beacon has stayed powered for drop_delay, or 0.
-	var/drop_delay = 450
+	var/drop_delay = 450 as num
 	var/drop_type
 
 /// Spent: the drop was sent, the beacon never works again.
-/obj/machinery/power/supply_beacon/var/expended = FALSE
+/obj/machinery/power/supply_beacon/var/expended = FALSE as num
 /// Draws power (and arms the drop) while switched on and not yet spent.
 CAPABILITIES(/obj/machinery/power/supply_beacon)
 	silicon_hand(adjacent = TRUE)

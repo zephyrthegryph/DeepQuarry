@@ -6,7 +6,7 @@
 	description = "Base experiment for scanning machinery with upgraded parts"
 	exp_tag = EXPERIMENT_TAG_SCAN
 	///What tier of parts is required for the experiment
-	var/required_tier = 1
+	var/required_tier = 1 as num
 
 /datum/experiment/scanning/points/machinery_tiered_scan/check_progress()
 	. = ..()

@@ -11,8 +11,8 @@
 	icon_state = "minevend"
 	density = TRUE
 	anchored = TRUE
-	var/icon_deny = "minevend-deny"
-	var/icon_vend = "minevend-vend"
+	var/icon_deny = "minevend-deny" as text
+	var/icon_vend = "minevend-vend" as text
 	circuit = VARIANT(/obj/item/circuitboard/mining_equipment_vendor)
 	var/obj/item/card/id/inserted_id
 	var/list/prize_list // per_type(): one table per vendor type, built by build_prize_list()
@@ -22,9 +22,9 @@
 
 
 /datum/data/mining_equipment
-	var/equipment_name = "generic"
+	var/equipment_name = "generic" as text
 	var/equipment_path = null
-	var/cost = 0
+	var/cost = 0 as num
 
 /datum/data/mining_equipment/New(name, path, cost)
 	src.equipment_name = name

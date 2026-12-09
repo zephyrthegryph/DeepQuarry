@@ -114,7 +114,7 @@ CAPABILITIES(/obj/item/energy_net)
 
 	can_buckle = TRUE
 
-	var/escape_time = 8 SECONDS
+	var/escape_time = 8 SECONDS as num
 
 CAPABILITIES(/obj/effect/energy_net)
 	configure(buckle_rules(lying = 0, dir = SOUTH))
@@ -169,7 +169,7 @@ CAPABILITIES(/obj/effect/energy_net)
 	desc = "It's a net made of cyan energy."
 	icon_state = "shrinkenergynet"
 
-	var/size_increment = 0.01
+	var/size_increment = 0.01 as num
 
 // The net shrinks whoever it holds every 2 seconds (SSobj's old step, lost with the cadences).
 CAPABILITIES(/obj/effect/energy_net/shrink)

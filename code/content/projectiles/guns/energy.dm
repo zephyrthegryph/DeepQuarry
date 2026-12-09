@@ -5,34 +5,34 @@
 	fire_sound_text = "laser blast"
 
 	var/obj/item/cell/power_supply //What type of power cell this uses
-	var/charge_cost = 240 //How much energy is needed to fire.
+	var/charge_cost = 240 as num //How much energy is needed to fire.
 
 	var/accept_cell_type = /obj/item/cell/device
 	var/cell_type = /obj/item/cell/device/weapon
 	projectile_type = /obj/item/projectile/beam/practice
 
 	var/modifystate
-	var/charge_meter = 1	//if set, the icon state will be chosen based on the current charge
+	var/charge_meter = 1 as num	//if set, the icon state will be chosen based on the current charge
 
 	reload_time = 5		//Energy weapons are slower to reload than ballistics by default, but this is no change from current values
 
 	//self-recharge
-	var/use_external_power = 0 //if set, the weapon will look for an external power source to draw from, otherwise it recharges magically
-	var/use_organic_power = 0 // If set, the weapon will draw from nutrition or blood.
-	var/recharge_time = 4
-	var/charge_tick = 0
-	var/charge_delay = 75	//delay between firing and charging
+	var/use_external_power = 0 as num //if set, the weapon will look for an external power source to draw from, otherwise it recharges magically
+	var/use_organic_power = 0 as num // If set, the weapon will draw from nutrition or blood.
+	var/recharge_time = 4 as num
+	var/charge_tick = 0 as num
+	var/charge_delay = 75 as num	//delay between firing and charging
 	/// Self-recharge is held off until charge_delay after the last shot.
 	COOLDOWN_DECLARE(recharge_cooldown)
-	var/shot_counter = TRUE // does this gun tell you how many shots it has?
+	var/shot_counter = TRUE as num // does this gun tell you how many shots it has?
 
-	var/battery_lock = 0	//If set, weapon cannot switch batteries
-	var/random_start_ammo = FALSE	//if TRUE, the weapon will spawn with randomly-determined ammo
+	var/battery_lock = 0 as num	//If set, weapon cannot switch batteries
+	var/random_start_ammo = FALSE as num	//if TRUE, the weapon will spawn with randomly-determined ammo
 
 //if set, the weapon will recharge itself
-/obj/item/gun/energy/var/self_recharge = 0
+/obj/item/gun/energy/var/self_recharge = 0 as num
 /// TRUE while a self-recharging gun may be below full: firing raises it, a step that finds the cell full drops it.
-/obj/item/gun/energy/var/tmp/recharge_due = TRUE
+/obj/item/gun/energy/var/tmp/recharge_due = TRUE as num
 
 /obj/item/gun/energy/proc/gun_energy_setup()
 	//random starting power! gives us a random number of shots in the battery between 0 and the max possible

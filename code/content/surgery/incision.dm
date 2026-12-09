@@ -37,11 +37,11 @@
 		TREAT_HEMOSTATIC = 1,
 	)
 	/// Access depth (INCISION_MADE .. BONE_RETRACTED).
-	var/depth = SURGERY_DEPTH_CLOSED
+	var/depth = SURGERY_DEPTH_CLOSED as num
 	/// The site's bleeders are clamped.
-	var/clamped = FALSE
+	var/clamped = FALSE as num
 	/// Cleanliness (0-100) of the surface the site was opened on.
-	var/sterility = 100
+	var/sterility = 100 as num
 
 /datum/affliction/surgical_incision/on_added()
 	. = ..()

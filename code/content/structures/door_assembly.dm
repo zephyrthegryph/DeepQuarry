@@ -6,12 +6,12 @@
 	anchored = FALSE
 	density = TRUE
 	w_class = ITEMSIZE_HUGE
-	var/base_icon_state = ""
-	var/base_name = "airlock"
+	var/base_icon_state = "" as text
+	var/base_name = "airlock" as text
 	var/obj/item/airlock_electronics/electronics = null
-	var/airlock_type = "" //the type path of the airlock once completed
-	var/glass_type = "/glass"
-	var/glass = 0 // 0 = glass can be installed. -1 = glass can't be installed. 1 = glass is already installed. Text = mineral plating is installed instead.
+	var/airlock_type = "" as text //the type path of the airlock once completed
+	var/glass_type = "/glass" as text
+	var/glass = 0 as num // 0 = glass can be installed. -1 = glass can't be installed. 1 = glass is already installed. Text = mineral plating is installed instead.
 	var/created_name = null
 
 /obj/structure/door_assembly/proc/init_update_state(datum/act/timer/A)
@@ -127,7 +127,7 @@
 /obj/structure/door_assembly/multi_tile
 	icon = 'icons/obj/doors/door_assembly2x1.dmi'
 	dir = EAST
-	var/width = 1
+	var/width = 1 as num
 
 	base_icon_state = "g" //Remember to delete this line when reverting "glass" var to 1.
 	airlock_type = "/multi_tile/glass"

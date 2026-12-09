@@ -159,7 +159,7 @@ CAPABILITIES(/obj/item/organ/internal/augment/armmounted)
 	name = "rotary toolkit"
 	desc = "A large implant that fits into a subject's arm. It deploys an array of tools by some painful means."
 	/// Set by integrated_tool_chosen() so the re-entered augment_action() deploys without asking again.
-	var/tool_picked = FALSE
+	var/tool_picked = FALSE as num
 
 	icon_state = "augment_toolkit"
 

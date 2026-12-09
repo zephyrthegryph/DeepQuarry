@@ -7,15 +7,15 @@
 	// Descriptors and strings.
 	var/name												// Species name.
 	var/name_plural											// Pluralized name (since "[name]s" is not always valid)
-	var/blurb = "A completely nondescript species."			// A brief lore summary for use in the chargen screen.
+	var/blurb = "A completely nondescript species." as text			// A brief lore summary for use in the chargen screen.
 	var/list/catalogue_data = null							// A list of /datum/category_item/catalogue datums, for the cataloguer, or null.
 
 	// Icon/appearance vars.
 	var/icobase = 'icons/mob/human_races/r_human.dmi'		// Normal icon set.
 	var/deform = 'icons/mob/human_races/r_def_human.dmi'	// Mutated icon set.
 
-	var/speech_bubble_appearance = "normal"					// Part of icon_state to use for speech bubbles when talking.	See talk.dmi for available icons.
-	var/fire_icon_state = "humanoid"						// The icon_state used inside OnFire.dmi for when on fire.
+	var/speech_bubble_appearance = "normal" as text					// Part of icon_state to use for speech bubbles when talking.	See talk.dmi for available icons.
+	var/fire_icon_state = "humanoid" as text						// The icon_state used inside OnFire.dmi for when on fire.
 	var/suit_storage_icon = 'icons/inventory/suit_store/mob.dmi' // Icons used for worn items in suit storage slot.
 
 	// Damage overlay and masks.
@@ -24,54 +24,54 @@
 	var/blood_mask = 'icons/mob/human_races/masks/blood_human.dmi'
 
 	var/prone_icon											// If set, draws this from icobase when mob is prone.
-	var/blood_color = "#A10808"								// Red.
-	var/flesh_color = "#FFC896"								// Pink.
+	var/blood_color = "#A10808" as text								// Red.
+	var/flesh_color = "#FFC896" as text								// Pink.
 	var/base_color											// Used by changelings. Should also be used for icon previews.
 
 	var/tail												// Name of tail state in species effects icon file.
 	var/tail_animation										// If set, the icon to obtain tail animation states from.
 	var/tail_hair
 
-	var/icon_scale_x = DEFAULT_ICON_SCALE_X										// Makes the icon wider/thinner.
-	var/icon_scale_y = DEFAULT_ICON_SCALE_Y										// Makes the icon taller/shorter.
+	var/icon_scale_x = DEFAULT_ICON_SCALE_X as num										// Makes the icon wider/thinner.
+	var/icon_scale_y = DEFAULT_ICON_SCALE_Y as num										// Makes the icon taller/shorter.
 
-	var/race_key = 0										// Used for mob icon cache string.
+	var/race_key = 0 as num										// Used for mob icon cache string.
 	var/icon/icon_template									// Used for mob icon generation for non-32x32 species.
-	var/mob_size	= MOB_MEDIUM // the body class: with the character's scale it makes get_effective_size() / get_effective_weight(), the one size and weight every interaction reads
-	var/show_ssd = "fast asleep"
+	var/mob_size	= MOB_MEDIUM as num // the body class: with the character's scale it makes get_effective_size() / get_effective_weight(), the one size and weight every interaction reads
+	var/show_ssd = "fast asleep" as text|null
 	var/virus_immune
 	var/short_sighted										// Permanent weldervision.
-	var/blood_name = REAGENT_ID_BLOOD								// Name for the species' blood.
-	var/blood_reagents = REAGENT_ID_IRON								// Reagent(s) that restore lost blood. goes by reagent IDs.
-	var/blood_volume = 560									// Initial blood volume.
-	var/bloodloss_rate = 1									// Multiplier for how fast a species bleeds out. Higher = Faster
-	var/blood_level_safe = 0.85								//"Safe" blood level; above this, you're OK
-	var/blood_level_danger = 0.6								//"Danger" blood level; above this, you'll rapidly take up to 50 oxyloss, and it will then steadily accumulate at a lower rate
-	var/blood_level_fatal = 0.4								//"Fatal" blood level; below this, you take extremely high oxydamage
-	var/hunger_factor = 0.05								// Multiplier for hunger.
-	var/active_regen_mult = 1								// Multiplier for 'Regenerate' power speed, in human_powers.dm
+	var/blood_name = REAGENT_ID_BLOOD as text								// Name for the species' blood.
+	var/blood_reagents = REAGENT_ID_IRON as text								// Reagent(s) that restore lost blood. goes by reagent IDs.
+	var/blood_volume = 560 as num|null									// Initial blood volume.
+	var/bloodloss_rate = 1 as num									// Multiplier for how fast a species bleeds out. Higher = Faster
+	var/blood_level_safe = 0.85 as num								//"Safe" blood level; above this, you're OK
+	var/blood_level_danger = 0.6 as num								//"Danger" blood level; above this, you'll rapidly take up to 50 oxyloss, and it will then steadily accumulate at a lower rate
+	var/blood_level_fatal = 0.4 as num								//"Fatal" blood level; below this, you take extremely high oxydamage
+	var/hunger_factor = 0.05 as num								// Multiplier for hunger.
+	var/active_regen_mult = 1 as num								// Multiplier for 'Regenerate' power speed, in human_powers.dm
 
-	var/taste_sensitivity = TASTE_NORMAL							// How sensitive the species is to minute tastes.
+	var/taste_sensitivity = TASTE_NORMAL as num							// How sensitive the species is to minute tastes.
 	var/allergens = null									// Things that will make this species very sick
 	var/medallergens = null									// Medication that will makes this species very sick
-	var/allergen_reaction = AG_TOX_DMG|AG_OXY_DMG|AG_EMOTE|AG_PAIN|AG_BLURRY|AG_CONFUSE	// What type of reactions will you have? These the 'main' options and are intended to approximate anaphylactic shock at high doses.
-	var/allergen_damage_severity = 2.5							// How bad are reactions to the allergen? Touch with extreme caution.
-	var/allergen_disable_severity = 10							// Whilst this determines how long nonlethal effects last and how common emotes are.
+	var/allergen_reaction = AG_TOX_DMG|AG_OXY_DMG|AG_EMOTE|AG_PAIN|AG_BLURRY|AG_CONFUSE as num	// What type of reactions will you have? These the 'main' options and are intended to approximate anaphylactic shock at high doses.
+	var/allergen_damage_severity = 2.5 as num							// How bad are reactions to the allergen? Touch with extreme caution.
+	var/allergen_disable_severity = 10 as num							// Whilst this determines how long nonlethal effects last and how common emotes are.
 
-	var/min_age = 18
-	var/max_age = 70
+	var/min_age = 18 as num
+	var/max_age = 70 as num
 
 	var/icodigi = 'icons/mob/human_races/r_digi.dmi'
 
 	// Language/culture vars.
-	var/default_language = LANGUAGE_GALCOM					// Default language is used when 'say' is used without modifiers.
-	var/language = LANGUAGE_GALCOM							// Default racial language, if any.
-	var/species_language = LANGUAGE_GALCOM		// Used on the Character Setup screen (not read; subtypes set a single language)
+	var/default_language = LANGUAGE_GALCOM as text					// Default language is used when 'say' is used without modifiers.
+	var/language = LANGUAGE_GALCOM as text|null							// Default racial language, if any.
+	var/species_language = LANGUAGE_GALCOM as text|null		// Used on the Character Setup screen (not read; subtypes set a single language)
 	var/list/secondary_langs												// The names of secondary languages that are available to this species.
 	var/list/speech_sounds													// A list of sounds to potentially play when speaking.
 	var/speech_chance									// The likelihood (percent) of a speech sound playing.
-	var/num_alternate_languages = 0							// How many secondary languages are available to select at character creation
-	var/name_language = LANGUAGE_GALCOM						// The language to use when determining names for this species, or null to use the first name/last name generator
+	var/num_alternate_languages = 0 as num							// How many secondary languages are available to select at character creation
+	var/name_language = LANGUAGE_GALCOM as text|null						// The language to use when determining names for this species, or null to use the first name/last name generator
 
 	// The languages the species can't speak without an assisted organ.
 	// This list is a guess at things that no one other than the parent species should be able to speak
@@ -79,32 +79,32 @@
 	var/list/assisted_langs = list(LANGUAGE_EAL, LANGUAGE_SKRELLIAN, LANGUAGE_ROOTLOCAL, LANGUAGE_ROOTGLOBAL, LANGUAGE_VOX, LANGUAGE_PROMETHEAN, LANGUAGE_HIVEMIND) // Added Hivemind.
 
 	//Soundy emotey things.
-	var/scream_verb_1p = "scream"
-	var/scream_verb_3p = "screams"
+	var/scream_verb_1p = "scream" as text
+	var/scream_verb_3p = "screams" as text
 	var/pain_verb_1p = list("shout", "growl", "grunt", "gasp")
 	var/pain_verb_3p = list("shouts", "growls", "grunts", "gasps")
 	/* Our base species sounds.
 	 * Note that species_sounds is meant to be used in the place of gendered sound.
 	 * If your species has gendered sounds, set 'gender_specific_species_sounds' to TRUE, and define your gendered sounds below.
 	*/
-	var/species_sounds = "None"
-	var/gender_specific_species_sounds = FALSE // This variable controls if our audible emotes pick based off of gender. Only humans have these so far.
-	var/species_sounds_male = "None" // Safely ignored if the above is set FALSE
-	var/species_sounds_female = "None" // Safely ignored if the above is set FALSE
-	var/cough_volume = 50 // Self-explanatory, define this separately on your species if the sound files are louder.
-	var/sneeze_volume = 50 // Self-explanatory, define this separately on your species if the sound files are louder.
-	var/scream_volume = 60 // Self-explanatory, define this separately on your species if the sound files are louder.
-	var/pain_volume = 50 // Self-explanatory, define this separately on your species if the sound files are louder.
-	var/gasp_volume = 50 // Self-explanatory, define this separately on your species if the sound files are louder.
-	var/death_volume = 50 // Self-explanatory, define this separately on your species if the sound files are louder.
+	var/species_sounds = "None" as text
+	var/gender_specific_species_sounds = FALSE as num // This variable controls if our audible emotes pick based off of gender. Only humans have these so far.
+	var/species_sounds_male = "None" as text // Safely ignored if the above is set FALSE
+	var/species_sounds_female = "None" as text // Safely ignored if the above is set FALSE
+	var/cough_volume = 50 as num // Self-explanatory, define this separately on your species if the sound files are louder.
+	var/sneeze_volume = 50 as num // Self-explanatory, define this separately on your species if the sound files are louder.
+	var/scream_volume = 60 as num // Self-explanatory, define this separately on your species if the sound files are louder.
+	var/pain_volume = 50 as num // Self-explanatory, define this separately on your species if the sound files are louder.
+	var/gasp_volume = 50 as num // Self-explanatory, define this separately on your species if the sound files are louder.
+	var/death_volume = 50 as num // Self-explanatory, define this separately on your species if the sound files are louder.
 
-	var/footstep = FOOTSTEP_MOB_HUMAN
+	var/footstep = FOOTSTEP_MOB_HUMAN as text
 	var/list/special_step_sounds = null
 
 	// Combat/health/chem/etc. vars.
 	/// Body plan a species' members get (set_species swaps the body when it differs).
 	var/body_plan = /datum/body/humanoid
-	var/total_health = 100								// How much damage the mob can take before entering crit.
+	var/total_health = 100 as num								// How much damage the mob can take before entering crit.
 	// ALLOW(instance_list): kept: shared per species type in share_type_tables(); give_numbing_bite() assigns a new list
 	var/list/unarmed_types = list(							// Possible unarmed attacks that the mob will use in combat,
 		/datum/unarmed_attack,
@@ -114,63 +114,63 @@
 	/// Multiplier on radiation's EFFECTS (mutation, sickness, radiation burns); the
 	/// dose absorbed is not scaled. Injury multipliers are body factors in
 	/// `factor_baseline` (STAT_INCOMING_*).
-	var/radiation_mod = 1
-	var/flash_mod =     1								// Stun from blindness modifier (flashes and flashbangs)
-	var/flash_burn =    0								// how much damage to take from being flashed if light hypersensitive
-	var/sound_mod =     1								// Multiplier to the effective *range* of flashbangs. a flashbang's bang hits an entire screen radius, with some falloff.
-	var/throwforce_absorb_threshold = 0					// Ignore damage of thrown items below this value
+	var/radiation_mod = 1 as num
+	var/flash_mod =     1 as num								// Stun from blindness modifier (flashes and flashbangs)
+	var/flash_burn =    0 as num								// how much damage to take from being flashed if light hypersensitive
+	var/sound_mod =     1 as num								// Multiplier to the effective *range* of flashbangs. a flashbang's bang hits an entire screen radius, with some falloff.
+	var/throwforce_absorb_threshold = 0 as num					// Ignore damage of thrown items below this value
 
-	var/chem_strength_heal =    1						// Multiplier to most beneficial chem strength
-	var/chem_strength_pain =    1						// Multiplier to painkiller strength (could be used in a negative trait to simulate long-term addiction reducing effects, etc.)
-	var/chem_strength_tox =	    1						// Multiplier to the strength of toxic or deabilitating chemicals (inc. chloral/sopo/mindbreaker/ambrosia/etc. thresholds)
-	var/chem_strength_alcohol = 1						// Multiplier to alcohol effect thresholds; higher means more is needed to reach a given effect tier
+	var/chem_strength_heal =    1 as num						// Multiplier to most beneficial chem strength
+	var/chem_strength_pain =    1 as num						// Multiplier to painkiller strength (could be used in a negative trait to simulate long-term addiction reducing effects, etc.)
+	var/chem_strength_tox =	    1 as num						// Multiplier to the strength of toxic or deabilitating chemicals (inc. chloral/sopo/mindbreaker/ambrosia/etc. thresholds)
+	var/chem_strength_alcohol = 1 as num						// Multiplier to alcohol effect thresholds; higher means more is needed to reach a given effect tier
 
-	var/chemOD_threshold =		1						// Multiplier to overdose threshold; lower = easier overdosing
-	var/chemOD_mod =		1						// Damage modifier for overdose; higher = more damage from ODs
-	var/stun_mod =			1						// Multiplier to stun effects; 0.5 = half, - = no effect (immune), 2 = double, etc.
-	var/weaken_mod =		1						// Multiplier to weakness effects; 0.5 = half, - = no effect (immune), 2 = double, etc.
+	var/chemOD_threshold =		1 as num						// Multiplier to overdose threshold; lower = easier overdosing
+	var/chemOD_mod =		1 as num						// Damage modifier for overdose; higher = more damage from ODs
+	var/stun_mod =			1 as num						// Multiplier to stun effects; 0.5 = half, - = no effect (immune), 2 = double, etc.
+	var/weaken_mod =		1 as num						// Multiplier to weakness effects; 0.5 = half, - = no effect (immune), 2 = double, etc.
 													// Stuns + Weakens will be rounded to the nearest whole #. If you set 0.5 mod, on a base stun of 3, the return will be 1.5, which rounds to 1. Be careful.
-	var/spice_mod =			1						// Multiplier to spice/capsaicin/frostoil effects; 0.5 = half, 0 = no effect (immunity), 2 = double, etc.
-	var/trauma_mod = 		1						// Affects traumatic shock (how fast pain crit happens). 0 = no effect (immunity to pain crit), 2 = double etc.Overriden by "can_feel_pain" var
+	var/spice_mod =			1 as num						// Multiplier to spice/capsaicin/frostoil effects; 0.5 = half, 0 = no effect (immunity), 2 = double, etc.
+	var/trauma_mod = 		1 as num						// Affects traumatic shock (how fast pain crit happens). 0 = no effect (immunity to pain crit), 2 = double etc.Overriden by "can_feel_pain" var
 	// set below is EMP interactivity for nonsynth carbons
-	var/emp_sensitivity =		0			// bitflag. valid flags are: EMP_PAIN, EMP_BLIND, EMP_DEAFEN, EMP_CONFUSE, EMP_STUN, and EMP_(BRUTE/BURN/TOX/OXY)_DMG
-	var/emp_dmg_mod =		1			// Multiplier to all EMP damage sustained by the mob, if it's EMP-sensitive
-	var/emp_stun_mod = 		1			// Multiplier to all EMP disorient/etc. sustained by the mob, if it's EMP-sensitive
+	var/emp_sensitivity =		0 as num			// bitflag. valid flags are: EMP_PAIN, EMP_BLIND, EMP_DEAFEN, EMP_CONFUSE, EMP_STUN, and EMP_(BRUTE/BURN/TOX/OXY)_DMG
+	var/emp_dmg_mod =		1 as num			// Multiplier to all EMP damage sustained by the mob, if it's EMP-sensitive
+	var/emp_stun_mod = 		1 as num			// Multiplier to all EMP disorient/etc. sustained by the mob, if it's EMP-sensitive
 	var/vision_flags = SEE_SELF							// Same flags as glasses.
-	var/has_vibration_sense = FALSE 	// Motion tracker subsystem
+	var/has_vibration_sense = FALSE as num 	// Motion tracker subsystem
 
 	// Death vars.
 	var/meat_type = /obj/item/reagent_containers/food/snacks/meat/human
 	var/remains_type = /obj/effect/decal/remains/xeno
-	var/gibbed_anim = "gibbed-h"
-	var/dusted_anim = "dust-h"
+	var/gibbed_anim = "gibbed-h" as text
+	var/dusted_anim = "dust-h" as text
 	var/death_sound
-	var/death_message = "seizes up and falls limp, their eyes dead and lifeless..."
-	var/knockout_message = "has been knocked unconscious!"
+	var/death_message = "seizes up and falls limp, their eyes dead and lifeless..." as text
+	var/knockout_message = "has been knocked unconscious!" as text
 	var/cloning_modifier = /datum/body_effect/cloning_sickness
 
 	// Environment tolerance/life processes vars.
 	var/reagent_tag											//Used for metabolizing reagents.
-	var/breath_type = GAS_O2								// Non-oxygen gas breathed, if any.
-	var/poison_type = GAS_PHORON								// Poisonous air.
-	var/exhale_type = GAS_CO2								// Exhaled gas type.
-	var/water_breather = FALSE
-	var/suit_inhale_sound = SFX_EFFECTS_MOB_EFFECTS_SUIT_BREATHE_IN
-	var/suit_exhale_sound = SFX_EFFECTS_MOB_EFFECTS_SUIT_BREATHE_OUT
-	var/bad_swimmer = FALSE
+	var/breath_type = GAS_O2 as text|null								// Non-oxygen gas breathed, if any.
+	var/poison_type = GAS_PHORON as text|null								// Poisonous air.
+	var/exhale_type = GAS_CO2 as text								// Exhaled gas type.
+	var/water_breather = FALSE as num
+	var/suit_inhale_sound = SFX_EFFECTS_MOB_EFFECTS_SUIT_BREATHE_IN as text
+	var/suit_exhale_sound = SFX_EFFECTS_MOB_EFFECTS_SUIT_BREATHE_OUT as text
+	var/bad_swimmer = FALSE as num
 
-	var/body_temperature = BODYTEMP_NORMAL							// Species will try to stabilize at this temperature. (also affects temperature processing)
+	var/body_temperature = BODYTEMP_NORMAL as num							// Species will try to stabilize at this temperature. (also affects temperature processing)
 
 	// Cold
-	var/cold_level_1 = 260									// Cold damage level 1 below this point.
-	var/cold_level_2 = 200									// Cold damage level 2 below this point.
-	var/cold_level_3 = 120									// Cold damage level 3 below this point.
+	var/cold_level_1 = 260 as num									// Cold damage level 1 below this point.
+	var/cold_level_2 = 200 as num									// Cold damage level 2 below this point.
+	var/cold_level_3 = 120 as num									// Cold damage level 3 below this point.
 
-	var/breath_cold_level_1 = 240							// Cold gas damage level 1 below this point.
-	var/breath_cold_level_2 = 180							// Cold gas damage level 2 below this point.
-	var/breath_cold_level_3 = 100							// Cold gas damage level 3 below this point.
+	var/breath_cold_level_1 = 240 as num							// Cold gas damage level 1 below this point.
+	var/breath_cold_level_2 = 180 as num							// Cold gas damage level 2 below this point.
+	var/breath_cold_level_3 = 100 as num							// Cold gas damage level 3 below this point.
 
-	var/cold_discomfort_level = 285							// Aesthetic messages about feeling chilly.
+	var/cold_discomfort_level = 285 as num							// Aesthetic messages about feeling chilly.
 	var/list/cold_discomfort_strings = list( // ALLOW(instance_list): kept: shared per species type in share_type_tables(); writers assign a new list
 		"You feel chilly.",
 		"You shiver suddenly.",
@@ -178,31 +178,31 @@
 		)
 
 	// Hot
-	var/heat_level_1 = 360									// Heat damage level 1 above this point.
-	var/heat_level_2 = 400									// Heat damage level 2 above this point.
-	var/heat_level_3 = 1000									// Heat damage level 3 above this point.
+	var/heat_level_1 = 360 as num									// Heat damage level 1 above this point.
+	var/heat_level_2 = 400 as num									// Heat damage level 2 above this point.
+	var/heat_level_3 = 1000 as num									// Heat damage level 3 above this point.
 
-	var/breath_heat_level_1 = 380							// Heat gas damage level 1 below this point.
-	var/breath_heat_level_2 = 450							// Heat gas damage level 2 below this point.
-	var/breath_heat_level_3 = 1250							// Heat gas damage level 3 below this point.
+	var/breath_heat_level_1 = 380 as num							// Heat gas damage level 1 below this point.
+	var/breath_heat_level_2 = 450 as num							// Heat gas damage level 2 below this point.
+	var/breath_heat_level_3 = 1250 as num							// Heat gas damage level 3 below this point.
 
-	var/heat_discomfort_level = 315							// Aesthetic messages about feeling warm.
+	var/heat_discomfort_level = 315 as num							// Aesthetic messages about feeling warm.
 	var/list/heat_discomfort_strings = list( // ALLOW(instance_list): kept: shared per species type in share_type_tables(); writers assign a new list
 		"You feel sweat drip down your neck.",
 		"You feel uncomfortably warm.",
 		"Your skin prickles in the heat."
 		)
 
-	var/water_resistance = 0.1								// How wet the species gets from being splashed.
-	var/water_damage_mod = 0								// How much water damage is multiplied by when splashing this species.
+	var/water_resistance = 0.1 as num								// How wet the species gets from being splashed.
+	var/water_damage_mod = 0 as num								// How much water damage is multiplied by when splashing this species.
 
-	var/passive_temp_gain = 0								// Species will gain this much temperature every second
-	var/hazard_high_pressure = HAZARD_HIGH_PRESSURE			// Dangerously high pressure.
-	var/warning_high_pressure = WARNING_HIGH_PRESSURE		// High pressure warning.
-	var/warning_low_pressure = WARNING_LOW_PRESSURE			// Low pressure warning.
-	var/hazard_low_pressure = HAZARD_LOW_PRESSURE			// Dangerously low pressure.
-	var/safe_pressure = ONE_ATMOSPHERE
-	var/minimum_breath_pressure = 16						// Minimum required pressure for breath, in kPa
+	var/passive_temp_gain = 0 as num								// Species will gain this much temperature every second
+	var/hazard_high_pressure = HAZARD_HIGH_PRESSURE as num			// Dangerously high pressure.
+	var/warning_high_pressure = WARNING_HIGH_PRESSURE as num		// High pressure warning.
+	var/warning_low_pressure = WARNING_LOW_PRESSURE as num			// Low pressure warning.
+	var/hazard_low_pressure = HAZARD_LOW_PRESSURE as num			// Dangerously low pressure.
+	var/safe_pressure = ONE_ATMOSPHERE as num
+	var/minimum_breath_pressure = 16 as num						// Minimum required pressure for breath, in kPa
 
 
 	/// Body factors every member of the species has (stat id -> value), e.g.
@@ -215,52 +215,52 @@
 	// HUD data vars.
 	var/datum/hud_data/hud
 	var/hud_type
-	var/health_hud_intensity = 1							// This modifies how intensely the health hud is colored.
+	var/health_hud_intensity = 1 as num							// This modifies how intensely the health hud is colored.
 
 	// Body/form vars.
 	var/list/inherent_verbs									// Species-specific verbs.
-	var/has_fine_manipulation = 1							// Can use small items.
-	var/siemens_coefficient = 1								// The lower, the thicker the skin and better the insulation.
-	var/darksight = 2										// Native darksight distance.
-	var/flags = NONE											// Various specific features.
-	var/appearance_flags = 0								// Appearance/display related features.
-	var/spawn_flags = 0										// Flags that specify who can spawn as this species
+	var/has_fine_manipulation = 1 as num							// Can use small items.
+	var/siemens_coefficient = 1 as num								// The lower, the thicker the skin and better the insulation.
+	var/darksight = 2 as num										// Native darksight distance.
+	var/flags = NONE as num											// Various specific features.
+	var/appearance_flags = 0 as num|null								// Appearance/display related features.
+	var/spawn_flags = 0 as num										// Flags that specify who can spawn as this species
 
 	var/move_trail = /obj/effect/decal/cleanable/blood/tracks/footprints // What marks are left when walking
-	var/has_floating_eyes = 0								// Whether the eyes can be shown above other icons
-	var/water_movement = 0									// How much faster or slower the species is in water
-	var/snow_movement = 0									// How much faster or slower the species is on snow
-	var/dirtslip = FALSE									// If we slip over dirt or not.
-	var/can_space_freemove = FALSE							// Can we freely move in space?
-	var/can_zero_g_move	= FALSE								// What about just in zero-g non-space?
+	var/has_floating_eyes = 0 as num								// Whether the eyes can be shown above other icons
+	var/water_movement = 0 as num									// How much faster or slower the species is in water
+	var/snow_movement = 0 as num									// How much faster or slower the species is on snow
+	var/dirtslip = FALSE as num									// If we slip over dirt or not.
+	var/can_space_freemove = FALSE as num							// Can we freely move in space?
+	var/can_zero_g_move	= FALSE as num								// What about just in zero-g non-space?
 
-	var/swim_mult = 1										//multiplier to our z-movement rate for swimming
-	var/climb_mult = 1										//multiplier to our z-movement rate for lattices/catwalks
+	var/swim_mult = 1 as num										//multiplier to our z-movement rate for swimming
+	var/climb_mult = 1 as num										//multiplier to our z-movement rate for lattices/catwalks
 
-	var/item_slowdown_mod = 1								// How affected by item slowdown the species is.
+	var/item_slowdown_mod = 1 as num								// How affected by item slowdown the species is.
 	var/primitive_form										// Lesser form, if any (ie. monkey for humans)
 	var/greater_form										// Greater form, if any, ie. human for monkeys.
 	var/holder_type = /obj/item/holder/micro 				//This allows you to pick up crew
 	var/gluttonous											// Can eat some mobs. 1 for mice, 2 for monkeys, 3 for people.
-	var/soft_landing = FALSE								// Can fall down and land safely on small falls.
+	var/soft_landing = FALSE as num								// Can fall down and land safely on small falls.
 
-	var/crit_mod = 1										// Used for when we go unconscious. Used downstream.
+	var/crit_mod = 1 as num										// Used for when we go unconscious. Used downstream.
 	var/list/env_traits /// Lazy: traits with environment effects (trait/apply adds them).
-	var/pixel_offset_x = 0									// Used for offsetting 64x64 and up icons.
-	var/pixel_offset_y = 0									// Used for offsetting 64x64 and up icons.
-	var/rad_levels = NORMAL_RADIATION_RESISTANCE			//For handle_radiation
-	var/rad_removal_mod = 1
+	var/pixel_offset_x = 0 as num									// Used for offsetting 64x64 and up icons.
+	var/pixel_offset_y = 0 as num									// Used for offsetting 64x64 and up icons.
+	var/rad_levels = NORMAL_RADIATION_RESISTANCE as text			//For handle_radiation
+	var/rad_removal_mod = 1 as num
 
-	var/ambulant_blood = FALSE								// Force changeling blood effects
+	var/ambulant_blood = FALSE as num								// Force changeling blood effects
 
-	var/rarity_value = 1									// Relative rarity/collector value for this species.
-	var/economic_modifier = 2								// How much money this species makes
+	var/rarity_value = 1 as num									// Relative rarity/collector value for this species.
+	var/economic_modifier = 2 as num								// How much money this species makes
 
 	var/vanity_base_fit 									//when shapeshifting using vanity_copy_to, this allows you to have add something so they can go back to their original species fit
 
-	var/mudking = FALSE										// If we dirty up tiles quicker
+	var/mudking = FALSE as num										// If we dirty up tiles quicker
 
-	var/vore_belly_default_variant = "H"
+	var/vore_belly_default_variant = "H" as text
 
 	var/list/default_emotes
 
@@ -297,97 +297,97 @@
 		)
 
 	var/list/genders = list(MALE, FEMALE) // ALLOW(instance_list): kept: shared per species type in share_type_tables(); writers assign a new list
-	var/ambiguous_genders = FALSE // If true, people examining a member of this species whom are not also the same species will see them as gender neutral.	Because aliens.
+	var/ambiguous_genders = FALSE as num // If true, people examining a member of this species whom are not also the same species will see them as gender neutral.	Because aliens.
 
 	// Bump vars
-	var/bump_flag = HUMAN			// What are we considered to be when bumped?
-	var/push_flags = ~HEAVY			// What can we push?
-	var/swap_flags = ~HEAVY			// What can we swap place with?
+	var/bump_flag = HUMAN as num			// What are we considered to be when bumped?
+	var/push_flags = ~HEAVY as num			// What can we push?
+	var/swap_flags = ~HEAVY as num			// What can we swap place with?
 
-	var/pass_flags = 0
+	var/pass_flags = 0 as num
 
 	//This is used in character setup preview generation (prefences_setup.dm) and human mob
 	//rendering (update_icons.dm)
-	var/color_mult = 0
+	var/color_mult = 0 as num
 
 	//This is for overriding tail rendering with a specific icon in icobase, for static
 	//tails only, since tails would wag when dead if you used this
-	var/icobase_tail = 0
+	var/icobase_tail = 0 as num
 
 	var/wing_hair
 	var/wing
 	var/wing_animation
 	var/wikilink = null //link to wiki page for species
-	var/icon_height = 32
-	var/agility = 20 //prob() to do agile things
-	var/gun_accuracy_mod = 0	// More is better
-	var/gun_accuracy_dispersion_mod = 0	// More is worse
+	var/icon_height = 32 as num
+	var/agility = 20 as num //prob() to do agile things
+	var/gun_accuracy_mod = 0 as num	// More is better
+	var/gun_accuracy_dispersion_mod = 0 as num	// More is worse
 
-	var/sort_hint = SPECIES_SORT_NORMAL
+	var/sort_hint = SPECIES_SORT_NORMAL as num
 	//This is so that if a race is using the chimera revive they can't use it more than once.
 	//Shouldn't really be seen in play too often, but it's case an admin event happens and they give a non chimera the chimera revive. Only one person can use the chimera revive at a time per race.
 
-	var/organic_food_coeff = 1
-	var/synthetic_food_coeff = 0
-	var/robo_ethanol_proc = 0 //can we get fuel from booze, as a synth?
-	var/robo_ethanol_drunk = 0 //can we get *drunk* from booze, as a synth?
-	var/digestion_efficiency = 1 //VORE specific digestion var
-	var/metabolism = 0.0015
-	var/lightweight = FALSE //Oof! Nonhelpful bump stumbles.
-	var/trashcan = FALSE //It's always sunny in the wrestling ring.
-	var/eat_minerals = FALSE //HEAVY METAL DIET
+	var/organic_food_coeff = 1 as num
+	var/synthetic_food_coeff = 0 as num
+	var/robo_ethanol_proc = 0 as num //can we get fuel from booze, as a synth?
+	var/robo_ethanol_drunk = 0 as num //can we get *drunk* from booze, as a synth?
+	var/digestion_efficiency = 1 as num //VORE specific digestion var
+	var/metabolism = 0.0015 as num
+	var/lightweight = FALSE as num //Oof! Nonhelpful bump stumbles.
+	var/trashcan = FALSE as num //It's always sunny in the wrestling ring.
+	var/eat_minerals = FALSE as num //HEAVY METAL DIET
 	var/base_species = null // Unused outside of a few species
-	var/selects_bodytype = SELECTS_BODYTYPE_FALSE // Allows the species to choose from body types like custom species can, affecting suit fitting and etcetera as you would expect.
+	var/selects_bodytype = SELECTS_BODYTYPE_FALSE as num // Allows the species to choose from body types like custom species can, affecting suit fitting and etcetera as you would expect.
 
-	var/bloodsucker = FALSE // Allows safely getting nutrition from blood.
+	var/bloodsucker = FALSE as num // Allows safely getting nutrition from blood.
 	// P2-S5: species FACTS, read instead of comparing species names.
 	/// A gelatinous slime body: slime batons and extracts act on it like on a slime.
-	var/is_slime_bodied = FALSE
+	var/is_slime_bodied = FALSE as num
 	/// Radiation and mutation can grow malignant organs in this body.
-	var/can_host_malignant = TRUE
+	var/can_host_malignant = TRUE as num
 	/// Which nutrition alert icons the HUD shows (HUNGER_ALERT_*). Synthetic bodies always show synth ones.
-	var/hunger_alert_style = HUNGER_ALERT_ORGANIC
+	var/hunger_alert_style = HUNGER_ALERT_ORGANIC as num
 	/// Small enough to scoop up whenever its pickup preference allows, carried as a plush, and to slip through plastic flaps.
-	var/micro_carry = FALSE
+	var/micro_carry = FALSE as num
 	/// Induced moods (berserk rage, tranquility, unholy hunger) don't take hold of this mind.
-	var/mood_immune = FALSE
-	var/bloodsucker_controlmode = "always loud" //Allows selecting between bloodsucker control modes. Always Loud corresponds to original implementation.
+	var/mood_immune = FALSE as num
+	var/bloodsucker_controlmode = "always loud" as text //Allows selecting between bloodsucker control modes. Always Loud corresponds to original implementation.
 
 	var/list/traits = list() // ALLOW(instance_list): d: per-mob trait selection; produceCopy() assigns it and genes Add/Remove in place
 	//Vars that need to be copied when producing a copy of species.
 	var/static/list/copy_vars = list("base_species", "icobase", "deform", "tail", "tail_animation", "icobase_tail", "color_mult", "primitive_form", "appearance_flags", "flesh_color", "base_color", "blood_mask", "damage_mask", "damage_overlays", "move_trail", "has_floating_eyes")
-	var/trait_points = STARTING_SPECIES_POINTS // every species gets a base budget; negatives buy more
+	var/trait_points = STARTING_SPECIES_POINTS as num // every species gets a base budget; negatives buy more
 
 	var/ideal_air_type = null	// Set to something else if you breathe something else from default composition. Used for inbelly air.
 
-	var/micro_size_mod = 0		// How different is our size for interactions that involve us being small?
-	var/macro_size_mod = 0		// How different is our size for interactions that involve us being big?
-	var/digestion_nutrition_modifier = 1
-	var/center_offset = 0.5
-	var/can_climb = FALSE
-	var/climbing_delay = 1.5	// We climb with a quarter delay
+	var/micro_size_mod = 0 as num		// How different is our size for interactions that involve us being small?
+	var/macro_size_mod = 0 as num		// How different is our size for interactions that involve us being big?
+	var/digestion_nutrition_modifier = 1 as num
+	var/center_offset = 0.5 as num
+	var/can_climb = FALSE as num
+	var/climbing_delay = 1.5 as num	// We climb with a quarter delay
 
 	var/list/food_preference
-	var/food_preference_bonus = 0
+	var/food_preference_bonus = 0 as num
 
 	var/list/species_component // Per-mob state this species adds: /datum/trait_state, /datum/forms, /datum/shadekin or /datum/xenochimera paths.
-	var/component_requires_late_recalc = FALSE // If TRUE, the component will do special recalculation stuff at the end of update_icons_body()
+	var/component_requires_late_recalc = FALSE as num // If TRUE, the component will do special recalculation stuff at the end of update_icons_body()
 
 	// For Lleill and Hanner
-	var/lleill_energy = 200
-	var/lleill_energy_max = 200
+	var/lleill_energy = 200 as num
+	var/lleill_energy_max = 200 as num
 
-	var/bite_mod = 1
-	var/grab_resist_divisor_victims = 1
-	var/grab_resist_divisor_self = 1
-	var/grab_power_victims = 0
-	var/grab_power_self = 0
-	var/waking_speed = 1 //NYI - Used Downstream
-	var/lightweight_light = 0
-	var/unarmed_bonus = 0 //do you have stronger unarmed attacks?
-	var/shredding = FALSE //do you shred when attacking? Affects escaping restraints, and punching normally unpunchable things
+	var/bite_mod = 1 as num
+	var/grab_resist_divisor_victims = 1 as num
+	var/grab_resist_divisor_self = 1 as num
+	var/grab_power_victims = 0 as num
+	var/grab_power_self = 0 as num
+	var/waking_speed = 1 as num //NYI - Used Downstream
+	var/lightweight_light = 0 as num
+	var/unarmed_bonus = 0 as num //do you have stronger unarmed attacks?
+	var/shredding = FALSE as num //do you shred when attacking? Affects escaping restraints, and punching normally unpunchable things
 
-	var/default_custom_base = SPECIES_HUMAN
+	var/default_custom_base = SPECIES_HUMAN as text
 
 /// Rebuilds unarmed_attacks from unarmed_types. Call it on a mob's private copy
 /// (proto_private(H, "species")), never on the registered species.

@@ -58,7 +58,7 @@ GLOBAL_LIST_INIT(gaslist_cache, init_gaslist_cache()) // ALLOW(cache): constant 
 	var/_extools_generation_gasmixture
 	/// Volume the mixture was created with; read by register_mix to size the
 	/// Rust-side mixture at New(). The live volume lives in the arena (return_volume()).
-	var/initial_volume = CELL_VOLUME
+	var/initial_volume = CELL_VOLUME as num
 
 /datum/gas_mixture/New(volume)
 	// Ensure auxmos knows the gas roster before ANY set_moles can run on this

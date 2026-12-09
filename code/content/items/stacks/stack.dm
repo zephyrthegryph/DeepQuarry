@@ -15,21 +15,21 @@
 	/// A shared recipe table of /datum/xform recipes and /datum/xform_group sub-lists (the material or stack_own_recipes() holds it; never owned or cleared by the stack).
 	var/tmp/list/recipes
 	var/singular_name
-	var/amount = 1
+	var/amount = 1 as num
 	var/max_amount //also see stack recipes initialisation, param "max_res_amount" must be equal to this max_amount
 	var/stacktype //determines whether different stack types can merge
 	var/build_type = null //used when directly applied to a turf
-	var/uses_charge = 0
+	var/uses_charge = 0 as num
 	var/list/charge_costs = null
 	/// The robot module's matter synths this stack draws on (relation list; the module owns them).
 	var/list/datum/matter_synth/synths = null
-	var/no_variants = TRUE // Determines whether the item should update it's sprites based on amount.
+	var/no_variants = TRUE as num // Determines whether the item should update it's sprites based on amount.
 
-	var/pass_color = FALSE // Will the item pass its own color var to the created item? Dyed cloth, wood, etc.
-	var/strict_color_stacking = FALSE // Will the stack merge with other stacks that are different colors? (Dyed cloth, wood, etc)
+	var/pass_color = FALSE as num // Will the item pass its own color var to the created item? Dyed cloth, wood, etc.
+	var/strict_color_stacking = FALSE as num // Will the stack merge with other stacks that are different colors? (Dyed cloth, wood, etc)
 
-	var/beacons = FALSE
-	var/sandbags = FALSE
+	var/beacons = FALSE as num
+	var/sandbags = FALSE as num
 
 SETTER(/obj/item/stack, amount)
 

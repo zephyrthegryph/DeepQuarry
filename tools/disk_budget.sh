@@ -26,6 +26,40 @@
 # DISK_EXCLUDE_WT ("pool-1 play": worktree names whose growth dirs and cargo targets are never touched), DISK_BUDGET=off
 # (do nothing), DISK_FREE_GB (tests: pretend this many GB are free), DISK_TOOLS=0 (skip the dmbc cache pass).
 set -uo pipefail
+# One manifest for every caller. An old checkout carries an old copy of this script and of tools/ci/disk_budget.toml, and an old manifest
+# calls a cache directory a newer one protects "unknown" (on 2026-12-09 a run from a checkout of 63dea04bd86 removed dmb-build-src and
+# emptied dmb-build and dmb-dev). So a copy whose script or manifest differs from origin/master's runs origin/master's pair instead: both
+# (and the files the script sources) are extracted to <cache>/disk-budget/canonical/<script blob>-<manifest blob>/ and exec'd. Not with
+# DISK_MANIFEST set (tests and a deliberate manifest) or DISK_BUDGET_NO_DELEGATE=1 (testing a change to this script by hand).
+if [ -z "${DISK_MANIFEST:-}" ] && [ "${DISK_BUDGET_NO_DELEGATE:-}" != 1 ] && [ "${DISK_BUDGET_DELEGATED:-}" != 1 ]; then
+	_here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+	_sb="$(git -C "$_here/.." rev-parse -q --verify origin/master:tools/disk_budget.sh 2>/dev/null)" || _sb=""
+	_mb="$(git -C "$_here/.." rev-parse -q --verify origin/master:tools/ci/disk_budget.toml 2>/dev/null)" || _mb=""
+	if [ -n "$_sb" ] && [ -n "$_mb" ] && { [ "$(git hash-object "${BASH_SOURCE[0]}" 2>/dev/null)" != "$_sb" ] || [ "$(git hash-object "$_here/ci/disk_budget.toml" 2>/dev/null)" != "$_mb" ]; }; then
+		_cbase="${TOOLS_CACHE_ROOT:-E:/fluff-cache}"; _cbase="${_cbase%/}/disk-budget/canonical"
+		_cdir="$_cbase/${_sb:0:16}-${_mb:0:16}"
+		if [ ! -f "$_cdir/tools/disk_budget.sh" ]; then
+			_t="$_cdir.tmp$$"; rm -rf "$_t"; mkdir -p "$_t/tools/lib" "$_t/tools/ci"
+			_ok=1
+			for _f in tools/run_below_normal.sh tools/lib/lockfile.sh tools/lib/detach_process.sh tools/lib/detach_run.sh tools/ci/disk_budget.toml tools/disk_budget.sh; do
+				git -C "$_here/.." show "origin/master:$_f" >"$_t/$_f" 2>/dev/null || { [ "$_f" = tools/lib/detach_run.sh ] || _ok=0; rm -f "$_t/$_f"; }
+			done
+			if [ "$_ok" = 1 ] && mkdir -p "$_cdir/tools" && cp -r "$_t/tools/." "$_cdir/tools/.tmp$$" 2>/dev/null; then
+				for _f in run_below_normal.sh lib ci; do mv -f "$_cdir/tools/.tmp$$/$_f" "$_cdir/tools/$_f" 2>/dev/null; done
+				mv -f "$_cdir/tools/.tmp$$/disk_budget.sh" "$_cdir/tools/disk_budget.sh"   # last: its presence means the set is whole
+			fi
+			rm -rf "$_t" "$_cdir/tools/.tmp$$"
+			# older extractions: a few hundred KB each, one per master change of either file; kept a week
+			find "$_cbase" -mindepth 1 -maxdepth 1 -type d ! -path "$_cdir" -mtime +7 -exec rm -rf {} + 2>/dev/null
+		fi
+		if [ -f "$_cdir/tools/disk_budget.sh" ]; then
+			echo "disk_budget: this checkout's script or manifest differs from origin/master's; running origin/master's" >&2
+			DISK_BUDGET_DELEGATED=1 exec bash "$_cdir/tools/disk_budget.sh" "$@"
+		fi
+		echo "disk_budget: this checkout's copy differs from origin/master's and origin/master's could not be extracted; refusing (update this checkout)" >&2
+		exit 2
+	fi
+fi
 # Below normal priority, for this script and everything it starts (cargo and rustc, the analyzer, git): the machine is also the user's desktop.
 # run_below_normal.sh starts a powershell, so it is sourced only once a command is going to do work (below_normal_now), not for a throttled call.
 below_normal_now() { . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/run_below_normal.sh"; }

@@ -41,12 +41,12 @@
 	vore_active = 1
 	vore_default_mode = DM_HOLD
 
-	var/morphed = FALSE
-	var/tooltip = TRUE
-	var/melee_damage_disguised = 0
+	var/morphed = FALSE as num
+	var/tooltip = TRUE as num
+	var/melee_damage_disguised = 0 as num
 	var/atom/movable/form = null
-	var/morph_time = 0
-	var/our_size_multiplier = 1
+	var/morph_time = 0 as num
+	var/our_size_multiplier = 1 as num
 	/// The morph's own mind while it wears a prey's body.
 	var/datum/mind/original_mind
 	var/chosen_color
@@ -276,7 +276,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/morph/dominated_prey)
 
 /datum/control_transfer_review/morph_takeover
 	var/mob/living/prey
-	var/prey_selected = FALSE
+	var/prey_selected = FALSE as num
 	var/list/choices
 
 CAPABILITIES(/datum/control_transfer_review/morph_takeover)

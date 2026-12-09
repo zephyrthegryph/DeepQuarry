@@ -38,7 +38,7 @@
 	minbodytemp = 0
 	maxbodytemp = 999999
 
-	var/squish_chance = 25
+	var/squish_chance = 25 as num
 
 /mob/living/simple_mob/animal/passive/cockroach/proc/cockroach_pest_ready(datum/act/timer/A)
 	add_trait(src, TRAIT_AMBIENT_PEST_MOB, ROUNDSTART_TRAIT)

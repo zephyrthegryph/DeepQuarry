@@ -4,8 +4,8 @@
 	damage = 3
 	pass_flags = PASSTABLE | PASSBLOB
 	fire_sound = SFX_EFFECTS_SLIME_SQUISH
-	var/splatter = FALSE			// Will this make a cloud of reagents?
-	var/splatter_volume = 5			// The volume of its chemical container, for said cloud of reagents.
+	var/splatter = FALSE as num			// Will this make a cloud of reagents?
+	var/splatter_volume = 5 as num			// The volume of its chemical container, for said cloud of reagents.
 
 CAPABILITIES(/obj/item/projectile/energy/blob)
 	configure(item_combat(injury_kind = INJURY_BLUNT))

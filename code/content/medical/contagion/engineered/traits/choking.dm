@@ -29,7 +29,7 @@ Bonus
 	symptom_delay_min = 10 SECONDS
 	symptom_delay_max = 30 SECONDS
 
-	var/paralysis = FALSE
+	var/paralysis = FALSE as num
 
 	threshold_descs = list(
 		"Transmission 8" = "Doubles the damage caused by the symptom."

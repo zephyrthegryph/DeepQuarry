@@ -10,19 +10,19 @@
 	desc = "An enormous drill."
 	icon_state = "mining_drill"
 	circuit = VARIANT(/obj/item/circuitboard/miningdrill)
-	var/braces_needed = 2
-	var/total_brace_tier = 0
+	var/braces_needed = 2 as num
+	var/total_brace_tier = 0 as num
 	/// Connected braces: pairs with each brace's connected (REL_PAIR_LIST).
 	var/list/obj/machinery/mining/brace/supports
-	var/supported = 0
+	var/supported = 0 as num
 	active = 0
 	var/list/resource_field
 	var/list/gas_field
 	var/obj/item/radio/intercom/faultreporter
-	var/drill_range = 5
-	var/offset = 2
-	var/current_capacity = 0
-	var/drill_moles_per_tick = 0
+	var/drill_range = 5 as num
+	var/offset = 2 as num
+	var/current_capacity = 0 as num
+	var/drill_moles_per_tick = 0 as num
 
 	var/list/stored_ore
 
@@ -54,8 +54,8 @@
 		)
 
 	//Flags
-	var/need_update_field = 0
-	var/need_player_check = 0
+	var/need_update_field = 0 as num
+	var/need_player_check = 0 as num
 
 MSG_DEF_SELF(mining_drill/cell_shut, "The cell is behind the panel, and the drill must be off.")
 
@@ -449,7 +449,7 @@ CAPABILITIES(/obj/machinery/mining/drill)
 	desc = "A machinery brace for an industrial drill. It looks easily two feet thick."
 	icon_state = "mining_brace"
 	circuit = VARIANT(/obj/item/circuitboard/miningdrillbrace)
-	var/brace_tier = 1
+	var/brace_tier = 1 as num
 	var/tmp/obj/machinery/mining/drill/connected
 
 /obj/machinery/mining/brace/examine(mob/user)

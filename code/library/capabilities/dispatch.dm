@@ -15,9 +15,9 @@
 	/// Extra `needs` (ask_*(needs =)): re-run on the answer against the target.
 	var/list/ask_needs
 	/// dispatch_call() has returned to its caller (TRUE once the handler finished or slept).
-	var/returned = FALSE
+	var/returned = FALSE as num
 	/// A target was given (a null target means "none", never "deleted").
-	var/had_target = FALSE
+	var/had_target = FALSE as num
 
 /datum/dispatch_context/New(mob/user, datum/target, obj/item/held, datum/tgui/ui)
 	src.user = user // ALLOW(ownership): a dispatch context is a short-lived record of one dispatch: its fields are plain references that die with the call

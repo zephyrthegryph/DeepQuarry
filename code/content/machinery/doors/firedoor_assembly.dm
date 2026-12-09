@@ -6,7 +6,7 @@
 	anchored = FALSE
 	opacity = 0
 	density = TRUE
-	var/glass = FALSE
+	var/glass = FALSE as num
 
 
 /// The look (the draw sweep: from its layers).

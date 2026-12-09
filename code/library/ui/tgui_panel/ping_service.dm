@@ -9,7 +9,7 @@ SYSTEM_DEF(ping)
 	periodic_runlevels = RUNLEVEL_LOBBY | RUNLEVELS_DEFAULT
 	var/list/currentrun = list()
 	/// TRUE while a ping pass that ran out of budget waits to resume.
-	VAR_PRIVATE/ping_resuming = FALSE
+	VAR_PRIVATE/ping_resuming = FALSE as num
 
 /datum/system/ping/stat_entry(msg)
 	return "[..()]P:[length(GLOB.clients)]"
