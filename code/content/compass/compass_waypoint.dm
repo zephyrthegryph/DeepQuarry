@@ -4,7 +4,7 @@
 	var/y
 	var/z
 	var/color
-	var/hidden = FALSE
+	var/hidden = FALSE as num
 	var/image/compass_overlay
 
 /datum/compass_waypoint/proc/set_values(_name, _x, _y, _z, _color)

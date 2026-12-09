@@ -16,7 +16,7 @@
 	var/username
 	var/active_channel
 	/// Administrator mode (invisible to other users + bypasses passwords)
-	var/netadmin_mode = FALSE
+	var/netadmin_mode = FALSE as num
 	usage_flags = PROGRAM_ALL
 
 /datum/computer_file/program/chatclient/New()

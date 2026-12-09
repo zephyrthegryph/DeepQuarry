@@ -203,7 +203,7 @@ CAPABILITIES(/obj/item/clothing/shoes/footwraps)
 
 
 /obj/item/clothing/shoes/boots/ranger
-	var/bootcolor = "white"
+	var/bootcolor = "white" as text
 	name = "ranger boots"
 	desc = "The Rangers special lightweight hybrid magboots-jetboots perfect for EVA. If only these functions were so easy to copy in reality.\
 		These ones are just a well-made pair of boots in appropriate colours."
@@ -246,10 +246,10 @@ CAPABILITIES(/obj/item/clothing/shoes/boots/ranger)
 	desc = "A specialized pair of combat boots with a built-in propulsion system for rapid foward movement."
 	icon_state = "jetboots"
 	item_state = "jetboots"
-	var/jumpdistance = 5 //-1 from to see the actual distance, e.g 4 goes over 3 tiles
-	var/jumpspeed = 3
-	var/recharging_rate = 60 //default 6 seconds between each dash
-	var/recharging_time = 0 //time until next dash
+	var/jumpdistance = 5 as num //-1 from to see the actual distance, e.g 4 goes over 3 tiles
+	var/jumpspeed = 3 as num
+	var/recharging_rate = 60 as num //default 6 seconds between each dash
+	var/recharging_time = 0 as num //time until next dash
 	resistance_flags = FIRE_PROOF
 
 CAPABILITIES(/obj/item/clothing/shoes/bhop)

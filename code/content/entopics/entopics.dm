@@ -8,11 +8,11 @@
 	var/layer
 	/// Weak handle of the atom it is attached to (read it with holder()); the entopic does not keep its holder alive.
 	var/holder
-	var/alpha = 200 //Holo-ish
-	var/override = FALSE
+	var/alpha = 200 as num //Holo-ish
+	var/override = FALSE as num
 
 	var/image/my_image
-	var/registered = FALSE // Less expensive to make it a finite state than to use |= on entopic_images or anything like that.
+	var/registered = FALSE as num // Less expensive to make it a finite state than to use |= on entopic_images or anything like that.
 
 /datum/entopic/New(atom/aholder, icon/aicon, aicon_state, aalpha, aplane, alayer, aoverride, aname, asuffix)
 	ASSERT(aholder && (isicon(aicon) || isicon(icon)))

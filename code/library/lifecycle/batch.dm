@@ -70,7 +70,7 @@ GLOBAL_LIST_EMPTY(destroy_effect_turfs)
 	/// Pipe port handles whose /datum/pipe_port is freed after that removal.
 	var/list/free_pipe_ports = list() // ALLOW(instance_list): one per batched destroy, filled in the teardown pass
 	/// A pipe topology commit was asked for while the batch ran: it runs once at the end.
-	var/pipe_commit_pending = FALSE
+	var/pipe_commit_pending = FALSE as num
 	/// /datum/registry -> members leaving it in one pass.
 	var/list/registry_leaves = list() // ALLOW(instance_list): one per batched destroy, filled in the teardown pass
 	/// Turf -> TRUE once one object's destroy effects played there.
@@ -78,7 +78,7 @@ GLOBAL_LIST_EMPTY(destroy_effect_turfs)
 	/// Turf -> list of /datum/destroy_effects_data whose apply_after() runs once at the end.
 	var/list/after_effects = list() // ALLOW(instance_list): one per batched destroy, filled in the teardown pass
 	/// Diagnostics.
-	var/effects_merged = 0
+	var/effects_merged = 0 as num
 
 /// Destroys `roots` (datums; a movable's contents follow it when their drop
 /// location is doomed) and everything on `doomed_turfs` (turfs themselves are

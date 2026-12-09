@@ -4,14 +4,14 @@
 	var/list/valid_spawn_turfs
 	var/list/valid_mobs
 	var/list/valid_flora
-	var/mobcountmax = 0
-	var/floracountmax = 0
-	var/semirandom = FALSE
-	var/semirandom_groups = 0
-	var/semirandom_group_min = 0
-	var/semirandom_group_max = 10
-	var/mob_intent = "default"	//"default" uses default settings, use "hostile", "retaliate", or "passive" respectively
-	var/ghostjoin = FALSE		//If true, enables ghost join on semirandom spawned mobs
+	var/mobcountmax = 0 as num
+	var/floracountmax = 0 as num
+	var/semirandom = FALSE as num
+	var/semirandom_groups = 0 as num
+	var/semirandom_group_min = 0 as num
+	var/semirandom_group_max = 10 as num
+	var/mob_intent = "default" as text	//"default" uses default settings, use "hostile", "retaliate", or "passive" respectively
+	var/ghostjoin = FALSE as num		//If true, enables ghost join on semirandom spawned mobs
 
 /area/proc/EvalValidSpawnTurfs()
 	//Adds turfs to the valid)turfs list, used for spawning.

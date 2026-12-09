@@ -60,7 +60,7 @@
 
 	var/mob/living/chosen_target
 	COOLDOWN_DECLARE(effect_cooldown)
-	var/boost_health = 50
+	var/boost_health = 50 as num
 
 	status_flags = null
 	density = 0

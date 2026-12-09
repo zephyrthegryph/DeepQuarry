@@ -1,7 +1,7 @@
 /obj/item/implant/uplink
 	name = "uplink"
 	desc = "Summon things."
-	var/activation_emote = "chuckle"
+	var/activation_emote = "chuckle" as text
 
 CAPABILITIES(/obj/item/implant/uplink)
 	// It carries a hidden uplink from the start.

@@ -1,7 +1,7 @@
 /datum/playingcard
-	var/name = "playing card"
-	var/card_icon = "card_back"
-	var/back_icon = "card_back"
+	var/name = "playing card" as text
+	var/card_icon = "card_back" as text
+	var/back_icon = "card_back" as text
 
 
 /obj/item/deck
@@ -32,8 +32,8 @@ CAPABILITIES(/obj/item/deck)
 	name = "deck of cards"
 	desc = "A simple deck of playing cards."
 	icon_state = "deck"
-	var/card_icon_prefix = ""
-	var/deck_size = 1 // # of times we will generate cards within this deck
+	var/card_icon_prefix = "" as text
+	var/deck_size = 1 as num // # of times we will generate cards within this deck
 
 CAPABILITIES(/obj/item/deck/cards)
 	owns_many(nameof(cards), starts = PROC_REF(init_cards))
@@ -492,7 +492,7 @@ CAPABILITIES(/obj/item/pack)
 	icon_state = "empty"
 	w_class = ITEMSIZE_TINY
 
-	var/concealed = 0
+	var/concealed = 0 as num
 	var/list/cards = list() // ALLOW(instance_list): d: a hand of cards always holds cards
 	/// Which cards it mixes with: the deck's handle (handle_of()) when dealt from a deck, the pack's family name ("cardemon") when opened from one.
 	var/parentdeck = null
@@ -623,8 +623,8 @@ CAPABILITIES(/obj/item/hand)
 	/// The direction of whoever laid it on a table (the fan follows it), or null.
 	var/tmp/direction
 	/// Where a lone card sits, rolled once so a redraw keeps it.
-	var/jitter_x = 0
-	var/jitter_y = 0
+	var/jitter_x = 0 as num
+	var/jitter_y = 0 as num
 
 
 /// The cards, concealed or not: one card sits jittered, more are fanned out along the direction of whoever laid them on a table.
@@ -777,8 +777,8 @@ CAPABILITIES(/obj/item/hand)
 	timeout = 0
 	var/mob/card_operator
 	var/obj/card_input
-	var/card_operator_expected = FALSE
-	var/card_input_expected = FALSE
+	var/card_operator_expected = FALSE as num
+	var/card_input_expected = FALSE as num
 	var/list/card_answers
 	var/card_key
 
@@ -809,11 +809,11 @@ CAPABILITIES(/datum/prompt/choice/card_game_review)
 
 /datum/prompt/number/card_game_review
 	timeout = 0
-	var/card_max = INFINITY
+	var/card_max = INFINITY as num
 	var/mob/card_operator
 	var/obj/card_input
-	var/card_operator_expected = FALSE
-	var/card_input_expected = FALSE
+	var/card_operator_expected = FALSE as num
+	var/card_input_expected = FALSE as num
 	var/list/card_answers
 	var/card_key
 
@@ -842,8 +842,8 @@ CAPABILITIES(/datum/prompt/number/card_game_review)
 	timeout = 0
 	var/mob/card_operator
 	var/obj/card_input
-	var/card_operator_expected = FALSE
-	var/card_input_expected = FALSE
+	var/card_operator_expected = FALSE as num
+	var/card_input_expected = FALSE as num
 	var/list/card_answers
 	var/card_key
 
@@ -872,8 +872,8 @@ CAPABILITIES(/datum/prompt/text/card_game_review)
 	timeout = 0
 	var/mob/card_operator
 	var/obj/card_input
-	var/card_operator_expected = FALSE
-	var/card_input_expected = FALSE
+	var/card_operator_expected = FALSE as num
+	var/card_input_expected = FALSE as num
 	var/list/card_answers
 	var/card_key
 

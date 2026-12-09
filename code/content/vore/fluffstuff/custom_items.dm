@@ -37,24 +37,24 @@ MSG_DEF_SELF(custom_items/these_dont_look_like_they, "these don't look like they
 	desc = "A kit containing all the needed tools and parts to modify a suit and helmet."
 	icon = 'icons/vore/custom_items_vr.dmi'
 	icon_state = "modkit"
-	var/parts = 3
+	var/parts = 3 as num
 	var/from_helmet = /obj/item/clothing/head/helmet/space/void
 	var/from_suit = /obj/item/clothing/suit/space/void
 	var/to_helmet = /obj/item/clothing/head/cardborg
 	var/to_suit = /obj/item/clothing/suit/cardborg
 
 	//conversion costs. refunds all parts by default, but can be tweaked per-kit
-	var/from_helmet_cost = 1
-	var/from_suit_cost = 2
-	var/to_helmet_cost = -1
-	var/to_suit_cost = -2
+	var/from_helmet_cost = 1 as num
+	var/from_suit_cost = 2 as num
+	var/to_helmet_cost = -1 as num
+	var/to_suit_cost = -2 as num
 
 	var/owner_ckey = null		//ckey of the kit owner as a string
-	var/skip_content_check = FALSE	//can we skip the contents check? we generally shouldn't, but this is necessary for rigs/coats with hoods/etc.
-	var/transfer_contents = FALSE	//should we transfer the contents across before deleting? we generally shouldn't, esp. in the case of rigs/coats with hoods/etc. note this does nothing if skip is FALSE.
-	var/can_repair = FALSE		//can we be used to repair damaged voidsuits when converting them?
-	var/can_revert = TRUE		//can we revert items, or is it a one-way trip?
-	var/delete_on_empty = FALSE	//do we self-delete when emptied?
+	var/skip_content_check = FALSE as num	//can we skip the contents check? we generally shouldn't, but this is necessary for rigs/coats with hoods/etc.
+	var/transfer_contents = FALSE as num	//should we transfer the contents across before deleting? we generally shouldn't, esp. in the case of rigs/coats with hoods/etc. note this does nothing if skip is FALSE.
+	var/can_repair = FALSE as num		//can we be used to repair damaged voidsuits when converting them?
+	var/can_revert = TRUE as num		//can we revert items, or is it a one-way trip?
+	var/delete_on_empty = FALSE as num	//do we self-delete when emptied?
 
 	//Conversion proc
 /obj/item/modkit_conversion/afterattack(obj/O, mob/user as mob)
@@ -525,7 +525,7 @@ CAPABILITIES(/obj/item/clothing/head/serdyhelmet)
 	name = "purple robes"
 	desc = "Heavy, royal purple robes threaded with silver lining."
 	icon_state = "psyamp"
-	var/unbuttoned = 0
+	var/unbuttoned = 0 as num
 
 CAPABILITIES(/obj/item/clothing/suit/fluff/purp_robes)
 	configure(item_worn(hides = HIDEJUMPSUIT|HIDETIE|HIDEHOLSTER))
@@ -572,7 +572,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/pink_tiara)
 
 	var/mob/owner = null
 	var/client/owner_c = null //They'll be dead when we message them probably.
-	var/state = 0 //0 - New, 1 - Paired, 2 - Breaking, 3 - Broken (same as iconstates)
+	var/state = 0 as num //0 - New, 1 - Paired, 2 - Breaking, 3 - Broken (same as iconstates)
 	special_collar = TRUE
 
 /obj/item/clothing/accessory/collar/khcrystal/proc/show_initial_state()
@@ -592,7 +592,7 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/khcrystal)
 	ref_one(nameof(owner))
 
 /// TRUE once the crystal is paired and until it breaks or loses its owner.
-/obj/item/clothing/accessory/collar/khcrystal/var/tmp/watching = FALSE
+/obj/item/clothing/accessory/collar/khcrystal/var/tmp/watching = FALSE as num
 
 /// Watches its owner every 2 s once paired; a broken crystal or a lost owner stops it.
 /obj/item/clothing/accessory/collar/khcrystal/proc/crystal_step(datum/act/A)
@@ -944,13 +944,13 @@ TYPE_TABLE(/obj/item/material/twohanded/fluff, weapon_forced_material, " ") //Se
 	icon = 'icons/vore/custom_items_vr.dmi'
 	item_icons = list(slot_l_hand_str = 'icons/vore/custom_items_left_hand_vr.dmi', slot_r_hand_str = 'icons/vore/custom_items_right_hand_vr.dmi')
 	icon_state = "stunstaff00"
-	var/base_icon = "stunstaff"
+	var/base_icon = "stunstaff" as text
 	w_class = ITEMSIZE_HUGE
 	lightcolor = "#CC33FF"
 
 	//Two Handed
-	var/wielded = 0
-	var/base_name = "stunstaff"
+	var/wielded = 0 as num
+	var/base_name = "stunstaff" as text
 	special_handling = TRUE
 
 
@@ -1036,11 +1036,11 @@ CAPABILITIES(/obj/item/storage/backpack/fluff/stunstaff)
  * Awoo Sword
  */
 /obj/item/melee/fluffstuff
-	var/active = 0
+	var/active = 0 as num
 	var/active_force
 	var/active_throwforce
 	var/active_w_class
-	var/active_embed_chance = 0
+	var/active_embed_chance = 0 as num
 
 /obj/item/melee/fluffstuff/proc/activate(mob/living/user)
 	if(active)
@@ -1097,7 +1097,7 @@ CAPABILITIES(/obj/item/melee/fluffstuff)
 	active_w_class = ITEMSIZE_LARGE
 	w_class = ITEMSIZE_SMALL
 	item_icons = list(slot_l_hand_str = 'icons/mob/items/lefthand_melee_vr.dmi', slot_r_hand_str = 'icons/mob/items/righthand_melee_vr.dmi', slot_back_str = 'icons/vore/custom_items_vr.dmi', slot_wear_suit_str = 'icons/vore/custom_items_vr.dmi')
-	var/active_state = "wolfgirlsword"
+	var/active_state = "wolfgirlsword" as text
 
 CAPABILITIES(/obj/item/melee/fluffstuff/wolfgirlsword)
 	configure(item_combat(injury_kind = INJURY_PAIN))
@@ -1152,7 +1152,7 @@ CAPABILITIES(/obj/item/melee/fluffstuff/wolfgirlsword)
 	denied_type = /obj/item/borg/upgrade/modkit/chassis_mod
 	chassis_icon = "kineticgun_K"
 	chassis_name = "Kai-netic Accelerator"
-	var/chassis_desc = "A self recharging, ranged mining tool that does increased damage in low temperature. Capable of holding up to six slots worth of mod kits. It seems to have been painted an ugly green, and has a small image of a bird scratched crudely into the stock."
+	var/chassis_desc = "A self recharging, ranged mining tool that does increased damage in low temperature. Capable of holding up to six slots worth of mod kits. It seems to have been painted an ugly green, and has a small image of a bird scratched crudely into the stock." as text
 	var/chassis_icon_file = 'icons/vore/custom_guns_vr.dmi'
 
 /obj/item/borg/upgrade/modkit/chassis_mod/kai/install(obj/item/gun/energy/kinetic_accelerator/KA, mob/user)

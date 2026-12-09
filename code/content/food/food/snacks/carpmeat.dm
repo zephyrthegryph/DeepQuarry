@@ -5,8 +5,8 @@
 	filling_color = "#FFDEFE"
 	bitesize = 6
 
-	var/toxin_type = REAGENT_ID_CARPOTOXIN
-	var/toxin_amount = 3
+	var/toxin_type = REAGENT_ID_CARPOTOXIN as text|null
+	var/toxin_amount = 3 as num|null
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/carpmeat)
 	configure(atom_rules(price_tag = 5))

@@ -3,8 +3,8 @@
 /// and the cargo shuttle / retail scanner ask the object directly through
 /// export_sale() and scan_profit(). Subtypes override the valuation procs.
 /datum/sellable
-	var/sale_info = "This can be sold on the cargo shuttle if packed in a crate."
-	var/needs_crate = TRUE
+	var/sale_info = "This can be sold on the cargo shuttle if packed in a crate." as text
+	var/needs_crate = TRUE as num
 
 /// The shared profile singleton for sellable type `path`.
 /proc/get_sellable_profile(path)

@@ -4,7 +4,7 @@
 	icon_state = "shock_kit"
 	var/obj/item/clothing/head/helmet/part1 = null
 	var/obj/item/radio/electropack/part2 = null
-	var/status = 0
+	var/status = 0 as num
 	w_class = ITEMSIZE_HUGE
 	special_handling = TRUE
 

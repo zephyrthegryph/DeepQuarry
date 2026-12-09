@@ -1,5 +1,5 @@
 /obj/item/integrated_circuit/input
-	var/can_be_asked_input = 0
+	var/can_be_asked_input = 0 as num
 	category_text = "Input"
 	power_draw_per_use = 5
 

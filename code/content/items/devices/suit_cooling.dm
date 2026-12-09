@@ -10,11 +10,11 @@ MATERIAL_MIX(/obj/item/suit_cooling_unit, list(MAT_STEEL = 15000, MAT_GLASS = 35
 	//copied from tank.dm
 
 
-	var/cover_open = 0		//is the cover open?
+	var/cover_open = 0 as num		//is the cover open?
 	var/obj/item/cell/cell = /obj/item/cell/high
-	var/max_cooling = 15				// in degrees per second - probably don't need to mess with heat capacity here
-	var/charge_consumption = 3			// charge per second at max_cooling
-	var/thermostat = T20C
+	var/max_cooling = 15 as num				// in degrees per second - probably don't need to mess with heat capacity here
+	var/charge_consumption = 3 as num			// charge per second at max_cooling
+	var/thermostat = T20C as num
 
 	//TODO: make it heat up the surroundings when not in space
 
@@ -39,7 +39,7 @@ CAPABILITIES(/obj/item/suit_cooling_unit)
 
 
 /// Is it turned on?
-/obj/item/suit_cooling_unit/var/on = 0
+/obj/item/suit_cooling_unit/var/on = 0 as num
 
 /obj/item/suit_cooling_unit/proc/suit_cooling_unit_step(datum/act/timer/A)
 	if (!cell)

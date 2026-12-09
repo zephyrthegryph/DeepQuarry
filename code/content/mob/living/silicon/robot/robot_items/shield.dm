@@ -4,17 +4,17 @@
 	desc = "A powerful experimental module that turns aside or absorbs incoming attacks at the cost of charge."
 	icon = 'icons/obj/decals.dmi'
 	icon_state = "shock"
-	var/shield_level = 0.5			//Percentage of damage absorbed by the shield.
-	var/overload_threshold = 3		//Number of flashes it takes to overload the shield
-	var/shield_refresh = 15 SECONDS	//Time it takes for the shield to reboot after destabilizing
+	var/shield_level = 0.5 as num			//Percentage of damage absorbed by the shield.
+	var/overload_threshold = 3 as num		//Number of flashes it takes to overload the shield
+	var/shield_refresh = 15 SECONDS as num	//Time it takes for the shield to reboot after destabilizing
 	COOLDOWN_DECLARE(overload_cooldown)	//When the shield reboots after an overload
 	COOLDOWN_DECLARE(flash_refresh_cooldown)	//When the flash count clears after the last flash
 
 /// If the shield is on (off while it recovers from an overload).
-/obj/item/borg/combat/shield/var/active = TRUE
+/obj/item/borg/combat/shield/var/active = TRUE as num
 
 /// Counter for how many times the shield has been flashed.
-/obj/item/borg/combat/shield/var/flash_count = 0
+/obj/item/borg/combat/shield/var/flash_count = 0 as num
 
 /obj/item/borg/combat/shield/proc/recovering()
 	return !active || flash_count

@@ -2,10 +2,10 @@
 	startWhen		= 5
 	announceWhen	= 75
 
-	var/releaseWhen = 60
+	var/releaseWhen = 60 as num
 	var/list/area/areas		//List of areas to affect. Filled by start()
 
-	var/eventDept = "Security"			//Department name in announcement
+	var/eventDept = "Security" as text			//Department name in announcement
 	var/list/areaNotType		//Area types to specifically exclude.
 
 //Area types to include.

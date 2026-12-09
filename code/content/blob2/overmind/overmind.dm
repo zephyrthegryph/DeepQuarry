@@ -10,16 +10,16 @@
 	invisibility = INVISIBILITY_OBSERVER
 
 	var/tmp/obj/structure/blob/core/blob_core	// The blob overmind's core
-	var/blob_points = 0
-	var/max_blob_points = 200
-	var/last_attack = 0
+	var/blob_points = 0 as num
+	var/max_blob_points = 200 as num
+	var/last_attack = 0 as num
 	var/datum/blob_type/blob_type = null
 	/// Relation list (REL_LIST): spores and other blob mobs this overmind spawned.
 	var/list/blob_mobs
 	var/list/resource_blobs = list() // ALLOW(instance_list): d: per-mob resource_blobs, filled at runtime; mobs are few
-	var/placed = 0
-	var/ai_controlled = TRUE
-	var/auto_pilot = FALSE // If true, and if a client is attached, the AI routine will continue running.
+	var/placed = 0 as num
+	var/ai_controlled = TRUE as num
+	var/auto_pilot = FALSE as num // If true, and if a client is attached, the AI routine will continue running.
 
 
 	var/tmp/datum/language/default_language_static

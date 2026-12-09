@@ -4,9 +4,9 @@
 	icon = 'icons/obj/machines/defense.dmi'
 	icon_state = "paradox"
 	circuit = VARIANT(/obj/item/circuitboard/paradoxrift)
-	var/build_eff = 1
-	var/loot_eff = 1
-	var/chaos_eff = 1
+	var/build_eff = 1 as num
+	var/loot_eff = 1 as num
+	var/chaos_eff = 1 as num
 
 /// Unpowered: the rift spills loot only while it has no power.
 /obj/machinery/paradoxrift/proc/unpowered()

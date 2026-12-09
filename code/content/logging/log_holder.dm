@@ -19,16 +19,16 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/log_holder)
 	var/list/waiting_log_calls
 
 	/// Whether or not logging as human readable text is enabled
-	var/human_readable_enabled = FALSE
+	var/human_readable_enabled = FALSE as num
 
 	/// Cached ui_data
 	var/list/data_cache
 
 	/// Last time the ui_data was updated
-	var/last_data_update = 0
+	var/last_data_update = 0 as num
 
-	var/initialized = FALSE
-	var/shutdown = FALSE
+	var/initialized = FALSE as num
+	var/shutdown = FALSE as num
 
 GENERAL_PROTECT_DATUM(/datum/log_holder)
 

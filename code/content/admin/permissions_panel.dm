@@ -21,13 +21,13 @@
 	/// Active page on the structured permissions panel.
 	var/perms_page = null
 	/// Logging-page filter: ckey of the player who was acted on.
-	var/perms_log_target = ""
+	var/perms_log_target = "" as text
 	/// Logging-page filter: ckey of the admin who acted.
-	var/perms_log_actor = ""
+	var/perms_log_actor = "" as text
 	/// Logging-page filter: operation enum value, or null for "all".
 	var/perms_log_operation = null
 	/// Logging-page paged offset (page index, 0-based).
-	var/perms_log_page = 0
+	var/perms_log_page = 0 as num
 	/// Cached panel datum (lazy).
 	var/datum/permissions_panel/permissions_panel
 

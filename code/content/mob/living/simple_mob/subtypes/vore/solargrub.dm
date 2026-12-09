@@ -27,8 +27,8 @@ GLOBAL_VAR_INIT(moth_amount, 0)
 
 	var/charge = null // The amount of power we sucked off, in K as in THOUSANDS.
 
-	var/can_evolve = 1 // To decide whether this subspecies is allowed to become a queen, which Ace has set as 0 because there's no evolution form yet.
-	var/adult_forms = "/mob/living/simple_mob/vore/solarmoth" // This decides what mob the queen form is. ex adult_forms = /mob/living/simple_mob/subtypes/vore/solarmoth
+	var/can_evolve = 1 as num // To decide whether this subspecies is allowed to become a queen, which Ace has set as 0 because there's no evolution form yet.
+	var/adult_forms = "/mob/living/simple_mob/vore/solarmoth" as text // This decides what mob the queen form is. ex adult_forms = /mob/living/simple_mob/subtypes/vore/solarmoth
 
 	// Don't leave that as null if you add solar moths.
 
@@ -45,14 +45,14 @@ GLOBAL_VAR_INIT(moth_amount, 0)
 	response_harm = "roughly pushes"
 
 
-	var/poison_per_bite = 5 //grubs cause a shock when they bite someone
-	var/poison_type = REAGENT_ID_SHOCKCHEM
-	var/poison_chance = 50
-	var/PN = 0            // The power region we sink from
+	var/poison_per_bite = 5 as num //grubs cause a shock when they bite someone
+	var/poison_type = REAGENT_ID_SHOCKCHEM as text
+	var/poison_chance = 50 as num
+	var/PN = 0 as num            // The power region we sink from
 	var/obj/structure/cable/attached        // the attached cable
-	var/shock_chance = 10 // Beware
-	var/powerdraw = 100000
-	var/tracked = FALSE
+	var/shock_chance = 10 as num // Beware
+	var/powerdraw = 100000 as num
+	var/tracked = FALSE as num
 
 	glow_override = TRUE
 

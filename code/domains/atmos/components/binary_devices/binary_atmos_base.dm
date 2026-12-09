@@ -6,8 +6,8 @@
 	var/datum/gas_mixture/air1
 	var/datum/gas_mixture/air2
 	/// The volumes its two port mixtures are made with (a subtype's pump or gate sets its own).
-	var/air1_volume = 200
-	var/air2_volume = 200
+	var/air1_volume = 200 as num
+	var/air2_volume = 200 as num
 
 	var/datum/pipe_network/network1
 	var/datum/pipe_network/network2

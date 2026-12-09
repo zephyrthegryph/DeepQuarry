@@ -11,8 +11,8 @@
 	load_offset_x = 0
 	mob_offset_y = 7
 
-	var/speed_mod = 1.1
-	var/car_limit = 3		//how many cars an engine can pull before performance degrades
+	var/speed_mod = 1.1 as num
+	var/car_limit = 3 as num		//how many cars an engine can pull before performance degrades
 	active_engines = 1
 	var/obj/item/key/key
 	var/key_type = /obj/item/key/cargo_train

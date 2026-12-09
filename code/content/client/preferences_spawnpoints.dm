@@ -16,9 +16,9 @@ GLOBAL_LIST_INIT(spawntypes, populate_spawn_points())
 	var/landing_list //Name of the GLOB list the map's landmarks record into.
 	var/list/restrict_job = null
 	var/list/disallow_job = null
-	var/announce_channel = "Common"
-	var/allow_offmap_spawn = FALSE // lets offmap jobs use it without restricting it to them
-	var/allowed_mob_types = JOB_SILICON|JOB_CARBON
+	var/announce_channel = "Common" as text
+	var/allow_offmap_spawn = FALSE as num // lets offmap jobs use it without restricting it to them
+	var/allowed_mob_types = JOB_SILICON|JOB_CARBON as num
 
 /datum/spawnpoint/proc/check_job_spawning(job)
 	if(restrict_job && !(job in restrict_job))

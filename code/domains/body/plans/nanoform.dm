@@ -212,7 +212,7 @@
 	consciousness_at_max = 200
 	treated_by = list(TREAT_CALIBRATION = 1, TREAT_PLATING_REPAIR = 1, TREAT_DEFIBRILLATION = 1)
 	/// DORMANCY_* revival step.
-	var/revival_step = DORMANCY_SEALED
+	var/revival_step = DORMANCY_SEALED as num
 	/// The mob whose body status question (/datum/act/body_status) we answer: held alive.
 	var/mob/living/held_mob
 

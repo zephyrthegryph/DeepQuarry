@@ -170,19 +170,19 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 /// One print run: what it makes, how many are left, and what each costs.
 /datum/fab_run
 	var/datum/design_techweb/design
-	var/remaining = 0
-	var/build_time = 1 SECOND
-	var/coefficient = 1
+	var/remaining = 0 as num
+	var/build_time = 1 SECOND as num
+	var/coefficient = 1 as num
 	/// Power for one item.
-	var/charge = 0
+	var/charge = 0 as num
 	/// Material datum -> amount for one item.
 	var/list/needed
 	/// The maker's material choice (slot -> material name).
 	var/list/chosen
-	var/producer_account = 0
+	var/producer_account = 0 as num
 	var/department
 	/// The least worth a printed item carries (its build time in seconds above it).
-	var/worth_floor = 10
+	var/worth_floor = 10 as num
 	/// The holder vars of its store, its sound and its drop direction.
 	var/materials
 	var/sound

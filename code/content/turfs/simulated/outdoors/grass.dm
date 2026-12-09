@@ -8,9 +8,9 @@
 		/turf/simulated/floor/outdoors/rocks,
 		/turf/simulated/floor/outdoors/dirt
 		)*/
-	var/grass_chance = 12
+	var/grass_chance = 12 as num
 
-	var/animal_chance = 1
+	var/animal_chance = 1 as num
 
 	// Weighted spawn list.
 	/*var/list/animal_types = list( 
@@ -37,7 +37,7 @@
 	initial_flooring = /datum/decl/flooring/grass/sif
 	edge_blending_priority = 3
 	grass_chance = 5
-	var/tree_chance = 0.7
+	var/tree_chance = 0.7 as num
 
 
 	animal_chance = 0.25
@@ -91,7 +91,7 @@ CAPABILITIES(/turf/simulated/floor/outdoors/grass)
 
 // animal spawning for sif rocks. This probably doesn't belong in grass.dm but it's where there other Sif spawns are, sue me.
 /turf/simulated/floor/outdoors/rocks/sif
-	var/animal_chance = 0.3 //Should spawn around... 0-7 per round? Tweak as needed.
+	var/animal_chance = 0.3 as num //Should spawn around... 0-7 per round? Tweak as needed.
 
 CAPABILITIES(/turf/simulated/floor/outdoors/rocks/sif)
 	after_init(0, then(PROC_REF(roll_slug)))
@@ -123,8 +123,8 @@ CAPABILITIES(/turf/simulated/floor/outdoors/grass/sif)
 
 
 /turf/simulated/floor/outdoors/grass
-	var/animals = "base"
-	var/grass = "base"
+	var/animals = "base" as text|null
+	var/grass = "base" as text|null
 
 /turf/simulated/floor/outdoors/grass/sif
 	animals = "sif"

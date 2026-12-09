@@ -10,7 +10,7 @@
 	sprite_sheets = VR_SPECIES_SPRITE_SHEETS_HEAD_MOB
 
 	light_overlay = "helmet_light"
-	var/no_cycle = FALSE	//stop this item from being put in a cycler
+	var/no_cycle = FALSE as num	//stop this item from being put in a cycler
 
 
 
@@ -37,7 +37,7 @@
 	var/obj/item/suit_cooling_unit/cooler = null// Cooling unit, for FBPs.  Cannot be installed alongside a tank.
 
 	//Cycler settings
-	var/no_cycle = FALSE	//stop this item from being put in a cycler
+	var/no_cycle = FALSE as num	//stop this item from being put in a cycler
 
 //Does it spawn with any Inbuilt devices?
 

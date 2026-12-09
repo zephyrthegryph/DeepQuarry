@@ -7,7 +7,7 @@
 	density = FALSE
 
 	level = 1			// underfloor only
-	var/dpdir = 0		// bitmask of pipe directions
+	var/dpdir = 0 as num		// bitmask of pipe directions
 	dir = 0				// dir will contain dominant direction for junction pipes
 	max_integrity = 10
 	// Crossing this threshold leaves broken pipe segments in place (atom_break);
@@ -15,8 +15,8 @@
 	plane = PLATING_PLANE
 	layer = DISPOSAL_LAYER	// slightly lower than wires and other pipes
 	var/base_icon_state	// initial icon state on map
-	var/sortType = ""
-	var/subtype = 0
+	var/sortType = "" as text
+	var/subtype = 0 as num
 
 // new pipe, set the icon_state as on map
 /obj/structure/disposalpipe/proc/structure_disposalpipe_setup()

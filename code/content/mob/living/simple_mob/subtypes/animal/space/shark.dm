@@ -35,7 +35,7 @@
 
 
 
-	var/knockdown_chance = 10	//slightly reduced their knockdown prob compared to carp given their greater power
+	var/knockdown_chance = 10 as num	//slightly reduced their knockdown prob compared to carp given their greater power
 
 CAPABILITIES(/mob/living/simple_mob/animal/space/shark)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/fauna/shark)))

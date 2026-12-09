@@ -24,8 +24,8 @@
 	table_icon = "gamble_ninemen"
 	var/mob/player_one
 	var/mob/player_two
-	var/player_one_time = 0
-	var/player_two_time = 0
+	var/player_one_time = 0 as num
+	var/player_two_time = 0 as num
 	var/list/current_board = list( // ALLOW(instance_list): d: edited in place per instance (6 writers)
 		null, null, null,
 		null, null, null,
@@ -84,11 +84,11 @@
 	var/list/valid_moves
 	var/list/valid_removes
 	var/selected_node
-	var/turn_start_time = 0
-	var/pone_pieces = 9
-	var/ptwo_pieces = 9
+	var/turn_start_time = 0 as num
+	var/pone_pieces = 9 as num
+	var/ptwo_pieces = 9 as num
 	var/winner
-	var/phase = GAME_PHASE_PLACING
+	var/phase = GAME_PHASE_PLACING as num
 
 CAPABILITIES(/datum/board_game/nine_mens)
 	ref_one(nameof(player_one), /mob)

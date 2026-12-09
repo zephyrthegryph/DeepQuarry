@@ -81,13 +81,13 @@
 //
 
 /datum/media_manager
-	var/url = ""				// URL of currently playing media
-	var/start_time = 0			// world.time when it started playing *in the source* (Not when started playing for us)
-	var/source_volume = 1		// Volume as set by source. Actual volume = "volume * source_volume"
-	var/rate = 1				// Playback speed.  For Fun(tm)
-	var/volume = 0.5			// Client's volume modifier. Actual volume = "volume * source_volume"
+	var/url = "" as text				// URL of currently playing media
+	var/start_time = 0 as num			// world.time when it started playing *in the source* (Not when started playing for us)
+	var/source_volume = 1 as num		// Volume as set by source. Actual volume = "volume * source_volume"
+	var/rate = 1 as num				// Playback speed.  For Fun(tm)
+	var/volume = 0.5 as num			// Client's volume modifier. Actual volume = "volume * source_volume"
 	var/tmp/client/owner	// Client this is actually running in
-	var/forced=0				// If true, current url overrides area media sources
+	var/forced=0 as num				// If true, current url overrides area media sources
 	// media playback via TGUI MediaPlayer hosted in the
 	// hidden rpane.mediapanel skin element. The skin element stays
 	// invisible (is-visible=false); the TGUI's React bundle loads into

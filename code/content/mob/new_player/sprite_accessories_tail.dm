@@ -14,34 +14,34 @@
 	em_block = TRUE
 	var/extra_overlay // Icon state of an additional overlay to blend in.
 	var/extra_overlay2 //Tertiary.
-	var/clothing_can_hide = 1 // If true, clothing with HIDETAIL hides it
-	var/desc = DEVELOPER_WARNING_NAME
+	var/clothing_can_hide = 1 as num // If true, clothing with HIDETAIL hides it
+	var/desc = DEVELOPER_WARNING_NAME as text
 	var/ani_state // State when wagging/animated
 	var/extra_overlay_w // Wagging state for extra overlay
 	var/extra_overlay2_w // Tertiary wagging.
 	var/icon/clip_mask_icon = null //Icon file used for clip mask.
 	var/clip_mask_state = null //Icon state to generate clip mask. Clip mask is used to 'clip' off the lower part of clothing such as jumpsuits & full suits.
 	var/icon/clip_mask = null //Instantiated clip mask of given icon and state
-	var/offset_x = 0
-	var/offset_y = 0
-	var/mob_offset_x = 0
-	var/mob_offset_y = 0
+	var/offset_x = 0 as num
+	var/offset_y = 0 as num
+	var/mob_offset_x = 0 as num
+	var/mob_offset_y = 0 as num
 
 	// Taur Loafing - IMPORTANT, READ BELOW.
 	///IF SET TO TRUE, THE icon_state, extra_overlay, and extra_overlay2 MUST BE IN WHATEVER YOU SET icon_loaf to!
 	///ADDITIONALLY, IF YOU ADD A SPECIAL VWAG, YOU NEED TO INCLUDE ani_state, extra_overlay_w, and extra_overlay2_w INTO icon_loaf TOO!
-	var/can_loaf = FALSE
-	var/loaf_offset = 0
+	var/can_loaf = FALSE as num
+	var/loaf_offset = 0 as num
 	// Dirs in which the tail renders under the clothing (lower layer); other dirs put it over
 	// the uniform (TAIL_UPPER_LAYER). Facing north the tail hangs over the pants — see get_tail_layer().
 	var/list/lower_layer_dirs
 	var/icon_loaf = null
 
 	// Taur Vore
-	var/vore_tail_sprite_variant = ""
-	var/belly_variant_when_loaf = FALSE
-	var/fullness_icons = 0
-	var/struggle_anim = FALSE
+	var/vore_tail_sprite_variant = "" as text
+	var/belly_variant_when_loaf = FALSE as num
+	var/fullness_icons = 0 as num
+	var/struggle_anim = FALSE as num
 	var/bellies_icon_path = 'icons/mob/vore/Taur_Bellies.dmi'
 
 /datum/sprite_accessory/tail/get_color_channel_count()

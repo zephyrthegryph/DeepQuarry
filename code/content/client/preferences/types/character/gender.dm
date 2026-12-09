@@ -7,7 +7,7 @@
 	savefile_identifier = PREFERENCE_CHARACTER
 	category = PREFERENCE_CATEGORY_MANUALLY_RENDERED
 	can_randomize = FALSE
-	var/default_species = SPECIES_HUMAN
+	var/default_species = SPECIES_HUMAN as text
 
 /// FBP check
 /datum/preference/choiced/gender/proc/is_fbp(datum/preferences/preferences)

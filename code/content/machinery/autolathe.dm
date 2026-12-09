@@ -23,11 +23,11 @@ MSG_DEF(autolathe/uploading, "You begin to upload %I% into %T%.", "%U% begins to
 	circuit = VARIANT(/obj/item/circuitboard/autolathe)
 
 	/// A map's word that the lathe starts hacked: its hack wire starts cut (mending it unhacks the lathe).
-	var/hacked_at_start = FALSE
+	var/hacked_at_start = FALSE as num
 	///Coefficient applied to consumed materials. Lower values result in lower material consumption.
-	var/creation_efficiency = 1
+	var/creation_efficiency = 1 as num
 	///modifier for lathe build speed. Lower values are faster.
-	var/lathe_build_rate = 0.8
+	var/lathe_build_rate = 0.8 as num
 	///Designs related to the autolathe
 	var/datum/techweb/autounlocking/stored_research_static
 	///Designs imported from technology disks that we can print.
@@ -35,7 +35,7 @@ MSG_DEF(autolathe/uploading, "You begin to upload %I% into %T%.", "%U% begins to
 	///The container to hold materials
 	var/datum/material_container/materials
 	///direction we output onto (if 0, on top of us)
-	var/drop_direction = 0
+	var/drop_direction = 0 as num
 	//looping sound for printing items
 	var/datum/looping_sound/lathe_print/print_sound
 	/// The print run under way (fabricator()), owned while it runs.

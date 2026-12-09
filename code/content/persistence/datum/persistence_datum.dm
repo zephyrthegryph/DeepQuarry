@@ -9,7 +9,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/persistent)
 	var/filename
 	var/entries_expire_at						// Set in rounds, this controls when the item is finally removed permanently regardless if cleaned or not.
 	var/entries_decay_at						// Set in rounds. This controls when item messages start getting scrambled.
-	var/entry_decay_weight = 0.5
+	var/entry_decay_weight = 0.5 as num
 	var/has_admin_data
 
 /datum/persistent/New()

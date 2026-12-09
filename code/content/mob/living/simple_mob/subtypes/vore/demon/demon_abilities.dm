@@ -236,7 +236,7 @@
 	act_message(src, T, MSG_SELF(span_notice("You shrink %T%.")), MSG_OTHERS(span_warning("%U% shrinks %T%!")))
 
 /mob/living/simple_mob/vore/demon
-	var/size_amount = RESIZE_TINY //Adding a var to keep track of sizespell setting
+	var/size_amount = RESIZE_TINY as num //Adding a var to keep track of sizespell setting
 
 /mob/living/simple_mob/vore/demon/proc/toggle_sizespell()
 	open_request(src, /datum/prompt/number, PROC_REF(sizespell_chosen), answerer = src, title = "Set Size", question = "Put the desired size ([RESIZE_MINIMUM * 100]-[RESIZE_MAXIMUM * 100]%)", default = size_amount * 100, max_value = RESIZE_MAXIMUM * 100, min_value = RESIZE_MINIMUM * 100, timeout = 0) //Stolen from sizegun code

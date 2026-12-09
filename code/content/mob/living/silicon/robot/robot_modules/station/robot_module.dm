@@ -6,7 +6,7 @@
 	w_class = ITEMSIZE_NO_CONTAINER
 	item_state = "std_mod"
 	var/pto_type = null
-	var/hide_on_manifest = FALSE
+	var/hide_on_manifest = FALSE as num
 	var/list/channels
 	var/list/networks
 	var/languages = list(LANGUAGE_SOL_COMMON= 1,
@@ -24,8 +24,8 @@
 					LANGUAGE_DAEMON		= 0,
 					LANGUAGE_ENOCHIAN	= 0,
 					LANGUAGE_DRUDAKAR	= 0)
-	var/can_be_pushed = 0
-	var/no_slip = 0
+	var/can_be_pushed = 0 as num
+	var/no_slip = 0 as num
 	var/list/modules = list() // ALLOW(instance_list): d: every robot module holds its items
 	var/list/datum/matter_synth/synths = list() // ALLOW(instance_list): d: filled per module type when the module is created
 	var/list/emag = list() // ALLOW(instance_list): d: robot module item lists, filled per module type
@@ -43,11 +43,11 @@
 	/// Staffing key this module counts toward for event weighting (DEPARTMENT_* or job title). Null for none.
 	var/staffing_role
 	/// Can name door and windoor assemblies.
-	var/names_assemblies = FALSE
+	var/names_assemblies = FALSE as num
 	/// Accepts trash fed to it.
-	var/eats_trash = FALSE
+	var/eats_trash = FALSE as num
 	/// Can use the security emotes.
-	var/security_emotes = FALSE
+	var/security_emotes = FALSE as num
 
 CAPABILITIES(/obj/item/robot_module)
 	setup(PROC_REF(configure_robot_module))

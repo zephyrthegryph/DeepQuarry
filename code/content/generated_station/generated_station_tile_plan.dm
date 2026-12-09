@@ -20,7 +20,7 @@
 	var/local_y
 	var/owner_id
 	var/zone_id
-	var/structure_kind = GENERATED_STATION_TILE_EXTERIOR
+	var/structure_kind = GENERATED_STATION_TILE_EXTERIOR as text
 	var/floor_type
 	var/access_id
 	var/door_type
@@ -70,7 +70,7 @@
 	var/tmp/list/seal_open
 	var/tmp/list/seal_visited
 	var/tmp/list/seal_queued
-	var/tmp/seal_open_count = 0
+	var/tmp/seal_open_count = 0 as num
 
 CAPABILITIES(/datum/generated_station_tile_plan)
 	owns_many(nameof(tiles))

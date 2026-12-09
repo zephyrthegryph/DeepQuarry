@@ -8,7 +8,7 @@
 	)
 	mid_length = 1.9 SECONDS //someone make this loop better please, i'm no good at sound. the clips should be 2 seconds exact but there's a gap if it's set to 2
 	end_sound = 'sound/items/small_motor/motor_end.ogg'
-	var/speed = 1
+	var/speed = 1 as num
 
 /datum/looping_sound/small_motor/get_sound(starttime)
 	speed = clamp(speed, 1, 3)

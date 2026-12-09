@@ -3,7 +3,7 @@
 
 /obj/item/spacecash
 	name = "0 Thaler"
-	var/initial_name = "Thaler"
+	var/initial_name = "Thaler" as text
 	desc = "It's worth 0 Thalers."
 	gender = PLURAL
 	icon = 'icons/obj/economy.dmi'
@@ -12,10 +12,10 @@
 	density = FALSE
 	anchored = FALSE
 	w_class = ITEMSIZE_SMALL
-	var/access = ACCESS_CRATE_CASH
-	var/worth = 0
+	var/access = ACCESS_CRATE_CASH as num
+	var/worth = 0 as num
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 /obj/item/spacecash/proc/register_sellable(datum/act/timer/A)
 	make_sellable(/datum/sellable/spacecash)
@@ -23,7 +23,7 @@
 /obj/item/spacecash
 	/// Picked once at init: where this pile starts in the shared note layouts, so a redraw keeps
 	/// every banknote where it was.
-	var/note_seed = 0
+	var/note_seed = 0 as num
 
 /// The scattered note transforms, rolled once for the whole round and shared by every pile.
 GLOBAL_LIST_INIT(spacecash_note_layouts, build_spacecash_note_layouts())
@@ -191,7 +191,7 @@ CAPABILITIES(/obj/item/spacecash)
 	initial_name = "charge card"
 	icon_state = "efundcard"
 	desc = "A card that holds an amount of money."
-	var/owner_name = "" //So the ATM can set it so the EFTPOS can put a valid name on transactions.
+	var/owner_name = "" as text //So the ATM can set it so the EFTPOS can put a valid name on transactions.
 	special_handling = TRUE
 
 CAPABILITIES(/obj/item/spacecash/ewallet)

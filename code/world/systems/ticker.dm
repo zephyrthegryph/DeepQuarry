@@ -7,53 +7,53 @@ SYSTEM_DEF(ticker)
 	periodic_runlevels = RUNLEVEL_LOBBY | RUNLEVEL_SETUP | RUNLEVEL_GAME
 
 	/// state of current round (used by process()) Use the defines GAME_STATE_* !
-	var/current_state = GAME_STATE_STARTUP
+	var/current_state = GAME_STATE_STARTUP as num
 	/// How many times the lobby windows were pushed (a state change or an immediate-start change); tests read it.
-	var/lobby_refreshes = 0
+	var/lobby_refreshes = 0 as num
 	/// Boolean to track if round should be forcibly ended next ticker tick.
 	/// Set by admin intervention ([ADMIN_FORCE_END_ROUND])
 	/// or a "round-ending" event, like summoning Nar'Sie, a blob victory, the nuke going off, etc. ([FORCE_END_ROUND])
-	var/force_ending = END_ROUND_AS_NORMAL
+	var/force_ending = END_ROUND_AS_NORMAL as num
 	/// If TRUE, there is no lobby phase, the game starts immediately.
-	var/start_immediately = FALSE
+	var/start_immediately = FALSE as num
 	/// The lobby was told the round waits for the map's first draws (once).
-	var/draws_wait_announced = FALSE
+	var/draws_wait_announced = FALSE as num
 	/// Boolean to track and check if our subsystem setup is done.
-	var/setup_done = FALSE
+	var/setup_done = FALSE as num
 
 	var/datum/game_mode/mode = null
 
 	var/list/datum/mind/minds = list() //The characters in the game. Used for objective tracking.
 
-	var/delay_end = FALSE //if set true, the round will not restart on it's own
-	var/admin_delay_notice = "" //a message to display to anyone who tries to restart the world after a delay
-	var/ready_for_reboot = FALSE //all roundend preparation done with, all that's left is reboot
+	var/delay_end = FALSE as num //if set true, the round will not restart on it's own
+	var/admin_delay_notice = "" as text //a message to display to anyone who tries to restart the world after a delay
+	var/ready_for_reboot = FALSE as num //all roundend preparation done with, all that's left is reboot
 
-	var/tipped = FALSE //Did we broadcast the tip of the day yet?
+	var/tipped = FALSE as num //Did we broadcast the tip of the day yet?
 
 	/// The stage setup() is in, and when it began (setup_stage()).
 	var/setup_stage_name
-	var/setup_stage_at = 0
+	var/setup_stage_at = 0 as num
 
 	var/timeLeft //pregame timer
 	COOLDOWN_DECLARE(start_at)
 
 
 	/// Num of players, used for pregame stats on statpanel
-	var/totalPlayers = 0
+	var/totalPlayers = 0 as num
 	/// Num of ready players, used for pregame stats on statpanel (only viewable by admins)
-	var/totalPlayersReady = 0
+	var/totalPlayersReady = 0 as num
 	/// Num of ready admins, used for pregame stats on statpanel (only viewable by admins)
-	var/total_admins_ready = 0
+	var/total_admins_ready = 0 as num
 
 	var/list/queued_players = list() //used for join queues when the server exceeds the hard population cap
 
 
-	var/roundend_check_paused = FALSE
+	var/roundend_check_paused = FALSE as num
 
-	var/round_start_time = 0
+	var/round_start_time = 0 as num
 	var/list/round_start_events
-	var/end_state = "undefined"
+	var/end_state = "undefined" as text
 
 	/// People who have been commended and will receive a heart
 	var/list/hearts
@@ -64,14 +64,14 @@ SYSTEM_DEF(ticker)
 	/// Default time to wait before rebooting in desiseconds.
 	var/const/restart_timeout = 4 MINUTES
 	/// Track where we are ending game/round
-	var/end_game_state = END_GAME_NOT_OVER
+	var/end_game_state = END_GAME_NOT_OVER as num
 	/// Time remaining until restart in desiseconds
 	var/restart_timeleft
 	/// world.time of last restart warning.
-	var/last_restart_notify = 0
+	var/last_restart_notify = 0 as num
 
 /// Time left until a scheduled reboot; announce_countdown() counts it down while it is above zero.
-/datum/system/ticker/var/tmp/reboot_countdown_left = 0
+/datum/system/ticker/var/tmp/reboot_countdown_left = 0 as num
 
 /// Sets the time left and arms (or, at zero, cancels) the countdown's next announcement.
 /datum/system/ticker/proc/set_reboot_countdown_left(value)

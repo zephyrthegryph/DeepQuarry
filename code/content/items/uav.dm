@@ -16,7 +16,7 @@
 
 	max_integrity = 100
 
-	var/power_per_process = 50 // About 6.5 minutes of use on a high-cell (10,000)
+	var/power_per_process = 50 as num // About 6.5 minutes of use on a high-cell (10,000)
 
 	var/datum/effect/effect/system/ion_trail_follow/ion_trail
 
@@ -24,7 +24,7 @@
 	var/tmp/list/masters
 
 	// So you know which is which
-	var/nickname = "Unnamed UAV"
+	var/nickname = "Unnamed UAV" as text
 
 	// Radial menu
 	var/static/image/radial_pickup = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_pickup")
@@ -36,7 +36,7 @@
 	COOLDOWN_DECLARE(next_move)
 
 	// Idle shutdown time
-	var/no_masters_time = 0
+	var/no_masters_time = 0 as num
 
 CAPABILITIES(/obj/item/uav)
 	cell_grid(w = 1, h = 2, holds = nameof(cell), access = needs(req(PROC_REF(grid_screwdriver_held))))
@@ -237,7 +237,7 @@ CAPABILITIES(/obj/item/uav)
 
 // "2" is UAV_PAIRING.
 
-/obj/item/uav/var/state = UAV_OFF
+/obj/item/uav/var/state = UAV_OFF as num
 
 /// Whether it flies (the every() gate, polled).
 /obj/item/uav/proc/is_flying(datum/act/A)

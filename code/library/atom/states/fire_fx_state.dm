@@ -5,7 +5,7 @@
 	parent_type = /datum/lazy_state
 	/// The fields of one holder's row.
 	var/burn_ended_by
-	var/burn_fuel = 0
+	var/burn_fuel = 0 as num
 	var/burn_overlay
 	var/burn_particle_type
 	var/burning_particles

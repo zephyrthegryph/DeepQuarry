@@ -22,7 +22,7 @@
 	/// Current amount of stacks we have
 	var/stacks
 	/// Maximum of stacks that we could possibly get
-	var/stack_limit = MAX_FIRE_STACKS
+	var/stack_limit = MAX_FIRE_STACKS as num
 	/// What status effect types do we remove uppon being applied. These are just deleted without any deduction from our or their stacks when forced.
 	var/list/enemy_types
 	/// What status effect types do we merge into if they exist. Ignored when forced.
@@ -30,7 +30,7 @@
 	/// What status effect types do we override if they exist. These are simply deleted when forced.
 	var/list/override_types
 	/// For how much firestacks does one our stack count
-	var/stack_modifier = 1
+	var/stack_modifier = 1 as num
 
 /datum/status_effect/fire_handler/refresh(mob/living/new_owner, new_stacks, forced = FALSE)
 	if(forced)
@@ -140,7 +140,7 @@
 	stack_modifier = 1
 
 	/// If we're on fire
-	var/on_fire = FALSE
+	var/on_fire = FALSE as num
 	/// Reference to the mob light emitter itself
 	var/obj/effect/dummy/lighting_obj/moblight
 	/// Type of mob light emitter we use when on fire

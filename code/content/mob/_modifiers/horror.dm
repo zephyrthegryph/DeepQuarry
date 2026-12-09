@@ -344,19 +344,19 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 	stacks = MODIFIER_STACK_EXTEND
 
 	///Cooldown on how often we can revive.
-	var/revival_cooldown = 60 SECONDS
+	var/revival_cooldown = 60 SECONDS as num
 
 	///How often do we do a 'heal tick' ?
-	var/heal_tick_cooldown = 5 SECONDS
+	var/heal_tick_cooldown = 5 SECONDS as num
 
 	///What chance is there per tick that we unsheath an armblade and face someone?
-	var/blade_chance = 1
+	var/blade_chance = 1 as num
 
 	///What is the chance that we inject a paralyze a nearby crewmember that is standing too close to us?
-	var/injection_chance = 3
+	var/injection_chance = 3 as num
 
 	///How long can we upkeep our armor?
-	var/armor_duration = 5 MINUTES
+	var/armor_duration = 5 MINUTES as num
 
 /// Per-application state of redspace corruption (body_effect_state() on the corrupted mob).
 /datum/redspace_corruption_state
@@ -365,13 +365,13 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 	///When did we last do a 'heal tick' ?
 	COOLDOWN_DECLARE(heal_tick_cooldown_until)
 	///If we have our flesh armor deployed or not.
-	var/armor_deployed = FALSE
+	var/armor_deployed = FALSE as num
 	///When deployed armor expires while alive (armor_duration after deploy)
 	COOLDOWN_DECLARE(armor_expire_cooldown)
 	///When deployed armor expires while dead (armor_duration * 2 after deploy)
 	COOLDOWN_DECLARE(armor_expire_dead_cooldown)
 	///What is our hivemind name?
-	var/speech_name = "The Unseen Horror"
+	var/speech_name = "The Unseen Horror" as text
 
 /// The hivemind name of a corrupted mob, or null when it isn't corrupted.
 /mob/living/proc/redspace_speech_name()

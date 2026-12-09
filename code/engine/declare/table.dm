@@ -43,15 +43,15 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_table)
 	/// var names of the rel_grants() entries (relation-scoped grants), or null.
 	var/list/rel_grant_vars
 	/// TRUE when the type declares a while_slotted() entry: the ledger asks before it spends anything on a slot move (scopes.dm).
-	var/has_slotted = FALSE
+	var/has_slotted = FALSE as num
 	/// TRUE when the type declares a type-level entry of a condition-scoped kind (cond_scope.dm).
-	var/has_cond_scoped = FALSE
+	var/has_cond_scoped = FALSE as num
 	/// ENGINE_HOOK_*: the lifecycle work an instance of the type needs.
-	var/hook_flags = 0
+	var/hook_flags = 0 as num
 	/// compiled_entries()' cache: kind -> its centries, valid for `entries_items` (the items list it was built from) at `entries_items_len`.
 	var/list/entries_by_kind
 	var/list/entries_items
-	var/entries_items_len = 0
+	var/entries_items_len = 0 as num
 	/// A static table's (static_entries.dm): static kind -> what its engine made of the table's entry of that kind (static_built_of()), FALSE
 	/// for nothing; filled the first time a type of the table asks.
 	var/list/static_built

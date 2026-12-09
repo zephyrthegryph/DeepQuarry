@@ -2,7 +2,7 @@
 	name = "agent card"
 	icon_state = "generic-s"
 	assignment = "Agent"
-	var/electronic_warfare = 1
+	var/electronic_warfare = 1 as num
 	var/mob/registered_user
 
 	var/tmp/datum/tgui_module/agentcard/agentcard_module

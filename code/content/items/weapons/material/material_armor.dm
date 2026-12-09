@@ -3,12 +3,12 @@
 // Putting these at /clothing/ level saves a lot of code duplication in armor/helmets/gauntlets/etc
 /obj/item/clothing
 	var/datum/material/material = null // Why isn't this a datum?
-	var/applies_material_color = TRUE
-	var/unbreakable = FALSE
+	var/applies_material_color = TRUE as num
+	var/unbreakable = FALSE as num
 	var/default_material = null // Set this to something else if you want material attributes on init.
-	var/material_armor_modifier = 1 // Adjust if you want seperate types of armor made from the same material to have different protectiveness (e.g. makeshift vs real armor)
-	var/material_slowdown_modifier = 0
-	var/material_slowdown_multiplier = 0.5
+	var/material_armor_modifier = 1 as num // Adjust if you want seperate types of armor made from the same material to have different protectiveness (e.g. makeshift vs real armor)
+	var/material_slowdown_modifier = 0 as num
+	var/material_slowdown_multiplier = 0.5 as num
 
 /// Material clothing takes its material once its parents' init is done.
 /obj/item/clothing/proc/take_default_material()
@@ -314,7 +314,7 @@ CAPABILITIES(/obj/item/clothing/accessory/material/makeshift/legguards)
 	unbreakable = TRUE
 	force_divisor = 0.05 // Really bad as a weapon.
 	thrown_force_divisor = 0.2
-	var/wired = FALSE
+	var/wired = FALSE as num
 
 /obj/item/material/armor_plating/insert
 	unbreakable = FALSE

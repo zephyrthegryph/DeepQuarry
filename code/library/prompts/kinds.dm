@@ -19,30 +19,30 @@
 	/// The list window opens on this one.
 	var/default
 	/// A few choices as buttons instead of a list.
-	var/buttons = FALSE
+	var/buttons = FALSE as num
 	/// Inline only (asks(..., "inline" = TRUE)): the choices are shown as a grid of images ("bento"), or of spritesheet classes ("spritesheet"), and the
 	/// window answers with the index of one: the old bento modals. Null: a dropdown.
 	var/bento
 	/// A radial ring around `anchor` (default: the answerer) instead of a window.
-	var/radial = FALSE
+	var/radial = FALSE as num
 	/// Where the radial ring is drawn.
 	var/atom/anchor
 	/// The radial ring's radius in pixels (null: the ring's own).
 	var/radius
 	/// The radial ring shows each choice's name as a tooltip.
-	var/tooltips = FALSE
+	var/tooltips = FALSE as num
 	/// The ring's slice icon state.
-	var/radial_slice_icon = "radial_slice"
+	var/radial_slice_icon = "radial_slice" as text
 	/// A ring with one choice answers with it at once, without drawing (default off: the old radial kind turned it on).
-	var/autopick_single_option = FALSE
+	var/autopick_single_option = FALSE as num
 	/// The ring's entries slide out when it opens.
-	var/entry_animation = TRUE
+	var/entry_animation = TRUE as num
 	/// Hovering an entry picks it.
-	var/click_on_hover = FALSE
+	var/click_on_hover = FALSE as num
 	/// Draw the ring around the answerer, offset toward the anchor.
-	var/user_space = FALSE
+	var/user_space = FALSE as num
 	/// Drop an answer given out of reach (in_range) of the anchor, or of the subject when there is none.
-	var/require_near = FALSE
+	var/require_near = FALSE as num
 	/// The key GLOB.radial_menus holds the ring under (default: the answerer and the anchor); asking again with the same key closes the open ring.
 	var/uniqueid
 
@@ -166,7 +166,7 @@ CAPABILITIES(/datum/prompt/choice)
 	question = "Pick a color."
 	timeout = 60 SECONDS
 	/// What the picker starts on.
-	var/default = "#000000"
+	var/default = "#000000" as text
 
 /datum/prompt/color/normalize(given)
 	var/hex = sanitize_hexcolor(given, "invalid") // a null default would be taken for none given
@@ -187,8 +187,8 @@ CAPABILITIES(/datum/prompt/choice)
 	timeout = 60 SECONDS
 	var/list/choices
 	/// The fewest and most that may be ticked.
-	var/min_picks = 0
-	var/max_picks = 50
+	var/min_picks = 0 as num
+	var/max_picks = 50 as num
 
 /datum/prompt/checklist/normalize(given)
 	if(!islist(given))
@@ -222,8 +222,8 @@ CAPABILITIES(/datum/prompt/choice)
 	question = "Set the flags."
 	timeout = 5 MINUTES
 	var/bitfield
-	var/default = 0
-	var/editable = ALL
+	var/default = 0 as num
+	var/editable = ALL as num
 
 /datum/prompt/bitfield/normalize(given)
 	if(!isnum(given))
@@ -249,7 +249,7 @@ CAPABILITIES(/datum/prompt/choice)
 	timeout = 30 MINUTES
 	var/preview
 	var/list/default
-	var/matrix_only = FALSE
+	var/matrix_only = FALSE as num
 	/// The tgui state the window uses (null: always).
 	var/datum/tgui_state/ui_state
 

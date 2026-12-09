@@ -11,14 +11,14 @@
 	icon = 'icons/obj/device.dmi'
 	icon_state = "podzu" // podzu_o, headpod, zuman
 
-	var/loop_mode = JUKEMODE_PLAY_ONCE	// Behavior when finished playing a song
+	var/loop_mode = JUKEMODE_PLAY_ONCE as num	// Behavior when finished playing a song
 	var/tmp/datum/track/current_track	// Current track playing
 
-	var/playing = 0
-	var/volume = 1
+	var/playing = 0 as num
+	var/volume = 1 as num
 
-	var/media_url = ""
-	var/media_start_time = 0
+	var/media_url = "" as text
+	var/media_start_time = 0 as num
 
 	var/obj/item/headpods/deployed_headpods
 

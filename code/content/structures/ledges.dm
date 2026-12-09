@@ -4,7 +4,7 @@
 	icon = 'icons/obj/ledges.dmi'
 	density = TRUE
 	anchored = TRUE
-	var/solidledge = 1
+	var/solidledge = 1 as num
 	flags = ON_BORDER
 	layer = STAIRS_LAYER
 	icon_state = "ledge"

@@ -1,7 +1,7 @@
 /// Deterministic PRNG used for DM-side content selection after Rust has fixed
 /// the authoritative station geometry.
 /datum/generated_station_prng
-	var/state = 1
+	var/state = 1 as num
 
 /datum/generated_station_prng/New(seed)
 	..()

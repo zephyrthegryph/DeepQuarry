@@ -8,15 +8,15 @@
  */
 /datum/experiment
 	/// Name that distinguishes the experiment
-	var/name = "Experiment"
+	var/name = "Experiment" as text
 	/// A brief description of the experiment to be shown as details
-	var/description = "Base experiment"
+	var/description = "Base experiment" as text
 	/// A descriptive tag used on UI elements to denote 'types' of experiments
-	var/exp_tag = EXPERIMENT_TAG_BASE
+	var/exp_tag = EXPERIMENT_TAG_BASE as text
 	/// A list of types that are allowed to experiment with this dastum
 	var/list/allowed_experimentors
 	/// Whether the experiment has been completed
-	var/completed = FALSE
+	var/completed = FALSE as num
 	/// Traits related to the experiment
 	var/traits
 	/// A textual hint shown on the UI in a tooltip to help a user determine how to perform

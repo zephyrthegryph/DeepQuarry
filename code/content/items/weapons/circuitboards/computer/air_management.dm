@@ -5,7 +5,7 @@
 /obj/item/circuitboard/air_management
 	name = T_BOARD("atmosphere monitoring console")
 	build_path = /obj/machinery/computer/general_air_control
-	var/frequency = PUMPS_FREQ
+	var/frequency = PUMPS_FREQ as num
 
 /obj/item/circuitboard/air_management/tank_control
 	name = T_BOARD("tank control")

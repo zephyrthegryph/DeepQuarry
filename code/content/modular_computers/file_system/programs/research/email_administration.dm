@@ -13,7 +13,7 @@
 
 	var/tmp/datum/computer_file/data/email_account/current_account
 	var/tmp/datum/computer_file/data/email_message/current_message
-	var/error = ""
+	var/error = "" as text
 
 CAPABILITIES(/datum/computer_file/program/email_administration)
 	ref_one(nameof(current_account), /datum/computer_file/data/email_account)

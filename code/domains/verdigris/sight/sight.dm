@@ -9,9 +9,9 @@ SYSTEM_DEF(sight)
 	/// every flush.
 	var/list/dirty_turfs = list()
 	/// Cumulative counters (flushes, cells sent, view reads).
-	var/flushes = 0
-	var/cells_sent = 0
-	var/views = 0
+	var/flushes = 0 as num
+	var/cells_sent = 0 as num
+	var/views = 0 as num
 
 /datum/system/sight/reactions()
 	. = ..()

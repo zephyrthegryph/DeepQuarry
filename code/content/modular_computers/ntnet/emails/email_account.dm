@@ -4,16 +4,16 @@
 	var/list/spam = list() // ALLOW(instance_list): the mailbox list is live per-account state: always in use, so a lazy list saves nothing
 	var/list/deleted = list() // ALLOW(instance_list): the mailbox list is live per-account state: always in use, so a lazy list saves nothing
 
-	var/login = ""
-	var/password = ""
+	var/login = "" as text
+	var/password = "" as text
 	/// Whether you can log in with this account. Set to FALSE for system accounts.
-	var/can_login = TRUE
+	var/can_login = TRUE as num
 	/// Whether the account is banned by the SA.
-	var/suspended = FALSE
+	var/suspended = FALSE as num
 	var/connected_clients
 
-	var/fullname	= "N/A"
-	var/assignment	= "N/A"
+	var/fullname	= "N/A" as text
+	var/assignment	= "N/A" as text
 
 
 /datum/computer_file/data/email_account/calculate_size()

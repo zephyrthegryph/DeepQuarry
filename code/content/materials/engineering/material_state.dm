@@ -27,24 +27,24 @@
 	/// The thermal and exposure simulation this assembly runs (owned; made by material_service_event()).
 	var/datum/material_service/service
 	/// Bumped by material_service_changed(); diagnostics restart an observation when it moves.
-	var/configuration_revision = 0
+	var/configuration_revision = 0 as num
 	/// "ME-n": the diagnostics identity, given when the service first starts.
 	var/assembly_id
 	/// TRUE for player-fabricated or deliberately reconfigured assemblies. Map defaults remain inspectable
 	/// without enrolling every machine in exposure.
-	var/custom = FALSE
+	var/custom = FALSE as num
 	/// The event that last admitted or woke the service.
 	var/last_event
 	/// Percent of the wetted liner that is left (0 = perforated).
-	var/liner_integrity = 100
+	var/liner_integrity = 100 as num
 	/// Percent of the exterior surface that is left (0 = eaten through).
-	var/exterior_integrity = 100
+	var/exterior_integrity = 100 as num
 	/// Accumulated differential-pressure fatigue, percent (100 = the assembly yields).
-	var/fatigue = 0
+	var/fatigue = 0 as num
 	/// TRUE while the pressure boundary is breached and gas moves through it.
-	var/leaking = FALSE
+	var/leaking = FALSE as num
 	/// world.time of the last process_material_environment_now() sample.
-	var/last_process = 0
+	var/last_process = 0 as num
 
 CAPABILITIES(/datum/material_assembly)
 	owns_one(nameof(service), /datum/material_service)
@@ -89,13 +89,13 @@ CAPABILITIES(/datum/material_assembly)
 	/// MAT_* name of the material the item was engineered from, and the application profile that did it.
 	var/engineered_id
 	var/profile
-	var/surgery_cleanliness_bonus = 0
-	var/tool_quality_bonus = 0
+	var/surgery_cleanliness_bonus = 0 as num
+	var/tool_quality_bonus = 0 as num
 	/// Effective physical values consumed by integrity, throwing, power and examination.
-	var/effective_density = 0
-	var/effective_electrical_resistance = 0
-	var/accuracy_delta = 0
-	var/recoil_delta = 0
+	var/effective_density = 0 as num
+	var/effective_electrical_resistance = 0 as num
+	var/accuracy_delta = 0 as num
+	var/recoil_delta = 0 as num
 	/// The physical-response state of an item made of an engineered material (owned; hooks its events).
 	var/datum/material_response/response
 

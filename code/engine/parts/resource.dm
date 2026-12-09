@@ -19,16 +19,16 @@
 /datum/reservation
 	var/res_id
 	var/datum/holder
-	var/amount = 0
+	var/amount = 0 as num
 	/// The op's key: a record row names it. (The act itself is pooled and is not kept.)
 	var/op_key
 	/// The context fields an adapter's commit needs after the act moved on (the held item a stack commit consumes, the actor).
 	var/datum/held
 	var/datum/actor
 	/// TRUE when a put_in() already moved the reserved units (a stack split), so the commit consumes nothing further.
-	var/moved = FALSE
+	var/moved = FALSE as num
 	/// Set when the reservation ended (committed or released): a second end is a bug.
-	var/ended = FALSE
+	var/ended = FALSE as num
 
 /datum/rx_state
 	/// Open reservations held against this entity (lazy).
@@ -53,7 +53,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/resource)
 /datum/resource
 	/// RES_X.
 	var/res_id
-	var/name = "resource"
+	var/name = "resource" as text
 
 /// The entity whose store holds the amount: the actor by default.
 /datum/resource/proc/holder_of(datum/act/op/A)

@@ -15,7 +15,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/catslug/custom/pilotslug)
 	after_init(0, then(PROC_REF(take_a_helm))) // once the map has loaded: the helms are placed
 
 /// One in four Purrvericks start at a ship's helm (rolls()).
-/mob/living/simple_mob/vore/alienanimals/catslug/custom/pilotslug/var/takes_a_helm = FALSE
+/mob/living/simple_mob/vore/alienanimals/catslug/custom/pilotslug/var/takes_a_helm = FALSE as num
 
 /// Sits at a random helm on a player level, open to ghosts (after_init()).
 /mob/living/simple_mob/vore/alienanimals/catslug/custom/pilotslug/proc/take_a_helm(datum/act/timer/A)

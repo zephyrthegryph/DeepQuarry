@@ -6,14 +6,14 @@
 	density = TRUE
 	on = 0
 	var/obj/item/cell/cell = null
-	var/use = 200 // 200W light
-	var/unlocked = 0
-	var/open = 0
-	var/brightness_on = 8		//can't remember what the maxed out value is
+	var/use = 200 as num // 200W light
+	var/unlocked = 0 as num
+	var/open = 0 as num
+	var/brightness_on = 8 as num		//can't remember what the maxed out value is
 	/// A nearly flat cell makes the light flicker for a moment (the draw dims it while this is set).
-	var/flickering = FALSE
+	var/flickering = FALSE as num
 	/// Whether the cell can feed the light a step (runs_on_cell() writes it when it crosses, not once per step).
-	var/cell_powered = FALSE
+	var/cell_powered = FALSE as num
 
 
 CAPABILITIES(/obj/machinery/floodlight)

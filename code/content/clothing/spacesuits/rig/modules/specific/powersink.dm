@@ -13,7 +13,7 @@
 	interface_desc = "Colloquially known as a power siphon, this module drains power through the suit hands into the suit battery."
 
 	var/tmp/atom/interfaced_with	// Currently draining power from this device.
-	var/total_power_drained = 0
+	var/total_power_drained = 0 as num
 	var/atom/drain_loc
 
 CAPABILITIES(/obj/item/rig_module/power_sink)

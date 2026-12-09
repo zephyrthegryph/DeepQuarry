@@ -20,7 +20,7 @@
 	activators = list("transmit" = IC_PINTYPE_PULSE_IN, "on transmit" = IC_PINTYPE_PULSE_OUT)
 	spawn_flags = IC_SPAWN_RESEARCH
 	power_draw_per_use = 500 // Inefficency has to come from somewhere.
-	var/amount_to_move = 5000
+	var/amount_to_move = 5000 as num
 
 /obj/item/integrated_circuit/power/transmitter/large
 	name = "large power transmission circuit"

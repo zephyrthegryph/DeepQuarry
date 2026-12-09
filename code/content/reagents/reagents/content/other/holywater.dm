@@ -15,7 +15,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_NO
 	industrial_use = REFINERYEXPORT_REASON_RAW
 	coolant_modifier = 1 // It's water
-	var/failed_message = FALSE
+	var/failed_message = FALSE as num
 
 /datum/reagent/water/holywater/affect_ingest(mob/living/carbon/M, alien, removed)
 	..()

@@ -5,13 +5,13 @@
 	equip_cooldown = 10
 	energy_drain = 0
 	range = MECH_MELEE
-	var/coeff = 100
+	var/coeff = 100 as num
 	var/fuel_type = /obj/item/stack/material/phoron
-	var/fuel_amount = 0
-	var/max_fuel = 150000
-	var/fuel_per_cycle_idle = 100
-	var/fuel_per_cycle_active = 500
-	var/power_per_cycle = 20
+	var/fuel_amount = 0 as num
+	var/max_fuel = 150000 as num
+	var/fuel_per_cycle_idle = 100 as num
+	var/fuel_per_cycle_active = 500 as num
+	var/power_per_cycle = 20 as num
 
 	equip_type = EQUIP_UTILITY
 
@@ -19,7 +19,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/generator)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	every(0.2 SECONDS, then(PROC_REF(generator_step)), when = nameof(generating))
 
-/obj/item/mecha_parts/mecha_equipment/generator/var/generating = FALSE
+/obj/item/mecha_parts/mecha_equipment/generator/var/generating = FALSE as num
 
 /// The fuel's name for messages. The fuel itself is only the fuel_amount count; no stack is held inside, because a held stack would be material the design never paid for.
 /obj/item/mecha_parts/mecha_equipment/generator/proc/fuel_name()

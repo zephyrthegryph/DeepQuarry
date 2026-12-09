@@ -219,7 +219,7 @@ GLOBAL_COUNTER(every_activation_parks)
 	/// The type-level every() entries (by their number among the type's) parked because their `when =` is false: nothing is scheduled for them.
 	var/list/every_parked
 	/// TRUE while an every_hop_watch follows the relation hops ("host.stat") the parked gates read (GLOB.every_hop_watches).
-	var/every_hop_on = FALSE
+	var/every_hop_on = FALSE as num
 
 /// Arms the type-level every() entries of `holder`, an interval from now on its clock. One whose `when =` is false now parks instead (see below).
 /proc/type_every_arm(datum/holder, datum/type_table/T)

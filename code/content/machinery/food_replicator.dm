@@ -7,13 +7,13 @@
 	density = TRUE
 	use_power = USE_POWER_IDLE
 
-	var/print_delay = 150
+	var/print_delay = 150 as num
 
-	var/efficiency = 1.35
-	var/speed = 1
+	var/efficiency = 1.35 as num
+	var/speed = 1 as num
 
 	var/obj/item/reagent_containers/container = null
-	var/printing = FALSE
+	var/printing = FALSE as num
 	var/list/products = list() // ALLOW(instance_list): d: the replicator menu, filled at init
 
 /obj/machinery/food_replicator/dismantle()

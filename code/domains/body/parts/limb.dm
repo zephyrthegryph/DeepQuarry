@@ -18,13 +18,13 @@
 
 /obj/item/organ/external
 	/// Cached sum of non-internal physical wound damage. Read via get_trauma().
-	var/tmp/trauma_cache = 0
+	var/tmp/trauma_cache = 0 as num
 	/// Cached sum of non-internal burn wound damage. Read via get_burn().
-	var/tmp/burn_cache = 0
+	var/tmp/burn_cache = 0 as num
 	/// Number of wounds (merged wounds count individually). Cached with the above.
-	var/tmp/number_wounds = 0
+	var/tmp/number_wounds = 0 as num
 	/// A wound changed since the caches were built.
-	var/tmp/integrity_dirty = FALSE
+	var/tmp/integrity_dirty = FALSE as num
 	/// D24: cached wound view, rebuilt with the integrity caches. Replaced (never
 	/// mutated) on rebuild, so a caller iterating it survives wounds closing.
 	var/tmp/list/wound_view

@@ -9,7 +9,7 @@
 	/// rate()'s memory: the last total seen for each counter key.
 	var/list/last_totals
 	/// What collect() cost since the service last reported it, ms.
-	var/cost_ms = 0
+	var/cost_ms = 0 as num
 	/// The source's name in its own cost metric (metrics/source/<name>/ms), from its type.
 	var/name
 
@@ -44,7 +44,7 @@
 	var/last_runtimes
 	/// The first sample's window reaches back into MC init (seconds-long ticks), which would skew
 	/// every round's tick statistics; tick usage is reported from the second sample on.
-	var/first_sample = TRUE
+	var/first_sample = TRUE as num
 
 /datum/metrics_source/server/collect(datum/system/server_metrics/M, dt)
 	if(first_sample)

@@ -3,8 +3,8 @@
  */
 /obj/item/toy/desk
 	icon = 'icons/obj/toy.dmi'
-	var/on = FALSE
-	var/activation_sound = SFX_MACHINES_CLICK
+	var/on = FALSE as num
+	var/activation_sound = SFX_MACHINES_CLICK as text
 
 /// The look (the draw sweep: from its template).
 /obj/item/toy/desk/draw(datum/look/look)

@@ -12,8 +12,8 @@ STATIC_ENTRY(machine_rules)
 
 /datum/type_trait/machine_rules
 	var/heat_dissipation = null
-	var/maintenance_flags = NONE
-	var/heat_output = 0
+	var/maintenance_flags = NONE as num
+	var/heat_output = 0 as num
 
 /datum/type_trait/machine_rules/copy_values(datum/type_trait/machine_rules/into)
 	into.heat_dissipation = heat_dissipation

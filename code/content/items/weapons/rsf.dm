@@ -27,9 +27,9 @@ GLOBAL_LIST_INIT(robot_glass_options, list(
 	density = FALSE
 	anchored = FALSE
 	MATERIAL_BULK(DEFAULT_WALL_MATERIAL, 25000)
-	var/stored_matter = 30
-	var/mode = "container"
-	var/glasstype_name = "metamorphic glass"
+	var/stored_matter = 30 as num
+	var/mode = "container" as text
+	var/glasstype_name = "metamorphic glass" as text
 
 	w_class = ITEMSIZE_NORMAL
 

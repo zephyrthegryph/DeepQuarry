@@ -175,7 +175,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/wt550)
 		list(mode_name="fire grenades",  burst=null, fire_delay=null, move_delay=null, use_launcher=1,    burst_accuracy=null, dispersion=null)
 		)
 
-	var/use_launcher = 0
+	var/use_launcher = 0 as num
 	var/obj/item/gun/launcher/grenade/underslung/launcher
 
 CAPABILITIES(/obj/item/gun/projectile/automatic/z8)
@@ -245,7 +245,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/z8)
 
 	one_handed_penalty = 90
 
-	var/cover_open = 0
+	var/cover_open = 0 as num
 
 	firemodes = list(
 		list(mode_name="semiauto",       burst=1, fire_delay=0.1,    move_delay=null, burst_accuracy=null, dispersion=null),
@@ -361,8 +361,8 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/as24)
 	magazine_type = /obj/item/ammo_magazine/m45uzi
 	allowed_magazines = list(/obj/item/ammo_magazine/m45uzi)
 	move_delay = 0 // Pistols have move_delay of 0
-	var/is64x32 = TRUE
-	var/is_picked_up = FALSE
+	var/is64x32 = TRUE as num
+	var/is_picked_up = FALSE as num
 	fire_sound = "sound/weapons/gunshot_pathetic.ogg"
 
 	firemodes = list(
@@ -779,7 +779,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/sol)
 		list(mode_name="15-round bursts.. unleash hell",	burst=15, move_delay=6, burst_accuracy = list(0,-1,-1,-2,-2,-2,-2,-2,-2,-2,-2,-2,-2,-2,-2), dispersion = list(0.6, 1.0, 1.0, 1.0, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2))
 		)
 
-	var/cover_open = 0
+	var/cover_open = 0 as num
 
 CAPABILITIES(/obj/item/gun/projectile/automatic/mg42)
 	configure(item_worn(slots = 0))

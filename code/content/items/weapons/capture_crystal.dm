@@ -7,20 +7,20 @@
 
 	/// The sparkle shown where the bound mob appears or disappears, and how long it lasts.
 	var/animation_icon = 'icons/obj/capture_crystal_vr.dmi'
-	var/animation_time = 1.1 SECONDS
+	var/animation_time = 1.1 SECONDS as num
 
-	var/active = FALSE					//Is it set up?
+	var/active = FALSE as num					//Is it set up?
 	var/mob/living/owner				//Reference to the owner
 	var/mob/living/bound_mob			//Reference to our bound mob
 	var/spawn_mob_type					//The kind of mob an inactive crystal will try to spawn when activated
-	var/activate_cooldown = 30 SECONDS	//How long do we wait between unleashing and recalling
+	var/activate_cooldown = 30 SECONDS as num	//How long do we wait between unleashing and recalling
 	/// Set by things that try to move the bound mob or capture things, until the cooldown is over.
-	var/recharging = FALSE
-	var/empty_icon = "empty"
-	var/full_icon = "full"
-	var/spawn_mob_name = "A mob"
-	var/capture_chance_modifier = 1		//So we can have special subtypes with different capture rates!
-	var/loadout = FALSE
+	var/recharging = FALSE as num
+	var/empty_icon = "empty" as text
+	var/full_icon = "full" as text
+	var/spawn_mob_name = "A mob" as text
+	var/capture_chance_modifier = 1 as num		//So we can have special subtypes with different capture rates!
+	var/loadout = FALSE as num
 
 CAPABILITIES(/obj/item/capture_crystal)
 	configure(item_rules(actions_types = list(/datum/action/item_action/command)))
@@ -431,7 +431,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 	buttons = TRUE
 	timeout = 0
 	var/mob/living/capturer
-	var/capturer_required = FALSE
+	var/capturer_required = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/crystal_capture)
 	ref_one(nameof(capturer), /mob/living)

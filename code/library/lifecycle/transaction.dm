@@ -297,7 +297,7 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 /// (QDEL_HINT_IWILLGC for handle-like datums, QDEL_HINT_HARDDEL_NOW, ...). Set it
 /// on the type instead of overriding Destroy() to return a hint. A type default:
 /// no per-instance cost.
-/datum/var/destroy_hint = QDEL_HINT_QUEUE
+/datum/var/destroy_hint = QDEL_HINT_QUEUE as num
 
 /// TRUE to refuse this qdel(): the object is left whole (checked before phase 0)
 /// and qdel() returns it to life. Singletons and pooled objects that only a forced

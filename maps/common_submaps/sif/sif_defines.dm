@@ -42,8 +42,8 @@
 
 // Bridge teleporters: a step moves you across the bridge, by the shift from where the trigger is placed.
 /obj/effect/step_trigger/teleporter/bridge
-	var/shift_x = 0
-	var/shift_y = 0
+	var/shift_x = 0 as num
+	var/shift_y = 0 as num
 
 /obj/effect/step_trigger/teleporter/bridge/Trigger(atom/movable/AM)
 	move_object(AM, locate(x + shift_x, y + shift_y, z))

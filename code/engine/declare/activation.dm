@@ -17,7 +17,7 @@
 	var/kind
 	/// TRUE: a type-level entry of this kind is applied as an activation of the holder that lives while its enclosing when() conditions hold
 	/// (cond_scope.dm), so the engine sees a type-level entry the way it sees a granted or slotted one, and its remove() runs when the scope ends.
-	var/cond_scoped = FALSE
+	var/cond_scoped = FALSE as num
 
 /// Checks an entry before anything is applied: null when it can apply, else the reason it cannot. Pure.
 /datum/entry_engine/proc/validate(datum/activation/A, datum/entry/E)
@@ -56,15 +56,15 @@
 	/// A datum or a SRC_* flyweight id.
 	var/source
 	/// The holder's slot (holder() reads it back): the activation keeps no reference to the datum it was applied to.
-	var/holder_slot = 0
-	var/scope = SCOPE_SOURCE
+	var/holder_slot = 0 as num
+	var/scope = SCOPE_SOURCE as num
 	/// Attach order across the round (stacking ties go to the first attached).
-	var/serial = 0
-	var/dead = FALSE
+	var/serial = 0 as num
+	var/dead = FALSE as num
 	/// Whether stacking lets this activation's behaviour run (STACK all, UNIQUE the first, BEST the strongest).
-	var/runs = TRUE
+	var/runs = TRUE as num
 	/// The capability's boolean state keys, one bit per key (cap_keys).
-	var/state = 0
+	var/state = 0 as num
 	/// The typed per-activation data, made on first use.
 	var/datum/cap_data/data
 	/// Entries this activation applied through an engine: list(entry, engine) pairs, in apply order.
@@ -73,8 +73,8 @@
 	var/list/owned
 	var/datum/activation/parent
 	/// A bound grant dies with its source even when timed.
-	var/bound = FALSE
-	var/lasts = 0
+	var/bound = FALSE as num
+	var/lasts = 0 as num
 	/// Scope data: the slot id (SCOPE_SLOT), the condition entry (SCOPE_COND), the relation var (SCOPE_RELATION).
 	var/scope_data
 
@@ -90,7 +90,7 @@ GLOBAL_VAR_INIT(activation_serial, 0)
 
 /datum/rx_state
 	/// Live capability membership, selection and lazy instance-data availability.
-	var/capability_generation = 0
+	var/capability_generation = 0 as num
 	/// The activations this datum carries as a holder (type-level ones are made lazily).
 	var/list/activations
 	/// The activations this datum is the source of.

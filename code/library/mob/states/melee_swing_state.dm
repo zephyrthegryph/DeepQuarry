@@ -2,9 +2,9 @@
 // read a field with STATE_GET(M, melee_swing, field), write with STATE_SET(M, melee_swing, field, value), end it with melee_swing_clear(M).
 
 /datum/melee_swing_state
-	var/is_swinging = FALSE
-	var/melee_swing_resolving = FALSE
-	var/melee_swing_serial = 0
+	var/is_swinging = FALSE as num
+	var/melee_swing_resolving = FALSE as num
+	var/melee_swing_serial = 0 as num
 
 /mob/living
 	var/datum/melee_swing_state/melee_swing

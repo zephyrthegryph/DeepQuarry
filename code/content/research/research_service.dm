@@ -6,7 +6,7 @@ SYSTEM_DEF(research)
 	// The old subsystem depended on SSmapping; boot right after it, as before.
 	needs = list(/datum/system/mapping)
 	/// Income period; must match the lane's `every`.
-	var/income_interval = 1 SECOND
+	var/income_interval = 1 SECOND as num
 	//TECHWEB STATIC
 	var/list/techweb_nodes = list() //associative id = node datum
 	var/list/techweb_designs = list() //associative id = node datum

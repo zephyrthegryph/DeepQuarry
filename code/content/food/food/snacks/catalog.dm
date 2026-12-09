@@ -23,8 +23,8 @@ CAPABILITIES(/obj/item/storage/box/admints)
 	desc = "A basket of chicken wings! Get some before they're all gone! Or maybe you're too late..."
 	icon = 'icons/obj/food.dmi'
 	icon_state = "wings5"
-	var/icon_base = "wings"
-	var/startswith = 5
+	var/icon_base = "wings" as text
+	var/startswith = 5 as num
 	grid_w = 3
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/chickenwing = 5
@@ -80,8 +80,8 @@ CAPABILITIES(/obj/item/storage/box/wings/bucket)
 	desc = "A box full of desatti brand jaffa cakes, with twelve in a pack!"
 	icon = 'icons/obj/food.dmi'
 	icon_state = "jaffacake_pack"
-	var/icon_base = "jaffacake_pack"
-	var/startswith = 12
+	var/icon_base = "jaffacake_pack" as text
+	var/startswith = 12 as num
 	grid_w = 6
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/jaffacake = 12
@@ -98,8 +98,8 @@ CAPABILITIES(/obj/item/storage/box/jaffacake)
 	desc = "A pack of wine gums, randomly assorted shapes and fruity flavours!"
 	icon = 'icons/obj/food_snacks.dmi'
 	icon_state = "winegum_pack"
-	var/icon_base = "winegum_pack"
-	var/startswith = 20
+	var/icon_base = "winegum_pack" as text
+	var/startswith = 20 as num
 	grid_w = 5
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/winegum = 3,
@@ -121,8 +121,8 @@ CAPABILITIES(/obj/item/storage/box/winegum)
 	desc = "A pack of sherbert saucers, delicious pure sugar barely held together in packets of rice paper!"
 	icon = 'icons/obj/food_snacks.dmi'
 	icon_state = "saucer_pack"
-	var/icon_base = "saucer_pack"
-	var/startswith = 20
+	var/icon_base = "saucer_pack" as text
+	var/startswith = 20 as num
 	grid_w = 5
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/saucer = 20,
@@ -139,8 +139,8 @@ CAPABILITIES(/obj/item/storage/box/saucer)
 	desc = "A box full of desatti brand custard cream biscuits!"
 	icon = 'icons/obj/food_snacks.dmi'
 	icon_state = "custard_cream_pack"
-	var/icon_base = "custard_cream_pack"
-	var/startswith = 12
+	var/icon_base = "custard_cream_pack" as text
+	var/startswith = 12 as num
 	grid_w = 6
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/custardcream = 12
@@ -157,8 +157,8 @@ CAPABILITIES(/obj/item/storage/box/custardcream)
 	desc = "A box full of desatti brand chocolate bourbon biscuits!"
 	icon = 'icons/obj/food_snacks.dmi'
 	icon_state = "bourbon_pack"
-	var/icon_base = "bourbon_pack"
-	var/startswith = 12
+	var/icon_base = "bourbon_pack" as text
+	var/startswith = 12 as num
 	grid_w = 6
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/bourbon = 12
@@ -175,8 +175,8 @@ CAPABILITIES(/obj/item/storage/box/bourbon)
 	desc = "A pack of foam bananas and shrimps, the shrimps apparently don't taste of seafood! Branded as Desatti Catering."
 	icon = 'icons/obj/food_snacks.dmi'
 	icon_state = "shrimpbanana_pack"
-	var/icon_base = "shrimpbanana_pack"
-	var/startswith = 20
+	var/icon_base = "shrimpbanana_pack" as text
+	var/startswith = 20 as num
 	grid_w = 5
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/foam_banana = 10,
@@ -196,8 +196,8 @@ CAPABILITIES(/obj/item/storage/box/shrimpsandbananas)
 	desc = "A pack of rhubarb and custard boiled sweets, the taste combination might sound usual, but they insist it's actually kind of okay!"
 	icon = 'icons/obj/food_snacks.dmi'
 	icon_state = "rhubarbcustard_pack"
-	var/icon_base = "rhubarbcustard_pack"
-	var/startswith = 15
+	var/icon_base = "rhubarbcustard_pack" as text
+	var/startswith = 15 as num
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/rhubarbcustard = 15,
 	)

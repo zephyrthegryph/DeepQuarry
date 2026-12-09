@@ -9,7 +9,7 @@
 	projectile_type = /obj/item/projectile/bullet/particle
 	fire_delay = 10
 	charge_cost = 200	//slightly more shots than lasers
-	var/safetycatch = 0 //if 1, won't let you fire in pressurised environment, rather than malfunctioning
+	var/safetycatch = 0 as num //if 1, won't let you fire in pressurised environment, rather than malfunctioning
 	var/obj/item/pressurelock/attached_safety
 	recoil_mode = 0
 

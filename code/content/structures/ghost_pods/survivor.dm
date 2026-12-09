@@ -3,36 +3,36 @@
 	name = "Emergency Cryopod"
 	desc = "A damaged cryopod smeared with blood. An injured body seems frozen in time within."
 	ghost_query_type = /datum/ghost_query/shipwreck_survivor
-	var/occupant_type = "shipwreck survivor"
+	var/occupant_type = "shipwreck survivor" as text
 
 	icon = 'icons/obj/Cryogenic2.dmi'
 	icon_state = "sleeper_1"
 	icon_state_opened = "sleeper_0"
 	density = TRUE
 
-	var/allow_appearance_change = TRUE
-	var/special_role = MODE_SURVIVOR //Set this to NULL as GM if you don't want the "survivor" stuff to fire.
+	var/allow_appearance_change = TRUE as num
+	var/special_role = MODE_SURVIVOR as text //Set this to NULL as GM if you don't want the "survivor" stuff to fire.
 	var/list/clothing_possibilities
 
-	var/start_injured = FALSE //failsafe to prevent accidentally making a pod that deals damage when not intended
+	var/start_injured = FALSE as num //failsafe to prevent accidentally making a pod that deals damage when not intended
 
-	var/suffer_brute = FALSE
-	var/brute_severity = 20 //We inflict UP TO this much damage. Range is 1 to this value
-	var/brute_instances = 3 //We inflict damage this many times. Helps spread it around multiple limbs!
+	var/suffer_brute = FALSE as num
+	var/brute_severity = 20 as num //We inflict UP TO this much damage. Range is 1 to this value
+	var/brute_instances = 3 as num //We inflict damage this many times. Helps spread it around multiple limbs!
 
 
-	var/suffer_burn = FALSE
-	var/burn_severity = 20
-	var/burn_instances = 3
+	var/suffer_burn = FALSE as num
+	var/burn_severity = 20 as num
+	var/burn_instances = 3 as num
 
-	var/suffer_toxloss = FALSE
-	var/tox_severity = 20
+	var/suffer_toxloss = FALSE as num
+	var/tox_severity = 20 as num
 
-	var/suffer_oxloss = FALSE
-	var/oxy_severity = 20
+	var/suffer_oxloss = FALSE as num
+	var/oxy_severity = 20 as num
 
-	var/suffer_cloneloss = FALSE
-	var/clone_severity = 5
+	var/suffer_cloneloss = FALSE as num
+	var/clone_severity = 5 as num
 
 CAPABILITIES(/obj/structure/ghost_pod/manual/survivor)
 	after_init(0, then(PROC_REF(init_clothing_setup)))

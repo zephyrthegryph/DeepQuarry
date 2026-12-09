@@ -11,11 +11,11 @@
 	/// Patient name at scan time.
 	var/patient_name
 	/// DIAG_STATUS_*.
-	var/status = DIAG_STATUS_ALIVE
+	var/status = DIAG_STATUS_ALIVE as text
 	/// Overall DIAG_BAND_*.
-	var/band = DIAG_BAND_NONE
+	var/band = DIAG_BAND_NONE as text
 	/// Feigned death was applied to this report.
-	var/fake_death = FALSE
+	var/fake_death = FALSE as num
 	/// world.time of death, when dead (or feigning it).
 	var/time_of_death
 
@@ -101,11 +101,11 @@ CAPABILITIES(/datum/diagnosis)
 /datum/diagnosis_finding
 	var/name
 	/// DIAG_FINDING_*.
-	var/kind = DIAG_FINDING_CONDITION
+	var/kind = DIAG_FINDING_CONDITION as text
 	/// DIAG_BAND_*.
-	var/band = DIAG_BAND_MINOR
+	var/band = DIAG_BAND_MINOR as text
 	/// Part name, when the profile localizes. Empty = systemic / unknown.
-	var/location = ""
+	var/location = "" as text
 	/// Clinical description, when the profile describes.
 	var/description
 	/// "new" / "worsening" / "improving" / "stable", when the profile trends.

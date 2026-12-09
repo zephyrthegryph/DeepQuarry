@@ -4,11 +4,11 @@ MATERIAL_MIX(/obj/item/syringe_cartridge, list(MAT_STEEL = 125, MAT_GLASS = 375)
 	desc = "An impact-triggered compressed gas cartridge that can be fitted to a syringe for rapid injection."
 	icon = 'icons/obj/ammo.dmi'
 	icon_state = "syringe-cartridge"
-	var/icon_flight = "syringe-cartridge-flight" //so it doesn't look so weird when shot
+	var/icon_flight = "syringe-cartridge-flight" as text //so it doesn't look so weird when shot
 	w_class = ITEMSIZE_TINY
 	var/tmp/obj/item/reagent_containers/syringe/syringe
 	/// Flying after being fired from a syringe gun: shows the flight sprite and no syringe, until it lands.
-	var/in_flight = FALSE
+	var/in_flight = FALSE as num
 
 
 /// The loaded syringe and its filling, drawn with the cartridge (the legacy look put them under the cartridge sprite; the look has no underlays).
@@ -98,7 +98,7 @@ CAPABILITIES(/obj/item/syringe_cartridge)
 	throw_distance = 10
 
 	var/list/darts
-	var/max_darts = 1
+	var/max_darts = 1 as num
 	var/tmp/obj/item/syringe_cartridge/next
 
 	special_handling = TRUE

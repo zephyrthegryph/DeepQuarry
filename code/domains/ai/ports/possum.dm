@@ -6,9 +6,9 @@
 // background behavior that runs on the slow tick.
 
 /mob/living/simple_mob/animal/passive/opossum
-	var/is_angry = FALSE
-	var/play_dead_until = 0
-	var/be_angery_until = 0
+	var/is_angry = FALSE as num
+	var/play_dead_until = 0 as num
+	var/be_angery_until = 0 as num
 
 TYPE_TABLE(/mob/living/simple_mob/animal/passive/opossum, get_ai_behaviors, list( \
 	/datum/ai_behavior/possum_play_dead, \

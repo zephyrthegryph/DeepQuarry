@@ -10,8 +10,8 @@
 
 	var/list/temp_access //to prevent agent cards stealing access as permanent
 	COOLDOWN_DECLARE(expiration_time)
-	var/expired = 0
-	var/reason = "NOT SPECIFIED"
+	var/expired = 0 as num
+	var/reason = "NOT SPECIFIED" as text
 	special_handling = TRUE
 
 /// Draws none of what the providers above draw.
@@ -113,9 +113,9 @@ CAPABILITIES(/obj/item/card/id/guest)
 
 	var/obj/item/card/id/giver
 	var/list/accesses
-	var/giv_name = "NOT SPECIFIED"
-	var/reason = "NOT SPECIFIED"
-	var/duration = 5
+	var/giv_name = "NOT SPECIFIED" as text
+	var/reason = "NOT SPECIFIED" as text
+	var/duration = 5 as num
 
 	var/list/internal_log
 	mode = 0  // 0 - making pass, 1 - viewing logs

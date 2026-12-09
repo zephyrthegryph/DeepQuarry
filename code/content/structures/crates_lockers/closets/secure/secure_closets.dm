@@ -6,9 +6,9 @@
 	density = TRUE
 	opened = 0
 	/// Whether it starts locked (a map says `locked = 0` for one that does not). The lock itself is the lock() capability's key: read it with lock_locked().
-	var/locked = 1
-	var/broken = 0
-	var/large = 1
+	var/locked = 1 as num
+	var/broken = 0 as num
+	var/large = 1 as num
 	wall_mounted = 0 //never solid (You can always pass over it)
 	max_integrity = 200
 	anchored = 1 // Making them properly IMMOBILE. Like the Desc says? Yeah...
@@ -118,7 +118,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet)
 /obj/structure/closet/secure_closet/mind
 	name = "mind secured locker"
 	var/datum/mind/owner
-	var/self_del = 1
+	var/self_del = 1 as num
 	/// The owner's picture at the time the locker was made, drawn on its door.
 	var/tmp/image/owner_picture
 	anchored = 0

@@ -37,15 +37,15 @@ CAPABILITIES(/datum/seed_pile)
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 
-	var/seeds_initialized = 0 // Map-placed ones break if seeds are loaded right at the start of the round, so we do it on the first interaction
+	var/seeds_initialized = 0 as num // Map-placed ones break if seeds are loaded right at the start of the round, so we do it on the first interaction
 	var/list/datum/seed_pile/piles // The machine's stock, filled at init
 	var/list/datum/seed_pile/piles_contra //Hacked.
 	var/list/starting_seeds
 	var/list/contraband_seeds //Seeds we only show if we've been hacked.
 	var/list/scanner // What properties we can view
-	var/smart = 0 //Used for hacking. Overrides the scanner.
-	var/hacked = 0
-	var/lockdown = 0
+	var/smart = 0 as num //Used for hacking. Overrides the scanner.
+	var/hacked = 0 as num
+	var/lockdown = 0 as num
 
 /// Shocks its users like an airlock: the shock wire cut (until mended) or pulsed (30 s); live only while operable (shock_live()).
 STAT(/obj/machinery/seed_storage, electrified, TOP, base = 0)

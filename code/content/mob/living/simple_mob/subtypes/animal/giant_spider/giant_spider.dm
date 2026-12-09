@@ -54,7 +54,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider/nurse/queen)
 /mob/living/simple_mob/animal/giant_spider/nurse/queen/event
 
 /mob/living/simple_mob/animal/giant_spider/nurse
-	var/can_lay_eggs = TRUE
+	var/can_lay_eggs = TRUE as num
 
 /mob/living/simple_mob/animal/giant_spider/nurse/eggless
 	can_lay_eggs = FALSE

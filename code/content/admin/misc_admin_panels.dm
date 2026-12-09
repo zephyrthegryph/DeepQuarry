@@ -189,8 +189,8 @@ CAPABILITIES(/datum/torban_panel)
 // ---- Admin Investigate log viewer ----------------------------------------
 
 /datum/investigate_panel
-	var/subject = ""
-	var/log_text = ""
+	var/subject = "" as text
+	var/log_text = "" as text
 
 /datum/investigate_panel/New(subj, text)
 	..()
@@ -531,8 +531,8 @@ GLOBAL_LIST_INIT(jobban_dept_layout, list(
 // ---- Vending log viewer --------------------------------------------------
 
 /datum/vending_log_panel
-	var/machine_name = ""
-	var/user_name = ""
+	var/machine_name = "" as text
+	var/user_name = "" as text
 	var/list/entries
 
 /datum/vending_log_panel/New(mach_name, viewer_name, list/log_entries)
@@ -566,7 +566,7 @@ CAPABILITIES(/datum/vending_log_panel)
 /datum/delete_book_panel
 	var/tmp/obj/machinery/librarycomp/our_comp
 	var/list/books
-	var/error_msg = ""
+	var/error_msg = "" as text
 
 
 /datum/delete_book_panel/New(obj/machinery/librarycomp/comp, list/book_rows, error)

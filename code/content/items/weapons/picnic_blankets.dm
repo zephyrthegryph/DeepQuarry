@@ -4,7 +4,7 @@
 /obj/item/picnic_blankets_carried
 	name = "picnic blanket"
 	desc = "A neatly folded picnic blanket!"
-	var/unfolded_desc = "Separates your meal from the dirty floor. Or table."
+	var/unfolded_desc = "Separates your meal from the dirty floor. Or table." as text
 	icon = 'icons/obj/picnic_vr.dmi'
 	icon_state = "picnic_carried"
 	w_class = ITEMSIZE_NORMAL
@@ -33,10 +33,10 @@ CAPABILITIES(/obj/item/picnic_blankets_carried)
 /obj/structure/picnic_blanket_deployed
 	name = "picnic blanket"
 	desc = "Separates your meal from the dirty floor. Or table."
-	var/folded_desc = "A neatly folded picnic blanket!"
+	var/folded_desc = "A neatly folded picnic blanket!" as text
 	icon = 'icons/obj/picnic_vr.dmi'
 	icon_state = "picnic_central"
-	var/blanket_type = CENTER
+	var/blanket_type = CENTER as num
 	layer = HIDING_LAYER - 0.01 //Stuff shouldn't be able to hide under the blanket on the ground
 	var/list/attached_blankets
 	anchored = TRUE
@@ -127,7 +127,7 @@ MSG_DEF_SELF(picnic_blanket/center, "Fold it up from the center.")
 //Set unfoldable to TRUE if want to prevent players from picking it up
 /obj/structure/picnic_blanket_deployed/for_mapping_use
 	name = "RENAME ME"
-	var/unfoldable = FALSE
+	var/unfoldable = FALSE as num
 
 
 

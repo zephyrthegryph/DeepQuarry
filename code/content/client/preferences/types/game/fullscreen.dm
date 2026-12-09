@@ -14,7 +14,7 @@
 
 /client
 	/// Whether this client's main window was last put into borderless fullscreen by fullscreen_apply().
-	var/fullscreen_applied = FALSE
+	var/fullscreen_applied = FALSE as num
 
 SCHEMA(/client, fullscreen_applied, num())
 

@@ -199,8 +199,8 @@ CAPABILITIES(/obj/item/cell/emergency_light)
 	icon = 'icons/obj/power_cells_old.dmi'
 	icon_state = "backup"
 	w_class = ITEMSIZE_SMALL
-	var/amount = 150
-	var/used = FALSE
+	var/amount = 150 as num
+	var/used = FALSE as num
 
 /obj/item/fbp_backup_cell/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
 	if(!used && ishuman(M))

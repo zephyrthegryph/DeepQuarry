@@ -7,8 +7,8 @@ MSG_DEF_SELF(holster/not_holsterable, "it isn't made for a holster")
 	slot = ACCESSORY_SLOT_WEAPON
 	concealed_holster = 1
 	var/obj/item/holstered = null // owned: the holstered item, kept in the holster's contents
-	var/holster_in = SFX_ITEMS_HOLSTERIN
-	var/holster_out = SFX_ITEMS_HOLSTEROUT
+	var/holster_in = SFX_ITEMS_HOLSTERIN as text
+	var/holster_out = SFX_ITEMS_HOLSTEROUT as text
 	w_class = ITEMSIZE_NORMAL
 
 /// Holsters take holsterable things; sheaths and special holsters list what they take.
@@ -183,7 +183,7 @@ CAPABILITIES(/obj/item/clothing/accessory/holster)
 	name = "rapier sheath"
 	desc = "A beautiful red sheath, probably for a beautiful blade."
 	icon_state = "sheath"
-	var/has_full_icon = 1
+	var/has_full_icon = 1 as num
 	overlay_state = "sheath"
 
 CAPABILITIES(/obj/item/clothing/accessory/holster/machete/rapier)

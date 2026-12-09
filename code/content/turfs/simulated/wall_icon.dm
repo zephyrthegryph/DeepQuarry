@@ -81,7 +81,7 @@ DECLARE_SHARED_CACHE_EX(wall_material_facts, GLOBAL_PROC_REF(build_wall_material
 
 
 /// The step of the damage overlay the wall shows (0: none), tracked so a hit redraws it: synced when the integrity or the material cap changes.
-/turf/simulated/wall/var/damage_step = 0
+/turf/simulated/wall/var/damage_step = 0 as num
 
 /turf/simulated/wall/proc/sync_damage_step()
 	var/damage_fraction = wall_damage_fraction()
@@ -188,7 +188,7 @@ PROC_SUMMARY(/turf/simulated/wall/proc/damage_overlay_of)
 
 
 /// The neighbours a wall joins (its adjacency() mask, code/engine/lifeforms/adjacency.dm): faces and corners.
-/turf/simulated/wall/var/smooth_mask = 0
+/turf/simulated/wall/var/smooth_mask = 0 as num
 
 /// adjacency() connects: a wall joins walls of a blending material and the low walls it takes.
 /turf/simulated/wall/proc/smooth_joins(atom/other, bit)

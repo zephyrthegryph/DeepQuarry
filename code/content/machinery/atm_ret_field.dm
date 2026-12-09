@@ -7,14 +7,14 @@
 	opacity = FALSE
 	density = FALSE
 	use_power = USE_POWER_IDLE
-	var/ispowered = TRUE
-	var/isactive = FALSE
-	var/wasactive = FALSE		//controls automatic reboot after power-loss
-	var/alwaysactive = FALSE	//for a special subtype
+	var/ispowered = TRUE as num
+	var/isactive = FALSE as num
+	var/wasactive = FALSE as num		//controls automatic reboot after power-loss
+	var/alwaysactive = FALSE as num	//for a special subtype
 
 
-	var/hatch_open = FALSE
-	var/wires_intact = TRUE
+	var/hatch_open = FALSE as num
+	var/wires_intact = TRUE as num
 	var/field_type = /obj/structure/atmospheric_retention_field
 	circuit = VARIANT(/obj/item/circuitboard/arf_generator)
 
@@ -180,7 +180,7 @@ CAPABILITIES(/obj/machinery/atmospheric_field_generator)
 	plane = MOB_PLANE
 	layer = ABOVE_MOB_LAYER
 	can_atmos_pass = ATMOS_PASS_NO
-	var/basestate = "arfg_field"
+	var/basestate = "arfg_field" as text
 
 	rad_insulation = RAD_LIGHT_INSULATION
 

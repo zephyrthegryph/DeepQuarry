@@ -50,7 +50,7 @@ GLOBAL_VAR_INIT(pool_poison, FALSE)
  */
 /datum/pooled
 	/// How many released objects the type keeps free; a release past it destroys the object.
-	var/pool_max_free = POOL_DEFAULT_MAX_FREE
+	var/pool_max_free = POOL_DEFAULT_MAX_FREE as num
 
 /datum/pooled/is_pooled()
 	return TRUE
@@ -152,18 +152,18 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/object_pool)
 	/// The POOL_RESET_LIST vars of `plan`.
 	var/list/list_names
 	/// Releases whose compiled reset (pool_reset_direct()) was checked against the generic one (test builds).
-	var/direct_checked = 0
-	var/max_free = POOL_DEFAULT_MAX_FREE
-	var/dropped = 0
-	var/created = 0
-	var/taken = 0
-	var/released = 0
-	var/out = 0
-	var/peak_out = 0
-	var/double_releases = 0
-	var/poisoned = 0
-	var/use_after_release = 0
-	var/refused_qdels = 0
+	var/direct_checked = 0 as num
+	var/max_free = POOL_DEFAULT_MAX_FREE as num
+	var/dropped = 0 as num
+	var/created = 0 as num
+	var/taken = 0 as num
+	var/released = 0 as num
+	var/out = 0 as num
+	var/peak_out = 0 as num
+	var/double_releases = 0 as num
+	var/poisoned = 0 as num
+	var/use_after_release = 0 as num
+	var/refused_qdels = 0 as num
 
 
 /datum/object_pool/New(pool_type)

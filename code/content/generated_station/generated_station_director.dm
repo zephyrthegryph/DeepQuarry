@@ -4,9 +4,9 @@
 	var/category
 	var/details
 	var/source_department_id
-	var/confidence = 0
-	var/created_at = 0
-	var/expires_at = 0
+	var/confidence = 0 as num
+	var/created_at = 0 as num
+	var/expires_at = 0 as num
 	/// Relation view: the atom (or turf) this report is about.
 	var/atom/target
 
@@ -37,9 +37,9 @@ CAPABILITIES(/datum/generated_station_knowledge_report)
 	var/squad_id
 	var/report_id
 	var/kind
-	var/global_coordination = FALSE
-	var/state = GENERATED_STATION_ORDER_PENDING
-	var/created_at = 0
+	var/global_coordination = FALSE as num
+	var/state = GENERATED_STATION_ORDER_PENDING as num
+	var/created_at = 0 as num
 
 /// Event-driven strategic state for one station. Producers submit observations
 /// and capability changes directly; this layer never discovers state by polling mobs.
@@ -50,7 +50,7 @@ SERIAL_DEF(station_order, 1, FALSE)
 
 /datum/generated_station_director
 	var/tmp/datum/generated_station_simulation/simulation
-	var/alert_level = GENERATED_STATION_ALERT_GREEN
+	var/alert_level = GENERATED_STATION_ALERT_GREEN as num
 	var/list/local_alert_levels
 	var/list/department_connected
 	var/list/reports
@@ -60,8 +60,8 @@ SERIAL_DEF(station_order, 1, FALSE)
 	var/list/squads
 	var/list/orders
 	var/list/dirty_departments
-	var/strategic_dirty = TRUE
-	var/strategic_online = FALSE
+	var/strategic_dirty = TRUE as num
+	var/strategic_online = FALSE as num
 	var/tmp/datum/generated_station_defense_runtime/defense_runtime
 
 CAPABILITIES(/datum/generated_station_director)

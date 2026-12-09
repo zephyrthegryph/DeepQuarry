@@ -11,7 +11,7 @@ REGISTRY_MEMBERSHIP(/obj/item/mop, REGISTRY_MOPS)
 	w_class = ITEMSIZE_NORMAL
 	flags = NOCONDUCT
 	///How long it takes to mop a tile.
-	var/mop_time = 4 SECONDS
+	var/mop_time = 4 SECONDS as num
 
 MSG_DEF(mop/cleaning, null, span_warning("%U% begins to clean the floor."))
 MSG_DEF_SELF(mop/dry, "Your mop is dry!")

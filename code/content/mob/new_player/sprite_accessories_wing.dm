@@ -14,17 +14,17 @@
 	em_block = TRUE
 	var/extra_overlay // Icon state of an additional overlay to blend in.
 	var/extra_overlay2 //Tertiary.
-	var/clothing_can_hide = 1 // If true, clothing with HIDETAIL hides it. If the clothing is bulky enough to hide a tail, it should also hide wings.
+	var/clothing_can_hide = 1 as num // If true, clothing with HIDETAIL hides it. If the clothing is bulky enough to hide a tail, it should also hide wings.
 	// var/show_species_tail = 1 // Just so // TODO - Seems not needed ~Leshana
-	var/desc = DEVELOPER_WARNING_NAME
+	var/desc = DEVELOPER_WARNING_NAME as text
 	var/ani_state // State when flapping/animated
 	var/extra_overlay_w // Flapping state for extra overlay
 	var/extra_overlay2_w
 
 	species_allowed = ACCESSORY_EARS_WINGS_COMMON
 
-	var/wing_offset = 0
-	var/multi_dir = FALSE		// Does it use different sprites at different layers? _front will be added for sprites on low layer, _back to high layer
+	var/wing_offset = 0 as num
+	var/multi_dir = FALSE as num		// Does it use different sprites at different layers? _front will be added for sprites on low layer, _back to high layer
 
 /datum/sprite_accessory/wing/get_color_channel_count()
 	if(!do_colouration)

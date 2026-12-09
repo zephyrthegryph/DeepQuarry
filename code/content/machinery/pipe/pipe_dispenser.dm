@@ -5,9 +5,9 @@
 	icon_state = "pipe_d"
 	density = TRUE
 	anchored = TRUE
-	var/unwrenched = 0
+	var/unwrenched = 0 as num
 	COOLDOWN_DECLARE(wait)
-	var/p_layer = PIPING_LAYER_REGULAR
+	var/p_layer = PIPING_LAYER_REGULAR as num
 	var/static/list/pipe_layers = list(
 		"Regular" = PIPING_LAYER_REGULAR,
 		"Supply" = PIPING_LAYER_SUPPLY,
@@ -15,7 +15,7 @@
 		"Fuel" = PIPING_LAYER_FUEL,
 		"Aux" = PIPING_LAYER_AUX
 	)
-	var/disposals = FALSE
+	var/disposals = FALSE as num
 
 
 /obj/machinery/pipedispenser/ui_assets(mob/user)

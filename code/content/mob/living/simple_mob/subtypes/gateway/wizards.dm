@@ -141,7 +141,7 @@ CAPABILITIES(/mob/living/simple_mob/vr)
 	on_created_text = span_warning("You are on digital fire.")
 	on_expired_text = span_notice("You feel better.")
 	stacks = MODIFIER_STACK_ALLOWED // Multiple instances will hurt a lot.
-	var/damage_per_tick = 1.5
+	var/damage_per_tick = 1.5 as num
 	factors = alist(STAT_BLEEDING = 0.7)
 
 /datum/body_effect/wizfire/on_tick(mob/living/L)
@@ -167,7 +167,7 @@ CAPABILITIES(/mob/living/simple_mob/vr)
 	on_created_text = span_warning("You are on digital poisoned.")
 	on_expired_text = span_notice("You feel better.")
 	stacks = MODIFIER_STACK_ALLOWED // Multiple instances will hurt a lot.
-	var/damage_per_tick = 3
+	var/damage_per_tick = 3 as num
 
 /datum/body_effect/wizpoison/on_tick(mob/living/L)
 	if(L.stat == DEAD)

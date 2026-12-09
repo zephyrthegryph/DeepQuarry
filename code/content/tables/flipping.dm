@@ -15,7 +15,7 @@
 	return T.straight_table_check(direction)
 
 /// FALSE on tables that can never be flipped by hand (racks, fixed decorative tables): no Flip or Put back menu entries.
-/obj/structure/table/var/can_flip_verb = TRUE
+/obj/structure/table/var/can_flip_verb = TRUE as num
 
 /// The table is standing and of a kind that can be flipped.
 /obj/structure/table/proc/is_flippable(datum/act/A)

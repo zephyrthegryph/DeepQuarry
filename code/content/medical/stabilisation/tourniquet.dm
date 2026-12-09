@@ -19,7 +19,7 @@
 	icon_state = "tape-splint"
 	w_class = ITEMSIZE_SMALL
 	/// world.time it was cinched on, or null while loose.
-	var/applied_at = 0
+	var/applied_at = 0 as num|null
 	/// Limbs a tourniquet can go on.
 	var/static/list/applicable_zones = list(BP_L_ARM, BP_R_ARM, BP_L_LEG, BP_R_LEG)
 

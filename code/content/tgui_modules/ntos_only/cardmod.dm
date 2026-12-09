@@ -3,8 +3,8 @@
 /datum/tgui_module/cardmod
 	name = "ID card modification program"
 	ntos = TRUE
-	var/mod_mode = 1
-	var/is_centcom = 0
+	var/mod_mode = 1 as num
+	var/is_centcom = 0 as num
 
 /datum/tgui_module/cardmod/ui_static_data(datum/act/eval/A)
 	var/list/data =  ..()

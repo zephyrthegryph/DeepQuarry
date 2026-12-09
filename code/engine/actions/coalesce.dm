@@ -26,7 +26,7 @@
 
 /datum/hook
 	/// TRUE once the activation that brought the hook ended (hooks_detach / the on_change remove): a coalesced run still pending for it never happens.
-	var/detached = FALSE
+	var/detached = FALSE as num
 
 /// How many coalesce windows opened, and how many triggers one absorbed (what a test and the trace read).
 GLOBAL_VAR_INIT(coalesce_windows, 0)

@@ -11,12 +11,12 @@
 
 	desc = "Used for research, I swear!"
 
-	VAR_PRIVATE/doc_title = "Click a search entry!"
-	VAR_PRIVATE/doc_body = ""
+	VAR_PRIVATE/doc_title = "Click a search entry!" as text|null
+	VAR_PRIVATE/doc_body = "" as text|null
 	VAR_PRIVATE/searchmode = null
 	VAR_PRIVATE/sub_category = null //sublists for food menu
-	VAR_PRIVATE/crash = FALSE
-	VAR_PRIVATE/just_donated = FALSE
+	VAR_PRIVATE/crash = FALSE as num
+	VAR_PRIVATE/just_donated = FALSE as num
 	VAR_PRIVATE/datum/internal_wiki/page/P
 
 /obj/machinery/librarywikicomp/proc/interaction_open_ui_impl(datum/act/op/A)

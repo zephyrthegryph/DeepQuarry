@@ -6,7 +6,7 @@
 	det_time = 20
 	item_state = "grenade"
 	var/datum/effect/effect/system/confetti_spread
-	var/confetti_strength = 8
+	var/confetti_strength = 8 as num
 
 /// Declared setup: attach confetti spread, after its parents initialize.
 /obj/item/grenade/confetti/proc/attach_confetti_spread()

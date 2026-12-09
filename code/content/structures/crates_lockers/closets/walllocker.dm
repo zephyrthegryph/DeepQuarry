@@ -20,7 +20,7 @@
 	name = "emergency locker"
 	desc = "A wall mounted locker with emergency supplies."
 	var/static/list/spawnitems = list(/obj/item/tank/emergency/oxygen,/obj/item/clothing/mask/breath,/obj/item/tool/crowbar/red,/obj/item/flashlight/flare,)
-	var/amount = 2 // spawns each items X times.
+	var/amount = 2 as num // spawns each items X times.
 	closet_appearance = /datum/decl/closet_appearance/wall/emergency
 
 MSG_DEF_SELF(emerglocker/empty, "It's empty.")

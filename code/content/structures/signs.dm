@@ -45,7 +45,7 @@ CAPABILITIES(/obj/structure/sign)
 	desc = ""
 	icon = 'icons/obj/decals.dmi'
 	w_class = ITEMSIZE_NORMAL		//big
-	var/sign_state = ""
+	var/sign_state = "" as text
 	var/original_type
 
 CAPABILITIES(/obj/item/sign)
@@ -1059,8 +1059,8 @@ CAPABILITIES(/obj/structure/sign/warning)
 	desc = "A flag neatly folded into a wooden container."
 	icon = 'icons/obj/flags.dmi'
 	icon_state = "flag_boxed"
-	var/flag_path = "flag"
-	var/flag_size = 0
+	var/flag_path = "flag" as text
+	var/flag_size = 0 as num
 
 //Flag on wall
 /obj/structure/sign/flag
@@ -1070,7 +1070,7 @@ CAPABILITIES(/obj/structure/sign/warning)
 	icon_state = "flag"
 	var/obj/structure/sign/flag/linked_flag //For double flags
 	var/flagtype //For returning your flag
-	var/ripped = FALSE //If we've been torn down
+	var/ripped = FALSE as num //If we've been torn down
 
 /obj/structure/sign/flag/blank
 	name = "blank banner"

@@ -99,18 +99,18 @@
 					"Walk side by side with others, eventually you will become one.",
 					"Take a break from your usual routine, focus on yourself and treat yourself a little.",
 					"This is a good day to get out and make connections with people. Maybe treat them a bit too!")
-	var/aries = ""
-	var/taurus = ""
-	var/gemini = ""
-	var/cancer = ""
-	var/leo = ""
-	var/virgo = ""
-	var/libra = ""
-	var/scorpio = ""
-	var/sagittarius = ""
-	var/capricorn = ""
-	var/aquarius = ""
-	var/pisces = ""
+	var/aries = "" as text
+	var/taurus = "" as text
+	var/gemini = "" as text
+	var/cancer = "" as text
+	var/leo = "" as text
+	var/virgo = "" as text
+	var/libra = "" as text
+	var/scorpio = "" as text
+	var/sagittarius = "" as text
+	var/capricorn = "" as text
+	var/aquarius = "" as text
+	var/pisces = "" as text
 	var/static/list/zodiacs = list("aries","taurus","gemini","cancer","leo","virgo","libra","scorpio","sagittarius","capricorn","aquarius","pisces")
 
 /// One sign's reading: a star alignment, a prediction and a piece of advice.

@@ -28,7 +28,7 @@ BONUS
 	symptom_delay_min = 15 SECONDS
 	symptom_delay_max = 45 SECONDS
 
-	var/infective = FALSE
+	var/infective = FALSE as num
 
 	threshold_descs = list(
 		"Resistance 3" = "Host will drop small items when coughing.",

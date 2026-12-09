@@ -6,12 +6,12 @@ SYSTEM_DEF(nightshift)
 	periodic_runlevels = RUNLEVELS_DEFAULT
 	/// Follows the map's night hours on its own (was can_fire); FALSE when disabled by config or
 	/// while an admin holds night shift on or off.
-	var/automatic = TRUE
+	var/automatic = TRUE as num
 	/// The station's night is on (TRACKED: the APCs' night lighting reads it through the night_shift_active() accessor).
-	var/nightshift_active = FALSE
-	var/nightshift_first_check = 30 SECONDS
+	var/nightshift_active = FALSE as num
+	var/nightshift_first_check = 30 SECONDS as num
 
-	var/high_security_mode = FALSE
+	var/high_security_mode = FALSE as num
 
 
 /datum/system/nightshift/initialize()

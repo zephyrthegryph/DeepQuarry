@@ -69,26 +69,26 @@ CAPABILITIES(/obj/item/toy/plushie/carp)
 	icon = 'icons/obj/toy.dmi'
 	icon_state = "nymphplushie"
 	w_class = ITEMSIZE_TINY
-	var/last_message = 0
-	var/pokephrase = "Uww!"
-	var/opened = FALSE	// has this been slit open? this will allow you to store an object in a plushie.
+	var/last_message = 0 as num
+	var/pokephrase = "Uww!" as text
+	var/opened = FALSE as num	// has this been slit open? this will allow you to store an object in a plushie.
 	// owned: the item hidden inside the plushie, kept in its contents
 	var/obj/item/stored_item	// Note: Stored items can't be bigger than the plushie itself.
 	var/adjusted_name // Our modified name. Used so people don't do funny business with us!
 
 	//This makes it so it reverts back to its initial name when it speaks if TRUE.
 	//This should be used if a plushie can be made to say custom messages. Not currently required at the moment, but here just in case it'd added in the future.
-	var/prevent_impersonation = FALSE
+	var/prevent_impersonation = FALSE as num
 
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 	///The sound we make when squeezed
-	var/squeeze_sound = SFX_ITEMS_DROP_PLUSHIE
+	var/squeeze_sound = SFX_ITEMS_DROP_PLUSHIE as text
 
 	///Timer to track how long until we can play a sound again
 	var/cooldown_timer
 	///How long our cooldown timer is. Default 15 seconds
-	var/cooldown_length = 15 SECONDS
+	var/cooldown_length = 15 SECONDS as num
 
 /obj/item/toy/plushie/examine(mob/user)
 	. = ..()

@@ -8,9 +8,9 @@ STATIC_ENTRY(item_tooling)
 	return entry_make(ENTRY_ITEM_TOOLING, null, list("speed" = speed, "pry" = pry, "climbing" = climbing))
 
 /datum/type_trait/item_tooling
-	var/speed = 1	// multiplier on tool work time: 0.5 works twice as fast
-	var/pry = 0	// can pry doors open
-	var/climbing = FALSE	// lets its holder climb cliffs and walls
+	var/speed = 1 as num	// multiplier on tool work time: 0.5 works twice as fast
+	var/pry = 0 as num	// can pry doors open
+	var/climbing = FALSE as num	// lets its holder climb cliffs and walls
 
 /datum/type_trait/item_tooling/copy_values(datum/type_trait/item_tooling/into)
 	into.speed = speed

@@ -14,8 +14,8 @@
 	cast_methods = CAST_USE
 	aspect = ASPECT_BIOMED
 	glow_color = "#33CC33"
-	var/regen_tick = 0
-	var/heal_allies_only = 1
+	var/regen_tick = 0 as num
+	var/heal_allies_only = 1 as num
 
 /obj/item/spell/aura/biomed/aura_step(datum/act/timer/A)
 	if(!pay_energy(75))

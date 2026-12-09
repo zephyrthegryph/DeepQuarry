@@ -25,10 +25,10 @@ Bonus
 	level = 3
 	threat = 2
 
-	var/weakens = FALSE
+	var/weakens = FALSE as num
 
-	var/sleep_level = 0
-	var/sleepy_ticks = 0
+	var/sleep_level = 0 as num
+	var/sleepy_ticks = 0 as num
 
 	prefixes = list("Lazy ", "Yawning ")
 	bodies = list("Sleep")

@@ -3,7 +3,7 @@
 	desc = "For shuttle control."
 	icon_keyboard = "tech_key"
 	icon_screen = "shuttle"
-	var/auth_need = 3.0
+	var/auth_need = 3.0 as num
 	var/list/authorized = list(  ) // ALLOW(instance_list): d: per-console authorisation state
 
 

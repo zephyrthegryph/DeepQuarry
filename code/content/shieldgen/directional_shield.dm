@@ -12,8 +12,8 @@
 	layer = MOB_LAYER + 0.1
 	mouse_opacity = FALSE
 	var/obj/item/shield_projector/projector = null // The thing creating the shield.
-	var/x_offset = 0 // Offset from the 'center' of where the projector is, so that if it moves, the shield can recalc its position.
-	var/y_offset = 0 // Ditto.
+	var/x_offset = 0 as num // Offset from the 'center' of where the projector is, so that if it moves, the shield can recalc its position.
+	var/y_offset = 0 as num // Ditto.
 
 CAPABILITIES(/obj/effect/directional_shield)
 	configure(movable_motion(unacidable = TRUE))
@@ -81,22 +81,22 @@ CAPABILITIES(/obj/effect/directional_shield)
 	but allow those projectiles to leave the shield from the inside.  Blocking too many damaging projectiles will cause the shield to fail."
 	icon = 'icons/obj/device.dmi'
 	icon_state = "signmaker_sec"
-	var/active = FALSE					// If it's on.
+	var/active = FALSE as num					// If it's on.
 	// The projector's integrity is the shield's strength: how much damage the shield blocks before breaking.
 	// This is a shared pool for all shields attached to this projector. It is fairly high, but shields are
 	// really big, you can't miss them, and laser carbines pump out so much hurt. At zero the shield overloads;
 	// the projector itself survives and recharges.
 	max_integrity = 400
-	var/shield_regen_amount = 20		// How much to recharge every process(), after the delay.
-	var/shield_regen_delay = 5 SECONDS	// If the shield takes damage, it won't recharge for this long.
+	var/shield_regen_amount = 20 as num		// How much to recharge every process(), after the delay.
+	var/shield_regen_delay = 5 SECONDS as num	// If the shield takes damage, it won't recharge for this long.
 	COOLDOWN_DECLARE(regen_cooldown) // world.time when the shields took damage, used for the delay.
 	var/list/active_shields	// Shields that are active and deployed.
-	var/always_on = FALSE				// If true, will always try to reactivate if disabled for whatever reason, ideal if AI mobs are holding this.
-	var/high_color = "#0099FF"			// Color the shield will be when at max health.  A light blue.
-	var/low_color = "#FF0000"			// Color the shield will drift towards as health is lowered.  Deep red.
+	var/always_on = FALSE as num				// If true, will always try to reactivate if disabled for whatever reason, ideal if AI mobs are holding this.
+	var/high_color = "#0099FF" as text			// Color the shield will be when at max health.  A light blue.
+	var/low_color = "#FF0000" as text			// Color the shield will drift towards as health is lowered.  Deep red.
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 CAPABILITIES(/obj/item/shield_projector)
 	configure(light_glow(range = 4, power = 4))
@@ -110,7 +110,7 @@ CAPABILITIES(/obj/item/shield_projector)
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(projector_emp_drain))))
 
 /// TRUE while the projector regenerates (damage starts it); whole, it parks.
-/obj/item/shield_projector/var/tmp/regenerating = FALSE
+/obj/item/shield_projector/var/tmp/regenerating = FALSE as num
 
 // its shields come down.
 /obj/item/shield_projector/on_destroy(force)
@@ -258,8 +258,8 @@ CAPABILITIES(/obj/item/shield_projector)
 
 /obj/item/shield_projector/rectangle
 	name = "rectangular combat shield projector"
-	var/size_x = 3						// How big the rectangle will be, in tiles from the center.
-	var/size_y = 3						// Ditto.
+	var/size_x = 3 as num						// How big the rectangle will be, in tiles from the center.
+	var/size_y = 3 as num						// Ditto.
 
 // Weaker and smaller variant.
 /obj/item/shield_projector/rectangle/weak
@@ -343,8 +343,8 @@ CAPABILITIES(/obj/item/shield_projector)
 
 /obj/item/shield_projector/line
 	name = "linear combat shield projector"
-	var/line_length = 5			// How long the line is.  Recommended to be an odd number.
-	var/offset_from_center = 2	// How far from the projector will the line's center be.
+	var/line_length = 5 as num			// How long the line is.  Recommended to be an odd number.
+	var/offset_from_center = 2 as num	// How far from the projector will the line's center be.
 
 /obj/item/shield_projector/line/create_shields()
 	if(!..())

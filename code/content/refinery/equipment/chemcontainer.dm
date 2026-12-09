@@ -15,7 +15,7 @@
 	max_transfer_amount = null //Can be null as there was only one value set previously anyway
 
 	VAR_PROTECTED/loaded_reagent = null
-	VAR_PRIVATE/label = ""
+	VAR_PRIVATE/label = "" as text
 
 /obj/item/reagent_containers/chem_canister
 

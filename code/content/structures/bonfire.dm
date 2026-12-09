@@ -4,10 +4,10 @@
 	resistance_flags = FIRE_PROOF
 	/// When the next piece of fuel is eaten to sustain the fire.
 	COOLDOWN_DECLARE(next_fuel_consumption)
-	var/set_temperature = T0C + 20	//K
-	var/heating_power = 40000
+	var/set_temperature = T0C + 20 as num	//K
+	var/heating_power = 40000 as num
 
-/obj/structure/fuel_fire/var/burning = FALSE
+/obj/structure/fuel_fire/var/burning = FALSE as num
 CAPABILITIES(/obj/structure/fuel_fire)
 	cell_grid(w = 12, h = 4, slot = CONTAINER_SLOT_FUEL)
 	slot(CONTAINER_SLOT_FUEL)
@@ -154,7 +154,7 @@ CAPABILITIES(/obj/structure/fuel_fire)
 	icon_state = "bonfire"
 	density = FALSE
 	anchored = TRUE
-	var/grill = FALSE
+	var/grill = FALSE as num
 	var/datum/material/material
 	set_temperature = T0C + 30	//K
 	heating_power = 80000
@@ -174,7 +174,7 @@ MSG_DEF_SELF(bonfire/still_burning, span_warning("%T% is still burning. Extingui
 TYPE_TABLE_DECLARE(/obj/structure/bonfire, forced_bonfire_material, null)
 
 /// The fuel's material (its constructor param, or the type's forced one).
-/obj/structure/bonfire/var/fuel_material = MAT_WOOD
+/obj/structure/bonfire/var/fuel_material = MAT_WOOD as text
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
 /obj/structure/bonfire/proc/build_of(material_name)

@@ -33,9 +33,9 @@
 	minbodytemp = 0
 
 
-	var/poison_type = REAGENT_ID_SPIDERTOXIN	// The reagent that gets injected when it attacks, can be changed to different toxin.
-	var/poison_chance = 10			// Chance for injection to occur.
-	var/poison_per_bite = 1			// Amount added per injection.
+	var/poison_type = REAGENT_ID_SPIDERTOXIN as text	// The reagent that gets injected when it attacks, can be changed to different toxin.
+	var/poison_chance = 10 as num			// Chance for injection to occur.
+	var/poison_per_bite = 1 as num			// Amount added per injection.
 
 
 CAPABILITIES(/mob/living/simple_mob/vore/bee)

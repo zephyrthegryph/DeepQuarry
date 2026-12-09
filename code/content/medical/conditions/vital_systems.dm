@@ -58,7 +58,7 @@
 	biology = BIOLOGY_ORGANIC
 	body_plans = BODY_PLAN_HUMANOID
 	/// Severity at which the airway is completely closed (no gas exchange).
-	var/complete_threshold = 50
+	var/complete_threshold = 50 as num
 	/// Severity a freshly created instance starts at (the base /datum/affliction var).
 	initial_severity = 30
 
@@ -208,7 +208,7 @@ CAPABILITIES(/datum/affliction/respiratory_arrest)
 	organ_damage_per_tick = 2
 	organ_damage_targets = list(O_LUNGS)
 	/// Vented at least once; without an ongoing leak it now resolves.
-	var/decompressed = FALSE
+	var/decompressed = FALSE as num
 
 /datum/affliction/pneumothorax/on_added()
 	. = ..()
@@ -294,7 +294,7 @@ TYPE_TABLE(/datum/affliction/pneumothorax, affliction_stages, list( \
 	min_symptoms = 1
 	max_symptoms = 3
 	/// CARDIAC_RHYTHM_*.
-	var/rhythm = CARDIAC_RHYTHM_VF
+	var/rhythm = CARDIAC_RHYTHM_VF as num
 
 /datum/affliction/cardiac_arrhythmia/on_added()
 	. = ..()

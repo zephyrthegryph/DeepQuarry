@@ -69,9 +69,9 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mouse)
 	owns_many(nameof(rat_diseases), /datum/affliction/contagion, starts = PROC_REF(start_diseases))
 
 /// A mouse made from another keeps its name and look (its constructor param); a named mouse keeps its own.
-/mob/living/simple_mob/animal/passive/mouse/var/keep_parent_data = FALSE
+/mob/living/simple_mob/animal/passive/mouse/var/keep_parent_data = FALSE as num
 /// It was born carrying a disease (rolls()).
-/mob/living/simple_mob/animal/passive/mouse/var/carries_disease = FALSE
+/mob/living/simple_mob/animal/passive/mouse/var/carries_disease = FALSE as num
 
 /// Its description names its colour (rolls()); a rat keeps its own.
 /mob/living/simple_mob/animal/passive/mouse/proc/roll_desc(datum/roller/R)

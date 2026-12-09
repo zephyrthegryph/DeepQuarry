@@ -3,8 +3,8 @@
  */
 
 /obj/item/melee
-	var/defend_chance = 5	// The base chance for the weapon to parry.
-	var/projectile_parry_chance = 0	// The base chance for a projectile to be deflected.
+	var/defend_chance = 5 as num	// The base chance for the weapon to parry.
+	var/projectile_parry_chance = 0 as num	// The base chance for a projectile to be deflected.
 
 /obj/item/melee/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
 	if(.)

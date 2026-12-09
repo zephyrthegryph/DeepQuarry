@@ -17,7 +17,7 @@ why aren't these accessories?
 	icon = 'code/content/maint_recycler/icons/goodies/remote_scene_tools.dmi'
 	icon_override = 'code/content/maint_recycler/icons/goodies/remote_scene_tools.dmi'
 	item_state = "InvalidState" //so it defaults to the empty icon
-	var/icon_root = "sticker"
+	var/icon_root = "sticker" as text
 	icon_state = "sticker_inactive"
 	name = "Bluespace Sticker"
 	desc = "A stretchable, flexible sticker that induces a quasi-stable 4th dimensional bluespace buzzword rift, enabling moderate levels of touch between the two."
@@ -28,10 +28,10 @@ why aren't these accessories?
 	/// The partner wearer's name when it was last looked at (linked_updated()): the doll is named after it.
 	var/partner_name
 	/// Whether the partner is a live one (sanity_check()): the tool shows its lit state while it is.
-	var/partner_live = FALSE
+	var/partner_live = FALSE as num
 	var/atom/last_loc
-	var/can_summon = TRUE
-	var/can_replace = TRUE
+	var/can_summon = TRUE as num
+	var/can_replace = TRUE as num
 
 	var/replacementType = /obj/item/remote_scene_tool
 

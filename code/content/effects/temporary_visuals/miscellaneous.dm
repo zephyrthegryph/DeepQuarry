@@ -134,8 +134,8 @@ CAPABILITIES(/obj/effect/temp_visual/heal)
 	pixel_y = -16
 	duration = 0.5 SECONDS
 	color = COLOR_LIME
-	var/max_alpha = 255
-	var/amount_to_scale = 2
+	var/max_alpha = 255 as num
+	var/amount_to_scale = 2 as num
 
 CAPABILITIES(/obj/effect/temp_visual/circle_wave)
 	setup(PROC_REF(start_wave))

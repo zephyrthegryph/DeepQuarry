@@ -10,10 +10,10 @@
 	projectile_type = /obj/item/projectile/beam/mouselaser
 	battery_lock = 1
 	var/tf_type = /mob/living/simple_mob/animal/passive/mouse	//This type is what kind of mob it will try to turn people into!
-	var/cooldown = 0											//automatically set when used
-	var/cooldown_time = 15 SECONDS								//the amount of time between shots
-	var/tf_admin_pref_override = FALSE							//Overrides pref checks
-	var/tf_allow_select = FALSE									//Toggles if the gun is able to pick between things in the 'tf_possible_types' variable
+	var/cooldown = 0 as num											//automatically set when used
+	var/cooldown_time = 15 SECONDS as num								//the amount of time between shots
+	var/tf_admin_pref_override = FALSE as num							//Overrides pref checks
+	var/tf_allow_select = FALSE as num									//Toggles if the gun is able to pick between things in the 'tf_possible_types' variable
 	var/tf_possible_types = list(								//The different types of mob the gun can pick between
 		"mouse" = /mob/living/simple_mob/animal/passive/mouse,
 		"rat" = /mob/living/simple_mob/animal/passive/mouse/rat,
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/item/gun/energy/mouseray)
 	damage = 0
 	range = 7
 	var/tf_type = /mob/living/simple_mob/animal/passive/mouse
-	var/tf_admin_pref_override = FALSE
+	var/tf_admin_pref_override = FALSE as num
 
 	muzzle_type = /obj/effect/projectile/muzzle/laser_omni
 	tracer_type = /obj/effect/projectile/tracer/laser_omni

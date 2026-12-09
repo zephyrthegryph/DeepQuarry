@@ -16,7 +16,7 @@
 	initial_spawn_req = 4
 	initial_spawn_target = 6
 
-	var/deployed = 0
+	var/deployed = 0 as num
 
 /datum/antagonist/deathsquad/New(no_reference)
 	..()

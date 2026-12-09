@@ -6,7 +6,7 @@
 	desc = "A genuine Admiral Krush Bosun's Whistle, for the aspiring ship's captain! Suitable for ages 8 and up, do not swallow."
 	icon = 'icons/obj/toy.dmi'
 	icon_state = "bosunwhistle"
-	var/cooldown = 0
+	var/cooldown = 0 as num
 	w_class = ITEMSIZE_TINY
 
 CAPABILITIES(/obj/item/toy/bosunwhistle)

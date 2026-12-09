@@ -465,7 +465,7 @@ CAPABILITIES(/datum/remote_view/viewer_managed)
  */
 #define MAX_RECURSIVE 64
 /datum/remote_view/mob_holding_item
-	var/needs_to_decouple = FALSE // if the current top level atom is a mob
+	var/needs_to_decouple = FALSE as num // if the current top level atom is a mob
 
 /datum/remote_view/mob_holding_item/start(atom/focused_on, viewsize, vconfig_path)
 	if(!isobj(focused_on)) // You shouldn't be using this if so.

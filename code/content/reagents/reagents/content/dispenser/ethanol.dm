@@ -10,14 +10,14 @@
 
 	ingest_met = REM * 2
 
-	var/nutriment_factor = 0
-	var/strength = 10 // This is, essentially, units between stages - the lower, the stronger. Less fine tuning, more clarity.
-	var/toxicity = 1
+	var/nutriment_factor = 0 as num
+	var/strength = 10 as num // This is, essentially, units between stages - the lower, the stronger. Less fine tuning, more clarity.
+	var/toxicity = 1 as num
 
-	var/druggy = 0
-	var/adj_temp = 0
-	var/targ_temp = BODYTEMP_NORMAL
-	var/halluci = 0
+	var/druggy = 0 as num
+	var/adj_temp = 0 as num
+	var/targ_temp = BODYTEMP_NORMAL as num
+	var/halluci = 0 as num
 
 	glass_name = REAGENT_ID_ETHANOL
 	glass_desc = "A well-known alcohol with a variety of applications."

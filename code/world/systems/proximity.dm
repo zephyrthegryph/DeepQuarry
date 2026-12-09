@@ -16,14 +16,14 @@
 	var/cx
 	var/cy
 	/// Client eyes counted in this cell.
-	var/eyes = 0
+	var/eyes = 0 as num
 	/// Cells within one step of this one (itself included) that hold an eye: the cell is near while this is above zero.
-	var/near = 0
+	var/near = 0 as num
 	/// Tracked things in this cell.
 	var/list/members
 	/// TRUE while the members hold RELEVANCE_NEAR under this cell's source (reconcile_cell()). It follows `near > 0`, at once for an eye placed without a step (tests, the sweep)
 	/// and a few ms a tick for a client's step (reconcile_run()).
-	var/applied = FALSE
+	var/applied = FALSE as num
 
 SYSTEM_DEF(proximity)
 	name = "Proximity"
@@ -38,15 +38,15 @@ SYSTEM_DEF(proximity)
 	/// The source a carried tracked thing holds its relevance under.
 	var/datum/proximity_carried/carried
 	/// TRUE while a client's step is counting its eye: the cells it wakes or lets go are put on the reconcile queue instead of holding or releasing every member at once.
-	VAR_PRIVATE/defer_holds = FALSE
+	VAR_PRIVATE/defer_holds = FALSE as num
 	/// Ids of the cells whose members still have to follow their near count, oldest first (reconcile_run()).
 	VAR_PRIVATE/list/reconcile_queue
-	VAR_PRIVATE/reconcile_waiting = FALSE
+	VAR_PRIVATE/reconcile_waiting = FALSE as num
 	/// Trace counters of the reconcile turns: cells reconciled, turns taken, the dearest cell (ms), the longest queue seen.
-	var/reconciled = 0
-	var/reconcile_turns = 0
-	var/reconcile_max_ms = 0
-	var/reconcile_peak = 0
+	var/reconciled = 0 as num
+	var/reconcile_turns = 0 as num
+	var/reconcile_max_ms = 0 as num
+	var/reconcile_peak = 0 as num
 
 CAPABILITIES(/datum/proximity_cell)
 	ref_many(nameof(members), /atom/movable)
@@ -297,7 +297,7 @@ CAPABILITIES(/datum/system/proximity)
 /// Opt a type in with `proximity_tracked = TRUE`: it holds RELEVANCE_NEAR while a client eye is within a cell of it.
 /atom/movable
 	/// TRUE: the tracker files this thing in its cell and holds STAT_RELEVANCE on it while a client is near (cosmetic or ambient periodics only).
-	var/proximity_tracked = FALSE // ALLOW(base_vars): the movable base checks this one flag in Initialize and Moved to skip every untracked thing at no cost
+	var/proximity_tracked = FALSE as num // ALLOW(base_vars): the movable base checks this one flag in Initialize and Moved to skip every untracked thing at no cost
 
 /client
 	/// This client's eye, counted into the cell grid.

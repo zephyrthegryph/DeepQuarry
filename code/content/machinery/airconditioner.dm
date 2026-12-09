@@ -79,23 +79,23 @@ CAPABILITIES(/obj/machinery/power/thermoregulator/southerncross)
 	circuit = VARIANT(/obj/item/circuitboard/thermoregulator)
 
 	on = 0
-	var/target_temp = T20C
+	var/target_temp = T20C as num
 	mode = MODE_IDLE
 	/// Fraction of the Carnot COP this unit's pump achieves (H4, the
 	/// generic vg_heat_regulator_step -- rust_core.md §15's "the heat
 	/// regulator" row). Was a bespoke `removed.return_temperature()/TN60C`
 	/// formula per subtype; the real Carnot-bounded model lives once in
 	/// Rust now.
-	var/regulator_carnot_fraction = 0.4
+	var/regulator_carnot_fraction = 0.4 as num
 	/// Upper bound on the pump's COP (a pump across a tiny gap is not free).
-	var/regulator_max_cop = 25
+	var/regulator_max_cop = 25 as num
 	/// The heat pump's electrical rating, W.
-	var/heat_pump_watts = 150 KILOWATTS
+	var/heat_pump_watts = 150 KILOWATTS as num
 	/// TRUE while it works the room's air: its heat pump exists exactly while this is set.
-	var/pumping = FALSE
+	var/pumping = FALSE as num
 
 	/// It has work each service interval: on, on the grid, and the room a degree or more off its target (reconsider()).
-	var/regulating = FALSE
+	var/regulating = FALSE as num
 
 
 MSG_DEF(thermoregulator/bolted, "You bolt %T% to the floor.", "%U% bolts %T% to the floor.")

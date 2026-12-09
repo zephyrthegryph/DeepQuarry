@@ -32,15 +32,15 @@ SYSTEM_DEF(garbage)
 	var/list/collection_timeout = list(GC_FILTER_QUEUE, GC_CHECK_QUEUE, GC_DEL_QUEUE) // deciseconds to wait before moving something up in the queue to the next level
 
 	//Stat tracking
-	var/delslasttick = 0 // number of del()'s we've done this tick
-	var/gcedlasttick = 0 // number of things that gc'ed last tick
-	var/totaldels = 0
-	var/totalgcs = 0
+	var/delslasttick = 0 as num // number of del()'s we've done this tick
+	var/gcedlasttick = 0 as num // number of things that gc'ed last tick
+	var/totaldels = 0 as num
+	var/totalgcs = 0 as num
 	/// Deleted objects that were still referenced when the check pass ran: leaks. They are counted and logged, never hard-deleted (decision D2).
-	var/total_leaks = 0
+	var/total_leaks = 0 as num
 
-	var/highest_del_ms = 0
-	var/highest_del_type_string = ""
+	var/highest_del_ms = 0 as num
+	var/highest_del_type_string = "" as text
 
 	var/list/pass_counts
 	var/list/fail_counts
@@ -393,21 +393,21 @@ SYSTEM_DEF(garbage)
 
 /// Qdel Item: Holds statistics on each type that passes thru qdel
 /datum/qdel_item
-	var/name = "" //!Holds the type as a string for this type
-	var/qdels = 0 //!Total number of times it's passed thru qdel.
-	var/destroy_time = 0 //!Total amount of milliseconds spent processing this type's Destroy()
-	var/destroy_timed = 0 //!Destroy calls which completed without sleeping and were timed.
-	var/destroy_max = 0 //!Largest synchronous Destroy cost for this type.
-	var/failures = 0 //!Times it was queued for soft deletion but failed to soft delete.
-	var/leaks = 0 //!Deleted objects of this type that were still referenced after the check pass.
-	var/hard_deletes = 0 //!Different from failures because it also includes QDEL_HINT_HARDDEL deletions
-	var/hard_delete_time = 0 //!Total amount of milliseconds spent hard deleting this type.
-	var/hard_delete_max = 0 //!Highest time spent hard_deleting this in ms.
-	var/hard_deletes_over_threshold = 0 //!Number of times hard deletes took longer than the configured threshold
-	var/no_respect_force = 0 //!Number of times it's not respected force=TRUE
-	var/no_hint = 0 //!Number of times it's not even bother to give a qdel hint
-	var/slept_destroy = 0 //!Number of times it's slept in its destroy
-	var/qdel_flags = 0 //!Flags related to this type's trip thru qdel.
+	var/name = "" as text //!Holds the type as a string for this type
+	var/qdels = 0 as num //!Total number of times it's passed thru qdel.
+	var/destroy_time = 0 as num //!Total amount of milliseconds spent processing this type's Destroy()
+	var/destroy_timed = 0 as num //!Destroy calls which completed without sleeping and were timed.
+	var/destroy_max = 0 as num //!Largest synchronous Destroy cost for this type.
+	var/failures = 0 as num //!Times it was queued for soft deletion but failed to soft delete.
+	var/leaks = 0 as num //!Deleted objects of this type that were still referenced after the check pass.
+	var/hard_deletes = 0 as num //!Different from failures because it also includes QDEL_HINT_HARDDEL deletions
+	var/hard_delete_time = 0 as num //!Total amount of milliseconds spent hard deleting this type.
+	var/hard_delete_max = 0 as num //!Highest time spent hard_deleting this in ms.
+	var/hard_deletes_over_threshold = 0 as num //!Number of times hard deletes took longer than the configured threshold
+	var/no_respect_force = 0 as num //!Number of times it's not respected force=TRUE
+	var/no_hint = 0 as num //!Number of times it's not even bother to give a qdel hint
+	var/slept_destroy = 0 as num //!Number of times it's slept in its destroy
+	var/qdel_flags = 0 as num //!Flags related to this type's trip thru qdel.
 	var/list/extra_details //!Lazylist of string metadata about the deleted objects
 	/// L1 (doc/rewrite/lifecycle.md §2, §8): total milliseconds spent in
 	/// each LIFECYCLE_PHASE_*, indexed by phase id. Lazy -- a type that

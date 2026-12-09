@@ -51,7 +51,7 @@ GLOBAL_DATUM_INIT(outfits_decls_root, /datum/decl/hierarchy/outfit, new) // Rewu
 
 	var/flags // Specific flags
 
-	var/undress = 1	//Does the outfit undress the mob upon equp?
+	var/undress = 1 as num	//Does the outfit undress the mob upon equp?
 
 /datum/decl/hierarchy/outfit/New()
 	..()

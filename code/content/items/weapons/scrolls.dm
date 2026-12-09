@@ -7,7 +7,7 @@
 		slot_l_hand_str = 'icons/mob/items/lefthand_books.dmi',
 		slot_r_hand_str = 'icons/mob/items/righthand_books.dmi'
 		)
-	var/uses = 4.0
+	var/uses = 4.0 as num
 	w_class = ITEMSIZE_TINY
 	item_state = "paper"
 

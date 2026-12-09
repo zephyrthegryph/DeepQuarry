@@ -23,14 +23,14 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/km_ledger)
 /datum/km_ledger
 	/// TRUE between begin() and finish().
-	var/active = FALSE
+	var/active = FALSE as num
 	/// The category, owner and proc being charged now.
-	var/cur = KM_CAT_UNATTRIBUTED
+	var/cur = KM_CAT_UNATTRIBUTED as num
 	var/cur_a
 	var/cur_b
 	/// Where the last switch happened, in ms into the tick.
-	var/cursor = 0
-	var/depth = 0
+	var/cursor = 0 as num
+	var/depth = 0 as num
 	var/list/stack_cat
 	var/list/stack_a
 	var/list/stack_b
@@ -44,33 +44,33 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/km_ledger)
 	var/list/rows
 	var/list/n_rows
 	var/list/needs_prune
-	var/prunes = 0
-	var/overflowed = 0
+	var/prunes = 0 as num
+	var/overflowed = 0 as num
 	/// Closed windows, their cumulative ms, and the last one's length.
-	var/ticks = 0
-	var/window_lo = 0
-	var/window_hi = 0
-	var/window_ema = 0
-	var/last_window_ms = 0
+	var/ticks = 0 as num
+	var/window_lo = 0 as num
+	var/window_hi = 0 as num
+	var/window_ema = 0 as num
+	var/last_window_ms = 0 as num
 	/// Enters past KM_LEDGER_DEPTH (they are not charged separately).
-	var/too_deep = 0
+	var/too_deep = 0 as num
 	/// Outside the window: BYOND ticks, ms after the kernel's iteration, ms of ticks the kernel did not close, ms of map send.
-	var/world_ticks = 0
-	var/post_lo = 0
-	var/post_hi = 0
-	var/post_ema = 0
-	var/idle_lo = 0
-	var/idle_hi = 0
-	var/idle_ema = 0
-	var/map_lo = 0
-	var/map_hi = 0
-	var/map_ema = 0
+	var/world_ticks = 0 as num
+	var/post_lo = 0 as num
+	var/post_hi = 0 as num
+	var/post_ema = 0 as num
+	var/idle_lo = 0 as num
+	var/idle_hi = 0 as num
+	var/idle_ema = 0 as num
+	var/map_lo = 0 as num
+	var/map_hi = 0 as num
+	var/map_ema = 0 as num
 	/// REALTIMEOFDAY (ds) of the first window, for per-second rates.
-	var/started_real = 0
+	var/started_real = 0 as num
 	/// Where outside_since_mark() last read: BYOND ticks, ms after the kernel's iteration, ms of ticks the kernel did not close.
-	var/mark_world_ticks = 0
-	var/mark_post = 0
-	var/mark_idle = 0
+	var/mark_world_ticks = 0 as num
+	var/mark_post = 0 as num
+	var/mark_idle = 0 as num
 
 GLOBAL_DATUM_INIT(km_ledger, /datum/km_ledger, new)
 /// The kernel phases' names as ledger rows, by KERNEL_PHASE_*.
@@ -405,18 +405,18 @@ GLOBAL_LIST_INIT(km_cat_names, list(
 /// A report() being built a category at a time: the profiler builds one a minute, and ranking every category's rows held one tick for tens of ms.
 /// The categories' numbers are read as each is reached (a window closing between two of them is the same smear the panel's own reads have).
 /datum/km_ledger_walk
-	var/top_n = KM_LEDGER_TOP
-	var/at = 1
-	var/sum = 0
+	var/top_n = KM_LEDGER_TOP as num
+	var/at = 1 as num
+	var/sum = 0 as num
 	var/list/cats
 	/// The category being ranked: its table, the next owner of it (by position: a table is never copied; a row pruned meanwhile moves the rest up a place and the
 	/// walk may skip one), the owner's table and its next row, and the heaviest rows so far. One category can hold thousands of rows, so the ranking is a slice at a time too.
-	var/in_cat = FALSE
+	var/in_cat = FALSE as num
 	var/list/cat_table
-	var/a_at = 1
+	var/a_at = 1 as num
 	var/cur_a
 	var/list/b_table
-	var/b_at = 1
+	var/b_at = 1 as num
 	var/list/best
 
 /datum/km_ledger/proc/walk_begin(top_n = KM_LEDGER_TOP)

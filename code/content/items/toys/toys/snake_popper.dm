@@ -6,8 +6,8 @@
 	desc = "Bread in a tube. Chewy...and surprisingly tasty."
 	icon = 'icons/obj/toy.dmi'
 	icon_state = "tastybread"
-	var/popped = 0
-	var/real = 0
+	var/popped = 0 as num
+	var/real = 0 as num
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
 /obj/item/toy/snake_popper/proc/roll_real(datum/roller/R)

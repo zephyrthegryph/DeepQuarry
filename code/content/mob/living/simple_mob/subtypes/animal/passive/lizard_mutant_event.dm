@@ -1,6 +1,6 @@
 /mob/living/simple_mob/animal/passive/lizard/event
 	desc = "This one looks like it is growing huge!"
-	var/amount_grown = 0
+	var/amount_grown = 0 as num
 
 CAPABILITIES(/mob/living/simple_mob/animal/passive/lizard/event)
 	configure(mob_rules(faction = "lizard"))

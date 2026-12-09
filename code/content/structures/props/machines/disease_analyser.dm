@@ -3,7 +3,7 @@
 	desc = "Analyzes diseases to find out information about them!"
 	icon = 'icons/obj/virology.dmi'
 	icon_state = "analyser"
-	var/on = FALSE
+	var/on = FALSE as num
 
 CAPABILITIES(/obj/structure/prop/machine/disease_analyser)
 	op("toggle", hand(), label("Toggle"), then(PROC_REF(interaction_toggle)))

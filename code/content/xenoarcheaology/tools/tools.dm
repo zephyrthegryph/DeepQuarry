@@ -41,10 +41,10 @@ MATERIAL_MIX(/obj/item/ano_scanner, list(MAT_STEEL = 10000,MAT_GLASS = 5000))
 	item_state = "analyzer"
 	w_class = ITEMSIZE_SMALL
 
-	var/last_scan_time = 0
-	var/scan_delay = 25
-	var/last_repopulation_time = 0
-	var/repopulation_delay = 600 //Anti spam.
+	var/last_scan_time = 0 as num
+	var/scan_delay = 25 as num
+	var/last_repopulation_time = 0 as num
+	var/repopulation_delay = 600 as num //Anti spam.
 
 CAPABILITIES(/obj/item/ano_scanner)
 	configure(item_worn(slots = SLOT_BELT))
@@ -124,11 +124,11 @@ CAPABILITIES(/obj/item/depth_scanner)
 	ref_one(nameof(current))
 
 /datum/depth_scan
-	var/time = ""
-	var/coords = ""
-	var/depth = ""
-	var/record_index = 1
-	var/material = "unknown"
+	var/time = "" as text
+	var/coords = "" as text
+	var/depth = "" as text
+	var/record_index = 1 as num
+	var/material = "unknown" as text
 
 /obj/item/depth_scanner/proc/scan_atom(mob/user, atom/A)
 	act_message(user, A, others = span_bold("%U%") + " scans %T%, the air around them humming gently.")
@@ -229,10 +229,10 @@ MATERIAL_MIX(/obj/item/beacon_locator, list(MAT_STEEL = 1000,MAT_GLASS = 500))
 	icon = 'icons/obj/device.dmi'
 	icon_state = "pinoff"	//pinonfar, pinonmedium, pinonclose, pinondirect, pinonnull
 	item_state = "electronic"
-	var/frequency = PUB_FREQ
+	var/frequency = PUB_FREQ as num
 
 /// Points at its target (or counts a reset) every 2 s while tracking; idle, it sleeps.
-/obj/item/beacon_locator/var/scan_ticks = 0
+/obj/item/beacon_locator/var/scan_ticks = 0 as num
 /obj/item/beacon_locator/var/tmp/obj/item/radio/target_radio
 /// Scanning for a beacon or tracking one: derived from scan_ticks and target_radio.
 /obj/item/beacon_locator/proc/locating()
@@ -333,7 +333,7 @@ MATERIAL_MIX(/obj/item/xenoarch_multi_tool, list(MAT_STEEL = 2665,MAT_GLASS = 13
 	item_state = "lampgreen"
 	icon = 'icons/obj/xenoarchaeology.dmi'
 	w_class = ITEMSIZE_SMALL
-	var/mode = 1 //Start off scanning. 1 = scanning, 0 = measuring
+	var/mode = 1 as num //Start off scanning. 1 = scanning, 0 = measuring
 	var/obj/item/ano_scanner/anomaly_scanner = null
 	var/obj/item/depth_scanner/depth_scanner = null
 

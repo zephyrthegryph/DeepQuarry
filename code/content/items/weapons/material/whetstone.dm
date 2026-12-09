@@ -6,8 +6,8 @@
 	desc = "A simple, fine grit stone, useful for sharpening dull edges and polishing out dents."
 	icon_state = "whetstone"
 	w_class = ITEMSIZE_SMALL
-	var/repair_amount = 5
-	var/repair_time = 40
+	var/repair_amount = 5 as num
+	var/repair_time = 40 as num
 
 MSG_DEF_SELF(whetstone/refining, "You begin to refine %T% with %I%...")
 
@@ -32,10 +32,10 @@ CAPABILITIES(/obj/item/whetstone)
 	icon_state = "sharpener"
 	force_divisor = 0.7
 	thrown_force_divisor = 1
-	var/repair_amount = 5
-	var/repair_time = 40
-	var/sharpen_time = 100
-	var/uses = 0
+	var/repair_amount = 5 as num
+	var/repair_time = 40 as num
+	var/sharpen_time = 100 as num
+	var/uses = 0 as num
 
 /obj/item/material/sharpeningkit/examine(mob/user, distance)
 	. = ..()

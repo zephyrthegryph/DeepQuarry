@@ -27,9 +27,9 @@ BONUS
 	symptom_delay_min = 40 SECONDS
 	symptom_delay_max = 60 SECONDS
 
-	var/gigagerms = FALSE
-	var/netspeed = 0
-	var/phagecounter = 10
+	var/gigagerms = FALSE as num
+	var/netspeed = 0 as num
+	var/phagecounter = 10 as num
 
 	threshold_descs = list(
 		"Stage Speed" = "The higher the stage speed, the more frequently will burst from the host.",

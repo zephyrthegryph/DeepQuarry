@@ -36,23 +36,23 @@ GLOBAL_DATUM(rm_controller, /datum/controller/rogue)
 		"ERROR!!@MEM:CH@05R31GN5")
 
 	//The ever-changing difficulty
-	var/difficulty = 100
+	var/difficulty = 100 as num
 
 	//Info about our current step
-	var/diffstep = 1
+	var/diffstep = 1 as num
 
 	//Difficulty cap
-	var/max_diffstep = 6
+	var/max_diffstep = 6 as num
 
 	//The current mining zone that the shuttle goes to and whatnot
 	var/tmp/datum/rogue/zonemaster/current_zone
 	var/tmp/datum/rogue/zonemaster/previous_zone
 
 	// The world.time at which the scanner was last run (for cooldown)
-	var/last_scan = 0
-	var/scan_wait = 5 //In minutes
+	var/last_scan = 0 as num
+	var/scan_wait = 5 as num //In minutes
 
-	var/debugging = 0
+	var/debugging = 0 as num
 
 	///// Prefab Asteroids /////
 	var/prefabs = list(
@@ -109,7 +109,7 @@ CAPABILITIES(/datum/controller/rogue)
 	ref_one(nameof(previous_zone))
 
 /// Difficulty decays every RM_DIFF_DECAY_TIME while set (its every() in CAPABILITIES(/datum/controller/rogue)).
-/datum/controller/rogue/var/decaying = FALSE
+/datum/controller/rogue/var/decaying = FALSE as num
 
 /datum/controller/rogue/New()
 	..()

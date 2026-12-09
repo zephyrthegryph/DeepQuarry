@@ -5,7 +5,7 @@
 	icon_screen = "holocontrol"
 
 	use_power = USE_POWER_IDLE
-	var/item_power_usage = 500
+	var/item_power_usage = 500 as num
 
 	var/tmp/area/linkedholodeck
 	var/tmp/area/target
@@ -14,8 +14,8 @@
 	var/list/obj/holographic_objs
 	/// Holocarp the current program spawned (a relation view).
 	var/list/mob/living/simple_mob/animal/space/carp/holodeck/holographic_mobs
-	var/damaged = 0
-	var/safety_disabled = 0
+	var/damaged = 0 as num
+	var/safety_disabled = 0 as num
 	var/tmp/mob/last_to_emag
 	/// Program-change spam throttle: inside the short window clicks are ignored, inside the long one they warn.
 	COOLDOWN_DECLARE(change_short_cooldown)
@@ -26,8 +26,8 @@
 
 	var/projection_area = /area/holodeck/alphadeck
 	var/current_program
-	var/powerdown_program = "Turn Off"
-	var/default_program = "Empty Court"
+	var/powerdown_program = "Turn Off" as text
+	var/default_program = "Empty Court" as text
 
 	var/static/list/supported_programs = list(
 	"Empty Court" 		= new/datum/holodeck_program(/area/holodeck/source_emptycourt, list('sound/music/THUNDERDOME.ogg')),

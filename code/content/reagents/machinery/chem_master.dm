@@ -11,12 +11,12 @@
 	var/obj/item/storage/pill_bottle/loaded_pill_bottle = null
 	var/list/pill_bottle_wrappers = null // Enable customizing pill bottle type
 	mode = 0
-	var/condi = 0
-	var/useramount = 15 // Last used amount
-	var/pillamount = 10
-	var/bottlesprite = 1
-	var/pillsprite = 1
-	var/printing = FALSE
+	var/condi = 0 as num
+	var/useramount = 15 as num // Last used amount
+	var/pillamount = 10 as num
+	var/bottlesprite = 1 as num
+	var/pillsprite = 1 as num
+	var/printing = FALSE as num
 	flags = OPENCONTAINER
 
 

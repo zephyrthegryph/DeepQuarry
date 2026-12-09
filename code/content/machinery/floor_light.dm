@@ -48,9 +48,9 @@ CAPABILITIES(/obj/item/floor_light)
 
 	on = null
 	var/damaged
-	var/default_light_range = 4
-	var/default_light_power = 0.75
-	var/default_light_colour = LIGHT_COLOR_INCANDESCENT_BULB
+	var/default_light_range = 4 as num
+	var/default_light_power = 0.75 as num
+	var/default_light_colour = LIGHT_COLOR_INCANDESCENT_BULB as text
 
 /obj/machinery/floor_light/prebuilt
 	anchored = TRUE

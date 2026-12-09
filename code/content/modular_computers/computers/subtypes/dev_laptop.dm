@@ -13,7 +13,7 @@
 	light_strength = 3
 	max_integrity = 200
 	w_class = ITEMSIZE_NORMAL
-	var/icon_state_closed = "laptop-closed"
+	var/icon_state_closed = "laptop-closed" as text
 
 CAPABILITIES(/obj/item/modular_computer/laptop)
 	configure(atom_rules(integrity_failure = 0.5))

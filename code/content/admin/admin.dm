@@ -987,8 +987,8 @@ ADMIN_VERB(sendFax, R_ADMIN|R_MOD|R_EVENT, "Send Fax", "Sends a fax to this mach
 	timeout = 0
 	var/obj/item/paper/admin/paper
 	var/obj/machinery/photocopier/faxmachine/destination
-	var/paper_required = FALSE
-	var/destination_required = FALSE
+	var/paper_required = FALSE as num
+	var/destination_required = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/fax_title)
 	ref_one(nameof(paper), /obj/item/paper/admin)
@@ -1016,8 +1016,8 @@ CAPABILITIES(/datum/prompt/text/fax_title)
 	timeout = 0
 	var/obj/item/paper/admin/paper
 	var/obj/machinery/photocopier/faxmachine/destination
-	var/paper_required = FALSE
-	var/destination_required = FALSE
+	var/paper_required = FALSE as num
+	var/destination_required = FALSE as num
 	var/custom_title
 
 CAPABILITIES(/datum/prompt/choice/fax_stamp)

@@ -8,7 +8,7 @@
 	w_class = ITEMSIZE_SMALL
 	MATERIAL_BULK(MAT_STEEL, 200)
 	possessed_voice = list()
-	var/self_bind = FALSE
+	var/self_bind = FALSE as num
 	flags = NOBLUDGEON
 
 

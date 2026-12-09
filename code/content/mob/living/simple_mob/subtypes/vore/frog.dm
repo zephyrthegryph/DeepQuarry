@@ -49,7 +49,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/frog)
 	rolls(nameof(desc), PROC_REF(roll_rare_desc), from = list(nameof(rare)))
 
 /// A one-in-a-million frog (rolled).
-/mob/living/simple_mob/vore/aggressive/frog/var/rare = FALSE
+/mob/living/simple_mob/vore/aggressive/frog/var/rare = FALSE as num
 
 /// Rolled before init (rolls()): one frog in a million.
 /mob/living/simple_mob/vore/aggressive/frog/proc/roll_rare(datum/roller/R)

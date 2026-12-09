@@ -86,8 +86,8 @@ GLOBAL_DATUM_INIT(no_ceiling_image, /image, new)
 
 /// The cardinal borders and inner corners of this tile's flooring (packed as the draw reads them), the edges that spill onto it, and whether the
 /// open space above shows through: written by the adjacency index when this tile or a neighbour changed (code/game/turfs/turf_edges.dm).
-/turf/simulated/floor/var/edge_mask = 0
-/turf/simulated/floor/var/no_ceiling = FALSE
+/turf/simulated/floor/var/edge_mask = 0 as num
+/turf/simulated/floor/var/no_ceiling = FALSE as num
 /// The edge overlays the stronger turfs around spill onto this one (null for none): floors and open space draw them.
 /turf/simulated/var/list/edge_spill
 

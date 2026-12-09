@@ -17,9 +17,9 @@
 /datum/entry/part
 	kind = ENTRY_OP_PART
 	/// The stages this part acts in (PART_STAGE_* bits): documentation for explain output and the build checks.
-	var/stages = PART_STAGE_NONE
+	var/stages = PART_STAGE_NONE as num
 	/// The name explain output prints ("hand", "wait", "costs").
-	var/part_name = "part"
+	var/part_name = "part" as text
 
 /// The one text an explain dump prints for the part: "hand", "wait(30)", "costs(2, 1)".
 /datum/entry/part/proc/describe()
@@ -95,7 +95,7 @@
 	part_name = "binding"
 	stages = PART_STAGE_MATCH
 	/// BIND_*.
-	var/bind_kind = BIND_HAND
+	var/bind_kind = BIND_HAND as text
 
 /datum/entry/part/bind/hand
 	part_name = "hand"

@@ -35,17 +35,17 @@
 														// Can either be a single sound, a list of sounds to pick from, or an
 														// associative array of gender to single sounds/a list of sounds.
 	var/list/emote_sound_synthetic                      // As above, but used when check_synthetic() is true.
-	var/emote_volume = 50                               // Volume of sound to play.
-	var/emote_volume_synthetic = 50                     // As above, but used when check_synthetic() is true.
-	var/emote_delay = 1.2 SECONDS // Time in ds that this emote will block further emote use (spam prevention). //
+	var/emote_volume = 50 as num                               // Volume of sound to play.
+	var/emote_volume_synthetic = 50 as num                     // As above, but used when check_synthetic() is true.
+	var/emote_delay = 1.2 SECONDS as num // Time in ds that this emote will block further emote use (spam prevention). //
 
-	var/message_type = VISIBLE_MESSAGE                  // Audible/visual flag
+	var/message_type = VISIBLE_MESSAGE as num                  // Audible/visual flag
 	var/check_restraints                                // Can this emote be used while restrained?
 	var/check_range                                     // falsy, or a range outside which the emote will not work
-	var/conscious = TRUE                                // Do we need to be awake to emote this?
-	var/emote_range = 0                                 // If >0, restricts emote visibility to viewers within range.
+	var/conscious = TRUE as num                                // Do we need to be awake to emote this?
+	var/emote_range = 0 as num                                 // If >0, restricts emote visibility to viewers within range.
 
-	var/sound_vary = FALSE
+	var/sound_vary = FALSE as num
 
 /datum/decl/emote/proc/get_emote_message_1p(atom/user, atom/target, extra_params)
 	if(target)

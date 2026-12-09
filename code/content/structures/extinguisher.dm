@@ -8,7 +8,7 @@
 	density = FALSE
 	flags = WALL_ITEM
 	var/obj/item/extinguisher/has_extinguisher
-	var/opened = 0
+	var/opened = 0 as num
 
 MSG_DEF_SELF(extinguisher_cabinet/unwrenching, "You start to unwrench the extinguisher cabinet.")
 MSG_DEF_SELF(extinguisher_cabinet/unwrenched, "You unwrench the extinguisher cabinet.")
@@ -28,7 +28,7 @@ CAPABILITIES(/obj/structure/extinguisher_cabinet)
 	owns_one(nameof(has_extinguisher), starts = when(not(nameof(building)), /obj/item/extinguisher), on_lost = PROC_REF(extinguisher_lost), on_destroy = ON_DESTROY_CONTAINED)
 
 /// A cabinet built on a wall (its constructor param).
-/obj/structure/extinguisher_cabinet/var/building = FALSE
+/obj/structure/extinguisher_cabinet/var/building = FALSE as num
 
 
 /// Anything held: an extinguisher goes into an open empty cabinet; anything else opens or shuts it.

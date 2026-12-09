@@ -94,8 +94,8 @@ GLOBAL_LIST_EMPTY(shuttdisp_list)
 	message1 = "SHUT1" //Intended to be set on the map. Defaults to SHUT1 if spawned in to allow lazier mapping.
 
 	var/datum/shuttle/autodock/web_shuttle/my_shuttle //This is set by the get_my_shuttle() proc. Don't modify it here. Typepath needs to be defined this far for the compiler to recognize shuttle datum variables.
-	var/last_z = Z_LEVEL_SC_STATION_ONE
-	var/shuttle_tag = "Shuttle 1" //This needs to use the same tag system as the shuttles subsystem. Set this on the map, otherwise defaults to "Shuttle 1."
+	var/last_z = Z_LEVEL_SC_STATION_ONE as num
+	var/shuttle_tag = "Shuttle 1" as text //This needs to use the same tag system as the shuttles subsystem. Set this on the map, otherwise defaults to "Shuttle 1."
 	var/location_desc //Location descriptions for extra information on examine.
 
 /obj/machinery/status_display/shuttle_display/examine(mob/user) //Because the displays only fit 5 characters per line.

@@ -9,18 +9,18 @@
 			slot_r_hand_str = 'icons/mob/items/righthand_material.dmi',
 			)
 
-	var/applies_material_colour = 1
-	var/unbreakable = 0		//Doesn't wear down
-	var/fragile = 0			//Shatters when it dies
-	var/dulled = 0			//Has gone dull
-	var/can_dull = 0
-	var/force_divisor = 0.5
-	var/thrown_force_divisor = 0.5
-	var/dulled_divisor = 0.5	//Just drops the damage by half
-	var/default_material = MAT_STEEL
+	var/applies_material_colour = 1 as num
+	var/unbreakable = 0 as num		//Doesn't wear down
+	var/fragile = 0 as num			//Shatters when it dies
+	var/dulled = 0 as num			//Has gone dull
+	var/can_dull = 0 as num
+	var/force_divisor = 0.5 as num
+	var/thrown_force_divisor = 0.5 as num
+	var/dulled_divisor = 0.5 as num	//Just drops the damage by half
+	var/default_material = MAT_STEEL as text
 	var/datum/material/material
-	var/drops_debris = 1
-	var/named_from_material = 1 // Does it prepend the material's name to it's name?
+	var/drops_debris = 1 as num
+	var/named_from_material = 1 as num // Does it prepend the material's name to it's name?
 
 TYPE_TABLE_DECLARE(/obj/item/material, weapon_forced_material, null)
 

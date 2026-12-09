@@ -3,7 +3,7 @@
 	desc = "Used to separate things with different weight. Spin 'em round, round, right round."
 	icon = 'icons/obj/virology.dmi'
 	icon_state = "centrifuge"
-	var/on = FALSE
+	var/on = FALSE as num
 
 CAPABILITIES(/obj/structure/prop/machine/centrifuge)
 	op("toggle", hand(), label("Toggle"), then(PROC_REF(interaction_toggle)))

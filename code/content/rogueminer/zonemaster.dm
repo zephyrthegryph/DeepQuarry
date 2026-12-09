@@ -9,21 +9,21 @@
 	var/tmp/obj/effect/shuttle_landmark/myshuttle_landmark
 
 	//world.time
-	var/prepared_at = 0
+	var/prepared_at = 0 as num
 
 	//accepting shuttles
-	var/ready = 0
+	var/ready = 0 as num
 
 	//completely empty
-	var/clean = 1
+	var/clean = 1 as num
 
 	//scored or not
-	var/scored = 0
+	var/scored = 0 as num
 
 	//for scoring
 	var/list/mineral_rocks
 	var/list/spawned_mobs
-	var/original_mobs = 0
+	var/original_mobs = 0 as num
 
 	//in-use spawns from the area
 	/// Relation lists: the spawners enabled for this preparation.

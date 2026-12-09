@@ -1,9 +1,9 @@
 /obj/item/reagent_containers/food/drinks/glass2
 	name = "glass" // Name when empty
-	var/base_name = "glass" // Name to put in front of drinks, i.e. "[base_name] of [contents]"
+	var/base_name = "glass" as text // Name to put in front of drinks, i.e. "[base_name] of [contents]"
 	desc = "A generic drinking glass." // Description when empty
 	icon = DRINK_ICON_FILE
-	var/base_icon = "square" // Base icon name
+	var/base_icon = "square" as text // Base icon name
 	volume = 30
 	icon_state = "square"
 

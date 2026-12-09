@@ -32,7 +32,7 @@ GLOBAL_LIST_EMPTY(every_dispatch_items)
 /datum/work_item/every_dispatch
 	var/list/pending
 	/// Rows whose handler threw (each reported; the batch went on).
-	var/row_faults = 0
+	var/row_faults = 0 as num
 
 /datum/work_item/every_dispatch/item_key(owner_type)
 	return "[owner_type]:[phase]:[lane]:[test_owned]"

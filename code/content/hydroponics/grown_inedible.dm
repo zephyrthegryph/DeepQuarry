@@ -6,7 +6,7 @@
 	name = "grown_weapon"
 	icon = 'icons/obj/weapons.dmi'
 	var/plantname
-	var/potency = 1
+	var/potency = 1 as num
 
 
 CAPABILITIES(/obj/item/grown)

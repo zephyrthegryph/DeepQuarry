@@ -6,7 +6,7 @@
 	Obviously not compatible with variables that take a null value. If a setting is not present, then the corresponding var will not be modified.
 */
 /datum/firemode
-	var/name = "default"
+	var/name = "default" as text
 	var/list/settings
 
 /datum/firemode/New(obj/item/gun/gun, list/properties = null)
@@ -44,20 +44,20 @@
 	item_state = "gun"
 	w_class = ITEMSIZE_NORMAL
 
-	var/automatic = 0	//If set, holding LMB sustains fire: the trigger is re-pulled
+	var/automatic = 0 as num	//If set, holding LMB sustains fire: the trigger is re-pulled
 						//at fire_delay cadence until released. Each pull respects the
 						//current firemode (so a burst gun fires repeated bursts). See autofire.dm.
-	var/burst = 1
-	var/fire_delay = 6 	//delay after shooting before the gun can be used again
-	var/burst_delay = 2	//delay between shots, if firing in bursts
-	var/move_delay = 1
+	var/burst = 1 as num
+	var/fire_delay = 6 as num|null 	//delay after shooting before the gun can be used again
+	var/burst_delay = 2 as num	//delay between shots, if firing in bursts
+	var/move_delay = 1 as num
 	var/fire_sound = null // This is handled by projectile.dm's fire_sound var now, but you can override the projectile's fire_sound with this one if you want to.
-	var/fire_sound_text = "gunshot"
+	var/fire_sound_text = "gunshot" as text
 	var/fire_anim = null
-	var/recoil = 0		//screen shake
+	var/recoil = 0 as num|null		//screen shake
 	var/silenced = 0
-	var/muzzle_flash = 3
-	var/accuracy = 0   //Accuracy is measured in percents. +15 accuracy means that everything is effectively one tile closer for the purpose of miss chance, -15 means the opposite. launchers are not supported, at the moment.
+	var/muzzle_flash = 3 as num
+	var/accuracy = 0 as num   //Accuracy is measured in percents. +15 accuracy means that everything is effectively one tile closer for the purpose of miss chance, -15 means the opposite. launchers are not supported, at the moment.
 	var/scoped_accuracy = null
 	var/list/burst_accuracy //allows for different accuracies for each shot in a burst. Applied on top of accuracy. Null means 0 for every shot.
 	var/list/dispersion // Per-shot dispersion in a burst. Null means 0 for every shot.
@@ -65,41 +65,41 @@
 	var/projectile_type = /obj/item/projectile	//On ballistics, only used to check for the cham gun
 
 	var/wielded_item_state
-	var/one_handed_penalty = 0 // Penalty applied if someone fires a two-handed gun with one hand.
+	var/one_handed_penalty = 0 as num // Penalty applied if someone fires a two-handed gun with one hand.
 	var/tmp/datum/auto_target
-	var/shooting = 0
-	var/next_fire_time = 0
+	var/shooting = 0 as num
+	var/next_fire_time = 0 as num
 
-	var/sel_mode = 1 //index of the currently selected mode
+	var/sel_mode = 1 as num //index of the currently selected mode
 	var/list/firemodes
 
-	var/reload_time = 1		//Base reload time in seconds
+	var/reload_time = 1 as num		//Base reload time in seconds
 
 	//aiming system stuff
-	var/multi_aim = 0 //Used to determine if you can target multiple people.
+	var/multi_aim = 0 as num //Used to determine if you can target multiple people.
 	var/tmp/mob/living/last_moved_mob	//Used to fire faster at more than one person.
-	var/tmp/told_cant_shoot = 0 //So that it doesn't spam them with the fact they cannot hit them.
-	var/tmp/lock_time = -100
+	var/tmp/told_cant_shoot = 0 as num //So that it doesn't spam them with the fact they cannot hit them.
+	var/tmp/lock_time = -100 as num
 
-	var/dna_lock = 0				//whether or not the gun is locked to dna
+	var/dna_lock = 0 as num				//whether or not the gun is locked to dna
 	var/obj/item/dnalockingchip/attached_lock
 
-	var/recoil_mode = 1 // If the gun will hurt micros if shot or not. Disabled on Virgo, used downstream. // Enabled
-	var/mounted_gun = 0				//If the gun is mounted within a rigsuit or elsewhere. This makes it so the gun can be shot even if it's loc != a mob
+	var/recoil_mode = 1 as num // If the gun will hurt micros if shot or not. Disabled on Virgo, used downstream. // Enabled
+	var/mounted_gun = 0 as num				//If the gun is mounted within a rigsuit or elsewhere. This makes it so the gun can be shot even if it's loc != a mob
 
-	var/charge_sections = 4
-	var/shaded_charge = FALSE
-	var/ammo_x_offset = 2
-	var/ammo_y_offset = 0
-	var/can_flashlight = FALSE
-	var/gun_light = FALSE
-	var/light_state = "flight"
-	var/light_brightness = 4
-	var/flight_x_offset = 0
-	var/flight_y_offset = 0
+	var/charge_sections = 4 as num
+	var/shaded_charge = FALSE as num
+	var/ammo_x_offset = 2 as num
+	var/ammo_y_offset = 0 as num
+	var/can_flashlight = FALSE as num
+	var/gun_light = FALSE as num
+	var/light_state = "flight" as text
+	var/light_brightness = 4 as num
+	var/flight_x_offset = 0 as num
+	var/flight_y_offset = 0 as num
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 	// Firemode selector datum (see gun_datums.dm).  A thin API over the gun's
 	// own firemodes list / sel_mode index.
@@ -718,7 +718,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 		playsound(src, shot_sound, 50, 1)
 
 //Suicide handling.
-/obj/item/gun/var/mouthshoot = 0 //To stop people from suiciding twice... >.>
+/obj/item/gun/var/mouthshoot = 0 as num //To stop people from suiciding twice... >.>
 
 /obj/item/gun/proc/handle_suicide(mob/living/user)
 	if(!ishuman(user))
@@ -831,7 +831,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 
 /* TGMC Ammo HUD Port Begin */
 /obj/item/gun
-	var/hud_enabled = TRUE
+	var/hud_enabled = TRUE as num
 
 /obj/item/gun/proc/has_ammo_counter()
 	return FALSE

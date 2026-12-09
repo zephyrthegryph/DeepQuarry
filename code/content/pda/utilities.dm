@@ -2,8 +2,8 @@
 	name = "Enable Flashlight"
 	icon = "lightbulb-o"
 
-	var/fon = 0 //Is the flashlight function on?
-	var/f_lum = 2 //Luminosity for the flashlight function
+	var/fon = 0 as num //Is the flashlight function on?
+	var/f_lum = 2 as num //Luminosity for the flashlight function
 
 /datum/data/pda/utility/flashlight/start()
 	fon = !fon
@@ -27,7 +27,7 @@
 /datum/data/pda/utility/toggle_door
 	name = "Toggle Door"
 	icon = "external-link"
-	var/remote_door_id = ""
+	var/remote_door_id = "" as text
 
 
 /datum/data/pda/utility/scanmode/medical

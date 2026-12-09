@@ -5,26 +5,26 @@ Targeted spells have two useful flags: INCLUDEUSER and SELECTABLE. These are exp
 
 
 /datum/spell/targeted //can mean aoe for mobs (limited/unlimited number) or one target mob
-	var/max_targets = 1 //leave 0 for unlimited targets in range, more for limited number of casts (can all target one guy, depends on target_ignore_prev) in range
-	var/target_ignore_prev = 1 //only important if max_targets > 1, affects if the spell can be cast multiple times at one person from one cast
+	var/max_targets = 1 as num //leave 0 for unlimited targets in range, more for limited number of casts (can all target one guy, depends on target_ignore_prev) in range
+	var/target_ignore_prev = 1 as num //only important if max_targets > 1, affects if the spell can be cast multiple times at one person from one cast
 
 
-	var/amt_weakened = 0
-	var/amt_paralysis = 0
-	var/amt_stunned = 0
+	var/amt_weakened = 0 as num
+	var/amt_paralysis = 0 as num
+	var/amt_stunned = 0 as num
 
-	var/amt_dizziness = 0
-	var/amt_confused = 0
-	var/amt_stuttering = 0
+	var/amt_dizziness = 0 as num
+	var/amt_confused = 0 as num
+	var/amt_stuttering = 0 as num
 
 		//set to negatives for healing
-	var/amt_dam_fire = 0
-	var/amt_dam_brute = 0
-	var/amt_dam_oxy = 0
-	var/amt_dam_tox = 0
+	var/amt_dam_fire = 0 as num
+	var/amt_dam_brute = 0 as num
+	var/amt_dam_oxy = 0 as num
+	var/amt_dam_tox = 0 as num
 
-	var/amt_eye_blind = 0
-	var/amt_eye_blurry = 0
+	var/amt_eye_blind = 0 as num
+	var/amt_eye_blurry = 0 as num
 
 	var/list/compatible_mobs
 

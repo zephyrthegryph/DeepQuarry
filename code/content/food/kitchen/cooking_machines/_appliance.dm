@@ -5,26 +5,26 @@
 	name = "cooker"
 	desc = "You shouldn't be seeing this!"
 	icon = 'icons/obj/cooking_machines.dmi'
-	var/appliancetype = 0
+	var/appliancetype = 0 as num
 	density = TRUE
 	anchored = TRUE
 	/// Starts with its switch off.
-	var/starts_off = FALSE
+	var/starts_off = FALSE as num
 
 	use_power = USE_POWER_IDLE
 
-	var/cooking_power = 0			// Effectiveness/speed at cooking
-	var/cooking_coeff = 0			// Optimal power * proximity to optimal temp; used to calc. cooking power.
-	var/heating_power = 1000		// Effectiveness at heating up; not used for mixers, should be equal to active_power_usage
-	var/max_contents = 1			// Maximum number of things this appliance can simultaneously cook
+	var/cooking_power = 0 as num			// Effectiveness/speed at cooking
+	var/cooking_coeff = 0 as num			// Optimal power * proximity to optimal temp; used to calc. cooking power.
+	var/heating_power = 1000 as num		// Effectiveness at heating up; not used for mixers, should be equal to active_power_usage
+	var/max_contents = 1 as num			// Maximum number of things this appliance can simultaneously cook
 	var/on_icon						// Icon state used when cooking.
 	var/off_icon					// Icon state used when not cooking.
 	var/cook_type					// A string value used to track what kind of food this machine makes.
 	var/can_cook_mobs				// Whether or not this machine accepts grabbed mobs.
-	var/mob_injury_kind = INJURY_BLUNT	// What a mob stuffed inside suffers: burns for cooking appliances, bruising for cereal/candy
+	var/mob_injury_kind = INJURY_BLUNT as num	// What a mob stuffed inside suffers: burns for cooking appliances, bruising for cereal/candy
 	var/food_color					// Colour of resulting food item.
-	var/cooked_sound = SFX_MACHINES_DING				// Sound played when cooking completes.
-	var/can_burn_food = FALSE		// Can the object burn food that is left inside?
+	var/cooked_sound = SFX_MACHINES_DING as text				// Sound played when cooking completes.
+	var/can_burn_food = FALSE as num		// Can the object burn food that is left inside?
 	var/list/cooking_objs	// List of things being cooked
 
 	// If the machine has multiple output modes, define them here.
@@ -33,7 +33,7 @@
 
 	var/container_type = null
 
-	var/food_safety = FALSE	// If true, the appliance automatically ejects food instead of burning it
+	var/food_safety = FALSE as num	// If true, the appliance automatically ejects food instead of burning it
 
 	var/static/radial_eject = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_eject")
 	var/static/radial_power = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_power")
@@ -67,7 +67,7 @@ CAPABILITIES(/obj/machinery/appliance)
 	on_change(STAT_SWITCHED_ON, ANY, then(PROC_REF(loop_sync)))
 
 /// Whether or not the machine is currently operating (cooking its contents).
-/obj/machinery/appliance/var/cooking = FALSE
+/obj/machinery/appliance/var/cooking = FALSE as num
 
 /// The machine's running sound follows what it is doing: a type with a loop of its own syncs it here.
 /obj/machinery/appliance/proc/loop_sync(datum/act/A)
@@ -898,8 +898,8 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 /datum/cooking_item
 	var/max_cookwork
 	var/cookwork
-	var/overcook_mult = 6 // How long it takes to overcook. This is max_cookwork x overcook mult. If you're changing this, mind that at 3x, a max_cookwork of 30 becomes 90 ticks for the purpose of burning, and a max_cookwork of 4 only has 12 before burning! // doubled to 6
-	var/result_type = 0
+	var/overcook_mult = 6 as num // How long it takes to overcook. This is max_cookwork x overcook mult. If you're changing this, mind that at 3x, a max_cookwork of 30 becomes 90 ticks for the purpose of burning, and a max_cookwork of 4 only has 12 before burning! // doubled to 6
+	var/result_type = 0 as num
 	var/tmp/obj/item/reagent_containers/cooking_container/container
 	var/combine_target = null
 
@@ -910,10 +910,10 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 		//3 Combination cooking, EG Donut Bread, Donk pocket pizza, etc
 		//4:Specific recipe cooking. EG: Turning raw potato sticks into fries
 
-	var/burned = 0
+	var/burned = 0 as num
 
-	var/oil = 0
-	var/max_oil = 0//Used for fryers.
+	var/oil = 0 as num
+	var/max_oil = 0 as num//Used for fryers.
 
 CAPABILITIES(/datum/cooking_item)
 	ref_one(nameof(container), /obj/item/reagent_containers/cooking_container)

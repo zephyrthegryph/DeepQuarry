@@ -773,14 +773,13 @@ fn implicit_args_list_reads_and_writes_match_native() {
         );
     }
 
+    // DreamMaker 516.1687 rejects a local that shadows the built-in: "args: duplicate definition (conflicts with built-in variable)".
     let shadow = dm_syntax::parse("/proc/probe()\n    var/args = 7\n    return args\n");
-    let compiled = compile_simple_proc(&shadow.items[0].children).unwrap();
-    let linked = link_proc(&compiled.code, &Ledger::default()).unwrap();
-    assert!(byond_dmb::bytecode::decode(&linked.words)
-        .unwrap()
-        .iter()
-        .any(|instruction| instruction.opcode == opcode::GET_VAR
-            && instruction.operands == [0xffda, 0]));
+    let errors = compile_simple_proc(&shadow.items[0].children).err().expect("a local named args is refused");
+    assert!(
+        errors.iter().any(|error| error.reason == "args: duplicate definition (conflicts with built-in variable)"),
+        "{errors:?}"
+    );
 }
 
 #[test]

@@ -11,11 +11,11 @@
 	use_power = USE_POWER_OFF
 	active = 0
 	dir = 1
-	var/strength_upper_limit = 2
-	var/interface_control = 1
+	var/strength_upper_limit = 2 as num
+	var/interface_control = 1 as num
 	/// The accelerator parts found by part_scan() (relation list).
 	var/list/obj/structure/particle_accelerator/connected_parts
-	var/assembled = 0
+	var/assembled = 0 as num
 	var/parts = null
 
 

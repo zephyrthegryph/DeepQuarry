@@ -22,8 +22,8 @@ effective or pretty fucking useless.
 	w_class = ITEMSIZE_TINY
 	item_state = "electronic"
 
-	var/times_used = 0 //Number of times it's been used.
-	var/max_uses = 2
+	var/times_used = 0 as num //Number of times it's been used.
+	var/max_uses = 2 as num
 
 
 

@@ -7,9 +7,9 @@
 	// A crate held forty things of any size: forty normal items' cells.
 	grid_w = 10
 	grid_h = 8
-	var/points_per_crate = 5
+	var/points_per_crate = 5 as num
 	/// A cable runs from the lid to an electropack inside: whoever opens it is shocked. Written through set_rigged().
-	var/rigged = 0
+	var/rigged = 0 as num
 	/// Ordinary paper carrying the currently sealed freight ledger.
 	var/obj/item/paper/shipping_ledger
 	/// Refs of the exact cargo present when the ledger was sealed.
@@ -125,9 +125,9 @@ CAPABILITIES(/obj/structure/closet/crate)
 	desc = "A secure crate."
 	name = "Secure crate"
 	closet_appearance = /datum/decl/closet_appearance/crate/secure
-	var/broken = 0
+	var/broken = 0 as num
 	/// Whether it starts locked (a map says `locked = 0` for one that does not). The lock itself is the lock() capability's key: read it with lock_locked().
-	var/locked = 1
+	var/locked = 1 as num
 
 
 MSG_DEF_SELF(crate/close_first, "Close the crate first.")
@@ -260,8 +260,8 @@ CAPABILITIES(/obj/structure/closet/crate/secure)
 	name = "freezer"
 	desc = "A freezer."
 	closet_appearance = /datum/decl/closet_appearance/crate/freezer
-	var/target_temp = T0C - 40
-	var/cooling_power = 40
+	var/target_temp = T0C - 40 as num
+	var/cooling_power = 40 as num
 
 /obj/structure/closet/crate/freezer/centauri
 	desc = "A freezer stamped with the logo of Centauri Provisions."
@@ -720,7 +720,7 @@ CAPABILITIES(/obj/structure/closet/crate/secure)
 	icon_state = ""
 
 /obj/structure/closet/crate/secure
-	var/tamper_proof = 0
+	var/tamper_proof = 0 as num
 
 /obj/structure/closet/crate/secure/bullet_act(obj/item/projectile/Proj)
 	if(!(Proj.obj_damage_type() == BRUTE || Proj.obj_damage_type() == BURN))

@@ -7,7 +7,7 @@
 /datum/native_watch/world
 	delivery_source = NATIVE_SRC_WORLD_WATCH
 	/// lane the owner's proc runs on.
-	var/lane = LANE_SIMULATION
+	var/lane = LANE_SIMULATION as num
 	/// The Rust subscription token (a watch or rate watch).
 	var/token
 
@@ -34,20 +34,20 @@
 
 /datum/time_scheduler
 	/// Normal plus background world wakes taken per tick (urgent wakes are never limited).
-	var/world_budget = 2000
+	var/world_budget = 2000 as num
 	/// The wheel tick of the last world step, and of the one before it (tests check precision).
-	var/world_step_tick = -1
-	var/world_previous_step_tick = -1
+	var/world_step_tick = -1 as num
+	var/world_previous_step_tick = -1 as num
 	/// lane -> flat list of (watch, reason, source, source_kind) waiting for that lane.
 	var/list/world_q
 	/// lane -> world wakes delivered this pass (run_pass() zeroes it). The NATIVE_WAKE_MIN_PER_PASS
 	/// floor counts against this, so run_pass()'s leftover round doesn't grant a second floor.
 	var/list/world_pass_delivered
 	/// Counters: wakes delivered, dropped (watch or owner gone), last step's wakes and ms.
-	var/world_wakes = 0
-	var/world_dropped = 0
-	var/world_last_wakes = 0
-	var/world_last_ms = 0
+	var/world_wakes = 0 as num
+	var/world_dropped = 0 as num
+	var/world_last_wakes = 0 as num
+	var/world_last_ms = 0 as num
 	/// Wakes by owner type, bounded at SCHED_MAX_STAT_TYPES types (the rest under "other").
 	var/list/world_wakes_by_type = list() // ALLOW(instance_list): d: one live scheduler (plus test ones); counted on every world wake
 

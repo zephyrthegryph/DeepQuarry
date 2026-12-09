@@ -18,14 +18,14 @@
 	active_engines = 1
 	key_type = /obj/item/key/quadbike
 
-	var/frame_state = "quad" //Custom-item proofing!
+	var/frame_state = "quad" as text //Custom-item proofing!
 	var/paint_base = 'icons/obj/vehicles_64x64.dmi'
-	var/custom_frame = FALSE
+	var/custom_frame = FALSE as num
 	//var/datum/looping_sound/vehicle_engine/soundloop //Fluff REMOVE
 
 	paint_color = "#ffffff"
 
-	var/outdoors_speed_mod = 0.7 //The general 'outdoors' speed. I.E., the general difference you'll be at when driving outside.
+	var/outdoors_speed_mod = 0.7 as num //The general 'outdoors' speed. I.E., the general difference you'll be at when driving outside.
 
 
 CAPABILITIES(/obj/vehicle/train/engine/quadbike)
@@ -36,7 +36,7 @@ CAPABILITIES(/obj/vehicle/train/engine/quadbike)
 	owns_one(nameof(cell), starts = when(not(nameof(built_from_assembly)), /obj/item/cell/high), on_destroy = ON_DESTROY_CONTAINED) // a bike built from an assembly brings no cell
 
 /// Whether the bike was built from an assembly (its constructor param): it then brings no cell of its own.
-/obj/vehicle/train/engine/quadbike/var/built_from_assembly = FALSE
+/obj/vehicle/train/engine/quadbike/var/built_from_assembly = FALSE as num
 
 /obj/vehicle/train/engine/quadbike/proc/stop_initial_quad()
 	turn_off()

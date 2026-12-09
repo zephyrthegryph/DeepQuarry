@@ -4,7 +4,7 @@
 	description = "There's supposed 'ghosts' and 'specters' roaming around this section of space! Let's capture one of these entities for science!"
 	exp_tag = "Spectral"
 	allowed_experimentors = list(/obj/item/ghost_trap)
-	var/ghost_captured = FALSE
+	var/ghost_captured = FALSE as num
 
 /datum/experiment/ghost_capture/is_complete()
 	return ghost_captured

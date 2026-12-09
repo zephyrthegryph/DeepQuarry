@@ -4,9 +4,9 @@
 	icon = 'icons/obj/mobcap.dmi'
 	icon_state = "mobcap0"
 	MATERIAL_BULK(DEFAULT_WALL_MATERIAL, 1000)
-	var/colorindex = 0
+	var/colorindex = 0 as num
 	var/mob/living/capsuleowner //taken from Capsule Code
-	var/sizetouse = 0.25
+	var/sizetouse = 0.25 as num
 
 /obj/item/buttonofnormal/pickup(mob/user)
 	if(!capsuleowner())
@@ -65,8 +65,8 @@ CAPABILITIES(/obj/item/buttonofnormal)
 	icon = 'icons/obj/mobcap.dmi'
 	icon_state = "mobcap1"
 	MATERIAL_BULK(DEFAULT_WALL_MATERIAL, 5000)
-	var/luckynumber7 = 0
-	var/colorindex = 1
+	var/luckynumber7 = 0 as num
+	var/colorindex = 1 as num
 
 	var/static/list/winitems = list(
 				/obj/item/reagent_containers/food/snacks/sugarcookie,

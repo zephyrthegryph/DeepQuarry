@@ -7,8 +7,8 @@
 	icon = 'icons/obj/toy.dmi'
 	icon_state = "nuketoy"
 	w_class = ITEMSIZE_TINY
-	var/cooldown = 0
-	var/toysay = "What the fuck did you do?"
+	var/cooldown = 0 as num
+	var/toysay = "What the fuck did you do?" as text
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/toy/figure/proc/variant_table()

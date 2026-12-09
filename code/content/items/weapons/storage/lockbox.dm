@@ -8,10 +8,10 @@
 	w_class = ITEMSIZE_LARGE
 	grid_w = 4
 	req_access = list(ACCESS_ARMORY)
-	var/broken = 0
-	var/icon_locked = "lockbox+l"
-	var/icon_closed = "lockbox"
-	var/icon_broken = "lockbox+b"
+	var/broken = 0 as num
+	var/icon_locked = "lockbox+l" as text
+	var/icon_closed = "lockbox" as text
+	var/icon_broken = "lockbox+b" as text
 
 
 MSG_DEF_SELF(lockbox/broken, "It appears to be broken.")

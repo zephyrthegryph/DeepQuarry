@@ -19,24 +19,24 @@ GLOBAL_DATUM_INIT(ntnet_global, /datum/ntnet, new)
 	/// A list of nid - os datum pairs. An OS in this list is not necessarily connected to NTNet or visible on it.
 	var/list/registered_nids
 	/// Amount of log entries the system tries to keep in memory. Keep below 999 to prevent byond from acting weirdly. High values make displaying logs much laggier.
-	var/setting_maxlogcount = 100
+	var/setting_maxlogcount = 100 as num
 
 	/// Programs requiring NTNET_SOFTWAREDOWNLOAD won't work if this is set to FALSE and public-facing device they are connecting with is wireless.
-	var/setting_softwaredownload = TRUE
+	var/setting_softwaredownload = TRUE as num
 	/// Programs requiring NTNET_PEERTOPEER won't work if this is set to FALSE and public-facing device they are connecting with is wireless.
-	var/setting_peertopeer = TRUE
+	var/setting_peertopeer = TRUE as num
 	/// Programs requiring NTNET_COMMUNICATION won't work if this is set to FALSE and public-facing device they are connecting with is wireless.
-	var/setting_communication = TRUE
+	var/setting_communication = TRUE as num
 	/// Programs requiring NTNET_SYSTEMCONTROL won't work if this is set to FALSE and public-facing device they are connecting with is wireless.
-	var/setting_systemcontrol = TRUE
+	var/setting_systemcontrol = TRUE as num
 
 	/// Setting to TRUE will disable all wireless connections, independently off relays status.
-	var/setting_disabled = FALSE
+	var/setting_disabled = FALSE as num
 
 	/// Whether the IDS warning system is enabled
-	var/intrusion_detection_enabled = TRUE
+	var/intrusion_detection_enabled = TRUE as num
 	/// Set when there is an IDS warning due to malicious (antag) software.
-	var/intrusion_detection_alarm = FALSE
+	var/intrusion_detection_alarm = FALSE as num
 
 CAPABILITIES(/datum/ntnet)
 	owns_many(nameof(available_antag_software))

@@ -2,9 +2,9 @@
 // read a field with STATE_GET(M, trait_injection, field), write with STATE_SET(M, trait_injection, field, value), end it with trait_injection_clear(M).
 
 /datum/trait_injection_state
-	var/trait_injection_amount = 5
+	var/trait_injection_amount = 5 as num
 	var/trait_injection_selected
-	var/trait_injection_verb = "bite"
+	var/trait_injection_verb = "bite" as text
 	var/list/trait_injection_reagents
 
 /mob/living

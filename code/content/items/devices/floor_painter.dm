@@ -4,9 +4,9 @@
 	icon = 'icons/obj/bureaucracy.dmi'
 	icon_state = "labeler1"
 
-	var/decal =        "remove all decals"
-	var/paint_dir =    "precise"
-	var/paint_colour = "#FFFFFF"
+	var/decal =        "remove all decals" as text
+	var/paint_dir =    "precise" as text
+	var/paint_colour = "#FFFFFF" as text
 
 	var/static/list/decals = list(
 		"quarter-turf" =      list("path" = /obj/effect/floor_decal/corner, "precise" = 1, "coloured" = 1),

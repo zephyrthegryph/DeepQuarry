@@ -26,25 +26,25 @@
 
 /datum/projectile_effects
 	/// Stun duration (deciseconds).
-	var/stun = 0
+	var/stun = 0 as num
 	/// Weaken duration (deciseconds).
-	var/weaken = 0
+	var/weaken = 0 as num
 	/// Paralyze duration (deciseconds).
-	var/paralyze = 0
+	var/paralyze = 0 as num
 	/// Irradiate amount.
-	var/irradiate = 0
+	var/irradiate = 0 as num
 	/// Stutter duration (deciseconds).
-	var/stutter = 0
+	var/stutter = 0 as num
 	/// Eye-blur duration (deciseconds).
-	var/eyeblur = 0
+	var/eyeblur = 0 as num
 	/// Drowsy duration (deciseconds).
-	var/drowsy = 0
+	var/drowsy = 0 as num
 	/// Agony (pain injury) amount.
-	var/agony = 0
+	var/agony = 0 as num
 	/// Incendiary level: 0 = none, 1 = ignite, 2 = trail of fire, 3 = intense fire.
-	var/incendiary = 0
+	var/incendiary = 0 as num
 	/// Fire-stack amount for the above incendiary level.
-	var/flammability = 0
+	var/flammability = 0 as num
 	/// If set, apply this modifier type to struck living mobs.
 	var/modifier_type_to_apply = null
 	/// Duration for modifier_type_to_apply (null = permanent).

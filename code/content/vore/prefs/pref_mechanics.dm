@@ -29,19 +29,19 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/pref_mechanic)
 	/// The field of /datum/record/vore_prefs that holds the setting.
 	var/field
 	/// A bit of that field when it is a flag set (the soulcatcher settings), else 0.
-	var/flag = 0
+	var/flag = 0 as num
 	/// The role the owner plays when this mechanic is asked about them (PREF_ROLE_*), or none.
-	var/role = PREF_ROLE_NONE
+	var/role = PREF_ROLE_NONE as num
 	/// Both characters' settings must allow it, the actor's with the roles swapped.
-	var/two_way = FALSE
+	var/two_way = FALSE as num
 	/// Happens by accident (a stumble, a slip, a drop, a throw, a step): Ask is not offered and counts as No.
-	var/accidental = FALSE
+	var/accidental = FALSE as num
 	/// Applies only to a non-player animal acting (the setting says whether mobs may do this to its owner).
-	var/ai_only = FALSE
+	var/ai_only = FALSE as num
 	/// Applies only while its owner is a player who is away (disconnected or AFK) and alive.
-	var/afk_only = FALSE
+	var/afk_only = FALSE as num
 	/// The group the settings panel files it under.
-	var/group = "vore"
+	var/group = "vore" as text
 
 /datum/pref_mechanic/devour
 	id = PREF_DEVOUR

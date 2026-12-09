@@ -13,7 +13,7 @@
 // are interned entries shared by declarations and are never deleted.
 /datum/simulation_condition
 	var/list/children
-	var/any = FALSE
+	var/any = FALSE as num
 	var/kind
 	var/property
 	var/compare
@@ -21,7 +21,7 @@
 	var/other_property
 	var/lo
 	var/hi
-	var/outside = FALSE
+	var/outside = FALSE as num
 	var/datum/property_registry/registry_static
 
 CAPABILITIES(/datum/simulation_condition)

@@ -8,7 +8,7 @@
 	icon_state = "hdiffuser_off"
 	var/obj/item/cell/device/cell
 
-/obj/item/shield_diffuser/var/enabled = FALSE
+/obj/item/shield_diffuser/var/enabled = FALSE as num
 CAPABILITIES(/obj/item/shield_diffuser)
 	owns_one(nameof(cell), starts = /obj/item/cell/device)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))

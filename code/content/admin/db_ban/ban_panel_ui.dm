@@ -6,7 +6,7 @@
 	var/playerip
 	var/playercid
 	var/dbbantype
-	var/min_search = FALSE
+	var/min_search = FALSE as num
 	/// The last search's rows (an sql_ask() answer).
 	var/list/db_records
 

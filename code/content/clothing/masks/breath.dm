@@ -4,7 +4,7 @@
 	icon_state = "breath"
 	item_state_slots = list(slot_r_hand_str = "breath", slot_l_hand_str = "breath")
 	w_class = ITEMSIZE_SMALL
-	var/hanging = 0
+	var/hanging = 0 as num
 	special_handling = TRUE
 	resistance_flags = FIRE_PROOF
 

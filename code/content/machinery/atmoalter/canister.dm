@@ -16,16 +16,16 @@
 
 	layer = TABLE_LAYER	// Above catwalks, hopefully below other things
 
-	var/release_pressure = ONE_ATMOSPHERE
+	var/release_pressure = ONE_ATMOSPHERE as num
 	/// The most the valve lets out per service interval, litres of the canister's gas.
-	var/release_flow_rate = ATMOS_DEFAULT_VOLUME_PUMP
+	var/release_flow_rate = ATMOS_DEFAULT_VOLUME_PUMP as num
 
-	var/canister_color = "yellow"
+	var/canister_color = "yellow" as text
 	start_pressure = 45 * ONE_ATMOSPHERE
 	pressure_resistance = 7 * ONE_ATMOSPHERE
 	/// Integrity of the material which actually touches the stored gas.
-	var/material_liner_integrity = 100
-	var/material_last_exposure = 0
+	var/material_liner_integrity = 100 as num
+	var/material_last_exposure = 0 as num
 	volume = 1000
 	use_power = USE_POWER_OFF
 
@@ -34,15 +34,15 @@
 	/// The temperature it is chilled to once filled (null: it stays at 20 C).
 	var/chilled_to
 	/// It empties itself into the room it is made in (the room filler).
-	var/empties_into_room = FALSE
+	var/empties_into_room = FALSE as num
 	/// Who opened and closed the valve: the newest CANISTER_RELEASE_LOG_MAX lines.
 	var/list/release_log
 
-	var/valve_open = FALSE
+	var/valve_open = FALSE as num
 	/// It has work each service interval: the valve is open, or its gas or its liner has something left to do.
-	var/working = TRUE
+	var/working = TRUE as num
 	/// The band of the pressure gauge (1 under 10 kPa, 2 under one atmosphere, 3 under fifteen, 4 above).
-	var/gauge_band = 1
+	var/gauge_band = 1 as num
 
 
 MSG_DEF_SELF(canister/has_liner, "It already has an engineered pressure liner.")

@@ -13,19 +13,19 @@ GLOBAL_VAR_INIT(solar_gen_rate, 1500)
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_OFF
-	var/id = 0
+	var/id = 0 as num
 	/// Power this panel last reported to its controller (was the controller's connected_panels[panel] value).
-	var/controller_supply = 0
+	var/controller_supply = 0 as num
 	// 12 integrity with a 2-point "broken" buffer: ~10 damage cracks it (atom_break),
 	// then any further hit shatters it into shards (atom_destruction).
 	max_integrity = 12
-	var/obscured = 0
-	var/sunfrac = 0
+	var/obscured = 0 as num
+	var/sunfrac = 0 as num
 	var/adir = SOUTH // actual dir
 	var/ndir = SOUTH // target dir
 	var/tmp/obj/machinery/power/solar_control/control
 	var/glass_type = /obj/item/stack/material/glass
-	var/SOLAR_MAX_DIST = 60 // ours are >40 away
+	var/SOLAR_MAX_DIST = 60 as num // ours are >40 away
 
 /obj/machinery/power/solar/drain_power()
 	return -1
@@ -200,7 +200,7 @@ CAPABILITIES(/obj/machinery/power/solar)
 	item_state = "camera"
 	w_class = ITEMSIZE_LARGE // Pretty big!
 	anchored = FALSE
-	var/tracker = 0
+	var/tracker = 0 as num
 
 MSG_DEF_SELF(solar_assembly/not_placed, "It has to be on the floor.")
 MSG_DEF_SELF(solar_assembly/unanchored, "It has to be wrenched in place first.")
@@ -269,11 +269,11 @@ CAPABILITIES(/obj/item/solar_assembly)
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_IDLE
-	var/id = 0
-	var/cdir = 0
-	var/targetdir = 0		// target angle in manual tracking (since it updates every game minute)
-	var/track = 0			// 0= off  1=timed  2=auto (tracker)
-	var/trackrate = 600		// 300-900 seconds
+	var/id = 0 as num
+	var/cdir = 0 as num
+	var/targetdir = 0 as num		// target angle in manual tracking (since it updates every game minute)
+	var/track = 0 as num			// 0= off  1=timed  2=auto (tracker)
+	var/trackrate = 600 as num		// 300-900 seconds
 	COOLDOWN_DECLARE(nexttime) // time for a panel to rotate of 1° in manual tracking
 	var/tmp/obj/machinery/power/tracker/connected_tracker
 	var/needs_panel_check	// Powernet has been updated, need to check if panels are still connected.
@@ -283,8 +283,8 @@ CAPABILITIES(/obj/item/solar_assembly)
 	/// Relation list: panels still to update in the solar service's current pass.
 	var/list/solar_pending
 	/// Running power sum for the solar service's current pass.
-	var/solar_pending_sum = 0
-	var/auto_start = SOLAR_AUTO_START_NO
+	var/solar_pending_sum = 0 as num
+	var/auto_start = SOLAR_AUTO_START_NO as num
 
 // Used for mapping in solar arrays which automatically start itself.
 // Generally intended for far away and remote locations, where player intervention is rare.

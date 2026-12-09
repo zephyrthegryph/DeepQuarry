@@ -3,12 +3,12 @@ GLOBAL_LIST_EMPTY(weighted_randomevent_locations)
 GLOBAL_LIST_EMPTY(weighted_mundaneevent_locations)
 
 /datum/trade_destination
-	var/name = ""
-	var/description = ""
-	var/distance = 0
+	var/name = "" as text
+	var/description = "" as text
+	var/distance = 0 as num
 	var/list/viable_random_events
 	var/list/temp_price_change[BIOMEDICAL] // ALLOW(instance_list): d: fixed-size per-category price table (list/x[N]), always indexed
-	var/mundane_probability = 0
+	var/mundane_probability = 0 as num
 
 /datum/trade_destination/proc/get_custom_eventstring(event_type)
 	return null

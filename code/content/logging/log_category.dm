@@ -5,7 +5,7 @@
 
 	/// The schema version of this log category.
 	/// Expected format of "Major.Minor.Patch"
-	var/schema_version = LOG_CATEGORY_SCHEMA_VERSION_NOT_SET
+	var/schema_version = LOG_CATEGORY_SCHEMA_VERSION_NOT_SET as text
 
 	/// The master category that contains this category
 	var/master_category	// the master category's type; the log holder links the instance (master())
@@ -13,29 +13,29 @@
 
 	/// Flags to apply to our /datum/log_entry's
 	/// See code/__DEFINES/logging/dm
-	var/entry_flags = NONE
+	var/entry_flags = NONE as num
 
 	/// If set this config flag is checked to enable this log category
 	var/config_flag
 
 	/// Whether or not this log should not be publically visible
-	var/secret = FALSE
+	var/secret = FALSE as num
 
 	/// The list of header information for this category. Used for log file re-initialization
 	var/list/category_header
 
 	/// Whether the readable version of the log message is formatted internally instead of by rustg
 	/// IF YOU CHANGE THIS VERIFY LOGS ARE STILL PARSED CORRECTLY
-	var/internal_formatting = FALSE
+	var/internal_formatting = FALSE as num
 
 	/// Ring buffer of log entries for this category
 	var/list/log_ring
 
 	/// Total number of entries this round so far
-	var/entry_count = 0
+	var/entry_count = 0 as num
 
 	/// We have a lot more than those log lines, so we only store the last ones in a ring
-	var/ring_write_index = 1
+	var/ring_write_index = 1 as num
 
 CAPABILITIES(/datum/log_category)
 	owns_many(nameof(log_ring))

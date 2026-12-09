@@ -5,10 +5,10 @@
 	var/datum/event/legacy_event = null
 
 	// Used to emulate legacy's `activeFor` tick counter.
-	var/tick_count = 0
+	var/tick_count = 0 as num
 
 	// How 'severe' the legacy event should be. This should only be used for legacy events, as severity is an outdated concept for the GM system.
-	var/severity = EVENT_LEVEL_MODERATE
+	var/severity = EVENT_LEVEL_MODERATE as num
 
 CAPABILITIES(/datum/event2/event/legacy)
 	owns_one(nameof(legacy_event), /datum/event)

@@ -1,5 +1,5 @@
 /datum/affliction/contagion/engineered/random
-	var/randomname = TRUE
+	var/randomname = TRUE as num
 	/// Typepath of a trait every strain of this preset carries.
 	var/setsymptom = null
 	var/max_symptoms_override

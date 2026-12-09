@@ -14,7 +14,7 @@ ADMIN_VERB(trader_ship, R_ADMIN|R_EVENT, "Dispatch Beruang Trader Ship", "Invite
 /datum/admin_trader_dispatch_review
 	var/tmp/mob/actor
 	var/client_ckey
-	var/stage = 0
+	var/stage = 0 as num
 	var/dispatch_answer
 	var/alert_answer
 

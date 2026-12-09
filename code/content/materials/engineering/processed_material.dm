@@ -7,9 +7,9 @@ GLOBAL_LIST_EMPTY(processed_material_dedup)
 	/// Substance id -> amount in sheets, for the whole stack (a processed alloy keeps its traces in its batch's composition).
 	var/list/trace_amounts
 	/// Whether this stack's traces have been rolled (its source's signature contaminants, rolled once when first needed).
-	var/traces_rolled = FALSE
+	var/traces_rolled = FALSE as num
 	/// Whether a spectrometer has read this stack's traces. Until then the player sees only the base card.
-	var/assayed = FALSE
+	var/assayed = FALSE as num
 	/// The lot this stack came from (an ore vein it was smelted out of, a cargo shipment, an expedition site), or null for station stock. Its traces are the lot's.
 	var/lot_key
 
@@ -212,7 +212,7 @@ CAPABILITIES(/datum/material/processed_alloy)
 	var/datum/material_batch/batch_state
 	/// Export value of one sheet; the stack's total is always this times the
 	/// current amount, so splitting/merging/using never creates or destroys value.
-	var/export_value_per_sheet = 0
+	var/export_value_per_sheet = 0 as num
 
 CAPABILITIES(/obj/item/stack/material/processed_alloy)
 	setup(PROC_REF(material_processed_alloy_setup))
@@ -234,7 +234,7 @@ CAPABILITIES(/obj/item/stack/material/processed_alloy)
 #define PROCESSED_STOCK_COOLING_RATE 0.0417
 
 /// Hot stock glowing and cooling towards ambient (update_thermal_processing(), processed_alloy_step()).
-/obj/item/stack/material/processed_alloy/var/hot = FALSE
+/obj/item/stack/material/processed_alloy/var/hot = FALSE as num
 
 /obj/item/stack/material/processed_alloy/proc/physical_batch() as /datum/material_batch
 	if(batch_state)

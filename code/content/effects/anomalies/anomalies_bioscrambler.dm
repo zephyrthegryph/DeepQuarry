@@ -12,9 +12,9 @@
 	/// Cooldown for every anomaly pulse
 	COOLDOWN_DECLARE(pulse_cooldown)
 	/// How many seconds between each anomaly pulse
-	var/pulse_delay = 10 SECONDS
+	var/pulse_delay = 10 SECONDS as num
 	/// Range of anomaly pulse
-	var/range = 2
+	var/range = 2 as num
 
 CAPABILITIES(/obj/effect/anomaly/bioscrambler)
 	setup(PROC_REF(acquire_initial_target))

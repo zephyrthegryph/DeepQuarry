@@ -22,15 +22,15 @@ GLOBAL_LIST_EMPTY(FrozenAccounts)
 		to_chat(user, "[A]: [length(GLOB.FrozenAccounts[A])] borrows")
 
 /datum/article
-	var/headline = "Something big is happening"
+	var/headline = "Something big is happening" as text
 	var/subtitle = "Investors panic as stock market collapses"
-	var/article = "God, it's going to be fun to randomly generate this."
-	var/author = "P. Pubbie"
-	var/spacetime = ""
-	var/opinion = 0
-	var/ticks = 0
+	var/article = "God, it's going to be fun to randomly generate this." as text
+	var/author = "P. Pubbie" as text
+	var/spacetime = "" as text
+	var/opinion = 0 as num
+	var/ticks = 0 as num
 	var/tmp/datum/stock/about
-	var/outlet = ""
+	var/outlet = "" as text
 	var/static/list/outlets = list()
 	var/static/list/default_tokens = list( \
 		"buy" = list("buy!", "buy, buy, buy!", "get in now!", "ride the share value to the stars!"), \

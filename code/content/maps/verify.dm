@@ -6,10 +6,10 @@
 	var/list/bad_paths
 	var/list/bad_keys
 	/// Whether this map can be loaded safely despite the errors.
-	var/loadable = TRUE
-	var/crashed = TRUE
+	var/loadable = TRUE as num
+	var/crashed = TRUE as num
 
-	var/static/tag_number = 0
+	var/static/tag_number = 0 as num
 
 /datum/map_report/New(datum/parsed_map/map, list/bad_paths, list/bad_keys, loadable = TRUE)
 	original_path = map.original_path || "Untitled"

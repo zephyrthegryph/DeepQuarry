@@ -22,9 +22,9 @@
 	var/lum_b
 
 	/// Whether we have applied our light yet or not.
-	var/applied = FALSE
+	var/applied = FALSE as num
 	/// whether we are to be added to SSlighting's sources_queue list for an update
-	var/needs_update = LIGHTING_NO_UPDATE
+	var/needs_update = LIGHTING_NO_UPDATE as num
 
 CAPABILITIES(/datum/light_source)
 	ref_one(nameof(top_atom), /atom)

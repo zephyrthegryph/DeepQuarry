@@ -22,7 +22,7 @@
 /datum/event2/event/manifest_malfunction
 	announce_delay_lower_bound = 5 MINUTES
 	announce_delay_upper_bound = 10 MINUTES
-	var/records_to_delete = 2
+	var/records_to_delete = 2 as num
 	var/record_class_to_delete = null
 
 /datum/event2/event/manifest_malfunction/set_up()

@@ -4,8 +4,8 @@ GLOBAL_LIST_INIT(digest_result_update, list("to_update" = TRUE))
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 /datum/digest_mode
-	var/id = DM_HOLD
-	var/noise_chance = 0
+	var/id = DM_HOLD as text
+	var/noise_chance = 0 as num
 
 /**
  * This proc has all the behavior for the given digestion mode.

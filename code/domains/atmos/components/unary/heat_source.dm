@@ -36,18 +36,18 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/heater)
 	use_power = USE_POWER_OFF
 	circuit = /obj/item/circuitboard/unary_atmos/heater
 
-	var/max_temperature = T20C + 680
-	var/internal_volume = 600	//L
-	var/heating_efficiency = 1
+	var/max_temperature = T20C + 680 as num
+	var/internal_volume = 600 as num	//L
+	var/heating_efficiency = 1 as num
 
-	var/max_power_rating = 20000	//power rating when the usage is turned up to 100
-	var/power_setting = 100
+	var/max_power_rating = 20000 as num	//power rating when the usage is turned up to 100
+	var/power_setting = 100 as num
 
-	var/set_temperature = T20C	//thermostat
+	var/set_temperature = T20C as num	//thermostat
 	var/heating = 0		//mainly for icon updates
 	/// TRUE while it heats: its heater exists exactly while this is set.
-	var/pumping = FALSE
-	var/reagent_cooling = 0
+	var/pumping = FALSE as num
+	var/reagent_cooling = 0 as num
 
 /obj/machinery/atmospherics/unary/heater/atmos_init()
 	if(node)

@@ -10,8 +10,8 @@
 	level = 1
 
 /// Proximity alarm countdown in steps (meteor_alarm()); while it runs the diffuser is silenced.
-/obj/machinery/shield_diffuser/var/alarm = 0
-/obj/machinery/shield_diffuser/var/enabled = TRUE
+/obj/machinery/shield_diffuser/var/alarm = 0 as num
+/obj/machinery/shield_diffuser/var/enabled = TRUE as num
 /// It has a step to take: an alarm to count down, or a diffuse pass while enabled.
 /obj/machinery/shield_diffuser/proc/diffuser_has_work()
 	return enabled || alarm

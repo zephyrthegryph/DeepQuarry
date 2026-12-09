@@ -6,7 +6,7 @@
 	An object that reads tokens and produces an AST (abstract syntax tree).
 */
 /datum/n_Parser
-	var/index = 1
+	var/index = 1 as num
 /*
 	Var: index
 	The parser's current position in the token's list.

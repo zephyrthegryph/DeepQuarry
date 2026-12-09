@@ -3,45 +3,45 @@
 
 //A single piece of NIF software
 /datum/nifsoft
-	var/name = "Prototype"
-	var/desc = "Contact a dev!"
+	var/name = "Prototype" as text
+	var/desc = "Contact a dev!" as text
 
 	var/tmp/obj/item/nif/nif	//The NIF that the software is stored in
 
 	var/list_pos				// List position in the nifsoft list
 
-	var/cost = 1000				// Cost in cash of buying this software from a terminal
+	var/cost = 1000 as num				// Cost in cash of buying this software from a terminal
 
-	var/vended = TRUE			// This is available in NIFSoft Shops at the start of the game
-	var/wear = 1				// The wear (+/- 10% when applied) that this causes to the NIF
+	var/vended = TRUE as num			// This is available in NIFSoft Shops at the start of the game
+	var/wear = 1 as num				// The wear (+/- 10% when applied) that this causes to the NIF
 	var/access					// What access they need to buy it, can only set one for ~reasons~
-	var/illegal = FALSE			// If this is a black-market nifsoft (emag option)
+	var/illegal = FALSE as num			// If this is a black-market nifsoft (emag option)
 
-	var/active = FALSE			// Whether the active mode of this implant is on
-	var/p_drain = 0				// Passive power drain, can be used in various ways from the software
-	var/a_drain = 0				// Active power drain, same purpose as above, software can treat however
-	var/activates = TRUE		// Whether or not this has an active power consumption mode
-	var/tick_flags = 0			// Flags to tell when we'd like to be ticked
+	var/active = FALSE as num			// Whether the active mode of this implant is on
+	var/p_drain = 0 as num				// Passive power drain, can be used in various ways from the software
+	var/a_drain = 0 as num				// Active power drain, same purpose as above, software can treat however
+	var/activates = TRUE as num		// Whether or not this has an active power consumption mode
+	var/tick_flags = 0 as num			// Flags to tell when we'd like to be ticked
 
 
-	var/expiring = FALSE		// Trial software! Or self-deleting illegal ones!
+	var/expiring = FALSE as num		// Trial software! Or self-deleting illegal ones!
 	var/expires_at				// World.time for when they expire
 
-	var/applies_to = (NIF_ORGANIC|NIF_SYNTHETIC) // Who this software is useful for
+	var/applies_to = (NIF_ORGANIC|NIF_SYNTHETIC) as num // Who this software is useful for
 
-	var/vision_flags = 0	// Various flags for fast lookups that are settable on the NIF
-	var/health_flags = 0	// These are added as soon as the implant is activated
-	var/combat_flags = 0	// Otherwise use set_flag/clear_flag in one of your own procs for tricks
-	var/other_flags = 0
+	var/vision_flags = 0 as num	// Various flags for fast lookups that are settable on the NIF
+	var/health_flags = 0 as num	// These are added as soon as the implant is activated
+	var/combat_flags = 0 as num	// Otherwise use set_flag/clear_flag in one of your own procs for tricks
+	var/other_flags = 0 as num
 
-	var/vision_flags_mob = 0
-	var/darkness_view = 0
+	var/vision_flags_mob = 0 as num
+	var/darkness_view = 0 as num
 
-	var/can_uninstall = TRUE
+	var/can_uninstall = TRUE as num
 
 	var/list/planes_enabled = null	// List of vision planes this nifsoft enables when active
 
-	var/vision_exclusive = FALSE	//Whether or not this NIFSoft provides exclusive vision modifier
+	var/vision_exclusive = FALSE as num	//Whether or not this NIFSoft provides exclusive vision modifier
 
 	var/list/incompatible_with = null // List of NIFSofts that are disabled when this one is enabled
 

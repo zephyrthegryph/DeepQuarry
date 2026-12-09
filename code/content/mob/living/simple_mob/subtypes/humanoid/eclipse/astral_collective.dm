@@ -442,7 +442,7 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/astral_collective/mind/gravity)
 	special_attack_cooldown = 10 SECONDS
 	icon_state = "clock_cat_shield"
 	icon_living = "clock_cat_shield"
-	var/barrier_health = 3
+	var/barrier_health = 3 as num
 
 /mob/living/simple_mob/humanoid/astral_collective/soul/spear_bearer/do_special_attack(atom/A, stance)
 	barrier_health ++

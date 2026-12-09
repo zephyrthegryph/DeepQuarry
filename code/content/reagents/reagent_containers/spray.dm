@@ -9,19 +9,19 @@ MATERIAL_MIX(/obj/item/reagent_containers/spray, list(MAT_GLASS = 300, MAT_STEEL
 	w_class = ITEMSIZE_SMALL
 	amount_per_transfer_from_this = 10
 	max_transfer_amount = 10 //Set to null instead of list, if there is only one.
-	var/spray_size = 3
+	var/spray_size = 3 as num
 	var/static/list/spray_sizes = list(1,3)
 	volume = 250
 	/// What it comes full of, reagent id => units (null: empty). This is the whole difference between a bottle of cleaner, of weed killer and of sterilizine: a spray bottle is
 	/// one refillable container, a starting fill and a label (doc/rewrite/proposals/chemistry_recipes.md section 11c). Empty it and fill it with anything else, and label it with a pen.
 	var/list/starting_fill
 	/// Whether it has a safety, worked in hand (the pepper spray's): while the safety is on nothing comes out.
-	var/safety_lock = FALSE
-	var/safety = FALSE
+	var/safety_lock = FALSE as num
+	var/safety = FALSE as num
 	/// Where the sprite balances when put on a table (y): a bottle's own, a taller pepper spray's higher.
-	var/table_center_y = 10
+	var/table_center_y = 10 as num
 	/// The label a pen wrote on it (empty: the bottle's own name stands).
-	var/label_text = ""
+	var/label_text = "" as text
 	var/base_name
 	var/base_desc
 
@@ -205,8 +205,8 @@ CAPABILITIES(/obj/item/reagent_containers/spray/chemsprayer)
 
 	max_transfer_amount = 20
 
-	var/heavy_spray = FALSE
-	var/spray_particles = 3
+	var/heavy_spray = FALSE as num
+	var/spray_particles = 3 as num
 
 /obj/item/reagent_containers/spray/chemsprayer/hosed/proc/update_hose(datum/act/notice/A)
 	SHOULD_NOT_SLEEP(TRUE)

@@ -15,7 +15,7 @@ SYSTEM_DEF(flight)
 	var/list/plans = list()
 	var/tmp/list/current_run
 	/// TRUE while a plan pass that ran out of budget waits to resume.
-	VAR_PRIVATE/plans_resuming = FALSE
+	VAR_PRIVATE/plans_resuming = FALSE as num
 
 CAPABILITIES(/datum/system/flight)
 	owns_many(nameof(destinations))

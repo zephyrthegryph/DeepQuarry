@@ -6,13 +6,13 @@ REGISTRY_MEMBERSHIP(/obj/effect/portal, REGISTRY_PORTALS)
 	icon = 'icons/obj/stationobjs.dmi'
 	icon_state = "portal"
 	density = TRUE
-	var/failchance = 5
+	var/failchance = 5 as num
 	/// Where it leads: a turf, a landmark, a beacon or a belly, not only an item.
 	var/atom/target
 	/// The hand teleporter that opened it (a portal opened any other way has none).
 	var/obj/item/hand_tele/creator = null
 	anchored = TRUE
-	var/event = FALSE
+	var/event = FALSE as num
 
 CAPABILITIES(/obj/effect/portal)
 	configure(movable_motion(lifecycle_lifetime = 30 SECONDS, unacidable = TRUE))

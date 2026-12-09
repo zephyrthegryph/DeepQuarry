@@ -9,11 +9,11 @@
 	density = TRUE
 	anchored = TRUE
 	circuit = /obj/item/circuitboard/processor
-	var/processing = FALSE // So I heard you like processing.
+	var/processing = FALSE as num // So I heard you like processing.
 	var/list/to_be_processed
-	var/monkeys_recycled = 0
+	var/monkeys_recycled = 0 as num
 	/// Recycled bodies per monkey cube pressed.
-	var/monkeys_per_cube = 4
+	var/monkeys_per_cube = 4 as num
 
 /obj/item/circuitboard/processor
 	name = T_BOARD("slime processor")

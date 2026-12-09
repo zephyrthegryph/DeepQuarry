@@ -82,13 +82,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/parsed_map)
 	var/original_path
 	var/map_format
 	/// The length of a key in this file. This is promised by the standard to be static
-	var/key_len = 0
+	var/key_len = 0 as num
 	/// The length of a line in this file. Not promised by dmm but standard dmm uses it, so we can trust it
-	var/line_len = 0
+	var/line_len = 0 as num
 	/// If we've expanded world.maxx
-	var/expanded_y = FALSE
+	var/expanded_y = FALSE as num
 	/// If we've expanded world.maxy
-	var/expanded_x = FALSE
+	var/expanded_x = FALSE as num
 	var/list/grid_models = list() // ALLOW(instance_list): d: map parser state, filled on parse
 	var/list/gridSets = list() // ALLOW(instance_list): d: map parser state, filled on parse
 	/// List of area types we've loaded AS A PART OF THIS MAP
@@ -116,65 +116,65 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/parsed_map)
 	var/static/regex/model_path = new(@'(\/[^\{]*?(?:\{.*?\})?)(?:,|$)', "g")
 
 	/// If we are currently loading this map
-	var/loading = FALSE
+	var/loading = FALSE as num
 
 	// The cursor of a chunked load and of a chunked model-cache build (load_begin(), load_chunk(), build_cache()):
 	// what the old per-cell loops kept in locals, so a load can stop between two cells and carry on.
 	var/tmp/ps_text
-	var/tmp/ps_index = 1
-	var/tmp/ps_x_lower = -INFINITY
-	var/tmp/ps_x_upper = INFINITY
-	var/tmp/ps_y_lower = -INFINITY
-	var/tmp/ps_y_upper = INFINITY
-	var/tmp/ps_z_lower = -INFINITY
-	var/tmp/ps_z_upper = INFINITY
-	var/tmp/ps_measure_only = FALSE
-	var/tmp/cache_building = FALSE
-	var/tmp/cache_at = 0
-	var/tmp/cache_space_set = FALSE
-	var/tmp/pl_paused = FALSE
+	var/tmp/ps_index = 1 as num
+	var/tmp/ps_x_lower = -INFINITY as num
+	var/tmp/ps_x_upper = INFINITY as num
+	var/tmp/ps_y_lower = -INFINITY as num
+	var/tmp/ps_y_upper = INFINITY as num
+	var/tmp/ps_z_lower = -INFINITY as num
+	var/tmp/ps_z_upper = INFINITY as num
+	var/tmp/ps_measure_only = FALSE as num
+	var/tmp/cache_building = FALSE as num
+	var/tmp/cache_at = 0 as num
+	var/tmp/cache_space_set = FALSE as num
+	var/tmp/pl_paused = FALSE as num
 	/// The running chunk's plan in a load placed at a location: list(turf -> final path, turf -> preload attributes, rows of contents to create).
 	var/tmp/list/pl_plan
-	var/tmp/pl_result = TRUE
-	var/tmp/pl_no_changeturf = FALSE
-	var/tmp/pl_place_on_top = FALSE
-	var/tmp/pl_new_z = FALSE
-	var/tmp/pl_crop_map = FALSE
-	var/tmp/pl_in_set = FALSE
-	var/tmp/pl_first_found = FALSE
-	var/tmp/pl_no_afterchange = FALSE
-	var/tmp/pl_i = 0
-	var/tmp/pl_row = 0
-	var/tmp/pl_row_end = 0
-	var/tmp/pl_tpos = 0
+	var/tmp/pl_result = TRUE as num
+	var/tmp/pl_no_changeturf = FALSE as num
+	var/tmp/pl_place_on_top = FALSE as num
+	var/tmp/pl_new_z = FALSE as num
+	var/tmp/pl_crop_map = FALSE as num
+	var/tmp/pl_in_set = FALSE as num
+	var/tmp/pl_first_found = FALSE as num
+	var/tmp/pl_no_afterchange = FALSE as num
+	var/tmp/pl_i = 0 as num
+	var/tmp/pl_row = 0 as num
+	var/tmp/pl_row_end = 0 as num
+	var/tmp/pl_tpos = 0 as num
 	var/tmp/pl_space_key
-	var/tmp/pl_z_lower = 0
-	var/tmp/pl_z_upper = 0
-	var/tmp/pl_z_offset = 0
-	var/tmp/pl_z_threshold = 0
-	var/tmp/pl_grid_z_offset = 0
-	var/tmp/pl_x_rel = 0
-	var/tmp/pl_y_rel = 0
-	var/tmp/pl_x_lower = 0
-	var/tmp/pl_x_upper = 0
-	var/tmp/pl_y_lower = 0
-	var/tmp/pl_y_upper = 0
-	var/tmp/pl_x_starting_skip = 0
-	var/tmp/pl_x_target = 0
-	var/tmp/pl_y_starting_skip = 0
-	var/tmp/pl_y_ending_skip = 0
-	var/tmp/pl_highest_y = 0
-	var/tmp/pl_line_count = 0
-	var/tmp/pl_final_x = 0
-	var/tmp/pl_lowest_x = 0
-	var/tmp/pl_true_x = 0
-	var/tmp/pl_xcrd = 0
-	var/tmp/pl_y = 0
-	var/tmp/pl_zcrd = 0
-	var/tmp/pl_first_x = 0
-	var/tmp/pl_first_y = 0
-	var/tmp/pl_last_x = 0
-	var/tmp/pl_last_y = 0
+	var/tmp/pl_z_lower = 0 as num
+	var/tmp/pl_z_upper = 0 as num
+	var/tmp/pl_z_offset = 0 as num
+	var/tmp/pl_z_threshold = 0 as num
+	var/tmp/pl_grid_z_offset = 0 as num
+	var/tmp/pl_x_rel = 0 as num
+	var/tmp/pl_y_rel = 0 as num
+	var/tmp/pl_x_lower = 0 as num
+	var/tmp/pl_x_upper = 0 as num
+	var/tmp/pl_y_lower = 0 as num
+	var/tmp/pl_y_upper = 0 as num
+	var/tmp/pl_x_starting_skip = 0 as num
+	var/tmp/pl_x_target = 0 as num
+	var/tmp/pl_y_starting_skip = 0 as num
+	var/tmp/pl_y_ending_skip = 0 as num
+	var/tmp/pl_highest_y = 0 as num
+	var/tmp/pl_line_count = 0 as num
+	var/tmp/pl_final_x = 0 as num
+	var/tmp/pl_lowest_x = 0 as num
+	var/tmp/pl_true_x = 0 as num
+	var/tmp/pl_xcrd = 0 as num
+	var/tmp/pl_y = 0 as num
+	var/tmp/pl_zcrd = 0 as num
+	var/tmp/pl_first_x = 0 as num
+	var/tmp/pl_first_y = 0 as num
+	var/tmp/pl_last_x = 0 as num
+	var/tmp/pl_last_y = 0 as num
 
 	#ifdef TESTING
 	var/turfsSkipped = 0

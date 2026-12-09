@@ -25,33 +25,33 @@
 	initial_temperature = T0C
 	can_dirty = FALSE
 
-	var/floor_name = "sand"
-	var/rock_side_icon_state = "rock_side"
-	var/sand_icon_state = "asteroid"
-	var/rock_icon_state = "rock"
+	var/floor_name = "sand" as text
+	var/rock_side_icon_state = "rock_side" as text
+	var/sand_icon_state = "asteroid" as text
+	var/rock_icon_state = "rock" as text
 	var/sand_icon_path = 'icons/turf/flooring/asteroid.dmi' // Override this on a subtype turf if you want a custom icon
 	var/rock_icon_path = 'icons/turf/walls.dmi' // Override this on a subtype turf if you want a custom icon
-	var/random_icon = 0
+	var/random_icon = 0 as num
 
 	var/tmp/datum/ore/mineral_static
 	var/sand_dug
-	var/mined_ore = 0
+	var/mined_ore = 0 as num
 	var/overlay_detail
 	var/overlay_detail_icon_path = 'icons/turf/flooring/decals.dmi' // Override this on a subtype turf if you want a custom icon
 
 	var/datum/geosample/geologic_data
-	var/excavation_level = 0
+	var/excavation_level = 0 as num
 	var/list/finds
-	var/next_rock = 0
-	var/archaeo_overlay = ""
-	var/excav_overlay = ""
+	var/next_rock = 0 as num
+	var/archaeo_overlay = "" as text|null
+	var/excav_overlay = "" as text
 	var/last_find_name
 	var/datum/artifact_find/artifact_find
 	var/ignore_mapgen
 	/// TRUE on blank generator-substrate turfs (expedition_blank.dmm): skips all
 	/// Initialize-time decor (ore rolls, detail, update_icon) because a carve
 	/// pass repaints the z-level immediately after load. See Initialize().
-	var/pregen_substrate = FALSE
+	var/pregen_substrate = FALSE as num
 
 	var/static/list/ore_types = list(
 		ORE_HEMATITE = /obj/item/ore/iron,
@@ -228,7 +228,7 @@ CAPABILITIES(/turf/simulated/mineral)
 
 /// The sides of this tile that are open (a neighbour that is not dense), that face open space (not the cracked asteroid) and that face rock, written by
 /// the adjacency index.
-/turf/simulated/mineral/var/rock_edges = 0
+/turf/simulated/mineral/var/rock_edges = 0 as num
 
 /turf/simulated/mineral/edges_changed(mask)
 	..()
@@ -719,8 +719,8 @@ MSG_DEF_SELF(mineral/maul_unwielded, span_warning("It must be wielded in two han
 
 // === merged from mine_turfs_vr.dm during hard-fork de-suffix (verified no override-order change) ===
 /turf/simulated/mineral
-	var/ignore_oregen = FALSE
-	var/ignore_cavegen = FALSE
+	var/ignore_oregen = FALSE as num
+	var/ignore_cavegen = FALSE as num
 
 
 /turf/simulated/mineral/ignore_cavegen

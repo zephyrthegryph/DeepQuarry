@@ -8,7 +8,7 @@
 	var/obj/item/cell/cell
 	var/tmp/obj/item/card/id/auth_card
 	locked = 1
-	var/power_use = 15
+	var/power_use = 15 as num
 
 /// The field it projects while active (activate() .. deactivate()).
 /obj/machinery/suspension_gen/var/obj/effect/suspension_field/suspension_field
@@ -240,7 +240,7 @@ CAPABILITIES(/obj/machinery/suspension_gen)
 	anchored = 1
 	density = 1
 	/// It has gathered something: the shield layer shows over its net.
-	var/holds_things = FALSE
+	var/holds_things = FALSE as num
 
 /obj/effect/suspension_field/draw(datum/look/look)
 	..()

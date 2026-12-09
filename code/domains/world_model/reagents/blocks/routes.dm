@@ -42,12 +42,12 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 	/// The reagent ids of the products, in order.
 	var/list/products
 	/// TRUE when the product is a chemical that exists; FALSE: residue.
-	var/matched = TRUE
+	var/matched = TRUE as num
 	/// The band the route runs in before a solid catalyst moves it, kelvin.
 	var/list/band_base
-	var/fixed_band = FALSE
-	var/needs_current = FALSE
-	var/clean = FALSE
+	var/fixed_band = FALSE as num
+	var/needs_current = FALSE as num
+	var/clean = FALSE as num
 	/// What a dissolved catalyst or an enzyme is spent into, or null.
 	var/catalyst_residue
 	/// reagent id => units left per unit of product by this variant (the poisons of its arm), beside the process's.

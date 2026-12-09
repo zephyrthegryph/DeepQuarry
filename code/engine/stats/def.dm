@@ -24,21 +24,21 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_def)
 	var/name
 	var/rule
 	/// TRUE for the SUM_PER_KEY rule: the value is a key -> sum list and every hold names a key.
-	var/keyed = FALSE
+	var/keyed = FALSE as num
 	/// TRUE for a boolean (ALL, ANY) stat.
-	var/boolean = FALSE
+	var/boolean = FALSE as num
 	/// TRUE for a FORMULA stat.
-	var/is_formula = FALSE
+	var/is_formula = FALSE as num
 	/// TRUE for the rules stat_compute_fast() folds without a row list (ALL, ANY, SUM, PRODUCT, MAX, MIN, MASK_OR).
-	var/fast = FALSE
+	var/fast = FALSE as num
 	/// bounds = list(lo, hi): the composed value of a numeric stat is clamped to them (before an override replaces it). A bound the declaration leaves
 	/// infinite stays null, so an unbounded side costs nothing. `clamps` is TRUE when either side is set.
 	var/bound_lo
 	var/bound_hi
-	var/clamps = FALSE
+	var/clamps = FALSE as num
 	/// What the stat is with nothing contributing: the rule's own, or base =.
 	var/base
-	var/reapply = REAPPLY_MAX
+	var/reapply = REAPPLY_MAX as num
 	/// Deciseconds one unit of a status lasts (units =), or null for a plain stat.
 	var/units
 	/// FORMULA: the holder proc (a name) the stat is the result of.
@@ -52,7 +52,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_def)
 	/// A status's companion immunity stat (STAT_<NAME>_IMMUNE) points at its status.
 	var/datum/stat_def/immune_of
 	/// Ranks come from the reads graph: one above the highest rank of any stat it reads on the same entity.
-	var/rank = 0
+	var/rank = 0 as num
 
 CAPABILITIES(/datum/stat_def)
 	ref_one(nameof(immune_of)) // a definition lives for the round; the link names the status an immunity stat belongs to

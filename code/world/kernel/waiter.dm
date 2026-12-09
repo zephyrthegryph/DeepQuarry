@@ -2,13 +2,13 @@
 /// caller waits for: a tgui modal's submit, an io_job on_done, or its timeout (an after() timer filed when it is made). await() is valid only inside a
 /// dispatched (already detached) handler.
 /datum/waiter
-	var/done = FALSE
+	var/done = FALSE as num
 	var/result
 	/// world.time the waiter times out at; 0: never.
-	var/deadline = 0
-	var/cancelled = FALSE
-	var/timed_out = FALSE
-	var/created_at = 0
+	var/deadline = 0 as num
+	var/cancelled = FALSE as num
+	var/timed_out = FALSE as num
+	var/created_at = 0 as num
 
 /datum/waiter/New(timeout = WAITER_NO_TIMEOUT)
 	..()

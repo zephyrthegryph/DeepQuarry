@@ -10,15 +10,15 @@
 	circuit = VARIANT(/obj/item/circuitboard/operating)
 	var/obj/machinery/optable/table = null
 	var/mob/living/carbon/human/victim = null
-	var/verbose = 1 //general speaker toggle
+	var/verbose = 1 as num //general speaker toggle
 	var/patientName = null
-	var/spo2Alarm = 90 //SpO2 (%) below which the computer will beep
-	var/choice = 0 //just for going into and out of the options menu
-	var/healthAnnounce = 1 //healther announcer toggle
-	var/crit = 1 //crit beeping toggle
-	var/nextTick = OP_COMPUTER_COOLDOWN
-	var/healthAlarm = 50
-	var/spo2 = 1 //SpO2 beeping toggle
+	var/spo2Alarm = 90 as num //SpO2 (%) below which the computer will beep
+	var/choice = 0 as num //just for going into and out of the options menu
+	var/healthAnnounce = 1 as num //healther announcer toggle
+	var/crit = 1 as num //crit beeping toggle
+	var/nextTick = OP_COMPUTER_COOLDOWN as num
+	var/healthAlarm = 50 as num
+	var/spo2 = 1 as num //SpO2 beeping toggle
 
 
 

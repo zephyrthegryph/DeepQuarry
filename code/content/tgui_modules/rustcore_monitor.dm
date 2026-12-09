@@ -1,7 +1,7 @@
 /datum/tgui_module/rustcore_monitor
 	name = "R-UST Core Monitoring"
 
-	var/core_tag = ""
+	var/core_tag = "" as text
 
 CAPABILITIES(/datum/tgui_module/rustcore_monitor)
 	interface("RustCoreMonitor")

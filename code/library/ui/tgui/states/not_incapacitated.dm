@@ -20,7 +20,7 @@ GLOBAL_DATUM_INIT(tgui_not_incapacitated_state, /datum/tgui_state/not_incapacita
 GLOBAL_DATUM_INIT(tgui_not_incapacitated_turf_state, /datum/tgui_state/not_incapacitated_state, new(no_turfs = TRUE))
 
 /datum/tgui_state/not_incapacitated_state
-	var/turf_check = FALSE
+	var/turf_check = FALSE as num
 
 /datum/tgui_state/not_incapacitated_state/New(loc, no_turfs = FALSE)
 	..()

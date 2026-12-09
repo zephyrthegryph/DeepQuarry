@@ -8,8 +8,8 @@
 
 	circuit = VARIANT(/obj/item/circuitboard/firework_launcher)
 	var/tmp/obj/item/firework_star/loaded_star
-	var/last_launch = 0
-	var/launch_cooldown = 5 MINUTES
+	var/last_launch = 0 as num
+	var/launch_cooldown = 5 MINUTES as num
 
 /obj/machinery/firework_launcher/proc/stamp_launch_cooldown()
 	STAMP(src, last_launch, CLOCK_WORLD)	// Prevents cheesing cooldown by deconstructing and reconstructing

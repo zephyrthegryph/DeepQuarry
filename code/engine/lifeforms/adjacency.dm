@@ -37,7 +37,7 @@ GLOBAL_LIST_EMPTY(adjacency_kind_ids)
 GLOBAL_LIST_EMPTY(adjacency_members)
 GLOBAL_LIST_EMPTY(adjacency_free)
 
-/atom/var/tmp/adj_handle = 0 // ALLOW(base_vars, ownership): the engine's number for a member of the adjacency index (an index into GLOB.adjacency_members, not an entity)
+/atom/var/tmp/adj_handle = 0 as num // ALLOW(base_vars, ownership): the engine's number for a member of the adjacency index (an index into GLOB.adjacency_members, not an entity)
 
 /proc/adjacency_kind_id(kind)
 	var/id = GLOB.adjacency_kind_ids[kind]

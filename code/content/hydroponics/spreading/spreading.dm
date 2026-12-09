@@ -42,25 +42,25 @@ REGISTRY_MEMBERSHIP(/obj/effect/plant, REGISTRY_GROWING_PLANTS)
 	pass_flags = PASSTABLE
 	mouse_opacity = 2
 
-	var/health = 10
-	var/max_health = 100
-	var/growth_threshold = 0
-	var/growth_type = 0
-	var/max_growth = 0
+	var/health = 10 as num
+	var/max_health = 100 as num
+	var/growth_threshold = 0 as num
+	var/growth_type = 0 as num
+	var/max_growth = 0 as num
 	var/list/neighbors
 	var/tmp/obj/effect/plant/parent
 	var/tmp/datum/seed/seed_static
-	var/sampled = 0
-	var/floor = 0
+	var/sampled = 0 as num
+	var/floor = 0 as num
 	/// How far a wall plant sits into its wall, rolled once so a redraw keeps it.
-	var/wall_shift = 12
-	var/spread_chance = 40
-	var/spread_distance = 3
+	var/wall_shift = 12 as num
+	var/spread_chance = 40 as num
+	var/spread_distance = 3 as num
 	COOLDOWN_DECLARE(mature_time) //minimum maturation time
 	COOLDOWN_DECLARE(neighbor_refresh_cooldown)
 	var/obj/machinery/portable_atmospherics/hydroponics/soil/invisible/plant
 	/// Is it in the growing registry? The growth every() below runs while it is.
-	var/growing = FALSE
+	var/growing = FALSE as num
 
 
 CAPABILITIES(/obj/effect/plant)

@@ -30,7 +30,7 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 	/// abstract_type). A category's direct subtypes, and those of categories below it, are families.
 	var/category
 	/// Never taken from a category: listed by a decl's `stages` or added with pipeline_stage_add().
-	var/extra = FALSE
+	var/extra = FALSE as num
 	/// The pipeline type this stage belongs to. Expanding a category keeps only its own stages.
 	var/pipeline
 	/// The entity type this variant serves. Inside a family the variant whose `of` sits deepest
@@ -38,7 +38,7 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 	var/of = /datum
 	/// Channels on the entity whose change wakes this stage once it is idle. The pipeline's
 	/// `wake_all` channels wake every stage.
-	var/wake_on = 0
+	var/wake_on = 0 as num
 	/// Check spec over frame facts (list(/datum/requirement_definition/fact = "x"), combinators) and ordinary checks
 	/// (actor = the entity, target = the frame). The stage is skipped while it fails.
 	var/run_if
@@ -46,9 +46,9 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 	var/list/after
 	var/list/before
 	/// Position among stages that after/before don't order; lower runs first.
-	var/order = 0
+	var/order = 0 as num
 	/// Deciseconds: runs at most this often per entity.
-	var/min_interval = 0
+	var/min_interval = 0 as num
 	/// What raises the wake_on channels (audit messages).
 	var/woken_by
 	/// Declared fields (fields.dm) of `of` that idle() and perform() read to decide there is work.
@@ -58,24 +58,24 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 	// ---- compiled by the registry ----
 	var/family
 	/// Position in the pipeline's global order, and the depth of `of` in the type tree.
-	var/pos = 0
-	var/depth = 0
+	var/pos = 0 as num
+	var/depth = 0 as num
 	var/datum/requirement_definition/compiled_run_if
 	/// Fact bits run_if needs true / false. A general run_if (anything but facts under ALL_OF and
 	/// NOT_OF) is evaluated through compiled_run_if instead.
-	var/fact_req = 0
-	var/fact_forbid = 0
-	var/run_if_general = FALSE
+	var/fact_req = 0 as num
+	var/fact_forbid = 0 as num
+	var/run_if_general = FALSE as num
 	/// Channels that can flip run_if (the depends_on of its facts and checks).
-	var/run_if_deps = 0
+	var/run_if_deps = 0 as num
 	/// TRUE when a failing general run_if idles the stage: every channel that can flip it wakes it.
-	var/skip_idles = FALSE
+	var/skip_idles = FALSE as num
 	/// Fact bits whose depends_on channels all wake this stage: a skip blocked only by these idles.
-	var/fact_covered = 0
+	var/fact_covered = 0 as num
 	/// wake_on | the pipeline's wake_all.
-	var/wake_mask = 0
+	var/wake_mask = 0 as num
 	/// Has a run_if or a min_interval (one test on the fast path).
-	var/gated = FALSE
+	var/gated = FALSE as num
 
 /// Instance state (beyond its type and extras) that stage applies() reads, folded into the plan
 /// key. An entity that changes it calls pipeline_pipe_replan() (see /mob/living/proc/recompose_life()).
@@ -117,26 +117,26 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 	/// Idle bits, one per plan position, PIPE_WORD/PIPE_BIT. All zero while all are awake.
 	var/list/bits
 	/// Stages whose idle bit is set.
-	var/asleep = 0
+	var/asleep = 0 as num
 	/// Frames in a row that ended with every stage idle (parking hysteresis).
-	var/idle_frames = 0
-	var/parked = FALSE
+	var/idle_frames = 0 as num
+	var/parked = FALSE as num
 	/// Position in the scheduler's parked list for this pipeline, and when it parked.
-	var/parked_index = 0
-	var/parked_at = 0
+	var/parked_index = 0 as num
+	var/parked_at = 0 as num
 	/// Stage types added to this entity only (pipeline_stage_add()).
 	var/list/extras
 	/// Lazy: plan position -> time it last ran (min_interval stages).
 	var/list/last_run
-	var/frames = 0
+	var/frames = 0 as num
 	/// Seconds this frame covers: the step (step pipelines), the ring's dt, or the pipeline's
 	/// nominal step for a stage run on demand.
-	var/dt = 0
+	var/dt = 0 as num
 	/// Facts computed this frame (bit per fact) and their values.
-	var/known = 0
+	var/known = 0 as num
 	var/list/values
 	/// ABORT_* once a stage stopped the frame.
-	var/aborted = 0
+	var/aborted = 0 as num
 	/// Fact declarations: name = list(/datum/work_frame/<x>/proc/<compute>, depends_on channels).
 	/// A fact's compute proc reads `entity`; depends_on lists the channels that can change it
 	/// (0: none are raised for it, so a stage it skips never idles for that reason alone).
@@ -226,7 +226,7 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 	parent_type = /datum/core_definition
 	var/key
 	var/list/stages
-	var/n = 0
+	var/n = 0 as num
 	/// Stage pos (pipeline order) -> position in `stages`, 0 when absent.
 	var/list/index_of
 	/// Parallel to `stages`: TRUE where the stage has a run_if or a min_interval.
@@ -243,23 +243,23 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 	var/list/stages
 	var/frame_type = /datum/work_frame
 	/// Frames in a row with every stage idle before the entity parks. 0: never parks.
-	var/park_after = 2
+	var/park_after = 2 as num
 	/// Channels that wake every stage (part of every stage's wake mask).
-	var/wake_all = 0
+	var/wake_all = 0 as num
 	/// Reactive pipelines (no cadence): deciseconds before a stage that ran and still has work
 	/// runs again. 0: it waits for its next wake.
-	var/busy_retry = 0
+	var/busy_retry = 0 as num
 	/// Time every Nth frame (all pipelines' frames counted together) per stage and entity type.
-	var/profile_stride = 0
+	var/profile_stride = 0 as num
 
 	// ---- compiled by the registry ----
-	var/pipe_idx = 0
+	var/pipe_idx = 0 as num
 	/// No cadence: stages run when woken, then idle again.
-	var/reactive = FALSE
+	var/reactive = FALSE as num
 	/// The frame type is a subtype (it may override begin() and reset()).
-	var/frame_hooks = FALSE
+	var/frame_hooks = FALSE as num
 	/// PIPE_MODE_* bits for run_frame(): one read instead of several.
-	var/run_mode = 0
+	var/run_mode = 0 as num
 	/// Every stage def this pipeline can run, by pos.
 	var/list/stage_defs
 	/// Family roots from `stages`, in order.

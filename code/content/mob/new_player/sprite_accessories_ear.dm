@@ -13,7 +13,7 @@
 	color_blend_mode = ICON_ADD // Only appliciable if do_coloration = 1
 	var/extra_overlay // Icon state of an additional overlay to blend in.
 	var/extra_overlay2
-	var/desc = DEVELOPER_WARNING_NAME
+	var/desc = DEVELOPER_WARNING_NAME as text
 	em_block = TRUE
 	species_allowed = ACCESSORY_EARS_WINGS_COMMON
 

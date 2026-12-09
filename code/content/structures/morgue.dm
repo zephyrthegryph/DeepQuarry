@@ -191,9 +191,9 @@ REGISTRY_MEMBERSHIP(/obj/structure/morgue/crematorium, REGISTRY_CREMATORIUMS)
 	desc = "A human incinerator. Works well on barbeque nights."
 	icon = 'icons/obj/stationobjs.dmi'
 	icon_state = "crema1"
-	var/cremating = 0
-	var/id = 1
-	var/locked = 0
+	var/cremating = 0 as num
+	var/id = 1 as num
+	var/locked = 0 as num
 
 
 // the crematorium's own Use replaces the morgue's (its tray is a crematorium tray, and it is locked while it burns)

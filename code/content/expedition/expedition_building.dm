@@ -14,14 +14,14 @@
 
 /datum/expedition_building
 	/// z-level the building is drawn on.
-	var/z = 0
+	var/z = 0 as num
 	/// Footprint bounds (inclusive).
-	var/fx1 = 0
-	var/fy1 = 0
-	var/fx2 = 0
-	var/fy2 = 0
+	var/fx1 = 0 as num
+	var/fy1 = 0 as num
+	var/fx2 = 0 as num
+	var/fy2 = 0 as num
 	/// Smallest a BSP region may get before it stops splitting.
-	var/min_leaf = 6
+	var/min_leaf = 6 as num
 	/// BSP leaf rects: each list(x1, y1, x2, y2).
 	var/list/leaves
 	/// Room rects: each list(rx1, ry1, rx2, ry2).
@@ -38,12 +38,12 @@
 	var/turf_wall = /turf/simulated/wall
 	var/door_type = /obj/machinery/door/airlock
 	/// Entrances punched through the footprint edge onto open ground.
-	var/entrances = 2
+	var/entrances = 2 as num
 	/// Whether to dress rooms with themed furniture + loot.
-	var/furnish = TRUE
+	var/furnish = TRUE as num
 	/// Loot context, set by the caller so furnished crates roll appropriate tiers.
-	var/loot_difficulty = EXP_DIFF_LOW
-	var/loot_size = EXP_SIZE_SMALL
+	var/loot_difficulty = EXP_DIFF_LOW as num
+	var/loot_size = EXP_SIZE_SMALL as num
 
 // Draw a building centred on `center`, roughly w x h tiles. Returns TRUE if a
 // usable structure (at least one room) was produced. With a `seed` the plan (partition, rooms, entrances) is drawn from it. The footprint is planned

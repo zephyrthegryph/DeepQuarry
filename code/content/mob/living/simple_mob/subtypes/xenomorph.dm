@@ -43,7 +43,7 @@
 							'sound/voice/hiss5.ogg')
 	has_hands = TRUE
 
-	var/xeno_build_time = 5 //time to build a structure
+	var/xeno_build_time = 5 as num //time to build a structure
 
 	//HUD
 	var/datum/action/innate/xeno_ch/xeno_build/build_action

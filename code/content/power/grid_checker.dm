@@ -6,13 +6,13 @@
 	circuit = VARIANT(/obj/item/circuitboard/grid_checker)
 	density = TRUE
 	anchored = TRUE
-	var/power_failing = FALSE // Turns to TRUE when the grid check event is fired by the Game Master, or perhaps a cheeky antag.
+	var/power_failing = FALSE as num // Turns to TRUE when the grid check event is fired by the Game Master, or perhaps a cheeky antag.
 	// Wire stuff below.
-	var/wire_locked_out = FALSE
-	var/wire_allow_manual_1 = FALSE
-	var/wire_allow_manual_2 = FALSE
-	var/wire_allow_manual_3 = FALSE
-	var/opened = FALSE
+	var/wire_locked_out = FALSE as num
+	var/wire_allow_manual_1 = FALSE as num
+	var/wire_allow_manual_2 = FALSE as num
+	var/wire_allow_manual_3 = FALSE as num
+	var/opened = FALSE as num
 
 /// `connect_to_network()` needs `vg_entity` bound, which only happens once
 /// `on_materialize()`'s `vg_bind()` runs -- see the base class override's

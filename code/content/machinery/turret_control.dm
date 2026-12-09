@@ -21,25 +21,25 @@ MSG_DEF(turretid/shorted, "You short out the turret controls' access analysis mo
 	icon_state = "control_standby"
 	anchored = TRUE
 	density = FALSE
-	var/enabled = FALSE
-	var/lethal = FALSE
-	var/lethal_is_configurable = TRUE
+	var/enabled = FALSE as num
+	var/lethal = FALSE as num
+	var/lethal_is_configurable = TRUE as num
 	/// The area whose turrets it controls (a link). A mapper names it by its path or its name in `control_area_name`; else the panel's own area.
 	var/area/control_area
 	var/control_area_name
 
-	var/targetting_is_configurable = TRUE // if false, you cannot change who this turret attacks via its UI
-	var/check_arrest = TRUE	//checks if the perp is set to arrest
-	var/check_records = TRUE	//checks if a security record exists at all
-	var/check_weapons = FALSE	//checks if it can shoot people that have a weapon they aren't authorized to have
-	var/check_access = TRUE	//if this is active, the turret shoots everything that does not meet the access requirements
-	var/check_anomalies = TRUE	//checks if it can shoot at unidentified lifeforms (ie xenos)
-	var/check_synth = FALSE 	//if active, will shoot at anything not an AI or cyborg
-	var/check_all = FALSE		//If active, will shoot at anything.
-	var/check_down = TRUE		//If active, won't shoot laying targets.
-	var/ailock = FALSE 	//Silicons cannot use this
+	var/targetting_is_configurable = TRUE as num // if false, you cannot change who this turret attacks via its UI
+	var/check_arrest = TRUE as num	//checks if the perp is set to arrest
+	var/check_records = TRUE as num	//checks if a security record exists at all
+	var/check_weapons = FALSE as num	//checks if it can shoot people that have a weapon they aren't authorized to have
+	var/check_access = TRUE as num	//if this is active, the turret shoots everything that does not meet the access requirements
+	var/check_anomalies = TRUE as num	//checks if it can shoot at unidentified lifeforms (ie xenos)
+	var/check_synth = FALSE as num 	//if active, will shoot at anything not an AI or cyborg
+	var/check_all = FALSE as num		//If active, will shoot at anything.
+	var/check_down = TRUE as num		//If active, won't shoot laying targets.
+	var/ailock = FALSE as num 	//Silicons cannot use this
 
-	var/syndicate = FALSE
+	var/syndicate = FALSE as num
 
 	req_access = list(ACCESS_AI_UPLOAD)
 

@@ -11,7 +11,7 @@
 	var/deployed
 
 /// A door that opens by itself after landing (its constructor param).
-/obj/structure/droppod_door/var/autoopen = FALSE
+/obj/structure/droppod_door/var/autoopen = FALSE as num
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
 /obj/structure/droppod_door/proc/arm_autoopen(opens)

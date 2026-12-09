@@ -1,27 +1,27 @@
 /datum/artifact_effect
-	var/name = "unknown"
-	var/effect = EFFECT_TOUCH //This is simply if the effect occurs on touch, in an aura, or a pulse AOE. Horribly named variable.
-	var/effectrange = 4 //How far the effect will hit something.
-	var/trigger = TRIGGER_TOUCH //This decides how the artifact is actually activated. Ex: Splashing water on it.
+	var/name = "unknown" as text
+	var/effect = EFFECT_TOUCH as num //This is simply if the effect occurs on touch, in an aura, or a pulse AOE. Horribly named variable.
+	var/effectrange = 4 as num //How far the effect will hit something.
+	var/trigger = TRIGGER_TOUCH as num //This decides how the artifact is actually activated. Ex: Splashing water on it.
 	var/tmp/datum/artifact_master/master	//This code is handled in effect_master.dm
-	var/activated = 0
-	var/chargelevel = 1
-	var/chargelevelmax = 10
-	var/artifact_id = ""
-	var/effect_type = 0 //This is what the artifact does. This is used to generating a description when inspected.
-	var/harvestable = 1 //If we can be harvested or not
+	var/activated = 0 as num
+	var/chargelevel = 1 as num
+	var/chargelevelmax = 10 as num
+	var/artifact_id = "" as text
+	var/effect_type = 0 as num //This is what the artifact does. This is used to generating a description when inspected.
+	var/harvestable = 1 as num //If we can be harvested or not
 
 	var/req_type = /atom/movable
 
 	var/image/active_effect
 	var/effect_icon = 'icons/effects/effects.dmi'
-	var/effect_state = "sparkles"
-	var/effect_color = "#ffffff"
+	var/effect_state = "sparkles" as text
+	var/effect_color = "#ffffff" as text
 
 	// The last time the effect was toggled.
-	var/last_activation = 0
+	var/last_activation = 0 as num
 	// If we can start activated or not! Note: This is only really disabled on artifacts that can REALLY do some MAJOR DAMAGE to the server itself. See: Atmos & temperature artifacts destroying an entire Z-level's atmos.
-	var/can_start_activated = TRUE
+	var/can_start_activated = TRUE as num
 
 
 /datum/artifact_effect/proc/get_master_holder()	// Return the effectmaster's holder, if it is set to an effectmaster. Otherwise, master is the target object.

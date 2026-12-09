@@ -8,49 +8,49 @@
 	layer = MOB_LAYER					//Icon draw layer
 	infra_luminosity = 15				//Byond implementation is bugged.
 	var/initial_icon = null				//Mech type for resetting icon. Only used for reskinning kits (see custom items)
-	var/can_move = 1
+	var/can_move = 1 as num
 
-	var/step_in = 10					//Make a step in step_in/10 sec.
-	var/encumbrance_gap = 1			//How many points of slowdown are negated from equipment? Added to the mech's base step_in.
+	var/step_in = 10 as num					//Make a step in step_in/10 sec.
+	var/encumbrance_gap = 1 as num			//How many points of slowdown are negated from equipment? Added to the mech's base step_in.
 
-	var/dir_in = 2						//What direction will the mech face when entered/powered on? Defaults to South.
-	var/step_energy_drain = 10
+	var/dir_in = 2 as num|null						//What direction will the mech face when entered/powered on? Defaults to South.
+	var/step_energy_drain = 10 as num
 	max_integrity = 300 				//Chassis HP, backed by the TG atom_integrity system.
 
-	var/damage_minimum = 10				//Incoming damage lower than this won't actually deal damage. Scrapes shouldn't be a real thing.
-	var/minimum_penetration = 15		//Incoming damage won't be fully applied if you don't have at least 20. Almost all AP clears this.
-	var/fail_penetration_value = 0.66	//By how much failing to penetrate reduces your shit. 66% by default. 100dmg = 66dmg if failed pen
+	var/damage_minimum = 10 as num				//Incoming damage lower than this won't actually deal damage. Scrapes shouldn't be a real thing.
+	var/minimum_penetration = 15 as num		//Incoming damage won't be fully applied if you don't have at least 20. Almost all AP clears this.
+	var/fail_penetration_value = 0.66 as num	//By how much failing to penetrate reduces your shit. 66% by default. 100dmg = 66dmg if failed pen
 
 	var/obj/item/cell/cell
-	var/state = MECHA_OPERATING
+	var/state = MECHA_OPERATING as num
 	/// Passengers in the compartments, kept by the compartments' slot changes (mecha_passenger_changed()); the tracked mirror a requirement reads.
-	var/passenger_count = 0
+	var/passenger_count = 0 as num
 	var/list/log = list() // ALLOW(instance_list): d: mech log (generic name, too many ambiguous call sites)
-	var/last_message = 0
-	var/add_req_access = 1
-	var/maint_access = 1
+	var/last_message = 0 as num
+	var/add_req_access = 1 as num
+	var/maint_access = 1 as num
 	var/dna								//Dna-locking the mech
 	/// The active ion jetpack; when set, movement goes through its dyndomove().
 	var/obj/item/mecha_parts/mecha_equipment/tool/jetpack/active_jetpack
 	/// The attached energy relay; when set, charge reads go through its dyngetcharge().
 	var/obj/item/mecha_parts/mecha_equipment/tesla_energy_relay/energy_relay
-	var/lights = 0
-	var/lights_power = 6
-	var/force = 0
+	var/lights = 0 as num
+	var/lights_power = 6 as num
+	var/force = 0 as num
 	/// INJURY_* kind this mecha's melee strikes inflict on living targets (fists = BLUNT, torch = BURN, needle = TOXIN, phase stun = PAIN).
-	var/melee_injury_kind = INJURY_BLUNT
+	var/melee_injury_kind = INJURY_BLUNT as num
 
 	var/mech_faction = null
-	var/firstactivation = 0 			//It's simple. If it's 0, no one entered it yet. Otherwise someone entered it at least once.
+	var/firstactivation = 0 as num 			//It's simple. If it's 0, no one entered it yet. Otherwise someone entered it at least once.
 
 	var/stomp_sound = 'sound/mecha/mechstep.ogg'
 	var/stomp_sound_2 = 'sound/mecha/mechstep.ogg' // Used for 1-2 step patterns instead of random choice.
-	var/swivel_sound = SFX_MECHA_MECHTURN
-	var/reps = 0 // Used for 1-2 step patterns.
+	var/swivel_sound = SFX_MECHA_MECHTURN as text|null
+	var/reps = 0 as num // Used for 1-2 step patterns.
 
 	//inner atmos
-	var/use_internal_tank = 0
-	var/internal_tank_valve = ONE_ATMOSPHERE
+	var/use_internal_tank = 0 as num
+	var/internal_tank_valve = ONE_ATMOSPHERE as num
 	// was ZAS portable canister; now a regular oxygen tank since the
 	// ZAS portable machinery was deleted.
 	var/obj/item/tank/internal_tank
@@ -59,9 +59,9 @@
 
 	var/obj/item/radio/radio = null
 
-	var/max_temperature = 25000			//Kelvin values.
-	var/internal_damage_threshold = 33	//Health percentage below which internal damage is possible
-	var/internal_damage_minimum = 15	//At least this much damage to trigger some real bad hurt.
+	var/max_temperature = 25000 as num			//Kelvin values.
+	var/internal_damage_threshold = 33 as num	//Health percentage below which internal damage is possible
+	var/internal_damage_minimum = 15 as num	//At least this much damage to trigger some real bad hurt.
 	/// Active afflictions (/datum/mech_affliction flyweights), managed by mech_body_plan().
 	var/list/afflictions
 
@@ -72,19 +72,19 @@
 	var/wreckage
 	/// Set when the mech is destroyed in play (integrity ran out), not merely deleted: only then
 	/// does on_destroy() leave `wreckage`.
-	var/tmp/wrecked = FALSE
+	var/tmp/wrecked = FALSE as num
 	/// The wreckage a mech destroyed in play leaves (made in on_destroy()): where its cell and tank are handed over.
 	var/tmp/obj/effect/decal/mecha_wreckage/wreck
 
 	// ALLOW(instance_list): d: mech equipment list; many call sites index and edit it directly
 	var/list/equipment = list()		//This lists holds what stuff you bolted onto your baby ride
 	var/obj/item/mecha_parts/mecha_equipment/selected
-	var/max_equip = 2
+	var/max_equip = 2 as num
 
 	// What direction to float in, if inertial movement is active.
-	var/float_direction = 0
+	var/float_direction = 0 as num
 	// Process() iterator count.
-	var/process_ticks = 0
+	var/process_ticks = 0 as num
 
 //mechaequipt2 stuffs
 	var/list/hull_equipment
@@ -92,11 +92,11 @@
 	var/list/utility_equipment
 	var/list/universal_equipment
 	var/list/special_equipment
-	var/max_hull_equip = 2
-	var/max_weapon_equip = 2
-	var/max_utility_equip = 2
-	var/max_universal_equip = 2
-	var/max_special_equip = 1
+	var/max_hull_equip = 2 as num
+	var/max_weapon_equip = 2 as num
+	var/max_utility_equip = 2 as num
+	var/max_universal_equip = 2 as num
+	var/max_special_equip = 1 as num
 
 
 // Mech Components, similar to Cyborg, but Bigger.
@@ -104,7 +104,7 @@
 
 //Working exosuit vars
 	var/list/cargo
-	var/cargo_capacity = 3
+	var/cargo_capacity = 3 as num
 
 	var/static/image/radial_image_eject = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_eject")
 	var/static/image/radial_image_airtoggle = image(icon= 'icons/mob/radial.dmi', icon_state = "radial_airtank")
@@ -113,47 +113,47 @@
 
 //Mech actions
 	var/datum/mini_hud/mech/minihud
-	var/strafing = 0 				//Are we strafing or not?
+	var/strafing = 0 as num 				//Are we strafing or not?
 
-	var/defence_mode_possible = 0 	//Can we even use defence mode? This is used to assign it to mechs and check for verbs.
-	var/defence_mode = 0 			//Are we in defence mode
+	var/defence_mode_possible = 0 as num 	//Can we even use defence mode? This is used to assign it to mechs and check for verbs.
+	var/defence_mode = 0 as num 			//Are we in defence mode
 
-	var/overload_possible = 0 		//Same as above. Don't forget to GRANT the verb&actions if you want everything to work proper.
-	var/overload = 0 				//Are our legs overloaded
-	var/overload_coeff = 1			//How much extra energy you use when use the L E G
+	var/overload_possible = 0 as num 		//Same as above. Don't forget to GRANT the verb&actions if you want everything to work proper.
+	var/overload = 0 as num 				//Are our legs overloaded
+	var/overload_coeff = 1 as num			//How much extra energy you use when use the L E G
 
-	var/zoom = 0
-	var/zoom_possible = 0
+	var/zoom = 0 as num
+	var/zoom_possible = 0 as num
 
-	var/thrusters = 0
-	var/thrusters_possible = 0
+	var/thrusters = 0 as num
+	var/thrusters_possible = 0 as num
 
-	var/phasing = 0					//Are we currently phasing
-	var/phasing_possible = 0		//This is to allow phasing.
-	var/can_phase = TRUE			//This is an internal check during the relevant procs.
-	var/phasing_energy_drain = 200
+	var/phasing = 0 as num					//Are we currently phasing
+	var/phasing_possible = 0 as num		//This is to allow phasing.
+	var/can_phase = TRUE as num			//This is an internal check during the relevant procs.
+	var/phasing_energy_drain = 200 as num
 
-	var/switch_dmg_type_possible = 0	//Can you switch damage type? It is mostly for the Phazon and its children.
+	var/switch_dmg_type_possible = 0 as num	//Can you switch damage type? It is mostly for the Phazon and its children.
 
-	var/smoke_possible = 0
-	var/smoke_reserve = 5			//How many shots you have. Might make a reload later on. MIGHT.
+	var/smoke_possible = 0 as num
+	var/smoke_reserve = 5 as num			//How many shots you have. Might make a reload later on. MIGHT.
 	COOLDOWN_DECLARE(smoke_cooldown_end)
-	var/smoke_cooldown = 100		//How long you have between uses.
+	var/smoke_cooldown = 100 as num		//How long you have between uses.
 	var/datum/effect/effect/system/smoke_spread/smoke_system
 
-	var/cloak_possible = FALSE		// Can this exosuit innately cloak?
+	var/cloak_possible = FALSE as num		// Can this exosuit innately cloak?
 
 // The pilot's controls are the exosuit's button ops below (op_ability.dm: a piloted exosuit's button ops are its pilot's abilities); the one
 // innate action left is the equipment cycle (mecha_actions.dm), which no op does.
 	var/datum/action/innate/mecha/mech_cycle_equip/cycle_action
 
-	var/weapons_only_cycle = FALSE	//So combat mechs don't switch to their equipment at times.
+	var/weapons_only_cycle = FALSE as num	//So combat mechs don't switch to their equipment at times.
 
 	//Micro Mech Code
 	/// TRUE while temperature control runs: the cabin's heat pump exists exactly while this is set.
-	var/cabin_regulating = FALSE
-	var/max_micro_utility_equip = 0
-	var/max_micro_weapon_equip = 0
+	var/cabin_regulating = FALSE as num
+	var/max_micro_utility_equip = 0 as num
+	var/max_micro_weapon_equip = 0 as num
 	var/list/micro_utility_equipment
 	var/list/micro_weapon_equipment
 
@@ -456,7 +456,7 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 	..()
 
 /// These control what toggleable processes are executed within mecha_step() (MECHA_PROC_*).
-/obj/mecha/var/current_processes = MECHA_PROC_INT_TEMP
+/obj/mecha/var/current_processes = MECHA_PROC_INT_TEMP as num
 /// Derived field: the cabin simulation has something to advance -- a pilot, or inertial movement /
 /// internal damage. An empty parked mech with neither does not tick. Pilot entry/exit raise the
 /// relation channels (the pilot slot's link).
@@ -1961,7 +1961,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 // access + maint). One MechaInterface.tsx renders them
 // via the `view` data field; the legacy browse() sub-UIs are gone.
 /obj/mecha
-	var/tgui_subview = "main"
+	var/tgui_subview = "main" as text
 	// Refs kept alive across sub-view interactions so tgui_data can
 	// re-render structured data on update without losing the caller/card.
 	/// Relation view: the id card the open access/maintenance dialog acts for.

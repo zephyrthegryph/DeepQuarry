@@ -31,11 +31,11 @@
 	speak_emote = list("rumbles")
 
 
-	var/hazard_pickup_chance = 35
-	var/hazard_drop_chance = 35
+	var/hazard_pickup_chance = 35 as num
+	var/hazard_drop_chance = 35 as num
 	var/held_hazard
-	var/restless = FALSE
-	var/post_restless_tired = 0
+	var/restless = FALSE as num
+	var/post_restless_tired = 0 as num
 
 	vore_active = 1
 	vore_bump_chance = 99

@@ -9,18 +9,18 @@
 	var/obj/item/assembly/signaler/anomaly/anomaly_core = /obj/item/assembly/signaler/anomaly
 	var/area/impact_area
 
-	var/lifespan = ANOMALY_COUNTDOWN_TIMER
+	var/lifespan = ANOMALY_COUNTDOWN_TIMER as num
 	COOLDOWN_DECLARE(death_time)
 
 	var/countdown_colour
 	var/obj/effect/countdown/anomaly/countdown
 
-	var/immortal = FALSE
-	var/move_chance = ANOMALY_MOVECHANCE
+	var/immortal = FALSE as num
+	var/move_chance = ANOMALY_MOVECHANCE as num
 
 	// Anomaly harvesting stuff
 	var/datum/anomaly_stats/stats
-	var/danger_mult = 1
+	var/danger_mult = 1 as num
 
 	// An anomaly acts only while a player is near (the proximity tracker, code/world/systems/proximity.dm).
 	proximity_tracked = TRUE
@@ -42,7 +42,7 @@ CAPABILITIES(/obj/effect/anomaly)
 	param(nameof(drops_core), pos = 2)
 
 /// Whether the anomaly leaves its core (its constructor param).
-/obj/effect/anomaly/var/drops_core = TRUE
+/obj/effect/anomaly/var/drops_core = TRUE as num
 
 /// The stability a draw shows; the draw hears when it changes.
 /obj/effect/anomaly/proc/look_stability(datum/look/look)

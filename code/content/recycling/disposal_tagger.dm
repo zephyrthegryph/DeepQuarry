@@ -1,8 +1,8 @@
 /obj/structure/disposalpipe/tagger
 	name = "package tagger"
 	icon_state = "pipe-tagger"
-	var/sort_tag = ""
-	var/partial = 0
+	var/sort_tag = "" as text
+	var/partial = 0 as num
 
 /obj/structure/disposalpipe/tagger/proc/updatedesc()
 	desc = initial(desc)

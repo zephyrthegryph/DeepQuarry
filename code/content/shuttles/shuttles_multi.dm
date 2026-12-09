@@ -3,14 +3,14 @@
 /datum/shuttle/autodock/multi
 	var/list/destination_tags
 	var/list/destinations_cache
-	var/last_cache_rebuild_time = 0
+	var/last_cache_rebuild_time = 0 as num
 	category = /datum/shuttle/autodock/multi
 
-	var/cloaked = FALSE
-	var/can_cloak = FALSE
+	var/cloaked = FALSE as num
+	var/can_cloak = FALSE as num
 
-	var/cooldown = 20
-	var/last_move = 0 //the time at which we last moved
+	var/cooldown = 20 as num
+	var/last_move = 0 as num //the time at which we last moved
 
 	var/announcer
 	var/arrival_message
@@ -18,7 +18,7 @@
 
 	var/obj/effect/shuttle_landmark/start_location
 	var/obj/effect/shuttle_landmark/last_location
-	var/legit = FALSE
+	var/legit = FALSE as num
 
 /datum/shuttle/autodock/multi/New()
 	..()

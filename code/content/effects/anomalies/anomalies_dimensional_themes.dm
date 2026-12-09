@@ -3,7 +3,7 @@
  */
 /datum/dimension_theme
 	/// Human readable name of the theme
-	var/name = "Unnamed Theme"
+	var/name = "Unnamed Theme" as text
 	/// An icon to display to represent the theme
 	var/icon = 'icons/obj/stacks.dmi'
 	/// Icon state to use to represent the theme
@@ -11,7 +11,7 @@
 	/// Typepath of custom material to use for objects.
 	var/datum/material/material
 	/// Sound to play when transforming a tile
-	var/sound = SFX_EFFECTS_BLIND
+	var/sound = SFX_EFFECTS_BLIND as text
 	/// Weighted list of turfs to replace the floor with.
 	var/list/replace_floors
 	/// Typepath of turf to replace walls with.
@@ -19,9 +19,9 @@
 	/// List of random spawns to place in completely open turfs
 	var/list/random_spawns
 	/// Prob of placing a random spawn in a completely open turf
-	var/random_spawn_chance = 0
+	var/random_spawn_chance = 0 as num
 	/// Colour to recolour windows with, replaced by material colour if material was specified.
-	var/window_colour = "#ffffff"
+	var/window_colour = "#ffffff" as text
 
 /// List of weighted lists for object replacement. Key is an original typepath, value is a weighted list of typepaths to replace it with.
 TYPE_TABLE_DECLARE(/datum/dimension_theme, dimension_replace_objs, list( \

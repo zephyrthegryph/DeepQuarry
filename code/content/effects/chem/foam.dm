@@ -11,11 +11,11 @@
 	layer = OBJ_LAYER + 0.9
 	mouse_opacity = 0
 	animate_movement = 0
-	var/amount = 3
-	var/expand = 1
-	var/metal = 0
-	var/dries = 1
-	var/slips = 0
+	var/amount = 3 as num
+	var/expand = 1 as num
+	var/metal = 0 as num
+	var/dries = 1 as num
+	var/slips = 0 as num
 
 CAPABILITIES(/obj/effect/effect/foam)
 	setup(PROC_REF(play_foam_bubbles))
@@ -29,7 +29,7 @@ CAPABILITIES(/obj/effect/effect/foam)
 	play_sfx(src, SFX_EFFECTS_BUBBLES2)
 
 /// How long after init it spreads (after_init()).
-/obj/effect/effect/foam/var/spread_delay = 3
+/obj/effect/effect/foam/var/spread_delay = 3 as num
 
 /// Metal foam spreads slower (derives(), at init; read by its after_init()).
 /obj/effect/effect/foam/proc/metal_spread_delay()
@@ -97,9 +97,9 @@ CAPABILITIES(/obj/effect/effect/foam)
 		M.slip("the foam", 6)
 
 /datum/effect/effect/system/foam_spread
-	var/amount = 5				// the size of the foam spread.
+	var/amount = 5 as num				// the size of the foam spread.
 	var/list/carried_reagents	// the IDs of reagents present when the foam was mixed
-	var/metal = 0				// 0 = foam, 1 = metalfoam, 2 = ironfoam
+	var/metal = 0 as num				// 0 = foam, 1 = metalfoam, 2 = ironfoam
 
 /datum/effect/effect/system/foam_spread/set_up(amt=5, loca, datum/reagents/carry = null, metalfoam = 0)
 	amount = round(sqrt(amt / 3), 1)
@@ -149,7 +149,7 @@ CAPABILITIES(/obj/effect/effect/foam)
 	name = "foamed metal"
 	desc = "A lightweight foamed metal wall."
 	can_atmos_pass = ATMOS_PASS_NO
-	var/metal = 1 // 1 = aluminum, 2 = iron
+	var/metal = 1 as num // 1 = aluminum, 2 = iron
 
 /obj/structure/foamedmetal/proc/refresh_foam_tiles()
 	update_nearby_tiles(1)
@@ -211,7 +211,7 @@ CAPABILITIES(/obj/structure/foamedmetal)
 	name = "firefighting foam"
 	icon_state = "mfoam" //Whiter
 	color = "#A6FAFF"
-	var/lifetime = 3
+	var/lifetime = 3 as num
 	dries = FALSE // We do this ourselves
 	slips = FALSE
 

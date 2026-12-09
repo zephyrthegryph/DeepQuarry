@@ -14,11 +14,11 @@ STATIC_ENTRY(buckle_rules)
 	return entry_make(ENTRY_BUCKLE_RULES, null, list("movable" = movable, "dir" = dir, "lying" = lying, "require_restraints" = require_restraints, "max_mobs" = max_mobs))
 
 /datum/type_trait/buckle_rules
-	var/movable = 0
-	var/dir = 0
-	var/lying = -1
-	var/require_restraints = 0
-	var/max_mobs = 1
+	var/movable = 0 as num
+	var/dir = 0 as num
+	var/lying = -1 as num
+	var/require_restraints = 0 as num
+	var/max_mobs = 1 as num
 
 /datum/type_trait/buckle_rules/copy_values(datum/type_trait/buckle_rules/into)
 	into.movable = movable

@@ -6,7 +6,7 @@
 
 /// Set on a type by its declaration macros: /datum/New() starts the declarations of a non-atom
 /// instance. A type-level default: no per-instance cost.
-/datum/var/tmp/has_declarations = FALSE
+/datum/var/tmp/has_declarations = FALSE as num
 
 /datum/New()
 	if(!isatom(src))

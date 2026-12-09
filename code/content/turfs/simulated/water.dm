@@ -5,8 +5,8 @@
 	icon = 'icons/turf/outdoors.dmi'
 	icon_state = "seashallow" // So it shows up in the map editor as water.
 	var/water_icon = 'icons/turf/outdoors.dmi'
-	var/water_state = "water_shallow"
-	var/under_state = "rock"
+	var/water_state = "water_shallow" as text
+	var/under_state = "rock" as text
 	edge_blending_priority = -1
 	movement_cost = 4
 	can_be_plated = FALSE
@@ -17,9 +17,9 @@
 
 	can_dirty = FALSE	// It's water
 
-	var/depth = 1 // Higher numbers indicates deeper water.
+	var/depth = 1 as num // Higher numbers indicates deeper water.
 
-	var/reagent_type = REAGENT_ID_WATER
+	var/reagent_type = REAGENT_ID_WATER as text
 	// var/datum/looping_sound/water/soundloop Removing soundloop for now.
 
 	var/watercolor = null

@@ -8,7 +8,7 @@
 	icon_state = "choker_cst"
 	item_state = "choker_cst"
 	overlay_state = "choker_cst"
-	var/customized = 0
+	var/customized = 0 as num
 	var/icon_previous_override
 
 CAPABILITIES(/obj/item/clothing/accessory/choker)

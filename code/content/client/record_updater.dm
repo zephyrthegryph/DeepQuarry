@@ -108,7 +108,7 @@ GLOBAL_VAR_INIT(client_record_update_lock, FALSE)
 	var/record_string
 	/// Who pushed it (text).
 	var/pusher
-	var/reviewed = FALSE
+	var/reviewed = FALSE as num
 
 CAPABILITIES(/datum/record_update_review)
 	ref_one(nameof(actor), /mob)

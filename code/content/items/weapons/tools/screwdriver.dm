@@ -13,7 +13,7 @@
 	w_class = ITEMSIZE_TINY
 	material_total = 75
 	tool_qualities = list(TOOL_SCREWDRIVER)
-	var/random_color = TRUE
+	var/random_color = TRUE as num
 
 CAPABILITIES(/obj/item/tool/screwdriver)
 	configure(item_combat(injury_kind = INJURY_PIERCE))

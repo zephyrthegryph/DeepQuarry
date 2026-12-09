@@ -6,7 +6,7 @@
 	parent_organ = BP_HEAD
 	/// r, g, b; null until update_colour() (black).
 	var/list/eye_colour
-	var/innate_flash_protection = FLASH_PROTECTION_NONE
+	var/innate_flash_protection = FLASH_PROTECTION_NONE as num
 
 /obj/item/organ/internal/eyes/robotize()
 	..()

@@ -3,19 +3,19 @@
 	desc = "An unusual object of some sort."
 	icon = 'icons/obj/props/items.dmi'
 	icon_state = "old_handheld"
-	var/on = 0
-	var/icon_state_off = "old_handheld"
-	var/icon_state_on = "old_handheld_on"
-	var/activatable_hand = 1
-	var/togglable = 1
-	var/text_activated = "The item turns on."
-	var/text_deactivated = "The item turns off."
-	var/effect = 0
-	var/object = 0
-	var/sound_activated = 0
-	var/delay_time = 0
-	var/icon_off = 0
-	var/icon_on = 0
+	var/on = 0 as num
+	var/icon_state_off = "old_handheld" as text
+	var/icon_state_on = "old_handheld_on" as text
+	var/activatable_hand = 1 as num
+	var/togglable = 1 as num
+	var/text_activated = "The item turns on." as text
+	var/text_deactivated = "The item turns off." as text
+	var/effect = 0 as num
+	var/object = 0 as num
+	var/sound_activated = 0 as num
+	var/delay_time = 0 as num
+	var/icon_off = 0 as num
+	var/icon_on = 0 as num
 
 CAPABILITIES(/obj/item/generic_item)
 	op("self", in_hand(), wait(PROC_REF(use_delay)), then(PROC_REF(interaction_self)))

@@ -272,11 +272,11 @@
 /// slot_transfer(authority =) takes this or a bare mask; the grant is logged. (admission.md D2j: the datum replaces forced/silent flags.)
 /// `skips` are SKIP_* checks the grant leaves out (equip: SKIP_COVERING); `quiet` keeps the refusal from being told.
 /datum/authority_grant
-	var/mask = AUTH_ADMIN
-	var/granted_by = "the game"
+	var/mask = AUTH_ADMIN as num
+	var/granted_by = "the game" as text
 	var/reason
-	var/skips = NONE
-	var/quiet = FALSE
+	var/skips = NONE as num
+	var/quiet = FALSE as num
 
 /// A grant that skips checks without forcing anything: `skips` SKIP_* bits, for `reason`.
 /proc/skip_authority(skips, reason, quiet = FALSE)

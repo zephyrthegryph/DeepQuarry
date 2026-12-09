@@ -8,7 +8,7 @@
 	question = "Mob type path:"
 	timeout = 0
 	var/turf/location
-	var/location_expected = FALSE
+	var/location_expected = FALSE as num
 	var/new_name
 	var/delete_old_mob
 	var/subspecies

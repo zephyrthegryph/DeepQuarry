@@ -30,28 +30,28 @@
 
 /datum/tooltip
 	var/tmp/client/owner
-	var/control = "mapwindow.tooltip"
-	var/showing = 0
-	var/queueHide = 0
+	var/control = "mapwindow.tooltip" as text
+	var/showing = 0 as num
+	var/queueHide = 0 as num
 	var/tmp/atom/last_target
 	var/datum/tgui_window/tooltip_window
 	// State that gets pushed to the React side. When `_visible` is
 	// FALSE the React component renders nothing; otherwise it
 	// reads these fields, runs the positioning math via Byond.winget,
 	// and renders an absolute-positioned tooltip <div>.
-	var/_visible = FALSE
-	var/_title = ""
-	var/_theme = ""
-	var/_cursor_params = ""
-	var/_screen_loc = ""
-	var/_view_w = 0
-	var/_view_h = 0
+	var/_visible = FALSE as num
+	var/_title = "" as text
+	var/_theme = "" as text
+	var/_cursor_params = "" as text
+	var/_screen_loc = "" as text
+	var/_view_w = 0 as num
+	var/_view_h = 0 as num
 	// Monotonically identifies a hover. It prevents a queued MouseExited from an
 	// older atom from hiding a newer tooltip that reused the same browser.
-	var/_revision = 0
+	var/_revision = 0 as num
 	/// Counts every close. A show that waited (an item's delayed one) carries the count it saw when the mouse entered and is refused if a close has
 	/// happened since: an exit that beats its show leaves it hidden.
-	var/epoch = 0
+	var/epoch = 0 as num
 
 CAPABILITIES(/datum/tooltip)
 	op("dismiss", ui_act(), then(PROC_REF(ui_act_dismiss)))

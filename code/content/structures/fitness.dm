@@ -1,7 +1,7 @@
 /obj/structure/fitness
 	icon = 'icons/obj/stationobjs.dmi'
 	anchored = TRUE
-	var/weightloss_power = 1
+	var/weightloss_power = 1 as num
 
 /obj/structure/fitness/punchingbag
 	name = "punching bag"
@@ -35,7 +35,7 @@ CAPABILITIES(/obj/structure/fitness/punchingbag)
 	name = "weightlifting machine"
 	desc = "A machine used to lift weights."
 	icon_state = "weightlifter"
-	var/weight = 1
+	var/weight = 1 as num
 	var/static/list/qualifiers = list("with ease", "without any trouble", "with great effort")
 
 CAPABILITIES(/obj/structure/fitness/weightlifter)

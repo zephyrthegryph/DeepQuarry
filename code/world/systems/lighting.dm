@@ -8,7 +8,7 @@ SYSTEM_DEF(lighting)
 	)
 	wait = 1
 	periodic_runlevels = RUNLEVELS_DEFAULT | RUNLEVEL_LOBBY // Do some work during lobby waiting period. May as well.
-	var/sun_mult = 1.0
+	var/sun_mult = 1.0 as num
 	var/static/list/sources_queue = list() // List of lighting sources queued for update.
 	var/static/list/sources_queue_near = list() // Handles (handle_of()) of the queued sources standing in a chunk some viewer holds: drained before sources_queue (queue_source()).
 	var/list/planet_shandlers = list() // Each planet's sun as the turfs' sunlight handlers read it (planet_sunlight.dm)

@@ -18,9 +18,9 @@
 	can_build_into_floor = TRUE
 	initial_gas_mix = AIRLESS_ATMOS
 	immutable_atmos = TRUE
-	var/keep_sprite = FALSE
-	var/edge = FALSE //If we're an edge
-	var/forced_dirs = 0 //Force this one to pretend it's an overedge turf
+	var/keep_sprite = FALSE as num
+	var/edge = FALSE as num //If we're an edge
+	var/forced_dirs = 0 as num //Force this one to pretend it's an overedge turf
 
 /// Starlight and the edge/dust sprite, picked from the turf's position.
 /turf/space/proc/space_appearance()

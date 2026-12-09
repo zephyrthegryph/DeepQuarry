@@ -9,7 +9,7 @@
 	anchored = TRUE
 	invisibility = INVISIBILITY_OBSERVER
 	spawn_active = TRUE
-	var/redgate_restricted = FALSE
+	var/redgate_restricted = FALSE as num
 
 // a volunteer from the ghost query picks a critter as a ghost's click would
 /obj/structure/ghost_pod/ghost_activated/unified_hole/create_occupant(mob/observer/dead/user)

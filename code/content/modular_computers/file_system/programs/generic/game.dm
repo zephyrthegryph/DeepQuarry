@@ -11,19 +11,19 @@
 	available_on_ntnet = TRUE			// ... but we want it to be available for download.
 
 	///Returns TRUE if the game is being played.
-	var/game_active = TRUE
+	var/game_active = TRUE as num
 	///This disables buttom actions from having any impact if TRUE. Resets to FALSE when the player is allowed to make an action again.
-	var/pause_state = FALSE
-	var/boss_hp = 45
-	var/boss_mp = 15
-	var/player_hp = 30
-	var/player_mp = 10
-	var/ticket_count = 0
+	var/pause_state = FALSE as num
+	var/boss_hp = 45 as num
+	var/boss_mp = 15 as num
+	var/player_hp = 30 as num
+	var/player_mp = 10 as num
+	var/ticket_count = 0 as num
 	///Shows what text is shown on the app, usually showing the log of combat actions taken by the player.
-	var/heads_up = "Nanotrasen says, winners make us money."
-	var/boss_name = "Cuban Pete's Minion"
+	var/heads_up = "Nanotrasen says, winners make us money." as text
+	var/boss_name = "Cuban Pete's Minion" as text
 	///Determines which boss image to use on the UI.
-	var/boss_id = 1
+	var/boss_id = 1 as num
 
 	usage_flags = PROGRAM_ALL
 

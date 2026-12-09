@@ -17,12 +17,12 @@
 
 	on = FALSE
 
-	var/target_temp = T20C
+	var/target_temp = T20C as num
 
-	var/max_temp = T0C + 300
-	var/min_temp = T0C - 10
+	var/max_temp = T0C + 300 as num
+	var/min_temp = T0C - 10 as num
 
-	var/use_atmos = FALSE	// If true, this machine will use the temperature of the connected gas mixtures as the source of heat, rather than its internal controls.
+	var/use_atmos = FALSE as num	// If true, this machine will use the temperature of the connected gas mixtures as the source of heat, rather than its internal controls.
 
 	var/static/radial_examine = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_examine")
 	var/static/radial_use = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_use")
@@ -45,7 +45,7 @@
 	var/obj/item/reagent_containers/glass/OutputBeaker
 
 // A multiplier for the production amount. This should really only ever be lower than one, otherwise you end up with duping.
-	var/efficiency = 1
+	var/efficiency = 1 as num
 
 CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 	configure(cell_grid(w = 5, h = 2, holds = list(nameof(holding), nameof(cell), nameof(InputBeaker), nameof(OutputBeaker)), access = needs(req(PROC_REF(cell_reachable)))))
@@ -348,7 +348,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 
 /obj/machinery/portable_atmospherics/powered/reagent_distillery
 	/// Pinged at the target since it last left it.
-	var/tmp/distillery_pinged = FALSE
+	var/tmp/distillery_pinged = FALSE as num
 
 /// Sets the distillery's heat source (W; negative cools) and its coupling to
 /// a gas mixture (null: none). Its body is kept while either is active.

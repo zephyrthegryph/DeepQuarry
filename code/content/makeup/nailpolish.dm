@@ -8,8 +8,8 @@
 	icon = 'icons/obj/nailpolish_vr.dmi'
 	icon_state = "nailpolish"
 	w_class = ITEMSIZE_SMALL
-	var/colour = "#FFFFFF"
-	var/open = FALSE
+	var/colour = "#FFFFFF" as text
+	var/open = FALSE as num
 
 /obj/item/nailpolish/proc/describe_polish_color()
 	desc = "<font color='[colour]'>Nail polish,</font> " + initial(desc)
@@ -119,7 +119,7 @@ MSG_DEF_SELF(nailpolish/no_nails, "You can't find any nails on that limb to pain
 	desc = "Paint thinner, acetone, nail polish remover; whatever you call it, it gets the job done."
 	icon = 'icons/obj/nailpolish_vr.dmi'
 	icon_state = "nailpolishremover"
-	var/open = FALSE
+	var/open = FALSE as num
 
 
 CAPABILITIES(/obj/item/nailpolish_remover)

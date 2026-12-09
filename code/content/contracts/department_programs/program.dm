@@ -2,9 +2,9 @@
 	abstract_type = /datum/contract_definition/social/program
 	expected_duration = 25 MINUTES
 	max_simultaneous = 1
-	var/station_reputation = 8
-	var/department_reputation = 24
-	var/staff_reputation = 12
+	var/station_reputation = 8 as num
+	var/department_reputation = 24 as num
+	var/staff_reputation = 12 as num
 
 /datum/contract_definition/social/program/configure_contract(datum/contract/social/contract, list/context)
 	..()

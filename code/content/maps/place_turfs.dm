@@ -30,32 +30,32 @@ GLOBAL_VAR_INIT(place_turfs_load_count, 0)
 	var/list/areas
 	var/list/things
 	/// Clear a turf's movables (not a player's mob) before it is replaced.
-	var/clear = TRUE
+	var/clear = TRUE as num
 	/// Keep a turf's outdoors flag across the replacement (ChangeTurf(preserve_outdoors =)).
-	var/preserve_outdoors = FALSE
+	var/preserve_outdoors = FALSE as num
 	/// ChangeTurf(tell_universe =): tell the universe state the turf changed (a placement of a few turfs in a running round, like a shuttle's ceiling).
-	var/tell_universe = FALSE
+	var/tell_universe = FALSE as num
 	/// ChangeTurf(force_lighting_update =): rebuild the turf's lighting even when it did not change its opacity.
-	var/force_lighting_update = FALSE
-	var/phase = PLACE_TURFS_PLACE
-	var/began = FALSE
-	var/failed = FALSE
+	var/force_lighting_update = FALSE as num
+	var/phase = PLACE_TURFS_PLACE as num
+	var/began = FALSE as num
+	var/failed = FALSE as num
 	/// The turfs still to place, and where the next one is.
 	var/tmp/list/queue
-	var/index = 1
+	var/index = 1 as num
 	/// The new turfs, in placement order, and the contents made: the frame initializes the turfs, then the contents.
 	var/tmp/list/placed
 	var/tmp/list/things_made
 	var/datum/atom_init_job/init_job
-	var/replaced = 0
-	var/kept = 0
-	var/made = 0
-	var/changes_at_start = 0
-	var/started_at = 0
+	var/replaced = 0 as num
+	var/kept = 0 as num
+	var/made = 0 as num
+	var/changes_at_start = 0 as num
+	var/started_at = 0 as num
 	var/then
 	var/datum/then_owner
 	var/list/then_with
-	var/label = "turfs"
+	var/label = "turfs" as text
 
 CAPABILITIES(/datum/turf_placement)
 	ref_one(nameof(then_owner))

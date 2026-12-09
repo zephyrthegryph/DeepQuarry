@@ -4,11 +4,11 @@
 	icon = 'icons/obj/dice.dmi'
 	icon_state = "d66"
 	w_class = ITEMSIZE_TINY
-	var/sides = 6
-	var/result = 6
+	var/sides = 6 as num
+	var/result = 6 as num
 	var/loaded = null //Set to an integer when the die is loaded
-	var/cheater = FALSE //TRUE if the die is able to be weighted by hand
-	var/tamper_proof = FALSE //Set to TRUE if the die needs to be unable to be weighted, such as for events
+	var/cheater = FALSE as num //TRUE if the die is able to be weighted by hand
+	var/tamper_proof = FALSE as num //Set to TRUE if the die needs to be unable to be weighted, such as for events
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
 /obj/item/dice/proc/roll_icon_state(datum/roller/R)
@@ -291,7 +291,7 @@ CAPABILITIES(/obj/item/storage/dicecup)
 	result = 20
 
 	///If the dice will apply the major version of unlucky or not.
-	var/evil = TRUE
+	var/evil = TRUE as num
 
 
 /obj/item/dice/d20/cursed/rollDice(mob/user, silent = FALSE)
@@ -342,11 +342,11 @@ CAPABILITIES(/obj/item/storage/dicecup)
 	min_value = null
 	max_value = null
 	step = null
-	var/dice_ui_max = 6
+	var/dice_ui_max = 6 as num
 	var/mob/dice_operator
 	var/obj/item/dice_held
-	var/dice_operator_expected = FALSE
-	var/dice_held_expected = FALSE
+	var/dice_operator_expected = FALSE as num
+	var/dice_held_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/number/dice_configuration)
 	ref_one(nameof(dice_operator), /mob)

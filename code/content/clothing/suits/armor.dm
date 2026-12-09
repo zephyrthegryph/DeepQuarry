@@ -178,7 +178,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/det_suit)
 	icon_state = "alien_speed"
 	blood_overlay_type = "armor"
 	item_state_slots = list(slot_r_hand_str = "armor", slot_l_hand_str = "armor")
-	var/block_chance = 20
+	var/block_chance = 20 as num
 
 CAPABILITIES(/obj/item/clothing/suit/armor/alien)
 	configure(atom_rules(armor_spec = "melee=50;bullet=50;laser=50;energy=50;bomb=50;rad=40"))

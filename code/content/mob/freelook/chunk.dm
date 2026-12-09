@@ -8,7 +8,7 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/obfuscation)
 /datum/obfuscation
 	var/icon = 'icons/effects/cameravis.dmi'
-	var/icon_state = "black"
+	var/icon_state = "black" as text
 
 /datum/chunk
 	var/list/obscuredTurfs = list() // ALLOW(instance_list): d: camera/ghost chunk visibility state, rebuilt on every update with &=
@@ -16,12 +16,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/obfuscation)
 	var/list/obscured
 	var/list/turfs = list() // ALLOW(instance_list): d: every visibility chunk tracks its turfs
 	var/list/seenby
-	var/visible = 0
-	var/changed = 0
-	var/updating = 0
-	var/x = 0
-	var/y = 0
-	var/z = 0
+	var/visible = 0 as num
+	var/changed = 0 as num
+	var/updating = 0 as num
+	var/x = 0 as num
+	var/y = 0 as num
+	var/z = 0 as num
 	var/datum/obfuscation/obfuscation = new()
 
 // Add an eye to the chunk, then update if changed.

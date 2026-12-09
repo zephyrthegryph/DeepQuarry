@@ -146,7 +146,7 @@ CAPABILITIES(/datum/system/radio)
 /datum/signal
 	var/obj/source
 
-	var/transmission_method = 0 //unused at the moment
+	var/transmission_method = 0 as num //unused at the moment
 	//0 = wire
 	//1 = radio transmission
 	//2 = subspace transmission
@@ -154,7 +154,7 @@ CAPABILITIES(/datum/system/radio)
 	var/list/data = list() // ALLOW(instance_list): d: every signal carries data
 	var/encryption
 
-	var/frequency = ZERO_FREQ
+	var/frequency = ZERO_FREQ as num|null
 
 SCHEMA(/datum/signal, frequency, num())
 

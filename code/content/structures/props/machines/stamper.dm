@@ -8,7 +8,7 @@
 	icon = 'icons/obj/props/decor.dmi'
 	icon_state = "stamper"
 	/// Stamping mysterious substances (change_state "on").
-	var/stamper_running = FALSE
+	var/stamper_running = FALSE as num
 
 /// The look: the running stamper's processing lights.
 /obj/structure/prop/machine/stamper/draw(datum/look/look)

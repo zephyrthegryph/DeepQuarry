@@ -15,9 +15,9 @@
 	loaded = /obj/item/rcd_ammo/large
 	removable_components = TRUE //.
 
-	var/slowdown_held = 2
-	var/slowdown_worn = 1
-	var/empty_sound = SFX_MACHINES_TWOBEEP
+	var/slowdown_held = 2 as num
+	var/slowdown_worn = 1 as num
+	var/empty_sound = SFX_MACHINES_TWOBEEP as text
 
 CAPABILITIES(/obj/item/gun/magnetic/railgun)
 	configure(item_worn(worn_factors = alist(STAT_ITEM_ENCUMBRANCE = 1)))
@@ -254,9 +254,9 @@ CAPABILITIES(/obj/item/gun/magnetic/railgun/flechette/sif)
 	icon = 'icons/obj/64x32guns_ch.dmi'
 	icon_state = "railgun-e"
 	icon_expected_width = 64
-	var/is64x32 = TRUE
-	var/is64x32_override = FALSE
-	var/is_picked_up = FALSE
+	var/is64x32 = TRUE as num
+	var/is64x32_override = FALSE as num
+	var/is_picked_up = FALSE as num
 
 /obj/item/gun/magnetic/railgun/equipped(mob/living/user, slot)
 	. = ..()

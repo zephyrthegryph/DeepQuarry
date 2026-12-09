@@ -60,7 +60,7 @@
 	/// Path transmission to each of `targets` (-1 = out of range); null until traced.
 	var/list/transmissions
 	/// Index into `targets` of the next one to apply.
-	var/next_target = 1
+	var/next_target = 1 as num
 
 /// How many targets this pulse still has to visit.
 /datum/radiation_pulse_information/proc/remaining_targets()

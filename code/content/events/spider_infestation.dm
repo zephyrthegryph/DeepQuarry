@@ -2,7 +2,7 @@ GLOBAL_VAR_INIT(sent_spiders_to_station, 0)
 
 /datum/event/spider_infestation
 	announceWhen	= 90
-	var/spawncount = 1
+	var/spawncount = 1 as num
 
 
 /datum/event/spider_infestation/setup()

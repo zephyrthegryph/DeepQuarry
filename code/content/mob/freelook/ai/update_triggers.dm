@@ -4,7 +4,7 @@
 
 // Update the portable camera everytime the Robot moves.
 // This might be laggy, comment it out if there are problems.
-/mob/living/silicon/var/updating = 0
+/mob/living/silicon/var/updating = 0 as num
 
 /mob/living/silicon/robot/Moved(atom/old_loc, direction, forced = FALSE)
 	. = ..()

@@ -73,8 +73,8 @@ CAPABILITIES(/obj/item/clothing/suit/space/void/responseteam/janitor)
 	enables_planes = list(VIS_CH_ID,VIS_CH_HEALTH_VR,VIS_AUGMENTED)
 	var/away_planes = null
 	plane_slots = list(SLOT_ID_HEAD)
-	var/hud_active = 1
-	var/activation_sound = SFX_ITEMS_NIF_CLICK
+	var/hud_active = 1 as num
+	var/activation_sound = SFX_ITEMS_NIF_CLICK as text
 
 
 

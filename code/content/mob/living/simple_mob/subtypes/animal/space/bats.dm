@@ -31,7 +31,7 @@
 
 
 
-	var/scare_chance = 15
+	var/scare_chance = 15 as num
 
 CAPABILITIES(/mob/living/simple_mob/animal/space/bats)
 	configure(mob_rules(faction = FACTION_SCARYBAT))

@@ -9,34 +9,34 @@ SYSTEM_DEF(machines)
 	name = "Machines"
 	periodic_runlevels = RUNLEVEL_GAME | RUNLEVEL_POSTGAME
 	/// TRUE while a machine step that ran over budget waits to resume.
-	VAR_PRIVATE/machines_resuming = FALSE
+	VAR_PRIVATE/machines_resuming = FALSE as num
 
 	/// Stage costs (EMA of each logical stage, all resumed slices combined) and their last run.
-	var/cost_machinery     = 0
-	var/cost_powernets     = 0
-	var/last_cost_machinery = 0
-	var/last_cost_powernets = 0
+	var/cost_machinery     = 0 as num
+	var/cost_powernets     = 0 as num
+	var/last_cost_machinery = 0 as num
+	var/last_cost_powernets = 0 as num
 	/// In-flight machinery and power stage accumulators. They deliberately survive yields.
-	var/current_cost_machinery = 0
-	var/current_cost_powernets = 0
+	var/current_cost_machinery = 0 as num
+	var/current_cost_powernets = 0 as num
 	/// Re-read every power machine's region on the next power step even if the cable topology held still (boot,
 	/// and anything that resets the grid lists by hand).
-	var/power_regions_stale = TRUE
+	var/power_regions_stale = TRUE as num
 
 	/// Machine gas transfers accumulated since the last commit. Rust commits this flat set under
 	/// one publication lock after the pipeline devices have calculated their requested flow.
 	var/list/pending_pump_transfers = list()
 	/// Cost and cardinality of the last atomic pump commit.
-	var/last_pump_commit_ms = 0
+	var/last_pump_commit_ms = 0 as num
 	/// Independent monotonic wall time and its excess over BYOND active time.
 	/// This prevents an OS pause from being diagnosed as gas-transfer work.
-	var/last_pump_commit_wall_ms = 0
-	var/last_pump_commit_suspended_ms = 0
-	var/last_pump_commit_operations = 0
-	var/last_pump_commit_turfs = 0
+	var/last_pump_commit_wall_ms = 0 as num
+	var/last_pump_commit_suspended_ms = 0 as num
+	var/last_pump_commit_operations = 0 as num
+	var/last_pump_commit_turfs = 0 as num
 
 	/// Machines a gas watch has woken since boot (note_gas_woken()).
-	var/gas_woken_last = 0
+	var/gas_woken_last = 0 as num
 
 /// Boot: one power step, then a pump commit (SSair.Initialize calls this
 /// where SSmachines used to initialize, before the atmos machinery setup).

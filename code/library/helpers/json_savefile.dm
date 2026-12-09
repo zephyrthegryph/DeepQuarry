@@ -4,10 +4,10 @@
  * If you pass in a null path, it simply acts as a memory tree instead, and cannot be saved.
  */
 /datum/json_savefile
-	var/path = ""
+	var/path = "" as text
 	VAR_PRIVATE/list/tree
 	/// If this is set to true, calling set_entry or remove_entry will automatically call save(), this does not catch modifying a sub-tree, nor do I know how to do that
-	var/auto_save = FALSE
+	var/auto_save = FALSE as num
 
 GENERAL_PROTECT_DATUM(/datum/json_savefile)
 

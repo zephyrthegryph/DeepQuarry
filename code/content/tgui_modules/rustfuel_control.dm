@@ -1,7 +1,7 @@
 /datum/tgui_module/rustfuel_control
 	name = "Fuel Injector Control"
 
-	var/fuel_tag = ""
+	var/fuel_tag = "" as text
 
 CAPABILITIES(/datum/tgui_module/rustfuel_control)
 	interface("RustFuelControl")

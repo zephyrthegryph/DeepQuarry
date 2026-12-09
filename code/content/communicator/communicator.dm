@@ -23,7 +23,7 @@ MATERIAL_MIX(/obj/item/communicator, list(MAT_STEEL = 30,MAT_GLASS = 10))
 	w_class = ITEMSIZE_SMALL
 
 
-	var/video_range = 3
+	var/video_range = 3 as num
 	var/obj/machinery/camera/communicator/video_source	// Their camera
 	var/obj/machinery/camera/communicator/camera		// Our camera
 
@@ -34,11 +34,11 @@ MATERIAL_MIX(/obj/item/communicator, list(MAT_STEEL = 30,MAT_GLASS = 10))
 	var/list/im_contacts
 	var/list/im_list
 
-	var/note = "Thank you for choosing the T-14.2 Communicator, this is your notepad!" //Current note in the notepad function
-	var/notehtml = ""
+	var/note = "Thank you for choosing the T-14.2 Communicator, this is your notepad!" as text //Current note in the notepad function
+	var/notehtml = "" as text
 
-	var/fon = 0 // Internal light
-	var/flum = 2 // Brightness
+	var/fon = 0 as num // Internal light
+	var/flum = 2 as num // Brightness
 
 	var/list/modules = list( // ALLOW(instance_list): d: edited in place per instance (346 writers)
 							list("module" = "Phone", "icon" = "phone", "number" = PHONTAB),
@@ -51,29 +51,29 @@ MATERIAL_MIX(/obj/item/communicator, list(MAT_STEEL = 30,MAT_GLASS = 10))
 							list("module" = "Settings", "icon" = "cog", "number" = SETTTAB),
 							)	//list("module" = "Name of Module", "icon" = "icon name64", "number" = "what tab is the module")
 
-	var/selected_tab = HOMETAB
-	var/owner = ""
-	var/occupation = ""
-	var/alert_called = 0
+	var/selected_tab = HOMETAB as num
+	var/owner = "" as text
+	var/occupation = "" as text
+	var/alert_called = 0 as num
 	var/obj/machinery/exonet_node/node = null //Reference to the Exonet node, to avoid having to look it up so often.
 
-	var/target_address = ""
-	var/target_address_name = ""
-	var/network_visibility = 1
-	var/ringer = 1
+	var/target_address = "" as text
+	var/target_address_name = "" as text
+	var/network_visibility = 1 as num
+	var/ringer = 1 as num
 	var/list/known_devices
 	var/datum/exonet_protocol/exonet = null
 	var/list/communicating
-	var/update_ticks = 0
-	var/newsfeed_channel = 0
+	var/update_ticks = 0 as num
+	var/newsfeed_channel = 0 as num
 
 	var/obj/item/card/id/id = null // ITION: Making it possible to slot an ID card into the Communicator so it can function as both.
 
 	// If you turn this on, it changes the way communicator video works. User configurable option.
-	var/selfie_mode = FALSE
+	var/selfie_mode = FALSE as num
 
 	// Ringtones! (Based on the PDA ones)
-	var/ttone = "beep" //The ringtone!
+	var/ttone = "beep" as text //The ringtone!
 
 // Proc: New()
 // Parameters: None

@@ -65,10 +65,10 @@
 	use_power = USE_POWER_OFF
 
 	var/datum/ship_engine/gas_thruster/controller
-	var/thrust_limit = 1		//Value between 1 and 0 to limit the resulting thrust
-	var/volume_per_burn = 15	//20 litres(with bin)
-	var/charge_per_burn = 3600
-	var/boot_time = 35
+	var/thrust_limit = 1 as num		//Value between 1 and 0 to limit the resulting thrust
+	var/volume_per_burn = 15 as num	//20 litres(with bin)
+	var/charge_per_burn = 3600 as num
+	var/boot_time = 35 as num
 	var/next_on
 	var/blockage
 
@@ -186,7 +186,7 @@ CAPABILITIES(/obj/effect/engine_exhaust)
 	param(nameof(flame), pos = 2, apply = PROC_REF(ignite))
 
 /// Whether the exhaust is a flame (its constructor param).
-/obj/effect/engine_exhaust/var/flame = FALSE
+/obj/effect/engine_exhaust/var/flame = FALSE as num
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
 /obj/effect/engine_exhaust/proc/ignite(is_flame)

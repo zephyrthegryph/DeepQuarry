@@ -1,10 +1,10 @@
 // baystation12 posters
 // Base type needs to be defined or template types make random selection wonky
 /datum/decl/poster
-	var/icon_state="bsposter1"
-	var/name = "PSA: Unlucky Space Explorer"
+	var/icon_state="bsposter1" as text
+	var/name = "PSA: Unlucky Space Explorer" as text
 	var/desc = "This grim PSA depicts a skeletal form within a space suit. Thousands die every year as a result of failing to follow EVA safety guidelines."
-	var/listing_name = "PSA - EVA Accidents"
+	var/listing_name = "PSA - EVA Accidents" as text
 	var/icon_override = null // If set to an icon path, replaces the icon upon wall placement. Used for modular posters downstream that should not edit upstream dmis
 
 /datum/decl/poster/bay_2

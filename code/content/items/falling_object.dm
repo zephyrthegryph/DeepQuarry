@@ -6,8 +6,8 @@
 	anchored = TRUE
 	density = FALSE
 	var/falling_type = /obj/item/reagent_containers/food/snacks/sliceable/pizza/margherita
-	var/crushing = TRUE
-	var/admin_spawned = FALSE
+	var/crushing = TRUE as num
+	var/admin_spawned = FALSE as num
 
 CAPABILITIES(/obj/effect/falling_effect)
 	configure(movable_motion(unacidable = TRUE))

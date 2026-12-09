@@ -2,7 +2,7 @@
 	name = "Point Scanning Experiment"
 	description = "Base experiment for scanning experiments tracked by points"
 	/// The current points gained on this experiment
-	var/points = 0
+	var/points = 0 as num
 	/// The total required points for this experiment
 	var/required_points
 

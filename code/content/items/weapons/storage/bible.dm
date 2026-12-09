@@ -29,7 +29,7 @@ GLOBAL_LIST_INIT(bibleitemstates, list(
 		slot_r_hand_str = 'icons/mob/items/righthand_books.dmi'
 		)
 	w_class = ITEMSIZE_NORMAL
-	var/deity_name = "Christ"
+	var/deity_name = "Christ" as text
 	use_sound = SFX_BUREAUCRACY_BOOKOPEN
 	special_handling = TRUE
 

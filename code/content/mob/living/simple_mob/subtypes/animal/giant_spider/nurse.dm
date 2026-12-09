@@ -42,8 +42,8 @@
 	You can also cocoon a dying or dead entity by clicking on them, and you will gain charges for egg-laying.<br>\
 	To lay eggs, click a nearby tile. Laying eggs will deplete a charge."
 
-	var/fed = 0 // Counter for how many egg laying 'charges' the spider has.
-	var/egg_inject_chance = 25 // One in four chance to get eggs.
+	var/fed = 0 as num // Counter for how many egg laying 'charges' the spider has.
+	var/egg_inject_chance = 25 as num // One in four chance to get eggs.
 	var/egg_type = /obj/effect/spider/eggcluster/small
 	var/web_type = /obj/effect/spider/stickyweb/dark
 

@@ -47,7 +47,7 @@ CAPABILITIES(/obj/item/melee/classic_baton)
 	icon_state = "telebaton0"
 	item_state = "telebaton0"
 	w_class = ITEMSIZE_SMALL
-	var/on = 0
+	var/on = 0 as num
 
 
 CAPABILITIES(/obj/item/melee/telebaton)

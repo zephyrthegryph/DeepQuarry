@@ -4,19 +4,19 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	/// The path to the general savefile for this datum
 	var/path
 	/// Whether or not we allow saving/loading. Used for guests, if they're enabled
-	var/load_and_save = TRUE
+	var/load_and_save = TRUE as num
 	/// Ensures that we always load the last used save, QOL
-	var/default_slot = 1
+	var/default_slot = 1 as num
 
 	//non-preference stuff
-	var/warns = 0
-	var/muted = 0
+	var/warns = 0 as num
+	var/muted = 0 as num
 	var/last_ip
 	var/last_id
 	COOLDOWN_DECLARE(saved_notification)
 
 	//game-preferences
-	var/lastchangelog = "" // Saved changlog filesize to detect if there was a change //
+	var/lastchangelog = "" as text // Saved changlog filesize to detect if there was a change //
 
 	// be_special, b_type, blood_reagents, headset, backbag, pdachoice, no_jacket,
 	// h_style, grad_style, f_style, alternate_languages, language_prefixes,
@@ -62,35 +62,35 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	/// Keybinding overrides: profile -> (binding id -> list of keys). Null means all defaults.
 	var/list/key_bindings
 	/// What a plain right click does on the map where nothing answers it itself (a container opens either way): INPUT_ACTION_NONE or INPUT_ACTION_ALTERNATE.
-	var/right_click_binding = INPUT_ACTION_NONE
+	var/right_click_binding = INPUT_ACTION_NONE as text
 
 
 	///If they are currently in the process of swapping slots, don't let them open 999 windows for it and get confused
-	var/selecting_slots = FALSE
+	var/selecting_slots = FALSE as num
 
 	/// The json savefile for this datum
 	var/datum/json_savefile/savefile
 
 	// when non-zero, defers save flushes inside a transactional update_many() block.
-	var/save_batch_depth = 0
+	var/save_batch_depth = 0 as num
 	/// Set when at least one save would have fired during the current batch.
-	var/save_batch_dirty = FALSE
+	var/save_batch_dirty = FALSE as num
 	/// Depth counter for nested constraint cascades. The runner refuses to recurse past
 	/// PREF_CONSTRAINT_MAX_DEPTH so a constraint that triggers itself (directly or
 	/// transitively through another constraint) crashes loudly instead of stack-bombing.
-	var/constraint_cascade_depth = 0
+	var/constraint_cascade_depth = 0 as num
 	/// Re-entry guard for update_preview_icon(). apply_hooks that write prefs as a side
 	/// effect would otherwise re-trigger preview generation and infinite-recurse.
-	var/updating_preview_icon = FALSE
+	var/updating_preview_icon = FALSE as num
 	// / Guard for the deferred static_data push (full update — used
 	/// when an editor cache entry was invalidated, e.g. species change drops
 	/// loadout's catalog). Coalesces multiple invalidations in one tick.
-	var/preview_pending = FALSE
+	var/preview_pending = FALSE as num
 	// / Guard for the deferred ui_data push (data-only update — used
 	/// for routine pref edits, slider drags, etc. that only need to refresh
 	/// the preview assets / pref values). Avoids the heavy reconciliation
 	/// that send_full_update would trigger.
-	var/data_push_pending = FALSE
+	var/data_push_pending = FALSE as num
 	// / Cache of editor static_data payloads ({editor_key → list}).
 	/// Built lazily by the character_setup middleware's get_ui_static_data.
 	/// Invalidated by update_preference when a structural pref changes (see
@@ -109,24 +109,24 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	/// Ordered category names matching category_static_cache.
 	var/list/category_index
 	/// Changes whenever play mode alters the visible category/group structure.
-	var/category_structure_version = 1
+	var/category_structure_version = 1 as num
 	/// window id -> last delivered category-structure version
 	var/list/window_category_versions
 	/// Category whose mutable editor state is currently being produced.
-	var/open_category = "identity"
+	var/open_category = "identity" as text
 	/// Bumped whenever character_preview_b64 changes; the ~50 KB of base64 ships to a window only when its copy is older.
-	var/preview_version = 1
+	var/preview_version = 1 as num
 	/// New frames that have not gone out yet: every window's data carries them until the push to every open window ran (flush_data_push()).
-	var/preview_unsent = TRUE
+	var/preview_unsent = TRUE as num
 	/// Window ids that asked (once, after opening) for every tab's structure, values, editor data and catalogs,
 	/// so later tab switches render from the client's cache at once.
 	var/list/prefetch_by_window
 	/// REALTIMEOFDAY captured immediately before opening Preferences.
 	var/open_requested_at
 	/// Most recent synchronous mannequin composition cost in milliseconds.
-	var/last_preview_render_ms = 0
+	var/last_preview_render_ms = 0 as num
 	/// Bumped when anything an editor's data may read changes (a setting, an editor action, a slot load): note_editor_data_changed().
-	var/editor_data_version = 1
+	var/editor_data_version = 1 as num
 	/// window id -> (editor key -> the editor_data_version its data was last sent at): an answer builds an editor's data only when it moved.
 	var/list/window_editor_data_versions
 	/// window id -> editor keys whose catalog the window asked for while it was still building: sent once built.
@@ -135,18 +135,18 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	var/list/gone_by_window
 	/// Editor keys whose catalog this player's catalog job still has to build, and whether that job runs.
 	var/list/catalog_build_queue
-	var/catalog_build_running = FALSE
+	var/catalog_build_running = FALSE as num
 	/// TRUE while the catalog job builds one (a build outside it is an answer building inline, counted and logged).
-	var/catalog_step_running = FALSE
+	var/catalog_step_running = FALSE as num
 	/// Counters of one window open, logged when it closes (PREFS_OPEN_COUNTERS) and reset: answers sent, catalogs built by the job and
 	/// inline (must stay 0), preview requests (edits) and previews rendered (at most one per edit).
-	var/creator_answers_sent = 0
-	var/creator_catalogs_built_in_job = 0
-	var/creator_catalogs_built_inline = 0
-	var/creator_pages_built_in_job = 0
-	var/creator_pages_built_inline = 0
-	var/preview_requests = 0
-	var/previews_rendered = 0
+	var/creator_answers_sent = 0 as num
+	var/creator_catalogs_built_in_job = 0 as num
+	var/creator_catalogs_built_inline = 0 as num
+	var/creator_pages_built_in_job = 0 as num
+	var/creator_pages_built_inline = 0 as num
+	var/preview_requests = 0 as num
+	var/previews_rendered = 0 as num
 	/// The preview mannequin's body as last built (the mannequin, a relation, and the settings its body is made from): copy_to() skips
 	/// set_species() and the parts rebuild while both still hold.
 	var/mob/living/carbon/human/mannequin_body
@@ -615,7 +615,7 @@ CAPABILITIES(/datum/preferences)
 /datum/prompt/choice/preferences_slot_dialog
 	timeout = 0
 	recheck_on_open = TRUE
-	var/copying = FALSE
+	var/copying = FALSE as num
 
 /datum/prompt/choice/preferences_slot_dialog/recheck_extra()
 	var/datum/preferences/preferences = owner

@@ -19,8 +19,8 @@ REGISTRY_MEMBERSHIP(/datum/computer_file/data/waypoint, REGISTRY_WAYPOINTS)
 	var/list/known_sectors
 	var/dx		//desitnation
 	var/dy		//coordinates
-	var/speedlimit = 1/(20 SECONDS) //top speed for autopilot, 5
-	var/accellimit = 0.001 //manual limiter for acceleration
+	var/speedlimit = 1/(20 SECONDS) as num //top speed for autopilot, 5
+	var/accellimit = 0.001 as num //manual limiter for acceleration
 	// req_one_access = list(ACCESS_PILOT) // // removed hard access locks.
 	ai_control = FALSE // AI/Borgs shouldn't really be flying off in ships without crew help
 
@@ -52,8 +52,8 @@ CAPABILITIES(/obj/machinery/computer/ship/helm)
 	op("apilot_lock", ui_act("apilot_lock"), then(PROC_REF(ui_act_apilot_lock)))
 	op("manual", ui_act("manual"), then(PROC_REF(ui_act_manual)))
 
-/obj/machinery/computer/ship/helm/var/autopilot = FALSE
-/obj/machinery/computer/ship/helm/var/autopilot_disabled = TRUE
+/obj/machinery/computer/ship/helm/var/autopilot = FALSE as num
+/obj/machinery/computer/ship/helm/var/autopilot_disabled = TRUE as num
 // fancy sprite
 /obj/machinery/computer/ship/helm/adv
 	icon_keyboard = null

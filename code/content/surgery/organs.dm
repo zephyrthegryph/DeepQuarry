@@ -255,8 +255,8 @@
 	timeout = 0
 	title = "New Name"
 	question = "Pick a name for your new form!"
-	var/required = FALSE
-	var/attempt = 1
+	var/required = FALSE as num
+	var/attempt = 1 as num
 
 /// Confirms the sanitised name. No or a cancel is another go.
 /datum/prompt/choice/new_form_name
@@ -264,8 +264,8 @@
 	buttons = TRUE
 	timeout = 0
 	var/clean_name
-	var/required = FALSE
-	var/attempt = 1
+	var/required = FALSE as num
+	var/attempt = 1 as num
 
 /datum/prompt/choice/new_form_name/prepare(datum/act/A)
 	..()

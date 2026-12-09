@@ -29,7 +29,7 @@
 	tracer_type = /obj/effect/projectile/tracer/lightning
 	impact_type = /obj/effect/projectile/impact/lightning
 
-	var/power = 60				//How hard it will hit for with electrocute_act().
+	var/power = 60 as num				//How hard it will hit for with electrocute_act().
 
 CAPABILITIES(/obj/item/projectile/beam/lightning)
 	configure(item_combat(injury_kind = INJURY_PAIN))

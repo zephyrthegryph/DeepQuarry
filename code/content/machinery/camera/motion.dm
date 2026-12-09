@@ -1,8 +1,8 @@
 /obj/machinery/camera
 	var/list/motionTargets = null
-	var/detectTime = 0
+	var/detectTime = 0 as num
 	var/area/ai_monitored/area_motion
-	var/alarm_delay = 100 // Don't forget, there's another 10 seconds in queueAlarm()
+	var/alarm_delay = 100 as num // Don't forget, there's another 10 seconds in queueAlarm()
 
 /// The motion alarm fires once a target has been seen for alarm_delay (the camera's timer).
 /obj/machinery/camera/proc/check_motion_alarm()

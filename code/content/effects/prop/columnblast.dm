@@ -31,7 +31,7 @@ CAPABILITIES(/obj/effect/temporary_effect/eruption)
 	return time_to_die - 0.2 SECONDS
 
 /// How long after init it erupts: just before it ends (after_init()).
-/obj/effect/temporary_effect/eruption/var/eruption_delay = 0
+/obj/effect/temporary_effect/eruption/var/eruption_delay = 0 as num
 
 /obj/effect/temporary_effect/eruption/proc/erupt_after_init(datum/act/A)
 	on_eruption(get_turf(src))

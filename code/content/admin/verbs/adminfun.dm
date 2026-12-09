@@ -86,7 +86,7 @@ ADMIN_VERB(gib_self, R_HOLDER, "Gibself", "Give yourself the same treatment you 
 	choices = list("Yes", "No")
 	buttons = TRUE
 	var/mob/victim
-	var/victim_expected = FALSE
+	var/victim_expected = FALSE as num
 	recheck_on_open = TRUE
 
 CAPABILITIES(/datum/prompt/choice/admin_gib_target)
@@ -116,9 +116,9 @@ CAPABILITIES(/datum/prompt/choice/admin_gib_target)
 /datum/admin_emp_review
 	var/mob/actor
 	var/atom/originator
-	var/originator_expected = FALSE
+	var/originator_expected = FALSE as num
 	var/client_ckey
-	var/stage = 1
+	var/stage = 1 as num
 	var/heavy
 	var/med
 	var/light
@@ -211,9 +211,9 @@ CAPABILITIES(/datum/admin_emp_review)
 /datum/admin_explosion_review
 	var/mob/actor
 	var/atom/originator
-	var/originator_expected = FALSE
+	var/originator_expected = FALSE as num
 	var/client_ckey
-	var/stage = 1
+	var/stage = 1 as num
 	var/devastation
 	var/heavy
 	var/light

@@ -49,7 +49,7 @@ CAPABILITIES(/obj/item/pen/crayon/rainbow)
 	ask_flags = ASK_CARRIED
 	timeout = 0
 	/// TRUE: this is the shade pick.
-	var/shade = FALSE
+	var/shade = FALSE as num
 	var/shade_title
 
 /obj/item/pen/crayon/proc/rainbow_colour_picked(datum/act/request/A)

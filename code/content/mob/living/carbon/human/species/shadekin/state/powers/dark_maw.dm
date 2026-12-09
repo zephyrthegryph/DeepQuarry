@@ -71,13 +71,13 @@ CAPABILITY_DEF(shadekin_dark, CAP_SHADEKIN_DARK, key = NONE)
 /obj/effect/abstract/dark_maw
 	var/mob/living/owner
 	var/obj/belly/target
-	var/has_signal = FALSE
+	var/has_signal = FALSE as num
 	icon = 'icons/obj/Shadekin_powers.dmi'
 	icon_state = "dark_maw_waiting"
 
 /// TRUE while the maw lies in wait (placed, not yet triggered): it checks the light every 2 s and
 /// dispels in the light.
-/obj/effect/abstract/dark_maw/var/armed = FALSE
+/obj/effect/abstract/dark_maw/var/armed = FALSE as num
 CAPABILITIES(/obj/effect/abstract/dark_maw)
 	ref_one(nameof(owner), /mob/living)
 	ref_one(nameof(target), /obj/belly)
@@ -90,7 +90,7 @@ CAPABILITIES(/obj/effect/abstract/dark_maw)
 
 /// The shadekin who set the maw, and whether it springs at once (its constructor params).
 /obj/effect/abstract/dark_maw/var/tmp/mob/maw_user
-/obj/effect/abstract/dark_maw/var/trigger_now = FALSE
+/obj/effect/abstract/dark_maw/var/trigger_now = FALSE as num
 
 /// One constructor-completion job preserves binding, light refusal and the immediate target decision.
 /obj/effect/abstract/dark_maw/proc/place_dark_maw()

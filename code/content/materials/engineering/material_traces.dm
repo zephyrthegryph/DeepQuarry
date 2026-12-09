@@ -12,11 +12,11 @@
 	/// What each percent of the batch's mass does: card stat or trait id -> change (negative lowers it).
 	var/list/effects
 	/// The share, percent, past which more of the substance changes nothing more (it is an alloying ingredient by then).
-	var/limit = 5
+	var/limit = 5 as num
 	/// An acid wash (the purify step) strips it from a batch.
-	var/leaches = FALSE
+	var/leaches = FALSE as num
 	/// A hot vacuum degasses it.
-	var/degasses = FALSE
+	var/degasses = FALSE as num
 	/// The contaminant reagent this trace is (the chemistry's name for it), or null for a trace with no contaminant of its own (slag, a gas).
 	var/contaminant
 	/// Other contaminants that become this trace when they are poured into a melt: contaminant id -> the share of the amount that stays (the rest burns off).

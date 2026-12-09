@@ -30,7 +30,7 @@
 	mount_offset_x = -12
 	can_buckle = TRUE
 
-	var/random_skin = TRUE
+	var/random_skin = TRUE as num
 	var/list/skins
 
 	special_attack_min_range = 2
@@ -39,8 +39,8 @@
 
 
 
-	var/leap_warmup = 2 SECOND // How long the leap telegraphing is.
-	var/leap_sound = SFX_WEAPONS_SPIDERLUNGE
+	var/leap_warmup = 2 SECOND as num // How long the leap telegraphing is.
+	var/leap_sound = SFX_WEAPONS_SPIDERLUNGE as text
 
 // Activate Noms!
 /mob/living/simple_mob/vore/gryphon

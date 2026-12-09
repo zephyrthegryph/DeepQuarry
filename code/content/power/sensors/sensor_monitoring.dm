@@ -12,7 +12,7 @@
 	density = TRUE
 	anchored = TRUE
 	circuit = VARIANT(/obj/item/circuitboard/powermonitor)
-	var/alerting = 0
+	var/alerting = 0 as num
 	use_power = USE_POWER_IDLE
 	var/datum/tgui_module/power_monitor/power_monitor
 

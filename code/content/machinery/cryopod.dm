@@ -22,9 +22,9 @@
 	var/list/frozen_items
 	var/list/_admin_logs // _ so it shows first in VV
 
-	var/storage_type = "crewmembers"
-	var/storage_name = "Cryogenic Oversight Control"
-	var/allow_items = 1
+	var/storage_type = "crewmembers" as text
+	var/storage_name = "Cryogenic Oversight Control" as text
+	var/allow_items = 1 as num
 
 	req_one_access = list(ACCESS_HEADS)
 
@@ -135,27 +135,27 @@ CAPABILITIES(/obj/machinery/computer/cryopod)
 	dir = WEST
 	flags = REMOTEVIEW_ON_ENTER
 
-	var/base_icon_state = "cryopod_0" // New Icon
-	var/occupied_icon_state = "cryopod_1" // New Icon
-	var/on_store_message = "has entered long-term storage."
-	var/on_store_name = "Cryogenic Oversight"
-	var/on_enter_visible_message = "starts climbing into the"
+	var/base_icon_state = "cryopod_0" as text // New Icon
+	var/occupied_icon_state = "cryopod_1" as text // New Icon
+	var/on_store_message = "has entered long-term storage." as text
+	var/on_store_name = "Cryogenic Oversight" as text
+	var/on_enter_visible_message = "starts climbing into the" as text
 	var/on_enter_occupant_message = "You feel cool air surround you. You go numb as your senses turn inward."
 	var/on_store_visible_message_1 = "hums and hisses as it moves" //We need two variables because byond doesn't let us have variables inside strings at compile-time.
-	var/on_store_visible_message_2 = "into storage."
-	var/announce_channel = "Common"
+	var/on_store_visible_message_2 = "into storage." as text
+	var/announce_channel = "Common" as text
 	var/allow_occupant_types = list(/mob/living/carbon/human)
 	var/list/disallow_occupant_types
 
-	var/time_till_despawn = 60 // Down to 1 minute to reflect respawn times. //Now 6 seconds. Mind the deciseconds.
-	var/time_entered = 0 // Used to keep track of the safe period.
+	var/time_till_despawn = 60 as num // Down to 1 minute to reflect respawn times. //Now 6 seconds. Mind the deciseconds.
+	var/time_entered = 0 as num // Used to keep track of the safe period.
 	var/obj/item/radio/intercom/announce //
 
 	var/obj/machinery/computer/cryopod/control_computer
 	COOLDOWN_DECLARE(no_computer_message_cooldown)
-	var/applies_stasis = 0 // allow people to change their mind
+	var/applies_stasis = 0 as num // allow people to change their mind
 
-	var/quiet = FALSE // No announcement.
+	var/quiet = FALSE as num // No announcement.
 /obj/machinery/cryopod/robot
 	name = "robotic storage unit"
 	desc = "A storage unit for robots."

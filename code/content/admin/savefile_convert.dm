@@ -27,7 +27,7 @@ ADMIN_VERB(admin_convert_savefile, R_ADMIN, "Convert Player Savefile", "Convert 
 /datum/admin_save_conversion_review
 	var/tmp/mob/actor
 	var/client_ckey
-	var/stage = 0
+	var/stage = 0 as num
 	var/target_text
 	var/direction
 	var/confirmation

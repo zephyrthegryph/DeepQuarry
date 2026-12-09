@@ -3,7 +3,7 @@
 	desc = "Used to rename a cyborg."
 	icon_state = "cyborg_upgrade1"
 	item_state = "cyborg_upgrade"
-	var/heldname = "default name"
+	var/heldname = "default name" as text
 
 CAPABILITIES(/obj/item/borg/upgrade/utility/rename)
 	op("self", in_hand(), asks(/datum/prompt/text, fields = list("title" = "Robot Reclassification", "question" = "Enter new robot name", "default" = computed(PROC_REF(name_default)), "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "subject" = computed(PROC_REF(name_subject)), "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = REQUEST_NO_TIMEOUT)), then(PROC_REF(name_entered)))

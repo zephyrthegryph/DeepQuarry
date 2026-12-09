@@ -9,10 +9,10 @@
 	anchored = TRUE
 	density = FALSE
 	flags = WALL_ITEM
-	var/open = 0
-	var/hitstaken = 0
-	var/locked = 1
-	var/smashed = 0
+	var/open = 0 as num
+	var/hitstaken = 0 as num
+	var/locked = 1 as num
+	var/smashed = 0 as num
 	/// The axe it starts with (a declared default child), or null for an empty cabinet.
 	var/fireaxe_type = /obj/item/material/twohanded/fireaxe
 

@@ -48,13 +48,13 @@ CAPABILITIES(/datum/data/pda/app/main_menu)
 	icon = "sticky-note-o"
 	template = "pda_notekeeper"
 
-	var/greeted = FALSE
+	var/greeted = FALSE as num
 	var/note = null
 	var/notetitle = null
-	var/currentnote = 1
+	var/currentnote = 1 as num
 	var/list/storedtitles
 	var/list/storednotes
-	var/notehtml = ""
+	var/notehtml = "" as text
 
 CAPABILITIES(/datum/data/pda/app/notekeeper)
 	per_type(nameof(storednotes), PROC_REF(build_storednotes), copy_on_write = TRUE)
@@ -356,7 +356,7 @@ CAPABILITIES(/datum/data/pda/app/news)
 	icon = "clock"
 	template = "pda_timeclock"
 
-	var/channel = "Common"
+	var/channel = "Common" as text
 	var/obj/item/radio/intercom/announce
 
 CAPABILITIES(/datum/data/pda/app/timeclock)

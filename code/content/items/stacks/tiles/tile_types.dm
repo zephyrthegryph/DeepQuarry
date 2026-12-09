@@ -20,12 +20,12 @@
 
 	//crafting / welding vars
 	var/datum/material/material //*sigh* i guess this is how we're doing this.
-	var/craftable = FALSE //set to TRUE for tiles you can craft stuff from directly, like grass
-	var/can_weld = FALSE //set to TRUE for tiles you can reforge into their components via welding, like metal
+	var/craftable = FALSE as num //set to TRUE for tiles you can craft stuff from directly, like grass
+	var/can_weld = FALSE as num //set to TRUE for tiles you can reforge into their components via welding, like metal
 	var/welds_into = /obj/item/stack/material/steel //what you get from the welding. defaults to steel.
-	var/default_type = DEFAULT_WALL_MATERIAL
+	var/default_type = DEFAULT_WALL_MATERIAL as text
 
-	var/perunit = SHEET_MATERIAL_AMOUNT
+	var/perunit = SHEET_MATERIAL_AMOUNT as num
 	var/apply_colour
 
 /// A craftable tile of a material that does not exist is discarded (keeps_if()).

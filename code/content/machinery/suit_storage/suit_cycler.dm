@@ -1,7 +1,7 @@
 GLOBAL_LIST_EMPTY(suit_cycler_typecache)
 
 /// If this is > 0, the cycler is decontaminating whatever is inside it (steps left).
-/obj/machinery/suit_cycler/var/irradiating = 0
+/obj/machinery/suit_cycler/var/irradiating = 0 as num
 /// Shocks the hand at it: the shock wire cut (until mended) or pulsed (30 s); live only while operable (shock_live()).
 STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 /// Derived field: a UV cycle is running.
@@ -20,8 +20,8 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 	req_access = list(ACCESS_CAPTAIN,ACCESS_HEADS)
 
 	active = 0          // PLEASE HOLD.
-	var/radiation_level = 2 // 1 is removing germs, 2 is removing blood, 3 is removing phoron.
-	var/model_text = ""     // Some flavour text for the topic box.
+	var/radiation_level = 2 as num // 1 is removing germs, 2 is removing blood, 3 is removing phoron.
+	var/model_text = "" as text     // Some flavour text for the topic box.
 	locked = 1          // If locked, nothing can be taken from or added to the cycler.
 	var/can_repair          // If set, the cycler can repair voidsuits.
 

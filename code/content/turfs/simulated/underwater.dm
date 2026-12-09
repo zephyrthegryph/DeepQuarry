@@ -103,7 +103,7 @@ DECLARE_SHARED_CACHE(underwater_visuals, GLOBAL_PROC_REF(build_underwater_visual
 /turf/simulated/floor/water/underwater/indoors
 	outdoors = OUTDOORS_NO
 	var/overlay_icon = 'icons/effects/weather.dmi'
-	var/overlay_state = "underwater-indoors"
+	var/overlay_state = "underwater-indoors" as text
 
 /// They must re-add the water visuals, since they won't be relying on the weather system to do it!
 /turf/simulated/floor/water/underwater/indoors/look_water(datum/look/look)

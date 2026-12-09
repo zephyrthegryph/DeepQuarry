@@ -15,7 +15,7 @@
 	ai_aggressiveness = 60
 	attack_message = "The mesh synchronously strikes you"
 	attack_verb = "synchronously strikes"
-	var/synchronously_attacking = FALSE
+	var/synchronously_attacking = FALSE as num
 
 /datum/blob_type/synchronous_mesh/on_attack(obj/structure/blob/B, mob/living/victim)
 	if(synchronously_attacking)

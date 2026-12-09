@@ -32,21 +32,21 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 /datum/km_attr
 	/// Owner type -> (proc / reason -> row).
 	var/list/rows
-	var/n_rows = 0
+	var/n_rows = 0 as num
 	/// The rows charged this tick: the first n_touched are live. Fixed size.
 	var/list/touched
-	var/n_touched = 0
-	var/tick_serial = 1
+	var/n_touched = 0 as num
+	var/tick_serial = 1 as num
 	/// Kind -> the row a key past KA_MAX_ROWS lands on.
 	var/list/overflow
-	var/needs_prune = FALSE
-	var/prunes = 0
-	var/overflowed = 0
-	var/notes = 0
+	var/needs_prune = FALSE as num
+	var/prunes = 0 as num
+	var/overflowed = 0 as num
+	var/notes = 0 as num
 	/// REALTIMEOFDAY (ds) when "Initializations complete" was logged; 0 before.
-	var/init_real = 0
-	var/settle_stage = 0
-	var/next_settle = 0
+	var/init_real = 0 as num
+	var/settle_stage = 0 as num
+	var/next_settle = 0 as num
 	var/last_settle_line
 
 /datum/km_attr/New()
@@ -324,11 +324,11 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 /// A report() being walked a few rows at a time: the profiler builds one a minute, and the whole walk (4096 rows) held one tick for 60-170 ms (debug.log
 /// PROFILER SAMPLE, 2026-11-13). The table's keys are fixed at the start; a row that is pruned meanwhile is skipped.
 /datum/km_attr_walk
-	var/top = 20
+	var/top = 20 as num
 	/// The next owner type of the table (by position: a table the size of this one is never copied), and the one being walked: its table and the next row of it.
 	/// A row pruned meanwhile moves the rest of the table up a place, so the walk may skip a row or see one twice (a smear, like the panel's own reads).
-	var/at = 1
-	var/overflow_done = FALSE
+	var/at = 1 as num
+	var/overflow_done = FALSE as num
 	var/list/call_best
 	var/list/call_value
 	var/list/post_best
@@ -336,15 +336,15 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 	var/list/folded
 	var/cur_a
 	var/list/cur_table
-	var/cur_at = 1
+	var/cur_at = 1 as num
 	var/list/cur_entry
 	/// The folded redraw rows ranked after the table is walked: the next one (by position) and the heaviest `top` so far. Ranking them all with a sort was the
 	/// dearest turn of a profile sample.
-	var/fold_at = 1
-	var/fold_done = FALSE
+	var/fold_at = 1 as num
+	var/fold_done = FALSE as num
 	var/list/type_best
 	/// Rows visited, for the profile's own trace line.
-	var/visited = 0
+	var/visited = 0 as num
 
 /datum/km_attr/proc/walk_begin(top = 20)
 	var/datum/km_attr_walk/W = new
@@ -428,15 +428,15 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 
 /// The heaviest rows of each system in "wanted" ("[system index]" -> anything), being found a slice at a time (select_top_by_system(), walked the way walk_step() does).
 /datum/km_attr_sys_walk
-	var/n = 5
+	var/n = 5 as num
 	var/list/wanted
 	var/list/best
 	var/list/best_value
-	var/at = 1
+	var/at = 1 as num
 	var/list/cur_table
-	var/cur_at = 1
-	var/overflow_done = FALSE
-	var/visited = 0
+	var/cur_at = 1 as num
+	var/overflow_done = FALSE as num
+	var/visited = 0 as num
 
 /datum/km_attr/proc/sys_walk_begin(n, list/wanted)
 	var/datum/km_attr_sys_walk/W = new

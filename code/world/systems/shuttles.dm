@@ -22,13 +22,13 @@ SYSTEM_DEF(shuttles)
 	)
 	// Shuttles with work run their shuttle_step() through its every() gated on `working` (shuttle.dm).
 
-	var/overmap_halted = FALSE                     // Whether ships can move on the overmap; used for adminbus.
+	var/overmap_halted = FALSE as num                     // Whether ships can move on the overmap; used for adminbus.
 
 	var/list/shuttles = list()                     // Maps shuttle tags to shuttle datums, so that they can be looked up.
 	var/list/process_shuttles = list()             // Simple list of shuttles, for processing
 
 	var/list/registered_shuttle_landmarks = list() // Maps shuttle landmark tags to handle_of()s of the instances (get_landmark() resolves)
-	var/last_landmark_registration_time = 0 // world.time of most recent addition to registered_shuttle_landmarks
+	var/last_landmark_registration_time = 0 as num // world.time of most recent addition to registered_shuttle_landmarks
 	var/list/shuttle_logs = list()                 // (Not Implemented) Keeps records of shuttle movement, format is list(datum/shuttle = datum/shuttle_log)
 	var/list/shuttle_areas = list()                // All the areas of all shuttles.
 	var/list/docking_registry = list()             // Docking controller tag -> handle_of() of the docking port, mostly for init purposes (docking_port() resolves).
@@ -37,18 +37,18 @@ SYSTEM_DEF(shuttles)
 	var/list/landmarks_still_needed = list()       // Stores landmark_tags that need to be assigned to the sector (landmark_tag = handle_of() of the sector) when registered.
 	var/list/shuttles_to_initialize                // A queue for shuttles to initialize at the appropriate time.
 	var/list/sectors_to_initialize                 // Used to find all sector objects at the appropriate time.
-	var/block_init_queue = TRUE                    // Block initialization of new shuttles/sectors
+	var/block_init_queue = TRUE as num                    // Block initialization of new shuttles/sectors
 
 	var/tmp/list/current_run                       // Shuttles remaining to process this fire() tick
 
 	// Lightweight cumulative work accounting. Timing only wraps shuttles that
 	// actually process; idle registry scans remain counter-only.
-	var/profile_entries_scanned = 0
-	var/profile_process_calls = 0
-	var/profile_idle_skips = 0
-	var/profile_kills = 0
-	var/profile_bad_entries = 0
-	var/profile_yields = 0
+	var/profile_entries_scanned = 0 as num
+	var/profile_process_calls = 0 as num
+	var/profile_idle_skips = 0 as num
+	var/profile_kills = 0 as num
+	var/profile_bad_entries = 0 as num
+	var/profile_yields = 0 as num
 	var/list/profile_type_cost_ms = list()
 	/// Shuttles waiting for passengers (arrivals: await_passengers()): a mob entering one of their areas wakes them (/area/Entered()).
 	var/list/waiting_for_passengers

@@ -13,8 +13,8 @@
 		)
 	w_class = ITEMSIZE_LARGE
 	grid_w = 7
-	var/flippable = 0
-	var/side = 0 //0 = right, 1 = left
+	var/flippable = 0 as num
+	var/side = 0 as num //0 = right, 1 = left
 
 
 
@@ -47,7 +47,7 @@ CAPABILITIES(/obj/item/storage/backpack)
 
 /obj/item/storage/backpack/holding/duffle
 	name = "dufflebag of holding"
-	var/tilted = 0
+	var/tilted = 0 as num
 	icon_state = "holdingduffle"
 
 /// Rolled before init (rolls()): half the bags lie tilted.
@@ -160,8 +160,8 @@ CAPABILITIES(/obj/item/storage/backpack/holding)
 	name = "dufflebag"
 	desc = "A large dufflebag for holding extra things."
 	icon_state = "duffle"
-	var/tilted = 0
-	var/can_tilt = 1
+	var/tilted = 0 as num
+	var/can_tilt = 1 as num
 	grid_w = 9
 
 /// Rolled before init (rolls()): half the bags lie tilted.
@@ -484,7 +484,7 @@ CAPABILITIES(/obj/item/storage/backpack/purse)
 	item_state_slots = list(slot_r_hand_str = "backpack", slot_l_hand_str = "backpack")
 	grid_w = 5
 	/// Packed and ready to open (movement reads the same fact through get_parachute()).
-	var/packed = FALSE
+	var/packed = FALSE as num
 
 
 /obj/item/storage/backpack/parachute/examine(mob/user)
@@ -543,7 +543,7 @@ CAPABILITIES(/obj/item/storage/backpack/parachute)
 	icon_state = "saddlebag"
 	grid_w = 9
 	var/taurtype = /datum/sprite_accessory/tail/taur/horse //Acceptable taur type to be wearing this
-	var/no_message = "You aren't the appropriate taur type to wear this!"
+	var/no_message = "You aren't the appropriate taur type to wear this!" as text
 
 
 /obj/item/storage/backpack/saddlebag/proc/taur_fit(datum/act/op/query)
@@ -558,9 +558,9 @@ CAPABILITIES(/obj/item/storage/backpack/parachute)
 	desc = "A saddle that holds items. Seems slightly bulky."
 	item_state = "saddlebag"
 	icon_state = "saddlebag"
-	var/icon_base = "saddlebag"
+	var/icon_base = "saddlebag" as text
 	grid_w = 9
-	var/no_message = "You aren't the appropriate taur type to wear this!"
+	var/no_message = "You aren't the appropriate taur type to wear this!" as text
 
 
 /// Any taur half; the bags take the look of the wearer's.

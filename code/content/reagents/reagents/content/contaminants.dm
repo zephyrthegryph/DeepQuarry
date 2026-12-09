@@ -12,13 +12,13 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_NO
 	industrial_use = REFINERYEXPORT_REASON_RAW
 	/// What the book files it under (CONTAMINANT_ROLE_*).
-	var/contaminant_role = CONTAMINANT_ROLE_INERT
+	var/contaminant_role = CONTAMINANT_ROLE_INERT as text
 	/// What it does to a patient, in the book's words.
-	var/effect_text = ""
+	var/effect_text = "" as text
 	/// How likely a source rolls it (weight among the contaminant reagents); 0: a process makes it, no source carries it.
-	var/source_weight = 1
+	var/source_weight = 1 as num
 	/// The share of a mixture below which a filter cannot take it out any further (code/content/reagents/purification/filters.dm): a trace stays.
-	var/filter_floor = 0
+	var/filter_floor = 0 as num
 
 /// A contaminant does its harm silently (INJURE_SILENT), so the patient gets a mild unwell cue now and then. The scanner names the
 /// substance at the improved tier (scannable = SCANNABLE_ADVANCED); the cue never does.
@@ -36,7 +36,7 @@
 /datum/reagent/contaminant/toxic
 	contaminant_role = CONTAMINANT_ROLE_TOXIC
 	var/organ
-	var/rate = 0
+	var/rate = 0 as num
 
 /datum/reagent/contaminant/toxic/affect_blood(mob/living/carbon/M, alien, removed)
 	if(inert_for(M))
@@ -56,8 +56,8 @@
 /// Reactive: each metabolism cycle, `burn_chance` percent of a minor burn of `rate` per unit metabolised.
 /datum/reagent/contaminant/reactive
 	contaminant_role = CONTAMINANT_ROLE_REACTIVE
-	var/rate = 0
-	var/burn_chance = 0
+	var/rate = 0 as num
+	var/burn_chance = 0 as num
 
 /datum/reagent/contaminant/reactive/affect_blood(mob/living/carbon/M, alien, removed)
 	if(inert_for(M))
@@ -73,8 +73,8 @@
 /// Biological: `rate` toxin damage per unit metabolised, and `fever` kelvin of fever per REM of it.
 /datum/reagent/contaminant/biological
 	contaminant_role = CONTAMINANT_ROLE_BIOLOGICAL
-	var/rate = 0
-	var/fever = 0
+	var/rate = 0 as num
+	var/fever = 0 as num
 
 /datum/reagent/contaminant/biological/affect_blood(mob/living/carbon/M, alien, removed)
 	if(inert_for(M))

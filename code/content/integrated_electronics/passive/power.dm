@@ -16,7 +16,7 @@
 	icon_state = "solar_cell"
 	complexity = 8
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
-	var/max_power = 1
+	var/max_power = 1 as num
 
 // ITION: Photocell Variants
 //Using these cuts down individual running power transfer processes and gains you a tiny bit of extra complexity
@@ -58,7 +58,7 @@
 	complexity = 1
 	activators = list("pulse out" = IC_PINTYPE_PULSE_OUT)
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
-	var/is_charge=0
+	var/is_charge=0 as num
 
 /obj/item/integrated_circuit/passive/power/starter/handle_passive_energy()
 	if(assembly().battery)
@@ -119,7 +119,7 @@
 	icon_state = "power_relay"
 	complexity = 7
 	spawn_flags = IC_SPAWN_RESEARCH
-	var/power_amount = 250
+	var/power_amount = 250 as num
 //fuel cell
 
 /obj/item/integrated_circuit/passive/power/chemical_cell
@@ -134,7 +134,7 @@
 	outputs = list("volume used" = IC_PINTYPE_NUMBER,"self reference" = IC_PINTYPE_REF)
 	activators = list()
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
-	var/volume = 60
+	var/volume = 60 as num
 	var/static/list/fuel = list(REAGENT_ID_PHORON = 50000, REAGENT_ID_SLIMEJELLY = 25000, REAGENT_ID_FUEL = 15000, REAGENT_ID_CARBON = 10000, REAGENT_ID_ETHANOL= 10000, REAGENT_ID_NUTRIMENT = 8000, REAGENT_ID_BLOOD = 5000)
 
 CAPABILITIES(/obj/item/integrated_circuit/passive/power/chemical_cell)
@@ -200,7 +200,7 @@ CAPABILITIES(/obj/item/integrated_circuit/passive/power/chemical_cell)
 	activators = list()
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
 	var/obj/machinery/power/circuit_io/IO = null // Dummy power machine to move energy in/out without a bunch of code duplication.
-	var/throughput = 10000 // Give/take up to 10kW.
+	var/throughput = 10000 as num // Give/take up to 10kW.
 
 CAPABILITIES(/obj/item/integrated_circuit/passive/power/powernet)
 	owns_one(nameof(IO), starts = /obj/machinery/power/circuit_io)

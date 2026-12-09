@@ -14,13 +14,13 @@
 	// Capacity increases with matter bin quality
 	var/list/storage_capacity
 	// Speed at which we convert CO2 to O2.  Increases with manipulator quality
-	var/moles_per_tick = 1
+	var/moles_per_tick = 1 as num
 	// Power required to convert one mole of CO2 to O2 (this is powering the grow lights).  Improves with capacitors
-	var/power_per_mole = 1000
-	var/algae_per_mole = 2
-	var/carbon_per_mole = 2
+	var/power_per_mole = 1000 as num
+	var/algae_per_mole = 2 as num
+	var/carbon_per_mole = 2 as num
 
-	var/recent_moles_transferred = 0
+	var/recent_moles_transferred = 0 as num|null
 	var/ui_error = null // For error messages to show up in nano ui.
 
 	/// The farm's own working mixture (owned).
@@ -28,7 +28,7 @@
 	var/const/input_gas = GAS_CO2
 	var/const/output_gas = GAS_O2
 	/// It has work each service interval: switched on and working, with algae, room for graphite and CO2 to convert (reconsider()).
-	var/working = FALSE
+	var/working = FALSE as num
 
 
 

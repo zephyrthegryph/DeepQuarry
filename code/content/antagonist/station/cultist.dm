@@ -30,7 +30,7 @@
 	initial_spawn_target = 6
 	antaghud_indicator = "hudcultist"
 
-	var/allow_narsie = 1
+	var/allow_narsie = 1 as num
 	var/datum/mind/sacrifice_target
 	var/list/startwords
 	var/static/list/allwords = list("travel","self","see","hell","blood","join","tech","destroy", "other", "hide")

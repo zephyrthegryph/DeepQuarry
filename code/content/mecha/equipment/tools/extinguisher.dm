@@ -7,9 +7,9 @@
 	energy_drain = 0
 	range = MECH_MELEE|RANGED
 	required_type = list(/obj/mecha/working)
-	var/spray_particles = 5
-	var/spray_amount = 5	//units of liquid per particle. 5 is enough to wet the floor - it's a big fire extinguisher, so should be fine
-	var/max_water = 1000
+	var/spray_particles = 5 as num
+	var/spray_amount = 5 as num	//units of liquid per particle. 5 is enough to wet the floor - it's a big fire extinguisher, so should be fine
+	var/max_water = 1000 as num
 
 CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/extinguisher)
 	reagents(nameof(max_water), starts = list(REAGENT_ID_FIREFOAM = nameof(max_water)))

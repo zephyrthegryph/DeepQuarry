@@ -225,7 +225,7 @@
 	integer = FALSE
 	min_val = 1
 	max_val = 100 //byond will start crapping out at 50, so this is just ridic
-	var/sync_validate = FALSE
+	var/sync_validate = FALSE as num
 
 /datum/config_entry/number/fps/ValidateAndSet(str_val)
 	. = ..()
@@ -238,7 +238,7 @@
 
 /datum/config_entry/number/ticklag
 	integer = FALSE
-	var/sync_validate = FALSE
+	var/sync_validate = FALSE as num
 
 /datum/config_entry/number/ticklag/New() //ticklag weirdly just mirrors fps
 	var/datum/config_entry/CE = /datum/config_entry/number/fps

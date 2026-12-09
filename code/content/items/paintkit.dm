@@ -2,12 +2,12 @@
 	icon_state = "modkit"
 	icon = 'icons/obj/device.dmi'
 	w_class = ITEMSIZE_SMALL
-	var/new_name = "custom item"
-	var/new_desc = "A custom item."
+	var/new_name = "custom item" as text
+	var/new_desc = "A custom item." as text
 	var/new_icon
 	var/new_icon_file
 	var/new_icon_override_file
-	var/uses = 1        // Uses before the kit deletes itself.
+	var/uses = 1 as num        // Uses before the kit deletes itself.
 	var/list/allowed_types
 
 /obj/item/kit/examine()
@@ -247,7 +247,7 @@
 	new_desc = "A very retro APLU unit; didn't they retire these back in 2543?"
 	new_icon = "ripley-old"
 	allowed_types = list("ripley")
-	var/showpilot = TRUE
+	var/showpilot = TRUE as num
 
 /obj/item/kit/paint/ripley/customize(obj/mecha/M, mob/user)
 	if(!istype(M)) //Kicks it back and gives proper error text.

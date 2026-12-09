@@ -6,22 +6,22 @@
 	name = "graviton sphere"
 	icon_state = "bluespace"
 
-	var/beam_state = "b_beam"
+	var/beam_state = "b_beam" as text
 
 	damage = 5
 	speed = 2
 
-	var/impact_sound = SFX_EFFECTS_UNCLOAK
+	var/impact_sound = SFX_EFFECTS_UNCLOAK as text
 	var/crack_sound = 'sound/effects/teleport.ogg'
 	fire_sound = SFX_EFFECTS_ZZZT
 
 	var/target_distance = null	// Shamelessly stolen from arcing projectiles.
 	var/launcher_intent = null	// The stance the firer pulled the trigger in (receive_firer_stance()).
 
-	var/disarm_chance = 60		// Chance for a successful disarm hit. The inverse is a throw away from the firer.
+	var/disarm_chance = 60 as num		// Chance for a successful disarm hit. The inverse is a throw away from the firer.
 
 	var/static/list/help_messages = list("slaps", "pokes", "nudges", "bumps", "pinches")
-	var/done_mob_unique = FALSE	// Has the projectile already done something to a mob?
+	var/done_mob_unique = FALSE as num	// Has the projectile already done something to a mob?
 
 	var/datum/beam/chain = null
 

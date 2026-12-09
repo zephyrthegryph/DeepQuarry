@@ -7,11 +7,11 @@
 	w_class = ITEMSIZE_SMALL
 	MATERIAL_BULK(MAT_STEEL, 500)
 	var/elastic
-	var/dispenser = 0
-	var/breakouttime = 1200 //Deciseconds = 120s = 2 minutes
-	var/cuff_sound = SFX_WEAPONS_HANDCUFFS
-	var/cuff_type = "handcuffs"
-	var/use_time = 30
+	var/dispenser = 0 as num
+	var/breakouttime = 1200 as num //Deciseconds = 120s = 2 minutes
+	var/cuff_sound = SFX_WEAPONS_HANDCUFFS as text
+	var/cuff_type = "handcuffs" as text
+	var/use_time = 30 as num
 	sprite_sheets = list(SPECIES_TESHARI = 'icons/mob/species/teshari/handcuffs.dmi')
 
 /obj/item/handcuffs/get_worn_icon_state(slot_name)

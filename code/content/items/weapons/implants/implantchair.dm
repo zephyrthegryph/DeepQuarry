@@ -10,14 +10,14 @@
 	anchored = TRUE
 	flags = REMOTEVIEW_ON_ENTER
 
-	var/ready = 1
-	var/malfunction = 0
+	var/ready = 1 as num
+	var/malfunction = 0 as num
 	var/list/obj/item/implant/loyalty/implant_list
-	var/max_implants = 5
-	var/injection_cooldown = 600
-	var/replenish_cooldown = 6000
-	var/replenishing = 0
-	var/injecting = 0
+	var/max_implants = 5 as num
+	var/injection_cooldown = 600 as num
+	var/replenish_cooldown = 6000 as num
+	var/replenishing = 0 as num
+	var/injecting = 0 as num
 
 CAPABILITIES(/obj/machinery/implantchair)
 	setup(PROC_REF(add_implants))

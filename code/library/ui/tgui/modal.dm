@@ -212,7 +212,7 @@
 	var/text
 	var/delegate
 	var/list/arguments
-	var/modal_type = "message"
+	var/modal_type = "message" as text
 
 /datum/tgui_modal/New(id, text, delegate, list/arguments)
 	src.id = id

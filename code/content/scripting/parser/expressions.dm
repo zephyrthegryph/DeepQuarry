@@ -24,7 +24,7 @@
 	A variable which keeps track of whether an operator or value is expected. It should be either <OPERATOR> or <VALUE>. See <ParseExpression()>
 	for more information.
 */
-	var/expecting=VALUE
+	var/expecting=VALUE as num
 
 /*
 	Proc: Precedence

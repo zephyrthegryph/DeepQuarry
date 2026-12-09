@@ -23,8 +23,8 @@
 	table_icon = "gamble_chess"
 	var/mob/player_one
 	var/mob/player_two
-	var/player_one_time = 0
-	var/player_two_time = 0
+	var/player_one_time = 0 as num
+	var/player_two_time = 0 as num
 	var/static/list/default_board = list(
 		list("bR","bN","bB","bQ","bK","bB","bN","bR"),
 		list("bP","bP","bP","bP","bP","bP","bP","bP"),
@@ -39,8 +39,8 @@
 	var/list/valid_moves
 	var/list/selected_figure
 	var/list/last_double_pawn_move
-	var/game_flags = NONE
-	var/turn_start_time = 0
+	var/game_flags = NONE as num
+	var/turn_start_time = 0 as num
 	var/winner
 
 CAPABILITIES(/datum/board_game/chess)

@@ -17,7 +17,7 @@
 	pixel_y = 8
 	var/mob/living/held_mob
 	var/matrix/original_transform
-	var/original_vis_flags = NONE
+	var/original_vis_flags = NONE as num
 
 /// The mob a holder is made around (its constructor param): it moves in at init, the holder keeps no reference to the argument.
 /obj/item/holder/var/tmp/mob/held_at_make

@@ -150,7 +150,7 @@ REGISTRY_DECLARE_CONDITIONAL(technomancer_belongings, REGISTRY_TECHNOMANCER_BELO
 /// until the first sorted view, then inserted in name order.
 /datum/registry/cameras
 	id = REGISTRY_CAMERAS
-	var/sorted = FALSE
+	var/sorted = FALSE as num
 
 /datum/registry/cameras/add(atom/member)
 	if(!sorted || !SSticker)

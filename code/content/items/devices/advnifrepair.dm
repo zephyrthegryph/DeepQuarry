@@ -8,7 +8,7 @@ MATERIAL_MIX(/obj/item/nifrepairer, list(MAT_STEEL = 3600, MAT_GLASS = 5400))
 	item_state = "gun"
 	w_class = ITEMSIZE_SMALL
 	var/datum/reagents/supply
-	var/efficiency = 15 //How many units reagent per 1 unit nanopaste
+	var/efficiency = 15 as num //How many units reagent per 1 unit nanopaste
 
 CAPABILITIES(/obj/item/nifrepairer)
 	configure(movable_motion(throw_range = 10, throw_speed = 5))

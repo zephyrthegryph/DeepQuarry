@@ -26,7 +26,7 @@
 		SPECIES_WEREBEAST	= 'icons/inventory/face/mob_werebeast.dmi'
 		)
 
-	var/voicechange = 0
+	var/voicechange = 0 as num
 	var/list/say_messages
 	var/list/say_verbs
 

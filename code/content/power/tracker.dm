@@ -13,10 +13,10 @@
 	use_power = USE_POWER_OFF
 	var/glass_type = /obj/item/stack/material/glass
 
-	var/id = 0
-	var/sun_angle = 0		// sun angle as set by sun datum
+	var/id = 0 as num
+	var/sun_angle = 0 as num		// sun angle as set by sun datum
 	var/tmp/obj/machinery/power/solar_control/control
-	var/SOLAR_MAX_DIST = 60 // ition // ours are >40 away
+	var/SOLAR_MAX_DIST = 60 as num // ition // ours are >40 away
 
 MSG_DEF(tracker/glass_off, "You take the glass off the solar tracker.", "%U% takes the glass off the solar tracker.")
 

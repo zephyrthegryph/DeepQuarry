@@ -9,10 +9,10 @@
 	icon_state = "default-eye"
 	alpha = 127
 
-	var/sprint = 10
-	var/cooldown = 0
-	var/acceleration = 1
-	var/owner_follows_eye = 0
+	var/sprint = 10 as num
+	var/cooldown = 0 as num
+	var/acceleration = 1 as num
+	var/owner_follows_eye = 0 as num
 
 	see_in_dark = 7
 	plane = PLANE_AI_EYE
@@ -21,8 +21,8 @@
 	var/list/visibleChunks = list() // ALLOW(instance_list): d: per-mob visibleChunks, filled at runtime; mobs are few
 
 	var/datum/visualnet/visualnet
-	var/use_static = TRUE
-	var/static_visibility_range = 16
+	var/use_static = TRUE as num
+	var/static_visibility_range = 16 as num
 
 /mob/observer/eye/proc/eye_godmode_ready(datum/act/timer/A)
 	enable_godmode()

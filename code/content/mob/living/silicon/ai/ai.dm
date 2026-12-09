@@ -28,11 +28,11 @@ GLOBAL_LIST_INIT(ai_verbs_default, list(
 	shouldnt_see = list(/mob/observer/eye, /obj/effect/rune)
 	var/list/network
 	var/obj/machinery/camera/camera = null
-	var/aiRestorePowerRoutine = 0
+	var/aiRestorePowerRoutine = 0 as num
 	/// Backup capacitor charge, 0..AI_BACKUP_CAPACITY. Drains while the core is
 	/// unpowered and recharges on mains/APU power; the AI shuts down at 0.
-	var/backup_charge = AI_BACKUP_CAPACITY
-	var/viewalerts = 0
+	var/backup_charge = AI_BACKUP_CAPACITY as num
+	var/viewalerts = 0 as num
 	var/icon/holo_icon				//Default is assigned when AI is created.
 	/// A hologram being drawn (request_holo_compound): list(dir -> landed picture, dir -> portrait key still drawing); null when none.
 	var/list/holo_compound
@@ -42,41 +42,41 @@ GLOBAL_LIST_INIT(ai_verbs_default, list(
 	var/obj/item/communicator/aiCommunicator = null
 	var/obj/item/multitool/aiMulti = null
 	var/obj/item/radio/headset/heads/ai_integrated/aiRadio = null
-	var/camera_light_on = 0	//Defines if the AI toggled the light on the camera it's looking through.
+	var/camera_light_on = 0 as num	//Defines if the AI toggled the light on the camera it's looking through.
 	var/datum/trackable/track = null
-	var/last_announcement = ""
-	var/control_disabled = 0
+	var/last_announcement = "" as text
+	var/control_disabled = 0 as num
 	var/datum/announcement/priority/announcement
 	var/obj/machinery/ai_powersupply/psupply = null // Backwards reference to AI's powersupply object.
-	var/hologram_follow = 1 //This is used for the AI eye, to determine if a holopad's hologram should follow it or not.
-	var/is_dummy = 0 //Used to prevent dummy AIs from spawning with communicators.
+	var/hologram_follow = 1 as num //This is used for the AI eye, to determine if a holopad's hologram should follow it or not.
+	var/is_dummy = 0 as num //Used to prevent dummy AIs from spawning with communicators.
 	//NEWMALF VARIABLES
-	var/malfunctioning = 0						// Master var that determines if AI is malfunctioning.
+	var/malfunctioning = 0 as num						// Master var that determines if AI is malfunctioning.
 	var/datum/malf_hardware/hardware = null		// Installed piece of hardware.
 	var/datum/malf_research/research = null		// Malfunction research datum.
 	var/list/hacked_apcs = null					// List of all hacked APCs
-	var/APU_power = 0							// If set to 1 AI runs on APU power
-	var/hacking = 0								// Set to 1 if AI is hacking APC, cyborg, other AI, or running system override.
-	var/system_override = 0						// Set to 1 if system override is initiated, 2 if succeeded.
-	var/hack_can_fail = 1						// If 0, all abilities have zero chance of failing.
-	var/hack_fails = 0							// This increments with each failed hack, and determines the warning message text.
+	var/APU_power = 0 as num							// If set to 1 AI runs on APU power
+	var/hacking = 0 as num								// Set to 1 if AI is hacking APC, cyborg, other AI, or running system override.
+	var/system_override = 0 as num						// Set to 1 if system override is initiated, 2 if succeeded.
+	var/hack_can_fail = 1 as num						// If 0, all abilities have zero chance of failing.
+	var/hack_fails = 0 as num							// This increments with each failed hack, and determines the warning message text.
 	/// The missing-research error is reported at most every two minutes.
 	COOLDOWN_DECLARE(research_error_cooldown)
-	var/bombing_core = 0						// Set to 1 if core auto-destruct is activated
-	var/bombing_station = 0						// Set to 1 if station nuke auto-destruct is activated
-	var/override_CPUStorage = 0					// Bonus/Penalty CPU Storage. For use by admins/testers.
-	var/override_CPURate = 0					// Bonus/Penalty CPU generation rate. For use by admins/testers.
+	var/bombing_core = 0 as num						// Set to 1 if core auto-destruct is activated
+	var/bombing_station = 0 as num						// Set to 1 if station nuke auto-destruct is activated
+	var/override_CPUStorage = 0 as num					// Bonus/Penalty CPU Storage. For use by admins/testers.
+	var/override_CPURate = 0 as num					// Bonus/Penalty CPU generation rate. For use by admins/testers.
 
 	var/datum/ai_icon/selected_sprite			// The selected icon set
-	var/custom_sprite  = FALSE					// Whether the selected icon is custom
+	var/custom_sprite  = FALSE as num					// Whether the selected icon is custom
 	var/carded
 
 	// Multicam Vars
-	var/multicam_allowed = TRUE
-	var/multicam_on = FALSE
+	var/multicam_allowed = TRUE as num
+	var/multicam_on = FALSE as num
 	var/atom/movable/screen/movable/pic_in_pic/ai/master_multicam
 	var/list/multicam_screens // REL_LIST (multicam.dm)
-	var/max_multicams = 6
+	var/max_multicams = 6 as num
 
 	canmove = 0
 
@@ -182,7 +182,7 @@ CAPABILITIES(/mob/living/silicon/ai)
 /// The brain an AI is made from (its constructor param, read before its parents' init).
 /mob/living/silicon/ai/var/tmp/obj/item/mmi/brain_at_make
 /// Made by AIize(): no brain is needed (its constructor param).
-/mob/living/silicon/ai/var/spawn_safety = FALSE
+/mob/living/silicon/ai/var/spawn_safety = FALSE as num
 
 /// An AI is kept when something makes it: a brain/player inside, or AIize() (spawn_safety). Else it leaves an empty core instead.
 /mob/living/silicon/ai/proc/ai_has_brain()
@@ -413,7 +413,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		return
 	proto_set(src, nameof(selected_sprite), A.answer.value)
 
-/mob/living/silicon/ai/var/announcement_cooldown = 0
+/mob/living/silicon/ai/var/announcement_cooldown = 0 as num
 /mob/living/silicon/ai/proc/ai_announcement()
 	if(check_unable(AI_CHECK_WIRELESS | AI_CHECK_RADIO))
 		return
@@ -465,7 +465,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		return
 	cancel_call_proc(src)
 
-/mob/living/silicon/ai/var/emergency_message_cooldown = 0
+/mob/living/silicon/ai/var/emergency_message_cooldown = 0 as num
 
 /mob/living/silicon/ai/proc/ai_emergency_message()
 

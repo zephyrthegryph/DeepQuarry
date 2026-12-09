@@ -3,7 +3,7 @@
 	check_flags = NONE
 	ability_category = ABILITY_CATEGORY_SPECIES
 	/// Whether we're active or not, if we're a innate - toggle action.
-	var/active = 0
+	var/active = 0 as num
 
 /datum/action/innate/Trigger(trigger_flags)
 	if(!..())

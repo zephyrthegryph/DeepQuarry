@@ -3,20 +3,20 @@
 	glide_size = 8
 	appearance_flags = TILE_BOUND|PIXEL_SCALE|KEEP_TOGETHER|LONG_GLIDE
 
-	var/anchored = FALSE
+	var/anchored = FALSE as num
 	var/tmp/moving_diagonally
-	var/tmp/l_move_time = 0
+	var/tmp/l_move_time = 0 as num
 	l_move_time = 1
 	var/datum/thrownthing/throwing // running: set only mid-throw
 	// throw_source lives in code/datums/sparse_vars/movable_misc.dm
 	// moved_recently lives in code/datums/sparse_vars/movable_misc.dm
 	var/item_state = null // Used to specify the item state for the on-mob overlays.
-	var/icon_scale_x = DEFAULT_ICON_SCALE_X // Used to scale icons up or down horizonally in update_transform().
-	var/icon_scale_y = DEFAULT_ICON_SCALE_Y // Used to scale icons up or down vertically in update_transform().
+	var/icon_scale_x = DEFAULT_ICON_SCALE_X as num // Used to scale icons up or down horizonally in update_transform().
+	var/icon_scale_y = DEFAULT_ICON_SCALE_Y as num // Used to scale icons up or down vertically in update_transform().
 	// icon_rotation (rotates icons in update_transform()) lives in code/datums/sparse_vars/movable_misc.dm
-	var/icon_expected_width = 32
+	var/icon_expected_width = 32 as num
 	var/datum/riding/riding_datum = null
-	var/movement_type = NONE
+	var/movement_type = NONE as num
 
 	// get_cloaked(src) lives in code/datums/sparse_vars/movable_misc.dm
 	// cloaked_selfimage lives in code/datums/sparse_vars/movable_misc.dm

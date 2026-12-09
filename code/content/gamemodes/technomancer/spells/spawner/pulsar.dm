@@ -28,11 +28,11 @@ CAPABILITIES(/obj/item/spell/spawner/pulsar)
 
 // Does something every so often. Deletes itself when pulses_remaining hits zero.
 /obj/effect/temporary_effect/pulse
-	var/pulses_remaining = 3
-	var/pulse_delay = 2 SECONDS
+	var/pulses_remaining = 3 as num
+	var/pulse_delay = 2 SECONDS as num
 
 /// Pulses on the declared every(). A subtype that runs its own loop (the snake) sets it FALSE.
-/obj/effect/temporary_effect/pulse/var/pulsing = TRUE
+/obj/effect/temporary_effect/pulse/var/pulsing = TRUE as num
 
 CAPABILITIES(/obj/effect/temporary_effect/pulse)
 	after_init(0, then(PROC_REF(first_pulse)))

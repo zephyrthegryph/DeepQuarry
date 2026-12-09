@@ -45,10 +45,10 @@ SYSTEM_DEF(internal_wiki)
 	/// Each category is built on its first read, not at boot.
 	VAR_PRIVATE/list/built_categories = list()
 
-	VAR_PRIVATE/max_donation = 100000
-	VAR_PRIVATE/min_donation = 50000
-	VAR_PRIVATE/donation_goal = 0
-	VAR_PRIVATE/cur_donation = 0
+	VAR_PRIVATE/max_donation = 100000 as num
+	VAR_PRIVATE/min_donation = 50000 as num
+	VAR_PRIVATE/donation_goal = 0 as num
+	VAR_PRIVATE/cur_donation = 0 as num
 	VAR_PRIVATE/list/dono_list = list()
 	VAR_PRIVATE/highest_cached_donator = null
 
@@ -782,7 +782,7 @@ SCHEMA(/datum/system/internal_wiki, highest_cached_donator, schema_text())
 ////////////////////////////////////////////////////////////////////////////////////////////////
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 /datum/internal_wiki/page
-	var/title = ""
+	var/title = "" as text
 	var/list/data = list() // ALLOW(instance_list): d: every page fills its data table
 
 /datum/internal_wiki/page/proc/assemble()

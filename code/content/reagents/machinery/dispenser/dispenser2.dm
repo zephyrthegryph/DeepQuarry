@@ -10,11 +10,11 @@
 	var/list/cartridges = list() // Associative, label -> cartridge
 	var/obj/item/reagent_containers/container = null
 
-	var/ui_title = "Chemical Dispenser"
+	var/ui_title = "Chemical Dispenser" as text
 
-	var/accept_drinking = 0
-	var/amount = 30
-	var/max_catriges = 30
+	var/accept_drinking = 0 as num
+	var/amount = 30 as num
+	var/max_catriges = 30 as num
 
 	use_power = USE_POWER_IDLE
 	anchored = TRUE
@@ -23,7 +23,7 @@
 	var/list/recording_recipe
 	/// Saves all the recipes recorded by the machine
 	var/list/saved_recipes
-	var/import_job = JOB_CHEMIST
+	var/import_job = JOB_CHEMIST as text|null
 
 CAPABILITIES(/obj/machinery/chemical_dispenser)
 	cell_grid(w = 1, h = 2, holds = nameof(container))

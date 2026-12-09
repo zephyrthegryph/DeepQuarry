@@ -83,10 +83,10 @@ CAPABILITIES(/obj/item/projectile/bullet/magnetic/heated/weak)
 	range = 20
 	hud_state = "rocket_he"
 
-	var/searing = 0 //Does this fuelrod ignore shields?
-	var/detonate_travel = 0 //Will this fuelrod explode when it reaches maximum distance?
-	var/detonate_mob = 0 //Will this fuelrod explode when it hits a mob?
-	var/energetic_impact = 0 //Does this fuelrod cause a bright flash on impact with a mob?
+	var/searing = 0 as num //Does this fuelrod ignore shields?
+	var/detonate_travel = 0 as num //Will this fuelrod explode when it reaches maximum distance?
+	var/detonate_mob = 0 as num //Will this fuelrod explode when it hits a mob?
+	var/energetic_impact = 0 as num //Does this fuelrod cause a bright flash on impact with a mob?
 
 CAPABILITIES(/obj/item/projectile/bullet/magnetic/fuelrod)
 	configure(item_combat(embed_chance = 0))
@@ -193,7 +193,7 @@ CAPABILITIES(/obj/item/projectile/bullet/magnetic/bore)
 	param(nameof(range_mod), pos = 1, apply = PROC_REF(extend_range))
 
 /// Extra range the gun gives the bore (its constructor param).
-/obj/item/projectile/bullet/magnetic/bore/var/range_mod = 0
+/obj/item/projectile/bullet/magnetic/bore/var/range_mod = 0 as num
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
 /obj/item/projectile/bullet/magnetic/bore/proc/extend_range(extra)

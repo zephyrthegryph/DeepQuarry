@@ -95,7 +95,7 @@ ADMIN_VERB(start_vote, R_HOLDER, "Start Vote", "Start a vote on the server.", AD
 	rights = R_HOLDER
 	var/list/vote_answers
 	var/vote_key
-	var/finish_options = FALSE
+	var/finish_options = FALSE as num
 
 /datum/prompt/choice/vote_setup_review/recheck_extra()
 	if(!admin_can(answerer?.client, 0))
@@ -107,7 +107,7 @@ ADMIN_VERB(start_vote, R_HOLDER, "Start Vote", "Start a vote on the server.", AD
 	rights = R_HOLDER
 	var/list/vote_answers
 	var/vote_key
-	var/finish_options = FALSE
+	var/finish_options = FALSE as num
 
 /datum/prompt/text/vote_setup_review/recheck_extra()
 	if(!admin_can(answerer?.client, 0))

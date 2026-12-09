@@ -4,9 +4,9 @@
 /datum/random_map/automata
 	descriptor = "generic caves"
 	initial_wall_cell = 55
-	var/iterations = 0               // Number of times to apply the automata rule.
-	var/cell_live_value = WALL_CHAR  // Cell is alive if it has this value.
-	var/cell_dead_value = FLOOR_CHAR // As above for death.
+	var/iterations = 0 as num               // Number of times to apply the automata rule.
+	var/cell_live_value = WALL_CHAR as num  // Cell is alive if it has this value.
+	var/cell_dead_value = FLOOR_CHAR as num // As above for death.
 
 // Automata-specific procs and processing.
 /datum/random_map/automata/seed_map()

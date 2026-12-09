@@ -282,7 +282,7 @@
 /// User definable handler for TGS events This abstract version SHOULD be overridden to be used.
 /datum/tgs_event_handler
 	/// If the handler receieves [TGS_EVENT_HEALTH_CHECK] events.
-	var/receive_health_checks = FALSE
+	var/receive_health_checks = FALSE as num
 
 /**
  * User definable callback for handling TGS events.
@@ -330,11 +330,11 @@
 /// User definable chat command. This abstract version MUST be overridden to be used.
 /datum/tgs_chat_command
 	/// The string to trigger this command on a chat bot. e.g `@bot name ...` or `!tgs name ...`.
-	var/name = ""
+	var/name = "" as text
 	/// The help text displayed for this command.
-	var/help_text = ""
+	var/help_text = "" as text
 	/// If this command should be available to game administrators only.
-	var/admin_only = FALSE
+	var/admin_only = FALSE as num
 	/// A subtype of [/datum/tgs_chat_command] that is ignored when enumerating available commands. Use this to create shared base /datums for commands.
 	var/ignore_type
 

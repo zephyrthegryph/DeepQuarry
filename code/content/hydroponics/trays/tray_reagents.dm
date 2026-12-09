@@ -3,9 +3,9 @@
 	item_state = "spraycan"
 	flags = NOBLUDGEON
 	w_class = ITEMSIZE_SMALL
-	var/toxicity = 4
-	var/pest_kill_str = 0
-	var/weed_kill_str = 0
+	var/toxicity = 4 as num
+	var/pest_kill_str = 0 as num
+	var/weed_kill_str = 0 as num
 
 CAPABILITIES(/obj/item/plantspray)
 	configure(movable_motion(throw_range = 10, throw_speed = 2))
@@ -31,5 +31,5 @@ CAPABILITIES(/obj/item/plantspray)
 	name = "bottle of weedkiller"
 	icon = 'icons/obj/chemical.dmi'
 	icon_state = "bottle16"
-	var/toxicity = 0
-	var/weed_kill_str = 0
+	var/toxicity = 0 as num
+	var/weed_kill_str = 0 as num

@@ -439,7 +439,7 @@ CAPABILITY_TYPE(wires, CAP_WIRES, /datum/capability/lib/wires, key = NONE, name 
 	/// colour -> the signaler on that wire (lazy).
 	var/list/assemblies
 	/// Admin: hide what each wire is, even from those who could see it.
-	var/hide_wire_names = FALSE
+	var/hide_wire_names = FALSE as num
 	/// The last mob that cut, mended or pulsed a wire (wires_last_user(): a lathe refreshes that hand's window when a pulse runs out). Weak: it reads null once the mob is gone.
 	var/mob/last_user
 	var/datum/capability/lib/wires/def

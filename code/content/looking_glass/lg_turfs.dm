@@ -16,8 +16,8 @@
 	dynamic_lighting = FALSE
 	flags = TURF_ACID_IMMUNE
 
-	var/center = FALSE
-	var/optional = FALSE
+	var/center = FALSE as num
+	var/optional = FALSE as num
 
 
 /turf/simulated/floor/looking_glass/proc/activate()

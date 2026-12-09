@@ -36,16 +36,16 @@
 	/// All mobs who have TRAIT_NO_TRANSFORM set while watching the cinematic: a relation list view.
 	var/list/mob/locked
 	/// Whether the cinematic is a global cinematic or not
-	var/is_global = FALSE
+	var/is_global = FALSE as num
 	/// Refernce to the cinematic screen shown to everyohne
 	var/atom/movable/screen/cinematic/screen
 	/// Callbacks passed that occur during the animation
 	var/datum/callback/special_callback
 	/// How long for the final screen remains shown
-	var/cleanup_time = 30 SECONDS
+	var/cleanup_time = 30 SECONDS as num
 	/// How long the intro plays before the blast (the blast runs on an after() timer).
 	/// Callers that act at the blast wait initial(intro_time).
-	var/intro_time = 0
+	var/intro_time = 0 as num
 
 CAPABILITIES(/datum/cinematic)
 	ref_many(nameof(watching))

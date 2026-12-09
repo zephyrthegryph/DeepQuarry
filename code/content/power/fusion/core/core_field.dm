@@ -11,16 +11,16 @@
 	plane = MOB_PLANE
 	layer = ABOVE_MOB_LAYER
 
-	var/size = 1
-	var/energy = 0
-	var/plasma_temperature = 0
-	var/radiation = 0
-	var/field_strength = 0.01
-	var/tick_instability = 0
-	var/percent_unstable = 0
-	var/stable = 1
+	var/size = 1 as num
+	var/energy = 0 as num
+	var/plasma_temperature = 0 as num
+	var/radiation = 0 as num
+	var/field_strength = 0.01 as num
+	var/tick_instability = 0 as num
+	var/percent_unstable = 0 as num
+	var/stable = 1 as num
 	var/id_tag
-	var/critical = 0
+	var/critical = 0 as num
 
 	var/obj/machinery/power/fusion_core/owned_core
 	var/list/dormant_reactant_quantities = list() // ALLOW(instance_list): d: live reactor state
@@ -36,14 +36,14 @@
 		/obj/machinery/power/hydromagnetic_trap
 		)
 
-	var/light_min_range = 2
-	var/light_min_power = 3
-	var/light_max_range = 5
-	var/light_max_power = 5
+	var/light_min_range = 2 as num
+	var/light_min_power = 3 as num
+	var/light_max_range = 5 as num
+	var/light_max_power = 5 as num
 
 	// lit at its minimum from the start (static light vars, applied when it materializes)
-	var/last_range = 2
-	var/last_power = 3
+	var/last_range = 2 as num
+	var/last_power = 3 as num
 
 // The core owns its field (fusion_core/Startup()); the field names its core back and owns the catchers that take particles into it.
 CAPABILITIES(/obj/effect/fusion_em_field)

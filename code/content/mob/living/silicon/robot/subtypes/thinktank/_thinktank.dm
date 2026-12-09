@@ -31,19 +31,19 @@ CAPABILITIES(/obj/effect/landmark/robot_platform)
 
 	mob_size =        MOB_LARGE
 
-	var/has_had_player = FALSE
+	var/has_had_player = FALSE as num
 	var/const/platform_respawn_time = 3 MINUTES
 
-	var/tmp/last_recharge_state =     FALSE
-	var/tmp/recharge_complete =       FALSE
-	var/tmp/recharger_charge_amount = 10 KILOWATTS
-	var/tmp/recharger_tick_cost =     80 KILOWATTS
+	var/tmp/last_recharge_state =     FALSE as num
+	var/tmp/recharge_complete =       FALSE as num
+	var/tmp/recharger_charge_amount = 10 KILOWATTS as num
+	var/tmp/recharger_tick_cost =     80 KILOWATTS as num
 	/// The cell in the recharging port (in our contents).
 	var/obj/item/cell/recharging
 
 	/// Cargo in our contents.
 	var/list/stored_atoms
-	var/max_stored_atoms = 1
+	var/max_stored_atoms = 1 as num
 	var/static/list/can_store_types = list(
 		/mob/living,
 		/obj/item,

@@ -11,12 +11,12 @@
 		)
 	desc = "A handheld device that creates small fields of energy that resonate until they detonate, crushing rock. It can also be activated without a target to create a field at the user's location, to act as a delayed time trap. It's more effective in low temperature."
 	w_class = ITEMSIZE_NORMAL
-	var/cooldown = 0
-	var/fieldsactive = 0
-	var/burst_time = 5 SECONDS
-	var/fieldlimit = 3
-	var/spreadmode = 0
-	var/cascading  = 0
+	var/cooldown = 0 as num
+	var/fieldsactive = 0 as num
+	var/burst_time = 5 SECONDS as num
+	var/fieldlimit = 3 as num
+	var/spreadmode = 0 as num
+	var/cascading  = 0 as num
 
 /obj/item/resonator/upgraded
 	name = "upgraded resonator"
@@ -129,7 +129,7 @@ CAPABILITIES(/obj/item/resonator)
 	plane = MOB_PLANE
 	layer = ABOVE_MOB_LAYER
 	mouse_opacity = 0
-	var/resonance_damage = 20
+	var/resonance_damage = 20 as num
 	/// Relation view: who made the field (for attack logs); null once they are gone.
 	var/tmp/mob/creator
 
@@ -139,7 +139,7 @@ CAPABILITIES(/obj/effect/resonance)
 	ref_one(nameof(creator))
 
 /// How long the field takes to burst (its constructor param).
-/obj/effect/resonance/var/timetoburst = 0
+/obj/effect/resonance/var/timetoburst = 0 as num
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The field grows until it bursts.
 /obj/effect/resonance/proc/charge(delay)

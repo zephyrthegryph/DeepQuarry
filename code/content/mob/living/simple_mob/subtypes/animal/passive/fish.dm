@@ -22,7 +22,7 @@
 	holder_type = /obj/item/holder/fish
 
 
-	var/randomize_location = TRUE
+	var/randomize_location = TRUE as num
 
 CAPABILITIES(/mob/living/simple_mob/animal/passive/fish)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/fauna/invasive_fish)))
@@ -150,17 +150,17 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/fish/javelin)
 
 
 
-	var/max_red = 150
-	var/min_red = 50
+	var/max_red = 150 as num
+	var/min_red = 50 as num
 
-	var/max_blue = 255
-	var/min_blue = 50
+	var/max_blue = 255 as num
+	var/min_blue = 50 as num
 
-	var/max_green = 150
-	var/min_green = 50
+	var/max_green = 150 as num
+	var/min_green = 50 as num
 
-	var/dorsal_color = "#FFFFFF"
-	var/belly_color = "#FFFFFF"
+	var/dorsal_color = "#FFFFFF" as text
+	var/belly_color = "#FFFFFF" as text
 
 
 CAPABILITIES(/mob/living/simple_mob/animal/passive/fish/icebass)
@@ -207,16 +207,16 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/fish/icebass)
 
 
 
-	var/max_red = 255
-	var/min_red = 50
+	var/max_red = 255 as num
+	var/min_red = 50 as num
 
-	var/max_blue = 255
-	var/min_blue = 50
+	var/max_blue = 255 as num
+	var/min_blue = 50 as num
 
-	var/max_green = 255
-	var/min_green = 50
+	var/max_green = 255 as num
+	var/min_green = 50 as num
 
-	var/head_color = "#FFFFFF"
+	var/head_color = "#FFFFFF" as text
 
 
 CAPABILITIES(/mob/living/simple_mob/animal/passive/fish/rockfish)

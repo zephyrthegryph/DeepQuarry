@@ -15,7 +15,7 @@
 	max_transfer_amount = 10
 	volume = 50
 	/// The bottle is named, described and drawn for the reagent it holds most of (a small shaker, a packet, the spice bottle and a carton keep their own looks).
-	var/looks_like_contents = TRUE
+	var/looks_like_contents = TRUE as num
 
 // A condiment is a holder of its volume that is always open: sipped by yourself and fed to others in three seconds (in any stance), poured into an open container,
 // filled from a tank, and added to a solid food (which is not open) by the amount set.

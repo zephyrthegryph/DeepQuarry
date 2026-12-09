@@ -11,12 +11,12 @@
 */
 
 
-/obj/machinery/atmospherics/var/last_flow_rate = 0
-/obj/machinery/atmospherics/var/last_power_draw = 0
-/obj/machinery/portable_atmospherics/var/last_flow_rate = 0
+/obj/machinery/atmospherics/var/last_flow_rate = 0 as num
+/obj/machinery/atmospherics/var/last_power_draw = 0 as num
+/obj/machinery/portable_atmospherics/var/last_flow_rate = 0 as num
 
 
-/obj/machinery/atmospherics/var/debug = 0
+/obj/machinery/atmospherics/var/debug = 0 as num
 
 ADMIN_VERB(atmos_toggle_debug, R_DEBUG, "Toggle Debug Messages", "Allows to toggle receiving debug messages.", ADMIN_CATEGORY_DEBUG_MISC, obj/machinery/atmospherics/machine in view())
 	machine.debug = !machine.debug

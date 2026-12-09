@@ -27,7 +27,7 @@ GLOBAL_ALIST_EMPTY(handle_turf_texts)
 GLOBAL_VAR_INIT(client_handle_gen, 0)
 
 /// This connection's number in its handle, 0 until handle_of() is first called on it: a reconnect is a new /client with a new number.
-/client/var/tmp/handle_gen = 0
+/client/var/tmp/handle_gen = 0 as num
 
 /// A turf's key text: "<scramble>t<x>:<y>:<z>", the scramble first so BYOND's string table spreads the keys of neighbouring turfs.
 /proc/handle_turf_key(turf/T)

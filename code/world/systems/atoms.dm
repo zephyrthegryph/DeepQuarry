@@ -19,7 +19,7 @@ SYSTEM_DEF(atoms)
 	var/list/initialized_state = list()
 	var/base_initialized
 
-	var/atom_initialized = INITIALIZATION_INSSATOMS
+	var/atom_initialized = INITIALIZATION_INSSATOMS as num
 
 	var/list/BadInitializeCalls = list()
 
@@ -37,11 +37,11 @@ SYSTEM_DEF(atoms)
 	/// varedits) rows, run after the outermost InitializeAtoms() of the load created its atoms.
 	var/list/deferred_resolvers
 	/// InitializeAtoms() nesting depth; deferred resolvers flush when it returns to 0.
-	var/initialize_depth = 0
+	var/initialize_depth = 0 as num
 	/// TRUE while the boot map loads (initialize()): its settling drain is the first kernel tick's.
-	var/booting = FALSE
+	var/booting = FALSE as num
 
-	var/init_start_time = 0
+	var/init_start_time = 0 as num
 
 	#ifdef PROFILE_MAPLOAD_INIT_ATOM
 	var/list/mapload_init_times = list()

@@ -21,7 +21,7 @@
 /mob/living/carbon/human/dummy/mannequin/autoequip
 	icon = null
 	icon_state = ""
-	var/autorotate = TRUE
+	var/autorotate = TRUE as num
 
 
 /// Dress only after the inherited empty-mannequin setup has cleared its inventory.

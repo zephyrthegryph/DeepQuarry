@@ -22,9 +22,9 @@
 
 
 	/// If 1, will not beep on a failed closing attempt. Resets when the door closes.
-	var/has_beeped = 0
+	var/has_beeped = 0 as num
 	/// The bolt lights show (the bolt-light wire and the AI's button).
-	var/lights = 1
+	var/lights = 1 as num
 	/// The airlocks this one shuts when it opens: every airlock with the same closeOtherId (a symmetric link, joined at init).
 	var/list/close_others
 	var/closeOtherId = null
@@ -36,8 +36,8 @@
 	normalspeed = 1
 	var/obj/item/airlock_electronics/electronics = null
 	COOLDOWN_DECLARE(hasShocked) //Prevents multiple shocks from happening
-	var/secured_wires = 0
-	var/security_level = 1 //Acts as a multiplier on the time required to hack an airlock with a hacktool
+	var/secured_wires = 0 as num
+	var/security_level = 1 as num //Acts as a multiplier on the time required to hack an airlock with a hacktool
 
 	var/open_sound_powered = 'sound/machines/door/covert1o.ogg'
 	var/open_sound_unpowered = 'sound/machines/door/airlockforced.ogg'
@@ -46,23 +46,23 @@
 	var/legacy_close_powered = 'sound/machines/door/old_airlockclose.ogg'
 	var/department_open_powered = null
 	var/department_close_powered = null
-	var/denied_sound = SFX_MACHINES_DENIEDBEEP
-	var/bolt_up_sound = SFX_MACHINES_DOOR_BOLTSUP
-	var/bolt_down_sound = SFX_MACHINES_DOOR_BOLTSDOWN
-	var/knock_sound = SFX_MACHINES_2BEEPLOW
-	var/knock_hammer_sound = SFX_WEAPONS_SONIC_JACKHAMMER
-	var/knock_unpowered_sound = SFX_MACHINES_DOOR_KNOCK_GLASS
+	var/denied_sound = SFX_MACHINES_DENIEDBEEP as text
+	var/bolt_up_sound = SFX_MACHINES_DOOR_BOLTSUP as text
+	var/bolt_down_sound = SFX_MACHINES_DOOR_BOLTSDOWN as text
+	var/knock_sound = SFX_MACHINES_2BEEPLOW as text
+	var/knock_hammer_sound = SFX_WEAPONS_SONIC_JACKHAMMER as text
+	var/knock_unpowered_sound = SFX_MACHINES_DOOR_KNOCK_GLASS as text
 	var/mob/hold_open
 	/// A map says an airlock starts bolted or welded shut with these.
-	var/bolted_at_start = FALSE
-	var/welded_at_start = FALSE
+	var/bolted_at_start = FALSE as num
+	var/welded_at_start = FALSE as num
 	rad_insulation = RAD_MEDIUM_INSULATION
 
 	// Frozen airlocks and how to deice them
-	var/frozen = FALSE
+	var/frozen = FALSE as num
 	/// The weather by it could freeze it shut (or thaw it, frozen): an outdoor tile beside it is cold (warm) enough. Its freeze check runs only
 	/// while this is set; otherwise a temperature watch on each outdoor tile beside it waits for the change (freeze_watch_arm()).
-	var/freeze_weather = FALSE
+	var/freeze_weather = FALSE as num
 	/// Those temperature watches.
 	var/list/datum/sense_sub/freeze_watches
 	var/static/list/deicing_tools = list(
