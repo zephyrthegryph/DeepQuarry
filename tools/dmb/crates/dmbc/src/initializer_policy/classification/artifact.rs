@@ -77,6 +77,10 @@ pub struct InitializerArtifacts {
     pub hits: AtomicU64,
     pub recomputed: AtomicU64,
     pub declined: AtomicU64,
+    /// Writes taken from the classification rows by key (no store visit, evaluation or bind).
+    pub rows_reused: AtomicU64,
+    /// Owners whose keys were taken from their rows by position (`parallel::take_owner_whole`): no key computed.
+    pub owners_whole: AtomicU64,
     /// The retained session's query database: receipts are certified by its current answers.
     pub(crate) query_db: Option<Arc<crate::query_db::QueryDb>>,
 }
@@ -97,6 +101,8 @@ impl Default for InitializerArtifacts {
             hits: AtomicU64::new(0),
             recomputed: AtomicU64::new(0),
             declined: AtomicU64::new(0),
+            rows_reused: AtomicU64::new(0),
+            owners_whole: AtomicU64::new(0),
             query_db: None,
         }
     }
@@ -150,6 +156,8 @@ impl InitializerArtifacts {
             hits: AtomicU64::new(0),
             recomputed: AtomicU64::new(0),
             declined: AtomicU64::new(0),
+            rows_reused: AtomicU64::new(0),
+            owners_whole: AtomicU64::new(0),
             query_db: self.query_db.clone(),
         })
     }
@@ -241,18 +249,20 @@ impl InitializerArtifacts {
             }
         });
     }
-    pub(crate) fn visit_preparation(
-        &self,
-        mut visitor: impl FnMut(&Arc<super::token_roster::preparation::Preparation>),
-    ) {
-        self.roster.visit_preparation(&mut visitor);
+    pub(crate) fn visit_rows(&self, mut visitor: impl FnMut(&Arc<super::keyed_rows::KeyedRows>)) {
+        self.roster.visit_rows(&mut visitor);
         self.roster_publication.with_published(|roster| {
             if !Arc::ptr_eq(roster, &self.roster) {
-                roster.visit_preparation(&mut visitor);
+                roster.visit_rows(&mut visitor);
             }
         });
     }
-
+    pub(super) fn carry_value_claims(&self) -> Option<usize> {
+        self.values.carry_published_claims()
+    }
+    pub(super) fn release_value_claim(&self, key: &[u8], value: &Arc<SemanticClassification>) -> bool {
+        self.values.release_claim(key, value)
+    }
     pub fn modifier_reuse_counts(&self) -> (u64, u64) {
         (
             self.modifiers.hits.load(Ordering::Relaxed),
@@ -286,6 +296,8 @@ impl InitializerArtifacts {
             hits: AtomicU64::new(0),
             recomputed: AtomicU64::new(0),
             declined: AtomicU64::new(0),
+            rows_reused: AtomicU64::new(0),
+            owners_whole: AtomicU64::new(0),
             query_db: None,
         }
     }
@@ -323,6 +335,15 @@ pub(super) fn key(
     reuse: InitializerReuse<'_>,
     factory_policy: u128,
 ) -> Vec<u8> {
+    key_in(
+        key_context(reuse, factory_policy),
+        write,
+        fact,
+        &crate::initializer_lowering::receipts::fragment_locator(write),
+    )
+}
+/// The digest of the parts every classification key of one request shares (see [`key`]).
+pub(super) fn key_context(reuse: InitializerReuse<'_>, factory_policy: u128) -> u128 {
     // The version tag, both policies and the resource context are identical for every write of one classification, so
     // the key carries their 128-bit digest instead of the roughly 100 bytes themselves (one key per initializer write
     // is retained several times over).
@@ -336,9 +357,13 @@ pub(super) fn key(
         }
         None => context.push(0),
     }
+    xxhash_rust::xxh3::xxh3_128(&context)
+}
+/// [`key`] from its context digest and the write's locator (`fragment_locator`), without the duplicate count.
+pub(super) fn key_in(context: u128, write: &InitializerWrite, fact: ModifierFact, locator: &[u8]) -> Vec<u8> {
     let mut key = Vec::with_capacity(64);
     key.push(7);
-    key.extend_from_slice(&xxhash_rust::xxh3::xxh3_128(&context).to_le_bytes());
+    key.extend_from_slice(&context.to_le_bytes());
     match fact {
         ModifierFact::Known(flags) => {
             key.push(0);
@@ -354,9 +379,7 @@ pub(super) fn key(
     key.push(u8::from(
         write.source_site == dm_ir::InitializerSite::Declaration,
     ));
-    key.extend_from_slice(&crate::initializer_lowering::receipts::fragment_locator(
-        write,
-    ));
+    key.extend_from_slice(locator);
     key
 }
 pub(super) fn retain_roster(reuse: InitializerReuse<'_>, keys: &[Arc<[u8]>]) {
@@ -415,6 +438,28 @@ impl SemanticClassification {
         }
     }
 
+    /// The pending write of a classification kept by key: the stored result bound to `write` at `ordinal` with the
+    /// runtime value the row kept (what `bind` gives for an equal write, without binding again).
+    pub(super) fn reused_pending(
+        self: &Arc<Self>,
+        write: &InitializerWrite,
+        ordinal: usize,
+        runtime_value: Option<RuntimeValue>,
+    ) -> PendingWrite {
+        PendingWrite {
+            write: ClassifiedWrite {
+                source_features: self.source_features,
+                source_ordinal: ordinal,
+                write: write.clone(),
+                default: self.default.clone(),
+                phase: self.phase,
+                runtime_value,
+            },
+            key: None,
+            accepted: Some(Arc::clone(self)),
+            parsed_runtime_source: None,
+        }
+    }
     pub(super) fn token_key(&self) -> Option<&Arc<[u8]>> {
         self.key.as_ref()
     }
@@ -620,6 +665,39 @@ pub(super) fn classify_one_keyed_grouped_in(
     tokens: Option<&super::token_owner::RequestTokens>,
     admission: Option<&super::super::current_admission::Admission<'_, '_>>,
 ) -> Result<PendingWrite, ClassificationFailure> {
+    classify_one_recorded(
+        write,
+        symbols,
+        evaluator,
+        fact,
+        ordinal,
+        factory,
+        reuse,
+        prepared_key,
+        receipt_pool,
+        shared_write,
+        tokens,
+        admission,
+    )
+    .map(|(pending, _)| pending)
+}
+/// [`classify_one_keyed_grouped_in`], also handing back the receipt the accepted classification is stored with (the
+/// visited variant's, or the one just recorded), when the store holds it and the request has an admission.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn classify_one_recorded(
+    write: &InitializerWrite,
+    symbols: &SymbolTable,
+    evaluator: &dyn CapturedInitializerEvaluator,
+    fact: ModifierFact,
+    ordinal: usize,
+    factory: ParallelEvaluator<'_>,
+    reuse: InitializerReuse<'_>,
+    prepared_key: Option<&Arc<[u8]>>,
+    receipt_pool: Option<&ReceiptPool>,
+    shared_write: Option<&Arc<InitializerWrite>>,
+    tokens: Option<&super::token_owner::RequestTokens>,
+    admission: Option<&super::super::current_admission::Admission<'_, '_>>,
+) -> Result<(PendingWrite, Option<super::super::current_admission::ResolverReceipt>), ClassificationFailure> {
     static ITEM: dm_profile::Accumulator = dm_profile::Accumulator::new("init.value.item");
     static VISIT: dm_profile::Accumulator = dm_profile::Accumulator::new("init.value.visit");
     static BIND: dm_profile::Accumulator = dm_profile::Accumulator::new("init.value.bind");
@@ -639,7 +717,7 @@ pub(super) fn classify_one_keyed_grouped_in(
         .pop()
         .ok_or("initializer classification produced no write")?;
         pending.write.source_ordinal = ordinal;
-        return Ok(pending);
+        return Ok((pending, None));
     };
     let key = prepared_key.expect("certified classification has a prepared key");
     let input = ClassificationInput::new(
@@ -661,6 +739,7 @@ pub(super) fn classify_one_keyed_grouped_in(
         crate::lowering_memo::RecordingResolver::new(&host);
     let mut result = None;
     let mut hit = false;
+    let mut held = None;
     let captured =
         factory
             .factory
@@ -670,20 +749,32 @@ pub(super) fn classify_one_keyed_grouped_in(
                     "initializer recording factory invoked twice"
                 );
                 let visit_timer = VISIT.time();
-                let visited = super::super::current_admission::visit(
-                    &reuse.store.values,
-                    key,
-                    &host,
-                    admission,
-                    &mut |value| value.input.as_ref() == Some(&input),
-                )
-                .0;
+                let mut accept = |value: &Arc<SemanticClassification>| value.input.as_ref() == Some(&input);
+                let visited = match admission {
+                    Some(admission) => super::super::current_admission::visit_receipted(
+                        &reuse.store.values,
+                        key,
+                        admission,
+                        &mut accept,
+                    )
+                    .map(|(value, receipt)| (value, Some(receipt))),
+                    None => super::super::current_admission::visit(
+                        &reuse.store.values,
+                        key,
+                        &host,
+                        None,
+                        &mut accept,
+                    )
+                    .0
+                    .map(|value| (value, None)),
+                };
                 drop(visit_timer);
-                if let Some(value) = visited {
+                if let Some((value, receipt)) = visited {
                     let _bind = BIND.time();
                     if let Some(mut current) = value.bind(write, symbols, ordinal) {
                         current.accepted = Some(Arc::clone(&value));
                         hit = true;
+                        held = receipt;
                         result = Some(Ok(vec![current]));
                         return;
                     }
@@ -745,7 +836,7 @@ pub(super) fn classify_one_keyed_grouped_in(
         let Some(mut value) = SemanticClassification::capture(&mut pending, symbols) else {
             reuse.store.declined.fetch_add(1, Ordering::Relaxed);
             reuse.store.recomputed.fetch_add(1, Ordering::Relaxed);
-            return Ok(pending);
+            return Ok((pending, None));
         };
         value.input = Some(input);
         let reads = recorder.reads();
@@ -808,6 +899,7 @@ pub(super) fn classify_one_keyed_grouped_in(
             // Held clean in the answer reader index from now: the next request does not prove it read by read.
             if let Some(admission) = admission.filter(|_| stored.is_some()) {
                 admission.note_recorded(&noted);
+                held = Some(noted);
             }
             stored
         });
@@ -818,7 +910,8 @@ pub(super) fn classify_one_keyed_grouped_in(
         }
         reuse.store.recomputed.fetch_add(1, Ordering::Relaxed);
     }
-    Ok(pending)
+    let held = held.filter(|_| pending.accepted.is_some());
+    Ok((pending, held))
 }
 
 #[cfg(test)]

@@ -537,13 +537,12 @@ fn consuming_current_image_transfers_unique_words_and_invalidates_feature_receip
         LinkInventory::default(),
     )
     .unwrap();
-    let pointer = batch.units[0]
-        .current_image
-        .as_ref()
-        .unwrap()
-        .image
-        .words
-        .as_ptr();
+    let image = &batch.units[0].current_image.as_ref().unwrap().image;
+    let pointer = image.words.as_ptr();
+    // The link sources hold the unit's artifact while the images are issued, so its latest image keeps a copy for the
+    // next request (`LatestImage::link_counted`): the words are then shared, and taking them copies. Only words no one
+    // else holds move.
+    let unique = std::sync::Arc::strong_count(&image.words) == 1;
     let expected = batch
         .tables
         .link(
@@ -555,7 +554,7 @@ fn consuming_current_image_transfers_unique_words_and_invalidates_feature_receip
         .take_unit_image(0, &SourceBindings::default())
         .unwrap()
         .into_words();
-    assert_eq!(words.as_ptr(), pointer);
+    assert_eq!(words.as_ptr() == pointer, unique);
     assert_eq!(words.as_slice(), expected.words.as_slice());
     assert!(batch.units[0].current_image.is_none());
     assert!(batch.feature_images().is_empty());

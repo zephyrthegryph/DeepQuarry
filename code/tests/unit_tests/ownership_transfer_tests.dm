@@ -183,14 +183,14 @@ CAPABILITIES(/obj/item/storage/own_transfer_test_box)
 	W.set_canremove(TRUE)
 	told.Cut()
 
-	// Storage refusal: the destination box is full.
+	// Storage refusal: the destination box is full; its cell grid refuses for want of room (cell_grid/no_room).
 	var/obj/item/storage/own_transfer_test_box/box = allocate(/obj/item/storage/own_transfer_test_box, T)
 	var/obj/item/own_transfer_test_widget/filler = allocate(/obj/item/own_transfer_test_widget, T)
 	TEST_ASSERT(box.insert_item(filler), "the filler should go in the box")
 	TEST_ASSERT(!move_into(box, nameof(box.kept), W, H), "a full box refuses")
 	TEST_ASSERT_EQUAL(H.inventory_slot_id(W), slot, "the item refused by the box stays in its hand")
 	TEST_ASSERT_NULL(box.kept, "the box's var is untouched")
-	TEST_ASSERT(length(told) == 1 && findtext(told[1][2], "full"), "the user is told the box is full: [json_encode(told)]")
+	TEST_ASSERT(length(told) == 1 && findtext(told[1][2], "no room"), "the user is told the box has no room: [json_encode(told)]")
 	told.Cut()
 
 	// Once allowed, the same call goes through, into the box's storage slot.

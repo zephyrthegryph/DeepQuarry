@@ -13,7 +13,8 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { tryDirLock } from './lib/claim_lock';
+import { type DirLock, tryDirLock } from './lib/claim_lock';
+import { publishSourceDir, syncPublishSources } from './lib/dmbc_publish_source';
 import { execLowPriority } from './lib/low_priority';
 import { pruneStaleRunCopies, runCopyBase } from './lib/run_copies';
 import Juke from './juke/index.js';
@@ -94,7 +95,7 @@ import {
   verdigrisCacheKey,
 } from './lib/verdigris_cache';
 import { cargoWithIceRetry as runCargoWithIceRetry } from './lib/cargo_ice';
-import { cachedDmbcDir, cargoProfileArgs, compilerSourcesDirty, privateDmbcProfile, currentIsCommit, devCompilerDir, dmbcBinOverride, dmbcCacheDir, dmbcCacheKey, dmbcCacheKeyOnce, mayAdvanceCurrent, pruneDmbcVersions, publishDmbc, publishDmbcVersion, stageDmbcVersion, sharedDmbcBinDir, sharedDmbcBuildTarget, sharedDmbcExe, staleCargoArtifactSignature, storeDmbc } from './lib/dmbc_cache';
+import { analyzerChangesMissingFromCurrent, cachedDmbcDir, cargoProfileArgs, privateCompilerBuild, privateDmbcProfile, publishedDmbcProfile, currentIsCommit, devCompilerDir, dmbcBinOverride, dmbcCacheDir, dmbcCacheKey, dmbcCacheKeyOnce, mayAdvanceCurrent, pruneDmbcVersions, publishDmbc, publishDmbcVersion, stageDmbcVersion, sharedDmbcBinDir, sharedDmbcBuildTarget, sharedDmbcExe, staleCargoArtifactSignature, storeDmbc } from './lib/dmbc_cache';
 import { planPrewarm, runPrewarmBuild, warmAndPromote, type PrewarmDecision } from './lib/dmbc_prewarm';
 
 // Every build runs below normal priority, and so does everything it starts (DreamMaker, DreamChecker, dmbc and its daemon, cargo and
@@ -824,6 +825,18 @@ const analyzeStandalone = (): boolean => process.env.ANALYZE_STANDALONE === '1';
 
 /** Points ANALYZE_BIN at the compiler: a hard link (a copy where links fail) plus `<bin>.target` naming the compiler itself. */
 function linkAnalyzeToCompiler(): void {
+  // A checkout whose committed analyzer changes the published compiler lacks would lint with the published analyzer, not its own: refuse
+  // loudly (a private build covers uncommitted changes; DMBC_BIN names its compiler on purpose).
+  if (!dmbcBinOverride() && !privateCompilerBuild()) {
+    const missing = analyzerChangesMissingFromCurrent(process.cwd());
+    if (missing.length) {
+      Juke.logger.error(
+        `analyze: this checkout's analyzer differs from the published compiler's (${missing.length} file(s): ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ', ...' : ''}); ` +
+          'the lints would run the published analyzer, not this tree\'s. Run with ANALYZE_STANDALONE=1 (builds this tree\'s tools/analyze) until the change is on master and published.',
+      );
+      throw new Juke.ExitCode(1);
+    }
+  }
   const compiler = path.resolve(dmbcBinOverride() || sharedDmbcExe('dmbc'));
   if (!fs.existsSync(compiler)) {
     Juke.logger.warn(`analyze: the compiler ${compiler} is missing; the lint engine cannot run`);
@@ -1144,7 +1157,7 @@ let dmbcStaged: { id: string; plan: Extract<PrewarmDecision, { variant: unknown 
 const dmbcCacheHit = (): boolean => {
   dmbcPendingStore = null;
   dmbcStaged = null;
-  if (compilerSourcesDirty()) return false;
+  if (privateCompilerBuild()) return false;
   const cache = dmbcCacheDir();
   if (!cache) return false;
   const k = dmbcCacheKeyOnce(process.cwd());
@@ -1190,11 +1203,27 @@ const storeDmbcBuild = (): void => {
   if (!pending) return;
   dmbcPendingStore = null;
   try {
-    const built = `${sharedDmbcBuildTarget()}/release`;
+    const built = `${sharedDmbcBuildTarget()}/${publishedDmbcProfile()}`;
     storeDmbc(pending.cache, pending.key, pending.commit, `${built}/dmbc${process.platform === 'win32' ? '.exe' : ''}`, `${built}/dmbd${process.platform === 'win32' ? '.exe' : ''}`);
     Juke.logger.info(`dmbc cache: stored ${pending.key}`);
   } catch (error) {
     Juke.logger.warn(`dmbc cache: store failed: ${error instanceof Error ? error.message : error}`);
+  }
+};
+/** The publish lock (dmb-bin/publish.lock, beside the pointers it guards): one publish build at a time rewrites the publish sources,
+ * builds, stages and promotes. A held lock whose process is gone is broken by the next taker. */
+const takeDmbcPublishLock = async (): Promise<DirLock> => {
+  const lock = `${sharedDmbcBinDir()}/publish.lock`;
+  fs.mkdirSync(path.dirname(lock), { recursive: true });
+  let said = false;
+  for (;;) {
+    const held = tryDirLock(lock, 6 * 3600_000);
+    if (held) return held;
+    if (!said) {
+      Juke.logger.info(`dmbc: waiting for the publish lock ${lock} (another checkout is publishing the compiler)`);
+      said = true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2000));
   }
 };
 export const DmbcTarget = new Juke.Target({
@@ -1225,62 +1254,80 @@ export const DmbcTarget = new Juke.Target({
     }
     // One cargo build at a time machine-wide; the slot script queues and reclaims crashed holders.
     const slots = 'tools/machine_slots.sh';
-    // Compiler development builds into a private target and publishes nothing; every other build shares one target. A private build
-    // may use the fast development profile (DMBC_PROFILE=dev-fast, tools/dmb/README.md "Build profiles"); a published one never does.
-    const privateBuild = compilerSourcesDirty();
-    const profile = privateBuild ? privateDmbcProfile() : 'release';
-    if (!privateBuild && process.env.DMBC_PROFILE && process.env.DMBC_PROFILE !== 'release') {
-      Juke.logger.warn(`dmbc: DMBC_PROFILE=${process.env.DMBC_PROFILE} applies only to a private build (uncommitted compiler sources); building the published compiler with release`);
-    }
-    const cargo = ['cargo', 'build', ...cargoProfileArgs(profile), '-p', 'dmbc', '--manifest-path', 'tools/dmb/Cargo.toml'];
-    const target = privateBuild ? devCompilerDir() : sharedDmbcBuildTarget();
-    const runCargo = (args: string[], extraEnv: Record<string, string> = {}) =>
-      fs.existsSync(slots)
-        ? // WAIT_CALLER_WINPID: the waiter leaves the queue when this build is gone (a bash started by a native process sees PPID 1), so it never
-          // starts cargo minutes later with no console, which opened a visible bash.exe window (tools/lib/lockfile.sh "the caller watch")
-          Juke.exec('bash', [slots, 'run', 'cargo', '--label', 'dmbc', '--', ...args], { env: { ...process.env, CARGO_TARGET_DIR: target, WAIT_CALLER_WINPID: String(process.pid), ...extraEnv }, throw: false })
-        : Juke.exec(args[0], args.slice(1), { env: { ...process.env, CARGO_TARGET_DIR: target, ...extraEnv }, throw: false });
-    let result = await runCargo(cargo);
-    if (result.code !== 0 && staleCargoArtifactSignature(result.combined ?? '')) {
-      // The one shared target is written by builds of different checkouts and revisions. A compile error that says a method or item
-      // that exists in the source is missing ("no method named evict_to_budget") is stale incremental or fingerprint state, not a
-      // code error: drop the workspace crates' artifacts and the incremental cache and build once more, non-incrementally.
-      Juke.logger.warn('dmbc: the cargo build failed with a stale-artifact signature; cleaning the workspace crates and retrying once');
-      const meta = spawnSync('cargo', ['metadata', '--no-deps', '--format-version', '1', '--manifest-path', 'tools/dmb/Cargo.toml'], { windowsHide: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, CARGO_TARGET_DIR: target } });
-      let names: string[] = [];
-      try {
-        names = (JSON.parse(meta.stdout).packages as { name: string }[]).map((pkg) => pkg.name);
-      } catch {
-        // no metadata: the incremental directory removal below still applies
+    // Compiler development (uncommitted compiler sources, or DMBC_PROFILE asking for a profile `current` is not) builds this checkout's
+    // tree into a private target and publishes nothing. The published compiler is built from the one publish source tree (HEAD's compiler
+    // sources copied into dmbc_publish_source.ts's mirror, a changed file rewritten and nothing else touched) into the one shared target,
+    // with the published profile (dev-fast; release in CI): a one-line edit recompiles what that file reaches, incrementally, whichever
+    // worktree publishes. The publish lock keeps two publishers from rewriting the mirror under each other's build.
+    const privateBuild = privateCompilerBuild();
+    const profile = privateBuild ? privateDmbcProfile() : publishedDmbcProfile();
+    const publishLock = privateBuild ? null : await takeDmbcPublishLock();
+    try {
+      let manifest = 'tools/dmb/Cargo.toml';
+      if (!privateBuild) {
+        const src = publishSourceDir();
+        const sync = syncPublishSources(process.cwd(), src);
+        Juke.logger.info(`dmbc: publish sources ${src}: ${sync.written.length} file(s) written, ${sync.removed.length} removed of ${sync.files} (${sync.seconds.toFixed(1)} s)${sync.written.length && sync.written.length <= 5 ? `: ${sync.written.join(', ')}` : ''}`);
+        manifest = `${src}/tools/dmb/Cargo.toml`;
       }
-      fs.rmSync(`${target}/${profile}/incremental`, { recursive: true, force: true });
-      if (names.length) await runCargo(['cargo', 'clean', ...cargoProfileArgs(profile), '--manifest-path', 'tools/dmb/Cargo.toml', ...names.flatMap((n) => ['-p', n])]);
-      result = await runCargo(cargo, { CARGO_INCREMENTAL: '0' });
-    }
-    if (result.code !== 0) throw new Error(`dmbc: cargo build failed (exit ${result.code})`);
-    if (privateBuild) {
-      Juke.logger.info(`dmbc: private compiler build at ${target}/${profile} (profile ${profile}; not published; this checkout runs it)`);
-      return;
-    }
-    const published = dmbcCacheKey(process.cwd());
-    const builtDir = `${sharedDmbcBuildTarget()}/release`;
-    if ('bypass' in published) {
-      publishDmbc(builtDir);
-    } else {
-      const binDir = sharedDmbcBinDir();
-      const forTree = { root: process.cwd(), commit: published.commit };
-      const plan = planPrewarm(binDir);
-      const id = 'skipped' in plan ? null : stageDmbcVersion(builtDir, binDir, forTree);
-      if (!('skipped' in plan) && id) {
-        await warmAndPromote(plan, binDir, id, (variant) => runPrewarmBuild(process.cwd(), binDir, id, variant), (message) => Juke.logger.info(message));
+      const cargo = ['cargo', 'build', ...cargoProfileArgs(profile), '-p', 'dmbc', '--manifest-path', manifest];
+      const target = privateBuild ? devCompilerDir() : sharedDmbcBuildTarget();
+      const cargoStarted = Date.now();
+      const runCargo = (args: string[], extraEnv: Record<string, string> = {}) =>
+        fs.existsSync(slots)
+          ? // WAIT_CALLER_WINPID: the waiter leaves the queue when this build is gone (a bash started by a native process sees PPID 1), so it never
+            // starts cargo minutes later with no console, which opened a visible bash.exe window (tools/lib/lockfile.sh "the caller watch")
+            Juke.exec('bash', [slots, 'run', 'cargo', '--label', 'dmbc', '--', ...args], { env: { ...process.env, CARGO_TARGET_DIR: target, WAIT_CALLER_WINPID: String(process.pid), ...extraEnv }, throw: false })
+          : Juke.exec(args[0], args.slice(1), { env: { ...process.env, CARGO_TARGET_DIR: target, ...extraEnv }, throw: false });
+      let result = await runCargo(cargo);
+      if (result.code !== 0 && staleCargoArtifactSignature(result.combined ?? '')) {
+        // The one shared target is written by builds of different checkouts and revisions. A compile error that says a method or item
+        // that exists in the source is missing ("no method named evict_to_budget") is stale incremental or fingerprint state, not a
+        // code error: drop the workspace crates' artifacts and the incremental cache and build once more, non-incrementally.
+        Juke.logger.warn('dmbc: the cargo build failed with a stale-artifact signature; cleaning the workspace crates and retrying once');
+        const meta = spawnSync('cargo', ['metadata', '--no-deps', '--format-version', '1', '--manifest-path', manifest], { windowsHide: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, CARGO_TARGET_DIR: target } });
+        let names: string[] = [];
+        try {
+          names = (JSON.parse(meta.stdout).packages as { name: string }[]).map((pkg) => pkg.name);
+        } catch {
+          // no metadata: the incremental directory removal below still applies
+        }
+        fs.rmSync(`${target}/${profile}/incremental`, { recursive: true, force: true });
+        if (names.length) await runCargo(['cargo', 'clean', ...cargoProfileArgs(profile), '--manifest-path', manifest, ...names.flatMap((n) => ['-p', n])]);
+        result = await runCargo(cargo, { CARGO_INCREMENTAL: '0' });
+      }
+      if (result.code !== 0) throw new Error(`dmbc: cargo build failed (exit ${result.code})`);
+      Juke.logger.info(`dmbc: cargo build (${profile}) took ${((Date.now() - cargoStarted) / 1000).toFixed(0)} s, the wait for the cargo slot included`);
+      if (privateBuild) {
+        Juke.logger.info(`dmbc: private compiler build at ${target}/${profile} (profile ${profile}; not published; this checkout runs it)`);
+        return;
+      }
+      const published = dmbcCacheKey(process.cwd());
+      const builtDir = `${sharedDmbcBuildTarget()}/${profile}`;
+      if ('bypass' in published) {
+        publishDmbc(builtDir);
       } else {
-        if (!('skipped' in plan)) plan.release();
-        else Juke.logger.info(`dmbc prewarm skipped: ${plan.skipped}`);
-        publishDmbc(builtDir, forTree);
+        const binDir = sharedDmbcBinDir();
+        const forTree = { root: process.cwd(), commit: published.commit };
+        const plan = planPrewarm(binDir);
+        const id = 'skipped' in plan ? null : stageDmbcVersion(builtDir, binDir, forTree);
+        if (!('skipped' in plan) && id) {
+          // The staged copy is ours: the target may be rebuilt by the next publisher from here on, so store first, then free the lock
+          // for the prewarm (a game compile with the new compiler, minutes) instead of making every other publisher wait through it.
+          storeDmbcBuild();
+          publishLock?.release();
+          await warmAndPromote(plan, binDir, id, (variant) => runPrewarmBuild(process.cwd(), binDir, id, variant), (message) => Juke.logger.info(message));
+        } else {
+          if (!('skipped' in plan)) plan.release();
+          else Juke.logger.info(`dmbc prewarm skipped: ${plan.skipped}`);
+          publishDmbc(builtDir, forTree);
+        }
       }
+      storeDmbcBuild();
+    } finally {
+      publishLock?.release();
     }
     pruneDmbcVersions();
-    storeDmbcBuild();
   },
 });
 

@@ -390,8 +390,11 @@
 	TEST_ASSERT_EQUAL(length(GLOB.chemical_reaction_logs), before + 1, "the chemistry log takes the rule's entry")
 	var/obj/item/reagent_containers/glass/beaker/B = allocate(/obj/item/reagent_containers/glass/beaker, test_floor())
 	B.reagents.set_maximum_volume(1000)
+	// The mix is made on ice (its holds window, T0C - 40 to T0C + 12, code/content/reagents/reactions/instant/chemistry.dm): at room temperature the
+	// two acids stay apart (chem_nitrating_mix_is_made_in_an_ice_bath), so the beaker starts at 0 C, as the outcome pins start a rule in its band.
+	B.inherit_heat(T0C)
 	var/emitted = xform_contract_emissions()
 	B.reagents.add_reagent(REAGENT_ID_NITRICACID, 5)
 	B.reagents.add_reagent(REAGENT_ID_SACID, 5)
-	TEST_ASSERT(B.reagents.has_reagent(REAGENT_ID_NITRATINGMIX), "the rule fired")
+	TEST_ASSERT(B.reagents.has_reagent(REAGENT_ID_NITRATINGMIX), "the rule fired at [round(B.get_temperature() - T0C, 0.1)] C: [B.reagents.get_reagents()]")
 	TEST_ASSERT(xform_contract_emissions() > emitted, "its product emitted a contract event")
