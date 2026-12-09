@@ -10,7 +10,7 @@
 	name = GAME_SPACE_BATTLE
 	desc = "A game with the goal to destroy the opponent's ships."
 	icon_state = "gamble_space"
-	game_ui = /datum/board_game/space_battle
+	game_ui_type = /datum/board_game/space_battle
 
 /datum/board_game/space_battle
 	name = GAME_SPACE_BATTLE

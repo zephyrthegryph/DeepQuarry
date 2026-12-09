@@ -29,7 +29,6 @@
 	anchored = TRUE
 	density = TRUE
 	can_atmos_pass = ATMOS_PASS_PROC
-	circuit = /obj/item/circuitboard/machine/power_compressor
 	var/tmp/obj/machinery/power/turbine/turbine
 	var/datum/gas_mixture/gas_contained
 	var/tmp/turf/simulated/inturf
@@ -48,7 +47,7 @@
 // while it is started (compressor_step(); a starter motor brings it to 1000 rpm), and its turbine turns the compressor's rpm into power
 // (turbine_step(): ((rpm / TURBGENQ) ^ TURBGENG) * TURBGENQ * productivity W for the next power step) and vents the gas behind it.
 CAPABILITIES(/obj/machinery/compressor)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/machine/power_compressor, maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(machine_usage(wrench_time = 2 SECONDS))
 	setup(PROC_REF(prepare_compressor_pair))
 	default_parts()
@@ -70,7 +69,6 @@ CAPABILITIES(/obj/machinery/compressor)
 	icon_state = "turbine"
 	anchored = TRUE
 	density = TRUE
-	circuit = /obj/item/circuitboard/machine/power_turbine
 	var/tmp/obj/machinery/compressor/compressor
 	var/tmp/turf/simulated/outturf
 	var/lastgen
@@ -84,7 +82,6 @@ CAPABILITIES(/obj/machinery/compressor)
 	desc = "A computer to remotely control a gas turbine."
 	icon_keyboard = "tech_key"
 	icon_screen = "turbinecomp"
-	circuit = VARIANT(/obj/item/circuitboard/turbine_control)
 	var/tmp/obj/machinery/compressor/compressor
 	/// The vent blast doors found by locate_machinery() (relation list).
 	var/list/obj/machinery/door/blast/doors
@@ -261,7 +258,7 @@ CAPABILITIES(/obj/machinery/compressor)
 		look.overlay(image('icons/obj/pipes.dmi', "turb-o", FLY_LAYER))
 
 CAPABILITIES(/obj/machinery/power/turbine)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/machine/power_turbine, maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(machine_usage(wrench_time = 2 SECONDS))
 	setup(PROC_REF(prepare_turbine_pair))
 	default_parts()
@@ -328,6 +325,7 @@ CAPABILITIES(/obj/machinery/computer/turbine_computer)
 	op("power-off", ui_act("power-off"), then(PROC_REF(ui_act_power_off)))
 	op("reconnect", ui_act("reconnect"), then(PROC_REF(ui_act_reconnect)))
 	op("doors", ui_act("doors"), then(PROC_REF(ui_act_doors)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/turbine_control)))
 
 /// /obj/machinery/computer/turbine_computer's window data.
 /obj/machinery/computer/turbine_computer/ui_data(datum/act/eval/A)

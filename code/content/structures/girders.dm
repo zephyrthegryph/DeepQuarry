@@ -326,7 +326,7 @@ MSG_DEF_SELF(girder/slicing, span_notice("Now slicing apart the girder..."))
 	icon_state= "cultgirder"
 	max_integrity = 250
 	cover = 70
-	girder_material = "cult"
+	default_material = MAT_CULT
 	applies_material_colour = 0
 
 /obj/structure/girder/cult/draw(datum/look/look)
@@ -354,7 +354,7 @@ MSG_DEF_SELF(girder/slicing, span_notice("Now slicing apart the girder..."))
 	icon_state = "girder_resin"
 	max_integrity = 225
 	cover = 60
-	girder_material = MAT_RESIN
+	default_material = MAT_RESIN
 
 /obj/structure/girder/bay
 	wall_type = /turf/simulated/wall/bay

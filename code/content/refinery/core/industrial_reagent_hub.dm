@@ -5,13 +5,13 @@
 	density = FALSE
 	anchored = TRUE
 	use_power = USE_POWER_OFF // Does not require power for pipes
-	circuit = VARIANT(/obj/item/circuitboard/industrial_reagent_hub)
 	default_max_vol = 0
 
 CAPABILITIES(/obj/machinery/reagent_refinery/hub)
 	configure(uses_power(idle = 0, active = 0))
 	without(CAP_REAGENTS) // a hub holds nothing: it moves a tanker's load
 	after_init(0, then(PROC_REF(apply_default_parts)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/industrial_reagent_hub)))
 
 /obj/machinery/reagent_refinery/hub/refinery_step()
 	if(!anchored)

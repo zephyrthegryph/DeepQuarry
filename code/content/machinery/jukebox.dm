@@ -12,7 +12,6 @@
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/jukebox)
 	volume = 0.5
 
 	// Vars for hacking
@@ -24,7 +23,7 @@
 	var/datum/track/current_track
 
 CAPABILITIES(/obj/machinery/media/jukebox)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/jukebox), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(machine_usage(interface_sound = SFX_MACHINES_BUTTONBEEP))
 	setup(PROC_REF(validate_track_library))
 	configure(uses_power(channel = EQUIP, idle = 10, active = 100))
@@ -338,7 +337,6 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 	hacked = TRUE
 
 	use_power = USE_POWER_OFF
-	circuit = null
 
 	var/list/custom_tracks
 
@@ -351,6 +349,7 @@ CAPABILITIES(/obj/machinery/media/jukebox/ghost)
 	// its legacy interactions replaced the jukebox's (no ..()): a ghost jukebox takes no touch or item
 	without("fingerprint")
 	without("interact")
+	configure(machine_rules(circuit_type = TRAIT_NONE))
 
 // Just junk to make it sneaky - I wish a lot more stuff was on /obj/machinery/media instead of /jukebox so I could use that.
 /obj/machinery/media/jukebox/ghost/is_incorporeal()

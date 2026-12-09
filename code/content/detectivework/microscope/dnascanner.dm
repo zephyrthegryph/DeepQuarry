@@ -6,7 +6,6 @@
 	icon_state = "dnaopen"
 	anchored = TRUE
 	density = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/dna_analyzer)
 
 	var/tmp/obj/item/forensics/swab/bloodsamp
 	var/scanner_progress = 0 as num
@@ -41,7 +40,7 @@
 	return OP_OK
 
 CAPABILITIES(/obj/machinery/dnaforensics)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/dna_analyzer), maintenance_flags = MACHINE_MAINT_STANDARD))
 	silicon_ui()
 	ref_one(nameof(bloodsamp), /obj/item/forensics/swab)
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(scanning), wakes_on = list(nameof(scanning)))

@@ -32,7 +32,7 @@
 	warmup_time = 0
 	can_cloak = TRUE
 	cloaked = FALSE
-	shuttle_area = /area/shuttle/response_ship/start
+	shuttle_area = list(/area/shuttle/response_ship/start)
 	current_location_tag = "response_ship_start"
 	docking_controller_tag = "response_shuttle"
 	web_master_type = /datum/shuttle_web_master/ert

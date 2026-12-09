@@ -16,7 +16,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/space/void/zaddat)
 	name = "\improper Hegemony Shroud"
 	desc = "A Hegemony environment suit, still favored by the Spacer Zaddat because of its durability and ease of manufacture."
 	icon_state = "zaddat_hegemony"
-	hood = new/obj/item/clothing/head/helmet/space/void/zaddat //shrouds come with helmets built-in
+	hood_type = /obj/item/clothing/head/helmet/space/void/zaddat //shrouds come with helmets built-in
 	var/has_been_customized = FALSE as num
 
 	breach_threshold = 12
@@ -132,7 +132,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void/zaddat)
 	desc = "This rugged Shroud was created by the Xozi Engineering Guild."
 	icon_state = "zaddat_engie"
 	item_state = "zaddat_engie"
-	hood = new/obj/item/clothing/head/helmet/space/void/zaddat/engineer
+	hood_type = /obj/item/clothing/head/helmet/space/void/zaddat/engineer
 
 
 /obj/item/clothing/head/helmet/space/void/zaddat/engineer
@@ -146,7 +146,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void/zaddat)
 	desc = "This distinctive steel-plated Shroud was popularized by the Noble Guild."
 	icon_state = "zaddat_knight"
 	item_state = "zaddat_knight"
-	hood = new/obj/item/clothing/head/helmet/space/void/zaddat/security
+	hood_type = /obj/item/clothing/head/helmet/space/void/zaddat/security
 
 /obj/item/clothing/head/helmet/space/void/zaddat/security
 	name = "\improper Security Knight's Shroud helm"

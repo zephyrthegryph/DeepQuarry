@@ -5,7 +5,6 @@
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/industrial_reagent_waste_processor)
 	default_max_vol = CARGOTANKER_VOLUME
 
 CAPABILITIES(/obj/machinery/reagent_refinery/waste_processor)
@@ -14,6 +13,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/waste_processor)
 	climb()
 	op("waste_processor_drain_trolley", item(/obj/vehicle/train/trolley_tank), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Drain into processor"), then(PROC_REF(interaction_drain_trolley)))
 	op("waste_processor_drain_container", inputs(item(/obj/item/reagent_containers/glass), item(/obj/item/reagent_containers/food/drinks/glass2), item(/obj/item/reagent_containers/food/drinks/shaker)), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Dump into processor"), then(PROC_REF(interaction_drain_container)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/industrial_reagent_waste_processor)))
 
 /obj/machinery/reagent_refinery/waste_processor/refinery_step()
 	if(!anchored)

@@ -18,6 +18,7 @@
 		schemas_build()
 	var/checked = 0
 	var/skipped = 0
+	var/unreadable = 0
 	for(var/declared_type in GLOB.schemas)
 		var/list/by_var = GLOB.schemas[declared_type]
 		var/list/types = list(declared_type)
@@ -44,6 +45,12 @@
 					continue
 				var/datum/schema/S = by_var[var_name]
 				var/value = proto.initial_var_by_name(var_name)
+				var/current = proto.get_var_by_name(var_name)
+				if(islist(current) && !islist(value))
+					value = current // initial() of a var built by a list() initializer is not that list: the new instance holds it
+				if(!(isnum(value) || istext(value) || ispath(value) || islist(value) || isdatum(value) || isfile(value) || isicon(value)))
+					unreadable++ // initial() of a var built by a list() initializer is no value at all once New() has replaced the list
+					continue
 				if(isnull(value))
 					continue
 				var/list/problem = schema_check(S, value)
@@ -51,6 +58,6 @@
 				TEST_ASSERT(problem[1] != SCHEMA_REJECT, "[type]::[var_name] starts at [value], which its schema refuses ([problem[2]])")
 			qdel(proto, force = TRUE)
 	TEST_ASSERT(checked > 0, "at least one schema'd default was checked")
-	log_test("typed_values_defaults_fit: checked [checked] non-null schema'd defaults, skipped [skipped] types that need constructor arguments")
+	log_test("typed_values_defaults_fit: checked [checked] non-null schema'd defaults, skipped [skipped] types that need constructor arguments and [unreadable] list-initialized defaults initial() cannot read")
 
 #undef SCHEMA_FIT_SUBTYPE_SAMPLE

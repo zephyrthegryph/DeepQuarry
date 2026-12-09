@@ -55,7 +55,7 @@
 	var/fire_sound_text = "gunshot" as text
 	var/fire_anim = null
 	var/recoil = 0 as num|null		//screen shake
-	var/silenced = 0
+	var/silenced = 0 as num
 	var/muzzle_flash = 3 as num
 	var/accuracy = 0 as num   //Accuracy is measured in percents. +15 accuracy means that everything is effectively one tile closer for the purpose of miss chance, -15 means the opposite. launchers are not supported, at the moment.
 	var/scoped_accuracy = null

@@ -50,7 +50,7 @@
 
 /obj/effect/anomaly/fixture_a3_immortal
 	immortal = TRUE
-	anomaly_core = null
+	anomaly_core_type = null
 
 /datum/unit_test/a3_initialization/anomaly_countdown/Run()
 	scope_setup()

@@ -17,7 +17,6 @@ FIRE ALARM
 	use_power = USE_POWER_IDLE
 	panel_open = FALSE
 	var/seclevel
-	circuit = VARIANT(/obj/item/circuitboard/firealarm)
 	var/alarms_hidden = FALSE as num //If the alarms from this machine are visible on consoles
 
 	var/datum/looping_sound/alarm/fire_alarm/soundloop // Soundloops
@@ -50,6 +49,7 @@ CAPABILITIES(/obj/machinery/firealarm)
 	op("use_multitool", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(multitool_used)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(screwdriver_used)))
 	op("cut_out", tool(TOOL_WIRECUTTER), priority(OP_PRIORITY_DEFAULT), wait(0), label("Cut the wires"), needs(req(PROC_REF(maintenance_panel_open), silent = TRUE)), then(PROC_REF(wires_cut_out)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/firealarm)))
 
 /obj/machinery/firealarm/alarms_hidden
 	alarms_hidden = TRUE

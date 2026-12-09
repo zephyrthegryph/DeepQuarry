@@ -7,6 +7,8 @@
 	// A headset, so that talking parrots can yell at the crew over comms.
 	// If set to a type, on initialize it will be instantiated into that type.
 	var/obj/item/radio/headset/my_headset = null
+	/// The type my_headset starts as (owns_one(starts = nameof(my_headset_type))).
+	var/my_headset_type = null //: path /obj/item/radio/headset|null
 
 // Say list
 /datum/say_list/bird/poly
@@ -49,7 +51,7 @@
 CAPABILITIES(/mob/living/simple_mob/animal/passive/bird/parrot)
 	op("parrot_item", item(/obj/item), then(PROC_REF(parrot_interaction_item)))
 	op("parrot_hand_grab", hand(), ungated(), stance(I_GRAB), label("Take headset"), then(PROC_REF(parrot_interaction_hand_grab)))
-	owns_one(nameof(my_headset), starts = nameof(my_headset), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(my_headset), starts = nameof(my_headset_type), on_destroy = ON_DESTROY_CONTAINED)
 
 /// The grab-stance input of parrot_interaction_hand: the shared handler with its stance.
 /mob/living/simple_mob/animal/passive/bird/parrot/proc/parrot_interaction_hand_grab(datum/act/op/A)
@@ -117,14 +119,14 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/bird/parrot)
 	icon_dead = "poly-dead"
 	tt_desc = "E Ara macao"
 	attack_armor_pen = 20	//HE HAS THE B E A K
-	my_headset = /obj/item/radio/headset/headset_eng
+	my_headset_type = /obj/item/radio/headset/headset_eng
 
 CAPABILITIES(/mob/living/simple_mob/animal/passive/bird/parrot/poly)
 	configure(living_rules(say_list_type = /datum/say_list/bird/poly))
 
 // Best Bird with best headset.
 /mob/living/simple_mob/animal/passive/bird/parrot/poly/ultimate
-	my_headset = /obj/item/radio/headset/omni
+	my_headset_type = /obj/item/radio/headset/omni
 
 /mob/living/simple_mob/animal/passive/bird/parrot/kea
 	name = "kea"

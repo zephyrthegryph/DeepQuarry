@@ -18,7 +18,7 @@
 	var/flags = NONE as num                     // Various language flags.
 	var/native                        // If set, non-native speakers will have trouble speaking.
 	var/list/syllables                // Used when scrambling text for a non-speaker.
-	var/list/space_chance = 55        // Likelihood of getting a space in the random scramble string
+	var/space_chance = 55 as num        // Likelihood of getting a space in the random scramble string
 	var/machine_understands = 1 as num		  // Whether machines can parse and understand this language
 	var/list/partial_understanding	  // List of languages that can /somehwat/ understand it, format is: name = chance of understanding a word
 	var/ignore_adverb = FALSE as num 		  // For inaudible languages that we dont want adverb for

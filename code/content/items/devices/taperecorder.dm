@@ -11,7 +11,9 @@ MATERIAL_MIX(/obj/item/taperecorder, list(MAT_STEEL = 60,MAT_GLASS = 30))
 	var/emagged = 0.0 as num
 	var/playing = 0.0 as num
 	var/playsleepseconds = 0.0 as num
-	var/obj/item/rectape/mytape = /obj/item/rectape/random
+	var/obj/item/rectape/mytape
+	/// The type mytape starts as (owns_one(starts = nameof(mytape_type))).
+	var/mytape_type = /obj/item/rectape/random //: path /obj/item/rectape|null
 	COOLDOWN_DECLARE(canprint)
 
 CAPABILITIES(/obj/item/taperecorder)
@@ -24,7 +26,7 @@ CAPABILITIES(/obj/item/taperecorder)
 	membership(joins = REGISTRY_LISTENING_OBJECTS)
 	// The tape fills one second at a time while recording.
 	every(1 SECOND, then(PROC_REF(record_tick)), when = nameof(recording))
-	owns_one(nameof(mytape), /obj/item/rectape, starts = nameof(mytape))
+	owns_one(nameof(mytape), /obj/item/rectape, starts = nameof(mytape_type))
 	emag(list(needs(req(PROC_REF(emag_refusal))), then(PROC_REF(on_emag))), repeatable = TRUE, powered = FALSE)
 	// a tape goes in when there is none
 	op("insert_tape", item(/obj/item/rectape), label("Insert tape"), needs(req(PROC_REF(has_no_tape))), then(PROC_REF(interaction_item)))

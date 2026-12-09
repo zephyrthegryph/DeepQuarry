@@ -4,7 +4,6 @@
 	icon_keyboard = "rd_key"
 	icon_screen = "mecha"
 	req_access = list(ACCESS_ROBOTICS)
-	circuit = VARIANT(/obj/item/circuitboard/mecha_control)
 	var/list/located
 	var/screen = 0 as num
 	var/list/stored_data
@@ -42,6 +41,7 @@ CAPABILITIES(/obj/machinery/computer/mecha)
 	op("shock", ui_act("shock", arg("mt", schema_text(32))), then(PROC_REF(ui_act_shock)))
 	op("get_log", ui_act("get_log", arg("mt", schema_text(32))), then(PROC_REF(ui_act_get_log)))
 	op("clear_log", ui_act(), then(PROC_REF(ui_act_clear_log)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/mecha_control)))
 
 /// A beacon button names a beacon.
 /obj/machinery/computer/mecha/proc/beacon_named(datum/act/op/A)

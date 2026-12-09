@@ -4,7 +4,6 @@
 	desc = "Used to access the station's automated alert system."
 	icon_keyboard = "tech_key"
 	icon_screen = "alert:0"
-	circuit = VARIANT(/obj/item/circuitboard/stationalert_engineering)
 	var/datum/tgui_module/alarm_monitor/alarm_monitor
 	var/monitor_type = /datum/tgui_module/alarm_monitor/engineering
 	/// TRUE while a major alarm it watches is up: its screen shows the alert (screen_state()).
@@ -17,14 +16,19 @@ CAPABILITIES(/obj/machinery/computer/station_alert)
 	owns_one(nameof(alarm_monitor), /datum/tgui_module/alarm_monitor, starts = nameof(monitor_type))
 	op("station_alert_open_ui", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
 	op("open_ui_impl", remote(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/stationalert_engineering)))
+
+CAPABILITIES(/obj/machinery/computer/station_alert/security)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/stationalert_security)))
 
 /obj/machinery/computer/station_alert/security
 	monitor_type = /datum/tgui_module/alarm_monitor/security
-	circuit = VARIANT(/obj/item/circuitboard/stationalert_security)
+
+CAPABILITIES(/obj/machinery/computer/station_alert/all)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/stationalert_all)))
 
 /obj/machinery/computer/station_alert/all
 	monitor_type = /datum/tgui_module/alarm_monitor/all
-	circuit = VARIANT(/obj/item/circuitboard/stationalert_all)
 
 /obj/machinery/computer/station_alert/proc/subscribe_alarm_monitor()
 	alarm_monitor.register_alarm(src, "update_console_icon")

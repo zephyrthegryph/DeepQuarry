@@ -1,7 +1,6 @@
 /obj/machinery/computer/atmos_alert
 	name = "atmospheric alert computer"
 	desc = "Used to access the station's atmospheric sensors."
-	circuit = VARIANT(/obj/item/circuitboard/atmos_alert)
 	icon_keyboard = "atmos_key"
 	icon_screen = "alert:0"
 
@@ -23,6 +22,7 @@ CAPABILITIES(/obj/machinery/computer/atmos_alert)
 	interface("AtmosAlertConsole")
 	ui_shape(priority_alarms = list_of(row(name = schema_text(), ref = num())), minor_alarms = list_of(row(name = schema_text(), ref = num())))
 	op("clear", ui_act("clear", arg("ref", schema_ref(/datum/alarm))), then(PROC_REF(ui_act_clear)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/atmos_alert)))
 
 /obj/machinery/computer/atmos_alert/ui_data(datum/act/eval/A)
 	var/list/data = list()

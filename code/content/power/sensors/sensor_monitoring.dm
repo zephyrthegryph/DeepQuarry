@@ -11,7 +11,6 @@
 	//computer stuff
 	density = TRUE
 	anchored = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/powermonitor)
 	var/alerting = 0 as num
 	use_power = USE_POWER_IDLE
 	var/datum/tgui_module/power_monitor/power_monitor
@@ -36,6 +35,7 @@ CAPABILITIES(/obj/machinery/computer/power_monitor)
 	configure(uses_power(idle = 300, active = 300))
 	owns_one(nameof(power_monitor), starts = /datum/tgui_module/power_monitor)
 	op("use", hand(), label("Use"), ungated(), wait(0), when(req_empty_hand()), needs(req_operable()), then(PROC_REF(used)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/powermonitor)))
 
 
 /// A hand opens its monitor.

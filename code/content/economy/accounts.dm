@@ -209,7 +209,8 @@ SETTER(/datum/money_account, security_level)
 /datum/transaction
 	var/target_name = "" as text
 	var/purpose = "" as text
-	var/amount = 0
+	/// The amount moved, or the text shown for it (a negative amount in brackets).
+	var/amount = 0 //: num|text
 	var/date = "" as text
 	var/time = "" as text
 	var/source_terminal = "" as text

@@ -13,7 +13,7 @@
 	max_integrity = 200
 	anchored = 1 // Making them properly IMMOBILE. Like the Desc says? Yeah...
 
-	closet_appearance = /datum/decl/closet_appearance/secure_closet
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet
 
 
 MSG_DEF_SELF(secure_closet/close_first, "Close the locker first.")

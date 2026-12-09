@@ -35,7 +35,6 @@ MSG_DEF_SELF(sleeper/needs_beaker, "There is no beaker to drain into.")
 	density = TRUE
 	dir = 8
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/sleeper_console)
 
 CAPABILITIES(/obj/machinery/sleep_console)
 	configure(movable_motion(unacidable = TRUE))
@@ -49,6 +48,7 @@ CAPABILITIES(/obj/machinery/sleep_console)
 	interface("Sleeper", title = "Sleeper", forwards = nameof(sleeper))
 	ui_shape(amounts = list_of(int()), maxchem = num(), dialysis = bool(), stomachpumping = bool(), auto_eject_dead = bool(), hasOccupant = bool(), occupant = nullable(row(name = schema_text(), stat = int(), vitality = num(), critical = bool(), diagnosis = diagnosis_report(), hasBlood = bool(), bodyTemperature = num(), maxTemp = num(), temperatureSuitability = int(), btCelsius = num(), btFaren = num(), pulse = nullable(num()), bloodLevel = nullable(num()), bloodMax = nullable(num()), bloodPercent = nullable(num()))), isBeakerLoaded = bool(), beakerMaxSpace = num(), beakerFreeSpace = num(), stasis = schema_text(), chemicals = list_of(row(title = schema_text(), id = schema_text(), occ_amount = num(), pretty_amount = num(), injectable = bool(), overdosing = bool(), od_warning = bool())))
 	extend("ui_open", binds(item(/obj/item)), needs(req_paired(nameof(sleeper)), req_closed(SPACE_PANEL)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/sleeper_console)))
 
 /// Dark while it has no power.
 /obj/machinery/sleep_console/draw(datum/look/look)
@@ -63,7 +63,6 @@ CAPABILITIES(/obj/machinery/sleep_console)
 	density = TRUE
 	anchored = TRUE
 	flags = REMOTEVIEW_ON_ENTER
-	circuit = VARIANT(/obj/item/circuitboard/sleeper)
 	var/list/available_chemicals
 	var/static/list/base_chemicals = list(REAGENT_ID_INAPROVALINE = REAGENT_INAPROVALINE, REAGENT_ID_PARACETAMOL = REAGENT_PARACETAMOL, REAGENT_ID_ANTITOXIN = REAGENT_ANTITOXIN, REAGENT_ID_DEXALIN = REAGENT_DEXALIN)
 	/// The doses a chemical button gives.
@@ -88,7 +87,7 @@ CAPABILITIES(/obj/machinery/sleep_console)
 
 CAPABILITIES(/obj/machinery/sleeper)
 	cell_grid(w = 1, h = 2, holds = nameof(beaker))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/sleeper), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(movable_motion(unacidable = TRUE))
 	configure(uses_power(idle = 15, active = 200))
 	machine_basics(repair = NONE)

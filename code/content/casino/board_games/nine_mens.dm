@@ -17,7 +17,7 @@
 	name = GAME_NINE_MENS_MORRIS
 	desc = "A classic nine_mens game."
 	icon_state = "gamble_ninemen"
-	game_ui = /datum/board_game/nine_mens
+	game_ui_type = /datum/board_game/nine_mens
 
 /datum/board_game/nine_mens
 	name = GAME_NINE_MENS_MORRIS

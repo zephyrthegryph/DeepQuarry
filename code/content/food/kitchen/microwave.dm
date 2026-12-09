@@ -22,7 +22,6 @@
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 	flags = MICROWAVE_FLAGS
-	circuit = /obj/item/circuitboard/microwave
 	var/operating = FALSE as num
 	var/dirty = 0 as num // = {0..100} Does it need cleaning?
 	var/broken = NOT_BROKEN as num // ={0,1,2} How broken is it???
@@ -49,7 +48,7 @@ MSG_DEF(microwave/ejecting, span_notice("You try to open %T% and remove its cont
 CAPABILITIES(/obj/machinery/microwave)
 	cell_grid(w = nameof(/obj/machinery/microwave::grid_w), h = nameof(/obj/machinery/microwave::grid_h), slot = CONTAINER_SLOT_MICROWAVE)
 	slot(CONTAINER_SLOT_MICROWAVE, fits = part_make(/datum/entry/part/req/storage/cells))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_PANEL | MACHINE_MAINT_FRAME))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/microwave, maintenance_flags = MACHINE_MAINT_PANEL | MACHINE_MAINT_FRAME))
 	configure(movable_motion(unacidable = TRUE))
 	configure(machine_usage(interface_sound = SFX_BUTTON, click_volume = 30))
 	default_parts()

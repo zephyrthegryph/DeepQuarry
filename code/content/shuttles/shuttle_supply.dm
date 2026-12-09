@@ -100,7 +100,7 @@
 /datum/shuttle/autodock/ferry/supply/cargo
 	name = "Supply"
 	location = FERRY_LOCATION_OFFSITE
-	shuttle_area = /area/shuttle/supply
+	shuttle_area = list(/area/shuttle/supply)
 	warmup_time = 10
 	landmark_offsite_tag = "supply_cc"
 	landmark_station_tag = "supply_station"

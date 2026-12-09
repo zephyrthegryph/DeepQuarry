@@ -6,7 +6,6 @@
 	icon_screen = null
 	light_range_on = 2
 	network = list(NETWORK_BODYCAM)
-	circuit = /obj/item/circuitboard/security/telescreen/bodycamera
 	camera_datum_type = /datum/tgui_module/camera/bigscreen
 
 	var/obj/item/radio/bradio = null
@@ -32,6 +31,7 @@ CAPABILITIES(/obj/machinery/computer/security/telescreen/bodycamera)
 	ref_one(nameof(the_camera), /obj/item/clothing/accessory/bodycam)
 	setup(PROC_REF(make_pinboard))
 	setup(PROC_REF(tune_bodycam_radio))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/security/telescreen/bodycamera))
 
 /// The pinboard the feed is shown on, cut to the screen, once it is made (setup(), before its radio is tuned).
 /obj/machinery/computer/security/telescreen/bodycamera/proc/make_pinboard()

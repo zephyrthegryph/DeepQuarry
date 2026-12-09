@@ -10,7 +10,6 @@
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/papershredder)
 	var/max_paper = 10 as num
 	var/paperamount = 0 as num
 	var/static/list/shred_amounts = list(
@@ -24,7 +23,7 @@
 
 
 CAPABILITIES(/obj/machinery/papershredder)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/papershredder), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(uses_power(idle = 10, active = 200, channel = EQUIP))
 	climb()
 	op("empty_into", item(/obj/item/storage), priority(OP_PRIORITY_DEFAULT - 1), label("Empty into"), then(PROC_REF(interaction_empty_into)))

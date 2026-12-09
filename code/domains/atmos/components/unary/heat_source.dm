@@ -1,6 +1,6 @@
 
 CAPABILITIES(/obj/machinery/atmospherics/unary/heater)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/unary_atmos/heater, maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(TYPE_PROC_REF(/obj/machinery, default_apply_parts))
 	configure(uses_power(idle = 5))
 	hose_sockets(list(/datum/hose_connector/input, /datum/hose_connector/output))
@@ -34,7 +34,6 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/heater)
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_OFF
-	circuit = /obj/item/circuitboard/unary_atmos/heater
 
 	var/max_temperature = T20C + 680 as num
 	var/internal_volume = 600 as num	//L
@@ -87,7 +86,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/heater)
 /obj/machinery/atmospherics/unary/heater/proc/reconsider(datum/act/A)
 	var/on = !!(operable() && use_power)
 	set_pumping(on)
-	set_heating(on && network && air_contents.total_moles() && air_contents.return_temperature() < set_temperature)
+	set_heating(!!(on && network && air_contents.total_moles() && air_contents.return_temperature() < set_temperature))
 
 /// One interval of heating: it pays its work and uses up coolant (the heat itself moves in Rust).
 /obj/machinery/atmospherics/unary/heater/proc/service(datum/act/A)
