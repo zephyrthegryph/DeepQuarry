@@ -60,7 +60,7 @@ CAPABILITIES(/datum/generated_room_solution)
 	name = "Remote station"
 	icon_state = "unknown"
 	var/station_id
-	var/department_id
+	var/department_id //: text
 
 /area/generated_station/command
 	name = "Remote Station Command"
@@ -1516,4 +1516,3 @@ TYPE_TABLE_DECLARE(/datum/generated_station_materializer, materialize_phases, li
 /// Accessor for the transit_area var.
 /datum/generated_station_materializer/proc/transit_area() as /area/generated_station/transit
 	return transit_area
-SCHEMA(/area/generated_station, department_id, schema_text())

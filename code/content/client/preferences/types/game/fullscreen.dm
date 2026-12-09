@@ -14,9 +14,7 @@
 
 /client
 	/// Whether this client's main window was last put into borderless fullscreen by fullscreen_apply().
-	var/fullscreen_applied = FALSE as num
-
-SCHEMA(/client, fullscreen_applied, num())
+	var/fullscreen_applied = FALSE as num //: num
 
 /// Puts the main window in or out of borderless fullscreen as the preference says, once the chat page is up.
 /client/proc/fullscreen_apply()

@@ -15,21 +15,14 @@
 	return flag ? /obj/item/stack/rods : /obj/item/fish
 
 /obj/thing
-	var/debris_type
-	var/fish_type
-	var/reason
-	var/schooled
+	var/debris_type //: path /obj/item/stack
+	var/fish_type //: path /obj/item/fish
+	var/reason //: msg
+	var/schooled //: list(path /obj/item/fish)
 	var/stray
-	var/bad_debris
-	var/bad_reason
+	var/bad_debris //: path /obj/item/stack
+	var/bad_reason //: msg
 	var/path_user
-
-SCHEMA(/obj/thing, debris_type, schema_path(/obj/item/stack))
-SCHEMA(/obj/thing, fish_type, schema_path(/obj/item/fish))
-SCHEMA(/obj/thing, reason, schema_msg())
-SCHEMA(/obj/thing, schooled, list_of(schema_path(/obj/item/fish)))
-SCHEMA(/obj/thing, bad_debris, schema_path(/obj/item/stack))
-SCHEMA(/obj/thing, bad_reason, schema_msg())
 
 /obj/thing/proc/fill()
 	debris_type = /obj/item/stack/rods

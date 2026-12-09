@@ -7,7 +7,8 @@
 	invisibility = INVISIBILITY_ABSTRACT
 	var/datum/gas_mixture/gas = null	// gas used to flush, will appear at exit point
 	var/count = 2048 as num	//*** can travel 2048 steps before going inactive (in case of loops)
-	var/destinationTag = "" as text // changes if contains a delivery container
+	/// changes if contains a delivery container
+	var/destinationTag = "" as text //: text
 	var/hasmob = FALSE as num //If it contains a mob
 	var/partialTag = "" as text //set by a partial tagger the first time round, then put in destinationTag if it goes through again.
 	flags = REMOTEVIEW_ON_ENTER
@@ -170,4 +171,3 @@ CAPABILITIES(/obj/structure/disposalholder)
 /obj/structure/disposalholder/proc/vent_gas(atom/location)
 	location.assume_air(gas)  // vent all gas to turf
 	return
-SCHEMA(/obj/structure/disposalholder, destinationTag, schema_text())

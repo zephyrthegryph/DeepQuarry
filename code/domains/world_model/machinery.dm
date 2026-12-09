@@ -1,6 +1,5 @@
 /// Machine uid numbers (and the supermatter's, which shares the sequence).
 SERIAL_DEF(machinery, 1, FALSE)
-SCHEMA(/obj/machinery, uid, num())
 
 /*
 Overview:
@@ -108,7 +107,7 @@ Class Procs:
 	/// The part objects adopt_parts() found in CONTAINER_SLOT_INTERNALS:
 	/// null until then. The circuit board is not in this list; see `circuit`.
 	var/list/component_parts = null
-	var/tmp/uid
+	var/tmp/uid //: num
 	var/obj/item/circuitboard/circuit = null
 
 

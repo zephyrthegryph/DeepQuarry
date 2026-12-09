@@ -11,9 +11,8 @@ GLOBAL_LIST_EMPTY(processed_material_dedup)
 	/// Whether a spectrometer has read this stack's traces. Until then the player sees only the base card.
 	var/assayed = FALSE as num
 	/// The lot this stack came from (an ore vein it was smelted out of, a cargo shipment, an expedition site), or null for station stock. Its traces are the lot's.
-	var/lot_key
+	var/lot_key //: text
 
-SCHEMA(/obj/item/stack/material, lot_key, schema_text())
 
 /// Makes a stack of `path` at `loc` that came from the lot `lot_key` (null: station stock). The lot is set before the stack initializes, so a stack that merges into a pile
 /// on arrival takes the lot's traces with it, not the station's.

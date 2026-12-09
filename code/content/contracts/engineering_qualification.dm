@@ -29,11 +29,10 @@
 /datum/contract_requirement/recorded_stages
 	var/datum/contract_event_filter/filter
 	var/list/stages
-	var/last_interval_end = 0 as num
+	var/last_interval_end = 0 as num //: num
 	var/measurement_field
 	var/unit
 
-SCHEMA(/datum/contract_requirement/recorded_stages, last_interval_end, num())
 
 CAPABILITIES(/datum/contract_requirement/recorded_stages)
 	owns_one(nameof(filter), /datum/contract_event_filter)

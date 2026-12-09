@@ -75,24 +75,12 @@
 /// Clamp logs are rate limited per source and var: one summary line per interval.
 #define SCHEMA_LOG_INTERVAL (10 SECONDS)
 
-/**
- * A tracked var with a schema (section 4): declares the setter set_<V>() that validates the write against `schema`, normalises it
- * and publishes the change. The doc's `TRACKED(T, v, schema = ..., default = ...)`; the legacy TRACKED(T, V) of
- * code/defines/engine/capabilities.dm stays as it is until the migration retires it, so a var with a schema uses this name. `V` must be
- * declared on the type (the var line carries the default). A rejected write leaves the var as it was and returns FALSE.
- */
-#define TRACKED_SCHEMA(T, V, SCHEMA_EXPR, opts...) ##T/proc/set_##V(value) { value = schema_write(src, #V, value); if(value == SCHEMA_REJECT) { return FALSE }; if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; tracked_changed(src, #V); return TRUE };SCHEMA(T, V, SCHEMA_EXPR, opts)
-
-/// The same schema for a var that is not tracked and is declared on its own line (a row column, a request field). The schema's source
-/// text is kept for the range text of the generated UI types.
-#define SCHEMA(T, V, SCHEMA_EXPR, opts...) ##T/proc/__schema_##V() { return list(#V, SCHEMA_EXPR, list(opts), #SCHEMA_EXPR); };/datum/schema_decl##T/__##V/spec() { return list(T, ##T/proc/__schema_##V); }
-
-/// A write the schema refused (the setter's value after schema_write()).
 /// ui_shape(field | field = schema, ...): the window's data fields; read from source by `analyze gen ui_types`, an empty entry at runtime (part.dm).
 #define ui_shape(fields...) entry_make("ui_shape", null)
 /// UI_SCHEMA(name, schema): a nested window shape several windows share, written `name()` inside a ui_shape(); `analyze gen ui_types` also
 /// exports it as a TypeScript type (generated/_schemas.d.ts, `name` in PascalCase). Nothing at runtime.
 #define UI_SCHEMA(name, schema)
+/// A write the schema refused (the setter's value after schema_write()).
 #define SCHEMA_REJECT "\[schema rejected]"
 
 // ---- Messages (section 13) ----
@@ -155,6 +143,7 @@
 #define SCHEMA_MAP "map_of"
 #define SCHEMA_ROW "row"
 #define SCHEMA_ANY "any"
+#define SCHEMA_ONE_OF "one_of"
 
 /// A closed list of rules for sanitize =: naming one is the declaration, not a call to remember.
 #define SANITIZE_NONE 0

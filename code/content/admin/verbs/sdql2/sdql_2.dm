@@ -291,7 +291,6 @@ GLOBAL_DATUM(sdql2_vv_statobj, /obj/effect/statclick/SDQL2_VV_all)
 
 /// SDQL query numbers.
 SERIAL_DEF(sdql_query, 1, FALSE)
-SCHEMA(/datum/SDQL2_query, id, num())
 
 /datum/SDQL2_query
 	/// The actor whose usr/marked values and diagnostics this query uses; a relation view.
@@ -301,7 +300,7 @@ SCHEMA(/datum/SDQL2_query, id, num())
 	var/options = SDQL2_OPTIONS_DEFAULT as num
 	var/superuser = FALSE as num		//Run things like proccalls without using admin protections
 	var/allow_admin_interact = TRUE as num		//Allow admins to do things to this excluding varedit these two vars
-	var/id = 0 as num
+	var/id = 0 as num //: num
 
 	var/qdel_on_finish = FALSE as num
 

@@ -51,7 +51,7 @@ GLOBAL_REAL_VAR(globals_init_mismatch)
 /datum/controller/global_vars/Initialize()
 	gvars_datum_init_order = list()
 	gvars_datum_protected_varlist = list(NAMEOF(src, gvars_datum_protected_varlist) = TRUE)
-	// The proc namespace also holds other generated procs of the controller (a SCHEMA() on a global declares __schema_<var>), so only the
+	// The proc namespace also holds other generated procs of the controller (setters, readers), so only the
 	// InitGlobal<var> procs are the initializers to count and call.
 	var/list/global_procs = list()
 	for(var/I in typesof(/datum/controller/global_vars/proc))

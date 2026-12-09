@@ -2,7 +2,8 @@
 
 /datum/alarm_source
 	var/source		= null	// The source trigger
-	var/source_name = "" as text	// The name of the source should it be lost (for example a destroyed camera)
+	/// The name of the source should it be lost (for example a destroyed camera)
+	var/source_name = "" as text //: text
 	var/duration	= 0 as num		// How long this source will be alarming, 0 for indefinetely.
 	var/severity 	= 1 as num		// How severe the alarm from this source is.
 	var/start_time = 0 as num // When this source began alarming.
@@ -18,7 +19,8 @@
 	var/list/sources		//List of sources triggering the alarm. Used to determine when the alarm should be cleared.
 	var/list/cameras				//List of cameras that can be switched to, if the player has that capability.
 	var/tmp/area/last_area	//The last acquired area, used should origin be lost (for example a destroyed borg containing an alarming camera).
-	var/last_name	//The last acquired name, used should origin be lost
+	/// The last acquired name, used should origin be lost
+	var/last_name //: text
 	var/tmp/area/last_camera_area	//The last area in which cameras where fetched, used to see if the camera list should be updated.
 	COOLDOWN_DECLARE(end_time)//Used to set when this alarm should clear, in case the origin is lost.
 	var/hidden = FALSE as num				//If this alarm can be seen from consoles or other things.
@@ -167,5 +169,3 @@ CAPABILITIES(/datum/alarm)
 
 CAPABILITIES(/datum/alarm_source)
 	ref_one(nameof(source))
-SCHEMA(/datum/alarm_source, source_name, schema_text())
-SCHEMA(/datum/alarm, last_name, schema_text())

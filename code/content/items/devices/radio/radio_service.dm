@@ -154,9 +154,7 @@ CAPABILITIES(/datum/system/radio)
 	var/list/data = list() // ALLOW(instance_list): d: every signal carries data
 	var/encryption
 
-	var/frequency = ZERO_FREQ as num|null
-
-SCHEMA(/datum/signal, frequency, num())
+	var/frequency = ZERO_FREQ as num|null //: num
 
 /datum/signal/proc/copy_from(datum/signal/model)
 	rel_set(src, nameof(source), model.source)

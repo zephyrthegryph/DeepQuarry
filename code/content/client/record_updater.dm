@@ -127,7 +127,7 @@ CAPABILITIES(/datum/record_update_review)
 /datum/prompt/choice/record_update_review
 	timeout = 0
 	buttons = TRUE
-	var/initial_refusal
+	var/initial_refusal //: text
 
 /datum/prompt/choice/record_update_review/recheck_extra()
 	. = ..()
@@ -232,5 +232,3 @@ CAPABILITIES(/datum/record_update_review)
 
 /proc/client_record_update_unlock()
 	GLOB.client_record_update_lock = FALSE
-
-SCHEMA(/datum/prompt/choice/record_update_review, initial_refusal, schema_text())

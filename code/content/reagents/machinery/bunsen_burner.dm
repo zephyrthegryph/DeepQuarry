@@ -174,7 +174,7 @@ CAPABILITIES(/obj/machinery/bunsen_burner)
 
 /obj/machinery/bunsen_burner
 	/// Temperature at the last process(), for the progress messages.
-	var/tmp/bunsen_last_temp
+	var/tmp/bunsen_last_temp //: num
 
 /// The burner heats what sits on it: its body carries the held reagents' heat capacity.
 /obj/machinery/bunsen_burner/thermal_properties()
@@ -188,4 +188,3 @@ CAPABILITIES(/obj/machinery/bunsen_burner)
 		drop_held_container()
 		if(heating)
 			end_boil()
-SCHEMA(/obj/machinery/bunsen_burner, bunsen_last_temp, num())

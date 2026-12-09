@@ -27,7 +27,8 @@
 	A variable indicating that the rest of the current block should be skipped. This may be set to any combination of <Status Macros>.
 */
 	var/status=0 as num
-	var/returnVal
+	/// The value of the last return statement: a script value (number, text, list or null).
+	var/returnVal //: any
 
 	var/max_statements=1000 as num // maximum amount of statements that can be called in one execution. this is to prevent massive crashes and exploitation
 	var/cur_statements=0 as num    // current amount of statements called
@@ -69,8 +70,6 @@ CAPABILITIES(/datum/n_Interpreter)
 	Constructor: New
 	Calls <Load()> with the given parameters.
 */
-// The value of the last return statement: a script value (number, text, list or null).
-SCHEMA(/datum/n_Interpreter, returnVal, schema_any())
 
 /datum/n_Interpreter/New(datum/node/BlockDefinition/GlobalBlock/program=null)
 	.=..()

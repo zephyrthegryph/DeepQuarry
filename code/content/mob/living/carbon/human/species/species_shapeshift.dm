@@ -807,7 +807,7 @@ TYPE_TABLE(/datum/species/shapeshifter, shared_table_vars, list("assisted_langs"
 	title = "Consent"
 	timeout = 0
 	var/mob/living/carbon/human/victim
-	var/initial_refusal
+	var/initial_refusal //: msg
 
 CAPABILITIES(/datum/prompt/yes_no/copy_body_consent)
 	ref_one(nameof(victim), /mob/living/carbon/human)
@@ -993,4 +993,3 @@ CAPABILITIES(/datum/prompt/choice/copy_body_flavour)
 	var/datum/species/S = GLOB.all_species[H.wrapped_bodytype()]
 	if(S && !(S in visited))
 		. += S.acceptance_bodytype_reads(H, visited)
-SCHEMA(/datum/prompt/yes_no/copy_body_consent, initial_refusal, schema_msg())

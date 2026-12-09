@@ -36,7 +36,7 @@ other types of metals and chemistry for reagents).
 	/// Blueprint (a /datum/material_template path) for this design's configurable
 	/// parts. When omitted, it comes from the product type's declared template or
 	/// from the design's application profile.
-	var/material_template
+	var/material_template //: path /datum/material_template
 	/// Material units the blueprint splits between its parts.
 	var/material_total = 0 as num
 	/// Original canonical material costs retained for coverage tests, UI
@@ -277,8 +277,6 @@ REGISTRY_TYPE(/datum/design_techweb, GLOBAL_PROC_REF(registry_design_techweb))
 /proc/registry_design_techweb(datum/design_techweb/D)
 	var/datum/design_techweb/entry = SSresearch?.techweb_designs[D.id]
 	return entry == D ? D : null
-
-SCHEMA(/datum/design_techweb, material_template, schema_path(/datum/material_template))
 
 /// A circuit board named by a VARIANT() reference shows as the machine its row builds, as a board named by a path does.
 /datum/asset/spritesheet_batched/research_designs/product_of(build_path)

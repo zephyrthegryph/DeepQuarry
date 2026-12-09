@@ -28,7 +28,8 @@
 	var/splat_type = /obj/effect/decal/cleanable/fruit_smudge // Graffiti decal.
 	var/has_mob_product            // Mob products. (Dionaea, Walking Mushrooms, Angry Tomatoes)
 	var/apply_color_to_mob = TRUE as num  // Do we color the mob to match the plant?
-	var/has_item_product           // Item products. (Eggy)
+	/// Item products. (Eggy)
+	var/has_item_product //: path /obj
 	var/force_layer
 	var/harvest_sound = null // sound the plant makes when harvested
 	var/wiki_flag = 0 as num
@@ -945,5 +946,3 @@ CAPABILITIES(/datum/seed)
 		set_growth_stages(SSplants.plant_sprites[get_trait(TRAIT_PLANT_ICON)])
 	else
 		set_growth_stages(0)
-
-SCHEMA(/datum/seed, has_item_product, schema_path(/obj))

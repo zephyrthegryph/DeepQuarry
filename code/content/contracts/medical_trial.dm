@@ -464,9 +464,8 @@ GLOBAL_LIST_INIT(medical_trial_target_choices, list("trauma", "infection", "resp
 /datum/affliction
 	var/contract_eligibility_initialized = FALSE as num
 	var/contract_eligibility_qualifying = FALSE as num
-	var/contract_rare_eligibility_qualifying = FALSE as num
+	var/contract_rare_eligibility_qualifying = FALSE as num //: bool
 
-SCHEMA(/datum/affliction, contract_rare_eligibility_qualifying, bool())
 
 /// Does this affliction's severity describe a clinical outcome? Wounds,
 /// lesions and injury load mirror physical integrity (autoheal, bandaging,

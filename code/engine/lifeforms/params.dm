@@ -75,9 +75,7 @@
 	/// built_from() parts.
 	var/list/parts
 	/// The type make() was asked for: a plain datum's New() takes only a record of its own type.
-	var/made_type
-
-SCHEMA(/datum/make_args, made_type, schema_path(/datum))
+	var/made_type //: path /datum
 
 /// The placeholder OWNER names (a type path, so it travels in a list): replaced by the creator wherever a make() or starts_args value holds it.
 /datum/lifeform_owner
