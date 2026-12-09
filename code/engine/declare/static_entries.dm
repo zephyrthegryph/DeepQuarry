@@ -100,7 +100,10 @@ DECLARE_SHARED_CACHE(static_tables, GLOBAL_PROC_REF(static_table_build), SC_NEVE
 
 /// The static tables built so far and the slowest first use, for the boot log.
 /proc/static_entries_report(label)
-	log_world("STATIC_ENTRIES ([label]): [SHARED_CACHE(type_traits_of_entry).entry_count()] type traits built so far")
+	// DreamMaker reads neither a macro call inside a text's embedded expression ("bad embedded expression") nor a member of one
+	// (`SHARED_CACHE(x).y` is "expected end of statement"): name the cache first.
+	var/datum/shared_cache/traits = SHARED_CACHE(type_traits_of_entry)
+	log_world("STATIC_ENTRIES ([label]): [traits.entry_count()] type traits built so far")
 	log_world("STATIC_ENTRIES ([label]): [GLOB.static_blocks_compiled] of [length(declared_static_block_procs())] declaring blocks compiled on first use in [GLOB.static_compile_us / 1000] ms; slowest first use [GLOB.static_worst_type] [GLOB.static_worst_us / 1000] ms")
 
 /// Sorts type paths by their text.
