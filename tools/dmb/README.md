@@ -71,14 +71,25 @@ concurrency acceptance gate.
 
 | Profile | Command | Use it for |
 |---|---|---|
-| `release` | `cargo build --release -p dmbc` | The published compiler every checkout runs (the build tool always builds this one for publication), CI, benchmarks and any compile-speed or memory number. Thin LTO, 16 codegen units, not incremental. |
-| `dev-fast` | `cargo build --profile dev-fast -p dmbc` | Compiler development: the edit, rebuild, run loop. Release optimisation (`opt-level = 3`) without LTO, 256 codegen units and incremental for the workspace crates and `analyze-core`; registry dependencies and the vendored parser stay at release code generation. Never published. |
+| `dev-fast` | `cargo build --profile dev-fast -p dmbc` | The published compiler every checkout, lane, focused test and the local server runs (`current`), and compiler development. Release optimisation (`opt-level = 3`) without LTO, 256 codegen units and incremental for the workspace crates and `analyze-core`; registry dependencies and the vendored parser stay at release code generation. |
+| `release` | `cargo build --release -p dmbc` | CI (`CI` set) and any compile-speed or compiler-memory number (`DMBC_PROFILE=release`). Thin LTO, 16 codegen units, not incremental: about 30% less CPU per compile, but any edit relinks the whole compiler (10-20 min on this machine). |
 
-Run a dev-fast build with `DMBC_BIN=<target>/dev-fast/dmbc.exe` (it takes a private daemon namespace by itself), or let the build tool
-build it: a checkout with uncommitted compiler sources builds privately, and `DMBC_PROFILE=dev-fast bash tools/build/build.sh dmbc`
-(or any target that needs the compiler) makes that private build dev-fast; `DMBC_DEV_DIR=<lane>/tools/dmb/target` keeps it in the
-lane's own target, where its incremental state is not evicted (the default private target is under `E:/fluff-cache/dmb-dev`, capped at
-4 GB for all checkouts). A committed tree always builds and publishes `release`, whatever `DMBC_PROFILE` says.
+The compiler's profile changes how fast it compiles, never what it writes: the same `.dme` gives the same `.dmb` with either binary
+(checked when this split was made, below). So game benchmarks, the all-up build and the server run the published dev-fast compiler;
+only a number about the compiler itself needs `release`.
+
+**The publish build.** A committed tree's compiler is built from one source tree, `E:/fluff-cache/dmb-build-src`
+(`tools/build/lib/dmbc_publish_source.ts`): the build copies HEAD's blobs under `tools/dmb`, `tools/analyze` and `runtime` there,
+writing only a file whose blob changed and deleting a file HEAD dropped, then runs cargo there into the one shared target
+`E:/fluff-cache/dmb-build/<profile>`. Every worktree's publish therefore compiles the same paths with the same mtimes, so cargo's
+fingerprints and rustc's incremental cache carry over from the previous publish, whichever worktree made it: a one-line edit rebuilds
+what that file reaches. `dmb-bin/publish.lock` keeps one publish at a time. Both directories are `squeeze = no` tables in
+`tools/ci/disk_budget.toml`.
+
+**A private build.** A checkout with uncommitted compiler sources, or one that asks for a profile `current` is not
+(`DMBC_PROFILE=release`), builds its own tree into a private target (`E:/fluff-cache/dmb-dev`, or `DMBC_DEV_DIR=<lane>/tools/dmb/target`
+to keep its incremental state in the lane) and publishes nothing. Run any built binary directly with `DMBC_BIN=<target>/<profile>/dmbc.exe`
+(it takes a private daemon namespace by itself).
 
 Measured 2026-11-28 on the 5070 Ti machine, `CARGO_BUILD_JOBS=8`, below-normal priority, exclusive (no other build running):
 
