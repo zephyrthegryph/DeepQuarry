@@ -210,7 +210,7 @@ fn tracked_from_text_with(f: &SourceFile, tracked: &mut Tracked, stats: bool) {
                 continue;
             }
             let re = pat_match!(
-                r"\s*(?:TRACKED\(\s*(/[\w/]+)\s*,\s*(\w+)\s*[,)]|SETTER\(\s*(/[\w/]+)\s*,\s*(\w+)\s*\))"
+                r"\s*(?:TRACKED(?:_TYPED)?\(\s*(/[\w/]+)\s*,\s*(\w+)\s*[,)]|SETTER\(\s*(/[\w/]+)\s*,\s*(\w+)\s*\))"
             );
             if let Some(m) = re.captures(line) {
                 let var = if m.s(2).is_empty() { m.s(4) } else { m.s(2) };
