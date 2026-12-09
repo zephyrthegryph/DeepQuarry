@@ -89,6 +89,8 @@ impl Default for ClassProjections {
     }
 }
 struct Owner<'a> {
+    /// The owner's type path.
+    path: SymbolId,
     key: Vec<u8>,
     hit: Option<Arc<OwnerProjection>>,
     inputs: Vec<MemberInput>,
@@ -105,7 +107,8 @@ pub(super) struct Request<'a> {
     store: &'a ClassProjections,
     /// The tree the request reads: `finish` enters the receipts it stores in the answer reader index against it.
     tree: &'a dm_tree::SemanticTree,
-    owners: HashMap<SymbolId, Owner<'a>>,
+    /// Owners by type index (`TypeId::index`); a type with no retained owner is `None`.
+    owners: Vec<Option<Owner<'a>>>,
 }
 fn source_bearing(value: &SemanticValue) -> bool {
     match value {
@@ -140,12 +143,17 @@ impl MethodRequest<'_> {
         self.next += 1;
     }
     pub(super) fn finish(self) -> Arc<super::method_roster::MethodRoster> {
+        // A changed roster is made from the previous one by delta (`MethodRoster::after`).
         let roster = match (self.previous, self.replacement) {
             (Some(previous), None) if previous.len() == self.next => previous,
-            (Some(previous), None) => {
-                super::method_roster::MethodRoster::shared(previous.input_prefix(self.next))
+            (Some(previous), None) => super::method_roster::MethodRoster::shared_after(
+                &previous,
+                previous.input_prefix(self.next),
+            ),
+            (Some(previous), Some(inputs)) => {
+                super::method_roster::MethodRoster::shared_after(&previous, inputs)
             }
-            (_, Some(inputs)) => super::method_roster::MethodRoster::shared(inputs),
+            (None, Some(inputs)) => super::method_roster::MethodRoster::shared(inputs),
             (None, None) => super::method_roster::MethodRoster::shared(Vec::new()),
         };
         self.store.attempt.with_pending(|leases| {
@@ -234,23 +242,25 @@ impl ClassProjections {
         self.publication.with_published(&mut inspect);
     }
 
+    /// `defaults`: each occurrence's classified default, indexed by occurrence id (ids are dense in source order).
     pub(super) fn begin<'a>(
         &'a self,
         source: &'a TreeSnapshot,
         order: &[OccurrenceId],
-        defaults: &HashMap<OccurrenceId, &'a DefaultValue>,
+        defaults: &[Option<&'a DefaultValue>],
     ) -> Option<Request<'a>> {
         let tree = source.tree.as_ref();
+        #[allow(clippy::type_complexity)]
+        type Slot<'a> = Option<(
+            SymbolId,
+            Vec<u8>,
+            Vec<CurrentMemberInput<'a>>,
+            Vec<(dm_tree::MemberId, Option<&'a DefaultValue>)>,
+        )>;
         let keys = (|| {
-            #[allow(clippy::type_complexity)]
-            let mut keys: HashMap<
-                SymbolId,
-                Option<(
-                    Vec<u8>,
-                    Vec<CurrentMemberInput<'_>>,
-                    Vec<(dm_tree::MemberId, Option<&'a DefaultValue>)>,
-                )>,
-            > = HashMap::new();
+            // Owners by type index: one array slot per type, no hashing per member (incremental_core.md section 23,
+            // piece 7d). `None` outside: the type has no member; `Some(None)`: its retention is declined.
+            let mut slots: Vec<Option<Slot<'a>>> = (0..tree.types().len()).map(|_| None).collect();
             // This scan issues no diagnostics or semantic queries: uncertain input
             // declines retention, leaving original encounter/error order to produce.
             for &id in order {
@@ -259,44 +269,52 @@ impl ClassProjections {
                     continue;
                 };
                 let member = tree.member(member_id)?;
-                let owner = tree.type_node(member.owner)?.path;
-                let slot = keys.entry(owner).or_insert_with(|| {
+                let slot = slots.get_mut(member.owner.index())?;
+                if slot.is_none() {
+                    let owner = tree.type_node(member.owner)?.path;
                     let mut key = b"dmbc-owner-projection-v2-exact-input-roster\0".to_vec();
                     key.extend_from_slice(&owner.bits().to_le_bytes());
-                    Some((key, Vec::new(), Vec::new()))
-                });
+                    *slot = Some(Some((owner, key, Vec::new(), Vec::new())));
+                }
+                let slot = slot.as_mut().expect("filled above");
+                let default = defaults.get(id.0 as usize).copied().flatten();
                 // A source-bearing default disqualifies only its own type. All
                 // occurrences still pass current membership/default admission.
                 let default = if member.kind == MemberKind::Var {
-                    Some(*defaults.get(&id)?)
+                    Some(default?)
                 } else {
                     None
                 };
                 if matches!(default, Some(DefaultValue::Scalar(value)) if source_bearing(value)) {
                     *slot = None;
                 }
-                let Some((_, inputs, pending)) = slot.as_mut() else {
+                let Some((_, _, inputs, pending)) = slot.as_mut() else {
                     continue;
                 };
                 inputs.push(CurrentMemberInput { member, default });
-                pending.push((member_id, defaults.get(&id).copied()));
+                pending.push((member_id, default));
             }
-            Some(keys)
+            Some(slots)
         })();
         let Some(keys) = keys else {
             self.declined.fetch_add(1, Ordering::Relaxed);
             return None;
         };
+        let declined = keys
+            .iter()
+            .filter(|slot| matches!(slot, Some(None)))
+            .count();
+        self.declined.fetch_add(declined as u64, Ordering::Relaxed);
+        let keys: Vec<(usize, _)> = keys
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, slot)| Some((index, slot??)))
+            .collect();
         // Owners are independent: compare each with its retained projection in parallel (43k owners).
         use rayon::prelude::*;
-        let keys: Vec<_> = keys.into_iter().collect();
-        let owners = self.with_admission(tree, |admission| {
+        let owners: Vec<(usize, Owner<'a>)> = self.with_admission(tree, |admission| {
             keys.into_par_iter()
-                .filter_map(|(owner, key)| {
-                    let Some((key, inputs, pending)) = key else {
-                        self.declined.fetch_add(1, Ordering::Relaxed);
-                        return None;
-                    };
+                .map(|(index, (owner, key, inputs, pending))| {
                     let mut rejected_local_input = false;
                     let hit =
                         self.attempt
@@ -334,9 +352,10 @@ impl ClassProjections {
                             .collect()
                     };
                     let pending = if hit.is_some() { Vec::new() } else { pending };
-                    Some((
-                        owner,
+                    (
+                        index,
                         Owner {
+                            path: owner,
                             key,
                             hit,
                             inputs,
@@ -347,14 +366,18 @@ impl ClassProjections {
                             pending,
                             prefetched: Default::default(),
                         },
-                    ))
+                    )
                 })
                 .collect()
         });
+        let mut slots: Vec<Option<Owner<'a>>> = (0..tree.types().len()).map(|_| None).collect();
+        for (index, owner) in owners {
+            slots[index] = Some(owner);
+        }
         Some(Request {
             store: self,
             tree,
-            owners,
+            owners: slots,
         })
     }
     /// Run `f` with this request's receipt admission. With a query database, a stored owner's reads are proven by the
@@ -400,13 +423,16 @@ impl Request<'_> {
         let member = tree
             .member(member_id)
             .ok_or(ProjectionError::MissingMember)?;
-        let path = tree
-            .type_node(member.owner)
-            .ok_or(ProjectionError::MissingMember)?
-            .path;
-        let Some(owner) = self.owners.get_mut(&path) else {
+        let Some(owner) = self
+            .owners
+            .get_mut(member.owner.index())
+            .and_then(Option::as_mut)
+        else {
+            tree.type_node(member.owner)
+                .ok_or(ProjectionError::MissingMember)?;
             return member_contribution::produce(tree, member_id, default, true, evaluator);
         };
+        let path = owner.path;
         let index = owner.next;
         owner.next += 1;
         if let Some(prefetched) = owner.prefetched.pop_front() {
@@ -451,11 +477,11 @@ impl Request<'_> {
         evaluator: &(dyn CapturedFieldEvaluator + Sync),
     ) {
         use rayon::prelude::*;
-        self.owners.par_iter_mut().for_each(|(path, owner)| {
+        self.owners.par_iter_mut().flatten().for_each(|owner| {
             if owner.hit.is_some() || owner.next != 0 {
                 return;
             }
-            let path = *path;
+            let path = owner.path;
             for (member_id, default) in std::mem::take(&mut owner.pending) {
                 let Some(member) = tree.member(member_id) else {
                     owner.prefetched.push_back(Err(ProjectionError::MissingMember));
@@ -490,7 +516,7 @@ impl Request<'_> {
     pub(super) fn finish(self) {
         let (store, tree) = (self.store, self.tree);
         store.with_admission(tree, |admission| {
-        for owner in self.owners.into_values() {
+        for owner in self.owners.into_iter().flatten() {
             if owner.hit.is_some() {
                 continue;
             }

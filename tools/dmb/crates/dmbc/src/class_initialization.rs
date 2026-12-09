@@ -7,7 +7,7 @@ use crate::{
 use dm_ir::InitializerTarget;
 use dm_link::InitializerIdentity;
 use dm_tree::{initializers::InitializerPlan, OccurrenceId};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::HashSet;
 
 pub struct CapturedDefault {
     pub origin_kind: dm_tree::initializers::InitializerOriginKind,
@@ -159,23 +159,31 @@ fn admit_coverage_with<'units, 'values, T>(
     if plan.writes.len() != plan.origins.len() || classified.writes.len() != plan.writes.len() {
         return Err("classified defaults do not cover captured source ledger".into());
     }
-    let mut runtime = BTreeMap::new();
+    // Every per-write and per-occurrence set below is an array indexed by the dense ordinal or occurrence id: one slot
+    // per write, no hashing or tree insertion (incremental_core.md section 23, piece 7d).
+    let mut runtime: Vec<Option<InitializerIdentity>> = vec![None; plan.writes.len()];
+    let mut uncovered = 0usize;
     for (identity, ordinals) in units {
         for &ordinal in ordinals {
-            if runtime.insert(ordinal, identity).is_some() {
+            let Some(slot) = runtime.get_mut(ordinal) else {
+                return Err("initializer artifact covers unknown source writes".into());
+            };
+            if slot.replace(identity).is_some() {
                 return Err("runtime initializer write is covered more than once".into());
             }
+            uncovered += 1;
         }
     }
-    let mut seen = BTreeSet::new();
-    let mut occurrences = HashSet::new();
+    let mut seen = vec![false; plan.writes.len()];
+    let mut occurrences = vec![false; plan.source.occurrences.source_order().len()];
     let mut statics = HashSet::new();
     let mut defaults = Vec::with_capacity(classified.writes.len());
     for fact in &classified.writes {
         let ordinal = fact.source_ordinal;
-        if !seen.insert(ordinal) || plan.writes.get(ordinal) != Some(&fact.write) {
+        if seen.get(ordinal).is_none_or(|seen| *seen) || plan.writes.get(ordinal) != Some(&fact.write) {
             return Err("classified default differs from captured authored write".into());
         }
+        seen[ordinal] = true;
         let origin = plan
             .origins
             .get(ordinal)
@@ -191,7 +199,9 @@ fn admit_coverage_with<'units, 'values, T>(
         match &origin.kind {
             dm_tree::initializers::InitializerOriginKind::Declaration(member) => {
                 if current.target != dm_tree::Target::Member(*member)
-                    || !occurrences.insert(origin.occurrence)
+                    || occurrences
+                        .get_mut(origin.occurrence.0 as usize)
+                        .is_none_or(|seen| std::mem::replace(seen, true))
                 {
                     return Err("default declaration occurrence is stale or duplicated".into());
                 }
@@ -247,12 +257,13 @@ fn admit_coverage_with<'units, 'values, T>(
             }
         };
         if fact.phase.is_some() {
-            if runtime.remove(&ordinal) != Some(expected) || fact.runtime_value.is_none() {
+            if runtime[ordinal].take() != Some(expected) || fact.runtime_value.is_none() {
                 return Err(
                     "runtime default lacks matching executable initializer coverage".into(),
                 );
             }
-        } else if runtime.contains_key(&ordinal) || fact.runtime_value.is_some() {
+            uncovered -= 1;
+        } else if runtime[ordinal].is_some() || fact.runtime_value.is_some() {
             return Err("scalar default has unexpected runtime initializer coverage".into());
         }
         defaults.push((
@@ -267,7 +278,7 @@ fn admit_coverage_with<'units, 'values, T>(
             }),
         ));
     }
-    if !runtime.is_empty() {
+    if uncovered != 0 {
         return Err("initializer artifact covers unknown source writes".into());
     }
     defaults.sort_by_key(|value| value.0);
