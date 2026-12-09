@@ -13,7 +13,7 @@
 	var/critter_type = /mob/living/simple_mob/animal/passive/mouse
 
 CAPABILITIES(/obj/item/animal_spawner)
-	map_resolver(GLOBAL_PROC_REF(resolve_animal_spawner), vars = list("critter_type"))
+	map_resolver(GLOBAL_PROC_REF(resolve_animal_spawner), reads = list("critter_type"))
 
 /// The map resolver of animal spawners: the critter in its holder, where the spawner would have been
 /// (in the hands of the mob holding it, if any).

@@ -177,7 +177,7 @@ GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY
 	for(var/datum/activation/A as anything in rx.activations?.Copy())
 		if(A.scope == SCOPE_RELATION && A.scope_data == var_name)
 			activation_end(A)
-	var/datum/value = holder.vars[var_name]
+	var/datum/value = holder.get_var_by_name(var_name)
 	if(!isdatum(value) || QDELETED(value))
 		return
 	for(var/datum/capability/def as anything in relation_scope_capabilities(value))

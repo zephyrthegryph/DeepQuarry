@@ -376,7 +376,7 @@ DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
 		if(!(var_name in D.vars))
 			continue
 		var/list/entry = T.entries[var_name]
-		var/value = D.vars[var_name]
+		var/value = D.get_var_by_name(var_name)
 		switch(entry[OWNE_KIND])
 			if(OWNK_OWN)
 				var/policy = entry[OWNE_ARG]

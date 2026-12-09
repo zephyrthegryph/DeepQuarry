@@ -34,7 +34,7 @@
 			log_world("entity_clone: [D.type] refused: [jointext(ctx.errors, "; ")]")
 		spent(ctx)
 	if(clone && new_owner && slot)
-		if(REL_LISTLIKE(new_owner.vars[slot]))
+		if(REL_LISTLIKE(new_owner.get_var_by_name(slot)))
 			_own_add(new_owner, slot, clone)
 		else
 			_own_set(new_owner, slot, clone)

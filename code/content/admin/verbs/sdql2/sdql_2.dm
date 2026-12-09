@@ -756,7 +756,7 @@ CAPABILITIES(/datum/SDQL2_query)
 		for(var/v in sets)
 			if(++i == sets.len)
 				if(superuser)
-					if(temp.vars.Find(v))
+					if((v in temp.vars))
 						temp.set_var_by_name(v, SDQL_expression(d, set_list[sets]))
 					else if(vv_slot_named(temp, v))
 						vv_slot_write(temp, vv_slot_named(temp, v), SDQL_expression(d, set_list[sets]))
@@ -765,8 +765,8 @@ CAPABILITIES(/datum/SDQL2_query)
 				else
 					temp.vv_edit_var(v, SDQL_expression(d, set_list[sets]))
 				break
-			if(temp.vars.Find(v) && (istype(temp.vars[v], /datum) || istype(temp.vars[v], /client)))
-				temp = temp.vars[v]
+			if((v in temp.vars) && (istype(temp.get_var_by_name(v), /datum) || istype(temp.get_var_by_name(v), /client)))
+				temp = temp.get_var_by_name(v)
 			else
 				break
 
@@ -1002,7 +1002,7 @@ CAPABILITIES(/datum/SDQL2_query)
 		long = start < expression.len
 	else if(D != null && (!long || expression[start + 1] == ".") && (expression[start] in D.vars))
 		if(D.can_vv_get(expression[start]) || superuser)
-			v = D.vars[expression[start]]
+			v = D.get_var_by_name(expression[start])
 		else
 			v = "SECRET"
 	else if(D != null && (!long || expression[start + 1] == ".") && vv_slot_named(D, expression[start]))

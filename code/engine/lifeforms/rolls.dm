@@ -231,8 +231,8 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 		return A.pixel_x == initial(A.pixel_x) && A.pixel_y == initial(A.pixel_y)
 	if(!(target in holder.vars))
 		return FALSE
-	var/current = holder.vars[target]
-	var/compiled = initial(holder.vars[target])
+	var/current = holder.get_var_by_name(target)
+	var/compiled = holder.initial_var_by_name(target)
 	if(islist(current))
 		// A list default (var/list/x = list(...)) is made per instance at runtime and initial() cannot be compared with it: a list var counts
 		// as untouched (a list map edit or list param on a rolled var is not supported).
@@ -266,8 +266,8 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 		if(hascall(holder, gen))
 			var/datum/entry/E = C?.item
 			return call(holder, gen)(R, E?.args?["target"]) // x(R, target): one proc may roll several targets
-		if((gen in holder.vars) && islist(holder.vars[gen]))
-			return R.choose(holder.vars[gen]) // nameof(list var): one of the holder's own list (a type's `skins`)
+		if((gen in holder.vars) && islist(holder.get_var_by_name(gen)))
+			return R.choose(holder.get_var_by_name(gen)) // nameof(list var): one of the holder's own list (a type's `skins`)
 		declare_report("[C?.origin]: rolls(): [holder.type] has no proc or list var [gen] to roll with")
 		return null
 	if(islist(gen))
@@ -298,7 +298,7 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 				if("jitter")
 					var/n = gen_args[1]
 					if(istext(n))
-						n = hascall(holder, n) ? call(holder, n)() : ((n in holder.vars) ? holder.vars[n] : 0) // PIXEL_JITTER(PROC_REF(randpixel_range)): the holder's own range from its proc, or from the var the name gives
+						n = hascall(holder, n) ? call(holder, n)() : ((n in holder.vars) ? holder.get_var_by_name(n) : 0) // PIXEL_JITTER(PROC_REF(randpixel_range)): the holder's own range from its proc, or from the var the name gives
 					return list(R.number(-n, n), R.number(-n, n))
 				if("wall_offset")
 					var/atom/A = holder

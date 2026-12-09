@@ -60,7 +60,7 @@ SHARED_CACHE_GLOBAL(shared_cache_uid_counter = 0)
 	shared_cache_registry += src
 
 /datum/shared_cache/proc/resolve_store()
-	store = global.vars["_scs_[name]"]
+	store = global_var_by_name("_scs_[name]")
 	if(!islist(store))
 		// The store global is declared `= list()` beside this cache (DECLARE_SHARED_CACHE_EX), so it is a list once the globals are
 		// set up; before that the cache works on a private list (the global's initializer would replace a list bound into it).
@@ -166,7 +166,7 @@ PROC_SUMMARY(/datum/shared_cache/proc/miss) // vars[] / call() dispatcher: the w
 /// Hits, or null when this build doesn't count them (release without -DSHARED_CACHE_STATS).
 /datum/shared_cache/proc/hits()
 #if defined(SHARED_CACHE_STATS) || defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
-	var/lookups = global.vars["_sch_[name]"] + guard_lookups
+	var/lookups = global_var_by_name("_sch_[name]") + guard_lookups
 	return max(lookups - misses, 0)
 #else
 	return null

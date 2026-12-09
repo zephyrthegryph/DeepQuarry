@@ -85,7 +85,7 @@ GLOBAL_LIST_EMPTY(boot_phase_counts)
 	misses = sortTim(misses, GLOBAL_PROC_REF(cmp_numeric_desc), associative = TRUE)
 	var/line = ""
 	for(var/i in 1 to min(15, length(misses)))
-		var/datum/shared_cache/C = global.vars["_sc_[misses[i]]"]
+		var/datum/shared_cache/C = global_var_by_name("_sc_[misses[i]]")
 		line += " [misses[i]]=[C.misses]m/[C.builds]b/[C.entry_count()]e"
 	log_world("Atoms boot phase ([label]): shared cache misses/builds/entries:[line]")
 	log_world("Atoms boot phase ([label]): op plans built [GLOB.op_plans_built], shared from a parent table's index [GLOB.op_plans_inherited]")

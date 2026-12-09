@@ -128,7 +128,7 @@
 	var/where = declared?.args["forwards"]
 	if(!istext(where) || !(where in holder.vars))
 		return null
-	var/targets = holder.vars[where]
+	var/targets = holder.get_var_by_name(where)
 	if(!islist(targets))
 		targets = targets ? list(targets) : null
 	for(var/datum/unit as anything in targets)

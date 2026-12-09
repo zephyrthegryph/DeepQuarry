@@ -24,7 +24,7 @@ CAPABILITY_TYPE(paired_console, CAP_PAIRED_CONSOLE, /datum/capability/lib/paired
 /// Pairs the console with the first `target_type` on a tile beside it, unless something already paired it.
 /datum/capability/lib/paired_console/proc/pair(datum/act/timer/A)
 	var/atom/holder = A.holder
-	if(!istype(holder) || QDELETED(holder) || !(partner in holder.vars) || holder.vars[partner])
+	if(!istype(holder) || QDELETED(holder) || !(partner in holder.vars) || holder.get_var_by_name(partner))
 		return
 	for(var/direction in GLOB.cardinal)
 		var/atom/found = locate_within(get_step(holder, direction), target_type)

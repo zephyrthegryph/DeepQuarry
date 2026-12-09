@@ -53,7 +53,6 @@ DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build),
 	if(isnull(presented))
 		return LOOK_CACHE_NEVER // something it draws reads what no table knows
 	var/list/names = list()
-	var/list/vars_of = sample.vars
 	var/list/reads = list()
 	for(var/key in plan)
 		reads += key
@@ -64,7 +63,7 @@ DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build),
 			continue
 		if((plan[key] & PLAN_DRAW_HOP) || findtext(key, "."))
 			return LOOK_CACHE_NEVER // a draw that reads a neighbour is keyed by state the key cannot see
-		if(!(key in vars_of))
+		if(!(key in sample.vars))
 			return LOOK_CACHE_NEVER // a name the holder does not own (a runtime key)
 		names += key
 	return sortTim(names, GLOBAL_PROC_REF(cmp_text_asc))
@@ -95,10 +94,9 @@ DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build),
 		return null
 	if(LAZYLEN(A.rx?.activations) && look_cache_granted(A))
 		return null // a look layer a grant brings (a held condition) is state the key cannot see
-	var/list/vars_of = A.vars
 	var/list/parts = list("[A.type]")
 	for(var/name in names)
-		var/value = vars_of[name]
+		var/value = A.get_var_by_name(name)
 		if(!(isnull(value) || isnum(value) || istext(value) || ispath(value) || (isfile(value) && length("[value]"))))
 			return null // (a file with no name is an icon made at runtime: every one would share the key)
 		parts += look_key_part(value)

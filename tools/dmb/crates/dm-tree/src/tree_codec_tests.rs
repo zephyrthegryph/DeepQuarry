@@ -379,3 +379,30 @@ fn every_declaration_set_a_session_derives_is_stored_once_and_is_the_next_proces
         None
     );
 }
+
+/// A stable splice that removes a member frees its slot: the arena holds one
+/// slot more than the order array. Such a tree is stored and restored exactly.
+#[test]
+fn a_tree_with_a_freed_slot_round_trips_exactly() {
+    let mut source = String::from("/datum/many\n");
+    for index in 0..40 {
+        source.push_str(&format!("\tvar/v{index} = {index}\n"));
+    }
+    source.push_str("/datum/many/proc/total()\n\treturn v1 + v2\n");
+    let mut state = with_store(&Arc::new(Memory::default()));
+    build(Some(&mut state), &source);
+    let edited = source.replace("\tvar/v7 = 7\n", "");
+    let spliced = build(Some(&mut state), &edited);
+    let entry = state.entry_for_tests();
+    assert_eq!(entry.tree.members.len(), entry.tree.member_count() + 1, "the removed member's slot is freed");
+    let bytes = encode(&entry.tree, &entry.leaves, &entry.symbols, entry.engine.as_ref()).unwrap();
+    let restored = decode(&bytes, &entry.leaves, &executor()).unwrap().expect("the same leaves admit");
+    // Slot for slot (the freed one included) and order for order; re-encoding gives the same bytes.
+    assert_eq!(restored.tree.members.len(), entry.tree.members.len());
+    assert!(restored.tree.members.iter().eq(entry.tree.members.iter()));
+    assert!(restored.tree.member_order().iter().eq(entry.tree.member_order().iter()));
+    assert_eq!(encode(&restored.tree, &entry.leaves, &restored.symbols, restored.engine.as_ref()).unwrap(), bytes);
+    assert_eq!(crate::metadata_update::splice::first_difference(&restored.tree, &spliced.snapshot.tree), None);
+    // By declaration position it is the tree a fresh build makes.
+    assert_eq!(crate::metadata_update::splice::first_difference(&restored.tree, &fresh(&edited).snapshot.tree), None);
+}

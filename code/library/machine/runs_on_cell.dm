@@ -31,19 +31,19 @@ CAPABILITY_TYPE(runs_on_cell, CAP_RUNS_ON_CELL, /datum/capability/lib/runs_on_ce
 
 /// Watts' worth of charge one step takes.
 /datum/capability/lib/runs_on_cell/proc/step_amount(datum/holder)
-	var/watts = istext(draw) ? holder.vars[draw] : draw
+	var/watts = istext(draw) ? holder.get_var_by_name(draw) : draw
 	return watts * CELLRATE
 
 /// TRUE when the holder's cell holds enough to feed one step.
 /datum/capability/lib/runs_on_cell/proc/can_feed(datum/holder)
-	var/obj/item/cell/C = holder.vars[cell_var]
+	var/obj/item/cell/C = holder.get_var_by_name(cell_var)
 	return istype(C) && C.charge >= step_amount(holder)
 
 /// Writes the powered state when it differs, and runs on_lost on a crossing to unpowered. `initial`: the first reading at init, which is the starting
 /// state and not a crossing, so it is not logged.
 /datum/capability/lib/runs_on_cell/proc/settle(datum/holder, powered, initial = FALSE)
 	powered = !!powered
-	if(!!holder.vars[powered_var] == powered)
+	if(!!holder.get_var_by_name(powered_var) == powered)
 		return
 	op_write_key(holder, powered_var, powered)
 	if(!initial)
@@ -64,7 +64,7 @@ CAPABILITY_TYPE(runs_on_cell, CAP_RUNS_ON_CELL, /datum/capability/lib/runs_on_ce
 	if(!can_feed(holder))
 		settle(holder, FALSE)
 		return
-	var/obj/item/cell/C = holder.vars[cell_var]
+	var/obj/item/cell/C = holder.get_var_by_name(cell_var)
 	C.use(step_amount(holder))
 	settle(holder, TRUE)
 	if(after_draw)

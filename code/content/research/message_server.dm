@@ -362,8 +362,10 @@ CAPABILITIES(/obj/machinery/blackbox_recorder)
 	var/static/list/blocked_vars		//hacky as fuck kill me
 	if(!blocked_vars)
 		var/obj/machinery/M = new
-		var/list/parent_vars = M.vars.Copy()
-		blocked_vars = vars.Copy() - parent_vars
+		blocked_vars = list()
+		for(var/name in vars)
+			if(!(name in M.vars))
+				blocked_vars += name
 	if(var_name in blocked_vars)
 		return FALSE
 	return ..()

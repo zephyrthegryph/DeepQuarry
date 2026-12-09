@@ -38,7 +38,7 @@
 	. = FALSE
 	for(var/datum/centry/C as anything in P.variants)
 		var/datum/entry/E = C.item
-		var/key = holder.vars[E.args["var"]]
+		var/key = holder.get_var_by_name(E.args["var"])
 		if(isnull(key))
 			continue
 		var/list/table = call(holder, E.args["table"])()
@@ -49,6 +49,6 @@
 			if(!(var_name in holder.vars))
 				declare_report("[C.origin]: variants() row '[key]' of [holder.type] sets '[var_name]', which it doesn't have")
 				continue
-			if(!holder.set_var_by_name(var_name, variant_row_value(row[var_name], holder.vars[var_name])))
+			if(!holder.set_var_by_name(var_name, variant_row_value(row[var_name], holder.get_var_by_name(var_name))))
 				declare_report("variants.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 		. = TRUE

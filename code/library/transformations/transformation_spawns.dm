@@ -90,7 +90,7 @@
 		return xform_pick_table(X, pick.args["choices"])
 	if(!istext(row.what))
 		return row.what
-	var/list/table = GLOB.vars[row.what]
+	var/list/table = GLOB.get_var_by_name(row.what)
 	if(!islist(table) || !length(table))
 		log_world("XFORM: [X.rule_type] spawns from GLOB.[row.what], which is not a list with entries")
 		return null
@@ -176,11 +176,11 @@
 /// The number a length_of() or weight_sum_of() weight stands for now.
 /proc/xform_pick_weight(list/spec)
 	if(spec[1] == "length_of")
-		var/list/measured = GLOB.vars[spec[2]]
+		var/list/measured = GLOB.get_var_by_name(spec[2])
 		return islist(measured) ? length(measured) : 0
 	var/total = 0
 	for(var/name in spec[2])
-		var/list/summed = GLOB.vars[name]
+		var/list/summed = GLOB.get_var_by_name(name)
 		if(!islist(summed))
 			continue
 		for(var/entry in summed)
@@ -203,7 +203,7 @@
 /// A pick_from() source as a list of types: a GLOB list's name, a list of names (their union), or subtypes_of().
 /proc/xform_pick_source(datum/xform/X, source)
 	if(istext(source))
-		var/list/table = GLOB.vars[source]
+		var/list/table = GLOB.get_var_by_name(source)
 		if(!islist(table) || !length(table))
 			log_world("XFORM: [X.rule_type] picks from GLOB.[source], which is not a list with entries")
 			return null
@@ -222,7 +222,7 @@
 		return found
 	var/list/union = list()
 	for(var/name in parts)
-		var/list/table = GLOB.vars[name]
+		var/list/table = GLOB.get_var_by_name(name)
 		if(!islist(table))
 			log_world("XFORM: [X.rule_type] picks from GLOB.[name], which is not a list")
 			continue

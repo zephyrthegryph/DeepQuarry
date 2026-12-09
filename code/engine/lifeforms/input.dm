@@ -131,7 +131,7 @@
 		content = length(pair) > 1 ? pair[2] : ""
 	var/theme = E.args["theme"]
 	if(istext(theme) && (theme in holder.vars))
-		theme = holder.vars[theme] // tooltip(theme = nameof(var)): the holder's own style
+		theme = holder.get_var_by_name(theme) // tooltip(theme = nameof(var)): the holder's own style
 	user.open_declared_tooltip(holder, params, title, content, theme || "")
 	return TRUE
 

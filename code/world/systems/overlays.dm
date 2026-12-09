@@ -222,12 +222,10 @@ SYSTEM_DEF(overlays)
 /// Including suboverlays
 /proc/diff_appearances(mutable_appearance/first, mutable_appearance/second, iter = 0)
 	var/list/diffs = list()
-	var/list/firstdeet = first.vars
-	var/list/seconddeet = second.vars
 	var/diff_found = FALSE
 	for(var/name in first.vars)
-		var/firstv = firstdeet[name]
-		var/secondv = seconddeet[name]
+		var/firstv = first.get_var_by_name(name)
+		var/secondv = second.get_var_by_name(name)
 		if(firstv ~= secondv)
 			continue
 		if((islist(firstv) || islist(secondv)) && length(firstv) == 0 && length(secondv) == 0)

@@ -101,7 +101,7 @@ GLOBAL_LIST_EMPTY(rx_work_by_sig)
 	if(isnull(when_is_var))
 		when_is_var = istext(run_when) && (run_when in subject.vars)
 	if(when_is_var)
-		return !!subject.vars[run_when]
+		return !!subject.get_var_by_name(run_when)
 	if(holder_run || !member)
 		return !!call(subject, run_when)()
 	return !!call(subject, run_when)(member)

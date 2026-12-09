@@ -37,7 +37,7 @@ GLOBAL_LIST_INIT(REF_HOLDERS_BUILTIN_LISTS, list("overlays", "underlays", "verbs
 			values += list(root)
 	else
 		for(var/name in global.vars)
-			ref_holders_visit(0, "global.[name]", global.vars[name], target, labels, parents, values, seen, hits, atoms)
+			ref_holders_visit(0, "global.[name]", global_var_by_name(name), target, labels, parents, values, seen, hits, atoms)
 	if(atoms && !from)
 		// Seeded in the order a holder is most likely: the areas, the target's own place, then everything that stands in the world.
 		for(var/area/A in world)
@@ -86,11 +86,11 @@ GLOBAL_LIST_INIT(REF_HOLDERS_BUILTIN_LISTS, list("overlays", "underlays", "verbs
 					continue
 				if(atoms && (var_name == "contents" || var_name == "vis_contents"))
 					// These lists of atoms cannot be indexed by their elements, so they are read here, not queued as lists.
-					var/list/atom_list = holder.vars[var_name]
+					var/list/atom_list = holder.get_var_by_name(var_name)
 					for(var/atom/member in atom_list)
 						ref_holders_visit(at, ".[var_name] (element)", member, target, labels, parents, values, seen, hits, atoms)
 					continue
-				ref_holders_visit(at, ".[var_name]", holder.vars[var_name], target, labels, parents, values, seen, hits, atoms)
+				ref_holders_visit(at, ".[var_name]", holder.get_var_by_name(var_name), target, labels, parents, values, seen, hits, atoms)
 	var/summary = "visited [head - 1] containers, [length(values) - head + 1] left unvisited"
 	log_world("REF_HOLDERS: [length(hits)] holder(s) found for [ref(target)] ([summary])")
 	hits += summary

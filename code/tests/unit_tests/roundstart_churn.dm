@@ -159,8 +159,8 @@
 		var/list/was = guard.machine_state[A]
 		A.scan_room()
 		for(var/name in was)
-			if(A.vars[name] != was[name] && !guard.is_thermostat_answer(A, name))
-				moved += "[A] ([A.type]) at ([A.x],[A.y],[A.z]) [name] [was[name]] -> [A.vars[name]]"
+			if(A.get_var_by_name(name) != was[name] && !guard.is_thermostat_answer(A, name))
+				moved += "[A] ([A.type]) at ([A.x],[A.y],[A.z]) [name] [was[name]] -> [A.get_var_by_name(name)]"
 	TEST_ASSERT_EQUAL(length(moved), 0, "a scan changed what the guard baselined: [jointext(moved, "; ")]")
 
 /// A burst of cosmetic APC reports (charge and lamp only) writes the first few cells at once and the rest a few a tick, each cell ends with the charge its last report carried,

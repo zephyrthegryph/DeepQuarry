@@ -70,7 +70,7 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 /// A setting: the value written in the declaration, or what the holder's var of that name says now; `fallback` when neither is a value.
 /datum/capability/lib/edible/proc/setting(atom/holder, value, fallback)
 	if(istext(value))
-		value = holder.vars[value]
+		value = holder.get_var_by_name(value)
 	return isnull(value) ? fallback : value
 
 // ---- what a click is ----
@@ -91,7 +91,7 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 /// The name of the first of the holder's `shut` vars that is true, or null.
 /datum/capability/lib/edible/proc/shut_var(atom/holder)
 	for(var/var_name in shut)
-		if(holder.vars[var_name])
+		if(holder.get_var_by_name(var_name))
 			return var_name
 	return null
 
@@ -209,7 +209,7 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 /datum/capability/lib/edible/proc/bitten(datum/act/op/A, mob/living/eater, mob/feeder)
 	var/atom/holder = A.holder
 	if(!isnull(taken))
-		holder.set_var_by_name(taken, (holder.vars[taken] || 0) + 1)
+		holder.set_var_by_name(taken, (holder.get_var_by_name(taken) || 0) + 1)
 	var/eat_sound = setting(holder, sound, null)
 	if(eat_sound)
 		play_sfx(eater, eat_sound, volume = rand(10, 50))

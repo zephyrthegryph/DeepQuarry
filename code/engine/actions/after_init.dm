@@ -49,7 +49,7 @@
 		var/datum/entry/E = C.item
 		var/delay = E.args["delay"]
 		if(istext(delay))
-			delay = (delay in holder.vars) ? holder.vars[delay] : call(holder, delay)(null) // nameof(var), or PROC_REF(x) answering it
+			delay = (delay in holder.vars) ? holder.get_var_by_name(delay) : call(holder, delay)(null) // nameof(var), or PROC_REF(x) answering it
 		if(!isnum(delay) || delay <= 0)
 			after_init_fire(holder, C, mapload, TRUE)
 		else

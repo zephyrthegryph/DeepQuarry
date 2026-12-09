@@ -55,12 +55,12 @@
 	var/static/list/slots = list("uniform", "suit", "back", "belt", "gloves", "shoes", "head", "mask", "l_ear", "r_ear", "glasses", "id", "l_pocket", "r_pocket", "suit_store", "r_hand", "l_hand", "id_type", "pda_type", "headset", "headset_alt", "headset_earbud", "backpack", "satchel_one", "satchel_two", "messenger_bag", "sports_bag", "satchel_three")
 	for(var/datum/decl/hierarchy/outfit/outfit as anything in GLOB.outfits_decls)
 		for(var/slot in slots)
-			var/ref = outfit.vars[slot]
+			var/ref = outfit.get_var_by_name(slot)
 			if(isnull(ref))
 				continue
 			TEST_ASSERT(made_path(ref), "outfit [outfit.type] ([outfit.name]) [slot] names [ref], which makes nothing")
 		for(var/list_name in list("uniform_accessories", "backpack_contents"))
-			var/list/refs = outfit.vars[list_name]
+			var/list/refs = outfit.get_var_by_name(list_name)
 			for(var/ref in refs)
 				TEST_ASSERT(made_path(ref), "outfit [outfit.type] ([outfit.name]) [list_name] names [ref], which makes nothing")
 	for(var/gear_name in GLOB.gear_datums)

@@ -426,7 +426,7 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 	type_list(D, TYPE_PROC_REF(/datum, derived))
 #endif
 	for(var/link in T.uses_by_link)
-		var/value = D.vars[link]
+		var/value = D.get_var_by_name(link)
 		if(islist(value))
 			for(var/datum/target in value)
 				derived_index_add(target, D, link)
@@ -596,7 +596,7 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 			output_failed(D, "derive", fault_derive, eval_depth_derive)
 			throw fault_derive
 		DERIVED_EVAL_END
-		if(D.vars[V.name] == value)
+		if(D.get_var_by_name(V.name) == value)
 			continue
 		if(!D.set_var_by_name(V.name, value))
 			declare_report("derived.dm: [D.type].[V.name] refused the engine's value: it does not fit the var's declared type")

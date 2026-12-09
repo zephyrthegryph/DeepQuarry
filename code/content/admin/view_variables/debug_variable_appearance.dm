@@ -47,7 +47,7 @@
 
 /mutable_appearance/appearance_mirror/can_vv_get(var_name)
 	var/static/datum/beloved = new()
-	if(beloved.vars.Find(var_name)) // If datums have it, get out
+	if((var_name in beloved.vars)) // If datums have it, get out
 		return FALSE
 	// If it is one of the two args on /image, yeet (I am sorry)
 	if(var_name == NAMEOF(src, realized_overlays))
@@ -61,7 +61,7 @@
 
 /mutable_appearance/appearance_mirror/vv_get_var(var_name, mob/viewer)
 	// No editing for you
-	var/value = vars[var_name]
+	var/value = get_var_by_name(var_name)
 	return "<li style='backgroundColor:white'>(READ ONLY) [var_name] = [_debug_variable_value(var_name, value, 0, src, sanitize = TRUE, display_flags = NONE, viewer = viewer)]</li>"
 
 /mutable_appearance/appearance_mirror/vv_get_dropdown()

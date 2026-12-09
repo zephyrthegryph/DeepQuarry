@@ -128,7 +128,7 @@ GLOBAL_VAR_INIT(xform_trace, FALSE)
 /proc/xform_spend(datum/xform/X, atom/subject)
 	if(!subject || QDELETED(subject) || !(X.spends in subject.vars))
 		return
-	var/left = X.spends_all ? 0 : max(subject.vars[X.spends] - 1, 0)
+	var/left = X.spends_all ? 0 : max(subject.get_var_by_name(X.spends) - 1, 0)
 	var/spender = "spend_[X.spends]"
 	if(!hascall(subject, spender))
 		log_world("XFORM: [X.rule_type] spends [X.spends], but [subject.type] has no [spender]()")

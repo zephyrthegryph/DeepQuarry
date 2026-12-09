@@ -1,0 +1,4 @@
+author: "BigBadE"
+delete-after: true
+changes:
+  - code_imp: "Variables read by a computed name go through get_var_by_name() and its siblings, never the vars list itself, so the type analysis can prove fields and globals."

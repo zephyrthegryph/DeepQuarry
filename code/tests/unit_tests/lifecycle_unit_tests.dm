@@ -87,7 +87,7 @@ GLOBAL_VAR(lifecycle_snapshot_var_keys)
 		// Initialize() is ownership, not a world registration.
 		if(findtext(name, "_audit_index") && findtext(name, "_audit_index") == length(name) - length("_audit_index") + 1)
 			continue
-		if(islist(GLOB.vars[name]))
+		if(islist(GLOB.get_var_by_name(name)))
 			keys["GLOB.[name]"] = list(GLOB, name)
 	// Every system's registries and queues are walked the same way.
 	// The native system's per-frame scratch lists churn by design, so only its entity tables count.
@@ -98,7 +98,7 @@ GLOBAL_VAR(lifecycle_snapshot_var_keys)
 				continue
 			if(native && !(name in list("bound", "entities_by_index")))
 				continue
-			if(islist(system.vars[name]))
+			if(islist(system.get_var_by_name(name)))
 				keys["[system.type].[name]"] = list(system, name)
 	GLOB.lifecycle_snapshot_var_keys = keys
 	return keys
@@ -122,7 +122,7 @@ GLOBAL_VAR(lifecycle_snapshot_var_keys)
 		i++
 		var/list/container_and_name = var_keys[key]
 		var/datum/container = container_and_name[1]
-		var/value = container.vars[container_and_name[2]]
+		var/value = container.get_var_by_name(container_and_name[2])
 		// Defensive: the cached key set only records which vars were
 		// list-valued at cache-build time. If a var was ever reassigned to a
 		// non-list (shouldn't happen for these bookkeeping lists, but a
@@ -152,7 +152,7 @@ GLOBAL_VAR(lifecycle_snapshot_var_keys)
 		if(before_sizes[i] != after_sizes[i])
 			var/list/container_and_name = var_keys[var_keys[i]]
 			var/datum/container = container_and_name[1]
-			if(lifecycle_grew_by_type_keys(container.vars[container_and_name[2]], before_sizes[i], after_sizes[i]))
+			if(lifecycle_grew_by_type_keys(container.get_var_by_name(container_and_name[2]), before_sizes[i], after_sizes[i]))
 				continue
 			. += "[var_keys[i]] [before_sizes[i]] -> [after_sizes[i]]"
 	// Missing keys count as size 0, as before.

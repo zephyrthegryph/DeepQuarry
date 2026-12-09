@@ -64,8 +64,25 @@ impl StructuralChangeSet {
         };
         for change in &delta.changes {
             match change.key.family {
+                // A type row of a type both trees hold with the same parent, explicit flag and
+                // synthetic flag changes nothing an answer reads through the type (an added
+                // `/obj` block that only declares members); the roster comparison below still
+                // reports a parent change.
                 DeclarationFamily::Type => {
-                    set.hierarchy.insert(change.key.owner);
+                    let same = previous_tree
+                        .lookup_type(change.key.owner)
+                        .zip(current_tree.lookup_type(change.key.owner))
+                        .is_some_and(|(before, after)| {
+                            let (before, after) =
+                                (&previous_tree.types[before.index()], &current_tree.types[after.index()]);
+                            before.explicit_parent == after.explicit_parent
+                                && before.synthetic == after.synthetic
+                                && before.parent.map(|id| previous_tree.types[id.index()].path)
+                                    == after.parent.map(|id| current_tree.types[id.index()].path)
+                        });
+                    if !same {
+                        set.hierarchy.insert(change.key.owner);
+                    }
                 }
                 DeclarationFamily::Member { name, .. } => {
                     set.member_owners.insert(change.key.owner);

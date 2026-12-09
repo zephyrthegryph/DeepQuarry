@@ -3325,7 +3325,7 @@ unproven	code/content/mob/living/carbon/human/species/shadekin/state/shadekin.dm
 unproven	code/content/mob/living/carbon/human/species/species.dm	targetHead.set_eye_icon(species_head_eye_icon(base_head))
 unproven	code/content/mob/living/carbon/human/species/species.dm	targetHead.set_eye_icon_location(species_head_eye_icon_location(base_head))
 unproven	code/content/mob/living/carbon/human/species/species.dm	event_copy.set_use_bodyshape(value)
-unproven	code/content/mob/living/carbon/human/species/species.dm	event_copy.set_use_bodyshape(vars[i])
+unproven	code/content/mob/living/carbon/human/species/species.dm	event_copy.set_use_bodyshape(get_var_by_name(i))
 unproven	code/content/mob/living/carbon/human/species/species.dm	E.set_use_bodyshape(value)
 unproven	code/content/mob/living/carbon/human/species/species_hud.dm	gear = shared_gear[type]
 unproven	code/content/mob/living/carbon/human/species/species_shapeshift.dm	dna.species = new_species
@@ -5562,7 +5562,7 @@ unproven	code/engine/state/serializer.dm	src.flags = flags
 unproven	code/engine/state/shared_cache.dm	src.policy = policy
 unproven	code/engine/state/shared_cache.dm	src.max_entries = max_entries
 unproven	code/engine/state/shared_cache.dm	src.flags = flags
-unproven	code/engine/state/shared_cache.dm	store = global.vars["_scs_[name]"]
+unproven	code/engine/state/shared_cache.dm	store = global_var_by_name("_scs_[name]")
 unproven	code/engine/stats/contributes.dm	serial = number
 unproven	code/engine/stats/contributes.dm	pseudo.reads = stat_reads_union(pseudo.reads, stat_generated_reads(E, def.formula))
 unproven	code/engine/stats/contributes.dm	pseudo.reads = stat_reads_union(pseudo.reads, stat_generated_reads(E, def.formula))

@@ -100,3 +100,29 @@ fn untouched_owner_selection_shares_artifact_across_other_owner_structure_edits(
     ));
     check(&after.snapshot.tree);
 }
+
+#[test]
+fn a_selection_lists_its_owner_roster_however_resolution_orders_it() {
+    // `/datum/a/b/f` is declared before `/datum/a`'s members and resolves its predecessor
+    // `/datum/a/f` first, so the resolution order puts `f` ahead of `g` on `/datum/a`. The
+    // selection keeps declaration order (`g`, then `f`), the order a splice selects in.
+    let tree = build(
+        "/datum/a/b\n\tf()\n\t\treturn 2\n/datum/a\n\tvar/v = 1\n\tproc/g()\n\t\treturn 0\n\tproc/f()\n\t\treturn 1\n",
+        None,
+    )
+    .snapshot
+    .tree;
+    let a = tree
+        .host_declaration_selections()
+        .find(|(owner, _)| *owner == SymbolId::of("/datum/a"))
+        .map(|(_, row)| Arc::clone(row))
+        .expect("/datum/a has a selection");
+    assert_eq!(&*a.callable_names, &[SymbolId::of("g"), SymbolId::of("f")]);
+    let roster: Vec<SymbolId> = tree
+        .members_in_order()
+        .filter(|(_, member)| tree.type_node(member.owner).unwrap().path == SymbolId::of("/datum/a"))
+        .filter(|(_, member)| matches!(member.kind, MemberKind::Proc | MemberKind::Verb))
+        .map(|(_, member)| member.name)
+        .collect();
+    assert_eq!(&*a.callable_names, roster.as_slice());
+}

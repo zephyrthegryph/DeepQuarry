@@ -419,8 +419,10 @@ impl RetainedMetadata {
                             .into();
                         // Full-current-roster retention has no fabricated byte weight;
                         // exact retained owners are exposed to the diagnostic census.
+                        // The owner's roster order, as `host_declaration_selection::collect` and the splices select.
+                        let roster = &tree.types[members.member(ids[0].index()).owner.index()].members;
                         let selection =
-                            crate::host_declaration_selection::select(owner, &overlay, ids.iter().copied());
+                            crate::host_declaration_selection::select(owner, &overlay, roster.iter().copied());
                         self.store.insert_with(key(owner), reads,0, || {
                             EffectiveOwner::Members { values, selection: Arc::clone(&selection) }
                         });

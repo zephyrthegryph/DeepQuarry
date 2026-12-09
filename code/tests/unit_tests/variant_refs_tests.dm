@@ -12,8 +12,8 @@
 	for(var/var_name in row)
 		if(!row[var_name])
 			continue
-		if(thing.vars[var_name] != row[var_name])
-			test.Fail("trash [key] has [var_name] = [thing.vars[var_name]], its row says [row[var_name]]")
+		if(thing.get_var_by_name(var_name) != row[var_name])
+			test.Fail("trash [key] has [var_name] = [thing.get_var_by_name(var_name)], its row says [row[var_name]]")
 			return FALSE
 	return TRUE
 
@@ -219,7 +219,7 @@
 		for(var/var_name in row)
 			if(islist(row[var_name]))
 				continue
-			TEST_ASSERT_EQUAL(suit.vars[var_name], row[var_name], "[key] has [var_name] as its row says")
+			TEST_ASSERT_EQUAL(suit.get_var_by_name(var_name), row[var_name], "[key] has [var_name] as its row says")
 			if(!row[var_name])
 				falsey++
 		qdel(suit)

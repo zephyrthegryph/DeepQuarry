@@ -240,7 +240,7 @@ GLOBAL_DATUM_INIT(no_ceiling_image, /image, new)
 						var/match = TRUE
 						for (var/d_var in d_vars)
 							//For each variable we want to check
-							if (AM.vars[d_var] != d_vars[d_var])
+							if (AM.get_var_by_name(d_var) != d_vars[d_var])
 								//We get a var of the same name from the atom's vars list.
 								//And check if it equals our desired value
 								match = FALSE
@@ -282,7 +282,7 @@ GLOBAL_DATUM_INIT(no_ceiling_image, /image, new)
 						var/match = TRUE
 						for (var/d_var in d_vars)
 							//For each variable we want to check
-							if (AM.vars[d_var] != d_vars[d_var])
+							if (AM.get_var_by_name(d_var) != d_vars[d_var])
 								//We get a var of the same name from the atom's vars list.
 								//And check if it equals our desired value
 								match = FALSE

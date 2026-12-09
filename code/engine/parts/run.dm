@@ -1455,7 +1455,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		return percent
 	var/datum/holder = A.holder
 	if(holder && (percent in holder.vars))
-		return holder.vars[percent]
+		return holder.get_var_by_name(percent)
 	var/answer = op_call(A, percent)
 	return isnum(answer) ? answer : 0
 
@@ -1711,7 +1711,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		return OP_OK
 	if(!istext(key) || !(key in D.vars))
 		return OP_FAILED
-	op_write_key(D, key, !D.vars[key])
+	op_write_key(D, key, !D.get_var_by_name(key))
 	return OP_OK
 
 /datum/entry/part/effect/sets/run_effect(datum/act/op/A)

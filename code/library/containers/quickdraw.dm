@@ -31,7 +31,7 @@ cap_keys(CAP_QUICKDRAW, DRAWS = MSG(quickdraw/is_off))
 /datum/capability/lib/quickdraw/on_holder_init(datum/act/eval/A)
 	var/wanted = starts
 	if(istext(wanted))
-		wanted = A.holder.vars[wanted]
+		wanted = A.holder.get_var_by_name(wanted)
 	if(wanted)
 		key_set(A.holder, QUICKDRAW_DRAWS, TRUE)
 

@@ -219,7 +219,7 @@ CAPABILITIES(/datum/ai_laws)
 
 /// Deletes `law` from this set's owned law list `var_name`, shifting its state flags down.
 /datum/ai_laws/proc/internal_delete_law(var_name, list/state, datum/ai_law/law)
-	var/list/laws = vars[var_name]
+	var/list/laws = get_var_by_name(var_name)
 	var/index = laws?.Find(law)
 	if(index)
 		own_remove(src, var_name, law)

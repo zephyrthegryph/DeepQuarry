@@ -7,13 +7,13 @@
 //       map_resolver(GLOBAL_PROC_REF(resolve_floor_decal))
 //
 //   CAPABILITIES(/obj/effect/gibspawner)
-//       map_resolver(GLOBAL_PROC_REF(resolve_gibspawner), vars = list("bloodcolor", "fleshcolor"))
+//       map_resolver(GLOBAL_PROC_REF(resolve_gibspawner), reads = list("bloodcolor", "fleshcolor"))
 //
 // The resolver is `proc(atom/loc, path, list/varedits)`: loc is where the atom would be (the turf for map placement), path its type, varedits the map's
 // var edits for this instance (null when none). It does the work and returns TRUE, or returns FALSE to have the atom made normally (a landmark that has to
-// stay). `vars` names the vars (besides MAP_RESOLVER_COMMON_VARS) it reads with MAP_VAR: only these are captured as var edits from an existing instance
+// stay). `reads` names the vars (besides MAP_RESOLVER_COMMON_VARS) it reads with MAP_VAR: only these are captured as var edits from an existing instance
 // (the compiled map, runtime `new`); the map reader passes the model's edits as they are. The type and everything under it resolves; a subtype changes what
-// it inherits with configure(map_resolver(GLOBAL_PROC_REF(x), vars = list(...))), naming only what changes. Consulted by:
+// it inherits with configure(map_resolver(GLOBAL_PROC_REF(x), reads = list(...))), naming only what changes. Consulted by:
 //   - the map reader (templates, expedition sites, anything load_map() places): before instancing, so a resolved atom is never created;
 //   - SSatoms.InitAtom() (the compiled station map, which BYOND instances itself, and `new` at runtime): before Initialize, so the atom is never
 //     initialized nor qdel'd; it is detached and BYOND frees it.
@@ -21,9 +21,9 @@
 
 STATIC_ENTRY(map_resolver)
 
-/proc/map_resolver(resolver = null, vars = null)
+/proc/map_resolver(resolver = null, reads = null)
 	RETURN_TYPE(/datum/entry)
-	return entry_make(ENTRY_MAP_RESOLVER, null, list("resolver" = resolver, "vars" = vars))
+	return entry_make(ENTRY_MAP_RESOLVER, null, list("resolver" = resolver, "reads" = reads))
 
 /// What the cache holds for a resolvable type: the resolver proc and the vars its family reads.
 /datum/map_resolver_info
@@ -36,7 +36,7 @@ STATIC_ENTRY(map_resolver)
 	static_kind = TRUE
 	singleton = TRUE
 
-/// A subtype's resolver or vars over the inherited ones: what it does not name stays.
+/// A subtype's resolver or reads over the inherited ones: what it does not name stays.
 /datum/entry_engine/map_resolver/merge(datum/entry/old, datum/entry/changes)
 	return entry_make(ENTRY_MAP_RESOLVER, null, entry_merge_args(old, changes))
 
@@ -48,6 +48,6 @@ STATIC_ENTRY(map_resolver)
 		return null
 	var/datum/map_resolver_info/info = new
 	info.resolver = E.args["resolver"]
-	var/list/named = E.args["vars"]
+	var/list/named = E.args["reads"]
 	info.reads = named ? named.Copy() : list()
 	return info

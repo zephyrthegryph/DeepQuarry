@@ -19,7 +19,7 @@
 
 CAPABILITIES(/obj/random/mob)
 	configure(map_resolver(
-		vars = list(
+		reads = list(
 			"drop_get_turf", "overwrite_hostility", "mob_faction", "mob_returns_home",
 			"mob_wander", "mob_wander_distance", "mob_hostile", "mob_ghostjoin")))
 	loot(
@@ -577,7 +577,7 @@ CAPABILITIES(/obj/random/trash_pile)
 	var/faction = FACTION_WILD_ANIMAL as text
 
 CAPABILITIES(/obj/random/outside_mob)
-	configure(map_resolver(vars = list("drop_get_turf", "faction")))
+	configure(map_resolver(reads = list("drop_get_turf", "faction")))
 	loot(
 		table = list(
 			/mob/living/simple_mob/animal/passive/gaslamp = 50,
@@ -674,7 +674,7 @@ CAPABILITIES(/obj/random/roguemineloot)
 
 CAPABILITIES(/obj/random/mob/wildscugs)
 	configure(map_resolver(
-		vars = list(
+		reads = list(
 			"drop_get_turf", "overwrite_hostility", "mob_faction", "mob_returns_home",
 			"mob_wander", "mob_wander_distance", "mob_hostile", "mob_ghostjoin",
 			"newname", "newdesc")))

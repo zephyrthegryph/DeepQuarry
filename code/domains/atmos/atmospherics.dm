@@ -75,7 +75,7 @@ Pipelines + Other Objects -> Pipe network
 		sensed_rearm_all(A) // and a sensed()
 
 /proc/atmos_air_assign(datum/holder, var_name, datum/gas_mixture/value)
-	var/datum/gas_mixture/old = holder.vars[var_name]
+	var/datum/gas_mixture/old = holder.get_var_by_name(var_name)
 	if(old == value)
 		return value
 	if(!value || !value.own_holder_ref || (value.own_holder_ref == SLOT(holder) && value.own_slot == var_name) || !owner_of(value))

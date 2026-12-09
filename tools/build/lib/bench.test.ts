@@ -19,6 +19,7 @@ import {
   masterRef,
   statsOf,
   BENCH_RUNS_DIR,
+  writeJson,
   type BenchRun,
   type LoadContext,
 } from './bench';
@@ -347,5 +348,43 @@ describe('masterRef', () => {
     spawnSync('git', ['update-ref', 'refs/remotes/origin/master', 'HEAD'], { cwd: dir });
     process.chdir(dir);
     expect(masterRef()).toBe('origin/master');
+  });
+});
+
+describe('test-run records', () => {
+  // A record that does not parse once printed "FOCUSED RESULT:  passed,  failed" (a raw control character at line 203).
+  const counts = require('../../lib/test_run_counts.js') as {
+    readCounts: (f: string) => { counts?: number[]; error?: string };
+  };
+  const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'records-'));
+
+  test('writeJson escapes every control character, and the record reads back with its counts', () => {
+    const d = dir();
+    const f = path.join(d, 'r.json');
+    let all = '';
+    for (let i = 0; i < 32; i++) all += String.fromCharCode(i);
+    writeJson(f, { counts: { passed: 3, failed: 1, skipped: 0 }, tests: [{ name: 'x', message: `${all}\x7f end` }] });
+    const raw = fs.readFileSync(f);
+    expect([...raw].filter((c) => c < 0x20 && c !== 0x0a)).toEqual([]);
+    expect(counts.readCounts(f)).toEqual({ counts: [3, 1, 0] });
+    expect(fs.readdirSync(d)).toEqual(['r.json']);
+    fs.rmSync(d, { recursive: true, force: true });
+  });
+
+  test('a record with a zero run is refused with its offset, and the CLI fails so focused_test falls back to the log', () => {
+    const d = dir();
+    const f = path.join(d, 'r.json');
+    writeJson(f, { counts: { passed: 5, failed: 0, skipped: 0 }, pad: 'y'.repeat(9000) });
+    const b = fs.readFileSync(f);
+    b.fill(0, 4096, 8192);
+    fs.writeFileSync(f, b);
+    const r = counts.readCounts(f);
+    expect(r.counts).toBeUndefined();
+    expect(r.error).toContain('a run of 4096 zero bytes at offset 4096 (offset mod 4096 = 0');
+    const cli = spawnSync('node', [path.join(__dirname, '../../lib/test_run_counts.js'), f], { encoding: 'utf8' });
+    expect(cli.status).toBe(1);
+    expect(cli.stdout).toBe('');
+    expect(cli.stderr).toContain('is not valid JSON');
+    fs.rmSync(d, { recursive: true, force: true });
   });
 });

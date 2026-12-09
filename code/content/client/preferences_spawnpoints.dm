@@ -41,7 +41,7 @@ GLOBAL_LIST_INIT(spawntypes, populate_spawn_points())
 
 /// What the map registered for this spawn point (turfs or landmarks), read when asked: a list held from world setup goes stale.
 /datum/spawnpoint/proc/candidates()
-	return landing_list ? GLOB.vars[landing_list] : null
+	return landing_list ? GLOB.get_var_by_name(landing_list) : null
 
 /// The turfs a joiner can actually stand on.
 /datum/spawnpoint/proc/usable_turfs()

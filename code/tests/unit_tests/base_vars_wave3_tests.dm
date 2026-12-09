@@ -124,8 +124,8 @@
 		TEST_ASSERT_EQUAL(before, default, "[name] starts at its type's value")
 		TEST_ASSERT(vars_write(holder, name, row[3]), "the old name [name] is written by vars_write")
 		TEST_ASSERT_EQUAL(vv_var_value(holder, name), row[3], "[name] reads back what was written")
-		TEST_ASSERT_EQUAL(type_trait_of(holder, field[1]).vars[field[2]], row[3], "the holder's own trait carries [name]")
-		TEST_ASSERT_EQUAL(type_trait_of_type(holder.type, field[1]).vars[field[2]], default, "and the type's declaration is untouched")
+		TEST_ASSERT_EQUAL(type_trait_of(holder, field[1]).get_var_by_name(field[2]), row[3], "the holder's own trait carries [name]")
+		TEST_ASSERT_EQUAL(type_trait_of_type(holder.type, field[1]).get_var_by_name(field[2]), default, "and the type's declaration is untouched")
 		var/label = "@[field[1]].[field[2]]"
 		TEST_ASSERT(vars_write(holder, label, default), "the VV name [label] is written too")
 		TEST_ASSERT_EQUAL(vv_var_value(holder, label), default, "and Restore to Default puts [name] back")

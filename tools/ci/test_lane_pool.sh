@@ -360,7 +360,9 @@ zero_fill() { # <file>: every byte 0 at the same size and mtime (the index was r
 }
 sec_zerofill() {
 	fx zerofill 1
-	echo 'payload line' >"$b/repo/z.txt"; echo keep >"$b/repo/k.txt"; g add z.txt k.txt; g commit -q -m z; g push -q origin master 2>/dev/null
+	echo 'payload line' >"$b/repo/z.txt"; echo keep >"$b/repo/k.txt"
+	for i in $(seq 1 1536); do printf 'row %04d\n' "$i"; done >"$b/repo/p.txt"   # 13824 bytes: four 4096-byte clusters and a tail
+	g add z.txt k.txt p.txt; g commit -q -m z; g push -q origin master 2>/dev/null
 	p1="$(pool lease lane/z 2>/dev/null)"
 	touch -d '-1 minute' "$p1/z.txt" "$p1/k.txt"; git -C "$p1" update-index -q --really-refresh
 	zero_fill "$p1/z.txt"
@@ -371,11 +373,16 @@ sec_zerofill() {
 	check "the repair is logged with the slot, path and size" '[ "$who" = pool-1 ] && [ "$path" = z.txt ] && [ "$size" = 13 ] && [ "$mod" = 13 ]'
 	touch -d '-1 minute' "$p1/z.txt"; git -C "$p1" update-index -q --really-refresh; zero_fill "$p1/z.txt"
 	m="$(stat -c %y "$p1/k.txt")"; echo mine >"$p1/k.txt"; touch -d "$m" "$p1/k.txt"   # a stat-hidden change that is not zero-fill
+	touch -d '-1 minute' "$p1/p.txt"; git -C "$p1" update-index -q --really-refresh
+	m="$(stat -c %y "$p1/p.txt")"   # zero two clusters in the middle (4096..12287) at the same size and mtime: a partial zero run
+	{ head -c 4096 "$p1/p.txt"; head -c 8192 /dev/zero; tail -c +12289 "$p1/p.txt"; } >"$b/p.part"; cat "$b/p.part" >"$p1/p.txt"; touch -d "$m" "$p1/p.txt"
+	check "fixture: the partly zeroed file keeps its size and is clean to the stat cache" '[ "$(stat -c %s "$p1/p.txt")" -eq 13824 ] && git -C "$p1" diff --quiet'
 	out="$(pool lease lane/z2 2>&1)"
 	check "lease repairs a zero-filled file" '[ "$(cat "$p1/z.txt")" = "payload line" ] && [[ "$out" == *"repairing z.txt"* ]]'
+	check "lease repairs a partial zero run (cluster-aligned, size unchanged)" 'cmp -s "$p1/p.txt" "$b/repo/p.txt" && [[ "$out" == *"repairing p.txt"*"4096+8192"* ]]'
 	check "a change that is not zero-fill is never overwritten" '[ "$(cat "$p1/k.txt")" = mine ] && [[ "$out" == *"k.txt differs from the index but is not zero-filled"* ]]'
-	n=0; while IFS= read -r _; do n=$((n + 1)); done <"$ZERO_FILL_LOG"
-	check "one log line per repair (two)" '[ "$n" -eq 2 ]'
+	n=0; pr=""; while IFS=$'\t' read -r _ _ _ path _ _ _ runs; do n=$((n + 1)); [ "$path" = p.txt ] && pr="$runs"; done <"$ZERO_FILL_LOG"
+	check "one log line per repair (three), the partial one with its offset+length" '[ "$n" -eq 3 ] && [ "$pr" = 4096+8192 ]'
 }
 
 # ---- run the sections in parallel; print their output in order ------------------------------------------------------------------------
