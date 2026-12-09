@@ -28,16 +28,14 @@ fn facts(
     selected: Option<&HashSet<SymbolId>>,
 ) -> Vec<Option<Fact>> {
     let Some(executor) = executor else {
-        return (0..tree.members.len())
-            .map(|index| {
-                let id = MemberId(index as u32);
-                if selected.is_some_and(|names| !names.contains(&tree.members[index].name)) {
-                    None
-                } else {
-                    fact(tree, id)
-                }
-            })
-            .collect();
+        // Declared members only: a freed slot (a member a stable splice removed) has no fact.
+        let mut output = vec![None; tree.members.len()];
+        for id in tree.member_order.iter() {
+            if selected.is_none_or(|names| names.contains(&tree.members[id.index()].name)) {
+                output[id.index()] = fact(tree, id);
+            }
+        }
+        return output;
     };
     let next = AtomicUsize::new(0);
     let groups: Vec<FactSlot> = (0..tree.types.len()).map(|_| Mutex::new(None)).collect();

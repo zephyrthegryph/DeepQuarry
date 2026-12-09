@@ -19,8 +19,8 @@
 	table_icon = "gamble_chess"
 	var/mob/player_one
 	var/mob/player_two
-	var/player_one_time = 0
-	var/player_two_time = 0
+	var/player_one_time = 0 as num
+	var/player_two_time = 0 as num
 	var/static/list/default_board = list(
 		list(null, "bM", null, "bM", null, "bM", null, "bM"),
 		list("bM", null, "bM", null, "bM", null, "bM", null),
@@ -35,7 +35,7 @@
 	var/list/valid_moves
 	var/list/selected_figure
 	var/list/possible_jumps
-	var/turn_start_time = 0
+	var/turn_start_time = 0 as num
 	var/winner
 
 CAPABILITIES(/datum/board_game/checkers)

@@ -18,11 +18,11 @@ CAPABILITIES(/obj/item/phone)
 	icon_state = "bike_horn"
 	item_state = "bike_horn"
 	w_class = ITEMSIZE_SMALL
-	var/honk_sound = SFX_ITEMS_BIKEHORN
-	var/cooldown = 0
+	var/honk_sound = SFX_ITEMS_BIKEHORN as text
+	var/cooldown = 0 as num
 	var/honk_text = FALSE
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 CAPABILITIES(/obj/item/bikehorn)
 	configure(movable_motion(throw_range = 15, throw_speed = 3))
@@ -78,7 +78,7 @@ CAPABILITIES(/obj/item/disk)
 	desc = "A wrapped item."
 	icon = 'icons/obj/gifts.dmi'
 	icon_state = "gift3"
-	var/size = 3.0
+	var/size = 3.0 as num
 	var/obj/item/gift = null
 	item_state = "gift"
 	w_class = ITEMSIZE_LARGE
@@ -90,9 +90,9 @@ CAPABILITIES(/obj/item/disk)
 	icon = 'icons/obj/radio.dmi'
 	icon_state = "radio"
 	var/temp = null
-	var/uses = 4.0
-	var/selfdestruct = 0.0
-	var/traitor_frequency = 0.0
+	var/uses = 4.0 as num
+	var/selfdestruct = 0.0 as num
+	var/traitor_frequency = 0.0 as num
 	item_state = "radio"
 	w_class = ITEMSIZE_SMALL
 	MATERIAL_BULK(MAT_STEEL, 100)
@@ -136,7 +136,7 @@ CAPABILITIES(/obj/item/staff)
 	icon_state = "std_module"
 	item_state = "std_mod"
 	w_class = ITEMSIZE_SMALL
-	var/mtype = 1						// 1=electronic 2=hardware
+	var/mtype = 1 as num						// 1=electronic 2=hardware
 
 CAPABILITIES(/obj/item/module)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_COMPONENT, pickup = SFX_ITEMS_PICKUP_COMPONENT))
@@ -235,7 +235,7 @@ CAPABILITIES(/obj/item/camera_bug)
 	gender = PLURAL
 	icon = 'icons/obj/stock_parts.dmi'
 	w_class = ITEMSIZE_SMALL
-	var/rating = 1
+	var/rating = 1 as num
 
 CAPABILITIES(/obj/item/stock_parts)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_COMPONENT, pickup = SFX_ITEMS_PICKUP_COMPONENT))
@@ -260,10 +260,10 @@ MATERIAL_MIX(/obj/item/stock_parts/capacitor, list(MAT_STEEL = 50,MAT_GLASS = 50
 	desc = "A basic capacitor used in the construction of a variety of devices."
 	icon_state = "capacitor"
 
-	var/max_charge = 1000
+	var/max_charge = 1000 as num
 
 /// Stored charge; read by its holder's derived fields as "capacitor.charge" (magnetic guns).
-/obj/item/stock_parts/capacitor/var/charge = 0
+/obj/item/stock_parts/capacitor/var/charge = 0 as num
 
 /obj/item/stock_parts/capacitor/proc/scale_max_charge()
 	max_charge *= rating

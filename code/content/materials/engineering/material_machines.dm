@@ -62,7 +62,7 @@
 	var/list/feedstock
 	var/list/carbon_feed
 	var/tmp/obj/item/stack/material/processed_alloy/output_stock
-	var/firing = FALSE
+	var/firing = FALSE as num
 	var/datum/gas_mixture/chamber_air
 
 
@@ -679,7 +679,7 @@ GLOBAL_LIST_INIT(material_debug_treatments, list(
 	recheck_on_open = TRUE
 	title = "Material Treatment"
 	question = "Choose a treatment to apply at full test strength."
-	var/nearby_answered = FALSE
+	var/nearby_answered = FALSE as num
 
 /datum/prompt/choice/material_debug_treatment/recheck_extra()
 	if(QDELETED(answerer) || !answerer.client)

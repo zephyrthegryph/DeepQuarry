@@ -9,7 +9,7 @@
 	base_icon = "coffeecup"
 	icon_state = "coffeecup"
 	volume = 30
-	var/fillsource = "coffeecup"
+	var/fillsource = "coffeecup" as text
 
 /// A mug shows only its filling, by how full it is, in the colour of what is in it.
 /obj/item/reagent_containers/food/drinks/glass2/coffeemug/draw_contents(datum/look/look)

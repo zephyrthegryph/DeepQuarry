@@ -26,9 +26,10 @@ pub(crate) struct Spliced {
     pub stable: Option<StableSplice>,
 }
 
-/// A splice that kept every retained member slot: rows were only added (new
-/// slots at the end of the arena) or changed in place, the type roster and the
-/// order of the retained rows are the same.
+/// A splice that kept every retained member slot: member rows were added (new
+/// slots at the end of the arena), removed (their slots freed) or changed in
+/// place, type rows of existing types added or removed; the type roster and
+/// the order of the retained rows are the same.
 pub(crate) struct StableSplice {
     /// Each added member: its key, new slot, declaration position among the
     /// members and index among all declaration rows, in declaration order.
@@ -37,6 +38,14 @@ pub(crate) struct StableSplice {
     pub changed: Vec<(MemberId, usize)>,
     /// Retained slots in the dirty cone (their `previous` link or metadata may differ).
     pub relinked: Vec<MemberId>,
+    /// Each removed member: its key and freed slot (the slot keeps its last node and is never reissued).
+    pub removed: Vec<(DeclarationKey, MemberId)>,
+    /// Index among the previous declaration rows of every removed row, ascending.
+    pub removed_rows: Vec<usize>,
+    /// Index among the current declaration rows of every added type row, ascending.
+    pub added_type_rows: Vec<usize>,
+    /// Previous declaration rows the walk compared by key or shape (the rest by handle).
+    pub compared: usize,
 }
 
 type Group = (TypeId, SymbolId, MemberKind);
@@ -115,14 +124,20 @@ impl MetadataDependencies {
             }
         }
         laps.lap("symbols");
-        // Rows only added or changed in place, retained rows in order, every owner's
+        // Rows added, removed or changed in place, retained rows in order, every owner's
         // first row where it was: the type roster cannot have changed, so the
-        // stable-slot path needs no replay of the type order.
-        let stable_rows = if type_rows_changed.is_empty() {
-            self.stable_rows(previous_tree, previous, current, &delta)
-        } else {
-            None
-        };
+        // stable-slot path needs no replay of the type order. Freed slots are
+        // bounded: past one in FREED_SLOT_SHARE the tree is renumbered (compacted).
+        let freed = previous_tree.members.len().saturating_sub(previous_tree.member_count());
+        let stable_rows = self.stable_rows(previous_tree, previous, current, &delta).and_then(|rows| {
+            if (freed + rows.removed.len()) * FREED_SLOT_SHARE > previous_tree.members.len() {
+                Err("freed slots over budget")
+            } else {
+                Ok(rows)
+            }
+        });
+        let stable_declined = stable_rows.as_ref().err().copied();
+        let stable_rows = stable_rows.ok();
         laps.lap("rows");
         let roster = match stable_rows {
             Some(_) => None,
@@ -220,6 +235,11 @@ impl MetadataDependencies {
                     })
                 };
                 let mut fresh_rows: Vec<(usize, MemberId, DefinitionMode)> = Vec::new();
+                for removed in &rows.removed {
+                    if tree.member_order.get(removed.position) != Some(removed.slot) {
+                        return Err("removed row is not at its declaration position");
+                    }
+                }
                 for changed in &rows.changed {
                     let node = fresh_node(changed.row)?;
                     fresh_rows.push((changed.declaration, changed.slot, node.definition));
@@ -238,6 +258,14 @@ impl MetadataDependencies {
                 let fresh: Vec<(MemberId, DefinitionMode)> = fresh_rows.iter().map(|row| (row.1, row.2)).collect();
                 // Owner rosters: each added slot at its place among its owner's members.
                 let mut owned: Vec<Arc<[MemberId]>> = tree.types.iter().map(|node| Arc::clone(&node.members)).collect();
+                // Freed slots leave their owner's roster first; the added ones then go in at their final places.
+                for removed in &rows.removed {
+                    let owner = nodes[removed.slot.index()].owner;
+                    let mut ids = owned[owner.index()].to_vec();
+                    let at = ids.iter().position(|id| *id == removed.slot).ok_or("removed member outside its owner roster")?;
+                    ids.remove(at);
+                    owned[owner.index()] = ids.into();
+                }
                 let mut by_owner: HashMap<TypeId, Vec<(u32, MemberId)>> = HashMap::new();
                 for (added, &slot) in rows.added.iter().zip(&added_slots) {
                     by_owner.entry(nodes[slot.index()].owner).or_default().push((added.in_owner, slot));
@@ -255,8 +283,10 @@ impl MetadataDependencies {
                 let previous_groups: Vec<Group> = rows
                     .changed
                     .iter()
-                    .map(|changed| {
-                        let node = &previous_tree.members[changed.slot.index()];
+                    .map(|changed| changed.slot)
+                    .chain(rows.removed.iter().map(|removed| removed.slot))
+                    .map(|slot| {
+                        let node = &previous_tree.members[slot.index()];
                         (node.owner, node.name, node.kind)
                     })
                     .collect();
@@ -307,10 +337,16 @@ impl MetadataDependencies {
                 tree.declaration_targets = targets.into();
                 crate::metadata_update::resolve_metadata(&tree, &mut nodes, &order);
                 tree.members = nodes;
+                for removed in rows.removed.iter().rev() {
+                    tree.member_order.remove(removed.position);
+                }
                 for (added, &slot) in rows.added.iter().zip(&added_slots) {
                     tree.member_order.insert(added.position, slot);
                 }
-                debug_assert_eq!(tree.member_order.len(), tree.members.len());
+                debug_assert_eq!(
+                    tree.member_order.len() + freed + rows.removed.len(),
+                    tree.members.len()
+                );
                 let stable = StableSplice {
                     added: rows
                         .added
@@ -320,15 +356,25 @@ impl MetadataDependencies {
                         .collect(),
                     changed: rows.changed.iter().map(|changed| (changed.slot, changed.declaration)).collect(),
                     relinked: order.iter().copied().filter(|id| id.index() < old_len).collect(),
+                    removed: rows.removed.iter().map(|removed| (removed.key, removed.slot)).collect(),
+                    removed_rows: rows.removed_rows,
+                    added_type_rows: rows.added_type_rows,
+                    compared: rows.compared,
                 };
                 laps.lap("publish");
                 let spliced = finish(tree, &affected, order, &names, executor, types_changed, appended, previous_identity, Some(stable), &mut laps);
                 let stable = spliced.stable.as_ref().expect("stable splice");
                 crate::change_set::record_outcome(format!(
-                    "tree splice: stable slots ({} added, {} changed, {} slots): {}",
+                    "tree splice: stable slots ({} added, {} changed, {} removed, {} type rows added, {} rows removed, {} slots, {} freed, {} rows compared, cone {}): {}",
                     stable.added.len(),
                     stable.changed.len(),
+                    stable.removed.len(),
+                    stable.added_type_rows.len(),
+                    stable.removed_rows.len(),
                     spliced.tree.members.len(),
+                    spliced.tree.members.len() - spliced.tree.member_count(),
+                    stable.compared,
+                    spliced.dirty,
                     laps.report()
                 ));
                 return Ok(spliced);
@@ -397,6 +443,7 @@ impl MetadataDependencies {
         for (index, node) in nodes.iter().enumerate() {
             owned[node.owner.index()].push(MemberId(index as u32));
         }
+        laps.lap("arena");
         let previous_groups: Vec<Group> = delta
             .changes
             .iter()
@@ -434,10 +481,23 @@ impl MetadataDependencies {
         }
         tree.types = types.into();
         tree.declaration_targets = targets.into();
+        laps.lap("rebind");
         crate::metadata_update::resolve_metadata(&tree, &mut nodes, &order);
         tree.members = crate::member_arena::MemberArena::from_reusing(nodes, &previous_tree.members);
         tree.member_order = crate::MemberOrder::identity(tree.members.len());
-        Ok(finish(tree, &affected, order, &names, executor, types_changed, appended, previous_identity, None, &mut laps))
+        laps.lap("publish");
+        let spliced = finish(tree, &affected, order, &names, executor, types_changed, appended, previous_identity, None, &mut laps);
+        crate::change_set::record_outcome(format!(
+            "tree splice: renumbered ({}; {} changes, {} types {}, {} slots, cone {}): {}",
+            stable_declined.unwrap_or("types changed"),
+            delta.changes.len(),
+            spliced.tree.types.len(),
+            if types_changed { "renumbered" } else { "kept" },
+            spliced.tree.members.len(),
+            spliced.dirty,
+            laps.report()
+        ));
+        Ok(spliced)
     }
 }
 
@@ -840,11 +900,9 @@ fn splice_types(
     {
         return Ok(None);
     }
-    for path in type_rows_changed {
-        if previous.lookup_type(*path).is_some() && index.contains_key(path) {
-            return Err("type row of an existing type changed");
-        }
-    }
+    // A type row of an existing type added, removed or changed is checked by
+    // the hierarchy comparison below: its parent, explicit flag and synthetic
+    // flag must stay what they were.
     let root = SymbolId::of("/");
     let datum = SymbolId::of("/datum");
     let mut types = Vec::with_capacity(order.len());
@@ -1004,12 +1062,29 @@ struct ChangedRow<'a> {
     row: &'a crate::declaration_contributions::DeclarationRow,
     declaration: usize,
 }
+/// A removed member row of a stable splice: its slot is freed (never reissued).
+struct RemovedRow {
+    key: DeclarationKey,
+    slot: MemberId,
+    /// Declaration position among the previous members.
+    position: usize,
+}
 struct StableRows<'a> {
     /// The current declaration targets; an added row's entry is filled when its slot is issued.
     targets: Vec<Target>,
     added: Vec<AddedRow<'a>>,
     changed: Vec<ChangedRow<'a>>,
+    removed: Vec<RemovedRow>,
+    /// Index among the previous declaration rows of every removed row (members and type rows), ascending.
+    removed_rows: Vec<usize>,
+    /// Index among the current declaration rows of every added type row, ascending.
+    added_type_rows: Vec<usize>,
+    /// Previous rows the walk compared (every row of a changed owner, the rest by handle).
+    compared: usize,
 }
+
+/// Freed member slots a tree may hold before a splice renumbers it (one in this many).
+const FREED_SLOT_SHARE: usize = 16;
 
 impl MetadataDependencies {
     /// The slot's stable key, when the slot is in this graph.
@@ -1017,20 +1092,31 @@ impl MetadataDependencies {
         let node = *self.by_slot.get(id.index())?;
         (node != u32::MAX).then(|| self.nodes[node as usize].key)
     }
-    /// Whether `current` is `previous` with member rows added or changed and
-    /// nothing removed or moved, and if so where each added row goes. One pass
-    /// in step over both rosters; rows of an owner whose contribution is the
-    /// same allocation are compared by handle, the rest by key.
+    /// Whether `current` is `previous` with member rows added, removed or
+    /// changed in place and type rows of existing types added or removed,
+    /// every retained row in the same order and every owner's first row
+    /// retained (so no type's first encounter moves and the type roster, the
+    /// parents and the synthetic flags cannot change); if so, where each added
+    /// row goes and which slots are freed. One pass in step over both rosters;
+    /// rows of an owner whose contribution is the same allocation are compared
+    /// by handle, the rest by key (members) or by shape (type rows, which name
+    /// no slot).
     fn stable_rows<'a>(
         &self,
         previous_tree: &SemanticTree,
         previous: &KeyedDeclarations,
         current: &'a KeyedDeclarations,
         delta: &crate::declaration_contributions::DeclarationDelta<'_>,
-    ) -> Option<StableRows<'a>> {
+    ) -> Result<StableRows<'a>, &'static str> {
         let mut added_keys = HashSet::new();
         let mut changed_keys = HashSet::new();
+        let mut removed_keys = HashSet::new();
+        let mut type_owners: HashSet<SymbolId> = HashSet::new();
         for change in &delta.changes {
+            if change.key.family == DeclarationFamily::Type {
+                type_owners.insert(change.key.owner);
+                continue;
+            }
             match (change.previous, change.current) {
                 (None, Some(_)) => {
                     added_keys.insert(change.key);
@@ -1038,8 +1124,44 @@ impl MetadataDependencies {
                 (Some(_), Some(_)) => {
                     changed_keys.insert(change.key);
                 }
-                _ => return None,
+                (Some(_), None) => {
+                    removed_keys.insert(change.key);
+                }
+                (None, None) => return Err("empty change"),
             }
+        }
+        // Type rows of an owner: added or removed ones keep the type (still
+        // declared, or still not), its explicit parent and every row's parent
+        // clause; the walk below places them by shape.
+        let mut type_balance: HashMap<SymbolId, isize> = HashMap::new();
+        for &owner in &type_owners {
+            if previous_tree.lookup_type(owner).is_none() {
+                return Err("type row of a new type");
+            }
+            let parents = |set: &KeyedDeclarations| -> (usize, Vec<Option<SymbolId>>) {
+                let mut parents: Vec<Option<SymbolId>> = set
+                    .owner(owner)
+                    .into_iter()
+                    .flat_map(|contribution| contribution.rows().iter())
+                    .filter_map(|row| match &row.skeleton {
+                        Skeleton::Type { explicit_parent, .. } => Some(*explicit_parent),
+                        Skeleton::Member { .. } => None,
+                    })
+                    .collect();
+                let count = parents.len();
+                parents.sort_unstable();
+                parents.dedup();
+                (count, parents)
+            };
+            let (before_count, before_parents) = parents(previous);
+            let (after_count, after_parents) = parents(current);
+            if (before_count == 0) != (after_count == 0) {
+                return Err("type declared or undeclared");
+            }
+            if before_parents != after_parents {
+                return Err("type row parent clauses changed");
+            }
+            type_balance.insert(owner, after_count as isize - before_count as isize);
         }
         let changed_owners: HashSet<SymbolId> = current
             .owners()
@@ -1049,27 +1171,89 @@ impl MetadataDependencies {
                     .is_none_or(|old| !Arc::ptr_eq(old, contribution))
             })
             .map(|(owner, _)| *owner)
+            .chain(previous.owners().filter(|(owner, _)| current.owner(**owner).is_none()).map(|(owner, _)| *owner))
             .collect();
         let (before, after) = (previous.roster(), current.roster());
         let previous_targets = previous_tree.declarations();
         if previous_targets.len() != before.len() || self.by_slot.len() != previous_tree.members.len() {
-            return None;
+            return Err("graph does not line up with the tree");
+        }
+        let added_owners: HashSet<SymbolId> = added_keys.iter().map(|key| key.owner).collect();
+        if added_owners.iter().any(|owner| previous_tree.lookup_type(*owner).is_none()) {
+            return Err("member of a new type");
         }
         let mut targets = Vec::with_capacity(after.len());
         let mut added = Vec::new();
         let mut changed = Vec::new();
+        let mut removed = Vec::new();
+        let mut removed_rows = Vec::new();
+        let mut added_type_rows = Vec::new();
         let mut in_owner: HashMap<SymbolId, u32> = HashMap::new();
-        // Owners of added rows that a row of their own already preceded (so their type id stays).
-        let added_owners: HashSet<SymbolId> = added_keys.iter().map(|key| key.owner).collect();
-        if added_owners.iter().any(|owner| previous_tree.lookup_type(*owner).is_none()) {
-            return None;
-        }
+        // Changed owners one of whose retained rows the walk has passed: an added or removed row
+        // after it cannot move the owner's first encounter.
         let mut owners_seen: HashSet<SymbolId> = HashSet::new();
         let mut position = 0usize;
+        let mut old_position = 0usize;
         let mut cursor = 0usize;
+        let mut compared = 0usize;
+        // Type rows still to place: positive to add, negative to remove.
+        let mut balance = type_balance;
+        // Whether the previous row at `cursor` is removed: a removed member key, or a type row of
+        // an owner with type rows still to remove that `next` (the current row) does not match.
+        let removable = |cursor: usize,
+                             next: Option<&crate::declaration_contributions::DeclarationRow>,
+                             balance: &HashMap<SymbolId, isize>|
+         -> Option<bool> {
+            let handle = before.get(cursor)?;
+            if !changed_owners.contains(&handle.owner) {
+                return Some(false);
+            }
+            let old = previous.row(*handle)?;
+            Some(match &old.skeleton {
+                Skeleton::Member { .. } => removed_keys.contains(&old.key),
+                Skeleton::Type { explicit_parent, .. } => {
+                    balance.get(&handle.owner).is_some_and(|&left| left < 0)
+                        && !next.is_some_and(|row| {
+                            matches!(&row.skeleton, Skeleton::Type { path, explicit_parent: parent }
+                                if *path == handle.owner && parent == explicit_parent)
+                        })
+                }
+            })
+        };
+        let mut skip_removed = |cursor: &mut usize,
+                                old_position: &mut usize,
+                                next: Option<&crate::declaration_contributions::DeclarationRow>,
+                                balance: &mut HashMap<SymbolId, isize>,
+                                owners_seen: &HashSet<SymbolId>,
+                                compared: &mut usize|
+         -> Result<(), &'static str> {
+            while removable(*cursor, next, balance) == Some(true) {
+                let handle = before[*cursor];
+                if !owners_seen.contains(&handle.owner) {
+                    return Err("an owner's first row removed");
+                }
+                let old = previous.row(handle).ok_or("previous row missing")?;
+                match &old.skeleton {
+                    Skeleton::Member { .. } => {
+                        let Target::Member(slot) = previous_targets[*cursor] else {
+                            return Err("member row without a slot");
+                        };
+                        removed.push(RemovedRow { key: old.key, slot, position: *old_position });
+                        *old_position += 1;
+                    }
+                    Skeleton::Type { .. } => {
+                        *balance.get_mut(&handle.owner).expect("removable type row has a balance") += 1;
+                    }
+                }
+                removed_rows.push(*cursor);
+                *cursor += 1;
+                *compared += 1;
+            }
+            Ok(())
+        };
         for (declaration, handle) in after.iter().enumerate() {
             if changed_owners.contains(&handle.owner) {
-                let row = current.row(*handle)?;
+                let row = current.row(*handle).ok_or("current row missing")?;
                 let member = matches!(row.skeleton, Skeleton::Member { .. });
                 let ordinal = if member {
                     let count = in_owner.entry(handle.owner).or_insert(0);
@@ -1078,41 +1262,70 @@ impl MetadataDependencies {
                 } else {
                     0
                 };
-                if added_keys.contains(&row.key) {
+                if member && added_keys.contains(&row.key) {
                     // A first row of its owner would move the owner's type id.
-                    if !member || !owners_seen.contains(&handle.owner) {
-                        return None;
+                    if !owners_seen.contains(&handle.owner) {
+                        return Err("an owner's first row added");
                     }
                     added.push(AddedRow { row, position, in_owner: ordinal, declaration });
                     targets.push(Target::Member(MemberId(u32::MAX)));
                     position += 1;
                     continue;
                 }
-                let old = previous.row(*before.get(cursor)?)?;
-                if old.key != row.key {
-                    return None;
+                skip_removed(&mut cursor, &mut old_position, Some(row), &mut balance, &owners_seen, &mut compared)?;
+                compared += 1;
+                if !member {
+                    let matches = before.get(cursor).is_some_and(|old| old.owner == handle.owner)
+                        && previous.row(before[cursor]).is_some_and(|old| old.skeleton == row.skeleton);
+                    if !matches {
+                        let left = balance.get_mut(&handle.owner).ok_or("type row moved")?;
+                        if *left <= 0 || !owners_seen.contains(&handle.owner) {
+                            return Err("type row moved");
+                        }
+                        *left -= 1;
+                        added_type_rows.push(declaration);
+                        targets.push(Target::Type(previous_tree.lookup_type(handle.owner).ok_or("type missing")?));
+                        continue;
+                    }
+                } else {
+                    let old = previous.row(*before.get(cursor).ok_or("previous roster ended")?).ok_or("previous row missing")?;
+                    if old.key != row.key {
+                        return Err("retained row moved");
+                    }
+                    if changed_keys.contains(&row.key) {
+                        let Target::Member(slot) = previous_targets[cursor] else {
+                            return Err("member row without a slot");
+                        };
+                        changed.push(ChangedRow { slot, row, declaration });
+                    }
                 }
-                if added_owners.contains(&handle.owner) {
-                    owners_seen.insert(handle.owner);
+                owners_seen.insert(handle.owner);
+            } else {
+                skip_removed(&mut cursor, &mut old_position, None, &mut balance, &owners_seen, &mut compared)?;
+                if before.get(cursor) != Some(handle) {
+                    return Err("retained row moved");
                 }
-                if changed_keys.contains(&row.key) {
-                    let Target::Member(slot) = previous_targets[cursor] else {
-                        return None;
-                    };
-                    changed.push(ChangedRow { slot, row, declaration });
-                }
-            } else if before.get(cursor) != Some(handle) {
-                return None;
             }
             let target = previous_targets[cursor];
             if matches!(target, Target::Member(_)) {
                 position += 1;
+                old_position += 1;
             }
             targets.push(target);
             cursor += 1;
         }
-        (cursor == before.len() && added.len() == added_keys.len() && changed.len() == changed_keys.len())
-            .then_some(StableRows { targets, added, changed })
+        skip_removed(&mut cursor, &mut old_position, None, &mut balance, &owners_seen, &mut compared)?;
+        if cursor != before.len() {
+            return Err("retained row moved");
+        }
+        if added.len() != added_keys.len()
+            || changed.len() != changed_keys.len()
+            || removed.len() != removed_keys.len()
+            || balance.values().any(|&left| left != 0)
+        {
+            return Err("rows not placed");
+        }
+        Ok(StableRows { targets, added, changed, removed, removed_rows, added_type_rows, compared })
     }
 }
 

@@ -7,7 +7,7 @@
 	MATERIAL_BULK(MAT_STEEL, 100)
 
 	var/tmp/obj/item/assembly_holder/holder
-	var/cooldown = FALSE //To prevent spam
+	var/cooldown = FALSE as num //To prevent spam
 	var/wires_type = WIRE_RECEIVE | WIRE_PULSE
 
 	var/const/WIRE_RECEIVE = 1			//Allows Pulsed(0) to call Activate()
@@ -17,13 +17,13 @@
 	var/const/WIRE_RADIO_PULSE = 16		//Allows Pulse(1) to send a radio message
 
 	///var used for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 	COOLDOWN_DECLARE(next_activate)
-	var/activation_cooldown = 3 SECONDS
+	var/activation_cooldown = 3 SECONDS as num
 
 /// Secured (ready to act); unsecured it can be attached to other assemblies.
-/obj/item/assembly/var/secured = TRUE
+/obj/item/assembly/var/secured = TRUE as num
 
 /// The overlay states this part adds to itself and, as "<state>_l" / "<state>_r", to the holder it sits in.
 /obj/item/assembly/proc/holder_layers()

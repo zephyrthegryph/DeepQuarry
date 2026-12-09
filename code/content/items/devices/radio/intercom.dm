@@ -10,9 +10,9 @@
 	canhear_range = 7
 	flags = NOBLOODY | WALL_ITEM
 	vis_flags = VIS_HIDE // They have an emissive that looks bad in openspace due to their wall-mounted nature
-	var/circuit = VARIANT(/obj/item/circuitboard/intercom)
-	var/number = 0
-	var/wiresexposed = FALSE
+	var/circuit = VARIANT(/obj/item/circuitboard/intercom) as text
+	var/number = 0 as num
+	var/wiresexposed = FALSE as num
 
 /obj/item/radio/intercom/proc/start_listening_to_area()
 	var/area/A = get_area(src)

@@ -70,8 +70,8 @@
 	timeout = 0
 	var/obj/item/storage/bible/bible
 	var/obj/item/card/id/id
-	var/bible_required = FALSE
-	var/id_required = FALSE
+	var/bible_required = FALSE as num
+	var/id_required = FALSE as num
 	var/religion
 	var/deity
 
@@ -186,13 +186,13 @@ CAPABILITIES(/datum/prompt/text/chaplain_religion)
 	GLOB.data_core.manifest_modify(I.registered_name, I.assignment, I.rank)
 
 /datum/religion
-	var/religion = "Unitarianism"
-	var/deity = "Hashem"
-	var/bible_name = "Bible"
-	var/bible_icon_state = "bible"
-	var/bible_item_state = "bible"
-	var/title = JOB_CHAPLAIN
-	var/configured = FALSE
+	var/religion = "Unitarianism" as text
+	var/deity = "Hashem" as text
+	var/bible_name = "Bible" as text
+	var/bible_icon_state = "bible" as text
+	var/bible_item_state = "bible" as text
+	var/title = JOB_CHAPLAIN as text
+	var/configured = FALSE as num
 
 /datum/religion/New(r, d, bn, bis, bits, t)
 	. = ..()

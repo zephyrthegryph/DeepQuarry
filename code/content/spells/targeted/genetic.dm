@@ -8,7 +8,7 @@ code\game\dna\genes\goon_powers.dm
 	name = "Genetic modifier"
 	desc = "This spell inflicts a set of mutations and disabilities upon the target."
 
-	var/disabilities = 0 //bits
+	var/disabilities = 0 as num //bits
 	// ALLOW(instance_list): d: every genetic spell defines its mutations
 	var/list/mutations = list() //mutation strings
 	duration = 100 //deciseconds

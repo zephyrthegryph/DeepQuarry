@@ -55,9 +55,9 @@
 	layer = FULLSCREEN_LAYER
 	plane = PLANE_FULLSCREEN
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
-	var/view = 7
-	var/severity = 0
-	var/show_when_dead = FALSE
+	var/view = 7 as num
+	var/severity = 0 as num
+	var/show_when_dead = FALSE as num
 
 /atom/movable/screen/fullscreen/proc/update_for_view(client_view)
 	if (screen_loc == "CENTER-7,CENTER-7" && view != client_view)

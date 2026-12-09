@@ -6,7 +6,7 @@
 	icon = 'icons/obj/device.dmi'
 	icon_state = "decompiler_swarm"
 
-	var/field_cooldown = 1 MINUTE
+	var/field_cooldown = 1 MINUTE as num
 	COOLDOWN_DECLARE(field_cooldown_until)
 
 /obj/item/matter_decompiler/swarm/afterattack(atom/target as mob|obj|turf|area, mob/living/user as mob|obj, proximity, params)

@@ -61,7 +61,7 @@
 	organ_names = /datum/decl/mob_organ_names/crab
 
 
-	var/weaken_amount = 2 // Be careful with this number. High values will equal a permastun.
+	var/weaken_amount = 2 as num // Be careful with this number. High values will equal a permastun.
 
 CAPABILITIES(/mob/living/simple_mob/animal/sif/hooligan_crab)
 	configure(atom_rules(armor_spec = "melee=40;bullet=20;laser=10", catalogue_data = list(/datum/category_item/catalogue/fauna/hooligan_crab)))

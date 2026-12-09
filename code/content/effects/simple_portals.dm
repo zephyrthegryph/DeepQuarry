@@ -7,7 +7,7 @@
 	density = 1
 	anchored = TRUE
 	var/atom/destination
-	var/teleport_sound = SFX_EFFECTS_PORTAL_EFFECT
+	var/teleport_sound = SFX_EFFECTS_PORTAL_EFFECT as text
 
 REGISTRY_MEMBERSHIP(/obj/effect/simple_portal, REGISTRY_SIMPLE_PORTALS)
 

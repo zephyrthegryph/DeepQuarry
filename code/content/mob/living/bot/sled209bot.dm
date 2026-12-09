@@ -18,7 +18,7 @@
 	req_one_access = list(ACCESS_RESEARCH, ACCESS_ROBOTICS)
 	botcard_access = list(ACCESS_RESEARCH, ACCESS_ROBOTICS, ACCESS_XENOBIOLOGY, ACCESS_XENOARCH, ACCESS_TOX, ACCESS_TOX_STORAGE, ACCESS_MAINT_TUNNELS)
 	retaliates = FALSE
-	var/xeno_stun_strength = 6
+	var/xeno_stun_strength = 6 as num
 
 CAPABILITIES(/mob/living/bot/secbot/ed209/slime)
 	configure(mob_movement(bump = HEAVY, swap = ~HEAVY, push = HEAVY))

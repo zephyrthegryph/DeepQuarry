@@ -8,8 +8,8 @@
 	icon_state = "panicbutton"
 	anchored = TRUE
 
-	var/glass = TRUE
-	var/launched = FALSE
+	var/glass = TRUE as num
+	var/launched = FALSE as num
 
 // In case we're annihilated by a meteor
 // an unlaunched button launches.

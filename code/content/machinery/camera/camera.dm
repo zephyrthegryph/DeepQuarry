@@ -11,29 +11,29 @@
 
 	var/list/network = list(NETWORK_DEFAULT) // ALLOW(instance_list): d: replaced per instance at runtime (26 assignments)
 	var/c_tag = null
-	var/status = 1
+	var/status = 1 as num
 	anchored = TRUE
-	var/invuln = 0
-	var/bugged = 0
+	var/invuln = 0 as num
+	var/bugged = 0 as num
 	var/obj/item/camera_assembly/assembly = null
 
-	var/toughness = 5 //sorta fragile
+	var/toughness = 5 as num //sorta fragile
 
 	//OTHER
 
-	var/view_range = 7
-	var/short_range = 2
+	var/view_range = 7 as num
+	var/short_range = 2 as num
 
-	var/light_disabled = 0
-	var/in_use_lights = 0 // TO BE IMPLEMENTED - LIES.
-	var/alarm_on = 0
+	var/light_disabled = 0 as num
+	var/in_use_lights = 0 as num // TO BE IMPLEMENTED - LIES.
+	var/alarm_on = 0 as num
 
-	var/on_open_network = 0
-	var/always_visible = FALSE //Visable from any map, good for entertainment network cameras
+	var/on_open_network = 0 as num
+	var/always_visible = FALSE as num //Visable from any map, good for entertainment network cameras
 
 	COOLDOWN_DECLARE(affected_by_emp_until)
 	/// The deadline the `camera_timer_token` timer slot was last set for (next_camera_deadline()).
-	var/tmp/camera_timer_at = 0
+	var/tmp/camera_timer_at = 0 as num
 
 	var/client_huds = null
 

@@ -12,7 +12,7 @@
 	attacktext = list("punched", "slammed", "uppercutted", "pummeled")
 
 
-	var/weaken_amount = 2 // Be careful with this number. High values can equal a permastun.
+	var/weaken_amount = 2 as num // Be careful with this number. High values can equal a permastun.
 
 // Melee hits knock back by one tile (or more if already stunned to help prevent permastuns).
 /mob/living/simple_mob/mechanical/mecha/combat/apply_melee_effects(atom/A)

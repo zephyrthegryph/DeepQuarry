@@ -17,32 +17,32 @@ SYSTEM_DEF(supply)
 	// SSmapping, before the atoms initialize; SSinternal_wiki boots it explicitly as well.
 	needs = list(/datum/system/mapping)
 
-	var/points_per_slip = 2
-	var/points_per_money = 0.02 // Legacy export values convert at 1 point = 50 Thalers.
+	var/points_per_slip = 2 as num
+	var/points_per_money = 0.02 as num // Legacy export values convert at 1 point = 50 Thalers.
 	COOLDOWN_DECLARE(next_payroll)
 	/// NanoTrasen's default contribution toward the station's projected gross payroll.
-	var/nt_salary_support = 0.75
+	var/nt_salary_support = 0.75 as num
 	/// Command-selected rule for dividing the projected station payroll pool.
-	var/allocation_policy = ALLOCATION_POLICY_EQUAL
+	var/allocation_policy = ALLOCATION_POLICY_EQUAL as text
 	/// Shift-level ledger metrics for admin economy observability.
-	var/currency_created = 0
-	var/currency_destroyed = 0
-	var/currency_refunded = 0
+	var/currency_created = 0 as num
+	var/currency_destroyed = 0 as num
+	var/currency_refunded = 0 as num
 	/// Refunds that restore a prior external sink and therefore affect net flow.
-	var/currency_sink_refunded = 0
+	var/currency_sink_refunded = 0 as num
 	/// Reversals of internal transfers; useful operationally but monetary-base neutral.
-	var/currency_internal_refunded = 0
-	var/service_subsidies = 0
-	var/service_invoice_counter = 0
+	var/currency_internal_refunded = 0 as num
+	var/service_subsidies = 0 as num
+	var/service_invoice_counter = 0 as num
 	var/list/service_invoices = list()
 	/// Identifies the current 15-minute accounting window for Service invoices.
-	var/service_accounting_period = 1
+	var/service_accounting_period = 1 as num
 	/// Portion of an optional gratuity paid directly to the identified worker.
-	var/service_tip_staff_share = 0.5
+	var/service_tip_staff_share = 0.5 as num
 	var/list/currency_sources = list()
 	var/list/currency_sinks = list()
 	//control
-	var/ordernum = 0						// Start at zero, it's per-shift tracking
+	var/ordernum = 0 as num						// Start at zero, it's per-shift tracking
 	var/list/shoppinglist = list()			// Approved orders
 	var/list/datum/supply_pack/supply_pack = list()			// All supply packs
 	var/list/exported_crates = list()		// Crates sent from the station
@@ -50,7 +50,7 @@ SYSTEM_DEF(supply)
 	var/list/adm_order_history = list() 	// Complete history of all orders, for admin use
 	var/list/adm_export_history = list()	// Complete history of all crates sent back on the shuttle, for admin use
 	//shuttle movement
-	var/movetime = 1200
+	var/movetime = 1200 as num
 	var/datum/shuttle/autodock/ferry/supply/shuttle
 
 CAPABILITIES(/datum/system/supply)
@@ -1068,19 +1068,19 @@ CAPABILITIES(/datum/prompt/number/export_item)
 
 /datum/exported_crate
 	var/name
-	var/value = 0
+	var/value = 0 as num
 	/// The receipt's lines (object, quantity, value), or the one "error" entry of a refused sale. A tracked list: edit it through its mutators.
 	var/list/rows
 	var/list/revenue_by_department
 	var/list/revenue_by_producer
 	var/sales_ledger_id
-	var/sales_ledger_valid = FALSE
+	var/sales_ledger_valid = FALSE as num
 	var/sales_department
 	var/sales_destination
-	var/sales_department_percent = 0
-	var/sales_cargo_percent = 0
+	var/sales_department_percent = 0 as num
+	var/sales_cargo_percent = 0 as num
 	var/list/sales_producer_percentages
-	var/sales_eligible_value = 0
+	var/sales_eligible_value = 0 as num
 
 /// The receipt's total. A hand-written setter: the generated one cannot be named for a var called `value` (the macro's own parameter).
 /datum/exported_crate/proc/set_value(new_value)
@@ -1103,11 +1103,11 @@ SETTER(/datum/exported_crate, value)
 	var/ordered_at							// Date and time the order was requested at
 	var/approved_at							// Date and time the order was approved at
 	var/status								// [Requested, Accepted, Denied, Shipped]
-	var/funding_department = DEPARTMENT_CARGO
-	var/personal_order = FALSE
+	var/funding_department = DEPARTMENT_CARGO as text
+	var/personal_order = FALSE as num
 	/// Stable server-derived account identity; never accepted from UI input.
-	var/funding_account_number = 0
-	var/paid_amount = 0
+	var/funding_account_number = 0 as num
+	var/paid_amount = 0 as num
 
 #undef SUPPLY_THALERS_PER_LEGACY_POINT
 #undef ALLOCATION_POLICY_EQUAL

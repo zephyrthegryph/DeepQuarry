@@ -10,15 +10,15 @@
 
 	use_power = USE_POWER_IDLE
 
-	var/current_program = "Off"
+	var/current_program = "Off" as text
 	var/tmp/area/looking_glass/my_area
 	/// Two-tier gravity toggle throttle: ignore inside the short window, warn inside the long one.
 	COOLDOWN_DECLARE(gravity_short_cooldown)
 	COOLDOWN_DECLARE(gravity_long_cooldown)
 	COOLDOWN_DECLARE(ready)
-	var/immersion = FALSE
+	var/immersion = FALSE as num
 
-	var/lg_id = "change_me"
+	var/lg_id = "change_me" as text
 
 /obj/machinery/computer/looking_glass/proc/link_viewing_area()
 	for(var/area/looking_glass/lga in world)

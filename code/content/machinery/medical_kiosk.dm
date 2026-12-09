@@ -31,10 +31,10 @@
 
 	//These are the variables that control 'When we were
 	COOLDOWN_DECLARE(dispense_cooldown_until)
-	var/dispense_cooldown = 1 MINUTE //If abused, this can be decreased. The machine gives chems and supplies that are easily and readily available, barring tramadol. If someone intentionally breaks their arm to rob the machines of their tramadol to fuel their addiction, that's a gameplay feature.
+	var/dispense_cooldown = 1 MINUTE as num //If abused, this can be decreased. The machine gives chems and supplies that are easily and readily available, barring tramadol. If someone intentionally breaks their arm to rob the machines of their tramadol to fuel their addiction, that's a gameplay feature.
 
 	/// This determines if the kiosk can dispense or not. Edit the below line to FALSE if you don't want them to do such.
-	var/can_dispense = TRUE
+	var/can_dispense = TRUE as num
 
 /obj/machinery/medical_kiosk/proc/appearance_awake()
 	return (operable() && active_user()) ? 1 : 0

@@ -6,9 +6,9 @@
 	w_class = ITEMSIZE_NORMAL
 	var/tmp/obj/structure/extraction_point/beacon
 	var/static/list/beacon_networks = list("station")
-	var/uses_left = 3
-	var/can_use_indoors = TRUE // Can be used anywhere.
-	var/safe_for_living_creatures = 1
+	var/uses_left = 3 as num
+	var/can_use_indoors = TRUE as num // Can be used anywhere.
+	var/safe_for_living_creatures = 1 as num
 
 /obj/item/extraction_pack/examine()
 	. = ..()
@@ -183,7 +183,7 @@ CAPABILITIES(/obj/item/fulton_core)
 	icon_state = "extraction_point"
 	anchored = TRUE
 	density = FALSE
-	var/beacon_network = "station"
+	var/beacon_network = "station" as text
 
 REGISTRY_MEMBERSHIP(/obj/structure/extraction_point, REGISTRY_EXTRACTION_BEACONS)
 

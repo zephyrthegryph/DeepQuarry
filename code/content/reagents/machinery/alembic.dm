@@ -10,10 +10,10 @@
 	vis_flags = VIS_HIDE
 
 	var/potion_reagent = 0
-	var/bubbling = 0
+	var/bubbling = 0 as num
 	var/base_reagent = 0
-	var/product_potion = 0
-	var/expected_base = 0
+	var/product_potion = 0 as num
+	var/expected_base = 0 as num
 
 /// The icon_state suffix for the alembic's fill/bubbling stage.
 /obj/machinery/alembic/proc/appearance_stage()

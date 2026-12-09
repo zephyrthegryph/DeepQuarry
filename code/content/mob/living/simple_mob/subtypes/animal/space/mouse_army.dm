@@ -120,7 +120,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/mouse_army)
 
 	projectiletype = /obj/item/projectile/bullet/incendiary/flamethrower
 
-	var/ruptured = 0
+	var/ruptured = 0 as num
 
 CAPABILITIES(/mob/living/simple_mob/animal/space/mouse_army/pyro)
 	configure(atom_rules(armor_spec = "melee=20;bullet=20;laser=20;energy=20;bomb=90;bio=100;rad=100"))
@@ -151,14 +151,14 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/mouse_army/pyro)
 	//Damage resistances
 	shock_resist = 0.6
 
-	var/exploded = FALSE
-	var/explosion_dev_range		= 0
-	var/explosion_heavy_range	= 0
-	var/explosion_light_range	= 2
-	var/explosion_flash_range	= 4 // This doesn't do anything iirc.
+	var/exploded = FALSE as num
+	var/explosion_dev_range		= 0 as num
+	var/explosion_heavy_range	= 0 as num
+	var/explosion_light_range	= 2 as num
+	var/explosion_flash_range	= 4 as num // This doesn't do anything iirc.
 
-	var/explosion_delay_lower	= 1 SECOND	// Lower bound for explosion delay.
-	var/explosion_delay_upper	= 3 SECONDS	// Upper bound.
+	var/explosion_delay_lower	= 1 SECOND as num	// Lower bound for explosion delay.
+	var/explosion_delay_upper	= 3 SECONDS as num	// Upper bound.
 
 
 /mob/living/simple_mob/animal/space/mouse_army/ammo/on_death(gibbed)
@@ -187,10 +187,10 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/mouse_army/pyro)
 	Getting attacked will also break your stealth."
 
 
-	var/cloaked_alpha = 45
-	var/cloaked_bonus_damage = 20
-	var/cloaked_weaken_amount = 3
-	var/cloak_cooldown = 10 SECONDS
+	var/cloaked_alpha = 45 as num
+	var/cloaked_bonus_damage = 20 as num
+	var/cloaked_weaken_amount = 3 as num
+	var/cloak_cooldown = 10 SECONDS as num
 	COOLDOWN_DECLARE(uncloak_cooldown)
 
 

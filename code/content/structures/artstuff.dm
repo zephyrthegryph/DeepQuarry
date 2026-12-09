@@ -40,28 +40,28 @@ CAPABILITIES(/obj/structure/easel)
 	desc = "Draw out your soul on this canvas!"
 	icon = 'icons/obj/artstuff.dmi'
 	icon_state = "11x11"
-	var/width = 11
-	var/height = 11
+	var/width = 11 as num
+	var/height = 11 as num
 	var/list/grid
-	var/canvas_color = "#ffffff" //empty canvas color
-	var/used = FALSE
-	var/painting_name = "Untitled Artwork" //Painting name, this is set after framing.
-	var/finalized = FALSE //Blocks edits
+	var/canvas_color = "#ffffff" as text //empty canvas color
+	var/used = FALSE as num
+	var/painting_name = "Untitled Artwork" as text //Painting name, this is set after framing.
+	var/finalized = FALSE as num //Blocks edits
 	var/author_name
 	var/author_ckey
-	var/icon_generated = FALSE
+	var/icon_generated = FALSE as num
 	var/icon/generated_icon
 	///boolean that blocks persistence from saving it. enabled from printing copies, because we do not want to save copies.
-	var/no_save = FALSE
+	var/no_save = FALSE as num
 
 	/// From the origin of the turf we're on, where should the left of the canvas pixel be
-	var/framed_offset_x = 11
+	var/framed_offset_x = 11 as num
 	/// From the origin of the turf we're on, where should the bottom of the canvas be
-	var/framed_offset_y = 10
+	var/framed_offset_y = 10 as num
 	/// The frame takes the painting's offset, then moves this X offset
-	var/frame_offset_x = -1
+	var/frame_offset_x = -1 as num
 	/// The frame takes the painting's offset, then moves this Y offset
-	var/frame_offset_y = -1
+	var/frame_offset_y = -1 as num
 
 	pixel_x = 10
 	pixel_y = 9
@@ -270,8 +270,8 @@ MSG_DEF_SELF(canvas/finished, "The painting is finished.")
 	desc = "When you really want to put together a masterpiece!"
 	icon = 'icons/obj/artstuff.dmi'
 	icon_state = "brush"
-	var/selected_color = "#000000"
-	var/hud_level = FALSE
+	var/selected_color = "#000000" as text
+	var/hud_level = FALSE as num
 
 // When picked up
 /obj/item/paint_brush/hud_layerise()
@@ -327,7 +327,7 @@ CAPABILITIES(/obj/item/paint_palette)
 	desc = "Art or \"Art\"? You decide."
 	icon = 'icons/obj/decals.dmi'
 	icon_state = "frame-empty"
-	var/base_icon_state = "frame"
+	var/base_icon_state = "frame" as text
 	//custom_materials = list(/datum/material/wood = 2000)
 	//buildable_sign = FALSE
 	///Canvas we're currently displaying.
@@ -335,8 +335,8 @@ CAPABILITIES(/obj/item/paint_palette)
 	///Description set when canvas is added.
 	var/desc_with_canvas
 	var/persistence_id
-	var/loaded = FALSE
-	var/curator = "nobody! Report bug if you see this."
+	var/loaded = FALSE as num
+	var/curator = "nobody! Report bug if you see this." as text
 	var/static/list/art_appreciators = list()
 
 //Presets for art gallery mapping, for paintings to be shared across stations
@@ -389,7 +389,7 @@ CAPABILITIES(/obj/item/paint_palette)
 	persistence_id = "away_area"
 
 /// A frame built on a wall (its constructor param).
-/obj/structure/sign/painting/var/building = FALSE
+/obj/structure/sign/painting/var/building = FALSE as num
 
 /// Every painting frame (the persistence system saves and loads those with a persistence_id): a registry, so a deleted frame leaves it.
 REGISTRY_MEMBERSHIP(/obj/structure/sign/painting, REGISTRY_PAINTING_FRAMES)

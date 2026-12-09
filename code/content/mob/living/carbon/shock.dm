@@ -1,4 +1,4 @@
-/mob/living/carbon/var/shock_stage = 0
+/mob/living/carbon/var/shock_stage = 0 as num
 
 // How much pain the mob is in right now is current_pain(): the body computes it (afflictions + wound load - analgesia,
 // scaled by species trauma_mod) and the shock-stage / feral / HUD consumers read it from there.

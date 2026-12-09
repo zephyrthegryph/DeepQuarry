@@ -4,13 +4,13 @@
 	icon = 'icons/obj/library.dmi'
 	icon_state ="spellbook"
 	w_class = ITEMSIZE_SMALL
-	var/uses = 5
+	var/uses = 5 as num
 	var/temp = null
-	var/max_uses = 5
-	var/op = 1
+	var/max_uses = 5 as num
+	var/op = 1 as num
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 // attack_self moved to code/modules/spells/spellbook_panel.dm so it opens via structured TGUI.
 
@@ -150,8 +150,8 @@
 
 /obj/item/spellbook/oneuse
 	var/spell = /datum/spell/targeted/projectile/magic_missile //just a placeholder to avoid runtimes if someone spawned the generic
-	var/spellname = "sandbox"
-	var/used = 0
+	var/spellname = "sandbox" as text
+	var/used = 0 as num
 	name = "spellbook of "
 	uses = 1
 	max_uses = 1

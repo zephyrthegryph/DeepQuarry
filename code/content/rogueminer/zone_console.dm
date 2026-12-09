@@ -14,9 +14,9 @@
 	use_power = USE_POWER_IDLE
 	circuit = VARIANT(/obj/item/circuitboard/roguezones)
 
-	var/debug = 0
-	var/debug_scans = 0
-	var/scanning = 0
+	var/debug = 0 as num
+	var/debug_scans = 0 as num
+	var/scanning = 0 as num
 	var/tmp/obj/machinery/computer/shuttle_control/belter/shuttle_control
 
 /obj/machinery/computer/roguezones/proc/link_shuttle_console()

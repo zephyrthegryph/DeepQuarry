@@ -30,7 +30,7 @@ GLOBAL_LIST_EMPTY(rx_work_by_sig)
 	/// The reaction this item runs (the first table's copy; every copy has the same signature).
 	var/datum/reaction/reaction
 	/// TRUE when the handler runs on the member (a holder); FALSE when it runs on the owner (a /datum/system).
-	var/holder_run = FALSE
+	var/holder_run = FALSE as num
 	/// The membership key a holder of the declaring type joins (per-instance every()), or null.
 	var/enrol_key
 	/// Whether `run_when` names a var on the subject (TRUE), a proc (FALSE), or is not known yet (null). Decided on the

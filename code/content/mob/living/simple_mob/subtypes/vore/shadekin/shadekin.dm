@@ -55,18 +55,18 @@
 	var/mob/living/carbon/human/henlo_human //Human we're stalking currently
 
 	//Behavior
-	var/stalker = TRUE //Do we creep up on humans
-	var/shy_approach = FALSE //Do we creep up slowly on humans to boop them
+	var/stalker = TRUE as num //Do we creep up on humans
+	var/shy_approach = FALSE as num //Do we creep up slowly on humans to boop them
 
 	//Icon handling
 
 	//Darknesssss
 	var/shadekin_type = /datum/shadekin //Type of the shadekin datum (held in /mob/living/var/shadekin) that holds all the shadekin vars.
-	var/dark_gains = 0 //Last tick's change in energy
-	var/ability_flags = 0 //Flags for active abilities
+	var/dark_gains = 0 as num //Last tick's change in energy
+	var/ability_flags = 0 as num //Flags for active abilities
 
-	var/check_for_observer = FALSE
-	var/check_timer = 0
+	var/check_for_observer = FALSE as num
+	var/check_timer = 0 as num
 
 CAPABILITIES(/mob/living/simple_mob/shadekin)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/fauna/shadekin)))

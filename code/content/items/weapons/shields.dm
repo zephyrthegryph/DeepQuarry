@@ -34,7 +34,7 @@
 
 /obj/item/shield
 	name = "shield"
-	var/base_block_chance = 50
+	var/base_block_chance = 50 as num
 	item_icons = list(
 				slot_l_hand_str = 'icons/mob/items/lefthand_melee.dmi',
 				slot_r_hand_str = 'icons/mob/items/righthand_melee.dmi',
@@ -65,7 +65,7 @@ MATERIAL_MIX(/obj/item/shield/riot, list(MAT_GLASS = 7500, MAT_STEEL = 1000))
 	icon = 'icons/obj/weapons.dmi'
 	icon_state = "riot"
 	w_class = ITEMSIZE_LARGE
-	var/cooldown = 0 //shield bash cooldown. based on world.time
+	var/cooldown = 0 as num //shield bash cooldown. based on world.time
 
 /obj/item/shield/riot/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
 	if(user.incapacitated())
@@ -119,10 +119,10 @@ CAPABILITIES(/obj/item/shield/riot)
 	item_state = "eshield"
 	flags = NOCONDUCT
 	w_class = ITEMSIZE_SMALL
-	var/lrange = 1.5
-	var/lpower = 1.5
-	var/lcolor = "#006AFF"
-	var/active = 0
+	var/lrange = 1.5 as num
+	var/lpower = 1.5 as num
+	var/lcolor = "#006AFF" as text
+	var/active = 0 as num
 	item_icons = list(
 			slot_l_hand_str = 'icons/mob/items/lefthand_melee.dmi',
 			slot_r_hand_str = 'icons/mob/items/righthand_melee.dmi',
@@ -225,7 +225,7 @@ CAPABILITIES(/obj/item/shield/energy)
 	icon = 'icons/obj/weapons.dmi'
 	icon_state = "teleriot0"
 	w_class = ITEMSIZE_NORMAL
-	var/active = 0
+	var/active = 0 as num
 /*
 /obj/item/shield/energy/IsShield()
 	if(active)
@@ -280,7 +280,7 @@ CAPABILITIES(/obj/item/shield/riot/tele)
 	icon = 'icons/obj/weapons_vr.dmi'
 	icon_state = "wolfgirlshield"
 	item_icons = list(slot_l_hand_str = 'icons/mob/items/lefthand_melee_vr.dmi', slot_r_hand_str = 'icons/mob/items/righthand_melee_vr.dmi', slot_back_str = 'icons/vore/custom_items_vr.dmi', slot_wear_suit_str = 'icons/vore/custom_items_vr.dmi')
-	var/cooldown = 0 //shield bash cooldown. based on world.time
+	var/cooldown = 0 as num //shield bash cooldown. based on world.time
 
 CAPABILITIES(/obj/item/shield/fluff/wolfgirlshield)
 	configure(movable_motion(throw_range = 6, throw_speed = 2))
@@ -301,7 +301,7 @@ CAPABILITIES(/obj/item/shield/fluff/wolfgirlshield)
 	base_block_chance = 40
 	var/brightness_on
 	brightness_on = 6
-	var/on = 0
+	var/on = 0 as num
 	var/light_applied
 
 

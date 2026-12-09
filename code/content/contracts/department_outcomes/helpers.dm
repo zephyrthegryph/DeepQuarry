@@ -3,13 +3,13 @@
 /// they do not scan the world or create contract-only machines and tokens.
 
 /datum/contract/outcome
-	var/primary_target = 0
-	var/secondary_target = 0
-	var/outcome_duration = 0
+	var/primary_target = 0 as num
+	var/secondary_target = 0 as num
+	var/outcome_duration = 0 as num
 	/// Per-department funding floor for budget mandates (Thalers), kept apart
 	/// from outcome_duration so a money threshold is never read as a time.
-	var/minimum_allocation = 0
-	var/outcome_variant = "standard"
+	var/minimum_allocation = 0 as num
+	var/outcome_variant = "standard" as text
 	var/list/personal_side_definitions
 
 /datum/contract/outcome/on_accepted(mob/living/user, atom/source)
@@ -151,7 +151,7 @@
 /datum/contract/outcome/engine_performance
 	var/datum/contract_requirement/staged_sustained_event/performance_requirement
 	/// Synthetic tests may shorten the timers without weakening live terms.
-	var/stage_duration_override = 0
+	var/stage_duration_override = 0 as num
 
 CAPABILITIES(/datum/contract/outcome/engine_performance)
 	ref_one(nameof(performance_requirement), /datum/contract_requirement/staged_sustained_event)

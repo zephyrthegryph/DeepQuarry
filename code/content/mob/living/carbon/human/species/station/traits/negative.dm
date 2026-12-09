@@ -590,8 +590,8 @@
 	custom_only = FALSE
 	excludes = list(/datum/trait/negative/unlucky/major, /datum/trait/neutral/slip_prone)
 	/// The trait omen: permanent, only a 30% chance of bad things happening.
-	var/omen_damage = 0.25 // 25% of normal damage
-	var/omen_evil = FALSE // less dramatic things happen
+	var/omen_damage = 0.25 as num // 25% of normal damage
+	var/omen_evil = FALSE as num // less dramatic things happen
 
 /datum/trait/negative/unlucky/apply(datum/species/S, mob/living/carbon/human/H, trait_prefs = null)
 	. = ..()
@@ -647,7 +647,7 @@
 	is_genetrait = FALSE //genetically removes your bones? nah.
 	hidden = FALSE
 	///How much our limbs max_damage is multiplied by.
-	var/limb_health = 1
+	var/limb_health = 1 as num
 	excludes = list(/datum/trait/negative/hollow, /datum/trait/positive/densebones, /datum/trait/negative/boneless/major)
 
 /datum/trait/negative/boneless/major
@@ -787,7 +787,7 @@
 	desc = "You're highly allergic to " + REAGENT_TRICORDRAZINE + ", be sure to write that in your medical record! NB: By taking this trait, you acknowledge there is a significant risk your character may suffer a fatal reaction if exposed to this substance."
 	cost = -1
 	custom_only = FALSE
-	var/medallergen = MEDALLERGEN_TRICORD
+	var/medallergen = MEDALLERGEN_TRICORD as num
 
 	/* Lets show medical some mercy by not making these genes
 	is_genetrait = TRUE

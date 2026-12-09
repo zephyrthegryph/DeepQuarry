@@ -12,8 +12,8 @@
 
 /datum/data/casino_prize
 	var/equipment_path = null
-	var/equipment_amt = 1
-	var/cost = 0
+	var/equipment_amt = 1 as num
+	var/cost = 0 as num
 	var/category = null
 	var/restriction = null
 
@@ -29,32 +29,32 @@
 	desc = "Exchange your chips to obtain wonderful prizes! Hoepfully you'll get to keep some of them for a while."
 	icon = 'icons/obj/casino_ch.dmi'
 	icon_state ="casino_prize_dispenser"
-	var/icon_vend ="casino_prize_dispenser-vend"
+	var/icon_vend ="casino_prize_dispenser-vend" as text
 	anchored = 1
 	density = 1
 	opacity = 0
 	var/list/item_list
 
-	var/vending_sound = "machines/vending/vending_drop.ogg"
+	var/vending_sound = "machines/vending/vending_drop.ogg" as text
 
 	// Power
 	use_power = USE_POWER_IDLE
-	var/vend_power_usage = 150 //actuators and stuff
+	var/vend_power_usage = 150 as num //actuators and stuff
 
 	// Vending-related
 	var/tmp/datum/data/casino_prize/currently_vending	// What we're requesting payment for right now
 	// ALLOW(instance_list): d: machine log (generic name, too many ambiguous call sites)
 	var/list/log = list() //Log only SS13 staff is allowed to look at, CKEYS are listed here for record keeping of prizes and players for events!
 
-	var/category_weapons	 = 1	//For listing categories, if false then prizes of this categories cant be obtained nor bought for post-shift enjoyment
-	var/category_gear		 = 1	//If 1 prizes will be only logged
-	var/category_clothing	 = 1	//If 2 prizes will both be logged and spawned
-	var/category_misc		 = 1
-	var/category_drinks		 = 1
-	var/category_pets		 = 1
-	var/category_mechs		 = 1
-	var/category_implants	 = 1
-	var/category_event		 = 1	//For special events, holidays, etc
+	var/category_weapons	 = 1 as num	//For listing categories, if false then prizes of this categories cant be obtained nor bought for post-shift enjoyment
+	var/category_gear		 = 1 as num	//If 1 prizes will be only logged
+	var/category_clothing	 = 1 as num	//If 2 prizes will both be logged and spawned
+	var/category_misc		 = 1 as num
+	var/category_drinks		 = 1 as num
+	var/category_pets		 = 1 as num
+	var/category_mechs		 = 1 as num
+	var/category_implants	 = 1 as num
+	var/category_event		 = 1 as num	//For special events, holidays, etc
 
 /// The prize table, one per dispenser type (per_type()).
 /obj/machinery/casino_prize_dispenser/proc/build_item_list()

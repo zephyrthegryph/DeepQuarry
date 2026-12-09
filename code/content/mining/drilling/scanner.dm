@@ -5,10 +5,10 @@
 	icon_state = "deep_scan_device"
 	item_state = "electronic"
 	MATERIAL_BULK(MAT_STEEL, 150)
-	var/scan_time = 2 SECONDS
-	var/range = 2
-	var/exact = FALSE
-	var/sediment_scan = TRUE
+	var/scan_time = 2 SECONDS as num
+	var/range = 2 as num
+	var/exact = FALSE as num
+	var/sediment_scan = TRUE as num
 
 
 CAPABILITIES(/obj/item/mining_scanner)

@@ -15,7 +15,7 @@
 	icon_state = "altevian_jump_drive"
 	bound_width = 128
 	bound_height = 128
-	var/has_misc_overlay = TRUE
+	var/has_misc_overlay = TRUE as num
 
 /// The look (the draw sweep: from its layers).
 /obj/structure/prop/altevian_jump_drive/draw(datum/look/look)

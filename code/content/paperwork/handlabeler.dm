@@ -4,8 +4,8 @@
 	icon = 'icons/obj/bureaucracy.dmi'
 	icon_state = "labeler0"
 	var/label = null
-	var/labels_left = 30
-	var/mode = 0	//off or on.
+	var/labels_left = 30 as num
+	var/mode = 0 as num	//off or on.
 
 /obj/item/hand_labeler/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
 	return NONE
@@ -101,8 +101,8 @@ CAPABILITIES(/obj/item/hand_labeler)
 	timeout = 0
 	var/mob/label_operator
 	var/obj/item/label_held
-	var/label_operator_expected = FALSE
-	var/label_held_expected = FALSE
+	var/label_operator_expected = FALSE as num
+	var/label_held_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/hand_labeler_label)
 	ref_one(nameof(label_operator), /mob)

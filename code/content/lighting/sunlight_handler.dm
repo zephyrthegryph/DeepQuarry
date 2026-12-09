@@ -1,6 +1,6 @@
 /turf/simulated
 	var/datum/sunlight_handler/shandler
-	var/shandler_noinit = FALSE
+	var/shandler_noinit = FALSE as num
 
 /// A turf the map loads runs its after-init pass once the whole load exists; one made later (ChangeTurf) runs it only when its type says so.
 /turf/simulated/proc/turf_after_init(datum/act/timer/A)
@@ -28,7 +28,7 @@
 	var/tmp/datum/simple_sun/sun
 	var/turf/simulated/holder
 	/// FALSE (no sun), TRUE (in an opening's shade) or SUNLIGHT_OVERHEAD (under the sky).
-	var/sunlight = FALSE
+	var/sunlight = FALSE as num
 	var/datum/planet_sunlight_handler/pshandler
 
 CAPABILITIES(/datum/sunlight_handler)

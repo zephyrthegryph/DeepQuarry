@@ -225,7 +225,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/toy)
 	manual_chamber = FALSE // borgs can't manually chamber...
 	load_method = SINGLE_CASING
 	max_shells = 15
-	var/cleanup = 0
+	var/cleanup = 0 as num
 	ammo_type = /obj/item/ammo_casing/afoam_dart
 	projectile_type = /obj/item/projectile/bullet/foam_dart
 	recoil = null

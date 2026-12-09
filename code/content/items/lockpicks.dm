@@ -7,9 +7,9 @@
 	icon = 'icons/obj/lockpicks.dmi'
 	icon_state = "lockpicks"
 	w_class = ITEMSIZE_SMALL
-	var/pick_type = "simple"
-	var/pick_time = 10 SECONDS
-	var/pick_verb = "pick"
+	var/pick_type = "simple" as text
+	var/pick_time = 10 SECONDS as num
+	var/pick_verb = "pick" as text
 
 MSG_DEF_SELF(lockpick/not_locked, span_notice("%T% isn't locked."))
 MSG_DEF_SELF(lockpick/wrong_type, span_warning("%I% can't pick %T%. Another tool might work?"))

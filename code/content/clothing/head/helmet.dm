@@ -60,7 +60,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/merc)
 	item_state_slots = list(slot_r_hand_str = "swat", slot_l_hand_str = "swat")
 	valid_accessory_slots = null
 	special_handling = TRUE
-	var/name_descriptor = "riot helmet" // for visor toggle messages
+	var/name_descriptor = "riot helmet" as text // for visor toggle messages
 
 CAPABILITIES(/obj/item/clothing/head/helmet/riot)
 	configure(atom_rules(armor_spec = "melee=80;bullet=10;laser=10;energy=10"))
@@ -279,7 +279,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/combat/crusader)
 	tint = TINT_HEAVY
 
 	var/base_state
-	var/up = FALSE
+	var/up = FALSE as num
 	special_handling = TRUE
 
 CAPABILITIES(/obj/item/clothing/head/helmet/combat/bedevere)
@@ -339,7 +339,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/combat/crusader_costume)
 	tint = TINT_HEAVY
 
 	var/base_state
-	var/up = FALSE
+	var/up = FALSE as num
 	special_handling = TRUE
 
 CAPABILITIES(/obj/item/clothing/head/helmet/combat/bedevere_costume)

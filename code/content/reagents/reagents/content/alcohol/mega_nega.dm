@@ -5,7 +5,7 @@
 	taste_description = "the void encompassing you"
 	adj_drowsy = 0
 	adj_sleepy = 0
-	var/adj_tiredness = 5
+	var/adj_tiredness = 5 as num
 
 /datum/reagent/drink/coffee/nukie/mega/nega/affect_ingest(mob/living/carbon/human/M, alien, removed)
 	if(M.status_units(STAT_TIREDNESS) < 105)

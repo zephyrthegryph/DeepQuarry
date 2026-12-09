@@ -1,5 +1,5 @@
 /datum/industry
-	var/name = "Industry"
+	var/name = "Industry" as text
 	var/list/tokens = list() // ALLOW(instance_list): d: stock market singleton state
 
 

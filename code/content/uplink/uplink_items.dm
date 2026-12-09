@@ -36,10 +36,10 @@ CAPABILITIES(/datum/uplink)
 /datum/uplink_item
 	var/name
 	var/desc
-	var/item_cost = 0
+	var/item_cost = 0 as num
 	var/category		// Item category: an /datum/uplink_category type path
 	var/list/antag_roles	// Antag roles this item is displayed to. If empty, display to all.
-	var/blacklisted = FALSE
+	var/blacklisted = FALSE as num
 
 
 /datum/uplink_item/item

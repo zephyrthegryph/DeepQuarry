@@ -33,11 +33,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/portrait_cache)
 	/// "[dir]:[the appearance's ref]" -> the /datum/portrait_translation of an appearance being translated (one per appearance, however many ask). Owned.
 	var/list/translations
 	/// Counters for the tests and the trace: pictures served from the cache, renders started, getFlatIcon fallbacks.
-	var/hits = 0
-	var/renders = 0
-	var/fallbacks = 0
+	var/hits = 0 as num
+	var/renders = 0 as num
+	var/fallbacks = 0 as num
 	/// Translations finished (the tests and the trace).
-	var/translated = 0
+	var/translated = 0 as num
 
 CAPABILITIES(/datum/portrait_cache)
 	owns_many(nameof(portraits))
@@ -55,7 +55,7 @@ CAPABILITIES(/datum/portrait_cache)
 	var/list/delays
 	/// list(list(handle of the asker, proc name)) called back with this portrait when it lands.
 	var/list/waiters
-	var/polling = FALSE
+	var/polling = FALSE as num
 	COOLDOWN_DECLARE(timeout_at)
 	/// What the render was of, for the fallback and the trace.
 	var/described
@@ -101,7 +101,7 @@ CAPABILITIES(/datum/portrait)
 	/// The look being translated (an immutable appearance: the mob it came from may already be gone).
 	var/image/appearance
 	var/dir = SOUTH
-	var/animated = FALSE
+	var/animated = FALSE as num
 	/// What portrait_key_of() answers until this lands, and what the finished picture answers to (datum/portrait/asked_as).
 	var/token
 	var/described
@@ -109,7 +109,7 @@ CAPABILITIES(/datum/portrait)
 	var/list/waiters
 	var/datum/preview_flattener/flattener
 	var/datum/flatten_frame/frame
-	var/steps = 0
+	var/steps = 0 as num
 
 CAPABILITIES(/datum/portrait_translation)
 	owns_one(nameof(flattener))

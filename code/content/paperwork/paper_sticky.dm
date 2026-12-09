@@ -10,7 +10,7 @@
 	item_state = "paper"
 	w_class = ITEMSIZE_SMALL
 
-	var/papers = 50
+	var/papers = 50 as num
 	var/written_text
 	var/written_by
 	var/paper_type = /obj/item/paper/sticky

@@ -27,7 +27,7 @@
 	return plan
 
 /datum/mech_body_plan
-	var/name = "exosuit"
+	var/name = "exosuit" as text
 
 /// Body parts in the order a hit reaches them. Armour and hull soak first; the rest are
 /// internal parts hit by chance.
@@ -317,11 +317,11 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 // Afflictions: the mech's internal-damage conditions.
 
 /datum/mech_affliction
-	var/name = "internal damage"
+	var/name = "internal damage" as text
 	/// MECHA_INT_* id of this affliction.
-	var/flag = 0
+	var/flag = 0 as num
 	/// Pilot alarm text (status panels).
-	var/alarm = "INTERNAL DAMAGE"
+	var/alarm = "INTERNAL DAMAGE" as text
 	/// Topic / tgui action that repairs it from the cockpit, if any.
 	var/cockpit_repair
 	/// Shown to the pilot when the affliction clears, if any.

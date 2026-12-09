@@ -7,7 +7,7 @@
 	var/obj/item/tank/tank_two
 	var/obj/item/assembly/attached_device
 	var/mob/attacher
-	var/valve_open = 0
+	var/valve_open = 0 as num
 	COOLDOWN_DECLARE(toggle)
 
 /// Old attackby: attach a tank (two at most) or an unsecured assembly to the valve controls.

@@ -5,20 +5,20 @@
 	icon_state = "exonet"
 	density = TRUE
 	on = 1
-	var/toggle = 1
+	var/toggle = 1 as num
 
-	var/allow_external_PDAs = 1
-	var/allow_external_communicators = 1
-	var/allow_external_newscasters = 1
+	var/allow_external_PDAs = 1 as num
+	var/allow_external_communicators = 1 as num
+	var/allow_external_newscasters = 1 as num
 
-	var/opened = 0
+	var/opened = 0 as num
 
 	var/list/logs // Gets written to by exonet's send_message() function.
 
 	circuit = /obj/item/circuitboard/telecomms/exonet_node
 
 	var/datum/looping_sound/tcomms/soundloop
-	var/noisy = TRUE
+	var/noisy = TRUE as num
 
 CAPABILITIES(/obj/machinery/exonet_node)
 	configure(atom_rules(description_fluff = "This is one of many nodes that make up the Exonet, which services trillions of devices across space.  This particular node \

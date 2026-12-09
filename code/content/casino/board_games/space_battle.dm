@@ -38,7 +38,7 @@
 		"Figher" = 2,
 	)
 	var/winner
-	var/ships_have_been_placed = NONE
+	var/ships_have_been_placed = NONE as num
 
 CAPABILITIES(/datum/board_game/space_battle)
 	ref_one(nameof(player_one), /mob)

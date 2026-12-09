@@ -155,11 +155,11 @@ GLOBAL_VAR_INIT(ai_navigation_revision, 1)
 	return TRUE
 
 /// Times a parked brain was woken (diagnostics and tests).
-/datum/ai_brain/var/tmp/wakes = 0
+/datum/ai_brain/var/tmp/wakes = 0 as num
 /// Calm strategic runs put off to the next run of the loop because the tick had no budget left (diagnostics and tests).
-/datum/ai_brain/var/tmp/budget_deferrals = 0
+/datum/ai_brain/var/tmp/budget_deferrals = 0 as num
 /// TRUE while the brain sleeps in park_calm().
-/datum/ai_brain/var/tmp/parked = FALSE
+/datum/ai_brain/var/tmp/parked = FALSE as num
 
 /// Wakes a parked brain now: its pack perceived something, it was hit, it was given a target. No-op unless it is parked.
 /datum/ai_brain/proc/wake_loops()

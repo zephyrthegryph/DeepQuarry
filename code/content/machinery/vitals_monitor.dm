@@ -14,7 +14,7 @@
 	icon_state = "base"
 	anchored = FALSE
 
-	var/beep = TRUE
+	var/beep = TRUE as num
 
 /// The patient on the monitor (a relation view), or null.
 /obj/machinery/vitals_monitor/var/mob/living/carbon/human/victim

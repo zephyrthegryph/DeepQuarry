@@ -65,7 +65,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/space)
 	w_class = ITEMSIZE_HUGE // So you can't fit this in your bag and be prepared at all times.
 	flags = PHORONGUARD
 	valid_accessory_slots = (ACCESSORY_SLOT_OVER | ACCESSORY_SLOT_ARMBAND | ACCESSORY_SLOT_DECOR)
-	var/supports_limbs = FALSE //If TRUE, automatically splints breaks. Checked when removing the suit.
+	var/supports_limbs = FALSE as num //If TRUE, automatically splints breaks. Checked when removing the suit.
 	var/list/supporting_limbs //The limbs it is splinting now (a relation list: a deleted limb leaves it).
 	resistance_flags = FIRE_PROOF | ACID_PROOF
 

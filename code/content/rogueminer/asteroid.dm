@@ -9,13 +9,13 @@
 	var/type_under	= /turf/simulated/mineral/floor/vacuum	//Type of turf that's under the normal one
 
 	//Dimensions
-	var/coresize 	= 3		//The size of the center square
-	var/width		= 9
+	var/coresize 	= 3 as num		//The size of the center square
+	var/width		= 9 as num
 
 	//Other Attribs
-	var/hollow 		= 0		//Might be hollow for loot injection purposes
-	var/spawned 	= 0		//Is this asteroid in-play right now
-	var/difficulty	= 0		//Difficulty this asteroid was created at
+	var/hollow 		= 0 as num		//Might be hollow for loot injection purposes
+	var/spawned 	= 0 as num		//Is this asteroid in-play right now
+	var/difficulty	= 0 as num		//Difficulty this asteroid was created at
 
 	//Locational stats
 	var/tmp/datum/mylandmark	//The landmark I'm spawned at, if any.

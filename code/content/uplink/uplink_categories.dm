@@ -1,5 +1,5 @@
 /datum/uplink_category
-	var/name = ""
+	var/name = "" as text
 	var/list/datum/uplink_item/items
 
 

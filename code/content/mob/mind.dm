@@ -24,7 +24,7 @@
 	var/name				//replaces mob/var/original_name
 	var/mob/living/current
 	var/mob/living/original_character //replaces /mob/living/original (a relation view)
-	var/active = 0
+	var/active = 0 as num
 
 	var/memory
 
@@ -42,25 +42,25 @@
 	var/list/datum/objective/shared_objectives
 	var/list/special_verbs // verb paths
 
-	var/has_been_rev = 0//Tracks if this mind has been a rev or not
+	var/has_been_rev = 0 as num//Tracks if this mind has been a rev or not
 
 
-	var/rev_cooldown = 0
-	var/tcrystals = 0
+	var/rev_cooldown = 0 as num
+	var/tcrystals = 0 as num
 	var/list/purchase_log
-	var/used_TC = 0
+	var/used_TC = 0 as num
 
 	var/list/learned_recipes //List of learned recipe TYPES.
 
 	// the world.time since the mob has been brigged, or -1 if not at all
-	var/brigged_since = 0
+	var/brigged_since = 0 as num
 	brigged_since = -1
 
 	//put this here for easier tracking ingame
 	var/datum/money_account/initial_account
 
 	//used for antag tcrystal trading, more info in code\game\objects\items\telecrystals.dm
-	var/accept_tcrystals = 0
+	var/accept_tcrystals = 0 as num
 
 	//used for optional self-objectives that antagonists can give themselves, which are displayed at the end of the round.
 	var/ambitions
@@ -529,13 +529,13 @@ ACTION(mob_mind_transferred_out_of, mob/new_character, FIXED, notice = /datum/no
 	mind.special_role = JOB_CULTIST
 
 /datum/mind
-	var/vore_death = FALSE	// Was our last gasp a gurgle?
+	var/vore_death = FALSE as num	// Was our last gasp a gurgle?
 	var/show_in_directory
 	var/directory_tag
 	var/directory_erptag
 	var/directory_ad
-	var/vore_prey_eaten = 0
-	var/vantag_preference = VANTAG_NONE
+	var/vore_prey_eaten = 0 as num
+	var/vantag_preference = VANTAG_NONE as text
 	var/directory_gendertag
 	var/directory_sexualitytag
 

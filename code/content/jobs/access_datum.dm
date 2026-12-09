@@ -1,8 +1,8 @@
 /datum/access
-	var/id = 0
-	var/desc = ""
-	var/region = ACCESS_REGION_NONE
-	var/access_type = ACCESS_TYPE_STATION
+	var/id = 0 as num
+	var/desc = "" as text
+	var/region = ACCESS_REGION_NONE as num
+	var/access_type = ACCESS_TYPE_STATION as num
 
 /datum/access/dd_SortValue()
 	return "[access_type][desc]"

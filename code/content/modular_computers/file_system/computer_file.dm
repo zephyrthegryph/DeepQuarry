@@ -1,20 +1,20 @@
 /datum/computer_file/
 	/// Placeholder. Whitespace and most special characters are not allowed.
-	var/filename = "NewFile"
+	var/filename = "NewFile" as text
 	/// File full names are [filename].[filetype] so like NewFile.XXX in this case
-	var/filetype = "XXX"
+	var/filetype = "XXX" as text
 	/// File size in GQ. Integers only!
-	var/size = 1
+	var/size = 1 as num
 	/// Holder that contains this file.
 	var/tmp/obj/item/computer_hardware/hard_drive/holder
 	//// Whether the file may be sent to someone via NTNet transfer, email or other means.
-	var/unsendable = FALSE
+	var/unsendable = FALSE as num
 	/// Whether the file may be deleted. Setting to TRUE prevents deletion/renaming/etc.
-	var/undeletable = FALSE
+	var/undeletable = FALSE as num
 	/// Whether the file is hidden from view in the OS
-	var/hidden = FALSE
+	var/hidden = FALSE as num
 	/// Protects files that should never be edited by the user due to special properties.
-	var/read_only = FALSE
+	var/read_only = FALSE as num
 	/// The file's handle (handle_of(src), relations.md D9a): how windows and drives name it. A clone is a new file with its own.
 	var/uid
 	/// Any metadata the file uses.

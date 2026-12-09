@@ -7,11 +7,11 @@
 	density = TRUE
 	w_class = ITEMSIZE_NORMAL
 
-	var/direction_out = 0 //0 = siphoning, 1 = releasing
-	var/target_pressure = ONE_ATMOSPHERE
+	var/direction_out = 0 as num //0 = siphoning, 1 = releasing
+	var/target_pressure = ONE_ATMOSPHERE as num
 
-	var/pressuremin = 0
-	var/pressuremax = 39.45 * ONE_ATMOSPHERE //The safest level you can get WITHOUT the tank exploding.
+	var/pressuremin = 0 as num
+	var/pressuremax = 39.45 * ONE_ATMOSPHERE as num //The safest level you can get WITHOUT the tank exploding.
 
 	volume = 1000
 
@@ -35,7 +35,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/pump)
 	param(nameof(skip_cell), pos = 1, overrides = TRUE)
 
 /// Made without its cell (its constructor param).
-/obj/machinery/portable_atmospherics/powered/pump/var/skip_cell = FALSE
+/obj/machinery/portable_atmospherics/powered/pump/var/skip_cell = FALSE as num
 
 /// A portable machine comes with its cell unless made without one.
 /obj/machinery/portable_atmospherics/powered/pump/starting_cell(datum/act/A)
@@ -189,8 +189,8 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/pump)
 	use_power = USE_POWER_IDLE
 	power_rating = 100000	//100 kW ~ 135 HP
 
-	var/static/gid = 1
-	var/id = 0
+	var/static/gid = 1 as num
+	var/id = 0 as num
 
 MSG_DEF_SELF(huge_portable/console_only, "You can't directly interact with this machine. Use its control console.")
 MSG_DEF_SELF(huge_portable/turn_off, "Turn it off first!")

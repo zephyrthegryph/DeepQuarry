@@ -6,7 +6,7 @@
 	var/mode_desc			// A short description of what the mode does.
 	var/mode_flag			// Mode bitflag. See defines file.
 	var/multiplier			// Energy usage multiplier. Each enabled mode multiplies upkeep power usage by this number. Values between 1-2 are good balance-wise. Hacked modes can go up to 3-4
-	var/hacked_only = 0		// Set to 1 to allow usage of this shield mode only on hacked generators.
+	var/hacked_only = 0 as num		// Set to 1 to allow usage of this shield mode only on hacked generators.
 
 /datum/shield_mode/hyperkinetic
 	mode_name = "Hyperkinetic Projectiles"

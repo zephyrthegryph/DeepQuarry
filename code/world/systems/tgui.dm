@@ -90,14 +90,14 @@ SYSTEM_DEF(tgui)
 	/// Number of idle reusable browser shells kept warm per client. The reserve
 	/// is replenished as shells are acquired instead of opening the whole pool at
 	/// login, avoiding a Chromium startup burst while keeping normal opens warm.
-	var/prewarm_window_reserve = 2
+	var/prewarm_window_reserve = 2 as num
 	/// Currently published coherent TGUI generation. New or reinitialized shells
 	/// pin this object; older shells retain the generation they already loaded.
 	var/datum/tgui_asset_generation/current_asset_generation
 	/// All generations remain alive for the process lifetime so old content-addressed
 	/// URLs and browse_rsc resources cannot disappear beneath an open shell.
 	var/list/asset_generations = list()
-	var/asset_generation_sequence = 0
+	var/asset_generation_sequence = 0 as num
 
 CAPABILITIES(/datum/system/tgui)
 	ref_one(nameof(current_asset_generation))

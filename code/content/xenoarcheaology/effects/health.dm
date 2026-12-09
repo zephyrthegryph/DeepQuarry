@@ -5,7 +5,7 @@
 	name = "Health"
 	effect_type = EFFECT_HEALTH
 	effect_color = "#4649ff"
-	var/health_type = EFFECT_HEAL
+	var/health_type = EFFECT_HEAL as num
 
 /datum/artifact_effect/health/New()
 	..()

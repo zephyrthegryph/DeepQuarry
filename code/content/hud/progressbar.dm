@@ -12,18 +12,18 @@
 	///The client seeing the progress bar.
 	var/client/user_client
 	///Effectively the number of steps the progress bar will need to do before reaching completion.
-	var/goal = 1
+	var/goal = 1 as num
 	///Control check to see if the progress was interrupted before reaching its goal.
-	var/last_progress = 0
+	var/last_progress = 0 as num
 	///Variable to ensure smooth visual stacking on multiple progress bars.
-	var/listindex = 0
+	var/listindex = 0 as num
 	///The type of our last value for bar_loc, for debugging
 	var/location_type
 	///Where to draw the progress bar above the icon
 	var/offset_y
 	/// animate_fill(): when the client-side fill started, and how long it takes.
-	var/fill_started = 0
-	var/fill_duration = 0
+	var/fill_started = 0 as num
+	var/fill_duration = 0 as num
 
 CAPABILITIES(/datum/progressbar)
 	ref_one(nameof(bar_loc))

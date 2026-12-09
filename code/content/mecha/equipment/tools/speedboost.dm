@@ -6,7 +6,7 @@
 
 	equip_type = EQUIP_HULL
 
-	var/slowdown_multiplier = 0.75	// How much does the exosuit multiply its slowdown by if it's the proper type?
+	var/slowdown_multiplier = 0.75 as num	// How much does the exosuit multiply its slowdown by if it's the proper type?
 
 /obj/item/mecha_parts/mecha_equipment/speedboost/get_step_delay()
 	if(enable_special)

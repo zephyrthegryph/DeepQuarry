@@ -59,7 +59,7 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/pump/rifle/moistnugget)
 	pump_animation = "ceremonial_rifle-cycling"
 	max_shells = 5
 
-	var/sawn_off = FALSE
+	var/sawn_off = FALSE as num
 
 /// Old attackby.
 /obj/item/gun/projectile/shotgun/pump/rifle/ceremonial/gun_item(datum/act/op/A)

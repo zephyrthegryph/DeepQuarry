@@ -3,8 +3,8 @@
 /datum/event/ionstorm
 	has_skybox_image = TRUE
 	announceWhen = -1 // Never (setup may override)
-	var/botEmagChance = 0
-	var/ionBorgs = TRUE
+	var/botEmagChance = 0 as num
+	var/ionBorgs = TRUE as num
 	var/list/cloud_hueshift
 	var/list/players
 

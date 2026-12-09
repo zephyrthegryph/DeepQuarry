@@ -28,7 +28,7 @@ Bonus
 	level = 1
 	threat = 0
 
-	var/infective = FALSE
+	var/infective = FALSE as num
 
 	threshold_descs = list(
 		"Stealth 4" = "The symptom remains hidden until active.",

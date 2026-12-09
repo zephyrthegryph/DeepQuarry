@@ -23,24 +23,24 @@ GLOBAL_DATUM(basic_robolimb, /datum/robolimb)
 					R.species_alternates[species] = GLOB.all_robolimbs[species_company]
 
 /datum/robolimb
-	var/company = "Unbranded"                            // Shown when selecting the limb.
-	var/desc = "A generic unbranded robotic prosthesis." // Seen when examining a limb.
+	var/company = "Unbranded" as text                            // Shown when selecting the limb.
+	var/desc = "A generic unbranded robotic prosthesis." as text // Seen when examining a limb.
 	var/icon = 'icons/mob/human_races/robotic.dmi'       // Icon base to draw from.
 	var/monitor_icon = 'icons/mob/monitor_icons.dmi'     // Where it draws the monitor icon from.
 	var/unavailable_at_chargen                           // If set, not available at chargen.
 	var/unavailable_to_build                             // If set, can't be constructed.
 	var/lifelike                                         // If set, appears organic.
 	var/skin_color                                       // If set, applies skin color rather than part color.
-	var/blood_color = SYNTH_BLOOD_COLOUR                 // Colour for blood splatters.
-	var/blood_name = "oil"                               // Descriptor for blood splatters.
+	var/blood_color = SYNTH_BLOOD_COLOUR as text                 // Colour for blood splatters.
+	var/blood_name = "oil" as text                               // Descriptor for blood splatters.
 	var/list/monitor_styles                              // If empty, the model of limbs offers a head compatible with monitors.
 	var/parts = BP_ALL                                   // Defines what parts said brand can replace on a body.
-	var/health_hud_intensity = 1                         // Intensity modifier for the health GUI indicator.
-	var/suggested_species = "Human"                      // If it should make the torso a species
-	var/speech_bubble_appearance = "synthetic"           // What icon_state to use for speech bubbles when talking.  Check talk.dmi for all the icons.
-	var/modular_bodyparts = MODULAR_BODYPART_PROSTHETIC // Whether or not this limb allows attaching/detaching, and whether or not it checks its parent as well. // Let's just do full detachment/reattachment by default.
-	var/robo_brute_mod = 1                               // Multiplier for incoming brute damage.
-	var/robo_burn_mod = 1                                // As above for burn.
+	var/health_hud_intensity = 1 as num                         // Intensity modifier for the health GUI indicator.
+	var/suggested_species = "Human" as text                      // If it should make the torso a species
+	var/speech_bubble_appearance = "synthetic" as text           // What icon_state to use for speech bubbles when talking.  Check talk.dmi for all the icons.
+	var/modular_bodyparts = MODULAR_BODYPART_PROSTHETIC as num // Whether or not this limb allows attaching/detaching, and whether or not it checks its parent as well. // Let's just do full detachment/reattachment by default.
+	var/robo_brute_mod = 1 as num                               // Multiplier for incoming brute damage.
+	var/robo_burn_mod = 1 as num                                // As above for burn.
 	// Species in this list cannot take these prosthetics. Null means the shared
 	// default (see New()); a subtype that edits it assigns its own list first.
 	var/list/species_cannot_use
@@ -462,7 +462,7 @@ GLOBAL_DATUM(basic_robolimb, /datum/robolimb)
 	desc = "A disk containing the blueprints for prosthetics."
 	icon = 'icons/obj/discs_vr.dmi'
 	icon_state = "data-white"
-	var/company = ""
+	var/company = "" as text
 
 /datum/robolimb/wooden/teshari
 	company = "Morgan Trading Co - Teshari"
@@ -563,7 +563,7 @@ CAPABILITIES(/obj/item/disk/limb/zenghu)
 	desc = "A disk containing the blueprints for species-specific prosthetics."
 	icon = 'icons/obj/cloning.dmi'
 	icon_state = "datadisk2"
-	var/species = SPECIES_HUMAN
+	var/species = SPECIES_HUMAN as text
 
 
 CAPABILITIES(/obj/item/disk/species)
@@ -596,8 +596,8 @@ CAPABILITIES(/obj/item/disk/species)
 	company = "Cenilimi Cybernetics"
 
 /datum/robolimb
-	var/no_icon = FALSE //specifically for DSI things, makes it so it doesn't override the species icons
-	var/can_be_digitigrade = FALSE //used for skipping the icon if it can be digitigrade - maybe turn this into more of a 'use this icon/iconstate' instead later, when actual prosthetic digi icons get made
+	var/no_icon = FALSE as num //specifically for DSI things, makes it so it doesn't override the species icons
+	var/can_be_digitigrade = FALSE as num //used for skipping the icon if it can be digitigrade - maybe turn this into more of a 'use this icon/iconstate' instead later, when actual prosthetic digi icons get made
 
 /datum/robolimb/valehoundhead
 	company = "VALE Hound- Head"

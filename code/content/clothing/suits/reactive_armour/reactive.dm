@@ -3,19 +3,19 @@
 	desc = "Doesn't seem to do much for some reason."
 	icon_state = "reactiveoff"
 	blood_overlay_type = "armor"
-	var/hit_reaction_chance = 50
+	var/hit_reaction_chance = 50 as num
 	///Whether the armor will try to react to hits (is it on)
-	var/active = FALSE
+	var/active = FALSE as num
 	///This will be true for 30 seconds after an EMP, it makes the reaction effect dangerous to the user.
 	COOLDOWN_DECLARE(bad_effect)
 	///Message sent when the armor is emp'd. It is not the message for when the emp effect goes off.
-	var/emp_message = span_warning("The reactive armor has been emp'd! Damn, now it's REALLY gonna not do much!")
+	var/emp_message = span_warning("The reactive armor has been emp'd! Damn, now it's REALLY gonna not do much!") as text
 	///Message sent when the armor is still on cooldown, but activates.
 	var/cooldown_message = span_danger("The reactive armor fails to do much, as it is recharging! From what? Only the reactive armor knows.")
 	///Duration of the cooldown specific to reactive armor for when it can activate again.
-	var/reactivearmor_cooldown_duration = 10 SECONDS
+	var/reactivearmor_cooldown_duration = 10 SECONDS as num
 	///The cooldown itself of the reactive armor for when it can activate again.
-	var/reactivearmor_cooldown = 0
+	var/reactivearmor_cooldown = 0 as num
 
 	special_handling = TRUE
 

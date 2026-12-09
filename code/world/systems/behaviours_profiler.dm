@@ -5,7 +5,7 @@
 
 /datum/system/behaviours
 	/// world.time the profiler counters were last cleared (0: since boot).
-	var/profile_reset_time = 0
+	var/profile_reset_time = 0 as num
 
 CAPABILITIES(/datum/system/behaviours)
 	interface("SchedulerProfiler", title = "Scheduler Profiler", rights = R_DEBUG)

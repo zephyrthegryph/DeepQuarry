@@ -175,7 +175,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 
 /datum/ledger
 	/// The holder's slot (holder() reads it back): the ledger keeps no reference to its holder.
-	var/tmp/holder_slot = 0
+	var/tmp/holder_slot = 0 as num
 	/// The holder type's /datum/relation_definition/slot singletons, in declaration order.
 	var/tmp/list/defs
 	/// Id of the slot legacy moves land in.
@@ -187,11 +187,11 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 	/// Thing's slot -> entry record (LEDGER_E_*): the ledger keeps no reference to a thing (slot_datums() reads them back).
 	var/tmp/alist/entries
 	/// Things recorded, for sync()'s fast path.
-	var/tracked = 0
+	var/tracked = 0 as num
 	/// Entry serials only increase (the last one issued), so an entry id is never reused.
-	var/last_serial = 0
+	var/last_serial = 0 as num
 	/// The slot the next note_enter() of the thing whose slot is `pending_thing_slot` goes to (api.dm).
-	var/tmp/pending_thing_slot = 0
+	var/tmp/pending_thing_slot = 0 as num
 	var/pending_slot
 	/// Keyed slots only (J4): slot id -> (key -> thing). Lazy; a holder with
 	/// no keyed slot never allocates this.
@@ -207,7 +207,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 	/// J5: how many of our current slot members have their own nonzero
 	/// move_hooks (own bits or a subtree beneath them). Keeps this holder's
 	/// MOVE_HOOK_SUBTREE bit accurate in O(1); see adjust_hooked().
-	var/tmp/hooked_count = 0
+	var/tmp/hooked_count = 0 as num
 
 /// The holder, or null once it is deleted.
 /datum/ledger/proc/holder()

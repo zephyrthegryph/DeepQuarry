@@ -34,8 +34,8 @@
 	minbodytemp = 175
 	pass_flags = PASSTABLE
 
-	var/energy = 100
-	var/max_energy = 100
+	var/energy = 100 as num
+	var/max_energy = 100 as num
 
 	movement_cooldown = -1
 

@@ -7,13 +7,13 @@
 	w_class = ITEMSIZE_NORMAL
 	MATERIAL_BULK(MAT_STEEL, 90)
 
-	var/spray_particles = 3
-	var/spray_amount = 10	//units of liquid per particle
-	var/max_water = 300
+	var/spray_particles = 3 as num
+	var/spray_amount = 10 as num	//units of liquid per particle
+	var/max_water = 300 as num
 	COOLDOWN_DECLARE(use_cooldown)
-	var/safety = 1
-	var/sprite_name = "fire_extinguisher"
-	var/rand_overlays = 6
+	var/safety = 1 as num
+	var/sprite_name = "fire_extinguisher" as text
+	var/rand_overlays = 6 as num
 
 /obj/item/extinguisher/mini
 	name = "fire extinguisher"
@@ -48,7 +48,7 @@ CAPABILITIES(/obj/item/extinguisher/atmo)
 	configure(reagents(add = list(REAGENT_ID_FIREFOAM = 300))) // 600 total
 
 /// Which of the random decal overlays this extinguisher wears (0: none), rolled when it spawns.
-/obj/item/extinguisher/var/overlay_choice = 0
+/obj/item/extinguisher/var/overlay_choice = 0 as num
 
 /// Rolled before init (rolls()): which decal overlay this extinguisher wears (0: none).
 /obj/item/extinguisher/proc/roll_overlay_choice(datum/roller/R)

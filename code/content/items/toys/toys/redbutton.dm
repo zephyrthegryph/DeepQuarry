@@ -7,7 +7,7 @@
 	icon = 'icons/obj/toy.dmi'
 	icon_state = "bigred"
 	w_class = ITEMSIZE_SMALL
-	var/cooldown = 0
+	var/cooldown = 0 as num
 
 CAPABILITIES(/obj/item/toy/redbutton)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))

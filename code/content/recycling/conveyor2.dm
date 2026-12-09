@@ -14,13 +14,13 @@
 	layer = STAIRS_LAYER
 	anchored = TRUE
 	circuit = VARIANT(/obj/item/circuitboard/conveyor)
-	var/operating = OFF	// 1 if running forward, -1 if backwards, 0 if off
-	var/operable = 1	// true if can operate (no broken segments in this belt run)
+	var/operating = OFF as num	// 1 if running forward, -1 if backwards, 0 if off
+	var/operable = 1 as num	// true if can operate (no broken segments in this belt run)
 	var/forwards		// this is the default (forward) direction, set by the map dir
 	var/backwards		// hopefully self-explanatory
 
 	var/list/affecting	// the list of all items that will be moved this ptick
-	var/id = ""			// the control ID	- must match controller ID
+	var/id = "" as text			// the control ID	- must match controller ID
 
 /// Moves what sits on it while running and operable (the declaration also picks the machine
 /// pipeline or the fast lane on speed_process); with nothing to move it sleeps until cargo arrives.
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/machinery/conveyor)
 	op("conveyor_push_pulled", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Push pulled object"), then(PROC_REF(interaction_push_pulled)))
 
 /// A conveyor that starts running (its constructor param).
-/obj/machinery/conveyor/var/starts_on = FALSE
+/obj/machinery/conveyor/var/starts_on = FALSE as num
 
 /obj/machinery/conveyor/proc/prepare_conveyor_belt()
 	if(loc)
@@ -209,21 +209,21 @@ CAPABILITIES(/obj/machinery/conveyor)
 	desc = "A conveyor control switch."
 	icon = 'icons/obj/recycling.dmi'
 	icon_state = "switch-off"
-	var/position = 0			// 0 off, -1 reverse, 1 forward
-	var/last_pos = -1			// last direction setting
-	var/oneway = 0
+	var/position = 0 as num			// 0 off, -1 reverse, 1 forward
+	var/last_pos = -1 as num			// last direction setting
+	var/oneway = 0 as num
 
-	var/id = "" 				// must match conveyor IDs to control them
+	var/id = "" as text 				// must match conveyor IDs to control them
 
 	var/list/conveyors		// the list of converyors that are controlled by this switch
 	anchored = TRUE
-	var/speed_active = FALSE // are the linked conveyors on SSfastprocess?
+	var/speed_active = FALSE as num // are the linked conveyors on SSfastprocess?
 
 /// Other switches sharing our id (keyed; includes this one), kept in step with our position.
 /obj/machinery/conveyor_switch/var/list/obj/machinery/conveyor_switch/linked_switches
 
 /// TRUE when just operated: one step pushes the position to the linked conveyors.
-/obj/machinery/conveyor_switch/var/operated = FALSE
+/obj/machinery/conveyor_switch/var/operated = FALSE as num
 CAPABILITIES(/obj/machinery/conveyor_switch)
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_PANEL))
 	after_init(0, then(PROC_REF(init_update)))

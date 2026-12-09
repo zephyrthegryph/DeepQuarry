@@ -21,13 +21,13 @@
 	icon = 'icons/obj/device.dmi'
 	icon_state = "cataloguer"
 	w_class = ITEMSIZE_NORMAL
-	var/points_stored = 0 // Amount of 'exploration points' this device holds.
-	var/scan_range = 3 // How many tiles away it can scan. Changing this also changes the box size.
-	var/credit_sharing_range = 280 // If another person is within this radius, they will also be credited with a successful scan. Original was 14
+	var/points_stored = 0 as num // Amount of 'exploration points' this device holds.
+	var/scan_range = 3 as num // How many tiles away it can scan. Changing this also changes the box size.
+	var/credit_sharing_range = 280 as num // If another person is within this radius, they will also be credited with a successful scan. Original was 14
 	var/datum/category_item/catalogue/displayed_data = null // Used for viewing a piece of data in the UI.
-	var/debug = FALSE // If true, can view all catalogue data defined, regardless of unlock status.
+	var/debug = FALSE as num // If true, can view all catalogue data defined, regardless of unlock status.
 	var/atom/partial_scanned = null // The thing that was last scanned if inturrupted (a relation view). Used to allow for partial scans to be resumed.
-	var/partial_scan_time = 0 // How much to make the next scan shorter.
+	var/partial_scan_time = 0 as num // How much to make the next scan shorter.
 
 /obj/item/cataloguer/advanced
 	name = "advanced cataloguer"
@@ -298,7 +298,7 @@ REGISTRY_MEMBERSHIP(/obj/item/cataloguer, REGISTRY_CATALOGUERS)
 	Alt+click to highlight scannable objects around you."
 	icon = 'icons/obj/device.dmi'
 	icon_state = "compact"
-	var/deployed = TRUE
+	var/deployed = TRUE as num
 	scan_range = 1
 
 /obj/item/cataloguer/compact/pathfinder

@@ -63,8 +63,8 @@
 	var/obj/item/cell/cell
 	/// Cap for how fast APC cells charge, as a percentage-per-tick.
 	/// 0.0005 means cellcharge is capped to ~0.05% per second.
-	var/chargelevel = 0.0005
-	var/start_charge = 90           // initial cell charge %
+	var/chargelevel = 0.0005 as num
+	var/start_charge = 90 as num           // initial cell charge %
 	/// The starting cell: a mapper or a subtype changes it here, and only here.
 	var/cell_type = /obj/item/cell/apc
 
@@ -73,31 +73,31 @@
 	// cover_removed(), panel_open(), lock_locked() and emag_emagged(). How far the frame is built (board, cable, fastener) is the build graph's:
 	// built(src, STAGE_APC_BOARD) and the stages after it.
 	/// The ID lock is engaged when the APC is made (a map clears it for the APCs it leaves open).
-	var/lock_at_start = TRUE
-	var/grid_check = FALSE
+	var/lock_at_start = TRUE as num
+	var/grid_check = FALSE as num
 	/// The cover lock (UI "Cover Lock"): the cover can't be pried open while the cell holds charge.
-	var/coverlocked = 1
+	var/coverlocked = 1 as num
 	var/obj/machinery/power/terminal/terminal = null
 	var/mob/living/silicon/ai/hacker = null // Malf AI that has full control of this APC.
 	power_region = 0                 // set by connect_to_network() (the APC is a network node)
-	var/beenhit = 0                 // hit counter, used for Alien claws
+	var/beenhit = 0 as num                 // hit counter, used for Alien claws
 	/// Emergency lighting is switched off for the area (the UI toggle): the area's lights read it through their area.
-	var/emergency_lights = FALSE
-	var/is_critical = 0
-	var/alarms_hidden = FALSE       // if TRUE, power alarms from this APC are hidden on consoles
+	var/emergency_lights = FALSE as num
+	var/is_critical = 0 as num
+	var/alarms_hidden = FALSE as num       // if TRUE, power alarms from this APC are hidden on consoles
 	/// NIGHTSHIFT_AUTO / _NEVER / _ALWAYS (the UI setting).
-	var/nightshift_setting = NIGHTSHIFT_AUTO
+	var/nightshift_setting = NIGHTSHIFT_AUTO as num
 	/// The station's night reaches this APC (on a station level, outside a shuttle): set where it is placed and when its area changes
 	/// (init(), update_area()), so the night lighting stat reads a tracked var and caches.
-	var/station_night = FALSE
+	var/station_night = FALSE as num
 
 	/// The power alarm is raised (as Rust last reported).
-	var/power_alarm_raised = FALSE
+	var/power_alarm_raised = FALSE as num
 	/// APC_REPORT lines for charging-only reports: when the next may be written, and how many were folded into it since the last line.
 	COOLDOWN_DECLARE(report_log_cooldown)
-	var/report_log_skipped = 0
+	var/report_log_skipped = 0 as num
 	/// Power events applied (tests check that a settled APC hears none).
-	var/power_event_count = 0
+	var/power_event_count = 0 as num
 	/// The reference text of the cell whose charge became Rust's Apc.charge last (push_to_rust() reconciles a newly seated cell once).
 	var/tmp/pushed_cell_ref
 	/// The standing load (equipment, lighting, environment watts) Rust was last sent for this APC's area, or null when it must be sent again (a new
@@ -106,15 +106,15 @@
 
 	// ── channel state ────────────────────────────────────────────────────────
 	// Rust reports these after every power step; push_to_rust() sends edits.
-	var/lighting  = POWERCHAN_ON_AUTO
-	var/equipment = POWERCHAN_ON_AUTO
-	var/environ   = POWERCHAN_ON_AUTO
-	var/operating = 1
-	var/charging    = 0
-	var/chargemode  = 1
-	var/main_status = APC_EXTERNAL_POWER_NOTCONNECTED
+	var/lighting  = POWERCHAN_ON_AUTO as num
+	var/equipment = POWERCHAN_ON_AUTO as num
+	var/environ   = POWERCHAN_ON_AUTO as num
+	var/operating = 1 as num
+	var/charging    = 0 as num
+	var/chargemode  = 1 as num
+	var/main_status = APC_EXTERNAL_POWER_NOTCONNECTED as num
 	/// Monotonic revision for correction-aware contract power telemetry.
-	var/contract_power_revision = 0
+	var/contract_power_revision = 0 as num
 
 
 /// The APC distributes power now: it works (STAT_OPERABLE: not broken, its electronics fastened, no pulse or power failure holding it down).
@@ -472,7 +472,7 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 
 /// The facing and whether it is built by hand (its constructor params).
 /obj/machinery/power/apc/var/build_dir
-/obj/machinery/power/apc/var/building = FALSE
+/obj/machinery/power/apc/var/building = FALSE as num
 
 /// A frame built by hand starts without the cell its relation would make; a map-edited cell wins over the type's.
 /obj/machinery/power/apc/proc/starting_cell(current, mapload)
@@ -897,7 +897,7 @@ READS_AS(/obj/machinery/power/apc/proc/power_failing, "supplying")
 /obj/machinery/power/apc/var/tmp/cell_charge_mirror
 
 /// How long the last channel write took (ms), for apc_flip_note().
-/obj/machinery/power/apc/var/tmp/flip_channels_ms = 0
+/obj/machinery/power/apc/var/tmp/flip_channels_ms = 0 as num
 
 /obj/machinery/power/apc/proc/apply_area_power()
 	if(!area)
@@ -918,7 +918,7 @@ READS_AS(/obj/machinery/power/apc/proc/power_failing, "supplying")
 	apc_flip_note(src, channels_ms, flip_start, TRUE)
 
 /// TRUE while this APC's power-service contract report waits its slot (a flip in between is folded into it: it reads the state when it runs).
-/obj/machinery/power/apc/var/tmp/contract_report_waiting = FALSE
+/obj/machinery/power/apc/var/tmp/contract_report_waiting = FALSE as num
 
 /// The world time the last queued contract report was given, so reports run one a tick (apc_contract_report_queue()).
 GLOBAL_VAR_INIT(apc_contract_slot, 0)

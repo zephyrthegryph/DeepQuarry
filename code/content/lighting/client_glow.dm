@@ -15,7 +15,7 @@ GLOBAL_VAR_INIT(client_glow_trace_lines, 0)
 
 /datum/light_source
 	/// The strength the floor model draws this light at, 0..255 (its power, a small light's scale); 0 while it does not glow.
-	var/glow_alpha = 0
+	var/glow_alpha = 0 as num
 
 /// Sizes and weighs this light and walks its reach (client lighting): the work update_corners() does in this mode.
 /datum/light_source/proc/client_glow_apply()

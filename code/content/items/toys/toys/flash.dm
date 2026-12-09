@@ -8,7 +8,7 @@
 	icon_state = "flash"
 	item_state = "flash"
 	w_class = ITEMSIZE_TINY
-	var/cooldown = 0
+	var/cooldown = 0 as num
 	item_icons = list(
 		slot_l_hand_str = 'icons/mob/items/lefthand.dmi',
 		slot_r_hand_str = 'icons/mob/items/righthand.dmi',

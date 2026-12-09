@@ -10,16 +10,16 @@ STATIC_ENTRY(mob_kind)
 
 /datum/type_trait/mob_kind
 	var/mob_class	// MOB_CLASS_*: human, mechanical, animal, ... (projectile effects)
-	var/attack_cooldown = DEFAULT_ATTACK_COOLDOWN	// its unarmed click delay
-	var/self_surgery = FALSE	// can operate on itself
+	var/attack_cooldown = DEFAULT_ATTACK_COOLDOWN as num	// its unarmed click delay
+	var/self_surgery = FALSE as num	// can operate on itself
 	var/inventory_panel = /datum/inventory_panel	// the inventory window it opens
-	var/can_be_antagged = FALSE	// auto-antag modes may pick it
-	var/use_me = 1	// may use the me verb
-	var/emote_type = 1	// 1: seen emotes, 2: heard
-	var/death_message = "seizes up and falls limp..."	// what others see when it dies
+	var/can_be_antagged = FALSE as num	// auto-antag modes may pick it
+	var/use_me = 1 as num	// may use the me verb
+	var/emote_type = 1 as num	// 1: seen emotes, 2: heard
+	var/death_message = "seizes up and falls limp..." as text	// what others see when it dies
 	var/attack_icon	// the icon of its unarmed attack animation
 	var/attack_icon_state	// its state
-	var/voice_name = "unidentifiable voice"	// the name shown for it when its voice is not understood (radio, holopads)
+	var/voice_name = "unidentifiable voice" as text	// the name shown for it when its voice is not understood (radio, holopads)
 
 /datum/type_trait/mob_kind/copy_values(datum/type_trait/mob_kind/into)
 	into.mob_class = mob_class

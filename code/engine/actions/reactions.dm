@@ -44,19 +44,19 @@
 	/// PROC_REF on the holder, or a /proc path.
 	var/handler
 	/// TRUE when `handler` is a /proc path (decided once, in rx_make()); such a handler is called with the holder first.
-	var/global_handler = FALSE
+	var/global_handler = FALSE as num
 	/// A capability's own reaction (cap_rx()): the handler is a proc of this capability, called as handler(holder, ...).
 	var/datum/capability/cap
 	/// on_cross: ascending thresholds.
 	var/list/bands
-	var/urgent = FALSE
+	var/urgent = FALSE as num
 	/// every(): a capability type; the work runs once per member.
 	var/members
 	/// every(): the var (text) that must be truthy for it to run.
 	var/when
 	/// on_change(): TRUE when `when` names a var of the declaring type (decided once, when its table is built): the var
 	/// is an implicit read, and its rising edge delivers one catch-up call.
-	var/when_var = FALSE
+	var/when_var = FALSE as num
 	var/interval
 	var/phase
 	/// every(): the reaction key or name it must follow in its phase.
@@ -65,7 +65,7 @@
 	/// every(): the LANE_* whose share pays for it (null: LANE_SIMULATION).
 	var/lane
 	/// on_change(): deciseconds; deliveries to one holder are at least this far apart (0: every drain).
-	var/at_most = 0
+	var/at_most = 0 as num
 	/// The shared work item this reaction registered (every / urgent on_cross / on_notice, from a type table), or null.
 	var/datum/work_item/reaction/work
 	/// every(): the type whose reactions() declared it (the work item is keyed by it and the handler), or null.
@@ -73,7 +73,7 @@
 	/// Identity for observe()/unobserve() matching.
 	var/sig
 	/// True for a read folded in from derived() / generated_reads(): it feeds READERS, nothing runs.
-	var/implicit = FALSE
+	var/implicit = FALSE as num
 
 SCHEMA(/datum/reaction, global_handler, bool())
 

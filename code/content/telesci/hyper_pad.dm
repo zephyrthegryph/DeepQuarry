@@ -9,9 +9,9 @@
 	anchored = 1
 	var/tmp/obj/machinery/hyperpad/centre/primary
 	/// The pad is charged: its lit layer shows in `pad_tint`.
-	var/pad_lit = FALSE
+	var/pad_lit = FALSE as num
 	var/pad_tint
-	var/lit_state = "hpad_on"
+	var/lit_state = "hpad_on" as text
 
 /obj/machinery/hyperpad/draw(datum/look/look)
 	..()
@@ -24,21 +24,21 @@ CAPABILITIES(/obj/machinery/hyperpad)
 	ref_one(nameof(primary))
 
 /obj/machinery/hyperpad/centre
-	var/teleport_cooldown = 400 //30 seconds
-	var/teleport_speed = 60
+	var/teleport_cooldown = 400 as num //30 seconds
+	var/teleport_speed = 60 as num
 	COOLDOWN_DECLARE(teleport_cooldown_until) //to handle the cooldown
-	var/teleporting = 0 //if it's in the process of teleporting
+	var/teleporting = 0 as num //if it's in the process of teleporting
 	var/tmp/obj/machinery/hyperpad/centre/linked_pad
 	icon_state = "hpad_centre"
 	lit_state = "hpad_centre_on"
-	var/newcolor = "#00FFFF" //used for colouring the overlays
+	var/newcolor = "#00FFFF" as text //used for colouring the overlays
 
 	//mapping: map_pad_link_id names the partner centre's map_pad_id (REL_KEYED below)
 	var/map_pad_id = null as text //what's my name
 	var/map_pad_link_id = null as text //who's my friend
-	var/ready = 0
+	var/ready = 0 as num
 	var/list/linked
-	var/max_item_teleport = 30
+	var/max_item_teleport = 30 as num
 
 CAPABILITIES(/obj/machinery/hyperpad/centre)
 	after_init(0, then(PROC_REF(detect_and_light)))

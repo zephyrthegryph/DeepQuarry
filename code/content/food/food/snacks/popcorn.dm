@@ -4,7 +4,7 @@
 	icon = 'icons/obj/food_snacks.dmi'
 	icon_state = "popcorn"
 	trash = VARIANT(/obj/item/trash/popcorn)
-	var/unpopped = 0
+	var/unpopped = 0 as num
 	filling_color = "#FFFAD4"
 	nutriment_amt = 2
 	nutriment_desc = list("popcorn" = 3)

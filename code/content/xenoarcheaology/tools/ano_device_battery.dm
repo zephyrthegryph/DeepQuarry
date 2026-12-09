@@ -8,8 +8,8 @@
 	icon = 'icons/obj/xenoarchaeology.dmi'
 	icon_state = "anobattery0"
 	var/datum/artifact_effect/battery_effect
-	var/capacity = 500
-	var/stored_charge = 0
+	var/capacity = 500 as num
+	var/stored_charge = 0 as num
 
 CAPABILITIES(/obj/item/anobattery)
 	owns_one(nameof(battery_effect), /datum/artifact_effect)
@@ -48,22 +48,22 @@ CAPABILITIES(/obj/item/anobattery)
 	name = "Anomaly power utilizer"
 	icon = 'icons/obj/xenoarchaeology.dmi'
 	icon_state = "anodev"
-	var/duration = 0
-	var/interval = 0
+	var/duration = 0 as num
+	var/interval = 0 as num
 	COOLDOWN_DECLARE(time_end)
 	/// after() timer that ends the emission at time_end, or 0.
-	var/last_activation = 0
-	var/last_process = 0
+	var/last_activation = 0 as num
+	var/last_process = 0 as num
 	var/tmp/obj/item/anobattery/inserted_battery
 	var/tmp/turf/archived_loc
-	var/energy_consumed_on_touch = 100
+	var/energy_consumed_on_touch = 100 as num
 	var/tmp/mob/last_user_touched
 
 /obj/item/anodevice/equipped(mob/user, slot)
 	rel_set(src, nameof(last_user_touched), user)
 	..()
 
-/obj/item/anodevice/var/activated = FALSE
+/obj/item/anodevice/var/activated = FALSE as num
 CAPABILITIES(/obj/item/anodevice)
 	/// Runs its battery effect while activated.
 	every(2 SECONDS, then(PROC_REF(anodevice_step)), when = nameof(activated))

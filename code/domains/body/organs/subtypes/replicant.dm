@@ -88,7 +88,7 @@
 	parent_organ = BP_TORSO
 	icon_state = "immunehub"
 
-	var/rejection_adjust = 10
+	var/rejection_adjust = 10 as num
 	supply_conversion_value = 50 // Selling engineered organs
 
 /obj/item/organ/internal/immunehub/replicant
@@ -148,12 +148,12 @@
 /obj/item/organ/internal/heart/replicant/rage
 	name = "replicant adrenal heart"
 	desc = "A mass of rubber, muscle, and complex chemical networks used for pumping fluid."
-	var/prev_damage_tally = 0
+	var/prev_damage_tally = 0 as num
 	COOLDOWN_DECLARE(activation_cd)
 	/// Minimum time between surges.
-	var/activation_cooldown = 60 SECONDS
+	var/activation_cooldown = 60 SECONDS as num
 	/// How long a surge lasts.
-	var/berserk_duration = 20 SECONDS
+	var/berserk_duration = 20 SECONDS as num
 	supply_conversion_value = 10 // Selling engineered organs
 
 /obj/item/organ/internal/heart/replicant/rage/handle_organ_proc_special(cycles)
@@ -185,7 +185,7 @@
 	name = "replicant hive lungs"
 	desc = "A pair of rubbery sacs with large portions dedicated to honeycombed nanite filters."
 	/// Restoration delivered to each listed organ per organ tick.
-	var/repair_rate = 1
+	var/repair_rate = 1 as num
 
 /// Organs these lungs keep repaired (constant).
 TYPE_TABLE_DECLARE(/obj/item/organ/internal/lungs/replicant/mending, repair_list, list(O_HEART, O_KIDNEYS, O_VOICE, O_GBLADDER, O_PLASMA))

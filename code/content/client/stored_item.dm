@@ -5,7 +5,7 @@
 	icon_state = "item_bank"
 	anchored = TRUE
 	density = FALSE
-	var/busy_bank = FALSE
+	var/busy_bank = FALSE as num
 	var/static/list/item_takers = list()
 
 

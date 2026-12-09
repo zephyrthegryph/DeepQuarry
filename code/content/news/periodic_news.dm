@@ -4,9 +4,9 @@
 /datum/news_announcement
 	var/round_time // time of the round at which this should be announced, in seconds
 	var/message // body of the message
-	var/author = "NanoTrasen Editor"
-	var/can_be_redacted = 0
-	var/message_type = "Story"
+	var/author = "NanoTrasen Editor" as text
+	var/can_be_redacted = 0 as num
+	var/message_type = "Story" as text
 	var/channel_name = null
 
 /datum/news_announcement/New() // I'm sorry...

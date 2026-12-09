@@ -154,6 +154,22 @@ cap_gb = 10
 age_days = 14
 squeeze = no
 
+[cache.bun]
+# Bun, shared across worktrees by version (tools/bootstrap/javascript_.ps1, BUN_CACHE): bun-v<version>-x64/ (about 100 MB each) and
+# coreinfo/. The bootstrap downloads a missing version again; the two newest are always kept, an old version goes after 90 days.
+policy = children-lru
+cap_mb = 1024
+keep = 2
+age_days = 90
+squeeze = no
+
+[cache.dme-gen-cache]
+# The manifest generators' per-file facts (tools/build/dm_filecache.py: gen_dme.pkl, gen_mapping_dme.pkl, about 12 MB) of a checkout run
+# outside a worktree (one directory per checkout key); rebuilt in a few seconds when missing.
+policy = children-lru
+cap_mb = 100
+age_days = 14
+
 [cache.dmb-build-src]
 # The publish source tree (tools/build/lib/dmbc_publish_source.ts): HEAD's compiler sources, copied file by file so the publish build
 # always compiles one path. About 120 MB; a lost file is rewritten by the next publish (a lost .blobs.json rewrites them all, once).

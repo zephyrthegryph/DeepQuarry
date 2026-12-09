@@ -242,7 +242,7 @@ CAPABILITIES(/obj/item/pickaxe/excavationdrill)
 
 /datum/prompt/number/excavation_depth
 	var/obj/item/captured_item
-	var/item_expected = FALSE
+	var/item_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/number/excavation_depth)
 	ref_one(nameof(captured_item), /obj/item)

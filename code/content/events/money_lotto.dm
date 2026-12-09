@@ -1,7 +1,7 @@
 /datum/event/money_lotto
-	var/winner_name = "John Smith"
-	var/winner_sum = 0
-	var/deposit_success = 0
+	var/winner_name = "John Smith" as text
+	var/winner_sum = 0 as num
+	var/deposit_success = 0 as num
 
 /datum/event/money_lotto/start()
 	winner_sum = pick(5000, 10000, 50000, 100000, 500000, 1000000, 1500000)

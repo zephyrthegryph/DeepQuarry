@@ -19,14 +19,14 @@
 	icon = 'icons/mob/screen1.dmi'
 	icon_state = "reinforce"
 	var/atom/movable/screen/grab/hud = null
-	var/state = GRAB_PASSIVE
+	var/state = GRAB_PASSIVE as num
 
-	var/allow_upgrade = 1
+	var/allow_upgrade = 1 as num
 	/// Blocks grab upgrades until UPGRADE_COOLDOWN after the last grab action.
 	COOLDOWN_DECLARE(upgrade_cooldown)
 	/// Blocks special grab moves until 2 seconds after the last grab action.
 	COOLDOWN_DECLARE(action_cooldown)
-	var/last_hit_zone = 0
+	var/last_hit_zone = 0 as num
 	var/force_down //determines if the affecting mob will be pinned to the ground
 	var/dancing //determines if assailant and affecting keep looking at each other. Basically a wrestling position
 

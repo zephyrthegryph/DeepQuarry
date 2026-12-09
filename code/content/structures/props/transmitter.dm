@@ -6,7 +6,7 @@
 	icon = 'icons/obj/stationobjs.dmi'
 	icon_state = "sensors"
 	var/datum/looping_sound/sequence/morse/soundloop
-	var/message_to_play = "The quick brown fox jumps over the lazy dog."
+	var/message_to_play = "The quick brown fox jumps over the lazy dog." as text
 
 CAPABILITIES(/obj/structure/prop/transmitter)
 	setup(PROC_REF(start_initial_transmission))

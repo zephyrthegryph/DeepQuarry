@@ -67,10 +67,10 @@
 	swap_flags = ~HEAVY
 	push_flags = (~HEAVY) ^ ROBOT
 
-	var/alien_number = 0
-	var/caste_name = "creature" // Used to update alien name.
-	var/weeds_heal_rate = 1     // Health regen on weeds.
-	var/weeds_plasma_rate = 5   // Plasma regen on weeds.
+	var/alien_number = 0 as num
+	var/caste_name = "creature" as text // Used to update alien name.
+	var/weeds_heal_rate = 1 as num     // Health regen on weeds.
+	var/weeds_plasma_rate = 5 as num   // Plasma regen on weeds.
 
 	has_limbs = list(
 		BP_TORSO =  list("path" = /obj/item/organ/external/chest, "variant" = LIMB_VARIANT_UNSEVERABLE),

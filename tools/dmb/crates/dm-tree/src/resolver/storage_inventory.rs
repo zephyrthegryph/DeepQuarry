@@ -222,11 +222,18 @@ impl RetainedStorage {
             .ordered()
             .filter_map(|row| matches!(row.skeleton, Skeleton::Member { .. }).then_some(row.key))
             .collect();
-        if declared.len() != tree.member_count() || tree.members.len() != tree.member_count() {
+        if declared.len() != tree.member_count() {
             return None;
         }
-        // Keys by slot: the n-th declared key belongs to the n-th slot of the order array.
-        let mut member_keys = declared.clone();
+        // Keys by slot: the n-th declared key belongs to the n-th slot of the order array. A freed slot
+        // (a member a stable splice removed) is no declared member's slot or predecessor; it keeps a key
+        // no row has.
+        let freed = crate::declaration_contributions::DeclarationKey {
+            owner: SymbolId::of("/"),
+            family: crate::declaration_contributions::DeclarationFamily::Type,
+            occurrence: u32::MAX,
+        };
+        let mut member_keys = vec![freed; tree.members.len()];
         for (position, id) in tree.member_order().iter().enumerate() {
             member_keys[id.index()] = declared[position];
         }

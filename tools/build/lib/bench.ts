@@ -51,10 +51,24 @@ export function runIdentity(label?: string | null): RunIdentity {
   };
 }
 
+/**
+ * Writes a JSON record atomically: a temp file of this process's own (two writers of one id never share a temp file), read back and
+ * compared byte for byte before the rename, so a record that cannot be read back as written is refused with the offset where it differs
+ * instead of landing. JSON.stringify escapes every control character, so the text written is plain JSON (a test-run record was once found
+ * holding raw control bytes; tools/lib/test_run_counts.js names them when a record does not parse).
+ */
 export function writeJson(file: string, value: unknown): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const temp = `${file}.tmp`;
-  fs.writeFileSync(temp, `${JSON.stringify(value, null, 1)}\n`);
+  const temp = `${file}.${process.pid}.tmp`;
+  const bytes = Buffer.from(`${JSON.stringify(value, null, 1)}\n`, 'utf8');
+  fs.writeFileSync(temp, bytes);
+  const back = fs.readFileSync(temp);
+  if (!back.equals(bytes)) {
+    let at = 0;
+    while (at < Math.min(back.length, bytes.length) && back[at] === bytes[at]) at++;
+    fs.rmSync(temp, { force: true });
+    throw new Error(`writeJson: ${file} read back differently from what was written (${back.length} of ${bytes.length} bytes, first difference at offset ${at})`);
+  }
   fs.renameSync(temp, file);
 }
 

@@ -16,7 +16,7 @@
 
 /// A group of recipes shown under one title (the old /datum/stack_recipe_list).
 /datum/xform_group
-	var/title = "ERROR"
+	var/title = "ERROR" as text
 	var/list/recipes
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/xform_group)

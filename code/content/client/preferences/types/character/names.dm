@@ -6,8 +6,8 @@
 	abstract_type = /datum/preference/name
 	savefile_identifier = PREFERENCE_CHARACTER
 	priority = PREFERENCE_PRIORITY_NAMES
-	var/maximum_value_length = MAX_NAME_LEN
-	var/default_species = SPECIES_HUMAN
+	var/maximum_value_length = MAX_NAME_LEN as num
+	var/default_species = SPECIES_HUMAN as text
 
 /// Check if the character is a Full Body Prosthetic (allows numbers in name)
 /datum/preference/name/proc/is_fbp(datum/preferences/preferences)

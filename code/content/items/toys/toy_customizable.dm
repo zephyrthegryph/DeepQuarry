@@ -5,7 +5,7 @@
 	icon_state = "blankdurg"
 	pokephrase = "Squeaky!"
 
-	var/fabric_color = "#FFFFFF"
+	var/fabric_color = "#FFFFFF" as text
 	var/list/possible_overlays
 	var/list/added_overlays
 

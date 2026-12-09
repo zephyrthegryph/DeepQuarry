@@ -7,7 +7,7 @@
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 	circuit = VARIANT(/obj/item/circuitboard/optable)
-	var/strapped = 0.0
+	var/strapped = 0.0 as num
 	var/obj/machinery/computer/operating/computer = null
 
 /// The patient lying on it; the table checks on them every machine frame while there is one.

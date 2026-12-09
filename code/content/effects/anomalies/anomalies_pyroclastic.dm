@@ -2,9 +2,9 @@
 	name = "pyroclastic anomaly"
 	icon_state = "pyroclastic"
 	danger_mult = 1.3
-	var/ticks = 0
+	var/ticks = 0 as num
 	/// How many seconds between each gas release
-	var/releasedelay = 15 // seconds (anomalyEffect() gets seconds)
+	var/releasedelay = 15 as num // seconds (anomalyEffect() gets seconds)
 	anomaly_core = /obj/item/assembly/signaler/anomaly/pyro
 
 CAPABILITIES(/obj/effect/anomaly/pyro)

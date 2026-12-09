@@ -11,11 +11,11 @@
 	density = FALSE
 	pressure_resistance = 5*ONE_ATMOSPHERE
 	level = 2
-	var/sortType = ""
-	var/ptype = 0
-	var/subtype = 0
-	var/dpdir = 0	// directions as disposalpipe
-	var/base_state = "pipe-s"
+	var/sortType = "" as text
+	var/ptype = 0 as num
+	var/subtype = 0 as num
+	var/dpdir = 0 as num	// directions as disposalpipe
+	var/base_state = "pipe-s" as text
 
 CAPABILITIES(/obj/structure/disposalconstruct)
 	setup(PROC_REF(structure_disposalconstruct_setup))
@@ -31,8 +31,8 @@ CAPABILITIES(/obj/structure/disposalconstruct)
 MSG_DEF_SELF(disposalconstruct/unfasten_first, "you must unfasten the pipe before flipping it")
 
 /// Whether the part is made flipped, and its sort type (its constructor params).
-/obj/structure/disposalconstruct/var/flipped_at_make = FALSE
-/obj/structure/disposalconstruct/var/subtype_at_make = 0
+/obj/structure/disposalconstruct/var/flipped_at_make = FALSE as num
+/obj/structure/disposalconstruct/var/subtype_at_make = 0 as num
 
 /obj/structure/disposalconstruct/proc/structure_disposalconstruct_setup()
 	// Disposals handle "bent"/"corner" strangely, handle this specially.

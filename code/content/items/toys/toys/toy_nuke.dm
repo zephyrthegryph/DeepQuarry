@@ -7,7 +7,7 @@
 	desc = "A plastic model of a Nuclear Fission Explosive."
 	icon = 'icons/obj/toy.dmi'
 	icon_state = "nuketoyidle"
-	var/cooldown = 0
+	var/cooldown = 0 as num
 
 CAPABILITIES(/obj/item/toy/nuke)
 	op("self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))

@@ -55,7 +55,7 @@
 	vore_pounce_chance = 65
 	vore_icons = SA_ICON_LIVING | SA_ICON_REST
 
-	var/life_since_foodscan = 0
+	var/life_since_foodscan = 0 as num
 
 
 
@@ -92,7 +92,7 @@
 	name = "curious giant rat"
 	desc = "In what passes for a hierarchy among verminous rodents, this one is king. It seems to be more interested on scavenging."
 	var/mob/living/carbon/human/food
-	var/hunger = 0
+	var/hunger = 0 as num
 
 CAPABILITIES(/mob/living/simple_mob/vore/aggressive/rat/tame)
 	ref_one(nameof(food), /mob/living/carbon/human)

@@ -1,6 +1,6 @@
 /datum/malf_hardware
-	var/name = ""								// Hardware name
-	var/desc = ""
+	var/name = "" as text								// Hardware name
+	var/desc = "" as text
 	var/driver = null							// Driver - if not null this verb is given to the AI to control hardware
 	var/mob/living/silicon/ai/owner		// AI which owns this.
 

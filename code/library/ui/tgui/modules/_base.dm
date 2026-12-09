@@ -11,7 +11,7 @@ Code is pretty much ripped verbatim from nano modules, but with un-needed stuff 
 	var/tmp/datum/host
 	var/list/using_access
 
-	var/ntos = FALSE
+	var/ntos = FALSE as num
 
 /datum/tgui_module/New(host)
 	rel_set(src, nameof(host), host)

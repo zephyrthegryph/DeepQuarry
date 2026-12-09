@@ -57,21 +57,21 @@ GLOBAL_LIST_INIT(all_integrated_circuits, initialize_integrated_circuits_list())
 	var/list/outputs = list() // ALLOW(instance_list): d: every circuit defines its output pins; setup_io() rebuilds it in place
 	var/list/outputs_default		// Ditto, for output.
 	var/list/activators = list() // ALLOW(instance_list): d: every circuit defines its activator pins; setup_io() rebuilds it in place
-	var/next_use = 0 //Uses world.time
+	var/next_use = 0 as num //Uses world.time
 	/// Transient: circuits remaining in the current synchronous pulse propagation
 	/// budget. Set by check_then_do_work() right before do_work(), read by
 	/// activate_pin() to forward downstream. Not meaningful between pulses.
-	var/tmp/ic_work_budget = IC_MAX_PULSE_CIRCUITS
-	var/complexity = 1 				//This acts as a limitation on building machines, more resource-intensive components cost more 'space'.
+	var/tmp/ic_work_budget = IC_MAX_PULSE_CIRCUITS as num
+	var/complexity = 1 as num 				//This acts as a limitation on building machines, more resource-intensive components cost more 'space'.
 	var/size = null					//This acts as a limitation on building machines, bigger components cost more 'space'. -1 for size 0
-	var/cooldown_per_use = 1 SECOND // Circuits are limited in how many times they can be work()'d by this variable.
-	var/power_draw_per_use = 0 		// How much power is drawn when work()'d.
-	var/power_draw_idle = 0			// How much power is drawn when doing nothing.
+	var/cooldown_per_use = 1 SECOND as num // Circuits are limited in how many times they can be work()'d by this variable.
+	var/power_draw_per_use = 0 as num 		// How much power is drawn when work()'d.
+	var/power_draw_idle = 0 as num			// How much power is drawn when doing nothing.
 	var/spawn_flags = null			// Used for world initializing, see the #defines above.
-	var/category_text = "NO CATEGORY THIS IS A BUG"	// To show up on circuit printer, and perhaps other places.
-	var/removable = TRUE 			// Determines if a circuit is removable from the assembly.
-	var/displayed_name = ""
-	var/allow_multitool = 1			// Allows additional multitool functionality
+	var/category_text = "NO CATEGORY THIS IS A BUG" as text	// To show up on circuit printer, and perhaps other places.
+	var/removable = TRUE as num 			// Determines if a circuit is removable from the assembly.
+	var/displayed_name = "" as text
+	var/allow_multitool = 1 as num			// Allows additional multitool functionality
 									// Used as a global var, (Do not set manually in children).
 
 CAPABILITIES(/obj/item/integrated_circuit)

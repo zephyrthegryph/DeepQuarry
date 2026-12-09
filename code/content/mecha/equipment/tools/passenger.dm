@@ -5,7 +5,7 @@
 	energy_drain = 10
 	range = MECH_MELEE
 	equip_cooldown = 20
-	var/door_locked = 1
+	var/door_locked = 1 as num
 	salvageable = 0
 	allow_duplicate = TRUE
 	equip_type = EQUIP_HULL

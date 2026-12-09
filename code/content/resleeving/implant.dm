@@ -49,7 +49,7 @@ MATERIAL_MIX(/obj/item/backup_implanter, list(MAT_STEEL = 2000, MAT_GLASS = 2000
 	item_state = "syringe_0"
 	w_class = ITEMSIZE_SMALL
 	var/list/obj/item/implant/backup/imps // the implanter's loaded implants (owned, lazy)
-	var/max_implants = 4 //Iconstates need to exist due to the update proc!
+	var/max_implants = 4 as num //Iconstates need to exist due to the update proc!
 
 	var/db_key // To give to the baby implants
 

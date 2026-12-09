@@ -18,8 +18,8 @@
 /obj/structure/closet/crate/mimic
 	name = "old crate"
 	desc = "A rectangular steel crate. This one looks particularly unstable."
-	var/mimic_chance = 30
-	var/mimic_active = TRUE
+	var/mimic_chance = 30 as num
+	var/mimic_active = TRUE as num
 	var/obj/structure/mob_spawner/nest = null
 
 /obj/structure/closet/crate/mimic/open()
@@ -116,7 +116,7 @@ CAPABILITIES(/obj/structure/closet/crate/mimic)
 
 	var/obj/structure/closet/crate/real_crate
 
-	var/knockdown_chance = 10 //Stubbing your toe on furniture hurts.
+	var/knockdown_chance = 10 as num //Stubbing your toe on furniture hurts.
 
 CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/fauna/mimic)))
@@ -326,8 +326,8 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic/closet)
 	anchored = 1
 	icon = 'icons/mob/mimic.dmi'
 	icon_state = "wmimic"
-	var/mimic_chance = 30
-	var/mimic_active = TRUE
+	var/mimic_chance = 30 as num
+	var/mimic_active = TRUE as num
 	var/mimic_type = /mob/living/simple_mob/vore/aggressive/mimic/floor
 
 /obj/effect/floormimic/Crossed(atom/movable/AM)

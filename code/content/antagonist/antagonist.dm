@@ -4,10 +4,10 @@
 	var/list/restricted_jobs   // Jobs that cannot be this antagonist (depending on config)
 	var/list/protected_jobs   // As above.
 	var/list/roundstart_restricted	//Jobs that can be this antag, but not at roundstart
-	var/avoid_silicons = FALSE				// If we won't hand this antag role to silicons (AI, borg, etc)
+	var/avoid_silicons = FALSE as num				// If we won't hand this antag role to silicons (AI, borg, etc)
 
 	// Strings.
-	var/welcome_text = "Cry havoc and let slip the dogs of war!"
+	var/welcome_text = "Cry havoc and let slip the dogs of war!" as text
 	var/antag_sound = 'sound/effects/antag_notice/general_baddie_alert.ogg' // The sound file to play when someone gets this role. Only they can hear it.
 	var/leader_welcome_text                 // Text shown to the leader, if any.
 	var/victory_text                        // World output at roundend for victory.
@@ -16,13 +16,13 @@
 	var/loss_feedback_tag                   // Used by the database for end of round loss.
 
 	// Role data.
-	var/id = "traitor"                      // Unique datum identifier.
-	var/role_type = BE_TRAITOR              // Preferences option for this role.
-	var/role_text = "Traitor"               // special_role text.
-	var/role_text_plural = "Traitors"       // As above but plural.
+	var/id = "traitor" as text                      // Unique datum identifier.
+	var/role_type = BE_TRAITOR as num              // Preferences option for this role.
+	var/role_text = "Traitor" as text               // special_role text.
+	var/role_text_plural = "Traitors" as text       // As above but plural.
 
 	// Visual references.
-	var/antaghud_indicator = "hudsyndicate" // Used by the ghost antagHUD.
+	var/antaghud_indicator = "hudsyndicate" as text // Used by the ghost antagHUD.
 	var/antag_indicator                     // icon_state for icons/mob/mob.dm visual indicator.
 	var/faction_indicator                   // See antag_indicator, but for factionalized people only.
 	var/faction_invisible                   // Can members of the faction identify other antagonists?
@@ -34,10 +34,10 @@
 	var/faction_welcome                     // Message shown to faction members.
 
 	// Spawn values (autotraitor and game mode)
-	var/hard_cap = 3                        // Autotraitor var. Won't spawn more than this many antags.
-	var/hard_cap_round = 5                  // As above but 'core' round antags ie. roundstart.
-	var/initial_spawn_req = 1               // Gamemode using this template won't start without this # candidates.
-	var/initial_spawn_target = 3            // Gamemode will attempt to spawn this many antags.
+	var/hard_cap = 3 as num                        // Autotraitor var. Won't spawn more than this many antags.
+	var/hard_cap_round = 5 as num                  // As above but 'core' round antags ie. roundstart.
+	var/initial_spawn_req = 1 as num               // Gamemode using this template won't start without this # candidates.
+	var/initial_spawn_target = 3 as num            // Gamemode will attempt to spawn this many antags.
 	var/announced                           // Has an announcement been sent?
 	var/spawn_announcement                  // When the datum spawn proc is called, does it announce to the world? (ie. xenos)
 	var/spawn_announcement_title            // Report title.
@@ -47,17 +47,17 @@
 	// Misc.
 	var/landmark_id                         // Spawn point identifier.
 	var/mob_path = /mob/living/carbon/human // Mobtype this antag will use if none is provided.
-	var/feedback_tag = "traitor_objective"  // End of round
-	var/bantype = JOB_SYNDICATE             // Ban to check when spawning this antag.
-	var/minimum_player_age = 7            	// Players need to be at least minimum_player_age days old before they are eligable for auto-spawning
-	var/flags = NONE                           // Various runtime options.
+	var/feedback_tag = "traitor_objective" as text  // End of round
+	var/bantype = JOB_SYNDICATE as text             // Ban to check when spawning this antag.
+	var/minimum_player_age = 7 as num            	// Players need to be at least minimum_player_age days old before they are eligable for auto-spawning
+	var/flags = NONE as num                           // Various runtime options.
 
 	// Used for setting appearance.
 	var/static/list/valid_species =       list(SPECIES_UNATHI,SPECIES_TAJARAN,SPECIES_SKRELL,SPECIES_HUMAN,SPECIES_DIONA,SPECIES_TESHARI)
 
 	// Runtime vars.
 	var/datum/mind/leader                   // Current leader, if any.
-	var/cur_max = 0                         // Autotraitor current effective maximum.
+	var/cur_max = 0 as num                         // Autotraitor current effective maximum.
 	var/spawned_nuke                        // Has a bomb been spawned?
 	var/nuke_spawn_loc                      // If so, where should it be placed?
 	var/list/current_antagonists   // All marked antagonists for this type.
@@ -68,7 +68,7 @@
 	var/list/candidates =          list()   // Potential candidates.
 	var/list/faction_members   // Semi-antags (in-round revs, borer thralls)
 
-	var/allow_latejoin = 0					//Determines whether or not the game mode will allow for the template to spawn try_latespawn
+	var/allow_latejoin = 0 as num					//Determines whether or not the game mode will allow for the template to spawn try_latespawn
 
 	// ID card stuff.
 	var/list/default_access
@@ -81,8 +81,8 @@
 		Think through your actions and make the roleplay immersive! <b>Please remember all \
 		rules aside from those without explicit exceptions apply to antagonists.</b>"
 
-	var/can_hear_aooc = TRUE		// If FALSE, the antag can neither speak nor hear AOOC. If TRUE, they can at least hear it.
-	var/can_speak_aooc = TRUE		// If TRUE, the antag can freely spean in AOOC.
+	var/can_hear_aooc = TRUE as num		// If FALSE, the antag can neither speak nor hear AOOC. If TRUE, they can at least hear it.
+	var/can_speak_aooc = TRUE as num		// If TRUE, the antag can freely spean in AOOC.
 
 // The antagonist templates are built once by SSantag and live for the round: nothing deletes one.
 

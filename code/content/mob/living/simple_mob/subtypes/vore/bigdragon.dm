@@ -105,13 +105,13 @@ I think I covered everything.
 	var/nospecial
 	var/noenrage
 	var/enraged
-	var/flametoggle = 1
-	var/specialtoggle = 1
+	var/flametoggle = 1 as num
+	var/specialtoggle = 1 as num
 	var/obj/belly/gut1
 	var/obj/belly/gut2
-	var/small = 0
+	var/small = 0 as num
 	var/small_icon = 'icons/mob/bigdragon_small.dmi'
-	var/small_icon_state = "dragon_small"
+	var/small_icon_state = "dragon_small" as text
 	var/flames
 
 	tame_items = list(
@@ -120,8 +120,8 @@ I think I covered everything.
 	)
 
 	//recycling spider lunge with some modifications
-	var/charge_warmup = 2 SECOND
-	var/charge_sound = SFX_WEAPONS_SPIDERLUNGE
+	var/charge_warmup = 2 SECOND as num
+	var/charge_sound = SFX_WEAPONS_SPIDERLUNGE as text
 
 	//Modular icons. Lists are referred to when picking styles.
 
@@ -764,7 +764,7 @@ CAPABILITIES(/obj/item/projectile/bullet/dragon)
 	flammability = 2
 	range = 12
 	penetrating = 5
-	var/fire_stacks = 1
+	var/fire_stacks = 1 as num
 
 CAPABILITIES(/obj/item/projectile/bullet/incendiary/dragonflame)
 	configure(item_combat(embed_chance = 0))

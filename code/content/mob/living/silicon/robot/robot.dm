@@ -12,28 +12,28 @@
 
 
 
-	var/lights_on = FALSE // Is our integrated light on?
-	var/grabbable = FALSE //disables/enables pick-up mechanics.
-	var/robot_light_col = "#FFFFFF"
+	var/lights_on = FALSE as num // Is our integrated light on?
+	var/grabbable = FALSE as num //disables/enables pick-up mechanics.
+	var/robot_light_col = "#FFFFFF" as text
 	/// Joules the power ledger moved this Life cycle (draws positive, charges negative). Stat panel readout.
-	var/used_power_this_tick = 0
-	var/sight_mode = 0
-	var/custom_name = ""
-	var/custom_sprite = FALSE //Due to all the sprites involved, a var for our custom borgs may be best
+	var/used_power_this_tick = 0 as num
+	var/sight_mode = 0 as num
+	var/custom_name = "" as text
+	var/custom_sprite = FALSE as num //Due to all the sprites involved, a var for our custom borgs may be best
 	var/sprite_name = null // The name of the borg, for the purposes of custom icon sprite indexing.
 	var/crisis //Admin-settable for combat module use.
-	var/crisis_override = 0
-	var/integrated_light_power = 6
+	var/crisis_override = 0 as num
+	var/integrated_light_power = 6 as num
 	var/list/robotdecal_on	// Lazy.
-	var/glowy_enabled = FALSE
+	var/glowy_enabled = FALSE as num
 
 
 //Icon stuff
 
 	var/datum/robot_sprite/sprite_datum 				// Sprite datum, holding all our sprite data. Resolved in Initialize.
-	var/icon_selected = FALSE								// If icon selection has been completed yet
+	var/icon_selected = FALSE as num								// If icon selection has been completed yet
 	var/list/sprite_extra_customization	// Lazy.
-	var/rest_style = "Default"
+	var/rest_style = "Default" as text
 	var/notransform
 
 	var/obj/item/clothing/head/hat // THE hat!
@@ -44,11 +44,11 @@
 	var/atom/movable/screen/inv2 = null
 	var/atom/movable/screen/inv3 = null
 
-	var/shown_robot_modules = 0 //Used to determine whether they have the module menu shown or not
+	var/shown_robot_modules = 0 as num //Used to determine whether they have the module menu shown or not
 	var/atom/movable/screen/robot_modules_background
 
-	var/ui_theme = "ntos"
-	var/selecting_module = FALSE
+	var/ui_theme = "ntos" as text
+	var/selecting_module = FALSE as num
 
 //3 Modules can be activated at any one time.
 	var/obj/item/robot_module/module = null
@@ -66,9 +66,9 @@
 	var/photo_camera_type = /obj/item/camera/siliconcam/robot_camera
 
 	/// EMP drain on the cell is divided by this.
-	var/cell_emp_mult = 2
+	var/cell_emp_mult = 2 as num
 
-	var/scrubbing = FALSE //Floor cleaning enabled
+	var/scrubbing = FALSE as num //Floor cleaning enabled
 
 	// Subtype limited modules or admin restrictions
 	var/list/restrict_modules_to
@@ -78,38 +78,38 @@
 
 	var/obj/item/mmi/mmi = null
 	/// Set when the borg is destroyed with a mind and a place: the MMI leaves for the turf (the policy of `mmi`).
-	var/tmp/mmi_ejects = FALSE
+	var/tmp/mmi_ejects = FALSE as num
 
 	var/obj/item/pda/ai/rbPDA = null
 
-	var/opened = FALSE
-	var/emagged = FALSE
-	var/emag_items = FALSE
-	var/wiresexposed = FALSE
-	var/locked = TRUE
+	var/opened = FALSE as num
+	var/emagged = FALSE as num
+	var/emag_items = FALSE as num
+	var/wiresexposed = FALSE as num
+	var/locked = TRUE as num
 	/// TRUE while the power bus meets demand. Only update_power_state() writes this.
-	var/has_power = TRUE
+	var/has_power = TRUE as num
 	/// Cached draw of parts, modules and lights, joules per Life cycle.
 	/// Recomputed on change by recompute_power_demand(), never summed per tick.
-	var/power_demand = 0
+	var/power_demand = 0 as num
 	/// Accumulated heat the cooling loop failed to shed (machine physiology).
-	var/heat_debt = 0
+	var/heat_debt = 0 as num
 	// ALLOW(instance_list): d: per-mob req_access with starting entries, edited at runtime; mobs are few
 	var/list/req_access = list(ACCESS_ROBOTICS) // Interned per subtype in Initialize().
-	var/ident = 0
+	var/ident = 0 as num
 	/// FALSE until finish_robot_setup() has run: the build's part and cell installs are not part changes to react to.
-	var/tmp/build_done = FALSE
-	var/viewalerts = 0
-	var/modtype = "Default"
+	var/tmp/build_done = FALSE as num
+	var/viewalerts = 0 as num
+	var/modtype = "Default" as text
 	var/sprite_type = null
-	var/jetpack = 0
-	var/lawupdate = TRUE //Cyborgs will sync their laws with their AI by default
+	var/jetpack = 0 as num
+	var/lawupdate = TRUE as num //Cyborgs will sync their laws with their AI by default
 	var/lockcharge //Used when looking to see if a borg is locked down.
-	var/lockdown = 0 //Controls whether or not the borg is actually locked down.
-	var/speed = 0 //Cause sec borgs gotta go fast //No they dont!
-	var/scrambledcodes = FALSE // Used to determine if a borg shows up on the robotics console. Setting to one hides them.
-	var/tracking_entities = 0 //The number of known entities currently accessing the internal camera
-	var/braintype = JOB_CYBORG
+	var/lockdown = 0 as num //Controls whether or not the borg is actually locked down.
+	var/speed = 0 as num //Cause sec borgs gotta go fast //No they dont!
+	var/scrambledcodes = FALSE as num // Used to determine if a borg shows up on the robotics console. Setting to one hides them.
+	var/tracking_entities = 0 as num //The number of known entities currently accessing the internal camera
+	var/braintype = JOB_CYBORG as text
 
 	var/obj/item/implant/restrainingbolt/bolt	// The restraining bolt installed into the cyborg.
 	var/datum/tgui_module/robot_ui/robotact
@@ -123,8 +123,8 @@
 		/mob/living/proc/lend_prey_control
 	)
 
-	var/has_recoloured = FALSE
-	var/vtec_active = FALSE
+	var/has_recoloured = FALSE as num
+	var/vtec_active = FALSE as num
 
 	var/list/vore_light_states	//Robot exclusive. Lazy.
 	var/list/active_module_types // The types of the active modules (module_slots_changed()). Lazy.

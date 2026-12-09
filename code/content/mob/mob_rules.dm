@@ -13,10 +13,10 @@ STATIC_ENTRY(mob_rules)
 	return entry_make(ENTRY_MOB_RULES, null, list("universal_understand" = universal_understand, "forced_psay" = forced_psay, "vent_crawl_time" = vent_crawl_time, "faction" = faction))
 
 /datum/type_trait/mob_rules
-	var/universal_understand = 0
-	var/forced_psay = FALSE
-	var/vent_crawl_time = 4.5 SECONDS
-	var/faction = FACTION_NEUTRAL
+	var/universal_understand = 0 as num
+	var/forced_psay = FALSE as num
+	var/vent_crawl_time = 4.5 SECONDS as num
+	var/faction = FACTION_NEUTRAL as text
 
 /datum/type_trait/mob_rules/copy_values(datum/type_trait/mob_rules/into)
 	into.universal_understand = universal_understand

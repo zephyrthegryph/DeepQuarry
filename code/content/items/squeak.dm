@@ -7,19 +7,19 @@
 	var/list/override_squeak_sounds
 	var/mob/holder
 
-	var/squeak_chance = 100
-	var/volume = 30
+	var/squeak_chance = 100 as num
+	var/volume = 30 as num
 
 	// This is so shoes don't squeak every step
-	var/steps = 0
-	var/step_delay = 0	// Changed from 0 to 1 to make the sounds more consistent with movespeed.
+	var/steps = 0 as num
+	var/step_delay = 0 as num	// Changed from 0 to 1 to make the sounds more consistent with movespeed.
 
 	// This is to stop squeak spam from inhand usage
 	COOLDOWN_DECLARE(use_cooldown)
-	var/use_delay = 20
+	var/use_delay = 20 as num
 
 	///extra-range for this squeak's sound
-	var/sound_extra_range = -1
+	var/sound_extra_range = -1 as num
 	/*
 	*/
 	/// The squeaky shoes.

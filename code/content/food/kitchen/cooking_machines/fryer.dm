@@ -32,7 +32,7 @@
 	tgui_id = "CookingFryer"
 
 	var/datum/reagents/oil_reagents/oil
-	var/optimal_oil = 2500 //25 litres of cooking oil
+	var/optimal_oil = 2500 as num //25 litres of cooking oil
 
 CAPABILITIES(/obj/machinery/appliance/cooker/fryer)
 	ui_shape(reagents = any)
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker/fryer)
 
 ///Reagent subtype for the fryer.
 /datum/reagents/oil_reagents
-	var/optimal_oil = 2500 //Overridden during init of the fryer.
+	var/optimal_oil = 2500 as num //Overridden during init of the fryer.
 
 
 /obj/machinery/appliance/cooker/fryer/examine(mob/user)

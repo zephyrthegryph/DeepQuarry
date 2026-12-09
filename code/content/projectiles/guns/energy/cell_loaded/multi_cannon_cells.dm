@@ -7,14 +7,14 @@
 
 	projectile_type = /obj/item/projectile/beam/chain_lightning //why the hell not
 
-	var/bat_colour = "#ff33cc"
-	var/max_charge = 10
-	var/ticks = 1
-	var/ticks_to_charge = 3 // Reduced from 15 ticks to 3 for a faster recharge, which comes out to around 3 seconds on a localhost. These things are VERY rare.
+	var/bat_colour = "#ff33cc" as text
+	var/max_charge = 10 as num
+	var/ticks = 1 as num
+	var/ticks_to_charge = 3 as num // Reduced from 15 ticks to 3 for a faster recharge, which comes out to around 3 seconds on a localhost. These things are VERY rare.
 
 /obj/item/ammo_casing/macrobattery/var/charge = null
 /// Below full charge (kept in step with the charge by Initialize(), expend() and recharge()).
-/obj/item/ammo_casing/macrobattery/var/charge_short = FALSE
+/obj/item/ammo_casing/macrobattery/var/charge_short = FALSE as num
 /// Recharges while below full; full, it parks until a shot is expended.
 CAPABILITIES(/obj/item/ammo_casing/macrobattery)
 	setup(PROC_REF(charge_initial_battery))

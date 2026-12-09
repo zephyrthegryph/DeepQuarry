@@ -8,8 +8,8 @@
 	anchored = TRUE
 	density = FALSE
 
-	var/random = FALSE //For random tummels- spits the micro out at a random location.
-	var/magic = FALSE	//For events and stuff, if true, this tunnel will show up in the list regardless of whether it's in valid range, of if you're in a tunnel with this var, all tunnels of the same faction will show up redardless of range
+	var/random = FALSE as num //For random tummels- spits the micro out at a random location.
+	var/magic = FALSE as num	//For events and stuff, if true, this tunnel will show up in the list regardless of whether it's in valid range, of if you're in a tunnel with this var, all tunnels of the same faction will show up redardless of range
 
 	var/static/non_micro_types = list(
 		/mob/living/simple_mob/vore/squirrel,
@@ -228,7 +228,7 @@ DESTROY_EFFECTS(/obj/structure/micro_tunnel, new /datum/destroy_effects_data(mes
 	buttons = TRUE
 	ask_flags = ASK_NEAR_SUBJECT | ASK_CAPABLE
 	/// Asked from a mouse drop: only entering does anything.
-	var/dropped = FALSE
+	var/dropped = FALSE as num
 
 /// From inside: the action picked (and, when there was a choice, where to go or whom to eat).
 /obj/structure/micro_tunnel/proc/tunnel_action_chosen(datum/act/op/A)
@@ -619,7 +619,7 @@ DESTROY_EFFECTS(/obj/structure/micro_tunnel, new /datum/destroy_effects_data(mes
 	icon_state = "blue-x"
 	invisibility = INVISIBILITY_ABSTRACT
 
-	var/chance_to_spawn = 25
+	var/chance_to_spawn = 25 as num
 
 CAPABILITIES(/obj/effect/mouse_hole_spawner)
 	map_resolver(GLOBAL_PROC_REF(resolve_mouse_hole_spawner), reads = list("chance_to_spawn"))

@@ -76,7 +76,7 @@ ADMIN_VERB(editappear, R_FUN, "Edit Appearance", "Edit a human's apperance.", AD
 	var/mob/actor
 	var/mob/living/carbon/human/target
 	var/client_ckey
-	var/stage = 0
+	var/stage = 0 as num
 	var/new_facial
 	var/new_hair
 	var/new_eyes

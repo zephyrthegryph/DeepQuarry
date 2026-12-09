@@ -4,7 +4,7 @@
 	icon = 'icons/obj/stationobjs.dmi'
 	icon_state = "type-d-portal"
 	density = TRUE
-	var/failchance = 0
+	var/failchance = 0 as num
 	anchored = TRUE
 	/// Relation view: the far end (another portal or a ghost-only portal_target).
 	var/obj/target

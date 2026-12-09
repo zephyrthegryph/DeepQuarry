@@ -180,7 +180,7 @@ GLOBAL_VAR_INIT(hop_segments_built, FALSE)
 	var/list/hop_cache_handles
 	var/list/hop_cache_turf
 	var/list/hop_cache_area
-	var/hop_cache_epoch = 0
+	var/hop_cache_epoch = 0 as num
 
 GLOBAL_VAR_INIT(hop_reader_epoch, 1)
 GLOBAL_VAR_INIT(hop_cache_hits, 0)

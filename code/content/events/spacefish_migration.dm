@@ -3,9 +3,9 @@
 	announceWhen	= 45	// Adjusted by setup
 	endWhen			= 75	// Adjusted by setup
 	var/fish_type = /mob/living/simple_mob/animal/space/carp/event
-	var/fish_base_cap = 2
-	var/fish_cap_mult = 3
-	var/fish_cap	= 10
+	var/fish_base_cap = 2 as num
+	var/fish_cap_mult = 3 as num
+	var/fish_cap	= 10 as num
 	var/list/spawned_fish
 	// Possible fish types. First is the path, second is base cap, third is cap severity multiplier
 	var/static/list/possible_fish_types = list(

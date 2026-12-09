@@ -706,7 +706,12 @@ fn decode_tree(
     let valid_type = |id: TypeId| id.index() < type_count;
     if !types.iter().all(|node| node.parent.is_none_or(valid_type) && node.members.iter().all(|&id| valid_member(id)))
         || !members.iter().all(|member| valid_type(member.owner) && member.previous.is_none_or(valid_member))
-        || order.len() != slots
+        // A stable splice frees the slots of removed members: the order names at most every slot, each once.
+        || order.len() > slots
+        || {
+            let mut seen = vec![false; slots];
+            !order.iter().all(|id| id.index() < slots && !std::mem::replace(&mut seen[id.index()], true))
+        }
         || !order.iter().all(|&id| valid_member(id))
         || !by_path.values().all(|&id| valid_type(id))
         || !direct.iter().all(|(&(owner, _, _), &id)| valid_type(owner) && valid_member(id))

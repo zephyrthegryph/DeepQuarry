@@ -58,7 +58,7 @@
 	name = "syringe"
 	icon_state = "syringe"
 	damage = 5 // Getting hit with a launched syringe probably hurts, and makes it at least slightly relevant against synthetics.
-	var/piercing = FALSE // If true, ignores thick material.
+	var/piercing = FALSE as num // If true, ignores thick material.
 
 /obj/item/projectile/fake_syringe/on_hit(atom/target, blocked = 0, def_zone = null)
 	if(isliving(target))

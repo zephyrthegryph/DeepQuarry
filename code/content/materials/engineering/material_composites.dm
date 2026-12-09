@@ -33,8 +33,8 @@ ACTION(material_facts_changed, FIXED, notice = /datum/notice/material_facts_chan
 /// is deliberately composition-based: no infrastructure class owns its own
 /// private list of "bad gases" anymore.
 /datum/gas_mixture
-	var/material_corrosion_revision = -1
-	var/material_corrosion_cache = 0
+	var/material_corrosion_revision = -1 as num
+	var/material_corrosion_cache = 0 as num
 
 /proc/material_gas_corrosion_load(datum/gas_mixture/mixture)
 	if(!mixture)

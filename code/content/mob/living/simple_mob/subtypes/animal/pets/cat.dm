@@ -48,7 +48,7 @@ GLOBAL_LIST_INIT(cat_default_emotes, list(
 	has_langs = list(LANGUAGE_ANIMAL)
 
 	var/mob/living/friend = null // Our best pal, who we'll follow. Meow.
-	var/named = FALSE //have I been named yet?
+	var/named = FALSE as num //have I been named yet?
 	var/friend_name = null // Lock befriending to this character
 
 /mob/living/simple_mob/animal/passive/cat/get_available_emotes()

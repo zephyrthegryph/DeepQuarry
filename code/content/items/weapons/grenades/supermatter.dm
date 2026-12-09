@@ -5,7 +5,7 @@
 	arm_sound = SFX_EFFECTS_3
 	COOLDOWN_DECLARE(implode_at)
 	/// TRUE from detonation: the slow step pulls everything in until the grenade implodes.
-	var/tmp/imploding = FALSE
+	var/tmp/imploding = FALSE as num
 
 CAPABILITIES(/obj/item/grenade/supermatter)
 	every(2 SECONDS, then(PROC_REF(pull_step)), when = nameof(imploding))

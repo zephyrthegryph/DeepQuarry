@@ -10,7 +10,7 @@ CAPABILITIES(/obj/effect/expl_particles)
 	configure(movable_motion(lifecycle_lifetime = 1.5 SECONDS))
 
 /datum/effect/system/expl_particles
-	var/number = 10
+	var/number = 10 as num
 	var/turf/location
 
 /datum/effect/system/expl_particles/proc/set_up(n = 10, loca)

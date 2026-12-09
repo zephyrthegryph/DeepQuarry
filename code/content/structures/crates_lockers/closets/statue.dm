@@ -12,14 +12,14 @@
 	// back to the mob on release; meanwhile the stasis field cancels all injury to the mob.
 	max_integrity = 100
 	/// Integrity the statue started at; damage below this is dealt to the mob on release.
-	var/original_int = 100
-	var/timer = 240 //eventually the person will be freed
+	var/original_int = 100 as num
+	var/timer = 240 as num //eventually the person will be freed
 
 /// The sprite of the encased mob's shape ("human_female", "monkey", "corgi"), or null for the mapped one.
 /obj/structure/closet/statue/var/statue_shape
 
 /// How long after init the petrification wears off (after_init()).
-/obj/structure/closet/statue/var/release_delay = 0
+/obj/structure/closet/statue/var/release_delay = 0 as num
 
 /// The mob turned to stone (its constructor param, dropped after init).
 /obj/structure/closet/statue/var/tmp/mob/living/statue_of

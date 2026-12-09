@@ -4,7 +4,7 @@
 	icon_state = "collar_bell"
 	item_state = "collar_bell"
 	overlay_state = "collar_bell"
-	var/jingled = 0
+	var/jingled = 0 as num
 
 CAPABILITIES(/obj/item/clothing/accessory/collar/bell)
 	op("bell_jinglebell_verb", menu(button = "Jingle Bell"), label("Jingle Bell"), needs(carried()), then(PROC_REF(bell_jinglebell_verb)))

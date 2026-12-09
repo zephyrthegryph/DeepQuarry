@@ -23,9 +23,9 @@
 
 /datum/privacy_poll_dialog
 	var/mob/new_player/owner
-	var/answered = FALSE
+	var/answered = FALSE as num
 	/// TRUE while a vote's checks and insert are out: a double-submit is dropped.
-	var/record_inflight = FALSE
+	var/record_inflight = FALSE as num
 
 /datum/privacy_poll_dialog/New(mob/new_player/owner)
 	rel_set(src, nameof(owner), owner)

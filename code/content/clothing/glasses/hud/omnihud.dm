@@ -5,19 +5,19 @@
 	Commonly used to allow non-augmented crew to interact with virtual interfaces. \
 	<br>They are also fitted with toggleable cosmetic electrochromic lenses. \
 	The lenses will not protect against sudden bright flashes or welding."
-	var/mode = "civ"
+	var/mode = "civ" as text
 	icon_state = "glasses"
 	var/datum/tgui_module/tgarscreen
 	/// The AR screen while an EMP has it offline (owned; reconnect_tgar() moves it back).
 	var/datum/tgui_module/offline_tgarscreen
 	var/tgarscreen_path
-	var/flash_prot = 0 //0 for none, 1 for flash weapon protection, 2 for welder protection
+	var/flash_prot = 0 as num //0 for none, 1 for flash weapon protection, 2 for welder protection
 	enables_planes = list(VIS_CH_ID,VIS_CH_HEALTH_VR,VIS_AUGMENTED)
 	plane_slots = list(SLOT_ID_EYES)
-	var/ar_toggled = TRUE //Used for toggle_ar_planes() verb
-	var/can_shade = TRUE
+	var/ar_toggled = TRUE as num //Used for toggle_ar_planes() verb
+	var/can_shade = TRUE as num
 	specialty_goggles = TRUE
-	var/hud_goggles = FALSE
+	var/hud_goggles = FALSE as num
 
 CAPABILITIES(/obj/item/clothing/glasses/omnihud)
 	owns_one(nameof(tgarscreen), starts = nameof(tgarscreen_path))

@@ -2,7 +2,7 @@
 /datum/keybind_editor
 	var/tmp/client/owner
 	/// The profile being edited in the UI.
-	var/profile = KEYBIND_PROFILE_DEFAULT
+	var/profile = KEYBIND_PROFILE_DEFAULT as text
 
 /datum/keybind_editor/New(client/owner)
 	src.owner = owner // a client, not a datum: the client owns us by design (keybind_editor)

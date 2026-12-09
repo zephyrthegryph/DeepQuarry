@@ -20,22 +20,22 @@
 
 	//AI vars
 	COOLDOWN_DECLARE(newpatient_speak_cooldown)
-	var/vocal = 1
+	var/vocal = 1 as num
 
 	//Healing vars
 	var/obj/item/reagent_containers/glass/reagent_glass = null //Can be set to draw from this for reagents.
-	var/injection_amount = 15 //How much reagent do we inject at a time?
+	var/injection_amount = 15 as num //How much reagent do we inject at a time?
 	/// Treat when automated triage reports a demand at least this urgent
 	/// (_band_rank: 1 minor .. 4 critical).
-	var/min_urgency = 1
-	var/use_beaker = 0 //Use reagents in beaker instead of default treatment agents.
-	var/treatment_emag = REAGENT_ID_TOXIN
-	var/declare_treatment = 0 //When attempting to treat a patient, should it notify everyone wearing medhuds?
+	var/min_urgency = 1 as num
+	var/use_beaker = 0 as num //Use reagents in beaker instead of default treatment agents.
+	var/treatment_emag = REAGENT_ID_TOXIN as text
+	var/declare_treatment = 0 as num //When attempting to treat a patient, should it notify everyone wearing medhuds?
 
 	// Are we tipped over?
-	var/is_tipped = FALSE
+	var/is_tipped = FALSE as num
 	//How panicked we are about being tipped over (why would you do this?)
-	var/tipped_status = MEDBOT_PANIC_NONE
+	var/tipped_status = MEDBOT_PANIC_NONE as num
 	//The name we got when we were tipped
 	var/tipper_name
 	//The last time we were tipped/righted and said a voice line, to avoid spam
@@ -523,8 +523,8 @@ CAPABILITIES(/obj/item/storage/firstaid)
 	desc = "A first aid kit with a robot arm permanently grafted to it."
 	icon = 'icons/obj/aibots.dmi'
 	icon_state = "firstaid_arm"
-	var/build_step = 0
-	var/created_name = "Medibot" //To preserve the name if it's a unique medbot I guess
+	var/build_step = 0 as num
+	var/created_name = "Medibot" as text //To preserve the name if it's a unique medbot I guess
 	var/skin = null //Same as medbot, set to tox or ointment for the respective kits.
 	w_class = ITEMSIZE_NORMAL
 

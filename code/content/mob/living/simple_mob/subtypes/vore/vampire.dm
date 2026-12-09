@@ -17,7 +17,7 @@
 	attacktext = list("bites","sucks","drinks from")
 
 
-	var/random_skin = 1
+	var/random_skin = 1 as num
 	var/list/skins
 
 

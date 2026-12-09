@@ -13,7 +13,7 @@
 	max_transfer_amount = 60
 	volume = 60
 	flags = NONE
-	var/paint_type = "red"
+	var/paint_type = "red" as text
 
 // A paint can paints a floor, 5 units at a time while it has more than that (in any stance: it is not splashed over it); everything else is the glass
 // container's.

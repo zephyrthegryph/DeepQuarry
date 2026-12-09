@@ -14,7 +14,7 @@
 /datum/borrowbook // Datum used to keep track of who has borrowed what when and for how long.
 	var/bookname
 	var/mobname
-	var/getdate = 0
+	var/getdate = 0 as num
 	COOLDOWN_DECLARE(duedate)
 
 /*
@@ -37,9 +37,9 @@ CAPABILITIES(/obj/machinery/librarypubliccomp)
 	icon_state = "computer"
 	anchored = TRUE
 	density = TRUE
-	var/screenstate = 0
+	var/screenstate = 0 as num
 	var/title
-	var/category = "Any"
+	var/category = "Any" as text
 	var/author
 	var/SQLquery
 	// cached search results (list of assoc lists) for TGUI.
@@ -137,17 +137,17 @@ CAPABILITIES(/obj/machinery/librarypubliccomp)
 	icon_state = "computer"
 	anchored = TRUE
 	density = TRUE
-	var/arcanecheckout = 0
-	var/screenstate = 0 // 0 - Main Menu, 1 - Inventory, 2 - Checked Out, 3 - Check Out a Book
-	var/sortby = "author"
+	var/arcanecheckout = 0 as num
+	var/screenstate = 0 as num // 0 - Main Menu, 1 - Inventory, 2 - Checked Out, 3 - Check Out a Book
+	var/sortby = "author" as text
 	var/buffer_book
 	var/buffer_mob
-	var/upload_category = "Fiction"
+	var/upload_category = "Fiction" as text
 	/// Check-out records (owned /datum/borrowbook)
 	var/list/checkouts
 	/// Books in the general inventory (a relation list)
 	var/list/inventory
-	var/checkoutperiod = 5 // In minutes
+	var/checkoutperiod = 5 as num // In minutes
 	var/tmp/obj/machinery/libraryscanner/scanner	// Book scanner that will be used when uploading books to the Archive
 
 	/// Printing a bible or a book: at most one per few seconds.
@@ -157,7 +157,7 @@ CAPABILITIES(/obj/machinery/librarypubliccomp)
 
 	// TGUI: TRUE when the admin ghost view is active. Toggles the
 	// External Archive table to show Delete buttons.
-	var/is_admin_view = FALSE
+	var/is_admin_view = FALSE as num
 	/// The External Archive's rows (refresh_external(): they arrive after it is asked).
 	var/list/external_rows
 

@@ -11,12 +11,12 @@
 	var/spawn_type = null
 	var/mask_type = /obj/item/clothing/mask/breath/medical
 
-	var/is_loosen = TRUE
+	var/is_loosen = TRUE as num
 	//blood stuff
-	var/mode = 1 // 1 is injecting, 0 is taking blood.
+	var/mode = 1 as num // 1 is injecting, 0 is taking blood.
 	var/obj/item/reagent_containers/beaker
 	var/static/list/transfer_amounts = list(REM, 1, 2)
-	var/transfer_amount = 1
+	var/transfer_amount = 1 as num
 
 CAPABILITIES(/obj/structure/medical_stand)
 	silicon_hand(adjacent = TRUE)
@@ -49,7 +49,7 @@ MSG_DEF_SELF(medical_stand/cannot, "You can't do that.")
 	return (isliving(A.actor)) ? null : MSG(medical_stand/cannot)
 
 /obj/structure/medical_stand/var/mob/living/carbon/human/breather
-/obj/structure/medical_stand/var/valve_opened = FALSE
+/obj/structure/medical_stand/var/valve_opened = FALSE as num
 /obj/structure/medical_stand/var/mob/living/carbon/attached
 
 /// The tank and the beaker on the stand, drawn from what they are: a change of either (the beaker's level or colour) redraws the stand.

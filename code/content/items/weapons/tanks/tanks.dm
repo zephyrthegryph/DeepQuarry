@@ -9,28 +9,28 @@
 		SPECIES_TESHARI = 'icons/inventory/back/mob_teshari.dmi'
 		)
 
-	var/gauge_icon = "indicator_tank"
+	var/gauge_icon = "indicator_tank" as text|null
 	var/last_gauge_pressure
-	var/gauge_cap = 6
+	var/gauge_cap = 6 as num
 
 	w_class = ITEMSIZE_NORMAL
 
 
 	var/datum/gas_mixture/air_contents = null
-	var/distribute_pressure = ONE_ATMOSPHERE
+	var/distribute_pressure = ONE_ATMOSPHERE as num
 	// The tank's integrity is its pressure seal: over-pressure and heat wear it
 	// down (tank_stress) and it recovers while the tank is at rest. At zero the
 	// seal has failed; the tank ruptures if it is still over-pressured.
 	max_integrity = 200
-	var/valve_welded = 0
+	var/valve_welded = 0 as num
 	var/obj/item/tankassemblyproxy/proxyassembly
 
-	var/volume = 70
+	var/volume = 70 as num
 	var/manipulated_by = null		//Used by _onclick/hud/screen_objects.dm internals to determine if someone has messed with our tank or not.
 						//If they have and we haven't scanned it with the PDA or gas analyzer then we might just breath whatever they put in it.
 
-	var/failure_temp = 173 //173 deg C Borate seal (yes it should be 153 F, but that's annoying)
-	var/wired = 0
+	var/failure_temp = 173 as num //173 deg C Borate seal (yes it should be 153 F, but that's annoying)
+	var/wired = 0 as num
 
 
 
@@ -80,12 +80,12 @@ CAPABILITIES(/obj/item/tank)
 DECLARE_GAS(/obj/item/tank, "air_contents", "volume", T20C, null)
 
 /// TRUE while the relief valve or a failed seal is venting.
-/obj/item/tank/var/leaking = FALSE
+/obj/item/tank/var/leaking = FALSE as num
 /// TRUE while the seal is below max integrity. Kept by on_update_integrity(), the hook every
 /// integrity write (take_damage, repair_damage, update_integrity) goes through.
-/obj/item/tank/var/seal_damaged = FALSE
+/obj/item/tank/var/seal_damaged = FALSE as num
 /// TRUE while a mob holds or wears the tank (set by equipped(), cleared by dropped()).
-/obj/item/tank/var/handled = FALSE
+/obj/item/tank/var/handled = FALSE as num
 
 /obj/item/tank/on_update_integrity(old_value, new_value)
 	. = ..()
@@ -627,7 +627,7 @@ CAPABILITIES(/obj/item/tank/phoron/onetankbomb)
 	param(nameof(bomb_fill), pos = 1)
 
 /// How full the bomb's tank is filled (its constructor param; a full or small bomb's own default).
-/obj/item/tank/phoron/onetankbomb/var/bomb_fill = 1
+/obj/item/tank/phoron/onetankbomb/var/bomb_fill = 1 as num
 
 /// Declared setup: assemble initial bomb, after its parents initialize.
 /obj/item/tank/phoron/onetankbomb/proc/assemble_initial_bomb()
@@ -638,7 +638,7 @@ CAPABILITIES(/obj/item/tank/oxygen/onetankbomb)
 	param(nameof(bomb_fill), pos = 1)
 
 /// How full the bomb's tank is filled (its constructor param; a full or small bomb's own default).
-/obj/item/tank/oxygen/onetankbomb/var/bomb_fill = 1
+/obj/item/tank/oxygen/onetankbomb/var/bomb_fill = 1 as num
 
 /// Declared setup: assemble initial bomb, after its parents initialize.
 /obj/item/tank/oxygen/onetankbomb/proc/assemble_initial_bomb()

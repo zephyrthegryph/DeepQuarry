@@ -7,20 +7,20 @@
 	plane = DECAL_PLANE
 	layer = DECAL_LAYER
 
-	var/randomize_size = FALSE
-	var/max_x_scale = 1.25
-	var/max_y_scale = 1.25
-	var/min_x_scale = 0.9
-	var/min_y_scale = 0.9
+	var/randomize_size = FALSE as num
+	var/max_x_scale = 1.25 as num
+	var/max_y_scale = 1.25 as num
+	var/min_x_scale = 0.9 as num
+	var/min_y_scale = 0.9 as num
 
 	var/removal_tool = /obj/item/shovel
 	var/harvest_tool = null // The type of item used to harvest the plant.
-	var/harvest_count = 0
-	var/destroy_on_harvest = FALSE
+	var/harvest_count = 0 as num
+	var/destroy_on_harvest = FALSE as num
 
-	var/randomize_harvest_count = TRUE
-	var/max_harvests = 0
-	var/min_harvests = -1
+	var/randomize_harvest_count = TRUE as num
+	var/max_harvests = 0 as num
+	var/min_harvests = -1 as num
 	var/list/harvest_loot = null	// Should be an associative list for things to spawn, and their weights. An example would be a branch from a tree.
 
 TYPE_TABLE_DECLARE(/obj/structure/flora, initial_icon_variant_count, null)

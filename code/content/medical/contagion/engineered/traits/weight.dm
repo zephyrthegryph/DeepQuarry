@@ -29,7 +29,7 @@ Bonus
 	symptom_delay_min = 15 SECONDS
 	symptom_delay_max = 45 SECONDS
 
-	var/starving = TRUE
+	var/starving = TRUE as num
 
 	threshold_descs = list(
 		"Stealth 2" = "The symptom is less noticeable, and does not cause starvation."

@@ -4,8 +4,8 @@
 	name = "freedom implant"
 	desc = "Use this to escape from those evil Red Shirts."
 	implant_color = "r"
-	var/activation_emote = "chuckle"
-	var/uses = 1.0
+	var/activation_emote = "chuckle" as text
+	var/uses = 1.0 as num
 
 
 CAPABILITIES(/obj/item/implant/freedom)

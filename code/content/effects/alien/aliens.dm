@@ -49,7 +49,7 @@
 	desc = "Weird glowing organic growth."
 	layer = ABOVE_TURF_LAYER+0.01
 
-	var/node_range = NODERANGE
+	var/node_range = NODERANGE as num
 
 /obj/effect/alien/weeds/node/proc/claim_node_tile()
 	for(var/obj/effect/alien/weeds/existing in contents_of(loc))
@@ -208,8 +208,8 @@ CAPABILITIES(/obj/effect/alien/weeds/node/weak)
 	anchored = TRUE
 
 	var/atom/target
-	var/ticks = 0
-	var/target_strength = 0
+	var/ticks = 0 as num
+	var/target_strength = 0 as num
 
 CAPABILITIES(/obj/effect/alien/acid)
 	owns_one(nameof(target), /atom)

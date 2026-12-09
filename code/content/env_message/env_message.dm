@@ -7,7 +7,7 @@
 	mouse_opacity = TRUE
 	anchored = TRUE
 	var/list/message_list
-	var/combined_message = DEVELOPER_WARNING_NAME
+	var/combined_message = DEVELOPER_WARNING_NAME as text
 
 REGISTRY_MEMBERSHIP(/obj/effect/env_message, REGISTRY_ENV_MESSAGES)
 

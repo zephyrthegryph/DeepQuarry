@@ -10,10 +10,10 @@
 	available_on_ntnet = FALSE
 	available_on_syndinet = TRUE
 
-	var/message = ""
-	var/running = FALSE
-	var/progress = 0
-	var/target_progress = 300
+	var/message = "" as text
+	var/running = FALSE as num
+	var/progress = 0 as num
+	var/target_progress = 300 as num
 	var/tmp/datum/access/target_access_static
 	var/static/list/restricted_access_codes = list(ACCESS_CHANGE_IDS, ACCESS_NETWORK) // access codes that are not hackable due to balance reasons
 

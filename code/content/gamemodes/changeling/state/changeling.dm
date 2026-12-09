@@ -7,47 +7,47 @@ GLOBAL_LIST_INIT(changeling_powers, subtypesof(/datum/power/changeling)) //neede
 GLOBAL_LIST_EMPTY_TYPED(powerinstances, /datum/power/changeling)
 
 /datum/power			//Could be used by other antags too
-	var/name = "Power"
-	var/desc = "Placeholder"
-	var/helptext = ""
-	var/enhancedtext = ""
-	var/isVerb = 1 	// Is it an active power, or passive?
+	var/name = "Power" as text
+	var/desc = "Placeholder" as text
+	var/helptext = "" as text
+	var/enhancedtext = "" as text
+	var/isVerb = 1 as num 	// Is it an active power, or passive?
 	var/verbpath // Path to a verb that contains the effects.
-	var/make_hud_button = TRUE // Is this ability significant enough to dedicate screen space for a HUD button?
+	var/make_hud_button = TRUE as num // Is this ability significant enough to dedicate screen space for a HUD button?
 	var/ability_icon_state = null // icon_state for icons for the ability HUD.  Must be in screen_spells.dmi.
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/power/changeling)
 /datum/power/changeling
-	var/allowduringlesserform = FALSE
-	var/genomecost = 500000 // Cost for the changeling to evolve this power.
+	var/allowduringlesserform = FALSE as num
+	var/genomecost = 500000 as num // Cost for the changeling to evolve this power.
 
 /// Changeling antag state. Owned by the changeling mob (/mob/living var changeling_state); the mind keeps a relation view.
 /datum/changeling
 	var/mob/living/owner
 	var/list/datum/absorbed_dna/absorbed_dna = list() // ALLOW(instance_list): d: changeling state; starts with the changeling's own DNA
 	var/list/absorbed_languages // Necessary because of set_species stuff
-	var/absorbedcount = 0
-	var/lingabsorbedcount = 1	//Starts at one, because that's us
-	var/chem_charges = 20
-	var/chem_recharge_rate = 0.5
-	var/chem_storage = 50
-	var/sting_range = 1
-	var/changelingID = "Changeling"
-	var/geneticdamage = 0
-	var/isabsorbing = FALSE
-	var/geneticpoints = 7
-	var/max_geneticpoints = 7
-	var/readapts = 1
-	var/max_readapts = 2
+	var/absorbedcount = 0 as num
+	var/lingabsorbedcount = 1 as num	//Starts at one, because that's us
+	var/chem_charges = 20 as num
+	var/chem_recharge_rate = 0.5 as num
+	var/chem_storage = 50 as num
+	var/sting_range = 1 as num
+	var/changelingID = "Changeling" as text
+	var/geneticdamage = 0 as num
+	var/isabsorbing = FALSE as num
+	var/geneticpoints = 7 as num
+	var/max_geneticpoints = 7 as num
+	var/readapts = 1 as num
+	var/max_readapts = 2 as num
 	var/list/purchased_powers
-	var/cloaked = FALSE
-	var/is_reviving = FALSE
-	var/armor_deployed = FALSE //This is only used for changeling_generic_equip_all_slots() at the moment.
-	var/recursive_enhancement = FALSE //Used to power up other abilities from the ling power with the same name.
+	var/cloaked = FALSE as num
+	var/is_reviving = FALSE as num
+	var/armor_deployed = FALSE as num //This is only used for changeling_generic_equip_all_slots() at the moment.
+	var/recursive_enhancement = FALSE as num //Used to power up other abilities from the ling power with the same name.
 	var/list/purchased_powers_history //Used for round-end report, includes respec uses too.
-	var/thermal_sight = FALSE	// Is our Vision Augmented? With thermals?
+	var/thermal_sight = FALSE as num	// Is our Vision Augmented? With thermals?
 	var/datum/changeling_panel/power_panel //Our changeling eveolution panel. Generated the first time we try to open the panel.
-	var/cooldown_time = 1 SECOND // Sting anti-spam.
+	var/cooldown_time = 1 SECOND as num // Sting anti-spam.
 	COOLDOWN_DECLARE(sting_cooldown) // world.time when we used last used a power.
 	COOLDOWN_KEYED_DECLARE(changeling_cooldowns) // power id -> when that power may be used again
 
@@ -100,9 +100,9 @@ CAPABILITIES(/datum/changeling)
 	return COOLDOWN_KEYED_RUNNING(src, changeling_cooldowns, id)
 
 /// The voice we mimic, or "". Costs a chemical every 4 seconds while set (mimic_voice.dm, every()).
-/datum/changeling/var/mimicing = ""
+/datum/changeling/var/mimicing = "" as text
 /// Digital camouflage we turned on. Costs a chemical every 4 seconds while set (digital_camo.dm, every()).
-/datum/changeling/var/camo_draining = FALSE
+/datum/changeling/var/camo_draining = FALSE as num
 
 /datum/changeling/New(mob/living/new_owner)
 	..()

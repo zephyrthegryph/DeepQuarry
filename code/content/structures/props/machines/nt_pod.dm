@@ -22,11 +22,11 @@
 	var/obj/effect/overlay/vis/door
 	var/obj/effect/overlay/vis/fluid
 
-	var/contents_vis_flags = NONE
-	var/contents_original_pixel_y = 0
-	var/changing_state = FALSE
+	var/contents_vis_flags = NONE as num
+	var/contents_original_pixel_y = 0 as num
+	var/changing_state = FALSE as num
 	/// The pod is closed on its occupant: the lit top and the liquid shadow show.
-	var/pod_sealed = FALSE
+	var/pod_sealed = FALSE as num
 
 /// The look: the sealed pod's top and underside, and the open panel.
 /obj/structure/prop/machine/nt_pod/draw(datum/look/look)

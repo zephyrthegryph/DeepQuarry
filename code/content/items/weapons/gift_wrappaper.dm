@@ -143,7 +143,7 @@ CAPABILITIES(/obj/item/a_gift)
 	desc = "You can use this to wrap items in."
 	icon = 'icons/obj/items.dmi'
 	icon_state = "wrap_paper"
-	var/amount = 20.0
+	var/amount = 20.0 as num
 
 CAPABILITIES(/obj/item/wrapping_paper)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_WRAPPER, pickup = SFX_ITEMS_PICKUP_WRAPPER))

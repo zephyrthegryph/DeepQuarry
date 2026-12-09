@@ -5,9 +5,9 @@
 	icon_state = "chair_preview"
 	color = "#666666"
 	base_icon = "chair"
-	var/propelled = 0 // Check for fire-extinguisher-driven chairs
+	var/propelled = 0 as num // Check for fire-extinguisher-driven chairs
 	/// Whether anyone is buckled to it (the armrests are drawn over the rider).
-	var/occupied = FALSE
+	var/occupied = FALSE as num
 
 /obj/structure/bed/chair/proc/init_update_layer(datum/act/timer/A)
 	update_layer()
@@ -285,8 +285,8 @@ CAPABILITIES(/obj/structure/bed/chair/office)
 	base_icon = "sofamiddle"
 	icon_state = "sofamiddle"
 	applies_material_colour = 1
-	var/sofa_material = MAT_CARPET
-	var/corner_piece = FALSE
+	var/sofa_material = MAT_CARPET as text
+	var/corner_piece = FALSE as num
 	resistance_flags = FLAMMABLE
 
 /// The tint of the sofa's material (a shared definition that never changes).
@@ -354,7 +354,7 @@ CAPABILITIES(/obj/structure/bed/chair/office)
 	icon = 'icons/obj/furniture.dmi' //These need to be base dmi, fluff's does not have them.
 	applies_material_colour = FALSE
 	color = null
-	var/padding_color = "#CC0000"
+	var/padding_color = "#CC0000" as text
 
 CAPABILITIES(/obj/structure/bed/chair/sofa/bench)
 	derives(nameof(plane), PROC_REF(bench_plane))
@@ -780,8 +780,8 @@ CAPABILITIES(/obj/structure/bed/chair/bay/chair)
 	desc = "A comfortable, secure seat. It has a sturdy-looking buckling system for smoother flights."
 	base_icon = "shuttle_chair"
 	icon_state = "shuttle_chair_preview"
-	var/buckling_sound = SFX_EFFECTS_METAL_CLOSE
-	var/padding = MAT_CLOTH_BLUE
+	var/buckling_sound = SFX_EFFECTS_METAL_CLOSE as text
+	var/padding = MAT_CLOTH_BLUE as text
 
 CAPABILITIES(/obj/structure/bed/chair/bay/shuttle)
 	configure(buckle_rules(movable = 0))

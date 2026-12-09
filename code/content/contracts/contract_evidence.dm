@@ -8,7 +8,7 @@
 	/// The body last seen (a relation view).
 	var/mob/living/body
 	/// When custody last ended (0 = never).
-	var/custody_ended_at = 0
+	var/custody_ended_at = 0 as num
 
 CAPABILITIES(/datum/contract_subject_identity)
 	ref_one(nameof(subject_mind), /datum/mind)
@@ -42,14 +42,14 @@ CAPABILITIES(/datum/contract_subject_identity)
 	var/id
 	var/kind
 	var/subject_id
-	var/created_at = 0
+	var/created_at = 0 as num
 	/// When the thing the evidence shows happened (a body scan's time, from its payload; 0 when it carries none).
-	var/occurred_at = 0
+	var/occurred_at = 0 as num
 	var/creator_account
 	var/source_ref
 	var/consumed_by
-	var/consumed_at = 0
-	var/reference_count = 0
+	var/consumed_at = 0 as num
+	var/reference_count = 0 as num
 	var/void_reason
 	var/list/payload
 

@@ -65,10 +65,12 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `DETACH_PID` | `tools/ci/test_detach.sh`, `tools/focused_test.sh`, `tools/lib/detach_process.sh` |  | `disown "$DETACH_PID" 2>/dev/null \|\| true` |
 | `DETACH_PLAIN` | `tools/lib/detach_process.sh` | `0` | `if [ "${OS:-}" = Windows_NT ] && [ "${DETACH_PLAIN:-0}" != 1 ] && command -v cygpath >/dev/null 2>&1 && comman` |
 | `DISK_BUDGET` | `tools/build/lib/dmbc_daemons.ts`, `tools/disk_budget.sh` |  | `[ "${DISK_BUDGET:-}" = off ] && return 0` |
+| `DISK_BUDGET_DELEGATED` | `tools/disk_budget.sh` |  | `if [ -z "${DISK_MANIFEST:-}" ] && [ "${DISK_BUDGET_NO_DELEGATE:-}" != 1 ] && [ "${DISK_BUDGET_DELEGATED:-}" !=` |
+| `DISK_BUDGET_NO_DELEGATE` | `tools/disk_budget.sh` |  | DISK_MANIFEST set (tests and a deliberate manifest) or DISK_BUDGET_NO_DELEGATE=1 (testing a change to this script by hand). |
 | `DISK_EXCLUDE_WT` | `tools/disk_budget.sh` |  | `EXCLUDE=" test-server$RESERVED_WT ${DISK_EXCLUDE_WT:-} "` |
 | `DISK_FLOOR_GB` | `tools/disk_budget.sh` | `${M[settings.floor_gb]:-50` | `FLOOR_GB="${DISK_FLOOR_GB:-${M[settings.floor_gb]:-50}}"` |
 | `DISK_FREE_GB` | `tools/disk_budget.sh` |  | `if [ -n "${DISK_FREE_GB:-}" ]; then FREE_R="$DISK_FREE_GB"; return; fi` |
-| `DISK_MANIFEST` | `tools/disk_budget.sh` | `$HERE/ci/disk_budget.toml` | `MANIFEST="${DISK_MANIFEST:-$HERE/ci/disk_budget.toml}"` |
+| `DISK_MANIFEST` | `tools/disk_budget.sh` | `$HERE/ci/disk_budget.toml` | DISK_MANIFEST set (tests and a deliberate manifest) or DISK_BUDGET_NO_DELEGATE=1 (testing a change to this script by hand). |
 | `DISK_STATE` | `tools/build/lib/dmbc_daemons.ts`, `tools/disk_budget.sh` | `path.join(cache` | `STATE="${DISK_STATE:-$CACHE/disk-budget}"` |
 | `DISK_TARGET_GB` | `tools/disk_budget.sh` | `${M[settings.target_free_gb]:-0` | below the free-space target (target_free_gb, DISK_TARGET_GB): squeeze as under the floor, so the floor is never reached |
 | `DISK_TOOLS` | `tools/disk_budget.sh` | `1` | `[ "${DISK_TOOLS:-1}" = 0 ] && return 0` |

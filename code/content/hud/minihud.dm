@@ -8,7 +8,7 @@ CAPABILITIES(/datum/mini_hud)
 	owns_many(nameof(screenobjs))
 
 /// Subtypes that update every second set this: hud_step() runs every second while it is (hud_tick(), a plain datum has no type-level every()).
-/datum/mini_hud/var/needs_processing = FALSE
+/datum/mini_hud/var/needs_processing = FALSE as num
 
 /datum/mini_hud/New(datum/hud/other)
 	..()

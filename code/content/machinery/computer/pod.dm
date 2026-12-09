@@ -5,16 +5,16 @@
 	desc = "A control console for launching pods. Some people prefer firing Mechas."
 	icon_screen = "mass_driver"
 	circuit = VARIANT(/obj/item/circuitboard/pod)
-	var/id = 1.0
+	var/id = 1.0 as num
 	var/obj/machinery/mass_driver/connected
-	var/time = 30.0
-	var/title = "Mass Driver Controls"
+	var/time = 30.0 as num
+	var/title = "Mass Driver Controls" as text
 
 /// Blast doors and mass drivers sharing our id.
 /obj/machinery/computer/pod/var/list/obj/machinery/door/blast/pod_doors
 /obj/machinery/computer/pod/var/list/obj/machinery/mass_driver/pod_drivers
 
-/obj/machinery/computer/pod/var/timing = FALSE
+/obj/machinery/computer/pod/var/timing = FALSE as num
 // Keyed by id: linked when either end materializes (replaces the LateInitialize and per-use scans).
 
 /obj/machinery/computer/pod/proc/alarm()

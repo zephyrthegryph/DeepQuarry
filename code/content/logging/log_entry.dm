@@ -14,7 +14,7 @@ SCHEMA(/datum/log_entry, id, num())
 	var/id
 
 	/// Schema version of the log entry.
-	var/schema_version = "1.0.0"
+	var/schema_version = "1.0.0" as text
 
 	/// Unix timestamp of the log entry.
 	var/timestamp
@@ -27,7 +27,7 @@ SCHEMA(/datum/log_entry, id, num())
 
 	/// Bitfield that describes how exactly to log stuff exactly
 	/// See code/__DEFINES/logging/dm
-	var/flags = NONE
+	var/flags = NONE as num
 
 	/// Data of the log entry; optional.
 	var/list/data

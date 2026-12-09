@@ -5,8 +5,8 @@
 	icon_state = "s-casing"
 	w_class = ITEMSIZE_TINY
 
-	var/leaves_residue = 1
-	var/caliber = ""					//Which kind of guns it can be loaded into
+	var/leaves_residue = 1 as num
+	var/caliber = "" as text					//Which kind of guns it can be loaded into
 	var/projectile_type					//The bullet type to create when New() is called
 	var/obj/item/projectile/BB = null	//The loaded bullet - make it so that the projectiles are created only when needed?
 	var/caseless = null					//Caseless ammo deletes its self once the projectile is fired.
@@ -145,17 +145,17 @@ CAPABILITIES(/obj/item/ammo_casing)
 	w_class = ITEMSIZE_SMALL
 
 	var/list/stored_ammo = list() // ALLOW(instance_list): d: magazines are filled with rounds on creation
-	var/mag_type = SPEEDLOADER //ammo_magazines can only be used with compatible guns. This is not a bitflag, the load_method var on guns is.
-	var/caliber = ".357"
-	var/max_ammo = 7
+	var/mag_type = SPEEDLOADER as num //ammo_magazines can only be used with compatible guns. This is not a bitflag, the load_method var on guns is.
+	var/caliber = ".357" as text|null
+	var/max_ammo = 7 as num
 
 	var/ammo_type = /obj/item/ammo_casing //ammo type that is initially loaded
 	var/initial_ammo = null
 
-	var/can_remove_ammo = TRUE	// Can this thing have bullets removed one-by-one? As of first implementation, only affects smart magazines
-	var/reloading = FALSE		//  Is this magazine being reloaded, currently? - Currently only useful for automatic pickups, ignored by manual reloading.
+	var/can_remove_ammo = TRUE as num	// Can this thing have bullets removed one-by-one? As of first implementation, only affects smart magazines
+	var/reloading = FALSE as num		//  Is this magazine being reloaded, currently? - Currently only useful for automatic pickups, ignored by manual reloading.
 
-	var/multiple_sprites = 0
+	var/multiple_sprites = 0 as num|null
 	//because BYOND doesn't support numbers as keys in associative lists
 	var/list/icon_keys		//keys
 	var/list/ammo_states	//values
@@ -374,9 +374,9 @@ CAPABILITIES(/obj/item/ammo_magazine/ammo_box)
 /datum/prompt/text/weapon_label_review
 	timeout = 0
 	var/mob/weapon_operator
-	var/weapon_operator_expected = FALSE
+	var/weapon_operator_expected = FALSE as num
 	var/obj/item/weapon_held
-	var/weapon_held_expected = FALSE
+	var/weapon_held_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/weapon_label_review)
 	ref_one(nameof(weapon_operator), /mob)
@@ -402,9 +402,9 @@ CAPABILITIES(/datum/prompt/text/weapon_label_review)
 /datum/prompt/choice/weapon_label_review
 	timeout = 0
 	var/mob/weapon_operator
-	var/weapon_operator_expected = FALSE
+	var/weapon_operator_expected = FALSE as num
 	var/obj/item/weapon_held
-	var/weapon_held_expected = FALSE
+	var/weapon_held_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/weapon_label_review)
 	ref_one(nameof(weapon_operator), /mob)

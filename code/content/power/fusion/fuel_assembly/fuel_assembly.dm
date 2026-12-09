@@ -6,9 +6,9 @@
 
 	var/material_name
 
-	var/percent_depleted = 1
+	var/percent_depleted = 1 as num
 	var/list/rod_quantities = list() // ALLOW(instance_list): d: filled in New() with the rod's reagent amounts
-	var/fuel_type = MAT_COMPOSITE
+	var/fuel_type = MAT_COMPOSITE as text
 	var/fuel_colour
 	var/const/initial_amount = 3000000
 	COOLDOWN_DECLARE(event_cooldown)
@@ -16,7 +16,7 @@
 	var/active = null
 
 /// Radioactive rods pulse radiation (fuel_assembly_step()) for as long as they are radioactive.
-/obj/item/fuel_assembly/var/radioactivity = 0
+/obj/item/fuel_assembly/var/radioactivity = 0 as num
 CAPABILITIES(/obj/item/fuel_assembly)
 	setup(PROC_REF(prepare_fuel_material))
 	every(2 SECONDS, then(PROC_REF(fuel_assembly_step)), when = nameof(radioactivity))
@@ -184,7 +184,7 @@ CAPABILITIES(/obj/item/fuel_assembly/blitz/unshielded)
 	set_glow(src, GLOW(2, 2, "#FCE300"))
 
 /// Whether the rod glows (the blitz rods).
-/obj/item/fuel_assembly/var/rod_glows = FALSE
+/obj/item/fuel_assembly/var/rod_glows = FALSE as num
 
 /// The rod in its fuel's colour, its bracket and, for a blitz rod, its glow.
 /obj/item/fuel_assembly/draw(datum/look/look)

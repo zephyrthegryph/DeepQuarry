@@ -13,7 +13,7 @@
 	density = 1
 	anchored = 1
 	layer = TABLE_LAYER
-	var/item_place = 1 //allows items to be placed on the table, but not on benches.
+	var/item_place = 1 as num //allows items to be placed on the table, but not on benches.
 
 CAPABILITIES(/obj/structure/casino_table)
 	configure(atom_rules(throwpass = 1))
@@ -36,12 +36,12 @@ CAPABILITIES(/obj/structure/casino_table)
 	name = "roulette"
 	desc = "The roulette. Spin to try your luck."
 	icon_state = "roulette_wheel"
-	var/spin_state = "roulette_wheel_spinning"
+	var/spin_state = "roulette_wheel_spinning" as text
 
 	var/obj/item/roulette_ball/ball
 
 	var/datum/effect/effect/system/confetti_spread
-	var/confetti_strength = 5
+	var/confetti_strength = 5 as num
 
 CAPABILITIES(/obj/structure/casino_table/roulette_table)
 	owns_one(nameof(confetti_spread), /datum/effect/effect/system)
@@ -163,12 +163,12 @@ CAPABILITIES(/obj/structure/casino_table/roulette_table)
 /obj/item/roulette_ball
 	name = "roulette ball"
 	desc = "A small ball used for roulette wheel. This one is made of regular metal."
-	var/ball_desc = "a small metal ball"
+	var/ball_desc = "a small metal ball" as text
 	icon = 'icons/obj/casino.dmi'
 	icon_state = "roulette_ball"
 	w_class = ITEMSIZE_TINY
 
-	var/cheatball = FALSE
+	var/cheatball = FALSE as num
 
 /obj/item/roulette_ball/proc/get_cheated_result()
 	return rand(0,36) // No cheating by default //
@@ -241,7 +241,7 @@ CAPABILITIES(/obj/structure/casino_table/roulette_table)
 
 	var/obj/item/holder/trapped
 	/// Whether a mob is trapped inside (kept here so the look reads only the ball's own state).
-	var/holds_mob = FALSE
+	var/holds_mob = FALSE as num
 
 
 /obj/item/roulette_ball/hollow/examine(mob/user)
@@ -406,16 +406,16 @@ CAPABILITIES(/obj/item/roulette_ball/hollow)
 	pixel_x = -16
 
 	req_access = list(300)
-	var/interval = 1
-	var/public_spin = 0
-	var/lottery_sale = "disabled"
-	var/lottery_price = 100
-	var/lottery_entries = 0
+	var/interval = 1 as num
+	var/public_spin = 0 as num
+	var/lottery_sale = "disabled" as text
+	var/lottery_price = 100 as num
+	var/lottery_entries = 0 as num
 	var/list/lottery_tickets
 	var/list/lottery_tickets_ckeys
 
 	var/datum/effect/effect/system/confetti_spread
-	var/confetti_strength = 15
+	var/confetti_strength = 15 as num
 
 CAPABILITIES(/obj/machinery/wheel_of_fortune)
 	owns_one(nameof(confetti_spread), /datum/effect/effect/system)
@@ -598,8 +598,8 @@ MSG_DEF_SELF(casino/lottery_disabled, "lottery sales are currently disabled")
 	anchored = 1
 	req_access = list(300)
 
-	var/casinosentientprize_sale = "disabled"
-	var/casinosentientprize_price = 100
+	var/casinosentientprize_sale = "disabled" as text
+	var/casinosentientprize_price = 100 as num
 	var/list/collar_list
 	var/list/sentientprizes_ckeys_list //Same trick as lottery, to keep life simple
 	var/obj/item/clothing/accessory/collar/casinosentientprize/selected_collar = null
@@ -853,8 +853,8 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 	recheck_on_open = TRUE
 	var/tf_type
 	var/tf_name
-	var/tf_description = FALSE
-	var/tf_opened = FALSE
+	var/tf_description = FALSE as num
+	var/tf_opened = FALSE as num
 
 /datum/prompt/text/casino_item_tf/recheck_extra()
 	return casino_item_tf_refusal(src)
@@ -885,7 +885,7 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 	var/tf_type
 	var/tf_name
 	var/tf_desc
-	var/tf_opened = FALSE
+	var/tf_opened = FALSE as num
 
 /datum/prompt/choice/casino_item_tf/recheck_extra()
 	return casino_item_tf_refusal(src)
@@ -908,7 +908,7 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 	var/tf_type
 	var/tf_name
 	var/tf_desc
-	var/tf_opened = FALSE
+	var/tf_opened = FALSE as num
 
 /datum/prompt/color/casino_item_tf/recheck_extra()
 	return casino_item_tf_refusal(src)
@@ -1092,7 +1092,7 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 	recheck_on_open = TRUE
 	var/buy_mode
 	var/answer_key
-	var/purchase_opened = FALSE
+	var/purchase_opened = FALSE as num
 
 /datum/prompt/choice/casino_purchase/recheck_extra()
 	if(!owner || QDELETED(owner) || !answerer || QDELETED(answerer) || !subject || QDELETED(subject))

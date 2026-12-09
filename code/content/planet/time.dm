@@ -2,12 +2,12 @@
 
 /datum/time
 	// Note that the following is actually measured in 10ths of a second.
-	var/seconds_in_day = 60 * 60 * 24 * 10 	// 86,400 seconds
-	var/seconds_in_hour = 60 * 60 * 10 		// 3,600 seconds
-	var/seconds_in_minute = 60 * 10
+	var/seconds_in_day = 60 * 60 * 24 * 10 as num 	// 86,400 seconds
+	var/seconds_in_hour = 60 * 60 * 10 as num 		// 3,600 seconds
+	var/seconds_in_minute = 60 * 10 as num
 
 	// This holds the amount of seconds.
-	var/seconds_stored = 0
+	var/seconds_stored = 0 as num
 
 /datum/time/New(new_time)
 	if(new_time)

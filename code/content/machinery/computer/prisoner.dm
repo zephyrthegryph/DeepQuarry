@@ -7,12 +7,12 @@
 	icon_screen = "explosive"
 	req_access = list(ACCESS_ARMORY)
 	circuit = VARIANT(/obj/item/circuitboard/prisoner)
-	var/id = 0.0
+	var/id = 0.0 as num
 	var/temp = null
-	var/status = 0
-	var/timeleft = 60
-	var/stop = 0.0
-	var/screen = 0 // 0 - No Access Denied, 1 - Access allowed
+	var/status = 0 as num
+	var/timeleft = 60 as num
+	var/stop = 0.0 as num
+	var/screen = 0 as num // 0 - No Access Denied, 1 - Access allowed
 
 CAPABILITIES(/obj/machinery/computer/prisoner)
 	configure(light_glow(color = "#a91515"))

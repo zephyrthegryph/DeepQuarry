@@ -12,18 +12,18 @@
 // -----------------------------
 /obj/item/storage/secure
 	name = "secstorage"
-	var/icon_locking = "secureb"
-	var/icon_sparking = "securespark"
-	var/icon_opened = "secure0"
-	var/locked = 1
-	var/code = ""
+	var/icon_locking = "secureb" as text
+	var/icon_sparking = "securespark" as text
+	var/icon_opened = "secure0" as text
+	var/locked = 1 as num
+	var/code = "" as text|null
 	var/l_code = null
-	var/l_set = 0
-	var/l_setshort = 0
-	var/emagged = 0
-	var/open = 0
+	var/l_set = 0 as num
+	var/l_setshort = 0 as num
+	var/emagged = 0 as num
+	var/open = 0 as num
 	/// The lock is being shorted out: the sparks show until it gives.
-	var/sparking = FALSE
+	var/sparking = FALSE as num
 	w_class = ITEMSIZE_NORMAL
 	grid_w = 4
 	use_sound = SFX_ITEMS_STORAGE_BRIEFCASE

@@ -20,7 +20,7 @@ CAPABILITIES(/turf/simulated/sky)
 	param(nameof(sky_color), pos = 1)
 
 /// The sky's glow (its constructor param).
-/turf/simulated/sky/var/sky_color = "#FFFFFF"
+/turf/simulated/sky/var/sky_color = "#FFFFFF" as text
 
 /turf/simulated/sky/proc/apply_initial_sky_glow()
 	// SSplanets.addTurf(src) Handled by parent

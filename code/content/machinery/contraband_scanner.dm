@@ -9,17 +9,17 @@
 	density = FALSE
 	use_power = USE_POWER_IDLE
 
-	var/deep_scan = TRUE		//check more than just their hands/pockets?
-	var/contraband_count = 0	//how many items have we detected? only one actually needs to be found to set off the alarm
-	var/area_lockdown 	= TRUE	//do we set off the fire alarm for our area when triggered?
-	var/close_blastdoors 	= TRUE	//close all blast doors in the area when triggered?
-	var/power_fields	= TRUE	//do we activate all ARFs when triggered? use w/ impassable fieldgens. requires area_lockdown = TRUE to do anything.
+	var/deep_scan = TRUE as num		//check more than just their hands/pockets?
+	var/contraband_count = 0 as num	//how many items have we detected? only one actually needs to be found to set off the alarm
+	var/area_lockdown 	= TRUE as num	//do we set off the fire alarm for our area when triggered?
+	var/close_blastdoors 	= TRUE as num	//close all blast doors in the area when triggered?
+	var/power_fields	= TRUE as num	//do we activate all ARFs when triggered? use w/ impassable fieldgens. requires area_lockdown = TRUE to do anything.
 
 	COOLDOWN_DECLARE(trigger_cooldown)	//retrigger lockout, started with the cooldown below for sanity reasons
-	var/cooldown		= 15 SECONDS	//minimum time between retriggers, so people can't spam trigger the scanner to be obnoxious
-	var/auto_cancel		= TRUE	//automatically cancel alarm states after a delay? same duration as the cooldown for sanity
-	var/trigger_message	=	"The contraband scanner has been tripped!"
-	var/trigger_sound	=	SFX_MACHINES_AIRALARM	//sound that plays when we're set off
+	var/cooldown		= 15 SECONDS as num	//minimum time between retriggers, so people can't spam trigger the scanner to be obnoxious
+	var/auto_cancel		= TRUE as num	//automatically cancel alarm states after a delay? same duration as the cooldown for sanity
+	var/trigger_message	=	"The contraband scanner has been tripped!" as text
+	var/trigger_sound	=	SFX_MACHINES_AIRALARM as text	//sound that plays when we're set off
 
 	var/static/list/contraband = list(/obj/item/melee,/obj/item/gun,/obj/item/material)
 

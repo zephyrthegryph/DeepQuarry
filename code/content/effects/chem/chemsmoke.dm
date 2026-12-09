@@ -38,7 +38,7 @@ CAPABILITIES(/obj/effect/effect/smoke/chem)
 	/// Relation list view: walls bordering the cloud (wall-affecting reagents touch them).
 	var/list/wallList
 	var/density
-	var/show_log = 1
+	var/show_log = 1 as num
 
 CAPABILITIES(/datum/effect/effect/system/smoke_spread/chem)
 	owns_one(nameof(chemholder), /obj)

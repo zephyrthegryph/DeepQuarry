@@ -115,6 +115,14 @@ impl Engine {
                 plan.add(dir, ext);
             }
         }
+        // The model's scope does not depend on which lints run: a model-reading lint reports sites in every file the .dme includes, and
+        // the tree must hold them (a site's line text comes from the tree). Without this a `--lint typed_stores` run dropped the maps/
+        // sites a full run reported.
+        if chosen.iter().any(|l| crate::tree::model_scope_lint(&l.meta().select)) {
+            for (dir, ext) in crate::tree::MODEL_DM.roots {
+                plan.add(dir, ext);
+            }
+        }
         let t_prior = t0.elapsed();
         let (tree, meta) = Tree::load(&opts.root, &plan, &prior, opts.rehash);
         let t_tree = t0.elapsed();
@@ -203,6 +211,15 @@ impl Engine {
             h.update(meta.name.as_bytes());
             for f in &files {
                 h.update(&f.fkey.to_le_bytes());
+            }
+            // A model-reading lint's answer depends on every file the model parses, not only on its own selection: key it on the model's
+            // scope and the .dme (a maps/ edit, or a run whose tree held other files, served a stale or differently scoped result).
+            if crate::tree::model_scope_lint(&meta.select) {
+                h.update(b"\0model-scope");
+                for f in self.tree.select(&crate::tree::MODEL_DM) {
+                    h.update(&f.fkey.to_le_bytes());
+                }
+                h.update(blake3::hash(&std::fs::read(self.tree.root.join("fluffstation.dme")).unwrap_or_default()).as_bytes());
             }
             for rel in lint.extra_inputs(&self.tree) {
                 h.update(rel.as_bytes());

@@ -6,7 +6,7 @@
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 	circuit = VARIANT(/obj/item/circuitboard/industrial_reagent_furnace)
-	VAR_PROTECTED/filter_side = -1 // L
+	VAR_PROTECTED/filter_side = -1 as num // L
 
 	default_max_vol = 60
 	VAR_PRIVATE/obj/item/reagent_containers/beaker = null // Safer than retooling all of reagent code to support a second reagent var inside this one object

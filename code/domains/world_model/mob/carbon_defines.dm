@@ -2,7 +2,7 @@
 	gender = MALE
 	var/datum/species/species //Contains icon generation and language information, set during New().
 
-	var/life_tick = 0      // The amount of life ticks that have processed on this mob.
+	var/life_tick = 0 as num      // The amount of life ticks that have processed on this mob.
 
 	/// Zones a surgical step is currently being performed on (lazy).
 	//Active emote/pose: pose (the text) is a lazy state field (code/datums/sparse_vars/mob_state.dm)
@@ -11,9 +11,9 @@
 	var/datum/reagents/metabolism/ingested/ingested = null
 	var/datum/reagents/metabolism/touch/touching = null
 
-	var/pulse = PULSE_NORM	//current pulse level
+	var/pulse = PULSE_NORM as num	//current pulse level
 
-	var/does_not_breathe = 0 //Used for specific mobs that can't take advantage of the species flags (changelings)
+	var/does_not_breathe = 0 as num //Used for specific mobs that can't take advantage of the species flags (changelings)
 
 
 	//these two help govern taste. The first is the last time a taste message was shown to the plaer.

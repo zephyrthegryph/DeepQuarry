@@ -56,14 +56,14 @@
 
 /mob
 	var/list/vore_organs		// Lazy list of vore containers inside a mob
-	var/absorbed = FALSE				// If a mob is absorbed into another
+	var/absorbed = FALSE as num				// If a mob is absorbed into another
 
 	// vore_capacity (maximum capacity, -1 for unlimited) and vore_capacity_ex (expanded list of capacities) are the living_rules type trait
-	var/vore_fullness = 0				// How "full" the belly is (controls icons)
+	var/vore_fullness = 0 as num				// How "full" the belly is (controls icons)
 	var/list/vore_fullness_ex
 
 
-	var/vore_icons = 0					// Bitfield for which fields we have vore icons for.
+	var/vore_icons = 0 as num|null					// Bitfield for which fields we have vore icons for.
 
 	var/obj/soulgem/soulgem				// Soulcatcher. Needs to be up-ported sometime.
 

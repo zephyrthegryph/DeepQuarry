@@ -3,7 +3,7 @@
 	icon_state = "tracker"
 	anchored = TRUE
 	density = TRUE
-	var/show_extended_information = 1	// Set to 0 to disable extra information on examining (for example, when used on admin events)
+	var/show_extended_information = 1 as num	// Set to 0 to disable extra information on examining (for example, when used on admin events)
 
 /obj/machinery/power/debug_items/examine(mob/user)
 	. = ..()
@@ -29,7 +29,7 @@
 /obj/machinery/power/debug_items/infinite_generator
 	name = "fractal energy reactor"
 	desc = "An experimental power generator capable of generating massive amounts of energy from subspace vacuum."
-	var/power_generation_rate = 1000000
+	var/power_generation_rate = 1000000 as num
 
 CAPABILITIES(/obj/machinery/power/debug_items/infinite_generator)
 	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(generate)))
@@ -47,8 +47,8 @@ CAPABILITIES(/obj/machinery/power/debug_items/infinite_generator)
 /obj/machinery/power/debug_items/infinite_cable_powersink
 	name = "null point core"
 	desc = "An experimental device that disperses energy, used for grid stress-testing purposes."
-	var/power_usage_rate = 0
-	var/last_used = 0
+	var/power_usage_rate = 0 as num
+	var/last_used = 0 as num
 
 CAPABILITIES(/obj/machinery/power/debug_items/infinite_cable_powersink)
 	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(sink)))

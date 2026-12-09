@@ -19,8 +19,8 @@ MSG_DEF_SELF(madokaspear/unwield_it_first, "unwield it first")
  * Twohanded
  */
 /obj/item/oldtwohanded
-	var/wielded = 0
-	var/force_wielded = 0
+	var/wielded = 0 as num
+	var/force_wielded = 0 as num
 	var/wieldsound = null
 	var/unwieldsound = null
 	var/base_icon

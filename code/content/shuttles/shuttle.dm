@@ -3,9 +3,9 @@
 /// A shuttle lives for the round (SSshuttles holds it by tag): never deleted unless forced (relations proposal wave 2).
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/shuttle)
 /datum/shuttle
-	var/name = ""
-	var/warmup_time = 0
-	var/moving_status = SHUTTLE_IDLE
+	var/name = "" as text
+	var/warmup_time = 0 as num
+	var/moving_status = SHUTTLE_IDLE as num
 	/// Throttles the hyperspace progress sound during a long jump (every 4 seconds).
 	COOLDOWN_DECLARE(progress_sound_cooldown)
 
@@ -14,43 +14,43 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/shuttle)
 	var/current_location_tag	// the tag it starts as; resolved into current_location at init
 
 	COOLDOWN_TMP_DECLARE(arrive_time) //the time at which the shuttle arrives when long jumping
-	var/process_state = IDLE_STATE // Used with SHUTTLE_FLAGS_PROCESS, as well as to store current state. Written by set_process_state().
-	var/always_process = FALSE // Automated shuttles may need idle-state checks.
+	var/process_state = IDLE_STATE as num // Used with SHUTTLE_FLAGS_PROCESS, as well as to store current state. Written by set_process_state().
+	var/always_process = FALSE as num // Automated shuttles may need idle-state checks.
 	var/category = /datum/shuttle
-	var/multiz = 0	//how many multiz levels, starts at 0 TODO Leshana - Are we porting this?
+	var/multiz = 0 as num	//how many multiz levels, starts at 0 TODO Leshana - Are we porting this?
 
 	var/ceiling_type // Type path of turf to roof over the shuttle when at multi-z landmarks. Ignored if null.
 
 
-	var/knockdown = 1 //whether shuttle downs non-buckled people when it moves
+	var/knockdown = 1 as num //whether shuttle downs non-buckled people when it moves
 
-	var/defer_initialisation = FALSE //If this this shuttle should be initialised automatically.
+	var/defer_initialisation = FALSE as num //If this this shuttle should be initialised automatically.
 									//If set to true, you are responsible for initialzing the shuttle manually.
 									//Useful for shuttles that are initialized by map_template loading, or shuttles that are created in-game or not used.
 
 	var/mothershuttle 	//tag of mothershuttle
 	var/motherdock		//tag of mothershuttle landmark, defaults to starting location
 
-	var/tmp/depart_time = 0 //Similar to above, set when the shuttle leaves when long jumping. Used for progress bars.
+	var/tmp/depart_time = 0 as num //Similar to above, set when the shuttle leaves when long jumping. Used for progress bars.
 
-	var/debug_logging = FALSE // If set to true, the shuttle will start broadcasting its debug messages to admins
+	var/debug_logging = FALSE as num // If set to true, the shuttle will start broadcasting its debug messages to admins
 
 	// Future Thoughts: Baystation put "docking" stuff in a subtype, leaving base type pure and free of docking stuff. Is this best?
 
-/datum/shuttle/var/shuttle_flags = SHUTTLE_FLAGS_NONE
+/datum/shuttle/var/shuttle_flags = SHUTTLE_FLAGS_NONE as num
 /// Long jump in transit. A field: the transit repeat runs while it is set. It is a flag rather than
 /// the destination view itself, so a landmark destroyed mid-jump still ends the jump at arrival time
 /// (falling back to the start) instead of stranding the shuttle in transit.
-/datum/shuttle/var/tmp/transit_active = FALSE
+/datum/shuttle/var/tmp/transit_active = FALSE as num
 /// Long jump in transit: the destination and start landmarks (relation views), and whether the
 /// landing warning was made.
 /datum/shuttle/var/tmp/obj/effect/shuttle_landmark/transit_dest
 /datum/shuttle/var/tmp/obj/effect/shuttle_landmark/transit_start
-/datum/shuttle/var/tmp/transit_warned = FALSE
+/datum/shuttle/var/tmp/transit_warned = FALSE as num
 /// Set by New() once the shuttle is registered with SSshuttles.
-/datum/shuttle/var/tmp/registered = FALSE
+/datum/shuttle/var/tmp/registered = FALSE as num
 /// TRUE while a registered shuttle has launch/move work (shuttle_working(), kept by refresh_working()): the 2 s step runs while it is, and an idle shuttle holds no timer.
-/datum/shuttle/var/tmp/working = FALSE
+/datum/shuttle/var/tmp/working = FALSE as num
 
 CAPABILITIES(/datum/shuttle)
 	every(5, then(PROC_REF(long_jump_transit)), when = nameof(transit_active))

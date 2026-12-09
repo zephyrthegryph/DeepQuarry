@@ -14,12 +14,12 @@ CAPABILITIES(/obj/machinery/computer/shuttle_control/specops)
 
 // Formerly /datum/shuttle/ferry/multidock/specops
 /datum/shuttle/autodock/ferry/specops
-	var/specops_countdown_time = 600	//Length of the countdown when moving the shuttle
+	var/specops_countdown_time = 600 as num	//Length of the countdown when moving the shuttle
 
 	var/obj/item/radio/intercom/announcer = null
-	var/reset_time = 0 //the world.time at which the shuttle will be ready to move again.
-	var/launch_prep = 0
-	var/cancel_countdown = 0
+	var/reset_time = 0 as num //the world.time at which the shuttle will be ready to move again.
+	var/launch_prep = 0 as num
+	var/cancel_countdown = 0 as num
 	category = /datum/shuttle/autodock/ferry/specops
 
 CAPABILITIES(/datum/shuttle/autodock/ferry/specops)
@@ -69,7 +69,7 @@ CAPABILITIES(/datum/shuttle/autodock/ferry/specops)
 	launch(user)
 	countdown_done = FALSE
 
-/datum/shuttle/autodock/ferry/specops/var/countdown_done = FALSE
+/datum/shuttle/autodock/ferry/specops/var/countdown_done = FALSE as num
 
 /datum/shuttle/autodock/ferry/specops/proc/launch_now(user)
 	if (location)
@@ -180,7 +180,7 @@ CAPABILITIES(/datum/shuttle/autodock/ferry/specops)
 	brightness_range = 5
 	brightness_power = 1
 	brightness_color = "#DA0205"
-	var/state = 0
+	var/state = 0 as num
 
 /obj/machinery/light/small/readylight/proc/set_state(new_state)
 	. = FALSE

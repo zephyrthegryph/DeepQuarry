@@ -15,7 +15,7 @@
 //(space immediately, since it's empty; planetary in parse_string_immutable()).
 
 /datum/gas_mixture/immutable
-	var/initial_temperature = TCMB
+	var/initial_temperature = TCMB as num
 
 /datum/gas_mixture/immutable/New()
 	..() // register the mixture in the arena first

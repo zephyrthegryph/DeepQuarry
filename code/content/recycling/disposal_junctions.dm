@@ -42,11 +42,11 @@ CAPABILITIES(/obj/structure/disposalpipe/junction)
 	icon_state = "pipe-j1s"
 	desc = "An underfloor disposal pipe with a package sorting mechanism."
 
-	var/sortdir = 0
+	var/sortdir = 0 as num
 
-	var/last_sort = FALSE
-	var/sort_scan = TRUE
-	var/panel_open = FALSE
+	var/last_sort = FALSE as num
+	var/sort_scan = TRUE as num
+	var/panel_open = FALSE as num
 
 /obj/structure/disposalpipe/sortjunction/proc/updatedesc()
 	desc = initial(desc)

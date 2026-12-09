@@ -16,7 +16,7 @@
 	agent = "Excess Snuggles"
 	desc = "If left untreated subject will regurgitate... puppies."
 	danger = DISEASE_HARMFUL
-	var/barklimit = 10
+	var/barklimit = 10 as num
 	var/static/list/puppy_types = list(/mob/living/simple_mob/animal/passive/dog/corgi/puppy)
 	var/static/list/plush_types = list(/obj/item/toy/plushie/orange_fox, /obj/item/toy/plushie/corgi, /obj/item/toy/plushie/robo_corgi, /obj/item/toy/plushie/pink_fox)
 

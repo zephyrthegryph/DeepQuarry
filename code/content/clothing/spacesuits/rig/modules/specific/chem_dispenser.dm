@@ -23,7 +23,7 @@
 		list(REAGENT_ID_RADIUM,        REAGENT_ID_RADIUM,        0, 80)
 		)
 
-	var/max_reagent_volume = 80 //Used when refilling.
+	var/max_reagent_volume = 80 as num //Used when refilling.
 
 /obj/item/rig_module/chem_dispenser/ninja
 	interface_desc = "Dispenses loaded chemicals directly into the wearer's bloodstream. This variant is made to be extremely light and flexible."

@@ -31,7 +31,7 @@
 	var/obj/item/technomancer_core/golem/core = null
 	var/obj/item/spell/active_spell = null // Shield and ranged spells
 	var/mob/living/master = null
-	var/casting = FALSE // Used to ensure the correct animation is played. Testing if a spell exists won't always work as some spells delete themselves upon use.
+	var/casting = FALSE as num // Used to ensure the correct animation is played. Testing if a spell exists won't always work as some spells delete themselves upon use.
 
 	var/static/list/known_spells = list(
 		"beam"				= /obj/item/spell/projectile/beam,

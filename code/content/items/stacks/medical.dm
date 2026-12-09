@@ -5,8 +5,8 @@
 	amount = 10
 	max_amount = 10
 	w_class = ITEMSIZE_SMALL
-	var/heal_brute = 0
-	var/heal_burn = 0
+	var/heal_brute = 0 as num
+	var/heal_burn = 0 as num
 	var/apply_sounds
 
 	var/upgrade_to	// The type path this stack can be upgraded to.

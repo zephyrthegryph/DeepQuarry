@@ -56,47 +56,47 @@
 	req_one_access = list(ACCESS_SECURITY, ACCESS_HEADS)
 
 	max_integrity = 80			//the turret's integrity
-	var/auto_repair = FALSE		//if 1 the turret slowly repairs itself (while armed).
+	var/auto_repair = FALSE as num		//if 1 the turret slowly repairs itself (while armed).
 	/// The ID lock starts engaged (a lasertag turret's does not).
-	var/lock_at_start = TRUE
-	var/controllock = FALSE		//if the turret responds to control panels
+	var/lock_at_start = TRUE as num
+	var/controllock = FALSE as num		//if the turret responds to control panels
 
 	var/installation = /obj/item/gun/energy/gun		//the type of weapon installed
-	var/gun_charge = 0				//the charge of the gun inserted
+	var/gun_charge = 0 as num				//the charge of the gun inserted
 	var/projectile = null			//holder for bullettype
 	var/lethal_projectile = null	//holder for the shot when emagged
-	var/reqpower = 500				//holder for power needed
-	var/turret_type = "normal"
-	var/icon_color = "blue"
-	var/lethal_icon_color = "blue"
+	var/reqpower = 500 as num				//holder for power needed
+	var/turret_type = "normal" as text
+	var/icon_color = "blue" as text
+	var/lethal_icon_color = "blue" as text
 
-	var/last_fired = FALSE			//TRUE: if the turret is cooling down from a shot, FALSE: turret is ready to fire
-	var/shot_delay = 1.5 SECONDS	//1.5 seconds between each shot
+	var/last_fired = FALSE as num			//TRUE: if the turret is cooling down from a shot, FALSE: turret is ready to fire
+	var/shot_delay = 1.5 SECONDS as num	//1.5 seconds between each shot
 
-	var/targetting_is_configurable = TRUE // if false, you cannot change who this turret attacks via its UI
-	var/check_arrest = TRUE		//checks if the perp is set to arrest
-	var/check_records = TRUE	//checks if a security record exists at all
-	var/check_weapons = FALSE	//checks if it can shoot people that have a weapon they aren't authorized to have
-	var/check_access = TRUE		//if this is active, the turret shoots everything that does not meet the access requirements
-	var/check_anomalies = TRUE	//checks if it can shoot at unidentified lifeforms (ie xenos)
-	var/check_synth	 = FALSE 	//if active, will shoot at anything not an AI or cyborg
-	var/check_all = FALSE		//If active, will fire on anything, including synthetics.
-	var/ailock = FALSE 			// AI cannot use this
-	var/check_down = FALSE		//If active, will shoot to kill when lethals are also on
+	var/targetting_is_configurable = TRUE as num // if false, you cannot change who this turret attacks via its UI
+	var/check_arrest = TRUE as num		//checks if the perp is set to arrest
+	var/check_records = TRUE as num	//checks if a security record exists at all
+	var/check_weapons = FALSE as num	//checks if it can shoot people that have a weapon they aren't authorized to have
+	var/check_access = TRUE as num		//if this is active, the turret shoots everything that does not meet the access requirements
+	var/check_anomalies = TRUE as num	//checks if it can shoot at unidentified lifeforms (ie xenos)
+	var/check_synth	 = FALSE as num 	//if active, will shoot at anything not an AI or cyborg
+	var/check_all = FALSE as num		//If active, will fire on anything, including synthetics.
+	var/ailock = FALSE as num 			// AI cannot use this
+	var/check_down = FALSE as num		//If active, will shoot to kill when lethals are also on
 	var/faction = null			//if set, will not fire at people in the same faction for any reason.
 
-	var/attacked = FALSE		//if set to TRUE, the turret gets pissed off and shoots at people nearby (unless they have sec access!)
+	var/attacked = FALSE as num		//if set to TRUE, the turret gets pissed off and shoots at people nearby (unless they have sec access!)
 
 	/// The turret's capacitors hold its power: TRUE while its area gives power, until a moment after it stops (power_change()).
-	var/power_held = TRUE
-	var/enabled = TRUE			//determines if the turret is on (the setting someone chose)
-	var/lethal = FALSE			//whether in lethal or stun mode
-	var/lethal_is_configurable = TRUE // if false, its lethal setting cannot be changed
+	var/power_held = TRUE as num
+	var/enabled = TRUE as num			//determines if the turret is on (the setting someone chose)
+	var/lethal = FALSE as num			//whether in lethal or stun mode
+	var/lethal_is_configurable = TRUE as num // if false, its lethal setting cannot be changed
 	/// It has a target in its sights (the cover is up while it engages, and it scans quickly).
-	var/engaging = FALSE
+	var/engaging = FALSE as num
 	/// A mob may be near: the scan runs. A scan that finds nobody near clears it, and a mob stirring the chunks it watches sets it again
 	/// (watch_for_mobs()), so an armed turret with nobody about does no work.
-	var/mob_near = TRUE
+	var/mob_near = TRUE as num
 	/// The mob chunks it watches (unwatched before it watches again from a new place).
 	var/list/watched_chunks
 
@@ -105,8 +105,8 @@
 
 	var/mob/living/last_target			//last target fired at, prevents turrets from erratically firing at all valid targets in range
 	/// How many machine frames the cover stays up after the turret last had a target.
-	var/timeout = 10
-	var/can_salvage = TRUE	// If false, salvaging doesn't give you anything.
+	var/timeout = 10 as num
+	var/can_salvage = TRUE as num	// If false, salvaging doesn't give you anything.
 
 
 /// Whether the turret fires now: switched on and working.
@@ -983,7 +983,7 @@ MSG_DEF_SELF(turret_frame/stuck_gun, "It is stuck to your hand, you cannot put i
 	density = TRUE
 	anchored = FALSE
 	var/target_type = /obj/machinery/porta_turret	// The type we intend to build
-	var/finish_name = "turret"	//the name applied to the product turret
+	var/finish_name = "turret" as text	//the name applied to the product turret
 
 CAPABILITIES(/obj/machinery/porta_turret_construct)
 	turret_frame()

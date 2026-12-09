@@ -2,7 +2,7 @@
 // read a field with STATE_GET(M, body_effect, field), write with STATE_SET(M, body_effect, field, value), end it with body_effect_clear(M).
 
 /datum/body_effect_state
-	var/body_effect_serial = 0
+	var/body_effect_serial = 0 as num
 	var/list/body_effect_data
 	var/list/body_effect_timers
 

@@ -12,8 +12,8 @@
 	smoke_spread = 1
 	smoke_amt = 5
 
-	var/randomise_selection = 0 //if it lets the usr choose the teleport loc or picks it from the list
-	var/invocation_area = 1 //if the invocation appends the selected area
+	var/randomise_selection = 0 as num //if it lets the usr choose the teleport loc or picks it from the list
+	var/invocation_area = 1 as num //if the invocation appends the selected area
 
 	cast_sound = SFX_EFFECTS_TELEPORT
 

@@ -6,8 +6,8 @@
 	desc = "A simple match stick, used for lighting fine smokables."
 	icon = 'icons/obj/cigarettes.dmi'
 	icon_state = "match_unlit"
-	var/burnt = 0
-	var/smoketime = 5
+	var/burnt = 0 as num
+	var/smoketime = 5 as num
 	w_class = ITEMSIZE_TINY
 
 CAPABILITIES(/obj/item/flame/match)

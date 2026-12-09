@@ -58,8 +58,8 @@
 	vore_default_contamination_color = "grey"
 	vore_default_item_mode = IM_DIGEST
 
-	var/flipped = FALSE
-	var/flip_cooldown = 0
+	var/flipped = FALSE as num
+	var/flip_cooldown = 0 as num
 
 CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/startreader)
 	configure(atom_rules(armor_spec = "melee=100;bullet=100;laser=100;energy=100;bio=100;rad=100", catalogue_data = list(/datum/category_item/catalogue/fauna/startreader)))

@@ -15,28 +15,28 @@
 
 	density = TRUE
 
-	var/default_icon_state = "secbot"
-	var/idcheck = FALSE // If true, arrests for having weapons without authorization.
-	var/check_records = FALSE // If true, arrests people without a record.
-	var/check_arrest = TRUE // If true, arrests people who are set to arrest.
-	var/arrest_type = FALSE // If true, doesn't handcuff. You monster.
-	var/declare_arrests = FALSE // If true, announces arrests over sechuds.
-	var/threat = 0 // How much of a threat something is. Set upon acquiring a target.
-	var/attacked = FALSE // If true, gives the bot enough threat assessment to attack immediately.
-	var/retaliates = TRUE //If this type of secbot should retaliate at all - so that slime securitrons don't go ballistic the second they get glomped.
+	var/default_icon_state = "secbot" as text
+	var/idcheck = FALSE as num // If true, arrests for having weapons without authorization.
+	var/check_records = FALSE as num // If true, arrests people without a record.
+	var/check_arrest = TRUE as num // If true, arrests people who are set to arrest.
+	var/arrest_type = FALSE as num // If true, doesn't handcuff. You monster.
+	var/declare_arrests = FALSE as num // If true, announces arrests over sechuds.
+	var/threat = 0 as num // How much of a threat something is. Set upon acquiring a target.
+	var/attacked = FALSE as num // If true, gives the bot enough threat assessment to attack immediately.
+	var/retaliates = TRUE as num //If this type of secbot should retaliate at all - so that slime securitrons don't go ballistic the second they get glomped.
 
-	var/is_ranged = FALSE
-	var/awaiting_surrender = 0
-	var/can_next_insult = 0			// Uses world.time
-	var/stun_strength = 60			// For humans.
-	var/xeno_harm_strength = 15 	// How hard to hit simple_mobs.
-	var/baton_glow = "#FF6A00"
+	var/is_ranged = FALSE as num
+	var/awaiting_surrender = 0 as num
+	var/can_next_insult = 0 as num			// Uses world.time
+	var/stun_strength = 60 as num			// For humans.
+	var/xeno_harm_strength = 15 as num 	// How hard to hit simple_mobs.
+	var/baton_glow = "#FF6A00" as text
 
 	var/used_weapon	= /obj/item/melee/baton	//Weapon used by the bot
 
-	var/static/threat_found_sounds = SFX_VOICE_BCRIMINAL_MIX
-	var/preparing_arrest_sounds = SFX_VOICE_BGOD_MIX // an SFX mix key (a string); subtypes may point it at another mix
-	var/static/fighting_sounds = SFX_VOICE_BIAMTHELAW_MIX
+	var/static/threat_found_sounds = SFX_VOICE_BCRIMINAL_MIX as text
+	var/preparing_arrest_sounds = SFX_VOICE_BGOD_MIX as text|null // an SFX mix key (a string); subtypes may point it at another mix
+	var/static/fighting_sounds = SFX_VOICE_BIAMTHELAW_MIX as text
 // They don't like being pulled. This is going to fuck with slimesky, but meh. //Screw you. Just screw you and your 'meh'
 /mob/living/bot/secbot/life_type_post_due()
 	return TRUE
@@ -73,7 +73,7 @@
 	req_one_access = list(ACCESS_RESEARCH, ACCESS_ROBOTICS)
 	botcard_access = list(ACCESS_RESEARCH, ACCESS_ROBOTICS, ACCESS_XENOBIOLOGY, ACCESS_XENOARCH, ACCESS_TOX, ACCESS_TOX_STORAGE, ACCESS_MAINT_TUNNELS)
 	used_weapon = /obj/item/melee/baton/slime
-	var/xeno_stun_strength = 5 // How hard to slimebatoned()'d naughty slimes. 5 works out to 2 discipline and 5 weaken.
+	var/xeno_stun_strength = 5 as num // How hard to slimebatoned()'d naughty slimes. 5 works out to 2 discipline and 5 weaken.
 
 /mob/living/bot/secbot/slime/slimesky
 	name = "Doctor Slimesky"
@@ -435,7 +435,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet)
 			slot_r_hand_str = 'icons/mob/items/righthand_hats.dmi',
 			)
 	item_state = "helmet"
-	var/created_name = "Securitron"
+	var/created_name = "Securitron" as text
 
 /**
  * The Securitron assembly: a helmet welded open, then a signaler (added by the helmet itself, see above), a prox sensor, a robot arm and a

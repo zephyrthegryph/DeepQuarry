@@ -8,7 +8,7 @@
 	requires_ntnet = FALSE
 	available_on_ntnet = TRUE
 
-	var/browsing = FALSE
+	var/browsing = FALSE as num
 	var/open_file
 	var/loaded_data
 	var/error

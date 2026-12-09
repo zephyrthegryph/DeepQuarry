@@ -6,7 +6,7 @@
 	chaos = 60
 	chaotic_threshold = EVENT_CHAOS_THRESHOLD_HIGH_IMPACT
 	enabled = FALSE // Turns out they are in fact grossly OP.
-	var/safe_for_extended = FALSE
+	var/safe_for_extended = FALSE as num
 
 /datum/event2/meta/swarm_boarder/get_weight()
 	if(istype(ticker_mode(), /datum/game_mode/extended) && !safe_for_extended)
@@ -40,7 +40,7 @@
 	announce_delay_upper_bound = 15 MINUTES
 	pod_type = /obj/structure/ghost_pod/ghost_activated/swarm_drone/event
 	desired_turf_areas = list(/area/maintenance)
-	var/announce_odds = 80
+	var/announce_odds = 80 as num
 
 /datum/event2/event/ghost_pod_spawner/swarm_boarder/melee
 	pod_type = /obj/structure/ghost_pod/ghost_activated/swarm_drone/event/melee

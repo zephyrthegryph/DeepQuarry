@@ -1,13 +1,13 @@
 //Datums for different factions that can be used by busy_space
 /datum/lore/organization
-	var/name = ""				// Organization's name
-	var/short_name = ""			// Organization's shortname (NanoTrasen for "NanoTrasen Incorporated")
-	var/acronym = ""			// Organization's acronym, e.g. 'NT' for NanoTrasen'.
-	var/desc = ""				// One or two paragraph description of the organization, but only current stuff.  Currently unused.
-	var/history = ""			// Historical discription of the organization's origins  Currently unused.
-	var/work = ""				// Short description of their work, eg "an arms manufacturer"
-	var/headquarters = ""		// Location of the organization's HQ.  Currently unused.
-	var/motto = ""				// A motto/jingle/whatever, if they have one.  Currently unused.
+	var/name = "" as text				// Organization's name
+	var/short_name = "" as text			// Organization's shortname (NanoTrasen for "NanoTrasen Incorporated")
+	var/acronym = "" as text			// Organization's acronym, e.g. 'NT' for NanoTrasen'.
+	var/desc = "" as text				// One or two paragraph description of the organization, but only current stuff.  Currently unused.
+	var/history = "" as text			// Historical discription of the organization's origins  Currently unused.
+	var/work = "" as text				// Short description of their work, eg "an arms manufacturer"
+	var/headquarters = "" as text		// Location of the organization's HQ.  Currently unused.
+	var/motto = "" as text				// A motto/jingle/whatever, if they have one.  Currently unused.
 
 	var/list/ship_prefixes	//Some might have more than one! Like NanoTrasen. Value is the mission they perform, e.g. ("ABC" = "mission desc")
 
@@ -27,10 +27,10 @@
 	var/list/ship_names
 	var/list/added_ship_names	//List of ship names to add to the above, rather than wholesale replacing
 	var/list/destination_names	//Names of static holdings that the organization's ships visit
-	var/append_ship_names = FALSE
+	var/append_ship_names = FALSE as num
 
-	var/org_type = "neutral"		//Valid options are "neutral", "corporate", "government", "system defense", "military, "smuggler", & "pirate"
-	var/autogenerate_destination_names = TRUE //Pad the destination lists with some extra random ones? see the proc below for info on that
+	var/org_type = "neutral" as text		//Valid options are "neutral", "corporate", "government", "system defense", "military, "smuggler", & "pirate"
+	var/autogenerate_destination_names = TRUE as num //Pad the destination lists with some extra random ones? see the proc below for info on that
 
 	var/slogans = list("This is a placeholder slogan, ding dong!")			//Advertising slogans. Who doesn't want more obnoxiousness on the radio? Picked at random each time the slogan event fires. This has a placeholder so it doesn't runtime on trying to draw from a 0-length list in the event that new corps are added without full support.
 

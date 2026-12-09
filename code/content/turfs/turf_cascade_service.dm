@@ -9,20 +9,20 @@ SYSTEM_DEF(turf_cascade)
 	name = "Turf Cascade"
 	periodic_runlevels = RUNLEVEL_GAME | RUNLEVEL_POSTGAME
 	/// TRUE while a step that ran out of budget waits to resume.
-	VAR_PRIVATE/resuming = FALSE
+	VAR_PRIVATE/resuming = FALSE as num
 
-	VAR_PRIVATE/next_group_time = 0 // cooldown: the next expansion
-	VAR_PRIVATE/next_group_delay = DEFAULT_CONVERSION_DELAY
+	VAR_PRIVATE/next_group_time = 0 as num // cooldown: the next expansion
+	VAR_PRIVATE/next_group_delay = DEFAULT_CONVERSION_DELAY as num
 
 	VAR_PRIVATE/list/currentrun = list()
 	/// How many of currentrun are converted already: an index cursor, so a step never removes from the front of the list one by one.
-	VAR_PRIVATE/run_at = 0
+	VAR_PRIVATE/run_at = 0 as num
 	VAR_PRIVATE/list/remaining_turf = list()
-	VAR_PRIVATE/turf_iterations = 0
+	VAR_PRIVATE/turf_iterations = 0 as num
 
 	VAR_PRIVATE/turf_replace_type = null // Turf path that turfs will be replaced with
-	VAR_PRIVATE/conversion_probability = DEFAULT_CONVERSION_PROB // Randomized rate of conversion, 0 to 100
-	VAR_PRIVATE/conversion_rate = DEFAULT_CONVERSION_RATE // Maximum number of turfs converted in each batch
+	VAR_PRIVATE/conversion_probability = DEFAULT_CONVERSION_PROB as num // Randomized rate of conversion, 0 to 100
+	VAR_PRIVATE/conversion_rate = DEFAULT_CONVERSION_RATE as num // Maximum number of turfs converted in each batch
 
 /datum/system/turf_cascade/reactions()
 	. = ..()

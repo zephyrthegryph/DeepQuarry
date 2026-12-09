@@ -44,12 +44,12 @@
 
 /datum/rx_state
 	/// The provider set generation: bumped when an activation with provides attaches or detaches (menus and reach walks key on it).
-	var/provider_gen = 0
+	var/provider_gen = 0 as num
 	/// The act generation: bumped when a published key, relation or containment of this entity changes (caches key on it).
-	var/act_gen = 0
+	var/act_gen = 0 as num
 	/// The place generation: bumped when this entity, or something it holds down its contents, moves, or its provider set changes. A cached
 	/// Menu keys on it instead of the act generation: what the rows read is tracked per key (menu_keys), only reach and contents here.
-	var/place_gen = 0
+	var/place_gen = 0 as num
 	/// key -> generation of the published keys a cached Menu read on this entity (op_menu_record_reads()): bumped by state_changed() for a
 	/// watched key only, so an unrelated change of a crewmate leaves a menu cached on its other keys valid.
 	var/list/menu_keys

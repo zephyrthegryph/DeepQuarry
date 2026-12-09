@@ -2,8 +2,8 @@
 /mob/living
 	// temp_languages (languages absorbed prey add to the pred) is a lazy state field (code/datums/sparse_vars/mob_state.dm).
 	// weight (the weightgain system's body weight, DEFAULT_MOB_WEIGHT until set) is a lazy state field (code/datums/sparse_vars/mob_state.dm).
-	var/fuzzy = 0						// Preference toggle for sharp/fuzzy icon.
-	var/vis_height = 32					// Sprite height used for resize features.
+	var/fuzzy = 0 as num						// Preference toggle for sharp/fuzzy icon.
+	var/vis_height = 32 as num					// Sprite height used for resize features.
 
 
 /// The reagents a type's venom bite may inject from creation (a trait adds to the mob's own slot instead).
@@ -1992,11 +1992,11 @@ CAPABILITIES(/datum/prompt/choice/vore_liquid_transfer)
 /datum/prompt/choice/vore_feed_review
 	timeout = 0
 	var/mob/feed_operator
-	var/feed_operator_expected = FALSE
+	var/feed_operator_expected = FALSE as num
 	var/mob/feed_prey
-	var/feed_prey_expected = FALSE
+	var/feed_prey_expected = FALSE as num
 	var/mob/feed_predator
-	var/feed_predator_expected = FALSE
+	var/feed_predator_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/vore_feed_review)
 	ref_one(nameof(feed_operator), /mob)

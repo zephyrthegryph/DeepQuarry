@@ -394,7 +394,7 @@
 	color = "#E4EC2F"
 	metabolism = 2.50
 	scannable = SCANNABLE_ADVANCED
-	var/power = 9
+	var/power = 9 as num
 	supply_conversion_value = REFINERYEXPORT_VALUE_HIGHREFINED
 	industrial_use = REFINERYEXPORT_REASON_PRECURSOR
 

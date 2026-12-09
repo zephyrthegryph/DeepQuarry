@@ -13,17 +13,17 @@
 
 	var/obj/item/reagent_containers/container = null		// This is the beaker that holds all of the biomass
 
-	var/print_delay = 100
-	var/base_print_delay = 100	// For Adminbus reasons
+	var/print_delay = 100 as num
+	var/base_print_delay = 100 as num	// For Adminbus reasons
 	var/printing
 	var/list/loaded_dna //Blood sample for DNA hashing.
-	var/malfunctioning = FALSE	// May cause rejection, or the printing of some alien limb instead!
+	var/malfunctioning = FALSE as num	// May cause rejection, or the printing of some alien limb instead!
 
-	var/complex_organs = FALSE	// Can it print more 'complex' organs?
+	var/complex_organs = FALSE as num	// Can it print more 'complex' organs?
 
-	var/anomalous_organs = FALSE	// Can it print anomalous organs?
+	var/anomalous_organs = FALSE as num	// Can it print anomalous organs?
 
-	var/engineered_organs = FALSE // Can it print advanced engineered organs that any species can use (Abductor gameplay)
+	var/engineered_organs = FALSE as num // Can it print advanced engineered organs that any species can use (Abductor gameplay)
 
 	// These should be subtypes of /obj/item/organ
 	// Costs roughly 20u Phoron (1 sheet) per internal organ, limbs are 60u for limb and extremity

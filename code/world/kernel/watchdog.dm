@@ -18,20 +18,20 @@
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/kernel_watchdog)
 /datum/kernel_watchdog // This thing pretty much just keeps poking the kernel
-	var/name = "Watchdog"
+	var/name = "Watchdog" as text
 
 	// The length of time to check on the kernel (in deciseconds).
 	// Set to 0 to disable.
-	var/processing_interval = 2 SECONDS
+	var/processing_interval = 2 SECONDS as num
 	// The alert level. For every failed poke, we drop a DEFCON level. Once we hit DEFCON 1, restart the kernel loop.
-	var/defcon = 5
+	var/defcon = 5 as num
 	//the world.time of the last check, so the kernel loop can restart US if we hang.
 	// (Real friends look out for *each other*)
-	var/lasttick = 0
+	var/lasttick = 0 as num
 
 	// The kernel's last_tick as of the previous look, to make sure it is still on track.
-	var/kernel_tick_seen = 0
-	var/running = TRUE
+	var/kernel_tick_seen = 0 as num
+	var/running = TRUE as num
 
 /datum/kernel_watchdog/New()
 	..()

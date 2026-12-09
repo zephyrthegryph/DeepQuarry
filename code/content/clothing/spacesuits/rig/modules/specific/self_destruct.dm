@@ -7,7 +7,7 @@
 	active = 1
 	permanent = 1
 	var/datum/effect/effect/system/smoke_spread/bad/smoke
-	var/smoke_strength = 8
+	var/smoke_strength = 8 as num
 
 	engage_string = "Detonate"
 
@@ -51,8 +51,8 @@ CAPABILITIES(/obj/item/rig_module/self_destruct)
 	title = "Self-destruct"
 	question = "Are you sure you want to push that button?"
 	choices = list("No", "Yes")
-	var/original_target_expected = FALSE
-	var/skip_check = FALSE
+	var/original_target_expected = FALSE as num
+	var/skip_check = FALSE as num
 
 /datum/prompt/choice/rig_self_destruct/recheck_extra()
 	var/mob/user = answerer

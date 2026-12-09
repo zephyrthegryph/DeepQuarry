@@ -58,7 +58,7 @@
 	cost = 725
 	a_drain = 0.25
 	wear = 3
-	var/used = 0
+	var/used = 0 as num
 	tick_flags = NIF_ALWAYSTICK
 	applies_to = NIF_SYNTHETIC
 	other_flags = (NIF_O_HEATSINKS)
@@ -101,7 +101,7 @@
 	illegal = TRUE
 	vended = FALSE
 	access = 999 //Prevents anyone from buying it without an emag.
-	var/laws = "Be nice to people!"
+	var/laws = "Be nice to people!" as text
 
 /datum/nifsoft/compliance/New(newloc,newlaws)
 	laws = newlaws //Sanitize before this (the disk does)
@@ -206,7 +206,7 @@ CAPABILITIES(/datum/nifsoft/sizechange)
 	illegal = TRUE
 	vended = FALSE
 	tick_flags = NIF_ALWAYSTICK
-	var/last_ads = 0
+	var/last_ads = 0 as num
 	can_uninstall = FALSE
 
 /datum/nifsoft/malware/activate()

@@ -51,20 +51,20 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 	catalogued = FALSE
 
 	/// Health-analyser level needed to see this (4 = never).
-	var/advscan = SCANNABLE_BENEFICIAL
+	var/advscan = SCANNABLE_BENEFICIAL as num
 	/// Health-analyser level needed to reveal the cure.
-	var/advscan_cure = SCANNABLE_BENEFICIAL
+	var/advscan_cure = SCANNABLE_BENEFICIAL as num
 	/// Shown on the body scanner's findings.
-	var/showscanner = FALSE
+	var/showscanner = FALSE as num
 
 	/// INJURY_* dealt to the body each tick, or null for none.
 	var/damage_kind
 	/// Damage the host organ directly instead of the body.
-	var/damage_organ = FALSE
+	var/damage_organ = FALSE as num
 	/// Amount per tick.
-	var/damage_strength = 0
+	var/damage_strength = 0 as num
 	/// Never push the harmed pool/organ past this.
-	var/damage_max = 300
+	var/damage_max = 300 as num
 
 	/// Display name of the cure reagent (the ID lives in cured_by).
 	var/cure_reagent_name
@@ -445,7 +445,7 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 /datum/prompt/text/custom_medical_review
 	timeout = 0
 	var/mob/medical_operator
-	var/medical_operator_expected = FALSE
+	var/medical_operator_expected = FALSE as num
 	var/obj/item/organ/medical_organ
 	var/datum/affliction/custom/medical_issue
 	var/list/medical_answers
@@ -482,7 +482,7 @@ CAPABILITIES(/datum/prompt/text/custom_medical_review)
 	max_value = null
 	step = null
 	var/mob/medical_operator
-	var/medical_operator_expected = FALSE
+	var/medical_operator_expected = FALSE as num
 	var/obj/item/organ/medical_organ
 	var/datum/affliction/custom/medical_issue
 	var/list/medical_answers
@@ -516,7 +516,7 @@ CAPABILITIES(/datum/prompt/number/custom_medical_review)
 /datum/prompt/choice/custom_medical_review
 	timeout = 0
 	var/mob/medical_operator
-	var/medical_operator_expected = FALSE
+	var/medical_operator_expected = FALSE as num
 	var/obj/item/organ/medical_organ
 	var/datum/affliction/custom/medical_issue
 	var/list/medical_answers

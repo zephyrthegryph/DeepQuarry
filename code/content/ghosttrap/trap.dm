@@ -15,10 +15,10 @@ GLOBAL_LIST_INIT(ghost_traps, populate_ghost_traps())
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/ghosttrap)
 /datum/ghosttrap
-	var/object = "positronic brain"
-	var/pref_check = BE_AI
-	var/ghost_trap_message = "They are occupying a positronic brain now."
-	var/ghost_trap_role = "Positronic Brain"
+	var/object = "positronic brain" as text
+	var/pref_check = BE_AI as num
+	var/ghost_trap_message = "They are occupying a positronic brain now." as text
+	var/ghost_trap_role = "Positronic Brain" as text
 	/// The offers request_player() has issued and not yet answered: target handle -> (candidate handle -> time the offer lapses). Handles, never references.
 	var/list/offers
 

@@ -39,12 +39,12 @@ CAPABILITY_TYPE(sensed, CAP_SENSED, /datum/capability/lib/sensed, key = id, id =
 	var/list/armed_levels
 	var/list/armed_stricts
 	/// The band the owner is told it is in.
-	var/band = 0
+	var/band = 0 as num
 	/// Who hears the band (a plain reference, cleared when it dies) and the proc of it that runs, x(band, was).
 	var/datum/owner
 	var/handler
 	/// The distance back past a level the value must travel to leave it (-1: the channel's).
-	var/hysteresis = -1
+	var/hysteresis = -1 as num
 	/// A declared sensing: its id on the owner. A made one (sense_gas()): the mixture and the channel read.
 	var/id
 	/// A weak handle of the mixture (a weak var holds a handle, not the datum): read with gas().
@@ -214,16 +214,16 @@ CAPABILITIES(/datum/sense_sub)
 SYSTEM_DEF(sense)
 	name = "Sensing"
 	/// The next subscriber key (Rust carries it in a 24-bit float, so it wraps well before it could be reused while live).
-	VAR_PRIVATE/next_key = 0
+	VAR_PRIVATE/next_key = 0 as num
 	/// Subscribers: key as text -> the record's token (a weak handle).
 	VAR_PRIVATE/list/subs = list()
 	/// The commands waiting for the next batch, flat (see sense_commit in sense.rs).
 	VAR_PRIVATE/list/queue = list()
 	/// Batches sent, commands sent, band records heard and handlers run (a trace for tests and the profiler).
-	var/commits = 0
-	var/commands_sent = 0
-	var/records_heard = 0
-	var/handled = 0
+	var/commits = 0 as num
+	var/commands_sent = 0 as num
+	var/records_heard = 0 as num
+	var/handled = 0 as num
 
 /datum/system/sense/reactions()
 	. = ..()

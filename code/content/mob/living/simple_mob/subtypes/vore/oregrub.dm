@@ -34,12 +34,12 @@
 	response_harm = "roughly pushes"
 
 
-	var/poison_per_bite = 2.5
-	var/poison_type = REAGENT_ID_THERMITEV //burn baby burn
-	var/poison_chance = 50
+	var/poison_per_bite = 2.5 as num
+	var/poison_type = REAGENT_ID_THERMITEV as text //burn baby burn
+	var/poison_chance = 50 as num
 
-	var/min_ore = 4
-	var/max_ore = 7
+	var/min_ore = 4 as num
+	var/max_ore = 7 as num
 
 	vore_bump_chance = 60
 	vore_bump_emote = "applies minimal effort to try and slurp up"
@@ -83,8 +83,8 @@ CAPABILITIES(/mob/living/simple_mob/vore/oregrub)
 	vore_pounce_maxhealth = 100 // They won't pounce by default, as they're passive. This is just so the nom check succeeds (and allows it to try and eat you) once you poke the damn thing. :u
 	//lavagrubs have even more armor than oregrubs
 
-	var/lava_min_ore = 6
-	var/lava_max_ore = 10
+	var/lava_min_ore = 6 as num
+	var/lava_max_ore = 10 as num
 
 	poison_per_bite = 5
 	poison_chance = 66

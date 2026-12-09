@@ -27,7 +27,7 @@ Bonus
 	symptom_delay_min = 20 SECONDS
 	symptom_delay_max = 40 SECONDS
 
-	var/unsafe = FALSE
+	var/unsafe = FALSE as num
 
 	threshold_descs = list(
 		"Stage Speed 5" = "Increases cooling speed; The host can fall below safe temperature levels.",

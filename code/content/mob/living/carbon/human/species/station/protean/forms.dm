@@ -44,9 +44,9 @@
 	/// holder_type the mob had before a form replaced it.
 	var/prior_holder_type
 	/// A switch is in progress (re-entrancy guard).
-	var/switching = FALSE
+	var/switching = FALSE as num
 	/// Resting state the current appearance was drawn for.
-	var/drawn_resting = FALSE
+	var/drawn_resting = FALSE as num
 
 
 CAPABILITIES(/datum/forms)
@@ -152,19 +152,19 @@ TYPE_TABLE_DECLARE(/datum/forms, get_form_types, list(/datum/form/human))
 // --- Forms --------------------------------------------------------------------------
 
 /datum/form
-	var/name = "form"
+	var/name = "form" as text
 	/// Short id for logs and serialisation.
-	var/id = "form"
+	var/id = "form" as text
 	/// FORM_FLAG_* for this form; powers list the flags they allow.
-	var/form_flag = NONE
+	var/form_flag = NONE as num
 	/// Draw the human body and worn gear. FALSE: the form draws itself.
-	var/draws_body = TRUE
+	var/draws_body = TRUE as num
 	/// Has per-tick upkeep in on_life(); forms without it let the forms life stage sleep.
-	var/ticks = FALSE
+	var/ticks = FALSE as num
 	/// Can hold items in its hands.
-	var/has_hands = TRUE
+	var/has_hands = TRUE as num
 	/// TREAT_REGENERATION points per tick a nanoform body may spend in this form.
-	var/regeneration = 0
+	var/regeneration = 0 as num
 	/// holder_type while in this form (null keeps the mob's own).
 	var/holder_type
 	/// Messages and sound when entering.

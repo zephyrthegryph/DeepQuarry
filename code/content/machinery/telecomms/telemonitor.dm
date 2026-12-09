@@ -9,7 +9,7 @@ MSG_DEF_SELF(tcomms_console/buffer_full, "The buffer is full: release it before 
 
 /obj/machinery/computer/telecomms
 	icon_keyboard = "tech_key"
-	var/network = "NULL"	// the network to probe
+	var/network = "NULL" as text	// the network to probe
 	var/temp = null			// the status line: list("color", "text") (the traffic console keeps its own text)
 
 
@@ -113,7 +113,7 @@ MSG_DEF_SELF(tcomms_console/buffer_full, "The buffer is full: release it before 
 	desc = "Used to traverse a telecommunication network. Helpful for debugging connection issues."
 	icon_screen = "comm_monitor"
 
-	var/screen = 0				// the screen number:
+	var/screen = 0 as num				// the screen number:
 	var/list/machinelist	// the machines located by the computer
 	var/obj/machinery/telecomms/SelectedMachine
 	circuit = VARIANT(/obj/item/circuitboard/comm_monitor)

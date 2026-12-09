@@ -22,7 +22,7 @@ Thus, the two variables affect pump operation are set in New():
 	construction_type = /obj/item/pipe/directional
 	pipe_state = "pump"
 	level = 1
-	var/base_icon = "pump"
+	var/base_icon = "pump" as text
 
 	name = "gas pump"
 	desc = "A pump that moves gas from one place to another."
@@ -40,9 +40,9 @@ Thus, the two variables affect pump operation are set in New():
 
 	use_power = USE_POWER_OFF
 
-	var/max_pressure_setting = 15000	//kPa
+	var/max_pressure_setting = 15000 as num	//kPa
 
-	var/frequency = ZERO_FREQ
+	var/frequency = ZERO_FREQ as num
 	var/id = null
 	var/datum/radio_frequency/radio_connection
 

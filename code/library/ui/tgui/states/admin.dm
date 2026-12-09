@@ -14,7 +14,7 @@ GLOBAL_PROTECT(admin_states)
 
 /datum/tgui_state/admin_state
 	/// The specific admin permissions required for the UI using this state.
-	VAR_FINAL/required_perms = R_ADMIN
+	VAR_FINAL/required_perms = R_ADMIN as num
 	/// ckeys already audited as denied by this state, so the poll logs once.
 	var/list/denied_users
 

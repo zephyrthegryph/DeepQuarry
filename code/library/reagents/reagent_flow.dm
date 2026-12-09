@@ -23,11 +23,11 @@
 /datum/reservation/reagents
 	/// The sink of a transfer (or the thing splashed).
 	var/atom/sink
-	var/flow_mode = REAGENT_FLOW_TRANSFER
+	var/flow_mode = REAGENT_FLOW_TRANSFER as num
 	/// The capacity reserved on the sink, ended with this reservation.
 	var/datum/reservation/reagents/peer
 	/// TRUE for the sink-side record: it holds capacity, not volume.
-	var/capacity_hold = FALSE
+	var/capacity_hold = FALSE as num
 
 /// The (source, sink, mode) an act's reagent op moves: the capability's flow_of(), else the held item into the target.
 /proc/reagent_flow_of(datum/act/op/A)

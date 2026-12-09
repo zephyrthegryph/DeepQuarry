@@ -29,7 +29,7 @@ Bonus
 	symptom_delay_min = 40 SECONDS
 	symptom_delay_max = 85 SECONDS
 
-	var/infective = FALSE
+	var/infective = FALSE as num
 
 	threshold_descs = list(
 		"Stage Speed 4" = "Increases the intensity of the flames.",

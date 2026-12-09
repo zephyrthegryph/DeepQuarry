@@ -126,7 +126,7 @@ CAPABILITIES(/obj/machinery/telecomms/broadcaster)
 	anchored = TRUE
 	machinetype = 6
 	produces_heat = 0
-	var/intercept = 0 // if nonzero, broadcasts all messages to syndicate channel
+	var/intercept = 0 as num // if nonzero, broadcasts all messages to syndicate channel
 
 	// Linked bluespace radios: BS_TX_RADIOS(src) transmit to it, BS_RX_RADIOS(src) receive from it.
 

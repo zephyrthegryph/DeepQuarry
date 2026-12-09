@@ -29,15 +29,15 @@
 					// 4 = Supply shuttle timer
 
 	var/picture_state	// icon_state of alert picture
-	var/message1 = ""	// message line 1
-	var/message2 = ""	// message line 2
+	var/message1 = "" as text	// message line 1
+	var/message2 = "" as text	// message line 2
 	var/index1			// display index for scrolling messages or 0 if non-scrolling
 	var/index2
 
-	var/frequency = DISPLAY_FREQ		// radio frequency
+	var/frequency = DISPLAY_FREQ as num		// radio frequency
 
-	var/friendc = 0      // track if Friend Computer mode
-	var/ignore_friendc = 0
+	var/friendc = 0 as num      // track if Friend Computer mode
+	var/ignore_friendc = 0 as num
 
 	maptext_height = 26
 	maptext_width = 32
@@ -50,14 +50,14 @@
 	var/const/STATUS_DISPLAY_TIME = 4
 	var/const/STATUS_DISPLAY_CUSTOM = 99
 
-	var/seclevel = "green"
+	var/seclevel = "green" as text
 
 	/// When the next redraw in the `refresh_token` timer slot is due (a countdown, the clock or a
 	/// scrolling message); the shuttle schedule watched in shuttle modes (SHUTTLE_SCHEDULE_*, 0
 	/// for none) and the entity whose shuttle_schedule_changed notice it observes.
-	var/tmp/refresh_at = 0
+	var/tmp/refresh_at = 0 as num
 	var/tmp/shuttle_key_token
-	var/tmp/shuttle_key_id = 0
+	var/tmp/shuttle_key_id = 0 as num
 
 /obj/machinery/status_display/proc/interaction_attackby(datum/act/op/A)
 	var/mob/user = A.actor

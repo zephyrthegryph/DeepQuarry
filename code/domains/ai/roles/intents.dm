@@ -8,7 +8,7 @@
 
 /// What an order is about: a retreat from the subject, a rally against it, a regroup on it.
 /datum/ai_intent
-	var/name = "intent"
+	var/name = "intent" as text
 	/// Who the order concerns (a relation view).
 	var/atom/subject = null
 	/// Who gave it (a relation view): the order ends with them.

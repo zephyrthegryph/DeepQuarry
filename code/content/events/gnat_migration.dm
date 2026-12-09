@@ -2,7 +2,7 @@
 	startWhen		= 0		// Start immediately
 	announceWhen	= 45	// Adjusted by setup
 	endWhen			= 75	// Adjusted by setup
-	var/gnat_cap	= 10
+	var/gnat_cap	= 10 as num
 	var/list/spawned_gnat
 
 CAPABILITIES(/datum/event/gnat_migration)

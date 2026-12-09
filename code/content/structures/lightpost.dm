@@ -9,8 +9,8 @@
 	density = TRUE
 	opacity = FALSE
 
-	var/lit = TRUE // If true, will have a glowing overlay and lighting.
-	var/festive = FALSE // If true, adds a festive bow overlay to it.
+	var/lit = TRUE as num // If true, will have a glowing overlay and lighting.
+	var/festive = FALSE as num // If true, adds a festive bow overlay to it.
 
 
 /// The glow and the light while it is lit, the bow when it is festive. The one emissive blocker is the atom's own (doc/rewrite/intended_changes.md).

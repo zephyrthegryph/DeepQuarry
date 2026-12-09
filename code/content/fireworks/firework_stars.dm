@@ -103,8 +103,8 @@
 	name = "configurable aesthetic firework star"
 	desc = "A firework star designed to paint the sky with pretty lights. This one's advanced and can be configured to specific shapes or colors."
 	icon_state = "config"
-	var/current_color = "white"
-	var/current_shape = "Random"
+	var/current_color = "white" as text
+	var/current_shape = "Random" as text
 	var/static/list/firework_shapes = list("none", "Random",
 								"a circle", "an oval", "a triangle", "a square", "a pentagon", "a hexagon", "an octagon", "a plus sign", "an x", "a star", "a spiral", "a heart", "a teardrop",
 								"a smiling face", "a winking face", "a mouse", "a cat", "a dog", "a fox", "a bird", "a fish", "a lizard", "a bug", "a butterfly", "a robot", "a dragon", "a teppi", "a catslug",

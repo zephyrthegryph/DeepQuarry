@@ -9,7 +9,7 @@ MSG_DEF_SELF(hailer/fried_slot, "The hailer is fried. You can't even fit the seq
 	item_state = "flashbang"	//looks exactly like a flash (and nothing like a flashbang)
 	w_class = ITEMSIZE_TINY
 
-	var/use_message = "Halt! Security!"
+	var/use_message = "Halt! Security!" as text
 	var/insults
 
 

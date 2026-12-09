@@ -8,7 +8,7 @@
 	missile_speed = 1.5
 	projectile_energy_cost = 800
 	equip_cooldown = 60
-	var/det_time = 20
+	var/det_time = 20 as num
 
 /obj/item/mecha_parts/mecha_equipment/weapon/ballistic/missile_rack/grenade/rigged
 	name = "jury-rigged pneumatic flashlauncher"

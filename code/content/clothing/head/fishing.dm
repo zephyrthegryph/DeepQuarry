@@ -11,9 +11,9 @@
 		slot_r_hand_str = 'icons/mob/items/righthand_hats.dmi',
 		slot_head_str = 'icons/inventory/head/mob_fishing.dmi'
 		)
-	var/slogan = ""
+	var/slogan = "" as text
 	/// -1 until rolled, so a rolled size always differs from the initial value and is saved.
-	var/hatsize = -1
+	var/hatsize = -1 as num
 	/// The hue rolled with the slogan. The look is derived from these three (apply_look()), so a
 	/// hat restored from saved state looks like the one that was saved instead of re-rolling.
 	var/colourtype

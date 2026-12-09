@@ -7,7 +7,7 @@
 	icon = 'icons/obj/toy.dmi'
 	icon_state = "revolver"
 	max_shots = 1
-	var/fake_bullets = 0
+	var/fake_bullets = 0 as num
 
 CAPABILITIES(/obj/item/toy/russian_revolver/trick_revolver)
 	rolls(nameof(fake_bullets), range_of(2, 7))

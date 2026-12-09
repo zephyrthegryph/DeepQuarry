@@ -1337,7 +1337,7 @@ GLOBAL_LIST_INIT(metainfo_fields, list(
 	title = "Game Preference"
 	multiline = TRUE
 	var/field
-	var/reopen = TRUE
+	var/reopen = TRUE as num
 	var/list/chain
 
 /mob/living/proc/metainfo_entered(datum/act/request/A)

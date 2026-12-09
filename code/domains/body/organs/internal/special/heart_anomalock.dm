@@ -7,7 +7,7 @@
 
 	COOLDOWN_DECLARE(survival_cooldown)
 	///Cooldown for the activation of the organ
-	var/survival_cooldown_time = 10 MINUTES
+	var/survival_cooldown_time = 10 MINUTES as num
 	///The lightning effect on our mob when the implant is active
 	var/mutable_appearance/lightning_overlay
 
@@ -16,9 +16,9 @@
 	///Accepted types of anomaly cores.
 	var/required_anomaly = /obj/item/assembly/signaler/anomaly/flux
 	///If this one starts with a core in.
-	var/prebuilt = FALSE
+	var/prebuilt = FALSE as num
 	///If the core is removable once socketed.
-	var/core_removable = TRUE
+	var/core_removable = TRUE as num
 
 CAPABILITIES(/obj/item/organ/internal/heart/machine/anomalock)
 	owns_one(nameof(core), /obj/item/assembly/signaler/anomaly)

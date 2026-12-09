@@ -7,9 +7,9 @@
 	force_divisor = 0.65
 	thrown_force_divisor = 0.25
 
-	var/icon_changes = 1	//Does the sprite change when you put words on it?
-	var/grave_name = ""		//Name of the intended occupant
-	var/epitaph = ""		//A quick little blurb
+	var/icon_changes = 1 as num	//Does the sprite change when you put words on it?
+	var/grave_name = "" as text		//Name of the intended occupant
+	var/epitaph = "" as text		//A quick little blurb
 
 
 /// The name and the epitaph are asked, then carved.

@@ -18,14 +18,14 @@
 	level = 1
 	/// Its radio tag (area_air_device()): a map gives it, else it is made unique.
 	var/id_tag = null
-	var/frequency = PUMPS_FREQ
+	var/frequency = PUMPS_FREQ as num
 
 	/// 1 filtering, 0 siphoning everything.
-	var/scrubbing = 1
+	var/scrubbing = 1 as num
 	/// Gas ids to scrub. Defaults to a list shared by every scrubber: never mutate it in place, assign a new list instead (copy on write).
 	var/list/scrubbing_gas
 	/// Siphoning the room in a panic.
-	var/panic = 0
+	var/panic = 0 as num
 
 
 CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)

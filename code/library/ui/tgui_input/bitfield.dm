@@ -9,10 +9,10 @@
 	var/bitset
 	// Bitfield as it was when the window opened, for the "Cancel" path.
 	var/initial_value
-	var/start_time = 0
+	var/start_time = 0 as num
 	var/timeout
-	var/submitted = FALSE
-	var/closed = FALSE
+	var/submitted = FALSE as num
+	var/closed = FALSE as num
 
 /datum/tgui_bitfield_input/New(mob/user, title, list/bitflags, current_value, allowed_edit_field, timeout)
 	src.title = title

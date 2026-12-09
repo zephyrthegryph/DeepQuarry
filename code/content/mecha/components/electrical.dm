@@ -18,7 +18,7 @@
 
 	internal_damage_flag = MECHA_INT_SHORT_CIRCUIT
 
-	var/charge_cost_mod = 1
+	var/charge_cost_mod = 1 as num
 
 /obj/item/mecha_parts/component/electrical/high_current
 	name = "efficient mecha electrical harness"

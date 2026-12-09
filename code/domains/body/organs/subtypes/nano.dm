@@ -47,7 +47,7 @@
 
 	/// Material name -> stored amount. Lazy: empty until something is stored.
 	var/list/materials
-	var/max_storage = 10000
+	var/max_storage = 10000 as num
 	organ_verbs = list(
 		/mob/living/carbon/human/proc/reagent_purge
 	)

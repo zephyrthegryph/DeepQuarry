@@ -63,9 +63,9 @@
 	hud_state = "smg_light"
 	hits_phased = TRUE
 	dephasing = TRUE
-	var/phaser_damage = 10
-	var/weaken_duration = 5
-	var/stun_duration = 3
+	var/phaser_damage = 10 as num
+	var/weaken_duration = 5 as num
+	var/stun_duration = 3 as num
 
 /obj/item/projectile/bullet/spectral/attack_mob(mob/living/target_mob, distance, miss_modifier)
 	var/incorp = is_incorporeal()

@@ -16,9 +16,9 @@
 
 	// ALLOW(instance_list): d: filled in Initialize with the vendor stock and shuffled
 	var/list/product_datums = list() //assoc list of obj spawn type to datum
-	var/is_on = FALSE
-	var/light_range_on = 2
-	var/light_power_on = 1
+	var/is_on = FALSE as num
+	var/light_range_on = 2 as num
+	var/light_power_on = 1 as num
 
 	var/obj/effect/overlay/recycler/monitor_screen
 

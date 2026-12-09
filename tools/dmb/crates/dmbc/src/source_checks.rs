@@ -212,7 +212,7 @@ fn check_all(frontend: &ColdFrontend) -> Vec<Diagnostic> {
     let var_names: std::sync::OnceLock<HashSet<SymbolId>> = std::sync::OnceLock::new();
     let var_names = || {
         var_names.get_or_init(|| {
-            tree.members().iter().filter(|member| member.kind == MemberKind::Var).map(|member| member.name).collect()
+            tree.members_in_order().map(|(_, member)| member).filter(|member| member.kind == MemberKind::Var).map(|member| member.name).collect()
         })
     };
     let mut bodies: Vec<&BodyOccurrence> = frontend.bodies.iter().collect();
@@ -707,7 +707,7 @@ fn typesof_errors(
                 reads.members_of.insert(SymbolId::of(owner));
                 let declares = tree
                     .lookup_type(SymbolId::of(owner))
-                    .is_some_and(|owner| tree.members().iter().any(|member| member.owner == owner && member.kind == MemberKind::Verb));
+                    .is_some_and(|owner| tree.members_in_order().any(|(_, member)| member.owner == owner && member.kind == MemberKind::Verb));
                 if !declares {
                     errors.push((offset, format!("{path}: undefined type path"), None));
                 }

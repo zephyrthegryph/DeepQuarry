@@ -36,9 +36,9 @@
 	attack_sound = SFX_WEAPONS_BLADESLICE
 	attacktext = list("cut", "sliced")
 
-	var/poison_type = "welder fuel"	// The reagent that gets injected when it attacks.
-	var/poison_chance = 35			// Chance for injection to occur.
-	var/poison_per_bite = 5			// Amount added per injection.
+	var/poison_type = "welder fuel" as text	// The reagent that gets injected when it attacks.
+	var/poison_chance = 35 as num			// Chance for injection to occur.
+	var/poison_per_bite = 5 as num			// Amount added per injection.
 
 CAPABILITIES(/mob/living/simple_mob/mechanical/corrupt_maint_drone)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/technology/drone/corrupt_maint_drone)))

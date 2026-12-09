@@ -6,7 +6,7 @@
 
 /datum/tgui_window/column_part
 	/// What the column page shows for it: COLUMN_PART_TGUI (a tgui interface).
-	var/kind = COLUMN_PART_TGUI
+	var/kind = COLUMN_PART_TGUI as text
 	/// The column list index a drop asked for (null: wherever the page's saved arrangement puts this interface).
 	var/at
 	/// The body height (CSS px) the entry opens at, from a native window that docked (null: the page's saved height).

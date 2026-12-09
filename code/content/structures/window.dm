@@ -11,17 +11,17 @@
 	anchored = TRUE
 	flags = ON_BORDER
 	max_integrity = 14
-	var/maximal_heat = T0C + 100 		// Maximal heat before this window begins taking damage from fire
-	var/damage_per_fire_tick = 2.0 		// Amount of damage per fire tick. Regular windows are not fireproof so they might as well break quickly.
-	var/force_threshold = 0
+	var/maximal_heat = T0C + 100 as num 		// Maximal heat before this window begins taking damage from fire
+	var/damage_per_fire_tick = 2.0 as num 		// Amount of damage per fire tick. Regular windows are not fireproof so they might as well break quickly.
+	var/force_threshold = 0 as num
 	var/ini_dir = null
-	var/state = 2
-	var/reinf = 0
+	var/state = 2 as num
+	var/reinf = 0 as num
 	var/basestate
 	var/shardtype = /obj/item/material/shard
 	var/glasstype = null // Set this in subtypes. Null is assumed strange or otherwise impossible to dismantle, such as for shuttle glass.
-	var/silicate = 0 // number of units of silicate
-	var/fulltile = FALSE // Set to true on full-tile variants.
+	var/silicate = 0 as num // number of units of silicate
+	var/fulltile = FALSE as num // Set to true on full-tile variants.
 
 /obj/structure/window/examine(mob/user)
 	. = ..()
@@ -274,7 +274,7 @@ CAPABILITIES(/obj/structure/window)
 		needs(req_welder_lit(), req(PROC_REF(is_damaged), because = MSG(window/undamaged))), begins(MSG(start/interaction/window_repair)), says(MSG(interaction/window_repair)), then(PROC_REF(weld_repair)))
 
 /// A window a player built (its constructor param).
-/obj/structure/window/var/constructed = FALSE
+/obj/structure/window/var/constructed = FALSE as num
 
 /// Setup: a window insulates, and a player-built one starts loose.
 /obj/structure/window/proc/window_setup()
@@ -313,7 +313,7 @@ CAPABILITIES(/obj/structure/window)
 	return ..()
 
 /// Which way the sprite of a slim window leans as it takes damage, rolled once (1 or -1).
-/obj/structure/window/var/tilt_sign = 1
+/obj/structure/window/var/tilt_sign = 1 as num
 
 /// The glass: a slim one leans as it takes damage, a full tile joins its neighbours; silicate lays a white sheen over either.
 /obj/structure/window/draw(datum/look/look)
@@ -528,7 +528,7 @@ CAPABILITIES(/obj/structure/window/reinforced/polarized)
 	desc = "A remote control switch for polarized windows."
 	circuit = VARIANT(/obj/item/circuitboard/electrochromic)
 	flags = WALL_ITEM
-	var/range = 7
+	var/range = 7 as num
 
 /// Old attack_hand: tint or clear the polarized windows in range that share its id.
 /obj/machinery/button/windowtint/proc/interaction_toggle(datum/act/op/A)

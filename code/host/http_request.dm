@@ -1,6 +1,6 @@
 /datum/http_request
 	var/id
-	var/in_progress = FALSE
+	var/in_progress = FALSE as num
 
 	var/method
 	var/body

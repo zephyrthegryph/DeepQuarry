@@ -17,9 +17,9 @@ CAPABILITIES(/obj/item/book/manual/wiki)
 	desc = "A reference book that links to a page of the configured web wiki, opened in your browser."
 	dat = "Nanotrasen presently does not have any resources on this topic. If you would like to know more, contact your local Central Command representative." // safety
 	/// The ending URL of the page that we link to.
-	var/page_link = ""
+	var/page_link = "" as text
 	/// Optional static intro HTML shown above the wiki link (oath text, etc.)
-	var/wiki_intro_html = ""
+	var/wiki_intro_html = "" as text
 
 /obj/item/book/manual/wiki/proc/get_wiki_url()
 	var/wiki_url = CONFIG_GET(string/wikiurl)

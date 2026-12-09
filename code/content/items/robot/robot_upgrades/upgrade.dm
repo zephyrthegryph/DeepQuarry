@@ -8,9 +8,9 @@
 	icon_state = "cyborg_upgrade"
 	///	Bitflags listing module compatibility. Used in the exosuit fabricator for creating sub-categories.
 	var/list/module_flags = NONE
-	var/locked = FALSE
-	var/require_module = FALSE
-	var/installed = FALSE
+	var/locked = FALSE as num
+	var/require_module = FALSE as num
+	var/installed = FALSE as num
 
 /obj/item/borg/upgrade/proc/action(mob/user, mob/living/silicon/robot/R)
 	if(R.stat == DEAD)
@@ -78,4 +78,4 @@
 	###############################################*/
 
 /obj/item/borg/upgrade/no_prod
-	var/hidden_from_scan = FALSE//use this for unproduceable modules you want to hide from scanning (e.g. event tools / admeme)
+	var/hidden_from_scan = FALSE as num//use this for unproduceable modules you want to hide from scanning (e.g. event tools / admeme)

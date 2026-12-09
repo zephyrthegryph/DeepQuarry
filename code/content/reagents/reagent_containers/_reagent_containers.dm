@@ -4,10 +4,10 @@
 	icon = 'icons/obj/chemical.dmi'
 	icon_state = null
 	w_class = ITEMSIZE_SMALL
-	var/amount_per_transfer_from_this = 5
-	var/max_transfer_amount = 30
-	var/min_transfer_amount = 5
-	var/volume = 30
+	var/amount_per_transfer_from_this = 5 as num
+	var/max_transfer_amount = 30 as num|null
+	var/min_transfer_amount = 5 as num
+	var/volume = 30 as num
 	/// The sensing of this container's temperature against its recipes' band edges, or null (reaction_watch.dm).
 	var/tmp/datum/sense_sub/heat/reaction_watch
 	/// The edges it senses.

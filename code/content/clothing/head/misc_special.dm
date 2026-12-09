@@ -19,7 +19,7 @@ MATERIAL_MIX(/obj/item/clothing/head/welding, list(MAT_STEEL = 3000, MAT_GLASS =
 	desc = "A head-mounted face cover designed to protect the wearer completely from space-arc eye."
 	icon_state = "welding"
 	item_state_slots = list(slot_r_hand_str = "welding", slot_l_hand_str = "welding")
-	var/up = 0
+	var/up = 0 as num
 	w_class = ITEMSIZE_NORMAL
 	var/base_state
 	flash_protection = FLASH_PROTECTION_MAJOR
@@ -126,7 +126,7 @@ CAPABILITIES(/obj/item/clothing/head/welding)
 	icon_state = "cake0"
 	special_handling = TRUE
 
-/obj/item/clothing/head/cakehat/var/onfire = FALSE
+/obj/item/clothing/head/cakehat/var/onfire = FALSE as num
 
 /obj/item/clothing/head/cakehat/proc/cakehat_step(datum/act/timer/A)
 	var/turf/location = src.loc
@@ -258,17 +258,17 @@ CAPABILITIES(/obj/item/clothing/head/santa/green)
 /obj/item/clothing/head/psy_crown
 	name = DEVELOPER_WARNING_NAME
 	desc = "A crown-of-thorns with a missing gem."
-	var/tension_threshold = 125
+	var/tension_threshold = 125 as num
 	var/cooldown = null // world.time of when this was last triggered.
-	var/cooldown_duration = 3 MINUTES // How long the cooldown should be.
+	var/cooldown_duration = 3 MINUTES as num // How long the cooldown should be.
 	var/flavor_equip = null // Message displayed to someone who puts this on their head. Drones don't get a message.
 	var/flavor_unequip = null // Ditto, but for taking it off.
 	var/flavor_drop = null // Ditto, but for dropping it.
 	var/flavor_activate = null // Ditto, for but activating.
-	var/brainloss_cost = 3 // Whenever it activates, inflict this much brainloss on the wearer, as its not good for the mind to wear things that manipulate it.
+	var/brainloss_cost = 3 as num // Whenever it activates, inflict this much brainloss on the wearer, as its not good for the mind to wear things that manipulate it.
 
 /// Put on a sentient wearer's head (and not yet dropped): it watches the wearer's tension.
-/obj/item/clothing/head/psy_crown/var/crown_worn = FALSE
+/obj/item/clothing/head/psy_crown/var/crown_worn = FALSE as num
 CAPABILITIES(/obj/item/clothing/head/psy_crown)
 	every(2 SECONDS, then(PROC_REF(psy_crown_step)), when = nameof(crown_worn))
 

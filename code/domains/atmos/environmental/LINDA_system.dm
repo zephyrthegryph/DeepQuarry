@@ -1,6 +1,6 @@
 /atom
 	///Check if atmos can pass in this atom (ATMOS_PASS_YES, ATMOS_PASS_NO, ATMOS_PASS_DENSITY, ATMOS_PASS_PROC)
-	var/can_atmos_pass = ATMOS_PASS_YES
+	var/can_atmos_pass = ATMOS_PASS_YES as num
 
 /atom/proc/can_atmos_pass(turf/target_turf, vertical = FALSE)
 	switch (can_atmos_pass)

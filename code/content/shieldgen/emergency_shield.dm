@@ -8,8 +8,8 @@
 	anchored = TRUE
 	can_atmos_pass = ATMOS_PASS_NO
 	max_integrity = 200 //The shield can only take so much beating (prevents perma-prisons)
-	var/shield_generate_power = 7500	//how much power we use when regenerating
-	var/shield_idle_power = 1500		//how much power we use when just being sustained.
+	var/shield_generate_power = 7500 as num	//how much power we use when regenerating
+	var/shield_idle_power = 1500 as num		//how much power we use when just being sustained.
 	/// The generator that projects this tile (it owns the tile in deployed_shields).
 	var/obj/machinery/shieldgen/our_owner
 
@@ -102,13 +102,13 @@ CAPABILITIES(/obj/machinery/shield)
 	var/obj/item/cell/cell
 	var/cell_type = /obj/item/cell/high
 	active = 0
-	var/malfunction = 0 //Malfunction causes parts of the shield to slowly dissapate
+	var/malfunction = 0 as num //Malfunction causes parts of the shield to slowly dissapate
 	var/list/deployed_shields
 	var/list/regenerating
-	var/is_open = 0 //Whether or not the wires are exposed
+	var/is_open = 0 as num //Whether or not the wires are exposed
 	locked = 0
-	var/check_delay = 60	//periodically recheck if we need to rebuild a shield
-	var/power_efficiency = 1 //Inverse. The lower, the more power efficient we are.
+	var/check_delay = 60 as num	//periodically recheck if we need to rebuild a shield
+	var/power_efficiency = 1 as num //Inverse. The lower, the more power efficient we are.
 	use_power = USE_POWER_OFF
 
 

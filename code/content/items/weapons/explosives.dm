@@ -7,13 +7,13 @@
 	item_state = "plasticx"
 	flags = NOBLUDGEON
 	w_class = ITEMSIZE_SMALL
-	var/timer = 10
+	var/timer = 10 as num
 	var/atom/target
-	var/open_panel = 0
-	var/blast_dev = 0
-	var/blast_heavy = 1
-	var/blast_light = 2
-	var/blast_flash = 3
+	var/open_panel = 0 as num
+	var/blast_dev = 0 as num
+	var/blast_heavy = 1 as num|null
+	var/blast_light = 2 as num
+	var/blast_flash = 3 as num
 
 /// A charge planted on something: the thing wears the charge's sprite until the charge goes off or is taken away.
 CAPABILITY_TYPE(planted_charge, CAP_PLANTED_CHARGE, /datum/capability/planted_charge, key = NONE)

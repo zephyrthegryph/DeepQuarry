@@ -7,11 +7,11 @@
 	plane = MOB_PLANE
 	use_power = USE_POWER_IDLE
 	anchored = TRUE
-	var/lit = 0
+	var/lit = 0 as num
 	var/id = null
-	var/on_icon = "sign_on"
-	var/off_icon = "sign_off"
-	var/signlight = "#E9E4AF"
+	var/on_icon = "sign_on" as text
+	var/off_icon = "sign_off" as text
+	var/signlight = "#E9E4AF" as text
 
 CAPABILITIES(/obj/machinery/holosign)
 	configure(uses_power(idle = 2, active = 4))

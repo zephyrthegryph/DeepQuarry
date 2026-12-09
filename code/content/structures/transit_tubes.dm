@@ -10,8 +10,8 @@
 	layer = ABOVE_JUNK_LAYER
 	anchored = TRUE
 	var/list/tube_dirs = null
-	var/exit_delay = 2
-	var/enter_delay = 1
+	var/exit_delay = 2 as num
+	var/enter_delay = 1 as num
 
 // A place where tube pods stop, and people can get in or out.
 // Mappers: use "Generate Instances from Directions" for this
@@ -21,8 +21,8 @@
 	icon_state = "closed"
 	exit_delay = 2
 	enter_delay = 3
-	var/pod_moving = 0
-	var/automatic_launch_time = 100
+	var/pod_moving = 0 as num
+	var/automatic_launch_time = 100 as num
 
 	var/const/OPEN_DURATION = 6
 	var/const/CLOSE_DURATION = 6
@@ -33,7 +33,7 @@
 	animate_movement = FORWARD_STEPS
 	anchored = TRUE
 	density = TRUE
-	var/moving = 0
+	var/moving = 0 as num
 	var/datum/gas_mixture/air_contents
 
 // C11: one slot for whoever's riding. Riders are spilled onto the pod's drop

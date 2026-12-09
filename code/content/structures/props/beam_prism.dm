@@ -11,11 +11,11 @@
 	layer = 3.1					//Layer over projectiles.
 	plane = -10					//Layer over projectiles.
 
-	var/rotation_lock = 0		// Can you rotate the prism at all?
-	var/free_rotate = 1			// Does the prism rotate in any direction, or only in the eight standard compass directions?
-	var/external_control_lock = 0	// Does the prism only rotate from the controls of an external switch?
-	var/degrees_from_north = 0	// How far is it rotated clockwise?
-	var/interaction_sound = SFX_MECHA_MECHMOVE04
+	var/rotation_lock = 0 as num		// Can you rotate the prism at all?
+	var/free_rotate = 1 as num			// Does the prism rotate in any direction, or only in the eight standard compass directions?
+	var/external_control_lock = 0 as num	// Does the prism only rotate from the controls of an external switch?
+	var/degrees_from_north = 0 as num	// How far is it rotated clockwise?
+	var/interaction_sound = SFX_MECHA_MECHMOVE04 as text
 
 	var/redirect_type = /obj/item/projectile/beam
 

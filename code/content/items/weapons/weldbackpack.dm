@@ -4,10 +4,10 @@
 	icon = 'icons/obj/storage.dmi'
 	icon_state = "welderpack"
 	w_class = ITEMSIZE_LARGE
-	var/max_fuel = 350
+	var/max_fuel = 350 as num
 	var/obj/item/nozzle = null //Attached welder, or other spray device.
 	var/nozzle_type = /obj/item/weldingtool/tubefed
-	var/nozzle_attached = 1
+	var/nozzle_attached = 1 as num
 
 CAPABILITIES(/obj/item/weldpack)
 	configure(item_worn(slots = SLOT_BACK))

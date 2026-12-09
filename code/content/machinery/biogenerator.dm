@@ -21,19 +21,19 @@
 	anchored = TRUE
 	circuit = VARIANT(/obj/item/circuitboard/biogenerator)
 	use_power = USE_POWER_IDLE
-	var/processing = 0
+	var/processing = 0 as num
 	var/obj/item/reagent_containers/glass/beaker = null
-	var/points = 0
-	var/build_eff = 1
-	var/eat_eff = 1
+	var/points = 0 as num
+	var/build_eff = 1 as num
+	var/eat_eff = 1 as num
 
 	var/list/item_list
 
 
 /datum/data/biogenerator_item
 	var/equipment_path = null
-	var/equipment_amt = 1
-	var/cost = 0
+	var/equipment_amt = 1 as num
+	var/cost = 0 as num
 
 /datum/data/biogenerator_item/New(name, path, amt, cost)
 	src.name = name
@@ -43,8 +43,8 @@
 
 /datum/data/biogenerator_reagent
 	var/reagent_id = null
-	var/reagent_amt = 0
-	var/cost = 0
+	var/reagent_amt = 0 as num
+	var/cost = 0 as num
 
 /datum/data/biogenerator_reagent/New(name, id, amt, cost)
 	src.name = name

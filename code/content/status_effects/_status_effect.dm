@@ -2,7 +2,7 @@
 /// This file contains their code, plus code for applying and removing them.
 /datum/status_effect
 	/// The ID of the effect. ID is used in adding and removing effects to check for duplicates, among other things.
-	var/id = "effect"
+	var/id = "effect" as text
 	/// When set initially / in on_creation, this is how long the status effect lasts in deciseconds.
 	/// While processing, this becomes the world.time when the status effect will expire.
 	/// -1 = infinite duration.
@@ -21,20 +21,20 @@
 	/// The mob affected by the status effect.
 	VAR_FINAL/mob/living/owner
 	/// How many of the effect can be on one mob, and/or what happens when you try to add a duplicate.
-	var/status_type = STATUS_EFFECT_UNIQUE
+	var/status_type = STATUS_EFFECT_UNIQUE as num
 	/// If TRUE, we call [proc/on_remove] when owner is deleted. Otherwise, we call [proc/be_replaced].
-	var/on_remove_on_mob_delete = FALSE
+	var/on_remove_on_mob_delete = FALSE as num
 	/// The typepath to the alert thrown by the status effect when created.
 	/// Status effect "name"s and "description"s are shown to the owner here.
 	var/alert_type = /atom/movable/screen/alert/status_effect
 	/// The alert itself, created in [proc/on_creation] (if alert_type is specified).
 	VAR_FINAL/atom/movable/screen/alert/status_effect/linked_alert
 	/// If TRUE, and we have an alert, we will show a duration on the alert
-	var/show_duration = FALSE
+	var/show_duration = FALSE as num
 	/// Used to define if the status effect should be using SSfastprocess or SSprocessing
-	var/processing_speed = STATUS_EFFECT_FAST_PROCESS
+	var/processing_speed = STATUS_EFFECT_FAST_PROCESS as num
 	/// Do we self-terminate when a fullheal is called?
-	var/remove_on_fullheal = FALSE
+	var/remove_on_fullheal = FALSE as num
 	/// If remove_on_fullheal is TRUE, what flag do we need to be removed?
 
 CAPABILITIES(/datum/status_effect)

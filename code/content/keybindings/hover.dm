@@ -6,7 +6,7 @@
 /// the mob, since a client is not a datum and can't hold one).
 /mob/var/tmp/atom/hovered_atom_view
 /// world.time before which hover updates are ignored.
-/client/var/tmp/hover_next_update = 0
+/client/var/tmp/hover_next_update = 0 as num
 
 /client/proc/note_hover(atom/hovered)
 	if(!hover_tracking || !COOLDOWN_FINISHED(src, hover_next_update))

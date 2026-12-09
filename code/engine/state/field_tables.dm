@@ -13,9 +13,9 @@
 	/// The var name.
 	var/field
 	/// The channel its setter raises.
-	var/channel = 0
+	var/channel = 0 as num
 	/// DERIVE_FIELD(): computed by the proc named `field`; no var, no setter.
-	var/derived = FALSE
+	var/derived = FALSE as num
 	/// DERIVE_FIELD(): its inputs, field names and raw channels (its channel is their union).
 	var/list/inputs
 

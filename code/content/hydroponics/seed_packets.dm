@@ -10,7 +10,7 @@ REGISTRY_MEMBERSHIP(/obj/item/seeds, REGISTRY_SEED_PACKS)
 
 	var/seed_type
 	var/tmp/datum/seed/seed_static
-	var/modified = 0
+	var/modified = 0 as num
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A packet of an unknown seed keeps its own.
 /obj/item/seeds/proc/seed_made(given_type)

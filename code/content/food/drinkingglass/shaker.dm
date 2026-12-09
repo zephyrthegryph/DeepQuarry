@@ -9,7 +9,7 @@
 	filling_states = list(10,20,30,40,50,60,70,80)
 	max_transfer_amount = 50
 	rim_pos = null // no fruit slices
-	var/lid_color = "black"
+	var/lid_color = "black" as text
 
 CAPABILITIES(/obj/item/reagent_containers/food/drinks/glass2/fitnessflask)
 	rolls(nameof(lid_color), pick_one(list("black", "red", "blue")))

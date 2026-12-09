@@ -10,7 +10,7 @@
 	return 30 + (GLOB.metric.count_people_in_department(DEPARTMENT_ENGINEERING) * 20) + (GLOB.metric.count_people_in_department(DEPARTMENT_SYNTHETIC) * 40)
 
 /datum/event2/event/camera_damage
-	var/camera_range = 7
+	var/camera_range = 7 as num
 
 /datum/event2/event/camera_damage/start()
 	var/obj/machinery/camera/C = acquire_random_camera()

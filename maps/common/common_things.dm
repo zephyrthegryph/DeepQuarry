@@ -53,7 +53,7 @@
 	icon = 'icons/obj/structures/stairs_64x64.dmi'
 	icon_state = ""
 	invisibility = INVISIBILITY_NONE
-	var/deathmessage = "You drift off into space, floating alone in the void until your life support runs out."
+	var/deathmessage = "You drift off into space, floating alone in the void until your life support runs out." as text
 
 /obj/effect/step_trigger/lost_in_space/Trigger(atom/movable/A) //replacement for shuttle dump zones because there's no empty space levels to dump to
 	if(ismob(A))
@@ -62,7 +62,7 @@
 
 /obj/effect/step_trigger/lost_in_space/bluespace
 	deathmessage = "Everything goes blue as your component particles are scattered throughout the known and unknown universe."
-	var/last_sound = 0
+	var/last_sound = 0 as num
 
 /obj/effect/step_trigger/lost_in_space/bluespace/Trigger(A)
 	if(ELAPSED(src, last_sound, CLOCK_WORLD) > 5 SECONDS)
@@ -157,8 +157,8 @@
 	var/list/mobs_to_pick_from
 
 	//When the below chance fails, the spawner is marked as depleted and stops spawning
-	var/prob_spawn = 100	//Chance of spawning a mob whenever they don't have one
-	var/prob_fall = 5		//Above decreases by this much each time one spawns
+	var/prob_spawn = 100 as num	//Chance of spawning a mob whenever they don't have one
+	var/prob_fall = 5 as num		//Above decreases by this much each time one spawns
 
 	//Settings to help mappers/coders have their mobs do what they want in this case
 	var/faction				//To prevent infighting if it spawns various mobs, set a faction
@@ -167,9 +167,9 @@
 
 	//Internal use only
 	var/mob/living/simple_mob/my_mob
-	var/depleted = FALSE
+	var/depleted = FALSE as num
 	/// Is it still rolling spawns? The every() below runs while it is.
-	var/spawning = FALSE
+	var/spawning = FALSE as num
 
 TRACKED(/obj/sc_away_spawner, spawning)
 

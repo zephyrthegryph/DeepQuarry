@@ -1,19 +1,19 @@
 /datum/remote_view_config
 	// Signal config for remote view. This controls what signals will be subbed to during init.
-	var/forbid_movement = TRUE
-	var/relay_movement = FALSE
-	var/use_zoom_hud = FALSE
+	var/forbid_movement = TRUE as num
+	var/relay_movement = FALSE as num
+	var/use_zoom_hud = FALSE as num
 	// Status effects that will knock us out of remote view
-	var/will_death = TRUE
-	var/will_stun = TRUE
-	var/will_weaken = TRUE
-	var/will_paralyze = TRUE
-	var/will_sleep = TRUE
-	var/will_blind = TRUE
+	var/will_death = TRUE as num
+	var/will_stun = TRUE as num
+	var/will_weaken = TRUE as num
+	var/will_paralyze = TRUE as num
+	var/will_sleep = TRUE as num
+	var/will_blind = TRUE as num
 	// Hud overrides, datum is responsible for restoring the hud state on attach and detatch
-	var/override_entire_hud = FALSE // Overrides all others, only this needs to be set if you do a fully custom hud
-	var/override_health_hud = FALSE
-	var/override_darkvision_hud = FALSE
+	var/override_entire_hud = FALSE as num // Overrides all others, only this needs to be set if you do a fully custom hud
+	var/override_health_hud = FALSE as num
+	var/override_darkvision_hud = FALSE as num
 
 /// Called when remote view finishes attaching to the mob
 /datum/remote_view_config/proc/attached_to_mob( datum/remote_view/owner_component, mob/host_mob)

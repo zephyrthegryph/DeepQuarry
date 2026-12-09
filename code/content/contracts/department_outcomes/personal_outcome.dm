@@ -5,7 +5,7 @@
 	candidate_duration = 10 MINUTES
 	max_simultaneous = 32
 	contract_type = /datum/contract/personal_outcome
-	var/minimum_personal_reputation = REPUTATION_UNFRIENDLY
+	var/minimum_personal_reputation = REPUTATION_UNFRIENDLY as num
 
 /datum/contract_definition/personal_outcome/is_available(list/context)
 	var/owner_account = context?["owner_account"]

@@ -6,7 +6,7 @@
 	name = "ore box"
 	desc = "A heavy box used for storing ore."
 	density = TRUE
-	var/last_update = 0
+	var/last_update = 0 as num
 	var/list/stored_ore
 
 CAPABILITIES(/obj/structure/ore_box)

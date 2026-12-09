@@ -75,8 +75,8 @@ CAPABILITIES(/datum/generated_station_defender_agent)
 	/// department id -> list(x, y, z) of its control console (coordinates, not turf refs: see department_turf()).
 	var/list/department_coords
 	var/list/active_patrols
-	var/casualties = 0
-	var/suppress_sensor_events = FALSE
+	var/casualties = 0 as num
+	var/suppress_sensor_events = FALSE as num
 
 CAPABILITIES(/datum/generated_station_defense_runtime)
 	links(/datum/generated_station_defense_runtime::director, /datum/generated_station_director::defense_runtime)

@@ -8,8 +8,8 @@ MATERIAL_MIX(/obj/item/mass_spectrometer, list(MAT_STEEL = 30,MAT_GLASS = 20))
 	flags = OPENCONTAINER
 
 
-	var/details = 0
-	var/recent_fail = 0
+	var/details = 0 as num
+	var/recent_fail = 0 as num
 
 
 /obj/item/mass_spectrometer/on_reagent_change()

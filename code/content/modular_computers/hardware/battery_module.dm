@@ -6,7 +6,7 @@
 	icon_state = "battery_normal"
 	critical = 1
 	malfunction_probability = 1
-	var/battery_rating = 750
+	var/battery_rating = 750 as num
 	var/obj/item/cell/battery = null
 
 CAPABILITIES(/obj/item/computer_hardware/battery_module)

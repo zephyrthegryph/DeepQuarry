@@ -1,7 +1,7 @@
 /obj/item/radio/headset
 	name = "radio headset"
 	desc = "An updated, modular intercom that fits over the head. Takes encryption keys"
-	var/radio_desc = ""
+	var/radio_desc = "" as text
 	icon_state = "headset"
 	item_state = null //To remove the radio's state
 	MATERIAL_BULK(MAT_STEEL, 75)
@@ -11,8 +11,8 @@
 						SPECIES_VOX = 'icons/inventory/hands/mob_vox.dmi',
 						SPECIES_WEREBEAST = 'icons/inventory/ears/mob_werebeast.dmi')
 
-	var/translate_binary = FALSE
-	var/translate_hive = FALSE
+	var/translate_binary = FALSE as num
+	var/translate_hive = FALSE as num
 	var/obj/item/encryptionkey/keyslot1 = null
 	var/obj/item/encryptionkey/keyslot2 = null
 	var/ks1type = null
@@ -621,7 +621,7 @@ CAPABILITIES(/obj/item/radio/headset)
 	icon = 'icons/obj/robot_component.dmi'
 	icon_state = "radio"
 	item_state = "headset"
-	var/radio_enabled = 1
+	var/radio_enabled = 1 as num
 
 /obj/item/radio/headset/mmi_radio/receive_range(freq, level)
 	if (!radio_enabled || istype(src.loc.loc, /mob/living/silicon) || istype(src.loc.loc, /obj/item/organ/internal))
@@ -640,7 +640,7 @@ CAPABILITIES(/obj/item/radio/headset)
 	item_state = "headset"
 	ks2type = /obj/item/encryptionkey/heads/ai_integrated
 	var/myAi = null    // Atlantis: Reference back to the AI which has this radio.
-	var/disabledAi = 0 // Atlantis: Used to manually disable AI's integrated radio via intellicard menu.
+	var/disabledAi = 0 as num // Atlantis: Used to manually disable AI's integrated radio via intellicard menu.
 
 /// It names the AI it is built into (the AI's owns_one(starts =)).
 /obj/item/radio/headset/heads/ai_integrated/default_child_backref()
@@ -664,18 +664,18 @@ CAPABILITIES(/obj/item/radio/headset/heads/ai_integrated)
 	item_state = "headset"
 	var/mob/living/carbon/human/wearer
 	var/effect_icon = 'icons/effects/effects.dmi'	//Cosmetic Effect that will be applied to the mob as an overlay
-	var/effect_icon_state = "arrow2"
+	var/effect_icon_state = "arrow2" as text
 	var/tmp/image/effect_overlay = null	//Reference to an overlay so we can remove it on unequip
-	var/overlay_offset_y = 32
+	var/overlay_offset_y = 32 as num
 	//Spells that will be added on equip
 	var/static/list/spells = list(/datum/spell/targeted/unrestricted/mend, /datum/spell/targeted/unrestricted/plasmastun)
 	var/list/remove_spells	//Reference to spells that'll get removed
 	/// Movement delay added while worn (a body factor, via worn_factors). Admins may edit it in-round.
-	var/slowdown_to_set = 0.5
-	var/tele_threshold = 50
-	var/telex = 16
-	var/teley = 16
-	var/telez = 0	//Set this in-round if you want a return point with fake health
+	var/slowdown_to_set = 0.5 as num
+	var/tele_threshold = 50 as num
+	var/telex = 16 as num
+	var/teley = 16 as num
+	var/telez = 0 as num	//Set this in-round if you want a return point with fake health
 
 CAPABILITIES(/obj/item/radio/headset/event)
 	configure(light_glow(range = 6, power = 0, color = "#ffaaaa"))

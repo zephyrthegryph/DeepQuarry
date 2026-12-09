@@ -8,19 +8,19 @@
 
 	circuit = VARIANT(/obj/item/circuitboard/bomb_tester)
 
-	var/icon_name = "generic"
+	var/icon_name = "generic" as text
 
 	var/obj/item/tank/tank1
 	var/obj/item/tank/tank2
 	var/obj/machinery/portable_atmospherics/canister/test_canister
 
-	var/sim_mode = BOMB_TESTER_MODE_SINGLE
-	var/sim_canister_output = 10*ONE_ATMOSPHERE
+	var/sim_mode = BOMB_TESTER_MODE_SINGLE as num
+	var/sim_canister_output = 10*ONE_ATMOSPHERE as num
 
-	var/simulating = 0
-	var/simulation_started = 0
+	var/simulating = 0 as num
+	var/simulation_started = 0 as num
 	/// after() timer that ends the running simulation, or 0.
-	var/simulation_delay = 20 SECONDS
+	var/simulation_delay = 20 SECONDS as num
 
 	var/simulation_results
 

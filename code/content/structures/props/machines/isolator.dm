@@ -3,7 +3,7 @@
 	desc = "Used to isolate and identify diseases, allowing for comparison with a remote database."
 	icon = 'icons/obj/virology.dmi'
 	icon_state = "isolator_in"
-	var/on = FALSE
+	var/on = FALSE as num
 
 CAPABILITIES(/obj/structure/prop/machine/isolator)
 	op("toggle", hand(), label("Toggle"), then(PROC_REF(interaction_toggle)))

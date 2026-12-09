@@ -49,7 +49,7 @@
 	icon = 'icons/mecha/mecha_equipment_vr.dmi'
 	icon_state = "micromech_shotgun"
 	equip_cooldown = 15
-	var/mode = 0 //0 - buckshot, 1 - beanbag, 2 - slug.
+	var/mode = 0 as num //0 - buckshot, 1 - beanbag, 2 - slug.
 	projectile = /obj/item/projectile/scatter/shotgun
 	fire_sound = SFX_WEAPONS_GUNSHOT_SHOTGUN
 	fire_volume = 80
@@ -168,7 +168,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/drill/micro)
 	energy_drain = 0
 	equip_type = EQUIP_MICRO_UTILITY
 	required_type = list(/obj/mecha/micro/utility)
-	var/orecapacity = 500
+	var/orecapacity = 500 as num
 
 /obj/item/mecha_parts/mecha_equipment/tool/micro/orescoop/action(atom/target)
 	if(!action_checks(target)) return

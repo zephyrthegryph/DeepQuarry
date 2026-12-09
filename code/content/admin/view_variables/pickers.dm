@@ -99,7 +99,7 @@
 
 /// Asks for an icon (from a file or by path) and offers to customize it (icon_state, dir, frame, moving). `pick_only` skips the customizing. The result is the icon.
 /datum/ask_sequence/picker/icon_pick
-	var/pick_only = FALSE
+	var/pick_only = FALSE as num
 	var/source_choice
 	var/icon_path
 	var/custom
@@ -185,7 +185,7 @@
 	var/list/extra_classes
 	var/list/classes
 	var/var_name
-	var/allow_finish = FALSE
+	var/allow_finish = FALSE as num
 	var/value_type
 	var/markstring
 	/// Tagged-datum choice text -> its place in the admin's tagged datums.
@@ -197,7 +197,7 @@
 	var/new_type
 	var/locate_ref
 	var/populate
-	var/item_count = 0
+	var/item_count = 0 as num
 	var/list/item
 
 /datum/ask_sequence/picker/vv_pick/initial_steps()

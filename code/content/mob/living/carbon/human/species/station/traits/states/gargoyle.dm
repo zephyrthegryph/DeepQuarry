@@ -1,16 +1,16 @@
 /datum/trait_state/gargoyle
-	var/energy = 100
-	var/transformed = FALSE
-	var/paused = FALSE
+	var/energy = 100 as num
+	var/transformed = FALSE as num
+	var/paused = FALSE as num
 	COOLDOWN_DECLARE(cooldown)
 
 	var/obj/structure/gargoyle/statue	//another easy ref
 
 	//Adjustable mod
-	var/identifier = "statue"
-	var/adjective = "hardens"
-	var/material = "stone"
-	var/tint = "#FFFFFF"
+	var/identifier = "statue" as text
+	var/adjective = "hardens" as text
+	var/material = "stone" as text
+	var/tint = "#FFFFFF" as text
 
 CAPABILITIES(/datum/trait_state/gargoyle)
 	ref_one(nameof(statue), /obj/structure/gargoyle)

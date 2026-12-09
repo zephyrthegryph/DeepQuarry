@@ -4,11 +4,11 @@ GLOBAL_LIST_INIT_TYPED(ai_icons, /datum/ai_icon, init_subtypes(/datum/ai_icon, a
 /datum/ai_icon
 	var/name
 	var/alive_icon
-	var/alive_light = "#FFFFFF"
-	var/nopower_icon = "4"
-	var/nopower_light = "#FFFFFF"
-	var/dead_icon = "ai-crash"
-	var/dead_light = "#000099"
+	var/alive_light = "#FFFFFF" as text
+	var/nopower_icon = "4" as text
+	var/nopower_light = "#FFFFFF" as text
+	var/dead_icon = "ai-crash" as text
+	var/dead_light = "#000099" as text
 
 /datum/ai_icon/New(name, alive_icon, nopower_icon, dead_icon, alive_light, nopower_light, dead_light)
 	if(name)

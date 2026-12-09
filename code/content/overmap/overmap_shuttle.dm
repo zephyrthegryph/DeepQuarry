@@ -3,8 +3,8 @@
 /datum/shuttle/autodock/overmap
 	warmup_time = 10
 
-	var/range = 1	// Short-jump craft can reach sectors one overmap tile away.
-	var/fuel_consumption = 0 //Amount of moles of gas consumed per trip; If zero, then shuttle is magic and does not need fuel
+	var/range = 1 as num	// Short-jump craft can reach sectors one overmap tile away.
+	var/fuel_consumption = 0 as num //Amount of moles of gas consumed per trip; If zero, then shuttle is magic and does not need fuel
 	var/list/obj/structure/fuel_port/fuel_ports //the fuel ports of the shuttle (but usually just one); pairs with each port's parent_shuttle
 	var/tmp/obj/effect/overmap/visitable/ship/landable/myship	//my overmap ship object
 
@@ -121,14 +121,14 @@
 	icon_state = "fuel_port"
 	density = FALSE
 	anchored = TRUE
-	var/icon_closed = "fuel_port"
-	var/icon_empty = "fuel_port_empty"
-	var/icon_full = "fuel_port_full"
-	var/opened = 0
+	var/icon_closed = "fuel_port" as text
+	var/icon_empty = "fuel_port_empty" as text
+	var/icon_full = "fuel_port_full" as text
+	var/opened = 0 as num
 	var/datum/shuttle/autodock/overmap/parent_shuttle
 	var/base_tank = /obj/item/tank/phoron
 	/// Whether a tank sits in the port, kept for the look.
-	var/loaded = FALSE
+	var/loaded = FALSE as num
 
 
 /obj/structure/fuel_port/proc/fill_starting_tank()

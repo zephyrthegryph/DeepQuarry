@@ -4,16 +4,16 @@
 SYSTEM_DEF(motiontracker)
 	name = "Motion Tracker"
 	periodic_runlevels = RUNLEVEL_GAME | RUNLEVEL_POSTGAME
-	var/hide_all = FALSE // Hide and seek mode
-	var/min_range = 2
-	var/max_range = 8
-	var/all_echos_round = 0
-	var/all_pings_round = 0
+	var/hide_all = FALSE as num // Hide and seek mode
+	var/min_range = 2 as num
+	var/max_range = 8 as num
+	var/all_echos_round = 0 as num
+	var/all_pings_round = 0 as num
 	var/list/queued_echo_turfs = list()
 	var/list/currentrun = list()
 	var/list/expended_echos = list()
 	/// TRUE while an echo pass that ran out of budget waits to resume.
-	VAR_PRIVATE/echo_resuming = FALSE
+	VAR_PRIVATE/echo_resuming = FALSE as num
 
 /datum/system/motiontracker/stat_entry(msg)
 	var/count = 0

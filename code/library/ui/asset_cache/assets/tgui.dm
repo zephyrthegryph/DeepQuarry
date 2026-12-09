@@ -4,7 +4,7 @@
 /// scripts run in the order they download in. A live (development) generation is one unsplit bundle and lists none.
 /datum/asset/simple/tgui
 	keep_local_name = TRUE
-	var/is_tgui_shell = TRUE
+	var/is_tgui_shell = TRUE as num
 	assets = list(
 		"tgui-shared.bundle.js" = file("tgui/public/tgui-shared.bundle.js"),
 		"tgui.bundle.js" = file("tgui/public/tgui.bundle.js"),
@@ -15,7 +15,7 @@
 /// generation-specific so registering a new shell never replaces an older one.
 /datum/asset/simple/tgui_live_generation
 	keep_local_name = TRUE
-	var/is_tgui_shell = TRUE
+	var/is_tgui_shell = TRUE as num
 	var/asset_directory
 	var/generation_id
 
@@ -47,7 +47,7 @@
 /datum/asset/simple/namespaced/tgui_chunks
 	keep_local_name = TRUE
 	cross_round_cachable = TRUE
-	var/asset_directory = "tgui/public"
+	var/asset_directory = "tgui/public" as text
 	var/list/allowed_assets
 
 /datum/asset/simple/namespaced/tgui_chunks/register()

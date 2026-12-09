@@ -40,11 +40,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 	var/cmp = GLOBAL_PROC_REF(cmp_numeric_asc)
 
 	//whether we are sorting list keys (0: L[i]) or associated values (1: L[L[i]])
-	var/associative = 0
+	var/associative = 0 as num
 
 	//This controls when we get *into* galloping mode.  It is initialized to MIN_GALLOP.
 	//The mergeLo and mergeHi methods nudge it higher for random data, and lower for highly structured data.
-	var/minGallop = MIN_GALLOP
+	var/minGallop = MIN_GALLOP as num
 
 	//Stores information regarding runs yet to be merged.
 	//Run i starts at runBase[i] and extends for runLen[i] elements.

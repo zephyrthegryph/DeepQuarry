@@ -25,19 +25,19 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/schema)
 	/// flags: the declared flag values.
 	var/list/flag_values
 	var/max_len
-	var/sanitize = SANITIZE_NONE
+	var/sanitize = SANITIZE_NONE as num
 	/// ref / path / row: the type the value must be (or descend from).
 	var/type_of
 	/// list_of / map_of: the member schemas.
 	var/datum/schema/member
 	var/datum/schema/key_schema
 	var/default
-	var/has_default = FALSE
+	var/has_default = FALSE as num
 	/// normalize = a holder proc name (x(datum/act/A, value)): run after validation, returns the value to store.
 	var/normalize
 	var/on_invalid
 	var/reason
-	var/persist = FALSE
+	var/persist = FALSE as num
 	/// The source text the declaration macro kept ("num(0, MAX_PUMP_PRESSURE, step = 1)"), for the range text.
 	var/source_text
 

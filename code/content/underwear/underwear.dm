@@ -44,12 +44,12 @@
 * Category entries *
 *******************/
 /datum/category_item/underwear
-	var/always_last = FALSE          // Should this entry be sorte last?
-	var/is_default = FALSE           // Should this entry be considered the default for its type?
+	var/always_last = FALSE as num          // Should this entry be sorte last?
+	var/is_default = FALSE as num           // Should this entry be considered the default for its type?
 	var/icon = 'icons/mob/human.dmi' // Which icon to get the underwear from
 	var/icon_state                   // And the particular item state
 	var/list/tweaks         // Underwear customizations.
-	var/has_color = FALSE
+	var/has_color = FALSE as num
 
 /datum/category_item/underwear/New()
 	if(has_color)

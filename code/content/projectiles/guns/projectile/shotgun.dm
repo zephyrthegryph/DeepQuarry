@@ -22,9 +22,9 @@
 	projectile_type = /obj/item/projectile/bullet/shotgun
 	handle_casings = HOLD_CASINGS
 	COOLDOWN_DECLARE(pump_cooldown) 			//To prevent spammage
-	var/action_sound = SFX_WEAPONS_SHOTGUNPUMP
-	var/empty_sprite = 0 		//This is just a dirty var so it doesn't fudge up.
-	var/pump_animation = "winchester-pump"	//You put the reference to the animation in question here. Frees up namming. Ex: "shotgun_old_pump" or "sniper_cycle"
+	var/action_sound = SFX_WEAPONS_SHOTGUNPUMP as text
+	var/empty_sprite = 0 as num 		//This is just a dirty var so it doesn't fudge up.
+	var/pump_animation = "winchester-pump" as text|null	//You put the reference to the animation in question here. Frees up namming. Ex: "shotgun_old_pump" or "sniper_cycle"
 
 	special_weapon_handling = TRUE
 
@@ -120,7 +120,7 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/pump/combat)
 	caliber = "12g"
 	ammo_type = /obj/item/ammo_casing/a12g/beanbag
 
-	var/sawn_off = FALSE
+	var/sawn_off = FALSE as num
 
 	burst_delay = 0
 	firemodes = list(
@@ -238,7 +238,7 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/pump/combat/warden)
 	projectile_type = /obj/item/projectile/bullet/shotgun
 	one_handed_penalty = 30 //You madman, one-handing a 12g shotgun.
 	recoil = 5 //Unfold the damn stock you fool!
-	var/stock = FALSE
+	var/stock = FALSE as num
 
 /obj/item/gun/projectile/shotgun/compact/proc/toggle_stock()
 	var/mob/living/user = loc

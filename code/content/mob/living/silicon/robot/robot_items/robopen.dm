@@ -4,7 +4,7 @@
 /obj/item/pen/robopen
 	desc = "A black ink printing attachment with a paper naming mode."
 	name = "Printing Pen"
-	var/mode = 1
+	var/mode = 1 as num
 	special_handling = TRUE
 
 CAPABILITIES(/obj/item/pen/robopen)

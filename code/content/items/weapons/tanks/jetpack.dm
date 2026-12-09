@@ -19,9 +19,9 @@
 	item_state_slots = list(slot_r_hand_str = "jetpack", slot_l_hand_str = "jetpack")
 	distribute_pressure = ONE_ATMOSPHERE*O2STANDARD
 	var/datum/effect/effect/system/ion_trail_follow/ion_trail
-	var/on = 0.0
-	var/stabilization_on = 0
-	var/volume_rate = 500              //Needed for borg jetpack transfer
+	var/on = 0.0 as num
+	var/stabilization_on = 0 as num
+	var/volume_rate = 500 as num              //Needed for borg jetpack transfer
 
 /// Declared setup: prepare ion trail, after its parents initialize.
 /obj/item/tank/jetpack/proc/prepare_ion_trail()

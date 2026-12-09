@@ -78,11 +78,11 @@ MSG_DEF_SELF(chem_funnel/has_filter, "There is a filter in the funnel already.")
 	icon_state = "pillA"
 	w_class = ITEMSIZE_TINY
 	/// How much it can take before it is full: units of contaminant and of product kept.
-	var/capacity = 30
+	var/capacity = 30 as num
 	/// Units of product kept back per unit of product passed, while it still works.
-	var/retention = FILTER_RETENTION_PAPER
+	var/retention = FILTER_RETENTION_PAPER as num
 	/// Capacity used so far.
-	var/used = 0
+	var/used = 0 as num
 
 /// The share of capacity left (1 fresh, 0 full): how well it works.
 /obj/item/chem_filter/proc/freshness()
@@ -189,7 +189,7 @@ MSG_DEF_SELF(chem_funnel/has_filter, "There is a filter in the funnel already.")
 	capacity = 40
 	retention = FILTER_RETENTION_SORBENT
 	/// The registered name of the material it is made of.
-	var/material_name = MAT_STEEL
+	var/material_name = MAT_STEEL as text
 
 CAPABILITIES(/obj/item/chem_filter/sorbent)
 	param(nameof(material_name), pos = 1)

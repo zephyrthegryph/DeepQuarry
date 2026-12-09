@@ -4,7 +4,7 @@ GLOBAL_REAL(Tracy, /datum/tracy)
 
 /datum/tracy
 	/// Is byond-tracy enabled and running?
-	VAR_FINAL/enabled = FALSE
+	VAR_FINAL/enabled = FALSE as num
 	/// The error text, if initializing byond-tracy errored.
 	VAR_FINAL/error
 	/// A description of what / who enabled byond-tracy.

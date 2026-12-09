@@ -5,7 +5,7 @@
 	pass_flags = PASSTABLE | PASSGLASS | PASSGRILLE
 	damage = 40
 	eyeblur = 4
-	var/frequency = 1
+	var/frequency = 1 as num
 	hitscan = 1
 	invisibility = INVISIBILITY_BADMIN	//beam projectiles are invisible as they are rendered by the effect engine
 	hitsound_wall = SFX_WEAPONS_EFFECTS_SEARWALL
@@ -257,7 +257,7 @@ CAPABILITIES(/obj/item/projectile/beam/emitter)
 	var/list/allowed_suits
 
 	///How much damage we do to the tag vest.
-	var/tag_damage = 1
+	var/tag_damage = 1 as num
 
 	combustion = FALSE
 

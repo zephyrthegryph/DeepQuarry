@@ -3,7 +3,7 @@
 //
 /obj/machinery/atmospherics/pipe/tank
 	/// Its sprite (the map sprite is "<this>_map").
-	var/tank_state = "air"
+	var/tank_state = "air" as text
 	icon = 'icons/atmos/tank.dmi'
 	icon_state = "air_map"
 
@@ -11,7 +11,7 @@
 	desc = "A large vessel containing pressurized gas."
 
 	volume = 10000 //in liters, 1 meters by 1 meters by 2 meters ~tweaked it a little to simulate a pressure tank without needing to recode them yet
-	var/start_pressure = 75*ONE_ATMOSPHERE
+	var/start_pressure = 75*ONE_ATMOSPHERE as num
 
 	layer = ATMOS_LAYER
 	level = 1

@@ -6,7 +6,7 @@
 	icon_state = "concussion"
 	item_state = "grenade"
 
-	var/blast_radius = 5
+	var/blast_radius = 5 as num
 
 /obj/item/grenade/concussion/detonate()
 	..()

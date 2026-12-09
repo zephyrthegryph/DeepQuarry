@@ -3,14 +3,14 @@
 	var/path
 
 	//The ai type path to be assigned to the mob
-	var/use_custom_ai = FALSE
-	var/ai_type = ""
-	var/faction = ""
-	var/intent = ""
-	var/new_path = TRUE	//Sets default ai vars based on path. Tracked explicitly because tgui_act wouldn't make it work, used in tgui_data thusly
+	var/use_custom_ai = FALSE as num
+	var/ai_type = "" as text|null
+	var/faction = "" as text
+	var/intent = "" as text
+	var/new_path = TRUE as num	//Sets default ai vars based on path. Tracked explicitly because tgui_act wouldn't make it work, used in tgui_data thusly
 
 	// Defines if the location of the spawned mob should be bound of the users position
-	var/loc_lock = FALSE
+	var/loc_lock = FALSE as num
 
 /datum/eventkit/mob_spawner/New()
 	. = ..()

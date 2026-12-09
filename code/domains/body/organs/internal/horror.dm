@@ -68,9 +68,9 @@ CAPABILITIES(/obj/item/organ/internal/appendix/horror)
 	decays = FALSE
 	can_reject = FALSE
 	meat_type = /obj/item/reagent_containers/food/snacks/meat/worm
-	var/escaping = FALSE
-	var/escaping_attempts = 0
-	var/entering_vent = FALSE
+	var/escaping = FALSE as num
+	var/escaping_attempts = 0 as num
+	var/entering_vent = FALSE as num
 	/// The vent we're escaping into: a relation view, null once it is deleted.
 	var/obj/machinery/atmospherics/unary/vent_pump/entry_vent
 
@@ -193,7 +193,7 @@ CAPABILITIES(/obj/item/organ/internal/intestine/horror)
 	decays = FALSE
 	can_reject = FALSE
 	meat_type = /obj/item/reagent_containers/food/snacks/meat/worm
-	var/spider_chance = 10 //for admemes
+	var/spider_chance = 10 as num //for admemes
 
 /obj/item/organ/internal/stomach/horror/organ_tick(cycles)
 	..()
@@ -222,7 +222,7 @@ CAPABILITIES(/obj/item/organ/internal/intestine/horror)
 	can_reject = FALSE
 	meat_type = /obj/item/reagent_containers/food/snacks/meat/worm
 	will_assist_languages = list(LANGUAGE_REDSPACE)
-	var/speak_chance = 25 //25% chance to speak Daemon every 10 ticks
+	var/speak_chance = 25 as num //25% chance to speak Daemon every 10 ticks
 	var/datum/language/redspace
 	mute = TRUE //You can only speak the hivemind language~
 

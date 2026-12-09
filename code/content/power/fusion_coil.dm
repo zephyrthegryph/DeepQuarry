@@ -4,15 +4,15 @@ MATERIAL_MIX(/obj/item/fusion_coil, list(MAT_STEEL = 6000, MAT_COPPER = 4000, MA
 	desc = "A special heavy-duty battery used to recharge SMES units. It dumps its entire power reserve into the SMES unit at once, and cannot be recharged locally. Safety systems on the coil itself mean it can't be used on charged SMES units if it would put them over their capacity."
 	icon = 'icons/obj/power_cells.dmi'
 	icon_state = "fc_spent"
-	var/light_color_danger = "#D04E4C"
+	var/light_color_danger = "#D04E4C" as text
 	item_state = "egg6"
 
 	//these things are big and heavy, they're awkward to transport, and you can't throw them very far
 	w_class = ITEMSIZE_LARGE
 
-	var/coil_charged = TRUE	//have we been discharged into something yet?
-	var/coil_damaged = FALSE	//have we been damaged? one hit is fine, but two direct hits will explode us if we're charged
-	var/coil_charge = 4800000	//how much power do we dump into the SMES on use? restores the main (if unupgraded) by 20%, or engine by 80%
+	var/coil_charged = TRUE as num	//have we been discharged into something yet?
+	var/coil_damaged = FALSE as num	//have we been damaged? one hit is fine, but two direct hits will explode us if we're charged
+	var/coil_charge = 4800000 as num	//how much power do we dump into the SMES on use? restores the main (if unupgraded) by 20%, or engine by 80%
 
 CAPABILITIES(/obj/item/fusion_coil)
 	configure(item_worn(worn_factors = alist(STAT_ITEM_ENCUMBRANCE = 1)))

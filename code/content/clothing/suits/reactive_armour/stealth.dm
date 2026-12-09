@@ -4,14 +4,14 @@
 	cooldown_message = span_danger("The reactive stealth system activates, but is not charged enough to fully cloak!")
 	emp_message = span_warning("The reactive stealth armor's threat assessment system crashes...")
 	///when triggering while on cooldown will only flicker the alpha slightly. this is how much it removes.
-	var/cooldown_alpha_removal = 50
+	var/cooldown_alpha_removal = 50 as num
 	///cooldown alpha flicker- how long it takes to return to the original alpha
-	var/cooldown_animation_time = 3 SECONDS
+	var/cooldown_animation_time = 3 SECONDS as num
 	///how long they will be fully stealthed
-	var/stealth_time = 4 SECONDS
+	var/stealth_time = 4 SECONDS as num
 	///how long it will animate back the alpha to the original
-	var/animation_time = 2 SECONDS
-	var/in_stealth = FALSE
+	var/animation_time = 2 SECONDS as num
+	var/in_stealth = FALSE as num
 
 /obj/item/clothing/suit/armor/reactive/stealth/cooldown_activation(mob/living/carbon/human/owner)
 	if(in_stealth)

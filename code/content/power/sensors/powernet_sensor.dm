@@ -16,14 +16,14 @@
 	icon = 'icons/obj/objects.dmi'
 	icon_state = "floor_beacon" // If anyone wants to make better sprite, feel free to do so without asking me.
 
-	var/name_tag = "#UNKN#" // ID tag displayed in list of powernet sensors. Each sensor should have it's own tag!
-	var/long_range = 0		// If 1, sensor reading will show on all computers, regardless of Zlevel
+	var/name_tag = "#UNKN#" as text // ID tag displayed in list of powernet sensors. Each sensor should have it's own tag!
+	var/long_range = 0 as num		// If 1, sensor reading will show on all computers, regardless of Zlevel
 
 	var/list/history = list() // ALLOW(instance_list): the sensor's reading history: appended to on every update, always in use
-	var/record_size = 60
-	var/record_interval = 50
+	var/record_size = 60 as num
+	var/record_interval = 50 as num
 	/// When the next history sample is due.
-	var/next_record = 0
+	var/next_record = 0 as num
 	/// The grid's supply and demand since its last change (null while unwired): every sample due until the next change holds them.
 	var/held_supply
 	var/held_demand

@@ -10,8 +10,8 @@
 	symptom_delay_min = 1
 	symptom_delay_max = 1
 
-	var/toxheal = FALSE
-	var/cellheal = FALSE
+	var/toxheal = FALSE as num
+	var/cellheal = FALSE as num
 
 	threshold_descs = list(
 		"Stage Speed 6" = "The disease also kills off contaminated cells, converting Toxin damage to Brute damage, at an efficient rate.",

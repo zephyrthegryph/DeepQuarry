@@ -6,9 +6,9 @@
 	icon_state = "shock"
 
 /// Percent of visibility, 0 is visible, 1 is fully invisible.
-/obj/item/borg/cloak/var/cloak_strength = 0.5
+/obj/item/borg/cloak/var/cloak_strength = 0.5 as num
 /// If the cloak is on.
-/obj/item/borg/cloak/var/active = FALSE
+/obj/item/borg/cloak/var/active = FALSE as num
 CAPABILITIES(/obj/item/borg/cloak)
 	op("set_level", in_hand(), then(PROC_REF(cloak_ask_level)))
 	op("strength", menu(button = "Toggle Cloak Strength"), label("Toggle Cloak Strength"), needs(carried()), then(PROC_REF(cloak_ask_level)))
@@ -91,9 +91,9 @@ CAPABILITIES(/obj/item/borg/cloak)
 	on_created_text = span_warning("You become harder to see.")
 	on_expired_text = span_notice("You become fully visible once more.")
 	///How many hits it can sustain before the cloak drops
-	var/cloak_durability = 3
+	var/cloak_durability = 3 as num
 	///How slow we are to reset the hit counter.
-	var/hit_dissipation = 5 SECONDS //How long we wait before resetting the hit counter.
+	var/hit_dissipation = 5 SECONDS as num //How long we wait before resetting the hit counter.
 
 	stacks = MODIFIER_STACK_FORBID
 
@@ -102,11 +102,11 @@ CAPABILITIES(/obj/item/borg/cloak)
 	/// Alpha while cloaked (0..255), from the module's strength.
 	var/visibility
 	///How many times we have been hit in a short succession.
-	var/times_hit = 0
+	var/times_hit = 0 as num
 	///When we were last hit.
-	var/last_hit_time = 0
+	var/last_hit_time = 0 as num
 	///If our cloak is currently up or not
-	var/cloaked = TRUE
+	var/cloaked = TRUE as num
 	///Body factors while the cloak is up (built once from the module's strength).
 	var/alist/cloaked_factors
 

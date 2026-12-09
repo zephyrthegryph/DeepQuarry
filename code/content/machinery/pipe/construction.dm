@@ -15,9 +15,9 @@ Buildable meters
 	item_state = "buildpipe"
 	w_class = ITEMSIZE_NORMAL
 	level = 2
-	var/piping_layer = PIPING_LAYER_DEFAULT
+	var/piping_layer = PIPING_LAYER_DEFAULT as num
 	var/dispenser_class // Tells the dispenser what orientations we support, so RPD can show previews.
-	var/material_liner_integrity = 100
+	var/material_liner_integrity = 100 as num
 
 // One subtype for each way components connect to neighbors
 /obj/item/pipe/directional
@@ -30,7 +30,7 @@ Buildable meters
 	dispenser_class = PIPE_TRINARY
 /obj/item/pipe/trinary/flippable
 	dispenser_class = PIPE_TRIN_M
-	var/mirrored = FALSE
+	var/mirrored = FALSE as num
 /obj/item/pipe/quaternary
 	dispenser_class = PIPE_ONEDIR
 
@@ -266,7 +266,7 @@ CAPABILITIES(/obj/item/pipe)
 	icon_state = "meter"
 	item_state = "buildpipe"
 	w_class = ITEMSIZE_LARGE
-	var/piping_layer = PIPING_LAYER_DEFAULT
+	var/piping_layer = PIPING_LAYER_DEFAULT as num
 
 MSG_DEF_SELF(pipe_meter/no_pipe, "You need to fasten it to a pipe!")
 MSG_DEF_SELF(pipe_meter/fastened, "You fasten the meter to the pipe.")
@@ -301,7 +301,7 @@ CAPABILITIES(/obj/item/pipe_meter)
 	w_class = ITEMSIZE_LARGE
 	var/label = null
 	var/id_tag
-	var/output = 3
+	var/output = 3 as num
 
 MSG_DEF_SELF(pipe_gsensor/fastened, "You fasten the sensor down.")
 

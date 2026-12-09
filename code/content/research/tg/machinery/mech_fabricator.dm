@@ -20,22 +20,22 @@ MSG_DEF_SELF(exofab/processing, "It is currently processing! Please wait until c
 	circuit = VARIANT(/obj/item/circuitboard/mechfab)
 
 	/// Type of designs to grab
-	var/fab_type = MECHFAB
+	var/fab_type = MECHFAB as num
 
 	/// Current items in the build queue.
 	var/list/datum/design_techweb/queue = list() // ALLOW(instance_list): d: the build queue; kept index-parallel with queue_producer_accounts
 	/// Producer account parallel to each queued design.
 	var/list/queue_producer_accounts = list() // ALLOW(instance_list): d: kept index-parallel with queue (Cut() by index)
-	var/current_producer_account = 0
+	var/current_producer_account = 0 as num
 
 	/// The job ID of the part currently being processed. This is used for ordering list items for the client UI.
-	var/top_job_id = 0
+	var/top_job_id = 0 as num
 
 	/// Coefficient for the speed of item building. Based on the installed parts.
-	var/time_coeff = 1
+	var/time_coeff = 1 as num
 
 	/// Coefficient for the efficiency of material usage in item building. Based on the installed parts.
-	var/component_coeff = 1
+	var/component_coeff = 1 as num
 
 	/// Reference to the techweb.
 	var/tmp/datum/techweb/stored_research_static
@@ -56,13 +56,13 @@ MSG_DEF_SELF(exofab/processing, "It is currently processing! Please wait until c
 	var/drop_direction = SOUTH
 
 	/// The queue is being built, one part after another.
-	var/process_queue = FALSE
+	var/process_queue = FALSE as num
 	/// A finished part held because its exit was blocked.
 	var/obj/item/stored_part
 	/// The design of the part being made now.
 	var/datum/design_techweb/being_built
 	/// How long the part being made takes in all (its timer is "exofab_part").
-	var/part_time = 0
+	var/part_time = 0 as num
 
 
 CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)

@@ -10,11 +10,11 @@
 
 	var/adult_form
 	var/dead_icon
-	var/amount_grown = 0
-	var/max_grown = 200
-	var/time_of_birth = 0
+	var/amount_grown = 0 as num
+	var/max_grown = 200 as num
+	var/time_of_birth = 0 as num
 	var/language
-	var/can_namepick_as_adult = 0
+	var/can_namepick_as_adult = 0 as num
 	var/adult_name
 	var/instance_num
 	gender = NEUTER

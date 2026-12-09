@@ -20,12 +20,12 @@
 
 /datum
 	/// The outputs queued for a refresh this frame (DEP_* bits), 0 when not queued.
-	var/tmp/refresh_queued = 0
+	var/tmp/refresh_queued = 0 as num
 	/// The channels raised since the last refresh (on_state_changed() reads them).
-	var/tmp/refresh_bits = 0
+	var/tmp/refresh_bits = 0 as num
 	/// The refresh_drain() pass that last ran this entity's outputs (GLOB.refresh_drain_pass): an entity runs at most once per pass, and a mark that lands
 	/// during its own run waits for the next pass.
-	var/tmp/refresh_pass = 0
+	var/tmp/refresh_pass = 0 as num
 
 /// The atom whose Initialize() is running: state_changed() treats its writes as a not-yet-initialized atom's.
 GLOBAL_DATUM(atom_initializing, /atom)

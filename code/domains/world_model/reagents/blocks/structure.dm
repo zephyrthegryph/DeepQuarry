@@ -95,7 +95,7 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 	/// The reagent that declares this structure (set when it is registered, chem_blocks_build()); null for one a process made along the way.
 	var/reagent_id
 	/// The canonical text of the structure: two structures are the same chemical when their keys are.
-	var/key = ""
+	var/key = "" as text
 	/// The derived tags (CHEM_TAG_*).
 	var/list/tags
 

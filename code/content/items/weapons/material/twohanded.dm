@@ -18,14 +18,14 @@
  */
 /obj/item/material/twohanded
 	w_class = ITEMSIZE_HUGE
-	var/wielded = 0
-	var/force_wielded = 0
+	var/wielded = 0 as num
+	var/force_wielded = 0 as num
 	var/force_unwielded
 	var/wieldsound = null
 	var/unwieldsound = null
 	var/base_icon
 	var/base_name
-	var/unwielded_force_divisor = 0.25
+	var/unwielded_force_divisor = 0.25 as num
 
 CAPABILITIES(/obj/item/material/twohanded)
 	configure(item_sounds(hit = SFX_SWING_HIT, drop = SFX_ITEMS_DROP_SWORD, pickup = SFX_ITEMS_PICKUP_SWORD))
@@ -324,10 +324,10 @@ CAPABILITIES(/obj/item/material/twohanded/longsword)
 	force_wielded = 18	//a bit stronger than a stun baton
 	force_divisor = 0.45
 	unwielded_force_divisor = 0.1
-	var/base_parry_chance = 20
-	var/disarm_defense = 1.5	//bonus multiplier to parry rate when in disarm stance
-	var/stun_chance = 25	//chance to weaken an opponent when used in disarm stance only, remembering that disarm also halves damage dealt
-	var/stun_duration = 2
+	var/base_parry_chance = 20 as num
+	var/disarm_defense = 1.5 as num	//bonus multiplier to parry rate when in disarm stance
+	var/stun_chance = 25 as num	//chance to weaken an opponent when used in disarm stance only, remembering that disarm also halves damage dealt
+	var/stun_duration = 2 as num
 
 CAPABILITIES(/obj/item/material/twohanded/staff)
 	configure(item_combat(attack_verbs = list("struck","smashed","thumped","thrashed","beaten","slammed","battered"), edge = FALSE, sharp = FALSE))

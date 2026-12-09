@@ -2,7 +2,7 @@
 	name = "sonadile"
 	desc = "A tall, oddly proportioned bipedal reptile. Whilst its body is fairly large on its own, the incredibly long neck brings its height up to near 14 feet tall. Covered in green scales with a yellow underbelly, with a long thin tail, short legs and stubby arms. It has orange frills down its spine and the eyes are an odd grey colour, it doesn't appear to be able to see very well."
 	/// Ten seconds after the last meal: the full sprite shows its settled second stage.
-	var/settled = FALSE
+	var/settled = FALSE as num
 	tt_desc = "Crocodylidae"
 	icon = 'icons/mob/vore64x64.dmi'
 	icon_dead = "sonadile-dead"

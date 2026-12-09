@@ -27,7 +27,7 @@
 	var/state_var
 	/// Provider types this one replaces for its (deeper) applies_to.
 	var/list/overrides
-	var/test_only = FALSE
+	var/test_only = FALSE as num
 
 /datum/property_provider/proc/is_base()
 	return source == PROP_SOURCE_TYPE || source == PROP_SOURCE_MATERIAL || source == PROP_SOURCE_DOMAIN

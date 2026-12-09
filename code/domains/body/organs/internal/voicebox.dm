@@ -10,7 +10,7 @@
 	parent_organ = BP_TORSO		// We don't have a neck area
 	organ_tag = O_VOICE
 	will_assist_languages = list(LANGUAGE_GALCOM)
-	var/mute = FALSE
+	var/mute = FALSE as num
 
 /obj/item/organ/internal/voicebox/proc/amend_assist_langs()	// Adds the list of language datums assisted by the voicebox to the list used in speaking
 	for(var/L in will_assist_languages)

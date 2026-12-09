@@ -126,7 +126,7 @@
 		SPECIES_MONKEY_VULPKANIN, SPECIES_MONKEY_SERGAL, SPECIES_MONKEY_NEVREAN)
 
 	/// Regeneration per tick, per mechanism, while still, warm and pressurised.
-	var/heal_rate = 0.5
+	var/heal_rate = 0.5 as num
 
 	default_emotes = list(
 		/datum/decl/emote/audible/squish,
@@ -234,7 +234,7 @@
 
 /datum/trait_state/promethean_biology
 	/// Held still for PROMETHEAN_STILLNESS_TIME.
-	var/still = FALSE
+	var/still = FALSE as num
 
 /datum/trait_state/promethean_biology/setup()
 	return ishuman(owner)

@@ -11,10 +11,10 @@
 	impact_effect_type = /obj/effect/temp_visual/impact_effect/ion
 	hitsound_wall = SFX_WEAPONS_EFFECTS_SEARWALL
 
-	var/sev1_range = 0
-	var/sev2_range = 1
-	var/sev3_range = 1
-	var/sev4_range = 1
+	var/sev1_range = 0 as num
+	var/sev2_range = 1 as num
+	var/sev3_range = 1 as num
+	var/sev4_range = 1 as num
 
 CAPABILITIES(/obj/item/projectile/ion)
 	configure(item_combat(injury_kind = INJURY_BURN))
@@ -58,7 +58,7 @@ CAPABILITIES(/obj/item/projectile/bullet/gyro)
 	damage = 0
 	pass_flags = PASSTABLE | PASSGLASS | PASSGRILLE
 	nodamage = 1
-	var/target_temperature = 50
+	var/target_temperature = 50 as num
 	impact_effect_type = /obj/effect/temp_visual/impact_effect/monochrome_laser
 	hud_state = "water"
 
@@ -140,7 +140,7 @@ CAPABILITIES(/obj/item/projectile/temp)
 	damage = 0
 	nodamage = 1
 	impact_effect_type = /obj/effect/temp_visual/impact_effect/monochrome_laser
-	var/lasermod = 0
+	var/lasermod = 0 as num
 	combustion = FALSE
 	hud_state = "electrothermal"
 
@@ -193,7 +193,7 @@ CAPABILITIES(/obj/item/projectile/energy/floramut/gene)
 	damage = 0
 	nodamage = 1
 	impact_effect_type = /obj/effect/temp_visual/impact_effect/monochrome_laser
-	var/lasermod = 0
+	var/lasermod = 0 as num
 	hud_state = "electrothermal"
 
 CAPABILITIES(/obj/item/projectile/energy/florayield)
@@ -218,7 +218,7 @@ CAPABILITIES(/obj/item/projectile/energy/florayield)
 	damage = 0
 	nodamage = 1
 	impact_effect_type = /obj/effect/temp_visual/impact_effect/monochrome_laser
-	var/lasermod = 0
+	var/lasermod = 0 as num
 	hud_state = "electrothermal"
 
 CAPABILITIES(/obj/item/projectile/energy/floraprune)

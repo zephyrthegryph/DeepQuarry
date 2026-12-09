@@ -21,14 +21,14 @@ GLOBAL_VAR_INIT(ai_pack_flow_builds, 0)
 /datum/ai_pack
 	/// Built fields, newest last (the pack owns them).
 	var/list/flow_fields = null
-	var/flow_builds = 0
+	var/flow_builds = 0 as num
 
 /// One built field: the goal turf it was built for, the navigation revision it was built under, its distance map (turf => steps) and when.
 /datum/flow_field
 	var/turf/goal
-	var/revision = 0
+	var/revision = 0 as num
 	var/list/dist
-	var/built_at = 0
+	var/built_at = 0 as num
 
 CAPABILITIES(/datum/flow_field)
 	ref_one(nameof(goal), /turf)

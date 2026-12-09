@@ -9,7 +9,7 @@
 	w_class = ITEMSIZE_SMALL
 	var/obj/item/implantcase/case = null
 	var/broadcasting = null
-	var/listening = 1.0
+	var/listening = 1.0 as num
 /obj/item/implantpad/proc/update()
 	if (src.case)
 		set_icon_state("implantpad-1")

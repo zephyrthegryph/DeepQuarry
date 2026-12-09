@@ -3,14 +3,14 @@
 /mob/living/simple_mob/metroid/juvenile
 	desc = "This metroid should not be spawned. Yell at your local dev or event manager."
 	layer = MOB_LAYER + 1 // Need them on top of other mobs or it looks weird when consuming something.
-	var/is_queen = FALSE // When the metroid is a queen, it should just be shitting out babies. Found in metAI.dm and in metTypes for the queen.
-	var/endurance_adult = 200
-	var/power_charge = 0 // Disarm attacks can shock someone if high/lucky enough.
+	var/is_queen = FALSE as num // When the metroid is a queen, it should just be shitting out babies. Found in metAI.dm and in metTypes for the queen.
+	var/endurance_adult = 200 as num
+	var/power_charge = 0 as num // Disarm attacks can shock someone if high/lucky enough.
 	var/mob/living/victim = null // the person the metroid is currently feeding on
-	var/consuming = FALSE // whether it is latched on and feeding (tracked, so a change redraws)
-	var/amount_grown = 0 // controls how long the metroid has been overfed, if 10, grows or reproduces
-	var/number = 0 // This is used to make the metroid semi-unique for indentification.
-	var/harmless = FALSE // Set to true when pacified. Makes the metroid harmless, not get hungry, and not be able to grow/reproduce.
+	var/consuming = FALSE as num // whether it is latched on and feeding (tracked, so a change redraws)
+	var/amount_grown = 0 as num // controls how long the metroid has been overfed, if 10, grows or reproduces
+	var/number = 0 as num // This is used to make the metroid semi-unique for indentification.
+	var/harmless = FALSE as num // Set to true when pacified. Makes the metroid harmless, not get hungry, and not be able to grow/reproduce.
 
 
 // it lets go of its victim.

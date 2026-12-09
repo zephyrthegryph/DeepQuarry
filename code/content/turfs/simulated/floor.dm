@@ -8,15 +8,15 @@
 	var/broken
 	var/burnt
 	/// TRUE once the flooring was torn off with no plating to show under it: the tile draws the bare deck (base_icon, base_icon_state).
-	var/plating_exposed = FALSE
+	var/plating_exposed = FALSE as num
 	/// A sprite burnt into the tile that replaces the one its flooring or damage shows (the scorch a melted wall leaves), until it is covered or welded.
 	var/scorch_state
 
 	// Plating data.
-	var/base_name = "plating"
-	var/base_desc = "The naked hull."
+	var/base_name = "plating" as text
+	var/base_desc = "The naked hull." as text
 	var/base_icon = 'icons/turf/flooring/plating.dmi'
-	var/base_icon_state = "plating"
+	var/base_icon_state = "plating" as text
 
 	var/list/old_decals = null
 
@@ -24,11 +24,11 @@
 	/// The icon_state a flooring with a range of variants (has_base_range) was rolled to, rolled once when the flooring is laid; null: the flooring's own.
 	var/flooring_override
 	/// Which of the four damaged-plating sprites (dmg1-4) this floor shows once broken or burnt, rolled when it is damaged.
-	var/plating_damage_state = 1
+	var/plating_damage_state = 1 as num
 	var/initial_flooring
 	var/datum/decl/flooring/flooring
-	var/mineral = DEFAULT_WALL_MATERIAL
-	var/can_be_plated = TRUE // This is here for inheritance's sake. Override to FALSE for turfs you don't want someone to simply slap a plating over such as hazards.
+	var/mineral = DEFAULT_WALL_MATERIAL as text
+	var/can_be_plated = TRUE as num // This is here for inheritance's sake. Override to FALSE for turfs you don't want someone to simply slap a plating over such as hazards.
 
 	thermal_conductivity = 0.040
 	heat_capacity = FLOOR_HEAT_CAPACITY

@@ -28,17 +28,17 @@
 
 	var/mob/living/captive_brain/host_brain		// Used for swapping control of the body back and forth.
 
-	var/roundstart = FALSE						// If true, spawning won't try to pull a ghost.
-	var/antag = TRUE							// If false, will avoid setting up objectives and events
+	var/roundstart = FALSE as num						// If true, spawning won't try to pull a ghost.
+	var/antag = TRUE as num							// If false, will avoid setting up objectives and events
 
-	var/chemicals = 10							// A resource used for reproduction and powers.
+	var/chemicals = 10 as num							// A resource used for reproduction and powers.
 	var/true_name = null						// String used when speaking among other worms.
-	var/controlling = FALSE						// Used in human death ceck.
-	var/docile = FALSE							// Sugar can stop borers from acting.
-	var/docile_counter = 0						// How long we are docile for
+	var/controlling = FALSE as num						// Used in human death ceck.
+	var/docile = FALSE as num							// Sugar can stop borers from acting.
+	var/docile_counter = 0 as num						// How long we are docile for
 
-	var/has_reproduced = FALSE
-	var/used_dominate = 0 // world.time when the dominate power was last used.
+	var/has_reproduced = FALSE as num
+	var/used_dominate = 0 as num // world.time when the dominate power was last used.
 
 
 	var/static/borer_chem_list = list(

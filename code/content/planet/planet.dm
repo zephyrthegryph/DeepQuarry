@@ -2,18 +2,18 @@
 // but away missions may also have use for this.
 
 /datum/planet
-	var/name = "a rock"
-	var/desc = "Someone neglected to write a nice description for this poor rock."
+	var/name = "a rock" as text
+	var/desc = "Someone neglected to write a nice description for this poor rock." as text
 
 	var/datum/time/current_time = new() // Holds the current time for sun positioning.  Note that we assume day and night is the same length because simplicity.
-	var/sun_process_interval = 1 HOUR
+	var/sun_process_interval = 1 HOUR as num
 	/// When the sun next updates.
 	COOLDOWN_DECLARE(next_sun_process)
 
 	var/datum/weather_holder/weather_holder
 	var/datum/sun_holder/sun_holder
 
-	var/sun_position = 0 // 0 means midnight, 1 means noon.
+	var/sun_position = 0 as num // 0 means midnight, 1 means noon.
 	var/list/sun
 	var/list/expected_z_levels
 
@@ -22,16 +22,16 @@
 	var/list/turf/simulated/floor/planet_floors
 	var/list/turf/open/fixed/wall/planetary/planet_walls
 
-	var/tmp/last_step = 0
-	var/needs_work = 0 // Bitflags to signal to the planet controller these need (properly deferrable) work. Flags defined in controller.
+	var/tmp/last_step = 0 as num
+	var/needs_work = 0 as num // Bitflags to signal to the planet controller these need (properly deferrable) work. Flags defined in controller.
 
-	var/sun_name = "the sun" // For flavor.
+	var/sun_name = "the sun" as text // For flavor.
 
 	var/moon_name = null // Purely for flavor. Null means no moon exists.
 	var/moon_phase = null // Set if above is defined.
 
 /// The planet's clock, weather and sun run (the planet service sets it when it makes the planet).
-/datum/planet/var/clock_running = FALSE
+/datum/planet/var/clock_running = FALSE as num
 CAPABILITIES(/datum/planet)
 	per_type(nameof(sun), PROC_REF(build_sun), copy_on_write = TRUE)
 	every(2 SECONDS, then(PROC_REF(planet_step)), when = nameof(clock_running))

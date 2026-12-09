@@ -1,48 +1,48 @@
 // There are different kinds of blobs, with different colors, properties, weaknesses, etc.  This datum tells the blob objects what kind they are, without a million typepaths.
 /datum/blob_type
-	var/name = "base blob"
-	var/desc = "This shouldn't exist."	// Shown on examine.
-	var/effect_desc = "This does nothing special."	// For examine panel.
-	var/ai_desc = "default" // Shown when examining the overmind.
-	var/difficulty = BLOB_DIFFICULTY_EASY // A rough guess on how hard a blob is to kill.
+	var/name = "base blob" as text
+	var/desc = "This shouldn't exist." as text	// Shown on examine.
+	var/effect_desc = "This does nothing special." as text	// For examine panel.
+	var/ai_desc = "default" as text // Shown when examining the overmind.
+	var/difficulty = BLOB_DIFFICULTY_EASY as num // A rough guess on how hard a blob is to kill.
 	  									// When a harder blob spawns by event, the crew is given more information than usual from the announcement.
-	var/color = "#FFFFFF"	// The actual blob's color.
-	var/complementary_color = "#000000" //a color that's complementary to the normal blob color.  Blob mobs are colored in this.
+	var/color = "#FFFFFF" as text	// The actual blob's color.
+	var/complementary_color = "#000000" as text //a color that's complementary to the normal blob color.  Blob mobs are colored in this.
 
-	var/faction = FACTION_BLOB				// The blob's faction.
+	var/faction = FACTION_BLOB as text				// The blob's faction.
 
-	var/attack_message = "The blob attacks you" // Base message the mob gets when blob_act() gets called on them by the blob.  An exclaimation point is added to the end.
+	var/attack_message = "The blob attacks you" as text // Base message the mob gets when blob_act() gets called on them by the blob.  An exclaimation point is added to the end.
 	var/attack_message_living = null	// Appended to attack_message, if the target is organic (HAS_SYNTHETIC_BIOLOGY).
 	var/attack_message_synth = null		// Ditto, but if they have synthetic biology.
-	var/attack_verb = "attacks"			// Used for the visible_message(), as the above is shown to the mob getting hit directly.
+	var/attack_verb = "attacks" as text			// Used for the visible_message(), as the above is shown to the mob getting hit directly.
 										// Format is '\The [blob name] [attack_verb] [victim]!' E.g. 'The explosive lattice blasts John Doe!'
 
 	/// What the blob inflicts on living mobs via blob_act(); armour is looked up by this kind.
-	var/injury_kind = INJURY_BLUNT
+	var/injury_kind = INJURY_BLUNT as num
 	/// Mixed harm (INJURY_* -> share), or null.
 	var/alist/injury_kinds
-	var/armor_pen = 0					// How much armor to penetrate(ignore) when attacking via blob_act().
-	var/damage_lower = 30				// Lower bound for amount of damage to do for attacks.
-	var/damage_upper = 40				// Upper bound.
+	var/armor_pen = 0 as num					// How much armor to penetrate(ignore) when attacking via blob_act().
+	var/damage_lower = 30 as num				// Lower bound for amount of damage to do for attacks.
+	var/damage_upper = 40 as num				// Upper bound.
 
-	var/brute_multiplier = 0.5			// Adjust to make blobs stonger or weaker against brute damage.
-	var/burn_multiplier = 1.0			// Ditto, for burns.
-	var/spread_modifier = 0.5			// A multipler on how fast the blob should naturally spread from the core and nodes.
-	var/slow_spread_with_size = TRUE	// Blobs that get really huge will slow down in expansion.
+	var/brute_multiplier = 0.5 as num			// Adjust to make blobs stonger or weaker against brute damage.
+	var/burn_multiplier = 1.0 as num			// Ditto, for burns.
+	var/spread_modifier = 0.5 as num			// A multipler on how fast the blob should naturally spread from the core and nodes.
+	var/slow_spread_with_size = TRUE as num	// Blobs that get really huge will slow down in expansion.
 
-	var/ai_aggressiveness = 10			// Probability of the blob AI attempting to attack someone next to the blob, independant of the attacks from node/core pulsing.
+	var/ai_aggressiveness = 10 as num			// Probability of the blob AI attempting to attack someone next to the blob, independant of the attacks from node/core pulsing.
 
-	var/can_build_factories = FALSE		// Forbids this blob type from building factories.  Set to true to enable.
-	var/can_build_resources = FALSE		// Ditto, for resource blobs.
-	var/can_build_nodes = TRUE			// Ditto, for nodes.
+	var/can_build_factories = FALSE as num		// Forbids this blob type from building factories.  Set to true to enable.
+	var/can_build_resources = FALSE as num		// Ditto, for resource blobs.
+	var/can_build_nodes = TRUE as num			// Ditto, for nodes.
 
 	var/spore_type = /mob/living/simple_mob/blob/spore
-	var/ranged_spores = FALSE			// For proper spores of the type above.
+	var/ranged_spores = FALSE as num			// For proper spores of the type above.
 	var/spore_firesound = 'sound/effects/slime_squish.ogg'
-	var/spore_range = 7					// The range the spore can fire.
+	var/spore_range = 7 as num					// The range the spore can fire.
 	var/spore_projectile = /obj/item/projectile/energy/blob
-	var/spore_accuracy = 0	// Projectile accuracy
-	var/spore_dispersion = 0	// Dispersion.
+	var/spore_accuracy = 0 as num	// Projectile accuracy
+	var/spore_dispersion = 0 as num	// Dispersion.
 
 	var/factory_type = /obj/structure/blob/factory
 	var/resource_type = /obj/structure/blob/resource
@@ -50,9 +50,9 @@
 	var/shield_type = /obj/structure/blob/shield
 
 	var/static/list/core_tech = list(TECH_BIO = 4, TECH_MATERIAL = 3)	// Tech for the item created when a core is destroyed.
-	var/chunk_active_type = BLOB_CHUNK_TOGGLE
-	var/chunk_active_ability_cooldown = 20 SECONDS
-	var/chunk_passive_ability_cooldown = 5 SECONDS
+	var/chunk_active_type = BLOB_CHUNK_TOGGLE as num
+	var/chunk_active_ability_cooldown = 20 SECONDS as num
+	var/chunk_passive_ability_cooldown = 5 SECONDS as num
 
 // Called when a blob receives damage.  This needs to return the final damage or blobs will be immortal.
 /datum/blob_type/proc/on_received_damage(obj/structure/blob/B, damage, damage_type)

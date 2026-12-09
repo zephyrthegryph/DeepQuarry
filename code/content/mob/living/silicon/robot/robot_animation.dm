@@ -15,7 +15,7 @@
 	set_transform_sounds_left(7) // six drill sounds, then the lockdown ends
 
 /// Transform animation in progress: drill sounds still to play, plus one for the end of the lockdown.
-/mob/living/silicon/robot/var/transform_sounds_left = 0
+/mob/living/silicon/robot/var/transform_sounds_left = 0 as num
 /// The lockdown state from before the transform animation, restored when it ends.
 /mob/living/silicon/robot/var/transform_prev_lockcharge
 

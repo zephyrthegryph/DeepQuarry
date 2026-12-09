@@ -6,9 +6,9 @@
 	density = FALSE
 	anchored = FALSE
 
-	var/fuel = 10000
-	var/fuel_max = 10000//Lets try this for now
-	var/stability = 100//TODO: add all the stability things to this so its not very safe if you keep hitting in on things
+	var/fuel = 10000 as num
+	var/fuel_max = 10000 as num//Lets try this for now
+	var/stability = 100 as num//TODO: add all the stability things to this so its not very safe if you keep hitting in on things
 
 
 CAPABILITIES(/obj/item/am_containment)

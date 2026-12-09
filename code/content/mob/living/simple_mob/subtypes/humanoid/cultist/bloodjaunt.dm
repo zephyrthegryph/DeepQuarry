@@ -1,8 +1,8 @@
 /mob/living/simple_mob/humanoid/cultist/human/bloodjaunt //Teleporting Cultists
 
 
-	var/jaunt_warning = 0.5 SECONDS	// How long the jaunt telegraphing is.
-	var/jaunt_tile_speed = 20		// How long to wait between each tile. Higher numbers result in an easier to dodge tunnel attack.
+	var/jaunt_warning = 0.5 SECONDS as num	// How long the jaunt telegraphing is.
+	var/jaunt_tile_speed = 20 as num		// How long to wait between each tile. Higher numbers result in an easier to dodge tunnel attack.
 
 // In Theory this Jury Rigged Code form Tunneler Spiders Should Allow Wraiths to Jaunt
 	special_attack_min_range = 2

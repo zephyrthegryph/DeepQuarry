@@ -10,7 +10,7 @@ SYSTEM_DEF(pois)
 	periodic_runlevels = RUNLEVEL_LOBBY | RUNLEVELS_DEFAULT
 	VAR_PRIVATE/list/obj/effect/landmark/poi_loader/poi_queue = list()
 	/// TRUE while drain_queue() is loading the queue.
-	VAR_PRIVATE/loading = FALSE
+	VAR_PRIVATE/loading = FALSE as num
 	/// The items spawned for allocated gamma loot (code/datums/loot/loot.dm; a relation list: a deleted item leaves it).
 	VAR_PRIVATE/list/obj/item/allocated_gamma_items
 

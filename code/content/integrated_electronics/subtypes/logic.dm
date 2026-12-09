@@ -69,7 +69,7 @@
 	outputs = list("Q","!Q")
 	activators = list("pulse in C" = IC_PINTYPE_PULSE_IN, "pulse out Q" = IC_PINTYPE_PULSE_OUT, "pulse out !Q" = IC_PINTYPE_PULSE_OUT)
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
-	var/lstate=FALSE
+	var/lstate=FALSE as num
 
 /obj/item/integrated_circuit/logic/binary/jklatch/do_work()
 	pull_data()
@@ -102,7 +102,7 @@
 	outputs = list("Q","!Q")
 	activators = list("pulse in C" = IC_PINTYPE_PULSE_IN, "pulse out Q" = IC_PINTYPE_PULSE_OUT, "pulse out !Q" = IC_PINTYPE_PULSE_OUT)
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
-	var/lstate=FALSE
+	var/lstate=FALSE as num
 
 /obj/item/integrated_circuit/logic/binary/rslatch/do_work()
 	pull_data()
@@ -133,7 +133,7 @@
 	outputs = list("Q","!Q")
 	activators = list("pulse in C" = IC_PINTYPE_PULSE_IN, "pulse out Q" = IC_PINTYPE_PULSE_OUT, "pulse out !Q" = IC_PINTYPE_PULSE_OUT)
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
-	var/lstate=FALSE
+	var/lstate=FALSE as num
 
 /obj/item/integrated_circuit/logic/binary/gdlatch/do_work()
 	pull_data()

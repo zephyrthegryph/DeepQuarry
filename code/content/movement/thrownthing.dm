@@ -29,7 +29,7 @@
 	///Set to TRUE if the throw is exclusively diagonal (45 Degree angle throws for example)
 	var/pure_diagonal
 	///Tracks how far a thrownthing has traveled mid-throw for the purposes of maxrange
-	var/dist_travelled = 0
+	var/dist_travelled = 0 as num
 	///The start_time obtained via world.time for the purposes of tiles moved/tick.
 	var/start_time
 	///Distance to travel in the X axis/direction.
@@ -41,9 +41,9 @@
 	///The VERTICAL direction we're traveling (NORTH or SOUTH)
 	var/dy
 	///The movement force provided to a given object in transit. More info on these in move_force.dm
-	var/force = 1
+	var/force = 1 as num
 	///If the throw is gentle, then the thrownthing is harmless on impact.
-	var/gentle = FALSE
+	var/gentle = FALSE as num
 	///How many tiles that need to be moved in order to travel to the target.
 	var/diagonal_error
 	///When the throw lands, then_owner.then(then_with...) runs: a PROC_REF on then_owner. Nothing runs when then_owner is gone.
@@ -51,13 +51,13 @@
 	var/datum/then_owner
 	var/list/then_with
 	///Mainly exists for things that would freeze a thrown object in place, like a timestop'd tile. Or a Tractor Beam.
-	var/paused = FALSE
+	var/paused = FALSE as num
 	///How long an object has been paused for, to be added to the travel time.
-	var/delayed_time = 0
+	var/delayed_time = 0 as num
 	///The last world.time value stored when the thrownthing was moving.
-	var/last_move = 0
+	var/last_move = 0 as num
 	/// If our thrownthing has been blocked
-	var/blocked = FALSE
+	var/blocked = FALSE as num
 
 CAPABILITIES(/datum/thrownthing)
 	ref_one(nameof(initial_target))

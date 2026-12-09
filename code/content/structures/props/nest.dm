@@ -7,17 +7,17 @@
 	anchored = TRUE
 	interaction_message = span_warning("You feel like you shouldn't be sticking your nose into a wild animal's den.")
 
-	var/disturbance_spawn_chance = 20
+	var/disturbance_spawn_chance = 20 as num
 	COOLDOWN_DECLARE(spawn_cooldown)
-	var/spawn_delay = 150
-	var/randomize_spawning = FALSE
+	var/spawn_delay = 150 as num
+	var/randomize_spawning = FALSE as num
 	var/creature_types = list(/mob/living/simple_mob/animal/sif/diyaab)
 	/// Relation list view: the creatures spawned here that are still alive (they leave it when they die).
 	var/list/den_mobs
 	var/den_faction			//The faction of any spawned creatures.
-	var/max_creatures = 3	//Maximum number of living creatures this nest can have at one time.
+	var/max_creatures = 3 as num	//Maximum number of living creatures this nest can have at one time.
 
-	var/tally = 0				//The counter referenced against total_creature_max, or just to see how many mobs it has spawned.
+	var/tally = 0 as num				//The counter referenced against total_creature_max, or just to see how many mobs it has spawned.
 	var/total_creature_max	//If set, it can spawn this many creatures, total, ever.
 
 /obj/structure/prop/nest/proximity_tracked = TRUE

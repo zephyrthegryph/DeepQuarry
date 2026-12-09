@@ -81,10 +81,10 @@ GLOBAL_LIST_INIT(reputation_legacy_faction_ids, list(
 	var/short_name
 	var/acronym
 	var/description
-	var/color = "#999999"
-	var/default_station_reputation = REPUTATION_NEUTRAL
-	var/grid_x = 1
-	var/grid_y = 1
+	var/color = "#999999" as text
+	var/default_station_reputation = REPUTATION_NEUTRAL as num
+	var/grid_x = 1 as num
+	var/grid_y = 1 as num
 
 /datum/reputation_faction/nanotrasen
 	id = REPUTATION_FACTION_NANOTRASEN
@@ -186,7 +186,7 @@ GLOBAL_LIST_INIT(reputation_legacy_faction_ids, list(
 	var/list/positive_reputation_earned
 	/// Starting affiliations initialize a personal ledger exactly once. New
 	/// bodies linked to the same round-stable account must not reset earned rep.
-	var/affiliations_initialized = FALSE
+	var/affiliations_initialized = FALSE as num
 
 /datum/faction_reputation_ledger/New(list/initial_values)
 	. = ..()
@@ -314,18 +314,18 @@ TYPE_TABLE_DECLARE(/datum/station_faction_relations, get_reputation_departments,
 	return ledger?.adjust_reputation(faction_id, delta)
 
 /datum/faction_agent_record
-	var/account_number = 0
+	var/account_number = 0 as num
 	var/faction_id
 	var/datum/mind/agent_mind
-	var/tier = FACTION_AGENT_TIER_CANDIDATE
-	var/candidate_started_at = 0
-	var/appointed_at = 0
-	var/contracts_completed = 0
-	var/contracts_failed = 0
-	var/next_offer_sequence = 1
-	var/exposure = 0
+	var/tier = FACTION_AGENT_TIER_CANDIDATE as num
+	var/candidate_started_at = 0 as num
+	var/appointed_at = 0 as num
+	var/contracts_completed = 0 as num
+	var/contracts_failed = 0 as num
+	var/next_offer_sequence = 1 as num
+	var/exposure = 0 as num
 	var/operative_contract_id
-	var/counter_offer_queued = FALSE
+	var/counter_offer_queued = FALSE as num
 	/// Preserved physical/ledger facts let an investigation accepted after the
 	/// discovery use evidence already collected in the world.
 	var/list/investigation_facts

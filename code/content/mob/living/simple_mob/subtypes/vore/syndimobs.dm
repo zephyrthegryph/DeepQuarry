@@ -36,8 +36,8 @@
 	special_attack_max_range = 7
 	special_attack_cooldown = 5 SECONDS
 
-	var/leap_warmup = 0.5 SECOND // How long the leap telegraphing is.
-	var/leap_sound = SFX_WEAPONS_SPIDERLUNGE
+	var/leap_warmup = 0.5 SECOND as num // How long the leap telegraphing is.
+	var/leap_sound = SFX_WEAPONS_SPIDERLUNGE as text
 
 	player_msg = "You are very fast, and " + span_bold("can perform a leaping attack") + " by clicking on someone from a short distance away.<br>\
 	If the leap succeeds, the target will be knocked down briefly and you will be on top of them.<br>\
@@ -189,14 +189,14 @@ CAPABILITIES(/mob/living/simple_mob/vore/wolf/direwolf/syndicate/black)
 	pixel_y = 0
 	random_skin = 0
 
-	var/exploded = FALSE
-	var/explosion_dev_range		= 0
-	var/explosion_heavy_range	= 0
-	var/explosion_light_range	= 1
-	var/explosion_flash_range	= 6
+	var/exploded = FALSE as num
+	var/explosion_dev_range		= 0 as num
+	var/explosion_heavy_range	= 0 as num
+	var/explosion_light_range	= 1 as num
+	var/explosion_flash_range	= 6 as num
 
-	var/explosion_delay_lower	= 0 SECOND	// Lower bound for explosion delay.
-	var/explosion_delay_upper	= 1 SECONDS	// Upper bound.
+	var/explosion_delay_lower	= 0 SECOND as num	// Lower bound for explosion delay.
+	var/explosion_delay_upper	= 1 SECONDS as num	// Upper bound.
 
 	loot_list = list(/obj/item/gun/projectile/automatic/z8 = 1)
 

@@ -7,7 +7,7 @@
 /obj/item/clothing/under/shiny/catsuit
 	name = "shiny suit"
 	icon_state = "suit"
-	var/opened = 0
+	var/opened = 0 as num
 
 /obj/item/clothing/under/shiny/catsuit/poly
 	name = "polychromic shiny suit"

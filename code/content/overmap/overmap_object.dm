@@ -22,7 +22,7 @@
 	light_on = FALSE
 
 	///~~If we need to render a map for cameras and helms for this object~~ basically can you look at and use this as a ship or station.
-	var/render_map = FALSE
+	var/render_map = FALSE as num
 
 	// Stuff needed to render the map
 	var/map_name

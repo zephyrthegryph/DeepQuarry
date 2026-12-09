@@ -23,7 +23,7 @@
 /datum/affliction/var/datum/body/body
 
 /datum/affliction
-	var/name = "affliction"
+	var/name = "affliction" as text
 	/// Convenience: body.owner. Null when detached.
 	var/mob/living/owner
 	/// The part this affliction sits on: an organ for humanoids, a robot
@@ -33,46 +33,46 @@
 
 	/// Biologies this affliction can exist on (BIOLOGY_*). A body refuses to
 	/// grow an affliction on a part whose biology isn't listed.
-	var/biology = BIOLOGY_ORGANIC
+	var/biology = BIOLOGY_ORGANIC as num
 	/// Body plans this affliction can exist on (BODY_PLAN_*). Anything that
 	/// needs anatomy (organs, limbs, blood, consciousness) stays humanoid-only.
-	var/body_plans = BODY_PLAN_HUMANOID
+	var/body_plans = BODY_PLAN_HUMANOID as num
 	/// On simple/machine bodies (no anatomy, no diagnosis), load added per
 	/// tick at severity 100 in `injury_category` — how the affliction actually
 	/// harms a creature. 0 = no ongoing harm there (mechanical effects and
 	/// symptoms still apply).
-	var/simple_load_rate = 0
+	var/simple_load_rate = 0 as num
 	/// Drift used on a simple body when `progression_rate` is 0 (C2): a creature with no
 	/// medic still clears a poison that a patient must have treated. 0 = no clearance.
-	var/simple_clearance_rate = 0
+	var/simple_clearance_rate = 0 as num
 	/// Set by the emergent/metric dispatcher (_apply_outcomes()) on the afflictions it owns:
 	/// severity follows the source every tick, so treatment is the source's (C6).
-	var/metric_owned = FALSE
+	var/metric_owned = FALSE as num
 	/// Severity a new affliction starts at when afflict() is given none (C22: set through
 	/// set_severity(), not written in New()).
-	var/initial_severity = 0
+	var/initial_severity = 0 as num
 	/// A whole-body condition (respiratory arrest, arrhythmia): afflict() reuses the one that
 	/// exists instead of adding another at a different location (C9).
-	var/systemic_singleton = FALSE
+	var/systemic_singleton = FALSE as num
 	/// INJURY_CATEGORY_* this affliction counts toward for load queries
 	/// (vitality readouts, analysers, medbots). Null = not an injury
 	/// (side effects, interactions, infections).
 	var/injury_category
 
 	/// 0..AFFLICTION_SEVERITY_TERMINAL. Players never see this number.
-	var/severity = 0
+	var/severity = 0 as num
 	/// Severity growth per tick with no treatment, × AFFLICTION_BASE_PROGRESSION.
 	/// Negative = self-resolving.
-	var/progression_rate = 1
+	var/progression_rate = 1 as num
 	/// Severity added per point of injury when an injury merges into this
 	/// affliction.
-	var/severity_per_injury = 1
+	var/severity_per_injury = 1 as num
 
 	/// Pain contributed at severity 100 (scales linearly).
-	var/pain_at_max = 0
+	var/pain_at_max = 0 as num
 	/// Consciousness removed at severity 100 (scales linearly). 200 means the
 	/// patient passes out at severity 50.
-	var/consciousness_at_max = 0
+	var/consciousness_at_max = 0 as num
 
 	// --- Treatment ---
 	/// TREAT_* -> severity decrease per tick at full treatment level.
@@ -94,29 +94,29 @@
 	var/list/caused_by_chems
 	/// Severity change accumulated by continuous treatment this tick, folded
 	/// into progress() (negative = improving).
-	var/tmp/pending_treatment = 0
+	var/tmp/pending_treatment = 0 as num
 	/// Rate at which TREAT_RESTORATION (admin / magic / species restoration)
 	/// repairs this affliction. 0 = restoration doesn't touch it.
-	var/restoration_rate = 0
+	var/restoration_rate = 0 as num
 	/// Instant mends of this affliction draw on a budget shared with the
 	/// other budgeted afflictions the same mend reaches (limb wounds: a kit
 	/// heals N points across the limb, not N per wound).
-	var/shares_mend_budget = FALSE
+	var/shares_mend_budget = FALSE as num
 
 	/// Organ tag chem-caused afflictions mount on.
-	var/caused_by_chems_organ = O_LIVER
+	var/caused_by_chems_organ = O_LIVER as text
 	/// Severity scales with how far over threshold (overdoses) instead of binary.
-	var/chem_scaling = FALSE
-	var/chem_climb_per_unit = 0.3
-	var/chem_decay_per_tick = 3
+	var/chem_scaling = FALSE as num
+	var/chem_climb_per_unit = 0.3 as num
+	var/chem_decay_per_tick = 3 as num
 	/// affliction type -> severity drop per tick at severity 100 (OD cures).
 	var/list/od_cures_externally
 
 	// --- Organ damage ---
-	var/organ_damage_threshold = 0
+	var/organ_damage_threshold = 0 as num
 	/// INJURY_* kind, or "internal" for organ integrity damage.
 	var/organ_damage_type
-	var/organ_damage_per_tick = 0
+	var/organ_damage_per_tick = 0 as num
 	// dm-health: type list<text>?
 	var/list/organ_damage_targets
 	/// Lesion kind (/datum/affliction/lesion typepath) inflicted by "internal"
@@ -125,20 +125,20 @@
 
 	// --- Presentation ---
 	var/clinical_description
-	var/category = "General"
+	var/category = "General" as text
 	var/subcategory
 	/// symptom typepath -> weight 0..100
 	// dm-health: type assoc<typepath</datum/affliction_symptom>,num>?
 	var/list/symptom_pool
-	var/min_symptoms = 1
-	var/max_symptoms = 3
-	var/last_reroll_band = -1
+	var/min_symptoms = 1 as num
+	var/max_symptoms = 3 as num
+	var/last_reroll_band = -1 as num
 	/// Typepaths of presenting symptoms (singletons; see affliction_symptom()).
 	var/list/active_symptoms
 	/// Emotes the patient may perform on their own while this is active.
 	var/list/spontaneous_emotes
 	/// Per-tick chance (%) of one of `spontaneous_emotes`.
-	var/spontaneous_emote_prob = 2
+	var/spontaneous_emote_prob = 2 as num
 	/// Trend baselines (D9): baseline key (a device, or a profile type) -> severity at that
 	/// device's last explicit scan. Lazy.
 	var/list/scan_baselines

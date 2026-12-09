@@ -13,35 +13,35 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_state)
 	/// Sleep bits, one per table position, SEQ_WORD/SEQ_BIT. All zero while every step is awake.
 	var/list/bits
 	/// Steps whose sleep bit is set.
-	var/asleep = 0
+	var/asleep = 0 as num
 	/// Steps woken since they fell asleep (the same layout), or null: each is asked should_run() before it runs.
 	var/list/woken
 	/// Wakes that arrived while a frame ran (the same layout), or null: applied when the frame ends.
 	var/list/pending
 	/// Frames in a row that ended with every step asleep (parking hysteresis).
-	var/idle_frames = 0
+	var/idle_frames = 0 as num
 	/// Every step slept for park_after frames: out of the sweep until a wake.
-	var/parked = FALSE
+	var/parked = FALSE as num
 	/// Relevant enough for the sequence (min_relevance): out of the sweep while not.
-	var/relevant = TRUE
+	var/relevant = TRUE as num
 	/// In the sequence's sweep membership (relevant and not parked), and in its parked list.
-	var/in_sweep = FALSE
-	var/in_parked = FALSE
+	var/in_sweep = FALSE as num
+	var/in_parked = FALSE as num
 	/// This entity's own contributors (seq_extra_add()), sorted by type: a contributed step runs on one of them.
 	var/list/extras
 	/// Fixed-step accumulator, seconds.
-	var/acc = 0
+	var/acc = 0 as num
 	/// The sweep's execution token: when this member last ran, on the sequence's clock (null: start afresh).
 	var/last_at
-	var/frames = 0
+	var/frames = 0 as num
 	/// TRUE while one of its frames runs (wakes wait in `pending`).
-	var/running = FALSE
+	var/running = FALSE as num
 	/// world.time it parked (the audit's message).
-	var/parked_at = 0
+	var/parked_at = 0 as num
 	/// Position -> when that step's rewake is due (seq_rewake_now()), or null; the list is null until a step arms one.
 	var/list/rewake_at
 	/// When the member's one rewake timer goes off (the soonest due), or 0 when none is armed.
-	var/rewake_next = 0
+	var/rewake_next = 0 as num
 
 SCHEMA(/datum/seq_state, last_at, num())
 
@@ -64,12 +64,12 @@ SCHEMA(/datum/seq_state, last_at, num())
 	var/datum/sequence/seq
 	var/datum/seq_state/state
 	/// Seconds this frame covers: the fixed step, or the elapsed time of a variable-step sequence.
-	var/dt = 0
+	var/dt = 0 as num
 	/// Conditions evaluated this frame (a bit each), and the ones that held.
-	var/known = 0
-	var/values = 0
+	var/known = 0 as num
+	var/values = 0 as num
 	/// TRUE once a step stopped the frame (abort()).
-	var/aborted = FALSE
+	var/aborted = FALSE as num
 
 /// Called at the start of every scheduled frame (not for run_step_now() or the audit): per-frame state that must
 /// advance exactly once per frame, and clearing the typed caches of the previous one.

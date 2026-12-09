@@ -1,6 +1,6 @@
 // Harm a crew member, making an example of them
 /datum/objective/harm
-	var/already_completed = 0
+	var/already_completed = 0 as num
 
 /datum/objective/harm/find_target()
 	..()

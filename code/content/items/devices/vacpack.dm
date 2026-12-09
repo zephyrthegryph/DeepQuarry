@@ -6,16 +6,16 @@
 	icon_override = 'icons/mob/vacpack.dmi'
 	icon_state = "sucker_drop"
 	item_state = "sucker"
-	var/vac_power = 0
+	var/vac_power = 0 as num
 	/// Where sucked-up things go (a relation view: the belly, sleeper or trash bag we feed).
 	var/atom/movable/output_dest
 	/// The mob this attachment is built into (a relation view; the mob owns the attachment through Vac).
 	var/tmp/mob/living/vac_owner
-	var/sucksound = SFX_MACHINES_KITCHEN_CANDYMAKER_CANDYMAKER_MID1
-	var/suckverb = "vacuum"
-	var/suckanim = TRUE
-	var/pull_range = 1
-	var/max_items = 20
+	var/sucksound = SFX_MACHINES_KITCHEN_CANDYMAKER_CANDYMAKER_MID1 as text
+	var/suckverb = "vacuum" as text
+	var/suckanim = TRUE as num
+	var/pull_range = 1 as num
+	var/max_items = 20 as num
 	flags = NOBLUDGEON
 
 TYPE_TABLE_DECLARE(/obj/item/vac_attachment, vac_attachment_settings, list( \

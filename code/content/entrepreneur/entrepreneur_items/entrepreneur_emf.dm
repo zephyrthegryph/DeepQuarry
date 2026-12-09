@@ -5,17 +5,17 @@
 	desc = "A handheld device used for detecting disturbances to electromagnetic fields."
 	icon = 'icons/obj/entrepreneur.dmi'
 	icon_state = "emf"
-	var/emf = 5
+	var/emf = 5 as num
 	///If our scanner will accurately detect ghosts or not.
-	var/advanced = FALSE
+	var/advanced = FALSE as num
 	///How far our we search. 0 = own turf.
-	var/detection_range = 0
+	var/detection_range = 0 as num
 
 	///How often we can use the EMF actively.
 	COOLDOWN_DECLARE(scan_cooldown)
 
 /// TRUE while it is carried by a mob: the slow reading step runs only then.
-/obj/item/entrepreneur/emf/var/tmp/reading = FALSE
+/obj/item/entrepreneur/emf/var/tmp/reading = FALSE as num
 
 /obj/item/entrepreneur/emf/examine(mob/user)
 	. = ..()

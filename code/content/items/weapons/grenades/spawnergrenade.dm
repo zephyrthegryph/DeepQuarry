@@ -4,10 +4,10 @@
 	icon = 'icons/obj/grenade.dmi'
 	icon_state = "delivery"
 	item_state = "flashbang"
-	var/banglet = 0
+	var/banglet = 0 as num
 	var/spawner_type = null // must be an object path
-	var/deliveryamt = 1 // amount of type to deliver
-	var/flash = TRUE //Will the grenade flash on detonation?
+	var/deliveryamt = 1 as num // amount of type to deliver
+	var/flash = TRUE as num //Will the grenade flash on detonation?
 
 // Detonate now just handles the two loops that query for people in lockers and people who can see it.
 /obj/item/grenade/spawnergrenade/detonate()
@@ -63,7 +63,7 @@
 /obj/item/grenade/spawnergrenade/manhacks/station/locked
 	desc = "It is set to detonate in 5 seconds. It will deploy three weaponized survey drones. This one has a safety interlock that prevents release if used while in proximity to the facility."
 	req_access = list(ACCESS_ARMORY) //for toggling safety
-	var/locked = 1
+	var/locked = 1 as num
 
 /obj/item/grenade/spawnergrenade/manhacks/station/locked/detonate()
 	if(locked)

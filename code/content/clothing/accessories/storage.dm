@@ -4,11 +4,11 @@
 	icon_state = "webbing"
 	slot = ACCESSORY_SLOT_UTILITY
 
-	var/slots = 5
+	var/slots = 5 as num
 	var/obj/item/storage/internal/hold // owned: the internal storage object that holds the webbing's contents
 	w_class = ITEMSIZE_NORMAL
 	on_rolled = list("down" = "none")
-	var/hide_on_roll = FALSE
+	var/hide_on_roll = FALSE as num
 	special_handling = TRUE
 
 CAPABILITIES(/obj/item/clothing/accessory/storage)

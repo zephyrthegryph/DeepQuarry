@@ -1,8 +1,8 @@
 /* Simple object type, calls a proc when "stepped" on by something */
 
 /obj/effect/step_trigger
-	var/affect_ghosts = 0
-	var/stopper = 1 // stops throwers
+	var/affect_ghosts = 0 as num
+	var/stopper = 1 as num // stops throwers
 	invisibility = INVISIBILITY_BADMIN // nope cant see this shit
 	plane = ABOVE_PLANE
 	anchored = TRUE
@@ -24,11 +24,11 @@
 
 /obj/effect/step_trigger/thrower
 	var/direction = SOUTH // the direction of throw
-	var/tiles = 3	// if 0: forever until atom hits a stopper
-	var/immobilize = 1 // if nonzero: prevents mobs from moving while they're being flung
-	var/speed = 1	// delay of movement
-	var/facedir = 0 // if 1: atom faces the direction of movement
-	var/nostop = 0 // if 1: will only be stopped by teleporters
+	var/tiles = 3 as num	// if 0: forever until atom hits a stopper
+	var/immobilize = 1 as num // if nonzero: prevents mobs from moving while they're being flung
+	var/speed = 1 as num	// delay of movement
+	var/facedir = 0 as num // if 1: atom faces the direction of movement
+	var/nostop = 0 as num // if 1: will only be stopped by teleporters
 	var/list/affecting = list() // ALLOW(instance_list): d: live thrower state (generic name, too many ambiguous call sites)
 
 /obj/effect/step_trigger/thrower/Trigger(atom/A)
@@ -93,9 +93,9 @@
 /* Instant teleporter */
 
 /obj/effect/step_trigger/teleporter
-	var/teleport_x = 0	// teleportation coordinates (if one is null, then no teleport!)
-	var/teleport_y = 0
-	var/teleport_z = 0
+	var/teleport_x = 0 as num	// teleportation coordinates (if one is null, then no teleport!)
+	var/teleport_y = 0 as num
+	var/teleport_z = 0 as num
 
 /obj/effect/step_trigger/teleporter/Trigger(atom/movable/AM)
 	if(teleport_x && teleport_y && teleport_z)
@@ -125,7 +125,7 @@
 /obj/effect/step_trigger/teleporter/offset
 	icon = 'icons/effects/effects.dmi'
 	icon_state = "arrow"
-	var/distance = 3
+	var/distance = 3 as num
 
 /obj/effect/step_trigger/teleporter/offset/north
 	dir = NORTH
@@ -150,9 +150,9 @@
 /* Random teleporter, teleports atoms to locations ranging from teleport_x - teleport_x_offset, etc */
 
 /obj/effect/step_trigger/teleporter/random
-	var/teleport_x_offset = 0
-	var/teleport_y_offset = 0
-	var/teleport_z_offset = 0
+	var/teleport_x_offset = 0 as num
+	var/teleport_y_offset = 0 as num
+	var/teleport_z_offset = 0 as num
 
 /obj/effect/step_trigger/teleporter/random/Trigger(atom/movable/A)
 	if(teleport_x && teleport_y && teleport_z)
@@ -204,8 +204,8 @@ REGISTRY_MEMBERSHIP(/obj/effect/landmark/teleport_mark, REGISTRY_TELE_LANDMARKS)
 //Death
 
 /obj/effect/step_trigger/death
-	var/deathmessage = "You die a horrible, brutal and very sudden death."
-	var/deathalert = "has stepped on a death trigger."
+	var/deathmessage = "You die a horrible, brutal and very sudden death." as text
+	var/deathalert = "has stepped on a death trigger." as text
 
 /obj/effect/step_trigger/death/Trigger(atom/movable/A)
 	if(isliving(A))
@@ -228,7 +228,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/landmark/teleport_mark, REGISTRY_TELE_LANDMARKS)
 //warning
 
 /obj/effect/step_trigger/warning
-	var/warningmessage = "Warning!"
+	var/warningmessage = "Warning!" as text
 	icon_state = "warnmarker"
 
 /obj/effect/step_trigger/warning/Trigger(atom/movable/A)
@@ -252,12 +252,12 @@ But for now, for what it's been used for, it works.
 //Equips Vox/Zaddat survival gear, and a few basic pieces of clothing
 /obj/effect/step_trigger/autostrip
 	name = "Autostrip trigger. Set the targetid to match the effect/autostriptarget"
-	var/targetid = "Default"
+	var/targetid = "Default" as text
 	/// Keyed relation view: the autostriptarget with our targetid (linked when either materializes).
 	var/obj/effect/autostriptarget/target
 	/// Keyed relation view: the mob autostriptarget with our targetid.
 	var/obj/effect/autostriptarget/mob/Mtarget
-	var/remove_mutations = 0
+	var/remove_mutations = 0 as num
 
 CAPABILITIES(/obj/effect/step_trigger/autostrip)
 	ref_one(nameof(target), /obj/effect/autostriptarget, by = nameof(targetid))
@@ -303,7 +303,7 @@ CAPABILITIES(/obj/effect/step_trigger/autostrip)
 	name = "Autostrip target. Link me via targetid to an autostrip trigger."
 	icon = 'icons/mob/screen1.dmi'
 	icon_state = "no_item1"
-	var/targetid = "Default"
+	var/targetid = "Default" as text
 	layer = 99
 	anchored = 1
 	invisibility = INVISIBILITY_BADMIN
@@ -356,8 +356,8 @@ CAPABILITIES(/obj/effect/step_trigger/teleporter/poi)
 	derives(nameof(teleport_z), PROC_REF(own_z))
 
 /obj/effect/step_trigger/teleporter/randomspawn //teleporter/random was taken. This version only teleports when stepped on *sometimes*, and you can give it a chance not to spawn
-	var/destroyprob = 99
-	var/teleprob = 1
+	var/destroyprob = 99 as num
+	var/teleprob = 1 as num
 
 /// Most random spawn points don't survive the round start: kept unless the destroy roll succeeds (keeps_if()).
 /obj/effect/step_trigger/teleporter/randomspawn/proc/survives_destroy_roll()

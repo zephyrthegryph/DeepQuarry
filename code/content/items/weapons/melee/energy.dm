@@ -1,23 +1,23 @@
 /obj/item/melee/energy
-	var/active = 0
+	var/active = 0 as num
 	var/active_force
 	var/active_throwforce
 	var/active_armourpen
 	var/active_w_class
-	var/active_embed_chance = 0		//In the off chance one of these is supposed to embed, you can just tweak this var
+	var/active_embed_chance = 0 as num		//In the off chance one of these is supposed to embed, you can just tweak this var
 	/// What the lit blade inflicts.
-	var/active_injury_kind = INJURY_CUT
+	var/active_injury_kind = INJURY_CUT as num
 	/// Mixed harm of the lit blade (see /obj/item/var/injury_kinds), or null.
 	var/alist/active_injury_kinds
 	flags = NOCONDUCT | NOBLOODY
-	var/lrange = 2
-	var/lpower = 2
-	var/lcolor = "#0099FF"
-	var/colorable = FALSE
-	var/rainbow = FALSE
+	var/lrange = 2 as num
+	var/lpower = 2 as num
+	var/lcolor = "#0099FF" as text|null
+	var/colorable = FALSE as num
+	var/rainbow = FALSE as num
 	// If it uses energy.
-	var/use_cell = FALSE
-	var/hitcost = 120
+	var/use_cell = FALSE as num
+	var/hitcost = 120 as num
 	var/obj/item/cell/bcell = null
 	var/cell_type = /obj/item/cell/device
 	item_icons = list(
@@ -25,7 +25,7 @@
 			slot_r_hand_str = 'icons/mob/items/righthand_melee.dmi',
 			)
 	///Var for attack_self handling
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 /obj/item/melee/energy/sword/green
 	colorable = FALSE

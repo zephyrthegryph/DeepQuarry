@@ -5,9 +5,9 @@
 
 	var/datum/gas_mixture/air_temporary // used when reconstructing a pipeline that broke
 	var/datum/pipeline/parent
-	var/volume = 0
-	var/leaking = FALSE // Do not set directly, use set_leaking(TRUE/FALSE)
-	var/damaged_leak = FALSE
+	var/volume = 0 as num
+	var/leaking = FALSE as num // Do not set directly, use set_leaking(TRUE/FALSE)
+	var/damaged_leak = FALSE as num
 	/// Pipelines which cache this pipe as a boundary edge (two-sided with their `edges`).
 	/// A pipe can be an edge of several foreign pipelines.
 	var/list/datum/pipeline/edge_pipelines
@@ -17,10 +17,10 @@
 
 	pipe_flags = 0 // Does not have PIPING_DEFAULT_LAYER_ONLY flag.
 
-	var/alert_pressure = 80*ONE_ATMOSPHERE
-	var/maximum_pressure = 70*ONE_ATMOSPHERE
-	var/fatigue_pressure = 55*ONE_ATMOSPHERE
-	var/in_stasis = FALSE
+	var/alert_pressure = 80*ONE_ATMOSPHERE as num
+	var/maximum_pressure = 70*ONE_ATMOSPHERE as num
+	var/fatigue_pressure = 55*ONE_ATMOSPHERE as num
+	var/in_stasis = FALSE as num
 		//minimum pressure before check_pressure(...) should be called
 
 	can_buckle = TRUE

@@ -1,20 +1,20 @@
 //Species unarmed attacks
 /datum/unarmed_attack
-	var/attack_name = "fist"
+	var/attack_name = "fist" as text
 	// Both are interned in New(): shared between attacks with the same words, so never write to them.
 	// ALLOW(instance_list): kept: interned with string_list() in New()
 	var/list/attack_verb = list("attack")	// Empty hand hurt intent verb.
 	var/list/attack_noun = list("fist") // ALLOW(instance_list): kept: interned with string_list() in New()
-	var/damage = 0						// Extra empty hand attack damage.
-	var/attack_sound = SFX_PUNCH
+	var/damage = 0 as num						// Extra empty hand attack damage.
+	var/attack_sound = SFX_PUNCH as text
 	var/miss_sound = 'sound/weapons/punchmiss.ogg'
-	var/shredding = FALSE // Calls the old attack_alien() behavior on objects/mobs when on harm intent.
-	var/sharp = FALSE
-	var/edge = FALSE
+	var/shredding = FALSE as num // Calls the old attack_alien() behavior on objects/mobs when on harm intent.
+	var/sharp = FALSE as num
+	var/edge = FALSE as num
 	/// What the attack inflicts.
-	var/injury_kind = INJURY_BLUNT
+	var/injury_kind = INJURY_BLUNT as num
 
-	var/is_punch = FALSE //If the attack benefits from the damage increase things being on your hands give.
+	var/is_punch = FALSE as num //If the attack benefits from the damage increase things being on your hands give.
 	var/sparring_variant_type = /datum/unarmed_attack/light_strike
 
 	var/eye_attack_text

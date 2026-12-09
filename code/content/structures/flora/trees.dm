@@ -8,11 +8,11 @@
 	layer = ABOVE_MOB_LAYER
 	var/base_state = null	// Used for stumps.
 	max_integrity = 200		// Used for chopping down trees.
-	var/shake_animation_degrees = 4	// How much to shake the tree when struck.  Larger trees should have smaller numbers or it looks weird.
+	var/shake_animation_degrees = 4 as num	// How much to shake the tree when struck.  Larger trees should have smaller numbers or it looks weird.
 	var/product = null	// What you get when chopping this tree down.  Generally it will be a type of wood.
-	var/product_amount = 10 // How much of a stack you get, if the above is defined.
-	var/is_stump = FALSE // If true, suspends damage tracking and most other effects.
-	var/indestructable = FALSE // If true, the tree cannot die.
+	var/product_amount = 10 as num // How much of a stack you get, if the above is defined.
+	var/is_stump = FALSE as num // If true, suspends damage tracking and most other effects.
+	var/indestructable = FALSE as num // If true, the tree cannot die.
 
 
 TYPE_TABLE_DECLARE(/obj/structure/flora/tree, winter_icon_suffix, FALSE)
@@ -341,7 +341,7 @@ TYPE_TABLE(/obj/structure/flora/tree/winter1, winter_icon_suffix, TRUE)
 		VARIANT(/obj/item/seeds/sifbulb) = 1
 	)
 
-	var/light_shift = 0
+	var/light_shift = 0 as num
 
 CAPABILITIES(/obj/structure/flora/tree/sif)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/flora/sif_tree)))

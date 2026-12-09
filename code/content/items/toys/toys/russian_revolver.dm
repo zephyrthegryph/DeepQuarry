@@ -11,8 +11,8 @@
 		slot_l_hand_str = 'icons/mob/items/lefthand_guns.dmi',
 		slot_r_hand_str = 'icons/mob/items/righthand_guns.dmi',
 		)
-	var/bullets_left = 0
-	var/max_shots = 6
+	var/bullets_left = 0 as num
+	var/max_shots = 6 as num
 
 /obj/item/toy/russian_revolver/proc/revolver_after_init(datum/act/timer/A)
 	spin_cylinder()

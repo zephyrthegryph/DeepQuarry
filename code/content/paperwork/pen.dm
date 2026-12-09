@@ -23,12 +23,12 @@
 	item_state = "pen"
 	w_class = ITEMSIZE_TINY
 	MATERIAL_BULK(MAT_STEEL, 10)
-	var/colour = "black"	//what colour the ink is!
+	var/colour = "black" as text	//what colour the ink is!
 	pressure_resistance = 2
-	var/can_click = TRUE
+	var/can_click = TRUE as num
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 CAPABILITIES(/obj/item/pen)
 	configure(movable_motion(throw_range = 15, throw_speed = 7))
@@ -106,7 +106,7 @@ CAPABILITIES(/obj/item/pen)
  */
 /obj/item/pen/multi
 	desc = "It's a pen with multiple colors of ink!"
-	var/selectedColor = 1
+	var/selectedColor = 1 as num
 	var/colors = list("black","blue","red")
 	special_handling = TRUE
 
@@ -177,11 +177,11 @@ CAPABILITIES(/obj/item/pen/reagent)
 	item_state = "pen"
 	w_class = ITEMSIZE_TINY
 
-	var/active = 0
-	var/active_embed_chance = 0
-	var/active_force = 15
-	var/active_throwforce = 30
-	var/active_w_class = ITEMSIZE_NORMAL
+	var/active = 0 as num
+	var/active_embed_chance = 0 as num
+	var/active_force = 15 as num
+	var/active_throwforce = 30 as num
+	var/active_w_class = ITEMSIZE_NORMAL as num
 	var/active_icon_state
 	var/default_icon_state
 
@@ -282,7 +282,7 @@ CAPABILITIES(/obj/item/pen/reagent/paralysis)
  * Chameleon Pen
  */
 /obj/item/pen/chameleon
-	var/signature = ""
+	var/signature = "" as text
 	special_handling = TRUE
 
 // Its self-use comes before the pen's own click (the old EXTEND listed the child's specs first).
@@ -372,10 +372,10 @@ CAPABILITIES(/obj/item/pen/chameleon)
 	icon_state = "crayonred"
 	w_class = ITEMSIZE_TINY
 	colour = "#FF0000" //RGB
-	var/shadeColour = "#220000" //RGB
-	var/uses = 30 //0 for unlimited uses
-	var/instant = 0
-	var/colourName = "red" //for updateIcon purposes
+	var/shadeColour = "#220000" as text //RGB
+	var/uses = 30 as num //0 for unlimited uses
+	var/instant = 0 as num
+	var/colourName = "red" as text //for updateIcon purposes
 	can_click = FALSE
 	special_handling = TRUE
 
@@ -392,7 +392,7 @@ CAPABILITIES(/obj/item/pen/chameleon)
 /obj/item/pen/autostun
 	desc = "A well made and expensive fountain pen. This one has gold accents."
 	icon_state = "blueg_fountain"
-	var/stun_duration = 10
+	var/stun_duration = 10 as num
 
 /obj/item/pen/autostun/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
 
@@ -445,8 +445,8 @@ CAPABILITIES(/obj/item/pen/chameleon)
 	timeout = 0
 	var/mob/paperwork_operator
 	var/obj/item/paperwork_held
-	var/paperwork_operator_expected = FALSE
-	var/paperwork_held_expected = FALSE
+	var/paperwork_operator_expected = FALSE as num
+	var/paperwork_held_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/paperwork_review)
 	ref_one(nameof(paperwork_operator), /mob)
@@ -473,8 +473,8 @@ CAPABILITIES(/datum/prompt/text/paperwork_review)
 	timeout = 0
 	var/mob/paperwork_operator
 	var/obj/item/paperwork_held
-	var/paperwork_operator_expected = FALSE
-	var/paperwork_held_expected = FALSE
+	var/paperwork_operator_expected = FALSE as num
+	var/paperwork_held_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/paperwork_review)
 	ref_one(nameof(paperwork_operator), /mob)

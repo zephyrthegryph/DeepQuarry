@@ -3,7 +3,7 @@
 	desc = "A handy little spring-loaded trap for catching pesty rodents."
 	icon_state = "mousetrap"
 	MATERIAL_BULK(MAT_STEEL, 100)
-	var/armed = 0
+	var/armed = 0 as num
 	special_handling = TRUE
 
 

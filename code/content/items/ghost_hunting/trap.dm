@@ -5,7 +5,7 @@
 	icon = 'icons/obj/ghost_trap.dmi'
 	icon_state = "item"
 	w_class = ITEMSIZE_NORMAL
-	var/deployed = FALSE
+	var/deployed = FALSE as num
 	var/obj/item/radio/intercom/science/ghost_reporter
 
 

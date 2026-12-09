@@ -25,15 +25,15 @@
 	block_air_zones = 0
 	heat_proof = 1
 
-	var/blocked = 0
-	var/lockdown = 0 // When the door has detected a problem, it locks.
-	var/pdiff_alert = 0
-	var/pdiff = 0
+	var/blocked = 0 as num
+	var/lockdown = 0 as num // When the door has detected a problem, it locks.
+	var/pdiff_alert = 0 as num
+	var/pdiff = 0 as num
 	var/nextstate = null
 	var/list/areas_added
 	var/sleeping_signature
 	/// The pressure differential the sleeping door last read: how far it is from the alarm limit sets how far a neighbour's pressure must move to matter.
-	var/sleeping_pdiff = 0
+	var/sleeping_pdiff = 0 as num
 	var/datum/gas_mixture/dependency_air_0
 	var/datum/gas_mixture/dependency_air_1
 	var/datum/gas_mixture/dependency_air_2
@@ -42,7 +42,7 @@
 	/// Lazy list of names who opened this door during an alert.
 	var/list/users_to_open
 
-	var/hatch_open = 0
+	var/hatch_open = 0 as num
 
 	use_power = USE_POWER_IDLE
 
@@ -54,8 +54,8 @@
 		"hot",
 		"cold"
 	)
-	var/open_sound = SFX_MACHINES_FIRELOCKOPEN // firedoor sound variable.
-	var/close_sound = SFX_MACHINES_FIRELOCKCLOSE // firedoor sound variable.
+	var/open_sound = SFX_MACHINES_FIRELOCKOPEN as text // firedoor sound variable.
+	var/close_sound = SFX_MACHINES_FIRELOCKCLOSE as text // firedoor sound variable.
 
 
 /// Extra firedoors mapped onto one tile are discarded (keeps_if()).

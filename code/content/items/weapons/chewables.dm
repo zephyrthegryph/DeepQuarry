@@ -4,16 +4,16 @@
 	icon = 'icons/inventory/face/item.dmi'
 
 	var/type_butt = null
-	var/chem_volume = 0
-	var/chewtime = 0
+	var/chem_volume = 0 as num
+	var/chewtime = 0 as num
 	var/brand
-	var/wrapped = FALSE // a wrapped one has no slot_flags until unwrapped (each wrapped type sets slot_flags = null)
+	var/wrapped = FALSE as num // a wrapped one has no slot_flags until unwrapped (each wrapped type sets slot_flags = null)
 	flags = NOREACT // so it doesn't react until you light it
 
 
 
 /// TRUE while worn in the mask slot by a mob with a mouth.
-/obj/item/clothing/mask/chewable/var/chewing = FALSE
+/obj/item/clothing/mask/chewable/var/chewing = FALSE as num
 CAPABILITIES(/obj/item/clothing/mask/chewable)
 	configure(item_worn(covers = 0))
 	setup(PROC_REF(configure_wrapped_slots))
@@ -167,7 +167,7 @@ CAPABILITIES(/obj/item/storage/chewables)
 	grid_w = 6
 	grid_h = 1
 	use_sound = SFX_ITEMS_STORAGE_BOX
-	var/open = 0
+	var/open = 0 as num
 	var/open_state
 	var/closed_state
 
@@ -210,7 +210,7 @@ CAPABILITIES(/obj/item/clothing/mask/chewable/candy)
 
 /// A wrapped candy's random fruit flavour (rolls()) and how much of it it holds; the candy takes the colour of what it holds.
 /obj/item/clothing/mask/chewable/candy/var/flavour
-/obj/item/clothing/mask/chewable/candy/var/flavour_amount = 0
+/obj/item/clothing/mask/chewable/candy/var/flavour_amount = 0 as num
 
 /// The rolled flavour (reagents(contents_from =)).
 /obj/item/clothing/mask/chewable/candy/proc/flavour_contents()

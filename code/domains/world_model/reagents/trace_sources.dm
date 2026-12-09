@@ -21,8 +21,8 @@
 	/// Contaminant reagent id => weight: what an extra may be.
 	var/list/extras
 	/// How many extras a roll picks, station stock; a lot picks one more (never more than the pool).
-	var/extras_min = 0
-	var/extras_max = 1
+	var/extras_min = 0 as num
+	var/extras_max = 1 as num
 
 /// id => the one instance of each source, built once.
 GLOBAL_LIST_INIT(trace_sources, build_trace_sources())

@@ -2,8 +2,8 @@
 	name = "flashbang"
 	icon_state = "flashbang"
 	item_state = "flashbang"
-	var/max_range = 10 //The maximum range possible, including species effect mods. Cuts off at 7 for normal humans. Should be 3 higher than your intended target range for affecting normal humans.
-	var/banglet = 0
+	var/max_range = 10 as num //The maximum range possible, including species effect mods. Cuts off at 7 for normal humans. Should be 3 higher than your intended target range for affecting normal humans.
+	var/banglet = 0 as num
 
 /obj/item/grenade/flashbang/detonate()
 	..()
@@ -102,9 +102,9 @@
 	name = "clusterbang"
 	icon = 'icons/obj/grenade.dmi'
 	icon_state = "clusterbang"
-	var/can_repeat = TRUE		// Does this thing drop mini-clusterbangs?
-	var/min_banglets = 4
-	var/max_banglets = 8
+	var/can_repeat = TRUE as num		// Does this thing drop mini-clusterbangs?
+	var/min_banglets = 4 as num
+	var/max_banglets = 8 as num
 
 /obj/item/grenade/flashbang/clusterbang/detonate()
 	var/numspawned = rand(min_banglets, max_banglets)
