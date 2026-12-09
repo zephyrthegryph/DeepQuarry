@@ -894,7 +894,11 @@ pub(crate) fn projected_identity_indexed(
     index: &crate::declaration_contributions::KeyedDeclarations,
     seed: Option<&crate::frontend::EngineSeed>,
 ) -> Result<(u128, Option<crate::EngineHierarchy>), crate::TreeError> {
-    let hierarchy = seed_hierarchy_rows(index.skeletons(), seed)?;
+    // Parent clauses by owner (the conflict test is order-free): no lookup per row.
+    let hierarchy = seed_hierarchy_rows(
+        index.owners().flat_map(|(_, contribution)| contribution.rows().iter().map(|row| &row.skeleton)),
+        seed,
+    )?;
     let identity = crate::tree_identity::retained_projected_identity(
         hierarchy
             .as_ref()

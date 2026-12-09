@@ -1,18 +1,28 @@
 use super::*;
 
+/// An independent statement of the declaration identity (v4): the owner of every row in order,
+/// the row count, then per owner (symbol order) the 128-bit xxh3 of its rows' bytes, then the
+/// field catalog; one xxh3 over all of it.
 pub(crate) fn legacy_identity(skeletons: &[Skeleton], fields: &[dm_ir::OpaqueFieldBase]) -> u128 {
+    let mut owners: std::collections::BTreeMap<u64, Vec<u8>> = std::collections::BTreeMap::new();
     let mut bytes = Vec::new();
-    bytes.extend_from_slice(b"dm-tree-v3\0");
+    bytes.extend_from_slice(b"dm-tree-v4\0");
     for skeleton in skeletons {
+        let owner = match skeleton {
+            Skeleton::Type { path, .. } => *path,
+            Skeleton::Member { owner, .. } => *owner,
+        };
+        bytes.extend_from_slice(&owner.bits().to_le_bytes());
+        let row = owners.entry(owner.bits()).or_default();
         match skeleton {
             Skeleton::Type {
                 path,
                 explicit_parent,
             } => {
-                bytes.push(0);
-                bytes.extend_from_slice(&path.bits().to_le_bytes());
-                bytes.push(u8::from(explicit_parent.is_some()));
-                bytes.extend_from_slice(
+                row.push(0);
+                row.extend_from_slice(&path.bits().to_le_bytes());
+                row.push(u8::from(explicit_parent.is_some()));
+                row.extend_from_slice(
                     &explicit_parent
                         .map(SymbolId::bits)
                         .unwrap_or(0)
@@ -27,15 +37,20 @@ pub(crate) fn legacy_identity(skeletons: &[Skeleton], fields: &[dm_ir::OpaqueFie
                 metadata,
                 content,
             } => {
-                bytes.push(1);
-                bytes.extend_from_slice(&owner.bits().to_le_bytes());
-                bytes.extend_from_slice(&name.bits().to_le_bytes());
-                bytes.push(*kind as u8);
-                bytes.push(*mode as u8);
-                bytes.extend_from_slice(&content.to_le_bytes());
-                bytes.extend_from_slice(&legacy_metadata(metadata).to_le_bytes());
+                row.push(1);
+                row.extend_from_slice(&owner.bits().to_le_bytes());
+                row.extend_from_slice(&name.bits().to_le_bytes());
+                row.push(*kind as u8);
+                row.push(*mode as u8);
+                row.extend_from_slice(&content.to_le_bytes());
+                row.extend_from_slice(&legacy_metadata(metadata).to_le_bytes());
             }
         }
+    }
+    bytes.extend_from_slice(&(skeletons.len() as u64).to_le_bytes());
+    for (owner, rows) in owners {
+        bytes.extend_from_slice(&owner.to_le_bytes());
+        bytes.extend_from_slice(&xxhash_rust::xxh3::xxh3_128(&rows).to_le_bytes());
     }
     let mut catalog = fields.iter().collect::<Vec<_>>();
     catalog.sort_by_key(|field| (field.owner, field.name));
