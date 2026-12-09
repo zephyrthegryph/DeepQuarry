@@ -251,15 +251,19 @@ pub fn capture_declaration_draft<'a>(
         origins,
     })
 }
+/// `symbols`: the table the plan carries when the caller already interned every capture's spellings over the tree's
+/// shared symbols (the startup capture's table, `dmbc::startup::capture_symbols`); `None` builds it here.
 pub fn finish_declaration_draft<'a>(
     draft: DeclarationDraft<'_>,
     captures: impl IntoIterator<Item = (OccurrenceId, &'a crate::procedure_statics::StaticPlan)>,
+    symbols: Option<Arc<dm_ir::SymbolTable>>,
 ) -> Result<InitializerPlan, String> {
     assemble_procedure_rows(
         draft.source,
         draft.order,
         draft.writes.into_iter().zip(draft.origins),
         captures,
+        symbols,
     )
 }
 
@@ -299,6 +303,7 @@ fn assemble_procedure_statics<'a>(
             .cloned()
             .zip(base.origins.iter().cloned()),
         captures,
+        None,
     )
 }
 fn assemble_procedure_rows<'a>(
@@ -306,17 +311,27 @@ fn assemble_procedure_rows<'a>(
     order: &[OccurrenceId],
     rows: impl Iterator<Item = (InitializerWrite, InitializerOrigin)>,
     captures: impl IntoIterator<Item = (OccurrenceId, &'a crate::procedure_statics::StaticPlan)>,
+    symbols: Option<Arc<dm_ir::SymbolTable>>,
 ) -> Result<InitializerPlan, String> {
-    let mut symbols = dm_ir::SymbolTable::overlay(source.tree.shared_symbols());
-    let mut by_occurrence = std::collections::HashMap::new();
+    let mut built = symbols
+        .is_none()
+        .then(|| dm_ir::SymbolTable::overlay(source.tree.shared_symbols()));
+    // Captures by occurrence: a dense index (occurrence ids are dense in source order), no hashing per procedure.
+    let mut by_occurrence: Vec<Option<&crate::procedure_statics::StaticPlan>> =
+        vec![None; source.occurrences.source_order().len()];
+    let mut pending = 0usize;
     for (occurrence, capture) in captures {
-        if by_occurrence.insert(occurrence, capture).is_some()
-            || capture.declarations.len() != capture.origins.len()
-        {
+        let slot = by_occurrence
+            .get_mut(occurrence.0 as usize)
+            .ok_or("startup captures are outside complete emission order")?;
+        if slot.replace(capture).is_some() || capture.declarations.len() != capture.origins.len() {
             return Err("duplicate or incomplete procedure static capture".into());
         }
-        for (_, text) in capture.symbols.ordered() {
-            symbols.intern(text).map_err(|e| e.to_string())?;
+        pending += 1;
+        if let Some(symbols) = built.as_mut() {
+            for (_, text) in capture.symbols.ordered() {
+                symbols.intern(text).map_err(|e| e.to_string())?;
+            }
         }
     }
     let mut declarations = rows.peekable();
@@ -331,7 +346,11 @@ fn assemble_procedure_rows<'a>(
             writes.push(write);
             origins.push(origin);
         }
-        if let Some(capture) = by_occurrence.remove(occurrence_id) {
+        let capture = by_occurrence
+            .get_mut(occurrence_id.0 as usize)
+            .and_then(Option::take);
+        if let Some(capture) = capture {
+            pending -= 1;
             let occurrence = source
                 .occurrences
                 .get(*occurrence_id)
@@ -402,13 +421,20 @@ fn assemble_procedure_rows<'a>(
             }
         }
     }
-    if declarations.peek().is_some() || !by_occurrence.is_empty() {
+    if declarations.peek().is_some() || pending != 0 {
         return Err("startup captures are outside complete emission order".into());
     }
-    let identity = plan_identity(b"dm-authored-startup-plan-v2\0", false, &writes);
+    let identity = {
+        let _phase = dm_profile::detail_timer("startup.finish_draft.identity");
+        plan_identity(b"dm-authored-startup-plan-v2\0", false, &writes)
+    };
     Ok(InitializerPlan {
         source: source.clone(),
-        symbols: Arc::new(symbols),
+        symbols: match (symbols, built) {
+            (Some(symbols), _) => symbols,
+            (None, Some(built)) => Arc::new(built),
+            (None, None) => unreachable!("a table is built whenever none is given"),
+        },
         writes: writes.into(),
         origins: origins.into(),
         identity,

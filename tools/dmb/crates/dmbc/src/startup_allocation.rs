@@ -52,16 +52,22 @@ impl StartupAllocationRoster {
         if !Arc::ptr_eq(&plan.source.occurrences, &frontend.snapshot.occurrences) {
             return Err("startup registration belongs to another current source".into());
         }
+        let phase = dm_profile::detail_timer("init.allocation.capture");
         let events = Arc::new(crate::startup_order_facts::OrderEvents::capture(
             &frontend.allocation_ledger,
             &frontend.expanded.text,
         ));
         let input = AllocationInput::capture(plan, source_owners, frontend, &events)?;
-        if let Some(allocation) = artifacts.and_then(|store| {
+        drop(phase);
+        let phase = dm_profile::detail_timer("init.allocation.lookup");
+        let held = artifacts.and_then(|store| {
             store
                 .allocation(&input)
                 .filter(|receipt| receipt.bind_current(plan, frontend))
-        }) {
+        });
+        drop(phase);
+        let _phase = dm_profile::detail_timer("init.allocation.issue");
+        if let Some(allocation) = held {
             return Ok(Self {
                 writes: Arc::clone(&plan.writes),
                 allocation,
@@ -247,8 +253,11 @@ impl StartupAllocationRoster {
         if let Some(roster) = self.finalized.get() {
             return Ok(roster);
         }
+        let phase = dm_profile::detail_timer("init.allocation.final_input");
         let final_input = FinalInput::capture(&self.allocation, plan, classified);
+        drop(phase);
         if let Some(input) = final_input.as_ref() {
+            let _phase = dm_profile::detail_timer("init.allocation.final_lookup");
             if let Some(owner) = self
                 .artifacts
                 .as_ref()
@@ -258,6 +267,7 @@ impl StartupAllocationRoster {
                 return Ok(self.finalized.get().unwrap());
             }
         }
+        let _phase = dm_profile::detail_timer("init.allocation.finalize");
         let recording = crate::lowering_memo::RecordingResolver::new(host);
         let mut eager = BTreeSet::new();
         let mut forward = BTreeSet::new();
@@ -351,10 +361,12 @@ impl StartupAllocationRoster {
             .enumerate()
             .map(|(rank, key)| (key, rank))
             .collect();
+        let phase = dm_profile::detail_timer("init.allocation.execution_order");
         let execution = match &self.events {
             Some(events) => self.execution_order(plan, events, &recording)?,
             None => BTreeMap::new(),
         };
+        drop(phase);
         let ordered = Arc::new(OrderedRoster {
             keys,
             ranks,
