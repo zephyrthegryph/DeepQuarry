@@ -62,22 +62,11 @@ settle() { # <worktree>
 
 # A tracked file whose bytes no longer match its blob while its size and mtime still do is invisible to git (the stat cache says clean),
 # so no switch ever rewrites it. In November 2026 24 files of this worktree (Rust, DM, icons) were found zero-filled at their recorded size
-# and the checker reported status=unknown (a dmbc build failure) from 13 November to 30 November. Before every switch, repair() hashes
-# every tracked file against the index (seconds) and writes the index's content back into any that differ, naming each. Like settle(),
-# it touches only the checker's own worktree, never anyone's work.
-repair() { # <worktree>
-	local list sums bad f
-	list="$(git -C "$1" -c core.quotePath=false ls-files -s | awk -F'\t' '{split($1, a, " "); if (a[1] != "120000" && a[1] != "160000") print a[2] "\t" $2}')" || return 0
-	sums="$(cut -f2- <<<"$list" | (cd "$1" && git hash-object --stdin-paths))" || { echo "post_push_check: could not hash $1 (a tracked file missing?); not repaired"; return 0; }
-	bad="$(paste <(printf '%s\n' "$list") <(printf '%s\n' "$sums") | awk -F'\t' '$1 != $3 {print $2}')"
-	[ -n "$bad" ] || return 0
-	while IFS= read -r f; do
-		echo "post_push_check: repairing $f: its content differs from the index while git's stat cache calls it clean"
-		git -C "$1" cat-file blob ":$f" >"$1/$f" || return 1
-	done <<<"$bad"
-	git -C "$1" update-index -q --refresh >/dev/null 2>&1
-	return 0
-}
+# and the checker reported status=unknown (a dmbc build failure) from 13 November to 30 November. Before every switch, repair() puts the
+# index's bytes back into every zero-filled tracked file (tools/lib/zero_fill_repair.sh, the one implementation, shared with
+# tools/lane_pool.sh), naming and logging each. Like settle(), it touches only the checker's own worktree, never anyone's work.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/zero_fill_repair.sh"
+repair() { zero_fill_repair "$1" health; } # <worktree>
 
 # One boot of <sha>. Prints pass, FAIL or unknown; the log is $STATE/last.log.
 boot() {

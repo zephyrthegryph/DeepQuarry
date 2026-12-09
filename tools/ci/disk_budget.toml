@@ -291,6 +291,7 @@ age_days = 3
 [cache.slots]
 policy = state
 
+# lane-pool also holds zero-fill.tsv, the durable log of tools/lib/zero_fill_repair.sh (one line per repaired file, kept for diagnosis).
 [cache.lane-pool]
 policy = state
 

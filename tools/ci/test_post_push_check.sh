@@ -11,7 +11,7 @@ git init -q --bare "$tmp/o.git"; git -C "$tmp/o.git" symbolic-ref HEAD refs/head
 git init -q "$tmp/r"; cd "$tmp/r" || exit 1; git config user.email t@t; git config user.name t; git remote add origin "$tmp/o.git"
 c() { git commit -q --allow-empty -m "$1"; git push -q origin HEAD:refs/heads/master; git rev-parse HEAD; }
 git branch -M master 2>/dev/null
-export HEALTH_STATE="$tmp/s" HEALTH_REPO="$tmp/r" HEALTH_MIN_FREE_GB=0 HEALTH_POLL=0
+export HEALTH_STATE="$tmp/s" HEALTH_REPO="$tmp/r" HEALTH_MIN_FREE_GB=0 HEALTH_POLL=0 ZERO_FILL_LOG="$tmp/zero-fill.tsv"
 cat >"$tmp/boot.sh" <<E
 #!/usr/bin/env bash
 echo "\$1" >>"$tmp/booted"
@@ -56,4 +56,10 @@ git -C "$tmp/z" diff --quiet || bad "repair setup: the stat cache already saw th
 out="$(bash "$t" repair "$tmp/z")"
 if [ "$(cat "$tmp/z/d ir/a b.rs")" = 'fn main() {}' ] && grep -q 'repairing d ir/a b.rs' <<<"$out" && ! grep -q ok.txt <<<"$out" && [ -z "$(git -C "$tmp/z" status --porcelain)" ]; then ok "repair restores a file git's stat cache calls clean (and only it)"; else bad "repair: $out / $(git -C "$tmp/z" status --short)"; fi
 [ -z "$(bash "$t" repair "$tmp/z")" ] && ok "repair is silent on an intact tree" || bad "repair on an intact tree"
+IFS=$'\t' read -r _ who _ path size mod _ <"$tmp/zero-fill.tsv"
+[ "$who" = health ] && [ "$path" = 'd ir/a b.rs' ] && [ "$size" = 13 ] && [ "$mod" = 13 ] && ok "repair logs the path, who and size" || bad "repair log: $(cat "$tmp/zero-fill.tsv")"
+# a stat-hidden change that is not zero-fill (somebody's work, or another corruption) is never overwritten
+m="$(stat -c %y "$tmp/z/ok.txt")"; printf 'mine\n' >"$tmp/z/ok.txt"; touch -d "$m" "$tmp/z/ok.txt"
+out="$(bash "$t" repair "$tmp/z")"
+[ "$(cat "$tmp/z/ok.txt")" = mine ] && grep -q 'ok.txt differs from the index but is not zero-filled; left alone' <<<"$out" && [ "$(wc -l <"$tmp/zero-fill.tsv")" -eq 1 ] && ok "repair leaves a non-zero change alone, unlogged" || bad "non-zero change: $out / $(cat "$tmp/z/ok.txt")"
 [ "$fail" -eq 0 ] && echo "ALL PASSED" || { echo "SOME FAILED"; exit 1; }
