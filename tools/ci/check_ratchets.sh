@@ -18,6 +18,10 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 PY="${PYTHON:-python3}"
 failed=()
+# Every step prints how long it took ("check_ratchets: time <step> <N>s"), and the run ends with the whole table: a slow run says where it went.
+times=()
+step_t0=$SECONDS
+step_done() { times+=("$1 $((SECONDS - step_t0))s"); echo "check_ratchets: time $1 $((SECONDS - step_t0))s"; step_t0=$SECONDS; }
 
 # ANALYZE_COLD=1 (the merge gates set it) runs gen and the lints with no cache they did not just fill: an empty private cache directory, no
 # shared cache seed, no gen store. The result then depends on the tree alone, whatever the worktree's data/analyze-cache, the machine-wide
@@ -32,11 +36,15 @@ fi
 
 # The Verdigris bindings are generated, not committed; the lints read them.
 bash tools/ci/gen_verdigris_bindings.sh >/dev/null || exit 1
+step_done verdigris_bindings
 
 bin="$(bash tools/ci/analyze.sh)" || {
 	echo "Ratchet lints failed: the analyze engine could not be built (is cargo installed?)"
 	exit 1
 }
+# The engine: a link to the published compiler (a compiler build first when this tree is ahead of it, which waits for a cargo slot) or, with
+# ANALYZE_STANDALONE=1, this tree's tools/analyze.
+step_done analyze_engine
 
 # RATCHETS_SELFTESTS=changed (the merge gates set it): the self-tests of a tool (the disk budget, the test-scratch rule, the capability
 # varmap generator's selftest) run only when that tool's own files changed since origin/master; they test the tool, not the tree. Unset
@@ -59,6 +67,23 @@ gen_dir="$(mktemp -d)"
 run_gen() { # <name> <script> <flag>
 	( "$PY" "$2" "$3" >"$gen_dir/$1.out" 2>&1; echo $? >"$gen_dir/$1.rc" ) &
 }
+# The long hermetic tool self-tests (scratch repositories, slot and cache directories under mktemp; nothing in this worktree) run in the
+# background beside the engine instead of one after another after it: together they were 8 to 12 minutes of a serial run. Each one's output
+# is printed (its last 25 lines) only when it fails, with its time. The quick ones and the timing-sensitive slot tests stay serial below.
+bg_tests=()
+run_bg_selftest() { # <name> <command...>
+	local name="$1"; shift
+	bg_tests+=("$name")
+	( s=$SECONDS; "$@" >"$gen_dir/bg.$name.out" 2>&1; echo $? >"$gen_dir/bg.$name.rc"; echo $((SECONDS - s)) >"$gen_dir/bg.$name.s" ) &
+}
+if ! selftest_wanted '^tools/(disk_budget\.sh|ci/disk_budget\.toml|ci/test_disk_budget\.sh)$'; then echo "check_ratchets: test_disk_budget skipped (the disk budget is unchanged)"
+else run_bg_selftest test_disk_budget bash "${RATCHETS_DISK_TEST:-tools/ci/test_disk_budget.sh}"; fi   # the variable is the seam tools/ci/test_ratchets_selftest_fail.sh uses
+if ! selftest_wanted '^tools/(lane_pool\.sh|git_safe\.sh|live_world\.sh|lib/lockfile\.sh|ci/test_lane_pool\.sh)$'; then echo "check_ratchets: test_lane_pool skipped (the pool is unchanged)"
+else run_bg_selftest test_lane_pool bash tools/ci/test_lane_pool.sh; fi
+if ! selftest_wanted '^tools/(land\.sh|merge_master\.sh|git_safe\.sh|post_push_check\.sh|hooks/pre-push|ci/test_land\.sh)$'; then echo "check_ratchets: test_land skipped (land is unchanged)"
+else run_bg_selftest test_land bash tools/ci/test_land.sh; fi
+if ! selftest_wanted '^tools/(post_push_check\.sh|ci/test_post_push_check\.sh)$'; then echo "check_ratchets: test_post_push_check skipped (the check is unchanged)"
+else run_bg_selftest test_post_push_check bash tools/ci/test_post_push_check.sh; fi
 run_gen gen_capability_varmap_check tools/dx/gen_capability_varmap.py --check
 gen_names=(gen_capability_varmap_check gen_dme_check)
 if selftest_wanted '^tools/dx/'; then run_gen gen_capability_varmap_selftest tools/dx/gen_capability_varmap.py --selftest; gen_names+=(gen_capability_varmap_selftest)
@@ -104,6 +129,7 @@ grep -v '^fresh ' <<<"$gen_out" || true
 if [ "$gen_rc" != "0" ]; then
 	failed+=("analyze gen")
 fi
+step_done analyze_gen
 
 # Every lint runs here, check_grep included (it used to be excluded, so a failing check_grep passed this
 # script while tools/ci/check_grep.sh and build.sh lint failed).
@@ -113,15 +139,11 @@ fi
 if [ "${PIPESTATUS[0]}" -ne 0 ]; then
 	failed+=("analyze check")
 fi
-
-if ! selftest_wanted '^tools/(disk_budget\.sh|ci/disk_budget\.toml|ci/test_disk_budget\.sh)$'; then echo "check_ratchets: test_disk_budget skipped (the disk budget is unchanged)"
-elif ! bash "${RATCHETS_DISK_TEST:-tools/ci/test_disk_budget.sh}"; then   # the variable is the seam tools/ci/test_ratchets_selftest_fail.sh uses
-	failed+=("test_disk_budget")
-fi
+step_done analyze_check
 
 # The shell self-tests of the lane tooling. The quick ones (each a few seconds) run whenever a tool script changed; the lane pool, land,
 # post-push check, machine slots and run-guard queue tests are hermetic (scratch repositories and slot directories, no network, no DM, no
-# daemon) and run when a tool they exercise changed. A failing one prints its own output.
+# daemon) and run when a tool they exercise changed (lane pool, land and post-push check in the background, started above). A failing one prints its own output.
 run_tool_selftest() { # <name>
 	local out
 	if ! out="$(bash "tools/ci/test_$1.sh" 2>&1)"; then echo "check_ratchets: tools/ci/test_$1.sh FAILED" >&2; echo "$out" | tail -n 25 >&2; failed+=("test_$1"); fi
@@ -129,20 +151,16 @@ run_tool_selftest() { # <name>
 if ! selftest_wanted '^tools/([a-z_]+\.sh|lib/|ci/)'; then echo "check_ratchets: tool self-tests skipped (no tool script changed)"
 else
 	for _st in baseline_merge_driver cargo_target check_gitattributes detach focused_nested_names focused_sweep_notice focused_world_status stale_includes_generated vg_bindings_key; do
-		if ! bash "tools/ci/test_${_st}.sh" >/dev/null 2>&1; then echo "check_ratchets: tools/ci/test_${_st}.sh FAILED" >&2; failed+=("test_${_st}"); fi
+		run_tool_selftest "$_st"   # its output, not only its name, when it fails
 	done
 fi
-if ! selftest_wanted '^tools/(lane_pool\.sh|git_safe\.sh|live_world\.sh|lib/lockfile\.sh|ci/test_lane_pool\.sh)$'; then echo "check_ratchets: test_lane_pool skipped (the pool is unchanged)"
-else run_tool_selftest lane_pool; fi
-if ! selftest_wanted '^tools/(land\.sh|merge_master\.sh|git_safe\.sh|post_push_check\.sh|hooks/pre-push|ci/test_land\.sh)$'; then echo "check_ratchets: test_land skipped (land is unchanged)"
-else run_tool_selftest land; fi
-if ! selftest_wanted '^tools/(post_push_check\.sh|ci/test_post_push_check\.sh)$'; then echo "check_ratchets: test_post_push_check skipped (the check is unchanged)"
-else run_tool_selftest post_push_check; fi
+step_done quick_tool_selftests
 if ! selftest_wanted '^tools/(machine_slots\.sh|run_guard\.js|lib/lockfile\.sh|build/lib/(machine_slots|claim_lock|dd_slot)\.ts|ci/test_queue_not_counted\.sh)$'; then echo "check_ratchets: machine-slot self-tests skipped (the slots are unchanged)"
 else
 	run_tool_selftest queue_not_counted
-	if ! bash tools/machine_slots.sh selftest >/dev/null 2>&1; then echo "check_ratchets: machine_slots.sh selftest FAILED" >&2; failed+=("machine_slots_selftest"); fi
+	if ! out="$(bash tools/machine_slots.sh selftest 2>&1)"; then echo "check_ratchets: machine_slots.sh selftest FAILED" >&2; echo "$out" | tail -n 25 >&2; failed+=("machine_slots_selftest"); fi
 fi
+step_done machine_slot_selftests
 if ! selftest_wanted '^tools/dx/codemods/(type_trait|_guard)\.py$'; then echo "check_ratchets: type_trait selftest skipped (the codemod is unchanged)"
 elif ! "$PY" tools/dx/codemods/type_trait.py --selftest; then
 	failed+=("type_trait")
@@ -172,7 +190,20 @@ elif ! "$PY" tools/ci/check_byond_refs.py --selftest; then
 	failed+=("check_byond_refs_selftest")
 fi
 
+step_done other_checks
 wait
+step_done waiting_for_background_checks
+for name in "${bg_tests[@]}"; do
+	t="$(cat "$gen_dir/bg.$name.s" 2>/dev/null || echo '?')"
+	times+=("$name ${t}s (background)")
+	if [ "$(cat "$gen_dir/bg.$name.rc" 2>/dev/null || echo 1)" != "0" ]; then
+		echo "check_ratchets: tools/ci/$name.sh FAILED (${t}s)" >&2
+		tail -n 25 "$gen_dir/bg.$name.out" >&2
+		failed+=("$name")
+	else
+		echo "check_ratchets: $name passed (${t}s, in the background)"
+	fi
+done
 for name in "${gen_names[@]}"; do
 	echo "::group::$name"
 	cat "$gen_dir/$name.out"
@@ -182,6 +213,7 @@ for name in "${gen_names[@]}"; do
 	echo "::endgroup::"
 done
 rm -rf "$gen_dir"
+echo "check_ratchets: step times: $(IFS=,; echo "${times[*]}" | sed 's/,/, /g')"
 
 if [ ${#failed[@]} -gt 0 ]; then
 	echo "Ratchet lints failed: ${failed[*]}"

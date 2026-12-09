@@ -2,6 +2,7 @@
 # Test for tools/ci/baseline_merge_driver.sh, in a scratch repo under mktemp, through real `git merge` with the driver
 # supplied by tools/git_safe.sh. bash tools/ci/test_baseline_merge_driver.sh
 set -uo pipefail
+unset MSYS_NO_PATHCONV   # a login shell's profile may set it: this test hands MSYS paths (mktemp, pwd) to native programs (git, node), which need them converted
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 fails=0
