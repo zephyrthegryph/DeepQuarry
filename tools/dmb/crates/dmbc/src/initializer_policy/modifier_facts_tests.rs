@@ -88,8 +88,7 @@ fn prepared_modifier_locators_share_exact_inputs_but_replay_changed_semantics() 
         resource_search_context: None,
     };
     let writes = [original.clone()];
-    let preparation = classification::token_roster::preparation::Preparation::new(&writes);
-    let first = keys_in(&writes, factory, reuse, Some(&preparation)).unwrap();
+    let first = keys(&writes, factory, reuse).unwrap();
     modifier_facts_reused(
         writes.iter(),
         &symbols,
@@ -100,7 +99,7 @@ fn prepared_modifier_locators_share_exact_inputs_but_replay_changed_semantics() 
         &first,
     )
     .unwrap();
-    let second = keys_in(&writes, factory, reuse, Some(&preparation)).unwrap();
+    let second = keys(&writes, factory, reuse).unwrap();
     assert!(Arc::ptr_eq(&first[0].bytes, &second[0].bytes));
     assert!(Arc::ptr_eq(&first[0].input, &second[0].input));
     assert!(
@@ -126,17 +125,16 @@ fn prepared_modifier_locators_share_exact_inputs_but_replay_changed_semantics() 
     );
     let mut changed = original;
     changed.declaration_flags = Some(8);
-    let changed = keys_in(&[changed], factory, reuse, Some(&preparation)).unwrap();
+    let changed = keys(&[changed], factory, reuse).unwrap();
     assert_eq!(
         changed[0].bytes, first[0].bytes,
         "same locator is not full input authority"
     );
     assert!(!Arc::ptr_eq(&changed[0].input, &first[0].input));
-    let changed_policy = keys_in(
+    let changed_policy = keys(
         &writes,
         factory,
         InitializerReuse { policy: 2, ..reuse },
-        Some(&preparation),
     )
     .unwrap();
     assert_ne!(changed_policy[0].bytes, first[0].bytes);

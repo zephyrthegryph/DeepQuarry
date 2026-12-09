@@ -228,6 +228,8 @@ fn check_all(frontend: &ColdFrontend) -> Vec<Diagnostic> {
         clean.carry(tree, tree.change_since().map(|change| &**change));
         clean
     };
+    let verify = source_checks_verify();
+    let kept_with_errors = std::sync::atomic::AtomicUsize::new(0);
     type Checked = (Vec<(usize, String, Option<SourceLocation>)>, Option<((SymbolId, u128), Option<BodyReads>)>);
     let checked: Vec<Checked> = bodies
         .par_iter()
@@ -242,6 +244,15 @@ fn check_all(frontend: &ColdFrontend) -> Vec<Diagnostic> {
                 .map(|owner| owner.path);
             let key = owner.map(|owner| (owner, digest));
             if key.is_some_and(|key| clean.contains(&key)) {
+                // `DMB_SOURCE_CHECKS_VERIFY=1`: a body kept clean is checked anyway and must still be clean.
+                if verify {
+                    if let Ok(input) = frontend.body_input(body) {
+                        let mut reads = BodyReads::default();
+                        if !body_errors(frontend, body, input.source(), &var_names, &mut reads).is_empty() {
+                            kept_with_errors.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        }
+                    }
+                }
                 return (Vec::new(), None);
             }
             let Ok(input) = frontend.body_input(body) else {
@@ -264,6 +275,13 @@ fn check_all(frontend: &ColdFrontend) -> Vec<Diagnostic> {
         found.push(errors);
     }
     crate::daemon_eprintln!("native source checks: {entered} bodies checked and found clean, {} clean held", clean.len());
+    if verify {
+        let wrong = kept_with_errors.load(std::sync::atomic::Ordering::Relaxed);
+        crate::daemon_eprintln!(
+            "native source checks verify: {wrong} bodies kept clean have errors{}",
+            if wrong > 0 { " MISMATCH" } else { "" }
+        );
+    }
     // Bounded like the other process-wide memos: a long session of distinct texts starts over.
     if clean.len() > 1 << 20 {
         clean = CleanBodies::new(identity);
