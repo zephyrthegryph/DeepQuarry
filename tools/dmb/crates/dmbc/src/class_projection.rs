@@ -95,6 +95,14 @@ pub struct ClassProjection {
     /// Independent of hashed linker table indexes and semantic super chains.
     pub procedure_membership: Arc<[Key]>,
 }
+/// What `ProjectionOutput::class_set` found: the classes written again, the procedures whose declaration mode alone
+/// changed (their rows are written again) and how many classes joined by their chains, declarations and membership.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct ClassSet {
+    pub(crate) classes: std::collections::BTreeSet<SymbolId>,
+    pub(crate) modes: Vec<Key>,
+    pub(crate) joined: [usize; 3],
+}
 /// The part of a projection that composition writes rows from (everything but the source locations of diagnostics, the
 /// type-construction memo and the derived variable roster, and the identities `owned::validate_projected` checks): a
 /// retained copy of Arcs, compared with the next request's projection by `same` (Arc identity first, then content).
@@ -112,13 +120,9 @@ pub(crate) struct ProjectionOutput {
 impl ProjectionOutput {
     /// The classes whose own projection entries differ between `self` (retained) and `current`: a type added, removed or
     /// given another parent, and every owner whose fields differ; a reparented class's descendants join (their headers
-    /// inherit through it). `Err(part)` when a part that is not per class differs (`difference`'s names), or a class's
-    /// procedure declarations differ (not composed over a set yet), or chains or membership differ outside the set.
-    pub(crate) fn class_set(
-        &self,
-        current: &Self,
-        symbols: &dm_ir::SymbolTable,
-    ) -> Result<std::collections::BTreeSet<SymbolId>, String> {
+    /// inherit through it); every owner whose procedure chains, declared procedures or membership lists differ joins
+    /// (its procedure lists are written again). `Err(part)` when a part that is not per class differs.
+    pub(crate) fn class_set(&self, current: &Self, symbols: &dm_ir::SymbolTable) -> Result<ClassSet, String> {
         // Names a symbol in a refusal (the log is how a decline is read).
         let named = |id: SymbolId| symbols.text(id).map_or_else(|| format!("{id:?}"), str::to_string);
         let key_named = |key: Option<Key>| match key {
@@ -212,73 +216,57 @@ impl ProjectionOutput {
                 set.insert(*owner);
             }
         }
-        // Procedure chains outside the set must be the same, in order (a set class's own chains are written with its
-        // procedure lists; the membership they order is compared per owner below).
+        // Procedure chains, declarations and membership are written per owner (its procedure lists, `methods`, and the
+        // frames of its procedures): an owner whose chains, declared keys or membership lists differ joins the set (its
+        // lists are written again), so a procedure added to or removed from a class outside the set is composed with
+        // that class. A declaration whose mode alone differs is a procedure row's frame (`frame_contribution`): its row
+        // is written again (`modes`), its class's lists are not.
+        let mut chains = 0usize;
         if !same(&self.chains, &current.chains) {
-            let outside = |chains: &Arc<[ProcedureChain]>| {
-                chains.iter().filter(|chain| !set.contains(&chain.owner)).cloned().collect::<Vec<_>>()
-            };
-            let (old, new) = (outside(&self.chains), outside(&current.chains));
-            if old != new {
-                let at = old.iter().zip(&new).position(|(a, b)| a != b).unwrap_or(old.len().min(new.len()));
-                let name = |chain: Option<&ProcedureChain>| {
-                    chain.map(|chain| {
-                        format!(
-                            "{} {} {} ({} entries)",
-                            named(chain.owner),
-                            if chain.verb { "verb" } else { "proc" },
-                            named(chain.name),
-                            chain.entries.len()
-                        )
-                    })
-                };
-                return Err(format!(
-                    "procedure chains: {} against {} outside the set, first difference at {at}: {:?} against {:?}",
-                    old.len(),
-                    new.len(),
-                    name(old.get(at)),
-                    name(new.get(at))
-                ));
+            fn by_owner(chains: &[ProcedureChain]) -> HashMap<SymbolId, Vec<&ProcedureChain>> {
+                let mut owners: HashMap<SymbolId, Vec<&ProcedureChain>> = HashMap::new();
+                for chain in chains {
+                    owners.entry(chain.owner).or_default().push(chain);
+                }
+                owners
+            }
+            let (old, new) = (by_owner(&self.chains), by_owner(&current.chains));
+            for owner in old.keys().chain(new.keys()) {
+                if old.get(owner) != new.get(owner) && set.insert(*owner) {
+                    chains += 1;
+                }
             }
         }
-        // A procedure's declaration mode is part of its row's frame (`frame_contribution`), which the delta writes only
-        // for the rows the link marks dirty and for procedures added (`composition::delta`, which admits an added one only
-        // when its class is of the set): a declaration added there is written; any other difference composes in full
-        // (named, with whether its owner is in the set).
+        let mut modes = Vec::new();
+        let mut declarations = 0usize;
         if !same(&self.procedure_declarations, &current.procedure_declarations) {
-            let added_in_set = |key: &Key| {
-                !self.procedure_declarations.contains_key(key)
-                    && matches!(key, Key::Proc { owner, .. } | Key::Verb { owner, .. } if set.contains(owner))
+            let owner_of = |key: &Key| match key {
+                Key::Proc { owner, .. } | Key::Verb { owner, .. } => Some(*owner),
+                _ => None,
             };
-            let differs = self
-                .procedure_declarations
-                .iter()
-                .find(|(key, mode)| current.procedure_declarations.get(*key) != Some(*mode))
-                .or_else(|| {
-                    current
-                        .procedure_declarations
-                        .iter()
-                        .find(|(key, mode)| self.procedure_declarations.get(*key) != Some(*mode) && !added_in_set(key))
-                })
-                .map(|(key, _)| *key);
-            if let Some(differs) = differs {
-                let owner = match differs {
-                    Key::Proc { owner, .. } | Key::Verb { owner, .. } => Some(owner),
-                    _ => None,
-                };
-                return Err(format!(
-                    "procedure declarations: {} against {} keys, first difference {} (its owner in the set: {})",
-                    self.procedure_declarations.len(),
-                    current.procedure_declarations.len(),
-                    key_named(Some(differs)),
-                    owner.is_some_and(|owner| set.contains(&owner))
-                ));
+            let mut join = |key: &Key, set: &mut std::collections::BTreeSet<SymbolId>| -> Result<(), String> {
+                let owner = owner_of(key).ok_or_else(|| format!("procedure declarations: {} is not a procedure", key_named(Some(*key))))?;
+                if set.insert(owner) {
+                    declarations += 1;
+                }
+                Ok(())
+            };
+            for (key, mode) in self.procedure_declarations.iter() {
+                match current.procedure_declarations.get(key) {
+                    None => join(key, &mut set)?,
+                    Some(now) if now != mode => modes.push(*key),
+                    Some(_) => {}
+                }
+            }
+            for key in current.procedure_declarations.keys() {
+                if !self.procedure_declarations.contains_key(key) {
+                    join(key, &mut set)?;
+                }
             }
         }
-        // Membership is written as one procedure list per owner (`methods::procedure_membership`): outside the set each
-        // owner's list must be the same, in order (the encounter order across owners is not written).
+        let mut membership = 0usize;
         if !same(&self.procedure_membership, &current.procedure_membership) {
-            let outside = |order: &Arc<[Key]>| {
+            let lists = |order: &Arc<[Key]>| {
                 let mut lists: BTreeMap<(SymbolId, bool), Vec<Key>> = BTreeMap::new();
                 for &key in order.iter() {
                     let (owner, verb) = match key {
@@ -286,28 +274,21 @@ impl ProjectionOutput {
                         Key::Verb { owner, .. } => (owner, true),
                         _ => (SymbolId::of("/"), false),
                     };
-                    if !set.contains(&owner) {
-                        lists.entry((owner, verb)).or_default().push(key);
-                    }
+                    lists.entry((owner, verb)).or_default().push(key);
                 }
                 lists
             };
-            let (old, new) = (outside(&self.procedure_membership), outside(&current.procedure_membership));
-            if old != new {
-                let first = old
-                    .keys()
-                    .chain(new.keys())
-                    .find(|owner| old.get(*owner) != new.get(*owner))
-                    .copied();
-                return Err(format!(
-                    "procedure membership: owner {} differs outside the set",
-                    first.map_or_else(|| "?".into(), |(owner, verb)| format!("{} (verbs: {verb})", named(owner)))
-                ));
+            let (old, new) = (lists(&self.procedure_membership), lists(&current.procedure_membership));
+            for (owner, _) in old.keys().chain(new.keys()) {
+                let differs = [false, true].iter().any(|&verb| old.get(&(*owner, verb)) != new.get(&(*owner, verb)));
+                if differs && set.insert(*owner) {
+                    membership += 1;
+                }
             }
         }
         // The shared slot order is the footer's order: a class set lays the footer out again from it
         // (`materialize_members_scoped`), so it is not compared here.
-        Ok(set)
+        Ok(ClassSet { classes: set, modes, joined: [chains, declarations, membership] })
     }
 }
 impl ClassProjection {
@@ -1132,3 +1113,6 @@ mod shared_tmp_tests;
 pub(crate) fn recognizes_callback(name: dm_ir::SymbolId) -> bool {
     callbacks::recognizes_callback(name)
 }
+#[cfg(test)]
+#[path = "class_projection/class_set_tests.rs"]
+mod class_set_tests;
