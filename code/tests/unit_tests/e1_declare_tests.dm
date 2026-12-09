@@ -597,7 +597,7 @@
 /datum/unit_test/e1/schema_range_text_matches_the_declaration/run_e1()
 	TEST_ASSERT_EQUAL(schema_range_text(/obj/e1_schema, "target_pressure"), "num 0..MAX_PUMP_PRESSURE step 1", "a define keeps its name in the range text")
 	TEST_ASSERT_EQUAL(schema_range_text(/obj/e1_schema, "dial"), "int 0..10", "an int's range")
-	TEST_ASSERT_EQUAL(schema_range_text(/obj/e1_schema, "count"), "int 1..9", "a SCHEMA var is the same")
+	TEST_ASSERT_EQUAL(schema_range_text(/obj/e1_schema, "count"), "int 1..9", "an annotated var that is not tracked is the same")
 	TEST_ASSERT_EQUAL(schema_range_text(/obj/e1_schema, "label"), "text max 8", "text says its length")
 	TEST_ASSERT_NULL(schema_range_text(/obj/e1_schema, "name"), "an undeclared var has none")
 	TEST_ASSERT(schema_of(/obj/e1_schema, "target_pressure") != null, "schema_of finds it")

@@ -7,9 +7,10 @@
 	/// the name of this asset item, becomes the key in SSassets.cache list
 	var/name
 	/// md5() of the file this asset item represents.
-	var/hash
+	var/hash //: text
 	/// the file this asset represents
-	var/resource
+	/// The file the asset represents: a file, an icon or a path, as the registering code handed it.
+	var/resource //: any
 	/// our file extension e.g. .png, .gif, etc
 	var/ext = "" as text
 	/// Should this file also be sent via the legacy browse_rsc system
@@ -24,10 +25,6 @@
 	var/namespace_parent = FALSE as num
 	/// TRUE for keeping local asset names when browse_rsc backend is used
 	var/keep_local_name = FALSE as num
-
-SCHEMA(/datum/asset_cache_item, hash, schema_text())
-// The file the asset represents: a file, an icon or a path, as the registering code handed it.
-SCHEMA(/datum/asset_cache_item, resource, schema_any())
 
 ///pass in a valid file_hash if you have one to save it from needing to do it again.
 ///pass in a valid dmi file path string e.g. "icons/path/to/dmi_file.dmi" to make generating the hash less expensive

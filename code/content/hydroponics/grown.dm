@@ -9,7 +9,7 @@
 
 	var/plantname
 	var/tmp/datum/seed/seed_static
-	var/potency = -1 as num
+	var/potency = -1 as num //: num
 	special_handling = TRUE
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/grown)
@@ -451,5 +451,3 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/fruit_slice)
 /// The seed (PROTO): a registered line, or this holder's own private copy.
 /obj/item/reagent_containers/food/snacks/grown/proc/seed() as /datum/seed
 	return seed_static
-
-SCHEMA(/obj/item/reagent_containers/food/snacks/grown, potency, num())

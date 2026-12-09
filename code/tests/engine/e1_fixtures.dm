@@ -186,17 +186,11 @@ CAPABILITIES(/obj/item/e1_part/labelled)
 /// The tracked schema fixture: the pump of proof 10 and the schema kinds.
 /obj/e1_schema
 	name = "e1 schema"
-	var/target_pressure = 101
-	var/dial = 3
-	var/mode = "off"
-	var/label = "x"
-	var/count = 4
-
-TRACKED_SCHEMA(/obj/e1_schema, target_pressure, num(0, MAX_PUMP_PRESSURE, step = 1), default = 101)
-TRACKED_SCHEMA(/obj/e1_schema, dial, int(0, 10))
-TRACKED_SCHEMA(/obj/e1_schema, mode, enum(list("off", "on", "syphon")))
-TRACKED_SCHEMA(/obj/e1_schema, label, schema_text(8))
-SCHEMA(/obj/e1_schema, count, int(1, 9))
+	var/target_pressure = 101 //: num min 0 max MAX_PUMP_PRESSURE step 1 default 101 checked
+	var/dial = 3 //: int min 0 max 10 checked
+	var/mode = "off" //: enum("off", "on", "syphon") checked
+	var/label = "x" //: text max 8 checked
+	var/count = 4 //: int min 1 max 9
 
 
 // ---- the state graph of section 12 (proof 9): a door assembly with two paths to finished ----

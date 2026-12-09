@@ -293,7 +293,7 @@ html { scroll-behavior: smooth; }
     <tbody>
       <tr><td>Stat</td><td><code>STAT(T, name, RULE, ...)</code>: declares <code>var/name</code>, its default and the id (one id per name: two types share a name only with the same rule and base, else a build error)</td><td><code>STAT_NAME</code></td><td><a href="#stats">5</a></td></tr>
       <tr><td>Tracked var</td><td><code>TRACKED(T, a, b, c, schema = ..., default = ...)</code>: declares each var with its default and generates <code>set_&lt;v&gt;()</code>, validated against the schema</td><td><code>nameof(v)</code> on <code>src</code></td><td><a href="#state">4</a></td></tr>
-      <tr><td>Validated var</td><td><code>SCHEMA(T, var, schema)</code>: the same schema for a var that is not tracked and is declared on its own line (a row column, a request or prompt field)</td><td>the var</td><td><a href="#schemas">4</a></td></tr>
+      <tr><td>Validated var</td><td><code>var/x = 0 //: num min 0 max 10</code>: a field's schema is its <code>//:</code> annotation on the declaration line (a row column, a request or prompt field; <code>checked</code> makes a tracked setter check each write)</td><td>the var</td><td><a href="#schemas">4</a></td></tr>
       <tr><td>Per-instance list</td><td><code>LIST_STATE(T, var, alloc =, kind =, owns =, share =, row =, empty_differs =)</code>: the var, its four independent policies and two modifiers</td><td>the var</td><td><a href="#state">4</a></td></tr>
       <tr><td>Capability</td><td><code>CAPABILITY_DEF</code> or <code>CAPABILITY_TYPE</code></td><td><code>CAP_X</code></td><td><a href="#caps">11</a></td></tr>
       <tr><td>Capability state</td><td><code>cap_keys(CAP_X, KEY = MSG(...))</code>: ids, accessors, reasons and read registration</td><td><code>COVER_OPEN</code>; the accessor <code>&lt;cap&gt;_&lt;key&gt;(holder)</code>, such as <code>cover_open(holder)</code></td><td><a href="#caps">11</a></td></tr>
@@ -643,7 +643,7 @@ CAPABILITIES(/mob/living/carbon/human)   <span class="c">// excerpt: the full li
   <div class="prose"><p>Two concepts cover all state. <strong>Settings and plain state</strong> are vars one party writes: they are <code>TRACKED</code>, with a schema when the value has a legal range. A <strong>stat</strong> is effective state that several things can force: a value composed from contributions by one rule (<a href="#stats">section 5</a>). Two declarations refine them. <code>cap_keys()</code> generates a capability's state bits as typed keys, and <code>LIST_STATE</code> declares how a per-instance list is allocated. Nothing else holds state. This section also defines foundation X5, value schemas: the one declaration of what a value may be, used wherever a value is checked, shown or stored.</p></div>
   <div class="sig">TRACKED(T, a, b, c)                          <span class="c">// variadic: declares each var (the schema's zero value unless default = says otherwise) and generates T/proc/set_&lt;var&gt;(value): validate, compare, write, mark dependents dirty</span>
 TRACKED(T, a, b, schema = int(0, 100), normalize = PROC_REF(x), default = 50, persist = TRUE, on_invalid = CLAMP)   <span class="c">// the options apply to every var on the line</span>
-SCHEMA(T, var, schema, normalize =, default =, persist =)   <span class="c">// the same schema for a var that is not tracked and is declared on its own line: a row column, a request or prompt field</span>
+var/v = 0 //: num min 0 max 10 default 0   <span class="c">// a field annotation: the schema of any field (a row column, a request or prompt field); `checked` checks each write of a tracked var (doc/rewrite/proposals/typed_fields.md section 11)</span>
 STAT(T, name, RULE, ..., schema =)            <span class="c">// composed state: declares the var, its base and the id STAT_NAME (section 5)</span>
 cap_keys(CAP_X, KEY = MSG(x), ...)            <span class="c">// capability state: generates the key ids, accessors and default reasons</span>
 LIST_STATE(T, var, alloc = LAZY | EAGER, kind = LIST | SET | MAP, owns = NONE | ROWS, share = NONE | COW_TABLE, row =, empty_differs =)   <span class="c">// a per-instance list: four independent choices and two modifiers</span></div>
@@ -2932,7 +2932,7 @@ op("smash", hand(), confirms("Really smash it?"), then(PROC_REF(smash)))   <span
 
 /datum/prompt/text/rename
 	question = "What do you want to call it?"
-SCHEMA(/datum/prompt/text/rename, value, text(MAX_NAME_LEN, sanitize = SANITIZE_NAME))   <span class="c">// the answer is validated and sanitised before the op sees it</span>
+var/value //: text max MAX_NAME_LEN sanitize name   <span class="c">// on /datum/prompt/text/rename: the answer is validated and sanitised before the op sees it</span>
 
 /obj/item/dogtag/proc/apply_name(datum/act/A)
 	var/datum/prompt/text/rename/R = A.answer           <span class="c">// the answered request, typed</span>
@@ -3000,7 +3000,7 @@ request(src, /datum/prompt/yes_no/ghost_role, then(PROC_REF(role_answered)), val
       <tr><td><code>form</code></td><td>Typed fields, one per question</td><td>Each field with its own kind and schema. Several questions in one window; a chain of steps keeps its answers by step name instead</td></tr>
     </tbody>
   </table></div>
-  <div class="prose"><p>A prompt kind states the schema of its <code>value</code> with <code>SCHEMA(kind, value, ...)</code>, the same line a SQL row column uses, and never with a var of its own. Each kind carries its own timeout and default. <code>savefile_close(S)</code> is the named form for the <code>del()</code> of a savefile. <strong>Banned:</strong> raw <code>input()</code>, <code>alert()</code>, <code>tgui_input_*</code>, <code>NewQuery()</code> and <code>Execute()</code>.</p></div>
+  <div class="prose"><p>A prompt kind states the schema of its <code>value</code> with a <code>//:</code> annotation on its <code>value</code> field, as a SQL row column does, and never with a var of its own. Each kind carries its own timeout and default. <code>savefile_close(S)</code> is the named form for the <code>del()</code> of a savefile. <strong>Banned:</strong> raw <code>input()</code>, <code>alert()</code>, <code>tgui_input_*</code>, <code>NewQuery()</code> and <code>Execute()</code>.</p></div>
   <h3>Messages, sounds, effects, chat</h3>
   <div class="prose"><p>These stay as they are, and feedback parts use them:</p>
     <ul>
@@ -3891,19 +3891,15 @@ CAPABILITIES(/obj/item/shield/mirror)
 
 <span class="c">/// One result row: the columns of the query, typed and validated (X5).</span>
 /datum/io/sql/row/library_book
-	var/author
-	var/title
-	var/content
-SCHEMA(/datum/io/sql/row/library_book, author, text(64))
-SCHEMA(/datum/io/sql/row/library_book, title, text(128))
-SCHEMA(/datum/io/sql/row/library_book, content, text(MAX_BOOK_LENGTH))
+	var/author //: text max 64
+	var/title //: text max 128
+	var/content //: text max MAX_BOOK_LENGTH
 
 <span class="c">/// The request kind: its parameterized query, the field it binds, and the row type of its answer.</span>
 /datum/io/sql/library_book
 	query = "SELECT author, title, content FROM library WHERE id = :book_id"
 	row_type = /datum/io/sql/row/library_book
-	var/book_id
-SCHEMA(/datum/io/sql/library_book, book_id, int(1))
+	var/book_id //: int min 1
 
 CAPABILITIES(/obj/machinery/librarycomp)
 	interface("LibraryComp", title = "Book Inventory Management")
@@ -4987,12 +4983,12 @@ CAPABILITIES(/obj/machinery/librarycomp)
   </table></div>
   <h3>Lint baselines</h3>
   <!-- baselines:begin -->
-  <div class="prose"><p>2 baseline files under <code>tools/ci/</code> (<code>*_baseline.txt</code> and <code>sys_baseline/*.txt</code>), 2 non-empty, 10671 fingerprint lines in all. A baseline is deleted in the commit that makes its lint a hard ban. This paragraph is generated by <code>tools/ci/check_docs_truth.py --write</code>.</p></div>
+  <div class="prose"><p>2 baseline files under <code>tools/ci/</code> (<code>*_baseline.txt</code> and <code>sys_baseline/*.txt</code>), 2 non-empty, 10664 fingerprint lines in all. A baseline is deleted in the commit that makes its lint a hard ban. This paragraph is generated by <code>tools/ci/check_docs_truth.py --write</code>.</p></div>
   <div class="tbl"><table>
     <thead><tr><th>Baseline</th><th class="n">Lines</th></tr></thead>
     <tbody>
       <tr><td><code>typed_stores_baseline.txt</code></td><td class="n">9397</td></tr>
-      <tr><td><code>library_layering_baseline.txt</code></td><td class="n">1274</td></tr>
+      <tr><td><code>library_layering_baseline.txt</code></td><td class="n">1267</td></tr>
     </tbody>
   </table></div>
   <!-- baselines:end -->

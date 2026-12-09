@@ -209,7 +209,7 @@ CAPABILITIES(/obj/machinery/ore_silo)
 	///The name of the machine that remotely acted on the ore silo
 	var/machine_name
 	///The area of the machine that remotely acted on the ore silo
-	var/area_name
+	var/area_name //: text
 	///The actual action performed by the machine
 	var/action
 	///An short verb describing the action
@@ -275,4 +275,3 @@ CAPABILITIES(/obj/machinery/ore_silo)
 		separator = ", "
 		msg += "[amount < 0 ? "-" : "+"][val] [M.name]"
 	return msg.Join()
-SCHEMA(/datum/ore_silo_log, area_name, schema_text())

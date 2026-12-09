@@ -88,11 +88,10 @@
 	var/list/organ_data
 	var/toocomplex
 	var/sizemult
-	var/weight
+	var/weight //: num min WEIGHT_MIN max WEIGHT_MAX default DEFAULT_MOB_WEIGHT
 	var/aflags
 	var/breath_type = GAS_O2 as text
 
-SCHEMA(/datum/transhuman/body_record, weight, num(min = WEIGHT_MIN, max = WEIGHT_MAX, default = DEFAULT_MOB_WEIGHT))
 
 CAPABILITIES(/datum/transhuman/body_record)
 	per_type(nameof(organ_data), PROC_REF(build_organ_data), copy_on_write = TRUE)

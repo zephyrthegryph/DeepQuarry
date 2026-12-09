@@ -22,9 +22,12 @@ Admin verb is called by code\modules\admin\verbs\event_triggers.dm
 CAPABILITIES(/obj/effect/landmark/event_trigger)
 	derives(nameof(coordinates), PROC_REF(placed_at))
 
-/// Where it was placed (derives(), at init).
+/// Where it was placed (derives(), at init); nowhere yet when it is made outside the map (a prototype, a test sample).
 /obj/effect/landmark/event_trigger/proc/placed_at()
-	return "(X:[loc.x];Y:[loc.y];Z:[loc.z])"
+	var/turf/T = get_turf(src)
+	if(!T)
+		return ""
+	return "(X:[T.x];Y:[T.y];Z:[T.z])"
 
 /// The original creator and scalar answers remain attached to each native question.
 /obj/effect/landmark/event_trigger/proc/set_vars(mob/M)
@@ -244,7 +247,7 @@ CAPABILITIES(/obj/effect/landmark/event_trigger)
 		return L
 
 /obj/effect/landmark/event_trigger/auto_narrate
-	var/message
+	var/message //: text
 	var/isPersonal_orVis_orAud = 0 as num	//0 for personal, 1 for vis, 2 for aud
 	var/message_range	//Leave at 0 for world.view
 	var/isWarning = FALSE as num 	//For personal messages
@@ -289,4 +292,3 @@ CAPABILITIES(/obj/effect/landmark/event_trigger/auto_narrate)
 			T.audible_message(message, hearing_distance = message_range, runemessage= message)
 	if(!isRepeating)
 		consume(src)
-SCHEMA(/obj/effect/landmark/event_trigger/auto_narrate, message, schema_text())

@@ -700,10 +700,6 @@ external_dependency	code/library/operations/presentation.dm	var/datum/cogbar/old
 external_dependency	code/library/operations/presentation.dm	return balloon_alert(src, text)
 external_dependency	code/library/operations/presentation.dm	return stat == CONSCIOUS && !incapacitated(INCAPACITATION_STUNNED)
 external_dependency	code/library/operations/presentation.dm	return act_message_t(src, target, msg, held)
-external_dependency	code/library/operations/presentation.dm	var/list/lines = def.texts(src, target, held)
-external_dependency	code/library/operations/presentation.dm	return act_message(src, target, msg_span(lines[1], def.span_class), msg_span(others || lines[2], def.span_class), msg_span(blind || lines[3], def.span_class), def.range || world.view, held)
-external_dependency	code/library/operations/presentation.dm	return act_message(src, target, msg_span(lines[1], def.span_class), msg_span(others || lines[2], def.span_class), msg_span(blind || lines[3], def.span_class), def.range || world.view, held)
-external_dependency	code/library/operations/presentation.dm	return act_message(src, target, self, others, blind, item = held)
 external_dependency	code/library/operations/presentation.dm	return act_message_t(src, src, msg)
 external_dependency	code/library/operations/resource_adapters.dm	var/obj/item/weldingtool/W = tool?.get_welder()
 external_dependency	code/library/operations/resource_adapters.dm	return W ? W.get_fuel() : 0
@@ -852,8 +848,6 @@ external_dependency	code/library/reagents/edible.dm	return (isnull(target.check_
 external_dependency	code/library/reagents/edible.dm	return (isnull(target.check_mouth_coverage())) ? null : /datum/msg/edible/mouth_covered
 external_dependency	code/library/reagents/edible.dm	if(setting(holder, survival, FALSE) && target.stat && target.check_mouth_coverage())
 external_dependency	code/library/reagents/edible.dm	return nutrition_of(eater) + (eater.reagents.get_reagent_amount(REAGENT_ID_NUTRIMENT) * 25)
-external_dependency	code/library/reagents/edible.dm	return (!!target.vore_prefs.feeding && length(target.feedable_bellies()) > 0) ? null : /datum/msg/edible/no_whole_feeding
-external_dependency	code/library/reagents/edible.dm	return (!!target.vore_prefs.feeding && length(target.feedable_bellies()) > 0) ? null : /datum/msg/edible/no_whole_feeding
 external_dependency	code/library/reagents/edible.dm	return target.feedable_bellies()
 external_dependency	code/library/reagents/edible.dm	size *= eater.species.bite_mod
 external_dependency	code/library/reagents/edible.dm	holder.balloon_alert(A.actor, "none of \the [holder] left!")
@@ -1113,7 +1107,6 @@ external_dependency	code/library/transformations/transformation_effects.dm	seat.
 external_dependency	code/library/transformations/transformation_effects.dm	fx_sparks(get_turf(M), 3, FALSE)
 external_dependency	code/library/transformations/transformation_effects.dm	fx_sparks(M.loc, 3, FALSE)
 external_dependency	code/library/transformations/transformation_entry.dm	var/multiplier = holder.my_atom?.material_reaction_rate_multiplier() || 1
-external_dependency	code/library/transformations/transformation_entry.dm	SCHEMA(/datum/xform, material_template, schema_path(/datum/material_template))
 external_dependency	code/library/transformations/transformation_settle.dm	if(SScontracts && X.result && amt_produced > 0)
 external_dependency	code/library/transformations/transformation_settle.dm	emit_contract_event(CONTRACT_EVENT_CHEMISTRY_RESULT, list(
 external_dependency	code/library/transformations/transformation_settle.dm	var/datum/gas_mixture/air = holder.my_atom?.return_air()

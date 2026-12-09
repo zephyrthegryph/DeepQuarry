@@ -28,7 +28,7 @@
 	. += suspicious_people
 
 /datum/event2/event/security_screening
-	var/victim = null
+	var/victim = null //: text
 	var/static/list/species_weights = list(
 		SPECIES_SKRELL = 9,
 		SPECIES_UNATHI = 15,
@@ -45,8 +45,6 @@
 		FBP_DRONE = 30,
 		FBP_POSI = 25
 	)
-
-SCHEMA(/datum/event2/event/security_screening, victim, schema_text())
 
 /datum/event2/event/security_screening/set_up()
 	var/list/end_weights = list()

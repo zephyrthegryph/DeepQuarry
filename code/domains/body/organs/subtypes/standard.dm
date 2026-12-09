@@ -229,7 +229,7 @@ CAPABILITIES(/obj/item/organ/external/hand)
 	var/can_intake_reagents = 1 as num
 	var/head_offset = 0 as num
 	var/eye_icon = "eyes_s" as text
-	var/eye_icon_location = 'icons/mob/human_face.dmi'
+	var/eye_icon_location = 'icons/mob/human_face.dmi' //: any
 	var/eye_icon_override = FALSE as num		// if true, we dont reset our icon back to default
 	var/eyes_over_markings = FALSE as num
 	/// A head whose gib protection does not depend on the server setting.
@@ -237,7 +237,6 @@ CAPABILITIES(/obj/item/organ/external/hand)
 	/// A head that cannot be mangled.
 	var/cannot_disfigure = FALSE as num
 
-SCHEMA(/obj/item/organ/external/head, eye_icon_location, schema_any())
 
 /// Setup before the head is first used: a server that allows head gibbing lets it gib.
 /obj/item/organ/external/head/proc/head_setup()
