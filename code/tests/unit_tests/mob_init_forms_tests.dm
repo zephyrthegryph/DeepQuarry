@@ -14,7 +14,7 @@
 	TEST_ASSERT(findtext(M.name, "mouse ("), "a mouse is numbered ([M.name])")
 	TEST_ASSERT_EQUAL(M.real_name, M.name, "its real name follows")
 	TEST_ASSERT_EQUAL(M.icon_rest, "mouse_[M.body_color]_sleep", "its sleeping state follows its colour")
-	TEST_ASSERT_EQUAL(M.holder_type, text2path("/obj/item/holder/mouse/[M.body_color]"), "and its holder")
+	TEST_ASSERT_EQUAL(M.holder_type, text2type("/obj/item/holder/mouse/[M.body_color]"), "and its holder")
 	TEST_ASSERT(has_trait(M, TRAIT_AMBIENT_PEST_MOB), "a mouse is an ambient pest")
 	TEST_ASSERT(M.ghostjoin, "a mouse is open to ghosts")
 

@@ -67,7 +67,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/scheduled_behaviour)
 	var/runlevels = 0 as num
 	/// The measurement system this behaviour's cost is charged to (code/world/kernel/measure/systems.dm): set to
 	/// override the rule that derives it from the type path.
-	var/system_key
+	var/system_key //: text
 
 	// ---- compiled by the registry ----
 	var/id = 0 as num
@@ -83,9 +83,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/scheduled_behaviour)
 	/// wake_on | requires_mask, the channels this behaviour contributes to listen masks.
 	var/interest = 0 as num
 	/// Index of the measurement system (km_bind_behaviours()); 0 until the registry binds it.
-	var/system_idx = 0 as num
+	var/system_idx = 0 as num //: num
 
-SCHEMA(/datum/scheduled_behaviour, system_key, schema_text())
 
 /datum/scheduled_behaviour/proc/tick(datum/E, dt)
 	SHOULD_NOT_SLEEP(TRUE)
@@ -287,4 +286,3 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/service_definition)
 
 /datum/scheduled_behaviour/internal
 	abstract_type = /datum/scheduled_behaviour/internal
-SCHEMA(/datum/scheduled_behaviour, system_idx, num())

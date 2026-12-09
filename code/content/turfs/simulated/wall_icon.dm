@@ -73,7 +73,7 @@ DECLARE_SHARED_CACHE_EX(wall_material_facts, GLOBAL_PROC_REF(build_wall_material
 	rel_set(src, nameof(material), newmaterial)
 	set_reinf_material(newrmaterial)
 	if(!newgmaterial)
-		girder_material = DEFAULT_WALL_MATERIAL
+		girder_material = get_material_by_name(DEFAULT_WALL_MATERIAL)
 	else
 		girder_material = newgmaterial
 	update_material()

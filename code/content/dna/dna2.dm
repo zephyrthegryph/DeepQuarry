@@ -45,7 +45,7 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 	var/real_name          // Stores the real name of the person who originally got this dna datum. Used primarily for changelings,
 
 	var/custom_species
-	var/base_species = SPECIES_HUMAN as text
+	var/base_species = SPECIES_HUMAN as text //: text
 	var/list/species_traits
 	var/blood_color = "#A10808" as text
 	var/blood_reagents = "iron" as text
@@ -67,7 +67,6 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 	var/species = SPECIES_HUMAN as text
 	var/list/body_markings
 
-SCHEMA(/datum/dna, base_species, schema_text())
 
 // Make a copy of this strand.
 // USE THIS WHEN COPYING STUFF OR YOU'LL GET CORRUPTION!

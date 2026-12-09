@@ -211,19 +211,18 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	var/limiting_role
 	var/active = FALSE as num
 	var/updating = FALSE as num
-	var/electrical_reference_temperature = T20C as num
+	var/electrical_reference_temperature = T20C as num //: num
 	var/thermal_material_id
 	var/tmp/datum/material/thermal_stock_static
 	var/tmp/datum/material/electrical_stock_static
 	var/thermal_capacity = 1000 as num
 	var/watches_dirty = TRUE as num
-	var/last_environment_temperature = T20C as num
+	var/last_environment_temperature = T20C as num //: num
 	/// The first observation establishes a baseline. Time spent waiting in the
 	/// startup queue is not physical exposure time.
 	var/has_sampled = FALSE as num
 	var/last_admission_event
 
-SCHEMA(/datum/material_service, electrical_reference_temperature, num())
 
 /datum/material_service/New(obj/holder)
 	..()
@@ -728,7 +727,6 @@ SCHEMA(/datum/material_service, electrical_reference_temperature, num())
 /// The heat a material service's phase buffer holds, J.
 /proc/material_service_buffer(datum/material_service/service)
 	return service.buffer_energy()
-SCHEMA(/datum/material_service, last_environment_temperature, num())
 
 /// Services admitted so far, by "event type" (which events and owners make a material service, for the boot log), and the total.
 GLOBAL_LIST_EMPTY(material_admissions)

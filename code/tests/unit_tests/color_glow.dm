@@ -31,7 +31,7 @@
 	var/list/save_data = P.get_save_data_for_savefile_identifier(PREFERENCE_CHARACTER)
 	TEST_ASSERT(!("/datum/trait/neutral/glowing_eyes" in save_data["neu_traits"]), "the trait is gone from the slot")
 	TEST_ASSERT("/datum/trait/neutral/glowing_body" in save_data["neu_traits"], "the other traits stay")
-	TEST_ASSERT(!ispath(text2path("/datum/trait/neutral/glowing_eyes")), "and the trait has no type any more")
+	TEST_ASSERT(!ispath(text2type("/datum/trait/neutral/glowing_eyes")), "and the trait has no type any more")
 	P.save_character()
 	P.savefile.save()
 	var/datum/json_savefile/again = new(P.path)

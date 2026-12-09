@@ -13,7 +13,6 @@
 	icon_keyboard = "med_key"
 	icon_screen = "medcomp"
 	req_one_access = list(ACCESS_MEDICAL, ACCESS_FORENSICS_LOCKERS, ACCESS_ROBOTICS)
-	circuit = /obj/item/circuitboard/med_data
 	var/obj/item/card/id/scan = null
 	var/authenticated = null
 	var/rank = null
@@ -70,6 +69,7 @@ CAPABILITIES(/obj/machinery/computer/med_data)
 	op("add_c", ui_act("modal:add_c", arg("arguments")), asks(/datum/prompt/text, fields = list("question" = "Please enter your message:", "inline" = TRUE, "timeout" = 0), step = "comment"), then(PROC_REF(modal_add_comment)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(med_data_emp)))
 	ref_one(nameof(active1), /datum/data/record)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/med_data))
 
 TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_questions, list(
 	// General
@@ -332,7 +332,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 	var/datum/data/record/v = ui_member(vir, viruses, /datum/data/record)
 	if(!istype(v))
 		return FALSE
-	tgui_modal_message(src, "virus", "", null, v.fields["tgui_description"])
+	tgui_modal_message(src, "virus", "", v.fields["tgui_description"])
 
 /obj/machinery/computer/med_data/proc/ui_act_del_all(datum/act/op/A)
 	. = TRUE
@@ -656,11 +656,11 @@ MSG_DEF_SELF(records/not_authenticated, "You must log in first.")
 	icon_screen = "pcu_generic"
 	icon_state = "pcu_med"
 	icon_keyboard = "pcu_key"
-	circuit = /obj/item/circuitboard/med_data/pcu
 	density = FALSE
 
 CAPABILITIES(/obj/machinery/computer/med_data/laptop)
 	configure(light_glow(color = "#5284e7"))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/med_data/pcu))
 
 #undef MED_DATA_R_LIST
 #undef MED_DATA_MAINT

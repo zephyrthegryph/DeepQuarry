@@ -130,6 +130,11 @@ pub enum Fast {
     ForRangeLocal { exit: u32, local: u32 },
     /// CallGlob with a plain argument count.
     CallGlob { proc: u32, n: u32 },
+    /// `src.vars[k]` with `k` a local (`arg` false) or an argument: `GetVar SetCache(Src, Field(vars))`, `GetVar k`, `ListGet`
+    /// fused (the generated `get_var_by_name()`, runtime/docs/typed_contracts.md section 7): an object's variable read by its
+    /// name without making the `vars` list, then on at `next`. Anything else (`src` not an object, a key not text) runs the first
+    /// instruction as [`Fast::GetSrcField`] and the other two as decoded.
+    SrcVarsGet { arg: bool, idx: u32, name: StrId, site: u32, next: u32 },
 }
 
 /// Where a fast field access receives its object.
@@ -175,6 +180,21 @@ impl Vm {
         let mut out = Vec::with_capacity(code.len());
         for (at, insn) in code.iter().enumerate() {
             out.push(self.decode_fast(insn, at, code.len()));
+        }
+        // `src.vars[k]`: three instructions read as one (`Fast::SrcVarsGet`); the second and third keep their own forms, so a
+        // jump to either still runs them.
+        let vars_name = self.find_str(b"vars");
+        for at in 0..code.len().saturating_sub(2) {
+            let Fast::GetSrcField { name, site } = out[at] else { continue };
+            if Some(name) != vars_name || code[at + 2].opcode != 0x7b {
+                continue;
+            }
+            let key = match (code[at + 1].opcode, code[at + 1].operands.first()) {
+                (0x33, Some(Operand::Var(VarRef::Arg(a)))) => (true, *a),
+                (0x33, Some(Operand::Var(VarRef::Local(l)))) => (false, *l),
+                _ => continue,
+            };
+            out[at] = Fast::SrcVarsGet { arg: key.0, idx: key.1, name, site, next: at as u32 + 3 };
         }
         let f: Arc<[Fast]> = out.into();
         self.fast[i] = Some(f.clone());
@@ -356,6 +376,7 @@ impl Vm {
             Fast::IsType => self.op_is_type(host, fib),
             Fast::CallMethod { recv, n, idx, site } => self.op_call_method(host, fib, insn, recv, n, idx, site),
             Fast::CallGlob { proc, n } => self.op_call_glob(host, fib, proc, n),
+            Fast::SrcVarsGet { arg, idx, name, site, next } => self.op_src_vars_get(host, fib, arg, idx, name, site, next),
         }
     }
 
@@ -540,6 +561,27 @@ impl Vm {
     pub fn op_push_num(fib: &mut Fiber, n: f32) -> Flow {
         fib.stack.push(Value::Num(n));
         Flow::Same
+    }
+
+    /// [`Fast::SrcVarsGet`]: the Cache register is `src` afterwards, as the first instruction leaves it.
+    #[doc(hidden)]
+    #[inline(always)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn op_src_vars_get<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, arg: bool, idx: u32, name: StrId, site: u32, next: u32) -> Flow {
+        let f = Vm::frame(fib);
+        let src = Vm::live(host, f.src.clone());
+        let key = if arg { f.args.get(idx as usize) } else { f.locals.get(idx as usize) }.cloned().unwrap_or(Value::Null);
+        if let Value::Obj(o) = src {
+            if let Some(r) = self.vars_get_fused(host, o, &key) {
+                self.set_cache(host, fib, Value::Obj(o));
+                let v = tr!(r);
+                let v = Vm::live(host, v);
+                fib.stack.push(v);
+                Vm::frame(fib).pc = next as usize;
+                return Flow::Same;
+            }
+        }
+        self.op_get_src_field(host, fib, name, site)
     }
 
     #[doc(hidden)]

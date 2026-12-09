@@ -30,7 +30,7 @@
 	var/time_limit = 0 as num
 	COOLDOWN_DECLARE(deadline)
 	/// Optional: pin the enemy faction (EXP_FACTION_*). 0/null = roll one for the site.
-	var/faction_type = null
+	var/faction_type = null //: int
 
 CAPABILITIES(/datum/expedition_mission)
 	owns_many(nameof(objectives))
@@ -305,5 +305,3 @@ CAPABILITIES(/datum/expedition_mission)
 /// Accessor for the site var.
 /datum/expedition_mission/proc/site() as /datum/expedition_site
 	return site
-
-SCHEMA(/datum/expedition_mission, faction_type, int())

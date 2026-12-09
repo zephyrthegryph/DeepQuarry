@@ -291,7 +291,6 @@ GLOBAL_DATUM(sdql2_vv_statobj, /obj/effect/statclick/SDQL2_VV_all)
 
 /// SDQL query numbers.
 SERIAL_DEF(sdql_query, 1, FALSE)
-SCHEMA(/datum/SDQL2_query, id, num())
 
 /datum/SDQL2_query
 	/// The actor whose usr/marked values and diagnostics this query uses; a relation view.
@@ -301,7 +300,7 @@ SCHEMA(/datum/SDQL2_query, id, num())
 	var/options = SDQL2_OPTIONS_DEFAULT as num
 	var/superuser = FALSE as num		//Run things like proccalls without using admin protections
 	var/allow_admin_interact = TRUE as num		//Allow admins to do things to this excluding varedit these two vars
-	var/id = 0 as num
+	var/id = 0 as num //: num
 
 	var/qdel_on_finish = FALSE as num
 
@@ -317,9 +316,10 @@ SCHEMA(/datum/SDQL2_query, id, num())
 	var/list/select_text
 		//Runtime tracked
 			//These three are weird. For best performance, they are only a number when they're not being changed by the SDQL searching/execution code. They only become numbers when they finish changing.
-	var/list/obj_count_all
-	var/list/obj_count_eligible
-	var/list/obj_count_finished
+	/// The counts of objects the query ran over (a number, or the list of them while a step builds it).
+	var/obj_count_all = 0 //: num|list
+	var/obj_count_eligible = 0 //: num|list
+	var/obj_count_finished = 0 //: num|list
 
 	//Statclick
 	var/obj/effect/statclick/SDQL2_delete/delete_click
@@ -595,7 +595,7 @@ CAPABILITIES(/datum/SDQL2_query)
 			SDQL2_HALT_CHECK
 		return out
 	if(istext(type))
-		type = text2path(type)
+		type = text2type(type)
 	var/typecache = typecacheof(type)
 
 	if(ispath(type, /mob))

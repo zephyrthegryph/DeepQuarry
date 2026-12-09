@@ -13,7 +13,6 @@
 /// Packs made since boot (tests and the trace read these).
 /// AI pack numbers ("pack #3" in the log).
 SERIAL_DEF(ai_pack, 1, FALSE)
-SCHEMA(/datum/ai_pack, serial, num())
 GLOBAL_VAR_INIT(ai_pack_merges, 0)
 GLOBAL_VAR_INIT(ai_pack_splits, 0)
 
@@ -22,7 +21,7 @@ ACTION(ai_pack_stir, FIXED, notice = /datum/notice/ai_pack_stirred)
 
 /datum/ai_pack
 	/// Which pack this is, for traces and for choosing which of two merging packs survives (the older one).
-	var/serial = 0 as num
+	var/serial = 0 as num //: num
 	/// The faction every member shares (a pack never mixes factions).
 	var/faction_key = null
 	/// The brains in the pack (a link: brain.pack is the other end).

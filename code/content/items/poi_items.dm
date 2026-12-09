@@ -97,7 +97,7 @@ CAPABILITIES(/obj/item/poi/pascalb)
 	name = "fission reactor rack"
 	desc = "Used in older models of nuclear reactors, essentially a cooling rack for high volumes of radioactive material."
 	icon = 'icons/obj/closets/poireactor.dmi'
-	closet_appearance = null
+	closet_appearance_type = null
 
 	starts_with = list(
 		/obj/item/fuel_assembly/deuterium = 6)

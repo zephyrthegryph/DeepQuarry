@@ -35,6 +35,17 @@ pub enum Fact {
     Var(u32),
     /// A test of a slot: (slot, test, the value is true when the test holds).
     Is(u32, Narrow, bool),
+    /// A whole-number constant (`PushInt`, a number `PushVal`): a named-argument package's position keys.
+    Int(u32),
+}
+
+/// What a named-argument package entry binds to: a position (1-based, DM's key for a positional argument), a parameter name (a
+/// literal text key), or nothing the analysis knows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PackKey {
+    Pos(u32),
+    Name(u32),
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -108,6 +119,9 @@ pub struct Interp {
     operators: HashMap<u32, std::rc::Rc<[u32]>>,
     /// Targets of `call()` by proc value, path or name, by (opcode, called value, receiver): (targets, dynamic, host).
     dyn_targets: HashMap<(u32, AVal, AVal), (std::rc::Rc<[u32]>, bool, bool)>,
+    /// The named-argument package the last instruction built, (proc, pc, entries): the arglist call that follows binds each entry
+    /// to its own parameter (`f(a, b = x)`: `a` to the first, `x` to `b`) instead of every entry to every parameter.
+    last_pack: Option<(u32, usize, Vec<(PackKey, SV)>)>,
 }
 
 /// Result kinds of the built-in operations with no rule of their own (a missing row means "anything").
@@ -194,7 +208,7 @@ impl Interp {
                 *slot = result_bits(r.name);
             }
         }
-        Interp { result_kind, events: Vec::new(), recording: false, reads: Vec::new(), own_grew: false, stat_blocks: 0, stat_targets: 0, optime: std::env::var("TYPE_INFER_OPTIME").ok().map(|s| (s, HashMap::new())), timed: false, at: (0, 0), dyn_targets: HashMap::new(), operators: HashMap::new(), vars_chain: false }
+        Interp { result_kind, events: Vec::new(), recording: false, reads: Vec::new(), own_grew: false, stat_blocks: 0, stat_targets: 0, optime: std::env::var("TYPE_INFER_OPTIME").ok().map(|s| (s, HashMap::new())), timed: false, at: (0, 0), dyn_targets: HashMap::new(), last_pack: None, operators: HashMap::new(), vars_chain: false }
     }
 
     /// Analyse proc `p` to its own fixpoint; with `record`, then run every reachable block once more recording events.
@@ -574,7 +588,7 @@ impl Interp {
         let (slot, n, pos) = match f {
             Fact::Is(s, n, pos) => (s, n, pos),
             Fact::Var(s) => (s, Narrow::Truthy, true),
-            Fact::None => return,
+            Fact::None | Fact::Int(_) => return,
         };
         let holds = pos == flag_true;
         let cell = if slot & ARG != 0 { st.args.get_mut((slot & !ARG) as usize) } else { st.locals.get_mut(slot as usize) };
@@ -1043,6 +1057,16 @@ impl Interp {
         // `f(arglist(L))`: every parameter takes L's assoc values (named arguments) and items (positional ones; a
         // named-argument package's items are only the names and positions).
         let packed: Option<SV> = if arglist && !targets.is_empty() { Some(self.arglist_value(m, p, pc, args.first().map(|a| a.v).unwrap_or(AVal::NULLV))) } else { None };
+        // `f(a, b = x)` compiles to a package the instruction before builds: bind its entries one by one when every key is known.
+        let bound: Option<Vec<(PackKey, SV)>> = match (&self.last_pack, packed) {
+            (Some((pp, ppc, entries)), Some(_)) if *pp == p && ppc + 1 == pc && entries.iter().all(|(k, _)| *k != PackKey::Unknown) => Some(entries.clone()),
+            _ => None,
+        };
+        if bound.is_some() {
+            m.calls_bound += 1;
+        } else if packed.is_some() {
+            m.calls_packed += 1;
+        }
         let wide = !skip && targets.len() > crate::model::WIDE_CALL;
         if wide {
             // Through the target set's shared slots: one write per argument, not one per target.
@@ -1073,6 +1097,9 @@ impl Interp {
                 if let Some(s) = src {
                     let mut s = s;
                     if let Some(o) = m.procs.owner[t as usize] {
+                        // A type proc runs only on an object of its type (the host refuses any other receiver): only the object
+                        // part of the receiver reaches its `src`, narrowed to the owner.
+                        s = AVal { bits: s.bits & (OBJ | NULL), ..s }.norm();
                         if s.has(OBJ) {
                             s.obj = m.hier.meet(s.obj, o);
                         }
@@ -1081,7 +1108,40 @@ impl Interp {
                     self.write_loc(m, l, s, NOPROV, false, queue);
                 }
                 let np = m.image.procs[t as usize].params.len();
-                if let Some(a) = packed {
+                if let Some(entries) = bound.as_ref() {
+                    // Each entry to its own parameter, as DM binds them: a position to that parameter, a name to the parameter of
+                    // that name; an entry naming no parameter of this target goes to its `args` beyond the parameters.
+                    let params = &m.image.procs[t as usize].params;
+                    let mut used = vec![false; entries.len()];
+                    for i in 0..np {
+                        let name = m.image.string(params[i].name);
+                        let mut v = AVal::BOT;
+                        let mut pv = NOPROV;
+                        for (j, (k, e)) in entries.iter().enumerate() {
+                            let hit = match *k {
+                                PackKey::Pos(n) => n as usize == i + 1,
+                                PackKey::Name(s) => m.image.string(rustydream_image::StrId(s)) == name,
+                                PackKey::Unknown => false,
+                            };
+                            if hit {
+                                used[j] = true;
+                                v = m.hier.join(v, e.v);
+                                pv = e.prov;
+                            }
+                        }
+                        if v.is_bot() {
+                            v = crate::model::const_kind(&params[i].default);
+                        }
+                        let l = m.arg_loc(t, i as u32).unwrap();
+                        self.write_loc(m, l, v, pv, false, queue);
+                    }
+                    let el = m.extra_loc[t as usize];
+                    for (j, (_, e)) in entries.iter().enumerate() {
+                        if !used[j] {
+                            self.write_loc(m, el, e.v, e.prov, false, queue);
+                        }
+                    }
+                } else if let Some(a) = packed {
                     for i in 0..np as u32 {
                         let l = m.arg_loc(t, i).unwrap();
                         self.write_loc(m, l, a.v, a.prov, false, queue);
@@ -1247,12 +1307,34 @@ impl Interp {
         };
         match op {
             0x84 | 0x85 => {}
+            0x02 => {
+                // Format: a text made from a template. Its literal beginning (before the first slot) is kept, so a call by the name it
+                // makes (`call(D, "set_[v]")`) reaches only the procs whose name begins with it (`lattice::PFX`).
+                let n = word(insn, 1) as usize;
+                let _ = self.popn(st, m, n);
+                let pre = match insn.operands.first() {
+                    Some(Operand::Str(t)) => {
+                        let b = m.image.string(*t);
+                        b[..b.iter().position(|&c| c == 0xff).unwrap_or(b.len())].to_vec()
+                    }
+                    _ => Vec::new(),
+                };
+                let v = m.prefix_text(&pre);
+                self.push(st, SV::of(v, NOPROV));
+            }
             0x60 => {
                 let Some(Operand::Value(v)) = insn.operands.first() else { return true };
                 let k = crate::model::const_kind(&v.constant);
-                self.push(st, SV::of(k, NOPROV));
+                let fact = match v.constant {
+                    rustydream_image::Const::Number(bits) => {
+                        let f = f32::from_bits(bits);
+                        if f >= 1.0 && f.fract() == 0.0 && f < 65536.0 { Fact::Int(f as u32) } else { Fact::None }
+                    }
+                    _ => Fact::None,
+                };
+                self.push(st, SV { v: k, prov: NOPROV, fact });
             }
-            0x50 => self.push(st, SV::of(AVal::NUMV, NOPROV)),
+            0x50 => self.push(st, SV { v: AVal::NUMV, prov: NOPROV, fact: Fact::Int(word(insn, 0)) }),
             0x33 => {
                 let Some(v) = var() else { return true };
                 let r = self.read_var(m, p, pc, &v, st, queue);
@@ -1327,7 +1409,7 @@ impl Interp {
                 let fact = match v.fact {
                     Fact::Var(s) => Fact::Is(s, Narrow::Truthy, false),
                     Fact::Is(s, n, pos) => Fact::Is(s, n, !pos),
-                    Fact::None => Fact::None,
+                    Fact::None | Fact::Int(_) => Fact::None,
                 };
                 self.push(st, SV { v: AVal::NUMV, prov: NOPROV, fact });
             }
@@ -1793,7 +1875,7 @@ impl Interp {
                             // A proc reference (`PROC_REF`): one of the procs the program names; bounded, not dynamic.
                             t.extend(m.taken_procs.iter().copied());
                         }
-                        q => t.push(q),
+                        q => t.extend(m.hier.psets.borrow().members(q)),
                     }
                 }
                 if path.v.has(STR) {
@@ -1803,8 +1885,17 @@ impl Interp {
                         if let Some(g) = m.global_procs.get(&crate::hier::name_key(s)) {
                             t.extend(g.iter().copied());
                         }
+                    } else if let Some(pre) = m.prefix_of(path.v.s).and_then(|b| b.strip_prefix(b"/proc/")).filter(|b| !b.is_empty() && !b.contains(&b'/')).map(|b| b.to_vec()) {
+                        // `call("/proc/x_[n]")`: a global proc whose name begins with the literal (`lattice::PFX`); bounded.
+                        let pre = crate::hier::name_key(&pre);
+                        for (name, g) in m.global_procs.iter() {
+                            if name.starts_with(&pre) {
+                                t.extend(g.iter().copied());
+                            }
+                        }
                     } else {
-                        // A name that is always a literal text names a proc some literal spells.
+                        // A name that is always a literal text names a proc some literal spells: those are its targets, followed like
+                        // any call's (not dynamic).
                         let literal = path.v.s == LIT && path.v.bits & !(STR | NULL) == 0;
                         for (name, g) in m.global_procs.iter() {
                             if literal && !m.literal_texts.contains(name) {
@@ -1812,7 +1903,7 @@ impl Interp {
                             }
                             t.extend(g.iter().copied());
                         }
-                        dynamic = true;
+                        dynamic |= !literal;
                     }
                 }
                 if path.v.bits & OPAQUE == OPAQUE {
@@ -1825,7 +1916,9 @@ impl Interp {
                 (t, dynamic)
                 };
                 if dynamic {
-                    m.note_escape(EscKind::DynamicCall, p, pc as u32, ANY, AVal::BOT);
+                    // Tracing: the proc value and where it came from (`report::byname_sites`, `DynamicCall` rows).
+                    m.note_escape(EscKind::DynamicCall, p, pc as u32, ANY, path.v);
+                    m.note_escape_key(EscKind::DynamicCall, p, pc as u32, path.prov);
                 }
                 // A type proc named by path runs on the caller's src; a global one on null.
                 let src = m.hier.join(self.read_loc(m, m.src_loc(p)), AVal::NULLV);
@@ -1851,10 +1944,25 @@ impl Interp {
                             dynamic = true;
                         }
                         ANY_TAKEN => {
-                            // A proc reference (`PROC_REF`): one of the procs the program names; bounded, not dynamic.
-                            t.extend(m.taken_procs.iter().copied());
+                            // A proc reference (`PROC_REF`): one of the procs the program names; bounded, not dynamic. On an object of
+                            // a known class only the ones its class can run (a proc of an unrelated type is a run-time error).
+                            if obj.v.has(OBJ) && obj.v.obj != ANY {
+                                let c = obj.v.obj;
+                                t.extend(m.taken_procs.iter().copied().filter(|&q| m.procs.owner[q as usize].is_some_and(|o| m.hier.is_sub(o, c) || m.hier.is_sub(c, o))));
+                            } else {
+                                t.extend(m.taken_procs.iter().copied());
+                            }
                         }
-                        q => t.push(q),
+                        q => {
+                            // One proc, or a set of procs (`lattice::PSET`): on an object of a known class, the ones its class can run.
+                            let all = m.hier.psets.borrow().members(q);
+                            if all.len() > 1 && obj.v.has(OBJ) && obj.v.obj != ANY {
+                                let c = obj.v.obj;
+                                t.extend(all.into_iter().filter(|&q| m.procs.owner[q as usize].is_none_or(|o| m.hier.is_sub(o, c) || m.hier.is_sub(c, o))));
+                            } else {
+                                t.extend(all);
+                            }
+                        }
                     }
                 }
                 if name.v.has(STR) {
@@ -1869,6 +1977,16 @@ impl Interp {
                         let (d, h) = self.dispatch(m, obj.v, short);
                         t.extend(d);
                         host |= h;
+                    } else if let Some(pre) = m.prefix_of(name.v.s).map(|b| b.to_vec()).filter(|b| !b.contains(&b'/')) {
+                        // `call(D, "set_[v]")`: a proc of the object's class whose name begins with the literal (`lattice::PFX`); bounded,
+                        // followed like any call's.
+                        let starts = |q: u32| m.image.procs[q as usize].name.is_some_and(|n| m.image.string(n).starts_with(&pre));
+                        if obj.v.has(OBJ) && obj.v.obj != ANY {
+                            let c = obj.v.obj;
+                            t.extend((0..m.image.procs.len() as u32).filter(|&q| starts(q) && m.procs.owner[q as usize].is_some_and(|o| m.hier.is_sub(o, c) || m.hier.is_sub(c, o))));
+                        } else {
+                            t.extend(m.all_procs.iter().copied().filter(|&q| starts(q)));
+                        }
                     } else {
                         // Any proc of the object's class (one whose name the program spells as a literal, when the name is always a
                         // literal text).
@@ -1880,8 +1998,9 @@ impl Interp {
                         } else {
                             t.extend(m.all_procs.iter().copied().filter(|&q| named(q)));
                         }
-                        dynamic = true;
-                        host = true;
+                        // A literal name reaches only the procs a literal spells: followed like any call. Any other text is open.
+                        dynamic |= !literal;
+                        host |= !literal;
                     }
                 }
                 if name.v.bits & OPAQUE == OPAQUE {
@@ -1894,7 +2013,9 @@ impl Interp {
                 (t, dynamic, host)
                 };
                 if dynamic {
-                    m.note_escape(EscKind::DynamicCall, p, pc as u32, if obj.v.has(OBJ) { obj.v.obj } else { ANY }, AVal::BOT);
+                    // Tracing: the name and where it came from (`report::byname_sites`, `DynamicCall` rows).
+                    m.note_escape(EscKind::DynamicCall, p, pc as u32, if obj.v.has(OBJ) { obj.v.obj } else { ANY }, name.v);
+                    m.note_escape_key(EscKind::DynamicCall, p, pc as u32, name.prov);
                 }
                 let r = self.call(m, p, pc, &t, Some(obj.v), &args, arglist, host, dynamic, queue);
                 self.push(st, r);
@@ -1980,6 +2101,22 @@ impl Interp {
                 let pack = op == 0xc8 && matches!(next, 0xcd | 0xcf | 0xc9 | 0xca | 0xcb | 0xcc | 0xd3 | 0x13b | 0x117 | 0x17b);
                 let flags = if op == 0x17c { CELL_ALIST } else if pack { CELL_PACK } else { 0 };
                 let l = self.new_list(m, p, pc, 0, flags);
+                if pack {
+                    let entries = items
+                        .chunks(2)
+                        .map(|kv| {
+                            let key = match kv[0].fact {
+                                Fact::Int(n) if n > 0 => PackKey::Pos(n),
+                                _ => match kv[0].v.one_text() {
+                                    Some(t) if kv[0].v.bits & !STR == 0 => PackKey::Name(t),
+                                    _ => PackKey::Unknown,
+                                },
+                            };
+                            (key, kv.get(1).copied().unwrap_or(SV::of(AVal::NULLV, NOPROV)))
+                        })
+                        .collect();
+                    self.last_pack = Some((p, pc, entries));
+                }
                 if op == 0x1a {
                     for i in &items {
                         self.store_elem(m, l, *i, false, queue);
@@ -2028,7 +2165,19 @@ impl Interp {
             0x10a | 0x139 | 0xb8 => {
                 let a = self.pop(st, m);
                 self.escape(m, a.v, ListEsc::IntoUntrackedList, queue);
+                // `text2path()` of a literal text that names no proc or verb branch is a type path (or null).
+                let type_text = op == 0x10a
+                    && a.v.bits & !STR == 0
+                    && a.v.one_text().is_some_and(|t| {
+                        let s = m.image.string(rustydream_image::StrId(t));
+                        !s.windows(6).any(|w| w == b"/proc/" || w == b"/verb/") && !s.ends_with(b"/proc") && !s.ends_with(b"/verb")
+                    });
+                if op == 0x10a && !type_text {
+                    let e = m.anyproc_sources.entry((p, pc as u32)).or_insert(AVal::BOT);
+                    *e = m.hier.join(*e, a.v);
+                }
                 let v = match op {
+                    0x10a if type_text => AVal { bits: TYPE | NULL, ty: ANY, ..AVal::BOT },
                     0x10a => AVal { bits: TYPE | PROC | NULL, ty: ANY, p: ANY, ..AVal::BOT },
                     0xb8 => AVal::LISTV,
                     _ => m.opaque(),
@@ -2230,7 +2379,30 @@ impl Interp {
                         "View" | "OView" | "Range" | "ORange" | "Viewers" | "OViewers" | "Hearers" | "OHearers" => AVal::obj(atom),
                         "Block" | "BlockCoordinates" => AVal::obj(turf),
                         // `typesof(/datum/proc)` lists procs (the store check found it), so a path or a proc.
-                        "TypesOf" => m.hier.join(AVal::ty(ANY), AVal::proc(ANY)),
+                        "TypesOf" => {
+                            let mut k = AVal::BOT;
+                            for a in &args {
+                                k = m.hier.join(k, a.v);
+                            }
+                            // Type paths list types. A literal text naming a proc or verb branch lists procs the program counts as
+                            // taken (`hier::typesof_literal_prefixes`). Any other text may name any proc branch.
+                            let branch = |a: &SV| {
+                                a.v.bits & !STR == 0
+                                    && a.v.one_text().is_some_and(|t| {
+                                        let s = m.image.string(rustydream_image::StrId(t));
+                                        s.ends_with(b"/proc") || s.ends_with(b"/verb")
+                                    })
+                            };
+                            if k.bits & !(TYPE | NULL) == 0 {
+                                AVal::ty(ANY)
+                            } else if args.iter().all(|a| a.v.bits & !(TYPE | NULL) == 0 || branch(a)) {
+                                m.hier.join(AVal::ty(ANY), AVal::proc(ANY_TAKEN))
+                            } else {
+                                let e = m.anyproc_sources.entry((p, pc as u32)).or_insert(AVal::BOT);
+                                *e = m.hier.join(*e, k);
+                                m.hier.join(AVal::ty(ANY), AVal::proc(ANY))
+                            }
+                        }
                         "SplitText" | "SplitTextChar" | "IconStates" | "FList" => AVal::STRV,
                         "EmptyList" => AVal::NULLV,
                         _ => m.opaque(),

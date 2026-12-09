@@ -1,13 +1,9 @@
 // The fixture of `analyze gen ui_types`: a window declared with interface() and ui_shape(), typed from tracked schemas.
 
 /obj/ui_pump
-	var/target_pressure = 101
-	var/mode = "off"
-	var/on = FALSE
-
-TRACKED_SCHEMA(/obj/ui_pump, target_pressure, num(0, MAX_PUMP_PRESSURE, step = 1), default = 101)
-TRACKED_SCHEMA(/obj/ui_pump, mode, enum(list("off", "on", "syphon")))
-TRACKED_SCHEMA(/obj/ui_pump, on, bool())
+	var/target_pressure = 101 //: num min 0 max MAX_PUMP_PRESSURE step 1 default 101 checked
+	var/mode = "off" //: enum("off", "on", "syphon") checked
+	var/on = FALSE //: bool checked
 
 CAPABILITIES(/obj/ui_pump, \
 	interface("PumpDemo", title = "Pump"), \

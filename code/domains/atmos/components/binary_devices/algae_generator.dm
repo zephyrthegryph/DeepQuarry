@@ -3,7 +3,6 @@
 	desc = "An oxygen generator using algae to convert carbon dioxide to oxygen."
 	icon = 'icons/obj/machines/algae_vr.dmi'
 	icon_state = "algae-off"
-	circuit = VARIANT(/obj/item/circuitboard/algae_farm)
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_IDLE
@@ -35,7 +34,7 @@
 CAPABILITIES(/obj/machinery/atmospherics/binary/algae_farm)
 	per_type(nameof(storage_capacity), PROC_REF(build_storage_capacity), copy_on_write = TRUE)
 	per_type(nameof(stored_material), PROC_REF(build_stored_material), copy_on_write = TRUE)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/algae_farm), maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(configure_outlet))
 	configure(uses_power(channel = EQUIP, idle = 100, active = 5000))
 	owns_one(nameof(internal), /datum/gas_mixture, starts = /datum/gas_mixture, starts_args = NO_LOC)

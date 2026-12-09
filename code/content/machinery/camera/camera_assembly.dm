@@ -12,7 +12,7 @@ MATERIAL_MIX(/obj/item/camera_assembly, list(MAT_STEEL = 700,MAT_GLASS = 300))
 	var/static/list/possible_upgrades = list(/obj/item/assembly/prox_sensor, /obj/item/stack/material/osmium, /obj/item/stock_parts/scanning_module)
 	var/list/upgrades // Lazy: installed upgrade items.
 	var/camera_name
-	var/camera_network
+	var/camera_network //: text
 	var/state = 0 as num
 	/*
 				0 = Nothing done to it
@@ -208,4 +208,3 @@ CAPABILITIES(/datum/prompt/yes_no/camera_direction_ok)
 	if(!anchored)
 		return OP_DECLINE
 	return TRUE
-SCHEMA(/obj/item/camera_assembly, camera_network, schema_text())

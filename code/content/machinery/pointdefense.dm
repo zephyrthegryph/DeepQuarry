@@ -14,7 +14,6 @@ REGISTRY_MEMBERSHIP(/obj/machinery/pointdefense, REGISTRY_POINTDEFENSE_TURRETS)
 	use_power = USE_POWER_ACTIVE
 	density = TRUE
 	anchored = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/pointdefense_control)
 	/// Meteors being engaged by associated batteries (a relation view: meteors leave when they die).
 	var/list/obj/effect/meteor/targets
 	var/id_tag = null
@@ -34,7 +33,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/pointdefense, REGISTRY_POINTDEFENSE_TURRETS)
 		. += "[desc_panel_image("multitool", viewer)]to set ident tag"
 
 CAPABILITIES(/obj/machinery/pointdefense_control)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/pointdefense_control), maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(register_controller_identity))
 	configure(uses_power(channel = EQUIP, active = 5 KILOWATTS))
 	interface("PointDefenseControl")
@@ -117,7 +116,6 @@ CAPABILITIES(/obj/machinery/pointdefense_control)
 	desc = "A Kuiper pattern anti-meteor battery. Capable of destroying most threats in a single salvo."
 	density = TRUE
 	anchored = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/pointdefense)
 	appearance_flags = PIXEL_SCALE
 	active = TRUE
 	var/charge_cooldown = 1 SECOND as num  //time between it can fire at different targets
@@ -202,7 +200,7 @@ CAPABILITIES(/obj/machinery/pointdefense_control)
 
 // Its periodic work: work_step() while it is started (code/library/machine/started_work.dm).
 CAPABILITIES(/obj/machinery/pointdefense)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/pointdefense), maintenance_flags = MACHINE_MAINT_STANDARD))
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(active), gate = PROC_REF(operable), wakes_on = list(nameof(active), STAT_OPERABLE))
 	op("use_multitool", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), label("Set ident tag"),
 		asks(/datum/prompt/text, fields = list("title" = computed(PROC_REF(ident_title)), "question" = "Enter a new ident tag.", "default" = nameof(id_tag), "max_len" = MAX_NAME_LEN, "timeout" = 0)),

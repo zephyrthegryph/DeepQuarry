@@ -38,6 +38,11 @@
 /// are its accessors (base_vars records_data_only), so its set_<field>() is its setter by name: VV and record_copy() call it.
 #define TRACKED_DATA(T, V) ##T/proc/set_##V(value) { if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; record_changed(src, #V); return TRUE }
 
+/// A tracked var whose field annotation says `checked` (`var/target_pressure = 101 //: num min 0 max MAX_PUMP_PRESSURE step 1 checked`). The build writes
+/// it (`analyze gen auto_tracked`): the setter checks the write against the annotation's schema (schema_write(): a number out of range is clamped,
+/// any other misfit refused, both logged), then compares, writes and publishes as TRACKED() does. A refused write leaves the var and returns FALSE.
+#define TRACKED_CHECKED(T, V) ##T/proc/set_##V(value) { value = schema_write(src, #V, value); if(value == SCHEMA_REJECT) { return FALSE }; if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; tracked_changed(src, #V); return TRUE };SETTER(T, V)
+
 /// A var of a lazy owned state (owns_one(lazy = TRUE), code/engine/declare/lazy_state.dm). The build writes it for the state types: the setter publishes the
 /// var on the state datum and its holder's relation var, so a draw, stat or on_change reading `holder.burn?.fuel` follows the write.
 #define TRACKED_STATE(T, V) ##T/proc/set_##V(value) { if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; lazy_state_changed(src, #V); return TRUE };SETTER(T, V)

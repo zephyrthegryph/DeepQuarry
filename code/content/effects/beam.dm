@@ -12,8 +12,8 @@
 	var/sleep_time = 0.3 SECONDS as num
 	var/finished = 0 as num
 	/// The handle (handle_of()) of the turf each end stood on at the last draw: a beam redraws when an end moves.
-	var/target_oldloc = null
-	var/origin_oldloc = null
+	var/target_oldloc = null //: num|text
+	var/origin_oldloc = null //: num|text
 	var/static_beam = 0 as num
 	var/beam_type = /obj/effect/ebeam //must be subtype
 
@@ -22,8 +22,6 @@ CAPABILITIES(/datum/beam)
 	ref_one(nameof(target))
 	owns_many(nameof(elements))
 
-SCHEMA(/datum/beam, origin_oldloc, schema_text())
-SCHEMA(/datum/beam, target_oldloc, schema_text())
 
 /datum/beam/New(beam_origin,beam_target,beam_icon='icons/effects/beam.dmi',beam_icon_state="b_beam",time=5 SECONDS,maxdistance=10,btype = /obj/effect/ebeam,beam_sleep_time=0.3 SECONDS,new_beam_color = null)
 	..()
@@ -97,7 +95,7 @@ SCHEMA(/datum/beam, target_oldloc, schema_text())
 	for(N in 0 to length-1 step 32)//-1 as we want < not <=, but we want the speed of X in Y to Z and step X
 		if(QDELETED(src) || finished)
 			break
-		var/obj/effect/ebeam/X = new beam_type(origin_oldloc)
+		var/obj/effect/ebeam/X = new beam_type(T_origin)
 
 		if(beam_color)
 			X.set_color(beam_color)

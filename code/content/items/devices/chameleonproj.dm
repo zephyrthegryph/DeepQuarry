@@ -8,7 +8,7 @@
 	var/can_use = 1 as num
 	var/obj/effect/dummy/chameleon/active_dummy = null
 	var/saved_item = /obj/item/trash/cigbutt
-	var/saved_icon = 'icons/inventory/face/item.dmi'
+	var/icon/saved_icon = 'icons/inventory/face/item.dmi'
 	var/saved_icon_state = "cigbutt" as text
 	var/saved_overlays
 

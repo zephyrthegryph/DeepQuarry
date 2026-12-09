@@ -34,7 +34,7 @@
 	var/datum/prov/provider
 	/// The filter that dropped it (GATE_*), the reason that filter gave, and the condition that was false.
 	var/dropped_by
-	var/dropped_reason
+	var/dropped_reason //: msg
 	var/dropped_cond
 	/// The tier it sits at, and its band (the order's first key: the tier raised to OP_PRIORITY_PART for a tool, item, stack or put_in binding).
 	var/tier = OP_PRIORITY_NORMAL as num
@@ -1681,5 +1681,3 @@ GLOBAL_VAR_INIT(op_count_menu_class_hits, 0)
 
 /obj/proc/op_tool_quality(quality)
 	return FALSE
-
-SCHEMA(/datum/op_cand, dropped_reason, schema_msg())

@@ -116,7 +116,6 @@ MSG_DEF_SELF(tcomms_console/buffer_full, "The buffer is full: release it before 
 	var/screen = 0 as num				// the screen number:
 	var/list/machinelist	// the machines located by the computer
 	var/obj/machinery/telecomms/SelectedMachine
-	circuit = VARIANT(/obj/item/circuitboard/comm_monitor)
 
 CAPABILITIES(/obj/machinery/computer/telecomms/monitor)
 	interface("TelecommsMachineBrowser")
@@ -124,6 +123,7 @@ CAPABILITIES(/obj/machinery/computer/telecomms/monitor)
 	tcomms_probe_console()
 	ref_one(nameof(SelectedMachine), /obj/machinery/telecomms)
 	ref_many(nameof(machinelist))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/comm_monitor)))
 
 /obj/machinery/computer/telecomms/monitor/probed()
 	return machinelist

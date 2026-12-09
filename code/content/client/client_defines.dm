@@ -93,11 +93,12 @@
 		////////////////////////////////////
 		//things that require the database//
 		////////////////////////////////////
-	var/player_age = "(Requires database)"	//So admins know why it isn't working - Used to determine how old the account is - in days.
+	/// How old the account is, in days; a note while there is no database, so admins know why it isn't working.
+	var/player_age = "(Requires database)" //: num|text
 	var/related_accounts_ip = "(Requires database)" as text	//So admins know why it isn't working - Used to determine what other accounts previously logged in from this ip
 	var/related_accounts_cid = "(Requires database)" as text	//So admins know why it isn't working - Used to determine what other accounts previously logged in from this computer id
 	var/account_join_date = "(Requires database)" as text
-	var/account_age = "(Requires database)"
+	var/account_age = "(Requires database)" //: num|text
 	// ALLOW(instance_list): d: one per connected client; loaded from the database on login
 	var/list/department_hours = list() // Track hours of leave accured for each department.
 	// ALLOW(instance_list): d: one per connected client; loaded from the database on login

@@ -19,7 +19,6 @@
 	icon_state = "pcu"
 	icon_keyboard = "pcu_key"
 	req_one_access = list(ACCESS_HEADS)
-	circuit = /obj/item/circuitboard/skills/pcu
 	density = FALSE
 	var/obj/item/card/id/scan = null
 	var/authenticated = null
@@ -285,6 +284,7 @@ CAPABILITIES(/obj/machinery/computer/skills)
 	op("insert_id", item(/obj/item/card/id), priority(OP_PRIORITY_DEFAULT), label("Insert ID"), then(PROC_REF(interaction_insert_id)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(skills_emp)))
 	owns_one(nameof(scan), on_destroy = ON_DESTROY_CONTAINED)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/skills/pcu))
 
 /obj/machinery/computer/skills/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor

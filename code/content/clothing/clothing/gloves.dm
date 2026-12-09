@@ -11,7 +11,7 @@
 	icon = 'icons/inventory/hands/item.dmi'
 	blood_sprite_state = "bloodyhands"
 	var/wired = 0 as num
-	var/obj/item/cell/cell = 0 // owned: the installed power cell, kept in the gloves' contents
+	var/obj/item/cell/cell // owned: the installed power cell, kept in the gloves' contents
 	var/fingerprint_chance = 0 as num					//How likely the glove is to let fingerprints through
 	// owned: the ring worn under the gloves, kept in their contents
 	var/obj/item/clothing/accessory/ring = null	//Covered ring

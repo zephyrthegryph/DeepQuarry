@@ -142,7 +142,8 @@ CAPABILITIES(/datum/feed_network)
 	var/alert = 0 as num
 		// 0 = there hasn't been a news/wanted update in the last alert_delay
 		// 1 = there has
-	var/scanned_user = "Unknown" as text //Will contain the name of the person who currently uses the newscaster
+	/// Will contain the name of the person who currently uses the newscaster
+	var/scanned_user = "Unknown" as text //: text
 	var/msg = "";                //Feed message
 	var/title = "";				// Feed title
 	var/datum/news_photo/photo_data = null
@@ -152,7 +153,6 @@ CAPABILITIES(/datum/feed_network)
 	var/datum/feed_channel/viewing_channel
 	anchored = TRUE
 	var/obj/machinery/exonet_node/node
-	circuit = VARIANT(/obj/item/circuitboard/newscaster)
 	// TGUI
 	var/list/temp = null
 
@@ -190,6 +190,7 @@ CAPABILITIES(/obj/machinery/newscaster)
 	display_disconnect_op()
 	ref_one(nameof(viewing_channel), /datum/feed_channel)
 	ref_one(nameof(node), /obj/machinery/exonet_node)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/newscaster)))
 
 /obj/machinery/newscaster/security_unit                   //Security unit
 	name = "Security Newscaster"
@@ -808,4 +809,3 @@ CAPABILITIES(/datum/news_photo)
 /// photo (a relation view: it reads null once the target is deleted).
 /datum/news_photo/proc/photo() as /obj/item/photo
 	return photo
-SCHEMA(/obj/machinery/newscaster, scanned_user, schema_text())

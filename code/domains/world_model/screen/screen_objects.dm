@@ -138,9 +138,8 @@ GLOBAL_LIST_INIT(zone_sel_regions, list(
 	screen_loc = ui_zonesel
 	var/selecting = BP_TORSO as text
 	var/static/list/hover_overlays_cache = list() // ALLOW(cache): overlay objects placed in vis_contents (pooled objects)
-	var/hovering_choice
+	var/hovering_choice //: text
 
-SCHEMA(/atom/movable/screen/zone_sel, hovering_choice, schema_text())
 
 CAPABILITIES(/atom/movable/screen/zone_sel)
 	hover(PROC_REF(zone_hovered))
@@ -1078,4 +1077,3 @@ CAPABILITIES(/atom/movable/screen/ammo)
 
 CAPABILITIES(/atom/movable/screen/close)
 	click_on(PROC_REF(storage_closed))
-

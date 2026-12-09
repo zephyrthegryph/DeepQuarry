@@ -12,7 +12,6 @@
 	icon_keyboard = "tech_key"
 	icon_screen = "request"
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/roguezones)
 
 	var/debug = 0 as num
 	var/debug_scans = 0 as num
@@ -46,6 +45,7 @@ CAPABILITIES(/obj/machinery/computer/roguezones)
 	op("recall_shuttle", ui_act("recall_shuttle"), then(PROC_REF(ui_act_recall_shuttle)))
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_use)))
 	ref_one(nameof(shuttle_control))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/roguezones)))
 
 /obj/machinery/computer/roguezones/ui_data(datum/act/eval/A)
 	var/list/data = list()

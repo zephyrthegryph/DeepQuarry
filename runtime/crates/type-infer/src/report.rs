@@ -629,7 +629,7 @@ pub fn run_stats(label: &str, m: &Model, events: &[(u32, u32, Event)], prof: Opt
     }
 }
 
-fn site_text(image: &ProgramImage, c: Cat, p: u32, pc: u32) -> String {
+pub fn site_text(image: &ProgramImage, c: Cat, p: u32, pc: u32) -> String {
     match c {
         Cat::BuiltinVar => format!("builtin `{}`", image.text(rustydream_image::StrId(p))),
         Cat::HostParam => format!("params of `{}`", crate::hier::proc_label(image, ProcId(p))),
@@ -1005,7 +1005,7 @@ pub fn byname_sites(m: &Model) -> String {
     use std::fmt::Write as _;
     let mut rows: Vec<(String, String)> = Vec::new();
     for (i, e) in m.escapes.iter().enumerate() {
-        if !matches!(e.kind, EscKind::VarsByName | EscKind::UntrackedListByName | EscKind::GlobalVarsByName | EscKind::VarsByLiteralName) {
+        if !matches!(e.kind, EscKind::VarsByName | EscKind::UntrackedListByName | EscKind::GlobalVarsByName | EscKind::VarsByLiteralName | EscKind::DynamicCall) {
             continue;
         }
         let site = format!("`{}` {}", crate::hier::proc_label(m.image, ProcId(e.proc)), line_of(m.image, e.proc, e.pc));
@@ -1014,7 +1014,8 @@ pub fn byname_sites(m: &Model) -> String {
             None => "no recorded source".into(),
         };
         let class = if e.class == crate::lattice::ANY { "any".to_string() } else { crate::hier::type_label(m.image, e.class) };
-        rows.push((site.clone(), format!("{:?}\t{site}\trecv {class}\tvalue {}\tname from {key}", e.kind, m.hier.show(e.value, m.image))));
+        // The escape's ordinal (the order the fixpoint first met it) leads the row: the first ones are what the others grew from.
+        rows.push((site.clone(), format!("{:?}\t{site}\trecv {class}\tvalue {}\tname from {key}\t#{i}\tfirst {}", e.kind, m.hier.show(e.value, m.image), m.hier.show(e.first, m.image))));
     }
     rows.sort();
     let mut out = String::new();

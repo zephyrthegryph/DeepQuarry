@@ -9,17 +9,20 @@
 	layer = ABOVE_WINDOW_LAYER
 	vis_flags = VIS_HIDE
 
-	var/potion_reagent = 0
+	/// The potion material put in (held inside), or null.
+	var/obj/item/potion_material/potion_reagent
 	var/bubbling = 0 as num
-	var/base_reagent = 0
-	var/product_potion = 0 as num
-	var/expected_base = 0 as num
+	/// The base put in (held inside), or null.
+	var/obj/item/base_reagent
+	/// The potion the material makes, and the base it needs (read from the material when it goes in).
+	var/product_potion = null //: path /obj/item|null
+	var/expected_base = null //: path /obj/item|null
 
 /// The icon_state suffix for the alembic's fill/bubbling stage.
 /obj/machinery/alembic/proc/appearance_stage()
-	if(potion_reagent == 0 && base_reagent == 0) //Empty
+	if(!potion_reagent && !base_reagent) //Empty
 		return ""
-	if(potion_reagent == 0 || base_reagent == 0) //Has only one of potion reagent / base
+	if(!potion_reagent || !base_reagent) //Has only one of potion reagent / base
 		return "-base"
 	if(bubbling) //is actively bubbling
 		return "-bubble"
@@ -35,11 +38,10 @@
 /obj/machinery/alembic/proc/interaction_load_reagent(datum/act/op/A)
 	var/mob/user = A.actor
 	var/obj/item/potion_material/O = A.held
-	set_potion_reagent(O)
 	src.expected_base = O.base_reagent
 	src.product_potion = O.product_potion
 	user.drop_item()
-	O.forceMove(src)
+	move_into(src, nameof(src.potion_reagent), O, user)
 	to_chat(user, span_notice("You place the [O] in the alembic."))
 	return TRUE
 
@@ -49,9 +51,8 @@
 /obj/machinery/alembic/proc/interaction_load_base(datum/act/op/A)
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
-	set_base_reagent(O)
 	user.drop_item()
-	O.forceMove(src)
+	move_into(src, nameof(src.base_reagent), O, user)
 	to_chat(user, span_notice("You place the [O] in the alembic."))
 	return TRUE
 
@@ -64,15 +65,15 @@
 	set_bubbling(0)
 	to_chat(user, span_notice("The alembic finishes brewing the potion!"))
 	spawn_potion()
-	set_potion_reagent(0)
-	set_base_reagent(0)
+	rel_clear(src, nameof(potion_reagent), OWN_DELETE) // boiled away into the potion
+	rel_clear(src, nameof(base_reagent), OWN_DELETE)
 
 /obj/machinery/alembic/proc/interaction_brew(datum/act/op/A)
 	var/mob/user = A.actor
-	if(potion_reagent == 0 || base_reagent == 0) //If there is nothing in there
+	if(!potion_reagent || !base_reagent) //If there is nothing in there
 		to_chat(user, span_warning("The alembic is not yet full!"))
 		return TRUE
-	else if(potion_reagent != 0 && base_reagent != 0 && !bubbling) //if there is something in there and it's not bubbling yet
+	else if(potion_reagent && base_reagent && !bubbling) //if there is something in there and it's not bubbling yet
 		set_bubbling(1)
 		to_chat(user, span_notice("The alembic begins boiling the [potion_reagent] in the [base_reagent]."))
 		after(src, 3 SECONDS, PROC_REF(brew_done), with = list(user))
@@ -84,13 +85,13 @@
 
 /obj/machinery/alembic/proc/interaction_take_reagent(datum/act/op/A)
 	var/mob/user = A.actor
-	if(potion_reagent == 0)
+	if(!potion_reagent)
 		to_chat(user, span_warning("There is nothing in the alembic!"))
 		return TRUE
-	else if(potion_reagent != 0 && !bubbling) //if there is something in there and it's not bubbling yet
+	else if(potion_reagent && !bubbling) //if there is something in there and it's not bubbling yet
 		if(!user.incapacitated() && Adjacent(user))
-			user.put_in_hands(potion_reagent)
-			set_potion_reagent(0)
+			var/obj/item/potion_material/taken = rel_take(src, nameof(potion_reagent))
+			user.put_in_hands(taken)
 		else
 			return TRUE
 	else if(bubbling)
@@ -326,6 +327,8 @@ MSG_DEF_SELF(alembic/alembic_no_base, "There is already a base in the alembic.")
 MSG_DEF_SELF(alembic/alembic_no_reagent, "There is already a reagent in the alembic.")
 
 CAPABILITIES(/obj/machinery/alembic)
+	owns_one(nameof(potion_reagent), /obj/item/potion_material, on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(base_reagent), /obj/item, on_destroy = ON_DESTROY_CONTAINED)
 	configure(movable_motion(unacidable = TRUE))
 	configure(machine_usage(interface_sound = SFX_BUTTON, click_volume = 60))
 	op("load_reagent", item(/obj/item/potion_material), label("Place reagent"), needs(req(PROC_REF(alembic_no_reagent))), then(PROC_REF(interaction_load_reagent)))

@@ -16,7 +16,7 @@
 	name = GAME_CHESS
 	desc = "A classic chess game."
 	icon_state = "gamble_chess"
-	game_ui = /datum/board_game/chess
+	game_ui_type = /datum/board_game/chess
 
 /datum/board_game/chess
 	name = GAME_CHESS

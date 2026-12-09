@@ -610,7 +610,7 @@ GLOBAL_LIST_INIT(obelisk_lure_messages, list(
 	var/explosion_delay_lower	= 5 SECOND as num	// Lower bound for explosion delay.
 	var/explosion_delay_upper	= 8 SECONDS as num	// Upper bound.
 
-	var/datum/looping_sound/obelisk/loopy = 1
+	var/datum/looping_sound/obelisk/loopy
 
 CAPABILITIES(/mob/living/simple_mob/vore/blackhole_obelisk)
 	configure(atom_rules(armor_spec = "melee=100;bullet=80;laser=80;energy=97;bio=100;rad=100"))

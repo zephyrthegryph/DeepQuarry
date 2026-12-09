@@ -5,7 +5,6 @@
 	anchored = TRUE
 	icon = 'icons/obj/chemical.dmi'
 	icon_state = "mixer0"
-	circuit = VARIANT(/obj/item/circuitboard/chem_master)
 	use_power = USE_POWER_IDLE
 	var/obj/item/reagent_containers/beaker = null
 	var/obj/item/storage/pill_bottle/loaded_pill_bottle = null
@@ -62,7 +61,7 @@ MSG_DEF_SELF(chem_master/pill_bottle_loaded, "A pill bottle is already loaded in
 // is asked inline (a modal of the window); a modal that chained to another (a count, then the name) is one op with two steps.
 CAPABILITIES(/obj/machinery/chem_master)
 	cell_grid(w = 2, h = 2, holds = list(nameof(beaker), nameof(loaded_pill_bottle)))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/chem_master), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(movable_motion(unacidable = TRUE))
 	configure(machine_usage(wrench_time = 2 SECONDS, interface_sound = SFX_BUTTON))
 	configure(uses_power(idle = 20))
@@ -286,7 +285,7 @@ CAPABILITIES(/obj/machinery/chem_master)
 		result["blood_dna"] = B.data["blood_DNA"]
 		result["changeling"] = B.data["changeling"]
 	arguments["analysis"] = result
-	tgui_modal_message(src, "analyze", "", null, arguments)
+	tgui_modal_message(src, "analyze", "", arguments)
 	return TRUE
 
 /obj/machinery/chem_master/proc/modal_pill_bottle_style(datum/act/op/A, list/arguments)

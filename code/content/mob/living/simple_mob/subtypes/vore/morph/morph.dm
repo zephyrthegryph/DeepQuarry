@@ -34,7 +34,7 @@
 	response_help = "touches"
 	response_disarm = "pushes"
 	response_harm = "hits"
-	attacktext = "glomped"
+	attacktext = list("glomped")
 	attack_sound = SFX_EFFECTS_BLOBATTACK
 
 

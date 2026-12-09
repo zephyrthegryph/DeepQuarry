@@ -23,7 +23,7 @@
 	// Get all machines with circuitboards
 	var/list/all_circuitboard_machines = list()
 	for(var/obj/machinery/path as anything in subtypesof(/obj/machinery))
-		var/obj/item/circuitboard/circuit = initial(path.circuit)
+		var/obj/item/circuitboard/circuit = machine_rules_of_type(path).circuit_type
 		if(!circuit)
 			continue
 		all_circuitboard_machines |= circuit
@@ -72,9 +72,9 @@
 			continue
 		if(machine_path == /obj/machinery/computer/mfc_probe) // The plain console of the console behaviour tests: a fixture with a borrowed board
 			continue
-		if(!machine_path.circuit)
+		if(!machine_rules_of_type(machine_path).circuit_type)
 			continue
-		var/obj/item/circuitboard/board_path = initial(machine_path.circuit)
+		var/obj/item/circuitboard/board_path = machine_rules_of_type(machine_path).circuit_type
 		if(!board_path)
 			continue
 

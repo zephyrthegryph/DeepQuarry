@@ -1,0 +1,12 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "A pistol with a silencer screwed on no longer errors when it fires."
+  - bugfix: "Cult and resin girders are made of cult material and resin again instead of steel."
+  - bugfix: "The storm anomaly plays its blizzard sound."
+  - bugfix: "The Rakshasa shadekin starts with blue eyes."
+  - bugfix: "The aged Vir System Authority gygax speaks its own lines."
+  - bugfix: "The macrophage's bump message reads 'attempts to absorb'."
+  - bugfix: "The modular plate carrier no longer errors when worn."
+  - bugfix: "The alembic uses up the material and base it brews them into."
+  - bugfix: "Beams (tethers, hooks, lightning) are drawn again."

@@ -20,7 +20,7 @@ CAPABILITIES(/obj/item/phone)
 	w_class = ITEMSIZE_SMALL
 	var/honk_sound = SFX_ITEMS_BIKEHORN as text
 	var/cooldown = 0 as num
-	var/honk_text = FALSE
+	var/honk_text = null as text
 	///Var for attack_self chain
 	var/special_handling = FALSE as num
 

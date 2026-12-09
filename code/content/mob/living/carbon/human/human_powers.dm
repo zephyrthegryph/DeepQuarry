@@ -558,7 +558,7 @@ CAPABILITIES(/datum/prompt/choice/hand_game_move)
 /datum/prompt/choice/hand_game_invite
 	parent_type = /datum/prompt/choice/hand_game_move
 	choices = list("Play", "Refuse")
-	var/initial_refusal
+	var/initial_refusal //: msg
 
 /datum/prompt/choice/hand_game_invite/begin()
 	initial_refusal = request_recheck(src)
@@ -792,4 +792,3 @@ CAPABILITIES(/datum/prompt/number/hand_game_move)
 /datum/body_effect/play_dead/on_end(mob/living/L, expired)
 	L.remove_status_indicator("dead")
 	act_message(L, null, others = span_warning("%U% literally just dies!"))
-SCHEMA(/datum/prompt/choice/hand_game_invite, initial_refusal, schema_msg())

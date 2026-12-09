@@ -13,7 +13,8 @@
 	//Main variables
 	var/pdachoice = 1 as num
 	var/owner = null
-	var/default_cartridge = 0 // Access level defined by cartridge
+	/// The cartridge the PDA starts with (access level defined by cartridge).
+	var/default_cartridge = null //: path /obj/item/cartridge|null
 	var/obj/item/cartridge/cartridge = null //current cartridge
 
 	//Secondary variables

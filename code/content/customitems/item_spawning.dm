@@ -152,7 +152,7 @@ GLOBAL_LIST_INIT(custom_items, load_custom_items())
 			if("character_name")
 				current_data.character_name = lowertext(field_data)
 			if("item_path")
-				current_data.item_path = text2path(field_data)
+				current_data.item_path = text2type(field_data)
 			if("item_name")
 				current_data.name = field_data
 			if("item_icon")

@@ -38,7 +38,7 @@
 	var/description = "No navigational data is available." as text
 	var/kind = FLIGHT_DEST_ORBIT as text
 	/// Celestial body whose transform this destination inherits.
-	var/orbit_parent_id
+	var/orbit_parent_id //: text
 	var/x = 0 as num
 	var/y = 0 as num
 	var/orbit_radius = 0 as num
@@ -97,7 +97,7 @@ CAPABILITIES(/datum/flight_vessel)
 	var/id
 	var/name = "Unnamed port" as text
 	/// Destination which owns this physical port.
-	var/host_destination_id
+	var/host_destination_id //: text
 	/// Logical destinations whose routes may terminate at this port. The physical
 	/// host remains authoritative for rendering and occupancy.
 	var/list/serves_destination_ids
@@ -107,7 +107,6 @@ CAPABILITIES(/datum/flight_vessel)
 	/// Ports in the same physical bay exclude one another even when their alignment landmarks differ.
 	var/berth_group
 
-SCHEMA(/datum/flight_port, host_destination_id, schema_text())
 
 CAPABILITIES(/datum/flight_port)
 	ref_one(nameof(landmark), /obj/effect/shuttle_landmark)
@@ -289,4 +288,3 @@ CAPABILITIES(/datum/flight_destination)
 	ref_many(nameof(active_plans))
 	ref_one(nameof(target), /atom)
 	ref_one(nameof(expedition), /datum/expedition_site)
-SCHEMA(/datum/flight_destination, orbit_parent_id, schema_text())

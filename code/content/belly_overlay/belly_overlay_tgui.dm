@@ -92,7 +92,7 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 	var/list/layers = list()
 	if(B && B.belly_fullscreen)
 		var/lookup_slug = lowertext(B.belly_fullscreen)
-		var/datum/belly_overlays/lookup_path = text2path("/datum/belly_overlays/[lookup_slug]")
+		var/datum/belly_overlays/lookup_path = text2type("/datum/belly_overlays/[lookup_slug]")
 		var/icon/dmi = lookup_path ? initial(lookup_path.belly_icon) : null
 		if(dmi)
 			var/alpha = B.belly_fullscreen_alpha

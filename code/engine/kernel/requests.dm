@@ -62,7 +62,7 @@
 	/// A tgui state name (GLOB.tgui_<name>_state: "default", "physical", ...) the answerer must still be able to work the subject through.
 	var/usable_state
 	/// A backend request's failure text (REQ_TRANSPORT_FAILED, REQ_FAILED), for the log.
-	var/last_error
+	var/last_error //: text
 	/// TRUE: the re-checks (ask_flags, rights, usable_state, recheck_extra()) also run when the request opens, and one that
 	/// fails ends it REQ_CANCELLED before it is shown (an admin prompt whose asker lost the rights, a target already gone).
 	var/recheck_on_open = FALSE as num
@@ -455,5 +455,3 @@ CAPABILITIES(/datum/system/requests)
 	else
 		request_end(R, outcome, value)
 	return waiting
-
-SCHEMA(/datum/request, last_error, schema_text())

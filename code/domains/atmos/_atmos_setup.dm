@@ -66,7 +66,7 @@ PROC_SUMMARY(/datum/pipe_icon_manager/proc/get_atmos_icon)
 
 /datum/pipe_icon_manager/proc/gen_pipe_icons()
 	if(!pipe_icons)
-		pipe_icons = new()
+		pipe_icons = list()
 
 	var/icon/pipe = new('icons/atmos/pipes.dmi')
 
@@ -97,7 +97,7 @@ PROC_SUMMARY(/datum/pipe_icon_manager/proc/get_atmos_icon)
 
 /datum/pipe_icon_manager/proc/gen_manifold_icons()
 	if(!manifold_icons)
-		manifold_icons = new()
+		manifold_icons = list()
 
 	var/icon/pipe = new('icons/atmos/manifold.dmi')
 
@@ -117,7 +117,7 @@ PROC_SUMMARY(/datum/pipe_icon_manager/proc/get_atmos_icon)
 
 /datum/pipe_icon_manager/proc/gen_device_icons()
 	if(!device_icons)
-		device_icons = new()
+		device_icons = list()
 
 	var/icon/device
 
@@ -135,7 +135,7 @@ PROC_SUMMARY(/datum/pipe_icon_manager/proc/get_atmos_icon)
 
 /datum/pipe_icon_manager/proc/gen_omni_icons()
 	if(!omni_icons)
-		omni_icons = new()
+		omni_icons = list()
 
 	var/icon/omni = new('icons/atmos/omni_devices_vr.dmi') // New Icons
 
@@ -147,7 +147,7 @@ PROC_SUMMARY(/datum/pipe_icon_manager/proc/get_atmos_icon)
 /datum/pipe_icon_manager/proc/gen_underlay_icons()
 
 	if(!underlays)
-		underlays = new()
+		underlays = list()
 
 	var/icon/pipe = new('icons/atmos/pipe_underlays.dmi')
 

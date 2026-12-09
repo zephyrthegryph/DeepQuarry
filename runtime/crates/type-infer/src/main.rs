@@ -121,15 +121,37 @@ fn main() {
     let mut m = Model::new_with(&image, lists);
     m.solve();
     eprintln!(
-        "type-infer: {label}: {} locations, fixpoint {:.1} s ({} proc analyses), vars lists escape: {}, global.vars escapes: {}, stack mismatches {}, cells {}",
+        "type-infer: {label}: {} locations, fixpoint {:.1} s ({} proc analyses), vars lists escape: {}, global.vars escapes: {}, any proc escapes: {}, stack mismatches {}, cells {}",
         m.locs.len(),
         m.elapsed,
         m.analyses,
         m.escaped_vars,
         m.escaped_gvars,
+        m.escaped_anyproc,
         m.stack_mismatch,
         m.cell_items.len()
     );
+    eprintln!("type-infer: arglist calls bound entry by entry {} of {} (analyses)", m.calls_bound, m.calls_bound + m.calls_packed);
+    for (&(p, pc), k) in m.anyproc_sources.iter() {
+        let op = image.procs[p as usize].code.get(pc as usize).map(|i| i.opcode).unwrap_or(0);
+        eprintln!("type-infer: any-proc source {} pc {pc} op {op:#x}: argument {}", rustydream_type_infer::hier::proc_label(&image, rustydream_image::ProcId(p)), m.hier.show(*k, &image));
+    }
+    for &(l, p, pc, prov) in m.anyproc_first.iter().take(20) {
+        let at = if p == u32::MAX { String::from("(seed)") } else { format!("{} pc {pc}", rustydream_type_infer::hier::proc_label(&image, rustydream_image::ProcId(p))) };
+        let from = match m.prov_root(prov) {
+            Some((c, rp, rpc)) if rp != u32::MAX => format!("{c:?} {}", rustydream_type_infer::report::site_text(&image, c, rp, rpc)),
+            Some((c, _, _)) => format!("{c:?}"),
+            None => format!("location {}", if prov < m.locs.len() as u32 { m.loc_label(prov) } else { String::from("?") }),
+        };
+        eprintln!("type-infer: {} takes a proc value that may be any proc at {at}, from {from}", m.loc_label(l));
+    }
+    for &(p, pc) in m.anyproc_escapes.iter().take(20) {
+        if p == u32::MAX {
+            eprintln!("type-infer: a proc value that may be any proc escapes into {}", m.loc_label(pc));
+            continue;
+        }
+        eprintln!("type-infer: a proc value that may be any proc escapes at {} pc {pc}", rustydream_type_infer::hier::proc_label(&image, rustydream_image::ProcId(p)));
+    }
     for &(p, pc, k) in m.gvars_reads.iter().take(20) {
         eprintln!(
             "type-infer: global.vars read with a key that may be \"vars\" at {} pc {pc}: key {}",

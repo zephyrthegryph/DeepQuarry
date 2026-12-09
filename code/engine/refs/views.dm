@@ -865,7 +865,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 	var/list/parts = splittext("[original.type]", "/")
 	if(length(parts) > 4)
 		parts.Cut(5)
-	return text2path(jointext(parts, "/"))
+	return text2type(jointext(parts, "/"))
 
 /// TRUE when `successor` is the same kind of thing as `original` (rel_forward_family()).
 /proc/rel_forward_compatible(datum/original, datum/successor)

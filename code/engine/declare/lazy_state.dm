@@ -46,12 +46,9 @@ GLOBAL_VAR_INIT(lazy_state_published, 0)
 /// The base of the state datums of table-form holders.
 /datum/lazy_state
 	/// The slot of the holder this state belongs to.
-	var/tmp/lazy_holder_slot = 0 as num
+	var/tmp/lazy_holder_slot = 0 as num //: num
 	/// The feature (the table) it lives in.
-	var/tmp/lazy_feature
-
-SCHEMA(/datum/lazy_state, lazy_holder_slot, num())
-SCHEMA(/datum/lazy_state, lazy_feature, schema_text())
+	var/tmp/lazy_feature //: text
 
 /// Makes the lazy state datum `var_name` of `holder` (a `state_type`), owned by it. Called by the generated `x_of()` when the var is still null.
 /proc/lazy_state_make(datum/holder, var_name, state_type)

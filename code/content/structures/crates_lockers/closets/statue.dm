@@ -6,7 +6,7 @@
 	density = TRUE
 	anchored = TRUE
 	sealable = FALSE
-	closet_appearance = null
+	closet_appearance_type = null
 	// The statue starts at the encased mob's remaining wellness (vitality * endurance) + 100
 	// integrity (set in Initialize). Structural damage taken while petrified is transferred
 	// back to the mob on release; meanwhile the stasis field cancels all injury to the mob.

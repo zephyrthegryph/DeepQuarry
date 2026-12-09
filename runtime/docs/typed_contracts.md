@@ -215,6 +215,20 @@ dies with the frame; 420 names copied: about 6 us). `bvm` now keeps one freed `v
 `refresh_settle_created` 0.52 s, `def_freeze_digest` 0.35 s, `look_cache_key` 0.32 s, `datum_signature` 0.27 s. The next step is a fused read in bworld that does not make the list
 (`GetSrcField vars` + index), not a change to the game.
 
+**Built (lane 5): the fused read.** `fastcode.rs` decodes `vars[k]` on `src` with `k` an argument or local (`GetSrcField vars`
+then `ListGet`) as one instruction, `SrcVarsGet` (`Vm::op_src_vars_get`; AOT fast tag 49, `aot-gen` runs it as a jump to the
+interpreter). It answers from the type's shared name index (`SharedIndex::contains`, `crates/bvm/src/list.rs`) and reads the
+field (`Vm::vars_get_fused`, `crates/bvm/src/vars.rs`) without making the list; a name the type does not have raises the same
+`undefined variable` error as the list path, and a non-text key or a `world` receiver falls back to the list. It covers
+`get_var_by_name` (1.06 M calls in the boot); `initial(vars[name])` and `issaved(vars[name])` keep the list path (95 k calls).
+Micro benchmark (`runtime/bench/micro/bench.dm`, row `D.by_name(k)`: the guard plus `vars[k]`, 5 runs each, net of the empty
+loop): 1 803.9 ns before, 733.1 ns after (2.5 times faster; the inline read `x=D.a` is 91.6 ns). Boot: the sampled profile
+(one instruction in 64) puts the four readers at 3.88 s of 125.7 s (3.08 %) before and 4.61 s of 114.7 s (4.02 %) after, with
+the same call counts (1 155 091 and 1 153 866). The profile does not resolve the change: the readers are a few fixed-length
+instruction runs, so which of their instructions the 1-in-64 cadence times depends on the phase, and removing one instruction
+moves it (the timed `GetVar` samples in the readers went from 55 674 to 77 815 for the same calls). The micro row is the
+measurement; the boot share is reported, not claimed.
+
 **Hot sites with a name known when the code is generated: none that matter.** The hot callers read names from tables built at
 run time (the pool's reset plan, the definition digest, the lifecycle scan, the look-cache key's names, the ownership tables);
 the one family that passes a name it knows (`rel_set(src, nameof(x), v)`, from code and from `declare.dm`) is 0.15 % of the
@@ -234,3 +248,133 @@ profiled boot. None was converted to a direct read: there is no static name at t
 may reach any proc's parameters (in the first bounded run, 133 909 unknown fields and parameters traced to it). Bounding `call()` by a computed name is
 the next change (a proposal: the delegate is a `PROC_REF`, so a declared proc-ref type would give its target set).
 
+
+## 8. Built: change 3, calls of a proc named at run time (lane 5, 2026-12-09)
+
+**The question.** Parameters were 0 of 117 374 with one kind after change 2. A `call(obj, name)(...)` / `call(name)(...)` whose
+target the analysis cannot bound writes its arguments into every proc it might reach (a wide group of all procs), and its result is
+unknown, so every parameter of every proc was unknown.
+
+**Census** (every `call()` in `code/`, by how the name is produced; 398 sites): a `PROC_REF()` / `TYPE_PROC_REF()` /
+`GLOBAL_PROC_REF()` constant at the call 28; a literal name 12; a name built from a literal beginning 14 (13 are
+`"set_[name]"` / `"__setter_[name]"` setter calls; one is `call("/proc/[name]")`, the admin's Call Proc); an expression 344 (a
+proc value held in a field, a list or a parameter, the engine's callbacks: `after()`, `every()`, requests, jobs, sequences,
+pipelines, transformations, machine parts; and the open ones, where the name is text from outside the program: the admin's Call
+Proc and SDQL `CALL` (`WrapAdminProcCall`, `SDQL_function_blocking`), the NTSL interpreter (`CallProc`, `RunFunction`), the
+topic dispatcher's `source`). The producers of proc values were the other leak: `text2path()` (115 sites) and `typesof()` of
+a computed text may yield any proc, so a value made by either could reach every proc through `call()`.
+
+**What is built.**
+
+- **Proc values are born bounded.** `text2path()` is called only in `code/host/helpers/text2type.dm`: `text2type(text)`
+  returns a type path or null (two-argument `ispath()` tests narrow the value), `path_text_exists(text)` only says whether a
+  path exists; the 115 sites call them. `typesof()` of a text is only a literal proc or verb branch: `callHook()` reads two
+  closed tables (`hook_type_of()`, `hook_procs_of()`, one literal `typesof("/hook/x/proc")` per hook) instead of
+  `typesof("[hook_path]/proc")`. The analysis gives `typesof()` of types and literal branches the procs the program names
+  (`ANY_TAKEN`; a literal branch marks its procs named, `hier::typesof_literal_prefixes`), `text2path()` of a literal type text a
+  path only, and the host's `verbs` lists the named procs. A value that may still be any proc is traced to where it was made
+  (`any-proc source`, `takes a proc value`).
+- **The `open_call` lint** (`tools/analyze/src/lints/open_call.rs`, hard, no ALLOW, no lists): `text2path()` outside its home
+  file, `typesof()` of a text that is not a literal `"/type/proc"` branch, and a `call()` name built with no literal beginning
+  (`"[name]"`, `"/proc/[name]"`) fail. The admin's Call Proc of a global proc, the one call by a name the program cannot spell,
+  goes through `admin_global_proc(name)` beside `text2type()`, and the lint's `admin_proc` rule fails a call of it anywhere but
+  `code/content/admin/callproc/callproc.dm`. The typed-fields census (`analyze sem fields`) reads `text2type()`'s result as it read
+  `text2path()`'s (a path or null).
+- **Calls by a proc value are followed to the procs it can be.** A proc value is one proc, a set of up to 32
+  (`lattice::PSET`: `PROC_REF(a)` joined with `PROC_REF(b)` stays that pair) or any named proc; a call by it reaches those
+  procs, narrowed to the receiver's class when it is known.
+- **A built name is bounded by its literal beginning.** A text made from a template keeps the literal before its first slot
+  (`lattice::PFX`), so `call(D, "set_[name]")` reaches only the procs named `set_*` of `D`'s class, followed like any call; a
+  literal name reaches only the procs some literal spells.
+- **A type proc's `src` is only an object of its type.** Writing a receiver into a type proc's `src` keeps only its object part
+  narrowed to the owner (the host refuses any other receiver). Before, a joined receiver carried texts and lists into `src`, so
+  `src.vars` in `/sound/proc/operator:=` read as any type's `vars` and its by-name copy wrote every field of every type.
+- **The dead delegates are gone.** `tgui_modal`'s `delegate` / `delegate_no` (`call(owning_source(), delegate)`,
+  `modal.dm:350`, the site section 7 named) were never set by any caller; the parameters and the calls are removed, and a
+  plain modal leaves its answer to its window's own action as it always did.
+
+**What it buys** (`fluffstation.test.dmb` of this lane, `runtime/tools/type_infer_runs.sh`, lists followed):
+
+| location | before the lane (master) | after | ceiling (every open call left out) |
+|---|---:|---:|---:|
+| type fields, one kind | 1 837 of 27 781 (6.6 %) | **1 998** of 27 779 (7.2 %) | 2 315 |
+| globals, one kind | 2 975 of 4 792 (62.1 %) | **3 072** (64.1 %) | 3 086 |
+| params, one kind | 0 of 117 374 | **0** of 117 370 | 23 873 (20.3 %) |
+| locals, one kind | 52 045 (31.7 %) | 55 501 (33.9 %); lists followed 57 307 (35.0 %) | 66 228 (40.4 %) |
+| returns, one kind | 122 103 (84.1 %) | 132 683 (91.4 %); lists followed 132 711 | 133 207 (91.8 %) |
+
+(Rows without lists followed unless marked; "before" is master at the start of the lane, run the same way.) The store check
+(`explore` with `--features infer-check`, `BVM_INFER_CHECK_TABLE` = this run's table, the focus-list boot, 11 tests, all passed):
+**112 043 266 stores checked, 0 violating locations.**
+
+**Weighted by the boot** (the focus-list boot with `boot_profile=1`, as in type_inference.md section 8; "before" is lane 4's table
+there, the same boot and the same parameter; this lane's totals 27.3 M field reads, 72.9 M local/arg reads, 9.5 M arithmetic, 1.7 M
+calls):
+
+| what (share of the boot's executions) | before (lane 4) | after |
+|---|---:|---:|
+| field reads, single kind | 1.5 % | **8.5 %** |
+| field reads, receiver class known | 13.6 % | **38.0 %** |
+| local/arg reads, number only | 4.4 % | 4.9 % |
+| field writes to one single-kind field | 10.3 % | 10.4 % |
+| arithmetic, both operands number only | 18.7 % | 15.0 % |
+| calls with one target | 1.5 % | **70.2 %** |
+| calls with the receiver class known | 3.0 % | **75.9 %** |
+| dynamic calls | | 0.0 % |
+
+Calls by a proc value now reach the procs the value can be, so the boot's hot calls (`after()`, `every()`, the op engine's handlers)
+have one target. The arithmetic share fell from 18.7 % to 15.0 % on nearly the same total (9.6 M then, 9.5 M now): not investigated
+in this lane; the store check above holds for every location either way.
+
+**Parameters are still 0, and why.** With every open call left out (an experiment build, not kept, that dropped the
+arguments of the calls the analysis cannot bound; never a result), parameters are 23 873 of 117 378 (20.3 %), fields 2 315,
+locals 40.4 %, returns 91.8 %: that is what bounding the remaining calls is worth. Leaving out only the admin, SDQL and NTSL
+calls changes nothing: 591 other sites still call by a name the analysis sees as unknown, each with an unknown receiver,
+so each reaches every proc. Their names are not text: they are proc values held in fields and lists (`work_item.run_when`,
+`connect_range.connections`, `rule.effect_proc`, a request's handler, an `ask_sequence`'s `proc_ref`, the pathfinders' cost
+procs), unknown because the value reached them through a join the analysis does not split: `request_open()` writes every named
+argument of every `open_request()` into the request's fields through one `set_var_by_name(name, value)` (all requests' fields
+take the join of all their arguments), a list read from a host list (`flist()`, `splittext()`) is any value, and an unknown value
+may be text. The analysis must treat an unknown name as possibly any text, because some are (`topic_dispatch.dm:51` takes its
+`source` from the request).
+
+**Built after (lane 5, its own landing): named arguments bound one by one.** DM compiles `f(a, b = x)` to a package (an assoc list
+whose keys are positions 1, 2, ... and literal names) and an arglist call. The analysis used to join every value of the package into
+every parameter of every target, so a named argument reached every parameter. Now (`interp.rs`, `PackKey`, `Interp::last_pack`) a
+package the instruction before the call built, whose keys are all known (a whole-number constant or one literal text), is bound entry by
+entry: a position to that parameter, a name to the parameter of that name, an entry naming no parameter to the target's extra
+arguments; a package with any other key, a list made elsewhere and a call through a wide group keep the join. Of the arglist call
+analyses, 85 to 88 % are bound (`type-infer: arglist calls bound entry by entry`, 144 327 of 170 115 with lists followed).
+
+| run | fields | globals | params | locals | returns |
+|---|---:|---:|---:|---:|---:|
+| before (lists followed) | 1 998 | 3 072 | 0 | 57 307 | 132 711 |
+| after (lists followed) | 1 998 | 3 072 | 0 | 57 307 | 132 711 |
+| ceiling, open calls left out, before | 2 315 | 3 086 | 23 873 | 66 228 | 133 207 |
+| ceiling, open calls left out, after | 2 319 | 3 086 | **24 558** | 66 272 | 133 233 |
+
+It changes no count on its own: the 591 open calls still write an unknown value into every parameter. Under the ceiling it adds 685
+parameters (26 987 after without lists followed; that run was not made before). It is what lets a request's fields be passed as named arguments (change 4
+below). The store check on its table: 116 698 914 stores checked, **0** violating locations (the focus-list boot, 11 tests passed).
+The boot-weighted table is unchanged (calls with one target 70.2 %, field reads with one kind 8.5 %).
+
+**Next (proposals, not built).**
+
+1. **Split the request fields.** `open_request(owner, T, handler, a = x, b = y)` expands to `request_open(owner, T, handler,
+   list(a = x, b = y))`; a generated `T.request_fields(list/fields)` per request type (like `set_var_by_name`, one branch per
+   field, each reading `fields["a"]` into `src.a`) lets the analysis read each field's own arguments: a list's values are joined per
+   list today, so this also needs list cells keyed by literal key (`CELL_PACK` cells keep a slot per literal key).
+2. **Type the callback slots.** The engine's callback fields (`run_when`, `handler`, `proc_ref`, `effect_proc`, ...) declared
+   with a proc-ref schema (`SCHEMA(T, v, proc_ref())`) and written only through their setters let the analysis seed them as
+   proc values, never text: a name read from one is bounded by its proc set.
+3. **The one open boundary.** The admin's Call Proc, SDQL `CALL` and NTSL calls go through one generated, guarded dispatcher:
+   per declaring type a `switch(name)` with one branch per proc, each checking every argument against the parameter's declared
+   type (an untyped parameter takes only null from an open call) before a direct call. The analysis follows each branch like any
+   call, so an open call no longer reaches every parameter. Cost: the generated file is about the size of `var_setters.dm`, and an
+   admin can no longer pass a value to an untyped parameter through Call Proc (the refusal names the parameter).
+
+**Decisions (recorded for the user).** The census and the measured ceiling show the remaining work is the three proposals above,
+not more conversions at call sites: every remaining site's name is a proc value the analysis loses through a join, not a text.
+The guarded dispatcher (proposal 3) was not built in this lane: by itself it moves nothing (leaving the admin calls out changes no
+count), and its guard changes what an admin can call. No assert or run-time check was added; `text2type()` is the one new
+boundary, a type test the analysis reads like any `istype()`.

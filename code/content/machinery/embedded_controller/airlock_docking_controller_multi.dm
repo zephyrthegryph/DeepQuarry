@@ -3,7 +3,7 @@
 // never has to wake for a message. `child_tags_txt` / `child_names_txt` only name the children in the master's window.
 /obj/machinery/embedded_controller/radio/docking_port_multi
 	name = "docking port controller"
-	port = /datum/docking_port
+	port_type = /datum/docking_port
 	var/child_tags_txt
 	var/child_names_txt
 	var/list/child_names

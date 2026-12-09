@@ -1,6 +1,6 @@
 
 CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/unary_atmos/cooler, maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(TYPE_PROC_REF(/obj/machinery, default_apply_parts))
 	configure(uses_power(idle = 5))
 	hose_sockets(list(/datum/hose_connector/input, /datum/hose_connector/output))
@@ -36,7 +36,6 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_OFF
-	circuit = /obj/item/circuitboard/unary_atmos/cooler
 
 	/// The share of the Carnot COP its pump achieves (parts and coolant raise it).
 	var/carnot_fraction = FREEZER_CARNOT_FRACTION as num
@@ -144,7 +143,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
 /obj/machinery/atmospherics/unary/freezer/proc/reconsider(datum/act/A)
 	var/on = !!(operable() && use_power)
 	set_pumping(on)
-	set_cooling(on && network && air_contents.total_moles() && air_contents.return_temperature() > set_temperature)
+	set_cooling(!!(on && network && air_contents.total_moles() && air_contents.return_temperature() > set_temperature))
 
 /// One interval of cooling: coolant and parts set the pump's share of Carnot, it pays its work and uses up coolant (the heat moves in Rust).
 /obj/machinery/atmospherics/unary/freezer/proc/service(datum/act/A)

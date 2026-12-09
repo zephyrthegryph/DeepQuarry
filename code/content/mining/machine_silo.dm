@@ -4,7 +4,6 @@
 	icon = 'icons/obj/machines/ore_silo.dmi'
 	icon_state = "silo"
 	density = TRUE
-	circuit = /obj/item/circuitboard/machine/ore_silo
 
 	/// Connections on hold from accessing materials (relation list, written by /datum/remote_materials).
 	var/list/holds
@@ -14,7 +13,7 @@
 	var/datum/material_container/materials
 
 CAPABILITIES(/obj/machinery/ore_silo)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/machine/ore_silo, maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(claim_default), mapload = TRUE)
 	ref_many(nameof(holds))
 	ref_many(nameof(ore_connected_machines))
@@ -209,7 +208,7 @@ CAPABILITIES(/obj/machinery/ore_silo)
 	///The name of the machine that remotely acted on the ore silo
 	var/machine_name
 	///The area of the machine that remotely acted on the ore silo
-	var/area_name
+	var/area_name //: text
 	///The actual action performed by the machine
 	var/action
 	///An short verb describing the action
@@ -275,4 +274,3 @@ CAPABILITIES(/obj/machinery/ore_silo)
 		separator = ", "
 		msg += "[amount < 0 ? "-" : "+"][val] [M.name]"
 	return msg.Join()
-SCHEMA(/datum/ore_silo_log, area_name, schema_text())

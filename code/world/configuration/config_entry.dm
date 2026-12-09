@@ -2,7 +2,8 @@
 	/// Read-only, this is determined by the last portion of the derived entry type
 	var/name
 	/// The configured value for this entry. This shouldn't be initialized in code, instead set default
-	var/config_entry_value
+	/// A config entry's value is the number, text, flag or list its subtype parses; the default is the same kind.
+	var/config_entry_value //: any
 	/// Read-only default value for this config entry, used for resetting value to defaults when necessary. This is what config_entry_value is initially set to
 	var/default
 	/// The file which this was loaded from, if any
@@ -21,9 +22,6 @@
 	var/dupes_allowed = FALSE as num
 	/// Stores the original protection configuration, used for reset_to_default()
 	var/default_protection
-
-// A config entry's value is the number, text, flag or list its subtype parses; the default is the same kind.
-SCHEMA(/datum/config_entry, config_entry_value, schema_any())
 
 /datum/config_entry/New()
 	if(type == config_abstract_type)
@@ -272,7 +270,7 @@ SCHEMA(/datum/config_entry, config_entry_value, schema_any())
 			if(ispath(key))
 				return key
 
-			var/key_path = text2path(key)
+			var/key_path = text2type(key)
 			if(isnull(key_path))
 				log_config("ERROR: Invalid KEY_MODE_TYPE typepath. Is not a valid typepath: [key]")
 				return
