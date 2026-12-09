@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use crate::tree::{SourceFile, Tree, CODE_DM};
+use crate::tree::{SourceFile, Tree};
 use crate::{pat, pat_match};
 
 /// Marker names the engine reads at the start of a statement.
@@ -279,7 +279,9 @@ impl Decls {
     pub fn get(tree: &Tree) -> Arc<Decls> {
         tree.memo("sem/decls", || {
             let t_decls = std::time::Instant::now();
-            let files = tree.select(&CODE_DM);
+            // The model's scope, not only code/: a declaration a person wrote in a maps/ file the .dme includes (TRACKED in
+            // maps/common/common_things.dm) is as real as one in code/, and the generators must not write it a second time.
+            let files = tree.select(&crate::tree::MODEL_DM);
             // Per file, cached on disk by content: a one-file edit rescans one file.
             let stored: Vec<Stored> = crate::incr::facts("sem-decls-2", &files, |f| Stored::from(scan_file(f)));
             let default = Stored::default();
@@ -803,6 +805,20 @@ mod tests {
         assert_eq!(ops.len(), 2);
         assert_eq!(ops[0], "\"state_0_1\", when(req_stage(nameof(state), 0)), sets(nameof(state), 1), tool(TOOL_WRENCH), wait(0)");
         assert_eq!(ops[1], "\"unanchor\", when(req_stage(nameof(state), 1)), sets(nameof(state), 0), tool(TOOL_WRENCH)");
+    }
+
+    /// A TRACKED written by hand in a maps/ file the .dme includes counts as explicit: the generators (auto_tracked) must not declare
+    /// the var a second time (2026-12-09: auto_tracked.dm wrote TRACKED(/obj/sc_away_spawner, spawning) beside
+    /// maps/common/common_things.dm's, a duplicate set_spawning, once maps/ was always in the tree).
+    #[test]
+    fn a_tracked_declaration_in_maps_is_explicit() {
+        let tree = Tree::from_files(vec![
+            SourceFile::from_text("code/a.dm", "TRACKED(/obj/a, x)\n"),
+            SourceFile::from_text("maps/common/m.dm", "/obj/m\n\tvar/spawning = FALSE\nTRACKED(/obj/m, spawning)\n"),
+        ]);
+        let d = Decls::get(&tree);
+        assert!(d.tracked_explicit.get("/obj/m").is_some_and(|v| v.contains("spawning")), "maps/ TRACKED missing: {:?}", d.tracked_explicit);
+        assert!(d.tracked_explicit.get("/obj/a").is_some_and(|v| v.contains("x")));
     }
 
     #[test]
