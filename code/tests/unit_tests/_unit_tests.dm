@@ -658,6 +658,7 @@
 #include "loot_behaviour.dm"
 #include "loot_search_tests.dm"
 #include "static_entries_tests.dm"
+#include "static_first_use_tests.dm"
 #include "ui_pins.dm"
 #include "ui_pins_admin.dm"
 #include "ui_pins_other.dm"

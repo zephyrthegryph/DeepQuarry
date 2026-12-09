@@ -77,5 +77,5 @@ CAPABILITY_TYPE(multitool_settings, CAP_MULTITOOL_SETTINGS, /datum/capability/li
 			if(hascall(holder, "set_[setting[2]]"))
 				call(holder, "set_[setting[2]]")(text)
 			else
-				holder.vars[setting[2]] = text
+				holder.set_var_by_name(setting[2], text)
 	return OP_OK

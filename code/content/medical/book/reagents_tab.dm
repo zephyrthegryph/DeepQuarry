@@ -140,7 +140,7 @@
 /// can a chemist make with it? Same source data, opposite direction.
 /proc/_build_used_in_index()
 	var/list/out = list()
-	for(var/datum/xform/CR as anything in GLOB.xform_rules)
+	for(var/datum/xform/CR as anything in xform_all_rules())
 		if(CR.medium != MEDIUM_REAGENTS || (!CR.route_id && !ispath(CR.rule_type, /transformation/chem)))
 			continue
 		if(CR.wiki & WIKI_SPOILER)

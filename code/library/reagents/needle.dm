@@ -88,7 +88,7 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 		return
 	if(holder.vars[modes] == value)
 		return
-	holder.vars[modes] = value // ALLOW(api): a needle's mode is the holder var its capability names, as a setting of the type
+	holder.set_var_by_name(modes, value)
 	tracked_changed(holder, modes) // what a TRACKED setter does: a look that shows the mode redraws
 
 /// How long one injection or blood draw takes (a number, or the name of a var of the holder).
@@ -393,7 +393,7 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 	if(QDELETED(holder) || !holder.reagents)
 		return
 	if(!isnull(modes) && holder.reagents.total_volume <= 0 && holder.vars[modes] == NEEDLE_INJECT)
-		holder.vars[modes] = NEEDLE_DRAW // ALLOW(api): a needle's mode is the holder var its capability names, as a setting of the type
+		holder.set_var_by_name(modes, NEEDLE_DRAW)
 		tracked_changed(holder, modes)
 	if(QDELETED(user))
 		return

@@ -209,7 +209,7 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 /datum/capability/lib/edible/proc/bitten(datum/act/op/A, mob/living/eater, mob/feeder)
 	var/atom/holder = A.holder
 	if(!isnull(taken))
-		holder.vars[taken] = (holder.vars[taken] || 0) + 1 // ALLOW(api): the bite count is the holder var the declaration names
+		holder.set_var_by_name(taken, (holder.vars[taken] || 0) + 1)
 	var/eat_sound = setting(holder, sound, null)
 	if(eat_sound)
 		play_sfx(eater, eat_sound, volume = rand(10, 50))

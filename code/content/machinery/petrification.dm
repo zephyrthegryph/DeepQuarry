@@ -173,7 +173,7 @@ CAPABILITIES(/obj/machinery/petrification)
 		return
 	switch(option)
 		if("able_to_unpetrify", "discard_clothes")
-			vars[option] = !vars[option] // ALLOW(api): TGUI settings keyed by option name
+			set_var_by_name(option, !vars[option])
 		if("target")
 			var/list/targets = get_viable_targets()
 			if (!length(targets))
@@ -248,7 +248,7 @@ CAPABILITIES(/obj/machinery/petrification)
 							input += "es"
 						else
 							input += "s"
-	vars[option] = input // ALLOW(api): TGUI settings keyed by option name
+	set_var_by_name(option, input)
 
 /obj/machinery/petrification/proc/petrify_target_chosen(datum/act/request/A)
 	if(!A.answer)

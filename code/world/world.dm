@@ -156,8 +156,9 @@ GLOBAL_REAL_VAR(boot_world_new_tod)
 /world/New()
 	boot_world_new_tod = world.timeofday
 	log_world("World loaded at [time_stamp()]!")
-	// Boot timing before any log could be written: global initialization, then the compiled map (and the static entries, when one of its atoms set them up early).
-	log_world("Boot timing: global variables took [(boot_globals_done_tod - boot_globals_started_tod) / 10]s, then [(boot_world_new_tod - boot_globals_done_tod) / 10]s to world/New (the compiled map); static entries built in [isnull(SSstatic_entries?.build_seconds) ? "(not yet)" : "[SSstatic_entries.build_seconds]s"].")
+	// Boot timing before any log could be written: global initialization, then the compiled map (and the static tables its atoms asked for).
+	log_world("Boot timing: global variables took [(boot_globals_done_tod - boot_globals_started_tod) / 10]s, then [(boot_world_new_tod - boot_globals_done_tod) / 10]s to world/New (the compiled map).")
+	static_entries_report("world/New")
 #ifdef UNIT_TESTS
 	// `-params boot_profile=1` (WORLD_PARAMS): the harness stamps launch_tod (deciseconds since midnight UTC) when it spawns DreamDaemon, so this line is the
 	// time the .dmb/.rsc load, global initialisation and the compiled map took before any DM code could log.

@@ -19,7 +19,7 @@ SYSTEM_DEF(chemistry)
 /datum/system/chemistry/initialize()
 	initialized = TRUE
 	initialize_chemical_reagents()
-	log_world("Chemistry service initialized: [length(chemical_reagents)] reagents, [length(GLOB.xform_rules)] transformations.")
+	log_world("Chemistry service initialized: [length(chemical_reagents)] reagents, [length(GLOB.xform_rules)] transformations compiled (they compile on first use).")
 
 /datum/system/chemistry/stat_entry(msg)
 	return "[..()]C: [length(chemical_reagents)] | R: [length(GLOB.xform_rules)]"

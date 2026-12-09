@@ -244,7 +244,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 /// (xform_build()) puts the same rules back.
 /proc/chem_routes_install()
 	if(!length(GLOB.chem_routes) || !length(GLOB.xform_rules))
-		return // nothing generated yet, or the transformations are not compiled yet: xform_build() calls this when they are
+		return // nothing generated yet, or the transformations are not compiled yet (they compile on first use): xform_build() calls this when they are
 	if(!length(GLOB.chem_route_rules))
 		// Routes that make a chemical that exists take their place before the routes that end in residue only: a settle steps its candidates in this order and a step
 		// takes what it can, so where a substrate could go either way (another group of it, or a bare heat route like decarboxylation) the product route has the

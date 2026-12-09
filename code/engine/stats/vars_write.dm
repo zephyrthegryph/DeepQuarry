@@ -50,7 +50,9 @@
 	var/old = E.vars[name]
 	if(old == written)
 		return TRUE
-	E.vars[name] = written // ALLOW(api): vars_write is the one by-name writer
+	if(!E.set_var_by_name(name, written))
+		declare_report("vars_write([E.type], [name]): the value does not fit the var's declared type")
+		return FALSE
 	TEST_REC_DELTA(E, "vars_write:[name]", old, written)
 	state_changed(E, 0, name)
 	return TRUE
