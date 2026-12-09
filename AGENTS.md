@@ -269,7 +269,10 @@ Always enter through `build.sh`/`build.bat`: they pin `CHECKOUT_BUILD_ROOT` to t
 - **Cargo profiles and incremental (lanes).** Lane and test builds use `[profile.lane]` of `verdigris/Cargo.toml` (incremental, no LTO); CI,
   the server, benchmarks and the all-up build use `release` + thin LTO; a rustc incremental panic is retried once after deleting the
   incremental dirs (`lib/cargo_ice.ts`). Never set `CARGO_INCREMENTAL=1` yourself (sccache, the machine's rustc wrapper, refuses it); use
-  `CARGO_INCREMENTAL_MODE`. Details: `doc/testing.md`.
+  `CARGO_INCREMENTAL_MODE`. The compiler (`dmbc`) splits the same way: the published `current` is built with `dev-fast` (no LTO,
+  incremental) from one publish source tree into one shared target, so a one-line compiler edit publishes in minutes; CI builds `release`, and
+  `DMBC_PROFILE=release` builds a private release compiler for compile-speed numbers (the profile never changes the `.dmb`; `tools/dmb/README.md`
+  "Build profiles"). Details: `doc/testing.md`.
 - **Worktrees: shared DLL cache.** VerdigrisTarget keeps a content-addressed cache of built libraries outside the worktrees
   (`VERDIGRIS_CACHE`, keyed by the committed Rust inputs, triple, profile and `RUSTFLAGS`; uncommitted input changes bypass it), so a
   fresh worktree runs no cargo. Do not copy another checkout's `verdigris.dll` by hand (`PREBUILT_VERDIGRIS=1`): it fails the
