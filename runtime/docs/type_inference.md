@@ -113,7 +113,7 @@ lists merges them into one cell instead of growing without bound.
 | `for (x in L)` | x = items (a typed loop narrows to the type); `for (k, v in L)` gives values too |
 | `pick(L)`, `min(L)`, `max(L)` | items |
 | `locate(T) in L` | an object of T, or null |
-| `arglist(L)` | each parameter takes items and values (values only for a `PACK` cell), plus null |
+| `arglist(L)` | each parameter takes items and values (values only for a `PACK` cell), plus null; a `PACK` the instruction before built, whose keys are all positions or literal names, is bound entry by entry instead (a position to that parameter, a name to the parameter of that name; runtime/docs/typed_contracts.md section 8) |
 
 **When a list stops being followed** (its cell joins the top cell, so its elements become unknown and whatever is stored
 into it escapes): stored into a list that is not followed, passed to `call_ext` (`NativeCall`), passed to a call with no

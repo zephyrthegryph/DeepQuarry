@@ -324,6 +324,26 @@ take the join of all their arguments), a list read from a host list (`flist()`, 
 may be text. The analysis must treat an unknown name as possibly any text, because some are (`topic_dispatch.dm:51` takes its
 `source` from the request).
 
+**Built after (lane 5, its own landing): named arguments bound one by one.** DM compiles `f(a, b = x)` to a package (an assoc list
+whose keys are positions 1, 2, ... and literal names) and an arglist call. The analysis used to join every value of the package into
+every parameter of every target, so a named argument reached every parameter. Now (`interp.rs`, `PackKey`, `Interp::last_pack`) a
+package the instruction before the call built, whose keys are all known (a whole-number constant or one literal text), is bound entry by
+entry: a position to that parameter, a name to the parameter of that name, an entry naming no parameter to the target's extra
+arguments; a package with any other key, a list made elsewhere and a call through a wide group keep the join. Of the arglist call
+analyses, 85 to 88 % are bound (`type-infer: arglist calls bound entry by entry`, 144 327 of 170 115 with lists followed).
+
+| run | fields | globals | params | locals | returns |
+|---|---:|---:|---:|---:|---:|
+| before (lists followed) | 1 998 | 3 072 | 0 | 57 307 | 132 711 |
+| after (lists followed) | 1 998 | 3 072 | 0 | 57 307 | 132 711 |
+| ceiling, open calls left out, before | 2 315 | 3 086 | 23 873 | 66 228 | 133 207 |
+| ceiling, open calls left out, after | 2 319 | 3 086 | **24 558** | 66 272 | 133 233 |
+
+It changes no count on its own: the 591 open calls still write an unknown value into every parameter. Under the ceiling it adds 685
+parameters (26 987 after without lists followed; that run was not made before). It is what lets a request's fields be passed as named arguments (change 4
+below). The store check on its table: 116 698 914 stores checked, **0** violating locations (the focus-list boot, 11 tests passed).
+The boot-weighted table is unchanged (calls with one target 70.2 %, field reads with one kind 8.5 %).
+
 **Next (proposals, not built).**
 
 1. **Split the request fields.** `open_request(owner, T, handler, a = x, b = y)` expands to `request_open(owner, T, handler,

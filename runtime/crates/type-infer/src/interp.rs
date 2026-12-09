@@ -35,6 +35,17 @@ pub enum Fact {
     Var(u32),
     /// A test of a slot: (slot, test, the value is true when the test holds).
     Is(u32, Narrow, bool),
+    /// A whole-number constant (`PushInt`, a number `PushVal`): a named-argument package's position keys.
+    Int(u32),
+}
+
+/// What a named-argument package entry binds to: a position (1-based, DM's key for a positional argument), a parameter name (a
+/// literal text key), or nothing the analysis knows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PackKey {
+    Pos(u32),
+    Name(u32),
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -108,6 +119,9 @@ pub struct Interp {
     operators: HashMap<u32, std::rc::Rc<[u32]>>,
     /// Targets of `call()` by proc value, path or name, by (opcode, called value, receiver): (targets, dynamic, host).
     dyn_targets: HashMap<(u32, AVal, AVal), (std::rc::Rc<[u32]>, bool, bool)>,
+    /// The named-argument package the last instruction built, (proc, pc, entries): the arglist call that follows binds each entry
+    /// to its own parameter (`f(a, b = x)`: `a` to the first, `x` to `b`) instead of every entry to every parameter.
+    last_pack: Option<(u32, usize, Vec<(PackKey, SV)>)>,
 }
 
 /// Result kinds of the built-in operations with no rule of their own (a missing row means "anything").
@@ -194,7 +208,7 @@ impl Interp {
                 *slot = result_bits(r.name);
             }
         }
-        Interp { result_kind, events: Vec::new(), recording: false, reads: Vec::new(), own_grew: false, stat_blocks: 0, stat_targets: 0, optime: std::env::var("TYPE_INFER_OPTIME").ok().map(|s| (s, HashMap::new())), timed: false, at: (0, 0), dyn_targets: HashMap::new(), operators: HashMap::new(), vars_chain: false }
+        Interp { result_kind, events: Vec::new(), recording: false, reads: Vec::new(), own_grew: false, stat_blocks: 0, stat_targets: 0, optime: std::env::var("TYPE_INFER_OPTIME").ok().map(|s| (s, HashMap::new())), timed: false, at: (0, 0), dyn_targets: HashMap::new(), last_pack: None, operators: HashMap::new(), vars_chain: false }
     }
 
     /// Analyse proc `p` to its own fixpoint; with `record`, then run every reachable block once more recording events.
@@ -574,7 +588,7 @@ impl Interp {
         let (slot, n, pos) = match f {
             Fact::Is(s, n, pos) => (s, n, pos),
             Fact::Var(s) => (s, Narrow::Truthy, true),
-            Fact::None => return,
+            Fact::None | Fact::Int(_) => return,
         };
         let holds = pos == flag_true;
         let cell = if slot & ARG != 0 { st.args.get_mut((slot & !ARG) as usize) } else { st.locals.get_mut(slot as usize) };
@@ -1043,6 +1057,16 @@ impl Interp {
         // `f(arglist(L))`: every parameter takes L's assoc values (named arguments) and items (positional ones; a
         // named-argument package's items are only the names and positions).
         let packed: Option<SV> = if arglist && !targets.is_empty() { Some(self.arglist_value(m, p, pc, args.first().map(|a| a.v).unwrap_or(AVal::NULLV))) } else { None };
+        // `f(a, b = x)` compiles to a package the instruction before builds: bind its entries one by one when every key is known.
+        let bound: Option<Vec<(PackKey, SV)>> = match (&self.last_pack, packed) {
+            (Some((pp, ppc, entries)), Some(_)) if *pp == p && ppc + 1 == pc && entries.iter().all(|(k, _)| *k != PackKey::Unknown) => Some(entries.clone()),
+            _ => None,
+        };
+        if bound.is_some() {
+            m.calls_bound += 1;
+        } else if packed.is_some() {
+            m.calls_packed += 1;
+        }
         let wide = !skip && targets.len() > crate::model::WIDE_CALL;
         if wide {
             // Through the target set's shared slots: one write per argument, not one per target.
@@ -1084,7 +1108,40 @@ impl Interp {
                     self.write_loc(m, l, s, NOPROV, false, queue);
                 }
                 let np = m.image.procs[t as usize].params.len();
-                if let Some(a) = packed {
+                if let Some(entries) = bound.as_ref() {
+                    // Each entry to its own parameter, as DM binds them: a position to that parameter, a name to the parameter of
+                    // that name; an entry naming no parameter of this target goes to its `args` beyond the parameters.
+                    let params = &m.image.procs[t as usize].params;
+                    let mut used = vec![false; entries.len()];
+                    for i in 0..np {
+                        let name = m.image.string(params[i].name);
+                        let mut v = AVal::BOT;
+                        let mut pv = NOPROV;
+                        for (j, (k, e)) in entries.iter().enumerate() {
+                            let hit = match *k {
+                                PackKey::Pos(n) => n as usize == i + 1,
+                                PackKey::Name(s) => m.image.string(rustydream_image::StrId(s)) == name,
+                                PackKey::Unknown => false,
+                            };
+                            if hit {
+                                used[j] = true;
+                                v = m.hier.join(v, e.v);
+                                pv = e.prov;
+                            }
+                        }
+                        if v.is_bot() {
+                            v = crate::model::const_kind(&params[i].default);
+                        }
+                        let l = m.arg_loc(t, i as u32).unwrap();
+                        self.write_loc(m, l, v, pv, false, queue);
+                    }
+                    let el = m.extra_loc[t as usize];
+                    for (j, (_, e)) in entries.iter().enumerate() {
+                        if !used[j] {
+                            self.write_loc(m, el, e.v, e.prov, false, queue);
+                        }
+                    }
+                } else if let Some(a) = packed {
                     for i in 0..np as u32 {
                         let l = m.arg_loc(t, i).unwrap();
                         self.write_loc(m, l, a.v, a.prov, false, queue);
@@ -1268,9 +1325,16 @@ impl Interp {
             0x60 => {
                 let Some(Operand::Value(v)) = insn.operands.first() else { return true };
                 let k = crate::model::const_kind(&v.constant);
-                self.push(st, SV::of(k, NOPROV));
+                let fact = match v.constant {
+                    rustydream_image::Const::Number(bits) => {
+                        let f = f32::from_bits(bits);
+                        if f >= 1.0 && f.fract() == 0.0 && f < 65536.0 { Fact::Int(f as u32) } else { Fact::None }
+                    }
+                    _ => Fact::None,
+                };
+                self.push(st, SV { v: k, prov: NOPROV, fact });
             }
-            0x50 => self.push(st, SV::of(AVal::NUMV, NOPROV)),
+            0x50 => self.push(st, SV { v: AVal::NUMV, prov: NOPROV, fact: Fact::Int(word(insn, 0)) }),
             0x33 => {
                 let Some(v) = var() else { return true };
                 let r = self.read_var(m, p, pc, &v, st, queue);
@@ -1345,7 +1409,7 @@ impl Interp {
                 let fact = match v.fact {
                     Fact::Var(s) => Fact::Is(s, Narrow::Truthy, false),
                     Fact::Is(s, n, pos) => Fact::Is(s, n, !pos),
-                    Fact::None => Fact::None,
+                    Fact::None | Fact::Int(_) => Fact::None,
                 };
                 self.push(st, SV { v: AVal::NUMV, prov: NOPROV, fact });
             }
@@ -2037,6 +2101,22 @@ impl Interp {
                 let pack = op == 0xc8 && matches!(next, 0xcd | 0xcf | 0xc9 | 0xca | 0xcb | 0xcc | 0xd3 | 0x13b | 0x117 | 0x17b);
                 let flags = if op == 0x17c { CELL_ALIST } else if pack { CELL_PACK } else { 0 };
                 let l = self.new_list(m, p, pc, 0, flags);
+                if pack {
+                    let entries = items
+                        .chunks(2)
+                        .map(|kv| {
+                            let key = match kv[0].fact {
+                                Fact::Int(n) if n > 0 => PackKey::Pos(n),
+                                _ => match kv[0].v.one_text() {
+                                    Some(t) if kv[0].v.bits & !STR == 0 => PackKey::Name(t),
+                                    _ => PackKey::Unknown,
+                                },
+                            };
+                            (key, kv.get(1).copied().unwrap_or(SV::of(AVal::NULLV, NOPROV)))
+                        })
+                        .collect();
+                    self.last_pack = Some((p, pc, entries));
+                }
                 if op == 0x1a {
                     for i in &items {
                         self.store_elem(m, l, *i, false, queue);

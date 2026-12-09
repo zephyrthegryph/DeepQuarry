@@ -132,6 +132,9 @@ pub enum EscKind {
 }
 
 pub struct Model<'a> {
+    /// Debug tracing: arglist call analyses whose named-argument package was bound entry by entry, and those joined into every parameter.
+    pub calls_bound: u64,
+    pub calls_packed: u64,
     pub image: &'a ProgramImage,
     pub hier: Hier,
     pub fields: Fields,
@@ -306,6 +309,8 @@ impl<'a> Model<'a> {
             field_loc: Vec::new(),
             global_loc: Vec::new(),
             byname_written: HashMap::new(),
+            calls_bound: 0,
+            calls_packed: 0,
             builtin_loc: HashMap::new(),
             usr_loc: 0,
             proc_base: Vec::new(),
