@@ -19,11 +19,16 @@ import path from 'node:path';
 /** The trees the compiler build reads: its workspace, the analyzer it embeds and the runtime image crate (dmbc_inputs.ts lists the files). */
 export const PUBLISH_SOURCE_ROOTS = ['tools/dmb', 'tools/analyze', 'runtime'];
 
-/** Where the publish sources live: beside the shared publish target (DMBC_PUBLISH_SRC to move it). */
+/**
+ * Where the publish sources live, under the cache root (DMBC_PUBLISH_SRC to move it). The name matches none of the "clearly a cache" patterns
+ * (dmb-*, dm-*, run-*, ...) of tools/disk_budget.sh: a copy of that script from before it ran origin/master's manifest calls a directory
+ * its own manifest lacks unknown, and removes an unknown one only when its name looks like a cache, so an old checkout reports this one
+ * instead of deleting it (it removed the old dmb-build-src twice on 2026-12-09).
+ */
 export function publishSourceDir(): string {
   if (process.env.DMBC_PUBLISH_SRC) return path.resolve(process.env.DMBC_PUBLISH_SRC).split(path.sep).join('/');
-  if (process.platform === 'win32' && fs.existsSync('E:/fluff-cache')) return 'E:/fluff-cache/dmb-build-src';
-  return path.join(os.homedir(), '.cache', 'fluff', 'dmb-build-src').split(path.sep).join('/');
+  if (process.platform === 'win32' && fs.existsSync('E:/fluff-cache')) return 'E:/fluff-cache/publish-src';
+  return path.join(os.homedir(), '.cache', 'fluff', 'publish-src').split(path.sep).join('/');
 }
 
 const MANIFEST = '.blobs.json';

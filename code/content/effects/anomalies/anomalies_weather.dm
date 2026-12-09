@@ -1,7 +1,7 @@
 /obj/effect/anomaly/weather
 	name = "weather anomaly"
 	icon_state = "weather"
-	anomaly_core = /obj/item/assembly/signaler/anomaly/weather
+	anomaly_core_type = /obj/item/assembly/signaler/anomaly/weather
 	lifespan = ANOMALY_COUNTDOWN_TIMER * 2.5
 	var/telegraph_percent = 7 as num
 
@@ -11,6 +11,8 @@
 	var/list/turf/affected_turfs
 
 	var/datum/anomalous_weather/selected_weather
+	/// The weather type it brings (make_weather()); null picks one.
+	var/selected_weather_type = null //: path /datum/anomalous_weather|null
 
 	var/is_raining = FALSE as num
 
@@ -168,25 +170,27 @@ CAPABILITIES(/obj/effect/anomaly/weather)
 			start_weather()
 
 /obj/effect/anomaly/weather/rain
-	selected_weather = /datum/anomalous_weather/rain
+	selected_weather_type = /datum/anomalous_weather/rain
 
 /*
 /obj/effect/anomaly/weather/acidrain
-	selected_weather = /datum/anomalous_weather/rain/acid
+	selected_weather_type = /datum/anomalous_weather/rain/acid
 */
 /obj/effect/anomaly/weather/storm
-	selected_weather = /datum/anomalous_weather/rain/storm
+	selected_weather_type = /datum/anomalous_weather/rain/storm
 
 /obj/effect/anomaly/weather/bloodrain
-	selected_weather = /datum/anomalous_weather/rain/blood
+	selected_weather_type = /datum/anomalous_weather/rain/blood
 
 /obj/effect/anomaly/weather/ashstorm
-	selected_weather = /datum/anomalous_weather/ash_storm
+	selected_weather_type = /datum/anomalous_weather/ash_storm
 
 /obj/effect/anomaly/weather/hail
-	selected_weather = /datum/anomalous_weather/hail
+	selected_weather_type = /datum/anomalous_weather/hail
 
-/// The weather (owns_one(starts =)): the type set in selected_weather, else any.
+/// The weather (owns_one(starts =)): the type set in selected_weather_type, else any.
 /obj/effect/anomaly/weather/proc/make_weather(current)
-	var/weather_path = ispath(current) ? current : pick(subtypesof(/datum/anomalous_weather))
+	if(isdatum(current))
+		return current
+	var/weather_path = ispath(selected_weather_type) ? selected_weather_type : pick(subtypesof(/datum/anomalous_weather))
 	return new weather_path

@@ -7,7 +7,6 @@
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/photocopier)
 	can_buckle = TRUE
 	var/obj/item/copyitem = null	//what's in the copier!
 	var/copies = 1 as num	//how many copies to print!
@@ -22,7 +21,7 @@
 
 // The copier's window. An AI's photo print asks which of its pictures (asks()), when it has one to print.
 CAPABILITIES(/obj/machinery/photocopier)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/photocopier), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(uses_power(idle = 30, active = 200, channel = EQUIP))
 	interface("Photocopier")
 	ui_shape(current_toner = num(), num_copies = int(), has_item = bool(), isAI = bool(), can_AI_print = bool(), has_toner = bool(), max_toner = int())

@@ -17,13 +17,15 @@ CAPABILITIES(/obj/effect/landmark/robot_platform)
 		new platform_type(get_turf(src))
 
 /mob/living/silicon/robot/platform
+	/// The module the platform is built with (setup_module() makes `module` from it).
+	var/platform_module_type = null //: path /obj/item/robot_module|null
 	name = "support platform"
 	desc = "A large quadrupedal AI platform, colloquially known as a 'think-tank' due to the flexible onboard intelligence."
 	icon = 'icons/mob/robots_thinktank.dmi'
 	icon_state = "tachi"
 
 	cell_type =   /obj/item/cell/mech
-	module =      /obj/item/robot_module/robot/platform
+	platform_module_type = /obj/item/robot_module/robot/platform
 
 	lawupdate = FALSE
 	modtype = "Standard"
@@ -120,8 +122,8 @@ TYPE_TABLE(/mob/living/silicon/robot/platform, robot_component_types, list( \
 
 /mob/living/silicon/robot/platform/setup_module()
 	..()
-	if(ispath(module, /obj/item/robot_module))
-		rel_set(src, nameof(module), new module(src))
+	if(!module && ispath(platform_module_type, /obj/item/robot_module))
+		rel_set(src, nameof(module), new platform_module_type(src))
 
 /mob/living/silicon/robot/platform/module_reset(notify = TRUE)
 	return FALSE

@@ -5,8 +5,10 @@
 CAPABILITIES(/obj/structure/cable/generated_station)
 	param(nameof(icon_state), pos = 1)
 
+CAPABILITIES(/obj/machinery/power/smes/generated_station)
+	configure(machine_rules(circuit_type = TRAIT_NONE))
+
 /obj/machinery/power/smes/generated_station
-	circuit = null
 	initial_charge = 5e6
 	output_attempt = TRUE
 	output_level = 200000

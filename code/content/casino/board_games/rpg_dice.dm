@@ -11,7 +11,7 @@ CAPABILITIES(/datum/board_game/rpg_dice)
 	name = GAME_RGP_DICE
 	desc = "A set of dice to roll with your friends."
 	icon_state = "gamble_dice"
-	game_ui = /datum/board_game/rpg_dice
+	game_ui_type = /datum/board_game/rpg_dice
 
 /datum/board_game/rpg_dice
 	name = GAME_RGP_DICE

@@ -11,7 +11,7 @@
 	var/list/access = list() // ALLOW(instance_list): d: ID access; an empty list and null differ for access checks
 	var/registered_name = "Unknown" as text // The name registered_name on the card
 
-	var/age = "\[UNSET\]"
+	var/age = "\[UNSET\]" //: num|text
 	var/species = "\[UNSET\]" as text
 	var/blood_type = "\[UNSET\]" as text
 	var/dna_hash = "\[UNSET\]" as text

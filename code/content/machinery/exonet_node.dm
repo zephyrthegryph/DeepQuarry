@@ -15,7 +15,6 @@
 
 	var/list/logs // Gets written to by exonet's send_message() function.
 
-	circuit = /obj/item/circuitboard/telecomms/exonet_node
 
 	var/datum/looping_sound/tcomms/soundloop
 	var/noisy = TRUE as num
@@ -49,7 +48,7 @@ CAPABILITIES(/obj/machinery/exonet_node)
 	<br>\
 	This node is privately owned and maintained by NanoTrasen, and allows the crew of the station to have access to the Exonet.", description_antag = "An EMP will disable this device for a short period of time.  A longer downage can be achieved by turning it off, or rigging \
 	the APC it uses to turn off remotely, such as with a signaler in the right wire."))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/telecomms/exonet_node, maintenance_flags = MACHINE_MAINT_STANDARD))
 	after_init(0, then(PROC_REF(describe_mapped_node)))
 	setup(PROC_REF(start_node_audio))
 	default_parts()

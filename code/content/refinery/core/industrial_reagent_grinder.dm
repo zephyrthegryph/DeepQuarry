@@ -5,7 +5,6 @@
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/industrial_reagent_grinder)
 	var/const/limit = 50
 	VAR_PRIVATE/list/holdingitems
 
@@ -143,3 +142,4 @@ CAPABILITIES(/obj/machinery/reagent_refinery/grinder)
 	without("reagent_refinery_set_transfer_amount")
 	op("grinder_insert", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Insert"), needs(req(PROC_REF(has_room_holds))), then(PROC_REF(interaction_insert)))
 	owns_many(nameof(holdingitems), on_destroy = ON_DESTROY_SPILL)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/industrial_reagent_grinder)))

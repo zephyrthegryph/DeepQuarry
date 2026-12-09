@@ -5,7 +5,7 @@
 
 	icon_state = "closed_unlocked"
 	breakout_sound = SFX_WEAPONS_TABLEHIT1
-	closet_appearance = null // Special icon for us
+	closet_appearance_type = null // Special icon for us
 
 // A coffin is screwed shut, not welded.
 CAPABILITIES(/obj/structure/closet/coffin)
@@ -22,7 +22,7 @@ CAPABILITIES(/obj/structure/closet/coffin)
 	anchored = TRUE
 	max_closets = 1
 	opened = 1
-	closet_appearance = null // Special icon for us
+	closet_appearance_type = null // Special icon for us
 	open_sound = SFX_EFFECTS_WOODEN_CLOSET_OPEN
 	close_sound = SFX_EFFECTS_WOODEN_CLOSET_CLOSE
 

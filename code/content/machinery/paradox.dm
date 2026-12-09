@@ -3,7 +3,6 @@
 	use_power = USE_POWER_OFF
 	icon = 'icons/obj/machines/defense.dmi'
 	icon_state = "paradox"
-	circuit = VARIANT(/obj/item/circuitboard/paradoxrift)
 	var/build_eff = 1 as num
 	var/loot_eff = 1 as num
 	var/chaos_eff = 1 as num
@@ -28,6 +27,7 @@
 CAPABILITIES(/obj/machinery/paradoxrift)
 	configure(uses_power(idle = 2500000))
 	started_work(step = PROC_REF(work_step), starts = TRUE, gate = PROC_REF(unpowered), wakes_on = list(STAT_OPERABLE), unpowered = TRUE)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/paradoxrift)))
 
 /obj/machinery/paradoxrift/proc/work_step(datum/act/timer/A)
 	if(prob(0.5*build_eff))

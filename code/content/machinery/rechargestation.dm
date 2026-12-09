@@ -6,7 +6,6 @@
 	density = TRUE
 	anchored = TRUE
 	flags = REMOTEVIEW_ON_ENTER
-	circuit = VARIANT(/obj/item/circuitboard/recharge_station)
 	use_power = USE_POWER_IDLE
 	var/icon_update_tick = 0 as num	// Used to rebuild the overlay only once every 10 ticks
 	var/charging = 0 as num
@@ -277,7 +276,7 @@ MSG_DEF_SELF(recharge_station/needs_mob, "needs a mob")
 MSG_DEF_SELF(recharge_station/needs_living_grab, "needs a grab holding a living mob")
 
 CAPABILITIES(/obj/machinery/recharge_station)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/recharge_station), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(movable_motion(unacidable = TRUE))
 	setup(PROC_REF(bind_buffer_cell))
 	configure(uses_power(idle = 50))

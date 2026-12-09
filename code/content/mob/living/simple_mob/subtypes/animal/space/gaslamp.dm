@@ -35,7 +35,7 @@ TODO: Make them light up and heat the air when exposed to oxygen.
 	melee_damage_lower = 15 // Because fuck anyone who hurts this sweet, innocent creature.
 	melee_damage_upper = 15
 	attacktext = list("thrashed")
-	friendly = "caressed"
+	friendly = list("caressed")
 
 	response_help   = "brushes"	// If clicked on help intent
 	response_disarm = "pushes" // If clicked on disarm intent
@@ -117,7 +117,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/gaslamp)
 	melee_damage_lower = 5
 	melee_damage_upper = 10
 	attacktext = list("thrashed")
-	friendly = "caressed"
+	friendly = list("caressed")
 
 	response_help   = "brushes"	// If clicked on help intent
 	response_disarm = "pushes" // If clicked on disarm intent

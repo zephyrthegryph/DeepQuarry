@@ -4,7 +4,7 @@
 	warmup_time = 1
 	current_location_tag = "stargazer_dock"
 	docking_controller_tag = "stargazer"
-	shuttle_area = /area/shuttle/stargazer
+	shuttle_area = list(/area/shuttle/stargazer)
 	fuel_consumption = 2
 	move_direction = NORTH
 
@@ -25,7 +25,7 @@
 	warmup_time = 5
 	current_location_tag = "baby_mammoth_dock"
 	docking_controller_tag = "baby_mammoth"
-	shuttle_area = /area/shuttle/baby_mammoth
+	shuttle_area = list(/area/shuttle/baby_mammoth)
 	fuel_consumption = 2
 	move_direction = NORTH
 
@@ -46,7 +46,7 @@
 	warmup_time = 2
 	current_location_tag = "ursula_dock"
 	docking_controller_tag = "ursula"
-	shuttle_area = /area/shuttle/ursula
+	shuttle_area = list(/area/shuttle/ursula)
 	fuel_consumption = 2
 	move_direction = NORTH
 
@@ -67,7 +67,7 @@
 	warmup_time = 0
 	current_location_tag = "needle_dock"
 	docking_controller_tag = "needle"
-	shuttle_area = /area/shuttle/needle
+	shuttle_area = list(/area/shuttle/needle)
 	fuel_consumption = 1
 	move_direction = NORTH
 
@@ -88,7 +88,7 @@
 	warmup_time = 4
 	current_location_tag = "echidna_dock"
 	docking_controller_tag = "echidna"
-	shuttle_area = /area/shuttle/echidna
+	shuttle_area = list(/area/shuttle/echidna)
 	fuel_consumption = 2
 	move_direction = NORTH
 
@@ -109,7 +109,7 @@
 	warmup_time = 4
 	current_location_tag = "hangar_2"
 	docking_controller_tag = "spacebus"
-	shuttle_area = /area/shuttle/spacebus
+	shuttle_area = list(/area/shuttle/spacebus)
 	fuel_consumption = 1
 	move_direction = NORTH
 
@@ -124,7 +124,7 @@
 	warmup_time = 4
 	current_location_tag = "junkspawn"
 	docking_controller_tag = "junker"
-	shuttle_area = /area/shuttle/junker
+	shuttle_area = list(/area/shuttle/junker)
 	fuel_consumption = 1
 	move_direction = NORTH
 

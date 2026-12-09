@@ -108,7 +108,6 @@ CAPABILITIES(/obj/item/card/id/guest)
 	icon_keyboard = null
 	icon_screen = "pass"
 	density = FALSE
-	circuit = VARIANT(/obj/item/circuitboard/guestpass)
 	flags = WALL_ITEM
 
 	var/obj/item/card/id/giver
@@ -183,6 +182,7 @@ CAPABILITIES(/obj/machinery/computer/guestpass)
 	op("insert_id", item(/obj/item/card/id), priority(OP_PRIORITY_DEFAULT - 1), label("Insert ID"), needs(req(PROC_REF(can_insert_id))), then(PROC_REF(interaction_insert_id)))
 	op("eject_id", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), label("Eject ID Card"), needs(req_adjacent(), req_capable(), req(PROC_REF(actor_may_act))), then(PROC_REF(interaction_eject_id)))
 	owns_one(nameof(giver), on_destroy = ON_DESTROY_CONTAINED)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/guestpass)))
 
 /obj/machinery/computer/guestpass/ui_data(datum/act/eval/A)
 	var/list/data = list()

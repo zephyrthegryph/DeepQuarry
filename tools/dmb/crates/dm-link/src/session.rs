@@ -33,6 +33,20 @@ pub trait ContributorSource: Send + Sync {
     /// Whether this source adds exactly the rows `previous` added. Must be cheap: called for every contributor.
     fn same_as(&self, previous: &dyn ContributorSource) -> bool;
     fn as_any(&self) -> &dyn Any;
+    /// The rows as slices, when the source holds them that way (a base inventory section): a changed source is then
+    /// diffed against its previous one past the rows both hold at the same place at either end, which are neither
+    /// copied nor hashed. `None` (the default): the rows are read through `rows`.
+    fn row_slices(&self) -> Option<RowSlices<'_>> {
+        None
+    }
+}
+
+/// A source's rows held as slices (`ContributorSource::row_slices`).
+#[derive(Clone, Copy)]
+pub struct RowSlices<'a> {
+    pub entries: &'a [Entry],
+    pub spellings: &'a [(SymbolId, Arc<[u8]>)],
+    pub slots: &'a [SlotAlias],
 }
 
 #[derive(Clone)]
@@ -202,6 +216,30 @@ impl RowSet {
             slots: inventory.slot_iter().copied().collect(),
         }
     }
+    /// `RowSet::diff` of two sources held as slices, past the rows equal at the same place at either end (each list on
+    /// its own). Equal rows cancel one for one in `diff` too, so the difference is the same multiset; it only skips
+    /// copying and hashing the shared ends. Returns the diff and how many rows of each side it trimmed.
+    fn diff_slices(old: RowSlices<'_>, new: RowSlices<'_>) -> ((Self, Self), usize) {
+        fn middle<'a, T: PartialEq>(old: &'a [T], new: &'a [T]) -> (&'a [T], &'a [T]) {
+            let head = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+            let (old, new) = (&old[head..], &new[head..]);
+            let tail = old.iter().rev().zip(new.iter().rev()).take_while(|(a, b)| a == b).count();
+            (&old[..old.len() - tail], &new[..new.len() - tail])
+        }
+        let (old_entries, new_entries) = middle(old.entries, new.entries);
+        let (old_spellings, new_spellings) = middle(old.spellings, new.spellings);
+        let (old_slots, new_slots) = middle(old.slots, new.slots);
+        let trimmed = old.entries.len() - old_entries.len();
+        let set = |entries: &[Entry], spellings: &[(SymbolId, Arc<[u8]>)], slots: &[SlotAlias]| Self {
+            entries: entries.to_vec(),
+            spellings: spellings.to_vec(),
+            slots: slots.to_vec(),
+        };
+        (
+            Self::diff(set(old_entries, old_spellings, old_slots), set(new_entries, new_spellings, new_slots)),
+            trimmed,
+        )
+    }
     /// `(rows only in old, rows only in new)`, each in its own order. Equal rows cancel one for one.
     fn diff(old: Self, new: Self) -> (Self, Self) {
         let mut entries: FxHashMap<Key, Vec<(EntryContent, bool)>> = FxHashMap::default();
@@ -299,6 +337,10 @@ struct Pending {
     slots_added: Vec<SlotAlias>,
 }
 
+/// Tables numbered by `carry_removed` (tests: the delta path for removals is taken).
+#[cfg(test)]
+pub(crate) static REMOVED_BY_DELTA: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 fn detail_enabled() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ENABLED.get_or_init(|| std::env::var_os("DMB_TIMINGS_DETAIL").is_some_and(|value| value == "1"))
@@ -320,6 +362,10 @@ impl LinkSession {
             for (key, index) in previous.iter() {
                 tables[table_slot(key.table())].push((*key, *index));
             }
+            // Every table's assignment is kept in index order: the delta numbering finds rows by index.
+            for rows in &mut tables {
+                rows.sort_unstable_by_key(|(_, index)| *index);
+            }
             session.indexes = previous.index_map().clone();
             session.tables = tables.map(Arc::new);
             session.bindings = Some(previous.clone());
@@ -337,6 +383,12 @@ impl LinkSession {
     /// same source again for a contributor hands this allocation back, and the classification passes it by position.
     pub fn contributor_order(&self) -> Arc<[Contributor]> {
         Arc::clone(&self.order)
+    }
+
+    /// The session's contributors by id (a cheap clone of the shard handles): a caller that meets a contributor away from
+    /// its previous position finds the source it would hand back here.
+    pub fn contributor_sources(&self) -> ShardedMap<ContributorId, Arc<dyn ContributorSource>> {
+        self.contributors.clone()
     }
 
     /// Numbered string rows no current contributor holds (refcount zero), pins excepted. Every output string is a
@@ -384,38 +436,89 @@ impl LinkSession {
             previous: self.bindings.clone(),
             ..LinkDelta::default()
         };
-        // 1. Classify contributors: clean (same source), dirty (changed or new), removed (absent now). A contributor
-        // that is the previous request's at the same position (same id, same source allocation) is clean by position;
-        // only the others are looked up. Positional contributors carry the previous request's uniqueness, so when every
-        // previous contributor is accounted for (`kept`) and every other previous contributor named is at its own previous
-        // position, no id can be named twice; otherwise the walk is redone in full.
+        // 1. Classify contributors: clean (same source), dirty (changed or new), removed (absent now), by the aligned
+        // walk below; when it cannot account for every contributor (an id named twice), by the full walk.
         let previous_order = if rebuild { Arc::from(Vec::new()) } else { Arc::clone(&self.order) };
-        let classify = |positional: bool| -> Result<_, Decline> {
+        // The aligned walk: the previous order is followed by a cursor. A contributor whose id is the cursor's, or one
+        // within `ALIGN_WINDOW` after it (the ones between were removed or moved), is the previous contributor of that id
+        // without a lookup: clean when it is the same source allocation, else compared with it. Any other contributor is
+        // looked up. A looked-up previous contributor must be one the cursor passed over (else its id is named twice);
+        // the passed-over ones nobody named are the removed contributors. No walk over the session's contributor map.
+        const ALIGN_WINDOW: usize = 256;
+        type Walk = (Vec<(usize, Option<Arc<dyn ContributorSource>>)>, Vec<(ContributorId, Arc<dyn ContributorSource>)>, usize, usize);
+        let aligned = || -> Result<Option<Walk>, Decline> {
+            let mut looked_up: FxHashSet<ContributorId> = FxHashSet::default();
+            let mut found: Vec<ContributorId> = Vec::new();
+            let mut passed: Vec<ContributorId> = Vec::new();
+            let mut dirty: Vec<(usize, Option<Arc<dyn ContributorSource>>)> = Vec::new();
+            let (mut clean, mut by_position) = (0usize, 0usize);
+            let mut cursor = 0usize;
+            for (position, contributor) in input.contributors.iter().enumerate() {
+                let at = previous_order[cursor.min(previous_order.len())..]
+                    .iter()
+                    .take(ALIGN_WINDOW)
+                    .position(|held| held.id == contributor.id)
+                    .map(|offset| cursor + offset);
+                if let Some(at) = at {
+                    passed.extend(previous_order[cursor..at].iter().map(|held| held.id));
+                    cursor = at + 1;
+                    by_position += 1;
+                    if Arc::ptr_eq(&previous_order[at].source, &contributor.source) {
+                        clean += 1;
+                        continue;
+                    }
+                    let Some(previous) = self.contributors.get(&contributor.id).map(Arc::clone) else {
+                        return Ok(None);
+                    };
+                    if contributor.source.same_as(previous.as_ref()) {
+                        clean += 1;
+                    } else {
+                        dirty.push((position, Some(previous)));
+                    }
+                    continue;
+                }
+                if !looked_up.insert(contributor.id) {
+                    return Err(Decline::NeedsRebuild(format!("contributor {:?} named twice", contributor.id)));
+                }
+                match self.contributors.get(&contributor.id) {
+                    Some(previous) => {
+                        found.push(contributor.id);
+                        if !contributor.source.same_as(previous.as_ref()) {
+                            dirty.push((position, Some(Arc::clone(previous))));
+                        } else {
+                            clean += 1;
+                        }
+                    }
+                    None => dirty.push((position, None)),
+                }
+            }
+            passed.extend(previous_order[cursor.min(previous_order.len())..].iter().map(|held| held.id));
+            let passed_set: FxHashSet<ContributorId> = passed.iter().copied().collect();
+            if found.iter().any(|id| !passed_set.contains(id)) {
+                // Also named at its own place: the full walk reports it.
+                return Ok(None);
+            }
+            let found_set: FxHashSet<ContributorId> = found.into_iter().collect();
+            let mut removed = Vec::new();
+            for id in passed.into_iter().filter(|id| !found_set.contains(id)) {
+                match self.contributors.get(&id) {
+                    Some(source) => removed.push((id, Arc::clone(source))),
+                    None => return Ok(None),
+                }
+            }
+            Ok(Some((dirty, removed, clean, by_position)))
+        };
+        let classify = || -> Result<Walk, Decline> {
             let mut seen: FxHashSet<ContributorId> = FxHashSet::default();
             let mut dirty: Vec<(usize, Option<Arc<dyn ContributorSource>>)> = Vec::new();
             let mut kept = 0usize;
             let mut clean = 0usize;
-            let mut by_position = 0usize;
             for (position, contributor) in input.contributors.iter().enumerate() {
-                if positional
-                    && previous_order.get(position).is_some_and(|previous| {
-                        previous.id == contributor.id && Arc::ptr_eq(&previous.source, &contributor.source)
-                    })
-                {
-                    kept += 1;
-                    clean += 1;
-                    by_position += 1;
-                    continue;
-                }
                 if !seen.insert(contributor.id) {
                     return Err(Decline::NeedsRebuild(format!("contributor {:?} named twice", contributor.id)));
                 }
                 match self.contributors.get(&contributor.id) {
                     Some(previous) => {
-                        if positional && previous_order.get(position).is_none_or(|held| held.id != contributor.id) {
-                            // A previous contributor at another position: it may also be one passed by position.
-                            return Ok(None);
-                        }
                         kept += 1;
                         if !contributor.source.same_as(previous.as_ref()) {
                             dirty.push((position, Some(Arc::clone(previous))));
@@ -426,22 +529,23 @@ impl LinkSession {
                     None => dirty.push((position, None)),
                 }
             }
-            Ok(Some((seen, dirty, kept, clean, by_position)))
-        };
-        let (seen, dirty, kept, clean, by_position) = match classify(!previous_order.is_empty())? {
-            Some(walk) if walk.4 == 0 || walk.2 == self.contributors.len() => walk,
-            _ => classify(false)?.expect("a full walk always classifies"),
-        };
-        delta.clean += clean;
-        let mut removed_sources = Vec::new();
-        if kept != self.contributors.len() {
-            for (id, source) in self.contributors.iter() {
-                if !seen.contains(id) {
-                    removed_sources.push((*id, Arc::clone(source)));
+            let mut removed = Vec::new();
+            if kept != self.contributors.len() {
+                for (id, source) in self.contributors.iter() {
+                    if !seen.contains(id) {
+                        removed.push((*id, Arc::clone(source)));
+                    }
                 }
             }
-            removed_sources.sort_by_key(|(id, _)| *id);
-        }
+            Ok((dirty, removed, clean, 0))
+        };
+        let walk = if previous_order.is_empty() { None } else { aligned()? };
+        let (dirty, mut removed_sources, clean, by_position) = match walk {
+            Some(walk) => walk,
+            None => classify()?,
+        };
+        removed_sources.sort_by_key(|(id, _)| *id);
+        delta.clean += clean;
         if detail_enabled() {
             dm_profile::detail_note(format_args!(
                 "detail link.session.by_position: {by_position} of {} contributors",
@@ -459,17 +563,24 @@ impl LinkSession {
         }
         // Where the row diff goes (`detail link.session.rows_split`): the base inventory's sections against the rest.
         let mut base_seconds = 0.0f64;
+        let mut trimmed_rows = 0usize;
         for (position, previous) in &dirty {
             let contributor = &input.contributors[*position];
             let started = detail_enabled().then(std::time::Instant::now);
-            let new = RowSet::of(contributor.source.as_ref());
             match previous {
                 Some(previous) => {
-                    let (old, new) = RowSet::diff(RowSet::of(previous.as_ref()), new);
+                    let (old, new) = match (previous.row_slices(), contributor.source.row_slices()) {
+                        (Some(old), Some(new)) => {
+                            let (diff, trimmed) = RowSet::diff_slices(old, new);
+                            trimmed_rows += trimmed;
+                            diff
+                        }
+                        _ => RowSet::diff(RowSet::of(previous.as_ref()), RowSet::of(contributor.source.as_ref())),
+                    };
                     removals.push(old);
                     additions.push(new);
                 }
-                None => additions.push(new),
+                None => additions.push(RowSet::of(contributor.source.as_ref())),
             }
             if let (Some(started), ContributorId::Base(_)) = (started, contributor.id) {
                 base_seconds += started.elapsed().as_secs_f64();
@@ -478,7 +589,7 @@ impl LinkSession {
         }
         if detail_enabled() {
             dm_profile::detail_note(format_args!(
-                "detail link.session.rows_split: base {base_seconds:.4}s, {} dirty, {} removed, rows -{} +{}",
+                "detail link.session.rows_split: base {base_seconds:.4}s, {} dirty, {} removed, rows -{} +{}, {trimmed_rows} equal at the ends",
                 dirty.len(),
                 removed_sources.len(),
                 removals.iter().map(|rows| rows.entries.len()).sum::<usize>(),
@@ -528,7 +639,7 @@ impl LinkSession {
         let slots_changed = self.check_slots(&removed_set, &pending)?;
         lap(&mut clock, "checks");
         // 5. Numbering, table by table.
-        let params_changed = self.take_params(input);
+        let (params_changed, carry_changed) = self.take_params(input);
         self.check_fixed(input, &removed_set, params_changed.iter().any(|changed| *changed) || rebuild)?;
         self.check_roster(
             input,
@@ -545,6 +656,7 @@ impl LinkSession {
                 &removed_set,
                 rebuild,
                 params_changed,
+                carry_changed,
                 &mut delta,
             )?;
         }
@@ -779,9 +891,11 @@ impl LinkSession {
         Ok(changed)
     }
 
-    /// Install this request's parameters; returns which tables' pins, prefix or order changed.
-    fn take_params(&mut self, input: &SessionInput) -> [bool; 8] {
+    /// Install this request's parameters; returns which tables' pins, prefix or orders changed (lead orders included),
+    /// and which tables' pins, prefix or supplied order changed (what the carry of the previous rows reads).
+    fn take_params(&mut self, input: &SessionInput) -> ([bool; 8], [bool; 8]) {
         let mut changed = [false; 8];
+        let mut carry = [false; 8];
         let fixed_same = *self.params.fixed == input.fixed;
         if !fixed_same {
             let mut by_table: [Vec<(Key, u32)>; 8] = Default::default();
@@ -791,6 +905,7 @@ impl LinkSession {
             for (slot, rows) in by_table.into_iter().enumerate() {
                 if *self.params.fixed_by_table[slot] != rows {
                     changed[slot] = true;
+                    carry[slot] = true;
                     self.params.fixed_by_table[slot] = Arc::new(rows);
                 }
             }
@@ -800,8 +915,11 @@ impl LinkSession {
             let slot = table_slot(table);
             if self.params.reserved_prefixes.get(&table) != input.reserved_prefixes.get(&table)
                 || self.params.orders.get(&table) != input.orders.get(&table)
-                || self.params.lead_orders.get(&table) != input.lead_orders.get(&table)
             {
+                changed[slot] = true;
+                carry[slot] = true;
+            }
+            if self.params.lead_orders.get(&table) != input.lead_orders.get(&table) {
                 changed[slot] = true;
             }
         }
@@ -812,7 +930,7 @@ impl LinkSession {
             self.params.lead_orders = Arc::new(input.lead_orders.clone());
         }
         self.params.reserved_prefixes = input.reserved_prefixes.clone();
-        changed
+        (changed, carry)
     }
 
     /// The full build's pin checks: on a reserved index, of an absent key, twice, or two pins on one index.
@@ -913,6 +1031,86 @@ impl LinkSession {
         Ok(())
     }
 
+    /// Whether a table's previous rows fit the carry rule (`numbering::carry_table` returns pins, not `Renumber`), with
+    /// unchanged pins and prefix, read from the rows at the edges alone: `previous` is the table's assignment in index
+    /// order (pins at their fixed indexes, every index once). Rows may not sit under the prefix, no pin may sit above
+    /// the highest row, and the entries between the prefix and the highest row fill every unreserved index there.
+    /// `Some((below, highest))`: the entries under the prefix and the highest row's index.
+    fn carry_fit(
+        table: Table,
+        previous: &[(Key, u32)],
+        pinned: &FxHashMap<Key, u32>,
+        prefix: Option<u32>,
+    ) -> Option<(usize, u32)> {
+        if table == Table::Resource {
+            return None;
+        }
+        debug_assert!(
+            previous.windows(2).all(|pair| pair[0].1 < pair[1].1),
+            "{table:?} assignment out of index order"
+        );
+        let start = prefix.unwrap_or(0);
+        let below = previous.partition_point(|(_, index)| *index < start);
+        if previous[..below].iter().any(|(key, _)| !pinned.contains_key(key)) {
+            return None;
+        }
+        // The highest entry must be a row: a pin above every row renumbers the table.
+        let &(top_key, highest) = previous.last()?;
+        if pinned.contains_key(&top_key) {
+            return None;
+        }
+        let span = u64::from(highest - start) + 1;
+        let filled = (previous.len() - below) as u64;
+        (filled == span - crate::numbering::reserved_between(table, start, highest)).then_some((below, highest))
+    }
+
+    /// The table's fresh keys (added this request, never numbered, present, not pinned) in its fresh order: the lead
+    /// order first, then the rest in first-add order (the procedure table: argument sources and initializers only), or
+    /// canonical key order for a table without a lead. The same keys and order as `order_keys` with a `keep` that admits
+    /// exactly these keys, without asking the key maps about every lead row.
+    fn fresh_in_order(&self, table: Table, pending: &Pending, pinned: &FxHashMap<Key, u32>) -> Vec<Key> {
+        let candidates: FxHashSet<Key> = pending
+            .fresh
+            .iter()
+            .copied()
+            .filter(|key| {
+                key.table() == table
+                    && !pinned.contains_key(key)
+                    && !self.indexes.contains_key(key)
+                    && self.refs.get(key).is_some_and(|refs| *refs > 0)
+            })
+            .collect();
+        if candidates.is_empty() {
+            return Vec::new();
+        }
+        match self.params.lead_orders.get(&table) {
+            Some(lead) => {
+                let mut seen = FxHashSet::default();
+                let mut keys = Vec::with_capacity(candidates.len());
+                for key in lead {
+                    if seen.len() == candidates.len() {
+                        break;
+                    }
+                    if candidates.contains(key) && seen.insert(*key) {
+                        keys.push(*key);
+                    }
+                }
+                keys.extend(pending.added_order.iter().copied().filter(|key| {
+                    candidates.contains(key)
+                        && (table != Table::Procedure
+                            || matches!(key, Key::ArgumentSource { .. } | Key::Initializer(_)))
+                        && seen.insert(*key)
+                }));
+                keys
+            }
+            None => {
+                let mut keys: Vec<Key> = candidates.into_iter().collect();
+                keys.sort_unstable();
+                keys
+            }
+        }
+    }
+
     /// The numbering of a table that only gained keys (no removal, unchanged pins and prefix, no supplied order), when
     /// the previous rows fit the carry rule unchanged: the fresh keys and their indexes, appended after the highest
     /// occupied index exactly as `carry_table` + `allocate` would number them, without walking every previous row
@@ -927,58 +1125,116 @@ impl LinkSession {
         prefix: Option<u32>,
         pending: &Pending,
     ) -> Result<Option<Vec<(Key, u32)>>, Decline> {
-        if table == Table::Resource {
-            return Ok(None);
-        }
-        let start = prefix.unwrap_or(0);
-        let mut highest_row: Option<u32> = None;
-        let mut rows = 0usize;
-        for (key, index) in previous {
-            if pinned.contains_key(key) {
-                continue;
-            }
-            if *index < start {
-                return Ok(None);
-            }
-            rows += 1;
-            highest_row = Some(highest_row.map_or(*index, |highest| highest.max(*index)));
-        }
-        let Some(highest_row) = highest_row else {
+        let Some((_, highest_row)) = Self::carry_fit(table, previous, pinned, prefix) else {
             return Ok(None);
         };
-        let span = (highest_row - start) as usize + 1;
-        let mut filled = vec![false; span];
-        for (key, index) in previous {
-            if !pinned.contains_key(key) {
-                filled[(index - start) as usize] = true;
-            }
-        }
-        for (_, index) in fixed {
-            if *index > highest_row || (*index >= start && filled[(*index - start) as usize]) {
-                return Ok(None);
-            }
-        }
-        for (_, index) in fixed {
-            if *index >= start {
-                filled[(*index - start) as usize] = true;
-            }
-        }
-        if filled
-            .iter()
-            .enumerate()
-            .any(|(offset, filled)| !*filled && !is_reserved_table_index(table, start + offset as u32))
-        {
-            return Ok(None);
-        }
-        debug_assert!(rows > 0);
-        let present = |key: &Key| self.refs.get(key).is_some_and(|refs| *refs > 0);
-        let keys = self.order_keys(table, pending, |key| {
-            !pinned.contains_key(key) && !self.indexes.contains_key(key) && present(key)
-        });
+        let keys = self.fresh_in_order(table, pending, pinned);
         let highest = fixed.iter().map(|(_, index)| *index).chain([highest_row]).max();
         let mut added = Vec::with_capacity(keys.len());
-        allocate(table, highest, start, keys, |key, index| added.push((key, index)))?;
+        allocate(table, highest, prefix.unwrap_or(0), keys, |key, index| added.push((key, index)))?;
         Ok(Some(added))
+    }
+
+    /// The numbering of a table that lost keys (and perhaps gained some) with unchanged pins and prefix and no supplied
+    /// order, when its previous rows fit the carry rule: `carry_table`'s swap-remove (each removed row's index, lowest
+    /// first, takes the highest surviving row above it) and `allocate`'s append, computed from the removed rows and the
+    /// rows at the table's top alone. The delta and the new assignment are the general path's, in its order: removed
+    /// keys by old index, moved keys in move order, fresh keys in allocation order. `false`: the general path decides.
+    #[allow(clippy::too_many_arguments)]
+    fn carry_removed(
+        &mut self,
+        table: Table,
+        previous: &[(Key, u32)],
+        fixed: &[(Key, u32)],
+        pinned: &FxHashMap<Key, u32>,
+        prefix: Option<u32>,
+        pending: &Pending,
+        removed: &FxHashSet<Key>,
+        delta: &mut LinkDelta,
+    ) -> Result<bool, Decline> {
+        if Self::carry_fit(table, previous, pinned, prefix).is_none() {
+            return Ok(false);
+        }
+        let position = |index: u32| previous.partition_point(|(_, at)| *at < index);
+        // The holes: removed rows by old index, ascending.
+        let mut holes: Vec<(u32, Key)> = Vec::new();
+        for key in removed.iter().filter(|key| key.table() == table) {
+            match self.indexes.get(key).copied() {
+                Some(index) if previous.get(position(index)).is_some_and(|(at, _)| at == key) => {
+                    holes.push((index, *key))
+                }
+                _ => return Ok(false),
+            }
+        }
+        holes.sort_unstable_by_key(|(index, _)| *index);
+        let survivor = |row: &(Key, u32)| !pinned.contains_key(&row.0) && !removed.contains(&row.0);
+        // Swap-remove from the top.
+        let mut cursor = previous.len();
+        let mut moved: Vec<(Key, u32, u32)> = Vec::new();
+        for &(hole, _) in &holes {
+            while cursor > 0 && !survivor(&previous[cursor - 1]) {
+                cursor -= 1;
+            }
+            match cursor.checked_sub(1).map(|at| previous[at]) {
+                Some((key, index)) if index > hole => {
+                    moved.push((key, index, hole));
+                    cursor -= 1;
+                }
+                _ => break,
+            }
+        }
+        while cursor > 0 && !survivor(&previous[cursor - 1]) {
+            cursor -= 1;
+        }
+        let highest = fixed
+            .iter()
+            .map(|(_, index)| *index)
+            .chain(moved.iter().map(|(_, _, to)| *to))
+            .chain(cursor.checked_sub(1).map(|at| previous[at].1))
+            .max();
+        let keys = self.fresh_in_order(table, pending, pinned);
+        let mut added = Vec::with_capacity(keys.len());
+        allocate(table, highest, prefix.unwrap_or(0), keys, |key, index| added.push((key, index)))?;
+        // The new assignment in index order: a filled hole takes its mover, an emptied row (a hole left open, a mover's
+        // old row) is dropped, the fresh rows follow the highest kept index.
+        let mut edits: Vec<(usize, Option<(Key, u32)>)> = Vec::with_capacity(holes.len() + moved.len());
+        let mut filled = 0usize;
+        for &(hole, _) in &holes {
+            let mover = moved.get(filled).filter(|(_, _, to)| *to == hole).map(|(key, _, to)| (*key, *to));
+            filled += usize::from(mover.is_some());
+            edits.push((position(hole), mover));
+        }
+        for &(_, from, _) in &moved {
+            edits.push((position(from), None));
+        }
+        edits.sort_unstable_by_key(|(at, _)| *at);
+        let mut assignment = Vec::with_capacity(previous.len() + added.len() - holes.len());
+        let mut copied = 0usize;
+        for (at, replacement) in edits {
+            assignment.extend_from_slice(&previous[copied..at]);
+            assignment.extend(replacement);
+            copied = at + 1;
+        }
+        assignment.extend_from_slice(&previous[copied..]);
+        assignment.extend_from_slice(&added);
+        debug_assert!(assignment.windows(2).all(|pair| pair[0].1 < pair[1].1));
+        for &(index, key) in &holes {
+            delta.removed.push((key, index));
+            self.indexes.remove(&key);
+        }
+        for &(key, from, to) in &moved {
+            delta.moved.push((key, from, to));
+            self.indexes.insert(key, to);
+        }
+        for &(key, index) in &added {
+            delta.added.push((key, index));
+            self.indexes.insert(key, index);
+        }
+        self.tables[table_slot(table)] = Arc::new(assignment);
+        delta.tables_touched[table_slot(table)] = true;
+        #[cfg(test)]
+        REMOVED_BY_DELTA.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Ok(true)
     }
 
     /// A table's keys in its fresh order, restricted by `keep`.
@@ -1025,6 +1281,7 @@ impl LinkSession {
         removed: &FxHashSet<Key>,
         rebuild: bool,
         params_changed: [bool; 8],
+        carry_changed: [bool; 8],
         delta: &mut LinkDelta,
     ) -> Result<(), Decline> {
         let slot = table_slot(table);
@@ -1037,7 +1294,30 @@ impl LinkSession {
         let fixed = Arc::clone(&self.params.fixed_by_table[slot]);
         let pinned: FxHashMap<Key, u32> = fixed.iter().copied().collect();
         let prefix = input.reserved_prefixes.get(&table).copied();
-        if !rebuild && !removed_here && !params_changed[slot] && !input.orders.contains_key(&table) {
+        let started = detail_enabled().then(std::time::Instant::now);
+        let note = |path: &str, delta: &LinkDelta, before: (usize, usize, usize)| {
+            if let Some(started) = started {
+                dm_profile::detail_note(format_args!(
+                    "detail link.session.number {table:?}: {path}, rows {}, pins {}, added {}, removed {}, moved {}, {:.4}s",
+                    previous.len(),
+                    fixed.len(),
+                    delta.added.len() - before.0,
+                    delta.removed.len() - before.1,
+                    delta.moved.len() - before.2,
+                    started.elapsed().as_secs_f64()
+                ));
+            }
+        };
+        let before = (delta.added.len(), delta.removed.len(), delta.moved.len());
+        // A changed lead order only orders the fresh keys: the carry of the previous rows reads the pins, the prefix and
+        // a supplied order (`carry_changed`).
+        if !rebuild && removed_here && !carry_changed[slot] && !input.orders.contains_key(&table) {
+            if self.carry_removed(table, &previous, &fixed, &pinned, prefix, pending, removed, delta)? {
+                note("removed by delta", delta, before);
+                return Ok(());
+            }
+        }
+        if !rebuild && !removed_here && !carry_changed[slot] && !input.orders.contains_key(&table) {
             if let Some(added) = self.append_fresh(table, &previous, &fixed, &pinned, prefix, pending)? {
                 // Every previous row keeps its index; the fresh keys follow the highest occupied index.
                 let mut assignment = Vec::with_capacity(previous.len() + added.len());
@@ -1053,6 +1333,7 @@ impl LinkSession {
                     self.tables[slot] = Arc::new(assignment);
                 }
                 delta.tables_touched[slot] = touched;
+                note("appended", delta, before);
                 return Ok(());
             }
         }
@@ -1171,6 +1452,11 @@ impl LinkSession {
             self.tables[slot] = Arc::new(assignment);
         }
         delta.tables_touched[slot] = touched;
+        note(
+            if input.orders.contains_key(&table) { "ordered" } else { "carried in full" },
+            delta,
+            before,
+        );
         Ok(())
     }
 }

@@ -29,7 +29,6 @@
 	var/regulator_max_cop = 25 as num
 	/// TRUE while it works the room's air: its heat pump exists exactly while this is set.
 	var/pumping = FALSE as num
-	circuit = VARIANT(/obj/item/circuitboard/space_heater)
 
 // The cell comes from cell_type (null: none).
 
@@ -60,6 +59,7 @@ CAPABILITIES(/obj/machinery/space_heater)
 	op("temp", ui_act("temp", arg("newtemp", num())), needs(req(PROC_REF(ui_gate), silent = TRUE)), then(PROC_REF(ui_act_temp)))
 	op("cellremove", ui_act("cellremove"), needs(req(PROC_REF(ui_gate), silent = TRUE)), then(PROC_REF(ui_act_cellremove)))
 	op("cellinstall", ui_act("cellinstall"), needs(req(PROC_REF(ui_gate), silent = TRUE)), then(PROC_REF(ui_act_cellinstall)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/space_heater)))
 
 /obj/machinery/space_heater/RefreshParts(limited = 0)
 	set_min_temperature(DEFAULT_MIN_TEMP)

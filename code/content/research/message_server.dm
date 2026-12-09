@@ -53,7 +53,6 @@
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/message_server)
 
 	var/list/datum/data_pda_msg/pda_msgs
 	var/list/datum/data_rc_msg/rc_msgs
@@ -70,7 +69,7 @@
 
 CAPABILITIES(/obj/machinery/message_server)
 	per_type(nameof(spamfilter), PROC_REF(build_spamfilter), copy_on_write = TRUE)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/message_server), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(movable_motion(unacidable = TRUE))
 	rolls(nameof(decryptkey), PROC_REF(roll_decryptkey))
 	setup(PROC_REF(send_startup_message))
@@ -276,7 +275,7 @@ GLOBAL_DATUM(blackbox, /obj/machinery/blackbox_recorder)
 	var/list/msg_service
 	var/list/msg_explorer
 
-	var/list/datum/feedback_variable/feedback = new() // ALLOW(instance_list): d: blackbox singleton; feedback datums fill it every round
+	var/list/datum/feedback_variable/feedback = list() // ALLOW(instance_list): d: blackbox singleton; feedback datums fill it every round
 
 	//Only one can exist in the world!
 

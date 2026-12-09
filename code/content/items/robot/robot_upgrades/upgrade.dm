@@ -7,7 +7,7 @@
 	icon = 'icons/obj/module.dmi'
 	icon_state = "cyborg_upgrade"
 	///	Bitflags listing module compatibility. Used in the exosuit fabricator for creating sub-categories.
-	var/list/module_flags = NONE
+	var/module_flags = NONE as num
 	var/locked = FALSE as num
 	var/require_module = FALSE as num
 	var/installed = FALSE as num

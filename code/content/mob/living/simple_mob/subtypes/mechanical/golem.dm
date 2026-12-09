@@ -12,7 +12,7 @@
 	response_disarm = "pushes away"
 	response_harm   = "punches"
 	harm_intent_damage = 3
-	friendly = "hugs"
+	friendly = list("hugs")
 
 	organ_names = /datum/decl/mob_organ_names/golem
 

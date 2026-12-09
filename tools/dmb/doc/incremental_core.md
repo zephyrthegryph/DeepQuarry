@@ -4388,6 +4388,208 @@ Still composed in full:
 - A variable record holding a moved or removed index that no found row writes, outside procedure statics (none came
   up).
 
+### Piece 11: the link in proportion to its changed contributors (lane 21, 2026-12-09)
+
+Before this piece a structural request cost the link 2-3.9 CPU-s (s-a2, 21w). The numbering of a table carried its
+previous rows in full whenever a key was removed (1.69-1.72 s on rmtype, dmerm, revert); the base sections' rows were
+diffed whole (0.25-0.3 s); classification walked every contributor by position and fell to a lookup per contributor
+once a unit moved (`by_position 0`); and after a unit move the replay asked every unit source again because the previous
+source was found only at the same position (`link.replay_contributions reused: 58090 of 133387`).
+
+- **Classification by an aligned cursor** (`LinkSession`, step 1). The cursor follows the previous contributor order and
+  searches at most 256 places ahead by id. A contributor met at the cursor whose source is the previous `Arc` is clean;
+  another source is compared with the previous one. The ids the cursor passes over are the removed contributors, unless
+  one of them is found later (then the full classification runs, as it does for an id named twice). Added and moved
+  contributors cost a lookup each; nothing else is visited. `PreviousOrder` (link_sources.rs) finds a previous source
+  by id among the session's held sources when the position does not match, so the replay reuses every unit source a
+  file added or removed only moved (dmerm and revert: 133,386 of 133,386 and 133,385 of 133,385 reused).
+- **Rows by their equal ends** (`RowSet::diff_slices`). A dirty contributor whose previous and new sources both give
+  their rows as slices (`ContributorSource::row_slices`: the base sections) is diffed after trimming the rows equal at
+  both ends, so a base section with one row changed costs that row, not the section (`rows_split: ... N equal at the
+  ends`).
+- **Removal by delta** (`carry_removed`). The link numbers by swap-remove: a removed key's hole is filled by the table's
+  highest survivor, lowest hole first. A table with removed keys and unchanged pins, prefix and supplied order now
+  applies exactly that to its previous assignment: holes at their old index, the survivors from the top (pinned and
+  removed rows skipped), the fresh keys allocated after, in the order the full numbering gives them (`fresh_in_order`:
+  the lead order when there is one, else added order). Only the rows that move are written. A lead order (the
+  procedure roster, the string registrations) orders only the fresh keys; its change no longer forces the carry in full
+  (`take_params` returns which tables' carry inputs changed separately from their lead orders). `carry_fit` checks in
+  O(pins + log n) that the previous rows fit below the reserved ranges (`numbering::reserved_between`).
+- Each table logs `detail link.session.number <table>: <path>, rows, pins, added, removed, moved, secs`, where the path
+  is `removed by delta`, `appended`, `ordered` (the Type table, slot ordered) or `carried in full`.
+
+Verify. `DMB_LINK_VERIFY=1` builds every request's link in full as well and compares every key's index (`native link
+verify: 0 mismatches (N keys)`); the image verify compares the carried images. Unit tests (`session_tests`): the
+random session test now asserts that removals took the delta path (`REMOVED_BY_DELTA`); sliced and unsliced
+contributors are mixed; a contributor named twice by the cursor rebuilds; a contributor removed from the middle is the
+one removed contributor with nothing dirty; one inserted in the middle is the one dirty contributor; each compared with
+the full build. `reserved_between_counts_every_reserved_index_in_range` covers the fit check.
+
+Proof e21-27 (21x: newtype addvar rmvar rmproc rmtype dmeadd dmerm revert, every verify in `verify_env.sh`): no
+MISMATCH, link verify 0 mismatches on every request (1,575,219-1,575,255 keys), image verify 0 mismatches,
+`equiv-after-revert EQUIVALENT`, dmb-equiv against cold only `order.var_name_strings` (4). In 21x the String and
+Procedure tables still carried in full on removals (their lead orders changed: 0.6-1.15 s and 0.18-0.36 s); the
+`take_params` split above (21y) takes them by delta.
+
+Timing: single sessions s-a2 (21w, before) and s-a3 (21y, after: pieces 11-14), test dme, no verify, no other machine
+slot holder during s-a3 (so no medians). The link is `cold.required_types -> cold.linked` in CPU-s, numbering and rows
+are `link.session.numbering` and `link.session.rows` in seconds:
+
+| shape | link | numbering | rows | classify |
+|---|---|---|---|---|
+| rmproc | 2.67 -> 0.97 | 1.547 -> 0.057 | 0.196 -> 0.018 | 0.095 -> 0.005 |
+| rmtype | 2.84 -> 0.91 | 1.692 -> 0.083 | 0.249 -> 0.024 | 0.104 -> 0.002 |
+| dmerm | 2.97 -> 1.27 | 1.720 -> 0.149 | 0.273 -> 0.093 | 0.102 -> 0.001 |
+| revert | 2.67 -> 1.11 | 1.512 -> 0.142 | 0.226 -> 0.071 | 0.091 -> 0.001 |
+| dmeadd | 1.84 -> 1.27 | 0.445 -> 0.189 | 0.280 -> 0.100 | 0.093 -> 0.003 |
+| midtype | 1.56 -> 0.95 | 0.210 -> 0.090 | 0.424 -> 0.032 | 0.147 -> 0.002 |
+| newtype | 1.47 -> 0.86 | 0.156 -> 0.081 | 0.305 -> 0.025 | 0.064 -> 0.002 |
+| addvar | 1.55 -> 0.84 | 0.536 -> 0.018 | 0.240 -> 0.029 | 0.005 -> 0.007 |
+| rmvar | 1.11 -> 0.91 | 0.307 -> 0.005 | 0.021 -> 0.018 | 0.015 -> 0.022 |
+
+Every table on these shapes now takes `removed by delta` or `appended` (the Type table `ordered`); census rows
+`link.contributors`, `link.rows.trimmed` and `link.number.*` in data/c21/census.py. On rmtype (0.91 CPU-s, 0.62 s wall) what is
+left is class strings (0.315 s, below), the table assignment (0.115 s, of it the Type table's slot order 0.065 s), the
+current images (0.053 s) and the replay.
+
+Class strings by delta were not done. `ClassStringInputs::lists` is one pass over the projection whose rows read each
+class's parents, its declared set and the client order (0.35-0.52 s, `link.class_strings.lists`); a delta needs those
+reads recorded per class and a reverse index from them, which this piece does not add. It is the next link item.
+
+### Piece 12: ABI rows retained by unit identity (lane 21, 2026-12-09)
+
+Before this piece a request whose callable roster differed from the last one (any added, removed or moved procedure, and
+every declaration change that reissues the roster) prepared the ABI from scratch: `native ABI retained: not reused
+(callable roster)`. The scheduler then built a locator key per unit, collected each unit's candidate from the store
+(`abi.sched.collect`, 0.26-0.28 s sequential) and validated every one in parallel (`abi.sched.validate`), over all
+133,387 units, for a change that touches a few.
+
+The last successful preparation now keeps its rows by roster order (`retained::Rows` in abi_retained.rs): the batch
+inputs it was prepared from (graph, boundaries, engine, policies), the reader mark taken before its admission ran, and
+per ordinal the unit's locator key, its admitted artifact and its reads. A row is kept only when every semantic leaf of
+its reads is held clean by the answer reader index (so a later change to an answer it read reaches it), and nothing is
+kept when the index moved while the preparation ran.
+
+The next request aligns its roster with the rows by identity (an aligned cursor, 256 places ahead). A row is admitted as
+it is, without a store lookup or a validation, when all of these hold:
+- the same engine and policies (resource, evaluation resource, lexical, pure policy);
+- the same graph meaning (`CallableAbiMeaning`: identity, metadata, definition, predecessors, all by identity);
+- the owner's ancestry unchanged (a merge over both sorted ancestry lists names the owners that changed);
+- the unit's boundary unchanged (a merge over both ordered boundary maps);
+- none of its semantic leaves reached by a change since the rows' mark (`QueryDb::leaves_reached_since`, below);
+- no transparent receipt observer, and an admission that allows certificate reuse (`rows_allowed`).
+
+Every other row takes the old path. A row taken this way joins the dirty propagation like any accepted row: when a
+predecessor is dirty it is provisional and the wave loop accepts it once the parent's final layout equals the one it was
+admitted against. The rows the request admitted (taken, validated, or computed afresh and proven) are kept for the next
+one; rows taken are carried as they are.
+
+The reader index gained a log of the leaves each change reached (`AnswerReaders::reached_log`, by change sequence,
+bounded with a floor). `units_dirty_since` prunes at the asking mark and serves one reader; the log serves several, each
+with its own mark, and a mark older than the floor (or from before an untracked change) is answered `None`, which
+takes no row.
+
+Census: `native ABI rows: N of M retained unasked (previous rows P; unmatched, meaning, ancestry, boundary, reached, not
+held; L leaves reached, O owners and B boundaries changed)` and `native ABI rows kept: R rows (C carried from the
+previous rows, E entered, H not held)`; rows `abi.rows` and `abi.rows.kept` in data/c21/census.py. Verify: under
+`DMB_ABI_RETAIN_VERIFY=1` every row taken unasked is validated as well and must select the same artifact (`; verify: N
+retained rows validated, D differ`, `MISMATCH` on any).
+
+Unit tests: `rows_retained_by_identity_follow_added_removed_and_moved_units` (an added unit in front, the same unit
+removed, a unit removed from the middle, a unit moved to the end, a signature change, a changed default; every request
+equal to a fresh preparation); `row_leaves_no_answer_change_reached_are_not_asked_again` counts rows taken unasked with
+the leaves admitted clean; `the_leaves_a_change_reached_are_listed_for_every_mark_after_them` (two readers with their own
+marks, asking prunes nothing, an untracked change answers `None`).
+
+**Boundaries by unit identity** (the batch inputs). Before the scheduler runs, every request selected every unit's
+engine boundary (`NamedEngineCoverage::boundaries_with_units`: an ancestry walk per root unit, each ancestor filtering the
+engine's procedure layouts) and parsed the native name catalog (`pinned`). The catalog is now parsed once (a static of
+the compiled-in fixture). The selections are kept by graph ordinal (`SelectionRows`, on the ABI store): a unit's
+selection is a function of its graph meaning (identity, definition, immediate predecessor), its owner's ancestry and the
+engine (`select_unit`), so an entry aligned to a row with the same meaning and an owner whose ancestry did not change
+keeps the row's selection; only the others are selected. Both the scheduler and the boundaries use the same two graph
+helpers (`CallableAbiGraph::aligned_with`, `owners_changed_since`). Census `native ABI boundaries: K of N selections
+kept by identity, S selected (O owners changed)`; under `DMB_ABI_RETAIN_VERIFY=1` every unit is selected afresh as well
+(`; verify: N units selected afresh, D differ`, `MISMATCH` on any). Test:
+`boundaries_kept_by_identity_follow_added_removed_and_reparented_units`. Detail timers `abi.inputs.validate`,
+`abi.inputs.resolver`, `abi.inputs.coverage` and `abi.inputs.boundaries` attribute what is left before the scheduler.
+
+Proofs (21y, rows retained; the boundaries came after): e21-28 (newtype addvar rmvar rmproc rmtype dmeadd dmerm revert) and
+e21-29 (objaddvar#1 objrmvar#1 reparent rmtype revert), every verify in `verify_env.sh`: no MISMATCH; ABI rows verify 0
+differ on every request; `equiv-after-revert EQUIVALENT`; dmb-equiv against cold only `order.var_name_strings` (4).
+Every structural shape took every row but the changed one unasked: newtype, addvar, rmvar, objaddvar#1, objrmvar#1,
+dmeadd 133,387 of 133,387; rmproc, dmerm, reparent 133,386 of 133,386; revert 133,385 of 133,385; rmtype 133,386 of
+133,387 (the added procedure unmatched, validated).
+
+Timing (s-a2 21w -> s-a3 21y, single sessions; `native cold AbiPreparation`, wall seconds): newtype 0.75 -> 0.46, rmvar
+0.84 -> 0.53, header 0.76 -> 0.42, rmproc 1.13 -> 0.66, reparent 0.97 -> 0.60, midtype 0.75 -> 0.37, dmeadd 0.91 ->
+0.66, rmtype 0.85 -> 0.41, dmerm 1.04 -> 0.58, revert 0.93 -> 0.53. The scheduler (`abi.batch_replay_declined ->
+abi.scheduled`) went from 0.74-0.95 CPU-s to 0.17-0.23 (0.00 where its marks fall in one interval).
+
+Boundaries, proof e21-30 (21z: newtype addvar rmproc rmtype reparent dmeadd dmerm revert, every verify): no MISMATCH,
+boundaries verify 0 differ on every request (every unit selected afresh and compared), ABI rows verify 0 differ,
+`equiv-after-revert EQUIVALENT`, dmb-equiv against cold only `order.var_name_strings` (4). Every structural shape kept
+every selection but the changed unit's: newtype, addvar 133,387 of 133,387; rmproc, reparent, dmerm 133,386 of 133,386;
+revert 133,385 of 133,385; rmtype and dmeadd 133,386 of 133,387 (1 selected). Timing: the full selection is
+`abi.inputs.boundaries` 0.17 s on the warm request (0.53 s under verify); kept by identity it is 0.03-0.04 s on every
+structural shape of s-a4 (21z). s-a4 ran while another lane's compile held a machine slot (CPU at 100%): its other
+timings are not comparable with s-a3 and are not used.
+
+### Piece 13: file-number rebase for dmeadd and dmerm (lane 21, 2026-12-09)
+
+A file added to or removed from the include order renumbers every later file. The values that still held a position or
+a file number:
+- **Link replay sources**: found by position only; done in piece 11 (`PreviousOrder` finds the previous source by id).
+- **Startup layout receipts** (`startup_receipts.rs`): held by position in the procedure list, so a procedure removed
+  before others lost every later receipt (58,090 of 133,386-133,387 carried on rmproc, rmtype, dmerm, revert). The
+  receipt is now found by an aligned cursor on the procedure identity (`Layouts::carried`, 256 places ahead); the
+  certificate (the canonical declaration roster by pointer) is unchanged. `DMB_STARTUP_RECEIPTS_VERIFY=1` still admits
+  every procedure the full way and compares. Test: `layout_receipts_follow_procedures_added_removed_and_moved`.
+- **Kept lowering units**: rebased by place in piece 8.
+- **Debug origins**: the dmeadd, dmerm and revert logs show no further reuse lost to the renumbering. The frontend's
+  origins are reused from the previous revision (`frontend origins: 386070 of 386081 reused`) and the link images carry
+  their rows (`link.images ... carried=144066`). No full audit of every retained value for file numbers was made.
+- **Frontend bodies** (`frontend bodies: 0 of 133387 reused` on dmeadd and dmerm): the body arena is rebuilt when the
+  include numbering moves. Its consumers are keyed by code identity and digest (body digests held, source checks, lowering
+  carry), so nothing downstream is recomputed for it; the arena rebuild itself is part of the frontend stage and is not
+  changed here.
+
+Measured (s-a2 21w -> s-a3 21y, single sessions): layouts carried on rmproc, dmerm and revert 58,090 of 133,386 ->
+133,386 of 133,386 (revert 58,089 -> 133,385 of 133,385; dmeadd 133,386 of 133,387, the added procedure admitted);
+`startup.plan_done -> startup.inventory_done` 0.42 -> 0.22 CPU-s on rmproc. Proofs e21-28 and e21-29 (21y): startup
+receipts verify 0 mismatches on every request.
+
+### Piece 14: the two remaining full walks (lane 21, 2026-12-09)
+
+- **The lowering carry's move by identity** (`symbolic_carry.rs`: `begin_carry`, `align_units`). A roster of another
+  length built a map of every held unit by identity (133,387 rows, `lowering.carry.align` and `lowering.kept_units.align`
+  0.16 s each). Both now use `align_positions`: an aligned cursor over the held positions (256 places ahead), and a map
+  of only the gone positions for a unit moved farther than that. It logs `detail lowering.align: positions, held,
+  matched, gone`; `DMB_LOWERING_VERIFY=1` compares the carried units with the walk as before. Test:
+  `positions_follow_units_added_removed_and_moved` (added in front and in the middle, removed, moved past others, moved
+  farther than the window).
+- **The source checks' pass over the body list** (`source_checks.rs` `check_all`). Since piece 5 a body is checked only
+  when its (owner, digest) is not held clean or a declaration change reached its reads; the rest are not checked. What
+  remains per request is one lookup per body (the digest is held on the code identity, so nothing is hashed) and a sort
+  of the body list: 0.1-0.3 CPU-s in s-a2 (`frontend.revision -> source_checks.bodies`). Driving it from the change set
+  needs a body change set from the frontend, which it does not give when the include numbering moves (piece 13); it is
+  left as it is.
+
+Measured (s-a2 -> s-a3): `lowering.kept_units.align` 0.108-0.159 s -> 0.028-0.061 s and `lowering.carry.align`
+0.039-0.062 s -> 0.006-0.009 s on rmproc, dmeadd, dmerm and revert; `lowering.align` reports every unit matched by the
+cursor (1 gone on removals, 0 on dmeadd). Proofs e21-28 and e21-29: lowering carry verify 0 contribution mismatches,
+kept units equal the walk.
+
+### Pieces 11-14: what is left
+
+- Class strings by delta (link, 0.3-0.4 s per structural request; piece 11).
+- The answer rebind (`query.rebind`, 0.09-0.15 s): visits 182k of 1.6M held answers per declaration change.
+- The table assignment's Type slot order (0.065 s) and the current images (0.05 s) in the link.
+- Frontend bodies after an include-order change (`frontend bodies: 0 of 133387 reused`, piece 13).
+- The source checks' per-body lookup and sort (0.1-0.3 CPU-s, piece 14).
+- Timing with medians: every session of this lane ran with other lanes' builds or compiles on the machine, so the
+  numbers above are single sessions (s-a2 against s-a3, the last one quiet enough to compare).
+
 ### Piece 8: kept units across a file added to or removed from the include order
 
 A file added to or removed from the include order shifts the include numbering (encounter ordinal, include occurrence and

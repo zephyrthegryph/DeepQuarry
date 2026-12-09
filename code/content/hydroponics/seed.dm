@@ -5,7 +5,7 @@
 
 /datum/plantgene
 	var/genetype    // Label used when applying trait.
-	var/list/list/values // Values to copy into the target seed datum.
+	var/list/values // Values to copy into the target seed datum (numbers, texts, paths and lists, by trait).
 
 /datum/seed
 	//Tracking.
@@ -707,11 +707,14 @@ CAPABILITIES(/datum/seed)
 				for(var/gas in exude_gasses)
 					set_exude_gasses_at(gas, max(1,round(exude_gasses[gas]*0.8)))
 
-			set_trait(TRAIT_BENEFICIAL_REAG, gene.values["[TRAIT_BENEFICIAL_REAG]"]?.Copy() || list())
+			var/list/beneficial = gene.values["[TRAIT_BENEFICIAL_REAG]"]
+			set_trait(TRAIT_BENEFICIAL_REAG, beneficial?.Copy() || list())
 
-			set_trait(TRAIT_MUTAGENIC_REAG, gene.values["[TRAIT_MUTAGENIC_REAG]"]?.Copy() || list())
+			var/list/mutagenic = gene.values["[TRAIT_MUTAGENIC_REAG]"]
+			set_trait(TRAIT_MUTAGENIC_REAG, mutagenic?.Copy() || list())
 
-			set_trait(TRAIT_TOXIC_REAG, gene.values["[TRAIT_TOXIC_REAG]"]?.Copy() || list())
+			var/list/toxic = gene.values["[TRAIT_TOXIC_REAG]"]
+			set_trait(TRAIT_TOXIC_REAG, toxic?.Copy() || list())
 
 			gene.values["[TRAIT_EXUDE_GASSES]"] = null
 			gene.values["[TRAIT_CHEMS]"] = null

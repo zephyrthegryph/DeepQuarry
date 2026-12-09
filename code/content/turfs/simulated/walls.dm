@@ -23,7 +23,7 @@
 
 	/// Corner states from dirs_to_corner_states(), interned with string_list() so walls with the
 	/// same shape share one list. Null until update_connections(); read it via get_wall_connections().
-	var/list/wall_connections
+	var/wall_connections = null //: list(text)|num|null
 	rad_insulation = RAD_MEDIUM_INSULATION
 
 // Walls always hide the stuff below them.

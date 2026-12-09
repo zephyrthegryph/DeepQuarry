@@ -205,10 +205,11 @@ fn row_leaves_no_answer_change_reached_are_not_asked_again() {
         let front = retained_frontend(text, engine, &mut state);
         // Leaves admitted clean from the reader index, and units served by the retained preparation (every input held,
         // `abi_retained`).
-        let before = (store.clean_leaves(), store.retained_reused(), db.versioned_mark());
+        let before = (store.clean_leaves() + store.rows_unasked(), store.retained_reused(), db.versioned_mark());
         let retained = prepared_with_answers(&front, engine, Some(&store), Some(&db));
         same(&retained, &prepared(&front, engine, None));
-        let proven = store.clean_leaves() - before.0;
+        // A row retained unasked (`retained::Rows`) stands for every leaf it read.
+        let proven = store.clean_leaves() + store.rows_unasked() - before.0;
         let served = store.retained_reused() - before.1;
         (proven, served, before.2, db.versioned_mark())
     };
@@ -216,7 +217,7 @@ fn row_leaves_no_answer_change_reached_are_not_asked_again() {
     // the first request (all of its inputs unchanged) serves the second whole.
     assert_eq!(request(BASE).0, 0);
     let (proven, served, _, at) = request(BASE);
-    assert_eq!(proven, 0, "the retained preparation admits no leaf");
+    assert_eq!(proven, 0, "the retained preparation admits no leaf and takes no row");
     assert_eq!(served, 4, "the unchanged program takes the retained preparation");
     let mut request = |text: &str| {
         let (proven, served, before, after) = request(text);
@@ -256,6 +257,53 @@ fn row_leaves_no_answer_change_reached_are_not_asked_again() {
     let (_, before, after) = request(&BASE.replace("(x=1)", "(x=5)"));
     assert_ne!(before, after, "a changed default is an answer change");
     assert!(db.reader_counts().1 > reached, "a changed default reaches the leaves that read it");
+}
+#[test]
+fn rows_retained_by_identity_follow_added_removed_and_moved_units() {
+    let owner = crate::runner_host::EnginePayload::capture(
+        include_bytes!("../../../../fixtures/native_template.bin").to_vec(),
+        1,
+        true,
+        0,
+    )
+    .unwrap();
+    let engine = &owner.snapshot;
+    let db = Arc::new(crate::query_db::QueryDb::default());
+    let store = AbiArtifacts::with_engine_owner(owner.clone()).with_query_db(&db);
+    let mut state = dm_tree::frontend::RetainedSemanticTree::new();
+    const BASE: &str = "/datum/a/proc/p(x=1)\n    return x\n/datum/a/mid/p(x=2)\n    return ..()\n/datum/b/proc/q(y)\n    return y\n/datum/b/proc/r(z)\n    return z\n";
+    // Each request equals a fresh preparation; returns the rows it took unasked.
+    let mut request = |text: &str| {
+        let front = retained_frontend(text, engine, &mut state);
+        let before = store.rows_unasked();
+        let retained = prepared_with_answers(&front, engine, Some(&store), Some(&db));
+        same(&retained, &prepared(&front, engine, None));
+        store.rows_unasked() - before
+    };
+    request(BASE);
+    request(BASE);
+    // A unit added before the others moves every later unit's position, not its row: p, mid, q and r stand unasked.
+    let added = format!("/datum/c/proc/s(w)\n    return w\n{BASE}");
+    assert_eq!(request(&added), 4, "an added unit moves the others without asking them");
+    // The unit removed again: the four rows kept last request (taken or entered) stand.
+    assert_eq!(request(BASE), 4, "a removed unit leaves the others' rows");
+    // A unit removed from the middle (q): p, mid and r stand.
+    let removed = BASE.replace("/datum/b/proc/q(y)\n    return y\n", "");
+    assert_eq!(request(&removed), 3, "a removed unit leaves the others' rows");
+    // A unit moved to the end (q after r: the same identity at another position) is taken by identity.
+    let moved = format!("{removed}/datum/b/proc/q(y)\n    return y\n");
+    assert!(request(&moved) >= 3, "the units around a moved unit stand");
+    // The same roster again is served by the retained preparation whole (`abi_retained`): no row is taken.
+    assert_eq!(request(&moved), 0);
+    // A signature change asks its unit and the unit that inherits from it, and takes the others.
+    let signature = moved.replace("(x=1)", "(x=1, extra)");
+    let taken = request(&signature);
+    assert!(taken <= 2, "p and its override mid are asked again ({taken})");
+    // A changed default (an answer the rows read) reaches the rows that read it; the result still equals a fresh one.
+    let changed = moved.replace("(x=1)", "(x=7)");
+    request(&changed);
+    // Every row the last request admitted (taken, validated or computed afresh) stands for the next roster change.
+    assert_eq!(request(&format!("/datum/c/proc/s(w)\n    return w\n{changed}")), 4);
 }
 #[test]
 fn real_abi_artifact_rebinds_body_edits_and_invalidates_constant_and_parent_signature() {

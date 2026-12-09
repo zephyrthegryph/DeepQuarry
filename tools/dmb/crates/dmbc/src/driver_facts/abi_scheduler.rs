@@ -33,6 +33,7 @@ pub(super) fn admitted(
     batch: Option<&abi_artifacts::batch::Inputs>,
     keys: &Mutex<Vec<Arc<[u8]>>>,
     capture: Option<&abi_artifacts::batch::Capture>,
+    rows_allowed: bool,
 ) -> Admitted {
     let Some(batch) = batch else {
         return Admitted::default();
@@ -49,16 +50,32 @@ pub(super) fn admitted(
     // A row's semantic leaves are admitted by the shared admission: clean in the answer reader index (no answer they read
     // changed since they were proven) or proven against the table and entered clean.
     let identities: Vec<UnitIdentity> = entries.iter().map(|entry| identity(entry.identity)).collect();
-    let mut unit_keys: Vec<Arc<[u8]>> = Vec::with_capacity(entries.len());
-    let mut candidates: Vec<Option<Candidate>> = Vec::with_capacity(entries.len());
+    let mut candidates: Vec<Option<Candidate>> = vec![None; entries.len()];
+    // The rows of the last preparation that stand as they are (`retained::Rows`): admitted without a lookup or a
+    // validation. Every other row is looked up in the store and validated.
+    let retained = rows_retained(store, batch, current_roster.graph(), rows_allowed);
+    let mut unit_keys: Vec<Option<Arc<[u8]>>> = vec![None; entries.len()];
+    let mut from_rows: Vec<Option<usize>> = vec![None; entries.len()];
+    if let Some(retained) = &retained {
+        for (ordinal, at) in retained.from_rows.iter().enumerate() {
+            if let Some(row) = at.and_then(|at| retained.rows.rows[at].as_ref()) {
+                candidates[ordinal] = Some(Candidate { unit: Arc::clone(&row.unit), value: None, reads: row.reads.clone() });
+                unit_keys[ordinal] = Some(Arc::clone(&row.key));
+                from_rows[ordinal] = *at;
+            }
+        }
+    }
     // The units to look up in the store, by key.
     let mut wanted: HashMap<Arc<[u8]>, usize> = HashMap::new();
     for (ordinal, unit_identity) in identities.iter().enumerate() {
+        if from_rows[ordinal].is_some() {
+            continue;
+        }
         let key = abi_artifacts::observations::locator(*unit_identity);
         wanted.insert(Arc::clone(&key), ordinal);
-        unit_keys.push(key);
-        candidates.push(None);
+        unit_keys[ordinal] = Some(key);
     }
+    let unit_keys: Vec<Arc<[u8]>> = unit_keys.into_iter().map(|key| key.expect("every ordinal has a key")).collect();
     // The existing batch is a source of candidates, never an admission verdict.
     // Structural roster changes retain exact per-unit receipts on that same owner.
     store
@@ -152,6 +169,7 @@ pub(super) fn admitted(
     // Decline reasons: no candidate, predecessor lookup, predecessor moved,
     // inherited admission, changed receipt read.
     let mut reasons = [0usize; 5];
+    let rows_verify = super::abi_artifacts::retained::verify();
     let validate_full = |ordinal: usize, entry: &dm_tree::frontend::CallableAbiEntry| -> Result<Candidate, usize> {
         let identity = identities[ordinal];
             let Some(candidate) = candidates[ordinal].as_ref() else {
@@ -201,14 +219,42 @@ pub(super) fn admitted(
             }
             Ok(candidate.clone())
     };
-    // Run validation on the worker pool, then merge in roster order.
-    let parallel: Vec<Result<Candidate, usize>> = entries
+    // Run validation on the worker pool, then merge in roster order. A row taken from the retained rows is admitted as it
+    // is (`DMB_ABI_RETAIN_VERIFY=1`: validated anyway and compared).
+    let parallel: Vec<Option<Result<Candidate, usize>>> = entries
         .par_iter()
         .enumerate()
-        .map(|(ordinal, entry)| validate_full(ordinal, entry))
+        .map(|(ordinal, entry)| {
+            if from_rows[ordinal].is_some() && !rows_verify {
+                return None;
+            }
+            Some(validate_full(ordinal, entry))
+        })
         .collect();
+    let mut rows_differ = 0usize;
     for (ordinal, valid) in parallel.into_iter().enumerate() {
-        match valid {
+        if from_rows[ordinal].is_some() {
+            let retained = candidates[ordinal].clone().expect("a retained row is a candidate");
+            if let Some(valid) = valid {
+                let same = valid.as_ref().is_ok_and(|valid| Arc::ptr_eq(&valid.unit, &retained.unit));
+                if !same {
+                    rows_differ += 1;
+                    if rows_differ <= 5 {
+                        crate::daemon_eprintln!(
+                            "native ABI rows verify: MISMATCH {:?}: retained unasked, validation says {}",
+                            identities[ordinal],
+                            match &valid {
+                                Ok(_) => "another candidate".to_string(),
+                                Err(reason) => format!("decline {reason}"),
+                            }
+                        );
+                    }
+                }
+            }
+            accepted.insert(ordinal, retained);
+            continue;
+        }
+        match valid.expect("every row not retained is validated") {
             Ok(candidate) => {
                 accepted.insert(ordinal, candidate);
             }
@@ -218,6 +264,35 @@ pub(super) fn admitted(
             }
         }
     }
+    let rows_report = match &retained {
+        Some(retained) => {
+            let taken = from_rows.iter().filter(|at| at.is_some()).count();
+            store.rows_unasked.fetch_add(taken, std::sync::atomic::Ordering::Relaxed);
+            let verify = if rows_verify {
+                format!(
+                    "; verify: {taken} retained rows validated, {rows_differ} differ{}",
+                    if rows_differ > 0 { " MISMATCH" } else { "" }
+                )
+            } else {
+                String::new()
+            };
+            format!(
+                "native ABI rows: {taken} of {} retained unasked (previous rows {}; unmatched {}, meaning {}, ancestry {}, boundary {}, reached {}, not held {}; {} leaves reached, {} owners and {} boundaries changed){verify}",
+                entries.len(),
+                retained.rows.rows.len(),
+                retained.counts[0],
+                retained.counts[1],
+                retained.counts[2],
+                retained.counts[3],
+                retained.counts[4],
+                retained.counts[5],
+                retained.reached,
+                retained.owners_changed,
+                retained.boundaries_changed,
+            )
+        }
+        None => String::new(),
+    };
     drop(validate_stage);
     let validated = started.elapsed().as_secs_f64();
     dm_profile::request_mark("abi.sched.validated");
@@ -282,6 +357,7 @@ pub(super) fn admitted(
         validated - collected,
         started.elapsed().as_secs_f64(),
     );
+    let report = if rows_report.is_empty() { report } else { format!("{report}\n{rows_report}") };
     let accepted = accepted_now
         .into_iter()
         .map(|(ordinal, candidate)| {
@@ -293,7 +369,128 @@ pub(super) fn admitted(
         provisional,
         candidate_layouts: layouts,
         report,
+        rows: retained.map(|retained| retained.rows),
+        from_rows,
     }
+}
+
+/// The retained rows that stand for this request (`retained::Rows`), by current ordinal.
+struct RowsTaken {
+    rows: Arc<abi_artifacts::retained::Rows>,
+    /// Per current ordinal: the row it is admitted as, if any.
+    from_rows: Vec<Option<usize>>,
+    /// Rows not taken: no row of that identity, meaning, ancestry, boundary, a leaf reached, not held.
+    counts: [usize; 6],
+    reached: usize,
+    owners_changed: usize,
+    boundaries_changed: usize,
+}
+
+/// Which current roster entries the retained rows admit unasked: the same engine and policies as the rows were prepared
+/// with, an answer index that can say which leaves a change reached since the rows' mark, and per entry the same graph
+/// meaning, owner ancestry and boundary, and no reached semantic leaf. `None`: no row stands (nothing retained, or the
+/// request cannot rely on the reader index).
+fn rows_retained(
+    store: &AbiArtifacts,
+    batch: &abi_artifacts::batch::Inputs,
+    graph: &Arc<dm_tree::frontend::CallableAbiGraph>,
+    allowed: bool,
+) -> Option<RowsTaken> {
+    if !allowed {
+        return None;
+    }
+    let rows = store.retained_rows.lock().unwrap_or_else(|error| error.into_inner()).clone()?;
+    let previous = &rows.inputs;
+    if !abi_artifacts::observations::same_engine(&previous.engine, &batch.engine)
+        || (previous.resource, previous.evaluation_resource, previous.lexical, previous.pure_policy)
+            != (batch.resource, batch.evaluation_resource, batch.lexical, batch.pure_policy)
+    {
+        return None;
+    }
+    let reached = store.query_db.as_ref()?.leaves_reached_since(rows.mark)?;
+    // Owners whose ancestry differs.
+    let owners_changed = graph.owners_changed_since(&previous.graph);
+    // Units whose boundary differs (both maps are ordered by identity).
+    let mut boundaries_changed: std::collections::HashSet<UnitIdentity> = std::collections::HashSet::new();
+    {
+        let (mut a, mut b) = (previous.boundaries.iter().peekable(), batch.boundaries.iter().peekable());
+        loop {
+            match (a.peek(), b.peek()) {
+                (None, None) => break,
+                (Some((id, _)), None) => {
+                    boundaries_changed.insert(**id);
+                    a.next();
+                }
+                (None, Some((id, _))) => {
+                    boundaries_changed.insert(**id);
+                    b.next();
+                }
+                (Some((x, old)), Some((y, new))) => match x.cmp(y) {
+                    std::cmp::Ordering::Less => {
+                        boundaries_changed.insert(**x);
+                        a.next();
+                    }
+                    std::cmp::Ordering::Greater => {
+                        boundaries_changed.insert(**y);
+                        b.next();
+                    }
+                    std::cmp::Ordering::Equal => {
+                        if old != new {
+                            boundaries_changed.insert(**x);
+                        }
+                        a.next();
+                        b.next();
+                    }
+                },
+            }
+        }
+    }
+    let before = previous.graph.entries();
+    let now = graph.entries();
+    let aligned = graph.aligned_with(&previous.graph);
+    let mut from_rows = vec![None; now.len()];
+    let mut counts = [0usize; 6];
+    for (ordinal, meaning) in now.iter().enumerate() {
+        let Some(at) = aligned[ordinal] else {
+            counts[0] += 1;
+            continue;
+        };
+        if before[at] != *meaning {
+            counts[1] += 1;
+            continue;
+        }
+        if owners_changed.contains(&meaning.identity.owner) {
+            counts[2] += 1;
+            continue;
+        }
+        if boundaries_changed.contains(&identity(meaning.identity)) {
+            counts[3] += 1;
+            continue;
+        }
+        let Some(row) = rows.rows.get(at).and_then(Option::as_ref) else {
+            counts[5] += 1;
+            continue;
+        };
+        if !reached.is_empty() {
+            let Some(leaves) = abi_artifacts::retained::semantic_leaves(&row.reads) else {
+                counts[5] += 1;
+                continue;
+            };
+            if leaves.iter().any(|address| reached.contains(address)) {
+                counts[4] += 1;
+                continue;
+            }
+        }
+        from_rows[ordinal] = Some(at);
+    }
+    Some(RowsTaken {
+        reached: reached.len(),
+        owners_changed: owners_changed.len(),
+        boundaries_changed: boundaries_changed.len(),
+        rows,
+        from_rows,
+        counts,
+    })
 }
 
 /// Scheduler verdicts for this request (see [`admitted`]).
@@ -305,6 +502,9 @@ pub(super) struct Admitted {
     pub(super) candidate_layouts: HashMap<MemberId, Arc<PreparedAbi>>,
     /// The schedule's one-line summary, for the caller to print.
     pub(super) report: String,
+    /// The retained rows this request took rows from, and per ordinal the row it took (`retained::Rows`).
+    pub(super) rows: Option<Arc<abi_artifacts::retained::Rows>>,
+    pub(super) from_rows: Vec<Option<usize>>,
 }
 
 pub(super) struct Provisional {

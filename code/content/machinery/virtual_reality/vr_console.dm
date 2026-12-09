@@ -9,7 +9,6 @@
 
 	density = TRUE
 	anchored = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/vr_sleeper)
 	// No view fields (relations step 3): `occupant` is still an ordinary
 	// var every reader here uses, but this slot's own on_link()/on_unlink()
 	// (below) are its only writer now.
@@ -30,7 +29,7 @@
 	use_power = USE_POWER_IDLE
 
 CAPABILITIES(/obj/machinery/vr_sleeper)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/vr_sleeper), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(light_glow(color = "#FF0000"))
 	configure(uses_power(idle = 15, active = 200))
 	default_parts()

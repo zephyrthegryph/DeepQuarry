@@ -32,6 +32,9 @@
 
 /// The generated file's vocabulary (`analyze gen auto_tracked` writes one line per derived var). Banned everywhere else (tools/ci/lint_scopes.toml).
 #define TRACKED(T, V) ##T/proc/set_##V(value) { if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; tracked_changed(src, #V); return TRUE };SETTER(T, V)
+/// TRACKED(T, V) whose setter declares its argument as the var does (`P` is `value as num`, `value as text`, `obj/item/value` or `list/value`): what the
+/// build writes for a var with a declared kind (doc/rewrite/proposals/typed_fields.md decision 5), so a caller's argument is a store into that kind.
+#define TRACKED_TYPED(T, V, P) ##T/proc/set_##V(P) { if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; tracked_changed(src, #V); return TRUE };SETTER(T, V)
 
 /// A field of a profile record (/datum/record, code/engine/declare/profiles.dm) that something draws or reacts to: its setter
 /// publishes the field on the record and on the record's holder, so the holder's draw and on_change() follow it. A record's only procs
@@ -42,10 +45,14 @@
 /// it (`analyze gen auto_tracked`): the setter checks the write against the annotation's schema (schema_write(): a number out of range is clamped,
 /// any other misfit refused, both logged), then compares, writes and publishes as TRACKED() does. A refused write leaves the var and returns FALSE.
 #define TRACKED_CHECKED(T, V) ##T/proc/set_##V(value) { value = schema_write(src, #V, value); if(value == SCHEMA_REJECT) { return FALSE }; if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; tracked_changed(src, #V); return TRUE };SETTER(T, V)
+/// TRACKED_CHECKED(T, V) with the setter's argument declared (see TRACKED_TYPED).
+#define TRACKED_CHECKED_TYPED(T, V, P) ##T/proc/set_##V(P) { value = schema_write(src, #V, value); if(value == SCHEMA_REJECT) { return FALSE }; if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; tracked_changed(src, #V); return TRUE };SETTER(T, V)
 
 /// A var of a lazy owned state (owns_one(lazy = TRUE), code/engine/declare/lazy_state.dm). The build writes it for the state types: the setter publishes the
 /// var on the state datum and its holder's relation var, so a draw, stat or on_change reading `holder.burn?.fuel` follows the write.
 #define TRACKED_STATE(T, V) ##T/proc/set_##V(value) { if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; lazy_state_changed(src, #V); return TRUE };SETTER(T, V)
+/// TRACKED_STATE(T, V) with the setter's argument declared (see TRACKED_TYPED).
+#define TRACKED_STATE_TYPED(T, V, P) ##T/proc/set_##V(P) { if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; lazy_state_changed(src, #V); return TRUE };SETTER(T, V)
 
 /// Reads a field of a lazy owned state (owns_one(nameof(omen), /datum/omen_state, lazy = TRUE)): the field, or the state type's own default while no
 /// state exists. `A` is evaluated twice, so it is a var or a path (the codemod hoists a call first). No proc is added to the holder's type.

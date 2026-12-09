@@ -7,7 +7,7 @@
 	icon_override = 'icons/mob/species/teshari/synth_facemask.dmi'
 	icon_state = "synth_facemask"
 	var/lstat
-	var/visor_state = "Neutral" //Separating this from lstat so that it could potentially be used for an override system or something
+	var/visor_state = "Neutral" as text //Separating this from lstat so that it could potentially be used for an override system or something
 	resistance_flags = FIRE_PROOF | ACID_PROOF | INDESTRUCTIBLE | BOMB_PROOF |FREEZE_PROOF
 
 
@@ -44,7 +44,7 @@ CAPABILITIES(/obj/item/clothing/mask/synthfacemask)
 /obj/item/clothing/mask/synthfacemask/draw(datum/look/look)
 	..()
 	switch(visor_state)
-		if (DEAD)
+		if("Dead")
 			look.state("synth_facemask_dead")
 		else
 			look.state("synth_facemask")
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/item/clothing/mask/synthfacemask)
 		set_visor_state("Neutral") //This does nothing at the moment, but it's there incase anyone wants to add more states.
 		//Maybe a verb that sets an emote override here
 		if(lstat == DEAD)
-			set_visor_state(DEAD)
+			set_visor_state("Dead")
 
 //LOADOUT ITEM
 /datum/gear/mask/synthface/

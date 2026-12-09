@@ -23,7 +23,6 @@ GLOBAL_LIST_EMPTY(req_console_information)
 	icon = 'icons/obj/terminals_vr.dmi'
 	icon_state = "req_comp_0"
 	layer = ABOVE_WINDOW_LAYER
-	circuit = VARIANT(/obj/item/circuitboard/request)
 	vis_flags = VIS_HIDE // They have an emissive that looks bad in openspace due to their wall-mounted nature
 	flags = WALL_ITEM
 	var/department = "Unknown" as text //The list of all departments on the station (Determined from this variable on each unit) Set this to the same thing if you want several consoles in one department
@@ -73,6 +72,7 @@ CAPABILITIES(/obj/machinery/requests_console)
 	op("use_multitool", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), label("Set department"),
 		asks(/datum/prompt/text, fields = list("title" = "Multitool-Request Console Interface", "question" = "What Department ID would you like to give this request console?", "default" = nameof(department), "timeout" = 0)),
 		then(PROC_REF(department_entered)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/request)))
 
 /// Whoever presses a button leaves their prints on the console.
 /obj/machinery/requests_console/proc/ui_fingerprint(datum/act/op/A)

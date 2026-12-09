@@ -15,7 +15,7 @@
 	var/mode_index = 1 as num
 	var/can_remove_rwalls = FALSE as num
 	var/airlock_type = /obj/machinery/door/airlock
-	var/window_type = /obj/structure/window/reinforced/full as text
+	var/window_type = "rglass" as text // the window it builds: a key of the switch in the wall rcd code
 	var/material_to_use = DEFAULT_WALL_MATERIAL as text // So badmins can make RCDs that print diamond walls.
 	var/make_rwalls = FALSE as num // If true, when building walls, they will be reinforced.
 

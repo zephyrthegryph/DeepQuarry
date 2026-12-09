@@ -34,6 +34,64 @@ impl CallableAbiGraph {
     ) {
         visit(&self.entries, &self.ancestry);
     }
+    /// For each entry of `self`, the ordinal of the entry with its identity in `previous`: an aligned cursor over
+    /// `previous` (the identity at the cursor, or within `ALIGN_WINDOW` entries after it). Both graphs are in declaration
+    /// order, so an added or removed entry shifts the rest by a few; an entry moved farther is unmatched (its reader
+    /// treats it as new). Costs one compare per entry when nothing moved.
+    pub fn aligned_with(&self, previous: &CallableAbiGraph) -> Vec<Option<usize>> {
+        const ALIGN_WINDOW: usize = 256;
+        let before = &previous.entries;
+        let mut cursor = 0usize;
+        self.entries
+            .iter()
+            .map(|meaning| {
+                let at = before[cursor.min(before.len())..]
+                    .iter()
+                    .take(ALIGN_WINDOW)
+                    .position(|held| held.identity == meaning.identity)
+                    .map(|offset| cursor + offset)?;
+                cursor = at + 1;
+                Some(at)
+            })
+            .collect()
+    }
+    /// The owners whose ancestry (owner paths) differs between `previous` and `self`, or which only one of them holds:
+    /// one merge over both lists, which are sorted by owner.
+    pub fn owners_changed_since(&self, previous: &CallableAbiGraph) -> std::collections::HashSet<SymbolId> {
+        let mut changed = std::collections::HashSet::new();
+        let (mut a, mut b) = (previous.ancestry.iter().peekable(), self.ancestry.iter().peekable());
+        loop {
+            match (a.peek(), b.peek()) {
+                (None, None) => break,
+                (Some((owner, _)), None) => {
+                    changed.insert(*owner);
+                    a.next();
+                }
+                (None, Some((owner, _))) => {
+                    changed.insert(*owner);
+                    b.next();
+                }
+                (Some((x, old)), Some((y, new))) => match x.cmp(y) {
+                    std::cmp::Ordering::Less => {
+                        changed.insert(*x);
+                        a.next();
+                    }
+                    std::cmp::Ordering::Greater => {
+                        changed.insert(*y);
+                        b.next();
+                    }
+                    std::cmp::Ordering::Equal => {
+                        if !(Arc::ptr_eq(old, new) || old == new) {
+                            changed.insert(*x);
+                        }
+                        a.next();
+                        b.next();
+                    }
+                },
+            }
+        }
+        changed
+    }
 }
 #[derive(Debug)]
 pub struct CallableAbiRoster {

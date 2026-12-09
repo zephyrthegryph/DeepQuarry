@@ -8,7 +8,6 @@
 	icon_state = "processor1"
 	density = TRUE
 	anchored = TRUE
-	circuit = /obj/item/circuitboard/processor
 	var/processing = FALSE as num // So I heard you like processing.
 	var/list/to_be_processed
 	var/monkeys_recycled = 0 as num
@@ -27,7 +26,7 @@
 
 CAPABILITIES(/obj/machinery/processor)
 	tabletop()
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/processor, maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	default_parts()
 	every(1 SECOND, then(PROC_REF(processing_step)), when = all_of(nameof(processing), nameof(anchored)))
 	op("start", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Start"), needs(req_bolted(), req_is(nameof(processing), FALSE, because = MSG(processor/processing))), then(PROC_REF(interaction_start)))

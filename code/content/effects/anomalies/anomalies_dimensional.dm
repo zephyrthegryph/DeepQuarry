@@ -1,7 +1,7 @@
 /obj/effect/anomaly/dimensional
 	name = "dimensional anomaly"
 	icon_state = "dimensional"
-	anomaly_core = /obj/item/assembly/signaler/anomaly/dimensional
+	anomaly_core_type = /obj/item/assembly/signaler/anomaly/dimensional
 	lifespan = ANOMALY_COUNTDOWN_TIMER * 20
 	move_chance = 0
 	danger_mult = 0.8

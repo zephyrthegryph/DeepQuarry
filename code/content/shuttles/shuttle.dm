@@ -9,7 +9,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/shuttle)
 	/// Throttles the hyperspace progress sound during a long jump (every 4 seconds).
 	COOLDOWN_DECLARE(progress_sound_cooldown)
 
-	var/list/shuttle_area // Initial value can be either a single area type or a list of area types
+	var/list/shuttle_area // The area types the shuttle is made of; New() swaps them for the areas themselves
 	var/tmp/obj/effect/shuttle_landmark/current_location	//Set current_location_tag, not this: New() resolves the tag into the landmark.
 	var/current_location_tag	// the tag it starts as; resolved into current_location at init
 
@@ -76,8 +76,6 @@ CAPABILITIES(/datum/shuttle)
 		src.name = _name
 
 	var/list/areas = list()
-	if(!islist(shuttle_area))
-		shuttle_area = list(shuttle_area)
 	for(var/T in shuttle_area)
 		var/area/A = locate(T)
 		if(!istype(A))

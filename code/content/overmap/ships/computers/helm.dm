@@ -15,7 +15,6 @@ REGISTRY_MEMBERSHIP(/datum/computer_file/data/waypoint, REGISTRY_WAYPOINTS)
 	icon_keyboard = "teleport_key"
 	icon_screen = "helm"
 	COOLDOWN_DECLARE(map_refresh_cd)
-	circuit = VARIANT(/obj/item/circuitboard/helm)
 	var/list/known_sectors
 	var/dx		//desitnation
 	var/dy		//coordinates
@@ -51,6 +50,7 @@ CAPABILITIES(/obj/machinery/computer/ship/helm)
 	op("apilot", ui_act("apilot"), then(PROC_REF(ui_act_apilot)))
 	op("apilot_lock", ui_act("apilot_lock"), then(PROC_REF(ui_act_apilot_lock)))
 	op("manual", ui_act("manual"), then(PROC_REF(ui_act_manual)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/helm)))
 
 /obj/machinery/computer/ship/helm/var/autopilot = FALSE as num
 /obj/machinery/computer/ship/helm/var/autopilot_disabled = TRUE as num
@@ -375,13 +375,13 @@ CAPABILITIES(/obj/machinery/computer/ship/helm/adv)
 	name = "navigation console"
 	icon_keyboard = "generic_key"
 	icon_screen = "helm"
-	circuit = /obj/item/circuitboard/nav
 	var/datum/tgui_module/ship/nav/nav_tgui
 
 CAPABILITIES(/obj/machinery/computer/ship/navigation)
 	setup(PROC_REF(hook_navigation_module))
 	op("ship_emote_beyond", menu(inspect_only = TRUE), ungated(), reach(REACH_ANY), label("Emote Beyond"), needs(req(PROC_REF(ship_emote_in_view)), req(PROC_REF(ship_emoter_capable)), req(PROC_REF(ship_emoter_not_muted))), asks(/datum/prompt/text, step = "message", fields = list("title" = "Emote Beyond", "question" = "Type a message to emote.", "encode" = FALSE, "timeout" = 0)), then(PROC_REF(emote_beyond_entered)))
 	owns_one(nameof(nav_tgui), starts = /datum/tgui_module/ship/nav)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/nav))
 
 /obj/machinery/computer/ship/navigation/proc/hook_navigation_module()
 	if(linked())
@@ -397,12 +397,14 @@ CAPABILITIES(/obj/machinery/computer/ship/navigation)
 	return nav_tgui?.sync_linked()
 
 
+CAPABILITIES(/obj/machinery/computer/ship/navigation/telescreen)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/nav/tele))
+
 /obj/machinery/computer/ship/navigation/telescreen	//little hacky but it's only used on one ship so it should be okay
 	icon_state = "tele_nav"
 	layer = ABOVE_WINDOW_LAYER
 	icon_keyboard = null
 	icon_screen = null
-	circuit = /obj/item/circuitboard/nav/tele
 	density = FALSE
 
 /obj/machinery/computer/ship/navigation/telescreen/draw(datum/look/look)

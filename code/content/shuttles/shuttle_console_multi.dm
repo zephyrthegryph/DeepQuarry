@@ -1,5 +1,4 @@
 /obj/machinery/computer/shuttle_control/multi
-	circuit = /obj/item/circuitboard/shuttle_console/multi
 	tgui_subtemplate = "ShuttleControlConsoleMulti"
 
 /obj/machinery/computer/shuttle_control/multi/shuttlerich_tgui_data(datum/shuttle/autodock/multi/shuttle)
@@ -25,6 +24,7 @@
 CAPABILITIES(/obj/machinery/computer/shuttle_control/multi)
 	op("pick", ui_act("pick"), then(PROC_REF(ui_act_pick)))
 	op("toggle_cloaked", ui_act("toggle_cloaked"), then(PROC_REF(ui_act_toggle_cloaked)))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/shuttle_console/multi))
 /obj/machinery/computer/shuttle_control/multi/proc/ui_act_pick(datum/act/op/A)
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in

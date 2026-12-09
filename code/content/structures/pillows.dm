@@ -5,7 +5,7 @@
 	desc = "A surprisingly soft stuffed pillow."
 	icon = 'icons/obj/pillows.dmi'
 	icon_state = "pillow_pink_square"
-	var/pile_type = "/obj/structure/bed/pillowpile" as text
+	var/pile_type = /obj/structure/bed/pillowpile //: path /obj/structure/bed
 
 /// Old attack_self: set the pillow down.
 /obj/item/bedsheet/pillow/proc/pillow_self(datum/act/op/A)
@@ -48,7 +48,7 @@ CAPABILITIES(/obj/item/bedsheet/pillow)
 	desc = "A massive pile of pillows!"
 	icon = 'icons/obj/pillows.dmi'
 	icon_state = "pillowpile_large_pink"
-	var/pillowpilefront = "/obj/structure/bed/pillowpilefront" as text
+	var/pillowpilefront = /obj/structure/bed/pillowpilefront //: path /obj/structure/bed
 	var/sourcepillow = "/obj/item/bedsheet/pillow" as text
 	/// The separate front-overlay piece this pile spawned.
 	var/obj/structure/bed/pillowpilefront/front
@@ -114,11 +114,11 @@ MSG_DEF_SELF(pillowpilefront/disassembling, span_notice("Now disassembling the f
 
 /obj/item/bedsheet/pillow/teal
 	icon_state = "pillow_teal_square"
-	pile_type = "/obj/structure/bed/pillowpile/teal"
+	pile_type = /obj/structure/bed/pillowpile/teal
 
 /obj/structure/bed/pillowpile/teal
 	icon_state = "pillowpile_large_teal"
-	pillowpilefront = "/obj/structure/bed/pillowpilefront/teal"
+	pillowpilefront = /obj/structure/bed/pillowpilefront/teal
 	sourcepillow = "/obj/item/bedsheet/pillow/teal"
 
 /obj/structure/bed/pillowpilefront/teal
@@ -129,11 +129,11 @@ MSG_DEF_SELF(pillowpilefront/disassembling, span_notice("Now disassembling the f
 
 /obj/item/bedsheet/pillow/yellow
 	icon_state = "pillow_yellow_square"
-	pile_type = "/obj/structure/bed/pillowpile/yellow"
+	pile_type = /obj/structure/bed/pillowpile/yellow
 
 /obj/structure/bed/pillowpile/yellow
 	icon_state = "pillowpile_large_yellow"
-	pillowpilefront = "/obj/structure/bed/pillowpilefront/yellow"
+	pillowpilefront = /obj/structure/bed/pillowpilefront/yellow
 	sourcepillow = "/obj/item/bedsheet/pillow/yellow"
 
 /obj/structure/bed/pillowpilefront/yellow
@@ -144,11 +144,11 @@ MSG_DEF_SELF(pillowpilefront/disassembling, span_notice("Now disassembling the f
 
 /obj/item/bedsheet/pillow/white
 	icon_state = "pillow_white_square"
-	pile_type = "/obj/structure/bed/pillowpile/white"
+	pile_type = /obj/structure/bed/pillowpile/white
 
 /obj/structure/bed/pillowpile/white
 	icon_state = "pillowpile_large_white"
-	pillowpilefront = "/obj/structure/bed/pillowpilefront/white"
+	pillowpilefront = /obj/structure/bed/pillowpilefront/white
 	sourcepillow = "/obj/item/bedsheet/pillow/white"
 
 /obj/structure/bed/pillowpilefront/white
@@ -159,11 +159,11 @@ MSG_DEF_SELF(pillowpilefront/disassembling, span_notice("Now disassembling the f
 
 /obj/item/bedsheet/pillow/black
 	icon_state = "pillow_black_square"
-	pile_type = "/obj/structure/bed/pillowpile/black"
+	pile_type = /obj/structure/bed/pillowpile/black
 
 /obj/structure/bed/pillowpile/black
 	icon_state = "pillowpile_large_black"
-	pillowpilefront = "/obj/structure/bed/pillowpilefront/black"
+	pillowpilefront = /obj/structure/bed/pillowpilefront/black
 	sourcepillow = "/obj/item/bedsheet/pillow/black"
 
 /obj/structure/bed/pillowpilefront/black
@@ -174,11 +174,11 @@ MSG_DEF_SELF(pillowpilefront/disassembling, span_notice("Now disassembling the f
 
 /obj/item/bedsheet/pillow/green
 	icon_state = "pillow_green_square"
-	pile_type = "/obj/structure/bed/pillowpile/green"
+	pile_type = /obj/structure/bed/pillowpile/green
 
 /obj/structure/bed/pillowpile/green
 	icon_state = "pillowpile_large_green"
-	pillowpilefront = "/obj/structure/bed/pillowpilefront/green"
+	pillowpilefront = /obj/structure/bed/pillowpilefront/green
 	sourcepillow = "/obj/item/bedsheet/pillow/green"
 
 /obj/structure/bed/pillowpilefront/green
@@ -189,11 +189,11 @@ MSG_DEF_SELF(pillowpilefront/disassembling, span_notice("Now disassembling the f
 
 /obj/item/bedsheet/pillow/red
 	icon_state = "pillow_red_square"
-	pile_type = "/obj/structure/bed/pillowpile/red"
+	pile_type = /obj/structure/bed/pillowpile/red
 
 /obj/structure/bed/pillowpile/red
 	icon_state = "pillowpile_large_red"
-	pillowpilefront = "/obj/structure/bed/pillowpilefront/red"
+	pillowpilefront = /obj/structure/bed/pillowpilefront/red
 	sourcepillow = "/obj/item/bedsheet/pillow/red"
 
 /obj/structure/bed/pillowpilefront/red
@@ -204,11 +204,11 @@ MSG_DEF_SELF(pillowpilefront/disassembling, span_notice("Now disassembling the f
 
 /obj/item/bedsheet/pillow/orange
 	icon_state = "pillow_orange_square"
-	pile_type = "/obj/structure/bed/pillowpile/orange"
+	pile_type = /obj/structure/bed/pillowpile/orange
 
 /obj/structure/bed/pillowpile/orange
 	icon_state = "pillowpile_large_orange"
-	pillowpilefront = "/obj/structure/bed/pillowpilefront/orange"
+	pillowpilefront = /obj/structure/bed/pillowpilefront/orange
 	sourcepillow = "/obj/item/bedsheet/pillow/orange"
 
 /obj/structure/bed/pillowpilefront/orange

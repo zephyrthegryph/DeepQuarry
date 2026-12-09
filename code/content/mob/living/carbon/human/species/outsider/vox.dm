@@ -33,8 +33,8 @@
 
 	scream_verb_1p = "shriek"
 	scream_verb_3p = "shrieks"
-	pain_verb_1p = "shriek"
-	pain_verb_3p = "shrieks"
+	pain_verb_1p = list("shriek")
+	pain_verb_3p = list("shrieks")
 	species_sounds = "Vox"
 
 	warning_low_pressure = 50

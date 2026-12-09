@@ -4,7 +4,7 @@
 	emote_message_3p = "whistles a tune."
 	emote_sound = SFX_VOICE_LONGWHISTLE
 	emote_message_muffled = "makes a light spitting noise, a poor attempt at a whistle."
-	emote_sound_synthetic = 'sound/voice/longwhistle_robot.ogg'
+	emote_sound_synthetic = SFX_VOICE_LONGWHISTLE_ROBOT
 	emote_message_synthetic_1p = "You whistle a robotic tune."
 	emote_message_synthetic_3p = "whistles a robotic tune."
 
@@ -15,7 +15,7 @@
 	emote_sound = SFX_VOICE_SHORTWHISTLE
 	emote_message_synthetic_1p = "You whistle robotically."
 	emote_message_synthetic_3p = "whistles robotically."
-	emote_sound_synthetic = 'sound/voice/shortwhistle_robot.ogg'
+	emote_sound_synthetic = SFX_VOICE_SHORTWHISTLE_ROBOT
 
 /datum/decl/emote/audible/whistle/wolf
 	key = "wwhistle"
@@ -24,7 +24,7 @@
 	emote_sound = SFX_VOICE_WOLFWHISTLE
 	emote_message_synthetic_1p = "You beep inappropriately."
 	emote_message_synthetic_3p = "beeps inappropriately."
-	emote_sound_synthetic = 'sound/voice/wolfwhistle_robot.ogg'
+	emote_sound_synthetic = SFX_VOICE_WOLFWHISTLE_ROBOT
 
 /datum/decl/emote/audible/whistle/summon
 	key = "swhistle"
@@ -33,4 +33,4 @@
 	emote_sound = SFX_VOICE_SUMMON_WHISTLE
 	emote_message_synthetic_1p = "You whistle a robotic tune."
 	emote_message_synthetic_3p = "whistles a robotic tune."
-	emote_sound_synthetic = 'sound/voice/summon_whistle_robot.ogg'
+	emote_sound_synthetic = SFX_VOICE_SUMMON_WHISTLE_ROBOT

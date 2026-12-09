@@ -6,7 +6,9 @@
 	density = FALSE
 	anchored = TRUE
 
-	var/obj/item/assembly/signaler/anomaly/anomaly_core = /obj/item/assembly/signaler/anomaly
+	var/obj/item/assembly/signaler/anomaly/anomaly_core
+	/// The type of core the anomaly drops (make_core()); null drops none.
+	var/anomaly_core_type = /obj/item/assembly/signaler/anomaly //: path /obj/item/assembly/signaler/anomaly|null
 	var/area/impact_area
 
 	var/lifespan = ANOMALY_COUNTDOWN_TIMER as num
@@ -204,7 +206,9 @@ CAPABILITIES(/obj/effect/anomaly)
 /obj/effect/anomaly/proc/impact_area() as /area
 	return impact_area
 
-/// The core (owns_one(starts =)): the type in anomaly_core, made only when the anomaly drops one.
+/// The core (owns_one(starts =)): the type in anomaly_core_type, made only when the anomaly drops one.
 /obj/effect/anomaly/proc/make_core(current)
-	if(drops_core && ispath(current))
+	if(isdatum(current))
 		return current
+	if(drops_core && ispath(anomaly_core_type))
+		return anomaly_core_type

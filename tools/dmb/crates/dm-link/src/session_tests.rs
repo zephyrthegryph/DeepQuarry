@@ -3,6 +3,8 @@ use super::*;
 /// A test contributor: fixed rows, the same when its rows are equal (sources are rebuilt every request).
 struct Rows {
     inventory: LinkInventory,
+    /// Offer the rows as slices (`row_slices`), as the base inventory's sections do.
+    sliced: bool,
 }
 impl ContributorSource for Rows {
     fn rows(&self, rows: &mut LinkInventory) {
@@ -24,6 +26,13 @@ impl ContributorSource for Rows {
     }
     fn as_any(&self) -> &dyn Any {
         self
+    }
+    fn row_slices(&self) -> Option<RowSlices<'_>> {
+        self.sliced.then(|| RowSlices {
+            entries: &self.inventory.entries,
+            spellings: &self.inventory.spellings,
+            slots: &self.inventory.slots,
+        })
     }
 }
 
@@ -107,7 +116,7 @@ impl Unit {
                 name: var_name,
             });
         }
-        Arc::new(Rows { inventory })
+        Arc::new(Rows { inventory, sliced: self.name % 2 == 0 })
     }
 }
 
@@ -147,7 +156,7 @@ impl Base {
         for n in &self.fields {
             leads.push(string(&mut inventory, &format!("s{n}")));
         }
-        (Arc::new(Rows { inventory }), fixed, type_order, leads)
+        (Arc::new(Rows { inventory, sliced: true }), fixed, type_order, leads)
     }
 }
 
@@ -401,6 +410,8 @@ fn random_contributor_sequences_number_exactly_like_the_full_build_with_previous
         }
         assert!(deltas > 30, "seed {seed}: only {deltas} steps took the delta path");
     }
+    // Removals were numbered from the removed rows (`carry_removed`), not only by the general path.
+    assert!(super::session::REMOVED_BY_DELTA.load(std::sync::atomic::Ordering::Relaxed) > 0);
 }
 
 #[test]
@@ -537,7 +548,7 @@ fn invalid_inputs_are_refused_for_the_full_build_to_report() {
     });
     input.contributors.push(Contributor {
         id: ContributorId::Base(1),
-        source: Arc::new(Rows { inventory: colliding }),
+        source: Arc::new(Rows { inventory: colliding, sliced: false }),
     });
     assert!(matches!(
         session.clone().apply(&input),
@@ -600,6 +611,37 @@ fn contributors_passed_back_by_position_classify_like_the_full_walk() {
     let duplicate = twice.contributors[2].clone();
     twice.contributors.push(duplicate);
     assert!(matches!(session.clone().apply(&twice), Err(Decline::NeedsRebuild(_))));
+    // Named twice with the second one first (looked up, then met by the cursor).
+    let mut twice = copy(&moved);
+    let duplicate = twice.contributors[4].clone();
+    twice.contributors.insert(1, duplicate);
+    assert!(matches!(session.clone().apply(&twice), Err(Decline::NeedsRebuild(_))));
+    // A contributor removed from the middle: the held ones after it shift, are met by the aligned cursor and stay clean;
+    // the removed one is the only change.
+    let mut shorter = copy(&moved);
+    let gone = shorter.contributors.remove(2);
+    let ContributorId::Keyed(gone_key) = gone.id else { panic!("a unit") };
+    shorter.lead_orders.get_mut(&Table::Procedure).unwrap().retain(|key| *key != gone_key);
+    let previous = fourth.binding_tables();
+    let (fifth, rebuilt) = session_step(&mut session, &shorter);
+    assert!(!rebuilt);
+    let delta = fifth.delta().unwrap();
+    assert_eq!(delta.removed_contributors, vec![gone.id]);
+    assert!(delta.dirty.is_empty(), "{delta:?}");
+    assert_eq!(delta.clean, shorter.contributors.len());
+    assert!(compare(&fifth, &full(&shorter, Some(&previous)).unwrap(), 10).is_empty());
+    // A contributor inserted in the middle: only it is dirty.
+    let mut longer = copy(&shorter);
+    let unit = Unit { owner: 1, name: 40, body: 0, strings: vec![7], helper: false, static_var: false };
+    longer.contributors.insert(2, Contributor { id: ContributorId::Keyed(unit.key()), source: unit.source() });
+    longer.lead_orders.get_mut(&Table::Procedure).unwrap().push(unit.key());
+    let previous = fifth.binding_tables();
+    let (sixth, rebuilt) = session_step(&mut session, &longer);
+    assert!(!rebuilt);
+    let delta = sixth.delta().unwrap();
+    assert_eq!(delta.dirty, vec![ContributorId::Keyed(unit.key())]);
+    assert!(delta.removed_contributors.is_empty());
+    assert!(compare(&sixth, &full(&longer, Some(&previous)).unwrap(), 10).is_empty());
 }
 
 fn copy(input: &SessionInput) -> SessionInput {

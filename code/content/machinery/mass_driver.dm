@@ -7,7 +7,6 @@
 	icon_state = "mass_driver"
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/mass_driver)
 
 	var/power = 1.0 as num
 	var/code = 1.0 as num
@@ -50,7 +49,7 @@
 	return
 
 CAPABILITIES(/obj/machinery/mass_driver)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/mass_driver), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(uses_power(idle = 2, active = 50))
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(mass_driver_emp))))
 	// the multitool sets the id behind an open panel; with the panel shut it takes the click and does nothing

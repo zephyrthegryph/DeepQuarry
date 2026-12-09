@@ -13,7 +13,6 @@
 	plane = OBJ_PLANE
 	layer = STAIRS_LAYER
 	anchored = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/conveyor)
 	var/operating = OFF as num	// 1 if running forward, -1 if backwards, 0 if off
 	var/operable = 1 as num	// true if can operate (no broken segments in this belt run)
 	var/forwards		// this is the default (forward) direction, set by the map dir
@@ -29,7 +28,7 @@
 
 	// create a conveyor
 CAPABILITIES(/obj/machinery/conveyor)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/conveyor), maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(prepare_conveyor_belt))
 	configure(uses_power(active = 100))
 	on_change(nameof(operating), ANY, then(PROC_REF(operating_changed)))

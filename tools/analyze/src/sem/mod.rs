@@ -57,6 +57,8 @@ pub struct VarSig {
     pub is_tmp: bool,
     pub file: String,
     pub line: u32,
+    /// `num` or `text` when the var is declared `as num` / `as text` (one of the two, null allowed), else `""`.
+    pub as_kind: &'static str,
 }
 
 impl VarSig {
@@ -563,6 +565,17 @@ impl Sem {
             is_tmp: flags.contains(VarTypeFlags::TMP),
             file: self.rel(d.location).to_string(),
             line: d.location.line,
+            as_kind: {
+                use dreammaker::ast::InputType;
+                let i = d.var_type.input_type;
+                if i.contains(InputType::NUM) && !i.contains(InputType::TEXT) && !i.contains(InputType::MESSAGE) {
+                    "num"
+                } else if (i.contains(InputType::TEXT) || i.contains(InputType::MESSAGE)) && !i.contains(InputType::NUM) {
+                    "text"
+                } else {
+                    ""
+                }
+            },
         })
     }
 

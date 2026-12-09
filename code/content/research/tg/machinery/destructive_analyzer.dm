@@ -14,7 +14,6 @@ MSG_DEF_SELF(analyzer/busy, "It's busy right now.")
 	name = "destructive analyzer"
 	icon_state = "d_analyzer"
 	var/decon_mod = 0 as num
-	circuit = VARIANT(/obj/item/circuitboard/destructive_analyzer)
 	use_power = USE_POWER_IDLE
 	var/rped_recycler_ready = TRUE as num
 	var/datum/remote_materials/rmat
@@ -41,6 +40,7 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
 		needs(req(PROC_REF(idle), because = MSG(analyzer/busy))), then(PROC_REF(interaction_load)))
 	op("recycle", item(/obj/item/storage/part_replacer), gesture(GESTURE_DRAG), label("Recycle parts"), then(PROC_REF(interaction_recycle)))
 	op("deconstruct", ui_act("deconstruct", arg("deconstruct_id", schema_text(4096))), then(PROC_REF(ui_act_deconstruct)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/destructive_analyzer)))
 
 /// Its link to the ore silo (owns_one(starts =)): it takes nothing in through it.
 /obj/machinery/rnd/destructive_analyzer/proc/make_rmat(current, mapload)
