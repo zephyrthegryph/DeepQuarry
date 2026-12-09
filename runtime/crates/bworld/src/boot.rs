@@ -271,6 +271,18 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
         eprintln!("[boot-image] {line}");
     }
     stage("replacements", t, &replaced.summary());
+    // The gate (runtime/docs/replacements.md, "The lock"): a production image with a stale or refused replacement does not boot.
+    // The lock holds each build's bodies, so a production stale entry means a DM edit reached a replaced body and nobody brought
+    // the Rust and the lock in line (`replacements <test .dmb> <production .dmb> --update`); booting on would silently run the DM
+    // where the server is meant to run the Rust. A unit-test image only reports it (a lane mid-edit still runs its tests).
+    // `BWORLD_REPLACE=0` (or a selection without the stale entry) boots anyway.
+    if rustydream_bvm::replace::build_variant(&image) == "production" && !(replaced.stale.is_empty() && replaced.refused.is_empty()) {
+        return Err(format!(
+            "replacements: a production image with {} stale and {} refused replacement(s) (lines above); run `replacements <test .dmb> <production .dmb> --check`, bring the Rust in line and `--update` the lock, or boot with BWORLD_REPLACE=0",
+            replaced.stale.len(),
+            replaced.refused.len()
+        ));
+    }
     let mut runner = Runner::new(vm, world);
     // `BWORLD_PORT=<port>`: DreamDaemon's port argument, opened before world/New (`net.rs`; 0 is any free port, 1337 is refused).
     if let Ok(port) = std::env::var("BWORLD_PORT") {
@@ -492,6 +504,21 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
         for (op, ns, n) in v.iter().take(15) {
             eprintln!("[boot-image]   {:>8} ms {:>9} runs {:#x} {}", ns / 1_000_000, runner.vm.counters.executed[*op], op, rustydream_bvm::ops::lookup(*op as u32).map_or("?", |r| r.name));
             let _ = n;
+        }
+    }
+    // aot-5: every (proc, decoded form, opcode) with its count, for ranking the forms a body set runs (`BVM_PROFILE_OPS=<file>`:
+    // `count tag opcode opname proc` a line).
+    if let (true, Ok(path)) = (runner.vm.profile, std::env::var("BVM_PROFILE_OPS")) {
+        let mut v: Vec<(&(u32, u8, u16), &u64)> = runner.vm.counters.proc_ops.iter().collect();
+        v.sort_by(|a, b| b.1.cmp(a.1));
+        let mut out = String::new();
+        for ((p, tag, op), n) in v {
+            let name = rustydream_bvm::ops::lookup(*op as u32).map_or("?", |r| r.name);
+            out.push_str(&format!("{n} {tag} {op:#x} {name} {}\n", runner.world.proc_label(rustydream_image::ProcId(*p))));
+        }
+        match std::fs::write(&path, out) {
+            Ok(()) => eprintln!("[boot-image] per-proc op counts written to {path}"),
+            Err(e) => eprintln!("[boot-image] per-proc op counts: cannot write {path}: {e}"),
         }
     }
     if runner.vm.profile {

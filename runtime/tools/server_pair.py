@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """DreamDaemon against RustyDream as a server: one compiled world (the production .dmb), booted on a loopback port.
 
-  python runtime/tools/server_pair.py pair  --tag <tag> [--pairs 3] [--first 1] [--port 47811] [--idle 120]   DD, RD, DD, RD, ... in turn
-  python runtime/tools/server_pair.py one   --host dd|rd --tag <tag> --label <run> [--port N] [--idle 120]       one boot (used by `pair`)
+  python runtime/tools/server_pair.py pair  --tag <tag> [--pairs 3] [--first 1] [--port 47811] [--idle 120] [--off]  DD, RD, DD, RD, ... in turn
+  python runtime/tools/server_pair.py one   --host dd|rd|rd0 --tag <tag> --label <run> [--port N] [--idle 120]   one boot (used by `pair`)
   python runtime/tools/server_pair.py table data/server-pair/<tag>                                    medians and spread
 
 Run from the worktree root after `tools/build/build.sh dm` (fluffstation.dmb/.rsc) and a release build of the RustyDream examples
 (`cd runtime && cargo build --release -p rustydream-bworld --example explore`). RustyDream boots the same .dmb (explore.exe
 decodes it at start, as DreamDaemon loads it), in its default configuration (replacements and generated bodies as the
-environment leaves them: BWORLD_REPLACE and BWORLD_AOT unset).
+environment leaves them: BWORLD_REPLACE and BWORLD_AOT unset). Host `rd0` is RustyDream with the replacements off
+(BWORLD_REPLACE=0); `pair --off` boots it too in each round (DD, RD, RD0), and `table` adds its column. RD_EXAMPLES names
+another examples directory (a lane-profile build: runtime/target-lane/lane/examples).
 
 `one` holds a test-world machine slot (`pair` runs each `one` under `tools/machine_slots.sh run test_world`), starts the server
 itself (DreamDaemon: `dd.exe <dmb> <port> -trusted -invisible -logself`; RustyDream: `explore.exe <dmb>` with BWORLD_PORT), and
@@ -46,7 +48,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BASH = shutil.which('bash') or 'bash'
 DD = os.environ.get('DD_EXE', 'D:/Program Files (x86)/BYOND516/bin/dd.exe')
-RD_EX = os.path.join(ROOT, 'runtime', 'target', 'release', 'examples')
+RD_EX = os.environ.get('RD_EXAMPLES') or os.path.join(ROOT, 'runtime', 'target', 'release', 'examples')
 DMB = os.path.join(ROOT, 'fluffstation.dmb')
 RESERVED_PORT = 1337
 
@@ -256,6 +258,8 @@ def one(a):
                    BWORLD_TIMEOUT=str(a.cap_s - 10))
         for k in ('BWORLD_REPLACE', 'BWORLD_AOT', 'BVM_PROFILE', 'BWORLD_MAX_TICK'):
             env.pop(k, None)
+        if a.host == 'rd0':
+            env['BWORLD_REPLACE'] = '0'
         if a.profile_idle or a.init_profile:
             # The sampled stack profiler (bvm stackprof.rs): from the start with --init-profile, else from world.Profile(PROFILE_START).
             env.update(BVM_PROFILE_STACKS=stacks, BVM_PROFILE_CENSUS='Profile' if a.profile_idle else 'Atoms', BWORLD_LIVE_EVERY='10')
@@ -420,7 +424,7 @@ def save_topic(out, a, name, query):
 
 def pair(a):
     for i in range(a.first, a.first + a.pairs):
-        for host, side in (('dd', 'DD'), ('rd', 'RD')):
+        for host, side in (('dd', 'DD'), ('rd', 'RD')) + ((('rd0', 'RD0'),) if a.off else ()):
             label = f'{side}{i}'
             cmd = [BASH, 'tools/machine_slots.sh', 'run', 'test_world', '--label', f'server-pair {a.tag} {label}', '--',
                    sys.executable, os.path.abspath(__file__), 'one', '--host', host, '--label', label, '--tag', a.tag,
@@ -432,7 +436,7 @@ def pair(a):
 
 
 def table(a):
-    runs = {'dd': [], 'rd': []}
+    runs = {'dd': [], 'rd': [], 'rd0': []}
     for f in sorted(glob.glob(os.path.join(a.dir, '*.json'))):
         r = json.load(open(f, encoding='utf-8'))
         runs[r['host']].append(r)
@@ -471,21 +475,25 @@ def table(a):
         ('peak private in boot MB', lambda r: r['idle']['boot_peak_private_mb']),
         ('machine load before %', lambda r: r['machine_load_before_pct']), ('machine load after %', lambda r: r['machine_load_after_pct']),
     ]
-    print('| row | DreamDaemon | RustyDream | RD/DD |')
-    print('|---|---:|---:|---:|')
+    off = bool(runs['rd0'])
+    print('| row | DreamDaemon | RustyDream | RD/DD |' + (' RustyDream, replacements off | RD/RD0 |' if off else ''))
+    print('|---|---:|---:|---:|' + ('---:|---:|' if off else ''))
     for name, fn in rows:
         d, r = vals('dd', fn), vals('rd', fn)
-        print(f'| {name} | {cell(d)} | {cell(r)} | {ratio(d, r)} |')
+        extra = f' {cell(vals("rd0", fn))} | {ratio(vals("rd0", fn), r)} |' if off else ''
+        print(f'| {name} | {cell(d)} | {cell(r)} | {ratio(d, r)} |' + extra)
     names = {}
     for r in runs['dd']:
         for k, v in r['systems'].items():
             names.setdefault(k, []).append(v)
     top = sorted(names, key=lambda k: -statistics.median(names[k]))[:a.top]
-    print('\n| system (s) | DreamDaemon | RustyDream | RD/DD |')
-    print('|---|---:|---:|---:|')
+    print('\n| system (s) | DreamDaemon | RustyDream | RD/DD |' + (' RustyDream, replacements off | RD/RD0 |' if off else ''))
+    print('|---|---:|---:|---:|' + ('---:|---:|' if off else ''))
     for k in top:
         d, r = vals('dd', lambda x: x['systems'][k]), vals('rd', lambda x: x['systems'][k])
-        print(f'| {k} | {cell(d)} | {cell(r)} | {ratio(d, r)} |')
+        r0 = vals('rd0', lambda x: x['systems'][k])
+        extra = f' {cell(r0)} | {ratio(r0, r)} |' if off else ''
+        print(f'| {k} | {cell(d)} | {cell(r)} | {ratio(d, r)} |' + extra)
 
 
 def leaf_group(leaf, hostnames):
@@ -593,9 +601,10 @@ def profile(a):
         for i, r in enumerate(sorted(dd.values(), key=lambda r: -r.get('self', 0))[:a.top], 1):
             print(f'| {i} | `{r["name"]}` | {r.get("self")} | {r.get("total")} | {r.get("calls")} |')
     if a.covered:
-        # The DM bodies the Rust replacements cover (`runtime/crates/game-fast/replacements.lock` `body` lines): their self time is
-        # what the replacements take over when they install (an upper bound on the gain: the Rust still costs something).
-        names = {l.split()[1] for l in open(a.covered, encoding='utf-8') if l.startswith('  body ')}
+        # The DM bodies the Rust replacements cover (`runtime/crates/game-fast/replacements.lock` `body` and `body@<build>` lines):
+        # their self time is what the replacements take over when they install (an upper bound on the gain: the Rust still costs
+        # something).
+        names = {l.split()[1] for l in open(a.covered, encoding='utf-8') if l.startswith(('  body ', '  body@'))}
         rd_cov = sum(ns for p, ns in self_ns.items() if procs.get(p, '').split(' #')[0] in names)
         dd_cov = sum(r.get('self', 0) for n, r in dd.items() if n in names)
         print(f'\nReplacement-covered bodies ({len(names)}): RustyDream self {rd_cov / 1e9:.2f} s of {all_ns / 1e9:.2f} s sampled; '
@@ -643,11 +652,12 @@ def main():
         p.add_argument('--init-profile', action='store_true', help='profile the boot: DreamDaemon -profile, RustyDream BVM_PROFILE=1; '
                        'mcprof_dump at init complete (needs AUTO_PROFILE in --config-dir, else the game stops the profiler)')
         if name == 'one':
-            p.add_argument('--host', choices=['dd', 'rd'], required=True)
+            p.add_argument('--host', choices=['dd', 'rd', 'rd0'], required=True)
             p.add_argument('--label', required=True)
         else:
             p.add_argument('--pairs', type=int, default=3)
             p.add_argument('--first', type=int, default=1, help='number of the first pair (to run the pairs in several calls)')
+            p.add_argument('--off', action='store_true', help='also boot RustyDream with the replacements off (host rd0) each round')
     pr = sub.add_parser('profile', help='tables of a RustyDream stack-profile dir, beside a DreamDaemon world.Profile JSON')
     pr.add_argument('stacks')
     pr.add_argument('--windows', help='window numbers or names, comma-separated (default all)')

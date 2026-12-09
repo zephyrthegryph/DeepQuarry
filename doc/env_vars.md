@@ -15,7 +15,7 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `ANALYZE_DIRECT_CARGO` | `tools/ci/analyze.sh` |  | `if [ "$profile" != "debug" ] && [ -z "${ANALYZE_DIRECT_CARGO:-}" ]; then` |
 | `ANALYZE_NO_BUILD` | `tools/ci/analyze.sh` |  | `if [ -n "${ANALYZE_NO_BUILD:-}" ] && [ -x "$bin" ]; then` |
 | `ANALYZE_SHARED_CACHE` | `tools/analyze/src/cli.rs`, `tools/analyze/src/shared.rs` |  | ! The machine-wide cache shared by every worktree (`E:/fluff-cache/analyze-cache`, or `$ANALYZE_SHARED_CACHE`). |
-| `ANALYZE_STANDALONE` | `tools/build/build.ts` |  | ANALYZE_STANDALONE=1 builds the separate tools/analyze binary instead (a lint author's 10 s incremental loop; the gates and CI |
+| `ANALYZE_STANDALONE` | `tools/build/build.ts`, `tools/ci/analyze.sh` |  | ANALYZE_STANDALONE=1 builds the separate tools/analyze binary instead (a lint author's 10 s incremental loop; the gates and CI |
 | `ANALYZE_TARGET` | `tools/build/build.ts` |  | `const env = process.env.ANALYZE_TARGET;` |
 | `ANALYZE_TEST_BUDGET_GB` | `tools/build/lib/analyze_test_cache.ts` |  | `const budgetBytes = options.budgetBytes ?? Number(env.ANALYZE_TEST_BUDGET_GB \|\| 4) * 1024 ** 3;` |
 | `ANALYZE_TEST_CACHE` | `tools/build/lib/analyze_test_cache.ts` |  | `const configuredCache = options.cache === undefined ? env.ANALYZE_TEST_CACHE : options.cache;` |
@@ -65,7 +65,7 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `DETACH_PID` | `tools/ci/test_detach.sh`, `tools/focused_test.sh`, `tools/lib/detach_process.sh` |  | `disown "$DETACH_PID" 2>/dev/null \|\| true` |
 | `DETACH_PLAIN` | `tools/lib/detach_process.sh` | `0` | `if [ "${OS:-}" = Windows_NT ] && [ "${DETACH_PLAIN:-0}" != 1 ] && command -v cygpath >/dev/null 2>&1 && comman` |
 | `DISK_BUDGET` | `tools/build/lib/dmbc_daemons.ts`, `tools/disk_budget.sh` |  | `[ "${DISK_BUDGET:-}" = off ] && return 0` |
-| `DISK_EXCLUDE_WT` | `tools/disk_budget.sh` |  | `EXCLUDE=" test-server ${DISK_EXCLUDE_WT:-} "` |
+| `DISK_EXCLUDE_WT` | `tools/disk_budget.sh` |  | `EXCLUDE=" test-server$RESERVED_WT ${DISK_EXCLUDE_WT:-} "` |
 | `DISK_FLOOR_GB` | `tools/disk_budget.sh` | `${M[settings.floor_gb]:-50` | `FLOOR_GB="${DISK_FLOOR_GB:-${M[settings.floor_gb]:-50}}"` |
 | `DISK_FREE_GB` | `tools/disk_budget.sh` |  | `if [ -n "${DISK_FREE_GB:-}" ]; then FREE_R="$DISK_FREE_GB"; return; fi` |
 | `DISK_MANIFEST` | `tools/disk_budget.sh` | `$HERE/ci/disk_budget.toml` | `MANIFEST="${DISK_MANIFEST:-$HERE/ci/disk_budget.toml}"` |
@@ -84,7 +84,8 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `DMBC_MAX_DAEMONS` | `tools/build/lib/dmbc_daemons.test.ts`, `tools/build/lib/dmbc_daemons.ts` | `2` | `const raw = process.env.DMBC_MAX_DAEMONS ?? '2';` |
 | `DMBC_PREWARM` | `tools/build/lib/dmbc_prewarm.ts` |  | `return (env.DMBC_PREWARM ?? '1') !== '0';` |
 | `DMBC_PREWARM_NEED_GB` | `tools/build/lib/dmbc_prewarm.ts` |  | `const gb = Number(env.DMBC_PREWARM_NEED_GB);` |
-| `DMBC_PROFILE` | `tools/build/build.ts`, `tools/build/lib/dmbc_cache.test.ts`, `tools/build/lib/dmbc_cache.ts` | `release` | `const want = process.env.DMBC_PROFILE \|\| 'release';` |
+| `DMBC_PROFILE` | `tools/build/lib/dmbc_cache.test.ts`, `tools/build/lib/dmbc_cache.ts` |  | `const want = env.DMBC_PROFILE;` |
+| `DMBC_PUBLISH_SRC` | `tools/build/lib/dmbc_publish_source.ts` |  | `if (process.env.DMBC_PUBLISH_SRC) return path.resolve(process.env.DMBC_PUBLISH_SRC).split(path.sep).join('/');` |
 | `DMB_CACHE_DIR` | `tools/build/build.ts` |  | `const SWEEP_HASH_CACHE_FILE = '${DMB_CACHE_DIR}/sweep-hashes.json';` |
 | `DMB_DAEMON_AUTOSTART` | `tools/build/lib/dmbc_prewarm.ts` |  | `if (!oneShot && env.DMB_DAEMON_AUTOSTART === '0') return { skipped: 'DMB_DAEMON_AUTOSTART=0' };` |
 | `DMB_DAEMON_DIR` | `tools/build/lib/dmbc_prewarm.ts` |  | `if (env.DMB_DAEMON_DIR) return env.DMB_DAEMON_DIR;` |
@@ -157,7 +158,7 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `LANE_POOL_PROCS_CMD` | `tools/lane_pool.sh` |  | `if [ "$PROC_CACHE_OK" -eq 1 ] && [ -z "${LANE_POOL_PROCS_CMD:-}" ]; then` |
 | `LANE_POOL_RECLAIM_IDLE_MIN` | `tools/lane_pool.sh` | `180` | `RECLAIM_IDLE_MIN="${LANE_POOL_RECLAIM_IDLE_MIN:-180}"` |
 | `LANE_POOL_REPO` | `tools/lane_pool.sh` | `$_dir/..` | `REPO="${LANE_POOL_REPO:-$here}"` |
-| `LANE_POOL_RESERVED` | `tools/lane_pool.sh` |  | LANE_POOL_RESERVED ADDS to the default; an empty or shorter value never frees pool-1, pool-c2 or pool-light. Only the self-test's |
+| `LANE_POOL_RESERVED` | `tools/disk_budget.sh`, `tools/lane_pool.sh` |  | and the reserved pool slots (tools/lane_pool.sh RESERVED_SLOTS: pool-1, pool-c2, pool-light plus LANE_POOL_RESERVED) are their owners' to manage |
 | `LANE_POOL_SIZE` | `tools/lane_pool.sh` | `3` | `POOL_SIZE="${LANE_POOL_SIZE:-3}"` |
 | `LANE_POOL_STATE` | `tools/ci/test_lane_pool.sh`, `tools/lane_pool.sh` | `E:/fluff-cache/lane-pool` | `STATE_DIR="${LANE_POOL_STATE:-E:/fluff-cache/lane-pool}"` |
 | `LANE_POOL_STUCK_MIN` | `tools/lane_pool.sh` | `30` | `STUCK_MIN="${LANE_POOL_STUCK_MIN:-30}"` |

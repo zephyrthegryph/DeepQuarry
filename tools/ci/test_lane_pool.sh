@@ -16,6 +16,7 @@
 # builtins ([[ ]], read) instead of grep/$(...) wherever they check text or a ref the test can read itself, and a case that waits for a
 # background waiter polls for the state it needs instead of sleeping a fixed time.
 set -uo pipefail
+unset MSYS_NO_PATHCONV   # a login shell's profile may set it: this test hands MSYS paths (mktemp, pwd) to native programs (git, node), which need them converted
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 tmp="$(mktemp -d)"
 # Git for Windows cannot open Git Bash's MSYS paths (/tmp/..., /e/...): hand it mixed ones (C:/.../Temp/..., E:/...).
@@ -27,6 +28,8 @@ fail=0
 ok() { echo "PASS: $1 [${SECONDS}s]"; }
 bad() { echo "FAIL: $1"; fail=1; }
 check() { if eval "$2"; then ok "$1"; else bad "$1 [$2]"; fi; }
+# A waiter's --timeout (minutes) is a safety net, never the thing a case races: each case ends its waiter itself (a freed slot, cancel, kill),
+# so a loaded host that makes every pool call take seconds cannot time a waiter out before the case looks at it.
 waitfor() { # <seconds> <condition>: polls the condition (every 0.3 s) until it holds or the time is up; the caller asserts the outcome
 	local n=$(( $1 * 3 ))
 	while [ "$n" -gt 0 ]; do eval "$2" && return 0; sleep 0.3; n=$((n - 1)); done
@@ -139,7 +142,7 @@ sec_waiter() {
 	fx waiter 2
 	pool lease lane/d >/dev/null 2>&1
 	pool lease lane/e >/dev/null 2>&1
-	LANE_POOL_WAIT_POLL=1 poolx lease lane/f --wait --timeout 2 >"$b/wait.out" 2>"$b/wait.err" &
+	LANE_POOL_WAIT_POLL=1 poolx lease lane/f --wait --timeout 30 >"$b/wait.out" 2>"$b/wait.err" &
 	waiter=$!
 	waitfor 60 'st="$(pool status)"; [[ "$st" == *"queue 1: lane/f"* ]]'
 	check "a waiter queues instead of failing on a full pool" 'kill -0 "$waiter" 2>/dev/null && [[ "$st" == *"queue 1: lane/f"* ]]'
@@ -175,24 +178,30 @@ sec_classes() {
 	pool release docs/one >/dev/null 2>&1
 	check "the light slot is free after release" '[ -n "$(pool lease docs/two --class light 2>/dev/null)" ]'
 	pool release docs/two >/dev/null 2>&1
-	LANE_POOL_WAIT_POLL=1 poolx lease lane/gw --wait --timeout 2 >"$b/gw.out" 2>/dev/null &
+	LANE_POOL_WAIT_POLL=1 poolx lease lane/gw --wait --timeout 30 >"$b/gw.out" 2>/dev/null &
 	gw=$!
 	waitfor 60 'st="$(pool status)"; [[ "$st" == *"queue 1: lane/gw"* ]]'
-	LANE_POOL_WAIT_POLL=1 poolx lease tools/dmb-late --class compiler --wait --timeout 2 >"$b/late.out" 2>/dev/null &
+	LANE_POOL_WAIT_POLL=1 poolx lease tools/dmb-late --class compiler --wait --timeout 30 >"$b/late.out" 2>/dev/null &
 	late=$!
 	waitfor 60 'st="$(pool status)"; [[ "$st" == *"queue 2: "* ]]'
 	first=""; while IFS= read -r line; do [[ "$line" == *"queue "[0-9]* ]] && { first="$line"; break; }; done <<<"$st"
 	check "a compiler waiter sorts ahead of a general waiter" '[[ "$first" == *dmb-late* ]]'
 	kill "$gw" "$late" 2>/dev/null; wait 2>/dev/null
 
-	# status never waits for `du` (a built worktree takes a minute on Windows): a slow du is refreshed in the background
+	# status never waits for `du` (a built worktree takes a minute on Windows): a slow du is refreshed in the background. Judged by order, not by
+	# the clock (a loaded host makes `status` itself slow): the du records that it started and only finishes when the test lets it, so status
+	# returning while a du is still unfinished is the proof it did not wait.
 	mkdir -p "$b/slowbin"; printf '#!/bin/sh
-sleep 25
+echo $$ >>"%s/du.started"
+while [ ! -e "%s/du.go" ]; do sleep 1; done
 echo 1024 "$2"
-' >"$b/slowbin/du"; chmod +x "$b/slowbin/du"
+' "$b" "$b" >"$b/slowbin/du"; chmod +x "$b/slowbin/du"
 	rm -rf "$b/state/sizes"
-	t0=$EPOCHSECONDS; PATH="$b/slowbin:$PATH" pool status >/dev/null 2>&1; t1=$EPOCHSECONDS
-	check "status returns promptly even when du is slow" '[ $((t1 - t0)) -lt 12 ]'
+	# PATH takes the POSIX form: `$b` is a drive path here (C:/...), whose colon would split the entry and leave the real du in charge.
+	PATH="$(cygpath -u "$b/slowbin" 2>/dev/null || echo "$b/slowbin"):$PATH" pool status >/dev/null 2>&1
+	waitfor 60 '[ -s "$b/du.started" ]'
+	check "status returns without waiting for a slow du" '[ -s "$b/du.started" ] && [ ! -e "$b/du.go" ]'
+	: >"$b/du.go"
 }
 
 # ---- section 6: stuck leases ----------------------------------------------------------------------------------------------------------
@@ -243,7 +252,7 @@ sec_cancel() {
 	fx cancel 2
 	pool lease stuck/a >/dev/null 2>&1
 	pool lease stuck/c >/dev/null 2>&1
-	LANE_POOL_WAIT_POLL=1 poolx lease stuck/w --wait --timeout 3 >"$b/w.out" 2>"$b/w.err" &
+	LANE_POOL_WAIT_POLL=1 poolx lease stuck/w --wait --timeout 30 >"$b/w.out" 2>"$b/w.err" &
 	cw=$!
 	waitfor 60 'st="$(pool status 2>&1)"; [[ "$st" == *"queue 1: stuck/w"* ]]'
 	check "a queued lease shows in status" 'kill -0 "$cw" 2>/dev/null && [[ "$st" == *"queue 1: stuck/w"* ]]'
@@ -271,7 +280,8 @@ sec_lock() {
 	fx lock 2
 	local L="$b/state/pool.lock" h
 	mkdir -p "$b/state"
-	sleep 30 & h=$!
+	# The holder lives until the test kills it (not a fixed time a slow lease could outlast and turn into a dead holder).
+	sleep 3600 & h=$!
 	mkdir "$L"; printf 'pid=%s\n' "$h" >"$L.owner"; touch -d "10 minutes ago" "$L"
 	out="$(LANE_POOL_LOCK_TIMEOUT=1 pool lease lane/a 2>&1)"; rc=$?
 	check "a lock whose holder lives is kept, however old (no double lease mid-checkout)" '[ "$rc" -ne 0 ] && [[ "$out" == *"could not take the pool lock"* ]] && [ -d "$L" ] && [ ! -e "$b/pool/pool-1" ]'

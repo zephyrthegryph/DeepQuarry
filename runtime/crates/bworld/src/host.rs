@@ -662,16 +662,10 @@ impl Host for World {
             _ => return None,
         }
         let ty = o.ty?;
-        // `visibility` is a view of `invisibility`, never a stored field (`real_get`, `set_var`).
-        if name == b.visibility && self.roots.atom.is_some_and(|a| self.types.is_a(ty, a)) {
-            return None;
-        }
-        if let Some((lo, hi, slot)) = self.types.field_guard(ty, name) {
-            // These writes do more than store: the tag registry, the sight cache, the look copy, an /icon kept as a cache
-            // resource (`set_var`; a human's `icon = icon(template, "blank")` reached the preview flattener as an /icon datum:
-            // looks_change_regenerates_preview).
-            let plain_write = name != b.tag && name != b.opacity && name != b.luminosity && name != b.color && name != b.icon && self.image.string(name) != b"appearance";
-            return Some(FieldSlot { lo, hi, slot: slot as u32, plain_write });
+        // The plain stored variables, by the rule the generator's direct field sites use too (`TypeTable::stored_field`:
+        // `visibility` is a view of `invisibility`, never a stored field; the writes with side effects are not plain).
+        if let Some(f) = self.types.stored_field(&self.names, ty, name) {
+            return Some(FieldSlot { lo: f.lo, hi: f.hi, slot: f.slot, plain_write: f.plain_write });
         }
         // An area's x, y and z are its first turf's (`real_get`); never the cached coordinate read (gravity generator update_areas
         // reads `A.z` in a loop; host corpus `area_coords_cached`).
@@ -728,6 +722,26 @@ impl Host for World {
     fn slot_write(&mut self, obj: ObjId, lo: u32, hi: u32, slot: u32, value: Value) -> Result<(), Value> {
         match self.objects.get(obj.0 as usize) {
             Some(o) if slot < BUILTIN_SLOT && o.pre >= lo && o.pre <= hi && !o.deleted && (slot as usize) < o.slot_count() => {
+                self.set_slot(obj, slot as usize, value);
+                Ok(())
+            }
+            _ => Err(value),
+        }
+    }
+
+    #[inline]
+    fn slot_get(&self, obj: ObjId, slot: u32) -> Option<Value> {
+        let o = self.objects.get(obj.0 as usize)?;
+        if o.deleted || slot >= BUILTIN_SLOT {
+            return None;
+        }
+        o.slot(slot as usize).cloned()
+    }
+
+    #[inline]
+    fn slot_put(&mut self, obj: ObjId, slot: u32, value: Value) -> Result<(), Value> {
+        match self.objects.get(obj.0 as usize) {
+            Some(o) if slot < BUILTIN_SLOT && !o.deleted && (slot as usize) < o.slot_count() => {
                 self.set_slot(obj, slot as usize, value);
                 Ok(())
             }

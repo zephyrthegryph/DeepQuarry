@@ -76,11 +76,11 @@ fn classification_pass_shares_exact_ancestry_and_rejects_changed_answer() {
     assert_eq!(first_leaves.len(), 2);
     assert!(Arc::ptr_eq(&first_leaves[0], &first_leaves[1]));
     run();
-    assert_eq!(store.hits.load(Ordering::Relaxed), 2);
+    assert_eq!(store.rows_reused.load(Ordering::Relaxed), 2);
     host.changed.store(true, Ordering::Relaxed);
     host.base.version.store(2, Ordering::Relaxed);
     let changed = run();
-    assert_eq!(store.hits.load(Ordering::Relaxed), 2);
+    assert_eq!(store.rows_reused.load(Ordering::Relaxed), 2);
     assert_eq!(store.recomputed.load(Ordering::Relaxed), 4);
     let current_leaves = ancestry_leaves(&store);
     assert_eq!(current_leaves.len(), 2);

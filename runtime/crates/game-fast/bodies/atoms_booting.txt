@@ -1,7 +1,7 @@
 proc /proc/atoms_booting
-  2 GetVar {global "SSatoms"}
-  3 SetCacheJmpIfNull @5
-  4 GetVar {."booting"}
-  7 Ret
-  10 End
+  0 GetVar {global "SSatoms"}
+  1 SetCacheJmpIfNull @3
+  2 GetVar {."booting"}
+  3 Ret
+  4 End
   sealed = 

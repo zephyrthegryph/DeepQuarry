@@ -199,6 +199,9 @@ impl ModifierArtifacts {
             recomputed: AtomicU64::new(0),
         }
     }
+    pub(super) fn retain_current<'a>(&self, keys: impl IntoIterator<Item = &'a [u8]>) {
+        self.values.retain_current_keys(keys);
+    }
     pub(super) fn retain_keys(&self, keys: &[Vec<u8>]) {
         self.values
             .retain_current_keys(keys.iter().map(Vec::as_slice));
@@ -222,83 +225,60 @@ impl Resolver for Host<'_> {
         self.0.answer_world()
     }
 }
+/// The digest of the parts every modifier key of one classification shares (version tag, both policies, the resource
+/// context and the engine); see `classification::artifact::key`. None when the factory records no policy.
+pub(super) fn modifier_context(factory: ParallelEvaluator<'_>, reuse: InitializerReuse<'_>) -> Option<u128> {
+    let policy = factory.factory.recording_policy_identity()?;
+    let mut context = b"dmbc-modifier-fact-v3-context-digest\0".to_vec();
+    context.extend_from_slice(&reuse.policy.to_le_bytes());
+    context.extend_from_slice(&policy.to_le_bytes());
+    match reuse.resource_search_context {
+        Some(value) => {
+            context.push(1);
+            context.extend_from_slice(&value.to_le_bytes());
+        }
+        None => context.push(0),
+    }
+    match factory.engine {
+        Some(engine) => {
+            context.push(1);
+            context.extend_from_slice(&engine.identity().to_le_bytes());
+        }
+        None => context.push(0),
+    }
+    Some(xxhash_rust::xxh3::xxh3_128(&context))
+}
+/// A write's modifier key: the context digest, its locator and how many earlier writes share that locator. It is also
+/// the write's key in the classification rows (`classification::keyed_rows`).
+pub(super) fn modifier_key_bytes(context: u128, locator: &[u8], duplicate: u32) -> Vec<u8> {
+    let mut key = Vec::with_capacity(21 + locator.len());
+    key.push(3);
+    key.extend_from_slice(&context.to_le_bytes());
+    // The existing certified evaluator may inspect any write field. Full exact
+    // inputs avoid inventing a weaker modifier-only policy contract.
+    key.extend_from_slice(locator);
+    key.extend_from_slice(&duplicate.to_le_bytes());
+    key
+}
+/// Every write's modifier key in source order, outside a classification (the keys a classification computes per owner
+/// with its rows).
+#[cfg(test)]
 pub(super) fn keys(
     writes: &[InitializerWrite],
     factory: ParallelEvaluator<'_>,
     reuse: InitializerReuse<'_>,
 ) -> Option<Vec<ModifierKey>> {
-    keys_in(writes, factory, reuse, None)
-}
-pub(super) fn keys_in(
-    writes: &[InitializerWrite],
-    factory: ParallelEvaluator<'_>,
-    reuse: InitializerReuse<'_>,
-    preparation: Option<&classification::token_roster::preparation::Preparation>,
-) -> Option<Vec<ModifierKey>> {
-    let policy = factory.factory.recording_policy_identity()?;
-    let recipe_policy = classification::token_roster::preparation::Policy {
-        classification: reuse.policy,
-        factory: policy,
-        resource: reuse.resource_search_context,
-        engine: factory.engine.map(|engine| engine.identity()),
-    };
-    let produce = || {
-        let mut duplicates = std::collections::HashMap::<Vec<u8>, usize>::new();
-        let context_digest = {
-            let mut context = b"dmbc-modifier-fact-v3-context-digest\0".to_vec();
-            context.extend_from_slice(&reuse.policy.to_le_bytes());
-            context.extend_from_slice(&policy.to_le_bytes());
-            match reuse.resource_search_context {
-                Some(value) => {
-                    context.push(1);
-                    context.extend_from_slice(&value.to_le_bytes());
-                }
-                None => context.push(0),
-            }
-            match factory.engine {
-                Some(engine) => {
-                    context.push(1);
-                    context.extend_from_slice(&engine.identity().to_le_bytes());
-                }
-                None => context.push(0),
-            }
-            xxhash_rust::xxh3::xxh3_128(&context)
-        };
-        let keys = writes
-            .iter()
-            .map(|write| {
-                // Digest of the parts every write of this classification shares; see `classification::artifact::key`.
-                let mut key = Vec::with_capacity(64);
-                key.push(3);
-                key.extend_from_slice(&context_digest.to_le_bytes());
-                // The existing certified evaluator may inspect any write field. Full exact
-                // inputs avoid inventing a weaker modifier-only policy contract.
-                key.extend_from_slice(&crate::initializer_lowering::receipts::fragment_locator(
-                    write,
-                ));
-                let duplicate = duplicates.entry(key.clone()).or_default();
-                key.extend_from_slice(&(*duplicate as u32).to_le_bytes());
-                *duplicate += 1;
-                classification::token_roster::preparation::shared_locator(key, write)
-            })
-            .collect::<Vec<_>>();
-        keys
-    };
-    let rows = match preparation {
-        Some(preparation) => preparation
-            .modifier_locations(writes, recipe_policy, produce)
-            .rows
-            .clone(),
-        None => produce().into(),
-    };
-    // Admission state is request-local even when immutable locator/input owners
-    // share the existing preparation recipe across requests.
-    let keys: Vec<_> = rows
+    let context = modifier_context(factory, reuse)?;
+    let mut duplicates = std::collections::HashMap::<Vec<u8>, u32>::new();
+    let keys: Vec<_> = writes
         .iter()
-        .map(|row| ModifierKey {
-            bytes: Arc::clone(&row.bytes),
-            input: Arc::clone(&row.input),
-            admitted: Default::default(),
+        .map(|write| {
+            let locator = crate::initializer_lowering::receipts::fragment_locator(write);
+            let duplicate = duplicates.entry(locator.clone()).or_default();
+            let bytes = modifier_key_bytes(context, &locator, *duplicate);
+            *duplicate += 1;
+            let row = classification::token_roster::preparation::shared_locator(bytes, write);
+            ModifierKey::new(row.bytes, row.input)
         })
         .collect();
     reuse
@@ -307,6 +287,38 @@ pub(super) fn keys_in(
         .values
         .retain_current_keys(keys.iter().map(|key| key.bytes.as_ref()));
     Some(keys)
+}
+impl ModifierKey {
+    pub(super) fn new(bytes: Arc<[u8]>, input: Arc<InitializerWrite>) -> Self {
+        Self {
+            bytes,
+            input,
+            admitted: Default::default(),
+        }
+    }
+    pub(super) fn bytes(&self) -> &Arc<[u8]> {
+        &self.bytes
+    }
+}
+/// A modifier fact as its store holds it, with the receipt it was admitted by: the classification rows keep both by
+/// key and prove the receipt again instead of visiting the store.
+#[derive(Clone)]
+pub(crate) struct ModifierPart {
+    pub(crate) value: Arc<ModifierArtifact>,
+    pub(crate) receipt: super::current_admission::ResolverReceipt,
+}
+impl ModifierArtifact {
+    pub(super) fn fact(&self) -> ModifierFact {
+        self.fact
+    }
+}
+impl ModifierArtifacts {
+    pub(super) fn carry_published_claims(&self) -> Option<usize> {
+        self.values.carry_published_claims()
+    }
+    pub(super) fn release_claim(&self, key: &[u8], value: &Arc<ModifierArtifact>) -> bool {
+        self.values.release_claim(key, value)
+    }
 }
 pub(super) fn modifier_facts_reused<'a>(
     writes: impl ExactSizeIterator<Item = &'a InitializerWrite>,
@@ -321,6 +333,7 @@ pub(super) fn modifier_facts_reused<'a>(
         writes, symbols, evaluator, ordinals, factory, reuse, keys, None,
     )
 }
+#[allow(clippy::too_many_arguments)]
 pub(super) fn modifier_facts_reused_in<'a>(
     writes: impl ExactSizeIterator<Item = &'a InitializerWrite>,
     symbols: &SymbolTable,
@@ -331,78 +344,118 @@ pub(super) fn modifier_facts_reused_in<'a>(
     keys: &[ModifierKey],
     admission: Option<&super::current_admission::Admission<'_, '_>>,
 ) -> Result<Vec<ModifierFact>, ClassificationError> {
+    collect(writes, Some(ordinals), |write, ordinal| {
+        modifier_fact_one(
+            write,
+            symbols,
+            evaluator,
+            ordinal,
+            factory,
+            reuse,
+            &keys[ordinal],
+            admission,
+        )
+        .map(|(fact, _)| fact)
+    })
+}
+/// One write's modifier fact through its store: the stored fact when its receipt holds, else captured by the recording
+/// evaluator and stored. Returns the stored part (value and receipt) when the store holds the fact.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn modifier_fact_one(
+    write: &InitializerWrite,
+    symbols: &SymbolTable,
+    evaluator: &dyn CapturedInitializerEvaluator,
+    ordinal: usize,
+    factory: ParallelEvaluator<'_>,
+    reuse: InitializerReuse<'_>,
+    key: &ModifierKey,
+    admission: Option<&super::current_admission::Admission<'_, '_>>,
+) -> Result<(ModifierFact, Option<ModifierPart>), String> {
     static ITEM: dm_profile::Accumulator = dm_profile::Accumulator::new("init.modifier.item");
     static VISIT: dm_profile::Accumulator = dm_profile::Accumulator::new("init.modifier.visit");
     static INPUT: dm_profile::Accumulator = dm_profile::Accumulator::new("init.modifier.input_eq");
     let host = Host(reuse.resolver);
-    collect(writes, Some(ordinals), |write, ordinal| {
-        let _item = ITEM.time();
-        let input_timer = INPUT.time();
-        if keys[ordinal].input.as_ref() != write {
-            return capture(write, symbols, evaluator, ordinal);
-        }
-        drop(input_timer);
-        let visit_timer = VISIT.time();
-        let visited = super::current_admission::visit(
+    let _item = ITEM.time();
+    let input_timer = INPUT.time();
+    if key.input.as_ref() != write {
+        return capture(write, symbols, evaluator, ordinal).map(|fact| (fact, None));
+    }
+    drop(input_timer);
+    let visit_timer = VISIT.time();
+    let mut accept = |value: &Arc<ModifierArtifact>| value.input.as_ref() == write;
+    let visited = match admission {
+        Some(admission) => super::current_admission::visit_receipted(
             &reuse.store.modifiers.values,
-            &keys[ordinal].bytes,
-            &host,
+            &key.bytes,
             admission,
-            &mut |value| value.input.as_ref() == write,
+            &mut accept,
         )
-        .0;
-        drop(visit_timer);
-        if let Some(value) = visited {
-            let _ = keys[ordinal].admitted.set(Arc::clone(&value.input));
-            reuse.store.modifiers.hits.fetch_add(1, Ordering::Relaxed);
-            return Ok(value.fact);
-        }
-        let recording = crate::lowering_memo::RecordingResolver::new(&host);
-        let mut result = None;
-        let captured =
-            factory
-                .factory
-                .with_recording_evaluator(factory.engine, &recording, &mut |worker| {
-                    assert!(result.is_none(), "modifier recording factory invoked twice");
-                    result = Some(capture(write, symbols, worker, ordinal));
-                });
-        let fact = if captured {
-            result.ok_or("modifier recording factory omitted operation")??
-        } else {
-            capture(write, symbols, evaluator, ordinal)?
-        };
-        reuse
-            .store
-            .modifiers
-            .recomputed
-            .fetch_add(1, Ordering::Relaxed);
-        if captured {
-            let _ = keys[ordinal].admitted.set(Arc::clone(&keys[ordinal].input));
-            let reads = recording.reads();
-            if let Some(weight) = crate::heap_census::resident_modifier_weight(
-                &keys[ordinal].input,
-                &keys[ordinal].bytes,
-                &reads,
-            ) {
-                let receipt: dm_session::Receipt<_, _, _> = reads.into();
-                let noted = receipt.clone();
-                let stored = reuse.store.modifiers.values.insert_current_qualified_with(
-                    keys[ordinal].bytes.clone().into(),
-                    receipt,
-                    weight,
-                    || ModifierArtifact {
-                        input: Arc::clone(&keys[ordinal].input),
-                        fact,
-                    },
-                );
-                // Held clean in the answer reader index from now: the next request does not prove it read by read.
-                if let Some(admission) = admission.filter(|_| stored.is_some()) {
-                    admission.note_recorded(&noted);
-                }
+        .map(|(value, receipt)| (value, Some(receipt))),
+        None => super::current_admission::visit(
+            &reuse.store.modifiers.values,
+            &key.bytes,
+            &host,
+            None,
+            &mut accept,
+        )
+        .0
+        .map(|value| (value, None)),
+    };
+    drop(visit_timer);
+    if let Some((value, receipt)) = visited {
+        let _ = key.admitted.set(Arc::clone(&value.input));
+        reuse.store.modifiers.hits.fetch_add(1, Ordering::Relaxed);
+        let fact = value.fact;
+        return Ok((fact, receipt.map(|receipt| ModifierPart { value, receipt })));
+    }
+    let recording = crate::lowering_memo::RecordingResolver::new(&host);
+    let mut result = None;
+    let captured =
+        factory
+            .factory
+            .with_recording_evaluator(factory.engine, &recording, &mut |worker| {
+                assert!(result.is_none(), "modifier recording factory invoked twice");
+                result = Some(capture(write, symbols, worker, ordinal));
+            });
+    let fact = if captured {
+        result.ok_or("modifier recording factory omitted operation")??
+    } else {
+        capture(write, symbols, evaluator, ordinal)?
+    };
+    reuse
+        .store
+        .modifiers
+        .recomputed
+        .fetch_add(1, Ordering::Relaxed);
+    let mut part = None;
+    if captured {
+        let _ = key.admitted.set(Arc::clone(&key.input));
+        let reads = recording.reads();
+        if let Some(weight) =
+            crate::heap_census::resident_modifier_weight(&key.input, &key.bytes, &reads)
+        {
+            let receipt: dm_session::Receipt<_, _, _> = reads.into();
+            let noted = receipt.clone();
+            let stored = reuse.store.modifiers.values.insert_current_qualified_with(
+                key.bytes.clone(),
+                receipt,
+                weight,
+                || ModifierArtifact {
+                    input: Arc::clone(&key.input),
+                    fact,
+                },
+            );
+            // Held clean in the answer reader index from now: the next request does not prove it read by read.
+            if let Some(admission) = admission.filter(|_| stored.is_some()) {
+                admission.note_recorded(&noted);
             }
+            part = stored.map(|value| ModifierPart {
+                value,
+                receipt: noted,
+            });
         }
-        Ok(fact)
-    })
+    }
+    Ok((fact, part))
 }
 
 #[cfg(test)]

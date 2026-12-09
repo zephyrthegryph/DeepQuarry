@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use rustydream_image::{ProgramImage, StrId};
+use crate::{ProgramImage, StrId};
 
 /// Builtin variable names the world fills from a type's dedicated fields.
 pub const BUILTIN_NAMES: &[&str] = &[
@@ -121,14 +121,14 @@ pub struct Builtin {
 
 /// The string table of a running world.
 pub struct Names {
-    image: Arc<ProgramImage>,
+    pub(crate) image: Arc<ProgramImage>,
     /// Strings made after load; id = `image.strings.len() + index`.
     extra: Vec<Vec<u8>>,
     /// Content to id for the extra strings and, once built, the image strings.
     index: Option<HashMap<Vec<u8>, StrId>>,
     pub builtin: Builtin,
     /// [`BUILTIN_DEFAULTS`] with their ids, in the table's order.
-    pub defaults: Vec<(StrId, Scope, rustydream_image::Const)>,
+    pub defaults: Vec<(StrId, Scope, crate::Const)>,
 }
 
 impl Names {
@@ -209,7 +209,7 @@ impl Names {
                         }
                     },
                 };
-                (id, *scope, v.map_or(rustydream_image::Const::Null, |x| rustydream_image::Const::Number(x.to_bits())))
+                (id, *scope, v.map_or(crate::Const::Null, |x| crate::Const::Number(x.to_bits())))
             })
             .collect();
         Self { image, extra, index: None, builtin, defaults }

@@ -189,6 +189,23 @@ pub trait Host {
         Err(value)
     }
 
+    /// The value at plain storage slot `slot` of `obj` when it is live and has that slot, with no type guard: for a body's direct
+    /// field site, whose receiver class the generator proved and whose slot the shared layout gave (aot-5, `runtime/docs/aot.md`
+    /// "Fixed field positions"). `None` (a deleted object, one with no such storage) sends the site to the interpreter's op.
+    #[inline]
+    fn slot_get(&self, obj: ObjId, slot: u32) -> Option<Value> {
+        let _ = (obj, slot);
+        None
+    }
+
+    /// Store `value` at plain storage slot `slot` of a live `obj` that has it ([`Host::slot_get`]'s write: the slot is one whose
+    /// write is a plain store); the value back otherwise.
+    #[inline]
+    fn slot_put(&mut self, obj: ObjId, slot: u32, value: Value) -> Result<(), Value> {
+        let _ = (obj, slot);
+        Err(value)
+    }
+
     /// `initial(obj.name)` when the type chain declares no default for it.
     fn initial_var(&mut self, obj: ObjId, name: Name<'_>) -> HostResult<Value> {
         let _ = (obj, name);

@@ -43,6 +43,11 @@ pub struct Entry<H> {
     pub label: &'static str,
     /// [`shape_hash`] of the body it was generated from.
     pub shape: u64,
+    /// 0, or the [`program_fingerprint`] its direct field sites were proven on (aot-5): the body installs only on that program.
+    pub program: u64,
+    /// Its direct field sites' layout, `(class path, variable name, slot, a write)`: the install recomputes each ([`Layout::direct`]) and
+    /// leaves the body off when one differs.
+    pub fields: &'static [(&'static str, &'static str, u32, bool)],
     pub body: NativeBody<H>,
 }
 
@@ -113,16 +118,22 @@ pub struct AotReport {
     pub stale: Vec<String>,
     /// Procs whose shape has a body but that `BWORLD_AOT` did not select.
     pub not_selected: usize,
+    /// Bodies with direct field sites (aot-5) and how many of them were left off: proven on another program, or a site's slot
+    /// differs from the layout now.
+    pub pinned: usize,
+    pub pinned_off: usize,
 }
 
 impl AotReport {
     pub fn summary(&self) -> String {
         format!(
-            "aot: {} generated bodies, {} procs installed, {} stale, {} not selected",
+            "aot: {} generated bodies, {} procs installed, {} stale, {} not selected, {} with direct fields ({} left off)",
             self.offered,
             self.installed,
             self.stale.len(),
-            self.not_selected
+            self.not_selected,
+            self.pinned,
+            self.pinned_off
         )
     }
 }
@@ -174,16 +185,34 @@ impl Vm {
     /// it. Replaces what was installed before.
     pub fn install_aot<H: Host + 'static>(&mut self, entries: &[Entry<H>], select: &Select) -> AotReport {
         let image = self.image.clone();
+        let shapes: Vec<u64> = (0..image.procs.len()).map(|i| shape_hash(&image, ProcId(i as u32))).collect();
+        // Bodies with direct field sites (aot-5, `runtime/docs/aot.md` "Fixed field positions") install only on the program they
+        // were proven on, and only while each site's slot is what the layout gives now.
+        let mut report = AotReport::default();
+        let pinned = entries.iter().any(|e| e.program != 0);
+        let program = if pinned { program_fingerprint(&image, &shapes) } else { 0 };
+        let mut layout = pinned.then(|| Layout::new(image.clone()));
         let mut by_shape: std::collections::HashMap<u64, NativeBody<H>> = std::collections::HashMap::with_capacity(entries.len());
         for e in entries {
+            if e.program != 0 {
+                report.pinned += 1;
+                let fits = e.program == program && layout.as_mut().is_some_and(|l| e.fields.iter().all(|(c, n, slot, write)| l.direct_by_text(c, n, *write) == Some(*slot)));
+                if !fits {
+                    report.pinned_off += 1;
+                    if std::env::var_os("BWORLD_AOT_TRACE").is_some() {
+                        eprintln!("aot: {} left off: proven on program {:016x}, this is {program:016x}, or a field slot moved", e.label, e.program);
+                    }
+                    continue;
+                }
+            }
             by_shape.entry(e.shape).or_insert(e.body);
         }
-        let mut report = AotReport { offered: by_shape.len(), ..AotReport::default() };
+        report.offered = by_shape.len();
         let mut table: Vec<Option<NativeBody<H>>> = vec![None; image.procs.len()];
         // Paths that still have a proc of a generated shape (the rest of the labels are stale).
         let mut fresh: std::collections::HashSet<&[u8]> = std::collections::HashSet::new();
         for (i, d) in image.procs.iter().enumerate() {
-            let shape = shape_hash(&image, ProcId(i as u32));
+            let shape = shapes[i];
             let Some(body) = by_shape.get(&shape) else { continue };
             let path = d.path.map(|p| image.string(p)).unwrap_or(b"");
             fresh.insert(path);
@@ -303,6 +332,74 @@ impl std::hash::Hasher for Fnv {
             self.byte(b);
         }
     }
+}
+
+/// The field layout a generated body's direct sites use (aot-5, `runtime/docs/aot.md` "Fixed field positions"): the host's own
+/// slots ([`rustydream_image::layout::types::TypeTable`], the table bworld stores objects by) and the names the field cache never
+/// caches. The generator asks it which sites may read a slot directly; the install asks it again for each site of a body.
+pub struct Layout {
+    image: Arc<ProgramImage>,
+    names: rustydream_image::layout::names::Names,
+    types: rustydream_image::layout::types::TypeTable,
+    /// Names some type declares `var/global` (the object's variable is the global): never a slot.
+    static_names: Vec<bool>,
+    /// `/regex`: its objects keep their variables in the interpreter (`fieldic.rs`).
+    regex: Option<rustydream_image::TypeId>,
+}
+
+impl Layout {
+    pub fn new(image: Arc<ProgramImage>) -> Self {
+        let names = rustydream_image::layout::names::Names::new(image.clone());
+        let types = rustydream_image::layout::types::TypeTable::build(&image, &names);
+        let static_names = crate::fieldic::static_decl_names(&image);
+        let regex = types.by_path("/regex");
+        Layout { image, names, types, static_names, regex }
+    }
+
+    /// The slot a body may read (with `write`, also store plainly) for `name` on an object of `class` or a subtype: the class
+    /// stores it at one slot in its whole subtree ([`TypeTable::stored_field`](rustydream_image::layout::types::TypeTable::stored_field)),
+    /// and none of the field cache's exclusions applies (the static form of `fieldic.rs` `ic_cacheable`: `vars`, `parent_type`,
+    /// a `var/global` name, a class whose subtree meets `/regex`). `None`: the site keeps the field cache.
+    pub fn direct(&self, class: rustydream_image::TypeId, name: rustydream_image::StrId, write: bool) -> Option<u32> {
+        if crate::fieldic::uncached_name(&self.image, &self.static_names, name) {
+            return None;
+        }
+        if let Some(r) = self.regex {
+            if self.types.is_a(class, r) || self.types.is_a(r, class) {
+                return None;
+            }
+        }
+        let f = self.types.stored_field(&self.names, class, name)?;
+        (!write || f.plain_write).then_some(f.slot)
+    }
+
+    /// [`Layout::direct`] by class path and variable name (what an [`Entry`] lists, with whether a site writes). A name the
+    /// program does not spell gets a new id, which no type has: `None`.
+    pub fn direct_by_text(&mut self, class: &str, name: &str, write: bool) -> Option<u32> {
+        let t = self.types.by_path(class)?;
+        let n = self.names.intern(name.as_bytes());
+        self.direct(t, n, write)
+    }
+
+    pub fn type_by_path(&self, path: &str) -> Option<rustydream_image::TypeId> {
+        self.types.by_path(path)
+    }
+}
+
+/// What a proof about receivers was made on (aot-5): every proc's [`shape_hash`] in proc order, and the program's types,
+/// globals and map instances as stored (their variables, defaults and overrides), so any change anywhere gives another value.
+pub fn program_fingerprint(image: &ProgramImage, shapes: &[u64]) -> u64 {
+    use std::hash::Hasher as _;
+    let mut h = Fnv::new();
+    h.u32(shapes.len() as u32);
+    for s in shapes {
+        h.u32(*s as u32);
+        h.u32((*s >> 32) as u32);
+    }
+    let d = image.data_fingerprint();
+    h.u32(d as u32);
+    h.u32((d >> 32) as u32);
+    h.finish()
 }
 
 /// The shape of `proc`'s body: what a generated body depends on. Opcodes, the instruction count, and per operand its kind with
@@ -764,6 +861,73 @@ pub fn xk<H: Host, const K: u8, const T: u8>(cx: &mut Cx<'_, H>, pc: usize) -> u
         _ => return cx.leave(pc, fl),
     };
     cx.post(r)
+}
+
+/// The receiver of a direct field site (aot-5): `R` 0 `src`, 1 local `i`, 2 argument `i`, 3 the Cache register.
+#[inline(always)]
+fn direct_recv<H: Host, const R: u8>(cx: &mut Cx<'_, H>, i: u32) -> Option<crate::ids::ObjId> {
+    let f = Vm::frame(cx.fib);
+    let v = match R {
+        0 => Some(&f.src),
+        1 => f.locals.get(i as usize),
+        2 => f.args.get(i as usize),
+        _ => Some(&f.cache),
+    };
+    match v {
+        Some(Value::Obj(o)) => Some(*o),
+        _ => None,
+    }
+}
+
+/// `recv.name` at a direct site (aot-5, `runtime/docs/aot.md` "Fixed field positions"): the generator proved the receiver is
+/// an object of a class that stores the name at `slot` (or null), so the value is read from the slot with no field-cache entry
+/// and no type guard. What the op does besides the read is kept: the receiver becomes the Cache register (not for a Cache
+/// receiver), the value is `live()`, the reclaim check follows. A receiver that is not a live object with that storage (null, a
+/// deleted object) runs the interpreter's op (`K`, the decoded form's tag), which raises or answers exactly as before.
+#[inline(never)]
+pub fn field_get<H: Host, const R: u8, const K: u8>(cx: &mut Cx<'_, H>, pc: usize, i: u32, slot: u32) -> usize {
+    if let Some(o) = direct_recv::<H, R>(cx, i) {
+        if let Some(v) = cx.host.slot_get(o, slot) {
+            if R != 3 {
+                cx.vm.set_cache(cx.host, cx.fib, Value::Obj(o));
+            }
+            let v = Vm::live(cx.host, v);
+            cx.fib.stack.push(v);
+            return cx.post(FALL);
+        }
+    }
+    xk::<H, K, 0>(cx, pc)
+}
+
+/// `recv.name = v` at a direct site (aot-5): the slot is one whose write is a plain store ([`Layout::direct`] with `write`).
+/// As [`field_get`], a receiver that is not a live object with that storage, or an empty stack, runs the interpreter's op.
+#[inline(never)]
+pub fn field_set<H: Host, const R: u8, const K: u8>(cx: &mut Cx<'_, H>, pc: usize, i: u32, slot: u32) -> usize {
+    if cx.fib.stack.len() > Vm::frame(cx.fib).base {
+        if let Some(o) = direct_recv::<H, R>(cx, i) {
+            let v = cx.fib.stack.pop().unwrap_or(Value::Null);
+            infer_note!(cx.host, crate::infercheck::Place::Field(cx.host.type_of(o), field_name(cx, pc)), &v);
+            match cx.host.slot_put(o, slot, v) {
+                Ok(()) => {
+                    if R != 3 {
+                        cx.vm.set_cache(cx.host, cx.fib, Value::Obj(o));
+                    }
+                    return cx.post(FALL);
+                }
+                Err(v) => cx.fib.stack.push(v),
+            }
+        }
+    }
+    xk::<H, K, 0>(cx, pc)
+}
+
+/// The variable name of the field form at `pc` (the store check's note, `infer-check` builds only).
+#[cfg(feature = "infer-check")]
+fn field_name<H: Host>(cx: &Cx<'_, H>, pc: usize) -> rustydream_image::StrId {
+    match cx.fast[pc] {
+        Fast::SetLocalField { name, .. } | Fast::SetSrcField { name, .. } | Fast::SetCacheField { name, .. } => name,
+        _ => rustydream_image::StrId(0),
+    }
 }
 
 /// A decoded form other than the one the body was generated for (it cannot be: the shape matched): the interpreter's step.

@@ -3942,9 +3942,10 @@ Visited / changed per request (load-independent; before → after, the same on e
 
 Ranked by the CPU-s they still cost on a structural request (`rmarks.py` over l-a2, rmvar 15 CPU-s; /obj shapes larger):
 
-- Init (2.5-4.8 CPU-s): classification, modifier facts, locators and the class projection walk the 200,838 initializer
-  writes the startup plan rebuilds each request, each a memo hit. Covering it needs the plan's writes by delta (which
-  declaration rows changed) and the classified output kept and patched, token issuance included. Not started.
+- Init (about 2.3 CPU-s on rmvar after 7a, 7b and 7d): classification takes kept owners whole and the projection
+  recomputes only changed owners, but every request still walks every write in the plan producer's draft, the token
+  finish (a shift re-issues every token: 7c, needs late-bound tokens) and the startup allocation (execution order and
+  capture; by delta needs its positions re-keyed, the same late binding).
 - Frontend tree update (1.4 CPU-s; 7.2 on objaddvar#1): identity refresh, dependency capture and publication over the
   whole tree; needs the tree update by declaration delta.
 - Compose (1.2-4.7 CPU-s): a full compose whenever a key is removed or a procedure declaration added or cut (rmproc,
@@ -3952,11 +3953,196 @@ Ranked by the CPU-s they still cost on a structural request (`rmarks.py` over l-
 - Link (1-2.5 CPU-s): class strings (275k) and table assignment walk everything; replay after any unit move.
 - ABI batch inputs (0.4-5.2 CPU-s, objaddvar#1 the most): the batch inputs are rebuilt and hashed per unit when the
   callable roster changes.
-- Kept units after a file is added or removed (dmeadd, dmerm): 68,391 units are completed again because their source
-  location's encounter ordinal moved (`UnitCert::check` "source"); a rebase of the origin would keep them, as it does for a
-  moved span. A body added (dmeadd) keeps the carry rows but not the kept units (no unit for the new position).
+- Kept units after a file is added or removed (dmeadd, dmerm): piece 8.
 - Per-request walks that remain cheap but are walks: the source checks' pass over the body list (a hash lookup per
   body), the lowering carry's move by identity (one hash map of the rows when the roster changes length), the rebind's
   value answers (176k, all proven equal; a `ProcedureStatic` and value answer index would cut them).
 - `units_dirty_since` prunes at the asking mark: correct for its one reader (the lowering carry); a second reader needs a
   log.
+
+### Piece 7: init by delta (design, lane 21, 2026-12-08)
+
+Today every structural request walks the 200,838 initializer writes four times (modifier keys, modifier facts, locators,
+values) plus the finish, the allocation, the class projection's member loop and the fragment/assembly key maps. Each
+step is a memo hit, but the hit itself is per-write work (`classify_one_keyed_grouped_in` enters the recording
+evaluator, re-visits the receipt's reads and binds), and every retained structure is positional: `Preparation` and the
+token roster match only when every position's owner and identity are the same, so one inserted or removed write rebuilds
+them all.
+
+The model applied to init:
+
+- **Rows by key.** A write's key is its declaration row (`DeclarationKey`: owner, family, occurrence) and its index
+  within that row's writes; a procedure static's key is its `ProcedureStaticIdentity`. The plan producer keeps, per key,
+  the row's writes and origins (`Arc`), and builds the next plan from `KeyedDeclarations::delta_since`: an unchanged key
+  takes its previous rows, a changed key is captured again, and the emission order is spliced (an `order_changed` delta,
+  or none, captures everything, as today).
+- **Classified rows by key.** The classification keeps, per key, the classified write before token issuance (its
+  modifier fact, semantic classification and pending write) with the receipt's leaves in the reader index
+  (`note_recorded`, piece 3). A key whose row is the previous `Arc` and whose leaves are clean is taken as it is: no
+  evaluator, no admission, no bind. Only changed keys and keys a changed answer reached take today's path.
+- **Positional outputs are renumbered only where they changed.** Token ids, source ordinals, group indices and
+  `runtime_writes` are dense in source order and are output bytes (dmb-equiv against a cold compile holds them to the cold
+  numbering). A delta with no write added or removed changes no position: the previous numbering stands and only the
+  changed rows are re-issued in place. A delta that adds or removes writes shifts every later position; those positions
+  are changed values and are renumbered (pointer moves, no semantic work). The assembly receipt key uses the default's
+  canonical bytes instead of its token id, so a shift does not miss every assembly.
+- **Consumers by key.** The fragment key map and the group bindings are patched for the changed keys; the class
+  projection visits the owners whose member rows or ancestry changed (`ChangeSince::owner_name_dirty`, as the rebind's
+  `Reach`) and keeps the other owners' projections; the startup allocation's `AllocationInput`/`FinalInput` compare
+  only the changed global keys.
+
+Order of work: (a) classified rows by key with the in-place delta (no add/remove: addvar-in-place shapes, body edits of
+initializers, objaddvar#2); (b) rows by key in the plan producer; (c) the add/remove renumbering; (d) the projection and
+allocation by owner. Each lands with its verify (`DMB_INIT_VERIFY`-style: the full walk is run and compared, as the
+lowering carry's verify does) and medians.
+
+### Piece 7a: classification rows by key (landed)
+
+`initializer_policy/classification/keyed_rows.rs`. A published request leaves, per initializer write, its row: the
+write, its modifier fact, the classified write before token issuance, the two store variants and the receipts that
+admitted them. The row key is the write's existing modifier key (context digest, `fragment_locator`, and the count of
+earlier writes of the same lexical owner with that locator: the key includes the owner, so counting per owner gives the
+bytes the global count gave), so a write keeps its key while writes are added or removed around it. Rows are grouped by
+lexical owner; an owner whose rows are all kept is kept as one shared pointer. The next request looks each write up (its
+own position in its owner first, a per-owner index only when that misses) and takes the row as it is when the write is
+equal, the class key is the row's and both receipts hold (`first_changed_receipted`: a leaf the reader index holds clean
+costs one lookup): no store visit, no recording evaluator, no bind, no modifier evaluation. The pending lease takes the
+published claims in one pass and releases those of rows not kept; when the published claims do not match the rows the
+request falls back to today's `retain_current_keys`. Token ids, groups and source ordinals are issued by
+`finish_pending_shared` from the rows (dense, source order: the renumbering); with no position shifted the roster's
+positional check still reuses the previous tokens. `Preparation` keeps only the buckets; its positional `Locations`
+and `ModifierLocations` are deleted.
+
+`DMB_INIT_VERIFY=1` runs the store path for every write as well and compares facts, classified writes, tokens and
+groups (`native init verify: N writes compared, M differ`). Verified (v21m1, v21n2: warm newtype addvar rmvar rmproc
+dmeadd dmerm revert, every verify mode): 0 differ on every shape, images equivalent, dmb-equiv only
+`order.var_name_strings`. Writes through the store path / kept by key: newtype 2 / 200,847, addvar 1 / 200,849, rmvar 0 /
+200,849, dmeadd 4 / 200,847, rmproc, dmerm, revert 0 / all (before: every write visited the stores, 200,840 hits).
+Classification wall 0.68-0.80 s to 0.25-0.30 s on the structural shapes. Unit test
+`added_and_removed_writes_keep_every_other_row_and_renumber_tokens`.
+
+Medians of 3 interleaved sessions (l-a4/a6/a7 the landed pieces 3-6, n-a4/a6/a7 with 7a; CPU-s whole request, the
+machine under other lanes' load, so differences under about 1 CPU-s are noise):
+
+| shape | before | after | | shape | before | after |
+|---|---|---|---|---|---|---|
+| warm | 151.4 | 151.1 | | header | 21.7 | 20.2 |
+| noop | 1.6 | 1.4 | | rmproc | 26.4 | 26.3 |
+| newtype | 30.9 | 30.8 | | reparent | 24.4 | 25.1 |
+| addvar | 19.4 | 18.9 | | midtype | 20.5 | 18.7 |
+| rmvar | 20.5 | 19.9 | | dmeadd | 23.4 | 23.4 |
+| body | 4.3 | 4.5 | | rmtype | 25.7 | 24.8 |
+| addstr | 7.8 | 7.5 | | dmerm | 28.1 | 28.7 |
+| dropstr | 5.5 | 4.9 | | revert | 24.4 | 24.4 |
+
+The classification's 0.4-0.5 s of wall is the measurable part; the rest of init (locators, values, the token finish, the
+projection and the allocation) still walks every write and is 7b-7d.
+
+### Piece 7b: the remaining classification passes from the keyed rows (landed)
+
+`initializer_policy/classification/parallel.rs` (`take_owner_whole`), `dm-tree/src/initializers.rs`
+(`finish_declaration_draft`). 7a still computed, for every write, its modifier key bytes (context, `fragment_locator`,
+the per-owner dup count) and class key before it could look its row up. 7b takes an owner bucket whole by position when
+its writes are its rows: the bucket has as many writes as the owner's kept rows, each row's input is the same `Arc` as
+the write at its position, the row's modifier and class contexts are the bucket's, and every modifier receipt holds. Then
+the rows are the bucket's `Keyed` entries as they are: no locator, no key bytes, no dup map. An owner that fails any test
+(a write added, removed or moved inside it, a changed answer) takes 7a's keyed path. The plan producer passes its symbol
+table to `finish_declaration_draft`, so the draft's rows are not interned a second time, and its captures index is a
+dense vector by occurrence id instead of a hash map.
+
+Not done: the plan producer's rows by declaration key. The draft is positional and cheap per write (0.12 s), and its
+writes are compared by `Arc` downstream; keying it would add a key map at the producer to save less than it costs.
+
+Verify: `DMB_INIT_VERIFY=1` recomputes every bucket's modifier key bytes and class keys with the dup maps and compares
+them with the taken rows (`modifier or class key` differences in the `native init verify` line). Census line:
+`native init rows: ...; owners taken by position N (W writes, no key computed)`; `census.py` row `init.owners_whole`.
+Unit test `an_owner_whose_writes_are_its_rows_is_taken_whole_by_position` (interleaved owners; unchanged, removed,
+moved and added writes; a changed answer).
+
+### Piece 7c: add/remove renumbering (recorded, not done)
+
+Token ids are first-encounter dense ids (`Tokens::issue_shared`) and are embedded in values: the
+`DefaultValue::InitializerExpression { token, .. }` of the class projection's payloads, the assembly's
+`GroupWrite.default` (its reuse key) and the emitted fragments. Renumbering by pointer moves means the token is bound
+late (a slot the payload names, filled at emission), which is a change to every codegen reader of the token; within this
+model it is a new value shape, not a patch, and it is larger than this lane. Today a shift re-issues all tokens
+(`finish_pending_shared`, 0.07-0.12 s) and the assembly key misses after the shift point. Source ordinals, groups and
+`runtime_writes` follow the token issue and stay with it.
+
+### Piece 7d: consumers by key (landed in part)
+
+- **Class projection** (`class_projection.rs`, `class_projection/retained.rs`): the default index is a dense vector by
+  occurrence id (was a hash map of 386k), the seen set a bit vector, the retained owners a vector by type index. The
+  projection keeps every owner whose member rows are unchanged from the store; only changed owners are recomputed.
+  Census line `native init projection: K owners kept from the store, R recomputed, D declined; ...`, row
+  `init.projection`.
+- **Method roster by delta** (`class_projection/method_roster.rs`, `MethodRoster::after`): the previous roster's inputs are
+  compared by common prefix and suffix; the window between (at most 128 inputs, else the roster is produced whole and the
+  line says why) names the affected procedure keys; their declarations and chains are rebuilt from a scan, the other
+  chains are kept with their first index shifted, and membership is recomputed. Line
+  `native init methods: delta (N of M inputs in the window, G of C chains rebuilt, K kept)`; under `DMB_INIT_VERIFY`
+  the roster is also produced whole and compared (`native init methods verify: C chains compared, D differ`). Unit test
+  `a_roster_after_added_removed_and_moved_inputs_equals_one_produced_whole`.
+- **Admission coverage** (`class_initialization.rs`): dense vectors by occurrence id in place of hash sets.
+- **Startup allocation**: not by delta. Its inputs hold positions (encounter ordinals, body declaration positions) and
+  its per-write facts read `source_text` and `expression_facts`, so comparing only changed keys needs the positions
+  re-keyed first (the same late binding as 7c). It now has detail timers (`init.allocation.capture`, `lookup`, `issue`,
+  `final_input`, `final_lookup`, `finalize`, `execution_order`) to show where its 0.55 s goes.
+
+Verified (21q; e21-16 newtype addvar rmvar rmproc, e21-17 dmeadd dmerm revert; every verify mode): no MISMATCH, `native
+init verify` 0 differ (200,846-200,849 writes and tokens), `native init methods verify` 0 differ (132,984-132,986 chains),
+images and compose verify 0, equivalent after revert, dmb-equiv against cold only `order.var_name_strings`.
+
+| shape | writes through stores | owners taken by position (of) | projection kept / recomputed | method chains rebuilt / kept |
+|---|---|---|---|---|
+| newtype | 2 | 40,229 (40,230) | 51,570 / 1 | roster unchanged |
+| addvar | 1 | 40,229 (40,230) | 51,570 / 1 | roster unchanged |
+| rmvar | 0 | 40,229 (40,230) | 51,570 / 1 | roster unchanged |
+| rmproc | 0 | 40,230 (40,230) | 51,570 / 1 | 1 / 132,984 |
+| dmeadd | 4 | 40,229 (40,232) | 51,569 / 4 | 2 / 132,984 |
+| dmerm | 0 | 40,230 (40,230) | 51,571 / 0 | 1 / 132,984 |
+| revert | 0 | 40,228 (40,228) | 51,569 / 0 | 1 / 132,983 |
+
+Medians of 3 interleaved sessions (p-d1/d2/d3 = 21p, the 7a landing; q-d1/d2/d3 = 21q with 7b and 7d; CPU-s whole
+request). The machine was under heavy and changing load from other lanes during these runs (a first p-d2 hit the
+1700 s session cap at `header` and was rerun; noop ranged 1.4-66 CPU-s), so whole-request differences here are noise.
+The stage timers are what the pieces move:
+
+| shape | before | after | | shape | before | after |
+|---|---|---|---|---|---|---|
+| warm | 48.7 | 122.9 | | header | 19.9 | 19.3 |
+| noop | 3.3 | 5.8 | | rmproc | 24.3 | 22.9 |
+| newtype | 27.7 | 25.5 | | reparent | 5.9 | 23.2 |
+| addvar | 49.8 | 16.8 | | midtype | 18.2 | 18.3 |
+| rmvar | 29.4 | 21.2 | | dmeadd | 11.9 | 21.4 |
+| body | 18.0 | 4.5 | | rmtype | 23.3 | 23.9 |
+| addstr | 7.1 | 7.4 | | dmerm | 26.4 | 27.6 |
+| dropstr | 10.2 | 5.1 | | revert | 26.4 | 24.3 |
+
+Stage timers on rmvar (same sessions): `init.class_projection` 0.36-0.65 s before, 0.10-0.18 s after;
+`startup.finish_draft` 0.16-0.22 s before, 0.07-0.12 s after; the init span (`cold.abi_prepared` to
+`cold.initializers_done`, `rmarks.py`) 2.4-2.9 CPU-s before, median 2.3 (1.8-3.0) after. The new allocation timers
+show its cost is the execution order (`init.allocation.execution_order` 0.18-0.61 s, inside `finalize`) and the capture
+(0.11-0.21 s), not the lookups.
+
+### Piece 8: kept units across a file added to or removed from the include order
+
+A file added to or removed from the include order shifts the include numbering (encounter ordinal, include occurrence and
+chain) of every later file, and `UnitCert::check` called those units dirty ("source": 68,391 units completed again on
+dmeadd and dmerm). A unit whose source location names the same place (`same_place`: path, semantic path, line, span,
+macro expansions; the span's offsets, not its file id, which is include numbering too) and whose setting origins do too
+only moved: it is rebased like a unit whose expanded span moved (`rebase_origin` replaces the origin, which holds the
+location). A place that differs reports which part (`source path`, `source line`, `source span`, `source macro
+expansions`). `DMB_LOWERING_VERIFY=1` compares the rebased kept units with the walk.
+
+Verified (e21-13, warm dmeadd dmerm revert, every verify mode): dmeadd 75,300 moved and rebased, 5 dirty (the added
+body, 1 changed code, 3 "moved, not rebased"); dmerm and revert 75,300-75,301 moved and rebased, 3 dirty; kept units
+verify 127,638-127,639 positions compared, 0 differ; images equivalent after revert (dmb-equiv only
+`order.var_name_strings`). Before (e21-12): 75,296-75,298 dirty by "source", 52,345 positions compared. The first
+attempt compared the whole span and kept nothing (the span holds the file id); the reason split above found it.
+
+Medians of 3 interleaved sessions (n-c1..3 piece 7a, p-c1..3 with piece 8; CPU-s): dmeadd 27.5 to 25.7, dmerm 27.1 to
+25.1, warm 109.5 / 108.7. (revert 11.1 / 1.6 depends on whether the warm session record is still on disk, not on the
+piece.) What dmeadd and dmerm still cost is the full compose (an added or removed procedure chain declines the class set:
+about 4 CPU-s, the compose-on-removals item) and the link (3.3-3.9 CPU-s).
+

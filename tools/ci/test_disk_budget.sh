@@ -27,6 +27,10 @@ policy = files-lru
 depth = 2
 cap_mb = 2
 keep = 1
+[cache.bins]
+policy = files-lru
+cap_mb = 2
+glob = *.bin|*.seg
 [cache.targets]
 policy = cargo-units
 cap_mb = 100
@@ -90,6 +94,15 @@ cprofile "$TOOLS_CACHE_ROOT/targets/pool-8/t/debug" "6 days ago" 3
 cprofile "$TOOLS_CACHE_ROOT/targets/perm-wt/t/debug" "6 days ago" 3
 # lane4: nothing but leftovers, idle: the owner directory goes whole
 mkdir -p "$TOOLS_CACHE_ROOT/targets/lane4/tmp"; mk "$TOOLS_CACHE_ROOT/targets/lane4/tmp/x" 100 "3 days ago"; touch -d "3 days ago" "$TOOLS_CACHE_ROOT/targets/lane4/tmp" "$TOOLS_CACHE_ROOT/targets/lane4"
+# a glob table (the dmbc analysis stores: one directory per image, *.bin): four 1 MB matching files against 2 MB go oldest first; a file the
+# glob does not name is not the table's and stays, however old. Before the g2r fix every glob expression ended in a stray `}` and matched nothing.
+for i in 1 2 3; do mkdir -p "$TOOLS_CACHE_ROOT/bins/img$i"; mk "$TOOLS_CACHE_ROOT/bins/img$i/persist-$i.bin" 1048576 "$((i + 1)) days ago"; done
+mk "$TOOLS_CACHE_ROOT/bins/img1/seg.seg" 1048576 "6 days ago"; mk "$TOOLS_CACHE_ROOT/bins/img1/notes.txt" 1048576 "9 days ago"
+# a cargo 1.100 profile (the build-dir layout: .cargo-lock, build/<package>/<hash>/fingerprint, no .fingerprint), idle and over the 2 MB
+# per-owner cap: it is a unit and goes whole like any other. A .fingerprint-only search found none, so no cargo target was ever evicted.
+d="$TOOLS_CACHE_ROOT/targets/lane6/t/release"; mkdir -p "$d/build/pkg/0f05/fingerprint" "$d/deps"; : >"$d/.cargo-lock"
+for i in 1 2 3; do mk "$d/build/pkg/0f05/out$i.rlib" 1048576 "6 days ago"; done; mk "$d/build/pkg/0f05/fingerprint/lib" 10 "6 days ago"
+touch -d "6 days ago" "$d/.cargo-lock" "$d/build/pkg/0f05/fingerprint" "$d/build/pkg/0f05" "$d/build/pkg" "$d/build" "$d/deps" "$d"
 # files-lru with keep: three 1 MB files against 2 MB; the oldest goes and the newest is kept
 for i in 1 2 3; do mk "$TOOLS_CACHE_ROOT/logs/f$i.dat" 1048576 "$((i + 1)) days ago"; done
 # unknown directory (old), unknown directory (busy), unknown stray file (old), a state dir
@@ -124,6 +137,9 @@ cprofile "$TOOLS_CACHE_ROOT/cargo/pool-8-topic/debug" "6 days ago" 3
 cprofile "$TOOLS_CACHE_ROOT/cargo/codex-live/debug" "1 minute ago" 3
 # compiler slots (pool-c*/tools/dmb/target): an idle unleased slot loses the profile whole, a leased one never does
 for w in pool-c8 pool-c9; do mkdir -p "$WORKTREE_ROOT/$w/tools/dmb/target"; git init -q "$WORKTREE_ROOT/$w"; cprofile "$WORKTREE_ROOT/$w/tools/dmb/target/debug" "6 days ago" 3; done
+# a reserved slot (pool-c2, not leased): its owner manages it by hand, so neither its own target nor its cargo-targets directory is touched
+mkdir -p "$WORKTREE_ROOT/pool-c2/tools/analyze/target"; git init -q "$WORKTREE_ROOT/pool-c2"; cprofile "$WORKTREE_ROOT/pool-c2/tools/analyze/target/dev-fast" "9 days ago" 3
+cprofile "$TOOLS_CACHE_ROOT/targets/pool-c2/dmb/debug" "9 days ago" 3
 : >"$TOOLS_CACHE_ROOT/lane-pool/pool-c9.lease"
 
 dry="$(bash tools/disk_budget.sh enforce --dry-run 2>&1)"
@@ -151,6 +167,10 @@ check "cargo dir: a profile modified a minute ago is kept whole" '[ "$(ls "$TOOL
 check "compiler slot: an idle unleased pool-c target loses its profile whole" '[ ! -e "$WORKTREE_ROOT/pool-c8/tools/dmb/target/debug" ]'
 check "compiler slot: a leased pool-c target is never touched" '[ "$(ls "$WORKTREE_ROOT/pool-c9/tools/dmb/target/debug/deps" | wc -l)" = 3 ]'
 check "cargo: no tombstone is left behind" '[ -z "$(find "$TOOLS_CACHE_ROOT/targets" "$WORKTREE_ROOT" -name ".evicting-*" 2>/dev/null)" ]'
+check "glob table: matching files go oldest first down to the cap (one directory per image)" '[ ! -f "$TOOLS_CACHE_ROOT/bins/img1/seg.seg" ] && [ ! -f "$TOOLS_CACHE_ROOT/bins/img3/persist-3.bin" ] && [ -f "$TOOLS_CACHE_ROOT/bins/img1/persist-1.bin" ] && [ -f "$TOOLS_CACHE_ROOT/bins/img2/persist-2.bin" ]'
+check "glob table: a file the glob does not name stays, however old" '[ -f "$TOOLS_CACHE_ROOT/bins/img1/notes.txt" ]'
+check "reserved slot: an unleased pool-c2 keeps its own cargo target and its cargo-targets directory" '[ -d "$WORKTREE_ROOT/pool-c2/tools/analyze/target/dev-fast/deps" ] && [ -d "$TOOLS_CACHE_ROOT/targets/pool-c2/dmb/debug/deps" ]'
+check "cargo: a cargo 1.100 profile (.cargo-lock, no .fingerprint) is a unit and goes whole" '[ ! -d "$TOOLS_CACHE_ROOT/targets/lane6/t/release" ]'
 check "files-lru: the oldest file goes, the newest is kept" '[ ! -f "$TOOLS_CACHE_ROOT/logs/f3.dat" ] && [ -f "$TOOLS_CACHE_ROOT/logs/f1.dat" ]'
 check "unknown directory that is not clearly a cache is reported, not removed" '[ -d "$TOOLS_CACHE_ROOT/mystery" ] && grep -q "not clearly a cache" <<<"$out"'
 check "unknown directory that is clearly a cache (dmb-*) is removed when idle" '[ ! -d "$TOOLS_CACHE_ROOT/dmb-probe-old" ]'
@@ -238,6 +258,55 @@ check "over cap: a table held over its cap by leased slots is reported with the 
 mk "$TOOLS_CACHE_ROOT/units/grow.dat" 5242880 "1 minute ago"
 st="$(bash tools/disk_budget.sh status 2>&1)"
 check "status: sizes are measured now, not read from the index" 'grep -Eq "^  units +([5-9]|[1-9][0-9]) MB" <<<"$st"'
+# A target a live build writes (dmb-dev, 2026-12-09: a lane's private compiler target was emptied mid-build): its cargo slot's owner names it
+# as target=, and nothing under it is evicted, whatever its mtimes (one large crate compiles for 10 minutes without touching a directory,
+# longer than the 5-minute idle window under the floor), in a cargo-units table and in a children-lru one.
+cat >>"$T/m.toml" <<'TOML'
+[cache.devt]
+policy = cargo-units
+cap_mb = 1
+[cache.devc]
+policy = children-lru
+cap_mb = 1
+TOML
+cprofile "$TOOLS_CACHE_ROOT/devt/0123abcd/dev-fast" "6 days ago" 3; : >"$TOOLS_CACHE_ROOT/devt/0123abcd/dev-fast/.cargo-lock"; touch -d "6 days ago" "$TOOLS_CACHE_ROOT/devt/0123abcd/dev-fast/.cargo-lock" "$TOOLS_CACHE_ROOT/devt/0123abcd/dev-fast"
+cprofile "$TOOLS_CACHE_ROOT/devt/idle0000/dev-fast" "7 days ago" 3; : >"$TOOLS_CACHE_ROOT/devt/idle0000/dev-fast/.cargo-lock"; touch -d "7 days ago" "$TOOLS_CACHE_ROOT/devt/idle0000/dev-fast/.cargo-lock" "$TOOLS_CACHE_ROOT/devt/idle0000/dev-fast"
+unit "$TOOLS_CACHE_ROOT/devc/building" "6 days ago"; unit "$TOOLS_CACHE_ROOT/devc/idle" "7 days ago"
+mkdir -p "$TOOLS_CACHE_ROOT/slots/cargo/slot.2"
+printf 'kind=bash\npid=1\nworktree=E:/projects/dq-wt/somewhere\ntarget=%s\n' "$TOOLS_CACHE_ROOT/devt/0123abcd" >"$TOOLS_CACHE_ROOT/slots/cargo/slot.2/owner"
+mkdir -p "$TOOLS_CACHE_ROOT/slots/cargo/slot.3"
+printf 'kind=bash\npid=1\nworktree=E:/projects/dq-wt/elsewhere\ntarget=%s\n' "$TOOLS_CACHE_ROOT/devc/building/target" >"$TOOLS_CACHE_ROOT/slots/cargo/slot.3/owner"
+out="$(bash tools/disk_budget.sh enforce --force --aggressive 2>&1)"
+check "live target: a cargo profile a held cargo slot names as target= is never evicted, even under the floor" '[ "$(ls "$TOOLS_CACHE_ROOT/devt/0123abcd/dev-fast/deps" | wc -l)" = 3 ] && grep -q "protected (a live build writes it): .*devt/0123abcd/dev-fast" <<<"$out"'
+check "live target: an idle target beside it still goes whole" '[ ! -e "$TOOLS_CACHE_ROOT/devt/idle0000/dev-fast" ]'
+check "live target: a children-lru unit that holds a live target is kept" '[ -f "$TOOLS_CACHE_ROOT/devc/building/blob" ] && [ ! -e "$TOOLS_CACHE_ROOT/devc/idle" ]'
+rm -rf "$TOOLS_CACHE_ROOT/slots/cargo/slot.2" "$TOOLS_CACHE_ROOT/slots/cargo/slot.3"
+
+# A directory unit with a file a running process holds open: Windows refuses its rename, and the unit must be kept WHOLE. `rm -rf` deletes
+# the open file too (delete-pending), so the old "delete, then see whether it is still there" check reported "kept (in use)" over an empty
+# directory. Only where the platform refuses the rename of a directory with an open file (Windows; probed here).
+probe="$T/probe"; mkdir -p "$probe/d"; : >"$probe/d/f"
+( exec 9<"$probe/d/f"; sleep 3 ) & holder=$!; sleep 1
+if mv "$probe/d" "$probe/e" 2>/dev/null; then refuses=0; else refuses=1; fi
+wait "$holder"
+if [ "$refuses" = 1 ]; then
+	cat >>"$T/m.toml" <<'TOML'
+[cache.openu]
+policy = children-lru
+cap_mb = 1
+TOML
+	unit "$TOOLS_CACHE_ROOT/openu/old" "7 days ago"; mk "$TOOLS_CACHE_ROOT/openu/old/big" 104857600 "7 days ago"; mk "$TOOLS_CACHE_ROOT/openu/old/held" 10 "7 days ago"
+	touch -d "7 days ago" "$TOOLS_CACHE_ROOT/openu/old"
+	unit "$TOOLS_CACHE_ROOT/openu/small" "8 days ago"; mk "$TOOLS_CACHE_ROOT/openu/small/held" 10 "8 days ago"; touch -d "8 days ago" "$TOOLS_CACHE_ROOT/openu/small"
+	# held until the enforce has finished (a full pass over this manifest takes longer than any fixed sleep)
+	( exec 8<"$TOOLS_CACHE_ROOT/openu/old/held" 9<"$TOOLS_CACHE_ROOT/openu/small/held"; until [ -f "$T/release-held" ]; do sleep 0.2; done ) & holder=$!; sleep 1
+	out="$(bash tools/disk_budget.sh enforce --force 2>&1)"
+	: >"$T/release-held"; wait "$holder"
+	check "open file: a big directory unit a process holds a file open in is kept whole, every file" '[ -f "$TOOLS_CACHE_ROOT/openu/old/blob" ] && [ -f "$TOOLS_CACHE_ROOT/openu/old/big" ] && grep -q "kept (in use): .*openu/old" <<<"$out"'
+	check "open file: a small directory unit is kept whole too" '[ -f "$TOOLS_CACHE_ROOT/openu/small/blob" ]'
+	rm -rf "$TOOLS_CACHE_ROOT/openu"
+fi
+
 # the real manifest parses
 DISK_MANIFEST="$PWD/tools/ci/disk_budget.toml" TOOLS_CACHE_ROOT="$T/empty" bash tools/disk_budget.sh status >/dev/null 2>&1; rc=$?
 check "the real manifest parses" '[ "$rc" = 0 ]'

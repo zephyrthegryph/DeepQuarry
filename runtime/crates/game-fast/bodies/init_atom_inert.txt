@@ -1,3 +1,4 @@
+# test build
 proc /datum/system/atoms/proc/InitAtomInert
   param "A" = null
   param "bits" = null
@@ -15,304 +16,609 @@ proc /datum/system/atoms/proc/InitAtomInert
   local "location" = null
   local "location_rx" = null
   local "location_unheard" = null
-  2 PushInt w32
-  3 AugBor {(arg0 -> ."datum_flags")}
-  6 GetVar {(arg0 -> ."loc")}
-  7 IsTurf
-  8 GetFlag
-  9 Test
-  10 Jz @19
-  13 GetVar {(arg0 -> ."loc")}
-  14 SetVar {local0}
-  17 CallStatement {(local0 -> sproc /turf/proc/settle_air)} w0
-  18 Pop
-  21 GetVar {(world -> ."time")}
-  22 SetVar {local1}
-  25 GetVar {arg1}
-  26 PushInt w4
-  27 Band
-  28 Test
-  29 Jz @87
-  32 GetVar {global "lifeform_plans"}
-  33 GetVar {(arg0 -> ."type")}
-  34 ListGet
-  35 SetVar {local2}
-  38 PushVal v[null]
-  39 SetVar {local3}
-  40 GetVar {(local2 -> ."setup_rows_early")}
-  41 IterLoad w5 w0
-  44 IterNext
-  45 SetVar {local3}
-  46 Jz @87
-  49 Try @59
-  52 GetVar {arg0}
-  53 GetVar {local3}
-  54 CallName w0
-  55 Pop
-  58 Catch @70
-  61 SetVar {local4}
-  64 GetVar {local4}
-  65 GetVar {local3}
-  66 GetVar {(arg0 -> ."type")}
-  67 Format s"setup(\xff\x01, early = TRUE) on \xff\x01" w2
-  68 CallGlob w2 p[/proc/report_caught_exception]
-  69 Pop
-  72 GetVar {arg0}
-  73 IsNull
-  74 JmpOr @76
-  75 GetVar {(arg0 -> ."gc_destroyed")}
-  78 Test
-  79 Jz @84
-  82 PushInt w1
-  83 Ret
-  86 JmpLoop @42
-  89 GetVar {global "atom_initializing"}
-  90 SetVar {local5}
-  93 GetVar {global "ctor_plan_current"}
-  94 SetVar {local6}
+  0 PushInt w32
+  1 AugBor {(arg0 -> ."datum_flags")}
+  2 GetVar {(arg0 -> ."loc")}
+  3 IsTurf
+  4 GetFlag
+  5 Test
+  6 Jz @11
+  7 GetVar {(arg0 -> ."loc")}
+  8 SetVar {local0}
+  9 CallStatement {(local0 -> sproc /turf/proc/settle_air)} w0
+  10 Pop
+  11 GetVar {(world -> ."time")}
+  12 SetVar {local1}
+  13 GetVar {arg1}
+  14 PushInt w4
+  15 Band
+  16 Test
+  17 Jz @51
+  18 GetVar {global "lifeform_plans"}
+  19 GetVar {(arg0 -> ."type")}
+  20 ListGet
+  21 SetVar {local2}
+  22 PushVal v[null]
+  23 SetVar {local3}
+  24 GetVar {(local2 -> ."setup_rows_early")}
+  25 IterLoad w5 w0
+  26 IterNext
+  27 SetVar {local3}
+  28 Jz @51
+  29 Try @35
+  30 GetVar {arg0}
+  31 GetVar {local3}
+  32 CallName w0
+  33 Pop
+  34 Catch @42
+  35 SetVar {local4}
+  36 GetVar {local4}
+  37 GetVar {local3}
+  38 GetVar {(arg0 -> ."type")}
+  39 Format s"setup(\xff\x01, early = TRUE) on \xff\x01" w2
+  40 CallGlob w2 p[/proc/report_caught_exception]
+  41 Pop
+  42 GetVar {arg0}
+  43 IsNull
+  44 JmpOr @46
+  45 GetVar {(arg0 -> ."gc_destroyed")}
+  46 Test
+  47 Jz @50
+  48 PushInt w1
+  49 Ret
+  50 JmpLoop @26
+  51 GetVar {global "atom_initializing"}
+  52 SetVar {local5}
+  53 GetVar {global "ctor_plan_current"}
+  54 SetVar {local6}
+  55 GetVar {arg0}
+  56 SetVar {global "atom_initializing"}
+  57 GetVar {arg1}
+  58 SetVar {global "ctor_plan_current"}
+  59 GetVar {local5}
+  60 Test
+  61 Jz @64
+  62 GetVar {local5}
+  63 AugAdd {global "atoms_init_outer"}
+  64 GetVar {global "boot_phase_on"}
+  65 Test
+  66 Jz @75
+  67 GetVar {global "__rust_g"}
+  68 JmpOr @70
+  69 CallGlob w0 p[/proc/__detect_rust_g]
+  70 PushVal v["time_microseconds"]
+  71 PushVal v["boot_phase_clock"]
+  72 CallLib w1
+  73 Text2Num
+  74 Jmp @76
+  75 GetVar {nullref}
+  76 SetVar {local7}
+  77 CallStatement {(arg0 -> sproc /atom/proc/table_initialize)} w0
+  78 Pop
+  79 GetVar {local7}
+  80 IsNull
+  81 Not
+  82 Test
+  83 Jz @100
+  84 PushVal v["InitAtomInert: table_initialize (includes caps_init, nested inits)"]
+  85 GetVar {arg0}
+  86 CallGlob w1 p[/proc/boot_kind]
+  87 Add
+  88 GetVar {global "__rust_g"}
+  89 JmpOr @91
+  90 CallGlob w0 p[/proc/__detect_rust_g]
+  91 PushVal v["time_microseconds"]
+  92 PushVal v["boot_phase_clock"]
+  93 CallLib w1
+  94 Text2Num
+  95 GetVar {local7}
+  96 Sub
   97 GetVar {arg0}
-  98 SetVar {global "atom_initializing"}
-  101 GetVar {arg1}
-  102 SetVar {global "ctor_plan_current"}
-  105 GetVar {local5}
-  106 Test
-  107 Jz @112
-  110 GetVar {local5}
-  111 AugAdd {global "atoms_init_outer"}
-  114 GetVar {global "boot_phase_on"}
-  115 Test
-  116 Jz @127
-  117 GetVar {global "__rust_g"}
-  118 JmpOr @120
-  119 CallGlob w0 p[/proc/__detect_rust_g]
-  122 PushVal v["time_microseconds"]
-  123 PushVal v["boot_phase_clock"]
-  124 CallLib w1
-  125 Text2Num
-  126 Jmp @130
-  129 GetVar {nullref}
-  132 SetVar {local7}
-  135 CallStatement {(arg0 -> sproc /atom/proc/table_initialize)} w0
-  136 Pop
-  139 GetVar {local7}
-  140 IsNull
-  141 Not
-  142 Test
-  143 Jz @164
-  146 PushVal v["InitAtomInert: table_initialize (includes caps_init, nested inits)"]
-  147 GetVar {arg0}
-  148 CallGlob w1 p[/proc/boot_kind]
-  149 Add
-  150 GetVar {global "__rust_g"}
-  151 JmpOr @153
-  152 CallGlob w0 p[/proc/__detect_rust_g]
-  155 PushVal v["time_microseconds"]
-  156 PushVal v["boot_phase_clock"]
-  157 CallLib w1
-  158 Text2Num
-  159 GetVar {local7}
-  160 Sub
-  161 GetVar {arg0}
-  162 CallGlob w3 p[/proc/boot_phase_add]
-  163 Pop
-  166 GetVar {local5}
-  167 SetVar {global "atom_initializing"}
-  170 GetVar {local6}
-  171 SetVar {global "ctor_plan_current"}
-  174 GetVar {local5}
-  175 Test
-  176 Jz @180
-  179 Dec {(global "atoms_init_outer" -> ."len")}
-  182 PushInt w0
-  183 SetVar {local8}
-  186 GetVar {arg1}
-  187 PushInt w2048
-  188 Band
-  189 JmpAnd @207
-  190 GetVar {arg0}
-  191 IsNull
-  192 JmpOr @194
-  193 GetVar {(arg0 -> ."gc_destroyed")}
-  196 Not
-  197 JmpAnd @207
-  198 GetVar {arg0}
-  199 GetVar {arg2}
-  200 PushInt w1
-  201 ListGet
-  202 CallGlob w2 p[/proc/ctor_setup_rows]
-  203 PushInt w2
-  204 Teq
-  205 Pop
-  206 GetFlag
-  209 Test
-  210 Jz @215
-  213 PushInt w1
-  214 SetVar {local8}
-  217 GetVar {(arg0 -> ."datum_flags")}
-  218 PushInt w64
-  219 Band
-  220 Not
-  221 Test
-  222 Jz @230
-  225 PushVal v[n4b7fffdf]
-  226 AugBand {(arg0 -> ."datum_flags")}
-  229 Jmp @235
-  232 GetVar {arg0}
-  233 CallGlob w1 p[/proc/construction_birth]
-  234 Pop
-  237 GetVar {local1}
-  238 GetVar {(world -> ."time")}
-  239 Tne
-  240 Test
-  241 Jz @250
-  244 PushInt w4
-  245 GetVar {(src -> ."BadInitializeCalls")}
-  246 GetVar {(arg0 -> ."type")}
-  247 SetVar {cachekey}
-  248 SetVar {cache}
-  249 AugBor {cacheindex}
-  252 GetVar {local8}
-  253 Test
-  254 Jz @260
-  257 GetVar {arg0}
-  258 CallGlob w1 p[/proc/spent]
-  259 Pop
-  262 GetVar {arg0}
-  263 Not
-  264 Test
-  265 Jz @270
-  268 PushInt w1
-  269 Ret
-  272 GetVar {(arg0 -> ."flags")}
-  273 PushVal v[n4b000000]
-  274 Band
-  275 Not
-  276 Test
-  277 Jz @294
-  280 PushInt w2
-  281 GetVar {(src -> ."BadInitializeCalls")}
-  282 GetVar {(arg0 -> ."type")}
-  283 SetVar {cachekey}
-  284 SetVar {cache}
-  285 AugBor {cacheindex}
-  288 GetVar {local8}
-  289 JmpOr @291
-  290 GetVar {(arg0 -> ."gc_destroyed")}
-  293 Ret
-  296 GetVar {(src -> ."materialize_suppressed")}
-  297 Not
-  298 JmpAnd @304
-  299 GetVar {local8}
-  300 Not
-  301 JmpAnd @304
-  302 GetVar {(arg0 -> ."gc_destroyed")}
-  303 Not
-  306 Test
-  307 Jz @353
-  310 GetVar {arg0}
-  311 IsTurf
-  312 GetFlag
-  313 JmpAnd @338
-  314 GetVar {(arg0 -> ."rx")}
-  315 SetCacheJmpIfNull @317
-  316 GetVar {."containment_ledger"}
-  319 Not
-  320 JmpAnd @338
-  321 GetVar {arg1}
-  322 PushInt w4096
-  323 Band
-  324 Test
-  325 Jz @330
-  326 GetVar {arg1}
-  327 PushInt w8192
-  328 Band
-  329 Jmp @335
-  332 GetVar {arg0}
-  333 GetVar {arg1}
-  334 CallGlob w2 p[/proc/ctor_materialize_work]
-  337 Not
-  340 Test
-  341 Jz @349
-  344 PushVal v[n4a000000]
-  345 AugBor {(arg0 -> ."flags")}
-  348 Jmp @353
-  351 CallStatement {(arg0 -> sproc /atom/proc/materialize)} w0
-  352 Pop
-  355 GetVar {(arg0 -> ."loc")}
-  356 SetVar {local9}
-  359 GetVar {local9}
-  360 Test
-  361 Jz @436
-  364 GetVar {(local9 -> ."rx")}
-  365 SetVar {local10}
-  368 GetVar {global "notice_unheard"}
-  369 GetVar {(local9 -> ."type")}
-  370 ListGet
-  371 SetVar {local11}
-  374 GetVar {local11}
-  375 SetCacheJmpIfNull @381
-  376 PushCache
-  377 GetVar {cache}
-  378 PushVal v[type 32 /datum/notice/atom_after_successful_initialized_on]
-  379 ListGet
-  380 PopCache
-  383 JmpAnd @397
-  384 GetVar {local10}
-  385 Not
-  386 JmpOr @397
-  387 GetVar {(local10 -> ."notice_types")}
-  388 Not
-  389 JmpAnd @397
-  390 GetVar {(local10 -> ."hooks")}
-  391 Not
-  392 JmpOr @397
-  393 GetVar {local10}
-  394 PushVal v[type 32 /datum/notice/atom_after_successful_initialized_on]
-  395 CallGlob w2 p[/proc/notice_hooks_live_hear]
-  396 Not
-  399 Not
-  400 Test
-  401 Jz @415
-  404 PushInt w1
-  405 GetVar {local9}
-  406 PushVal v["created"]
-  407 GetVar {arg0}
-  408 PushVal v["mapload"]
-  409 GetVar {arg2}
-  410 PushInt w1
-  411 ListGet
-  412 NewAssocList w3
-  413 CallGlobalArgList p[/proc/publish_atom_after_successful_initialized_on]
-  414 Pop
-  417 GetVar {global "range_watch_count"}
-  418 JmpAnd @422
-  419 GetVar {local9}
-  420 IsTurf
-  421 GetFlag
-  424 Test
-  425 Jz @436
-  428 GetVar {local9}
-  429 PushVal v["range_initialized"]
-  430 GetVar {arg0}
-  431 GetVar {arg2}
-  432 PushInt w1
-  433 ListGet
-  434 CallGlob w4 p[/proc/range_watch_notify]
-  435 Pop
-  438 GetVar {(src -> ."created_atoms")}
-  439 JmpAnd @445
-  440 GetVar {arg3}
-  441 JmpAnd @445
-  442 GetVar {arg0}
-  443 IsMovable
-  444 GetFlag
-  447 Test
-  448 Jz @453
-  451 Call {(arg0 -> sproc /atom/proc/get_all_contents)} w0
-  452 AugAdd {(src -> ."created_atoms")}
-  455 GetVar {local8}
-  456 JmpOr @458
-  457 GetVar {(arg0 -> ."gc_destroyed")}
-  460 Ret
-  463 End
+  98 CallGlob w3 p[/proc/boot_phase_add]
+  99 Pop
+  100 GetVar {local5}
+  101 SetVar {global "atom_initializing"}
+  102 GetVar {local6}
+  103 SetVar {global "ctor_plan_current"}
+  104 GetVar {local5}
+  105 Test
+  106 Jz @108
+  107 Dec {(global "atoms_init_outer" -> ."len")}
+  108 PushInt w0
+  109 SetVar {local8}
+  110 GetVar {arg1}
+  111 PushInt w2048
+  112 Band
+  113 JmpAnd @129
+  114 GetVar {arg0}
+  115 IsNull
+  116 JmpOr @118
+  117 GetVar {(arg0 -> ."gc_destroyed")}
+  118 Not
+  119 JmpAnd @129
+  120 GetVar {arg0}
+  121 GetVar {arg2}
+  122 PushInt w1
+  123 ListGet
+  124 CallGlob w2 p[/proc/ctor_setup_rows]
+  125 PushInt w2
+  126 Teq
+  127 Pop
+  128 GetFlag
+  129 Test
+  130 Jz @133
+  131 PushInt w1
+  132 SetVar {local8}
+  133 GetVar {(arg0 -> ."datum_flags")}
+  134 PushInt w64
+  135 Band
+  136 Not
+  137 Test
+  138 Jz @142
+  139 PushVal v[n4b7fffdf]
+  140 AugBand {(arg0 -> ."datum_flags")}
+  141 Jmp @145
+  142 GetVar {arg0}
+  143 CallGlob w1 p[/proc/construction_birth]
+  144 Pop
+  145 GetVar {local1}
+  146 GetVar {(world -> ."time")}
+  147 Tne
+  148 Test
+  149 Jz @156
+  150 PushInt w4
+  151 GetVar {(src -> ."BadInitializeCalls")}
+  152 GetVar {(arg0 -> ."type")}
+  153 SetVar {cachekey}
+  154 SetVar {cache}
+  155 AugBor {cacheindex}
+  156 GetVar {local8}
+  157 Test
+  158 Jz @162
+  159 GetVar {arg0}
+  160 CallGlob w1 p[/proc/spent]
+  161 Pop
+  162 GetVar {arg0}
+  163 Not
+  164 Test
+  165 Jz @168
+  166 PushInt w1
+  167 Ret
+  168 GetVar {(arg0 -> ."flags")}
+  169 PushVal v[n4b000000]
+  170 Band
+  171 Not
+  172 Test
+  173 Jz @184
+  174 PushInt w2
+  175 GetVar {(src -> ."BadInitializeCalls")}
+  176 GetVar {(arg0 -> ."type")}
+  177 SetVar {cachekey}
+  178 SetVar {cache}
+  179 AugBor {cacheindex}
+  180 GetVar {local8}
+  181 JmpOr @183
+  182 GetVar {(arg0 -> ."gc_destroyed")}
+  183 Ret
+  184 GetVar {(src -> ."materialize_suppressed")}
+  185 Not
+  186 JmpAnd @192
+  187 GetVar {local8}
+  188 Not
+  189 JmpAnd @192
+  190 GetVar {(arg0 -> ."gc_destroyed")}
+  191 Not
+  192 Test
+  193 Jz @223
+  194 GetVar {arg0}
+  195 IsTurf
+  196 GetFlag
+  197 JmpAnd @216
+  198 GetVar {(arg0 -> ."rx")}
+  199 SetCacheJmpIfNull @201
+  200 GetVar {."containment_ledger"}
+  201 Not
+  202 JmpAnd @216
+  203 GetVar {arg1}
+  204 PushInt w4096
+  205 Band
+  206 Test
+  207 Jz @212
+  208 GetVar {arg1}
+  209 PushInt w8192
+  210 Band
+  211 Jmp @215
+  212 GetVar {arg0}
+  213 GetVar {arg1}
+  214 CallGlob w2 p[/proc/ctor_materialize_work]
+  215 Not
+  216 Test
+  217 Jz @221
+  218 PushVal v[n4a000000]
+  219 AugBor {(arg0 -> ."flags")}
+  220 Jmp @223
+  221 CallStatement {(arg0 -> sproc /atom/proc/materialize)} w0
+  222 Pop
+  223 GetVar {(arg0 -> ."loc")}
+  224 SetVar {local9}
+  225 GetVar {local9}
+  226 Test
+  227 Jz @284
+  228 GetVar {(local9 -> ."rx")}
+  229 SetVar {local10}
+  230 GetVar {global "notice_unheard"}
+  231 GetVar {(local9 -> ."type")}
+  232 ListGet
+  233 SetVar {local11}
+  234 GetVar {local11}
+  235 SetCacheJmpIfNull @241
+  236 PushCache
+  237 GetVar {cache}
+  238 PushVal v[type 32 /datum/notice/atom_after_successful_initialized_on]
+  239 ListGet
+  240 PopCache
+  241 JmpAnd @255
+  242 GetVar {local10}
+  243 Not
+  244 JmpOr @255
+  245 GetVar {(local10 -> ."notice_types")}
+  246 Not
+  247 JmpAnd @255
+  248 GetVar {(local10 -> ."hooks")}
+  249 Not
+  250 JmpOr @255
+  251 GetVar {local10}
+  252 PushVal v[type 32 /datum/notice/atom_after_successful_initialized_on]
+  253 CallGlob w2 p[/proc/notice_hooks_live_hear]
+  254 Not
+  255 Not
+  256 Test
+  257 Jz @269
+  258 PushInt w1
+  259 GetVar {local9}
+  260 PushVal v["created"]
+  261 GetVar {arg0}
+  262 PushVal v["mapload"]
+  263 GetVar {arg2}
+  264 PushInt w1
+  265 ListGet
+  266 NewAssocList w3
+  267 CallGlobalArgList p[/proc/publish_atom_after_successful_initialized_on]
+  268 Pop
+  269 GetVar {global "range_watch_count"}
+  270 JmpAnd @274
+  271 GetVar {local9}
+  272 IsTurf
+  273 GetFlag
+  274 Test
+  275 Jz @284
+  276 GetVar {local9}
+  277 PushVal v["range_initialized"]
+  278 GetVar {arg0}
+  279 GetVar {arg2}
+  280 PushInt w1
+  281 ListGet
+  282 CallGlob w4 p[/proc/range_watch_notify]
+  283 Pop
+  284 GetVar {(src -> ."created_atoms")}
+  285 JmpAnd @291
+  286 GetVar {arg3}
+  287 JmpAnd @291
+  288 GetVar {arg0}
+  289 IsMovable
+  290 GetFlag
+  291 Test
+  292 Jz @295
+  293 Call {(arg0 -> sproc /atom/proc/get_all_contents)} w0
+  294 AugAdd {(src -> ."created_atoms")}
+  295 GetVar {local8}
+  296 JmpOr @298
+  297 GetVar {(arg0 -> ."gc_destroyed")}
+  298 Ret
+  299 End
+  sealed = /datum/system/atoms/proc/InitAtomInert
+# production build
+proc /datum/system/atoms/proc/InitAtomInert
+  param "A" = null
+  param "bits" = null
+  param "arguments" = null
+  param "from_template" = null
+  local "home" = null
+  local "early_plan" = null
+  local "handler" = null
+  local "early_error" = null
+  local "outer_initializing" = null
+  local "outer_plan" = null
+  local "bp_inert" = null
+  local "qdeleted" = null
+  local "location" = null
+  local "location_rx" = null
+  local "location_unheard" = null
+  0 PushInt w32
+  1 AugBor {(arg0 -> ."datum_flags")}
+  2 GetVar {(arg0 -> ."loc")}
+  3 IsTurf
+  4 GetFlag
+  5 Test
+  6 Jz @11
+  7 GetVar {(arg0 -> ."loc")}
+  8 SetVar {local0}
+  9 CallStatement {(local0 -> sproc /turf/proc/settle_air)} w0
+  10 Pop
+  11 GetVar {arg1}
+  12 PushInt w4
+  13 Band
+  14 Test
+  15 Jz @49
+  16 GetVar {global "lifeform_plans"}
+  17 GetVar {(arg0 -> ."type")}
+  18 ListGet
+  19 SetVar {local1}
+  20 PushVal v[null]
+  21 SetVar {local2}
+  22 GetVar {(local1 -> ."setup_rows_early")}
+  23 IterLoad w5 w0
+  24 IterNext
+  25 SetVar {local2}
+  26 Jz @49
+  27 Try @33
+  28 GetVar {arg0}
+  29 GetVar {local2}
+  30 CallName w0
+  31 Pop
+  32 Catch @40
+  33 SetVar {local3}
+  34 GetVar {local3}
+  35 GetVar {local2}
+  36 GetVar {(arg0 -> ."type")}
+  37 Format s"setup(\xff\x01, early = TRUE) on \xff\x01" w2
+  38 CallGlob w2 p[/proc/report_caught_exception]
+  39 Pop
+  40 GetVar {arg0}
+  41 IsNull
+  42 JmpOr @44
+  43 GetVar {(arg0 -> ."gc_destroyed")}
+  44 Test
+  45 Jz @48
+  46 PushInt w1
+  47 Ret
+  48 JmpLoop @24
+  49 GetVar {global "atom_initializing"}
+  50 SetVar {local4}
+  51 GetVar {global "ctor_plan_current"}
+  52 SetVar {local5}
+  53 GetVar {arg0}
+  54 SetVar {global "atom_initializing"}
+  55 GetVar {arg1}
+  56 SetVar {global "ctor_plan_current"}
+  57 GetVar {local4}
+  58 Test
+  59 Jz @62
+  60 GetVar {local4}
+  61 AugAdd {global "atoms_init_outer"}
+  62 GetVar {global "boot_phase_on"}
+  63 Test
+  64 Jz @73
+  65 GetVar {global "__rust_g"}
+  66 JmpOr @68
+  67 CallGlob w0 p[/proc/__detect_rust_g]
+  68 PushVal v["time_microseconds"]
+  69 PushVal v["boot_phase_clock"]
+  70 CallLib w1
+  71 Text2Num
+  72 Jmp @74
+  73 GetVar {nullref}
+  74 SetVar {local6}
+  75 CallStatement {(arg0 -> sproc /atom/proc/table_initialize)} w0
+  76 Pop
+  77 GetVar {local6}
+  78 IsNull
+  79 Not
+  80 Test
+  81 Jz @98
+  82 PushVal v["InitAtomInert: table_initialize (includes caps_init, nested inits)"]
+  83 GetVar {arg0}
+  84 CallGlob w1 p[/proc/boot_kind]
+  85 Add
+  86 GetVar {global "__rust_g"}
+  87 JmpOr @89
+  88 CallGlob w0 p[/proc/__detect_rust_g]
+  89 PushVal v["time_microseconds"]
+  90 PushVal v["boot_phase_clock"]
+  91 CallLib w1
+  92 Text2Num
+  93 GetVar {local6}
+  94 Sub
+  95 GetVar {arg0}
+  96 CallGlob w3 p[/proc/boot_phase_add]
+  97 Pop
+  98 GetVar {local4}
+  99 SetVar {global "atom_initializing"}
+  100 GetVar {local5}
+  101 SetVar {global "ctor_plan_current"}
+  102 GetVar {local4}
+  103 Test
+  104 Jz @106
+  105 Dec {(global "atoms_init_outer" -> ."len")}
+  106 PushInt w0
+  107 SetVar {local7}
+  108 GetVar {arg1}
+  109 PushInt w2048
+  110 Band
+  111 JmpAnd @127
+  112 GetVar {arg0}
+  113 IsNull
+  114 JmpOr @116
+  115 GetVar {(arg0 -> ."gc_destroyed")}
+  116 Not
+  117 JmpAnd @127
+  118 GetVar {arg0}
+  119 GetVar {arg2}
+  120 PushInt w1
+  121 ListGet
+  122 CallGlob w2 p[/proc/ctor_setup_rows]
+  123 PushInt w2
+  124 Teq
+  125 Pop
+  126 GetFlag
+  127 Test
+  128 Jz @131
+  129 PushInt w1
+  130 SetVar {local7}
+  131 GetVar {(arg0 -> ."datum_flags")}
+  132 PushInt w64
+  133 Band
+  134 Not
+  135 Test
+  136 Jz @140
+  137 PushVal v[n4b7fffdf]
+  138 AugBand {(arg0 -> ."datum_flags")}
+  139 Jmp @143
+  140 GetVar {arg0}
+  141 CallGlob w1 p[/proc/construction_birth]
+  142 Pop
+  143 GetVar {local7}
+  144 Test
+  145 Jz @149
+  146 GetVar {arg0}
+  147 CallGlob w1 p[/proc/spent]
+  148 Pop
+  149 GetVar {arg0}
+  150 Not
+  151 Test
+  152 Jz @155
+  153 PushInt w1
+  154 Ret
+  155 GetVar {(arg0 -> ."flags")}
+  156 PushVal v[n4b000000]
+  157 Band
+  158 Not
+  159 Test
+  160 Jz @171
+  161 PushInt w2
+  162 GetVar {(src -> ."BadInitializeCalls")}
+  163 GetVar {(arg0 -> ."type")}
+  164 SetVar {cachekey}
+  165 SetVar {cache}
+  166 AugBor {cacheindex}
+  167 GetVar {local7}
+  168 JmpOr @170
+  169 GetVar {(arg0 -> ."gc_destroyed")}
+  170 Ret
+  171 GetVar {(src -> ."materialize_suppressed")}
+  172 Not
+  173 JmpAnd @179
+  174 GetVar {local7}
+  175 Not
+  176 JmpAnd @179
+  177 GetVar {(arg0 -> ."gc_destroyed")}
+  178 Not
+  179 Test
+  180 Jz @210
+  181 GetVar {arg0}
+  182 IsTurf
+  183 GetFlag
+  184 JmpAnd @203
+  185 GetVar {(arg0 -> ."rx")}
+  186 SetCacheJmpIfNull @188
+  187 GetVar {."containment_ledger"}
+  188 Not
+  189 JmpAnd @203
+  190 GetVar {arg1}
+  191 PushInt w4096
+  192 Band
+  193 Test
+  194 Jz @199
+  195 GetVar {arg1}
+  196 PushInt w8192
+  197 Band
+  198 Jmp @202
+  199 GetVar {arg0}
+  200 GetVar {arg1}
+  201 CallGlob w2 p[/proc/ctor_materialize_work]
+  202 Not
+  203 Test
+  204 Jz @208
+  205 PushVal v[n4a000000]
+  206 AugBor {(arg0 -> ."flags")}
+  207 Jmp @210
+  208 CallStatement {(arg0 -> sproc /atom/proc/materialize)} w0
+  209 Pop
+  210 GetVar {(arg0 -> ."loc")}
+  211 SetVar {local8}
+  212 GetVar {local8}
+  213 Test
+  214 Jz @271
+  215 GetVar {(local8 -> ."rx")}
+  216 SetVar {local9}
+  217 GetVar {global "notice_unheard"}
+  218 GetVar {(local8 -> ."type")}
+  219 ListGet
+  220 SetVar {local10}
+  221 GetVar {local10}
+  222 SetCacheJmpIfNull @228
+  223 PushCache
+  224 GetVar {cache}
+  225 PushVal v[type 32 /datum/notice/atom_after_successful_initialized_on]
+  226 ListGet
+  227 PopCache
+  228 JmpAnd @242
+  229 GetVar {local9}
+  230 Not
+  231 JmpOr @242
+  232 GetVar {(local9 -> ."notice_types")}
+  233 Not
+  234 JmpAnd @242
+  235 GetVar {(local9 -> ."hooks")}
+  236 Not
+  237 JmpOr @242
+  238 GetVar {local9}
+  239 PushVal v[type 32 /datum/notice/atom_after_successful_initialized_on]
+  240 CallGlob w2 p[/proc/notice_hooks_live_hear]
+  241 Not
+  242 Not
+  243 Test
+  244 Jz @256
+  245 PushInt w1
+  246 GetVar {local8}
+  247 PushVal v["created"]
+  248 GetVar {arg0}
+  249 PushVal v["mapload"]
+  250 GetVar {arg2}
+  251 PushInt w1
+  252 ListGet
+  253 NewAssocList w3
+  254 CallGlobalArgList p[/proc/publish_atom_after_successful_initialized_on]
+  255 Pop
+  256 GetVar {global "range_watch_count"}
+  257 JmpAnd @261
+  258 GetVar {local8}
+  259 IsTurf
+  260 GetFlag
+  261 Test
+  262 Jz @271
+  263 GetVar {local8}
+  264 PushVal v["range_initialized"]
+  265 GetVar {arg0}
+  266 GetVar {arg2}
+  267 PushInt w1
+  268 ListGet
+  269 CallGlob w4 p[/proc/range_watch_notify]
+  270 Pop
+  271 GetVar {(src -> ."created_atoms")}
+  272 JmpAnd @278
+  273 GetVar {arg3}
+  274 JmpAnd @278
+  275 GetVar {arg0}
+  276 IsMovable
+  277 GetFlag
+  278 Test
+  279 Jz @282
+  280 Call {(arg0 -> sproc /atom/proc/get_all_contents)} w0
+  281 AugAdd {(src -> ."created_atoms")}
+  282 GetVar {local7}
+  283 JmpOr @285
+  284 GetVar {(arg0 -> ."gc_destroyed")}
+  285 Ret
+  286 End
   sealed = /datum/system/atoms/proc/InitAtomInert

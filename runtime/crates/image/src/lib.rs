@@ -18,6 +18,7 @@ pub mod canon;
 pub mod code;
 pub mod decode;
 pub mod ids;
+pub mod layout;
 pub mod from_dmb;
 pub mod model;
 pub mod open;
@@ -30,6 +31,25 @@ use serde::{Deserialize, Serialize};
 pub use code::{Const, Insn, Operand, Value, VarRef};
 pub use ids::{ContentsId, GlobalId, InstId, ProcId, ResId, StrId, TypeId};
 pub use model::*;
+
+impl ProgramImage {
+    /// A hash of the program's stored data apart from its code: types, globals, map instances and strings, as encoded (aot-5:
+    /// part of the program fingerprint a generated body with direct field sites is pinned to, `runtime/docs/aot.md`).
+    pub fn data_fingerprint(&self) -> u64 {
+        use std::hash::Hasher;
+        let mut h = std::hash::DefaultHasher::new();
+        for part in [
+            bincode::serialize(&self.types).unwrap_or_default(),
+            bincode::serialize(&self.globals).unwrap_or_default(),
+            bincode::serialize(&self.instances).unwrap_or_default(),
+            bincode::serialize(&self.strings).unwrap_or_default(),
+        ] {
+            h.write_usize(part.len());
+            h.write(&part);
+        }
+        h.finish()
+    }
+}
 
 /// Version of the image layout and of its binary encoding. Bumped on any
 /// change to a serialized type; [`ProgramImage::load`] refuses other versions.
