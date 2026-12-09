@@ -49,6 +49,8 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	var/frequency
 	var/filter_in
 	var/filter_out
+SCHEMA(/datum/cap_data/area_air_device, device_tag, schema_text())
+SCHEMA(/datum/cap_data/area_air_device, frequency, num())
 
 /datum/capability/lib/area_air_device/on_holder_init(datum/act/eval/A)
 	var/obj/machinery/holder = A.holder
