@@ -3942,9 +3942,10 @@ Visited / changed per request (load-independent; before → after, the same on e
 
 Ranked by the CPU-s they still cost on a structural request (`rmarks.py` over l-a2, rmvar 15 CPU-s; /obj shapes larger):
 
-- Init (2.5-4.8 CPU-s): classification, modifier facts, locators and the class projection walk the 200,838 initializer
-  writes the startup plan rebuilds each request, each a memo hit. Covering it needs the plan's writes by delta (which
-  declaration rows changed) and the classified output kept and patched, token issuance included. Not started.
+- Init (about 2.3 CPU-s on rmvar after 7a, 7b and 7d): classification takes kept owners whole and the projection
+  recomputes only changed owners, but every request still walks every write in the plan producer's draft, the token
+  finish (a shift re-issues every token: 7c, needs late-bound tokens) and the startup allocation (execution order and
+  capture; by delta needs its positions re-keyed, the same late binding).
 - Frontend tree update (1.4 CPU-s; 7.2 on objaddvar#1): identity refresh, dependency capture and publication over the
   whole tree; needs the tree update by declaration delta.
 - Compose (1.2-4.7 CPU-s): a full compose whenever a key is removed or a procedure declaration added or cut (rmproc,
@@ -4036,6 +4037,93 @@ machine under other lanes' load, so differences under about 1 CPU-s are noise):
 
 The classification's 0.4-0.5 s of wall is the measurable part; the rest of init (locators, values, the token finish, the
 projection and the allocation) still walks every write and is 7b-7d.
+
+### Piece 7b: the remaining classification passes from the keyed rows (landed)
+
+`initializer_policy/classification/parallel.rs` (`take_owner_whole`), `dm-tree/src/initializers.rs`
+(`finish_declaration_draft`). 7a still computed, for every write, its modifier key bytes (context, `fragment_locator`,
+the per-owner dup count) and class key before it could look its row up. 7b takes an owner bucket whole by position when
+its writes are its rows: the bucket has as many writes as the owner's kept rows, each row's input is the same `Arc` as
+the write at its position, the row's modifier and class contexts are the bucket's, and every modifier receipt holds. Then
+the rows are the bucket's `Keyed` entries as they are: no locator, no key bytes, no dup map. An owner that fails any test
+(a write added, removed or moved inside it, a changed answer) takes 7a's keyed path. The plan producer passes its symbol
+table to `finish_declaration_draft`, so the draft's rows are not interned a second time, and its captures index is a
+dense vector by occurrence id instead of a hash map.
+
+Not done: the plan producer's rows by declaration key. The draft is positional and cheap per write (0.12 s), and its
+writes are compared by `Arc` downstream; keying it would add a key map at the producer to save less than it costs.
+
+Verify: `DMB_INIT_VERIFY=1` recomputes every bucket's modifier key bytes and class keys with the dup maps and compares
+them with the taken rows (`modifier or class key` differences in the `native init verify` line). Census line:
+`native init rows: ...; owners taken by position N (W writes, no key computed)`; `census.py` row `init.owners_whole`.
+Unit test `an_owner_whose_writes_are_its_rows_is_taken_whole_by_position` (interleaved owners; unchanged, removed,
+moved and added writes; a changed answer).
+
+### Piece 7c: add/remove renumbering (recorded, not done)
+
+Token ids are first-encounter dense ids (`Tokens::issue_shared`) and are embedded in values: the
+`DefaultValue::InitializerExpression { token, .. }` of the class projection's payloads, the assembly's
+`GroupWrite.default` (its reuse key) and the emitted fragments. Renumbering by pointer moves means the token is bound
+late (a slot the payload names, filled at emission), which is a change to every codegen reader of the token; within this
+model it is a new value shape, not a patch, and it is larger than this lane. Today a shift re-issues all tokens
+(`finish_pending_shared`, 0.07-0.12 s) and the assembly key misses after the shift point. Source ordinals, groups and
+`runtime_writes` follow the token issue and stay with it.
+
+### Piece 7d: consumers by key (landed in part)
+
+- **Class projection** (`class_projection.rs`, `class_projection/retained.rs`): the default index is a dense vector by
+  occurrence id (was a hash map of 386k), the seen set a bit vector, the retained owners a vector by type index. The
+  projection keeps every owner whose member rows are unchanged from the store; only changed owners are recomputed.
+  Census line `native init projection: K owners kept from the store, R recomputed, D declined; ...`, row
+  `init.projection`.
+- **Method roster by delta** (`class_projection/method_roster.rs`, `MethodRoster::after`): the previous roster's inputs are
+  compared by common prefix and suffix; the window between (at most 128 inputs, else the roster is produced whole and the
+  line says why) names the affected procedure keys; their declarations and chains are rebuilt from a scan, the other
+  chains are kept with their first index shifted, and membership is recomputed. Line
+  `native init methods: delta (N of M inputs in the window, G of C chains rebuilt, K kept)`; under `DMB_INIT_VERIFY`
+  the roster is also produced whole and compared (`native init methods verify: C chains compared, D differ`). Unit test
+  `a_roster_after_added_removed_and_moved_inputs_equals_one_produced_whole`.
+- **Admission coverage** (`class_initialization.rs`): dense vectors by occurrence id in place of hash sets.
+- **Startup allocation**: not by delta. Its inputs hold positions (encounter ordinals, body declaration positions) and
+  its per-write facts read `source_text` and `expression_facts`, so comparing only changed keys needs the positions
+  re-keyed first (the same late binding as 7c). It now has detail timers (`init.allocation.capture`, `lookup`, `issue`,
+  `final_input`, `final_lookup`, `finalize`, `execution_order`) to show where its 0.55 s goes.
+
+Verified (21q; e21-16 newtype addvar rmvar rmproc, e21-17 dmeadd dmerm revert; every verify mode): no MISMATCH, `native
+init verify` 0 differ (200,846-200,849 writes and tokens), `native init methods verify` 0 differ (132,984-132,986 chains),
+images and compose verify 0, equivalent after revert, dmb-equiv against cold only `order.var_name_strings`.
+
+| shape | writes through stores | owners taken by position (of) | projection kept / recomputed | method chains rebuilt / kept |
+|---|---|---|---|---|
+| newtype | 2 | 40,229 (40,230) | 51,570 / 1 | roster unchanged |
+| addvar | 1 | 40,229 (40,230) | 51,570 / 1 | roster unchanged |
+| rmvar | 0 | 40,229 (40,230) | 51,570 / 1 | roster unchanged |
+| rmproc | 0 | 40,230 (40,230) | 51,570 / 1 | 1 / 132,984 |
+| dmeadd | 4 | 40,229 (40,232) | 51,569 / 4 | 2 / 132,984 |
+| dmerm | 0 | 40,230 (40,230) | 51,571 / 0 | 1 / 132,984 |
+| revert | 0 | 40,228 (40,228) | 51,569 / 0 | 1 / 132,983 |
+
+Medians of 3 interleaved sessions (p-d1/d2/d3 = 21p, the 7a landing; q-d1/d2/d3 = 21q with 7b and 7d; CPU-s whole
+request). The machine was under heavy and changing load from other lanes during these runs (a first p-d2 hit the
+1700 s session cap at `header` and was rerun; noop ranged 1.4-66 CPU-s), so whole-request differences here are noise.
+The stage timers are what the pieces move:
+
+| shape | before | after | | shape | before | after |
+|---|---|---|---|---|---|---|
+| warm | 48.7 | 122.9 | | header | 19.9 | 19.3 |
+| noop | 3.3 | 5.8 | | rmproc | 24.3 | 22.9 |
+| newtype | 27.7 | 25.5 | | reparent | 5.9 | 23.2 |
+| addvar | 49.8 | 16.8 | | midtype | 18.2 | 18.3 |
+| rmvar | 29.4 | 21.2 | | dmeadd | 11.9 | 21.4 |
+| body | 18.0 | 4.5 | | rmtype | 23.3 | 23.9 |
+| addstr | 7.1 | 7.4 | | dmerm | 26.4 | 27.6 |
+| dropstr | 10.2 | 5.1 | | revert | 26.4 | 24.3 |
+
+Stage timers on rmvar (same sessions): `init.class_projection` 0.36-0.65 s before, 0.10-0.18 s after;
+`startup.finish_draft` 0.16-0.22 s before, 0.07-0.12 s after; the init span (`cold.abi_prepared` to
+`cold.initializers_done`, `rmarks.py`) 2.4-2.9 CPU-s before, median 2.3 (1.8-3.0) after. The new allocation timers
+show its cost is the execution order (`init.allocation.execution_order` 0.18-0.61 s, inside `finalize`) and the capture
+(0.11-0.21 s), not the lookups.
 
 ### Piece 8: kept units across a file added to or removed from the include order
 

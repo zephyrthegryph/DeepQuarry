@@ -259,3 +259,98 @@ fn failed_current_modifier_boundary_releases_previous_rows() {
     assert!(old.upgrade().is_none());
     store.visit_rows(|_| panic!("failed current modifier must release the rows"));
 }
+#[test]
+fn an_owner_whose_writes_are_its_rows_is_taken_whole_by_position() {
+    let mut symbols = SymbolTable::default();
+    // Three owners: `a` and `b` keep their writes, `c` gains, loses or reorders one between requests.
+    let owned = |owner: &str, index: usize, symbols: &mut SymbolTable| {
+        let mut write = write(&format!("list({index}, {index})"), symbols);
+        let owner = symbols.intern(owner).unwrap();
+        let name = symbols.intern(&format!("output{index}")).unwrap();
+        write.lexical_owner = owner;
+        if let InitializerTarget::Shared {
+            owner: target,
+            name: target_name,
+            ..
+        } = &mut write.target
+        {
+            *target = owner;
+            *target_name = name;
+        }
+        write
+    };
+    let a: Vec<_> = (0..2).map(|i| owned("/datum/a", i, &mut symbols)).collect();
+    let b: Vec<_> = (2..4).map(|i| owned("/datum/b", i, &mut symbols)).collect();
+    let c: Vec<_> = (4..7).map(|i| owned("/datum/c", i, &mut symbols)).collect();
+    let host = Host {
+        value: AtomicU32::new(7f32.to_bits()),
+        version: AtomicU64::new(1),
+    };
+    let store = InitializerArtifacts::default();
+    let evaluator = crate::driver_facts::DriverEvaluator {
+        pure_calls: None,
+        resource_search_context: None,
+        resolver: &host,
+        symbols: &symbols,
+    };
+    let factory = evaluator.parallel_evaluator().unwrap();
+    let executor = dm_exec::BuildExecutor::new(2).unwrap();
+    let reuse = InitializerReuse {
+        store: &store,
+        resolver: &host,
+        policy: 1,
+        resource_search_context: None,
+    };
+    let run = |writes: &[InitializerWrite]| {
+        crate::initializer_policy::classify_with_reuse_on_executor(
+            writes, &symbols, factory, false, &executor, reuse,
+        )
+        .unwrap()
+    };
+    let whole = || store.owners_whole.load(Ordering::Relaxed);
+    // Owners interleave in source order; each owner's writes keep their own order.
+    let request = |c: &[InitializerWrite]| {
+        let mut writes = vec![a[0].clone(), b[0].clone()];
+        writes.extend(c.iter().cloned());
+        writes.extend([a[1].clone(), b[1].clone()]);
+        writes
+    };
+    let first = request(&c);
+    run(&first);
+    assert_eq!(whole(), 0, "a first request has no rows");
+    let old = rows(&store).unwrap();
+
+    // Nothing changed: every owner is taken by position, every row is the previous one.
+    let classified = run(&first);
+    assert_eq!(whole(), 3);
+    assert_fresh(&classified, &first, &symbols, factory, &executor);
+
+    // A write of `c` removed: `a` and `b` are taken by position, `c` keeps its other rows by key.
+    let removed = request(&[c[0].clone(), c[2].clone()]);
+    let before = reused(&store);
+    let classified = run(&removed);
+    assert_eq!(whole(), 5, "only the owners whose writes are their rows are taken whole");
+    assert_eq!(reused(&store) - before, 6, "every remaining write is kept");
+    let now = rows(&store).unwrap();
+    for owner in [a[0].lexical_owner, b[0].lexical_owner] {
+        assert!(Arc::ptr_eq(&now.owners[&owner], &old.owners[&owner]));
+    }
+    assert!(Arc::ptr_eq(&now.owners[&c[0].lexical_owner][1], &old.owners[&c[0].lexical_owner][2]));
+    assert_fresh(&classified, &removed, &symbols, factory, &executor);
+
+    // A write of `c` added back and two of `c` moved: `c` takes the per-write path, the rest by position.
+    let moved = request(&[c[2].clone(), c[1].clone(), c[0].clone()]);
+    let before = reused(&store);
+    let recomputed = store.recomputed.load(Ordering::Relaxed);
+    let classified = run(&moved);
+    assert_eq!(whole(), 7);
+    assert_eq!(store.recomputed.load(Ordering::Relaxed) - recomputed, 1, "only the added write is classified");
+    assert_eq!(reused(&store) - before, 6);
+    assert_fresh(&classified, &moved, &symbols, factory, &executor);
+
+    // A changed answer reaches every row: no owner is taken whole while a modifier or value receipt fails.
+    host.value.store(9f32.to_bits(), Ordering::Relaxed);
+    host.version.fetch_add(1, Ordering::Relaxed);
+    let classified = run(&moved);
+    assert_fresh(&classified, &moved, &symbols, factory, &executor);
+}
