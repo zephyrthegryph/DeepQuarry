@@ -515,6 +515,40 @@ impl<'s> Census<'s> {
         Some((owner, decl))
     }
 
+    /// Whether a verb of `owner` may land on every value `holder` can be: proven when each is an object of `owner` or a subtype, a wider
+    /// class when the declared type is a supertype (the value may still be one), refused when it is unrelated or not an object.
+    fn holder_verdict(&self, holder: &[St], owner: &str) -> Verdict {
+        let rank = |v: &Verdict| match v {
+            Verdict::Proven => 0,
+            Verdict::NoContract => 1,
+            Verdict::ListOpNullable => 2,
+            Verdict::WiderClass => 3,
+            Verdict::Unproven(_) => 4,
+            Verdict::Refused => 5,
+        };
+        let mut worst = Verdict::Proven;
+        for h in holder {
+            let v = match h {
+                St::Null => Verdict::Proven,
+                St::Unk(r) => Verdict::Unproven(*r),
+                St::NewImplied => Verdict::Unproven(Reason::Other),
+                St::Obj(t) | St::New(t) => match self.subtype(t, owner) {
+                    Some(true) => Verdict::Proven,
+                    _ => match self.subtype(owner, t) {
+                        Some(true) => Verdict::WiderClass,
+                        Some(false) => Verdict::Refused,
+                        None => Verdict::Unproven(Reason::UnresolvedName),
+                    },
+                },
+                _ => Verdict::Refused,
+            };
+            if rank(&v) > rank(&worst) {
+                worst = v;
+            }
+        }
+        worst
+    }
+
     fn subtype(&self, child: &str, parent: &str) -> Option<bool> {
         if child == parent {
             return Some(true);
@@ -1499,6 +1533,9 @@ impl<'s> Census<'s> {
         // Collect the stores first (immutable walk), then record them.
         let mut stores: Vec<(StoreTarget, Vec<St>, AssignOp, u32, Option<(Vec<St>, Vec<St>)>)> = Vec::new();
         let mut args_judged: Vec<(Verdict, u32, String)> = Vec::new();
+        // The two ways into a proc with a `src` outside its owner type (typed_fields.md section 7a): (stage, verdict, line, target).
+        let mut src_judged: Vec<(&'static str, Verdict, u32, String)> = Vec::new();
+        let in_block = pname == "__capabilities" || pname.starts_with("__capabilities_part_");
         let mut rets: Vec<(Vec<St>, u32)> = Vec::new();
         let mut setter_stores: Vec<(usize, Vec<St>, u32)> = Vec::new();
         {
@@ -1506,6 +1543,21 @@ impl<'s> Census<'s> {
             let mut local_judged: Vec<(Verdict, u32, String)> = Vec::new();
             let ret_typed = declared_ret.is_some();
             walk_narrowed(code, &cx, &mut |st, line| {
+                // A verb a type's own block lists (a top-level verb_entry(), not one inside a scope that hands it to another holder).
+                if in_block {
+                    if let Statement::Expr(Expression::Base { term, follow }) = st {
+                        if follow.is_empty() {
+                            if let Term::Call(n, args) = &term.elem {
+                                if n.as_str() == "verb_entry" {
+                                    if let Some(owner) = args.first().and_then(verb_path_owner) {
+                                        let v = cx.c.holder_verdict(&[St::Obj(type_path(t))], &owner);
+                                        src_judged.push(("src verb_entry", v, line, format!("verb_entry({owner}/...) on {}", type_path(t))));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 if ret_typed {
                     if let Statement::Return(Some(e)) = st {
                         rets.push((cx.eval(e), line));
@@ -1514,6 +1566,22 @@ impl<'s> Census<'s> {
                 local_stores_of_stmt(st, line, &cx, &mut local_judged);
                 for top in stmt_all_exprs(st) {
                     walk_stores(top, &mut |e| {
+                if let Expression::Base { term, .. } = e {
+                    match &term.elem {
+                        // call(object, P): P must be a proc name (text); a proc path runs its definition with any object as src.
+                        Term::DynamicCall(a, _) if a.len() >= 2 => {
+                            src_judged.push(("src call", src_call_verdict(&cx.eval(&a[1])), line, "call(object, proc)".to_string()));
+                        }
+                        // grant(holder, granted_verb(/T/proc/x), ...): the holder must be a T.
+                        Term::Call(n, args) | Term::GlobalCall(n, args) if n.as_str() == "grant" && args.len() >= 2 => {
+                            if let Some(owner) = granted_verb_owner(&args[1]) {
+                                let v = cx.c.holder_verdict(&cx.eval(&args[0]), &owner);
+                                src_judged.push(("src grant", v, line, format!("grant(_, granted_verb({owner}/...))")));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
                 if let Expression::AssignOp { op, lhs, rhs } = e {
                     let target = cx.store_target(lhs);
                     let alts = cx.eval(rhs);
@@ -1595,6 +1663,9 @@ impl<'s> Census<'s> {
                 StoreTarget::Other => {}
             }
         }
+        for (stage, v, line, target) in src_judged {
+            self.sites.push(Site { file: file.to_string(), line, stage, target, op: "src", verdict: v });
+        }
         for (fi, alts, line) in setter_stores {
             self.field_store(fi, &alts, &AssignOp::Assign, file, line, "proc (tracked setter)");
         }
@@ -1621,6 +1692,49 @@ impl<'s> Census<'s> {
                 self.sites.push(Site { file: file.to_string(), line, stage: "return", target: format!("{}/proc/{}", type_path(t), pname), op: "return", verdict: v });
             }
         }
+    }
+}
+
+/// The verdict on the proc argument of `call(object, P)`: proven when every value is text (a proc name; `PROC_REF` is `nameof()`) or null,
+/// refused when one is a proc path or a type path.
+fn src_call_verdict(alts: &[St]) -> Verdict {
+    if alts.iter().any(|s| matches!(s, St::Proc | St::Path)) {
+        return Verdict::Refused;
+    }
+    if let Some(St::Unk(r)) = alts.iter().find(|s| matches!(s, St::Unk(_))) {
+        return Verdict::Unproven(*r);
+    }
+    if alts.iter().all(|s| matches!(s, St::Text | St::Null)) {
+        Verdict::Proven
+    } else {
+        Verdict::Refused
+    }
+}
+
+/// The owner type of a verb or proc path literal (`/mob/living/proc/x` -> `/mob/living`).
+fn verb_path_owner(e: &Expression) -> Option<String> {
+    let e = match e {
+        Expression::AssignOp { op: AssignOp::Assign, rhs, .. } => &**rhs,
+        e => e,
+    };
+    let Some(Term::Prefab(p)) = e.as_term() else { return None };
+    let names: Vec<&str> = p.path.iter().map(|(_, n)| n.as_str()).collect();
+    let at = names.iter().position(|n| *n == "proc" || *n == "verb")?;
+    if at == 0 || at + 2 != names.len() {
+        return None;
+    }
+    Some(format!("/{}", names[..at].join("/")))
+}
+
+/// The owner type of the verb in `granted_verb(/T/proc/x, ...)`.
+fn granted_verb_owner(e: &Expression) -> Option<String> {
+    let Expression::Base { term, follow } = e else { return None };
+    if !follow.is_empty() {
+        return None;
+    }
+    match &term.elem {
+        Term::Call(n, args) | Term::GlobalCall(n, args) if n.as_str() == "granted_verb" => args.first().and_then(verb_path_owner),
+        _ => None,
     }
 }
 
@@ -1829,6 +1943,56 @@ pub fn field_store_findings(sem: &Sem) -> Vec<StoreFinding> {
         out.push(StoreFinding { why: verdict_label(x.verdict), file: x.file, line: x.line, rule, stage: x.stage, target: x.target });
     }
     out
+}
+
+/// The `src_entry` lint's sites (typed_fields.md section 7a): every `call(object, P)` whose `P` is proven a proc path or type path, every
+/// `grant(holder, granted_verb(/T/proc/x))` whose holder is proven not a `T`, and every verb a type's own block lists from a type it is not
+/// a subtype of. A site the rule cannot prove either way is counted, not reported (`.1`: unproven call sites, `.2`: unproven grants).
+pub fn src_entry_findings(sem: &Sem) -> (Vec<StoreFinding>, usize, usize) {
+    let mut c = Census {
+        sem,
+        fields: Vec::new(),
+        index: HashMap::new(),
+        sites: Vec::new(),
+        with_tests: false,
+        assume_init: false,
+        calls_arglist: 0,
+        calls_unresolved: 0,
+        colon_stores: 0,
+        unresolved_receiver_stores: BTreeMap::new(),
+        params: BTreeMap::new(),
+        locals: BTreeMap::new(),
+        returns_declared: 0,
+        procs_seen: 0,
+        schema_kinds: BTreeMap::new(),
+    };
+    c.declare_fields();
+    c.proc_stores();
+    let (mut calls, mut grants) = (0usize, 0usize);
+    let mut out = Vec::new();
+    for x in c.sites {
+        if !x.stage.starts_with("src ") || x.file.starts_with("code/engine/_generated/") || x.file.starts_with("code/_generated/") {
+            continue;
+        }
+        match x.verdict {
+            Verdict::Refused => {
+                let rule = match x.stage {
+                    "src call" => "call_path",
+                    _ => "verb_holder",
+                };
+                out.push(StoreFinding { why: verdict_label(x.verdict), file: x.file, line: x.line, rule, stage: x.stage, target: x.target });
+            }
+            Verdict::Proven | Verdict::NoContract => {}
+            _ => {
+                if x.stage == "src call" {
+                    calls += 1;
+                } else {
+                    grants += 1;
+                }
+            }
+        }
+    }
+    (out, calls, grants)
 }
 
 /// A field the stage-2 codemod can type with an `as` clause: untyped, its initializer fixes a number or a text.

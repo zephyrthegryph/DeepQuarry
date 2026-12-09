@@ -52,7 +52,7 @@ pub fn declarations_in(f: &SourceFile) -> Vec<Decl> {
         if t.starts_with('#') || t.starts_with("//") {
             continue;
         }
-        if let Some(m) = pat_match!(r"TRACKED\(\s*(/[\w/]+)\s*,\s*(\w+)\s*\)").captures(t) {
+        if let Some(m) = pat_match!(r"TRACKED(?:_TYPED)?\(\s*(/[\w/]+)\s*,\s*(\w+)\s*(?:,[^)]*)?\)").captures(t) {
             out.push(Decl { ty: m.s(1).trim_end_matches('/').to_string(), var: m.s(2).to_string(), rel: f.rel.clone(), line: i as u32 + 1 });
         }
     }

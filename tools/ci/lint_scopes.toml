@@ -165,7 +165,7 @@ list_init_exempt_files = ["code/defines/host/tgs.dm"]
 # Homes for base-type vars (doc/rewrite/proposals/base_vars.md). A var a home macro names on its own type
 # (`TRACKED(/mob, stat)`), or whose declared type is under a home type path (the HUD datum, the profile records,
 # the sparse and cooldown stores), is not a `base_var` site. A lane that lands a new home adds it here.
-base_var_home_macros = ["TRACKED", "TRACKED_CHECKED", "TRACKED_DATA", "SETTER", "STAT"]
+base_var_home_macros = ["TRACKED", "TRACKED_CHECKED", "TRACKED_TYPED", "TRACKED_CHECKED_TYPED", "TRACKED_DATA", "SETTER", "STAT"]
 base_var_home_types = ["/datum/hud", "/datum/record"]
 # A var declared as a relation on its own type is homed (base_vars.md: references live in relations): an entry of one of these
 # kinds naming it in the CAPABILITIES block of the type that declares it, or an end of links(/A::a, /B::b).
@@ -2480,3 +2480,8 @@ any = 7
 [lint.typed_stores]
 # typed_stores.rs: a store into a typed field must be proven to fit (doc/rewrite/proposals/typed_fields.md). A shrink-only ratchet over
 # tools/ci/typed_stores_baseline.txt; the generated files and code/tests are not judged (sem::field_census leaves them out). No ALLOW.
+
+[lint.src_entry]
+# src_entry.rs: no proc is entered with a src outside its owner type (doc/rewrite/proposals/typed_fields.md section 7a, decision 6): a
+# call(object, P) with P a proc path, or a verb of /T given to something not a T. A hard lint, no baseline, no ALLOW; what the analyzer
+# cannot type is counted in the note. The generated files and code/tests are not judged.

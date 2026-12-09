@@ -556,3 +556,29 @@ GLOBAL_VAR(schema_log_capture)
 	if(length(last))
 		out += last
 	return out
+
+// ---- the by-name writer's refusals ----
+
+/// A generated set_var_by_name() branch refused `value` for `name` (code/engine/_generated/var_setters.dm): the value is not of the var's declared
+/// kind (an object of its type, a list, a number, a text, or null). Logs the first refusal per type and var, and returns FALSE for the writer.
+/proc/var_write_refused(datum/D, name, value)
+	// Each (type, var) refused once already, so the log names it once (the writers retry the same values: a trait, a firemode, a decoder).
+	var/static/list/logged = list()
+	var/key = "[D.type]:[name]"
+	if(logged[key])
+		return FALSE
+	logged[key] = TRUE
+	var/kind = "another value"
+	if(isdatum(value))
+		var/datum/as_datum = value
+		kind = "a [as_datum.type]"
+	else if(ispath(value))
+		kind = "a type path"
+	else if(islist(value))
+		kind = "a list"
+	else if(isnum(value))
+		kind = "a number"
+	else if(istext(value))
+		kind = "a text"
+	log_world("BY-NAME WRITE: [D.type].[name] refused [value] ([kind]): not of the declared kind")
+	return FALSE

@@ -31,9 +31,9 @@
 	shock_resist = 0.0
 	water_resist = 1.0
 	taser_kill = 0
-	var/evolve = "/mob/living/simple_mob/vore/solarray/galaxyray" as text
-	var/feed = "/obj/item/ore/phoron" as text
-	var/evolvekey = "/obj/item/stack/material/tritium" as text
+	var/evolve = /mob/living/simple_mob/vore/solarray/galaxyray //: path /mob/living
+	var/feed = /obj/item/ore/phoron //: path /obj/item
+	var/evolvekey = /obj/item/stack/material/tritium //: path /obj/item
 	var/copy = "/mob/living/simple_mob/vore/solarray" as text
 
 
@@ -84,9 +84,9 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter)
 	var/set_temperature = T0C + 5000 as num	//Sets the target point of 10k degrees celsius
 	var/heating_power = 50000 as num
 
-	evolve = "/mob/living/simple_mob/vore/solarray/galaxyray"
-	feed = "/obj/item/ore/phoron"
-	evolvekey = "/obj/item/stack/material/tritium"
+	evolve = /mob/living/simple_mob/vore/solarray/galaxyray
+	feed = /obj/item/ore/phoron
+	evolvekey = /obj/item/stack/material/tritium
 	copy = "/mob/living/simple_mob/vore/spacecritter/solarray"
 
 CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/solarray)
@@ -151,9 +151,9 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/solarray/galaxyray)
 	heat_resist = 0.2
 	cold_resist = 1.0
 
-	evolve = "/mob/living/simple_mob/vore/spacecritter/livingice/iceberg"
-	feed = "/obj/item/stack/material/snow"
-	evolvekey = "/obj/item/reagent_containers/food/snacks/coldchili"
+	evolve = /mob/living/simple_mob/vore/spacecritter/livingice/iceberg
+	feed = /obj/item/stack/material/snow
+	evolvekey = /obj/item/reagent_containers/food/snacks/coldchili
 	copy = "/mob/living/simple_mob/vore/spacecritter/livingice"
 
 	var/chilltemp = -20 as num
@@ -196,9 +196,9 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/livingice)
 	attacktext = list("pinches") // "You are [attacktext] by the mob!"
 	attack_armor_pen = 100			// How much armor pen this attack has.
 	var/rads = 50 as num
-	evolve = "/mob/living/simple_mob/vore/spacecritter/radcrab/supermattercrab"
-	feed = "/obj/item/ore/uranium"
-	evolvekey = "/obj/item/stack/material/uranium"
+	evolve = /mob/living/simple_mob/vore/spacecritter/radcrab/supermattercrab
+	feed = /obj/item/ore/uranium
+	evolvekey = /obj/item/stack/material/uranium
 	copy = "/mob/living/simple_mob/vore/spacecritter/radcrab"
 
 CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/radcrab)
@@ -238,9 +238,9 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/radcrab)
 	movement_cooldown = -1			// Lower is faster.
 	attacktext = list("bitten") // "You are [attacktext] by the mob!"
 	var/artifact_master_type = /datum/artifact_master/dreameel
-	evolve = "/mob/living/simple_mob/vore/spacecritter/dreameel/nightmare"
-	feed = "/obj/item/reagent_containers/food/snacks/carpmeat"
-	evolvekey = "/obj/item/stack/material/phoron"
+	evolve = /mob/living/simple_mob/vore/spacecritter/dreameel/nightmare
+	feed = /obj/item/reagent_containers/food/snacks/carpmeat
+	evolvekey = /obj/item/stack/material/phoron
 	copy = "/mob/living/simple_mob/vore/spacecritter/dreameel"
 
 CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/dreameel)
@@ -278,9 +278,9 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/dreameel)
 	movement_cooldown = 5			// Lower is faster.
 	var/artifact_master_type = /datum/artifact_master/gravity
 
-	evolve = "/mob/living/simple_mob/vore/spacecritter/gravityshell/cleanse"
-	feed = "/obj/item/stack/material/concrete"
-	evolvekey = "/obj/item/stack/material/tritium"
+	evolve = /mob/living/simple_mob/vore/spacecritter/gravityshell/cleanse
+	feed = /obj/item/stack/material/concrete
+	evolvekey = /obj/item/stack/material/tritium
 	copy = "/mob/living/simple_mob/vore/spacecritter/gravityshell"
 
 CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/gravityshell)
