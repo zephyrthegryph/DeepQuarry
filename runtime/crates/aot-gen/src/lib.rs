@@ -143,6 +143,11 @@ fn goto(out: &mut String, pc: usize, t: usize, g0: usize) {
 }
 
 thread_local! {
+    /// The body being emitted: its direct field sites, pc to slot (aot-5, [`direct_sites`]).
+    static DIRECT: std::cell::RefCell<BTreeMap<usize, u32>> = Default::default();
+}
+
+thread_local! {
     /// The body being emitted: its name and, per entry point, the block function that holds it (`emit_body`).
     static GROUPS: std::cell::RefCell<(String, BTreeMap<usize, usize>)> = Default::default();
 }
@@ -453,6 +458,22 @@ fn emit_one(out: &mut String, pc: usize, g0: usize, f: &Fast) -> bool {
         return false;
     }
     if !inline(f) {
+        if let Some(slot) = DIRECT.with(|d| d.borrow().get(&pc).copied()) {
+            // A direct field site (aot-5): the receiver's class is proven and the layout gives the slot.
+            let (r, i, write) = match *f {
+                Fast::GetSrcField { .. } => (0, 0, false),
+                Fast::GetLocalField { local, .. } => (1, local, false),
+                Fast::GetArgField { arg, .. } => (2, arg, false),
+                Fast::GetCacheField { .. } => (3, 0, false),
+                Fast::SetSrcField { .. } => (0, 0, true),
+                Fast::SetLocalField { local, .. } => (1, local, true),
+                Fast::SetCacheField { .. } => (3, 0, true),
+                _ => unreachable!("direct site at a non-field form {f:?}"),
+            };
+            let helper = if write { "field_set" } else { "field_get" };
+            straight(out, &format!("aot::{helper}::<H, {r}, {tag}>(cx, {pc}, {i}, {slot})"));
+            return true;
+        }
         match kind_of(f) {
             Kind::Straight => straight(out, &format!("aot::xk::<H, {tag}, 0>(cx, {pc})")),
             Kind::Leave => moves(out, &format!("aot::xk::<H, {tag}, 1>(cx, {pc})"), g0),
@@ -605,16 +626,111 @@ pub struct Generated {
     pub bodies: usize,
     pub files: usize,
     pub instructions: usize,
+    pub fields: FieldCounts,
 }
 
-/// Generate bodies for the selected procs of every image into `out` (written fresh: old files removed).
-pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, per_file: usize) -> std::io::Result<Generated> {
-    // shape -> (label, body text, paths)
-    let mut bodies: BTreeMap<u64, (String, String, BTreeSet<String>)> = BTreeMap::new();
+/// The variable name and whether it is a write, for the field forms a direct site can be.
+fn field_form(f: &Fast) -> Option<(rustydream_image::StrId, bool)> {
+    match *f {
+        Fast::GetSrcField { name, .. } | Fast::GetLocalField { name, .. } | Fast::GetArgField { name, .. } | Fast::GetCacheField { name, .. } => Some((name, false)),
+        Fast::SetSrcField { name, .. } | Fast::SetLocalField { name, .. } | Fast::SetCacheField { name, .. } => Some((name, true)),
+        _ => None,
+    }
+}
+
+/// The receiver rows of a type inference table (`runtime/docs/type_inference.md`, `crates/type-infer/src/table.rs`): per
+/// `(proc path, shape, ordinal among procs of that path, pc)`, the class the receiver always is (or null).
+pub struct Receivers(std::collections::HashMap<(String, u64, u32, u32), String>);
+
+impl Receivers {
+    pub fn read(path: &Path) -> Result<Receivers, String> {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        if !text.starts_with("#rustydream-type-infer 2") {
+            return Err(format!("{}: not a version 2 type inference table", path.display()));
+        }
+        let mut m = std::collections::HashMap::new();
+        for line in text.lines() {
+            let f: Vec<&str> = line.split('\t').collect();
+            if f.len() == 6 && f[0] == "R" {
+                let (Ok(shape), Ok(ord), Ok(pc)) = (u64::from_str_radix(f[2], 16), f[3].parse::<u32>(), f[4].parse::<u32>()) else {
+                    return Err(format!("{}: bad receiver row: {line}", path.display()));
+                };
+                m.insert((f[1].to_string(), shape, ord, pc), f[5].to_string());
+            }
+        }
+        Ok(Receivers(m))
+    }
+}
+
+/// Field sites of the generated bodies (aot-5, `runtime/docs/aot.md` "Fixed field positions"), counted once per body.
+#[derive(Default, Debug)]
+pub struct FieldCounts {
+    /// Field reads and writes in the bodies (the decoded field forms).
+    pub sites: usize,
+    /// With a receiver row for every proc of the body's shape.
+    pub proven: usize,
+    /// Direct: proven, and the layout gives one slot for every proc of the shape.
+    pub direct: usize,
+    /// `src` sites whose proc's own type gives a slot: direct once a proc's `src` is proven to be its type (a typed
+    /// `call(obj, proc)`), not counted in `direct`.
+    pub src_by_owner: usize,
+    /// Bodies with at least one direct site (pinned to the program).
+    pub pinned_bodies: usize,
+}
+
+/// The direct field sites of proc `p`: pc to (slot, class path, variable name), and its `src` sites the owner's type would
+/// resolve. Every site needs a receiver row ([`Receivers`]); a site the layout gives no slot for stays on the field cache.
+fn direct_sites(image: &ProgramImage, layout: &aot::Layout, rows: &Receivers, fast: &[Fast], p: ProcId, shape: u64, ord: u32) -> (BTreeMap<usize, (u32, String, String, bool)>, BTreeSet<usize>, BTreeSet<usize>) {
+    let d = &image.procs[p.index()];
+    let path = d.path.map(|x| String::from_utf8_lossy(image.string(x)).into_owned()).unwrap_or_default();
+    let owner = match d.owner {
+        rustydream_image::ProcOwner::Type(t) => Some(t),
+        _ => None,
+    };
+    let (mut direct, mut proven, mut by_owner) = (BTreeMap::new(), BTreeSet::new(), BTreeSet::new());
+    for (pc, f) in fast.iter().enumerate() {
+        let Some((name, write)) = field_form(f) else { continue };
+        if matches!(f, Fast::GetSrcField { .. } | Fast::SetSrcField { .. }) && owner.is_some_and(|t| layout.direct(t, name, write).is_some()) {
+            by_owner.insert(pc);
+        }
+        let Some(class) = rows.0.get(&(path.clone(), shape, ord, pc as u32)) else { continue };
+        proven.insert(pc);
+        let Some(t) = layout.type_by_path(class) else { continue };
+        if let Some(slot) = layout.direct(t, name, write) {
+            direct.insert(pc, (slot, class.clone(), String::from_utf8_lossy(image.string(name)).into_owned(), write));
+        }
+    }
+    (direct, proven, by_owner)
+}
+
+/// Generate bodies for the selected procs of every image into `out` (written fresh: old files removed). With `receivers`
+/// (one image only: the table must be the one written for it), field sites whose receiver is proven read and write the slot
+/// directly ([`direct_sites`]), and their bodies are pinned to the image's [`aot::program_fingerprint`].
+pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, per_file: usize, receivers: Option<&Receivers>) -> std::io::Result<Generated> {
+    // shape -> (label, body text, paths, program fingerprint or 0, direct fields)
+    let mut bodies: BTreeMap<u64, (String, String, BTreeSet<String>, u64, Vec<(String, String, u32, bool)>)> = BTreeMap::new();
     let mut seen = 0;
     let mut insns = 0;
+    let mut counts = FieldCounts::default();
+    let receivers = receivers.filter(|_| images.len() == 1);
     for image in images {
         let mut vm = Vm::new(image.clone());
+        // aot-5: for a table, every proc's shape and ordinal (a body serves every proc of its shape), the layout and the program.
+        let pinning = receivers.map(|rows| {
+            let shapes: Vec<u64> = (0..image.procs.len()).map(|i| shape_hash(image, ProcId(i as u32))).collect();
+            let mut ordinal: std::collections::HashMap<Option<rustydream_image::StrId>, u32> = std::collections::HashMap::new();
+            let ords: Vec<u32> = image.procs.iter().map(|d| {
+                let o = ordinal.entry(d.path).or_insert(0);
+                *o += 1;
+                *o - 1
+            }).collect();
+            let mut by_shape: std::collections::HashMap<u64, Vec<u32>> = std::collections::HashMap::new();
+            for (i, s) in shapes.iter().enumerate() {
+                by_shape.entry(*s).or_default().push(i as u32);
+            }
+            let program = aot::program_fingerprint(image, &shapes);
+            (rows, aot::Layout::new(image.clone()), by_shape, ords, program)
+        });
         for (i, d) in image.procs.iter().enumerate() {
             if d.code.is_empty() {
                 continue;
@@ -634,9 +750,45 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, per_fil
             }
             let fast = vm.aot_decoded(p);
             insns += d.code.len();
+            // Direct sites: those every proc of this shape proves with the same slot.
+            let mut direct: BTreeMap<usize, (u32, String, String, bool)> = BTreeMap::new();
+            if let Some((rows, layout, by_shape, ords, _)) = &pinning {
+                let mut first = true;
+                let (mut proven_all, mut owner_all): (BTreeSet<usize>, BTreeSet<usize>) = (BTreeSet::new(), BTreeSet::new());
+                for &q in by_shape.get(&shape).map(Vec::as_slice).unwrap_or(&[]) {
+                    let qf = vm.aot_decoded(ProcId(q));
+                    let (dq, pq, oq) = direct_sites(image, layout, rows, &qf, ProcId(q), shape, ords[q as usize]);
+                    if first {
+                        (direct, proven_all, owner_all, first) = (dq, pq, oq, false);
+                    } else {
+                        direct.retain(|pc, (slot, _, _, _)| dq.get(pc).is_some_and(|e| e.0 == *slot));
+                        proven_all.retain(|pc| pq.contains(pc));
+                        owner_all.retain(|pc| oq.contains(pc));
+                    }
+                }
+                counts.sites += fast.iter().filter(|f| field_form(f).is_some()).count();
+                counts.proven += proven_all.len();
+                counts.direct += direct.len();
+                counts.src_by_owner += owner_all.iter().filter(|pc| !direct.contains_key(pc)).count();
+                if !direct.is_empty() {
+                    counts.pinned_bodies += 1;
+                }
+            }
+            DIRECT.with(|m| *m.borrow_mut() = direct.iter().map(|(pc, (slot, _, _, _))| (*pc, *slot)).collect());
             let text = emit_body(&format!("b_{shape:016x}"), &d.code, &fast);
-            bodies.insert(shape, (path.clone(), text, [path].into_iter().collect()));
+            DIRECT.with(|m| m.borrow_mut().clear());
+            let program = if direct.is_empty() { 0 } else { pinning.as_ref().map_or(0, |p| p.4) };
+            let mut fields: Vec<(String, String, u32, bool)> = direct.into_values().map(|(slot, c, n, w)| (c, n, slot, w)).collect();
+            fields.sort();
+            fields.dedup();
+            bodies.insert(shape, (path.clone(), text, [path].into_iter().collect(), program, fields));
         }
+    }
+    if receivers.is_some() {
+        eprintln!(
+            "aot-gen: field sites {}, receiver proven {}, direct {} ({} bodies pinned to the program); src sites the proc's own type would resolve: {} more",
+            counts.sites, counts.proven, counts.direct, counts.pinned_bodies, counts.src_by_owner
+        );
     }
     std::fs::create_dir_all(out)?;
     // Files are written only when their text changed (cargo rebuilds game-aot on any change), and old ones not written now go.
@@ -649,7 +801,7 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, per_fil
         written.insert(p);
         Ok(())
     };
-    let all: Vec<(&u64, &(String, String, BTreeSet<String>))> = bodies.iter().collect();
+    let all: Vec<(&u64, &(String, String, BTreeSet<String>, u64, Vec<(String, String, u32, bool)>))> = bodies.iter().collect();
     let chunks: Vec<_> = all.chunks(per_file.max(1)).collect();
     let mut index = String::new();
     let mut m = String::new();
@@ -669,11 +821,12 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, per_fil
         let mut f = String::new();
         let _ = writeln!(f, "use rustydream_bvm::aot::{{self, Entry, Fast, Flow, Insn}};\nuse rustydream_bvm::{{Fiber, Host, Vm}};\n");
         let _ = writeln!(f, "pub fn push<H: Host>(v: &mut Vec<Entry<H>>) {{");
-        for (shape, (label, _, _)) in chunk.iter() {
-            let _ = writeln!(f, "    v.push(Entry {{ label: {label:?}, shape: {shape:#x}, body: b_{shape:016x}::<H> }});");
+        for (shape, (label, _, _, program, fields)) in chunk.iter() {
+            let fl = fields.iter().map(|(c, n, s, w)| format!("({c:?}, {n:?}, {s}, {w})")).collect::<Vec<_>>().join(", ");
+            let _ = writeln!(f, "    v.push(Entry {{ label: {label:?}, shape: {shape:#x}, program: {program:#x}, fields: &[{fl}], body: b_{shape:016x}::<H> }});");
         }
         let _ = writeln!(f, "}}\n");
-        for (shape, (_, text, paths)) in chunk.iter() {
+        for (shape, (_, text, paths, _, _)) in chunk.iter() {
             let _ = writeln!(f, "// {}", paths.iter().take(4).cloned().collect::<Vec<_>>().join(" | "));
             f.push_str(text);
             f.push('\n');
@@ -688,5 +841,5 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, per_fil
             std::fs::remove_file(&p)?;
         }
     }
-    Ok(Generated { procs_seen: seen, bodies: all.len(), files: chunks.len(), instructions: insns })
+    Ok(Generated { procs_seen: seen, bodies: all.len(), files: chunks.len(), instructions: insns, fields: counts })
 }

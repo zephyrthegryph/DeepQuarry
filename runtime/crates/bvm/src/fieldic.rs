@@ -14,7 +14,7 @@
 //!
 //! `BVM_PROFILE=1` counts hits and misses per site ([`crate::vm::Counters::ic_sites`]) and slow reads by name.
 
-use rustydream_image::{StrId, VarRef};
+use rustydream_image::{ProgramImage, StrId, VarRef};
 
 use crate::host::Host;
 use crate::ids::ObjId;
@@ -201,11 +201,7 @@ impl Vm {
     }
 
     fn ic_cacheable<H: Host>(&mut self, host: &mut H, o: ObjId, name: StrId) -> bool {
-        if self.static_decl_names.get(name.index()).copied().unwrap_or(false) {
-            return false;
-        }
-        let text = self.image.string(name);
-        if text == b"vars" || text == b"parent_type" {
+        if uncached_name(&self.image, &self.static_decl_names, name) {
             return false;
         }
         if self.regexes.contains_key(&o) {
@@ -222,4 +218,32 @@ impl Vm {
     fn ic_site_miss(&mut self, key: usize) {
         self.counters.ic_sites.entry(key).or_insert((0, 0)).1 += 1;
     }
+}
+
+/// The names whose reads and writes never take a cached slot, for any receiver: `vars` and `parent_type` (computed), and a
+/// name some type declares `var/global` (one value, not a slot). `static_names` is [`static_decl_names`]. The field cache's
+/// rule (`ic_cacheable`) and the generator's direct sites (`aot::Layout::direct`) both ask this one function.
+pub(crate) fn uncached_name(image: &ProgramImage, static_names: &[bool], name: StrId) -> bool {
+    if static_names.get(name.index()).copied().unwrap_or(false) {
+        return true;
+    }
+    let text = image.string(name);
+    text == b"vars" || text == b"parent_type"
+}
+
+/// Which name ids some type declares `var/global` (indexed by name id).
+pub(crate) fn static_decl_names(image: &ProgramImage) -> Vec<bool> {
+    let mut out = Vec::new();
+    for t in &image.types {
+        for d in &t.var_decls {
+            if d.flags & 1 != 0 {
+                let i = d.name.index();
+                if out.len() <= i {
+                    out.resize(i + 1, false);
+                }
+                out[i] = true;
+            }
+        }
+    }
+    out
 }

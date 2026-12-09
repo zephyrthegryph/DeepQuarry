@@ -10,7 +10,8 @@
 # PAIR_ENV_A / PAIR_ENV_B: extra `NAME=value` words for one side's boot (e.g. PAIR_ENV_A=BWORLD_REPLACE=0 with the same
 # examples dir on both sides compares one build with replacements off and on). PAIR_DMB_A / PAIR_DMB_B: boot that side from another
 # compiled world (a .dmb with its .rsc beside it, e.g. master's test build copied aside) instead of fluffstation.test.dmb, with one
-# examples dir on both sides: compares two game builds on one runtime. Run from the worktree root.
+# examples dir on both sides: compares two game builds on one runtime. PAIR_SERIAL=1 boots the two sides of a pair one after the
+# other (A first on odd pairs, B first on even ones) when the machine has memory for one world only. Run from the worktree root.
 set -euo pipefail
 tag="$1"; A="$2"; B="$3"; pairs="${4:-3}"; list="${5:-data/runtime-boot/focus11.txt}"
 out="data/runtime-pair/$tag"; mkdir -p "$out"
@@ -31,9 +32,13 @@ one() { # side pair
   echo $(( $(date +%s) - t0 )) > "$out/$side$i.wall"
 }
 for i in $(seq 1 "$pairs"); do
-  one A "$i" & pa=$!
-  one B "$i" & pb=$!
-  wait "$pa" "$pb"
+  if [ "${PAIR_SERIAL:-0}" = 1 ]; then
+    if [ $((i % 2)) = 1 ]; then one A "$i"; one B "$i"; else one B "$i"; one A "$i"; fi
+  else
+    one A "$i" & pa=$!
+    one B "$i" & pb=$!
+    wait "$pa" "$pb"
+  fi
 done
 python3 - "$out" "$pairs" <<'PY'
 import json, re, statistics, sys

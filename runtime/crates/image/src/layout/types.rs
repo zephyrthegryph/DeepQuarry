@@ -6,9 +6,9 @@
 
 use std::collections::HashMap;
 
-use rustydream_image::{Const, ProcDef, ProcId, ProgramImage, StrId, TypeDef, TypeId};
+use crate::{Const, ProcDef, ProcId, ProgramImage, StrId, TypeDef, TypeId};
 
-use crate::names::{Builtin, Names};
+use super::names::{Builtin, Names};
 
 /// One type with everything resolved.
 #[derive(Debug, Default)]
@@ -37,6 +37,17 @@ pub struct TypeInfo {
     pub static_decls: Vec<StrId>,
     /// The type has a mob record.
     pub is_mob: bool,
+}
+
+/// A plain stored variable of a type ([`TypeTable::stored_field`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StoredField {
+    /// Preorder range of the types that store the name at `slot`.
+    pub lo: u32,
+    pub hi: u32,
+    pub slot: u32,
+    /// A write is a plain store (no side effect in the host).
+    pub plain_write: bool,
 }
 
 /// Problems found while resolving.
@@ -169,7 +180,7 @@ impl TypeTable {
             })
             .collect();
 
-        // `/atom/movable` and `/mob` below an atom: the scopes of [`crate::names::BUILTIN_DEFAULTS`].
+        // `/atom/movable` and `/mob` below an atom: the scopes of [`super::names::BUILTIN_DEFAULTS`].
         let under = |root: &[u8]| -> Vec<bool> {
             (0..n)
                 .map(|mut i| {
@@ -211,9 +222,9 @@ impl TypeTable {
             if atom_like[i] && parent_ok.is_none_or(|p| !atom_like[p.index()] || movable_like[i] != movable_like[p.index()] || mob_like[i] != mob_like[p.index()]) {
                 for (k, scope, v) in &names.defaults {
                     let applies = match scope {
-                        crate::names::Scope::Atom => true,
-                        crate::names::Scope::Movable => movable_like[i],
-                        crate::names::Scope::Mob => mob_like[i],
+                        super::names::Scope::Atom => true,
+                        super::names::Scope::Movable => movable_like[i],
+                        super::names::Scope::Mob => mob_like[i],
                     };
                     if applies && table.binary_search_by_key(k, |e| e.0).is_err() {
                         set(&mut table, *k, *v);
@@ -375,6 +386,23 @@ impl TypeTable {
         }
         let d = &self.types[decl.index()];
         Some((d.pre, d.last, slot))
+    }
+
+    /// `name` on objects of `ty` when it is a plain stored variable: its slot, the preorder range over which every type stores
+    /// it there ([`TypeTable::field_guard`]) and whether a write is a plain store. `None` for what the host computes or keeps
+    /// elsewhere: `visibility` on an atom (a view of `invisibility`), and any name `ty` does not have. The host's field cache
+    /// (bworld `field_slot`, for a real object) and the generator's direct field sites (aot-5) both use this one rule.
+    pub fn stored_field(&self, names: &Names, ty: TypeId, name: StrId) -> Option<StoredField> {
+        let b = &names.builtin;
+        if name == b.visibility && self.by_path("/atom").is_some_and(|a| self.is_a(ty, a)) {
+            return None;
+        }
+        let (lo, hi, slot) = self.field_guard(ty, name)?;
+        // These writes do more than store: the tag registry, the sight cache, the look copy, an /icon kept as a cache
+        // resource (bworld `set_var`; a human's `icon = icon(template, "blank")` reached the preview flattener as an /icon
+        // datum: looks_change_regenerates_preview).
+        let plain_write = name != b.tag && name != b.opacity && name != b.luminosity && name != b.color && name != b.icon && names.image.string(name) != b"appearance";
+        Some(StoredField { lo, hi, slot: slot as u32, plain_write })
     }
 
     /// `child` is `ancestor` or descends from it.

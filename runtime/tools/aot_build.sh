@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Generate native bodies for DM procs and build the server binaries with them (runtime/docs/aot.md).
-#   bash runtime/tools/aot_build.sh <image>... [--procs all|list:<file>] [--examples "explore hostconf"] [--no-build]
+#   bash runtime/tools/aot_build.sh <image>... [--procs all|list:<file>] [--infer <table>] [--examples "explore hostconf"] [--no-build]
+# `--infer`: the type inference table written for the one image (`type-infer <image> --table <file>`): field sites whose
+# receiver it proves read and write their slot directly, and those bodies install only on that program (aot.md, aot-5).
 # Runs aot-gen (lane profile) over the images into runtime/crates/game-aot/src/gen (build output), then builds the bworld
 # examples with the `aot` feature. Relative paths (images, `list:` files) are taken from the calling directory. Prints cargo's time for the build. Target: runtime/target-lane (CARGO_TARGET_DIR).
 set -euo pipefail
@@ -16,6 +18,7 @@ build=1
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--procs) spec="$2"; case "$spec" in list:*) spec="list:$(abs "${spec#list:}")" ;; esac; gen_args+=(--procs "$spec"); shift 2 ;;
+		--infer) gen_args+=(--infer "$(abs "$2")"); shift 2 ;;
 		--examples) examples="$2"; shift 2 ;;
 		--no-build) build=0; shift ;;
 		*) images+=("$(abs "$1")"); shift ;;
