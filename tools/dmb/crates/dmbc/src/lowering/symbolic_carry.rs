@@ -125,9 +125,11 @@ impl UnitCert {
             Some("code")
         } else if length(&self.body.expanded_span) != length(&body.expanded_span) {
             Some("length")
-        } else if self.body.source != body.source {
-            Some("source")
-        } else if self.body.setting_context_origins != body.setting_context_origins {
+        } else if let Some(field) = place_differs(&self.body.source, &body.source) {
+            Some(field)
+        } else if self.body.setting_context_origins.len() != body.setting_context_origins.len()
+            || !self.body.setting_context_origins.iter().zip(body.setting_context_origins.iter()).all(|(a, b)| same_place(a, b))
+        {
             Some("setting origins")
         } else {
             None
@@ -135,6 +137,8 @@ impl UnitCert {
         match dirty {
             Some(field) => CertVerdict::Dirty(field),
             None if Arc::ptr_eq(&self.code, code)
+                && self.body.source == body.source
+                && self.body.setting_context_origins == body.setting_context_origins
                 && self.body.expanded_span == body.expanded_span
                 && self.body.declaration == body.declaration
                 && self.body.member == body.member
@@ -149,6 +153,27 @@ impl UnitCert {
     pub(in crate::lowering) fn moved_to(&mut self, row: &PreparedBody<'_>) {
         self.code = Arc::clone(row.code_identity());
         self.body = row.body().clone();
+    }
+}
+/// Whether two source locations name the same place in the same file: the same path, line, span offsets and macro
+/// expansions. They may differ only in the include numbering (the span's file id, encounter ordinal, include occurrence
+/// and chain), which a file added to or removed from the include order shifts for every later file: such a unit only
+/// moved (`CertVerdict::Moved`).
+fn same_place(a: &dm_tree::frontend::SourceLocation, b: &dm_tree::frontend::SourceLocation) -> bool {
+    place_differs(a, b).is_none()
+}
+/// The first part of the place that differs (the dirty reason `UnitCert::check` reports).
+fn place_differs(a: &dm_tree::frontend::SourceLocation, b: &dm_tree::frontend::SourceLocation) -> Option<&'static str> {
+    if a.path != b.path || a.semantic_path != b.semantic_path {
+        Some("source path")
+    } else if a.line != b.line {
+        Some("source line")
+    } else if (a.span.start, a.span.end) != (b.span.start, b.span.end) {
+        Some("source span")
+    } else if a.macro_expansions != b.macro_expansions {
+        Some("source macro expansions")
+    } else {
+        None
     }
 }
 /// `UnitCert::check`.

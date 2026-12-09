@@ -189,6 +189,47 @@ impl<T: Send + Sync, Q: Clone + Ord, A: Clone + Eq, D: Clone + Ord> PublicationS
         };
         (accepted.map(|receipt| receipt.value), changed)
     }
+    /// [`Self::visit_current_qualified_in`], handing back the accepted variant's stored receipt with its value (a caller
+    /// keeping the value by key proves the same receipt again later without visiting the store).
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn visit_current_qualified_receipted_in<H: ObservationHost<Q, A, D>>(
+        &self,
+        key: &[u8],
+        admission: &dm_session::observations::ReceiptAdmission<'_, Q, A, D, H>,
+        accept: &mut dyn FnMut(&Arc<T>) -> bool,
+    ) -> (Option<(Arc<T>, Receipt<Q, A, D>)>, Option<Q>)
+    where
+        Q: Send + Sync + 'static,
+        A: Send + Sync + 'static,
+        D: Send + Sync + 'static,
+    {
+        let mut validate =
+            |reads: &Receipt<Q, A, D>| admission.first_changed_receipted(reads, |_| {});
+        let (accepted, changed) = match &self.attempt {
+            Some(attempt) => attempt
+                .with_pending(|lease| lease.visit_receipted_with(key, &mut validate, accept))
+                .unwrap_or((None, None)),
+            None => self.core.visit_receipted_with(key, &mut validate, accept),
+        };
+        (accepted.map(|receipt| (receipt.value, receipt.reads)), changed)
+    }
+    /// The request's pending lease takes every claim of the last published lease in one pass (a bit per variant, no
+    /// observation replayed): a caller that keeps its published values by key starts from exactly the claims it keeps
+    /// and releases the few it does not (`release_claim`). None without a published lease.
+    pub(crate) fn carry_published_claims(&self) -> Option<usize> {
+        let owner = self.publication.as_ref()?;
+        let attempt = self.attempt.as_ref()?;
+        owner
+            .with_published(|published| attempt.with_pending(|pending| pending.claim_all_held_by(published)))
+            .flatten()
+    }
+    /// Release the pending lease's claim on the stored variant `value` of `key` (only that variant).
+    pub(crate) fn release_claim(&self, key: &[u8], value: &Arc<T>) -> bool {
+        self.attempt
+            .as_ref()
+            .and_then(|attempt| attempt.with_pending(|pending| pending.release_claim(key, value)))
+            .unwrap_or(false)
+    }
     /// Fresh producer publication after exact current input admission missed.
     /// Versions were recorded by the same current immutable evaluator host.
     /// Equal locator/read ledgers cannot reuse the rejected old input payload.
