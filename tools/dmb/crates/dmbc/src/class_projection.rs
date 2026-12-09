@@ -798,6 +798,9 @@ pub(crate) struct ClassScope<'a> {
     pub declarations: &'a FieldRecords,
     /// The retained composition's header recipes by class slot.
     pub recipes: &'a HashMap<u32, Arc<header_recipes::HeaderRecipe>>,
+    /// The procedure statics (indexes into `procedure_statics`) whose records are written again: a record holding a
+    /// moved or removed index. The footer is laid out from the link's rows either way.
+    pub statics: &'a std::collections::BTreeSet<usize>,
 }
 /// The class roster of a model whose classes are all composed (composition from the delta): every class key's slot.
 pub(crate) fn roster_of_tables(tables: &dm_link::LinkTables) -> MaterializedClassRoster {

@@ -306,6 +306,8 @@ struct Census {
     holding: usize,
     added: usize,
     initializers: usize,
+    /// Procedure static records written again (a record holding a moved or removed index).
+    statics: usize,
     /// Old indexes the users scan looked for (moved and removed keys) and its seconds.
     invalid: usize,
     scan: f64,
@@ -315,7 +317,7 @@ impl Census {
         format!(
             "set={set} (projection {}: chains {}, declarations {}, membership {}; key owners {}; index users {}) \
              rows={rows} (link {}, images {}, modes {}, moved {}, holding {}, added {}, set initializers {}); \
-             invalid indexes {} scanned in {:.3}s",
+             statics {}; invalid indexes {} scanned in {:.3}s",
             self.projected,
             self.joined[0],
             self.joined[1],
@@ -329,6 +331,7 @@ impl Census {
             self.holding,
             self.added,
             self.initializers,
+            self.statics,
             self.invalid,
             self.scan
         )
@@ -349,6 +352,8 @@ struct Admitted {
     /// The request's images (the state's on success).
     images: RetainedImages,
     census: Census,
+    /// The procedure statics whose records are written again (indexes into the projection's statics).
+    statics: BTreeSet<usize>,
     /// Moved map and modified instance initializers, old index to new.
     instance_initializers: HashMap<u32, u32>,
 }
@@ -448,6 +453,41 @@ impl Invalid {
     }
 }
 
+/// The variable index of `users`'s uncovered record refusal.
+fn uncovered_variable(reason: &str) -> Option<u32> {
+    reason.strip_prefix("variable record ")?.split(' ').next()?.parse().ok()
+}
+/// A variable record the refusal names, for the census line: its fields, which of them is invalid, the link key at its
+/// index and the lists that hold it.
+fn describe_variable(dmb: &Dmb, tables: &dm_link::LinkTables, invalid: &Invalid, variable: u32) -> String {
+    let Some(row) = dmb.variables.get(variable as usize) else { return "absent".into() };
+    let key = tables
+        .iter_assignments()
+        .find(|(key, index)| *index == variable && key.table() == dm_link::Table::Variable)
+        .map(|(key, _)| format!("{key:?}"))
+        .unwrap_or_else(|| "no key".into());
+    let holders: Vec<String> = dmb
+        .lists
+        .iter()
+        .enumerate()
+        .filter(|(_, words)| words.contains(&variable))
+        .take(4)
+        .map(|(id, _)| id.to_string())
+        .collect();
+    format!(
+        "kind {} value {}{} name {}{} (\"{}\"); key {key}; lists holding it [{}]; footer {}, world globals {}",
+        row.kind,
+        row.value,
+        if row.kind != 42 && row.kind != 62 && invalid.value(row.kind, row.value) { " (invalid)" } else { "" },
+        row.name,
+        if invalid.string(row.name) { " (invalid)" } else { "" },
+        dmb.string(row.name).map(|bytes| String::from_utf8_lossy(bytes).into_owned()).unwrap_or_default(),
+        holders.join(", "),
+        dmb.variable_footer,
+        dmb.world.ids.iter().map(|id| id.to_string()).collect::<Vec<_>>().join("/"),
+    )
+}
+
 /// The rows of the retained model that hold an invalid index: the classes (by slot) whose record, lists or declaration
 /// records hold one, and the procedure-table rows (by index) whose record, locals or arguments do (their code is the
 /// image's, compared apart). A class's initializer attachment (`lists_and_procs[2]`) and the world's global initializer
@@ -457,7 +497,7 @@ struct Users {
     classes: BTreeSet<usize>,
     procedures: BTreeSet<usize>,
 }
-fn users(dmb: &Dmb, invalid: &Invalid) -> Result<Users, String> {
+fn users(dmb: &Dmb, invalid: &Invalid, statics: &HashSet<u32>) -> Result<Users, String> {
     let mut classes = BTreeSet::new();
     for (slot, class) in dmb.classes.iter().enumerate() {
         let strings = [
@@ -498,8 +538,9 @@ fn users(dmb: &Dmb, invalid: &Invalid) -> Result<Users, String> {
             classes.insert(slot);
         }
     }
-    // The variable records the found classes write (their declarations).
-    let mut covered: HashSet<u32> = HashSet::new();
+    // The variable records the found classes write (their declarations), and the procedure statics' records (their
+    // writer writes a static's record alone, `ClassScope::statics`).
+    let mut covered: HashSet<u32> = statics.clone();
     for &slot in &classes {
         if let Some(declared) = dmb.class_variable_declarations(slot) {
             covered.extend(declared.iter().map(|&(variable, _)| variable));
@@ -593,7 +634,9 @@ fn users(dmb: &Dmb, invalid: &Invalid) -> Result<Users, String> {
         || dmb
             .lists
             .get(footer as usize)
-            .is_some_and(|words| words.chunks(2).any(|pair| invalid.variable_row(dmb, pair[0])))
+            .is_some_and(|words| {
+                words.chunks(2).any(|pair| invalid.variable(pair[0]) || (!statics.contains(&pair[0]) && invalid.variable_row(dmb, pair[0])))
+            })
     {
         return named("the variable footer");
     }
@@ -665,12 +708,29 @@ fn admit(
     let invalid = Invalid::of(delta);
     census.invalid = invalid.len();
     let instance_initializers = invalid.instance_initializers.clone();
+    // The procedure statics' records by their link row (written by their own writer when one holds an invalid index).
+    let static_rows: HashMap<u32, usize> = projection
+        .procedure_statics
+        .iter()
+        .enumerate()
+        .filter_map(|(at, local)| batch.tables.index(Key::ProcedureStatic(local.identity)).map(|row| (row, at)))
+        .collect();
+    let static_indexes: HashSet<u32> = static_rows.keys().copied().collect();
+    let statics: BTreeSet<usize> = static_rows
+        .iter()
+        .filter(|(row, _)| dmb.variables.get(**row as usize).is_some_and(|record| invalid.record(record)))
+        .map(|(_, at)| *at)
+        .collect();
+    census.statics = statics.len();
     let held = if census.invalid == 0 {
         Users { classes: BTreeSet::new(), procedures: BTreeSet::new() }
     } else {
         let started = std::time::Instant::now();
         let _timer = dm_profile::detail_timer("compose.delta.users");
-        let held = users(dmb, &invalid)?;
+        let held = users(dmb, &invalid, &static_indexes).map_err(|reason| match uncovered_variable(&reason) {
+            Some(variable) => format!("{reason}: {}", describe_variable(dmb, &batch.tables, &invalid, variable)),
+            None => reason,
+        })?;
         census.scan = started.elapsed().as_secs_f64();
         held
     };
@@ -993,7 +1053,7 @@ fn admit(
             }
         }
     }
-    Ok(Admitted { rows: rows.into_iter().collect(), set, procedures, initializers, images, census, instance_initializers })
+    Ok(Admitted { rows: rows.into_iter().collect(), set, procedures, initializers, images, census, statics, instance_initializers })
 }
 
 /// Compose from the delta when the request admits it: `Ok(None)` composes in full (the reason is logged).
@@ -1022,7 +1082,8 @@ pub(super) fn compose(
     let mut undo = UndoLog::default();
     let mut census = Census::default();
     let admitted = admit(&state, &dmb, engine, batch, projection, values, stage, symbols).and_then(|admitted| {
-        let Admitted { rows, set, procedures, initializers, images, census: admitted_census, instance_initializers } = admitted;
+        let Admitted { rows, set, procedures, initializers, images, census: admitted_census, statics, instance_initializers } =
+            admitted;
         census = admitted_census;
         if seed.admit_same(&dmb).is_none() {
             return Err("the retained string seed does not cover the retained model".into());
@@ -1103,9 +1164,9 @@ pub(super) fn compose(
             undo.0.push(Undo::Certificate(index, old));
         }
         attach_instances(&mut dmb, &mut undo, &instance_initializers);
-        Ok((rows, set, index, tails, next_seed))
+        Ok((rows, set, statics, index, tails, next_seed))
     });
-    let (rows, set, mut string_index, tails, next_seed) = match admitted {
+    let (rows, set, statics, mut string_index, tails, next_seed) = match admitted {
         Ok(admitted) => admitted,
         Err(reason) => {
             if report() {
@@ -1122,7 +1183,7 @@ pub(super) fn compose(
     };
     drop(timer);
     let final_header = dmb.header.clone();
-    let classes = if set.is_empty() {
+    let classes = if set.is_empty() && statics.is_empty() {
         Ok(())
     } else {
         rewrite_classes(
@@ -1133,6 +1194,7 @@ pub(super) fn compose(
             engine,
             &tails,
             &set,
+            &statics,
             ClassInputs { tables: &batch.tables, projection, values, symbols, generation },
         )
     };
@@ -1583,6 +1645,7 @@ fn rewrite_classes(
     engine_bytes: &[u8],
     tails: &Tails,
     set: &BTreeSet<SymbolId>,
+    statics: &BTreeSet<usize>,
     inputs: ClassInputs<'_>,
 ) -> Result<(), CompositionError> {
     use crate::class_projection::ProjectionError;
@@ -1604,21 +1667,32 @@ fn rewrite_classes(
     let mut slots = HashSet::new();
     for &path in set.iter().filter(|path| parents.contains_key(path)) {
         let spelling = text(symbols, path)?;
-        if engine_paths.contains_key(spelling.as_bytes()) {
-            return Err(unsupported(format!("engine class {spelling} is in the class set")));
-        }
         let slot = tables.index(Key::Type(path)).ok_or(CompositionError::MissingSymbol(path))? as usize;
-        let skeleton = crate::class_projection::class_skeleton(
-            &engine,
-            &engine_paths,
-            dmb,
-            &parents,
-            tables,
-            symbols,
-            string_index,
-            path,
-        )
-        .map_err(projected)?;
+        let skeleton = match engine_paths.get(spelling.as_bytes()) {
+            // An engine class starts from its engine record, as `materialize_types_with_roster` keeps it: the engine's
+            // own lists and header (engine rows of every table keep their engine index), the parent edge at the
+            // parent's class slot.
+            Some(&engine_index) => {
+                let mut record = engine.classes[engine_index].clone();
+                record.initial_ids[1] = match parents.get(&path).copied().flatten() {
+                    None => byond_dmb::ids::NONE,
+                    Some(parent) if text(symbols, parent)? == "/" => byond_dmb::ids::NONE,
+                    Some(parent) => tables.index(Key::Type(parent)).ok_or(CompositionError::MissingSymbol(parent))?,
+                };
+                record
+            }
+            None => crate::class_projection::class_skeleton(
+                &engine,
+                &engine_paths,
+                dmb,
+                &parents,
+                tables,
+                symbols,
+                string_index,
+                path,
+            )
+            .map_err(projected)?,
+        };
         let old = std::mem::replace(
             dmb.classes.get_mut(slot).ok_or_else(|| unsupported("a set class is past the class table"))?,
             skeleton,
@@ -1655,8 +1729,24 @@ fn rewrite_classes(
         }
         cleared_variables.push(index);
     }
+    // The procedure statics written again: their records unwritten for their writer.
+    for &at in statics {
+        let identity = projection.procedure_statics[at].identity;
+        let index = tables.index(Key::ProcedureStatic(identity)).ok_or_else(|| unsupported("a static has no row"))? as usize;
+        let row = dmb.variables.get(index).cloned().ok_or_else(|| unsupported("a static record is past the table"))?;
+        if row != UNWRITTEN_VARIABLE {
+            undo.0.push(Undo::Variable(index, row));
+            dmb.variables[index] = UNWRITTEN_VARIABLE;
+        }
+        cleared_variables.push(index);
+    }
     // The writers, over the set.
-    let scope = crate::class_projection::ClassScope { owners: set, declarations: &state.fields, recipes: &state.recipes };
+    let scope = crate::class_projection::ClassScope {
+        owners: set,
+        declarations: &state.fields,
+        recipes: &state.recipes,
+        statics,
+    };
     let roster = crate::class_projection::roster_of_tables(tables);
     let mut lists = crate::class_projection::class_lists::ClassLists::default();
     let fields = crate::class_projection::materialize_members_scoped(
@@ -2105,7 +2195,7 @@ mod tests {
         dmb.strings.push(DmString { data: b"gone".to_vec(), long_chunks: 0 });
         let mut invalid = Invalid::default();
         invalid.strings.insert(gone);
-        assert!(users(&dmb, &invalid).unwrap().classes.is_empty());
+        assert!(users(&dmb, &invalid, &HashSet::new()).unwrap().classes.is_empty());
         let mut described = dmb.classes[0].clone();
         described.initial_ids[3] = gone;
         dmb.classes.push(described);
@@ -2126,18 +2216,26 @@ mod tests {
         with_local.code_locals_args[1] = locals;
         dmb.procs.push(with_local);
         let with_local = dmb.procs.len() - 1;
-        let found = users(&dmb, &invalid).unwrap();
+        let found = users(&dmb, &invalid, &HashSet::new()).unwrap();
         assert_eq!(found.classes, BTreeSet::from([described, declaring]));
         assert!(found.procedures.contains(&named) && found.procedures.contains(&with_local));
         assert!(!found.procedures.contains(&0));
         // A moved variable record (its old index): the declaring class and the procedure whose locals hold it.
         let mut moved = Invalid::default();
         moved.variables.insert(variable);
-        let found = users(&dmb, &moved).unwrap();
+        let found = users(&dmb, &moved, &HashSet::new()).unwrap();
         assert_eq!(found.classes, BTreeSet::from([declaring]));
         assert!(found.procedures.contains(&with_local) && !found.procedures.contains(&named));
+        // A record no found row writes (a procedure static's, held by no class or procedure) declines, unless its own
+        // writer covers it.
+        let static_row = dmb.variables.len() as u32;
+        dmb.variables.push(Variable { kind: 0, value: 0, name: gone });
+        assert!(users(&dmb, &invalid, &HashSet::new()).is_err());
+        assert!(users(&dmb, &invalid, &HashSet::from([static_row])).is_ok());
+        assert_eq!(uncovered_variable(&users(&dmb, &invalid, &HashSet::new()).err().unwrap()), Some(static_row));
+        dmb.variables.pop();
         dmb.world.server_name = gone;
-        assert!(users(&dmb, &invalid).is_err());
+        assert!(users(&dmb, &invalid, &HashSet::new()).is_err());
     }
 
     /// A moved map initializer: the instances holding its old index hold the new one, once each, an exchange of two
