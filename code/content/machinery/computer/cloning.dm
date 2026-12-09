@@ -279,7 +279,7 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 				unidentity = active_BR().mydna.dna.GetUniIdentity(),
 				strucenzymes = active_BR().mydna.dna.GetStrucEnzymes(),
 			)
-			tgui_modal_message(src, "view_rec", "", null, payload)
+			tgui_modal_message(src, "view_rec", "", payload)
 	else
 		rel_clear(src, nameof(/obj/machinery/computer/cloning::active_BR))
 		show_temp("Error: Record missing.", "danger")

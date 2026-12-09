@@ -2462,6 +2462,11 @@ exempt_prefixes = ["tools/analyze/fixtures/cache/code/modules/foo/"]
 # saved_var_by_name() / global_var_by_name(), and a vars list is never a value (runtime/docs/typed_contracts.md section 7, change 2).
 # Test code is held too. No exceptions.
 
+[lint.open_call]
+# open_call.rs: a call of a proc named at run time is bounded (runtime/docs/typed_contracts.md section 8): text2path() only in
+# code/host/helpers/text2type.dm (text2type() / path_text_exists() elsewhere), typesof() of a text only for a literal "/type/proc"
+# branch, and a built call name starts with the literal its targets share. Test code is held too. No exceptions.
+
 [lint.typed_stores]
 # typed_stores.rs: a store into a typed field must be proven to fit (doc/rewrite/proposals/typed_fields.md). A shrink-only ratchet over
 # tools/ci/typed_stores_baseline.txt; the generated files and code/tests are not judged (sem::field_census leaves them out). No ALLOW.

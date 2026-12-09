@@ -298,7 +298,7 @@ GLOBAL_LIST_INIT(ability_panel_commands, list(
 		if(entry["id"] != id)
 			continue
 		var/proc_text = "[entry["proc"]]"
-		var/owner_type = text2path(copytext(proc_text, 1, findtext(proc_text, "/proc/")))
+		var/owner_type = text2type(copytext(proc_text, 1, findtext(proc_text, "/proc/")))
 		return owner_type && istype(src, owner_type)
 	return FALSE
 

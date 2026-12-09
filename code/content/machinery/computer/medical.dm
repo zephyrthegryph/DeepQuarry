@@ -332,7 +332,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 	var/datum/data/record/v = ui_member(vir, viruses, /datum/data/record)
 	if(!istype(v))
 		return FALSE
-	tgui_modal_message(src, "virus", "", null, v.fields["tgui_description"])
+	tgui_modal_message(src, "virus", "", v.fields["tgui_description"])
 
 /obj/machinery/computer/med_data/proc/ui_act_del_all(datum/act/op/A)
 	. = TRUE

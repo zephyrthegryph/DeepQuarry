@@ -36,4 +36,4 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/ratpackramen)
 	return "altevian_pack_ramen_[bowl_color]-opening"
 
 /obj/item/reagent_containers/food/snacks/ratpackramen/proc/bowl_trash(datum/roller/R)
-	return text2path("/obj/item/trash/ratpackramen/[bowl_color]")
+	return text2type("/obj/item/trash/ratpackramen/[bowl_color]")

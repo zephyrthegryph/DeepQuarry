@@ -32,7 +32,7 @@
 	new_icon_override_file = kit_icon_override_file
 
 	for(var/path in splittext(additional_data, ", "))
-		LAZYOR(allowed_types, text2path(path))
+		LAZYOR(allowed_types, text2type(path))
 
 /obj/item/kit/proc/customize(obj/item/I, mob/user)
 	if(can_customize(I))

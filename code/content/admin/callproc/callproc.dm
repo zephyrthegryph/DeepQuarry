@@ -156,7 +156,7 @@ ADMIN_VERB(advanced_proc_call, R_DEBUG, "Advanced ProcCall", "Call a proc on any
 			return ASK_STOP
 	else
 		procpath = "/[proctype]/[procname]"
-		if(!text2path(procpath))
+		if(!path_text_exists(procpath))
 			to_chat(src, span_warning("Error: callproc(): [procpath] does not exist."), confidential = TRUE)
 			return ASK_STOP
 	asked.procname = procname
@@ -301,7 +301,7 @@ GLOBAL_PROTECT(LastAdminCalledProc)
 //adv proc call this, ya nerds
 /world/proc/WrapAdminProcCall(datum/target, procname, list/arguments)
 	if(target == GLOBAL_PROC)
-		return call("/proc/[procname]")(arglist(arguments))
+		return call(admin_global_proc(procname))(arglist(arguments))
 	else if(target != world)
 		return call(target, procname)(arglist(arguments))
 	else

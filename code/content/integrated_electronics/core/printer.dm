@@ -351,7 +351,7 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 
 	if(assembly_data["t"])
 		var/restored_path = src.restore_assembly_prefix(assembly_data["t"])
-		var/assembly_path = text2path(restored_path)
+		var/assembly_path = text2type(restored_path)
 		if(assembly_path && ispath(assembly_path, /obj/item/electronic_assembly/clothing))
 			to_chat(user, span_warning("Cannot import wearable electronic assemblies!"))
 			return
@@ -384,11 +384,11 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 		// Handle both shortened and full paths flexibly
 		var/build_type = null
 
-		build_type = text2path(component_type)
+		build_type = text2type(component_type)
 		if(!build_type || !ispath(build_type, /obj/item/integrated_circuit))
 			// Try with circuit prefix (for new shortened paths)
 			var/full_path = "/obj/item/integrated_circuit/[component_type]"
-			build_type = text2path(full_path)
+			build_type = text2type(full_path)
 
 		if(!build_type || !ispath(build_type, /obj/item/integrated_circuit))
 			to_chat(user, span_warning("Unknown component type: [component_type]. Skipping."))

@@ -46,7 +46,7 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 		if(current_project.breath_type == GAS_PHORON)
 			tankpath = /obj/item/tank/vox
 		else
-			tankpath = text2path("/obj/item/tank/" + current_project.breath_type)
+			tankpath = text2type("/obj/item/tank/" + current_project.breath_type)
 
 		if(tankpath)
 			H.equip_to_slot_or_del(new tankpath(H), SLOT_ID_BACK)

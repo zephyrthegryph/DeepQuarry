@@ -210,7 +210,7 @@ GLOBAL_VAR_INIT(draw_hop_vars_built, FALSE)
 			return null
 		GLOB.draw_hop_vars_built = TRUE
 		for(var/type_text in GLOB.generated_plans)
-			var/type = text2path(type_text)
+			var/type = text2type(type_text)
 			if(!type)
 				continue // a test-only type in a production build
 			for(var/read in plan_keys(type, PLAN_DRAW_HOP))

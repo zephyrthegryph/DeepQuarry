@@ -12,7 +12,7 @@
 	var/turf/T = test_floor()
 	var/mob/living/simple_mob/metroid/juvenile/source = allocate(source_type, T)
 	TEST_ASSERT(!QDELETED(source) && source.stat == CONSCIOUS && source.loc == T, "The actual canonical juvenile constructor creates a living original source")
-	TEST_ASSERT_EQUAL(text2path(source.next), product_type, "The actual existing juvenile subtype retains its exact canonical successor")
+	TEST_ASSERT_EQUAL(text2type(source.next), product_type, "The actual existing juvenile subtype retains its exact canonical successor")
 	var/datum/mind/original_mind
 	if(with_mind)
 		source.mind_initialize()

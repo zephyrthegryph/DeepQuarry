@@ -54,7 +54,7 @@
 	for(var/name in names)
 		if(copytext(name, -4) != ".txt")
 			continue
-		var/path = text2path("/[replacetext(copytext(name, 1, -4), ".", "/")]")
+		var/path = text2type("/[replacetext(copytext(name, 1, -4), ".", "/")]")
 		if(!path)
 			bad?.Add(name)
 			continue

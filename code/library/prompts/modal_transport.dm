@@ -17,7 +17,7 @@ CAPABILITIES(/datum/tgui_modal/prompt)
 	ref_one(nameof(prompt), /datum/prompt)
 
 /datum/tgui_modal/prompt/New(datum/prompt/asked, id, list/arguments)
-	..(id, asked.question, null, arguments)
+	..(id, asked.question, arguments)
 	rel_set(src, nameof(prompt), asked)
 	modal_type = asked.inline_type()
 

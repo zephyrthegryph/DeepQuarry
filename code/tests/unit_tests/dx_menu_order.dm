@@ -185,7 +185,7 @@
 		TEST_FAIL("no golden table: captured the orders into the log (DXSTATIC lines)")
 		return
 	for(var/name in golden)
-		var/type = text2path(name)
+		var/type = text2type(name)
 		TEST_ASSERT(ispath(type), "[name] is still a type")
 		// Ops declared since the capture (a converted interaction, a verb) may be new; the ones it had keep their order.
 		var/list/want = splittext(golden[name], ",")
