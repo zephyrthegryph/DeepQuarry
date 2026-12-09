@@ -23,7 +23,7 @@
 # dm_compile and cargo are never held while waiting for another class. A class not listed gets SLOTS_<CLASS> or 1.
 #
 # State lives under MACHINE_SLOTS_DIR (default E:/fluff-cache/slots, else ~/.cache/fluff/slots), one directory per class:
-#   slot.N/owner        a held slot (created atomically with its owner record: _slots_claim). key=value lines: pid, winpid, kind (bash|node), worktree, label,
+#   slot.N/owner        a held slot (created atomically with its owner record: _slots_claim). key=value lines: pid, winpid, kind (bash|node), worktree, label, target (a cargo holder's CARGO_TARGET_DIR),
 #                       started. The file's mtime is the holder's heartbeat, touched every 15 s while it holds the slot.
 #   queue/P-T-PID       a waiter. P is 0 for a compiler lane (or SLOT_PRIORITY=0) and 1 for everyone else, T the
 #                       arrival time, so priority 0 jumps the queue and the rest go in arrival order. A waiter takes a slot only when it is first. Its mtime is refreshed on every poll.
@@ -283,7 +283,10 @@ _slots_claim() { # <slot dir> <owner file text>: 0 when this shell now holds <sl
 	return 1
 }
 _slots_owner_text() { # <worktree> <label> <priority>: the owner record of a bash holder
+	# target=: the cargo target this holder's command writes (CARGO_TARGET_DIR), so tools/disk_budget.sh never evicts a target a live
+	# build is writing (its mtimes can sit still for longer than the idle window while one large crate compiles).
 	printf 'kind=bash\npid=%s\nstart=%s\nwinpid=%s\nworktree=%s\nlabel=%s\nstarted=%s\npriority=%s\n' "$$" "$(_slots_start "$$")" "$(_slots_winpid "$$")" "$1" "$2" "$EPOCHSECONDS" "$3"
+	[ -z "${CARGO_TARGET_DIR:-}" ] || printf 'target=%s\n' "$CARGO_TARGET_DIR"
 }
 _slots_slot_dead() { # <slot dir>: dead owner, or no owner for longer than the grace
 	if [ -f "$1/owner" ]; then _slots_dead "$1/owner"; return; fi

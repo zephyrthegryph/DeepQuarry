@@ -3,7 +3,7 @@
  * and a slot taken by a shell command throttle against one budget. Keep the two in sync; machine_slots.test.ts runs both.
  *
  * Layout under `MACHINE_SLOTS_DIR` (default E:/fluff-cache/slots, else ~/.cache/fluff/slots), one directory per class:
- * - `slot.N/owner`: a held slot (created atomically with its owner record: tools/build/lib/claim_lock.ts). key=value lines: kind, pid, winpid, worktree, label, started, priority. The
+ * - `slot.N/owner`: a held slot (created atomically with its owner record: tools/build/lib/claim_lock.ts). key=value lines: kind, pid, winpid, worktree, label, target (CARGO_TARGET_DIR, read by tools/disk_budget.sh), started, priority. The
  *   file's mtime is the holder's heartbeat, touched every 15 s while it holds the slot.
  * - `queue/P-T-PID`: a waiter. P is 0 for a compiler lane (or SLOT_PRIORITY=0) and 1 for everyone else, T the arrival time (13
  *   digits), so priority 0 jumps the queue and the rest go in arrival order. A waiter takes a slot only when first.
@@ -360,7 +360,7 @@ export async function acquireSlotGroup(cls: SlotClass, want: number, label: stri
   const name = `${prio}-${String(queued).padStart(13, '0')}-${process.pid}-${++queueSeq}`;
   const queueFile = path.join(dir, 'queue', name);
   const start = procStart(process.pid);
-  const identity = `kind=node\npid=${process.pid}\n${start ? `start=${start}\n` : ''}winpid=${process.pid}\nworktree=${top}\nlabel=${label}\n`;
+  const identity = `kind=node\npid=${process.pid}\n${start ? `start=${start}\n` : ''}winpid=${process.pid}\nworktree=${top}\nlabel=${label}\n${process.env.CARGO_TARGET_DIR ? `target=${process.env.CARGO_TARGET_DIR}\n` : ''}`;
   fs.writeFileSync(queueFile, `${identity}queued=${queued}\n${want > 1 ? `group=${want}\n` : ''}`);
   let waited = 0;
   let last = 0;
