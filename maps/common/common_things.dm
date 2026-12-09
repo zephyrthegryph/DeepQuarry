@@ -171,8 +171,6 @@
 	/// Is it still rolling spawns? The every() below runs while it is.
 	var/spawning = FALSE as num
 
-TRACKED(/obj/sc_away_spawner, spawning)
-
 /// A spawner with no mobs to pick from is deleted; the rest start rolling (setup hook).
 /obj/sc_away_spawner/proc/start_rolling(mapload)
 	if(!LAZYLEN(mobs_to_pick_from))

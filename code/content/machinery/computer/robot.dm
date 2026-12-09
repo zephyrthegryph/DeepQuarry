@@ -4,7 +4,6 @@
 	icon_keyboard = "tech_key"
 	icon_screen = "robot"
 	req_access = list(ACCESS_ROBOTICS)
-	circuit = VARIANT(/obj/item/circuitboard/robotics)
 	var/safety = 1 as num
 
 MSG_DEF_SELF(robotics/access_denied, "Access denied.")
@@ -124,6 +123,7 @@ CAPABILITIES(/obj/machinery/computer/robotics)
 	extend(TAG_UI, needs(req(PROC_REF(ui_authenticated))))
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_use)))
 	op("robotics_console_robot_use", remote(), when(req_actor_kind(/mob/living/silicon/robot)), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(robotics_console_robot_use)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/robotics)))
 
 /obj/machinery/computer/robotics/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor

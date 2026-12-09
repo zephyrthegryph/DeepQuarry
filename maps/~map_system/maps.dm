@@ -115,7 +115,10 @@ GLOBAL_LIST_EMPTY(all_maps)
 	var/overmap_z = 0 as num			 // If 0 will generate overmap zlevel on init. Otherwise will populate the zlevel provided.
 	var/overmap_event_areas = 0 as num  // How many event "clouds" will be generated
 
-	var/datum/skybox_settings/default_skybox // What skybox do we use if a zlevel doesn't have a custom one? Provide a type.
+	/// The skybox a zlevel without a custom one uses, made from default_skybox_type.
+	var/datum/skybox_settings/default_skybox
+	/// What skybox do we use if a zlevel doesn't have a custom one? Provide a type (null: the plain /datum/skybox_settings).
+	var/default_skybox_type = null //: path /datum/skybox_settings|null
 
 	var/list/lobby_screens = list('html/lobby/fluffstation.webp')				 // The list of lobby screen to pick() from. If left unset the first icon state is always selected.
 
@@ -153,10 +156,9 @@ GLOBAL_LIST_EMPTY(all_maps)
 		mappable_levels = station_levels.Copy()
 	if(!allowed_jobs || !allowed_jobs.len)
 		allowed_jobs = subtypesof(/datum/job)
-	if(default_skybox) //Type was specified
-		default_skybox = new default_skybox()
-	else
-		default_skybox = new()
+	var/skybox_type = default_skybox_type || /datum/skybox_settings
+	var/datum/skybox_settings/made = new skybox_type()
+	default_skybox = made
 
 // Gets the current time on a current zlevel, and returns a time datum
 /datum/map/proc/get_zlevel_time(z)
@@ -306,7 +308,8 @@ GLOBAL_LIST_EMPTY(all_maps)
 	var/z = 0 as num				// Actual z-index of the zlevel. This had better be right!
 	var/name				// Friendly name of the zlevel
 	var/flags = NONE as num		// Bitflag of which *_levels lists this z should be put into.
-	var/turf/base_turf		// Type path of the base turf for this z
+	/// Type path of the base turf for this z.
+	var/base_turf = null //: path /turf|null
 	var/transit_chance = 0 as num	// Percentile chance this z will be chosen for map-edge space transit.
 
 // Holomaps
@@ -316,7 +319,10 @@ GLOBAL_LIST_EMPTY(all_maps)
 	var/holomap_legend_y = 96 as num	// y position of the holomap legend for this z
 
 // Skybox
-	var/datum/skybox_settings/custom_skybox  // Can override skybox type here for this z
+	/// This z's own skybox, made from custom_skybox_type.
+	var/datum/skybox_settings/custom_skybox
+	/// Can override skybox type here for this z.
+	var/custom_skybox_type = null //: path /datum/skybox_settings|null
 
 // Default constructor applies itself to the parent map datum
 /datum/map_z_level/New(datum/map/map)
@@ -356,11 +362,14 @@ GLOBAL_LIST_EMPTY(all_maps)
 	LIST_NUMERIC_SET(map.holomap_offset_y, z, holomap_offset_y)
 	LIST_NUMERIC_SET(map.holomap_legend_x, z, holomap_legend_x)
 	LIST_NUMERIC_SET(map.holomap_legend_y, z, holomap_legend_y)
-	if(custom_skybox)
-		custom_skybox = new custom_skybox()
+	if(custom_skybox_type)
+		var/datum/skybox_settings/made = new custom_skybox_type()
+		custom_skybox = made
 
 /datum/map_z_level/lifecycle_keep(force)
-	stack_trace("Attempt to delete a map_z_level instance [log_info_line(src)]")
+	// A level the map holds is never deleted by accident; one made on its own (a sample of its defaults) is not a level of the map.
+	if(!force || (using_map && using_map.zlevels["[z]"] == src))
+		stack_trace("Attempt to delete a map_z_level instance [log_info_line(src)]")
 	return !force
 
 /datum/map_z_level/lifecycle_dematerialize()

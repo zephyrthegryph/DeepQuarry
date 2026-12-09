@@ -258,7 +258,7 @@ GLOBAL_VAR(test_prompts)
 	var/datum/test_driver/D = GLOB.test_driver
 	. = 0
 	for(var/delivered in D.notice_counts)
-		if(ispath(text2path(delivered), type))
+		if(ispath(text2type(delivered), type))
 			. += D.notice_counts[delivered]
 
 /// The notices of `type` (and its subtypes) queued past ACT_MAX_DEPTH since the last reset.
@@ -266,7 +266,7 @@ GLOBAL_VAR(test_prompts)
 	var/datum/test_driver/D = GLOB.test_driver
 	. = 0
 	for(var/queued in D.notice_queued)
-		if(ispath(text2path(queued), type))
+		if(ispath(text2type(queued), type))
 			. += D.notice_queued[queued]
 
 /// The drain spills since the last reset: marked passes that stopped at their budget.

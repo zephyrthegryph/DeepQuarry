@@ -13,7 +13,8 @@
 	var/handle_risk		= 20 as num		//20% chance to hurty if you handle it wrong
 	var/min_damage		= 3 as num			//min: 3 burn per hand
 	var/max_damage		= 5 as num			//max: 5 burn per hand
-	var/hazard_type		= "BURN" as text	//defaults to burn, but randomized and can be preset if desired; currently supports brute, burn, tox, oxy, emp, and pain
+	/// defaults to burn, but randomized and can be preset if desired; currently supports brute, burn, tox, oxy, emp, and pain
+	var/hazard_type		= "BURN" as text //: text
 
 	//resource returns when crunched; a small amount of OK stuff by default
 	var/min_ore			= 3 as num
@@ -338,4 +339,3 @@ CAPABILITIES(/obj/random/research_sample_type2)
 
 CAPABILITIES(/obj/random/research_sample_type3)
 	loot(table = list(/obj/item/research_sample/uncommon = 70, /obj/item/research_sample/rare = 30))
-SCHEMA(/obj/item/research_sample, hazard_type, schema_text())

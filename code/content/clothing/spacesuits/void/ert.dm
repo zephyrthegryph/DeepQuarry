@@ -21,29 +21,29 @@ CAPABILITIES(/obj/item/clothing/suit/space/void/responseteam)
 
 
 /obj/item/clothing/suit/space/void/responseteam/command
-	hood = /obj/item/clothing/head/helmet/space/void/responseteam/command // made in the suit (owns_one(nameof(hood), starts = nameof(hood)))
+	hood_type = /obj/item/clothing/head/helmet/space/void/responseteam/command
 	name = "Mark VII-C Emergency Response Team Commander Suit"
 
 /obj/item/clothing/suit/space/void/responseteam/medical
-	hood = /obj/item/clothing/head/helmet/space/void/responseteam/medical // made in the suit (owns_one(nameof(hood), starts = nameof(hood)))
+	hood_type = /obj/item/clothing/head/helmet/space/void/responseteam/medical
 	name = "Mark VII-M Emergency Medical Response Suit"
 	icon_state = "ertsuit_m"
 	item_state = "ertsuit_m"
 
 /obj/item/clothing/suit/space/void/responseteam/engineer
-	hood = /obj/item/clothing/head/helmet/space/void/responseteam/engineer // made in the suit (owns_one(nameof(hood), starts = nameof(hood)))
+	hood_type = /obj/item/clothing/head/helmet/space/void/responseteam/engineer
 	name = "Mark VII-E Emergency Engineering Response Suit"
 	icon_state = "ertsuit_e"
 	item_state = "ertsuit_e"
 
 /obj/item/clothing/suit/space/void/responseteam/security
-	hood = /obj/item/clothing/head/helmet/space/void/responseteam/security // made in the suit (owns_one(nameof(hood), starts = nameof(hood)))
+	hood_type = /obj/item/clothing/head/helmet/space/void/responseteam/security
 	name = "Mark VII-S Emergency Security Response Suit"
 	icon_state = "ertsuit_s"
 	item_state = "ertsuit_s"
 
 /obj/item/clothing/suit/space/void/responseteam/janitor
-	hood = /obj/item/clothing/head/helmet/space/void/responseteam/janitor // made in the suit (owns_one(nameof(hood), starts = nameof(hood)))
+	hood_type = /obj/item/clothing/head/helmet/space/void/responseteam/janitor
 	name = "Mark VII-J Emergency Cleanup Response Suit"
 	icon_state = "ertsuit_j"
 	item_state = "ertsuit_j"

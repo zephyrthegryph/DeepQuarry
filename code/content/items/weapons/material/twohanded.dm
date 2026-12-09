@@ -19,7 +19,8 @@
 /obj/item/material/twohanded
 	w_class = ITEMSIZE_HUGE
 	var/wielded = 0 as num
-	var/force_wielded = 0 as num
+	/// The force a wielded two-hander swings with: a number from its material (edge or blunt damage) and its divisor.
+	var/force_wielded = 0 as num //: num
 	var/force_unwielded
 	var/wieldsound = null
 	var/unwieldsound = null
@@ -358,6 +359,3 @@ CAPABILITIES(/obj/item/material/twohanded/staff)
 
 /obj/item/material/twohanded/sledgehammer/get_mechanics_info(list/additional_information)
 	return ..(list("This weapon can cleave, striking nearby lesser, hostile enemies close to the primary target. It must be held in both hands to do this.") + additional_information)
-
-// The force a wielded two-hander swings with: a number from its material (edge or blunt damage) and its divisor.
-SCHEMA(/obj/item/material/twohanded, force_wielded, num())

@@ -615,7 +615,7 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 /proc/type_has_proc(type, name)
 	var/t = type
 	while(t)
-		if(text2path("[t]/proc/[name]") || text2path("[t]/verb/[name]"))
+		if(path_text_exists("[t]/proc/[name]") || path_text_exists("[t]/verb/[name]"))
 			return TRUE
 		t = type_parent_of(t)
 	return FALSE

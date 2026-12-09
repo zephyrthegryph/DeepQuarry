@@ -12,14 +12,13 @@
 	anchored = FALSE
 	layer = ABOVE_WINDOW_LAYER
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/chem_condenser)
 	/// The container under the spout.
 	var/obj/item/reagent_containers/glass/held_container
 
 CAPABILITIES(/obj/machinery/chem_condenser)
 	cell_grid(w = 1, h = 2, holds = nameof(held_container))
 	tabletop(carry = TRUE)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/chem_condenser), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(movable_motion(unacidable = TRUE))
 	configure(uses_power(idle = 10))
 	owns_one(nameof(held_container), /obj/item/reagent_containers/glass)

@@ -8,7 +8,6 @@ MSG_DEF_SELF(teleporter/data_card_required, "needs a data card")
 	desc = "Used to control a linked teleportation Hub and Station."
 	icon_keyboard = "teleport_key"
 	icon_screen = "teleport"
-	circuit = VARIANT(/obj/item/circuitboard/teleporter)
 	dir = 4
 	var/id = null
 	var/one_time_use = 0 as num	//Used for one-time-use teleport cards (such as clown planet coordinates.)
@@ -24,6 +23,7 @@ CAPABILITIES(/obj/machinery/computer/teleporter)
 	op("teleporter_silicon_use", remote(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(teleporter_computer_silicon_use)))
 	op("teleporter_computer_set_id", menu(inspect_only = TRUE), priority(OP_PRIORITY_DEFAULT - 1), label("Set teleporter ID"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/text, fields = list("title" = "Set teleporter ID", "question" = "ID Tag:", "timeout" = 0), when = PROC_REF(teleporter_can_set_id)), then(PROC_REF(teleporter_id_entered)))
 	owns_one(nameof(teleport_control), /datum/tgui_module/teleport_control, starts = /datum/tgui_module/teleport_control)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/teleporter)))
 
 /obj/machinery/computer/teleporter/proc/draw_console_wiring()
 	underlays.Cut()
@@ -138,7 +138,6 @@ CAPABILITIES(/obj/machinery/computer/teleporter)
 	dir = 4
 	var/accurate = 0 as num
 	use_power = USE_POWER_IDLE
-	circuit = /obj/item/circuitboard/teleporter_hub
 	var/obj/machinery/computer/teleporter/com
 
 /obj/machinery/teleport/hub/proc/draw_hub_wiring()
@@ -153,6 +152,7 @@ CAPABILITIES(/obj/machinery/teleport/hub)
 	on_notice(/datum/notice/bumped, then(PROC_REF(bumped_into)))
 	op("ghost_follow", observer(), label("Follow the link"), then(PROC_REF(hub_ghost_follow)))
 	ref_one(nameof(com), /obj/machinery/computer/teleporter)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/teleporter_hub))
 
 /// Something walked into it (the bump action's notice).
 /obj/machinery/teleport/hub/proc/bumped_into(datum/act/A)
@@ -206,7 +206,6 @@ CAPABILITIES(/obj/machinery/teleport/hub)
 	COOLDOWN_DECLARE(teleport_cooldown)
 	var/engaged = 0 as num
 	use_power = USE_POWER_IDLE
-	circuit = /obj/item/circuitboard/teleporter_station
 	var/obj/machinery/teleport/hub/com
 
 // A station takes the parts it was built with, and links the hub beside it (the console links both again when it is the one built last).
@@ -215,6 +214,7 @@ CAPABILITIES(/obj/machinery/teleport/station)
 	default_parts()
 	finds(nameof(com), /obj/machinery/teleport/hub, near = NEAR_CARDINAL)
 	ref_one(nameof(com), /obj/machinery/teleport/hub)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/teleporter_station))
 
 // the teleporter console forgets its station.
 

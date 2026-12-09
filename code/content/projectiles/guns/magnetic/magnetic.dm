@@ -17,7 +17,10 @@
 	var/gun_unreliable = 15 as num                                    // Percentage chance of detonating in your hands.
 
 	var/obj/item/loaded                                        // Currently loaded object, for retrieval/unloading.
-	var/load_type = /obj/item/stack/rods                       // Type of stack to load with.
+	/// The type loaded starts as (owns_one(starts = nameof(loaded_type))).
+	var/loaded_type = null //: path /obj/item|null
+	/// Type of stack to load with, or a list of the types it takes.
+	var/load_type = /obj/item/stack/rods //: path /obj/item|list(path /obj/item)
 	projectile_type = /obj/item/projectile/bullet/magnetic 	   // Actual fire type, since this isn't throw_at rod launcher.
 
 	var/power_cost = 950 as num                                       // Cost per fire, should consume almost an entire basic cell.
@@ -28,14 +31,17 @@
 /obj/item/gun/magnetic/var/obj/item/cell/cell
 /// Installed capacitor. Higher rating == faster charge between shots. Set to a path to spawn with one of that type.
 /obj/item/gun/magnetic/var/obj/item/stock_parts/capacitor/capacitor
+/// The types cell and capacitor start as (owns_one(starts =)).
+/obj/item/gun/magnetic/var/cell_type = null //: path /obj/item/cell|null
+/obj/item/gun/magnetic/var/capacitor_type = null //: path /obj/item/stock_parts/capacitor|null
 
 CAPABILITIES(/obj/item/gun/magnetic)
 	setup(PROC_REF(charge_initial_capacitor))
 	op("screwdriver_work", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_PART + 2), wait(0), then(PROC_REF(screwdriver_worked)))
 	every(2 SECONDS, then(PROC_REF(magnetic_step)), when = PROC_REF(steps_now))
-	owns_one(nameof(capacitor), /obj/item/stock_parts/capacitor, starts = nameof(capacitor))
-	owns_one(nameof(loaded), /obj/item, starts = nameof(loaded))
-	owns_one(nameof(cell), /obj/item/cell, starts = nameof(cell))
+	owns_one(nameof(capacitor), /obj/item/stock_parts/capacitor, starts = nameof(capacitor_type))
+	owns_one(nameof(loaded), /obj/item, starts = nameof(loaded_type))
+	owns_one(nameof(cell), /obj/item/cell, starts = nameof(cell_type))
 	op("interaction_hand", hand(), then(PROC_REF(interaction_hand)))
 
 /// The capacitor still has somewhere to go: charging from the cell, or bleeding without one.
@@ -239,8 +245,8 @@ CAPABILITIES(/obj/item/gun/magnetic)
 
 /obj/item/gun/magnetic/fuelrod
 	name = "Fuel-Rod Cannon"
-	cell = /obj/item/cell/high // the declared default child (owns_one starts on /obj/item/gun/magnetic)
-	capacitor = /obj/item/stock_parts/capacitor
+	cell_type = /obj/item/cell/high // the declared default child (owns_one starts on /obj/item/gun/magnetic)
+	capacitor_type = /obj/item/stock_parts/capacitor
 	desc = "A bulky weapon designed to fire reactor core fuel rods at absurd velocities... who thought this was a good idea?!"
 	icon_state = "fuelrodgun"
 	item_state = "coilgun"

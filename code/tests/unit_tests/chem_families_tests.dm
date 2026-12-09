@@ -114,11 +114,11 @@
 		TEST_ASSERT(tier >= CHEM_TIER_STAPLE && tier <= CHEM_TIER_EXOTIC, "[id] is tier 1 to 4 ([tier])")
 		counted++
 	TEST_ASSERT(counted > 100, "the declared chemistry was counted ([counted])")
-	TEST_ASSERT_NULL(text2path("/transformation/chem/instant/inaprovaline"), "the element mix of inaprovaline is gone")
+	TEST_ASSERT_NULL(text2type("/transformation/chem/instant/inaprovaline"), "the element mix of inaprovaline is gone")
 	for(var/gone in list("bicaridine", "dylovene", "dexalin", "paracetamol", "sterilizine", "silicate", "lube", "tricordrazine", "hyronalin", "arithrazine", "lexorin", "mindbreaker", "sodiumchloride", "prussian_blue", "coolant", "anticonvulsant", "rezadone", "benzilate", "souldew", "liquidhealer", "neoliquidfire", "performancepeaker", "bloodsealer", "claridyl", "mortiferin", "malish_qualem", "zombiepowder", "slimeify", "talum_quem", "qerr_quem", "phenethylamine", "numbingenzyme"))
-		TEST_ASSERT_NULL(text2path("/transformation/chem/instant/[gone]"), "the old [gone] recipe is gone")
+		TEST_ASSERT_NULL(text2type("/transformation/chem/instant/[gone]"), "the old [gone] recipe is gone")
 	for(var/gone in list("juggernog", "phoenixbreath", "energybooster", "oceaniccure", "deathclawmutagen", "senseenhancer", "heatnullifer", "lichpowder", "necroxadone", "berserkjuice"))
-		TEST_ASSERT_NULL(text2path("/transformation/chem/distilling/[gone]"), "the old distilling [gone] recipe is gone")
+		TEST_ASSERT_NULL(text2type("/transformation/chem/distilling/[gone]"), "the old distilling [gone] recipe is gone")
 
 /// The clean route of each converted chemical: what it is made from, by which process.
 /datum/unit_test/chem_families_clean_routes_exist
@@ -400,7 +400,7 @@
 	TEST_ASSERT(blk_near(B.reagents.get_reagent_amount(REAGENT_ID_CHLORINE), 10), "and chlorine")
 	plate.set_heating(FALSE)
 	TEST_ASSERT(!B.reagents.current_flows(), "and with the plate off it stops")
-	TEST_ASSERT_NOTNULL(text2path("/datum/design_techweb/chem_electrode"), "the lathe can make the pair")
+	TEST_ASSERT_NOTNULL(text2type("/datum/design_techweb/chem_electrode"), "the lathe can make the pair")
 
 // ---- the last plain recipes: the protein path, the resins, the saturated ring, the sedatives ----
 
@@ -420,7 +420,7 @@
 	TEST_ASSERT_NOTNULL(fam_route(REAGENT_ID_MENTHOL, list(REAGENT_ID_PHENOL, REAGENT_ID_HYDRIDE), CHEM_CATALYST_AGENT), "the hydride saturates phenol in one pot")
 	TEST_ASSERT_NOTNULL(fam_route(REAGENT_ID_TANNIN, list(REAGENT_ID_SALICYLICACID, REAGENT_ID_STRONGOXIDISER), CHEM_CATALYST_AGENT), "the strong oxidiser hangs the hydroxyls on in one pot")
 	for(var/shortcut in list("plasticide", "glue", "phenethylamine"))
-		TEST_ASSERT_NOTNULL(text2path("/transformation/chem/instant/shortcut_[shortcut]"), "the [shortcut] shortcut exists")
+		TEST_ASSERT_NOTNULL(text2type("/transformation/chem/instant/shortcut_[shortcut]"), "the [shortcut] shortcut exists")
 	// The peptide chain: the coupling agent joins the amino acids without drying.
 	TEST_ASSERT_NOTNULL(fam_route(REAGENT_ID_NUMBENZYME, list(REAGENT_ID_PEPTIDE, REAGENT_ID_COUPLINGAGENT), CHEM_CATALYST_AGENT), "the coupling agent joins a peptide to an amino acid in a wet bath")
 	// The structures say what they are.
@@ -659,7 +659,7 @@
 	TEST_ASSERT(hyperzine.reagents.get_reagent_amount(REAGENT_ID_CONTAMINANT_TAR) > 0.5 && hyperzine.reagents.get_reagent_amount(REAGENT_ID_CONTAMINANT_HEAVY_METAL) > 0.4, "leaves tar and heavy metals")
 	// Each shortcut is on the book as the dirty way.
 	for(var/shortcut in list("bicaridine", "kelotane", "dylovene", "paracetamol", "hyperzine"))
-		TEST_ASSERT_NOTNULL(text2path("/transformation/chem/instant/shortcut_[shortcut]"), "the [shortcut] shortcut exists")
+		TEST_ASSERT_NOTNULL(text2type("/transformation/chem/instant/shortcut_[shortcut]"), "the [shortcut] shortcut exists")
 
 /// A route that is a process chemical poured in is marked in the book as the dirty way, a generated route as the clean one, a recipe named shortcut_ as the shortcut.
 /datum/unit_test/chem_families_book_says_tier_and_route_kind

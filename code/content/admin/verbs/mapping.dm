@@ -153,7 +153,7 @@ ADMIN_VERB(count_objects_on_z_level, R_DEBUG, "Count Objects On Level", "Counts 
 		return
 	if(!type_text)
 		return
-	var/type_path = text2path(type_text)
+	var/type_path = text2type(type_text)
 	if(!type_path)
 		return
 
@@ -193,7 +193,7 @@ ADMIN_VERB(count_objects_all, R_DEBUG, "Count Objects All", "Count all objects b
 	var/type_text = answer.request.value
 	if(!type_text)
 		return
-	var/type_path = text2path(type_text)
+	var/type_path = text2type(type_text)
 	if(!type_path)
 		return
 

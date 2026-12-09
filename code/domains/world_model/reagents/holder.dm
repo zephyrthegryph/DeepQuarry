@@ -14,17 +14,16 @@
 	/// The id of the reagent there is most of (get_master_reagent_id()), kept by update_total() for an object's holder, as `tint` is: what names and
 	/// dresses a glass of it.
 	var/master_id
-	var/maximum_volume = 100 as num
+	var/maximum_volume = 100 as num //: num
 	var/tmp/atom/my_atom = null
 	/// The temperature (K) the contents of a holder with no object of its own carry (the basin a filter catches a pour in): the temperature of what was poured into it.
-	var/tmp/carried_temperature
+	var/tmp/carried_temperature //: num
 	/// Nesting depth of begin_batch()/end_batch(). While positive, removals
 	/// defer their reaction check and change notification to end_batch().
 	var/tmp/batch_depth = 0 as num
 	/// A removal happened inside the current batch.
 	var/tmp/batch_changed = FALSE as num
 
-SCHEMA(/datum/reagents, maximum_volume, num())
 
 CAPABILITIES(/datum/reagents)
 	owns_many(nameof(reagent_list), on_lost = PROC_REF(reagent_lost))
@@ -133,7 +132,6 @@ CAPABILITIES(/datum/reagents)
 	if(!isnull(my_atom?.heat_body) && !ismob(my_atom))
 		my_atom.heat_capacity_changed()
 
-SCHEMA(/datum/reagents, carried_temperature, num())
 
 /// Heat capacity of the contents, J/K: each reagent's volume x specific heat.
 /datum/reagents/proc/heat_capacity()

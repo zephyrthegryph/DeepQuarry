@@ -6,7 +6,6 @@
 	anchored = TRUE
 	density = TRUE
 
-	circuit = VARIANT(/obj/item/circuitboard/bomb_tester)
 
 	var/icon_name = "generic" as text
 
@@ -28,7 +27,7 @@
 	var/faketank_integrity
 
 CAPABILITIES(/obj/machinery/bomb_tester)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/bomb_tester), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(uses_power(idle = 50, active = 1.5 KILOWATTS))
 	default_parts()
 	started_work(step = PROC_REF(work_step), starts = PROC_REF(step_start_condition))

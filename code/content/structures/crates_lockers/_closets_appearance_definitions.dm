@@ -1,5 +1,5 @@
 CAPABILITIES(/obj/structure/closet/debug)
-	param(nameof(closet_appearance), pos = 1)
+	param(nameof(closet_appearance_type), pos = 1)
 
 /datum/decl/closet_appearance
 	var/color = COLOR_GRAY40 as text

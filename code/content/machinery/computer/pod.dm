@@ -4,7 +4,6 @@
 	name = "pod launch control console"
 	desc = "A control console for launching pods. Some people prefer firing Mechas."
 	icon_screen = "mass_driver"
-	circuit = VARIANT(/obj/item/circuitboard/pod)
 	var/id = 1.0 as num
 	var/obj/machinery/mass_driver/connected
 	var/time = 30.0 as num
@@ -65,6 +64,7 @@ CAPABILITIES(/obj/machinery/computer/pod)
 	op("adjust_power", ui_act("adjust_power", arg("value", num())), then(PROC_REF(ui_act_adjust_power)))
 	op("adjust_time", ui_act("adjust_time", arg("value", num())), then(PROC_REF(ui_act_adjust_time)))
 	op("open_ui_impl", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/pod)))
 
 /obj/machinery/computer/pod/ui_title(mob/user)
 	return title

@@ -2,7 +2,6 @@
 	name = "defense obelisk"
 	anchored = TRUE
 
-	circuit = VARIANT(/obj/item/circuitboard/defenseonelisk)
 
 
 	turret_type = "obelisk"
@@ -46,3 +45,4 @@ CAPABILITIES(/obj/machinery/porta_turret/obelisk)
 	configure(atom_rules(catalogue_data = TRAIT_NONE))
 	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_UNIQUE))
 	configure(uses_power(idle = 50000, active = 150000, channel = EQUIP))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/defenseonelisk)))

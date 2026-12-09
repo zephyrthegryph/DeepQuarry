@@ -73,7 +73,8 @@
 	var/seal_delay = SEAL_DELAY as num
 	var/sealing                                               // Keeps track of seal status independantly of canremove.
 	var/offline = 1 as num                                           // Should we be applying suit maluses?
-	var/offline_slowdown = 1.5 as num                                  // If the suit is deployed and unpowered, it sets slowdown to this.
+	/// If the suit is deployed and unpowered, it sets slowdown to this.
+	var/offline_slowdown = 1.5 as num //: num
 	var/vision_restriction
 	var/offline_vision_restriction = 1 as num                        // 0 - none, 1 - welder vision, 2 - blind. Maybe move this to helmets.
 	var/airtight = 1 as num //If set, will adjust AIRTIGHT flag and pressure protections on components. Otherwise it should leave them untouched.
@@ -95,7 +96,6 @@
 	var/obj/item/storage/backpack/rig_storage
 	resistance_flags = FIRE_PROOF | ACID_PROOF
 
-SCHEMA(/obj/item/rig, offline_slowdown, num())
 
 CAPABILITIES(/obj/item/rig)
 	cell_grid(w = 1, h = 2, holds = nameof(cell), access = needs(req(PROC_REF(cell_reachable))))

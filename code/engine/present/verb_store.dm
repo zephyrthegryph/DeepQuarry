@@ -97,7 +97,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/verb_source)
 	if(isnull(owner_type))
 		var/text = "[verb_path]"
 		var/at = findtext(text, "/verb/")
-		owner_type = (at > 1) ? text2path(copytext(text, 1, at)) : null
+		owner_type = (at > 1) ? text2type(copytext(text, 1, at)) : null
 		if(!owner_type)
 			owner_type = FALSE
 		owner_of[verb_path] = owner_type
@@ -241,7 +241,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/verb_source)
 			A.verbs += key
 		else
 			var/list/parts = splittext(key, "\n")
-			var/verb_path = text2path(parts[1])
+			var/verb_path = text2type(parts[1])
 			if(!verb_path)
 				stack_trace("verb store: bad named verb key [key]")
 				continue

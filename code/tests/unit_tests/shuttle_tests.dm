@@ -4,7 +4,7 @@
 
 /datum/shuttle/autodock/ferry/arrivals/unit_test
 	defer_initialisation = TRUE
-	shuttle_area = /area
+	shuttle_area = list(/area)
 
 /datum/unit_test/arrivals_idle_automation_owned_by_shuttles/Run()
 	var/datum/shuttle/autodock/ferry/arrivals/shuttle = new /datum/shuttle/autodock/ferry/arrivals/unit_test("Unit Test Arrivals")
@@ -17,7 +17,7 @@
 /datum/unit_test/shuttle_active_set_is_event_driven
 
 /datum/shuttle/unit_test_active_set
-	shuttle_area = /area
+	shuttle_area = list(/area)
 	defer_initialisation = TRUE
 
 /datum/unit_test/shuttle_active_set_is_event_driven/Run()

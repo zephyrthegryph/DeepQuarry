@@ -28,7 +28,7 @@
 		log_world("UI: [user] answered modal '[id]' of [host.type]'s window, a question put to someone else: refused")
 		return FALSE
 	answer = tgui_modal_preprocess_answer(host, ui_text(answer, TGUI_MODAL_INPUT_MAX_LENGTH))
-	// A current modal whose delegate handled the answer needs nothing more.
+	// A current modal that handled the answer itself (a prompt's modal) needs nothing more.
 	var/delegated = tgui_modal_answer(host, id, answer)
 	// A question of an op (asks(..., inline)) that refused the answer stays open for another try: answered, it is gone already.
 	if(istype(tgui_modal_current(host), /datum/tgui_modal/prompt))
@@ -92,13 +92,12 @@
  * * source - The source datum
  * * id - The ID of the modal
  * * text - The text to display above the answers
- * * delegate - The proc to call when closed
  * * arguments - List of arguments passed to and from JS (mostly useful for chaining modals)
  */
-/proc/tgui_modal_message(datum/source, id, text = "Default modal message", delegate, arguments)
+/proc/tgui_modal_message(datum/source, id, text = "Default modal message", arguments)
 	ASSERT(length(id))
 
-	var/datum/tgui_modal/modal = new(id, text, delegate, arguments)
+	var/datum/tgui_modal/modal = new(id, text, arguments)
 	return tgui_modal_new(source, modal)
 
 /**
@@ -108,16 +107,15 @@
  * * source - The source datum
  * * id - The ID of the modal
  * * text - The text to display above the answers
- * * delegate - The proc to call when submitted
  * * arguments - List of arguments passed to and from JS (mostly useful for chaining modals)
  * * value - The default value of the input
  * * max_length - The maximum char length of the input
  */
-/proc/tgui_modal_input(datum/source, id, text = "Default modal message", delegate, arguments, value = "", max_length = TGUI_MODAL_INPUT_MAX_LENGTH)
+/proc/tgui_modal_input(datum/source, id, text = "Default modal message", arguments, value = "", max_length = TGUI_MODAL_INPUT_MAX_LENGTH)
 	ASSERT(length(id))
 	ASSERT(max_length > 0)
 
-	var/datum/tgui_modal/input/modal = new(id, text, delegate, arguments, value, max_length)
+	var/datum/tgui_modal/input/modal = new(id, text, arguments, value, max_length)
 	return tgui_modal_new(source, modal)
 
 /**
@@ -128,15 +126,14 @@
  * * source - The source datum
  * * id - The ID of the modal
  * * text - The text to display above the answers
- * * delegate - The proc to call when submitted
  * * arguments - List of arguments passed to and from JS (mostly useful for chaining modals)
  * * value - The default value of the dropdown
  * * choices - The list of available choices in the dropdown
  */
-/proc/tgui_modal_choice(datum/source, id, text = "Default modal message", delegate, arguments, value = "", choices)
+/proc/tgui_modal_choice(datum/source, id, text = "Default modal message", arguments, value = "", choices)
 	ASSERT(length(id))
 
-	var/datum/tgui_modal/input/choice/modal = new(id, text, delegate, arguments, value, choices)
+	var/datum/tgui_modal/input/choice/modal = new(id, text, arguments, value, choices)
 	return tgui_modal_new(source, modal)
 
 /**
@@ -210,14 +207,12 @@
 	var/tmp/datum/owning_source
 	var/id
 	var/text
-	var/delegate
 	var/list/arguments
 	var/modal_type = "message" as text
 
-/datum/tgui_modal/New(id, text, delegate, list/arguments)
+/datum/tgui_modal/New(id, text, list/arguments)
 	src.id = id
 	src.text = text
-	src.delegate = delegate
 	src.arguments = arguments
 
 /**
@@ -234,14 +229,14 @@
 	return TRUE
 
 /**
- * Called when a modal receives an answer
+ * Called when a modal receives an answer. TRUE when the modal handled it (a prompt's modal answers its prompt); a plain modal
+ * leaves the answer to its window's own action (the modal_answer op), so it returns FALSE. (The old run-time-named `delegate`
+ * procs were never set by any caller and are gone: runtime/docs/typed_contracts.md section 8.)
  *
  * Arguments:
  * * answer - The answer, a nullable text
  */
 /datum/tgui_modal/proc/on_answer(answer)
-	if(delegate)
-		return call(owning_source(), delegate)(answer, arguments)
 	return FALSE
 
 /**
@@ -262,8 +257,8 @@
 	var/value
 	var/max_length
 
-/datum/tgui_modal/input/New(id, text, delegate, list/arguments, value, max_length)
-	..(id, text, delegate, arguments)
+/datum/tgui_modal/input/New(id, text, list/arguments, value, max_length)
+	..(id, text, arguments)
 	src.value = value
 	src.max_length = max_length
 
@@ -283,8 +278,8 @@
 	modal_type = "choice"
 	var/choices
 
-/datum/tgui_modal/input/choice/New(id, text, delegate, list/arguments, value, choices)
-	..(id, text, delegate, arguments, value, TGUI_MODAL_INPUT_MAX_LENGTH) // Max length doesn't really matter in dropdowns, but whatever
+/datum/tgui_modal/input/choice/New(id, text, list/arguments, value, choices)
+	..(id, text, arguments, value, TGUI_MODAL_INPUT_MAX_LENGTH) // Max length doesn't really matter in dropdowns, but whatever
 	src.choices = choices
 
 /datum/tgui_modal/input/choice/on_answer(answer)
@@ -305,8 +300,8 @@
 	modal_type = "bento"
 	var/choices
 
-/datum/tgui_modal/input/bento/New(id, text, delegate, list/arguments, value, choices)
-	..(id, text, delegate, arguments, text2num(value), TGUI_MODAL_INPUT_MAX_LENGTH) // Max length doesn't really matter in here, but whatever
+/datum/tgui_modal/input/bento/New(id, text, list/arguments, value, choices)
+	..(id, text, arguments, text2num(value), TGUI_MODAL_INPUT_MAX_LENGTH) // Max length doesn't really matter in here, but whatever
 	src.choices = choices
 
 /datum/tgui_modal/input/bento/preprocess_answer(answer)
@@ -330,13 +325,11 @@
  */
 /datum/tgui_modal/boolean
 	modal_type = "boolean"
-	var/delegate_no
 	var/yes_text
 	var/no_text
 
-/datum/tgui_modal/boolean/New(id, text, delegate, delegate_no, list/arguments, yes_text, no_text)
-	..(id, text, delegate, arguments)
-	src.delegate_no = delegate_no
+/datum/tgui_modal/boolean/New(id, text, list/arguments, yes_text, no_text)
+	..(id, text, arguments)
 	src.yes_text = yes_text
 	src.no_text = no_text
 
@@ -346,8 +339,6 @@
 /datum/tgui_modal/boolean/on_answer(answer)
 	if(answer)
 		return ..(answer, arguments)
-	else if(delegate_no)
-		return call(owning_source(), delegate_no)(arguments)
 	return FALSE
 
 /datum/tgui_modal/boolean/to_data()

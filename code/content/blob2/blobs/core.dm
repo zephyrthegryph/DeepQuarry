@@ -9,7 +9,8 @@
 	max_integrity = 150
 	point_return = -1
 	health_regen = 0 //we regen in Life() instead of when pulsed
-	var/desired_blob_type = null // If this is set, the core always creates an overmind possessing this blob type.
+	/// If this is set, the core always creates an overmind possessing this blob type.
+	var/desired_blob_type = null //: path /datum/blob_type
 	var/difficulty_threshold = null // Otherwise if this is set, it picks a random blob_type that is equal or lower in difficulty.
 	var/difficulty_floor = null // Related to the above var, acts as a floor value to the above, inclusive.
 	var/core_regen = 2 as num
@@ -233,5 +234,3 @@ REGISTRY_MEMBERSHIP(/obj/structure/blob/core, REGISTRY_BLOB_CORES)
 /// Whoever is set to be controlling the blob. Used when the blob is created.
 /obj/structure/blob/core/proc/controller() as /client
 	return controller
-
-SCHEMA(/obj/structure/blob/core, desired_blob_type, schema_path(/datum/blob_type))

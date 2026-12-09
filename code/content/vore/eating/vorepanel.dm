@@ -60,7 +60,7 @@
 	var/sc_message_subtab // our soulcatcher message subtab
 	var/aset_message_subtab
 	var/selected_message
-	var/list/preset_colors
+	var/preset_colors = null as text
 	/// Setup mode: the character creator's preferences whose belly setup body `host` is (/datum/preferences/proc/belly_setup_ensure()).
 	/// Null for every other panel. The one switch of setup mode: the viewer is the creator's player, not the host; the panel has no window
 	/// of its own (the creator's Bellies tab shows its data and sends its actions), shows the bellies and the soulcatcher settings, refuses

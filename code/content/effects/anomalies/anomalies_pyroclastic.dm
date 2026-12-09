@@ -5,7 +5,7 @@
 	var/ticks = 0 as num
 	/// How many seconds between each gas release
 	var/releasedelay = 15 as num // seconds (anomalyEffect() gets seconds)
-	anomaly_core = /obj/item/assembly/signaler/anomaly/pyro
+	anomaly_core_type = /obj/item/assembly/signaler/anomaly/pyro
 
 CAPABILITIES(/obj/effect/anomaly/pyro)
 	after_init(0, then(PROC_REF(init_wibbly_filters)))

@@ -10,7 +10,7 @@
 	var/add_to_queue= 1 as num	// If true, add back to the queue of events upon finishing.
 	var/list/role_weights // null when the event has no job weighting
 	var/list/min_job_count
-	var/event_type
+	var/event_type //: path /datum/event
 
 /datum/event_meta/New(event_severity, event_name, type, event_weight, list/job_weights, is_one_shot = 0, min_event_weight = 0, max_event_weight = 0, add_to_queue = 1, list/min_jobs)
 	name = event_name
@@ -212,6 +212,3 @@ CAPABILITIES(/datum/event)
 /// The ship this event acts upon (a relation view: null once it is destroyed).
 /datum/event/proc/victim() as /obj/effect/overmap/visitable/ship
 	return victim
-
-
-SCHEMA(/datum/event_meta, event_type, schema_path(/datum/event))

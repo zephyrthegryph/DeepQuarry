@@ -45,7 +45,7 @@
 	var/armor_form = FALSE as num
 	var/tool_form = FALSE as num
 	var/last_energy_settlement = 0 as num
-	var/reference_temperature
+	var/reference_temperature //: num
 	var/next_piezo_response = 0 as num
 	var/stored_phase_energy = 0 as num
 	var/stored_reactive_energy = 0 as num
@@ -314,4 +314,3 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_RADIOVOLTAIC_ITEMS)
 	// Superconductors eliminate conductor loss; they do not multiply stored
 	// energy. Throughput and heat are handled by the cell's conductor role.
 	return amount
-SCHEMA(/datum/material_response, reference_temperature, num())

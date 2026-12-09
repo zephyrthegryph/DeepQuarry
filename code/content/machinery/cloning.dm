@@ -38,7 +38,6 @@
 	density = TRUE
 	anchored = TRUE
 	flags = REMOTEVIEW_ON_ENTER
-	circuit = VARIANT(/obj/item/circuitboard/clonepod)
 	icon = 'icons/obj/cloning.dmi'
 	icon_state = "pod_0"
 	req_access = list(ACCESS_GENETICS) // For premature unlocking.
@@ -107,7 +106,7 @@
 
 CAPABILITIES(/obj/machinery/clonepod)
 	cell_grid(w = nameof(container_limit), h = 2, holds = nameof(containers))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/clonepod), maintenance_flags = MACHINE_MAINT_STANDARD))
 	// Linked console: the pod is one of its pods (two-sided; clears when either dies).
 	links(/obj/machinery/clonepod::connected, /obj/machinery/computer/cloning::pods, b_many = TRUE)
 	started_work(step = PROC_REF(work_step), starts = TRUE, gate = PROC_REF(clonepod_occupied), wakes_on = list(nameof(occupant_mob)), gate_waits = TRUE)

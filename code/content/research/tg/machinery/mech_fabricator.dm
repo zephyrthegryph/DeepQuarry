@@ -17,7 +17,6 @@ MSG_DEF_SELF(exofab/processing, "It is currently processing! Please wait until c
 	anchored = TRUE
 	density = TRUE
 	req_access = list(ACCESS_ROBOTICS)
-	circuit = VARIANT(/obj/item/circuitboard/mechfab)
 
 	/// Type of designs to grab
 	var/fab_type = MECHFAB as num
@@ -88,6 +87,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 	op("clear_queue", ui_act(), then(PROC_REF(ui_act_clear_queue)))
 	op("build_queue", ui_act(), sets(nameof(process_queue), TRUE))
 	op("stop_queue", ui_act(), sets(nameof(process_queue), FALSE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/mechfab)))
 
 /// Its link to the ore silo (owns_one(starts =)): only a machine the map places links to the silo.
 /obj/machinery/mecha_part_fabricator_tg/proc/make_remote_materials(current, mapload)

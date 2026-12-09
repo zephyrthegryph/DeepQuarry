@@ -6,7 +6,6 @@
 	icon_keyboard = "id_key"
 	icon_screen = "id"
 	req_access = list(ACCESS_CHANGE_IDS)
-	circuit = /obj/item/circuitboard/card
 	var/obj/item/card/id/scan = null
 	var/obj/item/card/id/modify = null
 	mode = 0.0
@@ -58,6 +57,7 @@ CAPABILITIES(/obj/machinery/computer/card)
 	op("terminate", ui_act("terminate"), needs(req(PROC_REF(assign_possible))), then(PROC_REF(ui_act_terminate)))
 	owns_one(nameof(scan), on_destroy = ON_DESTROY_CONTAINED)
 	owns_one(nameof(modify), on_destroy = ON_DESTROY_CONTAINED)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/card))
 
 /// needs: a slot is free for the card (the operator's slot for a card with the access, else the subject's).
 /obj/machinery/computer/card/proc/has_free_slot(datum/act/op/A)
@@ -257,9 +257,11 @@ CAPABILITIES(/obj/machinery/computer/card)
 		modify.assignment = temp_t
 	return OP_OK
 
+CAPABILITIES(/obj/machinery/computer/card/centcom)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/card/centcom))
+
 /obj/machinery/computer/card/centcom
 	name = "\improper CentCom ID card modification console"
-	circuit = /obj/item/circuitboard/card/centcom
 	req_access = list(ACCESS_CENT_CAPTAIN)
 
 /obj/machinery/computer/card/centcom/is_centcom()

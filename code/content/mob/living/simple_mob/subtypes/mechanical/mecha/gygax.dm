@@ -73,9 +73,11 @@
 /mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced
 	movement_cooldown = -2 //Because AADG needs all the help it can get.
 
+CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/combat/gygax/aerostat)
+	configure(living_rules(say_list_type = /datum/say_list/gygax_aerostat))
+
 /mob/living/simple_mob/mechanical/mecha/combat/gygax/aerostat
 	desc = "A Vir System Authority automated combat mech with an aged apperance."
-	say_list = /datum/say_list/gygax_aerostat
 
 /datum/say_list/gygax_aerostat
 	speak = list("ALERT.","Hostile-ile-ile entities dee-twhoooo-wected.","Threat parameterszzzz- szzet.","Bring sub-sub-sub-systems uuuup to combat alert alpha-a-a.")

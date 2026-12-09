@@ -1,6 +1,5 @@
 /// Machine uid numbers (and the supermatter's, which shares the sequence).
 SERIAL_DEF(machinery, 1, FALSE)
-SCHEMA(/obj/machinery, uid, num())
 
 /*
 Overview:
@@ -108,7 +107,8 @@ Class Procs:
 	/// The part objects adopt_parts() found in CONTAINER_SLOT_INTERNALS:
 	/// null until then. The circuit board is not in this list; see `circuit`.
 	var/list/component_parts = null
-	var/tmp/uid
+	var/tmp/uid //: num
+	/// The board itself, made from machine_rules_of(src).circuit_type (a mapped machine makes it on first use: board()).
 	var/obj/item/circuitboard/circuit = null
 
 
@@ -174,12 +174,15 @@ CAPABILITIES(/obj/machinery)
 
 REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 
-/// A machine's board and default parts are made with it (owns_one(circuit, starts =)): `current` is the board the type names (a path or a VARIANT()
-/// reference; an instance a map put there is kept). The board is made inside the machine, then the parts default_parts() lists.
+/// A machine's board and default parts are made with it (owns_one(circuit, starts =)): the board is the one machine_rules(circuit_type =) names (a path or a
+/// VARIANT() reference; an instance a map put in `circuit` is kept). The board is made inside the machine, then the parts default_parts() lists.
 /// A machine the map makes keeps its board as data (the machinery_misc stock_circuit field) until board() is asked for it; its default parts are still made.
 /obj/machinery/proc/start_circuit(current, mapload)
-	if(isnull(current) || isdatum(current))
+	if(isdatum(current))
 		return current
+	current = machine_rules_of(src).circuit_type
+	if(isnull(current))
+		return null
 	if(mapload)
 		STATE_SET(src, machinery_misc, stock_circuit, current)
 		create_spawn_contents(default_parts(current))
@@ -404,7 +407,7 @@ PROC_SUMMARY(/proc/type_var_lookup) // vars[] / call() dispatcher: the walk cann
 		if(owner_of(I)) // already held by a var (an APC's cell, a camera's assembly): not a loose part
 			continue
 		if(istype(I, /obj/item/circuitboard))
-			if(!circuit || ispath(circuit))
+			if(!circuit)
 				rel_set(src, nameof(circuit), I)
 		else
 			rel_add(src, nameof(component_parts), I)

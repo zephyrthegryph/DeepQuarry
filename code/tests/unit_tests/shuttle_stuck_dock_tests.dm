@@ -3,7 +3,7 @@
 // WAIT_LAUNCH for hours. A launch now abandons a docking in flight, and a launch whose undock never completes forces it after the dock timeout.
 
 /datum/shuttle/autodock/ferry/stuck_dock_stub
-	shuttle_area = /area
+	shuttle_area = list(/area)
 	defer_initialisation = TRUE
 
 /obj/machinery/embedded_controller/radio/simple_docking_controller/fixture_stuck_client

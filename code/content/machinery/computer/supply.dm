@@ -7,7 +7,6 @@
 	name = "supply ordering console"
 	desc = "Request crates from here! Delivery not guaranteed."
 	icon_screen = "request"
-	circuit = /obj/item/circuitboard/supplycomp
 	var/authorization = 0 as num
 	var/temp = null
 	/// Cooldown between printed requisition forms.
@@ -22,11 +21,11 @@
 	icon_keyboard = "tech_key"
 	icon_screen = "supply"
 	//req_access = list(ACCESS_CARGO) //removing hard access locks.
-	circuit = /obj/item/circuitboard/supplycomp/control
 	authorization = SUP_SEND_SHUTTLE | SUP_ACCEPT_ORDERS
 
 CAPABILITIES(/obj/machinery/computer/supplycomp/control)
 	configure(light_glow(color = "#b88b2e"))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/supplycomp/control))
 
 CAPABILITIES(/obj/machinery/computer/supplycomp)
 	interface("SupplyConsole")
@@ -55,6 +54,7 @@ CAPABILITIES(/obj/machinery/computer/supplycomp)
 	op("export_delete", ui_act("export_delete", arg("ref", schema_text(4096))), needs(req(PROC_REF(accepts_orders)), req(PROC_REF(export_listed))), then(PROC_REF(ui_act_export_delete)))
 	op("send_shuttle", ui_act("send_shuttle", arg("mode", schema_text(64))), needs(req(PROC_REF(controls_shuttle)), req(PROC_REF(shuttle_mode_ok))), then(PROC_REF(ui_act_send_shuttle)), logs(LOG_GAME))
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/supplycomp))
 
 /obj/machinery/computer/supplycomp/proc/lets_in(datum/act/op/A)
 	if(allowed(A.actor))
@@ -451,7 +451,7 @@ GLOBAL_LIST_INIT(supply_export_title_fields, list("Name", "Value"))
 		"ref" = handle_of(P),
 		"random" = P.num_contained,
 	)
-	tgui_modal_message(src, "view_crate", "", null, payload)
+	tgui_modal_message(src, "view_crate", "", payload)
 	return TRUE
 
 /obj/machinery/computer/supplycomp/proc/ui_act_request_crate_multi(datum/act/op/A, ref, personal)

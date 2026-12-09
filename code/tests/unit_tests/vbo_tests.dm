@@ -27,7 +27,7 @@
 			var/test_fullscreen = mob_belly.belly_fullscreen
 			if(!length(test_fullscreen))
 				continue
-			var/datum/belly_overlays/test_overlay = text2path("/datum/belly_overlays/[lowertext(test_fullscreen)]")
+			var/datum/belly_overlays/test_overlay = text2type("/datum/belly_overlays/[lowertext(test_fullscreen)]")
 			if(test_overlay)
 				continue
 			TEST_FAIL("[test_mob] uses a non existing belly_fullscreen [test_fullscreen].")

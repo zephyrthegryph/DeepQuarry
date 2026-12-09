@@ -79,7 +79,6 @@ CAPABILITIES(/obj/machinery/computer/arcade)
 	desc = "Fight through what space has to offer!"
 	icon_state = "arcade2"
 	icon_screen = "battler"
-	circuit = /obj/item/circuitboard/arcade/battle
 	var/enemy_name = "Space Villian" as text
 	var/temp = "Winners don't use space drugs" as text //Temporary message, for attack messages, etc
 	var/enemy_action = "" as text
@@ -115,6 +114,7 @@ CAPABILITIES(/obj/machinery/computer/arcade/battle)
 	op(XENO_CHEM_HEAL, ui_act(XENO_CHEM_HEAL), then(PROC_REF(ui_act_heal)))
 	op("charge", ui_act("charge"), then(PROC_REF(ui_act_charge)))
 	emag(then(PROC_REF(on_emag)), powered = FALSE)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/arcade/battle))
 
 /obj/machinery/computer/arcade/battle/ui_data(datum/act/eval/A)
 	var/list/data = list()
@@ -301,7 +301,6 @@ CAPABILITIES(/obj/machinery/computer/arcade/battle)
 	desc = "Learn how our ancestors got to Orion, and have fun in the process!"
 	icon_state = "arcade1"
 	icon_screen = "orion"
-	circuit = /obj/item/circuitboard/arcade/orion_trail
 	var/engine = 0 as num
 	var/hull = 0 as num
 	var/electronics = 0 as num
@@ -989,7 +988,6 @@ CAPABILITIES(/obj/item/orion_ship)
 	icon_state = "clawmachine_new"
 	icon_keyboard = null
 	icon_screen = null
-	circuit = /obj/item/circuitboard/arcade/clawmachine
 	prizes = list(/obj/random/plushie)
 	var/wintick = 0 as num
 	var/winprob = 0 as num
@@ -1144,6 +1142,7 @@ CAPABILITIES(/obj/machinery/computer/arcade/clawmachine)
 	op("pointless", ui_act("pointless"), then(PROC_REF(ui_act_pointless)))
 	op("clawmachine_pay", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Pay"), when(req(PROC_REF(wants_payment))), then(PROC_REF(interaction_pay)))
 	emag(then(PROC_REF(on_emag)), powered = FALSE)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/arcade/clawmachine))
 
 /obj/machinery/computer/arcade/clawmachine/ui_data(datum/act/eval/A)
 	var/list/data = list()

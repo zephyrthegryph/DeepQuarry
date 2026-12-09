@@ -12,7 +12,6 @@
 	// Executing a traitor caught releasing tesla was never this fun!
 	can_buckle = TRUE
 
-	circuit = /obj/item/circuitboard/tesla_coil
 
 	var/power_loss = 2 as num
 	var/input_power_multiplier = 1 as num
@@ -51,7 +50,7 @@
 // recast or only collect it. A multitool behind the open panel turns a coil into another kind, keeping its parts; a grab buckles someone to it.
 // The curves are pinned in code/tests/unit_tests/power_plants_behaviour.dm (tesla_coil_curves).
 CAPABILITIES(/obj/machinery/power/tesla_coil)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/tesla_coil, maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(buckle_rules(lying = FALSE))
 	space(SPACE_PANEL, door = nameof(panel_open))
 	wires(name = "Tesla coil", count = 1, tools = FALSE)
@@ -158,13 +157,15 @@ CAPABILITIES(/obj/machinery/power/tesla_coil)
 	play_sfx(src, SFX_EFFECTS_LIGHTNINGSHOCK)
 	tesla_zap(src, zap_range, power/(coeff/2), current_jumps = current_jumps)
 
+CAPABILITIES(/obj/machinery/power/tesla_coil/relay)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/tesla_coil))
+
 /obj/machinery/power/tesla_coil/relay
 	name = "tesla relay coil"
 	desc = "Designed to move power around rather. Creates no power on its own."
 	icon_state = "relay0"
 	icontype = "relay"
 
-	circuit = /obj/item/circuitboard/tesla_coil
 
 	power_loss = 1
 
@@ -192,13 +193,15 @@ CAPABILITIES(/obj/machinery/power/tesla_coil)
 		else
 			. += span_info("This tesla coil will [relay_efficiency > 1 ? "amplify" : "reduce"] power transferring through it by [ abs(relay_efficiency - 1) * 100]%.")
 
+CAPABILITIES(/obj/machinery/power/tesla_coil/splitter)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/tesla_coil))
+
 /obj/machinery/power/tesla_coil/splitter
 	name = "tesla prism coil"
 	desc = "Acts as a multi-target distributor."
 	icon_state = "prism0"
 	icontype = "prism"
 
-	circuit = /obj/item/circuitboard/tesla_coil
 
 	power_loss = 2
 	lossy_transfer = FALSE
@@ -223,13 +226,15 @@ CAPABILITIES(/obj/machinery/power/tesla_coil)
 	if(Adjacent(user))
 		. += span_info("This tesla coil will create [split_count + 1] bolts, with each containing [round(((1 / (split_count+1)) * 100), 0.1)]% of the original power.")
 
+CAPABILITIES(/obj/machinery/power/tesla_coil/amplifier)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/tesla_coil))
+
 /obj/machinery/power/tesla_coil/amplifier
 	name = "tesla amplifier coil"
 	desc = "Designed to amplify power moving through it rather than collecting it. Has diminishing returns the more relays the tesla bolt has passed through."
 	icon_state = "amp0"
 	icontype = "amp"
 
-	circuit = /obj/item/circuitboard/tesla_coil
 
 	var/amp_eff = 1.075 as num
 	power_loss = 1
@@ -258,13 +263,15 @@ CAPABILITIES(/obj/machinery/power/tesla_coil)
 		. += span_danger("This tesla coil will NOT produce produce energy.")
 
 ///BE WARNED, THIS THING CAN CAUSE MASSIVE LAG IF THE RANGE IS TOO HIGH
+CAPABILITIES(/obj/machinery/power/tesla_coil/recaster)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/tesla_coil))
+
 /obj/machinery/power/tesla_coil/recaster
 	name = "tesla recaster coil"
 	desc = "Extends the reach of the bolts."
 	icon_state = "recaster0"
 	icontype = "recaster"
 
-	circuit = /obj/item/circuitboard/tesla_coil
 
 	zap_range = 6
 
@@ -280,13 +287,15 @@ CAPABILITIES(/obj/machinery/power/tesla_coil)
 	play_sfx(src, SFX_EFFECTS_LIGHTNINGSHOCK, extrarange = zap_range)
 	tesla_zap(src, zap_range, power_relayed, current_jumps = current_jumps)
 
+CAPABILITIES(/obj/machinery/power/tesla_coil/collector)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/tesla_coil))
+
 /obj/machinery/power/tesla_coil/collector
 	name = "tesla collector coil"
 	desc = "Highly efficient power collection. Does not arc."
 	icon_state = "collector0"
 	icontype = "collector"
 
-	circuit = /obj/item/circuitboard/tesla_coil
 
 	power_loss = 1 //Doesn't lose power. Instead it uses collect_eff
 
@@ -314,10 +323,9 @@ CAPABILITIES(/obj/machinery/power/tesla_coil)
 	density = TRUE
 
 	can_buckle = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/grounding_rod)
 
 CAPABILITIES(/obj/machinery/power/grounding_rod)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/grounding_rod), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(buckle_rules(lying = FALSE))
 	climb()
 	part_replacement()

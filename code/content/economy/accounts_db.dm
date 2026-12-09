@@ -12,7 +12,6 @@
 	var/tmp/datum/money_account/detailed_account_view
 	var/creating_new_account = 0 as num
 	var/const/fund_cap = 1000000
-	circuit = VARIANT(/obj/item/circuitboard/account_console)
 
 /obj/machinery/account_database/proc/get_access_level()
 	if(!held_card)
@@ -52,6 +51,7 @@ CAPABILITIES(/obj/machinery/account_database)
 	op("open_ui_impl", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
 	display_disconnect_op()
 	owns_one(nameof(held_card), on_destroy = ON_DESTROY_CONTAINED)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/account_console)))
 
 /obj/machinery/account_database/proc/assign_machine_id(datum/act/timer/A)
 	set_machine_id("[station_name()] Acc. DB #[GLOB.num_financial_terminals++]")

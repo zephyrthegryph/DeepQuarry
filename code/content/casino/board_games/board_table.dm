@@ -3,6 +3,8 @@
 	desc = "A collection of various board games."
 	icon_state = "gamble_preview"
 	var/datum/board_game/game_ui
+	/// The type game_ui starts as (owns_one(starts = nameof(game_ui_type))).
+	var/game_ui_type = null //: path /datum/board_game|null
 	var/static/list/possible_games = list(
 		GAME_SWEEPER = /datum/board_game/vore_sweeper,
 		GAME_FOUR_ROW = /datum/board_game/four_row,
@@ -15,7 +17,7 @@
 	)
 
 CAPABILITIES(/obj/structure/casino_table/board_game)
-	owns_one(nameof(game_ui), /datum/board_game, starts = nameof(game_ui))
+	owns_one(nameof(game_ui), /datum/board_game, starts = nameof(game_ui_type))
 	op("hand", hand(), label("Use"), asks(/datum/prompt/choice, fields = list("question" = "Pick the game to play", "title" = "Choose Game", "choices" = nameof(possible_games), "timeout" = 0), step = "k42", when = PROC_REF(hand_picks_game)), then(PROC_REF(interaction_hand)))
 	op("alt", hand(), ungated(), gesture(GESTURE_ALT), label("Alternate use"), asks(/datum/prompt/choice, fields = list("question" = "Pick the game to play", "title" = "Choose Game", "choices" = nameof(possible_games), "timeout" = 0), step = "k42", when = PROC_REF(alt_picks_game)), then(PROC_REF(interaction_alt)))
 

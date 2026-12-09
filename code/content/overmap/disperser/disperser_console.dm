@@ -4,7 +4,6 @@
 	name = "obstruction removal ballista control"
 	icon = 'icons/obj/computer.dmi'
 	icon_state = "computer"
-	circuit = VARIANT(/obj/item/circuitboard/disperser)
 
 	icon_keyboard = "rd_key"
 	icon_screen = "teleport"
@@ -127,6 +126,7 @@ CAPABILITIES(/obj/machinery/computer/ship/disperser)
 	ref_one(nameof(back))
 	ref_one(nameof(front))
 	ref_one(nameof(middle))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/disperser)))
 
 /obj/machinery/computer/ship/disperser/ui_prepare(mob/user, datum/tgui/ui)
 	if(!linked())

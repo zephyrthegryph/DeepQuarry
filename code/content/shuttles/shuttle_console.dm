@@ -5,7 +5,6 @@
 	desc = "Used to control a linked shuttle."
 	icon_keyboard = "atmos_key"
 	icon_screen = "shuttle"
-	circuit = null
 
 	var/shuttle_tag  // Used to coordinate data in shuttle controller.
 	var/hacked = 0 as num   // Has been emagged, no access restrictions.
@@ -175,6 +174,7 @@ CAPABILITIES(/obj/machinery/computer/shuttle_control)
 	op("set_codes", ui_act("set_codes"), needs(req(PROC_REF(plain_buttons_refusal))), then(PROC_REF(ui_act_set_codes)))
 	extend(/datum/act/hit/projectile, instead(then(PROC_REF(shuttle_console_ricochet))))
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
+	configure(machine_rules(circuit_type = TRAIT_NONE))
 
 /obj/machinery/computer/shuttle_control/ui_title(mob/user)
 	return "[shuttle_tag] Shuttle Control"

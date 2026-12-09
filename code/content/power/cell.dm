@@ -4,7 +4,6 @@
 
 /// Power cell numbers (the id a cell shows in nanoUI lists).
 SERIAL_DEF(power_cell, 1, FALSE)
-SCHEMA(/obj/item/cell, c_uid, num())
 
 /obj/item/cell
 	material_template = /datum/material_template/cell
@@ -15,7 +14,7 @@ SCHEMA(/obj/item/cell, c_uid, num())
 	icon_state = "b_st"
 	item_state = "cell"
 	w_class = ITEMSIZE_NORMAL
-	var/c_uid
+	var/c_uid //: num
 	var/charge = 1000 as num	// maximum charge on spawn
 	var/maxcharge = 1000 as num
 	var/rigged = 0 as num		// true if rigged to explode

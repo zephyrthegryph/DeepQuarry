@@ -2,7 +2,6 @@
 	name = "\improper AI system integrity restorer"
 	desc = "Used with intelliCards containing nonfunctional AIs to restore them to working order."
 	req_one_access = list(ACCESS_ROBOTICS, ACCESS_HEADS)
-	circuit = VARIANT(/obj/item/circuitboard/aifixer)
 	icon_keyboard = "tech_key"
 	icon_screen = "ai-fixer"
 
@@ -68,6 +67,7 @@ CAPABILITIES(/obj/machinery/computer/aifixer)
 	op("use_card", item(/obj/item/aicard), priority(OP_PRIORITY_DEFAULT - 1), label("Use AI card"), needs(req(PROC_REF(can_use_card))), then(PROC_REF(interaction_use_card)))
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_use)))
 	ref_one(nameof(occupier), /mob/living/silicon/ai)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/aifixer)))
 
 /obj/machinery/computer/aifixer/ui_data(datum/act/eval/A)
 	var/list/data = list()

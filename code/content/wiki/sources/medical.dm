@@ -216,7 +216,7 @@ A condition that comes from a lasting cause (an organ that stays damaged, blood 
 	var/list/blocks = list()
 	var/list/context = wiki_med_context()
 	var/cond_id = wiki_cond_id(c["id"])
-	var/T = text2path(c["id"])
+	var/T = text2type(c["id"])
 	var/datum/affliction/proto = ispath(T, /datum/affliction) ? proto_of(T) : null
 	blocks += list(wiki_p(c["description"]))
 	var/list/facts = list(list("Category", c["subcategory"] ? "[c["category"]], [c["subcategory"]]" : c["category"]), list("Course", capitalize(c["progression"])))
@@ -382,7 +382,7 @@ A condition that comes from a lasting cause (an organ that stays damaged, blood 
 		if(o["requires_absent"])
 			notes += "unless [o["requires_absent"]] is present"
 		// Engineered contagion strains are not catalogued (their constructors roll a strain): named, not linked.
-		var/catalogued = (text2path(o["id"]) in GLOBAL_TABLE_GET(catalogued_affliction_types))
+		var/catalogued = (text2type(o["id"]) in GLOBAL_TABLE_GET(catalogued_affliction_types))
 		items += list(wiki_link(catalogued ? wiki_cond_id(o["id"]) : null, capitalize(o["name"]), jointext(notes, ", "), "average"))
 	blocks += list(wiki_h("Can bring on"), wiki_links("Conditions", items))
 	return blocks

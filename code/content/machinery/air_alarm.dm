@@ -83,7 +83,6 @@ GLOBAL_VAR_INIT(air_election_runs, 0)
 	use_power = USE_POWER_IDLE
 	req_one_access = list(ACCESS_ATMOSPHERICS, ACCESS_ENGINE_EQUIP)
 	flags = WALL_ITEM
-	circuit = VARIANT(/obj/item/circuitboard/airalarm)
 	mode = AALARM_MODE_SCRUBBING
 
 	var/alarm_id = null
@@ -97,7 +96,7 @@ GLOBAL_VAR_INIT(air_election_runs, 0)
 
 	/// The area it serves (the other end of /area::air_alarms).
 	var/tmp/area/alarm_area
-	var/area_uid
+	var/area_uid //: text
 	var/target_temperature = T0C+20 as num
 	var/datum/radio_frequency/radio_connection
 
@@ -216,6 +215,7 @@ CAPABILITIES(/obj/machinery/alarm)
 	extend("ui_open", needs(req(PROC_REF(controls_unreachable_reason))))
 	extend("rcon", drop = "lock")
 	extend("temperature", drop = "lock")
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/airalarm)))
 
 /// The switches of the area's devices in the window: one button each, all sent to the device named by id_tag.
 /proc/alarm_device_setting_ops()
@@ -274,7 +274,6 @@ CAPABILITIES(/obj/machinery/alarm)
 	.["pressure"] =		list(0,ONE_ATMOSPHERE*0.10,ONE_ATMOSPHERE*1.50,ONE_ATMOSPHERE*1.60)
 	.["temperature"] =	list(T0C - 40, T0C - 31, T0C + 40, T0C + 120)
 
-SCHEMA(/obj/machinery/alarm, area_uid, schema_text())
 
 /obj/machinery/alarm/proc/register_initial_alarm()
 	// Its thresholds are its type's table from preinit (per_type), so its sensings armed on them in caps_init: joining the area (the pairing below) lets

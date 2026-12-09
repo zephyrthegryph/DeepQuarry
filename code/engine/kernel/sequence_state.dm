@@ -32,7 +32,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_state)
 	/// Fixed-step accumulator, seconds.
 	var/acc = 0 as num
 	/// The sweep's execution token: when this member last ran, on the sequence's clock (null: start afresh).
-	var/last_at
+	var/last_at //: num
 	var/frames = 0 as num
 	/// TRUE while one of its frames runs (wakes wait in `pending`).
 	var/running = FALSE as num
@@ -42,8 +42,6 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_state)
 	var/list/rewake_at
 	/// When the member's one rewake timer goes off (the soonest due), or 0 when none is armed.
 	var/rewake_next = 0 as num
-
-SCHEMA(/datum/seq_state, last_at, num())
 
 /// A list of `n` sleep bits, all clear.
 /proc/seq_words(n)

@@ -161,15 +161,13 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 	/// list of assets for this datum in the form of:
 	/// asset_filename = asset_file. At runtime the asset_file will be
 	/// converted into a asset_cache datum.
-	var/assets
+	/// name => the file the subtype lists, replaced by its /datum/asset_cache_item when the asset registers.
+	var/assets //: any
 	/// Set to true to have this asset also be sent via the legacy browse_rsc
 	/// system when cdn transports are enabled?
 	var/legacy = FALSE as num
 	/// TRUE for keeping local asset names when browse_rsc backend is used
 	var/keep_local_name = FALSE as num
-
-// name => the file the subtype lists, replaced by its /datum/asset_cache_item when the asset registers.
-SCHEMA(/datum/asset/simple, assets, schema_any())
 
 /datum/asset/simple/register()
 	for(var/asset_name in assets)

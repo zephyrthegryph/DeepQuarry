@@ -6,7 +6,6 @@
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/optable)
 	var/strapped = 0.0 as num
 	var/obj/machinery/computer/operating/computer = null
 
@@ -14,7 +13,7 @@
 /obj/machinery/optable/var/mob/living/carbon/human/victim
 CAPABILITIES(/obj/machinery/optable)
 	tabletop()
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/optable), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	default_parts()
 	configure(atom_rules(throwpass = 1))
 	configure(movable_motion(unacidable = TRUE))

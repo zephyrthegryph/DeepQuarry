@@ -9,7 +9,7 @@
 	warmup_time = 0
 	can_cloak = TRUE
 	cloaked = FALSE
-	shuttle_area = /area/shuttle/response_ship
+	shuttle_area = list(/area/shuttle/response_ship)
 	current_location_tag = "response_ship_start"
 	docking_controller_tag = "response_shuttle"
 	destination_tags = list(

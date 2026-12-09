@@ -2,7 +2,7 @@
 	name = "dust anomaly"
 	icon_state = "dust"
 	density = FALSE
-	anomaly_core = /obj/item/assembly/signaler/anomaly/dust
+	anomaly_core_type = /obj/item/assembly/signaler/anomaly/dust
 	pass_flags = PASSTABLE | PASSGRILLE
 	layer = ABOVE_MOB_LAYER
 	lifespan = ANOMALY_COUNTDOWN_TIMER * 1.5

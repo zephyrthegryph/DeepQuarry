@@ -9,7 +9,6 @@
 
 /atom/
 
-SCHEMA(/atom, description_fluff, schema_text())
 
 /**
  * Generated mechanics text: what the atom's properties mean in play (a weapon's

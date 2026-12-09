@@ -19,6 +19,8 @@
 	//Hood stuff. See hooded.dm for more info. This should be expanded so all suits can have hoods if desired.
 	//Currently only used by /obj/item/clothing/suit/storage/hooded.
 	var/obj/item/clothing/head/hood // owned: the attached hood, kept in the suit's contents while down
+	/// The type hood starts as (owns_one(starts = nameof(hood_type))).
+	var/hood_type = null //: path /obj/item/clothing/head|null
 	var/hoodtype = null //so the chaplain hoodie or other hoodies can override this
 	var/hood_up = FALSE as num
 	var/has_hood_sprite = FALSE as num

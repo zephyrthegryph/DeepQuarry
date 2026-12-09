@@ -54,7 +54,7 @@
 		return FALSE
 	var/turf/path = get_base_turf_by_area(our_turf) || /turf/space
 	if(!ispath(path))
-		path = text2path(path)
+		path = text2type(path)
 		if(!ispath(path))
 			WARNING("Z-level [our_turf] has invalid baseturf '[get_base_turf_by_area(our_turf)]' in area '[get_area(our_turf)]'")
 			path = /turf/space

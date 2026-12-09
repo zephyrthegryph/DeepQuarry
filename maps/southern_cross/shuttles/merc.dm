@@ -10,7 +10,7 @@
 	warmup_time = 0
 	can_cloak = TRUE
 	cloaked = TRUE
-	shuttle_area = /area/syndicate_station/start
+	shuttle_area = list(/area/syndicate_station/start)
 	current_location_tag = "syndie_start"
 	docking_controller_tag = "merc_shuttle"
 	web_master_type = /datum/shuttle_web_master/syndie

@@ -4,7 +4,6 @@
 	icon_keyboard = "power_key"
 	icon_screen = "generic"
 	req_access = list(ACCESS_ENGINE_EQUIP)
-	circuit = VARIANT(/obj/item/circuitboard/drone_control)
 
 	//Used when pinging drones.
 	var/drone_call_area = "Engineering" as text
@@ -29,6 +28,7 @@ CAPABILITIES(/obj/machinery/computer/drone_control)
 	op("shutdown", ui_act("shutdown", arg("ref", schema_text(32))), then(PROC_REF(ui_act_shutdown)))
 	op("search_fab", ui_act("search_fab"), then(PROC_REF(ui_act_search_fab)))
 	op("toggle_fab", ui_act("toggle_fab"), then(PROC_REF(ui_act_toggle_fab)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/drone_control)))
 
 /obj/machinery/computer/drone_control/proc/console_fingerprinted(datum/act/op/A)
 	add_fingerprint(A.actor)

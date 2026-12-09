@@ -164,7 +164,7 @@ GLOBAL_LIST_EMPTY(preview_runtime_icon_paths)
 	var/curstate
 	var/curdir
 	var/curblend
-	var/icon_key
+	var/icon_key //: text
 	var/base_icon_dir
 	var/list/flat
 	var/list/flat_transforms
@@ -172,8 +172,6 @@ GLOBAL_LIST_EMPTY(preview_runtime_icon_paths)
 	var/flatX2
 	var/flatY1 = 1 as num|null
 	var/flatY2
-
-SCHEMA(/datum/flatten_frame, icon_key, schema_text())
 
 /datum/flatten_frame/proc/finish(list/with_result)
 	result = with_result

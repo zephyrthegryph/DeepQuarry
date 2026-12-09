@@ -6,7 +6,6 @@
 //Shuttle controller computer for shuttles going between sectors
 /obj/machinery/computer/shuttle_control/explore
 	name = "general shuttle control console"
-	circuit = /obj/item/circuitboard/shuttle_console/explore
 	tgui_subtemplate = "ShuttleControlConsoleExploration"
 
 /obj/machinery/computer/shuttle_control/explore/shuttlerich_tgui_data(datum/shuttle/autodock/overmap/shuttle)

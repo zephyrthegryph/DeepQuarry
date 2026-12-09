@@ -10,7 +10,6 @@
 	anchored = TRUE
 	density = FALSE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/station_map)
 	vis_flags = VIS_HIDE // They have an emissive that looks bad in openspace due to their wall-mounted nature
 	flags = ON_BORDER|WALL_ITEM
 
@@ -31,7 +30,7 @@
 
 CAPABILITIES(/obj/machinery/station_map)
 	configure(atom_rules(integrity_failure = 0.5))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/station_map), maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(prepare_initial_holomap))
 	configure(light_glow(color = "#64C864"))
 	configure(uses_power(idle = 10, active = 500))

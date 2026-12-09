@@ -160,7 +160,6 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/airlock)
 /obj/machinery/embedded_controller/radio/airlock/advanced_airlock_controller
 	name = "Advanced Airlock Controller"
 	deconstructable = TRUE
-	circuit = /obj/item/circuitboard/airlock_cycling
 
 
 //Airlock controller for airlock control - most airlocks on the station use this
@@ -169,7 +168,6 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/airlock)
 	tag_secure = 1
 	valid_actions = list("cycle_ext", "cycle_int", "force_ext", "force_int", "abort")
 	deconstructable = TRUE
-	circuit = /obj/item/circuitboard/airlock_cycling
 
 
 //Access controller for door control - used in virology and the like
@@ -182,7 +180,6 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/airlock)
 	tag_secure = 1
 	valid_actions = list("cycle_ext_door", "cycle_int_door", "force_ext", "force_int")
 	deconstructable = TRUE
-	circuit = /obj/item/circuitboard/airlock_cycling
 
 /// The access controller's sprite has no open-panel layer.
 /obj/machinery/embedded_controller/radio/airlock/access_controller/draw(datum/look/look)
@@ -196,6 +193,7 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/airlock/advanced_airlock_c
 	ui_shape(panel_open = bool(), tags = nullable(map_of(schema_text(), nullable(schema_text()))), frequency = nullable(num()), min_freq = nullable(num()), max_freq = nullable(num()), chamber_pressure = num(), external_pressure = num(), internal_pressure = num(), processing = bool(), purge = bool(), secure = bool())
 	op("purge", ui_act("purge"), needs(req(PROC_REF(command_listed), silent = TRUE)), then(PROC_REF(ui_act_program_command)))
 	op("secure", ui_act("secure"), needs(req(PROC_REF(command_listed), silent = TRUE)), then(PROC_REF(ui_act_program_command)))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/airlock_cycling))
 
 /obj/machinery/embedded_controller/radio/airlock/advanced_airlock_controller/ui_data(datum/act/eval/A)
 	. = ..()
@@ -209,6 +207,7 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/airlock/advanced_airlock_c
 CAPABILITIES(/obj/machinery/embedded_controller/radio/airlock/airlock_controller)
 	interface("AirlockConsoleSimple")
 	ui_shape(panel_open = bool(), tags = nullable(map_of(schema_text(), nullable(schema_text()))), frequency = nullable(num()), min_freq = nullable(num()), max_freq = nullable(num()), chamber_pressure = num(), exterior_status = row(state = enum(list("open", "closed")), lock = enum(list("locked", "unlocked"))), interior_status = row(state = enum(list("open", "closed")), lock = enum(list("locked", "unlocked"))), processing = bool())
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/airlock_cycling))
 
 /obj/machinery/embedded_controller/radio/airlock/airlock_controller/ui_data(datum/act/eval/A)
 	. = ..()
@@ -222,6 +221,7 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/airlock/access_controller)
 	ui_shape(panel_open = bool(), tags = nullable(map_of(schema_text(), nullable(schema_text()))), frequency = nullable(num()), min_freq = nullable(num()), max_freq = nullable(num()), exterior_status = row(state = enum(list("open", "closed")), lock = enum(list("locked", "unlocked"))), interior_status = row(state = enum(list("open", "closed")), lock = enum(list("locked", "unlocked"))), processing = bool())
 	op("cycle_ext_door", ui_act("cycle_ext_door"), needs(req(PROC_REF(command_listed), silent = TRUE)), then(PROC_REF(ui_act_program_command)))
 	op("cycle_int_door", ui_act("cycle_int_door"), needs(req(PROC_REF(command_listed), silent = TRUE)), then(PROC_REF(ui_act_program_command)))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/airlock_cycling))
 
 /obj/machinery/embedded_controller/radio/airlock/access_controller/ui_data(datum/act/eval/A)
 	. = ..()

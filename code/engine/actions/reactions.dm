@@ -44,7 +44,7 @@
 	/// PROC_REF on the holder, or a /proc path.
 	var/handler
 	/// TRUE when `handler` is a /proc path (decided once, in rx_make()); such a handler is called with the holder first.
-	var/global_handler = FALSE as num
+	var/global_handler = FALSE as num //: bool
 	/// A capability's own reaction (cap_rx()): the handler is a proc of this capability, called as handler(holder, ...).
 	var/datum/capability/cap
 	/// on_cross: ascending thresholds.
@@ -74,8 +74,6 @@
 	var/sig
 	/// True for a read folded in from derived() / generated_reads(): it feeds READERS, nothing runs.
 	var/implicit = FALSE as num
-
-SCHEMA(/datum/reaction, global_handler, bool())
 
 /**
  * Makes R a reaction of capability C: its handler is a PROC_REF on C, called as handler(holder, ...args) (the holder
@@ -174,7 +172,7 @@ PROC_SUMMARY(/proc/rx_call_reaction) // vars[] / call() dispatcher: the walk can
 	var/callee/from = callee?.caller
 	var/from_proc = from ? "[from.proc]" : null
 	if(from_proc && copytext(from_proc, -10) == "/reactions")
-		R.declared_by = text2path(copytext(from_proc, 1, -9))
+		R.declared_by = text2type(copytext(from_proc, 1, -9))
 	R.interval = interval
 	R.when = when
 	R.members = members

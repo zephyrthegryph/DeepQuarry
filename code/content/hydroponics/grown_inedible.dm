@@ -6,7 +6,7 @@
 	name = "grown_weapon"
 	icon = 'icons/obj/weapons.dmi'
 	var/plantname
-	var/potency = 1 as num
+	var/potency = 1 as num //: num
 
 
 CAPABILITIES(/obj/item/grown)
@@ -75,4 +75,3 @@ CAPABILITIES(/obj/item/corncob)
 CAPABILITIES(/obj/item/bananapeel)
 	configure(movable_motion(throw_range = 20, throw_speed = 4))
 	configure(item_thrown(force = 0))
-SCHEMA(/obj/item/grown, potency, num())

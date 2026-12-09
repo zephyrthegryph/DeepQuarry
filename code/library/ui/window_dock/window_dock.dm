@@ -54,9 +54,7 @@ GLOBAL_LIST_INIT(window_dock_always_open, list(
 	var/view_stale = FALSE as num
 	/// Floated out of the column: the screen point ("x,y", physical pixels) its native window opens under, for the update that opens it; "x,y,w,h" when
 	/// the window also keeps the size it had in the column.
-	var/float_at
-
-SCHEMA(/datum/tgui, float_at, schema_text())
+	var/float_at //: text
 
 /// Whether this interface may live in the column at all: not a modal prompt, not a child of another UI.
 /datum/tgui/proc/dockable_interface()

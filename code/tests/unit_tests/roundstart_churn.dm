@@ -60,7 +60,7 @@
 		if(!space)
 			continue
 		var/kind = copytext(key, 1, space)
-		if(ispath(text2path(copytext(key, space + 1)), /turf))
+		if(ispath(text2type(copytext(key, space + 1)), /turf))
 			.[kind] = (.[kind] || 0) + GLOB.refresh_look_stats[key]
 
 /// A step starts the wait for the next one a full interval ahead, so the audit runs REFRESH_SWEEP_INTERVAL apart (about two steps a second),

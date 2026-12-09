@@ -596,7 +596,7 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0")
 	// Localhost-only "why does this type redraw": `markprobe&type=/obj/x` counts where the marks of /obj/x come from (refresh_mark_probe_note(),
 	// the four callers above the mark) from now on; `markprobe` alone returns the 40 busiest sources and stops.
 	if (diag == "markprobe")
-		var/probe_type = text2path(params2list(T)["type"])
+		var/probe_type = text2type(params2list(T)["type"])
 		if(probe_type)
 			GLOB.refresh_mark_probe_sources = list()
 			GLOB.refresh_mark_probe_type = probe_type

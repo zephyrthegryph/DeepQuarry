@@ -5,7 +5,6 @@
 	desc = "A lightweight, modular plate carrier vest made from armor grade UHMWPE. It can be equipped with armor plates, but provides very little protection of its own."
 	icon = 'icons/obj/modular_armor.dmi'
 	icon_override = 'icons/obj/modular_armor.dmi'
-	item_icons = 'icons/obj/modular_armor.dmi'
 	item_state = "pcarrier"
 	valid_accessory_slots = (\
 		ACCESSORY_SLOT_INSIGNIA\

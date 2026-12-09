@@ -4,8 +4,10 @@
 // overload. State is read through the adapters below (only their bodies change with the conversion).
 
 /// A plain console with a board, and the hand's use counted.
+CAPABILITIES(/obj/machinery/computer/mfc_probe)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/stationalert_all)))
+
 /obj/machinery/computer/mfc_probe
-	circuit = VARIANT(/obj/item/circuitboard/stationalert_all)
 	var/mfc_hand_uses = 0
 
 /obj/machinery/computer/mfc_probe/attack_hand(mob/user)

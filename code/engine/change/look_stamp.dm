@@ -286,7 +286,7 @@ GLOBAL_VAR_INIT(boot_created_dropped, 0)
 		for(var/name in marked)
 			if(isnull(best) || marked[name] > marked[best])
 				best = name
-		text += "; [best] x[marked[best]] [GLOB.type_look_stamp[text2path(best)] ? "(stamped, instances differ from the sample)" : "(draws something)"]"
+		text += "; [best] x[marked[best]] [GLOB.type_look_stamp[text2type(best)] ? "(stamped, instances differ from the sample)" : "(draws something)"]"
 		marked -= best
 		shown++
 	log_world("boot release: [total] held atom(s) marked for a first draw ([same_as_map] of the dropped ones have the inputs of a sample whose draw left the map's look as it was), [.] dropped without a draw. [text]")
