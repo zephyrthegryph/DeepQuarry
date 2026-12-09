@@ -2461,3 +2461,7 @@ exempt_prefixes = ["tools/analyze/fixtures/cache/code/modules/foo/"]
 # byname_read.rs: a read by a computed variable name goes through the generated get_var_by_name() / initial_var_by_name() /
 # saved_var_by_name() / global_var_by_name(), and a vars list is never a value (runtime/docs/typed_contracts.md section 7, change 2).
 # Test code is held too. No exceptions.
+
+[lint.typed_stores]
+# typed_stores.rs: a store into a typed field must be proven to fit (doc/rewrite/proposals/typed_fields.md). A shrink-only ratchet over
+# tools/ci/typed_stores_baseline.txt; the generated files and code/tests are not judged (sem::field_census leaves them out). No ALLOW.
