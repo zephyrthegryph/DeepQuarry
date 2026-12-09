@@ -48,17 +48,25 @@ impl StringSeed {
             samples: Vec::new(),
         })
     }
-    /// The index of the model this seed was taken from after its string table changed only from row `keep` on (a
-    /// composition from the delta cut and grew the tail): the seed's entries below `keep` are kept, those at or past it
-    /// dropped, and the new tail indexed in order, which is the index `StringIndex::build` makes of the model (it
-    /// indexes rows in order and the first row of equal bytes wins). Also returns the seed of the result.
-    pub(super) fn extend(&self, model: &Dmb, keep: usize) -> Result<(StringIndex, StringSeed), CompositionError> {
+    /// The index of the model this seed was taken from after its string table changed from row `keep` on and in the
+    /// rows `in_place` below it (a composition from the delta cut and grew the tail and wrote moved strings into removed
+    /// ones' rows): the seed's entries below `keep` are kept except those of the rows written in place, the rows written
+    /// in place are indexed again and the new tail indexed in order. That is the index `StringIndex::build` makes of the
+    /// model (it indexes rows in order and the first row of equal bytes wins: a row written in place takes a bucket from
+    /// a later row of equal bytes). Also returns the seed of the result.
+    pub(super) fn extend(
+        &self,
+        model: &Dmb,
+        keep: usize,
+        in_place: &[u32],
+    ) -> Result<(StringIndex, StringSeed), CompositionError> {
         let keep_id = u32::try_from(keep).map_err(|_| unsupported("string count overflow"))?;
+        let rewritten: HashSet<u32> = in_place.iter().copied().collect();
         let mut buckets = self.base.buckets.clone();
-        buckets.retain(|_, id| *id < keep_id);
+        buckets.retain(|_, id| *id < keep_id && !rewritten.contains(id));
         let mut collisions = self.base.collisions.clone();
         collisions.retain(|_, rows| {
-            rows.retain(|id| *id < keep_id);
+            rows.retain(|id| *id < keep_id && !rewritten.contains(id));
             !rows.is_empty()
         });
         let mut index = StringIndex {
@@ -68,6 +76,41 @@ impl StringSeed {
             appended: 0,
             samples: Vec::new(),
         };
+        // A bucket whose row was written in place may have kept a collision row: promote the lowest remaining one.
+        if !rewritten.is_empty() {
+            let orphaned: Vec<u128> =
+                index.collisions.keys().copied().filter(|hash| !index.buckets.contains_key(hash)).collect();
+            for hash in orphaned {
+                let mut rows = index.collisions.remove(&hash).unwrap_or_default();
+                rows.sort_unstable();
+                let first = rows.remove(0);
+                index.buckets.insert(hash, first);
+                if !rows.is_empty() {
+                    index.collisions.insert(hash, rows);
+                }
+            }
+        }
+        let mut sorted: Vec<u32> = in_place.to_vec();
+        sorted.sort_unstable();
+        for id in sorted {
+            let Some(string) = model.strings.get(id as usize) else {
+                return Err(unsupported("a string row written in place is past the table"));
+            };
+            let hash = xxhash_rust::xxh3::xxh3_128(&string.data);
+            match index.find(model, hash, &string.data) {
+                // The first row of equal bytes wins.
+                Some(existing) if existing > id => {
+                    if index.buckets.get(&hash) == Some(&existing) {
+                        index.buckets.insert(hash, id);
+                    } else if let Some(rows) = index.collisions.get_mut(&hash) {
+                        rows.retain(|row| *row != existing);
+                        rows.push(id);
+                    }
+                }
+                Some(_) => {}
+                None => index.remember(hash, id),
+            }
+        }
         for (offset, string) in model.strings.get(keep..).unwrap_or_default().iter().enumerate() {
             let id = u32::try_from(keep + offset).map_err(|_| unsupported("string count overflow"))?;
             if dm_link::is_reserved_string_index(id) {
