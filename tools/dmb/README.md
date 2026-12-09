@@ -91,6 +91,12 @@ what that file reaches. `dmb-bin/publish.lock` keeps one publish at a time. Both
 to keep its incremental state in the lane) and publishes nothing. Run any built binary directly with `DMBC_BIN=<target>/<profile>/dmbc.exe`
 (it takes a private daemon namespace by itself).
 
+Measured 2026-12-09, the lane CPU rules (4 cores pinned, `CARGO_BUILD_JOBS=2`, below-normal priority, other lanes building), a one-line
+edit in `tools/analyze` then `cargo build -p dmbc`: `release` 37 min 7 s (analyze-core 668 s, dmbc lib 1009 s, thin-LTO codegen and link
+of the binary 547 s), `dev-fast` 33.8 s (analyze-core 14 s, dmbc lib 17 s, link 5.5 s). Cold: `release` 44 min 37 s, `dev-fast` 30 min
+37 s. A full no-cache compile of `fluffstation.test.dme` (one-shot, 4 workers), median of 3: `release` 103.3 s, `dev-fast` 107.6 s
+(+4%); the six `.dmb` files were byte-identical.
+
 Measured 2026-11-28 on the 5070 Ti machine, `CARGO_BUILD_JOBS=8`, below-normal priority, exclusive (no other build running):
 
 Rebuild after a one-line edit (a log string inside a function), `cargo build -p dmbc` wall time:
