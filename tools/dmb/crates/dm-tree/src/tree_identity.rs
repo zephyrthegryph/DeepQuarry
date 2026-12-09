@@ -78,16 +78,59 @@ fn finish_identity(mut bytes: Xxh3, fields: &[dm_ir::OpaqueFieldBase]) -> u128 {
     }
     bytes.digest128()
 }
+fn row_owner(skeleton: &Skeleton) -> SymbolId {
+    match skeleton {
+        Skeleton::Type { path, .. } => *path,
+        Skeleton::Member { owner, .. } => *owner,
+    }
+}
+/// The digest of one owner's rows in their order: the identity's per-owner part. A
+/// `TypeContribution` computes it once, when the owner's rows change.
+pub(crate) fn owner_digest<'a>(rows: impl IntoIterator<Item = (&'a Skeleton, Option<u128>)>) -> u128 {
+    let mut bytes = Xxh3::new();
+    for (row, fingerprint) in rows {
+        update_row(&mut bytes, row, fingerprint);
+    }
+    bytes.digest128()
+}
+/// The declaration identity (v4) from its two parts: the owner of every row in declaration order
+/// (which fixes how the owners' rows interleave) and, per owner in symbol order, the digest of its
+/// rows. A request that changes a few owners hashes the order (8 bytes a row, no lookup) and
+/// takes every other owner's digest as it was, instead of every row's bytes.
+fn compose_identity(
+    order: impl IntoIterator<Item = SymbolId>,
+    owners: impl IntoIterator<Item = (SymbolId, u128)>,
+    fields: &[dm_ir::OpaqueFieldBase],
+) -> u128 {
+    let mut buffer: Vec<u8> = Vec::with_capacity(1 << 22);
+    buffer.extend_from_slice(b"dm-tree-v4\0");
+    let mut rows = 0u64;
+    for owner in order {
+        buffer.extend_from_slice(&owner.bits().to_le_bytes());
+        rows += 1;
+    }
+    buffer.extend_from_slice(&rows.to_le_bytes());
+    for (owner, digest) in owners {
+        buffer.extend_from_slice(&owner.bits().to_le_bytes());
+        buffer.extend_from_slice(&digest.to_le_bytes());
+    }
+    let mut hasher = Xxh3::new();
+    hasher.update(&buffer);
+    finish_identity(hasher, fields)
+}
+/// The identity of a flat row sequence (no retained contributions): rows grouped by owner here.
 fn declaration_identity_rows<'a>(
     rows: impl IntoIterator<Item = (&'a Skeleton, Option<u128>)>,
     fields: &[dm_ir::OpaqueFieldBase],
 ) -> u128 {
-    let mut bytes = Xxh3::new();
-    bytes.update(b"dm-tree-v3\0");
+    let mut order = Vec::new();
+    let mut owners: std::collections::BTreeMap<SymbolId, Xxh3> = std::collections::BTreeMap::new();
     for (row, fingerprint) in rows {
-        update_row(&mut bytes, row, fingerprint);
+        let owner = row_owner(row);
+        order.push(owner);
+        update_row(owners.entry(owner).or_insert_with(Xxh3::new), row, fingerprint);
     }
-    finish_identity(bytes, fields)
+    compose_identity(order, owners.into_iter().map(|(owner, bytes)| (owner, bytes.digest128())), fields)
 }
 #[cfg(test)]
 pub(crate) fn retained_declaration_identity(
@@ -95,41 +138,71 @@ pub(crate) fn retained_declaration_identity(
     index: &crate::declaration_contributions::KeyedDeclarations,
     fields: &[dm_ir::OpaqueFieldBase],
 ) -> u128 {
-    declaration_identity_rows(
-        prefix.iter().map(|row| (row, None)).chain(
-            index
-                .ordered()
-                .map(|row| (&row.skeleton, Some(row.metadata_fingerprint()))),
-        ),
-        fields,
-    )
+    retained_identity(prefix.iter(), index, fields)
 }
 pub(crate) fn retained_declaration_identity_view(
     prefix: crate::skeleton_roster::SkeletonView<'_>,
     index: &crate::declaration_contributions::KeyedDeclarations,
     fields: &[dm_ir::OpaqueFieldBase],
 ) -> u128 {
-    declaration_identity_rows(
-        prefix.iter().map(|row| (row, None)).chain(
-            index
-                .ordered()
-                .map(|row| (&row.skeleton, Some(row.metadata_fingerprint()))),
-        ),
-        fields,
-    )
+    retained_identity(prefix.iter(), index, fields)
+}
+/// The identity of `prefix` rows (engine rows, not in the index) followed by the index's rows,
+/// equal to the flat identity of the same sequence. An owner with no prefix row takes its
+/// contribution's digest; one with prefix rows (an engine type) hashes them and its index rows.
+fn retained_identity<'a>(
+    prefix: impl Iterator<Item = &'a Skeleton>,
+    index: &crate::declaration_contributions::KeyedDeclarations,
+    fields: &[dm_ir::OpaqueFieldBase],
+) -> u128 {
+    let prefix: Vec<&Skeleton> = prefix.collect();
+    let mut prefixed: std::collections::BTreeMap<SymbolId, Vec<&Skeleton>> = std::collections::BTreeMap::new();
+    for row in &prefix {
+        prefixed.entry(row_owner(row)).or_default().push(row);
+    }
+    let order = prefix
+        .iter()
+        .map(|row| row_owner(row))
+        .chain(index.roster().iter().map(|handle| handle.owner));
+    let mut owners: Vec<(SymbolId, u128)> = Vec::with_capacity(index.owners().len() + prefixed.len());
+    let mut indexed = index.owners().peekable();
+    let mut prefix_owners = prefixed.iter().peekable();
+    loop {
+        let next_indexed = indexed.peek().map(|(owner, _)| **owner);
+        let next_prefixed = prefix_owners.peek().map(|(owner, _)| **owner);
+        match (next_indexed, next_prefixed) {
+            (None, None) => break,
+            (Some(owner), prefixed_owner) if prefixed_owner.is_none_or(|other| owner < other) => {
+                let (_, contribution) = indexed.next().expect("peeked");
+                owners.push((owner, contribution.digest()));
+            }
+            (indexed_owner, Some(owner)) => {
+                let (_, rows) = prefix_owners.next().expect("peeked");
+                let contribution = (indexed_owner == Some(owner)).then(|| indexed.next().expect("peeked").1);
+                let digest = owner_digest(
+                    rows.iter()
+                        .map(|row| (*row, None))
+                        .chain(contribution.into_iter().flat_map(|contribution| {
+                            contribution.rows().iter().map(|row| (&row.skeleton, Some(row.metadata_fingerprint())))
+                        })),
+                );
+                owners.push((owner, digest));
+            }
+            (Some(_), None) => unreachable!("handled by the first arm"),
+        }
+    }
+    compose_identity(order, owners, fields)
 }
 pub(crate) fn retained_projected_identity(
     parents: impl IntoIterator<Item = (SymbolId, Option<SymbolId>)>,
     index: &crate::declaration_contributions::KeyedDeclarations,
     fields: &[dm_ir::OpaqueFieldBase],
 ) -> u128 {
-    projected_identity_rows(
-        parents,
-        index
-            .ordered()
-            .map(|row| (&row.skeleton, Some(row.metadata_fingerprint()))),
-        fields,
-    )
+    let prefix: Vec<Skeleton> = parents
+        .into_iter()
+        .map(|(path, explicit_parent)| Skeleton::Type { path, explicit_parent })
+        .collect();
+    retained_identity(prefix.iter(), index, fields)
 }
 #[cfg(test)]
 pub(crate) fn projected_declaration_identity(
@@ -137,32 +210,14 @@ pub(crate) fn projected_declaration_identity(
     skeletons: &[Skeleton],
     fields: &[dm_ir::OpaqueFieldBase],
 ) -> u128 {
-    projected_identity_rows(parents, skeletons.iter().map(|row| (row, None)), fields)
-}
-fn projected_identity_rows<'a>(
-    parents: impl IntoIterator<Item = (SymbolId, Option<SymbolId>)>,
-    rows: impl IntoIterator<Item = (&'a Skeleton, Option<u128>)>,
-    fields: &[dm_ir::OpaqueFieldBase],
-) -> u128 {
-    let mut buffer: Vec<u8> = Vec::with_capacity(1 << 22);
-    let bytes = &mut buffer;
-    bytes.update(b"dm-tree-v3\0");
-    for (path, explicit_parent) in parents {
-        update_row(
-            bytes,
-            &Skeleton::Type {
-                path,
-                explicit_parent,
-            },
-            None,
-        );
-    }
-    for (row, fingerprint) in rows {
-        update_row(bytes, row, fingerprint);
-    }
-    let mut hasher = Xxh3::new();
-    hasher.update(&buffer);
-    finish_identity(hasher, fields)
+    let prefix: Vec<Skeleton> = parents
+        .into_iter()
+        .map(|(path, explicit_parent)| Skeleton::Type { path, explicit_parent })
+        .collect();
+    declaration_identity_rows(
+        prefix.iter().map(|row| (row, None)).chain(skeletons.iter().map(|row| (row, None))),
+        fields,
+    )
 }
 
 pub(crate) fn metadata_fingerprint(metadata: &MemberMetadata) -> u128 {
