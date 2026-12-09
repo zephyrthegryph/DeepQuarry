@@ -195,3 +195,125 @@ pub(in crate::driver_facts) fn first_difference(
     }
     None
 }
+
+/// The rows of the last successful preparation by its roster order, for a request whose roster (or answers) differ
+/// (`doc/incremental_core.md` section 23, piece 12). A row's admission read its graph meaning (definition, predecessor,
+/// metadata), its owner's ancestry, its boundary, the engine and policies, its predecessor's layout and its semantic
+/// leaves. A current entry whose meaning, owner ancestry and boundary are its row's, with the same engine and policies,
+/// none of whose leaves an answer change reached since `mark`, is admitted as that row without a store lookup or a
+/// validation; the predecessor's layout is the scheduler's dirty propagation, as for every admitted row.
+pub(in crate::driver_facts) struct Rows {
+    pub(in crate::driver_facts) inputs: Arc<batch::Inputs>,
+    pub(in crate::driver_facts) mark: crate::query_db::ReaderMark,
+    /// Per ordinal of `inputs.graph`: `None` when the row cannot be taken unasked (a receipt leaf mixing semantic and
+    /// producer reads, or a semantic leaf the reader index does not hold clean, so a change might not reach it).
+    pub(in crate::driver_facts) rows: Vec<Option<Row>>,
+}
+#[derive(Clone)]
+pub(in crate::driver_facts) struct Row {
+    pub(in crate::driver_facts) key: Arc<[u8]>,
+    pub(in crate::driver_facts) unit: Arc<UnitArtifact>,
+    pub(in crate::driver_facts) reads: dm_session::Receipt<Query, Answer, Domain>,
+}
+
+fn unit_identity(identity: dm_ir::ProcedureIdentity) -> UnitIdentity {
+    UnitIdentity {
+        owner: identity.owner,
+        name: identity.name,
+        namespace: if identity.verb { Namespace::Verb } else { Namespace::Proc },
+        occurrence: identity.occurrence,
+    }
+}
+
+/// The semantic leaves of `reads`, when every leaf is all semantic or has no semantic read; `None` otherwise.
+pub(in crate::driver_facts) fn semantic_leaves(
+    reads: &dm_session::Receipt<Query, Answer, Domain>,
+) -> Option<Vec<usize>> {
+    let mut leaves = Vec::new();
+    for leaf in reads.leaves() {
+        let semantic = leaf
+            .iter()
+            .filter(|read| matches!(read.query, Query::Semantic(_)) || matches!(read.domain, Domain::Semantic(_)))
+            .count();
+        if semantic == 0 {
+            continue;
+        }
+        let all = leaf
+            .iter()
+            .all(|read| matches!(read.query, Query::Semantic(_)) && matches!(read.domain, Domain::Semantic(_)));
+        if !all {
+            return None;
+        }
+        leaves.push(Arc::as_ptr(leaf) as *const () as usize);
+    }
+    Some(leaves)
+}
+
+/// Keep the rows of a successful preparation (`inputs`: what it was prepared from; `mark`: the reader index before its
+/// admission ran; `capture`: every unit's admitted artifact and reads). A row taken from the previous rows this request
+/// (`from_rows[ordinal]`, its final artifact the same) is kept as it was; any other row is entered only when every
+/// semantic leaf of its reads is held clean by the reader index now (the leaves this request proved are entered first).
+/// Nothing is kept when an answer changed while the preparation ran.
+pub(in crate::driver_facts) fn remember_rows(
+    store: &AbiArtifacts,
+    inputs: Arc<batch::Inputs>,
+    mark: Option<crate::query_db::ReaderMark>,
+    capture: &batch::Capture,
+    previous: Option<&Arc<Rows>>,
+    from_rows: &[Option<usize>],
+    prepared: &crate::driver_facts::PreparedAbiUnits,
+) {
+    let mut held = store.retained_rows.lock().unwrap_or_else(|error| error.into_inner());
+    *held = None;
+    let Some(db) = store.query_db.as_ref() else { return };
+    db.flush_readers();
+    let now = db.versioned_mark();
+    let Some(mark) = mark.filter(|mark| now == Some(*mark)) else {
+        crate::daemon_eprintln!(
+            "native ABI rows kept: none (the answer index moved while the preparation ran: {mark:?} then {now:?})"
+        );
+        return;
+    };
+    let capture = capture.lock().unwrap_or_else(|error| error.into_inner());
+    let entries = inputs.graph.entries();
+    let (mut kept, mut entered, mut not_held) = (0usize, 0usize, 0usize);
+    let mut rows = Vec::with_capacity(entries.len());
+    for (ordinal, meaning) in entries.iter().enumerate() {
+        let selected = prepared.selected(ordinal);
+        let carried = from_rows
+            .get(ordinal)
+            .copied()
+            .flatten()
+            .and_then(|at| previous?.rows.get(at)?.as_ref())
+            .filter(|row| selected.is_some_and(|unit| Arc::ptr_eq(unit, &row.unit)));
+        if let Some(row) = carried {
+            kept += 1;
+            rows.push(Some(row.clone()));
+            continue;
+        }
+        let identity = unit_identity(meaning.identity);
+        let row = capture.get(&identity).and_then(|(unit, reads)| {
+            let leaves = semantic_leaves(reads)?;
+            leaves.iter().all(|address| db.leaf_held_clean(*address)).then(|| Row {
+                key: observations::locator(identity),
+                unit: Arc::clone(unit),
+                reads: reads.clone(),
+            })
+        });
+        match row {
+            Some(row) => {
+                entered += 1;
+                rows.push(Some(row));
+            }
+            None => {
+                not_held += 1;
+                rows.push(None);
+            }
+        }
+    }
+    crate::daemon_eprintln!(
+        "native ABI rows kept: {} rows ({kept} carried from the previous rows, {entered} entered, {not_held} not held)",
+        rows.len()
+    );
+    *held = Some(Arc::new(Rows { inputs, mark, rows }));
+}
