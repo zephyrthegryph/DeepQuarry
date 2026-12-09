@@ -605,6 +605,12 @@ fn prepare_source_abi_admitted(
     };
     let roster = frontend.callable_roster().map_err(AbiError::unsupported)?;
     let tree = &frontend.snapshot.tree;
+    // Rows retained by identity (`abi_artifacts::retained::Rows`) stand only where every semantic leaf is proven through
+    // the reader index (an admission with the answer oracle) and no observer records the reads admitted leaves deliver.
+    let rows_allowed = evaluator.resolver.transparent_receipt_observer().is_none()
+        && semantic_answers.is_some()
+        && shared_admission.as_ref().is_some_and(|admission| admission.allows_certificate_reuse());
+    let rows_mark = artifacts.and_then(|store| store.query_db.as_ref()?.versioned_mark());
     let scheduled = artifacts
         .map(|store| executor.install(|| {
             abi_scheduler::admitted(
@@ -620,6 +626,7 @@ fn prepare_source_abi_admitted(
                 batch_inputs.as_deref(),
                 &artifact_keys,
                 batch_capture.as_ref(),
+                rows_allowed,
             )
         }))
         .unwrap_or_default();
@@ -628,6 +635,8 @@ fn prepare_source_abi_admitted(
         provisional,
         candidate_layouts,
         report,
+        rows: rows_taken,
+        from_rows,
     } = scheduled;
     if !report.is_empty() {
         crate::daemon_eprintln!("{report}");
@@ -860,6 +869,19 @@ fn prepare_source_abi_admitted(
     dm_profile::request_mark("abi.certified");
     let prepared = PreparedSourceAbi { units, diagnostics };
     if prepared.diagnostics.is_empty() {
+        if let (Some(store), Some(inputs), Some(capture)) = (artifacts, batch_inputs.as_ref(), batch_capture.as_ref()) {
+            if rows_allowed {
+                abi_artifacts::retained::remember_rows(
+                    store,
+                    Arc::clone(inputs),
+                    rows_mark,
+                    capture,
+                    rows_taken.as_ref(),
+                    &from_rows,
+                    prepared.units_owner(),
+                );
+            }
+        }
         if let (Some(store), Some(inputs)) = (artifacts, batch_inputs) {
             // The recipe serves whole-batch replay, which is opt-in (`DMB_ABI_BATCH_REPLAY=1`); the
             // per-unit scheduler finds the same rows through the exact-key index. Building it costs
