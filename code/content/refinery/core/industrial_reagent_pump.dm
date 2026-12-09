@@ -5,7 +5,6 @@
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/industrial_reagent_pump)
 
 CAPABILITIES(/obj/machinery/reagent_refinery/pump)
 	configure(uses_power(idle = 0, active = 50))
@@ -14,6 +13,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/pump)
 	climb()
 	op("reagent_pump_use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), asks(/datum/prompt/choice, fields = list("question" = "Amount per transfer from this:", "title" = computed(PROC_REF(transfer_amount_title)), "choices" = nameof(possible_transfer_amounts), "timeout" = 0), step = "amount"), then(PROC_REF(interaction_set_transfer_amount)))
 	op("reagent_pump_use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), asks(/datum/prompt/choice, fields = list("question" = "Amount per transfer from this:", "title" = computed(PROC_REF(transfer_amount_title)), "choices" = nameof(possible_transfer_amounts), "timeout" = 0), step = "amount"), then(PROC_REF(interaction_set_transfer_amount)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/industrial_reagent_pump)))
 
 /obj/machinery/reagent_refinery/pump/refinery_step()
 	if(!anchored)

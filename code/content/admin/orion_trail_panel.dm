@@ -116,6 +116,7 @@ CAPABILITIES(/obj/machinery/computer/arcade/orion_trail)
 	without("ui_open")
 	ui_shape(screen = schema_text(), reasons = list_of(), event_title = schema_text(), event_lines = list_of(), event_actions = list_of(), turn = num(), stop_name = any, stop_blurb = any, crew = list_of(), food = num(), fuel = num(), engine = num(), hull = num(), electronics = num(), at_blackhole = bool())
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_use)))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/arcade/orion_trail))
 
 /obj/machinery/computer/arcade/orion_trail/proc/native_orion_ui_menu(datum/act/op/A)
 	orion_menu(A.actor)

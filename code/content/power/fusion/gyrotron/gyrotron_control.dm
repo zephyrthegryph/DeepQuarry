@@ -1,7 +1,6 @@
 /obj/machinery/computer/gyrotron_control
 	name = "gyrotron control console"
 	desc = "Used to control the R-UST stability beams."
-	circuit = VARIANT(/obj/item/circuitboard/gyrotron_control)
 
 	icon_keyboard = "generic_key"
 	icon_screen = "mass_driver"
@@ -19,6 +18,7 @@ CAPABILITIES(/obj/machinery/computer/gyrotron_control)
 		asks(/datum/prompt/text, fields = list("title" = "Gyrotron Control", "question" = "Enter a new ident tag.", "max_len" = MAX_NAME_LEN)),
 		then(PROC_REF(tag_entered)))
 	owns_one(nameof(monitor), starts = /datum/tgui_module/gyrotron_control)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/gyrotron_control)))
 
 /// Declared setup: prepare gyrotron monitor, after the complete parent chain.
 /obj/machinery/computer/gyrotron_control/proc/prepare_gyrotron_monitor()

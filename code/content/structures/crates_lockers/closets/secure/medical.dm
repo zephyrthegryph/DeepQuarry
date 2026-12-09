@@ -2,7 +2,7 @@
 	name = "medicine closet"
 	desc = "Filled with medical junk."
 	req_access = list(ACCESS_MEDICAL)
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/medical/alt
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/medical/alt
 
 	starts_with = list(
 		/obj/item/storage/box/autoinjectors,
@@ -18,7 +18,7 @@
 	name = "anesthetics closet"
 	desc = "Used to knock people out."
 	req_access = list(ACCESS_SURGERY)
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/medical
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/medical
 
 	starts_with = list(
 		/obj/item/tank/anesthetic = 3,
@@ -28,7 +28,7 @@
 /obj/structure/closet/secure_closet/medical3
 	name = "medical doctor's locker"
 	req_access = list(ACCESS_MEDICAL_EQUIP)
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/medical/doctor
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/medical/doctor
 
 	starts_with = list(
 		/obj/item/clothing/under/rank/medical,
@@ -61,7 +61,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/medical3)
 	name = "paramedic locker"
 	desc = "Supplies for a first responder."
 	req_access = list(ACCESS_MEDICAL_EQUIP)
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/medical/paramedic
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/medical/paramedic
 
 	starts_with = list(
 		/obj/item/storage/backpack/dufflebag/emt,
@@ -99,7 +99,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/medical3)
 /obj/structure/closet/secure_closet/chief_medical_officer
 	name = "chief medical officer's locker"
 	req_access = list(ACCESS_CMO)
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/cmo
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/cmo
 
 	starts_with = list(
 		/obj/item/clothing/under/rank/chief_medical_officer,
@@ -157,7 +157,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/chief_medical_officer)
 	name = "chemical closet"
 	desc = "Store dangerous chemicals in here."
 	req_access = list(ACCESS_CHEMISTRY)
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/medical/chemistry
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/medical/chemistry
 
 	starts_with = list(
 		/obj/item/storage/box/pillbottles = 2,
@@ -177,7 +177,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/chief_medical_officer)
 	name = "chemistry supplies closet"
 	desc = "Filters, funnels, electrodes, catalyst sheets, baths and process stock for the chemistry lab."
 	req_access = list(ACCESS_CHEMISTRY)
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/medical/chemistry
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/medical/chemistry
 	grid_w = 8
 	grid_h = 10 // was 80 storage units
 	starts_with = list(
@@ -193,7 +193,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/chief_medical_officer)
 	name = "psychiatric cabinet"
 	desc = "Store psychology tools and medicines in here."
 	req_access = list(ACCESS_PSYCHIATRIST)
-	closet_appearance = /datum/decl/closet_appearance/cabinet/secure
+	closet_appearance_type = /datum/decl/closet_appearance/cabinet/secure
 
 	open_sound = SFX_EFFECTS_WOODEN_CLOSET_OPEN
 	close_sound = SFX_EFFECTS_WOODEN_CLOSET_CLOSE
@@ -224,7 +224,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/chief_medical_officer)
 	wall_mounted = 1
 	store_mobs = 0
 	req_access = list(ACCESS_MEDICAL_EQUIP)
-	closet_appearance = /datum/decl/closet_appearance/wall/medical
+	closet_appearance_type = /datum/decl/closet_appearance/wall/medical
 
 /obj/structure/closet/secure_closet/medical_wall/pills
 	name = "pill cabinet"

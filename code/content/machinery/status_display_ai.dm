@@ -71,7 +71,6 @@ GLOBAL_LIST_INIT(ai_status_emotions, list(
 	name = "AI display"
 	anchored = TRUE
 	density = FALSE
-	circuit =  VARIANT(/obj/item/circuitboard/ai_status_display)
 	flags = WALL_ITEM
 
 	mode = 0	// 0 = Blank
@@ -124,3 +123,4 @@ CAPABILITIES(/obj/machinery/ai_status_display)
 	op("touch", inputs(item(/obj/item), menu()), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req(/obj/item, because = MSG(ai_status_display/needs_item)), req_adjacent(), req_capable()), then(TYPE_PROC_REF(/atom, op_as_touch)))
 	op("set_status", remote(), label("Set status"), wait(0), asks(/datum/prompt/choice, fields = list("title" = "AI Status", "question" = "Please, select a status:", "choices" = computed(PROC_REF(emotion_options)), "timeout" = 0), step = "emotion"), then(PROC_REF(emotion_selected)))
 	display_disconnect_op()
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/ai_status_display)))

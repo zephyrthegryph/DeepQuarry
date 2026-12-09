@@ -15,7 +15,6 @@
 	density = TRUE
 	anchored = TRUE
 
-	circuit = VARIANT(/obj/item/circuitboard/washing)
 	var/state = EMPTY_OPEN as num
 	var/hacked = TRUE as num //Bleh, screw hacking, let's have it hacked by default.
 	var/gibs_ready = FALSE as num
@@ -32,7 +31,7 @@ MSG_DEF_SELF(washing_machine/door_shut, "its door is shut")
 
 CAPABILITIES(/obj/machinery/washing_machine)
 	cell_grid(w = 10, h = 3, holds = nameof(washing), access = needs(req(PROC_REF(door_open))))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/washing), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(machine_usage(wrench_time = 4 SECONDS, interface_sound = SFX_BUTTON, click_volume = 40))
 	op("washing_machine_load_grab", item(/obj/item/grab), priority(OP_PRIORITY_DEFAULT - 1), label("Put in washer"), when(PROC_REF(washer_grab_meant)), starts(PROC_REF(washer_grab_started)), wait(5 SECONDS), then(PROC_REF(washer_grab_finished)))
 	op("washing_machine_use_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_washing_machine_use_item)))

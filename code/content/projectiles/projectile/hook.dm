@@ -61,8 +61,8 @@ CAPABILITIES(/obj/item/projectile/energy/hook)
 
 /obj/item/projectile/energy/hook/after_move()
 	if(chain)
-		var/origin_turf = get_turf(firer)
-		var/target_turf = get_turf(src)
+		var/origin_turf = handle_of(get_turf(firer))
+		var/target_turf = handle_of(get_turf(src))
 		if(!chain.static_beam && (origin_turf != chain.origin_oldloc || target_turf != chain.target_oldloc))
 			chain.origin_oldloc = origin_turf //so we don't keep checking against their initial positions, leading to endless Reset()+Draw() calls
 			chain.target_oldloc = target_turf

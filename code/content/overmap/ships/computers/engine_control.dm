@@ -4,7 +4,6 @@
 	name = "engine control console"
 	icon_keyboard = "tech_key"
 	icon_screen = "engines"
-	circuit = /obj/item/circuitboard/engine
 
 // fancy sprite
 /obj/machinery/computer/ship/engines/adv
@@ -29,6 +28,7 @@ CAPABILITIES(/obj/machinery/computer/ship/engines)
 		then(PROC_REF(ui_act_set_limit)))
 	op("limit", ui_act("limit", arg("engine", schema_text(32)), arg("limit", num())), needs(req(PROC_REF(engine_named), silent = TRUE)), then(PROC_REF(ui_act_limit)))
 	op("toggle_engine", ui_act("toggle_engine", arg("engine", schema_text(32))), needs(req(PROC_REF(engine_named), silent = TRUE)), then(PROC_REF(ui_act_toggle_engine)))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/engine))
 
 /// The engine of this console's own ship that a handle names; an engine of another ship is not one.
 /obj/machinery/computer/ship/engines/proc/engine_of(ref)

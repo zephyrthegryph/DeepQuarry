@@ -9,7 +9,6 @@
 	off_icon = "grill_off"
 	can_burn_food = TRUE
 	var/datum/looping_sound/grill/grill_loop
-	circuit = VARIANT(/obj/item/circuitboard/grill)
 	heating_power = 4000
 
 	optimal_power = 1.2 // Things on the grill cook .6 faster - this is now the fastest appliance to heat and to cook on. BURGERS GO SIZZLE.
@@ -30,6 +29,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker/grill)
 	configure(uses_power(active = 4 KILOWATTS, idle = 2 KILOWATTS))
 	owns_one(nameof(grill_loop), /datum/looping_sound/grill, starts = /datum/looping_sound/grill)
 	op("part_replace", item(/obj/item), label("Use"), then(PROC_REF(appliance_interaction_part_replace)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/grill)))
 
 
 /// A grill shows no status light, only whether it is on. // TODO: Cooking icon

@@ -3,7 +3,7 @@
 	icon = 'icons/obj/guncabinet.dmi'
 	icon_state = "base"
 	req_one_access = list(ACCESS_ARMORY)
-	closet_appearance = null
+	closet_appearance_type = null
 
 /// The cabinet keeps its mapped sprite and draws its door and the guns behind it: one per laser or projectile gun it holds (up to three, the commoner kind
 /// first), read from the slot without making the guns that are only declared.

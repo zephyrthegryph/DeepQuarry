@@ -99,7 +99,7 @@
 	TEST_ASSERT(!emergency.has_arrival_countdown(), "Warmup must not count as an arrival countdown")
 
 /datum/shuttle/autodock/ferry/emergency/boundary
-	shuttle_area = /area
+	shuttle_area = list(/area)
 	defer_initialisation = TRUE
 
 

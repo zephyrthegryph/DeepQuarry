@@ -8,7 +8,6 @@
 	icon = 'icons/obj/machines/reagent.dmi'
 	icon_state = "pump"
 
-	circuit = VARIANT(/obj/item/circuitboard/fluidpump)
 
 	var/obj/item/cell/cell = null
 	var/reagents_per_cycle = 5 as num
@@ -18,7 +17,7 @@
 
 /// Pumps every machine frame while on (set_pump_on()).
 CAPABILITIES(/obj/machinery/pump)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_WRENCH))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/fluidpump), maintenance_flags = MACHINE_MAINT_WRENCH))
 	configure(machine_usage(wrench_time = 2 SECONDS))
 	ref_one(nameof(cell), /obj/item/cell)
 	setup(PROC_REF(prepare_pump_cell_and_parts))

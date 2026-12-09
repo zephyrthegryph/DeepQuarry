@@ -215,6 +215,20 @@ dies with the frame; 420 names copied: about 6 us). `bvm` now keeps one freed `v
 `refresh_settle_created` 0.52 s, `def_freeze_digest` 0.35 s, `look_cache_key` 0.32 s, `datum_signature` 0.27 s. The next step is a fused read in bworld that does not make the list
 (`GetSrcField vars` + index), not a change to the game.
 
+**Built (lane 5): the fused read.** `fastcode.rs` decodes `vars[k]` on `src` with `k` an argument or local (`GetSrcField vars`
+then `ListGet`) as one instruction, `SrcVarsGet` (`Vm::op_src_vars_get`; AOT fast tag 49, `aot-gen` runs it as a jump to the
+interpreter). It answers from the type's shared name index (`SharedIndex::contains`, `crates/bvm/src/list.rs`) and reads the
+field (`Vm::vars_get_fused`, `crates/bvm/src/vars.rs`) without making the list; a name the type does not have raises the same
+`undefined variable` error as the list path, and a non-text key or a `world` receiver falls back to the list. It covers
+`get_var_by_name` (1.06 M calls in the boot); `initial(vars[name])` and `issaved(vars[name])` keep the list path (95 k calls).
+Micro benchmark (`runtime/bench/micro/bench.dm`, row `D.by_name(k)`: the guard plus `vars[k]`, 5 runs each, net of the empty
+loop): 1 803.9 ns before, 733.1 ns after (2.5 times faster; the inline read `x=D.a` is 91.6 ns). Boot: the sampled profile
+(one instruction in 64) puts the four readers at 3.88 s of 125.7 s (3.08 %) before and 4.61 s of 114.7 s (4.02 %) after, with
+the same call counts (1 155 091 and 1 153 866). The profile does not resolve the change: the readers are a few fixed-length
+instruction runs, so which of their instructions the 1-in-64 cadence times depends on the phase, and removing one instruction
+moves it (the timed `GetVar` samples in the readers went from 55 674 to 77 815 for the same calls). The micro row is the
+measurement; the boot share is reported, not claimed.
+
 **Hot sites with a name known when the code is generated: none that matter.** The hot callers read names from tables built at
 run time (the pool's reset plan, the definition digest, the lifecycle scan, the look-cache key's names, the ownership tables);
 the one family that passes a name it knows (`rel_set(src, nameof(x), v)`, from code and from `declare.dm`) is 0.15 % of the
@@ -323,6 +337,26 @@ argument of every `open_request()` into the request's fields through one `set_va
 take the join of all their arguments), a list read from a host list (`flist()`, `splittext()`) is any value, and an unknown value
 may be text. The analysis must treat an unknown name as possibly any text, because some are (`topic_dispatch.dm:51` takes its
 `source` from the request).
+
+**Built after (lane 5, its own landing): named arguments bound one by one.** DM compiles `f(a, b = x)` to a package (an assoc list
+whose keys are positions 1, 2, ... and literal names) and an arglist call. The analysis used to join every value of the package into
+every parameter of every target, so a named argument reached every parameter. Now (`interp.rs`, `PackKey`, `Interp::last_pack`) a
+package the instruction before the call built, whose keys are all known (a whole-number constant or one literal text), is bound entry by
+entry: a position to that parameter, a name to the parameter of that name, an entry naming no parameter to the target's extra
+arguments; a package with any other key, a list made elsewhere and a call through a wide group keep the join. Of the arglist call
+analyses, 85 to 88 % are bound (`type-infer: arglist calls bound entry by entry`, 144 327 of 170 115 with lists followed).
+
+| run | fields | globals | params | locals | returns |
+|---|---:|---:|---:|---:|---:|
+| before (lists followed) | 1 998 | 3 072 | 0 | 57 307 | 132 711 |
+| after (lists followed) | 1 998 | 3 072 | 0 | 57 307 | 132 711 |
+| ceiling, open calls left out, before | 2 315 | 3 086 | 23 873 | 66 228 | 133 207 |
+| ceiling, open calls left out, after | 2 319 | 3 086 | **24 558** | 66 272 | 133 233 |
+
+It changes no count on its own: the 591 open calls still write an unknown value into every parameter. Under the ceiling it adds 685
+parameters (26 987 after without lists followed; that run was not made before). It is what lets a request's fields be passed as named arguments (change 4
+below). The store check on its table: 116 698 914 stores checked, **0** violating locations (the focus-list boot, 11 tests passed).
+The boot-weighted table is unchanged (calls with one target 70.2 %, field reads with one kind 8.5 %).
 
 **Next (proposals, not built).**
 

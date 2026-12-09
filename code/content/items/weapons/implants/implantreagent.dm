@@ -159,7 +159,7 @@ CAPABILITIES(/obj/item/implant/reagent_generator/egg)
 	var/usable_volume = 120 as num
 
 	var/list/empty_message
-	var/list/full_message = "You feel as though your internal reagent implant is full."
+	var/full_message = "You feel as though your internal reagent implant is full." //: text|list(text)
 	var/list/emote_descriptor
 	var/list/random_emote //An emote the person with the implant may be forced to perform after a prob check, such as [X] meows.
 

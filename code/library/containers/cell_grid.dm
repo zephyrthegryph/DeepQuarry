@@ -679,8 +679,8 @@ CAPABILITIES(/datum/cell_grid_view)
 	// The pieces: one per placed thing, kept for a thing that is still held.
 	var/list/stale = pieces ? pieces.Copy() : list()
 	for(var/atom/movable/AM as anything in C.things_in(holder))
-		var/cell = cell_placement(AM, holder)
-		if(!cell)
+		var/placed_cell = cell_placement(AM, holder)
+		if(!placed_cell)
 			continue
 		var/atom/movable/screen/grid_piece/P
 		for(var/atom/movable/screen/grid_piece/old as anything in stale)
@@ -693,13 +693,13 @@ CAPABILITIES(/datum/cell_grid_view)
 			rel_set(P, nameof(P.thing), AM)
 			rel_set(P, nameof(P.master_ref), holder)
 			rel_add(src, nameof(pieces), P)
-		var/list/ext = cell_extent(AM, cell)
+		var/list/ext = cell_extent(AM, placed_cell)
 		// The piece sits on the bottom left cell of its rectangle; the thing is drawn at the rectangle's middle.
-		P.screen_loc = loc_at(CELL_X(cell) - 1, gh - (CELL_Y(cell) + ext[2] - 1))
-		P.laid_cell = cell
+		P.screen_loc = loc_at(CELL_X(placed_cell) - 1, gh - (CELL_Y(placed_cell) + ext[2] - 1))
+		P.laid_cell = placed_cell
 		P.set_drag_turned(FALSE)
 		rel_clear(P, nameof(P.dragged_by))
-		P.show_thing(AM, CELL_ROT(cell), ext[1], ext[2])
+		P.show_thing(AM, CELL_ROT(placed_cell), ext[1], ext[2])
 		P.name = AM.name
 	for(var/atom/movable/screen/grid_piece/gone as anything in stale)
 		rel_remove(src, nameof(pieces), gone)

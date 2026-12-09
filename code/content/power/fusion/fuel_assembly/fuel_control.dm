@@ -1,7 +1,6 @@
 /obj/machinery/computer/fusion_fuel_control
 	name = "fuel injection control computer"
 	desc = "Displays information about the fuel rods."
-	circuit = VARIANT(/obj/item/circuitboard/fusion_fuel_control)
 
 	icon_keyboard = "tech_key"
 	icon_screen = "fuel_screen"
@@ -18,6 +17,7 @@ CAPABILITIES(/obj/machinery/computer/fusion_fuel_control)
 		asks(/datum/prompt/text, fields = list("title" = "Fuel Control", "question" = "Enter a new ident tag.", "max_len" = MAX_NAME_LEN)),
 		then(PROC_REF(tag_entered)))
 	owns_one(nameof(monitor), starts = /datum/tgui_module/rustfuel_control)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/fusion_fuel_control)))
 
 /// Declared setup: prepare fuel monitor, after the complete parent chain.
 /obj/machinery/computer/fusion_fuel_control/proc/prepare_fuel_monitor()

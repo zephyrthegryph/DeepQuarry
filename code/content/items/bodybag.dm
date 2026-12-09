@@ -55,7 +55,7 @@ CAPABILITIES(/obj/item/bodybag)
 	collects_in_play = FALSE // unfolded on the floor, it takes nothing lying there (a mapped bag still holds what was mapped into it)
 	desc = "A plastic bag designed for the storage and transportation of cadavers."
 	icon = 'icons/obj/closets/bodybag.dmi'
-	closet_appearance = null
+	closet_appearance_type = null
 	open_sound = SFX_ITEMS_ZIP
 	close_sound = SFX_ITEMS_ZIP
 	var/item_path = /obj/item/bodybag

@@ -6,7 +6,6 @@
 	icon_state = "microscope"
 	anchored = TRUE
 	density = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/microscope)
 
 	var/tmp/obj/item/sample
 	var/report_num = 0 as num
@@ -109,7 +108,7 @@ MSG_DEF_SELF(microscope/no_sample, "the microscope has no sample to examine")
 
 CAPABILITIES(/obj/machinery/microscope)
 	tabletop(carry = TRUE)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/microscope), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	default_parts()
 	ref_one(nameof(sample), /obj/item)
 	drag_onto(PROC_REF(mousedrop_input))

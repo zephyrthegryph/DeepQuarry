@@ -152,7 +152,7 @@ CAPABILITIES(/datum/anomalous_weather)
 /datum/anomalous_weather/rain/storm
 	name = "Storm"
 	icon_state = "anom_rain_fast"
-	loop_sounds = /datum/looping_sound/weather/outside_blizzard
+	sounds = /datum/looping_sound/weather/outside_blizzard
 	telegraph_message = "Grey clouds begin to cover the ceiling of the area..."
 	patter_message = "Rain patters continuously onto your umbrella."
 	drench_message = "Rain falls on you, completely soaking you."

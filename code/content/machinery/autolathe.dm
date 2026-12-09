@@ -20,7 +20,6 @@ MSG_DEF(autolathe/uploading, "You begin to upload %I% into %T%.", "%U% begins to
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 
-	circuit = VARIANT(/obj/item/circuitboard/autolathe)
 
 	/// A map's word that the lathe starts hacked: its hack wire starts cut (mending it unhacks the lathe).
 	var/hacked_at_start = FALSE as num
@@ -82,6 +81,7 @@ CAPABILITIES(/obj/machinery/autolathe)
 	ui_shape(materialtotal = num(), materialsmax = num(), active = bool(), materials = list_of(lathe_material()), materialChoices = list_of(lathe_material_choice()), SHEET_MATERIAL_AMOUNT = num(), designs = list_of(fabricator_design()))
 	extend("ui_open", needs(req_is(STAT_DISABLED, FALSE, because = MSG(autolathe/voltage))))
 	extend(TAG_UI, needs(req_is(STAT_DISABLED, FALSE, because = MSG(autolathe/voltage))))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/autolathe)))
 
 /obj/machinery/autolathe/proc/load_autolathe_research()
 	stored_research_static = SSresearch.autounlock_techweb(/datum/techweb/autounlocking/autolathe)

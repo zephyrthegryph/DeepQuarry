@@ -2,13 +2,13 @@
 
 /obj/machinery/fixture_default_parts_probe
 	name = "default parts probe"
-	circuit = VARIANT(/obj/item/circuitboard/protean_reconstitutor)
 	/// RefreshParts() calls, and whether the type's own init code saw them done.
 	var/refreshes = 0
 	var/refreshed_before_own_init = FALSE
 
 CAPABILITIES(/obj/machinery/fixture_default_parts_probe)
 	default_parts()
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/protean_reconstitutor)))
 
 /obj/machinery/fixture_default_parts_probe/Initialize(mapload)
 	. = ..()
@@ -18,9 +18,11 @@ CAPABILITIES(/obj/machinery/fixture_default_parts_probe)
 	refreshes++
 
 /// Without the entry nothing refreshes at init.
+CAPABILITIES(/obj/machinery/fixture_default_parts_probe_plain)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/protean_reconstitutor)))
+
 /obj/machinery/fixture_default_parts_probe_plain
 	name = "plain parts probe"
-	circuit = VARIANT(/obj/item/circuitboard/protean_reconstitutor)
 	var/refreshes = 0
 
 /obj/machinery/fixture_default_parts_probe_plain/RefreshParts()

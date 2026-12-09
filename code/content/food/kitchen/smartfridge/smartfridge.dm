@@ -19,7 +19,6 @@
 	var/is_secure = 0 as num
 	var/wrenchable = 0 as num
 	var/persistent = null // Path of persistence datum used to track contents
-	circuit = /obj/item/circuitboard/smartfridge //This one is meant to be uncraftable, however.
 
 	var/datum/looping_sound/fridge/soundloop
 	var/playing_sound = FALSE as num
@@ -32,7 +31,7 @@ STAT(/obj/machinery/smartfridge, scan_id, TOP, base = TRUE)
 STAT(/obj/machinery/smartfridge, electrified, TOP, base = 0)
 
 CAPABILITIES(/obj/machinery/smartfridge)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_FRAME | MACHINE_MAINT_WRENCH))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/smartfridge, maintenance_flags = MACHINE_MAINT_FRAME | MACHINE_MAINT_WRENCH))
 	configure(machine_usage(wrench_time = 2 SECONDS))
 	setup(PROC_REF(register_persistent_stock))
 	default_parts()
@@ -432,7 +431,6 @@ CAPABILITIES(/obj/machinery/smartfridge/secure)
 	desc = "A refrigerated storage unit for medicine and chemical storage. Now sporting a fancy system of pulleys to lift bottles up and down."
 	expert_job = JOB_CHEMIST
 	var/tmp/obj/machinery/smartfridge/chemistry/chemvator/attached
-	circuit = /obj/item/circuitboard/smartfridge/chemvator
 
 /obj/machinery/smartfridge/chemistry/chemvator/accept_check(obj/item/O as obj)
 	if(istype(O,/obj/item/storage/pill_bottle) || istype(O,/obj/item/reagent_containers) || istype(O,/obj/item/reagent_containers/glass/))
@@ -456,7 +454,6 @@ CAPABILITIES(/obj/machinery/smartfridge/secure)
 
 /obj/machinery/smartfridge/chemistry/chemvator/down
 	name = "\improper Smart Chemavator - Lower"
-	circuit = /obj/item/circuitboard/smartfridge/chemvator/down
 
 /obj/machinery/smartfridge/chemistry/chemvator/down/proc/bind_upper_chemvator()
 	var/obj/machinery/smartfridge/chemistry/chemvator/above = locate(/obj/machinery/smartfridge/chemistry/chemvator,get_zstep(src,UP))
@@ -481,5 +478,7 @@ CAPABILITIES(/obj/machinery/smartfridge/secure)
 
 CAPABILITIES(/obj/machinery/smartfridge/chemistry/chemvator)
 	ref_one(nameof(attached))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/smartfridge/chemvator))
 CAPABILITIES(/obj/machinery/smartfridge/chemistry/chemvator/down)
 	setup(PROC_REF(bind_upper_chemvator))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/smartfridge/chemvator/down))

@@ -11,12 +11,11 @@
 	var/list/active_field//Our active field.
 	active = 0 //are we even on?
 	var/id_tag //needed for !!rasins!!
-	circuit = VARIANT(/obj/item/circuitboard/hydromagnetic_trap)
 
 // The hydromagnetic trap (doc/rewrite/final_api.html section 16): bolted down and wired, every machine service interval it looks for a fusion
 // field within 7 tiles and draws ENERGY_PER_K W per K of its plasma above MINIMUM_PLASMA_TEMPERATURE (trap_step()).
 CAPABILITIES(/obj/machinery/power/hydromagnetic_trap)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_WRENCH))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/hydromagnetic_trap), maintenance_flags = MACHINE_MAINT_WRENCH))
 	ref_many(nameof(fields_in_range), /obj/effect/fusion_em_field)
 	ref_many(nameof(active_field), /obj/effect/fusion_em_field)
 	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(trap_step)))

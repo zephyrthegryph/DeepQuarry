@@ -4,12 +4,12 @@
 	wrenchable = 1
 	icon_state = "drying_rack"
 	icon_base = "drying_rack"
-	circuit = /obj/item/circuitboard/smartfridge/drying
 	// dry() works on each real item in turn.
 	collapse_stock = FALSE
 
 CAPABILITIES(/obj/machinery/smartfridge/drying_rack)
 	climb()
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/smartfridge/drying))
 
 /obj/machinery/smartfridge/drying_rack/accept_check(obj/item/O as obj)
 	if(istype(O, /obj/item/reagent_containers/food/snacks/))

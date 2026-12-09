@@ -153,7 +153,6 @@ CAPABILITIES(/datum/feed_network)
 	var/datum/feed_channel/viewing_channel
 	anchored = TRUE
 	var/obj/machinery/exonet_node/node
-	circuit = VARIANT(/obj/item/circuitboard/newscaster)
 	// TGUI
 	var/list/temp = null
 
@@ -191,6 +190,7 @@ CAPABILITIES(/obj/machinery/newscaster)
 	display_disconnect_op()
 	ref_one(nameof(viewing_channel), /datum/feed_channel)
 	ref_one(nameof(node), /obj/machinery/exonet_node)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/newscaster)))
 
 /obj/machinery/newscaster/security_unit                   //Security unit
 	name = "Security Newscaster"

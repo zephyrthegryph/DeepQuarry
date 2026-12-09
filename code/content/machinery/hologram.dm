@@ -33,7 +33,6 @@ Possible to do for anyone motivated enough:
 	name = "\improper AI holopad"
 	desc = "It's a floor-mounted device for projecting holographic images. It is activated remotely."
 	icon_state = "holopad0"
-	circuit = VARIANT(/obj/item/circuitboard/holopad)
 	plane = TURF_PLANE
 	layer = ABOVE_TURF_LAYER
 	var/power_per_hologram = 500 as num //per usage per hologram
@@ -54,6 +53,7 @@ CAPABILITIES(/obj/machinery/hologram/holopad)
 	ref_many(nameof(masters))
 	owns_many(nameof(holograms), /obj/effect/overlay/aiholo)
 	display_disconnect_op()
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/holopad)))
 
 /obj/machinery/hologram/holopad/proc/ai_request_answered(datum/act/op/A)
 	if(!A.answer || !A.answer.value)

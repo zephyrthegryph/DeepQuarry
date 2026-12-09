@@ -42,7 +42,6 @@ MSG_DEF_SELF(batteryrack/full, "It has no empty slot for that.")
 	var/ui_tick = FALSE as num
 	/// The overlays the rack shows (comma separated icon states), refreshed when its cells or its charge change.
 	var/shown_overlays = "" as text
-	circuit = VARIANT(/obj/item/circuitboard/batteryrack)
 
 
 CAPABILITIES(/obj/machinery/power/smes/batteryrack)
@@ -66,6 +65,7 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 	op("equaliseoff", ui_act(), sets(nameof(equalise), FALSE))
 	op("ejectcell", ui_act(arg("ejectcell", num())), then(PROC_REF(ui_eject_cell)))
 	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(power_frame)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/batteryrack)))
 
 /obj/machinery/power/smes/batteryrack/RefreshParts()
 	var/capacitor_efficiency = get_part_rating(/obj/item/stock_parts/capacitor)

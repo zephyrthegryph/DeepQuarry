@@ -9,7 +9,7 @@
 	/// Icon state to use to represent the theme
 	var/icon_state
 	/// Typepath of custom material to use for objects.
-	var/datum/material/material
+	var/material = null //: path /datum/material|null
 	/// Sound to play when transforming a tile
 	var/sound = SFX_EFFECTS_BLIND as text
 	/// Weighted list of turfs to replace the floor with.

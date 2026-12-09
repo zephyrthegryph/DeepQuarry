@@ -7,7 +7,6 @@
 	icon_keyboard = "tech_key"
 	icon_screen = "comm"
 	req_access = list(ACCESS_HEADS)
-	circuit = VARIANT(/obj/item/circuitboard/communications)
 
 	var/datum/tgui_module/communications/communications
 
@@ -20,6 +19,7 @@ CAPABILITIES(/obj/machinery/computer/communications)
 	owns_one(nameof(communications), /datum/tgui_module/communications, starts = /datum/tgui_module/communications)
 	emag(say = MSG(communications/scrambled))
 	op("use", hand(), remote(), then(PROC_REF(open_module_window)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/communications)))
 
 /// The hand's use, or a silicon's: the communications window opens.
 /obj/machinery/computer/communications/proc/open_module_window(datum/act/op/A)

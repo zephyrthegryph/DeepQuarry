@@ -2,7 +2,7 @@
 	name = "cabinet"
 	desc = "Old will forever be in fashion."
 	icon = 'icons/obj/closets/bases/cabinet.dmi'
-	closet_appearance = /datum/decl/closet_appearance/cabinet
+	closet_appearance_type = /datum/decl/closet_appearance/cabinet
 
 	open_sound = SFX_EFFECTS_WOODEN_CLOSET_OPEN
 	close_sound = SFX_EFFECTS_WOODEN_CLOSET_CLOSE
@@ -11,7 +11,7 @@
 /obj/structure/closet/acloset
 	name = "strange closet"
 	desc = "It looks alien!"
-	closet_appearance = /datum/decl/closet_appearance/alien
+	closet_appearance_type = /datum/decl/closet_appearance/alien
 
 	open_sound = SFX_MACHINES_CLICK
 	close_sound = SFX_MACHINES_CLICK
@@ -19,13 +19,13 @@
 /obj/structure/closet/gimmick
 	name = "administrative supply closet"
 	desc = "It's a storage unit for things that have no right being here."
-	closet_appearance = /datum/decl/closet_appearance/tactical
+	closet_appearance_type = /datum/decl/closet_appearance/tactical
 	anchored = FALSE
 
 /obj/structure/closet/gimmick/russian
 	name = "russian surplus closet"
 	desc = "It's a storage unit for Russian standard-issue surplus."
-	closet_appearance = /datum/decl/closet_appearance/tactical
+	closet_appearance_type = /datum/decl/closet_appearance/tactical
 
 	starts_with = list(
 		/obj/item/clothing/head/ushanka = 5,
@@ -35,7 +35,7 @@
 /obj/structure/closet/gimmick/tacticool
 	name = "tacticool gear closet"
 	desc = "It's a storage unit for Tacticool gear."
-	closet_appearance = /datum/decl/closet_appearance/tactical
+	closet_appearance_type = /datum/decl/closet_appearance/tactical
 
 	starts_with = list(
 		/obj/item/clothing/glasses/eyepatch,
@@ -51,7 +51,7 @@
 /obj/structure/closet/thunderdome
 	name = "\improper Thunderdome closet"
 	desc = "Everything you need!"
-	closet_appearance = /datum/decl/closet_appearance/thunderdomered
+	closet_appearance_type = /datum/decl/closet_appearance/thunderdomered
 	anchored = TRUE
 
 /obj/structure/closet/thunderdome/tdred
@@ -67,7 +67,7 @@
 
 /obj/structure/closet/thunderdome/tdgreen
 	name = "green-team Thunderdome closet"
-	closet_appearance = /datum/decl/closet_appearance/thunderdomegreen
+	closet_appearance_type = /datum/decl/closet_appearance/thunderdomegreen
 
 	starts_with = list(
 		/obj/item/clothing/suit/armor/tdome/green = 3,
@@ -82,13 +82,13 @@
 	desc = "Contains secrets of the universe."
 	icon = 'icons/obj/closets/abductor.dmi'
 	anchored = TRUE
-	closet_appearance = null // special icons
+	closet_appearance_type = null // special icons
 
 /obj/structure/closet/tent
 	name = "tent"
 	desc = "An old fashioned tent that can easily fit a couple of people."
 	icon = 'icons/obj/closets/tent.dmi'
-	closet_appearance = null
+	closet_appearance_type = null
 	anchored = 1
 	open_sound = SFX_EFFECTS_RUSTLE3
 	close_sound = SFX_EFFECTS_RUSTLE4
