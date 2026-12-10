@@ -71,7 +71,8 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 /datum/capability/lib/buckle/proc/victim_of(datum/act/op/A)
 	if(isliving(A.dragged))
 		return A.dragged
-	var/obj/item/grab/G = A.held
+	var/obj/item/held = A.held
+	var/obj/item/grab/G = held
 	if(istype(G))
 		return G.grab_target()
 	return null
