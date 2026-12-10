@@ -5062,3 +5062,11 @@ edit (edit#2) and a hot one (edit#3).
   link verify 0 mismatches over 1,590,715 keys on the restored delta; after `header` and after `revert` equivalent with
   order ignored; var-name order differs (and, after `header`, the appended `order.proc_table` of decision 6: the two
   procs of the type `newtype` added, numbered at the table's end).
+- The production dme stored nothing, twice (retired at once, and after 45 s idle). Its session is always above the
+  daemon's soft private limit (5.3 GB), so the idle pass degrades it under pressure: the compiler-artifacts tier
+  (`release_idle_compiler_artifacts`) drops `link_bindings` unstored, the background write started just before it was a
+  plain thread that the process exit killed mid-write (a below-normal thread on a loaded machine), and the exit's own
+  store found no session. A retire right after a request also skips the store when the housekeeping pass holds the host
+  (`SpillOnExit` and `release_for_retire` use `try_lock`). Fix: the idle write is a deferred flush
+  (`cache_flush::defer`, keyed by the variant-spill directory): the exit and the budget pass wait for it (`wait_all`), no
+  request does, and it still gives up when a request arrives. One write at a time (`cache_flush::in_flight`).
