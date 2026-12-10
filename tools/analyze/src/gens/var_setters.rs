@@ -4,7 +4,8 @@
 //! `D.set_var_by_name(name, value)`. For every type that declares instance variables, an override whose `switch(name)` holds one branch per
 //! variable the type itself declares, each a direct assignment, so the name a caller passes reaches only the variables that exist and every
 //! write is a plain field write the compiler and `runtime/crates/type-infer` follow like any other. A variable declared with an object type
-//! (`var/obj/item/x`) or `var/list/x` takes a value of that type or null; any other value is refused (FALSE), so a boundary writer (view
+//! (`var/obj/item/x`) or `var/list/x` takes a value of that type or null (never the type path), a variable declared `as num` / `as text` a
+//! number / a text or null; any other value is refused (FALSE, logged once per variable by `var_write_refused()`), so a boundary writer (view
 //! variables, SDQL, build mode, the state decoders, the map loader) never stores a value outside the declaration. An untyped variable takes
 //! any value. A built-in variable (`name`, `icon`, `loc`, ...) takes any value, as the host does, and is written as `src.vars["name"]` with a
 //! constant name (the native compiler stores only the built-ins its engine catalog proves); a read-only one (`type`, `vars`) has no
@@ -16,6 +17,8 @@
 //! (`#if defined(UNIT_TESTS)`) in any file, generated ones included.
 
 use std::collections::BTreeMap;
+
+use dreammaker::ast::InputType;
 
 use crate::sem::gen::{GenCx, GenOut, Generator};
 
@@ -30,6 +33,10 @@ const PART_BRANCHES: usize = 400;
 /// The check marker of a built-in variable (written through `vars` with a constant name, see `emit`).
 const BUILTIN: &str = "@builtin";
 
+/// The check markers of a var declared `as num` / `as text`: the branch takes a number (a text) or null, as the store rule does.
+const AS_NUM: &str = "@num";
+const AS_TEXT: &str = "@text";
+
 /// The roots whose instances can be written by name: everything under `/datum`, and `/client`.
 const ROOTS: &[&str] = &["/datum", "/client"];
 
@@ -38,7 +45,7 @@ const SKIP: &[&str] = &["/appearance", "/dm_filter", "/list", "/alist", "/world"
 
 /// Declared types whose values a check can recognise with `istype()` (an object or a list); a var declared with another built-in type
 /// (`/icon`, `/sound`, `/matrix`, ...) often holds a resource file or a value of another kind, so it is written unchecked.
-fn checkable(sem: &crate::sem::Sem, path: &str) -> bool {
+pub(crate) fn checkable(sem: &crate::sem::Sem, path: &str) -> bool {
     if path == "/list" {
         return true;
     }
@@ -94,8 +101,20 @@ impl Generator for VarSetters {
                     continue;
                 }
                 let declared = if decl.var_type.type_path.is_empty() { String::new() } else { format!("/{}", decl.var_type.type_path.join("/")) };
+                let input = decl.var_type.input_type;
+                let as_kind = if !declared.is_empty() {
+                    ""
+                } else if input.contains(InputType::NUM) && !input.contains(InputType::TEXT) && !input.contains(InputType::MESSAGE) {
+                    AS_NUM
+                } else if (input.contains(InputType::TEXT) || input.contains(InputType::MESSAGE)) && !input.contains(InputType::NUM) {
+                    AS_TEXT
+                } else {
+                    ""
+                };
                 let check = if builtin {
                     Some(BUILTIN.to_string())
+                } else if !as_kind.is_empty() {
+                    Some(as_kind.to_string())
                 } else if declared.is_empty() || !checkable(&sem, &declared) {
                     None
                 } else {
@@ -139,8 +158,14 @@ impl Generator for VarSetters {
                     out.line("			return TRUE");
                 }
                 Some(c) => {
-                    // One test per branch, so the value each assignment stores is narrowed to what its test admits.
-                    let tests = if c == "/list" { vec!["islist(value)".to_string()] } else { vec![format!("istype(value, {c})"), format!("ispath(value, {c})")] };
+                    // One test per branch, so the value each assignment stores is narrowed to what its test admits. An object var takes an
+                    // object of its type, never the type path (a path and the object it makes are two fields: decision 3 of typed_fields.md).
+                    let tests = match c {
+                        "/list" => vec!["islist(value)".to_string()],
+                        AS_NUM => vec!["isnum(value)".to_string()],
+                        AS_TEXT => vec!["istext(value)".to_string()],
+                        _ => vec![format!("istype(value, {c})")],
+                    };
                     for test in tests {
                         out.line(format!("			if({})", test));
                         out.line(format!("				src.{} = value", name));
@@ -149,7 +174,7 @@ impl Generator for VarSetters {
                     out.line("			if(isnull(value))");
                     out.line(format!("				src.{} = null", name));
                     out.line("				return TRUE");
-                    out.line("			return FALSE");
+                    out.line(format!("			return var_write_refused(src, \"{}\", value)", name));
                 }
             }
         };

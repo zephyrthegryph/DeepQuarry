@@ -402,7 +402,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		return
 
 	if (!custom_sprite)
-		open_request(src, /datum/prompt/choice, PROC_REF(ai_icon_chosen), answerer = src, valid = PROC_REF(ai_icon_askable), title = "AI", question = "Select an icon!", choices = GLOB.ai_icons, timeout = 0)
+		open_request_valid(src, /datum/prompt/choice, PROC_REF(ai_icon_chosen), PROC_REF(ai_icon_askable), answerer = src, title = "AI", question = "Select an icon!", choices = GLOB.ai_icons, timeout = 0)
 
 /// Re-checked on the answer: the AI is up, powered and has no custom sprite.
 /mob/living/silicon/ai/proc/ai_icon_askable(datum/request/R)
@@ -421,7 +421,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	if(!COOLDOWN_FINISHED(src, announcement_cooldown))
 		to_chat(src, span_filter_notice("Please allow one minute to pass between announcements."))
 		return
-	open_request(src, /datum/prompt/text, PROC_REF(ai_announcement_entered), answerer = src, valid = PROC_REF(ai_announcement_askable), title = "A.I. Announcement", question = "Please write a message to announce to the station crew.", timeout = 0)
+	open_request_valid(src, /datum/prompt/text, PROC_REF(ai_announcement_entered), PROC_REF(ai_announcement_askable), answerer = src, title = "A.I. Announcement", question = "Please write a message to announce to the station crew.", timeout = 0)
 
 /// Re-checked on the answer: off cooldown, with wireless and radio.
 /mob/living/silicon/ai/proc/ai_announcement_askable(datum/request/R)
@@ -437,7 +437,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	if(check_unable(AI_CHECK_WIRELESS))
 		return
 
-	open_request(src, /datum/prompt/yes_no, PROC_REF(ai_call_shuttle_confirmed), answerer = src, valid = PROC_REF(ai_command_askable), title = "Confirm Shuttle Call", question = "Are you sure you want to call the shuttle?", timeout = 0)
+	open_request_valid(src, /datum/prompt/yes_no, PROC_REF(ai_call_shuttle_confirmed), PROC_REF(ai_command_askable), answerer = src, title = "Confirm Shuttle Call", question = "Are you sure you want to call the shuttle?", timeout = 0)
 
 /// An AI station command's "are you sure?" is re-checked on the answer: the AI still has wireless.
 /mob/living/silicon/ai/proc/ai_command_askable(datum/request/R)
@@ -458,7 +458,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	if(check_unable(AI_CHECK_WIRELESS))
 		return
 
-	open_request(src, /datum/prompt/yes_no, PROC_REF(ai_recall_shuttle_confirmed), answerer = src, valid = PROC_REF(ai_command_askable), title = "Confirm Shuttle Recall", question = "Are you sure you want to recall the shuttle?", timeout = 0)
+	open_request_valid(src, /datum/prompt/yes_no, PROC_REF(ai_recall_shuttle_confirmed), PROC_REF(ai_command_askable), answerer = src, title = "Confirm Shuttle Recall", question = "Are you sure you want to recall the shuttle?", timeout = 0)
 
 /mob/living/silicon/ai/proc/ai_recall_shuttle_confirmed(datum/act/request/A)
 	if(!A.answer || !A.answer.value)
@@ -474,7 +474,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	if(!COOLDOWN_FINISHED(src, emergency_message_cooldown))
 		to_chat(src, span_warning("Arrays recycling. Please stand by."))
 		return
-	open_request(src, /datum/prompt/text, PROC_REF(ai_emergency_message_entered), answerer = src, valid = PROC_REF(ai_emergency_message_askable), title = "To abort, send an empty message.", question = "Please choose a message to transmit to [using_map.boss_short] via quantum entanglement.  Please be aware that this process is very expensive, and abuse will lead to... termination.  Transmission does not guarantee a response. There is a 30 second delay before you may send another message, be clear, full and concise.", timeout = 0)
+	open_request_valid(src, /datum/prompt/text, PROC_REF(ai_emergency_message_entered), PROC_REF(ai_emergency_message_askable), answerer = src, title = "To abort, send an empty message.", question = "Please choose a message to transmit to [using_map.boss_short] via quantum entanglement.  Please be aware that this process is very expensive, and abuse will lead to... termination.  Transmission does not guarantee a response. There is a 30 second delay before you may send another message, be clear, full and concise.", timeout = 0)
 
 /// Re-checked on the answer: off cooldown, with wireless.
 /mob/living/silicon/ai/proc/ai_emergency_message_askable(datum/request/R)
@@ -680,7 +680,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	if(check_unable())
 		return
 
-	open_request(src, /datum/prompt/choice, PROC_REF(hologram_change_chosen), answerer = src, valid = PROC_REF(ai_able_askable), title = "Modify Hologram", question = "Would you like to modify your hologram's model, or color?", choices = list("Model", "Color", "Cancel"), buttons = TRUE, timeout = 0)
+	open_request_valid(src, /datum/prompt/choice, PROC_REF(hologram_change_chosen), PROC_REF(ai_able_askable), answerer = src, title = "Modify Hologram", question = "Would you like to modify your hologram's model, or color?", choices = list("Model", "Color", "Cancel"), buttons = TRUE, timeout = 0)
 
 /// An AI settings choice is re-checked on the answer: the AI is able to act (check_unable()).
 /mob/living/silicon/ai/proc/ai_able_askable(datum/request/R)
@@ -693,7 +693,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		if("Color")
 			open_request(src, /datum/prompt/color, PROC_REF(hologram_color_chosen), answerer = src, title = "Hologram Color", question = "Choose a color:", default = holo_color, timeout = 0)
 		if("Model")
-			open_request(src, /datum/prompt/choice, PROC_REF(hologram_model_kind_chosen), answerer = src, valid = PROC_REF(ai_able_askable), title = "Hologram Selection", question = "Would you like to select a hologram based on a (visible) crew member, switch to unique avatar, or load your character from your character slot?", choices = list("Crew Member", "Unique", "My Character"), buttons = TRUE, timeout = 0)
+			open_request_valid(src, /datum/prompt/choice, PROC_REF(hologram_model_kind_chosen), PROC_REF(ai_able_askable), answerer = src, title = "Hologram Selection", question = "Would you like to select a hologram based on a (visible) crew member, switch to unique avatar, or load your character from your character slot?", choices = list("Crew Member", "Unique", "My Character"), buttons = TRUE, timeout = 0)
 
 /mob/living/silicon/ai/proc/hologram_color_chosen(datum/act/request/A)
 	if(!A.answer)

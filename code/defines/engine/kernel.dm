@@ -112,14 +112,17 @@
 /// so a stall is paid back over several ticks instead of in one.
 #define KERNEL_SPREAD_CATCHUP 4
 
-/// Opens a request (code/engine/kernel/requests.dm): open_request(owner, /datum/prompt/x, PROC_REF(done), valid = PROC_REF(ok), field = v, ...).
+/// Opens a request (code/engine/kernel/requests.dm): open_request(owner, /datum/prompt/x, PROC_REF(done), field = v, ...).
 /// Not spelled request(): BYOND's preprocessor takes a function-like macro name at the end of a line (`var/datum/request/request`,
 /// `circuit = /obj/item/circuitboard/request`) for a call and eats the next line.
 /// How long a request stays open when its opener gave no timeout: it ends REQ_TIMED_OUT, never pinning its owner for the rest of the round.
 #define REQUEST_DEFAULT_TIMEOUT (10 MINUTES)
 /// timeout = REQUEST_NO_TIMEOUT: the request stays open until it is answered or its owner or answerer goes. Say why where it is used.
 #define REQUEST_NO_TIMEOUT -1
-#define open_request(owner, request_type, handler, fields...) request_open(owner, request_type, handler, list(fields))
+// Each field is a named argument of the request type's generated request_set() (code/engine/_generated/request_fields.dm), bound to its own field.
+#define open_request(owner, request_type, handler, fields...) request_open(request_new(owner, request_type)?.request_set(fields), handler)
+/// open_request() with `valid`, a PROC_REF on the owner asked when the answer arrives (a FALSE answer ends the request REQ_CANCELLED).
+#define open_request_valid(owner, request_type, handler, valid, fields...) request_open(request_new(owner, request_type)?.request_set(fields), handler, valid)
 
 // ---- chunked jobs (code/engine/kernel/jobs.dm): what a job step returns.
 /// The step has more to do: it runs again, this tick if its budget allows, else the next.

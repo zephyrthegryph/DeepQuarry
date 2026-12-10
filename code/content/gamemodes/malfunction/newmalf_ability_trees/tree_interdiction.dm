@@ -50,7 +50,7 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 	if(!ability_prechecks(user, price))
 		return
 
-	open_request(user, /datum/prompt/yes_no, TYPE_PROC_REF(/mob/living/silicon/ai, malf_recall_shuttle_confirmed), answerer = user, valid = TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), title = "Recall Shuttle: ", question = "Really recall the shuttle?", costs = list("[RES_CPU]" = price), ask_flags = ASK_CONSCIOUS, timeout = 0)
+	open_request_valid(user, /datum/prompt/yes_no, TYPE_PROC_REF(/mob/living/silicon/ai, malf_recall_shuttle_confirmed), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = user, title = "Recall Shuttle: ", question = "Really recall the shuttle?", costs = list("[RES_CPU]" = price), ask_flags = ASK_CONSCIOUS, timeout = 0)
 
 /mob/living/silicon/ai/proc/malf_recall_shuttle_confirmed(datum/act/request/A)
 	if(!A.answer || !A.answer.value)
@@ -81,7 +81,7 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 		to_chat(user, "No locked cyborgs connected.")
 		return
 
-	open_request(user, /datum/prompt/choice, TYPE_PROC_REF(/mob/living/silicon/ai, malf_unlock_target_chosen), answerer = user, valid = TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), title = "Unlock Target", question = "Select unlock target:", choices = robot_names, ask_flags = ASK_CONSCIOUS, timeout = 0)
+	open_request_valid(user, /datum/prompt/choice, TYPE_PROC_REF(/mob/living/silicon/ai, malf_unlock_target_chosen), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = user, title = "Unlock Target", question = "Select unlock target:", choices = robot_names, ask_flags = ASK_CONSCIOUS, timeout = 0)
 	return
 
 /mob/living/silicon/ai/proc/malf_unlock_target_chosen(datum/act/request/A)
@@ -94,7 +94,7 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 
 /proc/malf_unlock_confirm(mob/living/silicon/ai/user, mob/living/silicon/robot/target)
 	if(target)
-		open_request(user, /datum/prompt/yes_no, TYPE_PROC_REF(/mob/living/silicon/ai, malf_unlock_confirmed), answerer = user, valid = TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), title = "Unlock Cyborg", question = "Really try to unlock cyborg [target.name]?", subject = target, costs = list("[RES_CPU]" = 125), ask_flags = ASK_CONSCIOUS, timeout = 0)
+		open_request_valid(user, /datum/prompt/yes_no, TYPE_PROC_REF(/mob/living/silicon/ai, malf_unlock_confirmed), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = user, title = "Unlock Cyborg", question = "Really try to unlock cyborg [target.name]?", subject = target, costs = list("[RES_CPU]" = 125), ask_flags = ASK_CONSCIOUS, timeout = 0)
 
 /mob/living/silicon/ai/proc/malf_unlock_confirmed(datum/act/request/A)
 	if(!A.answer || !A.answer.value)
@@ -148,7 +148,7 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 		return
 	if(!ability_prechecks(src, 350))
 		return
-	open_request(src, /datum/prompt/choice/malf_hack_target, TYPE_PROC_REF(/mob/living/silicon/ai, malf_hack_cyborg_confirmed), answerer = src, valid = TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), title = "Hack Cyborg", question = "Really try to hack cyborg [target.name]?", subject = target, costs = list("[RES_CPU]" = 350))
+	open_request_valid(src, /datum/prompt/choice/malf_hack_target, TYPE_PROC_REF(/mob/living/silicon/ai, malf_hack_cyborg_confirmed), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = src, title = "Hack Cyborg", question = "Really try to hack cyborg [target.name]?", subject = target, costs = list("[RES_CPU]" = 350))
 
 /mob/living/silicon/ai/proc/malf_hack_cyborg_confirmed(datum/act/request/context)
 	if(!context.answer || context.answer.value != "Yes")
@@ -187,7 +187,7 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 		return
 	if(!ability_prechecks(src, 600))
 		return
-	open_request(src, /datum/prompt/choice/malf_hack_target, TYPE_PROC_REF(/mob/living/silicon/ai, malf_hack_ai_confirmed), answerer = src, valid = TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), title = "Hack AI", question = "Really try to hack AI [target.name]?", subject = target, costs = list("[RES_CPU]" = 600))
+	open_request_valid(src, /datum/prompt/choice/malf_hack_target, TYPE_PROC_REF(/mob/living/silicon/ai, malf_hack_ai_confirmed), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = src, title = "Hack AI", question = "Really try to hack AI [target.name]?", subject = target, costs = list("[RES_CPU]" = 600))
 
 /mob/living/silicon/ai/proc/malf_hack_ai_confirmed(datum/act/request/context)
 	if(!context.answer || context.answer.value != "Yes")

@@ -28,7 +28,8 @@ GLOBAL_VAR_INIT(moth_amount, 0)
 	var/charge = null // The amount of power we sucked off, in K as in THOUSANDS.
 
 	var/can_evolve = 1 as num // To decide whether this subspecies is allowed to become a queen, which Ace has set as 0 because there's no evolution form yet.
-	var/adult_forms = "/mob/living/simple_mob/vore/solarmoth" as text // This decides what mob the queen form is. ex adult_forms = /mob/living/simple_mob/subtypes/vore/solarmoth
+	/// The mob the grub grows into.
+	var/adult_forms = /mob/living/simple_mob/vore/solarmoth //: path /mob/living
 
 	// Don't leave that as null if you add solar moths.
 
