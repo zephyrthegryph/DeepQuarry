@@ -21,6 +21,8 @@ pub(super) struct Owner {
     /// The debug origins each unit was last bound to (`symbolic_debug_carry.rs`); a cache by exact content, so it
     /// is not part of what a request publishes.
     pub(super) debug_carries: super::debug_carry::DebugCarries,
+    /// The dependency-index world every unit of `carry` was last noted under (`note_carry_in_index`).
+    pub(super) indexed_world: Mutex<Option<u128>>,
 }
 impl Default for Owner {
     fn default() -> Self {
@@ -31,6 +33,7 @@ impl Default for Owner {
             carry: Default::default(),
             units: Default::default(),
             debug_carries: Default::default(),
+            indexed_world: Default::default(),
         }
     }
 }

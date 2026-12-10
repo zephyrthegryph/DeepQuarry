@@ -43,6 +43,7 @@ fn query_database_proves_stored_units_by_their_recorded_answers() {
             relative_debug: vec![].into(),
             required_types: Arc::from([]),
             modified_recipes: Arc::from([]),
+            disk_id: None,
         }
     ));
     assert!(first.publish_successful());

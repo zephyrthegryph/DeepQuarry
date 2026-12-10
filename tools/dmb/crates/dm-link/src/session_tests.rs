@@ -186,6 +186,7 @@ impl World {
             lead_orders: BTreeMap::from([(Table::Procedure, roster), (Table::String, leads)]),
             reserved_prefixes: BTreeMap::from([(Table::String, self.base.engine_strings)]),
             strip_debug_ops: false,
+            workers: 1,
         }
     }
 }
@@ -652,5 +653,54 @@ fn copy(input: &SessionInput) -> SessionInput {
         lead_orders: input.lead_orders.clone(),
         reserved_prefixes: input.reserved_prefixes.clone(),
         strip_debug_ops: input.strip_debug_ops,
+        workers: input.workers,
+    }
+}
+
+#[test]
+fn rows_added_on_several_threads_number_like_rows_added_in_turn() {
+    for seed in 1..=8u64 {
+        let mut random = Random(0x51_7cc1_b727_220a ^ seed.wrapping_mul(0x2545_f491_4f6c_dd1d));
+        let mut next_name = 0;
+        let mut world = World {
+            base: Base {
+                types: (0..8).collect(),
+                variables: (0..6).collect(),
+                engine_strings: 5,
+                fields: vec![1, 2, 3],
+            },
+            units: Vec::new(),
+        };
+        for _ in 0..40 {
+            mutate(&mut world, &mut Random(random.next() | 1), &mut next_name);
+            next_name += 1;
+            world.units.push(Unit {
+                owner: (next_name % 4),
+                name: next_name,
+                body: 0,
+                strings: vec![next_name % 40, (next_name * 7) % 40],
+                helper: next_name % 3 == 0,
+                static_var: next_name % 5 == 0,
+            });
+        }
+        let mut previous: Option<BindingTables> = None;
+        let mut serial = LinkSession::seeded(None);
+        let mut parallel = LinkSession::seeded(None);
+        for step in 0..6 {
+            let one = world.input();
+            let mut several = copy(&one);
+            several.workers = 3;
+            // A new session seeded with the previous bindings: every contributor's rows are added at once.
+            let (fresh_serial, a, _) = LinkSession::seeded(previous.as_ref()).rebuild(&one).unwrap();
+            let (fresh_parallel, b, _) = LinkSession::seeded(previous.as_ref()).rebuild(&several).unwrap();
+            assert!(compare(&a, &b, 20).is_empty(), "seed {seed} step {step}: {:#?}", compare(&a, &b, 20));
+            assert_eq!(fresh_serial.orphan_strings(), fresh_parallel.orphan_strings());
+            // The sessions then take the same deltas.
+            let (x, _) = session_step(&mut serial, &one);
+            let (y, _) = session_step(&mut parallel, &several);
+            assert!(compare(&x, &y, 20).is_empty(), "seed {seed} step {step}: {:#?}", compare(&x, &y, 20));
+            previous = Some(b.binding_tables());
+            mutate(&mut world, &mut random, &mut next_name);
+        }
     }
 }

@@ -406,6 +406,7 @@ pub(super) fn link_tables(
     sources: Vec<Contributor>,
     units: &[FrozenUnit],
     bindings: Option<&dm_link::RetainedBindings>,
+    workers: usize,
 ) -> Result<LinkTables, IntegrationError> {
     let Some(bindings) = bindings else {
         return full_build(base, &sources, units, None);
@@ -460,6 +461,7 @@ pub(super) fn link_tables(
         lead_orders,
         reserved_prefixes: base.reserved_prefixes.clone(),
         strip_debug_ops: base.strip_debug_ops,
+        workers,
     };
     let full = |previous: Option<&dm_link::BindingTables>| {
         full_build((*base).clone(), &input.contributors[base_sections..], units, previous)

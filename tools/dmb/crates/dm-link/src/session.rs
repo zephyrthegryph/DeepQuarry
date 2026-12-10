@@ -66,6 +66,8 @@ pub struct SessionInput {
     pub lead_orders: BTreeMap<Table, Vec<Key>>,
     pub reserved_prefixes: BTreeMap<Table, u32>,
     pub strip_debug_ops: bool,
+    /// Threads a session holding no rows may use to add every contributor's rows (`add_rows_bulk`); 1 adds them in turn.
+    pub workers: usize,
 }
 impl SessionInput {
     /// The complete inventory these contributors add, in replay order: what the full build links.
@@ -600,8 +602,12 @@ impl LinkSession {
         for rows in &removals {
             self.remove_rows(rows, &mut pending);
         }
-        for rows in &additions {
-            self.add_rows(rows, &mut pending)?;
+        if input.workers > 1 && removals.is_empty() && self.holds_no_rows() {
+            self.add_rows_bulk(&additions, &mut pending, input.workers)?;
+        } else {
+            for rows in &additions {
+                self.add_rows(rows, &mut pending)?;
+            }
         }
         drop(removals);
         drop(additions);
@@ -743,6 +749,172 @@ impl LinkSession {
         }
     }
 
+    /// No row is counted: a rebuild, or a session's first request.
+    fn holds_no_rows(&self) -> bool {
+        self.refs.is_empty()
+            && self.content.is_empty()
+            && self.spellings.is_empty()
+            && self.symbol_uses.is_empty()
+            && self.slots.is_empty()
+            && self.slot_targets.is_empty()
+            && self.methods == 0
+    }
+    /// `add_rows` of every addition in turn, for a session holding no rows (a rebuild or a fresh session adds every
+    /// contributor's rows: 2.8 million on the test dme, 5 s on one thread). Each of `workers` threads owns a range of
+    /// every map's shards and walks all rows, taking the ones whose key falls in its range; what `add_rows` appends in
+    /// row order (first-added keys, spellings and slots) is collected with each row's position and merged in that order,
+    /// and the first error in row order is the one returned. The result is `add_rows`'s exactly.
+    fn add_rows_bulk(&mut self, additions: &[RowSet], pending: &mut Pending, workers: usize) -> Result<(), Decline> {
+        use crate::sharded::{shard_of, ShardedMap};
+        type Position = (u32, u8, u32);
+        #[derive(Default)]
+        struct Found {
+            keys: Vec<(Position, Key)>,
+            spellings: Vec<(Position, SymbolId)>,
+            slots: Vec<(Position, SlotAlias)>,
+            methods: usize,
+            error: Option<(Position, LinkError)>,
+        }
+        let shards = ShardedMap::<Key, u32>::SHARDS;
+        let per = shards.div_ceil(workers);
+        let mut refs = self.refs.shards_mut();
+        let mut content = self.content.shards_mut();
+        let mut spellings = self.spellings.shards_mut();
+        let mut symbol_uses = self.symbol_uses.shards_mut();
+        let mut slots = self.slots.shards_mut();
+        let mut slot_targets = self.slot_targets.shards_mut();
+        let found: Vec<Found> = std::thread::scope(|scope| {
+            let handles: Vec<_> = refs
+                .chunks_mut(per)
+                .zip(content.chunks_mut(per))
+                .zip(spellings.chunks_mut(per))
+                .zip(symbol_uses.chunks_mut(per))
+                .zip(slots.chunks_mut(per))
+                .zip(slot_targets.chunks_mut(per))
+                .enumerate()
+                .map(|(worker, (((((refs, content), spellings), symbol_uses), slots), slot_targets))| {
+                    let start = worker * per;
+                    let count = refs.len();
+                    scope.spawn(move || {
+                        let own = |shard: usize| shard.checked_sub(start).filter(|at| *at < count);
+                        let mut found = Found::default();
+                        'rows: for (a, rows) in additions.iter().enumerate() {
+                            let a = a as u32;
+                            for (i, (id, bytes)) in rows.spellings.iter().enumerate() {
+                                let Some(at) = own(shard_of(id)) else { continue };
+                                let position = (a, 0, i as u32);
+                                if SymbolId::of_bytes(bytes) != *id {
+                                    found.error = Some((position, LinkError::InvalidSymbol(*id)));
+                                    break 'rows;
+                                }
+                                match spellings[at].get_mut(id) {
+                                    Some((existing, refs)) => {
+                                        if existing != bytes {
+                                            found.error = Some((position, LinkError::SymbolCollision(*id)));
+                                            break 'rows;
+                                        }
+                                        *refs += 1;
+                                    }
+                                    None => {
+                                        spellings[at].insert(*id, (Arc::clone(bytes), 1));
+                                        found.spellings.push((position, *id));
+                                    }
+                                }
+                            }
+                            for (i, entry) in rows.entries.iter().enumerate() {
+                                let key = entry.key;
+                                for symbol in symbols(key) {
+                                    if let Some(at) = own(shard_of(&symbol)) {
+                                        *symbol_uses[at].entry(symbol).or_insert(0) += 1;
+                                    }
+                                }
+                                let Some(at) = own(shard_of(&key)) else { continue };
+                                let position = (a, 1, i as u32);
+                                match refs[at].get_mut(&key) {
+                                    Some(count) => {
+                                        *count += 1;
+                                        if content[at].get(&key) != Some(&entry.content) {
+                                            found.error = Some((position, LinkError::ContentCollision(key)));
+                                            break 'rows;
+                                        }
+                                    }
+                                    None => {
+                                        refs[at].insert(key, 1);
+                                        found.methods += usize::from(is_method(key));
+                                        content[at].insert(key, entry.content.clone());
+                                        found.keys.push((position, key));
+                                    }
+                                }
+                            }
+                            for (i, slot) in rows.slots.iter().enumerate() {
+                                let target = (slot.owner, slot.name);
+                                if let Some(at) = own(shard_of(&target)) {
+                                    *slot_targets[at].entry(target).or_insert(0) += 1;
+                                }
+                                let Some(at) = own(shard_of(&slot.symbol)) else { continue };
+                                let position = (a, 2, i as u32);
+                                match slots[at].get_mut(&slot.symbol) {
+                                    Some((existing, refs)) => {
+                                        if *existing != target {
+                                            found.error = Some((position, LinkError::SlotCollision(slot.symbol)));
+                                            break 'rows;
+                                        }
+                                        *refs += 1;
+                                    }
+                                    None => {
+                                        slots[at].insert(slot.symbol, (target, 1));
+                                        found.slots.push((position, *slot));
+                                    }
+                                }
+                            }
+                        }
+                        found
+                    })
+                })
+                .collect();
+            handles.into_iter().map(|handle| handle.join().expect("link row worker panicked")).collect()
+        });
+        drop((refs, content, spellings, symbol_uses, slots, slot_targets));
+        self.refs.recount();
+        self.content.recount();
+        self.spellings.recount();
+        self.symbol_uses.recount();
+        self.slots.recount();
+        self.slot_targets.recount();
+        let mut keys = Vec::new();
+        let mut spelled = Vec::new();
+        let mut slotted = Vec::new();
+        let mut error: Option<(Position, LinkError)> = None;
+        for found in found {
+            self.methods += found.methods;
+            keys.extend(found.keys);
+            spelled.extend(found.spellings);
+            slotted.extend(found.slots);
+            if let Some((position, failure)) = found.error {
+                if error.as_ref().is_none_or(|(first, _)| position < *first) {
+                    error = Some((position, failure));
+                }
+            }
+        }
+        if let Some((_, failure)) = error {
+            // `add_rows` stops at its first failing row; the caller restores its clone of the session.
+            return Err(failure.into());
+        }
+        keys.sort_unstable_by_key(|(position, _)| *position);
+        spelled.sort_unstable_by_key(|(position, _)| *position);
+        slotted.sort_unstable_by_key(|(position, _)| *position);
+        for (_, key) in keys {
+            if !self.indexes.contains_key(&key) && pending.fresh_set.insert(key) {
+                pending.fresh.push(key);
+            }
+            if pending.added_set.insert(key) {
+                pending.added_order.push(key);
+            }
+        }
+        pending.spellings_added.extend(spelled.into_iter().map(|(_, id)| id));
+        pending.slots_added.extend(slotted.into_iter().map(|(_, slot)| slot));
+        Ok(())
+    }
     fn add_rows(&mut self, rows: &RowSet, pending: &mut Pending) -> Result<(), Decline> {
         for (id, bytes) in &rows.spellings {
             if SymbolId::of_bytes(bytes) != *id {
