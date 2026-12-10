@@ -752,3 +752,10 @@ bodies, 10.5 % of the calls into them). The roots are real: 81 procs with a slee
 prompts) and 264 `call(obj, name)` with a run-time name, and the framework's callbacks (`call(target, PROC_REF(x))` with the
 reference in a variable) reach every definition of every referenced name, so `/datum/New`, `/atom/Entered` and the operator
 procs all may sleep. A sound static "never sleeps" does not cover the hot code of this game.
+
+**More ops in place (aot-9).** Five more opcodes have decoded forms, the interpreter's `exec` arms calling the same `Vm` methods:
+`PushVal` of a type path or other non-scalar constant (`Fast::PushConst`, a value in hand from `aot::const_value`),
+`SetCacheJmpIfNull` (`Fast::SetCacheJz`: with the value in hand the body sets the Cache register, puts the frame's pc where the op
+goes, runs the pass check and jumps in place), `PushCache`/`PopCache` (the Cache register's save stack, values stay in hand) and
+`IsText` (in hand). Full width, one serial pair (16 cores, NORMAL, `CARGO_BUILD_JOBS=6`): init CPU 47.83 s interpreted, 52.53 s
+compiled (1.098; the compiled side was 55.66 s in aot-8); build 1,078 s.

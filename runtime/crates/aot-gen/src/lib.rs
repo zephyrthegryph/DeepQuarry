@@ -43,7 +43,9 @@ fn kind_of(f: &Fast) -> Kind {
         | Fast::AugLocal { .. }
         | Fast::ListGet
         | Fast::ListSet => Kind::Leave,
-        Fast::Jmp(_) | Fast::JmpBack(_) | Fast::Jnz(_) | Fast::Jz(_) | Fast::JmpOr(_) | Fast::JmpAnd(_) | Fast::ForRangeLocal { .. } => Kind::Jump,
+        Fast::Jmp(_) | Fast::JmpBack(_) | Fast::Jnz(_) | Fast::Jz(_) | Fast::JmpOr(_) | Fast::JmpAnd(_) | Fast::ForRangeLocal { .. } | Fast::SetCacheJz { .. } => {
+            Kind::Jump
+        }
         // Goes on three instructions later (or falls through when it runs only the first): the body dispatches on the pc.
         Fast::SrcVarsGet { .. } => Kind::Jump,
         Fast::Ret | Fast::End => Kind::Return,
@@ -73,6 +75,10 @@ fn kind_of(f: &Fast) -> Kind {
         | Fast::Not
         | Fast::IsNull
         | Fast::GetFlag
+        | Fast::PushCache
+        | Fast::PopCache
+        | Fast::IsText
+        | Fast::PushConst
         | Fast::Pop
         | Fast::PopN(..)
         | Fast::Teq
@@ -558,6 +564,32 @@ fn emit_virtual(out: &mut String, v: &mut Virt, pc: usize, f: &Fast) -> bool {
             }
             v.stack.push(Ent::N(y));
         }
+        // A type path, resource or other non-scalar constant (aot-8).
+        Fast::PushConst => {
+            let x = v.fresh();
+            let _ = writeln!(out, "                let {x} = aot::const_value(cx, {pc});");
+            v.stack.push(Ent::V(x));
+        }
+        Fast::IsText if n >= 1 => {
+            let y = v.fresh();
+            match v.stack.pop().unwrap() {
+                Ent::N(_) => {
+                    let _ = writeln!(out, "                let {y}: f32 = 0.0;");
+                }
+                Ent::V(x) => {
+                    let _ = writeln!(out, "                let {y} = aot::text_n({x});");
+                }
+            }
+            v.stack.push(Ent::N(y));
+        }
+        // The Cache register's save stack (aot-8): the operand stack is untouched, so values stay in hand.
+        Fast::PushCache => {
+            let _ = writeln!(out, "                aot::push_cache(cx);");
+        }
+        Fast::PopCache => {
+            let _ = writeln!(out, "                if !aot::pop_cache(cx) {};", Virt::deopt(&v.stack, pc));
+            v.settle(out, pc);
+        }
         // The test flag as a number (aot-8): the frame's register, which every `Test` in hand writes too.
         Fast::GetFlag => {
             let y = v.fresh();
@@ -644,6 +676,23 @@ fn emit_insn(out: &mut String, v: &mut Virt, pc: usize, g0: usize, f: &Fast, las
         v.flush(out, pc);
     }
     if emit_virtual(out, v, pc, f) {
+        return true;
+    }
+    // `SetCacheJmpIfNull` of a value in hand (aot-8): the value becomes the Cache register, a null jumps. The rest of the hand is
+    // pushed first (the op's target reads the fiber's stack), the frame's pc is where the op goes, then the pass check.
+    if let (Fast::SetCacheJz { t, keep }, false) = (*f, v.stack.is_empty()) {
+        let top = v.stack.pop().unwrap();
+        v.flush(out, pc);
+        let val = match top {
+            Ent::N(x) => format!("Value::Num({x})"),
+            Ent::V(x) => x,
+        };
+        let _ = writeln!(out, "                let j = aot::set_cache_v(cx, {val}, {keep});");
+        let _ = writeln!(out, "                aot::set_pc(cx.fib, if j {{ {t} }} else {{ {} }});", pc + 1);
+        let _ = writeln!(out, "                if aot::settle(cx) != aot::FALL {{ return aot::LEAVE; }}");
+        let _ = writeln!(out, "                if j {{");
+        goto(out, pc, t as usize, g0);
+        let _ = writeln!(out, "                }}");
         return true;
     }
     v.flush(out, pc);

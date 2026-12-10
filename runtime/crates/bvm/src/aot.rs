@@ -857,6 +857,11 @@ pub fn fast_tag(f: &Fast) -> u8 {
         Fast::CallGlob { .. } => 48,
         Fast::SrcVarsGet { .. } => 49,
         Fast::GetFlag { .. } => 50,
+        Fast::PushCache { .. } => 51,
+        Fast::PopCache { .. } => 52,
+        Fast::SetCacheJz { .. } => 53,
+        Fast::IsText { .. } => 54,
+        Fast::PushConst { .. } => 55,
     }
 }
 
@@ -1255,7 +1260,7 @@ pub type OpS<H> = for<'a, 'b> fn(&'b mut Cx<'a, H>, usize, u32, u32) -> usize;
 
 /// The out-of-line helpers for one host: `xk` by `K * 4 + T`, the field helpers by `R * 4 + (K - 13)` and `R * 3 + (K - 17)`.
 pub struct Ops<H: 'static> {
-    pub xk: [Op<H>; 204],
+    pub xk: [Op<H>; 224],
     pub field_get: [OpS<H>; 16],
     pub field_set: [OpS<H>; 12],
     pub fallback: Op<H>,
@@ -1331,7 +1336,12 @@ macro_rules! aot_ops {
             $crate::aot::xk_impl::<$H, 47, 0>, $crate::aot::xk_impl::<$H, 47, 1>, $crate::aot::xk_impl::<$H, 47, 2>, $crate::aot::xk_impl::<$H, 47, 3>,
             $crate::aot::xk_impl::<$H, 48, 0>, $crate::aot::xk_impl::<$H, 48, 1>, $crate::aot::xk_impl::<$H, 48, 2>, $crate::aot::xk_impl::<$H, 48, 3>,
             $crate::aot::xk_impl::<$H, 49, 0>, $crate::aot::xk_impl::<$H, 49, 1>, $crate::aot::xk_impl::<$H, 49, 2>, $crate::aot::xk_impl::<$H, 49, 3>,
-            $crate::aot::xk_impl::<$H, 50, 0>, $crate::aot::xk_impl::<$H, 50, 1>, $crate::aot::xk_impl::<$H, 50, 2>, $crate::aot::xk_impl::<$H, 50, 3>
+            $crate::aot::xk_impl::<$H, 50, 0>, $crate::aot::xk_impl::<$H, 50, 1>, $crate::aot::xk_impl::<$H, 50, 2>, $crate::aot::xk_impl::<$H, 50, 3>,
+            $crate::aot::xk_impl::<$H, 51, 0>, $crate::aot::xk_impl::<$H, 51, 1>, $crate::aot::xk_impl::<$H, 51, 2>, $crate::aot::xk_impl::<$H, 51, 3>,
+            $crate::aot::xk_impl::<$H, 52, 0>, $crate::aot::xk_impl::<$H, 52, 1>, $crate::aot::xk_impl::<$H, 52, 2>, $crate::aot::xk_impl::<$H, 52, 3>,
+            $crate::aot::xk_impl::<$H, 53, 0>, $crate::aot::xk_impl::<$H, 53, 1>, $crate::aot::xk_impl::<$H, 53, 2>, $crate::aot::xk_impl::<$H, 53, 3>,
+            $crate::aot::xk_impl::<$H, 54, 0>, $crate::aot::xk_impl::<$H, 54, 1>, $crate::aot::xk_impl::<$H, 54, 2>, $crate::aot::xk_impl::<$H, 54, 3>,
+            $crate::aot::xk_impl::<$H, 55, 0>, $crate::aot::xk_impl::<$H, 55, 1>, $crate::aot::xk_impl::<$H, 55, 2>, $crate::aot::xk_impl::<$H, 55, 3>
             ],
             field_get: [
             $crate::aot::field_get_impl::<$H, 0, 13>, $crate::aot::field_get_impl::<$H, 0, 14>, $crate::aot::field_get_impl::<$H, 0, 15>, $crate::aot::field_get_impl::<$H, 0, 16>,
@@ -1827,6 +1837,37 @@ pub fn not_n(v: Value) -> f32 {
 #[inline(always)]
 pub fn null_n(v: Value) -> f32 {
     if v.is_null() { 1.0 } else { 0.0 }
+}
+
+/// The constant a `PushVal` of a type path, resource or other non-scalar pushes (aot-8, `Fast::PushConst`).
+#[inline(always)]
+pub fn const_value<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> Value {
+    cx.vm.const_operand(&cx.code[pc])
+}
+
+/// `IsText` of a value in hand (aot-8).
+#[inline(always)]
+pub fn text_n(v: Value) -> f32 {
+    if matches!(v, Value::Str(_)) { 1.0 } else { 0.0 }
+}
+
+/// `PushCache` in place (aot-8): nothing is let go.
+#[inline(always)]
+pub fn push_cache<H: Host>(cx: &mut Cx<'_, H>) {
+    cx.vm.push_cache(cx.fib);
+}
+
+/// `PopCache` in place (aot-8): `false` on an empty save stack (the body interprets the op, which raises). The caller checks
+/// for a due pass after it (the Cache register moved).
+#[inline(always)]
+pub fn pop_cache<H: Host>(cx: &mut Cx<'_, H>) -> bool {
+    cx.vm.pop_cache(cx.host, cx.fib).is_ok()
+}
+
+/// `SetCacheJmpIfNull` of a value in hand (aot-8): `true` when the op jumps. The caller checks for a due pass after it.
+#[inline(always)]
+pub fn set_cache_v<H: Host>(cx: &mut Cx<'_, H>, v: Value, keep: bool) -> bool {
+    cx.vm.set_cache_null(cx.host, cx.fib, v, keep)
 }
 
 /// A direct field read with the value in hand (what `field_get` pushes, aot-5): `None` when the receiver is not a live object
