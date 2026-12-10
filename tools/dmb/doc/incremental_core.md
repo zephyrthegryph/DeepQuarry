@@ -4834,6 +4834,53 @@ Most of these need only the identity, the frame names or the image words. A unit
 three without its code: the identity and frame from the record's stored executable header, the image from the stored
 image.
 
+Inventory, completed (lane 21 successor, 2026-12-10; code reading plus the stage detail of q24d-2 `edit#2`, a new
+daemon's first body edit, test dme, 4 workers, affinity 0xF, below normal, loaded machine: 54.2 s wall). What the first
+edit spends after the front end, and what each part reads of every unit:
+
+| part | wall s | what it walks | needs of a clean unit |
+|---|---|---|---|
+| startup (`startup.*` marks) | 1.9 | members, keys, procedures of the startup plan (`startup.procs_collected` 1.0 s) | class model only, no unit artifact |
+| ABI (`abi.waves`) | 3.1 (9.3 CPU) | every owner's ABI rows; the dependency index certifies the stored ones (`abi[certified=..]`) | stored ABI rows (piece 12 keeps them by unit identity in a live session only) |
+| init | 9.0 | `init.class_projection` 4.2 (`projection.retention_finish` 3.6), `init.classify.*` 2.5, `init.local_warnings` 0.7, allocation 0.7 | class model and initializer recipes; no procedure artifact |
+| lowering | 9.8 | `lowering.admission_loop_and_aggregate`: every unit's disk record rebound and decoded (`rebind_with_backing`); `require_production_abi` and `identity_index` read every unit's ABI and identity | identity, ABI layout, frame header: all in the record's header |
+| carry publication | 3.6 | `lowering.carry.note_reads` over every admitted record (step 5 made it parallel) | the record's reads, already on disk |
+| link | 7.4 | `link.session.refs` 2.5 (every contributor's rows added), `numbering` 2.4, `rows` 0.8 (`UnitLinkSource::rows` reads every artifact's inventory, frame names and helper names), `link.current_images` 0.4 (`cold/prepared/image.rs` 376, 421), `class_strings` 0.5 | the stored link session's rows and counts; no artifact when the contributor is clean |
+| compose + encode | 5.6 | `compose.members_headers` 1.5, `emit_procedures` 1.3, `bind_assignments` 0.7, `patch_link_and_references` 0.6, encode 0.5; `delta.rs` 86/122/830/914 (identities and image words of every unit), `procedure_plan.rs` 175 | identity and image words: the stored image's procedure code |
+| final | 3.9 | publication of the memo batch (`memo.publish.symbolic` 3.6 s, every admitted record re-staged) | nothing: a record that came from disk need not be published again |
+
+Also every-unit walks that do not read an artifact's code: `lowering.rs` 703 and `lowering/completion.rs` 40
+(`identity_index`, identities only), `query_db.rs` 1202 (unit ids), `map_artifacts.rs` 135 (planned units, maps only),
+`stage_reuse.rs` 275 (placed against full, a verify path), `retained_output_wire.rs` 161 (the patch base's own units,
+deleted with the patch path). `heap_census*` is diagnostics. No other stage decodes every unit: the "required" stage
+(0.3 s) reads the class inventory only, startup statics read the class model, and initializer recipes are the init
+stage's own store (`init.projection.*`), which is the init products step (4).
+
+The front end (6.1 s from `frontend.plan_done` to `frontend`, `tree.restore` 1.0 s) and the inputs (2.5 s) are paid by
+the patch path as well, so they are not in the gap. The patch path's 22.9 s is admission, inputs, front end (about 9.3 s
+together), the base restore (1.8-2.8 s for 124-128 MB on the test dme, measured in its own logs) and the patch. The
+general path must bring startup through final (now about 44 s) to about 13 s.
+
+Stored link session, estimated before coding (the coordinator's condition). The patch base already stores the link
+assignment (`LinkParts::indexes`, every key with its index): its link frame is 63-64 MB, and the whole 246-253 MB base
+reads in 1.8-2.8 s through `dm_wire` frames. A link session needs, per key, also its reference count and a content digest,
+plus spellings with counts, symbol uses, slots with counts, slot targets, params, the class order and one record per
+contributor. Flat, position-indexed layout (one key column, then parallel fixed-width columns):
+- keys: 1.6 M x 18 B (tag plus the widest fixed variant, `Key::MapInstance`'s u128 and u32) = 29 MB; index, refs: 1.6 M x
+  4 B each = 13 MB; content digest (xxh3-64 of the content's canonical bytes): 1.6 M x 8 B = 13 MB.
+- spellings: the symbol id, count and byte range into one string blob (the blob is the strings the base already stores,
+  shared, not stored twice): about 0.3 M x 12 B = 4 MB; symbol uses 0.3 M x 8 B = 2.4 MB; slots and slot targets under
+  1 MB.
+- contributors: about 134 k units, their initializers and the base sections, each with its id (18 B), source digest
+  (16 B) and the stored record id it was built from (16 B): about 0.2 M x 50 B = 10 MB.
+- content itself is not stored: a clean key's content is the stored image's (procedure code) or the base's (strings), and
+  a dirty contributor compares the content it adds by digest.
+Total about 75 MB on the test dme (on top of the 0.25-0.35 GB patch base, which the restore replaces when the patch path
+goes). Read: one sequential read of 75 MB (0.05-0.1 s warm, under 0.4 s from disk) and the maps built per shard on the
+request's workers (1.6 M inserts into each of three maps: about 0.3 s on 4 workers). Estimated restore about 0.5 s, well
+under the 5 s that would defeat it. The per-contributor rows are not stored: a dirty contributor's old rows are its
+stored lowering record's (by `disk_id`, decoded on demand); a record no longer on disk declines that restore to a rebuild.
+
 #### Handover (lane 21, 2026-12-10, context limit)
 
 Branches:
