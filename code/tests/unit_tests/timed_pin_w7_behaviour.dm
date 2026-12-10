@@ -639,8 +639,10 @@
 	TEST_ASSERT_EQUAL(butchery_of(crab).meat_amount, start_meat - 1, "one cut of meat is taken after the first interval")
 	test_time(1.0 SECONDS)
 	TEST_ASSERT_EQUAL(butchery_of(crab).meat_amount, start_meat - 3, "a cut per interval")
-	test_time(3 SECONDS)
+	// Read while the crab lives: the butchering that follows destroys it, and a destroyed mob's own trait copy goes with it (per_type_forget()),
+	// so a read after it is the type's declaration again.
 	TEST_ASSERT_EQUAL(butchery_of(crab).meat_amount, 0, "all the meat is cut")
+	test_time(3 SECONDS)
 	var/meat_count = 0
 	for(var/obj/item/reagent_containers/food/snacks/crabmeat/M in range(1, spot))
 		meat_count++

@@ -1940,6 +1940,11 @@ impl QueryDb {
             current.stamp_statics[stamp] = digest;
         }
     }
+    /// The answer world this request's answers are bound to (`begin_answers`); None when it named none.
+    pub(crate) fn answer_world(&self) -> Option<u128> {
+        let current = self.answers.current.read().unwrap_or_else(|error| error.into_inner());
+        (current.world != 0).then_some(current.world)
+    }
     pub(crate) fn answers_version(&self) -> Option<u128> {
         self.answer_facts().map(|facts| facts.version())
     }

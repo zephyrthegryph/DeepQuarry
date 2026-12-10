@@ -20,6 +20,7 @@ fn record(key: &[u8], reads: Vec<ResolverRead>) -> Record {
         relative_debug: Vec::new().into(),
         required_types: Arc::from([]),
         modified_recipes: Arc::from([]),
+        disk_id: None,
     }
 }
 fn selected(store: &SessionSymbolicMemo, key: &[u8]) -> Option<Arc<Record>> {
