@@ -34,7 +34,7 @@ GLOBAL_VAR_INIT(stat_deferred_targets, 0)
 /// The slots of the targets that have queued settles (rec.pending); a slot whose rows a read already settled is skipped when the frame closes.
 GLOBAL_LIST_EMPTY(stat_pending_slots)
 GLOBAL_LIST_EMPTY(stat_read_compute_by) // BENCHMARK builds: "type:stat" -> uncached read computes
-#if defined(UNIT_TESTS)
+#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 /// "stat id on holder type" -> reads while a test traces them (the step-cost test); null: off.
 GLOBAL_LIST(stat_value_trace)
 #endif
@@ -1462,7 +1462,7 @@ GLOBAL_LIST_EMPTY(stat_template_census_rows)
 GLOBAL_LIST_EMPTY(stat_templates)
 /// Instances whose init computes a template served.
 GLOBAL_VAR_INIT(stat_templates_served, 0)
-#if defined(UNIT_TESTS)
+#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 /// type -> how many of its instances computed both ways (the parity check).
 GLOBAL_LIST_EMPTY(stat_template_checked)
 #endif

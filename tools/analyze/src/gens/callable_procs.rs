@@ -78,7 +78,21 @@ impl Generator for CallableProcs {
         // map define -> name -> its rows there, and map define -> its path lines.
         let mut map_rows: BTreeMap<String, BTreeMap<String, Vec<(String, Sig)>>> = BTreeMap::new();
         let mut map_paths: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        let in_test_file = |v: &dreammaker::objtree::ProcValue| sem.file_of(v.location).is_some_and(crate::sem::gen::test_only);
+        // A definition in a test-only file, or in the test branch of a conditional in a production file (a `#if defined(UNIT_TESTS) ||
+        // defined(SPACEMAN_DMM)` global's initializer): a production compile has no such proc.
+        let guarded: std::cell::RefCell<BTreeMap<String, Vec<bool>>> = Default::default();
+        let in_test_file = |v: &dreammaker::objtree::ProcValue| {
+            sem.file_of(v.location).is_some_and(|f| {
+                crate::sem::gen::test_only(f)
+                    || guarded
+                        .borrow_mut()
+                        .entry(f.to_string())
+                        .or_insert_with(|| cx.tree.get(f).map(|sf| crate::sem::gen::test_guarded_lines(sf.text())).unwrap_or_default())
+                        .get((v.location.line as usize).wrapping_sub(1))
+                        .copied()
+                        .unwrap_or(false)
+            })
+        };
         let in_bench_file = |v: &dreammaker::objtree::ProcValue| sem.file_of(v.location).is_some_and(crate::sem::gen::bench_only);
         // Which build a row belongs in: production, the test build (`TEST_GUARD`), or the benchmark build (`BENCH_GUARD`, which has the test
         // defines too).

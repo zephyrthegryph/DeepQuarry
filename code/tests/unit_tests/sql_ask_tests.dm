@@ -73,16 +73,16 @@
 	defer_cleanup(null, GLOBAL_PROC_REF(login_probe_forget))
 	var/datum/login_probe_client/probe = allocate(/datum/login_probe_client)
 	GLOB.directory[LOGIN_PROBE_CKEY] = probe
-	login_answered(list("rows" = list(list(1))), null, LOGIN_PROBE_CKEY, "cid-1", 5, "login_probe_answer", "ban", 7)
+	login_answered(list("rows" = list(list(1))), null, LOGIN_PROBE_CKEY, "cid-1", 5, TYPE_PROC_REF(/datum/login_probe_client, login_probe_answer), "ban", 7)
 	TEST_ASSERT_EQUAL(jointext(probe.log || list(), ","), "ban:7:1:ok", "the step runs on the client with the answer and its context")
-	login_answered(null, "boom", LOGIN_PROBE_CKEY, "cid-1", 5, "login_probe_answer", "ip", 8)
+	login_answered(null, "boom", LOGIN_PROBE_CKEY, "cid-1", 5, TYPE_PROC_REF(/datum/login_probe_client, login_probe_answer), "ip", 8)
 	TEST_ASSERT_EQUAL(probe.log[2], "ip:8:0:boom", "a failed read reaches the step as an error")
-	login_answered(list("rows" = list()), null, LOGIN_PROBE_CKEY, "cid-2", 5, "login_probe_answer", "late", 9)
+	login_answered(list("rows" = list()), null, LOGIN_PROBE_CKEY, "cid-2", 5, TYPE_PROC_REF(/datum/login_probe_client, login_probe_answer), "late", 9)
 	TEST_ASSERT_EQUAL(length(probe.log), 2, "an answer started for another connection of the same ckey is dropped")
-	login_answered(list("rows" = list()), null, LOGIN_PROBE_CKEY, "cid-1", 4, "login_probe_answer", "stale", 11)
+	login_answered(list("rows" = list()), null, LOGIN_PROBE_CKEY, "cid-1", 4, TYPE_PROC_REF(/datum/login_probe_client, login_probe_answer), "stale", 11)
 	TEST_ASSERT_EQUAL(length(probe.log), 2, "an answer asked for an earlier connection of the same computer (another serial) is dropped")
 	GLOB.directory -= LOGIN_PROBE_CKEY
-	login_answered(list("rows" = list()), null, LOGIN_PROBE_CKEY, "cid-1", 5, "login_probe_answer", "gone", 10)
+	login_answered(list("rows" = list()), null, LOGIN_PROBE_CKEY, "cid-1", 5, TYPE_PROC_REF(/datum/login_probe_client, login_probe_answer), "gone", 10)
 	TEST_ASSERT_EQUAL(length(probe.log), 2, "an answer for a client that left is dropped")
 
 /datum/unit_test/login_old_timer_does_not_admit_a_new_connection

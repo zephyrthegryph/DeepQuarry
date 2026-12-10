@@ -28,7 +28,7 @@ GLOBAL_VAR_INIT(look_cache_bypassed, 0)
 GLOBAL_VAR_INIT(look_cache_flushed, 0)
 /// Looks built by the builder (refresh_look_draw() runs draw()): the cache's hit path adds none.
 GLOBAL_VAR_INIT(look_builds, 0)
-#if defined(UNIT_TESTS)
+#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 /// TRUE: a hit is checked against a fresh draw (a stale hit stack_traces). The hit-path test turns it off to count builds.
 GLOBAL_VAR_INIT(look_cache_verify, TRUE)
 GLOBAL_VAR_INIT(look_cache_drift_expected, FALSE)
