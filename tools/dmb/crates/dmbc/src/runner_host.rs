@@ -454,8 +454,6 @@ impl BuildHost {
             publishable,
         ))
     }
-    /// `facts_policy` keys the caches whose content does not depend on `DEBUG` (`ProcedureMemo::facts_policy`): the
-    /// initializer transport, whose lowered code always carries debug ops (stripped at link without `DEBUG`).
     /// Before the request's memo (`procedure_memo`): when this host has no link session of `policy` yet, take the
     /// variant's stored one (`link_session_store`), so the first request applies a delta to it instead of adding every
     /// contributor's rows. Any stored session is a sound previous state (the delta accounts for every contributor); a
@@ -558,6 +556,8 @@ impl BuildHost {
         };
         crate::daemon_eprintln!("native link session: {message}");
     }
+    /// `facts_policy` keys the caches whose content does not depend on `DEBUG` (`ProcedureMemo::facts_policy`): the
+    /// initializer transport, whose lowered code always carries debug ops (stripped at link without `DEBUG`).
     pub(crate) fn procedure_memo(
         &mut self,
         policy: u128,

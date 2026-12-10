@@ -32,8 +32,17 @@ pub struct PreparedContribution {
     modified_seeds: Vec<PreparedModifiedSeed>,
     modified_recipes: Option<Arc<[crate::modified_initializers::SourceRecipe]>>,
     selected_facts: Option<Arc<dm_ir::SelectedReferences>>,
+    /// The dependency-index id of the stored lowering record this unit's artifact is (`dep_index::record_id`: the full
+    /// key and every read with its answer, so under one compiler it determines the artifact). Set when the record is
+    /// written or the unit is admitted from it; `None` for a unit lowered and not stored. Its link source states a digest
+    /// from it (`UnitLinkSource::stored_digest`), so a restored link session takes the unit as clean without its rows.
+    record_id: Option<u128>,
 }
 impl PreparedContribution {
+    /// Name the stored record this unit's artifact is (`record_id`).
+    pub(crate) fn set_record_id(&mut self, record_id: Option<u128>) {
+        self.record_id = record_id;
+    }
     pub(crate) fn verification_equal(&self, other: &Self) -> bool {
         self.identity == other.identity
             && self.effective == other.effective
@@ -188,6 +197,7 @@ impl PreparedContribution {
             modified_seeds,
             modified_recipes,
             selected_facts: None,
+            record_id: None,
         })
     }
     pub(crate) fn census(&self, census: &mut crate::heap_census::HeapCensus) {
@@ -339,6 +349,7 @@ pub fn prepare_contribution(
         modified_seeds,
         modified_recipes: modified_recipes.map(Arc::from),
         selected_facts,
+        record_id: None,
     })
 }
 /// Replay pre-frozen contributions in the same source order as ordinary lowering.
@@ -550,7 +561,7 @@ fn link_prepared_execution<'c>(
                 reused += 1;
                 held
             }
-            None => prepared.contribution.link_source(symbols, &mut spellings, declared),
+            None => prepared.contribution.link_source(symbols, &mut spellings, declared, prepared.record_id),
         };
         sources.push(dm_link::session::Contributor { id, source });
         units.extend(unit);
