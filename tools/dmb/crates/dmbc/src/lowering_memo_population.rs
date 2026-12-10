@@ -31,7 +31,7 @@ impl DiskWriter {
         value: &crate::symbolic::PreparedContribution,
         debug: &[crate::debug_sources::RelativeDebugAnchor],
         world: Option<u128>,
-    ) {
+    ) -> Option<u128> {
         let start = std::time::Instant::now();
         let payload =
             crate::lowering_memo_compact::encode_with_id(key, reads.iter(), &[], value, debug);
@@ -47,10 +47,12 @@ impl DiskWriter {
             self.counts
                 .compact_disk_encoded
                 .fetch_add(1, Ordering::Relaxed);
+            Some(id)
         } else {
             self.counts
                 .compact_fallback_encoding
                 .fetch_add(1, Ordering::Relaxed);
+            None
         }
     }
     pub(super) fn wire_error(&self, message: &str) {

@@ -95,6 +95,7 @@ fn local_proof_uses_actual_shared_inputs_and_declines_changed_source_policy_or_o
         relative_debug: vec![].into(),
         required_types: Arc::from([]),
         modified_recipes: Arc::from([]),
+        disk_id: None,
     };
     let admitted = certificate.matches(&licensed, row, 7, &record).unwrap();
     assert!(Arc::ptr_eq(&admitted.inputs, &prepared.inputs));
@@ -171,6 +172,7 @@ fn local_proof_uses_actual_shared_inputs_and_declines_changed_source_policy_or_o
             relative_debug: record.relative_debug.clone(),
             required_types: Arc::clone(&record.required_types),
             modified_recipes: Arc::clone(&record.modified_recipes),
+            disk_id: None,
         }
     ));
     assert!(initial.publish_successful());

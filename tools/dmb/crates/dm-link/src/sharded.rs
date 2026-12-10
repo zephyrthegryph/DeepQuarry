@@ -92,7 +92,7 @@ impl<K: Hash + Eq + Clone, V: Clone> Default for ShardedMap<K, V> {
     }
 }
 #[inline]
-fn shard_of<K: Hash>(key: &K) -> usize {
+pub(crate) fn shard_of<K: Hash>(key: &K) -> usize {
     let mut hasher = FxHasher::default();
     key.hash(&mut hasher);
     // The high bits mix best after the final multiply.
@@ -102,6 +102,16 @@ impl<K: Hash + Eq + Clone, V: Clone> ShardedMap<K, V> {
     pub fn len(&self) -> usize {
         self.len
     }
+    /// Every shard, writable (copied first where a snapshot shares it), in shard order: `shard_of(key)` is a key's place.
+    /// The caller fills disjoint shards from several threads, then calls `recount`.
+    pub(crate) fn shards_mut(&mut self) -> Vec<&mut FxHashMap<K, V>> {
+        self.shards.iter_mut().map(Arc::make_mut).collect()
+    }
+    /// Count the entries again after `shards_mut` writes.
+    pub(crate) fn recount(&mut self) {
+        self.len = self.shards.iter().map(|shard| shard.len()).sum();
+    }
+    pub(crate) const SHARDS: usize = SHARDS;
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
