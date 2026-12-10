@@ -63,7 +63,7 @@
 	anchored = FALSE
 
 	var/drone_class = "general" as text
-	var/drone_type = /mob/living/silicon/robot/drone/swarm
+	var/drone_type = /mob/living/silicon/robot/drone/swarm //: path
 
 /obj/structure/ghost_pod/ghost_activated/swarm_drone/create_occupant(mob/M)
 	var/mob/living/silicon/robot/drone/swarm/R = new drone_type(get_turf(src))

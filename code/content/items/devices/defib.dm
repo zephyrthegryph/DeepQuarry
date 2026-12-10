@@ -9,7 +9,7 @@
 	item_state = "defibunit"
 	w_class = ITEMSIZE_LARGE
 
-	var/paddle_path = /obj/item/shockpaddles/linked
+	var/paddle_path = /obj/item/shockpaddles/linked //: path
 	var/obj/item/cell/bcell = null
 	/// The type bcell starts as (owns_one(starts = nameof(bcell_type))).
 	var/bcell_type = null //: path /obj/item/cell|null

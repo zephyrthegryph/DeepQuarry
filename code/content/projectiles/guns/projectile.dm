@@ -24,7 +24,7 @@
 	var/obj/item/ammo_magazine/ammo_magazine = null //stored magazine
 	var/allowed_magazines		//determines list of which magazines will fit in the gun
 	var/auto_eject = 0 as num			//if the magazine should automatically eject itself when empty.
-	var/auto_eject_sound = null
+	var/auto_eject_sound = null as text|null
 	//TODO generalize ammo icon states for guns
 	//var/magazine_states = 0
 	//var/list/icon_keys = list()		//keys

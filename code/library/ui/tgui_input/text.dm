@@ -46,7 +46,7 @@
  */
 /datum/tgui_input_text
 	/// Boolean field describing if the tgui_input_text was closed by the user.
-	var/closed
+	var/closed as num|null
 	/// The default (or current) value, shown as a default.
 	var/default
 	/// Whether the input should be stripped using html_encode

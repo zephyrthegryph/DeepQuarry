@@ -69,9 +69,9 @@
 	/// The shared work item this reaction registered (every / urgent on_cross / on_notice, from a type table), or null.
 	var/datum/work_item/reaction/work
 	/// every(): the type whose reactions() declared it (the work item is keyed by it and the handler), or null.
-	var/declared_by
+	var/declared_by //: path|null
 	/// Identity for observe()/unobserve() matching.
-	var/sig
+	var/sig as text|null
 	/// True for a read folded in from derived() / generated_reads(): it feeds READERS, nothing runs.
 	var/implicit = FALSE as num
 

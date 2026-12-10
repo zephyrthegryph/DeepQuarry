@@ -77,7 +77,7 @@
 	wreckage = null
 	pilot_type = null
 
-	var/grenade_type = /obj/item/grenade/shooter/energy/homing
+	var/grenade_type = /obj/item/grenade/shooter/energy/homing //: path
 	var/grenade_timer = 50 as num
 	special_attack_cooldown = 45 SECONDS
 	special_attack_min_range = 2

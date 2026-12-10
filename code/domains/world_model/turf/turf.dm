@@ -22,7 +22,7 @@
 	/// danger flags to avoid
 	var/turf_path_danger = NONE as num
 	/// pathfinding id - used to avoid needing a big closed list to iterate through every cycle of jps
-	var/pathfinding_cycle
+	var/pathfinding_cycle as num|null
 
 	//Properties for airtight tiles (/wall)
 	var/thermal_conductivity = 0.05 as num
@@ -48,13 +48,13 @@
 	var/block_tele = FALSE as num      // If true, most forms of teleporting to or from this turf tile will fail.
 	var/can_build_into_floor = FALSE as num // Used for things like RCDs (and maybe lattices/floor tiles in the future), to see if a floor should replace it.
 	var/list/dangerous_objects // List of handles (handle_of) of the 'dangerous' objs that the turf holds that can cause something bad to happen when stepped on, used for AI mobs.
-	var/tmp/changing_turf
+	var/tmp/changing_turf as num|null
 
 	var/blocks_nonghost_incorporeal = FALSE as num
-	var/footstep
-	var/barefootstep
-	var/heavyfootstep
-	var/clawfootstep
+	var/footstep as text|null
+	var/barefootstep as text|null
+	var/heavyfootstep as text|null
+	var/clawfootstep as text|null
 
 /turf/simulated/floor
 	footstep = FOOTSTEP_FLOOR
@@ -279,7 +279,7 @@ CAPABILITIES(/turf)
 /// Old MouseDrop_T: a lying mob crawls, dragging something along onto the tile.
 /turf/proc/turf_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/O = A.held
+	var/atom/movable/O = A.dragged
 	var/turf/T = get_turf(user)
 	var/area/area = T.loc
 	if((istype(area) && !(area.get_gravity())) || (istype(T,/turf/space)))

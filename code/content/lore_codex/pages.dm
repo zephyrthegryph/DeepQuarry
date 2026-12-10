@@ -1,7 +1,7 @@
 // Contains the 'raw' lore data.
 /datum/lore/codex
 	var/name = null // Title displayed
-	var/data = null // The actual words.
+	var/data = null as text|null // The actual words.
 	var/tmp/datum/lore/codex/parent	// Category above us
 	// ALLOW(instance_list): d: codex page keywords, filled at init
 	var/list/keywords = list() // Used for searching.

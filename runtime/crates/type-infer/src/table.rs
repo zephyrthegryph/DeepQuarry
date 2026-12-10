@@ -32,29 +32,6 @@
 
 use std::collections::HashMap;
 
-/// Each global's table key, by global index: its name, or `<name>#<n>` when several globals share the name (the statics of several
-/// procs), n its ordinal among them in image order. Writer and loader both key by it, so same-named globals keep their own rows.
-pub fn global_keys(image: &ProgramImage) -> Vec<String> {
-    let mut count: HashMap<u32, u32> = HashMap::new();
-    for g in &image.globals {
-        *count.entry(g.name.0).or_insert(0) += 1;
-    }
-    let mut seen: HashMap<u32, u32> = HashMap::new();
-    image
-        .globals
-        .iter()
-        .map(|g| {
-            let name = image.text(g.name).to_string();
-            if count[&g.name.0] == 1 {
-                return name;
-            }
-            let o = seen.entry(g.name.0).or_insert(0);
-            let k = *o;
-            *o += 1;
-            format!("{name}#{k}")
-        })
-        .collect()
-}
 use std::fmt::Write as _;
 
 use rustydream_image::{ProcId, ProgramImage};
@@ -122,7 +99,7 @@ pub fn write(m: &Model, events: &[(u32, u32, crate::interp::Event)]) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "{MAGIC}");
     let _ = writeln!(out, "#image procs={} types={} instructions={} mode={}", image.procs.len(), image.types.len(), image.instruction_count(), "today");
-    let gkeys = global_keys(image);
+    let gkeys = image.global_keys();
     for (i, l) in m.locs.iter().enumerate() {
         match l {
             Loc::Field(f) => {

@@ -5,7 +5,7 @@
 	desc = "A plate of chips intended for dipping."
 	icon_state = "chip_basket"
 	trash = /obj/item/trash/chipbasket
-	var/vendingobject = /obj/item/reagent_containers/food/snacks/chip
+	var/vendingobject = /obj/item/reagent_containers/food/snacks/chip //: path
 	nutriment_desc = list("tortilla chips" = 10)
 	bitesize = 1
 	nutriment_amt = 10

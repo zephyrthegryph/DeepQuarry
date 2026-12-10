@@ -29,7 +29,7 @@
 	desc = "The top of this twisted chunk of metal is faintly stamped with a five pointed star. 'Property of US Army, Pascal B - 1957'."
 	COOLDOWN_DECLARE(event_cooldown)
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
-	var/active = null
+	var/active = null as num|null
 
 /// Radiates only while a client is near (STAT_RELEVANCE); otherwise the every() parks until one comes near.
 CAPABILITIES(/obj/item/poi/pascalb)
@@ -113,7 +113,7 @@ CAPABILITIES(/obj/structure/closet/crate/oldreactor)
 	desc = "This broken hunk of machinery looks extremely dangerous."
 	COOLDOWN_DECLARE(event_cooldown)
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
-	var/active = null
+	var/active = null as num|null
 
 /// Radiates only while a client is near (STAT_RELEVANCE); otherwise the every() parks until one comes near.
 CAPABILITIES(/obj/item/poi/brokenoldreactor)

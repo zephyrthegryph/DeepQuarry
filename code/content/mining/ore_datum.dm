@@ -1,14 +1,14 @@
 /datum/ore
-	var/name
+	var/name as text|null
 	var/display_name
-	var/alloy
-	var/smelts_to
-	var/compresses_to
-	var/result_amount     // How much ore?
+	var/alloy as num|null
+	var/smelts_to as text|null
+	var/compresses_to as text|null
+	var/result_amount as num|null     // How much ore?
 	var/spread = 1 as num	      // Does this type of deposit spread?
-	var/spread_chance     // Chance of spreading in any direction
+	var/spread_chance as num|null     // Chance of spreading in any direction
 	var/ore	              // Path to the ore produced when tile is mined.
-	var/scan_icon         // Overlay for ore scanners.
+	var/scan_icon as text|null         // Overlay for ore scanners.
 	// Xenoarch stuff. No idea what it's for, just refactored it to be less awful.
 	var/xarch_source_mineral = REAGENT_ID_IRON as text
 	var/reagent = REAGENT_ID_SILICATE as text

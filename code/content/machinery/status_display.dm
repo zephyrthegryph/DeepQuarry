@@ -30,8 +30,8 @@
 	var/picture_state	// icon_state of alert picture
 	var/message1 = "" as text	// message line 1
 	var/message2 = "" as text	// message line 2
-	var/index1			// display index for scrolling messages or 0 if non-scrolling
-	var/index2
+	var/index1 as num|null			// display index for scrolling messages or 0 if non-scrolling
+	var/index2 as num|null
 
 	var/frequency = DISPLAY_FREQ as num		// radio frequency
 

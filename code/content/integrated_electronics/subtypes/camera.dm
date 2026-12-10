@@ -24,7 +24,7 @@
 	category_text = "Output"
 
 	var/obj/machinery/camera/intcircuit/camera
-	var/camera_network_id
+	var/camera_network_id as text|null
 	var/see_dark = FALSE as num
 
 CAPABILITIES(/obj/item/integrated_circuit/output/video_camera)

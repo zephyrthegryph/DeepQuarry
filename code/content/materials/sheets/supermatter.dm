@@ -7,7 +7,7 @@
 	apply_colour = TRUE
 	COOLDOWN_DECLARE(event_cooldown)
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
-	var/active = null
+	var/active = null as num|null
 
 CAPABILITIES(/obj/item/stack/material/supermatter)
 	every(2 SECONDS, then(PROC_REF(supermatter_step)))

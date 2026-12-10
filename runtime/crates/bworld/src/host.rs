@@ -476,7 +476,20 @@ impl World {
     }
 }
 
+/// The generated bodies' helpers, instantiated once for the world here (`rustydream_bvm::aot::Ops`, aot-6): the shard crates
+/// call them through this table instead of each compiling its own copy.
+impl rustydream_bvm::aot::AotHost for World {
+    // Inline: a body's call through the table is one load of the static's address, not a call into bworld first (0.29 s of
+    // the full-width boot was this call).
+    #[inline]
+    fn aot_ops() -> &'static rustydream_bvm::aot::Ops<World> {
+        static OPS: rustydream_bvm::aot::Ops<World> = rustydream_bvm::aot_ops!(World);
+        &OPS
+    }
+}
+
 impl Host for World {
+    #[inline]
     fn lists(&mut self) -> &mut ListStore {
         &mut self.lists
     }
@@ -1631,6 +1644,7 @@ impl Host for World {
         }
     }
 
+    #[inline]
     fn is_deleted(&self, obj: ObjId) -> bool {
         self.objects.get(obj.0 as usize).is_some_and(|o| o.deleted)
     }

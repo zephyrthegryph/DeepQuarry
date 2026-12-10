@@ -20,7 +20,7 @@ CAPABILITIES(/obj/item/projectile/energy/metroidacid)
 	icon = 'icons/mob/metroid/small.dmi'
 	icon_state = "egg"
 	var/amount_grown = 0 as num
-	var/metroid_type = /mob/living/simple_mob/metroid/juvenile/baby
+	var/metroid_type = /mob/living/simple_mob/metroid/juvenile/baby //: path
 
 CAPABILITIES(/obj/effect/metroid/egg)
 	ref_one(nameof(laid_by), /atom)

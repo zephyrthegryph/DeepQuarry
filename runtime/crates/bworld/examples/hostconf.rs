@@ -3,6 +3,9 @@
 use std::path::Path;
 
 fn main() {
+    // The generated native bodies (`runtime/docs/aot.md`): `Runner::new` installs what is registered.
+    #[cfg(feature = "aot")]
+    rustydream_bworld::aot::register(rustydream_game_aot::world_entries);
     let a: Vec<String> = std::env::args().skip(1).collect();
     match a.first().map(String::as_str) {
         Some("build") => {

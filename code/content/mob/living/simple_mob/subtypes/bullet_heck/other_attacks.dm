@@ -44,7 +44,7 @@
 	mouse_opacity = 0
 	icon = 'icons/effects/effects.dmi'
 	icon_state = "drop_marker"
-	var/ammmotype = /obj/effect/falling_effect/callstrike_bomb
+	var/ammmotype = /obj/effect/falling_effect/callstrike_bomb //: path
 
 CAPABILITIES(/obj/effect/artillery_attack)
 	configure(movable_motion(unacidable = TRUE))

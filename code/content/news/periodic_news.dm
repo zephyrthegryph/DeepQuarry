@@ -2,12 +2,12 @@
 // Uses BYOND's type system to put everything into a nice format
 
 /datum/news_announcement
-	var/round_time // time of the round at which this should be announced, in seconds
-	var/message // body of the message
+	var/round_time as num|null // time of the round at which this should be announced, in seconds
+	var/message as text|null // body of the message
 	var/author = "NanoTrasen Editor" as text
 	var/can_be_redacted = 0 as num
 	var/message_type = "Story" as text
-	var/channel_name = null
+	var/channel_name = null as text|null
 
 /datum/news_announcement/New() // I'm sorry...
 	..()

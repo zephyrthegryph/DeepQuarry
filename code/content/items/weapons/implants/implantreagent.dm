@@ -8,8 +8,8 @@
 	var/self_verb_descriptor = list("squeeze", "push", "hug")
 	var/short_emote_descriptor = list("lays", "forces out", "pushes out")
 	random_emote = list("lets out an embarrassed moan", "yelps in embarrassment", "quietly groans in a mixture of discomfort and pleasure")
-	var/eggtype = /obj/item/reagent_containers/food/snacks/egg
-	var/cascade
+	var/eggtype = /obj/item/reagent_containers/food/snacks/egg //: path
+	var/cascade as num|null
 
 TYPE_TABLE(/obj/item/implant/reagent_generator/egg, reagent_implant_self_emotes, list("lay", "force out", "push out"))
 

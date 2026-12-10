@@ -14,10 +14,10 @@
 /datum/event/dangerinfestation
 	announceWhen = 10
 	endWhen = 11
-	var/location
-	var/locstring
-	var/danger
-	var/dangerstring
+	var/location as num|null
+	var/locstring as text|null
+	var/danger as num|null
+	var/dangerstring as text|null
 
 /datum/event/dangerinfestation/start()
 	location = rand(0,4)

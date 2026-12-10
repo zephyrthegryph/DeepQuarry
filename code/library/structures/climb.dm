@@ -59,7 +59,7 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 
 /// The mob dragged is the actor itself.
 /datum/capability/lib/climb/proc/is_self_drag(datum/act/op/A)
-	return isliving(A.held) && A.held == A.actor && A.held != A.holder
+	return isliving(A.dragged) && A.dragged == A.actor && A.dragged != A.holder
 
 // ---- the rules ----
 

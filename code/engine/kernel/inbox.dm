@@ -56,7 +56,7 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 	var/arrived_clock = 0 as num
 	/// How long the event may wait in the inbox before it is too late, in deciseconds (INPUT_MAX_WAIT_*), or null for never: a Topic, a tgui action, say, point
 	/// and a menu pick are what the player asked for, whenever they are served. The gate checks it when the event resolves.
-	var/max_wait = null
+	var/max_wait = null as num|null
 	/// FALSE for inputs the rate limit does not apply to (the server's own: a reboot, the synthetic load).
 	var/rate_limited = TRUE as num
 	/// coalesce_key() as enqueue() read it when it filed the event: the queue scans compare this, not a proc call and a string build per queued event.
@@ -166,7 +166,7 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 		return null
 	return input_resolve_click(src)
 
-/// An atom (an item, or a mob dragging itself) dragged onto another: the Drag action. The ops of the target see the dragged atom as A.held (gesture GESTURE_DRAG);
+/// An atom (an item, or a mob dragging itself) dragged onto another: the Drag action. The ops of the target see the dragged atom as A.dragged (gesture GESTURE_DRAG);
 /// what no op answers is dropped: a type declares what a drop does with drag_onto() (on the dragged type) or an op that takes the dragged atom as the held one.
 /datum/input_event/drag
 	resolve_threshold = INPUT_CLICK_THRESHOLD

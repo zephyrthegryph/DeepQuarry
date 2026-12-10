@@ -84,9 +84,9 @@
 	/// wait(repeats =): the laps of the repeating wait finished so far. Read it with A.laps().
 	var/laps_done = 0 as num
 	/// Snapshot names, taken when the op starts: later feedback reads these, never a deleted object.
-	var/held_name
-	var/target_name
-	var/actor_name
+	var/held_name as text|null
+	var/target_name as text|null
+	var/actor_name as text|null
 
 /// Conditions, contributions, look_layer(when =), outputs, and a requirement asked outside an op (a menu, an early cancel).
 /// Reused by the kernel and allocated by nobody. Fields set: holder, cap, activation, and dt for outputs. No actor, held

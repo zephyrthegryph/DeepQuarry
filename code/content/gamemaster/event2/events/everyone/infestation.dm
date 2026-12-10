@@ -23,7 +23,7 @@
 	things_to_spawn = list(/mob/living/simple_mob/animal/passive/cockroach)
 
 /datum/event2/event/infestation
-	var/vermin_string = null
+	var/vermin_string = null as text|null
 	var/max_vermin = 0 as num
 	var/list/things_to_spawn
 

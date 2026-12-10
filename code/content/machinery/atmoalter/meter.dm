@@ -14,7 +14,7 @@
 	var/datum/gas_mixture/watched_air
 	/// What the needle shows (an icon state of meter.dmi) and the kPa it last sent, so a change below the display's resolution is not a change.
 	var/needle = "meterX" as text
-	var/sent_kpa
+	var/sent_kpa as num|null
 
 
 MSG_DEF(meter/unfastened, "You have unfastened %T%.", "%U% unfastens %T%.")

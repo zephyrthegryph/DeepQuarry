@@ -6,7 +6,7 @@
 
 	// Descriptors and strings.
 	var/name												// Species name.
-	var/name_plural											// Pluralized name (since "[name]s" is not always valid)
+	var/name_plural as text|null											// Pluralized name (since "[name]s" is not always valid)
 	var/blurb = "A completely nondescript species." as text			// A brief lore summary for use in the chargen screen.
 	var/list/catalogue_data = null							// A list of /datum/category_item/catalogue datums, for the cataloguer, or null.
 
@@ -26,9 +26,9 @@
 	var/prone_icon											// If set, draws this from icobase when mob is prone.
 	var/blood_color = "#A10808" as text								// Red.
 	var/flesh_color = "#FFC896" as text								// Pink.
-	var/base_color											// Used by changelings. Should also be used for icon previews.
+	var/base_color as text|null											// Used by changelings. Should also be used for icon previews.
 
-	var/tail												// Name of tail state in species effects icon file.
+	var/tail as text|null												// Name of tail state in species effects icon file.
 	var/tail_animation										// If set, the icon to obtain tail animation states from.
 	var/tail_hair
 
@@ -39,7 +39,7 @@
 	var/icon/icon_template									// Used for mob icon generation for non-32x32 species.
 	var/mob_size	= MOB_MEDIUM as num // the body class: with the character's scale it makes get_effective_size() / get_effective_weight(), the one size and weight every interaction reads
 	var/show_ssd = "fast asleep" as text|null
-	var/virus_immune
+	var/virus_immune as num|null
 	var/short_sighted										// Permanent weldervision.
 	var/blood_name = REAGENT_ID_BLOOD as text								// Name for the species' blood.
 	var/blood_reagents = REAGENT_ID_IRON as text								// Reagent(s) that restore lost blood. goes by reagent IDs.
@@ -69,7 +69,7 @@
 	var/species_language = LANGUAGE_GALCOM as text|null		// Used on the Character Setup screen (not read; subtypes set a single language)
 	var/list/secondary_langs												// The names of secondary languages that are available to this species.
 	var/list/speech_sounds													// A list of sounds to potentially play when speaking.
-	var/speech_chance									// The likelihood (percent) of a speech sound playing.
+	var/speech_chance as num|null									// The likelihood (percent) of a speech sound playing.
 	var/num_alternate_languages = 0 as num							// How many secondary languages are available to select at character creation
 	var/name_language = LANGUAGE_GALCOM as text|null						// The language to use when determining names for this species, or null to use the first name/last name generator
 
@@ -103,7 +103,7 @@
 
 	// Combat/health/chem/etc. vars.
 	/// Body plan a species' members get (set_species swaps the body when it differs).
-	var/body_plan = /datum/body/humanoid
+	var/body_plan = /datum/body/humanoid //: path
 	var/total_health = 100 as num								// How much damage the mob can take before entering crit.
 	// ALLOW(instance_list): kept: shared per species type in share_type_tables(); give_numbing_bite() assigns a new list
 	var/list/unarmed_types = list(							// Possible unarmed attacks that the mob will use in combat,
@@ -140,17 +140,17 @@
 	var/has_vibration_sense = FALSE as num 	// Motion tracker subsystem
 
 	// Death vars.
-	var/meat_type = /obj/item/reagent_containers/food/snacks/meat/human
-	var/remains_type = /obj/effect/decal/remains/xeno
+	var/meat_type = /obj/item/reagent_containers/food/snacks/meat/human //: path
+	var/remains_type = /obj/effect/decal/remains/xeno //: path
 	var/gibbed_anim = "gibbed-h" as text
 	var/dusted_anim = "dust-h" as text
 	var/death_sound
 	var/death_message = "seizes up and falls limp, their eyes dead and lifeless..." as text
 	var/knockout_message = "has been knocked unconscious!" as text
-	var/cloning_modifier = /datum/body_effect/cloning_sickness
+	var/cloning_modifier = /datum/body_effect/cloning_sickness //: path
 
 	// Environment tolerance/life processes vars.
-	var/reagent_tag											//Used for metabolizing reagents.
+	var/reagent_tag as num|null											//Used for metabolizing reagents.
 	var/breath_type = GAS_O2 as text|null								// Non-oxygen gas breathed, if any.
 	var/poison_type = GAS_PHORON as text|null								// Poisonous air.
 	var/exhale_type = GAS_CO2 as text								// Exhaled gas type.
@@ -214,7 +214,7 @@
 
 	// HUD data vars.
 	var/datum/hud_data/hud
-	var/hud_type
+	var/hud_type //: path|null
 	var/health_hud_intensity = 1 as num							// This modifies how intensely the health hud is colored.
 
 	// Body/form vars.
@@ -238,10 +238,10 @@
 	var/climb_mult = 1 as num										//multiplier to our z-movement rate for lattices/catwalks
 
 	var/item_slowdown_mod = 1 as num								// How affected by item slowdown the species is.
-	var/primitive_form										// Lesser form, if any (ie. monkey for humans)
-	var/greater_form										// Greater form, if any, ie. human for monkeys.
+	var/primitive_form as text|null										// Lesser form, if any (ie. monkey for humans)
+	var/greater_form as text|null										// Greater form, if any, ie. human for monkeys.
 	var/holder_type = /obj/item/holder/micro 				//This allows you to pick up crew
-	var/gluttonous											// Can eat some mobs. 1 for mice, 2 for monkeys, 3 for people.
+	var/gluttonous as num|null											// Can eat some mobs. 1 for mice, 2 for monkeys, 3 for people.
 	var/soft_landing = FALSE as num								// Can fall down and land safely on small falls.
 
 	var/crit_mod = 1 as num										// Used for when we go unconscious. Used downstream.
@@ -279,8 +279,8 @@
 		O_STOMACH =		/obj/item/organ/internal/stomach,
 		O_INTESTINE =	/obj/item/organ/internal/intestine
 		)
-	var/vision_organ										// If set, this organ is required for vision. Defaults to "eyes" if the species has them.
-	var/dispersed_eyes            // If set, the species will be affected by flashbangs regardless if they have eyes or not, as they see in large areas.
+	var/vision_organ as text|null										// If set, this organ is required for vision. Defaults to "eyes" if the species has them.
+	var/dispersed_eyes as num|null            // If set, the species will be affected by flashbangs regardless if they have eyes or not, as they see in large areas.
 
 	var/list/has_limbs = list( // ALLOW(instance_list): d: nested per-limb data ("descriptor", "has_children") is written per mob copy during organ creation (body/medical code)
 		BP_TORSO =	list("path" = /obj/item/organ/external/chest),
@@ -317,7 +317,7 @@
 	var/wing_hair
 	var/wing
 	var/wing_animation
-	var/wikilink = null //link to wiki page for species
+	var/wikilink = null as text|null //link to wiki page for species
 	var/icon_height = 32 as num
 	var/agility = 20 as num //prob() to do agile things
 	var/gun_accuracy_mod = 0 as num	// More is better

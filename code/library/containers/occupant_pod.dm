@@ -105,13 +105,13 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 
 /// The mob an op puts in: the dragged mob, the one a held grab holds, or the actor climbing in from the menu. Null when it is none of them.
 /datum/capability/lib/occupant_pod/proc/victim_of(datum/act/op/A)
-	var/atom/held = A.held
-	if(isliving(held))
-		return held
+	if(isliving(A.dragged))
+		return A.dragged
+	var/obj/item/held = A.held
 	var/obj/item/grab/G = held
 	if(istype(G))
 		return G.grab_target()
-	return isnull(held) ? A.actor : null
+	return isnull(A.held_provider()) ? A.actor : null
 
 /// Why `victim` can't be put into `holder` by `actor` now: the reason (a message type), or null when it can. Reads only.
 /datum/capability/lib/occupant_pod/proc/refusal(atom/movable/holder, mob/living/victim, mob/actor)
@@ -138,10 +138,10 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 	return isnull(why) ? null : (why || /datum/msg/op/not_available)
 
 /datum/capability/lib/occupant_pod/proc/begins_message(datum/act/op/A)
-	return A.held == A.actor ? /datum/msg/occupant_pod/begins_climb : /datum/msg/occupant_pod/begins_put
+	return A.dragged == A.actor ? /datum/msg/occupant_pod/begins_climb : /datum/msg/occupant_pod/begins_put
 
 /datum/capability/lib/occupant_pod/proc/entered_message(datum/act/op/A)
-	return A.held == A.actor ? /datum/msg/occupant_pod/climbs_in : /datum/msg/occupant_pod/puts_in
+	return A.dragged == A.actor ? /datum/msg/occupant_pod/climbs_in : /datum/msg/occupant_pod/puts_in
 
 /// Puts the op's mob in. The requirements were asked again when the wait ended, so it goes in.
 /datum/capability/lib/occupant_pod/proc/put_victim_in(datum/act/op/A)

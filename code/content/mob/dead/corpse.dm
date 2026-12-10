@@ -11,20 +11,20 @@
 	name = "Unknown"
 	var/mobname = "Unknown" as text  //Unused now but it'd fuck up maps to remove it now
 	var/corpseuniform = null //Set this to an object path to have the slot filled with said object on the corpse.
-	var/corpsesuit = null
-	var/corpseshoes = null
-	var/corpsegloves = null
-	var/corpseradio = null
-	var/corpseglasses = null
-	var/corpsemask = null
-	var/corpsehelmet = null
+	var/corpsesuit = null //: path|null
+	var/corpseshoes = null //: path|null
+	var/corpsegloves = null //: path|null
+	var/corpseradio = null //: path|null
+	var/corpseglasses = null //: path|null
+	var/corpsemask = null //: path|null
+	var/corpsehelmet = null //: path|null
 	var/corpsebelt = null
-	var/corpsepocket1 = null
+	var/corpsepocket1 = null //: path|null
 	var/corpsepocket2 = null
-	var/corpseback = null
+	var/corpseback = null //: path|null
 	var/corpseid = 0 as num     //Just set to 1 if you want them to have an ID
-	var/corpseidjob = null // Needs to be in quotes, such as "Clown" or "Chef." This just determines what the ID reads as, not their access
-	var/corpseidaccess = null //This is for access. See access.dm for which jobs give what access. Again, put in quotes. Use "Captain" if you want it to be all access.
+	var/corpseidjob = null as text|null // Needs to be in quotes, such as "Clown" or "Chef." This just determines what the ID reads as, not their access
+	var/corpseidaccess = null as text|null //This is for access. See access.dm for which jobs give what access. Again, put in quotes. Use "Captain" if you want it to be all access.
 	var/corpseidicon = null //For setting it to be a gold, silver, CentCom etc ID
 	var/species = SPECIES_HUMAN as text	//defaults to generic-ass humans
 	var/random_species = FALSE as num	//flip to TRUE to randomize species from the list below
@@ -35,7 +35,7 @@
 	/// Color is optional, each position after the name is a color channel from 1 to n.
 	var/list/ear_secondary_type
 	var/list/wing_type = null
-	var/hair = null
+	var/hair = null as text|null
 	var/corpsesynthtype = 0 as num			// 0 for organic, 1 for drone, 2 for posibrain
 	var/corpsesynthbrand = "Unbranded" as text
 	var/corpsesensormode = 0 as num

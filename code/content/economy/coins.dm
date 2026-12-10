@@ -6,7 +6,7 @@
 	desc = "A simple coin you can flip."
 	icon_state = "coin"
 	w_class = ITEMSIZE_TINY
-	var/string_attached
+	var/string_attached as num|null
 	var/sides = 2 as num
 
 /obj/item/coin/gold

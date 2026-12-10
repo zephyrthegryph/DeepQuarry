@@ -26,7 +26,7 @@ SYSTEM_DEF(profiler)
 	/// The sample being built across ticks (sample_advance()).
 	var/datum/profile_sample/building
 	/// The last finished sample's record (the JSON of PERF_PROFILE) and how many turns it took.
-	var/last_record
+	var/last_record as text|null
 	var/last_turns = 0 as num
 
 /datum/system/profiler/stat_entry(msg)
@@ -97,8 +97,8 @@ SYSTEM_DEF(profiler)
 	/// The sections still to encode (key -> value), and the JSON pieces so far ("key":<json>).
 	var/list/sections
 	var/list/encoded
-	var/atmos_json
-	var/alloc_json
+	var/atmos_json as text|null
+	var/alloc_json as text|null
 	var/sequence = 0 as num
 	var/native_ms = 0 as num
 	var/walk_ms = 0 as num

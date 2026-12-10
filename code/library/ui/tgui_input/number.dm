@@ -42,7 +42,7 @@
  */
 /datum/tgui_input_number
 	/// Boolean field describing if the tgui_input_number was closed by the user.
-	var/closed
+	var/closed as num|null
 	/// The default (or current) value, shown as a default. Users can press reset with this.
 	var/default
 	/// The entry that the user has return_typed in.

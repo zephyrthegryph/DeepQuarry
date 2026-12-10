@@ -26,7 +26,7 @@
 	var/on_remove_on_mob_delete = FALSE as num
 	/// The typepath to the alert thrown by the status effect when created.
 	/// Status effect "name"s and "description"s are shown to the owner here.
-	var/alert_type = /atom/movable/screen/alert/status_effect
+	var/alert_type = /atom/movable/screen/alert/status_effect //: path|null
 	/// The alert itself, created in [proc/on_creation] (if alert_type is specified).
 	VAR_FINAL/atom/movable/screen/alert/status_effect/linked_alert
 	/// If TRUE, and we have an alert, we will show a duration on the alert

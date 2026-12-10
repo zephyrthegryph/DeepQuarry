@@ -1,5 +1,5 @@
 /// The type the raiders are to steal (a path, so not the objective's mind target).
-/datum/objective/heist/loot/var/loot_path
+/datum/objective/heist/loot/var/loot_path //: path|null
 
 /datum/objective/heist/loot/choose_target()
 	var/loot = "an object"

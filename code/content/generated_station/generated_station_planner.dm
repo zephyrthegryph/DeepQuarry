@@ -56,7 +56,7 @@
 /// DM supplies semantic room and department contracts; Rust exclusively owns
 /// every spatial decision in the returned station specification.
 /datum/generated_station_planner
-	var/error_message
+	var/error_message as text|null
 
 /// The pending plan_async() job's state; plan_poll() polls it every tick while set (every()).
 /datum/generated_station_planner/var/tmp/list/poll_state

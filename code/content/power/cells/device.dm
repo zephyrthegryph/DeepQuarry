@@ -122,7 +122,7 @@ CAPABILITIES(/obj/item/cell/device/weapon/empproof)
 	maxcharge = 5000
 	charge_amount = 130
 	charge_delay = 50
-	var/swaps_to = /obj/item/cell/void
+	var/swaps_to = /obj/item/cell/void //: path|null
 	standard_overlays = FALSE
 
 CAPABILITIES(/obj/item/cell/device/weapon/recharge/alien)

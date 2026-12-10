@@ -15,14 +15,14 @@
 
 
 	max_integrity = 100
-	var/stripe_color
+	var/stripe_color as text|null
 
 	// blend_objects defined on subtypes
 	noblend_objects = list(/obj/machinery/door/window, /obj/machinery/door/firedoor)
 
 	var/default_material = DEFAULT_WALL_MATERIAL as text
 	var/datum/material/material
-	var/grille_type
+	var/grille_type //: path|null
 
 
 /obj/structure/low_wall/draw(datum/look/look)
@@ -119,7 +119,7 @@ MSG_DEF_SELF(low_wall/assembling_window, span_notice("Assembling window..."))
 /// Items align to the click through interaction_click_params(). A cyborg's drag is not this op's.
 /obj/structure/low_wall/proc/interaction_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/AM = A.held
+	var/atom/movable/AM = A.dragged
 	if(AM == user) // climbing is the climb capability's own drag
 		return OP_PASS
 	var/obj/O = AM
@@ -498,9 +498,9 @@ CAPABILITIES(/obj/structure/window/eris)
 /obj/effect/low_wall_spawner
 	name = "low wall spawner"
 
-	var/low_wall_type
-	var/window_type
-	var/grille_type
+	var/low_wall_type //: path|null
+	var/window_type //: path|null
+	var/grille_type //: path|null
 
 	icon = null
 

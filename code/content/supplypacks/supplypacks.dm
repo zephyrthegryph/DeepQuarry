@@ -27,15 +27,15 @@ GLOBAL_LIST_INIT(all_supply_groups, list("Atmospherics",
 								"Voidsuits"))
 
 /datum/supply_pack
-	var/name = null
+	var/name = null as text|null
 	var/desc = "This is a placeholder description." as text	//information on what the crate is/contains
 	// ALLOW(instance_list): d: one per supply pack singleton; every pack has contents
 	var/list/contains = list() // Typepaths, used to actually spawn the contents
 	// ALLOW(instance_list): d: one per supply pack singleton, built from contains
 	var/list/manifest = list() // Object names, used to compile manifests
-	var/cost = null
-	var/containertype = null
-	var/containername = null
+	var/cost = null as num|null
+	var/containertype = null //: path|null
+	var/containername = null as text|null
 	// list of variant strings to apply to consolidated items.
 	var/list/variant_pool = null
 	var/access = null
@@ -44,7 +44,7 @@ GLOBAL_LIST_INIT(all_supply_groups, list("Atmospherics",
 	var/num_contained = 0 as num		//number of items picked to be contained in a /randomised crate
 	/// A mystery lot: the pure loot table (/loot/cargo_lot/...) rolled into the crate on delivery, in place of `contains`.
 	/// Its manifest does not list what came; the crate is appraised as one lot (code/content/loot/tables/cargo_lots.dm).
-	var/lot_table
+	var/lot_table //: path|null
 	var/group = "Miscellaneous" as text
 
 /datum/supply_pack/New()

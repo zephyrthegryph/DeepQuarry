@@ -2,7 +2,7 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 
 /datum/preferences
 	/// The path to the general savefile for this datum
-	var/path
+	var/path as text|null
 	/// Whether or not we allow saving/loading. Used for guests, if they're enabled
 	var/load_and_save = TRUE as num
 	/// Ensures that we always load the last used save, QOL

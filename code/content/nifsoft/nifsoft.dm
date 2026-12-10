@@ -8,13 +8,13 @@
 
 	var/tmp/obj/item/nif/nif	//The NIF that the software is stored in
 
-	var/list_pos				// List position in the nifsoft list
+	var/list_pos as num|null				// List position in the nifsoft list
 
 	var/cost = 1000 as num				// Cost in cash of buying this software from a terminal
 
 	var/vended = TRUE as num			// This is available in NIFSoft Shops at the start of the game
 	var/wear = 1 as num				// The wear (+/- 10% when applied) that this causes to the NIF
-	var/access					// What access they need to buy it, can only set one for ~reasons~
+	var/access as num|null					// What access they need to buy it, can only set one for ~reasons~
 	var/illegal = FALSE as num			// If this is a black-market nifsoft (emag option)
 
 	var/active = FALSE as num			// Whether the active mode of this implant is on
@@ -184,8 +184,8 @@
 		slot_r_hand_str = 'icons/mob/items/righthand_vr.dmi',
 		)
 	w_class = ITEMSIZE_SMALL
-	var/stored_organic = null
-	var/stored_synthetic = null
+	var/stored_organic = null //: path|null
+	var/stored_synthetic = null //: path|null
 
 MSG_DEF(nifsoft/uploading_other, span_notice("You begin uploading %I% into %T%."), span_warning("%U% begins uploading %I% into %T%!"))
 MSG_DEF_SELF(nifsoft/uploading_self, span_notice("You upload %I% into your NIF."))

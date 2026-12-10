@@ -14,7 +14,7 @@ Pipelines + Other Objects -> Pipe network
 	material_total = SHEET_MATERIAL_AMOUNT
 	anchored = TRUE
 	var/nodealert = 0 as num
-	var/power_rating //the maximum amount of power the machine can use to do work, affects how powerful the machine is, in Watts
+	var/power_rating as num|null //the maximum amount of power the machine can use to do work, affects how powerful the machine is, in Watts
 
 	layer = ATMOS_LAYER
 	plane = PLATING_PLANE
@@ -24,7 +24,7 @@ Pipelines + Other Objects -> Pipe network
 	var/piping_layer = PIPING_LAYER_DEFAULT as num // This will replace icon_connect_type at some point ~Leshana
 	var/icon_connect_type = "" as text //"-supply" or "-scrubbers"
 	var/construction_type = null // Type path of the pipe item when this is deconstructed.
-	var/pipe_state // icon_state as a pipe item
+	var/pipe_state as text|null // icon_state as a pipe item
 
 	var/being_loaded = FALSE as num //If the atmos machinery is currently being loaded via a map_template
 

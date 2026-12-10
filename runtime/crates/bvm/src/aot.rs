@@ -856,6 +856,7 @@ pub fn fast_tag(f: &Fast) -> u8 {
         Fast::ForRangeLocal { .. } => 47,
         Fast::CallGlob { .. } => 48,
         Fast::SrcVarsGet { .. } => 49,
+        Fast::GetFlag { .. } => 50,
     }
 }
 
@@ -866,7 +867,8 @@ pub fn fast_tag(f: &Fast) -> u8 {
 /// variant's `op_*` method (no dispatch on the opcode at run time, no frame sized for every operation). [`FALL`], [`LEAVE`]
 /// or the pc to go to.
 #[inline(never)]
-pub fn xk<H: Host, const K: u8, const T: u8>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+#[doc(hidden)]
+pub fn xk_impl<H: Host, const K: u8, const T: u8>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
     set_pc(cx.fib, pc + 1);
     let f = cx.fast[pc];
     let fl = if fast_tag(&f) == K { cx.vm.step(cx.host, cx.fib, &cx.code[pc], f) } else { step_other(cx, pc, f) };
@@ -901,7 +903,8 @@ fn direct_recv<H: Host, const R: u8>(cx: &mut Cx<'_, H>, i: u32) -> Option<crate
 /// receiver), the value is `live()`, the reclaim check follows. A receiver that is not a live object with that storage (null, a
 /// deleted object) runs the interpreter's op (`K`, the decoded form's tag), which raises or answers exactly as before.
 #[inline(never)]
-pub fn field_get<H: Host, const R: u8, const K: u8>(cx: &mut Cx<'_, H>, pc: usize, i: u32, slot: u32) -> usize {
+#[doc(hidden)]
+pub fn field_get_impl<H: Host, const R: u8, const K: u8>(cx: &mut Cx<'_, H>, pc: usize, i: u32, slot: u32) -> usize {
     if let Some(o) = direct_recv::<H, R>(cx, i) {
         if let Some(v) = cx.host.slot_get(o, slot) {
             if R != 3 {
@@ -912,13 +915,14 @@ pub fn field_get<H: Host, const R: u8, const K: u8>(cx: &mut Cx<'_, H>, pc: usiz
             return cx.post(FALL);
         }
     }
-    xk::<H, K, 0>(cx, pc)
+    xk_impl::<H, K, 0>(cx, pc)
 }
 
 /// `recv.name = v` at a direct site (aot-5): the slot is one whose write is a plain store ([`Layout::direct`] with `write`).
 /// As [`field_get`], a receiver that is not a live object with that storage, or an empty stack, runs the interpreter's op.
 #[inline(never)]
-pub fn field_set<H: Host, const R: u8, const K: u8>(cx: &mut Cx<'_, H>, pc: usize, i: u32, slot: u32) -> usize {
+#[doc(hidden)]
+pub fn field_set_impl<H: Host, const R: u8, const K: u8>(cx: &mut Cx<'_, H>, pc: usize, i: u32, slot: u32) -> usize {
     if cx.fib.stack.len() > Vm::frame(cx.fib).base {
         if let Some(o) = direct_recv::<H, R>(cx, i) {
             let v = cx.fib.stack.pop().unwrap_or(Value::Null);
@@ -934,7 +938,7 @@ pub fn field_set<H: Host, const R: u8, const K: u8>(cx: &mut Cx<'_, H>, pc: usiz
             }
         }
     }
-    xk::<H, K, 0>(cx, pc)
+    xk_impl::<H, K, 0>(cx, pc)
 }
 
 /// The variable name of the field form at `pc` (the store check's note, `infer-check` builds only).
@@ -956,7 +960,8 @@ fn step_other<H: Host>(cx: &mut Cx<'_, H>, pc: usize, f: Fast) -> Flow {
 /// The body's fallback arm: interpret the instruction at `pc` exactly as the loop would (the end of the code returns).
 /// [`LEAVE`] or the pc to go to.
 #[inline(never)]
-pub fn fallback<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+#[doc(hidden)]
+pub fn fallback_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
     let proc = Vm::frame(cx.fib).proc.0;
     bump(&mut cx.vm.aot.fallbacks, proc);
     if pc >= cx.code.len() || pc >= cx.fast.len() {
@@ -981,7 +986,8 @@ pub fn fallback<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
 
 /// `Nop` (only the code's last one has code: a body skips the others, the next instruction's check stands for it).
 #[inline(never)]
-pub fn nop<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+#[doc(hidden)]
+pub fn nop_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
     if !cx.begin(pc) {
         return LEAVE;
     }
@@ -990,7 +996,8 @@ pub fn nop<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
 
 /// `Line`: a statement boundary (what `op_line` does).
 #[inline(never)]
-pub fn line<H: Host>(cx: &mut Cx<'_, H>, _pc: usize) -> usize {
+#[doc(hidden)]
+pub fn line_impl<H: Host>(cx: &mut Cx<'_, H>, _pc: usize) -> usize {
     cx.vm.statement_boundary(cx.host, cx.fib);
     cx.post(FALL)
 }
@@ -1017,7 +1024,8 @@ fn slow<H: Host>(cx: &mut Cx<'_, H>, pc: usize, op: u8, n: u32) -> usize {
 
 /// GetVar of a local: a number is pushed as is (`live` and the clone matter only for references).
 #[inline(never)]
-pub fn get_local<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
+#[doc(hidden)]
+pub fn get_local_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
     if let Some(Value::Num(n)) = Vm::frame(cx.fib).locals.get(i as usize) {
         let n = *n;
         cx.fib.stack.push(Value::Num(n));
@@ -1027,7 +1035,8 @@ pub fn get_local<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
 }
 
 #[inline(never)]
-pub fn get_arg<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
+#[doc(hidden)]
+pub fn get_arg_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
     if let Some(Value::Num(n)) = Vm::frame(cx.fib).args.get(i as usize) {
         let n = *n;
         cx.fib.stack.push(Value::Num(n));
@@ -1038,7 +1047,8 @@ pub fn get_arg<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
 
 /// SetVar of a local: a number over a number or null is a plain store (`store_var` lets nothing go for those).
 #[inline(never)]
-pub fn set_local<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
+#[doc(hidden)]
+pub fn set_local_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
     let base = Vm::frame(cx.fib).base;
     if cx.fib.stack.len() > base {
         if let Some(Value::Num(n)) = cx.fib.stack.last() {
@@ -1055,20 +1065,23 @@ pub fn set_local<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
 }
 
 #[inline(never)]
-pub fn push_num<H: Host>(cx: &mut Cx<'_, H>, _pc: usize, n: f32) -> usize {
+#[doc(hidden)]
+pub fn push_num_impl<H: Host>(cx: &mut Cx<'_, H>, _pc: usize, n: f32) -> usize {
     cx.fib.stack.push(Value::Num(n));
     FALL
 }
 
 #[inline(never)]
-pub fn push_null<H: Host>(cx: &mut Cx<'_, H>, _pc: usize) -> usize {
+#[doc(hidden)]
+pub fn push_null_impl<H: Host>(cx: &mut Cx<'_, H>, _pc: usize) -> usize {
     cx.fib.stack.push(Value::Null);
     FALL
 }
 
 /// Not of a number on top (`op_not` for anything else, and for a stack at the frame's base).
 #[inline(never)]
-pub fn not<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+#[doc(hidden)]
+pub fn not_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
     let len = cx.fib.stack.len();
     if len > Vm::frame(cx.fib).base {
         if let Some(Value::Num(n)) = cx.fib.stack.last() {
@@ -1082,7 +1095,8 @@ pub fn not<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
 
 /// Tlt..Tge of two numbers on top: the boolean replaces them.
 #[inline(never)]
-pub fn cmp<H: Host>(cx: &mut Cx<'_, H>, pc: usize, op: u16) -> usize {
+#[doc(hidden)]
+pub fn cmp_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize, op: u16) -> usize {
     let len = cx.fib.stack.len();
     if len >= Vm::frame(cx.fib).base + 2 {
         if let [Value::Num(x), Value::Num(y)] = &cx.fib.stack[len - 2..] {
@@ -1097,7 +1111,8 @@ pub fn cmp<H: Host>(cx: &mut Cx<'_, H>, pc: usize, op: u16) -> usize {
 
 /// Add..Bxor of two numbers on top: the result replaces them.
 #[inline(never)]
-pub fn arith<H: Host>(cx: &mut Cx<'_, H>, pc: usize, op: u16) -> usize {
+#[doc(hidden)]
+pub fn arith_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize, op: u16) -> usize {
     let len = cx.fib.stack.len();
     if len >= Vm::frame(cx.fib).base + 2 {
         if let [Value::Num(x), Value::Num(y)] = &cx.fib.stack[len - 2..] {
@@ -1113,7 +1128,8 @@ pub fn arith<H: Host>(cx: &mut Cx<'_, H>, pc: usize, op: u16) -> usize {
 
 /// Test of a number on top.
 #[inline(never)]
-pub fn test<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+#[doc(hidden)]
+pub fn test_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
     let len = cx.fib.stack.len();
     if len > Vm::frame(cx.fib).base {
         if let Some(v @ Value::Num(_)) = cx.fib.stack.last() {
@@ -1141,7 +1157,8 @@ pub fn flag(fib: &mut Fiber) -> bool {
 /// target, as `op_jmp_back` leaves it, and the body leaves so the loop yields.
 #[cold]
 #[inline(never)]
-pub fn spent<H: Host>(cx: &mut Cx<'_, H>, pc: usize, t: usize) -> usize {
+#[doc(hidden)]
+pub fn spent_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize, t: usize) -> usize {
     set_pc(cx.fib, t);
     cx.leave(pc, Flow::Out(Ok(Step::Next)))
 }
@@ -1207,9 +1224,646 @@ pub fn set_flag_num(fib: &mut Fiber, n: f32) {
 /// body goes on at the frame's pc. [`LEAVE`] or the pc to go to.
 #[cold]
 #[inline(never)]
-pub fn deopt<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+#[doc(hidden)]
+pub fn deopt_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
     set_pc(cx.fib, pc);
     let proc = Vm::frame(cx.fib).proc.0;
     bump(&mut cx.vm.aot.deopts, proc);
-    fallback(cx, pc)
+    fallback_impl(cx, pc)
+}
+
+
+// ---- One copy of the helpers per host (aot-6, `runtime/docs/aot.md` "Building"). ----
+//
+// The bodies are generic over the host and built in eight shard crates. Rust (stable, optimised) does not reuse another crate's
+// copy of a generic function, so each shard compiled its own copy of every helper it called (`xk` with the interpreter's op
+// inlined, the field and cheap helpers): at width 300 about 40-60 s of each shard's code generation. The helpers are now
+// instantiated once per host, in the crate that names the host ([`aot_ops!`] in a `static`), and the bodies call them through
+// that table: the functions below are the bodies' names for them, each one load and an indirect call.
+
+/// A host that generated bodies run on: its table of helper instances ([`aot_ops!`]).
+pub trait AotHost: Host + Sized + 'static {
+    fn aot_ops() -> &'static Ops<Self>;
+}
+
+pub type Op<H> = for<'a, 'b> fn(&'b mut Cx<'a, H>, usize) -> usize;
+pub type OpI<H> = for<'a, 'b> fn(&'b mut Cx<'a, H>, usize, u32) -> usize;
+pub type OpW<H> = for<'a, 'b> fn(&'b mut Cx<'a, H>, usize, u16) -> usize;
+pub type OpF<H> = for<'a, 'b> fn(&'b mut Cx<'a, H>, usize, f32) -> usize;
+pub type OpT<H> = for<'a, 'b> fn(&'b mut Cx<'a, H>, usize, usize) -> usize;
+pub type OpS<H> = for<'a, 'b> fn(&'b mut Cx<'a, H>, usize, u32, u32) -> usize;
+
+/// The out-of-line helpers for one host: `xk` by `K * 4 + T`, the field helpers by `R * 4 + (K - 13)` and `R * 3 + (K - 17)`.
+pub struct Ops<H: 'static> {
+    pub xk: [Op<H>; 204],
+    pub field_get: [OpS<H>; 16],
+    pub field_set: [OpS<H>; 12],
+    pub fallback: Op<H>,
+    pub nop: Op<H>,
+    pub line: Op<H>,
+    pub get_local: OpI<H>,
+    pub get_arg: OpI<H>,
+    pub set_local: OpI<H>,
+    pub push_num: OpF<H>,
+    pub push_null: Op<H>,
+    pub not: Op<H>,
+    pub cmp: OpW<H>,
+    pub arith: OpW<H>,
+    pub test: Op<H>,
+    pub spent: OpT<H>,
+    pub deopt: Op<H>,
+}
+
+/// The helper table of host type `$H`, for a `static` in the crate that defines the host:
+/// `impl AotHost for World { fn aot_ops() -> &'static Ops<World> { static OPS: Ops<World> = aot_ops!(World); &OPS } }`.
+#[macro_export]
+macro_rules! aot_ops {
+    ($H:ty) => {
+        $crate::aot::Ops::<$H> {
+            xk: [
+            $crate::aot::xk_impl::<$H, 0, 0>, $crate::aot::xk_impl::<$H, 0, 1>, $crate::aot::xk_impl::<$H, 0, 2>, $crate::aot::xk_impl::<$H, 0, 3>,
+            $crate::aot::xk_impl::<$H, 1, 0>, $crate::aot::xk_impl::<$H, 1, 1>, $crate::aot::xk_impl::<$H, 1, 2>, $crate::aot::xk_impl::<$H, 1, 3>,
+            $crate::aot::xk_impl::<$H, 2, 0>, $crate::aot::xk_impl::<$H, 2, 1>, $crate::aot::xk_impl::<$H, 2, 2>, $crate::aot::xk_impl::<$H, 2, 3>,
+            $crate::aot::xk_impl::<$H, 3, 0>, $crate::aot::xk_impl::<$H, 3, 1>, $crate::aot::xk_impl::<$H, 3, 2>, $crate::aot::xk_impl::<$H, 3, 3>,
+            $crate::aot::xk_impl::<$H, 4, 0>, $crate::aot::xk_impl::<$H, 4, 1>, $crate::aot::xk_impl::<$H, 4, 2>, $crate::aot::xk_impl::<$H, 4, 3>,
+            $crate::aot::xk_impl::<$H, 5, 0>, $crate::aot::xk_impl::<$H, 5, 1>, $crate::aot::xk_impl::<$H, 5, 2>, $crate::aot::xk_impl::<$H, 5, 3>,
+            $crate::aot::xk_impl::<$H, 6, 0>, $crate::aot::xk_impl::<$H, 6, 1>, $crate::aot::xk_impl::<$H, 6, 2>, $crate::aot::xk_impl::<$H, 6, 3>,
+            $crate::aot::xk_impl::<$H, 7, 0>, $crate::aot::xk_impl::<$H, 7, 1>, $crate::aot::xk_impl::<$H, 7, 2>, $crate::aot::xk_impl::<$H, 7, 3>,
+            $crate::aot::xk_impl::<$H, 8, 0>, $crate::aot::xk_impl::<$H, 8, 1>, $crate::aot::xk_impl::<$H, 8, 2>, $crate::aot::xk_impl::<$H, 8, 3>,
+            $crate::aot::xk_impl::<$H, 9, 0>, $crate::aot::xk_impl::<$H, 9, 1>, $crate::aot::xk_impl::<$H, 9, 2>, $crate::aot::xk_impl::<$H, 9, 3>,
+            $crate::aot::xk_impl::<$H, 10, 0>, $crate::aot::xk_impl::<$H, 10, 1>, $crate::aot::xk_impl::<$H, 10, 2>, $crate::aot::xk_impl::<$H, 10, 3>,
+            $crate::aot::xk_impl::<$H, 11, 0>, $crate::aot::xk_impl::<$H, 11, 1>, $crate::aot::xk_impl::<$H, 11, 2>, $crate::aot::xk_impl::<$H, 11, 3>,
+            $crate::aot::xk_impl::<$H, 12, 0>, $crate::aot::xk_impl::<$H, 12, 1>, $crate::aot::xk_impl::<$H, 12, 2>, $crate::aot::xk_impl::<$H, 12, 3>,
+            $crate::aot::xk_impl::<$H, 13, 0>, $crate::aot::xk_impl::<$H, 13, 1>, $crate::aot::xk_impl::<$H, 13, 2>, $crate::aot::xk_impl::<$H, 13, 3>,
+            $crate::aot::xk_impl::<$H, 14, 0>, $crate::aot::xk_impl::<$H, 14, 1>, $crate::aot::xk_impl::<$H, 14, 2>, $crate::aot::xk_impl::<$H, 14, 3>,
+            $crate::aot::xk_impl::<$H, 15, 0>, $crate::aot::xk_impl::<$H, 15, 1>, $crate::aot::xk_impl::<$H, 15, 2>, $crate::aot::xk_impl::<$H, 15, 3>,
+            $crate::aot::xk_impl::<$H, 16, 0>, $crate::aot::xk_impl::<$H, 16, 1>, $crate::aot::xk_impl::<$H, 16, 2>, $crate::aot::xk_impl::<$H, 16, 3>,
+            $crate::aot::xk_impl::<$H, 17, 0>, $crate::aot::xk_impl::<$H, 17, 1>, $crate::aot::xk_impl::<$H, 17, 2>, $crate::aot::xk_impl::<$H, 17, 3>,
+            $crate::aot::xk_impl::<$H, 18, 0>, $crate::aot::xk_impl::<$H, 18, 1>, $crate::aot::xk_impl::<$H, 18, 2>, $crate::aot::xk_impl::<$H, 18, 3>,
+            $crate::aot::xk_impl::<$H, 19, 0>, $crate::aot::xk_impl::<$H, 19, 1>, $crate::aot::xk_impl::<$H, 19, 2>, $crate::aot::xk_impl::<$H, 19, 3>,
+            $crate::aot::xk_impl::<$H, 20, 0>, $crate::aot::xk_impl::<$H, 20, 1>, $crate::aot::xk_impl::<$H, 20, 2>, $crate::aot::xk_impl::<$H, 20, 3>,
+            $crate::aot::xk_impl::<$H, 21, 0>, $crate::aot::xk_impl::<$H, 21, 1>, $crate::aot::xk_impl::<$H, 21, 2>, $crate::aot::xk_impl::<$H, 21, 3>,
+            $crate::aot::xk_impl::<$H, 22, 0>, $crate::aot::xk_impl::<$H, 22, 1>, $crate::aot::xk_impl::<$H, 22, 2>, $crate::aot::xk_impl::<$H, 22, 3>,
+            $crate::aot::xk_impl::<$H, 23, 0>, $crate::aot::xk_impl::<$H, 23, 1>, $crate::aot::xk_impl::<$H, 23, 2>, $crate::aot::xk_impl::<$H, 23, 3>,
+            $crate::aot::xk_impl::<$H, 24, 0>, $crate::aot::xk_impl::<$H, 24, 1>, $crate::aot::xk_impl::<$H, 24, 2>, $crate::aot::xk_impl::<$H, 24, 3>,
+            $crate::aot::xk_impl::<$H, 25, 0>, $crate::aot::xk_impl::<$H, 25, 1>, $crate::aot::xk_impl::<$H, 25, 2>, $crate::aot::xk_impl::<$H, 25, 3>,
+            $crate::aot::xk_impl::<$H, 26, 0>, $crate::aot::xk_impl::<$H, 26, 1>, $crate::aot::xk_impl::<$H, 26, 2>, $crate::aot::xk_impl::<$H, 26, 3>,
+            $crate::aot::xk_impl::<$H, 27, 0>, $crate::aot::xk_impl::<$H, 27, 1>, $crate::aot::xk_impl::<$H, 27, 2>, $crate::aot::xk_impl::<$H, 27, 3>,
+            $crate::aot::xk_impl::<$H, 28, 0>, $crate::aot::xk_impl::<$H, 28, 1>, $crate::aot::xk_impl::<$H, 28, 2>, $crate::aot::xk_impl::<$H, 28, 3>,
+            $crate::aot::xk_impl::<$H, 29, 0>, $crate::aot::xk_impl::<$H, 29, 1>, $crate::aot::xk_impl::<$H, 29, 2>, $crate::aot::xk_impl::<$H, 29, 3>,
+            $crate::aot::xk_impl::<$H, 30, 0>, $crate::aot::xk_impl::<$H, 30, 1>, $crate::aot::xk_impl::<$H, 30, 2>, $crate::aot::xk_impl::<$H, 30, 3>,
+            $crate::aot::xk_impl::<$H, 31, 0>, $crate::aot::xk_impl::<$H, 31, 1>, $crate::aot::xk_impl::<$H, 31, 2>, $crate::aot::xk_impl::<$H, 31, 3>,
+            $crate::aot::xk_impl::<$H, 32, 0>, $crate::aot::xk_impl::<$H, 32, 1>, $crate::aot::xk_impl::<$H, 32, 2>, $crate::aot::xk_impl::<$H, 32, 3>,
+            $crate::aot::xk_impl::<$H, 33, 0>, $crate::aot::xk_impl::<$H, 33, 1>, $crate::aot::xk_impl::<$H, 33, 2>, $crate::aot::xk_impl::<$H, 33, 3>,
+            $crate::aot::xk_impl::<$H, 34, 0>, $crate::aot::xk_impl::<$H, 34, 1>, $crate::aot::xk_impl::<$H, 34, 2>, $crate::aot::xk_impl::<$H, 34, 3>,
+            $crate::aot::xk_impl::<$H, 35, 0>, $crate::aot::xk_impl::<$H, 35, 1>, $crate::aot::xk_impl::<$H, 35, 2>, $crate::aot::xk_impl::<$H, 35, 3>,
+            $crate::aot::xk_impl::<$H, 36, 0>, $crate::aot::xk_impl::<$H, 36, 1>, $crate::aot::xk_impl::<$H, 36, 2>, $crate::aot::xk_impl::<$H, 36, 3>,
+            $crate::aot::xk_impl::<$H, 37, 0>, $crate::aot::xk_impl::<$H, 37, 1>, $crate::aot::xk_impl::<$H, 37, 2>, $crate::aot::xk_impl::<$H, 37, 3>,
+            $crate::aot::xk_impl::<$H, 38, 0>, $crate::aot::xk_impl::<$H, 38, 1>, $crate::aot::xk_impl::<$H, 38, 2>, $crate::aot::xk_impl::<$H, 38, 3>,
+            $crate::aot::xk_impl::<$H, 39, 0>, $crate::aot::xk_impl::<$H, 39, 1>, $crate::aot::xk_impl::<$H, 39, 2>, $crate::aot::xk_impl::<$H, 39, 3>,
+            $crate::aot::xk_impl::<$H, 40, 0>, $crate::aot::xk_impl::<$H, 40, 1>, $crate::aot::xk_impl::<$H, 40, 2>, $crate::aot::xk_impl::<$H, 40, 3>,
+            $crate::aot::xk_impl::<$H, 41, 0>, $crate::aot::xk_impl::<$H, 41, 1>, $crate::aot::xk_impl::<$H, 41, 2>, $crate::aot::xk_impl::<$H, 41, 3>,
+            $crate::aot::xk_impl::<$H, 42, 0>, $crate::aot::xk_impl::<$H, 42, 1>, $crate::aot::xk_impl::<$H, 42, 2>, $crate::aot::xk_impl::<$H, 42, 3>,
+            $crate::aot::xk_impl::<$H, 43, 0>, $crate::aot::xk_impl::<$H, 43, 1>, $crate::aot::xk_impl::<$H, 43, 2>, $crate::aot::xk_impl::<$H, 43, 3>,
+            $crate::aot::xk_impl::<$H, 44, 0>, $crate::aot::xk_impl::<$H, 44, 1>, $crate::aot::xk_impl::<$H, 44, 2>, $crate::aot::xk_impl::<$H, 44, 3>,
+            $crate::aot::xk_impl::<$H, 45, 0>, $crate::aot::xk_impl::<$H, 45, 1>, $crate::aot::xk_impl::<$H, 45, 2>, $crate::aot::xk_impl::<$H, 45, 3>,
+            $crate::aot::xk_impl::<$H, 46, 0>, $crate::aot::xk_impl::<$H, 46, 1>, $crate::aot::xk_impl::<$H, 46, 2>, $crate::aot::xk_impl::<$H, 46, 3>,
+            $crate::aot::xk_impl::<$H, 47, 0>, $crate::aot::xk_impl::<$H, 47, 1>, $crate::aot::xk_impl::<$H, 47, 2>, $crate::aot::xk_impl::<$H, 47, 3>,
+            $crate::aot::xk_impl::<$H, 48, 0>, $crate::aot::xk_impl::<$H, 48, 1>, $crate::aot::xk_impl::<$H, 48, 2>, $crate::aot::xk_impl::<$H, 48, 3>,
+            $crate::aot::xk_impl::<$H, 49, 0>, $crate::aot::xk_impl::<$H, 49, 1>, $crate::aot::xk_impl::<$H, 49, 2>, $crate::aot::xk_impl::<$H, 49, 3>,
+            $crate::aot::xk_impl::<$H, 50, 0>, $crate::aot::xk_impl::<$H, 50, 1>, $crate::aot::xk_impl::<$H, 50, 2>, $crate::aot::xk_impl::<$H, 50, 3>
+            ],
+            field_get: [
+            $crate::aot::field_get_impl::<$H, 0, 13>, $crate::aot::field_get_impl::<$H, 0, 14>, $crate::aot::field_get_impl::<$H, 0, 15>, $crate::aot::field_get_impl::<$H, 0, 16>,
+            $crate::aot::field_get_impl::<$H, 1, 13>, $crate::aot::field_get_impl::<$H, 1, 14>, $crate::aot::field_get_impl::<$H, 1, 15>, $crate::aot::field_get_impl::<$H, 1, 16>,
+            $crate::aot::field_get_impl::<$H, 2, 13>, $crate::aot::field_get_impl::<$H, 2, 14>, $crate::aot::field_get_impl::<$H, 2, 15>, $crate::aot::field_get_impl::<$H, 2, 16>,
+            $crate::aot::field_get_impl::<$H, 3, 13>, $crate::aot::field_get_impl::<$H, 3, 14>, $crate::aot::field_get_impl::<$H, 3, 15>, $crate::aot::field_get_impl::<$H, 3, 16>
+            ],
+            field_set: [
+            $crate::aot::field_set_impl::<$H, 0, 17>, $crate::aot::field_set_impl::<$H, 0, 18>, $crate::aot::field_set_impl::<$H, 0, 19>,
+            $crate::aot::field_set_impl::<$H, 1, 17>, $crate::aot::field_set_impl::<$H, 1, 18>, $crate::aot::field_set_impl::<$H, 1, 19>,
+            $crate::aot::field_set_impl::<$H, 2, 17>, $crate::aot::field_set_impl::<$H, 2, 18>, $crate::aot::field_set_impl::<$H, 2, 19>,
+            $crate::aot::field_set_impl::<$H, 3, 17>, $crate::aot::field_set_impl::<$H, 3, 18>, $crate::aot::field_set_impl::<$H, 3, 19>
+            ],
+            fallback: $crate::aot::fallback_impl::<$H>,
+            nop: $crate::aot::nop_impl::<$H>,
+            line: $crate::aot::line_impl::<$H>,
+            get_local: $crate::aot::get_local_impl::<$H>,
+            get_arg: $crate::aot::get_arg_impl::<$H>,
+            set_local: $crate::aot::set_local_impl::<$H>,
+            push_num: $crate::aot::push_num_impl::<$H>,
+            push_null: $crate::aot::push_null_impl::<$H>,
+            not: $crate::aot::not_impl::<$H>,
+            cmp: $crate::aot::cmp_impl::<$H>,
+            arith: $crate::aot::arith_impl::<$H>,
+            test: $crate::aot::test_impl::<$H>,
+            spent: $crate::aot::spent_impl::<$H>,
+            deopt: $crate::aot::deopt_impl::<$H>,
+        }
+    };
+}
+
+#[inline(always)]
+pub fn xk<H: AotHost, const K: u8, const T: u8>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    (H::aot_ops().xk[K as usize * 4 + T as usize])(cx, pc)
+}
+#[inline(always)]
+pub fn field_get<H: AotHost, const R: u8, const K: u8>(cx: &mut Cx<'_, H>, pc: usize, i: u32, slot: u32) -> usize {
+    (H::aot_ops().field_get[R as usize * 4 + (K as usize - 13)])(cx, pc, i, slot)
+}
+#[inline(always)]
+pub fn field_set<H: AotHost, const R: u8, const K: u8>(cx: &mut Cx<'_, H>, pc: usize, i: u32, slot: u32) -> usize {
+    (H::aot_ops().field_set[R as usize * 3 + (K as usize - 17)])(cx, pc, i, slot)
+}
+#[inline(always)]
+pub fn fallback<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    (H::aot_ops().fallback)(cx, pc)
+}
+#[inline(always)]
+pub fn deopt<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    (H::aot_ops().deopt)(cx, pc)
+}
+#[inline(always)]
+pub fn spent<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, t: usize) -> usize {
+    (H::aot_ops().spent)(cx, pc, t)
+}
+
+// ---- The cheap ops, in place (aot-7, `runtime/docs/aot.md` "Inline ops"). ----
+//
+// The bodies call these by name and each is `#[inline(always)]`, so its common case is written into the body: what the op's
+// method does for those values, the frame read in place, the operands constants, no call. Nothing a common case does can make
+// a reclaim pass due (no count reaches zero and nothing held is let go: it moves nulls, numbers, texts and handles, and the
+// value stack does not count what it holds), so no check follows, as after a number run. Any other case (a deleted object, a
+// store that lets a reference go, a slot past the end, an empty stack) calls the op's helper through the table, which runs the
+// op's method and the check: the behaviour stays the method's.
+
+/// Shorten the value stack by one when its top holds nothing to drop (null, a number, an object or list handle).
+#[inline(always)]
+fn drop_plain_top(fib: &mut Fiber, len: usize) {
+    debug_assert!(len == fib.stack.len() && matches!(fib.stack[len - 1], Value::Null | Value::Num(_) | Value::Obj(_) | Value::List(_)));
+    // SAFETY: `len` is the stack's length and its last value has no drop glue (null, a number, a `Copy` handle), so the
+    // shorter length is what `pop` and dropping the value would leave.
+    unsafe { fib.stack.set_len(len - 1) }
+}
+
+/// What `op_get_local`, `op_get_arg`, `op_get_src` and `op_get_global` push for the value a slot holds (`Vm::live`: an
+/// object not deleted); `None`: the helper's path (a deleted object reads as null there, a missing slot as null).
+#[inline(always)]
+fn plain_read<H: Host>(host: &H, v: Option<&Value>) -> Option<Value> {
+    match v {
+        Some(Value::Num(n)) => Some(Value::Num(*n)),
+        Some(Value::Null) => Some(Value::Null),
+        Some(Value::Obj(o)) if !host.is_deleted(*o) => Some(Value::Obj(*o)),
+        Some(Value::List(l)) => Some(Value::List(*l)),
+        Some(Value::Str(s)) => Some(Value::Str(s.clone())),
+        _ => None,
+    }
+}
+
+/// `Value::truthy` of a value with no drop glue; `None` for text and the other kinds (the helper's path).
+#[inline(always)]
+fn plain_truth(v: &Value) -> Option<bool> {
+    match v {
+        Value::Null => Some(false),
+        Value::Num(n) => Some(*n != 0.0),
+        Value::Obj(_) | Value::List(_) => Some(true),
+        _ => None,
+    }
+}
+
+/// The top of the value stack above the running frame's base, with the stack's length.
+#[inline(always)]
+fn top(fib: &mut Fiber) -> Option<(&Value, usize)> {
+    let base = Vm::frame(fib).base;
+    let len = fib.stack.len();
+    (len > base).then(|| (&fib.stack[len - 1], len))
+}
+
+/// `Nop` (the code's last one: the others are not emitted).
+#[inline(always)]
+pub fn nop<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    (H::aot_ops().nop)(cx, pc)
+}
+
+/// `Line` (`op_line`, `Vm::statement_boundary`): a pass becomes due only when the zero table has entries or this frame may have
+/// let go of something the last pass kept for it; then, and when a pass is due already, the helper marks it and runs it.
+#[inline(always)]
+pub fn line<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    let deep = cx.fib.frames.len() <= cx.vm.kept_depth;
+    let rc = &cx.host.lists().rc;
+    if deep || rc.due || !rc.zero.is_empty() {
+        return (H::aot_ops().line)(cx, pc);
+    }
+    FALL
+}
+
+#[inline(always)]
+pub fn get_local<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
+    match plain_read(&*cx.host, Vm::frame(cx.fib).locals.get(i as usize)) {
+        Some(v) => {
+            cx.fib.stack.push(v);
+            FALL
+        }
+        None => (H::aot_ops().get_local)(cx, pc, i),
+    }
+}
+
+#[inline(always)]
+pub fn get_arg<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
+    match plain_read(&*cx.host, Vm::frame(cx.fib).args.get(i as usize)) {
+        Some(v) => {
+            cx.fib.stack.push(v);
+            FALL
+        }
+        None => (H::aot_ops().get_arg)(cx, pc, i),
+    }
+}
+
+/// `src` (decoded `GetSrc`, tag 7).
+#[inline(always)]
+pub fn get_src<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    match plain_read(&*cx.host, Some(&Vm::frame(cx.fib).src)) {
+        Some(v) => {
+            cx.fib.stack.push(v);
+            FALL
+        }
+        None => xk::<H, 7, 0>(cx, pc),
+    }
+}
+
+/// A global (decoded `GetGlobal`, tag 8): its index is an image id, read from the decoded form.
+#[inline(always)]
+pub fn get_global<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    if let Some(Fast::GetGlobal(g)) = cx.fast.get(pc) {
+        if let Some(v) = plain_read(&*cx.host, cx.vm.globals.get(*g as usize)) {
+            cx.fib.stack.push(v);
+            return FALL;
+        }
+    }
+    xk::<H, 8, 0>(cx, pc)
+}
+
+/// A text constant (decoded `PushStr`, tag 27): its string is an image id, read from the decoded form.
+#[inline(always)]
+pub fn push_str<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    if let Some(Fast::PushStr(s)) = cx.fast.get(pc) {
+        let t = cx.vm.str_value(*s);
+        cx.fib.stack.push(Value::Str(t));
+        return FALL;
+    }
+    xk::<H, 27, 0>(cx, pc)
+}
+
+/// SetVar of a local: null or a number over null or a number (`store_var` lets nothing go and moves no register for those).
+#[inline(always)]
+pub fn set_local<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
+    if let Some((v, len)) = top(cx.fib) {
+        let v = match v {
+            Value::Null => Some(Value::Null),
+            Value::Num(n) => Some(Value::Num(*n)),
+            _ => None,
+        };
+        if let Some(v) = v {
+            let f = Vm::frame(cx.fib);
+            if let Some(slot @ (Value::Num(_) | Value::Null)) = f.locals.get_mut(i as usize) {
+                infer_note!(cx.host, crate::infercheck::Place::Local(f.proc, i), &v);
+                *slot = v;
+                drop_plain_top(cx.fib, len);
+                return FALL;
+            }
+        }
+    }
+    (H::aot_ops().set_local)(cx, pc, i)
+}
+
+#[inline(always)]
+pub fn push_num<H: AotHost>(cx: &mut Cx<'_, H>, _pc: usize, n: f32) -> usize {
+    cx.fib.stack.push(Value::Num(n));
+    FALL
+}
+
+#[inline(always)]
+pub fn push_null<H: AotHost>(cx: &mut Cx<'_, H>, _pc: usize) -> usize {
+    cx.fib.stack.push(Value::Null);
+    FALL
+}
+
+/// `Test`: the top's truth into the flag register.
+#[inline(always)]
+pub fn test<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    if let Some((v, len)) = top(cx.fib) {
+        if let Some(t) = plain_truth(v) {
+            drop_plain_top(cx.fib, len);
+            Vm::frame(cx.fib).flag = t;
+            return FALL;
+        }
+    }
+    (H::aot_ops().test)(cx, pc)
+}
+
+/// `Not`: the top's falsity replaces it.
+#[inline(always)]
+pub fn not<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    if let Some((v, len)) = top(cx.fib) {
+        if let Some(t) = plain_truth(v) {
+            cx.fib.stack[len - 1] = Value::bool(!t);
+            return FALL;
+        }
+    }
+    (H::aot_ops().not)(cx, pc)
+}
+
+/// `IsNull` (tag 29): whether the top is null replaces it.
+#[inline(always)]
+pub fn is_null<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    if let Some((v, len)) = top(cx.fib) {
+        if plain_truth(v).is_some() {
+            let r = matches!(v, Value::Null);
+            cx.fib.stack[len - 1] = Value::bool(r);
+            return FALL;
+        }
+    }
+    xk::<H, 29, 0>(cx, pc)
+}
+
+/// `Pop` (tag 34) of a value that is no object or list (`op_pop` lets an object or list go: the helper).
+#[inline(always)]
+pub fn pop<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    if let Some((v, len)) = top(cx.fib) {
+        if matches!(v, Value::Null | Value::Num(_)) {
+            drop_plain_top(cx.fib, len);
+            return FALL;
+        }
+    }
+    xk::<H, 34, 0>(cx, pc)
+}
+
+/// `JmpOr` (`OR`: a true top jumps to `t` and stays, a false one is dropped) and `JmpAnd` (`AND`: the reverse); `OR` is
+/// `jump_if` true. [`FALL`] or `t`; the helper (tags 30, 31) for text and the other kinds.
+#[inline(always)]
+pub fn jmp_or_and<H: AotHost, const OR: bool>(cx: &mut Cx<'_, H>, pc: usize, t: usize) -> usize {
+    if let Some((v, len)) = top(cx.fib) {
+        if let Some(b) = plain_truth(v) {
+            if b == OR {
+                return t;
+            }
+            drop_plain_top(cx.fib, len);
+            return FALL;
+        }
+    }
+    if OR { xk::<H, 30, 2>(cx, pc) } else { xk::<H, 31, 2>(cx, pc) }
+}
+
+/// Tlt..Tge of two numbers on top: the boolean replaces them.
+#[inline(always)]
+pub fn cmp<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, op: u16) -> usize {
+    let len = cx.fib.stack.len();
+    if len >= Vm::frame(cx.fib).base + 2 {
+        if let [Value::Num(x), Value::Num(y)] = &cx.fib.stack[len - 2..] {
+            let r = Vm::cmp_num(op, *x, *y);
+            cx.fib.stack[len - 2] = Value::bool(r);
+            drop_plain_top(cx.fib, len);
+            return FALL;
+        }
+    }
+    (H::aot_ops().cmp)(cx, pc, op)
+}
+
+/// Add..Bxor of two numbers on top: the result replaces them.
+#[inline(always)]
+pub fn arith<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, op: u16) -> usize {
+    let len = cx.fib.stack.len();
+    if len >= Vm::frame(cx.fib).base + 2 {
+        if let [Value::Num(x), Value::Num(y)] = &cx.fib.stack[len - 2..] {
+            if let Some(r) = Vm::arith_num(op, *x, *y) {
+                cx.fib.stack[len - 2] = Value::Num(r);
+                drop_plain_top(cx.fib, len);
+                return FALL;
+            }
+        }
+    }
+    (H::aot_ops().arith)(cx, pc, op)
+}
+
+// ---- The operand stack in Rust locals (aot-7, `runtime/docs/aot.md` "Values in Rust locals"). ----
+//
+// Inside an arm the generator keeps the values the interpreter would push in Rust locals (`aot-gen` `Virt`): a read makes the
+// value the op would push, an op that consumes it takes it, and anything that can look at the fiber's stack (an op run through
+// a helper, a reclaim pass, a check that fails) first gets the values pushed in order, so every place the interpreter can
+// observe holds what it would hold. The frame itself is written as each op writes it (locals, flag, eval), never later.
+
+/// What `op_get_local` pushes for local `i`.
+#[inline(always)]
+pub fn read_local<H: Host>(cx: &mut Cx<'_, H>, i: u32) -> Value {
+    match Vm::frame(cx.fib).locals.get(i as usize) {
+        Some(Value::Num(n)) => Value::Num(*n),
+        Some(Value::Obj(o)) => {
+            let o = *o;
+            if cx.host.is_deleted(o) { Value::Null } else { Value::Obj(o) }
+        }
+        Some(v) => v.clone(),
+        None => Value::Null,
+    }
+}
+
+/// What `op_get_arg` pushes for argument `i`.
+#[inline(always)]
+pub fn read_arg<H: Host>(cx: &mut Cx<'_, H>, i: u32) -> Value {
+    match Vm::frame(cx.fib).args.get(i as usize) {
+        Some(Value::Num(n)) => Value::Num(*n),
+        Some(Value::Obj(o)) => {
+            let o = *o;
+            if cx.host.is_deleted(o) { Value::Null } else { Value::Obj(o) }
+        }
+        Some(v) => v.clone(),
+        None => Value::Null,
+    }
+}
+
+/// What `op_get_src` pushes.
+#[inline(always)]
+pub fn read_src<H: Host>(cx: &mut Cx<'_, H>) -> Value {
+    match &Vm::frame(cx.fib).src {
+        Value::Obj(o) => {
+            let o = *o;
+            if cx.host.is_deleted(o) { Value::Null } else { Value::Obj(o) }
+        }
+        v => v.clone(),
+    }
+}
+
+/// What `op_get_global` pushes for the `GetGlobal` at `pc`. The global's index is an image id, read from the decoded form (a
+/// body serves every proc of its shape, in any image); `None` when the form is not that (the body interprets the op).
+#[inline(always)]
+pub fn read_global<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> Option<Value> {
+    let Some(Fast::GetGlobal(g)) = cx.fast.get(pc) else { return None };
+    Some(match cx.vm.globals.get(*g as usize) {
+        Some(Value::Num(n)) => Value::Num(*n),
+        Some(Value::Obj(o)) => {
+            let o = *o;
+            if cx.host.is_deleted(o) { Value::Null } else { Value::Obj(o) }
+        }
+        Some(v) => v.clone(),
+        None => Value::Null,
+    })
+}
+
+/// A `GetGlobal` at `pc` of a global the type table proves holds only numbers or null (aot-8): the number, or `None` when it
+/// holds anything else (the body interprets the op).
+#[inline(always)]
+pub fn global_num<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> Option<f32> {
+    let Some(Fast::GetGlobal(g)) = cx.fast.get(pc) else { return None };
+    match cx.vm.globals.get(*g as usize) {
+        Some(Value::Num(n)) => Some(*n),
+        _ => None,
+    }
+}
+
+/// What `op_push_str` pushes for the `PushStr` at `pc` (the string is an image id, read from the decoded form, as for globals).
+#[inline(always)]
+pub fn text<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> Option<Value> {
+    let Some(Fast::PushStr(s)) = cx.fast.get(pc) else { return None };
+    let s = *s;
+    Some(Value::Str(cx.vm.str_value(s)))
+}
+
+/// `op_set_local` with the value in hand: null or a number over null or a number is a plain store; anything else is
+/// `store_var` (which may let the old value go: the caller checks for a due pass after it).
+#[inline(always)]
+pub fn store_local<H: Host>(cx: &mut Cx<'_, H>, i: u32, v: Value) {
+    let depth = cx.fib.frames.len();
+    let f = Vm::frame(cx.fib);
+    if matches!(v, Value::Null | Value::Num(_)) {
+        if let Some(slot @ (Value::Num(_) | Value::Null)) = f.locals.get_mut(i as usize) {
+            infer_note!(cx.host, crate::infercheck::Place::Local(f.proc, i), &v);
+            *slot = v;
+            return;
+        }
+    }
+    store_local_slow(cx.vm, cx.host, f, depth, i, v);
+}
+
+#[inline(never)]
+fn store_local_slow<H: Host>(vm: &mut Vm, host: &mut H, f: &mut crate::vm::Frame, depth: usize, i: u32, v: Value) {
+    let i = i as usize;
+    if i >= f.locals.len() {
+        f.locals.resize(i + 1, Value::Null);
+    }
+    vm.store_var(host, f, depth, false, i, v);
+}
+
+/// `op_pop` with the value in hand: an object or list is let go (the caller checks for a due pass after it).
+#[inline(always)]
+pub fn discard<H: Host>(cx: &mut Cx<'_, H>, v: Value) {
+    if matches!(v, Value::Obj(_) | Value::List(_)) {
+        let frame = cx.fib.frames.len().saturating_sub(1);
+        cx.vm.let_go(cx.host, &v, frame);
+    }
+}
+
+/// The interpreter's check before the next instruction, when the body holds no values: a due pass runs here. [`LEAVE`] when
+/// it changed the frame on top, else [`FALL`].
+#[inline(always)]
+pub fn settle<H: Host>(cx: &mut Cx<'_, H>) -> usize {
+    cx.post(FALL)
+}
+
+/// Whether a reclaim pass is due before the next instruction (the body holds values: it pushes them and goes back to the
+/// dispatcher at the next instruction, whose fallback runs the pass as the loop would).
+#[inline(always)]
+pub fn pass_due<H: Host>(cx: &mut Cx<'_, H>) -> bool {
+    cx.vm.nest == 0 && cx.host.lists().rc.due
+}
+
+/// `op_line` when the body holds values: `true` when it marked a pass due (the body pushes and goes back to the dispatcher).
+#[inline(always)]
+pub fn line_marks<H: Host>(cx: &mut Cx<'_, H>) -> bool {
+    let deep = cx.fib.frames.len() <= cx.vm.kept_depth;
+    let rc = &mut cx.host.lists().rc;
+    if deep || !rc.zero.is_empty() {
+        rc.due = true;
+    }
+    cx.vm.nest == 0 && rc.due
+}
+
+/// A value back onto the fiber's stack (the body's values are pushed before anything that can look at the stack).
+#[inline(always)]
+pub fn push_v(fib: &mut Fiber, v: Value) {
+    fib.stack.push(v);
+}
+
+/// `Test` of a value in hand: its truth into the flag register, and for the body's jump.
+#[inline(always)]
+pub fn test_v(fib: &mut Fiber, v: Value) -> bool {
+    let t = v.truthy();
+    Vm::frame(fib).flag = t;
+    t
+}
+
+/// `Test` of a number in hand.
+#[inline(always)]
+pub fn test_n(fib: &mut Fiber, n: f32) -> bool {
+    let t = Value::Num(n).truthy();
+    Vm::frame(fib).flag = t;
+    t
+}
+
+/// The number a value is, when it is one (a number run reading a value in hand).
+#[inline(always)]
+pub fn as_num(v: &Value) -> Option<f32> {
+    match v {
+        Value::Num(n) => Some(*n),
+        _ => None,
+    }
+}
+
+/// What `Not` pushes for a value in hand, as a number.
+#[inline(always)]
+pub fn not_n(v: Value) -> f32 {
+    if v.truthy() { 0.0 } else { 1.0 }
+}
+
+/// What `IsNull` pushes for a value in hand, as a number.
+#[inline(always)]
+pub fn null_n(v: Value) -> f32 {
+    if v.is_null() { 1.0 } else { 0.0 }
+}
+
+/// A direct field read with the value in hand (what `field_get` pushes, aot-5): `None` when the receiver is not a live object
+/// with that storage (the body interprets the op). The caller checks for a due pass after it (the Cache register moved).
+#[inline(always)]
+pub fn field_in_hand<H: Host, const R: u8>(cx: &mut Cx<'_, H>, i: u32, slot: u32) -> Option<Value> {
+    let o = direct_recv::<H, R>(cx, i)?;
+    let v = cx.host.slot_get(o, slot)?;
+    if R != 3 {
+        cx.vm.set_cache(cx.host, cx.fib, Value::Obj(o));
+    }
+    Some(Vm::live(cx.host, v))
+}
+
+/// A direct field read of a field the type table proves holds only numbers or null (aot-8): the number, or `None` (nothing
+/// done) when the receiver is not a live object with that storage or the slot holds anything but a number (a null, or a
+/// wrong table): the body interprets the op. The caller checks for a due pass after it (the Cache register moved).
+#[inline(always)]
+pub fn field_num<H: Host, const R: u8>(cx: &mut Cx<'_, H>, i: u32, slot: u32) -> Option<f32> {
+    let o = direct_recv::<H, R>(cx, i)?;
+    let Some(Value::Num(n)) = cx.host.slot_get(o, slot) else { return None };
+    if R != 3 {
+        cx.vm.set_cache(cx.host, cx.fib, Value::Obj(o));
+    }
+    Some(n)
+}
+
+/// A direct field write (what `field_set` does, aot-5) of the value in hand (aot-8): `Err` with the value, nothing done, when
+/// the receiver is not a live object with that storage (the body pushes it and interprets the op). The caller checks for a
+/// due pass after it (the slot's old value went, the Cache register moved).
+#[inline(always)]
+pub fn field_put<H: Host, const R: u8>(cx: &mut Cx<'_, H>, _pc: usize, i: u32, slot: u32, v: Value) -> Result<(), Value> {
+    let Some(o) = direct_recv::<H, R>(cx, i) else { return Err(v) };
+    infer_note!(cx.host, crate::infercheck::Place::Field(cx.host.type_of(o), field_name(cx, _pc)), &v);
+    cx.host.slot_put(o, slot, v)?;
+    if R != 3 {
+        cx.vm.set_cache(cx.host, cx.fib, Value::Obj(o));
+    }
+    Ok(())
 }

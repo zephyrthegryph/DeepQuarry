@@ -6,7 +6,7 @@ SERIAL_DEF(market, 1, FALSE)
 /// not require dedicated export items or shipment machinery.
 /datum/cargo_market_profile
 	abstract_type = /datum/cargo_market_profile
-	var/id
+	var/id as text|null
 	var/name = "General freight" as text
 	var/description = "Commercially useful station freight." as text
 	var/minimum_units = 4 as num
@@ -126,10 +126,10 @@ TYPE_TABLE(/datum/cargo_market_profile/frontier_salvage, accepted_type_paths, li
 /// round objects generated from these capabilities.
 /datum/cargo_market_counterparty
 	abstract_type = /datum/cargo_market_counterparty
-	var/id
-	var/name
-	var/faction_id
-	var/description
+	var/id as text|null
+	var/name as text|null
+	var/faction_id as text|null
+	var/description as text|null
 	var/seller_price_multiplier = 1 as num
 	var/buyer_price_multiplier = 1 as num
 	var/covert = FALSE as num
@@ -269,7 +269,7 @@ TYPE_TABLE(/datum/cargo_market_counterparty/veymed, seller_groups, list("Medical
 TYPE_TABLE(/datum/cargo_market_counterparty/veymed, buyer_profiles, list(/datum/cargo_market_profile/medical_goods, /datum/cargo_market_profile/research_goods))
 
 /datum/cargo_market_listing
-	var/id
+	var/id as text|null
 	var/counterparty_id
 	var/datum/supply_pack/pack
 	var/unit_price = 0 as num
@@ -281,7 +281,7 @@ TYPE_TABLE(/datum/cargo_market_counterparty/veymed, buyer_profiles, list(/datum/
 	var/retired = FALSE as num
 
 /datum/cargo_market_bid
-	var/id
+	var/id as text|null
 	var/counterparty_id
 	var/datum/cargo_market_profile/profile
 	var/target_units = 0 as num
@@ -301,7 +301,7 @@ CAPABILITIES(/datum/cargo_market_bid)
 	return max(0, target_units - fulfilled_units)
 
 /datum/cargo_market_transaction
-	var/id
+	var/id as text|null
 	var/transaction_type
 	var/counterparty_id
 	var/cover_name

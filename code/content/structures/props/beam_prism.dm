@@ -17,7 +17,7 @@
 	var/degrees_from_north = 0 as num	// How far is it rotated clockwise?
 	var/interaction_sound = SFX_MECHA_MECHMOVE04 as text
 
-	var/redirect_type = /obj/item/projectile/beam
+	var/redirect_type = /obj/item/projectile/beam //: path
 
 	var/dialID = null
 	var/obj/structure/prop/prismcontrol/remote_dial = null

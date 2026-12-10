@@ -7,7 +7,7 @@
 	var/id
 	var/tmp/client/client
 	var/pooled
-	var/pool_index
+	var/pool_index as num|null
 	var/is_browser = FALSE as num
 	var/status = TGUI_WINDOW_CLOSED as num
 	var/locked = FALSE as num
@@ -31,7 +31,7 @@
 	/// message the page sends carries it, so a late message from a superseded page
 	/// (e.g. its `ready` arriving after a reinitialize) cannot be mistaken for the
 	/// current page's.
-	var/document_id
+	var/document_id as text|null
 	/// world.time at which a prewarm initialize() was issued, so an idle shell that
 	/// never reports `ready` can be timed out and replaced.
 	var/prewarm_started_at = 0 as num

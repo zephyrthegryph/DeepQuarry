@@ -80,7 +80,7 @@ CAPABILITIES(/obj/machinery/igniter)
 	icon = 'icons/obj/stationobjs.dmi'
 	icon_state = "migniter"
 	layer = ABOVE_WINDOW_LAYER
-	var/id = null
+	var/id = null as text|null
 	var/disable = 0 as num
 	COOLDOWN_DECLARE(spark_cooldown)
 	var/base_state = "migniter" as text

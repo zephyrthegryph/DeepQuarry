@@ -47,8 +47,8 @@
 	var/list/belly_prefs
 
 	//Mechanically required
-	var/path
-	var/slot
+	var/path as text|null
+	var/slot as num|null
 	var/tmp/client/client
 	var/client_ckey
 

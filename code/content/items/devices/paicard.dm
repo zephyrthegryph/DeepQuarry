@@ -32,7 +32,7 @@
 
 	///Var for attack_self chain
 	var/special_handling = FALSE as num
-	var/selected_pai
+	var/selected_pai as text|null
 
 	// Special modules
 	var/emagged = FALSE as num

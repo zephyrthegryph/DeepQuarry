@@ -4,7 +4,7 @@
 	appearance_flags = TILE_BOUND|PIXEL_SCALE|KEEP_TOGETHER|LONG_GLIDE
 
 	var/anchored = FALSE as num
-	var/tmp/moving_diagonally
+	var/tmp/moving_diagonally as num|null
 	var/tmp/l_move_time = 0 as num
 	l_move_time = 1
 	var/datum/thrownthing/throwing // running: set only mid-throw

@@ -1,6 +1,6 @@
 /atom/movable/screen/pai
 	icon = 'icons/mob/pai_hud.dmi'
-	var/base_state
+	var/base_state as text|null
 
 /atom/movable/screen/pai/click_with_actor(mob/user, location, control, params)
 	. = ..()

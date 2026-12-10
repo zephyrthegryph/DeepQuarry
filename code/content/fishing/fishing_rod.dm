@@ -15,7 +15,7 @@
 	var/line_break = TRUE as num
 
 	var/obj/item/reagent_containers/food/snacks/Bait
-	var/bait_type = /obj/item/reagent_containers/food/snacks
+	var/bait_type = /obj/item/reagent_containers/food/snacks //: path
 
 	var/cast = FALSE as num
 

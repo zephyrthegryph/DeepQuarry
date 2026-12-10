@@ -36,24 +36,24 @@ GLOBAL_LIST_INIT(preference_editors_by_key, init_preference_editors_by_key())
 	abstract_type = /datum/preference_editor
 
 	/// Unique stable identifier. The TGUI side dispatches to a React component by this key.
-	var/key
+	var/key as text|null
 
 	/// Which prefs this editor reads / writes. The auto-renderer hides individual widgets
 	/// for these prefs (they're owned by the editor instead).
 	var/list/pref_keys
 
 	/// Category page this editor appears on. Mirrors /datum/preference.category.
-	var/category
+	var/category as text|null
 
 	/// Group within the category, if the category uses groups. Mirrors /datum/preference.group.
-	var/group
+	var/group as text|null
 
 	/// Sort order within the group (lower = earlier). Editors and widgets share a single sort
 	/// ordering on the page; pick a number that fits.
 	var/sort_order = 100 as num
 
 	/// Display name shown above the editor in the UI. If null the UI doesn't render a header.
-	var/display_name
+	var/display_name as text|null
 
 	/// If TRUE, the middleware doesn't expose this editor in the per-category page list, but it
 	/// stays registered so tgui_act("editor_action") can still dispatch to it. Used when a

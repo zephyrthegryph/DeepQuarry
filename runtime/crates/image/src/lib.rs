@@ -135,6 +135,30 @@ impl ProgramImage {
         String::from_utf8_lossy(self.string(id)).into_owned()
     }
 
+    /// Each global's key in a type inference table (`runtime/docs/type_inference.md` section 8), by global index: its name, or
+    /// `<name>#<n>` when several globals share the name (the statics of several procs), n its ordinal among them in image order
+    /// (as a proc row's ordinal). The table's writer and every reader key by it, so same-named globals keep their own rows.
+    pub fn global_keys(&self) -> Vec<String> {
+        let mut count: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
+        for g in &self.globals {
+            *count.entry(g.name.0).or_insert(0) += 1;
+        }
+        let mut seen: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
+        self.globals
+            .iter()
+            .map(|g| {
+                let name = self.text(g.name);
+                if count[&g.name.0] == 1 {
+                    return name;
+                }
+                let o = seen.entry(g.name.0).or_insert(0);
+                let k = *o;
+                *o += 1;
+                format!("{name}#{k}")
+            })
+            .collect()
+    }
+
     /// Total instruction count over all procs.
     pub fn instruction_count(&self) -> usize {
         self.procs.iter().map(|p| p.code.len()).sum()

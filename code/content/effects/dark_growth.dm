@@ -16,8 +16,8 @@
 		add_glow()
 
 /// The glowing overlay states this growth shows (null: none).
-/obj/effect/dark/var/glow_state
-/obj/effect/dark/var/glow_extra_state
+/obj/effect/dark/var/glow_state as text|null
+/obj/effect/dark/var/glow_extra_state as text|null
 
 /obj/effect/dark/proc/add_glow()
 	var/flip = rand(1,2)

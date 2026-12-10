@@ -12,7 +12,7 @@
 	var/max_n_of_items = 999 as num // Sorry but the BYOND infinite loop detector doesn't look things over 1000.
 	var/list/item_records = list() // ALLOW(instance_list): d: the fridge's live stock records
 	var/tmp/datum/stored_item/currently_vending	//What we're putting out of the machine.
-	var/stored_datum_type = /datum/stored_item
+	var/stored_datum_type = /datum/stored_item //: path
 	/// Whether inserted items with identical state fold into counts (C9).
 	var/collapse_stock = TRUE as num
 	locked = 0

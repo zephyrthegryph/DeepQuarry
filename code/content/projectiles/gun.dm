@@ -58,13 +58,13 @@
 	var/silenced = 0 as num
 	var/muzzle_flash = 3 as num
 	var/accuracy = 0 as num   //Accuracy is measured in percents. +15 accuracy means that everything is effectively one tile closer for the purpose of miss chance, -15 means the opposite. launchers are not supported, at the moment.
-	var/scoped_accuracy = null
+	var/scoped_accuracy = null as num|null
 	var/list/burst_accuracy //allows for different accuracies for each shot in a burst. Applied on top of accuracy. Null means 0 for every shot.
 	var/list/dispersion // Per-shot dispersion in a burst. Null means 0 for every shot.
-	var/mode_name = null
+	var/mode_name = null as text|null
 	var/projectile_type = /obj/item/projectile	//On ballistics, only used to check for the cham gun
 
-	var/wielded_item_state
+	var/wielded_item_state as text|null
 	var/one_handed_penalty = 0 as num // Penalty applied if someone fires a two-handed gun with one hand.
 	var/tmp/datum/auto_target
 	var/shooting = 0 as num

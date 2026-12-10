@@ -48,7 +48,7 @@
 	var/shrink_grow_size = 1 as num				// This horribly named variable determines the minimum/maximum size it will shrink/grow prey to.
 	var/transferlocation					// Location that the prey is released if they struggle and get dropped off.
 	var/transferlocation_secondary			// Secondary location that prey is released to.
-	var/transferlocation_absorb				// Location that prey is moved to if they get absorbed.
+	var/transferlocation_absorb as text|null				// Location that prey is moved to if they get absorbed.
 	var/release_sound = "Splatter" as text			// Sound for letting someone out. Replaced from True/false
 	var/mode_flags = 0 as num						// Stripping, numbing, etc.
 	var/fancy_vore = FALSE as num					// Using the new sounds?
@@ -98,7 +98,7 @@
 	var/tmp/tail_extra_overlay = FALSE as num
 	var/tmp/tail_extra_overlay2 = FALSE as num
 	var/undergarment_chosen = "Underwear, bottom" as text
-	var/undergarment_if_none
+	var/undergarment_if_none as text|null
 	var/undergarment_color = COLOR_GRAY as text
 
 	// Generally just used by AI

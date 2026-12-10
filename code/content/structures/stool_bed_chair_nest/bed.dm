@@ -53,7 +53,7 @@
 
 /// The frame's material and the padding's (its constructor params; a subtype's defaults).
 /obj/structure/bed/var/material_key = MAT_STEEL as text
-/obj/structure/bed/var/padding_key
+/obj/structure/bed/var/padding_key as text|null
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A bed of no known material is not made.
 /obj/structure/bed/proc/make_of(padding)
@@ -237,8 +237,8 @@ CAPABILITIES(/obj/structure/bed)
 	icon = 'icons/obj/rollerbed.dmi'
 	icon_state = "rollerbed"
 	anchored = FALSE
-	var/bedtype = /obj/structure/bed/roller
-	var/rollertype = /obj/item/roller
+	var/bedtype = /obj/structure/bed/roller //: path
+	var/rollertype = /obj/item/roller //: path
 	flippable = FALSE
 	can_pad = FALSE
 	can_unpad = FALSE
@@ -280,8 +280,8 @@ CAPABILITIES(/obj/structure/bed/roller)
 	icon = 'icons/obj/rollerbed.dmi'
 	icon_state = "folded_rollerbed"
 	w_class = ITEMSIZE_LARGE
-	var/rollertype = /obj/item/roller
-	var/bedtype = /obj/structure/bed/roller
+	var/rollertype = /obj/item/roller //: path
+	var/bedtype = /obj/structure/bed/roller //: path
 
 CAPABILITIES(/obj/item/roller)
 	configure(item_handling(center_x = 17, center_y = 7))

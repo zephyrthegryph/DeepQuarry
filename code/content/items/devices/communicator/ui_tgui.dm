@@ -3,7 +3,7 @@
 	// Stuff for moving cameras
 	var/turf/last_camera_turf
 	// Stuff needed to render the map
-	var/map_name
+	var/map_name as text|null
 	var/atom/movable/screen/map_view/cam_screen
 	var/list/cam_plane_masters
 	var/atom/movable/screen/background/cam_background

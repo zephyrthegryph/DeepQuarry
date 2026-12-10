@@ -157,7 +157,7 @@ DESTROY_EFFECTS(/obj/structure/micro_tunnel, new /datum/destroy_effects_data(mes
 
 /// The creature drags itself onto the hole.
 /obj/structure/micro_tunnel/proc/self_drag(datum/act/op/A)
-	return (A.held == A.actor) ? null : MSG(req_failed)
+	return (A.dragged == A.actor) ? null : MSG(req_failed)
 
 /obj/structure/micro_tunnel/proc/actor_outside(datum/act/op/A)
 	return !micro_tunnel_holds(src, A.actor)
@@ -345,7 +345,7 @@ DESTROY_EFFECTS(/obj/structure/micro_tunnel, new /datum/destroy_effects_data(mes
 
 /// Old MouseDrop_T: a creature dragging itself onto the hole climbs in when small enough; one that may squeeze in is asked, and enters on "Enter".
 /obj/structure/micro_tunnel/proc/interaction_drag(datum/act/op/A)
-	var/mob/living/M = A.held
+	var/mob/living/M = A.dragged
 	if(M != A.actor)
 		return OP_PASS
 	if(micro_tunnel_fits(src, M))

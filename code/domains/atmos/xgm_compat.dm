@@ -461,7 +461,7 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 	var/specific_heat = 0 as num
 	var/molar_mass = 0 as num
 	var/overlay_limit = 0 as num
-	var/tile_overlay = null
+	var/tile_overlay = null as text|null
 	var/flags = 0 as num
 
 // XGM contamination machinery + GLOB.vsc config holders fully

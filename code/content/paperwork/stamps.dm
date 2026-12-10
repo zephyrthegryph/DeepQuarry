@@ -7,7 +7,7 @@
 	w_class = ITEMSIZE_TINY
 	MATERIAL_BULK(MAT_STEEL, 60)
 	pressure_resistance = 2
-	var/stamptext = null
+	var/stamptext = null as text|null
 
 CAPABILITIES(/obj/item/stamp)
 	configure(movable_motion(throw_range = 15, throw_speed = 7))

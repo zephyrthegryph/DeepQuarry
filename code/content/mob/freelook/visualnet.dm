@@ -6,7 +6,7 @@
 	// The chunks of the map, mapping the areas that an object can see.
 	var/list/chunks
 	var/ready = 0 as num
-	var/chunk_type = /datum/chunk
+	var/chunk_type = /datum/chunk //: path
 
 CAPABILITIES(/datum/visualnet)
 	owns_many(nameof(chunks))

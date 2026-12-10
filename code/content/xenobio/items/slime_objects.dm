@@ -251,7 +251,7 @@ CAPABILITIES(/obj/item/flashlight/slime)
 	w_class = ITEMSIZE_TINY
 	COOLDOWN_DECLARE(event_cooldown)
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
-	var/active = null
+	var/active = null as num|null
 
 CAPABILITIES(/obj/item/slime_irradiator)
 	configure(light_glow(color = "#00FF00", power = 0.4, range = 2))

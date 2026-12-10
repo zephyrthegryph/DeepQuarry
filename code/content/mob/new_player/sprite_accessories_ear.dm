@@ -11,8 +11,8 @@
 	do_colouration = 0 // Set to 1 to blend (ICON_ADD) hair color
 
 	color_blend_mode = ICON_ADD // Only appliciable if do_coloration = 1
-	var/extra_overlay // Icon state of an additional overlay to blend in.
-	var/extra_overlay2
+	var/extra_overlay as text|null // Icon state of an additional overlay to blend in.
+	var/extra_overlay2 as text|null
 	var/desc = DEVELOPER_WARNING_NAME as text
 	em_block = TRUE
 	species_allowed = ACCESSORY_EARS_WINGS_COMMON

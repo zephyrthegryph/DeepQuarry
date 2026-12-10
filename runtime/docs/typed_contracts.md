@@ -187,7 +187,7 @@ What exists now:
   in both runs; the image lists `global.vars` itself as a global named `vars`, so the guarded read's aggregate leaves that one
   out, and a key that cannot be `"vars"` (no text, or one known other text) is bounded like a guarded one) and the `/sound` `operator:=` copy, a built-in proc that iterates `vars`: it no longer reaches a `vars` list
   (with no escape its by-name write is bounded like any other), and it is now the source of 58 unknown fields, not of every field.
-- **The table keys same-named globals apart** (`type-infer` `table::global_keys`): the statics of several procs share a name
+- **The table keys same-named globals apart** (`ProgramImage::global_keys`): the statics of several procs share a name
   (`data`, `made`, `pristine`, ...); with them proven, keying by name alone joined them and the store check reported 24
   violations. Each is now `<name>#<n>`.
 

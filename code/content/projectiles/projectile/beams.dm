@@ -580,7 +580,7 @@ CAPABILITIES(/obj/item/projectile/beam/sparkledog)
 	hud_state = "flame_green"
 	hud_state_empty = "flame_empty"
 
-	var/net_type = /obj/item/energy_net
+	var/net_type = /obj/item/energy_net //: path
 
 	muzzle_type = /obj/effect/projectile/muzzle/xray
 	tracer_type = /obj/effect/projectile/tracer/xray

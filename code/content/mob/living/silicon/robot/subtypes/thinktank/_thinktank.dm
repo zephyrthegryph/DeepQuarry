@@ -6,7 +6,7 @@
 	icon = 'icons/mob/screen1.dmi'
 	icon_state = "x3"
 	delete_me = TRUE
-	var/platform_type
+	var/platform_type //: path|null
 
 CAPABILITIES(/obj/effect/landmark/robot_platform)
 	setup(PROC_REF(spawn_platform))

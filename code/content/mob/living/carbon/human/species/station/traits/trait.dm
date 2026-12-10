@@ -1,7 +1,7 @@
 /// A prototype made once at world setup and shared, never deleted in a round: a reference to one cannot pin a deleted object (relations proposal wave 2).
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/trait)
 /datum/trait
-	var/name
+	var/name as text|null
 	var/desc = "Contact a developer if you see this trait." as text
 	var/tutorial = "This trait has no detailed tutorial yet. Suggest one at #Dev-Suggestions on the discord!" as text //Use <br> for newlines, NOT \n
 
@@ -38,9 +38,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/trait)
 	var/mutation = 0 as num 	// Mutation to give (or 0)
 	var/disability = 0 as num 	// Disability to give (or 0)
 	var/sdisability = 0 as num // SDisability to give (or 0)
-	var/addiction = null // Addiction reagent, null otherwise
-	var/activation_message = null // If not null, shows a message when activated as a gene
-	var/deactivation_message = null // If not null, shows a message when deactivated as a gene
+	var/addiction = null as text|null // Addiction reagent, null otherwise
+	var/activation_message = null as text|null // If not null, shows a message when activated as a gene
+	var/deactivation_message = null as text|null // If not null, shows a message when deactivated as a gene
 	var/list/primitive_expression_messages // Monkey's custom emote when they have this gene!
 
 	var/datum/gene/trait/linked_gene = null // Internal use, do not assign.

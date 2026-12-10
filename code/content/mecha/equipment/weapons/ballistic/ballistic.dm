@@ -1,6 +1,6 @@
 /obj/item/mecha_parts/mecha_equipment/weapon/ballistic
 	name = "general ballisic weapon"
-	var/projectile_energy_cost
+	var/projectile_energy_cost as num|null
 
 /obj/item/mecha_parts/mecha_equipment/weapon/ballistic/equip_info_lines()
 	return list("Rounds: [src.projectiles]")

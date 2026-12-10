@@ -34,7 +34,7 @@
 	var/icon_selected = FALSE as num								// If icon selection has been completed yet
 	var/list/sprite_extra_customization	// Lazy.
 	var/rest_style = "Default" as text
-	var/notransform
+	var/notransform as num|null
 
 	var/obj/item/clothing/head/hat // THE hat!
 
@@ -60,10 +60,10 @@
 	/// The installed cell. Only set_cell() writes this.
 	var/obj/item/cell/cell = null
 	/// Cell the chassis is built with (setup_cell()).
-	var/cell_type = /obj/item/cell/robot_station
+	var/cell_type = /obj/item/cell/robot_station //: path
 	var/obj/machinery/camera/camera = null
 	/// Photo camera type (aiCamera). Null for none.
-	var/photo_camera_type = /obj/item/camera/siliconcam/robot_camera
+	var/photo_camera_type = /obj/item/camera/siliconcam/robot_camera //: path|null
 
 	/// EMP drain on the cell is divided by this.
 	var/cell_emp_mult = 2 as num

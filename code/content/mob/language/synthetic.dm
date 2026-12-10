@@ -8,7 +8,7 @@
 	key = "b"
 	machine_understands = 0
 	flags = RESTRICTED | HIVEMIND
-	var/drone_only
+	var/drone_only as num|null
 
 /datum/language/binary/broadcast(mob/living/speaker,message,speaker_mask)
 

@@ -56,10 +56,10 @@
 	var/active_tab = 0 as num // our current tab
 	var/active_vore_tab = 0 as num // our vore sub tab
 	var/message_option = 0 as num // our examine subtab
-	var/message_subtab // our examine subtab
-	var/sc_message_subtab // our soulcatcher message subtab
-	var/aset_message_subtab
-	var/selected_message
+	var/message_subtab as text|null // our examine subtab
+	var/sc_message_subtab as text|null // our soulcatcher message subtab
+	var/aset_message_subtab as text|null
+	var/selected_message as text|null
 	var/preset_colors = null as text
 	/// Setup mode: the character creator's preferences whose belly setup body `host` is (/datum/preferences/proc/belly_setup_ensure()).
 	/// Null for every other panel. The one switch of setup mode: the viewer is the creator's player, not the host; the panel has no window

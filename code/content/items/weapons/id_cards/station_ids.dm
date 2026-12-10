@@ -18,7 +18,7 @@
 	var/fingerprint_hash = "\[UNSET\]" as text
 	var/sex = "\[UNSET\]" as text
 	/// The photo (a base64 PNG for the window), made the first time it is shown (id_photo()), not when the card is issued.
-	var/front
+	var/front as text|null
 	/// Who the photo is of until it is taken (set_id_photo()); the photo is taken of them as they are when it is first shown.
 	var/photo_subject // weak handle: read with photo_subject()
 

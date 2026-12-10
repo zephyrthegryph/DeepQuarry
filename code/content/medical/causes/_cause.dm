@@ -33,7 +33,7 @@
 	/// book index. Use to cluster related causes inside a category —
 	/// e.g. "Blunt impact" groups every cause whose subcategory is
 	/// that string. Null = no subgroup.
-	var/subcategory
+	var/subcategory as text|null
 	/// One-sentence textbook overview. Required for non-condition causes
 	/// (damage_event, blood_loss, etc.); on causes whose "kind" is
 	/// already self-explanatory (severity_gate from another condition)
@@ -131,7 +131,7 @@ CAPABILITIES(/datum/affliction_trigger)
 	category = "Trauma"
 	/// "blunt", "sharp", or "burn". Compared against the wound class
 	/// derived in dispatcher from upstream CUT / PIERCE / BRUISE / BURN.
-	var/wound_class
+	var/wound_class as text|null
 	/// Body region filter. Null = any. Else a list of organ_tags
 	/// (BP_TORSO, BP_HEAD, BP_L_ARM, ...) or one of the named groups
 	/// "limb" / "any_torso" handled by matches().
@@ -171,7 +171,7 @@ CAPABILITIES(/datum/affliction_trigger)
 /datum/affliction_trigger/organ_integrity
 	category = "Complication"
 	/// Organ tag to watch (BP_* or O_*).
-	var/organ
+	var/organ as text|null
 	/// Percent of max_damage that triggers the condition. The same
 	/// number drives auto-cure on drop-below.
 	var/threshold_pct
@@ -187,12 +187,12 @@ CAPABILITIES(/datum/affliction_trigger)
 /datum/affliction_trigger/progression
 	category = "Complication"
 	/// Source condition typepath whose severity drives this gate.
-	var/source_condition
+	var/source_condition //: path|null
 	/// Severity threshold (0..100). At or above, the gate is open and
 	/// any outcome that hasn't already fired rolls each tick until it
 	/// does, exactly the same retry behaviour the old fire_cascade
 	/// loop had.
-	var/threshold
+	var/threshold as num|null
 
 
 // --- Subtype: blood_loss ------------------------------------------------
@@ -213,7 +213,7 @@ CAPABILITIES(/datum/affliction_trigger)
 /datum/affliction_trigger/infection
 	category = "Infection"
 	var/organ
-	var/threshold_level
+	var/threshold_level as num|null
 
 
 // --- Subtype: metric_threshold ------------------------------------------
@@ -243,9 +243,9 @@ CAPABILITIES(/datum/affliction_trigger)
 	///   "temp_below"       — drop below normal (positive number)
 	/// (Oxy/tox/clone are not metrics any more — they ARE the severity of
 	/// tissue_hypoxia / toxic_poisoning / genetic_damage; see body/plans/humanoid.dm.)
-	var/metric
+	var/metric as text|null
 	/// Organ tag this condition mounts on.
-	var/host_organ
+	var/host_organ as text|null
 	/// Comparison direction: ">=" (default) or "<=".
 	var/cmp = ">=" as text
 

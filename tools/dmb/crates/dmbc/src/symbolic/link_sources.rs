@@ -263,7 +263,40 @@ pub(super) struct InitializerLinkSource {
     pub(super) contribution: Arc<initializer_contribution::FrozenInitializerContribution>,
     pub(super) debug: crate::debug_sources::FrozenDebugOrigins,
     pub(super) key: Key,
+    /// The coverage part of `content`, kept to compare a request's initializer with this source without building it.
+    pub(super) coverage: CoverageContent,
     pub(super) content: dm_link::EntryContent,
+}
+/// What an initializer's coverage writes into its link content: a marker, and for map and modified assignments the
+/// count and the canonical body.
+#[derive(PartialEq)]
+pub(super) struct CoverageContent {
+    marker: u8,
+    assignments: Option<(u32, Arc<[u8]>)>,
+}
+impl CoverageContent {
+    pub(super) fn of(coverage: &crate::initialization_artifact::InitializationCoverage) -> Self {
+        use crate::initialization_artifact::InitializationCoverage;
+        match coverage {
+            InitializationCoverage::DeclarationWrites(_) | InitializationCoverage::DeclarationPresence(_) => {
+                Self { marker: 0, assignments: None }
+            }
+            InitializationCoverage::MapAssignments { count, canonical_body } => {
+                Self { marker: 1, assignments: Some((*count, Arc::clone(canonical_body))) }
+            }
+            InitializationCoverage::ModifiedAssignments { count, canonical_body } => {
+                Self { marker: 2, assignments: Some((*count, Arc::clone(canonical_body))) }
+            }
+        }
+    }
+    pub(super) fn write(&self, content: &mut Vec<u8>) {
+        content.push(self.marker);
+        if let Some((count, body)) = &self.assignments {
+            content.extend_from_slice(&count.to_le_bytes());
+            content.extend_from_slice(&(body.len() as u64).to_le_bytes());
+            content.extend_from_slice(body);
+        }
+    }
 }
 impl ContributorSource for InitializerLinkSource {
     fn rows(&self, rows: &mut LinkInventory) {

@@ -3,7 +3,7 @@
 	var/hidden = FALSE as num
 
 	var/sprite_icon = null
-	var/sprite_icon_state = null
+	var/sprite_icon_state = null as text|null
 	var/has_eye_sprites = TRUE as num
 	var/flying = FALSE as num
 	var/belly_states = 1 as num
@@ -12,7 +12,7 @@
 	var/resting_belly = TRUE as num
 
 	var/holo_projector = FALSE as num // Special AI hologram-like handling
-	var/holo_eyes_icon_state = null
+	var/holo_eyes_icon_state = null as text|null
 
 	var/pixel_x = 0 as num
 	var/pixel_y = 0 as num

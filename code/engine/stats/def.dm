@@ -16,11 +16,11 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_def)
 /// One declared stat. Immutable once built.
 /datum/stat_def
-	var/id
+	var/id as num|null
 	/// "[id]": the text key of every per-stat list (built once; a text of a number costs an allocation each time it is written).
-	var/skey
+	var/skey as text|null
 	/// "stat:[id]": the key this stat publishes under and other stats read it by.
-	var/stat_key
+	var/stat_key as text|null
 	var/name
 	var/rule
 	/// TRUE for the SUM_PER_KEY rule: the value is a key -> sum list and every hold names a key.

@@ -16,7 +16,7 @@ set -euo pipefail
 tag="$1"; A="$2"; B="$3"; pairs="${4:-3}"; list="${5:-data/runtime-boot/focus11.txt}"
 out="data/runtime-pair/$tag"; mkdir -p "$out"
 dmb_of() { local name="PAIR_DMB_$1"; echo "${!name:-fluffstation.test.dmb}"; }
-rsc_of() { local dmb; dmb="$(dmb_of "$1")"; echo "$(cd "$(dirname "$dmb")" && pwd)/$(basename "${dmb%.dmb}").rsc"; }
+rsc_of() { local dmb; dmb="$(dmb_of "$1")"; echo "$(cd "$(dirname "$dmb")" && { pwd -W 2>/dev/null || pwd; })/$(basename "${dmb%.dmb}").rsc"; }
 for side in A B; do
   ex="${!side}"
   BWORLD_RSC="$(rsc_of "$side")" "$ex/mkimg.exe" "$(dmb_of "$side")" "$out/$side.img" > /dev/null

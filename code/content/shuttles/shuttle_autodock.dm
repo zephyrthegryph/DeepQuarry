@@ -9,7 +9,7 @@
 	/// When the launch was queued (the wait for the docking port to undock is bounded by DOCK_ATTEMPT_TIMEOUT from it).
 	var/launch_queued_at = 0 as num
 
-	var/docking_controller_tag = null // ID of the controller on the shuttle (If multiple, this is the default one)
+	var/docking_controller_tag = null as text|null // ID of the controller on the shuttle (If multiple, this is the default one)
 	var/datum/docking_port/shuttle_docking_controller // Controller on the shuttle (the one in use)
 	var/docking_codes
 
@@ -17,7 +17,7 @@
 	var/tmp/datum/docking_port/active_docking_controller	// Controller we are docked with (or trying to)
 
 	var/tmp/obj/effect/shuttle_landmark/landmark_transition	// the landmark (set the _tag var, New() resolves it)
-	var/landmark_transition_tag	// the tag it starts as; resolved into landmark_transition at init
+	var/landmark_transition_tag as text|null	// the tag it starts as; resolved into landmark_transition at init
 	var/move_time = 240 as num		//the time spent in the transition area
 
 	category = /datum/shuttle/autodock

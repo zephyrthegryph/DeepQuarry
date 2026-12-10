@@ -41,7 +41,7 @@
 	var/stamp_offset_y = 2 as num
 	/// If the mail is actively being opened right now
 	/// If the mail has been scanned with a mail scanner
-	var/scanned
+	var/scanned as num|null
 	/// Does it have a colored envelope?
 	var/colored_envelope
 	/// Where the postmark sits, rolled once at creation so a redraw keeps it.

@@ -23,7 +23,7 @@ CAPABILITIES(/obj/machinery/fusion_fuel_compressor)
 	default_parts()
 
 /obj/machinery/fusion_fuel_compressor/proc/dragged_compressed(datum/act/op/A)
-	do_special_fuel_compression(A.held, A.actor)
+	do_special_fuel_compression(A.dragged, A.actor)
 	return OP_OK
 
 /obj/machinery/fusion_fuel_compressor/proc/container_compressed(datum/act/op/A)

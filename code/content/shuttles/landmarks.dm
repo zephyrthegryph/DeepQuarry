@@ -11,7 +11,7 @@
 	var/landmark_tag
 	//ID of the controller on the dock side (intialize to id_tag, becomes reference)
 	var/tmp/datum/docking_port/docking_controller
-	var/docking_controller_tag	// the tag it starts as; resolved into docking_controller at init
+	var/docking_controller_tag as text|null	// the tag it starts as; resolved into docking_controller at init
 	//Map of shuttle names to ID of controller used for this landmark for shuttles with multiple ones.
 	var/list/special_dock_targets
 
@@ -176,7 +176,7 @@ CAPABILITIES(/obj/effect/shuttle_landmark/automatic)
 	desc = "Burst transmitter used to broadcast all needed information for shuttle navigation systems. Has a flare attached for marking the spot where you probably shouldn't be standing."
 	icon = 'icons/obj/device.dmi'
 	icon_state = "bluflare"
-	var/active
+	var/active as num|null
 
 CAPABILITIES(/obj/item/spaceflare)
 	configure(light_glow(color = "#3728ff"))

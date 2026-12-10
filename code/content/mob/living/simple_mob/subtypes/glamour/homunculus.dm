@@ -28,9 +28,9 @@
 
 
 /mob/living/simple_mob/homunculus/evil
-	var/seen_melee
-	var/seen_gun
-	var/transformed
+	var/seen_melee as num|null
+	var/seen_gun as num|null
+	var/transformed as num|null
 	endurance = 100
 
 

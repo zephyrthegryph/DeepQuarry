@@ -171,8 +171,8 @@ CAPABILITIES(/obj/machinery/portable_atmospherics)
 /obj/machinery/portable_atmospherics/powered
 	material_template = /datum/material_template/pump
 	material_total = 5 * SHEET_MATERIAL_AMOUNT
-	var/power_rating
-	var/power_losses
+	var/power_rating as num|null
+	var/power_losses as num|null
 	var/last_power_draw = 0 as num
 	var/obj/item/cell/cell
 	var/use_cell = TRUE as num

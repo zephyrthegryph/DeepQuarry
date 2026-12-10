@@ -260,6 +260,11 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
     }
 
     // Stages 3 to 5: global initializers, the map, world/New(), through the interpreter.
+    // A named .rsc that does not exist is an error, not a world without resource bytes: every icon would then fail later as "has no
+    // bytes" (an MSYS path such as /e/... reaches this process unconverted when MSYS_NO_PATHCONV=1 is set; pass a Windows path).
+    if let Some(p) = std::env::var_os("BWORLD_RSC").map(std::path::PathBuf::from).filter(|p| !p.exists()) {
+        return Err(format!("BWORLD_RSC {}: no such file", p.display()));
+    }
     world.rsc_path = Some(std::env::var_os("BWORLD_RSC").map(std::path::PathBuf::from).unwrap_or_else(|| opts.input.with_extension("rsc")));
     world.params = opts.world_params.as_deref().map(parse_world_params).unwrap_or_default();
     let t = Instant::now();

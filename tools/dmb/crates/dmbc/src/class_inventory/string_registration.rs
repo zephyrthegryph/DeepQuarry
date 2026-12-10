@@ -12,8 +12,20 @@ mod callable;
 /// valid for one set of candidate names (`names_key`). A scan is a function of the text and the names only, so a body
 /// edit, which moves the initializers' positions but none of their texts, scans nothing (the whole scan lexes every
 /// initializer in the program). `DMB_SOURCE_STRINGS_VERIFY=1` scans every text as well and counts differences.
-static LAST_SCANS: std::sync::Mutex<Option<(u128, std::collections::HashMap<u128, Arc<[SymbolId]>>)>> =
-    std::sync::Mutex::new(None);
+/// The map is carried as it is (texts scanned anew are added) while it holds at most twice the texts the last request
+/// read; past that it is rebuilt from the texts the next request reads.
+static LAST_SCANS: std::sync::Mutex<Option<LastScans>> = std::sync::Mutex::new(None);
+struct LastScans {
+    names: u128,
+    scans: std::collections::HashMap<u128, Arc<[SymbolId]>>,
+    /// Initializer texts the request that left the map read.
+    read: usize,
+}
+
+/// Whether `strings` must be entered for `key`: absent, or (under verify) a fresh scan that differs from the held one.
+fn differing_now(scans: &std::collections::HashMap<u128, Arc<[SymbolId]>>, key: u128, strings: &Arc<[SymbolId]>) -> bool {
+    scans.get(&key).is_none_or(|held| !Arc::ptr_eq(held, strings))
+}
 
 fn verify_scans() -> bool {
     static VERIFY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -47,12 +59,17 @@ pub(crate) fn contribute_source_strings(
         }
         key.digest128()
     };
-    let previous_scans = match LAST_SCANS.lock().unwrap_or_else(|error| error.into_inner()).take() {
-        Some((key, scans)) if key == names_key => scans,
-        _ => Default::default(),
+    let carried = LAST_SCANS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take()
+        .filter(|last| last.names == names_key);
+    // The held map is taken whole unless it outgrew the texts read (then only the texts this request reads are kept).
+    let (mut scans, previous_scans) = match carried {
+        Some(last) if last.scans.len() <= 2 * last.read + 4096 => (last.scans, Default::default()),
+        Some(last) => (std::collections::HashMap::with_capacity(last.read), last.scans),
+        None => Default::default(),
     };
-    let mut scans: std::collections::HashMap<u128, Arc<[SymbolId]>> =
-        std::collections::HashMap::with_capacity(previous_scans.len());
     let (mut reused, mut scanned, mut differing) = (0usize, 0usize, 0usize);
     let verify = verify_scans();
     let names_timer = dm_profile::detail_timer("source_strings.existing");
@@ -106,7 +123,8 @@ pub(crate) fn contribute_source_strings(
                         "field initializer string registration lies outside current source",
                     )?;
                     let text_key = xxhash_rust::xxh3::xxh3_128(text.as_bytes());
-                    let strings = match scans.get(&text_key).or_else(|| previous_scans.get(&text_key)) {
+                    let previous: &std::collections::HashMap<u128, Arc<[SymbolId]>> = &previous_scans;
+                    let strings = match scans.get(&text_key).or_else(|| previous.get(&text_key)) {
                         Some(held) => {
                             reused += 1;
                             match verify.then(|| candidate_literals(text, &names)).transpose()? {
@@ -122,7 +140,9 @@ pub(crate) fn contribute_source_strings(
                             Arc::from(candidate_literals(text, &names)?)
                         }
                     };
-                    scans.entry(text_key).or_insert_with(|| Arc::clone(&strings));
+                    if differing_now(&scans, text_key, &strings) {
+                        scans.insert(text_key, Arc::clone(&strings));
+                    }
                     if !strings.is_empty() {
                         registration.events.push(Event::DeclarationStrings {
                             owner,
@@ -187,7 +207,8 @@ pub(crate) fn contribute_source_strings(
             if verify { format!(" (verify: {differing} differ)") } else { String::new() }
         );
     }
-    *LAST_SCANS.lock().unwrap_or_else(|error| error.into_inner()) = Some((names_key, scans));
+    *LAST_SCANS.lock().unwrap_or_else(|error| error.into_inner()) =
+        Some(LastScans { names: names_key, scans, read: reused + scanned });
     inventory.string_registration = Some(registration);
     Ok(())
 }

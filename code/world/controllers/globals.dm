@@ -6,7 +6,7 @@ GLOBAL_REAL(GLOB, /datum/controller/global_vars)
 
 	var/static/list/gvars_datum_protected_varlist
 	var/list/gvars_datum_in_built_vars
-	var/list/gvars_datum_init_order
+	var/list/gvars_datum_init_order = list()
 
 /// world.timeofday when global initialisation began and ended (boot timing: the bench reads them against the spawn stamp, launch_tod).
 GLOBAL_REAL_VAR(boot_globals_started_tod)

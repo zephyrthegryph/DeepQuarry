@@ -18,10 +18,10 @@
 	/// Whether the experiment has been completed
 	var/completed = FALSE as num
 	/// Traits related to the experiment
-	var/traits
+	var/traits as num|null
 	/// A textual hint shown on the UI in a tooltip to help a user determine how to perform
 	/// the experiment
-	var/performance_hint
+	var/performance_hint as text|null
 	/**
 	 * If set, these techweb points will be rewarded for completing the experiment.
 	 * Useful for those loose ends not tied to any specific node discount or requirement.

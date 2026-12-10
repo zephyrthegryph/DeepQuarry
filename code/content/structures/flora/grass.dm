@@ -10,7 +10,7 @@ CAPABILITIES(/obj/structure/flora/grass)
 	param(nameof(grass_icon), pos = 1)
 
 /// The look it is planted with (its constructor param).
-/obj/structure/flora/grass/var/grass_icon
+/obj/structure/flora/grass/var/grass_icon as text|null
 
 /// Rolled before init: one of the type's looks, else the one it was planted with (its param).
 /obj/structure/flora/grass/roll_icon_state(datum/roller/R)

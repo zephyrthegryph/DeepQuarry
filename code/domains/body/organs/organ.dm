@@ -10,7 +10,7 @@
 	var/parent_organ = BP_TORSO as text|null			// Organ holding this object.
 
 	// Status tracking.
-	var/vital							// Lose a vital limb, die immediately.
+	var/vital as num|null							// Lose a vital limb, die immediately.
 	var/stapled_nerves = FALSE as num
 
 	// Reference data.
@@ -44,7 +44,7 @@
 /obj/item/organ
 	/// FBP_MECHANICAL or FBP_ASSISTED: the organ is made robotic (robotize()) or assisted (mechassist()) as it initializes. A type sets it instead of
 	/// an Initialize() that only called one of them.
-	var/starts_prosthetic = null
+	var/starts_prosthetic = null as text|null
 	/// Organ condition bits (ORGAN_DEAD, ORGAN_BROKEN, ...).
 	var/status = 0 as num
 	/// Current damage to the organ.
@@ -483,7 +483,7 @@
 /// does the bookkeeping, afflictions travel with it and a vital loss kills.
 /// Forced: removal is a command, not a request. Returns TRUE if it came out.
 /obj/item/organ/proc/removed(mob/living/user)
-	var/mob/living/M = owner
+	var/mob/living/M = body_mob()
 	if(!M)
 		return FALSE
 	if(user && vital)

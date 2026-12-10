@@ -83,8 +83,9 @@ zero (`Vm::arith_num`, the interpreter's own), the slot a store overwrites holds
 A failed check pushes the run's values on the stack, sets the pc to that instruction and interprets it (`aot::deopt`), so a
 wrong guess costs speed, never behaviour. The run's values are pushed before the first instruction that is not part of it,
 and a run never crosses a resume point, so nothing is held in a Rust local across a call or a suspension. This is the
-design's number inference done by speculation: no value is proven a number, so nothing depends on a dataflow being right.
-`AOT_GEN_NUMBERS=0` generates without number runs.
+design's number inference done by speculation; since aot-7 the type table's proven number locations join the guessed ones, and
+every read is still checked, so nothing depends on a dataflow being right. (The `AOT_GEN_NUMBERS` and `AOT_GEN_INLINE` measuring
+switches are gone: aot-7.)
 
 **Compile cost** decided this split. Inlining every op cost about 70 ms of rustc time per generated instruction (92 bodies,
 1,499 instructions: +107 s). Heavy ops through `step_one`, one function per arm and the number fast paths bring it to about
@@ -120,8 +121,6 @@ no longer has its shape is reported stale (`aot: stale <path>: body changed`) an
   `same` the same frame again after an exec or a yield) and by mode (`interp->gen` and so on), and `direct: N calls, N returns;
   declined a interpreted callee, b deep stack, c budget` (`aot::call_direct`).
 - `BVM_PROFILE=1`: every proc runs interpreted (the profile counts and times instructions in the interpreter loop).
-- Generator, for measuring (environment of `aot-gen` / `aot_build.sh`): `AOT_GEN_NUMBERS=0` no number runs;
-  `AOT_GEN_INLINE=0` no number helpers (`xk` for everything but the jumps).
 
 ## Building
 
@@ -132,8 +131,20 @@ bworld examples with `--features aot` and prints cargo's time and the binary siz
 built without the feature, or with no `src/gen`, interprets every proc. `--procs list:<file>` takes proc paths, one a line
 (the first word of each line; `#` lines are skipped); definitions sharing a path are all selected. The default is `all`.
 
-The generator by itself: `aot-gen <image>... [--procs all|list:<file>] [--out <dir>] [--per-file N] [--sleep]` (`--out`
-defaults to `crates/game-aot/src/gen`, `--per-file` to 100 bodies a source file, `--sleep` prints the may-sleep counts).
+The generator by itself: `aot-gen <image>... [--procs all|list:<file>] [--out <dir>] [--sleep] [--infer <table>]` (`--out`
+defaults to `crates/game-aot/src/gen`, `--sleep` prints the may-sleep counts).
+
+**Shards** (aot-6; 64 since aot-7). The bodies are written as 64 files, `src/gen/s0.rs` .. `s63.rs` (`aot-gen` `SHARDS`), a body
+to the shard a stable hash of its label picks (FNV-1a of the path of the first proc of its shape, `shard_of`): a changed proc
+changes its shape but keeps its label, so it stays in its shard. Each file is built by its own crate, `crates/game-aot-s<k>` (all
+build `game-aot/shard.rs` with `game-aot/shard_build.rs`; a missing file is an empty shard). A file is written only when its text
+changed, so a change to one proc rebuilds one shard, and only an emitter change rebuilds them all. At the full width (7,186
+bodies, 160 MB of Rust) eight shards were 20 MB and up to 14 GB of rustc each, so two at a time fit in memory and the build ran
+past its 80-minute cap; 64 are 1.1 to 7.2 MB (median 2.3 MB) and well under 1 GB of rustc each. The bodies stay generic
+over the host (the corpus test runs them on its own); each shard instantiates them for `World` (`world_entries`), so their code
+generation runs in the shards, which cargo builds after `bworld` and side by side, and not inside `bworld`. `bworld` does not
+depend on `game-aot`: the examples, built with `--features aot`, call `bworld::aot::register(game_aot::world_entries)` before
+`Runner::new` installs what is registered (`game-aot` is a dev-dependency of `bworld`, since it depends on `bworld`).
 
 The list from a profiled boot (`tools/boot_profile_run.sh <tag> <examples-dir> profile` writes the stacks):
 
@@ -164,8 +175,7 @@ add it to `inline()`, write the helper in `aot.rs` (`fn h<H: Host>(cx: &mut Cx<'
 the number case, the `op_*` method through `aot::slow` otherwise, then `cx.straight`/`cx.then`) and give `emit_one` an arm
 calling it (content operands as constants, image-id operands read from `cx.fast[pc]`). Its kind (`Straight` stays in the
 frame, `Jump` may move the pc, `Leave` may leave the frame) picks `straight`/`moves`/`jumps` in the generator.
-The operation's behaviour lives in the one method. `AOT_GEN_INLINE=0` makes the generator emit `xk` calls for everything but the jumps (for
-measuring what the helpers buy).
+The operation's behaviour lives in the one method.
 
 ## Bisecting a difference
 
@@ -637,9 +647,100 @@ loads its decoded form and tag; the run loop does the same op inline with those 
 `Cx::out` is `ManuallyDrop` (every exit takes it). Width 300, 3 serial pairs: init CPU 54.95 (51.92-56.89) / 58.02
 (55.58-58.25), on/off 1.056 against 1.059: the removed samples (about 460) are inside the boot's spread.
 
+**These boots ran without resources** (found 2026-12-10): every aot-6 boot above (the profiled boot the lists were selected
+from, the width curve, the attribution pairs, the hash-fix pairs) logged 2,700-2,970 `resource ... has no bytes` runtime
+errors: the shell exported `MSYS_NO_PATHCONV=1`, so `BWORLD_RSC` reached `explore.exe` as `/e/...`, which does not exist, and
+bworld ignored the missing `.rsc`. Both sides of each pair ran the same reduced workload (icon work fails early), so the
+on/off ratios compare like with like, but they are not the real boot's; the numbers from the split on (below) are re-measured
+with the `.rsc` loaded (no such error in the logs).
+
 **Build time** (`cargo --timings`, width 300, same cap): `game-aot` front end 27.9 s (type-checking 7.3 MB of generic
 source, one thread), then `bworld` codegen 78.3 s (the bodies are generic over the host, so `bworld`, which instantiates
 `entries::<World>()`, runs LLVM over all of them mixed into its own 256 codegen units), then the `explore` link 4.3 s. The
 three run one after another. The levers: bodies concrete over the world and split into several crates (front ends in
 parallel, an unchanged crate not rebuilt), and less emitted source per instruction (about 150 bytes now: a comment line and a
 call-compare-return per op).
+
+**Split build (aot-6, landed).** Eight shard crates and one helper table per host (`Building`, "Shards"). Same cap (cargo on
+4 cores, below normal, `CARGO_BUILD_JOBS=2`, one cargo build on the machine):
+
+| case | one crate | 8 shards + helper table |
+|---|---:|---:|
+| width 300, one proc added | ~110 s | 38.6 s (its shard 21 s, `game-aot` 2.6 s, `explore` link 11.4 s) |
+| width 300, every body regenerated | ~110 s | ~92 s |
+| width 1,500, full build (cargo wall) | 411 s | 363 s |
+
+**64 shards, every proc (aot-7).** At the full width (7,230 procs selected, 7,186 bodies) the eight shards could not be built:
+two rustc at a time fit in memory (3 to 14 GB each) and the build passed its 80-minute cap with one shard of eight done. With
+64 shards and the 16-value cap on values in hand (`MAX_IN_HAND`; before it one body of 472 text constants took over 27 GB of
+rustc), 53 rewritten shards, `game-aot` and the examples built in 13 min 27 s (cargo on all cores, normal priority,
+`CARGO_BUILD_JOBS=6`); `explore.exe` is 240 MB. The r300 list's build, the same layout, took 71 s.
+
+What got worse: the `explore` link (4.3 s to about 12 s: nine more rlibs of generated code), and `bworld` compiles the helper
+table once (about 137 s of its codegen, paid only when `bvm` or `bworld` change, not when bodies do).
+
+**Bodies through the table are no slower** (width 300, 3 serial pairs each, the `.rsc` loaded, no `no bytes` error on any
+boot; init CPU medians off / on): split 46.48 / 52.48 (1.129), the one-crate build of the same list 43.59 / 50.44 (1.157). The
+on-minus-off gap is 6.0 s against 6.9 s. With resources the gap is larger than the resource-less boots showed (1.06): the bodies
+lose about 6 s of interpreter-thread CPU at width 300.
+
+## Values in Rust locals, proven numbers, every proc (aot-7, 2026-12-10)
+
+**Inline ops.** The cheap ops' common cases are written into the bodies (`#[inline(always)]` dispatchers in `aot.rs`, "The cheap
+ops, in place"): a read of a local, argument, `src` or global that is a number, null, a live object, a list or a text; a text
+constant; a number or null stored over a number or null; `Test`, `Not`, `IsNull`, `Pop`, `JmpOr`/`JmpAnd` of a value with no
+drop glue; `Cmp`/`Arith` of two numbers; `Line` when no pass can become due. Anything else calls the op's helper through the
+table, which runs the op's method and the reclaim check. Nothing an inline case does can mark a pass due.
+
+**Values in Rust locals** (`aot-gen` `Virt`, `Ent`). Inside an arm the operand stack is Rust locals: `f32` expressions for
+numbers, `Value` locals for the rest. Reads (`read_local`, `read_arg`, `read_src`, `read_global`, `text`, a direct field read
+`field_in_hand`) make the value the op would push; `SetLocal` (`store_local`), `Test`, `Not`, `IsNull`, `Pop` (`discard`) and
+the number ops take it from there. The frame is written as each op writes it (locals, the flag register, the Cache register),
+never later; only the operand stack is held. The values are pushed, bottom first, before any op that runs through a helper
+(which reads the fiber's stack), before a failed check interprets its instruction (`deopt`), and before a reclaim pass: after
+an op that can mark one due (a store, a `Pop` of an object or list, `Line`, a field read that moved the Cache register) the body
+checks, and with values in hand it pushes them, sets the pc to the next instruction, runs the pass (`settle`) and goes on from
+the dispatcher there, so the pass sees the stack the interpreter would have. A `Jz`/`Jnz` right after a `Test` in hand branches
+on the Rust local (the register is written too).
+
+**Proven numbers** (the type table's `P` rows, `type-infer --table`; `today.table`). An argument or local whose kind is
+number-or-null for every proc of the body's shape joins the guessed number locations: its reads are `f32` in the run. Every
+read is still checked (a null fails the check and the instruction is interpreted): a check is one compare on a value the
+read loads anyway, and it keeps a wrong table from becoming wrong behaviour. Locals are never "number" alone in the table
+(every local starts null).
+
+## Proven fields and globals, writes from the hand, ranking what runs out of line (aot-8, 2026-12-10)
+
+**The seeded table.** `analyze sem typed-locations --with-tests --out FILE` writes the declared and annotated kinds of fields,
+globals, locals and returns; `type-infer --typed FILE` starts the solve from them. On the test image it proves 6,145 number fields
+(5,805 unseeded) and 24,244 number arguments and locals (24,058).
+
+**Number fields and globals as `f32`.** The table's `F` rows (field by root type and name) and `G` rows (global by
+`ProgramImage::global_keys`, which moved into the image crate so the generator and `type-infer` share one key list) mark a location
+number-or-null. A direct field read whose name is number for every class of every proc of the shape (`Receivers::number_field`
+walks the parent chain) is `aot::field_num`; a `GetGlobal` of a number global is `aot::global_num`. Both give an `f32` in hand, and
+both are checked: a null or anything else fails and the instruction is interpreted.
+
+**Writes from the hand.** A direct `Set{Src,Local,Cache}Field` with its value in hand stores it with `aot::field_put` (the slot,
+the Cache register, the type-inference note) instead of pushing it for the helper; a receiver that is not a live object with that
+storage pushes the value back and interprets the op.
+
+**The helper table is one load.** `World::aot_ops()` is `#[inline]`: a body's call through the table reads the static's address
+instead of calling into `bworld` first (0.29 s of the full-width boot).
+
+**`GetFlag` decoded.** Opcode 0x36 has its own decoded form (`Fast::GetFlag`, tag 50) and is read in place as a number from the
+frame's flag register (every `Test` in hand writes the register too).
+
+**Ranking what runs out of line.** `aot-gen --ops-out FILE` lists each instruction a body runs through the helper table (`shape
+pc tag opcode`). Sharing each body's interpreted self time over its out-of-line ops ranks them (an upper bound per op): CallGlob,
+End, ListGet, Ret, the unproven field reads, the `Generic` GetVar, CallMethod, Format, NewList, the iterator ops, SetVar, GetFlag.
+Calls, returns and host built-ins cannot be written in place (they push or pop frames, may sleep, or the work is the host's):
+the most they can lose is the dispatch in front of them. The rest are not written yet.
+
+**Results (full width, one serial pair; all 16 cores, NORMAL priority, `CARGO_BUILD_JOBS=6`).** Init CPU 50.25 s interpreted, 55.66 s
+compiled: 1.108 (aot-7 full width: 1.278, but its interpreted side was 43.55 s; the compiled side is the same 55.66 s, and single
+interpreted boots ranged 43.5-53.9 s this session). 7,186 bodies, 7,888 procs installed, 17.3 M direct calls. The full-width build
+(every shard, the emitter changed) took 1,216 s. Bucketed by how often their procs ran, every body's own code costs far less than
+its procs' interpreted self time (bodies run once: 0.13 s against 10.46 s; run 1000+ times: 3.48 s against 40.2 s), so the loss
+is the out-of-line ops and the calls, not cold bodies. The `Generic` opcodes run most (interpreted boot): IterNext 8.9 M, PushVal
+of a non-scalar constant 6.6 M, GetVar 5.6 M, GetFlag 4.5 M (decoded now), SetCacheJmpIfNull 3.6 M, Length 2.0 M, IterLoad 1.9 M.

@@ -9,7 +9,7 @@
 	scannable = SCANNABLE_BENEFICIAL
 	taste_description = "this shouldn't be here" //unobtainable ingame
 	color = "#7F0000"
-	var/gender_change = null //set the gender variable here so we can set it to others in varients
+	var/gender_change = null as text|null //set the gender variable here so we can set it to others in varients
 	supply_conversion_value = REFINERYEXPORT_VALUE_COMMON
 	industrial_use = REFINERYEXPORT_REASON_MEDSCI
 

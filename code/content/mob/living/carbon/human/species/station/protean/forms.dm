@@ -166,10 +166,10 @@ TYPE_TABLE_DECLARE(/datum/forms, get_form_types, list(/datum/form/human))
 	/// TREAT_REGENERATION points per tick a nanoform body may spend in this form.
 	var/regeneration = 0 as num
 	/// holder_type while in this form (null keeps the mob's own).
-	var/holder_type
+	var/holder_type //: path|null
 	/// Messages and sound when entering.
-	var/enter_message
-	var/enter_sound
+	var/enter_message as text|null
+	var/enter_sound as text|null
 
 /// Verbs this form grants while worn.
 TYPE_TABLE_DECLARE(/datum/form, get_form_verbs, null)

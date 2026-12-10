@@ -2,7 +2,7 @@
 /datum/random_map
 
 	// Strings.
-	var/name                        // Set in New()
+	var/name as text|null                        // Set in New()
 	var/descriptor = "random map" as text   // Display name.
 
 	// Locator/value vars.
@@ -17,9 +17,9 @@
 	var/preserve_map = 1 as num
 
 	// Turf paths.
-	var/wall_type =  /turf/simulated/wall
-	var/floor_type = /turf/simulated/floor
-	var/target_turf_type
+	var/wall_type =  /turf/simulated/wall //: path
+	var/floor_type = /turf/simulated/floor //: path
+	var/target_turf_type //: path|null
 
 	var/skip_dense = FALSE as num
 	var/keep_outside = FALSE as num
@@ -35,7 +35,7 @@
 
 	// If set, the map is applied at once instead of as a cursor job (job_cursor()).
 	// Test to see if rand_seed() can be used reliably.
-	var/priority_process
+	var/priority_process as num|null
 
 /datum/random_map/New(seed, tx, ty, tz, tlx, tly, do_not_apply, do_not_announce, admin_map)
 	if(!isnum(tz))

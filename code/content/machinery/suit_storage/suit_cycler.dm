@@ -23,7 +23,7 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 	var/radiation_level = 2 as num // 1 is removing germs, 2 is removing blood, 3 is removing phoron.
 	var/model_text = "" as text     // Some flavour text for the topic box.
 	locked = 1          // If locked, nothing can be taken from or added to the cycler.
-	var/can_repair          // If set, the cycler can repair voidsuits.
+	var/can_repair as num|null          // If set, the cycler can repair voidsuits.
 
 	/// Departments that the cycler can paint suits to look like. Null assumes all except specially excluded ones.
 	/// No idea why these particular suits are the default cycler's options.

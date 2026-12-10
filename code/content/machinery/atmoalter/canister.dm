@@ -32,7 +32,7 @@
 	/// What it is filled with when it is made: gas id -> share of a full load (start_pressure at 20 C). Over 1 is more than one load.
 	var/list/starts_with
 	/// The temperature it is chilled to once filled (null: it stays at 20 C).
-	var/chilled_to
+	var/chilled_to as num|null
 	/// It empties itself into the room it is made in (the room filler).
 	var/empties_into_room = FALSE as num
 	/// Who opened and closed the valve: the newest CANISTER_RELEASE_LOG_MAX lines.

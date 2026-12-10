@@ -20,20 +20,20 @@
 	var/time_of_death
 
 	// --- Vitals (null = not measured / no such system) ---
-	var/heart_rate
+	var/heart_rate as num|null
 	/// list(systolic, diastolic)
 	var/list/blood_pressure
 	/// SpO2, 0..100
-	var/oxygenation
-	var/respiratory_rate
+	var/oxygenation as num|null
+	var/respiratory_rate as num|null
 	/// RHYTHM_* cardiac rhythm.
 	var/heart_rhythm
 	/// Core temperature, °C.
-	var/temperature
+	var/temperature as num|null
 	/// "alert", "drowsy", "unresponsive" or "none".
-	var/consciousness
+	var/consciousness as text|null
 	/// Blood volume, % of normal.
-	var/blood_percent
+	var/blood_percent as num|null
 
 	/// /datum/diagnosis_finding, most severe first. Lazy.
 	var/list/findings

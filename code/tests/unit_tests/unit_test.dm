@@ -1243,6 +1243,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	var/list/globals_before = unit_test_globals_snapshot()
 	var/list/gravity_before = unit_test_gravity_snapshot()
 	var/watching_before = length(GLOB.op_watchers)
+	var/refusals_before = length(GLOB.by_name_refusals)
 	var/list/air_before = guard.air
 	var/hotspots_before = REGISTRY_COUNT(REGISTRY_HOTSPOTS)
 	GLOB.atmos_test_declared.Cut()
@@ -1360,6 +1361,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	unit_test_globals_guard(globals_before, test_path, state_leaks)
 	unit_test_gravity_guard(gravity_before, test_path, state_leaks)
 	unit_test_watch_guard(watching_before, test_path, state_leaks)
+	unit_test_refusal_guard(refusals_before, test_path, state_leaks)
 	cost_mark = guard.spend("globals", cost_mark)
 	var/list/touched = test_touched || list() // an area -> TRUE list: where this test's things stood, and where its air and floors changed
 	for(var/turf/declared as anything in GLOB.atmos_test_declared)
@@ -1438,7 +1440,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
  */
 /proc/unit_test_globals_guard(list/before, test_path, list/found)
 	var/list/ignored = unit_test_globals_ignored()
-	var/static/regex/counter = regex(@"(built|initialized|ready|done|loaded|roundstat|count|next|total|_id$|^id_|gen$|_gen|serial|tick|time|last|seq|index|builds|cursor|stamp)", "i")
+	var/static/regex/counter = regex(@"(built|initialized|ready|done|loaded|roundstat|count|hits|next|total|_id$|^id_|gen$|_gen|serial|tick|time|last|seq|index|builds|cursor|stamp)", "i")
 	for(var/name in GLOB.vars)
 		if(ignored[name])
 			continue
@@ -1471,6 +1473,15 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 			holders += "[holder.type]"
 		rows += "[watched?.type || parts[1]]|[parts[2]] x[length(on)] by [jointext(holders, ",")]"
 	return jointext(rows, "; ")
+
+/// Fails the test during which the by-name writer first refused a value (GLOB.by_name_refusals, var_write_refused()): a declared type that does
+/// not tell the truth, or a writer handing the wrong kind, which otherwise shows only as one log line while the write is lost.
+/proc/unit_test_refusal_guard(refusals_before, test_path, list/found)
+	var/list/refusals = GLOB.by_name_refusals
+	for(var/i in refusals_before + 1 to length(refusals))
+		var/text = "BY-NAME REFUSAL: during [test_path]: [refusals[refusals[i]]]"
+		log_test(text)
+		found?.Add(text)
 
 /// Logs "STATE LEAK" when the test left more entries in the watch index than it found: a wait, task or every() hop watch that never ended
 /// poisons the tests that assert the index is empty (p1/wait_rechecks_on_a_published_read), which then fail only in a long run.
@@ -1965,8 +1976,9 @@ GLOBAL_VAR(boot_unclean)
 	var/list/leak_lines = list()
 	for(var/type_text in leaks)
 		leak_lines += "[leaks[type_text]] x [type_text]"
-	if(!runtimes && !noise && !length(GLOB.boot_system_failures) && !length(leak_lines) && !globals_init_mismatch)
-		log_test("Boot gate: clean (0 runtimes, 0 warnings, 0 leaked slots before the first test).")
+	var/list/refusals = GLOB.by_name_refusals
+	if(!runtimes && !noise && !length(GLOB.boot_system_failures) && !length(leak_lines) && !globals_init_mismatch && !length(refusals))
+		log_test("Boot gate: clean (0 runtimes, 0 warnings, 0 leaked slots, 0 by-name refusals before the first test).")
 		return
 	GLOB.boot_unclean = "Boot was not clean: [runtimes] runtime(s) and [noise] warning(s) before the first test (data/logs/<run>/boot_report.json, runtime-errors.log)"
 	if(length(leak_lines))
@@ -1975,6 +1987,11 @@ GLOBAL_VAR(boot_unclean)
 		GLOB.boot_unclean += "; the InitGlobal procs do not match the declared globals ([globals_init_mismatch])"
 	if(length(GLOB.boot_system_failures))
 		GLOB.boot_unclean += "; system initialize() threw: [jointext(GLOB.boot_system_failures, " | ")]"
+	if(length(refusals))
+		var/list/lines = list()
+		for(var/key in refusals)
+			lines += refusals[key]
+		GLOB.boot_unclean += "; the by-name writer refused [length(refusals)] value(s) while booting: [jointext(lines, " | ")]"
 	log_test("::error title=Boot gate::[GLOB.boot_unclean]")
 	for(var/line in GLOB.boot_noise_first)
 		log_test("  boot warning: [line]")

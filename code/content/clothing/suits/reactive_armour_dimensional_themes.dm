@@ -2,10 +2,10 @@
 #define MIN_BARRIERS 2
 
 /datum/armour_dimensional_theme
-	var/material
-	var/replace_floor = /turf/simulated/floor/tiled
-	var/replace_wall = /turf/simulated/wall
-	var/barricade = /obj/structure/barricade
+	var/material //: path|null
+	var/replace_floor = /turf/simulated/floor/tiled //: path
+	var/replace_wall = /turf/simulated/wall //: path
+	var/barricade = /obj/structure/barricade //: path
 	var/barricade_anchored = TRUE as num
 
 /datum/armour_dimensional_theme/proc/apply_random(turf/source, dangerous = FALSE)

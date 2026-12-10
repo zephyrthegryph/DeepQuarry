@@ -23,7 +23,7 @@
 	var/car_limit = 0 as num	//how many cars an engine can pull before performance degrades. This should be 0 to prevent trailers from unhitching.
 	active_engines = 1
 	var/obj/item/key/key
-	var/key_type = /obj/item/key/security
+	var/key_type = /obj/item/key/security //: path
 	var/siren = 0 as num //This is for eventually getting the siren sprite to work.
 
 /obj/item/key/security

@@ -315,7 +315,7 @@ CAPABILITIES(/turf/simulated/shuttle/floor/alien)
 	initial_flooring = /datum/decl/flooring/tiling/material/uranium
 	COOLDOWN_DECLARE(event_cooldown)
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
-	var/active = null
+	var/active = null as num|null
 
 CAPABILITIES(/turf/simulated/floor/tiled/material/uranium)
 	on_notice(/datum/notice/atom_propagate_rad_pulse, then(PROC_REF(radiate)))

@@ -9,8 +9,8 @@
 
 	leaves_residue = 0
 	caliber = "nsfw"
-	var/type_color = null
-	var/type_name = null
+	var/type_color = null as text|null
+	var/type_name = null as text|null
 	projectile_type = /obj/item/projectile/beam
 
 

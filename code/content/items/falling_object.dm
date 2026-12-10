@@ -5,7 +5,7 @@
 	invisibility = INVISIBILITY_ABSTRACT
 	anchored = TRUE
 	density = FALSE
-	var/falling_type = /obj/item/reagent_containers/food/snacks/sliceable/pizza/margherita
+	var/falling_type = /obj/item/reagent_containers/food/snacks/sliceable/pizza/margherita //: path
 	var/crushing = TRUE as num
 	var/admin_spawned = FALSE as num
 

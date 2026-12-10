@@ -4,7 +4,7 @@
 	icon = 'icons/obj/inflatable.dmi'
 	icon_state = "folded_wall"
 	w_class = ITEMSIZE_NORMAL
-	var/deploy_path = /obj/structure/inflatable
+	var/deploy_path = /obj/structure/inflatable //: path
 
 CAPABILITIES(/obj/item/inflatable)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_RUBBER))

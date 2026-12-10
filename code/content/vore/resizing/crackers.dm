@@ -21,7 +21,7 @@
 		)
 	item_state = "blue"
 	var/rigged = 0 as num //So that they can be rigged by varedits to go one way or the other. positive values mean holder always wins, negative values mean target always wins.
-	var/prize //What prize we have loaded
+	var/prize as text|null //What prize we have loaded
 	var/joke //What joke we have loaded
 
 CAPABILITIES(/obj/item/cracker)

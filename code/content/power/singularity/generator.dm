@@ -18,7 +18,7 @@ MSG_DEF_SELF(singularitygen/adaptable, "It looks like it could be adapted to for
 	use_power = USE_POWER_OFF
 	/// The charge the particles gave it.
 	var/energy = 0 as num
-	var/creation_type = /obj/singularity
+	var/creation_type = /obj/singularity //: path
 
 
 CAPABILITIES(/obj/machinery/the_singularitygen)

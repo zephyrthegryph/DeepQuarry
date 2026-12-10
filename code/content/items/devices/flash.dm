@@ -35,7 +35,7 @@
 	var/charge_cost = 30 as num //How much energy is needed to flash.
 	var/use_external_power = FALSE as num // Do we use charge from an external source?
 
-	var/cell_type = /obj/item/cell/device
+	var/cell_type = /obj/item/cell/device //: path
 
 
 

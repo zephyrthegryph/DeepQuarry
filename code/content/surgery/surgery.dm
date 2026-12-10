@@ -112,7 +112,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 	/// (a lesion typepath when the step works on an organ).
 	var/complication_kind = INJURY_CUT as num
 	var/complication_amount = 10 as num
-	var/complication_affliction
+	var/complication_affliction //: path|null
 
 	// Messages: "[user] starts [begin_text] [target]'s [part] with \the [tool]."
 	var/begin_text = "operating on" as text

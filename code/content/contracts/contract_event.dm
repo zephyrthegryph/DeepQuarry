@@ -3,7 +3,7 @@
 /// identities and scalar metadata so deletion, cloning, or resleeving cannot
 /// silently change what was reported.
 /datum/contract_event
-	var/id
+	var/id as text|null
 	var/event_type
 	var/occurred_at = 0 as num
 	var/occurrence_id

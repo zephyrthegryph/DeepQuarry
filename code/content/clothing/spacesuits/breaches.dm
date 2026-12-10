@@ -20,7 +20,7 @@ CAPABILITIES(/datum/breach)
 	var/damage = 0 as num                          // Current total damage
 	var/brute_damage = 0 as num                    // Specifically brute damage.
 	var/burn_damage = 0 as num                     // Specifically burn damage.
-	var/base_name                           // Used to keep the original name safe while we apply modifiers.
+	var/base_name as text|null                           // Used to keep the original name safe while we apply modifiers.
 	resistance_flags = FIRE_PROOF | ACID_PROOF
 
 CAPABILITIES(/obj/item/clothing/suit/space)

@@ -69,9 +69,9 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 
 /// The mob an op buckles: the dragged mob, or the one a held grab holds. Null when it is neither.
 /datum/capability/lib/buckle/proc/victim_of(datum/act/op/A)
+	if(isliving(A.dragged))
+		return A.dragged
 	var/obj/item/held = A.held
-	if(isliving(held))
-		return held
 	var/obj/item/grab/G = held
 	if(istype(G))
 		return G.grab_target()
@@ -79,11 +79,11 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 
 /// The mob dragged is the actor.
 /datum/capability/lib/buckle/proc/is_self_drag(datum/act/op/A)
-	return isliving(A.held) && A.held == A.actor && A.held != A.holder
+	return isliving(A.dragged) && A.dragged == A.actor && A.dragged != A.holder
 
 /// The mob dragged is someone else (never the structure itself).
 /datum/capability/lib/buckle/proc/is_other_drag(datum/act/op/A)
-	return isliving(A.held) && A.held != A.actor && A.held != A.holder
+	return isliving(A.dragged) && A.dragged != A.actor && A.dragged != A.holder
 
 /// A grab is in hand: the click is a buckle whether or not anyone is in it (the refusal says so).
 /datum/capability/lib/buckle/proc/holds_someone(datum/act/op/A)

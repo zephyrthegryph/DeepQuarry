@@ -6,7 +6,8 @@
 	w_class = ITEMSIZE_SMALL
 	MATERIAL_BULK(MAT_STEEL, 100)
 
-	var/tmp/obj/item/assembly_holder/holder
+	/// What holds it and answers its pulses (process_activation()): an assembly_holder, or a transfer valve it is attached to.
+	var/tmp/obj/item/holder
 	var/cooldown = FALSE as num //To prevent spam
 	var/wires_type = WIRE_RECEIVE | WIRE_PULSE
 
@@ -66,10 +67,16 @@
 	return secured
 
 /obj/item/assembly/proc/attach_assembly(obj/item/assembly/A, mob/user)
-	rel_set(src, nameof(holder), new/obj/item/assembly_holder(get_turf(src)))
-	if(holder().attach(A,src,user))
+	var/obj/item/assembly_holder/made = new(get_turf(src))
+	rel_set(src, nameof(holder), made)
+	if(made.attach(A,src,user))
 		to_chat(user, span_notice("You attach \the [A] to \the [src]!"))
 		return TRUE
+
+/// An item that holds assemblies answers the pulse of one it holds (`D`): an assembly_holder passes it on, a transfer valve opens. Any other item
+/// holds none, so nothing.
+/obj/item/proc/process_activation(obj/item/assembly/D, normal = 1)
+	return 0
 
 CAPABILITIES(/obj/item/assembly)
 	configure(movable_motion(throw_range = 10, throw_speed = 3))
@@ -124,5 +131,5 @@ CAPABILITIES(/obj/item/assembly)
 	return ..()
 
 /// the holder this refers to (a relation view: null once it is deleted).
-/obj/item/assembly/proc/holder() as /obj/item/assembly_holder
+/obj/item/assembly/proc/holder() as /obj/item
 	return holder

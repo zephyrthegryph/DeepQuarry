@@ -1454,15 +1454,25 @@ struct UnitReads {
 }
 /// Derived read lists by leaf address (the held leaf keeps the address from being reused while an entry is alive; entries
 /// die with their last unit). Daemon-wide when the daemon runs.
-#[derive(Default)]
 pub(crate) struct LeafProofs {
-    leaves: Mutex<std::collections::HashMap<usize, std::sync::Weak<LeafReads>>>,
+    shards: [Mutex<std::collections::HashMap<usize, std::sync::Weak<LeafReads>>>; LEAF_SHARDS],
+}
+/// Leaf proofs are made by every worker noting a fresh session's units at once: sharded by address, and each read list is
+/// hashed outside the lock.
+const LEAF_SHARDS: usize = 64;
+impl Default for LeafProofs {
+    fn default() -> Self {
+        Self { shards: std::array::from_fn(|_| Default::default()) }
+    }
 }
 impl LeafProofs {
+    fn shard(&self, address: usize) -> std::sync::MutexGuard<'_, std::collections::HashMap<usize, std::sync::Weak<LeafReads>>> {
+        // Allocations are at least 16-byte aligned: shard on the bits above.
+        self.shards[(address >> 4) % LEAF_SHARDS].lock().unwrap_or_else(|error| error.into_inner())
+    }
     fn proof(&self, leaf: &ReadLeaf) -> Arc<LeafReads> {
         let address = Arc::as_ptr(leaf) as *const () as usize;
-        let mut leaves = self.leaves.lock().unwrap_or_else(|error| error.into_inner());
-        if let Some(held) = leaves.get(&address).and_then(std::sync::Weak::upgrade) {
+        if let Some(held) = self.shard(address).get(&address).and_then(std::sync::Weak::upgrade) {
             return held;
         }
         let proof = Arc::new(LeafReads {
@@ -1470,12 +1480,19 @@ impl LeafProofs {
             reads: leaf.iter().map(|read| (query_id(&read.query), answer_hash(&read.answer))).collect(),
             verdict: Default::default(),
         });
+        let mut leaves = self.shard(address);
+        // Another worker may have made the same leaf's proof meanwhile: the first one entered is everyone's.
+        if let Some(held) = leaves.get(&address).and_then(std::sync::Weak::upgrade) {
+            return held;
+        }
         leaves.insert(address, Arc::downgrade(&proof));
         proof
     }
     /// Drop entries whose last unit is gone.
     fn prune(&self) {
-        self.leaves.lock().unwrap_or_else(|error| error.into_inner()).retain(|_, proof| proof.strong_count() > 0);
+        for shard in &self.shards {
+            shard.lock().unwrap_or_else(|error| error.into_inner()).retain(|_, proof| proof.strong_count() > 0);
+        }
     }
 }
 

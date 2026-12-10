@@ -17,7 +17,7 @@
 	var/offer_time = 10 MINUTES as num			//The time increment per discount offered
 	COOLDOWN_DECLARE(next_offer_time)
 	var/datum/uplink_item/discount_item_static	//The item to be discounted
-	var/discount_amount					//The amount as a percent the item will be discounted by
+	var/discount_amount as num|null					//The amount as a percent the item will be discounted by
 	var/compact_mode = FALSE as num
 
 	icon = 'icons/obj/device.dmi'
