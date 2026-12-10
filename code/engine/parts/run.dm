@@ -689,7 +689,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	A.holder = holder // ALLOW(ownership): a pooled transient: reset on release
 	A.target = target
 	A.actor = actor
-	A.set_held_provider(held, op_plan_drags(oplan))
+	A.set_held_provider(held, op_provider_dragged(oplan, held))
 	A.cap = cap
 	A.activation = activation // ALLOW(ownership): a pooled transient: reset on release
 	A.source = activation ? activation.source : holder // ALLOW(ownership): a pooled transient: reset on release
