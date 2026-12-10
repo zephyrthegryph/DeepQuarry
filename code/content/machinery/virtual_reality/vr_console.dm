@@ -122,7 +122,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 	return OP_OK
 
 /obj/machinery/vr_sleeper/proc/vr_entry_target(datum/act/op/A)
-	return A.key == "vr_sleeper_enter" ? A.held : A.actor
+	return A.key == "vr_sleeper_enter" ? A.dragged : A.actor
 
 /obj/machinery/vr_sleeper/proc/vr_entry_reason(datum/act/op/A)
 	var/mob/M = vr_entry_target(A)
