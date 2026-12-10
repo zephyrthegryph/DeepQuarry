@@ -36,6 +36,9 @@ pub struct Guard {
     pub names: HashMap<Vec<u8>, Vec<(u32, Sig)>>,
     /// A proc or verb path the code writes as a value -> its parameters' checks.
     pub paths: HashMap<u32, Sig>,
+    /// The plan dispatchers (`planned_dispatchers()`): their `call(x, name)` (`PLANNED_CALL()`) takes a name a proc-ref slot proved a
+    /// `PROC_REF()` literal (the `proc_slots` lint), so it reaches only the procs of a callable name, with its arguments as given.
+    pub planned: HashSet<u32>,
 }
 
 #[derive(Clone, Debug)]
@@ -147,6 +150,15 @@ impl Guard {
                 let Item::Proc(q) = k else { continue };
                 if let Some(sig) = sig_of(&l) {
                     g.paths.insert(q, sig);
+                }
+            }
+        }
+        if let Some(pd) = find("planned_dispatchers") {
+            for insn in &image.procs[pd as usize].code {
+                if let (PUSH_VAL, Some(Operand::Value(v))) = (insn.opcode, insn.operands.first()) {
+                    if let Const::Proc(q) = v.constant {
+                        g.planned.insert(q.0);
+                    }
                 }
             }
         }

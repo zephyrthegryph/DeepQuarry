@@ -22,6 +22,9 @@
 //! - `admin_global_proc(name)` outside the admin's Call Proc (`code/content/admin/callproc/callproc.dm`): it takes a global proc by a
 //!   name an admin typed, the one open boundary, and is called from nowhere else.
 //!
+//! - `PLANNED_CALL(x, name)` outside the plan dispatchers (`gens::callable_procs::PLANNED_HOMES`): their names are read from plan rows that
+//!   only proc-ref slots fill (`PROC_SLOT()`, the `proc_slots` lint), so type-infer bounds them by the callable names with no guard.
+//!
 //! There are no exceptions: no ALLOW annotation and no list of callers.
 
 use crate::lint::{Cx, Lint, Meta, Policy, Registry, RuleMeta, ScanKind, Sink};
@@ -52,6 +55,7 @@ static META: Meta = Meta {
         RuleMeta { name: "admin_proc", hint: "admin_global_proc() takes any global proc by a typed name: only the admin's Call Proc (WrapAdminProcCall) calls it" },
         RuleMeta { name: "unguarded", hint: "a call by a name the code computes goes through call_named(x, name, args...) / call_named_list(x, name, list), whose guard admits only procs taken as values with fitting arguments" },
         RuleMeta { name: "guarded", hint: "a call through the run-time-named guard: the count only shrinks; name the proc where it is written (PROC_REF()) and call it directly" },
+        RuleMeta { name: "planned", hint: "PLANNED_CALL() is the plan dispatchers' call by a proc-ref slot's name (gens/callable_procs.rs PLANNED_HOMES); anywhere else call the proc directly or through call_named()" },
         RuleMeta { name: "built_name", hint: "a call by a name with no literal beginning reaches every proc: start the name with the literal its targets share (\"set_[v]\"), or hold a proc value" },
     ],
     allow: &[],
@@ -156,6 +160,11 @@ fn findings(rel: &str, code: &str, raw: &str) -> Vec<(&'static str, String)> {
             }
         }
     }
+    if !crate::gens::callable_procs::PLANNED_HOMES.contains(&rel) {
+        for args in calls(code, raw, "PLANNED_CALL") {
+            out.push(("planned", format!("PLANNED_CALL({})", args.join(", "))));
+        }
+    }
     for args in calls(code, raw, "call") {
         // `call(name)` / `call(obj, name)`: the name is the last argument (`call(lib, func)` of a library is call_ext()).
         let Some(name) = args.last() else { continue };
@@ -183,7 +192,7 @@ impl Lint for OpenCall {
             return;
         }
         let t = &f.raw().text;
-        if !t.contains("text2path") && !t.contains("typesof") && !t.contains("call(") && !t.contains("call_named") && !t.contains("call_global_admin") && !t.contains("call_global_named") && !t.contains("admin_global_proc") {
+        if !t.contains("text2path") && !t.contains("typesof") && !t.contains("call(") && !t.contains("call_named") && !t.contains("call_global_admin") && !t.contains("call_global_named") && !t.contains("admin_global_proc") && !t.contains("PLANNED_CALL") {
             return;
         }
         let text = blank_block_comments(t);
@@ -198,6 +207,7 @@ impl Lint for OpenCall {
                     "text2path" => format!("`{}` in {}: use text2type() or path_text_exists(); text2path() is called only in {}", what, site, TEXT2TYPE_HOME),
                     "admin_proc" => format!("`{}` in {}: only the admin's Call Proc ({}) takes a global proc by name", what, site, CALLPROC_HOME),
                     "typesof_text" => format!("`{}` in {}: typesof() takes a type path or a literal \"/type/proc\" branch", what, site),
+                    "planned" => format!("`{}` in {}: only the plan dispatchers call by a proc-ref slot's name", what, site),
                     "guarded" => format!("`{}` in {}: a call through the run-time-named guard (the count only shrinks)", what, site),
                     "unguarded" => format!("`{}` in {}: a computed name goes through call_named() / call_named_list() ({})", what, site, DISPATCH_HOME),
                     _ => format!("`{}` in {}: the name has no literal beginning, so it reaches every proc", what, site),

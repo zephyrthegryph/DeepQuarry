@@ -420,7 +420,7 @@ one guarded dispatch path whose guard the analysis can trust.
   it as a value (`callable_paths()`), and each argument only when it fits its parameter's declared object or list type (null always
   fits; an untyped parameter takes anything). Anything else is a `CRASH` (a logged runtime), never a silent coerce or a dropped argument.
   The `open_call` lint's `unguarded` rule rejects a raw `call(x, name)` by a computed name (hard, no ALLOW); its `guarded` rule counts the
-  game's guarded calls under a shrink-only ceiling (218).
+  game's guarded calls under a shrink-only ceiling (209).
 - **The admin's calls** (Call Proc, SDQL `CALL`): any proc of the receiver with no arguments; with arguments only a proc the code takes as a
   value, each argument checked. A call with arguments to any other proc is refused, the admin told why, and `log_admin()` records it: never
   run with its arguments dropped (the ruling).

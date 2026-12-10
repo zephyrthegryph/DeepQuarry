@@ -2093,7 +2093,17 @@ impl Interp {
                         }
                     }
                 }
-                if name.v.has(STR) {
+                if m.guard.planned.contains(&p) && (name.v.has(STR) || name.v.bits & OPAQUE == OPAQUE) {
+                    // A plan dispatcher's `PLANNED_CALL(x, name)`: the name a proc-ref slot proved a `PROC_REF()` literal (`guard::Guard::planned`),
+                    // so one of the procs of a callable name the object's class can run; bounded, its arguments as given.
+                    let callable = |q: u32| m.image.procs[q as usize].name.is_some_and(|n| m.guard.names.contains_key(&crate::hier::name_key(m.image.string(n))));
+                    if obj.v.has(OBJ) && obj.v.obj != ANY {
+                        let c = obj.v.obj;
+                        t.extend((0..m.image.procs.len() as u32).filter(|&q| callable(q) && m.procs.owner[q as usize].is_some_and(|o| m.hier.is_sub(o, c) || m.hier.is_sub(c, o))));
+                    } else {
+                        t.extend(m.all_procs.iter().copied().filter(|&q| callable(q) && m.procs.owner[q as usize].is_some()));
+                    }
+                } else if name.v.has(STR) {
                     if name.v.one_text().is_some() {
                         let s = m.image.string(rustydream_image::StrId(name.v.s)).to_vec();
                         let mut short: &[u8] = &s;
@@ -2131,7 +2141,7 @@ impl Interp {
                         host |= !literal;
                     }
                 }
-                if name.v.bits & OPAQUE == OPAQUE {
+                if name.v.bits & OPAQUE == OPAQUE && !m.guard.planned.contains(&p) {
                     dynamic = true;
                 }
                 if m.guard.home.contains(&p) {
