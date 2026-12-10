@@ -642,6 +642,18 @@ fn run_build_attempt(
             Arc::new(move |records: Vec<dm_cache::Record>| cache.append_records(records))
                 as Arc<dmbc::lowering_memo::CachePublisher>
         });
+    // The variant's stored link session (`dmbc::link_session_store`), in the same directory and under the same variant key
+    // as the stored patch base; read by a host without a link session of this policy, written when the session is dropped.
+    let link_store_target = (!no_cache && !verification_capture)
+        .then(|| cache_root.clone().map_or_else(dm_cache::Cache::default_root, Ok).ok())
+        .flatten()
+        .map(|root| {
+            (
+                dmbc::variant_spill::directory(&root),
+                dmbc::variant_spill::key(&project, &defines, memo_policy),
+            )
+        });
+    host.restore_link_session(memo_policy, link_store_target);
     let procedure_memo = host
         .procedure_memo(memo_policy, facts_policy, cache_snapshot.clone(), publishable_artifacts)
         .map(|memo| {
