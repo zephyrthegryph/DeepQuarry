@@ -95,7 +95,7 @@
 			if(!(ram >= our_soft.ram_cost))
 				to_chat(src, span_warning("Insufficient RAM for download. (Cost [our_soft.ram_cost] : [ram] Remaining)"))
 				return
-			open_request(src, /datum/prompt/yes_no/pai_download, PROC_REF(download_software_confirmed), answerer = src, valid = PROC_REF(download_software_askable), title = "Download [our_soft.name]", question = "Do you want to download [our_soft.name]? It costs [our_soft.ram_cost], and you have [ram] remaining.", software_key = thing, timeout = 0)
+			open_request_valid(src, /datum/prompt/yes_no/pai_download, PROC_REF(download_software_confirmed), PROC_REF(download_software_askable), answerer = src, title = "Download [our_soft.name]", question = "Do you want to download [our_soft.name]? It costs [our_soft.ram_cost], and you have [ram] remaining.", software_key = thing, timeout = 0)
 			return
 
 /// Downloading a software.

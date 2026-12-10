@@ -45,7 +45,7 @@ const SKIP: &[&str] = &["/appearance", "/dm_filter", "/list", "/alist", "/world"
 
 /// Declared types whose values a check can recognise with `istype()` (an object or a list); a var declared with another built-in type
 /// (`/icon`, `/sound`, `/matrix`, ...) often holds a resource file or a value of another kind, so it is written unchecked.
-fn checkable(sem: &crate::sem::Sem, path: &str) -> bool {
+pub(crate) fn checkable(sem: &crate::sem::Sem, path: &str) -> bool {
     if path == "/list" {
         return true;
     }

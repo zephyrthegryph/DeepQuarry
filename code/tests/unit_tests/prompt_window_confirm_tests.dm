@@ -14,7 +14,7 @@
 /datum/unit_test/proc/prompt_window(mob/user, kind, list/fields)
 	var/datum/prompt_probe/probe = allocate(/datum/prompt_probe)
 	var/list/all = list("answerer" = user, "timeout" = 30 SECONDS) + fields
-	var/datum/prompt/P = request_open(probe, kind, TYPE_PROC_REF(/datum/prompt_probe, got), all)
+	var/datum/prompt/P = request_open(request_new(probe, kind)?.request_set(arglist(all)), TYPE_PROC_REF(/datum/prompt_probe, got))
 	TEST_ASSERT(istype(P) && P.is_open(), "the [kind] prompt opens")
 	var/datum/shown = P.present(user)
 	TEST_ASSERT_NOTNULL(shown, "the [kind] prompt has a window")

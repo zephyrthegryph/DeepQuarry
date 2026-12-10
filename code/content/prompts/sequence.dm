@@ -132,7 +132,8 @@ CAPABILITIES(/datum/ask_sequence)
 			fields["answerer"] = user
 		if(isnull(fields["subject"]) && subject())
 			fields["subject"] = subject()
-		if(!request_open(src, step["type"], TYPE_PROC_REF(/datum/ask_sequence, step_answered), fields))
+		// Each field is a named argument of the step type's request_set() (code/engine/_generated/request_fields.dm).
+		if(!request_open(request_new(src, step["type"])?.request_set(arglist(fields)), TYPE_PROC_REF(/datum/ask_sequence, step_answered)))
 			stop("not asked")
 		return
 	finish()

@@ -774,7 +774,8 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 					suspend_act()
 					return cancel(/datum/msg/op/failed)
 				fields["answerer"] = third
-			var/datum/request/R = request_open(src, Q.args["type"], TYPE_PROC_REF(/datum/pending_op, request_done), fields, A)
+			// Each field is a named argument of the asked type's request_set() (code/engine/_generated/request_fields.dm).
+			var/datum/request/R = request_open(request_new(src, Q.args["type"])?.request_set(arglist(fields)), TYPE_PROC_REF(/datum/pending_op, request_done), null, A)
 			// Opening can synchronously finish this question and resume a later step.
 			// Its callback already owns that progress; do not attach the closed request
 			// to a finished pending record or overwrite the next step's live request.

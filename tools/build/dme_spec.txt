@@ -130,6 +130,7 @@ file code/engine/_generated/auto_tracked.dm
 file code/engine/_generated/tracked_lists.dm
 file code/engine/_generated/var_setters.dm
 file code/engine/_generated/var_getters.dm
+file code/engine/_generated/request_fields.dm
 file code/engine/_generated/field_types.dm
 file code/_generated/reads.dm
 ifdef DOC_SNIPPETS tools/ci/generated/doc_snippets.dm

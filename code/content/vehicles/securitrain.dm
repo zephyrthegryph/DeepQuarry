@@ -267,36 +267,27 @@ CAPABILITIES(/obj/vehicle/train/security/engine)
 	..()
 	look.overlay(load_image, when = !!load_image)
 
-//Load the object "inside" the trolley and add an overlay of it.
-//This prevents the object from being interacted with until it has
-// been unloaded. A dummy object is loaded instead so the loading
-// code knows to handle it correctly.
+/// Loads the object "inside" the trolley, shown as an overlay: in the trolley's contents it cannot be interacted with until it is
+/// unloaded, and a move leaves it where it is (/obj/vehicle Move() carries only a load that sits on the turf).
 /obj/vehicle/train/security/trolley/proc/load_object(atom/movable/C)
 	if(!isturf(C.loc)) //To prevent loading things from someone's inventory, which wouldn't get handled properly.
 		return 0
 	if(load || C.anchored)
 		return 0
 
-	var/datum/vehicle_dummy_load/dummy_load = new()
-	rel_set(src, nameof(load), dummy_load)
-
-	if(!load)
-		spent(dummy_load)
+	rel_set(src, nameof(load), C)
+	if(load != C)
 		return 0
-	rel_set(dummy_load, nameof(dummy_load.actual_load), C)
 	C.forceMove(src)
 
 	if(load_item_visible)
 		set_load_image(look_overlay_image(of = C, layer = layer, pixel_x = C.pixel_x + load_offset_x, pixel_y = C.pixel_y + load_offset_y))
+	return 1
 
 /obj/vehicle/train/security/trolley/unload(mob/user, direction)
-	if(istype(load, /datum/vehicle_dummy_load))
-		var/datum/vehicle_dummy_load/dummy_load = load
-		rel_set(src, nameof(load), dummy_load.actual_load)
-		rel_clear(dummy_load, nameof(dummy_load.actual_load))
-		spent(dummy_load, src)
+	if(load?.loc == src)
 		set_load_image(null)
-	..()
+	return ..()
 
 //-------------------------------------------
 // Latching/unlatching procs

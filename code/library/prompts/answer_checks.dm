@@ -2,7 +2,7 @@
 // outside an op has no op requirements to re-run"). A prompt opened by an op's asks() gets its op's requirements again; a verb, a window button or a
 // timer that opens a question with open_request() names its own check:
 //
-//   open_request(src, /datum/prompt/choice, PROC_REF(tool_chosen), answerer = user, valid = PROC_REF(still_carried), choices = options, timeout = 0)
+//   open_request_valid(src, /datum/prompt/choice, PROC_REF(tool_chosen), PROC_REF(still_carried), answerer = user, choices = options, timeout = 0)
 //
 //   /obj/item/thing/proc/still_carried(datum/request/R)
 //       return answerer_holds(R, ANSWER_CARRIED | ANSWER_CAPABLE, src)

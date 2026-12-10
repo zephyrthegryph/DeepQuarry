@@ -1400,7 +1400,7 @@ CAPABILITIES(/datum/tgui_module/appearance_changer/vore)
 
 /// Asks `user` for one of the changer's colours; the answer lands in appearance_color_picked().
 /datum/tgui_module/appearance_changer/proc/ask_color(mob/user, field, title, message, default, channel, marking_name)
-	open_request(src, /datum/prompt/color/appearance, PROC_REF(appearance_color_picked), valid = PROC_REF(request_usable), answerer = user, field = field, title = title, question = message, default = default, channel = channel, marking_name = marking_name, timeout = 0)
+	open_request_valid(src, /datum/prompt/color/appearance, PROC_REF(appearance_color_picked), PROC_REF(request_usable), answerer = user, field = field, title = title, question = message, default = default, channel = channel, marking_name = marking_name, timeout = 0)
 
 /// The colour changed something: the changer's windows refresh.
 /datum/tgui_module/appearance_changer/proc/appearance_color_picked(datum/act/request/A)
