@@ -116,7 +116,7 @@
 /// Old MouseDrop_T: drop a train car to latch it, anything else to load it.
 /obj/vehicle/train/proc/interaction_train_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/C = A.held
+	var/atom/movable/C = A.dragged
 	if(user?.buckled_to() || user.stat || user.restrained() || !Adjacent(user) || !user.Adjacent(C) || !istype(C) || (user == C && !user.canmove))
 		return OP_OK
 	if(istype(C,/obj/vehicle/train))

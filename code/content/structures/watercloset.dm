@@ -1042,7 +1042,7 @@ CAPABILITIES(/obj/item/bikehorn/rubberducky/galaxy)
 /// Old MouseDrop_T: an open container dragged onto the sink is tipped out into it.
 /obj/structure/sink/proc/interaction_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/obj/item/thing = A.held
+	var/obj/item/thing = A.dragged
 	if(!istype(thing) || !thing.is_open_container())
 		return OP_DECLINE
 	if(!user.Adjacent(src))

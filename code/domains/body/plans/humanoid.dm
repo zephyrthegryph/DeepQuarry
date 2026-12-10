@@ -25,6 +25,10 @@
 /datum/body/humanoid/proc/human()
 	return owner
 
+/// A humanoid body is a human's (the plan of /mob/living/carbon/human): its parts serve that human.
+/datum/body/humanoid/part_owner()
+	return human()
+
 // --- Parts & biology ---------------------------------------------------------------
 
 /datum/body/humanoid/resolve_zone(zone)

@@ -97,7 +97,7 @@ CAPABILITIES(/obj/machinery/optable)
 /// Old MouseDrop_T.
 /obj/machinery/optable/proc/optable_interaction_drag(datum/act/op/A)
 	var/mob/living/user = A.actor
-	var/mob/living/carbon/target = A.held
+	var/mob/living/carbon/target = A.dragged
 	if(!istype(target) || !istype(user))
 		return OP_DECLINE
 

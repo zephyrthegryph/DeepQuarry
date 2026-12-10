@@ -94,7 +94,7 @@
 /// otherwise, with the stack held in hand, the table says why it cannot be reinforced and nothing is put down.
 /obj/structure/table/proc/reinforce_refusal(datum/act/op/A)
 	var/mob/living/user = A.actor
-	if(!(can_reinforce && isliving(user) && istype(A.held, /obj/item/stack/material) && A.held.loc == user))
+	if(!(can_reinforce && isliving(user) && istype(A.dragged, /obj/item/stack/material) && A.dragged.loc == user))
 		return null
 	if(reinforced())
 		return /datum/msg/table/already_reinforced
@@ -107,7 +107,7 @@
 /// A thing dragged onto the table (an old MouseDrop_T): an item from the hand is let go onto it; a small one lying beside it is pushed on.
 /obj/structure/table/proc/place_dragged(datum/act/op/A)
 	var/mob/living/user = A.actor
-	var/obj/O = A.held
+	var/obj/O = A.dragged
 	if(user.stat)
 		return OP_OK
 	if(ismob(O.loc)) //If placing an item

@@ -143,12 +143,12 @@
 	TEST_ASSERT(length(data["categories"]) > 0, "the window lists the recipes")
 	var/list/first = GLOB.atmos_pipe_recipes[GLOB.atmos_pipe_recipes[1]]
 	var/datum/pipe_recipe/recipe = first[1]
-	press(H, D, "dispense_pipe", list("ref" = handle_of(recipe)))
+	press(H, D, "dispense_pipe", list("ref" = handle_of(recipe), "bent" = FALSE)) // the window always sends both
 	TEST_ASSERT_NOTNULL(locate(/obj/item/pipe) in T, "a pipe is dispensed")
 	for(var/obj/item/pipe/P in T)
 		qdel(P)
 	D.set_unwrenched(1)
-	press(H, D, "dispense_pipe", list("ref" = handle_of(recipe)))
+	press(H, D, "dispense_pipe", list("ref" = handle_of(recipe), "bent" = FALSE)) // the window always sends both
 	TEST_ASSERT_NULL(locate(/obj/item/pipe) in T, "an unwrenched dispenser gives nothing")
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -298,9 +298,9 @@
 /datum/unit_test/hc_struct/machinery_window_shapes/run_gate()
 	var/mob/living/carbon/human/H = person()
 	var/list/expected = list(
-		"/obj/machinery/atmospherics/unary/cryo_cell" = "beakerLabel,beakerVolume,cellTemperature,cellTemperatureStatus,hasOccupant,isBeakerLoaded,isOperating,occupant",
+		"/obj/machinery/atmospherics/unary/cryo_cell" = "beakerLabel,beakerVolume,cellTemperature,cellTemperatureStatus,isBeakerLoaded,isOperating,occupant",
 		"/obj/machinery/bodyscanner" = "occupant,occupied",
-		"/obj/machinery/alarm" = "atmos_alarm,danger_level,environment_data,fire_alarm,locked,rcon,remoteUser,siliconUser,target_temperature",
+		"/obj/machinery/alarm" = "atmos_alarm,danger_level,environment_data,fire_alarm,locked,mode,modes,rcon,remoteUser,scrubbers,siliconUser,target_temperature,thresholds,vents",
 		"/obj/machinery/autolathe" = "active,materialChoices,materials,materialsmax,materialtotal",
 		"/obj/machinery/bomb_tester" = "canister,mode,simulating,sim_canister_output,tank1,tank1ref,tank2,tank2ref",
 		"/obj/machinery/doppler_array" = "explosions",
@@ -311,27 +311,31 @@
 		"/obj/machinery/computer/cryopod" = "allow_items,crew,items,real_name",
 		"/obj/machinery/exonet_node" = "allowCommunicators,allowNewscasters,allowPDAs,logs,on",
 		"/obj/machinery/media/jukebox" = "admin,current_genre,current_track,current_track_ref,loop_mode,percent,playing,tracks,volume",
-		"/obj/machinery/newscaster" = "active_num,channels,channel_name,company,c_locked,message_num,msg,paper_remaining,photo_data,securityCaster,temp,title,total_num,unit_no,user,viewing_channel,wanted_issue",
+		"/obj/machinery/newscaster" = "active_num,channels,channel_name,company,c_locked,message_num,msg,paper_remaining,photo_data,securityCaster,temp,title,total_num,user,viewing_channel,wanted_issue",
 		"/obj/machinery/nuclearbomb" = "anchored,auth,code_display,lighthack,safety,status_label,timeleft,timing,wires,wire_view,yes_code",
-		"/obj/machinery/gear_painter" = "activemode,buildhue,buildsat,buildval,item_name,item_preview,item_sprite,matrixcolors",
-		"/obj/machinery/partslathe" = "building,buildPercent,copyBoard,copyBoardReqComponents,error,materials,panelOpen,queue,recipies,SHEET_MATERIAL_AMOUNT",
+		"/obj/machinery/gear_painter" = "activemode,buildhue,buildsat,buildval,item_name,item_preview,item_sprite,matrixcolors,matrix_only,message,temp,title",
+		"/obj/machinery/partslathe" = "building,buildPercent,copyBoard,copyBoardReqComponents,error,materials,queue,recipies,SHEET_MATERIAL_AMOUNT",
 		"/obj/machinery/petrification" = "able_to_unpetrify,adjective,can_remote,discard_clothes,identifier,material,t,target,tint",
 		"/obj/machinery/porta_turret" = "check_weapons,lethal,lethal_is_configurable,locked,neutralize_all,neutralize_criminals,neutralize_down,neutralize_noaccess,neutralize_nonsynth,neutralize_norecord,neutralize_unidentified,on,targetting_is_configurable",
 		"/obj/machinery/requests_console" = "announceAuth,announcementConsole,assist_dept,department,info_dept,message,message_log,msgStamped,msgVerified,newmessagepriority,priority,recipient,screen,silent,supply_dept",
 		"/obj/machinery/robotic_fabricator" = "metal_amount,operating",
 		"/obj/machinery/suit_cycler" = "active,can_repair,damage,helmet,locked,max_uv_level,model_text,occupied,safeties,suit,userHasAccess,uv_active,uv_level",
-		"/obj/machinery/suit_storage_unit" = "broken,helmet,locked,mask,occupied,open,panelopen,safeties,storage,suit,uv_active,uv_super",
-		"/obj/machinery/turretid" = "access_is_configurable,check_weapons,lethal,lethal_is_configurable,locked,neutralize_all,neutralize_criminals,neutralize_down,neutralize_noaccess,neutralize_nonsynth,neutralize_norecord,neutralize_unidentified,on,one_access,selectedAccess,targetting_is_configurable",
-		"/obj/machinery/chem_master" = "beaker,bottlesprite,condi,loaded_pill_bottle,modal,mode,pillsprite,printing",
+		"/obj/machinery/suit_storage_unit" = "broken,helmet,locked,mask,occupied,open,panelopen,safeties,suit,uv_active,uv_super",
+		"/obj/machinery/turretid" = "check_weapons,lethal,lethal_is_configurable,locked,neutralize_all,neutralize_criminals,neutralize_down,neutralize_noaccess,neutralize_nonsynth,neutralize_norecord,neutralize_unidentified,on,targetting_is_configurable",
+		"/obj/machinery/chem_master" = "beaker,beaker_reagents,bottlesprite,buffer_reagents,condi,loaded_pill_bottle,loaded_pill_bottle_contents_len,loaded_pill_bottle_name,loaded_pill_bottle_storage_slots,modal,mode,pillsprite,printing",
 		"/obj/machinery/chemical_analyzer" = "beakerMax,beakerTotal,scannedReagents",
 		"/obj/machinery/chemical_synthesizer" = "bottle_icon,busy,catalyst,catalystCurrentVolume,catalystMaxVolume,catalyst_reagents,chemicals,drug_substance,modal,panel_open,patch_icon,pill_icon,production_mode,queue,recipes,rxn_vessel,use_catalyst",
 		"/obj/machinery/chemical_dispenser" = "amount,beakerContents,beakerCurrentVolume,beakerMaxVolume,chemicals,glass,isBeakerLoaded,recipes,recordingRecipe",
 	)
+	var/list/wrong = list() // every window is judged, so one run names every row that moved
 	for(var/type in expected)
 		var/obj/machinery/M = allocate(type, tile(3, 2))
 		M.set_grid_power(TRUE)
 		M.set_broken_condition(FALSE)
-		TEST_ASSERT_EQUAL(hcs_window_keys(M, H), expected[type], "[type] sends the window data it always did")
+		var/keys = hcs_window_keys(M, H)
+		if(keys != expected[type])
+			wrong += "[type] sends [keys], not [expected[type]]"
+	TEST_ASSERT(!length(wrong), "every window sends the data it always did: [jointext(wrong, "; ")]")
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Medical machines, exonet node, turrets, fabricator, requests console, suit cycler

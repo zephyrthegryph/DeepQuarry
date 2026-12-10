@@ -61,7 +61,7 @@
 
 /obj/machinery/reagent_refinery/vat/proc/interaction_drain_trolley(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/dropping = A.held
+	var/atom/movable/dropping = A.dragged
 	if(!mousedrop_allowed(user, dropping))
 		return OP_OK
 	var/atom/movable/C = dropping
@@ -72,7 +72,7 @@
 
 /obj/machinery/reagent_refinery/vat/proc/interaction_drain_container(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/dropping = A.held
+	var/atom/movable/dropping = A.dragged
 	if(!mousedrop_allowed(user, dropping))
 		return OP_OK
 	var/atom/movable/C = dropping

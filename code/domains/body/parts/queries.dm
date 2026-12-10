@@ -25,7 +25,7 @@
 	var/obj/item/organ/root = root_part()
 	if(!root)
 		for(var/obj/item/organ/external/E in owner.slot_contents(SLOT_ID_BODY))
-			if(E.owner == owner)
+			if(E.owner == part_owner())
 				. += E
 		return
 	for(var/obj/item/organ/external/E in part_subtree(root))
@@ -38,7 +38,7 @@
 	var/obj/item/organ/root = root_part()
 	if(!root)
 		for(var/obj/item/organ/O in owner.slot_contents(SLOT_ID_BODY))
-			if(O.owner == owner && !istype(O, /obj/item/organ/external))
+			if(O.owner == part_owner() && !istype(O, /obj/item/organ/external))
 				. += O
 		return
 	for(var/obj/item/organ/O in part_subtree(root))
@@ -91,10 +91,10 @@
 			return found
 	if(has_part_tree())
 		return null
-	// No tree: loose organs in the interior slot.
+	// No tree: loose organs in the interior slot, which is their record (no human to serve, so no owner).
 	var/datum/ledger/L = containment_ledger()
 	for(var/obj/item/organ/O in L?.slots[SLOT_ID_BODY])
-		if(O.organ_tag == tag && O.owner == src && !istype(O, /obj/item/organ/external))
+		if(O.organ_tag == tag && !istype(O, /obj/item/organ/external))
 			return O
 	return null
 
@@ -113,10 +113,13 @@
 		return
 	var/datum/ledger/L = containment_ledger()
 	for(var/obj/item/organ/O in L?.slots[SLOT_ID_BODY])
-		if(O.owner == src && !istype(O, /obj/item/organ/external))
+		if(!istype(O, /obj/item/organ/external))
 			. += O
 
 /// Whether `thing` is one of this mob's attached internal organs.
 /mob/living/proc/has_internal_organ(atom/movable/thing)
 	var/obj/item/organ/O = thing
-	return istype(O) && !istype(O, /obj/item/organ/external) && O.owner == src
+	if(!istype(O) || istype(O, /obj/item/organ/external))
+		return FALSE
+	// A human's organs name it (owner); a body that serves no human holds its organs by their slot alone.
+	return has_part_tree() ? O.owner == src : O.resolve_owner() == src
