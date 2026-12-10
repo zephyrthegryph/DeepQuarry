@@ -708,3 +708,31 @@ number-or-null for every proc of the body's shape joins the guessed number locat
 read is still checked (a null fails the check and the instruction is interpreted): a check is one compare on a value the
 read loads anyway, and it keeps a wrong table from becoming wrong behaviour. Locals are never "number" alone in the table
 (every local starts null).
+
+## Proven fields and globals, writes from the hand, ranking what runs out of line (aot-8, 2026-12-10)
+
+**The seeded table.** `analyze sem typed-locations --with-tests --out FILE` writes the declared and annotated kinds of fields,
+globals, locals and returns; `type-infer --typed FILE` starts the solve from them. On the test image it proves 6,145 number fields
+(5,805 unseeded) and 24,244 number arguments and locals (24,058).
+
+**Number fields and globals as `f32`.** The table's `F` rows (field by root type and name) and `G` rows (global by
+`ProgramImage::global_keys`, which moved into the image crate so the generator and `type-infer` share one key list) mark a location
+number-or-null. A direct field read whose name is number for every class of every proc of the shape (`Receivers::number_field`
+walks the parent chain) is `aot::field_num`; a `GetGlobal` of a number global is `aot::global_num`. Both give an `f32` in hand, and
+both are checked: a null or anything else fails and the instruction is interpreted.
+
+**Writes from the hand.** A direct `Set{Src,Local,Cache}Field` with its value in hand stores it with `aot::field_put` (the slot,
+the Cache register, the type-inference note) instead of pushing it for the helper; a receiver that is not a live object with that
+storage pushes the value back and interprets the op.
+
+**The helper table is one load.** `World::aot_ops()` is `#[inline]`: a body's call through the table reads the static's address
+instead of calling into `bworld` first (0.29 s of the full-width boot).
+
+**`GetFlag` decoded.** Opcode 0x36 has its own decoded form (`Fast::GetFlag`, tag 50) and is read in place as a number from the
+frame's flag register (every `Test` in hand writes the register too).
+
+**Ranking what runs out of line.** `aot-gen --ops-out FILE` lists each instruction a body runs through the helper table (`shape
+pc tag opcode`). Sharing each body's interpreted self time over its out-of-line ops ranks them (an upper bound per op): CallGlob,
+End, ListGet, Ret, the unproven field reads, the `Generic` GetVar, CallMethod, Format, NewList, the iterator ops, SetVar, GetFlag.
+Calls, returns and host built-ins cannot be written in place (they push or pop frames, may sleep, or the work is the host's):
+the most they can lose is the dispatch in front of them. The rest are not written yet.

@@ -72,6 +72,7 @@ fn kind_of(f: &Fast) -> Kind {
         | Fast::PushStr(..)
         | Fast::Not
         | Fast::IsNull
+        | Fast::GetFlag
         | Fast::Pop
         | Fast::PopN(..)
         | Fast::Teq
@@ -153,6 +154,17 @@ thread_local! {
     /// The body being emitted: the arguments and locals the type table proves hold only numbers, for every proc of its shape
     /// (aot-7; read as numbers, each read still checked).
     static PROVEN: std::cell::RefCell<(BTreeSet<u32>, BTreeSet<u32>)> = Default::default();
+}
+
+thread_local! {
+    /// The body being emitted: the direct field reads and global reads (pcs) the type table proves give only numbers or null,
+    /// for every proc of its shape (aot-8; read as numbers, each read still checked).
+    static NUMBER_SITES: std::cell::RefCell<BTreeSet<usize>> = Default::default();
+}
+
+thread_local! {
+    /// The body being emitted: the instructions it runs through the helper table (pc and decoded tag), for `--ops-out`.
+    static OUT_OF_LINE: std::cell::RefCell<Vec<(usize, u8)>> = Default::default();
 }
 
 thread_local! {
@@ -456,6 +468,12 @@ fn emit_virtual(out: &mut String, v: &mut Virt, pc: usize, f: &Fast) -> bool {
             let _ = writeln!(out, "                let {x} = aot::read_src(cx);");
             v.stack.push(Ent::V(x));
         }
+        // A global the table proves holds only numbers or null (aot-8): read as a number (a null fails the check).
+        Fast::GetGlobal(_) if NUMBER_SITES.with(|d| d.borrow().contains(&pc)) => {
+            let x = v.fresh();
+            let _ = writeln!(out, "                let {x} = match aot::global_num(cx, {pc}) {{ Some(n) => n, None => {} }};", Virt::deopt(&v.stack, pc));
+            v.stack.push(Ent::N(x));
+        }
         Fast::GetGlobal(_) => {
             let x = v.fresh();
             let _ = writeln!(out, "                let {x} = match aot::read_global(cx, {pc}) {{ Some(v) => v, None => {} }};", Virt::deopt(&v.stack, pc));
@@ -540,6 +558,12 @@ fn emit_virtual(out: &mut String, v: &mut Virt, pc: usize, f: &Fast) -> bool {
             }
             v.stack.push(Ent::N(y));
         }
+        // The test flag as a number (aot-8): the frame's register, which every `Test` in hand writes too.
+        Fast::GetFlag => {
+            let y = v.fresh();
+            let _ = writeln!(out, "                let {y}: f32 = if aot::flag(cx.fib) {{ 1.0 }} else {{ 0.0 }};");
+            v.stack.push(Ent::N(y));
+        }
         Fast::IsNull if n >= 1 => {
             let y = v.fresh();
             match v.stack.pop().unwrap() {
@@ -569,8 +593,29 @@ fn emit_virtual(out: &mut String, v: &mut Virt, pc: usize, f: &Fast) -> bool {
                 _ => (3, 0),
             };
             let x = v.fresh();
-            let _ = writeln!(out, "                let {x} = match aot::field_in_hand::<H, {r}>(cx, {i}, {slot}) {{ Some(v) => v, None => {} }};", Virt::deopt(&v.stack, pc));
-            v.stack.push(Ent::V(x));
+            if NUMBER_SITES.with(|d| d.borrow().contains(&pc)) {
+                // A field the table proves holds only numbers or null (aot-8): read as a number (a null fails the check).
+                let _ = writeln!(out, "                let {x} = match aot::field_num::<H, {r}>(cx, {i}, {slot}) {{ Some(n) => n, None => {} }};", Virt::deopt(&v.stack, pc));
+                v.stack.push(Ent::N(x));
+            } else {
+                let _ = writeln!(out, "                let {x} = match aot::field_in_hand::<H, {r}>(cx, {i}, {slot}) {{ Some(v) => v, None => {} }};", Virt::deopt(&v.stack, pc));
+                v.stack.push(Ent::V(x));
+            }
+            v.settle(out, pc);
+        }
+        // A direct field write (aot-5) of the value in hand (aot-8): stored into the slot without the stack.
+        Fast::SetSrcField { .. } | Fast::SetLocalField { .. } | Fast::SetCacheField { .. } if n >= 1 && DIRECT.with(|d| d.borrow().contains_key(&pc)) => {
+            let slot = DIRECT.with(|d| d.borrow()[&pc]);
+            let (r, i) = match *f {
+                Fast::SetSrcField { .. } => (0, 0),
+                Fast::SetLocalField { local, .. } => (1, local),
+                _ => (3, 0),
+            };
+            let val = match v.stack.pop().unwrap() {
+                Ent::N(x) => format!("Value::Num({x})"),
+                Ent::V(x) => x,
+            };
+            let _ = writeln!(out, "                if let Err(w) = aot::field_put::<H, {r}>(cx, {pc}, {i}, {slot}, {val}) {{ {}aot::push_v(cx.fib, w); return aot::deopt(cx, {pc}); }}", Virt::pushes(&v.stack));
             v.settle(out, pc);
         }
         // A statement boundary with values in hand (none: the `line` helper, which runs a due pass in place).
@@ -611,6 +656,9 @@ fn emit_insn(out: &mut String, v: &mut Virt, pc: usize, g0: usize, f: &Fast, las
 /// The call for one instruction at `pc` (not part of a number run). Returns `false` when it ends the arm.
 fn emit_one(out: &mut String, pc: usize, g0: usize, f: &Fast, flag: Option<String>) -> bool {
     let tag = aot::fast_tag(f);
+    if !inline(f) {
+        OUT_OF_LINE.with(|o| o.borrow_mut().push((pc, tag)));
+    }
     if kind_of(f) == Kind::Return {
         let _ = writeln!(out, "                return aot::xk::<H, {tag}, 3>(cx, {pc});");
         return false;
@@ -798,6 +846,8 @@ pub struct Generated {
     pub files: usize,
     pub instructions: usize,
     pub fields: FieldCounts,
+    /// Every instruction a body runs through the helper table: (shape, pc, decoded tag, opcode), for `--ops-out`.
+    pub out_of_line: Vec<(u64, usize, u8, u32)>,
 }
 
 /// The variable name and whether it is a write, for the field forms a direct site can be.
@@ -812,10 +862,13 @@ fn field_form(f: &Fast) -> Option<(rustydream_image::StrId, bool)> {
 /// What the generator reads from a type inference table (`runtime/docs/type_inference.md`, `crates/type-infer/src/table.rs`).
 /// `R` rows: per `(proc path, shape, ordinal among procs of that path, pc)`, the class the receiver always is (or null). `P`
 /// rows: per `(path, shape, ordinal)`, the kind bits of each argument and local (aot-7: a location proven to hold only numbers
-/// is read as a number).
+/// is read as a number). `F` and `G` rows: the kind bits of each field (by the root type that declares it; the kind holds for
+/// the root and every subtype) and each global (aot-8: a direct field or global proven to hold only numbers is read as one).
 pub struct Receivers {
     rows: std::collections::HashMap<(String, u64, u32, u32), String>,
     kinds: std::collections::HashMap<(String, u64, u32), (Vec<u16>, Vec<u16>)>,
+    fields: std::collections::HashMap<(String, String), u16>,
+    globals: std::collections::HashMap<String, u16>,
 }
 
 /// The kind bits of a table kind (`0002`, `03ff;obj=any;ty=any`): four hex digits first.
@@ -836,6 +889,7 @@ impl Receivers {
         }
         let mut rows = std::collections::HashMap::new();
         let mut kinds = std::collections::HashMap::new();
+        let (mut fields, mut globals) = (std::collections::HashMap::new(), std::collections::HashMap::new());
         for line in text.lines() {
             let f: Vec<&str> = line.split('\t').collect();
             if f.len() == 6 && f[0] == "R" {
@@ -849,9 +903,38 @@ impl Receivers {
                 };
                 let list = |c: &str| c.split(',').filter(|k| !k.is_empty()).map(kind_bits).collect::<Vec<u16>>();
                 kinds.insert((f[1].to_string(), shape, ord), (list(f[7]), list(f[8])));
+            } else if f.len() == 4 && f[0] == "F" {
+                fields.insert((f[1].to_string(), f[2].to_string()), kind_bits(f[3]));
+            } else if f.len() == 3 && f[0] == "G" {
+                globals.insert(f[1].to_string(), kind_bits(f[2]));
             }
         }
-        Ok(Receivers { rows, kinds })
+        Ok(Receivers { rows, kinds, fields, globals })
+    }
+
+    /// Whether `name` on an object of `class` (a path) or any subtype holds only numbers or null: a row for the class or an
+    /// ancestor (a row holds for its root and every subtype).
+    fn number_field(&self, image: &ProgramImage, by_path: &std::collections::HashMap<String, usize>, class: &str, name: &str) -> bool {
+        let mut t = by_path.get(class).copied();
+        while let Some(i) = t {
+            let d = &image.types[i];
+            if let Some(k) = self.fields.get(&(image.text(d.path).to_string(), name.to_string())) {
+                return *k & !KIND_NULL == KIND_NUM;
+            }
+            t = d.parent.map(|p| p.0 as usize);
+        }
+        false
+    }
+
+    /// The globals (image indices) the table proves hold only numbers or null.
+    fn number_globals(&self, image: &ProgramImage) -> BTreeSet<u32> {
+        image
+            .global_keys()
+            .iter()
+            .enumerate()
+            .filter(|(_, k)| self.globals.get(*k).is_some_and(|b| *b & !KIND_NULL == KIND_NUM))
+            .map(|(i, _)| i as u32)
+            .collect()
     }
 
     /// The arguments and locals of a proc the table proves hold only numbers or null (`None`: no row).
@@ -878,6 +961,9 @@ pub struct FieldCounts {
     pub pinned_bodies: usize,
     /// Arguments and locals the table proves hold only numbers (aot-7), summed over the bodies.
     pub proven_numbers: usize,
+    /// Direct field reads and global reads the table proves give only numbers or null (aot-8), summed over the bodies.
+    pub number_fields: usize,
+    pub number_globals: usize,
 }
 
 /// The direct field sites of proc `p`: pc to (slot, class path, variable name), and its `src` sites the owner's type would
@@ -930,6 +1016,7 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, receive
     let mut seen = 0;
     let mut insns = 0;
     let mut counts = FieldCounts::default();
+    let mut out_of_line = Vec::new();
     let receivers = receivers.filter(|_| images.len() == 1);
     for image in images {
         let mut vm = Vm::new(image.clone());
@@ -947,7 +1034,9 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, receive
                 by_shape.entry(*s).or_default().push(i as u32);
             }
             let program = aot::program_fingerprint(image, &shapes);
-            (rows, aot::Layout::new(image.clone()), by_shape, ords, program)
+            let by_path: std::collections::HashMap<String, usize> = image.types.iter().enumerate().map(|(i, d)| (image.text(d.path), i)).collect();
+            let globals = rows.number_globals(image);
+            (rows, aot::Layout::new(image.clone()), by_shape, ords, program, by_path, globals)
         });
         for (i, d) in image.procs.iter().enumerate() {
             if d.code.is_empty() {
@@ -970,20 +1059,30 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, receive
             insns += d.code.len();
             // Direct sites: those every proc of this shape proves with the same slot.
             let mut direct: BTreeMap<usize, (u32, String, String, bool)> = BTreeMap::new();
-            if let Some((rows, layout, by_shape, ords, _)) = &pinning {
+            // Direct reads of fields the table proves hold only numbers or null (aot-8), for every proc of the shape.
+            let mut num_fields: BTreeSet<usize> = BTreeSet::new();
+            let mut num_globals: BTreeSet<usize> = BTreeSet::new();
+            if let Some((rows, layout, by_shape, ords, _, by_path, globals)) = &pinning {
                 let mut first = true;
                 let (mut proven_all, mut owner_all): (BTreeSet<usize>, BTreeSet<usize>) = (BTreeSet::new(), BTreeSet::new());
                 for &q in by_shape.get(&shape).map(Vec::as_slice).unwrap_or(&[]) {
                     let qf = vm.aot_decoded(ProcId(q));
                     let (dq, pq, oq) = direct_sites(image, layout, rows, &qf, ProcId(q), shape, ords[q as usize]);
+                    let nq: BTreeSet<usize> = dq.iter().filter(|(_, (_, c, n, w))| !*w && rows.number_field(image, by_path, c, n)).map(|(pc, _)| *pc).collect();
+                    let gq: BTreeSet<usize> = qf.iter().enumerate().filter(|(_, f)| matches!(f, Fast::GetGlobal(g) if globals.contains(g))).map(|(pc, _)| pc).collect();
                     if first {
-                        (direct, proven_all, owner_all, first) = (dq, pq, oq, false);
+                        (direct, proven_all, owner_all, num_fields, num_globals, first) = (dq, pq, oq, nq, gq, false);
                     } else {
                         direct.retain(|pc, (slot, _, _, _)| dq.get(pc).is_some_and(|e| e.0 == *slot));
                         proven_all.retain(|pc| pq.contains(pc));
                         owner_all.retain(|pc| oq.contains(pc));
+                        num_fields.retain(|pc| nq.contains(pc));
+                        num_globals.retain(|pc| gq.contains(pc));
                     }
                 }
+                num_fields.retain(|pc| direct.contains_key(pc));
+                counts.number_fields += num_fields.len();
+                counts.number_globals += num_globals.len();
                 counts.sites += fast.iter().filter(|f| field_form(f).is_some()).count();
                 counts.proven += proven_all.len();
                 counts.direct += direct.len();
@@ -994,7 +1093,7 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, receive
             }
             // Proven number arguments and locals: those every proc of this shape proves.
             let mut proven: Option<(BTreeSet<u32>, BTreeSet<u32>)> = None;
-            if let Some((rows, _, by_shape, ords, _)) = &pinning {
+            if let Some((rows, _, by_shape, ords, ..)) = &pinning {
                 for &q in by_shape.get(&shape).map(Vec::as_slice).unwrap_or(&[]) {
                     let qd = &image.procs[q as usize];
                     let qpath = qd.path.map(|x| String::from_utf8_lossy(image.string(x)).into_owned()).unwrap_or_default();
@@ -1009,8 +1108,11 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, receive
             counts.proven_numbers += proven.0.len() + proven.1.len();
             PROVEN.with(|m| *m.borrow_mut() = proven);
             DIRECT.with(|m| *m.borrow_mut() = direct.iter().map(|(pc, (slot, _, _, _))| (*pc, *slot)).collect());
+            NUMBER_SITES.with(|m| *m.borrow_mut() = num_fields.union(&num_globals).copied().collect());
             let text = emit_body(&format!("b_{shape:016x}"), &d.code, &fast);
+            OUT_OF_LINE.with(|o| out_of_line.extend(o.borrow_mut().drain(..).map(|(pc, tag)| (shape, pc, tag, d.code[pc].opcode))));
             DIRECT.with(|m| m.borrow_mut().clear());
+            NUMBER_SITES.with(|m| m.borrow_mut().clear());
             let program = if direct.is_empty() { 0 } else { pinning.as_ref().map_or(0, |p| p.4) };
             let mut fields: Vec<(String, String, u32, bool)> = direct.into_values().map(|(slot, c, n, w)| (c, n, slot, w)).collect();
             fields.sort();
@@ -1020,8 +1122,8 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, receive
     }
     if receivers.is_some() {
         eprintln!(
-            "aot-gen: field sites {}, receiver proven {}, direct {} ({} bodies pinned to the program); src sites the proc's own type would resolve: {} more; number-proven arguments and locals {}",
-            counts.sites, counts.proven, counts.direct, counts.pinned_bodies, counts.src_by_owner, counts.proven_numbers
+            "aot-gen: field sites {}, receiver proven {}, direct {} ({} bodies pinned to the program); src sites the proc's own type would resolve: {} more; number-proven arguments and locals {}, direct field reads {}, global reads {}",
+            counts.sites, counts.proven, counts.direct, counts.pinned_bodies, counts.src_by_owner, counts.proven_numbers, counts.number_fields, counts.number_globals
         );
     }
     std::fs::create_dir_all(out)?;
@@ -1067,5 +1169,5 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, receive
             std::fs::remove_file(&p)?;
         }
     }
-    Ok(Generated { procs_seen: seen, bodies: all.len(), files: SHARDS, instructions: insns, fields: counts })
+    Ok(Generated { procs_seen: seen, bodies: all.len(), files: SHARDS, instructions: insns, fields: counts, out_of_line })
 }

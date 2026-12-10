@@ -856,6 +856,7 @@ pub fn fast_tag(f: &Fast) -> u8 {
         Fast::ForRangeLocal { .. } => 47,
         Fast::CallGlob { .. } => 48,
         Fast::SrcVarsGet { .. } => 49,
+        Fast::GetFlag { .. } => 50,
     }
 }
 
@@ -1254,7 +1255,7 @@ pub type OpS<H> = for<'a, 'b> fn(&'b mut Cx<'a, H>, usize, u32, u32) -> usize;
 
 /// The out-of-line helpers for one host: `xk` by `K * 4 + T`, the field helpers by `R * 4 + (K - 13)` and `R * 3 + (K - 17)`.
 pub struct Ops<H: 'static> {
-    pub xk: [Op<H>; 200],
+    pub xk: [Op<H>; 204],
     pub field_get: [OpS<H>; 16],
     pub field_set: [OpS<H>; 12],
     pub fallback: Op<H>,
@@ -1329,7 +1330,8 @@ macro_rules! aot_ops {
             $crate::aot::xk_impl::<$H, 46, 0>, $crate::aot::xk_impl::<$H, 46, 1>, $crate::aot::xk_impl::<$H, 46, 2>, $crate::aot::xk_impl::<$H, 46, 3>,
             $crate::aot::xk_impl::<$H, 47, 0>, $crate::aot::xk_impl::<$H, 47, 1>, $crate::aot::xk_impl::<$H, 47, 2>, $crate::aot::xk_impl::<$H, 47, 3>,
             $crate::aot::xk_impl::<$H, 48, 0>, $crate::aot::xk_impl::<$H, 48, 1>, $crate::aot::xk_impl::<$H, 48, 2>, $crate::aot::xk_impl::<$H, 48, 3>,
-            $crate::aot::xk_impl::<$H, 49, 0>, $crate::aot::xk_impl::<$H, 49, 1>, $crate::aot::xk_impl::<$H, 49, 2>, $crate::aot::xk_impl::<$H, 49, 3>
+            $crate::aot::xk_impl::<$H, 49, 0>, $crate::aot::xk_impl::<$H, 49, 1>, $crate::aot::xk_impl::<$H, 49, 2>, $crate::aot::xk_impl::<$H, 49, 3>,
+            $crate::aot::xk_impl::<$H, 50, 0>, $crate::aot::xk_impl::<$H, 50, 1>, $crate::aot::xk_impl::<$H, 50, 2>, $crate::aot::xk_impl::<$H, 50, 3>
             ],
             field_get: [
             $crate::aot::field_get_impl::<$H, 0, 13>, $crate::aot::field_get_impl::<$H, 0, 14>, $crate::aot::field_get_impl::<$H, 0, 15>, $crate::aot::field_get_impl::<$H, 0, 16>,
@@ -1706,6 +1708,17 @@ pub fn read_global<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> Option<Value> {
     })
 }
 
+/// A `GetGlobal` at `pc` of a global the type table proves holds only numbers or null (aot-8): the number, or `None` when it
+/// holds anything else (the body interprets the op).
+#[inline(always)]
+pub fn global_num<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> Option<f32> {
+    let Some(Fast::GetGlobal(g)) = cx.fast.get(pc) else { return None };
+    match cx.vm.globals.get(*g as usize) {
+        Some(Value::Num(n)) => Some(*n),
+        _ => None,
+    }
+}
+
 /// What `op_push_str` pushes for the `PushStr` at `pc` (the string is an image id, read from the decoded form, as for globals).
 #[inline(always)]
 pub fn text<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> Option<Value> {
@@ -1826,4 +1839,31 @@ pub fn field_in_hand<H: Host, const R: u8>(cx: &mut Cx<'_, H>, i: u32, slot: u32
         cx.vm.set_cache(cx.host, cx.fib, Value::Obj(o));
     }
     Some(Vm::live(cx.host, v))
+}
+
+/// A direct field read of a field the type table proves holds only numbers or null (aot-8): the number, or `None` (nothing
+/// done) when the receiver is not a live object with that storage or the slot holds anything but a number (a null, or a
+/// wrong table): the body interprets the op. The caller checks for a due pass after it (the Cache register moved).
+#[inline(always)]
+pub fn field_num<H: Host, const R: u8>(cx: &mut Cx<'_, H>, i: u32, slot: u32) -> Option<f32> {
+    let o = direct_recv::<H, R>(cx, i)?;
+    let Some(Value::Num(n)) = cx.host.slot_get(o, slot) else { return None };
+    if R != 3 {
+        cx.vm.set_cache(cx.host, cx.fib, Value::Obj(o));
+    }
+    Some(n)
+}
+
+/// A direct field write (what `field_set` does, aot-5) of the value in hand (aot-8): `Err` with the value, nothing done, when
+/// the receiver is not a live object with that storage (the body pushes it and interprets the op). The caller checks for a
+/// due pass after it (the slot's old value went, the Cache register moved).
+#[inline(always)]
+pub fn field_put<H: Host, const R: u8>(cx: &mut Cx<'_, H>, _pc: usize, i: u32, slot: u32, v: Value) -> Result<(), Value> {
+    let Some(o) = direct_recv::<H, R>(cx, i) else { return Err(v) };
+    infer_note!(cx.host, crate::infercheck::Place::Field(cx.host.type_of(o), field_name(cx, _pc)), &v);
+    cx.host.slot_put(o, slot, v)?;
+    if R != 3 {
+        cx.vm.set_cache(cx.host, cx.fib, Value::Obj(o));
+    }
+    Ok(())
 }
