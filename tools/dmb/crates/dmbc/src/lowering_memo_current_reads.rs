@@ -7,6 +7,8 @@ pub(crate) struct ResidentPromotion<'host> {
     pub current: Option<CurrentReads<'host>>,
     pub queries: Vec<ResolveQuery>,
     pub relative_debug: Vec<crate::debug_sources::RelativeDebugAnchor>,
+    /// The dependency-index id of the stored record this promotion came from (`dep_index::record_id`), when it is one.
+    pub record_id: Option<u128>,
 }
 #[derive(Default)]
 pub(crate) struct ProcedureLookup<'host> {
@@ -114,6 +116,7 @@ mod tests {
             current,
             queries,
             relative_debug: Vec::new(),
+            record_id: None,
         }
     }
     #[test]
