@@ -4881,6 +4881,38 @@ request's workers (1.6 M inserts into each of three maps: about 0.3 s on 4 worke
 under the 5 s that would defeat it. The per-contributor rows are not stored: a dirty contributor's old rows are its
 stored lowering record's (by `disk_id`, decoded on demand); a record no longer on disk declines that restore to a rebuild.
 
+Stored link session, first part (dm-link, f63c9548e88, built with the next cargo batch): `LinkSession::to_parts` and
+`from_parts` (`session_store.rs`), the flat parts above with content as canonical bytes (stored whole after all: content
+equality is canonical, so a restored key compares with a current contributor's content exactly as a live key does, and
+every consumer that reads content gets bytes), contributors as row positions plus `ContributorSource::stored_digest`.
+A restored contributor is a `StoredSource` (`row_slices`, so a dirty one is diffed past its equal ends); `apply` compares
+a current source with a stored one by digest (`same_source`). `from_parts` checks every position, blob length, spelling
+and that the rows' counts equal the stored counts. Tests: `a_session_read_back_from_its_parts_numbers_like_the_session_
+never_stored` (random worlds, the session stored and read back every fifth request, tables equal to the never-stored
+session's; with digests some contributors are clean, without them none) and `parts_that_disagree_with_their_rows_are_
+refused`.
+
+The dmbc wiring, in order (not written yet):
+1. `UnitLinkSource::stored_digest`: xxh3-128 of the record's `disk_id` (threaded from the lowering record to the
+   contribution: a record's id names its key and every read with its answer, so the artifact is determined by it), the
+   owner and name symbols, `declared`, the ABI's canonical bytes (`procedure_canonical::encode`), and the debug paths of
+   the unit and of each helper. `None` when the unit has no `disk_id` (lowered and not written): that contributor is diffed.
+   The base sections state no digest at first (their rows are diffed against the stored rows, the cost a live session's
+   base diff has); measure, then give them digests of the inputs they are built from if they show in the table.
+2. A store file beside the variant spill (`variant_spill::directory`), keyed by the variant key: a header (format
+   version, variant, compiler identity, written time), the parts through one `dm_wire` frame, then the two byte blobs raw
+   (a `Vec<u8>` through serde costs a varint per byte). Written where the patch base is written today
+   (`spill_patch_base_after_whole_compile`, `spill_patch_bases` at exit and idle tiers), on the spill thread, from a
+   `LinkSession` clone (shard handles only): off the request path. Bounded by the spill directory's budget and age.
+3. Read when a host creates its `RetainedBindings` (`runner_host.rs` 633-640) and the disk tier is on:
+   `RetainedBindings::restored(session)` puts the session in the slot and its bindings in `current`, so the first
+   request applies a delta (`LinkPath::Delta`) and a full build (verify mode, decline) numbers against the restored
+   bindings. Any parts are a sound previous state for any request (the delta accounts for every contributor), so no
+   identity check gates the session itself; the identity only says whether it is worth reading.
+4. Measure: new daemon's first body edit, stage table before and after (cap stated), the file's size, read time and the
+   peak; a hot body edit before and after (the write is off the request path). `DMB_LINK_VERIFY=1` on the restored session
+   (it compares with the full build against the restored bindings) and the proofs, test and production.
+
 #### Handover (lane 21, 2026-12-10, context limit)
 
 Branches:
