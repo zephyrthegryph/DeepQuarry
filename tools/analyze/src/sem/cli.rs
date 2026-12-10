@@ -79,6 +79,26 @@ pub fn run(args: &[String], root: &Path) -> ExitCode {
         }
         "closure" => super::closure::run(&engine.tree, root, args.iter().any(|a| a == "--write")),
         "fields" => super::field_census::run(&sem, root, &args[1..]),
+        // The typed-locations sidecar (typed_fields.md section 7b): `--out FILE` writes it, `--with-tests` judges the test code too (for
+        // the test image).
+        "typed-locations" => {
+            let t = std::time::Instant::now();
+            let with_tests = args.iter().any(|a| a == "--with-tests");
+            let side = super::field_census::typed_locations(&sem, with_tests);
+            let counts: Vec<String> = side.counts.iter().map(|(k, ok, all)| format!("{k} {ok} of {all}")).collect();
+            eprintln!("typed-locations: {} strict passes in {:.1?}; proven {}", side.passes, t.elapsed(), counts.join(", "));
+            match args.iter().position(|a| a == "--out").and_then(|i| args.get(i + 1)) {
+                Some(out) => {
+                    if let Err(e) = std::fs::write(out, &side.text) {
+                        eprintln!("typed-locations: cannot write {out}: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                    eprintln!("typed-locations: written to {out}");
+                }
+                None => print!("{}", side.text),
+            }
+            ExitCode::SUCCESS
+        }
         "annotate-as" => super::field_as::run(&sem, root, &args[1..]),
         "annotate-schema" => super::field_annotation::convert_run(&sem, root, &args[1..]),
         "oracle" => {
