@@ -287,7 +287,7 @@ CAPABILITIES(/obj/item/clothing/shoes)
 /// Old MouseDrop_T.
 /obj/item/clothing/shoes/proc/interaction_drag(datum/act/op/A)
 	var/mob/living/user = A.actor
-	var/mob/living/target = A.held
+	var/mob/living/target = A.dragged
 	if(!istype(user)) return OP_DECLINE // If the user passed in isn't a living mob, exit
 	if(target != user) return OP_DECLINE // If the user didn't drag themselves, exit
 	if(user.incapacitated() || user?.buckled_to()) return OP_DECLINE // If user is incapacitated or src?.buckled_to(), exit

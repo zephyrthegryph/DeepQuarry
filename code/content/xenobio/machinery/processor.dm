@@ -130,7 +130,7 @@ MSG_DEF_SELF(processor/processing, "the processor is in the process of processin
 
 /obj/machinery/processor/proc/interaction_insert(datum/act/op/A)
 	var/mob/living/user = A.actor
-	var/atom/movable/dropping = A.held
+	var/atom/movable/dropping = A.dragged
 	var/atom/movable/AM = dropping
 	if(user.stat || user.incapacitated(INCAPACITATION_DISABLED) || !istype(user))
 		return OP_OK

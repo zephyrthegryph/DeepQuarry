@@ -166,7 +166,7 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 		return null
 	return input_resolve_click(src)
 
-/// An atom (an item, or a mob dragging itself) dragged onto another: the Drag action. The ops of the target see the dragged atom as A.held (gesture GESTURE_DRAG);
+/// An atom (an item, or a mob dragging itself) dragged onto another: the Drag action. The ops of the target see the dragged atom as A.dragged (gesture GESTURE_DRAG);
 /// what no op answers is dropped: a type declares what a drop does with drag_onto() (on the dragged type) or an op that takes the dragged atom as the held one.
 /datum/input_event/drag
 	resolve_threshold = INPUT_CLICK_THRESHOLD

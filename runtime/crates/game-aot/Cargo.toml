@@ -3,7 +3,7 @@ name = "rustydream-game-aot"
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-description = "Generated native bodies of DM procs (AOT, runtime/docs/aot.md): the shards game-aot-s0..s7 over aot-gen's src/gen, empty when absent"
+description = "Generated native bodies of DM procs (AOT, runtime/docs/aot.md): the shards game-aot-s0..s63 over aot-gen's src/gen, empty when absent"
 
 [dependencies]
 rustydream-bvm = { path = "../bvm" }
@@ -16,6 +16,62 @@ rustydream-game-aot-s4 = { path = "../game-aot-s4" }
 rustydream-game-aot-s5 = { path = "../game-aot-s5" }
 rustydream-game-aot-s6 = { path = "../game-aot-s6" }
 rustydream-game-aot-s7 = { path = "../game-aot-s7" }
+rustydream-game-aot-s8 = { path = "../game-aot-s8" }
+rustydream-game-aot-s9 = { path = "../game-aot-s9" }
+rustydream-game-aot-s10 = { path = "../game-aot-s10" }
+rustydream-game-aot-s11 = { path = "../game-aot-s11" }
+rustydream-game-aot-s12 = { path = "../game-aot-s12" }
+rustydream-game-aot-s13 = { path = "../game-aot-s13" }
+rustydream-game-aot-s14 = { path = "../game-aot-s14" }
+rustydream-game-aot-s15 = { path = "../game-aot-s15" }
+rustydream-game-aot-s16 = { path = "../game-aot-s16" }
+rustydream-game-aot-s17 = { path = "../game-aot-s17" }
+rustydream-game-aot-s18 = { path = "../game-aot-s18" }
+rustydream-game-aot-s19 = { path = "../game-aot-s19" }
+rustydream-game-aot-s20 = { path = "../game-aot-s20" }
+rustydream-game-aot-s21 = { path = "../game-aot-s21" }
+rustydream-game-aot-s22 = { path = "../game-aot-s22" }
+rustydream-game-aot-s23 = { path = "../game-aot-s23" }
+rustydream-game-aot-s24 = { path = "../game-aot-s24" }
+rustydream-game-aot-s25 = { path = "../game-aot-s25" }
+rustydream-game-aot-s26 = { path = "../game-aot-s26" }
+rustydream-game-aot-s27 = { path = "../game-aot-s27" }
+rustydream-game-aot-s28 = { path = "../game-aot-s28" }
+rustydream-game-aot-s29 = { path = "../game-aot-s29" }
+rustydream-game-aot-s30 = { path = "../game-aot-s30" }
+rustydream-game-aot-s31 = { path = "../game-aot-s31" }
+rustydream-game-aot-s32 = { path = "../game-aot-s32" }
+rustydream-game-aot-s33 = { path = "../game-aot-s33" }
+rustydream-game-aot-s34 = { path = "../game-aot-s34" }
+rustydream-game-aot-s35 = { path = "../game-aot-s35" }
+rustydream-game-aot-s36 = { path = "../game-aot-s36" }
+rustydream-game-aot-s37 = { path = "../game-aot-s37" }
+rustydream-game-aot-s38 = { path = "../game-aot-s38" }
+rustydream-game-aot-s39 = { path = "../game-aot-s39" }
+rustydream-game-aot-s40 = { path = "../game-aot-s40" }
+rustydream-game-aot-s41 = { path = "../game-aot-s41" }
+rustydream-game-aot-s42 = { path = "../game-aot-s42" }
+rustydream-game-aot-s43 = { path = "../game-aot-s43" }
+rustydream-game-aot-s44 = { path = "../game-aot-s44" }
+rustydream-game-aot-s45 = { path = "../game-aot-s45" }
+rustydream-game-aot-s46 = { path = "../game-aot-s46" }
+rustydream-game-aot-s47 = { path = "../game-aot-s47" }
+rustydream-game-aot-s48 = { path = "../game-aot-s48" }
+rustydream-game-aot-s49 = { path = "../game-aot-s49" }
+rustydream-game-aot-s50 = { path = "../game-aot-s50" }
+rustydream-game-aot-s51 = { path = "../game-aot-s51" }
+rustydream-game-aot-s52 = { path = "../game-aot-s52" }
+rustydream-game-aot-s53 = { path = "../game-aot-s53" }
+rustydream-game-aot-s54 = { path = "../game-aot-s54" }
+rustydream-game-aot-s55 = { path = "../game-aot-s55" }
+rustydream-game-aot-s56 = { path = "../game-aot-s56" }
+rustydream-game-aot-s57 = { path = "../game-aot-s57" }
+rustydream-game-aot-s58 = { path = "../game-aot-s58" }
+rustydream-game-aot-s59 = { path = "../game-aot-s59" }
+rustydream-game-aot-s60 = { path = "../game-aot-s60" }
+rustydream-game-aot-s61 = { path = "../game-aot-s61" }
+rustydream-game-aot-s62 = { path = "../game-aot-s62" }
+rustydream-game-aot-s63 = { path = "../game-aot-s63" }
 
 [dev-dependencies]
 # The corpus test runs the bodies on the conformance host, which needs its helper table (`aot::AotHost`).

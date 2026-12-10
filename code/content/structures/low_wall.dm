@@ -119,7 +119,7 @@ MSG_DEF_SELF(low_wall/assembling_window, span_notice("Assembling window..."))
 /// Items align to the click through interaction_click_params(). A cyborg's drag is not this op's.
 /obj/structure/low_wall/proc/interaction_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/AM = A.held
+	var/atom/movable/AM = A.dragged
 	if(AM == user) // climbing is the climb capability's own drag
 		return OP_PASS
 	var/obj/O = AM

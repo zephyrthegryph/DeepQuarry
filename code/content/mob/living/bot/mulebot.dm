@@ -56,7 +56,7 @@
 /// Old MouseDrop_T: load the dropped thing. Takes every drop (the old override never reached the drag-buckle).
 /mob/living/bot/mulebot/proc/mulebot_interaction_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/C = A.held
+	var/atom/movable/C = A.dragged
 	if(user.stat)
 		return OP_OK
 

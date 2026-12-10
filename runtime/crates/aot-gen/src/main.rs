@@ -1,4 +1,4 @@
-//! `aot-gen <image>... [--procs all|list:<file>] [--out <dir>] [--sleep] [--infer <table>]`
+//! `aot-gen <image>... [--procs all|list:<file>] [--out <dir>] [--sleep] [--infer <table>] [--ops-out <file>]`
 //!
 //! Reads each image (a `.dmb` or a saved image), writes the generated bodies of the selected procs into `--out` (default
 //! `runtime/crates/game-aot/src/gen`), and prints what it wrote. `--sleep` also prints the may-sleep counts of each image.
@@ -17,6 +17,7 @@ fn main() {
     let mut out = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../game-aot/src/gen"));
     let mut want_sleep = false;
     let mut infer: Option<PathBuf> = None;
+    let mut ops_out: Option<PathBuf> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -40,11 +41,14 @@ fn main() {
             // aot-5: the type inference table written for this image (`type-infer <image> --table`): field sites whose receiver
             // it proves read and write their slot directly (`runtime/docs/aot.md` "Fixed field positions").
             "--infer" => infer = args.next().map(PathBuf::from),
+            // Every instruction the bodies run through the helper table, `shape pc tag opcode` a line (ranking what to write in
+            // place against a profile's per-proc self time).
+            "--ops-out" => ops_out = args.next().map(PathBuf::from),
             _ => images.push(PathBuf::from(a)),
         }
     }
     if images.is_empty() {
-        eprintln!("usage: aot-gen <image>... [--procs all|list:<file>] [--out <dir>] [--sleep] [--infer <table>]");
+        eprintln!("usage: aot-gen <image>... [--procs all|list:<file>] [--out <dir>] [--sleep] [--infer <table>] [--ops-out <file>]");
         std::process::exit(2);
     }
     let t = Instant::now();
@@ -63,6 +67,22 @@ fn main() {
         for (p, img) in images.iter().zip(&loaded) {
             let a = sleep::analyse(img);
             println!("{}: {}", p.display(), a.summary());
+            // Of the procs selected for bodies: how many cannot sleep (the "straight" candidates, aot.md aot-8).
+            let (mut sel, mut clear) = (0usize, 0usize);
+            for (i, d) in img.procs.iter().enumerate() {
+                if d.code.is_empty() {
+                    continue;
+                }
+                let path = d.path.map(|s| String::from_utf8_lossy(img.string(s)).into_owned()).unwrap_or_default();
+                if let Procs::Paths(set) = &procs {
+                    if !set.contains(&path) {
+                        continue;
+                    }
+                }
+                sel += 1;
+                clear += a.cannot_sleep(rustydream_image::ProcId(i as u32)) as usize;
+            }
+            println!("{}: selected procs {sel}, {clear} cannot sleep", p.display());
         }
     }
     let receivers = infer.map(|p| match rustydream_aot_gen::Receivers::read(&p) {
@@ -78,15 +98,24 @@ fn main() {
     }
     let t = Instant::now();
     match generate(&loaded, &procs, &out, receivers.as_ref()) {
-        Ok(g) => println!(
-            "aot-gen: {} procs selected, {} bodies ({} instructions) in {} files under {} ({:.1} s)",
-            g.procs_seen,
-            g.bodies,
-            g.instructions,
-            g.files,
-            out.display(),
-            t.elapsed().as_secs_f64()
-        ),
+        Ok(g) => {
+            println!(
+                "aot-gen: {} procs selected, {} bodies ({} instructions) in {} files under {} ({:.1} s)",
+                g.procs_seen,
+                g.bodies,
+                g.instructions,
+                g.files,
+                out.display(),
+                t.elapsed().as_secs_f64()
+            );
+            if let Some(p) = ops_out {
+                let text: String = g.out_of_line.iter().map(|(s, pc, tag, op)| format!("{s:016x} {pc} {tag} {op:#x}\n")).collect();
+                if let Err(e) = std::fs::write(&p, text) {
+                    eprintln!("aot-gen: --ops-out {}: {e}", p.display());
+                    std::process::exit(1);
+                }
+            }
+        }
         Err(e) => {
             eprintln!("aot-gen: writing {}: {e}", out.display());
             std::process::exit(1);
