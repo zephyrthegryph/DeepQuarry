@@ -59,7 +59,7 @@ CAPABILITIES(/obj/machinery/power/supply_beacon)
 
 /// The supermatter beacon always brings the supermatter loot (it named it by a text key the drop pod never handled).
 /obj/machinery/power/supply_beacon/supermatter/roll_drop_type(datum/roller/R)
-	return locate(/datum/supply_drop_loot/supermatter) in GLOB.supply_drop
+	return locate_in_list(GLOB.supply_drop, /datum/supply_drop_loot/supermatter)
 
 /// The wrench: secures the beacon over an exposed cable, or unsecures it (a running beacon takes the click and does nothing).
 /obj/machinery/power/supply_beacon/proc/wrench_used(datum/act/op/A)
