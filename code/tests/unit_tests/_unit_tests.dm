@@ -193,6 +193,7 @@
 #include "unit_test.dm"
 #include "unit_test_guard.dm"
 #include "vbo_tests.dm"
+#include "vehicle_trolley_load_tests.dm"
 #include "vore_tests.dm"
 #include "c6_machine_parts_tests.dm"
 #include "admin_accessors_tests.dm"

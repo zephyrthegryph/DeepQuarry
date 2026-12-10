@@ -1,11 +1,3 @@
-//Dummy object for holding items in vehicles.
-//Prevents items from being interacted with.
-/datum/vehicle_dummy_load
-	var/name = "dummy load" as text
-	var/atom/movable/actual_load
-
-CAPABILITIES(/datum/vehicle_dummy_load)
-	ref_one(nameof(actual_load), /atom/movable)
 
 /obj/vehicle
 	light_on = FALSE // its declared light starts switched off (code/modules/lighting/glow.dm)
@@ -111,10 +103,9 @@ CAPABILITIES(/obj/vehicle)
 	if(!zmove && mechanical && on && powered)
 		cell.use(charge_use)
 
-	//Dummy loads do not have to be moved as they are just an overlay
-	//See load_object() proc in cargo_trains.dm for an example
-	//Also mobs are BUCKLED(src) to the vehicle and get moved in atom/movable/Move's call to take care of that
-	if(load && !(load in src?.buckled_mob_list()) && !istype(load, /datum/vehicle_dummy_load))
+	// A load inside the vehicle (a trolley's machine, load_object() in cargo_train.dm) moves with it and is drawn as an overlay; a
+	// buckled mob is moved by atom/movable/Move. Only a load on the turf is carried along.
+	if(load && load.loc != src && !(load in src?.buckled_mob_list()))
 		load.forceMove(loc)
 
 /// Old attackby: mechanical vehicles take cells (and swallow every other item); others take weapon hits.

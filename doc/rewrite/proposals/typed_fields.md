@@ -503,6 +503,67 @@ The image loads only the proven rows. Then:
   is a bug in one of them: a free cross-check);
 - nothing at run time depends on an unproven declaration.
 
+**Built (step E).** `analyze sem typed-locations [--with-tests] [--out FILE]` writes the sidecar from the store rule, and
+`type-infer --typed FILE` reads it beside the image and checks every row against the inferred kinds (`runtime/tools/type_infer_runs.sh`
+writes it and passes it to the `today` run). A pass of the census proves a store against the declarations it reads, so the sidecar runs
+it strictly to a fixed point: every read trusts only what the previous pass proved, parameters are never trusted (the open calls), and
+typed list elements are never trusted (no element store is judged). Six passes on master:
+
+| location | proven | declared |
+|---|---:|---:|
+| type fields and statics | 11,218 | 21,049 |
+| root globals | 1,376 | 1,386 |
+| locals | 15,372 | 48,446 |
+| returns | 550 | 1,025 |
+| parameters | 0 | 75,799 |
+
+Keys: a field by declaring type and name (the image's field family), a proc by owner type, name and ordinal among that owner's
+definitions of the name in compile order (not the shape hash, which only the image can compute; a stale row finds no location or a
+second local of the name and is reported "not found"). `type-infer --typed-check FILE` solves without it and reports each row as agrees,
+narrows (what seeding gains) or disjoint (the two share no value but null: a dead branch, or a bug in one of them).
+
+**Seeded (after E).** `type-infer --typed FILE` starts the solve from the sidecar: each found row caps its location (`Model::caps`,
+`typed::seed`): every value written there is met with the proven kind (bits outside it go, an object class outside it narrows to the
+classes under it), and a capped local is capped in the block's state too. `runtime/tools/type_infer_runs.sh` seeds the `today` run, so
+`today.table` (what the AOT generator reads) carries the proven kinds. The store check on the seeded table found 45 violating locations,
+all typed loop variables that filter (`for (var/T/x in L)` without `as anything`): the image stores every element into the variable and
+then tests it, so the variable's location does hold other values; a read after the test is a `T`. The sidecar now leaves those out
+(`ProcFacts::filtered`; strict reads still trust them): production locals 15,372 -> 11,034 rows (with tests 21,183 -> 16,170). Current
+master, production sidecar: fields 10,874 of 21,047, globals 1,376 of 1,386, locals 11,034 of 48,441, returns 549 of 1,025, parameters 0.
+
+One kind per location on `fluffstation.test.dmb`, today run with lists followed (`--typed-check` against `--typed`):
+
+| location | unseeded | seeded | unknown, unseeded -> seeded |
+|---|---:|---:|---:|
+| type fields | 10,697 of 27,804 | **11,006** | 16,664 -> 16,376 |
+| globals | 3,257 of 4,792 | **3,263** | 1,494 -> 1,465 |
+| locals | 62,462 of 163,971 | **62,949** | 81,423 -> 77,989 |
+| returns | 134,257 of 145,575 | **134,349** | 9,377 -> 9,229 |
+| parameters | 0 of 130,095 | 0 | 130,095 |
+
+Seeded, every found row agrees with the solve but 31 locals (a `/savefile` class the image's hierarchy does not name). The fixpoint
+takes 148 s seeded, 195 s unseeded. Store check (`explore` with `--features infer-check`, `BVM_INFER_CHECK_TABLE` = the seeded
+table, the focus-list boot): **305,158,664 stores checked, 0 violating locations** (first run, before the loop fix: 45). The boot's
+tests failed on a harness resource the native image lacks (`icons/obj/power_cells.dmi` has no bytes), not on the check.
+
+The cross-check on `fluffstation.test.dmb` (sidecar with `--with-tests`: 11,516 fields, 1,494 globals, 21,331 locals, 580 returns):
+
+| rows | agree | narrow | disjoint | not found |
+|---|---:|---:|---:|---:|
+| fields | 11,094 | 409 | 0 | 13 |
+| globals | 1,468 | 16 | 0 | 10 |
+| locals | 12,290 | 8,250 | 4 | 787 |
+| returns | 544 | 36 | 0 | 0 |
+
+It found three faults on the way, all fixed before landing: the reader keyed procs by the image's display name (`set name` changes
+it), not the path; a proc that declares a local name twice (`var/obj/item/x` in one loop, `var/x` in another) was one census entry, so
+the second declaration's stores were judged against the first's type (the strict pass now trusts no redeclared local); and the base
+space critter evolved into a type that does not exist (step D). The four disjoint rows are dead branches: `istype(load,
+/datum/vehicle_dummy_load)` on a vehicle whose `load` is `/atom/movable` (the trolley's dummy load was refused by `set_var_by_name`, so
+loading a machine onto a trolley always failed; the machine is now the load itself, inside the trolley, and the dummy type is gone) and `isobserver()` of a `/mob/living/carbon/human`. Not found: test and benchmark
+code the test image leaves out, locals declared in `#if` branches, and procs whose definitions the image counts differently (`Move`,
+`New`). Not verified: a savefile object read (`F >> obj`) writes the object's saved vars without a store the rule sees.
+
 Open point: the sidecar is one more output of `dmbc`; DreamMaker builds (CI's cross-check) have none, which is fine because only the
 native runtime reads it.
 
@@ -825,8 +886,8 @@ var/list/obj/item/gl
 | B residue | left untyped on purpose: 860 declarations (778 declared by a macro or in a grouped `var` block, 61 continued lines, 11 lines with several declarations, 7 with an `as` already, 2 call initializers DreamMaker cannot take an `as` after, 1 without an initializer; `/mob/living.water_depth` by hand: it also takes the text `WATER_DEPTH_FUR` through an untyped local), and every field whose stores already take another kind (a refused store, or another known kind beside an unknown one: these need a split or a union annotation, steps B2 and C) | |
 | B2 | decision 9: the `//:` annotation replaces `SCHEMA` (section 11): the hard `annotations` lint, the one generated table (`field_types`), 112 `SCHEMA`/`TRACKED_SCHEMA` lines converted by `analyze sem annotate-schema --apply` (2 more deleted: `/atom.description_fluff` and `/obj.debris_type` named vars those types no longer declare, now trait fields no schema reads), the macros and `/datum/schema_decl` deleted and banned; `any` 7 (ceiling 7) | 06168867408a |
 | C | decision 3: the path-then-object fields split, family by family: `circuit` (279 overrides into `machine_rules(circuit_type =)`), `closet_appearance` -> `closet_appearance_type`, then 30 more (`bcell`, `cell`, `hood`, `loaded`, `my_headset`, `mytape`, `port`, the medigun parts, `anomaly_core`, `selected_weather`, the skybox, the thinktank `module`, the silencer, the alembic's material and base, ...); the rest typed as unions (`//: num|text`, `//: path /X|list(path /X)`, `msg` = text or a `/datum/msg` path), which the census now judges (a store fits one alternative, a read is any, an untyped source falls back to the initializer); implicit `new()` lists written `list()` / `new /list(N)`. Bugs found by the refusals: beams drawn in nullspace (a handle passed as a loc), a silencer object or-ed into a projectile flag, the alembic never using up what it brewed, cult and resin girders built of steel, and five dead or misspelled overrides. typed_stores baseline 9,397 -> 8,413 rows: refused 976 -> 23, unproven 5,190 -> 5,162, list_op 3,231 -> 3,228 | 108c3876764f |
-| D | decision 5: the build writes `TRACKED_TYPED(T, v, P)` (and the `_STATE` / `_CHECKED` forms) for a tracked var with a kind, so `set_v()` declares its argument as the var does (`value as num`, `value as text`, `obj/item/value`, `list/value`): 3,199 of 4,227 generated setters typed, 1,028 left untyped (a path, a built-in value type, an untyped var); the by-name branches take a number / a text or null for an `as num` / `as text` var and an object var no longer takes a type path, a refusal logged once per var (`var_write_refused()`). Decision 6: the hard `src_entry` lint (`call_path`, `verb_holder`), 0 sites; not yet provable and counted in its note: 453 `call(object, P)` sites and 7 verb grants. With it, the audit of step B asked for: the `as text` fields that carry a type path (`evolve`, `feed`, `evolvekey`, `copy`, `adult_forms`, `pile_type`, `pillowpilefront`: 7, now `//: path`; the base `evolve` named no type) and one path default where a text key belongs (`/obj/item/rcd.window_type`); with the alembic pair fixed in C, 10 in all | |
-| E | report on the no-kind fields, returns and parameters; check-in before the sidecar (7) | |
+| D | decision 5: the build writes `TRACKED_TYPED(T, v, P)` (and the `_STATE` / `_CHECKED` forms) for a tracked var with a kind, so `set_v()` declares its argument as the var does (`value as num`, `value as text`, `obj/item/value`, `list/value`): 3,199 of 4,227 generated setters typed, 1,028 left untyped (a path, a built-in value type, an untyped var); the by-name branches take a number / a text or null for an `as num` / `as text` var and an object var no longer takes a type path, a refusal logged once per var (`var_write_refused()`). Decision 6: the hard `src_entry` lint (`call_path`, `verb_holder`), 0 sites; not yet provable and counted in its note: 453 `call(object, P)` sites and 7 verb grants. With it, the audit of step B asked for: the `as text` fields that carry a type path (`evolve`, `feed`, `evolvekey`, `copy`, `adult_forms`, `pile_type`, `pillowpilefront`: 7, now `//: path`; the base `evolve` named no type) and one path default where a text key belongs (`/obj/item/rcd.window_type`); with the alembic pair fixed in C, 10 in all | 3075cffa82ec |
+| E | the report: 7,652 of 30,094 fields declare no kind (6,437 hand-written: 4,227 with no initializer, 929 a number, 756 `= null`, 312 a type path), 127,239 of 128,368 proc definitions no return type, 52,374 of 128,173 parameters untyped (36,615 hand-written). Decision 7: the typed-locations sidecar (`analyze sem typed-locations`, `type-infer --typed`), proven rows only: 11,218 fields, 1,376 globals, 15,372 locals, 550 returns; on the test image every row agrees with the type-infer solve or narrows it but 4 dead branches, and 3 bugs found (section 7b), no parameters (section 7b) | 3d1a2e253181 |
 
 ## 11. Decision 9 (approved 2026-12-09): the `//:` annotation replaces `SCHEMA`
 
