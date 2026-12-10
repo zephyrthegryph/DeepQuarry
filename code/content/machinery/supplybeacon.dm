@@ -37,7 +37,8 @@ CAPABILITIES(/obj/item/supply_beacon)
 
 	/// after() timer that sends the drop once the beacon has stayed powered for drop_delay, or 0.
 	var/drop_delay = 450 as num
-	var/drop_type as text|null
+	/// The loot the drop brings: rolled from GLOB.supply_drop before init (roll_drop_type()).
+	var/datum/supply_drop_loot/drop_type
 
 /// Spent: the drop was sent, the beacon never works again.
 /obj/machinery/power/supply_beacon/var/expended = FALSE as num
@@ -55,7 +56,10 @@ CAPABILITIES(/obj/machinery/power/supply_beacon)
 
 /obj/machinery/power/supply_beacon/supermatter
 	name = "supermatter supply beacon"
-	drop_type = "supermatter"
+
+/// The supermatter beacon always brings the supermatter loot (it named it by a text key the drop pod never handled).
+/obj/machinery/power/supply_beacon/supermatter/roll_drop_type(datum/roller/R)
+	return locate_in_list(GLOB.supply_drop, /datum/supply_drop_loot/supermatter)
 
 /// The wrench: secures the beacon over an exposed cable, or unsecures it (a running beacon takes the click and does nothing).
 /obj/machinery/power/supply_beacon/proc/wrench_used(datum/act/op/A)
