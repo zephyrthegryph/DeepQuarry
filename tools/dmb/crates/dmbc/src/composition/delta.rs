@@ -708,13 +708,18 @@ fn admit(
     let invalid = Invalid::of(delta);
     census.invalid = invalid.len();
     let instance_initializers = invalid.instance_initializers.clone();
-    // The procedure statics' records by their link row (written by their own writer when one holds an invalid index).
-    let static_rows: HashMap<u32, usize> = projection
-        .procedure_statics
-        .iter()
-        .enumerate()
-        .filter_map(|(at, local)| batch.tables.index(Key::ProcedureStatic(local.identity)).map(|row| (row, at)))
-        .collect();
+    // The procedure statics' records by their link row (written by their own writer when one holds an invalid index). With
+    // no moved or removed index no record holds an invalid one, so none is visited.
+    let static_rows: HashMap<u32, usize> = if invalid.len() == 0 {
+        HashMap::new()
+    } else {
+        projection
+            .procedure_statics
+            .iter()
+            .enumerate()
+            .filter_map(|(at, local)| batch.tables.index(Key::ProcedureStatic(local.identity)).map(|row| (row, at)))
+            .collect()
+    };
     let static_indexes: HashSet<u32> = static_rows.keys().copied().collect();
     let statics: BTreeSet<usize> = static_rows
         .iter()
