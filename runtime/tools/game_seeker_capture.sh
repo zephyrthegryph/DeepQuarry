@@ -17,8 +17,8 @@ if [ "$BACKEND" = dd ]; then
   echo "dreamdaemon pid $(tr -dc 0-9 < "$out/server.pid")"
 else
   INIT_S=${INIT_S:-280}
-  BWORLD_RSC="$PWD/fluffstation.rsc" "$T/examples/mkimg.exe" fluffstation.dmb "$out/game.img" > /dev/null || exit 1
-  BWORLD_RSC="$PWD/fluffstation.rsc" BWORLD_PORT=$SPORT BWORLD_CLIENT_KEY=${KEY:-Netlanetest} BWORLD_CLIENT_AUTHENTICATE=0 BWORLD_NET_TRACE=1 \
+  BWORLD_RSC="$(pwd -W 2>/dev/null || pwd)/fluffstation.rsc" "$T/examples/mkimg.exe" fluffstation.dmb "$out/game.img" > /dev/null || exit 1
+  BWORLD_RSC="$(pwd -W 2>/dev/null || pwd)/fluffstation.rsc" BWORLD_PORT=$SPORT BWORLD_CLIENT_KEY=${KEY:-Netlanetest} BWORLD_CLIENT_AUTHENTICATE=0 BWORLD_NET_TRACE=1 \
     BWORLD_TIMEOUT=$(( INIT_S + LINGER_S + 40 )) timeout $(( INIT_S + LINGER_S + 80 )) "$T/examples/explore.exe" "$out/game.img" > "$out/server.log" 2> "$out/server.err" &
   W=$!
 fi
