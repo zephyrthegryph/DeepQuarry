@@ -4815,3 +4815,66 @@ format version, plus per-part digests (the link session's binding digest against
 rebuilds that part. Every verify mode runs unchanged on a restored session: it compares the restored stage outputs with
 a rebuild. The size on disk (the patch base is 0.35 GB on the test dme; the link session adds an estimated 0.1-0.2 GB)
 and the restore's peak memory are to be reported with each step.
+
+Additions from the coordinator, 2026-12-10:
+- Before coding the stored link session, estimate its size on disk and its read and deserialise time for about 1.6
+  million keys, and report both with the first measurement. A restore that takes 5 s or more to read defeats the
+  purpose, so prefer a flat, position-indexed layout read in bulk (or memory-mapped) over decoding key by key.
+- The write at publication runs off the request path. Measure a hot body edit before and after.
+- The inventory of stages that walk every unit's artifact comes first and goes here.
+
+Inventory, first pass (code reading; to be completed). These read every `FrozenBatch::units` entry's lowered artifact:
+- `cold/prepared/image.rs` (376, 421): the current images of every unit, helper and initializer.
+- `cold.rs` (517-524 contributions, 1052 `verify_kept_units`).
+- `composition/delta.rs`: `ComposeState` identities (86); `RetainedImages::of` (122); the unchanged-row walk (830, 914,
+  987); emitting a row (1900).
+- `composition/helper_metadata.rs` (28, 113); `composition/metadata_roster.rs` (44, 97); `composition/owned.rs` (117);
+  `composition/procedure_plan.rs` (175, 482); `composition.rs` (389, 874, 949).
+Most of these need only the identity, the frame names or the image words. A unit admitted from its record needs those
+three without its code: the identity and frame from the record's stored executable header, the image from the stored
+image.
+
+#### Handover (lane 21, 2026-12-10, context limit)
+
+Branches:
+- `tools/dmb-incremental-21` (worktree `E:/projects/dq-wt/pool-c1`, pushed). Landed through bcb665f18e3e (step 5).
+  Held, not landed:
+  - dbf91a4e704: dependency-index ids on lowering records, carry noted per world, parallel first link rows.
+  - 0ab3eb6fcad: this design.
+  - The handover commit itself.
+- `tools/dmb-patch-deletion` (pushed): 92d3bd2c955, the patch path deletion, written, not compiled, parked until the
+  fresh-session targets are met.
+
+Flaky test that blocks landing dbf91a4e704 (ruling b):
+`daemon::service::tests::six_session_contract::declaration_switch::a_new_process_patches_another_declaration_sets_stored_base`
+failed 2 times in about 20 runs under machine load (its "compiled whole" assertion, line 171). Loop it with logs:
+`for i in $(seq 1 30); do cargo test -p dmbc --lib -- declaration_switch --nocapture > run.txt 2>&1 || break; done`
+(through `tools/machine_slots.sh run cargo`, `CARGO_TARGET_DIR` from `tools/cargo_target_dir.sh dmb`). Run the same loop on
+master without the batch to tell whose it is; if it is pre-existing, fix it as its own commit anyway (the coordinator
+suspects an mtime tie or a stored base not found in the restore path).
+
+Rulings in force:
+- The patch path is deleted only once a new daemon's first body edit is at or under 23.9 s, and a one-shot body edit at
+  or under 29-36 s, on the general path (test dme; report production too). Then land the parked deletion with both
+  numbers.
+- Every report says "equivalent with order ignored; var-name order differs" until piece 7e fixes `var_name_strings`
+  numbering. No order exemption, and no change to dmb-equiv.
+- Each restore step lands on its own, with the first-edit-on-a-new-daemon stage table before and after (cap stated), on
+  production at least after the link and lowering steps. Restored parts are validated by digest and versioned, and a
+  mismatch rebuilds. The verify modes run on restored sessions. Later edits on a restored session show 0 MISMATCH over
+  the usual shapes. Report the stored size and the restore's peak memory.
+- Cargo: lean use, one batched build at a time; the coordinator may hold cargo for the AOT lane.
+
+Next steps, in order:
+1. Loop the flaky test (above), find and fix the cause, then land dbf91a4e704 with its proofs: test and prod proofs are
+   done, `e24d` and `e24d-p`, 0 MISMATCH. Also run the full lib tests.
+2. Complete the inventory, then estimate the stored link session's size and its read time.
+3. Stored link session (flat layout, written off the request path), then lazy unit admission, then compose state, init
+   products and one-shot.
+4. The parked deletion, then piece 7e (late-bound token ids, `var_name_strings` order).
+Tools, all in `data/`:
+- `c23build.sh LABEL check|lib|rel|crate:X|test:F`
+- `rquick.sh LABEL EXE` (new daemon's first body edit)
+- `c23restart.sh` (with one-shot)
+- `proof22.sh LABEL EXE test|prod SHAPES`
+- `tools/dmb/scripts/incremental_bench/stages.py DIR`
