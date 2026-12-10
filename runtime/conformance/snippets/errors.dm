@@ -1,12 +1,12 @@
 /proc/snip_err_null_read()
     var/d
-    world.log << d.name
+    world.log << d:name
 /proc/snip_err_null_call()
     var/d
     call(d, "nosuch")()
 /proc/snip_err_null_var_write()
     var/d
-    d.name = "x"
+    d:name = "x"
 /proc/snip_err_undefined_proc()
     call("nosuch_proc_zz")()
 /proc/snip_err_text_minus_num()
@@ -66,7 +66,7 @@
     call(t, "foo")()
 /proc/snip_err_num_dot()
     var/n = 5
-    world.log << n.name
+    world.log << n:name
 /proc/snip_err_throw_text()
     throw "plain"
 /proc/snip_err_throw_num()
@@ -76,7 +76,7 @@
 /proc/snip_err_catch_exception_vars()
     try
         var/d
-        d.x = 1
+        d:x = 1
     catch(var/exception/e)
         world.log << "[e.name]|[istype(e, /exception)]"
 /proc/snip_err_catch_runtime_text()
@@ -89,7 +89,7 @@
     err_helper()
 /proc/err_helper()
     var/d
-    d.v = 1
+    d:v = 1
 /proc/snip_err_abs_text()
     var/t = "a"
     world.log << abs(t)
@@ -145,14 +145,14 @@
     world.log << "a2"
 /proc/err_b()
     var/d
-    d.v = 1
+    d:v = 1
     world.log << "b-after"
 /proc/snip_err_uncaught_value_of_call()
     var/r = err_c()
     world.log << "r=[isnull(r)]"
 /proc/err_c()
     var/d
-    d.v = 1
+    d:v = 1
     return 5
 /proc/snip_err_uncaught_in_expression()
     var/r = 1 + err_c()
@@ -172,7 +172,7 @@
 /proc/err_dot()
     . = 7
     var/d
-    d.v = 1
+    d:v = 1
     return 9
 /proc/snip_err_spawn_depth()
     spawn(0)
@@ -196,5 +196,5 @@
     var/x = 1
 /datum/errnew/New()
     var/d
-    d.v = 1
+    d:v = 1
     x = 2
