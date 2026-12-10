@@ -162,9 +162,17 @@ impl Vm {
     /// register was loaded from this variable: `a.other = x; a = null`), the register lets go too, so the value goes when its
     /// last real reference goes, as on DreamDaemon (the `lt_chain` and `lt_gc_pattern` goldens).
     #[inline(always)]
-    pub(crate) fn store_var<H: Host>(&mut self, host: &mut H, f: &mut Frame, depth: usize, arg: bool, i: usize, v: Value) {
+    /// The variable is grown into the frame if the frame has fewer.
+    pub(crate) fn store_var<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, arg: bool, i: usize, v: Value) {
+        let depth = fib.frames.len();
+        if arg {
+            fib.arg_grown(i);
+        } else {
+            fib.local_grown(i);
+        }
+        let (f, locals, args) = fib.top_parts();
         infer_note!(host, if arg { crate::infercheck::Place::Arg(f.proc, i as u32) } else { crate::infercheck::Place::Local(f.proc, i as u32) }, &v);
-        let slot = if arg { &mut f.args[i] } else { &mut f.locals[i] };
+        let slot = if arg { &mut args[i] } else { &mut locals[i] };
         let old = std::mem::replace(slot, v);
         if same_ref(&old, slot) {
             // `L += x` stores the list it read back: nothing changes hands.
@@ -176,7 +184,7 @@ impl Vm {
         if !heap_kind(&old) {
             return;
         }
-        if f.cache_saved.is_empty() && f.key_saved.is_empty() {
+        if f.saved().0.is_empty() && f.saved().1.is_empty() {
             for r in [&mut f.cache, &mut f.cache_key] {
                 let same = match (&*r, &old) {
                     (Value::Obj(a), Value::Obj(b)) => a == b,
@@ -278,28 +286,31 @@ impl Vm {
     }
 
     /// A frame of the running fiber ends: its loops' snapshots (counted) let go, and what its places held (not counted) may have
-    /// been the last reference to something ([`Vm::let_go`]; `top` is the frame's index).
-    pub(crate) fn release_frame_places<H: Host>(&mut self, host: &mut H, f: &mut Frame, top: usize) {
-        // The places keep their values (a trace prints `src` after this; the vectors are cleared when recycled).
-        for i in 0..f.locals.len() + f.args.len() {
-            let v = if i < f.locals.len() { &f.locals[i] } else { &f.args[i - f.locals.len()] };
+    /// been the last reference to something ([`Vm::let_go`]; `top` is the frame's index). `slots` is the fiber's slot region,
+    /// which still holds the frame's locals and arguments (the caller truncates it after).
+    pub(crate) fn release_frame_places<H: Host>(&mut self, host: &mut H, f: &mut Frame, slots: &[Value], top: usize) {
+        // The places keep their values (a trace prints `src` after this; the slots go when the region is truncated).
+        let s = f.slots as usize;
+        for v in &slots[s..s + f.nlocals as usize + f.nargs as usize] {
             self.let_go(host, v, top);
         }
         for v in [&f.src, &f.usr, &f.dot] {
             self.let_go(host, v, top);
         }
-        if let Some(l) = f.args_list.take() {
-            self.let_go(host, &Value::List(l), top);
-        }
         // Its registers (temporaries of this frame) go too.
         for v in [&f.cache, &f.cache_key, &f.eval] {
             self.let_go(host, v, top);
         }
-        let it = f.iter.take();
-        let saved = std::mem::take(&mut f.iter_saved);
-        Self::drop_iter(host, it);
-        for it in saved {
+        if let Some(c) = f.cold.as_mut() {
+            if let Some(l) = c.args_list.take() {
+                self.let_go(host, &Value::List(l), top);
+            }
+            let it = c.iter.take();
+            let saved = std::mem::take(&mut c.iter_saved);
             Self::drop_iter(host, it);
+            for it in saved {
+                Self::drop_iter(host, it);
+            }
         }
     }
 
@@ -310,7 +321,8 @@ impl Vm {
         }
         while let Some(mut f) = fib.frames.pop() {
             let top = fib.frames.len();
-            self.release_frame_places(host, &mut f, top);
+            self.release_frame_places(host, &mut f, &fib.slots, top);
+            fib.slots.truncate(f.slots as usize);
         }
         let stack = std::mem::take(&mut fib.stack);
         for v in stack {
@@ -331,13 +343,14 @@ impl Vm {
                 f(v, k, false);
             }
             end = base;
-            for v in fr.locals.iter().chain(fr.args.iter()).chain([&fr.src, &fr.usr, &fr.dot]) {
+            for v in fib.locals_of(k).iter().chain(fib.args_of(k).iter()).chain([&fr.src, &fr.usr, &fr.dot]) {
                 f(v, k, true);
             }
-            if let Some(l) = fr.args_list {
+            if let Some(l) = fr.args_list() {
                 f(&Value::List(l), k, true);
             }
-            for v in [&fr.cache, &fr.cache_key, &fr.eval].into_iter().chain(fr.cache_saved.iter()).chain(fr.key_saved.iter()) {
+            let (cs, ks) = fr.saved();
+            for v in [&fr.cache, &fr.cache_key, &fr.eval].into_iter().chain(cs.iter()).chain(ks.iter()) {
                 f(v, k, false);
             }
             if let (RetMode::PushValue(v), false) = (&fr.mode, refcount) {
@@ -406,20 +419,20 @@ impl Vm {
                     at.push(format!("{p}#{d}.{name} pc {}", fr.pc));
                 }
             }
-            for (i, l) in fr.locals.iter().enumerate() {
+            for (i, l) in fib.locals_of(d).iter().enumerate() {
                 if same(l) {
                     at.push(format!("{p}#{d}.local{i} pc {}", fr.pc));
                 }
             }
-            for (i, a) in fr.args.iter().enumerate() {
+            for (i, a) in fib.args_of(d).iter().enumerate() {
                 if same(a) {
                     at.push(format!("{p}#{d}.arg{i} pc {}", fr.pc));
                 }
             }
-            if fr.args_list.is_some_and(|l| same(&Value::List(l))) {
+            if fr.args_list().is_some_and(|l| same(&Value::List(l))) {
                 at.push(format!("{p}#{d}.args"));
             }
-            if fr.cache_saved.iter().chain(fr.key_saved.iter()).any(same) {
+            if fr.saved().0.iter().chain(fr.saved().1.iter()).any(same) {
                 at.push(format!("{p}#{d}.saved"));
             }
             if let RetMode::PushValue(r) = &fr.mode {
@@ -503,10 +516,10 @@ impl Vm {
                 put!(v, k, false);
             }
             end = base;
-            for v in fr.locals.iter().chain(fr.args.iter()).chain([&fr.src, &fr.usr, &fr.dot]) {
+            for v in fib.locals_of(k).iter().chain(fib.args_of(k).iter()).chain([&fr.src, &fr.usr, &fr.dot]) {
                 put!(v, k, true);
             }
-            if let Some(l) = fr.args_list {
+            if let Some(l) = fr.args_list() {
                 put!(&Value::List(l), k, true);
             }
             // The Cache and key registers are named places too: every write to them goes through `set_cache` / `set_cache_key`
@@ -514,7 +527,7 @@ impl Vm {
             for v in [&fr.cache, &fr.cache_key] {
                 put!(v, k, true);
             }
-            for v in std::iter::once(&fr.eval).chain(fr.cache_saved.iter()).chain(fr.key_saved.iter()) {
+            for v in std::iter::once(&fr.eval).chain(fr.saved().0.iter()).chain(fr.saved().1.iter()) {
                 put!(v, k, false);
             }
             if let RetMode::PushValue(v) = &fr.mode {
@@ -737,22 +750,19 @@ impl Vm {
             }
             end = base;
             let mut named = is(&fr.src, want) || is(&fr.usr, want) || is(&fr.dot, want) || is(&fr.cache, want) || is(&fr.cache_key, want);
-            for x in fr.locals.iter() {
+            for x in fib.locals_of(k).iter().chain(fib.args_of(k).iter()) {
                 named |= is(x, want);
             }
-            for x in fr.args.iter() {
-                named |= is(x, want);
-            }
-            named |= want.0 && fr.args_list.is_some_and(|a| a.0 == want.1);
-            scanned += (slots.len() + fr.locals.len() + fr.args.len() + 6) as u64;
+            named |= want.0 && fr.args_list().is_some_and(|a| a.0 == want.1);
+            scanned += (slots.len() + fr.nlocals as usize + fr.nargs as usize + 6) as u64;
             if named {
                 out = Some((k, true));
                 break;
             }
             found = found
                 || is(&fr.eval, want)
-                || fr.cache_saved.iter().any(|x| is(x, want))
-                || fr.key_saved.iter().any(|x| is(x, want))
+                || fr.saved().0.iter().any(|x| is(x, want))
+                || fr.saved().1.iter().any(|x| is(x, want))
                 || matches!(&fr.mode, RetMode::PushValue(x) if is(x, want));
             if found {
                 out = Some((k, false));

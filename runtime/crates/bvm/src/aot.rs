@@ -901,12 +901,11 @@ pub fn xk_impl<H: Host, const K: u8, const T: u8>(cx: &mut Cx<'_, H>, pc: usize)
 /// The receiver of a direct field site (aot-5): `R` 0 `src`, 1 local `i`, 2 argument `i`, 3 the Cache register.
 #[inline(always)]
 fn direct_recv<H: Host, const R: u8>(cx: &mut Cx<'_, H>, i: u32) -> Option<crate::ids::ObjId> {
-    let f = Vm::frame(cx.fib);
     let v = match R {
-        0 => Some(&f.src),
-        1 => f.locals.get(i as usize),
-        2 => f.args.get(i as usize),
-        _ => Some(&f.cache),
+        0 => Some(&Vm::frame(cx.fib).src),
+        1 => cx.fib.local(i as usize),
+        2 => cx.fib.arg(i as usize),
+        _ => Some(&Vm::frame(cx.fib).cache),
     };
     match v {
         Some(Value::Obj(o)) => Some(*o),
@@ -1043,7 +1042,7 @@ fn slow<H: Host>(cx: &mut Cx<'_, H>, pc: usize, op: u8, n: u32) -> usize {
 #[inline(never)]
 #[doc(hidden)]
 pub fn get_local_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
-    if let Some(Value::Num(n)) = Vm::frame(cx.fib).locals.get(i as usize) {
+    if let Some(Value::Num(n)) = cx.fib.local(i as usize) {
         let n = *n;
         cx.fib.stack.push(Value::Num(n));
         return FALL;
@@ -1054,7 +1053,7 @@ pub fn get_local_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
 #[inline(never)]
 #[doc(hidden)]
 pub fn get_arg_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
-    if let Some(Value::Num(n)) = Vm::frame(cx.fib).args.get(i as usize) {
+    if let Some(Value::Num(n)) = cx.fib.arg(i as usize) {
         let n = *n;
         cx.fib.stack.push(Value::Num(n));
         return FALL;
@@ -1070,8 +1069,7 @@ pub fn set_local_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
     if cx.fib.stack.len() > base {
         if let Some(Value::Num(n)) = cx.fib.stack.last() {
             let n = *n;
-            let f = Vm::frame(cx.fib);
-            if let Some(slot @ (Value::Num(_) | Value::Null)) = f.locals.get_mut(i as usize) {
+            if let Some(slot @ (Value::Num(_) | Value::Null)) = cx.fib.local_mut(i as usize) {
                 *slot = Value::Num(n);
                 cx.fib.stack.pop();
                 return FALL;
@@ -1183,15 +1181,18 @@ pub fn spent_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize, t: usize) -> usize {
 /// Store a number into local `i` that the run read as a number just before (`op_inc_local`'s store).
 #[inline(always)]
 pub fn put_num_local(fib: &mut Fiber, i: u32, n: f32) {
-    Vm::frame(fib).locals[i as usize] = Value::Num(n);
+    if let Some(slot) = fib.local_mut(i as usize) {
+        *slot = Value::Num(n);
+    }
 }
 
 /// `op_aug_local`'s number case: the local and the eval register.
 #[inline(always)]
 pub fn aug_num_local(fib: &mut Fiber, i: u32, n: f32) {
-    let f = Vm::frame(fib);
-    f.locals[i as usize] = Value::Num(n);
-    f.eval = Value::Num(n);
+    if let Some(slot) = fib.local_mut(i as usize) {
+        *slot = Value::Num(n);
+    }
+    Vm::frame(fib).eval = Value::Num(n);
 }
 
 /// A number run's value onto the fiber's stack (the run ends, or a check failed).
@@ -1203,7 +1204,7 @@ pub fn push_f32(fib: &mut Fiber, n: f32) {
 /// Local `i` when it holds a number (what `op_get_local` would push).
 #[inline(always)]
 pub fn num_local(fib: &mut Fiber, i: u32) -> Option<f32> {
-    match Vm::frame(fib).locals.get(i as usize) {
+    match fib.local(i as usize) {
         Some(Value::Num(n)) => Some(*n),
         _ => None,
     }
@@ -1212,7 +1213,7 @@ pub fn num_local(fib: &mut Fiber, i: u32) -> Option<f32> {
 /// Argument `i` when it holds a number (what `op_get_arg` would push).
 #[inline(always)]
 pub fn num_arg(fib: &mut Fiber, i: u32) -> Option<f32> {
-    match Vm::frame(fib).args.get(i as usize) {
+    match fib.arg(i as usize) {
         Some(Value::Num(n)) => Some(*n),
         _ => None,
     }
@@ -1222,7 +1223,7 @@ pub fn num_arg(fib: &mut Fiber, i: u32) -> Option<f32> {
 /// store); `false` leaves it to the interpreter.
 #[inline(always)]
 pub fn store_num_local(fib: &mut Fiber, i: u32, n: f32) -> bool {
-    match Vm::frame(fib).locals.get_mut(i as usize) {
+    match fib.local_mut(i as usize) {
         Some(slot @ (Value::Num(_) | Value::Null)) => {
             *slot = Value::Num(n);
             true
@@ -1481,7 +1482,7 @@ pub fn line<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
 
 #[inline(always)]
 pub fn get_local<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
-    match plain_read(&*cx.host, Vm::frame(cx.fib).locals.get(i as usize)) {
+    match plain_read(&*cx.host, cx.fib.local(i as usize)) {
         Some(v) => {
             cx.fib.stack.push(v);
             FALL
@@ -1492,7 +1493,7 @@ pub fn get_local<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
 
 #[inline(always)]
 pub fn get_arg<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
-    match plain_read(&*cx.host, Vm::frame(cx.fib).args.get(i as usize)) {
+    match plain_read(&*cx.host, cx.fib.arg(i as usize)) {
         Some(v) => {
             cx.fib.stack.push(v);
             FALL
@@ -1546,10 +1547,11 @@ pub fn set_local<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
             _ => None,
         };
         if let Some(v) = v {
-            let f = Vm::frame(cx.fib);
-            if let Some(slot @ (Value::Num(_) | Value::Null)) = f.locals.get_mut(i as usize) {
-                infer_note!(cx.host, crate::infercheck::Place::Local(f.proc, i), &v);
-                *slot = v;
+            if matches!(cx.fib.local(i as usize), Some(Value::Num(_) | Value::Null)) {
+                infer_note!(cx.host, crate::infercheck::Place::Local(Vm::frame(cx.fib).proc, i), &v);
+                if let Some(slot) = cx.fib.local_mut(i as usize) {
+                    *slot = v;
+                }
                 drop_plain_top(cx.fib, len);
                 return FALL;
             }
@@ -1677,7 +1679,7 @@ pub fn arith<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, op: u16) -> usize {
 /// What `op_get_local` pushes for local `i`.
 #[inline(always)]
 pub fn read_local<H: Host>(cx: &mut Cx<'_, H>, i: u32) -> Value {
-    match Vm::frame(cx.fib).locals.get(i as usize) {
+    match cx.fib.local(i as usize) {
         Some(Value::Num(n)) => Value::Num(*n),
         Some(Value::Obj(o)) => {
             let o = *o;
@@ -1691,7 +1693,7 @@ pub fn read_local<H: Host>(cx: &mut Cx<'_, H>, i: u32) -> Value {
 /// What `op_get_arg` pushes for argument `i`.
 #[inline(always)]
 pub fn read_arg<H: Host>(cx: &mut Cx<'_, H>, i: u32) -> Value {
-    match Vm::frame(cx.fib).args.get(i as usize) {
+    match cx.fib.arg(i as usize) {
         Some(Value::Num(n)) => Value::Num(*n),
         Some(Value::Obj(o)) => {
             let o = *o;
@@ -1753,25 +1755,19 @@ pub fn text<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> Option<Value> {
 /// `store_var` (which may let the old value go: the caller checks for a due pass after it).
 #[inline(always)]
 pub fn store_local<H: Host>(cx: &mut Cx<'_, H>, i: u32, v: Value) {
-    let depth = cx.fib.frames.len();
-    let f = Vm::frame(cx.fib);
-    if matches!(v, Value::Null | Value::Num(_)) {
-        if let Some(slot @ (Value::Num(_) | Value::Null)) = f.locals.get_mut(i as usize) {
-            infer_note!(cx.host, crate::infercheck::Place::Local(f.proc, i), &v);
+    if matches!(v, Value::Null | Value::Num(_)) && matches!(cx.fib.local(i as usize), Some(Value::Num(_) | Value::Null)) {
+        infer_note!(cx.host, crate::infercheck::Place::Local(Vm::frame(cx.fib).proc, i), &v);
+        if let Some(slot) = cx.fib.local_mut(i as usize) {
             *slot = v;
-            return;
         }
+        return;
     }
-    store_local_slow(cx.vm, cx.host, f, depth, i, v);
+    store_local_slow(cx.vm, cx.host, cx.fib, i, v);
 }
 
 #[inline(never)]
-fn store_local_slow<H: Host>(vm: &mut Vm, host: &mut H, f: &mut crate::vm::Frame, depth: usize, i: u32, v: Value) {
-    let i = i as usize;
-    if i >= f.locals.len() {
-        f.locals.resize(i + 1, Value::Null);
-    }
-    vm.store_var(host, f, depth, false, i, v);
+fn store_local_slow<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, i: u32, v: Value) {
+    vm.store_var(host, fib, false, i as usize, v);
 }
 
 /// `op_pop` with the value in hand: an object or list is let go (the caller checks for a due pass after it).
@@ -1939,11 +1935,15 @@ mod call_cost {
         for i in 0..N / 8 {
             f(i);
         }
-        let t = Instant::now();
-        for i in 0..N {
-            f(i);
+        // The best of five rounds (the machine is shared).
+        let mut ns = f64::MAX;
+        for _ in 0..5 {
+            let t = Instant::now();
+            for i in 0..N / 4 {
+                f(i);
+            }
+            ns = ns.min(t.elapsed().as_nanos() as f64 / f64::from(N / 4));
         }
-        let ns = t.elapsed().as_nanos() as f64 / f64::from(N);
         eprintln!("call_cost: {label:<58} {ns:6.1} ns");
         ns
     }
@@ -1992,17 +1992,70 @@ mod call_cost {
         let mut fib = Fiber::default();
         vm.push_frame(&mut host, &mut fib, outer, Value::Null, Value::Null, vec![Value::Num(1.0)], RetMode::Push);
         let (vm, host, fib) = (&mut vm, &mut host, &mut fib);
-        let push_pop = time("frame push + pop, no arguments (push_frame/do_return)", |_| {
+        eprintln!(
+            "call_cost: sizes: Frame {} B, Value {} B, IterState {} B, Trap {} B",
+            std::mem::size_of::<crate::vm::Frame>(),
+            std::mem::size_of::<Value>(),
+            std::mem::size_of::<crate::vm::IterState>(),
+            std::mem::size_of::<Trap>()
+        );
+        time("frame push only (push_frame), popped by hand", |_| {
             let args = vm.take_vec();
             vm.push_frame(host, fib, f0, Value::Null, Value::Null, args, RetMode::Discard);
+            black_box(fib.pop_frame());
+        });
+        // Build f3's defaults (the first call does).
+        let args = vec![Value::Num(1.0), Value::Num(2.0), Value::Num(3.0)];
+        vm.push_frame(host, fib, f3, Value::Null, Value::Null, args, RetMode::Discard);
+        black_box(fib.pop_frame());
+        time("  part: take_vec + recycle_vec", |_| {
+            let v = vm.take_vec();
+            vm.recycle_vec(black_box(v));
+        });
+        time("  part: locals copied from the proc's defaults and dropped", |_| {
+            let d = vm.proc_defaults[f3.index()].as_ref().expect("built");
+            let n = fib.slots.len();
+            fib.slots.extend_from_slice(&d.locals);
+            fib.slots.extend_from_slice(&d.params);
+            black_box(&fib.slots);
+            fib.slots.truncate(n);
+        });
+        time("  part: the frame clock (host.lists().rc.clock)", |_| {
+            let rc = &mut host.lists().rc;
+            rc.clock += 1;
+            black_box(rc.clock);
+        });
+        time("  part: Frame pushed and popped", |i| {
+            fib.frames.push(crate::vm::Frame {
+                proc: f0,
+                pc: 0,
+                slots: 0,
+                nlocals: 0,
+                nargs: 0,
+                passed: 0,
+                flag: false,
+                src: Value::Null,
+                usr: Value::Null,
+                dot: Value::Null,
+                cache: Value::Null,
+                cache_key: Value::Null,
+                eval: Value::Null,
+                base: i as usize,
+                mode: RetMode::Discard,
+                pushed_at: 0,
+                cold: None,
+            });
+            black_box(fib.frames.pop());
+        });
+        let push_pop = time("frame push + pop, no arguments (push_frame/do_return)", |_| {
+            vm.push_frame_stack(host, fib, f0, Value::Null, Value::Null, 0, RetMode::Discard);
             black_box(vm.do_return(host, fib, Some(Value::Num(1.0))).expect("ret"));
         });
-        let with3 = time("frame push + pop, 3 number arguments copied in", |i| {
-            let mut args = vm.take_vec();
-            args.push(Value::Num(i as f32));
-            args.push(Value::Num(2.0));
-            args.push(Value::Num(3.0));
-            vm.push_frame(host, fib, f3, Value::Null, Value::Null, args, RetMode::Discard);
+        let with3 = time("frame push + pop, 3 number arguments from the stack (CallGlob)", |i| {
+            fib.stack.push(Value::Num(i as f32));
+            fib.stack.push(Value::Num(2.0));
+            fib.stack.push(Value::Num(3.0));
+            vm.push_frame_stack(host, fib, f3, Value::Null, Value::Null, 3, RetMode::Discard);
             black_box(vm.do_return(host, fib, Some(Value::Num(1.0))).expect("ret"));
         });
         eprintln!("call_cost: {:<58} {:6.1} ns", "  so the 3 argument copies", with3 - push_pop);
