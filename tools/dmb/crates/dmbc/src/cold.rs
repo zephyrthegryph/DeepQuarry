@@ -15,24 +15,6 @@ mod initializer_factory;
 mod prepared;
 pub use prepared::{PreparedCold, PreparedComposition};
 
-/// What the general path prepared: the whole program for composition, or an output it built
-/// incrementally on the retained one (`crate::retained_output`).
-pub enum Prepared {
-    Full(PreparedCold),
-    Incremental(Box<crate::retained_output::Patched>),
-}
-impl Prepared {
-    /// The whole-program preparation; callers that offer no retained output always get it.
-    pub fn into_full(self) -> Result<PreparedCold, ColdError> {
-        match self {
-            Self::Full(prepared) => Ok(prepared),
-            Self::Incremental(_) => Err(ColdError::InitializerInvariant(
-                "incremental output without a retained output".into(),
-            )),
-        }
-    }
-}
-
 /// One answer table per request, shared by the ABI, initializer and lowering checks. The static
 /// resolver versions every answer (declarations, procedure statics, engine catalogs).
 pub(crate) fn begin_answers<R: Resolver>(
@@ -290,9 +272,7 @@ pub(crate) fn compile_captured_classified_with_pinned_abi_memo_revision<R: Resol
         memo,
         revision,
         executor,
-        None,
     )?
-    .into_full()?
     .compose_borrowed(engine_bytes, frontend, types, non_text, executor, observer)
 }
 
@@ -309,8 +289,7 @@ pub(crate) fn prepare_captured_classified_with_pinned_abi_memo_revision<R: Resol
     memo: Option<&crate::lowering_memo::ProcedureMemo>,
     revision: Option<&dm_tree::frontend::FrontendRevision>,
     executor: &dm_exec::BuildExecutor,
-    retained: Option<crate::retained_output::RetainedOutput<'_>>,
-) -> Result<Prepared, ColdError> {
+) -> Result<PreparedCold, ColdError> {
     let total = Instant::now();
     let measurement = StageMeasurement::new(observer, ColdStage::StartupCapture);
     let roster =
@@ -327,14 +306,8 @@ pub(crate) fn prepare_captured_classified_with_pinned_abi_memo_revision<R: Resol
         &bodies,
         memo.and_then(|memo| memo.startup.as_deref()),
         &roster,
-        // A request that may patch the retained output never reads the initializer plan unless it falls back to the
-        // whole program (built there, below). With the patchers off no retained output is offered, and the whole program
-        // is the only path: its plan is built when the initializer stage runs, as on a declined patch.
-        if retained.is_some() || !crate::retained_output::patchers_enabled() {
-            crate::startup::PlanMode::Deferred
-        } else {
-            crate::startup::PlanMode::Eager
-        },
+        // The initializer plan is built when the initializer stage runs (a reused stage reads none of it).
+        crate::startup::PlanMode::Deferred,
     )
     .map_err(|error| static_diagnostics::capture_error(frontend, &bodies, error))?;
     measurement.complete();
@@ -368,41 +341,6 @@ pub(crate) fn prepare_captured_classified_with_pinned_abi_memo_revision<R: Resol
     measurement.complete();
     let abi_preparation = total.elapsed();
     dm_profile::request_mark("cold.abi_prepared");
-    if let Some(retained) = retained {
-        let generation = retained.generation;
-        crate::daemon_eprintln!(
-            "native incremental output: before admit {:.3}s (startup + ABI preparation)",
-            abi_preparation.as_secs_f64()
-        );
-        match incremental_output(
-            retained,
-            frontend,
-            resolver,
-            &policy,
-            &links,
-            config,
-            &startup,
-            memo,
-            executor,
-            &bodies,
-            &roster,
-            &prepared.prepared,
-            (declarations.initializers, declarations.resource_search_context),
-        ) {
-            Ok(patched) => return Ok(Prepared::Incremental(Box::new(patched))),
-            Err(reason) => {
-                let reason = crate::compile_stats::spell_symbols(&reason, frontend.snapshot.tree.symbols());
-                crate::compile_stats::note_full(format!("incremental output declined: {reason}"));
-                crate::daemon_eprintln!("native incremental output: declined, whole program: {reason}");
-                generation.release_declined_restored_base();
-                // The whole-program path builds the initializer plan the patch attempt deferred only if it runs the
-                // initializer stage (a reused stage reads none of it).
-                // The attempt consumed the parsed bodies it lowered; the whole-program path needs them all.
-                let renewed = bodies.renew();
-                crate::daemon_eprintln!("native body arena: renewed {renewed} slots after the declined patch");
-            }
-        }
-    }
     let mut output = prepare_with_startup(
         frontend,
         resolver,
@@ -424,158 +362,7 @@ pub(crate) fn prepare_captured_classified_with_pinned_abi_memo_revision<R: Resol
     output.timings.abi_preparation = abi_preparation;
     output.timings.total = total.elapsed();
     output.started = total;
-    Ok(Prepared::Full(output))
-}
-
-/// The output built on the retained one (`crate::retained_output`): the declaration side of the
-/// link inputs is unchanged, so only the bodies whose text or position changed are lowered (with
-/// this request's startup, ABI policy and static resolver) and relinked into the retained image.
-#[allow(clippy::too_many_arguments)]
-fn incremental_output<'f, R: Resolver, P: AbiPolicy>(
-    retained: crate::retained_output::RetainedOutput<'_>,
-    frontend: &'f ColdFrontend,
-    resolver: &R,
-    policy: &P,
-    links: &CapturedLinkInputs<'_>,
-    config: LoweringConfig,
-    startup: &crate::startup::CapturedStartup<'f>,
-    memo: Option<&crate::lowering_memo::ProcedureMemo>,
-    executor: &dm_exec::BuildExecutor,
-    bodies: &dm_tree::frontend::BodyArena<'f>,
-    roster: &crate::lowering::PreparedBodyRoster<'f>,
-    prepared: &crate::driver_facts::PreparedSourceAbi,
-    statics: (&dyn crate::initializer_policy::CapturedInitializerEvaluator, Option<u128>),
-) -> Result<crate::retained_output::Patched, String> {
-    // DMB_INCREMENTAL_OUTPUT=0 declines every patch, so the general path runs on the same edit: the patch-against-general
-    // A/B of slice F and the link/composition verify runs (doc/incremental_core.md). A diagnostic; unset, nothing changes.
-    if !crate::retained_output::patchers_enabled() {
-        return Err("DMB_INCREMENTAL_OUTPUT=0".into());
-    }
-    let started = Instant::now();
-    let db = memo.and_then(|memo| memo.query_db());
-    startup.validate_for(frontend)?;
-    let static_resolver = startup.resolver(frontend, resolver)?;
-    let answer = |query: &dm_ir::ResolveQuery| static_resolver.resolve(*query);
-    let request = db.map(|db| db.request_answers(&answer));
-    let proof = match (db, request.as_ref()) {
-        (Some(db), Some(request)) => Some(crate::retained_output::AnswerProof {
-            db: &**db,
-            request,
-            workers: config.workers,
-        }),
-        _ => None,
-    };
-    let admit_started = Instant::now();
-    let admitted = crate::retained_output::admit(
-        &retained,
-        frontend,
-        db.and_then(|db| db.answers_version()),
-        db.and_then(|db| db.answers_context()),
-        proof,
-    )?;
-    dm_profile::request_mark("incremental.admitted");
-    let admit_seconds = admit_started.elapsed().as_secs_f64();
-    let symbols = startup.symbols();
-    let source_bindings = roster
-        .source_bindings(frontend)
-        .ok_or("current prepared symbolic namespace absent")?;
-    let complete = |unit: crate::lowering::CompletedInput| {
-        unit.prepare(symbols.as_ref(), source_bindings, links.references, false)
-    };
-    let selected: Vec<_> = admitted
-        .changed
-        .iter()
-        .map(|&index| &frontend.bodies[index])
-        .collect();
-    let batch = crate::lowering::lower_frontend_completed_input_on_execution(
-        frontend,
-        &static_resolver,
-        policy,
-        config,
-        Some(startup),
-        None,
-        crate::lowering::LoweringExecution::new(executor, bodies)
-            .with_prepared_roster(roster)
-            .with_selected_bodies(&selected),
-        true,
-        &complete,
-    );
-    dm_profile::request_mark("incremental.lowered");
-    if !batch.diagnostics.is_empty() {
-        return Err(format!(
-            "lowering reported {} diagnostics (first: {})",
-            batch.diagnostics.len(),
-            batch.diagnostics[0].message
-        ));
-    }
-    if let Some((body, error)) = batch.completion_errors.into_iter().next() {
-        return Err(format!(
-            "completion error at {}:{}: {error:?}",
-            body.source.semantic_path, body.source.line
-        ));
-    }
-    if batch.units.len() != selected.len() {
-        return Err(format!(
-            "lowered {} units for {} changed bodies",
-            batch.units.len(),
-            selected.len()
-        ));
-    }
-    let contributions: Vec<_> = batch.units.into_iter().map(|unit| unit.value).collect();
-    let mut admitted = admitted;
-    if let Some(db) = db {
-        admitted.answered.settle(db);
-    }
-    let lower_seconds = admit_started.elapsed().as_secs_f64() - admit_seconds;
-    // The static declarations of the lowered procedures, classified as the whole program does.
-    let static_plan = {
-        let (initializers, resource_search_context) = statics;
-        let startup_evaluator = crate::startup::StartupEvaluator {
-            resource_search_context,
-            ordinary: initializers,
-            resolver: &static_resolver,
-            symbols: symbols.as_ref(),
-        };
-        let evaluator = crate::initializer_policy::EngineCapturedEvaluator {
-            engine: links.engine,
-            evaluator: &startup_evaluator,
-        };
-        let units: Vec<_> = contributions
-            .iter()
-            .map(|contribution| contribution.patch_record().record.identity())
-            .collect();
-        crate::retained_output::statics::plan(
-            &units,
-            &startup.facts(),
-            &admitted.link.tables,
-            &evaluator,
-            symbols.as_ref(),
-            frontend.plan.final_macros.contains_key("DEBUG"),
-        )?
-    };
-    let patched = crate::retained_output::splice(
-        retained,
-        admitted,
-        frontend,
-        contributions,
-        (
-            std::sync::Arc::clone(prepared.units_owner()),
-            startup.facts(),
-        ),
-        static_plan,
-        executor,
-    )?;
-    crate::compile_stats::note_patch(patched.changed_bodies);
-    crate::daemon_eprintln!(
-        "native incremental output: changed_bodies={} shifted_initializers={} patched_rows={} {:.3}s (admit {:.3}s, lower {:.3}s)",
-        patched.changed_bodies,
-        patched.shifted_initializers,
-        patched.patched_rows,
-        started.elapsed().as_secs_f64(),
-        admit_seconds,
-        lower_seconds
-    );
-    Ok(patched)
+    Ok(output)
 }
 
 /// Captured map initialization and non-text output share the declaration/body
@@ -968,7 +755,6 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         }
     };
     // Local warnings are per body; they follow the initializer and callable warnings.
-    let initializer_warning_count = warnings.len();
     let detail_phase = dm_profile::detail_timer("init.local_warnings");
     warnings.extend(crate::local_warnings::capture(frontend).map_err(initializer_lowering_error)?);
     drop(detail_phase);
@@ -1057,38 +843,19 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         .kept_order
         .and_then(|order| order.downcast::<crate::symbolic::UnitOrder>().ok());
     let contributions = || units.iter().map(|unit| &unit.value);
-    // Body-edit patch base: Arc-only copies of each unit's link footprint inputs. Only a patcher reads it
-    // (`request_runner` takes it with the patch source shape), so with the patchers off none is built.
-    let patch_base = crate::retained_output::patchers_enabled();
-    let patch_records: Vec<_> = if patch_base {
-        contributions()
-            .map(crate::symbolic::PreparedContribution::patch_record)
-            .collect()
-    } else {
-        Vec::new()
-    };
     crate::heap_census::emit_if_enabled("lowering.ready", |census| {
         census.frontend(frontend);
         census.startup(startup);
         census.prepared_units(&units);
     })
     .map_err(|error| ColdError::InitializerInvariant(format!("heap census: {error}")))?;
-    let mut unit_warnings = Vec::with_capacity(if patch_base { units.len() } else { 0 });
     for contribution in contributions() {
-        let current = contribution
-            .current_warnings(frontend.snapshot.tree.symbols())
-            .map_err(ColdError::InitializerInvariant)?;
-        if patch_base {
-            unit_warnings.push((contribution.identity(), current.clone()));
-        }
-        warnings.extend(current);
+        warnings.extend(
+            contribution
+                .current_warnings(frontend.snapshot.tree.symbols())
+                .map_err(ColdError::InitializerInvariant)?,
+        );
     }
-    let patch_warnings = patch_base.then(|| {
-        crate::retained_output::OutputWarnings::new(
-            warnings[..initializer_warning_count].to_vec(),
-            unit_warnings,
-        )
-    });
     let body_types: Vec<_> = contributions()
         .flat_map(|value| value.required_types().iter().copied())
         .collect();
@@ -1241,8 +1008,6 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         symbols: std::sync::Arc::clone(&symbols),
         startup: Some(startup.facts()),
         query_abi: None,
-        patch_records,
-        patch_warnings,
         timings: ColdTimings {
             abi_preparation: Duration::ZERO,
             lowering,

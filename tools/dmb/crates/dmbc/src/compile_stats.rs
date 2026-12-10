@@ -1,8 +1,8 @@
 //! Real-world compile statistics: for every compile the daemon serves, one record of whether a retained session was
-//! used (hit) or not (miss, and why), which path ran (unchanged, body patch or full compile), wall time and peak memory.
+//! used (hit) or not (miss, and why), which path ran (unchanged, incremental or full compile), wall time and peak memory.
 //!
 //! Every compile is recorded, whichever process ran it: the daemon (`daemon/service.rs`) and a one-shot process
-//! (`--no-daemon`, `request_runner::build_keeping_patch_base`; every focused test run and post-push check compiles this way).
+//! (`--no-daemon`, `request_runner::run_build_in_exiting_process`).
 //! Each record names its origin (mode, process, namespace, compiler image, process age, compiles served before), the time a
 //! daemon request waited for admission and the stage seconds, so a slow compile can be classified by cause from the file alone.
 //!
@@ -29,9 +29,10 @@ const REASON_LIMIT: usize = 400;
 pub enum PathTaken {
     /// Retained session proved the published pair current; nothing compiled.
     Hit,
-    /// Body patch of the retained base.
-    Patch,
-    /// Full native compilation (possibly using disk memos).
+    /// Built on the retained session (the incremental path); records before 2026-12-10 call it `patch`.
+    #[serde(alias = "patch")]
+    Incremental,
+    /// Native compilation without a retained session (possibly using disk memos).
     Full,
     /// The request failed.
     Failed,
@@ -40,7 +41,7 @@ impl PathTaken {
     pub fn name(self) -> &'static str {
         match self {
             PathTaken::Hit => "hit",
-            PathTaken::Patch => "patch",
+            PathTaken::Incremental => "incremental",
             PathTaken::Full => "full",
             PathTaken::Failed => "failed",
         }
@@ -52,7 +53,7 @@ impl PathTaken {
 pub struct SessionState {
     /// True when a retained session with state was present and usable.
     pub hot: bool,
-    /// Why not, when `hot` is false: `no-session`, `variant-mismatch`, `evicted:<why>`, `degraded-tier-N`, `no-patch-base` (a session exists but holds no state a patch can start from).
+    /// Why not, when `hot` is false: `no-session`, `variant-mismatch`, `evicted:<why>`, `degraded-tier-N`, `no-state` (a session exists but holds no generation to build on).
     pub miss: Option<String>,
     /// Retained sessions in the daemon when the request arrived.
     pub sessions: usize,
@@ -62,7 +63,6 @@ pub struct SessionState {
 struct Notes {
     path: Option<PathTaken>,
     reason: Option<String>,
-    changed_bodies: Option<usize>,
     stages: Option<BTreeMap<String, f64>>,
 }
 
@@ -137,8 +137,7 @@ thread_local! {
     static NOTES: RefCell<Notes> = RefCell::new(Notes::default());
 }
 
-/// The path this request took so far (None before a hit, patch or whole-program compile was noted; a whole compile with no
-/// patch base at all notes nothing).
+/// The path this request took so far (None before a hit, an incremental or a cold-session compile was noted).
 pub fn taken_path() -> Option<PathTaken> {
     NOTES.with(|notes| notes.borrow().path)
 }
@@ -150,12 +149,11 @@ pub fn begin() {
 pub fn note_hit() {
     NOTES.with(|notes| notes.borrow_mut().path = Some(PathTaken::Hit));
 }
-/// A body patch of the retained base produced the output.
-pub fn note_patch(changed_bodies: usize) {
+/// The request builds on the retained session (the incremental path).
+pub fn note_incremental() {
     NOTES.with(|notes| {
         let mut notes = notes.borrow_mut();
-        notes.path = Some(PathTaken::Patch);
-        notes.changed_bodies = Some(changed_bodies);
+        notes.path = Some(PathTaken::Incremental);
         notes.reason = None;
     });
 }
@@ -165,7 +163,7 @@ pub fn note_stages(stages: &[(&str, f64)]) {
         notes.borrow_mut().stages = Some(stages.iter().map(|(name, seconds)| ((*name).to_string(), *seconds)).collect());
     });
 }
-/// The patch path was not taken (or declined); the full compilation runs. `reason` says why, in the compiler's words.
+/// The request has no retained session to build on; `reason` says why, in the compiler's words.
 pub fn note_full(reason: impl Into<String>) {
     NOTES.with(|notes| {
         let mut notes = notes.borrow_mut();
@@ -217,7 +215,6 @@ pub struct Record {
     pub session: SessionState,
     pub path: PathTaken,
     pub reason: Option<String>,
-    pub changed_bodies: Option<usize>,
     pub seconds: f64,
     pub private_before: Option<u64>,
     pub private_after: Option<u64>,
@@ -231,7 +228,7 @@ pub struct Record {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub admission_wait_s: Option<f64>,
     /// Stage seconds (`input_preparation`, `frontend`, `captured_facts`, `resources_maps`, `linking_inputs`, `compilation`,
-    /// `publication`) when the compile reached publication through the whole-program or patch path.
+    /// `publication`) when the compile reached publication through a compile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stages: Option<BTreeMap<String, f64>>,
 }
@@ -266,7 +263,6 @@ pub fn finish(
         session,
         path,
         reason,
-        changed_bodies: notes.changed_bodies,
         seconds,
         private_before: private.0,
         private_after: private.1,
@@ -390,11 +386,11 @@ pub fn summary(records: &[Record], since_ms: u64) -> String {
     let total = records.len();
     let ok = records.iter().filter(|r| r.path != PathTaken::Failed).count();
     let hot = records.iter().filter(|r| r.session.hot).count();
-    let incremental = records.iter().filter(|r| matches!(r.path, PathTaken::Hit | PathTaken::Patch)).count();
+    let incremental = records.iter().filter(|r| matches!(r.path, PathTaken::Hit | PathTaken::Incremental)).count();
     let pct = |n: usize, d: usize| if d == 0 { 0.0 } else { 100.0 * n as f64 / d as f64 };
     let _ = writeln!(out, "compiles: {total} ({ok} succeeded, {} failed)", total - ok);
     let _ = writeln!(out, "session hit rate: {:.1}% ({hot} of {total} found a retained session with state)", pct(hot, total));
-    let _ = writeln!(out, "incremental rate: {:.1}% ({incremental} of {total} took the hit or patch path)", pct(incremental, total));
+    let _ = writeln!(out, "incremental rate: {:.1}% ({incremental} of {total} took the hit or incremental path)", pct(incremental, total));
     let mut by_path: BTreeMap<&str, Vec<f64>> = BTreeMap::new();
     for record in &records {
         by_path.entry(record.path.name()).or_default().push(record.seconds);
@@ -428,7 +424,7 @@ pub fn summary(records: &[Record], since_ms: u64) -> String {
         *declines.entry(normalize_reason(record.reason.as_deref().unwrap_or("no reason recorded"))).or_default() += 1;
     }
     if !declines.is_empty() {
-        let _ = writeln!(out, "hot session but full compile (patch declined) by reason:");
+        let _ = writeln!(out, "hot session but full compile by reason:");
         let mut declines: Vec<_> = declines.into_iter().collect();
         declines.sort_by(|a, b| b.1.cmp(&a.1));
         for (why, count) in declines {
@@ -476,7 +472,6 @@ mod tests {
             session: SessionState { hot, miss: miss.map(String::from), sessions: 1 },
             path,
             reason: reason.map(String::from),
-            changed_bodies: None,
             seconds,
             private_before: Some(1),
             private_after: Some(2),
@@ -495,14 +490,14 @@ mod tests {
     #[test]
     fn notes_resolve_to_a_path_and_reset_between_requests() {
         begin();
-        note_full("declined: 3 bodies changed");
+        note_full("no retained generation (cold session)");
         let first = finish(Path::new("p"), "v".into(), 4, hot(), 1.0, (None, None, None), None, Mode::Daemon, None);
         assert_eq!(first.path, PathTaken::Full);
-        assert_eq!(first.reason.as_deref(), Some("declined: 3 bodies changed"));
+        assert_eq!(first.reason.as_deref(), Some("no retained generation (cold session)"));
         begin();
-        note_patch(2);
+        note_incremental();
         let second = finish(Path::new("p"), "v".into(), 4, hot(), 1.0, (None, None, None), None, Mode::Daemon, None);
-        assert_eq!((second.path, second.changed_bodies, second.reason), (PathTaken::Patch, Some(2), None));
+        assert_eq!((second.path, second.reason), (PathTaken::Incremental, None));
         begin();
         let cold_state = SessionState { hot: false, miss: Some("no-session".into()), sessions: 0 };
         let cold = finish(Path::new("p"), "v".into(), 4, cold_state, 1.0, (None, None, None), None, Mode::Daemon, None);
@@ -535,7 +530,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("dmbc-stats-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         append(&dir, &record(PathTaken::Hit, true, None, 1.5, None));
-        append(&dir, &record(PathTaken::Patch, true, None, 8.0, None));
+        append(&dir, &record(PathTaken::Incremental, true, None, 8.0, None));
         append(&dir, &record(PathTaken::Full, true, None, 30.0, Some("declined: skeleton changed (bodies 5 -> 6)")));
         append(&dir, &record(PathTaken::Full, false, Some("evicted:memory-pressure"), 80.0, None));
         let records = load(&dir);
@@ -544,6 +539,7 @@ mod tests {
         assert!(text.contains("compiles: 4"), "{text}");
         assert!(text.contains("session hit rate: 75.0%"), "{text}");
         assert!(text.contains("incremental rate: 50.0%"), "{text}");
+        assert_eq!(serde_json::from_str::<PathTaken>(r#""patch""#).unwrap(), PathTaken::Incremental, "an old record's path");
         assert!(text.contains("evicted:memory-pressure"), "{text}");
         assert!(text.contains("declined: skeleton changed (bodies N -> N)"), "{text}");
         assert!(summary(&records, 2000).contains("no compiles"));
@@ -558,7 +554,7 @@ mod tests {
     fn a_record_names_its_process_counts_what_it_served_and_keeps_its_stages() {
         begin();
         note_stages(&[("frontend", 2.5), ("compilation", 9.0)]);
-        note_patch(1);
+        note_incremental();
         let first = finish(Path::new("p"), "v".into(), 4, hot(), 1.0, (None, None, None), None, Mode::OneShot, None);
         let origin = first.origin.clone().expect("an origin");
         assert_eq!((origin.mode, origin.pid), (Mode::OneShot, std::process::id()));

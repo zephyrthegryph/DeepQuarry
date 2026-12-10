@@ -74,7 +74,7 @@ pub fn run_build(request: BuildRequest) -> Result<BuildOutcome, Box<dyn std::err
 }
 /// What the CLI runs for a build in its own process (`--no-daemon`, `--trace`): `run_build`, except that after a successful
 /// build, once its cache writes are flushed, the host is left to the process exit instead of being freed. Freeing it walks
-/// the whole program's state (1.5-1.8 s of a one-shot body edit, 2.5 s of a whole compile through the patch-capable host) only
+/// the whole program's state (1.5-2.5 s) only
 /// for the exit to release the address space anyway. Tests and every in-process caller keep `run_build`, which frees it.
 pub(crate) fn run_build_in_exiting_process(
     request: BuildRequest,
@@ -100,41 +100,21 @@ fn run_build_one_shot(
     request: BuildRequest,
     teardown: HostTeardown,
 ) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
-    // On by default (user decision, 2026-11-29: "Enable disk reuse"); `DMB_ONE_SHOT_PATCH_BASE=0` takes the plain one-shot
-    // host, which never stores or restores a base.
-    let enabled = one_shot_patch_base_enabled(std::env::var_os("DMB_ONE_SHOT_PATCH_BASE").as_deref());
-    run_build_one_shot_switched(request, teardown, enabled)
-}
-/// The plain one-shot compile with the switch off (`DMB_ONE_SHOT_PATCH_BASE=0`), for the test.
-#[cfg(test)]
-pub(crate) fn run_build_plain_one_shot(request: BuildRequest) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
-    run_build_one_shot_switched(request, HostTeardown::Free, false)
-}
-fn run_build_one_shot_switched(
-    request: BuildRequest,
-    teardown: HostTeardown,
-    enabled: bool,
-) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
-    // A compile process the CLI started (every focused test run and post-push check) is recorded like a daemon's compile, so
-    // `compile-stats.jsonl` covers the compiles people wait for; in-process callers (tests) are not.
+    // A compile process the CLI started is recorded like a daemon's compile, so `compile-stats.jsonl` covers the compiles
+    // people wait for; in-process callers (tests) are not.
     let record = (teardown == HostTeardown::LeaveToProcessExit && request.command == BuildCommand::Compile)
         .then(|| OneShotRecord::begin(&request));
-    let (result, host) = if !enabled || !one_shot_keeps_patch_base(&request) {
-        dmbc::compile_stats::begin();
-        let mut host = crate::runner_host::BuildHost::one_shot();
-        let result = run_build_with_host(request, &mut host);
-        (result, host)
-    } else {
-        build_keeping_patch_base(request)
-    };
+    dmbc::compile_stats::begin();
+    let mut host = crate::runner_host::BuildHost::one_shot();
+    let result = run_build_with_host(request, &mut host);
     if let Some(record) = record {
         record.finish(&result);
     }
     teardown.finish(host, result.is_ok());
     result
 }
-/// The compile-stats record of a one-shot compile: started before the build, written once the base is stored (the process's
-/// wall up to its exit work).
+/// The compile-stats record of a one-shot compile: started before the build, written after it (the process's wall up to its
+/// exit work).
 struct OneShotRecord {
     project: std::path::PathBuf,
     workers: usize,
@@ -147,7 +127,7 @@ impl OneShotRecord {
     }
     fn finish(self, result: &Result<BuildOutcome, Box<dyn std::error::Error>>) {
         let variant = self.project.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-        // No retained session in a new process; whether a stored base was restored and patched is the record's `path`.
+        // No retained session in a new process.
         let session = dmbc::compile_stats::SessionState { hot: false, miss: Some("one-shot".to_string()), sessions: 0 };
         let record = dmbc::compile_stats::finish(
             &self.project,
@@ -163,58 +143,6 @@ impl OneShotRecord {
         dmbc::compile_stats::append(&dmbc::daemon::resident::state_dir(), &record);
         dmbc::daemon_eprintln!("{}", record.line());
     }
-}
-/// Whether a one-shot compile goes through the patch-capable host: unless `DMB_ONE_SHOT_PATCH_BASE` is `0`.
-pub(crate) fn one_shot_patch_base_enabled(value: Option<&std::ffi::OsStr>) -> bool {
-    value.is_none_or(|value| value != "0")
-}
-/// A one-shot compile through a session host of its own (the default one-shot path; the test calls it directly).
-#[cfg(test)]
-pub(crate) fn run_build_keeping_patch_base(request: BuildRequest) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
-    build_keeping_patch_base(request).0
-}
-fn build_keeping_patch_base(
-    request: BuildRequest,
-) -> (
-    Result<BuildOutcome, Box<dyn std::error::Error>>,
-    crate::runner_host::BuildHost,
-) {
-    // A one-shot compile (`--no-daemon`) with the disk cache builds through a session host of its own, for this one request:
-    // the variant's stored patch base (`variant_spill`, the file a daemon writes before it drops a base) is restored and
-    // admitted exactly as in a daemon, so a body edit patches instead of compiling whole, and the base this build leaves is
-    // stored before the process exits, for the next process. Everything else of the session dies with the process.
-    dmbc::compile_stats::begin();
-    let mut host = crate::runner_host::BuildHost::one_shot_with_patch_base();
-    let result = run_build_with_host(request, &mut host);
-    dm_profile::request_mark("one_shot.built");
-    // This host publishes its cache batch in place (`BuildHost::serves_later_requests`); a flush something else deferred
-    // (a held batch, `lazy_disk_batch::PendingBatch`) must still reach the disk before the process exits, or a later
-    // declaration edit relowers every body (66 s against 28 s).
-    let _store_stage = dm_profile::stage("one_shot.base_store");
-    let started = Instant::now();
-    dmbc::cache_flush::wait_all();
-    let flushed = started.elapsed().as_secs_f64();
-    dm_profile::request_mark("one_shot.flushed");
-    if result.is_ok() {
-        let started = Instant::now();
-        host.spill_patch_base_after_whole_compile(dmbc::compile_stats::taken_path());
-        crate::composition::RetainedGeneration::wait_for_spills();
-        dm_profile::request_mark("one_shot.base_stored");
-        dmbc::daemon_eprintln!(
-            "native one-shot: cache batch flushed in {flushed:.2}s, patch base stored in {:.2}s",
-            started.elapsed().as_secs_f64()
-        );
-    }
-    (result, host)
-}
-/// Whether an opted-in one-shot compile may use its patch base: not without the cache, not when it records or replays inputs
-/// (verification captures compile whole by design), not with `DMB_VARIANT_SPILL=0`.
-fn one_shot_keeps_patch_base(request: &BuildRequest) -> bool {
-    request.command == BuildCommand::Compile
-        && !request.no_cache
-        && request.record_inputs.is_none()
-        && request.replay_inputs.is_none()
-        && crate::variant_spill::enabled()
 }
 pub fn run_build_with_host(
     request: BuildRequest,
@@ -461,17 +389,9 @@ fn run_build_attempt(
                 .map(Ok)
                 .unwrap_or_else(|| dmbc::publish::default_store_path(&project))?,
         )?;
-        // A session with a patch base serves a record of another image than that base describes only when the records
-        // already tried found more than one file re-stamped (a worktree switch, a state that came back): one re-stamped file is
-        // a hot edit, which the patch path takes from the base, so a record of another image is ruled out from its manifest
-        // before its inputs are proven (about 0.13 s a record). The newest record, usually the base's own image, is proven
-        // first and counts them (`Validation::restamped`).
-        let base_image = host.patch_base_image_hash();
-        let mut restamped = 0usize;
         // An image request needs the whole-program units, which a stored session hit does not have: no record answers it.
         for id in configured.latest(if verification_capture || emit_image.is_some() { 0 } else { 4 })? {
             let _record_timer = progress_enabled.then(|| RecordTimer(id, Instant::now()));
-            let other_images = restamped > 1;
             if let Some(mut validated) = configured
                 .validate_filesystem_shared(
                     id,
@@ -503,33 +423,13 @@ fn run_build_attempt(
                                     Some((record.pair, std::sync::Arc::new(manifest.clone())));
                             }
                         }
-                        other_images
-                            || base_image.is_none_or(|base| {
-                                store.recorded_dmb_hash(record.pair).is_none_or(|image| image == base)
-                            })
                     },
                     &mut shared_proofs,
                     &mut rejected_contents,
-                    &mut restamped,
                 )?
             {
                 let pair_verification_started = Instant::now();
                 if let Ok(pair) = store.verify(validated.record().pair, exact_inputs) {
-                    // The patch base describes the last image this session built. A stored record that serves another image
-                    // (an edit was reverted, or an earlier state came back) must not be answered as a hit while that base
-                    // stays behind: every later edit would be compared with the wrong build and fall off the patch path. Leave
-                    // this record and let the patch path take the change; its result becomes the new base.
-                    if let Some(base_image) =
-                        host.patch_base_image_hash().filter(|base| *base != pair.dmb_hash && !other_images)
-                    {
-                        dmbc::daemon_eprintln!(
-                            "native session hit skipped: stored image {:032x} differs from the patch base image {:032x}; patching from the base",
-                            pair.dmb_hash,
-                            base_image
-                        );
-                        // Every older record is for an image the base does not describe either; validating them is wasted time.
-                        break;
-                    }
                     let pair_verification_seconds =
                         pair_verification_started.elapsed().as_secs_f64();
                     let output_validation_started = Instant::now();
@@ -622,17 +522,6 @@ fn run_build_attempt(
     if engine_capture.is_none() {
         host.clear_regions();
     }
-    // The variant's stored patch base (`dmbc::variant_spill`): this cache root's spill directory and this project, defines
-    // and compiler policy's file.
-    let spill_target = (!no_cache && dmbc::variant_spill::enabled())
-        .then(|| cache_root.clone().map_or_else(dm_cache::Cache::default_root, Ok).ok())
-        .flatten()
-        .map(|root| {
-            (
-                dmbc::variant_spill::directory(&root),
-                dmbc::variant_spill::key(&project, &defines, memo_policy),
-            )
-        });
     let _cache_batch_attempt = memo_cache.as_ref().map(|cache| cache.batch_attempt());
     // The shared handle stays unopened until resident fallback or computed staging.
     let cache_snapshot = memo_cache.clone();
@@ -683,15 +572,9 @@ fn run_build_attempt(
     };
     // One request-local execution boundary spans input capture, parsing, ABI,
     // lowering and linking. Its Drop joins workers before the CLI profiler ends.
-    // The declaration sets of the variant's stored bases: the front end's predecessors when it has no tree of its own.
-    let mut predecessor_hints = Vec::new();
-    let generation = host.generation(memo_policy).map(|owner| {
-        if let Some((directory, key)) = &spill_target {
-            owner.attach_spill(directory.clone(), *key);
-            predecessor_hints = owner.stored_declaration_sets();
-        }
-        owner.for_request(publishable_artifacts)
-    });
+    let generation = host
+        .generation(memo_policy)
+        .map(|owner| owner.for_request(publishable_artifacts));
     let resource_owner = if !verification_capture {
         host.resources()
     } else {
@@ -728,9 +611,6 @@ fn run_build_attempt(
         .as_deref_mut()
         .unwrap_or(&mut request_semantic);
     semantic_state.attach_store(tree_disk.clone().map(|disk| disk as Arc<dyn dm_tree::frontend::StoredTrees>));
-    if tree_disk.is_some() && !predecessor_hints.is_empty() {
-        semantic_state.hint_predecessors(predecessor_hints);
-    }
     let declaration_request = semantic_state.begin_declaration_request(publishable_artifacts);
     let execution_result = execution.run(|executor| -> Result<BuildOutcome, Box<dyn std::error::Error>> {
     dmbc::daemon::control::checkpoint()?;
@@ -853,14 +733,6 @@ fn run_build_attempt(
             return Err(dmbc::request_failure::RequestFailure::source("").into());
         }
         dm_profile::request_mark("frontend.source_checks");
-        // Source inputs the retained output is compared with (`dmbc::retained_output`): the
-        // program text outside bodies, positions and per-body digests of this frontend. Only the patchers read them (and the
-        // patch base built from them at publication), so with the patchers off none is captured.
-        let patch_shape = generation
-            .as_ref()
-            .filter(|_| !verification_capture && dmbc::retained_output::patchers_enabled())
-            .map(|_| Arc::new(dmbc::retained_output::SourceShape::capture(&frontend, executor)));
-        dm_profile::request_mark("patch.source_shape");
         let mut frontend_report = runner_report::FrontendReport::capture(&frontend);
         frontend_report.capture_metadata(Some(&*semantic_state));
         let retained_engine = engine_capture
@@ -1029,8 +901,6 @@ fn run_build_attempt(
                     as dmbc::captured_non_text_driver::ResourceCaptureEvidence<'_>),
             )?
             .into_prepared(&frontend)?;
-        // The alias roster a retained output is stored with (a later patch tells a changed resource by it).
-        let resource_roster = Arc::clone(&nontext.stage().resources().roster);
         // Only this one-shot request discards expansion execution inputs. No
         // revision issuance exists yet; shared revisions retain their full plan.
         let frontend = frontend.try_into_compile_only().unwrap_or_else(|full| full);
@@ -1078,14 +948,10 @@ fn run_build_attempt(
                 None
             }
         };
-        dm_profile::request_mark("patch.early_admission_started");
+        dm_profile::request_mark("compilation.early_admission_started");
         if generation.is_none() {
             dmbc::compile_stats::note_full("no retained generation (cold session)");
         }
-        dm_profile::request_mark("patch.attempted");
-        // An incremental output claims nothing it reused in the procedure memo;
-        // publishing its request lease would replace (evict) every resident record.
-        let incremental = std::cell::Cell::new(false);
         let compile_result = { (|| {
             let values = dmbc::type_values::CapturedTypeValues::pinned(&frontend, engine)
                 .map_err(dmbc::cold::ColdError::RuntimeTypeValues)?;
@@ -1104,21 +970,6 @@ fn run_build_attempt(
                     // session); 2M entries retain every distinct answer (about 80 MB for the request).
                     .unwrap_or(2_097_152),
             );
-            // The retained output this request may build on incrementally.
-            // An image request builds from the whole program's units, which a patch of the retained output does not hold.
-            let retained = match (&generation, &patch_shape) {
-                (Some(generation), Some(shape)) if emit_image.is_none() => snapshot_memo
-                    .get(&inputs_capture, nontext.retained_resource_inputs())
-                    .ok()
-                    .map(|inputs| dmbc::retained_output::RetainedOutput {
-                        generation,
-                        shape,
-                        inputs,
-                        archive: nontext.archive_identity(),
-                        resources: nontext.stage().resources(),
-                    }),
-                _ => None,
-            };
             let prepared = dmbc::compile_driver::prepare_revision_observed_with_memo_on_executor(
                 &frontend,
                 &compilation_resolver,
@@ -1132,37 +983,7 @@ fn run_build_attempt(
                 executor,
                 progress_enabled.then_some(&cold_observer),
                 procedure_memo.as_ref(),
-                retained,
             )?;
-            let mut prepared = match prepared {
-                dmbc::cold::Prepared::Full(prepared) => prepared,
-                dmbc::cold::Prepared::Incremental(_) if emit_image.is_some() => {
-                    return Err(dmbc::cold::ColdError::InitializerInvariant(
-                        "--emit-image needs a whole-program compile, but this request was patched from a retained output (an image request must not take the patch path)".into(),
-                    ));
-                }
-                dmbc::cold::Prepared::Incremental(patched) => {
-                    incremental.set(true);
-                    dmbc::retained_output::note_applied(&project);
-                    drop(compilation_resolver);
-                    let (resolver, _stage, publication) = nontext.into_composition_parts();
-                    let patched = *patched;
-                    drop(resolver);
-                    let explanations = runner_report::explanations(&frontend, None);
-                    drop(frontend);
-                    return Ok::<_, dmbc::cold::ColdError>((
-                        dmbc::cold::ColdOutput {
-                            dmb: patched.dmb,
-                            timings: Default::default(),
-                            warnings: patched.warnings,
-                            startup: None,
-                        },
-                        publication,
-                        explanations,
-                        None,
-                    ));
-                }
-            };
             dm_profile::request_mark("compilation.prepared");
             if progress_enabled {
                 dmbc::daemon_eprintln!("native resolver memo: {:?}", compilation_resolver.stats());
@@ -1184,9 +1005,6 @@ fn run_build_attempt(
             let (resolver, output_stage, publication) = nontext.into_composition_parts();
             drop(resolver);
 
-            let patch_records = patch_shape.as_ref().and_then(|_| prepared.take_patch_records()).map(|(records, warnings)| {
-                (dmbc::retained_output::OutputBase::unit_digests(records), warnings)
-            });
             if let Some(path) = &emit_image {
                 // The runtime's image, straight from the pre-link units (no table assignment, no `.dmb`).
                 let started = std::time::Instant::now();
@@ -1227,7 +1045,7 @@ fn run_build_attempt(
             dm_profile::request_mark("compilation.frontend_dropped");
             let output =
                 composition.compose_with_generation(executor, progress_enabled.then_some(&cold_observer), generation.as_deref())?;
-            Ok::<_, dmbc::cold::ColdError>((output, publication, explanations, patch_records))
+            Ok::<_, dmbc::cold::ColdError>((output, publication, explanations))
         })() };
         if progress_enabled && compile_result.is_err() {
             dmbc::daemon_eprintln!("native failed stages: input_preparation={:.3}s frontend={:.3}s captured_facts={:.3}s resources_maps={:.3}s linking_inputs={:.3}s compilation={:.3}s total={:.3}s",
@@ -1235,8 +1053,7 @@ fn run_build_attempt(
                 linking_inputs_seconds, compilation_started.elapsed().as_secs_f64(),
                 total.elapsed().as_secs_f64());
         }
-        let built_on_retained = incremental.get();
-        let (output, publication, explanations, patch_records) = match compile_result {
+        let (output, publication, explanations) = match compile_result {
             Ok(output) => output,
             Err(dmbc::cold::ColdError::Lowering(diagnostics)) => {
                 dmbc::diagnostics::write_lowering_diagnostics(
@@ -1412,30 +1229,6 @@ fn run_build_attempt(
                 )?,
         };
         dm_profile::request_mark("publication.pair_stored");
-        // A whole-program build leaves its output for the next request to build on.
-        if let (Some(generation), Some(shape), Some((digests, warnings))) = (&generation, &patch_shape, patch_records) {
-            match dmbc::retained_output::OutputBase::of_full_build(
-                Arc::clone(shape),
-                digests,
-                publication_inputs.clone(),
-                publication.archive.identity(),
-                resource_roster,
-                warnings,
-                procedure_memo.as_ref().and_then(|memo| memo.query_db()?.answers_version()),
-                procedure_memo.as_ref().and_then(|memo| memo.query_db()?.answers_context()),
-                procedure_memo.as_ref().and_then(|memo| Some(memo.query_db()?.mark_published())),
-                procedure_memo.as_ref().and_then(|memo| memo.query_db()?.answer_facts()),
-                output.dmb.content_hash(),
-            ) {
-                Some(base) => {
-                    if !generation.install_patch_base(base) {
-                        dmbc::daemon_eprintln!("native retained output: not installed (no link answers)");
-                    }
-                }
-                None => dmbc::daemon_eprintln!("native retained output: not installed (duplicate units)"),
-            }
-            dm_profile::request_mark("publication.patch_base");
-        }
         let ResourceOutputs { pins: _, prepared } = resource_outputs
             .into_inner()
             .unwrap_or_else(|error| error.into_inner());
@@ -1530,11 +1323,7 @@ fn run_build_attempt(
         }
         dm_profile::request_mark("finalization.generation_published");
         if let Some(memo) = procedure_memo.as_ref() {
-            if built_on_retained {
-                memo.publish_after_patch();
-            } else {
-                memo.publish_successful();
-            }
+            memo.publish_successful();
         }
         dm_profile::request_mark("finalization.procedure_memo_published");
         if let Some(memo) = &map_memo {
