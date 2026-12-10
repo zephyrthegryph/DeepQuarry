@@ -26,6 +26,21 @@
 /datum/dx_core_child
 	var/level = 0
 
+/// A child with work of its own: a derived value it keeps from its level, so a change to the level gives its refresh something to do.
+/datum/dx_core_child/derives
+	var/doubled = 0 as num
+
+/datum/dx_core_child/derives/New()
+	..()
+	derived_attach(src)
+
+/datum/dx_core_child/derives/derived()
+	. = ..()
+	. += derive(nameof(doubled), nameof(level))
+
+/datum/dx_core_child/derives/proc/derive_doubled()
+	return level * 2
+
 
 /obj/cap_fixture
 	name = "capability fixture"
@@ -152,16 +167,28 @@ CAPABILITIES(/obj/cap_fixture/dx_core)
 	TEST_ASSERT_EQUAL(F.refresh_bits, 0, "bits are cleared after the refresh")
 	TEST_ASSERT_EQUAL(F.icon_state, "on", "draw ran")
 
-/// H2: a child's change marks its owner only when one of the owner's capabilities draws that child.
+/// H2: a child's change marks its owner only when one of the owner's capabilities draws that child. The child itself is queued only when its
+/// type declares something a refresh of it could do (a derived() value, an on_state_changed()/push_to_rust() of its own): that verdict comes
+/// from declarations, never from a probe refresh (datum_refresh_wanted()).
 /datum/unit_test/dx_core_changed_owner_chain/Run()
 	var/obj/cap_fixture/dx_core/F = allocate(/obj/cap_fixture/dx_core)
-	var/datum/dx_core_child/K = new
+	var/datum/dx_core_child/derives/K = new
 	rel_set(F, nameof(/obj/cap_fixture/dx_core::child), K)
 	refresh_flush()
 	TEST_ASSERT(owner_of(K) == F, "the child is owned")
 	TEST_ASSERT(K.set_level(2), "the child's setter changed it")
-	TEST_ASSERT(K.refresh_queued, "the child itself is queued")
+	TEST_ASSERT(K.refresh_queued, "a child that derives a value is queued itself")
 	TEST_ASSERT(!F.refresh_queued, "an owner that doesn't draw the child is not marked")
+	refresh_flush()
+	TEST_ASSERT_EQUAL(K.doubled, 4, "its refresh re-derived the value")
+
+	var/obj/cap_fixture/dx_core/plain_owner = allocate(/obj/cap_fixture/dx_core)
+	var/datum/dx_core_child/PK = new
+	rel_set(plain_owner, nameof(/obj/cap_fixture/dx_core::child), PK)
+	refresh_flush()
+	TEST_ASSERT(PK.set_level(3), "the plain child's setter changed it")
+	TEST_ASSERT(!PK.refresh_queued, "a child that declares nothing a refresh could do is not queued")
+	TEST_ASSERT(!plain_owner.refresh_queued, "nor is an owner that doesn't draw it")
 	refresh_flush()
 
 	var/obj/cap_fixture/dx_core/drawer/D = allocate(/obj/cap_fixture/dx_core/drawer)
@@ -170,7 +197,8 @@ CAPABILITIES(/obj/cap_fixture/dx_core)
 	refresh_flush()
 	var/before = D.state_changes
 	TEST_ASSERT(DK.set_level(4), "the drawn child's setter changed it")
-	TEST_ASSERT(D.refresh_queued, "an owner whose capability draws the child is queued with it")
+	TEST_ASSERT(!DK.refresh_queued, "the drawn child declares nothing a refresh could do: it is not queued itself")
+	TEST_ASSERT(D.refresh_queued, "an owner whose capability draws the child is queued for it")
 	refresh_flush()
 	TEST_ASSERT_EQUAL(D.state_changes - before, 1, "the owner refreshed once")
 
