@@ -624,7 +624,13 @@ fn finish_frozen_inventory(
     }
     // The session's contributor map is shared with `previous` until here: released before the session writes it.
     drop(previous);
-    let tables = link_sources::link_tables(inventory, sources, &units, bindings)?;
+    let tables = link_sources::link_tables(
+        inventory,
+        sources,
+        &units,
+        bindings,
+        executor.map_or(1, |executor| executor.workers()),
+    )?;
     // Validate once and retain images certified for these exact current inputs.
     let image_profile = dm_profile::stage("linking.current_images");
     let _image_detail = dm_profile::detail_timer("link.current_images");

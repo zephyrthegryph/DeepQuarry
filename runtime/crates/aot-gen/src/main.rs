@@ -1,4 +1,4 @@
-//! `aot-gen <image>... [--procs all|list:<file>] [--out <dir>] [--sleep] [--infer <table>] [--ops-out <file>]`
+//! `aot-gen <image>... [--procs all|list:<file>] [--out <dir>] [--sleep] [--infer <table>] [--ops-out <file>] [--sleep-out <file>]`
 //!
 //! Reads each image (a `.dmb` or a saved image), writes the generated bodies of the selected procs into `--out` (default
 //! `runtime/crates/game-aot/src/gen`), and prints what it wrote. `--sleep` also prints the may-sleep counts of each image.
@@ -18,6 +18,7 @@ fn main() {
     let mut want_sleep = false;
     let mut infer: Option<PathBuf> = None;
     let mut ops_out: Option<PathBuf> = None;
+    let mut sleep_out: Option<PathBuf> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -44,11 +45,13 @@ fn main() {
             // Every instruction the bodies run through the helper table, `shape pc tag opcode` a line (ranking what to write in
             // place against a profile's per-proc self time).
             "--ops-out" => ops_out = args.next().map(PathBuf::from),
+            // With `--sleep`: each selected proc, `path<TAB>straight|may-sleep` a line.
+            "--sleep-out" => sleep_out = args.next().map(PathBuf::from),
             _ => images.push(PathBuf::from(a)),
         }
     }
     if images.is_empty() {
-        eprintln!("usage: aot-gen <image>... [--procs all|list:<file>] [--out <dir>] [--sleep] [--infer <table>] [--ops-out <file>]");
+        eprintln!("usage: aot-gen <image>... [--procs all|list:<file>] [--out <dir>] [--sleep] [--infer <table>] [--ops-out <file>] [--sleep-out <file>]");
         std::process::exit(2);
     }
     let t = Instant::now();
@@ -69,6 +72,7 @@ fn main() {
             println!("{}: {}", p.display(), a.summary());
             // Of the procs selected for bodies: how many cannot sleep (the "straight" candidates, aot.md aot-8).
             let (mut sel, mut clear) = (0usize, 0usize);
+            let mut listing = String::new();
             for (i, d) in img.procs.iter().enumerate() {
                 if d.code.is_empty() {
                     continue;
@@ -80,9 +84,17 @@ fn main() {
                     }
                 }
                 sel += 1;
-                clear += a.cannot_sleep(rustydream_image::ProcId(i as u32)) as usize;
+                let straight = a.cannot_sleep(rustydream_image::ProcId(i as u32));
+                clear += straight as usize;
+                listing.push_str(&format!("{path}\t{}\n", if straight { "straight" } else { "may-sleep" }));
             }
             println!("{}: selected procs {sel}, {clear} cannot sleep", p.display());
+            if let Some(f) = &sleep_out {
+                if let Err(e) = std::fs::write(f, &listing) {
+                    eprintln!("aot-gen: --sleep-out {}: {e}", f.display());
+                    std::process::exit(1);
+                }
+            }
         }
     }
     let receivers = infer.map(|p| match rustydream_aot_gen::Receivers::read(&p) {
@@ -108,6 +120,10 @@ fn main() {
                 out.display(),
                 t.elapsed().as_secs_f64()
             );
+            println!("aot-gen: {} of {} bodies have an irreducible flow graph", g.irreducible.len(), g.bodies);
+            for p in g.irreducible.iter().take(20) {
+                println!("aot-gen:   irreducible {p}");
+            }
             if let Some(p) = ops_out {
                 let text: String = g.out_of_line.iter().map(|(s, pc, tag, op)| format!("{s:016x} {pc} {tag} {op:#x}\n")).collect();
                 if let Err(e) = std::fs::write(&p, text) {

@@ -109,6 +109,10 @@ impl ProcedureMemo {
             stages.publish_successful(self.query_db().and_then(|db| db.answers_version()));
         }
         if let Some(index) = self.dep_index.get().and_then(Option::as_ref) {
+            let world = self.query_db().and_then(|db| db.answer_world());
+            if let (Some(owner), Some(world)) = (&self.symbolic, world) {
+                owner.note_carry_in_index(index, world);
+            }
             let _timer = dm_profile::detail_timer("memo.publish.dep_index");
             index.flush();
         }

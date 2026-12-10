@@ -39,6 +39,8 @@ mod regexvm;
 mod rng;
 mod sched;
 mod simple;
+#[cfg(windows)]
+pub mod stack;
 pub mod stackprof;
 pub mod text;
 mod value;

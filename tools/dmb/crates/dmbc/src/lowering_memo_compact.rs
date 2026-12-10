@@ -476,6 +476,7 @@ impl Payload<'_> {
             current: None,
             queries: self.reads.0.iter().map(|r| r.query).collect(),
             relative_debug: self.debug.0.clone(),
+            record_id: Some(self.record_id()),
         }
     }
     #[cfg(test)]

@@ -941,6 +941,7 @@ impl Candidates<'_> {
                         current: None,
                         queries: v.reads.iter().map(|(query, _)| *query).collect(),
                         relative_debug: v.relative_debug.clone(),
+                        record_id: None,
                     };
                     match rebind(
                         *v,

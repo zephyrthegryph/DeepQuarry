@@ -1244,7 +1244,33 @@ impl Vm {
     /// Run `fib` until it finishes, sleeps, or has spent `budget`. The budget is charged once per frame entry (a call, a
     /// return, any instruction `exec` runs) and once per loop back-edge, not per instruction: it bounds a runaway loop and
     /// sets how often a long fiber yields, and those are the only places where either can happen.
+    ///
+    /// The slice runs on a native stack of its own from the pool (`stack.rs`, aot-9): a compiled body that sleeps will put its
+    /// whole native call chain aside there. The coroutine is run to its end before this returns.
+    #[cfg(windows)]
     pub fn run<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, budget: u64) -> Result<Outcome, VmError> {
+        let mut out = None;
+        let guard = self.aot.enter_stack();
+        {
+            let mut job = || out = Some(self.run_here(host, fib, budget));
+            let job: *mut (dyn FnMut() + '_) = &mut job;
+            // SAFETY: the coroutine is resumed to its end just below, while `job` and everything it borrows are alive; the
+            // lifetime is erased only to hand it to the stack.
+            let job: *mut (dyn FnMut() + 'static) = unsafe { std::mem::transmute(job) };
+            let mut c = crate::stack::Coroutine::new(move |_| unsafe { (*job)() });
+            let state = c.resume();
+            debug_assert_eq!(state, crate::stack::State::Done, "a slice suspended its native stack");
+        }
+        self.aot.leave_stack(guard);
+        out.expect("the slice ran on its stack")
+    }
+
+    #[cfg(not(windows))]
+    pub fn run<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, budget: u64) -> Result<Outcome, VmError> {
+        self.run_here(host, fib, budget)
+    }
+
+    fn run_here<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, budget: u64) -> Result<Outcome, VmError> {
         host.lists().rc.collecting = host.collects();
         // A fiber parked on a host answer (a prompt) sleeps on until the answer comes.
         let answer = match fib.waiting {
@@ -2078,18 +2104,8 @@ impl Vm {
                 let v = Self::frame(fib).eval.clone();
                 push!(v)
             }
-            0x142 => {
-                let f = Self::frame(fib);
-                let c = f.cache.clone();
-                if f.cache_saved.capacity() == 0 {
-                    f.cache_saved = self.vec_pool.pop().unwrap_or_default();
-                }
-                f.cache_saved.push(c);
-            }
-            0x143 => {
-                let v = Self::frame(fib).cache_saved.pop().ok_or_else(|| Trap::Runtime("cache save stack underflow".into()))?;
-                self.set_cache(host, fib, v);
-            }
+            0x142 => self.push_cache(fib),
+            0x143 => self.pop_cache(host, fib)?,
             0x15b => {
                 let f = Self::frame(fib);
                 let c = f.cache_key.clone();
@@ -2104,12 +2120,7 @@ impl Vm {
             }
             0x13d | 0x13e => {
                 let v = pop!();
-                let null = v.is_null();
-                self.set_cache(host, fib, v);
-                if null {
-                    if op == 0x13d {
-                        push!(Value::Null);
-                    }
+                if self.set_cache_null(host, fib, v, op == 0x13d) {
                     jump!(target(insn, 0));
                 }
             }

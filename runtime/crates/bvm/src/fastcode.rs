@@ -97,6 +97,16 @@ pub enum Fast {
     IsNull,
     /// GetFlag (0x36): push the test flag as a number (aot-8: decoded so a body reads it in place, not through `exec`).
     GetFlag,
+    /// PushCache (0x142) / PopCache (0x143): save the Cache register on the frame's save stack, restore it (aot-8).
+    PushCache,
+    PopCache,
+    /// SetCacheJmpIfNull (0x13d, `keep`: a null stays pushed) and its no-push form (0x13e): pop into the Cache register, jump
+    /// to `t` when it was null (aot-8).
+    SetCacheJz { t: u32, keep: bool },
+    /// IsText (0xa0): pop, push whether it is a text (aot-8).
+    IsText,
+    /// PushVal (0x60) of a constant that is not null, a number or a text (a type path, a resource, ...): `img_value` (aot-8).
+    PushConst,
     /// JmpOr / JmpAnd: a truthy (falsy) top jumps keeping it, else it is dropped.
     JmpOr(u32),
     JmpAnd(u32),
@@ -269,13 +279,17 @@ impl Vm {
                     rustydream_image::Const::Null => Fast::PushNull,
                     rustydream_image::Const::Number(bits) => Fast::PushNum(f32::from_bits(bits)),
                     rustydream_image::Const::Str(s) => Fast::PushStr(s),
-                    _ => Fast::Generic,
+                    _ => Fast::PushConst,
                 },
                 _ => Fast::Generic,
             },
             0x0e => Fast::Not,
             0x9e => Fast::IsNull,
             0x36 => Fast::GetFlag,
+            0x142 => Fast::PushCache,
+            0x143 => Fast::PopCache,
+            0x13d | 0x13e => tgt(insn).map_or(Fast::Generic, |t| Fast::SetCacheJz { t, keep: insn.opcode == 0x13d }),
+            0xa0 => Fast::IsText,
             0xb2 => tgt(insn).map_or(Fast::Generic, Fast::JmpOr),
             0xb3 => tgt(insn).map_or(Fast::Generic, Fast::JmpAnd),
             0x12 => Fast::Ret,
@@ -361,6 +375,11 @@ impl Vm {
             Fast::Not => Vm::op_not(fib),
             Fast::IsNull => Vm::op_is_null(fib),
             Fast::GetFlag => Vm::op_get_flag(fib),
+            Fast::PushCache => self.op_push_cache(fib),
+            Fast::PopCache => self.op_pop_cache(host, fib),
+            Fast::SetCacheJz { t, keep } => self.op_set_cache_jz(host, fib, t, keep),
+            Fast::IsText => Vm::op_is_text(fib),
+            Fast::PushConst => self.op_push_const(fib, insn),
             Fast::JmpOr(t) => Vm::op_jmp_or(fib, t),
             Fast::JmpAnd(t) => Vm::op_jmp_and(fib, t),
             Fast::Ret => self.op_ret(host, fib),
@@ -659,6 +678,83 @@ impl Vm {
         let v = tr!(Vm::pop(fib));
         fib.stack.push(Value::bool(!v.truthy()));
         Flow::Same
+    }
+
+    #[doc(hidden)]
+    #[inline(always)]
+    pub fn op_push_cache(&mut self, fib: &mut Fiber) -> Flow {
+        self.push_cache(fib);
+        Flow::Same
+    }
+
+    #[doc(hidden)]
+    #[inline(always)]
+    pub fn op_pop_cache<H: Host>(&mut self, host: &mut H, fib: &mut Fiber) -> Flow {
+        match self.pop_cache(host, fib) {
+            Ok(()) => Flow::Same,
+            Err(t) => Flow::Out(Err(t)),
+        }
+    }
+
+    #[doc(hidden)]
+    #[inline(always)]
+    pub fn op_set_cache_jz<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, t: u32, keep: bool) -> Flow {
+        let v = tr!(Vm::pop(fib));
+        if self.set_cache_null(host, fib, v, keep) {
+            Vm::frame(fib).pc = t as usize;
+        }
+        Flow::Same
+    }
+
+    #[doc(hidden)]
+    #[inline(always)]
+    pub fn op_is_text(fib: &mut Fiber) -> Flow {
+        let v = tr!(Vm::pop(fib));
+        fib.stack.push(Value::bool(matches!(v, Value::Str(_))));
+        Flow::Same
+    }
+
+    #[doc(hidden)]
+    #[inline(always)]
+    pub fn op_push_const(&mut self, fib: &mut Fiber, insn: &Insn) -> Flow {
+        let v = self.const_operand(insn);
+        fib.stack.push(v);
+        Flow::Same
+    }
+
+    /// `PushCache`: the Cache register onto the frame's save stack.
+    pub(crate) fn push_cache(&mut self, fib: &mut Fiber) {
+        let f = Vm::frame(fib);
+        let c = f.cache.clone();
+        if f.cache_saved.capacity() == 0 {
+            f.cache_saved = self.vec_pool.pop().unwrap_or_default();
+        }
+        f.cache_saved.push(c);
+    }
+
+    /// `PopCache`: the Cache register back from the save stack.
+    pub(crate) fn pop_cache<H: Host>(&mut self, host: &mut H, fib: &mut Fiber) -> Result<(), Trap> {
+        let v = Vm::frame(fib).cache_saved.pop().ok_or_else(|| Trap::Runtime("cache save stack underflow".into()))?;
+        self.set_cache(host, fib, v);
+        Ok(())
+    }
+
+    /// `SetCacheJmpIfNull`: `v` becomes the Cache register; `true` (the op jumps) when it is null, with a null pushed when `keep`.
+    pub(crate) fn set_cache_null<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, v: Value, keep: bool) -> bool {
+        let null = v.is_null();
+        self.set_cache(host, fib, v);
+        if null && keep {
+            fib.stack.push(Value::Null);
+        }
+        null
+    }
+
+    /// The constant a `PushVal` pushes.
+    pub(crate) fn const_operand(&mut self, insn: &Insn) -> Value {
+        match insn.operands.first() {
+            Some(Operand::Value(v)) => self.img_value(v),
+            _ => Value::Null,
+        }
     }
 
     #[doc(hidden)]

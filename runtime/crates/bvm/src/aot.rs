@@ -94,6 +94,18 @@ pub(crate) struct AotState {
 }
 
 impl AotState {
+    /// A slice starts on a stack of its own (`Vm::run`, aot-9): the direct-call stack guard measures from there, and the caller's
+    /// guard state comes back when the slice ends.
+    pub(crate) fn enter_stack(&mut self) -> (u32, usize) {
+        let was = (self.direct_depth, self.direct_base);
+        self.direct_depth = 0;
+        was
+    }
+
+    pub(crate) fn leave_stack(&mut self, was: (u32, usize)) {
+        (self.direct_depth, self.direct_base) = was;
+    }
+
     /// The run loop switches to a segment `(generated, frame count)`; `prev` is the segment before it in this loop.
     #[inline(always)]
     pub(crate) fn note_transition(&mut self, prev: Option<(bool, usize)>, next: (bool, usize)) {
@@ -857,6 +869,11 @@ pub fn fast_tag(f: &Fast) -> u8 {
         Fast::CallGlob { .. } => 48,
         Fast::SrcVarsGet { .. } => 49,
         Fast::GetFlag { .. } => 50,
+        Fast::PushCache { .. } => 51,
+        Fast::PopCache { .. } => 52,
+        Fast::SetCacheJz { .. } => 53,
+        Fast::IsText { .. } => 54,
+        Fast::PushConst { .. } => 55,
     }
 }
 
@@ -1255,7 +1272,7 @@ pub type OpS<H> = for<'a, 'b> fn(&'b mut Cx<'a, H>, usize, u32, u32) -> usize;
 
 /// The out-of-line helpers for one host: `xk` by `K * 4 + T`, the field helpers by `R * 4 + (K - 13)` and `R * 3 + (K - 17)`.
 pub struct Ops<H: 'static> {
-    pub xk: [Op<H>; 204],
+    pub xk: [Op<H>; 224],
     pub field_get: [OpS<H>; 16],
     pub field_set: [OpS<H>; 12],
     pub fallback: Op<H>,
@@ -1331,7 +1348,12 @@ macro_rules! aot_ops {
             $crate::aot::xk_impl::<$H, 47, 0>, $crate::aot::xk_impl::<$H, 47, 1>, $crate::aot::xk_impl::<$H, 47, 2>, $crate::aot::xk_impl::<$H, 47, 3>,
             $crate::aot::xk_impl::<$H, 48, 0>, $crate::aot::xk_impl::<$H, 48, 1>, $crate::aot::xk_impl::<$H, 48, 2>, $crate::aot::xk_impl::<$H, 48, 3>,
             $crate::aot::xk_impl::<$H, 49, 0>, $crate::aot::xk_impl::<$H, 49, 1>, $crate::aot::xk_impl::<$H, 49, 2>, $crate::aot::xk_impl::<$H, 49, 3>,
-            $crate::aot::xk_impl::<$H, 50, 0>, $crate::aot::xk_impl::<$H, 50, 1>, $crate::aot::xk_impl::<$H, 50, 2>, $crate::aot::xk_impl::<$H, 50, 3>
+            $crate::aot::xk_impl::<$H, 50, 0>, $crate::aot::xk_impl::<$H, 50, 1>, $crate::aot::xk_impl::<$H, 50, 2>, $crate::aot::xk_impl::<$H, 50, 3>,
+            $crate::aot::xk_impl::<$H, 51, 0>, $crate::aot::xk_impl::<$H, 51, 1>, $crate::aot::xk_impl::<$H, 51, 2>, $crate::aot::xk_impl::<$H, 51, 3>,
+            $crate::aot::xk_impl::<$H, 52, 0>, $crate::aot::xk_impl::<$H, 52, 1>, $crate::aot::xk_impl::<$H, 52, 2>, $crate::aot::xk_impl::<$H, 52, 3>,
+            $crate::aot::xk_impl::<$H, 53, 0>, $crate::aot::xk_impl::<$H, 53, 1>, $crate::aot::xk_impl::<$H, 53, 2>, $crate::aot::xk_impl::<$H, 53, 3>,
+            $crate::aot::xk_impl::<$H, 54, 0>, $crate::aot::xk_impl::<$H, 54, 1>, $crate::aot::xk_impl::<$H, 54, 2>, $crate::aot::xk_impl::<$H, 54, 3>,
+            $crate::aot::xk_impl::<$H, 55, 0>, $crate::aot::xk_impl::<$H, 55, 1>, $crate::aot::xk_impl::<$H, 55, 2>, $crate::aot::xk_impl::<$H, 55, 3>
             ],
             field_get: [
             $crate::aot::field_get_impl::<$H, 0, 13>, $crate::aot::field_get_impl::<$H, 0, 14>, $crate::aot::field_get_impl::<$H, 0, 15>, $crate::aot::field_get_impl::<$H, 0, 16>,
@@ -1829,6 +1851,37 @@ pub fn null_n(v: Value) -> f32 {
     if v.is_null() { 1.0 } else { 0.0 }
 }
 
+/// The constant a `PushVal` of a type path, resource or other non-scalar pushes (aot-8, `Fast::PushConst`).
+#[inline(always)]
+pub fn const_value<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> Value {
+    cx.vm.const_operand(&cx.code[pc])
+}
+
+/// `IsText` of a value in hand (aot-8).
+#[inline(always)]
+pub fn text_n(v: Value) -> f32 {
+    if matches!(v, Value::Str(_)) { 1.0 } else { 0.0 }
+}
+
+/// `PushCache` in place (aot-8): nothing is let go.
+#[inline(always)]
+pub fn push_cache<H: Host>(cx: &mut Cx<'_, H>) {
+    cx.vm.push_cache(cx.fib);
+}
+
+/// `PopCache` in place (aot-8): `false` on an empty save stack (the body interprets the op, which raises). The caller checks
+/// for a due pass after it (the Cache register moved).
+#[inline(always)]
+pub fn pop_cache<H: Host>(cx: &mut Cx<'_, H>) -> bool {
+    cx.vm.pop_cache(cx.host, cx.fib).is_ok()
+}
+
+/// `SetCacheJmpIfNull` of a value in hand (aot-8): `true` when the op jumps. The caller checks for a due pass after it.
+#[inline(always)]
+pub fn set_cache_v<H: Host>(cx: &mut Cx<'_, H>, v: Value, keep: bool) -> bool {
+    cx.vm.set_cache_null(cx.host, cx.fib, v, keep)
+}
+
 /// A direct field read with the value in hand (what `field_get` pushes, aot-5): `None` when the receiver is not a live object
 /// with that storage (the body interprets the op). The caller checks for a due pass after it (the Cache register moved).
 #[inline(always)]
@@ -1866,4 +1919,115 @@ pub fn field_put<H: Host, const R: u8>(cx: &mut Cx<'_, H>, _pc: usize, i: u32, s
         cx.vm.set_cache(cx.host, cx.fib, Value::Obj(o));
     }
     Ok(())
+}
+
+/// What a call between two native bodies costs, in parts (aot-10 spike, `runtime/docs/aot.md` "Native bodies"): the interpreter's
+/// frame push and pop, argument copies into the frame, the pc write, the error check on return, and a lighter frame (slots
+/// from a per-fiber bump region) for comparison. Needs a build of `runtime/bench/micro` (`AOT_BENCH_DMB`):
+///   AOT_BENCH_DMB=data/aot/bench/conf.dmb cargo test --profile lane -p rustydream-bvm --lib call_cost -- --ignored --nocapture
+#[cfg(test)]
+mod call_cost {
+    use super::*;
+    use crate::conformance::MemHost;
+    use crate::vm::{RetMode, Trap};
+    use std::hint::black_box;
+    use std::time::Instant;
+
+    const N: u32 = 4_000_000;
+
+    fn time(label: &str, mut f: impl FnMut(u32)) -> f64 {
+        for i in 0..N / 8 {
+            f(i);
+        }
+        let t = Instant::now();
+        for i in 0..N {
+            f(i);
+        }
+        let ns = t.elapsed().as_nanos() as f64 / f64::from(N);
+        eprintln!("call_cost: {label:<58} {ns:6.1} ns");
+        ns
+    }
+
+    #[inline(never)]
+    fn callee(x: f32) -> Result<Value, Trap> {
+        if x < 0.0 {
+            return Err(Trap::Runtime(String::from("negative")));
+        }
+        Ok(Value::Num(x))
+    }
+
+    #[inline(never)]
+    fn callee_plain(x: f32) -> Value {
+        Value::Num(x)
+    }
+
+    #[inline(never)]
+    fn caller(x: f32) -> Result<Value, Trap> {
+        let v = callee(x)?;
+        Ok(v)
+    }
+
+    /// The lighter frame: what the readers of a frame need (proc, pc, src, usr, where its slots start) and nothing else.
+    struct Light {
+        proc: ProcId,
+        pc: u32,
+        slots: u32,
+        src: Value,
+        usr: Value,
+    }
+
+    #[test]
+    #[ignore]
+    fn native_call_parts() {
+        let Some(dmb) = std::env::var_os("AOT_BENCH_DMB") else {
+            eprintln!("AOT_BENCH_DMB not set");
+            return;
+        };
+        let image = Arc::new(rustydream_image::from_dmb::from_dmb(std::path::Path::new(&dmb)).expect("dmb"));
+        let mut vm = Vm::new(image.clone());
+        let mut host = MemHost::new(image);
+        let f0 = vm.find_global_proc(b"bench_f0").expect("bench_f0");
+        let f3 = vm.find_global_proc(b"bench_f3").expect("bench_f3");
+        let outer = vm.find_global_proc(b"bench_call3").expect("bench_call3");
+        let mut fib = Fiber::default();
+        vm.push_frame(&mut host, &mut fib, outer, Value::Null, Value::Null, vec![Value::Num(1.0)], RetMode::Push);
+        let (vm, host, fib) = (&mut vm, &mut host, &mut fib);
+        let push_pop = time("frame push + pop, no arguments (push_frame/do_return)", |_| {
+            let args = vm.take_vec();
+            vm.push_frame(host, fib, f0, Value::Null, Value::Null, args, RetMode::Discard);
+            black_box(vm.do_return(host, fib, Some(Value::Num(1.0))).expect("ret"));
+        });
+        let with3 = time("frame push + pop, 3 number arguments copied in", |i| {
+            let mut args = vm.take_vec();
+            args.push(Value::Num(i as f32));
+            args.push(Value::Num(2.0));
+            args.push(Value::Num(3.0));
+            vm.push_frame(host, fib, f3, Value::Null, Value::Null, args, RetMode::Discard);
+            black_box(vm.do_return(host, fib, Some(Value::Num(1.0))).expect("ret"));
+        });
+        eprintln!("call_cost: {:<58} {:6.1} ns", "  so the 3 argument copies", with3 - push_pop);
+        time("pc write (frame.pc = site)", |i| {
+            Vm::frame(fib).pc = black_box(i as usize);
+        });
+        let plain = time("native call, plain return", |i| {
+            black_box(callee_plain(black_box(i as f32)));
+        });
+        let checked = time("native call through a Result with `?`", |i| {
+            black_box(caller(black_box(i as f32)).is_ok());
+        });
+        eprintln!("call_cost: {:<58} {:6.1} ns", "  so the error check", checked - plain);
+        let mut frames: Vec<Light> = Vec::with_capacity(256);
+        let mut slots: Vec<Value> = Vec::with_capacity(4096);
+        time("light frame push + pop, 3 number arguments", |i| {
+            let base = slots.len() as u32;
+            slots.push(Value::Num(i as f32));
+            slots.push(Value::Num(2.0));
+            slots.push(Value::Num(3.0));
+            frames.push(Light { proc: f3, pc: 0, slots: base, src: Value::Null, usr: Value::Null });
+            black_box(&frames);
+            let f = frames.pop().expect("pushed");
+            black_box((f.proc, f.pc, &f.src, &f.usr));
+            slots.truncate(f.slots as usize);
+        });
+    }
 }

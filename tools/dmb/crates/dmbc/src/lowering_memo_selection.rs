@@ -109,6 +109,7 @@ impl Payload<'_> {
             current: None,
             queries: self.reads.0.iter().map(|read| read.query).collect(),
             relative_debug: Vec::new(),
+            record_id: None,
         }
     }
     #[cfg(test)]
