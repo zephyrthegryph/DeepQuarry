@@ -16,11 +16,11 @@
 	var/obj/item/card/id/scan = null
 	var/authenticated = null
 	var/rank = null
-	var/screen = null
+	var/screen = null as num|null
 	var/datum/data/record/active1
 	var/datum/data/record/active2
 	var/list/temp = null
-	var/printing = null
+	var/printing = null as num|null
 	// The below are used to make modal generation more convenient
 	var/list/field_edit_questions
 	var/list/field_edit_choices

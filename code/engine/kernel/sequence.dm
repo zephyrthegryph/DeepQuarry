@@ -30,7 +30,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 /// A sequence: one per type (sequence_def()), never written after it is built.
 /datum/sequence
 	abstract_type = /datum/sequence
-	var/name
+	var/name as text|null
 	/// Deciseconds between a member's frames (its sweep interval).
 	var/interval = 1 SECONDS as num
 	/// Seconds of fixed step per frame. 0: one frame per sweep, covering the elapsed time.
@@ -51,8 +51,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 	/// Change keys (PUBLISH_CHANGE, tracked var names) that wake every step.
 	var/list/wake_keys
 	/// The proc name (PROC_REF) of the table proc, on the entity and on contributors: returns seq_step()s.
-	var/table_proc
-	var/frame_type = /datum/seq_frame
+	var/table_proc as text|null
+	var/frame_type = /datum/seq_frame //: path
 	/// Time every Nth frame (all members counted together) per step: the per-step cost slots. 0: never.
 	var/profile_stride = 0 as num
 	/// FALSE: the live kernel does not sweep it (test and bench sequences, which drive their own item).
@@ -86,7 +86,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 	/// Frames counted for profile_stride.
 	var/profile_counter = 0 as num
 	/// The membership key of its parked members (the audit's sample space).
-	var/parked_key
+	var/parked_key as text|null
 	var/audit_cursor = 0 as num
 	var/audit_awake_cursor = 0 as num
 	/// `after` targets some table did not have (key -> TRUE).

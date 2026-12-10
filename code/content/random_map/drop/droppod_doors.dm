@@ -7,8 +7,8 @@
 	density = TRUE
 	opacity = 1
 	layer = TURF_LAYER + 0.1
-	var/deploying
-	var/deployed
+	var/deploying as num|null
+	var/deployed as num|null
 
 /// A door that opens by itself after landing (its constructor param).
 /obj/structure/droppod_door/var/autoopen = FALSE as num

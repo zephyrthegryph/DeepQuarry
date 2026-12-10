@@ -19,7 +19,7 @@ GLOBAL_REAL(Kernel, /datum/controller/kernel)
 	var/last_run
 
 	///Most recent init stage to complete init.
-	var/static/init_stage_completed
+	var/static/init_stage_completed as num|null
 
 	// Vars for keeping track of tick drift.
 	var/init_timeofday
@@ -40,7 +40,7 @@ GLOBAL_REAL(Kernel, /datum/controller/kernel)
 	/// makes the mc main loop runtime
 	var/make_runtime = FALSE as num
 
-	var/initializations_finished_with_no_players_logged_in //I wonder what this could be?
+	var/initializations_finished_with_no_players_logged_in as num|null //I wonder what this could be?
 
 	var/map_loading = FALSE as num //!Are we loading in a new map?
 	/// Map loads placing right now (a sync load can run while a job load is between chunks).
@@ -56,7 +56,7 @@ GLOBAL_REAL(Kernel, /datum/controller/kernel)
 	/// Used to avoid spamming profile reads since they can be expensive (string memes)
 	var/last_profiled = 0 as num
 
-	var/static/random_seed
+	var/static/random_seed as num|null
 
 	///current tick limit, assigned before running a subsystem.
 	///used by CHECK_TICK as well so that the procs subsystems call can obey that SS's tick limits
@@ -77,7 +77,7 @@ GLOBAL_REAL(Kernel, /datum/controller/kernel)
 	var/list/perf_worst_tick
 	var/perf_history_limit = 12000 as num
 	/// Names of one system dependency cycle found at boot, or null (boot_dependencies.dm).
-	var/boot_dependency_cycle
+	var/boot_dependency_cycle as text|null
 	/// Boot DAG errors (a system's need that names no node), or null before boot (kernel/boot.dm).
 	var/list/boot_errors
 	/// Every sample ever recorded, so callers can hold a position that survives trimming.

@@ -161,7 +161,7 @@ CAPABILITIES(/obj/item/assembly_holder)
 		consume(src, user)
 	return OP_OK
 
-/obj/item/assembly_holder/proc/process_activation(obj/D, normal = 1)
+/obj/item/assembly_holder/process_activation(obj/item/assembly/D, normal = 1)
 	if(!D)
 		return 0
 	if(!secured)

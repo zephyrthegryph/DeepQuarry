@@ -45,7 +45,7 @@
 /// buckled to it, while something can be buckled to it (climbing is the climb capability's own drag; a buckle() seat answers first, at its own tier).
 /atom/movable/proc/interaction_drag_buckle(datum/act/op/A)
 	var/mob/user = A.actor
-	var/mob/living/M = A.held
+	var/mob/living/M = A.dragged
 	if(istype(M) && user_buckle_mob(M, user))
 		return OP_OK
 	return OP_DECLINE

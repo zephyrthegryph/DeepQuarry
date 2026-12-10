@@ -12,7 +12,7 @@
 	var/last_wave_pull = 0 as num
 	/// At most one pull a second (see the warning above).
 	COOLDOWN_DECLARE(wave_pull_cooldown)
-	var/pull_power
+	var/pull_power as num|null
 
 	effect_state = "gravisphere"
 	effect_color = "#d8c3ff"

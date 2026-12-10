@@ -49,7 +49,7 @@ GLOBAL_LIST_INIT(cat_default_emotes, list(
 
 	var/mob/living/friend = null // Our best pal, who we'll follow. Meow.
 	var/named = FALSE as num //have I been named yet?
-	var/friend_name = null // Lock befriending to this character
+	var/friend_name = null as text|null // Lock befriending to this character
 
 /mob/living/simple_mob/animal/passive/cat/get_available_emotes()
 	return GLOB.cat_default_emotes.Copy()
@@ -278,7 +278,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/cat)
 	desc = "This box is purring faintly. You're pretty sure there's a cat inside it."
 	icon = 'icons/obj/storage.dmi'
 	icon_state = "box"
-	var/cattype = /mob/living/simple_mob/animal/passive/cat
+	var/cattype = /mob/living/simple_mob/animal/passive/cat //: path
 
 CAPABILITIES(/obj/item/cat_box)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))

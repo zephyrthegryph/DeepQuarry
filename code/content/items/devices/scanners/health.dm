@@ -12,7 +12,7 @@
 	w_class = ITEMSIZE_SMALL
 	MATERIAL_BULK(MAT_STEEL, 200)
 	/// The diagnostic profile this analyzer scans with.
-	var/profile_type = /datum/diagnostic_profile/health_analyzer
+	var/profile_type = /datum/diagnostic_profile/health_analyzer //: path
 	/// FALSE = scan with the basic profile only (hides advanced detail).
 	var/showadvscan = TRUE as num
 	var/guide = FALSE as num

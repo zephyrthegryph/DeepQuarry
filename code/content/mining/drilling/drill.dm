@@ -29,8 +29,8 @@
 
 	//Upgrades
 	var/harvest_speed
-	var/capacity
-	var/charge_use
+	var/capacity as num|null
+	var/charge_use as num|null
 	var/exotic_drilling
 	var/obj/item/cell/cell = null
 	/// The type cell starts as (owns_one(starts = nameof(cell_type))).

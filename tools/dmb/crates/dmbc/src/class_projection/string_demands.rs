@@ -111,6 +111,9 @@ pub(crate) struct ClassStringLists {
     /// slots it writes (`symbolic::VERB_LIST`, ...), and the world's procedure list and the variable footer.
     pub class_lists: Vec<(SymbolId, Arc<[u32]>)>,
     pub side_lists: Arc<[(crate::symbolic::ClassListOwner, u32)]>,
+    /// The link contributors built from these lists (one per class, then the side lists, headers, configuration and
+    /// statics), kept with them: a request that reuses the lists reuses its contributors whole (`symbolic.rs`).
+    pub link_contributors: std::sync::OnceLock<Arc<[dm_link::session::Contributor]>>,
 }
 pub(crate) type StringList = Arc<[Arc<[u8]>]>;
 
@@ -415,6 +418,7 @@ impl ClassStringInputs<'_> {
             statics: statics.items.into(),
             class_lists,
             side_lists,
+            link_contributors: std::sync::OnceLock::new(),
         }
     }
 

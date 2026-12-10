@@ -30,7 +30,7 @@
 	var/closeOtherId = null
 	autoclose = 1
 	var/assembly_type = /obj/structure/door_assembly
-	var/mineral = null
+	var/mineral = null as text|null
 	/// A second between shocks from bumping it.
 	COOLDOWN_DECLARE(bump_zap_cooldown)
 	normalspeed = 1

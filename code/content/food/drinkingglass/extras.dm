@@ -67,8 +67,8 @@
 /obj/item/glass_extra
 	name = "generic glass addition"
 	desc = "This goes on a glass."
-	var/glass_addition
-	var/glass_desc
+	var/glass_addition as text|null
+	var/glass_desc as text|null
 	var/glass_color
 	w_class = ITEMSIZE_TINY
 	icon = DRINK_ICON_FILE

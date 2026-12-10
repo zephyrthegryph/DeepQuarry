@@ -23,7 +23,7 @@ CAPABILITIES(/obj/effect/abstract/particle_holder)
 	setup(PROC_REF(attach_to_parent))
 
 /// The particles a holder shows (its constructor param).
-/obj/effect/abstract/particle_holder/var/particle_path = /particles/smoke
+/obj/effect/abstract/particle_holder/var/particle_path = /particles/smoke //: path
 
 /// A holder made with no loc is deleted (the first setup hook).
 /obj/effect/abstract/particle_holder/proc/require_loc(mapload)

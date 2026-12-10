@@ -14,10 +14,10 @@
 /datum/event/mutants
 	announceWhen = 25
 	endWhen = 26
-	var/location
-	var/locstring
-	var/vermin
-	var/vermstring
+	var/location as num|null
+	var/locstring as text|null
+	var/vermin as num|null
+	var/vermstring as text|null
 
 /datum/event/mutants/start()
 

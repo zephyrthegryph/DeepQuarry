@@ -59,7 +59,7 @@ fn optional_detachment_preserves_source_tree_and_classification_until_last_tier(
         Some(&memo),
     )
     .unwrap();
-    memo.publish_successful();
+    memo.publish_successful(None);
     drop(memo);
     let symbolic = Arc::downgrade(&host.symbolic.as_ref().unwrap().1);
     let startup = Arc::downgrade(&host.startup.as_ref().unwrap().1);

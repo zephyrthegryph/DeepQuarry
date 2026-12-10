@@ -7,7 +7,7 @@
 	/// What touching the remains says they crumble into.
 	var/crumble_message = "sinks together into a pile of ash" as text
 	/// What they leave behind on a floor when touched.
-	var/crumble_into = /obj/effect/decal/cleanable/ash
+	var/crumble_into = /obj/effect/decal/cleanable/ash //: path
 
 /obj/effect/decal/remains/human
 	desc = "They look like human remains. They have a strange aura about them."

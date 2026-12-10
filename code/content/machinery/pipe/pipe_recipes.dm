@@ -78,7 +78,7 @@ GLOBAL_LIST_INIT(disposal_pipe_recipes, list(
 /datum/pipe_recipe
 	var/name = "Abstract Pipe (fixme)" as text	// Recipe name
 	var/icon_state = null				// This tells the RPD what kind of pipe icon to render for the preview.
-	var/icon_state_m = null				// This stores the mirrored version of the regular state (if available).
+	var/icon_state_m = null as text|null				// This stores the mirrored version of the regular state (if available).
 	var/dirtype							// If using an RPD, this tells more about what previews to show.
 	var/pipe_type
 

@@ -18,13 +18,13 @@
 	/// Which departments are allowed to process this design
 	var/allowed_department_flags = ALL as num
 	/// Icon state when production has started
-	var/production_animation
+	var/production_animation as text|null
 	/// The types of designs this fabricator can print.
 	var/allowed_buildtypes = NONE as num
 	/// All designs in the techweb that can be fabricated by this machine, since the last update.
 	var/list/datum/design_techweb/available_designs
 	/// What color is this machine's stripe? Leave null to not have a stripe.
-	var/stripe_color = null
+	var/stripe_color = null as text|null
 	///direction we output onto (if 0, on top of us)
 	var/drop_direction = 0 as num
 	///looping sound for printing items

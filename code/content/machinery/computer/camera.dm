@@ -11,7 +11,7 @@
 	var/list/network = list() // ALLOW(instance_list): d: camera console network filter; many call sites
 
 	var/datum/tgui_module/camera/camera
-	var/camera_datum_type = /datum/tgui_module/camera
+	var/camera_datum_type = /datum/tgui_module/camera //: path
 
 CAPABILITIES(/obj/machinery/computer/security)
 	configure(light_glow(color = "#a91515"))

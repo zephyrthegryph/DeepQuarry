@@ -2,14 +2,14 @@
 /obj/machinery/embedded_controller/radio/airlock
 	radio_filter = RADIO_AIRLOCK
 	// The map's device tags: each one is the keyed relation it names (airlock_cycle.dm), defaulted from id_tag at setup.
-	var/tag_exterior_door
-	var/tag_interior_door
-	var/tag_airpump
-	var/tag_chamber_sensor
-	var/tag_exterior_sensor
-	var/tag_interior_sensor
-	var/tag_airlock_mech_sensor
-	var/tag_shuttle_mech_sensor
+	var/tag_exterior_door as text|null
+	var/tag_interior_door as text|null
+	var/tag_airpump as text|null
+	var/tag_chamber_sensor as text|null
+	var/tag_exterior_sensor as text|null
+	var/tag_interior_sensor as text|null
+	var/tag_airlock_mech_sensor as text|null
+	var/tag_shuttle_mech_sensor as text|null
 	var/tag_secure = 0 as num
 	var/cycle_to_external_air = 0 as num
 	valid_actions = list("cycle_ext", "cycle_int", "force_ext", "force_int", "abort", "purge", "secure")

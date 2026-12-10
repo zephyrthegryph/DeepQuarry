@@ -13,14 +13,17 @@
 
 CAPABILITIES(/datum/act/action)
 	ref_one(nameof(held))
+	ref_one(nameof(dragged))
 
 /datum/act/action/held_provider()
-	return held
+	return held || dragged
 
-/datum/act/action/set_held_provider(obj/provider)
-	rel_set(src, nameof(held), provider)
+/datum/act/action/set_held_provider(atom/movable/provider, drag = FALSE)
+	rel_set(src, nameof(held), drag ? null : provider)
+	rel_set(src, nameof(dragged), drag ? provider : null)
 
 /// A released context must not keep a borrowed relation alive when its pool resets the fields.
 /datum/act/action/release()
 	rel_set(src, nameof(held), null)
+	rel_set(src, nameof(dragged), null)
 	return ..()

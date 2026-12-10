@@ -9,7 +9,7 @@
 /obj/machinery/feeder/var/obj/item/reagent_containers/beaker
 /// Feeds while a patient and a container are attached.
 /// The fill overlay of the container (a "reagentN" state) and its reagent colour, or null for none: refresh_fill() writes them as the level moves.
-/obj/machinery/feeder/var/fill_state
+/obj/machinery/feeder/var/fill_state as text|null
 /obj/machinery/feeder/var/fill_color
 
 /// Writes the fill overlay the container's level and colour show.

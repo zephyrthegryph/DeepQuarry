@@ -173,7 +173,7 @@ CAPABILITIES(/obj/gap_inputs)
 	ran = null
 
 /obj/gap_inputs/proc/dragged_in(datum/act/op/A)
-	var/mob/living/who = A.held
+	var/mob/living/who = A.dragged
 	if(!powered)
 		return OP_DECLINE
 	dragged_what = who

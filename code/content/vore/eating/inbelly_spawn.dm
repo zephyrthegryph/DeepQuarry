@@ -20,7 +20,7 @@
 	var/obj/belly/belly
 	var/belly_selected = FALSE as num
 	var/absorbed = FALSE as num
-	var/stage
+	var/stage as text|null
 
 CAPABILITIES(/datum/inbelly_spawn_review)
 	ref_one(nameof(actor), /mob/living)

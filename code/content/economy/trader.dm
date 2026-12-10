@@ -95,7 +95,7 @@ CAPABILITIES(/obj/trader)
 	var/obj/product
 	var/product_selected = FALSE as num
 	/// The step waiting for an answer, for the old ending messages.
-	var/stage
+	var/stage as text|null
 
 CAPABILITIES(/datum/trader_review)
 	ref_one(nameof(actor), /mob/living)

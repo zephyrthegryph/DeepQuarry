@@ -57,7 +57,7 @@ CAPABILITIES(/obj/item/projectile/bullet/chemdart)
 	var/list/beakers //All containers inside the gun.
 	var/list/mixing //Containers being used for mixing.
 	var/max_beakers = 3 as num
-	var/container_type = /obj/item/reagent_containers/glass/beaker
+	var/container_type = /obj/item/reagent_containers/glass/beaker //: path
 	var/list/starting_chems = null
 	special_weapon_handling = TRUE
 

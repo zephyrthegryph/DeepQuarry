@@ -210,7 +210,7 @@ CAPABILITIES(/obj/item/dnainjector)
 
 // If you want a unique injector, use a subtype of these
 /obj/item/dnainjector/set_trait
-	var/trait_path
+	var/trait_path //: path|null
 	random_labeled = TRUE
 
 CAPABILITIES(/obj/item/dnainjector/set_trait)

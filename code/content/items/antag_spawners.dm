@@ -1,7 +1,7 @@
 /obj/item/antag_spawner
 	w_class = ITEMSIZE_TINY
 	var/used = 0 as num
-	var/ghost_query_type = null
+	var/ghost_query_type = null //: path|null
 	var/searching = FALSE as num
 	var/datum/ghost_query/Q //This is used so we can unregister ourself.
 
@@ -97,7 +97,7 @@ CAPABILITIES(/obj/item/antag_spawner/technomancer_apprentice)
 	icon = 'icons/obj/objects.dmi'
 	icon_state = "oldshieldoff"
 	ghost_query_type = /datum/ghost_query/syndicate_drone
-	var/drone_type = null
+	var/drone_type = null //: path|null
 
 CAPABILITIES(/obj/item/antag_spawner/syndicate_drone)
 	op("activate", in_hand(), then(PROC_REF(activated)))

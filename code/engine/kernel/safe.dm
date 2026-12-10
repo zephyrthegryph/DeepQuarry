@@ -15,7 +15,7 @@
 	/// What the call returned.
 	var/value
 	/// The runtime's message ("name (file:line)") when it did not return.
-	var/error
+	var/error as text|null
 
 /// Calls `proc_ref` (a PROC_REF on the caller, or a GLOBAL_PROC_REF) with the remaining arguments and returns a /datum/result.
 /proc/safe_call(proc_ref, ...)

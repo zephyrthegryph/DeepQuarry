@@ -4,7 +4,7 @@
 	/// The current points gained on this experiment
 	var/points = 0 as num
 	/// The total required points for this experiment
-	var/required_points
+	var/required_points as num|null
 
 /datum/experiment/scanning/points/is_complete()
 	return points >= required_points

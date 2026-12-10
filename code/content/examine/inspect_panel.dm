@@ -239,10 +239,10 @@ CAPABILITIES(/datum/inspect_panel)
 	var/datum/inspect_panel/panel
 	var/job_id
 	var/sheet_name
-	var/generation
+	var/generation as num|null
 	/// Deciseconds the server spent describing the appearance (the only cost it pays), for the trace.
 	var/queued_in
-	var/described
+	var/described as text|null
 	COOLDOWN_DECLARE(timeout_at)
 	var/polling = FALSE as num
 

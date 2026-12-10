@@ -12,7 +12,7 @@
 /obj/machinery/embedded_controller/var/on = FALSE as num
 /obj/machinery/exonet_node/var/on = FALSE as num
 /obj/machinery/floodlight/var/on = FALSE as num
-/obj/machinery/floor_light/var/on = FALSE
+/obj/machinery/floor_light/var/on = FALSE as num|null
 /obj/machinery/floorlayer/var/on = FALSE as num
 /obj/machinery/igniter/var/on = FALSE as num
 /obj/machinery/ion_engine/var/on = FALSE as num
@@ -53,7 +53,7 @@
 /obj/machinery/power/port_gen/var/active = FALSE as num
 /obj/machinery/power/rad_collector/var/active = FALSE as num
 /obj/machinery/power/singularity_beacon/var/active = FALSE as num
-/obj/machinery/door/airlock/uranium/var/active = FALSE
+/obj/machinery/door/airlock/uranium/var/active = FALSE as num|null
 // mode: instance storage belongs to the machine families that use it.
 /obj/machinery/ai_status_display/var/mode = 0 as num
 /obj/machinery/alarm/var/mode = 0 as num

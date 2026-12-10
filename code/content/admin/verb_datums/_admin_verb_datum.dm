@@ -6,12 +6,12 @@ GENERAL_PROTECT_DATUM(/datum/admin_verb)
  * That means you reader.
  */
 /datum/admin_verb
-	var/id //! The ADMIN_VERB path name: the short key the verb browser and its pins use.
-	var/name //! The name of the verb.
-	var/description //! The description of the verb.
-	var/category //! The category of the verb.
-	var/permissions //! The permissions required to use the verb.
-	var/visibility_flag //! The flag that determines if the verb is visible.
+	var/id as text|null //! The ADMIN_VERB path name: the short key the verb browser and its pins use.
+	var/name as text|null //! The name of the verb.
+	var/description as text|null //! The description of the verb.
+	var/category as text|null //! The category of the verb.
+	var/permissions as num|null //! The permissions required to use the verb.
+	var/visibility_flag as text|null //! The flag that determines if the verb is visible.
 	var/debug_only = FALSE as num //! Set by DEBUG_VERB: only exists in DEBUG builds; every invocation is logged.
 	VAR_PROTECTED/verb_path //! The path to the verb proc.
 

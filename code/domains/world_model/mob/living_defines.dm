@@ -11,7 +11,7 @@
 
 
 
-	var/now_pushing = null
+	var/now_pushing = null as num|null
 
 
 

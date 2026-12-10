@@ -5,7 +5,7 @@
 	desc = "A base for reflector assemblies."
 	anchored = FALSE
 	density = FALSE
-	var/deflector_icon_state
+	var/deflector_icon_state as text|null
 	var/finished = FALSE as num
 	var/admin = FALSE as num //Can't be rotated or deconstructed
 	var/can_rotate = TRUE as num
@@ -13,7 +13,7 @@
 	var/framebuildstackamount = 5 as num
 	var/buildstacktype = /obj/item/stack/material//metal
 	var/buildstackamount = 0 as num
-	var/fires_projectile = /obj/item/projectile/beam/emitter
+	var/fires_projectile = /obj/item/projectile/beam/emitter //: path
 	var/list/allowed_projectile_typecache
 	var/rotation_angle = -1 as num
 	var/can_decon = TRUE as num

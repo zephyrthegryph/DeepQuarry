@@ -13,7 +13,7 @@
 	var/mech_flags = NONE as num
 	var/salvageable = TRUE as num
 	var/required_type = /obj/mecha //: path /obj/mecha|list(path /obj/mecha)
-	var/equip_type = null //mechaequip2
+	var/equip_type = null as text|null //mechaequip2
 	var/allow_duplicate = FALSE as num
 	var/ready_sound = SFX_MECHA_MECH_RELOAD_DEFAULT as text //Sound to play once the fire delay passed.
 	var/enable_special = FALSE as num	// Will the tool do its special?

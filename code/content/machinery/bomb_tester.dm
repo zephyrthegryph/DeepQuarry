@@ -21,7 +21,7 @@
 	/// after() timer that ends the running simulation, or 0.
 	var/simulation_delay = 20 SECONDS as num
 
-	var/simulation_results
+	var/simulation_results as text|null
 
 	var/datum/gas_mixture/faketank
 	var/faketank_integrity

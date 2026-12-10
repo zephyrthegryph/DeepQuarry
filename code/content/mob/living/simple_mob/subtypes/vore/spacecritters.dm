@@ -80,7 +80,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter)
 	attack_armor_pen = 30
 	water_resist = 0
 
-	var/original_temp = null //Value to remember temp
+	var/original_temp = null as num|null //Value to remember temp
 	var/set_temperature = T0C + 5000 as num	//Sets the target point of 10k degrees celsius
 	var/heating_power = 50000 as num
 
@@ -237,7 +237,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/radcrab)
 	icon_dead = "dreameel-dead"
 	movement_cooldown = -1			// Lower is faster.
 	attacktext = list("bitten") // "You are [attacktext] by the mob!"
-	var/artifact_master_type = /datum/artifact_master/dreameel
+	var/artifact_master_type = /datum/artifact_master/dreameel //: path
 	evolve = /mob/living/simple_mob/vore/spacecritter/dreameel/nightmare
 	feed = /obj/item/reagent_containers/food/snacks/carpmeat
 	evolvekey = /obj/item/stack/material/phoron
@@ -276,7 +276,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/dreameel)
 	icon_living = "gravityshell"
 	icon_dead = "gravityshell-dead"
 	movement_cooldown = 5			// Lower is faster.
-	var/artifact_master_type = /datum/artifact_master/gravity
+	var/artifact_master_type = /datum/artifact_master/gravity //: path
 
 	evolve = /mob/living/simple_mob/vore/spacecritter/gravityshell/cleanse
 	feed = /obj/item/stack/material/concrete

@@ -1,5 +1,5 @@
 /// The material the raiders are to ransack (its name, so not the objective's mind target).
-/datum/objective/heist/salvage/var/material_name
+/datum/objective/heist/salvage/var/material_name as text|null
 
 /datum/objective/heist/salvage/choose_target()
 	switch(rand(1,8))

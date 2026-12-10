@@ -22,7 +22,7 @@
 	/// Name of the instrument
 	var/name = "Generic instrument" as text
 	/// Uniquely identifies this instrument so runtime changes are possible as opposed to paths. If this is unset, things will use path instead.
-	var/id
+	var/id as text|null
 	/// Category
 	var/category = "Unsorted" as text
 	/// Write here however many samples, follow this syntax: "%note num%"='%sample file%' eg. "27"='synthesizer/e2.ogg'. Key must never be lower than 0 and higher than 127
@@ -32,9 +32,9 @@
 	/// See __DEFINES/flags/instruments.dm
 	var/instrument_flags = NONE as num
 	/// For legacy instruments, the path to our notes
-	var/legacy_instrument_path
+	var/legacy_instrument_path as text|null
 	/// For legacy instruments, our file extension
-	var/legacy_instrument_ext
+	var/legacy_instrument_ext as text|null
 	/// What songs are using us
 	var/list/songs_using	// a relation list: a deleted song leaves it
 	/// Don't touch this

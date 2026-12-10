@@ -58,10 +58,10 @@ CAPABILITIES(/obj/item/bodybag)
 	closet_appearance_type = null
 	open_sound = SFX_ITEMS_ZIP
 	close_sound = SFX_ITEMS_ZIP
-	var/item_path = /obj/item/bodybag
+	var/item_path = /obj/item/bodybag //: path
 	density = FALSE
-	grid_w = 8
-	grid_h = 5 // was (MOB_MEDIUM * 2) - 1 storage units
+	grid_w = 7 // one person (4x5) and a strip for their things, never two: was (MOB_MEDIUM * 2) - 1 storage units
+	grid_h = 5
 	var/contains_body = FALSE as num
 	var/has_label = FALSE as num
 
@@ -81,13 +81,13 @@ CAPABILITIES(/obj/item/bodybag)
 	desc = "A massive body bag that holds as much as it does due to bluespace lining on its zipper. Shockingly compact for its storage."
 	icon = 'icons/obj/closets/bodybag_large.dmi'
 	grid_w = 12
-	grid_h = 10 // was (MOB_MEDIUM * 12) - 1 storage units
+	grid_h = 10 // the largest grid (CELL_GRID_MAX_W x _H): 120 cells, 20 a person (4x5), so six; it held eleven before 01ffa5a36cc
 	item_path = /obj/item/bodybag/large
 
 MSG_DEF(bodybag/folded, "You fold up %T%.", "%U% folds up %T%.")
 MSG_DEF(bodybag/cut_label, "You cut the tag off %T%.", "%U% cuts the tag off %T%.")
 
-// A body bag is a closet that never blocks the tile, is never sealed, holds one person (a mass grave bag a dozen less one), is labelled with a pen (the
+// A body bag is a closet that never blocks the tile, is never sealed, holds one person (a mass grave bag six: 12x10 cells, 20 a person), is labelled with a pen (the
 // label is asked for, and cut off with wirecutters) and folds up when somebody drags it onto themselves while it is shut and empty.
 CAPABILITIES(/obj/structure/closet/body_bag)
 	op("label", item(/obj/item/pen), label("Label"), priority(OP_PRIORITY_PART),
@@ -188,9 +188,9 @@ CAPABILITIES(/obj/structure/closet/body_bag)
 	store_items = 0
 	var/used = 0 as num
 	var/obj/item/tank/tank = null
-	var/tank_type = /obj/item/tank/stasis/oxygen
+	var/tank_type = /obj/item/tank/stasis/oxygen //: path
 	/// Stasis modifier (/datum/body_effect/stasis/*) applied to whoever lies inside.
-	var/stasis_level = /datum/body_effect/stasis/deep
+	var/stasis_level = /datum/body_effect/stasis/deep //: path
 	var/obj/item/reagent_containers/syringe/syringe
 
 

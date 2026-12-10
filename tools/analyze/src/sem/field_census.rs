@@ -290,6 +290,8 @@ struct Field {
     stores: usize,
     store_null: usize,
     store_new_only: bool,
+    /// Kinds the right-hand sides of compound ops (`x += v`, `x |= v`) took: the sweep declares a kind only when each is that kind.
+    compound_kinds: BTreeSet<&'static str>,
     verdicts: BTreeMap<Verdict, usize>,
     /// Kinds every store's alternatives took (for untyped fields: could one declaration cover them?).
     kinds: BTreeSet<&'static str>,
@@ -511,8 +513,8 @@ struct Local<'a> {
     assigns: Vec<&'a Expression>,
     /// Filled by a `for (x in L)` loop: the element read.
     loop_elem: Option<Vec<St>>,
-    /// Declared more than once in the proc (two blocks, or a parameter and a local): one entry stands for several locations, so the
-    /// strict pass (typed_locations.rs) trusts none of them.
+    /// Declared more than once in the proc with different types (two blocks), or a parameter's name declared as a local: one entry
+    /// stands for several locations of different types, so the strict pass (typed_locations.rs) trusts none of them.
     redeclared: bool,
 }
 
@@ -1155,9 +1157,11 @@ fn add_var<'a>(locals: &mut HashMap<String, Local<'a>>, vt: &VarType, name: &str
         Decl::Untyped(_) => None,
         d => Some(d),
     };
-    let seen = locals.contains_key(name);
+    // A second declaration of the same type (`for (var/obj/item/I in a)` then `for (var/obj/item/I in b)`) is another location of the
+    // same declared type, judged and read alike: only a different type, or a parameter's name declared again, is redeclared.
+    let differs = locals.get(name).is_some_and(|l| l.param || l.declared != declared);
     let e = locals.entry(name.to_string()).or_insert(Local { declared, param: false, assigns: Vec::new(), loop_elem: None, redeclared: false });
-    e.redeclared |= seen;
+    e.redeclared |= differs;
     if let Some(v) = value {
         e.assigns.push(v);
     }
@@ -1461,6 +1465,7 @@ impl<'s> Census<'s> {
                     stores: 0,
                     store_null: 0,
                     store_new_only: true,
+                    compound_kinds: BTreeSet::new(),
                     verdicts: BTreeMap::new(),
                     kinds: BTreeSet::new(),
                     key_kinds: BTreeSet::new(),
@@ -1566,6 +1571,9 @@ impl<'s> Census<'s> {
             }
         } else {
             f.kinds.insert("compound");
+            for a in alts {
+                f.compound_kinds.insert(kind_name(a));
+            }
         }
         let target = format!("{}.{}", f.owner, f.name);
         self.record(file, line, origin, target, opname, verdict);
@@ -2308,6 +2316,211 @@ pub fn as_candidates(sem: &Sem) -> Vec<AsCandidate> {
             Some(AsCandidate { owner: f.owner, name: f.name, file: f.file, line: f.line, clause, call_init })
         })
         .collect()
+}
+
+/// A hand-written untyped field the sweep can declare (`analyze sem annotate-kinds`): every store is of one known kind, or of a small union
+/// of known kinds, beside null.
+pub struct KindCandidate {
+    pub owner: String,
+    pub name: String,
+    pub file: String,
+    pub line: u32,
+    /// ` as num`, ` as num|null`, ` as text`, ` as text|null` (DM, after the initializer or the name), or a `//:` annotation (`//: path|null`).
+    pub clause: String,
+    /// The clause is a `//:` comment at the end of the line, not a DM `as` clause.
+    pub annotation: bool,
+    pub call_init: bool,
+}
+
+/// Every hand-written untyped field (no `as`, no `//:`) with no initializer, a number, `= null` or a type path initializer whose stores
+/// (type bodies and procs) are all of known kinds: one of number, text, type path, or a union of those; null allowed. A field whose
+/// stores include an unknown value, an object, a list, a resource or a proc is left for a later step, as is one with no store and no
+/// initializer to read a kind from.
+/// The kind of every value the maps write into a var by name (`/obj/x{var = value}`), as (placed type, kind) per var name: `num`,
+/// `text`, `path`, `null`, or `other` (a resource, a list, anything else). The map loader writes these through `set_var_by_name()`, which
+/// refuses a value that does not fit the var's declared kind, so a kind the sweep declares must take every one of them.
+pub fn map_edit_kinds(root: &Path) -> HashMap<String, Vec<(String, &'static str)>> {
+    fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "dmm") {
+                out.push(p);
+            }
+        }
+    }
+    fn kind_of(v: &str) -> &'static str {
+        let v = v.trim();
+        match v.as_bytes().first() {
+            _ if v == "null" => "null",
+            Some(b'"') | Some(b'{') => "text",
+            Some(b'/') => "path",
+            Some(c) if c.is_ascii_digit() || *c == b'-' || *c == b'.' => {
+                if v.parse::<f64>().is_ok() || v.contains("e+") || v.contains("e-") {
+                    "num"
+                } else {
+                    "other"
+                }
+            }
+            _ => "other",
+        }
+    }
+    let mut files = Vec::new();
+    walk(&root.join("maps"), &mut files);
+    let mut out: HashMap<String, Vec<(String, &'static str)>> = HashMap::new();
+    for f in files {
+        let Ok(text) = std::fs::read_to_string(&f) else { continue };
+        let b = text.as_bytes();
+        let mut i = 0;
+        while i < b.len() {
+            // A placed type with edits: `/path{` ... `}`.
+            if b[i] != b'{' {
+                i += 1;
+                continue;
+            }
+            let mut j = i;
+            while j > 0 && (b[j - 1].is_ascii_alphanumeric() || b[j - 1] == b'/' || b[j - 1] == b'_') {
+                j -= 1;
+            }
+            let ty = &text[j..i];
+            i += 1;
+            if !ty.starts_with('/') {
+                continue;
+            }
+            // Split the body on `;` outside quotes and brackets, up to the closing brace.
+            let (mut parts, mut cur, mut quote, mut depth) = (Vec::new(), String::new(), None::<u8>, 0i32);
+            while i < b.len() {
+                let c = b[i];
+                if let Some(q) = quote {
+                    if c == b'\\' && i + 1 < b.len() {
+                        cur.push(c as char);
+                        cur.push(b[i + 1] as char);
+                        i += 2;
+                        continue;
+                    }
+                    if c == q {
+                        quote = None;
+                    }
+                } else if c == b'"' || c == b'\'' {
+                    quote = Some(c);
+                } else if c == b'(' {
+                    depth += 1;
+                } else if c == b')' {
+                    depth -= 1;
+                } else if c == b'}' && depth == 0 {
+                    break;
+                } else if c == b';' && depth == 0 {
+                    parts.push(std::mem::take(&mut cur));
+                    i += 1;
+                    continue;
+                }
+                cur.push(c as char);
+                i += 1;
+            }
+            parts.push(cur);
+            for part in parts {
+                let Some((name, value)) = part.split_once('=') else { continue };
+                let name = name.trim();
+                if !name.is_empty() && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') {
+                    out.entry(name.to_string()).or_default().push((ty.to_string(), kind_of(value)));
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn kind_candidates(sem: &Sem, root: &Path) -> Vec<KindCandidate> {
+    let maps = map_edit_kinds(root);
+    let mut seen: HashSet<(String, u32, String)> = HashSet::new();
+    let mut c = Census::new(sem, false, false);
+    c.declare_fields();
+    c.type_body_stores();
+    c.proc_stores();
+    let mut out = Vec::new();
+    for f in c.fields {
+        if f.file.starts_with("code/engine/_generated/") || f.file.starts_with("code/_generated/") || f.file.starts_with("code/tests/") {
+            continue;
+        }
+        if f.init_decl.is_some() {
+            continue;
+        }
+        let init = match &f.decl {
+            Decl::Untyped(None) => None,
+            Decl::Untyped(Some(InitKind::Num)) => Some("num"),
+            Decl::Untyped(Some(InitKind::Path)) => Some("path"),
+            _ => continue,
+        };
+        if f.verdicts.get(&Verdict::Refused).copied().unwrap_or(0) > 0 {
+            continue;
+        }
+        let mut kinds: BTreeSet<&str> = BTreeSet::new();
+        let mut compound = false;
+        for k in &f.kinds {
+            match *k {
+                "null" => {}
+                "compound" => compound = true,
+                "num" | "text" | "path" => {
+                    kinds.insert(k);
+                }
+                _ => {
+                    kinds.clear();
+                    kinds.insert("other");
+                    break;
+                }
+            }
+        }
+        if kinds.contains("other") {
+            continue;
+        }
+        // The maps' edits of the var on this type or a subtype are stores too (through the by-name setter).
+        let mut map_null = false;
+        let mut map_other = false;
+        for (ty, k) in maps.get(&f.name).map(|v| v.as_slice()).unwrap_or(&[]) {
+            if f.owner != "/" && (ty == &f.owner || ty.starts_with(&format!("{}/", f.owner))) {
+                match *k {
+                    "null" => map_null = true,
+                    "other" => map_other = true,
+                    k => {
+                        kinds.insert(k);
+                    }
+                }
+            }
+        }
+        if map_other {
+            continue;
+        }
+        if let Some(i) = init {
+            kinds.insert(i);
+        }
+        if kinds.is_empty() {
+            continue;
+        }
+        // A compound store (`x += n`) keeps a number a number and text text when its operand is of that kind; on a path or a union, or
+        // with an operand of another or unknown kind, it is not judged.
+        if compound && !(kinds.len() == 1 && (kinds.contains("num") || kinds.contains("text")) && f.compound_kinds.iter().all(|k| kinds.contains(k))) {
+            continue;
+        }
+        let nullable = f.store_null > 0 || f.init_none || f.init_null_explicit || map_null;
+        let null = if nullable { "|null" } else { "" };
+        let (clause, annotation) = match kinds.iter().copied().collect::<Vec<_>>()[..] {
+            ["num"] => (format!(" as num{null}"), false),
+            ["text"] => (format!(" as text{null}"), false),
+            ref ks => (format!("//: {}{null}", ks.join("|")), true),
+        };
+        let call_init = sem
+            .ty(&f.owner)
+            .and_then(|t| t.get().vars.get(&f.name).and_then(|v| v.value.expression.clone()))
+            .is_some_and(|e| matches!(&e, Expression::Base { term, .. } if matches!(term.elem, Term::Call(..))));
+        // A field the census lists twice (a declaration the model reaches by two paths) is edited once.
+        if !seen.insert((f.file.clone(), f.line, f.name.clone())) {
+            continue;
+        }
+        out.push(KindCandidate { owner: f.owner, name: f.name, file: f.file, line: f.line, clause, annotation, call_init });
+    }
+    out
 }
 
 pub fn run(sem: &Sem, _root: &Path, args: &[String]) -> ExitCode {

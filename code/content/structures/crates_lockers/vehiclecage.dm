@@ -5,7 +5,7 @@
 	icon_state = "vehicle_cage"
 	density = TRUE
 	var/obj/vehicle/my_vehicle
-	var/my_vehicle_type
+	var/my_vehicle_type //: path|null
 	var/paint_color = "#666666" as text
 
 
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/structure/vehiclecage)
 
 /obj/structure/vehiclecage/proc/interaction_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/C = A.held
+	var/atom/movable/C = A.dragged
 	if(user && (user?.buckled_to() || user.stat || user.restrained() || !Adjacent(user) || !user.Adjacent(C)))
 		return OP_PASS
 

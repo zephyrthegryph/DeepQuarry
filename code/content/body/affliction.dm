@@ -121,12 +121,12 @@
 	var/list/organ_damage_targets
 	/// Lesion kind (/datum/affliction/lesion typepath) inflicted by "internal"
 	/// organ damage. Null = the organ's default (chem-caused -> toxic injury).
-	var/organ_lesion_type
+	var/organ_lesion_type //: path|null
 
 	// --- Presentation ---
-	var/clinical_description
+	var/clinical_description as text|null
 	var/category = "General" as text
-	var/subcategory
+	var/subcategory as text|null
 	/// symptom typepath -> weight 0..100
 	// dm-health: type assoc<typepath</datum/affliction_symptom>,num>?
 	var/list/symptom_pool

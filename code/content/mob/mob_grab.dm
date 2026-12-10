@@ -27,8 +27,8 @@
 	/// Blocks special grab moves until 2 seconds after the last grab action.
 	COOLDOWN_DECLARE(action_cooldown)
 	var/last_hit_zone = 0 as num
-	var/force_down //determines if the affecting mob will be pinned to the ground
-	var/dancing //determines if assailant and affecting keep looking at each other. Basically a wrestling position
+	var/force_down as num|null //determines if the affecting mob will be pinned to the ground
+	var/dancing as num|null //determines if assailant and affecting keep looking at each other. Basically a wrestling position
 
 	item_state = "nothing"
 	w_class = ITEMSIZE_HUGE

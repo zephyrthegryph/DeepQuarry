@@ -10,8 +10,8 @@
 	var/bitesize = 1 as num
 	var/bitecount = 0 as num
 	var/trash = null
-	var/slice_path
-	var/slices_num
+	var/slice_path //: path|null
+	var/slices_num as num|null
 	var/dried_type = null
 	var/dry = 0 as num
 	var/survivalfood = FALSE as num
@@ -21,7 +21,7 @@
 	/// The batter or breading over the food, as an image of its flattened icon (raw while it is uncooked, cooked after cook()).
 	var/image/coating_look
 	/// The icon_state of the filling layer a cooking machine made this from, drawn in `filling_color`; null for a food that has none.
-	var/filling_layer
+	var/filling_layer as text|null
 	var/icon/flat_icon = null //Used to cache a flat icon generated from dipping in batter. This is used again to make the cooked-batter-overlay
 	/// Batter looks waiting for flat_icon to land from the portrait cache, in order ("raw", "cooked").
 	var/list/coating_stages
@@ -30,31 +30,31 @@
 	/// Used for foods that are "cooked" without being made into a specific recipe or combination.
 	/// Generally applied during modification cooking with oven/fryer
 	/// Used to stop deepfried meat from looking like slightly tanned raw meat, and make it actually look cooked
-	var/cooked_icon = null
+	var/cooked_icon = null as text|null
 	/// Monotonic serving sequence used by the generic contract event ledger.
 	var/contract_consumption_sequence = 0 as num
 
 	/// If this has a wrapper on it. If true, it will print a message and ask you to remove it
 	var/package = FALSE as num
 	/// Packaged meals drop this trash type item when opened, if set
-	var/package_trash
+	var/package_trash as text|null
 	/// Packaged meals switch to this state when opened, if set
-	var/package_open_state
+	var/package_open_state as text|null
 	/// Packaged meals that have opening animation
-	var/package_opening_state
+	var/package_opening_state as text|null
 
 	/// If this is canned. If true, it will print a message and ask you to open it
 	var/canned = FALSE as num
 	/// Canned food switch to this state when opened, if set
-	var/canned_open_state
+	var/canned_open_state as text|null
 
 	/// For packaged/canned food sounds
-	var/opening_sound = null
+	var/opening_sound = null as text|null
 	/// Sound of eating.
 	var/eating_sound = SFX_ITEMS_EATFOOD as text
 
 	/// What it says when it is emptied into an open container held to it (a /datum/msg type), or null: it is not (an egg is cracked, a fruit torn open).
-	var/opens_into
+	var/opens_into //: path|null
 
 	/// Yems.
 	food_can_insert_micro = TRUE

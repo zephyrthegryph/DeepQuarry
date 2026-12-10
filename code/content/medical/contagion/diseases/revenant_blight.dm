@@ -25,7 +25,7 @@
 	danger = DISEASE_HARMFUL
 	var/stagedamage = 0 as num
 	var/finalstage = 0 as num
-	var/original_hair_colour
+	var/original_hair_colour as text|null
 
 /datum/affliction/contagion/revblight/cure(add_resistance = FALSE)
 	if(host)

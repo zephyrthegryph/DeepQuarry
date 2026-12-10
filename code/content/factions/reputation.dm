@@ -76,11 +76,11 @@ GLOBAL_LIST_INIT(reputation_legacy_faction_ids, list(
 
 /datum/reputation_faction
 	abstract_type = /datum/reputation_faction
-	var/id
-	var/name
-	var/short_name
-	var/acronym
-	var/description
+	var/id as text|null
+	var/name as text|null
+	var/short_name as text|null
+	var/acronym as text|null
+	var/description as text|null
 	var/color = "#999999" as text
 	var/default_station_reputation = REPUTATION_NEUTRAL as num
 	var/grid_x = 1 as num

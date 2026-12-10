@@ -1,5 +1,5 @@
 /// A manual that shows a wiki page in a frame: the page under the configured wiki URL (wiki_frame(), derived into dat at init).
-/obj/item/book/manual/var/wiki_frame_page
+/obj/item/book/manual/var/wiki_frame_page as text|null
 
 /// The framed wiki page (derives(), at init).
 /obj/item/book/manual/proc/wiki_frame()

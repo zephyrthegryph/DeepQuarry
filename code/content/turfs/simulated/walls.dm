@@ -14,7 +14,7 @@
 	// set by update_material().
 	max_integrity = 150
 	var/global/damage_overlays[16]
-	var/active
+	var/active as num|null
 	var/can_open = 0 as num
 	var/datum/material/girder_material
 	var/datum/material/material
@@ -401,15 +401,15 @@ CAPABILITIES(/turf/simulated/wall)
 	var/advanced_airlock_setting = 1 as num //Set to 1 if you want more paintjobs available
 	var/list/conf_access = null
 	var/use_one_access = 0 as num //If the airlock should require ALL or only ONE of the listed accesses.
-	var/girder_type = /obj/structure/girder
-	var/frame_type = /obj/structure/frame
-	var/wall_frame_type = /obj/machinery/alarm
+	var/girder_type = /obj/structure/girder //: path
+	var/frame_type = /obj/structure/frame //: path
+	var/wall_frame_type = /obj/machinery/alarm //: path
 	var/window_dir = "FULL" as text
 	/// A grille's window direction was just picked; the next rcd_values() on a grille uses window_dir without asking.
 	var/window_dir_confirmed = FALSE as num
 	var/emagged = 0 as num
 	window_type = "rglass"
-	var/turret_faction = null
+	var/turret_faction = null as text|null
 	var/static/image/radial_image_firelock = image(icon = 'icons/mob/radial.dmi', icon_state = "firelock")
 	var/static/image/radial_image_windoor = image(icon= 'icons/mob/radial.dmi', icon_state = "windoor")
 	var/static/image/radial_image_frame = image(icon = 'icons/mob/radial.dmi', icon_state = "machine")

@@ -14,7 +14,7 @@
 	var/locked = 1 as num
 	var/smashed = 0 as num
 	/// The axe it starts with (a declared default child), or null for an empty cabinet.
-	var/fireaxe_type = /obj/item/material/twohanded/fireaxe
+	var/fireaxe_type = /obj/item/material/twohanded/fireaxe //: path|null
 
 
 MSG_DEF_SELF(fireaxecabinet/locked, "The cabinet won't budge.")

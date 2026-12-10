@@ -9,7 +9,7 @@
 	var/caliber = "" as text					//Which kind of guns it can be loaded into
 	var/projectile_type					//The bullet type to create when New() is called
 	var/obj/item/projectile/BB = null	//The loaded bullet - make it so that the projectiles are created only when needed?
-	var/caseless = null					//Caseless ammo deletes its self once the projectile is fired.
+	var/caseless = null as num|null					//Caseless ammo deletes its self once the projectile is fired.
 
 CAPABILITIES(/obj/item/ammo_casing)
 	configure(item_handling(randpixel = 10, preserve = 1))
@@ -150,7 +150,7 @@ CAPABILITIES(/obj/item/ammo_casing)
 	var/max_ammo = 7 as num
 
 	var/ammo_type = /obj/item/ammo_casing //ammo type that is initially loaded
-	var/initial_ammo = null
+	var/initial_ammo = null as num|null
 
 	var/can_remove_ammo = TRUE as num	// Can this thing have bullets removed one-by-one? As of first implementation, only affects smart magazines
 	var/reloading = FALSE as num		//  Is this magazine being reloaded, currently? - Currently only useful for automatic pickups, ignored by manual reloading.

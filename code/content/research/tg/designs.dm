@@ -24,11 +24,11 @@ other types of metals and chemistry for reagents).
 	/// Name of the created object
 	var/name = "Name" as text
 	/// Description of the created object
-	var/desc = null
+	var/desc = null as text|null
 	/// The ID of the design. Used for quick reference. Alphanumeric, lower-case, no symbols
 	var/id = DESIGN_ID_IGNORE as text
 	/// Bitflags indicating what machines this design is compatable with. ([IMPRINTER]|[AWAY_IMPRINTER]|[PROTOLATHE]|[AWAY_LATHE]|[AUTOLATHE]|[MECHFAB]|[BIOGENERATOR]|[LIMBGROWER]|[SMELTER])
-	var/build_type = null
+	var/build_type = null as num|null
 	/// List of materials required to create one unit of the product. Format is (typepath or caregory) -> amount
 	var/list/materials = list() // ALLOW(instance_list): the design's material cost table: always filled with its materials, so a lazy list saves nothing
 	/// Optional application bridge for ordinary items that do not implement set_material.
@@ -48,7 +48,7 @@ other types of metals and chemistry for reagents).
 	/// The amount of time required to create one unit of the product.
 	var/construction_time = 3.2 SECONDS as num
 	/// The typepath of the object produced by this design
-	var/build_path = null
+	var/build_path = null //: path|text|null
 	/// Reagent produced by this design. Currently only supported by the biogenerator.
 	var/make_reagent
 	/// What categories this design falls under. Used for sorting in production machines.
@@ -64,7 +64,7 @@ other types of metals and chemistry for reagents).
 	/// Override for the automatic icon generation used for the research console.
 	var/research_icon
 	/// Override for the automatic icon state generation used for the research console.
-	var/research_icon_state
+	var/research_icon_state as text|null
 
 /datum/design_techweb/error_design
 	name = "ERROR"

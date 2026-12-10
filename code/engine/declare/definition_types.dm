@@ -24,7 +24,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/scheduled_behaviour)
 /datum/scheduled_behaviour
 	parent_type = /datum/core_definition
 	abstract_type = /datum/scheduled_behaviour
-	var/name
+	var/name as text|null
 	/// Target interval between tick() calls, deciseconds. 0: no cadence.
 	var/every = 0 as num
 	/// Hard staleness bound, deciseconds. 0: 4 * every. Rings close to it borrow budget.
@@ -151,7 +151,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/relation_definition)
 /datum/relation_definition
 	parent_type = /datum/core_definition
 	abstract_type = /datum/relation_definition
-	var/name
+	var/name as text|null
 	/// A source has at most one edge of this relation.
 	var/source_single = FALSE as num
 	/// A target has at most one edge of this relation.

@@ -11,7 +11,7 @@
 	var/draft = "" as text
 	/// This connection's id: the stored chat log's mark names it, and a mark from another connection says nothing about this history
 	/// (tgui-panel/chat/log.ts).
-	var/session
+	var/session as text|null
 
 /datum/chat_ui/New(client/owner)
 	rel_set(src, nameof(owner), owner)

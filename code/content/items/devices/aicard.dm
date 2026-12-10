@@ -6,7 +6,7 @@
 	item_state = "aicard"
 	w_class = ITEMSIZE_NORMAL
 
-	var/flush = null
+	var/flush = null as num|null
 
 	var/mob/living/silicon/ai/carded_ai
 

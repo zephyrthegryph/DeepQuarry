@@ -833,7 +833,7 @@ CAPABILITIES(/obj/machinery/smartfridge/survival_pod)
 	anchored = TRUE
 	density = TRUE
 	can_atmos_pass = ATMOS_PASS_NO
-	var/buildstacktype = /obj/item/stack/material/steel
+	var/buildstacktype = /obj/item/stack/material/steel //: path
 	var/buildstackamount = 5 as num
 
 // start - fans weren't updating atmos when destroyed or placed

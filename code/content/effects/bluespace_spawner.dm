@@ -4,7 +4,7 @@
 	anchored = 1
 	icon = 'icons/obj/stationobjs.dmi'
 	icon_state = "portalgateway"
-	var/spawn_type = /obj/item/stack/telecrystal
+	var/spawn_type = /obj/item/stack/telecrystal //: path
 	var/item_arg = 8 as num
 	var/time_between_spawn = 1 MINUTE as num
 	var/time_to_end = 45 MINUTES as num

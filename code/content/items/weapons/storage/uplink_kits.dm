@@ -42,7 +42,7 @@ CAPABILITIES(/obj/item/storage/box/syndie_kit/imp_uplink)
 
 /obj/item/storage/box/syndie_kit/imp_aug
 	name = "boxed augment implant (with injector)"
-	var/case_type = /obj/item/implantcase/shades
+	var/case_type = /obj/item/implantcase/shades //: path
 
 CAPABILITIES(/obj/item/storage/box/syndie_kit/imp_aug)
 	initial_contents(/obj/item/implanter)

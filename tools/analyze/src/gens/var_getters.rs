@@ -5,6 +5,7 @@
 //!
 //! - `D.get_var_by_name(name)`: the value of the variable `name`;
 //! - `D.initial_var_by_name(name)`: `initial()` of it;
+//! - `type_initial_var_by_name(path, name)`: `initial()` of it on a type path, with no instance (a preview of a thing not made);
 //! - `D.saved_var_by_name(name)`: `issaved()` of it;
 //! - `global_var_by_name(name)`: a real global (`global.x`) by name.
 //!
@@ -27,7 +28,8 @@ struct VarGetters;
 pub const OUTPUT_REL: &str = "code/engine/_generated/var_getters.dm";
 
 /// The names of the generated readers: a call of one is a read by a computed name (what `vars[k]` was).
-pub const READERS: &[&str] = &["get_var_by_name", "initial_var_by_name", "saved_var_by_name", "global_var_by_name"];
+pub const READERS: &[&str] =
+    &["get_var_by_name", "initial_var_by_name", "type_initial_var_by_name", "saved_var_by_name", "global_var_by_name"];
 
 /// The root whose instances can be read by name: everything under `/datum` (`/client` included: the compiler counts it a datum, so a
 /// second definition on it is a duplicate).
@@ -74,6 +76,14 @@ impl Generator for VarGetters {
                 emit(out, format!("{root}/proc/{}(name)", r.proc_name), r.missing, r.expr.replace("{}", "vars[name]"));
             }
         }
+        out.doc("`initial_var_by_name` of a type path by a computed name, never the vars list (tools/analyze/src/gens/var_getters.rs).");
+        // The path is held as a /datum only for initial()'s member form (it reads the type's compiled default, nothing is made).
+        out.line("/proc/type_initial_var_by_name(type_path, name)");
+        out.line("	if(name == \"vars\")");
+        out.line("		return null");
+        out.line("	var/datum/proto = type_path");
+        out.line("	return initial(proto.vars[name])");
+        out.blank();
         out.doc("A real global by name, never `global.vars` itself (tools/analyze/src/gens/var_getters.rs); `GLOB` globals are `GLOB.get_var_by_name()`.");
         emit(out, "/proc/global_var_by_name(name)".to_string(), "null", "global.vars[name]".to_string());
     }

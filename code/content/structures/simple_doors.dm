@@ -19,7 +19,7 @@
 	var/knock_hammer_sound = SFX_WEAPONS_SONIC_JACKHAMMER as text
 
 	var/locked = FALSE as num	//has the door been locked?
-	var/lock_id = null	//does the door have an associated key?
+	var/lock_id = null as text|null	//does the door have an associated key?
 	var/lock_type = "simple" as text	//string matched to "pick_type" on /obj/item/lockpick
 	var/can_pick = TRUE as num	//can it be picked/bypassed?
 	var/lock_difficulty = 1 as num	//multiplier to picking/bypassing time
@@ -267,7 +267,7 @@ MSG_DEF(simple_door/digging, null, span_danger("%U% starts digging %T%!"))
 /obj/structure/simple_door/uranium
 	COOLDOWN_DECLARE(event_cooldown)
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
-	var/active = null
+	var/active = null as num|null
 	proximity_tracked = TRUE
 
 /obj/structure/simple_door/uranium

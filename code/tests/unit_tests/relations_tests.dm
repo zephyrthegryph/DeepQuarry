@@ -130,7 +130,9 @@ CAPABILITIES(/datum/relations_refuse_dock)
 /datum/unit_test/relations_pooled_release_resets_every_field/Run()
 	set_global("pool_poison", FALSE)
 	var/datum/probe = new
+	var/list/candidates = list(probe, list(probe), 7, "probe")
 	var/checked = 0
+	var/poisoned = 0
 	var/list/pools_before = GLOB.object_pools.Copy()
 	for(var/T in subtypesof(/datum/pooled))
 		var/datum/pooled/proto = T
@@ -139,12 +141,21 @@ CAPABILITIES(/datum/relations_refuse_dock)
 		var/datum/pooled/P = take(T)
 		var/list/fresh = P.snapshot()
 		var/list/plan = pool_reset_plan(P)
+		var/list/old_capture = GLOB.declare_report_capture
+		GLOB.declare_report_capture = list()
 		for(var/name in plan)
 			if(plan[name] == POOL_RESET_LIST)
 				var/list/L = P.get_var_by_name(name)
 				L += probe
-			else
-				P.set_var_by_name(name, probe)
+				continue
+			// A value of the field's own kind: the first candidate its declaration takes (the by-name writer refuses the rest, and the
+			// capture takes those refusals as expected). A field declared with an object type takes none of them: no foreign
+			// reference can reach it by name at all.
+			for(var/candidate in candidates)
+				if(P.set_var_by_name(name, candidate))
+					poisoned++
+					break
+		GLOB.declare_report_capture = old_capture
 		P.release()
 		var/datum/pooled/again = take(T)
 		var/list/after = again.snapshot()
@@ -157,6 +168,7 @@ CAPABILITIES(/datum/relations_refuse_dock)
 		if(!pools_before[pooled_type])
 			GLOB.object_pools -= pooled_type
 	TEST_ASSERT(checked > 0, "some pooled type was checked")
+	TEST_ASSERT(poisoned > 0, "some field took a value of its own kind before the release")
 	qdel(probe)
 
 /// A weak reference (D5): the var holds a handle, the generated accessor reads the target or null, and nothing pins or indexes it.

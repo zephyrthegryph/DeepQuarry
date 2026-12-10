@@ -6,7 +6,7 @@
  */
 /datum/tgui_input_colormatrix
 	/// Boolean field describing if the tgui_input_colormatrix was closed by the user.
-	var/closed
+	var/closed as num|null
 	/// The entry that the user has return_typed in.
 	var/entry
 	/// The prompt's body, if any, of the TGUI window.
@@ -44,7 +44,7 @@
 	/// Minimum matrix tests that must pass for something to be considered a valid color (see above)
 	var/minimum_matrix_tests = 2 as num
 	/// Temporary messages
-	var/temp
+	var/temp as text|null
 
 /datum/tgui_input_colormatrix/New(mob/user, message, title, atom/movable/target, list/default, matrix_only, timeout, ui_state, was_path)
 	src.default = default

@@ -301,7 +301,7 @@ CAPABILITIES(/obj/item/laserdome_flag)
 	icon = 'icons/obj/flags.dmi'
 	icon_state = "flag_base"
 	anchored = TRUE
-	var/base_team
+	var/base_team as text|null
 	var/score = 0 as num
 	var/score_limit = 3 as num
 
@@ -370,7 +370,7 @@ CAPABILITIES(/obj/structure/flag_base)
 	var/atom/start_pos
 	var/mob/living/carbon/human/last_holder
 	var/last_holder_name = "" as text // the holder's name as text, so the announcements still name a holder who is gone
-	var/last_team
+	var/last_team as text|null
 
 /obj/item/laserdome_hyperball/proc/remember_start_pos()
 	rel_set(src, nameof(start_pos), src.loc)	//save our starting location for later
@@ -433,7 +433,7 @@ CAPABILITIES(/obj/item/laserdome_hyperball)
 	icon = 'icons/obj/flags.dmi'
 	icon_state = "hyperball_goal"
 	anchored = TRUE
-	var/goal_team
+	var/goal_team as text|null
 	var/score = 0 as num
 	var/score_limit = 21 as num	//3 hand-dunks (hard), or 7 throws (easy), or any combination thereof
 	var/dunk_points = 7 as num

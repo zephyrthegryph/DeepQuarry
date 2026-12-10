@@ -23,11 +23,11 @@ GLOBAL_LIST_INIT(pref_mechanics, pref_mechanics_build())
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/pref_mechanic)
 /datum/pref_mechanic
 	/// The PREF_* id: what a saved rule and a caller name.
-	var/id
+	var/id as text|null
 	/// How the setting is labelled to its owner.
-	var/name
+	var/name as text|null
 	/// The field of /datum/record/vore_prefs that holds the setting.
-	var/field
+	var/field as text|null
 	/// A bit of that field when it is a flag set (the soulcatcher settings), else 0.
 	var/flag = 0 as num
 	/// The role the owner plays when this mechanic is asked about them (PREF_ROLE_*), or none.

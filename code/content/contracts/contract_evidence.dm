@@ -3,7 +3,7 @@
 	var/id
 	/// The subject's mind (a relation view: follows cloning and resleeving, null once it is deleted).
 	var/datum/mind/subject_mind
-	var/account_number
+	var/account_number as num|null
 	var/display_name
 	/// The body last seen (a relation view).
 	var/mob/living/body

@@ -14,8 +14,8 @@
 	var/tick_budget = GENERATED_STATION_TICK_BUDGET_NORMAL as num
 	var/yield_count = 0 as num
 	var/peak_tick_usage = 0 as num
-	var/peak_phase
-	var/timer_id
+	var/peak_phase as text|null
+	var/timer_id as text|null
 	var/last_checkpoint_microseconds = 0 as num
 	var/started_at
 	var/finished_at

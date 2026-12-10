@@ -18,7 +18,7 @@ GLOBAL_LIST_EMPTY(fake_sunlight_zs)
 
 
 	var/weather_visuals_icon = 'icons/effects/weather.dmi'
-	var/weather_visuals_icon_state = null
+	var/weather_visuals_icon_state = null as text|null
 
 /// Every fake sun in the world, used for checking for family members: a registry, so a deleted sun leaves it.
 REGISTRY_MEMBERSHIP(/obj/effect/fake_sun, REGISTRY_FAKE_SUNS)

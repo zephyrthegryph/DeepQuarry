@@ -19,7 +19,7 @@
 
 	level = 1
 	/// Its radio tag (area_air_device()): a map gives it, else it is made unique.
-	var/id_tag = null
+	var/id_tag = null as text|null
 	var/frequency = PUMPS_FREQ as num
 
 	/// 1 releasing into the room, 0 siphoning out of it.

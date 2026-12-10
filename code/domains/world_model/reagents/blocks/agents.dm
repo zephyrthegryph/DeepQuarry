@@ -12,9 +12,9 @@
 /// A process chemical.
 /datum/chem_agent
 	/// The reagent that is the process.
-	var/reagent_id
+	var/reagent_id as text|null
 	/// The process it performs (CHEM_PROCESS_*): its routes are filed under it.
-	var/process_id
+	var/process_id as text|null
 	/// The share (0..1) of a step's product that is clean: the rest is organic residue.
 	var/selectivity = 0.7 as num
 	/// An explicit band, kelvin: list(range low, ideal low, ideal high, range high), or null for its process's.

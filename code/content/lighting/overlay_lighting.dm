@@ -76,7 +76,7 @@
 	///Movable atom the parent is attached to. For example, a flashlight into a helmet or gun. We'll need to track the thing the parent is attached to as if it were the parent itself.
 	var/atom/movable/parent_attached_to
 	///Whether we're a directional light
-	var/directional
+	var/directional as num|null
 	///Abstractional atom for directional light, we move this around to make the directional effect
 	var/obj/effect/abstract/directional_lighting/directional_atom
 	///A cone overlay for directional light, it's alpha and color are dependant on the light

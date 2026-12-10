@@ -25,7 +25,7 @@
 	anchored = TRUE    		// can't pick it up
 	density = FALSE       		// can walk through it.
 	flags = WALL_ITEM
-	var/id = null     		// id of door it controls.
+	var/id = null as text|null     		// id of door it controls.
 	var/timer_duration = 0 as num
 	/// Counting down: true while the timer runs.
 	var/timing = FALSE as num

@@ -11,7 +11,7 @@
 	/// What collect() cost since the service last reported it, ms.
 	var/cost_ms = 0 as num
 	/// The source's name in its own cost metric (metrics/source/<name>/ms), from its type.
-	var/name
+	var/name as text|null
 
 /// The name the service reports this source's cost under: the type's path after /datum/metrics_source/.
 /datum/metrics_source/proc/metric_name()

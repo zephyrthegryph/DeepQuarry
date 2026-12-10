@@ -10,7 +10,7 @@
 
 // Possum spawner, WAS GOING TO BE used for loot piles BUT CERB IS A DORK.
 /obj/item/animal_spawner
-	var/critter_type = /mob/living/simple_mob/animal/passive/mouse
+	var/critter_type = /mob/living/simple_mob/animal/passive/mouse //: path
 
 CAPABILITIES(/obj/item/animal_spawner)
 	map_resolver(GLOBAL_PROC_REF(resolve_animal_spawner), reads = list("critter_type"))

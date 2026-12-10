@@ -3,7 +3,7 @@ GLOBAL_LIST_INIT(bitfields, generate_bitfields())
 /// Specifies a bitfield for smarter debugging
 /datum/bitfield
 	/// The variable name that contains the bitfield
-	var/variable
+	var/variable as text|null
 
 	/// An associative list of the readable flag and its true value
 	var/list/flags

@@ -205,7 +205,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	var/rate = RATE_INSTANT as num
 	var/yield = 1 as num
 	var/floor = 2 as num
-	var/data_proc
+	var/data_proc as text|null
 	/// The constant data of the product (a paint's colour), or null: `with_data =`. Wins nothing over data_proc; a rule declares one of the two.
 	var/data_const
 	/// list(reagent id, key, default) from `data_from = data_from_reagent(...)`: the product's data is that key of the settled holder's reagent data, else the default.
@@ -220,7 +220,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	var/plays
 	var/wiki = 0 as num
 	var/notice_type = /datum/notice/transformed
-	var/then_proc
+	var/then_proc as text|null
 	/// The subject var whose uses a step spends (`spends`), or null; spends_all spends them all.
 	var/spends
 	var/spends_all = FALSE as num
@@ -240,7 +240,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	/// The number of terms taken: the specificity of the rule.
 	var/specificity = 0 as num
 	/// The type a subject_is() condition pins, or null.
-	var/subject_type
+	var/subject_type //: path|null
 	/// Rows of list(lo, hi): the temperature bounds of the rule's conditions, registered as watch bands.
 	var/list/bands
 	/// TRUE when nothing but data decides the rule: no `then`, no `data`, no PROC_REF condition.

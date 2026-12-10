@@ -8,7 +8,7 @@
 	use_power = USE_POWER_IDLE
 	anchored = TRUE
 	var/lit = 0 as num
-	var/id = null
+	var/id = null as text|null
 	var/on_icon = "sign_on" as text
 	var/off_icon = "sign_off" as text
 	var/signlight = "#E9E4AF" as text

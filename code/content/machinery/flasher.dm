@@ -6,7 +6,7 @@
 	icon_state = "mflash1"
 	layer = ABOVE_WINDOW_LAYER
 	flags = WALL_ITEM
-	var/id = null
+	var/id = null as text|null
 	var/range = 2 as num //this is roughly the size of brig cell
 	var/disable = 0 as num
 	COOLDOWN_DECLARE(flash_cooldown) //Don't want it getting spammed like regular flashes

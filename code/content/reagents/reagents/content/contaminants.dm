@@ -35,7 +35,7 @@
 /// Toxic: `rate` damage per unit metabolised in the blood, to `organ` (an O_* tag), or general toxin damage when there is none.
 /datum/reagent/contaminant/toxic
 	contaminant_role = CONTAMINANT_ROLE_TOXIC
-	var/organ
+	var/organ as text|null
 	var/rate = 0 as num
 
 /datum/reagent/contaminant/toxic/affect_blood(mob/living/carbon/M, alien, removed)

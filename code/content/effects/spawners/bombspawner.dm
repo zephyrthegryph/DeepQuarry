@@ -72,7 +72,7 @@ CAPABILITIES(/datum/ttv_bomb_review)
 	icon = 'icons/mob/screen1.dmi'
 	icon_state = "x"
 
-	var/assembly_type = /obj/item/assembly/signaler
+	var/assembly_type = /obj/item/assembly/signaler //: path
 
 	//Note that the maximum amount of gas you can put in a 70L air tank at 1013.25 kPa and 519K is 16.44 mol.
 	var/phoron_amt = 12 as num

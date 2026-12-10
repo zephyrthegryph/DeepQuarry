@@ -5,7 +5,7 @@
 	icon_keyboard = "tech_key"
 	icon_screen = "fuel_screen"
 
-	var/id_tag
+	var/id_tag as text|null
 	var/scan_range = 25 as num
 	var/datum/tgui_module/rustfuel_control/monitor
 

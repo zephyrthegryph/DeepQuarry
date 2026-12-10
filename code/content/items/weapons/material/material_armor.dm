@@ -5,7 +5,7 @@
 	var/datum/material/material = null // Why isn't this a datum?
 	var/applies_material_color = TRUE as num
 	var/unbreakable = FALSE as num
-	var/default_material = null // Set this to something else if you want material attributes on init.
+	var/default_material = null as text|null // Set this to something else if you want material attributes on init.
 	var/material_armor_modifier = 1 as num // Adjust if you want seperate types of armor made from the same material to have different protectiveness (e.g. makeshift vs real armor)
 	var/material_slowdown_modifier = 0 as num
 	var/material_slowdown_multiplier = 0.5 as num

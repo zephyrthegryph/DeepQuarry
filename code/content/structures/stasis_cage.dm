@@ -25,17 +25,17 @@ MSG_DEF_SELF(stasis_cage/needs_net, "It's going to be difficult to convince the 
 
 /// Only a creature caught in an energy net can be stuffed inside; the old drag bumped it first (a bump nom, else the plain bump).
 /obj/structure/stasis_cage/proc/stuffing_started(datum/act/op/A)
-	var/mob/living/simple_mob/animal = A.held
+	var/mob/living/simple_mob/animal = A.dragged
 	if(QDELETED(animal) || !istype(animal.buckled_to(), /obj/effect/energy_net))
 		return /datum/msg/stasis_cage/needs_net
 	if(!animal.tryBumpNom(A.actor))
 		A.actor.bump_into(animal)
 
 /obj/structure/stasis_cage/proc/stuffing_begins(datum/act/op/A)
-	return msg_text("You begin stuffing [A.held] into \the [src].", "%U% begins stuffing [A.held] into \the [src].")
+	return msg_text("You begin stuffing [A.dragged] into \the [src].", "%U% begins stuffing [A.dragged] into \the [src].")
 
 /obj/structure/stasis_cage/proc/stuffed(datum/act/op/A)
-	var/mob/living/simple_mob/animal = A.held
+	var/mob/living/simple_mob/animal = A.dragged
 	if(QDELETED(animal))
 		return OP_REFUSED
 	act_message(A.actor, animal, MSG_SELF("You have stuffed %T% into \the [src]."), MSG_OTHERS("%U% has stuffed %T% into \the [src]."))

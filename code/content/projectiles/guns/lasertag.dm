@@ -39,7 +39,7 @@
 	projectile_type = /obj/item/projectile/beam/lasertag/omni
 	cell_type = /obj/item/cell/device/weapon/recharge
 	battery_lock = 1
-	var/required_vest = /obj/item/clothing/suit/lasertag/omni
+	var/required_vest = /obj/item/clothing/suit/lasertag/omni //: path
 	///Allows firing without a vest.
 	var/vest_override = FALSE as num
 
@@ -97,7 +97,7 @@
 	item_state = null
 	w_class = ITEMSIZE_SMALL
 	///The vest we have to wear to use the knife.
-	var/required_vest = /obj/item/clothing/suit/lasertag/omni
+	var/required_vest = /obj/item/clothing/suit/lasertag/omni //: path
 	///If we need a vest on ourselves to use it or not.
 	var/vest_override = FALSE as num
 	///How much damage it does to the lasertag vest. Generally for oneshots.

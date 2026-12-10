@@ -6,7 +6,7 @@
 
 	var/sprite_icon
 	var/sprite_icon_state
-	var/sprite_hud_icon_state
+	var/sprite_hud_icon_state as text|null
 
 	var/has_eye_sprites = TRUE as num
 	var/has_eye_light_sprites = FALSE as num
@@ -32,7 +32,7 @@
 
 	var/is_whitelisted = FALSE as num
 	var/whitelist_ckey
-	var/whitelist_charname
+	var/whitelist_charname as text|null
 	// ALLOW(instance_list): d: tested for truth (!belly_light_list), so an empty list and null behave differently
 	var/list/belly_light_list = list() // Support multiple sleepers with r/g light "sleeper". Kept: code tests it for truth, so empty and null differ.
 	// ALLOW(instance_list): d: tested for truth (!belly_capacity_list), so an empty list and null behave differently

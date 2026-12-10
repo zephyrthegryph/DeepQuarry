@@ -8,7 +8,7 @@
 	var/channel = "NCS Northern Star News Feed" as text
 	var/obj/machinery/camera/network/thunder/camera
 	var/obj/item/radio/radio
-	var/showing_name
+	var/showing_name as text|null
 	/// The camera streams: what the drone shows (its camera's status, which publishes nothing, mirrored here when it is toggled).
 	var/streaming = FALSE as num
 
@@ -126,7 +126,7 @@ DECLARE_REGISTRY(/obj/item/tvcamera, REGISTRY_LISTENING_OBJECTS)
 	var/channel = "Default Bodycamera Feed" as text
 	var/obj/machinery/camera/network/bodycamera/bcamera
 	var/obj/item/radio/bradio
-	var/showing_name
+	var/showing_name as text|null
 	special_handling = TRUE
 
 /// Relation view: the atom being broadcast; the feed follows it while set.

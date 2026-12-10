@@ -5,7 +5,7 @@
 
 	/// The key that will be used for get_constant_data().
 	/// If null, will use the typepath minus /datum/preference_middleware.
-	var/key = null
+	var/key = null as text|null
 
 	/// Map of ui_act actions -> proc paths to call.
 	/// Signature is `(list/params, mob/user) -> TRUE/FALSE.

@@ -10,8 +10,8 @@
 	name = REAGENT_DEVELOPER_WARNING // abstract base: only its subtypes are reagents
 	nutriment_factor = 6 //Less dense than the food itself, but coatings still add extra calories
 	var/messaged = 0 as num
-	var/icon_raw
-	var/icon_cooked
+	var/icon_raw as text|null
+	var/icon_cooked as text|null
 	var/coated_adj = "coated" as text
 	var/cooked_name = "coating" as text
 

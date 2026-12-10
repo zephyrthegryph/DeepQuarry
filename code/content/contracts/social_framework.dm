@@ -28,8 +28,8 @@
 /// A player's IC subcontract proposal. Requested weight is deliberately a
 /// bounded relative share, not an unenforceable exact payment promise.
 /datum/contract_stakeholder_proposal
-	var/account_number
-	var/account_name
+	var/account_number as num|null
+	var/account_name as text|null
 	var/department
 	var/role_id
 	var/requested_weight = 1 as num

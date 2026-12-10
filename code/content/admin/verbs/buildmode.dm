@@ -221,7 +221,7 @@ CAPABILITIES(/obj/effect/bmode/buildquit)
 	var/tmp/atom/movable/throw_atom
 	/// Mobs selected for AI orders (a relation list)
 	var/list/selected_mobs
-	var/copied_faction = null
+	var/copied_faction = null as text|null
 	var/warned = 0 as num
 
 CAPABILITIES(/obj/effect/bmode/buildholder)
@@ -293,8 +293,8 @@ REGISTRY_MEMBERSHIP(/obj/effect/bmode/buildholder, REGISTRY_BUILDMODE_HOLDERS)
 	var/objholder = null
 	var/objsay = 1 as num
 
-	var/wall_holder = /turf/simulated/wall
-	var/floor_holder = /turf/simulated/floor/plating
+	var/wall_holder = /turf/simulated/wall //: path
+	var/floor_holder = /turf/simulated/floor/plating //: path
 	var/tmp/turf/coordA
 	var/tmp/turf/coordB
 	var/area_enabled = 0 as num

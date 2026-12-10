@@ -8,7 +8,7 @@
 	var/list/signs
 	var/max_signs = 10 as num
 	var/creation_time = 0 as num //time to create a holosign in deciseconds.
-	var/holosign_type = /obj/structure/holosign/wetsign
+	var/holosign_type = /obj/structure/holosign/wetsign //: path
 
 /obj/item/holosign_creator/proc/create_sign(mob/user, turf/T, waited = TRUE)
 	if(waited)

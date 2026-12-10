@@ -29,7 +29,7 @@
 	var/lockdown = 0 as num // When the door has detected a problem, it locks.
 	var/pdiff_alert = 0 as num
 	var/pdiff = 0 as num
-	var/nextstate = null
+	var/nextstate = null as num|null
 	var/list/areas_added
 	var/sleeping_signature
 	/// The pressure differential the sleeping door last read: how far it is from the alarm limit sets how far a neighbour's pressure must move to matter.

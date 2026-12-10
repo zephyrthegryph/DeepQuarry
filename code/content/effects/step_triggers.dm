@@ -165,7 +165,7 @@
 
 /obj/effect/step_trigger/teleporter/landmark
 	var/obj/effect/landmark/the_landmark
-	var/landmark_id = null
+	var/landmark_id = null as text|null
 
 CAPABILITIES(/obj/effect/step_trigger/teleporter/landmark)
 	setup(PROC_REF(find_destination_landmark))
@@ -182,7 +182,7 @@ CAPABILITIES(/obj/effect/step_trigger/teleporter/landmark)
 		A.forceMove(get_turf(the_landmark()))
 
 /obj/effect/landmark/teleport_mark
-	var/landmark_id = null
+	var/landmark_id = null as text|null
 
 REGISTRY_MEMBERSHIP(/obj/effect/landmark/teleport_mark, REGISTRY_TELE_LANDMARKS)
 

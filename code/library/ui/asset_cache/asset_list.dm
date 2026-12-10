@@ -88,7 +88,7 @@ GLOBAL_VAR_INIT(asset_known_hashes_dirty, FALSE)
 	return loaded_asset.ensure_ready()
 
 /datum/asset
-	var/_abstract = /datum/asset
+	var/_abstract = /datum/asset //: path
 
 	/// Whether or not this asset should be loaded in the "early assets" SS
 	var/early = FALSE as num
@@ -230,7 +230,7 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 /datum/asset/spritesheet
 	_abstract = /datum/asset/spritesheet
 	cross_round_cachable = TRUE
-	var/name
+	var/name as text|null
 	/// List of arguments to pass into queuedInsert
 	/// Exists so we can queue icon insertion, mostly for stuff like preferences
 	var/list/to_generate
@@ -248,7 +248,7 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 	var/duplicates_allowed = FALSE as num
 	/// Whether this sheet must be generated rather than read from the
 	/// cross-round cache (null until should_refresh() first decides).
-	var/cache_refresh_needed
+	var/cache_refresh_needed as num|null
 
 /datum/asset/spritesheet/proc/should_load_immediately()
 #ifdef DO_NOT_DEFER_ASSETS
@@ -719,7 +719,7 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 /datum/asset/json
 	_abstract = /datum/asset/json
 	/// The filename, will be suffixed with ".json"
-	var/name
+	var/name as text|null
 
 /datum/asset/json/send(client)
 	return SSassets.send_assets(client, "[name].json")

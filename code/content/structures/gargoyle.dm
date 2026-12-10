@@ -5,11 +5,11 @@
 	anchored = TRUE
 	var/initial_sleep
 	var/initial_blind
-	var/initial_is_shifted
-	var/initial_lying
-	var/initial_lying_prev
-	var/wagging
-	var/flapping
+	var/initial_is_shifted as num|null
+	var/initial_lying as num|null
+	var/initial_lying_prev as num|null
+	var/wagging as num|null
+	var/flapping as num|null
 	max_integrity = 100
 	// The integrity the statue started at when the mob was petrified (= mob vitality * endurance + 100).
 	// Damage taken below this is transferred back to the mob on release; this is NOT

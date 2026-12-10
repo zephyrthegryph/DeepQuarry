@@ -182,7 +182,7 @@ CAPABILITIES(/obj/item/pen/reagent)
 	var/active_force = 15 as num
 	var/active_throwforce = 30 as num
 	var/active_w_class = ITEMSIZE_NORMAL as num
-	var/active_icon_state
+	var/active_icon_state as text|null
 	var/default_icon_state
 
 // Its alt-click comes before the pen's own (the old EXTEND listed the child's specs first).

@@ -20,13 +20,13 @@
 GLOBAL_LIST_INIT(custom_items, load_custom_items())
 
 /datum/custom_item
-	var/assoc_key
-	var/character_name
+	var/assoc_key as text|null
+	var/character_name as text|null
 	var/inherit_inhands = 1 as num //if unset, and inhands are not provided, then the inhand overlays will be invisible.
 	var/item_icon
 	var/item_desc
 	var/name
-	var/item_path = /obj/item
+	var/item_path = /obj/item //: path|null
 	var/req_access = 0 as num
 	var/list/req_titles
 	var/kit_name

@@ -123,7 +123,7 @@ CAPABILITIES(/datum/privacy_poll_dialog)
 	var/mob/new_player/owner
 	var/list/poll_ids
 	var/list/poll_meta
-	var/selected_pollid
+	var/selected_pollid as num|null
 	var/list/selected_detail
 
 /datum/poll_browser_dialog/New(mob/new_player/owner)

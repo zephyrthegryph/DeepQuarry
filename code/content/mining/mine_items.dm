@@ -314,7 +314,7 @@ CAPABILITIES(/obj/item/stack/flag)
 	amount = 10
 	max_amount = 10
 	icon = 'icons/obj/mining.dmi'
-	var/blazer_type = /obj/structure/trailblazer
+	var/blazer_type = /obj/structure/trailblazer //: path
 
 CAPABILITIES(/obj/item/stack/lightpole)
 	without("ui_open")
@@ -375,7 +375,7 @@ CAPABILITIES(/obj/item/stack/lightpole)
 	icon_state = "redtrail_light_on"
 	density = TRUE
 	anchored = TRUE
-	var/stack_type = /obj/item/stack/lightpole/red
+	var/stack_type = /obj/item/stack/lightpole/red //: path
 
 CAPABILITIES(/obj/structure/trailblazer)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/material/trail_blazer)))

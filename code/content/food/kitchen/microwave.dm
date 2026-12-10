@@ -40,7 +40,7 @@
 	var/datum/looping_sound/microwave/soundloop
 
 	var/visible_action = "turns on" as text
-	var/audible_action = null
+	var/audible_action = null as text|null
 
 MSG_DEF_SELF(microwave/running, "it is running")
 MSG_DEF(microwave/ejecting, span_notice("You try to open %T% and remove its contents."), span_notice("%U% tries to open %T% and remove its contents."))

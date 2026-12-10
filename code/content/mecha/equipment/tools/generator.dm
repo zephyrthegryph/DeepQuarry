@@ -6,7 +6,7 @@
 	energy_drain = 0
 	range = MECH_MELEE
 	var/coeff = 100 as num
-	var/fuel_type = /obj/item/stack/material/phoron
+	var/fuel_type = /obj/item/stack/material/phoron //: path
 	var/fuel_amount = 0 as num
 	var/max_fuel = 150000 as num
 	var/fuel_per_cycle_idle = 100 as num

@@ -11,7 +11,7 @@
 	max_transfer_amount = 500
 	min_transfer_amount = 50
 
-	var/spawn_reagent = null
+	var/spawn_reagent = null as text|null
 	var/label = "" as text
 	/// The grade of the stock this cartridge comes filled with (GRADE_*): Standard from the chemical supply, Pharma for the medicine cartridges.
 	var/source_grade = GRADE_STANDARD as num

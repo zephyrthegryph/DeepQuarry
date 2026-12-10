@@ -13,7 +13,7 @@
 /// One coherent, immutable TGUI publication. Windows retain this datum so a
 /// later live build cannot mix their shell runtime with another build's chunks.
 /datum/tgui_asset_generation
-	var/id
+	var/id as text|null
 	var/basehtml
 	var/list/chunk_manifest
 	var/list/chunk_files
@@ -74,7 +74,7 @@ SYSTEM_DEF(tgui)
 	/// The current modal of each host datum, keyed by handle_of(host) (code/modules/tgui/modal.dm): owned here, a deleted modal leaves it.
 	var/alist/modals
 	/// The HTML base used for all UIs.
-	var/basehtml
+	var/basehtml as text|null
 	/// interface name -> list of code-split chunk files (`*.chunk.js`/`.css`) that
 	/// must be delivered to render it. Read from tgui-chunk-manifest.json at PreInit;
 	/// consumed by /datum/tgui/proc/send_assets(). Null/empty means the build didn't

@@ -102,7 +102,7 @@ CAPABILITIES(/obj/item/extraction_pack)
 /// What carries the extracted thing: its picture, and the balloon over it while it is out.
 /obj/effect/extraction_holder
 	/// The balloon's icon_state ("fulton_expand", "fulton_balloon", "fulton_retract"), null when it is not out.
-	var/balloon_state
+	var/balloon_state as text|null
 
 /obj/effect/extraction_holder/draw(datum/look/look)
 	..()

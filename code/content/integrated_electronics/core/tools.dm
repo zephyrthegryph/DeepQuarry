@@ -186,7 +186,7 @@ CAPABILITIES(/obj/item/integrated_electronics/debugger)
 
 
 /obj/item/multitool
-	var/accepting_refs
+	var/accepting_refs as num|null
 	var/tmp/datum/integrated_io/selected_io
 	var/mode = 0 as num
 

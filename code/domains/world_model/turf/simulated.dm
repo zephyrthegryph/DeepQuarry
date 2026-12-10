@@ -11,7 +11,7 @@
 	var/wet = TURFSLIP_DRY as num
 
 	//Mining resources (for the large drills).
-	var/turf_resource_types
+	var/turf_resource_types as num|null
 	var/list/resources
 
 	oxygen = MOLES_O2STANDARD
@@ -20,7 +20,7 @@
 	var/can_start_dirty = TRUE as num	// If false, cannot start dirty roundstart
 	var/dirty_prob = 2 as num	// Chance of being dirty roundstart
 	var/dirt = 0 as num
-	var/special_temperature //Used for turf HE-Pipe interaction
+	var/special_temperature as num|null //Used for turf HE-Pipe interaction
 	var/climbable = FALSE as num //Adds proc to wall if set to TRUE on its initialization, defined here since not all walls are subtypes of wall
 
 	var/icon_edge = 'icons/turf/outdoors_edge.dmi'	//Allows for alternative edge icon files

@@ -4611,3 +4611,152 @@ Medians of 3 interleaved sessions (n-c1..3 piece 7a, p-c1..3 with piece 8; CPU-s
 piece.) What dmeadd and dmerm still cost is the full compose (an added or removed procedure chain declines the class set:
 about 4 CPU-s, the compose-on-removals item, done in piece 10) and the link (3.3-3.9 CPU-s).
 
+
+### Piece 15: init products placed by line delta, local warnings by delta (lane 21, 2026-12-10)
+
+A body edit kept the declaration text but moved lines, and two stages ran in full anyway:
+
+- Init (`stage_reuse.rs`): the products are keyed by `declaration_text(frontend)` and carry their `Positions` (revision,
+  digest, files, path index). On reuse, `place()` compares the positions with the frontend's. `Placed::Same` reuses them
+  as they are; `Placed::Moved` moves each unit, warning and default seed by the line map (head, tail, shift) of the files
+  the delta names. Log line: `native init positions: delta a -> b names n files; moved u units, w warnings, s default
+  seeds`. `DMB_INIT_VERIFY=1` runs the stage in full and compares (`native init positions verify: ... equal` or
+  `MISMATCH`).
+- Local warnings (`local_warnings.rs`): the last capture keeps the revision, the roster, the warnings by file and their
+  rank. `by_delta` visits only the bodies of the files the delta names and keeps the rest. `DMB_SOURCE_CHECKS_VERIFY=1`
+  compares it with the full capture (`native local warnings verify: by delta N warnings, in full M, equal`).
+- New bench shape `grow#k`: p1 holds k `var/gj` lines and returns 10k+4, so every request moves the lines after it.
+
+Verified (e22-1, warm newtype addvar rmvar grow#1 grow#2 edit#1 edit#2, every verify mode, general path): init 4
+requests moved and equal to the stage run in full (10,288 units); local warnings by delta equal on every request; 0
+MISMATCH lines; dmb-equiv against cold EQUIVALENT (`--ignore-order`; with the order kept only `order.var_name_strings`,
+as in piece 8).
+
+Patch path against general path (p22-p / p22-g, one session each, test dme, no verify, other lanes' builds on the machine:
+single sessions, not medians; wall s / CPU-s):
+
+| shape | patch | general |
+|---|---|---|
+| warm (cold fill) | 77.1 / 120.8 | 73.0 / 118.1 |
+| newtype | 12.4 / 17.9 | 13.7 / 15.3 |
+| addvar | 10.3 / 15.4 | 11.6 / 13.2 |
+| rmvar | 13.4 / 17.5 | 11.1 / 14.0 |
+| body | 4.7 / 4.0 | 6.5 / 4.8 |
+| edit#1-5 (range) | 3.4-4.3 / 3.9-4.9 | 4.6-7.5 / 5.0-5.8 |
+| grow#1-3 | 4.3-8.5 / 4.6-8.2 | 4.4-4.7 / 5.0-5.5 |
+
+On grow the gap was 5.6 against 7.9 CPU-s at 21z and is now 4.6-5.0 against 5.0-5.5. On a plain body edit the general path still
+costs about 1 CPU-s more (5.0-5.8 against 3.9-4.9), so the patch path stays. Its removal condition is unchanged: the general path is not slower on body
+edits. Where the general path's extra CPU goes on edit#1-5 (stages.py, CPU-s): link 0.5-0.7, init 0.2, compose
+0.2-0.3, lowering and encode 0.2; startup is 0.5-0.8 on both paths and the frontend and inputs are equal. The link is the
+next target: a body edit changes one procedure image, and the link still pays its per-request floor (class strings,
+table slot order, current images: "Pieces 11-14: what is left").
+
+### Piece 16: the link's per-request floor on a body edit (lane 21, 2026-12-10)
+
+What a body edit still paid in the link and around it, and what was cut:
+
+- Initializer link sources (`symbolic.rs`, `link_sources.rs`): the session's held `InitializerLinkSource` is taken
+  again when it was built from the same frozen contribution (`Arc::ptr_eq`), key, owner, coverage
+  (`CoverageContent`), local names and debug paths; no content bytes are built for it. Detail timer
+  `link.initializers.freeze`.
+- Class strings (`string_demands.rs`): the class string contributors hang off the shared lists
+  (`ClassStringLists::link_contributors`), so a request that reuses the lists reuses all 53k contributors without
+  visiting a class. Detail line `link.class_strings: ... (kept with the lists)`.
+- Encodings: every lowered initializer owns an `InitializerEncoding` (`initializer_lowering.rs`; the assembly store's
+  when it keeps the unit, else its own), and every map unit too (`map_artifacts.rs`). A map unit with modified
+  instances is reissued per request through its recipes; it keeps its last issue (`RetainedUnit::reissued`) and takes
+  that code and encoding again while the reissued captures are the same (`same_captures`). An unchanged initializer's
+  frozen contribution is therefore the same object, and its link contributor stays clean.
+- Current images (`current_images.rs`): issued in chunks of 512 per worker claim; the detail line counts bound images
+  per kind: `link.images same= carried= bound= (units, helpers, initializers: global, class, map, modified)`.
+- Source strings (`string_registration.rs`): the initializer scan map is carried whole while it holds at most twice the
+  texts the last request read (+4096); past that it is rebuilt from the texts read.
+- Compose admit (`composition/delta.rs`): the static rows map is built only when the delta has invalid keys.
+
+Still bound on every body edit: 996 map initializers of the test dme (`map 996`) although their contributors are clean;
+about 0.01 s, left open.
+
+Verified (e23b-t, test dme, every verify mode, general path, warm newtype addvar rmvar body addstr dropstr header edit#1
+edit#2 grow#1 grow#2 objaddvar#1 objrmvar#1 rmproc reparent): 0 MISMATCH lines; dmb-equiv against a cold compile
+after reparent EQUIVALENT with `--ignore-order`; with the order kept one difference, `order.var_name_strings` (`v3`,
+decision 6). Production dme (e23b-p, warm newtype addvar rmvar edit#1 grow#1 addstr, every verify mode): 0 MISMATCH lines,
+EQUIVALENT after addstr with `--ignore-order`, with the order kept only `order.var_name_strings`. `cargo test -p dmbc
+--lib`: 1172 passed, 0 failed. Two tests changed: the map memo test now expects an equal
+reissue to take the last issue's code (`map_memo_output_tests.rs`), and the watcher re-arm test counts its own root's reader
+threads (`live_watchers_of`; the process-wide count raced with the daemon tests arming roots of their own and failed two
+full runs of three).
+
+Patch path against general path (p23b-p / p23b-g, one session each, test dme, no verify, 4 workers, affinity 0xF, below
+normal, other lanes' cargo builds on the machine; wall s / CPU-s):
+
+| shape | patch | general |
+|---|---|---|
+| warm (cold fill) | 102.1 / 176.4 | 76.1 / 115.7 |
+| newtype | 42.3 / 29.3 | 11.8 / 15.4 |
+| addvar | 10.2 / 15.2 | 11.7 / 13.7 |
+| rmvar | 11.1 / 15.6 | 10.4 / 13.8 |
+| body | 4.7 / 4.2 | 3.7 / 4.5 |
+| addstr | 9.3 / 8.8 | 4.8 / 4.4 |
+| dropstr | 6.6 / 5.0 | 4.3 / 4.8 |
+| edit#1-5 median (range) | 4.6 (4.1-5.5) / 3.8 (3.7-3.9) | 3.8 (3.1-3.9) / 4.2 (4.1-5.3) |
+| grow#1-3 median (range) | 7.9 (5.7-8.1) / 5.6 (5.3-7.2) | 4.0 (3.7-4.2) / 4.3 (4.2-5.0) |
+
+General-path stages on edit#1-5 (median wall / CPU-s): link 0.25 / 0.5 (0.53 CPU-s at p22), init 0.12 / 0.2, compose
+0.19 / 0.2, encode 0.10 / 0.1, publish 0.81 / 0.3. The general path is now faster in wall time on every body shape
+(edit by 0.8 s, grow by 3.9 s, addstr by 4.5 s) and on a cold fill (the patch path pays the patch base and its spill);
+it spends about 0.4 CPU-s more on a plain body edit, in parallel stages. Decision: in a live session the general path
+is not slower. Before the patch path goes (piece 17), the two cases it also serves are measured: a new daemon whose
+first request is a body edit (the patch path restores the variant's stored base, `variant_spill`) and a one-shot compile.
+
+### Piece 17 (held): the restart and one-shot cases, and the fresh-session plan (lane 21, 2026-12-10)
+
+Measured before deleting the patch path (r23p / r23g, test dme, same 23b compiler, 4 workers, affinity 0xF, below normal;
+a session fills the disk stores, is retired, and a new daemon's first request is a body edit; then two one-shot body
+edits, `--no-daemon`, disk stores on):
+
+| case | patch path | general path |
+|---|---|---|
+| new daemon, first body edit (daemon wall) | 22.9 s | 71.5 s |
+| one-shot body edit (process wall) | 36.1 s, 28.6 s | 56.7 s, 61.0 s |
+
+The general path rebuilds the session from the disk memos: init 9.1 s, lowering 10.1 s (27.5 CPU-s, every unit admitted
+from its disk record), link 11.1 s (every contributor added: `link.session.refs` 5.9 s, numbering 2.7 s, serial),
+compose and encode 6.9 s, and publishing the lowering carry 11.9 s. The patch path restores the stored base and skips all
+of those. So the patch path stays until a fresh session is fast on the general path (coordinator ruling, 2026-12-10): a
+fresh session is a live session whose state came from disk, through the one path. The deletion is written and parked
+(branch `tools/dmb-patch-deletion`).
+
+Var-name order (decision 6) on the patch path: the patch path's session over the same shapes (o23p: warm newtype addvar
+rmvar body addstr dropstr header edit#1 grow#1 objaddvar#1 objrmvar#1 rmproc reparent) is equivalent with order ignored;
+var-name order differs, `order.var_name_strings` `v3`, as on the general path. Both paths differ, so deleting the patch
+path makes nothing worse there.
+
+Fresh-session steps, in the order they depend on each other: (5) the carry's publication, (3+2) lowering and the link
+restored together (a restored link session takes a clean contributor's image from the stored image's procedure code, so
+its unit is not decoded), (1) compose from the stored image (its delta finds unchanged rows by image identity, so it needs
+(2) first), (4) init stage products, (6) one-shot compiles through the same restore. Each restored piece is keyed by
+content digests in a versioned format, and a mismatch rebuilds that piece.
+
+#### Step 5: publishing the carry of a fresh session
+
+Publishing a request's lowering carry enters every admitted record's reads in the answer table and the reader index
+(`install_carry`). A fresh session admits all 133,805 units from disk, so it notes all of them: 11.9 s on one thread.
+The records are now noted on the build's workers in chunks (`publish_successful_on`), and the leaf proofs they create
+(`LeafProofs`, daemon-wide) are sharded by address with each read list hashed outside the lock (one lock held while
+hashing made 4 workers no faster: 9.5 s). Worker time is now 5.1 s in the answer table and 8.3 s in the reader index
+(`detail lowering.carry.note_split`).
+
+New daemon, first body edit (test dme, 4 workers, affinity 0xF, below normal; daemon wall / CPU-s; stage wall/CPU):
+
+| | before (r23g) | step 5 (q24b) |
+|---|---|---|
+| total | 71.5 / 103.9 | 52.8 / 98.3 |
+| carry publication | 11.9 | 3.4 |
+| init | 9.1 / 16.8 | 6.8 / 14.3 |
+| lowering | 10.1 / 27.5 | 10.2 / 27.3 |
+| link | 11.1 / 11.1 | 9.3 / 10.4 |
+| compose + encode | 7.5 / 5.7 | 5.3 / 5.5 |
+
+Peak private memory 9.30 GB (9.19 GB before). A live session's body edit (edit#3 after it) is unchanged within noise
+(6.3 s; 4.8 and 10.1 s on earlier runs; it notes one record).

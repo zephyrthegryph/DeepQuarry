@@ -224,13 +224,13 @@ CAPABILITIES(/datum/contract_opportunity_window)
 
 /datum/contract_opportunity_rule
 	abstract_type = /datum/contract_opportunity_rule
-	var/id
-	var/definition_id
+	var/id as text|null
+	var/definition_id as text|null
 	var/description = "Authoritative station telemetry identified a new commission." as text
 	var/window_duration = CONTRACT_OPPORTUNITY_DEFAULT_WINDOW as num
 	var/cooldown = CONTRACT_OPPORTUNITY_DEFAULT_COOLDOWN as num
 	var/reset_ratio = CONTRACT_OPPORTUNITY_RESET_RATIO as num
-	var/bucket_field
+	var/bucket_field as text|null
 	var/priority = 70 as num
 	var/list/signals
 	/// event field -> offer-context field
@@ -324,7 +324,7 @@ CAPABILITIES(/datum/contract_opportunity_rule)
 	var/rule_id
 	var/bucket
 	var/event_id
-	var/offer_key
+	var/offer_key as text|null
 	var/list/snapshots
 
 /datum/contract_opportunity_history_entry/New(datum/contract_opportunity_rule/rule, datum/contract_opportunity_window/window, datum/contract_event/event, list/_snapshots)

@@ -55,11 +55,11 @@
 	  */
 	var/list/compiled_chords
 	/// Current section of a long chord we're on, so we don't need to make a billion chords, one for every unit ticklag.
-	var/elapsed_delay
+	var/elapsed_delay as num|null
 	/// Amount of delay to wait before playing the next chord
 	var/delay_by
 	/// Current chord we're on.
-	var/current_chord
+	var/current_chord as num|null
 	/// Channel as text = current volume percentage but it's 0 to 100 instead of 0 to 1.
 	var/list/channels_playing
 	/// List of channels that aren't being used, as text. This is to prevent unnecessary freeing and reallocations from the sound and instrument services.
@@ -79,7 +79,7 @@
 	/// Current channels, so we can save a length() call.
 	var/using_sound_channels = 0 as num
 	/// Last channel to play. text.
-	var/last_channel_played
+	var/last_channel_played as text|null
 	/// Should we not decay our last played note?
 	var/full_sustain_held_note = TRUE as num
 

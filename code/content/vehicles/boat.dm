@@ -9,7 +9,7 @@
 	move_delay = 3 // Rather slow, but still faster than swimming, and won't get you wet.
 	anchored = FALSE
 	var/tmp/datum/material/material_static
-	var/riding_datum_type = /datum/riding/boat/small
+	var/riding_datum_type = /datum/riding/boat/small //: path
 
 TYPE_TABLE(/obj/vehicle/boat/sifwood, boat_forced_material, MAT_SIFWOOD)
 
@@ -94,7 +94,7 @@ TYPE_TABLE_DECLARE(/obj/vehicle/boat, boat_forced_material, null)
 /// Old MouseDrop_T: drop a mob on the boat to seat it.
 /obj/vehicle/boat/proc/interaction_boat_board(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/C = A.held
+	var/atom/movable/C = A.dragged
 	if(!ismob(C))
 		return OP_DECLINE
 	user_buckle_mob(C, user)
