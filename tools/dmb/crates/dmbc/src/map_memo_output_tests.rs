@@ -285,8 +285,9 @@ fn retained_modified_map_outputs_match_fresh_and_decline_source_or_dependency_ch
         assert_eq!(actual.field_origins, expected.field_origins);
         if let Some(code) = previous.as_ref() {
             // Descriptor sidecars are reissued from the current source even
-            // when the retained symbolic program is admitted.
-            assert!(!Arc::ptr_eq(code, current[0].code.code_owner()));
+            // when the retained symbolic program is admitted; an issue equal to
+            // the last one (the same source again) takes that issue's code.
+            assert_eq!(Arc::ptr_eq(code, current[0].code.code_owner()), index == 1);
         }
         previous = Some(Arc::clone(current[0].code.code_owner()));
         assert!(memo.publish_successful());

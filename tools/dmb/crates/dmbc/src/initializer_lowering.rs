@@ -891,6 +891,13 @@ fn lower_group<R: Resolver>(
         } else {
             None
         };
+    let (code, encoding) = match encoding {
+        Some(owner) => (crate::InitializerCode::from_admitted_owner(code, owner.type_requests()), owner),
+        None => {
+            let owner = Arc::new(crate::symbolic::InitializerEncoding::new(&code));
+            (crate::InitializerCode::from_admitted_owner(code, owner.type_requests()), owner)
+        }
+    };
     Ok(LoweredInitializerUnit {
         declaration_presence,
         scope: group
@@ -898,12 +905,11 @@ fn lower_group<R: Resolver>(
             .map(InitializerScope::Instance)
             .unwrap_or(InitializerScope::Global),
         write_ordinals,
-        code: match &encoding {
-            Some(owner) => crate::InitializerCode::from_admitted_owner(code, owner.type_requests()),
-            None => code.into(),
-        },
+        // A unit the assembly store does not keep gets an owner of its own: the code object travels with the retained
+        // initializer products, so a request that reuses them freezes nothing and its link image stays bound.
+        code,
         debug_origins: debug.origins,
-        encoding,
+        encoding: Some(encoding),
     })
 }
 
