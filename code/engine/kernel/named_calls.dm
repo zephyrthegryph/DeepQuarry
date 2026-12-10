@@ -64,9 +64,9 @@
 	if(!length(arguments))
 		return null
 	if(global_proc || !istext(name))
-		if(isnull(callable_paths()[name]))
+		if(isnull(callable_paths(name)))
 			return "[name] takes no arguments from an admin's call: no code takes it as a value, so its parameters have no checked types. Call it without arguments, or name it in code (GLOBAL_PROC_REF)"
-	else if(isnull(callable_procs()[name]))
+	else if(isnull(callable_procs(name)))
 		return "[name] takes no arguments from an admin's call: no code takes it as a value, so its parameters have no checked types. Call it without arguments, or name it in code (PROC_REF)"
 	return named_call_refusal(target, name, arguments)
 
@@ -99,7 +99,7 @@
 	if(!istext(name)) // a proc path (`ispath()` is false for one)
 		. = by_path[name]
 		if(isnull(.))
-			var/list/path_params = callable_paths()[name]
+			var/list/path_params = callable_paths(name)
 			. = isnull(path_params) ? "call_named(): [name] is not a proc path any code writes as a value" : named_call_checks(path_params)
 			by_path[name] = .
 		return
@@ -111,7 +111,7 @@
 	. = names[name]
 	if(!isnull(.))
 		return
-	var/list/rows = callable_procs()[name]
+	var/list/rows = callable_procs(name)
 	if(isnull(rows))
 		. = "call_named(): [name] is not a proc any code takes as a value (PROC_REF); refused on [target?.type]"
 	else

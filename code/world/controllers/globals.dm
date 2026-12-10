@@ -75,19 +75,7 @@ GLOBAL_REAL_VAR(globals_init_mismatch)
 		log_world("Globals without an InitGlobal proc: [missing_global_procs.Join(", ")]")
 		log_world("InitGlobal procs without a global: [unmatched_global_procs.Join(", ")]")
 
-	for(var/I in global_procs)
-		var/start_tick = world.time
-#if defined(BENCHMARK) || defined(SPACEMAN_DMM)
-		var/started = REALTIMEOFDAY
-		var/mb_before = benchmark_early_private_mb()
-#endif
-		call_named(src, I)
-#if defined(BENCHMARK) || defined(SPACEMAN_DMM)
-		benchmark_early_note("global [replacetext("[I]", "/datum/controller/global_vars/proc/InitGlobal", "")]", REALTIMEOFDAY - started, mb_before)
-#endif
-		var/end_tick = world.time
-		if(end_tick - start_tick)
-			WARNING("Global [replacetext("[I]", "InitGlobal", "")] slept during initialization!")
+	init_all_globals() // a direct call of each, in this order (generated: tools/analyze/src/gens/callable_procs.rs)
 
 #if defined(BENCHMARK) || defined(SPACEMAN_DMM)
 /// Early boot notes for the memory breakdown (init_and_turfs.md §0.4): list(name, ds, MB
