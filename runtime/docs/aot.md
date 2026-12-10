@@ -759,3 +759,53 @@ procs all may sleep. A sound static "never sleeps" does not cover the hot code o
 goes, runs the pass check and jumps in place), `PushCache`/`PopCache` (the Cache register's save stack, values stay in hand) and
 `IsText` (in hand). Full width, one serial pair (16 cores, NORMAL, `CARGO_BUILD_JOBS=6`): init CPU 47.83 s interpreted, 52.53 s
 compiled (1.098; the compiled side was 55.66 s in aot-8); build 1,078 s.
+
+## Native bodies: the stack, the scheduler and what a call costs (aot-10, 2026-12-10)
+
+The design being prototyped: every body is one plain Rust function (values in, `Result<Value>` out), and a sleep anywhere in a
+native call chain puts the whole native stack aside. Step 1 (landed here) runs every scheduler slice on a stack of its own; the
+emitter is unchanged.
+
+**The stack (`bvm/src/stack.rs`, Windows).** A `Coroutine` runs a body on a pooled OS fiber (`ConvertThreadToFiber` once per
+thread, `CreateFiberEx` with 64 KB committed and 8 MB reserved, `SwitchToFiber`); `Suspend::suspend` yields; dropping an unfinished
+one resumes it with `Wake::Cancel` so it unwinds, and a panic on the stack is raised again on the resumer's. A pooled stack's
+start routine loops over jobs, so a finished coroutine gives its stack back without a `DeleteFiber`. No crate is vendored for
+this. Costs (`stack::tests::stack_costs`, lane profile): resume and suspend 78 ns the round trip, a pooled start to end 94 ns, a
+new stack 7.8 us (once per pool growth).
+
+**Step 1: every slice on its own stack.** `Vm::run` runs its slice inside a coroutine (`run_here` is the old body); the slice runs
+to its end before `run` returns, so nothing suspends yet. The direct-call stack guard (`AotState::enter_stack`) measures from the
+new stack. Full width, three serial pairs, both sides on the new scheduler (16 cores, NORMAL, `CARGO_BUILD_JOBS=6`, another lane
+building): init CPU interpreted 50.03 / 45.31 / 49.06 s (median 49.06; aot-9's one interpreted pair was 47.83), compiled 51.20 /
+54.09 / 48.89 s (median 51.20; aot-9 52.53): 1.044 on the medians. At 94 ns a slice the scheduler change is below the noise.
+
+**How many fibers are suspended at once.** The boot line now reports the most fibers suspended in the middle of their code at
+once (a sleep, a yield, a nested call that slept; not a spawn that has not started) and the deepest: an interpreted boot to tick
+59,998 peaks at 3, the deepest 34 frames. So a pool of a few stacks covers a boot; deciding per fiber whether it needs a stack
+of its own is not worth a rule.
+
+**What a native-to-native call costs** (`aot::call_cost::native_call_parts`, `AOT_BENCH_DMB` = the micro-benchmark build, lane
+profile, 4 M calls each):
+
+| part | ns |
+|---|---:|
+| the interpreter's frame push and pop (`push_frame`/`do_return`), no arguments | 141.6 |
+| the same with 3 number arguments | 160.7 (19.1 for the copies) |
+| the pc write | 1.1 |
+| a native call, plain return | 3.0 |
+| the same through `Result<Value, Trap>` and `?` | 10.2 (7.2 for the check) |
+| a light frame (proc, pc, src, usr, a slot base; slots from a per-fiber bump region), 3 arguments | 24.6 |
+
+The frame is the call's cost: a call micro-benchmark row is about 300 ns interpreted or direct. The error check's 7 ns is the size
+of `Result<Value, Trap>` (a `String` inside `Trap`); a boxed trap makes it a register return.
+
+**Reclaim points stay where they are.** The pass runs at every statement boundary when the zero table has entries
+(`Vm::statement_boundary`), because `Del()` of a value let go must run before the next statement (`lifetime.rs` module doc;
+DreamDaemon frees at once, and the corpora print the order). Moving the check to back-edges and calls would change what the
+proofs observe, so a native body keeps the check at each statement (one test of `zero.is_empty()`), and object values stay in
+their frame slots: a Rust local holding one is a borrowed copy that dies at the point; nothing is stored back.
+
+**Control flow for the native emitter.** `aot-gen` checks each body's flow graph for reducibility (`reducible` in `aot-gen/src/lib.rs`:
+dominators over the instruction graph, every retreating edge must go to a dominator; fall-through is assumed after anything but
+an unconditional jump or a return, which only adds edges) and prints the count: 0 of the 7,186 full-width bodies are
+irreducible. Every body can be emitted as nested `loop`/`if`/labelled `break`, with no state variable.

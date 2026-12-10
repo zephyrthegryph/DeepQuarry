@@ -120,6 +120,10 @@ fn main() {
                 out.display(),
                 t.elapsed().as_secs_f64()
             );
+            println!("aot-gen: {} of {} bodies have an irreducible flow graph", g.irreducible.len(), g.bodies);
+            for p in g.irreducible.iter().take(20) {
+                println!("aot-gen:   irreducible {p}");
+            }
             if let Some(p) = ops_out {
                 let text: String = g.out_of_line.iter().map(|(s, pc, tag, op)| format!("{s:016x} {pc} {tag} {op:#x}\n")).collect();
                 if let Err(e) = std::fs::write(&p, text) {

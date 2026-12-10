@@ -1244,7 +1244,33 @@ impl Vm {
     /// Run `fib` until it finishes, sleeps, or has spent `budget`. The budget is charged once per frame entry (a call, a
     /// return, any instruction `exec` runs) and once per loop back-edge, not per instruction: it bounds a runaway loop and
     /// sets how often a long fiber yields, and those are the only places where either can happen.
+    ///
+    /// The slice runs on a native stack of its own from the pool (`stack.rs`, aot-9): a compiled body that sleeps will put its
+    /// whole native call chain aside there. The coroutine is run to its end before this returns.
+    #[cfg(windows)]
     pub fn run<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, budget: u64) -> Result<Outcome, VmError> {
+        let mut out = None;
+        let guard = self.aot.enter_stack();
+        {
+            let mut job = || out = Some(self.run_here(host, fib, budget));
+            let job: *mut (dyn FnMut() + '_) = &mut job;
+            // SAFETY: the coroutine is resumed to its end just below, while `job` and everything it borrows are alive; the
+            // lifetime is erased only to hand it to the stack.
+            let job: *mut (dyn FnMut() + 'static) = unsafe { std::mem::transmute(job) };
+            let mut c = crate::stack::Coroutine::new(move |_| unsafe { (*job)() });
+            let state = c.resume();
+            debug_assert_eq!(state, crate::stack::State::Done, "a slice suspended its native stack");
+        }
+        self.aot.leave_stack(guard);
+        out.expect("the slice ran on its stack")
+    }
+
+    #[cfg(not(windows))]
+    pub fn run<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, budget: u64) -> Result<Outcome, VmError> {
+        self.run_here(host, fib, budget)
+    }
+
+    fn run_here<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, budget: u64) -> Result<Outcome, VmError> {
         host.lists().rc.collecting = host.collects();
         // A fiber parked on a host answer (a prompt) sleeps on until the answer comes.
         let answer = match fib.waiting {
