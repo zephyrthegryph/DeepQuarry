@@ -471,18 +471,32 @@ impl BuildHost {
         let Some((directory, key)) = target else {
             return;
         };
-        let _stage = dm_profile::stage("link.session.restore");
-        let started = std::time::Instant::now();
-        match crate::link_session_store::read(&directory, key) {
-            Ok(session) => {
-                crate::daemon_eprintln!(
-                    "native link session: restored {} contributors in {:.2}s",
-                    session.contributor_count(),
-                    started.elapsed().as_secs_f64()
-                );
-                // The file holds this very state: nothing to write until a request changes it.
-                *self.link_writer.stored.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, session.generation));
-                self.link_bindings = Some((policy, Arc::new(dm_link::RetainedBindings::restored(session))));
+        // Read on a thread of its own: the request's front end, lowering and the rest run meanwhile, and the link joins it
+        // when it first uses the session (`RetainedBindings::restoring`).
+        let writer = Arc::clone(&self.link_writer);
+        let reading = std::thread::Builder::new().name("dmbc-link-restore".into()).spawn(move || {
+            let started = std::time::Instant::now();
+            match crate::link_session_store::read(&directory, key) {
+                Ok(session) => {
+                    // No request owns this thread: the line goes to the daemon's log.
+                    crate::daemon_eprintln!(
+                        "native link session: restored {} contributors in {:.2}s",
+                        session.contributor_count(),
+                        started.elapsed().as_secs_f64()
+                    );
+                    // The file holds this very state: nothing to write until a request changes it.
+                    *writer.stored.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, session.generation));
+                    Some(session)
+                }
+                Err(error) => {
+                    crate::daemon_eprintln!("native link session: none restored ({error})");
+                    None
+                }
+            }
+        });
+        match reading {
+            Ok(reading) => {
+                self.link_bindings = Some((policy, Arc::new(dm_link::RetainedBindings::restoring(reading))));
             }
             Err(error) => crate::daemon_eprintln!("native link session: none restored ({error})"),
         }

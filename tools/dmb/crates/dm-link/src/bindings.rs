@@ -124,6 +124,8 @@ enum SessionSlot {
     Empty,
     Present(Box<super::session::LinkSession>),
     CheckedOut,
+    /// A stored session being read back on a thread of its own (`RetainedBindings::restoring`): the first use joins it.
+    Restoring(std::thread::JoinHandle<Option<super::session::LinkSession>>),
 }
 struct Checkout {
     session: Box<super::session::LinkSession>,
@@ -181,6 +183,36 @@ impl RetainedBindings {
         *owner.current.lock().unwrap_or_else(|e| e.into_inner()) = session.bindings().cloned();
         *owner.session.lock().unwrap_or_else(|e| e.into_inner()) = SessionSlot::Present(Box::new(session));
         owner
+    }
+    /// `restored`, with the session still being read back on `reading` (off the request path: the request's front end,
+    /// lowering and the rest run meanwhile). The first use of the session joins it (`settled`); `None` from the thread (no
+    /// file, or one refused) leaves the owner empty, as without a stored session.
+    pub fn restoring(reading: std::thread::JoinHandle<Option<super::session::LinkSession>>) -> Self {
+        let owner = Self::default();
+        *owner.session.lock().unwrap_or_else(|e| e.into_inner()) = SessionSlot::Restoring(reading);
+        owner
+    }
+    /// The session slot, with a restore in progress finished first. A restored session's bindings become this owner's
+    /// previous bindings when it has none (a request owner made while the session was still being read), so a full build
+    /// numbers against them exactly as the session's delta does.
+    fn settled(&self) -> std::sync::MutexGuard<'_, SessionSlot> {
+        let mut slot = self.session.lock().unwrap_or_else(|e| e.into_inner());
+        if matches!(&*slot, SessionSlot::Restoring(_)) {
+            let SessionSlot::Restoring(reading) = std::mem::take(&mut *slot) else {
+                unreachable!("matched above")
+            };
+            let _wait = dm_profile::detail_timer("link.session.restore_wait");
+            if let Some(session) = reading.join().ok().flatten() {
+                *slot = SessionSlot::Present(Box::new(session));
+            }
+        }
+        if let SessionSlot::Present(session) = &*slot {
+            let mut current = self.current.lock().unwrap_or_else(|e| e.into_inner());
+            if current.is_none() {
+                *current = session.bindings().cloned();
+            }
+        }
+        slot
     }
     pub fn for_request(&self, publishable: bool) -> Arc<Self> {
         let previous = self.previous();
@@ -245,7 +277,7 @@ impl RetainedBindings {
     /// The link session's last applied contributors in replay order (`LinkSession::contributor_order`); `None` while the
     /// session is checked out or empty.
     pub fn contributor_order(&self) -> Option<Arc<[super::session::Contributor]>> {
-        match &*self.session.lock().unwrap_or_else(|e| e.into_inner()) {
+        match &*self.settled() {
             SessionSlot::Present(session) => Some(session.contributor_order()),
             _ => None,
         }
@@ -255,7 +287,7 @@ impl RetainedBindings {
     pub fn contributor_sources(
         &self,
     ) -> Option<super::ShardedMap<super::session::ContributorId, Arc<dyn super::session::ContributorSource>>> {
-        match &*self.session.lock().unwrap_or_else(|e| e.into_inner()) {
+        match &*self.settled() {
             SessionSlot::Present(session) => Some(session.contributor_sources()),
             _ => None,
         }
@@ -263,14 +295,14 @@ impl RetainedBindings {
     /// A copy of the link session (shard handles and source handles only), for storing it off the request path; `None`
     /// while it is checked out or empty.
     pub fn session_snapshot(&self) -> Option<super::session::LinkSession> {
-        match &*self.session.lock().unwrap_or_else(|e| e.into_inner()) {
+        match &*self.settled() {
             SessionSlot::Present(session) => Some(session.as_ref().clone()),
             _ => None,
         }
     }
     /// Contributors the link session holds (0 while it is checked out or empty).
     pub fn session_contributors(&self) -> usize {
-        match &*self.session.lock().unwrap_or_else(|e| e.into_inner()) {
+        match &*self.settled() {
             SessionSlot::Present(session) => session.contributor_count(),
             _ => 0,
         }
@@ -282,6 +314,8 @@ impl RetainedBindings {
     }
     /// The full build with the previous bindings (no session).
     pub fn build(&self, inventory: LinkInventory) -> Result<LinkTables, LinkError> {
+        // A restore in progress gives this full build its previous bindings.
+        drop(self.settled());
         let mut inventory = Some(inventory);
         self.attempt
             .with_pending(|_| self.build_pending(inventory.take().expect("one pending build")))
@@ -319,13 +353,14 @@ impl RetainedBindings {
             });
         }
         let taken = {
-            let mut slot = self.session.lock().unwrap_or_else(|e| e.into_inner());
+            let mut slot = self.settled();
             match std::mem::replace(&mut *slot, SessionSlot::CheckedOut) {
                 SessionSlot::Present(session) => Some(session),
                 SessionSlot::Empty => Some(Box::new(super::session::LinkSession::seeded(
                     self.previous().as_ref(),
                 ))),
                 SessionSlot::CheckedOut => None,
+                SessionSlot::Restoring(_) => unreachable!("a settled slot is not restoring"),
             }
         };
         let Some(mut session) = taken else {
