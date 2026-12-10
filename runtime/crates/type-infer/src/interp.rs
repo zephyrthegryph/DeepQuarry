@@ -678,6 +678,11 @@ impl Interp {
                 if i >= st.locals.len() {
                     st.locals.resize(i + 1, AVal::NULLV);
                 }
+                // A proven local (`Model::caps`) holds only its kind, in the block's state as in its whole-proc location.
+                let v = match m.local_loc(p, i as u32) {
+                    Some(l) => SV { v: m.capped(l, v.v), ..v },
+                    None => v,
+                };
                 st.locals[i] = v.v;
                 Self::drop_facts(st, i as u32);
                 self.ev(p, pc, Event::Slot { write: true, value: v.v });

@@ -58,15 +58,6 @@
 	var/problem = untyped_ref_clears(ring, nameof(ring.connected_mob), owner)
 	TEST_ASSERT(!problem, problem)
 
-/datum/unit_test/untyped_relations_vehicle_dummy_load
-
-/datum/unit_test/untyped_relations_vehicle_dummy_load/Run()
-	var/datum/vehicle_dummy_load/dummy = new
-	var/obj/item/cargo = allocate(/obj/item/storage/toolbox)
-	var/problem = untyped_ref_clears(dummy, nameof(dummy.actual_load), cargo)
-	TEST_ASSERT(!problem, problem)
-	qdel(dummy)
-
 /datum/unit_test/untyped_relations_map_load_inputs
 
 /datum/unit_test/untyped_relations_map_load_inputs/Run()

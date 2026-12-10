@@ -11,3 +11,4 @@ pub mod lattice;
 pub mod model;
 pub mod report;
 pub mod table;
+pub mod typed;
