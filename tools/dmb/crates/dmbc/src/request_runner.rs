@@ -1533,7 +1533,7 @@ fn run_build_attempt(
             if built_on_retained {
                 memo.publish_after_patch();
             } else {
-                memo.publish_successful();
+                memo.publish_successful(Some(executor));
             }
         }
         dm_profile::request_mark("finalization.procedure_memo_published");
