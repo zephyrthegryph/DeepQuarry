@@ -510,41 +510,40 @@ impl BuildHost {
         let stored = *self.link_writer.stored.lock().unwrap_or_else(|e| e.into_inner());
         (stored != Some((*key, session.generation))).then(|| (directory.clone(), *key, session))
     }
-    /// After the daemon has been idle a while (the housekeeping pass's first idle tier, 30 s): store the active variant's
-    /// link session on a low-priority thread, from a snapshot (shard and source handles), so a daemon that never drops
-    /// its session cleanly (killed, rebooted, replaced) still leaves a recent one. Never on a request's path: the write
-    /// gives up, leaving the previous file, as soon as a request arrives (`restore_link_session` counts it), and the file
-    /// is replaced atomically. Nothing is written when the session is the one this host stored last.
+    /// After the daemon has been idle a while (the housekeeping pass's first idle tier, 30 s, or sooner under memory
+    /// pressure): store the active variant's link session in the background, from a snapshot (shard and source handles), so a
+    /// daemon that never drops its session cleanly (killed, rebooted, replaced, or degraded under pressure, whose tiers drop
+    /// the session unstored) still leaves a recent one. The write is a deferred flush (`cache_flush::defer`, on a
+    /// low-priority thread): the daemon's exit and its cache budget pass wait for it, and no request does (it is keyed by the
+    /// variant-spill directory, which no request's cache waits on). It gives up, leaving the previous file, as soon as a
+    /// request arrives (`restore_link_session` counts it); the file is replaced atomically. Nothing is written when the
+    /// session is the one this host stored last.
     pub(crate) fn store_link_session_in_background(&self) {
         let Some((directory, key, session)) = self.link_session_to_store() else {
             return;
         };
+        // Each idle tier asks again: one write at a time (a later tier finds this one in flight).
+        if crate::cache_flush::in_flight(&directory) {
+            return;
+        }
         let writer = Arc::clone(&self.link_writer);
         let since = writer.requests.load(std::sync::atomic::Ordering::Acquire);
-        let spawned = std::thread::Builder::new().name("dmbc-link-store".into()).spawn(move || {
+        crate::cache_flush::defer(directory.clone(), "link session", move || {
             crate::frontend_tree_disk::lower_current_thread();
             let stop = || writer.requests.load(std::sync::atomic::Ordering::Acquire) != since;
-            let message = match crate::link_session_store::write(&directory, key, &session, &stop) {
-                Ok(written) => {
-                    *writer.stored.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, session.generation));
-                    let evicted = crate::variant_spill::evict(&directory, None);
-                    format!(
-                        "stored after idle: {} keys, {} contributors, {:.1} MB in {:.2}s{}{}",
-                        written.keys,
-                        written.contributors,
-                        written.bytes as f64 / 1e6,
-                        written.seconds,
-                        if evicted.is_empty() { "" } else { "; " },
-                        evicted
-                    )
-                }
-                Err(error) => format!("not stored after idle: {error}"),
-            };
-            crate::daemon_eprintln!("native link session: {message}");
+            let written = crate::link_session_store::write(&directory, key, &session, &stop)
+                .map_err(|error| format!("link session not stored after idle: {error}"))?;
+            *writer.stored.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, session.generation));
+            let evicted = crate::variant_spill::evict(&directory, None);
+            Ok(format!(
+                "link session stored after idle: {} keys, {} contributors, {:.1} MB{}{}",
+                written.keys,
+                written.contributors,
+                written.bytes as f64 / 1e6,
+                if evicted.is_empty() { "" } else { "; " },
+                evicted
+            ))
         });
-        if let Err(error) = spawned {
-            crate::daemon_eprintln!("native link session: not stored after idle: {error}");
-        }
     }
     /// Store the active variant's link session (`link_session_store`), before the session would be dropped.
     fn store_link_session(&self) {
