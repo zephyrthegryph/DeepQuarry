@@ -645,6 +645,12 @@ not rounds.
   takes about 90 s.
 - Nothing in a normal build, in `aot`, or in the generator reads it.
 
+**Seeded run** (the typed-locations sidecar caps its locations before the solve, `type-infer --typed`; table from the seeded
+`today` run; `explore` built with `--features infer-check`; the focus-list boot): a first run found 45 violating locations, all typed
+loop variables that filter (`for (var/T/x in L)`): the image stores every element before the `istype` test, so the sidecar no longer
+writes a row for them. Then **305 158 664 stores checked, 0 violating locations**. Counts: `doc/rewrite/proposals/typed_fields.md`
+section 7b.
+
 **Lane 3 run** (the one mode, the game with bounded by-name writes; table `data/tbw/ti3/today.table`; `explore` built with
 `--features infer-check`; the focus-list boot, 11 tests, all passed):
 

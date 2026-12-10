@@ -519,8 +519,32 @@ typed list elements are never trusted (no element store is judged). Six passes o
 
 Keys: a field by declaring type and name (the image's field family), a proc by owner type, name and ordinal among that owner's
 definitions of the name in compile order (not the shape hash, which only the image can compute; a stale row finds no location or a
-second local of the name and is reported "not found"). The type-infer solve does not seed from it yet; it reports each row as agrees,
-narrows (what seeding would gain) or disjoint (the two share no value but null: a dead branch, or a bug in one of them).
+second local of the name and is reported "not found"). `type-infer --typed-check FILE` solves without it and reports each row as agrees,
+narrows (what seeding gains) or disjoint (the two share no value but null: a dead branch, or a bug in one of them).
+
+**Seeded (after E).** `type-infer --typed FILE` starts the solve from the sidecar: each found row caps its location (`Model::caps`,
+`typed::seed`): every value written there is met with the proven kind (bits outside it go, an object class outside it narrows to the
+classes under it), and a capped local is capped in the block's state too. `runtime/tools/type_infer_runs.sh` seeds the `today` run, so
+`today.table` (what the AOT generator reads) carries the proven kinds. The store check on the seeded table found 45 violating locations,
+all typed loop variables that filter (`for (var/T/x in L)` without `as anything`): the image stores every element into the variable and
+then tests it, so the variable's location does hold other values; a read after the test is a `T`. The sidecar now leaves those out
+(`ProcFacts::filtered`; strict reads still trust them): production locals 15,372 -> 11,034 rows (with tests 21,183 -> 16,170). Current
+master, production sidecar: fields 10,874 of 21,047, globals 1,376 of 1,386, locals 11,034 of 48,441, returns 549 of 1,025, parameters 0.
+
+One kind per location on `fluffstation.test.dmb`, today run with lists followed (`--typed-check` against `--typed`):
+
+| location | unseeded | seeded | unknown, unseeded -> seeded |
+|---|---:|---:|---:|
+| type fields | 10,697 of 27,804 | **11,006** | 16,664 -> 16,376 |
+| globals | 3,257 of 4,792 | **3,263** | 1,494 -> 1,465 |
+| locals | 62,462 of 163,971 | **62,949** | 81,423 -> 77,989 |
+| returns | 134,257 of 145,575 | **134,349** | 9,377 -> 9,229 |
+| parameters | 0 of 130,095 | 0 | 130,095 |
+
+Seeded, every found row agrees with the solve but 31 locals (a `/savefile` class the image's hierarchy does not name). The fixpoint
+takes 148 s seeded, 195 s unseeded. Store check (`explore` with `--features infer-check`, `BVM_INFER_CHECK_TABLE` = the seeded
+table, the focus-list boot): **305,158,664 stores checked, 0 violating locations** (first run, before the loop fix: 45). The boot's
+tests failed on a harness resource the native image lacks (`icons/obj/power_cells.dmi` has no bytes), not on the check.
 
 The cross-check on `fluffstation.test.dmb` (sidecar with `--with-tests`: 11,516 fields, 1,494 globals, 21,331 locals, 580 returns):
 
