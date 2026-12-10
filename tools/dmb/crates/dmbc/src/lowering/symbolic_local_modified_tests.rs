@@ -98,6 +98,7 @@ fn prepare<'a, R: Resolver>(
         relative_debug: capture.borrow().debug.clone().into(),
         required_types: Arc::clone(value.required_types_owner()),
         modified_recipes: recipes,
+        disk_id: None,
     };
     (record, value)
 }

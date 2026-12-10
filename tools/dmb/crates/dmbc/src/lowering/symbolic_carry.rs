@@ -799,6 +799,38 @@ impl SessionSymbolicMemo {
         }
         *held = Some(Arc::new(LoweringCarry { mark, rows }));
     }
+    /// Note every unit of the published carry in the dependency index under `world`, the answer world the request proved
+    /// them under: a new session (a daemon restart, a one-shot compile) then certifies each one's stored record by its id
+    /// instead of replaying its reads. A live session carries its units without a replay, so without this the index held
+    /// only what the session's first request and its relowered units noted, and a restart after body edits replayed
+    /// every read again. Once per world: the units a later request of the same world admits are noted when they are
+    /// written or replayed. Each record holds its stored form's id (`Record::disk_id`, set when it was written or
+    /// admitted from disk); a record without one (admitted from another session's resident store) is not noted.
+    pub(crate) fn note_carry_in_index(&self, index: &crate::dep_index::DepIndex, world: u128) {
+        let Some(owner) = self.publication.as_ref() else {
+            return;
+        };
+        let mut indexed = owner.indexed_world.lock().unwrap_or_else(|error| error.into_inner());
+        if *indexed == Some(world) {
+            return;
+        }
+        let Some(carry) = owner.carry.lock().unwrap_or_else(|error| error.into_inner()).clone() else {
+            return;
+        };
+        let _timer = dm_profile::detail_timer("lowering.carry.index");
+        let mut noted = 0usize;
+        for (_, record) in carry.rows.iter().flatten() {
+            if let Some(id) = record.disk_id {
+                index.note(world, id);
+                noted += 1;
+            }
+        }
+        crate::daemon_eprintln!(
+            "native lowering carry: {noted} of {} carried records noted in the dependency index under world {world:032x}",
+            carry.rows.len()
+        );
+        *indexed = Some(world);
+    }
 }
 
 #[cfg(test)]

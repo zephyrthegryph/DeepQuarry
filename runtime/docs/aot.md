@@ -744,3 +744,18 @@ interpreted boots ranged 43.5-53.9 s this session). 7,186 bodies, 7,888 procs in
 its procs' interpreted self time (bodies run once: 0.13 s against 10.46 s; run 1000+ times: 3.48 s against 40.2 s), so the loss
 is the out-of-line ops and the calls, not cold bodies. The `Generic` opcodes run most (interpreted boot): IterNext 8.9 M, PushVal
 of a non-scalar constant 6.6 M, GetVar 5.6 M, GetFlag 4.5 M (decoded now), SetCacheJmpIfNull 3.6 M, Length 2.0 M, IterLoad 1.9 M.
+
+**Which bodies never sleep (aot-8, toward native bodies).** `aot-gen --sleep --sleep-out FILE` lists each selected proc as
+`straight` or `may-sleep`. The analysis narrows by what it can see (`sleep.rs`: `..()` and `src.f()` by the owner's type,
+constants under `new` and `call()()`, the invoked operator names), and still clears only 610 of the 7,230 full-width procs (603
+bodies, 10.5 % of the calls into them). The roots are real: 81 procs with a sleeping opcode (`stoplag`, the kernel loop,
+prompts) and 264 `call(obj, name)` with a run-time name, and the framework's callbacks (`call(target, PROC_REF(x))` with the
+reference in a variable) reach every definition of every referenced name, so `/datum/New`, `/atom/Entered` and the operator
+procs all may sleep. A sound static "never sleeps" does not cover the hot code of this game.
+
+**More ops in place (aot-9).** Five more opcodes have decoded forms, the interpreter's `exec` arms calling the same `Vm` methods:
+`PushVal` of a type path or other non-scalar constant (`Fast::PushConst`, a value in hand from `aot::const_value`),
+`SetCacheJmpIfNull` (`Fast::SetCacheJz`: with the value in hand the body sets the Cache register, puts the frame's pc where the op
+goes, runs the pass check and jumps in place), `PushCache`/`PopCache` (the Cache register's save stack, values stay in hand) and
+`IsText` (in hand). Full width, one serial pair (16 cores, NORMAL, `CARGO_BUILD_JOBS=6`): init CPU 47.83 s interpreted, 52.53 s
+compiled (1.098; the compiled side was 55.66 s in aot-8); build 1,078 s.

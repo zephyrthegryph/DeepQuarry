@@ -2078,18 +2078,8 @@ impl Vm {
                 let v = Self::frame(fib).eval.clone();
                 push!(v)
             }
-            0x142 => {
-                let f = Self::frame(fib);
-                let c = f.cache.clone();
-                if f.cache_saved.capacity() == 0 {
-                    f.cache_saved = self.vec_pool.pop().unwrap_or_default();
-                }
-                f.cache_saved.push(c);
-            }
-            0x143 => {
-                let v = Self::frame(fib).cache_saved.pop().ok_or_else(|| Trap::Runtime("cache save stack underflow".into()))?;
-                self.set_cache(host, fib, v);
-            }
+            0x142 => self.push_cache(fib),
+            0x143 => self.pop_cache(host, fib)?,
             0x15b => {
                 let f = Self::frame(fib);
                 let c = f.cache_key.clone();
@@ -2104,12 +2094,7 @@ impl Vm {
             }
             0x13d | 0x13e => {
                 let v = pop!();
-                let null = v.is_null();
-                self.set_cache(host, fib, v);
-                if null {
-                    if op == 0x13d {
-                        push!(Value::Null);
-                    }
+                if self.set_cache_null(host, fib, v, op == 0x13d) {
                     jump!(target(insn, 0));
                 }
             }
