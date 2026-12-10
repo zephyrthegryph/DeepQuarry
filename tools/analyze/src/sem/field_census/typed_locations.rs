@@ -48,6 +48,10 @@ pub(super) struct ProcFacts {
     pub locals: BTreeMap<String, (Decl, bool)>,
     /// The declared return and whether every `return` was proven and nothing stored into `.`.
     pub ret: Option<(Decl, bool)>,
+    /// Typed loop variables that filter (`for (var/T/x in L)` without `as anything`): a read after the test holds a `T`, so strict
+    /// reads trust them, but the image stores every element into the variable before its `istype` test, so the variable's location
+    /// holds other values and no sidecar row is written (the store check found 45 such locations).
+    pub filtered: BTreeSet<String>,
 }
 
 /// Built-in vars the host keeps of their kind whatever code stores (it refuses another value).
@@ -194,7 +198,7 @@ pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
         for (n, (d, ok)) in &pf.locals {
             let Some(k) = kind_of(d, false) else { continue };
             l_all += 1;
-            if *ok {
+            if *ok && !pf.filtered.contains(n) {
                 l_ok += 1;
                 rows.push(format!("L\t{owner}\t{pname}\t{ord}\t{n}\t{k}"));
             }

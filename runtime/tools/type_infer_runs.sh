@@ -5,8 +5,9 @@
 # Run from the worktree root after a focused run built fluffstation.test.dmb, with target/lane/type-infer built. Writes
 # <out-dir>/<run>.txt (run stats), <out-dir>/today.table (the generator table), <out-dir>/byname.tsv (the by-name write sites)
 # and report.md. With the analyze binary built, it first writes <out-dir>/typed-locations.tsv (the store rule's proven declared types,
-# doc/rewrite/proposals/typed_fields.md section 7b; test code included, as in the test image) and the `today` run checks every row against
-# the inferred kinds (typed-locations lines in today.err).
+# doc/rewrite/proposals/typed_fields.md section 7b; test code included, as in the test image) and the `today` run starts from it: every
+# proven row caps its location before the solve (`--typed`, typed.rs `seed`), so today.table carries the proven kinds (typed-locations
+# lines in today.err). `--typed-check` instead of `--typed` solves unseeded and only compares.
 set -uo pipefail
 out="$1"; prof="${2:-}"
 mkdir -p "$out"

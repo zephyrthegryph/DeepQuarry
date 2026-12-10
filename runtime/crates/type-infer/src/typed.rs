@@ -2,7 +2,9 @@
 //! store rule (`analyze sem typed-locations`, tools/analyze/src/sem/field_census/typed_locations.rs) writes only the declared types it
 //! proved: every value a location can hold is of the declared kind or null. This reads those rows, finds each one's location in the
 //! image, and compares it with what the analysis infers. A proven row and an inferred kind that share no value is a bug in one of the
-//! two (the free cross-check); a proven row narrower than the inferred kind is what the table could seed.
+//! two (the free cross-check); a proven row narrower than the inferred kind is what the seed gains. `seed` caps each row's location
+//! before the solve (`Model::caps`, `type-infer --typed`), so the solve starts from the proof; `--typed-check` solves unseeded and
+//! only compares.
 //!
 //! Rows (tab-separated; `#` lines are comments): `F <declaring type> <var> <kind>`, `G <name> <kind>`,
 //! `L <owner type> <proc> <ordinal> <local> <kind>`, `R <owner type> <proc> <ordinal> <kind>`. `kind`: `num`, `text`, `path`, a type
@@ -15,7 +17,7 @@ use std::fmt::Write as _;
 use rustydream_image::ProcOwner;
 
 use crate::lattice::*;
-use crate::model::Model;
+use crate::model::{Cap, Model};
 
 /// The proven rows, keyed by symbols.
 #[derive(Default, Debug)]
@@ -65,7 +67,7 @@ pub enum Cross {
     NotFound,
 }
 
-/// The value bits (and object class, `ANY` for none) a row's kind allows, null included.
+/// The value bits (and object class, `ANY` for none) a row's kind allows, null included, and `HIDDEN` with a list or an object.
 fn kind_bits(m: &Model, kind: &str) -> (u16, Vec<u32>) {
     let mut bits = NULL;
     let mut classes = Vec::new();
@@ -85,6 +87,10 @@ fn kind_bits(m: &Model, kind: &str) -> (u16, Vec<u32>) {
                 classes.push(m.hier.by_path.get(k.as_bytes()).copied().unwrap_or(ANY));
             }
         }
+    }
+    if bits & (LIST | OBJ) != 0 {
+        // `initial()` of a list or object default built at creation (`Value::Hidden`) is a list or an object.
+        bits |= HIDDEN;
     }
     (bits, classes)
 }
@@ -112,49 +118,39 @@ pub struct Checked {
     pub counts: Vec<(&'static str, Cross, usize)>,
     /// (location, proven kind, inferred).
     pub disjoint: Vec<(String, String, String)>,
+    /// The first rows per class whose inferred kinds are wider than the proven kind: (location, proven kind, inferred).
+    pub narrows: Vec<(String, String, String)>,
     /// Rows with no location in the image, the first few per class (a stale sidecar or a key the two spell differently).
     pub missing: Vec<String>,
 }
 
-pub fn check(m: &Model, t: &Typed) -> Checked {
+/// One row with its location in the image (`None`: not found).
+pub struct Located<'t> {
+    pub class: &'static str,
+    pub label: String,
+    pub kind: &'t str,
+    pub loc: Option<u32>,
+}
+
+/// Every row with its location: fields by (declaring type, name); globals by name (a name two globals share is no one location);
+/// returns and locals by (owner, proc name, ordinal), a local by its name when the proc declares it once.
+pub fn locate<'t>(m: &Model, t: &'t Typed) -> Vec<Located<'t>> {
     let image = m.image;
-    let mut counts: HashMap<(&'static str, Cross), usize> = HashMap::new();
-    let mut disjoint = Vec::new();
-    let mut missing: Vec<String> = Vec::new();
-    let mut missing_per: HashMap<&str, usize> = HashMap::new();
-    let mut note = |class: &'static str, label: String, kind: &str, loc: Option<u32>| {
-        let c = match loc {
-            Some(l) => cross(m, kind, m.vals[l as usize]),
-            None => Cross::NotFound,
-        };
-        *counts.entry((class, c)).or_default() += 1;
-        if c == Cross::NotFound {
-            // The first few per class, global procs (`//proc/`) and type procs counted apart.
-            let n = missing_per.entry(if label.starts_with("//") { "global procs" } else { class }).or_default();
-            *n += 1;
-            if *n <= 8 {
-                missing.push(label.clone());
-            }
-        }
-        if c == Cross::Disjoint {
-            disjoint.push((label, kind.to_string(), m.hier.show(m.vals[loc.unwrap() as usize], image)));
-        }
-    };
+    let mut out = Vec::new();
     let mut fields: HashMap<(String, String), u32> = HashMap::new();
     for (i, f) in m.fields.fields.iter().enumerate() {
         fields.insert((crate::hier::type_label(image, f.root), image.text(f.name).to_string()), m.field_loc[i]);
     }
     for ((ty, name), kind) in &t.fields {
-        note("fields", format!("{ty}/var/{name}"), kind, fields.get(&(ty.clone(), name.clone())).copied());
+        out.push(Located { class: "fields", label: format!("{ty}/var/{name}"), kind, loc: fields.get(&(ty.clone(), name.clone())).copied() });
     }
     let mut globals: HashMap<String, Vec<u32>> = HashMap::new();
     for (g, d) in image.globals.iter().enumerate() {
         globals.entry(image.text(d.name).to_string()).or_default().push(m.global_loc[g]);
     }
     for (name, kind) in &t.globals {
-        // A name two globals share is not one location: not found.
         let loc = globals.get(name).filter(|v| v.len() == 1).map(|v| v[0]);
-        note("globals", format!("global {name}"), kind, loc);
+        out.push(Located { class: "globals", label: format!("global {name}"), kind, loc });
     }
     // Procs by (owner, name), in image order.
     let mut procs: HashMap<(String, String), Vec<u32>> = HashMap::new();
@@ -175,7 +171,7 @@ pub fn check(m: &Model, t: &Typed) -> Checked {
     let proc_of = |owner: &str, name: &str, ord: u32| procs.get(&(owner.to_string(), name.to_string())).and_then(|v| v.get(ord as usize)).copied();
     for ((owner, pname, ord), kind) in &t.returns {
         let loc = proc_of(owner, pname, *ord).map(|p| m.ret_loc(p));
-        note("returns", format!("{owner}/proc/{pname}#{ord} return"), kind, loc);
+        out.push(Located { class: "returns", label: format!("{owner}/proc/{pname}#{ord} return"), kind, loc });
     }
     for ((owner, pname, ord, local), kind) in &t.locals {
         let loc = proc_of(owner, pname, *ord).and_then(|p| {
@@ -187,12 +183,78 @@ pub fn check(m: &Model, t: &Typed) -> Checked {
                 _ => None,
             }
         });
-        note("locals", format!("{owner}/proc/{pname}#{ord} local {local}"), kind, loc);
+        out.push(Located { class: "locals", label: format!("{owner}/proc/{pname}#{ord} local {local}"), kind, loc });
+    }
+    out
+}
+
+pub fn check(m: &Model, t: &Typed) -> Checked {
+    let image = m.image;
+    let mut counts: HashMap<(&'static str, Cross), usize> = HashMap::new();
+    let mut disjoint = Vec::new();
+    let mut missing: Vec<String> = Vec::new();
+    let mut missing_per: HashMap<&str, usize> = HashMap::new();
+    let mut narrows = Vec::new();
+    let mut narrows_per: HashMap<&str, usize> = HashMap::new();
+    for r in locate(m, t) {
+        let c = match r.loc {
+            Some(l) => cross(m, r.kind, m.vals[l as usize]),
+            None => Cross::NotFound,
+        };
+        *counts.entry((r.class, c)).or_default() += 1;
+        if c == Cross::NotFound {
+            // The first few per class, global procs (`//proc/`) and type procs counted apart.
+            let n = missing_per.entry(if r.label.starts_with("//") { "global procs" } else { r.class }).or_default();
+            *n += 1;
+            if *n <= 8 {
+                missing.push(r.label.clone());
+            }
+        }
+        if c == Cross::Narrows {
+            let n = narrows_per.entry(r.class).or_default();
+            *n += 1;
+            if *n <= 6 {
+                narrows.push((r.label.clone(), r.kind.to_string(), m.hier.show(m.vals[r.loc.unwrap() as usize], image)));
+            }
+        }
+        if c == Cross::Disjoint {
+            disjoint.push((r.label, r.kind.to_string(), m.hier.show(m.vals[r.loc.unwrap() as usize], image)));
+        }
     }
     let mut counts: Vec<_> = counts.into_iter().map(|((k, c), n)| (k, c, n)).collect();
     counts.sort();
     disjoint.sort();
-    Checked { counts, disjoint, missing }
+    Checked { counts, disjoint, narrows, missing }
+}
+
+/// Seed the solve: every located row caps its location (`Model::caps`) before `solve()`, and the value already there is met with it.
+/// Returns, per row class, the rows seeded and the rows with no location. A location two rows name (a `var/global` field and its
+/// global) keeps the bits both allow and the classes of the narrower row.
+pub fn seed(m: &mut Model, t: &Typed) -> Vec<(&'static str, usize, usize)> {
+    let mut per: HashMap<&'static str, (usize, usize)> = HashMap::new();
+    let mut rows = Vec::new();
+    for r in locate(m, t) {
+        let e = per.entry(r.class).or_default();
+        match r.loc {
+            Some(l) => {
+                e.0 += 1;
+                rows.push((l, kind_bits(m, r.kind)));
+            }
+            None => e.1 += 1,
+        }
+    }
+    for (l, (bits, classes)) in rows {
+        let cap = match m.caps.remove(&l) {
+            Some(old) => Cap { bits: old.bits & bits, classes: if classes.contains(&ANY) { old.classes } else { classes } },
+            None => Cap { bits, classes },
+        };
+        m.caps.insert(l, cap);
+        let v = m.vals[l as usize];
+        m.vals[l as usize] = m.capped(l, v);
+    }
+    let mut out: Vec<_> = per.into_iter().map(|(k, (a, b))| (k, a, b)).collect();
+    out.sort();
+    out
 }
 
 /// The cross-check as report text: one line per (class, outcome), then the first disagreements.
@@ -204,6 +266,9 @@ pub fn report(c: &Checked) -> String {
     let _ = writeln!(s, "typed-locations: {} proven rows share no value with the inferred kinds", c.disjoint.len());
     for (l, k, v) in c.disjoint.iter().take(40) {
         let _ = writeln!(s, "  disjoint: {l}: proven {k}, inferred {v}");
+    }
+    for (l, k, v) in &c.narrows {
+        let _ = writeln!(s, "  narrows: {l}: proven {k}, inferred {v}");
     }
     for l in &c.missing {
         let _ = writeln!(s, "  not found: {l}");
