@@ -107,7 +107,8 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 /datum/capability/lib/occupant_pod/proc/victim_of(datum/act/op/A)
 	if(isliving(A.dragged))
 		return A.dragged
-	var/obj/item/grab/G = A.held
+	var/obj/item/held = A.held
+	var/obj/item/grab/G = held
 	if(istype(G))
 		return G.grab_target()
 	return isnull(A.held_provider()) ? A.actor : null
