@@ -1,7 +1,7 @@
 /// Calls whose proc is named at run time (runtime/docs/typed_contracts.md section 9, change 6).
 ///
 /// `call(D, name)` with a name the code computes is the one shared dispatch path below; a raw one is refused by the
-/// `named_call` lint. The guard admits a name only when the code takes a proc of that name as a value (a `PROC_REF()`,
+/// `open_call` lint (rule `unguarded`). The guard admits a name only when the code takes a proc of that name as a value (a `PROC_REF()`,
 /// `TYPE_PROC_REF()`, `GLOBAL_PROC_REF()`, a literal `call(o, "x")` / `hascall(o, "x")`: the generated `callable_procs()`), and a
 /// proc or verb path only when the code writes that path as a value (`callable_paths()`),
 /// and an argument only when it fits the declared type of the parameter it lands in (null always fits; an untyped

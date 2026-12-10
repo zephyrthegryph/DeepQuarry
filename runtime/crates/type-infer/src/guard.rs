@@ -8,7 +8,7 @@
 //! fits its declared type (and null). The interpreter models a call of one of those four procs at its call site with exactly that
 //! (`Interp::guarded_call`), and never follows the dispatch procs' own `call()`.
 //!
-//! The tables are read from the generated procs' code, so the model is the table the guard reads: `table["name"] = list(/T, list(/P1,
+//! The tables are read from the generated part procs' code (`callable_procs_part_1()`, ...), so the model is the table the guard reads: `table["name"] = list(/T, list(/P1,
 //! null, ...), ...)` and `table[/T/proc/x] = list(/P1, null, ...)`, the constants of each statement in push order.
 
 use std::collections::{HashMap, HashSet};
@@ -122,8 +122,10 @@ impl Guard {
         g.admin = find("call_named_admin");
         g.global_admin = find("call_global_admin");
         g.home = [g.named, g.named_list, g.admin, g.global_admin].into_iter().flatten().collect();
-        if let Some(t) = find("callable_procs") {
-            for (k, l) in rows(image, t as usize) {
+        // Each table is built by its part procs `<table>_part_<n>(table)`, in order (a later row of a name replaces an earlier one).
+        let parts = |table: &str| (1..).map_while(|n| find(&format!("{table}_part_{n}"))).flat_map(|t| rows(image, t as usize)).collect::<Vec<_>>();
+        {
+            for (k, l) in parts("callable_procs") {
                 let Item::Text(name) = k else { continue };
                 let mut rs = Vec::new();
                 for pair in l.chunks(2) {
@@ -136,8 +138,8 @@ impl Guard {
                 g.names.insert(crate::hier::name_key(&name), rs);
             }
         }
-        if let Some(t) = find("callable_paths") {
-            for (k, l) in rows(image, t as usize) {
+        {
+            for (k, l) in parts("callable_paths") {
                 let Item::Proc(q) = k else { continue };
                 if let Some(sig) = sig_of(&l) {
                     g.paths.insert(q, sig);

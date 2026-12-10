@@ -83,8 +83,12 @@ CAPABILITIES(/mob/proccall_handler)
 		return
 	var/mob/proccall_handler/handler = GLOB.AdminProcCallHandler
 	handler.add_caller(user)
-	. = with_actor(handler, world, TYPE_PROC_REF(/world, SDQL2_query), query_text, user, user, handler)
+	. = with_actor(handler, GLOBAL_PROC, GLOBAL_PROC_REF(userless_sdql_query), query_text, user, handler)
 	handler.remove_caller(user)
+
+/// The query of HandleUserlessSDQL(), run as the handler (`world` is no datum, so the guarded call cannot name its proc).
+/proc/userless_sdql_query(query_text, user, mob/proccall_handler/handler)
+	return world.SDQL2_query(query_text, user, user, handler)
 
 ADMIN_VERB(advanced_proc_call, R_DEBUG, "Advanced ProcCall", "Call a proc on any datum in the server.", ADMIN_CATEGORY_DEBUG_GAME)
 	user.callproc_blocking()
