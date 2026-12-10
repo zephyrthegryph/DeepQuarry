@@ -55,6 +55,55 @@ pub(super) fn same_source(new: &dyn ContributorSource, previous: &dyn Contributo
     }
 }
 
+/// A digest of exactly the rows `source` adds (`ContributorSource::rows`, in replay order): for a source whose rows are cheap
+/// to read (a string or list contributor, a base section, an initializer), stated as its `stored_digest`, so a restored
+/// session takes it as clean without diffing it. Equal rows give equal digests; the digest is compared only between
+/// processes of one compiler (the stored session is keyed by the compiler policy), so `Hash` of a key is a stable encoding.
+pub fn rows_digest(source: &dyn ContributorSource) -> u128 {
+    use std::hash::{Hash, Hasher};
+    struct Feed<'a>(&'a mut xxhash_rust::xxh3::Xxh3);
+    impl Hasher for Feed<'_> {
+        fn write(&mut self, bytes: &[u8]) {
+            self.0.update(bytes);
+        }
+        fn finish(&self) -> u64 {
+            unreachable!("only fed")
+        }
+    }
+    let mut rows = LinkInventory::default();
+    source.rows(&mut rows);
+    let mut hash = xxhash_rust::xxh3::Xxh3::new();
+    hash.update(b"dm-link-rows-v1\0");
+    let mut content = Vec::new();
+    let mut entries = 0u64;
+    for entry in rows.entry_iter() {
+        entries += 1;
+        entry.key.hash(&mut Feed(&mut hash));
+        content.clear();
+        entry.content.append_canonical(&mut content);
+        hash.update(&(content.len() as u64).to_le_bytes());
+        hash.update(&content);
+    }
+    hash.update(&entries.to_le_bytes());
+    let mut spellings = 0u64;
+    for (id, bytes) in rows.spelling_iter() {
+        spellings += 1;
+        hash.update(&id.bits().to_le_bytes());
+        hash.update(&(bytes.len() as u64).to_le_bytes());
+        hash.update(bytes);
+    }
+    hash.update(&spellings.to_le_bytes());
+    let mut slots = 0u64;
+    for slot in rows.slot_iter() {
+        slots += 1;
+        for id in [slot.symbol, slot.owner, slot.name] {
+            hash.update(&id.bits().to_le_bytes());
+        }
+    }
+    hash.update(&slots.to_le_bytes());
+    hash.digest128()
+}
+
 /// One stored contributor: its id, its source's digest, and its rows as positions in the parts' columns.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StoredContributor {
