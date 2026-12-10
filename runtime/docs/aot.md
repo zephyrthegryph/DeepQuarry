@@ -658,3 +658,20 @@ source, one thread), then `bworld` codegen 78.3 s (the bodies are generic over t
 three run one after another. The levers: bodies concrete over the world and split into several crates (front ends in
 parallel, an unchanged crate not rebuilt), and less emitted source per instruction (about 150 bytes now: a comment line and a
 call-compare-return per op).
+
+**Split build (aot-6, landed).** Eight shard crates and one helper table per host (`Building`, "Shards"). Same cap (cargo on
+4 cores, below normal, `CARGO_BUILD_JOBS=2`, one cargo build on the machine):
+
+| case | one crate | 8 shards + helper table |
+|---|---:|---:|
+| width 300, one proc added | ~110 s | 38.6 s (its shard 21 s, `game-aot` 2.6 s, `explore` link 11.4 s) |
+| width 300, every body regenerated | ~110 s | ~92 s |
+| width 1,500, full build (cargo wall) | 411 s | 363 s |
+
+What got worse: the `explore` link (4.3 s to about 12 s: nine more rlibs of generated code), and `bworld` compiles the helper
+table once (about 137 s of its codegen, paid only when `bvm` or `bworld` change, not when bodies do).
+
+**Bodies through the table are no slower** (width 300, 3 serial pairs each, the `.rsc` loaded, no `no bytes` error on any
+boot; init CPU medians off / on): split 46.48 / 52.48 (1.129), the one-crate build of the same list 43.59 / 50.44 (1.157). The
+on-minus-off gap is 6.0 s against 6.9 s. With resources the gap is larger than the resource-less boots showed (1.06): the bodies
+lose about 6 s of interpreter-thread CPU at width 300.
