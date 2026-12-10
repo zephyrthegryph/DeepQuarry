@@ -68,6 +68,10 @@ pub struct Runner {
     pub now: f32,
     pub failures: Vec<Failure>,
     pub fibers_run: u64,
+    /// Queue keys (`seq`) of the fibers suspended in the middle of their code, and the peaks ([`Self::suspended_peak`]).
+    suspended: std::collections::HashSet<u64>,
+    suspended_peak: usize,
+    suspended_depth_peak: usize,
     pub slices: u64,
     /// The main fiber's end: `Some(true)` returned, `Some(false)` failed.
     pub main_done: Option<bool>,
@@ -113,7 +117,7 @@ impl Runner {
         if vm.stackprof.is_some() {
             crate::stackdump::enable_ext();
         }
-        Self { vm, world, queue: BTreeMap::new(), seq: 0, now: 0.0, failures: Vec::new(), fibers_run: 0, slices: 0, main_done: None, sample_every: std::env::var("BWORLD_SAMPLE").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), last_sample: Instant::now(), live_every: std::env::var("BWORLD_LIVE_EVERY").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), live_started: Instant::now(), last_live: Instant::now(), fiber_dumps: std::env::var("BVM_FIBER_DUMP").map(|s| { let mut v: Vec<f32> = s.split(',').filter_map(|t| t.trim().parse().ok()).collect(); v.sort_by(|a, b| b.total_cmp(a)); v }).unwrap_or_default(), profile_base: None, serve_busy: Duration::ZERO }
+        Self { vm, world, queue: BTreeMap::new(), seq: 0, now: 0.0, failures: Vec::new(), fibers_run: 0, suspended: Default::default(), suspended_peak: 0, suspended_depth_peak: 0, slices: 0, main_done: None, sample_every: std::env::var("BWORLD_SAMPLE").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), last_sample: Instant::now(), live_every: std::env::var("BWORLD_LIVE_EVERY").ok().and_then(|s| s.parse::<f64>().ok()).map(Duration::from_secs_f64), live_started: Instant::now(), last_live: Instant::now(), fiber_dumps: std::env::var("BVM_FIBER_DUMP").map(|s| { let mut v: Vec<f32> = s.split(',').filter_map(|t| t.trim().parse().ok()).collect(); v.sort_by(|a, b| b.total_cmp(a)); v }).unwrap_or_default(), profile_base: None, serve_busy: Duration::ZERO }
     }
 
     fn failure(&self, e: &VmError) -> Failure {
@@ -127,10 +131,22 @@ impl Runner {
         }
     }
 
-    fn enqueue(&mut self, at: f32, fiber: Fiber, main: bool) {
+    /// `suspended`: the fiber stopped in the middle of its code (a sleep, a yield, a nested call that slept) rather than not having
+    /// started (a spawn): it would hold a native stack of its own (`runtime/docs/aot.md` "Native bodies", the peak count).
+    fn enqueue(&mut self, at: f32, fiber: Fiber, main: bool, suspended: bool) {
         let at = if at.is_nan() || at < self.now { self.now } else { at };
         self.seq += 1;
+        if suspended {
+            self.suspended.insert(self.seq);
+            self.suspended_peak = self.suspended_peak.max(self.suspended.len());
+            self.suspended_depth_peak = self.suspended_depth_peak.max(fiber.backtrace().len());
+        }
         self.queue.insert((at.to_bits(), self.seq), (fiber, main));
+    }
+
+    /// The most fibers suspended in the middle of their code at once, and the deepest of them (frames).
+    pub fn suspended_peak(&self) -> (usize, usize) {
+        (self.suspended_peak, self.suspended_depth_peak)
     }
 
     pub fn live_fibers(&self) -> usize {
@@ -148,7 +164,7 @@ impl Runner {
     /// Queue a call; it runs when `drain` reaches it.
     pub fn call(&mut self, proc: ProcId, src: Value, args: Vec<Value>, main: bool) {
         let fiber = self.vm.spawn_call(&mut self.world, proc, src, Value::Null, args);
-        self.enqueue(self.now, fiber, main);
+        self.enqueue(self.now, fiber, main, false);
     }
 
     /// Run fibers on the world clock until the queue is empty, `deadline`
@@ -208,6 +224,7 @@ impl Runner {
             }
             self.world.time = self.now;
             self.slices += 1;
+            self.suspended.remove(&key.1);
             SLICE_STARTED_MS.store(epoch().elapsed().as_millis() as u64 + 1, std::sync::atomic::Ordering::Relaxed);
             // A digest run yields only when a fiber sleeps or ends (`digest.rs`: the interleaving may not depend on instruction counts).
             let budget = if self.world.digest.is_some() { u64::MAX } else { SLICE };
@@ -226,10 +243,11 @@ impl Runner {
                 self.last_live = Instant::now();
                 self.print_live();
             }
-            let mut children = fiber.take_spawned();
-            children.extend(self.vm.take_detached());
-            for (delay, child) in children {
-                self.enqueue(self.now + delay.max(0.0), child, false);
+            for (delay, child) in fiber.take_spawned() {
+                self.enqueue(self.now + delay.max(0.0), child, false, false);
+            }
+            for (delay, child) in self.vm.take_detached() {
+                self.enqueue(self.now + delay.max(0.0), child, false, true);
             }
             match out {
                 Ok(Outcome::Done(_)) => {
@@ -244,7 +262,7 @@ impl Runner {
                 Ok(Outcome::Sleep(d)) => {
                     // A sleep ends on a tick boundary no earlier than the next tick.
                     let wake = self.now + d.max(0.0);
-                    self.enqueue(wake, fiber, main);
+                    self.enqueue(wake, fiber, main, true);
                 }
                 Ok(Outcome::Yield) => {
                     if self.sample_every.is_some_and(|e| self.last_sample.elapsed() >= e) {
@@ -253,7 +271,7 @@ impl Runner {
                         let top: Vec<String> = frames.iter().rev().take(5).map(|(p, pc)| format!("{} pc {pc}", self.world.proc_label(*p))).collect();
                         eprintln!("[boot-image] sample at tick {}: {}", self.now, top.join(" <- "));
                     }
-                    self.enqueue(self.now, fiber, main)
+                    self.enqueue(self.now, fiber, main, true)
                 }
                 Err(e) => {
                     self.fibers_run += 1;
@@ -284,10 +302,11 @@ impl Runner {
         SLICE_STARTED_MS.store(epoch().elapsed().as_millis() as u64 + 1, std::sync::atomic::Ordering::Relaxed);
         let out = self.vm.run(&mut self.world, &mut fiber, SLICE);
         SLICE_STARTED_MS.store(0, std::sync::atomic::Ordering::Relaxed);
-        let mut children = fiber.take_spawned();
-        children.extend(self.vm.take_detached());
-        for (delay, child) in children {
-            self.enqueue(self.now + delay.max(0.0), child, false);
+        for (delay, child) in fiber.take_spawned() {
+            self.enqueue(self.now + delay.max(0.0), child, false, false);
+        }
+        for (delay, child) in self.vm.take_detached() {
+            self.enqueue(self.now + delay.max(0.0), child, false, true);
         }
         match out {
             Ok(Outcome::Done(v)) => {
@@ -295,11 +314,11 @@ impl Runner {
                 Some(v)
             }
             Ok(Outcome::Sleep(d)) => {
-                self.enqueue(self.now + d.max(0.0), fiber, false);
+                self.enqueue(self.now + d.max(0.0), fiber, false, true);
                 None
             }
             Ok(Outcome::Yield) => {
-                self.enqueue(self.now, fiber, false);
+                self.enqueue(self.now, fiber, false, true);
                 None
             }
             Err(e) => {
@@ -330,7 +349,7 @@ impl Runner {
         // A login runs `client/New` and `mob/Login` synchronously (`client.rs`): what they `spawn` waits in the VM's detached
         // list; it joins the queue here, since no fiber of the queue may run to collect it.
         for (delay, child) in self.vm.take_detached() {
-            self.enqueue(self.now + delay.max(0.0), child, false);
+            self.enqueue(self.now + delay.max(0.0), child, false, true);
         }
     }
 

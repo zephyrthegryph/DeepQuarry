@@ -469,7 +469,7 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
         );
     }
     eprintln!(
-        "[boot-image] boot: global init {}, world/New {}, ticks {}, fibers finished {}, still queued {}, timed out {}",
+        "[boot-image] boot: global init {}, world/New {}, ticks {}, fibers finished {}, still queued {}, timed out {}, suspended at peak {} (deepest {} frames)",
         if outcome.global_init.is_none() { "ok" } else { "FAILED" },
         match (outcome.world_new_started, outcome.world_new_returned, &outcome.world_new_failure) {
             (false, _, _) => "not started".to_string(),
@@ -480,7 +480,9 @@ fn run_inner(opts: &BootOptions) -> Result<(), String> {
         outcome.ticks,
         runner.fibers_run,
         runner.live_fibers(),
-        outcome.timed_out
+        outcome.timed_out,
+        runner.suspended_peak().0,
+        runner.suspended_peak().1
     );
 
     // Census for stage 4/5.
