@@ -535,8 +535,8 @@ It found three faults on the way, all fixed before landing: the reader keyed pro
 it), not the path; a proc that declares a local name twice (`var/obj/item/x` in one loop, `var/x` in another) was one census entry, so
 the second declaration's stores were judged against the first's type (the strict pass now trusts no redeclared local); and the base
 space critter evolved into a type that does not exist (step D). The four disjoint rows are dead branches: `istype(load,
-/datum/vehicle_dummy_load)` on a vehicle whose `load` is `/atom/movable` (the trolley's dummy load is refused by `set_var_by_name`, so
-loading an object onto a trolley always fails today) and `isobserver()` of a `/mob/living/carbon/human`. Not found: test and benchmark
+/datum/vehicle_dummy_load)` on a vehicle whose `load` is `/atom/movable` (the trolley's dummy load was refused by `set_var_by_name`, so
+loading a machine onto a trolley always failed; the machine is now the load itself, inside the trolley, and the dummy type is gone) and `isobserver()` of a `/mob/living/carbon/human`. Not found: test and benchmark
 code the test image leaves out, locals declared in `#if` branches, and procs whose definitions the image counts differently (`Move`,
 `New`). Not verified: a savefile object read (`F >> obj`) writes the object's saved vars without a store the rule sees.
 
