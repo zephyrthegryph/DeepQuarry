@@ -568,13 +568,9 @@ impl SessionRecords {
             exact,
             now_ns,
             generated_outputs,
-            |record| {
-                observer(record);
-                true
-            },
+            observer,
             &mut None,
             &mut Vec::new(),
-            &mut 0,
         )
     }
     /// As above, sharing one directory-proof capture across the records of a
@@ -587,13 +583,11 @@ impl SessionRecords {
         exact: bool,
         now_ns: u128,
         generated_outputs: &std::collections::BTreeSet<std::path::PathBuf>,
-        // Sees the decoded record first; false leaves it unvalidated (`Ok(None)`): the caller knows it cannot be served.
-        observer: impl FnOnce(&Record) -> bool,
+        // Sees the decoded record first.
+        observer: impl FnOnce(&Record),
         shared: &mut Option<std::sync::Arc<crate::filesystem_proofs::BulkFileSystemProofs>>,
         // Files an earlier record of this request found changed, with their content on disk now (`None`: the file is gone).
         rejected: &mut Vec<(PathBuf, Option<u128>)>,
-        // The most files any rejected record found re-stamped (`Validation::restamped`).
-        restamped: &mut usize,
     ) -> io::Result<Option<ValidatedRecord>> {
         let started = std::time::Instant::now();
         let Some(mut record) = self.prior(id)? else {
@@ -603,11 +597,8 @@ impl SessionRecords {
             record_decode: started.elapsed(),
             ..ValidationTimings::default()
         };
-        let wanted = observer(&record);
+        observer(&record);
         dm_profile::request_mark("session.record_loaded");
-        if !wanted {
-            return Ok(None);
-        }
         #[cfg(test)]
         RECORDS_PROVEN.with(|proven| proven.set(proven.get() + 1));
         // An earlier record of this request was rejected because a file's content differs from the disk, and its proof read
@@ -661,7 +652,6 @@ impl SessionRecords {
         dm_profile::request_mark("session.inputs_validated");
         timings.proofs = proofs.counts();
         if !validation.unchanged() {
-            *restamped = (*restamped).max(validation.restamped);
             for path in &validation.changed {
                 // A changed file input: `inputs` holds the content it read on disk, or nothing when the file is gone.
                 if record.inputs.recorded_content(path).is_some() {

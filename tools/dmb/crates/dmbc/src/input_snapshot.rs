@@ -575,9 +575,6 @@ pub struct InputSnapshot {
 pub struct Validation {
     pub changed: Vec<PathBuf>,
     pub rehashed: usize,
-    /// Files whose stamp differs from the recorded one: one or two for an edit, nearly every file when another worktree's
-    /// checkout of the same tree took this one's place.
-    pub restamped: usize,
 }
 
 impl Validation {
@@ -1290,7 +1287,6 @@ impl InputSnapshot {
                 }
                 Err(error) => return Err(error),
             };
-            report.restamped += usize::from(stamp != old.stamp);
             if exact || old.stamp.file_id.is_none() || stamp != old.stamp || racy {
                 to_hash.push((path, old));
             }
@@ -1449,7 +1445,6 @@ impl InputSnapshot {
                 }
                 Err(error) => return Err(error),
             };
-            report.restamped += usize::from(stamp != old.stamp);
             if exact || old.stamp.file_id.is_none() || stamp != old.stamp || racy {
                 to_hash.push((path, old));
             } else {
