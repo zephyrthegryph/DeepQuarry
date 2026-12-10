@@ -519,6 +519,7 @@ fn finish_frozen_inventory(
             namespace: Namespace::Proc,
             occurrence: 0,
         };
+        let freeze_timer = dm_profile::detail_timer("link.initializers.freeze");
         let contribution = initializer_contribution::freeze_current(
             &unit,
             context,
@@ -526,56 +527,50 @@ fn finish_frozen_inventory(
             external,
             freeze_detail,
         )?;
+        drop(freeze_timer);
         let frozen = Arc::clone(&contribution.frozen);
-        let mut content = b"dm-initializer-code-v1\0".to_vec();
-        match &unit.coverage {
-            crate::initialization_artifact::InitializationCoverage::DeclarationWrites(_)
-            | crate::initialization_artifact::InitializationCoverage::DeclarationPresence(_) => {
-                content.push(0)
-            }
-            crate::initialization_artifact::InitializationCoverage::MapAssignments {
-                count,
-                canonical_body,
-            } => {
-                content.push(1);
-                content.extend_from_slice(&count.to_le_bytes());
-                content.extend_from_slice(&(canonical_body.len() as u64).to_le_bytes());
-                content.extend_from_slice(canonical_body);
-            }
-            crate::initialization_artifact::InitializationCoverage::ModifiedAssignments {
-                count,
-                canonical_body,
-            } => {
-                content.push(2);
-                content.extend_from_slice(&count.to_le_bytes());
-                content.extend_from_slice(&(canonical_body.len() as u64).to_le_bytes());
-                content.extend_from_slice(canonical_body);
-            }
-        }
-        let shared_code = frozen.shared_code();
-        content.extend_from_slice(&(shared_code.canonical_len() as u64).to_le_bytes());
-        let mut suffix = Vec::new();
-        for name in &unit.code.procedure.local_names {
-            suffix.extend_from_slice(&(name.len() as u64).to_le_bytes());
-            suffix.extend_from_slice(name.as_bytes());
-        }
         let debug_origins: crate::debug_sources::FrozenDebugOrigins = unit.debug_origins.into();
+        let coverage = link_sources::CoverageContent::of(&unit.coverage);
         let id = dm_link::session::ContributorId::Keyed(key);
-        sources.push(dm_link::session::Contributor {
-            id,
-            source: previous.reuse(
-                sources.len(),
-                id,
+        let local_names = &unit.code.procedure.local_names;
+        // The session's held source adds exactly these rows when it was built from the same frozen contribution, owner,
+        // debug paths, coverage and local names: it is taken without building the content again.
+        let held = previous.at(sources.len(), id, |held| {
+            held.as_any()
+                .downcast_ref::<link_sources::InitializerLinkSource>()
+                .is_some_and(|held| {
+                    Arc::ptr_eq(&held.contribution, &contribution)
+                        && held.key == key
+                        && held.owner == owner
+                        && held.coverage == coverage
+                        && held.local_names == *local_names
+                        && held.debug.same_paths(&debug_origins)
+                })
+        });
+        let source = match held {
+            Some(held) => held,
+            None => {
+                let mut content = b"dm-initializer-code-v1\0".to_vec();
+                coverage.write(&mut content);
+                let shared_code = frozen.shared_code();
+                content.extend_from_slice(&(shared_code.canonical_len() as u64).to_le_bytes());
+                let mut suffix = Vec::new();
+                for name in local_names {
+                    suffix.extend_from_slice(&(name.len() as u64).to_le_bytes());
+                    suffix.extend_from_slice(name.as_bytes());
+                }
                 Arc::new(link_sources::InitializerLinkSource {
-                    local_names: unit.code.procedure.local_names.clone(),
+                    local_names: local_names.clone(),
                     owner,
                     contribution: Arc::clone(&contribution),
                     debug: debug_origins.clone(),
                     key,
+                    coverage,
                     content: dm_link::EntryContent::symbolic(content.into(), shared_code, suffix.into()),
-                }),
-            ),
-        });
+                })
+            }
+        };
+        sources.push(dm_link::session::Contributor { id, source });
         initializers.push(FrozenInitializer {
             identity,
             coverage: unit.coverage,
@@ -609,67 +604,22 @@ fn finish_frozen_inventory(
         }
         .shared_lists();
         drop(lists_timer);
-        let list = |strings: &Arc<[Arc<[u8]>]>| -> Arc<dyn dm_link::session::ContributorSource> {
-            Arc::new(link_sources::StringListSource {
-                strings: Arc::clone(strings),
-            })
-        };
-        let mut listed = 0usize;
-        // One contributor per class: its strings and its list rows (lane 12). Classes with strings first, in listing
-        // order, then classes that only write lists, in path order.
-        let class_slots: std::collections::HashMap<SymbolId, &Arc<[u32]>> =
-            lists.class_lists.iter().map(|(path, slots)| (*path, slots)).collect();
-        let no_slots: Arc<[u32]> = Arc::from(Vec::new());
-        let no_strings: Arc<[Arc<[u8]>]> = Arc::from(Vec::new());
-        let mut list_rows = 0usize;
-        let mut class_source = |path: SymbolId, strings: &Arc<[Arc<[u8]>]>, slots: &Arc<[u32]>| {
-            list_rows += slots.len();
-            let id = dm_link::session::ContributorId::Keyed(Key::Type(path));
-            sources.push(dm_link::session::Contributor {
-                id,
-                source: previous.reuse(
-                    sources.len(),
-                    id,
-                    Arc::new(link_sources::ClassLinkSource {
-                        path,
-                        strings: Arc::clone(strings),
-                        lists: Arc::clone(slots),
-                    }),
-                ),
-            });
-        };
-        let mut with_strings = std::collections::HashSet::new();
-        for (path, strings) in &lists.classes {
-            listed += strings.len();
-            with_strings.insert(*path);
-            class_source(*path, strings, class_slots.get(path).copied().unwrap_or(&no_slots));
-        }
-        for (path, slots) in &lists.class_lists {
-            if !with_strings.contains(path) {
-                class_source(*path, &no_strings, slots);
-            }
-        }
-        list_rows += lists.side_lists.len();
-        sources.push(dm_link::session::Contributor {
-            id: dm_link::session::ContributorId::Base(4),
-            source: Arc::new(link_sources::SideListSource {
-                lists: Arc::clone(&lists.side_lists),
-            }),
+        // The contributors depend on the lists alone (each source is compared with the session's held one when built), so
+        // a request that reuses the lists reuses its contributors whole: no class is visited.
+        let mut built = false;
+        let class_contributors = lists.link_contributors.get_or_init(|| {
+            built = true;
+            class_string_contributors(&lists, &previous, sources.len())
         });
-        let counts = [
+        sources.extend(class_contributors.iter().cloned());
+        dm_profile::detail_note(format_args!(
+            "detail link.class_strings: classes={} headers={} configuration={} statics={} contributors={} ({})",
+            lists.classes.len(),
             lists.headers.len(),
             lists.configuration.len(),
             lists.statics.len(),
-        ];
-        for (base, strings) in [(1, &lists.headers), (2, &lists.configuration), (3, &lists.statics)] {
-            sources.push(dm_link::session::Contributor {
-                id: dm_link::session::ContributorId::Base(base),
-                source: list(strings),
-            });
-        }
-        dm_profile::detail_note(format_args!(
-            "detail link.class_strings: classes={listed} headers={} configuration={} statics={} class_lists={list_rows}",
-            counts[0], counts[1], counts[2]
+            class_contributors.len(),
+            if built { "built" } else { "kept with the lists" },
         ));
     }
     // The session's contributor map is shared with `previous` until here: released before the session writes it.
@@ -692,6 +642,61 @@ fn finish_frozen_inventory(
         helpers,
         initializers,
     })
+}
+/// The link contributors of the class string lists: one per class (its strings and its list rows, lane 12; classes with
+/// strings first, in listing order, then classes that only write lists, in path order), then the side lists, headers,
+/// configuration and statics. `first` is the position of the first one among the request's contributors.
+fn class_string_contributors(
+    lists: &crate::class_projection::string_demands::ClassStringLists,
+    previous: &link_sources::PreviousOrder,
+    first: usize,
+) -> Arc<[dm_link::session::Contributor]> {
+    let mut sources = Vec::with_capacity(lists.classes.len() + lists.class_lists.len() + 4);
+    let class_slots: std::collections::HashMap<SymbolId, &Arc<[u32]>> =
+        lists.class_lists.iter().map(|(path, slots)| (*path, slots)).collect();
+    let no_slots: Arc<[u32]> = Arc::from(Vec::new());
+    let no_strings: Arc<[Arc<[u8]>]> = Arc::from(Vec::new());
+    let mut class_source = |sources: &mut Vec<dm_link::session::Contributor>,
+                            path: SymbolId,
+                            strings: &Arc<[Arc<[u8]>]>,
+                            slots: &Arc<[u32]>| {
+        let id = dm_link::session::ContributorId::Keyed(Key::Type(path));
+        let source = previous.reuse(
+            first + sources.len(),
+            id,
+            Arc::new(link_sources::ClassLinkSource {
+                path,
+                strings: Arc::clone(strings),
+                lists: Arc::clone(slots),
+            }),
+        );
+        sources.push(dm_link::session::Contributor { id, source });
+    };
+    let mut with_strings = std::collections::HashSet::new();
+    for (path, strings) in &lists.classes {
+        with_strings.insert(*path);
+        class_source(&mut sources, *path, strings, class_slots.get(path).copied().unwrap_or(&no_slots));
+    }
+    for (path, slots) in &lists.class_lists {
+        if !with_strings.contains(path) {
+            class_source(&mut sources, *path, &no_strings, slots);
+        }
+    }
+    sources.push(dm_link::session::Contributor {
+        id: dm_link::session::ContributorId::Base(4),
+        source: Arc::new(link_sources::SideListSource {
+            lists: Arc::clone(&lists.side_lists),
+        }),
+    });
+    for (base, strings) in [(1, &lists.headers), (2, &lists.configuration), (3, &lists.statics)] {
+        sources.push(dm_link::session::Contributor {
+            id: dm_link::session::ContributorId::Base(base),
+            source: Arc::new(link_sources::StringListSource {
+                strings: Arc::clone(strings),
+            }),
+        });
+    }
+    sources.into()
 }
 fn procedure_content(
     lowered: &LoweredUnit,

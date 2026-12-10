@@ -768,7 +768,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
             key.update(&links.engine.identity().to_le_bytes());
             key.update(&declarations.resource_search_context.unwrap_or(0).to_le_bytes());
             key.update(&[u8::from(declarations.resource_search_context.is_some())]);
-            key.update(&crate::stage_reuse::declaration_inputs(frontend, executor).to_le_bytes());
+            key.update(&crate::stage_reuse::declaration_text(frontend).to_le_bytes());
             // Initializer code links resources by content key, and the stage does not read them through the answer
             // table: a changed resource file must run the stage again (else it links a key the tables no longer bind).
             key.update(&non_text.and_then(|stage| stage.resource_contents()).unwrap_or(0).to_le_bytes());
@@ -780,6 +780,15 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         stages.initializers(key, memo.and_then(|memo| memo.query_db()?.answers_version()))
     });
     drop(detail_phase);
+    // The retained products at this revision's positions (`stage_reuse::place`): moved by the front end's delta, or None
+    // when a positional entry has no place (the stage runs).
+    let reused = reused.and_then(|products| crate::stage_reuse::place(products, frontend, executor));
+    // `DMB_INIT_VERIFY=1`: products whose positions were moved are compared with the stage run in full.
+    let verify_placed = match &reused {
+        Some((products, crate::stage_reuse::Placed::Moved { .. })) if init_verify() => Some(std::sync::Arc::clone(products)),
+        _ => None,
+    };
+    let reused = if verify_placed.is_some() { None } else { reused.map(|(products, _)| products) };
     let (initializer_units, mut projection, mut warnings, pending_modified_defaults) = match reused
     {
         Some(products) => {
@@ -926,13 +935,34 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
             }
             drop(detail_phase);
             if let (Some((stages, key)), Ok(defaults)) = (initializer_stage, &pending_modified_defaults) {
-                stages.keep_initializers(std::sync::Arc::new(crate::stage_reuse::InitializerProducts {
+                let products = crate::stage_reuse::InitializerProducts {
                     key,
+                    positions: crate::stage_reuse::Positions::capture(
+                        frontend,
+                        executor,
+                        &initialization.units,
+                        &warnings,
+                        defaults,
+                    ),
                     units: initialization.units.clone(),
                     projection: projection.clone(),
                     warnings: warnings.clone(),
                     modified_defaults: defaults.clone(),
-                }));
+                };
+                if let Some(placed) = &verify_placed {
+                    match crate::stage_reuse::positions_differ(placed, &products) {
+                        None => crate::daemon_eprintln!(
+                            "native init positions verify: moved products equal the stage run in full ({} units, {} warnings, {} default seeds)",
+                            products.units.len(),
+                            products.warnings.len(),
+                            products.modified_defaults.len()
+                        ),
+                        Some(difference) => crate::daemon_eprintln!(
+                            "native init positions verify: MISMATCH: {difference}"
+                        ),
+                    }
+                }
+                stages.keep_initializers(std::sync::Arc::new(products));
             }
             (initialization.units, projection, warnings, pending_modified_defaults)
         }
@@ -1275,6 +1305,11 @@ fn verify_kept_units(
     );
 }
 
+/// `DMB_INIT_VERIFY=1` (also read by the classification and the method roster).
+fn init_verify() -> bool {
+    static VERIFY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *VERIFY.get_or_init(|| std::env::var_os("DMB_INIT_VERIFY").is_some_and(|value| value == "1"))
+}
 /// `DMB_STARTUP_PLAN_VERIFY=1`: when the initializer stage runs, its plan's symbol table must be the capture's one, which
 /// every stage after it reads in its place (a reused stage builds no plan).
 fn verify_plan_symbols() -> bool {
