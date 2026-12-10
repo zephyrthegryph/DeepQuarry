@@ -36,6 +36,7 @@
 /// their existing setup-before-drop ordering. Rejected constructors run neither phase.
 /// mapload = TRUE: the hook is x(mapload) and returns an init hint (see the head of this file).
 /proc/setup(handler, with_params = FALSE, mapload = FALSE, early = FALSE)
+	PROC_SLOT(handler)
 	if(!istext(handler))
 		declare_report("setup(): the hook is PROC_REF(x), got [handler]")
 		return null
@@ -59,7 +60,7 @@
 		return FALSE
 	for(var/handler in P.setup_rows_early)
 		try
-			call_named(A, handler)
+			PLANNED_CALL(A, handler)()
 		catch(var/exception/e)
 			report_caught_exception(e, "setup([handler], early = TRUE) on [A.type]")
 		if(QDELETED(A))
@@ -105,14 +106,14 @@ GLOBAL_REAL_VAR(list/setup_pending)
 		BOOT_PHASE_BEGIN(bp_handler)
 		if(handler)
 			if(row[3])
-				var/hint = call_named(holder, handler, mapload)
+				var/hint = PLANNED_CALL(holder, handler)(mapload)
 				if(hint == INITIALIZE_HINT_QDEL)
 					log_world("setup([handler]) on [holder.type] returned INITIALIZE_HINT_QDEL (mapload=[mapload ? 1 : 0]): the instance is discarded")
 					return INITIALIZE_HINT_QDEL
 				if(!isnull(hint) && hint != INITIALIZE_HINT_NORMAL)
 					stack_trace("setup([handler]) on [holder.type] returned init hint [hint]; only INITIALIZE_HINT_NORMAL and INITIALIZE_HINT_QDEL are supported there")
 			else
-				call_named(holder, handler)
+				PLANNED_CALL(holder, handler)()
 		else if(!isnull(row[2]) && isatom(holder))
 			var/atom/A = holder
 			var/prefix = row[2]

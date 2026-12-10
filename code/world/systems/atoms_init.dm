@@ -49,7 +49,7 @@
 			var/datum/lifeform_plan/early_plan = lifeform_plans[A.type]
 			for(var/handler in early_plan.setup_rows_early)
 				try
-					call_named(A, handler)
+					PLANNED_CALL(A, handler)()
 				catch(var/exception/early_error)
 					report_caught_exception(early_error, "setup([handler], early = TRUE) on [A.type]")
 				if(QDELETED(A))
@@ -207,7 +207,7 @@
 		var/datum/lifeform_plan/early_plan = lifeform_plans[A.type]
 		for(var/handler in early_plan.setup_rows_early)
 			try
-				call_named(A, handler)
+				PLANNED_CALL(A, handler)()
 			catch(var/exception/early_error)
 				report_caught_exception(early_error, "setup([handler], early = TRUE) on [A.type]")
 			if(QDELETED(A))
@@ -311,14 +311,14 @@
 		var/handler = row[1]
 		if(handler)
 			if(row[3])
-				var/hint = call_named(A, handler, mapload)
+				var/hint = PLANNED_CALL(A, handler)(mapload)
 				if(hint == INITIALIZE_HINT_QDEL)
 					log_world("setup([handler]) on [A.type] returned INITIALIZE_HINT_QDEL (mapload=[mapload ? 1 : 0]): the instance is discarded")
 					return INITIALIZE_HINT_QDEL
 				if(!isnull(hint) && hint != INITIALIZE_HINT_NORMAL)
 					stack_trace("setup([handler]) on [A.type] returned init hint [hint]; only INITIALIZE_HINT_NORMAL and INITIALIZE_HINT_QDEL are supported there")
 			else
-				call_named(A, handler)
+				PLANNED_CALL(A, handler)()
 		else if(!isnull(row[2]))
 			var/prefix = row[2]
 			if(istext(prefix) && hascall(A, prefix))
