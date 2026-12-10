@@ -19,7 +19,7 @@ CAPABILITIES(/datum/generated_room_placement)
 /datum/generated_room_solution
 	var/definition_id
 	var/module_id
-	var/floor_type = /turf/simulated/floor/tiled
+	var/floor_type = /turf/simulated/floor/tiled //: path
 	var/accent_color = COLOR_WHITE as text
 	var/aesthetic_id = "general" as text
 	var/trim_density = 0 as num
@@ -242,7 +242,7 @@ CAPABILITIES(/datum/generated_station_materialization)
 /// creates no machinery: utility and room-content passes can safely follow it.
 /datum/generated_station_materializer
 	var/tmp/datum/generated_station_spec/spec
-	var/z_level
+	var/z_level as num|null
 	var/min_x
 	var/min_y
 	var/max_x

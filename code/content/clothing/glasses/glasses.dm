@@ -26,7 +26,7 @@ BLIND     // can't see anything
 	var/activation_sound = SFX_ITEMS_GOGGLES_CHARGE as text|null
 	var/tmp/atom/movable/screen/overlay
 	/// The shared global HUD screen these glasses lay over the view (a /datum/global_hud var name), when overlay holds none of its own.
-	var/hud_overlay
+	var/hud_overlay as text|null
 	var/list/away_planes //Holder for disabled planes
 	resistance_flags = FIRE_PROOF
 
@@ -199,7 +199,7 @@ CAPABILITIES(/obj/item/clothing/glasses/night)
 	desc = "Yarr."
 	icon_state = "eyepatch"
 	item_state_slots = list(slot_r_hand_str = "blindfold", slot_l_hand_str = "blindfold")
-	var/eye = null
+	var/eye = null as num|null
 
 CAPABILITIES(/obj/item/clothing/glasses/eyepatch)
 	configure(item_worn(covers = 0))
@@ -223,7 +223,7 @@ CAPABILITIES(/obj/item/clothing/glasses/eyepatch)
 	desc = "A simple eyepatch made of a strip of cloth tied around the head."
 	icon_state = "eyepatch_white"
 	item_state_slots = list(slot_r_hand_str = "blindfold", slot_l_hand_str = "blindfold")
-	var/eye = null
+	var/eye = null as num|null
 
 CAPABILITIES(/obj/item/clothing/glasses/eyepatchwhite)
 	configure(item_worn(covers = 0))

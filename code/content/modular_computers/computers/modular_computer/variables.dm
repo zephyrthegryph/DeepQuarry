@@ -25,9 +25,9 @@
 	icon = null												// This thing isn't meant to be used on it's own. Subtypes should supply their own icon.
 	var/overlay_icon = null									// Icon file used for overlays
 	icon_state = null
-	var/icon_state_unpowered = null							// Icon state when the computer is turned off
+	var/icon_state_unpowered = null as text|null							// Icon state when the computer is turned off
 	var/icon_state_menu = "menu" as text							// Icon state overlay when the computer is turned on, but no program is loaded that would override the screen.
-	var/icon_state_screensaver = null
+	var/icon_state_screensaver = null as text|null
 	var/max_hardware_size = 0 as num								// Maximal hardware size. Currently, tablets have 1, laptops 2 and consoles 3. Limits what hardware types can be installed.
 	var/steel_sheet_cost = 5 as num								// Amount of steel sheets refunded when disassembling an empty frame of this computer.
 	var/light_strength = 0 as num									// Intensity of light this computer emits. Comparable to numbers light fixtures use.

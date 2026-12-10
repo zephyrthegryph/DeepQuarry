@@ -30,7 +30,7 @@ CAPABILITY_TYPE(sensed, CAP_SENSED, /datum/capability/lib/sensed, key = id, id =
 /// senses cells it picks as it goes (a mob's air, whatever it stands next to) makes them with sense_gas() and owns them.
 /datum/sense_sub
 	/// The key Rust reports this subscriber under (SSsense numbers them).
-	var/key
+	var/key as num|null
 	/// The cell armed (a Rust handle: the mixture's arena id, the SMES's entity), null while unarmed, and the watch code and channel it is on.
 	var/armed_cell
 	var/armed_code

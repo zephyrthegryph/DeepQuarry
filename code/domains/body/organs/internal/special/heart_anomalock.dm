@@ -14,7 +14,7 @@
 	///The core item the organ runs off.
 	var/obj/item/assembly/signaler/anomaly/core
 	///Accepted types of anomaly cores.
-	var/required_anomaly = /obj/item/assembly/signaler/anomaly/flux
+	var/required_anomaly = /obj/item/assembly/signaler/anomaly/flux //: path
 	///If this one starts with a core in.
 	var/prebuilt = FALSE as num
 	///If the core is removable once socketed.

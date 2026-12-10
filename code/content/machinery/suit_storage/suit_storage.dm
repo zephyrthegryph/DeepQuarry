@@ -10,9 +10,9 @@
 	anchored = TRUE
 	density = TRUE
 	var/obj/item/clothing/suit/space/SUIT = null
-	var/suit_type = null
+	var/suit_type = null //: path|null
 	var/obj/item/clothing/head/helmet/space/HELMET = null
-	var/helmet_type = null
+	var/helmet_type = null //: path|null
 	var/obj/item/clothing/mask/MASK = null  //All the stuff that's gonna be stored insiiiiiiiiiiiiiiiiiiide, nyoro~n
 	var/mask_type = null //Erro's idea on standarising SSUs whle keeping creation of other SSU types easy: Make a child SSU, name it something then set the TYPE vars to your desired suit output. New() should take it from there by itself.
 	var/isopen = 0 as num

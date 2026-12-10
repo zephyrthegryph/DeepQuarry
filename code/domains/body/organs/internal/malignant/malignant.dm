@@ -707,7 +707,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant/engineered/lattice)
 // Chemical dispensing organs, USES SUB TYPES
 /obj/item/organ/internal/malignant/engineered/chemorgan
 	name = "chem organ DO NOT USE THIS"
-	var/chemid = null
+	var/chemid = null as text|null
 	var/deg_chance = 0.1 as num
 	var/deg_intensity = 1 as num
 	var/side_effect_multiplier = 1 as num

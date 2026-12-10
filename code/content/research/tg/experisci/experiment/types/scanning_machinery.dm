@@ -33,7 +33,7 @@
 	///Which stock part are we looking for in the machine.
 	///We use obj instead of datum here, as some stock parts aren't datumised, and in datumised ones
 	///we can just look for the physical_object_reference to match up the requirement.
-	var/required_stock_part = /obj/item/stock_parts
+	var/required_stock_part = /obj/item/stock_parts //: path
 
 /datum/experiment/scanning/points/machinery_pinpoint_scan/check_progress()
 	. = ..()

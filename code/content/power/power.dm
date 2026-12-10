@@ -15,7 +15,7 @@
 	var/power_region = 0 as num
 	/// "entity@x,y,z" of the node last sent to Rust (power_send_node()), or null when it has none: a node already
 	/// there is not sent again.
-	var/tmp/power_node_at
+	var/tmp/power_node_at as text|null
 	use_power = USE_POWER_OFF
 	/// Persistent supply registered with set_power_supply() (W). Every
 	/// `/obj/machinery/power` is a `Producer` (verdigris/domains/power);

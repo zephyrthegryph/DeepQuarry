@@ -3,7 +3,7 @@
 /// runs once a Life cycle on the mob's own clock while the trait lasts. State lives on the mob.
 /datum/capability/disability
 	/// The mob type this disability needs (was the component's COMPONENT_INCOMPATIBLE check).
-	var/required_type = /mob/living
+	var/required_type = /mob/living //: path
 
 /datum/capability/disability/entries()
 	return list(every(LIFE_CYCLE, then(CAP_PROC(disability_run))))

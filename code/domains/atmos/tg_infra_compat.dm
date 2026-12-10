@@ -32,7 +32,7 @@ GLOBAL_LIST_INIT(contrast_colors, list("#ff0000", "#00ff00", "#0000ff", "#ffff00
 // === /tg/-specific vars on /obj/machinery and /obj/item ===
 // === /tg/ hud + debug viz ===
 /datum/hud
-	var/atmos_debug_overlays
+	var/atmos_debug_overlays as num|null
 
 // /obj/effect/abstract/atmos_aware deleted — had zero callers.
 

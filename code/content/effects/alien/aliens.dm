@@ -28,7 +28,7 @@
 	density = FALSE
 	plane = TURF_PLANE
 	layer = ABOVE_TURF_LAYER
-	var/delete_me
+	var/delete_me as num|null
 
 	max_integrity = 15
 	var/obj/effect/alien/weeds/node/linked_node

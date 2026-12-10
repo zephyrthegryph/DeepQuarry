@@ -26,7 +26,7 @@
 	icon_state = "box"
 	item_state = "syringe_kit"
 	var/foldable = /obj/item/stack/material/cardboard	// BubbleWrap - if set, can be folded (when empty) into a sheet of cardboard
-	var/trash = null  // if set, can be crushed into a trash item when empty
+	var/trash = null as text|null  // if set, can be crushed into a trash item when empty
 	grid_w = 4
 	use_sound = SFX_ITEMS_STORAGE_BOX
 	resistance_flags = FLAMMABLE

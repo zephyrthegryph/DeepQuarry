@@ -9,7 +9,7 @@
 // brings them back when it is installed again, so damage is never erased.
 
 /datum/robot_component
-	var/name
+	var/name as text|null
 	/// ROBOT_SLOT_* this component occupies.
 	var/slot
 	/// ROBOT_PART_INSTALLED / _MISSING / _DESTROYED.
@@ -29,7 +29,7 @@
 	var/internal = FALSE as num
 	var/mob/living/silicon/robot/owner
 	/// The item type that installs into this slot.
-	var/external_type = null
+	var/external_type = null //: path|null
 	/// The installed item (part, cell, or fried remains). Null for internal parts.
 	var/obj/item/wrapped = null
 

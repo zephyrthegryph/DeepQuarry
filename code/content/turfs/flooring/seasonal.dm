@@ -32,7 +32,7 @@ GLOBAL_VAR(world_time_day)
 	animal_chance = 0.5 // upstream redeclared these as new vars for some reason
 	animals = null // end
 	var/tree_chance = 1 as num
-	var/trees = null
+	var/trees = null as text|null
 	var/snow_chance = 10 as num
 	/// The sprite of the season's flowers or leaves lying on this tile (null for none), rolled once when the tile is made.
 	var/season_overlay

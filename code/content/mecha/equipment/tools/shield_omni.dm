@@ -11,7 +11,7 @@
 	step_delay = 0.2
 
 	var/obj/item/shield_projector/shields = null
-	var/shield_type = /obj/item/shield_projector/rectangle/mecha
+	var/shield_type = /obj/item/shield_projector/rectangle/mecha //: path
 
 	equip_type = EQUIP_HULL
 

@@ -8,11 +8,11 @@
 	var/temp_msg = "Telescience control console initialized. Welcome." as text
 
 	// VARIABLES //
-	var/teles_left	// How many teleports left until it becomes uncalibrated
+	var/teles_left as num|null	// How many teleports left until it becomes uncalibrated
 	var/datum/projectile_data/last_tele_data = null
 	var/z_co = 1 as num
-	var/distance_off
-	var/rotation_off
+	var/distance_off as num|null
+	var/rotation_off as num|null
 	var/tmp/turf/last_target
 
 	var/rotation = 0 as num

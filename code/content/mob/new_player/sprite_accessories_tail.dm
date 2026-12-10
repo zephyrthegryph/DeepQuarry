@@ -12,15 +12,15 @@
 
 	color_blend_mode = ICON_ADD // Only appliciable if do_coloration = 1
 	em_block = TRUE
-	var/extra_overlay // Icon state of an additional overlay to blend in.
-	var/extra_overlay2 //Tertiary.
+	var/extra_overlay as text|null // Icon state of an additional overlay to blend in.
+	var/extra_overlay2 as text|null //Tertiary.
 	var/clothing_can_hide = 1 as num // If true, clothing with HIDETAIL hides it
 	var/desc = DEVELOPER_WARNING_NAME as text
-	var/ani_state // State when wagging/animated
-	var/extra_overlay_w // Wagging state for extra overlay
-	var/extra_overlay2_w // Tertiary wagging.
+	var/ani_state as text|null // State when wagging/animated
+	var/extra_overlay_w as text|null // Wagging state for extra overlay
+	var/extra_overlay2_w as text|null // Tertiary wagging.
 	var/icon/clip_mask_icon = null //Icon file used for clip mask.
-	var/clip_mask_state = null //Icon state to generate clip mask. Clip mask is used to 'clip' off the lower part of clothing such as jumpsuits & full suits.
+	var/clip_mask_state = null as text|null //Icon state to generate clip mask. Clip mask is used to 'clip' off the lower part of clothing such as jumpsuits & full suits.
 	var/icon/clip_mask = null //Instantiated clip mask of given icon and state
 	var/offset_x = 0 as num
 	var/offset_y = 0 as num

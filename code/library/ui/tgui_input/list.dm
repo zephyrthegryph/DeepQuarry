@@ -57,7 +57,7 @@
 	/// The lifespan of the tgui_list_input, after which the window will close and delete itself.
 	var/timeout
 	/// Boolean field describing if the tgui_list_input was closed by the user.
-	var/closed
+	var/closed as num|null
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state
 	var/tmp/datum/tgui_state/state_static
 	/// Whether the tgui list input is invalid or not (i.e. due to all list entries being null)

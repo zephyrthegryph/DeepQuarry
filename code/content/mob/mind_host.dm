@@ -32,7 +32,7 @@
 	/// hosts (posibrain, robot intelligence circuit).
 	var/obj/item/organ/internal/brain/tissue
 	/// Type of view mob to create.
-	var/view_type = /mob/living/carbon/brain
+	var/view_type = /mob/living/carbon/brain //: path
 
 CAPABILITIES(/datum/mind_host)
 	ref_one(nameof(owner), /obj/item)

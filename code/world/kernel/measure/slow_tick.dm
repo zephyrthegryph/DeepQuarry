@@ -31,7 +31,7 @@
 	var/window_start = 0 as num
 	var/window_lines = 0 as num
 	/// The last trace made: its text, and its ranked rows as list(kind, name, ms, phase).
-	var/last_trace
+	var/last_trace as text|null
 	var/list/last_rows
 
 /datum/slow_tick/New()

@@ -16,7 +16,7 @@
 	organ_names = /datum/decl/mob_organ_names/humanoid
 
 	// Most humans leave a corpse
-	var/corpse = null
+	var/corpse = null //: path|null
 
 
 

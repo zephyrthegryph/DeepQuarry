@@ -26,7 +26,7 @@
 	var/category = null
 
 	/// PERK_TREE_* id of the visual grouping the perk lives in.
-	var/tree = null
+	var/tree = null as text|null
 
 	/// Point cost out of the category's pool. Typical range 1-3.
 	var/cost = 1 as num

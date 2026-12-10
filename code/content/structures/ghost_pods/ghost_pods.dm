@@ -3,13 +3,13 @@
 	name = "Base Ghost Pod"
 	desc = "If you can read me, someone don goofed."
 	icon = 'icons/obj/structures.dmi'
-	var/ghost_query_type = null
-	var/icon_state_opened = null	// Icon to switch to when 'used'.
+	var/ghost_query_type = null //: path|null
+	var/icon_state_opened = null as text|null	// Icon to switch to when 'used'.
 	var/used = FALSE as num
 	var/busy = FALSE as num // Don't spam ghosts by spamclicking.
 	/// Operator who started this query, distinct from its volunteer winner.
 	var/mob/opening_actor
-	var/needscharger //For drone pods that want their pod to turn into a charger.
+	var/needscharger as num|null //For drone pods that want their pod to turn into a charger.
 	var/datum/ghost_query/Q //This is used so we can unregister ourself.
 	var/delay_to_self_open = 0 as num // How long to wait for first attempt.  Note that the timer by default starts when the pod is created.
 	var/delay_to_try_again = 0 as num // How long to wait if first attempt fails.  Set to 0 to never try again.

@@ -7,8 +7,8 @@
 	var/cell_smooth_amt = 5 as num
 	var/random_variance_chance = 25 as num // % chance of applying random_element.
 	var/random_element = 0.5 as num        // Determines the variance when smoothing out cell values.
-	var/cell_base                   // Set in New()
-	var/initial_cell_range          // Set in New()
+	var/cell_base as num|null                   // Set in New()
+	var/initial_cell_range as num|null          // Set in New()
 	var/smoothing_iterations = 0 as num
 	var/smooth_single_tiles			// Single turfs of different value are not allowed
 

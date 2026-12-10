@@ -25,7 +25,7 @@
 	var/hood_up = FALSE as num
 	var/has_hood_sprite = FALSE as num
 	var/special_hood_handling = FALSE as num
-	var/toggleicon
+	var/toggleicon as text|null
 
 	var/taurized = FALSE as num
 	w_class = ITEMSIZE_NORMAL

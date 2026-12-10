@@ -194,7 +194,7 @@ CAPABILITIES(/turf/simulated/shuttle/wall)
 	icon = 'icons/turf/shuttle_void.dmi'
 	icon_state = "void"
 	base_state = "void"
-	var/stripe_color = null // If set, generates a colored stripe overlay.  Accepts #XXXXXX as input.
+	var/stripe_color = null as text|null // If set, generates a colored stripe overlay.  Accepts #XXXXXX as input.
 
 /turf/simulated/shuttle/wall/voidcraft/hard_corner
 	name = "hardcorner wall"

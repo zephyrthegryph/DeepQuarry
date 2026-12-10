@@ -16,7 +16,7 @@
 
 	var/obj/item/integrated_object	// Objects held by the organ, used for re-usable, deployable things.
 	var/integrated_object_type	// Object type the organ will spawn.
-	var/target_slot = null
+	var/target_slot = null as text|null
 
 	var/silent_deploy = FALSE as num
 

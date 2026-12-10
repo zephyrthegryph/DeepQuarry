@@ -8,8 +8,8 @@
 	var/obj/item/tank/tank
 	var/obj/item/clothing/mask/breath/contained
 
-	var/spawn_type = null
-	var/mask_type = /obj/item/clothing/mask/breath/medical
+	var/spawn_type = null //: path|null
+	var/mask_type = /obj/item/clothing/mask/breath/medical //: path
 
 	var/is_loosen = TRUE as num
 	//blood stuff

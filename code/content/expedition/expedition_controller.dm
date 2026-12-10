@@ -17,7 +17,7 @@
 /datum/expedition_teardown_job
 	/// The released site, owned by the job (taken from the service's sites) until the wipe ends.
 	var/tmp/datum/expedition_site/site
-	var/z_level
+	var/z_level as num|null
 	var/reason
 	var/yield_count = 0 as num
 	var/tick_budget = 60 as num

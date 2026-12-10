@@ -104,7 +104,7 @@ CAPABILITIES(/obj/item/clothing/accessory/badge/press)
 	name = "holobadge"
 	desc = "This glowing blue badge marks the holder as THE LAW."
 	icon_state = "holobadge"
-	var/emagged //Emagging removes Sec check.
+	var/emagged as num|null //Emagging removes Sec check.
 	var/valid_access = list(ACCESS_SECURITY) //Default access is security, to be overriden or expanded as desired
 	holo = TRUE
 

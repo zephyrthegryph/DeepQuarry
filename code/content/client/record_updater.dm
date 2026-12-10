@@ -102,12 +102,12 @@ GLOBAL_VAR_INIT(client_record_update_lock, FALSE)
 	var/mob/actor
 	/// handle_of() of the console, looked up again for its beeps.
 	var/console
-	var/console_path
+	var/console_path //: path|null
 	var/datum/data/record/record
 	var/record_name
-	var/record_string
+	var/record_string as text|null
 	/// Who pushed it (text).
-	var/pusher
+	var/pusher as text|null
 	var/reviewed = FALSE as num
 
 CAPABILITIES(/datum/record_update_review)

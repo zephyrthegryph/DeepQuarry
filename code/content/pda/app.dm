@@ -70,7 +70,7 @@
 	category = "Utilities"
 
 /datum/data/pda/utility/scanmode
-	var/base_name
+	var/base_name as text|null
 	category = "Scanners"
 
 /datum/data/pda/utility/scanmode/New(obj/item/cartridge/C)

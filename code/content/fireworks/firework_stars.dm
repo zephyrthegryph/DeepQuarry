@@ -14,7 +14,7 @@
 /obj/item/firework_star/weather
 	name = "weather firework star"
 	desc = "A firework star designed to alter a weather, rather than put on a show."
-	var/weather_type
+	var/weather_type as text|null
 
 /obj/item/firework_star/weather/trigger_firework(datum/weather_holder/w_holder)
 	if(!w_holder)						// Sanity

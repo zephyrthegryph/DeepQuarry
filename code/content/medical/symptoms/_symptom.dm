@@ -39,14 +39,14 @@
 
 	/// The phrase the scanner reads when this symptom is active.
 	/// Free-form, e.g. "dry cough", "elevated breathing rate".
-	var/scanner_phrase
+	var/scanner_phrase as text|null
 
 	/// Third-person clinical description used by reference materials.
 	/// Where `patient_messages` are first-person flavour ("You feel
 	/// uncomfortably warm"), this is what a doctor reading a textbook
 	/// would see ("Sensation of warmth across the body, often without
 	/// elevated skin temperature").
-	var/clinical_description
+	var/clinical_description as text|null
 
 	/// Reference-book category. Symptoms are grouped by visibility:
 	///   "Subjective" — felt only by the patient (pain, dizziness)
@@ -60,14 +60,14 @@
 	/// Optional finer grouping rendered as a grey subheader in the
 	/// book index. Use for theme clusters (e.g. "Pain" / "Vision" /
 	/// "Breathing"). Null = no subgroup.
-	var/subcategory
+	var/subcategory as text|null
 
 	/// Line shown on the patient's `examine` output when this symptom is
 	/// active and externally visible (audiences includes _PUBLIC). The
 	/// string is rendered as-is; the helper does NOT prepend "you see"
 	/// or similar, so write a full short sentence: "They are bleeding
 	/// heavily from a limb." Null = fall back to the symptom name.
-	var/examine_line
+	var/examine_line as text|null
 
 /// Per-type content procs. Each subtype overrides these to return a
 /// `var/static/list/` local — DM initializes the static once per

@@ -1,6 +1,6 @@
 /datum/locations
-	var/name
-	var/desc
+	var/name as text|null
+	var/desc as text|null
 	var/list/children = list() // ALLOW(instance_list): d: location tree children
 	var/parent
 

@@ -16,7 +16,7 @@
 	/// hosts are tissue-less: a view that loses its tissue has lost its brain.
 	var/had_tissue = FALSE as num
 	var/emp_damage = 0 as num//Handles a type of MMI damage
-	var/alert = null
+	var/alert = null as num|null
 	icon = 'icons/obj/surgery.dmi'
 	icon_state = "brain1"
 	low_priority = TRUE

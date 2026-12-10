@@ -2,7 +2,7 @@
 	name = "personal closet"
 	desc = "It's a secure locker for personnel. The first card swiped gains control."
 	req_access = list(ACCESS_ALL_PERSONAL_LOCKERS)
-	var/registered_name = null
+	var/registered_name = null as text|null
 	/* // Removal
 	starts_with = list(
 		/obj/item/radio/headset)

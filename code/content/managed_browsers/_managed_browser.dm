@@ -6,10 +6,10 @@ SERIAL_DEF(managed_browser, 0, FALSE)
 // This is useful for browser windows to be able to stand 'on their own' instead of being tied to something in the game world, like an object or mob.
 /datum/managed_browser
 	var/client/my_client
-	var/browser_id = null
-	var/base_browser_id = null
+	var/browser_id = null as text|null
+	var/base_browser_id = null as text|null
 
-	var/title = null
+	var/title = null as text|null
 	var/size_x = 200 as num
 	var/size_y = 400 as num
 

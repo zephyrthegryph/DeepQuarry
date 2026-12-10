@@ -31,7 +31,7 @@
 /// This client's screentip, when screentips are on.
 /client/var/tmp/atom/movable/screen/interaction_screentip/screentip
 /// What the screentip was made from, so it only updates when the hovered atom or the held item changes.
-/client/var/tmp/screentip_key
+/client/var/tmp/screentip_key as text|null
 
 /// Are screentips on for this client?
 /client/proc/screentips_enabled()

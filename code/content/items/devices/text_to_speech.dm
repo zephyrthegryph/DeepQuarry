@@ -4,7 +4,7 @@
 	icon = 'icons/obj/integrated_electronics/electronic_setups.dmi'
 	icon_state = "setup_small"
 	w_class = ITEMSIZE_SMALL
-	var/named
+	var/named as num|null
 
 
 CAPABILITIES(/obj/item/text_to_speech)

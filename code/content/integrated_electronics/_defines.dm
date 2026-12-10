@@ -51,7 +51,7 @@ GLOBAL_LIST_INIT(all_integrated_circuits, initialize_integrated_circuits_list())
 	icon_state = "template"
 	w_class = ITEMSIZE_TINY
 	var/tmp/obj/item/electronic_assembly/assembly	// Reference to the assembly holding this circuit, if any.
-	var/extended_desc = null
+	var/extended_desc = null as text|null
 	var/list/inputs = list() // ALLOW(instance_list): d: every circuit defines its input pins; setup_io() rebuilds it in place
 	var/list/inputs_default			// Assoc list which will fill a pin with data upon creation.  e.g. "2" = 0 will set input pin 2 to equal 0 instead of null.
 	var/list/outputs = list() // ALLOW(instance_list): d: every circuit defines its output pins; setup_io() rebuilds it in place
@@ -67,7 +67,7 @@ GLOBAL_LIST_INIT(all_integrated_circuits, initialize_integrated_circuits_list())
 	var/cooldown_per_use = 1 SECOND as num // Circuits are limited in how many times they can be work()'d by this variable.
 	var/power_draw_per_use = 0 as num 		// How much power is drawn when work()'d.
 	var/power_draw_idle = 0 as num			// How much power is drawn when doing nothing.
-	var/spawn_flags = null			// Used for world initializing, see the #defines above.
+	var/spawn_flags = null as num|null			// Used for world initializing, see the #defines above.
 	var/category_text = "NO CATEGORY THIS IS A BUG" as text	// To show up on circuit printer, and perhaps other places.
 	var/removable = TRUE as num 			// Determines if a circuit is removable from the assembly.
 	var/displayed_name = "" as text

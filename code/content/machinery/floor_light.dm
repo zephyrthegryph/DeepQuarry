@@ -47,7 +47,7 @@ CAPABILITIES(/obj/item/floor_light)
 	use_power = USE_POWER_ACTIVE
 
 	on = null
-	var/damaged
+	var/damaged as num|null
 	var/default_light_range = 4 as num
 	var/default_light_power = 0.75 as num
 	var/default_light_colour = LIGHT_COLOR_INCANDESCENT_BULB as text

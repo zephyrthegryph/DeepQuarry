@@ -391,8 +391,8 @@
 
 
 /datum/map_template/shelter
-	var/shelter_id
-	var/description
+	var/shelter_id as text|null
+	var/description as text|null
 	var/list/blacklisted_turfs
 	var/list/banned_areas
 	var/banned_objects

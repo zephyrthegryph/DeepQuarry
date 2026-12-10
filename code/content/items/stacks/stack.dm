@@ -14,9 +14,9 @@
 	icon = 'icons/obj/stacks_ch.dmi' // materials update
 	/// A shared recipe table of /datum/xform recipes and /datum/xform_group sub-lists (the material or stack_own_recipes() holds it; never owned or cleared by the stack).
 	var/tmp/list/recipes
-	var/singular_name
+	var/singular_name as text|null
 	var/amount = 1 as num
-	var/max_amount //also see stack recipes initialisation, param "max_res_amount" must be equal to this max_amount
+	var/max_amount as num|null //also see stack recipes initialisation, param "max_res_amount" must be equal to this max_amount
 	var/stacktype //determines whether different stack types can merge
 	var/build_type = null //used when directly applied to a turf
 	var/uses_charge = 0 as num
@@ -51,7 +51,7 @@ CAPABILITIES(/obj/item/stack)
 	setup(PROC_REF(stack_start))
 
 /// The amount a stack is made with (its constructor param): null for its own, negative for a full stack.
-/obj/item/stack/var/amount_at_make
+/obj/item/stack/var/amount_at_make as num|null
 
 /// A stack sets its stack type, its starting amount (a negative one is a full stack), its in-hand sprite and its sale.
 /obj/item/stack/proc/stack_start()

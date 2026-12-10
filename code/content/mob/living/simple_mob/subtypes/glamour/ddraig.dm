@@ -40,7 +40,7 @@
 	maxbodytemp = 99999
 	heat_resist = 1
 
-	var/flames
+	var/flames as num|null
 	var/charge_warmup = 3 SECOND as num
 	var/tf_warmup = 2 SECOND as num
 

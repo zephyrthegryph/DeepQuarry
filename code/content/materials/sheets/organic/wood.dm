@@ -70,7 +70,7 @@ CAPABILITIES(/obj/item/stack/material/wood/redwood)
 	color = "#824B28"
 	max_amount = 25
 	w_class = ITEMSIZE_HUGE
-	var/plank_type = /obj/item/stack/material/wood
+	var/plank_type = /obj/item/stack/material/wood //: path
 
 /obj/item/stack/material/log/reagents_per_sheet()
 	return REAGENTS_PER_LOG

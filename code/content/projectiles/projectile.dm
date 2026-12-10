@@ -16,12 +16,12 @@ GLOBAL_VAR_INIT(projectile_iterations_per_move, 16)
 	mouse_opacity = 0
 
 
-	var/hitsound_wall = null // Played when something hits a wall, or anything else that isn't a mob.
+	var/hitsound_wall = null as text|null // Played when something hits a wall, or anything else that isn't a mob.
 
 	////TG PROJECTILE SYTSEM
 	//Projectile stuff
 	var/range = 50 as num
-	var/originalRange
+	var/originalRange as num|null
 
 	//Fired processing vars
 	var/fired = FALSE as num	//Have we been fired yet
@@ -110,7 +110,7 @@ GLOBAL_VAR_INIT(projectile_iterations_per_move, 16)
 	var/mob_bonus_damage = 0 as num // Some bullets inflict extra damage on simple animals.
 	var/nodamage = 0 as num //Determines if the projectile will skip any damage inflictions
 	var/taser_effect = 0 as num //If set then the projectile will apply it's agony damage using stun_effect_act() to mobs it hits, and other damage will be ignored
-	var/projectile_type = /obj/item/projectile
+	var/projectile_type = /obj/item/projectile //: path
 	var/penetrating = 0 as num //If greater than zero, the projectile will pass through dense objects as specified by on_penetrate()
 		//Effects
 	var/incendiary = 0 as num //1 for ignite on hit, 2 for trail of fire. 3 for intense fire. - Mech
@@ -126,7 +126,7 @@ GLOBAL_VAR_INIT(projectile_iterations_per_move, 16)
 	var/agony = 0 as num
 	var/reflected = 0 as num // This should be set to 1 if reflected by any means, to prevent infinite reflections.
 	var/modifier_type_to_apply = null // If set, will apply a modifier to mobs that are hit by this projectile.
-	var/modifier_duration = null // How long the above modifier should last for. Leave null to be permanent.
+	var/modifier_duration = null as num|null // How long the above modifier should last for. Leave null to be permanent.
 	var/excavation_amount = 0 as num // How much, if anything, it drills from a mineral turf.
 
 
@@ -138,7 +138,7 @@ GLOBAL_VAR_INIT(projectile_iterations_per_move, 16)
 
 	// When a non-hitscan projectile hits something, a visual effect can be spawned.
 	// This is distinct from the hitscan's "impact_type" var.
-	var/impact_effect_type = null
+	var/impact_effect_type = null //: path|null
 
 	var/list/impacted_mobs
 

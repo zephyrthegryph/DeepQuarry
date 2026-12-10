@@ -26,9 +26,9 @@
 	group = "palette"
 	can_randomize = FALSE
 	/// This slot's place in a save's old eight-colour list.
-	var/old_palette_index
+	var/old_palette_index as num|null
 	/// A colour field whose saved colour seeds this slot when the old list has no entry for it.
-	var/seed_key
+	var/seed_key as text|null
 	/// A new character's colour, and an old save's when nothing else seeds the slot.
 	var/fallback = "#ffffff" as text
 

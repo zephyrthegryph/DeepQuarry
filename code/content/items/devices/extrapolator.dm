@@ -19,7 +19,7 @@
 	/// The extrapolator can extract any symptom with a stealth below this value.
 	var/maximum_level = 5 as num
 	/// The typepath of the default scanning module that will generate in the extrapolator, if it starts with none.
-	var/default_scanning_module = /obj/item/stock_parts/scanning_module
+	var/default_scanning_module = /obj/item/stock_parts/scanning_module //: path
 	/// Cooldown for when the extrapolator can be used next.
 	COOLDOWN_DECLARE(usage_cooldown)
 

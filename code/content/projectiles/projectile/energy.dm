@@ -358,7 +358,7 @@ CAPABILITIES(/obj/item/projectile/energy/phase/heavy/cannon)
 	icon_state = "purple_laser"
 	damage = 5
 	speed = 1.6
-	var/particle_type
+	var/particle_type as text|null
 
 CAPABILITIES(/obj/item/projectile/energy/anomaly)
 	configure(light_glow(color = "#be008f"))

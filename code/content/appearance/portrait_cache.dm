@@ -46,7 +46,7 @@ CAPABILITIES(/datum/portrait_cache)
 
 /// One picture: its key, the picture once it landed (base 64 PNG and the /icon), and who is waiting for it while it renders.
 /datum/portrait
-	var/key
+	var/key as text|null
 	var/b64
 	var/icon/picture
 	/// One render per frame (an animated picture has several): list(job id, sheet name) each.
@@ -103,8 +103,8 @@ CAPABILITIES(/datum/portrait)
 	var/dir = SOUTH
 	var/animated = FALSE as num
 	/// What portrait_key_of() answers until this lands, and what the finished picture answers to (datum/portrait/asked_as).
-	var/token
-	var/described
+	var/token as text|null
+	var/described as text|null
 	/// list(list(handle of the asker, proc name)) called back with the portrait this becomes.
 	var/list/waiters
 	var/datum/preview_flattener/flattener

@@ -15,7 +15,7 @@
 
 	var/total_spawns = -1 as num //Total mob spawns, over all time, -1 for no limit
 	var/simultaneous_spawns = 3 as num //Max spawned mobs active at one time
-	var/mob_faction
+	var/mob_faction as text|null
 
 	var/destructible = 0 as num
 	max_integrity = 50

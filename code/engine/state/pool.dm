@@ -38,7 +38,7 @@ GLOBAL_VAR_INIT(pool_poison, FALSE)
 /datum
 	/// Pool bookkeeping: null for anything not pooled, else POOL_STATE_*.
 	/// Unset on almost every datum, so it costs no per-instance memory.
-	var/tmp/pool_state
+	var/tmp/pool_state as num|null
 
 /// TRUE for a /datum/pooled type.
 /datum/proc/is_pooled()

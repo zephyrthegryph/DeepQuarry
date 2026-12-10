@@ -71,7 +71,7 @@ CAPABILITIES(/obj/machinery/compressor)
 	density = TRUE
 	var/tmp/obj/machinery/compressor/compressor
 	var/tmp/turf/simulated/outturf
-	var/lastgen
+	var/lastgen as num|null
 	var/productivity = 1 as num
 	/// It makes power (its "running" overlay shows).
 	var/generating_shown = FALSE as num

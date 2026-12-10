@@ -704,7 +704,7 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 	icon_state = "darkmatter_broken"
 	COOLDOWN_DECLARE(event_cooldown)
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
-	var/active = null
+	var/active = null as num|null
 
 /// Declared setup: announce broken shard, after the complete parent chain.
 /obj/item/broken_sm/proc/announce_broken_shard()

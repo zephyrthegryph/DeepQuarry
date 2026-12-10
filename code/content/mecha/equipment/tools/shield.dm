@@ -9,7 +9,7 @@
 	step_delay = 0.2
 
 	var/obj/item/shield_projector/line/exosuit/my_shield = null
-	var/my_shield_type = /obj/item/shield_projector/line/exosuit
+	var/my_shield_type = /obj/item/shield_projector/line/exosuit //: path
 
 	equip_type = EQUIP_HULL
 

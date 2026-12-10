@@ -56,7 +56,7 @@ MSG_DEF_SELF(stage/lightswitch/finished, "It is finished.")
 	desc = "This is a prototype object and you should not see it, report to a developer"
 	anchored = TRUE
 	var/base_icon = "something" as text
-	var/build_machine_type = null
+	var/build_machine_type = null //: path|null
 	var/x_offset = 26 as num
 	var/y_offset = 26 as num
 

@@ -218,7 +218,7 @@ REGISTRY_MEMBERSHIP(/datum/event/supply_demand, REGISTRY_DEMAND_EVENTS)
 // Request is for an amount of some reagent
 //
 /datum/supply_demand_order/reagent
-	var/reagent_id
+	var/reagent_id as text|null
 
 /datum/supply_demand_order/reagent/New(qty, datum/reagent/R)
 	..()

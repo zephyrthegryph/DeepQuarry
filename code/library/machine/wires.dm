@@ -77,7 +77,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/wire_hold_source) // made once at world setu
 /// The source of a wire's holds on a holder's stat ("the Primary Power wire, cut").
 /datum/wire_hold_source
 	var/wire
-	var/kind
+	var/kind as text|null
 
 /proc/wire_def_make(wire, wire_name, cut = null, pulse = null, mend = null)
 	RETURN_TYPE(/datum/wire_def)

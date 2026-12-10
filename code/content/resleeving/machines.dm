@@ -304,8 +304,8 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	density = TRUE
 	opacity = 0
 	anchored = TRUE
-	var/blur_amount
-	var/confuse_amount
+	var/blur_amount as num|null
+	var/confuse_amount as num|null
 
 	/// The occupant in the sealed occupant slot (a relation view; set only by set_occupant()).
 	var/mob/living/carbon/human/sleever_occupant

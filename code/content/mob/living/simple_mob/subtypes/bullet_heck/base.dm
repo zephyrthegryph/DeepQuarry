@@ -17,9 +17,9 @@
 	see_in_dark = 14
 	melee_damage_lower = 20
 	melee_damage_upper = 20
-	var/specialattackprojectile = /obj/item/projectile/energy/phase/bolt
+	var/specialattackprojectile = /obj/item/projectile/energy/phase/bolt //: path
 	var/attackcycle = 1 as num
-	var/artidrop = /obj/effect/artillery_attack
+	var/artidrop = /obj/effect/artillery_attack //: path
 	var/rng_cycle = 0 as num
 
 /mob/living/simple_mob/mechanical/mecha/eclipse/do_special_attack(atom/A, stance)

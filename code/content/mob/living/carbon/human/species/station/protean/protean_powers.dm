@@ -33,7 +33,7 @@ GLOBAL_TABLE(protean_power_verbs, GLOBAL_PROC_REF(build_protean_power_verbs))
 	var/name = "power" as text
 	var/desc = "" as text
 	var/icon = 'icons/mob/species/protean/protean_powers.dmi'
-	var/icon_state
+	var/icon_state as text|null
 	/// FORM_FLAG_* this power can be used from.
 	var/allowed_forms = FORM_FLAG_HUMAN | FORM_FLAG_PROTEAN_BLOB as num
 	/// Usable while folded into the control cluster.

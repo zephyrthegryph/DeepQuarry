@@ -49,12 +49,12 @@
 
 	var/evo_point = 0 as num
 	var/evo_limit = 0 as num
-	var/next
+	var/next as text|null
 
 
 
 /// The screech it gives as it appears (after_init()), or null for a quiet kind.
-/mob/living/simple_mob/metroid/var/arrival_sound = null
+/mob/living/simple_mob/metroid/var/arrival_sound = null as text|null
 
 /mob/living/simple_mob/metroid/proc/screech_on_arrival(datum/act/timer/A)
 	if(arrival_sound)

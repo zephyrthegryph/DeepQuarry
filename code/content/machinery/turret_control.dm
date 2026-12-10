@@ -26,7 +26,7 @@ MSG_DEF(turretid/shorted, "You short out the turret controls' access analysis mo
 	var/lethal_is_configurable = TRUE as num
 	/// The area whose turrets it controls (a link). A mapper names it by its path or its name in `control_area_name`; else the panel's own area.
 	var/area/control_area
-	var/control_area_name
+	var/control_area_name as text|null
 
 	var/targetting_is_configurable = TRUE as num // if false, you cannot change who this turret attacks via its UI
 	var/check_arrest = TRUE as num	//checks if the perp is set to arrest

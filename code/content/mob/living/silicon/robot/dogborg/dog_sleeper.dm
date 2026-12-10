@@ -16,7 +16,7 @@
 	var/min_vitality = 0 as num
 	var/cleaning = 0 as num
 	var/working = FALSE as num
-	var/patient_laststat = null
+	var/patient_laststat = null as num|null
 	var/eject_port = "ingestion" as text
 	/// Things in our contents spared from digestion.
 	var/list/items_preserved

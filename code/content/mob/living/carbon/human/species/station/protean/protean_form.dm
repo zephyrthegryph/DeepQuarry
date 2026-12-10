@@ -237,15 +237,15 @@ GLOBAL_TABLE(protean_blob_styles, GLOBAL_PROC_REF(build_protean_blob_styles))
 /// A single-sprite style: a body tinted with the primary colour and eyes
 /// tinted with the highlight colour.
 /datum/protean_blob_style
-	var/id
-	var/name
+	var/id as text|null
+	var/name as text|null
 	var/icon = 'icons/mob/species/protean/protean.dmi'
 	/// Horizontal offset of wide sprites.
 	var/pixel_x = 0 as num
 	var/vore_capacity = 1 as num
 	/// Radial preview.
 	var/preview_icon
-	var/preview_state
+	var/preview_state as text|null
 
 /datum/protean_blob_style/proc/radial_image()
 	return image(icon = preview_icon || icon, icon_state = preview_state || id, pixel_x = pixel_x)

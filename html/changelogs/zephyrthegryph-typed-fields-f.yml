@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Mobile oxygen pumps and portable patient stabilizers come with their mask again."
+  - code_imp: "1,691 more fields declare their kind (as num, as text, or a //: path annotation)."

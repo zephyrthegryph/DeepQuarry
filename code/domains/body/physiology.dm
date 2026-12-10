@@ -40,7 +40,7 @@
 	/// view reads null; every support is created with a source).
 	var/datum/source
 	/// Readable source name, for logs and diagnosis.
-	var/source_name
+	var/source_name as text|null
 	/// When the support lapses (a cooldown; 0 = until removed).
 	COOLDOWN_DECLARE(expires_at)
 	/// Optional validity check (performer adjacent, machine powered...): a PROC_REF on the source, called as source.still_valid() (holder_call()).
@@ -68,7 +68,7 @@
 	/// Active /datum/body_support instances. Lazy.
 	var/list/supports
 	/// Plan-specific physiology type, or null for plans without one.
-	var/physiology_type
+	var/physiology_type //: path|null
 	/// The physiology, or null (simple and machine plans).
 	var/datum/physiology/physiology
 
@@ -278,13 +278,13 @@ CAPABILITIES(/datum/body)
 /datum/physiology
 	var/datum/body/body
 	/// Fraction of normal ventilation, or null when the body doesn't breathe.
-	var/ventilation
+	var/ventilation as num|null
 	/// Haemoglobin saturation 0..1, or null when the body doesn't breathe.
 	var/oxygenation
 	/// Fraction of normal cardiac output, or null when there's no heart.
-	var/output
+	var/output as num|null
 	/// Fraction of normal perfusion, or null when there's no circulation.
-	var/perfusion
+	var/perfusion as num|null
 	/// Oxygen used by the tissues relative to a healthy body.
 	var/delivery = 1 as num
 	/// STAT_DEMAND.
@@ -417,7 +417,7 @@ CAPABILITIES(/datum/body)
 /datum/species
 	/// P2-S7/D8: a /datum/breath_profile subtype when this species doesn't breathe through
 	/// lungs (alraunes: /datum/breath_profile/skin). Null: lungs, if the species has them.
-	var/breath_profile_type
+	var/breath_profile_type //: path|null
 
 /datum/physiology/humanoid
 	/// Does this body breathe at all (lungs, and a species that needs them)?

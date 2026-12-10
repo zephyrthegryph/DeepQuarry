@@ -1,6 +1,6 @@
 /datum/artifact_find
-	var/artifact_id
-	var/artifact_find_type
+	var/artifact_id as text|null
+	var/artifact_find_type //: path|null
 
 /// These are the LARGE artifacts that can spawn (Have density, have to be pulled, etc etc.) Not the HANDHELD or MUNDANE artifacts. For those, see find_spawning.dm.
 /datum/artifact_find/New()

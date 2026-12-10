@@ -8,7 +8,7 @@
 
 	var/turf/start
 	var/turf/end
-	var/tape_type = /obj/item/tape
+	var/tape_type = /obj/item/tape //: path
 	var/icon_base = "tape" as text
 
 	var/apply_tape = FALSE as num

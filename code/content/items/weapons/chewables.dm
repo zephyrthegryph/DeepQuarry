@@ -3,10 +3,10 @@
 	desc = "If you are seeing this, ahelp it."
 	icon = 'icons/inventory/face/item.dmi'
 
-	var/type_butt = null
+	var/type_butt = null //: path|null
 	var/chem_volume = 0 as num
 	var/chewtime = 0 as num
-	var/brand
+	var/brand as text|null
 	var/wrapped = FALSE as num // a wrapped one has no slot_flags until unwrapped (each wrapped type sets slot_flags = null)
 	flags = NOREACT // so it doesn't react until you light it
 

@@ -27,10 +27,10 @@ GLOBAL_DATUM(basic_robolimb, /datum/robolimb)
 	var/desc = "A generic unbranded robotic prosthesis." as text // Seen when examining a limb.
 	var/icon = 'icons/mob/human_races/robotic.dmi'       // Icon base to draw from.
 	var/monitor_icon = 'icons/mob/monitor_icons.dmi'     // Where it draws the monitor icon from.
-	var/unavailable_at_chargen                           // If set, not available at chargen.
-	var/unavailable_to_build                             // If set, can't be constructed.
-	var/lifelike                                         // If set, appears organic.
-	var/skin_color                                       // If set, applies skin color rather than part color.
+	var/unavailable_at_chargen as num|null                           // If set, not available at chargen.
+	var/unavailable_to_build as num|null                             // If set, can't be constructed.
+	var/lifelike as num|null                                         // If set, appears organic.
+	var/skin_color as num|null                                       // If set, applies skin color rather than part color.
 	var/blood_color = SYNTH_BLOOD_COLOUR as text                 // Colour for blood splatters.
 	var/blood_name = "oil" as text                               // Descriptor for blood splatters.
 	var/monitor_styles = null as text // The monitor states (a params string, name=state;...) the model offers a monitor head; empty: none.

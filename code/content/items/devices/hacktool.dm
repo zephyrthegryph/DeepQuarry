@@ -1,5 +1,5 @@
 /obj/item/multitool/hacktool
-	var/max_known_targets
+	var/max_known_targets as num|null
 	var/hackspeed = 1 as num		//time taken to hack: lower is faster
 	var/max_level = 4 as num		//what's the max door security_level we can handle? default is 1, med/eng/atmos are 1.5, sec/sci are 2, command is 3, vault is 5
 	var/full_override = FALSE as num	//can we override door bolts too? defaults to false for event/safety reasons

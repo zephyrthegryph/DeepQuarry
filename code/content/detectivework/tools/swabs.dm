@@ -4,7 +4,7 @@
 	icon_state = "swab"
 	var/gsr //: text
 	var/list/dna
-	var/used
+	var/used as num|null
 
 
 CAPABILITIES(/obj/item/forensics/swab)

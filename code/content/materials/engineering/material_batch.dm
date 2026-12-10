@@ -39,7 +39,7 @@
 	var/heat_store
 	/// The heat links its store makes to where it cools (edge ids), and the "x,y,z" of the turf they were made for.
 	var/list/heat_links
-	var/heat_linked_at
+	var/heat_linked_at as text|null
 	/// 0 soft to 100 hard. Hard stock is stronger and less tough; annealing softens it again.
 	var/temper = MATERIAL_TEMPER_DEFAULT as num
 	/// 0 flawless to 100 ruined: the one number for porosity, locked-in stress, defects and poor mixing.

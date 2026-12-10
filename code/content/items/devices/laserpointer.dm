@@ -5,7 +5,7 @@ MATERIAL_MIX(/obj/item/laser_pointer, list(MAT_GLASS = 75, MAT_STEEL = 75))
 	icon = 'icons/obj/device.dmi'
 	icon_state = "pointer"
 	item_state = "pen"
-	var/pointer_icon_state
+	var/pointer_icon_state as text|null
 	w_class = ITEMSIZE_SMALL //Increased to 2, because diodes are w_class 2. Conservation of matter.
 	var/turf/pointer_loc
 	var/energy = 8 as num

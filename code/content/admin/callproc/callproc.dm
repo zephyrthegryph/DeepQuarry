@@ -102,7 +102,7 @@ ADMIN_VERB(advanced_proc_call, R_DEBUG, "Advanced ProcCall", "Call a proc on any
 	var/targetselected = FALSE as num
 	var/procname
 	var/procpath
-	var/proctype
+	var/proctype as text|null
 
 /datum/ask_sequence/admin/callproc/initial_steps()
 	return list(

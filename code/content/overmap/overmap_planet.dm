@@ -12,7 +12,7 @@
 	var/surface_color = "#304A35" as text
 	var/water_color = "#436499" as text
 	var/has_rings = FALSE as num // set to true to get rings
-	var/icecaps = null // Iconstate in icons/skybox/planet.dmi for the planet's icecaps
+	var/icecaps = null as text|null // Iconstate in icons/skybox/planet.dmi for the planet's icecaps
 	var/ice_color = "E6F2F6" as text
 	var/ring_color
 	var/skybox_offset_x = 0 as num

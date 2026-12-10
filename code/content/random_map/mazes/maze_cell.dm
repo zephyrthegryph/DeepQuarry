@@ -1,7 +1,7 @@
 GLOBAL_VAR_INIT(maze_cell_count, 0)
 
 /datum/maze_cell
-	var/name
+	var/name as text|null
 	var/uid
 	var/x
 	var/y
