@@ -27,6 +27,9 @@ unsafe impl std::alloc::GlobalAlloc for CountingAlloc {
 static ALLOC: CountingAlloc = CountingAlloc;
 
 fn main() {
+    // The generated native bodies (`runtime/docs/aot.md`): `Runner::new` installs what is registered.
+    #[cfg(feature = "aot")]
+    rustydream_bworld::aot::register(rustydream_game_aot::world_entries);
     if std::env::var_os("BVM_PROFILE").is_some() {
         rustydream_bvm::COUNT_ALLOCATIONS.store(true, std::sync::atomic::Ordering::Relaxed);
     }

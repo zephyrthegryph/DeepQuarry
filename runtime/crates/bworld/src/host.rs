@@ -476,6 +476,15 @@ impl World {
     }
 }
 
+/// The generated bodies' helpers, instantiated once for the world here (`rustydream_bvm::aot::Ops`, aot-6): the shard crates
+/// call them through this table instead of each compiling its own copy.
+impl rustydream_bvm::aot::AotHost for World {
+    fn aot_ops() -> &'static rustydream_bvm::aot::Ops<World> {
+        static OPS: rustydream_bvm::aot::Ops<World> = rustydream_bvm::aot_ops!(World);
+        &OPS
+    }
+}
+
 impl Host for World {
     fn lists(&mut self) -> &mut ListStore {
         &mut self.lists

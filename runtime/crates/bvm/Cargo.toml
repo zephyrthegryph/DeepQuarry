@@ -13,6 +13,8 @@ rustydream-image = { path = "../image" }
 # Test-only: report every store to an installed check (type-infer's soundness run, `runtime/docs/type_inference.md`).
 # Never on in a normal or production build.
 infer-check = []
+# Test-only: the conformance host's helper table for generated bodies (`game-aot`'s corpus test turns it on).
+conformance-aot = []
 
 [dev-dependencies]
 byond-dmb = { path = "../../../tools/dmb" }

@@ -132,8 +132,16 @@ bworld examples with `--features aot` and prints cargo's time and the binary siz
 built without the feature, or with no `src/gen`, interprets every proc. `--procs list:<file>` takes proc paths, one a line
 (the first word of each line; `#` lines are skipped); definitions sharing a path are all selected. The default is `all`.
 
-The generator by itself: `aot-gen <image>... [--procs all|list:<file>] [--out <dir>] [--per-file N] [--sleep]` (`--out`
-defaults to `crates/game-aot/src/gen`, `--per-file` to 100 bodies a source file, `--sleep` prints the may-sleep counts).
+The generator by itself: `aot-gen <image>... [--procs all|list:<file>] [--out <dir>] [--sleep] [--infer <table>]` (`--out`
+defaults to `crates/game-aot/src/gen`, `--sleep` prints the may-sleep counts).
+
+**Shards** (aot-6). The bodies are written as eight files, `src/gen/s0.rs` .. `s7.rs`, a body to `s<shape % 8>`; each is built by
+its own crate, `crates/game-aot-s<k>` (all eight build `game-aot/shard.rs` with `game-aot/shard_build.rs`; a missing file is an
+empty shard). A file is written only when its text changed, so a change to one proc rebuilds one shard. The bodies stay generic
+over the host (the corpus test runs them on its own); each shard instantiates them for `World` (`world_entries`), so their code
+generation runs in the shards, which cargo builds after `bworld` and side by side, and not inside `bworld`. `bworld` does not
+depend on `game-aot`: the examples, built with `--features aot`, call `bworld::aot::register(game_aot::world_entries)` before
+`Runner::new` installs what is registered (`game-aot` is a dev-dependency of `bworld`, since it depends on `bworld`).
 
 The list from a profiled boot (`tools/boot_profile_run.sh <tag> <examples-dir> profile` writes the stacks):
 
@@ -636,6 +644,13 @@ loads its decoded form and tag; the run loop does the same op inline with those 
 **Fixed costs removed:** the shape and program hash mixes a word per step (was FNV, a byte per step; `Mix` in `aot.rs`), and
 `Cx::out` is `ManuallyDrop` (every exit takes it). Width 300, 3 serial pairs: init CPU 54.95 (51.92-56.89) / 58.02
 (55.58-58.25), on/off 1.056 against 1.059: the removed samples (about 460) are inside the boot's spread.
+
+**These boots ran without resources** (found 2026-12-10): every aot-6 boot above (the profiled boot the lists were selected
+from, the width curve, the attribution pairs, the hash-fix pairs) logged 2,700-2,970 `resource ... has no bytes` runtime
+errors: the shell exported `MSYS_NO_PATHCONV=1`, so `BWORLD_RSC` reached `explore.exe` as `/e/...`, which does not exist, and
+bworld ignored the missing `.rsc`. Both sides of each pair ran the same reduced workload (icon work fails early), so the
+on/off ratios compare like with like, but they are not the real boot's; the numbers from the split on (below) are re-measured
+with the `.rsc` loaded (no such error in the logs).
 
 **Build time** (`cargo --timings`, width 300, same cap): `game-aot` front end 27.9 s (type-checking 7.3 MB of generic
 source, one thread), then `bworld` codegen 78.3 s (the bodies are generic over the host, so `bworld`, which instantiates
