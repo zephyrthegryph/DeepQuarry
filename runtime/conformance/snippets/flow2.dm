@@ -325,7 +325,7 @@
     world.log << "after"
 /proc/flow_boom()
     var/x
-    return x.foo
+    return x:name
 /proc/snip_flow_spawn_order()
     spawn(0)
         world.log << "s0"

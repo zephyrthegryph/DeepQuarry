@@ -33,11 +33,13 @@ ORDER = [
 # toggles p2's second parameter (present after odd k). Run them after warm newtype addvar rmvar.
 # `edit#k` is a body edit of its own (p1 returns 10k + 2) that never toggles the header: edit#1 ... edit#10 is the
 # repeated body shape with edits accumulating in one session.
+# `grow#k` is a body edit that moves every later line: p1 holds k statements before its return (p1 returns 10k + 4), so
+# grow#1 grow#2 ... add one line to the body each, after warm newtype addvar rmvar.
 # `objaddvar#k` / `objrmvar#k` add and remove a var on a base class (`/obj`, thousands of descendants) on top of the rmvar
 # state: objaddvar#k declares x_k and x_(k+1) on /obj (from objrmvar#(k-1)'s x_k it adds one var; objaddvar#1 adds two),
 # objrmvar#k keeps only x_(k+1). Run them as objaddvar#1 objrmvar#1 objaddvar#2 objrmvar#2 ... after warm newtype addvar
 # rmvar; objaddvar#1 is the warm-up of the cycle.
-REPEATED = ("body", "addstr", "dropstr", "header", "edit", "objaddvar", "objrmvar")
+REPEATED = ("body", "addstr", "dropstr", "header", "edit", "grow", "objaddvar", "objrmvar")
 
 
 def repeated(shape):
@@ -59,9 +61,9 @@ def features(shape):
         if base in ("objaddvar", "objrmvar"):
             f["objvars"] = [k, k + 1] if base == "objaddvar" else [k + 1]
             return f
-        f["header"] = (k % 2 == 1) if base == "header" else (base != "edit" and (k - 1) % 2 == 1)
-        f["body"] = {"body": ("edit", k), "edit": ("edit", k), "addstr": ("str", k), "dropstr": ("drop", k),
-                     "header": ("drop", k)}[base]
+        f["header"] = (k % 2 == 1) if base == "header" else (base not in ("edit", "grow") and (k - 1) % 2 == 1)
+        f["body"] = {"body": ("edit", k), "edit": ("edit", k), "grow": ("grow", k), "addstr": ("str", k),
+                     "dropstr": ("drop", k), "header": ("drop", k)}[base]
         return f
     index = ORDER.index(shape)
     done = set(ORDER[: index + 1])
@@ -91,9 +93,13 @@ def features(shape):
 def block(salt, f):
     t = f"/datum/lane_bench_{salt}"
     lines = ["", f"// lane bench block {salt}", t, "\tvar/v1 = 1", ""]
+    grown = []
     if isinstance(f["body"], tuple):
         kind, k = f["body"]
-        ret = f'"lane bench string {salt} {k}"' if kind == "str" else f"v1 + {10 * k + (2 if kind == 'edit' else 3)}"
+        offset = {"edit": 2, "grow": 4}.get(kind, 3)
+        ret = f'"lane bench string {salt} {k}"' if kind == "str" else f"v1 + {10 * k + offset}"
+        if kind == "grow":
+            grown = [f"\tvar/g{j} = {j}" for j in range(k)]
     elif f["body"] == "str":
         ret = f'"lane bench string {salt}"'
     elif f["body"] == "edit":
@@ -102,7 +108,7 @@ def block(salt, f):
         ret = "v1 + 3"
     else:
         ret = "v1 + 1"
-    lines += [f"{t}/proc/p1()", f"\treturn {ret}", ""]
+    lines += [f"{t}/proc/p1()", *grown, f"\treturn {ret}", ""]
     if f["p2"]:
         params = "a, b = 1" if f["header"] else "a"
         lines += [f"{t}/proc/p2({params})", "\treturn a", ""]

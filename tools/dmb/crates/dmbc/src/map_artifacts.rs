@@ -266,11 +266,9 @@ pub(crate) fn lower_with_memo<R: Resolver>(
         let code: crate::InitializerCode = code.into();
         // The owner of this unit's frozen link contribution: kept with the memo entry (and in a retained bundle's
         // artifacts), so a later request that reuses this code freezes nothing and its link contributor stays clean. A
-        // unit with modified instances is re-issued per request and gets none.
-        let encoding = code
-            .modified_instances
-            .is_empty()
-            .then(|| Arc::new(crate::symbolic::InitializerEncoding::new(code.as_ref())));
+        // unit with modified instances is re-issued per request; the memo keeps this code and owner as its last issue,
+        // taken again while the reissued captures equal it (`map_memo_outputs::units`).
+        let encoding = Some(Arc::new(crate::symbolic::InitializerEncoding::new(code.as_ref())));
         if let Some((memo, key)) = memo.zip(unit_key) {
             memo.remember_map_unit(
                 key,
