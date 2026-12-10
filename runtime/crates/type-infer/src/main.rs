@@ -1,10 +1,12 @@
-//! `type-infer <image> [--run today[,nolists]] [--stats-out FILE] [--table FILE] [--report FILE.md] [--profile STACKS_DIR] [--source REPO_ROOT] [--dump PROC_PATH] [--check-table FILE]`
+//! `type-infer <image> [--run today[,nolists]] [--stats-out FILE] [--table FILE] [--report FILE.md] [--profile STACKS_DIR] [--source REPO_ROOT] [--dump PROC_PATH] [--check-table FILE] [--typed SIDECAR | --typed-check SIDECAR]`
 //!
 //! Infers the kinds of value every location of the program can hold (`runtime/docs/type_inference.md`) and prints the summary
 //! (`nolists`: list elements not followed). `--combine STATS --combine STATS ... --report OUT.md` builds the report over runs solved
 //! one per process. A run writes the table (`--table`, the run with lists followed) and the markdown report (`--report`). `--profile` weights the
 //! report by a boot profile's sampled stacks (`BVM_PROFILE_STACKS`). `--source` compares the declared var types of the DM
-//! source with the inferred kinds. `--check-table` reads a written table back.
+//! source with the inferred kinds. `--check-table` reads a written table back. `--typed` reads the typed-locations sidecar
+//! (`analyze sem typed-locations --out FILE`, only proven declared types) and seeds the solve with it (each proven row caps its
+//! location, `typed::seed`); `--typed-check` solves unseeded and checks each row against the inferred kinds (`typed.rs`).
 
 use std::path::PathBuf;
 use std::time::Instant;
@@ -32,6 +34,8 @@ fn main() {
     let mut profile = None;
     let mut check = None;
     let mut source = None;
+    let mut typed: Option<PathBuf> = None;
+    let mut seed_typed = false;
     let mut dump = None;
     let mut run = None;
     let mut stats_out: Option<PathBuf> = None;
@@ -44,6 +48,11 @@ fn main() {
             "--profile" => profile = args.next().map(PathBuf::from),
             "--dump" => dump = args.next(),
             "--source" => source = args.next().map(PathBuf::from),
+            "--typed" => {
+                typed = args.next().map(PathBuf::from);
+                seed_typed = true;
+            }
+            "--typed-check" => typed = args.next().map(PathBuf::from),
             "--check-table" => check = args.next().map(PathBuf::from),
             "--run" => run = args.next(),
             "--stats-out" => stats_out = args.next().map(PathBuf::from),
@@ -119,6 +128,18 @@ fn main() {
     let lists = !run.contains("nolists");
     let label = format!("today{}", if lists { " +lists" } else { "" });
     let mut m = Model::new_with(&image, lists);
+    let sidecar = typed.as_ref().map(|p| {
+        let text = std::fs::read_to_string(p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
+        rustydream_type_infer::typed::Typed::parse(&text).unwrap_or_else(|e| {
+            eprintln!("type-infer: {}: {e}", p.display());
+            std::process::exit(1)
+        })
+    });
+    if let (true, Some(t)) = (seed_typed, &sidecar) {
+        for (class, seeded, missing) in rustydream_type_infer::typed::seed(&mut m, t) {
+            eprintln!("type-infer: typed-locations seed {class}: {seeded} rows cap their locations, {missing} not found");
+        }
+    }
     m.solve();
     eprintln!(
         "type-infer: {label}: {} locations, fixpoint {:.1} s ({} proc analyses), vars lists escape: {}, global.vars escapes: {}, any proc escapes: {}, stack mismatches {}, cells {}",
@@ -194,6 +215,11 @@ fn main() {
         eprintln!("type-infer: scanned {} declared vars and {} declared params in {:.1} s", d.vars.len(), d.params.len(), t.elapsed().as_secs_f64());
         d
     });
+    if let Some(t) = &sidecar {
+        // Seeded, every found row agrees (its cap holds); unseeded (`--typed-check`), this is the cross-check.
+        let c = rustydream_type_infer::typed::check(&m, t);
+        eprint!("{}", rustydream_type_infer::typed::report(&c));
+    }
     let stats = report::run_stats(&label, &m, &events, prof.as_ref(), &sleep, decls.as_ref());
     if let Some(p) = &stats_out {
         std::fs::write(p, stats.to_text()).expect("write stats");

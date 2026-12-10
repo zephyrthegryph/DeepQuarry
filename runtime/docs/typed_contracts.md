@@ -358,12 +358,38 @@ parameters (26 987 after without lists followed; that run was not made before). 
 below). The store check on its table: 116 698 914 stores checked, **0** violating locations (the focus-list boot, 11 tests passed).
 The boot-weighted table is unchanged (calls with one target 70.2 %, field reads with one kind 8.5 %).
 
+**Built after (lane 5, its own landing): change 4, request fields not written by name.** `open_request(owner, T, handler, a = x, b = y)`
+now expands to `request_open(request_new(owner, T)?.request_set(a = x, b = y), handler)` (`code/defines/engine/kernel.dm`):
+`request_new()` makes the request and links its owner, `request_set()` sets its fields, `request_open()` opens it, and `valid` is
+`open_request_valid()`'s own argument, never a field. `request_set()` is generated per request type that declares fields
+(`tools/analyze/src/gens/request_fields.rs`, `code/engine/_generated/request_fields.dm`): one named parameter per field (the parent's,
+then its own), each written by its own statement. A field a request type declares a relation goes through `rel_set()` (the run-time
+`own_table_of()` test stays, for a relation a subtype declares); a field with an object or list type takes a value of that type or reports
+it through `declare_report()`, as `set_var_by_name()` did; any other field is a plain write. An unknown field is BYOND's own `bad arg name`
+error at the call (the test `kernel_request_ends` catches it), where `request_open()` used to CRASH by hand. The two builders with a field
+list made at run time (`asks()` steps, `run.dm`; ask sequences, `sequence.dm`) call `request_set(arglist(fields))`, so their package is
+still joined; every `open_request()` written in code is bound field by field by the named-argument binding above. `request_fields.dm` is
+build output, exempt from the ownership lint like `var_setters.dm` (`tools/ci/lint_scopes.toml`): it writes what `set_var_by_name()`
+wrote. 42 `valid =` sites in 20 files moved to `open_request_valid()`.
+
+| run (lists followed) | fields | globals | params | locals | returns | open call sites |
+|---|---:|---:|---:|---:|---:|---:|
+| before (binding landed) | 1 998 of 27 779 | 3 072 | 0 of 117 370 | 57 307 | 132 711 | 598 |
+| after | 1 999 of 27 781 | 3 072 | 0 of 129 978 | 57 264 | 132 856 | 597 |
+
+(Parameters grow by the generated `request_set()` procs' 12 608. Open call sites are the `DynamicCall` rows of `today.byname.tsv`: a
+`call()` whose proc value may be text or a lost proc, so it reaches every proc.) It changes no proven count, and it was not expected to on
+its own: the join it removes was one of several, and the next ones are now the first unknowns (`today.txt` cause table): a by-name read
+of a holder's cell (`runs_on_cell.dm:67`, 103 930 locations reached first), a derived var's callback (`derived.dm:594`, 38 357), a
+layout PROC_REF that may be a list (`placement.dm:36`, 18 875), a preference's deserialized value (`_preference.dm:396`, 8 768).
+**Why parameters stay 0 whatever is closed first:** one open call whose arguments are unknown writes them into every parameter of
+every proc, so parameters move only when the last open site is bounded or guarded, not site by site. Closing sites statically
+(change 5) shrinks the set the guard (change 6) has to cover; the guard is what moves parameters. Store check on its table: 109 397 341 stores checked, **0** violating locations (the focus-list boot, 11 tests passed). Tests: the request tests (`kernel_request_*`, `prompt_window_*_confirm`, `cancel_is_silent`, the `ar/` and `fwg3_ask/` asks) pass on DreamDaemon (7 named) and bworld (22).
+
+
 **Next (proposals, not built).**
 
-1. **Split the request fields.** `open_request(owner, T, handler, a = x, b = y)` expands to `request_open(owner, T, handler,
-   list(a = x, b = y))`; a generated `T.request_fields(list/fields)` per request type (like `set_var_by_name`, one branch per
-   field, each reading `fields["a"]` into `src.a`) lets the analysis read each field's own arguments: a list's values are joined per
-   list today, so this also needs list cells keyed by literal key (`CELL_PACK` cells keep a slot per literal key).
+1. **Split the request fields.** Built: change 4 above.
 2. **Type the callback slots.** The engine's callback fields (`run_when`, `handler`, `proc_ref`, `effect_proc`, ...) declared
    with a proc-ref schema (`SCHEMA(T, v, proc_ref())`) and written only through their setters let the analysis seed them as
    proc values, never text: a name read from one is bounded by its proc set.

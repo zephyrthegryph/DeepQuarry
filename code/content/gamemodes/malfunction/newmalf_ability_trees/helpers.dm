@@ -20,7 +20,7 @@
 	for(var/datum/malf_hardware/H in hardware_list)
 		possible_choices += H.name
 
-	open_request(user, /datum/prompt/choice, TYPE_PROC_REF(/mob/living/silicon/ai, malf_hardware_chosen), answerer = user, valid = TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), title = "Hardware Choice", question = "Select desired hardware. You may only choose one hardware piece!: ", choices = possible_choices, ask_flags = ASK_CONSCIOUS, timeout = 0)
+	open_request_valid(user, /datum/prompt/choice, TYPE_PROC_REF(/mob/living/silicon/ai, malf_hardware_chosen), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = user, title = "Hardware Choice", question = "Select desired hardware. You may only choose one hardware piece!: ", choices = possible_choices, ask_flags = ASK_CONSCIOUS, timeout = 0)
 
 // ---- what a malfunctioning AI's abilities cost ----
 //
@@ -87,7 +87,7 @@ MSG_DEF_SELF(malf/cpu_storage, "Your CPU storage is not large enough to use this
 	if(!C.desc)
 		log_world("## ERROR Hardware without description: [C]")
 		return
-	open_request(user, /datum/prompt/yes_no/malf_hardware, TYPE_PROC_REF(/mob/living/silicon/ai, malf_hardware_confirmed), answerer = user, valid = TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), question = "[C.desc] - Is this what you want?", hardware_type = C.type)
+	open_request_valid(user, /datum/prompt/yes_no/malf_hardware, TYPE_PROC_REF(/mob/living/silicon/ai, malf_hardware_confirmed), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = user, question = "[C.desc] - Is this what you want?", hardware_type = C.type)
 
 /mob/living/silicon/ai/proc/malf_hardware_confirmed(datum/act/request/A)
 	var/mob/living/silicon/ai/user = src
@@ -206,7 +206,7 @@ MSG_DEF_SELF(malf/cpu_storage, "Your CPU storage is not large enough to use this
 	var/list/names = list()
 	for(var/atom/candidate as anything in candidates)
 		names += malf_target_label(candidate)
-	open_request(src, /datum/prompt/choice, picked_proc, answerer = src, valid = TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), title = title, question = question, choices = names, ask_flags = ASK_CONSCIOUS, timeout = 0)
+	open_request_valid(src, /datum/prompt/choice, picked_proc, TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = src, title = title, question = question, choices = names, ask_flags = ASK_CONSCIOUS, timeout = 0)
 
 /// How a candidate is listed: its name and where it is, so identical machines can be told apart.
 /proc/malf_target_label(atom/candidate)

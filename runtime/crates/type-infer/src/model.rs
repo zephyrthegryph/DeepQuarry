@@ -131,6 +131,13 @@ pub enum EscKind {
     NativeWrite,
 }
 
+/// A proven declared kind (`typed.rs`): the value bits it allows (null included) and, with `OBJ`, the classes (`ANY`: any class).
+#[derive(Clone, Debug)]
+pub struct Cap {
+    pub bits: u16,
+    pub classes: Vec<u32>,
+}
+
 pub struct Model<'a> {
     /// Debug tracing: arglist call analyses whose named-argument package was bound entry by entry, and those joined into every parameter.
     pub calls_bound: u64,
@@ -220,6 +227,9 @@ pub struct Model<'a> {
     pub extra_loc: Vec<u32>,
     /// Host list variables (`contents`, ...): their pinned cell's set, by builtin name.
     pub pinned_sets: HashMap<u32, u32>,
+    /// Proven declared kinds (the typed-locations sidecar, `typed::seed`): every value written to a capped location is met with its
+    /// cap, so the solve starts from the build's store-rule proof instead of rediscovering it.
+    pub caps: HashMap<u32, Cap>,
     /// Cells that stopped being followed, by reason and site (proc, pc), counting cells.
     pub list_escapes: HashMap<(ListEsc, u32, u32), u32>,
     /// Aggregates for by-name reads: the field set's key, its location; per member location, the aggregates it feeds.
@@ -356,6 +366,7 @@ impl<'a> Model<'a> {
             args_of: HashMap::new(),
             extra_loc: Vec::new(),
             pinned_sets: HashMap::new(),
+            caps: HashMap::new(),
             list_escapes: HashMap::new(),
             aggs: HashMap::new(),
             agg_members: HashMap::new(),
@@ -536,7 +547,7 @@ impl<'a> Model<'a> {
                 }
                 let l = self.field_loc[i];
                 let r = self.root(Cat::HostResult, name, 0);
-                self.vals[l as usize] = self.hier.join(self.vals[l as usize], AVal::bits(NUM | NULL));
+                self.vals[l as usize] = self.capped(l, self.hier.join(self.vals[l as usize], AVal::bits(NUM | NULL)));
                 self.why[l as usize] = r;
                 self.note_escape(EscKind::NativeWrite, u32::MAX, 0, self.fields.fields[i].root, AVal::bits(NUM | NULL));
             }
@@ -743,7 +754,7 @@ impl<'a> Model<'a> {
             }
         }
         let old = self.vals[l as usize];
-        let new = self.hier.join(old, v);
+        let new = self.capped(l, self.hier.join(old, v));
         if new == old {
             return false;
         }
@@ -843,6 +854,26 @@ impl<'a> Model<'a> {
             }
         }
         true
+    }
+
+    /// `v` met with location `l`'s proven kind, if it has one (`caps`): the bits outside the kind go, and an object class outside
+    /// the kind's classes narrows to the classes under it (to nothing when none is).
+    pub fn capped(&self, l: u32, v: AVal) -> AVal {
+        let Some(cap) = self.caps.get(&l) else { return v };
+        let mut r = AVal { bits: v.bits & cap.bits, ..v };
+        if r.has(OBJ) {
+            let h = &self.hier;
+            if cap.classes.iter().any(|&c| c == ANY || (r.obj != ANY && h.is_sub(r.obj, c))) {
+                // Already inside the kind.
+            } else {
+                let under: Vec<u32> = cap.classes.iter().copied().filter(|&c| r.obj == ANY || h.is_sub(c, r.obj)).collect();
+                match under.split_first() {
+                    Some((&first, rest)) => r.obj = rest.iter().fold(first, |a, &c| h.nca(a, c)),
+                    None => r.bits &= !OBJ,
+                }
+            }
+        }
+        r.norm()
     }
 
     // ---- list cells (section 2a)
@@ -1107,7 +1138,7 @@ impl<'a> Model<'a> {
         let o = self.opaque();
         for i in 0..self.vals.len() {
             if self.vals[i].bits & OPAQUE == OPAQUE {
-                self.vals[i] = self.hier.join(self.vals[i], o);
+                self.vals[i] = self.capped(i as u32, self.hier.join(self.vals[i], o));
             }
         }
         for p in 0..self.dirty.len() {

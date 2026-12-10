@@ -1,0 +1,172 @@
+//! `analyze gen request_fields` -> `code/engine/_generated/request_fields.dm`.
+//!
+//! The fields a request is opened with (runtime/docs/typed_contracts.md section 8, change 4): `R.request_set(answerer = M, timeout = 30
+//! SECONDS, ...)`, one proc per request type that declares fields, with one named parameter per field the type can be opened with (its
+//! parent's, in the parent's order, then its own), each written by its own statement. `open_request()` passes its named arguments
+//! straight to it, so each argument is bound to its own field by the language (and by `runtime/crates/type-infer`, which binds a
+//! named-argument package entry by entry), where `request_open()` used to loop over a list and write each name through
+//! `set_var_by_name()`, which joined every argument of every request into every field.
+//!
+//! A null argument leaves the field's default, as before. A field a relation declares (`ref_one()`, `owns_one()`) is written through
+//! `rel_set()`; a field declared with an object type or `var/list` takes a value of that type (or a type path below it) and reports any
+//! other value through `declare_report()`, as `set_var_by_name()` refused it. The engine's own fields (`owner`, `handler`, `valid`,
+//! `outcome`, `opened_at`, `answerer_expected`, `kept_by_op`) are not parameters: `request_open()` sets them, `valid` from its own
+//! argument.
+
+use std::collections::BTreeMap;
+
+use crate::sem::gen::{GenCx, GenOut, Generator};
+
+struct RequestFields;
+
+/// The root of the request kinds.
+const ROOT: &str = "/datum/request";
+
+/// Fields the engine sets itself (`request_open()`), never a caller.
+const ENGINE: &[&str] = &["owner", "handler", "valid", "outcome", "opened_at", "answerer_expected", "kept_by_op"];
+
+impl Generator for RequestFields {
+    fn name(&self) -> &'static str {
+        "request_fields"
+    }
+
+    fn stage(&self) -> u8 {
+        1
+    }
+
+    fn output(&self) -> &'static str {
+        "request_fields.dm"
+    }
+
+    fn generate(&self, cx: &GenCx, out: &mut GenOut) {
+        let Some(sem) = cx.sem() else {
+            out.diag("code/engine/_generated/request_fields.dm", 0, "the semantic model is unavailable: no request setters generated");
+            return;
+        };
+        let test_types = crate::sem::gen::test_only_types(cx.tree);
+        // type -> its own fields (name, check), sorted by name.
+        let mut own: BTreeMap<String, Vec<(String, Option<String>, bool)>> = BTreeMap::new();
+        // var name -> the request types whose CAPABILITIES declare it a relation (`ref_one()`, `owns_one()`).
+        let mut relation_on: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for t in sem.objtree.iter_types() {
+            let path = t.get().path.clone();
+            if path != ROOT && !sem.is_subtype(&path, ROOT) {
+                continue;
+            }
+            let mut fields = Vec::new();
+            for (name, v) in &t.get().vars {
+                let Some(decl) = &v.declaration else { continue };
+                let flags = &decl.var_type.flags;
+                if flags.is_const() || flags.is_static() || decl.location.is_builtins() || ENGINE.contains(&name.as_str()) {
+                    continue;
+                }
+                if let Some(f) = sem.file_of(decl.location) {
+                    if !test_types.contains(&path) && crate::sem::gen::test_only(f) {
+                        out.diag(f, decl.location.line, format!("{path}.{name}: a test-only field on a production request type gets no request_set() parameter"));
+                        continue;
+                    }
+                }
+                let declared = if decl.var_type.type_path.is_empty() { String::new() } else { format!("/{}", decl.var_type.type_path.join("/")) };
+                let check = if declared.is_empty() || !crate::gens::var_setters::checkable(&sem, &declared) { None } else { Some(declared) };
+                fields.push((name.clone(), check, false));
+            }
+            fields.sort();
+            own.insert(path, fields);
+        }
+        let names: std::collections::BTreeSet<String> = own.values().flatten().map(|f| f.0.clone()).collect();
+        for ty in own.keys() {
+            for name in &names {
+                if cx.decls().is_relation(ty, name) {
+                    relation_on.entry(name.clone()).or_default().push(ty.clone());
+                }
+            }
+        }
+        // A field is written through rel_set() only when a request type at or below the one declaring it makes it a relation: a
+        // rel_set() naming a plain field would make the ownership lint read it as an entity var everywhere it is written.
+        for (ty, fields) in own.iter_mut() {
+            for f in fields.iter_mut() {
+                f.2 = relation_on.get(&f.0).is_some_and(|tys| tys.iter().any(|u| u == ty || sem.is_subtype(u, ty)));
+            }
+        }
+        // Every type's parameter list: the parent's, then its own fields.
+        let mut params: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        fn params_of(path: &str, sem: &crate::sem::Sem, own: &BTreeMap<String, Vec<(String, Option<String>, bool)>>, memo: &mut BTreeMap<String, Vec<String>>) -> Vec<String> {
+            if let Some(p) = memo.get(path) {
+                return p.clone();
+            }
+            let mut list = if path == ROOT { Vec::new() } else { sem.parent_of(path).map(|pp| params_of(&pp, sem, own, memo)).unwrap_or_default() };
+            for (name, _, _) in own.get(path).map(|v| v.as_slice()).unwrap_or(&[]) {
+                if !list.contains(name) {
+                    list.push(name.clone());
+                }
+            }
+            memo.insert(path.to_string(), list.clone());
+            list
+        }
+        let paths: Vec<String> = own.keys().cloned().collect();
+        for p in &paths {
+            params_of(p, &sem, &own, &mut params);
+        }
+        let emit = |out: &mut GenOut, ty: &str, fields: &[(String, Option<String>, bool)], list: &[String]| {
+            let sig: Vec<String> = list.iter().map(|n| format!("{n} = null")).collect();
+            if ty == ROOT {
+                out.line(format!("{ty}/proc/request_set({})", sig.join(", ")));
+                out.line("	RETURN_TYPE(/datum/request)");
+                out.line("	. = src");
+            } else {
+                out.line(format!("{ty}/request_set({})", sig.join(", ")));
+                out.line("	. = ..()");
+            }
+            for (name, check, relation) in fields {
+                out.line(format!("	if(!isnull({name}))"));
+                // `first` opens the chain of the field's writes: `if` for the first branch, `else if` after a relation branch.
+                let first = if *relation {
+                    out.line(format!("		if(own_table_of(src).entries?[\"{name}\"])"));
+                    out.line(format!("			rel_set(src, \"{name}\", {name})"));
+                    "else if"
+                } else {
+                    "if"
+                };
+                match check {
+                    None if *relation => {
+                        out.line("		else");
+                        out.line(format!("			src.{name} = {name}"));
+                    }
+                    None => out.line(format!("		src.{name} = {name}")),
+                    Some(c) => {
+                        let ok = if c == "/list" { format!("islist({name})") } else { format!("istype({name}, {c}) || ispath({name}, {c})") };
+                        out.line(format!("		{first}({ok})"));
+                        out.line(format!("			src.{name} = {name}"));
+                        out.line("		else");
+                        out.line(format!("			declare_report(\"request_set(): [type].{name} refused [{name}]: it does not fit the field's declared type\")"));
+                    }
+                }
+            }
+            out.blank();
+        };
+        out.doc("The fields a request is opened with, one named parameter each (tools/analyze/src/gens/request_fields.rs). Returns the request.");
+        let mut test = Vec::new();
+        for (ty, fields) in &own {
+            if ty != ROOT && fields.is_empty() {
+                continue;
+            }
+            if test_types.contains(ty) {
+                test.push(ty.clone());
+                continue;
+            }
+            emit(out, ty, fields, &params[ty]);
+        }
+        if !test.is_empty() {
+            out.line(crate::sem::gen::TEST_GUARD);
+            out.blank();
+            for ty in &test {
+                emit(out, ty, &own[ty], &params[ty]);
+            }
+            out.line("#endif");
+        }
+    }
+}
+
+pub fn register(reg: &mut Vec<Box<dyn Generator>>) {
+    reg.push(Box::new(RequestFields));
+}

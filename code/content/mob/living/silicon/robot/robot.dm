@@ -954,7 +954,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 	if(!length(removable))
 		to_chat(user, span_filter_notice("There is nothing left to remove."))
 		return FALSE
-	open_request(src, /datum/prompt/choice, PROC_REF(pry_component_chosen), answerer = user, ask_flags = ASK_NEAR_SUBJECT | ASK_CAPABLE, valid = PROC_REF(pry_component_askable), title = "Remove Component", question = "Which component do you want to pry out?", choices = removable, timeout = 0)
+	open_request_valid(src, /datum/prompt/choice, PROC_REF(pry_component_chosen), PROC_REF(pry_component_askable), answerer = user, ask_flags = ASK_NEAR_SUBJECT | ASK_CAPABLE, title = "Remove Component", question = "Which component do you want to pry out?", choices = removable, timeout = 0)
 	return TRUE
 
 /// The choices are component name -> slot. Re-checked on the answer: the borg is still open with no cell.
