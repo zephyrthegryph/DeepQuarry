@@ -5002,3 +5002,21 @@ Next, in order:
    and its link source. Without it every restored unit is diffed, which is correct but not faster.
 3. Measure (plan item 4) and land the stored link session on its own with the stage tables. Then lazy unit admission,
    compose state, init products, one-shot, as in "The restore that closes the gap".
+
+#### Stored link session: digests of current sources (lane 21, third agent, 2026-12-10)
+
+- `UnitLinkSource::stored_digest` (plan item 1): xxh3-128 of the unit's stored record id (`PreparedContribution::record_id`,
+  set in `CompletedInput::prepare` from the record just written or the one the unit was admitted from), `declared`, the
+  whole ABI (`PreparedAbi::canonical_bytes`, stricter than the layout the rows read: a difference there only diffs), and
+  the debug paths of the unit and each helper. A unit lowered and not stored states none and is diffed.
+- The other contributors state `dm_link::session::rows_digest` (xxh3-128 of their rows in replay order, content as
+  canonical bytes): string lists, classes (about 53 k), the side lists, base sections and initializers. Their rows are
+  cheap to read, and a digest avoids the multiset diff a restored session would otherwise run on every one of them. It is
+  computed only when compared with a stored source (`same_source`) or when the session is stored.
+- Both digests are compared only between processes of one compiler: the stored file is keyed by `variant_spill::key`,
+  which carries the compiler policy, so `Hash` of a key is a stable encoding there.
+- Review notes on the uncompiled commits (f63c9548e88..3d1c4be86a4): `cargo check -p dmbc` passes on the whole stack
+  (c25a). A restored key's content is `EntryContent::Bytes` where the live session held `Symbolic`: equality is canonical,
+  and no consumer of the session's content matches on `Symbolic` (only `procedure_artifact/disk.rs`, which encodes
+  artifacts, not session content). Clean contributors keep their `StoredSource` in `contributors` while `order` takes the
+  current sources, so the next request passes them by position and a later dirty one diffs against its stored rows.
