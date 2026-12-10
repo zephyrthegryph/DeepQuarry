@@ -19,5 +19,11 @@
 			log_test("DXCLICK|[type]|[dx_menu_order_static(type, TRUE)]")
 		TEST_FAIL("no golden table: captured the orders into the log (DXCLICK lines)")
 		return
+	// Every type is checked, so one run lists every moved order (the DXCLICKDIFF lines of the log).
+	var/list/moved = list()
 	for(var/type in dx_click_order_types())
-		TEST_ASSERT_EQUAL(dx_menu_order_static(type, TRUE), golden["[type]"], "[type]: the order of its ops is the one captured before click_order() replaced its relative priorities")
+		var/now = dx_menu_order_static(type, TRUE)
+		if(now != golden["[type]"])
+			log_test("DXCLICKDIFF|[type]|[golden["[type]"]]|[now]")
+			moved += "[type]"
+	TEST_ASSERT(!length(moved), "the order of these types' ops is not the one captured before click_order() replaced its relative priorities: [jointext(moved, ", ")]")
