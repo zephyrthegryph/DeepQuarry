@@ -95,6 +95,8 @@ pub enum Fast {
     /// Not, IsNull (pop one, push a boolean).
     Not,
     IsNull,
+    /// GetFlag (0x36): push the test flag as a number (aot-8: decoded so a body reads it in place, not through `exec`).
+    GetFlag,
     /// JmpOr / JmpAnd: a truthy (falsy) top jumps keeping it, else it is dropped.
     JmpOr(u32),
     JmpAnd(u32),
@@ -273,6 +275,7 @@ impl Vm {
             },
             0x0e => Fast::Not,
             0x9e => Fast::IsNull,
+            0x36 => Fast::GetFlag,
             0xb2 => tgt(insn).map_or(Fast::Generic, Fast::JmpOr),
             0xb3 => tgt(insn).map_or(Fast::Generic, Fast::JmpAnd),
             0x12 => Fast::Ret,
@@ -357,6 +360,7 @@ impl Vm {
             Fast::PushStr(s) => self.op_push_str(fib, s),
             Fast::Not => Vm::op_not(fib),
             Fast::IsNull => Vm::op_is_null(fib),
+            Fast::GetFlag => Vm::op_get_flag(fib),
             Fast::JmpOr(t) => Vm::op_jmp_or(fib, t),
             Fast::JmpAnd(t) => Vm::op_jmp_and(fib, t),
             Fast::Ret => self.op_ret(host, fib),
@@ -654,6 +658,14 @@ impl Vm {
     pub fn op_not(fib: &mut Fiber) -> Flow {
         let v = tr!(Vm::pop(fib));
         fib.stack.push(Value::bool(!v.truthy()));
+        Flow::Same
+    }
+
+    #[doc(hidden)]
+    #[inline(always)]
+    pub fn op_get_flag(fib: &mut Fiber) -> Flow {
+        let f = Vm::frame(fib).flag;
+        fib.stack.push(Value::bool(f));
         Flow::Same
     }
 
