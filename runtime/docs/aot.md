@@ -596,3 +596,50 @@ type-infer table of the same `fluffstation.test.dmb` (`type-infer --run today --
   per-instruction cost is the generic helpers around them.
 - The WIP commit carried over from the paused aot-5 lane (per-proc op counts, `PAIR_SERIAL`) lands with this one: the serial
   pairs above use it.
+
+## Widening, attribution and build time (aot-6, 2026-12-09)
+
+**Widening is flat.** One profiled boot (plain interpreter, `aot_select.py`) gave the lists; each width was generated with
+the type inference table stripped of its `P` rows (so only coverage changes; direct fields from the `R` rows stay on), built
+(cargo pinned to 4 cores, below normal, one cargo build on the machine, `CARGO_BUILD_JOBS=2`), and booted in 3 serial pairs
+of one binary, `BWORLD_AOT=0` against on (`pair_boot.sh`, `PAIR_SERIAL=1`). Init CPU is the interpreter thread's CPU to
+"Initializations complete"; the off medians drift between widths with machine load, so only on/off within a width compares.
+
+| width | bodies (procs installed) | boot self time | init CPU off / on (medians, ranges) | on/off | declined (gen->interp) | interp->gen calls | direct calls | gen / cargo | generated / explore |
+|---|---|---:|---|---:|---:|---:|---:|---|---|
+| 300 | 301 (301) | 93.1 % | 52.09 (50.48-52.34) / 55.14 (54.83-62.67) | 1.059 | 2.88 M | 2.74 M | 9.75 M | 10 s / 123 s | 7.3 MB / 32.5 MB |
+| 632 | 634 (645) | 97.3 % | 54.31 (53.50-55.78) / 57.28 (56.77-58.77) | 1.055 | 1.22 M | 1.67 M | 14.3 M | 10 s / 212 s | 12.7 MB / 34.8 MB |
+| 1,500 | 1,505 (1,571) | 99.5 % | 56.83 (56.45-57.11) / 60.22 (59.64-61.30) | 1.060 | 0.68 M | 1.52 M | 16.9 M | 12 s / 411 s | 37.4 MB / 43.3 MB |
+
+The plain build is 29.4 MB. Widths 3,000 (99.9 %) and 7,190 (every proc the boot runs) were not run: the curve is flat while
+crossings fall by three quarters, so they are not the cost. A call from a body to a body is direct (`call_direct` runs the
+callee's body on the native stack; the run loop's call counter shows gen->gen 0); a call to an interpreted proc is declined
+to the run loop. No wider set is landed.
+
+**Where the bodies lose time** (width 300, three sampled pairs, `BWORLD_PCSAMPLE=1`, samples grouped by containing function;
+the first pair's on boot was disturbed, wall 140 s against 113 s, and is not used). The quietest pair (init CPU 57.98 / 60.50 s):
+
+| group | off | on |
+|---|---:|---:|
+| run loop (`run_loop`, `exec`, `step`) | 17,507 | 8,120 |
+| bodies and aot helpers | 291 | 11,880 |
+| shared code | 44,296 | 43,140 |
+
+Shared code is not slower with the bodies in (equal or lower in both clean pairs): no code-size or cache effect. The replaced
+work costs 1.27x the run loop's. Of the 11,880: the generic per-instruction helper `xk` 4,837 (41 %; its `Fast::Generic`
+instance alone 1,662, the interpreter's whole `exec` behind a call), the cheap helpers' object paths (`get_local`, `get_arg`,
+`set_local`, `test`, `not`) 2,631 (22 %), the bodies' own code 2,615 (22 %), entry and exit (`call_direct`, `back_edge`) 520
+(4 %), statement markers (`line`) 418 (3.5 %), direct field helpers 344 (3 %), the install's shape hashing 313 (2.6 %), the
+`Cx` drop glue at every exit 151 (1.3 %), deopt checks 1. Each op is a call whose callee re-reads the frame through `cx` and
+loads its decoded form and tag; the run loop does the same op inline with those in registers.
+
+**Fixed costs removed:** the shape and program hash mixes a word per step (was FNV, a byte per step; `Mix` in `aot.rs`), and
+`Cx::out` is `ManuallyDrop` (every exit takes it). Width 300, 3 serial pairs: init CPU 54.95 (51.92-56.89) / 58.02
+(55.58-58.25), on/off 1.056 against 1.059: the removed samples (about 460) are inside the boot's spread.
+
+**Build time** (`cargo --timings`, width 300, same cap): `game-aot` front end 27.9 s (type-checking 7.3 MB of generic
+source, one thread), then `bworld` codegen 78.3 s (the bodies are generic over the host, so `bworld`, which instantiates
+`entries::<World>()`, runs LLVM over all of them mixed into its own 256 codegen units), then the `explore` link 4.3 s. The
+three run one after another. The levers: bodies concrete over the world and split into several crates (front ends in
+parallel, an unchanged crate not rebuilt), and less emitted source per instruction (about 150 bytes now: a comment line and a
+call-compare-return per op).
