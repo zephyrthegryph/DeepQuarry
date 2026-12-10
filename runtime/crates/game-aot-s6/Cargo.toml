@@ -1,0 +1,14 @@
+[package]
+name = "rustydream-game-aot-s6"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Shard 6 of the generated native bodies (runtime/docs/aot.md \"Building\"): builds game-aot/shard.rs over game-aot/src/gen/s6.rs"
+build = "../game-aot/shard_build.rs"
+
+[lib]
+path = "../game-aot/shard.rs"
+
+[dependencies]
+rustydream-bvm = { path = "../bvm" }
+rustydream-bworld = { path = "../bworld" }

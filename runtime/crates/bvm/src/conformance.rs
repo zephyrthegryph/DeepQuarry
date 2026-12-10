@@ -184,6 +184,16 @@ impl MemHost {
     }
 }
 
+/// The generated bodies' helpers for the corpus test's host (`crate::aot::Ops`): only with the `conformance-aot` feature, which
+/// `game-aot`'s corpus test turns on, so a normal build does not compile a helper table for a host it never runs bodies on.
+#[cfg(feature = "conformance-aot")]
+impl crate::aot::AotHost for MemHost {
+    fn aot_ops() -> &'static crate::aot::Ops<MemHost> {
+        static OPS: crate::aot::Ops<MemHost> = crate::aot_ops!(MemHost);
+        &OPS
+    }
+}
+
 impl Host for MemHost {
     fn aot_body(&self, vm: &Vm, proc: rustydream_image::ProcId) -> Option<crate::aot::NativeBody<Self>> {
         vm.aot_body::<Self>(proc)

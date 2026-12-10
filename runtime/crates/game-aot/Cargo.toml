@@ -3,11 +3,21 @@ name = "rustydream-game-aot"
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-description = "Generated native bodies of DM procs (AOT, runtime/docs/aot.md): build output of aot-gen in src/gen, empty when absent"
+description = "Generated native bodies of DM procs (AOT, runtime/docs/aot.md): the shards game-aot-s0..s7 over aot-gen's src/gen, empty when absent"
 
 [dependencies]
-rustydream-image = { path = "../image" }
 rustydream-bvm = { path = "../bvm" }
+rustydream-bworld = { path = "../bworld" }
+rustydream-game-aot-s0 = { path = "../game-aot-s0" }
+rustydream-game-aot-s1 = { path = "../game-aot-s1" }
+rustydream-game-aot-s2 = { path = "../game-aot-s2" }
+rustydream-game-aot-s3 = { path = "../game-aot-s3" }
+rustydream-game-aot-s4 = { path = "../game-aot-s4" }
+rustydream-game-aot-s5 = { path = "../game-aot-s5" }
+rustydream-game-aot-s6 = { path = "../game-aot-s6" }
+rustydream-game-aot-s7 = { path = "../game-aot-s7" }
 
 [dev-dependencies]
+# The corpus test runs the bodies on the conformance host, which needs its helper table (`aot::AotHost`).
+rustydream-bvm = { path = "../bvm", features = ["conformance-aot"] }
 byond-dmb = { path = "../../../tools/dmb" }

@@ -132,8 +132,16 @@ bworld examples with `--features aot` and prints cargo's time and the binary siz
 built without the feature, or with no `src/gen`, interprets every proc. `--procs list:<file>` takes proc paths, one a line
 (the first word of each line; `#` lines are skipped); definitions sharing a path are all selected. The default is `all`.
 
-The generator by itself: `aot-gen <image>... [--procs all|list:<file>] [--out <dir>] [--per-file N] [--sleep]` (`--out`
-defaults to `crates/game-aot/src/gen`, `--per-file` to 100 bodies a source file, `--sleep` prints the may-sleep counts).
+The generator by itself: `aot-gen <image>... [--procs all|list:<file>] [--out <dir>] [--sleep] [--infer <table>]` (`--out`
+defaults to `crates/game-aot/src/gen`, `--sleep` prints the may-sleep counts).
+
+**Shards** (aot-6). The bodies are written as eight files, `src/gen/s0.rs` .. `s7.rs`, a body to `s<shape % 8>`; each is built by
+its own crate, `crates/game-aot-s<k>` (all eight build `game-aot/shard.rs` with `game-aot/shard_build.rs`; a missing file is an
+empty shard). A file is written only when its text changed, so a change to one proc rebuilds one shard. The bodies stay generic
+over the host (the corpus test runs them on its own); each shard instantiates them for `World` (`world_entries`), so their code
+generation runs in the shards, which cargo builds after `bworld` and side by side, and not inside `bworld`. `bworld` does not
+depend on `game-aot`: the examples, built with `--features aot`, call `bworld::aot::register(game_aot::world_entries)` before
+`Runner::new` installs what is registered (`game-aot` is a dev-dependency of `bworld`, since it depends on `bworld`).
 
 The list from a profiled boot (`tools/boot_profile_run.sh <tag> <examples-dir> profile` writes the stacks):
 
@@ -637,9 +645,33 @@ loads its decoded form and tag; the run loop does the same op inline with those 
 `Cx::out` is `ManuallyDrop` (every exit takes it). Width 300, 3 serial pairs: init CPU 54.95 (51.92-56.89) / 58.02
 (55.58-58.25), on/off 1.056 against 1.059: the removed samples (about 460) are inside the boot's spread.
 
+**These boots ran without resources** (found 2026-12-10): every aot-6 boot above (the profiled boot the lists were selected
+from, the width curve, the attribution pairs, the hash-fix pairs) logged 2,700-2,970 `resource ... has no bytes` runtime
+errors: the shell exported `MSYS_NO_PATHCONV=1`, so `BWORLD_RSC` reached `explore.exe` as `/e/...`, which does not exist, and
+bworld ignored the missing `.rsc`. Both sides of each pair ran the same reduced workload (icon work fails early), so the
+on/off ratios compare like with like, but they are not the real boot's; the numbers from the split on (below) are re-measured
+with the `.rsc` loaded (no such error in the logs).
+
 **Build time** (`cargo --timings`, width 300, same cap): `game-aot` front end 27.9 s (type-checking 7.3 MB of generic
 source, one thread), then `bworld` codegen 78.3 s (the bodies are generic over the host, so `bworld`, which instantiates
 `entries::<World>()`, runs LLVM over all of them mixed into its own 256 codegen units), then the `explore` link 4.3 s. The
 three run one after another. The levers: bodies concrete over the world and split into several crates (front ends in
 parallel, an unchanged crate not rebuilt), and less emitted source per instruction (about 150 bytes now: a comment line and a
 call-compare-return per op).
+
+**Split build (aot-6, landed).** Eight shard crates and one helper table per host (`Building`, "Shards"). Same cap (cargo on
+4 cores, below normal, `CARGO_BUILD_JOBS=2`, one cargo build on the machine):
+
+| case | one crate | 8 shards + helper table |
+|---|---:|---:|
+| width 300, one proc added | ~110 s | 38.6 s (its shard 21 s, `game-aot` 2.6 s, `explore` link 11.4 s) |
+| width 300, every body regenerated | ~110 s | ~92 s |
+| width 1,500, full build (cargo wall) | 411 s | 363 s |
+
+What got worse: the `explore` link (4.3 s to about 12 s: nine more rlibs of generated code), and `bworld` compiles the helper
+table once (about 137 s of its codegen, paid only when `bvm` or `bworld` change, not when bodies do).
+
+**Bodies through the table are no slower** (width 300, 3 serial pairs each, the `.rsc` loaded, no `no bytes` error on any
+boot; init CPU medians off / on): split 46.48 / 52.48 (1.129), the one-crate build of the same list 43.59 / 50.44 (1.157). The
+on-minus-off gap is 6.0 s against 6.9 s. With resources the gap is larger than the resource-less boots showed (1.06): the bodies
+lose about 6 s of interpreter-thread CPU at width 300.
