@@ -5020,3 +5020,45 @@ Next, in order:
   and no consumer of the session's content matches on `Symbolic` (only `procedure_artifact/disk.rs`, which encodes
   artifacts, not session content). Clean contributors keep their `StoredSource` in `contributors` while `order` takes the
   current sources, so the next request passes them by position and a later dirty one diffs against its stored rows.
+
+#### Stored link session: first measurements (lane 21, third agent, 2026-12-10)
+
+Test dme, 4 workers, affinity 0xF, below-normal priority, machine shared with other lanes (wall times are noisy;
+compare stages). `DMB_INCREMENTAL_OUTPUT=0`. Part 1 (warm, edit#1) then retire; part 2 is a new daemon's first body
+edit (edit#2) and a hot one (edit#3).
+
+| stage (s, wall) | before (dbf91a4) | stored session (synchronous restore) |
+|---|---|---|
+| inputs | 4.28 | 11.06 (includes the 8.00 s restore) |
+| frontend | 10.33 | 11.61 |
+| abi | 8.06 | 5.52 |
+| init | 12.16 | 11.72 |
+| lowering | 19.83 | 11.28 |
+| link | 11.69 | 2.29 |
+| compose | 6.85 | 6.77 |
+| total edit#2 | 87.15 | 72.85 |
+| edit#3 (hot) | 5.78 | 5.05 |
+| peak | 9.28 GB | 9.66 GB |
+
+- Stored at retire: 1,590,721 keys, 198,519 contributors, 377.9 MB, written in 8.20 s (synchronous, at drop). Content is
+  stored whole (canonical bytes), which is why the file is five times the 75 MB estimate.
+- The restored link is a delta: 194,389 contributors clean, 4,130 dirty (4,127 procs whose units were lowered, not
+  admitted, so they state no record id), 1 key content changed, previous bindings kept.
+- The 8.00 s restore sat on the request path, in the inputs stage. It now runs on a thread of its own
+  (`RetainedBindings::restoring`), joined by the link's first use of the session; the front end, ABI, init and lowering
+  run meanwhile. Measured (d83ee89fb77): restore 6.16 s off the path, `link.session.restore_wait` 0.000 s, inputs 2.96-4.66
+  s, link 1.74-1.82 s (delta, the same 194,389 clean / 4,130 dirty). New daemon's first body edit: 44.17 s wall (frontend
+  7.18, abi 3.89, init 7.66, lowering 7.56, link 1.74, compose 4.17, publish 1.44, final 3.41), peak 9.99 GB. A second
+  sample, 62.63 s, lost 8.4 s in `publication.pair_stored` at 0.1 CPU-s (disk contention from other lanes; not seen in any
+  other run).
+- Idle write: after the first idle tier (30 s), 377.8 MB in 6.70 s on a below-normal thread. A hot body edit arriving 3 s
+  into it: the write gave up ("not stored after idle: given up: a request arrived") and the edit took 5.11 s against 6.25
+  s for the hot edit before it and 3.86 s after; not delayed. The next idle pass stored the session.
+- The `.link` file counts against the variant-spill directory's budget: its first write evicted 0.49 GB of older spill
+  files (least recently used first, the directory's existing policy).
+- Proof on restored sessions (dmbc at d83ee89fb77, test dme, every verify mode on, 2 workers): a session warmed and
+  edited, retired (stores); a new daemon restores and runs `body noop newtype addvar rmvar addstr dropstr header`, retires
+  (stores); another new daemon restores and runs `rmproc reparent midtype dmeadd rmtype dmerm revert`. 0 MISMATCH lines,
+  link verify 0 mismatches over 1,590,715 keys on the restored delta; after `header` and after `revert` equivalent with
+  order ignored; var-name order differs (and, after `header`, the appended `order.proc_table` of decision 6: the two
+  procs of the type `newtype` added, numbered at the table's end).
