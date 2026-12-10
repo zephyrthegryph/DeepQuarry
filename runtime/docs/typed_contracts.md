@@ -393,7 +393,7 @@ every proc, so parameters move only when the last open site is bounded or guarde
 2. **Type the callback slots.** The engine's callback fields (`run_when`, `handler`, `proc_ref`, `effect_proc`, ...) declared
    with a proc-ref schema (`SCHEMA(T, v, proc_ref())`) and written only through their setters let the analysis seed them as
    proc values, never text: a name read from one is bounded by its proc set.
-3. **The one open boundary.** The admin's Call Proc, SDQL `CALL` and NTSL calls go through one generated, guarded dispatcher:
+3. **The one open boundary.** Built: change 6, section 9 (the guard checks declared object and list types; an untyped parameter takes anything, and an admin passes arguments only to a proc the code takes as a value). The admin's Call Proc, SDQL `CALL` and NTSL calls go through one generated, guarded dispatcher:
    per declaring type a `switch(name)` with one branch per proc, each checking every argument against the parameter's declared
    type (an untyped parameter takes only null from an open call) before a direct call. The analysis follows each branch like any
    call, so an open call no longer reaches every parameter. Cost: the generated file is about the size of `var_setters.dm`, and an
@@ -404,3 +404,104 @@ not more conversions at call sites: every remaining site's name is a proc value 
 The guarded dispatcher (proposal 3) was not built in this lane: by itself it moves nothing (leaving the admin calls out changes no
 count), and its guard changes what an admin can call. No assert or run-time check was added; `text2type()` is the one new
 boundary, a type test the analysis reads like any `istype()`.
+
+## 9. Built: change 6, the guarded call boundary (lane 6, 2026-12-10)
+
+**The question.** Section 8 ended with parameters at 0 because every call whose proc is named at run time (a handler in a field, a
+list or a parameter; the admin's Call Proc, SDQL, NTSL) wrote unknown arguments into every parameter of every proc. Proposal 3 there:
+one guarded dispatch path whose guard the analysis can trust.
+
+**What is built.**
+
+- **One dispatch path** (`code/engine/kernel/named_calls.dm`): `call_named(D, name, ...)`, `call_named_list(D, name, L)`,
+  `call_global_named(path, L)` (a global proc held as a value: a reaction's global handler, `rx_call_reaction()`), and the admin's
+  `call_named_admin()` / `call_global_admin()`. The guard admits a name only when the code takes a proc of that name as a value (a
+  `PROC_REF()` and kin, a literal `call()`/`hascall()` name: the generated `callable_procs()`), a proc or verb path only when the code writes
+  it as a value (`callable_paths()`), and each argument only when it fits its parameter's declared object or list type (null always
+  fits; an untyped parameter takes anything). Anything else is a `CRASH` (a logged runtime), never a silent coerce or a dropped argument.
+  The `open_call` lint's `unguarded` rule rejects a raw `call(x, name)` by a computed name (hard, no ALLOW); its `guarded` rule counts the
+  game's guarded calls under a shrink-only ceiling (221).
+- **The admin's calls** (Call Proc, SDQL `CALL`): any proc of the receiver with no arguments; with arguments only a proc the code takes as a
+  value, each argument checked. A call with arguments to any other proc is refused, the admin told why, and `log_admin()` records it: never
+  run with its arguments dropped (the ruling).
+- **The tables are the code's own values.** `tools/analyze/src/gens/callable_procs.rs` writes them from the procs the model sees taken as
+  values, in part procs of at most 1000 rows (a compiled proc's lists count to 65 535). A map's own types sit under its `USE_MAP_*`
+  define; `world` and host-declared procs (`/mob/proc/Login`) have no rows (no literal names them). A test-only global's initializer is
+  declared under `#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)` so the model (which parses without `UNIT_TESTS`) sees it, and the
+  generator puts the rows of such lines in the test section.
+- **What the guard runs into when switched on**, fixed at the source, not admitted: a proc path is told from a name by `istext()`
+  (`ispath()` is false for a proc path); a proc name a datum held as data is a proc reference (`bolts(drop = PROC_REF(drop_bolts))`, the
+  human look builders, `fill_layer(datum/act/op/A)` typed as the op its look rows are read with); test-only globals declared as above.
+  Engine-entered procs (the host's roots; `New(loc)`'s first parameter is `turf|null`) are modelled as entered by the host, not called.
+- **The analysis follows the guard** (`runtime/crates/type-infer/src/guard.rs`, `Interp::guarded_call`): it reads the two tables from the
+  generated part procs' bytecode and models a guarded call at its site as a call of exactly the procs the tables allow for the name
+  and receiver, each argument narrowed to its parameter's declared type (and null). The dispatch procs' own `call()` is never followed.
+
+**What it measured** (`fluffstation.test.dmb` of this lane, `runtime/tools/type_infer_runs.sh` seeded with the typed-locations sidecar,
+lists followed; the seed is why fields are not comparable with section 8's unseeded runs):
+
+| location | single kind |
+|---|---:|
+| type fields | 10 693 of 27 803 (38.5 %) |
+| globals | 3 256 of 4 795 (67.9 %) |
+| params | **0** of 130 199 |
+| locals | 60 645 of 163 993 (37.0 %) |
+| returns | 134 306 of 145 660 (92.2 %) |
+
+Guarded call sites: 358 through the guard, 5 bounded without it (their name is known at the site), 353 rely on it. The admin's calls:
+type procs 48 565 take arguments (taken as values), 76 215 run only with none; global procs 545 and 20 335.
+
+**Why parameters are still 0.** One raw call was left outside the guard: `rx_call_reaction()`'s global handler,
+`call(R.handler)(arglist(list(E) + rest))` (`code/engine/actions/reactions.dm`), a call by a proc value with no receiver, which section 8's
+rules treated as bounded by where proc values are born. The analysis cannot bound `R.handler` there (a reaction's handler field is a join
+of every reaction's handler), so the call reaches every proc through a wide call group, and its arguments (any value) reach every
+parameter: 146 640 locations are first unknown there (`today-nolists.txt`, `ArglistParam`), against 1 829 at the next site. It now goes
+through `call_global_named()`, guarded like the rest, and the analysis models it like `call_named_list()` with no receiver.
+
+**What the guard costs** (the focus-list boot on bworld with `boot_profile=1`, `runtime/tools/boot_profile_run.sh`, this lane's
+`fluffstation.test.dmb`; times are under the profiler, which inflates small procs): `named_call_admit()` takes 10.2 s inclusive of the
+boot's 145.4 s profiled (7.0 %) over 549 064 calls, about 19 µs a call; of that `named_call_refusal()` is 9.5 s and the argument checks
+3.2 s. The tables are built once, on the first call: 2.3 s for all part procs together. The calls come from a few dispatchers: the
+constructor setup rows (`ctor_setup_rows()`, 3.8 s), atom init (`InitAtomInert()`, 2.1 s), the global initializers (1.1 s),
+`setup_run_hooks()` (0.9 s) and `per_type_bind()` (0.8 s). Unprofiled, the same boot completes its initializations in 141.9 s (wall
+204 s). Most calls repeat the same receiver type, name and argument types, so remembering an admitted (type, name, argument types) would
+remove most of it; not done here (no DreamDaemon measurement yet, and the cache would be state the guard must keep exact).
+
+**Built after (lane 6, the same landing): change 7, a capability's callback field is a closed set of procs.** `fabricator.dm`'s
+`run.build_time = build_time ? call_named(M, build_time, D) : D.construction_time` was an unproven store (`typed_stores` baseline
+row 4715): `build_time` is a capability parameter (`fabricator(build_time = PROC_REF(design_build_time))`), written by name by the
+constructor (`cap_construct()` through `set_var_by_name()`), so it could hold any value, and the guarded call's result was unknown.
+`tools/analyze/src/sem/cap_callbacks.rs` finds a capability's **callback fields**: a field the capability's own procs pass as the name of
+`call_named()` / `call_named_list()`, given only `PROC_REF()`s or nothing by every constructor call, never assigned elsewhere (a named
+argument or a store into an unrelated typed local is not an assignment; the generated setters are the boundary itself) and not
+overridden by a subtype. The generated by-name setter (`gens/var_setters.rs`) then takes only those names
+(`if(istext(value) && (value in list("design_build_time")))`), so neither the constructor nor an admin's edit can store another, and the
+typed-fields census reads a guarded call by such a field as returning what the definitions of those names declare
+(`Census::callback_return`). Both definitions, `/obj/machinery/autolathe` and `/obj/machinery/rnd/production`
+`design_build_time()`, compute `(construction_time * lathe_time_factor ...) ** rate` of numbers and are declared `as num`; no
+reachable definition returns a non-number, so no `isnum()` was added. The store is proven by the declarations, and the baseline row goes
+(unproven 5 162 to 5 161). `knows` (`knows_design`) is the same kind of field and gets the same setter.
+
+**Built after (lane 6, the same landing): change 8, typed request setters.** Change 4's `request_set()` kept `set_var_by_name()`'s
+run-time type tests, and the strict census never trusts a parameter, so the stores it made were proven only where the test narrowed
+them: 343 sidecar rows that the by-name write had kept were lost. Now `request_set()`'s parameters are typed as their fields are
+(`mob/answerer = null`, `timeout = null as num|null`, `body = null as text|null`, `list/costs = null`) and each store is a plain
+assignment (a relation still goes through `rel_set()`). The strict census trusts a parameter (`typed_locations::ParamStatic`) when
+every definition of the proc name declares it alike, its default fits, no call can reach it unseen (the name is not taken as a value
+(the guard checks only object and list types), not a verb, a built-in override or an operator), and every call the census sees gives it
+a proven value by name or by position (a name whose definitions place their parameters differently, as each request type's
+`request_set()` does, is trusted only through named arguments); a parameter the body stores into or loops over is not trusted.
+The two builders whose field list is made at run time call the by-name boundary `request_set_by_name(fields)` (`requests.dm`), never
+`request_set(arglist(fields))`.
+
+| typed-locations sidecar (`analyze sem typed-locations --with-tests`) | before | after |
+|---|---:|---:|
+| fields proven | 11 170 of 21 789 | **11 380** |
+| `/datum/prompt` fields | 81 | **186** |
+| `/datum/request`, `/datum/io`, `radial_menu` fields | 0, 2, 14 | 3, 5, 15 |
+| locals | 16 180 | 16 248 |
+| returns | 579 of 1 030 | 580 of 1 032 |
+| params (counted, not written) | 0 of 80 575 | **11 363** of 89 295 |
+
+The prompt fields recover 105 of the rows; the rest of the 343 stay unproven because some caller passes a value the census cannot
+prove (an untyped local, a by-name read), and the census now names that caller instead of a run-time test hiding it.
