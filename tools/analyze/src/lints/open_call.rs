@@ -150,7 +150,7 @@ fn findings(rel: &str, code: &str, raw: &str) -> Vec<(&'static str, String)> {
     }
     // The count is of the game's calls through the guard: the unit tests call it to test the guard itself.
     if rel != DISPATCH_HOME && !rel.starts_with("code/tests/") {
-        for word in ["call_named", "call_named_list", "call_named_admin", "call_global_admin"] {
+        for word in ["call_named", "call_named_list", "call_global_named", "call_named_admin", "call_global_admin"] {
             for args in calls(code, raw, word) {
                 out.push(("guarded", format!("{word}({})", args.join(", "))));
             }
@@ -183,7 +183,7 @@ impl Lint for OpenCall {
             return;
         }
         let t = &f.raw().text;
-        if !t.contains("text2path") && !t.contains("typesof") && !t.contains("call(") && !t.contains("call_named") && !t.contains("call_global_admin") && !t.contains("admin_global_proc") {
+        if !t.contains("text2path") && !t.contains("typesof") && !t.contains("call(") && !t.contains("call_named") && !t.contains("call_global_admin") && !t.contains("call_global_named") && !t.contains("admin_global_proc") {
             return;
         }
         let text = blank_block_comments(t);

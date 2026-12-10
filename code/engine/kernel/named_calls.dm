@@ -1,6 +1,6 @@
 /// Calls whose proc is named at run time (runtime/docs/typed_contracts.md section 9, change 6).
 ///
-/// `call(D, name)` with a name the code computes is the one shared dispatch path below; a raw one is refused by the
+/// `call(D, name)` / `call(path)` with a name or path the code computes is the one shared dispatch path below; a raw one is refused by the
 /// `open_call` lint (rule `unguarded`). The guard admits a name only when the code takes a proc of that name as a value (a `PROC_REF()`,
 /// `TYPE_PROC_REF()`, `GLOBAL_PROC_REF()`, a literal `call(o, "x")` / `hascall(o, "x")`: the generated `callable_procs()`), and a
 /// proc or verb path only when the code writes that path as a value (`callable_paths()`),
@@ -21,6 +21,16 @@
 		arguments = list()
 	named_call_admit(target, name, arguments)
 	return call(target, name)(arglist(arguments))
+
+/// `call(proc_path)(arglist(arguments))` of a global proc through the guard: a path the code writes as a value (`GLOBAL_PROC_REF()`),
+/// each argument fitting its parameter. `arguments` holds positional values only.
+/proc/call_global_named(proc_path, list/arguments)
+	if(isnull(arguments))
+		arguments = list()
+	if(istext(proc_path))
+		CRASH("call_global_named(): [proc_path] is a name, not a proc path")
+	named_call_admit(null, proc_path, arguments)
+	return call(proc_path)(arglist(arguments))
 
 /// An admin's call (Call Proc, SDQL): any proc of the receiver. Arguments go only to a proc the code takes as a value
 /// (checked as above); with arguments for any other proc the call is refused, never run with its arguments dropped.
@@ -65,22 +75,50 @@
 /// Why a call named at run time is refused (null: it may run): a name no code takes as a value, a proc path no code writes as
 /// a value, a receiver with no proc of that name, a named argument, an argument that does not fit its parameter's declared type.
 /proc/named_call_refusal(datum/target, name, list/arguments)
+	var/signature = named_call_signature(target, name)
+	if(istext(signature))
+		return signature
+	return named_call_argument_refusal(name, signature, arguments)
+
+/// What the tables say of `name` on `target`'s type: its parameters' checks (a list; empty when none is typed) or the refusal (a text).
+/// Worked out once per (type, name) or proc path: the tables and the types do not change while the world runs, so the answer is the
+/// same on every call (the hot dispatchers call a few names on many instances of a few types).
+/proc/named_call_signature(datum/target, name)
+	var/static/alist/by_path = alist()
+	var/static/alist/by_type = alist()
 	if(!istext(name)) // a proc path (`ispath()` is false for one)
-		var/list/path_params = callable_paths()[name]
-		if(isnull(path_params))
-			return "call_named(): [name] is not a proc path any code writes as a value; refused on [target?.type]"
-		return named_call_argument_refusal("[name]", path_params, arguments)
+		. = by_path[name]
+		if(isnull(.))
+			var/list/path_params = callable_paths()[name]
+			. = isnull(path_params) ? "call_named(): [name] is not a proc path any code writes as a value" : named_call_checks(path_params)
+			by_path[name] = .
+		return
+	var/type_key = target ? target.type : "null"
+	var/alist/names = by_type[type_key]
+	if(isnull(names))
+		names = alist()
+		by_type[type_key] = names
+	. = names[name]
+	if(!isnull(.))
+		return
 	var/list/rows = callable_procs()[name]
 	if(isnull(rows))
-		return "call_named(): [name] is not a proc any code takes as a value (PROC_REF); refused on [target?.type]"
-	var/list/params
-	for(var/i in 1 to length(rows) step 2)
-		if(istype(target, rows[i]))
-			params = rows[i + 1]
-			break
-	if(isnull(params))
-		return "call_named(): [target?.type] has no proc [name]; refused"
-	return named_call_argument_refusal(name, params, arguments)
+		. = "call_named(): [name] is not a proc any code takes as a value (PROC_REF); refused on [target?.type]"
+	else
+		for(var/i in 1 to length(rows) step 2)
+			if(istype(target, rows[i]))
+				. = named_call_checks(rows[i + 1])
+				break
+		if(isnull(.))
+			. = "call_named(): [target?.type] has no proc [name]; refused"
+	names[name] = .
+
+/// A table row's parameter checks, or an empty list when no parameter is typed (the arguments then need no check but the named one).
+/proc/named_call_checks(list/params)
+	for(var/want in params)
+		if(want)
+			return params
+	return list()
 
 /// Each positional argument against the declared type of its parameter (null in `params`: untyped, not checked).
 /proc/named_call_argument_refusal(name, list/params, list/arguments)

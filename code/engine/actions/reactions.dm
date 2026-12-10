@@ -92,7 +92,7 @@ PROC_SUMMARY(/proc/rx_call_reaction) // vars[] / call() dispatcher: the walk can
 	if(R.cap)
 		return call_named_list(R.cap, R.handler, list(E) + rest)
 	if(R.global_handler)
-		return call(R.handler)(arglist(list(E) + rest)) // a global handler gets the holder first, like every other handler form
+		return call_global_named(R.handler, list(E) + rest) // a global handler gets the holder first, like every other handler form
 	return call_named_list(E, R.handler, rest)
 
 /proc/rx_reads_of(reads)

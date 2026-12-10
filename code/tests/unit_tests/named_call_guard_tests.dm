@@ -10,6 +10,9 @@
 /datum/named_guard_probe/proc/named_guard_unnamed(amount)
 	return amount
 
+/proc/named_guard_global(datum/named_guard_probe/other, amount)
+	return amount
+
 /// A name taken as a value runs, with a fitting argument, null, or anything in an untyped parameter.
 /datum/unit_test/named_call_guard_admits
 
@@ -25,6 +28,9 @@
 	TEST_ASSERT_NULL(named_call_refusal(P, path, list(P, 3)), "a proc path the code writes as a value is admitted")
 	TEST_ASSERT_NOTNULL(named_call_refusal(P, path, list(3)), "a proc path's arguments are checked against its parameters")
 	TEST_ASSERT(call_named(P, path, P, 5) == 5, "call_named() runs a proc named by its path")
+	// A global proc by its path (a reaction's global handler, rx_call_reaction()).
+	TEST_ASSERT(call_global_named(GLOBAL_PROC_REF(named_guard_global), list(P, 6)) == 6, "call_global_named() runs a global proc the code writes as a value")
+	TEST_ASSERT_NOTNULL(named_call_refusal(null, GLOBAL_PROC_REF(named_guard_global), list(3)), "a global proc's arguments are checked against its parameters")
 	qdel(P)
 
 /// A name no code takes as a value, a receiver without the proc, a named argument and an argument of the wrong type are refused.
