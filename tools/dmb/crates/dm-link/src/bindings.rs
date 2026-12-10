@@ -174,6 +174,14 @@ impl RetainedBindings {
             .as_ref()
             .map(|checkout| checkout.session.orphan_strings())
     }
+    /// A compiler session's owner holding a link session read back from disk (`LinkSession::from_parts`): its first
+    /// request applies a delta to it, and a full build numbers against its bindings.
+    pub fn restored(session: super::session::LinkSession) -> Self {
+        let owner = Self::default();
+        *owner.current.lock().unwrap_or_else(|e| e.into_inner()) = session.bindings().cloned();
+        *owner.session.lock().unwrap_or_else(|e| e.into_inner()) = SessionSlot::Present(Box::new(session));
+        owner
+    }
     pub fn for_request(&self, publishable: bool) -> Arc<Self> {
         let previous = self.previous();
         let current = Arc::new(std::sync::Mutex::new(previous));
@@ -249,6 +257,14 @@ impl RetainedBindings {
     ) -> Option<super::ShardedMap<super::session::ContributorId, Arc<dyn super::session::ContributorSource>>> {
         match &*self.session.lock().unwrap_or_else(|e| e.into_inner()) {
             SessionSlot::Present(session) => Some(session.contributor_sources()),
+            _ => None,
+        }
+    }
+    /// A copy of the link session (shard handles and source handles only), for storing it off the request path; `None`
+    /// while it is checked out or empty.
+    pub fn session_snapshot(&self) -> Option<super::session::LinkSession> {
+        match &*self.session.lock().unwrap_or_else(|e| e.into_inner()) {
+            SessionSlot::Present(session) => Some(session.as_ref().clone()),
             _ => None,
         }
     }
