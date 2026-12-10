@@ -122,7 +122,7 @@ CAPABILITIES(/obj/machinery/autolathe)
 	return hacked || !(RND_CATEGORY_HACKED in D.category)
 
 /// One item of `D` takes this long: faster with better manipulators.
-/obj/machinery/autolathe/proc/design_build_time(datum/design_techweb/D)
+/obj/machinery/autolathe/proc/design_build_time(datum/design_techweb/D) as num
 	return (D.construction_time * D.lathe_time_factor) ** lathe_build_rate
 
 // ---- the window ----

@@ -191,6 +191,29 @@ CAPABILITIES(/datum/system/requests)
 	rel_set(R, nameof(R.owner), owner)
 	return R
 
+/// The fields of a request from a list made at run time (an op's `asks()` step, run.dm; an ask sequence's step, sequence.dm), where its
+/// generated `request_set()` takes each field as a typed named argument written in code. Each name is a field of the request's kind: a
+/// field a relation declares goes through `rel_set()`, any other through `set_var_by_name()`, the by-name boundary (a value that does not
+/// fit the field's declared type is refused and reported). A field the engine sets itself, a positional entry or a name that is no
+/// field is a CRASH, as `request_set()` would fail on it. Returns the request.
+/datum/request/proc/request_set_by_name(list/fields)
+	RETURN_TYPE(/datum/request)
+	. = src
+	for(var/name in fields)
+		var/value = fields[name]
+		if(isnull(value))
+			continue
+		if(!istext(name))
+			CRASH("request_set_by_name(): [type] was given a positional field ([name]); name it (field = value)")
+		if(name == "owner" || name == "handler" || name == "outcome")
+			CRASH("request_set_by_name(): [name] is the engine's to set")
+		if(!(name in vars))
+			CRASH("request_set_by_name(): [type] has no field [name]")
+		if(own_table_of(src).entries?[name])
+			rel_set(src, name, value)
+		else if(!set_var_by_name(name, value))
+			declare_report("request_set_by_name(): [type].[name] refused [value]: it does not fit the field's declared type")
+
 /// Opens `R` (made by request_new(), its fields set by request_set()): `handler` is a PROC_REF on the owner, run when it ends, and `valid` one
 /// asked when the answer arrives (`open_request_valid()`). Returns the open request, or null when there is none (the owner was gone).
 /proc/request_open(datum/request/R, handler, valid = null, datum/act/context = null)

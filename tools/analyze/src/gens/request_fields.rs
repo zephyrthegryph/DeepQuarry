@@ -7,11 +7,13 @@
 //! named-argument package entry by entry), where `request_open()` used to loop over a list and write each name through
 //! `set_var_by_name()`, which joined every argument of every request into every field.
 //!
-//! A null argument leaves the field's default, as before. A field a relation declares (`ref_one()`, `owns_one()`) is written through
-//! `rel_set()`; a field declared with an object type or `var/list` takes a value of that type (or a type path below it) and reports any
-//! other value through `declare_report()`, as `set_var_by_name()` refused it. The engine's own fields (`owner`, `handler`, `valid`,
-//! `outcome`, `opened_at`, `answerer_expected`, `kept_by_op`) are not parameters: `request_open()` sets them, `valid` from its own
-//! argument.
+//! A null argument leaves the field's default, as before. Each parameter is declared as its field is (`turf/goal`, `list/headers`, `body as
+//! text|null`), so a call's arguments are judged against the field's type where they are written (the typed-locations census trusts a
+//! parameter whose every argument it proved: `field_census.rs`, `ParamTrust`), and each body statement is a plain store. A field a relation
+//! declares (`ref_one()`, `owns_one()`) is written through `rel_set()`. The engine's own fields (`owner`, `handler`, `valid`, `outcome`,
+//! `opened_at`, `answerer_expected`, `kept_by_op`) are not parameters: `request_open()` sets them, `valid` from its own argument. A field list
+//! made at run time (an op's `asks()` step, an ask sequence) is written by name through `request_set_by_name()` (`requests.dm`), whose
+//! `set_var_by_name()` is the by-name boundary.
 
 use std::collections::BTreeMap;
 
@@ -44,7 +46,7 @@ impl Generator for RequestFields {
             return;
         };
         let test_types = crate::sem::gen::test_only_types(cx.tree);
-        // type -> its own fields (name, check), sorted by name.
+        // type -> its own fields (name, parameter declaration, relation), sorted by name.
         let mut own: BTreeMap<String, Vec<(String, Option<String>, bool)>> = BTreeMap::new();
         // var name -> the request types whose CAPABILITIES declare it a relation (`ref_one()`, `owns_one()`).
         let mut relation_on: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -66,9 +68,7 @@ impl Generator for RequestFields {
                         continue;
                     }
                 }
-                let declared = if decl.var_type.type_path.is_empty() { String::new() } else { format!("/{}", decl.var_type.type_path.join("/")) };
-                let check = if declared.is_empty() || !crate::gens::var_setters::checkable(&sem, &declared) { None } else { Some(declared) };
-                fields.push((name.clone(), check, false));
+                fields.push((name.clone(), param_decl(&sem, &decl.var_type), false));
             }
             fields.sort();
             own.insert(path, fields);
@@ -107,8 +107,20 @@ impl Generator for RequestFields {
         for p in &paths {
             params_of(p, &sem, &own, &mut params);
         }
+        // Each parameter is declared as its field (the declaring type at or above the request type): `turf/goal = null`, `list/headers =
+        // null`, `body = null as text|null`.
+        let decl_of = |ty: &str, name: &str| -> Option<String> {
+            let mut at = Some(ty.to_string());
+            while let Some(t) = at {
+                if let Some(f) = own.get(&t).and_then(|fs| fs.iter().find(|f| f.0 == name)) {
+                    return f.1.clone();
+                }
+                at = if t == ROOT { None } else { sem.parent_of(&t) };
+            }
+            None
+        };
         let emit = |out: &mut GenOut, ty: &str, fields: &[(String, Option<String>, bool)], list: &[String]| {
-            let sig: Vec<String> = list.iter().map(|n| format!("{n} = null")).collect();
+            let sig: Vec<String> = list.iter().map(|n| param_text(n, decl_of(ty, n).as_deref())).collect();
             if ty == ROOT {
                 out.line(format!("{ty}/proc/request_set({})", sig.join(", ")));
                 out.line("	RETURN_TYPE(/datum/request)");
@@ -117,29 +129,15 @@ impl Generator for RequestFields {
                 out.line(format!("{ty}/request_set({})", sig.join(", ")));
                 out.line("	. = ..()");
             }
-            for (name, check, relation) in fields {
+            for (name, _, relation) in fields {
                 out.line(format!("	if(!isnull({name}))"));
-                // `first` opens the chain of the field's writes: `if` for the first branch, `else if` after a relation branch.
-                let first = if *relation {
+                if *relation {
                     out.line(format!("		if(own_table_of(src).entries?[\"{name}\"])"));
                     out.line(format!("			rel_set(src, \"{name}\", {name})"));
-                    "else if"
+                    out.line("		else");
+                    out.line(format!("			src.{name} = {name}"));
                 } else {
-                    "if"
-                };
-                match check {
-                    None if *relation => {
-                        out.line("		else");
-                        out.line(format!("			src.{name} = {name}"));
-                    }
-                    None => out.line(format!("		src.{name} = {name}")),
-                    Some(c) => {
-                        let ok = if c == "/list" { format!("islist({name})") } else { format!("istype({name}, {c}) || ispath({name}, {c})") };
-                        out.line(format!("		{first}({ok})"));
-                        out.line(format!("			src.{name} = {name}"));
-                        out.line("		else");
-                        out.line(format!("			declare_report(\"request_set(): [type].{name} refused [{name}]: it does not fit the field's declared type\")"));
-                    }
+                    out.line(format!("		src.{name} = {name}"));
                 }
             }
             out.blank();
@@ -164,6 +162,39 @@ impl Generator for RequestFields {
             }
             out.line("#endif");
         }
+    }
+}
+
+/// How a parameter of `request_set()` is declared for a field of this declaration: a type path (`/turf`, `/list`, `/alist`) or an input type
+/// (`as num`, `as text`); None for an untyped field.
+fn param_decl(sem: &crate::sem::Sem, vt: &dreammaker::ast::VarType) -> Option<String> {
+    use dreammaker::ast::InputType;
+    if !vt.type_path.is_empty() {
+        let p = format!("/{}", vt.type_path.join("/"));
+        if p == "/list" || p.starts_with("/list/") {
+            return Some("/list".into());
+        }
+        if p == "/alist" || p.starts_with("/alist/") {
+            return Some("/alist".into());
+        }
+        return sem.ty(&p).is_some().then_some(p);
+    }
+    let it = vt.input_type;
+    if it.contains(InputType::NUM) && !it.contains(InputType::TEXT) && !it.contains(InputType::MESSAGE) {
+        return Some("as num".into());
+    }
+    if (it.contains(InputType::TEXT) || it.contains(InputType::MESSAGE)) && !it.contains(InputType::NUM) {
+        return Some("as text".into());
+    }
+    None
+}
+
+/// The parameter `name = null` declared as `decl` (`param_decl()`).
+fn param_text(name: &str, decl: Option<&str>) -> String {
+    match decl {
+        Some(d) if d.starts_with("as ") => format!("{name} = null {d}|null"),
+        Some(path) => format!("{}/{name} = null", path.trim_start_matches('/')),
+        None => format!("{name} = null"),
     }
 }
 
