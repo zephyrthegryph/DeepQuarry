@@ -113,12 +113,12 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 
 /// The old MouseDrop_T guard for the dragged mob.
 /obj/machinery/vr_sleeper/proc/drag_meant(datum/act/op/A)
-	if(isliving(A.held))
+	if(isliving(A.dragged))
 		return null
 	return /datum/msg/req_failed
 
 /obj/machinery/vr_sleeper/proc/interaction_enter(datum/act/op/A)
-	go_in_timed_done(A.held, A.actor)
+	go_in_timed_done(A.dragged, A.actor)
 	return OP_OK
 
 /obj/machinery/vr_sleeper/proc/vr_entry_target(datum/act/op/A)

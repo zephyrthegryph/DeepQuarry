@@ -430,7 +430,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 //
 /obj/machinery/disposal/proc/interaction_disposal_drag_insert(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/dropping = A.held
+	var/atom/movable/dropping = A.dragged
 	if(!isliving(dropping) && Adjacent(user) && Adjacent(dropping) && isobj(dropping) && isturf(dropping.loc))
 		disposal_insert(user, dropping, drag_dropped = TRUE)
 	return OP_OK
@@ -438,7 +438,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 /// Requirement: the user can put the dragged mob in (animals only put themselves in; nobody buckled, down or out of reach does).
 /obj/machinery/disposal/proc/can_stuff_mob(datum/act/op/A)
 	var/mob/living/user = A.actor
-	var/mob/living/target = A.held
+	var/mob/living/target = A.dragged
 	if(!istype(user) || !istype(target))
 		return /datum/msg/req_silent
 	//animals cannot put mobs other than themselves into disposal
@@ -454,13 +454,13 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	add_fingerprint(A.actor)
 
 /obj/machinery/disposal/proc/stuff_begins(datum/act/op/A)
-	var/mob/living/target = A.held
+	var/mob/living/target = A.dragged
 	if(A.actor == target)
 		return msg_text(null, "%U% starts climbing into %T%")
 	return msg_text(span_userdanger("[A.actor] starts stuffing you into [src]!"), span_danger("[A.actor] starts stuffing [target] into [src]."))
 
 /obj/machinery/disposal/proc/stuff_mob_done(datum/act/op/A)
-	var/mob/living/target = A.held
+	var/mob/living/target = A.dragged
 	var/mob/living/user = A.actor
 	if(!loc)
 		return OP_OK

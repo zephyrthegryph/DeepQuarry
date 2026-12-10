@@ -130,9 +130,9 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 
 // ---- the slot's conditions ----
 
-/// Whether the held item is a device this recharger (or wall charger) takes.
+/// Whether the held (or dragged) item is a device this recharger (or wall charger) takes: insert and insert_drag ask it.
 /obj/machinery/recharger/proc/takes_device(datum/act/op/A)
-	var/obj/item/held = A.held
+	var/obj/item/held = A.held_provider()
 	if(!held)
 		return MSG(req_failed)
 	for(var/type in (small ? GLOB.allowed_wallcharger_devices : GLOB.allowed_recharger_devices))
@@ -142,7 +142,7 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 
 /// Why this device cannot go in now, or null.
 /obj/machinery/recharger/proc/device_refusal(datum/act/op/A)
-	var/obj/item/G = A.held
+	var/obj/item/G = A.held_provider()
 	if(charging)
 		return /datum/msg/recharger/occupied
 	// Checks to make sure he's not in space doing it, and that the area got proper power.
@@ -198,7 +198,7 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 
 /// A device dragged onto it goes in (no luck involved).
 /obj/machinery/recharger/proc/drag_in_device(datum/act/op/A)
-	return put_device(A.actor, A.held)
+	return put_device(A.actor, A.dragged)
 
 /obj/machinery/recharger/proc/put_device(mob/user, obj/item/G)
 	if(!varslot_insert(src, nameof(charging), G, user))

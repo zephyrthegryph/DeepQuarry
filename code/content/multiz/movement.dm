@@ -793,7 +793,7 @@
 
 /// The mob dragged onto the wall is the one dragging: climbing it.
 /turf/simulated/proc/climb_wall_self_drag(datum/act/op/A)
-	return isliving(A.held) && A.held == A.actor
+	return isliving(A.dragged) && A.dragged == A.actor
 
 /// The Climb Wall menu entry, and a climber dragging themselves onto the wall.
 /turf/simulated/proc/climb_wall_chosen(datum/act/op/A)

@@ -66,7 +66,7 @@ CAPABILITIES(/obj/vehicle/train/engine/quadbike/snowmobile)
 /// Old MouseDrop_T: mobs buckle/unbuckle through the riding datum; anything else falls to the train's load.
 /obj/vehicle/train/engine/quadbike/snowmobile/proc/interaction_snowmobile_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/C = A.held
+	var/atom/movable/C = A.dragged
 	if(!ismob(C))
 		return OP_DECLINE
 	if(C in src?.buckled_mob_list())

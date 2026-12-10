@@ -66,7 +66,7 @@ MSG_DEF_SELF(storage/too_big_to_climb, "You don't fit in there.")
 /// and not wearing the storage. What it takes beyond that (room, what the storage accepts) is asked when it climbs.
 /datum/capability/lib/storage/proc/small_self_drag(datum/act/op/A)
 	var/mob/living/user = A.actor
-	if(!istype(user) || A.held != user)
+	if(!istype(user) || A.dragged != user)
 		return FALSE
 	if(user.buckled_to() || get_holder_of_type(A.holder, /mob/living/carbon/human) == user)
 		return FALSE

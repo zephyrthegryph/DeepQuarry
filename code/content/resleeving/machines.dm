@@ -352,7 +352,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 
 /// Requirement: an attached mob refuses with the legacy text; a free passenger is allowed.
 /obj/machinery/transhuman/resleever/proc/can_take_dragged_refusal(datum/act/op/A)
-	var/answer = can_take_dragged(A.actor, src, A.held)
+	var/answer = can_take_dragged(A.actor, src, A.dragged)
 	return istext(answer) ? answer : (answer ? null : /datum/msg/req_failed)
 
 CAPABILITIES(/obj/machinery/transhuman/resleever)
@@ -428,7 +428,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 /// Old MouseDrop_T.
 /obj/machinery/transhuman/resleever/proc/resleever_interaction_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/mob/living/carbon/O = A.held
+	var/mob/living/carbon/O = A.dragged
 	if(!istype(O))
 		return OP_DECLINE //not a mob
 	if(user.incapacitated())

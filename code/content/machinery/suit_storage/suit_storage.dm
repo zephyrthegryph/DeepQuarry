@@ -376,7 +376,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 
 /// The mob dragged onto the unit is the one dragging: climbing in.
 /obj/machinery/suit_storage_unit/proc/self_dragged(datum/act/op/A)
-	return isliving(A.held) && A.held == A.actor
+	return isliving(A.dragged) && A.dragged == A.actor
 
 /// The one hiding inside pressing a direction climbs out (a locked unit keeps them: eject_occupant() refuses).
 /obj/machinery/suit_storage_unit/relaymove(mob/user, direction)
