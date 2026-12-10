@@ -75,7 +75,7 @@ CAPABILITIES(/datum/malf_research_ability/manipulation/emergency_forcefield)
 		return
 	if(!ability_prechecks(src, price))
 		return
-	open_request(src, /datum/prompt/choice, TYPE_PROC_REF(/mob/living/silicon/ai, malf_hack_camera_chosen), answerer = src, valid = TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), title = "Hack Camera", question = "Select required action:", choices = list("Reset", "Add X-Ray", "Add Motion Sensor", "Add EMP Shielding"), subject = target, costs = list("[RES_CPU]" = price), ask_flags = ASK_CONSCIOUS, timeout = 0)
+	open_request_valid(src, /datum/prompt/choice, TYPE_PROC_REF(/mob/living/silicon/ai, malf_hack_camera_chosen), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = src, title = "Hack Camera", question = "Select required action:", choices = list("Reset", "Add X-Ray", "Add Motion Sensor", "Add EMP Shielding"), subject = target, costs = list("[RES_CPU]" = price), ask_flags = ASK_CONSCIOUS, timeout = 0)
 
 /// The pick is paid for only when it changed the camera (OP_REFUSED releases the CPU set aside).
 /mob/living/silicon/ai/proc/malf_hack_camera_chosen(datum/act/request/A)

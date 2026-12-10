@@ -198,7 +198,7 @@ CAPABILITIES(/mob/living/bot/mulebot)
 		if("SetD")
 			var/list/beaconlist = GetBeaconList()
 			if(beaconlist.len)
-				open_request(src, /datum/prompt/choice, PROC_REF(destination_tag_chosen), answerer = user, valid = PROC_REF(beacon_prompt_usable), title = beacon_prompt_title(), question = "Select new destination tag", choices = beaconlist, timeout = 0)
+				open_request_valid(src, /datum/prompt/choice, PROC_REF(destination_tag_chosen), PROC_REF(beacon_prompt_usable), answerer = user, title = beacon_prompt_title(), question = "Select new destination tag", choices = beaconlist, timeout = 0)
 			else
 				tgui_alert_async(user, "No destination beacons available.")
 		if("GoTD")

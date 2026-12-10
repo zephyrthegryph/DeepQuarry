@@ -662,12 +662,12 @@ Example: `op("edit_memory", ui_act("edit_memory"), asks(/datum/prompt/text, fiel
 Replaces / bans: `rerun_ask`, `act_ask`, `cast_ask`, raw `input()` / `alert()` for players.
 Notes: a cancel that must still proceed is `optional = TRUE, default = v`. Kinds: choice, text, number, yes_no, color, checklist, bitfield, colormatrix, file.
 
-#### `open_request(owner, type, handler, fields...)` and `request_answer(actor, value, outcome =)`
+#### `open_request(owner, type, handler, fields...)`, `open_request_valid(owner, type, handler, valid, fields...)` and `request_answer(actor, value, outcome =)`
 Need: anything that waits for an answer (a prompt outside an op, an I/O request, a client query), with timeout, cancel and one outcome enum.
-Defined: `code/defines/engine/kernel.dm:109`; `request_answer` at `code/engine/kernel/requests.dm:434`
+Defined: `code/defines/engine/kernel.dm:123`, `open_request_valid` at `code/defines/engine/kernel.dm:125`; `request_new` at `code/engine/kernel/requests.dm:184`, `request_open` at `code/engine/kernel/requests.dm:196`, `request_answer` at `code/engine/kernel/requests.dm:434`
 Example: `open_request(src, /datum/prompt/choice/admin_restart_replay, PROC_REF(restart_replay_answered), answerer = user.mob, ...)`, `code/content/admin/admin.dm:137`
 Replaces / bans: `prompt_flow`, `flow_ask`, `client_ask`, `om_ask`.
-Notes: handler `x(datum/act/request/A)`; outcome `REQ_ANSWERED`, `REQ_CANCELLED`, `REQ_TIMED_OUT`.
+Notes: handler `x(datum/act/request/A)`; outcome `REQ_ANSWERED`, `REQ_CANCELLED`, `REQ_TIMED_OUT`. Each field is a named argument of the request type's generated `request_set()` (`tools/analyze/src/gens/request_fields.rs`, `code/engine/_generated/request_fields.dm`: one parameter per field, each written by its own statement, a relation through `rel_set()`, a typed field refusing a value outside its type through `declare_report()`), so each argument reaches only its own field; `valid` (a PROC_REF asked when the answer arrives) is `open_request_valid()`'s own argument, never a field. A builder with a field list made at run time (an `asks()` step, an ask sequence) calls `request_open(request_new(owner, type)?.request_set(arglist(fields)), handler)`. `request_open()` no longer writes fields by name (runtime/docs/typed_contracts.md section 8).
 
 #### `ask_sequence`: `start_ask_sequence`, `question_step`, `ask_child`, `ask_steps`
 Need: ask a series of prompts for a tool that is not an op, with a done callback.

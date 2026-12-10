@@ -3,7 +3,7 @@
 // /datum/request is anything that waits for an answer: a prompt (a player answers), a backend request (/datum/io/*) or a client
 // round trip (/datum/client_query/*). One concept, one outcome enum (the REQ_ status constants), one resumption rule:
 //
-//     open_request(owner, /datum/prompt/yes_no/x, PROC_REF(done), valid = PROC_REF(still_open), timeout = 30 SECONDS, answerer = M)
+//     open_request_valid(owner, /datum/prompt/yes_no/x, PROC_REF(done), PROC_REF(still_open), timeout = 30 SECONDS, answerer = M)
 //
 // done(datum/act/request/A) runs when the request ends, whatever its outcome: A.request is the request (A.request.outcome says
 // how it ended) and A.answer is the same request when it was answered, else null. A handler never keeps A past its return.
@@ -178,44 +178,31 @@ CAPABILITIES(/datum/system/requests)
 
 // ---------------------------------------------------------------- opening and ending
 
-/// Opens a request of `request_type` for `owner` (the open_request() macro, code/defines/engine/kernel.dm). `fields` are the named
-/// arguments, each a var of the request type (`answerer = M`, `timeout = 30 SECONDS`, `role = R`) or `valid`, a PROC_REF on
-/// `owner`; an unknown name is a CRASH. `handler` is a PROC_REF on `owner`. Returns the open request, or null when it could not
-/// open (the owner is already gone).
-/proc/request_open(datum/owner, request_type, handler, list/fields, datum/act/context = null)
+/// A new request of `request_type` for `owner`, before its fields are set (the open_request() macro, code/defines/engine/kernel.dm): null when
+/// `owner` is already gone. Its fields come next, as named arguments of its generated `request_set()` (code/engine/_generated/request_fields.dm,
+/// one parameter per field), then request_open(). A type that is not a request kind is a CRASH.
+/proc/request_new(datum/owner, request_type)
 	RETURN_TYPE(/datum/request)
 	if(!ispath(request_type, /datum/request))
 		CRASH("open_request(): [request_type] is not a request kind (/datum/prompt, /datum/io, /datum/client_query)")
 	if(!owner || QDELETED(owner))
 		return null
 	var/datum/request/R = new request_type
-	var/valid = null
-	for(var/name in fields)
-		var/value = fields[name]
-		if(name == "valid")
-			valid = value
-			continue
-		if(isnull(value))
-			continue
-		if(!istext(name))
-			CRASH("open_request(): [request_type] was given a positional argument ([name]); name it (field = value)")
-		if(name == "owner" || name == "handler")
-			CRASH("open_request(): [name] is not a field")
-		if(!(name in R.vars))
-			CRASH("open_request(): [request_type] has no field [name]")
-		if(name == "outcome")
-			CRASH("open_request(): outcome is the engine's to set")
-		if(own_table_of(R).entries?[name])
-			rel_set(R, name, value) // a declared relation field goes through the relation, or the target keeps no back-edge to the prompt
-		else
-			if(!R.set_var_by_name(name, value))
-				declare_report("requests.dm: [R.type].[name] refused the engine's value: it does not fit the var's declared type")
+	rel_set(R, nameof(R.owner), owner)
+	return R
+
+/// Opens `R` (made by request_new(), its fields set by request_set()): `handler` is a PROC_REF on the owner, run when it ends, and `valid` one
+/// asked when the answer arrives (`open_request_valid()`). Returns the open request, or null when there is none (the owner was gone).
+/proc/request_open(datum/request/R, handler, valid = null, datum/act/context = null)
+	RETURN_TYPE(/datum/request)
+	if(!R)
+		return null
+	var/datum/owner = R.owner
 	// A question an op asks is about the op's holder unless its fields name another subject (the rechecks of ASK_ADJACENT and ASK_NEAR_SUBJECT read it).
 	if(isnull(R.subject) && istype(owner, /datum/pending_op) && istype(context, /datum/act/op))
 		var/datum/act/op/asking = context
 		if(isatom(asking.holder))
 			rel_set(R, nameof(R.subject), asking.holder)
-	rel_set(R, nameof(R.owner), owner)
 	R.handler = handler
 	R.valid = valid
 	R.opened_at = world.time // ALLOW(sys_world_time_write): the request's own open stamp, read for diagnostics, not an expiry

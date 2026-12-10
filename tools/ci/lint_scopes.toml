@@ -94,8 +94,10 @@ radial_impl_prefixes = ["code/_onclick/hud/radial"]
 # files; string_name, removed, callback, handle and raw_write skip them.
 # tracked_lists.dm is build output: the tracked-list mutators it writes (add_<v>, set_<v>_at, ...) are judged where the list is declared.
 # var_setters.dm is build output too: set_var_by_name() is the engine's by-name store, which the ownership accessors (own_*/rel_*/weak_*) call.
+# request_fields.dm is build output: a request type's request_set() writes the fields open_request() names (what request_open() did through
+# set_var_by_name()); a declared relation still goes through rel_set(), every other field is the same plain write.
 exempt_prefixes = ["code/tests/unit_tests/", "code/tests/unit_tests/", "code/tests/benchmarks/", "code/world/tgs/"]
-exempt_files = ["code/defines/host/tgs.dm", "code/engine/_generated/tracked_lists.dm", "code/engine/_generated/var_setters.dm"]
+exempt_files = ["code/defines/host/tgs.dm", "code/engine/_generated/tracked_lists.dm", "code/engine/_generated/var_setters.dm", "code/engine/_generated/request_fields.dm"]
 
 # E5 semantic lints (tools/analyze/src/lints/sem_*.rs; tools/analyze/README.md, "Semantic layer").
 # try_calls: extra calls that survive macro expansion as a world-action start (ACT_TRY pairing), besides ACT_TRY, act_try, e0_act_try and the
