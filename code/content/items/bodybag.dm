@@ -60,8 +60,8 @@ CAPABILITIES(/obj/item/bodybag)
 	close_sound = SFX_ITEMS_ZIP
 	var/item_path = /obj/item/bodybag //: path
 	density = FALSE
-	grid_w = 8
-	grid_h = 5 // was (MOB_MEDIUM * 2) - 1 storage units
+	grid_w = 7 // one person (4x5) and a strip for their things, never two: was (MOB_MEDIUM * 2) - 1 storage units
+	grid_h = 5
 	var/contains_body = FALSE as num
 	var/has_label = FALSE as num
 
