@@ -568,7 +568,7 @@ GLOBAL_LIST_EMPTY(by_name_refusals)
 /proc/var_write_refused(datum/D, name, value)
 	// Each (type, var) refused once already, so the log names it once (the writers retry the same values: a trait, a firemode, a decoder).
 	var/key = "[D.type]:[name]"
-	if(GLOB.by_name_refusals[key])
+	if(GLOB.by_name_refusals[key] && !islist(GLOB.declare_report_capture))
 		return FALSE
 	var/kind = "another value"
 	if(isdatum(value))
@@ -583,6 +583,11 @@ GLOBAL_LIST_EMPTY(by_name_refusals)
 	else if(istext(value))
 		kind = "a text"
 	var/line = "BY-NAME WRITE: [D.type].[name] refused [value] ([kind]): not of the declared kind"
+	// A test that writes wrong kinds on purpose takes the refusals as declaration reports (declare_report()'s capture), not as bugs.
+	var/list/capture = GLOB.declare_report_capture
+	if(islist(capture))
+		capture += line
+		return FALSE
 	GLOB.by_name_refusals[key] = line
 	log_world(line)
 	return FALSE
