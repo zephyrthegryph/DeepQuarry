@@ -20,8 +20,8 @@
 
 	// Every part in the tree is owned, cached and linked to its parent.
 	for(var/obj/item/organ/part as anything in tree)
-		if(part.owner != M)
-			. += "[part] ([part.type]) is in [M]'s tree but owned by [part.owner || "nobody"]"
+		if(part.owner != M.body.part_owner())
+			. += "[part] ([part.type]) is in [M]'s tree but owned by [part.owner || "nobody"], not [M.body.part_owner() || "nobody"]"
 		if(part.resolve_owner() != M)
 			. += "[part] ([part.type]) resolves to [part.resolve_owner() || "nobody"], not [M]"
 		if(istype(part, /obj/item/organ/external))

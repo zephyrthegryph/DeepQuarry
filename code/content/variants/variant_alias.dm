@@ -101,8 +101,7 @@
 		var/list/row = variant_vars(path, variant_key(type))
 		if(row && (var_name in row))
 			return row[var_name]
-	var/atom/A = path
-	return A.initial_var_by_name(var_name)
+	return type_initial_var_by_name(path, var_name)
 
 /// The first thing in the world that `type` names (a path, or a VARIANT() reference), as locate(path) finds one; null when there is none.
 /proc/variant_locate(type)
