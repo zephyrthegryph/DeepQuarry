@@ -167,7 +167,7 @@ CAPABILITIES(/datum/connect_range)
 	var/handler = connections?[kind]
 	if(!handler || QDELETED(listener))
 		return
-	call(listener, handler)(location, thing, other)
+	call_named(listener, handler, location, thing, other)
 
 /datum/connect_range/proc/on_moved(datum/act/notice/A)
 	SHOULD_NOT_SLEEP(TRUE)

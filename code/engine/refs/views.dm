@@ -652,7 +652,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 	var/hook = entry?[OWNE_ON_UNLINK]
 	if(!hook || QDELETED(holder))
 		return
-	call(holder, hook)(other)
+	call_named(holder, hook, other)
 
 /// `watcher` has a watched view naming `target`: state_changed(target) now marks `watcher` too.
 /proc/_rel_watch(datum/target, datum/watcher)

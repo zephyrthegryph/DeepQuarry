@@ -81,7 +81,7 @@ GLOBAL_REAL_VAR(globals_init_mismatch)
 		var/started = REALTIMEOFDAY
 		var/mb_before = benchmark_early_private_mb()
 #endif
-		call(src, I)()
+		call_named(src, I)
 #if defined(BENCHMARK) || defined(SPACEMAN_DMM)
 		benchmark_early_note("global [replacetext("[I]", "/datum/controller/global_vars/proc/InitGlobal", "")]", REALTIMEOFDAY - started, mb_before)
 #endif

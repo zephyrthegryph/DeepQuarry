@@ -267,7 +267,7 @@ Runs a function block or a proc with the arguments specified in the script.
 			if( !hascall(def, stmt.func_name) )
 				RaiseError(new/datum/runtimeError/UndefinedFunction("[def].[stmt.func_name]"))
 				return
-			return call(def, stmt.func_name)(arglist(params))
+			return call_named_list(def, stmt.func_name, params)
 		else										//def is a path to a global proc
 			return call(def)(arglist(params))
 

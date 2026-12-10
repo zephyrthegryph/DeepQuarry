@@ -198,11 +198,11 @@ GLOBAL_ALIST_EMPTY(radio_listen_via) // holder's slot -> TRUE when its own tuner
 		if(freq && GLOB.radio_listen_tuned[SLOT(holder)] != freq)
 			GLOB.radio_listen_via[SLOT(holder)] = TRUE
 			GLOB.radio_listen_tuned[SLOT(holder)] = freq
-			call(holder, via)(freq)
+			call_named(holder, via, freq)
 		return
 	var/filter = E.args["filter"]
 	if(istext(filter) && hascall(holder, filter))
-		filter = call(holder, filter)()
+		filter = call_named(holder, filter)
 	var/old = GLOB.radio_listen_tuned[SLOT(holder)]
 	if(old == freq && !isnull(old))
 		return

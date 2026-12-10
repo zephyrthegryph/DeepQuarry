@@ -43,7 +43,7 @@ GLOBAL_REAL_VAR(list/init_discard_pending)
 		return
 	for(var/datum/centry/C as anything in P.keeps_if)
 		var/datum/entry/E = C.item
-		if(call(holder, E.args["cond"])())
+		if(call_named(holder, E.args["cond"]))
 			continue
 		var/warn = E.args["warn"]
 		if(warn)
@@ -63,7 +63,7 @@ GLOBAL_REAL_VAR(list/init_discard_pending)
 	init_discard_pending -= A
 	if(istext(mark))
 		try
-			call(A, mark)()
+			call_named(A, mark)
 		catch(var/exception/e)
 			report_caught_exception(e, "keeps_if(instead = [mark]) on [A.type]")
 	return TRUE

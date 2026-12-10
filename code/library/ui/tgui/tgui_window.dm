@@ -722,9 +722,7 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 			return
 	// Pass message to the subscriber
 	else if(subscriber_object())
-		var/prevent_default = call(
-			subscriber_object(),
-			subscriber_delegate)(type, payload, href_list)
+		var/prevent_default = call_named(subscriber_object(), subscriber_delegate, type, payload, href_list)
 		if(prevent_default)
 			return
 	// If not locked, handle these message types

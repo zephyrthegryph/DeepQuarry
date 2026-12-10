@@ -175,7 +175,7 @@ GLOBAL_ALIST_EMPTY(lives_scope_of)
 		for(var/datum/centry/C as anything in P.on_ending)
 			var/datum/entry/E = C.item
 			try
-				call(thing, E.args["handler"])(cause, by)
+				call_named(thing, E.args["handler"], cause, by)
 			catch(var/exception/e)
 				report_caught_exception(e, "on_ending() of [thing.type]")
 	if(thing.lifeform_scoped)

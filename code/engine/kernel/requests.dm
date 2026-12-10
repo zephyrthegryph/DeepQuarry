@@ -369,7 +369,7 @@ CAPABILITIES(/datum/system/requests)
 		// unregistered (its window up, its answerer stuck until the timeout). A check that throws ends it cancelled.
 		var/recheck
 		try
-			if(R.valid && R.owner && !call(R.owner, R.valid)(R))
+			if(R.valid && R.owner && !call_named(R.owner, R.valid, R))
 				outcome = REQ_CANCELLED
 			recheck = outcome == REQ_ANSWERED ? request_recheck(R) : null
 		catch(var/exception/check_fault)
@@ -412,7 +412,7 @@ CAPABILITIES(/datum/system/requests)
 		// callback never wraps its own body in safe_call().
 		var/handled = OP_FAILED
 		try
-			handled = call(end_owner, R.handler)(A)
+			handled = call_named(end_owner, R.handler, A)
 		catch(var/exception/fault) // ALLOW(silent_catch): the request kernel's isolation point: one handler's runtime must not leak the act or the request
 			kernel().report_fault(fault, "request [R.type] handler [R.handler] on [end_owner.type]: [fault] ([fault.file]:[fault.line])")
 		A.release()

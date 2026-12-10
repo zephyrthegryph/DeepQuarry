@@ -36,7 +36,7 @@ GLOBAL_LIST_EMPTY(hooks_called) // every hook proc callHook() has run, in order:
 	var/status = 1
 	for(var/P in hook_procs)
 		LAZYADD(GLOB.hooks_called, P)
-		if(!call(requester, P)(arglist(arguments)))
+		if(!call_named_list(requester, P, arguments))
 			log_world("## ERROR Hook '[P]' failed or runtimed.")
 			status = 0
 

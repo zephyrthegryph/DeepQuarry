@@ -61,7 +61,7 @@ PROC_SUMMARY(/proc/op_pure_call) // vars[] / call() dispatcher: the walk cannot 
 	op_pure_begin()
 	// A condition that throws must not leave the purity guard up: every write after it would be reported.
 	try
-		. = isnull(A) ? call(holder, proc_name)() : call(holder, proc_name)(A)
+		. = isnull(A) ? call_named(holder, proc_name) : call_named(holder, proc_name, A)
 	catch(var/exception/fault)
 		op_pure_end()
 		throw fault

@@ -260,7 +260,7 @@ READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
 
 /mob/proc/status_increased(datum/status_policy/P)
 	if(P.on_increase && ismob(src))
-		call(src, P.on_increase)()
+		call_named(src, P.on_increase)
 
 /// Admission of an increase: the immunity; an admitted one is announced (its notice) before it applies.
 /mob/proc/status_admit(datum/status_policy/P, amount)
@@ -295,7 +295,7 @@ PROC_SUMMARY(/mob/proc/status_flipped) // vars[] / call() dispatcher: the walk c
 	if(ismob(src))
 		var/hook = active ? P.on_start : P.on_end
 		if(hook)
-			call(src, hook)()
+			call_named(src, hook)
 		if(P.alert || P.indicator)
 			status_shown(P, active)
 	PUBLISH_CHANGE(src, MOB_KEY_STATUS)

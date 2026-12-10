@@ -38,7 +38,7 @@ cap_keys(CAP_POPUP_COVER, RAISED = MSG(popup_cover/lowered), MOVING = MSG(popup_
 		var/datum/act/eval/E = take(/datum/act/eval)
 		E.holder = holder // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 		E.cap = src
-		call(holder, on_move)(E, wanted)
+		call_named(holder, on_move, E, wanted)
 		E.release()
 	after(holder, transition, GLOBAL_PROC_REF(popup_cover_settled), key = "popup_cover", with = list(holder, wanted))
 

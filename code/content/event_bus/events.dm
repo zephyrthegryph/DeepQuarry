@@ -55,6 +55,6 @@
 
 /datum/event/proc/Fire()
 	if(listener)
-		call(listener,proc_name)(arglist(args))
+		call_named_list(listener, proc_name, args)
 		return 1
 	return

@@ -30,11 +30,11 @@
 	release(E, STAT_BUSY_WORK, SRC_BUSY_WORK)
 	cancel_after(E, "busy_end")
 	if(on_end)
-		call(E, on_end)()
+		call_named(E, on_end)
 	return TRUE
 
 /// The timer of hold_busy(): the hold has run out; the holder is told once.
 /proc/busy_ended(datum/E, on_end)
 	if(!E || QDELETED(E) || !on_end)
 		return
-	call(E, on_end)()
+	call_named(E, on_end)

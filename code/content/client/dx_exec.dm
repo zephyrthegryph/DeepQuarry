@@ -131,7 +131,7 @@ GLOBAL_LIST_EMPTY(dx_exec_stats)
 		if(copytext("[on_done]", 1, 7) == "/proc/")
 			call(on_done)(arglist(call_args))
 		else
-			call(owner, on_done)(arglist(call_args))
+			call_named_list(owner, on_done, call_args)
 	catch(var/exception/e)
 		report_caught_exception(e, "dx_exec [op] callback [on_done] on [owner]")
 

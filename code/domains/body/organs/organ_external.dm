@@ -765,7 +765,7 @@ CAPABILITIES(/obj/item/organ/external)
 		else
 			act_message(user, null, others = span_infoplain(span_bold("%U%") + " [fix_verb] [damage_desc] on [owner]'s [src.name] with [tool]."))
 	if(tool_proc && tool)
-		call(tool, tool_proc)(arglist(list(user) + (tool_args || list())))
+		call_named_list(tool, tool_proc, list(user) + (tool_args || list()))
 
 /*
 This function completely restores a damaged organ to perfect condition.

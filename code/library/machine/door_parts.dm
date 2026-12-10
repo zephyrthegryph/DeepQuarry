@@ -63,7 +63,7 @@ SOURCE_DEF(door_bolts)
 	var/datum/capability/lib/bolts/def = cap_of(A, CAP_BOLTS)
 	if(!def)
 		return FALSE
-	return !!call(A, on ? def.drop : def.raise)(forced)
+	return !!call_named(A, on ? def.drop : def.raise, forced)
 
 // ---- weld_shut ----
 

@@ -109,8 +109,8 @@ CAPABILITIES(/datum/sense_sub)
 /// The levels `def` senses on `holder` now and which of them count only once the value is past them: list(levels, stricts).
 /datum/capability/lib/sensed/proc/limits_of(atom/holder)
 	if(limits_from)
-		return call(holder, limits_from)(reading)
-	var/list/levels = bands_from ? call(holder, bands_from)(reading) : bands
+		return call_named(holder, limits_from, reading)
+	var/list/levels = bands_from ? call_named(holder, bands_from, reading) : bands
 	var/list/stricts = list()
 	for(var/level in levels)
 		stricts += strict ? TRUE : FALSE

@@ -167,7 +167,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 /proc/build_human_look_icon(mob/living/carbon/human/H, builder, list/builder_args)
 	var/started = TICK_USAGE_REAL
 	var/ops_before = GLOB.human_look_icon_ops
-	. = call(H, builder)(arglist(builder_args))
+	. = call_named_list(H, builder, builder_args)
 	var/ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
 	GLOB.human_look_builds++
 	GLOB.human_look_build_ms += ms

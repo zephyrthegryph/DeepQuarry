@@ -11,16 +11,16 @@
 		return "[holder.type].[var_name] still names a deleted [target.type]"
 	return null
 
-/// A weak one holds a handle (a number; text for a turf or client), the accessor reads the live target, and null once it is gone; the handle stays.
-/datum/unit_test/proc/untyped_weak_reads(datum/holder, var_name, datum/target)
+/// A weak one holds a handle (a number; text for a turf or client), the accessor (`accessor`, its proc) reads the live target, and null once it is gone; the handle stays.
+/datum/unit_test/proc/untyped_weak_reads(datum/holder, var_name, datum/target, accessor)
 	rel_set(holder, var_name, target)
 	var/handle = holder.get_var_by_name(var_name)
 	if(isdatum(handle) || handle_get(handle) != target)
 		return "[holder.type].[var_name] holds no handle that names the target"
-	if(call(holder, var_name)() != target)
+	if(call_named(holder, accessor) != target)
 		return "[holder.type].[var_name]() does not read the target"
 	qdel(target)
-	if(!isnull(call(holder, var_name)()))
+	if(!isnull(call_named(holder, accessor)))
 		return "[holder.type].[var_name]() reads a deleted [target.type]"
 	if(holder.get_var_by_name(var_name) != handle)
 		return "[holder.type].[var_name] lost its handle when the target died"
@@ -168,16 +168,16 @@
 /datum/unit_test/untyped_relations_weak_handles/Run()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human)
 	var/obj/item/gun/launcher/crossbow/bow = allocate(/obj/item/gun/launcher/crossbow)
-	var/problem = untyped_weak_reads(bow, nameof(bow.current_user), user)
+	var/problem = untyped_weak_reads(bow, nameof(bow.current_user), user, TYPE_PROC_REF(/obj/item/gun/launcher/crossbow, current_user))
 	TEST_ASSERT(!problem, problem)
 	var/mob/living/carbon/human/registrant = allocate(/mob/living/carbon/human)
 	var/obj/item/toy/acorn_branch/branch = allocate(/obj/item/toy/acorn_branch)
-	problem = untyped_weak_reads(branch, nameof(branch.registered_mob), registrant)
+	problem = untyped_weak_reads(branch, nameof(branch.registered_mob), registrant, TYPE_PROC_REF(/obj/item/toy/acorn_branch, registered_mob))
 	TEST_ASSERT(!problem, problem)
 	TEST_ASSERT_NULL(branch.registered_mob(), "a registrant who is gone leaves the branch free")
 	var/obj/machinery/status_display/display = allocate(/obj/machinery/status_display)
 	var/obj/item/source = allocate(/obj/item/storage/toolbox)
-	problem = untyped_weak_reads(display, nameof(display.shuttle_key_token), source)
+	problem = untyped_weak_reads(display, nameof(display.shuttle_key_token), source, TYPE_PROC_REF(/obj/machinery/status_display, shuttle_key_token))
 	TEST_ASSERT(!problem, problem)
 
 /// A gone registrant frees the acorn branch: the next person registers and pulls an acorn.

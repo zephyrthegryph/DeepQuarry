@@ -50,7 +50,7 @@ PROC_SUMMARY(/proc/stat_call) // vars[] / call() dispatcher: the walk cannot ent
 	var/datum/outer = ctx.holder
 	ctx.holder = holder
 	try
-		. = call(holder, proc_name)(ctx)
+		. = call_named(holder, proc_name, ctx)
 	catch(var/exception/fault)
 		ctx.holder = outer
 		throw fault

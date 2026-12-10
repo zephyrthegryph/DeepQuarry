@@ -759,7 +759,7 @@ TYPE_TABLE(/datum/species/shapeshifter, shared_table_vars, list("assisted_langs"
 	if(!A.answer || A.request.value == "Cancel")
 		return
 	var/datum/prompt/choice/shapeshift_reform/ask = A.request
-	call(src, ask.finish_proc)(ask.flavour, ask.value == "Yes")
+	call_named(src, ask.finish_proc, ask.flavour, ask.value == "Yes")
 
 /mob/living/carbon/human/proc/shapeshifter_regenerate_answered(flavour, oocnotes)
 	to_chat(src, span_notify("You begin to reform. You will need to remain still."))

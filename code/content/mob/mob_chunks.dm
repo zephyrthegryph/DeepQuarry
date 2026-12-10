@@ -95,7 +95,7 @@ GLOBAL_VAR_INIT(player_chunk_watches, 0)
 			C.watchers -= key
 			continue
 		MOVE_COST_BEGIN(watcher_started)
-		call(watcher, watch[2])(C, bits)
+		call_named(watcher, watch[2], C, bits)
 		move_cost_listener(watcher_started, "chunk watcher", "mob chunk [id]", watch[2], watcher)
 
 /// Every chunk within `radius` tiles of `center`.

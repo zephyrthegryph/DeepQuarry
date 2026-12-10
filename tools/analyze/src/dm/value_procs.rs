@@ -1151,8 +1151,16 @@ pub(crate) fn is_call(e: &Expression) -> bool {
     if let Some(last) = follow.last() {
         return matches!(last.elem, Follow::Call(..));
     }
-    matches!(term.elem, Term::Call(..) | Term::GlobalCall(..))
+    match &term.elem {
+        // The guarded dispatch of a call named at run time is `call(x, name)(...)` itself (`code/engine/kernel/named_calls.dm`).
+        Term::Call(n, _) | Term::GlobalCall(n, _) if GUARDED_DISPATCH.contains(&n.as_str()) => false,
+        Term::Call(..) | Term::GlobalCall(..) => true,
+        _ => false,
+    }
 }
+
+/// The guarded dispatch procs of a call named at run time: read as the `call()()` they stand for.
+pub(crate) const GUARDED_DISPATCH: &[&str] = &["call_named", "call_named_list", "call_named_admin", "call_global_admin"];
 
 /// A literal: a null, number or text.
 fn literal_expr(e: &Expression) -> bool {
@@ -1238,7 +1246,9 @@ fn param_candidates(sem: &Sem, refs: &[ProcRef]) -> ParamCandidates {
         }
     }
     // What the bodies name: a function of each file's bodies, cached per file.
-    for names in crate::sem::procs::per_file(sem, "value-procs-body-names", |_rel, defs| body_names(defs)) {
+    // The guard's generated tables (`CALLABLE_TABLES`) only list the procs the code already takes as values elsewhere: those references
+    // put them out on their own, and reading the tables as references would put out every callable proc's parameters a second time.
+    for names in crate::sem::procs::per_file(sem, "value-procs-body-names-v3", |rel, defs| if rel == CALLABLE_TABLES { BodyNames::default() } else { body_names(defs) }) {
         texts.extend(names.texts);
         named.extend(names.named);
         dynamic.extend(names.dynamic);
@@ -1250,6 +1260,160 @@ fn param_candidates(sem: &Sem, refs: &[ProcRef]) -> ParamCandidates {
         }
     }
     (out, named, proc_refs)
+}
+
+/// The procs the code takes as values, for the guard of a call named at run time (`gens/callable_procs.rs`, `call_named()`), each with
+/// whether production code names it (false: only test-only files do, so its row belongs in the test build).
+///
+/// `.0` the names: every proc reference (`PROC_REF(x)`, `TYPE_PROC_REF(T, x)`, `GLOBAL_PROC_REF(x)`, `T/proc/x`, `T/verb/x`, `.proc/x`)
+/// in a body or a var's initial value, and every name a `call(o, "x")` / `hascall(o, "x")` spells as a literal. `.1` the proc and verb
+/// paths written as values, as `(owner type or "/", "proc" or "verb", name)`; a branch (`typesof(/T/proc)`, `typesof("/T/proc")`) has
+/// the name "" and stands for every proc of that kind on `T` and its subtypes.
+pub(crate) type CallableNames = (std::collections::BTreeMap<String, bool>, std::collections::BTreeMap<(String, String, String), bool>);
+
+#[derive(Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+struct CallableRefs {
+    test: bool,
+    names: Vec<String>,
+    paths: Vec<(String, String, String)>,
+}
+
+/// The generated tables (`gens/callable_procs.rs`), never a source of what they list.
+const CALLABLE_TABLES: &str = "code/engine/_generated/callable_procs.dm";
+
+pub(crate) fn callable_names(sem: &Sem) -> CallableNames {
+    let mut names: std::collections::BTreeMap<String, bool> = Default::default();
+    let mut paths: std::collections::BTreeMap<(String, String, String), bool> = Default::default();
+    for found in crate::sem::procs::per_file(sem, "callable-refs-v3", |rel, defs| {
+        let mut out = CallableRefs { test: crate::sem::gen::test_only(rel), ..Default::default() };
+        // The tables themselves spell every callable name and path: reading them back would keep every row forever.
+        if rel == CALLABLE_TABLES {
+            return out;
+        }
+        for (own, v) in defs {
+            let Some(code) = v.code.as_ref() else { continue };
+            // `nameof(.proc/x)` (`PROC_REF`, `TYPE_PROC_REF`) is the name, a text, not the path as a value.
+            let mut named_only: std::collections::HashSet<*const dreammaker::ast::Prefab> = Default::default();
+            for_each_expr(code, &mut |e| {
+                let Expression::Base { term, follow } = e else { return };
+                match &term.elem {
+                    Term::Call(n, args) if n == "nameof" => {
+                        for a in args.iter() {
+                            if let Expression::Base { term: at, .. } = strip_parens(a) {
+                                if let Term::Prefab(p) = &at.elem {
+                                    named_only.insert(&**p as *const dreammaker::ast::Prefab);
+                                    if let Some(t) = proc_path_of(p, own) {
+                                        out.names.push(t.2);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Term::Prefab(p) | Term::NewPrefab { prefab: p, .. } if !named_only.contains(&(&**p as *const dreammaker::ast::Prefab)) => {
+                        if let Some(t) = proc_path_of(p, own) {
+                            out.names.push(t.2.clone());
+                            out.paths.push(t);
+                        } else if let Some(t) = proc_branch_of(p) {
+                            out.paths.push(t);
+                        }
+                    }
+                    Term::Call(n, args) if n == "call" || n == "hascall" => {
+                        for a in args.iter() {
+                            if let Some(t) = literal_text(a) {
+                                out.names.push(t);
+                            }
+                        }
+                    }
+                    Term::Call(n, args) if n == "typesof" => {
+                        for a in args.iter() {
+                            let Some(t) = literal_text(a) else { continue };
+                            for kind in ["proc", "verb"] {
+                                if let Some(owner) = t.strip_suffix(&format!("/{kind}")) {
+                                    if owner.starts_with('/') {
+                                        out.paths.push((owner.to_string(), kind.to_string(), String::new()));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                for fo in follow.iter() {
+                    if let Follow::ProcReference(n) = &fo.elem {
+                        out.names.push(n.to_string());
+                    }
+                }
+            });
+        }
+        out
+    }) {
+        for n in found.names {
+            *names.entry(n).or_insert(false) |= !found.test;
+        }
+        for t in found.paths {
+            *paths.entry(t).or_insert(false) |= !found.test;
+        }
+    }
+    for ty in sem.objtree.iter_types() {
+        let own = if ty.get().path.is_empty() { "/".to_string() } else { ty.get().path.clone() };
+        for (_, tv) in ty.get().vars.iter() {
+            let Some(e) = tv.value.expression.as_ref() else { continue };
+            let prod = !sem.file_of(tv.value.location).is_some_and(crate::sem::gen::test_only);
+            let mut named_only: std::collections::HashSet<*const dreammaker::ast::Prefab> = Default::default();
+            walk_expr(e, &mut |x| {
+                let Expression::Base { term, .. } = x else { return };
+                match &term.elem {
+                    Term::Call(n, args) if n == "nameof" => {
+                        for a in args.iter() {
+                            if let Expression::Base { term: at, .. } = strip_parens(a) {
+                                if let Term::Prefab(p) = &at.elem {
+                                    named_only.insert(&**p as *const dreammaker::ast::Prefab);
+                                    if let Some(t) = proc_path_of(p, &own) {
+                                        *names.entry(t.2).or_insert(false) |= prod;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Term::Prefab(p) if !named_only.contains(&(&**p as *const dreammaker::ast::Prefab)) => {
+                        if let Some(t) = proc_path_of(p, &own) {
+                            *names.entry(t.2.clone()).or_insert(false) |= prod;
+                            *paths.entry(t).or_insert(false) |= prod;
+                        }
+                    }
+                    _ => {}
+                }
+            });
+        }
+    }
+    (names, paths)
+}
+
+/// A proc or verb branch written as a value (`typesof(/T/proc)`): `(T, "proc" or "verb", "")`, every proc of `T` and its subtypes.
+fn proc_branch_of(p: &dreammaker::ast::Prefab) -> Option<(String, String, String)> {
+    let (_, last) = p.path.last()?;
+    if (last != "proc" && last != "verb") || p.path.len() < 2 {
+        return None;
+    }
+    let owner: String = p.path[..p.path.len() - 1].iter().map(|(_, n)| format!("/{n}")).collect();
+    Some((owner, last.to_string(), String::new()))
+}
+
+/// A proc or verb path written as a value: `(owner type or "/", "proc" or "verb", name)`; `.proc/x` is `own`'s.
+fn proc_path_of(p: &dreammaker::ast::Prefab, own: &str) -> Option<(String, String, String)> {
+    let i = p.path.iter().position(|(_, n)| n == "proc" || n == "verb")?;
+    let kind = p.path[i].1.to_string();
+    let name = p.path.get(i + 1)?.1.to_string();
+    if p.path.len() != i + 2 {
+        return None;
+    }
+    let owner: String = p.path[..i].iter().map(|(_, n)| format!("/{n}")).collect();
+    let owner = if owner.is_empty() {
+        if matches!(p.path[i].0, dreammaker::ast::PathOp::Dot) { own.to_string() } else { "/".to_string() }
+    } else {
+        owner
+    };
+    Some((owner, kind, name))
 }
 
 /// What one file's bodies name, for [`param_candidates`]: literal texts assigned to a name, names a dynamic call spells, names whose
@@ -1290,6 +1454,16 @@ fn body_names(defs: &[(String, &dreammaker::objtree::ProcValue)]) -> BodyNames {
                 }
                 Term::Call(n, args) if n == "call" || n == "hascall" => {
                     for a in args.iter() {
+                        if let Some(t) = literal_text(a) {
+                            out.named.push(t);
+                        } else if let Some(n) = target_name(a) {
+                            out.dynamic.push(n);
+                        }
+                    }
+                }
+                // The guarded dispatch (`call_named(D, name, ...)`) is `call(D, name)(...)`: its receiver and name, as above.
+                Term::Call(n, args) | Term::GlobalCall(n, args) if GUARDED_DISPATCH.contains(&n.as_str()) => {
+                    for a in args.iter().take(2) {
                         if let Some(t) = literal_text(a) {
                             out.named.push(t);
                         } else if let Some(n) = target_name(a) {

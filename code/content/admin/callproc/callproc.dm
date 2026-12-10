@@ -271,6 +271,12 @@ GLOBAL_PROTECT(LastAdminCalledProc)
 	if(target != GLOBAL_PROC && !target.CanProcCall(procname))
 		to_chat(user, "Proccall on [target.type]/proc/[procname] is disallowed!", confidential = TRUE)
 		return
+	// The guard of a call named at run time: arguments only to a proc the code takes as a value, each fitting its parameter.
+	var/refusal = named_call_admin_refusal(target == GLOBAL_PROC ? null : target, target == GLOBAL_PROC ? admin_global_proc(procname) : procname, arguments, target == GLOBAL_PROC)
+	if(refusal)
+		to_chat(user, span_warning("Proccall refused: [refusal]"), confidential = TRUE)
+		log_admin("[key_name(user)] proccall refused: [target == GLOBAL_PROC ? "global" : target.type] [procname]: [refusal]")
+		return
 	var/current_caller = GLOB.AdminProcCaller
 	var/user_identifier = user ? user.client?.ckey : GLOB.AdminProcCaller
 	var/is_remote_handler = user == GLOB.AdminProcCallHandler
@@ -298,12 +304,20 @@ GLOBAL_PROTECT(LastAdminCalledProc)
 	else
 		. = world.WrapAdminProcCall(target, procname, arguments)
 
+/// Why an admin's call of a global proc by its typed name is refused (null: it may run); SDQL CALL asks it.
+/proc/admin_global_call_refusal(procname, list/arguments)
+	return named_call_admin_refusal(null, admin_global_proc(procname), arguments, TRUE)
+
+/// An admin's call of a global proc by its typed name, through the guard (SDQL CALL).
+/proc/admin_global_call(procname, list/arguments)
+	return call_global_admin(admin_global_proc(procname), arguments)
+
 //adv proc call this, ya nerds
 /world/proc/WrapAdminProcCall(datum/target, procname, list/arguments)
 	if(target == GLOBAL_PROC)
-		return call(admin_global_proc(procname))(arglist(arguments))
+		return admin_global_call(procname, arguments)
 	else if(target != world)
-		return call(target, procname)(arglist(arguments))
+		return call_named_admin(target, procname, arguments)
 	else
 		log_admin("[key_name(GLOB.AdminProcCaller)] attempted to call world/proc/[procname] with arguments: [english_list(arguments)]")
 

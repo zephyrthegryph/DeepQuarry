@@ -52,7 +52,7 @@
 		if(ended)
 			after(src, 1 SECOND, next)
 		else
-			call(src, next)()
+			call_named(src, next)
 
 /// A player move resolves a second later: the game check, then the enemy's turn.
 /datum/computer_file/program/game/proc/resolve_player_turn()

@@ -105,7 +105,7 @@
 		gas_level_test_deliver()
 		life_test_advance(1)
 		waited++
-		if(call(src, check_proc)())
+		if(call_named(src, check_proc))
 			log_world("hazard [type]: acted after [waited] s")
 			return waited
 	return 0
@@ -298,7 +298,7 @@
 					TEST_FAIL("[where]: woken_by names [key], which is neither among its reads nor time (nothing may poll)")
 			if(!S.rewake)
 				continue
-			var/delay = isnum(S.rewake) ? S.rewake : call(L, S.rewake)()
+			var/delay = isnum(S.rewake) ? S.rewake : call_named(L, S.rewake)
 			if(delay > 0 && delay < LIFE_SAFETY_RESAMPLE && !woken_by[LIFE_WOKEN_BY_TIME])
 				TEST_FAIL("[where] re-checks every [delay / 10] s, under the [LIFE_SAFETY_RESAMPLE / 10] s safety resample, without declaring work that drifts with time")
 
@@ -533,7 +533,7 @@
 /// (air_hazard_now()): the air watch's or body heat watch's crossing runs the steps that read them at once.
 /datum/unit_test/life_seq/breath_hazard/proc/assert_at_once(check_proc, what)
 	one_frame()
-	TEST_ASSERT(call(src, check_proc)(), "[what] one tick after the change (awake: [jointext(life_test_awake(H), ", ")]; air watch key [H.body?.air_watch_key])")
+	TEST_ASSERT(call_named(src, check_proc), "[what] one tick after the change (awake: [jointext(life_test_awake(H), ", ")]; air watch key [H.body?.air_watch_key])")
 	TEST_ASSERT_EQUAL(H.loc, container || T, "the human stayed where it was (no move woke it)")
 
 /// Fire in the room (the tile's air at 1000 K): the environment exchange couples the body to it at once.

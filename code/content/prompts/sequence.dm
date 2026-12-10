@@ -99,7 +99,7 @@ CAPABILITIES(/datum/ask_sequence)
 		return with_actor(arglist(list(who, global_proc ? GLOBAL_PROC : target, proc_ref) + call_args))
 	if(global_proc)
 		return call(proc_ref)(arglist(call_args))
-	return call(target, proc_ref)(arglist(call_args))
+	return call_named_list(target, proc_ref, call_args)
 
 /// Asks the next step, or runs on_done after the last.
 /datum/ask_sequence/proc/next_step()

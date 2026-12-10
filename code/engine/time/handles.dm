@@ -274,7 +274,7 @@ GLOBAL_VAR_INIT(client_handle_gen, 0)
 	if(length(args) > 1)
 		call_args += args.Copy(2)
 	if(target)
-		return call(target, spec[2])(arglist(call_args))
+		return call_named_list(target, spec[2], call_args)
 	return call(spec[2])(arglist(call_args))
 
 /// Resolves captured handles in place. FALSE if any is gone (or, with `nulls_for_gone`, passes

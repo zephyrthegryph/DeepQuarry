@@ -121,7 +121,7 @@ GLOBAL_VAR_INIT(link_sparse_seen, 0)
 	var/condition = E.args["holds_while"]
 	if(!condition)
 		return TRUE
-	return !!call(a, condition)(b)
+	return !!call_named(a, condition, b)
 
 /// Is `other` at distance `range` or less of `src`, on the same level? What a range condition reads.
 /atom/proc/link_in_range(atom/other, range)
@@ -212,7 +212,7 @@ PROC_SUMMARY(/proc/link_unmake) // vars[] / call() dispatcher: the walk cannot e
 		var/datum/theirs = side == end ? other : holder
 		var/hook = E.args["[side]_on_unlink"]
 		if(hook && mine != deleting && !QDELETED(mine))
-			call(mine, hook)(theirs)
+			call_named(mine, hook, theirs)
 	link_data_clear(holder, key, far_key, other)
 	if(deleting)
 		var/datum/survivor = deleting == holder ? other : holder

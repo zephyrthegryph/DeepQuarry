@@ -236,7 +236,7 @@ GLOBAL_VAR_INIT(adjacency_held_runs, 0)
 		var/bit = seen[i + 1]
 		if(!other || QDELETED(other))
 			continue
-		if(connects && !call(holder, connects)(other, bit))
+		if(connects && !call_named(holder, connects, other, bit))
 			continue
 		mask |= bit
 	ADJACENCY_TRACE(holder, "recompute: mask joined")
@@ -256,7 +256,7 @@ GLOBAL_VAR_INIT(adjacency_held_runs, 0)
 		ADJACENCY_TRACE(holder, "write: change published")
 	var/changed = E.args["changed"]
 	if(changed && !QDELETED(holder))
-		call(holder, changed)(mask)
+		call_named(holder, changed, mask)
 		ADJACENCY_TRACE(holder, "write: changed proc ran")
 
 /// A member moved: it is re-placed in each kind (a move off the map takes it out).

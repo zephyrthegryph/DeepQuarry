@@ -61,7 +61,7 @@ CAPABILITIES(/datum/command_panel)
 /datum/command_panel/proc/blocked_reason()
 	if(!owner || !gate_proc)
 		return null
-	return call(owner, gate_proc)()
+	return call_named(owner, gate_proc)
 
 /// /datum/command_panel's window data.
 /datum/command_panel/ui_data(datum/act/eval/A)
@@ -88,7 +88,7 @@ CAPABILITIES(/datum/command_panel)
 		return TRUE
 	if(entry["shown"] == PANEL_IF_GRANTED)
 		return granted_command_listed(entry)
-	return call(owner, entry["shown"])(entry["id"])
+	return call_named(owner, entry["shown"], entry["id"])
 
 /// A PANEL_IF_GRANTED command has no proc reference: its id is the proc's path with dots for slashes ("mob.living.carbon.human.proc.hatch").
 /// It is listed while that proc is among the owner's verbs.
@@ -125,14 +125,14 @@ CAPABILITIES(/datum/command_panel)
 /datum/command_panel/proc/invoke_command(list/entry, atom/target = null)
 	var/proc_ref = entry["shown"] == PANEL_IF_GRANTED ? granted_command_proc_name(entry) : entry["proc"]
 	if(target)
-		call(owner, proc_ref)(target)
+		call_named(owner, proc_ref, target)
 	else
-		call(owner, proc_ref)()
+		call_named(owner, proc_ref)
 
 /// The things the command can be used on, by the names the picker lists them under (a second one of the same name gets a number).
 /datum/command_panel/proc/target_choices(list/entry)
 	var/list/choices = list()
-	for(var/atom/candidate as anything in call(owner, entry["targets"])())
+	for(var/atom/candidate as anything in call_named(owner, entry["targets"]))
 		if(QDELETED(candidate))
 			continue
 		var/name = "[candidate]"
