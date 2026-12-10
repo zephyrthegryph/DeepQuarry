@@ -736,3 +736,11 @@ pc tag opcode`). Sharing each body's interpreted self time over its out-of-line 
 End, ListGet, Ret, the unproven field reads, the `Generic` GetVar, CallMethod, Format, NewList, the iterator ops, SetVar, GetFlag.
 Calls, returns and host built-ins cannot be written in place (they push or pop frames, may sleep, or the work is the host's):
 the most they can lose is the dispatch in front of them. The rest are not written yet.
+
+**Results (full width, one serial pair; all 16 cores, NORMAL priority, `CARGO_BUILD_JOBS=6`).** Init CPU 50.25 s interpreted, 55.66 s
+compiled: 1.108 (aot-7 full width: 1.278, but its interpreted side was 43.55 s; the compiled side is the same 55.66 s, and single
+interpreted boots ranged 43.5-53.9 s this session). 7,186 bodies, 7,888 procs installed, 17.3 M direct calls. The full-width build
+(every shard, the emitter changed) took 1,216 s. Bucketed by how often their procs ran, every body's own code costs far less than
+its procs' interpreted self time (bodies run once: 0.13 s against 10.46 s; run 1000+ times: 3.48 s against 40.2 s), so the loss
+is the out-of-line ops and the calls, not cold bodies. The `Generic` opcodes run most (interpreted boot): IterNext 8.9 M, PushVal
+of a non-scalar constant 6.6 M, GetVar 5.6 M, GetFlag 4.5 M (decoded now), SetCacheJmpIfNull 3.6 M, Length 2.0 M, IterLoad 1.9 M.
