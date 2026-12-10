@@ -879,7 +879,7 @@ GLOBAL_VAR_INIT(op_resolver_legacy, FALSE)
 	A.activation = granted_by // ALLOW(ownership): a pooled transient: reset on release
 	A.source = granted_by ? granted_by.source : holder // ALLOW(ownership): a pooled transient: reset on release
 	A.actor = actor
-	var/drag = op_plan_drags(P)
+	var/drag = op_provider_dragged(P, held)
 	if(A.held_provider() != held || A.dragged != (drag ? held : null))
 		A.set_held_provider(held, drag)
 	// An op with no target binding has A.target = A.holder (an actor's own op, a self ui_act()).
