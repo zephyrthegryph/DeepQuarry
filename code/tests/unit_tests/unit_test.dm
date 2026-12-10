@@ -1244,7 +1244,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	var/list/globals_before = unit_test_globals_snapshot()
 	var/list/gravity_before = unit_test_gravity_snapshot()
 	var/watching_before = length(GLOB.op_watchers)
-	var/refusals_before = length(GLOB.by_name_refusals)
+	var/refusals_before = length(by_name_refusals())
 	var/list/air_before = guard.air
 	var/hotspots_before = REGISTRY_COUNT(REGISTRY_HOTSPOTS)
 	GLOB.atmos_test_declared.Cut()
@@ -1475,10 +1475,10 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 		rows += "[watched?.type || parts[1]]|[parts[2]] x[length(on)] by [jointext(holders, ",")]"
 	return jointext(rows, "; ")
 
-/// Fails the test during which the by-name writer first refused a value (GLOB.by_name_refusals, var_write_refused()): a declared type that does
+/// Fails the test during which the by-name writer first refused a value (by_name_refusals(), var_write_refused()): a declared type that does
 /// not tell the truth, or a writer handing the wrong kind, which otherwise shows only as one log line while the write is lost.
 /proc/unit_test_refusal_guard(refusals_before, test_path, list/found)
-	var/list/refusals = GLOB.by_name_refusals
+	var/list/refusals = by_name_refusals()
 	for(var/i in refusals_before + 1 to length(refusals))
 		var/text = "BY-NAME REFUSAL: during [test_path]: [refusals[refusals[i]]]"
 		log_test(text)
@@ -1977,7 +1977,7 @@ GLOBAL_VAR(boot_unclean)
 	var/list/leak_lines = list()
 	for(var/type_text in leaks)
 		leak_lines += "[leaks[type_text]] x [type_text]"
-	var/list/refusals = GLOB.by_name_refusals
+	var/list/refusals = by_name_refusals()
 	if(!runtimes && !noise && !length(GLOB.boot_system_failures) && !length(leak_lines) && !globals_init_mismatch && !length(refusals))
 		log_test("Boot gate: clean (0 runtimes, 0 warnings, 0 leaked slots, 0 by-name refusals before the first test).")
 		return

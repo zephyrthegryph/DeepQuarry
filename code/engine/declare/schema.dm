@@ -559,16 +559,21 @@ GLOBAL_VAR(schema_log_capture)
 
 // ---- the by-name writer's refusals ----
 
-/// Every (type, var) the by-name writer has refused this round, "type:var" -> the logged line. A refusal is a bug (a declared type that does
-/// not tell the truth, or a writer handing the wrong kind): the unit-test runner fails the test during which one first appears.
-GLOBAL_LIST_EMPTY(by_name_refusals)
+/// Every (type, var) the by-name writer has refused this round, "type:var" -> the logged line, in the order they came. A refusal is a bug (a
+/// declared type that does not tell the truth, or a writer handing the wrong kind): the unit-test runner fails the test during which one first
+/// appears. Only var_write_refused() adds to it.
+/proc/by_name_refusals()
+	RETURN_TYPE(/list)
+	var/static/list/refusals = list()
+	return refusals
 
 /// A generated set_var_by_name() branch refused `value` for `name` (code/engine/_generated/var_setters.dm): the value is not of the var's declared
 /// kind (an object of its type, a list, a number, a text, or null). Logs the first refusal per type and var, and returns FALSE for the writer.
 /proc/var_write_refused(datum/D, name, value)
 	// Each (type, var) refused once already, so the log names it once (the writers retry the same values: a trait, a firemode, a decoder).
 	var/key = "[D.type]:[name]"
-	if(GLOB.by_name_refusals[key] && !islist(GLOB.declare_report_capture))
+	var/list/refusals = by_name_refusals()
+	if(refusals[key] && !islist(GLOB.declare_report_capture))
 		return FALSE
 	var/kind = "another value"
 	if(isdatum(value))
@@ -588,6 +593,6 @@ GLOBAL_LIST_EMPTY(by_name_refusals)
 	if(islist(capture))
 		capture += line
 		return FALSE
-	GLOB.by_name_refusals[key] = line
+	refusals[key] = line
 	log_world(line)
 	return FALSE
