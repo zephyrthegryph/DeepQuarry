@@ -4985,14 +4985,17 @@ State of `tools/dmb-incremental-21` (pool-c1), on top of the handover above (not
   canonical-encodes every key's content. To measure with the first build: the write's cost (wall, CPU, MB), and a hot
   edit arriving mid-write (it must not be slower than one with no write). If the write is cheap enough once only the
   changed contributors' rows are rewritten in place, prefer that and record it here.
-- None of these four commits is compiled yet (cargo hold). The next cargo batch: `cargo check -p dmbc`, `cargo test -p
+- 3d1c4be86a4: the idle-time background write (coordinator ruling, above).
+- None of these commits is compiled yet (cargo hold). The next cargo batch: `cargo check -p dmbc`, `cargo test -p
   dm-link`, `cargo test -p dmbc --lib -- link_session_store declaration_switch` (the loop), then the full lib tests.
 
 Next, in order:
 1. Build the batch above; fix what it finds; loop `declaration_switch` (30 runs) and run the full `cargo test -p dmbc
    --lib`; land b721a01aee4 with dbf91a4e704 (their proofs: e24d, e24d-p). Re-measure dbf91a4e704's `edit#3`: in q24d-2 it
    was a cold rebuild (51.8 s; its log shows `memory admission: admitting ... cold build with 6.3 GB available`, the
-   session dropped under the loaded machine's memory pressure, not by the change); q25a re-runs it.
+   session dropped under the loaded machine's memory pressure, not by the change). q25a (same 24d build, 4 workers,
+   affinity 0xF, below normal, heavily loaded machine: the first edit took 202.7 s wall for 112.9 CPU-s) confirms it:
+   `edit#3` 11.3 s wall / 5.8 CPU-s, every stage incremental (lowering 0.3, link 2.7 wall / 0.5 CPU).
 2. `UnitLinkSource::stored_digest` (plan item 1): thread the record's `disk_id` (`dep_index::record_id`: the full key and
    every read with its answer, so it determines the lowered artifact under one compiler) from the record that produced
    the contribution (`lowering/symbolic_input.rs`, `RecordValue::Executable` at 312, 366, 410, 683) into the contribution
