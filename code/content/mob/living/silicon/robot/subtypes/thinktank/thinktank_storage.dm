@@ -120,7 +120,7 @@ CAPABILITY_DEF(platform_cargo, CAP_PLATFORM_CARGO, key = NONE)
 /// the base drag-buckle. It reads store_refusal() and prints nothing.
 /mob/living/silicon/robot/platform/proc/cargo_loadable(datum/act/op/A)
 	var/mob/living/user = A.actor
-	var/atom/movable/dropping = A.held
+	var/atom/movable/dropping = A.dragged
 	return read_once(istype(user) && istype(dropping) && !user.incapacitated() && can_mouse_drop(dropping, user) && isnull(store_refusal(dropping, user)))
 
 /// What the others see when the loading starts.
@@ -131,7 +131,7 @@ CAPABILITY_DEF(platform_cargo, CAP_PLATFORM_CARGO, key = NONE)
 
 /mob/living/silicon/robot/platform/proc/platform_loaded(datum/act/op/A)
 	var/mob/living/user = A.actor
-	var/atom/movable/dropping = A.held
+	var/atom/movable/dropping = A.dragged
 	if(!can_mouse_drop(dropping, user))
 		return OP_FAILED
 	var/refusal = store_refusal(dropping, user)

@@ -88,7 +88,7 @@ MSG_DEF_SELF(food/closed_to_micros, "You cannot stuff anything into it without o
 /// A tiny person who drags themselves onto the food.
 /obj/item/reagent_containers/food/proc/small_self_drag(datum/act/op/A)
 	var/mob/living/user = A.actor
-	return (istype(user) && A.held == user && food_can_insert_micro && user.get_effective_size(TRUE) <= 0.50) ? null : /datum/msg/req_failed
+	return (istype(user) && A.dragged == user && food_can_insert_micro && user.get_effective_size(TRUE) <= 0.50) ? null : /datum/msg/req_failed
 
 /// They climb in.
 /obj/item/reagent_containers/food/proc/climbed_in(datum/act/op/A)

@@ -872,15 +872,16 @@ GLOBAL_VAR_INIT(op_resolver_legacy, FALSE)
 
 /// Fills an op context's entry fields for (op, binding) on `holder` (op_act_fill()), or refills one a Menu read reuses for its next row: the held
 /// relation is written only when it moves (a Menu's rows all share the actor's held item).
-/proc/op_act_set(datum/act/op/A, datum/op_plan/P, datum/entry/part/bind/B, datum/holder, side, datum/activation/granted_by, datum/capability/cap, datum/prov/V, mob/actor, datum/target, obj/held, origin, authority)
+/proc/op_act_set(datum/act/op/A, datum/op_plan/P, datum/entry/part/bind/B, datum/holder, side, datum/activation/granted_by, datum/capability/cap, datum/prov/V, mob/actor, datum/target, atom/movable/held, origin, authority)
 	A.set_key(P.key)
 	A.holder = holder // ALLOW(ownership): a pooled transient: reset on release
 	A.cap = cap
 	A.activation = granted_by // ALLOW(ownership): a pooled transient: reset on release
 	A.source = granted_by ? granted_by.source : holder // ALLOW(ownership): a pooled transient: reset on release
 	A.actor = actor
-	if(A.held_provider() != held)
-		A.set_held_provider(held)
+	var/drag = op_plan_drags(P)
+	if(A.held_provider() != held || A.dragged != (drag ? held : null))
+		A.set_held_provider(held, drag)
 	// An op with no target binding has A.target = A.holder (an actor's own op, a self ui_act()).
 	// An actor-side op that declares a reach (a natural weapon's bite) is aimed at what the input addressed.
 	A.target = op_act_target(P, B, holder, side, actor, target)

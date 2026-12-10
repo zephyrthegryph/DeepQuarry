@@ -279,7 +279,7 @@ CAPABILITIES(/turf)
 /// Old MouseDrop_T: a lying mob crawls, dragging something along onto the tile.
 /turf/proc/turf_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/O = A.held
+	var/atom/movable/O = A.dragged
 	var/turf/T = get_turf(user)
 	var/area/area = T.loc
 	if((istype(area) && !(area.get_gravity())) || (istype(T,/turf/space)))

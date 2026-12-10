@@ -32,7 +32,7 @@ CAPABILITIES(/obj/structure/anomaly_container)
 
 /// Only an anomalous thing on the floor within the actor's reach is dragged in (the old MouseDrop's guard).
 /obj/structure/anomaly_container/proc/anomaly_dragged(datum/act/op/A)
-	var/obj/dragged = A.held
+	var/obj/dragged = A.dragged
 	if(!istype(dragged) || QDELETED(dragged) || !isturf(dragged.loc) || !dragged.is_anomalous())
 		return /datum/msg/req_failed
 	if(!read_once(dragged.Adjacent(src) && dragged.CanMouseDrop(src, A.actor)))
@@ -41,7 +41,7 @@ CAPABILITIES(/obj/structure/anomaly_container)
 
 /// An anomaly dragged onto the container: it bumps the dragger, then goes in.
 /obj/structure/anomaly_container/proc/anomaly_contained(datum/act/op/A)
-	var/obj/machinery/artifact/dragged = A.held
+	var/obj/machinery/artifact/dragged = A.dragged
 	A.actor.bump_into(dragged)
 	contain(dragged)
 	return OP_OK

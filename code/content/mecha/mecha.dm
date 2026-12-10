@@ -1708,7 +1708,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 /// Old MouseDrop_T: drag yourself onto the mech to climb in.
 /obj/mecha/proc/interaction_mecha_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/O = A.held
+	var/atom/movable/O = A.dragged
 	//Humans can pilot mechs.
 	if(!ishuman(O))
 		return OP_OK

@@ -145,7 +145,7 @@ CAPABILITIES(/obj/machinery/implantchair)
 
 /// The mob dragged onto the chair is the one dragging: climbing in.
 /obj/machinery/implantchair/proc/self_dragged(datum/act/op/A)
-	return isliving(A.held) && A.held == A.actor
+	return isliving(A.dragged) && A.dragged == A.actor
 
 /obj/machinery/implantchair/proc/interaction_move_inside(datum/act/op/A)
 	var/mob/user = A.actor

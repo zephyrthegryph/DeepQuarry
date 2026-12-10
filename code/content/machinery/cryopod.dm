@@ -638,7 +638,7 @@ CAPABILITIES(/obj/machinery/cryopod)
 	if(istype(A.held, /obj/item/grab))
 		var/obj/item/grab/G = A.held
 		return G.grab_target()
-	return ismob(A.held) ? A.held : null
+	return ismob(A.dragged) ? A.dragged : null
 
 /obj/machinery/cryopod/proc/loading_passenger_allowed(datum/act/op/A)
 	var/mob/M = loading_passenger(A)
