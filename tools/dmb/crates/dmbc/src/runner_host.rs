@@ -83,6 +83,8 @@ pub struct BuildHost {
     /// The active variant's stored link session file (`link_session_store`): its directory and variant key, set by each
     /// request with the disk tier (`restore_link_session`) and written when the session is dropped (`spill_patch_bases`).
     link_store: Option<(std::path::PathBuf, u128)>,
+    /// The background writes of the link session (`store_link_session_in_background`).
+    link_writer: Arc<LinkWriter>,
     /// The session's query database (doc/incremental_core.md). Shared by every variant: a variant
     /// is another value of the `project` input.
     query_db: Arc<crate::query_db::QueryDb>,
@@ -167,6 +169,7 @@ impl Default for BuildHost {
             symbolic: None,
             variants: Default::default(),
             link_store: None,
+            link_writer: Default::default(),
             initializers: None,
             startup: None,
             abi: None,
@@ -309,6 +312,7 @@ impl BuildHost {
             symbolic: None,
             variants: Default::default(),
             link_store: None,
+            link_writer: Default::default(),
             initializers: None,
             startup: None,
             abi: None,
@@ -457,6 +461,8 @@ impl BuildHost {
     /// contributor's rows. Any stored session is a sound previous state (the delta accounts for every contributor); a
     /// missing, foreign or damaged file leaves the host as it was. A one-request host keeps no link session.
     pub(crate) fn restore_link_session(&mut self, policy: u128, target: Option<(std::path::PathBuf, u128)>) {
+        // A request has arrived: a background write of the link session gives up (`store_link_session_in_background`).
+        self.link_writer.requests.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         self.link_store = target.clone();
         if self.memo.is_none() || self.request_local_memo {
             return;
@@ -476,21 +482,67 @@ impl BuildHost {
                     session.contributor_count(),
                     started.elapsed().as_secs_f64()
                 );
+                // The file holds this very state: nothing to write until a request changes it.
+                *self.link_writer.stored.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, session.generation));
                 self.link_bindings = Some((policy, Arc::new(dm_link::RetainedBindings::restored(session))));
             }
             Err(error) => crate::daemon_eprintln!("native link session: none restored ({error})"),
         }
     }
+    /// The link session to store and where, unless this host already stored this very state.
+    fn link_session_to_store(&self) -> Option<(std::path::PathBuf, u128, dm_link::session::LinkSession)> {
+        let (Some((directory, key)), Some((_, bindings))) = (self.link_store.as_ref(), self.link_bindings.as_ref()) else {
+            return None;
+        };
+        let session = bindings.session_snapshot()?;
+        let stored = *self.link_writer.stored.lock().unwrap_or_else(|e| e.into_inner());
+        (stored != Some((*key, session.generation))).then(|| (directory.clone(), *key, session))
+    }
+    /// After the daemon has been idle a while (the housekeeping pass's first idle tier, 30 s): store the active variant's
+    /// link session on a low-priority thread, from a snapshot (shard and source handles), so a daemon that never drops
+    /// its session cleanly (killed, rebooted, replaced) still leaves a recent one. Never on a request's path: the write
+    /// gives up, leaving the previous file, as soon as a request arrives (`restore_link_session` counts it), and the file
+    /// is replaced atomically. Nothing is written when the session is the one this host stored last.
+    pub(crate) fn store_link_session_in_background(&self) {
+        let Some((directory, key, session)) = self.link_session_to_store() else {
+            return;
+        };
+        let writer = Arc::clone(&self.link_writer);
+        let since = writer.requests.load(std::sync::atomic::Ordering::Acquire);
+        let spawned = std::thread::Builder::new().name("dmbc-link-store".into()).spawn(move || {
+            crate::frontend_tree_disk::lower_current_thread();
+            let stop = || writer.requests.load(std::sync::atomic::Ordering::Acquire) != since;
+            let message = match crate::link_session_store::write(&directory, key, &session, &stop) {
+                Ok(written) => {
+                    *writer.stored.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, session.generation));
+                    let evicted = crate::variant_spill::evict(&directory, None);
+                    format!(
+                        "stored after idle: {} keys, {} contributors, {:.1} MB in {:.2}s{}{}",
+                        written.keys,
+                        written.contributors,
+                        written.bytes as f64 / 1e6,
+                        written.seconds,
+                        if evicted.is_empty() { "" } else { "; " },
+                        evicted
+                    )
+                }
+                Err(error) => format!("not stored after idle: {error}"),
+            };
+            crate::daemon_eprintln!("native link session: {message}");
+        });
+        if let Err(error) = spawned {
+            crate::daemon_eprintln!("native link session: not stored after idle: {error}");
+        }
+    }
     /// Store the active variant's link session (`link_session_store`), before the session would be dropped.
     fn store_link_session(&self) {
-        let (Some((directory, key)), Some((_, bindings))) = (self.link_store.as_ref(), self.link_bindings.as_ref()) else {
+        let Some((directory, key, session)) = self.link_session_to_store() else {
             return;
         };
-        let Some(session) = bindings.session_snapshot() else {
-            return;
-        };
-        let message = match crate::link_session_store::write(directory, *key, &session) {
+        let (directory, key) = (&directory, &key);
+        let message = match crate::link_session_store::write(directory, *key, &session, &|| false) {
             Ok(written) => {
+                *self.link_writer.stored.lock().unwrap_or_else(|e| e.into_inner()) = Some((*key, session.generation));
                 let evicted = crate::variant_spill::evict(directory, None);
                 format!(
                     "stored {} keys, {} contributors, {:.1} MB in {:.2}s{}{}",
@@ -1292,4 +1344,13 @@ mod callable_failure_tests;
 /// Diagnostic split of this process's directive memo lookups since the last call.
 pub(crate) fn memo_lookups_report() -> String {
     memo::DIRECTIVE_LOOKUPS.report()
+}
+
+/// The background writes of a host's link session (`BuildHost::store_link_session_in_background`).
+#[derive(Default)]
+pub(crate) struct LinkWriter {
+    /// Requests this host has started: a write in flight gives up when the count moves.
+    requests: std::sync::atomic::AtomicU64,
+    /// The variant key and session generation this host last stored (nothing is written twice).
+    stored: std::sync::Mutex<Option<(u128, u64)>>,
 }

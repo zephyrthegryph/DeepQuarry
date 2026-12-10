@@ -62,6 +62,9 @@ fn schema(section: u32) -> u32 {
     0x4c00_0000 | (VERSION << 4) | section
 }
 
+/// `write`'s error when it was given up for a request.
+pub(crate) const STOPPED: &str = "given up: a request arrived";
+
 pub(crate) struct Written {
     pub bytes: u64,
     pub seconds: f64,
@@ -70,10 +73,13 @@ pub(crate) struct Written {
 }
 
 /// Store `session` as the variant's link session. Reads every contributor's rows: run off the request path, on a
-/// clone of the session (`RetainedBindings::session_snapshot`).
-pub(crate) fn write(dir: &Path, variant: u128, session: &LinkSession) -> Result<Written, String> {
+/// clone of the session (`RetainedBindings::session_snapshot`). Given up, leaving the previous file, as soon as `stop`
+/// answers true (checked while the parts are built and before the rename).
+pub(crate) fn write(dir: &Path, variant: u128, session: &LinkSession, stop: &dyn Fn() -> bool) -> Result<Written, String> {
     let started = std::time::Instant::now();
-    let mut parts = session.to_parts().ok_or("the session holds rows it does not count")?;
+    let Some(mut parts) = session.to_parts_until(stop) else {
+        return Err(if stop() { STOPPED.into() } else { "the session holds rows it does not count".into() });
+    };
     let content = std::mem::take(&mut parts.content);
     let spellings = std::mem::take(&mut parts.spelling_bytes);
     let header = Header {
@@ -115,6 +121,10 @@ pub(crate) fn write(dir: &Path, variant: u128, session: &LinkSession) -> Result<
             return Err(error);
         }
     };
+    if stop() {
+        let _ = fs::remove_file(&aside);
+        return Err(STOPPED.into());
+    }
     if let Err(error) = fs::rename(&aside, path_of(dir, variant)) {
         let _ = fs::remove_file(&aside);
         return Err(error.to_string());
@@ -196,7 +206,8 @@ mod tests {
     fn a_stored_session_reads_back_and_a_damaged_file_is_refused() {
         let dir = crate::test_scratch::dir("link-session-store");
         let (session, tables, _) = LinkSession::seeded(None).rebuild(&input(&["alpha", "beta", "gamma"])).unwrap();
-        let written = write(&dir, 7, &session).unwrap();
+        let written = write(&dir, 7, &session, &|| false).unwrap();
+        assert_eq!(write(&dir, 7, &session, &|| true).err().as_deref(), Some(STOPPED), "a stopped write");
         assert_eq!(written.contributors, 1);
         let mut restored = read(&dir, 7).unwrap();
         assert_eq!(restored.to_parts(), session.to_parts());
