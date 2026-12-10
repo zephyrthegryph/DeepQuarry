@@ -267,7 +267,7 @@ CAPABILITIES(/obj/item/integrated_circuit/output/sound)
 	activators = list()
 	power_draw_idle = 0 // Raises to 1 when lit.
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
-	var/led_color
+	var/led_color as text|null
 
 /obj/item/integrated_circuit/output/led/on_data_written()
 	set_power_draw_idle(get_pin_data(IC_INPUT, 1) ? 1 : 0)

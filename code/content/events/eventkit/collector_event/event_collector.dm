@@ -38,13 +38,13 @@
 	var/wait_between_items = 0 as num //How long must you wait before adding another item
 	COOLDOWN_DECLARE(next_item_added) //world time when the next item can be added
 
-	var/type_to_spawn_on_complete
+	var/type_to_spawn_on_complete //: path|null
 
 	var/static/recipe_process_sounds = SFX_EFFECTS_SMOKE_MIX as text
 	var/recipe_process_sound_chance = 50 as num //prob(50) per active process tick
 
 	//internal stuff, don't touch this with subtypes.
-	var/calls_remaining
+	var/calls_remaining as num|null
 	var/list/active_recipe //volatile, when given an item it removes it
 	var/current_step = 0 as num //current step for icon states
 

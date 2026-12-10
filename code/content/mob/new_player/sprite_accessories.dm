@@ -29,7 +29,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 /datum/sprite_accessory
 
 	var/icon			// the icon file the accessory is located in
-	var/icon_state		// the icon_state of the accessory
+	var/icon_state as text|null		// the icon_state of the accessory
 	var/preview_state	// a custom preview state for whatever reason
 
 	var/name = DEVELOPER_WARNING_NAME as text // the preview name of the accessory

@@ -101,10 +101,10 @@ I think I covered everything.
 
 	//Dragon vars
 	var/notame
-	var/norange
-	var/nospecial
-	var/noenrage
-	var/enraged
+	var/norange as num|null
+	var/nospecial as num|null
+	var/noenrage as num|null
+	var/enraged as num|null
 	var/flametoggle = 1 as num
 	var/specialtoggle = 1 as num
 	var/obj/belly/gut1
@@ -112,7 +112,7 @@ I think I covered everything.
 	var/small = 0 as num
 	var/small_icon = 'icons/mob/bigdragon_small.dmi'
 	var/small_icon_state = "dragon_small" as text
-	var/flames
+	var/flames as num|null
 
 	tame_items = list(
 	/obj/item/coin/gold = 100,

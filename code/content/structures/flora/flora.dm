@@ -13,7 +13,7 @@
 	var/min_x_scale = 0.9 as num
 	var/min_y_scale = 0.9 as num
 
-	var/removal_tool = /obj/item/shovel
+	var/removal_tool = /obj/item/shovel //: path
 	var/harvest_tool = null // The type of item used to harvest the plant.
 	var/harvest_count = 0 as num
 	var/destroy_on_harvest = FALSE as num
@@ -187,7 +187,7 @@ CAPABILITIES(/obj/structure/flora/ausbushes)
 	param(nameof(bush_icon), pos = 1)
 
 /// The look it is planted with (its constructor param).
-/obj/structure/flora/ausbushes/var/bush_icon
+/obj/structure/flora/ausbushes/var/bush_icon as text|null
 
 /// Rolled before init: one of the type's looks, else the one it was planted with (its param), else a first bush.
 /obj/structure/flora/ausbushes/roll_icon_state(datum/roller/R)

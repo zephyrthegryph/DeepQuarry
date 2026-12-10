@@ -17,8 +17,8 @@
 	var/ini_dir = null
 	var/state = 2 as num
 	var/reinf = 0 as num
-	var/basestate
-	var/shardtype = /obj/item/material/shard
+	var/basestate as text|null
+	var/shardtype = /obj/item/material/shard //: path|null
 	var/glasstype = null // Set this in subtypes. Null is assumed strange or otherwise impossible to dismantle, such as for shuttle glass.
 	var/silicate = 0 as num // number of units of silicate
 	var/fulltile = FALSE as num // Set to true on full-tile variants.

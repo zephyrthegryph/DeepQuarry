@@ -167,11 +167,11 @@ CAPABILITIES(/obj/machinery/pipedispenser/disposal)
 /// The dragger can act, and the loose pipe and the dragger are both beside it.
 /obj/machinery/pipedispenser/disposal/proc/loose_and_near(datum/act/op/A)
 	var/mob/user = A.actor
-	var/obj/structure/disposalconstruct/pipe = A.held
+	var/obj/structure/disposalconstruct/pipe = A.dragged
 	return (istype(pipe) && !pipe.anchored && user.canmove && !user.stat && !user.restrained() && get_dist(user, src) <= 1 && get_dist(src, pipe) <= 1) ? null : MSG(op/not_available)
 
 /obj/machinery/pipedispenser/disposal/proc/shoved_back(datum/act/op/A)
-	consume(A.held, A.actor)
+	consume(A.dragged, A.actor)
 	return OP_OK
 
 // adding a pipe dispensers that spawn unhooked from the ground

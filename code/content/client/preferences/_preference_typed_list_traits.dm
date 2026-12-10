@@ -13,7 +13,7 @@
 
 	/// One of TRAIT_TYPE_POSITIVE / TRAIT_TYPE_NEUTRAL / TRAIT_TYPE_NEGATIVE. The pref
 	/// only accepts traits whose initial(category) matches. Required.
-	var/required_category
+	var/required_category as num|null
 
 /datum/preference/typed_list/traits/entry_is_pickable(path, datum/preferences/preferences)
 	if(istext(path))

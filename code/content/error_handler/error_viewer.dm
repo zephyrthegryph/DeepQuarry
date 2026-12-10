@@ -136,9 +136,9 @@ CAPABILITIES(/datum/error_viewer/error_cache)
 	var/tmp/datum/error_viewer/error_source/error_source
 	var/exception/exc
 	var/desc = "" as text
-	var/usr_ref
+	var/usr_ref as text|null
 	var/tmp/turf/usr_loc
-	var/is_skip_count
+	var/is_skip_count as num|null
 
 CAPABILITIES(/datum/error_viewer/error_entry)
 	ref_one(nameof(error_source), /datum/error_viewer/error_source)

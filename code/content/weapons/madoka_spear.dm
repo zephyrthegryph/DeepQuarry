@@ -23,7 +23,7 @@ MSG_DEF_SELF(madokaspear/unwield_it_first, "unwield it first")
 	var/force_wielded = 0 as num
 	var/wieldsound = null
 	var/unwieldsound = null
-	var/base_icon
+	var/base_icon as text|null
 
 
 /obj/item/oldtwohanded/proc/unwield()

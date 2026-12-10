@@ -9,8 +9,8 @@
 		)
 	var/mob/living/owner
 	var/obj/item/technomancer_core/core = null
-	var/cast_methods = null			// Controls how the spell is casted.
-	var/aspect = null				// Used for combining spells.
+	var/cast_methods = null as num|null			// Controls how the spell is casted.
+	var/aspect = null as text|null				// Used for combining spells.
 	var/toggled = 0 as num					// Mainly used for overlays.
 	var/cooldown = 0 as num 				// If set, will add a cooldown overlay and adjust click delay.  Must be a multiple of 5 for overlays.
 	var/cast_sound = null			// Sound file played when this is used.

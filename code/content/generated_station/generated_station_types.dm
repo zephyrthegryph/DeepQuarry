@@ -43,7 +43,7 @@ CAPABILITIES(/datum/generated_station_department_definition)
 
 /// Per-station realization of an authored department definition.
 /datum/generated_station_department_instance
-	var/id
+	var/id as text|null
 	/// Relation view: this department's definition (owned by the spec's department_definitions).
 	var/tmp/datum/generated_station_department_definition/definition_static
 	var/desired_area = 1 as num
@@ -54,7 +54,7 @@ CAPABILITIES(/datum/generated_station_department_instance)
 
 /// Abstract layout vertex. Geometry generation consumes this graph later.
 /datum/generated_station_layout_node
-	var/id
+	var/id as text|null
 	var/kind = GENERATED_STATION_NODE_DEPARTMENT as num
 	var/department_instance_id
 	var/desired_area = 1 as num
@@ -103,7 +103,7 @@ CAPABILITIES(/datum/generated_station_layout_node)
 
 /// A room allocation is geometry owned by the planner, not a live-map carving instruction.
 /datum/generated_station_room_allocation
-	var/id
+	var/id as text|null
 	/// Native numeric identifier used by the Rust content blueprint.
 	var/rust_room_id
 	var/department_node_id

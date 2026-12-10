@@ -91,7 +91,7 @@ GLOBAL_VAR_CONST(max_teppi, 50)	// How many teppi CAN we have?
 	var/horn_color
 	var/eye_color
 	var/skin_color
-	var/item_type
+	var/item_type as text|null
 	var/item_color
 	var/marking_type
 	var/horn_type

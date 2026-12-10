@@ -177,7 +177,7 @@ CAPABILITIES(/obj/item/ghost_catcher)
 	icon_state = "technomancer_core"
 	item_state = "proton_pack"
 	w_class = ITEMSIZE_LARGE
-	var/who_ya_gunna_call = /obj/item/ghost_catcher
+	var/who_ya_gunna_call = /obj/item/ghost_catcher //: path
 
 /// Its setup hook: the pack makes its ghost catcher.
 /obj/item/proton_pack/proc/tether_catcher()

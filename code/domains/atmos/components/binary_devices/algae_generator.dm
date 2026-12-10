@@ -20,7 +20,7 @@
 	var/carbon_per_mole = 2 as num
 
 	var/recent_moles_transferred = 0 as num|null
-	var/ui_error = null // For error messages to show up in nano ui.
+	var/ui_error = null as text|null // For error messages to show up in nano ui.
 
 	/// The farm's own working mixture (owned).
 	var/datum/gas_mixture/internal

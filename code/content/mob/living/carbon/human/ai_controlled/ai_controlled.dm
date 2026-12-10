@@ -11,24 +11,24 @@
 	var/generate_id_gender = FALSE as num
 
 
-	var/to_wear_helmet = /obj/item/clothing/head/welding
-	var/to_wear_glasses = /obj/item/clothing/glasses/threedglasses
-	var/to_wear_mask = /obj/item/clothing/mask/gas
-	var/to_wear_l_radio = /obj/item/radio/headset
+	var/to_wear_helmet = /obj/item/clothing/head/welding //: path
+	var/to_wear_glasses = /obj/item/clothing/glasses/threedglasses //: path|null
+	var/to_wear_mask = /obj/item/clothing/mask/gas //: path
+	var/to_wear_l_radio = /obj/item/radio/headset //: path
 	var/to_wear_r_radio = null
-	var/to_wear_uniform = /obj/item/clothing/under/color/grey
-	var/to_wear_suit = /obj/item/clothing/suit/armor/material/makeshift/glass
-	var/to_wear_gloves = /obj/item/clothing/accessory/ring/material/platinum
-	var/to_wear_shoes = /obj/item/clothing/shoes/galoshes
-	var/to_wear_belt = /obj/item/storage/belt/utility/full
-	var/to_wear_l_pocket = /obj/item/soap
-	var/to_wear_r_pocket = /obj/item/pda
-	var/to_wear_back = /obj/item/storage/backpack
-	var/to_wear_id_type = /obj/item/card/id
+	var/to_wear_uniform = /obj/item/clothing/under/color/grey //: path
+	var/to_wear_suit = /obj/item/clothing/suit/armor/material/makeshift/glass //: path|null
+	var/to_wear_gloves = /obj/item/clothing/accessory/ring/material/platinum //: path|null
+	var/to_wear_shoes = /obj/item/clothing/shoes/galoshes //: path
+	var/to_wear_belt = /obj/item/storage/belt/utility/full //: path
+	var/to_wear_l_pocket = /obj/item/soap //: path
+	var/to_wear_r_pocket = /obj/item/pda //: path
+	var/to_wear_back = /obj/item/storage/backpack //: path
+	var/to_wear_id_type = /obj/item/card/id //: path
 	var/to_wear_id_job = JOB_ALT_ASSISTANT as text
 
 	var/to_wear_l_hand = null
-	var/to_wear_r_hand = /obj/item/melee/baton
+	var/to_wear_r_hand = /obj/item/melee/baton //: path|null
 
 // Its outfit: each to_wear_* var names what it starts wearing in that slot (null: nothing), so a subtype only changes the vars.
 CAPABILITIES(/mob/living/carbon/human/ai_controlled)

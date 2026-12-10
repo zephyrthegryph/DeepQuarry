@@ -36,7 +36,7 @@ GLOBAL_LIST_INIT(advance_cures, list(
 
 	var/mutability = 1 as num
 	var/keepid = FALSE as num
-	var/archivecure
+	var/archivecure as num|null
 
 	/// The strain's composition: /datum/viral_trait instances (each carries
 	/// its per-strain state: neutered, power, thresholds). This is the

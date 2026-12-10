@@ -15,7 +15,7 @@
 	var/car_limit = 3 as num		//how many cars an engine can pull before performance degrades
 	active_engines = 1
 	var/obj/item/key/key
-	var/key_type = /obj/item/key/cargo_train
+	var/key_type = /obj/item/key/cargo_train //: path
 
 /obj/item/key
 	desc = "A key for a vehicle or a lock."
@@ -423,7 +423,7 @@ CAPABILITIES(/obj/vehicle/train/trolley_tank)
 /// Old MouseDrop_T: climb, empty a beaker in, or latch another car (the only train drag it allows).
 /obj/vehicle/train/trolley_tank/proc/interaction_trolley_tank_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/C = A.held
+	var/atom/movable/C = A.dragged
 	if(C == user) // climbing is the climb capability's own drag
 		return OP_DECLINE
 

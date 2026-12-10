@@ -12,10 +12,10 @@
 	var/total_positions = 0 as num               // How many players can be this job
 	var/spawn_positions = 0 as num               // How many players can spawn in as this job
 	var/current_positions = 0 as num             // How many players have this job
-	var/supervisors = null                // Supervisors, who this person answers to directly
+	var/supervisors = null as text|null                // Supervisors, who this person answers to directly
 	var/selection_color = "#ffffff" as text       // Selection screen color
 	var/list/alt_titles = null            // List of alternate titles; There is no need for an alt-title datum for the base job title.
-	var/req_admin_notify                  // If this is set to 1, a text is printed to the player when jobs are assigned, telling him that he should let admins know that he has to disconnect.
+	var/req_admin_notify as num|null                  // If this is set to 1, a text is printed to the player when jobs are assigned, telling him that he should let admins know that he has to disconnect.
 	var/minimal_player_age = 0 as num            // If you have use_age_restriction_for_jobs config option enabled and the database set up, this option will add a requirement for players to be at least minimal_player_age days old. (meaning they first signed in at least that many days before.)
 	// ALLOW(instance_list): d: every job belongs to departments (singletons)
 	var/list/departments = list()         // List of departments this job belongs to, if any. The first one on the list will be the 'primary' department.
@@ -56,7 +56,7 @@
 	var/timeoff_factor = 3 as num
 
 	//What type of PTO is that job earning?
-	var/pto_type
+	var/pto_type as text|null
 
 	//Disallow joining as this job midround from off-duty position via going on-duty
 	var/disallow_jobhop = FALSE as num

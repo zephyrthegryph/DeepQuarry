@@ -119,8 +119,8 @@
 	desc = "An extremely hard but oddly brittle gem with a beautiful red colouration."
 	icon = 'icons/obj/chemical_potionreagents.dmi'
 	icon_state = "blood_ruby"
-	var/base_reagent = /obj/item/potion_base/ichor
-	var/product_potion = /obj/item/reagent_containers/glass/bottle/potion/healing
+	var/base_reagent = /obj/item/potion_base/ichor //: path
+	var/product_potion = /obj/item/reagent_containers/glass/bottle/potion/healing //: path
 
 /obj/item/potion_material/blood_ruby
 

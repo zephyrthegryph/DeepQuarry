@@ -25,7 +25,7 @@
 
 /datum/type_table
 	/// 1 when the table has a look_layer entry, 0 when not, null before anybody asked (see look_table_has_layers).
-	var/look_layers_known
+	var/look_layers_known as num|null
 
 /// Does the type's table (or an activation on the holder) carry a look_layer? Cached per table.
 /proc/look_table_has_layers(datum/type_table/T)

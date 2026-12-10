@@ -34,7 +34,7 @@
 
 	var/brokenpain = 50 as num
 	// Strings
-	var/broken_description             // fracture string if any.
+	var/broken_description as text|null             // fracture string if any.
 	var/damage_state = "00" as text            // Modifier used for generating the on-mob damage overlay for this limb.
 
 	// Damage vars.
@@ -42,9 +42,9 @@
 	var/burn_mod = 1 as num                   // As above for burn.
 	var/spread_dam = 0 as num
 	// Appearance vars.
-	var/nonsolid                       // Snowflake warning, reee. Used for slime limbs.
-	var/transparent                    // As above, so below. Used for transparent limbs.
-	var/icon_name = null               // Icon state base.
+	var/nonsolid as num|null                       // Snowflake warning, reee. Used for slime limbs.
+	var/transparent as num|null                    // As above, so below. Used for transparent limbs.
+	var/icon_name = null as text|null               // Icon state base.
 	var/body_part = null               // Part flag
 	var/icon_position = 0 as num              // Used in mob overlay layering calculations.
 	var/model                          // Used when caching robolimb icons.
@@ -53,8 +53,9 @@
 	var/gendered_icon = 0 as num              // Whether or not the icon state appends a gender.
 	var/list/s_col                     // skin colour
 	var/list/h_col                     // hair colour
-	var/body_hair                      // Icon blend for body hair if any.
-	var/mob/living/applied_pressure
+	var/body_hair as text|null                      // Icon blend for body hair if any.
+	/// What presses on the wound: the hand of a person (human_attackhand.dm) or the splint applied to it (apply_splint()).
+	var/atom/movable/applied_pressure
 	var/list/markings                  // Markings (body_markings) to apply to the icon
 	var/skip_robo_icon = FALSE as num 			//to force it to use the normal species icon
 	var/digi_prosthetic = FALSE as num 		//is it a prosthetic that can be digitigrade
@@ -72,12 +73,12 @@
 	var/atom/movable/splinted
 
 	// Joint/state stuff.
-	var/can_grasp                      // It would be more appropriate if these two were named "affects_grasp" and "affects_stand" at this point
-	var/can_stand                      // Modifies stance tally/ability to stand.
+	var/can_grasp as num|null                      // It would be more appropriate if these two were named "affects_grasp" and "affects_stand" at this point
+	var/can_stand as num|null                      // Modifies stance tally/ability to stand.
 	var/disfigured = 0 as num                 // Scarred/burned beyond recognition.
-	var/cannot_amputate                // Impossible to amputate.
-	var/cannot_break                   // Impossible to fracture.
-	var/cannot_gib                     // Impossible to gib, distinct from amputation.
+	var/cannot_amputate as num|null                // Impossible to amputate.
+	var/cannot_break as num|null                   // Impossible to fracture.
+	var/cannot_gib as num|null                     // Impossible to gib, distinct from amputation.
 	var/joint = "joint" as text                // Descriptive string used in dislocation.
 	var/amputation_point               // Descriptive string used in amputation.
 	var/dislocated = 0 as num    // If you target a joint, you can dislocate the limb, impairing it's usefulness and causing pain

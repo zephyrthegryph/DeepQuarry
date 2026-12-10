@@ -126,7 +126,7 @@
 	var/icon_full = "fuel_port_full" as text
 	var/opened = 0 as num
 	var/datum/shuttle/autodock/overmap/parent_shuttle
-	var/base_tank = /obj/item/tank/phoron
+	var/base_tank = /obj/item/tank/phoron //: path|null
 	/// Whether a tank sits in the port, kept for the look.
 	var/loaded = FALSE as num
 

@@ -66,7 +66,7 @@
 	var/chargelevel = 0.0005 as num
 	var/start_charge = 90 as num           // initial cell charge %
 	/// The starting cell: a mapper or a subtype changes it here, and only here.
-	var/cell_type = /obj/item/cell/apc
+	var/cell_type = /obj/item/cell/apc //: path
 
 	// ── physical state ──────────────────────────────────────────────────────
 	// Cover, wire panel, ID lock and emag are capability state keys (COVER_OPEN, PANEL_OPEN, LOCK_LOCKED, EMAG_EMAGGED), read through cover_open(),
@@ -894,7 +894,7 @@ READS_AS(/obj/machinery/power/apc/proc/power_failing, "supplying")
 /obj/machinery/power/apc/var/tmp/pending_report_charging
 /// The seated cell's charge as DM last took it from Rust or gave it to Rust (null: Rust holds no charge of this cell). A cell whose charge
 /// still equals it was written by nobody else, so connect_to_network() may refresh it from Rust before re-seating.
-/obj/machinery/power/apc/var/tmp/cell_charge_mirror
+/obj/machinery/power/apc/var/tmp/cell_charge_mirror as num|null
 
 /// How long the last channel write took (ms), for apc_flip_note().
 /obj/machinery/power/apc/var/tmp/flip_channels_ms = 0 as num

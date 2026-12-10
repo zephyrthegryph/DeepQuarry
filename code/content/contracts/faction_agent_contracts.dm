@@ -8,7 +8,7 @@
 	/// A shipment contact exists only for this commission. Their signed ordinary
 	/// paper agreement is both their market credential and discoverable evidence.
 	var/contact_account_number = 0 as num
-	var/contact_name
+	var/contact_name as text|null
 	var/contact_mode
 	var/contact_share_percent = 0 as num
 	var/contact_sales_commission = 0 as num

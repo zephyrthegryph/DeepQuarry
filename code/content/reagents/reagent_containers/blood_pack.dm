@@ -17,7 +17,7 @@
 	volume = 200
 	var/label_text = "" as text
 
-	var/blood_type = null
+	var/blood_type = null as text|null
 	var/reag_id = REAGENT_ID_BLOOD as text
 	/// Species and colour of stock blood (blood_incompatible() reads the species).
 	var/blood_species = SPECIES_HUMAN as text

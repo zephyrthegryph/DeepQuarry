@@ -80,10 +80,10 @@ MSG_DEF_SELF(stage/pa/closed, "It is assembled.")
 	density = TRUE
 	/// The control box this part answers to (part_scan() links it).
 	var/tmp/obj/machinery/particle_accelerator/control_box/master
-	var/reference = null
+	var/reference = null as text|null
 	var/powered = 0 as num
-	var/strength = null
-	var/desc_holder = null
+	var/strength = null as num|null
+	var/desc_holder = null as text|null
 
 CAPABILITIES(/obj/structure/particle_accelerator)
 	climb()
@@ -192,7 +192,7 @@ CAPABILITIES(/obj/structure/particle_accelerator/end_cap/pre_mapped)
 	density = TRUE
 	use_power = USE_POWER_OFF
 	active = 0
-	var/reference = null
+	var/reference = null as text|null
 	var/powered = null
 	var/strength = 0 as num
 	var/desc_holder = null

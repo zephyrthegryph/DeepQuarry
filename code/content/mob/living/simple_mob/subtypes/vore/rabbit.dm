@@ -38,7 +38,7 @@
 	vore_icons = SA_ICON_LIVING
 
 
-	var/body_color 				//brown, black and white, leave blank for random
+	var/body_color as text|null 				//brown, black and white, leave blank for random
 
 	var/grumpiness = 0 as num 			// This determines how grumpy we are. Pet us to increase it, leave us alone to decrease.
 	var/last_pet = 0 as num // This tracks the last time someone patted us.

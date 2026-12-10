@@ -12,7 +12,7 @@
 	var/scale = 1 as num
 
 	w_class = ITEMSIZE_SMALL
-	var/prefix
+	var/prefix as text|null
 
 /obj/item/reagent_containers/food/snacks/variable/proc/size_holder()
 	reagents.maximum_volume = size*8 + 10 // the holder is declared on reagent_containers

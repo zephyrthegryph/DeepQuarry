@@ -7,9 +7,9 @@
 	var/ckey_source = null		//The person the liquid came from
 	var/ckey_spawner = null		//The person who extracted the reagent
 
-	var/custombasename = null
-	var/custombasedesc = null
-	var/custombasecolor = null
+	var/custombasename = null as text|null
+	var/custombasedesc = null as text|null
+	var/custombasecolor = null as text|null
 
 CAPABILITIES(/obj/effect/decal/cleanable/blood/reagent)
 	param(nameof(spill_name), pos = 1, overrides = TRUE, apply = PROC_REF(take_spill))

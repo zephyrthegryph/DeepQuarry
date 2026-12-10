@@ -1,6 +1,6 @@
 /datum/event/disease_outbreak/floor
 	var/tmp/area/target_area
-	var/infected_tiles
+	var/infected_tiles as num|null
 
 	var/static/list/excluded = list(
 		/area/shuttle,

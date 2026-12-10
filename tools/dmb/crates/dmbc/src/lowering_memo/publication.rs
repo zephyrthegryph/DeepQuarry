@@ -65,14 +65,14 @@ impl ProcedureMemo {
             self.values.visit_receipted(key, host, accept)
         }
     }
-    /// Called only after successful complete compilation/output admission.
-    pub(crate) fn publish_successful(&self) {
+    /// Called only after successful complete compilation/output admission; `executor` notes the lowering carry's reads.
+    pub(crate) fn publish_successful(&self, executor: Option<&dm_exec::BuildExecutor>) {
         if !self.publishable {
             return;
         }
         if let Some(owner) = &self.symbolic {
             let _timer = dm_profile::detail_timer("memo.publish.symbolic");
-            owner.publish_successful();
+            owner.publish_successful_on(executor);
         }
         let carried = self
             .initializer_stage_carried

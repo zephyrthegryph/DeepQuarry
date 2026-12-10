@@ -9,7 +9,7 @@
 	var/struggle_anim_stomach = FALSE as num
 	var/struggle_anim_taur = FALSE as num
 
-	var/embedded_flag					//To check if we've need to roll for damage on movement while an item is imbedded in us.
+	var/embedded_flag as num|null					//To check if we've need to roll for damage on movement while an item is imbedded in us.
 	var/spitting = 0 as num 					//Spitting and spitting related things. Any human based ranged attacks, be it innate or added abilities.
 
 	var/rest_dir = 0 as num					//To lay down in a specific direction
@@ -29,7 +29,7 @@ TYPE_TABLE_DECLARE(/mob/living/carbon/human, initial_species_copy, FALSE)
 		.[category] = FALSE
 
 /// The species a human is made as (its constructor param, or a species subtype's own), or null for the default.
-/mob/living/carbon/human/var/species_at_make // ALLOW(base_vars): the param() var that about 60 human subtypes set as their species default (human_species.dm, xenomorphs.dm); read in human init via initial(species_at_make) and applied before init by set_species
+/mob/living/carbon/human/var/species_at_make as text|null // ALLOW(base_vars): the param() var that about 60 human subtypes set as their species default (human_species.dm, xenomorphs.dm); read in human init via initial(species_at_make) and applied before init by set_species
 
 /// Its setup hook (setup() in the human's CAPABILITIES): its DNA, blood and alternate look, once its parents' init is done.
 /mob/living/carbon/human/proc/finish_human_init()

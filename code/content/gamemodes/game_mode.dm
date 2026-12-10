@@ -5,7 +5,7 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 	var/name = "invalid" as text
 	var/round_description = "How did you even vote this in?" as text
 	var/extended_round_description = "This roundtype should not be spawned, let alone votable. Someone contact a developer and tell them the game's broken again." as text
-	var/config_tag = null
+	var/config_tag = null as text|null
 	var/votable = 1 as num
 
 	var/required_players = 0 as num                 // Minimum players for round to start if voted in.

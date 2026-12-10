@@ -16,15 +16,15 @@
 
 /datum/property_provider
 	/// Property id this provides.
-	var/property
+	var/property as text|null
 	/// PROP_SOURCE_*.
-	var/source
+	var/source as text|null
 	/// Root type this provider answers for.
-	var/applies_to
+	var/applies_to //: path|null
 	/// Unit of the values this provider returns. Must match the definition.
-	var/unit
+	var/unit as text|null
 	/// Saved var the instance value is read from, through the state schema.
-	var/state_var
+	var/state_var as text|null
 	/// Provider types this one replaces for its (deeper) applies_to.
 	var/list/overrides
 	var/test_only = FALSE as num
@@ -61,7 +61,7 @@
 /datum/property_provider/type_var
 	source = PROP_SOURCE_TYPE
 	/// Key checked in the variant table; usually the same as state_var.
-	var/variant_var
+	var/variant_var as text|null
 
 /datum/property_provider/type_var/type_value(path, list/variant_vars)
 	if(variant_var && variant_vars && (variant_var in variant_vars))

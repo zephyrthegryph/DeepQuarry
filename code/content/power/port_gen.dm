@@ -108,7 +108,7 @@ CAPABILITIES(/obj/machinery/power/port_gen)
 	name = "\improper P.A.C.M.A.N.-type Portable Generator"
 	desc = "A power generator that runs on solid phoron sheets. Rated for 80 kW max safe output."
 	var/sheet_name = "Phoron Sheets" as text
-	var/sheet_path = /obj/item/stack/material/phoron
+	var/sheet_path = /obj/item/stack/material/phoron //: path
 
 	/*
 		These values were chosen so that the generator can run safely up to 80 kW
@@ -660,7 +660,7 @@ CAPABILITIES(/obj/machinery/power/rtg/fake_gen)
 	var/icon_base = "core" as text
 	var/state_change = TRUE as num
 	/// The cell a core placed built starts with.
-	var/starting_cell
+	var/starting_cell //: path|null
 
 /obj/machinery/power/rtg/abductor/RefreshParts()
 	..()
@@ -920,7 +920,7 @@ CAPABILITIES(/obj/machinery/power/rtg/reg/c)
 	power_gen = 250000
 
 	var/sheet_name = "Phoron Sheets" as text
-	var/sheet_path = /obj/item/stack/material/phoron
+	var/sheet_path = /obj/item/stack/material/phoron //: path
 	var/sheets = 0 as num			//How many sheets of material are loaded in the generator
 	var/sheet_left = 0 as num		//How much is left of the current sheet
 	var/time_per_sheet = 120 as num		//fuel efficiency - how long 1 sheet lasts at power level 1

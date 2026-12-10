@@ -95,7 +95,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/graph_edge)
 	/// The edge's key suffix ("kit" for door_finished.kit), or null.
 	var/key
 	/// The build op key ("construction.build:door_finished").
-	var/op_key
+	var/op_key as text|null
 	var/list/parts
 	/// TRUE when the graph names an undo for this edge (undo = list(...) or undo = NO_UNDO).
 	var/has_undo = FALSE as num

@@ -4,7 +4,7 @@
 
 /obj/item/reagent_containers/cooking_container
 	icon = 'icons/obj/cooking_machines.dmi'
-	var/shortname
+	var/shortname as text|null
 	var/max_space = 20 as num//Maximum sum of w-classes of foods in this container at once
 	var/max_reagents = 80 as num//Maximum units of reagents
 	var/food_items = 0 as num // Used for icon updates

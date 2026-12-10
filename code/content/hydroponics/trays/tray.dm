@@ -38,8 +38,8 @@
 	var/lastproduce = 0 as num        // Last time tray was harvested
 	var/lastcycle = 0 as num // Cycle timing/tracking var.
 	var/cycledelay = 150 as num       // Delay per cycle.
-	var/closed_system          // If set, the tray will attempt to take atmos from a pipe.
-	var/force_update           // Set this to bypass the cycle time check.
+	var/closed_system as num|null          // If set, the tray will attempt to take atmos from a pipe.
+	var/force_update as num|null           // Set this to bypass the cycle time check.
 	var/obj/temp_chem_holder   // Something to hold reagents during process_reagents()
 	var/labelled
 

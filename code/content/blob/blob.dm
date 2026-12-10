@@ -12,7 +12,7 @@
 	max_integrity = 30
 	var/brute_resist = 4 as num
 	var/fire_resist = 1 as num
-	var/expandType = /obj/effect/blob
+	var/expandType = /obj/effect/blob //: path
 
 /obj/effect/blob/CanPass(atom/movable/mover, turf/target)
 	return FALSE

@@ -296,7 +296,7 @@ CAPABILITIES(/datum/hose_connector)
 	name = "source connector"
 	force_name = TRUE
 	flow_direction = HOSE_OUTPUT
-	var/reagent_id = null
+	var/reagent_id = null as text|null
 
 /datum/hose_connector/endless_source/connected_reagents()
 	if(!carrier)

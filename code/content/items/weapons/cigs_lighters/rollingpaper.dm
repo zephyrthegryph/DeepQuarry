@@ -4,7 +4,7 @@
 	icon = 'icons/obj/cigarettes.dmi'
 	icon_state = "cig paper"
 	volume = 25
-	var/crafted_type = /obj/item/clothing/mask/smokable/cigarette/joint
+	var/crafted_type = /obj/item/clothing/mask/smokable/cigarette/joint //: path
 
 /obj/item/reagent_containers/rollingpaper/blunt
 	name = "blunt wrap"

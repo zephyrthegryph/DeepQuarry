@@ -1,7 +1,7 @@
 // Generic subtype for events that make ghost pods.
 
 /datum/event2/event/ghost_pod_spawner
-	var/pod_type = null
+	var/pod_type = null //: path|null
 	var/list/desired_turf_areas // If this is left empty, it will default to a global list of 'station' turfs.
 	var/list/free_turfs
 

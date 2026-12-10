@@ -1,7 +1,7 @@
 /datum/anomaly_modifiers
-	var/name
-	var/description
-	var/value
+	var/name as text|null
+	var/description as text|null
+	var/value as num|null
 	var/obj/effect/anomaly/attached_anomaly
 
 CAPABILITIES(/datum/anomaly_modifiers)

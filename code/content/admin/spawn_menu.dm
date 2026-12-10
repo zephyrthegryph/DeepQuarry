@@ -8,7 +8,7 @@
 	/// Should abstract types be included in the search?
 	var/include_abstracts = FALSE as num
 	/// Initial search value from the latest command
-	var/init_value = null
+	var/init_value = null as text|null
 
 CAPABILITIES(/datum/spawn_menu)
 	interface("SpawnSearch", rights = R_SPAWN)

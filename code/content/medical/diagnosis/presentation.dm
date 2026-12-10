@@ -17,7 +17,7 @@
 
 /datum/affliction
 	/// PRESENT_* senses that detect this affliction. Null = family default.
-	var/presentation
+	var/presentation as num|null
 
 /// Senses (PRESENT_*) that detect this affliction.
 /datum/affliction/proc/get_presentation()

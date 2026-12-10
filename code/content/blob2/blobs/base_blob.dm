@@ -16,8 +16,8 @@
 	var/base_name = "blob" as text // The name that gets appended along with the blob_type's name.
 	var/faction = FACTION_BLOB as text
 	/// The name and colour of the overmind's blob type, copied here by sync_overmind_look() (the look reads only this blob's own state).
-	var/look_title
-	var/look_tint
+	var/look_title as text|null
+	var/look_tint as text|null
 
 REGISTRY_MEMBERSHIP(/obj/structure/blob, REGISTRY_BLOBS)
 

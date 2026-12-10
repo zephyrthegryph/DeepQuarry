@@ -420,7 +420,7 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 	resistance_flags = BOMB_PROOF // it's a living hide: blasts don't tear it up
 	var/tree_chance = 25 as num
 	var/tree_color = null
-	var/tree_type = /obj/structure/flora/tree/fur
+	var/tree_type = /obj/structure/flora/tree/fur //: path
 
 CAPABILITIES(/turf/simulated/floor/outdoors/fur)
 	setup(PROC_REF(plant_initial_tree))

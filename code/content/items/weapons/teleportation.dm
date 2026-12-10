@@ -22,7 +22,7 @@
 	// HTML blob with structured data.
 	var/list/last_beacons = null
 	var/list/last_implants = null
-	var/last_location = null
+	var/last_location = null as text|null
 
 // attack_self opens Locator.tsx.
 CAPABILITIES(/obj/item/locator)

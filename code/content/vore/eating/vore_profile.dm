@@ -89,7 +89,7 @@
 	var/contaminate_pref = TRUE as num				//Enables the ability for worn items to be digested/contaminated.
 	var/vore_sprite_multiply = list("stomach" = FALSE, "taur belly" = FALSE)
 	var/vore_sprite_color = list("stomach" = "#000", "taur belly" = "#000")
-	var/belly_rub_target = null
+	var/belly_rub_target = null as text|null
 	var/soulcatcher_pref_flags = NONE as num			//Default disabled
 	var/persistend_edit_mode = FALSE as num
 	var/allow_capture_crystal = TRUE as num			// Can capture crystals catch this character?

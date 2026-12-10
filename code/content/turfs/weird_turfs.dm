@@ -40,7 +40,7 @@ CAPABILITIES(/turf/simulated/floor/weird_things/dark)
 			L.status_adjust(STAT_HALLUCINATING, 50)
 
 /// The glowing overlay state this tile shows (null: none).
-/turf/simulated/floor/weird_things/dark/var/glow_state
+/turf/simulated/floor/weird_things/dark/var/glow_state as text|null
 
 /turf/simulated/floor/weird_things/dark/proc/add_glow()
 	set_glow_state("overlay-[rand(1,6)]")

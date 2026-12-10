@@ -24,7 +24,7 @@ CAPABILITIES(/obj/effect/abstract/shared_particle_holder)
 	param(nameof(particle_flags), pos = 2)
 
 /// The particles a holder shows (its constructor param).
-/obj/effect/abstract/shared_particle_holder/var/particle_path = /particles/smoke
+/obj/effect/abstract/shared_particle_holder/var/particle_path = /particles/smoke //: path
 
 /obj/effect/abstract/shared_particle_holder/proc/install_shared_particles()
 	// Shouldn't exist outside of nullspace

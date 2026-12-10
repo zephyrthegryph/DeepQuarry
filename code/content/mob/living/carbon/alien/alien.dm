@@ -8,14 +8,14 @@
 	mob_size = 4
 
 
-	var/adult_form
+	var/adult_form //: path|null
 	var/dead_icon
 	var/amount_grown = 0 as num
 	var/max_grown = 200 as num
 	var/time_of_birth = 0 as num
-	var/language
+	var/language as text|null
 	var/can_namepick_as_adult = 0 as num
-	var/adult_name
+	var/adult_name as text|null
 	var/instance_num
 	gender = NEUTER
 

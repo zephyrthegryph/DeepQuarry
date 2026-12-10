@@ -5,7 +5,7 @@
 	w_class = ITEMSIZE_SMALL
 	slot = ACCESSORY_SLOT_DECOR
 	var/base_icon
-	var/open
+	var/open as num|null
 	var/tmp/obj/item/held	//Item inside locket.
 	special_handling = TRUE
 

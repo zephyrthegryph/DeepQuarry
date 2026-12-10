@@ -225,7 +225,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 
 /datum/cadence_ring
 	/// The behaviour this ring runs, by registry id (definition_registry().behaviours); read with behaviour().
-	var/behaviour_id
+	var/behaviour_id as num|null
 	var/interval
 	/// Slot width, deciseconds (the scheduler's slot_ds when the ring was made).
 	var/slot_ds = SCHED_SLOT_DS as num
@@ -234,7 +234,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	/// Per slot: time (ds) the slot last began running.
 	var/list/last_run
 	/// Absolute slot number to process next (never skipped).
-	var/next_abs
+	var/next_abs as num|null
 	/// Slot in progress (deferred mid-slot) or 0, and the position in it.
 	var/cur_slot = 0 as num
 	var/cur_i = 1 as num

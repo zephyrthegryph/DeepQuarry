@@ -8,7 +8,7 @@ MATERIAL_MIX(/obj/item/mecha_parts/mecha_equipment/weapon, list(MAT_STEEL = 6000
 	var/projectiles_per_shot = 1 as num //Amount of projectiles fired per single shot.
 	var/deviation = 0 as num //Inaccuracy of shots.
 	var/fire_cooldown = 0 as num //Duration of sleep between firing projectiles in single shot.
-	var/fire_sound //Sound played while firing.
+	var/fire_sound as text|null //Sound played while firing.
 	var/fire_volume = 50 as num //How loud it is played.
 	var/auto_rearm = 0 as num //Does the weapon reload itself after each shot?
 	required_type = list(/obj/mecha/combat, /obj/mecha/working/hoverpod/combatpod)

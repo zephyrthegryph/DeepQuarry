@@ -14,7 +14,7 @@ SHARED_CACHE_GLOBAL(list/shared_cache_notice_types)
 SHARED_CACHE_GLOBAL(shared_cache_uid_counter = 0)
 
 /// A stable identity for datums with no registry id (SHARED_CACHE_UID()). Set on first use.
-/datum/var/tmp/shared_cache_uid
+/datum/var/tmp/shared_cache_uid as text|null
 
 /proc/shared_cache_assign_uid(datum/D)
 	D.shared_cache_uid = "#[++shared_cache_uid_counter]"

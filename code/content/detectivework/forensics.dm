@@ -123,7 +123,7 @@
 
 /datum/data/record/forensic
 	name = "forensic data"
-	var/uid
+	var/uid as text|null
 
 /datum/data/record/forensic/New(atom/A)
 	uid = "\ref [A]"

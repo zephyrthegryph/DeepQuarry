@@ -46,14 +46,14 @@
 /datum/shuttle_destination
 	var/name = "a place" as text				// Name of the destination, used for the flight computer.
 	var/tmp/obj/effect/shuttle_landmark/my_landmark	// Where the shuttle will move to when it actually arrives.
-	var/my_landmark_tag	// the tag it starts as; resolved into my_landmark at init
+	var/my_landmark_tag as text|null	// the tag it starts as; resolved into my_landmark at init
 	var/tmp/datum/shuttle_web_master/master	// The datum that does the coordination with the actual shuttle datum.
 	var/list/routes			// Routes that are connected to this destination.
-	var/preferred_interim_tag = null	// When building a new route, use interim landmark with this tag.
+	var/preferred_interim_tag = null as text|null	// When building a new route, use interim landmark with this tag.
 	var/skip_me = FALSE as num					// We will not autocreate this one. Some map must be doing it.
 
 	var/radio_announce = 0 as num				// Whether it will make a station announcement (0) or a radio announcement (1).
-	var/announcer = null				// The name of the 'announcer' that will say the arrival/departure messages.  Defaults to the map's boss name if blank.
+	var/announcer = null as text|null				// The name of the 'announcer' that will say the arrival/departure messages.  Defaults to the map's boss name if blank.
 
 	// When this destination is instantiated, it will go and instantiate other destinations in this assoc list and build routes between them.
 	// The list format is '/datum/shuttle_destination/subtype = 1 MINUTES'
@@ -310,7 +310,7 @@ CAPABILITIES(/datum/shuttle_web_master)
 // Fourth datum, this one essentially acts as directions for an autopilot to go to the correct places.
 /datum/shuttle_autopath
 	var/tmp/datum/shuttle_web_master/master
-	var/start = null
+	var/start = null //: path|null
 	var/list/path_nodes
 	var/index = 1 as num
 

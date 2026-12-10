@@ -54,7 +54,7 @@ GLOBAL_LIST_EMPTY(preview_runtime_icon_paths)
 /// Translates an appearance tree into an iconforge sprite, following getFlatIcon exactly.
 /datum/preview_flattener
 	/// Set to a reason string when the appearance can't be expressed exactly.
-	var/unsupported
+	var/unsupported as text|null
 	/// runtime icon file -> on-disk DMI copy, shared by every direction of one render.
 	var/list/runtime_paths
 

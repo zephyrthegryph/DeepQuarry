@@ -42,7 +42,7 @@
 	/// Sheets of plasteel fitted so far (0 to 2): welded into place they make the door heat proof.
 	var/reinforcing = 0 as num
 	var/icon_tinted
-	var/id_tint
+	var/id_tint as text|null
 
 	var/update_adjacent_tiles = TRUE as num
 

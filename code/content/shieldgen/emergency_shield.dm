@@ -100,7 +100,7 @@ CAPABILITIES(/obj/machinery/shield)
 	req_access = list(ACCESS_ENGINE)
 	max_integrity = 100
 	var/obj/item/cell/cell
-	var/cell_type = /obj/item/cell/high
+	var/cell_type = /obj/item/cell/high //: path
 	active = 0
 	var/malfunction = 0 as num //Malfunction causes parts of the shield to slowly dissapate
 	var/list/deployed_shields

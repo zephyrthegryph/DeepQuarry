@@ -151,7 +151,7 @@ SYSTEM_DEF(skybox)
 /datum/skybox_settings
 	var/icon = 'icons/skybox/skybox.dmi' //Path to our background. Lets us use anything we damn well please. Skyboxes need to be 736x736
 	var/icon_state = "dyable" as text
-	var/color
+	var/color as text|null
 	var/random_color = FALSE as num
 
 	var/use_stars = TRUE as num

@@ -89,7 +89,7 @@ MSG_DEF(vending/shorted, "You short out %T%'s product lock.", "%U% shorts out %T
 
 	// Stuff relating vocalizations
 	var/list/slogan_list // Lazy
-	var/vend_reply //Thank you for shopping!
+	var/vend_reply as text|null //Thank you for shopping!
 	COOLDOWN_DECLARE(reply_cooldown)
 	COOLDOWN_DECLARE(slogan_cooldown) //When did we last pitch?
 	var/slogan_delay = 10 MINUTES as num //How long until we can pitch again?

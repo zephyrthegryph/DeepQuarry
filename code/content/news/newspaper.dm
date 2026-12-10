@@ -15,7 +15,7 @@
 	var/list/datum/feed_channel/news_content
 	var/tmp/datum/feed_message/important_message
 	var/scribble="" as text
-	var/scribble_page = null
+	var/scribble_page = null as num|null
 	resistance_flags = FLAMMABLE
 
 // TGUI migration. The 3-screen browse() pager becomes a

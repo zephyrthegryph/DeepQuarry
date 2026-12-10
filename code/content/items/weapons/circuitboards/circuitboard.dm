@@ -6,7 +6,7 @@
 	anchored = FALSE
 	w_class = ITEMSIZE_SMALL
 	MATERIAL_BULK(MAT_GLASS, 40)
-	var/build_path = null
+	var/build_path = null //: path|null
 	var/board_type = new /datum/frame/frame_types/computer
 	var/list/req_components = null
 	var/contain_parts = 1 as num

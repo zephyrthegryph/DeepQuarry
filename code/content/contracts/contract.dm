@@ -84,13 +84,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/contract_definition)
 /// infrastructure intentionally registers no concrete definitions yet.
 /datum/contract_definition
 	abstract_type = /datum/contract_definition
-	var/id
+	var/id as text|null
 	var/title = "Contract" as text
 	var/description = "" as text
 	var/scope = CONTRACT_SCOPE_STATION as text
-	var/department
+	var/department as text|null
 	var/issuer_name = "External issuer" as text
-	var/issuer_faction
+	var/issuer_faction as text|null
 	var/reward = 0 as num
 	var/initial_offers = 0 as num
 	var/offer_duration = 15 MINUTES as num
@@ -104,7 +104,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/contract_definition)
 	var/auto_replace = FALSE as num
 	var/max_simultaneous = 1 as num
 	var/deadline_grace_duration = CONTRACT_DEFAULT_GRACE_DURATION as num
-	var/contract_type = /datum/contract
+	var/contract_type = /datum/contract //: path
 
 /datum/contract_definition/proc/is_available(list/context)
 	return TRUE
@@ -173,7 +173,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/contract_definition)
 	return
 
 /datum/contract
-	var/id
+	var/id as text|null
 	var/definition_id
 	var/title = "Untitled contract" as text
 	var/description = "" as text

@@ -323,9 +323,9 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 	/// Pilot alarm text (status panels).
 	var/alarm = "INTERNAL DAMAGE" as text
 	/// Topic / tgui action that repairs it from the cockpit, if any.
-	var/cockpit_repair
+	var/cockpit_repair as text|null
 	/// Shown to the pilot when the affliction clears, if any.
-	var/cleared_message
+	var/cleared_message as text|null
 
 /// Called when the mech gains the affliction.
 /datum/mech_affliction/proc/on_afflicted(obj/mecha/host)

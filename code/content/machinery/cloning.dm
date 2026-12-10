@@ -55,7 +55,7 @@
 	var/list/containers	// Beakers for our liquid biomass
 	var/container_limit = 3 as num			// How many beakers can the machine hold?
 
-	var/speed_coeff
+	var/speed_coeff as num|null
 	var/efficiency
 
 // its containers drop out and the growing clone is ejected.

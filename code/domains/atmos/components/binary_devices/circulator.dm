@@ -20,7 +20,7 @@
 	var/last_stored_energy_transferred = 0 as num
 	var/volume_capacity_used = 0 as num
 	var/stored_energy = 0 as num
-	var/temperature_overlay
+	var/temperature_overlay as text|null
 	/// What its turbine shows: "off", "slow" or "run" (set as it circulates).
 	var/run_state = "off" as text
 

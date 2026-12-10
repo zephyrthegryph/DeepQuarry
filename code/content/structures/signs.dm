@@ -15,7 +15,7 @@ CAPABILITIES(/obj/structure/sign)
 
 /// The sign families that were one type per sign are rows of a table (code/content/variants/sign_*.dm); `variant` names the row.
 /obj/structure/sign
-	var/variant
+	var/variant as text|null
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm): the table of the nearest family at or above this type.
 /obj/structure/sign/proc/variant_table()

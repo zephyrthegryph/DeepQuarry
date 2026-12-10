@@ -17,7 +17,7 @@
 	var/icon_opened = "secure0" as text
 	var/locked = 1 as num
 	var/code = "" as text|null
-	var/l_code = null
+	var/l_code = null as text|null
 	var/l_set = 0 as num
 	var/l_setshort = 0 as num
 	var/emagged = 0 as num

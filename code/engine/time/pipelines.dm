@@ -25,7 +25,7 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 /datum/work_stage
 	parent_type = /datum/core_definition
 	abstract_type = /datum/work_stage
-	var/name
+	var/name as text|null
 	/// Set to its own path on a grouping type (subtypes inherit a path that isn't theirs, as with
 	/// abstract_type). A category's direct subtypes, and those of categories below it, are families.
 	var/category
@@ -35,7 +35,7 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 	var/pipeline
 	/// The entity type this variant serves. Inside a family the variant whose `of` sits deepest
 	/// in the entity's inheritance wins; a variant's ..() reaches its parent type's code.
-	var/of = /datum
+	var/of = /datum //: path
 	/// Channels on the entity whose change wakes this stage once it is idle. The pipeline's
 	/// `wake_all` channels wake every stage.
 	var/wake_on = 0 as num
@@ -224,7 +224,7 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 /// An ordered stage list shared by every entity with the same plan key (type and extras).
 /datum/work_plan
 	parent_type = /datum/core_definition
-	var/key
+	var/key as text|null
 	var/list/stages
 	var/n = 0 as num
 	/// Stage pos (pipeline order) -> position in `stages`, 0 when absent.
@@ -241,7 +241,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 	/// Stage types, or categories of them. A category contributes every family below it whose
 	/// `pipeline` is this type. Decls add stages per entity type (their `stages` rows).
 	var/list/stages
-	var/frame_type = /datum/work_frame
+	var/frame_type = /datum/work_frame //: path
 	/// Frames in a row with every stage idle before the entity parks. 0: never parks.
 	var/park_after = 2 as num
 	/// Channels that wake every stage (part of every stage's wake mask).

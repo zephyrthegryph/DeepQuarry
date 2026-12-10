@@ -70,7 +70,7 @@
 	var/charge_per_burn = 3600 as num
 	var/boot_time = 35 as num
 	var/next_on
-	var/blockage
+	var/blockage as num|null
 
 /obj/machinery/atmospherics/unary/engine/CanPass(atom/movable/mover, turf/target, height=0, air_group=0)
 	return 0

@@ -31,7 +31,7 @@
 	organ_tag = O_BRAIN
 	parent_organ = BP_HEAD
 	vital = TRUE
-	var/brain_type = /obj/item/mmi
+	var/brain_type = /obj/item/mmi //: path
 	var/obj/item/mmi/stored_mmi
 	robotic = ORGAN_ASSISTED
 	butcherable = FALSE

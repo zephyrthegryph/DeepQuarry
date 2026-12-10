@@ -8,8 +8,8 @@
 * Categories *
 *************/
 /datum/category_group/underwear
-	var/sort_order		// Lower sort order is applied as icons first
-	var/display_name	// For displaying in text
+	var/sort_order as num|null		// Lower sort order is applied as icons first
+	var/display_name as text|null	// For displaying in text
 	var/gender = NEUTER
 
 /datum/category_group/underwear/dd_SortValue()
@@ -47,7 +47,7 @@
 	var/always_last = FALSE as num          // Should this entry be sorte last?
 	var/is_default = FALSE as num           // Should this entry be considered the default for its type?
 	var/icon = 'icons/mob/human.dmi' // Which icon to get the underwear from
-	var/icon_state                   // And the particular item state
+	var/icon_state as text|null                   // And the particular item state
 	var/list/tweaks         // Underwear customizations.
 	var/has_color = FALSE as num
 

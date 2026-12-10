@@ -47,8 +47,8 @@
 	var/orbit_inclination = 0 as num
 	var/body_radius = 1 as num
 	var/body_color = "#93a9c7" as text
-	var/surface_latitude
-	var/surface_longitude
+	var/surface_latitude as num|null
+	var/surface_longitude as num|null
 	var/required_capabilities = 0 as num
 	var/tmp/atom/target
 	var/tmp/datum/expedition_site/expedition
@@ -94,7 +94,7 @@ CAPABILITIES(/datum/flight_vessel)
 	return orbit_parent_id
 
 /datum/flight_port
-	var/id
+	var/id as text|null
 	var/name = "Unnamed port" as text
 	/// Destination which owns this physical port.
 	var/host_destination_id //: text
@@ -105,7 +105,7 @@ CAPABILITIES(/datum/flight_vessel)
 	var/tmp/datum/flight_vessel/occupied_by
 	var/tmp/datum/flight_plan/reserved_by
 	/// Ports in the same physical bay exclude one another even when their alignment landmarks differ.
-	var/berth_group
+	var/berth_group as text|null
 
 
 CAPABILITIES(/datum/flight_port)
@@ -133,7 +133,7 @@ CAPABILITIES(/datum/flight_port)
 	return !reserved_by() || reserved_by() == requesting_plan
 
 /datum/flight_plan
-	var/id
+	var/id as text|null
 	var/datum/flight_vessel/vessel
 	var/tmp/datum/flight_destination/origin
 	var/tmp/datum/flight_destination/destination

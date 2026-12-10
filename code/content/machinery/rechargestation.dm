@@ -10,9 +10,9 @@
 	var/icon_update_tick = 0 as num	// Used to rebuild the overlay only once every 10 ticks
 	var/charging = 0 as num
 
-	var/charging_power			// W. Power rating used for charging the cyborg. 120 kW if un-upgraded
-	var/restore_power_active	// W. Power drawn from APC when an occupant is charging. 40 kW if un-upgraded
-	var/restore_power_passive	// W. Power drawn from APC when idle. 7 kW if un-upgraded
+	var/charging_power as num|null			// W. Power rating used for charging the cyborg. 120 kW if un-upgraded
+	var/restore_power_active as num|null	// W. Power drawn from APC when an occupant is charging. 40 kW if un-upgraded
+	var/restore_power_passive as num|null	// W. Power drawn from APC when idle. 7 kW if un-upgraded
 	var/weld_rate = 0 as num			// How much brute damage is repaired per tick
 	var/wire_rate = 0 as num			// How much burn damage is repaired per tick
 
@@ -188,7 +188,7 @@
 
 /obj/machinery/recharge_station/proc/interaction_drag_insert(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/dropping = A.held
+	var/atom/movable/dropping = A.dragged
 	var/mob/target = dropping
 	if(user.stat || user.lying || !Adjacent(user) || !target.Adjacent(user))
 		return OP_OK

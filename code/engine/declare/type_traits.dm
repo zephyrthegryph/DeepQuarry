@@ -49,11 +49,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_trait)
 	static_kind = TRUE
 	singleton = TRUE
 	/// The /datum/type_trait subtype this kind builds.
-	var/trait_type = /datum/type_trait
+	var/trait_type = /datum/type_trait //: path
 	/// The key the kind's reader READS_AS: set_trait() publishes it.
-	var/publish_key
+	var/publish_key as text|null
 	/// The base type the kind is declared on (a holder outside it has no such trait).
-	var/base_type = /datum
+	var/base_type = /datum //: path
 	/// Old var name -> field: the base-type vars the trait replaced, which a map edit or VV may still name ("active_power_usage" = "active").
 	var/list/var_names
 

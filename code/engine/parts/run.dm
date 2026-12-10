@@ -488,7 +488,7 @@ SETTER(/datum/act/op, key)
 	var/answerer_bound = TRUE as num
 	var/started_at = 0 as num
 	/// REF text of the target a claims() op holds while it waits.
-	var/claim_ref
+	var/claim_ref as text|null
 	/// What the op holds while it waits (CLAIM_*), and whether a timed wait() step is running now (the actor's hands and body are held only then:
 	/// an open question holds nothing).
 	var/claim_mask = 0 as num
@@ -496,7 +496,7 @@ SETTER(/datum/act/op, key)
 	/// TRUE while the op is in its actor's pending list.
 	var/registered = FALSE as num
 	/// The actor's ref text when it registered (the relation may be cleared before the op leaves the list).
-	var/registered_ref
+	var/registered_ref as text|null
 	/// TRUE once the begins() message has been told (it is told at the first wait only).
 	var/began = FALSE as num
 	/// The first suspension happened: captured fields are snapshotted.
@@ -689,7 +689,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	A.holder = holder // ALLOW(ownership): a pooled transient: reset on release
 	A.target = target
 	A.actor = actor
-	A.set_held_provider(held)
+	A.set_held_provider(held, op_plan_drags(oplan))
 	A.cap = cap
 	A.activation = activation // ALLOW(ownership): a pooled transient: reset on release
 	A.source = activation ? activation.source : holder // ALLOW(ownership): a pooled transient: reset on release

@@ -24,7 +24,7 @@ MSG_DEF(emitter/shorted, "You short out the lock.", "%U% emags %T%.")
 	anchored = FALSE
 	density = TRUE
 	req_access = list(ACCESS_ENGINE_EQUIP)
-	var/id = null
+	var/id = null as text|null
 
 	use_power = USE_POWER_OFF	//uses grid power, not APC power
 

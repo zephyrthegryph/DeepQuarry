@@ -61,7 +61,7 @@
 
 	//Fluff
 	/// Used for identification of viruses in the Medical Records Virus Database
-	var/medical_name
+	var/medical_name as text|null
 	var/form = "Virus" as text
 	var/desc = "" as text
 	var/agent = "some microbes" as text

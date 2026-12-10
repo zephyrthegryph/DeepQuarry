@@ -21,30 +21,30 @@ GLOBAL_LIST_INIT(flooring_types, populate_flooring_types())
 
 /datum/decl/flooring
 	var/name = "floor" as text
-	var/desc
+	var/desc as text|null
 	var/icon
-	var/icon_base // initial base icon_state without edges or corners.
+	var/icon_base as text|null // initial base icon_state without edges or corners.
 
-	var/has_base_range // This will pick between a range of 0 - x. Number icon_states accordingly.
+	var/has_base_range as num|null // This will pick between a range of 0 - x. Number icon_states accordingly.
 					   // Note that this will append a 0 - x number automatically to icon_base, but NOT the dmi. Do icon_base = "grass", but name grass0 inside the dmi. etc etc.
-	var/has_damage_range
+	var/has_damage_range as num|null
 	var/has_burn_range
-	var/damage_temperature
-	var/apply_thermal_conductivity
-	var/apply_heat_capacity
+	var/damage_temperature as num|null
+	var/apply_thermal_conductivity as num|null
+	var/apply_heat_capacity as num|null
 
 	var/build_type      // Unbuildable if not set. Must be /obj/item/stack.
 	var/build_cost = 1 as num  // Stack units.
 	var/build_time = 0 as num  // BYOND ticks.
 
 	var/descriptor = "tiles" as text
-	var/flags
-	var/can_paint
+	var/flags as num|null
+	var/can_paint as num|null
 	var/can_engrave = FALSE as num
 	var/is_plating = FALSE as num
 
 	//Plating types, can be overridden
-	var/plating_type = null
+	var/plating_type = null //: path|null
 
 	//Resistance is subtracted from all incoming damage
 	//var/resistance = RESISTANCE_FRAGILE

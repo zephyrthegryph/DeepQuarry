@@ -15,7 +15,7 @@
 	var/seed_noun = "seeds" as text        // Descriptor for packet.
 	var/display_name               // Prettier name.
 	var/roundstart                 // If set, seed will not display variety number.
-	var/mysterious                 // Only used for the random seed packets.
+	var/mysterious as num|null                 // Only used for the random seed packets.
 	var/can_self_harvest = 0 as num       // Mostly used for living mobs.
 	var/growth_stages = 0 as num          // Number of stages the plant passes through before it is mature.
 	var/list/trait_values // Built by default_traits() when the seed is made (the param below)
@@ -30,8 +30,8 @@
 	var/apply_color_to_mob = TRUE as num  // Do we color the mob to match the plant?
 	/// Item products. (Eggy)
 	var/has_item_product //: path /obj
-	var/force_layer
-	var/harvest_sound = null // sound the plant makes when harvested
+	var/force_layer as num|null
+	var/harvest_sound = null as text|null // sound the plant makes when harvested
 	var/wiki_flag = 0 as num
 
 // Making the assumption anything in HYDRO-ponics is capable of processing water, and nutrients commonly associated with it, leaving us with the below to be tweaked.
