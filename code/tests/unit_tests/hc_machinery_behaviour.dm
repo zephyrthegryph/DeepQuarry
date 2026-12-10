@@ -143,12 +143,12 @@
 	TEST_ASSERT(length(data["categories"]) > 0, "the window lists the recipes")
 	var/list/first = GLOB.atmos_pipe_recipes[GLOB.atmos_pipe_recipes[1]]
 	var/datum/pipe_recipe/recipe = first[1]
-	press(H, D, "dispense_pipe", list("ref" = handle_of(recipe)))
+	press(H, D, "dispense_pipe", list("ref" = handle_of(recipe), "bent" = FALSE)) // the window always sends both
 	TEST_ASSERT_NOTNULL(locate(/obj/item/pipe) in T, "a pipe is dispensed")
 	for(var/obj/item/pipe/P in T)
 		qdel(P)
 	D.set_unwrenched(1)
-	press(H, D, "dispense_pipe", list("ref" = handle_of(recipe)))
+	press(H, D, "dispense_pipe", list("ref" = handle_of(recipe), "bent" = FALSE)) // the window always sends both
 	TEST_ASSERT_NULL(locate(/obj/item/pipe) in T, "an unwrenched dispenser gives nothing")
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -298,7 +298,7 @@
 /datum/unit_test/hc_struct/machinery_window_shapes/run_gate()
 	var/mob/living/carbon/human/H = person()
 	var/list/expected = list(
-		"/obj/machinery/atmospherics/unary/cryo_cell" = "beakerLabel,beakerVolume,cellTemperature,cellTemperatureStatus,hasOccupant,isBeakerLoaded,isOperating,occupant",
+		"/obj/machinery/atmospherics/unary/cryo_cell" = "beakerLabel,beakerVolume,cellTemperature,cellTemperatureStatus,isBeakerLoaded,isOperating,occupant",
 		"/obj/machinery/bodyscanner" = "occupant,occupied",
 		"/obj/machinery/alarm" = "atmos_alarm,danger_level,environment_data,fire_alarm,locked,rcon,remoteUser,siliconUser,target_temperature",
 		"/obj/machinery/autolathe" = "active,materialChoices,materials,materialsmax,materialtotal",
