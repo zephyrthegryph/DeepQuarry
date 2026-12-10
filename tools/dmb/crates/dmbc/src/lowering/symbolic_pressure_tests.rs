@@ -48,6 +48,7 @@ fn record() -> Arc<super::super::super::Record> {
         relative_debug: vec![crate::debug_sources::RelativeDebugAnchor::AtBodyOffset(0)].into(),
         required_types: Arc::clone(contribution.required_types_owner()),
         modified_recipes: Arc::clone(contribution.modified_recipes_owner().unwrap()),
+        disk_id: None,
     })
 }
 #[test]
@@ -171,6 +172,7 @@ fn shared_pressure_footprint_preserves_exact_unique_and_shared_backing() {
         relative_debug: first.relative_debug.clone(),
         required_types: Arc::clone(&first.required_types),
         modified_recipes: Arc::clone(&first.modified_recipes),
+        disk_id: None,
     });
     let a = shared_charge(first.key.owner(), &first, usize::MAX).unwrap();
     let b = shared_charge(second.key.owner(), &second, usize::MAX).unwrap();

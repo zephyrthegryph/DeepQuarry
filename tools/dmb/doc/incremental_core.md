@@ -4760,3 +4760,23 @@ New daemon, first body edit (test dme, 4 workers, affinity 0xF, below normal; da
 
 Peak private memory 9.30 GB (9.19 GB before). A live session's body edit (edit#3 after it) is unchanged within noise
 (6.3 s; 4.8 and 10.1 s on earlier runs; it notes one record).
+
+#### Steps 3 and 2, first part: certified records and a parallel first link
+
+Two costs of a fresh session went first, without new stored state.
+
+The dependency index (`dep_index.rs`) lets a new session take a stored lowering record without replaying the reads its
+answer world fixes. It certified none of 133,805 records on a restart: a live session carries its units without a replay,
+so only the session's first request and its relowered units were noted, and the first edit after it moved the answer world
+(`native answer world`). Each lowering record now holds its stored form's id (`Record::disk_id`: from
+`encode_with_id` when written, from the payload when admitted from disk, kept by a rebind with the same reads), and
+publication notes the whole carry under the request's world once per world (`note_carry_in_index`; no hashing, about 30 ms).
+A restart then certified 129,685 of 129,685 offered records: `lowering.disk_reads_check` 9.6 to 4.9 CPU-s,
+`query.answer.resolve` 3.7 to 0.8 CPU-s. The rest of the disk lookup remains (rebind 9.6, decode 4.0 CPU-s).
+
+A session holding no rows (a rebuild, or a session's first request) added every contributor's rows on one thread
+(`link.session.refs`, 5.1 s for 2.8 million rows). `LinkSession::add_rows_bulk` splits every map's shards between the
+request's workers (`SessionInput::workers`); each worker walks all rows and takes the keys in its shards, and what the
+serial walk appends in row order (first-added keys, spellings, slots) is merged by row position, with the first error in
+row order returned. The tables equal the serial walk's (`rows_added_on_several_threads_number_like_rows_added_in_turn`).
+`link.session.refs` 5.1 to 2.5 s.
