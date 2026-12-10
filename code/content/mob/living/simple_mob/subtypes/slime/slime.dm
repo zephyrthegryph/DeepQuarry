@@ -25,7 +25,7 @@ GLOBAL_LIST_INIT(slime_default_emotes, list(
 	icon_living = "slime baby"
 	icon_dead = "slime baby dead"
 	var/shiny = FALSE as num // If true, will add a 'shiny' overlay.
-	var/icon_state_override = null // Used for special slime appearances like the rainbow slime.
+	var/icon_state_override = null as text|null // Used for special slime appearances like the rainbow slime.
 	color = "#CACACA"
 	glow_range = 3
 	glow_intensity = 2
@@ -70,7 +70,7 @@ GLOBAL_LIST_INIT(slime_default_emotes, list(
 	var/slime_color = "grey" as text // Used for updating the name and for slime color-ism.
 	var/unity = FALSE as num // If true, slimes will consider other colors as their own.  Other slimes will see this slime as the same color as well.
 	var/coretype = /obj/item/slime_extract/grey // What core is inside the slime, and what you get from the processor.
-	var/reagent_injected = null // Some slimes inject reagents on attack.  This tells the game what reagent to use.
+	var/reagent_injected = null as text|null // Some slimes inject reagents on attack.  This tells the game what reagent to use.
 	var/injection_amount = 5 as num // This determines how much.
 	var/mood = ":3" as text // Icon to use to display 'mood', as an overlay.
 

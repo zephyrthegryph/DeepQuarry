@@ -5,7 +5,7 @@
 	icon_keyboard = "tech_key"
 	icon_screen = "alert:0"
 	var/datum/tgui_module/alarm_monitor/alarm_monitor
-	var/monitor_type = /datum/tgui_module/alarm_monitor/engineering
+	var/monitor_type = /datum/tgui_module/alarm_monitor/engineering //: path
 	/// TRUE while a major alarm it watches is up: its screen shows the alert (screen_state()).
 	var/alerting = FALSE as num
 

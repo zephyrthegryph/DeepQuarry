@@ -24,7 +24,7 @@
 	COOLDOWN_DECLARE(gravity_short_cooldown)
 	COOLDOWN_DECLARE(gravity_long_cooldown)
 
-	var/projection_area = /area/holodeck/alphadeck
+	var/projection_area = /area/holodeck/alphadeck //: path
 	var/current_program
 	var/powerdown_program = "Turn Off" as text
 	var/default_program = "Empty Court" as text

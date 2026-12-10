@@ -211,7 +211,7 @@ CAPABILITIES(/obj/item/mmi)
 	req_access = list(ACCESS_ROBOTICS)
 	locked = 0
 	mecha = null//This does not appear to be used outside of reference in mecha.dm.
-	var/ghost_query_type = null
+	var/ghost_query_type = null //: path|null
 	var/datum/ghost_query/Q //This is used so we can unregister ourself.
 	special_handling = TRUE
 	///Var for attack_self chain

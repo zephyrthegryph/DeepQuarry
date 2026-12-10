@@ -235,10 +235,10 @@ CAPABILITIES(/obj/item/clothing/accessory/collar)
 	item_state = "casinoslave"
 	overlay_state = "casinoslave"
 
-	var/sentientprizename = null	//Name for system to put on collar description
+	var/sentientprizename = null as text|null	//Name for system to put on collar description
 	var/ownername = null	//Name for system to put on collar description
-	var/sentientprizeckey = null	//Ckey for system to check who is the person and ensure no abuse of system or errors
-	var/sentientprizeflavor = null	//Description to show on the SPASM
+	var/sentientprizeckey = null as text|null	//Ckey for system to check who is the person and ensure no abuse of system or errors
+	var/sentientprizeflavor = null as text|null	//Description to show on the SPASM
 	var/sentientprizeooc = null		//OOC text to show on the SPASM
 	var/sentientprizeitemtf = FALSE as num	//Whether the person opted in to allowing themselves to be item TF'd as a prize
 	special_handling = TRUE

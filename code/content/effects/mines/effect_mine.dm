@@ -7,7 +7,7 @@
 	icon_state = "landmine"
 	var/triggered = FALSE as num
 	var/smoke_strength = 3 as num
-	var/mineitemtype = /obj/item/mine
+	var/mineitemtype = /obj/item/mine //: path
 	var/panel_open = FALSE as num
 	var/camo_net = FALSE as num	// Will the mine 'cloak' on deployment?
 

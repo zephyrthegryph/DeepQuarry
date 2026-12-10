@@ -260,7 +260,7 @@ CAPABILITIES(/obj/item/gun/projectile/revolver/judge)
 	projectile_type = /obj/item/projectile/bullet/pistol
 	var/secondary_max_shells = 1 as num
 	var/secondary_caliber = "12g" as text
-	var/secondary_ammo_type = /obj/item/ammo_casing/a12g
+	var/secondary_ammo_type = /obj/item/ammo_casing/a12g //: path
 	var/flipped_firing = 0 as num
 	/// Owned rounds of the cylinder not being fired (swapped with loaded when the firing mode flips).
 	var/list/secondary_loaded

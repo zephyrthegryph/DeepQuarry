@@ -34,13 +34,13 @@
 	var/grid_w = 2 as num
 	/// Rows of its cell grid.
 	var/grid_h = 2 as num
-	var/use_to_pickup	//Set this to make it possible to use this item in an inverse way, so you can have the item in your hand and click items on the floor to pick them up.
-	var/allow_quick_empty	//Set this variable to allow the object to have the 'empty' verb, which dumps all the contents on the floor.
-	var/allow_quick_gather	//Set this variable to allow the object to have the 'toggle mode' verb, which quickly collects all items from a tile.
+	var/use_to_pickup as num|null	//Set this to make it possible to use this item in an inverse way, so you can have the item in your hand and click items on the floor to pick them up.
+	var/allow_quick_empty as num|null	//Set this variable to allow the object to have the 'empty' verb, which dumps all the contents on the floor.
+	var/allow_quick_gather as num|null	//Set this variable to allow the object to have the 'toggle mode' verb, which quickly collects all items from a tile.
 	var/collection_mode = 1;  //0 = pick one at a time, 1 = pick all on tile
 	var/use_sound = SFX_RUSTLE as text|null	//sound played when used. null for no sound.
 	var/list/starts_with //Things to spawn on the box on spawn
-	var/empty //Mapper override to spawn an empty version of a container that usually has stuff
+	var/empty as num|null //Mapper override to spawn an empty version of a container that usually has stuff
 	/// If you can use this storage while in a pocket
 	var/pocketable = FALSE as num
 	/// Used for attack_self chain

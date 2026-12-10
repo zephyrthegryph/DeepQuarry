@@ -4,8 +4,8 @@
 /obj/item/clothing/mask/smokable
 	name = DEVELOPER_WARNING_NAME // "smokable item"
 	desc = "You're not sure what this is. You should probably ahelp it."
-	var/icon_on
-	var/type_butt = null
+	var/icon_on as text|null
+	var/type_butt = null //: path|null
 	var/chem_volume = 0 as num
 	var/max_smoketime = 0 as num	//Related to sprites
 	var/smoketime = 0 as num
@@ -15,7 +15,7 @@
 	var/zippomes = "USER lights NAME with FLAME" as text
 	var/weldermes = "USER lights NAME with FLAME" as text
 	var/ignitermes = "USER lights NAME with FLAME" as text
-	var/brand
+	var/brand as text|null
 	blood_sprite_state = null //Can't bloody these
 	flags = NOREACT // so it doesn't react until you light it
 

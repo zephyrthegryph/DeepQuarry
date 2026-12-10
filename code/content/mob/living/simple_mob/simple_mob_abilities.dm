@@ -7,17 +7,17 @@
 	var/pounce_speed = 1 as num // pounce speed in idk?? 2 kinda fast tho
 
 	// icon handling for pounce: the draw swaps the icon file, state and offset while pouncing
-	var/icon_state_prepounce = null //icon state for 'preparing to pounce'. Null to not use any icon.
+	var/icon_state_prepounce = null as text|null //icon state for 'preparing to pounce'. Null to not use any icon.
 
 	var/icon_pounce = null // icon filepath for pouncing (Flying through air). Null if same as original icon path.
-	var/icon_state_pounce = null // icon state for pouncing (Flying through air). Null to not use any icon.
+	var/icon_state_pounce = null as text|null // icon state for pouncing (Flying through air). Null to not use any icon.
 	var/icon_pounce_x = 0 as num // icon pixelshift x
 	var/icon_pounce_y = 0 as num // icon pixelshift y
 
 	//spitting
 	var/spit_delay = 20 as num // maximum spit fire rate
-	var/icon_overlay_spit = null // spit iconstate
-	var/icon_overlay_spit_pounce = null // spit while pouncing
+	var/icon_overlay_spit = null as text|null // spit iconstate
+	var/icon_overlay_spit_pounce = null as text|null // spit while pouncing
 
 	//speen
 	var/speen_last = 0 as num

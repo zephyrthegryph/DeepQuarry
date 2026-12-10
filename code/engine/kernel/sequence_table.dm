@@ -107,7 +107,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_condition)
 /// A step blocked by a condition with reads sleeps until one of them changes; one without reads (nothing announces
 /// its change) keeps the step awake. Evaluated lazily, once per frame.
 /datum/seq_condition
-	var/name
+	var/name as text|null
 	var/check
 	var/list/reads
 

@@ -28,7 +28,7 @@
 	init_output_pressure_max = 10000
 
 	var/frequency = ZERO_FREQ as num
-	var/id = null
+	var/id = null as text|null
 	var/datum/radio_frequency/radio_connection
 
 	init_pressure_checks = PRESSURE_CHECK_EXTERNAL

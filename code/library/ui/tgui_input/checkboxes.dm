@@ -13,7 +13,7 @@
 	/// Timeout for the input
 	var/timeout
 	/// Whether the input was closed
-	var/closed
+	var/closed as num|null
 	/// Minimum number of checkboxes that must be checked
 	var/min_checked
 	/// Maximum number of checkboxes that can be checked

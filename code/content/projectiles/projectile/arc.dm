@@ -11,7 +11,7 @@
 	icon_state = "fireball" // WIP
 	movement_type = UNSTOPPABLE
 	plane = ABOVE_PLANE // Since projectiles are 'in the air', they might visually overlap mobs while in flight, so the projectile needs to be above their plane.
-	var/fired_dir = null		// Which direction was the projectile fired towards. Needed to invert the projectile turning based on if facing left or right.
+	var/fired_dir = null as num|null		// Which direction was the projectile fired towards. Needed to invert the projectile turning based on if facing left or right.
 	var/distance_to_fly = null // How far, in pixels, to fly for. Will call on_range() when this is passed.
 	var/visual_y_offset = -16 as num // Adjusts how high the projectile and its shadow start, visually. This is so the projectile and shadow align with the center of the tile.
 	var/projectile_speed_modifier = 0.5 as num // Slows it down to make the arcing more noticable, and improve pixel calculation accuracy.

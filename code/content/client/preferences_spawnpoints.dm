@@ -11,9 +11,9 @@ GLOBAL_LIST_INIT(spawntypes, populate_spawn_points())
 
 
 /datum/spawnpoint
-	var/msg          //Message to display on the arrivals computer.
-	var/display_name //Name used in preference setup.
-	var/landing_list //Name of the GLOB list the map's landmarks record into.
+	var/msg as text|null          //Message to display on the arrivals computer.
+	var/display_name as text|null //Name used in preference setup.
+	var/landing_list as text|null //Name of the GLOB list the map's landmarks record into.
 	var/list/restrict_job = null
 	var/list/disallow_job = null
 	var/announce_channel = "Common" as text

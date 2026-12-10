@@ -36,14 +36,14 @@
 
 /datum/body_effect
 	abstract_type = /datum/body_effect
-	var/name
-	var/desc
+	var/name as text|null
+	var/desc as text|null
 	/// Body factors applied (per stack) while the effect is on.
 	var/alist/factors
-	var/on_created_text
-	var/on_expired_text
+	var/on_created_text as text|null
+	var/on_expired_text as text|null
 	/// MESSAGE_TYPE_* the chat panel files on_created_text and on_expired_text under; null lets the panel sort them by span class.
-	var/message_type
+	var/message_type as text|null
 	/// Hidden from OOC listings.
 	var/hidden = FALSE as num
 	/// MODIFIER_STACK_EXTEND (reapplying refreshes to the longer duration), MODIFIER_STACK_FORBID
@@ -51,7 +51,7 @@
 	/// own timer).
 	var/stacks = MODIFIER_STACK_EXTEND as num
 	/// Overlay icon_state (icons/mob/modifier_effects.dmi) drawn on the mob while the effect is on.
-	var/mob_overlay_state
+	var/mob_overlay_state as text|null
 	var/effect_color
 	/// Use icons/mob/modifier_effects_vr.dmi for the overlay.
 	var/icon_override = FALSE as num

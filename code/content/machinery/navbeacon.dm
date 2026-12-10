@@ -203,7 +203,7 @@ CAPABILITIES(/obj/machinery/navbeacon)
 // You MUST set "location"
 // You MUST set "next_patrol"
 /obj/machinery/navbeacon/patrol
-	var/next_patrol
+	var/next_patrol as text|null
 
 CAPABILITIES(/obj/machinery/navbeacon/patrol)
 	derives(nameof(codes), PROC_REF(patrol_codes))

@@ -26,7 +26,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 
 /// A generated route, kept as the generator wrote it.
 /datum/chem_route
-	var/id
+	var/id as text|null
 	var/process_id
 	var/kind
 	/// The reagent the rule is filed under (the first substrate).
@@ -49,11 +49,11 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 	var/needs_current = FALSE as num
 	var/clean = FALSE as num
 	/// What a dissolved catalyst or an enzyme is spent into, or null.
-	var/catalyst_residue
+	var/catalyst_residue as text|null
 	/// reagent id => units left per unit of product by this variant (the poisons of its arm), beside the process's.
 	var/list/extra_fallout
 	/// The key of the process chemical that runs it (an agent route: "reagent:process", GLOB.chem_agents), or null.
-	var/agent_key
+	var/agent_key as text|null
 
 /// The process chemical that runs this route, or null.
 /datum/chem_route/proc/agent()

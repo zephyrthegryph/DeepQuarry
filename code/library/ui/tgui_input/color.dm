@@ -48,7 +48,7 @@
 	/// The bool that controls if this modal should grab window focus
 	var/autofocus
 	/// Boolean field describing if the tgui_color_picker was closed by the user.
-	var/closed
+	var/closed as num|null
 	/// The user's presets
 	var/preset_colors
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state

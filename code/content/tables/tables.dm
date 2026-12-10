@@ -28,8 +28,8 @@ DECLARE_SHARED_CACHE_EX(table_icon, GLOBAL_PROC_REF(build_table_icon), SC_NEVER,
 	var/can_dismantle = TRUE as num
 
 	/// A preset's layers: the id of the material it starts plated with, and the one it starts reinforced with (null: none).
-	var/plating_id
-	var/reinforcement_id
+	var/plating_id as text|null
+	var/reinforcement_id as text|null
 
 	/// Transient hand-off: shards produced by the most recent break_to_parts(), read
 	/// by callers (e.g. tableslam) that previously consumed take_damage()'s return.

@@ -3,7 +3,7 @@
 #define HOT 2
 /datum/artifact_effect/temperature
 	name = "Atmospheric Temperature Change"
-	var/target_temp
+	var/target_temp as num|null
 	var/temp_change = COLD as num
 	can_start_activated = FALSE
 

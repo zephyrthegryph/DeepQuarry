@@ -12,12 +12,12 @@
 	var/cooldown = 0 as num
 	COOLDOWN_DECLARE(drive_cooldown)	//the drive is charging until cooldown after we last moved
 	var/datum/shuttle_web_master/web_master = null
-	var/web_master_type = null
+	var/web_master_type = null //: path|null
 	var/flight_time_modifier = 1.0 as num
 	var/autopilot = FALSE as num
 	var/can_autopilot = FALSE as num
 	var/autopilot_delay = 60 as num // How many ticks to not do anything when not following an autopath. Should equal two minutes.
-	var/autopilot_first_delay = null // If your want your shuttle to stay for a different amount of time for the first time, set this.
+	var/autopilot_first_delay = null as num|null // If your want your shuttle to stay for a different amount of time for the first time, set this.
 	var/can_rename = TRUE as num // Lets the pilot rename the shuttle. Only available once.
 	category = /datum/shuttle/autodock/web_shuttle
 	/// Relation list: the registered pilot helmets.
@@ -464,7 +464,7 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 	name = "environment sensor"
 	icon = 'icons/obj/airlock_machines.dmi'
 	icon_state = "airlock_sensor_standby"
-	var/id_tag
+	var/id_tag as text|null
 
 // Its periodic work: work_step() while it is started (code/library/machine/started_work.dm).
 CAPABILITIES(/obj/machinery/shuttle_sensor)

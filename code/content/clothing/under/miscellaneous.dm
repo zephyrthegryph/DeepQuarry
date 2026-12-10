@@ -1300,7 +1300,7 @@ CAPABILITIES(/obj/item/clothing/under/hyperfiber)
 	worn_state = "bluespace"
 	desc = "Do you feel like warping spacetime today? Because it seems like that's on the agenda, now. \
 			Allows one to resize themselves at will, and conceals their true weight as well as any bulges or protrusions on their body."
-	var/original_size
+	var/original_size as num|null
 
 CAPABILITIES(/obj/item/clothing/under/hyperfiber/bluespace)
 	op("bluespace_resize_verb", menu(button = "Adjust Bluespace Fibers"), label("Adjust Bluespace Fibers"), needs(carried()), then(PROC_REF(bluespace_resize_verb)))
@@ -1372,7 +1372,7 @@ CAPABILITIES(/obj/item/clothing/under/hyperfiber/bluespace)
 	icon_state = "bs_bracelet"
 	w_class = ITEMSIZE_TINY
 	glove_level = 1
-	var/original_size
+	var/original_size as num|null
 	var/last_activated = 0 as num
 	var/emagged = FALSE as num
 	var/target_size = 1 as num

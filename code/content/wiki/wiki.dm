@@ -32,14 +32,14 @@
 /// An authored article. Subtype it with an id, a title, a path and a body in wiki markup.
 /datum/wiki_page
 	/// The article id (unique). A type without one is a grouping type and is not an article.
-	var/id
-	var/title
+	var/id as text|null
+	var/title as text|null
 	/// Its place in the index: "Engineering/Guides".
-	var/path
+	var/path as text|null
 	/// One line shown under the title and searched.
-	var/summary
+	var/summary as text|null
 	/// The body, in wiki markup.
-	var/body
+	var/body as text|null
 
 /// Logs every article read and body build to the world log.
 GLOBAL_VAR_INIT(wiki_trace, FALSE)

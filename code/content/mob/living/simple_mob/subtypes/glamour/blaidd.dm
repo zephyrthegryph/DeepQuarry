@@ -21,7 +21,7 @@
 	mount_offset_y = 14
 	mount_offset_x = 2
 	can_buckle = TRUE
-	var/blaidd_invisibility
+	var/blaidd_invisibility as num|null
 
 	vore_bump_chance = 25
 	vore_digest_chance = 50

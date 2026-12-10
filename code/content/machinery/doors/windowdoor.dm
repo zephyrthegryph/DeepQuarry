@@ -273,7 +273,7 @@ CAPABILITIES(/obj/machinery/door/window)
 	icon_state = "leftsecure"
 	base_state = "leftsecure"
 	req_access = list(ACCESS_SECURITY)
-	var/id = null
+	var/id = null as text|null
 	max_integrity = 300 //Stronger doors for prison (regular window door integrity is 150)
 
 /obj/machinery/door/window/brigdoor/shatter()

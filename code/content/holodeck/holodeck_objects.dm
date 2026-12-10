@@ -277,7 +277,7 @@ CAPABILITIES(/obj/item/holo)
 	name = "holographic energy sword"
 	desc = "May the force be within you. Sorta."
 	icon_state = "esword"
-	var/lcolor
+	var/lcolor as text|null
 	var/rainbow = FALSE as num
 	item_icons = list(
 			slot_l_hand_str = 'icons/mob/items/lefthand_melee.dmi',

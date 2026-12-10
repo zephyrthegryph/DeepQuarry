@@ -4,7 +4,7 @@
 	var/shareprice
 	var/money
 	var/stocks
-	var/time
+	var/time as text|null
 
 
 /datum/stock_log/buy

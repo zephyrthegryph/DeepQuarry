@@ -6,10 +6,10 @@
 	item_state = "empgrenade"
 	w_class = ITEMSIZE_SMALL
 	var/obj/item/bug_monitor/linkedmonitor
-	var/brokentype = /obj/item/brokenbug
+	var/brokentype = /obj/item/brokenbug //: path
 
 	var/obj/machinery/camera/bug/camera
-	var/camtype = /obj/machinery/camera/bug
+	var/camtype = /obj/machinery/camera/bug //: path
 
 
 CAPABILITIES(/obj/item/camerabug)

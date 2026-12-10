@@ -8,7 +8,7 @@
 */
 
 /// If set, a path at/above this one that expects not to be instantiated.
-/datum/var/tmp/abstract_type
+/datum/var/tmp/abstract_type //: path|null
 
 /// Passed a path or instance, returns whether it is abstract. Otherwise null.
 /proc/is_abstract(datum/thing)

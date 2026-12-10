@@ -71,7 +71,7 @@
 	/// This frame is paused by stasis (the body's counter, advanced once per frame): biology steps skip it.
 	var/stasis = FALSE as num
 	/// Set by the status step for the steps after it (the "status_ok" condition). Null: not set this frame.
-	var/status_ok
+	var/status_ok as num|null
 	// Pooled frame cache, filled once per frame, cleared by begin() and reset()
 	var/datum/gas_mixture/env
 	var/env_known = FALSE as num

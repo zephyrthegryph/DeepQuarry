@@ -8,7 +8,7 @@
 	name = "Targeted"
 	on_created_text = span_notice("You feel like you're being targeted.")
 	stacks = MODIFIER_STACK_FORBID
-	var/puddleitem = /obj/effect/spider/spiderling/antling
+	var/puddleitem = /obj/effect/spider/spiderling/antling //: path
 
 /datum/body_effect/mmo_drop/on_end(mob/living/L, expired)
 	if(L.stat != DEAD)

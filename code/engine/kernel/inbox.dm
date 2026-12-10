@@ -56,7 +56,7 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 	var/arrived_clock = 0 as num
 	/// How long the event may wait in the inbox before it is too late, in deciseconds (INPUT_MAX_WAIT_*), or null for never: a Topic, a tgui action, say, point
 	/// and a menu pick are what the player asked for, whenever they are served. The gate checks it when the event resolves.
-	var/max_wait = null
+	var/max_wait = null as num|null
 	/// FALSE for inputs the rate limit does not apply to (the server's own: a reboot, the synthetic load).
 	var/rate_limited = TRUE as num
 	/// coalesce_key() as enqueue() read it when it filed the event: the queue scans compare this, not a proc call and a string build per queued event.

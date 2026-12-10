@@ -6,7 +6,7 @@
 	toggleable = 0
 	disruptive = 0
 
-	var/device_type
+	var/device_type //: path|null
 	var/obj/item/device
 
 /obj/item/rig_module/device/engage(atom/target, notify_ai, mob/user)

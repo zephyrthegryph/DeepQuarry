@@ -56,24 +56,24 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/loadout_category)
 /// Made once at world setup for the loadout and shared: never deleted in a round (relations proposal wave 2).
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/gear)
 /datum/gear
-	var/display_name       //Name/index. Must be unique.
+	var/display_name as text|null       //Name/index. Must be unique.
 	var/description        //Description of this gear. If left blank will default to the description of the pathed item.
 	var/path               //Path to item.
-	var/variant // variant key for consolidated parent types
+	var/variant as text|null // variant key for consolidated parent types
 	var/cost = 1 as num           //Number of points used. Items in general cost 1 point, storage/armor/gloves/special use costs 2 points.
-	var/slot               //Slot to equip to.
+	var/slot as text|null               //Slot to equip to.
 	var/list/allowed_roles //Roles that can spawn with this item.
 	var/show_roles = TRUE as num	//Show the role restrictions on this item?
-	var/whitelisted        //Term to check the whitelist for..
+	var/whitelisted as text|null        //Term to check the whitelist for..
 	var/sort_category = "General" as text
 	var/list/gear_tweaks //List of datums which will alter the item after it has been spawned.
 	var/exploitable = 0 as num		//Does it go on the exploitable information list?
-	var/type_category = null
+	var/type_category = null //: path|null
 	var/list/ckeywhitelist	//restricted based on these ckeys?
 	var/list/character_name	//restricted to these character names?
 	/// Save migration: the index the removed colour tweak had in this entry's gear_tweaks, so a saved colour there becomes channel
 	/// colours (clothing_channel_migrate_meta()). Set where that tweak used to be added; null for entries that never had one.
-	var/legacy_colour_index
+	var/legacy_colour_index as num|null
 
 CAPABILITIES(/datum/gear)
 	owns_many(nameof(gear_tweaks))

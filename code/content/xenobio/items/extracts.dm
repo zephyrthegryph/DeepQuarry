@@ -7,7 +7,7 @@
 	w_class = ITEMSIZE_TINY
 	var/uses = 1 as num // uses before it goes inert
 	var/enhanced = FALSE as num
-	var/slime_type
+	var/slime_type //: path|null
 	flags = OPENCONTAINER
 
 CAPABILITIES(/obj/item/slime_extract)
@@ -524,7 +524,7 @@ CAPABILITIES(/transformation/chem/instant/slime/red_ferality)
 	slime_type = /mob/living/simple_mob/slime/xenobio/green
 	COOLDOWN_DECLARE(event_cooldown)
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
-	var/active = null
+	var/active = null as num|null
 
 /obj/item/slime_extract/green/emit_step(datum/act/A)
 	radiate()

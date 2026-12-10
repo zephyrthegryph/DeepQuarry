@@ -144,9 +144,9 @@
 	/// Reference to the mob light emitter itself
 	var/obj/effect/dummy/lighting_obj/moblight
 	/// Type of mob light emitter we use when on fire
-	var/moblight_type = /obj/effect/dummy/lighting_obj/moblight/fire
+	var/moblight_type = /obj/effect/dummy/lighting_obj/moblight/fire //: path
 	/// Cached particle type
-	var/applied_particle_type
+	var/applied_particle_type //: path|null
 
 CAPABILITIES(/datum/status_effect/fire_handler/fire_stacks)
 	owns_one(nameof(moblight), /obj/effect/dummy/lighting_obj)

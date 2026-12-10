@@ -333,8 +333,8 @@ CAPABILITIES(/obj/item/paint_palette)
 	///Canvas we're currently displaying.
 	var/obj/item/canvas/current_canvas
 	///Description set when canvas is added.
-	var/desc_with_canvas
-	var/persistence_id
+	var/desc_with_canvas as text|null
+	var/persistence_id as text|null
 	var/loaded = FALSE as num
 	var/curator = "nobody! Report bug if you see this." as text
 	var/static/list/art_appreciators = list()

@@ -26,7 +26,7 @@
 // (after hold_for, which runs on a rate model and a timer, never polling).
 
 /datum/rule
-	var/name
+	var/name as text|null
 	/// Types this rule applies to, with their subtypes.
 	var/list/applies_to
 	/// Subtrees of applies_to it does not apply to.
@@ -158,7 +158,7 @@ CAPABILITIES(/datum/rule)
 /datum/rule_trigger
 	var/datum/property_registry/registry_static
 	/// RULE_TRIGGER_*.
-	var/kind
+	var/kind as text|null
 	var/property
 	/// The domain provider, for channel-backed triggers.
 	var/datum/property_provider/domain/provider

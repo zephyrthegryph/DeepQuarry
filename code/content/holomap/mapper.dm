@@ -27,13 +27,13 @@
 	var/pinging = FALSE as num
 	var/global/icon/mask_icon
 	var/atom/movable/screen/mapper/extras_holder/extras_holder
-	var/hud_frame_hint
+	var/hud_frame_hint as text|null
 
 	var/datum/mini_hud/mapper/hud_datum
 	var/atom/movable/screen/movable/mapper_holder/hud_item
 
 	var/obj/item/cell/cell
-	var/cell_type = /obj/item/cell/device
+	var/cell_type = /obj/item/cell/device //: path
 	var/power_usage = 0.5 as num // Usage per map scan (doubled for ping mode)
 	var/uses_power = 1 as num // If it uses power at all
 

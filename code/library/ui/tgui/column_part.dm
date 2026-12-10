@@ -8,9 +8,9 @@
 	/// What the column page shows for it: COLUMN_PART_TGUI (a tgui interface).
 	var/kind = COLUMN_PART_TGUI as text
 	/// The column list index a drop asked for (null: wherever the page's saved arrangement puts this interface).
-	var/at
+	var/at as num|null
 	/// The body height (CSS px) the entry opens at, from a native window that docked (null: the page's saved height).
-	var/height
+	var/height as num|null
 
 /datum/tgui_window/column_part/New(client/client, id, kind = COLUMN_PART_TGUI)
 	..(client, id, FALSE)

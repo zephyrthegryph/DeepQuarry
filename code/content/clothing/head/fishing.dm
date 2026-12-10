@@ -16,7 +16,7 @@
 	var/hatsize = -1 as num
 	/// The hue rolled with the slogan. The look is derived from these three (apply_look()), so a
 	/// hat restored from saved state looks like the one that was saved instead of re-rolling.
-	var/colourtype
+	var/colourtype as text|null
 
 CAPABILITIES(/obj/item/clothing/head/fishing)
 	setup(PROC_REF(roll_slogan))

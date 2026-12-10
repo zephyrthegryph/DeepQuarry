@@ -15,7 +15,7 @@
 	var/open_at_start = TRUE as num
 	var/filled = 0 as num
 	var/list/filled_reagents
-	var/hyposound	// What sound do we play on use?
+	var/hyposound as text|null	// What sound do we play on use?
 
 /// A filled hypospray starts with its filled_reagents.
 /obj/item/reagent_containers/hypospray/proc/filled_contents()

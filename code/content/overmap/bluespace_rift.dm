@@ -7,7 +7,7 @@
 	scannable = TRUE       //if set to TRUE will show up on ship sensors for detailed scans
 
 	var/obj/effect/overmap/bluespace_rift/partner
-	var/paused
+	var/paused as num|null
 
 /// The rift this one is made paired with (its constructor param).
 /obj/effect/overmap/bluespace_rift/var/tmp/obj/effect/overmap/bluespace_rift/pair_at_make

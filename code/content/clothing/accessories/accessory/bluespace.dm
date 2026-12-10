@@ -10,7 +10,7 @@
 	/// Stored as a ratio rather than an absolute snapshot so that restoring only
 	/// undoes the collar's own contribution instead of clobbering whatever other
 	/// size sources (potions, sizeguns, etc.) did to the wearer in the meantime.
-	var/applied_ratio
+	var/applied_ratio as num|null
 	var/last_activated = 0 as num
 	var/target_size = 1 as num
 	on = 1

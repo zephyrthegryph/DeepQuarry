@@ -3,15 +3,15 @@ GLOBAL_LIST_EMPTY(suit_cycler_species)
 GLOBAL_LIST_EMPTY(suit_cycler_emagged)
 
 /datum/suit_cycler_choice
-	var/name = null
+	var/name = null as text|null
 
 /datum/suit_cycler_choice/department
 	/// Name of the choice in the suit cycler menu
 	name = null
 	/// Type path of the suit to produce
-	var/suit_becomes
+	var/suit_becomes //: path|null
 	/// Type path of the helmet to produce
-	var/helmet_becomes
+	var/helmet_becomes //: path|null
 
 /datum/suit_cycler_choice/department/proc/can_refit_helmet(obj/item/clothing/head/helmet/helmet)
 	return helmet && !!helmet_becomes

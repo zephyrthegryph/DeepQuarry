@@ -3,7 +3,7 @@
 	announceWhen = 1
 	var/tmp/area/impact_area
 	var/datum/anomaly_placer/placer = new()
-	var/anomaly_path = /obj/effect/anomaly/flux
+	var/anomaly_path = /obj/effect/anomaly/flux //: path
 
 /datum/event/anomaly/setup()
 	impact_area = placer.find_valid_area()

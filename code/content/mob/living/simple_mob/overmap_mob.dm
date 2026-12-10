@@ -110,9 +110,9 @@ CAPABILITIES(/obj/effect/overmap/visitable/simplemob)
 	loot_list = list(/obj/random/underdark/uncertain)
 
 
-	var/scanner_desc
+	var/scanner_desc as text|null
 	var/obj/effect/overmap/visitable/child_om_marker
-	var/overmap_child_type
+	var/overmap_child_type //: path|null
 	var/shipvore = FALSE as num	//Enable this to allow the mob to eat spaceships by dragging them onto its sprite.
 
 CAPABILITIES(/mob/living/simple_mob/vore/overmap)

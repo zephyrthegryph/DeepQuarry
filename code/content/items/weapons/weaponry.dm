@@ -74,7 +74,7 @@ CAPABILITIES(/obj/item/nullrod)
 	desc = "It's a net made of green energy."
 	icon = 'icons/effects/effects.dmi'
 	icon_state = "energynet"
-	var/net_type = /obj/effect/energy_net
+	var/net_type = /obj/effect/energy_net //: path
 
 CAPABILITIES(/obj/item/energy_net)
 	configure(item_worn(flags = DROPDEL))

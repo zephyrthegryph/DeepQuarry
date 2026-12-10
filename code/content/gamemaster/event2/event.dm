@@ -34,20 +34,20 @@ This allows for events that have their announcement happen after the end itself.
 	// If the upper bound is not defined, then it will use the lower bound instead.
 	// Note that this is independant of the event itself, so you can have the announcement happen long after the event ended.
 	// This may not work if should_announce() is overrided.
-	var/announce_delay_lower_bound = null
-	var/announce_delay_upper_bound = null
+	var/announce_delay_lower_bound = null as num|null
+	var/announce_delay_upper_bound = null as num|null
 
 	// If these are set, the event will be delayed by a random time between the lower and upper bounds.
 	// If the upper bound is not defined, then it will use the lower bound instead.
 	// This may not work if should_start() is overrided.
-	var/start_delay_lower_bound = null
-	var/start_delay_upper_bound = null
+	var/start_delay_lower_bound = null as num|null
+	var/start_delay_upper_bound = null as num|null
 
 	// If these are set, the event will automatically end at a random time between the lower and upper bounds.
 	// If the upper bound is not defined, then it will use the lower bound instead.
 	// This may not work if should_end() is overrided.
-	var/length_lower_bound = null
-	var/length_upper_bound = null
+	var/length_lower_bound = null as num|null
+	var/length_upper_bound = null as num|null
 
 	// Set automatically, don't touch.
 	COOLDOWN_DECLARE(time_to_start)
@@ -55,9 +55,9 @@ This allows for events that have their announcement happen after the end itself.
 	COOLDOWN_DECLARE(time_to_end)
 
 	// These are also set automatically, and are provided for events to know what RNG decided for the various durations.
-	var/start_delay = null
-	var/announce_delay = null
-	var/length = null
+	var/start_delay = null as num|null
+	var/announce_delay = null as num|null
+	var/length = null as num|null
 
 // Returns the name of where the event is taking place.
 // In the future this might be handy for off-station events.

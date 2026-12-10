@@ -201,7 +201,7 @@
 	use_power = USE_POWER_IDLE
 	var/department_id = DEPARTMENT_CIVILIAN as text
 	var/markup_percent = 25 as num
-	var/machine_id
+	var/machine_id as text|null
 	var/list/stock_prices
 	var/list/stock_suggested_prices
 	var/list/stock_stocker_accounts

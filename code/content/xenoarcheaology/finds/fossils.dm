@@ -48,7 +48,7 @@ CAPABILITIES(/obj/item/fossil/skull)
 	icon_state = "uskel"
 	desc = "Incomplete skeleton."
 	var/bnum = 1 as num
-	var/breq
+	var/breq as num|null
 	var/bstate = 0 as num
 	var/plaque_contents = "Unnamed alien creature" as text
 

@@ -1,7 +1,7 @@
 /// The main datum that contains all log entries for a category
 /datum/log_category
 	/// The category name
-	var/category
+	var/category as text|null
 
 	/// The schema version of this log category.
 	/// Expected format of "Major.Minor.Patch"
@@ -16,7 +16,7 @@
 	var/entry_flags = NONE as num
 
 	/// If set this config flag is checked to enable this log category
-	var/config_flag
+	var/config_flag //: path|null
 
 	/// Whether or not this log should not be publically visible
 	var/secret = FALSE as num

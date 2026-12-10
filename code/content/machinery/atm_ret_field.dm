@@ -15,7 +15,7 @@
 
 	var/hatch_open = FALSE as num
 	var/wires_intact = TRUE as num
-	var/field_type = /obj/structure/atmospheric_retention_field
+	var/field_type = /obj/structure/atmospheric_retention_field //: path
 
 /obj/machinery/atmospheric_field_generator/impassable
 	desc = "An older model of ARF-G that generates an impassable retention field. Works just as well as the modern variety, but is slightly more energy-efficient.<br><br>Note: prolonged immersion in active atmospheric retention fields may have negative long-term health consequences."

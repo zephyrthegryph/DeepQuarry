@@ -2,7 +2,7 @@
 	var/name = "Cool Object to buy" as text //what it's shown as in the vendor
 	var/ad_message = "" as text //what comes after the name in the vendor
 	var/desc = "What the object actually is" as text //what's shown to the user upon hovering
-	var/object_type_to_spawn
+	var/object_type_to_spawn //: path|null
 	var/item_cost = 15 as num //in RP/Recycle Points
 
 	var/tagline = "Thank you for your patronage!" as text //what's said by the vendor upon vending

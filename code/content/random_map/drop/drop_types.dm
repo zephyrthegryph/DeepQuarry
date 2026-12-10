@@ -2,7 +2,7 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/supply_drop_loot)
 /datum/supply_drop_loot
 	var/name = "" as text
-	var/container = null
+	var/container = null //: path|null
 	var/list/contents = null
 
 /datum/supply_drop_loot/proc/contents()

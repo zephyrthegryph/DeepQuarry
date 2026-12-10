@@ -1,6 +1,6 @@
 // This code allows for airlocks to be controlled externally by setting an id_tag and comm frequency (disables ID access)
 /obj/machinery/door/airlock
-	var/id_tag
+	var/id_tag as text|null
 	var/frequency
 	var/list/shockedby
 	var/datum/radio_frequency/radio_connection
@@ -137,7 +137,7 @@
 
 	anchored = TRUE
 
-	var/id_tag
+	var/id_tag as text|null
 	var/master_tag
 	var/frequency = AIRLOCK_FREQ as num
 	var/command = "cycle" as text
@@ -146,7 +146,7 @@
 
 	on = 1
 	var/alert = 0 as num
-	var/previousPressure
+	var/previousPressure as num|null
 
 
 // ---- what an airlock sensor is, declared ----

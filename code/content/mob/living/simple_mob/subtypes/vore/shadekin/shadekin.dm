@@ -48,9 +48,9 @@
 	vore_absorb_chance = 0
 	vore_bump_chance = 0 //They follow people, this would be DENGEROUS
 
-	var/eye_state = RED_EYES //Eye color/energy gain/loss mode
-	var/eye_icon_state = null //Default, changed in init
-	var/eye_desc //Eye color description added to examine
+	var/eye_state = RED_EYES as num //Eye color/energy gain/loss mode
+	var/eye_icon_state = null as text|null //Default, changed in init
+	var/eye_desc as text|null //Eye color description added to examine
 
 	var/mob/living/carbon/human/henlo_human //Human we're stalking currently
 

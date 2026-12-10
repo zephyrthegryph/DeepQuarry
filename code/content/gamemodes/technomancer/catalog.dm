@@ -10,13 +10,13 @@ GLOBAL_LIST_INIT(all_technomancer_assistance, subtypesof(/datum/technomancer/ass
 	var/desc = "If you can see this, something broke." as text
 	var/cost = 100 as num
 	var/hidden = 0 as num
-	var/obj_path = null
-	var/ability_icon_state = null
+	var/obj_path = null //: path|null
+	var/ability_icon_state = null as text|null
 
 /datum/technomancer/spell
 	var/category = ALL_SPELLS as text
-	var/enhancement_desc = null
-	var/spell_power_desc = null
+	var/enhancement_desc = null as text|null
+	var/spell_power_desc = null as text|null
 
 /obj/item/technomancer_catalog
 	name = "catalog"

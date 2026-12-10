@@ -1,7 +1,7 @@
 /// Simple, base cinematic for all animations based around a nuke detonating.
 /datum/cinematic/nuke
 	/// If set, this is the summary screen that pops up after the nuke is done.
-	var/after_nuke_summary_state
+	var/after_nuke_summary_state as text|null
 	intro_time = 3.5 SECONDS
 
 /datum/cinematic/nuke/play_cinematic()

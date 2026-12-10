@@ -11,7 +11,8 @@
 	var/obj/item/airlock_electronics/electronics = null
 	var/airlock_type = "" as text //the type path of the airlock once completed
 	var/glass_type = "/glass" as text
-	var/glass = 0 as num // 0 = glass can be installed. -1 = glass can't be installed. 1 = glass is already installed. Text = mineral plating is installed instead.
+	// 0 = glass can be installed. -1 = glass can't be installed. 1 = glass is already installed. Text = mineral plating is installed instead.
+	var/glass = 0 //: num|text
 	var/created_name = null
 
 /obj/structure/door_assembly/proc/init_update_state(datum/act/timer/A)

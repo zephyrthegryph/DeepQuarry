@@ -15,7 +15,7 @@ MATERIAL_MIX(/obj/item/aiModule, list(MAT_STEEL = 30, MAT_GLASS = 10))
 	w_class = ITEMSIZE_SMALL
 	var/datum/ai_laws/laws = null
 	/// The law set the board is made with; null for a board that builds its laws when used.
-	var/laws_type = null
+	var/laws_type = null //: path|null
 
 CAPABILITIES(/obj/item/aiModule)
 	configure(movable_motion(throw_range = 15, throw_speed = 3))

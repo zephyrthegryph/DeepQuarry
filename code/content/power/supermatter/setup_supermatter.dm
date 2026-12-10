@@ -101,8 +101,8 @@ REGISTRY_MEMBERSHIP(/obj/effect/engine_setup, REGISTRY_ENGINE_SETUP_MARKERS)
 // Tries to enable the SMES on max input/output settings, unless the vars are changed. THIS SHOULD NOT BE PLACED ON THE MAIN SMES OR THE ENGINE WILL OVERHEAT
 /obj/effect/engine_setup/smes/
 	name = "SMES Marker"
-	var/target_input_level		//These are in watts, the display is in kilowatts. Add three zeros to the value you want.
-	var/target_output_level		//These are in watts, the display is in kilowatts. Add three zeros to the value you want.
+	var/target_input_level as num|null		//These are in watts, the display is in kilowatts. Add three zeros to the value you want.
+	var/target_output_level as num|null		//These are in watts, the display is in kilowatts. Add three zeros to the value you want.
 
 /obj/effect/engine_setup/smes/main
 	target_input_level = 750000

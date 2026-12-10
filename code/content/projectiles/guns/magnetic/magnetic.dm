@@ -24,7 +24,7 @@
 	projectile_type = /obj/item/projectile/bullet/magnetic 	   // Actual fire type, since this isn't throw_at rod launcher.
 
 	var/power_cost = 950 as num                                       // Cost per fire, should consume almost an entire basic cell.
-	var/power_per_tick                                         // Capacitor charge per process(). Updated based on capacitor rating.
+	var/power_per_tick as num|null                                         // Capacitor charge per process(). Updated based on capacitor rating.
 
 
 /// Currently installed powercell.

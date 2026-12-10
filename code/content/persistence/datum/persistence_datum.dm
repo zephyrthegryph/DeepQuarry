@@ -5,12 +5,12 @@
 /// A definition made once by its system at world setup and never deleted in a round: a reference to one cannot pin a deleted object (relations proposal wave 2).
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/persistent)
 /datum/persistent
-	var/name = null
-	var/filename
-	var/entries_expire_at						// Set in rounds, this controls when the item is finally removed permanently regardless if cleaned or not.
-	var/entries_decay_at						// Set in rounds. This controls when item messages start getting scrambled.
+	var/name = null as text|null
+	var/filename as text|null
+	var/entries_expire_at as num|null						// Set in rounds, this controls when the item is finally removed permanently regardless if cleaned or not.
+	var/entries_decay_at as num|null						// Set in rounds. This controls when item messages start getting scrambled.
 	var/entry_decay_weight = 0.5 as num
-	var/has_admin_data
+	var/has_admin_data as num|null
 
 /datum/persistent/New()
 	SetFilename()

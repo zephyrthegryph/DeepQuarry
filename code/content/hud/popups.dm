@@ -6,10 +6,10 @@
 	plane = PLANE_PLAYER_HUD_ABOVE
 	layer = INFINITY
 
-	var/close_button_x_start
-	var/close_button_x_end
-	var/close_button_y_start
-	var/close_button_y_end
+	var/close_button_x_start as num|null
+	var/close_button_x_end as num|null
+	var/close_button_y_start as num|null
+	var/close_button_y_end as num|null
 
 	var/client/holder
 

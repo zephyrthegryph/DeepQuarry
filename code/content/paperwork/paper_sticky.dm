@@ -13,7 +13,7 @@
 	var/papers = 50 as num
 	var/written_text
 	var/written_by
-	var/paper_type = /obj/item/paper/sticky
+	var/paper_type = /obj/item/paper/sticky //: path
 
 /// The look (the draw sweep: from its template).
 /obj/item/sticky_pad/draw(datum/look/look)

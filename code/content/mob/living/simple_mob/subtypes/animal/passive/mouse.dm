@@ -37,7 +37,7 @@
 	hasthermals = FALSE
 	ghostjoin = TRUE
 
-	var/body_color //brown, gray, white and black, leave blank for random
+	var/body_color as text|null //brown, gray, white and black, leave blank for random
 
 	var/list/datum/affliction/contagion/rat_diseases
 

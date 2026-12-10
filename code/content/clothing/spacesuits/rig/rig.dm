@@ -31,12 +31,12 @@
 	// Keeps track of what this rig should spawn with.
 	var/suit_type = "hardsuit" as text
 	var/list/initial_modules
-	var/chest_type = /obj/item/clothing/suit/space/rig
-	var/helm_type =  /obj/item/clothing/head/helmet/space/rig
-	var/boot_type =  /obj/item/clothing/shoes/magboots/rig
-	var/glove_type = /obj/item/clothing/gloves/gauntlets/rig
-	var/cell_type =  /obj/item/cell/high
-	var/air_type =   /obj/item/tank/oxygen
+	var/chest_type = /obj/item/clothing/suit/space/rig //: path
+	var/helm_type =  /obj/item/clothing/head/helmet/space/rig //: path|null
+	var/boot_type =  /obj/item/clothing/shoes/magboots/rig //: path|null
+	var/glove_type = /obj/item/clothing/gloves/gauntlets/rig //: path|null
+	var/cell_type =  /obj/item/cell/high //: path|null
+	var/air_type =   /obj/item/tank/oxygen //: path
 
 	//Component/device holders.
 	var/obj/item/tank/air_supply                       // Air tank, if any.
@@ -71,11 +71,11 @@
 	var/locked_down = 0 as num
 
 	var/seal_delay = SEAL_DELAY as num
-	var/sealing                                               // Keeps track of seal status independantly of canremove.
+	var/sealing as num|null                                               // Keeps track of seal status independantly of canremove.
 	var/offline = 1 as num                                           // Should we be applying suit maluses?
 	/// If the suit is deployed and unpowered, it sets slowdown to this.
 	var/offline_slowdown = 1.5 as num //: num
-	var/vision_restriction
+	var/vision_restriction as num|null
 	var/offline_vision_restriction = 1 as num                        // 0 - none, 1 - welder vision, 2 - blind. Maybe move this to helmets.
 	var/airtight = 1 as num //If set, will adjust AIRTIGHT flag and pressure protections on components. Otherwise it should leave them untouched.
 	var/rigsuit_max_pressure = 10 * ONE_ATMOSPHERE as num			  // Max pressure the rig protects against when sealed

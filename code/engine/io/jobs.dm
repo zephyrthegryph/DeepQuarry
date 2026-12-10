@@ -41,7 +41,7 @@
 	var/queued_at = 0 as num
 	var/started_at = 0 as num
 	/// Set when the job is already answered (it failed to start); delivered next pass.
-	var/preset_error
+	var/preset_error as text|null
 
 // ---------------------------------------------------------------- backends
 

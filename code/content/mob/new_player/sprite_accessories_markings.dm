@@ -28,7 +28,7 @@ includes scars and tattoos
 	var/genetic = TRUE as num
 	/// The picker's category: one of the MARKING_CATEGORY_* defines (MARKING_CATEGORIES lists them in the picker's order).
 	/// Every marking a player can pick declares one; marking_catalog_valid checks it.
-	var/category
+	var/category as text|null
 	var/body_parts //Lazily allocated bodyparts this covers, in organ_tag defines
 	//Reminder: BP_L_FOOT,BP_R_FOOT,BP_L_LEG,BP_R_LEG,BP_L_ARM,BP_R_ARM,BP_L_HAND,BP_R_HAND,BP_TORSO,BP_GROIN,BP_HEAD
 

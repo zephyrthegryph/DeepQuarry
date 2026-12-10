@@ -4,18 +4,18 @@
 	icon_state = "object"
 
 	/// If set to TRUE will show up on ship sensors for detailed scans
-	var/scannable
+	var/scannable as num|null
 	/// Description for scans
 	var/scanner_desc
 
 	/// Icon file to use for skybox
 	var/skybox_icon
 	/// Icon state to use for skybox
-	var/skybox_icon_state
+	var/skybox_icon_state as text|null
 	/// Shift from lower left corner of skybox
-	var/skybox_pixel_x
+	var/skybox_pixel_x as num|null
 	/// Shift from lower left corner of skybox
-	var/skybox_pixel_y
+	var/skybox_pixel_y as num|null
 	/// For showing to the pilot of the ship, so they see the 'real' appearance, despite others seeing the unknown ones
 	var/image/real_appearance
 
@@ -25,7 +25,7 @@
 	var/render_map = FALSE as num
 
 	// Stuff needed to render the map
-	var/map_name
+	var/map_name as text|null
 	var/atom/movable/screen/map_view/cam_screen
 	/// All the plane masters that need to be applied.
 	var/list/cam_plane_masters

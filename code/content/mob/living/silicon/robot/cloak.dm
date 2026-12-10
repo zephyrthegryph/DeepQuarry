@@ -100,7 +100,7 @@ CAPABILITIES(/obj/item/borg/cloak)
 /// Per-application state of a robot's cloak (body_effect_state() on the robot).
 /datum/robot_cloak_state
 	/// Alpha while cloaked (0..255), from the module's strength.
-	var/visibility
+	var/visibility as num|null
 	///How many times we have been hit in a short succession.
 	var/times_hit = 0 as num
 	///When we were last hit.

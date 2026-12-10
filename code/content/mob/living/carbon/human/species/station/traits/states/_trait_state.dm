@@ -14,7 +14,7 @@
 /datum/trait_state
 	/// When set, a mob holds at most one state of this type (or any subtype of it): adding another
 	/// returns the existing one. Defaults to the state's own exact type.
-	var/unique_type
+	var/unique_type //: path|null
 
 /// The mob holding this state: a one-sided relation view (the mob owns us in trait_states).
 /datum/trait_state/var/mob/living/owner

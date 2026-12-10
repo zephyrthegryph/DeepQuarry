@@ -1,7 +1,7 @@
 /datum/artifact_effect/dnaswitch
 	name = "DNA Mutator"
 	effect_type = EFFECT_DNASWITCH
-	var/effect_strength //This is the % chance PER GENE to MUTATE IT.
+	var/effect_strength as num|null //This is the % chance PER GENE to MUTATE IT.
 	can_start_activated = FALSE
 
 	effect_state = "smoke"

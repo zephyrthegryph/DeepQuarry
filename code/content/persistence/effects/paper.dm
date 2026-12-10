@@ -2,7 +2,7 @@
 	name = "paper"
 	entries_expire_at = 50
 	has_admin_data = TRUE
-	var/paper_type = /obj/item/paper
+	var/paper_type = /obj/item/paper //: path
 	var/requires_noticeboard = TRUE as num
 
 /datum/persistent/paper/CheckTurfContents(turf/T, list/token)

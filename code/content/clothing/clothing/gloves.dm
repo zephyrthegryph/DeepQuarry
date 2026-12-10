@@ -97,7 +97,7 @@ CAPABILITIES(/obj/item/clothing/gloves)
 
 /obj/item/clothing/gloves
 	var/tmp/datum/unarmed_attack/special_attack = null //do the gloves have a special unarmed attack?
-	var/special_attack_type = null
+	var/special_attack_type = null //: path|null
 
 /////////////////////////////////////////////////////////////////////
 //Rings

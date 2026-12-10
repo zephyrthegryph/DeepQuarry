@@ -11,8 +11,8 @@
 	health_regen = 0 //we regen in Life() instead of when pulsed
 	/// If this is set, the core always creates an overmind possessing this blob type.
 	var/desired_blob_type = null //: path /datum/blob_type
-	var/difficulty_threshold = null // Otherwise if this is set, it picks a random blob_type that is equal or lower in difficulty.
-	var/difficulty_floor = null // Related to the above var, acts as a floor value to the above, inclusive.
+	var/difficulty_threshold = null as num|null // Otherwise if this is set, it picks a random blob_type that is equal or lower in difficulty.
+	var/difficulty_floor = null as num|null // Related to the above var, acts as a floor value to the above, inclusive.
 	var/core_regen = 2 as num
 	var/overmind_get_delay = 0 as num //we don't want to constantly try to find an overmind, this var tracks when we'll try to get an overmind again
 	var/resource_delay = 0 as num

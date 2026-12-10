@@ -101,7 +101,7 @@
 	/// Multiplier on continuous (drug) partial healing (necrosis barely responds).
 	var/drug_efficiency = 1 as num
 	/// Scanner finding that always presents (what diagnosis finds).
-	var/finding_symptom
+	var/finding_symptom //: path|null
 
 /datum/affliction/lesion/on_added()
 	. = ..()

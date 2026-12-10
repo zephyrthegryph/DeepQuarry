@@ -122,7 +122,7 @@ GLOBAL_LIST_INIT(meteors_catastrophic, list(
 	var/heavy = FALSE as num
 	var/z_original
 
-	var/meteordrop = /obj/item/ore/iron
+	var/meteordrop = /obj/item/ore/iron //: path
 	var/dropamt = 2 as num
 
 	// How much damage it does to walls, using take_damage().

@@ -29,7 +29,7 @@
 	var/last_message = 0 as num
 	var/add_req_access = 1 as num
 	var/maint_access = 1 as num
-	var/dna								//Dna-locking the mech
+	var/dna as text|null								//Dna-locking the mech
 	/// The active ion jetpack; when set, movement goes through its dyndomove().
 	var/obj/item/mecha_parts/mecha_equipment/tool/jetpack/active_jetpack
 	/// The attached energy relay; when set, charge reads go through its dyngetcharge().
@@ -40,7 +40,7 @@
 	/// INJURY_* kind this mecha's melee strikes inflict on living targets (fists = BLUNT, torch = BURN, needle = TOXIN, phase stun = PAIN).
 	var/melee_injury_kind = INJURY_BLUNT as num
 
-	var/mech_faction = null
+	var/mech_faction = null as text|null
 	var/firstactivation = 0 as num 			//It's simple. If it's 0, no one entered it yet. Otherwise someone entered it at least once.
 
 	var/stomp_sound = 'sound/mecha/mechstep.ogg'
@@ -69,7 +69,7 @@
 	var/list/operation_req_access = list()								//Required access level for mecha operation
 	var/static/list/internals_req_access = list(ACCESS_ENGINE,ACCESS_ROBOTICS)	//Required access level to open cell compartment
 
-	var/wreckage
+	var/wreckage //: path|null
 	/// Set when the mech is destroyed in play (integrity ran out), not merely deleted: only then
 	/// does on_destroy() leave `wreckage`.
 	var/tmp/wrecked = FALSE as num

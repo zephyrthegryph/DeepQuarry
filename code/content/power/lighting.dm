@@ -50,8 +50,8 @@ MSG_DEF_SELF(light/wrong_kind, "This type of light requires another kind.")
 	/// The charge of a stock emergency cell held as data, or null for none: emergency_cell() makes it real, the first time its charge is used.
 	var/stock_cell_charge = null
 	on = 0					// 1 if on, 0 if off
-	var/brightness_range
-	var/brightness_power
+	var/brightness_range as num|null
+	var/brightness_power as num|null
 	var/brightness_color
 	/// LIGHT_OK, _EMPTY, _BURNED or _BROKEN.
 	var/status = LIGHT_OK as num
@@ -67,7 +67,7 @@ MSG_DEF_SELF(light/wrong_kind, "This type of light requires another kind.")
 	var/rigged = 0 as num				// true if rigged to explode
 	var/needsound = FALSE as num		// Flag to prevent playing turn-on sound multiple times, and from playing at roundstart
 	var/shows_alerts = TRUE as num		// Flag for if this fixture should show alerts.  Make sure icon states exist!
-	var/current_alert = null	// Which alert are we showing right now?
+	var/current_alert = null as text|null	// Which alert are we showing right now?
 	var/auto_flicker = FALSE as num // If true, will constantly flicker, so long as someone is around to see it (otherwise its a waste of CPU).
 	var/obj/item/cell/emergency_light/cell
 	/// World time the emergency discharge was last settled (0 for none).
@@ -80,8 +80,8 @@ MSG_DEF_SELF(light/wrong_kind, "This type of light requires another kind.")
 	var/bulb_emergency_pow_mul = 1.5 as num	// the multiplier for determining the light's power in emergency mode
 	var/bulb_emergency_pow_min = 1 as num	// the minimum value for the light's power in emergency mode
 	var/nightshift_allowed = TRUE as num
-	var/brightness_range_ns
-	var/brightness_power_ns
+	var/brightness_range_ns as num|null
+	var/brightness_power_ns as num|null
 	var/brightness_color_ns
 	var/overlay_color = LIGHT_COLOR_INCANDESCENT_TUBE as text
 	var/flickering = FALSE as num
@@ -90,7 +90,7 @@ MSG_DEF_SELF(light/wrong_kind, "This type of light requires another kind.")
 	var/overlay_above_everything = FALSE as num
 	/// The area's lights power state the fixture last acted on (so a channel change that changes nothing here does nothing). Null: a fixture
 	/// the map load left unpowered, which has lost no power: its emergency cell stays off until power has reached it and gone again.
-	var/tmp/last_area_power = null
+	var/tmp/last_area_power = null as num|null
 
 
 CAPABILITIES(/obj/machinery/light)
@@ -967,7 +967,7 @@ CAPABILITIES(/obj/machinery/light)
 	///LIGHT_OK, LIGHT_BURNED or LIGHT_BROKEN
 	var/status = LIGHT_OK as num
 	///Base icon_state name to append suffixes for status
-	var/base_state
+	var/base_state as text|null
 	///Number of times switched on/off
 	var/switchcount = 0 as num
 	///Is this light set to explode

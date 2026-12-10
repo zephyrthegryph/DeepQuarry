@@ -4,7 +4,7 @@
 	/// This should never be a user-facing page, like "Guide to circuits".
 	/// It should always be a template that only Autowiki should touch.
 	/// For example: "Template:Autowiki/CircuitInfo".
-	var/page
+	var/page as text|null
 
 /// Override and return the new text of the page.
 /// This proc can be impure, usually to call `upload_file`.

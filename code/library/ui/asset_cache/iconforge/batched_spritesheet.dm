@@ -9,7 +9,7 @@
 /datum/asset/spritesheet_batched
 	var/queued_generation_active = FALSE as num
 	_abstract = /datum/asset/spritesheet_batched
-	var/name
+	var/name as text|null
 	/// list("32x32")
 	var/list/sizes
 	/// "foo_bar" -> list("32x32", 5, entry_obj)
@@ -19,7 +19,7 @@
 	var/list/entries
 
 	/// JSON encoded version of entries.
-	var/entries_json = null
+	var/entries_json = null as text|null
 	/// TRUE once create_spritesheets() has run (at the first realize_spritesheets(), not at register()).
 	var/entries_created = FALSE as num
 
@@ -46,7 +46,7 @@
 	var/cache_sprites_data = null
 	var/cache_input_hash = null
 	var/cache_dmi_hashes = null
-	var/cache_dmi_hashes_json = null
+	var/cache_dmi_hashes_json = null as text|null
 	/// Used to prevent async cache refresh jobs from looping on failure.
 	var/cache_result = null
 	var/getting_genned = FALSE as num

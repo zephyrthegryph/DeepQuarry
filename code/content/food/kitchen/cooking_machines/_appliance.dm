@@ -17,10 +17,10 @@
 	var/cooking_coeff = 0 as num			// Optimal power * proximity to optimal temp; used to calc. cooking power.
 	var/heating_power = 1000 as num		// Effectiveness at heating up; not used for mixers, should be equal to active_power_usage
 	var/max_contents = 1 as num			// Maximum number of things this appliance can simultaneously cook
-	var/on_icon						// Icon state used when cooking.
-	var/off_icon					// Icon state used when not cooking.
-	var/cook_type					// A string value used to track what kind of food this machine makes.
-	var/can_cook_mobs				// Whether or not this machine accepts grabbed mobs.
+	var/on_icon as text|null						// Icon state used when cooking.
+	var/off_icon as text|null					// Icon state used when not cooking.
+	var/cook_type as text|null					// A string value used to track what kind of food this machine makes.
+	var/can_cook_mobs as num|null				// Whether or not this machine accepts grabbed mobs.
 	var/mob_injury_kind = INJURY_BLUNT as num	// What a mob stuffed inside suffers: burns for cooking appliances, bruising for cereal/candy
 	var/food_color					// Colour of resulting food item.
 	var/cooked_sound = SFX_MACHINES_DING as text				// Sound played when cooking completes.
@@ -31,7 +31,7 @@
 	var/selected_option
 	var/list/output_options
 
-	var/container_type = null
+	var/container_type = null //: path|null
 
 	var/food_safety = FALSE as num	// If true, the appliance automatically ejects food instead of burning it
 
@@ -897,7 +897,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 
 /datum/cooking_item
 	var/max_cookwork
-	var/cookwork
+	var/cookwork as num|null
 	var/overcook_mult = 6 as num // How long it takes to overcook. This is max_cookwork x overcook mult. If you're changing this, mind that at 3x, a max_cookwork of 30 becomes 90 ticks for the purpose of burning, and a max_cookwork of 4 only has 12 before burning! // doubled to 6
 	var/result_type = 0 as num
 	var/tmp/obj/item/reagent_containers/cooking_container/container

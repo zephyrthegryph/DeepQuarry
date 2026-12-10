@@ -33,7 +33,7 @@ why aren't these accessories?
 	var/can_summon = TRUE as num
 	var/can_replace = TRUE as num
 
-	var/replacementType = /obj/item/remote_scene_tool
+	var/replacementType = /obj/item/remote_scene_tool //: path
 
 /obj/item/remote_scene_tool/proc/link_to(obj/item/remote_scene_tool/to_link)
 	//link to a remote scene tool
@@ -171,8 +171,8 @@ why aren't these accessories?
 	icon_state = "stickerbox"
 	name = "box of bluespace stickers"
 	desc = "A box containing a few bluespace stickers. Moderately obsolete, limited range dimensional bypass technology that enables remote \"things\" and \"stuff\" as if there were no distance at all between them!"
-	var/primary = /obj/item/remote_scene_tool
-	var/secondary = /obj/item/remote_scene_tool
+	var/primary = /obj/item/remote_scene_tool //: path
+	var/secondary = /obj/item/remote_scene_tool //: path
 
 /obj/item/storage/box/remote_scene_tools/proc/fill_with_tools()
 	//set the contents to be a few remote scene tools

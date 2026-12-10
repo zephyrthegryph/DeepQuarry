@@ -5,7 +5,7 @@
 /datum/event2/meta
 	// Name used for organization, shown in the debug verb for the GM system.
 	// If null, the meta event will be discarded when the GM system initializes, so it is safe to use nameless subtypes for inheritence.
-	var/name = null
+	var/name = null as text|null
 
 	// If FALSE, the GM system won't pick this.
 	// Some events set this to FALSE after running, to avoid running twice.
@@ -21,7 +21,7 @@
 
 	// A threshold the GM will use alongside its 'danger' score, to determine if it should pass
 	// over the event associated with this object. The decision is based on
-	var/chaotic_threshold = null
+	var/chaotic_threshold = null as num|null
 
 	// If true, the event won't have it's `enabled` var set to FALSE when ran by the GM system.
 	var/reusable = FALSE as num
@@ -29,7 +29,7 @@
 	// A string used to identify a 'class' of similar events.
 	// If the event is not reusable, than all events sharing the same class are disabled.
 	// Useful if you only ever want one event per round while having a lot of different subtypes of the event.
-	var/event_class = null
+	var/event_class = null as text|null
 
 	// Counter for how many times this event has been picked by the GM.
 	// Can be used to make event repeats discouraged but not forbidden by adjusting the weight based on it.
@@ -38,7 +38,7 @@
 	// The type path to the event associated with this meta object.
 	// When the GM chooses this event, a new instance is made.
 	// Seperate instances allow for multiple concurrent events without sharing state, e.g. two blobs.
-	var/event_type = null
+	var/event_type = null //: path|null
 
 
 // Called by the GM system to actually start an event.

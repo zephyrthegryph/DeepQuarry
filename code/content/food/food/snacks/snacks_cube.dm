@@ -9,7 +9,7 @@
 	bitesize = 12
 	filling_color = "#ADAC7F"
 
-	var/food_type = /obj/item/reagent_containers/food/snacks/proteinslab
+	var/food_type = /obj/item/reagent_containers/food/snacks/proteinslab //: path
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/cube)
 	configure(item_handling(center_x = 16, center_y = 14))

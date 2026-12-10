@@ -6,11 +6,11 @@
 /// counterparty's. The fixed counterparties keep their own listings and bids.
 /datum/trade_ship_profile
 	abstract_type = /datum/trade_ship_profile
-	var/id
-	var/name
-	var/description
+	var/id as text|null
+	var/name as text|null
+	var/description as text|null
 	/// The fixed counterparty (its `id`) the ship trades for.
-	var/counterparty_id
+	var/counterparty_id as text|null
 	/// How long the ship stays docked.
 	var/stay_time = 15 MINUTES as num
 	/// Its cargo sells at this fraction of the catalog price (before standing).
@@ -144,7 +144,7 @@ TYPE_TABLE(/datum/trade_ship_profile/pharma_runner, ship_cover_names, list("Merc
 /// One ship's stay at the station. Its listings and bids are ordinary market
 /// listings and bids (they carry its id) that expire when it departs.
 /datum/trade_ship_visit
-	var/id
+	var/id as text|null
 	var/datum/trade_ship_profile/profile
 	var/name
 	var/counterparty_id

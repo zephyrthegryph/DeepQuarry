@@ -64,7 +64,7 @@ CAPABILITIES(/obj/effect/simple_portal)
 /obj/effect/simple_portal/linked
 	icon_state = "portal1"
 	var/obj/effect/simple_portal/linked/linked_portal
-	var/portal_id
+	var/portal_id as num|null
 
 /obj/effect/simple_portal/linked/handle_teleport(atom/movable/AM)
 	rel_clear(src, nameof(destination))

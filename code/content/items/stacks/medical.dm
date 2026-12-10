@@ -7,7 +7,7 @@
 	w_class = ITEMSIZE_SMALL
 	var/heal_brute = 0 as num
 	var/heal_burn = 0 as num
-	var/apply_sounds
+	var/apply_sounds as text|null
 
 	var/upgrade_to	// The type path this stack can be upgraded to.
 

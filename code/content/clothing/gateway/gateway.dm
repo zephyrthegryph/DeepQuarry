@@ -68,7 +68,7 @@ CAPABILITIES(/obj/item/clothing/suit/darkvrwizard)
 
 /// Worn in the gloves slot (equipped()/dropped()). With the wearer view (a field, so its automatic
 /// clear when the wearer is destroyed counts too) it declares the feeding work.
-/obj/item/clothing/gloves/stamina/var/worn_on_hands = FALSE
+/obj/item/clothing/gloves/stamina/var/worn_on_hands = FALSE as num
 
 CAPABILITIES(/obj/item/clothing/gloves/stamina)
 	configure(atom_rules(armor_spec = "melee=70;bullet=60;laser=50;energy=50"))

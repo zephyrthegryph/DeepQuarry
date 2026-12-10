@@ -19,7 +19,7 @@ GLOBAL_LIST_EMPTY(all_maps)
 /datum/map
 	var/name = "Unnamed Map" as text
 	var/full_name = "Unnamed Map" as text
-	var/path
+	var/path as text|null
 
 	var/zlevel_datum_type			// If populated, all subtypes of this type will be instantiated and used to populate the *_levels lists.
 	var/list/base_turf_by_z = list() // Custom base turf by Z-level. Defaults to world.turf for unlisted Z-levels
@@ -93,15 +93,15 @@ GLOBAL_LIST_EMPTY(all_maps)
 	var/company_short = "BM" as text
 	var/starsys_name  = "Dull Star" as text
 
-	var/shuttle_docked_message
-	var/shuttle_leaving_dock
-	var/shuttle_called_message
-	var/shuttle_recall_message
+	var/shuttle_docked_message as text|null
+	var/shuttle_leaving_dock as text|null
+	var/shuttle_called_message as text|null
+	var/shuttle_recall_message as text|null
 	var/shuttle_name  = "NAS |Faraday|" as text // default name 'NAS |Hawking|'
-	var/emergency_shuttle_docked_message
-	var/emergency_shuttle_leaving_dock
-	var/emergency_shuttle_called_message
-	var/emergency_shuttle_recall_message
+	var/emergency_shuttle_docked_message as text|null
+	var/emergency_shuttle_leaving_dock as text|null
+	var/emergency_shuttle_called_message as text|null
+	var/emergency_shuttle_recall_message as text|null
 
 	var/list/station_networks = list() 		// Camera networks that will show up on the console.
 	var/list/secondary_networks = list()	// Camera networks that exist, but don't show on regular camera monitors.
@@ -306,7 +306,7 @@ GLOBAL_LIST_EMPTY(all_maps)
 // Structure to hold zlevel info together in one nice convenient package.
 /datum/map_z_level
 	var/z = 0 as num				// Actual z-index of the zlevel. This had better be right!
-	var/name				// Friendly name of the zlevel
+	var/name as text|null				// Friendly name of the zlevel
 	var/flags = NONE as num		// Bitflag of which *_levels lists this z should be put into.
 	/// Type path of the base turf for this z.
 	var/base_turf = null //: path /turf|null

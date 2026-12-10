@@ -48,7 +48,7 @@ GLOBAL_DATUM_INIT(catalogue_data, /datum/category_collection/catalogue, new)
 
 // Items act as individual data for each object.
 /datum/category_item/catalogue
-	var/desc = null		// Paragraph or two about what the object is.
+	var/desc = null as text|null		// Paragraph or two about what the object is.
 	var/value = 0 as num		// How many 'exploration points' you get for scanning it. Suggested to use the CATALOGUER_REWARD_* defines for easy tweaking.
 	var/visible = FALSE as num	// When someone scans the correct object, this gets set to TRUE and becomes viewable in the databanks.
 	var/list/cataloguers = null // List of names of those who helped 'discover' this piece of data, in string form.
@@ -280,7 +280,7 @@ GLOBAL_DATUM_INIT(catalogue_data, /datum/category_collection/catalogue, new)
 // For these we can piggyback off of the lore datums that are already defined and used in some places.
 /datum/category_item/catalogue/information/organization
 	value = CATALOGUER_REWARD_TRIVIAL
-	var/datum_to_copy = null
+	var/datum_to_copy = null //: path|null
 
 /datum/category_item/catalogue/information/organization/New()
 	..()

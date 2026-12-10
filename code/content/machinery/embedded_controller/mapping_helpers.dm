@@ -13,13 +13,13 @@ Any frequency works, it's self-setting, but it seems like people have decided AU
 	alpha = 170
 
 	//The controller we're wanting our device to use
-	var/my_controller_type = /obj/machinery/embedded_controller/radio/airlock
+	var/my_controller_type = /obj/machinery/embedded_controller/radio/airlock //: path
 	//The device we're setting up
-	var/my_device_type
+	var/my_device_type //: path|null
 	//Most things have a radio tag of some sort that needs adjusting
-	var/tag_addon
+	var/tag_addon as text|null
 	/// Sensors and buttons: the command they send.
-	var/command
+	var/command as text|null
 
 // Resolved at map time; the setup waits for the load so the device and controller exist.
 CAPABILITIES(/obj/effect/map_helper/airlock)

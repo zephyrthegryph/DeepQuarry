@@ -34,9 +34,9 @@
 	var/list/corridor_doors
 	/// "x,y" -> list(x, y) for the tiles only a corridor opened (not room floor).
 	var/list/corridor_tiles
-	var/turf_floor = /turf/simulated/floor/plating
-	var/turf_wall = /turf/simulated/wall
-	var/door_type = /obj/machinery/door/airlock
+	var/turf_floor = /turf/simulated/floor/plating //: path
+	var/turf_wall = /turf/simulated/wall //: path
+	var/door_type = /obj/machinery/door/airlock //: path
 	/// Entrances punched through the footprint edge onto open ground.
 	var/entrances = 2 as num
 	/// Whether to dress rooms with themed furniture + loot.

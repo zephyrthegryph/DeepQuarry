@@ -43,7 +43,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/heater)
 	var/power_setting = 100 as num
 
 	var/set_temperature = T20C as num	//thermostat
-	var/heating = 0		//mainly for icon updates
+	var/heating = 0 as num		//mainly for icon updates
 	/// TRUE while it heats: its heater exists exactly while this is set.
 	var/pumping = FALSE as num
 	var/reagent_cooling = 0 as num

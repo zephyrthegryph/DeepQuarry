@@ -20,9 +20,9 @@ SYSTEM_DEF(sounds)
 	/// Associative list of all reserved channels associated to their position. `"[channel_number]" =` index as number
 	var/list/reserved_channels
 	/// lower iteration position - Incremented and looped to get "random" sound channels for normal sounds. The channel at this index is returned when asking for a random channel.
-	var/channel_random_low
+	var/channel_random_low as num|null
 	/// higher reserve position - decremented and incremented to reserve sound channels, anything above this is reserved. The channel at this index is the highest unreserved channel.
-	var/channel_reserve_high
+	var/channel_reserve_high as num|null
 	/// Assoc list of character speaking sounds, contains lists of sounds per key for use with pick()
 	var/talk_sound_map = list()
 

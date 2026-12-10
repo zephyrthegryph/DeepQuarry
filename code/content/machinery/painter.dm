@@ -21,7 +21,7 @@
 	/// Minimum matrix tests that must pass for something to be considered a valid color (see above)
 	var/minimum_matrix_tests = 2 as num
 	/// Temporary messages
-	var/temp
+	var/temp as text|null
 
 	var/static/list/allowed_types = list(
 		/obj/item/clothing,

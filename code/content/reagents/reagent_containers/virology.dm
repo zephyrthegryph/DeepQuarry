@@ -5,7 +5,7 @@
 	var/list/diseases
 
 	/// The disease the culture is grown from: one is made per vial, and the vial starts with 10 units of blood carrying it.
-	var/culture_disease
+	var/culture_disease //: path|null
 
 CAPABILITIES(/obj/item/reagent_containers/glass/beaker/vial/culture)
 	owns_many(nameof(diseases))
