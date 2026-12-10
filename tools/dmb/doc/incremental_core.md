@@ -4780,3 +4780,38 @@ request's workers (`SessionInput::workers`); each worker walks all rows and take
 serial walk appends in row order (first-added keys, spellings, slots) is merged by row position, with the first error in
 row order returned. The tables equal the serial walk's (`rows_added_on_several_threads_number_like_rows_added_in_turn`).
 `link.session.refs` 5.1 to 2.5 s.
+
+Measured on a loaded machine (the AOT lane's builds running): new daemon, first body edit 53.5 s daemon wall. These two
+changes are worth about 5-8 s on a quiet machine; the general path would then be near 45 s against the patch path's
+22.9 s. What remains is building the session from the disk memos.
+
+#### The restore that closes the gap (design, not built yet)
+
+A live session's body edit costs about 1.5 s across init, lowering, link and compose because each of them keeps its
+previous output and takes only the changed contributor. A fresh session has none of those outputs, so each stage
+rebuilds all of them from the disk memos: every unit decoded and rebound (13.6 CPU-s), every link row added, every
+procedure-table row composed. Making a fresh session cheap means giving it those outputs from disk. It keeps one path:
+the stages run their live-session code on restored inputs. The stored form is the variant's stored base
+(`variant_spill`), extended and versioned, and keyed by the declaration identity and program text it was written for.
+
+1. The link session (`dm_link::LinkSession`). Stored: `indexes`, `refs`, `content`, `spellings`, `symbol_uses`, `slots`,
+   `slot_targets`, the tables, `params` and `class_order` (about 1.6 million keys), plus each contributor's id, row digest
+   and stored rows. A restored contributor is a `StoredSource` whose `same_as` compares row digests. A current unit's
+   source states its digest only when it can say so without its artifact: the digest of its stored record (`disk_id`)
+   together with the ABI layout and debug paths `UnitLinkSource::same_as` compares. Equal digests make the contributor
+   clean, with no row walk. A differing digest diffs against the stored rows (`RowSet` from the stored source), as a live
+   session does.
+2. Lowering. A unit whose stored record the dependency index certifies, and whose contributor the restored link session
+   holds clean, is admitted by its record, without `rebind_with_backing`. Its artifact stays undecoded. The link and
+   compose take its image from the stored image's procedure code (`PatchImage::proc_code`), so the image is a carried
+   image. A stage that needs the artifact (a dirty unit, a verify mode) decodes it then.
+3. Compose (`delta::ComposeState`). Stored: the bindings, the helper and initializer slots, the field records, recipes,
+   headers and the final-instruction certificates. `RetainedImages` is rebuilt from the restored carried images, so
+   `same_image` holds for every clean row, and the delta edits only the changed rows of the stored image.
+4. Init stage products, which carry `Positions`, placed by line delta as a live session places them (piece 15).
+5. One-shot compiles restore the same way at their start.
+Each stored part is checked against what it describes before use: the declaration identity, the program text key and the
+format version, plus per-part digests (the link session's binding digest against the stored image's tables). A mismatch
+rebuilds that part. Every verify mode runs unchanged on a restored session: it compares the restored stage outputs with
+a rebuild. The size on disk (the patch base is 0.35 GB on the test dme; the link session adds an estimated 0.1-0.2 GB)
+and the restore's peak memory are to be reported with each step.
