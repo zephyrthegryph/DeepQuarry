@@ -230,6 +230,9 @@ enum Ent {
     V(String),
 }
 
+/// The most values a run holds in Rust locals before it pushes them (`emit_insn`).
+const MAX_IN_HAND: usize = 16;
+
 struct Virt<'a> {
     /// The values the interpreter would have on top of its stack, bottom first.
     stack: Vec<Ent>,
@@ -589,6 +592,12 @@ fn emit_virtual(out: &mut String, v: &mut Virt, pc: usize, f: &Fast) -> bool {
 /// code's last.
 fn emit_insn(out: &mut String, v: &mut Virt, pc: usize, g0: usize, f: &Fast, last: bool) -> bool {
     let flag = v.flag.take();
+    // Every check in a run repeats the pushes of the values in hand (its deopt), so the code grows with their square: a list of
+    // 472 text constants was 110,000 pushes in one function and over 27 GB of rustc. Past `MAX_IN_HAND` they go to the fiber's
+    // stack (the ops after read it there, as the interpreter's do).
+    if v.stack.len() >= MAX_IN_HAND {
+        v.flush(out, pc);
+    }
     if emit_virtual(out, v, pc, f) {
         return true;
     }
@@ -896,10 +905,21 @@ fn direct_sites(image: &ProgramImage, layout: &aot::Layout, rows: &Receivers, fa
     (direct, proven, by_owner)
 }
 
-/// The number of shard crates the bodies are written for (`crates/game-aot-s0` .. `-s7`, `runtime/docs/aot.md` "Building"): a body
-/// goes to shard `shape % SHARDS`, so it stays in one shard while its proc's shape holds, and a change to one proc rewrites one
-/// shard's file (cargo rebuilds only that crate).
-pub const SHARDS: usize = 8;
+/// The number of shard crates the bodies are written for (`crates/game-aot-s0` .. `-s63`, `runtime/docs/aot.md` "Building"). Each
+/// shard is one rustc: at the full width (7,186 bodies, 160 MB of Rust) 8 shards were 20 MB and 3-9 GB of rustc each, so only
+/// two fit in memory at once; 64 are about 2.5 MB each.
+pub const SHARDS: usize = 64;
+
+/// The shard of a body: a stable hash (FNV-1a) of its label, the path of the first proc of its shape, so a changed proc stays in
+/// its shard (the shape hash changes with the proc's code and would move it) and rebuilds that one shard; only an emitter change
+/// rewrites every shard.
+fn shard_of(label: &str) -> usize {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in label.bytes() {
+        h = (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    (h % SHARDS as u64) as usize
+}
 
 /// Generate bodies for the selected procs of every image into `out` (written fresh: old files removed). With `receivers`
 /// (one image only: the table must be the one written for it), field sites whose receiver is proven read and write the slot
@@ -1018,7 +1038,7 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, receive
     let all: Vec<(&u64, &(String, String, BTreeSet<String>, u64, Vec<(String, String, u32, bool)>))> = bodies.iter().collect();
     let mut shards: Vec<Vec<_>> = vec![Vec::new(); SHARDS];
     for e in &all {
-        shards[(*e.0 % SHARDS as u64) as usize].push(*e);
+        shards[shard_of(&e.1.0)].push(*e);
     }
     let mut index = String::new();
     // Every shard file is written, empty or not: the shard crate's build script turns its bodies on when its file exists.

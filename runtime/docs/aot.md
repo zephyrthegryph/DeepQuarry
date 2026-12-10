@@ -134,9 +134,13 @@ built without the feature, or with no `src/gen`, interprets every proc. `--procs
 The generator by itself: `aot-gen <image>... [--procs all|list:<file>] [--out <dir>] [--sleep] [--infer <table>]` (`--out`
 defaults to `crates/game-aot/src/gen`, `--sleep` prints the may-sleep counts).
 
-**Shards** (aot-6). The bodies are written as eight files, `src/gen/s0.rs` .. `s7.rs`, a body to `s<shape % 8>`; each is built by
-its own crate, `crates/game-aot-s<k>` (all eight build `game-aot/shard.rs` with `game-aot/shard_build.rs`; a missing file is an
-empty shard). A file is written only when its text changed, so a change to one proc rebuilds one shard. The bodies stay generic
+**Shards** (aot-6; 64 since aot-7). The bodies are written as 64 files, `src/gen/s0.rs` .. `s63.rs` (`aot-gen` `SHARDS`), a body
+to the shard a stable hash of its label picks (FNV-1a of the path of the first proc of its shape, `shard_of`): a changed proc
+changes its shape but keeps its label, so it stays in its shard. Each file is built by its own crate, `crates/game-aot-s<k>` (all
+build `game-aot/shard.rs` with `game-aot/shard_build.rs`; a missing file is an empty shard). A file is written only when its text
+changed, so a change to one proc rebuilds one shard, and only an emitter change rebuilds them all. At the full width (7,186
+bodies, 160 MB of Rust) eight shards were 20 MB and up to 14 GB of rustc each, so two at a time fit in memory and the build ran
+past its 80-minute cap; 64 are 1.1 to 7.2 MB (median 2.3 MB) and well under 1 GB of rustc each. The bodies stay generic
 over the host (the corpus test runs them on its own); each shard instantiates them for `World` (`world_entries`), so their code
 generation runs in the shards, which cargo builds after `bworld` and side by side, and not inside `bworld`. `bworld` does not
 depend on `game-aot`: the examples, built with `--features aot`, call `bworld::aot::register(game_aot::world_entries)` before
@@ -665,6 +669,12 @@ call-compare-return per op).
 | width 300, one proc added | ~110 s | 38.6 s (its shard 21 s, `game-aot` 2.6 s, `explore` link 11.4 s) |
 | width 300, every body regenerated | ~110 s | ~92 s |
 | width 1,500, full build (cargo wall) | 411 s | 363 s |
+
+**64 shards, every proc (aot-7).** At the full width (7,230 procs selected, 7,186 bodies) the eight shards could not be built:
+two rustc at a time fit in memory (3 to 14 GB each) and the build passed its 80-minute cap with one shard of eight done. With
+64 shards and the 16-value cap on values in hand (`MAX_IN_HAND`; before it one body of 472 text constants took over 27 GB of
+rustc), 53 rewritten shards, `game-aot` and the examples built in 13 min 27 s (cargo on all cores, normal priority,
+`CARGO_BUILD_JOBS=6`); `explore.exe` is 240 MB. The r300 list's build, the same layout, took 71 s.
 
 What got worse: the `explore` link (4.3 s to about 12 s: nine more rlibs of generated code), and `bworld` compiles the helper
 table once (about 137 s of its codegen, paid only when `bvm` or `bworld` change, not when bodies do).
