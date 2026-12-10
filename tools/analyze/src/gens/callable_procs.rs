@@ -13,7 +13,9 @@
 //!   the parameters' declared types of the definition it names.
 //!
 //! A parameter whose declared type is not an object or list type DM can test (`gens::var_setters::checkable`) is null: not checked. What
-//! only test-only files name, or what names a test-only type, is emitted inside the test guard.
+//! only test-only files name, or what names a test-only type, is emitted inside the test guard; a definition in a file only one map's own
+//! `#include` reaches (`maps/southern_cross/structures/...`) inside that map's `USE_MAP_*` guard, its rows ahead of the game's. `world` is
+//! no datum and a proc the host declares (`/mob/proc/Login`) has no path literal: neither has a row, so the guard refuses a call of them.
 //!
 //! The strings `callable_procs()` spells are exactly the callable names and the proc constants `callable_paths()` spells exactly the
 //! callable paths: `runtime/crates/type-infer` (`guard.rs`) reads both tables from their code.
@@ -60,6 +62,22 @@ impl Generator for CallableProcs {
                 })
                 .collect()
         };
+        // Which builds compile a definition: every build (code/, or a maps/ or interface/ file fluffstation.dme itself includes: `Some(None)`),
+        // only a build of one map (a file only that map's own `#include` reaches, maps/southern_cross/structures/...: `Some(Some(define))`,
+        // the map's `USE_MAP_*` define), or none the generator knows (`None`, left out). A row naming a map's type outside its guard would
+        // not compile in the unit-test build, which loads another map.
+        let included = crate::sem::decls::dme_include_order(&cx.tree.root);
+        let map_defines = map_defines(&cx.tree.root);
+        let build_of = |v: &dreammaker::objtree::ProcValue| -> Option<Option<String>> {
+            let f = sem.file_of(v.location)?;
+            if f.starts_with("code/") || included.contains_key(f) {
+                return Some(None);
+            }
+            map_defines.iter().find(|(dir, _)| f.starts_with(dir.as_str())).map(|(_, d)| Some(d.clone()))
+        };
+        // map define -> name -> its rows there, and map define -> its path lines.
+        let mut map_rows: BTreeMap<String, BTreeMap<String, Vec<(String, Sig)>>> = BTreeMap::new();
+        let mut map_paths: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let in_test_file = |v: &dreammaker::objtree::ProcValue| sem.file_of(v.location).is_some_and(crate::sem::gen::test_only);
         let in_bench_file = |v: &dreammaker::objtree::ProcValue| sem.file_of(v.location).is_some_and(crate::sem::gen::bench_only);
         // Which build a row belongs in: production, the test build (`TEST_GUARD`), or the benchmark build (`BENCH_GUARD`, which has the test
@@ -82,24 +100,29 @@ impl Generator for CallableProcs {
             if path.is_empty() {
                 continue; // a global proc is called by path (`callable_paths()`), never on a receiver by name
             }
+            if path == "/world" {
+                continue; // `world` is no datum: a DM type path literal cannot name its type, and the guard refuses a call on it
+            }
             for (name, tp) in t.get().procs.iter() {
                 let Some(&prod) = names.get(name.as_str()) else { continue };
                 let Some(v) = tp.value.last() else { continue };
                 if v.location.is_builtins() {
                     continue;
                 }
+                match build_of(v) {
+                    Some(None) => {}
+                    Some(Some(define)) => {
+                        map_rows.entry(define).or_default().entry(name.to_string()).or_default().push((path.clone(), sig_of(v)));
+                        continue;
+                    }
+                    None => continue,
+                }
                 let sig = sig_of(v);
                 let class = class_of(prod, &path, v, &sig);
                 defs.entry(name.to_string()).or_default().insert(path.clone(), (sig, class));
             }
         }
-        out.doc("The procs a call named at run time may reach, by name: each defining type (most derived first) with its parameters' declared types (tools/analyze/src/gens/callable_procs.rs). Read only by the guard in code/engine/kernel/named_calls.dm.");
-        out.line("/proc/callable_procs()");
-        out.line("	RETURN_TYPE(/alist)");
-        out.line("	var/static/alist/table");
-        out.line("	if(table)");
-        out.line("		return table");
-        out.line("	table = alist()");
+        let mut prod_lines: Vec<String> = Vec::new();
         let mut test_lines: Vec<String> = Vec::new();
         let mut bench_lines: Vec<String> = Vec::new();
         for (name, by_type) in &defs {
@@ -126,7 +149,7 @@ impl Generator for CallableProcs {
             let upto = |c: u8| rows.iter().filter(|r| r.2 <= c).collect::<Vec<_>>();
             let (prod, test, all) = (upto(PROD), upto(TEST), upto(BENCH));
             if !prod.is_empty() {
-                out.line(format!("	table[\"{name}\"] = list({})", fmt(&prod)));
+                prod_lines.push(format!("	table[\"{name}\"] = list({})", fmt(&prod)));
             }
             if test.len() > prod.len() {
                 test_lines.push(format!("	table[\"{name}\"] = list({})", fmt(&test)));
@@ -135,22 +158,18 @@ impl Generator for CallableProcs {
                 bench_lines.push(format!("	table[\"{name}\"] = list({})", fmt(&all)));
             }
         }
-        if !test_lines.is_empty() {
-            out.line(crate::sem::gen::TEST_GUARD);
-            for l in test_lines {
-                out.line(l);
+        let mut sections: Vec<(Option<String>, Vec<String>)> = vec![(None, prod_lines), (Some(crate::sem::gen::TEST_GUARD.to_string()), test_lines), (Some(crate::sem::gen::BENCH_GUARD.to_string()), bench_lines)];
+        // A map's own types are subtypes of the game's, so their rows go first (most derived first), ahead of whatever the build above set.
+        for (define, by_name) in &mut map_rows {
+            let mut lines = Vec::new();
+            for (name, rows) in by_name.iter_mut() {
+                rows.sort_by(|a, b| b.0.matches('/').count().cmp(&a.0.matches('/').count()).then(a.0.cmp(&b.0)));
+                let r = rows.iter().map(|(ty, sig)| format!("{ty}, list({})", fmt_sig(sig))).collect::<Vec<_>>().join(", ");
+                lines.push(format!("	table[\"{name}\"] = list({r}) + table[\"{name}\"]"));
             }
-            out.line("#endif");
+            sections.push((Some(format!("#if defined({define})")), lines));
         }
-        if !bench_lines.is_empty() {
-            out.line(crate::sem::gen::BENCH_GUARD);
-            for l in bench_lines {
-                out.line(l);
-            }
-            out.line("#endif");
-        }
-        out.line("	return table");
-        out.blank();
+        emit_table(out, "callable_procs", "The procs a call named at run time may reach, by name: each defining type (most derived first) with its parameters' declared types (tools/analyze/src/gens/callable_procs.rs). Read only by the guard in code/engine/kernel/named_calls.dm.", sections);
 
         // A branch (`typesof(/T/proc)`, name "") is every proc of that kind defined on `T` or a subtype.
         let mut expanded: Vec<(String, String, String, bool)> = Vec::new();
@@ -178,11 +197,19 @@ impl Generator for CallableProcs {
         let mut by_path: BTreeMap<String, (Sig, u8)> = BTreeMap::new();
         for (owner, kind, name, prod) in &expanded {
             // The definition the path names: the owner's own, or its nearest ancestor's (a global proc is the root's, never inherited).
+            // A proc the host declares (`/mob/proc/Login`, an override of it) has no path a DM literal can write: the engine enters it.
+            if sem.ty(owner).and_then(|t| t.get_proc_declaration(name.as_str())).is_some_and(|d| d.location.is_builtins()) {
+                continue;
+            }
             let mut at = Some(owner.clone());
             while let Some(ty) = at {
                 let found = sem.ty(&ty).and_then(|t| t.get().procs.get(name.as_str()).and_then(|tp| tp.value.last().cloned()));
                 if let Some(v) = found {
-                    if !v.location.is_builtins() {
+                    let build = build_of(&v);
+                    if let (false, Some(Some(define))) = (v.location.is_builtins(), &build) {
+                        let key = if owner == "/" { format!("/{kind}/{name}") } else { format!("{owner}/{kind}/{name}") };
+                        map_paths.entry(define.clone()).or_default().push(format!("	table[{key}] = list({})", fmt_sig(&sig_of(&v))));
+                    } else if !v.location.is_builtins() && build.is_some() {
                         let sig = sig_of(&v);
                         let class = class_of(*prod, owner, &v, &sig);
                         let key = if owner == "/" { format!("/{kind}/{name}") } else { format!("{owner}/{kind}/{name}") };
@@ -194,40 +221,85 @@ impl Generator for CallableProcs {
                 at = if ty == "/" { None } else { sem.parent_of(&ty).filter(|p| !p.is_empty() && p != "/") };
             }
         }
-        out.doc("The proc and verb paths the code writes as values, with their parameters' declared types (tools/analyze/src/gens/callable_procs.rs). Read only by the guard in code/engine/kernel/named_calls.dm.");
-        out.line("/proc/callable_paths()");
-        out.line("	RETURN_TYPE(/alist)");
-        out.line("	var/static/alist/table");
-        out.line("	if(table)");
-        out.line("		return table");
-        out.line("	table = alist()");
+        let mut prod_paths = Vec::new();
         let mut test_paths = Vec::new();
         let mut bench_paths = Vec::new();
         for (key, (sig, class)) in &by_path {
             let line = format!("	table[{key}] = list({})", fmt_sig(sig));
             match *class {
-                PROD => out.line(line),
+                PROD => prod_paths.push(line),
                 TEST => test_paths.push(line),
                 _ => bench_paths.push(line),
             }
         }
-        if !test_paths.is_empty() {
-            out.line(crate::sem::gen::TEST_GUARD);
-            for l in test_paths {
-                out.line(l);
-            }
+        let mut sections: Vec<(Option<String>, Vec<String>)> = vec![(None, prod_paths), (Some(crate::sem::gen::TEST_GUARD.to_string()), test_paths), (Some(crate::sem::gen::BENCH_GUARD.to_string()), bench_paths)];
+        for (define, lines) in &mut map_paths {
+            lines.sort();
+            lines.dedup();
+            sections.push((Some(format!("#if defined({define})")), std::mem::take(lines)));
+        }
+        emit_table(out, "callable_paths", "The proc and verb paths the code writes as values, with their parameters' declared types (tools/analyze/src/gens/callable_procs.rs). Read only by the guard in code/engine/kernel/named_calls.dm.", sections);
+    }
+}
+
+/// Rows per part proc: one proc of every row is past what a compiled proc can hold (the native compiler's lists count to 65 535).
+const PART_ROWS: usize = 1000;
+
+/// Writes `/proc/<name>()`, the table built once (a static) by its part procs `<name>_part_<n>(table)` in order, each with at most
+/// [`PART_ROWS`] rows of one section; a guarded section's parts hold their rows inside the guard (an empty proc in the other builds).
+fn emit_table(out: &mut GenOut, name: &str, doc: &str, sections: Vec<(Option<String>, Vec<String>)>) {
+    let mut parts: Vec<(Option<String>, Vec<String>)> = Vec::new();
+    for (guard, lines) in sections {
+        for chunk in lines.chunks(PART_ROWS) {
+            parts.push((guard.clone(), chunk.to_vec()));
+        }
+    }
+    out.doc(doc);
+    out.line(format!("/proc/{name}()"));
+    out.line("	RETURN_TYPE(/alist)");
+    out.line("	var/static/alist/table");
+    out.line("	if(table)");
+    out.line("		return table");
+    out.line("	table = alist()");
+    for i in 1..=parts.len() {
+        out.line(format!("	{name}_part_{i}(table)"));
+    }
+    out.line("	return table");
+    out.blank();
+    for (i, (guard, lines)) in parts.into_iter().enumerate() {
+        out.line(format!("/proc/{name}_part_{}(alist/table)", i + 1));
+        if let Some(g) = &guard {
+            out.line(g.clone());
+        }
+        for l in lines {
+            out.line(l);
+        }
+        if guard.is_some() {
             out.line("#endif");
         }
-        if !bench_paths.is_empty() {
-            out.line(crate::sem::gen::BENCH_GUARD);
-            for l in bench_paths {
-                out.line(l);
-            }
-            out.line("#endif");
-        }
-        out.line("	return table");
         out.blank();
     }
+}
+
+/// The maps the build selects by a define: `maps/<dir>/` -> `USE_MAP_<X>`, from the `#ifdef USE_MAP_X` / `#include "../<dir>/<file>.dm"` pairs
+/// of `maps/~map_system/_map_selection.dm`.
+fn map_defines(root: &std::path::Path) -> Vec<(String, String)> {
+    let text = std::fs::read_to_string(root.join("maps/~map_system/_map_selection.dm")).unwrap_or_default();
+    let mut out = Vec::new();
+    let mut define: Option<String> = None;
+    for line in text.lines() {
+        let line = line.trim();
+        if let Some(d) = line.strip_prefix("#ifdef ") {
+            define = Some(d.trim().to_string());
+        } else if line.starts_with("#endif") {
+            define = None;
+        } else if let (Some(d), Some(rest)) = (&define, line.strip_prefix("#include \"../")) {
+            if let Some(dir) = rest.split('/').next().filter(|d| !d.is_empty() && !d.contains('"')) {
+                out.push((format!("maps/{dir}/"), d.clone()));
+            }
+        }
+    }
+    out
 }
 
 /// The builds a row belongs in, each including the ones before it.
