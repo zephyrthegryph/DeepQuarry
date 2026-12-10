@@ -144,7 +144,7 @@ CAPABILITIES(/obj/structure/janitorialcart)
 
 /obj/structure/janitorialcart/proc/interaction_drag(datum/act/op/A)
 	var/mob/living/user = A.actor
-	var/atom/movable/O = A.held
+	var/atom/movable/O = A.dragged
 	if (istype(O, /obj/structure/mopbucket) && !mybucket)
 		move_into(src, nameof(src.mybucket), O, user)
 		setTguiIcon("mybucket", mybucket)

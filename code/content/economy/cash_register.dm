@@ -134,7 +134,7 @@ CAPABILITIES(/obj/machinery/cash_register)
 
 /obj/machinery/cash_register/proc/interaction_drop(datum/act/op/A)
 	var/mob/user = A.actor
-	var/obj/dropping = A.held
+	var/obj/dropping = A.dragged
 	if(Adjacent(dropping) && Adjacent(user) && !user.stat)
 		attackby(dropping, user)
 	return OP_OK

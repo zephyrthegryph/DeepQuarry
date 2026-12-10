@@ -587,6 +587,7 @@ impl Vm {
         self.rand_u32() as f32 / 4_294_967_296.0f32
     }
 
+    #[inline]
     pub fn str_value(&mut self, id: StrId) -> Text {
         if let Some(t) = &self.texts[id.index()] {
             return t.clone();

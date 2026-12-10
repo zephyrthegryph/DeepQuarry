@@ -1394,22 +1394,22 @@
 		inside++
 	TEST_ASSERT_EQUAL(inside, 1, "one person fits")
 
-/// The large bag holds a dozen.
-/datum/unit_test/p2_closet/large_bag_holds_a_dozen
-/datum/unit_test/p2_closet/large_bag_holds_a_dozen/run_gate()
+/// The large bag holds six people: its grid is the largest, 12x10 cells, and a person takes 20 (4x5).
+/datum/unit_test/p2_closet/large_bag_holds_six
+/datum/unit_test/p2_closet/large_bag_holds_six/run_gate()
 	var/turf/at = tile(2, 2)
 	var/obj/structure/closet/body_bag/large/B = make(/obj/structure/closet/body_bag/large, at)
 	var/mob/living/carbon/human/H = person(tile(1, 2))
 	open_it(H, B)
 	var/list/people = list()
-	for(var/i in 1 to 13)
+	for(var/i in 1 to 7)
 		people += allocate(/mob/living/carbon/human, at)
 	close_it(H, B)
 	var/inside = 0
 	for(var/mob/living/carbon/human/P as anything in people)
 		if(P.loc == B)
 			inside++
-	TEST_ASSERT_EQUAL(inside, 11, "eleven fit (the capacity is one short of a dozen)")
+	TEST_ASSERT_EQUAL(inside, 6, "six fit (12x10 cells at 20 a person), the seventh stays out")
 
 /// A pen labels a bag: the person types the label; wirecutters cut it off.
 /datum/unit_test/p2_closet/pen_labels_a_bag

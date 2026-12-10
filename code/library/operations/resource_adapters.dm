@@ -26,10 +26,10 @@
 	name = "stack units"
 
 /datum/resource/stack/holder_of(datum/act/op/A)
-	return A.held
+	return A.held_provider()
 
 /datum/resource/stack/available(datum/act/op/A)
-	var/n = op_var(A.held, "amount")
+	var/n = op_var(A.held_provider(), "amount")
 	return isnum(n) ? n : 0
 
 /datum/resource/stack/commit(datum/reservation/R)
@@ -55,10 +55,11 @@
 	name = "item"
 
 /datum/resource/item/holder_of(datum/act/op/A)
-	return A.held
+	return A.held_provider()
 
 /datum/resource/item/available(datum/act/op/A)
-	return (A.held && !QDELETED(A.held)) ? 1 : 0
+	var/atom/movable/thing = A.held_provider()
+	return (thing && !QDELETED(thing)) ? 1 : 0
 
 /datum/resource/item/commit(datum/reservation/R)
 	var/atom/movable/AM = R.held

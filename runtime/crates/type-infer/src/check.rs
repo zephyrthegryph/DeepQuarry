@@ -114,7 +114,7 @@ fn load_table(m: &mut Model, t: &crate::table::Table) -> usize {
             m.vals[l] = val(k);
         }
     }
-    let gkeys = crate::table::global_keys(image);
+    let gkeys = image.global_keys();
     for (g, &l) in m.global_loc.clone().iter().enumerate() {
         if let Some(k) = t.globals.get(&gkeys[g]) {
             m.vals[l as usize] = val(k);

@@ -4591,12 +4591,68 @@ dependencies = [
  "rustydream-bworld",
  "rustydream-game-aot-s0",
  "rustydream-game-aot-s1",
+ "rustydream-game-aot-s10",
+ "rustydream-game-aot-s11",
+ "rustydream-game-aot-s12",
+ "rustydream-game-aot-s13",
+ "rustydream-game-aot-s14",
+ "rustydream-game-aot-s15",
+ "rustydream-game-aot-s16",
+ "rustydream-game-aot-s17",
+ "rustydream-game-aot-s18",
+ "rustydream-game-aot-s19",
  "rustydream-game-aot-s2",
+ "rustydream-game-aot-s20",
+ "rustydream-game-aot-s21",
+ "rustydream-game-aot-s22",
+ "rustydream-game-aot-s23",
+ "rustydream-game-aot-s24",
+ "rustydream-game-aot-s25",
+ "rustydream-game-aot-s26",
+ "rustydream-game-aot-s27",
+ "rustydream-game-aot-s28",
+ "rustydream-game-aot-s29",
  "rustydream-game-aot-s3",
+ "rustydream-game-aot-s30",
+ "rustydream-game-aot-s31",
+ "rustydream-game-aot-s32",
+ "rustydream-game-aot-s33",
+ "rustydream-game-aot-s34",
+ "rustydream-game-aot-s35",
+ "rustydream-game-aot-s36",
+ "rustydream-game-aot-s37",
+ "rustydream-game-aot-s38",
+ "rustydream-game-aot-s39",
  "rustydream-game-aot-s4",
+ "rustydream-game-aot-s40",
+ "rustydream-game-aot-s41",
+ "rustydream-game-aot-s42",
+ "rustydream-game-aot-s43",
+ "rustydream-game-aot-s44",
+ "rustydream-game-aot-s45",
+ "rustydream-game-aot-s46",
+ "rustydream-game-aot-s47",
+ "rustydream-game-aot-s48",
+ "rustydream-game-aot-s49",
  "rustydream-game-aot-s5",
+ "rustydream-game-aot-s50",
+ "rustydream-game-aot-s51",
+ "rustydream-game-aot-s52",
+ "rustydream-game-aot-s53",
+ "rustydream-game-aot-s54",
+ "rustydream-game-aot-s55",
+ "rustydream-game-aot-s56",
+ "rustydream-game-aot-s57",
+ "rustydream-game-aot-s58",
+ "rustydream-game-aot-s59",
  "rustydream-game-aot-s6",
+ "rustydream-game-aot-s60",
+ "rustydream-game-aot-s61",
+ "rustydream-game-aot-s62",
+ "rustydream-game-aot-s63",
  "rustydream-game-aot-s7",
+ "rustydream-game-aot-s8",
+ "rustydream-game-aot-s9",
 ]
 
 [[package]]
@@ -4616,7 +4672,167 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustydream-game-aot-s10"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s11"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s12"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s13"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s14"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s15"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s16"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s17"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s18"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s19"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
 name = "rustydream-game-aot-s2"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s20"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s21"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s22"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s23"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s24"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s25"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s26"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s27"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s28"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s29"
 version = "0.1.0"
 dependencies = [
  "rustydream-bvm",
@@ -4632,7 +4848,167 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustydream-game-aot-s30"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s31"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s32"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s33"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s34"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s35"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s36"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s37"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s38"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s39"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
 name = "rustydream-game-aot-s4"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s40"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s41"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s42"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s43"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s44"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s45"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s46"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s47"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s48"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s49"
 version = "0.1.0"
 dependencies = [
  "rustydream-bvm",
@@ -4648,6 +5024,86 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustydream-game-aot-s50"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s51"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s52"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s53"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s54"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s55"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s56"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s57"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s58"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s59"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
 name = "rustydream-game-aot-s6"
 version = "0.1.0"
 dependencies = [
@@ -4656,7 +5112,55 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustydream-game-aot-s60"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s61"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s62"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s63"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
 name = "rustydream-game-aot-s7"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s8"
+version = "0.1.0"
+dependencies = [
+ "rustydream-bvm",
+ "rustydream-bworld",
+]
+
+[[package]]
+name = "rustydream-game-aot-s9"
 version = "0.1.0"
 dependencies = [
  "rustydream-bvm",

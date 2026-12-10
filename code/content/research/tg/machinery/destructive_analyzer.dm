@@ -132,7 +132,7 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
 ///////////////////////////////////////////////////////////////////////////////////////////////////////
 /obj/machinery/rnd/destructive_analyzer/proc/interaction_recycle(datum/act/op/A)
 	var/mob/living/user = A.actor
-	var/obj/item/storage/part_replacer/replacer = A.held
+	var/obj/item/storage/part_replacer/replacer = A.dragged
 	replacer.hide_from(user)
 	if(!rped_recycler_ready)
 		to_chat(user, span_notice("\The [src]'s stock parts recycler isn't ready yet."))

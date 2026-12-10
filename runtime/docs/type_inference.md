@@ -668,7 +668,7 @@ nothing and the local `D` was inferred null only. The test now narrows only when
 **Lane 4 run** (table `data/tbr/ti9/today.table`, the image with bounded reads): 110 100 160 stores checked, **0** violating
 locations. A first run (with fields and globals proven for the first time) found 24, all globals named `data`, `made`,
 `pristine`, `punctuation`, `whitespace`, `empty`: the statics of several procs, which share a name; the table keyed globals by
-name, so each took the join of the others' kinds. Same-named globals are now keyed `<name>#<n>` (`table::global_keys`).
+name, so each took the join of the others' kinds. Same-named globals are now keyed `<name>#<n>` (`ProgramImage::global_keys`).
 
 **Lane 2 run** (the today table with list elements followed, `data/ti2/runs/today.table`; `explore` built with
 `--features infer-check`; the focus-list boot):

@@ -16,7 +16,7 @@
 	var/obj/machinery/transhuman/resleever/pod = allocate(/obj/machinery/transhuman/resleever, T)
 	var/datum/interim_resleever_actor_probe/probe = allocate(/datum/interim_resleever_actor_probe)
 	observe(pod, /datum/act/insert, probe, instead(then(TYPE_PROC_REF(/datum/interim_resleever_actor_probe, on_insert))))
-	TEST_ASSERT_EQUAL(test_op_handler(pod, "resleever_interaction_drag", actor, patient), OP_OK, "Dragging the patient through the public interaction must succeed")
+	TEST_ASSERT_EQUAL(test_drag_handler(pod, "resleever_interaction_drag", actor, patient), OP_OK, "Dragging the patient through the public interaction must succeed")
 	TEST_ASSERT_EQUAL(probe.last_actor_ref, REF(actor), "The drag initiator must reach the real insertion boundary")
 	TEST_ASSERT_EQUAL(probe.insert_count, 1, "The successful drag must attempt exactly one insertion")
 	TEST_ASSERT_EQUAL(pod.get_occupant(), patient, "The machine must record the inserted patient")

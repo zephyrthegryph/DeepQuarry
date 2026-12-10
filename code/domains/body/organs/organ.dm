@@ -483,7 +483,7 @@
 /// does the bookkeeping, afflictions travel with it and a vital loss kills.
 /// Forced: removal is a command, not a request. Returns TRUE if it came out.
 /obj/item/organ/proc/removed(mob/living/user)
-	var/mob/living/M = owner
+	var/mob/living/M = body_mob()
 	if(!M)
 		return FALSE
 	if(user && vital)
