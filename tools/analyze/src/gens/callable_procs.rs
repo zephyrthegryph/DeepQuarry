@@ -253,42 +253,175 @@ impl Generator for CallableProcs {
             sections.push((Some(format!("#if defined({define})")), std::mem::take(lines)));
         }
         emit_table(out, "callable_paths", "The proc and verb paths the code writes as values, with their parameters' declared types (tools/analyze/src/gens/callable_procs.rs). Read only by the guard in code/engine/kernel/named_calls.dm.", sections);
+
+        // The global initializers, called directly in the order `typesof(/datum/controller/global_vars/proc)` lists them (the order they are
+        // declared in, which the model's proc table keeps): `GLOBAL_INIT_STEP(X)` (code/defines/host/__globals.dm) times one and warns when it
+        // sleeps. A static call per global, no proc named at run time.
+        let mut steps: Vec<(Option<String>, String)> = Vec::new();
+        if let Some(t) = sem.ty("/datum/controller/global_vars") {
+            for (pname, tp) in t.get().procs.iter() {
+                let Some(var) = pname.as_str().strip_prefix("InitGlobal") else { continue };
+                let Some(v) = tp.value.iter().find(|v| !v.location.is_builtins()) else { continue };
+                let guard = match build_of(v) {
+                    None => continue,
+                    Some(Some(define)) => Some(format!("#if defined({define})")),
+                    Some(None) => match class_of(true, "/datum/controller/global_vars", v, &Vec::new()) {
+                        PROD => None,
+                        TEST => Some(crate::sem::gen::TEST_GUARD.to_string()),
+                        _ => Some(crate::sem::gen::BENCH_GUARD.to_string()),
+                    },
+                };
+                steps.push((guard, var.to_string()));
+            }
+        }
+        // In part procs of at most GLOBAL_STEPS steps: a compiled proc's tables count to 65 535.
+        let chunks: Vec<&[(Option<String>, String)]> = steps.chunks(GLOBAL_STEPS).collect();
+        out.doc("Runs every global's initializer, in declaration order (tools/analyze/src/gens/callable_procs.rs); /datum/controller/global_vars/Initialize() calls it.");
+        out.line("/datum/controller/global_vars/proc/init_all_globals()");
+        for i in 1..=chunks.len() {
+            out.line(format!("	init_all_globals_part_{i}()"));
+        }
+        out.blank();
+        for (i, chunk) in chunks.iter().enumerate() {
+            out.line(format!("/datum/controller/global_vars/proc/init_all_globals_part_{}()", i + 1));
+            out.line("	var/start_tick");
+            out.line("#if defined(BENCHMARK) || defined(SPACEMAN_DMM)");
+            out.line("	var/started");
+            out.line("	var/mb_before");
+            out.line("#endif");
+            let mut open: Option<String> = None;
+            for (guard, var) in chunk.iter() {
+                if *guard != open {
+                    if open.is_some() {
+                        out.line("#endif");
+                    }
+                    if let Some(g) = guard {
+                        out.line(g.clone());
+                    }
+                    open = guard.clone();
+                }
+                out.line(format!("	GLOBAL_INIT_STEP({var})"));
+            }
+            if open.is_some() {
+                out.line("#endif");
+            }
+            out.blank();
+        }
+
+        // The plan dispatchers: each proc whose `PLANNED_CALL(target, name)` (code/defines/engine/planned_calls.dm) calls by a name a plan row
+        // read from a proc-ref slot. runtime/crates/type-infer (`guard.rs`) reads this list and bounds their calls by name by the callable names.
+        let mut planned: Vec<String> = Vec::new();
+        for home in PLANNED_HOMES {
+            let Some(f) = cx.tree.get(home) else { continue };
+            let mut def: Option<String> = None;
+            for line in f.text().lines() {
+                if line.starts_with('/') {
+                    if let Some(i) = line.find('(') {
+                        def = Some(proc_literal(&line[..i]));
+                    }
+                }
+                if line.contains("PLANNED_CALL(") && !line.trim_start().starts_with("//") {
+                    if let Some(d) = &def {
+                        if !planned.contains(d) {
+                            planned.push(d.clone());
+                        }
+                    }
+                }
+            }
+        }
+        out.doc("The procs that call by a name read from a proc-ref slot (PLANNED_CALL(); tools/analyze/src/gens/callable_procs.rs). Read only by runtime/crates/type-infer.");
+        out.line("/proc/planned_dispatchers()");
+        out.line(format!("	return list({})", planned.join(", ")));
+        out.blank();
     }
 }
 
-/// Rows per part proc: one proc of every row is past what a compiled proc can hold (the native compiler's lists count to 65 535).
-const PART_ROWS: usize = 1000;
+/// The files whose procs may write `PLANNED_CALL()`: the plan dispatchers (the `open_call` lint's rule `planned`).
+pub const PLANNED_HOMES: &[&str] = &["code/engine/lifeforms/setup.dm", "code/engine/lifeforms/per_type.dm", "code/world/systems/atoms_init.dm"];
 
-/// Writes `/proc/<name>()`, the table built once (a static) by its part procs `<name>_part_<n>(table)` in order, each with at most
-/// [`PART_ROWS`] rows of one section; a guarded section's parts hold their rows inside the guard (an empty proc in the other builds).
+/// The DM constant of a proc defined by `def` (a definition line up to its `(`): `/T/x` is `/T/proc/x`.
+fn proc_literal(def: &str) -> String {
+    if def.contains("/proc/") || def.contains("/verb/") {
+        return def.to_string();
+    }
+    match def.rsplit_once('/') {
+        Some(("", name)) => format!("/proc/{name}"),
+        Some((head, name)) => format!("{head}/proc/{name}"),
+        None => def.to_string(),
+    }
+}
+
+/// Global initializers per part proc of `init_all_globals()`.
+const GLOBAL_STEPS: usize = 250;
+
+/// The buckets a table is split into: a lookup builds only the bucket of its key, so a world that looks up a few names never builds the
+/// rest (the whole table is tens of thousands of rows).
+const BUCKETS: usize = 1024;
+
+/// The bucket of a key, as the generated lookup computes it in DM: `(length(k) * 7 + text2ascii(k, 1) + text2ascii(k, length(k))) % 1024 + 1`
+/// (a proc path's key is its text). Keys are ASCII.
+fn bucket(key: &str) -> usize {
+    let b = key.as_bytes();
+    if b.is_empty() {
+        return 1;
+    }
+    (b.len() * 7 + b[0] as usize + b[b.len() - 1] as usize) % BUCKETS + 1
+}
+
+/// The key a row line `\ttable[<key>] = ...` writes, as text: a name without its quotes, a proc path as written.
+fn line_key(line: &str) -> &str {
+    let rest = line.trim_start().strip_prefix("table[").unwrap_or("");
+    let end = rest.find("] =").unwrap_or(rest.len());
+    rest[..end].trim_matches('"')
+}
+
+/// Writes `/proc/<name>(key)`: the row of one key, null when it has none. The rows sit in part procs `<name>_part_<n>(table)`, one per
+/// bucket ([`bucket`]), each holding its sections' rows in order, a guarded section's inside its guard; the first lookup in a bucket runs its
+/// part proc. runtime/crates/type-infer reads every part proc's rows.
 fn emit_table(out: &mut GenOut, name: &str, doc: &str, sections: Vec<(Option<String>, Vec<String>)>) {
-    let mut parts: Vec<(Option<String>, Vec<String>)> = Vec::new();
+    let mut parts: Vec<Vec<(Option<String>, String)>> = vec![Vec::new(); BUCKETS];
     for (guard, lines) in sections {
-        for chunk in lines.chunks(PART_ROWS) {
-            parts.push((guard.clone(), chunk.to_vec()));
+        for l in lines {
+            parts[bucket(line_key(&l)) - 1].push((guard.clone(), l));
         }
     }
     out.doc(doc);
-    out.line(format!("/proc/{name}()"));
-    out.line("	RETURN_TYPE(/alist)");
-    out.line("	var/static/alist/table");
-    out.line("	if(table)");
-    out.line("		return table");
-    out.line("	table = alist()");
-    for i in 1..=parts.len() {
-        out.line(format!("	{name}_part_{i}(table)"));
-    }
-    out.line("	return table");
+    out.line(format!("/proc/{name}(key)"));
+    out.line("	var/static/list/table = list()");
+    out.line("	var/static/list/built");
+    out.line("	if(!built)");
+    out.line("		built = list()");
+    out.line(format!("		built.len = {BUCKETS}"));
+    out.line("	var/text = \"[key]\"");
+    out.line(format!("	var/at = (length(text) * 7 + text2ascii(text, 1) + text2ascii(text, length(text))) % {BUCKETS} + 1"));
+    out.line("	if(!built[at])");
+    out.line("		built[at] = TRUE");
+    out.line(format!("		{name}_bucket(at, table)"));
+    out.line("	return table[key]");
     out.blank();
-    for (i, (guard, lines)) in parts.into_iter().enumerate() {
-        out.line(format!("/proc/{name}_part_{}(alist/table)", i + 1));
-        if let Some(g) = &guard {
-            out.line(g.clone());
-        }
-        for l in lines {
+    out.line(format!("/proc/{name}_bucket(at, list/table)"));
+    out.line("	switch(at)");
+    for i in 1..=BUCKETS {
+        out.line(format!("		if({i})"));
+        out.line(format!("			{name}_part_{i}(table)"));
+    }
+    out.blank();
+    for (i, lines) in parts.into_iter().enumerate() {
+        out.line(format!("/proc/{name}_part_{}(list/table)", i + 1));
+        let mut open: Option<String> = None;
+        for (guard, l) in lines {
+            if guard != open {
+                if open.is_some() {
+                    out.line("#endif");
+                }
+                if let Some(g) = &guard {
+                    out.line(g.clone());
+                }
+                open = guard;
+            }
             out.line(l);
         }
-        if guard.is_some() {
+        if open.is_some() {
             out.line("#endif");
         }
         out.blank();

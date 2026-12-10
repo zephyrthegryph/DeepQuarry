@@ -59,3 +59,27 @@
 	TEST_ASSERT_NULL(named_call_admin_refusal(P, TYPE_PROC_REF(/datum/named_guard_probe, named_guard_typed), list(P, 4)), "arguments to a callable proc are checked and admitted")
 	TEST_ASSERT_NOTNULL(named_call_admin_refusal(P, TYPE_PROC_REF(/datum/named_guard_probe, named_guard_typed), list(4, 4)), "a mismatched argument is refused for an admin too")
 	qdel(P)
+
+/// The generated init_all_globals() runs every managed global's initializer in the order typesof() lists them, as the by-name loop did.
+/datum/unit_test/global_init_order_is_typesof_order/Run()
+	var/list/ran_set = list()
+	for(var/global_name in GLOB.gvars_datum_init_order)
+		ran_set[global_name] = TRUE
+	var/list/expected = list()
+	var/list/expected_set = list()
+	for(var/I in typesof(/datum/controller/global_vars/proc))
+		var/name = replacetext("[I]", "/datum/controller/global_vars/proc/", "")
+		if(findtext(name, "InitGlobal") == 1)
+			var/global_name = copytext(name, length("InitGlobal") + 1)
+			if(ran_set[global_name])
+				expected += global_name
+				expected_set[global_name] = TRUE
+	var/list/ran = list()
+	for(var/global_name in GLOB.gvars_datum_init_order)
+		if(expected_set[global_name])
+			ran += global_name
+	TEST_ASSERT_EQUAL(length(ran), length(expected), "every managed global ran once")
+	for(var/i in 1 to length(expected))
+		if(ran[i] != expected[i])
+			TEST_FAIL("global [i] ran as [ran[i]], typesof() lists [expected[i]] there")
+			return
