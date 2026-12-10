@@ -115,6 +115,10 @@ impl LinkSession {
     /// snapshot, `LinkSession::clone`, on a thread of its own). `None` when the state is not one a request left whole (a
     /// held row whose key or spelling the session does not count).
     pub fn to_parts(&self) -> Option<SessionParts> {
+        self.to_parts_until(&|| false)
+    }
+    /// `to_parts`, given up (`None`) as soon as `stop` answers true: a background writer stops when a request arrives.
+    pub fn to_parts_until(&self, stop: &dyn Fn() -> bool) -> Option<SessionParts> {
         let mut keys: Vec<Key> = self.indexes.keys().chain(self.refs.keys()).copied().collect();
         keys.sort_unstable();
         keys.dedup();
@@ -125,7 +129,10 @@ impl LinkSession {
             content_lengths: Vec::with_capacity(keys.len()),
             ..SessionParts::default()
         };
-        for key in &keys {
+        for (at, key) in keys.iter().enumerate() {
+            if at % 4096 == 0 && stop() {
+                return None;
+            }
             parts.indexes.push(self.indexes.get(key).copied().unwrap_or(NONE));
             parts.refs.push(self.refs.get(key).copied().unwrap_or(NONE));
             match self.content.get(key) {
@@ -169,7 +176,10 @@ impl LinkSession {
         parts.class_order = self.class_order.as_ref().map(|order| order.to_vec());
         parts.strip_debug_ops = self.strip_debug_ops;
         parts.generation = self.generation;
-        for contributor in self.order.iter() {
+        for (at, contributor) in self.order.iter().enumerate() {
+            if at % 1024 == 0 && stop() {
+                return None;
+            }
             let source = self.contributors.get(&contributor.id)?;
             let mut inventory = LinkInventory::default();
             source.rows(&mut inventory);

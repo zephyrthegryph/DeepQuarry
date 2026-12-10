@@ -4974,8 +4974,17 @@ State of `tools/dmb-incremental-21` (pool-c1), on top of the handover above (not
 - f63c9548e88, f2243fc50be: dm-link stored parts (`session_store.rs`), `RetainedBindings::restored`, `session_snapshot`.
 - c4664fb804a: dmbc `link_session_store.rs` (file format, test), `BuildHost::restore_link_session` (called before
   `procedure_memo`), the write in `spill_patch_bases` (exit and idle tiers), `.link` files under the spill eviction.
-  Decision: written when a session is dropped, not after every whole compile: with the patchers off every request is a
-  whole compile, and `to_parts` canonical-encodes every key's content (seconds of CPU and 0.1-0.2 GB of disk per write).
+  When it is written (coordinator ruling, 2026-12-10, replacing "on drop only": a daemon killed, rebooted or replaced by
+  a compiler publish never drops its session cleanly): (a) on drop (exit, retire, idle session release), synchronously;
+  (b) after 30 s idle (the housekeeping pass's first idle tier, `EXECUTOR_IDLE`), on a `THREAD_PRIORITY_LOWEST` thread
+  from a snapshot (`BuildHost::store_link_session_in_background`). (b) gives up as soon as a request starts
+  (`restore_link_session` moves `LinkWriter::requests`; `to_parts_until` checks every 4096 keys and 1024 contributors, and
+  the writer checks again before the rename), leaving the previous file: the temp file is renamed over it only when whole,
+  and the header's version, counts and blob digests reject anything torn. Neither writes a state this host already
+  stored or restored (`LinkWriter::stored`: variant key and session generation). Not after every request: `to_parts`
+  canonical-encodes every key's content. To measure with the first build: the write's cost (wall, CPU, MB), and a hot
+  edit arriving mid-write (it must not be slower than one with no write). If the write is cheap enough once only the
+  changed contributors' rows are rewritten in place, prefer that and record it here.
 - None of these four commits is compiled yet (cargo hold). The next cargo batch: `cargo check -p dmbc`, `cargo test -p
   dm-link`, `cargo test -p dmbc --lib -- link_session_store declaration_switch` (the loop), then the full lib tests.
 

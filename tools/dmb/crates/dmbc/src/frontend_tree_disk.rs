@@ -236,7 +236,7 @@ impl dm_tree::frontend::StoredTrees for FrontendTreeDisk {
 
 /// THREAD_PRIORITY_LOWEST for the encode thread: it must not take time from the request's lowering workers.
 #[cfg(windows)]
-fn lower_current_thread() {
+pub(crate) fn lower_current_thread() {
     use std::ffi::c_void;
     #[link(name = "kernel32")]
     extern "system" {
@@ -249,4 +249,4 @@ fn lower_current_thread() {
     }
 }
 #[cfg(not(windows))]
-fn lower_current_thread() {}
+pub(crate) fn lower_current_thread() {}
