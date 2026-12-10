@@ -22,7 +22,7 @@
 	COOLDOWN_DECLARE(heal_cooldown)
 
 	///If we're emagged or not.
-	var/emagged
+	var/emagged as num|null
 
 
 /obj/item/clothing/suit/lasertag/proc/on_emag(datum/act/op/A)

@@ -16,7 +16,7 @@
 	var/list/tracking_devices
 	var/list/showing_tracked_names
 	var/obj/compass_holder/compass
-	var/theme
+	var/theme as text|null
 
 	///Var for attack_self chain
 	var/special_handling = FALSE as num

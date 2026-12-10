@@ -174,7 +174,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	part_name = "req"
 	stages = PART_STAGE_REQUIRE
 	/// The reason when the entry names none.
-	var/default_reason = /datum/msg/req_failed
+	var/default_reason = /datum/msg/req_failed //: path
 	/// Whether the answer depends on who acts. The actorless contract (admission.md D2i): a part that does holds when there is no actor (a system
 	/// mover: a conveyor, Bumped, Cross), while the parts that read the holder or the candidate still answer.
 	var/reads_actor = FALSE as num

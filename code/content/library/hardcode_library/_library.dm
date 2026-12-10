@@ -10,7 +10,7 @@
 	icon_state = "book"
 
 	// This is the ckey of the book's author.
-	var/origkey = null
+	var/origkey = null as text|null
 	author = "UNKNOWN"
 
 /obj/item/book/custom_library/fiction
@@ -36,7 +36,7 @@
 	icon_state = "book"
 
 	// This is the ckey of the book's author.
-	var/origkey = null
+	var/origkey = null as text|null
 	author = "UNKNOWN"
 
 	page = 1 //current page

@@ -5,7 +5,7 @@
 	icon_state = "std_module"
 	w_class = ITEMSIZE_NO_CONTAINER
 	item_state = "std_mod"
-	var/pto_type = null
+	var/pto_type = null as text|null
 	var/hide_on_manifest = FALSE as num
 	var/list/channels
 	var/list/networks
@@ -36,12 +36,12 @@
 	// Bookkeeping
 	var/list/original_languages
 	var/list/added_networks
-	var/ui_theme
-	var/idcard_type = /obj/item/card/id/synthetic
+	var/ui_theme as text|null
+	var/idcard_type = /obj/item/card/id/synthetic //: path
 
 	// Module capabilities other systems read, instead of checking module types.
 	/// Staffing key this module counts toward for event weighting (DEPARTMENT_* or job title). Null for none.
-	var/staffing_role
+	var/staffing_role as text|null
 	/// Can name door and windoor assemblies.
 	var/names_assemblies = FALSE as num
 	/// Accepts trash fed to it.

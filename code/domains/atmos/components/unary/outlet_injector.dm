@@ -19,7 +19,7 @@
 	init_volume_rate = 50	//flow rate limit, L/s: the Rust-owned setting (get_volume_rate() / set_volume_rate())
 
 	var/frequency = ZERO_FREQ as num
-	var/id = null
+	var/id = null as text|null
 	var/datum/radio_frequency/radio_connection
 
 	level = 1

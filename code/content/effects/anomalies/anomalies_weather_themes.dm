@@ -1,7 +1,7 @@
 /datum/anomalous_weather
 	var/name = "Unnamed Weather" as text
 	var/icon = 'icons/effects/weather.dmi'
-	var/icon_state = null
+	var/icon_state = null as text|null
 	var/reagent_id
 	var/weather_colour //: text
 
@@ -12,7 +12,7 @@
 	var/patter_message = "Something patters softly onto your umbrella. You're not quite sure of what it is, actually." as text
 	var/drench_message = "You're getting... Wet?" as text
 
-	var/sounds = null
+	var/sounds = null //: path|null
 	var/datum/looping_sound/loop_sounds = null
 
 CAPABILITIES(/datum/anomalous_weather)

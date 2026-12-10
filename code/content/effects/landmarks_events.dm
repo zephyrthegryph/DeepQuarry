@@ -17,7 +17,7 @@ Admin verb is called by code\modules\admin\verbs\event_triggers.dm
 	var/isLoud = FALSE as num
 	var/isNarrate = FALSE as num
 	/// The setup questions set_vars() asks.
-	var/setup_flow = /datum/prompt/text/event_trigger_setup/name
+	var/setup_flow = /datum/prompt/text/event_trigger_setup/name //: path
 
 CAPABILITIES(/obj/effect/landmark/event_trigger)
 	derives(nameof(coordinates), PROC_REF(placed_at))

@@ -14,11 +14,11 @@
 	var/priority_mode = FALSE as num							// Flag to block buttons from calling the elevator if in priority mode.
 	var/fire_mode = FALSE as num								// Flag to indicate firefighter mode is active.
 
-	var/tmp/moving_upwards
+	var/tmp/moving_upwards as num|null
 	COOLDOWN_TMP_DECLARE(next_process) // world.time process() should next do something
 
 /// Used for controller processing: lift_step() drives the lift while set (every()).
-/datum/turbolift/var/tmp/busy_state
+/datum/turbolift/var/tmp/busy_state as num|null
 
 CAPABILITIES(/datum/turbolift)
 	owns_one(nameof(control_panel_interior), /obj/structure/lift/panel)

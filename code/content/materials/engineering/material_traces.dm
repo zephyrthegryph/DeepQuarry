@@ -7,8 +7,8 @@
 
 /datum/material_trace
 	/// The substance's id: a material name or a reagent id (the composition key).
-	var/id
-	var/label
+	var/id as text|null
+	var/label as text|null
 	/// What each percent of the batch's mass does: card stat or trait id -> change (negative lowers it).
 	var/list/effects
 	/// The share, percent, past which more of the substance changes nothing more (it is an alloying ingredient by then).
@@ -18,7 +18,7 @@
 	/// A hot vacuum degasses it.
 	var/degasses = FALSE as num
 	/// The contaminant reagent this trace is (the chemistry's name for it), or null for a trace with no contaminant of its own (slag, a gas).
-	var/contaminant
+	var/contaminant as text|null
 	/// Other contaminants that become this trace when they are poured into a melt: contaminant id -> the share of the amount that stays (the rest burns off).
 	var/list/absorbs
 	/// How far each refining step takes it down: MATERIAL_REFINE_* -> the lowest percent of the batch the step leaves (a step never takes it to nothing).

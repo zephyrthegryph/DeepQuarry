@@ -37,7 +37,7 @@
 	/// The clothing item this modifier was applied to.
 	var/tmp/obj/item/clothing/target
 	/// The registry key ("[accessory ref]:[clothing ref]") this modifier was registered under.
-	var/registry_key
+	var/registry_key as text|null
 
 CAPABILITIES(/datum/accessory_stat_modifier)
 	ref_one(nameof(target), /obj/item/clothing)

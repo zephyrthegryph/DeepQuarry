@@ -1,5 +1,5 @@
 //! `explore <game.dmb|img>`: boot the program and print every stage and every distinct runtime error site.
-//! Environment: `BWORLD_PARAMS` (`a=b&c=d`, the world params), `BWORLD_TIMEOUT` (seconds of real time to run; 600 at most, the default), `BWORLD_MAX_TICK` (stop when world.time passes it), `BWORLD_RSC` (the `.rsc`).
+//! Environment: `BWORLD_PARAMS` (`a=b&c=d`, the world params), `BWORLD_TIMEOUT` (seconds of real time to run; 600 at most, the default), `BWORLD_MAX_TICK` (stop when world.time passes it), `BWORLD_RSC` (the `.rsc`, a Windows path such as `$(pwd -W)/x.rsc`: a named file that does not exist fails the boot).
 //! `BVM_PROFILE=1` also counts heap allocations by opcode (`[profile] ... allocations by opcode`): this binary's allocator counts
 //! every allocation into `rustydream_bvm::ALLOCATIONS` while `rustydream_bvm::COUNT_ALLOCATIONS` is set.
 
@@ -27,6 +27,9 @@ unsafe impl std::alloc::GlobalAlloc for CountingAlloc {
 static ALLOC: CountingAlloc = CountingAlloc;
 
 fn main() {
+    // The generated native bodies (`runtime/docs/aot.md`): `Runner::new` installs what is registered.
+    #[cfg(feature = "aot")]
+    rustydream_bworld::aot::register(rustydream_game_aot::world_entries);
     if std::env::var_os("BVM_PROFILE").is_some() {
         rustydream_bvm::COUNT_ALLOCATIONS.store(true, std::sync::atomic::Ordering::Relaxed);
     }

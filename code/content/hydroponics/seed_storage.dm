@@ -1,6 +1,6 @@
 /datum/seed_pile
 	var/name
-	var/amount
+	var/amount as num|null
 	var/tmp/datum/seed/seed_type_static	// Keeps track of what our seed is
 	var/list/obj/item/seeds/seeds // Tracks actual objects contained in the pile
 	var/ID

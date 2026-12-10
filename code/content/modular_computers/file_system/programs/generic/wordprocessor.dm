@@ -10,9 +10,9 @@
 
 	var/browsing = FALSE as num
 	var/open_file
-	var/loaded_data
-	var/error
-	var/is_edited
+	var/loaded_data as text|null
+	var/error as text|null
+	var/is_edited as num|null
 
 	usage_flags = PROGRAM_ALL
 	category = PROG_OFFICE

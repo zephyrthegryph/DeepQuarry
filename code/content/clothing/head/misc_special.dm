@@ -261,10 +261,10 @@ CAPABILITIES(/obj/item/clothing/head/santa/green)
 	var/tension_threshold = 125 as num
 	var/cooldown = null // world.time of when this was last triggered.
 	var/cooldown_duration = 3 MINUTES as num // How long the cooldown should be.
-	var/flavor_equip = null // Message displayed to someone who puts this on their head. Drones don't get a message.
-	var/flavor_unequip = null // Ditto, but for taking it off.
-	var/flavor_drop = null // Ditto, but for dropping it.
-	var/flavor_activate = null // Ditto, for but activating.
+	var/flavor_equip = null as text|null // Message displayed to someone who puts this on their head. Drones don't get a message.
+	var/flavor_unequip = null as text|null // Ditto, but for taking it off.
+	var/flavor_drop = null as text|null // Ditto, but for dropping it.
+	var/flavor_activate = null as text|null // Ditto, for but activating.
 	var/brainloss_cost = 3 as num // Whenever it activates, inflict this much brainloss on the wearer, as its not good for the mind to wear things that manipulate it.
 
 /// Put on a sentient wearer's head (and not yet dropped): it watches the wearer's tension.

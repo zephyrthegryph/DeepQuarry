@@ -6,7 +6,7 @@
 	icon = 'icons/mob/species/teshari/synth_facemask.dmi'
 	icon_override = 'icons/mob/species/teshari/synth_facemask.dmi'
 	icon_state = "synth_facemask"
-	var/lstat
+	var/lstat as num|null
 	var/visor_state = "Neutral" as text //Separating this from lstat so that it could potentially be used for an override system or something
 	resistance_flags = FIRE_PROOF | ACID_PROOF | INDESTRUCTIBLE | BOMB_PROOF |FREEZE_PROOF
 

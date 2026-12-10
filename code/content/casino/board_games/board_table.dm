@@ -61,7 +61,7 @@ CAPABILITIES(/obj/structure/casino_table/board_game)
 	set_icon_state(game_ui.table_icon)
 
 /datum/board_game
-	var/name
+	var/name as text|null
 	var/tmp/atom/parent
 	var/game_state = GAME_SETUP as num
 	var/table_icon = "gamble_preview" as text

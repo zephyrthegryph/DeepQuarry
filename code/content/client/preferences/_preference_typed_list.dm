@@ -23,7 +23,7 @@
 	abstract_type = /datum/preference/typed_list
 
 	/// All entries must be a typepath descending from this. Required.
-	var/entry_base_type = null
+	var/entry_base_type = null //: path|null
 
 /datum/preference/typed_list/create_default_value()
 	return list()

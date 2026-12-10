@@ -10,7 +10,7 @@
  */
 
 /datum/rig_vision
-	var/mode
+	var/mode as text|null
 	var/obj/item/clothing/glasses/glasses
 
 CAPABILITIES(/datum/rig_vision)
@@ -82,7 +82,7 @@ CAPABILITIES(/datum/rig_vision)
 	/// The module's own /datum/rig_vision instances.
 	var/list/vision_modes
 
-	var/vision_index
+	var/vision_index as num|null
 
 CAPABILITIES(/obj/item/rig_module/vision)
 	per_type(nameof(vision_mode_types), PROC_REF(build_vision_mode_types), copy_on_write = TRUE)

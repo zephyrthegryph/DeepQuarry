@@ -16,7 +16,7 @@
 	var/list/plane_slots		//But only if it's equipped into this specific slot
 
 	var/ear_protection = 0 as num
-	var/blood_sprite_state
+	var/blood_sprite_state as text|null
 
 	var/update_icon_define = null	// Only needed if you've got multiple files for the same type of clothing
 

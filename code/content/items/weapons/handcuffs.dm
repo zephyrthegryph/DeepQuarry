@@ -6,7 +6,7 @@
 	icon_state = "handcuff"
 	w_class = ITEMSIZE_SMALL
 	MATERIAL_BULK(MAT_STEEL, 500)
-	var/elastic
+	var/elastic as num|null
 	var/dispenser = 0 as num
 	var/breakouttime = 1200 as num //Deciseconds = 120s = 2 minutes
 	var/cuff_sound = SFX_WEAPONS_HANDCUFFS as text

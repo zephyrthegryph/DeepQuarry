@@ -21,10 +21,10 @@
 	var/datum/omni_port/output
 
 	//setup tags for initial concentration values (must be decimal)
-	var/tag_north_con
-	var/tag_south_con
-	var/tag_east_con
-	var/tag_west_con
+	var/tag_north_con as num|null
+	var/tag_south_con as num|null
+	var/tag_east_con as num|null
+	var/tag_west_con as num|null
 
 	var/max_flow_rate = 200 as num
 	var/set_flow_rate = 200 as num

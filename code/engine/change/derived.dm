@@ -151,9 +151,9 @@
 /// One derive() value of a type.
 /datum/derived_var
 	var/name
-	var/proc_name
+	var/proc_name as text|null
 	/// DEP_* bit of this value in refresh_queued.
-	var/bit
+	var/bit as num|null
 	/// The plain var reads (text), for ordering values that read other values.
 	var/list/local_reads
 

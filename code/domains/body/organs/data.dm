@@ -11,10 +11,10 @@
 	VAR_PRIVATE/list/cached_species_vars
 
 	// Dna
-	var/unique_enzymes
-	var/b_type
+	var/unique_enzymes as text|null
+	var/b_type as text|null
 	var/body_gender
-	var/digitigrade
+	var/digitigrade as num|null
 	var/list/skin_color
 	var/list/hair_color
 

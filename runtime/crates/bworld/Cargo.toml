@@ -8,8 +8,6 @@ description = "World model built from a ProgramImage: types, globals, map, and t
 [dependencies]
 rustydream-image = { path = "../image" }
 rustydream-bvm = { path = "../bvm" }
-# Generated native bodies (AOT, `runtime/docs/aot.md`), installed by `Runner::new` with the `aot` feature.
-rustydream-game-aot = { path = "../game-aot", optional = true }
 # The test-only store check of the type inference (`runtime/docs/type_inference.md` section 9), with `infer-check`.
 rustydream-type-infer = { path = "../type-infer", optional = true }
 # The game's replacement table (`runtime/docs/replacements.md`), installed at boot.
@@ -28,12 +26,16 @@ rustydream-natives-verdigris = { path = "../natives-verdigris" }
 vg-host = { path = "../../../verdigris/host", default-features = false, features = ["inproc"] }
 
 [features]
-# Install the generated native bodies of `game-aot` (`runtime/tools/aot_build.sh`); without it every proc is interpreted.
-aot = ["dep:rustydream-game-aot"]
+# The examples (`explore`, `hostconf`) register the generated native bodies of `game-aot` (`runtime/tools/aot_build.sh`) before
+# `Runner::new` installs them; without it every proc is interpreted. `game-aot` depends on this crate (its shards instantiate the
+# bodies for `World`), so it is a dev-dependency the examples use, not a dependency of the library.
+aot = []
 # Test only, never in a normal build: check every store against the inferred kinds (`BVM_INFER_CHECK=<image>`).
 infer-check = ["dep:rustydream-type-infer", "rustydream-type-infer/check", "rustydream-bvm/infer-check"]
 
 [dev-dependencies]
+# The generated bodies the examples register with the `aot` feature (`src/aot.rs`).
+rustydream-game-aot = { path = "../game-aot" }
 # Capture parsing for the network replay tests (`tests/net_login.rs`): an in-tree crate, no new dependency.
 rustydream-conformance = { path = "../conformance" }
 serde_json.workspace = true

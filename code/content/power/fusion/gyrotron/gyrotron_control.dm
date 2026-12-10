@@ -5,7 +5,7 @@
 	icon_keyboard = "generic_key"
 	icon_screen = "mass_driver"
 
-	var/id_tag
+	var/id_tag as text|null
 	var/scan_range = 25 as num
 	var/datum/tgui_module/gyrotron_control/monitor
 

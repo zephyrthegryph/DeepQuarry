@@ -18,7 +18,7 @@
 	var/boosted_nutrition_max = 0 as num
 	var/shock_relief_per_light = 0 as num
 	/// Light needed before light heals. Null: light never heals.
-	var/heal_min_light = null
+	var/heal_min_light = null as num|null
 	/// TREAT_* tag -> amount mended per unit of light.
 	var/alist/heal_per_light
 	var/heal_needs_boost = FALSE as num
@@ -26,7 +26,7 @@
 	/// Light under a sealed suit and helmet is multiplied by this.
 	var/sealed_light_mult = 1 as num
 	/// Organ type photosynthesis needs, present and unbroken. Null: none.
-	var/light_organ
+	var/light_organ //: path|null
 	var/starve_below_nutrition = 0 as num
 	var/starve_injury = 0 as num
 	var/starve_shock = 0 as num

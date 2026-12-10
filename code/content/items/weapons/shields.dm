@@ -299,10 +299,10 @@ CAPABILITIES(/obj/item/shield/fluff/wolfgirlshield)
 		slot_r_hand_str = 'icons/mob/items/righthand_melee_vr.dmi'
 	)
 	base_block_chance = 40
-	var/brightness_on
+	var/brightness_on as num
 	brightness_on = 6
 	var/on = 0 as num
-	var/light_applied
+	var/light_applied as num|null
 
 
 //POURPEL WHY U NO COVER

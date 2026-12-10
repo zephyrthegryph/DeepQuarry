@@ -43,7 +43,7 @@
 
 
 
-	var/rank //pyro, operative, ammo, stealth. more to come. Do not leave blank.
+	var/rank as text|null //pyro, operative, ammo, stealth. more to come. Do not leave blank.
 
 
 CAPABILITIES(/mob/living/simple_mob/animal/space/mouse_army)

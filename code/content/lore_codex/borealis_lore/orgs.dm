@@ -1,6 +1,6 @@
 // Pulls data from organizations data
 /datum/lore/codex/category/auto_org
-	var/desired_type = null
+	var/desired_type = null //: path|null
 	var/list/auto_keywords
 
 /datum/lore/codex/category/auto_org/New(new_holder, new_parent)

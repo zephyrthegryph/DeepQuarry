@@ -5,10 +5,10 @@
 	icon_state = "ore2"
 	w_class = ITEMSIZE_SMALL
 	var/datum/geosample/geologic_data
-	var/material
+	var/material as text|null
 	/// The vein this ore lies in (the level and the eight-tile block it was found in, and its kind): one vein carries one set of rolled traces, found when the ore is
 	/// ground or smelted (trace_roll(), code/domains/world_model/reagents/trace_sources.dm). Hidden until assayed.
-	var/lot_key
+	var/lot_key as text|null
 
 CAPABILITIES(/obj/item/ore)
 	setup(PROC_REF(assign_lot))

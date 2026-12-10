@@ -22,7 +22,7 @@
 
 /datum/event2/event/spider_infestation
 	var/spiders_to_spawn = 8 as num
-	var/spiderling_to_spawn = /obj/effect/spider/spiderling
+	var/spiderling_to_spawn = /obj/effect/spider/spiderling //: path
 
 /datum/event2/event/spider_infestation/weak
 	spiders_to_spawn = 5

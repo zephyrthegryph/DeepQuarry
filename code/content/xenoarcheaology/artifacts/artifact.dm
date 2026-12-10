@@ -13,10 +13,10 @@
 	density = TRUE
 	//Note: If you adminspawn this, it will NOT have an assosciated artifact_id. You have to manually set it!
 
-	var/predefined_icon_num
+	var/predefined_icon_num as num|null
 
 	/// The artifact master type created at Initialize (the instance lives in /atom/var/artifact_master).
-	var/artifact_master_type = /datum/artifact_master
+	var/artifact_master_type = /datum/artifact_master //: path
 	/// The air of its tile is at or past ARTIFACT_HEAT_BREAK (sensed()).
 	var/overheated = FALSE as num
 

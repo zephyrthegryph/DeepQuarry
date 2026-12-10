@@ -114,7 +114,7 @@ CAPABILITIES(/atom/movable/screen/radial/slice)
 	var/ending_angle = 360 as num
 	var/zone = 360 as num
 	var/min_angle = 45 as num //Defaults are setup for this value, if you want to make the menu more dense these will need changes.
-	var/max_elements
+	var/max_elements as num|null
 	var/pages = 1 as num
 	var/current_page = 1 as num
 
@@ -123,7 +123,7 @@ CAPABILITIES(/atom/movable/screen/radial/slice)
 	var/entry_animation = TRUE as num
 
 	///A replacement icon state for the generic radial slice bg icon. Doesn't affect the next page nor the center buttons
-	var/radial_slice_icon
+	var/radial_slice_icon as text|null
 
 CAPABILITIES(/datum/radial_menu)
 	ref_one(nameof(anchor))

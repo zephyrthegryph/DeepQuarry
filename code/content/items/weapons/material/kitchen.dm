@@ -10,8 +10,8 @@
 	force_divisor = 0.1 // 6 when wielded with hardness 60 (steel)
 	thrown_force_divisor = 0.25 // 5 when thrown with weight 20 (steel)
 	var/scoop_volume = 5 as num
-	var/loaded // Name for currently loaded food object.
-	var/loaded_color // Color for currently loaded food object.
+	var/loaded as text|null // Name for currently loaded food object.
+	var/loaded_color as text|null // Color for currently loaded food object.
 
 	var/list/food_inserted_micros
 

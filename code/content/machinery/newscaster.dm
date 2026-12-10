@@ -133,7 +133,7 @@ CAPABILITIES(/datum/feed_network)
 		// 0 = Caster cannot be used to issue wanted posters
 		// 1 = the opposite
 	var/static/unit_no_cur = 0 as num //Each newscaster has a unit number
-	var/unit_no
+	var/unit_no as num|null
 	//var/datum/feed_message/wanted //We're gonna use a feed_message to store data of the wanted person because fields are similar
 	//var/wanted_issue = 0          //OBSOLETE
 		// 0 = there's no WANTED issued, we don't need a special icon_state

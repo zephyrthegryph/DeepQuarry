@@ -27,7 +27,7 @@
 	///A variable that helps in describing objects thrown at an angle, if it should be moved diagonally first or last.
 	var/diagonals_first
 	///Set to TRUE if the throw is exclusively diagonal (45 Degree angle throws for example)
-	var/pure_diagonal
+	var/pure_diagonal as num|null
 	///Tracks how far a thrownthing has traveled mid-throw for the purposes of maxrange
 	var/dist_travelled = 0 as num
 	///The start_time obtained via world.time for the purposes of tiles moved/tick.

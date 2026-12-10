@@ -9,7 +9,7 @@
 
 	var/overwrite_hostility = 0 as num
 
-	var/mob_faction = null
+	var/mob_faction = null as text|null
 	var/mob_returns_home = 0 as num
 	var/mob_wander = 1 as num
 	var/mob_wander_distance = 3 as num

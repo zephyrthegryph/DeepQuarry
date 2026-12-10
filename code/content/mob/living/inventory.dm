@@ -1,5 +1,5 @@
 /mob/living
-	var/hand = null
+	var/hand = null as num|null
 	var/obj/item/tank/internal = null//Human/Monkey
 
 /mob/living/equip_to_storage(obj/item/newitem, user_initiated = FALSE)

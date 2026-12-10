@@ -55,7 +55,7 @@
 */
 	var/list/resume_frames
 	/// Where the frames of the current unwind go (just after the frames still pending from before).
-	var/unwind_at
+	var/unwind_at as num|null
 
 CAPABILITIES(/datum/n_Interpreter)
 	owns_one(nameof(globalScope), /datum/scope)

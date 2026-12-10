@@ -911,7 +911,7 @@ CAPABILITIES(/atom/movable/screen/mapper/mapbutton)
 	/// The icon_state of the empty-magazine light (null until the empty flash has played).
 	var/empty_state
 	/// The round count shown as digits.
-	var/rounds_text
+	var/rounds_text as text|null
 	var/static/list/ammo_screen_loc_list = list(ui_ammo_hud1, ui_ammo_hud2, ui_ammo_hud3 ,ui_ammo_hud4)
 	/// The gun this hud reports (a relation view)
 	var/obj/item/gun/our_gun

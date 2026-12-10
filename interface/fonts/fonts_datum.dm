@@ -1,7 +1,7 @@
 /// A font datum, it exists to define a custom font to use in a span style later.
 /datum/font
 	/// Font name, just so people know what to put in their span style.
-	var/name
+	var/name as text|null
 	/// The font file we link to.
 	var/font_family
 
@@ -12,27 +12,27 @@
 	/// list of font size/spacing metrics
 	var/list/metrics
 	/// total height of a line
-	var/height
+	var/height as num|null
 	/// distance above baseline (including whitespace)
-	var/ascent
+	var/ascent as num|null
 	/// distance below baseline
-	var/descent
+	var/descent as num|null
 	/// average character width
-	var/average_width
+	var/average_width as num|null
 	/// maximum character width
-	var/max_width
+	var/max_width as num|null
 	/// extra width, such as from italics, for a line
-	var/overhang
+	var/overhang as num|null
 	/// internal leading vertical space, for accent marks
-	var/in_leading
+	var/in_leading as num|null
 	/// external leading vertical space, just plain blank
-	var/ex_leading
+	var/ex_leading as num|null
 	/// default character (for undefined chars)
-	var/default_character
+	var/default_character as num|null
 	/// first character in metrics
-	var/start
+	var/start as num|null
 	/// last character in metrics
-	var/end
+	var/end as num|null
 
 /// Get font metrics
 /// From Lummox's dmifontsplus (https://www.byond.com/developer/LummoxJR/DmiFontsPlus)

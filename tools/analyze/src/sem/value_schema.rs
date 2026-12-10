@@ -36,7 +36,9 @@ pub fn kind_of(expr: &str) -> Option<ValueKind> {
         "schema_path" => {
             let inner = &e[open + 1..];
             let first = crate::sem::decls::split_args(inner.strip_suffix(')').unwrap_or(inner)).into_iter().next().unwrap_or_default();
-            Some(ValueKind::Path(first.trim().to_string()))
+            // `schema_path(null)` (`//: path`): a path under no base, so any path.
+            let base = first.trim();
+            Some(ValueKind::Path(if base == "null" { String::new() } else { base.to_string() }))
         }
         "schema_msg" => Some(ValueKind::Msg),
         // `//: x|null`: the wrapped schema's kind.
@@ -136,6 +138,7 @@ mod tests {
     #[test]
     fn kinds() {
         assert_eq!(kind_of("schema_path(/obj/item/stack)"), Some(ValueKind::Path("/obj/item/stack".into())));
+        assert_eq!(kind_of("schema_nullable(schema_path(null))"), Some(ValueKind::Path(String::new())));
         assert_eq!(kind_of("schema_path(/obj/item/fish, /obj/item/fish/koi)"), Some(ValueKind::Path("/obj/item/fish".into())));
         assert_eq!(kind_of(" schema_msg() "), Some(ValueKind::Msg));
         assert_eq!(kind_of("schema_any()"), Some(ValueKind::Any));

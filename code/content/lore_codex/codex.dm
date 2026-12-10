@@ -7,7 +7,7 @@
 	item_state = "book4"
 	unique = TRUE
 	var/datum/codex_tree/tree = null
-	var/root_type = /datum/lore/codex/category/main_borealis_lore
+	var/root_type = /datum/lore/codex/category/main_borealis_lore //: path
 
 	special_handling = TRUE
 

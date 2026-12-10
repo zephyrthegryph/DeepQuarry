@@ -1,7 +1,7 @@
 /datum/genetics/side_effect
-	var/name 				// name of the side effect, to use as a header in the manual
+	var/name as text|null 				// name of the side effect, to use as a header in the manual
 	var/duration = 0 as num 		// delay between start() and finish()
-	var/antidote_reagent 	// What type of reagent we require to stop the specific side effect from happening
+	var/antidote_reagent as text|null 	// What type of reagent we require to stop the specific side effect from happening
 
 /// The human suffering it, who it goes with (LK_GENETIC_HOST): null once they are gone.
 /datum/genetics/side_effect/proc/host() as /mob/living/carbon/human

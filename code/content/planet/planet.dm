@@ -17,7 +17,7 @@
 	var/list/sun
 	var/list/expected_z_levels
 
-	var/planetary_wall_type = /turf/open/fixed/wall/planetary
+	var/planetary_wall_type = /turf/open/fixed/wall/planetary //: path
 
 	var/list/turf/simulated/floor/planet_floors
 	var/list/turf/open/fixed/wall/planetary/planet_walls
@@ -27,7 +27,7 @@
 
 	var/sun_name = "the sun" as text // For flavor.
 
-	var/moon_name = null // Purely for flavor. Null means no moon exists.
+	var/moon_name = null as text|null // Purely for flavor. Null means no moon exists.
 	var/moon_phase = null // Set if above is defined.
 
 /// The planet's clock, weather and sun run (the planet service sets it when it makes the planet).

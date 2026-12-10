@@ -11,7 +11,7 @@
 	undeletable = TRUE
 
 	var/open_file
-	var/error
+	var/error as text|null
 	usage_flags = PROGRAM_ALL
 	category = PROG_UTIL
 

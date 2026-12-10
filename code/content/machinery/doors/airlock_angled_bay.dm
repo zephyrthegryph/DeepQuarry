@@ -80,11 +80,11 @@
 	var/spark_broken_icon = 'icons/obj/doors/angled/station/sparks_broken.dmi'
 
 	/// Optional: If fill_value is not FILL_NONE, this color will be applied to the fill of the door
-	var/fill_color
+	var/fill_color as text|null
 	/// Optional: If stripe_icon is not null, this color will be applied to the stripe on the door
-	var/stripe_color
+	var/stripe_color as text|null
 	/// Optional: If door_color_icon is not null, this color will be applied to the door color overlay
-	var/door_color
+	var/door_color as text|null
 
 /obj/machinery/door/airlock/angled_bay/proc/obtain_icon()
 	var/icon/fill_icon

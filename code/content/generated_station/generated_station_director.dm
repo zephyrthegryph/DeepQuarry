@@ -1,5 +1,5 @@
 /datum/generated_station_knowledge_report
-	var/id
+	var/id as text|null
 	var/subject_id
 	var/category
 	var/details
@@ -17,7 +17,7 @@ CAPABILITIES(/datum/generated_station_knowledge_report)
 	return expires_at > 0 && at_time >= expires_at
 
 /datum/generated_station_squad
-	var/id
+	var/id as text|null
 	var/department_id
 	var/list/member_ids
 	var/active_order_id
@@ -33,7 +33,7 @@ CAPABILITIES(/datum/generated_station_knowledge_report)
 	return TRUE
 
 /datum/generated_station_order
-	var/id
+	var/id as text|null
 	var/squad_id
 	var/report_id
 	var/kind

@@ -19,7 +19,7 @@
 
 /obj/belly
 	/// TRUE while the belly's cycle clock runs (it is occupied), else null.
-	var/tmp/cycle_token
+	var/tmp/cycle_token as num|null
 	/// The period the clock runs at, and when it last ran a cycle.
 	var/tmp/cycle_period
 	var/tmp/cycle_last = 0 as num

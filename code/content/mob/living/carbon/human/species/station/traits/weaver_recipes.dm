@@ -1,8 +1,8 @@
 /// A prototype made once at world setup and shared, never deleted in a round: a reference to one cannot pin a deleted object (relations proposal wave 2).
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/weaver_recipe)
 /datum/weaver_recipe
-	var/title = null
-	var/result_type
+	var/title = null as text|null
+	var/result_type //: path|null
 	var/cost = 0 as num
 	var/time = 5 SECONDS as num
 

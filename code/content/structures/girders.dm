@@ -16,7 +16,7 @@
 	var/reinforcing = 0 as num
 	var/upgrading = FALSE as num
 	var/applies_material_colour = 1 as num
-	var/wall_type = /turf/simulated/wall
+	var/wall_type = /turf/simulated/wall //: path
 
 /// TRUE while its material needs processing (radioactive or similar); set by set_material().
 /obj/structure/girder/var/material_processing = FALSE as num

@@ -52,7 +52,7 @@ GLOBAL_LIST_EMPTY(resource_adapters)
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/resource)
 /datum/resource
 	/// RES_X.
-	var/res_id
+	var/res_id as num|null
 	var/name = "resource" as text
 
 /// The entity whose store holds the amount: the actor by default.

@@ -4,7 +4,7 @@
 	icon = 'icons/obj/supplybeacon.dmi'
 	desc = "An inactive, hacked supply beacon stamped with the local system's Rapid Fabrication logo. Good for one (1) ballistic supply pod shipment."
 	icon_state = "beacon"
-	var/deploy_path = /obj/machinery/power/supply_beacon
+	var/deploy_path = /obj/machinery/power/supply_beacon //: path
 	var/deploy_time = 3 SECONDS as num
 
 CAPABILITIES(/obj/item/supply_beacon)
@@ -37,7 +37,7 @@ CAPABILITIES(/obj/item/supply_beacon)
 
 	/// after() timer that sends the drop once the beacon has stayed powered for drop_delay, or 0.
 	var/drop_delay = 450 as num
-	var/drop_type
+	var/drop_type as text|null
 
 /// Spent: the drop was sent, the beacon never works again.
 /obj/machinery/power/supply_beacon/var/expended = FALSE as num

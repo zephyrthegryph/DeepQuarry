@@ -10,7 +10,7 @@
 	icon_state = "blank"
 	w_class = ITEMSIZE_HUGE
 	/// A chassis: its /datum/mecha_blueprint (code/game/mecha/mecha_construction_paths.dm).
-	var/blueprint
+	var/blueprint //: path|null
 
 
 /obj/item/mecha_parts/chassis

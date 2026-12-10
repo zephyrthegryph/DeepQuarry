@@ -213,7 +213,7 @@ GLOBAL_LIST_EMPTY(limb_icon_cache) // ALLOW(cache): mutable /icon values, condit
 
 	return applying
 
-/obj/item/organ/external/var/icon_cache_key
+/obj/item/organ/external/var/icon_cache_key as text|null
 
 // Returns an image for use by the human health dolly HUD element.
 // If the user has traumatic shock, it will be passed in as a minimum

@@ -11,7 +11,7 @@
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_OFF
-	var/glass_type = /obj/item/stack/material/glass
+	var/glass_type = /obj/item/stack/material/glass //: path
 
 	var/id = 0 as num
 	var/sun_angle = 0 as num		// sun angle as set by sun datum

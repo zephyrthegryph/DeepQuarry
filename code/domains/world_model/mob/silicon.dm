@@ -16,7 +16,7 @@
 	var/speak_query = "queries" as text
 	var/pose //Yes, now AIs can pose too.
 	var/obj/item/camera/siliconcam/aiCamera = null //photography
-	var/local_transmit //If set, can only speak to others of the same type within a short range.
+	var/local_transmit as num|null //If set, can only speak to others of the same type within a short range.
 
 	var/next_alarm_notice
 	/// One owned /datum/silicon_alarm_queue per registered alarm handler, keyed by "[handler.type]" text.
@@ -26,7 +26,7 @@
 
 	var/sensor_type = 0 as num // add - silicon omni "is sensor on or nah"
 
-	var/idcard_type = /obj/item/card/id/synthetic
+	var/idcard_type = /obj/item/card/id/synthetic //: path
 	// footsteps (footstep() in its CAPABILITIES)
 
 /mob/living/silicon/fire_stack_decay_rate()

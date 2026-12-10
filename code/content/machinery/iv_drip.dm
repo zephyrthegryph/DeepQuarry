@@ -20,7 +20,7 @@ DECLARE_SHARED_CACHE(reagent_fill_overlays, GLOBAL_PROC_REF(build_reagent_fill_o
 /obj/machinery/iv_drip/var/obj/item/reagent_containers/beaker = null
 
 /// The fill overlay of the container (a "reagentN" state) and its reagent colour, or null for none: refresh_fill() writes them as the level moves.
-/obj/machinery/iv_drip/var/fill_state
+/obj/machinery/iv_drip/var/fill_state as text|null
 /obj/machinery/iv_drip/var/fill_color
 
 /// Writes the fill overlay the container's level and colour show.

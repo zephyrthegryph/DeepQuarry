@@ -2,10 +2,10 @@
 // Do not change the mode_flag variables without a good reason!
 
 /datum/shield_mode
-	var/mode_name			// User-friendly name of this mode.
-	var/mode_desc			// A short description of what the mode does.
-	var/mode_flag			// Mode bitflag. See defines file.
-	var/multiplier			// Energy usage multiplier. Each enabled mode multiplies upkeep power usage by this number. Values between 1-2 are good balance-wise. Hacked modes can go up to 3-4
+	var/mode_name as text|null			// User-friendly name of this mode.
+	var/mode_desc as text|null			// A short description of what the mode does.
+	var/mode_flag as num|null			// Mode bitflag. See defines file.
+	var/multiplier as num|null			// Energy usage multiplier. Each enabled mode multiplies upkeep power usage by this number. Values between 1-2 are good balance-wise. Hacked modes can go up to 3-4
 	var/hacked_only = 0 as num		// Set to 1 to allow usage of this shield mode only on hacked generators.
 
 /datum/shield_mode/hyperkinetic

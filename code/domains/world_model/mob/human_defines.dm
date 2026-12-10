@@ -53,7 +53,7 @@
 
 	// Custom Species Name
 
-	var/block_hud
+	var/block_hud as num|null
 
 	var/phobias		//For holding a list of phobias
 
