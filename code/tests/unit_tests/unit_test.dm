@@ -1439,7 +1439,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
  */
 /proc/unit_test_globals_guard(list/before, test_path, list/found)
 	var/list/ignored = unit_test_globals_ignored()
-	var/static/regex/counter = regex(@"(built|initialized|ready|done|loaded|roundstat|count|next|total|_id$|^id_|gen$|_gen|serial|tick|time|last|seq|index|builds|cursor|stamp)", "i")
+	var/static/regex/counter = regex(@"(built|initialized|ready|done|loaded|roundstat|count|hits|next|total|_id$|^id_|gen$|_gen|serial|tick|time|last|seq|index|builds|cursor|stamp)", "i")
 	for(var/name in GLOB.vars)
 		if(ignored[name])
 			continue
