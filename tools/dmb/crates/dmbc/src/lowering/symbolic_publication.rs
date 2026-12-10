@@ -127,11 +127,15 @@ impl SessionSymbolicMemo {
         }
     }
     pub(crate) fn publish_successful(&self) -> bool {
+        self.publish_successful_on(None)
+    }
+    /// `publish_successful`, noting the carry's reads on `executor`'s workers.
+    pub(crate) fn publish_successful_on(&self, executor: Option<&dm_exec::BuildExecutor>) -> bool {
         let published = self
             .attempt
             .as_ref()
             .is_some_and(|attempt| attempt.publish_successful());
-        self.install_carry(published);
+        self.install_carry(published, executor);
         published
     }
     pub(super) fn insert_record(&self, identity: UnitIdentity, record: Record) -> bool {

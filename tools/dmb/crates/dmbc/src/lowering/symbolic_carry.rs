@@ -697,7 +697,7 @@ impl SessionSymbolicMemo {
     }
 
     /// After this request published: its carry becomes the session's. A request that did not finish lowering leaves none.
-    pub(super) fn install_carry(&self, published: bool) {
+    pub(super) fn install_carry(&self, published: bool, executor: Option<&dm_exec::BuildExecutor>) {
         let Some(owner) = self.publication.as_ref() else {
             return;
         };
@@ -729,13 +729,54 @@ impl SessionSymbolicMemo {
         // were read through the table already and enter nothing.
         if let Some(db) = self.query_db.as_deref() {
             let _timer = dm_profile::detail_timer("lowering.carry.note_reads");
-            let (mut entered, mut restamped) = (0usize, 0usize);
-            for (identity, record) in &admitted {
-                let (e, r) = db.note_reads(&record.reads);
-                entered += e;
-                restamped += r;
-                db.note_unit_reads(unit_key(identity), &record.reads);
+            // A session that admitted every unit from disk notes all of them (133,805 units, 11.8 s on one thread): each
+            // leaf's proof hashes its reads, so the records are noted on the build's workers in chunks.
+            let entered = std::sync::atomic::AtomicUsize::new(0);
+            let restamped = std::sync::atomic::AtomicUsize::new(0);
+            let (answer_nanos, reader_nanos) = (AtomicUsize::new(0), AtomicUsize::new(0));
+            let note = |chunk: &[(&UnitIdentity, &Arc<Record>)]| {
+                let (mut e_sum, mut r_sum) = (0usize, 0usize);
+                let (mut answers, mut readers) = (std::time::Duration::ZERO, std::time::Duration::ZERO);
+                for (identity, record) in chunk {
+                    let started = std::time::Instant::now();
+                    let (e, r) = db.note_reads(&record.reads);
+                    let between = std::time::Instant::now();
+                    e_sum += e;
+                    r_sum += r;
+                    db.note_unit_reads(unit_key(identity), &record.reads);
+                    answers += between - started;
+                    readers += between.elapsed();
+                }
+                entered.fetch_add(e_sum, Ordering::Relaxed);
+                restamped.fetch_add(r_sum, Ordering::Relaxed);
+                answer_nanos.fetch_add(answers.as_nanos() as usize, Ordering::Relaxed);
+                reader_nanos.fetch_add(readers.as_nanos() as usize, Ordering::Relaxed);
+            };
+            let rows: Vec<(&UnitIdentity, &Arc<Record>)> = admitted.iter().collect();
+            const CHUNK: usize = 1024;
+            match executor.filter(|executor| executor.workers() > 1 && rows.len() > CHUNK) {
+                Some(executor) => {
+                    let next = std::sync::atomic::AtomicUsize::new(0);
+                    let chunks: Vec<&[(&UnitIdentity, &Arc<Record>)]> = rows.chunks(CHUNK).collect();
+                    executor.scope(|scope| {
+                        for _ in 0..executor.workers().min(chunks.len()) {
+                            let (next, chunks, note) = (&next, &chunks, &note);
+                            scope.spawn(move |_| {
+                                while let Some(chunk) = chunks.get(next.fetch_add(1, Ordering::Relaxed)) {
+                                    note(chunk);
+                                }
+                            });
+                        }
+                    });
+                }
+                None => note(&rows),
             }
+            let (entered, restamped) = (entered.into_inner(), restamped.into_inner());
+            dm_profile::detail_note(format_args!(
+                "detail lowering.carry.note_split: answers {:.3}s, readers {:.3}s (worker time)",
+                answer_nanos.into_inner() as f64 / 1e9,
+                reader_nanos.into_inner() as f64 / 1e9
+            ));
             crate::daemon_eprintln!(
                 "native lowering carry: {} admitted records noted in the answer table ({entered} reads entered, {restamped} restamped)",
                 admitted.len()
