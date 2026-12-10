@@ -131,7 +131,13 @@ fn two_roots_compiling_at_once_publish_their_serial_outputs_and_a_cancelled_one_
     let slot = concurrent.slot(first.project.clone(), Some(&first));
     let held = slot.host.lock().unwrap();
     let (other, superseded, newer) = std::thread::scope(|scope| {
-        let servers = [0, 1, 2].map(|_| scope.spawn(|| serve_once(&concurrent_listener, &concurrent)));
+        // One server per connection, started when its client is about to connect: a server's acceptance window (2 s,
+        // `accept_until`) must not span another request's build. The third connection (`newer`) comes only after root 1's
+        // whole build, so a server started with the first two missed it whenever that build took over 2 s.
+        let mut servers = vec![
+            scope.spawn(|| serve_once(&concurrent_listener, &concurrent)),
+            scope.spawn(|| serve_once(&concurrent_listener, &concurrent)),
+        ];
         let mut cancelled = submit(&concurrent_endpoint, concurrent_id, first);
         wait_for("root 0's held request admitted", || *concurrent.running.lock().unwrap() == 1);
         let other = scope.spawn(|| {
@@ -143,6 +149,7 @@ fn two_roots_compiling_at_once_publish_their_serial_outputs_and_a_cancelled_one_
         let other = other.join().unwrap();
         let second = request(&roots, 0, false);
         let destination = second.artifact_directory.clone().unwrap();
+        servers.push(scope.spawn(|| serve_once(&concurrent_listener, &concurrent)));
         let mut newer = submit(&concurrent_endpoint, concurrent_id, second);
         let superseded = finish(&mut cancelled);
         drop(held);
