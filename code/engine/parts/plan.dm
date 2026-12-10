@@ -682,9 +682,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 // yielded tiers
 /datum/entry/part/bind/yielded_tier()
 	switch(bind_kind)
-		// at_target is the held item's own op on what it is used on: a held-item binding like item() on the target's side, so the same
-		// floor (the band, op_plan_finish()) puts it over a target's catch-all item() op whatever either pins.
-		if(BIND_TOOL, BIND_ITEM, BIND_STACK, BIND_TK, BIND_AT_TARGET)
+		if(BIND_TOOL, BIND_ITEM, BIND_STACK, BIND_TK)
 			return OP_PRIORITY_PART
 	return OP_PRIORITY_NORMAL
 
