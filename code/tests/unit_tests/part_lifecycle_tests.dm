@@ -245,7 +245,8 @@
 	TEST_ASSERT_EQUAL(hand.robotic, arm.robotic, "the hand in it too")
 	assert_body_tree(H, "after robotizing an arm")
 
-/// A mob with no part tree keeps its organs loose in its interior, owned.
+/// A mob with no part tree keeps its organs loose in its interior. They belong to it by that slot alone: organ.owner is the human an organ
+/// serves, and a mouse is none (attach.dm, part_owner()).
 /datum/unit_test/part_loose_organs_on_simple_mob
 
 /datum/unit_test/part_loose_organs_on_simple_mob/Run()
@@ -253,14 +254,40 @@
 	M.spawn_butchery_organs()
 	TEST_ASSERT(length(INTERNAL_ORGANS(M)), "the mouse has butchery organs")
 	for(var/obj/item/organ/O as anything in M.internal_organ_list())
-		TEST_ASSERT_EQUAL(O.owner, M, "[O] belongs to the mouse")
+		TEST_ASSERT_NULL(O.owner, "[O] serves no human")
+		TEST_ASSERT_EQUAL(O.resolve_owner(), M, "[O] sits in the mouse")
+		TEST_ASSERT(M.has_internal_organ(O), "and is one of its organs")
 	assert_body_tree(M, "a butchery animal")
 	var/obj/item/organ/heart = M.organ_in(O_HEART)
 	TEST_ASSERT(heart.removed(), "a loose organ can be removed")
 	own(heart)
 	TEST_ASSERT_NULL(heart.owner, "and has no owner after")
 	TEST_ASSERT_NULL(M.organ_in(O_HEART), "the cache dropped it")
+	TEST_ASSERT(!M.has_internal_organ(heart), "nor is it the mouse's organ")
 	assert_body_tree(M, "a butchery animal after removal")
+
+/// A larva's hive node serves no human (owner null) and still gives the larva what the hive node gives: the features key on the organ
+/// being one of the mob's organs (internal_organ_list()), not on its owner. Taking it out takes them away.
+/datum/unit_test/part_larva_hivenode_features
+
+/datum/unit_test/part_larva_hivenode_features/Run()
+	var/mob/living/carbon/alien/larva/L = allocate(/mob/living/carbon/alien/larva)
+	var/obj/item/organ/node = L.organ_in(O_HIVE)
+	TEST_ASSERT_NOTNULL(node, "the larva is born with a hive node")
+	TEST_ASSERT_NULL(node.owner, "which serves no human")
+	TEST_ASSERT(locate_in_list(L.internal_organ_list(), /obj/item/organ/internal/xenos/hivenode), "it is one of the larva's organs")
+	assert_body_tree(L, "a larva")
+	var/datum/material/resin/resin = get_material_by_name(MAT_RESIN)
+	var/datum/language/hivemind = GLOB.all_languages[LANGUAGE_HIVEMIND]
+	TEST_ASSERT(resin.can_open_material_door(L), "resin doors open for it")
+	TEST_ASSERT(hivemind.check_special_condition(L), "the hivemind hears it")
+	TEST_ASSERT(node.removed(), "the node can be taken out")
+	own(node)
+	TEST_ASSERT(!locate_in_list(L.internal_organ_list(), /obj/item/organ/internal/xenos/hivenode), "then the larva has no node")
+	TEST_ASSERT(!resin.can_open_material_door(L), "resin doors stay shut")
+	TEST_ASSERT(!hivemind.check_special_condition(L), "and the hivemind does not hear it")
+	assert_body_tree(L, "a larva without its node")
+	assert_detached(node, "the node taken out")
 
 /// Severing a hand drops the gloves the mob wore on it.
 /datum/unit_test/part_sever_drops_worn

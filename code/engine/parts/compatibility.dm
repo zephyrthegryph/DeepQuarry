@@ -27,10 +27,16 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/operation_compatibility)
 	return istype(object) && object.op_is_item()
 
 
-/// The inventory adapter supplies the transient held provider carried by an action context.
+/// The inventory adapter supplies the transient held-side provider carried by an action context: the held item, or on a drag op the
+/// dragged atom (a mob, a machine or an item).
 /datum/act/action/proc/held_provider()
-	RETURN_TYPE(/obj)
+	RETURN_TYPE(/atom/movable)
 	return null
 
-/datum/act/action/proc/set_held_provider(obj/provider)
+/// `drag`: the provider is the atom a drag op's gesture(GESTURE_DRAG) brought (op_plan_drags()), not an item in the actor's hand.
+/datum/act/action/proc/set_held_provider(atom/movable/provider, drag = FALSE)
 	return
+
+/// Does plan P answer only a drag (gesture(GESTURE_DRAG))? Its held-side atom is then the dragged one.
+/proc/op_plan_drags(datum/op_plan/P)
+	return LAZYACCESS(P?.selects, "gesture") == GESTURE_DRAG

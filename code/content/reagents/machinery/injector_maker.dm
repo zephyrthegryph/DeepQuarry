@@ -137,7 +137,7 @@ CAPABILITIES(/obj/machinery/injector_maker)
 
 /// The old adjacency/consciousness checks were silent (no message), so they stay in the effect.
 /obj/machinery/injector_maker/proc/plastic_dragged(datum/act/op/A)
-	return maker_drag_stage(A.actor, A.held, list())
+	return maker_drag_stage(A.actor, A.dragged, list())
 
 /obj/machinery/injector_maker/proc/maker_drag_stage(mob/user, obj/item/stack/material/plastic/plastic_stack, list/maker_answers)
 	if(!isliving(user) || user.stat || !Adjacent(user) || !Adjacent(plastic_stack))

@@ -89,7 +89,7 @@ CAPABILITIES(/obj/structure/prop/machine/nt_pod)
 /// Old MouseDrop_T.
 /obj/structure/prop/machine/nt_pod/proc/interaction_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/AM = A.held
+	var/atom/movable/AM = A.dragged
 	if(contents_count(src))
 		return OP_PASS
 	if(!ismovable(AM))

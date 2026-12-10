@@ -135,7 +135,7 @@ CAPABILITIES(/obj/vehicle/bike/random)
 /// Old MouseDrop_T: load the dropped atom onto the bike.
 /obj/vehicle/bike/proc/interaction_bike_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/C = A.held
+	var/atom/movable/C = A.dragged
 	if(!load(C, user))
 		to_chat(user, span_warning(" You were unable to load \the [C] onto \the [src]."))
 	return OP_OK

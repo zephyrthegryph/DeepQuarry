@@ -188,7 +188,7 @@
 
 /obj/machinery/recharge_station/proc/interaction_drag_insert(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/dropping = A.held
+	var/atom/movable/dropping = A.dragged
 	var/mob/target = dropping
 	if(user.stat || user.lying || !Adjacent(user) || !target.Adjacent(user))
 		return OP_OK

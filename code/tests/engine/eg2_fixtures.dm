@@ -55,7 +55,7 @@ CAPABILITIES(/obj/eg2_dragtarget)
 
 /obj/eg2_dragtarget/proc/mob_dropped(datum/act/op/A)
 	mobs++
-	last = A.held
+	last = A.dragged
 	return OP_OK
 
 /obj/eg2_dragtarget/proc/item_dropped(datum/act/op/A)

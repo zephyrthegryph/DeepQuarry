@@ -94,7 +94,7 @@ TYPE_TABLE_DECLARE(/obj/vehicle/boat, boat_forced_material, null)
 /// Old MouseDrop_T: drop a mob on the boat to seat it.
 /obj/vehicle/boat/proc/interaction_boat_board(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/C = A.held
+	var/atom/movable/C = A.dragged
 	if(!ismob(C))
 		return OP_DECLINE
 	user_buckle_mob(C, user)

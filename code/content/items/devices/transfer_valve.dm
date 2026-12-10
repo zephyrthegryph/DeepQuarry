@@ -149,7 +149,7 @@ CAPABILITIES(/obj/item/transfer_valve)
 	if(.)
 		add_fingerprint(user)
 
-/obj/item/transfer_valve/proc/process_activation(obj/item/D)
+/obj/item/transfer_valve/process_activation(obj/item/assembly/D, normal = 1)
 	if(COOLDOWN_FINISHED(src, toggle))
 		COOLDOWN_START(src, toggle, 5 SECONDS)
 		toggle_valve()

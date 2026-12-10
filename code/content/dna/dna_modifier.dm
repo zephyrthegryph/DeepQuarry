@@ -160,13 +160,13 @@ CAPABILITIES(/obj/machinery/dna_scannernew)
 /// Old MouseDrop_T: allows borgs to clone people without external assistance.
 /obj/machinery/dna_scannernew/proc/dna_scanner_interaction_drag(datum/act/op/A)
 	// the legacy check, read when the op runs: its text is the refusal
-	var/allowed = can_drag_inside(A.actor, src, A.held)
+	var/allowed = can_drag_inside(A.actor, src, A.dragged)
 	if(allowed != TRUE)
 		if(istext(allowed))
 			to_chat(A.actor, span_warning(allowed))
 		return
 	var/mob/user = A.actor
-	var/atom/movable/dropped = A.held
+	var/atom/movable/dropped = A.dragged
 	var/mob/target = dropped
 	var/mob/living/carbon/WC = get_occupant()
 	if(!ismob(target) || user.stat || user.lying || !Adjacent(user) || !target.Adjacent(user)|| !ishuman(target) || WC)
