@@ -1685,4 +1685,4 @@ pub fn compare(delta: &LinkTables, full: &LinkTables, limit: usize) -> Vec<Strin
 mod tests;
 #[path = "session_store.rs"]
 mod store;
-pub use store::{SessionParts, StoredContributor, StoredSource};
+pub use store::{rows_digest, SessionParts, StoredContributor, StoredSource};

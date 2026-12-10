@@ -94,6 +94,9 @@ impl ContributorSource for StringListSource {
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
+    fn stored_digest(&self) -> Option<u128> {
+        Some(dm_link::session::rows_digest(self))
+    }
 }
 
 /// One class's contributor (lane 12): the strings composition asks for on its behalf (E1) and the class-side list rows it
@@ -119,6 +122,9 @@ impl ContributorSource for ClassLinkSource {
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
+    fn stored_digest(&self) -> Option<u128> {
+        Some(dm_link::session::rows_digest(self))
+    }
 }
 
 /// The class side's lists that belong to no class: the world's procedure list and the variable footer (lane 12).
@@ -137,6 +143,9 @@ impl ContributorSource for SideListSource {
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+    fn stored_digest(&self) -> Option<u128> {
+        Some(dm_link::session::rows_digest(self))
     }
 }
 
@@ -195,6 +204,9 @@ impl ContributorSource for BaseLinkSource {
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+    fn stored_digest(&self) -> Option<u128> {
+        Some(dm_link::session::rows_digest(self))
     }
     fn row_slices(&self) -> Option<dm_link::session::RowSlices<'_>> {
         Some(dm_link::session::RowSlices {
@@ -332,6 +344,9 @@ impl ContributorSource for InitializerLinkSource {
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+    fn stored_digest(&self) -> Option<u128> {
+        Some(dm_link::session::rows_digest(self))
     }
 }
 
