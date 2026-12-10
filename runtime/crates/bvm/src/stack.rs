@@ -40,6 +40,8 @@ struct Slot {
     job: RefCell<Option<Job>>,
     done: Cell<bool>,
     wake: Cell<Wake>,
+    /// A panic in the body, carried to the resumer's stack and raised there.
+    panic: RefCell<Option<Box<dyn std::any::Any + Send>>>,
 }
 
 /// The handle a body uses to suspend itself.
@@ -66,8 +68,9 @@ thread_local! {
     static POOL: RefCell<Vec<Box<Slot>>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Reserved size of each stack: the VM's depth limit (200 DM frames) times the largest native frame a body may need, with room.
-pub const STACK_RESERVE: usize = 1 << 20;
+/// Reserved size of each stack (address space; committed on touch): the VM's depth limit (200 DM frames) times the largest native
+/// frame a body may need, nested synchronous calls (`call_sync`) included, with room. At most a handful are live at once.
+pub const STACK_RESERVE: usize = 8 << 20;
 /// Committed at creation; the rest is committed on touch behind the guard page.
 pub const STACK_COMMIT: usize = 64 << 10;
 
@@ -79,9 +82,8 @@ extern "system" fn start(p: *mut c_void) {
         if let Some(job) = job {
             let s = Suspend { slot };
             // A panic must not cross the fiber boundary: it would unwind into the OS start routine.
-            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job(&s)));
-            if r.is_err() {
-                eprintln!("[bvm-stack] a body panicked on its own stack; the coroutine ends");
+            if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job(&s))) {
+                *slot.panic.borrow_mut() = Some(p);
             }
         }
         slot.done.set(true);
@@ -99,6 +101,7 @@ impl Coroutine {
                 job: RefCell::new(None),
                 done: Cell::new(false),
                 wake: Cell::new(Wake::Go),
+                panic: RefCell::new(None),
             });
             s.fiber = imp::create(start, &*s as *const Slot as *mut c_void);
             s
@@ -120,8 +123,13 @@ impl Coroutine {
             return State::Done;
         }
         slot.wake.set(wake);
-        slot.back.set(imp::current());
+        let me = imp::current();
+        slot.back.set(me);
         imp::switch(slot.fiber);
+        imp::set_current(me);
+        if let Some(p) = slot.panic.borrow_mut().take() {
+            std::panic::resume_unwind(p);
+        }
         if slot.done.get() {
             State::Done
         } else {
@@ -197,6 +205,11 @@ mod imp {
         let f = unsafe { CreateFiberEx(super::STACK_COMMIT, super::STACK_RESERVE, 1, start, p) };
         assert!(!f.is_null(), "CreateFiberEx failed");
         f
+    }
+
+    /// After a switch back: the fiber running now is the one that switched out.
+    pub fn set_current(f: *mut c_void) {
+        CURRENT.with(|c| c.set(f));
     }
 
     pub fn switch(to: *mut c_void) {

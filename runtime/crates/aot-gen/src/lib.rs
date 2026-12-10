@@ -897,6 +897,116 @@ pub struct Generated {
     pub fields: FieldCounts,
     /// Every instruction a body runs through the helper table: (shape, pc, decoded tag, opcode), for `--ops-out`.
     pub out_of_line: Vec<(u64, usize, u8, u32)>,
+    /// Bodies whose flow graph is not reducible (aot-10: structured Rust needs a state variable for them), with their shape's
+    /// first proc path.
+    pub irreducible: Vec<String>,
+}
+
+/// Whether a body's flow graph (instructions, branch targets, fall-through) is reducible: every edge to an instruction still on
+/// the depth-first path from the entry goes to one that dominates its source, so the body is nested `loop`/`if` regions
+/// (aot-10, structured emit). Fall-through is assumed after every instruction but an unconditional jump and a return, which can
+/// only add edges: a body counted reducible is.
+pub fn reducible(code: &[Insn], fast: &[Fast]) -> bool {
+    let n = code.len();
+    if n == 0 {
+        return true;
+    }
+    let mut succ: Vec<Vec<usize>> = Vec::with_capacity(n);
+    let mut ts = Vec::new();
+    for pc in 0..n {
+        ts.clear();
+        targets(&code[pc], &mut ts);
+        let mut s: Vec<usize> = ts.iter().map(|t| *t as usize).filter(|t| *t < n).collect();
+        if !matches!(fast[pc], Fast::Jmp(_) | Fast::JmpBack(_) | Fast::Ret | Fast::End) && pc + 1 < n {
+            s.push(pc + 1);
+        }
+        succ.push(s);
+    }
+    // Depth-first from the entry: post-order numbers and the retreating edges (to an instruction on the path).
+    const NEW: u8 = 0;
+    const ON: u8 = 1;
+    const DONE: u8 = 2;
+    let mut state = vec![NEW; n];
+    let mut post = vec![usize::MAX; n];
+    let mut order = Vec::with_capacity(n);
+    let mut retreating = Vec::new();
+    let mut stack: Vec<(usize, usize)> = vec![(0, 0)];
+    state[0] = ON;
+    while let Some(&mut (v, ref mut i)) = stack.last_mut() {
+        if *i < succ[v].len() {
+            let w = succ[v][*i];
+            *i += 1;
+            match state[w] {
+                NEW => {
+                    state[w] = ON;
+                    stack.push((w, 0));
+                }
+                ON => retreating.push((v, w)),
+                _ => {}
+            }
+        } else {
+            state[v] = DONE;
+            post[v] = order.len();
+            order.push(v);
+            stack.pop();
+        }
+    }
+    // Immediate dominators (Cooper, Harvey, Kennedy) over the reached instructions.
+    let mut preds: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for v in 0..n {
+        if post[v] != usize::MAX {
+            for &w in &succ[v] {
+                preds[w].push(v);
+            }
+        }
+    }
+    let mut idom = vec![usize::MAX; n];
+    idom[0] = 0;
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for &v in order.iter().rev() {
+            if v == 0 {
+                continue;
+            }
+            let mut new = usize::MAX;
+            for &p in &preds[v] {
+                if idom[p] == usize::MAX {
+                    continue;
+                }
+                new = if new == usize::MAX {
+                    p
+                } else {
+                    let (mut a, mut b) = (p, new);
+                    while a != b {
+                        while post[a] < post[b] {
+                            a = idom[a];
+                        }
+                        while post[b] < post[a] {
+                            b = idom[b];
+                        }
+                    }
+                    a
+                };
+            }
+            if new != idom[v] {
+                idom[v] = new;
+                changed = true;
+            }
+        }
+    }
+    retreating.iter().all(|&(s, t)| {
+        let mut x = s;
+        loop {
+            if x == t {
+                return true;
+            }
+            if x == 0 {
+                return false;
+            }
+            x = idom[x];
+        }
+    })
 }
 
 /// The variable name and whether it is a write, for the field forms a direct site can be.
@@ -1066,6 +1176,7 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, receive
     let mut insns = 0;
     let mut counts = FieldCounts::default();
     let mut out_of_line = Vec::new();
+    let mut irreducible = Vec::new();
     let receivers = receivers.filter(|_| images.len() == 1);
     for image in images {
         let mut vm = Vm::new(image.clone());
@@ -1106,6 +1217,9 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, receive
             }
             let fast = vm.aot_decoded(p);
             insns += d.code.len();
+            if !reducible(&d.code, &fast) {
+                irreducible.push(path.clone());
+            }
             // Direct sites: those every proc of this shape proves with the same slot.
             let mut direct: BTreeMap<usize, (u32, String, String, bool)> = BTreeMap::new();
             // Direct reads of fields the table proves hold only numbers or null (aot-8), for every proc of the shape.
@@ -1218,5 +1332,5 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, receive
             std::fs::remove_file(&p)?;
         }
     }
-    Ok(Generated { procs_seen: seen, bodies: all.len(), files: SHARDS, instructions: insns, fields: counts, out_of_line })
+    Ok(Generated { procs_seen: seen, bodies: all.len(), files: SHARDS, instructions: insns, fields: counts, out_of_line, irreducible })
 }
