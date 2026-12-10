@@ -420,7 +420,7 @@ one guarded dispatch path whose guard the analysis can trust.
   it as a value (`callable_paths()`), and each argument only when it fits its parameter's declared object or list type (null always
   fits; an untyped parameter takes anything). Anything else is a `CRASH` (a logged runtime), never a silent coerce or a dropped argument.
   The `open_call` lint's `unguarded` rule rejects a raw `call(x, name)` by a computed name (hard, no ALLOW); its `guarded` rule counts the
-  game's guarded calls under a shrink-only ceiling (221).
+  game's guarded calls under a shrink-only ceiling (218).
 - **The admin's calls** (Call Proc, SDQL `CALL`): any proc of the receiver with no arguments; with arguments only a proc the code takes as a
   value, each argument checked. A call with arguments to any other proc is refused, the admin told why, and `log_admin()` records it: never
   run with its arguments dropped (the ruling).
@@ -464,8 +464,17 @@ boot's 145.4 s profiled (7.0 %) over 549 064 calls, about 19 µs a call; of that
 3.2 s. The tables are built once, on the first call: 2.3 s for all part procs together. The calls come from a few dispatchers: the
 constructor setup rows (`ctor_setup_rows()`, 3.8 s), atom init (`InitAtomInert()`, 2.1 s), the global initializers (1.1 s),
 `setup_run_hooks()` (0.9 s) and `per_type_bind()` (0.8 s). Unprofiled, the same boot completes its initializations in 141.9 s (wall
-204 s). Most calls repeat the same receiver type, name and argument types, so remembering an admitted (type, name, argument types) would
-remove most of it; not done here (no DreamDaemon measurement yet, and the cache would be state the guard must keep exact).
+204 s).
+
+The guard now works the tables' answer out once per (receiver type, name) or proc path (`named_call_signature()`, a static cache:
+the tables and the types are fixed while the world runs), and `call_named()` / `call_named_list()` call `named_call_admit()` only to
+refuse; a call checks its arguments only when the proc has a typed parameter. The same boot, before and after (profiled, so small procs
+are inflated): admission and tables 10.2 s of 145.4 s (7.0 %) before, 6.1 s of 110.2 s (5.6 %) after. Of the 6.1 s, 2.5 s is the
+one-time build of the two tables (`callable_paths()` 1.7 s, built on the first global initializer, and `callable_procs()` 0.9 s), and
+the rest is the cached lookup (`named_call_signature()` 4.9 s inclusive over 547 562 calls) and the typed-argument checks (1.2 s over
+270 423 calls). By caller: the global initializers 1.7 s (the table build), `ctor_setup_rows()` 1.5 s, `per_type_bind()` 0.9 s,
+`InitAtomInert()` 0.7 s, `setup_run_hooks()` 0.5 s. A generated dispatch for the setup rows (the handlers are fixed per type) would
+remove those callers' share; not done here.
 
 **Built after (lane 6, the same landing): change 7, a capability's callback field is a closed set of procs.** `fabricator.dm`'s
 `run.build_time = build_time ? call_named(M, build_time, D) : D.construction_time` was an unproven store (`typed_stores` baseline
