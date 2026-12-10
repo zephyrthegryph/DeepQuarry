@@ -20,7 +20,7 @@ GLOBAL_LIST_EMPTY(type_look_stamp_key)
 /// inputs, so its draw would leave the map's look as it is: it is spared the draw (type_look_noop_matches()). Sound because look_cache_vars_build() keys only a
 /// type whose draw reads nothing but the vars its plan names (a draw that reads a published key, a stat or a neighbour is never keyed).
 GLOBAL_ALIST_EMPTY(type_look_noop_key)
-#if defined(UNIT_TESTS)
+#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 /// Type path -> the look key the sampled draw made, for a type in type_look_noop_key: a test build draws each spared atom once more and compares (LOOK SKIP DRIFT).
 GLOBAL_ALIST_EMPTY(type_look_noop_made)
 #endif

@@ -101,12 +101,12 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 	for(var/image/part as anything in parts)
 		var/image/kept = image(part)
 		if(cutter)
-			kept.icon = human_look_icon("limb_dirs|[part.icon]|[part.icon_state]|[jointext(dirs, ",")]|[tail_style.type]", "build_limb_dirs", part.icon, part.icon_state, dirs, TRUE)
+			kept.icon = human_look_icon("limb_dirs|[part.icon]|[part.icon_state]|[jointext(dirs, ",")]|[tail_style.type]", PROC_REF(build_limb_dirs), part.icon, part.icon_state, dirs, TRUE)
 			kept.icon_state = ""
 		else
 			var/got = human_bake_get(human_dirs_bake_key(part.icon, part.icon_state, dirs))
 			if(got == HUMAN_BAKE_FAILED)
-				kept.icon = human_look_icon("limb_dirs|[part.icon]|[part.icon_state]|[jointext(dirs, ",")]|", "build_limb_dirs", part.icon, part.icon_state, dirs, FALSE)
+				kept.icon = human_look_icon("limb_dirs|[part.icon]|[part.icon_state]|[jointext(dirs, ",")]|", PROC_REF(build_limb_dirs), part.icon, part.icon_state, dirs, FALSE)
 				kept.icon_state = ""
 			else if(!got)
 				return null // still baking: the body is drawn again when it lands
@@ -137,7 +137,7 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 		var/far_dir = (part.icon_position & LEFT) ? EAST : WEST
 		for(var/image/shown as anything in part.layered_shown_parts(skeleton, whole_transparent))
 			for(var/list/dirs in list(list(far_dir), GLOB.cardinal - far_dir))
-				var/got = human_baked(look, human_dirs_bake_key(shown.icon, shown.icon_state, dirs), "tail_dirs_sprite", list(shown.icon, shown.icon_state, dirs))
+				var/got = human_baked(look, human_dirs_bake_key(shown.icon, shown.icon_state, dirs), PROC_REF(tail_dirs_sprite), list(shown.icon, shown.icon_state, dirs))
 				. += got == HUMAN_BAKE_FAILED ? "f" : (got ? "r" : "p")
 
 /// The emissive blockers of `parts`: each part's shape, at `alpha`, shared by every colour of it.

@@ -20,6 +20,11 @@
 	TEST_ASSERT_NULL(named_call_refusal(P, name, list(null, "text")), "null fits a typed parameter; an untyped one takes anything")
 	TEST_ASSERT(call_named(P, name, P, 7) == 7, "call_named() runs the proc and returns its answer")
 	TEST_ASSERT(call_named_list(P, name, list(null, 9)) == 9, "call_named_list() runs the proc with the list as its arguments")
+	// A proc path (which ispath() does not count as a path) is checked against the paths the code writes as values.
+	var/path = /datum/named_guard_probe/proc/named_guard_typed
+	TEST_ASSERT_NULL(named_call_refusal(P, path, list(P, 3)), "a proc path the code writes as a value is admitted")
+	TEST_ASSERT_NOTNULL(named_call_refusal(P, path, list(3)), "a proc path's arguments are checked against its parameters")
+	TEST_ASSERT(call_named(P, path, P, 5) == 5, "call_named() runs a proc named by its path")
 	qdel(P)
 
 /// A name no code takes as a value, a receiver without the proc, a named argument and an argument of the wrong type are refused.

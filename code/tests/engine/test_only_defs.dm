@@ -392,7 +392,7 @@ GLOBAL_LIST_EMPTY(def_freeze_snapshot)
 
 #endif
 
-#if defined(UNIT_TESTS)
+#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 /// "holder.var <- value type" of each relation write that broke the var's declared type (DM does not check one). rel_var_types_hold fails on any.
 GLOBAL_LIST_EMPTY(rel_type_mismatches)
 
