@@ -67,10 +67,15 @@
 	return named_call_refusal(target, name, arguments)
 
 /// The guard: refuses (a logged runtime) what `named_call_refusal()` names.
+/// The tables' answer is one lookup per call (named_call_signature()); only arguments are checked each time.
 /proc/named_call_admit(datum/target, name, list/arguments)
-	var/refusal = named_call_refusal(target, name, arguments)
-	if(refusal)
-		CRASH(refusal)
+	var/signature = named_call_signature(target, name)
+	if(istext(signature))
+		CRASH(signature)
+	if(length(arguments))
+		var/refusal = named_call_argument_refusal(name, signature, arguments)
+		if(refusal)
+			CRASH(refusal)
 
 /// Why a call named at run time is refused (null: it may run): a name no code takes as a value, a proc path no code writes as
 /// a value, a receiver with no proc of that name, a named argument, an argument that does not fit its parameter's declared type.
