@@ -89,8 +89,9 @@
 /// Worked out once per (type, name) or proc path: the tables and the types do not change while the world runs, so the answer is the
 /// same on every call (the hot dispatchers call a few names on many instances of a few types).
 /proc/named_call_signature(datum/target, name)
-	var/static/alist/by_path = alist()
-	var/static/alist/by_type = alist()
+	// Plain lists: a proc path is no alist key.
+	var/static/list/by_path = list()
+	var/static/list/by_type = list()
 	if(!istext(name)) // a proc path (`ispath()` is false for one)
 		. = by_path[name]
 		if(isnull(.))
@@ -99,9 +100,9 @@
 			by_path[name] = .
 		return
 	var/type_key = target ? target.type : "null"
-	var/alist/names = by_type[type_key]
+	var/list/names = by_type[type_key]
 	if(isnull(names))
-		names = alist()
+		names = list()
 		by_type[type_key] = names
 	. = names[name]
 	if(!isnull(.))
