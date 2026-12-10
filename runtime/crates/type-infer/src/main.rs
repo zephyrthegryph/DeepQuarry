@@ -1,10 +1,11 @@
-//! `type-infer <image> [--run today[,nolists]] [--stats-out FILE] [--table FILE] [--report FILE.md] [--profile STACKS_DIR] [--source REPO_ROOT] [--dump PROC_PATH] [--check-table FILE]`
+//! `type-infer <image> [--run today[,nolists]] [--stats-out FILE] [--table FILE] [--report FILE.md] [--profile STACKS_DIR] [--source REPO_ROOT] [--dump PROC_PATH] [--check-table FILE] [--typed SIDECAR]`
 //!
 //! Infers the kinds of value every location of the program can hold (`runtime/docs/type_inference.md`) and prints the summary
 //! (`nolists`: list elements not followed). `--combine STATS --combine STATS ... --report OUT.md` builds the report over runs solved
 //! one per process. A run writes the table (`--table`, the run with lists followed) and the markdown report (`--report`). `--profile` weights the
 //! report by a boot profile's sampled stacks (`BVM_PROFILE_STACKS`). `--source` compares the declared var types of the DM
-//! source with the inferred kinds. `--check-table` reads a written table back.
+//! source with the inferred kinds. `--check-table` reads a written table back. `--typed` reads the typed-locations sidecar
+//! (`analyze sem typed-locations --out FILE`, only proven declared types) and checks each row against the inferred kinds (`typed.rs`).
 
 use std::path::PathBuf;
 use std::time::Instant;
@@ -32,6 +33,7 @@ fn main() {
     let mut profile = None;
     let mut check = None;
     let mut source = None;
+    let mut typed: Option<PathBuf> = None;
     let mut dump = None;
     let mut run = None;
     let mut stats_out: Option<PathBuf> = None;
@@ -44,6 +46,7 @@ fn main() {
             "--profile" => profile = args.next().map(PathBuf::from),
             "--dump" => dump = args.next(),
             "--source" => source = args.next().map(PathBuf::from),
+            "--typed" => typed = args.next().map(PathBuf::from),
             "--check-table" => check = args.next().map(PathBuf::from),
             "--run" => run = args.next(),
             "--stats-out" => stats_out = args.next().map(PathBuf::from),
@@ -194,6 +197,19 @@ fn main() {
         eprintln!("type-infer: scanned {} declared vars and {} declared params in {:.1} s", d.vars.len(), d.params.len(), t.elapsed().as_secs_f64());
         d
     });
+    if let Some(p) = &typed {
+        let text = std::fs::read_to_string(p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
+        match rustydream_type_infer::typed::Typed::parse(&text) {
+            Ok(t) => {
+                let c = rustydream_type_infer::typed::check(&m, &t);
+                eprint!("{}", rustydream_type_infer::typed::report(&c));
+            }
+            Err(e) => {
+                eprintln!("type-infer: {}: {e}", p.display());
+                std::process::exit(1);
+            }
+        }
+    }
     let stats = report::run_stats(&label, &m, &events, prof.as_ref(), &sleep, decls.as_ref());
     if let Some(p) = &stats_out {
         std::fs::write(p, stats.to_text()).expect("write stats");
