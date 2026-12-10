@@ -14,7 +14,7 @@
 /// Applies and removes one kind of entry for an activation. The engine that owns the kind subclasses this and sets `kind`.
 /datum/entry_engine
 	/// The entry kind this engine applies (ENTRY_* or another engine's kind).
-	var/kind
+	var/kind as text|null
 	/// TRUE: a type-level entry of this kind is applied as an activation of the holder that lives while its enclosing when() conditions hold
 	/// (cond_scope.dm), so the engine sees a type-level entry the way it sees a granted or slotted one, and its remove() runs when the scope ends.
 	var/cond_scoped = FALSE as num

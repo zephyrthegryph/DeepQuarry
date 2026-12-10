@@ -21,10 +21,10 @@
 	var/wielded = 0 as num
 	/// The force a wielded two-hander swings with: a number from its material (edge or blunt damage) and its divisor.
 	var/force_wielded = 0 as num //: num
-	var/force_unwielded
+	var/force_unwielded as num|null
 	var/wieldsound = null
 	var/unwieldsound = null
-	var/base_icon
+	var/base_icon as text|null
 	var/base_name
 	var/unwielded_force_divisor = 0.25 as num
 

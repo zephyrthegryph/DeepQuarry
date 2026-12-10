@@ -6,7 +6,7 @@
 	icon_state = "radiopack"
 	item_state = "radiopack"
 	w_class = ITEMSIZE_LARGE
-	var/handset_path = /obj/item/radio/bluespacehandset/linked
+	var/handset_path = /obj/item/radio/bluespacehandset/linked //: path
 
 /// Its setup hook: the pack makes its handset.
 /obj/item/bluespaceradio/proc/tether_handset()

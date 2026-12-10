@@ -3,8 +3,8 @@
 	var/area_ref
 	var/label
 	var/name
-	var/announce_str
-	var/arrival_sound
+	var/announce_str as text|null
+	var/arrival_sound as text|null
 	var/delay_time
 
 	/// The floor's exterior doors, airlocks and firedoors (a relation view: doors leave when they die).

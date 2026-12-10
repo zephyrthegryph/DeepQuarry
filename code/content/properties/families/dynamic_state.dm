@@ -10,7 +10,7 @@
 /datum/property_provider/domain
 	source = PROP_SOURCE_DOMAIN
 	/// RX_CH_* channel on the node.
-	var/channel
+	var/channel as num|null
 
 /// The node handle for `D`, creating it when `create`. Null if it has none.
 /datum/property_provider/domain/proc/node_of(datum/D, create)
@@ -153,7 +153,7 @@
 /// A constant for a type that has no var or material to read it from yet.
 /datum/property_provider/constant
 	source = PROP_SOURCE_TYPE
-	var/value
+	var/value as num|null
 
 /datum/property_provider/constant/type_value(path, list/variant_vars)
 	return value

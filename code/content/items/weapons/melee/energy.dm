@@ -1,9 +1,9 @@
 /obj/item/melee/energy
 	var/active = 0 as num
-	var/active_force
-	var/active_throwforce
-	var/active_armourpen
-	var/active_w_class
+	var/active_force as num|null
+	var/active_throwforce as num|null
+	var/active_armourpen as num|null
+	var/active_w_class as num|null
 	var/active_embed_chance = 0 as num		//In the off chance one of these is supposed to embed, you can just tweak this var
 	/// What the lit blade inflicts.
 	var/active_injury_kind = INJURY_CUT as num
@@ -19,7 +19,7 @@
 	var/use_cell = FALSE as num
 	var/hitcost = 120 as num
 	var/obj/item/cell/bcell = null
-	var/cell_type = /obj/item/cell/device
+	var/cell_type = /obj/item/cell/device //: path
 	item_icons = list(
 			slot_l_hand_str = 'icons/mob/items/lefthand_melee.dmi',
 			slot_r_hand_str = 'icons/mob/items/righthand_melee.dmi',

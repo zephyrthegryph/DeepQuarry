@@ -33,9 +33,9 @@
 
 
 	var/memory = "" as text
-	var/transforming = null	//Carbon
+	var/transforming = null as num|null	//Carbon
 	var/real_name = null
-	var/blinded = null
+	var/blinded = null as num|null
 	var/resting = 0 as num			//Carbon
 	var/lying = 0 as num
 	var/is_shifted = FALSE as num // Edit; pixel shifting
@@ -48,7 +48,7 @@
 	var/list/languages = list()         // For speaking/listening.
 	// ALLOW(instance_list): d: per-mob language_keys, filled at runtime; mobs are few
 	var/list/language_keys = list()		// List of language keys indexing languages
-	var/species_language = null			// For species who want reset to use a specified default.
+	var/species_language = null as text|null			// For species who want reset to use a specified default.
 	var/only_species_language  = 0 as num		// For species who can only speak their default and no other languages. Does not affect understanding.
 	// ALLOW(instance_list): c: shared per type by per_type(..., per_type_own) in the type's CAPABILITIES block, so instances share one list
 	var/list/speak_emote = list("says") // Verbs used when speaking. Defaults to 'say' if speak_emote is null.

@@ -16,7 +16,7 @@ Buildable meters
 	w_class = ITEMSIZE_NORMAL
 	level = 2
 	var/piping_layer = PIPING_LAYER_DEFAULT as num
-	var/dispenser_class // Tells the dispenser what orientations we support, so RPD can show previews.
+	var/dispenser_class as num|null // Tells the dispenser what orientations we support, so RPD can show previews.
 	var/material_liner_integrity = 100 as num
 
 // One subtype for each way components connect to neighbors

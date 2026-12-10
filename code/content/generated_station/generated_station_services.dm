@@ -62,7 +62,7 @@
 
 /// A department-local connection to one station service.
 /datum/generated_station_service_endpoint
-	var/id
+	var/id as text|null
 	var/department_node_id
 	var/service_id
 	var/x

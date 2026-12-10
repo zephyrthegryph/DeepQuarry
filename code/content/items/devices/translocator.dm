@@ -6,7 +6,7 @@
 	icon_state = "hand_tele"
 	w_class = ITEMSIZE_SMALL
 
-	var/cell_type = /obj/item/cell/device/weapon
+	var/cell_type = /obj/item/cell/device/weapon //: path
 	var/obj/item/cell/power_source
 	var/charge_cost = 800 as num // cell/device/weapon has 2400
 	var/battery_lock = 0 as num	//If set, weapon cannot switch batteries
@@ -16,7 +16,7 @@
 
 	/// Relation list view: our beacons (see REL_LIST below).
 	var/list/obj/item/perfect_tele_beacon/beacons
-	var/loc_network = null //Used if you want to create pre-made beacons on the maps
+	var/loc_network = null as text|null //Used if you want to create pre-made beacons on the maps
 	var/ready = 1 as num
 	var/beacons_left = 3 as num
 	var/failure_chance = 5 as num //Percent
@@ -36,7 +36,7 @@
 	var/beacon_word = "beacon" as text
 	var/maker_word = "translocator" as text
 	/// The beacon a new one is made as.
-	var/beacon_type = /obj/item/perfect_tele_beacon
+	var/beacon_type = /obj/item/perfect_tele_beacon //: path
 
 
 CAPABILITIES(/obj/item/perfect_tele)

@@ -61,8 +61,8 @@
 	An error thrown by the interpreter in running the script.
 */
 /datum/runtimeError
-	var/name
-	var/message /// A basic description as to what went wrong.
+	var/name as text|null
+	var/message as text|null /// A basic description as to what went wrong.
 	var/datum/stack/stack
 
 CAPABILITIES(/datum/runtimeError)

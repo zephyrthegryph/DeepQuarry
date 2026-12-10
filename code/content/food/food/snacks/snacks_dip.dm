@@ -3,8 +3,8 @@
 /obj/item/reagent_containers/food/snacks/dip
 	name = "queso dip"
 	desc = "A simple, cheesy dip consisting of tomatos, cheese, and spices."
-	var/nachotrans = /obj/item/reagent_containers/food/snacks/chip/nacho/cheese
-	var/chiptrans = /obj/item/reagent_containers/food/snacks/chip/cheese
+	var/nachotrans = /obj/item/reagent_containers/food/snacks/chip/nacho/cheese //: path
+	var/chiptrans = /obj/item/reagent_containers/food/snacks/chip/cheese //: path
 	icon_state = "dip_cheese"
 	trash = /obj/item/trash/small_bowl
 	bitesize = 1

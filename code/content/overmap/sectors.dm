@@ -32,8 +32,8 @@
 	var/list/restricted_waypoints //waypoints for specific shuttles (relation list; each landmark's shuttle_restricted names its shuttle)
 	var/docking_codes
 
-	var/start_x			//Coordinates for self placing
-	var/start_y			//will use random values if unset
+	var/start_x as num|null			//Coordinates for self placing
+	var/start_y as num|null			//will use random values if unset
 
 	var/base = 0 as num		//starting sector, counts as station_levels
 	var/in_space = 1 as num	//can be accessed via lucky EVA
@@ -42,7 +42,7 @@
 	var/list/added_sealed_levels
 
 
-	var/has_distress_beacon
+	var/has_distress_beacon as num|null
 	var/list/levels_for_distress
 	var/list/unowned_areas // areas we don't own despite them being present on our z
 

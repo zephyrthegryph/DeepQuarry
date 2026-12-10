@@ -12,8 +12,8 @@
 	desc = "A Multiple Utility Load Effector bot."
 	icon_state = "mulebot0"
 	/// Last accountable operator for generic automation-contract attribution.
-	var/contract_operator_account
-	var/contract_operator_name
+	var/contract_operator_account as num|null
+	var/contract_operator_name as text|null
 	var/contract_operator_department
 	anchored = TRUE
 	density = TRUE
@@ -56,7 +56,7 @@
 /// Old MouseDrop_T: load the dropped thing. Takes every drop (the old override never reached the drag-buckle).
 /mob/living/bot/mulebot/proc/mulebot_interaction_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/C = A.held
+	var/atom/movable/C = A.dragged
 	if(user.stat)
 		return OP_OK
 

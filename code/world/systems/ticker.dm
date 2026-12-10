@@ -35,7 +35,7 @@ SYSTEM_DEF(ticker)
 	var/setup_stage_name
 	var/setup_stage_at = 0 as num
 
-	var/timeLeft //pregame timer
+	var/timeLeft as num|null //pregame timer
 	COOLDOWN_DECLARE(start_at)
 
 

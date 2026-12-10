@@ -33,23 +33,23 @@
 	/// The atoms the sound plays from: a relation list view.
 	var/list/atom/output_atoms
 	var/mid_sounds
-	var/mid_length
-	var/start_sound
-	var/start_length
+	var/mid_length as num|null
+	var/start_sound as text|null
+	var/start_length as num|null
 	var/end_sound
 	var/chance
 	var/volume = 100 as num
 	var/max_loops
-	var/direct
-	var/vary
+	var/direct as num|null
+	var/vary as num|null
 	var/extra_range
-	var/opacity_check
+	var/opacity_check as num|null
 	var/pref_check
-	var/exclusive
-	var/falloff
-	var/volume_chan
+	var/exclusive as num|null
+	var/falloff as num|null
+	var/volume_chan as text|null
 
-	var/started
+	var/started as num|null
 	/// TRUE from start() until stop(): the loop is waiting to start, looping or dormant.
 	var/tmp/running = FALSE as num
 	/// world.time of the first loop, so max_loops counts from the real start.

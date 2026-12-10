@@ -115,9 +115,9 @@ CAPABILITIES(/obj/item/spell/construct)
 	icon_state = "generic"
 	desc = "This is a generic template that shoots projectiles.  If you can read this, the game broke!"
 	cast_methods = CAST_RANGED
-	var/spell_projectile = null
+	var/spell_projectile = null //: path|null
 	var/pre_shot_delay = 0 as num
-	var/fire_sound = null
+	var/fire_sound = null as text|null
 	var/energy_cost_per_shot = 5 as num
 
 /obj/item/spell/construct/projectile/on_ranged_cast(atom/hit_atom, mob/living/user)
@@ -183,7 +183,7 @@ CAPABILITIES(/obj/item/spell/construct/projectile)
 	desc = "If you see me, someone messed up."
 	icon_state = "darkness"
 	cast_methods = CAST_RANGED
-	var/spawner_type = null
+	var/spawner_type = null //: path|null
 
 /obj/item/spell/construct/spawner/on_ranged_cast(atom/hit_atom, mob/user)
 	var/turf/T = get_turf(hit_atom)

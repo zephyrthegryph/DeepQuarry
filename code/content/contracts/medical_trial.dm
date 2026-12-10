@@ -365,12 +365,12 @@ CAPABILITIES(/datum/contract/medical_trial)
 	), "medical-analysis:[id]")
 
 /datum/medical_trial_profile
-	var/code_name
+	var/code_name as text|null
 	var/cohort
 	var/target_metric
 	var/adverse_metric
-	var/therapeutic_strength
-	var/adverse_strength
+	var/therapeutic_strength as num|null
+	var/adverse_strength as num|null
 
 /datum/medical_trial_profile/New(requested_cohort, requested_target)
 	. = ..()
@@ -411,7 +411,7 @@ CAPABILITIES(/datum/contract/medical_trial)
 	var/list/final_metrics
 	var/healthy_volunteer = FALSE as num
 	var/obj/item/paper/consent_record
-	var/consent_resolution
+	var/consent_resolution as text|null
 	var/consent_evidence_id
 	var/consent_withdrawn = FALSE as num
 	var/clinician_account

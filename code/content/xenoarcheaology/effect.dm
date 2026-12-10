@@ -11,7 +11,7 @@
 	var/effect_type = 0 as num //This is what the artifact does. This is used to generating a description when inspected.
 	var/harvestable = 1 as num //If we can be harvested or not
 
-	var/req_type = /atom/movable
+	var/req_type = /atom/movable //: path
 
 	var/image/active_effect
 	var/effect_icon = 'icons/effects/effects.dmi'

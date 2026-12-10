@@ -9,11 +9,11 @@
 	// Strings.
 	var/welcome_text = "Cry havoc and let slip the dogs of war!" as text
 	var/antag_sound = 'sound/effects/antag_notice/general_baddie_alert.ogg' // The sound file to play when someone gets this role. Only they can hear it.
-	var/leader_welcome_text                 // Text shown to the leader, if any.
-	var/victory_text                        // World output at roundend for victory.
-	var/loss_text                           // As above for loss.
-	var/victory_feedback_tag                // Used by the database for end of round loss.
-	var/loss_feedback_tag                   // Used by the database for end of round loss.
+	var/leader_welcome_text as text|null                 // Text shown to the leader, if any.
+	var/victory_text as text|null                        // World output at roundend for victory.
+	var/loss_text as text|null                           // As above for loss.
+	var/victory_feedback_tag as text|null                // Used by the database for end of round loss.
+	var/loss_feedback_tag as text|null                   // Used by the database for end of round loss.
 
 	// Role data.
 	var/id = "traitor" as text                      // Unique datum identifier.
@@ -23,29 +23,29 @@
 
 	// Visual references.
 	var/antaghud_indicator = "hudsyndicate" as text // Used by the ghost antagHUD.
-	var/antag_indicator                     // icon_state for icons/mob/mob.dm visual indicator.
-	var/faction_indicator                   // See antag_indicator, but for factionalized people only.
-	var/faction_invisible                   // Can members of the faction identify other antagonists?
+	var/antag_indicator as text|null                     // icon_state for icons/mob/mob.dm visual indicator.
+	var/faction_indicator as text|null                   // See antag_indicator, but for factionalized people only.
+	var/faction_invisible as num|null                   // Can members of the faction identify other antagonists?
 
 	// Faction data.
-	var/faction_role_text                   // Role for sub-antags. Mandatory for faction role.
-	var/faction_descriptor                  // Description of the cause. Mandatory for faction role.
+	var/faction_role_text as text|null                   // Role for sub-antags. Mandatory for faction role.
+	var/faction_descriptor as text|null                  // Description of the cause. Mandatory for faction role.
 	var/faction_verb                        // Verb added when becoming a member of the faction, if any.
-	var/faction_welcome                     // Message shown to faction members.
+	var/faction_welcome as text|null                     // Message shown to faction members.
 
 	// Spawn values (autotraitor and game mode)
 	var/hard_cap = 3 as num                        // Autotraitor var. Won't spawn more than this many antags.
 	var/hard_cap_round = 5 as num                  // As above but 'core' round antags ie. roundstart.
 	var/initial_spawn_req = 1 as num               // Gamemode using this template won't start without this # candidates.
 	var/initial_spawn_target = 3 as num            // Gamemode will attempt to spawn this many antags.
-	var/announced                           // Has an announcement been sent?
-	var/spawn_announcement                  // When the datum spawn proc is called, does it announce to the world? (ie. xenos)
-	var/spawn_announcement_title            // Report title.
-	var/spawn_announcement_sound            // Report sound clip.
-	var/spawn_announcement_delay            // Time between initial spawn and round announcement.
+	var/announced as num|null                           // Has an announcement been sent?
+	var/spawn_announcement as text|null                  // When the datum spawn proc is called, does it announce to the world? (ie. xenos)
+	var/spawn_announcement_title as text|null            // Report title.
+	var/spawn_announcement_sound as text|null            // Report sound clip.
+	var/spawn_announcement_delay as num|null            // Time between initial spawn and round announcement.
 
 	// Misc.
-	var/landmark_id                         // Spawn point identifier.
+	var/landmark_id as text|null                         // Spawn point identifier.
 	var/mob_path = /mob/living/carbon/human // Mobtype this antag will use if none is provided.
 	var/feedback_tag = "traitor_objective" as text  // End of round
 	var/bantype = JOB_SYNDICATE as text             // Ban to check when spawning this antag.
@@ -58,7 +58,7 @@
 	// Runtime vars.
 	var/datum/mind/leader                   // Current leader, if any.
 	var/cur_max = 0 as num                         // Autotraitor current effective maximum.
-	var/spawned_nuke                        // Has a bomb been spawned?
+	var/spawned_nuke as text|null                        // Has a bomb been spawned?
 	var/nuke_spawn_loc                      // If so, where should it be placed?
 	var/list/current_antagonists   // All marked antagonists for this type.
 	var/list/pending_antagonists   // Candidates that are awaiting finalized antag status.
@@ -72,7 +72,7 @@
 
 	// ID card stuff.
 	var/list/default_access
-	var/id_type = /obj/item/card/id
+	var/id_type = /obj/item/card/id //: path
 
 	var/antag_text = "You are an antagonist! Within the rules, \
 		try to act as an opposing force to the crew. Further RP and try to make sure \

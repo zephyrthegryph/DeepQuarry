@@ -10,7 +10,7 @@
 	return S
 
 /datum/decl/plantgene
-	var/gene_tag
+	var/gene_tag as text|null
 
 /datum/decl/plantgene/biochem
 	gene_tag = GENE_BIOCHEMISTRY

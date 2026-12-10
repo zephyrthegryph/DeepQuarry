@@ -16,7 +16,7 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/schema)
 /// One declared kind of value. Immutable once built.
 /datum/schema
-	var/kind
+	var/kind as text|null
 	var/min
 	var/max
 	var/step

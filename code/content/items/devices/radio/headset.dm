@@ -15,8 +15,8 @@
 	var/translate_hive = FALSE as num
 	var/obj/item/encryptionkey/keyslot1 = null
 	var/obj/item/encryptionkey/keyslot2 = null
-	var/ks1type = null
-	var/ks2type = null
+	var/ks1type = null //: path|null
+	var/ks2type = null //: path|null
 
 
 CAPABILITIES(/obj/item/radio/headset)

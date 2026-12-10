@@ -32,7 +32,7 @@
 // ---- put_in / take_out ----
 
 /datum/entry/part/effect/put_in/precheck(datum/act/op/A)
-	var/obj/item/thing = A.held
+	var/obj/item/thing = A.held_provider()
 	if(!thing)
 		return null
 	if(istype(A.target, /atom) && op_var_slot(A.target, src.args["slot"]))
@@ -47,7 +47,7 @@
 /// preserve their result and return any split units when the transport fails.
 /proc/op_transport_insert(datum/act/action/A, slot_id, list/reservations)
 	var/atom/holder = A.target
-	var/obj/item/thing = A.held
+	var/obj/item/thing = A.held_provider()
 	if(!thing || !istype(holder))
 		return OP_FAILED
 	// A one-item slot over a var of the holder (a cell bay): the item goes into the holder and the var names it.
@@ -134,7 +134,7 @@
 /// The provider of an op that carries what it takes (a cyborg's gripper, not the actor's own hand), or null.
 /proc/op_carrier(datum/act/op/A)
 	var/obj/item/carrier = A.provider
-	if(!istype(carrier) || carrier == A.held)
+	if(!istype(carrier) || carrier == A.held_provider())
 		return null
 	return carrier
 

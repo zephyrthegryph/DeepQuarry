@@ -10,7 +10,7 @@
 	var/cash_locked = 1 as num
 	var/cash_open = 0 as num
 	var/cash_stored = 0 as num
-	var/account_to_connect = null
+	var/account_to_connect = null as text|null
 	/// The ticket, the sale and the window's buttons: one till the register owns.
 	var/datum/till/register/till
 
@@ -134,7 +134,7 @@ CAPABILITIES(/obj/machinery/cash_register)
 
 /obj/machinery/cash_register/proc/interaction_drop(datum/act/op/A)
 	var/mob/user = A.actor
-	var/obj/dropping = A.held
+	var/obj/dropping = A.dragged
 	if(Adjacent(dropping) && Adjacent(user) && !user.stat)
 		attackby(dropping, user)
 	return OP_OK

@@ -47,8 +47,8 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	/// The tag it is registered under and the frequency it listens on (what a setter changed it from).
 	var/device_tag //: text
 	var/frequency //: num
-	var/filter_in
-	var/filter_out
+	var/filter_in as text|null
+	var/filter_out as text|null
 
 /datum/capability/lib/area_air_device/on_holder_init(datum/act/eval/A)
 	var/obj/machinery/holder = A.holder
@@ -178,7 +178,7 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	/// The last number given to a device of each kind (kind -> number): names are numbered from it and never reused.
 	var/list/air_device_serials
 	/// The area's key on the air alarms' radio (its filters): made once.
-	var/tmp/air_uid_text
+	var/tmp/air_uid_text as text|null
 
 /// What an area keeps of one device's last status report: the packet's fields, and when they came.
 /datum/air_device_status

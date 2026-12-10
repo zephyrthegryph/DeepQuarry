@@ -21,7 +21,7 @@
 	var/datum/mind/mind_ref
 	var/cryo_at = 0 as num
 	var/nif_path
-	var/nif_durability
+	var/nif_durability as num|null
 	var/list/nif_software
 	var/list/nif_savedata = list() // ALLOW(instance_list): d: per mind record, passed to the new NIF as its save data
 
@@ -78,16 +78,16 @@
 	//These may or may not be set, mostly irrelevant since it's just a body record.
 	var/ckey
 	var/locked
-	var/changeling_locked
+	var/changeling_locked as num|null
 	var/client/client_ref
 	var/datum/mind/mind_ref
-	var/synthetic
+	var/synthetic as num|null
 	var/speciesname
 	var/bodygender
 	var/list/limb_data
 	var/list/organ_data
 	var/toocomplex
-	var/sizemult
+	var/sizemult as num|null
 	var/weight //: num min WEIGHT_MIN max WEIGHT_MAX default DEFAULT_MOB_WEIGHT
 	var/aflags
 	var/breath_type = GAS_O2 as text

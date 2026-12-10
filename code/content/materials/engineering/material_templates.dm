@@ -41,7 +41,7 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/material_template)
 /datum/material_template
 	/// MATERIAL_APPLICATION_* this blueprint serves, or null for plain bulk material.
-	var/application
+	var/application as text|null
 	/// Ordered role -> material_template_role(). The last role takes the rounding remainder.
 	var/list/roles
 	/// TRUE for bulk and mix templates: plain material with no functional parts.

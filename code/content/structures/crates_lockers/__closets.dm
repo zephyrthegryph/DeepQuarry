@@ -399,8 +399,8 @@ CAPABILITIES(/obj/structure/closet)
 
 /// A thing dragged onto the open closet.
 /obj/structure/closet/proc/stuff_dragged(datum/act/op/A)
-	if(stuffable(A.actor, A.held))
-		stuff_in(A.actor, A.held)
+	if(stuffable(A.actor, A.dragged))
+		stuff_in(A.actor, A.dragged)
 	return OP_OK
 
 /// Whether a grab can stuff the one it holds in: closets take anyone (a locker too small, a crate, say otherwise).

@@ -18,7 +18,7 @@ CAPABILITIES(/obj/effect/statclick)
 	return src
 
 /obj/effect/statclick/debug
-	var/class
+	var/class as text|null
 
 CAPABILITIES(/obj/effect/statclick/debug)
 	click_on(PROC_REF(click_input))

@@ -11,7 +11,7 @@
 	var/icon/suit_sprites = null //File for suit sprites, if any.
 	var/icon/under_sprites = null
 
-	var/icon_sprite_tag			// This is where we put stuff like _Horse, so we can assign icons easier.
+	var/icon_sprite_tag as text|null			// This is where we put stuff like _Horse, so we can assign icons easier.
 
 	//Could do nested lists but it started becoming a nightmare. It'd be more fun for lookups of combat mode and m_intent, but then subtypes need to
 	//duplicate all the messages, and it starts getting awkward. These are singletons, anyway!

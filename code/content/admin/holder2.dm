@@ -42,7 +42,7 @@ GLOBAL_PROTECT(href_token)
 	/// The io_job job fetching fetched_feedback_link, while one is in flight.
 	var/feedback_link_pending = 0 as num //: int
 
-	var/deadmined
+	var/deadmined as num|null
 
 	var/datum/filter_editor/filteriffic
 	var/datum/particle_editor/particle_test

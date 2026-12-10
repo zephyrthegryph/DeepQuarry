@@ -34,8 +34,8 @@ MATERIAL_MIX(/obj/item/radio, list(MAT_GLASS = 25,MAT_STEEL = 75))
 	/// The telecomms broadcaster (or all-in-one) a bluespace radio RECEIVES FROM: one end of a link, the broadcaster's bs_rx_listeners the other. Read with bs_rx_source().
 	var/obj/machinery/telecomms/bs_rx_broadcaster
 	// For mappers or subtypes, to start them prelinked to these devices
-	var/bs_tx_preload_id
-	var/bs_rx_preload_id
+	var/bs_tx_preload_id as text|null
+	var/bs_rx_preload_id as text|null
 
 	var/const/FREQ_LISTENING = 1
 	var/list/internal_channels

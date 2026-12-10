@@ -89,8 +89,8 @@ SYSTEM_DEF(media_tracks)
 	var/duration
 	var/artist
 	var/genre
-	var/secret
-	var/lobby
+	var/secret as num|null
+	var/lobby as num|null
 
 /// The admin-only text questions of adding a track.
 /datum/prompt/text/media_track

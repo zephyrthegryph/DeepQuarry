@@ -266,7 +266,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/graphite)
 	harvest_results = list(
 		/obj/item/stack/material/tritium = 10
 		)
-	var/build_type = /obj/random/ant_building
+	var/build_type = /obj/random/ant_building //: path
 
 CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/builder)
 	configure(butchery_rules(butchery_loot = list( /obj/item/stack/material/tritium = 18 )))
@@ -324,7 +324,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/gold)
 	name = "queen ant"
 	icon_state = "queen_ant"
 	endurance = 60 //four hits with agate sword, five with spear, two with hammer, eight with bow
-	var/build_type = /obj/effect/spider/spiderling/antling
+	var/build_type = /obj/effect/spider/spiderling/antling //: path
 
 CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/queen)
 	configure(butchery_rules(butchery_loot = list( /obj/item/stack/material/valhollide = 4 )))
@@ -422,7 +422,7 @@ CAPABILITIES(/obj/effect/ant_structure)
 	die()
 /obj/effect/ant_structure/trap
 	name = "spore trap"
-	var/modifiertype = /datum/body_effect/berserk
+	var/modifiertype = /datum/body_effect/berserk //: path
 
 /obj/effect/ant_structure/trap/Crossed(atom/movable/source)
 	if(source.is_incorporeal())

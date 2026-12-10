@@ -35,7 +35,7 @@
 	icon = 'icons/obj/props/decor.dmi'
 	icon_state = "nt_reader_off"
 	/// The colour of the cruciform's light, or null with no cruciform inserted.
-	var/cruciform_light = null
+	var/cruciform_light = null as text|null
 
 /// The look: the inserted cruciform's light and the open panel.
 /obj/structure/prop/esoteric/reader/draw(datum/look/look)

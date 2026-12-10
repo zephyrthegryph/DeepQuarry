@@ -189,7 +189,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/message_server, REGISTRY_MESSAGE_SERVERS)
 /datum/feedback_variable
 	var/variable
 	var/value
-	var/details
+	var/details as text|null
 
 /datum/feedback_variable/vv_edit_var(var_name, var_value)
 	if(var_name == NAMEOF(src, variable) || var_name == NAMEOF(src, value) || var_name == NAMEOF(src, details))

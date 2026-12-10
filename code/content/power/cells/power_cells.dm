@@ -241,7 +241,7 @@ CAPABILITIES(/obj/item/cell/emergency_light)
 	self_recharge = TRUE
 	charge_delay = 50
 	standard_overlays = FALSE
-	var/swaps_to = /obj/item/cell/device/weapon/recharge/alien
+	var/swaps_to = /obj/item/cell/device/weapon/recharge/alien //: path
 	robot_durability = 100
 
 CAPABILITIES(/obj/item/cell/void)

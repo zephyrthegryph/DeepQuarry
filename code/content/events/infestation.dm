@@ -18,10 +18,10 @@
 /datum/event/infestation
 	announceWhen = 10
 	endWhen = 11
-	var/location
-	var/locstring
-	var/vermin
-	var/vermstring
+	var/location as num|null
+	var/locstring as text|null
+	var/vermin as num|null
+	var/vermstring as text|null
 
 /datum/event/infestation/start()
 // changed for Southern Cross areas

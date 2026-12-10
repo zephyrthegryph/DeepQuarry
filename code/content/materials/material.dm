@@ -1,17 +1,17 @@
 // Material definition and procs follow.
 /datum/material
-	var/name	                          // Unique name for use in indexing the list.
+	var/name as text|null	                          // Unique name for use in indexing the list.
 	var/display_name                      // Prettier name for display.
 	var/use_name
 	var/flags = NONE as num                         // Various status modifiers.
 	var/sheet_singular_name = "sheet" as text
 	var/sheet_plural_name = "sheets" as text
 	var/sheet_collective_name = "stack" as text
-	var/is_fusion_fuel
+	var/is_fusion_fuel as num|null
 
 	// Shards/tables/structures
 	var/shard_type = SHARD_SHRAPNEL as text       // Path of debris object.
-	var/shard_icon                        // Related to above.
+	var/shard_icon as text|null                        // Related to above.
 	var/shard_can_repair = 1 as num              // Can shards be turned into sheets with a welder?
 	var/destruction_desc = "breaks apart" as text // Fancy string for barricades/tables/objects exploding.
 
@@ -25,14 +25,14 @@
 
 	// Attributes
 	var/cut_delay = 0 as num            // Delay in ticks when cutting through this wall.
-	var/ignition_point           // K, point at which the material catches on fire.
+	var/ignition_point as num|null           // K, point at which the material catches on fire.
 	var/opacity = 1 as num              // Is the material transparent? 0.5< makes transparent walls/doors.
 	var/reflectivity = 0 as num         // How reflective to light is the material?  Currently used for laser reflection and defense.
 	var/negation = 0 as num             // Objects that respect this will randomly absorb impacts with this var as the percent chance.
 	var/spatial_instability = 0 as num  // Objects that have trouble staying in the same physical space by sheer laws of nature have this. Percent for respecting items to cause teleportation.
 	var/list/composite_material  // If set, object matter var will be a list containing these values.
 	var/radiation_resistance = 0 as num // Radiation resistance, which is added on top of a material's weight for blocking radiation. Needed to make lead special without superrobust weapons.
-	var/supply_conversion_value  // Supply points per sheet that this material sells for.
+	var/supply_conversion_value as num|null  // Supply points per sheet that this material sells for.
 	var/can_sharpen = TRUE as num // Is this material compatible with a sharpening kit?
 
 	// The card (doc/material_engineering_implementation.md): six core stats on one scale. Every other number a
@@ -51,9 +51,9 @@
 	var/list/stat_notes
 
 	// Placeholder vars for the time being, todo properly integrate windows/light tiles/rods.
-	var/created_window
-	var/created_fulltile_window
-	var/rod_product
+	var/created_window //: path|null
+	var/created_fulltile_window //: path|null
+	var/rod_product //: path|null
 	var/wire_product
 	var/list/window_options
 
@@ -62,7 +62,7 @@
 	// Noise made when a simple door made of this material opens or closes.
 	var/dooropen_noise = SFX_EFFECTS_STONEDOOR_OPENCLOSE as text
 	// Path to resulting stacktype.
-	var/stack_type
+	var/stack_type //: path|null
 	// Wallrot crumble message.
 
 	var/wiki_flag = 0 as num

@@ -48,8 +48,8 @@ DECLARE_SHARED_CACHE_EX(mob_hat, GLOBAL_PROC_REF(build_mob_hat), SC_NEVER, 1024,
 
 	//Used for self-mailing.
 	var/mail_destination = "" as text
-	var/law_type = /datum/ai_laws/drone
-	var/module_type = /obj/item/robot_module/drone
+	var/law_type = /datum/ai_laws/drone //: path
+	var/module_type = /obj/item/robot_module/drone //: path
 	var/hat_x_offset = 0 as num
 	var/hat_y_offset = -13 as num
 	var/serial_number = 0 as num

@@ -16,7 +16,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/universal_state)
 	var/desc = "Nothing seems awry." as text
 
 	// Sets world.turf, replaces all turfs of type /turf/space.
-	var/space_type         = /turf/space
+	var/space_type         = /turf/space //: path
 
 	// Replaces all turfs of type /turf/space/transit
 

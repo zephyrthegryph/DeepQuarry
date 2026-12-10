@@ -11,15 +11,15 @@
 #define POLYMER_SHEETS_PER_FIRING 5
 
 /datum/polymer_recipe
-	var/id
+	var/id as text|null
 	/// The material of the sheets it makes.
-	var/material
+	var/material as text|null
 	/// Reagent id => units per sheet that the furnace's medium must hold.
 	var/list/inputs
 	/// Material names, any one of which the furnace's charge must hold a sheet of per sheet made (a polymer made from sheets), or null.
 	var/list/sheet_sources
 	/// The gas the chamber must be full of (at least MATERIAL_ROAST_OXYGEN moles) and no oxygen to burn in, or null.
-	var/atmosphere
+	var/atmosphere //: path|null
 	/// The process of the chemistry this is, for the log.
 	var/chem_process = CHEM_PROCESS_POLYMERISE as text
 

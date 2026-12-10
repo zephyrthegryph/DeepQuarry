@@ -23,8 +23,8 @@
 	name = "donut box"
 	var/icon_type = "donut" as text
 	var/open = 0 as num
-	var/open_state
-	var/closed_state
+	var/open_state as text|null
+	var/closed_state as text|null
 
 CAPABILITIES(/obj/item/storage/fancy)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_CARDBOARDBOX, pickup = SFX_ITEMS_PICKUP_CARDBOARDBOX))

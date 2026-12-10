@@ -14,7 +14,7 @@
 		"Stealth 4" = "Doubles the time before the virus self-cures."
 	)
 
-	var/time_to_cure
+	var/time_to_cure as num|null
 
 	prefixes = list("Spontaneous ")
 

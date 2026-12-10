@@ -28,9 +28,9 @@
 	start_delay_upper_bound = 15 MINUTES
 	var/soon_announced = FALSE as num
 	var/direction = null // Actual dir used for which side the meteors come from.
-	var/dir_text = null // Direction shown in the announcement.
+	var/dir_text = null as text|null // Direction shown in the announcement.
 	var/list/meteor_types = null
-	var/waves = null // How many times to send meteors.
+	var/waves = null as num|null // How many times to send meteors.
 	COOLDOWN_DECLARE(wave_cooldown) // world.time of latest wave.
 	var/wave_delay = 10 SECONDS as num
 	var/wave_upper_bound = 8 as num // Max amount of meteors per wave.

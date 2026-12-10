@@ -1,7 +1,7 @@
 /mob/living/simple_mob/vore
 
 /mob/living/simple_mob
-	var/nameset
+	var/nameset as num|null
 	var/limit_renames = TRUE as num
 	var/copy_prefs_to_mob = TRUE as num
 

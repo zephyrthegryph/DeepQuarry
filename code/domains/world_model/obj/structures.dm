@@ -2,7 +2,7 @@
 	icon = 'icons/obj/structures.dmi'
 	w_class = ITEMSIZE_NO_CONTAINER
 
-	var/breakable
+	var/breakable as num|null
 	var/parts
 	var/block_turf_edges = FALSE as num // If true, turf edge icons will not be made on the turf this occupies.
 

@@ -3,7 +3,7 @@
 	MATERIAL_NONE
 	var/list/matter_chances	//List of lists: list(mat_name, chance, amount)
 	/// The sprite family it rolls a variant of (rolls()): "[scrap_icon][0 to scrap_variants]".
-	var/scrap_icon
+	var/scrap_icon as text|null
 	var/scrap_variants = 0 as num
 
 CAPABILITIES(/obj/item/trash/material)

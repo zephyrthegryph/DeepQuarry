@@ -49,7 +49,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/waste_processor)
 
 /obj/machinery/reagent_refinery/waste_processor/proc/interaction_drain_trolley(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/dropping = A.held
+	var/atom/movable/dropping = A.dragged
 	var/obj/vehicle/train/trolley_tank/C = dropping
 	if(!drag_actor_ok(A.actor, src, dropping)) // the old MouseDrop_T's silent guard: the drop goes on to whatever else takes it
 		return OP_DECLINE
@@ -60,7 +60,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/waste_processor)
 
 /obj/machinery/reagent_refinery/waste_processor/proc/interaction_drain_container(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/dropping = A.held
+	var/atom/movable/dropping = A.dragged
 	var/atom/movable/C = dropping
 	if(!drag_actor_ok(A.actor, src, dropping)) // the old MouseDrop_T's silent guard: the drop goes on to whatever else takes it
 		return OP_DECLINE

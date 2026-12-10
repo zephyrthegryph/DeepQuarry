@@ -6,8 +6,8 @@
 	w_class = ITEMSIZE_HUGE
 	density = TRUE
 	//  atom_flags =  ATOM_FLAG_NO_TEMP_CHANGE | ATOM_FLAG_CLIMBABLE
-	var/chargetype
-	var/chargedesc
+	var/chargetype as num|null
+	var/chargedesc as text|null
 	var/static/move_sounds = SFX_EFFECTS_METALSCRAPE as text
 
 // make a screeching noise to drive people mad

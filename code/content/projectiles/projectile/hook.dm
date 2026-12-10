@@ -15,7 +15,7 @@
 	var/crack_sound = 'sound/effects/teleport.ogg'
 	fire_sound = SFX_EFFECTS_ZZZT
 
-	var/target_distance = null	// Shamelessly stolen from arcing projectiles.
+	var/target_distance = null as num|null	// Shamelessly stolen from arcing projectiles.
 	var/launcher_intent = null	// The stance the firer pulled the trigger in (receive_firer_stance()).
 
 	var/disarm_chance = 60 as num		// Chance for a successful disarm hit. The inverse is a throw away from the firer.

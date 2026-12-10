@@ -496,7 +496,7 @@ CAPABILITIES(/obj/item/weldingtool/tubefed/survival)
 	item_state = "ewelder"
 	var/obj/item/cell/power_supply //What type of power cell this uses
 	var/charge_cost = 24 as num	//The rough equivalent of 1 unit of fuel, based on us wanting 10 welds per battery
-	var/cell_type = /obj/item/cell/device
+	var/cell_type = /obj/item/cell/device //: path|null
 	var/use_external_power = 0 as num	//If in a borg or hardsuit, this needs to = 1
 	flame_color = "#00CCFF"  // Blue-ish, to set it apart from the gas flames.
 	acti_sound = SFX_EFFECTS_SPARKS4

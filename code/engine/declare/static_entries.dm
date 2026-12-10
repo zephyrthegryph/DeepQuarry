@@ -25,7 +25,7 @@
 	var/singleton = FALSE as num
 	/// A static kind read as a whole (every entry of it, not one type's): the type every declaring type must be under, so the reader compiles
 	/// only the blocks under it. Null for a kind read one type at a time.
-	var/static_root
+	var/static_root //: path|null
 
 /// The entry a subtype ends up with when it writes configure(changes) over the inherited `old` (a static kind with singleton = TRUE).
 /datum/entry_engine/proc/merge(datum/entry/old, datum/entry/changes)

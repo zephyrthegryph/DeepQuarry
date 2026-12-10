@@ -21,14 +21,14 @@
 	/// The sensings of the air of the turf its mob stands on and the turfs around it, one per channel and mixture (/mob/living/proc/air_watch_arm()).
 	var/tmp/list/datum/sense_sub/air_subs
 	/// What `air_subs` were armed for (the mixture and the levels), so unchanged sensings are not made again.
-	var/tmp/air_watch_key
+	var/tmp/air_watch_key as text|null
 	/// The watch's own-air bands as armed: list(list(ch, levels, band), ...). A move compares the new air against them
 	/// (/mob/living/proc/air_check_moved()): a band that differs is a crossing the watch never sees (it watches the old air).
 	var/tmp/list/air_watch_own
 	/// The sensing of its mob's body temperature (/mob/living/proc/body_heat_watch_arm()).
 	var/tmp/datum/sense_sub/heat/body_heat_watch
 	/// The levels `body_heat_watch` was armed with.
-	var/tmp/body_heat_watch_key
+	var/tmp/body_heat_watch_key as text|null
 
 /// What blocks air on this turf changed (a door opened or closed, a window broke, a wall went up): Rust rebuilt its adjacency, so the air the mobs
 /// on this turf and on the turfs around it breathe, stand in and average (their plume) is another set of mixtures than the one their watch is

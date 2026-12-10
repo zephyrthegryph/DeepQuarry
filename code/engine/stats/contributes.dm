@@ -35,7 +35,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_contrib)
 /// A contribution of the entity's type to one of its stats (the compiled form of a contributes() entry).
 /datum/stat_contrib
 	var/stat_id
-	var/value_kind
+	var/value_kind as num|null
 	/// The constant, var name, stat id, key id, proc name or condition tree.
 	var/value_spec
 	var/priority = PRIORITY_DEFAULT as num
@@ -65,8 +65,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_contrib)
 	/// TRUE when the entry's relation var is a var of the type (a fact of the type, read once at build: `rel in vars` is a linear scan on every evaluation).
 	var/rel_declared = FALSE as num
 	/// "[serial]" and "ct:[serial]", made once by set_serial(): the keys of this entry's record rows, read on every evaluation.
-	var/serial_text
-	var/row_key
+	var/serial_text as text|null
+	var/row_key as text|null
 
 /// Gives the entry its serial and the texts built from it.
 /datum/stat_contrib/proc/set_serial(number)
@@ -89,9 +89,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_contrib)
 	/// SETTLE_INLINE for a single-valued edge, SETTLE_MARKED for a collection or a system edge.
 	var/settle = SETTLE_MARKED as num
 	/// For a system read: the system name and var.
-	var/system
+	var/system as text|null
 	/// The stat's text key, or null for a contributes_to reader.
-	var/skey
+	var/skey as text|null
 	/// TRUE for a one-relation hop: the reverse index on the target (stat_record.hop_in) finds its readers.
 	var/fast = FALSE as num
 	/// The relation vars to walk from the written entity back to the reader, nearest the reader first: one for "rel.var", more for "a.b.var".

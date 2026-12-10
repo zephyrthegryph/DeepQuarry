@@ -6,7 +6,7 @@
 	allowing you to lock and unlock other robots' panels."
 
 	var/dummy_card = null
-	var/dummy_card_type = /obj/item/card/id/science/roboticist/dummy_cyborg
+	var/dummy_card_type = /obj/item/card/id/science/roboticist/dummy_cyborg //: path
 
 CAPABILITIES(/obj/item/card/robot)
 	owns_one(nameof(dummy_card), starts = nameof(dummy_card_type))

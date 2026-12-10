@@ -7,11 +7,11 @@
 	var/obj/item/cell/power_supply //What type of power cell this uses
 	var/charge_cost = 240 as num //How much energy is needed to fire.
 
-	var/accept_cell_type = /obj/item/cell/device
+	var/accept_cell_type = /obj/item/cell/device //: path
 	var/cell_type = /obj/item/cell/device/weapon
 	projectile_type = /obj/item/projectile/beam/practice
 
-	var/modifystate
+	var/modifystate as text|null
 	var/charge_meter = 1 as num	//if set, the icon state will be chosen based on the current charge
 
 	reload_time = 5		//Energy weapons are slower to reload than ballistics by default, but this is no change from current values

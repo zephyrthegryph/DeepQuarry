@@ -44,9 +44,9 @@
 	///If cameras count as watchers for us
 	var/camera_counts_as_watcher = FALSE as num
 	///Phase in animation
-	var/phase_in_anim = /obj/effect/temp_visual/shadekin/phase_in
+	var/phase_in_anim = /obj/effect/temp_visual/shadekin/phase_in //: path
 	///Phase out animation
-	var/phase_out_anim = /obj/effect/temp_visual/shadekin/phase_out
+	var/phase_out_anim = /obj/effect/temp_visual/shadekin/phase_out //: path
 	//How long does it take to complete
 	var/phase_time = 0.5 SECONDS as num
 	//Phase sound

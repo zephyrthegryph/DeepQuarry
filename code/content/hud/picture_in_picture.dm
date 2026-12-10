@@ -10,7 +10,7 @@ SERIAL_DEF(pic_in_pic, 1, FALSE)
 	var/height = 0 as num
 	var/list/shown_to
 	/// The skin name of this window's popup ("camera-<number>"), set when its views are prepared.
-	var/popup_name
+	var/popup_name as text|null
 	var/list/viewing_turfs
 	var/atom/movable/screen/component_button/button_x
 	var/atom/movable/screen/component_button/button_expand

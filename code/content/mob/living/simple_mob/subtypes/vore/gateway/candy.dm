@@ -429,7 +429,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/candy/marshmellowserpent)
 
 	melee_damage_lower = 25
 	melee_damage_upper = 35
-	var/grenade_type = /obj/item/grenade/concussion
+	var/grenade_type = /obj/item/grenade/concussion //: path
 	var/grenade_timer = 1 as num
 
 	special_attack_min_range = 1

@@ -182,13 +182,13 @@ CAPABILITIES(/datum/weather_holder)
 /datum/weather
 	var/name = "weather base" as text
 	var/icon = 'icons/effects/weather.dmi' // I am making custom weather and I am not touching upstream.
-	var/icon_state = null // Icon to apply to turf undergoing weather.
+	var/icon_state = null as text|null // Icon to apply to turf undergoing weather.
 	var/temp_high = T20C as num // Temperature to apply when at noon.
 	var/temp_low = T0C as num // Temperature to apply when at midnight.
 	var/wind_high = 0 as num // Upper bound for mob slowdown when walking against the wind, and speedup when walking with it. Randomized between this and wind_low.
 	var/wind_low = 0 as num // Lower bound for above.
 	var/light_modifier = 1.0 as num // Lower numbers means more darkness.
-	var/light_color = null // If set, changes how the day/night light looks.
+	var/light_color = null as text|null // If set, changes how the day/night light looks.
 	var/flight_failure_modifier = 0 as num // Some types of weather make flying harder, and therefore make crashes more likely. (This is not implemented)
 	var/list/transition_chances // Assoc list of weather identifiers and the odds to shift to a specific type of weather. Can contain its own identifier to prolong it.
 	var/datum/weather_holder/holder = null // Reference to the datum that manages the planet's weather.
@@ -196,20 +196,20 @@ CAPABILITIES(/datum/weather_holder)
 	var/timer_high_bound = 10 as num		// How long this weather can run before it tries to change, in minutes
 	var/sky_visible = FALSE as num			// If the sky can be clearly seen while this is occuring, used for flavor text when looking up.
 
-	var/effect_message = null		// Should be a string, this is what is shown to a mob caught in the weather
+	var/effect_message = null as text|null		// Should be a string, this is what is shown to a mob caught in the weather
 	COOLDOWN_DECLARE(message_cooldown)			// Keeps track of when the weather last tells EVERY player it's hitting them
 	var/message_delay = 10 SECONDS as num	// Delay in between weather hit messages
 	var/show_message = FALSE as num		// Is set to TRUE and plays the messsage every [message_delay]
 
 	var/list/transition_messages// List of messages shown to all outdoor mobs when this weather is transitioned to, for flavor. Not shown if already this weather.
-	var/imminent_transition_message = null
-	var/observed_message = null // What is shown to a player 'examining' the weather.
+	var/imminent_transition_message = null as text|null
+	var/observed_message = null as text|null // What is shown to a player 'examining' the weather.
 
 	// Looping sound datums for weather sounds, both inside and outside.
 	var/datum/looping_sound/outdoor_sounds = null
 	var/datum/looping_sound/indoor_sounds = null
-	var/outdoor_sounds_type = null
-	var/indoor_sounds_type = null
+	var/outdoor_sounds_type = null //: path|null
+	var/indoor_sounds_type = null //: path|null
 	var/effect_flags = NONE as num
 
 	VAR_PROTECTED/color_grading = null // Color blending for weather to feel hotter, colder, or stranger

@@ -80,7 +80,7 @@
 		/area/engineering/engine_room
 	)
 	var/list/open_turfs
-	var/spawn_blob_type = /obj/structure/blob/core/random_medium
+	var/spawn_blob_type = /obj/structure/blob/core/random_medium //: path
 	var/number_of_blobs = 1 as num
 	/// Relation list: the blob cores created (a destroyed core leaves it).
 	var/list/obj/structure/blob/core/blobs

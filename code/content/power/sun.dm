@@ -2,8 +2,8 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sun)
 /datum/sun
 	var/angle
-	var/dx
-	var/dy
+	var/dx as num|null
+	var/dy as num|null
 	var/rate
 
 /datum/sun/New()

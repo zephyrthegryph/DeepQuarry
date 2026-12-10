@@ -34,9 +34,9 @@
 	var/random_icon = 0 as num
 
 	var/tmp/datum/ore/mineral_static
-	var/sand_dug
+	var/sand_dug as num|null
 	var/mined_ore = 0 as num
-	var/overlay_detail
+	var/overlay_detail as text|null
 	var/overlay_detail_icon_path = 'icons/turf/flooring/decals.dmi' // Override this on a subtype turf if you want a custom icon
 
 	var/datum/geosample/geologic_data
@@ -47,7 +47,7 @@
 	var/excav_overlay = "" as text
 	var/last_find_name
 	var/datum/artifact_find/artifact_find
-	var/ignore_mapgen
+	var/ignore_mapgen as num|null
 	/// TRUE on blank generator-substrate turfs (expedition_blank.dmm): skips all
 	/// Initialize-time decor (ore rolls, detail, update_icon) because a carve
 	/// pass repaints the z-level immediately after load. See Initialize().

@@ -313,7 +313,7 @@
 	part_name = "select"
 	stages = PART_STAGE_MATCH
 	/// Which column: "origin", "reach", "by", "authority", "gesture", "stance", "answers", "presents", "ungated".
-	var/column
+	var/column as text|null
 
 /datum/entry/part/select/origin
 	part_name = "origin"

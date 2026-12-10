@@ -49,7 +49,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
 	var/power_setting = 100 as num
 
 	var/set_temperature = T20C as num		// Thermostat
-	var/cooling = 0
+	var/cooling = 0 as num
 	var/reagent_cooling = 0 as num
 
 /obj/machinery/atmospherics/unary/freezer/atmos_init()

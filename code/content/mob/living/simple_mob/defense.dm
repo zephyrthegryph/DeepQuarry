@@ -292,7 +292,7 @@
 
 /mob/living/simple_mob
 	/// Played whenever the mob is touched, hit with an item or struck by something thrown (the horrors' shrieks).
-	var/reaction_sound
+	var/reaction_sound as text|null
 
 /// A thrown thing is the generic hit: the sound is for this entry alone.
 /mob/living/simple_mob/proc/thrown_reaction_sound(datum/act/A)

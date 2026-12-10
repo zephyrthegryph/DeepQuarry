@@ -32,11 +32,11 @@ GLOBAL_LIST_EMPTY(rx_work_by_sig)
 	/// TRUE when the handler runs on the member (a holder); FALSE when it runs on the owner (a /datum/system).
 	var/holder_run = FALSE as num
 	/// The membership key a holder of the declaring type joins (per-instance every()), or null.
-	var/enrol_key
+	var/enrol_key as text|null
 	/// Whether `run_when` names a var on the subject (TRUE), a proc (FALSE), or is not known yet (null). Decided on the
 	/// first ask: every subject is the declaring type or a subtype (or the one system), so the answer does not change,
 	/// and the `in vars` scan (linear in the type's var count) runs once per item instead of once per member per run.
-	var/when_is_var
+	var/when_is_var as num|null
 
 /// Builds the item for `R`, declared by `owner_type` (for an every() on a holder, the type whose reactions() declared it).
 /datum/work_item/reaction/New(datum/reaction/R, owner_type)

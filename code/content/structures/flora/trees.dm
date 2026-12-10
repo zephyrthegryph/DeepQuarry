@@ -6,7 +6,7 @@
 	pixel_x = -16
 	plane = MOB_PLANE // You know what, let's play it safe.
 	layer = ABOVE_MOB_LAYER
-	var/base_state = null	// Used for stumps.
+	var/base_state = null as text|null	// Used for stumps.
 	max_integrity = 200		// Used for chopping down trees.
 	var/shake_animation_degrees = 4 as num	// How much to shake the tree when struck.  Larger trees should have smaller numbers or it looks weird.
 	var/product = null	// What you get when chopping this tree down.  Generally it will be a type of wood.
@@ -184,7 +184,7 @@ CAPABILITIES(/obj/structure/flora/tree)
 	icon_state = "pinepresents"
 	desc = "A wondrous decorated Christmas tree. It has presents!"
 	indestructable = TRUE
-	var/gift_type = /obj/item/a_gift
+	var/gift_type = /obj/item/a_gift //: path
 	var/list/ckeys_that_took
 
 

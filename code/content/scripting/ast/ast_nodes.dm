@@ -55,8 +55,8 @@
 */
 /datum/node/expression/op
 	var/datum/node/expression/exp
-	var/tmp/name
-	var/tmp/precedence
+	var/tmp/name as text|null
+	var/tmp/precedence as num|null
 
 CAPABILITIES(/datum/node/expression/op)
 	owns_one(nameof(exp), /datum/node/expression)

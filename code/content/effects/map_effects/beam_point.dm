@@ -21,8 +21,8 @@
 	var/timer_off_index = 1 as num// Ditto, for off_duration list.
 	var/initial_delay = 0 as num // How long to wait before first turning on the beam, to sync beam times or create a specific pattern.
 	var/next_beam_delay = 0 as num // How long until handle_beam_timer() next runs (read by the declared repeat each time it re-arms).
-	var/beam_creation_sound = null // Optional sound played when one or more beams are created.
-	var/beam_destruction_sound = null // Optional sound played when a beam is destroyed.
+	var/beam_creation_sound = null as text|null // Optional sound played when one or more beams are created.
+	var/beam_destruction_sound = null as text|null // Optional sound played when a beam is destroyed.
 
 	// Beam datum arguments.
 	var/beam_icon = 'icons/effects/beam.dmi' // Icon file to use for beam visuals.

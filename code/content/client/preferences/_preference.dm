@@ -85,7 +85,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 	/// The key inside the savefile to use.
 	/// This is also sent to the UI.
 	/// Once you pick this, don't change it.
-	var/savefile_key
+	var/savefile_key as text|null
 
 	/// The category of preference, for use by the PreferencesMenu.
 	/// This isn't used for anything other than as a key for UI data.
@@ -98,7 +98,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 	/// What savefile should this preference be read from?
 	/// Valid values are PREFERENCE_CHARACTER and PREFERENCE_PLAYER.
 	/// See the documentation in [code/__DEFINES/preferences.dm].
-	var/savefile_identifier
+	var/savefile_identifier as text|null
 
 	/// The priority of when to apply this preference.
 	/// Used for when you need to rely on another preference.
@@ -800,10 +800,10 @@ TYPE_TABLE_DECLARE(/datum/preference/choiced, pref_choices, null)
 /// A numeric preference with a minimum and maximum value
 /datum/preference/numeric
 	/// The minimum value
-	var/minimum
+	var/minimum as num|null
 
 	/// The maximum value
-	var/maximum
+	var/maximum as num|null
 
 	/// The step of the number, such as 1 for integers or 0.5 for half-steps.
 	var/step = 1 as num

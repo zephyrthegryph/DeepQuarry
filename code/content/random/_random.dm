@@ -51,7 +51,7 @@ GLOBAL_LIST_EMPTY(multi_point_spawns)
 	icon = 'icons/misc/random_spawners.dmi'
 	icon_state = "generic_3"
 	invisibility = INVISIBILITY_MAXIMUM
-	var/id     // Group id
+	var/id as text|null     // Group id
 	var/weight // Probability weight for this spawn point
 
 /obj/random_multi/single_item

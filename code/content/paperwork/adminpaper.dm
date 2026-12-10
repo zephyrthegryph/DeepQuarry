@@ -12,10 +12,10 @@
 	var/tmp/mob/sender
 	var/tmp/obj/machinery/photocopier/faxmachine/destination
 
-	var/header = null
+	var/header = null as text|null
 	var/headerOn = TRUE as num
 
-	var/footer = null
+	var/footer = null as text|null
 	var/footerOn = FALSE as num
 
 /obj/item/paper/admin/proc/generateInteractions()

@@ -7,7 +7,7 @@ GLOBAL_LIST_EMPTY(areas_by_type)
 	var/atmos = 1 as num
 	var/atmosalm = 0 as num
 	var/poweralm = 1 as num
-	var/party = null
+	var/party = null as num|null
 	level = null
 	name = "Unknown"
 	icon = 'icons/turf/areas.dmi'
@@ -17,7 +17,7 @@ GLOBAL_LIST_EMPTY(areas_by_type)
 	mouse_opacity = 0
 	var/lightswitch = 1 as num
 
-	var/eject = null
+	var/eject = null as num|null
 
 	var/debug = 0 as num
 	var/requires_power = 1 as num

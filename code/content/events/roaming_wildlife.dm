@@ -1,9 +1,9 @@
 /datum/event/roaming_wildlife
 	announceWhen = 10
 
-	var/threat_level
-	var/spawn_count
-	var/location_amount
+	var/threat_level as num|null
+	var/spawn_count as num|null
+	var/location_amount as num|null
 
 /datum/event/roaming_wildlife/start()
 	var/list/possible_spawns = list()

@@ -3,9 +3,9 @@
 	var/direction = FERRY_GOING_TO_STATION as num	//0 = going to station, 1 = going to offsite.
 
 	var/tmp/obj/effect/shuttle_landmark/landmark_station	// the landmark (set the _tag var, New() resolves it)
-	var/landmark_station_tag	// the tag it starts as; resolved into landmark_station at init
+	var/landmark_station_tag as text|null	// the tag it starts as; resolved into landmark_station at init
 	var/tmp/obj/effect/shuttle_landmark/landmark_offsite	// the landmark (set the _tag var, New() resolves it)
-	var/landmark_offsite_tag	// the tag it starts as; resolved into landmark_offsite at init
+	var/landmark_offsite_tag as text|null	// the tag it starts as; resolved into landmark_offsite at init
 
 	category = /datum/shuttle/autodock/ferry
 

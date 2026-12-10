@@ -328,7 +328,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic/closet)
 	icon_state = "wmimic"
 	var/mimic_chance = 30 as num
 	var/mimic_active = TRUE as num
-	var/mimic_type = /mob/living/simple_mob/vore/aggressive/mimic/floor
+	var/mimic_type = /mob/living/simple_mob/vore/aggressive/mimic/floor //: path
 
 /obj/effect/floormimic/Crossed(atom/movable/AM)
 	. = ..()

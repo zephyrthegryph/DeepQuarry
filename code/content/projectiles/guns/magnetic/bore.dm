@@ -4,7 +4,7 @@
 	var/mat_storage = 0 as num			// How much material is stored inside? Input in multiples of 2000 as per auto/protolathe.
 	var/max_mat_storage = 8000 as num	// How much material can be stored inside?
 	var/mat_cost = 500 as num			// How much material is used per-shot?
-	var/ammo_material
+	var/ammo_material as text|null
 	var/obj/item/stock_parts/manipulator/manipulator    // Installed manipulator. Mostly for Phoron Bore, higher rating == less mats consumed upon firing. Set to a path to spawn with one of that type.
 	var/rating_modifier = 0 as num // rating of installed capacitor + manipulator
 	var/loading = FALSE as num

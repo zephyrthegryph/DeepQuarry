@@ -1,5 +1,5 @@
 /datum/species
-	var/skull_type = /obj/item/digestion_remains/skull
+	var/skull_type = /obj/item/digestion_remains/skull //: path
 /datum/species/tajaran
 	skull_type = /obj/item/digestion_remains/skull/tajaran
 /datum/species/unathi

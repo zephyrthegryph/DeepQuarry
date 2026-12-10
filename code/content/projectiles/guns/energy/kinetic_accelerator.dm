@@ -336,7 +336,7 @@ CAPABILITIES(/obj/item/gun/energy/kinetic_accelerator)
 	icon_state = "modkit"
 	w_class = ITEMSIZE_SMALL
 	require_module = 1
-	var/denied_type = null
+	var/denied_type = null //: path|null
 	var/maximum_of_type = 1 as num
 	var/cost = 30 as num
 	var/modifier = 1 as num //For use in any mod kit that has numerical modifiers
@@ -429,7 +429,7 @@ CAPABILITIES(/obj/item/borg/upgrade/modkit)
 	desc = "Decreases the cooldown of a kinetic accelerator. Not rated for minebot use."
 	modifier = 2.5
 	minebot_upgrade = FALSE
-	var/decreased
+	var/decreased as num|null
 
 /obj/item/borg/upgrade/modkit/cooldown/install(obj/item/gun/energy/kinetic_accelerator/KA, mob/user)
 	. = ..()

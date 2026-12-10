@@ -27,7 +27,7 @@
 	return !!ui && ui.status == STATUS_INTERACTIVE
 
 /// The tgui interface this type opens (a type var, dx_conventions.md §5), e.g. "SupplyConsole".
-/datum/var/tgui_id
+/datum/var/tgui_id as text|null
 /// The tgui state its window uses, or null for the default.
 /datum/var/datum/tgui_state/tgui_window_state
 /**

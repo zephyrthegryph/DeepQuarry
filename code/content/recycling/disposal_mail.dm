@@ -5,7 +5,7 @@
 	icon_state = "deliverycloset"
 	var/tmp/obj/wrapped
 	density = TRUE
-	var/sortTag = null
+	var/sortTag = null as text|null
 	flags = NOBLUDGEON
 	mouse_drag_pointer = MOUSE_ACTIVE_POINTER
 	var/examtext = null
@@ -166,7 +166,7 @@ DESTROY_EFFECTS(/obj/structure/bigDelivery, new /datum/destroy_effects_data(drop
 	icon = 'icons/obj/storage_vr.dmi'
 	icon_state = "deliverycrate3"
 	var/obj/item/wrapped = null
-	var/sortTag = null
+	var/sortTag = null as text|null
 	var/examtext = null
 	var/nameset = 0 as num
 
