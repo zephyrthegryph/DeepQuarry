@@ -4760,3 +4760,168 @@ New daemon, first body edit (test dme, 4 workers, affinity 0xF, below normal; da
 
 Peak private memory 9.30 GB (9.19 GB before). A live session's body edit (edit#3 after it) is unchanged within noise
 (6.3 s; 4.8 and 10.1 s on earlier runs; it notes one record).
+
+#### Steps 3 and 2, first part: certified records and a parallel first link
+
+Two costs of a fresh session went first, without new stored state.
+
+The dependency index (`dep_index.rs`) lets a new session take a stored lowering record without replaying the reads its
+answer world fixes. It certified none of 133,805 records on a restart: a live session carries its units without a replay,
+so only the session's first request and its relowered units were noted, and the first edit after it moved the answer world
+(`native answer world`). Each lowering record now holds its stored form's id (`Record::disk_id`: from
+`encode_with_id` when written, from the payload when admitted from disk, kept by a rebind with the same reads), and
+publication notes the whole carry under the request's world once per world (`note_carry_in_index`; no hashing, about 30 ms).
+A restart then certified 129,685 of 129,685 offered records: `lowering.disk_reads_check` 9.6 to 4.9 CPU-s,
+`query.answer.resolve` 3.7 to 0.8 CPU-s. The rest of the disk lookup remains (rebind 9.6, decode 4.0 CPU-s).
+
+A session holding no rows (a rebuild, or a session's first request) added every contributor's rows on one thread
+(`link.session.refs`, 5.1 s for 2.8 million rows). `LinkSession::add_rows_bulk` splits every map's shards between the
+request's workers (`SessionInput::workers`); each worker walks all rows and takes the keys in its shards, and what the
+serial walk appends in row order (first-added keys, spellings, slots) is merged by row position, with the first error in
+row order returned. The tables equal the serial walk's (`rows_added_on_several_threads_number_like_rows_added_in_turn`).
+`link.session.refs` 5.1 to 2.5 s.
+
+Measured on a loaded machine (the AOT lane's builds running): new daemon, first body edit 53.5 s daemon wall. These two
+changes are worth about 5-8 s on a quiet machine; the general path would then be near 45 s against the patch path's
+22.9 s. What remains is building the session from the disk memos.
+
+#### The restore that closes the gap (design, not built yet)
+
+A live session's body edit costs about 1.5 s across init, lowering, link and compose because each of them keeps its
+previous output and takes only the changed contributor. A fresh session has none of those outputs, so each stage
+rebuilds all of them from the disk memos: every unit decoded and rebound (13.6 CPU-s), every link row added, every
+procedure-table row composed. Making a fresh session cheap means giving it those outputs from disk. It keeps one path:
+the stages run their live-session code on restored inputs. The stored form is the variant's stored base
+(`variant_spill`), extended and versioned, and keyed by the declaration identity and program text it was written for.
+
+1. The link session (`dm_link::LinkSession`). Stored: `indexes`, `refs`, `content`, `spellings`, `symbol_uses`, `slots`,
+   `slot_targets`, the tables, `params` and `class_order` (about 1.6 million keys), plus each contributor's id, row digest
+   and stored rows. A restored contributor is a `StoredSource` whose `same_as` compares row digests. A current unit's
+   source states its digest only when it can say so without its artifact: the digest of its stored record (`disk_id`)
+   together with the ABI layout and debug paths `UnitLinkSource::same_as` compares. Equal digests make the contributor
+   clean, with no row walk. A differing digest diffs against the stored rows (`RowSet` from the stored source), as a live
+   session does.
+2. Lowering. A unit whose stored record the dependency index certifies, and whose contributor the restored link session
+   holds clean, is admitted by its record, without `rebind_with_backing`. Its artifact stays undecoded. The link and
+   compose take its image from the stored image's procedure code (`PatchImage::proc_code`), so the image is a carried
+   image. A stage that needs the artifact (a dirty unit, a verify mode) decodes it then.
+3. Compose (`delta::ComposeState`). Stored: the bindings, the helper and initializer slots, the field records, recipes,
+   headers and the final-instruction certificates. `RetainedImages` is rebuilt from the restored carried images, so
+   `same_image` holds for every clean row, and the delta edits only the changed rows of the stored image.
+4. Init stage products, which carry `Positions`, placed by line delta as a live session places them (piece 15).
+5. One-shot compiles restore the same way at their start.
+Each stored part is checked against what it describes before use: the declaration identity, the program text key and the
+format version, plus per-part digests (the link session's binding digest against the stored image's tables). A mismatch
+rebuilds that part. Every verify mode runs unchanged on a restored session: it compares the restored stage outputs with
+a rebuild. The size on disk (the patch base is 0.35 GB on the test dme; the link session adds an estimated 0.1-0.2 GB)
+and the restore's peak memory are to be reported with each step.
+
+Additions from the coordinator, 2026-12-10:
+- Before coding the stored link session, estimate its size on disk and its read and deserialise time for about 1.6
+  million keys, and report both with the first measurement. A restore that takes 5 s or more to read defeats the
+  purpose, so prefer a flat, position-indexed layout read in bulk (or memory-mapped) over decoding key by key.
+- The write at publication runs off the request path. Measure a hot body edit before and after.
+- The inventory of stages that walk every unit's artifact comes first and goes here.
+
+Inventory, first pass (code reading; to be completed). These read every `FrozenBatch::units` entry's lowered artifact:
+- `cold/prepared/image.rs` (376, 421): the current images of every unit, helper and initializer.
+- `cold.rs` (517-524 contributions, 1052 `verify_kept_units`).
+- `composition/delta.rs`: `ComposeState` identities (86); `RetainedImages::of` (122); the unchanged-row walk (830, 914,
+  987); emitting a row (1900).
+- `composition/helper_metadata.rs` (28, 113); `composition/metadata_roster.rs` (44, 97); `composition/owned.rs` (117);
+  `composition/procedure_plan.rs` (175, 482); `composition.rs` (389, 874, 949).
+Most of these need only the identity, the frame names or the image words. A unit admitted from its record needs those
+three without its code: the identity and frame from the record's stored executable header, the image from the stored
+image.
+
+Inventory, completed (lane 21 successor, 2026-12-10; code reading plus the stage detail of q24d-2 `edit#2`, a new
+daemon's first body edit, test dme, 4 workers, affinity 0xF, below normal, loaded machine: 54.2 s wall). What the first
+edit spends after the front end, and what each part reads of every unit:
+
+| part | wall s | what it walks | needs of a clean unit |
+|---|---|---|---|
+| startup (`startup.*` marks) | 1.9 | members, keys, procedures of the startup plan (`startup.procs_collected` 1.0 s) | class model only, no unit artifact |
+| ABI (`abi.waves`) | 3.1 (9.3 CPU) | every owner's ABI rows; the dependency index certifies the stored ones (`abi[certified=..]`) | stored ABI rows (piece 12 keeps them by unit identity in a live session only) |
+| init | 9.0 | `init.class_projection` 4.2 (`projection.retention_finish` 3.6), `init.classify.*` 2.5, `init.local_warnings` 0.7, allocation 0.7 | class model and initializer recipes; no procedure artifact |
+| lowering | 9.8 | `lowering.admission_loop_and_aggregate`: every unit's disk record rebound and decoded (`rebind_with_backing`); `require_production_abi` and `identity_index` read every unit's ABI and identity | identity, ABI layout, frame header: all in the record's header |
+| carry publication | 3.6 | `lowering.carry.note_reads` over every admitted record (step 5 made it parallel) | the record's reads, already on disk |
+| link | 7.4 | `link.session.refs` 2.5 (every contributor's rows added), `numbering` 2.4, `rows` 0.8 (`UnitLinkSource::rows` reads every artifact's inventory, frame names and helper names), `link.current_images` 0.4 (`cold/prepared/image.rs` 376, 421), `class_strings` 0.5 | the stored link session's rows and counts; no artifact when the contributor is clean |
+| compose + encode | 5.6 | `compose.members_headers` 1.5, `emit_procedures` 1.3, `bind_assignments` 0.7, `patch_link_and_references` 0.6, encode 0.5; `delta.rs` 86/122/830/914 (identities and image words of every unit), `procedure_plan.rs` 175 | identity and image words: the stored image's procedure code |
+| final | 3.9 | publication of the memo batch (`memo.publish.symbolic` 3.6 s, every admitted record re-staged) | nothing: a record that came from disk need not be published again |
+
+Also every-unit walks that do not read an artifact's code: `lowering.rs` 703 and `lowering/completion.rs` 40
+(`identity_index`, identities only), `query_db.rs` 1202 (unit ids), `map_artifacts.rs` 135 (planned units, maps only),
+`stage_reuse.rs` 275 (placed against full, a verify path), `retained_output_wire.rs` 161 (the patch base's own units,
+deleted with the patch path). `heap_census*` is diagnostics. No other stage decodes every unit: the "required" stage
+(0.3 s) reads the class inventory only, startup statics read the class model, and initializer recipes are the init
+stage's own store (`init.projection.*`), which is the init products step (4).
+
+The front end (6.1 s from `frontend.plan_done` to `frontend`, `tree.restore` 1.0 s) and the inputs (2.5 s) are paid by
+the patch path as well, so they are not in the gap. The patch path's 22.9 s is admission, inputs, front end (about 9.3 s
+together), the base restore (1.8-2.8 s for 124-128 MB on the test dme, measured in its own logs) and the patch. The
+general path must bring startup through final (now about 44 s) to about 13 s.
+
+Stored link session, estimated before coding (the coordinator's condition). The patch base already stores the link
+assignment (`LinkParts::indexes`, every key with its index): its link frame is 63-64 MB, and the whole 246-253 MB base
+reads in 1.8-2.8 s through `dm_wire` frames. A link session needs, per key, also its reference count and a content digest,
+plus spellings with counts, symbol uses, slots with counts, slot targets, params, the class order and one record per
+contributor. Flat, position-indexed layout (one key column, then parallel fixed-width columns):
+- keys: 1.6 M x 18 B (tag plus the widest fixed variant, `Key::MapInstance`'s u128 and u32) = 29 MB; index, refs: 1.6 M x
+  4 B each = 13 MB; content digest (xxh3-64 of the content's canonical bytes): 1.6 M x 8 B = 13 MB.
+- spellings: the symbol id, count and byte range into one string blob (the blob is the strings the base already stores,
+  shared, not stored twice): about 0.3 M x 12 B = 4 MB; symbol uses 0.3 M x 8 B = 2.4 MB; slots and slot targets under
+  1 MB.
+- contributors: about 134 k units, their initializers and the base sections, each with its id (18 B), source digest
+  (16 B) and the stored record id it was built from (16 B): about 0.2 M x 50 B = 10 MB.
+- content itself is not stored: a clean key's content is the stored image's (procedure code) or the base's (strings), and
+  a dirty contributor compares the content it adds by digest.
+Total about 75 MB on the test dme (on top of the 0.25-0.35 GB patch base, which the restore replaces when the patch path
+goes). Read: one sequential read of 75 MB (0.05-0.1 s warm, under 0.4 s from disk) and the maps built per shard on the
+request's workers (1.6 M inserts into each of three maps: about 0.3 s on 4 workers). Estimated restore about 0.5 s, well
+under the 5 s that would defeat it. The per-contributor rows are not stored: a dirty contributor's old rows are its
+stored lowering record's (by `disk_id`, decoded on demand); a record no longer on disk declines that restore to a rebuild.
+
+#### Handover (lane 21, 2026-12-10, context limit)
+
+Branches:
+- `tools/dmb-incremental-21` (worktree `E:/projects/dq-wt/pool-c1`, pushed). Landed through bcb665f18e3e (step 5).
+  Held, not landed:
+  - dbf91a4e704: dependency-index ids on lowering records, carry noted per world, parallel first link rows.
+  - 0ab3eb6fcad: this design.
+  - The handover commit itself.
+- `tools/dmb-patch-deletion` (pushed): 92d3bd2c955, the patch path deletion, written, not compiled, parked until the
+  fresh-session targets are met.
+
+Flaky test that blocks landing dbf91a4e704 (ruling b):
+`daemon::service::tests::six_session_contract::declaration_switch::a_new_process_patches_another_declaration_sets_stored_base`
+failed 2 times in about 20 runs under machine load (its "compiled whole" assertion, line 171). Loop it with logs:
+`for i in $(seq 1 30); do cargo test -p dmbc --lib -- declaration_switch --nocapture > run.txt 2>&1 || break; done`
+(through `tools/machine_slots.sh run cargo`, `CARGO_TARGET_DIR` from `tools/cargo_target_dir.sh dmb`). Run the same loop on
+master without the batch to tell whose it is; if it is pre-existing, fix it as its own commit anyway (the coordinator
+suspects an mtime tie or a stored base not found in the restore path).
+
+Rulings in force:
+- The patch path is deleted only once a new daemon's first body edit is at or under 23.9 s, and a one-shot body edit at
+  or under 29-36 s, on the general path (test dme; report production too). Then land the parked deletion with both
+  numbers.
+- Every report says "equivalent with order ignored; var-name order differs" until piece 7e fixes `var_name_strings`
+  numbering. No order exemption, and no change to dmb-equiv.
+- Each restore step lands on its own, with the first-edit-on-a-new-daemon stage table before and after (cap stated), on
+  production at least after the link and lowering steps. Restored parts are validated by digest and versioned, and a
+  mismatch rebuilds. The verify modes run on restored sessions. Later edits on a restored session show 0 MISMATCH over
+  the usual shapes. Report the stored size and the restore's peak memory.
+- Cargo: lean use, one batched build at a time; the coordinator may hold cargo for the AOT lane.
+
+Next steps, in order:
+1. Loop the flaky test (above), find and fix the cause, then land dbf91a4e704 with its proofs: test and prod proofs are
+   done, `e24d` and `e24d-p`, 0 MISMATCH. Also run the full lib tests.
+2. Complete the inventory, then estimate the stored link session's size and its read time.
+3. Stored link session (flat layout, written off the request path), then lazy unit admission, then compose state, init
+   products and one-shot.
+4. The parked deletion, then piece 7e (late-bound token ids, `var_name_strings` order).
+Tools, all in `data/`:
+- `c23build.sh LABEL check|lib|rel|crate:X|test:F`
+- `rquick.sh LABEL EXE` (new daemon's first body edit)
+- `c23restart.sh` (with one-shot)
+- `proof22.sh LABEL EXE test|prod SHAPES`
+- `tools/dmb/scripts/incremental_bench/stages.py DIR`
