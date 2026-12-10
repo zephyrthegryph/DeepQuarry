@@ -1,11 +1,12 @@
 //! The guard of a call whose proc is named at run time (`runtime/docs/typed_contracts.md` section 9, change 6).
 //!
-//! `call_named(D, name, ...)`, `call_named_list(D, name, L)`, `call_named_admin(D, name, L)` and `call_global_admin(path, L)`
+//! `call_named(D, name, ...)`, `call_named_list(D, name, L)`, `call_global_named(path, L)`, `call_named_admin(D, name, L)` and
+//! `call_global_admin(path, L)`
 //! (`code/engine/kernel/named_calls.dm`) are the one shared dispatch path of a call whose proc the code computes. Their guard refuses,
 //! with a logged runtime, a name the code never takes as a value, a proc path the code never writes as a value, a named argument, and an
 //! argument that does not fit its parameter's declared type. So a call through it reaches only the procs the generated tables list
 //! (`callable_procs()` by name, `callable_paths()` by path; `tools/analyze/src/gens/callable_procs.rs`), each parameter taking only what
-//! fits its declared type (and null). The interpreter models a call of one of those four procs at its call site with exactly that
+//! fits its declared type (and null). The interpreter models a call of one of those five procs at its call site with exactly that
 //! (`Interp::guarded_call`), and never follows the dispatch procs' own `call()`.
 //!
 //! The tables are read from the generated part procs' code (`callable_procs_part_1()`, ...), so the model is the table the guard reads: `table["name"] = list(/T, list(/P1,
@@ -25,6 +26,8 @@ pub struct Guard {
     /// `call_named`, `call_named_list`, `call_named_admin`, `call_global_admin`.
     pub named: Option<u32>,
     pub named_list: Option<u32>,
+    /// `call_global_named(path, L)`: a global proc by path, guarded like `call_named_list`.
+    pub global_named: Option<u32>,
     pub admin: Option<u32>,
     pub global_admin: Option<u32>,
     /// The dispatch procs: their own `call()` is modelled at their callers.
@@ -119,9 +122,10 @@ impl Guard {
         let find = |name: &str| by_path.get(&format!("/proc/{name}")).map(|&i| i as u32);
         g.named = find("call_named");
         g.named_list = find("call_named_list");
+        g.global_named = find("call_global_named");
         g.admin = find("call_named_admin");
         g.global_admin = find("call_global_admin");
-        g.home = [g.named, g.named_list, g.admin, g.global_admin].into_iter().flatten().collect();
+        g.home = [g.named, g.named_list, g.global_named, g.admin, g.global_admin].into_iter().flatten().collect();
         // Each table is built by its part procs `<table>_part_<n>(table)`, in order (a later row of a name replaces an earlier one).
         let parts = |table: &str| (1..).map_while(|n| find(&format!("{table}_part_{n}"))).flat_map(|t| rows(image, t as usize)).collect::<Vec<_>>();
         {

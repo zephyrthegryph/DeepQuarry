@@ -1060,8 +1060,9 @@ impl Interp {
     /// site's arguments narrowed to them (null always fits). An admin's call also reaches any proc of the receiver (any global proc) with
     /// no arguments. Records whether the site's proc value was bounded without the guard (`Model::guarded_sites`).
     fn guarded_call(&mut self, m: &mut Model, p: u32, pc: usize, g: u32, args: &[SV], queue: &mut VecDeque<u32>) -> SV {
-        let global = Some(g) == m.guard.global_admin;
-        let admin = global || Some(g) == m.guard.admin;
+        let global_admin = Some(g) == m.guard.global_admin;
+        let global = global_admin || Some(g) == m.guard.global_named;
+        let admin = global_admin || Some(g) == m.guard.admin;
         let listed = Some(g) != m.guard.named;
         let at = |i: usize| args.get(i).map(|a| a.v).unwrap_or(AVal::BOT);
         let (recv, name, first) = if global { (AVal::NULLV, at(0), 1) } else { (at(0), at(1), 2) };
