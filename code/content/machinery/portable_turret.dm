@@ -905,15 +905,15 @@ TYPE_TABLE(/obj/machinery/porta_turret/lasertag/blue, turret_vests_to_target, li
 /// The settings a control panel hands its turrets.
 /datum/turret_checks
 	var/enabled
-	var/lethal
-	var/check_synth
-	var/check_access
-	var/check_records
-	var/check_arrest
-	var/check_weapons
-	var/check_anomalies
-	var/check_all
-	var/check_down
+	var/lethal as num|null
+	var/check_synth as num|null
+	var/check_access as num|null
+	var/check_records as num|null
+	var/check_arrest as num|null
+	var/check_weapons as num|null
+	var/check_anomalies as num|null
+	var/check_all as num|null
+	var/check_down as num|null
 
 /// A control panel's settings arrive; a turret an emag locked away from its panels keeps its own.
 /obj/machinery/porta_turret/proc/setState(datum/turret_checks/TC)

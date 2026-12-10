@@ -15,7 +15,7 @@
 /// A source: its fixed signature and its pool of extras.
 /datum/trace_source
 	/// The material name, ore name or reagent id it is the source of (TRACE_SOURCE_DEFAULT for the fallback).
-	var/id
+	var/id as text|null
 	/// Contaminant reagent id => relative strength (1 when a list is given as plain ids): always carried.
 	var/list/signature
 	/// Contaminant reagent id => weight: what an extra may be.

@@ -182,7 +182,7 @@ CAPABILITIES(/datum/input_stats)
 	var/last_log_time = -INFINITY as num
 	var/suppressed_logs = 0 as num
 	/// The last overrun's line and top systems as list(list("key", "ms"), ...): built on overruns only.
-	var/last_overrun_line
+	var/last_overrun_line as text|null
 	var/list/last_overrun_top
 	var/last_overrun_usage = 0 as num
 	/// Real time of the last end_tick(), and the latest freezes (a verb or proc that holds the server between ticks charges no system).

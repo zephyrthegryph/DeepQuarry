@@ -33,8 +33,8 @@
 	If a spider emerges, you will be placed in control of it."
 
 	var/spiderling_count = 0 as num
-	var/spiderling_type = /obj/effect/spider/spiderling
-	var/swarmling_type = /mob/living/simple_mob/animal/giant_spider/hunter
+	var/spiderling_type = /obj/effect/spider/spiderling //: path
+	var/swarmling_type = /mob/living/simple_mob/animal/giant_spider/hunter //: path
 	var/swarmling_prob = 10 as num // Odds that a spiderling will be a swarmling instead.
 
 // It carries five to ten spiderlings, and is a size bigger.

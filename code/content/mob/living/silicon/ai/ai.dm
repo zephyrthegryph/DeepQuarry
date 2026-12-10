@@ -69,7 +69,7 @@ GLOBAL_LIST_INIT(ai_verbs_default, list(
 
 	var/datum/ai_icon/selected_sprite			// The selected icon set
 	var/custom_sprite  = FALSE as num					// Whether the selected icon is custom
-	var/carded
+	var/carded as num|null
 
 	// Multicam Vars
 	var/multicam_allowed = TRUE as num

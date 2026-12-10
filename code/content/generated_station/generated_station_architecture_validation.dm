@@ -22,7 +22,7 @@
 	var/direct_main_hall_room_ratio = 0 as num
 	var/aligned_door_pair_count = 0 as num
 	var/repeated_door_interval_ratio = 0 as num
-	var/structural_signature
+	var/structural_signature as text|null
 
 /datum/generated_station_architecture_metrics/proc/summary()
 	return "room shapes [unique_room_shapes]/[module_count] unique (largest family [round(identical_room_shape_ratio * 100, 0.1)]%); longest hall [longest_straight_hall]; junctions [circulation_junction_count]; loop rank [circulation_loop_rank]; direct frontage [round(direct_main_hall_room_ratio * 100, 0.1)]%; repeated door interval [round(repeated_door_interval_ratio * 100, 0.1)]%"

@@ -14,7 +14,7 @@
 
 
 
-	var/tt_desc = null //Tooltip description
+	var/tt_desc = null as text|null //Tooltip description
 
 	//Settings for played mobs
 	var/draws_life_state = TRUE as num		// FALSE: the type keeps its mapped icon_state and its base draw adds no life state, hands, fullness, pounce or eyes
@@ -23,13 +23,13 @@
 	var/hand_form = "hands" as text			// Used in IsHumanoidToolUser. 'Your X are not fit-'.
 	var/list/hud_gears				// Slots to show on the hud (typically none)
 	var/ui_icons					// Icon file path to use for the HUD, otherwise generic icons are used
-	var/player_msg					// Message to print to players about 'how' to play this mob on login.
+	var/player_msg as text|null					// Message to print to players about 'how' to play this mob on login.
 
 	//Mob icon/appearance settings
 	var/icon_living = "" as text|null			// The iconstate if we're alive, required
 	var/icon_dead = "" as text|null				// The iconstate if we're dead, required
 	var/icon_gib = "generic_gib" as text|null	// The iconstate for being gibbed, optional. Defaults to a generic gib animation.
-	var/icon_rest = null			// The iconstate for resting, optional
+	var/icon_rest = null as text|null			// The iconstate for resting, optional
 	var/has_eye_glow = FALSE as num		// If true, adds an overlay over the lighting plane for [icon_state]-eyes.
 	var/custom_eye_color = null
 
@@ -39,8 +39,8 @@
 
 	//Movement things.
 	var/movement_cooldown = 1 as num // 1 is slower than normal human speed // Lower is faster.
-	var/movement_sound = null			// If set, will play this sound when it moves on its own will.
-	var/turn_sound = null				// If set, plays the sound when the mob's dir changes in most cases.
+	var/movement_sound = null as text|null			// If set, will play this sound when it moves on its own will.
+	var/turn_sound = null as text|null				// If set, plays the sound when the mob's dir changes in most cases.
 	var/movement_shake_radius = 0 as num		// If set, moving will shake the camera of all living mobs within this radius slightly.
 	var/aquatic_movement = 0 as num			// If set, the mob will move through fluids with no hinderance.
 
@@ -94,14 +94,14 @@
 	var/melee_damage_upper = 6 as num		// Upper bound of randomized melee damage
 	var/list/attacktext
 	var/list/friendly
-	var/attack_sound = null				// Sound to play when I attack
+	var/attack_sound = null as text|null				// Sound to play when I attack
 	var/melee_miss_chance = 0 as num			// percent chance to miss a melee attack.
 	var/attack_armor_pen = 0 as num			// How much armor pen this attack has.
 	var/attack_injury_kind = INJURY_BLUNT as num	// What the melee attack inflicts (INJURY_*); armour is looked up by it.
 
 	var/melee_attack_delay = 2 as num|null			// If set, the mob will do a windup animation and can miss if the target moves out of the way.
-	var/ranged_attack_delay = null
-	var/special_attack_delay = null
+	var/ranged_attack_delay = null as num|null
+	var/special_attack_delay = null as num|null
 	COOLDOWN_DECLARE(ranged_cooldown)
 	var/ranged_cooldown_time = 0 as num
 	var/picked_color = FALSE as num
@@ -111,10 +111,10 @@
 //	var/special_attack_prob = 0				// The chance to ATTEMPT a special_attack_target(). If it fails, it will do a regular attack instead.
 											// This is commented out to ease the AI attack logic by being (a bit more) determanistic.
 											// You should instead limit special attacks using the below vars instead.
-	var/special_attack_min_range = null		// The minimum distance required for an attempt to be made.
-	var/special_attack_max_range = null		// The maximum for an attempt.
-	var/special_attack_charges = null		// If set, special attacks will work off of a charge system, and won't be usable if all charges are expended. Good for grenades.
-	var/special_attack_cooldown = null		// If set, special attacks will have a cooldown between uses.
+	var/special_attack_min_range = null as num|null		// The minimum distance required for an attempt to be made.
+	var/special_attack_max_range = null as num|null		// The maximum for an attempt.
+	var/special_attack_charges = null as num|null		// If set, special attacks will work off of a charge system, and won't be usable if all charges are expended. Good for grenades.
+	var/special_attack_cooldown = null as num|null		// If set, special attacks will have a cooldown between uses.
 	COOLDOWN_DECLARE(special_attack_cooldown_until)			// world.time when a special attack occured last, for cooldown calculations.
 
 	//Damage resistances
@@ -150,7 +150,7 @@
 	var/isthermal = 0 as num
 
 	//vars for vore_icons toggle control
-	var/vore_icons_cache = null // null by default. Going from ON to OFF should store vore_icons val here, OFF to ON reset as null
+	var/vore_icons_cache = null as num|null // null by default. Going from ON to OFF should store vore_icons val here, OFF to ON reset as null
 
 	var/obj/movement_target //Used by some mobs to hunt down food. Mainly noodle and Ian.
 
@@ -474,7 +474,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	var/vore_pounce_maxhealth = 80 as num		// Mob will not attempt to pounce targets above this %health
 	var/vore_standing_too = 0 as num			// Can also eat non-stunned mobs
 	var/vore_ignores_undigestable = FALSE as num	// If set to true, will refuse to eat mobs who are undigestable by the prefs toggle.
-	var/swallowsound = null				// What noise plays when you succeed in eating the mob.
+	var/swallowsound = null as text|null				// What noise plays when you succeed in eating the mob.
 
 	var/vore_default_mode = DM_DIGEST as text	// Default bellymode (DM_DIGEST, DM_HOLD, DM_ABSORB)
 	var/vore_default_flags = 0 as num			// No flags
@@ -483,8 +483,8 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	var/vore_escape_chance = 25 as num			// Chance of resisting out of mob
 	var/vore_escape_chance_absorbed = 20 as num// Chance of absorbed prey finishing an escape. Requires a successful escape roll against the above as well.
 
-	var/vore_stomach_name				// The name for the first belly if not "stomach"
-	var/vore_stomach_flavor				// The flavortext for the first belly if not the default
+	var/vore_stomach_name as text|null				// The name for the first belly if not "stomach"
+	var/vore_stomach_flavor as text|null				// The flavortext for the first belly if not the default
 
 	var/vore_default_item_mode = IM_DIGEST_FOOD as text			//How belly will interact with items
 	var/vore_default_contaminates = TRUE as num // Will it contaminate? // Put back to true like it always was.

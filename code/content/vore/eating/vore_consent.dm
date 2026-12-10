@@ -28,7 +28,7 @@
 
 /datum/digest_mode
 	/// The preference mechanic the prey must allow for this mode to work on it, or null.
-	var/consent
+	var/consent as text|null
 
 /datum/digest_mode/proc/consent_refusal(obj/belly/B, mob/living/L)
 	return consent ? vore_consent_refusal(consent, B.owner, L) : null

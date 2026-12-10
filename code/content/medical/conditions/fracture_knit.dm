@@ -10,7 +10,7 @@
 /// to tell the reader what a bone-knitting drug does to an unset fracture.
 /datum/affliction/untreated_fracture
 	var/static/list/knits_crooked_by = list(TREAT_BONE_REPAIR)
-	var/crooked_into = /datum/affliction/malunion
+	var/crooked_into = /datum/affliction/malunion //: path
 	/// The least level of such a mechanism that counts as a drug in the blood (an instant mend always knits).
 	var/knit_min_level = FRACTURE_KNIT_MIN_LEVEL as num
 

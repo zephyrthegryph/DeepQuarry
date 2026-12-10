@@ -525,7 +525,7 @@ CAPABILITIES(/obj/item/storage/firstaid)
 	icon_state = "firstaid_arm"
 	var/build_step = 0 as num
 	var/created_name = "Medibot" as text //To preserve the name if it's a unique medbot I guess
-	var/skin = null //Same as medbot, set to tox or ointment for the respective kits.
+	var/skin = null as text|null //Same as medbot, set to tox or ointment for the respective kits.
 	w_class = ITEMSIZE_NORMAL
 
 /// The look (the draw sweep: from its layers).

@@ -16,7 +16,7 @@
 	var/timer = 240 as num //eventually the person will be freed
 
 /// The sprite of the encased mob's shape ("human_female", "monkey", "corgi"), or null for the mapped one.
-/obj/structure/closet/statue/var/statue_shape
+/obj/structure/closet/statue/var/statue_shape as text|null
 
 /// How long after init the petrification wears off (after_init()).
 /obj/structure/closet/statue/var/release_delay = 0 as num

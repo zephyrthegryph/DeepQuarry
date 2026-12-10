@@ -55,7 +55,7 @@
 	///Player preferences datum for the client
 	var/datum/preferences/prefs = null
 	var/moving			= null
-	var/adminobs		= null
+	var/adminobs		= null as num|null
 	var/area			= null
 	var/time_died_as_mouse = 0 as num //when the client last died as a mouse
 	var/datum/tooltip/tooltips 	= null
@@ -176,7 +176,7 @@
 	var/chatlog_token
 
 	/// The DPI scale of the client. 1 is equivalent to 100% window scaling, 2 will be 200% window scaling
-	var/window_scaling
+	var/window_scaling as num|null
 
 	/// Loot panel for the client
 	var/datum/lootpanel/loot_panel

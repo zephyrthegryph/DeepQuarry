@@ -15,7 +15,7 @@
 	var/car_limit = 3 as num		//how many cars an engine can pull before performance degrades
 	active_engines = 1
 	var/obj/item/key/key
-	var/key_type = /obj/item/key/cargo_train
+	var/key_type = /obj/item/key/cargo_train //: path
 
 /obj/item/key
 	desc = "A key for a vehicle or a lock."

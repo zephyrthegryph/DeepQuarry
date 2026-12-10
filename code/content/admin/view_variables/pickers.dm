@@ -178,7 +178,7 @@
 /// list("class" = the kind, "value" = the value, and "type" = the type, for the kinds that make a new thing or find one by reference). `allow_finish`: closing the kind list
 /// gives the class "finish" (ends a list being filled).
 /datum/ask_sequence/picker/vv_pick
-	var/class
+	var/class as text|null
 	var/default_class
 	var/current_value
 	var/list/restricted_classes
@@ -187,14 +187,14 @@
 	var/var_name
 	var/allow_finish = FALSE as num
 	var/value_type
-	var/markstring
+	var/markstring as text|null
 	/// Tagged-datum choice text -> its place in the admin's tagged datums.
 	var/list/tag_places
 	var/list/ref_matches
 	var/ref_path
 	var/strict_subtypes
 	var/typed
-	var/new_type
+	var/new_type //: path|null
 	var/locate_ref
 	var/populate
 	var/item_count = 0 as num

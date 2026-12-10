@@ -15,7 +15,7 @@
 
 	var/print_delay = 100 as num
 	var/base_print_delay = 100 as num	// For Adminbus reasons
-	var/printing
+	var/printing as num|null
 	var/list/loaded_dna //Blood sample for DNA hashing.
 	var/malfunctioning = FALSE as num	// May cause rejection, or the printing of some alien limb instead!
 

@@ -12,7 +12,7 @@
 	var/list/events							// List of event datum paths
 	var/list/event_icon_states				// Randomly picked from
 	var/difficulty = EVENT_LEVEL_MODERATE as num
-	var/weaknesses //if the BSA can destroy them and with what
+	var/weaknesses as num|null //if the BSA can destroy them and with what
 
 CAPABILITIES(/obj/effect/overmap/event)
 	setup(PROC_REF(refresh_initial_hazards))

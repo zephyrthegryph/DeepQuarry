@@ -75,13 +75,13 @@ GLOBAL_LIST_INIT(gas_path_by_idx, build_gas_path_table())
 /datum/gas
 	/// Numeric Rust gas ID (GAS_ID_*, generated from verdigris gas/ids.rs). This
 	/// is what crosses the FFI.
-	var/idx
+	var/idx as num|null
 	var/id = "" as text
 	var/specific_heat = 0 as num
 	var/name = "" as text
 	///icon_state in icons/effects/atmospherics.dmi
 	var/gas_overlay = "" as text
-	var/moles_visible = null
+	var/moles_visible = null as num|null
 	///currently used by canisters
 	var/dangerous = FALSE as num
 	///How much the gas accelerates a fusion reaction
@@ -92,9 +92,9 @@ GLOBAL_LIST_INIT(gas_path_by_idx, build_gas_path_table())
 	var/purchaseable = FALSE as num
 	///How does a single mole of this gas sell for? Formula to calculate maximum value is in code\modules\cargo\exports\large_objects.dm. Doesn't matter for roundstart gasses.
 	var/base_value = 0 as num
-	var/desc
+	var/desc as text|null
 	///RGB code for use when a generic color representing the gas is needed. Colors taken from contants.ts
-	var/primary_color
+	var/primary_color as text|null
 
 
 /datum/gas/oxygen

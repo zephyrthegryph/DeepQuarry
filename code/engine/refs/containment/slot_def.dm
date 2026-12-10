@@ -41,7 +41,7 @@
 	/// Limit in the capacity model's units. See capacity_for().
 	var/capacity = 0 as num
 	/// The holder var that holds the limit (a slot(capacity = nameof(v)) entry): per instance. Null: `capacity` is the limit.
-	var/capacity_var
+	var/capacity_var as text|null
 	/// Whether the slot takes a quantity: a thing carrying several units (a stack, a shell count) may go in partly, as many units as
 	/// there is room for (move_into(amount =)). The cost of a thing is its unit cost times its units.
 	var/quantity = FALSE as num

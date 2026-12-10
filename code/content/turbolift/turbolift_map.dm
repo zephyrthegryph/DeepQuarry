@@ -8,9 +8,9 @@
 	var/lift_size_y = 2 as num // ie. a 3x3 lift would have a value of 2 in each of these variables.
 
 	// Various turf and door types used when generating the turbolift floors.
-	var/wall_type = /turf/simulated/wall/elevator
-	var/floor_type = /turf/simulated/floor/tiled/dark
-	var/door_type =  /obj/machinery/door/airlock/lift
+	var/wall_type = /turf/simulated/wall/elevator //: path|null
+	var/floor_type = /turf/simulated/floor/tiled/dark //: path
+	var/door_type =  /obj/machinery/door/airlock/lift //: path
 	var/firedoor_type = /obj/machinery/door/firedoor/glass //for adding a firedoor to the exterior door
 
 	var/list/areas_to_use

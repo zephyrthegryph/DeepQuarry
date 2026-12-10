@@ -410,9 +410,9 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 	var/turf/open/current_sound_loc
 	var/datum/looping_sound/fire/sound
 	var/tiles_limit = 80 as num // arbitrary limit so we dont have one giant group
-	var/average_x
-	var/average_y
-	var/average_Z
+	var/average_x as num|null
+	var/average_y as num|null
+	var/average_Z as num|null
 	///the range for the sound to drop off based on the size of the group
 	var/drop_off_dist
 	COOLDOWN_DECLARE(update_sound_center)

@@ -21,10 +21,10 @@
 	min_force = 20 //minimum amount of force needed to damage the door with a melee weapon
 	var/datum/material/implicit_material
 	// Icon states for different shutter types: draw() shows the open or closed one.
-	var/icon_state_open = null
-	var/icon_state_opening = null
-	var/icon_state_closed = null
-	var/icon_state_closing = null
+	var/icon_state_open = null as text|null
+	var/icon_state_opening = null as text|null
+	var/icon_state_closed = null as text|null
+	var/icon_state_closing = null as text|null
 	var/open_sound = SFX_MACHINES_DOOR_BLASTDOOROPEN as text
 	var/close_sound = SFX_MACHINES_DOOR_BLASTDOORCLOSE as text
 	var/damage = BLAST_DOOR_CRUSH_DAMAGE as num

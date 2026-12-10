@@ -81,7 +81,7 @@
 	COOLDOWN_DECLARE(timeout) //If set to a number, this alert will clear itself after that many deciseconds
 	var/severity = 0 as num
 	var/alerttooltipstyle = "" as text
-	var/no_underlay // Don't underlay the UI style's blank template icon under this
+	var/no_underlay as num|null // Don't underlay the UI style's blank template icon under this
 	/// The master item's picture, shown on an item-based alert
 	var/image/item_picture
 	/// The UI style's blank template drawn under the alert

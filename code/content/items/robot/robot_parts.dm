@@ -5,7 +5,7 @@
 	icon_state = "blank"
 	var/list/part = null // Order of args is important for installing robolimbs.
 	var/sabotaged = 0 as num //Emagging limbs can have repercussions when installed as prosthetics.
-	var/model_info
+	var/model_info as num|null
 	dir = SOUTH
 
 /obj/item/robot_parts/l_arm

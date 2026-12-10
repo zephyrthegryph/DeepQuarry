@@ -56,7 +56,7 @@
 	/// The bool that controls if this modal should grab window focus
 	var/autofocus
 	/// Boolean field describing if the tgui_modal was closed by the user.
-	var/closed
+	var/closed as num|null
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state
 	var/tmp/datum/tgui_state/state_static
 

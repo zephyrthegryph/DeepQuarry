@@ -17,7 +17,7 @@ SYSTEM_DEF(atoms)
 	/// A stack of list(source, desired initialized state)
 	/// We read the source of init changes from the last entry, and assert that all changes will come with a reset
 	var/list/initialized_state = list()
-	var/base_initialized
+	var/base_initialized as num|null
 
 	var/atom_initialized = INITIALIZATION_INSSATOMS as num
 

@@ -56,7 +56,7 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 /// A set of live instances. See code/defines/engine/registries.dm.
 /datum/registry
 	/// Unique id, one of the REGISTRY_* defines.
-	var/id
+	var/id as text|null
 	/// Live members in join order.
 	var/list/members
 	/// Keyed registries only: key -> list of members, each in join order.

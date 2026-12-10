@@ -8,7 +8,7 @@
 	item_state = "mg-backpack-onmob"
 	w_class = ITEMSIZE_HUGE
 
-	var/medigun_path = /obj/item/bork_medigun/linked
+	var/medigun_path = /obj/item/bork_medigun/linked //: path
 	var/obj/item/cell/bcell
 	/// The type bcell starts as (owns_one(starts = nameof(bcell_type))).
 	var/bcell_type = /obj/item/cell //: path /obj/item/cell|null

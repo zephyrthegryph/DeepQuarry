@@ -3,8 +3,8 @@
 	desc = "Tell a coder if you can read this in-game."
 	icon_state = "purify"
 	cast_methods = CAST_MELEE
-	var/modifier_type = null
-	var/modifier_duration = null // Will last forever by default.  Final duration may differ due to 'spell power'
+	var/modifier_type = null //: path|null
+	var/modifier_duration = null as num|null // Will last forever by default.  Final duration may differ due to 'spell power'
 	var/spell_light_intensity = 2 as num
 	var/spell_light_range = 3 as num
 	var/spell_light_color = COLOR_WHITE as text

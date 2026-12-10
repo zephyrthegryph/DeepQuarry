@@ -7,7 +7,7 @@
 	desc = "Nutritious! Probably."
 	flags = NOCONDUCT
 
-	var/plantname
+	var/plantname as text|null
 	var/tmp/datum/seed/seed_static
 	var/potency = -1 as num //: num
 	special_handling = TRUE

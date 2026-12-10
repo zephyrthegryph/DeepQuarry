@@ -8,48 +8,48 @@ GLOBAL_DATUM_INIT(outfits_decls_root, /datum/decl/hierarchy/outfit, new) // Rewu
 /datum/decl/hierarchy/outfit
 	name = "Naked"
 
-	var/uniform = null
-	var/suit = null
+	var/uniform = null //: path|text|null
+	var/suit = null //: path|text|null
 	var/back = null
-	var/belt = null
-	var/gloves = null
-	var/shoes = null
-	var/head = null
-	var/mask = null
+	var/belt = null //: path|null
+	var/gloves = null //: path|null
+	var/shoes = null //: path|text|null
+	var/head = null //: path|text|null
+	var/mask = null //: path|null
 	var/l_ear = null
 	var/r_ear = null
-	var/glasses = null
+	var/glasses = null //: path|null
 	var/id = null
-	var/l_pocket = null
-	var/r_pocket = null
-	var/suit_store = null
-	var/r_hand = null
-	var/l_hand = null
+	var/l_pocket = null //: path|text|null
+	var/r_pocket = null //: path|null
+	var/suit_store = null //: path|null
+	var/r_hand = null //: path|null
+	var/l_hand = null //: path|text|null
 	// In the list(path=count,otherpath=count) format
 	var/list/uniform_accessories // webbing, armbands etc - fits in SLOT_ID_TIE
 	var/list/backpack_contents
 
-	var/id_type
-	var/id_desc
-	var/id_slot
+	var/id_type //: path|null
+	var/id_desc as text|null
+	var/id_slot as text|null
 
-	var/pda_type
-	var/pda_slot
+	var/pda_type //: path|null
+	var/pda_slot as text|null
 
-	var/id_pda_assignment
+	var/id_pda_assignment as text|null
 
-	var/headset = /obj/item/radio/headset
-	var/headset_alt = /obj/item/radio/headset/alt
-	var/headset_earbud = /obj/item/radio/headset/earbud
+	var/headset = /obj/item/radio/headset //: path
+	var/headset_alt = /obj/item/radio/headset/alt //: path
+	var/headset_earbud = /obj/item/radio/headset/earbud //: path
 
-	var/backpack = /obj/item/storage/backpack
-	var/satchel_one  = /obj/item/storage/backpack/satchel/norm
-	var/satchel_two  = /obj/item/storage/backpack/satchel
-	var/messenger_bag = /obj/item/storage/backpack/messenger
-	var/sports_bag = /obj/item/storage/backpack/sport
-	var/satchel_three = /obj/item/storage/backpack/satchel/strapless
+	var/backpack = /obj/item/storage/backpack //: path
+	var/satchel_one  = /obj/item/storage/backpack/satchel/norm //: path
+	var/satchel_two  = /obj/item/storage/backpack/satchel //: path
+	var/messenger_bag = /obj/item/storage/backpack/messenger //: path
+	var/sports_bag = /obj/item/storage/backpack/sport //: path
+	var/satchel_three = /obj/item/storage/backpack/satchel/strapless //: path
 
-	var/flags // Specific flags
+	var/flags as num|null // Specific flags
 
 	var/undress = 1 as num	//Does the outfit undress the mob upon equp?
 

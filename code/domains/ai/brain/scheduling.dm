@@ -24,7 +24,7 @@ GLOBAL_VAR_INIT(ai_brain_cost_ms, 0)
 
 /datum/capability/ai_loop
 	/// AI_FASTPROCESSING.
-	var/loop_flag
+	var/loop_flag as num|null
 
 /// The mob's brain, if it is running one of these loops.
 /datum/capability/ai_loop/proc/brain_of(mob/living/L)

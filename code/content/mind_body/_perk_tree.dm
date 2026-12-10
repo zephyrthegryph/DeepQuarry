@@ -11,7 +11,7 @@ GLOBAL_LIST_INIT(all_perks, init_perks())
 /datum/perk_tree
 	abstract_type = /datum/perk_tree
 
-	var/id = null
+	var/id = null as text|null
 
 	/// Sub-role name shown on the sub-tab (e.g. "Atmos Tech").
 	var/display_name = "Unnamed Tree" as text
@@ -24,10 +24,10 @@ GLOBAL_LIST_INIT(all_perks, init_perks())
 	var/color = null
 
 	/// FontAwesome icon on the sub-tab.
-	var/icon_name = null
+	var/icon_name = null as text|null
 
 	/// PERK_CATEGORY_* id of the parent category.
-	var/category = null
+	var/category = null as text|null
 
 	/// Path → /datum/perk singleton. Populated at init.
 	var/list/perks

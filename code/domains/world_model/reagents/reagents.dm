@@ -25,16 +25,16 @@
 	var/affects_dead = 0 as num	// Does this chem process inside a corpse without outside intervention required?
 	var/affects_robots = 0 as num	// Does this chem process inside a Synth?
 
-	var/allergen_type		// What potential allergens does this contain?
-	var/medallergen_type	// What potential medical allergens does this contain?
+	var/allergen_type as num|null		// What potential allergens does this contain?
+	var/medallergen_type as num|null	// What potential medical allergens does this contain?
 	var/allergen_factor = 2 as num	// If the potential allergens are mixed and low-volume, they're a bit less dangerous. Needed for drinks because they're a single reagent compared to food which contains multiple seperate reagents.
 
-	var/cup_icon_state = null
-	var/cup_name = null
-	var/cup_desc = null
+	var/cup_icon_state = null as text|null
+	var/cup_name = null as text|null
+	var/cup_desc = null as text|null
 	var/cup_center_of_mass_x = 0 as num
 	var/cup_center_of_mass_y = 0 as num
-	var/cup_prefix = null
+	var/cup_prefix = null as text|null
 
 	var/color = "#000000" as text
 	var/color_weight = 1 as num
@@ -47,8 +47,8 @@
 	var/from_belly = FALSE as num
 	var/dialysis_returnable = TRUE as num
 	var/wiki_flag = 0 as num // Bitflags for secret/food/drink reagent sorting
-	var/supply_conversion_value = null
-	var/industrial_use = null // unique description for export off station
+	var/supply_conversion_value = null as num|null
+	var/industrial_use = null as text|null // unique description for export off station
 	/// A list of traits to apply while the reagent is being metabolized.
 	var/list/metabolized_traits
 
@@ -61,7 +61,7 @@
 	var/coolant_modifier = -0.5 as num // this is multiplied by the volume of the reagent. Most things are not good coolant. EX: Water is 1, coolant is 2. -1 would be a bad reagent for cooling.
 
 	var/glass_icon_file = null
-	var/glass_icon_state = null
+	var/glass_icon_state = null as text|null
 	var/glass_center_of_mass_x = 0 as num
 	var/glass_center_of_mass_y = 0 as num
 

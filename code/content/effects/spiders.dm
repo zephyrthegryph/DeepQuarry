@@ -81,7 +81,7 @@ CAPABILITIES(/obj/effect/spider/stickyweb)
 	var/amount_grown = 0 as num
 	var/spiders_min = 6 as num
 	var/spiders_max = 24 as num
-	var/spider_type = /obj/effect/spider/spiderling
+	var/spider_type = /obj/effect/spider/spiderling //: path
 	var/faction = FACTION_SPIDERS as text
 
 CAPABILITIES(/obj/effect/spider/eggcluster)

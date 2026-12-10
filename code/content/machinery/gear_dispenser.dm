@@ -56,7 +56,7 @@ GLOBAL_LIST_EMPTY(dispenser_presets)
 	//var/list/to_spawn // Put other stuff that ISN'T one of the below
 	var/voidsuit_type
 	var/voidhelmet_type
-	var/magboots_type
+	var/magboots_type //: path|null
 	var/life_support = TRUE as num // try to spawn a tank or suit cooler
 	var/refit = TRUE as num // should we adapt this to the user's species
 
@@ -312,7 +312,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser)
 	icon_state = "suit_storage_map"
 	var/obj/effect/overlay/vis/door
 	var/datum/gear_disp/held_gear_disp
-	var/special_frame
+	var/special_frame as text|null
 	/// The scanner is working while the gear is being dispensed (drawn as the "working" layer).
 	var/dispense_working = FALSE as num
 

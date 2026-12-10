@@ -352,7 +352,7 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 /datum/effect/effect/system/smoke_spread
 	var/total_smoke = 0 as num // To stop it being spammed and lagging!
 	var/direction
-	var/smoke_type = /obj/effect/effect/smoke
+	var/smoke_type = /obj/effect/effect/smoke //: path
 
 /datum/effect/effect/system/smoke_spread/set_up(n = 5, c = 0, loca, direct)
 	if(n > 10)
@@ -639,7 +639,7 @@ CAPABILITIES(/obj/effect/effect/confetti)
 /datum/effect/effect/system/confetti_spread
 	var/total_confetti = 0 as num // To stop it being spammed and lagging!
 	var/direction
-	var/confetti_type = /obj/effect/effect/confetti
+	var/confetti_type = /obj/effect/effect/confetti //: path
 
 /datum/effect/effect/system/confetti_spread/set_up(n = 5, c = 0, loca, direct)
 	if(n > 10)

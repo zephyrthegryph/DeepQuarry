@@ -197,7 +197,7 @@ CAPABILITIES(/obj/effect/floor_decal/fancy_shuttle)
 
 /// The sprite of this window out of its helper's sheet, set once the helper is looked up after init (a shuttle jump sets the icon and state itself).
 /obj/structure/window/fancy_shuttle/var/fancy_walls_icon
-/obj/structure/window/fancy_shuttle/var/fancy_walls_state
+/obj/structure/window/fancy_shuttle/var/fancy_walls_state as text|null
 
 CAPABILITIES(/obj/structure/window/fancy_shuttle)
 	after_init(0, then(PROC_REF(settle_fancy_state)))

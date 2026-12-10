@@ -112,9 +112,9 @@ CAPABILITIES(/obj/item/gun/energy/taser/xeno/sec)
 	desc = "You shouldn't see this!"
 	icon = 'icons/obj/gun.dmi'
 	icon_state = "harpoon-2"
-	var/loadable_item = null
+	var/loadable_item = null //: path|null
 	var/obj/item/loaded_item = null
-	var/loadable_name = null
+	var/loadable_name = null as text|null
 	COOLDOWN_DECLARE(firable)
 /obj/item/xenobio/examine(mob/user)
 	. = ..()

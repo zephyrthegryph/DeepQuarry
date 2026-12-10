@@ -7,7 +7,7 @@
 	icon_state = "outcrop"
 	var/mindrop = 5 as num
 	var/upperdrop = 10 as num
-	var/outcropdrop = /obj/item/ore/glass
+	var/outcropdrop = /obj/item/ore/glass //: path
 
 CAPABILITIES(/obj/structure/outcrop)
 	configure(atom_rules(throwpass = 1))

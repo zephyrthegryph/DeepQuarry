@@ -918,7 +918,7 @@ CAPABILITIES(/obj/item/implanter/compliance)
 	icon_state = "implant_evil"
 	var/active = TRUE as num
 	var/laws = "CHANGE BEFORE IMPLANTATION" as text
-	var/nif_payload = /datum/nifsoft/compliance
+	var/nif_payload = /datum/nifsoft/compliance //: path
 
 /obj/item/implant/compliance/get_data()
 	var/dat = {"

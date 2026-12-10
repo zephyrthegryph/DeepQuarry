@@ -5,12 +5,12 @@
 	icon_state = "plating"
 
 	/// Damage to flooring: null when whole, else the variant of the sprite to show (which may be 0).
-	var/broken
-	var/burnt
+	var/broken as num|null
+	var/burnt as num|null
 	/// TRUE once the flooring was torn off with no plating to show under it: the tile draws the bare deck (base_icon, base_icon_state).
 	var/plating_exposed = FALSE as num
 	/// A sprite burnt into the tile that replaces the one its flooring or damage shows (the scorch a melted wall leaves), until it is covered or welded.
-	var/scorch_state
+	var/scorch_state as text|null
 
 	// Plating data.
 	var/base_name = "plating" as text
@@ -25,7 +25,7 @@
 	var/flooring_override
 	/// Which of the four damaged-plating sprites (dmg1-4) this floor shows once broken or burnt, rolled when it is damaged.
 	var/plating_damage_state = 1 as num
-	var/initial_flooring
+	var/initial_flooring //: path|null
 	var/datum/decl/flooring/flooring
 	var/mineral = DEFAULT_WALL_MATERIAL as text
 	var/can_be_plated = TRUE as num // This is here for inheritance's sake. Override to FALSE for turfs you don't want someone to simply slap a plating over such as hazards.

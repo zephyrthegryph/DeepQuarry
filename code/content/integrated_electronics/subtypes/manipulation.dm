@@ -169,7 +169,7 @@ CAPABILITIES(/obj/item/integrated_circuit/manipulation/weapon_firing)
 	activators = list("prime grenade" = IC_PINTYPE_PULSE_IN)
 	spawn_flags = IC_SPAWN_RESEARCH
 	var/obj/item/grenade/attached_grenade
-	var/pre_attached_grenade_type
+	var/pre_attached_grenade_type //: path|null
 
 CAPABILITIES(/obj/item/integrated_circuit/manipulation/grenade)
 	cell_grid(w = 1, h = 1, holds = nameof(attached_grenade))

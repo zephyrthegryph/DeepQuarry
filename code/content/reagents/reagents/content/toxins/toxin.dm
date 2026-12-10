@@ -14,7 +14,7 @@
 	var/strength = 4 as num // How much damage it deals per unit
 	/// Affliction this poison causes instead of generic toxic poisoning
 	/// (typepath; null = the body's default response). See toxicology.dm.
-	var/poison_affliction
+	var/poison_affliction //: path|null
 	dermal_absorption = 0
 	supply_conversion_value = REFINERYEXPORT_VALUE_PROCESSED
 	industrial_use = REFINERYEXPORT_REASON_PRECURSOR

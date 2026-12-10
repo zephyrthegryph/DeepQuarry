@@ -93,10 +93,10 @@ CAPABILITIES(/obj/machinery/embedded_controller)
 	density = FALSE
 	flags = WALL_ITEM
 
-	var/id_tag
+	var/id_tag as text|null
 
 	var/frequency = AIRLOCK_FREQ as num
-	var/radio_filter = null
+	var/radio_filter = null as text|null
 	var/datum/radio_frequency/radio_connection
 
 CAPABILITIES(/obj/machinery/embedded_controller/radio)

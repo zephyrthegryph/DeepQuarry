@@ -31,7 +31,7 @@
 	var/obj/item/pai_cable/cable		// The cable we produce and use when door or camera jacking
 
 	var/master				// Name of the one who commands us
-	var/master_dna			// DNA string for owner verification
+	var/master_dna as text|null			// DNA string for owner verification
 							// Keeping this separate from the laws var, it should be much more difficult to modify
 	var/pai_law0 = "Serve your master." as text
 	var/pai_laws				// String for additional operating instructions our master might give us

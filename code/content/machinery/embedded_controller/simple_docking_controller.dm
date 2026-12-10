@@ -3,7 +3,7 @@
 /obj/machinery/embedded_controller/radio/simple_docking_controller
 	name = "docking hatch controller"
 	port_type = /datum/docking_port
-	var/tag_door
+	var/tag_door as text|null
 	/// The hatch door(s) carrying `tag_door`.
 	var/list/obj/machinery/door/airlock/hatches
 	valid_actions = list("force_door", "toggle_override")

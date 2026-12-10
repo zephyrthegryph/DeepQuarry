@@ -15,10 +15,10 @@
 	var/injury_kind = INJURY_BLUNT as num
 
 	var/is_punch = FALSE as num //If the attack benefits from the damage increase things being on your hands give.
-	var/sparring_variant_type = /datum/unarmed_attack/light_strike
+	var/sparring_variant_type = /datum/unarmed_attack/light_strike //: path
 
-	var/eye_attack_text
-	var/eye_attack_text_victim
+	var/eye_attack_text as text|null
+	var/eye_attack_text_victim as text|null
 
 /datum/unarmed_attack/New()
 	..()

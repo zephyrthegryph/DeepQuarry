@@ -7,7 +7,7 @@
 	/// An icon to display to represent the theme
 	var/icon = 'icons/obj/stacks.dmi'
 	/// Icon state to use to represent the theme
-	var/icon_state
+	var/icon_state as text|null
 	/// Typepath of custom material to use for objects.
 	var/material = null //: path /datum/material|null
 	/// Sound to play when transforming a tile
@@ -15,7 +15,7 @@
 	/// Weighted list of turfs to replace the floor with.
 	var/list/replace_floors
 	/// Typepath of turf to replace walls with.
-	var/replace_walls = /turf/simulated/wall
+	var/replace_walls = /turf/simulated/wall //: path
 	/// List of random spawns to place in completely open turfs
 	var/list/random_spawns
 	/// Prob of placing a random spawn in a completely open turf

@@ -1,6 +1,6 @@
 /datum/decl/hierarchy
 	var/name = "Hierarchy" as text
-	var/hierarchy_type
+	var/hierarchy_type //: path|null
 	var/datum/decl/hierarchy/parent_static
 	/// Owned child nodes, sorted (untyped: the lint reads a registry-typed list as SHARED; the
 	/// FALSE-init nodes are private to this tree, not registered decls).

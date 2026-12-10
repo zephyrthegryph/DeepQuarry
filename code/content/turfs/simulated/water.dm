@@ -22,7 +22,7 @@
 	var/reagent_type = REAGENT_ID_WATER as text
 	// var/datum/looping_sound/water/soundloop Removing soundloop for now.
 
-	var/watercolor = null
+	var/watercolor = null as text|null
 
 
 /turf/simulated/floor/water/proc/start_fish()

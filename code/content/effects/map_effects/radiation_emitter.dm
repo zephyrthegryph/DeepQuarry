@@ -6,7 +6,7 @@
 	var/radiation_power = 30 as num // Bigger numbers means more radiation.
 	COOLDOWN_DECLARE(event_cooldown)
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
-	var/active = null
+	var/active = null as num|null
 	var/strength = 50 as num
 
 /// Radiates only while a client is near (STAT_RELEVANCE, a map effect is proximity tracked): otherwise the every() parks.

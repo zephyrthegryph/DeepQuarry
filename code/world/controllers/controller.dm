@@ -1,5 +1,5 @@
 /datum/controller
-	var/name
+	var/name as text|null
 
 /datum/controller/proc/Initialize()
 

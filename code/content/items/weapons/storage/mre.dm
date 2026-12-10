@@ -356,7 +356,7 @@ CAPABILITIES(/obj/item/storage/box/tgmc_mre)
 
 /obj/item/reagent_containers/food/snacks/tgmc_mre_component
 	/// The one reagent the flavour adds (a per-instance pick, so not a declaration).
-	var/seasoning
+	var/seasoning as text|null
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/tgmc_mre_component)
 	setup(PROC_REF(add_initial_seasoning))

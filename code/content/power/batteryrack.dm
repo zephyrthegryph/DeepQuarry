@@ -330,7 +330,7 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 #undef PSU_MAXCELLS
 
 /obj/machinery/power/smes/batteryrack/mapped
-	var/cell_type = /obj/item/cell/apc
+	var/cell_type = /obj/item/cell/apc //: path
 	var/cell_number = 3 as num
 
 /// Declared setup: fill mapped cell rack, after the complete parent chain.

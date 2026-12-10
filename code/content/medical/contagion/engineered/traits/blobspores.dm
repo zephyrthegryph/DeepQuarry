@@ -32,10 +32,10 @@ BONUS
 		"Resistance 14" = "Has a chance to spawn a blob node instead of a normal blob"
 	)
 
-	var/ready_to_pop
-	var/factory_blob
-	var/strong_blob
-	var/node_blob
+	var/ready_to_pop as num|null
+	var/factory_blob as num|null
+	var/strong_blob as num|null
+	var/node_blob as num|null
 
 	prefixes = list("Xeno", "Sporing ")
 	bodies = list("Blob")

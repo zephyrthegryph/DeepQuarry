@@ -33,7 +33,7 @@
 	/// The provider chosen by the reach gate.
 	var/datum/prov/provider
 	/// The filter that dropped it (GATE_*), the reason that filter gave, and the condition that was false.
-	var/dropped_by
+	var/dropped_by as text|null
 	var/dropped_reason //: msg
 	var/dropped_cond
 	/// The tier it sits at, and its band (the order's first key: the tier raised to OP_PRIORITY_PART for a tool, item, stack or put_in binding).

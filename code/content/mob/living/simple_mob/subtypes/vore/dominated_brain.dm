@@ -14,7 +14,7 @@
 	/// The predator's mind (null when the predator was an unplayed mob).
 	var/datum/mind/pred_mind
 	/// The predator had no mind: this back seat is kept even while empty.
-	var/was_mob
+	var/was_mob as num|null
 
 CAPABILITIES(/mob/living/dominated_brain)
 	configure(mob_rules(forced_psay = TRUE))

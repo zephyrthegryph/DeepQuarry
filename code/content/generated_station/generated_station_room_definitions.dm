@@ -686,7 +686,7 @@ TYPE_TABLE(/datum/generated_room_variant/salvage_industrial, build_style_ids, li
 
 /// Deterministic, geometry-independent content request consumed by a room solver.
 /datum/generated_room_content_plan
-	var/definition_id
+	var/definition_id as text|null
 	var/variant_id = "default" as text
 	var/list/feature_types
 	var/list/group_types
@@ -700,7 +700,7 @@ TYPE_TABLE(/datum/generated_room_variant/salvage_industrial, build_style_ids, li
 
 /// Visual language for a generated room, independent of its functional contents.
 /datum/generated_room_style
-	var/floor_type = /turf/simulated/floor/tiled
+	var/floor_type = /turf/simulated/floor/tiled //: path
 	var/accent_color = COLOR_WHITE as text
 	var/aesthetic_id = "general" as text
 	var/trim_density = 0.18 as num

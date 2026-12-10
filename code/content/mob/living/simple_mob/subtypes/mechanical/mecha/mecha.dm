@@ -23,7 +23,7 @@
 	harm_intent_damage = 0
 
 
-	var/wreckage = /obj/effect/decal/mecha_wreckage/gygax/dark
+	var/wreckage = /obj/effect/decal/mecha_wreckage/gygax/dark //: path|null
 	var/pilot_type = null // Set to spawn a pilot when destroyed. Setting this also makes the mecha vulnerable to things that affect sentient minds.
 	var/deflect_chance = 10 as num // Chance to outright stop an attack, just like a normal exosuit.
 	var/has_repair_droid = FALSE as num // If true, heals 2 damage every tick and gets a repair droid overlay.

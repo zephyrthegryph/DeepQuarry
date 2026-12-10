@@ -58,7 +58,7 @@ CAPABILITIES(/obj/item/bodybag)
 	closet_appearance_type = null
 	open_sound = SFX_ITEMS_ZIP
 	close_sound = SFX_ITEMS_ZIP
-	var/item_path = /obj/item/bodybag
+	var/item_path = /obj/item/bodybag //: path
 	density = FALSE
 	grid_w = 8
 	grid_h = 5 // was (MOB_MEDIUM * 2) - 1 storage units
@@ -188,9 +188,9 @@ CAPABILITIES(/obj/structure/closet/body_bag)
 	store_items = 0
 	var/used = 0 as num
 	var/obj/item/tank/tank = null
-	var/tank_type = /obj/item/tank/stasis/oxygen
+	var/tank_type = /obj/item/tank/stasis/oxygen //: path
 	/// Stasis modifier (/datum/body_effect/stasis/*) applied to whoever lies inside.
-	var/stasis_level = /datum/body_effect/stasis/deep
+	var/stasis_level = /datum/body_effect/stasis/deep //: path
 	var/obj/item/reagent_containers/syringe/syringe
 
 

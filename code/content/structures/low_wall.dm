@@ -15,14 +15,14 @@
 
 
 	max_integrity = 100
-	var/stripe_color
+	var/stripe_color as text|null
 
 	// blend_objects defined on subtypes
 	noblend_objects = list(/obj/machinery/door/window, /obj/machinery/door/firedoor)
 
 	var/default_material = DEFAULT_WALL_MATERIAL as text
 	var/datum/material/material
-	var/grille_type
+	var/grille_type //: path|null
 
 
 /obj/structure/low_wall/draw(datum/look/look)
@@ -498,9 +498,9 @@ CAPABILITIES(/obj/structure/window/eris)
 /obj/effect/low_wall_spawner
 	name = "low wall spawner"
 
-	var/low_wall_type
-	var/window_type
-	var/grille_type
+	var/low_wall_type //: path|null
+	var/window_type //: path|null
+	var/grille_type //: path|null
 
 	icon = null
 

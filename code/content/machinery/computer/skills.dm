@@ -26,7 +26,7 @@
 	var/screen = null
 	var/datum/data/record/active1
 	var/list/temp = null
-	var/printing = null
+	var/printing = null as num|null
 	// The below are used to make modal generation more convenient
 	var/list/field_edit_questions
 	var/list/field_edit_choices

@@ -8,7 +8,7 @@
 	var/ismessy = 0 as num // Fancy mess on the lid
 	var/obj/item/reagent_containers/food/snacks/sliceable/pizza/pizza // Content pizza
 	/// The pizza a box starts with (a subtype or a map edit sets it); made into `pizza` at init.
-	var/pizza_type
+	var/pizza_type //: path|null
 	var/list/boxes // If the boxes are stacked, they come here
 	var/boxtag = "" as text
 

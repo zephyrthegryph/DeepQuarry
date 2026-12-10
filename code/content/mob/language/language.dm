@@ -10,7 +10,7 @@
 	var/speech_verb = "says" as text          // 'says', 'hisses', 'farts'.
 	var/ask_verb = "asks" as text             // Used when sentence ends in a ?
 	var/exclaim_verb = "exclaims" as text     // Used when sentence ends in a !
-	var/whisper_verb                  // Optional. When not specified speech_verb + quietly/softly is used instead.
+	var/whisper_verb as text|null                  // Optional. When not specified speech_verb + quietly/softly is used instead.
 	var/signlang_verb = list("signs", "gestures") // list of emotes that might be displayed if this language has NONVERBAL or SIGNLANG flags
 	var/signlang_verb_understood = list("signs")  // snowflake bs, used only for echo
 	var/colour = "body" as text               // CSS style to use for strings in this language.

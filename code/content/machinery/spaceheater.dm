@@ -16,7 +16,7 @@
 	desc = "Made by Space Amish using traditional space techniques, this heater is guaranteed not to set the station on fire."
 
 	var/obj/item/cell/cell
-	var/cell_type = /obj/item/cell/high
+	var/cell_type = /obj/item/cell/high //: path
 	var/state = 0 as num
 	var/set_temperature = T0C + 20 as num	//K
 	var/min_temperature = DEFAULT_MIN_TEMP as num

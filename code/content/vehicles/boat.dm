@@ -9,7 +9,7 @@
 	move_delay = 3 // Rather slow, but still faster than swimming, and won't get you wet.
 	anchored = FALSE
 	var/tmp/datum/material/material_static
-	var/riding_datum_type = /datum/riding/boat/small
+	var/riding_datum_type = /datum/riding/boat/small //: path
 
 TYPE_TABLE(/obj/vehicle/boat/sifwood, boat_forced_material, MAT_SIFWOOD)
 

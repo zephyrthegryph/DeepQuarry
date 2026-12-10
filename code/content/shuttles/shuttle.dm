@@ -11,12 +11,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/shuttle)
 
 	var/list/shuttle_area // The area types the shuttle is made of; New() swaps them for the areas themselves
 	var/tmp/obj/effect/shuttle_landmark/current_location	//Set current_location_tag, not this: New() resolves the tag into the landmark.
-	var/current_location_tag	// the tag it starts as; resolved into current_location at init
+	var/current_location_tag as text|null	// the tag it starts as; resolved into current_location at init
 
 	COOLDOWN_TMP_DECLARE(arrive_time) //the time at which the shuttle arrives when long jumping
 	var/process_state = IDLE_STATE as num // Used with SHUTTLE_FLAGS_PROCESS, as well as to store current state. Written by set_process_state().
 	var/always_process = FALSE as num // Automated shuttles may need idle-state checks.
-	var/category = /datum/shuttle
+	var/category = /datum/shuttle //: path
 	var/multiz = 0 as num	//how many multiz levels, starts at 0 TODO Leshana - Are we porting this?
 
 	var/ceiling_type // Type path of turf to roof over the shuttle when at multi-z landmarks. Ignored if null.

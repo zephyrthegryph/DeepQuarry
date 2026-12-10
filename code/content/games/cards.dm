@@ -462,7 +462,7 @@ CAPABILITIES(/obj/item/deck/cards)
 	icon = 'icons/obj/playing_cards.dmi'
 	w_class = ITEMSIZE_TINY
 	var/list/cards = list() // ALLOW(instance_list): d: a card pack always holds cards
-	var/parentdeck = null // This variable is added here so that card pack dependent card can be mixed together by defining a "parentdeck" for them
+	var/parentdeck = null as text|null // This variable is added here so that card pack dependent card can be mixed together by defining a "parentdeck" for them
 
 CAPABILITIES(/obj/item/pack)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_PAPER, pickup = SFX_ITEMS_PICKUP_PAPER))

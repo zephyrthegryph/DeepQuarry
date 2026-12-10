@@ -12,7 +12,7 @@
 	/// The id the definition was declared with (CAP_X), or null for a legacy capability.
 	var/cap_id
 	/// The selector that tells two uses of the capability on one holder apart (cover("hatch")), or null.
-	var/selector
+	var/selector as text|null
 	/// The named params the constructor call set (what configure() changes and the definition is rebuilt from).
 	var/list/ctor
 
@@ -22,7 +22,7 @@
 	/// The definition's type.
 	var/cap_type
 	/// The name of the param that is the selector, or null when key = NONE.
-	var/key_param
+	var/key_param as text|null
 	/// The prefix of the ops the capability brings ("cover" for cover.open): the constructor's name, or prefix = of the declaration.
 	var/name
 	/// stacks =: list("stack"), list("unique") or list("best", "param").

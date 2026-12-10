@@ -1,7 +1,7 @@
 /// Modified to work with the Artifact Harvester
 /datum/artifact_effect/radiate
 	name = "Radiation"
-	var/radiation_amount
+	var/radiation_amount as num|null
 
 	effect_color = "#007006"
 

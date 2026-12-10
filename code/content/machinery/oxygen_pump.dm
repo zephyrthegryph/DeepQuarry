@@ -7,10 +7,10 @@
 	anchored = TRUE
 
 	var/obj/item/tank/tank
-	var/obj/item/clothing/mask/breath/contained
+	var/obj/item/clothing/mask/contained // a breath mask, or the mobile pumps' clear gas mask
 
-	var/spawn_type = /obj/item/tank/emergency/oxygen/engi
-	var/mask_type = /obj/item/clothing/mask/breath/emergency
+	var/spawn_type = /obj/item/tank/emergency/oxygen/engi //: path /obj/item/tank
+	var/mask_type = /obj/item/clothing/mask/breath/emergency //: path /obj/item/clothing/mask
 	var/icon_state_open = "oxygen_tank_open" as text
 	var/icon_state_closed = "oxygen_tank" as text
 

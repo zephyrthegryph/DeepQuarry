@@ -189,7 +189,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	var/list/mixture_corrosion
 	var/list/movement_sources
 	var/tmp/turf/watched_turf
-	var/timer
+	var/timer as num|null
 	var/next_update = 0 as num
 	var/last_update
 	/// The assembly's heat: a Rust heat store (code/domains/heat/heat_store.dm) of its thermal stock, with its phase plateau.
@@ -208,7 +208,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	var/last_stress = 0 as num
 	var/last_pressure_load = 0 as num
 	var/status = "Nominal" as text
-	var/limiting_role
+	var/limiting_role as text|null
 	var/active = FALSE as num
 	var/updating = FALSE as num
 	var/electrical_reference_temperature = T20C as num //: num

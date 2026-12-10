@@ -23,7 +23,7 @@ MATERIAL_MIX(/obj/item/flashlight, list(MAT_STEEL = 50,MAT_GLASS = 20))
 
 
 	var/obj/item/cell/cell
-	var/cell_type = /obj/item/cell/device
+	var/cell_type = /obj/item/cell/device //: path|null
 	var/power_usage = 1 as num
 	var/flickering = FALSE as num
 	var/single_use = FALSE as num

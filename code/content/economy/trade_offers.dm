@@ -14,7 +14,7 @@
 
 /// One offer to a docked ship for one crate: the ask, the ship's reply, and the ship's patience left for it.
 /datum/trade_offer
-	var/id
+	var/id as text|null
 	var/obj/structure/closet/crate/crate
 	var/crate_name
 	var/offered_by
@@ -24,7 +24,7 @@
 	var/status = TRADE_OFFER_OPEN as text
 	var/patience = TRADE_OFFER_PATIENCE as num
 	var/rounds = 0 as num
-	var/last_reply
+	var/last_reply as text|null
 	var/settled_price = 0 as num
 
 CAPABILITIES(/datum/trade_offer)

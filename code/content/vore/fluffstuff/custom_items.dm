@@ -38,10 +38,10 @@ MSG_DEF_SELF(custom_items/these_dont_look_like_they, "these don't look like they
 	icon = 'icons/vore/custom_items_vr.dmi'
 	icon_state = "modkit"
 	var/parts = 3 as num
-	var/from_helmet = /obj/item/clothing/head/helmet/space/void
-	var/from_suit = /obj/item/clothing/suit/space/void
-	var/to_helmet = /obj/item/clothing/head/cardborg
-	var/to_suit = /obj/item/clothing/suit/cardborg
+	var/from_helmet = /obj/item/clothing/head/helmet/space/void //: path
+	var/from_suit = /obj/item/clothing/suit/space/void //: path
+	var/to_helmet = /obj/item/clothing/head/cardborg //: path
+	var/to_suit = /obj/item/clothing/suit/cardborg //: path
 
 	//conversion costs. refunds all parts by default, but can be tweaked per-kit
 	var/from_helmet_cost = 1 as num
@@ -1037,9 +1037,9 @@ CAPABILITIES(/obj/item/storage/backpack/fluff/stunstaff)
  */
 /obj/item/melee/fluffstuff
 	var/active = 0 as num
-	var/active_force
-	var/active_throwforce
-	var/active_w_class
+	var/active_force as num|null
+	var/active_throwforce as num|null
+	var/active_w_class as num|null
 	var/active_embed_chance = 0 as num
 
 /obj/item/melee/fluffstuff/proc/activate(mob/living/user)

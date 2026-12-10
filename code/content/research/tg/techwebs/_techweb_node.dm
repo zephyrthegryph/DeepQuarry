@@ -9,7 +9,7 @@
  */
 /datum/techweb_node
 	/// Internal ID of the node
-	var/id
+	var/id as text|null
 	/// The name of the node as it is shown on UIs
 	var/display_name = "Errored Node" as text
 	/// A description of the node to show on UIs

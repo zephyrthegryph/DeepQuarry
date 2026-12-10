@@ -1,6 +1,6 @@
 /datum/decl/emote/slime
 	key = "nomood"
-	var/mood
+	var/mood as text|null
 
 /datum/decl/emote/slime/do_extra(mob/living/simple_mob/slime/user)
 	. = ..()

@@ -31,7 +31,7 @@ CAPABILITIES(/obj/effect/decal/cleanable/ash)
 /obj/effect/decal/cleanable/greenglow
 	COOLDOWN_DECLARE(event_cooldown)
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
-	var/active = null
+	var/active = null as num|null
 	proximity_tracked = TRUE
 
 /// Radiates only while a client is near (the proximity tracker): otherwise the every() parks until one comes near.

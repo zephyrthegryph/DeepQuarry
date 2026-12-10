@@ -14,9 +14,9 @@
 	/// has no static autolathe design and legitimately can't be reprinted from a
 	/// fixed recipe — exempt from all_sheets_must_be_printable_from_autolathe.
 	var/exotic_no_autolathe_reprint = FALSE as num
-	var/coin_type = null
+	var/coin_type = null //: path|null
 	var/perunit = SHEET_MATERIAL_AMOUNT as num
-	var/apply_colour //temp pending icon rewrite
+	var/apply_colour as num|null //temp pending icon rewrite
 
 CAPABILITIES(/obj/item/stack/material)
 	extend(/datum/act/hit/generic, instead(then(PROC_REF(smashed_by))))

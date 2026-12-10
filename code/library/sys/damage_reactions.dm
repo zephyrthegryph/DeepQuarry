@@ -20,7 +20,7 @@
 /datum/projectile_hit
 	parent_type = /datum/pooled
 	/// The target atom (as a ref) the hit action was started for.
-	var/target_ref
+	var/target_ref as text|null
 	var/datum/act/hit_act
 	var/datum/damage_packet/hit_packet
 

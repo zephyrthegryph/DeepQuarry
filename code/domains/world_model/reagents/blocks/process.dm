@@ -56,9 +56,9 @@
 
 /// A process. Subtypes (code/content/reagents/blocks/processes.dm) override chem_variants(), fallout() and the vars, and declare() for a band that is arithmetic.
 /datum/chem_process
-	var/id
-	var/name
-	var/desc
+	var/id as text|null
+	var/name as text|null
+	var/desc as text|null
 	/// Reserved: the process is declared but generates nothing yet.
 	var/reserved = FALSE as num
 	/// The catalyst kinds (CHEM_CATALYST_*) a route can run on: one route per kind.

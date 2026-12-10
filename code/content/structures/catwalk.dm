@@ -131,7 +131,7 @@ CAPABILITIES(/obj/structure/catwalk)
 	anchored = TRUE
 	plane = DECAL_PLANE
 	layer = DECAL_LAYER
-	var/tile = /obj/item/stack/tile/floor
+	var/tile = /obj/item/stack/tile/floor //: path
 	var/platecolor = "#858a8f" as text
 
 CAPABILITIES(/obj/effect/catwalk_plated)

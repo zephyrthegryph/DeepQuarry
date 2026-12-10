@@ -34,7 +34,7 @@ CAPABILITIES(/datum/uplink)
 		category.items = dd_sortedObjectList(category.items)
 
 /datum/uplink_item
-	var/name
+	var/name as text|null
 	var/desc
 	var/item_cost = 0 as num
 	var/category		// Item category: an /datum/uplink_category type path
@@ -43,7 +43,7 @@ CAPABILITIES(/datum/uplink)
 
 
 /datum/uplink_item/item
-	var/path = null
+	var/path = null //: path|text|null
 
 /datum/uplink_item/New()
 	..()
@@ -165,7 +165,7 @@ CAPABILITIES(/datum/uplink)
  */
 
 /datum/uplink_item/crated
-	var/crate_path = /obj/structure/largecrate
+	var/crate_path = /obj/structure/largecrate //: path
 	var/list/paths	// List of paths to be spawned into the crate.
 
 /datum/uplink_item/crated/get_goods(obj/item/uplink/U, location, mob/user)

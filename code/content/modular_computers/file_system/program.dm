@@ -22,11 +22,11 @@
 	var/program_icon_state = null			// Program-specific screen icon state
 	var/program_key_state = "standby_key" as text	// Program-specific keyboard icon state
 	var/program_menu_icon = "newwin" as text		// Icon to use for program's link in main menu
-	var/ui_header = null					// Example: "something.gif" - a header image that will be rendered in computer's UI when this program is running at background. Images are taken from /nano/images/status_icons. Be careful not to use too large images!
+	var/ui_header = null as text|null					// Example: "something.gif" - a header image that will be rendered in computer's UI when this program is running at background. Images are taken from /nano/images/status_icons. Be careful not to use too large images!
 
 	var/requires_ntnet = 0 as num					// Set to 1 for program to require nonstop NTNet connection to run. If NTNet connection is lost program crashes.
 	var/requires_ntnet_feature = 0 as num			// Optional, if above is set to 1 checks for specific function of NTNet (currently NTNET_SOFTWAREDOWNLOAD, NTNET_PEERTOPEER, NTNET_SYSTEMCONTROL and NTNET_COMMUNICATION)
-	var/network_destination = null			// Optional string that describes what NTNet server/system this program connects to. Used in default logging.
+	var/network_destination = null as text|null			// Optional string that describes what NTNet server/system this program connects to. Used in default logging.
 
 	var/ntnet_status = 1 as num					// NTNet status, updated every tick by computer running this program. Don't use this for checks if NTNet works, computers do that. Use this for calculations, etc.
 	var/available_on_ntnet = 1 as num				// Whether the program can be downloaded from NTNet. Set to 0 to disable.

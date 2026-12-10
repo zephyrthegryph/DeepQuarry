@@ -11,7 +11,7 @@
 	var/name="Empty" as text
 
 	// Stuff for cloners
-	var/id=null
+	var/id=null as text|null
 	var/implant=null
 	var/ckey=null
 	var/mind=null

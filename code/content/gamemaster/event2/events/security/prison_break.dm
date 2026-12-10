@@ -121,8 +121,8 @@
 	start_delay_upper_bound = 4 MINUTES
 	length_lower_bound = 40 SECONDS
 	length_upper_bound = 1 MINUTE
-	var/area_display_name = null // A string used to describe the area being messed with.
-	var/containment_display_desc = null
+	var/area_display_name = null as text|null // A string used to describe the area being messed with.
+	var/containment_display_desc = null as text|null
 	var/list/areas_to_break
 	var/list/area_types_to_break = null // Area types to include.
 	var/list/area_types_to_ignore = null // Area types to exclude, usually due to undesired inclusion from inheritence.

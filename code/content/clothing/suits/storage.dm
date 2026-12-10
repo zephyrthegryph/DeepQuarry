@@ -92,8 +92,8 @@ CAPABILITIES(/obj/item/clothing/suit/storage/hooded/toggle)
 
 //New Vest 4 pocket storage and badge toggles, until suit accessories are a thing.
 /obj/item/clothing/suit/storage/vest
-	var/icon_badge
-	var/icon_nobadge
+	var/icon_badge as text|null
+	var/icon_nobadge as text|null
 
 CAPABILITIES(/obj/item/clothing/suit/storage/vest)
 	configure(atom_rules(armor_spec = "melee=40;bullet=30;laser=30;energy=10;bomb=10"))

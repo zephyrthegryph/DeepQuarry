@@ -2,7 +2,7 @@
 /mob
 	var/track_blood = 0 as num
 	var/list/feet_blood_DNA
-	var/feet_blood_color
+	var/feet_blood_color as text|null
 
 /obj/item/clothing/gloves
 	var/transfer_blood = 0 as num

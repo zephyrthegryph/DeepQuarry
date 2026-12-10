@@ -12,8 +12,8 @@
 	var/faction = FACTION_BLOB as text				// The blob's faction.
 
 	var/attack_message = "The blob attacks you" as text // Base message the mob gets when blob_act() gets called on them by the blob.  An exclaimation point is added to the end.
-	var/attack_message_living = null	// Appended to attack_message, if the target is organic (HAS_SYNTHETIC_BIOLOGY).
-	var/attack_message_synth = null		// Ditto, but if they have synthetic biology.
+	var/attack_message_living = null as text|null	// Appended to attack_message, if the target is organic (HAS_SYNTHETIC_BIOLOGY).
+	var/attack_message_synth = null as text|null		// Ditto, but if they have synthetic biology.
 	var/attack_verb = "attacks" as text			// Used for the visible_message(), as the above is shown to the mob getting hit directly.
 										// Format is '\The [blob name] [attack_verb] [victim]!' E.g. 'The explosive lattice blasts John Doe!'
 
@@ -36,18 +36,18 @@
 	var/can_build_resources = FALSE as num		// Ditto, for resource blobs.
 	var/can_build_nodes = TRUE as num			// Ditto, for nodes.
 
-	var/spore_type = /mob/living/simple_mob/blob/spore
+	var/spore_type = /mob/living/simple_mob/blob/spore //: path
 	var/ranged_spores = FALSE as num			// For proper spores of the type above.
 	var/spore_firesound = 'sound/effects/slime_squish.ogg'
 	var/spore_range = 7 as num					// The range the spore can fire.
-	var/spore_projectile = /obj/item/projectile/energy/blob
+	var/spore_projectile = /obj/item/projectile/energy/blob //: path
 	var/spore_accuracy = 0 as num	// Projectile accuracy
 	var/spore_dispersion = 0 as num	// Dispersion.
 
-	var/factory_type = /obj/structure/blob/factory
-	var/resource_type = /obj/structure/blob/resource
-	var/node_type = /obj/structure/blob/node
-	var/shield_type = /obj/structure/blob/shield
+	var/factory_type = /obj/structure/blob/factory //: path
+	var/resource_type = /obj/structure/blob/resource //: path
+	var/node_type = /obj/structure/blob/node //: path
+	var/shield_type = /obj/structure/blob/shield //: path
 
 	var/static/list/core_tech = list(TECH_BIO = 4, TECH_MATERIAL = 3)	// Tech for the item created when a core is destroyed.
 	var/chunk_active_type = BLOB_CHUNK_TOGGLE as num

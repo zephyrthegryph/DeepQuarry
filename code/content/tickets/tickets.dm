@@ -230,7 +230,7 @@ CAPABILITIES(/obj/effect/statclick/ticket_list)
 //
 
 /datum/ticket
-	var/id
+	var/id as num|null
 	var/name
 	var/level = 0 as num // 0 = Mentor, 1 = Admin
 	var/list/tags

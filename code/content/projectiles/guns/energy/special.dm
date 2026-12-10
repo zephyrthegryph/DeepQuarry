@@ -477,7 +477,7 @@ CAPABILITIES(/obj/item/projectile/beam/stun/weak/BFG)
 	speed=5
 	damage = 100
 	hitsound_wall = SFX_WEAPONS_EFFECTS_SEARWALL
-	var/zaptype = /obj/item/projectile/beam/stun/weak/BFG
+	var/zaptype = /obj/item/projectile/beam/stun/weak/BFG //: path
 
 CAPABILITIES(/obj/item/projectile/bullet/BFGtaser)
 	configure(item_combat(injury_kind = INJURY_PAIN, embed_chance = 0))

@@ -21,16 +21,16 @@ MATERIAL_MIX(/obj/item/rig_module, list(MAT_STEEL = 800, MAT_PLASTIC = 1000, MAT
 	var/module_cooldown = 10 as num
 	var/next_use = 0 as num
 
-	var/toggleable                      // Set to 1 for the device to show up as an active effect.
-	var/usable                          // Set to 1 for the device to have an on-use effect.
-	var/selectable                      // Set to 1 to be able to assign the device as primary system.
-	var/redundant                       // Set to 1 to ignore duplicate module checking when installing.
-	var/permanent                       // If set, the module can't be removed.
+	var/toggleable as num|null                      // Set to 1 for the device to show up as an active effect.
+	var/usable as num|null                          // Set to 1 for the device to have an on-use effect.
+	var/selectable as num|null                      // Set to 1 to be able to assign the device as primary system.
+	var/redundant as num|null                       // Set to 1 to ignore duplicate module checking when installing.
+	var/permanent as num|null                       // If set, the module can't be removed.
 	var/disruptive = 1 as num                  // Can disrupt by other effects.
-	var/activates_on_touch              // If set, unarmed attacks will call engage() on the target.
+	var/activates_on_touch as num|null              // If set, unarmed attacks will call engage() on the target.
 
-	var/active                          // Basic module status
-	var/disruptable                     // Will deactivate if some other powers are used.
+	var/active as num|null                          // Basic module status
+	var/disruptable as num|null                     // Will deactivate if some other powers are used.
 
 	var/use_power_cost = 0 as num              // Power used when single-use ability called.
 	var/active_power_cost = 0 as num           // Power used when turned on.
@@ -42,8 +42,8 @@ MATERIAL_MIX(/obj/item/rig_module, list(MAT_STEEL = 800, MAT_PLASTIC = 1000, MAT
 	// Icons.
 	var/suit_overlay
 	var/suit_overlay_icon = 'icons/mob/rig_modules.dmi'
-	var/suit_overlay_active             // If set, drawn over icon and mob when effect is active.
-	var/suit_overlay_inactive           // As above, inactive.
+	var/suit_overlay_active as text|null             // If set, drawn over icon and mob when effect is active.
+	var/suit_overlay_inactive as text|null           // As above, inactive.
 
 	//Display fluff
 	var/interface_name = "hardsuit upgrade" as text

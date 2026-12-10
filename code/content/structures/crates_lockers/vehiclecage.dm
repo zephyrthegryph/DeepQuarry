@@ -5,7 +5,7 @@
 	icon_state = "vehicle_cage"
 	density = TRUE
 	var/obj/vehicle/my_vehicle
-	var/my_vehicle_type
+	var/my_vehicle_type //: path|null
 	var/paint_color = "#666666" as text
 
 

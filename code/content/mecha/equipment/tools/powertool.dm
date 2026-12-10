@@ -10,7 +10,7 @@
 	required_type = list(/obj/mecha/working/ripley)
 
 	var/obj/item/my_tool = null
-	var/tooltype = /obj/item/tool/wrench/power
+	var/tooltype = /obj/item/tool/wrench/power //: path
 
 CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/powertool)
 	setup(PROC_REF(configure_power_tool))

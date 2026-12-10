@@ -11,7 +11,7 @@
 	amount_per_transfer_from_this = 5
 	max_transfer_amount = 50
 	volume = 50
-	var/trash = null
+	var/trash = null //: path|null
 	var/cant_open = 0 as num
 	var/cant_chance = 0 as num
 	/// Monotonic serving sequence used by the generic contract event ledger.

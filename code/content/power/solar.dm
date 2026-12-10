@@ -24,7 +24,7 @@ GLOBAL_VAR_INIT(solar_gen_rate, 1500)
 	var/adir = SOUTH // actual dir
 	var/ndir = SOUTH // target dir
 	var/tmp/obj/machinery/power/solar_control/control
-	var/glass_type = /obj/item/stack/material/glass
+	var/glass_type = /obj/item/stack/material/glass //: path
 	var/SOLAR_MAX_DIST = 60 as num // ours are >40 away
 
 /obj/machinery/power/solar/drain_power()
@@ -276,7 +276,7 @@ CAPABILITIES(/obj/item/solar_assembly)
 	var/trackrate = 600 as num		// 300-900 seconds
 	COOLDOWN_DECLARE(nexttime) // time for a panel to rotate of 1° in manual tracking
 	var/tmp/obj/machinery/power/tracker/connected_tracker
-	var/needs_panel_check	// Powernet has been updated, need to check if panels are still connected.
+	var/needs_panel_check as num|null	// Powernet has been updated, need to check if panels are still connected.
 	var/connected_power		// Sum of power supplied by connected panels.
 	/// Relation list of connected panels; each panel's controller_supply holds its last reported power.
 	VAR_PRIVATE/list/connected_panels

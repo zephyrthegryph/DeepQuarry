@@ -315,7 +315,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/closet/secure_closet/brig, REGISTRY_BRIG_CLOS
 	req_access = list(ACCESS_BRIG)
 	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/brig
 	anchored = TRUE
-	var/id = null
+	var/id = null as text|null
 
 	starts_with = list(
 		/obj/item/clothing/under/color/prison,
