@@ -1598,6 +1598,7 @@ impl<'s> Census<'s> {
         let mut blind_names: Vec<String> = Vec::new();
         let mut host_fields: Vec<usize> = Vec::new();
         let mut host_locals: Vec<String> = Vec::new();
+        let mut filtered_locals: Vec<String> = Vec::new();
         let ar = area(file);
         for l in locals.values() {
             if !l.param {
@@ -1651,6 +1652,12 @@ impl<'s> Census<'s> {
                     }
                 }
                 local_stores_of_stmt(st, line, &cx, &mut local_judged);
+                if let Statement::ForList(fl) = st {
+                    let filtering = fl.var_type.as_ref().is_some_and(|v| !v.type_path.is_empty()) && !fl.input_type.is_some_and(|i| i.contains(InputType::ANYTHING));
+                    if filtering {
+                        filtered_locals.push(fl.name.as_str().to_string());
+                    }
+                }
                 for top in stmt_all_exprs(st) {
                     walk_stores(top, &mut |e| {
                 if let Expression::Base { term, .. } = e {
@@ -1781,6 +1788,7 @@ impl<'s> Census<'s> {
             for (n, d) in &declared_locals {
                 facts.locals.insert(n.clone(), (d.clone(), local_ok.get(n).copied().unwrap_or(false)));
             }
+            facts.filtered.extend(filtered_locals.iter().cloned());
             for (v, line, name) in local_judged {
                 self.sites.push(Site { file: file.to_string(), line, stage: "local", target: name, op: "=", verdict: v });
             }
