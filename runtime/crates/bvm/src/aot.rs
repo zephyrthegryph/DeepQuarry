@@ -303,33 +303,46 @@ impl Vm {
 
 // ---- The shape a body was generated from. ----
 
-struct Fnv(u64);
+/// The shape and program hash: one word mixed per step (rotate, xor, multiply, as rustc's Fx hash), not FNV's one byte per
+/// step. The install hashes every instruction of every proc once per boot; byte-wise FNV made that about 0.3 s of the boot's
+/// interpreter-thread CPU with bodies on (aot-6 attribution, `runtime/docs/aot.md`). The keys are not stored anywhere but the
+/// generated code and the type inference table, both written for one image by this same function.
+struct Mix(u64);
 
-impl Fnv {
-    fn new() -> Fnv {
-        Fnv(0xcbf2_9ce4_8422_2325)
+impl Mix {
+    const K: u64 = 0x517c_c1b7_2722_0a95;
+    fn new() -> Mix {
+        Mix(0xcbf2_9ce4_8422_2325)
     }
-    fn byte(&mut self, b: u8) {
-        self.0 ^= u64::from(b);
-        self.0 = self.0.wrapping_mul(0x0100_0000_01b3);
+    #[inline(always)]
+    fn word(&mut self, w: u64) {
+        self.0 = (self.0.rotate_left(5) ^ w).wrapping_mul(Self::K);
     }
+    #[inline(always)]
     fn u32(&mut self, v: u32) {
-        for b in v.to_le_bytes() {
-            self.byte(b);
-        }
+        self.word(u64::from(v));
     }
+    #[inline(always)]
     fn tag(&mut self, t: u8) {
-        self.byte(t);
+        // Tags and words share one stream: a tag is kept apart from a word of the same value by the high bit.
+        self.word(u64::from(t) | 1 << 40);
     }
 }
 
-impl std::hash::Hasher for Fnv {
+impl std::hash::Hasher for Mix {
     fn finish(&self) -> u64 {
         self.0
     }
     fn write(&mut self, bytes: &[u8]) {
-        for &b in bytes {
-            self.byte(b);
+        let mut chunks = bytes.chunks_exact(8);
+        for c in &mut chunks {
+            self.word(u64::from_le_bytes(c.try_into().unwrap_or([0; 8])));
+        }
+        let rest = chunks.remainder();
+        if !rest.is_empty() {
+            let mut b = [0u8; 8];
+            b[..rest.len()].copy_from_slice(rest);
+            self.word(u64::from_le_bytes(b) | (rest.len() as u64) << 56);
         }
     }
 }
@@ -390,7 +403,7 @@ impl Layout {
 /// globals and map instances as stored (their variables, defaults and overrides), so any change anywhere gives another value.
 pub fn program_fingerprint(image: &ProgramImage, shapes: &[u64]) -> u64 {
     use std::hash::Hasher as _;
-    let mut h = Fnv::new();
+    let mut h = Mix::new();
     h.u32(shapes.len() as u32);
     for s in shapes {
         h.u32(*s as u32);
@@ -408,7 +421,7 @@ pub fn program_fingerprint(image: &ProgramImage, shapes: &[u64]) -> u64 {
 /// the same generated body correctly.
 pub fn shape_hash(image: &ProgramImage, proc: ProcId) -> u64 {
     let code = &image.procs[proc.index()].code;
-    let mut h = Fnv::new();
+    let mut h = Mix::new();
     h.u32(code.len() as u32);
     for insn in code {
         h.u32(insn.opcode);
@@ -420,7 +433,7 @@ pub fn shape_hash(image: &ProgramImage, proc: ProcId) -> u64 {
     h.0
 }
 
-fn shape_value(h: &mut Fnv, v: &ImgValue) {
+fn shape_value(h: &mut Mix, v: &ImgValue) {
     match &v.constant {
         Const::Number(bits) => {
             h.tag(1);
@@ -436,7 +449,7 @@ fn shape_value(h: &mut Fnv, v: &ImgValue) {
     h.u32(u32::from(v.tag_hi));
 }
 
-fn shape_operand(h: &mut Fnv, o: &Operand) {
+fn shape_operand(h: &mut Mix, o: &Operand) {
     match o {
         Operand::Word(w) => {
             h.tag(10);
@@ -499,7 +512,7 @@ fn shape_operand(h: &mut Fnv, o: &Operand) {
     }
 }
 
-fn shape_var(h: &mut Fnv, v: &VarRef) {
+fn shape_var(h: &mut Mix, v: &VarRef) {
     match v {
         VarRef::Arg(n) => {
             h.tag(30);
@@ -556,14 +569,16 @@ pub struct Cx<'a, H> {
     /// The run loop's slice budget.
     pub left: &'a mut u64,
     pub depth: usize,
-    pub out: Flow,
+    /// The flow the body leaves with. Every exit takes it ([`Cx::take_out`], which leaves `Flow::Same`, owning nothing), so
+    /// `Cx` has no drop glue: as a plain `Flow` its out-of-line drop ran at every body exit (151 of 63 k pc samples, aot-6).
+    pub out: std::mem::ManuallyDrop<Flow>,
 }
 
 impl<'a, H: Host> Cx<'a, H> {
     #[inline(always)]
     pub fn new(vm: &'a mut Vm, host: &'a mut H, fib: &'a mut Fiber, code: &'a [Insn], fast: &'a [Fast], at: &'a mut usize, left: &'a mut u64) -> Self {
         let depth = fib.frames.len();
-        Cx { vm, host, fib, code, fast, at, left, depth, out: Flow::Same }
+        Cx { vm, host, fib, code, fast, at, left, depth, out: std::mem::ManuallyDrop::new(Flow::Same) }
     }
 
     /// The frame's pc (where a body entry starts).
@@ -577,7 +592,7 @@ impl<'a, H: Host> Cx<'a, H> {
     #[inline(always)]
     pub fn entry(&mut self) -> usize {
         if due(self.vm, self.host, self.fib) {
-            self.out = Flow::Out(Ok(Step::Next));
+            *self.out = Flow::Out(Ok(Step::Next));
             return LEAVE;
         }
         Vm::frame(self.fib).pc
@@ -586,14 +601,14 @@ impl<'a, H: Host> Cx<'a, H> {
     /// The flow the body leaves with ([`LEAVE`]).
     #[inline(always)]
     pub fn take_out(&mut self) -> Flow {
-        std::mem::replace(&mut self.out, Flow::Same)
+        std::mem::replace(&mut *self.out, Flow::Same)
     }
 
     /// Leave from the instruction at `pc` with `f`.
     #[inline(always)]
     fn leave(&mut self, pc: usize, f: Flow) -> usize {
         *self.at = pc;
-        self.out = f;
+        *self.out = f;
         LEAVE
     }
 
@@ -617,7 +632,7 @@ impl<'a, H: Host> Cx<'a, H> {
     #[inline(always)]
     fn post(&mut self, r: usize) -> usize {
         if r != LEAVE && due(self.vm, self.host, self.fib) {
-            self.out = Flow::Out(Ok(Step::Next));
+            *self.out = Flow::Out(Ok(Step::Next));
             return LEAVE;
         }
         r
@@ -776,11 +791,11 @@ fn call_direct<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
         }
         // Anything else leaves as the callee left: `at` is where the callee left (a trap is reported there).
         Flow::Out(Ok(Step::Next)) | Flow::Same | Flow::Back => {
-            cx.out = Flow::Out(Ok(Step::Next));
+            *cx.out = Flow::Out(Ok(Step::Next));
             LEAVE
         }
         other => {
-            cx.out = other;
+            *cx.out = other;
             LEAVE
         }
     }
