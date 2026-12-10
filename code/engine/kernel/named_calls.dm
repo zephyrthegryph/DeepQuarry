@@ -12,14 +12,18 @@
 /// `call(target, name)(arguments...)` through the guard.
 /proc/call_named(datum/target, name, ...)
 	var/list/arguments = args.Copy(3)
-	named_call_admit(target, name, arguments)
+	var/signature = named_call_signature(target, name) // the hot path: one cached lookup; named_call_admit() only to refuse
+	if(istext(signature) || (length(arguments) && named_call_argument_refusal(name, signature, arguments)))
+		named_call_admit(target, name, arguments)
 	return call(target, name)(arglist(arguments))
 
 /// `call(target, name)(arglist(arguments))` through the guard. `arguments` holds positional values only.
 /proc/call_named_list(datum/target, name, list/arguments)
 	if(isnull(arguments))
 		arguments = list()
-	named_call_admit(target, name, arguments)
+	var/signature = named_call_signature(target, name) // as call_named()
+	if(istext(signature) || (length(arguments) && named_call_argument_refusal(name, signature, arguments)))
+		named_call_admit(target, name, arguments)
 	return call(target, name)(arglist(arguments))
 
 /// `call(proc_path)(arglist(arguments))` of a global proc through the guard: a path the code writes as a value (`GLOBAL_PROC_REF()`),
