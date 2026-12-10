@@ -98,7 +98,7 @@ CAPABILITIES(/datum/malf_research_ability/networking/elite_hack)
 /mob/living/silicon/ai/proc/malf_encryption_hack_titled(datum/act/request/context)
 	if(!context.answer)
 		return
-	open_request(src, /datum/prompt/text/malf_encryption_message, PROC_REF(malf_encryption_hack_written), answerer = src, valid = TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), question = "Select message text: ", message_title = context.answer.value, costs = list("[RES_CPU]" = 75))
+	open_request_valid(src, /datum/prompt/text/malf_encryption_message, PROC_REF(malf_encryption_hack_written), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = src, question = "Select message text: ", message_title = context.answer.value, costs = list("[RES_CPU]" = 75))
 
 /mob/living/silicon/ai/proc/malf_encryption_hack_written(datum/act/request/context)
 	if(!context.answer)
@@ -129,7 +129,7 @@ CAPABILITIES(/datum/malf_research_ability/networking/elite_hack)
 	if(!ability_prechecks(user, price))
 		return
 
-	open_request(user, /datum/prompt/choice/malf_alert_level, TYPE_PROC_REF(/mob/living/silicon/ai, malf_alert_hack_chosen), answerer = user, valid = TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), title = "Alert Level", question = "Select new alert level:", choices = list("green", "yellow", "violet", "orange", "blue", "red", "delta"), costs = list("[RES_CPU]" = price))
+	open_request_valid(user, /datum/prompt/choice/malf_alert_level, TYPE_PROC_REF(/mob/living/silicon/ai, malf_alert_hack_chosen), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = user, title = "Alert Level", question = "Select new alert level:", choices = list("green", "yellow", "violet", "orange", "blue", "red", "delta"), costs = list("[RES_CPU]" = price))
 
 /mob/living/silicon/ai/proc/malf_alert_hack_chosen(datum/act/request/A)
 	if(!A.answer)
@@ -151,7 +151,7 @@ CAPABILITIES(/datum/malf_research_ability/networking/elite_hack)
 
 /mob/living/silicon/ai/proc/malf_system_override()
 	var/mob/living/silicon/ai/user = src
-	open_request(user, /datum/prompt/choice/malf_system_override, TYPE_PROC_REF(/mob/living/silicon/ai, malf_system_override_confirmed), answerer = user, valid = TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), costs = list("[RES_CPU]" = 500))
+	open_request_valid(user, /datum/prompt/choice/malf_system_override, TYPE_PROC_REF(/mob/living/silicon/ai, malf_system_override_confirmed), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = user, costs = list("[RES_CPU]" = 500))
 
 /mob/living/silicon/ai/proc/malf_system_override_confirmed(datum/act/request/context)
 	if(!context.answer || context.answer.value != "Yes")

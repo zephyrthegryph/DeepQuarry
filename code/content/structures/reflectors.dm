@@ -197,7 +197,7 @@ MSG_DEF(reflector/welding_down, span_notice("You start to weld %T% to the floor.
 	if (!can_rotate || admin)
 		to_chat(user, span_warning("The rotation is locked!"))
 		return FALSE
-	open_request(src, /datum/prompt/number, PROC_REF(angle_entered), valid = PROC_REF(angle_valid), answerer = user, title = "Reflector Angle", question = "Input a new angle for primary reflection face.", min_value = -360, max_value = 360, default = rotation_angle, timeout = 0)
+	open_request_valid(src, /datum/prompt/number, PROC_REF(angle_entered), PROC_REF(angle_valid), answerer = user, title = "Reflector Angle", question = "Input a new angle for primary reflection face.", min_value = -360, max_value = 360, default = rotation_angle, timeout = 0)
 	return TRUE
 
 /// Re-checked: the person is still next to the reflector and able, and its rotation unlocked.

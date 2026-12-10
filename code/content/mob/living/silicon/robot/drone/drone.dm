@@ -351,7 +351,7 @@ CAPABILITIES(/mob/living/silicon/robot/drone)
 
 /mob/living/silicon/robot/drone/proc/question(client/C)
 	if(!C || jobban_isbanned(C,JOB_CYBORG))	return
-	open_request(src, /datum/prompt/choice, PROC_REF(question_answered), answerer = C.mob, valid = PROC_REF(question_askable), title = "Maintenance drone reboot", question = "Someone is attempting to reboot a maintenance drone. Would you like to play as one?", choices = list("Yes", "No", "Never for this round"), buttons = TRUE, timeout = 0)
+	open_request_valid(src, /datum/prompt/choice, PROC_REF(question_answered), PROC_REF(question_askable), answerer = C.mob, title = "Maintenance drone reboot", question = "Someone is attempting to reboot a maintenance drone. Would you like to play as one?", choices = list("Yes", "No", "Never for this round"), buttons = TRUE, timeout = 0)
 
 /// A ghost is offered a rebooting drone. Re-checked on the answer: still has a client, and the drone is still unoccupied.
 /mob/living/silicon/robot/drone/proc/question_askable(datum/request/R)
