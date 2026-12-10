@@ -443,11 +443,27 @@ mod windows {
     /// Serializes `arm`: two requests arming one root at once each passed the "already healthy?" check and each started a
     /// watcher (thread, directory handle, 4 MB buffer), and the loser's was never stopped.
     static ARMING: Mutex<()> = Mutex::new(());
-    /// Reader threads alive now (for the leak test and the arm log line).
+    /// Reader threads alive now (for the arm log line).
     static LIVE_WATCHERS: AtomicU64 = AtomicU64::new(0);
+    /// Reader threads alive now per watched directory (key): other tests arm roots of their own at the same time, so a
+    /// test of one root counts that root's threads, not the process's.
     #[cfg(test)]
-    pub(super) fn live_watchers() -> u64 {
-        LIVE_WATCHERS.load(Ordering::Acquire)
+    static ROOT_WATCHERS: Mutex<Option<std::collections::HashMap<String, u64>>> = Mutex::new(None);
+    #[cfg(test)]
+    fn count_root_watcher(key: &str, alive: bool) {
+        let mut counts = ROOT_WATCHERS.lock().unwrap_or_else(|e| e.into_inner());
+        let count = counts.get_or_insert_with(Default::default).entry(key.to_owned()).or_default();
+        *count = if alive { *count + 1 } else { count.saturating_sub(1) };
+    }
+    #[cfg(test)]
+    pub(super) fn live_watchers_of(root: &Path) -> u64 {
+        let root_key = key(root).unwrap();
+        ROOT_WATCHERS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .and_then(|counts| counts.get(&root_key).copied())
+            .unwrap_or(0)
     }
     /// What a sync-cookie timeout does to a root (`sync`), without waiting 3 s for one.
     #[cfg(test)]
@@ -647,9 +663,11 @@ mod windows {
     }
 
     /// Closes the watcher's directory handle and counts the thread out however it leaves.
-    struct ReaderExit(*mut c_void);
+    struct ReaderExit(*mut c_void, #[cfg(test)] String);
     impl Drop for ReaderExit {
         fn drop(&mut self) {
+            #[cfg(test)]
+            count_root_watcher(&self.1, false);
             // SAFETY: the reader thread owns the handle `arm` opened for it; nothing else closes it.
             unsafe {
                 CloseHandle(self.0);
@@ -660,7 +678,9 @@ mod windows {
 
     fn run(handle: *mut c_void, state: &Root) {
         LIVE_WATCHERS.fetch_add(1, Ordering::AcqRel);
-        let _exit = ReaderExit(handle);
+        #[cfg(test)]
+        count_root_watcher(&state.key, true);
+        let _exit = ReaderExit(handle, #[cfg(test)] state.key.clone());
         // SAFETY: the pseudo handle of the calling thread; a failure leaves the default priority.
         unsafe {
             SetThreadPriority(GetCurrentThread(), WATCHER_PRIORITY);
@@ -762,10 +782,10 @@ mod link_tests {
         let base = std::env::temp_dir().join(format!("dmbc-rearm-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
-        let before = windows::live_watchers();
+        let before = windows::live_watchers_of(&base);
         arm(&base);
         assert!(covered(&base), "the first arm proves the watcher");
-        assert_eq!(windows::live_watchers(), before + 1);
+        assert_eq!(windows::live_watchers_of(&base), before + 1);
         for _ in 0..3 {
             windows::distrust_for_test(&base);
             assert!(!covered(&base));
@@ -774,10 +794,10 @@ mod link_tests {
                 scope.spawn(|| arm(&base));
             });
             assert!(covered(&base), "the re-arm proves a new watcher");
-            assert_eq!(windows::live_watchers(), before + 1, "exactly one reader thread per root");
+            assert_eq!(windows::live_watchers_of(&base), before + 1, "exactly one reader thread per root");
         }
         windows::distrust_for_test(&base);
-        assert_eq!(windows::live_watchers(), before, "a distrusted watcher's thread ends");
+        assert_eq!(windows::live_watchers_of(&base), before, "a distrusted watcher's thread ends");
         let _ = std::fs::remove_dir_all(&base);
     }
 

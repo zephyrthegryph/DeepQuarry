@@ -30,9 +30,9 @@ if [ -z "$golden" ]; then
   [ -n "$golden" ] && [ -f "$golden" ] || { echo "test_match: no DreamDaemon record in $out/dd.log" >&2; tail -5 "$out/dd.log" >&2; exit 3; }
 fi
 echo "test_match: DreamDaemon record $golden"
-BWORLD_RSC="$PWD/fluffstation.test.rsc" "$ex/mkimg.exe" fluffstation.test.dmb "$out/game.img" > /dev/null
+BWORLD_RSC="$(pwd -W 2>/dev/null || pwd)/fluffstation.test.rsc" "$ex/mkimg.exe" fluffstation.test.dmb "$out/game.img" > /dev/null
 rm -f "$out/bworld.json"
-BVM_ERR_TRACE=1 BWORLD_MAX_TICK="${BWORLD_MAX_TICK:-60000}" BWORLD_RSC="$PWD/fluffstation.test.rsc" BWORLD_TIMEOUT=540 \
+BVM_ERR_TRACE=1 BWORLD_MAX_TICK="${BWORLD_MAX_TICK:-60000}" BWORLD_RSC="$(pwd -W 2>/dev/null || pwd)/fluffstation.test.rsc" BWORLD_TIMEOUT=540 \
   BWORLD_PARAMS="test-focus=$list&unit-tests-file=$out/bworld.json&staleness=bounded" \
   timeout 580 "$ex/explore.exe" "$out/game.img" > "$out/bworld.out" 2> "$out/bworld.log" || true
 rm -f "$out/game.img"

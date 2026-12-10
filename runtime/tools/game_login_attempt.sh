@@ -11,7 +11,7 @@ set -u
 out="$1"; mkdir -p "$out"
 PORT=${PORT:-17995}; LINGER_S=${LINGER_S:-160}
 T=runtime/target/lane
-rsc="$PWD/fluffstation.rsc"
+rsc="$(pwd -W 2>/dev/null || pwd)/fluffstation.rsc"
 BWORLD_RSC="$rsc" "$T/examples/mkimg.exe" fluffstation.dmb "$out/game.img" > /dev/null || exit 1
 BWORLD_RSC="$rsc" BWORLD_PORT=$PORT BWORLD_CLIENT_KEY=${KEY:-Netlanetest} BWORLD_CLIENT_AUTHENTICATE=0 BWORLD_NET_TRACE=1 RUSTYDREAM_PACKET_TRACE=${CLIENT:+all} \
   BWORLD_TIMEOUT=${WORLD_S:-500} timeout 540 "$T/examples/explore.exe" "$out/game.img" > "$out/world.out" 2> "$out/world.err" &

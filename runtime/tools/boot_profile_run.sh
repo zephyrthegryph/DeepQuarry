@@ -10,7 +10,7 @@ set -euo pipefail
 tag="$1"; ex="$2"; mode="${3:-plain}"
 list=data/runtime-boot/focus11.txt
 out="data/boot-profile/$tag"; mkdir -p "$out"
-rsc="$PWD/fluffstation.test.rsc"
+rsc="$(pwd -W 2>/dev/null || pwd)/fluffstation.test.rsc"
 BWORLD_RSC="$rsc" "$ex/mkimg.exe" fluffstation.test.dmb "$out/game.img" > /dev/null
 envs=(); params="test-focus=$list&unit-tests-file=$out/unit_tests.json&staleness=bounded"
 if [ "$mode" = profile ]; then envs=(BVM_PROFILE=1 "BVM_PROFILE_STACKS=$out/stacks"); params="$params&boot_profile=1"; fi
