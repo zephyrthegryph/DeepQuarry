@@ -150,6 +150,12 @@ thread_local! {
 }
 
 thread_local! {
+    /// The body being emitted: the arguments and locals the type table proves hold only numbers, for every proc of its shape
+    /// (aot-7; read as numbers, each read still checked).
+    static PROVEN: std::cell::RefCell<(BTreeSet<u32>, BTreeSet<u32>)> = Default::default();
+}
+
+thread_local! {
     /// The body being emitted: its name and, per entry point, the block function that holds it (`emit_body`).
     static GROUPS: std::cell::RefCell<(String, BTreeMap<usize, usize>)> = Default::default();
 }
@@ -179,18 +185,9 @@ fn straight(out: &mut String, call: &str) {
     let _ = writeln!(out, "                if {call} != aot::FALL {{ return aot::LEAVE; }}");
 }
 
-thread_local! {
-    /// `AOT_GEN_NUMBERS=0`: no number runs (for measuring what they buy).
-    static NUMBERS: bool = !std::env::var("AOT_GEN_NUMBERS").is_ok_and(|v| v == "0");
-}
-
 /// Ops with a helper of their own in `aot.rs` (cheap and frequent: the number case done in place); the rest run through
 /// `aot::xk` (the interpreter's own step on the instruction, one small function per decoded variant).
 fn inline(f: &Fast) -> bool {
-    // `AOT_GEN_INLINE=0`: jumps only (the compile-cost floor of the scaffolding; for measuring).
-    if std::env::var("AOT_GEN_INLINE").is_ok_and(|v| v == "0") {
-        return matches!(f, Fast::Nop | Fast::Jmp(_) | Fast::JmpBack(_) | Fast::Jz(_) | Fast::Jnz(_));
-    }
     matches!(
         f,
         Fast::Nop
@@ -208,23 +205,41 @@ fn inline(f: &Fast) -> bool {
             | Fast::Jnz(_)
             | Fast::Cmp(_)
             | Fast::Arith(_)
+            | Fast::GetSrc
+            | Fast::GetGlobal(_)
+            | Fast::PushStr(_)
+            | Fast::IsNull
+            | Fast::Pop
+            | Fast::JmpOr(_)
+            | Fast::JmpAnd(_)
     )
 }
 
-/// Number speculation inside an arm (step 3, runtime/docs/aot.md "Numbers"). A run of number instructions (`PushNum`, a
-/// `GetLocal` of a local the code only ever gives numbers, `Arith`/`Cmp` of two such values, the `SetLocal`/`Test` that
-/// consumes one) keeps its values in Rust `f32` locals instead of the fiber's stack. Every speculation is checked where it is
-/// made (the local holds a number, the division is not by zero, the slot a store overwrites is a number or null); a failed
-/// check pushes the run's values, sets the pc to the instruction and interprets it (`aot::deopt`), so a wrong guess costs
-/// speed, never behaviour. The run's values are pushed (`flush`) before the first instruction that is not part of it.
+/// The operand stack in Rust locals (aot-7, runtime/docs/aot.md "Values in Rust locals"; numbers since step 3, "Numbers"). Inside
+/// an arm the values the interpreter would push are Rust locals: `f32` expressions for numbers (a `PushNum`, a `GetLocal` of a
+/// local the code only ever gives numbers, `Arith`/`Cmp` of two numbers), `Value` locals for anything else (a read of a local, an
+/// argument, `src`, a global or a text constant). The ops that consume them (`SetLocal`, `Test`, `Not`, `IsNull`, `Pop`, the
+/// number ops) take them from there. Every speculation is checked where it is made (the local holds a number, the division is
+/// not by zero, the slot a store overwrites is a number or null); a failed check pushes the values, sets the pc to the
+/// instruction and interprets it (`aot::deopt`), so a wrong guess costs speed, never behaviour. The values are pushed (`flush`)
+/// before the first instruction that is not part of the run, and before a reclaim pass can look at the stack.
+enum Ent {
+    /// A number: an `f32` expression.
+    N(String),
+    /// A value: a `Value` local, moved once.
+    V(String),
+}
+
 struct Virt<'a> {
-    /// The values the interpreter would have on top of its stack, bottom first: Rust `f32` expressions.
-    stack: Vec<String>,
-    /// Instructions since the frame's pc was last written: the pc must be written before anything can leave.
+    /// The values the interpreter would have on top of its stack, bottom first.
+    stack: Vec<Ent>,
+    /// Instructions emitted into the run since its start (a `Nop` inside one has no code).
     dirty: bool,
     next: usize,
     num_locals: &'a BTreeSet<u32>,
     num_args: &'a BTreeSet<u32>,
+    /// The truth the run's last op (a `Test`) wrote to the flag register, for the jump right after it.
+    flag: Option<String>,
 }
 
 impl Virt<'_> {
@@ -234,18 +249,48 @@ impl Virt<'_> {
     }
 
     /// The pushes that put the run's values on the fiber's stack.
-    fn pushes(stack: &[String]) -> String {
-        stack.iter().map(|e| format!("aot::push_f32(cx.fib, {e}); ")).collect()
+    fn pushes(stack: &[Ent]) -> String {
+        stack
+            .iter()
+            .map(|e| match e {
+                Ent::N(x) => format!("aot::push_f32(cx.fib, {x}); "),
+                Ent::V(x) => format!("aot::push_v(cx.fib, {x}); "),
+            })
+            .collect()
     }
 
     /// A failed check at `pc`: the values on the stack, the instruction interpreted.
-    fn deopt(stack: &[String], pc: usize) -> String {
+    fn deopt(stack: &[Ent], pc: usize) -> String {
         format!("{{ {}return aot::deopt(cx, {pc}); }}", Virt::pushes(stack))
     }
 
+    /// After an op at `pc` that may have marked a reclaim pass due: the interpreter's check before the next instruction. With
+    /// values in hand they are pushed first and the body goes on from the dispatcher at the next instruction.
+    fn settle(&self, out: &mut String, pc: usize) {
+        if self.stack.is_empty() {
+            let _ = writeln!(out, "                if aot::settle(cx) != aot::FALL {{ return aot::LEAVE; }}");
+        } else {
+            let _ = writeln!(out, "                if aot::pass_due(cx) {{ {}aot::set_pc(cx.fib, {n}); if aot::settle(cx) != aot::FALL {{ return aot::LEAVE; }} return {n}; }}", Virt::pushes(&self.stack), n = pc + 1);
+        }
+    }
+
+    /// The top as a number: a number as it is, a value checked (a failed check deopts at `pc`).
+    fn top_num(&mut self, out: &mut String, pc: usize, depth: usize) -> Option<String> {
+        let i = self.stack.len().checked_sub(depth + 1)?;
+        if let Ent::N(x) = &self.stack[i] {
+            return Some(x.clone());
+        }
+        None.or_else(|| {
+            let Ent::V(v) = &self.stack[i] else { unreachable!() };
+            let v = v.clone();
+            let x = self.fresh();
+            let _ = writeln!(out, "                let {x} = match aot::as_num(&{v}) {{ Some(n) => n, None => {} }};", Virt::deopt(&self.stack, pc));
+            self.stack[i] = Ent::N(x.clone());
+            Some(x)
+        })
+    }
+
     /// Before an instruction that is not part of the run (at `pc`), or the arm's end.
-    /// (aot-3: nothing reads the frame's pc between instructions but the ops that go to the interpreter, which write it
-    /// themselves, so a run no longer writes it.)
     fn flush(&mut self, out: &mut String, _pc: usize) {
         if !self.stack.is_empty() {
             let _ = writeln!(out, "                {}", Virt::pushes(&self.stack));
@@ -365,40 +410,82 @@ fn number_args(fast: &[Fast], num_locals: &BTreeSet<u32>) -> BTreeSet<u32> {
     out
 }
 
-/// Emit `f` as part of the number run when it can be (true), else nothing (false: the caller flushes and emits it).
+/// Emit `f` as part of the run when it can be (true), else nothing (false: the caller flushes and emits it).
 fn emit_virtual(out: &mut String, v: &mut Virt, pc: usize, f: &Fast) -> bool {
+    let n = v.stack.len();
+    let num_at = |v: &Virt, d: usize| n > d && matches!(v.stack[n - 1 - d], Ent::N(_));
     match *f {
         Fast::Nop if v.dirty || !v.stack.is_empty() => {}
-        Fast::PushNum(n) => v.stack.push(format!("f32::from_bits({:#x})", n.to_bits())),
+        Fast::PushNum(x) => v.stack.push(Ent::N(format!("f32::from_bits({:#x})", x.to_bits()))),
+        Fast::PushNull => {
+            let x = v.fresh();
+            let _ = writeln!(out, "                let {x} = Value::Null;");
+            v.stack.push(Ent::V(x));
+        }
+        // Image ids (a string, a global) are read from the decoded form: a body serves every proc of its shape, in any image.
+        Fast::PushStr(_) => {
+            let x = v.fresh();
+            let _ = writeln!(out, "                let {x} = match aot::text(cx, {pc}) {{ Some(v) => v, None => {} }};", Virt::deopt(&v.stack, pc));
+            v.stack.push(Ent::V(x));
+        }
         Fast::GetLocal(i) if v.num_locals.contains(&i) => {
             let x = v.fresh();
             let _ = writeln!(out, "                let {x} = match aot::num_local(cx.fib, {i}) {{ Some(n) => n, None => {} }};", Virt::deopt(&v.stack, pc));
-            v.stack.push(x);
+            v.stack.push(Ent::N(x));
         }
         Fast::GetArg(i) if v.num_args.contains(&i) => {
             let x = v.fresh();
             let _ = writeln!(out, "                let {x} = match aot::num_arg(cx.fib, {i}) {{ Some(n) => n, None => {} }};", Virt::deopt(&v.stack, pc));
-            v.stack.push(x);
+            v.stack.push(Ent::N(x));
         }
-        Fast::Arith(op) if v.stack.len() >= 2 => {
-            let (b, a) = (v.stack[v.stack.len() - 1].clone(), v.stack[v.stack.len() - 2].clone());
+        Fast::GetLocal(i) => {
+            let x = v.fresh();
+            let _ = writeln!(out, "                let {x} = aot::read_local(cx, {i});");
+            v.stack.push(Ent::V(x));
+        }
+        Fast::GetArg(i) => {
+            let x = v.fresh();
+            let _ = writeln!(out, "                let {x} = aot::read_arg(cx, {i});");
+            v.stack.push(Ent::V(x));
+        }
+        Fast::GetSrc => {
+            let x = v.fresh();
+            let _ = writeln!(out, "                let {x} = aot::read_src(cx);");
+            v.stack.push(Ent::V(x));
+        }
+        Fast::GetGlobal(_) => {
+            let x = v.fresh();
+            let _ = writeln!(out, "                let {x} = match aot::read_global(cx, {pc}) {{ Some(v) => v, None => {} }};", Virt::deopt(&v.stack, pc));
+            v.stack.push(Ent::V(x));
+        }
+        // Two numbers, or a number and a value checked to be one (two values go to the op's helper: `+` of texts).
+        Fast::Arith(op) if n >= 2 && (num_at(v, 0) || num_at(v, 1)) => {
+            let b = v.top_num(out, pc, 0).unwrap();
+            let a = v.top_num(out, pc, 1).unwrap();
             let x = v.fresh();
             let _ = writeln!(out, "                let {x} = match Vm::arith_num({op:#x}, {a}, {b}) {{ Some(r) => r, None => {} }};", Virt::deopt(&v.stack, pc));
-            v.stack.truncate(v.stack.len() - 2);
-            v.stack.push(x);
+            v.stack.truncate(n - 2);
+            v.stack.push(Ent::N(x));
         }
-        Fast::Cmp(op) if v.stack.len() >= 2 => {
-            let (b, a) = (v.stack[v.stack.len() - 1].clone(), v.stack[v.stack.len() - 2].clone());
+        Fast::Cmp(op) if n >= 2 && (num_at(v, 0) || num_at(v, 1)) => {
+            let b = v.top_num(out, pc, 0).unwrap();
+            let a = v.top_num(out, pc, 1).unwrap();
             let x = v.fresh();
             let _ = writeln!(out, "                let {x}: f32 = if Vm::cmp_num({op:#x}, {a}, {b}) {{ 1.0 }} else {{ 0.0 }};");
-            v.stack.truncate(v.stack.len() - 2);
-            v.stack.push(x);
+            v.stack.truncate(n - 2);
+            v.stack.push(Ent::N(x));
         }
-        Fast::SetLocal(i) if !v.stack.is_empty() => {
-            let x = v.stack.last().unwrap().clone();
-            let _ = writeln!(out, "                if !aot::store_num_local(cx.fib, {i}, {x}) {}", Virt::deopt(&v.stack, pc));
-            v.stack.pop();
-        }
+        Fast::SetLocal(i) if n >= 1 => match v.stack.pop().unwrap() {
+            Ent::N(x) => {
+                v.stack.push(Ent::N(x.clone()));
+                let _ = writeln!(out, "                if !aot::store_num_local(cx.fib, {i}, {x}) {}", Virt::deopt(&v.stack, pc));
+                v.stack.pop();
+            }
+            Ent::V(x) => {
+                let _ = writeln!(out, "                aot::store_local(cx, {i}, {x});");
+                v.settle(out, pc);
+            }
+        },
         // `op_inc_local`'s number case (`++`/`--`, pushing the new value, the old one or nothing).
         Fast::IncLocal { local, op } if v.num_locals.contains(&local) && (0x62..=0x67).contains(&op) => {
             let x = v.fresh();
@@ -408,28 +495,88 @@ fn emit_virtual(out: &mut String, v: &mut Virt, pc: usize, f: &Fast) -> bool {
             let _ = writeln!(out, "                let {y} = {x} {d} 1.0;");
             let _ = writeln!(out, "                aot::put_num_local(cx.fib, {local}, {y});");
             match op {
-                0x62 | 0x64 => v.stack.push(y),
-                0x63 | 0x65 => v.stack.push(x),
+                0x62 | 0x64 => v.stack.push(Ent::N(y)),
+                0x63 | 0x65 => v.stack.push(Ent::N(x)),
                 _ => {}
             }
         }
         // `op_aug_local`'s number case (`+=`/`-=` of a number on top into a number local).
-        Fast::AugLocal { local, op } if !v.stack.is_empty() && v.num_locals.contains(&local) => {
+        Fast::AugLocal { local, op } if num_at(v, 0) && v.num_locals.contains(&local) => {
             let x = v.fresh();
             let _ = writeln!(out, "                let {x} = match aot::num_local(cx.fib, {local}) {{ Some(n) => n, None => {} }};", Virt::deopt(&v.stack, pc));
-            let r = v.stack.pop().unwrap();
+            let Some(Ent::N(r)) = v.stack.pop() else { unreachable!() };
             let y = v.fresh();
             let d = if op == 0x45 { "+" } else { "-" };
             let _ = writeln!(out, "                let {y} = {x} {d} {r};");
             let _ = writeln!(out, "                aot::aug_num_local(cx.fib, {local}, {y});");
         }
-        Fast::Test if !v.stack.is_empty() => {
-            let x = v.stack.pop().unwrap();
-            let _ = writeln!(out, "                aot::set_flag_num(cx.fib, {x});");
+        Fast::Test if n >= 1 => {
+            let t = v.fresh();
+            match v.stack.pop().unwrap() {
+                Ent::N(x) => {
+                    let _ = writeln!(out, "                let {t} = aot::test_n(cx.fib, {x});");
+                }
+                Ent::V(x) => {
+                    let _ = writeln!(out, "                let {t} = aot::test_v(cx.fib, {x});");
+                }
+            }
+            let _ = writeln!(out, "                // {pc}: {f:?} (in hand)");
+            v.dirty = true;
+            v.flag = Some(t);
+            return true;
+        }
+        Fast::Not if n >= 1 => {
+            let y = v.fresh();
+            match v.stack.pop().unwrap() {
+                Ent::N(x) => {
+                    let _ = writeln!(out, "                let {y}: f32 = if {x} != 0.0 {{ 0.0 }} else {{ 1.0 }};");
+                }
+                Ent::V(x) => {
+                    let _ = writeln!(out, "                let {y} = aot::not_n({x});");
+                }
+            }
+            v.stack.push(Ent::N(y));
+        }
+        Fast::IsNull if n >= 1 => {
+            let y = v.fresh();
+            match v.stack.pop().unwrap() {
+                Ent::N(_) => {
+                    let _ = writeln!(out, "                let {y}: f32 = 0.0;");
+                }
+                Ent::V(x) => {
+                    let _ = writeln!(out, "                let {y} = aot::null_n({x});");
+                }
+            }
+            v.stack.push(Ent::N(y));
+        }
+        Fast::Pop if n >= 1 => match v.stack.pop().unwrap() {
+            Ent::N(_) => {}
+            Ent::V(x) => {
+                let _ = writeln!(out, "                aot::discard(cx, {x});");
+                v.settle(out, pc);
+            }
+        },
+        // A direct field read (aot-5) with the value in hand: the receiver is the local, argument, `src` or Cache register.
+        Fast::GetSrcField { .. } | Fast::GetLocalField { .. } | Fast::GetArgField { .. } | Fast::GetCacheField { .. } if DIRECT.with(|d| d.borrow().contains_key(&pc)) => {
+            let slot = DIRECT.with(|d| d.borrow()[&pc]);
+            let (r, i) = match *f {
+                Fast::GetSrcField { .. } => (0, 0),
+                Fast::GetLocalField { local, .. } => (1, local),
+                Fast::GetArgField { arg, .. } => (2, arg),
+                _ => (3, 0),
+            };
+            let x = v.fresh();
+            let _ = writeln!(out, "                let {x} = match aot::field_in_hand::<H, {r}>(cx, {i}, {slot}) {{ Some(v) => v, None => {} }};", Virt::deopt(&v.stack, pc));
+            v.stack.push(Ent::V(x));
+            v.settle(out, pc);
+        }
+        // A statement boundary with values in hand (none: the `line` helper, which runs a due pass in place).
+        Fast::Line if n >= 1 => {
+            let _ = writeln!(out, "                if aot::line_marks(cx) {{ {}aot::set_pc(cx.fib, {m}); if aot::settle(cx) != aot::FALL {{ return aot::LEAVE; }} return {m}; }}", Virt::pushes(&v.stack), m = pc + 1);
         }
         _ => return false,
     }
-    let _ = writeln!(out, "                // {pc}: {f:?} (number run)");
+    let _ = writeln!(out, "                // {pc}: {f:?} (in hand)");
     v.dirty = true;
     true
 }
@@ -441,18 +588,19 @@ fn emit_virtual(out: &mut String, v: &mut Virt, pc: usize, f: &Fast) -> bool {
 /// code (the next instruction's helper does the reclaim check and moves the pc, as the interpreter does before it), except the
 /// code's last.
 fn emit_insn(out: &mut String, v: &mut Virt, pc: usize, g0: usize, f: &Fast, last: bool) -> bool {
-    if NUMBERS.with(|n| *n) && emit_virtual(out, v, pc, f) {
+    let flag = v.flag.take();
+    if emit_virtual(out, v, pc, f) {
         return true;
     }
     v.flush(out, pc);
     if matches!(f, Fast::Nop) && !last {
         return true;
     }
-    emit_one(out, pc, g0, f)
+    emit_one(out, pc, g0, f, flag)
 }
 
 /// The call for one instruction at `pc` (not part of a number run). Returns `false` when it ends the arm.
-fn emit_one(out: &mut String, pc: usize, g0: usize, f: &Fast) -> bool {
+fn emit_one(out: &mut String, pc: usize, g0: usize, f: &Fast, flag: Option<String>) -> bool {
     let tag = aot::fast_tag(f);
     if kind_of(f) == Kind::Return {
         let _ = writeln!(out, "                return aot::xk::<H, {tag}, 3>(cx, {pc});");
@@ -495,6 +643,14 @@ fn emit_one(out: &mut String, pc: usize, g0: usize, f: &Fast) -> bool {
         Fast::Test => straight(out, &format!("aot::test(cx, {pc})")),
         Fast::Cmp(op) => straight(out, &format!("aot::cmp(cx, {pc}, {op:#x})")),
         Fast::Arith(op) => straight(out, &format!("aot::arith(cx, {pc}, {op:#x})")),
+        Fast::GetSrc => straight(out, &format!("aot::get_src(cx, {pc})")),
+        Fast::GetGlobal(_) => straight(out, &format!("aot::get_global(cx, {pc})")),
+        Fast::PushStr(_) => straight(out, &format!("aot::push_str(cx, {pc})")),
+        Fast::IsNull => straight(out, &format!("aot::is_null(cx, {pc})")),
+        Fast::Pop => straight(out, &format!("aot::pop(cx, {pc})")),
+        // A true (`||`) or false (`&&`) top jumps keeping it, else it is dropped: `t` or on.
+        Fast::JmpOr(t) => moves(out, &format!("aot::jmp_or_and::<H, true>(cx, {pc}, {t})"), g0),
+        Fast::JmpAnd(t) => moves(out, &format!("aot::jmp_or_and::<H, false>(cx, {pc}, {t})"), g0),
         // Jumps are written in place (aot-3): no call, no pc store; a backward one charges the budget as the loop does.
         Fast::Jmp(t) => {
             goto(out, pc, t as usize, g0);
@@ -507,7 +663,9 @@ fn emit_one(out: &mut String, pc: usize, g0: usize, f: &Fast) -> bool {
         }
         Fast::Jz(t) | Fast::Jnz(t) => {
             let want = matches!(f, Fast::Jnz(_));
-            let _ = writeln!(out, "                if aot::flag(cx.fib) == {want} {{");
+            // Right after a `Test` in hand the truth is in a local (the register holds it too).
+            let read = flag.unwrap_or_else(|| "aot::flag(cx.fib)".to_string());
+            let _ = writeln!(out, "                if {read} == {want} {{");
             if (t as usize) <= pc {
                 let _ = writeln!(out, "                if !aot::back_edge(cx.vm, cx.fib, cx.left) {{ return aot::spent(cx, {pc}, {t}); }}");
             }
@@ -534,8 +692,11 @@ const MAX_ENTRIES: usize = 32;
 /// in the context).
 pub fn emit_body(name: &str, code: &[Insn], fast: &[Fast]) -> String {
     let entries: Vec<usize> = resume_points(code, fast).into_iter().collect();
-    let num_locals = number_locals(code, fast);
-    let num_args = number_args(fast, &num_locals);
+    let (proven_args, proven_locals) = PROVEN.with(|p| p.borrow().clone());
+    let mut num_locals = number_locals(code, fast);
+    num_locals.extend(proven_locals);
+    let mut num_args = number_args(fast, &num_locals);
+    num_args.extend(proven_args);
     let mut block_starts = BTreeSet::new();
     block_starts.insert(0usize);
     let mut ts = Vec::new();
@@ -596,7 +757,7 @@ pub fn emit_body(name: &str, code: &[Insn], fast: &[Fast]) -> String {
             }
             let end = g.get(j + 1).copied().unwrap_or(gend);
             let mut open = true;
-            let mut v = Virt { stack: Vec::new(), dirty: false, next: 0, num_locals: &num_locals, num_args: &num_args };
+            let mut v = Virt { stack: Vec::new(), dirty: false, next: 0, num_locals: &num_locals, num_args: &num_args, flag: None };
             for pc in s..end {
                 if !emit_insn(&mut out, &mut v, pc, g0, &fast[pc], pc + 1 == code.len()) {
                     open = false;
@@ -639,9 +800,24 @@ fn field_form(f: &Fast) -> Option<(rustydream_image::StrId, bool)> {
     }
 }
 
-/// The receiver rows of a type inference table (`runtime/docs/type_inference.md`, `crates/type-infer/src/table.rs`): per
-/// `(proc path, shape, ordinal among procs of that path, pc)`, the class the receiver always is (or null).
-pub struct Receivers(std::collections::HashMap<(String, u64, u32, u32), String>);
+/// What the generator reads from a type inference table (`runtime/docs/type_inference.md`, `crates/type-infer/src/table.rs`).
+/// `R` rows: per `(proc path, shape, ordinal among procs of that path, pc)`, the class the receiver always is (or null). `P`
+/// rows: per `(path, shape, ordinal)`, the kind bits of each argument and local (aot-7: a location proven to hold only numbers
+/// is read as a number).
+pub struct Receivers {
+    rows: std::collections::HashMap<(String, u64, u32, u32), String>,
+    kinds: std::collections::HashMap<(String, u64, u32), (Vec<u16>, Vec<u16>)>,
+}
+
+/// The kind bits of a table kind (`0002`, `03ff;obj=any;ty=any`): four hex digits first.
+fn kind_bits(k: &str) -> u16 {
+    u16::from_str_radix(k.get(..4).unwrap_or(""), 16).unwrap_or(0xffff)
+}
+
+/// Kind bits of a number, and of null (`lattice.rs`: null 1, number 2, ...). Every local starts null, so a number local is
+/// "number or null" in the table; a read that finds null fails its check and the instruction is interpreted.
+const KIND_NUM: u16 = 0x0002;
+const KIND_NULL: u16 = 0x0001;
 
 impl Receivers {
     pub fn read(path: &Path) -> Result<Receivers, String> {
@@ -649,17 +825,31 @@ impl Receivers {
         if !text.starts_with("#rustydream-type-infer 2") {
             return Err(format!("{}: not a version 2 type inference table", path.display()));
         }
-        let mut m = std::collections::HashMap::new();
+        let mut rows = std::collections::HashMap::new();
+        let mut kinds = std::collections::HashMap::new();
         for line in text.lines() {
             let f: Vec<&str> = line.split('\t').collect();
             if f.len() == 6 && f[0] == "R" {
                 let (Ok(shape), Ok(ord), Ok(pc)) = (u64::from_str_radix(f[2], 16), f[3].parse::<u32>(), f[4].parse::<u32>()) else {
                     return Err(format!("{}: bad receiver row: {line}", path.display()));
                 };
-                m.insert((f[1].to_string(), shape, ord, pc), f[5].to_string());
+                rows.insert((f[1].to_string(), shape, ord, pc), f[5].to_string());
+            } else if f.len() == 9 && f[0] == "P" {
+                let (Ok(shape), Ok(ord)) = (u64::from_str_radix(f[2], 16), f[3].parse::<u32>()) else {
+                    return Err(format!("{}: bad proc row: {line}", path.display()));
+                };
+                let list = |c: &str| c.split(',').filter(|k| !k.is_empty()).map(kind_bits).collect::<Vec<u16>>();
+                kinds.insert((f[1].to_string(), shape, ord), (list(f[7]), list(f[8])));
             }
         }
-        Ok(Receivers(m))
+        Ok(Receivers { rows, kinds })
+    }
+
+    /// The arguments and locals of a proc the table proves hold only numbers or null (`None`: no row).
+    fn numbers(&self, path: &str, shape: u64, ord: u32) -> Option<(BTreeSet<u32>, BTreeSet<u32>)> {
+        let (a, l) = self.kinds.get(&(path.to_string(), shape, ord))?;
+        let only = |v: &Vec<u16>| v.iter().enumerate().filter(|(_, k)| **k & !KIND_NULL == KIND_NUM).map(|(i, _)| i as u32).collect();
+        Some((only(a), only(l)))
     }
 }
 
@@ -677,6 +867,8 @@ pub struct FieldCounts {
     pub src_by_owner: usize,
     /// Bodies with at least one direct site (pinned to the program).
     pub pinned_bodies: usize,
+    /// Arguments and locals the table proves hold only numbers (aot-7), summed over the bodies.
+    pub proven_numbers: usize,
 }
 
 /// The direct field sites of proc `p`: pc to (slot, class path, variable name), and its `src` sites the owner's type would
@@ -694,7 +886,7 @@ fn direct_sites(image: &ProgramImage, layout: &aot::Layout, rows: &Receivers, fa
         if matches!(f, Fast::GetSrcField { .. } | Fast::SetSrcField { .. }) && owner.is_some_and(|t| layout.direct(t, name, write).is_some()) {
             by_owner.insert(pc);
         }
-        let Some(class) = rows.0.get(&(path.clone(), shape, ord, pc as u32)) else { continue };
+        let Some(class) = rows.rows.get(&(path.clone(), shape, ord, pc as u32)) else { continue };
         proven.insert(pc);
         let Some(t) = layout.type_by_path(class) else { continue };
         if let Some(slot) = layout.direct(t, name, write) {
@@ -780,6 +972,22 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, receive
                     counts.pinned_bodies += 1;
                 }
             }
+            // Proven number arguments and locals: those every proc of this shape proves.
+            let mut proven: Option<(BTreeSet<u32>, BTreeSet<u32>)> = None;
+            if let Some((rows, _, by_shape, ords, _)) = &pinning {
+                for &q in by_shape.get(&shape).map(Vec::as_slice).unwrap_or(&[]) {
+                    let qd = &image.procs[q as usize];
+                    let qpath = qd.path.map(|x| String::from_utf8_lossy(image.string(x)).into_owned()).unwrap_or_default();
+                    let got = rows.numbers(&qpath, shape, ords[q as usize]).unwrap_or_default();
+                    proven = Some(match proven {
+                        None => got,
+                        Some((a, l)) => (a.intersection(&got.0).copied().collect(), l.intersection(&got.1).copied().collect()),
+                    });
+                }
+            }
+            let proven = proven.unwrap_or_default();
+            counts.proven_numbers += proven.0.len() + proven.1.len();
+            PROVEN.with(|m| *m.borrow_mut() = proven);
             DIRECT.with(|m| *m.borrow_mut() = direct.iter().map(|(pc, (slot, _, _, _))| (*pc, *slot)).collect());
             let text = emit_body(&format!("b_{shape:016x}"), &d.code, &fast);
             DIRECT.with(|m| m.borrow_mut().clear());
@@ -792,8 +1000,8 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, receive
     }
     if receivers.is_some() {
         eprintln!(
-            "aot-gen: field sites {}, receiver proven {}, direct {} ({} bodies pinned to the program); src sites the proc's own type would resolve: {} more",
-            counts.sites, counts.proven, counts.direct, counts.pinned_bodies, counts.src_by_owner
+            "aot-gen: field sites {}, receiver proven {}, direct {} ({} bodies pinned to the program); src sites the proc's own type would resolve: {} more; number-proven arguments and locals {}",
+            counts.sites, counts.proven, counts.direct, counts.pinned_bodies, counts.src_by_owner, counts.proven_numbers
         );
     }
     std::fs::create_dir_all(out)?;
@@ -817,7 +1025,7 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, receive
     for (k, shard) in shards.iter().enumerate() {
         let mut f = String::new();
         let _ = writeln!(f, "// Generated by aot-gen (runtime/docs/aot.md): build output, not committed. Shard {k} of {SHARDS}, {} bodies.", shard.len());
-        let _ = writeln!(f, "use rustydream_bvm::aot::{{self, AotHost, Entry, Fast, Flow, Insn}};\nuse rustydream_bvm::{{Fiber, Vm}};\n");
+        let _ = writeln!(f, "use rustydream_bvm::aot::{{self, AotHost, Entry, Fast, Flow, Insn}};\nuse rustydream_bvm::{{Fiber, Value, Vm}};\n");
         let _ = writeln!(f, "pub fn push<H: AotHost>(v: &mut Vec<Entry<H>>) {{");
         for (shape, (label, _, _, program, fields)) in shard.iter() {
             let fl = fields.iter().map(|(c, n, s, w)| format!("({c:?}, {n:?}, {s}, {w})")).collect::<Vec<_>>().join(", ");

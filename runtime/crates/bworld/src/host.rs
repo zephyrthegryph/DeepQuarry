@@ -486,6 +486,7 @@ impl rustydream_bvm::aot::AotHost for World {
 }
 
 impl Host for World {
+    #[inline]
     fn lists(&mut self) -> &mut ListStore {
         &mut self.lists
     }
@@ -1640,6 +1641,7 @@ impl Host for World {
         }
     }
 
+    #[inline]
     fn is_deleted(&self, obj: ObjId) -> bool {
         self.objects.get(obj.0 as usize).is_some_and(|o| o.deleted)
     }

@@ -83,8 +83,9 @@ zero (`Vm::arith_num`, the interpreter's own), the slot a store overwrites holds
 A failed check pushes the run's values on the stack, sets the pc to that instruction and interprets it (`aot::deopt`), so a
 wrong guess costs speed, never behaviour. The run's values are pushed before the first instruction that is not part of it,
 and a run never crosses a resume point, so nothing is held in a Rust local across a call or a suspension. This is the
-design's number inference done by speculation: no value is proven a number, so nothing depends on a dataflow being right.
-`AOT_GEN_NUMBERS=0` generates without number runs.
+design's number inference done by speculation; since aot-7 the type table's proven number locations join the guessed ones, and
+every read is still checked, so nothing depends on a dataflow being right. (The `AOT_GEN_NUMBERS` and `AOT_GEN_INLINE` measuring
+switches are gone: aot-7.)
 
 **Compile cost** decided this split. Inlining every op cost about 70 ms of rustc time per generated instruction (92 bodies,
 1,499 instructions: +107 s). Heavy ops through `step_one`, one function per arm and the number fast paths bring it to about
@@ -120,8 +121,6 @@ no longer has its shape is reported stale (`aot: stale <path>: body changed`) an
   `same` the same frame again after an exec or a yield) and by mode (`interp->gen` and so on), and `direct: N calls, N returns;
   declined a interpreted callee, b deep stack, c budget` (`aot::call_direct`).
 - `BVM_PROFILE=1`: every proc runs interpreted (the profile counts and times instructions in the interpreter loop).
-- Generator, for measuring (environment of `aot-gen` / `aot_build.sh`): `AOT_GEN_NUMBERS=0` no number runs;
-  `AOT_GEN_INLINE=0` no number helpers (`xk` for everything but the jumps).
 
 ## Building
 
@@ -172,8 +171,7 @@ add it to `inline()`, write the helper in `aot.rs` (`fn h<H: Host>(cx: &mut Cx<'
 the number case, the `op_*` method through `aot::slow` otherwise, then `cx.straight`/`cx.then`) and give `emit_one` an arm
 calling it (content operands as constants, image-id operands read from `cx.fast[pc]`). Its kind (`Straight` stays in the
 frame, `Jump` may move the pc, `Leave` may leave the frame) picks `straight`/`moves`/`jumps` in the generator.
-The operation's behaviour lives in the one method. `AOT_GEN_INLINE=0` makes the generator emit `xk` calls for everything but the jumps (for
-measuring what the helpers buy).
+The operation's behaviour lives in the one method.
 
 ## Bisecting a difference
 
@@ -675,3 +673,28 @@ table once (about 137 s of its codegen, paid only when `bvm` or `bworld` change,
 boot; init CPU medians off / on): split 46.48 / 52.48 (1.129), the one-crate build of the same list 43.59 / 50.44 (1.157). The
 on-minus-off gap is 6.0 s against 6.9 s. With resources the gap is larger than the resource-less boots showed (1.06): the bodies
 lose about 6 s of interpreter-thread CPU at width 300.
+
+## Values in Rust locals, proven numbers, every proc (aot-7, 2026-12-10)
+
+**Inline ops.** The cheap ops' common cases are written into the bodies (`#[inline(always)]` dispatchers in `aot.rs`, "The cheap
+ops, in place"): a read of a local, argument, `src` or global that is a number, null, a live object, a list or a text; a text
+constant; a number or null stored over a number or null; `Test`, `Not`, `IsNull`, `Pop`, `JmpOr`/`JmpAnd` of a value with no
+drop glue; `Cmp`/`Arith` of two numbers; `Line` when no pass can become due. Anything else calls the op's helper through the
+table, which runs the op's method and the reclaim check. Nothing an inline case does can mark a pass due.
+
+**Values in Rust locals** (`aot-gen` `Virt`, `Ent`). Inside an arm the operand stack is Rust locals: `f32` expressions for
+numbers, `Value` locals for the rest. Reads (`read_local`, `read_arg`, `read_src`, `read_global`, `text`, a direct field read
+`field_in_hand`) make the value the op would push; `SetLocal` (`store_local`), `Test`, `Not`, `IsNull`, `Pop` (`discard`) and
+the number ops take it from there. The frame is written as each op writes it (locals, the flag register, the Cache register),
+never later; only the operand stack is held. The values are pushed, bottom first, before any op that runs through a helper
+(which reads the fiber's stack), before a failed check interprets its instruction (`deopt`), and before a reclaim pass: after
+an op that can mark one due (a store, a `Pop` of an object or list, `Line`, a field read that moved the Cache register) the body
+checks, and with values in hand it pushes them, sets the pc to the next instruction, runs the pass (`settle`) and goes on from
+the dispatcher there, so the pass sees the stack the interpreter would have. A `Jz`/`Jnz` right after a `Test` in hand branches
+on the Rust local (the register is written too).
+
+**Proven numbers** (the type table's `P` rows, `type-infer --table`; `today.table`). An argument or local whose kind is
+number-or-null for every proc of the body's shape joins the guessed number locations: its reads are `f32` in the run. Every
+read is still checked (a null fails the check and the instruction is interpreted): a check is one compare on a value the
+read loads anyway, and it keeps a wrong table from becoming wrong behaviour. Locals are never "number" alone in the table
+(every local starts null).

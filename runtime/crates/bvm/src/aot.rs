@@ -1378,54 +1378,452 @@ pub fn fallback<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
     (H::aot_ops().fallback)(cx, pc)
 }
 #[inline(always)]
-pub fn nop<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
-    (H::aot_ops().nop)(cx, pc)
-}
-#[inline(always)]
-pub fn line<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
-    (H::aot_ops().line)(cx, pc)
-}
-#[inline(always)]
-pub fn push_null<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
-    (H::aot_ops().push_null)(cx, pc)
-}
-#[inline(always)]
-pub fn not<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
-    (H::aot_ops().not)(cx, pc)
-}
-#[inline(always)]
-pub fn test<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
-    (H::aot_ops().test)(cx, pc)
-}
-#[inline(always)]
 pub fn deopt<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
     (H::aot_ops().deopt)(cx, pc)
 }
 #[inline(always)]
-pub fn get_local<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
-    (H::aot_ops().get_local)(cx, pc, i)
-}
-#[inline(always)]
-pub fn get_arg<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
-    (H::aot_ops().get_arg)(cx, pc, i)
-}
-#[inline(always)]
-pub fn set_local<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
-    (H::aot_ops().set_local)(cx, pc, i)
-}
-#[inline(always)]
-pub fn push_num<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, n: f32) -> usize {
-    (H::aot_ops().push_num)(cx, pc, n)
-}
-#[inline(always)]
-pub fn cmp<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, op: u16) -> usize {
-    (H::aot_ops().cmp)(cx, pc, op)
-}
-#[inline(always)]
-pub fn arith<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, op: u16) -> usize {
-    (H::aot_ops().arith)(cx, pc, op)
-}
-#[inline(always)]
 pub fn spent<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, t: usize) -> usize {
     (H::aot_ops().spent)(cx, pc, t)
+}
+
+// ---- The cheap ops, in place (aot-7, `runtime/docs/aot.md` "Inline ops"). ----
+//
+// The bodies call these by name and each is `#[inline(always)]`, so its common case is written into the body: what the op's
+// method does for those values, the frame read in place, the operands constants, no call. Nothing a common case does can make
+// a reclaim pass due (no count reaches zero and nothing held is let go: it moves nulls, numbers, texts and handles, and the
+// value stack does not count what it holds), so no check follows, as after a number run. Any other case (a deleted object, a
+// store that lets a reference go, a slot past the end, an empty stack) calls the op's helper through the table, which runs the
+// op's method and the check: the behaviour stays the method's.
+
+/// Shorten the value stack by one when its top holds nothing to drop (null, a number, an object or list handle).
+#[inline(always)]
+fn drop_plain_top(fib: &mut Fiber, len: usize) {
+    debug_assert!(len == fib.stack.len() && matches!(fib.stack[len - 1], Value::Null | Value::Num(_) | Value::Obj(_) | Value::List(_)));
+    // SAFETY: `len` is the stack's length and its last value has no drop glue (null, a number, a `Copy` handle), so the
+    // shorter length is what `pop` and dropping the value would leave.
+    unsafe { fib.stack.set_len(len - 1) }
+}
+
+/// What `op_get_local`, `op_get_arg`, `op_get_src` and `op_get_global` push for the value a slot holds (`Vm::live`: an
+/// object not deleted); `None`: the helper's path (a deleted object reads as null there, a missing slot as null).
+#[inline(always)]
+fn plain_read<H: Host>(host: &H, v: Option<&Value>) -> Option<Value> {
+    match v {
+        Some(Value::Num(n)) => Some(Value::Num(*n)),
+        Some(Value::Null) => Some(Value::Null),
+        Some(Value::Obj(o)) if !host.is_deleted(*o) => Some(Value::Obj(*o)),
+        Some(Value::List(l)) => Some(Value::List(*l)),
+        Some(Value::Str(s)) => Some(Value::Str(s.clone())),
+        _ => None,
+    }
+}
+
+/// `Value::truthy` of a value with no drop glue; `None` for text and the other kinds (the helper's path).
+#[inline(always)]
+fn plain_truth(v: &Value) -> Option<bool> {
+    match v {
+        Value::Null => Some(false),
+        Value::Num(n) => Some(*n != 0.0),
+        Value::Obj(_) | Value::List(_) => Some(true),
+        _ => None,
+    }
+}
+
+/// The top of the value stack above the running frame's base, with the stack's length.
+#[inline(always)]
+fn top(fib: &mut Fiber) -> Option<(&Value, usize)> {
+    let base = Vm::frame(fib).base;
+    let len = fib.stack.len();
+    (len > base).then(|| (&fib.stack[len - 1], len))
+}
+
+/// `Nop` (the code's last one: the others are not emitted).
+#[inline(always)]
+pub fn nop<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    (H::aot_ops().nop)(cx, pc)
+}
+
+/// `Line` (`op_line`, `Vm::statement_boundary`): a pass becomes due only when the zero table has entries or this frame may have
+/// let go of something the last pass kept for it; then, and when a pass is due already, the helper marks it and runs it.
+#[inline(always)]
+pub fn line<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    let deep = cx.fib.frames.len() <= cx.vm.kept_depth;
+    let rc = &cx.host.lists().rc;
+    if deep || rc.due || !rc.zero.is_empty() {
+        return (H::aot_ops().line)(cx, pc);
+    }
+    FALL
+}
+
+#[inline(always)]
+pub fn get_local<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
+    match plain_read(&*cx.host, Vm::frame(cx.fib).locals.get(i as usize)) {
+        Some(v) => {
+            cx.fib.stack.push(v);
+            FALL
+        }
+        None => (H::aot_ops().get_local)(cx, pc, i),
+    }
+}
+
+#[inline(always)]
+pub fn get_arg<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
+    match plain_read(&*cx.host, Vm::frame(cx.fib).args.get(i as usize)) {
+        Some(v) => {
+            cx.fib.stack.push(v);
+            FALL
+        }
+        None => (H::aot_ops().get_arg)(cx, pc, i),
+    }
+}
+
+/// `src` (decoded `GetSrc`, tag 7).
+#[inline(always)]
+pub fn get_src<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    match plain_read(&*cx.host, Some(&Vm::frame(cx.fib).src)) {
+        Some(v) => {
+            cx.fib.stack.push(v);
+            FALL
+        }
+        None => xk::<H, 7, 0>(cx, pc),
+    }
+}
+
+/// A global (decoded `GetGlobal`, tag 8): its index is an image id, read from the decoded form.
+#[inline(always)]
+pub fn get_global<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    if let Some(Fast::GetGlobal(g)) = cx.fast.get(pc) {
+        if let Some(v) = plain_read(&*cx.host, cx.vm.globals.get(*g as usize)) {
+            cx.fib.stack.push(v);
+            return FALL;
+        }
+    }
+    xk::<H, 8, 0>(cx, pc)
+}
+
+/// A text constant (decoded `PushStr`, tag 27): its string is an image id, read from the decoded form.
+#[inline(always)]
+pub fn push_str<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    if let Some(Fast::PushStr(s)) = cx.fast.get(pc) {
+        let t = cx.vm.str_value(*s);
+        cx.fib.stack.push(Value::Str(t));
+        return FALL;
+    }
+    xk::<H, 27, 0>(cx, pc)
+}
+
+/// SetVar of a local: null or a number over null or a number (`store_var` lets nothing go and moves no register for those).
+#[inline(always)]
+pub fn set_local<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
+    if let Some((v, len)) = top(cx.fib) {
+        let v = match v {
+            Value::Null => Some(Value::Null),
+            Value::Num(n) => Some(Value::Num(*n)),
+            _ => None,
+        };
+        if let Some(v) = v {
+            let f = Vm::frame(cx.fib);
+            if let Some(slot @ (Value::Num(_) | Value::Null)) = f.locals.get_mut(i as usize) {
+                infer_note!(cx.host, crate::infercheck::Place::Local(f.proc, i), &v);
+                *slot = v;
+                drop_plain_top(cx.fib, len);
+                return FALL;
+            }
+        }
+    }
+    (H::aot_ops().set_local)(cx, pc, i)
+}
+
+#[inline(always)]
+pub fn push_num<H: AotHost>(cx: &mut Cx<'_, H>, _pc: usize, n: f32) -> usize {
+    cx.fib.stack.push(Value::Num(n));
+    FALL
+}
+
+#[inline(always)]
+pub fn push_null<H: AotHost>(cx: &mut Cx<'_, H>, _pc: usize) -> usize {
+    cx.fib.stack.push(Value::Null);
+    FALL
+}
+
+/// `Test`: the top's truth into the flag register.
+#[inline(always)]
+pub fn test<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    if let Some((v, len)) = top(cx.fib) {
+        if let Some(t) = plain_truth(v) {
+            drop_plain_top(cx.fib, len);
+            Vm::frame(cx.fib).flag = t;
+            return FALL;
+        }
+    }
+    (H::aot_ops().test)(cx, pc)
+}
+
+/// `Not`: the top's falsity replaces it.
+#[inline(always)]
+pub fn not<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    if let Some((v, len)) = top(cx.fib) {
+        if let Some(t) = plain_truth(v) {
+            cx.fib.stack[len - 1] = Value::bool(!t);
+            return FALL;
+        }
+    }
+    (H::aot_ops().not)(cx, pc)
+}
+
+/// `IsNull` (tag 29): whether the top is null replaces it.
+#[inline(always)]
+pub fn is_null<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    if let Some((v, len)) = top(cx.fib) {
+        if plain_truth(v).is_some() {
+            let r = matches!(v, Value::Null);
+            cx.fib.stack[len - 1] = Value::bool(r);
+            return FALL;
+        }
+    }
+    xk::<H, 29, 0>(cx, pc)
+}
+
+/// `Pop` (tag 34) of a value that is no object or list (`op_pop` lets an object or list go: the helper).
+#[inline(always)]
+pub fn pop<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
+    if let Some((v, len)) = top(cx.fib) {
+        if matches!(v, Value::Null | Value::Num(_)) {
+            drop_plain_top(cx.fib, len);
+            return FALL;
+        }
+    }
+    xk::<H, 34, 0>(cx, pc)
+}
+
+/// `JmpOr` (`OR`: a true top jumps to `t` and stays, a false one is dropped) and `JmpAnd` (`AND`: the reverse); `OR` is
+/// `jump_if` true. [`FALL`] or `t`; the helper (tags 30, 31) for text and the other kinds.
+#[inline(always)]
+pub fn jmp_or_and<H: AotHost, const OR: bool>(cx: &mut Cx<'_, H>, pc: usize, t: usize) -> usize {
+    if let Some((v, len)) = top(cx.fib) {
+        if let Some(b) = plain_truth(v) {
+            if b == OR {
+                return t;
+            }
+            drop_plain_top(cx.fib, len);
+            return FALL;
+        }
+    }
+    if OR { xk::<H, 30, 2>(cx, pc) } else { xk::<H, 31, 2>(cx, pc) }
+}
+
+/// Tlt..Tge of two numbers on top: the boolean replaces them.
+#[inline(always)]
+pub fn cmp<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, op: u16) -> usize {
+    let len = cx.fib.stack.len();
+    if len >= Vm::frame(cx.fib).base + 2 {
+        if let [Value::Num(x), Value::Num(y)] = &cx.fib.stack[len - 2..] {
+            let r = Vm::cmp_num(op, *x, *y);
+            cx.fib.stack[len - 2] = Value::bool(r);
+            drop_plain_top(cx.fib, len);
+            return FALL;
+        }
+    }
+    (H::aot_ops().cmp)(cx, pc, op)
+}
+
+/// Add..Bxor of two numbers on top: the result replaces them.
+#[inline(always)]
+pub fn arith<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, op: u16) -> usize {
+    let len = cx.fib.stack.len();
+    if len >= Vm::frame(cx.fib).base + 2 {
+        if let [Value::Num(x), Value::Num(y)] = &cx.fib.stack[len - 2..] {
+            if let Some(r) = Vm::arith_num(op, *x, *y) {
+                cx.fib.stack[len - 2] = Value::Num(r);
+                drop_plain_top(cx.fib, len);
+                return FALL;
+            }
+        }
+    }
+    (H::aot_ops().arith)(cx, pc, op)
+}
+
+// ---- The operand stack in Rust locals (aot-7, `runtime/docs/aot.md` "Values in Rust locals"). ----
+//
+// Inside an arm the generator keeps the values the interpreter would push in Rust locals (`aot-gen` `Virt`): a read makes the
+// value the op would push, an op that consumes it takes it, and anything that can look at the fiber's stack (an op run through
+// a helper, a reclaim pass, a check that fails) first gets the values pushed in order, so every place the interpreter can
+// observe holds what it would hold. The frame itself is written as each op writes it (locals, flag, eval), never later.
+
+/// What `op_get_local` pushes for local `i`.
+#[inline(always)]
+pub fn read_local<H: Host>(cx: &mut Cx<'_, H>, i: u32) -> Value {
+    match Vm::frame(cx.fib).locals.get(i as usize) {
+        Some(Value::Num(n)) => Value::Num(*n),
+        Some(Value::Obj(o)) => {
+            let o = *o;
+            if cx.host.is_deleted(o) { Value::Null } else { Value::Obj(o) }
+        }
+        Some(v) => v.clone(),
+        None => Value::Null,
+    }
+}
+
+/// What `op_get_arg` pushes for argument `i`.
+#[inline(always)]
+pub fn read_arg<H: Host>(cx: &mut Cx<'_, H>, i: u32) -> Value {
+    match Vm::frame(cx.fib).args.get(i as usize) {
+        Some(Value::Num(n)) => Value::Num(*n),
+        Some(Value::Obj(o)) => {
+            let o = *o;
+            if cx.host.is_deleted(o) { Value::Null } else { Value::Obj(o) }
+        }
+        Some(v) => v.clone(),
+        None => Value::Null,
+    }
+}
+
+/// What `op_get_src` pushes.
+#[inline(always)]
+pub fn read_src<H: Host>(cx: &mut Cx<'_, H>) -> Value {
+    match &Vm::frame(cx.fib).src {
+        Value::Obj(o) => {
+            let o = *o;
+            if cx.host.is_deleted(o) { Value::Null } else { Value::Obj(o) }
+        }
+        v => v.clone(),
+    }
+}
+
+/// What `op_get_global` pushes for the `GetGlobal` at `pc`. The global's index is an image id, read from the decoded form (a
+/// body serves every proc of its shape, in any image); `None` when the form is not that (the body interprets the op).
+#[inline(always)]
+pub fn read_global<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> Option<Value> {
+    let Some(Fast::GetGlobal(g)) = cx.fast.get(pc) else { return None };
+    Some(match cx.vm.globals.get(*g as usize) {
+        Some(Value::Num(n)) => Value::Num(*n),
+        Some(Value::Obj(o)) => {
+            let o = *o;
+            if cx.host.is_deleted(o) { Value::Null } else { Value::Obj(o) }
+        }
+        Some(v) => v.clone(),
+        None => Value::Null,
+    })
+}
+
+/// What `op_push_str` pushes for the `PushStr` at `pc` (the string is an image id, read from the decoded form, as for globals).
+#[inline(always)]
+pub fn text<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> Option<Value> {
+    let Some(Fast::PushStr(s)) = cx.fast.get(pc) else { return None };
+    let s = *s;
+    Some(Value::Str(cx.vm.str_value(s)))
+}
+
+/// `op_set_local` with the value in hand: null or a number over null or a number is a plain store; anything else is
+/// `store_var` (which may let the old value go: the caller checks for a due pass after it).
+#[inline(always)]
+pub fn store_local<H: Host>(cx: &mut Cx<'_, H>, i: u32, v: Value) {
+    let depth = cx.fib.frames.len();
+    let f = Vm::frame(cx.fib);
+    if matches!(v, Value::Null | Value::Num(_)) {
+        if let Some(slot @ (Value::Num(_) | Value::Null)) = f.locals.get_mut(i as usize) {
+            infer_note!(cx.host, crate::infercheck::Place::Local(f.proc, i), &v);
+            *slot = v;
+            return;
+        }
+    }
+    store_local_slow(cx.vm, cx.host, f, depth, i, v);
+}
+
+#[inline(never)]
+fn store_local_slow<H: Host>(vm: &mut Vm, host: &mut H, f: &mut crate::vm::Frame, depth: usize, i: u32, v: Value) {
+    let i = i as usize;
+    if i >= f.locals.len() {
+        f.locals.resize(i + 1, Value::Null);
+    }
+    vm.store_var(host, f, depth, false, i, v);
+}
+
+/// `op_pop` with the value in hand: an object or list is let go (the caller checks for a due pass after it).
+#[inline(always)]
+pub fn discard<H: Host>(cx: &mut Cx<'_, H>, v: Value) {
+    if matches!(v, Value::Obj(_) | Value::List(_)) {
+        let frame = cx.fib.frames.len().saturating_sub(1);
+        cx.vm.let_go(cx.host, &v, frame);
+    }
+}
+
+/// The interpreter's check before the next instruction, when the body holds no values: a due pass runs here. [`LEAVE`] when
+/// it changed the frame on top, else [`FALL`].
+#[inline(always)]
+pub fn settle<H: Host>(cx: &mut Cx<'_, H>) -> usize {
+    cx.post(FALL)
+}
+
+/// Whether a reclaim pass is due before the next instruction (the body holds values: it pushes them and goes back to the
+/// dispatcher at the next instruction, whose fallback runs the pass as the loop would).
+#[inline(always)]
+pub fn pass_due<H: Host>(cx: &mut Cx<'_, H>) -> bool {
+    cx.vm.nest == 0 && cx.host.lists().rc.due
+}
+
+/// `op_line` when the body holds values: `true` when it marked a pass due (the body pushes and goes back to the dispatcher).
+#[inline(always)]
+pub fn line_marks<H: Host>(cx: &mut Cx<'_, H>) -> bool {
+    let deep = cx.fib.frames.len() <= cx.vm.kept_depth;
+    let rc = &mut cx.host.lists().rc;
+    if deep || !rc.zero.is_empty() {
+        rc.due = true;
+    }
+    cx.vm.nest == 0 && rc.due
+}
+
+/// A value back onto the fiber's stack (the body's values are pushed before anything that can look at the stack).
+#[inline(always)]
+pub fn push_v(fib: &mut Fiber, v: Value) {
+    fib.stack.push(v);
+}
+
+/// `Test` of a value in hand: its truth into the flag register, and for the body's jump.
+#[inline(always)]
+pub fn test_v(fib: &mut Fiber, v: Value) -> bool {
+    let t = v.truthy();
+    Vm::frame(fib).flag = t;
+    t
+}
+
+/// `Test` of a number in hand.
+#[inline(always)]
+pub fn test_n(fib: &mut Fiber, n: f32) -> bool {
+    let t = Value::Num(n).truthy();
+    Vm::frame(fib).flag = t;
+    t
+}
+
+/// The number a value is, when it is one (a number run reading a value in hand).
+#[inline(always)]
+pub fn as_num(v: &Value) -> Option<f32> {
+    match v {
+        Value::Num(n) => Some(*n),
+        _ => None,
+    }
+}
+
+/// What `Not` pushes for a value in hand, as a number.
+#[inline(always)]
+pub fn not_n(v: Value) -> f32 {
+    if v.truthy() { 0.0 } else { 1.0 }
+}
+
+/// What `IsNull` pushes for a value in hand, as a number.
+#[inline(always)]
+pub fn null_n(v: Value) -> f32 {
+    if v.is_null() { 1.0 } else { 0.0 }
+}
+
+/// A direct field read with the value in hand (what `field_get` pushes, aot-5): `None` when the receiver is not a live object
+/// with that storage (the body interprets the op). The caller checks for a due pass after it (the Cache register moved).
+#[inline(always)]
+pub fn field_in_hand<H: Host, const R: u8>(cx: &mut Cx<'_, H>, i: u32, slot: u32) -> Option<Value> {
+    let o = direct_recv::<H, R>(cx, i)?;
+    let v = cx.host.slot_get(o, slot)?;
+    if R != 3 {
+        cx.vm.set_cache(cx.host, cx.fib, Value::Obj(o));
+    }
+    Some(Vm::live(cx.host, v))
 }
