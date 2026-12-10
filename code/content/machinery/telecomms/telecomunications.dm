@@ -154,7 +154,7 @@ CAPABILITIES(/obj/machinery/telecomms)
 	after(src, delay, PROC_REF(run_deferred_signal), with = list(held, handler))
 
 /obj/machinery/telecomms/proc/run_deferred_signal(datum/signal/held, handler)
-	call(src, handler)(held)
+	call_named(src, handler, held)
 	spent(held)
 
 /obj/machinery/telecomms/proc/relay_direct_information(datum/signal/signal, obj/machinery/telecomms/machine)

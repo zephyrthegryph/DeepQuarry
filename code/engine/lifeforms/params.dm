@@ -217,7 +217,7 @@ GLOBAL_REAL_VAR(list/param_given)
 		if(!was_given)
 			var/default = E.args["default"]
 			if(istext(default) && hascall(holder, default))
-				if(!holder.set_var_by_name(var_name, call(holder, default)()))
+				if(!holder.set_var_by_name(var_name, call_named(holder, default)))
 					declare_report("params.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 			else if(!isnull(default))
 				if(!holder.set_var_by_name(var_name, default))
@@ -275,7 +275,7 @@ GLOBAL_REAL_VAR(param_writing) = 0
 		var/datum/entry/E = C.item
 		var/var_name = E.args["var"]
 		try
-			call(holder, E.args["apply"])(holder.get_var_by_name(var_name))
+			call_named(holder, E.args["apply"], holder.get_var_by_name(var_name))
 		catch(var/exception/e)
 			report_caught_exception(e, "param([var_name], apply = [E.args["apply"]]) on [holder.type]")
 		if(QDELETED(holder))
@@ -303,7 +303,7 @@ GLOBAL_REAL_VAR(list/param_early_done)
 		var/datum/entry/E = C.item
 		var/var_name = E.args["var"]
 		try
-			call(A, E.args["apply"])(A.get_var_by_name(var_name))
+			call_named(A, E.args["apply"], A.get_var_by_name(var_name))
 		catch(var/exception/e)
 			report_caught_exception(e, "param([var_name], apply = [E.args["apply"]], early = TRUE) on [A.type]")
 		if(QDELETED(A))

@@ -68,13 +68,13 @@
 	if(!start)
 		return 0
 
-	open.enqueue(ASTAR_GRAPHA_NEW(start, null, 0, call(start, dist)(end), 0))
+	open.enqueue(ASTAR_GRAPHA_NEW(start, null, 0, call_named(start, dist, end), 0))
 
 	while(!open.is_empty() && !path)
 		var/list/current = open.dequeue()
 		closed.Add(current[ASTAR_GRAPHA_POS])
 
-		if(current[ASTAR_GRAPHA_POS] == end || call(current[ASTAR_GRAPHA_POS], dist)(end) <= min_target_dist)
+		if(current[ASTAR_GRAPHA_POS] == end || call_named(current[ASTAR_GRAPHA_POS], dist, end) <= min_target_dist)
 			path = new /list(current[ASTAR_GRAPHA_DEPTH] + 1)
 			path[path.len] = current[ASTAR_GRAPHA_POS]
 			var/index = path.len - 1
@@ -85,29 +85,29 @@
 			break
 
 		if(min_node_dist && max_node_depth)
-			if(call(current[ASTAR_GRAPHA_POS], min_node_dist)(end) + current[ASTAR_GRAPHA_DEPTH] >= max_node_depth)
+			if(call_named(current[ASTAR_GRAPHA_POS], min_node_dist, end) + current[ASTAR_GRAPHA_DEPTH] >= max_node_depth)
 				continue
 
 		if(max_node_depth)
 			if(current[ASTAR_GRAPHA_DEPTH] >= max_node_depth)
 				continue
 
-		for(var/datum/datum in call(current[ASTAR_GRAPHA_POS], adjacent)(id))
+		for(var/datum/datum in call_named(current[ASTAR_GRAPHA_POS], adjacent, id))
 			if(datum == exclude)
 				continue
 
-			var/best_estimated_cost = current[ASTAR_GRAPHA_EST] + call(current[ASTAR_GRAPHA_POS], dist)(datum)
+			var/best_estimated_cost = current[ASTAR_GRAPHA_EST] + call_named(current[ASTAR_GRAPHA_POS], dist, datum)
 
 			//handle removal of sub-par positions
 			if(datum in path_node_by_position)
 				var/list/target = path_node_by_position[datum]
 				if(target[ASTAR_GRAPHA_BEST])
-					if(best_estimated_cost + call(datum, dist)(end) < target[ASTAR_GRAPHA_BEST])
+					if(best_estimated_cost + call_named(datum, dist, end) < target[ASTAR_GRAPHA_BEST])
 						open.remove_entry(target)
 					else
 						continue
 
-			var/list/next_node = ASTAR_GRAPHA_NEW(datum, current, best_estimated_cost, call(datum, dist)(end), current[ASTAR_GRAPHA_DEPTH] + 1)
+			var/list/next_node = ASTAR_GRAPHA_NEW(datum, current, best_estimated_cost, call_named(datum, dist, end), current[ASTAR_GRAPHA_DEPTH] + 1)
 			path_node_by_position[datum] = next_node
 			open.enqueue(next_node)
 

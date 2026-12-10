@@ -203,7 +203,7 @@ GLOBAL_LIST_INIT(shapeshift_panel_commands, list(
 				continue
 			if(!shifter.shapeshift_command_granted(command))
 				return FALSE
-			call(shifter, command[5])()
+			call_named(shifter, command[5])
 			set_preview_settle(SHIFT_PREVIEW_SETTLE)
 			SStgui.update_uis(src)
 			return TRUE

@@ -390,7 +390,7 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 		is_global = deferred_proc_is_global(proc_ref)
 	if(is_global)
 		return call(proc_ref)(arglist(call_args || list()))
-	return call(E, proc_ref)(arglist(call_args || list()))
+	return call_named_list(E, proc_ref, call_args || list())
 
 // ---------------------------------------------------------------- sleep guard
 
@@ -628,7 +628,7 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 		// A type proc: the first argument is the datum it runs on.
 		var/target = call_args[1]
 		if(target) // a client that has disconnected is null
-			call(target, proc_ref)(arglist(call_args.Copy(2)))
+			call_named_list(target, proc_ref, call_args.Copy(2))
 
 
 /// The timer owner is extensible so downstream compatibility-owned relations survive.

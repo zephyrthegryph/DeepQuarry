@@ -59,7 +59,7 @@
 		return FALSE
 	for(var/handler in P.setup_rows_early)
 		try
-			call(A, handler)()
+			call_named(A, handler)
 		catch(var/exception/e)
 			report_caught_exception(e, "setup([handler], early = TRUE) on [A.type]")
 		if(QDELETED(A))
@@ -105,19 +105,19 @@ GLOBAL_REAL_VAR(list/setup_pending)
 		BOOT_PHASE_BEGIN(bp_handler)
 		if(handler)
 			if(row[3])
-				var/hint = call(holder, handler)(mapload)
+				var/hint = call_named(holder, handler, mapload)
 				if(hint == INITIALIZE_HINT_QDEL)
 					log_world("setup([handler]) on [holder.type] returned INITIALIZE_HINT_QDEL (mapload=[mapload ? 1 : 0]): the instance is discarded")
 					return INITIALIZE_HINT_QDEL
 				if(!isnull(hint) && hint != INITIALIZE_HINT_NORMAL)
 					stack_trace("setup([handler]) on [holder.type] returned init hint [hint]; only INITIALIZE_HINT_NORMAL and INITIALIZE_HINT_QDEL are supported there")
 			else
-				call(holder, handler)()
+				call_named(holder, handler)
 		else if(!isnull(row[2]) && isatom(holder))
 			var/atom/A = holder
 			var/prefix = row[2]
 			if(istext(prefix) && hascall(holder, prefix))
-				prefix = call(holder, prefix)()
+				prefix = call_named(holder, prefix)
 			A.name = "[prefix] [A.name]"
 		BOOT_PHASE_END(bp_handler, "setup_run: [handler || "name prefix"]", holder)
 		if(QDELETED(holder))

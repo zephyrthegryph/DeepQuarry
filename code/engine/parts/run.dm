@@ -1528,7 +1528,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 /proc/op_safe_call(datum/target, proc_name, ...)
 	var/list/rest = args.Copy(3)
 	try
-		return call(target, proc_name)(arglist(rest))
+		return call_named_list(target, proc_name, rest)
 	catch(var/exception/fault)
 		log_world("OP FAILED: [target.type].[proc_name]: [fault.name] ([fault.file]:[fault.line])")
 		return OP_FAILED

@@ -59,7 +59,7 @@
 	for(var/list/service in decls.services)
 		var/datum/target = GLOB.get_var_by_name(service[1])
 		if(target && service[2])
-			call(target, service[2])(A)
+			call_named(target, service[2], A)
 	if(decls.binders)
 		lifecycle_decls_bind(A, decls)
 
@@ -69,7 +69,7 @@
 	for(var/list/service in decls.services)
 		var/datum/target = GLOB.get_var_by_name(service[1])
 		if(target && service[3])
-			call(target, service[3])(A)
+			call_named(target, service[3], A)
 	// A destroy already released them in phase 1.
 	if(decls.binders && !QDELING(A))
 		lifecycle_decls_unbind(A)

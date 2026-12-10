@@ -419,7 +419,7 @@ CAPABILITIES(/datum/changeling)
 		grant_verb_ability(owner, owner, Thepower.verbpath, Thepower.name, Thepower.ability_icon_state, arguments = list())
 
 	if(!Thepower.isVerb && Thepower.verbpath)
-		call(owner, Thepower.verbpath)()
+		call_named(owner, Thepower.verbpath)
 	else if(remake_verbs)
 		owner.make_changeling()
 

@@ -79,7 +79,26 @@ pub fn test_only_types(tree: &Tree) -> std::collections::BTreeSet<String> {
     (*tree.memo("gen/test-only-types", || test_only_types_uncached(tree))).clone()
 }
 
+/// The guard of what only a benchmark build compiles (`code/tests/benchmarks/`, [`NOT_TEST_ONLY`]; that build also defines the test defines).
+pub const BENCH_GUARD: &str = "#if defined(BENCHMARK) && defined(UNIT_TESTS)";
+
+/// Whether a source file is compiled only in a benchmark build.
+pub fn bench_only(rel: &str) -> bool {
+    NOT_TEST_ONLY.iter().any(|d| rel.starts_with(d))
+}
+
+/// The types only benchmark files ([`bench_only`]) define: a generated line that names one as a value outside [`BENCH_GUARD`] breaks every
+/// other build. (A generated definition on such a type, as other generators write, creates the type instead and needs no guard.)
+pub fn bench_only_types(tree: &Tree) -> std::collections::BTreeSet<String> {
+    (*tree.memo("gen/bench-only-types", || types_only_in(tree, bench_only))).clone()
+}
+
 fn test_only_types_uncached(tree: &Tree) -> std::collections::BTreeSet<String> {
+    types_only_in(tree, test_only)
+}
+
+/// The types that only files `only(rel)` define.
+fn types_only_in(tree: &Tree, only: fn(&str) -> bool) -> std::collections::BTreeSet<String> {
     let mut test = std::collections::BTreeSet::new();
     let mut prod = std::collections::HashSet::new();
     let files: Vec<&crate::tree::SourceFile> = tree.files.iter().filter(|f| f.rel.ends_with(".dm") && !f.rel.starts_with(OUT_DIR) && !f.rel.starts_with("code/_generated/")).collect();
@@ -91,7 +110,7 @@ fn test_only_types_uncached(tree: &Tree) -> std::collections::BTreeSet<String> {
         v
     });
     for (f, types) in files.iter().zip(defined) {
-        let is_test = test_only(&f.rel);
+        let is_test = only(&f.rel);
         for t in types {
             if is_test {
                 test.insert(t);

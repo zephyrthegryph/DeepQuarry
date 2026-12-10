@@ -677,7 +677,7 @@ CAPABILITIES(/datum/system/input)
 	if(isnull(double_handler) || double_handler == click_handler)
 		return FALSE
 	if(via)
-		var/atom/stands_for = istext(via) && hascall(target, via) ? call(target, via)(actor) : null
+		var/atom/stands_for = istext(via) && hascall(target, via) ? call_named(target, via, actor) : null
 		if(!isatom(stands_for) || stands_for == target || !input_click_waits_for_double(stands_for, params, actor))
 			return FALSE
 	return input_click_plain(params)

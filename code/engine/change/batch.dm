@@ -14,7 +14,7 @@ GLOBAL_ALIST(state_batch_pending) // null while nothing is queued: test the var,
 		return
 	GLOB.state_batch_depth++
 	try
-		. = call(holder, writer)(arglist(arguments || list()))
+		. = call_named_list(holder, writer, arguments || list())
 	catch(var/exception/fault)
 		try
 			state_batch_end()

@@ -497,10 +497,10 @@ PROC_SUMMARY(/proc/hook_call) // vars[] / call() dispatcher: the walk cannot ent
 		if(!istext(handler))
 			. = call(handler)(A)
 		else if(copytext(handler, 1, 5) == "cap:")
-			. = call(A.cap, copytext(handler, 5))(A)
+			. = call_named(A.cap, copytext(handler, 5), A)
 		else
 			var/datum/run_on = A.holder
-			. = call(run_on, handler)(A)
+			. = call_named(run_on, handler, A)
 	catch(var/exception/fault)
 		act_unwind(depth, chain_len, "hook_call [handler]", fault)
 		throw fault

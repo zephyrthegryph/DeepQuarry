@@ -235,7 +235,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 		var/datum/entry/window_decl = present_interface(holder)
 		var/pressed = window_decl?.args["pressed"]
 		if(pressed)
-			call(holder, pressed)(actor, action) // interface(pressed =): the holder's reaction to any press in its window
+			call_named(holder, pressed, actor, action) // interface(pressed =): the holder's reaction to any press in its window
 	var/list/found = list()
 	var/datum/op_plan/P = op_plan_by_ui_action(holder, action, found, payload)
 	if(!P)

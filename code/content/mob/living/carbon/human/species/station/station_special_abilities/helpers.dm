@@ -162,7 +162,7 @@
 /// op is one repeating wait whose laps run the stages (code/library/mob/hands.dm).
 /// Runs stage `stage` of a drain now, and holds the grab for the next ones.
 /mob/living/carbon/human/proc/grab_drain_step(mob/living/carbon/human/T, obj/item/grab/G, stage, stage_proc, needed_grab, what)
-	stage = call(src, stage_proc)(T, stage)
+	stage = call_named(src, stage_proc, T, stage)
 	if(!stage)
 		return
 	perform_op(src, src, "grab_drain", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("victim" = T, "grab" = G, "stage" = stage, "stage_proc" = stage_proc, "needed_grab" = needed_grab, "what" = what))
@@ -175,7 +175,7 @@
 		grab_drain_interrupted(A)
 		LAZYSET(A.args, "stage", 0)
 		return
-	LAZYSET(A.args, "stage", call(src, A.arg("stage_proc"))(A.arg("victim"), A.arg("stage") + 1))
+	LAZYSET(A.args, "stage", call_named(src, A.arg("stage_proc"), A.arg("victim"), A.arg("stage") + 1))
 
 /// Another lap follows while the last stage named one.
 /mob/living/carbon/human/proc/grab_drain_more(datum/act/op/A)

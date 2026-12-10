@@ -204,7 +204,7 @@ MSG_DEF_SELF(bot/removing_pai, span_notice("You are attempting to remove the pAI
 
 /// callback: one step of the AI tick's movement, then the next. A step never sleeps: a path is asked of the path system (ask_path()).
 /mob/living/bot/proc/bot_step(count, delay, step_proc)
-	call(src, step_proc)()
+	call_named(src, step_proc)
 	bot_steps(count - 1, delay, step_proc)
 
 /// Asks the path system for a path from the bot to `goal`; the answer arrives in `answered` (a PROC_REF on the bot taking the request act).
@@ -497,12 +497,12 @@ MSG_DEF_SELF(bot/removing_pai, span_notice("You are attempting to remove the pAI
 /mob/living/bot/proc/work_finished(datum/act/op/A)
 	set_working(FALSE)
 	if(!QDELETED(A.target))
-		call(src, work_done)(A)
+		call_named(src, work_done, A)
 
 /mob/living/bot/proc/work_broken(datum/act/op/A)
 	set_working(FALSE)
 	if(work_failed)
-		call(src, work_failed)(A)
+		call_named(src, work_failed, A)
 
 /// The bot holds still for `delay` (a pause between two actions): it is busy meanwhile, then `on_end`, a proc of the bot, runs. Returns FALSE for a bot
 /// that is busy already.
@@ -520,12 +520,12 @@ MSG_DEF_SELF(bot/removing_pai, span_notice("You are attempting to remove the pAI
 /mob/living/bot/proc/hold_finished(datum/act/op/A)
 	set_holding(FALSE)
 	if(hold_done)
-		call(src, hold_done)()
+		call_named(src, hold_done)
 
 /mob/living/bot/proc/hold_broken(datum/act/op/A)
 	set_holding(FALSE)
 	if(hold_done)
-		call(src, hold_done)()
+		call_named(src, hold_done)
 
 /// Stops what the bot is doing (it was turned off or short-circuited).
 /mob/living/bot/proc/bot_stop_work()

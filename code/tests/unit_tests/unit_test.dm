@@ -941,9 +941,8 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 				continue
 			if(log_label)
 				log_test("[log_label]: [D] ([D.type]) [name] = [D.get_var_by_name(name)] -> [row[name]]")
-			var/setter = "set_[name]"
-			if(hascall(D, setter))
-				call(D, setter)(row[name])
+			if(hascall(D, "set_[name]"))
+				call(D, "set_[name]")(row[name])
 			else
 				D.set_var_by_name(name, row[name])
 

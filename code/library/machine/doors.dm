@@ -35,13 +35,13 @@ CAPABILITY_TYPE(doors, CAP_DOORS, /datum/capability/lib/doors, key = NONE, open 
 /datum/capability/lib/doors/proc/open_door(datum/act/op/A)
 	var/obj/machinery/door/D = A.holder
 	D.add_fingerprint(A.actor)
-	call(D, open)(FALSE)
+	call_named(D, open, FALSE)
 	return OP_OK
 
 /datum/capability/lib/doors/proc/close_door(datum/act/op/A)
 	var/obj/machinery/door/D = A.holder
 	D.add_fingerprint(A.actor)
-	call(D, close)(FALSE)
+	call_named(D, close, FALSE)
 	return OP_OK
 
 /// The touch was refused (no access, no power): a closed door flashes its denial.

@@ -258,7 +258,7 @@
 /datum/benchmark/major_events/proc/measure_event(event_name, trigger, atmos_cycles = 60)
 	begin_window()
 	var/start_cycle = SSair.cycles_run()
-	call(src, trigger)()
+	call_named(src, trigger)
 	wait_fires(SSair, atmos_cycles - (SSair.cycles_run() - start_cycle))
 	end_window(event_name)
 

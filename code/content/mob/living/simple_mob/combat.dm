@@ -269,7 +269,7 @@
 	visible_message(span_warning(retract_message))
 	play_sfx(src, SFX_EFFECTS_TURRET_MOVE2)
 	if(then_proc)
-		call(src, then_proc)(target)
+		call_named(src, then_proc, target)
 
 // Override this for the actual special attack. `stance` is the stance the attacker chose (player input or AI).
 /mob/living/simple_mob/proc/do_special_attack(atom/A, stance)
@@ -295,7 +295,7 @@
 	if(QDELETED(A))
 		return
 	if(then_proc)
-		call(src, then_proc)(arglist(call_args))
+		call_named_list(src, then_proc, call_args)
 // Override these four for special custom animations (like the GOLEM).
 /mob/living/simple_mob/proc/melee_pre_animation(atom/A)
 	do_windup_animation(A, melee_attack_delay)

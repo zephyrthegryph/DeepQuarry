@@ -110,7 +110,7 @@ GLOBAL_LIST_INIT(pet_panel_settings, list(
 			continue
 		if(!pet.pet_setting_granted(setting) || setting_refusal(setting))
 			return FALSE
-		call(pet, setting[5])()
+		call_named(pet, setting[5])
 		SStgui.update_uis(src)
 		return TRUE
 	return FALSE

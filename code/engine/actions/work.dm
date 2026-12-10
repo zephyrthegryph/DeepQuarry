@@ -103,8 +103,8 @@ GLOBAL_LIST_EMPTY(rx_work_by_sig)
 	if(when_is_var)
 		return !!subject.get_var_by_name(run_when)
 	if(holder_run || !member)
-		return !!call(subject, run_when)()
-	return !!call(subject, run_when)(member)
+		return !!call_named(subject, run_when)
+	return !!call_named(subject, run_when, member)
 
 /datum/work_item/reaction/perform(datum/owner, datum/member, dt)
 	if(reaction.kind == RXN_CROSS)
@@ -113,10 +113,10 @@ GLOBAL_LIST_EMPTY(rx_work_by_sig)
 	// the holder first, as rx_call() passes it.
 	var/is_global = deferred_proc_is_global(handler)
 	if(holder_run)
-		return is_global ? call(handler)(member, dt) : call(member, handler)(dt)
+		return is_global ? call(handler)(member, dt) : call_named(member, handler, dt)
 	if(members)
-		return is_global ? call(handler)(owner, member, dt) : call(owner, handler)(member, dt)
-	return is_global ? call(handler)(owner, dt) : call(owner, handler)(dt)
+		return is_global ? call(handler)(owner, member, dt) : call_named(owner, handler, member, dt)
+	return is_global ? call(handler)(owner, dt) : call_named(owner, handler, dt)
 
 /// Delivers the crossing pending on `member`: handler(band, previous_band). A crossing that returned to where it
 /// started (its band equals the previous one) delivers nothing.

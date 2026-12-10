@@ -150,11 +150,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 /// Runs the entity's step proc `name` with frame `F`. By name (call()); a sequence whose entities have big proc tables
 /// overrides this with a typed dispatch (a by-name call looks the name up in the entity type's proc table on every call).
 /datum/sequence/proc/run_step(datum/E, name, datum/seq_frame/F)
-	return call(E, name)(F)
+	return call_named(E, name, F)
 
 /// Asks the entity's argumentless proc `name` (a step's should_run or rewake). By name; overridable like run_step().
 /datum/sequence/proc/ask_step(datum/E, name)
-	return call(E, name)()
+	return call_named(E, name)
 
 /datum/sequence/proc/error(msg)
 	errors += msg
@@ -370,9 +370,9 @@ CAPABILITIES(/datum/work_item/sequence)
 // ---------------------------------------------------------------- the frame loop
 
 /// A step's work. Locals of the frame loop: E, F, state.
-#define SEQ_PERFORM(S) (S.target_kind ? seq_call_contributed(S, E, F, state) : (typed_dispatch ? run_step(E, S.handler, F) : call(E, S.handler)(F)))
+#define SEQ_PERFORM(S) (S.target_kind ? seq_call_contributed(S, E, F, state) : (typed_dispatch ? run_step(E, S.handler, F) : call_named(E, S.handler, F)))
 /// A step's should_run() (the step has one).
-#define SEQ_ASK(S) (S.target_kind ? seq_ask_contributed(S, E, state) : (typed_dispatch ? ask_step(E, S.should_run) : call(E, S.should_run)()))
+#define SEQ_ASK(S) (S.target_kind ? seq_ask_contributed(S, E, state) : (typed_dispatch ? ask_step(E, S.should_run) : call_named(E, S.should_run)))
 /// Step `S` at position _i (word _w, bit _bit) falls asleep this frame (tests also note what it read).
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 #define SEQ_SLEEP(_i, _w, _bit) bits[_w] |= _bit; asleep++; LAZYADD(slept, _i); seq_snapshot_note(E, state, S)
@@ -586,20 +586,20 @@ CAPABILITIES(/datum/work_item/sequence)
 	var/datum/target = S.target_kind == SEQ_TARGET_STATIC ? S.contributor : (state ? state.extras[S.extra_slot] : null)
 	if(!target)
 		return null
-	return call(target, S.handler)(E, F)
+	return call_named(target, S.handler, E, F)
 
 /proc/seq_ask_contributed(datum/seq_step/S, datum/E, datum/seq_state/state)
 	var/datum/target = S.target_kind == SEQ_TARGET_STATIC ? S.contributor : (state ? state.extras[S.extra_slot] : null)
 	if(!target)
 		return FALSE
-	return call(target, S.should_run)(E)
+	return call_named(target, S.should_run, E)
 
 /// Step `S`'s should_run() for `E` (TRUE when it has none).
 /proc/seq_should_run(datum/seq_step/S, datum/E, datum/seq_state/state)
 	if(!S.should_run)
 		return TRUE
 	if(S.target_kind == SEQ_TARGET_ENTITY)
-		return state ? state.seq.ask_step(E, S.should_run) : call(E, S.should_run)()
+		return state ? state.seq.ask_step(E, S.should_run) : call_named(E, S.should_run)
 	return seq_ask_contributed(S, E, state)
 
 // ---------------------------------------------------------------- joining and leaving
@@ -880,10 +880,10 @@ CAPABILITIES(/datum/work_item/sequence)
 			if(SEQ_TARGET_ENTITY)
 				delay = seq.ask_step(E, S.rewake)
 			if(SEQ_TARGET_STATIC)
-				delay = call(S.contributor, S.rewake)(E)
+				delay = call_named(S.contributor, S.rewake, E)
 			else
 				var/datum/X = state?.extras[S.extra_slot]
-				delay = X ? call(X, S.rewake)(E) : 0
+				delay = X ? call_named(X, S.rewake, E) : 0
 	if(!(delay > 0))
 		return
 	var/due = seq_rewake_now(E) + delay

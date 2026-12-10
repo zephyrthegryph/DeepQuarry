@@ -145,13 +145,13 @@ CAPABILITIES(/datum/rule)
 /datum/rule/proc/fire(atom/thing)
 	rule_record_fire(thing, src)
 	if(effect_kind == RULE_EFFECT_BEHAVIOUR)
-		call(thing, effect_proc)(src)
+		call_named(thing, effect_proc, src)
 	else
 		rule_apply_transform(thing, transform)
 
 /datum/rule/proc/exit(atom/thing)
 	if(exit_proc)
-		call(thing, exit_proc)(src)
+		call_named(thing, exit_proc, src)
 
 // ---- Triggers ----
 

@@ -118,7 +118,7 @@ CAPABILITIES(/datum/generated_station_materialization_job)
 		rustg_time_reset(timer_id)
 		last_checkpoint_microseconds = 0
 	var/phase = phases[phase_index]
-	var/resume = call(materializer(), phase)(phase_cursor)
+	var/resume = call_named(materializer(), phase, phase_cursor)
 	if(resume == GENERATED_STATION_PHASE_FAILED)
 		failed = TRUE
 		return null

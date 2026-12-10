@@ -235,7 +235,7 @@
 /proc/body_effect_world_timer(mob/living/L, proc_ref, ...)
 	if(QDELETED(L))
 		return
-	call(L, proc_ref)(arglist(args.Copy(3)))
+	call_named_list(L, proc_ref, args.Copy(3))
 
 /// The names of the timed stacks of body effect `path`, oldest first (null when none). Each names a `body_effect` timer slot (body_effect_after());
 /// the slot owns the timer. The table is the lazy state field body_effect_timers: body effect type -> list of names.

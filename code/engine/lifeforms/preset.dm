@@ -77,6 +77,6 @@
 		var/compiled = holder.initial_var_by_name(target)
 		if(!islist(compiled) && compiled != E.args["default"])
 			return
-	var/value = call(holder, E.args["gen"])(target)
+	var/value = call_named(holder, E.args["gen"], target)
 	if(!holder.set_var_by_name(target, value))
 		declare_report("preset.dm: [holder.type].[target] refused the engine's value: it does not fit the var's declared type")

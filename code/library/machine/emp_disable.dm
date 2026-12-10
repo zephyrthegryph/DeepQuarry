@@ -43,7 +43,7 @@ CAPABILITY_TYPE(emp_disable, CAP_EMP_DISABLE, /datum/capability/lib/emp_disable,
 /// How long a pulse of `severity` keeps the holder down: the holder's proc, a roll between two durations, or a duration, over the severity.
 /datum/capability/lib/emp_disable/proc/outage_for(datum/holder, severity)
 	if(istext(lasts))
-		return call(holder, lasts)(severity)
+		return call_named(holder, lasts, severity)
 	if(islist(lasts))
 		var/list/span = lasts
 		return round(rand(span[1], span[2]) / severity)

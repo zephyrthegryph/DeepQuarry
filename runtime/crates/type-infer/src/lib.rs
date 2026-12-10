@@ -4,6 +4,7 @@
 #[cfg(feature = "check")]
 pub mod check;
 pub mod declared;
+pub mod guard;
 pub mod hier;
 pub mod interp;
 pub mod lattice;

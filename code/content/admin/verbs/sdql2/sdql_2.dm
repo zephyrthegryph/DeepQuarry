@@ -776,9 +776,25 @@ CAPABILITIES(/datum/SDQL2_query)
 		new_args[++new_args.len] = SDQL_expression(source, arg)
 	if(object == GLOB) // Global proc.
 		sdql_center_default(procname, new_args)
-		procname = "/proc/[procname]"
-		return superuser? (call(procname)(new_args)) : (WrapAdminProcCall(GLOBAL_PROC, procname, new_args, requester))
-	return superuser? (call(object, procname)(new_args)) : (WrapAdminProcCall(object, procname, new_args, requester))
+		if(superuser)
+			if(sdql_call_refused(null, procname, new_args, TRUE))
+				return null
+			return admin_global_call(procname, new_args)
+		return WrapAdminProcCall(GLOBAL_PROC, "/proc/[procname]", new_args, requester)
+	if(superuser)
+		if(sdql_call_refused(object, procname, new_args))
+			return null
+		return call_named_admin(object, procname, new_args)
+	return WrapAdminProcCall(object, procname, new_args, requester)
+
+/// The guard of a call named at run time, for a superuser's CALL: shows and logs a refusal (`named_call_admin_refusal()`).
+/datum/SDQL2_query/proc/sdql_call_refused(datum/object, procname, list/arguments, global_proc = FALSE)
+	var/refusal = global_proc ? admin_global_call_refusal(procname, arguments) : named_call_admin_refusal(object, procname, arguments)
+	if(!refusal)
+		return FALSE
+	to_chat(requester, span_warning("SDQL2: CALL refused: [refusal]"), type = MESSAGE_TYPE_WARNING)
+	log_admin("[key_name(requester)] SDQL2 CALL refused: [procname]: [refusal]")
+	return TRUE
 
 /// The range wrappers (_range, _view, ...) centre on the query's requester when the query names no centre.
 /datum/SDQL2_query/proc/sdql_center_default(procname, list/new_args)

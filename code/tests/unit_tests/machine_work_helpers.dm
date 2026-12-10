@@ -12,7 +12,7 @@
 		if(work.when && !condition_holds(M, work.when))
 			return TRUE
 		for(var/test in (islist(work.gate) ? work.gate : (work.gate ? list(work.gate) : null)))
-			if(!call(M, test)(null))
+			if(!call_named(M, test, null))
 				return TRUE
 		return test_step_machine(M) == PROCESS_KILL
 	return TRUE // no declared work: nothing runs
@@ -32,7 +32,7 @@
 	if(work.when && !condition_holds(M, work.when))
 		return FALSE
 	for(var/test in (islist(work.gate) ? work.gate : (work.gate ? list(work.gate) : null)))
-		if(!call(M, test)(null))
+		if(!call_named(M, test, null))
 			return FALSE
 	return TRUE
 

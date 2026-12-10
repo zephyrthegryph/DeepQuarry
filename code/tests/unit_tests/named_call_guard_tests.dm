@@ -1,0 +1,50 @@
+// The guard of a call named at run time (code/engine/kernel/named_calls.dm, runtime/docs/typed_contracts.md section 9): what it
+// admits and what it refuses. The probe's procs are taken as values here (PROC_REF), so they are in the generated table; its
+// `named_guard_unnamed()` is never taken as a value.
+
+/datum/named_guard_probe
+
+/datum/named_guard_probe/proc/named_guard_typed(datum/named_guard_probe/other, amount)
+	return amount
+
+/datum/named_guard_probe/proc/named_guard_unnamed(amount)
+	return amount
+
+/// A name taken as a value runs, with a fitting argument, null, or anything in an untyped parameter.
+/datum/unit_test/named_call_guard_admits
+
+/datum/unit_test/named_call_guard_admits/Run()
+	var/datum/named_guard_probe/P = new
+	var/name = TYPE_PROC_REF(/datum/named_guard_probe, named_guard_typed)
+	TEST_ASSERT_NULL(named_call_refusal(P, name, list(P, 3)), "a fitting argument is admitted")
+	TEST_ASSERT_NULL(named_call_refusal(P, name, list(null, "text")), "null fits a typed parameter; an untyped one takes anything")
+	TEST_ASSERT(call_named(P, name, P, 7) == 7, "call_named() runs the proc and returns its answer")
+	TEST_ASSERT(call_named_list(P, name, list(null, 9)) == 9, "call_named_list() runs the proc with the list as its arguments")
+	qdel(P)
+
+/// A name no code takes as a value, a receiver without the proc, a named argument and an argument of the wrong type are refused.
+/datum/unit_test/named_call_guard_refuses
+
+/datum/unit_test/named_call_guard_refuses/Run()
+	var/datum/named_guard_probe/P = new
+	var/datum/plain = new
+	var/name = TYPE_PROC_REF(/datum/named_guard_probe, named_guard_typed)
+	var/unnamed = "named_guard_unnamed"
+	TEST_ASSERT_NOTNULL(named_call_refusal(P, unnamed, list()), "a proc no code takes as a value is refused")
+	TEST_ASSERT_NOTNULL(named_call_refusal(plain, name, list()), "a receiver with no proc of that name is refused")
+	TEST_ASSERT_NOTNULL(named_call_refusal(P, name, list(plain)), "an argument that is not the parameter's declared type is refused")
+	TEST_ASSERT_NOTNULL(named_call_refusal(P, name, list("amount" = 1)), "a named argument is refused")
+	qdel(plain)
+	qdel(P)
+
+/// An admin's call: any proc with no arguments; with arguments only a proc the code takes as a value, never run with them dropped.
+/datum/unit_test/named_call_guard_admin
+
+/datum/unit_test/named_call_guard_admin/Run()
+	var/datum/named_guard_probe/P = new
+	var/unnamed = "named_guard_unnamed"
+	TEST_ASSERT_NULL(named_call_admin_refusal(P, unnamed, list()), "an admin may call any proc with no arguments")
+	TEST_ASSERT_NOTNULL(named_call_admin_refusal(P, unnamed, list(4)), "arguments to a proc no code takes as a value are refused")
+	TEST_ASSERT_NULL(named_call_admin_refusal(P, TYPE_PROC_REF(/datum/named_guard_probe, named_guard_typed), list(P, 4)), "arguments to a callable proc are checked and admitted")
+	TEST_ASSERT_NOTNULL(named_call_admin_refusal(P, TYPE_PROC_REF(/datum/named_guard_probe, named_guard_typed), list(4, 4)), "a mismatched argument is refused for an admin too")
+	qdel(P)

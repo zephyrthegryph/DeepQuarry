@@ -54,7 +54,7 @@ CAPABILITY_TYPE(floor_weld, CAP_FLOOR_WELD, /datum/capability/lib/floor_weld, ke
 /// The holder's own reaction to the rung's move, when it named one.
 /datum/capability/lib/floor_weld/proc/rung_moved(datum/act/op/A)
 	if(changed)
-		call(A.holder, changed)(A)
+		call_named(A.holder, changed, A)
 
 /datum/capability/lib/floor_weld/proc/bolt_message(datum/act/A)
 	var/obj/machinery/M = A.holder

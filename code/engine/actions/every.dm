@@ -66,7 +66,7 @@ PROC_SUMMARY(/proc/every_interval) // vars[] / call() dispatcher: the walk canno
 	var/datum/act/timer/T = every_context(holder, A, A ? A.source : holder, 0)
 	var/answer = 1 SECOND
 	try
-		answer = call(holder, interval)(T)
+		answer = call_named(holder, interval, T)
 	catch(var/exception/fault)
 		report_caught_exception(fault, "every() interval [interval] on [holder.type]; re-armed on the fallback")
 		answer = 1 SECOND

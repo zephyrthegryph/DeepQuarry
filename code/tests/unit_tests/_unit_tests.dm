@@ -468,6 +468,7 @@
 #include "medical_k_b_tests.dm"
 #include "msg_limb_token_tests.dm"
 #include "mutation_tests.dm"
+#include "named_call_guard_tests.dm"
 #include "dna_storage_tests.dm"
 #include "lesion_tests.dm"
 #include "drug_set_b_tests.dm"

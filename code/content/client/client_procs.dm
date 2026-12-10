@@ -531,7 +531,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 		log_access("Login gate: dropped the stale answer to [answer] for [ckey]: it was asked for connection #[serial], the client is on #[C.login_serial]")
 		return
 	var/list/context = length(args) > 6 ? args.Copy(7) : list()
-	call(C, answer)(arglist(list(result, error) + context))
+	call_named_list(C, answer, list(result, error) + context)
 
 /// The database ban check (moved here from world/IsBanned(), which can't wait on a query): the first login step. A ban disconnects
 /// the client; no ban (or a read that failed) goes on to the player record.
