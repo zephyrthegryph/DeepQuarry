@@ -41,4 +41,4 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/operation_compatibility)
 /// (held)? On a drag op (gesture(GESTURE_DRAG)) it is, whatever it is; and an atom that is no item is never in a hand, so whatever brought it
 /// (a drag answered by an op that does not pin one, a menu read for it), it was dragged.
 /proc/op_provider_dragged(datum/op_plan/P, atom/movable/provider)
-	return LAZYACCESS(P?.selects, "gesture") == GESTURE_DRAG || (provider && !isitem(provider))
+	return LAZYACCESS(P?.selects, "gesture") == GESTURE_DRAG || (provider && !op_item_like(provider))
