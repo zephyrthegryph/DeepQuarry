@@ -4957,3 +4957,36 @@ Tools, all in `data/`:
 - `c23restart.sh` (with one-shot)
 - `proof22.sh LABEL EXE test|prod SHAPES`
 - `tools/dmb/scripts/incremental_bench/stages.py DIR`
+
+#### Handover (lane 21 successor, 2026-12-10)
+
+State of `tools/dmb-incremental-21` (pool-c1), on top of the handover above (nothing landed by this agent yet):
+- b721a01aee4: the flaky `declaration_switch` test, explained (pre-existing: noted open on 2026-12-06 at line 1323). The
+  test runs "two processes" in one: the first daemon's request publishes its cache batch on a background flush after
+  the reply, flights are per process (`cache_flush`), and the stored predecessor tree is read without waiting for a
+  flight (`LazyDisk::snapshot_without_waiting`, `frontend_tree_disk::load_by_identity`). Under machine load the second
+  "daemon" started while the first flush ran, found no predecessor tree and compiled whole (the one-shot half already
+  joins its flushes, `build_keeping_patch_base`). A real new process never sees another's flight, and a daemon's exit
+  joins its flushes (`SpillOnExit`). Fix: the test joins the flushes where the previous process ends
+  (`previous_process_ended`, both tests of the file). Not yet run: loop it 30 times with the batch, and once with a
+  deliberately held flush to see the failure reproduce.
+- 4052a8fc59c, f2243fc50be: the inventory, the size and read estimate, the wiring plan (sections above).
+- f63c9548e88, f2243fc50be: dm-link stored parts (`session_store.rs`), `RetainedBindings::restored`, `session_snapshot`.
+- c4664fb804a: dmbc `link_session_store.rs` (file format, test), `BuildHost::restore_link_session` (called before
+  `procedure_memo`), the write in `spill_patch_bases` (exit and idle tiers), `.link` files under the spill eviction.
+  Decision: written when a session is dropped, not after every whole compile: with the patchers off every request is a
+  whole compile, and `to_parts` canonical-encodes every key's content (seconds of CPU and 0.1-0.2 GB of disk per write).
+- None of these four commits is compiled yet (cargo hold). The next cargo batch: `cargo check -p dmbc`, `cargo test -p
+  dm-link`, `cargo test -p dmbc --lib -- link_session_store declaration_switch` (the loop), then the full lib tests.
+
+Next, in order:
+1. Build the batch above; fix what it finds; loop `declaration_switch` (30 runs) and run the full `cargo test -p dmbc
+   --lib`; land b721a01aee4 with dbf91a4e704 (their proofs: e24d, e24d-p). Re-measure dbf91a4e704's `edit#3`: in q24d-2 it
+   was a cold rebuild (51.8 s; its log shows `memory admission: admitting ... cold build with 6.3 GB available`, the
+   session dropped under the loaded machine's memory pressure, not by the change); q25a re-runs it.
+2. `UnitLinkSource::stored_digest` (plan item 1): thread the record's `disk_id` (`dep_index::record_id`: the full key and
+   every read with its answer, so it determines the lowered artifact under one compiler) from the record that produced
+   the contribution (`lowering/symbolic_input.rs`, `RecordValue::Executable` at 312, 366, 410, 683) into the contribution
+   and its link source. Without it every restored unit is diffed, which is correct but not faster.
+3. Measure (plan item 4) and land the stored link session on its own with the stage tables. Then lazy unit admission,
+   compose state, init products, one-shot, as in "The restore that closes the gap".
