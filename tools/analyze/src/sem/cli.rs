@@ -100,6 +100,7 @@ pub fn run(args: &[String], root: &Path) -> ExitCode {
             ExitCode::SUCCESS
         }
         "annotate-as" => super::field_as::run(&sem, root, &args[1..]),
+        "annotate-kinds" => super::field_as::run_kinds(&sem, root, &args[1..]),
         "annotate-schema" => super::field_annotation::convert_run(&sem, root, &args[1..]),
         "oracle" => {
             let cfg_path = root.join("tools/analyze/oracle/spike.toml");
