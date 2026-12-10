@@ -19,7 +19,7 @@ use std::any::Any;
 
 /// Who adds a set of rows. A unit (with its argument-source helpers) and an initializer are keyed by their own link
 /// key; the base inventory sections by number.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum ContributorId {
     Base(u32),
     Keyed(Key),
@@ -37,6 +37,12 @@ pub trait ContributorSource: Send + Sync {
     /// diffed against its previous one past the rows both hold at the same place at either end, which are neither
     /// copied nor hashed. `None` (the default): the rows are read through `rows`.
     fn row_slices(&self) -> Option<RowSlices<'_>> {
+        None
+    }
+    /// A digest of exactly the rows this source adds (equal digests: equal rows), when the source can state one without
+    /// walking its rows. A restored session's contributor (`StoredSource`) is clean for a current source of the same
+    /// digest, without either side's rows being read. `None` (the default): such a contributor is diffed by its rows.
+    fn stored_digest(&self) -> Option<u128> {
         None
     }
 }
@@ -472,7 +478,7 @@ impl LinkSession {
                     let Some(previous) = self.contributors.get(&contributor.id).map(Arc::clone) else {
                         return Ok(None);
                     };
-                    if contributor.source.same_as(previous.as_ref()) {
+                    if store::same_source(contributor.source.as_ref(), previous.as_ref()) {
                         clean += 1;
                     } else {
                         dirty.push((position, Some(previous)));
@@ -485,7 +491,7 @@ impl LinkSession {
                 match self.contributors.get(&contributor.id) {
                     Some(previous) => {
                         found.push(contributor.id);
-                        if !contributor.source.same_as(previous.as_ref()) {
+                        if !store::same_source(contributor.source.as_ref(), previous.as_ref()) {
                             dirty.push((position, Some(Arc::clone(previous))));
                         } else {
                             clean += 1;
@@ -522,7 +528,7 @@ impl LinkSession {
                 match self.contributors.get(&contributor.id) {
                     Some(previous) => {
                         kept += 1;
-                        if !contributor.source.same_as(previous.as_ref()) {
+                        if !store::same_source(contributor.source.as_ref(), previous.as_ref()) {
                             dirty.push((position, Some(Arc::clone(previous))));
                         } else {
                             clean += 1;
@@ -1677,3 +1683,6 @@ pub fn compare(delta: &LinkTables, full: &LinkTables, limit: usize) -> Vec<Strin
 #[cfg(test)]
 #[path = "session_tests.rs"]
 mod tests;
+#[path = "session_store.rs"]
+mod store;
+pub use store::{SessionParts, StoredContributor, StoredSource};

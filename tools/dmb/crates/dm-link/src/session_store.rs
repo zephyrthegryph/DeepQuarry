@@ -1,0 +1,362 @@
+//! The link session as stored parts (doc `incremental_core.md`, "The restore that closes the gap", item 1): what a new
+//! process reads back so its first request applies a delta to the session a previous process left, instead of adding
+//! every contributor's rows again.
+//!
+//! The parts are flat and position-indexed: one sorted key column and parallel columns for each key's index, count and
+//! content, so a reader decodes them in bulk. Content is stored as canonical bytes (equality of `EntryContent` is
+//! canonical, so a restored key compares with a current contributor's content exactly as the live session compares).
+//! Each contributor is stored as the positions of the rows it added, with the digest its source stated
+//! (`ContributorSource::stored_digest`). A restored contributor is a `StoredSource`: a current source with the same digest
+//! is clean without its rows being walked; any other is diffed against the stored rows, as a live session diffs.
+//! Nothing here trusts the parts: `LinkSession::from_parts` checks every position and count, and the caller checks the
+//! file's identity and digests before it gets here.
+use super::*;
+
+/// No index, count or content at this key position.
+const NONE: u32 = u32::MAX;
+
+/// A contributor read back from stored parts: the rows it added and the digest its source stated.
+pub struct StoredSource {
+    digest: Option<u128>,
+    entries: Vec<Entry>,
+    spellings: Vec<(SymbolId, Arc<[u8]>)>,
+    slots: Vec<SlotAlias>,
+}
+impl ContributorSource for StoredSource {
+    fn rows(&self, rows: &mut LinkInventory) {
+        rows.entries.extend(self.entries.iter().cloned());
+        rows.spellings.extend(self.spellings.iter().cloned());
+        rows.slots.extend(self.slots.iter().copied());
+    }
+    fn same_as(&self, previous: &dyn ContributorSource) -> bool {
+        self.digest.is_some() && previous.stored_digest() == self.digest
+    }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+    fn row_slices(&self) -> Option<RowSlices<'_>> {
+        Some(RowSlices {
+            entries: &self.entries,
+            spellings: &self.spellings,
+            slots: &self.slots,
+        })
+    }
+    fn stored_digest(&self) -> Option<u128> {
+        self.digest
+    }
+}
+
+/// Whether the current source `new` adds exactly the rows `previous` added. A restored previous source is compared by the
+/// digest both state (the current source's own `same_as` knows nothing of stored sources); any other by `same_as`.
+pub(super) fn same_source(new: &dyn ContributorSource, previous: &dyn ContributorSource) -> bool {
+    match previous.as_any().downcast_ref::<StoredSource>() {
+        Some(stored) => stored.digest.is_some() && new.stored_digest() == stored.digest,
+        None => new.same_as(previous),
+    }
+}
+
+/// One stored contributor: its id, its source's digest, and its rows as positions in the parts' columns.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StoredContributor {
+    pub id: Option<ContributorId>,
+    pub digest: Option<u128>,
+    /// Key positions of its entries, in replay order (the content is the key's).
+    pub entries: Vec<u32>,
+    /// Spelling positions, in replay order (the bytes are the spelling's).
+    pub spellings: Vec<u32>,
+    pub slots: Vec<(SymbolId, SymbolId, SymbolId)>,
+}
+
+/// A link session's state, flat. The byte blobs (`content`, `spelling_bytes`) are left out of serde: a writer stores them
+/// raw, beside the encoded rest.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SessionParts {
+    /// Every key the session numbers or counts, sorted.
+    pub keys: Vec<Key>,
+    pub indexes: Vec<u32>,
+    pub refs: Vec<u32>,
+    /// Each key's content length in `content` (`NONE`: no content).
+    pub content_lengths: Vec<u32>,
+    #[serde(skip)]
+    pub content: Vec<u8>,
+    pub spelling_ids: Vec<SymbolId>,
+    pub spelling_refs: Vec<u32>,
+    pub spelling_lengths: Vec<u32>,
+    #[serde(skip)]
+    pub spelling_bytes: Vec<u8>,
+    pub symbol_uses: Vec<(SymbolId, u32)>,
+    pub slots: Vec<(SymbolId, (SymbolId, SymbolId), u32)>,
+    pub slot_targets: Vec<((SymbolId, SymbolId), u32)>,
+    /// Each table's assignment in index order, as (key position, index).
+    pub tables: Vec<Vec<(u32, u32)>>,
+    pub methods: u64,
+    pub fixed: Vec<(Key, u32)>,
+    pub orders: BTreeMap<Table, Vec<Key>>,
+    pub lead_orders: BTreeMap<Table, Vec<Key>>,
+    pub reserved_prefixes: BTreeMap<Table, u32>,
+    pub class_order: Option<Vec<u32>>,
+    pub strip_debug_ops: bool,
+    pub generation: u64,
+    /// The last applied request's contributors, in its replay order.
+    pub contributors: Vec<StoredContributor>,
+}
+
+fn sorted<K: Ord + Copy, V: Copy>(map: &ShardedMap<K, V>) -> Vec<(K, V)>
+where
+    K: std::hash::Hash + Eq,
+{
+    let mut all: Vec<(K, V)> = map.iter().map(|(key, value)| (*key, *value)).collect();
+    all.sort_unstable_by_key(|(key, _)| *key);
+    all
+}
+
+impl LinkSession {
+    /// The session's state as stored parts. Reads every contributor's rows (off the request path: the caller stores a
+    /// snapshot, `LinkSession::clone`, on a thread of its own). `None` when the state is not one a request left whole (a
+    /// held row whose key or spelling the session does not count).
+    pub fn to_parts(&self) -> Option<SessionParts> {
+        let mut keys: Vec<Key> = self.indexes.keys().chain(self.refs.keys()).copied().collect();
+        keys.sort_unstable();
+        keys.dedup();
+        let position: FxHashMap<Key, u32> = keys.iter().enumerate().map(|(at, key)| (*key, at as u32)).collect();
+        let mut parts = SessionParts {
+            indexes: Vec::with_capacity(keys.len()),
+            refs: Vec::with_capacity(keys.len()),
+            content_lengths: Vec::with_capacity(keys.len()),
+            ..SessionParts::default()
+        };
+        for key in &keys {
+            parts.indexes.push(self.indexes.get(key).copied().unwrap_or(NONE));
+            parts.refs.push(self.refs.get(key).copied().unwrap_or(NONE));
+            match self.content.get(key) {
+                Some(content) => {
+                    let start = parts.content.len();
+                    content.append_canonical(&mut parts.content);
+                    parts.content_lengths.push(u32::try_from(parts.content.len() - start).ok()?);
+                }
+                None => parts.content_lengths.push(NONE),
+            }
+        }
+        let mut spellings: Vec<(SymbolId, (Arc<[u8]>, u32))> =
+            self.spellings.iter().map(|(id, (bytes, refs))| (*id, (Arc::clone(bytes), *refs))).collect();
+        spellings.sort_unstable_by_key(|(id, _)| *id);
+        let spelling_position: FxHashMap<SymbolId, u32> =
+            spellings.iter().enumerate().map(|(at, (id, _))| (*id, at as u32)).collect();
+        for (id, (bytes, refs)) in &spellings {
+            parts.spelling_ids.push(*id);
+            parts.spelling_refs.push(*refs);
+            parts.spelling_lengths.push(u32::try_from(bytes.len()).ok()?);
+            parts.spelling_bytes.extend_from_slice(bytes);
+        }
+        parts.symbol_uses = sorted(&self.symbol_uses);
+        let mut slots: Vec<(SymbolId, (SymbolId, SymbolId), u32)> =
+            self.slots.iter().map(|(symbol, (target, refs))| (*symbol, *target, *refs)).collect();
+        slots.sort_unstable_by_key(|(symbol, _, _)| *symbol);
+        parts.slots = slots;
+        parts.slot_targets = sorted(&self.slot_targets);
+        for table in &self.tables {
+            let mut rows = Vec::with_capacity(table.len());
+            for (key, index) in table.iter() {
+                rows.push((*position.get(key)?, *index));
+            }
+            parts.tables.push(rows);
+        }
+        parts.methods = self.methods as u64;
+        parts.fixed = self.params.fixed.as_ref().clone();
+        parts.orders = self.params.orders.as_ref().clone();
+        parts.lead_orders = self.params.lead_orders.as_ref().clone();
+        parts.reserved_prefixes = self.params.reserved_prefixes.clone();
+        parts.class_order = self.class_order.as_ref().map(|order| order.to_vec());
+        parts.strip_debug_ops = self.strip_debug_ops;
+        parts.generation = self.generation;
+        for contributor in self.order.iter() {
+            let source = self.contributors.get(&contributor.id)?;
+            let mut inventory = LinkInventory::default();
+            source.rows(&mut inventory);
+            let mut stored = StoredContributor {
+                id: Some(contributor.id),
+                digest: source.stored_digest(),
+                ..StoredContributor::default()
+            };
+            for entry in inventory.entry_iter() {
+                stored.entries.push(*position.get(&entry.key)?);
+            }
+            for (id, _) in inventory.spelling_iter() {
+                stored.spellings.push(*spelling_position.get(&id)?);
+            }
+            stored.slots = inventory.slot_iter().map(|slot| (slot.symbol, slot.owner, slot.name)).collect();
+            parts.contributors.push(stored);
+        }
+        parts.keys = keys;
+        Some(parts)
+    }
+
+    /// The session stored as `parts`, with every contributor a `StoredSource`. Checks every position, length and count;
+    /// `Err` names the first inconsistency (the caller then builds the session from its contributors, as without parts).
+    pub fn from_parts(parts: SessionParts) -> Result<Self, String> {
+        let count = parts.keys.len();
+        if parts.indexes.len() != count || parts.refs.len() != count || parts.content_lengths.len() != count {
+            return Err("key columns of different lengths".into());
+        }
+        if parts.keys.windows(2).any(|pair| pair[0] >= pair[1]) {
+            return Err("keys not sorted".into());
+        }
+        if parts.tables.len() != TABLES.len() {
+            return Err("table count differs".into());
+        }
+        let mut contents: Vec<Option<EntryContent>> = Vec::with_capacity(count);
+        let mut through = 0usize;
+        for length in &parts.content_lengths {
+            if *length == NONE {
+                contents.push(None);
+                continue;
+            }
+            let end = through.checked_add(*length as usize).filter(|end| *end <= parts.content.len()).ok_or("content past its blob")?;
+            contents.push(Some(EntryContent::from(&parts.content[through..end])));
+            through = end;
+        }
+        if through != parts.content.len() {
+            return Err("content blob longer than its lengths".into());
+        }
+        let spelling_count = parts.spelling_ids.len();
+        if parts.spelling_refs.len() != spelling_count || parts.spelling_lengths.len() != spelling_count {
+            return Err("spelling columns of different lengths".into());
+        }
+        let mut spellings: Vec<Arc<[u8]>> = Vec::with_capacity(spelling_count);
+        let mut through = 0usize;
+        for (id, length) in parts.spelling_ids.iter().zip(&parts.spelling_lengths) {
+            let end = through
+                .checked_add(*length as usize)
+                .filter(|end| *end <= parts.spelling_bytes.len())
+                .ok_or("spelling past its blob")?;
+            let bytes = &parts.spelling_bytes[through..end];
+            if SymbolId::of_bytes(bytes) != *id {
+                return Err(format!("spelling {id:?} does not spell its id"));
+            }
+            spellings.push(Arc::from(bytes));
+            through = end;
+        }
+        if through != parts.spelling_bytes.len() {
+            return Err("spelling blob longer than its lengths".into());
+        }
+        let mut session = Self::default();
+        let mut indexes = Vec::new();
+        let mut refs = Vec::new();
+        let mut content = Vec::new();
+        for (at, key) in parts.keys.iter().enumerate() {
+            if parts.indexes[at] != NONE {
+                indexes.push((*key, parts.indexes[at]));
+            }
+            if parts.refs[at] != NONE {
+                refs.push((*key, parts.refs[at]));
+                let held = contents[at].clone().ok_or_else(|| format!("{key:?} is counted without content"))?;
+                content.push((*key, held));
+            } else if contents[at].is_some() {
+                return Err(format!("{key:?} has content and no count"));
+            }
+        }
+        session.indexes = indexes.into_iter().collect();
+        session.refs = refs.into_iter().collect();
+        session.content = content.into_iter().collect();
+        session.spellings = parts
+            .spelling_ids
+            .iter()
+            .zip(&spellings)
+            .zip(&parts.spelling_refs)
+            .map(|((id, bytes), refs)| (*id, (Arc::clone(bytes), *refs)))
+            .collect();
+        session.symbol_uses = parts.symbol_uses.iter().copied().collect();
+        session.slots = parts.slots.iter().map(|(symbol, target, refs)| (*symbol, (*target, *refs))).collect();
+        session.slot_targets = parts.slot_targets.iter().copied().collect();
+        session.slots_view = Arc::new(parts.slots.iter().map(|(symbol, target, _)| (*symbol, *target)).collect());
+        let mut tables: [Arc<Vec<(Key, u32)>>; 8] = Default::default();
+        for (slot, rows) in parts.tables.iter().enumerate() {
+            let mut table = Vec::with_capacity(rows.len());
+            for (at, index) in rows {
+                let key = *parts.keys.get(*at as usize).ok_or("table row past the keys")?;
+                if table_slot(key.table()) != slot || parts.indexes[*at as usize] != *index {
+                    return Err(format!("table row {key:?} at {index} is not the key's assignment"));
+                }
+                table.push((key, *index));
+            }
+            if table.windows(2).any(|pair| pair[0].1 >= pair[1].1) {
+                return Err("a table is not in index order".into());
+            }
+            tables[slot] = Arc::new(table);
+        }
+        session.tables = tables;
+        session.methods = usize::try_from(parts.methods).map_err(|_| "method count")?;
+        let mut fixed_by_table: [Vec<(Key, u32)>; 8] = Default::default();
+        for (key, index) in &parts.fixed {
+            fixed_by_table[table_slot(key.table())].push((*key, *index));
+        }
+        session.params = Params {
+            fixed: Arc::new(parts.fixed),
+            fixed_by_table: fixed_by_table.map(Arc::new),
+            orders: Arc::new(parts.orders),
+            lead_orders: Arc::new(parts.lead_orders),
+            reserved_prefixes: parts.reserved_prefixes,
+        };
+        session.class_order = parts.class_order.map(Arc::from);
+        session.strip_debug_ops = parts.strip_debug_ops;
+        session.generation = parts.generation;
+        let mut order = Vec::with_capacity(parts.contributors.len());
+        for stored in parts.contributors {
+            let id = stored.id.ok_or("a contributor without an id")?;
+            let mut entries = Vec::with_capacity(stored.entries.len());
+            for at in &stored.entries {
+                let at = *at as usize;
+                let key = *parts.keys.get(at).ok_or("a contributor row past the keys")?;
+                let content = contents[at].clone().ok_or_else(|| format!("{key:?} is held without content"))?;
+                entries.push(Entry { key, content });
+            }
+            let mut spelled = Vec::with_capacity(stored.spellings.len());
+            for at in &stored.spellings {
+                let at = *at as usize;
+                let bytes = spellings.get(at).ok_or("a contributor spelling past the spellings")?;
+                spelled.push((parts.spelling_ids[at], Arc::clone(bytes)));
+            }
+            let slots = stored.slots.iter().map(|(symbol, owner, name)| SlotAlias { symbol: *symbol, owner: *owner, name: *name }).collect();
+            let source: Arc<dyn ContributorSource> = Arc::new(StoredSource { digest: stored.digest, entries, spellings: spelled, slots });
+            if session.contributors.insert(id, Arc::clone(&source)).is_some() {
+                return Err(format!("contributor {id:?} stored twice"));
+            }
+            order.push(Contributor { id, source });
+        }
+        session.order = order.into();
+        session.bindings = Some(BindingTables::from_session(session.indexes.clone(), Arc::clone(&session.slots_view)));
+        session.check_counts()?;
+        Ok(session)
+    }
+
+    /// The counts the stored rows imply equal the stored counts (a contributor's rows and the session's counts were
+    /// written from one state; anything else is a damaged or foreign file).
+    fn check_counts(&self) -> Result<(), String> {
+        let mut refs: FxHashMap<Key, u32> = FxHashMap::default();
+        let mut spellings: FxHashMap<SymbolId, u32> = FxHashMap::default();
+        let mut slots: FxHashMap<SymbolId, u32> = FxHashMap::default();
+        for contributor in self.order.iter() {
+            let mut inventory = LinkInventory::default();
+            contributor.source.rows(&mut inventory);
+            for entry in inventory.entry_iter() {
+                *refs.entry(entry.key).or_default() += 1;
+            }
+            for (id, _) in inventory.spelling_iter() {
+                *spellings.entry(id).or_default() += 1;
+            }
+            for slot in inventory.slot_iter() {
+                *slots.entry(slot.symbol).or_default() += 1;
+            }
+        }
+        if refs.len() != self.refs.len() || refs.iter().any(|(key, count)| self.refs.get(key) != Some(count)) {
+            return Err("stored key counts differ from the stored rows".into());
+        }
+        if spellings.iter().any(|(id, count)| self.spellings.get(id).map(|(_, refs)| refs) != Some(count)) {
+            return Err("stored spelling counts differ from the stored rows".into());
+        }
+        if slots.iter().any(|(symbol, count)| self.slots.get(symbol).map(|(_, refs)| refs) != Some(count)) {
+            return Err("stored slot counts differ from the stored rows".into());
+        }
+        Ok(())
+    }
+}
