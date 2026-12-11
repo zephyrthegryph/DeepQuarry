@@ -433,7 +433,7 @@ fn top_level_params(rest: &str) -> Vec<String> {
 pub const GENERATED_FILE: &str = "code/engine/_generated/callable_procs.dm";
 
 /// The files whose procs may write `PLANNED_CALL()`: the plan dispatchers (the `open_call` lint's rule `planned`).
-pub const PLANNED_HOMES: &[&str] = &["code/engine/lifeforms/setup.dm", "code/engine/lifeforms/per_type.dm", "code/world/systems/atoms_init.dm", "code/engine/kernel/safe.dm", "code/engine/change/derived.dm", "code/engine/lifeforms/adjacency.dm", "code/library/datum/callback.dm", "code/host/helpers/sorts/__main.dm", "code/host/helpers/priority_queue.dm", "code/content/maps/map_resolvers.dm", "code/content/loot/loot.dm", "code/engine/state/shared_cache.dm", "code/defines/procs/astar.dm", "code/library/helpers/graphs/astar.dm", "code/engine/actions/hooks.dm", "code/engine/lifeforms/input.dm", "code/content/prompts/sequence.dm"];
+pub const PLANNED_HOMES: &[&str] = &["code/engine/lifeforms/setup.dm", "code/engine/lifeforms/per_type.dm", "code/world/systems/atoms_init.dm", "code/engine/kernel/safe.dm", "code/engine/change/derived.dm", "code/engine/lifeforms/adjacency.dm", "code/library/datum/callback.dm", "code/host/helpers/sorts/__main.dm", "code/host/helpers/priority_queue.dm", "code/content/maps/map_resolvers.dm", "code/content/loot/loot.dm", "code/engine/state/shared_cache.dm", "code/defines/procs/astar.dm", "code/library/helpers/graphs/astar.dm", "code/engine/actions/hooks.dm", "code/engine/lifeforms/input.dm", "code/content/prompts/sequence.dm", "code/library/capabilities/dispatch.dm"];
 
 /// The DM constant of a proc defined by `def` (a definition line up to its `(`): `/T/x` is `/T/proc/x`.
 fn proc_literal(def: &str) -> String {
