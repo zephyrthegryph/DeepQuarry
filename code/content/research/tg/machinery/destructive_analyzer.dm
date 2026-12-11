@@ -50,7 +50,7 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
 /obj/machinery/rnd/destructive_analyzer/proc/attach_experiment_handler()
 	//Destructive analysis
 	var/static/list/destructive_events = list(
-		/datum/notice/machinery_destructive_scan = TYPE_PROC_REF(/datum/experiment_handler, try_run_destructive_experiment),
+		/datum/notice/machinery_destructive_scan = then(TYPE_PROC_REF(/datum/experiment_handler, try_run_destructive_experiment)),
 	)
 
 	new /datum/experiment_handler(src, \

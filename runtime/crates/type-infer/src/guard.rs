@@ -41,7 +41,10 @@ pub struct Guard {
     pub planned: HashSet<u32>,
     /// The slot dispatchers (`slot_dispatchers()`): a planned dispatcher whose `PLANNED_CALL()` calls its own proc-ref slot
     /// (`safe_call()`) -> that slot's position (0-based). Its call is modelled at each call site, by the `PROC_REF()` the site gives.
-    pub slot_sites: HashMap<u32, usize>,
+    /// -> (the slot's position, the receiver's position: `None` when the receiver is the calling proc's src), both 0-based.
+    /// and the arguments it passes (`None`: everything after the slot; else the positions of its own parameters), and the position of
+    /// the list parameter it passes as `arglist(L)` (`with_actor(actor, target, proc_ref, list/call_args)`; `@4` in the table).
+    pub slot_sites: HashMap<u32, (usize, Option<usize>, Option<Vec<usize>>, Option<usize>)>,
 }
 
 #[derive(Clone, Debug)]
@@ -163,8 +166,18 @@ impl Guard {
                     match v.constant {
                         Const::Proc(q) => last = Some(q.0),
                         Const::Str(s) => {
-                            if let (Some(q), Ok(i)) = (last.take(), String::from_utf8_lossy(image.string(s)).parse::<usize>()) {
-                                g.slot_sites.insert(q, i.saturating_sub(1));
+                            let text = String::from_utf8_lossy(image.string(s)).into_owned();
+                            let mut it = text.split(':').map(|x| x.parse::<usize>());
+                            let (i, r) = (it.next(), it.next());
+                            let field = text.split(':').nth(2);
+                            let listed: Option<usize> = field.and_then(|l| l.strip_prefix('@')).and_then(|x| x.parse::<usize>().ok()).map(|x| x.saturating_sub(1));
+                            let passed: Option<Vec<usize>> = match field {
+                                Some("*") | None => None,
+                                Some(l) if l.starts_with('@') => None,
+                                Some(l) => Some(l.split(',').filter_map(|x| x.parse::<usize>().ok()).map(|x| x.saturating_sub(1)).collect()),
+                            };
+                            if let (Some(q), Some(Ok(i)), Some(Ok(r))) = (last.take(), i, r) {
+                                g.slot_sites.insert(q, (i.saturating_sub(1), r.checked_sub(1), passed, listed));
                             }
                         }
                         _ => {}

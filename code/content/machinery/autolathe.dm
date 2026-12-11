@@ -89,7 +89,7 @@ CAPABILITIES(/obj/machinery/autolathe)
 /// Its material store: every material, listed on examine; a sheet put in plays the loading animation.
 /obj/machinery/autolathe/proc/make_materials(current)
 	return new /datum/material_container(src, subtypesof(/datum/material), 0, MATCONTAINER_EXAMINE, \
-		container_events = list((/datum/notice/matcontainer_item_consumed) = TYPE_PROC_REF(/obj/machinery/autolathe, material_inserted)))
+		container_events = list((/datum/notice/matcontainer_item_consumed) = then(TYPE_PROC_REF(/obj/machinery/autolathe, material_inserted))))
 
 /obj/machinery/autolathe/proc/make_print_sound(current)
 	return new /datum/looping_sound/lathe_print(list(src), FALSE, TRUE)

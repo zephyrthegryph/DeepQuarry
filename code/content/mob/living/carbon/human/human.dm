@@ -919,9 +919,10 @@ CAPABILITIES(/datum/morph_review)
 	if(why_not())
 		retire()
 		return
-	run_step(PROC_REF(start_step))
+	run_review_step(PROC_REF(start_step))
 
-/datum/morph_review/proc/run_step(step, datum/act/request/A)
+/datum/morph_review/proc/run_review_step(step, datum/act/request/A)
+	PROC_SLOT(step)
 	var/datum/result/result = safe_call(step, A)
 	if(!result.ok)
 		stack_trace("morph step [step]: [result.error]")
@@ -935,7 +936,7 @@ CAPABILITIES(/datum/morph_review)
 	open_request(src, /datum/prompt/color/morph, PROC_REF(facial_color_picked), answerer = actor, question = "Please select facial hair color.", default = actor.looks.facial_color)
 
 /datum/morph_review/proc/facial_color_picked(datum/act/request/A)
-	run_step(PROC_REF(facial_color_picked_step), A)
+	run_review_step(PROC_REF(facial_color_picked_step), A)
 
 /datum/morph_review/proc/facial_color_picked_step(datum/act/request/A)
 	if(!accept_or_skip(A))
@@ -945,7 +946,7 @@ CAPABILITIES(/datum/morph_review)
 	open_request(src, /datum/prompt/color/morph, PROC_REF(hair_color_picked), answerer = actor, question = "Please select hair color.", default = actor.looks.hair_color)
 
 /datum/morph_review/proc/hair_color_picked(datum/act/request/A)
-	run_step(PROC_REF(hair_color_picked_step), A)
+	run_review_step(PROC_REF(hair_color_picked_step), A)
 
 /datum/morph_review/proc/hair_color_picked_step(datum/act/request/A)
 	if(!accept_or_skip(A))
@@ -955,7 +956,7 @@ CAPABILITIES(/datum/morph_review)
 	open_request(src, /datum/prompt/color/morph, PROC_REF(eye_color_picked), answerer = actor, question = "Please select eye color.", default = actor.looks.eyes_color)
 
 /datum/morph_review/proc/eye_color_picked(datum/act/request/A)
-	run_step(PROC_REF(eye_color_picked_step), A)
+	run_review_step(PROC_REF(eye_color_picked_step), A)
 
 /datum/morph_review/proc/eye_color_picked_step(datum/act/request/A)
 	if(!accept_or_skip(A))
@@ -965,7 +966,7 @@ CAPABILITIES(/datum/morph_review)
 	open_request(src, /datum/prompt/choice/morph, PROC_REF(hair_picked), answerer = actor, question = "Please select hair style", choices = hairs)
 
 /datum/morph_review/proc/hair_picked(datum/act/request/A)
-	run_step(PROC_REF(hair_picked_step), A)
+	run_review_step(PROC_REF(hair_picked_step), A)
 
 /datum/morph_review/proc/hair_picked_step(datum/act/request/A)
 	if(!accept_or_skip(A))
@@ -975,7 +976,7 @@ CAPABILITIES(/datum/morph_review)
 	open_request(src, /datum/prompt/choice/morph, PROC_REF(facial_picked), answerer = actor, question = "Please select facial style", choices = fhairs)
 
 /datum/morph_review/proc/facial_picked(datum/act/request/A)
-	run_step(PROC_REF(facial_picked_step), A)
+	run_review_step(PROC_REF(facial_picked_step), A)
 
 /datum/morph_review/proc/facial_picked_step(datum/act/request/A)
 	if(!accept_or_skip(A))
@@ -985,7 +986,7 @@ CAPABILITIES(/datum/morph_review)
 	open_request(src, /datum/prompt/choice/morph, PROC_REF(gender_picked), answerer = actor, question = "Please select gender.", choices = list("Male", "Female", "Neutral"), buttons = TRUE)
 
 /datum/morph_review/proc/gender_picked(datum/act/request/A)
-	run_step(PROC_REF(gender_picked_step), A)
+	run_review_step(PROC_REF(gender_picked_step), A)
 
 /datum/morph_review/proc/gender_picked_step(datum/act/request/A)
 	if(accept_or_skip(A))

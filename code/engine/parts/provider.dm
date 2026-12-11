@@ -218,7 +218,7 @@
 
 /datum/capability
 	/// The provides() entries (centry) of activation_plan(src), in order, made on first use (activation_provides()).
-	var/list/provides_plan
+	var/tmp/list/provides_plan
 
 /// The provides() entries of a definition's expansion. The plan is built once per interned definition, so its provides are too: a provider read
 /// walks only them, not every entry of every activation the holder has.

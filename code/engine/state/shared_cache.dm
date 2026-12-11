@@ -23,7 +23,7 @@ SHARED_CACHE_GLOBAL(shared_cache_uid_counter = 0)
 /datum/shared_cache
 	/// The declared name (the store is the global `_scs_<name>`).
 	var/name
-	/// Proc path called on a miss.
+	/// Proc path called on a miss: a proc-ref slot field, set only from New()'s slot (the proc_slots lint), so no guard.
 	var/builder
 	/// The SC_* policy list (null: SC_NEVER).
 	var/list/policy
@@ -49,9 +49,10 @@ SHARED_CACHE_GLOBAL(shared_cache_uid_counter = 0)
 	/// entries (invalidate(), and a bounded cache's generation turn), so it stays bounded too.
 	var/list/interned
 
-/datum/shared_cache/New(name, builder, list/policy, max_entries as num, flags as num)
+/datum/shared_cache/New(name, build_proc, list/policy, max_entries as num, flags as num)
+	PROC_SLOT(build_proc)
 	src.name = name
-	src.builder = builder
+	builder = build_proc
 	src.policy = policy
 	src.max_entries = max_entries
 	src.flags = flags
@@ -98,7 +99,7 @@ PROC_SUMMARY(/datum/shared_cache/proc/miss) // vars[] / call() dispatcher: the w
 	if(!active)
 		activate()
 	BOOT_PHASE_BEGIN(bp_build)
-	var/value = (length(args) > 1) ? call(builder)(arglist(args.Copy(2))) : call(builder)(key)
+	var/value = (length(args) > 1) ? PLANNED_CALL_GLOBAL(builder)(arglist(args.Copy(2))) : PLANNED_CALL_GLOBAL(builder)(key)
 	BOOT_PHASE_END(bp_build, "shared_cache build: [name]", null)
 	builds++
 	if(!value)
@@ -134,7 +135,7 @@ PROC_SUMMARY(/datum/shared_cache/proc/miss) // vars[] / call() dispatcher: the w
 		return store[index]
 	if(!active)
 		activate()
-	var/value = call(builder)(index)
+	var/value = PLANNED_CALL_GLOBAL(builder)(index)
 	builds++
 	if(index > length(store))
 		store.len = index

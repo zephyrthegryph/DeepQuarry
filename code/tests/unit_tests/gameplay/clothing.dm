@@ -45,11 +45,13 @@
 	TEST_ASSERT(south, "a tail and a uniform are drawn facing south ([json_encode(drawn_layers(H))])")
 	TEST_ASSERT(south[1] < south[2], "facing south the tail ([south[1]]) is drawn under the uniform ([south[2]])")
 
-/// The drawn layers of the tail and of the uniform on `H` (both must be among its overlays), or null.
+/// The drawn layers of the tail copy that shows in `H`'s facing and of the uniform (both must be among its overlays), or null.
+/// The tail is drawn once on each tail layer, each copy holding only the frames of its facings (tail_look()), so the copy that shows
+/// is the one on get_tail_layer(); a clip-masked tail has one copy, found by the fallback.
 /datum/unit_test/gameplay/tail_over_uniform/proc/tail_and_uniform(mob/living/carbon/human/H)
 	var/image/uniform = H.look_layers()[UNIFORM_LAYER]
 	var/image/tail
-	for(var/index in list(TAIL_UPPER_LAYER, TAIL_UPPER_LAYER_HIGH, TAIL_UPPER_LAYER_LOW, TAIL_LOWER_LAYER))
+	for(var/index in list(H.get_tail_layer(), TAIL_UPPER_LAYER, TAIL_UPPER_LAYER_HIGH, TAIL_UPPER_LAYER_LOW, TAIL_LOWER_LAYER))
 		if(H.look_layers()[index])
 			tail = H.look_layers()[index]
 			break

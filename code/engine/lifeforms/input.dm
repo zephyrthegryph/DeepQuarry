@@ -9,7 +9,7 @@
 //	CAPABILITIES(/atom/movable/screen/radial/slice)
 //		hover(PROC_REF(slice_hovered))                          // x(A) on enter and exit: A.entered
 //
-//	with_actor(user, CALLBACK(target, TYPE_PROC_REF(/datum, vv_edit_var), name, value))   // admin and callback code: runs it as `user`
+//	with_actor(user, target, TYPE_PROC_REF(/datum, vv_edit_var), list(name, value))   // admin and callback code: runs it as `user`
 //
 // There is one input path. BYOND's native mouse callbacks are overridden in one place, code/engine/kernel/entry.dm: each reads `usr` once, builds a typed
 // /datum/input_event with the actor in it and hands it to input_submit(). When the event resolves (on the spot, or later from the inbox, the same code)
@@ -21,8 +21,9 @@
 // tooltip(PROC_REF(x)): x(mob/user) answers list(title, content) or the content alone (the holder's name is the title); the tooltip opens on
 // enter and closes on exit (openToolTip(), closeToolTip()). `theme =` picks a tooltip theme.
 //
-// with_actor(actor, CALLBACK(...)) runs a callback with `actor` as the acting mob for the code below it that still reads usr: BYOND's own
-// procs (input(), alert(), browse() through them) and legacy procs not yet converted. It is the engine's one writer of usr.
+// with_actor(actor, target, PROC_REF(x), list(args)) calls x with `actor` as the acting mob for the code below it that still reads usr
+// (with_actor_callback(actor, CALLBACK(...)) for a callback datum): BYOND's own procs (input(), alert(), browse() through them) and legacy
+// procs not yet converted. The two are the engine's one writer of usr.
 
 /proc/click_on(handler)
 	return entry_make(ENTRY_INPUT, "input:[INPUT_CLICK_ON]", list("input" = INPUT_CLICK_ON, "handler" = handler))
@@ -135,19 +136,29 @@
 	user.open_declared_tooltip(holder, params, title, content, theme || "")
 	return TRUE
 
-/// Runs `callback` with `actor` as the acting mob (usr) for the procs below it that still read it; restores the previous one. Returns the
-/// callback's result.
-/proc/with_actor(mob/actor, datum/actor_callback/callback, ...)
+/// Calls `proc_ref` on `target` (GLOBAL_PROC for a global proc) with `call_args`, `actor` being the acting mob (usr) for the procs below it
+/// that still read it; restores the previous one. Returns the call's result. proc_ref is a proc-ref slot: PROC_REF(x), TYPE_PROC_REF(T, x),
+/// GLOBAL_PROC_REF(x) or a slot its caller forwards (the proc_slots lint), so the call is planned, not guarded.
+/proc/with_actor(mob/actor, target, proc_ref, list/call_args)
+	PROC_SLOT(proc_ref)
 	var/mob/previous = usr
 	usr = actor
 	try
-		if(istype(callback))
-			. = length(args) > 2 ? callback.invoke_actor(arglist(args.Copy(3))) : callback.invoke_actor()
-		else // with_actor(actor, target, proc_ref, args...): the same without a callback datum (GLOBAL_PROC as the target for a global proc)
-			var/target = callback
-			var/proc_ref = args[3]
-			var/list/rest = args.Copy(4)
-			. = target == GLOBAL_PROC ? call(proc_ref)(arglist(rest)) : call_named_list(target, proc_ref, rest)
+		if(target == GLOBAL_PROC)
+			. = PLANNED_CALL_GLOBAL(proc_ref)(arglist(call_args))
+		else
+			. = PLANNED_CALL(target, proc_ref)(arglist(call_args))
+	catch(var/exception/e)
+		usr = previous
+		throw e
+	usr = previous
+
+/// with_actor() for a callback datum: runs `callback` (with `call_args` after its own) as `actor`. Returns the callback's result.
+/proc/with_actor_callback(mob/actor, datum/actor_callback/callback, list/call_args)
+	var/mob/previous = usr
+	usr = actor
+	try
+		. = callback.invoke_actor(arglist(call_args || list()))
 	catch(var/exception/e)
 		usr = previous
 		throw e

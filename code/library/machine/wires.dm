@@ -534,7 +534,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	return S
 
 /// A signaler on a wire went off: its wire takes a pulse.
-/datum/cap_data/wires/proc/signaled(obj/item/assembly/signaler/S) as num
+/datum/cap_data/wires/proc/signaled(obj/item/assembly/signaler/S)
 	for(var/color in assemblies)
 		if(assemblies[color] == S)
 			pulse_wire(colors[color])

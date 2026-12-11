@@ -49,6 +49,7 @@
 	var/mob/user
 
 /datum/callback/New(thingtocall, proctocall, ...)
+	PROC_SLOT(proctocall)
 	if (thingtocall && thingtocall != GLOBAL_PROC) // object starts as GLOBAL_PROC
 		rel_set(src, nameof(object), thingtocall)
 	delegate = proctocall
@@ -59,6 +60,7 @@
 		rel_set(src, nameof(user), actor)
 
 /world/proc/ImmediateInvokeAsync(thingtocall, proctocall, ...)
+	PROC_SLOT(proctocall)
 	set waitfor = FALSE // ALLOW(scheduler): INVOKE_ASYNC primitive (goes with the last INVOKE_ASYNC caller)
 
 	if (!thingtocall)
@@ -66,10 +68,10 @@
 
 	var/list/calling_arguments = length(args) > 2 ? args.Copy(3) : null
 
-	if (thingtocall == GLOBAL_PROC)
-		call(proctocall)(arglist(calling_arguments))
+	if (thingtocall == GLOBAL_PROC) // proctocall is a proc-ref slot: no guard
+		PLANNED_CALL_GLOBAL(proctocall)(arglist(calling_arguments))
 	else
-		call_named_list(thingtocall, proctocall, calling_arguments)
+		PLANNED_CALL(thingtocall, proctocall)(arglist(calling_arguments))
 
 /datum/callback/proc/Invoke(...)
 	if(!input_actor())
@@ -87,9 +89,10 @@
 			calling_arguments = calling_arguments + args //not += so that it creates a new list so the arguments list stays clean
 		else
 			calling_arguments = args
+	// delegate is a proc-ref slot field (filled only by New()'s slot: the proc_slots lint), so no guard.
 	if (object == GLOBAL_PROC)
-		return call(delegate)(arglist(calling_arguments))
-	return call_named_list(object, delegate, calling_arguments)
+		return PLANNED_CALL_GLOBAL(delegate)(arglist(calling_arguments))
+	return PLANNED_CALL(object, delegate)(arglist(calling_arguments))
 
 //copy and pasted because fuck proc overhead
 /datum/callback/proc/InvokeAsync(...)
@@ -110,14 +113,15 @@
 			calling_arguments = calling_arguments + args //not += so that it creates a new list so the arguments list stays clean
 		else
 			calling_arguments = args
+	// delegate is a proc-ref slot field (filled only by New()'s slot: the proc_slots lint), so no guard.
 	if (object == GLOBAL_PROC)
-		return call(delegate)(arglist(calling_arguments))
-	return call_named_list(object, delegate, calling_arguments)
+		return PLANNED_CALL_GLOBAL(delegate)(arglist(calling_arguments))
+	return PLANNED_CALL(object, delegate)(arglist(calling_arguments))
 
 // Makes a call in the context of a different usr
 // Use sparingly
 /world/proc/PushUsr(mob/M, datum/callback/CB)
-	return with_actor(M, CB)
+	return with_actor_callback(M, CB)
 
 /// GLOBAL_PROC, the datum this callback calls, or null once that datum is deleted.
 /datum/callback/proc/target_object()

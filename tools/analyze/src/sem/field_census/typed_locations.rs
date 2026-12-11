@@ -184,7 +184,7 @@ impl ParamStatic {
                         slot_files.entry(file.to_string()).or_default().insert(pname.clone());
                     }
                     // A slot dispatcher's own-slot call: which of its parameters it forwards to which argument of the called proc.
-                    let own_slot = slot_dispatchers.iter().find(|(d, _)| *d == lit).and_then(|(_, pos)| v.parameters.get(pos - 1).map(|p| (pos - 1, p.name.to_string())));
+                    let own_slot = slot_dispatchers.iter().find(|(d, _, _, _, _)| *d == lit).and_then(|(_, pos, _, _, _)| v.parameters.get(pos - 1).map(|p| (pos - 1, p.name.to_string())));
                     let own_slots: Vec<(usize, String)> = slots.get(pname.as_str()).cloned().unwrap_or_default();
                     if let Some(code) = v.code.as_ref() {
                         crate::sem::ast::walk_block(code, &mut |e, line| {

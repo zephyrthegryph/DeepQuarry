@@ -50,6 +50,7 @@
 	return "echo:[arg]"
 
 /datum/e6_probe_owner/proc/call_safely(proc_ref, arg)
+	PROC_SLOT(proc_ref)
 	return safe_call(proc_ref, arg)
 
 /datum/unit_test/kernel_request_answered

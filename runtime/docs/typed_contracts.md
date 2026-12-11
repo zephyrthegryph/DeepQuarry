@@ -420,7 +420,7 @@ one guarded dispatch path whose guard the analysis can trust.
   it as a value (`callable_paths()`), and each argument only when it fits its parameter's declared object or list type (null always
   fits; an untyped parameter takes anything). Anything else is a `CRASH` (a logged runtime), never a silent coerce or a dropped argument.
   The `open_call` lint's `unguarded` rule rejects a raw `call(x, name)` by a computed name (hard, no ALLOW); its `guarded` rule counts the
-  game's guarded calls under a shrink-only ceiling (205).
+  game's guarded calls under a shrink-only ceiling (188).
 - **The admin's calls** (Call Proc, SDQL `CALL`): any proc of the receiver with no arguments; with arguments only a proc the code takes as a
   value, each argument checked. A call with arguments to any other proc is refused, the admin told why, and `log_admin()` records it: never
   run with its arguments dropped (the ruling).
@@ -502,10 +502,29 @@ never builds the other rows.
 | one cached lookup per call | 6.1 s of 110.2 s | 4.6 s |
 | direct global initializers, bucketed tables, slots on the entry constructors | 1.38 s of 123.7 s | 0.67 s |
 | and `call_output()`, `adjacency()` as slots | **0.90 s** of 196.4 s | 0.30 s |
+| the second batch below (pinned to 2 cores) | **0.87 s** of 162.3 s | 0.26 s |
 
 The last boot ran on a loaded machine (196 s profiled for the same 127 s of CPU), which inflates every figure, the guard's included.
 What remains is `hook_call()` (0.32 s), `build_type_list()` (0.32 s, a builder reached through a shared cache, so its name is not a
 slot) and `op_pure_call()` (0.09 s): 44 386 guarded calls where the boot made 547 562.
+
+The second batch (lane 6, written by reading, measured once at its end) takes the 245 by-name calls the solve still left dynamic, bucket
+by bucket. `safe_call()`'s `proc_ref` is a slot (its 75 rows traced to its `arglist()`), and so are the review flows' steps
+(`run_review_step(step)`); the three sites whose step name arrives as prompt data call `safe_call_named()`, through the guard.
+`/datum/callback`'s `New(thingtocall, proctocall)` and `INVOKE_ASYNC` take slots, the sorts' comparator, the priority queue's, the
+shared cache's builder, the A* searches' turf procs, `map_resolver()`'s resolver, `map_resolve_later()`'s and `loot()`'s hook likewise.
+Where the slot is stored for later the var is a **slot field**: its slot proc assigns it from the slot (`delegate = proctocall`, `sorter.cmp
+= cmp` through a typed local), the lint refuses any other write, and the generated `set_var_by_name()` refuses it by name, so the
+dispatcher reading it (`Invoke()`, `miss()`, the sorts) needs no guard. A type's `New()` is a slot proc of its own type (`New@<type>`),
+judged at each `new` of it, a var initializer's included. The pathfinding searches no longer call by name at all: their
+`adjacency_call` / `heuristic_call` vars and the context datum were never set at run time, so each `search()` names its fixed proc (121
+rows). The slot dispatchers' generated row gives the slot, the receiver and the arguments passed (`"<slot>:<receiver>:<args>"`), so
+`Interp::slot_site_call` calls the slot's procs on the right object with the right arguments. Left guarded: `then()`'s handler (its
+tables of handlers keyed by event: `container_events[event_path]`, `experiment_events[...]`), `type_list()`'s builder (reached through
+the shared cache's `arglist()`), and the truly external names (admin Call Proc, NTSL, SDQL, topic). `loot_decl.hook` and
+`map_resolver_info.resolver` are filled from entry arguments, not from a slot, so they are not slot fields and stay writable by name.
+After the batch the solve leaves 101 by-name calls dynamic (from 245); 68 of them trace to `with_actor()`'s `arglist(args.Copy(4))`,
+the new first unknown. The guard's cost barely moved (the boot's guarded calls are `hook_call()`'s `then()` handlers).
 
 **Built after (lane 6, the same landing): change 7, a capability's callback field is a closed set of procs.** `fabricator.dm`'s
 `run.build_time = build_time ? call_named(M, build_time, D) : D.construction_time` was an unproven store (`typed_stores` baseline
@@ -545,3 +564,35 @@ The two builders whose field list is made at run time call the by-name boundary 
 
 The prompt fields recover 105 of the rows; the rest of the 343 stay unproven because some caller passes a value the census cannot
 prove (an untyped local, a by-name read), and the census now names that caller instead of a run-time test hiding it.
+
+## 10. Built: the then() and with_actor() slots (lane 6, 2026-12-11)
+
+The batch after section 9 takes the two guarded callers it left. **`then()` and `adjusts_with()` take a proc-ref slot**, so
+`hook_call()` is a planned dispatcher: a `GLOBAL_PROC_REF` runs as `PLANNED_CALL_GLOBAL`, a `CAP_PROC()` as `PLANNED_CALL(A.cap, ...)` and
+a `PROC_REF` as `PLANNED_CALL(A.holder, ...)`, each bounded by type-infer by the callable names on the holder's or the capability's class.
+`CAP_PROC(x)` stays the one way to name a capability proc; the `proc_slots` lint takes it as a literal and refuses any hand-built
+`"cap:"` text (rule `cap_name`). The tables of handlers keyed by event (`container_events`, `experiment_events`, the material
+container's and the proximity monitor's) now hold built `then()` parts, not names, so every `then()` call site gives a literal.
+**`with_actor(actor, target, proc_ref, list/call_args)`** has a slot and explicit forwarded arguments (`@n` in the slot dispatcher row:
+`arglist()` of list parameter n), so `call_on_owner()`'s name is known; a callback goes through `with_actor_callback()`. The prompt steps
+are `ask_call(PROC_REF(x))` records, and `ask_sequence_begin()`'s, `ask_steps()`'s and `ask_admin()`'s `on_done` / `on_stop` are slots.
+Tests call BYOND's built-in mouse procs through global `test_input_<Proc>()` helpers (the native compiler cannot take a
+`TYPE_PROC_REF(/atom, Click)`).
+
+| measured once at the end | before (section 9) | after |
+|---|---:|---:|
+| by-name calls the solve leaves dynamic (`today-nolists`, `DynamicCall` rows) | 101 | **97** |
+| guarded call sites that rely on the guard (type-infer) | 217 | **212** |
+| `open_call` guarded ceiling (`lint_scopes.toml`) | 188 | **183** |
+| guard overhead in the profiled boot (admission and tables) | 0.87 s of 162.3 s | **0.35 s** of 91.1 s |
+| the dispatch procs' own frames | 0.26 s | 0.12 s |
+| params proven, without / with tests (`typed-locations`) | - / 15 417 of 93 483 | 9 074 of 90 424 / **16 415** of 95 062 |
+
+`hook_call()` no longer appears among the guard's callers; what remains is `build_type_list()` (0.17 s, reached through the shared
+cache's `arglist()`), `op_pure_call()` (0.06 s) and `stat_call()` (0.03 s). The 68 dynamic calls that traced to `with_actor()`'s
+`arglist(args.Copy(4))` are bounded now; 66 of the 97 left trace to **`deferred_run()`'s `arglist(call_args)`** (`code/engine/time/handles.dm`,
+a stored deferred-call spec), the new first unknown, which is also the largest first-unknown site of the whole solve (117 860 locations).
+Left as they were, on purpose: `lookup_read_binding.rebind` and `lazy_field_write` (3 and 2 dynamic calls) read their proc names from
+tables (`spec[...]`, `row[...]`), not from a slot, and `loot_decl.hook` / `map_resolver_info.resolver` are filled from entry arguments.
+The analyzer's one unparsed proc body (`/datum/benchmark/map_plan_cost/Run()`, `new row[1](at)`, the same on master) now makes the
+turf through a local.

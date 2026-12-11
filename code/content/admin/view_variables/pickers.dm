@@ -18,8 +18,8 @@
 /datum/ask_sequence/picker/type_pick/initial_steps()
 	return list(
 		question_step("filter", /datum/prompt/text, question = "Enter type to find (blank for all, cancel to cancel)", title = "Search for type"),
-		PROC_REF(choose_match),
-		PROC_REF(resolve_match))
+		ask_call(PROC_REF(choose_match)),
+		ask_call(PROC_REF(resolve_match)))
 
 /datum/ask_sequence/picker/type_pick/proc/choose_match()
 	var/list/pool = matches
@@ -46,7 +46,7 @@
 	var/mode
 
 /datum/ask_sequence/picker/subtype_pick/initial_steps()
-	return list(PROC_REF(ask_mode), PROC_REF(read_mode))
+	return list(ask_call(PROC_REF(ask_mode)), ask_call(PROC_REF(read_mode)))
 
 /datum/ask_sequence/picker/subtype_pick/proc/ask_mode()
 	if(!ispath(target_type))
@@ -75,7 +75,7 @@
 	var/parse
 
 /datum/ask_sequence/picker/parse_vars/initial_steps()
-	return list(PROC_REF(ask_parse), PROC_REF(read_parse))
+	return list(ask_call(PROC_REF(ask_parse)), ask_call(PROC_REF(read_parse)))
 
 /datum/ask_sequence/picker/parse_vars/proc/ask_parse()
 	set_result(list())
@@ -111,10 +111,10 @@
 /datum/ask_sequence/picker/icon_pick/initial_steps()
 	return list(
 		question_step("source_choice", /datum/prompt/choice, question = "Do you wish to pick an icon from file?", title = "File picker icon", choices = list("Yes", "No"), buttons = TRUE),
-		PROC_REF(ask_source),
-		PROC_REF(read_path),
-		PROC_REF(ask_custom),
-		PROC_REF(ask_details))
+		ask_call(PROC_REF(ask_source)),
+		ask_call(PROC_REF(read_path)),
+		ask_call(PROC_REF(ask_custom)),
+		ask_call(PROC_REF(ask_details)))
 
 /datum/ask_sequence/picker/icon_pick/proc/ask_source()
 	if(source_choice == "Yes")
@@ -155,7 +155,7 @@
 		question_step("icon_dir", /datum/prompt/choice, question = "Pick icon dir", title = "dir", choices = list("North", "East", "South", "West"), default = "South"),
 		question_step("icon_frame", /datum/prompt/number, question = "Pick icon frame", title = "frame"),
 		question_step("icon_moving", /datum/prompt/choice, question = "Pick icon moving", title = "moving", choices = list("Both", "Movement only", "Non-Movement Only"), default = "Both"),
-		PROC_REF(build_icon)))
+		ask_call(PROC_REF(build_icon))))
 	return null
 
 /datum/ask_sequence/picker/icon_pick/proc/build_icon()
@@ -201,7 +201,7 @@
 	var/list/item
 
 /datum/ask_sequence/picker/vv_pick/initial_steps()
-	return list(PROC_REF(ask_class), PROC_REF(open_class))
+	return list(ask_call(PROC_REF(ask_class)), ask_call(PROC_REF(open_class)))
 
 /datum/ask_sequence/picker/vv_pick/finish()
 	if(done)
@@ -297,7 +297,7 @@
 		if(VV_TYPE)
 			add_steps(list(
 				question_step("typed", /datum/prompt/text, question = "Enter type:", title = "Type", default = current_value),
-				PROC_REF(read_typed)))
+				ask_call(PROC_REF(read_typed))))
 		if(VV_ATOM_REFERENCE)
 			ref_matches = GLOBAL_TABLE_GET(get_fancy_list_of_atom_types)
 			add_reference_steps()
@@ -310,7 +310,7 @@
 		if(VV_CLIENT)
 			add_steps(list(question_step("value", /datum/prompt/choice, question = "Select reference:", title = "Reference", choices = GLOB.clients, default = current_value)))
 		if(VV_FILE)
-			add_steps(list(PROC_REF(ask_file)))
+			add_steps(list(ask_call(PROC_REF(ask_file))))
 		if(VV_ICON)
 			return ask_child(/datum/ask_sequence/picker/icon_pick, "value", list("pick_only" = TRUE))
 		if(VV_MARKED_DATUM)
@@ -321,25 +321,25 @@
 			if(isnull(get("value")))
 				return ASK_STOP
 		if(VV_PROCCALL_RETVAL)
-			add_steps(list(PROC_REF(ask_proccall), PROC_REF(need_value)))
+			add_steps(list(ask_call(PROC_REF(ask_proccall)), ask_call(PROC_REF(need_value))))
 		if(VV_NEW_ATOM)
-			add_steps(list(PROC_REF(ask_new_atom_type), PROC_REF(make_new_atom)))
+			add_steps(list(ask_call(PROC_REF(ask_new_atom_type)), ask_call(PROC_REF(make_new_atom))))
 		if(VV_NEW_DATUM)
-			add_steps(list(PROC_REF(ask_new_datum_type), PROC_REF(make_new_datum)))
+			add_steps(list(ask_call(PROC_REF(ask_new_datum_type)), ask_call(PROC_REF(make_new_datum))))
 		if(VV_NEW_TYPE)
 			add_steps(list(
 				question_step("typed", /datum/prompt/text, question = "Enter type:", title = "Type", default = current_value),
-				PROC_REF(read_typed),
-				PROC_REF(make_new_typed)))
+				ask_call(PROC_REF(read_typed)),
+				ask_call(PROC_REF(make_new_typed))))
 		if(VV_NEW_LIST)
 			value_type = /list
 			add_steps(list(
 				question_step("populate", /datum/prompt/choice, question = "Would you like to populate the list", title = "Populate List?", choices = list("Yes", "No"), buttons = TRUE),
-				PROC_REF(read_populate)))
+				ask_call(PROC_REF(read_populate))))
 		if(VV_TEXT_LOCATE)
 			add_steps(list(
 				question_step("locate_ref", /datum/prompt/text, question = "Enter reference:", title = "Reference"),
-				PROC_REF(read_locate)))
+				ask_call(PROC_REF(read_locate))))
 		if(VV_COLOR)
 			add_steps(list(question_step("value", /datum/prompt/color, question = "Enter new color:", title = "Color", default = current_value)))
 		if(VV_INFINITY)
@@ -365,7 +365,7 @@
 	return null
 
 /datum/ask_sequence/picker/vv_pick/proc/add_reference_steps()
-	add_steps(list(PROC_REF(ask_ref_path), PROC_REF(ask_ref_subtypes), PROC_REF(ask_ref_choice), PROC_REF(read_ref_choice)))
+	add_steps(list(ask_call(PROC_REF(ask_ref_path)), ask_call(PROC_REF(ask_ref_subtypes)), ask_call(PROC_REF(ask_ref_choice)), ask_call(PROC_REF(read_ref_choice))))
 
 /datum/ask_sequence/picker/vv_pick/proc/ask_ref_path()
 	return ask_child(/datum/ask_sequence/picker/type_pick, "ref_path", list("matches" = ref_matches))
@@ -433,7 +433,7 @@
 	put("value", list())
 	if(populate == "No")
 		return ASK_FINISH
-	add_steps(list(PROC_REF(ask_item), PROC_REF(take_item)))
+	add_steps(list(ask_call(PROC_REF(ask_item)), ask_call(PROC_REF(take_item))))
 	return null
 
 /// One entry after another; closing the kind list finishes the list.
@@ -449,7 +449,7 @@
 	var/list/entries = get("value")
 	entries += LIST_VALUE_WRAP_LISTS(item["value"])
 	if(item_count < 1000)
-		add_steps(list(PROC_REF(ask_item), PROC_REF(take_item)))
+		add_steps(list(ask_call(PROC_REF(ask_item)), ask_call(PROC_REF(take_item))))
 	return null
 
 /datum/ask_sequence/picker/vv_pick/proc/read_locate()
@@ -504,6 +504,7 @@
 
 /// Starts `sequence_type`'s questions of this client's mob. `steps` null: the type's initial_steps(). `kept` is the tool's own state for on_done (read back as sequence.kept).
 /client/proc/ask_admin(sequence_type, datum/subject, list/steps, on_done, list/params, list/kept)
+	PROC_SLOT(on_done)
 	var/list/set_params = params ? params.Copy() : list()
 	if(kept)
 		set_params["kept"] = kept

@@ -156,4 +156,4 @@ Proc for attack log creation, because really why not
 
 ///Makes a call in the context of a different usr. Use sparingly
 /world/proc/push_usr(mob/user_mob, datum/callback/invoked_callback, ...)
-	. = with_actor(arglist(list(user_mob, invoked_callback) + args.Copy(3)))
+	. = with_actor_callback(user_mob, invoked_callback, args.Copy(3))

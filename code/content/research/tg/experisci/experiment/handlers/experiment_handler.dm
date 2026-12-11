@@ -52,7 +52,7 @@ CAPABILITIES(/datum/experiment_handler)
  * * disallowed_traits - Flags that control what experiment traits are blacklisted by this experiment handler
  * * config_flags - Flags that control the operational behaviour of the experiment handler, see experiment defines
  * * start_experiment - When provided (a PROC_REF on the owner) adds a UI button to use it to the start the experiment
- * * experiment_events - list(event path = handler proc ref) hooked on the owner
+ * * experiment_events - list(event path = then(TYPE_PROC_REF(/datum/experiment_handler, x))) hooked on the owner
  */
 /datum/experiment_handler/New(atom/movable/new_owner,
 	allowed_experiments = list(),
@@ -80,10 +80,10 @@ CAPABILITIES(/datum/experiment_handler)
 
 	for(var/event_path in experiment_events)
 		if(ispath(event_path, /datum/notice))
-			observe(owner, event_path, src, then(experiment_events[event_path]))
+			observe(owner, event_path, src, experiment_events[event_path])
 		else
 			// An action (the handheld scanner's pre_attack) can be taken over: the handler answers HOOK_DECLINE to let it go on.
-			observe(owner, event_path, src, instead(then(experiment_events[event_path])))
+			observe(owner, event_path, src, instead(experiment_events[event_path]))
 
 	// Determine UI display mode
 	switch(config_mode)

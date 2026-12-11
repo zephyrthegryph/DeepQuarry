@@ -299,7 +299,7 @@ CAPABILITIES(/datum/control_transfer_review/morph_takeover)
 	if(!A.answer)
 		retire()
 		return
-	run_step(PROC_REF(target_step), A)
+	run_review_step(PROC_REF(target_step), A)
 
 /datum/control_transfer_review/morph_takeover/proc/target_step(datum/act/request/A)
 	var/mob/living/selected = A.answer.value
@@ -318,20 +318,20 @@ CAPABILITIES(/datum/control_transfer_review/morph_takeover)
 	ask(PROC_REF(sure_entered), "Take Over Prey", "You selected [prey] to attempt to take over. Are you sure?")
 
 /datum/control_transfer_review/morph_takeover/proc/sure_entered(datum/act/request/A)
-	confirmed(A, PROC_REF(offer_step))
+	review_confirmed(A, PROC_REF(offer_step))
 
 /datum/control_transfer_review/morph_takeover/proc/offer_step(datum/act/request/A)
 	log_admin("[key_name_admin(actor)] offered [prey] to swap bodies as a morph.")
 	ask(PROC_REF(offer_entered), "Allow Morph To Take Over", "\The [actor] has elected to attempt to take over your body and control you. Is this something you will allow to happen?", prey, "declined your request for control.")
 
 /datum/control_transfer_review/morph_takeover/proc/offer_entered(datum/act/request/A)
-	confirmed(A, PROC_REF(final_offer_step))
+	review_confirmed(A, PROC_REF(final_offer_step))
 
 /datum/control_transfer_review/morph_takeover/proc/final_offer_step(datum/act/request/A)
 	ask(PROC_REF(final_entered), "Allow Morph To Take Over", "Are you sure? The only way to undo this on your own is to OOC Escape.", prey, "declined your request for control.")
 
 /datum/control_transfer_review/morph_takeover/proc/final_entered(datum/act/request/A)
-	confirmed(A, PROC_REF(finish_step))
+	review_confirmed(A, PROC_REF(finish_step))
 
 /datum/control_transfer_review/morph_takeover/proc/finish_step(datum/act/request/A)
 	var/mob/living/simple_mob/vore/morph/operator = actor

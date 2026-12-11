@@ -60,7 +60,8 @@ CAPABILITIES(/obj/item/storage)
 	cell_grid(w = nameof(/obj/item/storage::grid_w), h = nameof(/obj/item/storage::grid_h), slot = CONTAINER_SLOT_STORAGE, opens = FALSE)
 	drag_onto(PROC_REF(mousedrop_input))
 	// A single click of an empty hand on a carried storage is "hold" (it stays where it is); a right click opens it (toggle_cell_grid()).
-	op("hold", hand(), when(PROC_REF(clicked_carried)), then(PROC_REF(single_click_carried)))
+	// gesture(GESTURE_CLICK): the plain click is declared here, so the own-item alt action (input_resolve_click()) does not replace it.
+	op("hold", hand(), gesture(GESTURE_CLICK), when(PROC_REF(clicked_carried)), then(PROC_REF(single_click_carried)))
 	click_order(BIND_HAND, "hold", "storage.open")
 	setup(PROC_REF(storage_start))
 

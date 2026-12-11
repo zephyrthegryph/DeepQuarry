@@ -287,12 +287,13 @@ CAPABILITIES(/datum/control_transfer_review)
 	if(why_not())
 		retire()
 		return
-	run_step(PROC_REF(start_step))
+	run_review_step(PROC_REF(start_step))
 
 /datum/control_transfer_review/proc/start_step(datum/act/request/A)
 	return
 
-/datum/control_transfer_review/proc/run_step(step, datum/act/request/A)
+/datum/control_transfer_review/proc/run_review_step(step, datum/act/request/A)
+	PROC_SLOT(step)
 	if(why_not())
 		retire()
 		return
@@ -304,7 +305,8 @@ CAPABILITIES(/datum/control_transfer_review)
 /datum/control_transfer_review/proc/ask(step, title, question, mob/user, decline_text)
 	open_request(src, /datum/prompt/choice/control_transfer_review, step, answerer = user || actor, asker = actor, title = title, question = question, decline_text = decline_text)
 
-/datum/control_transfer_review/proc/confirmed(datum/act/request/A, step)
+/datum/control_transfer_review/proc/review_confirmed(datum/act/request/A, step)
+	PROC_SLOT(step)
 	if(!A.answer || QDELETED(actor))
 		retire()
 		return
@@ -314,7 +316,7 @@ CAPABILITIES(/datum/control_transfer_review)
 			to_chat(actor, span_warning("\The [question.answerer] [question.decline_text]"))
 		retire()
 		return
-	run_step(step, A)
+	run_review_step(step, A)
 
 /datum/control_transfer_review/dominate_predator
 	var/mob/living/pred
@@ -333,7 +335,7 @@ CAPABILITIES(/datum/control_transfer_review/dominate_predator)
 	ask(PROC_REF(sure_entered), "Take Over Predator", "You are attempting to take over [pred], are you sure? Ensure that their preferences align with this kind of play.")
 
 /datum/control_transfer_review/dominate_predator/proc/sure_entered(datum/act/request/A)
-	confirmed(A, PROC_REF(offer_step))
+	review_confirmed(A, PROC_REF(offer_step))
 
 /datum/control_transfer_review/dominate_predator/proc/offer_step(datum/act/request/A)
 	to_chat(actor, span_notice("You attempt to exert your control over \the [pred]..."))
@@ -344,7 +346,7 @@ CAPABILITIES(/datum/control_transfer_review/dominate_predator)
 	ask(PROC_REF(offer_entered), "Allow Prey Domination", "\The [actor] has elected to attempt to take control of you. Is this something you will allow to happen?", pred, "declined your request for control.")
 
 /datum/control_transfer_review/dominate_predator/proc/offer_entered(datum/act/request/A)
-	confirmed(A, PROC_REF(final_offer_step))
+	review_confirmed(A, PROC_REF(final_offer_step))
 
 /datum/control_transfer_review/dominate_predator/proc/final_offer_step(datum/act/request/A)
 	if(!ask_final)
@@ -353,7 +355,7 @@ CAPABILITIES(/datum/control_transfer_review/dominate_predator)
 	ask(PROC_REF(final_entered), "Allow Prey Domination", "Are you sure? If you should decide to revoke this, you will have the ability to do so in your 'Abilities' tab.", pred)
 
 /datum/control_transfer_review/dominate_predator/proc/final_entered(datum/act/request/A)
-	confirmed(A, PROC_REF(finish_step))
+	review_confirmed(A, PROC_REF(finish_step))
 
 /datum/control_transfer_review/dominate_predator/proc/finish_step(datum/act/request/A)
 	actor.dominate_predator_agreed(src)
@@ -476,7 +478,7 @@ CAPABILITIES(/datum/control_transfer_review/dominate_prey)
 	if(!A.answer)
 		retire()
 		return
-	run_step(PROC_REF(target_step), A)
+	run_review_step(PROC_REF(target_step), A)
 
 /datum/control_transfer_review/dominate_prey/proc/target_step(datum/act/request/A)
 	var/mob/living/selected = A.answer.value
@@ -496,7 +498,7 @@ CAPABILITIES(/datum/control_transfer_review/dominate_prey)
 	ask(PROC_REF(sure_entered), "Dominate Prey", "You selected [prey] to attempt to dominate. Are you sure?")
 
 /datum/control_transfer_review/dominate_prey/proc/sure_entered(datum/act/request/A)
-	confirmed(A, PROC_REF(offer_step))
+	review_confirmed(A, PROC_REF(offer_step))
 
 /datum/control_transfer_review/dominate_prey/proc/offer_step(datum/act/request/A)
 	log_admin("[key_name_admin(actor)] offered to use dominate prey on [prey] ([prey.ckey]).")
@@ -504,13 +506,13 @@ CAPABILITIES(/datum/control_transfer_review/dominate_prey)
 	ask(PROC_REF(offer_entered), "Allow Dominate Prey", "\The [actor] has elected collect your mind into their own. Is this something you will allow to happen?", prey, "has declined your Dominate Prey attempt.")
 
 /datum/control_transfer_review/dominate_prey/proc/offer_entered(datum/act/request/A)
-	confirmed(A, PROC_REF(final_offer_step))
+	review_confirmed(A, PROC_REF(final_offer_step))
 
 /datum/control_transfer_review/dominate_prey/proc/final_offer_step(datum/act/request/A)
 	ask(PROC_REF(final_entered), "Allow Dominate Prey", "Are you sure? You can only undo this while your body is inside of [actor]. (You can resist, or use the resist verb in the abilities tab)", prey, "has declined your Dominate Prey attempt.")
 
 /datum/control_transfer_review/dominate_prey/proc/final_entered(datum/act/request/A)
-	confirmed(A, PROC_REF(finish_step))
+	review_confirmed(A, PROC_REF(finish_step))
 
 /datum/control_transfer_review/dominate_prey/proc/finish_step(datum/act/request/A)
 	var/mob/living/operator = actor
@@ -630,7 +632,7 @@ CAPABILITIES(/datum/control_transfer_review/lend_prey_control)
 	ask(PROC_REF(sure_entered), "Give Prey Control", "You are attempting to give [prey] control over you, are you sure? Ensure that their preferences align with this kind of play.")
 
 /datum/control_transfer_review/lend_prey_control/proc/sure_entered(datum/act/request/A)
-	confirmed(A, PROC_REF(offer_step))
+	review_confirmed(A, PROC_REF(offer_step))
 
 /datum/control_transfer_review/lend_prey_control/proc/offer_step(datum/act/request/A)
 	to_chat(actor, span_notice("You attempt to give your control over to \the [prey]..."))
@@ -638,13 +640,13 @@ CAPABILITIES(/datum/control_transfer_review/lend_prey_control)
 	ask(PROC_REF(offer_entered), "Allow Prey Domination", "\The [actor] has elected to attempt to give you control of them. Is this something you will allow to happen?", prey, "declined your request for control.")
 
 /datum/control_transfer_review/lend_prey_control/proc/offer_entered(datum/act/request/A)
-	confirmed(A, PROC_REF(final_offer_step))
+	review_confirmed(A, PROC_REF(final_offer_step))
 
 /datum/control_transfer_review/lend_prey_control/proc/final_offer_step(datum/act/request/A)
 	ask(PROC_REF(final_entered), "Allow Prey Domination", "Are you sure? If you should decide to revoke this, you will have the ability to do so in your 'Abilities' tab.", prey)
 
 /datum/control_transfer_review/lend_prey_control/proc/final_entered(datum/act/request/A)
-	confirmed(A, PROC_REF(finish_step))
+	review_confirmed(A, PROC_REF(finish_step))
 
 /datum/control_transfer_review/lend_prey_control/proc/finish_step(datum/act/request/A)
 	var/mob/living/operator = actor

@@ -10,7 +10,12 @@ CAPABILITIES(/datum/tgui_module/computer_configurator)
 	ref_one(nameof(movable))
 
 /datum/tgui_module/computer_configurator/ui_data(datum/act/eval/A)
-	rel_set(src, nameof(movable), tgui_host())
+	// The host is the computer this tool runs on; a module with no host is its own tgui_host(), which is no computer: then no connection.
+	var/datum/host = tgui_host()
+	var/obj/item/modular_computer/computer
+	if(istype(host, /obj/item/modular_computer))
+		computer = host
+	rel_set(src, nameof(movable), computer)
 	// No computer connection, we can't get data from that.
 	if(!istype(movable(), /obj/item/modular_computer))
 		return 0

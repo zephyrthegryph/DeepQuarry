@@ -858,13 +858,13 @@ ADMIN_VERB(hide_motion_tracker_feedback, R_ADMIN|R_EVENT, "Toggle Motion Echos",
 
 ADMIN_VERB(adminorbit, R_FUN, "Orbit Things", "Makes something orbit around something else.", ADMIN_CATEGORY_FUN_EVENT_KIT)
 	ask_steps(user, /datum/ask_sequence/admin_verb, list(
-		PROC_REF(ask_marked_role),
-		PROC_REF(ask_center),
-		PROC_REF(ask_orbiter),
-		PROC_REF(ask_radius),
+		ask_call(PROC_REF(ask_marked_role)),
+		ask_call(PROC_REF(ask_center)),
+		ask_call(PROC_REF(ask_orbiter)),
+		ask_call(PROC_REF(ask_radius)),
 		question_step("speed", /datum/prompt/number, question = "How fast will they orbit (negative numbers spin clockwise)", title = "Orbit Speed", default = 20),
 		question_step("segments", /datum/prompt/number, question = "How many segments will they have in their orbit? (3 is a triangle, 36 is a circle, etc)", title = "Orbit Segments", default = 36),
-		PROC_REF(ask_orbit_confirm)), PROC_REF(orbit_chosen))
+		ask_call(PROC_REF(ask_orbit_confirm))), PROC_REF(orbit_chosen))
 
 /// The atoms in view of the admin that can be the center or the orbiter: mobs first, then objects.
 /datum/admin_verb/adminorbit/proc/orbit_candidates(client/user)
