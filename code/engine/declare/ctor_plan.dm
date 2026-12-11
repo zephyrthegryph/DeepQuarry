@@ -11,9 +11,9 @@ GLOBAL_REAL_VAR(list/ctor_plans)
 /// The CTOR_* bits of the atom whose Initialize() chain InitAtom() runs (GLOB.atom_initializing's), or 0. Saved and restored around a nested init.
 GLOBAL_REAL_VAR(ctor_plan_current) = 0
 /// Plans built (the bench reads it).
-GLOBAL_REAL_VAR(ctor_plans_built) = 0
+GLOBAL_REAL_VAR(ctor_plans_built) = 0 as num
 /// Atoms CreateAtoms() initialized through InitAtomInert() (the plan census logs it).
-GLOBAL_REAL_VAR(ctor_inert_inits) = 0
+GLOBAL_REAL_VAR(ctor_inert_inits) = 0 as num
 
 /// The CTOR_* bits of A's type, or 0 while they cannot be worked out yet (the steps take their old path then).
 /proc/ctor_plan_of(atom/A)
