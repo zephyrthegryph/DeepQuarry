@@ -75,6 +75,8 @@ GLOBAL_DATUM(dispatch_context_now, /datum/dispatch_context)
 	set waitfor = FALSE // ALLOW(scheduler): a capability handler may ask the user mid-action; the dispatcher must not block its caller
 	var/result
 	var/failed = FALSE
+	if(!named)
+		named = list()
 	try
 		if(!runs_on && IS_GLOBAL_PROC_REF(proc_ref))
 			// A global handler takes the holder as its `holder` argument (holder_call()).
@@ -82,9 +84,9 @@ GLOBAL_DATUM(dispatch_context_now, /datum/dispatch_context)
 			with_holder["holder"] = target
 			result = PLANNED_CALL_GLOBAL(proc_ref)(arglist(with_holder))
 		else if(runs_on)
-			result = PLANNED_CALL(runs_on, proc_ref)(arglist(named || list()))
+			result = PLANNED_CALL(runs_on, proc_ref)(arglist(named))
 		else
-			result = PLANNED_CALL(target, proc_ref)(arglist(named || list()))
+			result = PLANNED_CALL(target, proc_ref)(arglist(named))
 	catch(var/exception/e)
 		failed = TRUE
 		var/msg = "dispatch: [target.type].[proc_ref] ([action_name]) by [key_name(ctx.user)] failed: [e] ([e.file]:[e.line])"
