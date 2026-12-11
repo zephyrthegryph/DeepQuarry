@@ -1967,6 +1967,23 @@ mod call_cost {
         Ok(v)
     }
 
+    /// What a native body for `bench_f3(a, b, c) return a` would do: push its frame with the arguments in its slots, run, pop,
+    /// give the value back; an error is a boxed trap.
+    #[inline(never)]
+    fn native_f3(vm: &mut Vm, host: &mut MemHost, fib: &mut Fiber, f3: ProcId, a: Value, b: Value, c: Value) -> Result<Value, Box<Trap>> {
+        fib.stack.push(a);
+        fib.stack.push(b);
+        fib.stack.push(c);
+        vm.push_frame_stack(host, fib, f3, Value::Null, Value::Null, 3, RetMode::Discard);
+        Vm::frame(fib).pc = 1;
+        let r = fib.arg(0).cloned().unwrap_or(Value::Null);
+        if matches!(r, Value::Null) {
+            return Err(Box::new(Trap::Runtime(String::from("null"))));
+        }
+        vm.do_return(host, fib, Some(r.clone())).map_err(Box::new)?;
+        Ok(r)
+    }
+
     /// The lighter frame: what the readers of a frame need (proc, pc, src, usr, where its slots start) and nothing else.
     struct Light {
         proc: ProcId,
@@ -2069,6 +2086,9 @@ mod call_cost {
             black_box(caller(black_box(i as f32)).is_ok());
         });
         eprintln!("call_cost: {:<58} {:6.1} ns", "  so the error check", checked - plain);
+        time("native call end to end: frame, 3 arguments, boxed-trap check", |i| {
+            black_box(native_f3(vm, host, fib, f3, Value::Num(i as f32 + 1.0), Value::Num(2.0), Value::Num(3.0)).is_ok());
+        });
         let mut frames: Vec<Light> = Vec::with_capacity(256);
         let mut slots: Vec<Value> = Vec::with_capacity(4096);
         time("light frame push + pop, 3 number arguments", |i| {

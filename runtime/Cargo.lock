@@ -4653,6 +4653,7 @@ dependencies = [
  "rustydream-game-aot-s7",
  "rustydream-game-aot-s8",
  "rustydream-game-aot-s9",
+ "rustydream-image",
 ]
 
 [[package]]

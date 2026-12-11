@@ -809,3 +809,26 @@ their frame slots: a Rust local holding one is a borrowed copy that dies at the 
 dominators over the instruction graph, every retreating edge must go to a dominator; fall-through is assumed after anything but
 an unconditional jump or a return, which only adds edges) and prints the count: 0 of the 7,186 full-width bodies are
 irreducible. Every body can be emitted as nested `loop`/`if`/labelled `break`, with no state variable.
+
+**One frame shape (aot-10, step 1b).** The light frame is the frame, for interpreted calls too: a frame's locals and arguments
+live in the fiber's slot region (`Fiber::slots`; the frame keeps where its slots start and how many locals and arguments it has,
+and the running frame's slots end the region, so growing a local or argument is an insert there), and what few frames use (the
+`args` list, the Cache and key save stacks, the loop state and its saves, `try` frames) is a `Cold` part made on first use from a
+pool (`Frame::cold`, `Vm::recycle_cold`). `src`, `usr`, `.`, the Cache and key registers, the eval register, the stack base, the
+return mode and the frame clock stay inline. A positional call (`CallGlob`, a decoded method call) moves its arguments from the
+value stack into the slots (`Vm::enter_stack`, `push_frame_stack`) with no vector. The frame readers (backtrace, `caller`/`callee`,
+the reclaim scan, `refcount()`, the error dump, spawn's copy, a detached sleeper's split) read slots through `Fiber::locals_of` /
+`args_of`. The frame is 224 B (was 432). Call parts after the change (best of five rounds, lane profile, a loaded machine): the
+frame push and pop with no arguments 81-93 ns (was 109-142), with 3 arguments from the stack 98-127 ns (was 138-161); of a push,
+the `Frame` struct itself is 26-37 ns and the locals copied from the proc's defaults 13-20 ns.
+
+**A native call end to end against `call_direct`.** Same `.dmb` (the micro-benchmark build), same iteration counts, one loaded
+machine: a native body for `bench_f3(a, b, c)` called from Rust (`aot::call_cost`: the arguments into its slots, the frame push
+and pop through the interpreter's own `push_frame_stack`/`do_return`, the result back through `Result<Value, Box<Trap>>`) 167 ns;
+today's generated caller with `call_direct` into the generated callee (`game-aot` test `call_cost`: the `bench_call3` loop less
+the empty loop) 192 ns a call; interpreted 249 ns. The model frame (proc, pc, slot base, `src`, `usr`) is 26 ns with the same
+three arguments: what is left of a native call is the general push and pop (the trace, census and profile checks, the defaults
+copy, the reclaim walk over every place, the deleted-`src` check), which a native callee can do from what its body knows.
+Full width, one machine shared with a game and other lanes' builds, the old build (step 1) and this one interleaved: interpreted
+init CPU 49.21 s old against 49.28 s new (medians of two), compiled 69.29 against 71.49 (the compiled pairs ran under heavy load,
+single boots 62.8-75.8 s, no conclusion either way). The proofs pass.
