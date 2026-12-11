@@ -84,23 +84,36 @@ SHARED_CACHE_GLOBAL(shared_cache_uid_counter = 0)
 /// Builds and stores the value for `key`. Extra arguments go to the builder instead of the key.
 PROC_SUMMARY(/datum/shared_cache/proc/miss) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /datum/shared_cache/proc/miss(key, ...)
+	var/list/known = recall(key)
+	if(known)
+		return known[1]
+	BOOT_PHASE_BEGIN(bp_build)
+	var/value = (length(args) > 1) ? PLANNED_CALL_GLOBAL(builder)(arglist(args.Copy(2))) : PLANNED_CALL_GLOBAL(builder)(key)
+	BOOT_PHASE_END(bp_build, "shared_cache build: [name]", null)
+	return keep(key, value)
+
+/// A miss's first half: counts the miss and answers what the cache holds without building (a falsy value, the old generation's):
+/// list(value), or null when the value must be built and handed to keep(). A caller that builds the value itself (type_list(), whose
+/// builder is a proc-ref slot that a miss's arglist() would hide) calls recall() and keep() in place of miss().
+/datum/shared_cache/proc/recall(key) as /list|null
 	if(!store)
 		resolve_store()
 	misses++
 	var/list/boxed = falsy?[key]
 	if(boxed)
-		return boxed[1]
+		return boxed
 	if(old)
 		var/aged = old[key]
 		if(aged)
 			old -= key
 			put(key, aged)
-			return aged
+			return list(aged)
 	if(!active)
 		activate()
-	BOOT_PHASE_BEGIN(bp_build)
-	var/value = (length(args) > 1) ? PLANNED_CALL_GLOBAL(builder)(arglist(args.Copy(2))) : PLANNED_CALL_GLOBAL(builder)(key)
-	BOOT_PHASE_END(bp_build, "shared_cache build: [name]", null)
+	return null
+
+/// A miss's second half: stores the value built for `key` (a falsy one boxed, an SC_INTERN list interned) and returns what is stored.
+/datum/shared_cache/proc/keep(key, value)
 	builds++
 	if(!value)
 		LAZYSET(falsy, key, list(value))

@@ -406,6 +406,26 @@ pub(crate) fn plan_dispatchers(text_of: &dyn Fn(&str) -> Option<String>) -> (Vec
                                 }
                             }
                         }
+                        // The global branch of a dispatcher whose slot may hold a global proc as well (`build_type_list()`: a type proc on
+                        // D, or a global builder given D): its arguments join the row's, so a global literal at a site is called with what the
+                        // branch passes. Only into a row its receiver branch (on an earlier line) made: a global-only call is no slot row.
+                        let gargs = line.split("PLANNED_CALL_GLOBAL(").nth(1).and_then(|a| a.split_once(")(")).filter(|(g, _)| g.trim() == s.as_str());
+                        if let Some((_, rest)) = gargs {
+                            let passed = rest.split(')').next().unwrap_or("");
+                            if let Some(e) = slot_sites.iter_mut().find(|(p, _, _, _, _)| p == d) {
+                                match &mut e.3 {
+                                    Some(a) if !passed.contains("arglist(") => {
+                                        for x in passed.split(',').map(str::trim).filter(|x| !x.is_empty()).filter_map(|x| params.iter().position(|p| p == x).map(|j| j + 1)) {
+                                            if !a.contains(&x) {
+                                                a.push(x);
+                                            }
+                                        }
+                                    }
+                                    Some(_) if e.4.is_none() => e.3 = None,
+                                    _ => {}
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -451,7 +471,7 @@ fn top_level_params(rest: &str) -> Vec<String> {
 pub const GENERATED_FILE: &str = "code/engine/_generated/callable_procs.dm";
 
 /// The files whose procs may write `PLANNED_CALL()`: the plan dispatchers (the `open_call` lint's rule `planned`).
-pub const PLANNED_HOMES: &[&str] = &["code/engine/lifeforms/setup.dm", "code/engine/lifeforms/per_type.dm", "code/world/systems/atoms_init.dm", "code/engine/kernel/safe.dm", "code/engine/change/derived.dm", "code/engine/lifeforms/adjacency.dm", "code/library/datum/callback.dm", "code/host/helpers/sorts/__main.dm", "code/host/helpers/priority_queue.dm", "code/content/maps/map_resolvers.dm", "code/content/loot/loot.dm", "code/engine/state/shared_cache.dm", "code/defines/procs/astar.dm", "code/library/helpers/graphs/astar.dm", "code/engine/actions/hooks.dm", "code/engine/lifeforms/input.dm", "code/content/prompts/sequence.dm", "code/library/capabilities/dispatch.dm"];
+pub const PLANNED_HOMES: &[&str] = &["code/engine/lifeforms/setup.dm", "code/engine/lifeforms/per_type.dm", "code/world/systems/atoms_init.dm", "code/engine/kernel/safe.dm", "code/engine/change/derived.dm", "code/engine/lifeforms/adjacency.dm", "code/library/datum/callback.dm", "code/host/helpers/sorts/__main.dm", "code/host/helpers/priority_queue.dm", "code/content/maps/map_resolvers.dm", "code/content/loot/loot.dm", "code/engine/state/shared_cache.dm", "code/defines/procs/astar.dm", "code/library/helpers/graphs/astar.dm", "code/engine/actions/hooks.dm", "code/engine/lifeforms/input.dm", "code/content/prompts/sequence.dm", "code/library/capabilities/dispatch.dm", "code/engine/declare/type_lists.dm"];
 
 /// The DM constant of a proc defined by `def` (a definition line up to its `(`): `/T/x` is `/T/proc/x`.
 fn proc_literal(def: &str) -> String {
