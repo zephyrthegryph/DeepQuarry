@@ -146,7 +146,7 @@
 		else
 			return "[get_belly_overlay(ourborg, size, b_class)]-rest"
 
-/datum/robot_sprite/proc/get_glow_overlay(mob/living/silicon/robot/ourborg)
+/datum/robot_sprite/proc/get_glow_overlay(mob/living/silicon/robot/ourborg) as text
 	if(!ourborg.resting)
 		return "[sprite_icon_state]-glow"
 	return "[get_rest_sprite(ourborg)]-glow"
