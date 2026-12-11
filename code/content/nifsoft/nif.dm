@@ -635,7 +635,10 @@ MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic li
 	name = "bootleg NIF"
 	desc = "When NanoTrasen tried to replicate the NIF tech by themselves, this is what they made. You probably shouldn't allow this inside you."
 	durability = 10
-	starting_software = null
+
+/// No stock software: starting_software is a per_type() starting list, so a subtype opts out through its build, not a null var.
+/obj/item/nif/bad/build_starting_software()
+	return null
 
 /obj/item/nif/authentic
 	name = "luxury NIF"
