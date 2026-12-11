@@ -15,10 +15,10 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use dreammaker::ast::{AssignOp, Expression, Follow, Term};
+use dreammaker::ast::{AssignOp, Block, Expression, Follow, Statement, Term};
 
 use crate::lint::{Cx, Lint, Meta, Policy, Registry, RuleMeta, ScanKind, Sink};
-use crate::tree::CODE_DM;
+use crate::tree::{Tree, CODE_DM};
 
 static META: Meta = Meta {
     name: "proc_slots",
@@ -44,14 +44,14 @@ pub struct SlotProc {
 }
 
 /// Every proc's proc-ref slots, by proc name, from the `PROC_SLOT(x)` lines that open its body.
-pub fn declared_slots(cx: &Cx, sem: &crate::sem::Sem) -> BTreeMap<String, SlotProc> {
+pub fn declared_slots(tree: &Tree, sem: &crate::sem::Sem) -> BTreeMap<String, SlotProc> {
     let mut out: BTreeMap<String, SlotProc> = BTreeMap::new();
     for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
         let path = t.get().path.clone();
         for (pname, tp) in &t.get().procs {
             for v in tp.value.iter().filter(|v| !v.location.is_builtins()) {
                 let Some(file) = sem.file_of(v.location) else { continue };
-                let Some(f) = cx.tree.get(file) else { continue };
+                let Some(f) = tree.get(file) else { continue };
                 let text = f.text();
                 if !text.contains("PROC_SLOT(") {
                     continue;
@@ -109,8 +109,9 @@ fn is_null(e: &Expression) -> bool {
 
 /// Each call of a slot proc that gives a slot a value no slot proves, each slot proc that writes its slot or is taken as a value:
 /// (file, line, what), and the number of calls judged.
-pub fn unproven(cx: &Cx, sem: &crate::sem::Sem) -> (Vec<(String, u32, String)>, usize) {
-    let slots = declared_slots(cx, sem);
+pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String)>, usize) {
+    let slots = declared_slots(tree, sem);
+    let fields = slot_fields(tree, sem);
     let mut out = Vec::new();
     let mut seen = 0usize;
     if slots.is_empty() {
@@ -151,7 +152,34 @@ pub fn unproven(cx: &Cx, sem: &crate::sem::Sem) -> (Vec<(String, u32, String)>, 
                         }
                     }
                 };
+                // `var/datum/callback/C = new(...)`: an implicit `new()` judged by the declared type of the var it initializes.
+                {
+                    let mut implicit: Vec<(String, &[Expression], u32)> = Vec::new();
+                    implicit_news(code, &mut implicit);
+                    for (ty, args, line) in implicit {
+                        if new_slots(&slots, sem, &ty) {
+                            judge("New", args, line, &mut out);
+                        }
+                    }
+                }
                 crate::sem::ast::walk_block(code, &mut |e, line| {
+                    // A slot field (`/datum/callback.delegate`) is written only by the slot proc that fills it from its slot.
+                    if let Expression::AssignOp { lhs, .. } = e {
+                        let written = match &**lhs {
+                            Expression::Base { term, follow } if follow.is_empty() => match &term.elem {
+                                Term::Ident(n) => fields.iter().find(|(o, f, by)| f == n.as_str() && *by != *pname && !path.is_empty() && (path == *o || sem.is_subtype(&path, o))).map(|(_, f, _)| f.clone()),
+                                _ => None,
+                            },
+                            Expression::Base { follow, .. } => match follow.last().map(|x| &x.elem) {
+                                Some(Follow::Field(_, n)) => fields.iter().find(|(_, f, _)| f == n.as_str()).map(|(_, f, _)| f.clone()),
+                                _ => None,
+                            },
+                            _ => None,
+                        };
+                        if let Some(f) = written {
+                            out.push((file.to_string(), line, format!("the proc-ref slot field {f} is written outside the slot proc that fills it")));
+                        }
+                    }
                     // A slot proc's own body never writes its slot: the value its callers gave is the one it calls.
                     if let Expression::AssignOp { lhs, .. } = e {
                         if let Some(id) = crate::sem::ast::as_ident(lhs) {
@@ -177,6 +205,14 @@ pub fn unproven(cx: &Cx, sem: &crate::sem::Sem) -> (Vec<(String, u32, String)>, 
                             }
                         }
                     }
+                    // `new /datum/callback(...)`: the type's `New()` slot proc.
+                    if let Term::NewPrefab { prefab, args: Some(a), .. } = &term.elem {
+                        let ty = format!("/{}", prefab.path.iter().map(|(_, n)| n.as_str()).collect::<Vec<_>>().join("/"));
+                        if new_slots(&slots, sem, &ty) {
+                            judge("New", a, line, &mut out);
+                        }
+                        return;
+                    }
                     let (name, args, global) = match &term.elem {
                         Term::Call(n, a) => (n.as_str(), a, false),
                         Term::GlobalCall(n, a) => (n.as_str(), a, true),
@@ -197,6 +233,63 @@ pub fn unproven(cx: &Cx, sem: &crate::sem::Sem) -> (Vec<(String, u32, String)>, 
     (out, seen)
 }
 
+/// Whether `new ty(...)` runs a `New()` that declares proc-ref slots (`ty` is that type or a subtype of it).
+fn new_slots(slots: &BTreeMap<String, SlotProc>, sem: &crate::sem::Sem, ty: &str) -> bool {
+    slots.get("New").is_some_and(|s| s.owners.iter().any(|o| !o.is_empty() && (ty == o || sem.is_subtype(ty, o))))
+}
+
+/// Each `var/T/x = new(...)` in a block, nested blocks included: (T, the arguments, the line).
+fn implicit_news<'a>(b: &'a Block, out: &mut Vec<(String, &'a [Expression], u32)>) {
+    for st in b.iter() {
+        let line = st.location.line;
+        let mut one = |vt: &dreammaker::ast::VarType, value: Option<&'a Expression>| {
+            let Some(Expression::Base { term, follow }) = value else { return };
+            if let (Term::NewImplicit { args: Some(a) }, true) = (&term.elem, follow.is_empty()) {
+                if !vt.type_path.is_empty() {
+                    out.push((format!("/{}", vt.type_path.join("/")), a, line));
+                }
+            }
+        };
+        match &st.elem {
+            Statement::Var(v) => one(&v.var_type, v.value.as_ref()),
+            Statement::Vars(vs) => {
+                for v in vs.iter() {
+                    one(&v.var_type, v.value.as_ref());
+                }
+            }
+            _ => {}
+        }
+        for nb in crate::sem::ast::stmt_blocks(&st.elem) {
+            implicit_news(nb, out);
+        }
+    }
+}
+
+/// The proc-ref slot fields: a var of a slot proc's type that the slot proc assigns from its slot (`delegate = proctocall` in
+/// `/datum/callback/New()`): (the type, the var, the slot proc's name). Nothing else may write one (the lint), and its by-name setter
+/// refuses every write (`gens/var_setters.rs`), so the field holds only what the slot was given.
+pub fn slot_fields(tree: &Tree, sem: &crate::sem::Sem) -> Vec<(String, String, String)> {
+    let slots = declared_slots(tree, sem);
+    let mut out = Vec::new();
+    for (pname, sp) in &slots {
+        for owner in sp.owners.iter().filter(|o| !o.is_empty()) {
+            let Some(t) = sem.ty(owner) else { continue };
+            let Some(tp) = t.get().procs.get(pname.as_str()) else { continue };
+            for v in &tp.value {
+                let Some(code) = v.code.as_ref() else { continue };
+                crate::sem::ast::walk_block(code, &mut |e, _| {
+                    let Expression::AssignOp { op: AssignOp::Assign, lhs, rhs } = e else { return };
+                    let (Some(f), Some(r)) = (crate::sem::ast::as_ident(lhs), crate::sem::ast::as_ident(crate::sem::ast::strip_parens(rhs))) else { return };
+                    if sp.slots.iter().any(|(_, n)| n == r) && t.get_value(f).is_some() && !out.iter().any(|(o, x, _): &(String, String, String)| o == owner && x == f) {
+                        out.push((owner.clone(), f.to_string(), pname.clone()));
+                    }
+                });
+            }
+        }
+    }
+    out
+}
+
 struct ProcSlots;
 
 impl Lint for ProcSlots {
@@ -213,8 +306,8 @@ impl Lint for ProcSlots {
             out.site_in_msg("semantic_model", &files[0].rel, 1, "no semantic model: proc-ref slots not judged");
             return;
         };
-        let slots = declared_slots(cx, &sem);
-        let (found, seen) = unproven(cx, &sem);
+        let slots = declared_slots(cx.tree, &sem);
+        let (found, seen) = unproven(cx.tree, &sem);
         for (file, line, what) in found {
             out.site_in_msg("unproven", &file, line as usize, what);
         }

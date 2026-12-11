@@ -1175,10 +1175,18 @@ impl Interp {
     /// A call of a slot dispatcher (`safe_call(PROC_REF(x), ...)`): the proc its slot names, called here with the arguments after the
     /// slot (a `PROC_REF()` on the caller's own type, or a `GLOBAL_PROC_REF()`: the `proc_slots` lint proves the slot holds one), then the
     /// dispatcher itself for its own return. A slot the site cannot name (a forwarded slot) reaches the callable procs, still bounded.
-    fn slot_site_call(&mut self, m: &mut Model, p: u32, pc: usize, d: u32, i: usize, src: Option<AVal>, args: &[SV], queue: &mut VecDeque<u32>) -> SV {
+    fn slot_site_call(&mut self, m: &mut Model, p: u32, pc: usize, d: u32, i: usize, recv: Option<usize>, passed: Option<&[usize]>, src: Option<AVal>, args: &[SV], queue: &mut VecDeque<u32>) -> SV {
         let slot = args.get(i).map(|a| a.v).unwrap_or(AVal::BOT);
-        let rest: Vec<SV> = args.iter().skip(i + 1).copied().collect();
-        let class = m.procs.owner[p as usize];
+        // The arguments the dispatcher passes on: everything after the slot, or the listed parameters (null when the site gave none).
+        let rest: Vec<SV> = match passed {
+            None => args.iter().skip(i + 1).copied().collect(),
+            Some(ps) => ps.iter().map(|&j| args.get(j).copied().unwrap_or(SV::of(AVal::NULLV, NOPROV))).collect(),
+        };
+        // The receiver: an argument (`call_output(D, ...)`, `INVOKE_ASYNC(obj, ...)`), or the calling proc's src (`safe_call()`).
+        let class = match recv {
+            Some(r) => args.get(r).map(|a| a.v).filter(|v| v.has(OBJ) && v.obj != ANY).map(|v| v.obj),
+            None => m.procs.owner[p as usize],
+        };
         let related = |m: &Model, q: u32| match (class, m.procs.owner[q as usize]) {
             (Some(c), Some(o)) => m.hier.is_sub(o, c) || m.hier.is_sub(c, o),
             (None, Some(_)) => true,
@@ -1209,8 +1217,11 @@ impl Interp {
             self.call(m, p, pc, &globals, None, &rest, false, false, false, queue);
         }
         if !members.is_empty() {
-            let recv = class.map(AVal::obj);
-            self.call(m, p, pc, &members, recv, &rest, false, false, false, queue);
+            let on = match recv {
+                Some(r) => args.get(r).map(|a| a.v),
+                None => class.map(AVal::obj),
+            };
+            self.call(m, p, pc, &members, on, &rest, false, false, false, queue);
         }
         self.in_slot_site = true;
         let r = self.call(m, p, pc, &[d], src, args, false, false, false, queue);
@@ -1223,9 +1234,9 @@ impl Interp {
             return self.guarded_call(m, p, pc, targets[0], args, queue);
         }
         if !arglist && targets.len() == 1 {
-            if let Some(&i) = m.guard.slot_sites.get(&targets[0]) {
+            if let Some((i, recv, passed)) = m.guard.slot_sites.get(&targets[0]).cloned() {
                 if !self.in_slot_site {
-                    return self.slot_site_call(m, p, pc, targets[0], i, src, args, queue);
+                    return self.slot_site_call(m, p, pc, targets[0], i, recv, passed.as_deref(), src, args, queue);
                 }
             }
         }
@@ -2084,7 +2095,10 @@ impl Interp {
                         dynamic |= !literal;
                     }
                 }
-                if path.v.bits & OPAQUE == OPAQUE {
+                if m.guard.planned.contains(&p) && (path.v.bits & OPAQUE == OPAQUE || (path.v.has(PROC) && matches!(path.v.p, ANY | ANY_TAKEN))) {
+                    // A plan dispatcher's `PLANNED_CALL_GLOBAL(slot)`: a global proc the code takes as a value (`guard::Guard::planned`).
+                    t.extend(m.guard.paths.keys().copied().filter(|&q| m.procs.owner[q as usize].is_none()));
+                } else if path.v.bits & OPAQUE == OPAQUE {
                     dynamic = true;
                 }
                 if m.guard.home.contains(&p) || m.guard.slot_sites.contains_key(&p) {

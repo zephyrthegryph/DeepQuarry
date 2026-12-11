@@ -39,6 +39,8 @@ const AS_TEXT: &str = "@text";
 
 /// The check marker of a capability's callback field (`sem::cap_callbacks`), followed by its names: the branch takes one of them or null.
 const CALLBACK: &str = "@callback:";
+/// A proc-ref slot field (`lints::proc_slots::slot_fields`): never written by name, so it holds only what its slot proc was given.
+const SLOT_FIELD: &str = "@slot_field";
 
 /// The roots whose instances can be written by name: everything under `/datum`, and `/client`.
 const ROOTS: &[&str] = &["/datum", "/client"];
@@ -86,6 +88,7 @@ impl Generator for VarSetters {
         let mut rows: BTreeMap<String, (Vec<(String, Option<String>)>, Vec<(String, Option<String>)>)> = BTreeMap::new();
         // A capability's callback fields take only the names the program gives them (`sem::cap_callbacks`).
         let callbacks = crate::sem::cap_callbacks::callback_fields(&sem);
+        let slot_fields = crate::lints::proc_slots::slot_fields(cx.tree, &sem);
         for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
             let path = t.get().path.clone();
             if path.is_empty() || !ROOTS.iter().any(|r| path == *r || sem.is_subtype(&path, r)) {
@@ -119,6 +122,8 @@ impl Generator for VarSetters {
                 let callback = callbacks.get(&(path.clone(), name.to_string()));
                 let check = if builtin {
                     Some(BUILTIN.to_string())
+                } else if slot_fields.iter().any(|(o, f, _)| f == name.as_str() && (path == *o || sem.is_subtype(&path, o))) {
+                    Some(SLOT_FIELD.to_string())
                 } else if let Some(names) = callback {
                     Some(format!("{CALLBACK}{}", names.iter().cloned().collect::<Vec<_>>().join(",")))
                 } else if !as_kind.is_empty() {
@@ -154,6 +159,9 @@ impl Generator for VarSetters {
         let branch = |out: &mut GenOut, name: &str, check: Option<&str>| {
             out.line(format!("		if(\"{}\")", name));
             match check {
+                Some(SLOT_FIELD) => {
+                    out.line(format!("			return var_write_refused(src, \"{}\", value)", name));
+                }
                 Some(BUILTIN) => {
                     // A built-in variable is written through the host's own by-name path with its name as a constant: the native
                     // compiler stores only the built-ins its engine catalog proves (tools/dmb/crates/dmbc/src/engine_catalog.rs),
