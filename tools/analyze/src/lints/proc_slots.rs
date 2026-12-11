@@ -233,6 +233,31 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
                 });
             }
         }
+        // A var's initializer (`var/datum/shared_cache/_sc_x = new /datum/shared_cache("x", GLOBAL_PROC_REF(build_x), ...)`): its `new` is
+        // judged like a call, with no slot of its own to forward.
+        for (_, tv) in t.get().vars.iter() {
+            let Some(e) = tv.value.expression.as_ref() else { continue };
+            let Some(file) = sem.file_of(tv.value.location) else { continue };
+            let line = tv.value.location.line;
+            crate::sem::ast::walk_expr(e, &mut |x| {
+                let Expression::Base { term, .. } = x else { return };
+                let Term::NewPrefab { prefab, args: Some(args), .. } = &term.elem else { return };
+                let ty = format!("/{}", prefab.path.iter().map(|(_, n)| n.as_str()).collect::<Vec<_>>().join("/"));
+                let Some(key) = new_slots(&slots, sem, &ty) else { return };
+                let Some(want) = slots.get(&key) else { return };
+                seen += 1;
+                for (pos, a) in args.iter().enumerate() {
+                    let (param, value): (Option<&str>, &Expression) = match a {
+                        Expression::AssignOp { op: AssignOp::Assign, lhs, rhs } => (crate::sem::ast::as_ident(lhs), &**rhs),
+                        _ => (want.slots.iter().find(|(i, _)| *i == pos).map(|(_, n)| n.as_str()), a),
+                    };
+                    let Some(param) = param else { continue };
+                    if want.slots.iter().any(|(_, n)| n == param) && !(proc_ref(value) || is_null(value)) {
+                        out.push((file.to_string(), line, format!("new {ty}({param} = ...) is given a value that is not PROC_REF() or null")));
+                    }
+                }
+            });
+        }
     }
     (out, seen)
 }
