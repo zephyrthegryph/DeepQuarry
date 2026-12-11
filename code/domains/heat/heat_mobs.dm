@@ -44,7 +44,7 @@
 #define LIFE_ENVIRONMENT_SECONDS LIFE_CYCLE_SECONDS
 
 /// The heat capacity of this mob's body (J/K).
-/mob/proc/body_heat_capacity()
+/mob/proc/body_heat_capacity() as num
 	return HUMAN_HEAT_CAPACITY
 
 /// The body's coupling to its surroundings (Life, environment), re-made only on a real change or a move:

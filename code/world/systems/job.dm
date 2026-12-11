@@ -46,7 +46,7 @@ CAPABILITIES(/datum/system/job)
 		load_camp_lists()
 	// end
 
-/datum/system/job/proc/setup_occupations(faction = FACTION_STATION)
+/datum/system/job/proc/setup_occupations(faction = FACTION_STATION) as num
 	occupations.Cut()
 	occupation_with_excludes.Cut()
 	var/list/all_jobs = subtypesof(/datum/job)

@@ -368,7 +368,7 @@ CAPABILITIES(/datum/material_power_overlay)
 /// One overlay step: settle heat for the last interval, solve, and pay the
 /// resistive loss from the grid. FALSE when the region holds no engineered
 /// conductor any more (the caller drops the overlay).
-/datum/material_power_overlay/proc/process_material_network()
+/datum/material_power_overlay/proc/process_material_network() as num
 	var/elapsed_seconds = last_material_process ? max(ELAPSED(src, last_material_process, CLOCK_WORLD) / (1 SECONDS), 0.1) : 1
 	STAMP(src, last_material_process, CLOCK_WORLD)
 	if(material_cache_dirty)

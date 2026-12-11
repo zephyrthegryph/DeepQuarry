@@ -282,7 +282,7 @@ CAPABILITIES(/datum/work_item)
 
 /// The fault park's rest is over (the walk saw `next_run` pass): the item runs again, logged. One more fault parks it
 /// again, for twice as long (fault_parks).
-/datum/work_item/proc/fault_revive(now as num)
+/datum/work_item/proc/fault_revive(now as num) as num
 	var/msg = "Kernel: work item [key] revived after a fault park ([fault_parks] in a row, [faults] faults in all)."
 	log_world(msg)
 	message_admins(msg)

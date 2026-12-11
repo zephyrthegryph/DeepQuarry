@@ -142,7 +142,7 @@
 /// Item actions are actions linked to our item, that are granted to mobs who equip us.
 /// This also ensures that the actions are properly tracked in the actions list and removed if they're deleted.
 /// Can be be passed a typepath of an action or an instance of an action.
-/obj/item/proc/add_item_action(action_or_action_type)
+/obj/item/proc/add_item_action(action_or_action_type) as /datum/action
 	var/datum/action/action
 	if(ispath(action_or_action_type, /datum/action))
 		action = new action_or_action_type(src)

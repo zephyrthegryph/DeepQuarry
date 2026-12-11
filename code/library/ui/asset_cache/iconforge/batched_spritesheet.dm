@@ -168,7 +168,7 @@
 
 /// Builds the sheet's entries; `budgeted` stops when the tick is over budget and picks up where it left off on the next call.
 /// TRUE once every entry is in.
-/datum/asset/spritesheet_batched/proc/build_entries(budgeted)
+/datum/asset/spritesheet_batched/proc/build_entries(budgeted) as num
 	if(entries_created)
 		return TRUE
 	if(isnull(pending_sources))

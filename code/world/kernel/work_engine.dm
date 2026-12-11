@@ -297,7 +297,7 @@
 	return read_result(W, result, now)
 
 /// Reads a memberless step result. Returns TRUE unless the step yielded.
-/datum/controller/kernel/proc/read_result(datum/work_item/W, result, now as num)
+/datum/controller/kernel/proc/read_result(datum/work_item/W, result, now as num) as num
 	W.yielded = FALSE
 	switch(result)
 		if(PROCESS_KILL, STEP_PARK)

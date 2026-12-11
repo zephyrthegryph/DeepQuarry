@@ -277,7 +277,7 @@
 /// Applies body effect `path`. `duration` in deciseconds of the effect's clock; 0 or null holds
 /// it until removed. `origin`: whoever caused it (defaults to the mob). Returns TRUE when it took
 /// hold or was refreshed.
-/mob/living/proc/apply_body_effect(path, duration, atom/origin, suppress_output = FALSE as num)
+/mob/living/proc/apply_body_effect(path, duration, atom/origin, suppress_output = FALSE as num) as num
 	var/datum/body_effect/def = body_effect_def(path)
 	if(QDELETED(src))
 		return FALSE

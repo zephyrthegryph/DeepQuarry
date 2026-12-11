@@ -33,7 +33,7 @@
 		if(candidate.offer_key == offer_key)
 			return candidate
 
-/datum/system/contracts/proc/withdraw_candidate(datum/contract_offer_candidate/candidate, reason = "The triggering opportunity ended before publication." as text)
+/datum/system/contracts/proc/withdraw_candidate(datum/contract_offer_candidate/candidate, reason = "The triggering opportunity ended before publication." as text) as num
 	if(!candidate || !(candidate in offer_candidates))
 		return FALSE
 	record_lifecycle("candidate-withdrawn", null, candidate, reason)
@@ -41,7 +41,7 @@
 	spent(candidate)
 	return TRUE
 
-/datum/system/contracts/proc/board_limit(datum/contract_definition/definition)
+/datum/system/contracts/proc/board_limit(datum/contract_definition/definition) as num
 	switch(definition.scope)
 		if(CONTRACT_SCOPE_STATION)
 			return CONTRACT_BOARD_STATION_LIMIT
@@ -69,7 +69,7 @@
 
 /// Whether `candidate` fits the board now; `ignoring` is left out of the count
 /// (the offer a priority displacement would withdraw).
-/datum/system/contracts/proc/candidate_has_capacity(datum/contract_offer_candidate/candidate, datum/contract_definition/definition, datum/contract/ignoring)
+/datum/system/contracts/proc/candidate_has_capacity(datum/contract_offer_candidate/candidate, datum/contract_definition/definition, datum/contract/ignoring) as num
 	if(!candidate?.board_key || !definition)
 		return FALSE
 	if(definition_live_count(definition.id) >= definition.max_simultaneous)

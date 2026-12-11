@@ -335,7 +335,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /// mixture `turf_air` faces (a vent pump or scrubber). Allocates a stable
 /// device id on first use. `device::VentPump`/`Scrubber`'s `a` side is the
 /// turf, so pass flow fields with that convention.
-/obj/machinery/atmospherics/proc/rust_set_turf_device(port_index, datum/gas_mixture/turf_air)
+/obj/machinery/atmospherics/proc/rust_set_turf_device(port_index, datum/gas_mixture/turf_air) as num
 	if(!rust_pipe_port_ids || port_index > length(rust_pipe_port_ids) || !turf_air)
 		return FALSE
 	// Space, walls and fixed-fabric turfs hand back a shared immutable vacuum

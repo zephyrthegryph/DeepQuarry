@@ -178,7 +178,7 @@ SYSTEM_DEF(shuttles)
 			rel_remove(src, nameof(landmarks_awaiting_sector), landmark)
 
 // Attempts to add a landmark instance with a sector (returns false if landmark isn't registered yet)
-/datum/system/shuttles/proc/try_add_landmark_tag(landmark_tag, obj/effect/overmap/visitable/given_sector)
+/datum/system/shuttles/proc/try_add_landmark_tag(landmark_tag, obj/effect/overmap/visitable/given_sector) as num
 	var/obj/effect/shuttle_landmark/landmark = get_landmark(landmark_tag)
 	if(!landmark)
 		return

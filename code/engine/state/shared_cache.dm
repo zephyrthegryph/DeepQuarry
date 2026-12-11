@@ -160,7 +160,7 @@ PROC_SUMMARY(/datum/shared_cache/proc/miss) // vars[] / call() dispatcher: the w
 	snapshots = null
 #endif
 
-/datum/shared_cache/proc/entry_count()
+/datum/shared_cache/proc/entry_count() as num
 	return length(store) + length(old) + length(falsy)
 
 /// Hits, or null when this build doesn't count them (release without -DSHARED_CACHE_STATS).

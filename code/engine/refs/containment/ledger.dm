@@ -302,7 +302,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 // ---- Bookkeeping (called from doMove) ----
 
 /// TRUE when it recorded `thing`.
-/datum/ledger/proc/note_enter(atom/movable/thing)
+/datum/ledger/proc/note_enter(atom/movable/thing) as num
 	if(entries[slot_known(thing)])
 		return FALSE
 	var/id = default_id
@@ -336,7 +336,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 		thing.on_slotted(holder(), id, flags)
 
 /// TRUE when it forgot `thing`.
-/datum/ledger/proc/note_exit(atom/movable/thing)
+/datum/ledger/proc/note_exit(atom/movable/thing) as num
 	var/list/entry = entries[slot_known(thing)]
 	if(!entry)
 		return FALSE
