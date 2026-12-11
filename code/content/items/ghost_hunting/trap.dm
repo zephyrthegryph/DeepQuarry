@@ -36,8 +36,8 @@ CAPABILITIES(/obj/item/ghost_trap)
 /obj/item/ghost_trap/proc/prepare_capture_experiment()
 
 	var/static/list/ghost_events = list(
-		/datum/notice/world_ghost_captured = TYPE_PROC_REF(/datum/experiment_handler, try_run_spectral_experiment),
-		/datum/notice/world_wight_captured = TYPE_PROC_REF(/datum/experiment_handler, try_run_spectral_experiment),
+		/datum/notice/world_ghost_captured = then(TYPE_PROC_REF(/datum/experiment_handler, try_run_spectral_experiment)),
+		/datum/notice/world_wight_captured = then(TYPE_PROC_REF(/datum/experiment_handler, try_run_spectral_experiment)),
 	)
 
 	new /datum/experiment_handler(src, \

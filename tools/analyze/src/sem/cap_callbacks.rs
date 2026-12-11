@@ -147,8 +147,14 @@ pub fn callback_fields(sem: &Sem) -> CallbackFields {
                     }
                     let Some(owner) = &owner else { return };
                     if let Some((n, args)) = super::ast::as_call(e) {
-                        if (n == "call_named" || n == "call_named_list") && args.len() >= 2 {
-                            if let Some(f) = super::ast::as_ident(&args[1]) {
+                        // The name of a guarded call, or the handler of a then() / adjusts_with() part (a proc-ref slot of its own).
+                        let at = match n {
+                            "call_named" | "call_named_list" => Some(1),
+                            "then" | "adjusts_with" => Some(0),
+                            _ => None,
+                        };
+                        if let Some(at) = at.filter(|&at| args.len() > at) {
+                            if let Some(f) = super::ast::as_ident(&args[at]) {
                                 if t.get_var_declaration(f).is_some() {
                                     let decl_owner = sem.var_owner(&path, f).unwrap_or_else(|| owner.clone());
                                     wanted.insert((decl_owner, f.to_string()));

@@ -91,7 +91,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 
 /// Its link to the ore silo (owns_one(starts =)): only a machine the map places links to the silo.
 /obj/machinery/mecha_part_fabricator_tg/proc/make_remote_materials(current, mapload)
-	return new /datum/remote_materials(src, mapload, mat_container_events = list((/datum/notice/matcontainer_item_consumed) = TYPE_PROC_REF(/obj/machinery/mecha_part_fabricator_tg, on_material_insert)))
+	return new /datum/remote_materials(src, mapload, mat_container_events = list((/datum/notice/matcontainer_item_consumed) = then(TYPE_PROC_REF(/obj/machinery/mecha_part_fabricator_tg, on_material_insert))))
 
 /obj/machinery/mecha_part_fabricator_tg/proc/configure_initial_fabricator()
 	default_apply_parts()

@@ -55,6 +55,7 @@ MSG_DEF_SELF(pipe_device/maxed, "You set it to its highest output.")
 
 /// The alt-click that sets the device to its highest output (`max_proc`, a holder proc: x(datum/act/op/A)).
 /proc/pipe_device_max(max_proc)
+	PROC_SLOT(max_proc)
 	return list(op("max_output", hand(), gesture(GESTURE_ALT), label("Set to max output"), wait(0),
 		needs(req(TYPE_PROC_REF(/obj/machinery/atmospherics, actor_allowed))),
 		says(MSG(pipe_device/maxed)), then(max_proc)))

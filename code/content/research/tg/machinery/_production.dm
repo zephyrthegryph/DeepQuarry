@@ -48,7 +48,7 @@ CAPABILITIES(/obj/machinery/rnd/production)
 
 /// Its link to the ore silo (owns_one(starts =)): only a machine the map places links to the silo.
 /obj/machinery/rnd/production/proc/make_remote_materials(current, mapload)
-	return new /datum/remote_materials(src, mapload, mat_container_events = list((/datum/notice/matcontainer_item_consumed) = TYPE_PROC_REF(/obj/machinery/rnd/production, local_material_insert)))
+	return new /datum/remote_materials(src, mapload, mat_container_events = list((/datum/notice/matcontainer_item_consumed) = then(TYPE_PROC_REF(/obj/machinery/rnd/production, local_material_insert))))
 
 /obj/machinery/rnd/production/proc/configure_initial_parts()
 	default_apply_parts()

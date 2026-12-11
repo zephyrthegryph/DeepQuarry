@@ -162,7 +162,7 @@
 
 /datum/unit_test/e2/effect_above_asks_is_a_build_error/run_gate()
 	GLOB.declare_report_capture = list()
-	table_compile(/obj/e2_machine, null, list(op("bad", hand(), then("note_pry"), asks(/datum/prompt/text, fields = list("question" = "x")))), "test:1")
+	table_compile(/obj/e2_machine, null, list(op("bad", hand(), then(TYPE_PROC_REF(/obj/e2_box, note_pry)), asks(/datum/prompt/text, fields = list("question" = "x")))), "test:1")
 	var/list/reports = GLOB.declare_report_capture
 	GLOB.declare_report_capture = null
 	var/matched = FALSE
@@ -171,7 +171,7 @@
 			matched = TRUE
 	TEST_ASSERT(matched, "an effect written above an asks() is reported with its rule: [jointext(reports, " | ")]")
 	GLOB.declare_report_capture = list()
-	table_compile(/obj/e2_machine, null, list(op("fine", hand(), confirms("sure?"), then("note_pry"))), "test:2")
+	table_compile(/obj/e2_machine, null, list(op("fine", hand(), confirms("sure?"), then(TYPE_PROC_REF(/obj/e2_box, note_pry)))), "test:2")
 	var/list/clean = GLOB.declare_report_capture
 	GLOB.declare_report_capture = null
 	TEST_ASSERT_EQUAL(length(clean), 0, "the effect below its asks() is fine: [jointext(clean, " | ")]")
@@ -214,7 +214,7 @@
 
 /datum/unit_test/e2/same_input_is_a_build_error/run_gate()
 	GLOB.declare_report_capture = list()
-	table_compile(/obj/e2_box, null, list(op("one", hand(), then("note_pry")), op("two", hand(), then("note_key"))), "test:1")
+	table_compile(/obj/e2_box, null, list(op("one", hand(), then(TYPE_PROC_REF(/obj/e2_box, note_pry))), op("two", hand(), then(TYPE_PROC_REF(/obj/e2_box, note_key)))), "test:1")
 	var/list/clash = GLOB.declare_report_capture
 	GLOB.declare_report_capture = null
 	var/matched = FALSE
@@ -225,24 +225,24 @@
 	// the ways out: a different tier, a different input, passes(), mutually exclusive when() parts
 	GLOB.declare_report_capture = list()
 	table_compile(/obj/e2_box, null, list( \
-		op("a", hand(), priority(OP_PRIORITY_PART), then("note_pry")), \
-		op("b", hand(), then("note_key")), \
-		op("c", tool(TOOL_CROWBAR), then("note_slide")), \
-		op("d", hand(), answers(INTENT_EXAMINE), then("note_peek")), \
-		op("e", ui_act("e"), then("note_peek")), \
-		op("f", ui_act("f"), then("note_peek"))), "test:2")
+		op("a", hand(), priority(OP_PRIORITY_PART), then(TYPE_PROC_REF(/obj/e2_box, note_pry))), \
+		op("b", hand(), then(TYPE_PROC_REF(/obj/e2_box, note_key))), \
+		op("c", tool(TOOL_CROWBAR), then(TYPE_PROC_REF(/obj/e2_box, note_slide))), \
+		op("d", hand(), answers(INTENT_EXAMINE), then(TYPE_PROC_REF(/obj/e2_box, note_peek))), \
+		op("e", ui_act("e"), then(TYPE_PROC_REF(/obj/e2_box, note_peek))), \
+		op("f", ui_act("f"), then(TYPE_PROC_REF(/obj/e2_box, note_peek)))), "test:2")
 	var/list/fine = GLOB.declare_report_capture
 	GLOB.declare_report_capture = null
 	TEST_ASSERT_EQUAL(length(fine), 0, "a different tier, input or intent is not a clash: [jointext(fine, " | ")]")
 	GLOB.declare_report_capture = list()
 	table_compile(/obj/e2_box, null, list( \
-		op("g", hand(), when("opened"), then("note_pry")), \
-		op("h", hand(), when(not("opened")), then("note_key"))), "test:3")
+		op("g", hand(), when("opened"), then(TYPE_PROC_REF(/obj/e2_box, note_pry))), \
+		op("h", hand(), when(not("opened")), then(TYPE_PROC_REF(/obj/e2_box, note_key)))), "test:3")
 	var/list/exclusive = GLOB.declare_report_capture
 	GLOB.declare_report_capture = null
 	TEST_ASSERT_EQUAL(length(exclusive), 0, "mutually exclusive when() parts do not clash: [jointext(exclusive, " | ")]")
 	GLOB.declare_report_capture = list()
-	table_compile(/obj/e2_box, null, list(op("i", ui_act("same"), then("note_pry")), op("j", ui_act("same"), then("note_key"))), "test:4")
+	table_compile(/obj/e2_box, null, list(op("i", ui_act("same"), then(TYPE_PROC_REF(/obj/e2_box, note_pry))), op("j", ui_act("same"), then(TYPE_PROC_REF(/obj/e2_box, note_key)))), "test:4")
 	var/list/ui_clash = GLOB.declare_report_capture
 	GLOB.declare_report_capture = null
 	TEST_ASSERT(length(ui_clash) > 0, "two ops answering one window action clash")
@@ -256,19 +256,19 @@
 /datum/unit_test/e2/any_all_of_req_is_exclusive/run_gate()
 	// any_of(a, b) against all_of(not a, not b): when one holds the other cannot
 	GLOB.declare_report_capture = list()
-	table_compile(/obj/e2_box, null, list( 		op("g", hand(), when(any_of(req_is("opened"), req_is("sealed"))), then("note_pry")), 		op("h", hand(), when(all_of(req_is("opened", FALSE), req_is("sealed", FALSE))), then("note_key"))), "test:any_all:1")
+	table_compile(/obj/e2_box, null, list( 		op("g", hand(), when(any_of(req_is("opened"), req_is("sealed"))), then(TYPE_PROC_REF(/obj/e2_box, note_pry))), 		op("h", hand(), when(all_of(req_is("opened", FALSE), req_is("sealed", FALSE))), then(TYPE_PROC_REF(/obj/e2_box, note_key)))), "test:any_all:1")
 	var/list/exclusive = GLOB.declare_report_capture
 	GLOB.declare_report_capture = null
 	TEST_ASSERT_EQUAL(length(exclusive), 0, "any_of(a, b) and all_of(!a, !b) never both hold, so they do not clash: [jointext(exclusive, " | ")]")
 	// the same pair the other way round
 	GLOB.declare_report_capture = list()
-	table_compile(/obj/e2_box, null, list( 		op("g", hand(), when(all_of(req_is("opened", FALSE), req_is("sealed", FALSE))), then("note_pry")), 		op("h", hand(), when(any_of(req_is("opened"), req_is("sealed"))), then("note_key"))), "test:any_all:2")
+	table_compile(/obj/e2_box, null, list( 		op("g", hand(), when(all_of(req_is("opened", FALSE), req_is("sealed", FALSE))), then(TYPE_PROC_REF(/obj/e2_box, note_pry))), 		op("h", hand(), when(any_of(req_is("opened"), req_is("sealed"))), then(TYPE_PROC_REF(/obj/e2_box, note_key)))), "test:any_all:2")
 	var/list/reversed = GLOB.declare_report_capture
 	GLOB.declare_report_capture = null
 	TEST_ASSERT_EQUAL(length(reversed), 0, "and in the other order: [jointext(reversed, " | ")]")
 	// any_of(a, b) against not a alone: b can hold with a false, so they can both hold
 	GLOB.declare_report_capture = list()
-	table_compile(/obj/e2_box, null, list( 		op("g", hand(), when(any_of(req_is("opened"), req_is("sealed"))), then("note_pry")), 		op("h", hand(), when(req_is("opened", FALSE)), then("note_key"))), "test:any_all:3")
+	table_compile(/obj/e2_box, null, list( 		op("g", hand(), when(any_of(req_is("opened"), req_is("sealed"))), then(TYPE_PROC_REF(/obj/e2_box, note_pry))), 		op("h", hand(), when(req_is("opened", FALSE)), then(TYPE_PROC_REF(/obj/e2_box, note_key)))), "test:any_all:3")
 	var/list/overlap = GLOB.declare_report_capture
 	GLOB.declare_report_capture = null
 	var/matched = FALSE
@@ -278,7 +278,7 @@
 	TEST_ASSERT(matched, "any_of(a, b) against !a can both hold (b alone), so it still clashes: [jointext(overlap, " | ")]")
 	// all_of(a, c) against not a: one conjunct is enough
 	GLOB.declare_report_capture = list()
-	table_compile(/obj/e2_box, null, list( 		op("g", hand(), when(all_of(req_is("opened"), req_is("sealed"))), then("note_pry")), 		op("h", hand(), when(req_is("opened", FALSE)), then("note_key"))), "test:any_all:4")
+	table_compile(/obj/e2_box, null, list( 		op("g", hand(), when(all_of(req_is("opened"), req_is("sealed"))), then(TYPE_PROC_REF(/obj/e2_box, note_pry))), 		op("h", hand(), when(req_is("opened", FALSE)), then(TYPE_PROC_REF(/obj/e2_box, note_key)))), "test:any_all:4")
 	var/list/conjunct = GLOB.declare_report_capture
 	GLOB.declare_report_capture = null
 	TEST_ASSERT_EQUAL(length(conjunct), 0, "all_of(a, b) against !a cannot both hold: [jointext(conjunct, " | ")]")
