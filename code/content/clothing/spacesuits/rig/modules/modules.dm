@@ -40,7 +40,7 @@ MATERIAL_MIX(/obj/item/rig_module, list(MAT_STEEL = 800, MAT_PLASTIC = 1000, MAT
 	var/charge_selected                 // Currently selected option used for charge dispensing.
 
 	// Icons.
-	var/suit_overlay
+	var/suit_overlay as text|null
 	var/suit_overlay_icon = 'icons/mob/rig_modules.dmi'
 	var/suit_overlay_active as text|null             // If set, drawn over icon and mob when effect is active.
 	var/suit_overlay_inactive as text|null           // As above, inactive.

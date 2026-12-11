@@ -31,7 +31,7 @@
 	/// Zombie timer rounds that found a core column window still unanswered (the backoff of its re-open).
 	var/ping_rounds = 0 as num
 	/// The document of the window's page the armed zombie timer is timing (a column window's page changes when the column page reloads).
-	var/ping_document
+	var/ping_document as text|null
 	/// Time of opening the window.
 	var/opened_at = 0 as num
 	/// Stops further updates when close() was called.

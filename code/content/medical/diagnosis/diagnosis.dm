@@ -107,7 +107,7 @@ CAPABILITIES(/datum/diagnosis)
 	/// Part name, when the profile localizes. Empty = systemic / unknown.
 	var/location = "" as text
 	/// Clinical description, when the profile describes.
-	var/description
+	var/description as text|null
 	/// "new" / "worsening" / "improving" / "stable", when the profile trends.
 	var/trend
 	/// Advice line, when the profile gives hints.

@@ -212,7 +212,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	var/active = FALSE as num
 	var/updating = FALSE as num
 	var/electrical_reference_temperature = T20C as num //: num
-	var/thermal_material_id
+	var/thermal_material_id as text|null
 	var/tmp/datum/material/thermal_stock_static
 	var/tmp/datum/material/electrical_stock_static
 	var/thermal_capacity = 1000 as num

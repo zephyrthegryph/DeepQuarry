@@ -17,7 +17,7 @@
 
 /// A reservation: what one op set aside from one holder.
 /datum/reservation
-	var/res_id
+	var/res_id as num|null
 	var/datum/holder
 	var/amount = 0 as num
 	/// The op's key: a record row names it. (The act itself is pooled and is not kept.)

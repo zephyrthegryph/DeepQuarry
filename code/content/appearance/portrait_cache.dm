@@ -58,7 +58,7 @@ CAPABILITIES(/datum/portrait_cache)
 	var/polling = FALSE as num
 	COOLDOWN_DECLARE(timeout_at)
 	/// What the render was of, for the fallback and the trace.
-	var/described
+	var/described as text|null
 	/// The appearances that map to this picture (held, so their refs stay theirs while the cache names them).
 	var/list/appearances
 	/// The tokens (portrait_key_of() before the translation finished) of the requests this picture answers, besides its own key.

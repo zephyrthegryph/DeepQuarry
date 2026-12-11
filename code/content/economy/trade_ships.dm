@@ -147,7 +147,7 @@ TYPE_TABLE(/datum/trade_ship_profile/pharma_runner, ship_cover_names, list("Merc
 	var/id as text|null
 	var/datum/trade_ship_profile/profile
 	var/name
-	var/counterparty_id
+	var/counterparty_id as text|null
 	var/arrived_at = 0 as num
 	COOLDOWN_DECLARE(departs_at)
 	/// Market listing and bid ids the ship opened.
@@ -160,11 +160,11 @@ CAPABILITIES(/datum/trade_ship_visit)
 
 /datum/cargo_market_listing
 	/// The visiting ship (its visit id) selling this, or null for a fixed counterparty.
-	var/visit_id
+	var/visit_id as text|null
 
 /datum/cargo_market_bid
 	/// The visiting ship (its visit id) buying against this, or null for a fixed counterparty.
-	var/visit_id
+	var/visit_id as text|null
 
 /datum/system/supply
 	/// Docked trade ships, keyed by visit id.

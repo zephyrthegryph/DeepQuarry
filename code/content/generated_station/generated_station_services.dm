@@ -2,8 +2,8 @@
 
 /// A deterministic functional subdivision inside a department rectangle.
 /datum/generated_station_module
-	var/id
-	var/department_node_id
+	var/id as text|null
+	var/department_node_id as text|null
 	var/role
 	var/definition_id
 	var/x1
@@ -63,7 +63,7 @@
 /// A department-local connection to one station service.
 /datum/generated_station_service_endpoint
 	var/id as text|null
-	var/department_node_id
+	var/department_node_id as text|null
 	var/service_id
 	var/x
 	var/y
@@ -77,8 +77,8 @@ CAPABILITIES(/datum/generated_station_service_endpoint)
 /datum/generated_station_service_route
 	var/id
 	var/service_id
-	var/from_endpoint_id
-	var/to_endpoint_id
+	var/from_endpoint_id as text|null
+	var/to_endpoint_id as text|null
 	var/list/path
 	var/list/physical_markers
 
@@ -94,14 +94,14 @@ CAPABILITIES(/datum/generated_station_service_route)
 /obj/effect/landmark/generated_station_department_core
 	name = "generated department control point"
 	var/station_id
-	var/department_node_id
+	var/department_node_id as text|null
 	var/module_role
 
 /obj/effect/landmark/generated_station_service
 	name = "generated station service endpoint"
 	invisibility = INVISIBILITY_ABSTRACT
 	var/station_id
-	var/department_node_id
+	var/department_node_id as text|null
 	var/service_id
 
 /obj/effect/landmark/generated_station_service_route

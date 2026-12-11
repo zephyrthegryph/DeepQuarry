@@ -1,6 +1,6 @@
 // A client is not a datum and can't hold a relation view, so it names its tickets by id.
-/client/var/tmp/current_ticket_id	//the id of the current ticket the (usually) not-admin client is dealing with; read with current_ticket()
-/client/var/tmp/selected_ticket_id	//the id of the ticket being viewed in the Tickets Panel (usually) admin/mentor client; read with selected_ticket()
+/client/var/tmp/current_ticket_id as num|null	//the id of the current ticket the (usually) not-admin client is dealing with; read with current_ticket()
+/client/var/tmp/selected_ticket_id as num|null	//the id of the ticket being viewed in the Tickets Panel (usually) admin/mentor client; read with selected_ticket()
 
 /proc/get_ahelp_channel()
 	var/datum/tgs_api/v5/api = TGS_READ_GLOBAL(tgs)

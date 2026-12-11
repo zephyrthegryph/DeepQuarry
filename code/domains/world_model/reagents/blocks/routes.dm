@@ -27,7 +27,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 /// A generated route, kept as the generator wrote it.
 /datum/chem_route
 	var/id as text|null
-	var/process_id
+	var/process_id as text|null
 	var/kind
 	/// The reagent the rule is filed under (the first substrate).
 	var/substrate_id

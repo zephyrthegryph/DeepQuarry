@@ -18,7 +18,7 @@ CAPABILITIES(/datum/generated_room_placement)
 /// Complete, inspectable result of resolving one room definition.
 /datum/generated_room_solution
 	var/definition_id
-	var/module_id
+	var/module_id as text|null
 	var/floor_type = /turf/simulated/floor/tiled //: path
 	var/accent_color = COLOR_WHITE as text
 	var/aesthetic_id = "general" as text
@@ -261,7 +261,7 @@ CAPABILITIES(/datum/generated_station_materialization)
 	var/last_yield_count = 0 as num
 	var/last_elapsed_seconds = 0 as num
 	var/last_peak_tick_usage = 0 as num
-	var/last_peak_phase
+	var/last_peak_phase as text|null
 	/// CI and focused diagnostics default to a fail-closed authored-room contract.
 	/// Live expedition generation disables this: aesthetic shortfalls must degrade
 	/// the affected room, never discard an otherwise playable station.

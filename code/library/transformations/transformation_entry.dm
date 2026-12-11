@@ -144,7 +144,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	var/list/reagent_catalysts
 	var/list/reagent_blocked
 	/// The id of the generated route this rule is (code/domains/world_model/reagents/blocks/routes.dm), or null for a declared rule.
-	var/route_id
+	var/route_id as text|null
 	/// The gas terms of a gas rule as gas type => minimum moles (the shape the dispatcher reads the mixture's readings in), or null.
 	var/list/gas_takes
 	/// A gas rule's temperature window (null: open), read from its temperature_in() condition.

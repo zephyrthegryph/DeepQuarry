@@ -106,7 +106,7 @@ CAPABILITIES(/datum/generated_station_layout_node)
 	var/id as text|null
 	/// Native numeric identifier used by the Rust content blueprint.
 	var/rust_room_id
-	var/department_node_id
+	var/department_node_id as text|null
 	var/role
 	/// Exact authored program selected by Rust for this footprint.
 	var/definition_id
@@ -206,7 +206,7 @@ CAPABILITIES(/datum/generated_station_room_allocation)
 /// Reserved pressure-safe transition at an exterior-facing department boundary.
 /datum/generated_station_eva_vestibule
 	var/id
-	var/department_node_id
+	var/department_node_id as text|null
 	var/list/tiles
 	var/list/door_sockets
 
