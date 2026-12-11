@@ -38,7 +38,7 @@ use crate::vm::{Fiber, Vm};
 pub type NativeBody<H> = fn(&mut Vm, &mut H, &mut Fiber, &[Insn], &[Fast], &mut usize, &mut u64) -> Flow;
 
 /// One generated body, as `game-aot` lists them.
-pub struct Entry<H> {
+pub struct Entry<H: 'static> {
     /// The proc path it was generated from (the selector, the stale report).
     pub label: &'static str,
     /// [`shape_hash`] of the body it was generated from.
@@ -99,49 +99,117 @@ pub fn ret<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, v: Value) -> Res
     Ok(gives)
 }
 
-/// One budget unit at a back edge: the last one suspends the fiber to the scheduler ([`suspend`] with `Outcome::Yield`).
+/// One budget unit at a back edge: the last one suspends the fiber to the scheduler ([`suspend`] with `Outcome::Yield`); it
+/// goes on with the budget of the slice that resumes it.
 #[inline(always)]
 pub fn spend_raw<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, left: &mut u64) -> Result<(), Box<Trap>> {
     if *left == 0 {
         suspend(vm, host, fib, crate::vm::Outcome::Yield)?;
-        *left = BUDGET_AFTER_WAKE;
+        *left = vm.aot.wake_budget;
         return Ok(());
     }
     *left -= 1;
     Ok(())
 }
 
-/// The budget a body carries on with after its fiber wakes (the scheduler's slice).
-pub const BUDGET_AFTER_WAKE: u64 = 100_000;
-
 /// An op just pushed one frame (the callee): runs it to its return, its native body when it has one, else the interpreter on
-/// this native stack. One budget unit at the entry and one at the return, as the run loop charges a frame switch. The value its
-/// caller receives comes back (not pushed).
+/// this native stack. One budget unit at the entry and one at the return, as the run loop charges a frame switch (the one at
+/// the return is taken without a yield: the value is in hand, the next back edge or call yields). The value its caller
+/// receives comes back (not pushed).
 pub fn run_callee<H: Host + 'static>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, left: &mut u64) -> Result<Value, Box<Trap>> {
-    let _ = (vm, host, fib, left);
-    todo!("aot-10: run_callee (stub; the signature is agreed)")
+    let v = run_interp(vm, host, fib, left)?;
+    *left = left.saturating_sub(1);
+    Ok(v)
 }
 
 /// Interprets the frame on top from its current pc until it returns; the value its caller receives comes back (not pushed).
+/// It runs on this native stack (not `call_sync`: a sleep inside suspends the whole stack). A trap settled below the frame, a
+/// deleted caller stopped, a `waitfor = FALSE` split below it: `Err(Resume(d))`.
 pub fn run_interp<H: Host + 'static>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, left: &mut u64) -> Result<Value, Box<Trap>> {
-    let _ = (vm, host, fib, left);
-    todo!("aot-10: run_interp (stub; the signature is agreed)")
+    use crate::vm::{Exit, Outcome};
+    let floor = fib.frames.len();
+    let Some(f) = fib.frames.last() else { return Err(Box::new(Trap::Resume(0))) };
+    let gives = !matches!(f.mode, crate::vm::RetMode::Discard);
+    loop {
+        let r = if vm.profile { vm.run_loop::<true, H>(host, fib, left, floor) } else { vm.run_loop::<false, H>(host, fib, left, floor) };
+        let why = match r {
+            Err(e) => return Err(Box::new(Trap::Fatal(Box::new(e)))),
+            Ok(Exit::Below(false)) if fib.frames.len() + 1 == floor => {
+                return Ok(if gives { fib.stack.pop().unwrap_or(Value::Null) } else { Value::Null });
+            }
+            Ok(Exit::Below(_)) => return Err(Box::new(Trap::Resume(fib.frames.len() as u32))),
+            Ok(Exit::Out(Outcome::Done(_))) => return Err(Box::new(Trap::Resume(0))),
+            // The loop split a `waitfor = FALSE` sleep already (`Vm::settle`): this one suspends the stack.
+            Ok(Exit::Out(why)) => why,
+        };
+        match park_native(vm, host, fib, why) {
+            // Woken, or frames at the top ended while it slept: the loop goes on (its floor check sees the latter).
+            Ok(()) => {}
+            Err(t) if matches!(*t, Trap::Resume(_)) => {}
+            Err(t) => return Err(t),
+        }
+        *left = vm.aot.wake_budget;
+    }
 }
 
 /// `sleep`/a spent budget under a native body (its frame's pc written): `waitfor = FALSE` frames split off as the run loop
 /// splits them (`Err(Resume(k))` to the frame that goes on), else the fiber's native stack suspends to the scheduler. Woken:
 /// `Ok(())`; killed asleep: `Err(Cancel)`; `src` deleted while asleep: the frames stop, `Err(Resume(d))`.
 pub fn suspend<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, why: crate::vm::Outcome) -> Result<(), Box<Trap>> {
-    let _ = (vm, host, fib, why);
-    todo!("aot-10: suspend (stub; the signature is agreed)")
+    if let crate::vm::Outcome::Sleep(d) = why {
+        // `set waitfor = FALSE` somewhere in the chain: the run loop's split (the caller goes on with null, the rest sleeps on
+        // as a fiber of its own that the interpreter finishes from the frames' pcs).
+        let Some(f) = fib.frames.last() else { return Err(Box::new(Trap::Resume(0))) };
+        let (proc, pc) = (f.proc, f.pc);
+        let image = vm.image.clone();
+        match vm.settle(host, fib, &image, proc, pc, Ok(Step::Sleep(d))) {
+            Ok(None) => return Err(Box::new(Trap::Resume(fib.frames.len() as u32))),
+            Ok(Some(_)) => {}
+            Err(e) => return Err(Box::new(Trap::Fatal(Box::new(e)))),
+        }
+    }
+    park_native(vm, host, fib, why)
 }
 
-impl<H> Clone for Entry<H> {
+/// Suspends the fiber's native stack with `why` (what [`Vm::run`] returns) and takes it up again when the fiber runs next, as
+/// a slice ends and starts: the places counted while it sleeps, a host answer it waits for, a deleted `src` ending its frames
+/// (`Err(Resume(d))`). Killed while suspended: `Err(Cancel)`, and nothing is touched.
+pub(crate) fn park_native<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, why: crate::vm::Outcome) -> Result<(), Box<Trap>> {
+    let s = vm.aot.suspender;
+    if s == 0 {
+        return Err(Box::new(Trap::Fatal(Box::new(crate::vm::VmError {
+            message: "a native body suspended off a native stack".into(),
+            proc: fib.frames.last().map(|f| f.proc),
+            pc: 0,
+            unimplemented: None,
+        }))));
+    }
+    let mut next = why;
+    loop {
+        let out: Result<crate::vm::Outcome, crate::vm::VmError> = Ok(next);
+        vm.pause_fiber(host, fib, &out);
+        vm.aot.pending = out.ok();
+        // SAFETY: `s` is the handle of the stack this code runs on (set when the slice started it, restored below after each
+        // wake); it lives as long as the body runs.
+        let wake = unsafe { &*(s as *const crate::stack::Suspend) }.suspend();
+        if wake == crate::stack::Wake::Cancel {
+            return Err(Box::new(Trap::Cancel));
+        }
+        vm.aot.suspender = s;
+        match vm.wake_fiber(host, fib) {
+            crate::vm::Woken::Run(false) => return Ok(()),
+            crate::vm::Woken::Run(true) | crate::vm::Woken::Done(_) => return Err(Box::new(Trap::Resume(fib.frames.len() as u32))),
+            crate::vm::Woken::Sleep(d) => next = crate::vm::Outcome::Sleep(d),
+        }
+    }
+}
+
+impl<H: 'static> Clone for Entry<H> {
     fn clone(&self) -> Self {
         *self
     }
 }
-impl<H> Copy for Entry<H> {}
+impl<H: 'static> Copy for Entry<H> {}
 
 /// The installed bodies by proc and what the install did ([`Vm::install_aot`]).
 #[derive(Default)]
@@ -173,6 +241,12 @@ pub(crate) struct AotState {
     /// callee a body called (the body leaves and is entered again when it returns), or an interpreted caller of a body. The
     /// boot report prints the top rows: the procs whose bodies would turn the most crossings into direct calls.
     pub crossings: Vec<u64>,
+    /// The running slice's native stack handle ([`suspend`] switches out through it), as an address; 0 off a native stack.
+    pub(crate) suspender: usize,
+    /// Why a native stack suspended ([`suspend`]), for [`Vm::run`] to return.
+    pub(crate) pending: Option<crate::vm::Outcome>,
+    /// The budget of the slice that resumed a suspended native stack: what its body goes on with.
+    pub(crate) wake_budget: u64,
     /// Generated frames on the native stack now, and the stack address where the outermost one started.
     direct_depth: u32,
     direct_base: usize,

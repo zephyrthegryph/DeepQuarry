@@ -20,7 +20,7 @@ pub const DEFAULT_SLICE: u64 = 50_000_000;
 pub struct Scheduler {
     now: f32,
     seq: u64,
-    queue: BTreeMap<(u32, u64), (Fiber, bool)>,
+    queue: BTreeMap<(u32, u64), (Box<Fiber>, bool)>,
     /// Instruction budget per slice.
     pub slice: Option<u64>,
 }
@@ -38,14 +38,14 @@ impl Scheduler {
         self.queue.is_empty()
     }
 
-    fn insert(&mut self, at: f32, fiber: Fiber, main: bool) {
+    fn insert(&mut self, at: f32, fiber: Box<Fiber>, main: bool) {
         let at = if at.is_nan() || at < self.now { self.now } else { at };
         self.seq += 1;
         self.queue.insert((at.to_bits(), self.seq), (fiber, main));
     }
 
     /// Queue a fiber to run `delay` from now.
-    pub fn spawn(&mut self, fiber: Fiber, delay: f32) {
+    pub fn spawn(&mut self, fiber: Box<Fiber>, delay: f32) {
         let at = self.now + delay.max(0.0);
         self.insert(at, fiber, false);
     }
@@ -134,7 +134,7 @@ impl Vm {
         r
     }
 
-    fn call_sync_run<H: Host>(&mut self, host: &mut H, proc: ProcId, fiber: &mut Fiber) -> Result<Value, VmError> {
+    fn call_sync_run<H: Host>(&mut self, host: &mut H, proc: ProcId, fiber: &mut Box<Fiber>) -> Result<Value, VmError> {
         loop {
             let out = self.run(host, fiber, DEFAULT_SLICE);
             let spawned = fiber.take_spawned();
@@ -163,7 +163,7 @@ impl Vm {
     }
 
     /// The fibers nested calls left behind since the last take (see [`Vm::call_sync`]).
-    pub fn take_detached(&mut self) -> Vec<(f32, Fiber)> {
+    pub fn take_detached(&mut self) -> Vec<(f32, Box<Fiber>)> {
         std::mem::take(&mut self.detached)
     }
 

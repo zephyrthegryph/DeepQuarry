@@ -32,6 +32,33 @@ pub enum Outcome {
     Yield,
 }
 
+/// A fiber's suspended native stack ([`Fiber::native`]): the coroutine, where its slice's result lands, and the fiber it runs.
+pub(crate) struct NativeStack {
+    co: crate::stack::Coroutine,
+    out: std::rc::Rc<std::cell::RefCell<Option<Result<Outcome, VmError>>>>,
+    at: *const Fiber,
+}
+
+impl std::fmt::Debug for NativeStack {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("NativeStack")
+    }
+}
+
+/// How [`Vm::run_loop`] ended: the fiber finished, slept or yielded, or (with a floor) has fewer frames than the floor
+/// (`true`: a trap was settled there, the frame on top goes on at its pc; `false`: the frame returned, its value given).
+pub(crate) enum Exit {
+    Out(Outcome),
+    Below(bool),
+}
+
+/// [`Vm::wake_fiber`]: run on (`true`: frames at the top ended, their `src` deleted), sleep on, or the fiber is done.
+pub(crate) enum Woken {
+    Run(bool),
+    Sleep(f32),
+    Done(Value),
+}
+
 /// What [`Vm::end_frame`] leaves: the fiber is done with this value, or the caller receives this (`None`: the call's value is
 /// discarded).
 pub(crate) enum Ended {
@@ -217,16 +244,20 @@ impl Frame {
     }
 }
 
-/// One DM thread.
+/// One DM thread. A fiber that may hold a suspended native stack is kept boxed (`Box<Fiber>`, as the schedulers keep it): the
+/// stack points at it, so it must not move while suspended ([`Vm::run`] checks).
 #[derive(Debug, Default)]
 pub struct Fiber {
+    /// Its native stack, when a native body suspended on it (aot-10): resumed by the next [`Vm::run`]. First, so it is dropped
+    /// (the stack cancelled and unwound) while the frames it points at are still there.
+    pub(crate) native: Option<NativeStack>,
     pub(crate) frames: Vec<Frame>,
     /// Every frame's locals and arguments, outermost first ([`Frame::slots`]).
     pub(crate) slots: Vec<Value>,
     pub(crate) stack: Vec<Value>,
     /// Fibers created by `spawn` since the last call to [`Fiber::take_spawned`]:
     /// `(delay in ticks, fiber)`.
-    pub spawned: Vec<(f32, Fiber)>,
+    pub spawned: Vec<(f32, Box<Fiber>)>,
     /// Unique per fiber (0 for one made with `Default`): keys the `refcount()` frame cache.
     pub(crate) uid: u64,
     /// The fiber is not running: its value stack and its frames' registers are counted as places ([`Vm::park`]).
@@ -236,7 +267,7 @@ pub struct Fiber {
 }
 
 impl Fiber {
-    pub fn take_spawned(&mut self) -> Vec<(f32, Fiber)> {
+    pub fn take_spawned(&mut self) -> Vec<(f32, Box<Fiber>)> {
         std::mem::take(&mut self.spawned)
     }
     /// The frames of the fiber, innermost last: `(proc, pc)` (what it is doing now).
@@ -372,7 +403,7 @@ pub struct Vm {
     /// Fibers that left a synchronous nested call (`call_sync`: `new` run by a host built-in, an operator overload, a native
     /// calling DM): the nested proc slept, or spawned. The scheduler takes them (`take_detached`) after each slice and runs them
     /// on the world clock; before this they were dropped or the sleep was spun on with the clock stopped.
-    pub detached: Vec<(f32, Fiber)>,
+    pub detached: Vec<(f32, Box<Fiber>)>,
     /// Bumped by every write to a global (part of the `refcount` cache key).
     pub(crate) globals_gen: u64,
     /// `refcount()`: the references the heap (globals, live objects, the lists they reach) holds, by object or list, valid while
@@ -1205,8 +1236,8 @@ impl Vm {
     }
 
     /// Start a fiber that calls `proc`.
-    pub fn spawn_call<H: Host>(&mut self, host: &mut H, proc: ProcId, src: Value, usr: Value, args: Vec<Value>) -> Fiber {
-        let mut fib = Fiber { uid: fiber_uid(), ..Fiber::default() };
+    pub fn spawn_call<H: Host>(&mut self, host: &mut H, proc: ProcId, src: Value, usr: Value, args: Vec<Value>) -> Box<Fiber> {
+        let mut fib = Box::new(Fiber { uid: fiber_uid(), ..Fiber::default() });
         self.push_frame(host, &mut fib, proc, src, usr, args, RetMode::Push);
         // It waits to start: its arguments, `src` and `usr` are counted until it runs ([`Vm::run`] unparks it).
         Self::park(host, &mut fib);
@@ -1412,24 +1443,50 @@ impl Vm {
     /// return, any instruction `exec` runs) and once per loop back-edge, not per instruction: it bounds a runaway loop and
     /// sets how often a long fiber yields, and those are the only places where either can happen.
     ///
-    /// The slice runs on a native stack of its own from the pool (`stack.rs`, aot-9): a compiled body that sleeps will put its
-    /// whole native call chain aside there. The coroutine is run to its end before this returns.
+    /// The slice runs on a native stack of its own from the pool (`stack.rs`, aot-9). A native body that sleeps or spends the
+    /// budget suspends that stack (`aot::suspend`): it stays with the fiber ([`Fiber::native`]) and the next `run` resumes it
+    /// where it stopped, so the fiber must not move meanwhile (it is kept boxed; checked here).
     #[cfg(windows)]
     pub fn run<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, budget: u64) -> Result<Outcome, VmError> {
-        let mut out = None;
         let guard = self.aot.enter_stack();
-        {
-            let mut job = || out = Some(self.run_here(host, fib, budget));
-            let job: *mut (dyn FnMut() + '_) = &mut job;
-            // SAFETY: the coroutine is resumed to its end just below, while `job` and everything it borrows are alive; the
-            // lifetime is erased only to hand it to the stack.
-            let job: *mut (dyn FnMut() + 'static) = unsafe { std::mem::transmute(job) };
-            let mut c = crate::stack::Coroutine::new(move |_| unsafe { (*job)() });
-            let state = c.resume();
-            debug_assert_eq!(state, crate::stack::State::Done, "a slice suspended its native stack");
-        }
+        let suspender = self.aot.suspender;
+        self.aot.wake_budget = budget;
+        let mut ns = match fib.native.take() {
+            Some(ns) => {
+                assert!(std::ptr::eq(ns.at, fib), "a fiber moved while its native stack was suspended");
+                ns
+            }
+            None => {
+                let out: std::rc::Rc<std::cell::RefCell<Option<Result<Outcome, VmError>>>> = Default::default();
+                let put = out.clone();
+                let (vm, h, f): (*mut Vm, *mut H, *mut Fiber) = (self, host, fib);
+                let job = move |s: &crate::stack::Suspend| {
+                    // SAFETY: the Vm, the host and the (boxed) fiber outlive the stack's run: each `run` that resumes it is
+                    // handed the same objects (the fiber's address is checked above), and a cancelled stack touches none
+                    // of them (`aot::suspend`).
+                    unsafe {
+                        (*vm).aot.suspender = s as *const crate::stack::Suspend as usize;
+                        let r = (*vm).run_here(&mut *h, &mut *f, budget);
+                        *put.borrow_mut() = Some(r);
+                    }
+                };
+                let job: Box<dyn FnOnce(&crate::stack::Suspend) + '_> = Box::new(job);
+                // SAFETY: see above; the lifetime is erased only to hand the job to the stack.
+                let job: Box<dyn FnOnce(&crate::stack::Suspend) + 'static> = unsafe { std::mem::transmute(job) };
+                NativeStack { co: crate::stack::Coroutine::new(job), out, at: fib }
+            }
+        };
+        let state = ns.co.resume();
+        self.aot.suspender = suspender;
         self.aot.leave_stack(guard);
-        out.expect("the slice ran on its stack")
+        match state {
+            crate::stack::State::Done => ns.out.borrow_mut().take().expect("the slice ran on its stack"),
+            crate::stack::State::Suspended => {
+                let why = self.aot.pending.take().expect("a native stack suspended without saying why");
+                fib.native = Some(ns);
+                Ok(why)
+            }
+        }
     }
 
     #[cfg(not(windows))]
@@ -1438,21 +1495,45 @@ impl Vm {
     }
 
     fn run_here<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, budget: u64) -> Result<Outcome, VmError> {
+        match self.wake_fiber(host, fib) {
+            Woken::Run(_) => {}
+            Woken::Sleep(d) => return Ok(Outcome::Sleep(d)),
+            Woken::Done(v) => return Ok(Outcome::Done(v)),
+        }
+        let mut left = budget;
+        let out = if self.profile { self.run_loop::<true, H>(host, fib, &mut left, 0) } else { self.run_loop::<false, H>(host, fib, &mut left, 0) };
+        let out = out.map(|e| match e {
+            Exit::Out(o) => o,
+            Exit::Below(_) => unreachable!("a run with no floor ended below it"),
+        });
+        // A cancelled native stack (the fiber is being dropped) touches nothing more.
+        if crate::stack::cancelling() {
+            return out;
+        }
+        self.pause_fiber(host, fib, &out);
+        out
+    }
+
+    /// What a fiber does when it runs again (a slice starts, or a suspended native body wakes): a host answer it waits for, its
+    /// places uncounted, a deleted `src` ending its frames. `Run(stopped)`: go on (`stopped`: frames at the top ended).
+    pub(crate) fn wake_fiber<H: Host>(&mut self, host: &mut H, fib: &mut Fiber) -> Woken {
         host.lists().rc.collecting = host.collects();
         // A fiber parked on a host answer (a prompt) sleeps on until the answer comes.
         let answer = match fib.waiting {
             Some(t) => match host.park_answer(t) {
                 Some(v) => Some(v),
-                None => return Ok(Outcome::Sleep(PARK_POLL_TICKS)),
+                None => return Woken::Sleep(PARK_POLL_TICKS),
             },
             None => None,
         };
+        let mut stopped = false;
         if fib.parked {
             Self::unpark(host, fib);
             // A proc whose `src` was deleted while it slept does not wake (host corpus `lt_del_stops_procs`).
             if fib.frames.last().is_some_and(|f| matches!(f.src, Value::Obj(o) if host.is_deleted(o))) {
+                stopped = true;
                 if let Ok(Step::Done(v)) = self.stop_deleted_frames(host, fib) {
-                    return Ok(Outcome::Done(v));
+                    return Woken::Done(v);
                 }
             }
         }
@@ -1464,11 +1545,15 @@ impl Vm {
         }
         // The kept list describes the fiber that ran last: another one's entries are looked at again.
         self.requeue_kept(host, fib);
-        let out = if self.profile { self.run_loop::<true, H>(host, fib, budget) } else { self.run_loop::<false, H>(host, fib, budget) };
-        // Before the fiber stops, sleeps or yields: a pass when the table has anything (its result is held by the caller).
+        Woken::Run(stopped)
+    }
+
+    /// What a fiber does before it stops, sleeps or yields: a pass when the table has anything (its result is held by the
+    /// caller), and a sleeping fiber's places counted.
+    pub(crate) fn pause_fiber<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, out: &Result<Outcome, VmError>) {
         let done = matches!(out, Ok(Outcome::Done(_)) | Err(_));
         if self.nest == 0 && (!host.lists().rc.zero.is_empty() || (done && !self.rc_kept_list.is_empty())) {
-            let result = match &out {
+            let result = match out {
                 Ok(Outcome::Done(v)) => v.clone(),
                 _ => Value::Null,
             };
@@ -1477,14 +1562,15 @@ impl Vm {
         if matches!(out, Ok(Outcome::Sleep(_) | Outcome::Yield)) {
             Self::park(host, fib);
         }
-        out
     }
 
     /// The interpreter loop. `PROFILE` (`BVM_PROFILE=1`) counts every instruction by opcode and times one in 64; the plain
     /// loop does neither.
-    fn run_loop<const PROFILE: bool, H: Host>(&mut self, host: &mut H, fib: &mut Fiber, budget: u64) -> Result<Outcome, VmError> {
+    ///
+    /// `floor`: the loop ends when the fiber has fewer frames (`Exit::Below`), as [`crate::aot::run_interp`] runs one frame
+    /// on a native body's stack; 0 runs the fiber to its end.
+    pub(crate) fn run_loop<const PROFILE: bool, H: Host>(&mut self, host: &mut H, fib: &mut Fiber, left: &mut u64, floor: usize) -> Result<Exit, VmError> {
         let image = self.image.clone();
-        let mut left = budget;
         // The running proc's decoded code (`fastcode.rs`), refreshed when a call or return changes the proc. The last few procs'
         // code stays at hand (`recent`): a call and its return switch between two procs, and a swap moves the `Arc` without
         // touching its count.
@@ -1495,12 +1581,15 @@ impl Vm {
         let mut seg: Option<(bool, usize)> = None;
         'frame: loop {
             let Some(frame) = fib.frames.last() else {
-                return Ok(Outcome::Done(Value::Null));
+                return Ok(Exit::Out(Outcome::Done(Value::Null)));
             };
-            if left == 0 {
-                return Ok(Outcome::Yield);
+            if fib.frames.len() < floor {
+                return Ok(Exit::Below(false));
             }
-            left -= 1;
+            if *left == 0 {
+                return Ok(Exit::Out(Outcome::Yield));
+            }
+            *left -= 1;
             if DUMP_REQUEST.load(std::sync::atomic::Ordering::Relaxed) {
                 self.stall_dump(fib);
             }
@@ -1543,14 +1632,18 @@ impl Vm {
                 if let Some(body) = body {
                     self.aot.entered += 1;
                     let mut at = Vm::frame(fib).pc;
-                    match body(self, host, fib, code, &cur_fast, &mut at, &mut left) {
+                    match body(self, host, fib, code, &cur_fast, &mut at, left) {
                         crate::fastcode::Flow::Out(Ok(Step::Next)) | crate::fastcode::Flow::Same | crate::fastcode::Flow::Back => continue 'frame,
                         crate::fastcode::Flow::Out(r) => {
                             // The frame that raised it: a body runs its generated callees directly (`aot::call_direct`), so
                             // that is the frame on top, not always `proc`.
                             let raised = fib.frames.last().map_or(proc, |f| f.proc);
+                            let trapped = r.is_err();
                             if let Some(out) = self.settle(host, fib, &image, raised, at, r)? {
-                                return Ok(out);
+                                return Ok(Exit::Out(out));
+                            }
+                            if trapped && fib.frames.len() < floor {
+                                return Ok(Exit::Below(true));
                             }
                             continue 'frame;
                         }
@@ -1570,7 +1663,7 @@ impl Vm {
                     _ => {
                         let r = self.do_return(host, fib, None);
                         if let Some(out) = self.settle(host, fib, &image, proc, pc, r)? {
-                            return Ok(out);
+                            return Ok(Exit::Out(out));
                         }
                         continue 'frame;
                     }
@@ -1580,18 +1673,24 @@ impl Vm {
                 match flow {
                     crate::fastcode::Flow::Same => {}
                     crate::fastcode::Flow::Back => {
-                        if left == 0 {
-                            return Ok(Outcome::Yield);
+                        if *left == 0 {
+                            return Ok(Exit::Out(Outcome::Yield));
                         }
-                        left -= 1;
+                        *left -= 1;
                         if DUMP_REQUEST.load(std::sync::atomic::Ordering::Relaxed) {
                             self.stall_dump(fib);
                         }
                     }
                     crate::fastcode::Flow::Out(Ok(Step::Next)) => continue 'frame,
                     crate::fastcode::Flow::Out(r) => {
+                        let trapped = r.is_err();
                         if let Some(out) = self.settle(host, fib, &image, proc, pc, r)? {
-                            return Ok(out);
+                            return Ok(Exit::Out(out));
+                        }
+                        // A trap settled below the floor (a `try` further down caught it, or the frame was aborted): the
+                        // native caller goes on from the frame's pc, not with a returned value.
+                        if trapped && fib.frames.len() < floor {
+                            return Ok(Exit::Below(true));
                         }
                         continue 'frame;
                     }
@@ -1771,7 +1870,7 @@ impl Vm {
                             RetMode::Discard => {}
                             RetMode::PushValue(v) => fib.stack.push(v),
                         }
-                        let mut sleeper = Fiber { frames: tail, slots, stack, spawned: Vec::new(), uid: fiber_uid(), parked: false, waiting: fib.waiting.take() };
+                        let mut sleeper = Box::new(Fiber { frames: tail, slots, stack, uid: fiber_uid(), waiting: fib.waiting.take(), ..Fiber::default() });
                         Self::park(host, &mut sleeper);
                         fib.spawned.push((d.max(0.0), sleeper));
                     }
@@ -1841,7 +1940,8 @@ impl Vm {
             }
             // Settled already (a native body's trap, a stopped callee): the frame on top goes on.
             Err(Trap::Resume(_)) => {}
-            Err(Trap::Cancel) => return Err(self.fatal(fib, proc, pc, "a native body ran on in a cancelled fiber".into(), None)),
+            // The fiber is being dropped with its native stack suspended: unwind without touching the Vm or the host.
+            Err(Trap::Cancel) => return Err(VmError { message: "cancelled".into(), proc: Some(proc), pc, unimplemented: None }),
             Err(Trap::Fatal(e)) => {
                 fib.frames.clear();
                 fib.slots.clear();
@@ -2202,7 +2302,7 @@ impl Vm {
                     c.iter_saved.clear();
                 }
                 // The copy holds what the frame holds (spawn copies the locals): it waits parked, which counts its places.
-                let mut child = Fiber { frames: vec![child_frame], slots, stack: Vec::new(), spawned: Vec::new(), uid: fiber_uid(), parked: false, waiting: None };
+                let mut child = Box::new(Fiber { frames: vec![child_frame], slots, uid: fiber_uid(), ..Fiber::default() });
                 Self::park(host, &mut child);
                 Self::frame(fib).pc = after;
                 fib.spawned.push((delay, child));

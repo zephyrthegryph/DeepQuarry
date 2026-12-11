@@ -64,7 +64,14 @@ pub struct Coroutine {
     slot: Option<Box<Slot>>,
 }
 
+/// A stack is being cancelled now ([`Coroutine`]'s drop): code unwinding on it must not touch what its body pointed at (the
+/// owner may be going away).
+pub fn cancelling() -> bool {
+    CANCELLING.with(|c| c.get())
+}
+
 thread_local! {
+    static CANCELLING: Cell<bool> = const { Cell::new(false) };
     static POOL: RefCell<Vec<Box<Slot>>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -146,11 +153,13 @@ impl Drop for Coroutine {
     fn drop(&mut self) {
         // An unfinished body is resumed with a cancel until it ends: its `suspend` returns `Wake::Cancel` and it unwinds, so
         // the values its frames hold are dropped on its own stack.
+        let was = CANCELLING.with(|c| c.replace(true));
         while !self.is_done() {
             if self.switch_in(Wake::Cancel) == State::Done {
                 break;
             }
         }
+        CANCELLING.with(|c| c.set(was));
         if let Some(slot) = self.slot.take() {
             POOL.with(|p| p.borrow_mut().push(slot));
         }
