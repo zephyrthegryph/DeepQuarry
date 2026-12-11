@@ -12,14 +12,14 @@
 	// The cache's store read directly (CACHED_KEY()'s fast path); a miss builds here, not through the cache's builder, so proc_ref and
 	// post reach build_type_list() as slots (a miss's arglist() would hide them from the analysis).
 	var/list/result = _scs_type_lists[key]
-	if(result)
+	if(!result)
+		var/list/known = SHARED_CACHE(type_lists).recall(key)
+		result = known ? known[1] : SHARED_CACHE(type_lists).keep(key, build_type_list(D, proc_ref, post))
 #if (defined(UNIT_TESTS) && !defined(BENCHMARK)) || defined(SPACEMAN_DMM)
+	else
 		SHARED_CACHE(type_lists).guard_lookups++
 		SHARED_CACHE(type_lists).verify(key, result) // a test build checks every hit against the snapshot, as CACHED_KEY() does
 #endif
-	else
-		var/list/known = SHARED_CACHE(type_lists).recall(key)
-		result = known ? known[1] : SHARED_CACHE(type_lists).keep(key, build_type_list(D, proc_ref, post))
 #if defined(UNIT_TESTS) && !defined(BENCHMARK)
 	type_list_purity_check(D, proc_ref, result, post)
 #endif
