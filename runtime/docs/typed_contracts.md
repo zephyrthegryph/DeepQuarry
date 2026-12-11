@@ -420,12 +420,12 @@ one guarded dispatch path whose guard the analysis can trust.
   it as a value (`callable_paths()`), and each argument only when it fits its parameter's declared object or list type (null always
   fits; an untyped parameter takes anything). Anything else is a `CRASH` (a logged runtime), never a silent coerce or a dropped argument.
   The `open_call` lint's `unguarded` rule rejects a raw `call(x, name)` by a computed name (hard, no ALLOW); its `guarded` rule counts the
-  game's guarded calls under a shrink-only ceiling (209).
+  game's guarded calls under a shrink-only ceiling (205).
 - **The admin's calls** (Call Proc, SDQL `CALL`): any proc of the receiver with no arguments; with arguments only a proc the code takes as a
   value, each argument checked. A call with arguments to any other proc is refused, the admin told why, and `log_admin()` records it: never
   run with its arguments dropped (the ruling).
 - **The tables are the code's own values.** `tools/analyze/src/gens/callable_procs.rs` writes them from the procs the model sees taken as
-  values, in part procs of at most 1000 rows (a compiled proc's lists count to 65 535). A map's own types sit under its `USE_MAP_*`
+  values, in 1024 bucket part procs (a lookup builds only its key's bucket; a compiled proc's lists count to 65 535). A map's own types sit under its `USE_MAP_*`
   define; `world` and host-declared procs (`/mob/proc/Login`) have no rows (no literal names them). A test-only global's initializer is
   declared under `#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)` so the model (which parses without `UNIT_TESTS`) sees it, and the
   generator puts the rows of such lines in the test section.
@@ -475,6 +475,26 @@ the rest is the cached lookup (`named_call_signature()` 4.9 s inclusive over 547
 270 423 calls). By caller: the global initializers 1.7 s (the table build), `ctor_setup_rows()` 1.5 s, `per_type_bind()` 0.9 s,
 `InitAtomInert()` 0.7 s, `setup_run_hooks()` 0.5 s. A generated dispatch for the setup rows (the handlers are fixed per type) would
 remove those callers' share; not done here.
+
+**Built after (lane 6, the same landing): change 9, proc-ref slots, and the guard's remaining cost.** A generated per-type dispatch
+would have predicted rows the engine assembles at run time, a second path (the ruling). Instead the names those rows hold are proven
+where they are written. `PROC_SLOT(p)` (`code/defines/engine/planned_calls.dm`) on the first lines of a proc declares its parameter `p` a
+proc-ref slot: `setup()`'s `handler`, `per_type()`'s `build`, `adjacency()`'s `connects` and `changed`, `call_output()`'s `proc_name`. The
+`proc_slots` lint (`tools/analyze/src/lints/proc_slots.rs`, hard, no ALLOW) proves that every call gives a slot a `PROC_REF()` /
+`TYPE_PROC_REF()` / `GLOBAL_PROC_REF()` literal, null, or the calling proc's own slot (generated `CAPABILITIES` blocks included); that
+no call passes it through `arglist()`; that the slot proc never writes its slot; and that no code takes a slot proc as a value. The
+procs that call by such a name write `PLANNED_CALL(target, name)` (a plain `call()`: no guard, no lookup, no argument check, not counted
+under the `guarded` ceiling), and only in the files `PLANNED_HOMES` names (`open_call` rule `planned`). The generator lists them
+(`planned_dispatchers()`; a proc that also makes a raw `call()` is left out, so the analysis never mistakes that call for a planned one)
+and, when the slot is the dispatcher's own parameter (`call_output()`), `slot_dispatchers()` with its position. `runtime/crates/type-infer`
+bounds a plan dispatcher's call by the callable names on the receiver's class, with its arguments as given (`Guard::planned`), and models
+a slot dispatcher's call at each of its call sites by the literal the site gives (`Interp::slot_site_call`). Nothing is checked at run
+time to make a slot provable.
+
+Two more changes cut the guard's own cost. The global initializers run from a generated `init_all_globals()`, one direct call each in
+`typesof()` order (`GLOBAL_INIT_STEP()`), so boot no longer builds the path table at all; and the two tables are built per bucket on
+demand (`callable_procs(key)`: 1024 bucket procs, a lookup builds only its key's bucket), so a boot that looks up a few hundred names
+never builds the other rows.
 
 **Built after (lane 6, the same landing): change 7, a capability's callback field is a closed set of procs.** `fabricator.dm`'s
 `run.build_time = build_time ? call_named(M, build_time, D) : D.construction_time` was an unproven store (`typed_stores` baseline

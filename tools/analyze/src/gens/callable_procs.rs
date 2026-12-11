@@ -311,33 +311,99 @@ impl Generator for CallableProcs {
         // The plan dispatchers: each proc whose `PLANNED_CALL(target, name)` (code/defines/engine/planned_calls.dm) calls by a name a plan row
         // read from a proc-ref slot. runtime/crates/type-infer (`guard.rs`) reads this list and bounds their calls by name by the callable names.
         let mut planned: Vec<String> = Vec::new();
+        // A slot dispatcher: a planned dispatcher whose `PLANNED_CALL()` calls its own proc-ref slot (`safe_call()`), with that slot's
+        // 1-based position. Its call is modelled at each call site, where the slot holds a `PROC_REF()` literal (the `proc_slots` lint).
+        let mut slot_sites: Vec<(String, usize)> = Vec::new();
+        // A proc that also calls with a raw `call()` is no plan dispatcher: the analysis could not tell that call from its planned ones.
+        let mut mixed: Vec<String> = Vec::new();
         for home in PLANNED_HOMES {
             let Some(f) = cx.tree.get(home) else { continue };
             let mut def: Option<String> = None;
+            let mut params: Vec<String> = Vec::new();
+            let mut slot: Option<String> = None;
             for line in f.text().lines() {
                 if line.starts_with('/') {
                     if let Some(i) = line.find('(') {
                         def = Some(proc_literal(&line[..i]));
+                        params = top_level_params(&line[i + 1..]);
+                        slot = None;
                     }
                 }
-                if line.contains("PLANNED_CALL(") && !line.trim_start().starts_with("//") {
+                let t = line.trim();
+                if let Some(rest) = t.strip_prefix("PROC_SLOT(") {
+                    slot = Some(rest.trim_end_matches(')').trim().to_string());
+                }
+                if !t.starts_with("//") && raw_call(t) {
+                    if let Some(d) = &def {
+                        mixed.push(d.clone());
+                    }
+                }
+                if line.contains("PLANNED_CALL(") && !t.starts_with("//") {
                     if let Some(d) = &def {
                         if !planned.contains(d) {
                             planned.push(d.clone());
+                        }
+                        if let Some(s) = &slot {
+                            let own = line.split("PLANNED_CALL(").nth(1).is_some_and(|a| a.split(')').next().is_some_and(|a| a.split(',').map(str::trim).any(|x| x == s)));
+                            if own && !slot_sites.iter().any(|(p, _)| p == d) {
+                                if let Some(i) = params.iter().position(|p| p == s) {
+                                    slot_sites.push((d.clone(), i + 1));
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+        planned.retain(|d| !mixed.contains(d));
+        slot_sites.retain(|(d, _)| !mixed.contains(d));
         out.doc("The procs that call by a name read from a proc-ref slot (PLANNED_CALL(); tools/analyze/src/gens/callable_procs.rs). Read only by runtime/crates/type-infer.");
         out.line("/proc/planned_dispatchers()");
         out.line(format!("	return list({})", planned.join(", ")));
         out.blank();
+        out.doc("The slot dispatchers, each with its proc-ref slot's position (tools/analyze/src/gens/callable_procs.rs): their call is modelled at each call site. Read only by runtime/crates/type-infer.");
+        out.line("/proc/slot_dispatchers()");
+        out.line(format!("	return list({})", slot_sites.iter().map(|(p, i)| format!("{p}, \"{i}\"")).collect::<Vec<_>>().join(", ")));
+        out.blank();
     }
 }
 
+/// Whether a code line calls with a raw `call(` (not `PLANNED_CALL(`, `call_named(`, ...).
+fn raw_call(line: &str) -> bool {
+    let b = line.as_bytes();
+    line.match_indices("call(").any(|(i, _)| i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_'))
+}
+
+/// The parameter names of a definition line after its `(`: `a, b = list(1, 2), list/c)` gives `a`, `b`, `c`.
+fn top_level_params(rest: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut depth = 0i32;
+    let mut cur = String::new();
+    for ch in rest.chars() {
+        match ch {
+            '(' => depth += 1,
+            ')' if depth == 0 => break,
+            ')' => depth -= 1,
+            ',' if depth == 0 => {
+                out.push(std::mem::take(&mut cur));
+                continue;
+            }
+            _ => {}
+        }
+        cur.push(ch);
+    }
+    out.push(cur);
+    out.iter()
+        .map(|p| p.split('=').next().unwrap_or("").split(" as ").next().unwrap_or("").trim().rsplit('/').next().unwrap_or("").trim().to_string())
+        .filter(|p| !p.is_empty() && p != "...")
+        .collect()
+}
+
+/// The file this generator writes.
+pub const GENERATED_FILE: &str = "code/engine/_generated/callable_procs.dm";
+
 /// The files whose procs may write `PLANNED_CALL()`: the plan dispatchers (the `open_call` lint's rule `planned`).
-pub const PLANNED_HOMES: &[&str] = &["code/engine/lifeforms/setup.dm", "code/engine/lifeforms/per_type.dm", "code/world/systems/atoms_init.dm"];
+pub const PLANNED_HOMES: &[&str] = &["code/engine/lifeforms/setup.dm", "code/engine/lifeforms/per_type.dm", "code/world/systems/atoms_init.dm", "code/engine/kernel/safe.dm", "code/engine/change/derived.dm", "code/engine/lifeforms/adjacency.dm"];
 
 /// The DM constant of a proc defined by `def` (a definition line up to its `(`): `/T/x` is `/T/proc/x`.
 fn proc_literal(def: &str) -> String {

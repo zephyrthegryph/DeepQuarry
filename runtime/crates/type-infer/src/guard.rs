@@ -39,6 +39,9 @@ pub struct Guard {
     /// The plan dispatchers (`planned_dispatchers()`): their `call(x, name)` (`PLANNED_CALL()`) takes a name a proc-ref slot proved a
     /// `PROC_REF()` literal (the `proc_slots` lint), so it reaches only the procs of a callable name, with its arguments as given.
     pub planned: HashSet<u32>,
+    /// The slot dispatchers (`slot_dispatchers()`): a planned dispatcher whose `PLANNED_CALL()` calls its own proc-ref slot
+    /// (`safe_call()`) -> that slot's position (0-based). Its call is modelled at each call site, by the `PROC_REF()` the site gives.
+    pub slot_sites: HashMap<u32, usize>,
 }
 
 #[derive(Clone, Debug)]
@@ -150,6 +153,22 @@ impl Guard {
                 let Item::Proc(q) = k else { continue };
                 if let Some(sig) = sig_of(&l) {
                     g.paths.insert(q, sig);
+                }
+            }
+        }
+        if let Some(sd) = find("slot_dispatchers") {
+            let mut last: Option<u32> = None;
+            for insn in &image.procs[sd as usize].code {
+                if let (PUSH_VAL, Some(Operand::Value(v))) = (insn.opcode, insn.operands.first()) {
+                    match v.constant {
+                        Const::Proc(q) => last = Some(q.0),
+                        Const::Str(s) => {
+                            if let (Some(q), Ok(i)) = (last.take(), String::from_utf8_lossy(image.string(s)).parse::<usize>()) {
+                                g.slot_sites.insert(q, i.saturating_sub(1));
+                            }
+                        }
+                        _ => {}
+                    }
                 }
             }
         }

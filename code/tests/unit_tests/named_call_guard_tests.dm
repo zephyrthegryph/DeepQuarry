@@ -74,15 +74,20 @@
 			if(ran_set[global_name])
 				expected += global_name
 				expected_set[global_name] = TRUE
-	// Each global's first run is the boot's; a lazily rebuilt table runs its initializer again later (atom_type_table.dm).
-	var/list/ran = list()
+	// The order records each initializer when it finishes, once per run. An initializer may run another global's first
+	// (build_init_from_table_types() runs the two tables it reads, atom_type_table.dm), which then finishes early and is
+	// skipped when its own turn comes; nothing may run later than its turn.
 	var/list/seen = list()
+	var/next = 1
 	for(var/global_name in GLOB.gvars_datum_init_order)
-		if(expected_set[global_name] && !seen[global_name])
-			seen[global_name] = TRUE
-			ran += global_name
-	TEST_ASSERT_EQUAL(length(ran), length(expected), "every managed global ran at boot")
-	for(var/i in 1 to length(expected))
-		if(ran[i] != expected[i])
-			TEST_FAIL("global [i] ran as [ran[i]], typesof() lists [expected[i]] there")
+		if(!expected_set[global_name] || seen[global_name])
+			continue
+		seen[global_name] = TRUE
+		while(next <= length(expected) && seen[expected[next]] && expected[next] != global_name)
+			next++
+		if(next <= length(expected) && expected[next] == global_name)
+			next++
+		else if(expected.Find(global_name) < next)
+			TEST_FAIL("global [global_name] ran after its turn ([expected.Find(global_name)] in typesof() order)")
 			return
+	TEST_ASSERT_EQUAL(length(seen), length(expected), "every managed global ran at boot")

@@ -119,6 +119,8 @@ pub struct Interp {
     operators: HashMap<u32, std::rc::Rc<[u32]>>,
     /// Targets of `call()` by proc value, path or name, by (opcode, called value, receiver): (targets, dynamic, host).
     dyn_targets: HashMap<(u32, AVal, AVal), (std::rc::Rc<[u32]>, bool, bool)>,
+    /// Set while `slot_site_call` calls the slot dispatcher itself (for its return), so that call is not modelled at its site again.
+    in_slot_site: bool,
     /// The named-argument package the last instruction built, (proc, pc, entries): the arglist call that follows binds each entry
     /// to its own parameter (`f(a, b = x)`: `a` to the first, `x` to `b`) instead of every entry to every parameter.
     last_pack: Option<(u32, usize, Vec<(PackKey, SV)>)>,
@@ -208,7 +210,7 @@ impl Interp {
                 *slot = result_bits(r.name);
             }
         }
-        Interp { result_kind, events: Vec::new(), recording: false, reads: Vec::new(), own_grew: false, stat_blocks: 0, stat_targets: 0, optime: std::env::var("TYPE_INFER_OPTIME").ok().map(|s| (s, HashMap::new())), timed: false, at: (0, 0), dyn_targets: HashMap::new(), last_pack: None, operators: HashMap::new(), vars_chain: false }
+        Interp { result_kind, events: Vec::new(), recording: false, reads: Vec::new(), own_grew: false, stat_blocks: 0, stat_targets: 0, optime: std::env::var("TYPE_INFER_OPTIME").ok().map(|s| (s, HashMap::new())), timed: false, at: (0, 0), dyn_targets: HashMap::new(), last_pack: None, operators: HashMap::new(), vars_chain: false, in_slot_site: false }
     }
 
     /// Analyse proc `p` to its own fixpoint; with `record`, then run every reachable block once more recording events.
@@ -1170,9 +1172,62 @@ impl Interp {
         SV::of(r, prov)
     }
 
+    /// A call of a slot dispatcher (`safe_call(PROC_REF(x), ...)`): the proc its slot names, called here with the arguments after the
+    /// slot (a `PROC_REF()` on the caller's own type, or a `GLOBAL_PROC_REF()`: the `proc_slots` lint proves the slot holds one), then the
+    /// dispatcher itself for its own return. A slot the site cannot name (a forwarded slot) reaches the callable procs, still bounded.
+    fn slot_site_call(&mut self, m: &mut Model, p: u32, pc: usize, d: u32, i: usize, src: Option<AVal>, args: &[SV], queue: &mut VecDeque<u32>) -> SV {
+        let slot = args.get(i).map(|a| a.v).unwrap_or(AVal::BOT);
+        let rest: Vec<SV> = args.iter().skip(i + 1).copied().collect();
+        let class = m.procs.owner[p as usize];
+        let related = |m: &Model, q: u32| match (class, m.procs.owner[q as usize]) {
+            (Some(c), Some(o)) => m.hier.is_sub(o, c) || m.hier.is_sub(c, o),
+            (None, Some(_)) => true,
+            (_, None) => false,
+        };
+        let mut globals: Vec<u32> = Vec::new();
+        let mut members: Vec<u32> = Vec::new();
+        if slot.has(PROC) || slot.bits & OPAQUE == OPAQUE {
+            match slot.p {
+                ANY | ANY_TAKEN => globals.extend(m.guard.paths.keys().copied().filter(|&q| m.procs.owner[q as usize].is_none())),
+                q => globals.extend(m.hier.psets.borrow().members(q).into_iter().filter(|&q| m.procs.owner[q as usize].is_none())),
+            }
+        }
+        if slot.has(STR) || slot.bits & OPAQUE == OPAQUE {
+            let keys: Vec<Vec<u8>> = match slot.one_text() {
+                Some(t) => vec![crate::hier::name_key(m.image.string(rustydream_image::StrId(t)))],
+                None => m.guard.names.keys().cloned().collect(),
+            };
+            for k in keys {
+                members.extend(m.procs.by_key.get(&k).cloned().unwrap_or_default().into_iter().filter(|&q| related(m, q)));
+            }
+        }
+        globals.sort_unstable();
+        globals.dedup();
+        members.sort_unstable();
+        members.dedup();
+        if !globals.is_empty() {
+            self.call(m, p, pc, &globals, None, &rest, false, false, false, queue);
+        }
+        if !members.is_empty() {
+            let recv = class.map(AVal::obj);
+            self.call(m, p, pc, &members, recv, &rest, false, false, false, queue);
+        }
+        self.in_slot_site = true;
+        let r = self.call(m, p, pc, &[d], src, args, false, false, false, queue);
+        self.in_slot_site = false;
+        r
+    }
+
     fn call(&mut self, m: &mut Model, p: u32, pc: usize, targets: &[u32], src: Option<AVal>, args: &[SV], arglist: bool, host: bool, dynamic: bool, queue: &mut VecDeque<u32>) -> SV {
         if !arglist && targets.len() == 1 && m.guard.home.contains(&targets[0]) {
             return self.guarded_call(m, p, pc, targets[0], args, queue);
+        }
+        if !arglist && targets.len() == 1 {
+            if let Some(&i) = m.guard.slot_sites.get(&targets[0]) {
+                if !self.in_slot_site {
+                    return self.slot_site_call(m, p, pc, targets[0], i, src, args, queue);
+                }
+            }
         }
         let mut r = AVal::BOT;
         let mut prov = NOPROV;
@@ -2032,8 +2087,9 @@ impl Interp {
                 if path.v.bits & OPAQUE == OPAQUE {
                     dynamic = true;
                 }
-                if m.guard.home.contains(&p) {
-                    // The guard's dispatch proc: each call of it is modelled at its site (`guarded_call`).
+                if m.guard.home.contains(&p) || m.guard.slot_sites.contains_key(&p) {
+                    // The guard's dispatch proc, or a slot dispatcher: each call of it is modelled at its site (`guarded_call`,
+                    // `slot_site_call`).
                     t.clear();
                     dynamic = false;
                 }
@@ -2144,8 +2200,9 @@ impl Interp {
                 if name.v.bits & OPAQUE == OPAQUE && !m.guard.planned.contains(&p) {
                     dynamic = true;
                 }
-                if m.guard.home.contains(&p) {
-                    // The guard's dispatch proc: each call of it is modelled at its site (`guarded_call`).
+                if m.guard.home.contains(&p) || m.guard.slot_sites.contains_key(&p) {
+                    // The guard's dispatch proc, or a slot dispatcher: each call of it is modelled at its site (`guarded_call`,
+                    // `slot_site_call`).
                     t.clear();
                     dynamic = false;
                     host = false;
