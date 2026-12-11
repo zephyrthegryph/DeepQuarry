@@ -110,7 +110,8 @@ impl Generator for RequestFields {
         let emit = |out: &mut GenOut, ty: &str, fields: &[(String, Option<String>, bool)], list: &[String]| {
             let sig: Vec<String> = list.iter().map(|n| format!("{n} = null")).collect();
             if ty == ROOT {
-                out.line(format!("{ty}/proc/request_set({}) as /datum/request", sig.join(", ")));
+                out.line(format!("{ty}/proc/request_set({})", sig.join(", ")));
+                out.line("	RETURN_TYPE(/datum/request)");
                 out.line("	. = src");
             } else {
                 out.line(format!("{ty}/request_set({})", sig.join(", ")));
