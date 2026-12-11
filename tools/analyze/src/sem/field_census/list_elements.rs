@@ -1,0 +1,370 @@
+//! Element trust for typed lists (`var/list/T/x`): a list location's elements read as `T` in the strict census only when every way an
+//! element gets into the list was judged, so `L[i]` and `for (x in L)` start from a `T` (or null) with no run-time check.
+//!
+//! A list location here is a field, global or declared local whose declaration names an element type. Its elements are trusted when the
+//! location itself is (`Strict`) and:
+//!
+//! - every store of the whole list is a list made here whose members prove (`list(a, b)` with no keys, `list()`, `new /list(n)`, a
+//!   `.Copy()` of a trusted list of a fitting element type), null, or a trusted list location of the same element type (the two then
+//!   share one list, so the types must be equal);
+//! - every element store proves: `L[i] = v` with a number index judges `v`; with another index the key becomes an element and is judged
+//!   (the associated value is not an element and reads as unknown); `L += v`, `L |= v`, `L ^= v`, `L.Add(v)`, `L.Insert(i, v)`,
+//!   `L.Splice(a, b, v)` judge `v`, and a list `v` adds its elements, so it must be a trusted list of a fitting element type;
+//! - the list never escapes: a read of the location as a whole value anywhere but as the receiver of an index, `.len` or a list
+//!   method the rules above cover, an `in` operand, a condition, an operand of an operator that makes a new value, or a whole store into a
+//!   location of the same element type, hands the list to code that may add anything to it, so the location is not trusted.
+//!
+//! Like the rest of the strict census, a location is distrusted in one pass and the next pass reads it without its element type, until
+//! nothing changes.
+
+use dreammaker::ast::{AssignOp, BinaryOp, Expression, Follow, PropertyAccessKind, Statement, Term};
+
+use super::{Decl, ProcCx, St, Verdict};
+
+/// A list location whose elements the strict census may trust.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(in crate::sem) enum ElemLoc {
+    /// (declaring type, var): a type var, static or global.
+    Field(String, String),
+    /// (owner type, proc, ordinal, local).
+    Local(String, String, usize, String),
+}
+
+/// List methods that add no element and keep the list where it is.
+const READ_METHODS: &[&str] = &["Find", "FindLast", "Remove", "RemoveAll", "Cut", "Swap", "Copy", "Join"];
+
+/// Built-ins that read a list argument and keep no hold of it.
+const READ_BUILTINS: &[&str] = &["length", "islist", "isnull", "istype", "jointext", "max", "min", "pick"];
+
+impl<'a, 's> ProcCx<'a, 's> {
+    /// The list location `e` reads as a whole, with its declared element type.
+    pub(super) fn elem_loc(&self, e: &Expression) -> Option<(ElemLoc, String)> {
+        if let Expression::Base { term, follow } = e {
+            if follow.is_empty() {
+                match &term.elem {
+                    Term::Expr(inner) => return self.elem_loc(inner),
+                    Term::Ident(n) => {
+                        if let Some(l) = self.locals.get(n.as_str()) {
+                            return match &l.declared {
+                                Some(Decl::List(Some(t))) if !l.param && !l.redeclared => {
+                                    Some((ElemLoc::Local(self.owner_path(), self.proc_name.clone(), self.ordinal, n.to_string()), t.clone()))
+                                }
+                                _ => None,
+                            };
+                        }
+                    }
+                    _ => {}
+                }
+            } else if !matches!(follow.last().map(|f| &f.elem), Some(Follow::Field(PropertyAccessKind::Dot | PropertyAccessKind::SafeDot, _))) {
+                return None;
+            }
+        }
+        let fi = self.resolve_field(e)?;
+        let f = &self.c.fields[fi];
+        match &f.decl {
+            Decl::List(Some(t)) => Some((ElemLoc::Field(f.owner.clone(), f.name.clone()), t.clone())),
+            _ => None,
+        }
+    }
+
+    /// Whether `alts`, the values an element store puts in a list of `elem`, all fit.
+    fn elem_fits(&self, elem: &str, alts: &[St]) -> bool {
+        self.c.judge(&Decl::Obj(elem.to_string()), alts) == Verdict::Proven
+    }
+
+    /// Whether the values of `alts` are lists whose trusted elements fit `elem` (or null): adding them adds only fitting elements.
+    fn lists_fit(&self, elem: &str, alts: &[St]) -> bool {
+        alts.iter().all(|a| match a {
+            St::Null => true,
+            St::List(Some(e)) => self.c.subtype(e, elem) == Some(true),
+            _ => false,
+        })
+    }
+
+    /// Whether storing `rhs` as the whole list of a location of `elem` keeps its elements `elem`.
+    fn whole_store_ok(&self, elem: &str, rhs: &Expression) -> bool {
+        match rhs {
+            Expression::TernaryOp { if_, else_, .. } => return self.whole_store_ok(elem, if_) && self.whole_store_ok(elem, else_),
+            Expression::BinaryOp { op: BinaryOp::Or | BinaryOp::And, lhs, rhs } => return self.whole_store_ok(elem, lhs) && self.whole_store_ok(elem, rhs),
+            Expression::Base { term, follow } if follow.is_empty() => match &term.elem {
+                Term::Expr(inner) => return self.whole_store_ok(elem, inner),
+                Term::Null => return true,
+                Term::List(items) => {
+                    return items.iter().all(|it| !matches!(it, Expression::AssignOp { .. }) && self.elem_fits(elem, &self.eval(it)));
+                }
+                Term::NewImplicit { .. } => return true,
+                Term::NewPrefab { prefab, .. } => return super::prefab_abs(prefab).is_some_and(|p| p == "/list"),
+                _ => {}
+            },
+            Expression::Base { term, follow } => {
+                if let Some(Follow::Call(_, m, _)) = follow.last().map(|f| &f.elem) {
+                    if m.as_str() == "Copy" {
+                        let recv = Expression::Base { term: term.clone(), follow: follow[..follow.len() - 1].to_vec().into_boxed_slice() };
+                        return self.lists_fit(elem, &self.eval(&recv));
+                    }
+                }
+            }
+            _ => {}
+        }
+        if let Some((_, e)) = self.elem_loc(rhs) {
+            // The same list under two names: both must hold the same type, and the source must be trusted (its read keeps the type).
+            return e == elem && matches!(&self.eval(rhs)[..], [St::List(Some(x))] if x == elem);
+        }
+        self.eval(rhs).iter().all(|s| matches!(s, St::Null))
+    }
+
+    /// Judges one statement's own expressions (not its nested blocks') for the list locations they store into or let escape.
+    pub(super) fn elem_stmt(&self, st: &Statement, bad: &mut Vec<ElemLoc>) {
+        match st {
+            Statement::Return(Some(e)) | Statement::Throw(e) => self.elem_expr(e, true, bad),
+            Statement::Var(v) => {
+                if let Some(value) = &v.value {
+                    self.elem_local_init(v.name.as_str(), value, bad);
+                }
+            }
+            Statement::Vars(vs) => {
+                for v in vs.iter() {
+                    if let Some(value) = &v.value {
+                        self.elem_local_init(v.name.as_str(), value, bad);
+                    }
+                }
+            }
+            Statement::ForList(fl) => {
+                // The loop stores each element of its list into the variable: not a list made here.
+                let var = Expression::Base { term: Box::new(dreammaker::ast::Spanned::new(Default::default(), Term::Ident(fl.name.to_string()))), follow: Box::new([]) };
+                if let Some((loc, _)) = self.elem_loc(&var) {
+                    bad.push(loc);
+                }
+                if let Some(l) = &fl.in_list {
+                    self.elem_expr(l, false, bad);
+                }
+            }
+            Statement::ForKeyValue(fk) => {
+                if let Some(l) = &fk.in_list {
+                    self.elem_expr(l, false, bad);
+                }
+            }
+            Statement::ForLoop { init, inc, test, .. } => {
+                for s in [init, inc].into_iter().flatten() {
+                    self.elem_stmt(s, bad);
+                }
+                if let Some(t) = test {
+                    self.elem_expr(t, false, bad);
+                }
+            }
+            other => {
+                for e in super::super::ast::stmt_exprs(other) {
+                    self.elem_expr(e, false, bad);
+                }
+            }
+        }
+    }
+
+    /// A field's initializer or a type's override of it: a whole store of the list.
+    pub(super) fn elem_field_init(&self, fi: usize, value: &Expression, bad: &mut Vec<ElemLoc>) {
+        let f = &self.c.fields[fi];
+        match &f.decl {
+            Decl::List(Some(elem)) => {
+                if !self.whole_store_ok(elem, value) {
+                    bad.push(ElemLoc::Field(f.owner.clone(), f.name.clone()));
+                }
+                let same = self.elem_loc(value).is_some_and(|(_, e)| &e == elem);
+                self.elem_expr(value, !same, bad);
+            }
+            _ => self.elem_expr(value, true, bad),
+        }
+    }
+
+    fn elem_local_init(&self, name: &str, value: &Expression, bad: &mut Vec<ElemLoc>) {
+        let var = Expression::Base { term: Box::new(dreammaker::ast::Spanned::new(Default::default(), Term::Ident(name.into()))), follow: Box::new([]) };
+        match self.elem_loc(&var) {
+            Some((loc, elem)) => {
+                if !self.whole_store_ok(&elem, value) {
+                    bad.push(loc);
+                }
+                let same = self.elem_loc(value).is_some_and(|(_, e)| e == elem);
+                self.elem_expr(value, !same, bad);
+            }
+            None => self.elem_expr(value, true, bad),
+        }
+    }
+
+    /// Walks `e`; `escaping`: its value is kept by whatever takes it (stored, passed, returned, put in another list).
+    pub(super) fn elem_expr(&self, e: &Expression, escaping: bool, bad: &mut Vec<ElemLoc>) {
+        match e {
+            Expression::BinaryOp { op, lhs, rhs } => {
+                let pass = matches!(op, BinaryOp::And | BinaryOp::Or) && escaping;
+                self.elem_expr(lhs, pass, bad);
+                self.elem_expr(rhs, pass, bad);
+            }
+            Expression::TernaryOp { cond, if_, else_ } => {
+                self.elem_expr(cond, false, bad);
+                self.elem_expr(if_, escaping, bad);
+                self.elem_expr(else_, escaping, bad);
+            }
+            Expression::AssignOp { op, lhs, rhs } => self.elem_assign(*op, lhs, rhs, bad),
+            Expression::Base { term, follow } => self.elem_base(e, term, follow, escaping, bad),
+        }
+    }
+
+    fn elem_assign(&self, op: AssignOp, lhs: &Expression, rhs: &Expression, bad: &mut Vec<ElemLoc>) {
+        // The whole list stored.
+        if let Some((loc, elem)) = self.elem_loc(lhs) {
+            self.elem_receivers(lhs, bad);
+            match op {
+                AssignOp::Assign | AssignOp::AndAssign | AssignOp::OrAssign => {
+                    if !self.whole_store_ok(&elem, rhs) {
+                        bad.push(loc);
+                    }
+                    let same = self.elem_loc(rhs).is_some_and(|(_, e)| e == elem);
+                    self.elem_expr(rhs, !same, bad);
+                }
+                AssignOp::AddAssign | AssignOp::BitOrAssign | AssignOp::BitXorAssign => {
+                    let v = self.eval(rhs);
+                    let ok = if v.iter().any(|s| matches!(s, St::List(_))) { self.lists_fit(&elem, &v) } else { self.elem_fits(&elem, &v) };
+                    if !ok {
+                        bad.push(loc);
+                    }
+                    // A list operand gives its elements, not itself; anything else is kept as an element.
+                    self.elem_expr(rhs, !v.iter().all(|s| matches!(s, St::List(_) | St::Null)), bad);
+                }
+                AssignOp::SubAssign | AssignOp::BitAndAssign => self.elem_expr(rhs, false, bad),
+                _ => {
+                    bad.push(loc);
+                    self.elem_expr(rhs, true, bad);
+                }
+            }
+            return;
+        }
+        // One element stored: `L[k] = v`.
+        if let Expression::Base { term, follow } = lhs {
+            if let Some(Follow::Index(_, ix)) = follow.last().map(|f| &f.elem) {
+                let recv = Expression::Base { term: term.clone(), follow: follow[..follow.len() - 1].to_vec().into_boxed_slice() };
+                if let Some((loc, elem)) = self.elem_loc(&recv) {
+                    self.elem_receivers(&recv, bad);
+                    let key = self.eval(ix);
+                    let ok = match op {
+                        AssignOp::Assign if key.iter().all(|s| matches!(s, St::Num)) => self.elem_fits(&elem, &self.eval(rhs)),
+                        // A non-number index makes the key an element; the value is its association, never read as an element.
+                        AssignOp::Assign => self.elem_fits(&elem, &key),
+                        _ => false,
+                    };
+                    if !ok {
+                        bad.push(loc);
+                    }
+                    self.elem_expr(ix, true, bad);
+                    self.elem_expr(rhs, true, bad);
+                    return;
+                }
+            }
+        }
+        self.elem_expr(lhs, false, bad);
+        self.elem_expr(rhs, true, bad);
+    }
+
+    /// The parts of a store target other than the location itself: its receiver's own reads and any index or argument in them.
+    fn elem_receivers(&self, target: &Expression, bad: &mut Vec<ElemLoc>) {
+        if let Expression::Base { term, follow } = target {
+            if !follow.is_empty() {
+                let recv = Expression::Base { term: term.clone(), follow: follow[..follow.len() - 1].to_vec().into_boxed_slice() };
+                self.elem_expr(&recv, false, bad);
+            }
+        }
+    }
+
+    fn elem_base(&self, whole: &Expression, term: &Box<dreammaker::ast::Spanned<Term>>, follow: &[dreammaker::ast::Spanned<Follow>], escaping: bool, bad: &mut Vec<ElemLoc>) {
+        // The term's own arguments.
+        match &term.elem {
+            Term::Expr(inner) => self.elem_expr(inner, escaping || !follow.is_empty(), bad),
+            Term::Call(n, args) | Term::GlobalCall(n, args) => {
+                let keeps = !READ_BUILTINS.contains(&n.as_str()) || !self.c.sem.objtree.root().get_proc(n.as_str()).is_some_and(|p| p.is_builtin());
+                for a in args.iter() {
+                    self.elem_expr(a, keeps, bad);
+                }
+            }
+            Term::InterpString(_, parts) => {
+                for (x, _) in parts.iter() {
+                    if let Some(x) = x {
+                        self.elem_expr(x, false, bad);
+                    }
+                }
+            }
+            Term::Input { args, in_list, .. } | Term::Locate { args, in_list } => {
+                for a in args.iter() {
+                    self.elem_expr(a, true, bad);
+                }
+                if let Some(l) = in_list {
+                    self.elem_expr(l, false, bad);
+                }
+            }
+            Term::SelfCall(args) | Term::ParentCall(args) | Term::List(args) => {
+                for a in args.iter() {
+                    self.elem_expr(a, true, bad);
+                }
+            }
+            Term::NewImplicit { args } | Term::NewPrefab { args, .. } | Term::NewMiniExpr { args, .. } => {
+                for a in args.iter().flat_map(|a| a.iter()) {
+                    self.elem_expr(a, true, bad);
+                }
+            }
+            Term::DynamicCall(a, b) => {
+                for x in a.iter().chain(b.iter()) {
+                    self.elem_expr(x, true, bad);
+                }
+            }
+            Term::ExternalCall { library, function, args } => {
+                for x in library.iter().map(|b| &**b).chain(std::iter::once(&**function)).chain(args.iter()) {
+                    self.elem_expr(x, true, bad);
+                }
+            }
+            _ => {}
+        }
+        // Each prefix that reads a list location, by what follows it.
+        for i in 0..=follow.len() {
+            if i > 0 && !matches!(follow[i - 1].elem, Follow::Field(..)) {
+                continue;
+            }
+            let at = if i == follow.len() { whole.clone() } else { Expression::Base { term: term.clone(), follow: follow[..i].to_vec().into_boxed_slice() } };
+            let Some((loc, elem)) = self.elem_loc(&at) else { continue };
+            match follow.get(i).map(|f| &f.elem) {
+                Some(Follow::Index(..)) => {}
+                Some(Follow::Field(_, n)) if n.as_str() == "len" => {}
+                Some(Follow::Unary(dreammaker::ast::UnaryOp::Not)) => {}
+                Some(Follow::Call(_, m, args)) => {
+                    let added: &[Expression] = match m.as_str() {
+                        "Add" => args,
+                        "Insert" => args.get(1..).unwrap_or(&[]),
+                        "Splice" => args.get(2..).unwrap_or(&[]),
+                        m if READ_METHODS.contains(&m) => &[],
+                        _ => {
+                            bad.push(loc.clone());
+                            &[]
+                        }
+                    };
+                    for a in added {
+                        let v = self.eval(a);
+                        let ok = if v.iter().any(|s| matches!(s, St::List(_))) { self.lists_fit(&elem, &v) } else { self.elem_fits(&elem, &v) };
+                        if !ok {
+                            bad.push(loc.clone());
+                        }
+                    }
+                }
+                Some(_) => bad.push(loc),
+                None if escaping => bad.push(loc),
+                None => {}
+            }
+        }
+        // Indexes and method arguments: the receiver is not always a list, and a proc may keep what it is given.
+        for f in follow.iter() {
+            match &f.elem {
+                Follow::Index(_, ix) => self.elem_expr(ix, true, bad),
+                Follow::Call(_, _, args) => {
+                    for a in args.iter() {
+                        self.elem_expr(a, true, bad);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
