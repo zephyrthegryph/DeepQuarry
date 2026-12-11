@@ -161,8 +161,10 @@ fn findings(rel: &str, code: &str, raw: &str) -> Vec<(&'static str, String)> {
         }
     }
     if !crate::gens::callable_procs::PLANNED_HOMES.contains(&rel) {
-        for args in calls(code, raw, "PLANNED_CALL") {
-            out.push(("planned", format!("PLANNED_CALL({})", args.join(", "))));
+        for word in ["PLANNED_CALL", "PLANNED_CALL_GLOBAL"] {
+            for args in calls(code, raw, word) {
+                out.push(("planned", format!("{word}({})", args.join(", "))));
+            }
         }
     }
     for args in calls(code, raw, "call") {

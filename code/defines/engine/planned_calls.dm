@@ -8,3 +8,6 @@
 /// PROC_REF(), so runtime/crates/type-infer bounds it by the callable names, with no guard and no lookup per call. Only the plan
 /// dispatchers write it (`open_call` rule `planned`).
 #define PLANNED_CALL(target, name) call(target, name)
+
+/// `call(path)`: PLANNED_CALL() for a global proc held in a proc-ref slot (safe_call()'s GLOBAL_PROC_REF()). The same rules.
+#define PLANNED_CALL_GLOBAL(path) call(path)
