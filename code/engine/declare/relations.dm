@@ -86,7 +86,7 @@
 
 /// table_hook_flags(T), kept on the table once the stat definitions exist: before that stat_table_needs_init() answers from an unbuilt
 /// GLOB.stat_defs, so an early answer is recomputed each time and never kept.
-/proc/table_hook_flags_cached(datum/type_table/T)
+/proc/table_hook_flags_cached(datum/type_table/T) as num
 	if(!isnull(T.hook_flags_cached))
 		return T.hook_flags_cached
 	var/flags = table_hook_flags(T)

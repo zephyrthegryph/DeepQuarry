@@ -272,7 +272,7 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 	return T
 
 /// ENGINE_HOOK_* bits of a compiled table: what the lifecycle must call on an instance of the type.
-/proc/table_hook_flags(datum/type_table/T)
+/proc/table_hook_flags(datum/type_table/T) as num
 	. = 0
 	for(var/datum/centry/C as anything in T.items)
 		if(istype(C.item, /datum/capability))

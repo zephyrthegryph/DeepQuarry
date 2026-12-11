@@ -328,7 +328,7 @@ PROC_SUMMARY(/proc/stat_contrib_from) // vars[] / call() dispatcher: the walk ca
 	return contrib
 
 /// How an argument of factors() (the table, scale or stacks) is read: a constant (a list or a number), a var of the holder, or a holder proc.
-/proc/stat_factors_kind(datum/E, spec)
+/proc/stat_factors_kind(datum/E, spec) as num
 	if(istext(spec))
 		return (spec in E.vars) ? CV_VAR : CV_PROC
 	return CV_CONST

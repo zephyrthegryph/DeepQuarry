@@ -27,7 +27,7 @@
 		newest = sequence
 
 /// The slot of kept message `sequence`, or 0 when it has been overwritten or was never kept.
-/datum/chat_history/proc/slot_of(sequence)
+/datum/chat_history/proc/slot_of(sequence) as num
 	if(!isnum(sequence) || sequence < 0)
 		return 0
 	var/slot = (sequence % CHAT_HISTORY_SIZE) + 1
