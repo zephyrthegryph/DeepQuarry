@@ -119,7 +119,13 @@ GLOBAL_LIST_EMPTY(notice_unheard)
 	GLOB.notice_wanted_calls++
 #if defined(UNIT_TESTS)
 	if(GLOB.notice_wanted_trace)
-		GLOB.notice_wanted_trace["[notice_type] on [E?.type]"]++
+		// With the asker's frames (the step-cost test asks who asks on a step).
+		var/askers = ""
+		var/n = 0
+		for(var/callee/frame = caller; frame && n < 3; frame = frame.caller)
+			askers += " <- [frame.proc]"
+			n++
+		GLOB.notice_wanted_trace["[notice_type] on [E?.type][askers]"]++
 #endif
 	// Nothing of E's type hears it and E has no listener of its own (activation hooks and observed notice types live on E.rx): no table walk. Most publishes
 	// are of this kind, the "created" notice every atom sends its location at init among them (504 k at a full-map boot, heard by nothing).
