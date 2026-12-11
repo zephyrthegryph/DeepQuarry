@@ -60,6 +60,10 @@
 	return a[ASTAR_GRAPHA_EST] - b[ASTAR_GRAPHA_EST]
 
 /proc/graph_astar(start, end, adjacent, dist, max_nodes, max_node_depth = 30, min_target_dist = 0, min_node_dist, id, datum/exclude)
+	PROC_SLOT(adjacent)
+	PROC_SLOT(dist)
+	PROC_SLOT(min_node_dist)
+	// adjacent, dist and min_node_dist are turf procs named at every call (proc-ref slots: the proc_slots lint), so no guard.
 	var/datum/priority_queue/open = new /datum/priority_queue(/proc/cmp_graph_astar_node)
 	var/list/closed = list()
 	var/list/path
@@ -68,13 +72,13 @@
 	if(!start)
 		return 0
 
-	open.enqueue(ASTAR_GRAPHA_NEW(start, null, 0, call_named(start, dist, end), 0))
+	open.enqueue(ASTAR_GRAPHA_NEW(start, null, 0, PLANNED_CALL(start, dist)(end), 0))
 
 	while(!open.is_empty() && !path)
 		var/list/current = open.dequeue()
 		closed.Add(current[ASTAR_GRAPHA_POS])
 
-		if(current[ASTAR_GRAPHA_POS] == end || call_named(current[ASTAR_GRAPHA_POS], dist, end) <= min_target_dist)
+		if(current[ASTAR_GRAPHA_POS] == end || PLANNED_CALL(current[ASTAR_GRAPHA_POS], dist)(end) <= min_target_dist)
 			path = new /list(current[ASTAR_GRAPHA_DEPTH] + 1)
 			path[path.len] = current[ASTAR_GRAPHA_POS]
 			var/index = path.len - 1
@@ -85,29 +89,29 @@
 			break
 
 		if(min_node_dist && max_node_depth)
-			if(call_named(current[ASTAR_GRAPHA_POS], min_node_dist, end) + current[ASTAR_GRAPHA_DEPTH] >= max_node_depth)
+			if(PLANNED_CALL(current[ASTAR_GRAPHA_POS], min_node_dist)(end) + current[ASTAR_GRAPHA_DEPTH] >= max_node_depth)
 				continue
 
 		if(max_node_depth)
 			if(current[ASTAR_GRAPHA_DEPTH] >= max_node_depth)
 				continue
 
-		for(var/datum/datum in call_named(current[ASTAR_GRAPHA_POS], adjacent, id))
+		for(var/datum/datum in PLANNED_CALL(current[ASTAR_GRAPHA_POS], adjacent)(id))
 			if(datum == exclude)
 				continue
 
-			var/best_estimated_cost = current[ASTAR_GRAPHA_EST] + call_named(current[ASTAR_GRAPHA_POS], dist, datum)
+			var/best_estimated_cost = current[ASTAR_GRAPHA_EST] + PLANNED_CALL(current[ASTAR_GRAPHA_POS], dist)(datum)
 
 			//handle removal of sub-par positions
 			if(datum in path_node_by_position)
 				var/list/target = path_node_by_position[datum]
 				if(target[ASTAR_GRAPHA_BEST])
-					if(best_estimated_cost + call_named(datum, dist, end) < target[ASTAR_GRAPHA_BEST])
+					if(best_estimated_cost + PLANNED_CALL(datum, dist)(end) < target[ASTAR_GRAPHA_BEST])
 						open.remove_entry(target)
 					else
 						continue
 
-			var/list/next_node = ASTAR_GRAPHA_NEW(datum, current, best_estimated_cost, call_named(datum, dist, end), current[ASTAR_GRAPHA_DEPTH] + 1)
+			var/list/next_node = ASTAR_GRAPHA_NEW(datum, current, best_estimated_cost, PLANNED_CALL(datum, dist)(end), current[ASTAR_GRAPHA_DEPTH] + 1)
 			path_node_by_position[datum] = next_node
 			open.enqueue(next_node)
 
