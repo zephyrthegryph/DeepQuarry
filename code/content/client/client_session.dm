@@ -97,7 +97,7 @@ CAPABILITIES(/datum/client_session)
 	if(QDELETED(target))
 		return
 	var/list/waiter_args = waiter[3]
-	call(target, waiter[2])(arglist(waiter_args || list())) // the continuation of an asset flush, run from the ack topic or the timeout
+	call_named_list(target, waiter[2], waiter_args || list()) // the continuation of an asset flush, run from the ack topic or the timeout
 
 /// The ack of job `job` arrived: its waiter runs, and so do the waiters of every earlier job still pending. Every verify page goes to the same
 /// browser window, so a page sent before the previous one has loaded replaces it and the earlier job's ack is never sent, though the browse queue is FIFO

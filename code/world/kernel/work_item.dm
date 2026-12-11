@@ -233,14 +233,14 @@ CAPABILITIES(/datum/work_item)
 	if(!run_when)
 		return TRUE
 	if(member)
-		return !!call(owner, run_when)(member)
-	return !!call(owner, run_when)()
+		return !!call_named(owner, run_when, member)
+	return !!call_named(owner, run_when)
 
 /// Does the work for one invocation (`member` null for a memberless item). Returns the step protocol.
 /datum/work_item/proc/perform(datum/owner, datum/member, dt)
 	if(members)
-		return call(owner, handler)(member, dt)
-	return call(owner, handler)(dt)
+		return call_named(owner, handler, member, dt)
+	return call_named(owner, handler, dt)
 
 /// Deciseconds since this item last ran for `member` (or on its own), on the item's clock, and stamps now as
 /// the last run. Returns 0 when it already ran at this instant (a urgent run and the cadence in one tick):

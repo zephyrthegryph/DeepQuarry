@@ -31,7 +31,8 @@ GLOBAL_LIST_EMPTY(rx_fx_g_seen)
 	TEST_ASSERT_EQUAL(length(GLOB.rx_fx_g_seen), 2, "each holder's change delivered once")
 	var/list/first = GLOB.rx_fx_g_seen[1]
 	var/list/second = GLOB.rx_fx_g_seen[2]
-	TEST_ASSERT(first[1] == A && second[1] == B, "a global on_change handler is told which holder changed")
+	// The drain visits holders in handle order, and a handle reuses a freed slot, so B may come first.
+	TEST_ASSERT((first[1] == A && second[1] == B) || (first[1] == B && second[1] == A), "a global on_change handler is told which holder changed")
 	TEST_ASSERT_EQUAL(first[2][1], nameof(/datum/rx_fx_g::watched), "and then gets the changed keys")
 	GLOB.rx_fx_g_seen = list()
 	var/veto = rx_before_op(A, "rx_fx_g_op", null, "ctx-marker")

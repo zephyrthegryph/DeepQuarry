@@ -1015,7 +1015,7 @@
 	if(op_known_anywhere(user, target, tool, op_key))
 		test_click(user, target, tool)
 	else
-		call(target, act_proc)(user, tool)
+		call_named(target, act_proc, user, tool)
 
 /datum/unit_test/timed_pin_w6/sensors_weld
 

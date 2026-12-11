@@ -59,7 +59,7 @@
 // case but I can see it being expanded in the future if meat limbs or doona limbs use it.
 /mob/living/carbon/human/proc/get_modular_limbs(return_first_found = FALSE, validate_proc)
 	for(var/obj/item/organ/external/E in organs)
-		if(!validate_proc || call(E, validate_proc)(src) > MODULAR_BODYPART_INVALID)
+		if(!validate_proc || call_named(E, validate_proc, src) > MODULAR_BODYPART_INVALID)
 			LAZYADD(., E)
 			if(return_first_found)
 				return

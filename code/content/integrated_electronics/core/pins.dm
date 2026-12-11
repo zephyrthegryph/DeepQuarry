@@ -307,7 +307,7 @@ CAPABILITIES(/datum/pin_value_review)
 			to_chat(user, span_notice("You clear the pin's memory."))
 		else
 			return
-	call(src, seq.on_value)(user, new_data, seq)
+	call_named(src, seq.on_value, user, new_data, seq)
 
 // Basically a null check
 /datum/integrated_io/proc/is_valid()

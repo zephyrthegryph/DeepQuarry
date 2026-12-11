@@ -66,7 +66,7 @@
 		spent(src)
 		return
 	native_fired(delivery_source)
-	call(owner, callback)(arglist(list(src) + arguments))
+	call_named_list(owner, callback, list(src) + arguments)
 
 /// The frame reported this watch crossing `band` (`detail` is the record's numbers): by default the
 /// owner's callback runs with them. World watches queue on their lane, heat watches pick the wake or

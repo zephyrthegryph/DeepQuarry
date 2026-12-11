@@ -70,7 +70,7 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 	if(!istype(climber))
 		return /datum/msg/climb/cant_now
 	if(gate)
-		var/why = call(holder, gate)(climber)
+		var/why = call_named(holder, gate, climber)
 		if(why)
 			return why
 	if(climber.is_incorporeal())
@@ -106,7 +106,7 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 
 /// A small mob climbs in 60% of the time.
 /datum/capability/lib/climb/proc/climb_time(datum/act/op/A)
-	var/base = delay_by ? call(A.holder, delay_by)() : delay
+	var/base = delay_by ? call_named(A.holder, delay_by) : delay
 	return issmall(A.actor) ? base * 0.6 : base
 
 // ---- the climb ----
@@ -114,7 +114,7 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 /// Where the climber ends up: what the holder's landing says, else its tile, or (a vaulted railing climbed from its own tile) the tile it faces.
 /datum/capability/lib/climb/proc/landing_of(atom/movable/holder, mob/living/climber)
 	if(landing)
-		var/turf/chosen = call(holder, landing)(climber)
+		var/turf/chosen = call_named(holder, landing, climber)
 		if(chosen)
 			return chosen
 	if(vaulting && get_turf(climber) == get_turf(holder))
@@ -145,7 +145,7 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 		return OP_FAILED
 	act_done(C)
 	if(climbed && !QDELETED(holder))
-		call(holder, climbed)(climber)
+		call_named(holder, climbed, climber)
 	return OP_OK
 
 /// "You climb onto it" or "...over it", by where the climber ended up.

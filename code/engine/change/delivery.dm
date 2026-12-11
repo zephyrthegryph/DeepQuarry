@@ -7,7 +7,7 @@ PROC_SUMMARY(/proc/rx_call) // vars[] / call() dispatcher: the walk cannot enter
 	var/list/rest = length(args) > 2 ? args.Copy(3) : list()
 	if(deferred_proc_is_global(handler))
 		return call(handler)(arglist(list(holder) + rest)) // globals get the holder first (see reactions.dm)
-	return call(holder, handler)(arglist(rest))
+	return call_named_list(holder, handler, rest)
 
 /// A runtime subscription made by observe().
 /datum/rx_listener

@@ -87,7 +87,7 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 /// The machine knows the design (its holder proc says so).
 /datum/capability/lib/fabricator/proc/design_known(datum/act/op/A)
 	var/datum/design_techweb/D = asked_design(A)
-	return (D && (!knows || call(A.holder, knows)(D))) ? null : /datum/msg/fabricator/unknown_design
+	return (D && (!knows || call_named(A.holder, knows, D))) ? null : /datum/msg/fabricator/unknown_design
 
 /// It has the manipulators for it: a design of a build type the machine has (one that names none fits anything).
 /datum/capability/lib/fabricator/proc/design_fits(datum/act/op/A)
@@ -148,7 +148,7 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 	run.chosen = chosen_of(A)
 	run.needed = needed_of(D, run.chosen)
 	run.coefficient = coefficient_of(M, D)
-	run.build_time = build_time ? call(M, build_time)(D) : D.construction_time
+	run.build_time = build_time ? call_named(M, build_time, D) : D.construction_time
 	var/charge = 0
 	for(var/datum/material/mat as anything in run.needed)
 		charge += run.needed[mat]

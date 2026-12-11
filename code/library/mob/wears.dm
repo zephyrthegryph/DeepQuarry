@@ -25,5 +25,5 @@ CAPABILITY_TYPE(wears, CAP_WEARS, /datum/capability/lib/wears, key = slot, item 
 		return
 	var/obj/item/worn = new path(holder)
 	if(each)
-		call(holder, each)(worn)
+		call_named(holder, each, worn)
 	holder.equip_to_slot_or_del(worn, slot)

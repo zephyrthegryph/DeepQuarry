@@ -61,8 +61,8 @@ GLOBAL_VAR_INIT(astar_visualization_persist, 3 SECONDS)
 /proc/cmp_astar_node(list/A, list/B)
 	return A[ASTAR_NODE_SCORE] - B[ASTAR_NODE_SCORE]
 
-#define ASTAR_HEURISTIC_CALL(TURF) (isnull(context)? call(heuristic_call)(TURF, goal) : call(context, heuristic_call)(TURF, goal))
-#define ASTAR_ADJACENCY_CALL(A, B) (isnull(context)? call(adjacency_call)(A, B, actor, src) : call(context, adjacency_call)(A, B, actor, src))
+#define ASTAR_HEURISTIC_CALL(TURF) (isnull(context)? call(heuristic_call)(TURF, goal) : call_named(context, heuristic_call, TURF, goal))
+#define ASTAR_ADJACENCY_CALL(A, B) (isnull(context)? call(adjacency_call)(A, B, actor, src) : call_named(context, adjacency_call, A, B, actor, src))
 #define ASTAR_HEURISTIC_WEIGHT 1.2
 #ifdef ASTAR_DEBUGGING
 	#define ASTAR_HELL_DEFINE(TURF, DIR) \

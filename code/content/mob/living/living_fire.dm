@@ -15,7 +15,7 @@
 		if(FIRE_REACTION_TRIGGER)
 			log_and_message_admins("[living_rules_of(src).fire_trigger_verb] due to exposure to fire.", src)
 			if(living_rules_of(src).fire_trigger_proc)
-				call(src, living_rules_of(src).fire_trigger_proc)()
+				call_named(src, living_rules_of(src).fire_trigger_proc)
 			return
 		if(FIRE_REACTION_IGNITE)
 			// No stacks from hotspots, but a hotspot can still ignite it.

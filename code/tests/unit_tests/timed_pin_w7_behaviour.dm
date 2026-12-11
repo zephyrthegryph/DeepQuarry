@@ -63,7 +63,7 @@
 /datum/unit_test/timed_pin_w7/proc/h_verb_or_menu(mob/user, atom/target, verb_name, op_key)
 	if(hascall(target, verb_name))
 		usr = user
-		call(target, verb_name)()
+		call_named(target, verb_name)
 	else
 		test_menu(user, target, op_key)
 

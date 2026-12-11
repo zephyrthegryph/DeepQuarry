@@ -212,7 +212,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/wire_hold_source) // made once at world setu
 
 /datum/wire_effect/calls/apply(datum/capability/C, datum/holder, datum/wire_def/D, mob/user)
 	if(hascall(C, proc_name))
-		call(C, proc_name)(holder, D.id, user)
+		call_named(C, proc_name, holder, D.id, user)
 
 /// The value a wire holds a stat at: none on a boolean stat (its rule forces it), else the capability's value (TRUE when it gives none).
 /proc/wire_hold_value(stat, value)
@@ -353,7 +353,7 @@ CAPABILITY_TYPE(wires, CAP_WIRES, /datum/capability/lib/wires, key = NONE, name 
 
 /// A param that may be a proc of the holder (count = PROC_REF(x)): its value for `holder`.
 /datum/capability/lib/wires/proc/holder_value(datum/holder, value)
-	return istext(value) ? call(holder, value)() : value
+	return istext(value) ? call_named(holder, value) : value
 
 /// The record is made the first time anything works or reads the layout (wiring_of(), containment.md section 5: wires are made on first use): a holder
 /// whose wires nobody touches has none, and reads as every wire whole (wiring_peek()). A holder that starts with a wire cut (a lathe mapped hacked) makes
@@ -413,7 +413,7 @@ CAPABILITY_TYPE(wires, CAP_WIRES, /datum/capability/lib/wires, key = NONE, name 
 	W.set_colors(wires_layout_for(def.name, wires_with_duds(real, count), randomize))
 	rel_set(act, nameof(act.data), W)
 	if(def.starts_cut)
-		for(var/wire in call(holder, def.starts_cut)())
+		for(var/wire in call_named(holder, def.starts_cut))
 			if(!W.is_cut(wire))
 				W.add_cut(wire)
 				W.wire_effects(wire, "cut", null)
@@ -687,7 +687,7 @@ CAPABILITIES(/datum/cap_data/wires)
 /datum/cap_data/wires/proc/status_lines()
 	if(!def?.status_lines || !owner)
 		return list()
-	var/list/lines = call(owner, def.status_lines)()
+	var/list/lines = call_named(owner, def.status_lines)
 	return islist(lines) ? lines : list()
 
 /datum/cap_data/wires/ui_data(datum/act/eval/A)

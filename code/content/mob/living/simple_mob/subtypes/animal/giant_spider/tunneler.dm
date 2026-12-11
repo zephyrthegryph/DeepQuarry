@@ -147,7 +147,7 @@
 	var/list/call_args = list(result)
 	if(extra)
 		call_args += extra
-	call(src, then_proc)(arglist(call_args))
+	call_named_list(src, then_proc, call_args)
 
 /mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_step(turf/destination, steps_left, then_proc, list/extra)
 	if(steps_left <= 0)

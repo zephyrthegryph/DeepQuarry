@@ -4409,7 +4409,6 @@ unproven	code/library/machine/fabricator.dm	run.remaining = isnum(count) ? count
 unproven	code/library/machine/fabricator.dm	run.chosen = chosen_of(A)
 unproven	code/library/machine/fabricator.dm	run.needed = needed_of(D, run.chosen)
 unproven	code/library/machine/fabricator.dm	run.coefficient = coefficient_of(M, D)
-unproven	code/library/machine/fabricator.dm	run.build_time = build_time ? call(M, build_time)(D) : D.construction_time
 unproven	code/library/machine/fabricator.dm	run.worth_floor = worth_floor
 unproven	code/library/machine/wires.dm	D.cut = wire_effect_list(cut)
 unproven	code/library/machine/wires.dm	D.cut = wire_effect_list(cut)

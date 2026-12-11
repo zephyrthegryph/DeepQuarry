@@ -131,7 +131,7 @@
 			if(ENTRY_WHEN)
 				value = starts_when(D, inner)
 	if(istext(value))
-		value = (value in D.vars) ? D.get_var_by_name(value) : call(D, value)(null, mapload) // a PROC_REF start takes (current, mapload), as in the text form of own_init_starts()
+		value = (value in D.vars) ? D.get_var_by_name(value) : call_named(D, value, null, mapload) // a PROC_REF start takes (current, mapload), as in the text form of own_init_starts()
 	return list(value, ctor_args)
 
 /**
@@ -161,7 +161,7 @@
 		if(starts in holder.vars)
 			starts = holder.get_var_by_name(starts)
 		else if(hascall(holder, starts))
-			starts = call(holder, starts)(null)
+			starts = call_named(holder, starts, null)
 		else
 			declare_report("starts = \"[starts]\": [holder.type] has no such var or proc")
 			return

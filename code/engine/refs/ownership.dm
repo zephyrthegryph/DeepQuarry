@@ -86,7 +86,7 @@
 /proc/own_policy(datum/holder, var_name, list/entry)
 	var/policy = entry[OWNE_ARG]
 	if(istext(policy) || ispath(policy))
-		policy = call(holder, own_proc_name(policy))()
+		policy = call_named(holder, own_proc_name(policy))
 	else if(entry[OWNE_PARTNER] && !holder.get_var_by_name(entry[OWNE_PARTNER]))
 		policy = entry[OWNE_EXTRA]
 	return policy
@@ -530,7 +530,7 @@ PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk can
 /proc/own_lost(datum/holder, var_name, datum/thing)
 	var/handler = own_table_of(holder).lost_handlers?[var_name]
 	if(handler && !QDELETED(holder))
-		call(holder, handler)(thing)
+		call_named(holder, handler, thing)
 
 /// Phase 3, for a movable: SPILL-policy owned movables still inside go to the drop location.
 /proc/own_spill_phase(atom/movable/AM)

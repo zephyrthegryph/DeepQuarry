@@ -79,7 +79,7 @@ TYPE_TABLE_DECLARE(/datum/input_adapter, adapter_click_table, TYPE_TABLE_GET(GLO
 				return TRUE
 	var/handler = handler_for(action)
 	if(handler)
-		call(user, handler)(target, params)
+		call_named(user, handler, target, params)
 
 /// Use through the op engine with nothing in hand. TRUE if an op answered.
 /datum/input_adapter/proc/use_interaction(mob/user, atom/target)

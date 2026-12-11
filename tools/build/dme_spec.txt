@@ -98,6 +98,7 @@ before code/content/items/weapons/id?cards/cards.dm code/content/items/weapons/i
 before code/content/casino/board_games/four_in_a_row.dm code/content/casino/board_games/tic_tac_toe.dm   # change_win_count()
 before code/content/mob/living/simple_mob/subtypes/animal/passive/possum.dm code/domains/ai/ports/possum.dm  # respond_to_damage()
 before code/content/reagents/reagents/content/food/** code/content/reagents/reagents/content/alcohol/**   # nutriment_factor
+before maps/~map_system/_map_selection.dm code/engine/_generated/callable_procs.dm   # its map rows test USE_MAP_*
 before code/library/items/trait.dm code/content/traits/trait_sources.dm   # the content file implements the trait capability's hold_trait()/release_trait()
 before code/content/tgui_modules/late_choices.dm code/content/client/preferences/types/character/names.dm   # names.dm implements late_choices/late_join_name()
 before code/library/ui/tgui_input/matrix.dm code/content/appearance/portrait_cache.dm   # the content file implements the colour matrix's flat_picture()
@@ -131,6 +132,7 @@ file code/engine/_generated/tracked_lists.dm
 file code/engine/_generated/var_setters.dm
 file code/engine/_generated/var_getters.dm
 file code/engine/_generated/request_fields.dm
+file code/engine/_generated/callable_procs.dm
 file code/engine/_generated/field_types.dm
 file code/_generated/reads.dm
 ifdef DOC_SNIPPETS tools/ci/generated/doc_snippets.dm

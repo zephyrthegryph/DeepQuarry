@@ -13,8 +13,17 @@
 //! - `call(x, "[name]")` / `call("/proc/[name]")`: a name built with no literal beginning reaches every proc. Start it with the literal the
 //!   targets share (`"set_[name]"`), or hold a proc value.
 //!
+//! - `call(x, name)` whose name is not a literal (a text, a built text with a literal beginning, `PROC_REF()`, `TYPE_PROC_REF()`,
+//!   `GLOBAL_PROC_REF()`, `nameof()`) outside the one shared dispatch path (`code/engine/kernel/named_calls.dm`): a name the code computes
+//!   goes through `call_named()` / `call_named_list()` (an admin's through `call_named_admin()`), whose guard refuses a proc the code never
+//!   takes as a value and an argument that does not fit its parameter (typed_contracts.md section 9, change 6). Rule `guarded` counts the
+//!   game's calls through it (not the unit tests', which test the guard); its ceiling (`[lint.open_call.ceilings]`) only shrinks, so a new one is a static call instead.
+//!
 //! - `admin_global_proc(name)` outside the admin's Call Proc (`code/content/admin/callproc/callproc.dm`): it takes a global proc by a
 //!   name an admin typed, the one open boundary, and is called from nowhere else.
+//!
+//! - `PLANNED_CALL(x, name)` outside the plan dispatchers (`gens::callable_procs::PLANNED_HOMES`): their names are read from plan rows that
+//!   only proc-ref slots fill (`PROC_SLOT()`, the `proc_slots` lint), so type-infer bounds them by the callable names with no guard.
 //!
 //! There are no exceptions: no ALLOW annotation and no list of callers.
 
@@ -27,6 +36,8 @@ use super::byname_write::{blank_strings, enclosing_proc};
 
 /// The one file that may call `text2path()`.
 const TEXT2TYPE_HOME: &str = "code/host/helpers/text2type.dm";
+/// The one shared dispatch path of a call named at run time: the only file whose `call(x, name)` takes a computed name.
+const DISPATCH_HOME: &str = "code/engine/kernel/named_calls.dm";
 /// The one file that may call `admin_global_proc()` (the admin's Call Proc).
 const CALLPROC_HOME: &str = "code/content/admin/callproc/callproc.dm";
 
@@ -42,6 +53,9 @@ static META: Meta = Meta {
         RuleMeta { name: "text2path", hint: "text2path() may return any proc: call text2type(text) (a type path or null) or path_text_exists(text)" },
         RuleMeta { name: "typesof_text", hint: "typesof() of a computed text may list any proc: pass the type path, or a literal \"/type/proc\" branch" },
         RuleMeta { name: "admin_proc", hint: "admin_global_proc() takes any global proc by a typed name: only the admin's Call Proc (WrapAdminProcCall) calls it" },
+        RuleMeta { name: "unguarded", hint: "a call by a name the code computes goes through call_named(x, name, args...) / call_named_list(x, name, list), whose guard admits only procs taken as values with fitting arguments" },
+        RuleMeta { name: "guarded", hint: "a call through the run-time-named guard: the count only shrinks; name the proc where it is written (PROC_REF()) and call it directly" },
+        RuleMeta { name: "planned", hint: "PLANNED_CALL() is the plan dispatchers' call by a proc-ref slot's name (gens/callable_procs.rs PLANNED_HOMES); anywhere else call the proc directly or through call_named()" },
         RuleMeta { name: "built_name", hint: "a call by a name with no literal beginning reaches every proc: start the name with the literal its targets share (\"set_[v]\"), or hold a proc value" },
     ],
     allow: &[],
@@ -109,6 +123,11 @@ fn bounded_prefix(pre: &str) -> bool {
     !rest.is_empty() && !rest.contains('/')
 }
 
+/// A name whose procs are known where it is written: a text literal, or a proc reference.
+fn literal_name(arg: &str) -> bool {
+    arg.starts_with('"') || ["PROC_REF(", "TYPE_PROC_REF(", "GLOBAL_PROC_REF(", "nameof("].iter().any(|p| arg.starts_with(p))
+}
+
 /// The findings on one line: (rule, the text to report).
 fn findings(rel: &str, code: &str, raw: &str) -> Vec<(&'static str, String)> {
     let mut out = Vec::new();
@@ -133,6 +152,21 @@ fn findings(rel: &str, code: &str, raw: &str) -> Vec<(&'static str, String)> {
             }
         }
     }
+    // The count is of the game's calls through the guard: the unit tests call it to test the guard itself.
+    if rel != DISPATCH_HOME && !rel.starts_with("code/tests/") {
+        for word in ["call_named", "call_named_list", "call_global_named", "call_named_admin", "call_global_admin"] {
+            for args in calls(code, raw, word) {
+                out.push(("guarded", format!("{word}({})", args.join(", "))));
+            }
+        }
+    }
+    if !crate::gens::callable_procs::PLANNED_HOMES.contains(&rel) {
+        for word in ["PLANNED_CALL", "PLANNED_CALL_GLOBAL"] {
+            for args in calls(code, raw, word) {
+                out.push(("planned", format!("{word}({})", args.join(", "))));
+            }
+        }
+    }
     for args in calls(code, raw, "call") {
         // `call(name)` / `call(obj, name)`: the name is the last argument (`call(lib, func)` of a library is call_ext()).
         let Some(name) = args.last() else { continue };
@@ -143,6 +177,8 @@ fn findings(rel: &str, code: &str, raw: &str) -> Vec<(&'static str, String)> {
             if !bounded_prefix(pre) {
                 out.push(("built_name", format!("call({})", args.join(", "))));
             }
+        } else if args.len() == 2 && rel != DISPATCH_HOME && !literal_name(name) {
+            out.push(("unguarded", format!("call({})", args.join(", "))));
         }
     }
     out
@@ -154,11 +190,11 @@ impl Lint for OpenCall {
     }
 
     fn scan_file(&self, _cx: &Cx, f: &SourceFile, out: &mut Sink) {
-        if f.rel.starts_with("code/engine/_generated/") {
+        if f.rel.starts_with("code/engine/_generated/") || _cx.exempt(&f.rel) {
             return;
         }
         let t = &f.raw().text;
-        if !t.contains("text2path") && !t.contains("typesof") && !t.contains("call(") && !t.contains("admin_global_proc") {
+        if !t.contains("text2path") && !t.contains("typesof") && !t.contains("call(") && !t.contains("call_named") && !t.contains("call_global_admin") && !t.contains("call_global_named") && !t.contains("admin_global_proc") && !t.contains("PLANNED_CALL") {
             return;
         }
         let text = blank_block_comments(t);
@@ -173,6 +209,9 @@ impl Lint for OpenCall {
                     "text2path" => format!("`{}` in {}: use text2type() or path_text_exists(); text2path() is called only in {}", what, site, TEXT2TYPE_HOME),
                     "admin_proc" => format!("`{}` in {}: only the admin's Call Proc ({}) takes a global proc by name", what, site, CALLPROC_HOME),
                     "typesof_text" => format!("`{}` in {}: typesof() takes a type path or a literal \"/type/proc\" branch", what, site),
+                    "planned" => format!("`{}` in {}: only the plan dispatchers call by a proc-ref slot's name", what, site),
+                    "guarded" => format!("`{}` in {}: a call through the run-time-named guard (the count only shrinks)", what, site),
+                    "unguarded" => format!("`{}` in {}: a computed name goes through call_named() / call_named_list() ({})", what, site, DISPATCH_HOME),
                     _ => format!("`{}` in {}: the name has no literal beginning, so it reaches every proc", what, site),
                 };
                 out.site_msg(rule, idx + 1, msg);
@@ -196,10 +235,10 @@ impl Lint for OpenCall {
         out.cur = admin.rel.clone();
         self.scan_file(&cx, &admin, &mut out);
         let lines: Vec<u32> = out.sites.iter().map(|s| s.line).collect();
-        if lines == [2, 5, 8, 9, 16, 17] {
+        if lines == [2, 5, 8, 9, 11, 16, 17] {
             Ok(String::new())
         } else {
-            Err(format!("open_call selftest: sites on lines {:?}, want [2, 5, 8, 9, 16, 17]", lines))
+            Err(format!("open_call selftest: sites on lines {:?}, want [2, 5, 8, 9, 11, 16, 17]", lines))
         }
     }
 

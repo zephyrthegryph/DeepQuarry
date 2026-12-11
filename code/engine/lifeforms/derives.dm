@@ -101,7 +101,7 @@ GLOBAL_LIST_EMPTY(derives_running)
 	LAZYSET(GLOB.derives_running, holder, TRUE)
 	var/value
 	try
-		value = call(holder, E.args["proc"])(target) // x(target): one proc may compute several targets
+		value = call_named(holder, E.args["proc"], target) // x(target): one proc may compute several targets
 	catch(var/exception/e)
 		LAZYREMOVE(GLOB.derives_running, holder) // first, so the guard cannot outlive the call
 		report_caught_exception(e, "derives([target]) on [holder.type]")

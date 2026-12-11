@@ -37,6 +37,9 @@ const BUILTIN: &str = "@builtin";
 const AS_NUM: &str = "@num";
 const AS_TEXT: &str = "@text";
 
+/// The check marker of a capability's callback field (`sem::cap_callbacks`), followed by its names: the branch takes one of them or null.
+const CALLBACK: &str = "@callback:";
+
 /// The roots whose instances can be written by name: everything under `/datum`, and `/client`.
 const ROOTS: &[&str] = &["/datum", "/client"];
 
@@ -81,6 +84,8 @@ impl Generator for VarSetters {
         let mut guarded: std::collections::HashMap<String, Vec<bool>> = std::collections::HashMap::new();
         // type -> (production branches, test-only branches); a branch is (var name, check).
         let mut rows: BTreeMap<String, (Vec<(String, Option<String>)>, Vec<(String, Option<String>)>)> = BTreeMap::new();
+        // A capability's callback fields take only the names the program gives them (`sem::cap_callbacks`).
+        let callbacks = crate::sem::cap_callbacks::callback_fields(&sem);
         for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
             let path = t.get().path.clone();
             if path.is_empty() || !ROOTS.iter().any(|r| path == *r || sem.is_subtype(&path, r)) {
@@ -111,8 +116,11 @@ impl Generator for VarSetters {
                 } else {
                     ""
                 };
+                let callback = callbacks.get(&(path.clone(), name.to_string()));
                 let check = if builtin {
                     Some(BUILTIN.to_string())
+                } else if let Some(names) = callback {
+                    Some(format!("{CALLBACK}{}", names.iter().cloned().collect::<Vec<_>>().join(",")))
                 } else if !as_kind.is_empty() {
                     Some(as_kind.to_string())
                 } else if declared.is_empty() || !checkable(&sem, &declared) {
@@ -164,6 +172,10 @@ impl Generator for VarSetters {
                         "/list" => vec!["islist(value)".to_string()],
                         AS_NUM => vec!["isnum(value)".to_string()],
                         AS_TEXT => vec!["istext(value)".to_string()],
+                        c if c.starts_with(CALLBACK) => {
+                            let names: Vec<String> = c[CALLBACK.len()..].split(',').map(|n| format!("\"{n}\"")).collect();
+                            vec![format!("istext(value) && (value in list({}))", names.join(", "))]
+                        }
                         _ => vec![format!("istype(value, {c})")],
                     };
                     for test in tests {

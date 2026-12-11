@@ -48,7 +48,7 @@
 				return null
 			found = locate_in_list(contents_of(A), raw)
 		else
-			var/list/pool = call(target, source)()
+			var/list/pool = call_named(target, source)
 			if(!islist(pool))
 				return null
 			found = locate_in_list(pool, raw)

@@ -29,7 +29,7 @@
 			CRASH("safe_call([proc_ref]): a PROC_REF needs a calling proc with a src; use GLOBAL_PROC_REF for a global proc")
 	try
 		if(target)
-			R.value = call(target, proc_ref)(arglist(call_args))
+			R.value = call_named_list(target, proc_ref, call_args)
 		else
 			R.value = call(proc_ref)(arglist(call_args))
 	catch(var/exception/fault) // ALLOW(silent_catch): safe_call hands the fault back as a /datum/result: the caller decides what it means

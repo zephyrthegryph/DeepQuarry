@@ -20,7 +20,7 @@ GLOBAL_VAR_INIT(act_backstops, 0)
 /// Counters (metrics, and what a test reads): contexts taken, notices taken, notices queued past the depth cap, actions refused for depth.
 GLOBAL_COUNTER(act_taken)
 GLOBAL_VAR_INIT(notice_taken, 0)
-#if defined(UNIT_TESTS)
+#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 /// "notice type on holder type" -> asks while a test traces them (the step-cost test); null: off.
 GLOBAL_LIST(notice_wanted_trace)
 #endif

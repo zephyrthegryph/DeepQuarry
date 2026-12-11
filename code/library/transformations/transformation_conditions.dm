@@ -86,7 +86,7 @@
 	if(isnull(cond))
 		return TRUE
 	if(xform_is_proc_ref(cond))
-		return !!call(X.owner_of(), xform_proc_name(cond))(subject)
+		return !!call_named(X.owner_of(), xform_proc_name(cond), subject)
 	var/datum/entry/E = cond
 	switch(E.key)
 		if("temperature_in")

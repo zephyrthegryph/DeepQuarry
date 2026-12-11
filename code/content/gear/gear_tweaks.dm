@@ -64,7 +64,7 @@ CAPABILITIES(/datum/ask_sequence/gear_tweak)
 	var/datum/requester = seq.requester
 	if(!requester || QDELETED(requester))
 		return
-	call(requester, seq.on_changed)(seq.actor(), new_value, seq)
+	call_named(requester, seq.on_changed, seq.actor(), new_value, seq)
 
 // Step builders for metadata_steps().
 

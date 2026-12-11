@@ -79,7 +79,7 @@ GLOBAL_DATUM(dispatch_context_now, /datum/dispatch_context)
 			with_holder["holder"] = target
 			result = call(proc_ref)(arglist(with_holder))
 		else
-			result = call(runs_on || target, proc_ref)(arglist(named))
+			result = call_named_list(runs_on || target, proc_ref, named)
 	catch(var/exception/e)
 		failed = TRUE
 		var/msg = "dispatch: [target.type].[proc_ref] ([action_name]) by [key_name(ctx.user)] failed: [e] ([e.file]:[e.line])"
@@ -179,4 +179,4 @@ GLOBAL_VAR(refuse_capture)
 		if(with)
 			call_args += with
 		return call(proc_ref)(arglist(call_args))
-	return call(holder, proc_ref)(arglist(with || list()))
+	return call_named_list(holder, proc_ref, with || list())

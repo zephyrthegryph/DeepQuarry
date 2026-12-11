@@ -432,7 +432,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 		GLOB.staleness_depth++
 		DERIVED_EVAL_BEGIN
 		try
-			value = call(A, V.proc_name)()
+			value = call(A, "derive_[V.name]")()
 		catch(var/exception/fault_derive)
 			failed = fault_derive
 			GLOB.staleness_skipped++

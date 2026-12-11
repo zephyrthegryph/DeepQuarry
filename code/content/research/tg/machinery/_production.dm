@@ -133,7 +133,7 @@ CAPABILITIES(/obj/machinery/rnd/production)
 	return hacked || !(RND_CATEGORY_HACKED in D.category)
 
 /// One item of `D` takes this long: faster with better manipulators.
-/obj/machinery/rnd/production/proc/design_build_time(datum/design_techweb/D)
+/obj/machinery/rnd/production/proc/design_build_time(datum/design_techweb/D) as num
 	return (D.construction_time * D.lathe_time_factor * efficiency_coeff) ** 0.8
 
 // ---- the store ----

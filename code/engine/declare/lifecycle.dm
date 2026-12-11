@@ -135,7 +135,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 				// A PROC_REF decides everything: it is called with the var's current value (and whether the holder is map-loaded) and returns
 				// what the var starts with (a type, a list of types, instances it made, or key = instance for an associative owns_many), which
 				// replaces that value.
-				own_start_from_proc(D, var_name, call(D, default)(current, mapload))
+				own_start_from_proc(D, var_name, call_named(D, default, current, mapload))
 				continue
 		if(islist(current) || (isnull(current) && islist(default)))
 			var/list/spec = islist(current) ? current : default
@@ -173,9 +173,8 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 				var/datum/entry/E = setting
 				if(E.kind == "holder_var")
 					setting = D.get_var_by_name(E.args["var"])
-			var/setter = "set_[key]"
-			if(hascall(child, setter))
-				call(child, setter)(setting)
+			if(hascall(child, "set_[key]"))
+				call(child, "set_[key]")(setting)
 			else if(key in child.vars)
 				if(!child.set_var_by_name(key, setting))
 					declare_report("lifecycle.dm: [child.type].[key] refused the engine's value: it does not fit the var's declared type")

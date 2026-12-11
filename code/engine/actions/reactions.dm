@@ -90,10 +90,10 @@ PROC_SUMMARY(/proc/rx_call_reaction) // vars[] / call() dispatcher: the walk can
 /proc/rx_call_reaction(datum/E, datum/reaction/R, ...)
 	var/list/rest = length(args) > 2 ? args.Copy(3) : list()
 	if(R.cap)
-		return call(R.cap, R.handler)(arglist(list(E) + rest))
+		return call_named_list(R.cap, R.handler, list(E) + rest)
 	if(R.global_handler)
-		return call(R.handler)(arglist(list(E) + rest)) // a global handler gets the holder first, like every other handler form
-	return call(E, R.handler)(arglist(rest))
+		return call_global_named(R.handler, list(E) + rest) // a global handler gets the holder first, like every other handler form
+	return call_named_list(E, R.handler, rest)
 
 /proc/rx_reads_of(reads)
 	var/list/out = list()

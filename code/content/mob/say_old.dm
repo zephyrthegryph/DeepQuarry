@@ -22,7 +22,7 @@
 	var/datum/prompt/text/chat_line/prompt = A.answer
 	client?.stop_thinking()
 	if(A.answer.value)
-		call(src, prompt.action)(A.answer.value)
+		call_named(src, prompt.action, A.answer.value)
 
 /mob/proc/me_verb_subtle_custom_old()
 

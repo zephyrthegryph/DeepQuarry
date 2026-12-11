@@ -82,8 +82,8 @@ GLOBAL_VAR_INIT(jps_visualization_resolve, TRUE)
 /datum/pathfinding/jps/search()
 	var/turf/start = search_start()
 	//* define ops
-	#define JPS_HEURISTIC_CALL(TURF) (isnull(context)? call(heuristic_call)(TURF, goal) : call(context, heuristic_call)(TURF, goal))
-	#define JPS_ADJACENCY_CALL(A, B) (isnull(context)? call(adjacency_call)(A, B, actor, src) : call(context, adjacency_call)(A, B, actor, src))
+	#define JPS_HEURISTIC_CALL(TURF) (isnull(context)? call(heuristic_call)(TURF, goal) : call_named(context, heuristic_call, TURF, goal))
+	#define JPS_ADJACENCY_CALL(A, B) (isnull(context)? call(adjacency_call)(A, B, actor, src) : call_named(context, adjacency_call, A, B, actor, src))
 	//* preliminary checks
 	ASSERT(isturf(start) && isturf(search_goal()) && start.z == search_goal().z)
 	if(start == search_goal())

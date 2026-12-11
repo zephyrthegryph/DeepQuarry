@@ -97,7 +97,7 @@
 			A.entered = entered
 			A.native = native
 			A.origin = ORIGIN_CLICK
-			var/reply = call(holder, handler)(A)
+			var/reply = call_named(holder, handler, A)
 			A.release()
 			return reply != INPUT_FALLTHROUGH
 		if(istext(handler))
@@ -120,7 +120,7 @@
 		user.close_declared_tooltip(holder)
 		return TRUE
 	var/datum/entry/E = C.item
-	var/answer = call(holder, E.args["handler"])(user)
+	var/answer = call_named(holder, E.args["handler"], user)
 	if(isnull(answer))
 		return TRUE
 	var/title = holder.name
@@ -147,7 +147,7 @@
 			var/target = callback
 			var/proc_ref = args[3]
 			var/list/rest = args.Copy(4)
-			. = target == GLOBAL_PROC ? call(proc_ref)(arglist(rest)) : call(target, proc_ref)(arglist(rest))
+			. = target == GLOBAL_PROC ? call(proc_ref)(arglist(rest)) : call_named_list(target, proc_ref, rest)
 	catch(var/exception/e)
 		usr = previous
 		throw e

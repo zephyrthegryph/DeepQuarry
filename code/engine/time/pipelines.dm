@@ -162,7 +162,7 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 	if(known & bit)
 		return values[i]
 	known |= bit
-	. = call(src, pipeline.fact_procs[i])()
+	. = call_named(src, pipeline.fact_procs[i])
 	values[i] = .
 
 /// Sets fact `name` for the rest of this frame (a stage whose result later stages gate on).
@@ -206,7 +206,7 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 			continue
 		if(!(known & bit))
 			known |= bit
-			V[i] = call(src, procs[i])()
+			V[i] = call_named(src, procs[i])
 		if((req & bit) ? !V[i] : V[i])
 			. |= bit
 

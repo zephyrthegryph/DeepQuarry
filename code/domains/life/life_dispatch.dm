@@ -156,7 +156,7 @@
 		if("life_special")
 			var/mob/living/simple_mob/M = src
 			return M.life_special(F)
-	return call(src, name)(F)
+	return call_named(src, name, F)
 
 /// A Life step's should_run or rewake proc `name`.
 /mob/living/proc/life_step_ask(name)
@@ -275,4 +275,4 @@
 		if("life_robot_senses_due")
 			var/mob/living/silicon/robot/M = src
 			return M.life_robot_senses_due()
-	return call(src, name)()
+	return call_named(src, name)
