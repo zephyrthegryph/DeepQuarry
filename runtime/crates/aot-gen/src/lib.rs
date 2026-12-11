@@ -900,6 +900,8 @@ pub struct Generated {
     /// Bodies whose flow graph is not reducible (aot-10: structured Rust needs a state variable for them), with their shape's
     /// first proc path.
     pub irreducible: Vec<String>,
+    /// Field sites not read or written directly, one tab-separated line each ([`nondirect_sites`]).
+    pub nondirect: Vec<String>,
 }
 
 /// Whether a body's flow graph (instructions, branch targets, fall-through) is reducible: every edge to an instruction still on
@@ -1150,6 +1152,33 @@ fn direct_sites(image: &ProgramImage, layout: &aot::Layout, rows: &Receivers, fa
     (direct, proven, by_owner)
 }
 
+/// The field sites of proc `p` that its body does not read or write directly (`direct` is the shape's final set), one line each:
+/// `path, proc index, pc, field, receiver type (when proven), reason` (`--field-sites-out`, for typing the fields that would make
+/// them direct).
+#[allow(clippy::too_many_arguments)]
+fn nondirect_sites(image: &ProgramImage, layout: &aot::Layout, rows: &Receivers, fast: &[Fast], p: ProcId, shape: u64, ord: u32, direct: &BTreeMap<usize, (u32, String, String, bool)>, out: &mut Vec<String>) {
+    let d = &image.procs[p.index()];
+    let path = d.path.map(|x| String::from_utf8_lossy(image.string(x)).into_owned()).unwrap_or_default();
+    for (pc, f) in fast.iter().enumerate() {
+        let Some((name, write)) = field_form(f) else { continue };
+        if direct.contains_key(&pc) {
+            continue;
+        }
+        let field = String::from_utf8_lossy(image.string(name)).into_owned();
+        let (class, why) = match rows.rows.get(&(path.clone(), shape, ord, pc as u32)) {
+            None => (String::new(), "receiver unproven"),
+            Some(class) => match layout.type_by_path(class) {
+                None => (class.clone(), "receiver type not in the layout"),
+                Some(t) => match layout.direct_or_why(t, name, write) {
+                    Err(why) => (class.clone(), why),
+                    Ok(_) => (class.clone(), "procs of the same shape disagree"),
+                },
+            },
+        };
+        out.push(format!("{path}\t{}\t{pc}\t{field}\t{}\t{class}\t{why}", p.0, if write { "write" } else { "read" }));
+    }
+}
+
 /// The number of shard crates the bodies are written for (`crates/game-aot-s0` .. `-s63`, `runtime/docs/aot.md` "Building"). Each
 /// shard is one rustc: at the full width (7,186 bodies, 160 MB of Rust) 8 shards were 20 MB and 3-9 GB of rustc each, so only
 /// two fit in memory at once; 64 are about 2.5 MB each.
@@ -1177,6 +1206,7 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, receive
     let mut counts = FieldCounts::default();
     let mut out_of_line = Vec::new();
     let mut irreducible = Vec::new();
+    let mut nondirect = Vec::new();
     let receivers = receivers.filter(|_| images.len() == 1);
     for image in images {
         let mut vm = Vm::new(image.clone());
@@ -1244,6 +1274,10 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, receive
                     }
                 }
                 num_fields.retain(|pc| direct.contains_key(pc));
+                for &q in by_shape.get(&shape).map(Vec::as_slice).unwrap_or(&[]) {
+                    let qf = vm.aot_decoded(ProcId(q));
+                    nondirect_sites(image, layout, rows, &qf, ProcId(q), shape, ords[q as usize], &direct, &mut nondirect);
+                }
                 counts.number_fields += num_fields.len();
                 counts.number_globals += num_globals.len();
                 counts.sites += fast.iter().filter(|f| field_form(f).is_some()).count();
@@ -1332,5 +1366,5 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, receive
             std::fs::remove_file(&p)?;
         }
     }
-    Ok(Generated { procs_seen: seen, bodies: all.len(), files: SHARDS, instructions: insns, fields: counts, out_of_line, irreducible })
+    Ok(Generated { procs_seen: seen, bodies: all.len(), files: SHARDS, instructions: insns, fields: counts, out_of_line, irreducible, nondirect })
 }

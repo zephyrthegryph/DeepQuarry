@@ -1,4 +1,4 @@
-//! `aot-gen <image>... [--procs all|list:<file>] [--out <dir>] [--sleep] [--infer <table>] [--ops-out <file>] [--sleep-out <file>]`
+//! `aot-gen <image>... [--procs all|list:<file>] [--out <dir>] [--sleep] [--infer <table>] [--ops-out <file>] [--sleep-out <file>] [--field-sites-out <file>]`
 //!
 //! Reads each image (a `.dmb` or a saved image), writes the generated bodies of the selected procs into `--out` (default
 //! `runtime/crates/game-aot/src/gen`), and prints what it wrote. `--sleep` also prints the may-sleep counts of each image.
@@ -19,6 +19,7 @@ fn main() {
     let mut infer: Option<PathBuf> = None;
     let mut ops_out: Option<PathBuf> = None;
     let mut sleep_out: Option<PathBuf> = None;
+    let mut field_sites_out: Option<PathBuf> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -47,6 +48,9 @@ fn main() {
             "--ops-out" => ops_out = args.next().map(PathBuf::from),
             // With `--sleep`: each selected proc, `path<TAB>straight|may-sleep` a line.
             "--sleep-out" => sleep_out = args.next().map(PathBuf::from),
+            // With `--infer`: every field site a body does not read or write directly, and why (`path proc pc field read|write
+            // receiver reason`, tab-separated).
+            "--field-sites-out" => field_sites_out = args.next().map(PathBuf::from),
             _ => images.push(PathBuf::from(a)),
         }
     }
@@ -123,6 +127,13 @@ fn main() {
             println!("aot-gen: {} of {} bodies have an irreducible flow graph", g.irreducible.len(), g.bodies);
             for p in g.irreducible.iter().take(20) {
                 println!("aot-gen:   irreducible {p}");
+            }
+            if let Some(p) = field_sites_out {
+                let text: String = std::iter::once("path\tproc\tpc\tfield\taccess\treceiver\treason".to_string()).chain(g.nondirect.iter().cloned()).map(|l| l + "\n").collect();
+                if let Err(e) = std::fs::write(&p, text) {
+                    eprintln!("aot-gen: --field-sites-out {}: {e}", p.display());
+                    std::process::exit(1);
+                }
             }
             if let Some(p) = ops_out {
                 let text: String = g.out_of_line.iter().map(|(s, pc, tag, op)| format!("{s:016x} {pc} {tag} {op:#x}\n")).collect();

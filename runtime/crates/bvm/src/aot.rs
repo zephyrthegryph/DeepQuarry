@@ -386,16 +386,24 @@ impl Layout {
     /// and none of the field cache's exclusions applies (the static form of `fieldic.rs` `ic_cacheable`: `vars`, `parent_type`,
     /// a `var/global` name, a class whose subtree meets `/regex`). `None`: the site keeps the field cache.
     pub fn direct(&self, class: rustydream_image::TypeId, name: rustydream_image::StrId, write: bool) -> Option<u32> {
+        self.direct_or_why(class, name, write).ok()
+    }
+
+    /// [`Layout::direct`], or why the site is not direct (for the list of sites a typed field would make direct).
+    pub fn direct_or_why(&self, class: rustydream_image::TypeId, name: rustydream_image::StrId, write: bool) -> Result<u32, &'static str> {
         if crate::fieldic::uncached_name(&self.image, &self.static_names, name) {
-            return None;
+            return Err("built-in or uncached name");
         }
         if let Some(r) = self.regex {
             if self.types.is_a(class, r) || self.types.is_a(r, class) {
-                return None;
+                return Err("regex type");
             }
         }
-        let f = self.types.stored_field(&self.names, class, name)?;
-        (!write || f.plain_write).then_some(f.slot)
+        let f = self.types.stored_field(&self.names, class, name).ok_or("no stored field of that name on the type")?;
+        if write && !f.plain_write {
+            return Err("write is not plain (setter or side effect)");
+        }
+        Ok(f.slot)
     }
 
     /// [`Layout::direct`] by class path and variable name (what an [`Entry`] lists, with whether a site writes). A name the
