@@ -1096,6 +1096,19 @@ GLOBAL_VAR_INIT(op_menu_builds, 0)
 			return TRUE
 	return FALSE
 
+/// Does D declare its own answer to a plain click: an op of its type with a hand binding that pins gesture(GESTURE_CLICK)? An explicit
+/// declaration beats a generic default (input_resolve_click()'s own-item alt action does not replace it).
+/proc/op_pins_plain_click(datum/D) as num
+	if(!D || QDELETED(D))
+		return FALSE
+	for(var/datum/op_plan/P as anything in op_index_of_table(table_of(D)).ordered)
+		if(LAZYACCESS(P.selects, "gesture") != GESTURE_CLICK)
+			continue
+		for(var/datum/entry/part/bind/B as anything in P.bindings)
+			if(B.bind_kind == BIND_HAND)
+				return TRUE
+	return FALSE
+
 /// The menu of `target` for `actor`: every op a pick (origin ORIGIN_MENU) could reach, with whether Require would pass now and why not.
 /// `hidden_out`, when given, receives the rows the Menu left out (list("key", "label", "hidden_by")): what the admin "Show hidden" view lists.
 /proc/op_menu(mob/actor, atom/target, obj/held, list/hidden_out = null)
