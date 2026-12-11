@@ -42,7 +42,7 @@
 
 /// The union of the channels of the declared fields `reads` of type `path` (undeclared names add
 /// nothing; check_field_reads() reports them).
-/datum/definition_registry/proc/field_reads_mask(path, list/reads)
+/datum/definition_registry/proc/field_reads_mask(path, list/reads) as num
 	. = 0
 	if(!path || !length(reads))
 		return

@@ -338,7 +338,7 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 	var/datum/clock_definition/C = definition_registry().clock_by_id[clock_id]
 	return C ? clock_rate(rec, C.idx) : 1
 
-/proc/timer_local(datum/scheduler_record/rec)
+/proc/timer_local(datum/scheduler_record/rec) as num
 	var/list/K = rec.tclock
 	if(!K)
 		rec.tclock = K = list(OWN_CLOCK_START, rec.sched.now(), timer_rate(rec))

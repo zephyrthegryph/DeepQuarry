@@ -69,7 +69,7 @@ STAT(/mob/living/carbon/human, limb_trouble, ANY)
 	return FALSE
 
 /// Stance damage from the legs and feet, aids and gravity: 2 a missing or unusable part, 1 broken, 0.5 dislocated.
-/mob/living/carbon/human/proc/stance_from_limbs()
+/mob/living/carbon/human/proc/stance_from_limbs() as num
 	. = 0
 	// Buckled to a bed or chair: sitting on something solid.
 	if(istype(buckled_to(), /obj/structure/bed))

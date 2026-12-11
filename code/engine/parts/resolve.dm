@@ -792,7 +792,7 @@ GLOBAL_VAR_INIT(op_resolver_legacy, FALSE)
 /// one side, the more specific binding answers first. 0: the binding names no held item (hand(), in_hand(), at_target(), ...), and is not
 /// compared. Inventory-specific ranks come from the library: a broad inventory item ranks below a tool quality,
 /// and a narrower inventory item ranks above it by its declared type depth. Other dragged types rank zero.
-/proc/op_binding_specificity(datum/entry/part/bind/B)
+/proc/op_binding_specificity(datum/entry/part/bind/B) as num
 	switch(B.bind_kind)
 		if(BIND_TOOL)
 			return 2
@@ -1059,7 +1059,7 @@ GLOBAL_LIST_EMPTY(op_menu_cache) // ALLOW(cache): keyed by generations, so a sta
 GLOBAL_VAR_INIT(op_menu_builds, 0)
 
 /// The kernel time the cache stamps with: the injected test clock when a test drives it, else the world clock.
-/proc/op_now()
+/proc/op_now() as num
 	var/datum/controller/kernel/K = kernel()
 	return isnull(K?.test_now) ? world.time : K.test_now
 

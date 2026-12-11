@@ -50,7 +50,7 @@ GLOBAL_REAL(slot_leak_counts, /list)
 
 /// A turf's slot: the negative of its position packed as x + 512 * (y + 512 * z). Turfs are never deleted, and a position says the same turf
 /// after ChangeTurf(); a level of more than 511 by 511, or a z over 63, has no slot (reported).
-/proc/slot_of_turf(turf/T)
+/proc/slot_of_turf(turf/T) as num
 	READS_FROM()
 	if(T.x > 511 || T.y > 511 || T.z > 63 || T.z < 1)
 		lifecycle_report("SLOT: the turf at [T.x],[T.y],[T.z] is outside the 511x511x63 positions a turf slot packs")
@@ -59,7 +59,7 @@ GLOBAL_REAL(slot_leak_counts, /list)
 
 /// D's slot, made on first use: its whole-number identity. 0 for anything that is not a datum (or a turf outside the packable positions), and when
 /// every slot is in use or D is already past having its slot released (reported).
-/proc/slot_of(datum/D)
+/proc/slot_of(datum/D) as num
 	READS_FROM() // a slot is the datum's stable id: the table it reads is identity bookkeeping, not state a draw or condition depends on
 	if(isturf(D))
 		return slot_of_turf(D)
@@ -71,7 +71,7 @@ GLOBAL_REAL(slot_leak_counts, /list)
 	return slot_make(D)
 
 /// D's slot if it has one, else 0; never makes one. For a read or a removal, which names nothing that was never indexed.
-/proc/slot_known(datum/D)
+/proc/slot_known(datum/D) as num
 	READS_FROM()
 	if(isturf(D))
 		return slot_of_turf(D)
@@ -80,7 +80,7 @@ GLOBAL_REAL(slot_leak_counts, /list)
 /// Takes a slot for D, which has none. Slot 0 is never a valid key: when no slot can be had (the table is spent, or D is past its slot
 /// release) this fails loudly. With `soft` (handle_of(), whose callers read null as "gone") it reports and returns 0; otherwise it
 /// throws, so no caller ever files state under slot 0 where unrelated datums would share it.
-/proc/slot_make(datum/D, soft = FALSE as num)
+/proc/slot_make(datum/D, soft = FALSE as num) as num
 	// The table holds D, so a datum that is past phase 5 (its slot already released) must not be named again: the new slot would keep it alive for good.
 	if(D.destroy_phase >= LIFECYCLE_PHASE_SLOTS_RELEASED)
 		lifecycle_report("SLOT: a [D.type] was named after its destroy transaction released its slot; the table would hold it for good")
