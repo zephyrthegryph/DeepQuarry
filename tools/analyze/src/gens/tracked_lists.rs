@@ -106,8 +106,12 @@ pub fn cow_names(body: &str) -> Vec<String> {
 }
 
 /// The procs and the version var for one list var. `cow`: the list is a copy_on_write starting list, so each mutator unshares it first.
-pub fn emit(out: &mut GenOut, d: &Decl, cow: bool, used: &dyn Fn(&str) -> bool) {
+/// `elem`: the element type a `var/list/T` declares; the mutators that add an element declare it on their element parameter (and a
+/// number index), so the strict census judges every element they add (`sem::field_census::list_elements`).
+pub fn emit(out: &mut GenOut, d: &Decl, cow: bool, elem: Option<&str>, used: &dyn Fn(&str) -> bool) {
     let (t, v) = (&d.ty, &d.var);
+    let x = elem.map(|e| format!("{}/x", e.trim_start_matches('/'))).unwrap_or_else(|| "x".to_string());
+    let index = if elem.is_some() { "index as num" } else { "index" };
     let publish = publish(d);
     let unshare = |out: &mut GenOut| {
         if cow {
@@ -124,7 +128,7 @@ pub fn emit(out: &mut GenOut, d: &Decl, cow: bool, used: &dyn Fn(&str) -> bool) 
     out.doc(format!("TRACKED({}, {}) at {}:{}: the list's version, bumped by every change through add_{}, include_{}, remove_{}, set_{}_at, clear_{}, insert_{}, swap_{} and cut_{}.", t, v, d.rel, d.line, v, v, v, v, v, v, v, v));
     out.line(format!("{}/var/{}_version = 0 as num // ALLOW(base_vars): a tracked list's version counter (TRACKED, tools/analyze/src/gens/tracked_lists.rs)", t, v));
     if used(&format!("add_{v}")) {
-        out.line(format!("{}/proc/add_{}(x)", t, v));
+        out.line(format!("{}/proc/add_{}({x})", t, v));
         unshare(out);
         out.line(format!("\tif(isnull({}))", v));
         out.line(format!("\t\t{} = list()", v));
@@ -132,7 +136,7 @@ pub fn emit(out: &mut GenOut, d: &Decl, cow: bool, used: &dyn Fn(&str) -> bool) 
         tail(out);
     }
     if used(&format!("include_{v}")) {
-        out.line(format!("{}/proc/include_{}(x)", t, v));
+        out.line(format!("{}/proc/include_{}({x})", t, v));
         unshare(out);
         out.line(format!("\tvar/was_null = isnull({})", v));
         out.line(format!("\tvar/before = length({})", v));
@@ -157,7 +161,7 @@ pub fn emit(out: &mut GenOut, d: &Decl, cow: bool, used: &dyn Fn(&str) -> bool) 
         tail(out);
     }
     if used(&format!("set_{v}_at")) {
-        out.line(format!("{}/proc/set_{}_at(index, x)", t, v));
+        out.line(format!("{}/proc/set_{}_at({index}, {x})", t, v));
         unshare(out);
         out.line(format!("\tif(isnull({}))", v));
         out.line(format!("\t\t{} = list()", v));
@@ -168,7 +172,7 @@ pub fn emit(out: &mut GenOut, d: &Decl, cow: bool, used: &dyn Fn(&str) -> bool) 
         tail(out);
     }
     if used(&format!("insert_{v}")) {
-        out.line(format!("{}/proc/insert_{}(index, x)", t, v));
+        out.line(format!("{}/proc/insert_{}({index}, {x})", t, v));
         unshare(out);
         out.line(format!("\tif(isnull({}))", v));
         out.line(format!("\t\t{} = list()", v));
@@ -294,6 +298,7 @@ impl Generator for TrackedLists {
         let used = |n: &str| names.contains(n);
         let test_types = crate::sem::gen::test_only_types(cx.tree);
         let (tests, content): (Vec<_>, Vec<_>) = lists.into_values().partition(|d| crate::sem::gen::test_only(&d.rel) || test_types.contains(&d.ty));
+        let elem_of = |d: &Decl| sem.var_decl(&d.ty, &d.var).and_then(|s| s.declared.strip_prefix("/list/").map(|e| format!("/{e}")));
         for d in &content {
             if sem.var_decl(&d.ty, &format!("{}_version", d.var)).is_some_and(|v| v.file != "code/engine/_generated/tracked_lists.dm") {
                 out.diag(&d.rel, d.line, format!("tracked list `{}` needs a var `{}_version`, which {} already declares", d.var, d.var, d.ty));
@@ -303,13 +308,13 @@ impl Generator for TrackedLists {
                 out.diag(&d.rel, d.line, format!("tracked list `{}`: {} (or a type on its path) already defines the proc `{}` the generator would write; rename that proc", d.var, d.ty, clash));
                 continue;
             }
-            emit(out, d, cow.contains(&(d.ty.clone(), d.var.clone())), &used);
+            emit(out, d, cow.contains(&(d.ty.clone(), d.var.clone())), elem_of(d).as_deref(), &used);
         }
         if !tests.is_empty() {
             out.line(crate::sem::gen::TEST_GUARD);
             out.blank();
             for d in &tests {
-                emit(out, d, cow.contains(&(d.ty.clone(), d.var.clone())), &used);
+                emit(out, d, cow.contains(&(d.ty.clone(), d.var.clone())), elem_of(d).as_deref(), &used);
             }
             out.line("#endif");
         }

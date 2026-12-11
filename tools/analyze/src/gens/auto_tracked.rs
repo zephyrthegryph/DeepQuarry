@@ -522,7 +522,8 @@ impl Generator for AutoTracked {
             }
         };
         // The setter's argument, declared as the var is (decision 5 of doc/rewrite/proposals/typed_fields.md): `value as num` / `value as
-        // text`, `obj/item/value` for an object var, `list/value` for a list; untyped for any other var (a path, a built-in value type, ...).
+        // text`, `obj/item/value` for an object var, `list/value` for a list (`list/T/value` for a `var/list/T`, so the list it is given is
+        // judged as the var's: `sem::field_census::list_elements`); untyped for any other var (a path, a built-in value type, ...).
         let param = |a: &Auto| -> Option<String> {
             let sem = sem.as_ref()?;
             let sig = sem.var_decl(&a.ty, &a.var)?;
@@ -530,7 +531,7 @@ impl Generator for AutoTracked {
                 return Some(format!("value as {}", sig.as_kind));
             }
             if sig.declared == "/list" || sig.declared.starts_with("/list/") {
-                return Some("list/value".to_string());
+                return Some(format!("{}/value", sig.declared.trim_start_matches('/')));
             }
             if sig.is_object() && sem.ty(&sig.declared).is_some() && ["/datum", "/atom"].iter().any(|r| sem.is_subtype(&sig.declared, r)) {
                 return Some(format!("{}/value", sig.declared.trim_start_matches('/')));
