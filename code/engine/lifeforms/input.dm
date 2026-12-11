@@ -145,9 +145,9 @@
 	usr = actor
 	try
 		if(target == GLOBAL_PROC)
-			. = PLANNED_CALL_GLOBAL(proc_ref)(arglist(call_args || list()))
+			. = PLANNED_CALL_GLOBAL(proc_ref)(arglist(call_args))
 		else
-			. = PLANNED_CALL(target, proc_ref)(arglist(call_args || list()))
+			. = PLANNED_CALL(target, proc_ref)(arglist(call_args))
 	catch(var/exception/e)
 		usr = previous
 		throw e

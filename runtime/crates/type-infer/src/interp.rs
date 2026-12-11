@@ -1175,13 +1175,16 @@ impl Interp {
     /// A call of a slot dispatcher (`safe_call(PROC_REF(x), ...)`): the proc its slot names, called here with the arguments after the
     /// slot (a `PROC_REF()` on the caller's own type, or a `GLOBAL_PROC_REF()`: the `proc_slots` lint proves the slot holds one), then the
     /// dispatcher itself for its own return. A slot the site cannot name (a forwarded slot) reaches the callable procs, still bounded.
-    fn slot_site_call(&mut self, m: &mut Model, p: u32, pc: usize, d: u32, i: usize, recv: Option<usize>, passed: Option<&[usize]>, src: Option<AVal>, args: &[SV], queue: &mut VecDeque<u32>) -> SV {
+    fn slot_site_call(&mut self, m: &mut Model, p: u32, pc: usize, d: u32, i: usize, recv: Option<usize>, passed: Option<&[usize]>, listed: Option<usize>, src: Option<AVal>, args: &[SV], queue: &mut VecDeque<u32>) -> SV {
         let slot = args.get(i).map(|a| a.v).unwrap_or(AVal::BOT);
-        // The arguments the dispatcher passes on: everything after the slot, or the listed parameters (null when the site gave none).
-        let rest: Vec<SV> = match passed {
-            None => args.iter().skip(i + 1).copied().collect(),
-            Some(ps) => ps.iter().map(|&j| args.get(j).copied().unwrap_or(SV::of(AVal::NULLV, NOPROV))).collect(),
+        // The arguments the dispatcher passes on: everything after the slot, the listed parameters (null when the site gave none), or
+        // one list parameter passed as `arglist(L)` (bound like any `f(arglist(L))`).
+        let rest: Vec<SV> = match (listed, passed) {
+            (Some(j), _) => vec![args.get(j).copied().unwrap_or(SV::of(AVal::NULLV, NOPROV))],
+            (None, None) => args.iter().skip(i + 1).copied().collect(),
+            (None, Some(ps)) => ps.iter().map(|&j| args.get(j).copied().unwrap_or(SV::of(AVal::NULLV, NOPROV))).collect(),
         };
+        let spread = listed.is_some();
         // The receiver: an argument (`call_output(D, ...)`, `INVOKE_ASYNC(obj, ...)`), or the calling proc's src (`safe_call()`).
         let class = match recv {
             Some(r) => args.get(r).map(|a| a.v).filter(|v| v.has(OBJ) && v.obj != ANY).map(|v| v.obj),
@@ -1214,14 +1217,14 @@ impl Interp {
         members.sort_unstable();
         members.dedup();
         if !globals.is_empty() {
-            self.call(m, p, pc, &globals, None, &rest, false, false, false, queue);
+            self.call(m, p, pc, &globals, None, &rest, spread, false, false, queue);
         }
         if !members.is_empty() {
             let on = match recv {
                 Some(r) => args.get(r).map(|a| a.v),
                 None => class.map(AVal::obj),
             };
-            self.call(m, p, pc, &members, on, &rest, false, false, false, queue);
+            self.call(m, p, pc, &members, on, &rest, spread, false, false, queue);
         }
         self.in_slot_site = true;
         let r = self.call(m, p, pc, &[d], src, args, false, false, false, queue);
@@ -1234,9 +1237,9 @@ impl Interp {
             return self.guarded_call(m, p, pc, targets[0], args, queue);
         }
         if !arglist && targets.len() == 1 {
-            if let Some((i, recv, passed)) = m.guard.slot_sites.get(&targets[0]).cloned() {
+            if let Some((i, recv, passed, listed)) = m.guard.slot_sites.get(&targets[0]).cloned() {
                 if !self.in_slot_site {
-                    return self.slot_site_call(m, p, pc, targets[0], i, recv, passed.as_deref(), src, args, queue);
+                    return self.slot_site_call(m, p, pc, targets[0], i, recv, passed.as_deref(), listed, src, args, queue);
                 }
             }
         }
