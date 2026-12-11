@@ -123,7 +123,11 @@ impl Generator for VarGetters {
             out.line("	if(name == \"vars\")");
             out.line(format!("		return {missing}"));
             if let Some(([prod, test, bench], global)) = copies.filter(|([_, _, bench], _)| !bench.is_empty()) {
-                let decl = |rows: &[String]| format!("	var/static/list/copied = list({}) // the element-trusted typed lists, handed out as copies (a list, not an alist: an alist read of a missing key is a runtime)", rows.join(", "));
+                // Filled on the first read, not by a static initializer: the readers run during preboot (a system's New()), before the
+                // world's static initializers have all run, and an unset table must not fail the read.
+                out.line("	var/static/list/copied // the element-trusted typed lists, handed out as copies");
+                out.line("	if(!copied)");
+                let decl = |rows: &[String]| format!("		copied = list({})", rows.join(", "));
                 if prod == bench {
                     out.line(decl(&prod));
                 } else {
