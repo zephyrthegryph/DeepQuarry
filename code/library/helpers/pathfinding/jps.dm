@@ -77,13 +77,12 @@ GLOBAL_VAR_INIT(jps_visualization_resolve, TRUE)
 	/// Replay time (deciseconds) of the search visualisation: each step lands this long after the search started.
 	var/debug_t = 0
 #endif
-	adjacency_call = /proc/jps_pathfinding_adjacency
 
 /datum/pathfinding/jps/search()
 	var/turf/start = search_start()
 	//* define ops
-	#define JPS_HEURISTIC_CALL(TURF) (isnull(context)? call(heuristic_call)(TURF, goal) : call_named(context, heuristic_call, TURF, goal))
-	#define JPS_ADJACENCY_CALL(A, B) (isnull(context)? call(adjacency_call)(A, B, actor, src) : call_named(context, adjacency_call, A, B, actor, src))
+	#define JPS_HEURISTIC_CALL(TURF) default_pathfinding_heuristic(TURF, goal)
+	#define JPS_ADJACENCY_CALL(A, B) jps_pathfinding_adjacency(A, B, actor, src)
 	//* preliminary checks
 	ASSERT(isturf(start) && isturf(search_goal()) && start.z == search_goal().z)
 	if(start == search_goal())
@@ -101,9 +100,6 @@ GLOBAL_VAR_INIT(jps_visualization_resolve, TRUE)
 	var/turf/goal = search_goal()
 	var/target_distance = src.target_distance
 	var/atom/movable/actor = search_actor()
-	var/adjacency_call = src.adjacency_call
-	var/heuristic_call = src.heuristic_call
-	var/datum/context = search_context()
 	var/datum/system/pathing/pathfinder = SSpathing
 	if(pathfinder.pathfinding_cycle >= SHORT_REAL_LIMIT)
 		pathfinder.pathfinding_cycle = 0

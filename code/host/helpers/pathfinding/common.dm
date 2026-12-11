@@ -47,18 +47,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/atom/movable/pathfinding_predicate)
 	/// this just tells the algorithm when it should give up
 	/// different algorithms respond differently to this.
 	var/max_path_length
-	/// context to call adjacency/distance call on
-	/// null = global proc. An handle, read with search_context().
-	var/datum/context
-	/// checks if we can go to a turf
-	/// defaults to default density / canpass / etc checks
-	/// called with (turf/A, turf/B, atom/movable/actor, datum/pathfinding/pathfinding)
-	/// it should return the distance to that turf
-	var/adjacency_call = /proc/default_pathfinding_adjacency
-	/// checks distance from turf to target / end turf
-	/// defaults to just get dist
-	/// called with (turf/current, turf/goal)
-	var/heuristic_call = /proc/default_pathfinding_heuristic
+	// Whether a turf can be entered is each algorithm's own fixed proc, called directly from its search():
+	// default_pathfinding_adjacency() (A*) or jps_pathfinding_adjacency() (JPS); the distance estimate is default_pathfinding_heuristic().
 	/// danger flags to ignore
 	var/turf_path_danger_ignore = NONE as num
 
@@ -68,7 +58,6 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/atom/movable/pathfinding_predicate)
 
 CAPABILITIES(/datum/pathfinding)
 	ref_one(nameof(actor), /atom/movable)
-	ref_one(nameof(context), /datum)
 	ref_one(nameof(goal))
 	ref_one(nameof(start))
 
@@ -80,7 +69,7 @@ CAPABILITIES(/datum/pathfinding)
 	src.max_path_length = max_path_length
 
 // The search's inputs are relation views, cleared when a target dies, so a search that yields (CHECK_TICK) never
-// holds its actor, turfs or context alive; each search() reads them once into locals.
+// holds its actor or turfs alive; each search() reads them once into locals.
 /datum/pathfinding/proc/search_actor() as /atom/movable
 	return actor
 
@@ -89,9 +78,6 @@ CAPABILITIES(/datum/pathfinding)
 
 /datum/pathfinding/proc/search_goal() as /turf
 	return goal
-
-/datum/pathfinding/proc/search_context() as /datum
-	return context
 
 /**
  * returns raw list of nodes returned by algorithm
@@ -105,14 +91,14 @@ CAPABILITIES(/datum/pathfinding)
 	return found
 
 /// Identifies everything that decides this search's result, for the pathfinder service's failure cache.
-/// Returns null when the search can't be cached (a context object may carry its own state).
+/// Returns null when the search can't be cached.
 /datum/pathfinding/proc/failure_cache_key()
 	var/turf/start = search_start()
 	var/turf/goal = search_goal()
-	if(context || !start || !goal)
+	if(!start || !goal)
 		return null
 	var/access_key = length(ss13_with_access) ? jointext(ss13_with_access, ",") : ""
-	return "[type]|[search_actor()?.type]|[text_ref(start)]|[text_ref(goal)]|[target_distance]|[require_adjacency_when_going_adjacent]|[max_path_length]|[adjacency_call]|[heuristic_call]|[turf_path_danger_ignore]|[access_key]"
+	return "[type]|[search_actor()?.type]|[text_ref(start)]|[text_ref(goal)]|[target_distance]|[require_adjacency_when_going_adjacent]|[max_path_length]|[turf_path_danger_ignore]|[access_key]"
 
 /datum/pathfinding/proc/debug_log_string()
 	var/list/fields = list()
@@ -120,31 +106,7 @@ CAPABILITIES(/datum/pathfinding)
 		fields[name] = get_var_by_name(name)
 	return json_encode(fields)
 
-/datum/pathfinding_context
-
-/datum/pathfinding_context/proc/adjacency(turf/A, turf/B, atom/movable/actor, datum/pathfinding/search)
-	return default_pathfinding_adjacency(A, B, actor, search)
-
-/datum/pathfinding_context/proc/heuristic(turf/current, turf/goal)
-	return default_pathfinding_heuristic(current, goal)
-
-/datum/pathfinding_context/ignoring
-	/// ignore typecache
-	var/list/turf_ignore_typecache
-	/// ignore instance cache
-	var/list/turf_ignore_cache
-
-/datum/pathfinding_context/ignoring/adjacency(turf/A, turf/B, atom/movable/actor, datum/pathfinding/search)
-	if(!isnull(turf_ignore_typecache) && turf_ignore_typecache[B.type])
-		return FALSE
-	if(!isnull(turf_ignore_cache) && turf_ignore_cache[B.type])
-		return FALSE
-	return default_pathfinding_adjacency(A, B, actor, search)
-
-//* ENSURE BELOW PROCS MATCH EACH OTHER IN THEIR PAIRS *//
-//* This allows for fast default implementations while *//
-//* allowing for advanced checks when a pathfinding    *//
-//* context is supplied.                               *//
+// The adjacency checks: A* calls default_pathfinding_adjacency(), JPS jps_pathfinding_adjacency(); keep the pair in step.
 
 /proc/default_pathfinding_adjacency(turf/A, turf/B, atom/movable/actor, datum/pathfinding/search)
 	// we really need to optimize this furthur
