@@ -224,7 +224,7 @@ Notes: fix a finding by typing the value's source: an `as` return on the proc (`
 
 #### The typed-locations sidecar (`analyze sem typed-locations`)
 Need: hand the native runtime the declared types it may trust (the type-infer solve, the AOT generator): fields, globals, locals and returns whose every store the rule proves.
-Defined: `typed_locations` at `tools/analyze/src/sem/field_census/typed_locations.rs:296`; the reader `Typed` at `runtime/crates/type-infer/src/typed.rs:24`
+Defined: `typed_locations` at `tools/analyze/src/sem/field_census/typed_locations.rs:476`; the reader `Typed` at `runtime/crates/type-infer/src/typed.rs:24`
 Example: `analyze sem typed-locations --with-tests --out typed-locations.tsv`, then `type-infer fluffstation.test.dmb --typed typed-locations.tsv` (seeds the solve: each row caps its location; `--typed-check` solves unseeded and only compares; `runtime/tools/type_infer_runs.sh` does both and its `today.table` is seeded)
 Replaces / bans: `declared.rs`'s source scan as a source of declared types for anything the runtime relies on (the scan stays a report).
 Notes: typed_fields.md section 7b, decision 7. Only proven rows are written; every row allows null. The census runs in a strict mode to a fixed point: a read trusts only the locations the previous pass proved, a parameter is never trusted (a call by a name the program does not spell passes any value), a typed list's elements are never trusted. A field is also unproven when its by-name or tracked setter body does not prove its store, a `:` or unknown-receiver store names it, or the host writes it (`F["x"] >> v`, `&v`, `v++` into a non-number). Keys: a field by its declaring type and name, a proc by owner, name and ordinal among that owner's definitions of the name. A typed loop variable that filters (`for (var/T/x in L)`) has no row: the image stores every element before the test. Seeded, `type-infer` meets every value written to a row's location with its kind (`Model::caps`, `typed::seed`); the store check on the seeded table is the proof (0 violations, typed_fields.md 7b). It reports each row as agrees, narrows or disjoint (a disjoint row is a bug in the rule or the solve). The sidecar comes from `analyze` until the rule moves into `dmbc` (decision 8).
@@ -334,7 +334,7 @@ Notes: a field is an end time or a start point on a clock, 0 while never set. A 
 #### `lazy_state(feature, /datum/feature_state)` and `owns_one(nameof(v), /datum/v_state, lazy = TRUE)` with `STATE_GET`, `STATE_PEEK`, `STATE_SET`, `STATE_REF`
 Need: a rare per-instance value without a var on a base type.
 Defined: `STATE_SET` at `code/defines/engine/capabilities.dm:53`; the engine in `code/engine/declare/lazy_state.dm`
-Example: `lazy_state(atom_misc, /datum/atom_misc_state)` at `code/domains/world_model/atom/atom.dm:807`; `STATE_SET(src, atom_misc, surface_germs, value)`
+Example: `lazy_state(atom_misc, /datum/atom_misc_state)` at `code/domains/world_model/atom/atom.dm:799`; `STATE_SET(src, atom_misc, surface_germs, value)`
 Replaces / bans: base-type vars (the `base_vars` ratchet) and the old `sparse()` slots (deleted).
 Notes: the fields are the vars of a small state datum. A table-form holder (`lazy_state`) keeps it in an engine table keyed by slot and adds no var; a mob holder (`owns_one(lazy = TRUE)`) owns it in a var. A write of a default value makes nothing. A weak reference field is `ref_one(nameof(f), /type, weak = TRUE)` on the state type, read with `STATE_REF` and written with `STATE_REF_SET`.
 
