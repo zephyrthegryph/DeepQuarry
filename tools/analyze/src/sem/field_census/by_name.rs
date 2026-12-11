@@ -63,6 +63,13 @@ impl Walk<'_> {
         }
     }
 
+    /// A text value: every name it spells ([`names_in`]) goes where the text goes.
+    fn note_text(&mut self, s: &str, u: &Use) {
+        for n in names_in(s) {
+            self.note_name(n, u);
+        }
+    }
+
     fn note_name(&mut self, n: &str, u: &Use) {
         if !name_like(n) {
             return;
@@ -156,7 +163,7 @@ impl Walk<'_> {
                     self.note_param(n.as_str(), u);
                 }
             }
-            Term::String(s) => self.note_name(s, u),
+            Term::String(s) => self.note_text(s, u),
             Term::Expr(inner) => self.expr(inner, u),
             Term::Call(n, args) if n.as_str() == "nameof" && args.len() == 1 => {
                 if let Some(name) = last_name(&args[0]) {
@@ -171,11 +178,14 @@ impl Walk<'_> {
             Term::NewImplicit { args: Some(args) } | Term::NewPrefab { args: Some(args), .. } | Term::NewMiniExpr { args: Some(args), .. } => {
                 self.args("New", args, false)
             }
-            Term::InterpString(_, parts) => {
-                for (e, _) in parts.iter() {
+            Term::InterpString(first, parts) => {
+                // Its fixed pieces are text it carries (`"[T]::v"` names v); what it embeds is only read.
+                self.note_text(first, u);
+                for (e, piece) in parts.iter() {
                     if let Some(e) = e {
                         self.expr(e, &Use::Text);
                     }
+                    self.note_text(piece, u);
                 }
             }
             Term::Input { args, in_list, .. } | Term::Locate { args, in_list } => {
@@ -196,8 +206,12 @@ impl Walk<'_> {
                             Term::Ident(n) if self.params.contains(n.as_str()) => {
                                 self.kept_params.insert((self.proc_name.clone(), n.to_string()));
                             }
-                            Term::String(s) if name_like(s) => {
-                                self.kept_names.insert(s.to_string());
+                            Term::String(s) => {
+                                self.kept_names.extend(names_in(s).into_iter().filter(|n| name_like(n)).map(str::to_string));
+                            }
+                            Term::InterpString(first, parts) => {
+                                let pieces = std::iter::once(first.as_str()).chain(parts.iter().map(|(_, p)| &**p));
+                                self.kept_names.extend(pieces.flat_map(names_in).filter(|n| name_like(n)).map(str::to_string));
                             }
                             Term::Call(n, a) if n.as_str() == "nameof" && a.len() == 1 => {
                                 if let Some(name) = last_name(&a[0]).filter(|n| name_like(n)) {
@@ -274,6 +288,24 @@ fn last_name(e: &Expression) -> Option<String> {
         },
         _ => None,
     }
+}
+
+/// The var names a text spells: the whole text when it is one name, and each name after a `::` (`"/obj/machinery/telecomms::bs_rx_listeners"`:
+/// a relation end as `gen declare` writes it, split by `link_end()`). A message or a key with a space is no name.
+fn names_in(s: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    if name_like(s) {
+        out.push(s);
+    }
+    let mut rest = s;
+    while let Some(at) = rest.find("::") {
+        rest = &rest[at + 2..];
+        let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(rest.len());
+        if end > 0 {
+            out.push(&rest[..end]);
+        }
+    }
+    out
 }
 
 /// A text that could be a var name: only these are name values (a message or a key with a space never names a var).
@@ -407,7 +439,7 @@ pub fn name_facts(sem: &Sem) -> NameFacts {
     };
     let per_file: Vec<Vec<ProcSummary>> = if sem.cacheable() {
         let keys: Vec<u128> = by_file.values().map(|(k, _)| *k).collect();
-        crate::incr::keyed_by("byname-summaries-v1", 0, &keys, of_file)
+        crate::incr::keyed_by("byname-summaries-v2", 0, &keys, of_file)
     } else {
         crate::sem::par_map(&(0..groups.len()).collect::<Vec<_>>(), |i| of_file(*i))
     };
