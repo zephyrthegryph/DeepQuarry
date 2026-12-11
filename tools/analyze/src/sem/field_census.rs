@@ -1322,34 +1322,100 @@ impl<'s> Census<'s> {
     }
 
     /// The strict pass's judgement of a call by `name` (a proc, a method, a global proc): each argument against the one declaration of the
-    /// parameter it lands in (`ParamStatic::decl`), by name or by its place in the name's parameter list.
+    /// parameter it lands in (`ParamStatic::decl`), by name or by its place in the name's parameter list. A call of a slot dispatcher
+    /// (`call_output()`) is also a call of each proc its slot names here, with the arguments the dispatcher forwards.
     fn param_votes(&self, cx: &ProcCx<'_, 's>, name: &str, args: &[Expression], bad: &mut Vec<(String, String)>, procs: &mut Vec<String>) {
         let Some(ps) = &self.param_static else { return };
+        let arglist = args.iter().any(|a| matches!(a.as_term(), Some(Term::Call(n, _)) if n.as_str() == "arglist"));
+        if let (Some((si, fwd)), Some(order)) = (ps.forwards.get(name), ps.order.get(name)) {
+            let slot = order.get(*si).and_then(|sp| typed_locations::arg_for(args, *si, sp));
+            // The slot holds a proc name here, or the calling proc's own slot (every name passed into it), or nothing the lint allows else.
+            let targets: Vec<String> = match slot.map(typed_locations::literal_proc_names) {
+                Some(Some(found)) => found,
+                Some(None) => {
+                    let own = slot.and_then(crate::sem::ast::as_ident).and_then(|q| ps.slots.get(&cx.proc_name).and_then(|s| s.iter().find(|(_, n)| n == q)));
+                    match own {
+                        Some((ci, _)) => ps.slot_names.get(&(cx.proc_name.clone(), *ci)).map(|s| s.iter().cloned().collect()).unwrap_or_default(),
+                        None => ps.slot_names.get(&(name.to_string(), *si)).map(|s| s.iter().cloned().collect()).unwrap_or_default(),
+                    }
+                }
+                None => Vec::new(),
+            };
+            for t in &targets {
+                if arglist {
+                    procs.push(t.clone());
+                    continue;
+                }
+                for (ti, q) in fwd {
+                    let Some(qi) = order.iter().position(|x| x == q) else { continue };
+                    if let Some(v) = typed_locations::arg_for(args, qi, q) {
+                        self.param_vote_at(cx, t, *ti, v, bad, procs);
+                    }
+                }
+            }
+        }
         if ps.never.contains(name) || !ps.order.contains_key(name) {
             return;
         }
-        if args.iter().any(|a| matches!(a.as_term(), Some(Term::Call(n, _)) if n.as_str() == "arglist")) {
+        if arglist {
             procs.push(name.to_string());
             return;
         }
         for (i, a) in args.iter().enumerate() {
-            let (param, value) = match a {
-                Expression::AssignOp { op: AssignOp::Assign, lhs, rhs } => match lhs.as_term() {
-                    Some(Term::Ident(n)) => (Some(n.to_string()), &**rhs),
-                    Some(Term::String(n)) => (Some(n.to_string()), &**rhs),
-                    _ => (None, a),
-                },
-                _ if ps.unordered.contains(name) => {
-                    procs.push(name.to_string());
-                    return;
-                }
-                _ => (ps.order[name].get(i).cloned(), a),
+            self.param_vote_at(cx, name, i, a, bad, procs);
+        }
+    }
+
+    /// One argument of a call by `name` at place `i` (or naming its parameter) against the parameter's one declaration.
+    fn param_vote_at(&self, cx: &ProcCx<'_, 's>, name: &str, i: usize, a: &Expression, bad: &mut Vec<(String, String)>, procs: &mut Vec<String>) {
+        let Some(ps) = &self.param_static else { return };
+        if ps.never.contains(name) || !ps.order.contains_key(name) {
+            return;
+        }
+        let (param, value) = match a {
+            Expression::AssignOp { op: AssignOp::Assign, lhs, rhs } => match lhs.as_term() {
+                Some(Term::Ident(n)) => (Some(n.to_string()), &**rhs),
+                Some(Term::String(n)) => (Some(n.to_string()), &**rhs),
+                _ => (None, a),
+            },
+            _ if ps.unordered.contains(name) => {
+                procs.push(name.to_string());
+                return;
+            }
+            _ => (ps.order[name].get(i).cloned(), a),
+        };
+        let Some(param) = param else { return };
+        let key = (name.to_string(), param);
+        let Some(d) = ps.decl.get(&key) else { return };
+        if self.judge(d, &cx.eval(value)) != Verdict::Proven {
+            bad.push(key);
+        }
+    }
+
+    /// A `call()` in a proc: a plan dispatcher's `PLANNED_CALL()` is a call of every name its plan rows can hold (a slot dispatcher's
+    /// forwarded parameters are judged at its callers instead); a literal proc is a call of that proc (`ParamStatic`).
+    fn dynamic_call_votes(&self, cx: &ProcCx<'_, 's>, a: &[Expression], b: &[Expression], bad: &mut Vec<(String, String)>, procs: &mut Vec<String>) {
+        let Some(ps) = &self.param_static else { return };
+        let arglist = b.iter().any(|x| matches!(x.as_term(), Some(Term::Call(n, _)) if n.as_str() == "arglist"));
+        if let Some(names) = ps.dispatch.get(&(type_path(cx.owner), cx.proc_name.clone())) {
+            let fwd: Vec<usize> = match (ps.forwards.get(&cx.proc_name), ps.order.get(&cx.proc_name)) {
+                (Some((si, f)), Some(order)) if a.last().and_then(crate::sem::ast::as_ident) == order.get(*si).map(|s| s.as_str()) => f.iter().map(|(i, _)| *i).collect(),
+                _ => Vec::new(),
             };
-            let Some(param) = param else { continue };
-            let key = (name.to_string(), param);
-            let Some(d) = ps.decl.get(&key) else { continue };
-            if self.judge(d, &cx.eval(value)) != Verdict::Proven {
-                bad.push(key);
+            for n in names {
+                if arglist {
+                    procs.push(n.clone());
+                    continue;
+                }
+                for (i, x) in b.iter().enumerate() {
+                    if !fwd.contains(&i) {
+                        self.param_vote_at(cx, n, i, x, bad, procs);
+                    }
+                }
+            }
+        } else if let Some(names) = a.last().and_then(typed_locations::literal_proc_names) {
+            for n in names {
+                self.param_votes(cx, &n, b, bad, procs);
             }
         }
     }
@@ -1771,7 +1837,8 @@ impl<'s> Census<'s> {
                         match &term.elem {
                             Term::Call(n, args) | Term::GlobalCall(n, args) => cx.c.param_votes(&cx, n.as_str(), args, &mut p_bad, &mut p_procs),
                             Term::SelfCall(args) | Term::ParentCall(args) if !args.is_empty() => p_procs.push(pname.to_string()),
-                            Term::DynamicCall(a, _) => {
+                            Term::DynamicCall(a, b) => {
+                                cx.c.dynamic_call_votes(&cx, a, b, &mut p_bad, &mut p_procs);
                                 if let Some(Expression::Base { term: nt, .. }) = a.last() {
                                     if let Term::InterpString(lead, _) = &nt.elem {
                                         let pre = lead.rsplit('/').next().unwrap_or("");

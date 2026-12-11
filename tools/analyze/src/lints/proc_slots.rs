@@ -45,14 +45,19 @@ pub struct SlotProc {
 
 /// Every proc's proc-ref slots, by proc name, from the `PROC_SLOT(x)` lines that open its body.
 pub fn declared_slots(cx: &Cx, sem: &crate::sem::Sem) -> BTreeMap<String, SlotProc> {
+    declared_slots_in(sem, &|file: &str| cx.tree.get(file).map(|f| f.text().to_string()))
+}
+
+/// [`declared_slots`] with the files' text from `text_of` (the typed-locations sidecar reads them from disk: it has no lint context).
+pub fn declared_slots_in(sem: &crate::sem::Sem, text_of: &dyn Fn(&str) -> Option<String>) -> BTreeMap<String, SlotProc> {
     let mut out: BTreeMap<String, SlotProc> = BTreeMap::new();
+    let mut texts: std::collections::HashMap<String, Option<String>> = std::collections::HashMap::new();
     for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
         let path = t.get().path.clone();
         for (pname, tp) in &t.get().procs {
             for v in tp.value.iter().filter(|v| !v.location.is_builtins()) {
                 let Some(file) = sem.file_of(v.location) else { continue };
-                let Some(f) = cx.tree.get(file) else { continue };
-                let text = f.text();
+                let Some(text) = texts.entry(file.to_string()).or_insert_with(|| text_of(file)).as_deref() else { continue };
                 if !text.contains("PROC_SLOT(") {
                     continue;
                 }
