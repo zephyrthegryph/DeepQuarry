@@ -8,7 +8,9 @@
 //!
 //! * per included file: its content key, a digest of the structure it contributes (the **shape**:
 //!   every var declaration, proc definition and parameter list, no bodies, no line numbers), the
-//!   var names its procs write, and whether it holds a preprocessor definition;
+//!   var names its procs write, a digest of what its procs do with name values (the typed lists
+//!   reached by name follow from these alone: `field_census::by_name`), and whether it holds a
+//!   preprocessor definition;
 //! * the footprint, and the set of types with where each is located.
 //!
 //! A later run reuses the stored results when everything the model could have answered from is
@@ -17,8 +19,8 @@
 //! 1. the environment: `fluffstation.dme`, the declaration text ([`Decls::key`]), every
 //!    `#include`d `.dm` the tree does not hold, and every file under `code/__defines/`;
 //! 2. the file set; and every file whose content changed is
-//! 3. outside the footprint, free of `#define`/`#undef`/`#include` (before and after), and its shape and
-//!    written names, read back from a parse of just that file plus the defines, equal the stored
+//! 3. outside the footprint, free of `#define`/`#undef`/`#include` (before and after), and its shape,
+//!    written names and name-value digest, read back from a parse of just that file plus the defines, equal the stored
 //!    ones, and the set of types it creates neither gains an unknown type nor loses one it was the
 //!    location of.
 //!
