@@ -782,7 +782,7 @@
 	H.put_in_active_hand(item)
 	H.set_use_stance(I_HELP)
 	STATE_SET(H, cooldowns, next_click, 0)
-	with_actor(H, box, TYPE_PROC_REF(/atom, Click), list(null, "mapwindow.map", "icon-x=16;icon-y=16;right=1;button=right"))
+	with_actor(H, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_Click), list(box, null, "mapwindow.map", "icon-x=16;icon-y=16;right=1;button=right"))
 	sb_settle()
 	TEST_ASSERT(sb_is_open(H, box), "the right click opens the box")
 	TEST_ASSERT_EQUAL(H.get_active_hand(), item, "and the item stays in the hand")
@@ -791,7 +791,7 @@
 
 	// A single click with the item puts it in at once.
 	STATE_SET(H, cooldowns, next_click, 0)
-	with_actor(H, box, TYPE_PROC_REF(/atom, Click), list(null, "mapwindow.map", "left=1"))
+	with_actor(H, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_Click), list(box, null, "mapwindow.map", "left=1"))
 	TEST_ASSERT_EQUAL(item.loc, box, "a single click puts the item in with no wait")
 	TEST_ASSERT(!sb_is_open(H, box), "without opening the box")
 	input_force_room(null)

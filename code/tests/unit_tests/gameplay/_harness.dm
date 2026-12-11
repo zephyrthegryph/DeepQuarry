@@ -127,7 +127,7 @@
 	STATE_SET(H, cooldowns, next_click, 0)
 	. = null
 	if(istype(target, /atom/movable/screen))
-		with_actor(H, target, TYPE_PROC_REF(/atom, Click), list(null, "mapwindow.map", params))
+		with_actor(H, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_Click), list(target, null, "mapwindow.map", params))
 	else
 		var/datum/input_event/click/E = new(H, target, isturf(target) ? target : target.loc, "mapwindow.map", params)
 		input_submit(E)
