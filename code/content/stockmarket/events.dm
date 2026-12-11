@@ -20,7 +20,7 @@
 /datum/stockEvent/proc/transition()
 	return
 
-/datum/stockEvent/proc/spacetime(ticks)
+/datum/stockEvent/proc/spacetime(ticks) as text
 	var/seconds = round(ticks / 10)
 	var/minutes = round(seconds / 60)
 	seconds -= minutes * 60
