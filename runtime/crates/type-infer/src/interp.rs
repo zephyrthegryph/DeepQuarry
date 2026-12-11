@@ -2102,9 +2102,11 @@ impl Interp {
                         dynamic |= !literal;
                     }
                 }
-                if m.guard.planned.contains(&p) && (path.v.bits & OPAQUE == OPAQUE || (path.v.has(PROC) && matches!(path.v.p, ANY | ANY_TAKEN))) {
-                    // A plan dispatcher's `PLANNED_CALL_GLOBAL(slot)`: a global proc the code takes as a value (`guard::Guard::planned`).
+                if m.guard.planned.contains(&p) && (path.v.bits & OPAQUE == OPAQUE || path.v.has(STR) || (path.v.has(PROC) && matches!(path.v.p, ANY | ANY_TAKEN))) {
+                    // A plan dispatcher's `PLANNED_CALL_GLOBAL(slot)`: a global proc the code takes as a value (`guard::Guard::planned`);
+                    // bounded, so not dynamic even when the value arrived as text the analysis could not read.
                     t.extend(m.guard.paths.keys().copied().filter(|&q| m.procs.owner[q as usize].is_none()));
+                    dynamic = false;
                 } else if path.v.bits & OPAQUE == OPAQUE {
                     dynamic = true;
                 }
