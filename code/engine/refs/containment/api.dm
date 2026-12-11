@@ -279,8 +279,7 @@
 	var/quiet = FALSE as num
 
 /// A grant that skips checks without forcing anything: `skips` SKIP_* bits, for `reason`.
-/proc/skip_authority(skips as num, reason, quiet = FALSE as num)
-	RETURN_TYPE(/datum/authority_grant)
+/proc/skip_authority(skips as num, reason, quiet = FALSE as num) as /datum/authority_grant
 	var/datum/authority_grant/granted = new
 	granted.mask = NONE
 	granted.skips = skips
@@ -302,8 +301,7 @@ GLOBAL_DATUM_INIT(authority_dressing, /datum/authority_grant, skip_authority(SKI
 GLOBAL_DATUM_INIT(authority_forced, /datum/authority_grant, skip_authority(SKIP_REQUIREMENTS, "forced by code"))
 
 /// A grant of admin authority: `actor` forces a transfer for `reason`.
-/proc/admin_authority(mob/actor, reason, mask = AUTH_ADMIN as num)
-	RETURN_TYPE(/datum/authority_grant)
+/proc/admin_authority(mob/actor, reason, mask = AUTH_ADMIN as num) as /datum/authority_grant
 	var/datum/authority_grant/granted = new
 	granted.mask = mask
 	if(actor)
@@ -353,8 +351,7 @@ READS_AS(/atom/proc/slot_occupancy, SLOT_OCCUPANCY_KEY)
  * The types of what `slot_id` (null: the default slot) holds that are a `type`, each thing by its own type.
  * A look draw reads it through look.contents_of(), which stands for SLOT_OCCUPANCY_KEY.
  */
-/atom/proc/slot_kinds(slot_id, type = /atom/movable)
-	RETURN_TYPE(/list)
+/atom/proc/slot_kinds(slot_id, type = /atom/movable) as /list
 	. = list()
 	var/datum/ledger/L = ledger_probe(src)
 	if(!L)

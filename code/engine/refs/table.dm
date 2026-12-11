@@ -275,8 +275,7 @@
 	var/engine_hooks = 0 as num
 
 /// D's ownership table (never null).
-/proc/own_table_of(datum/D)
-	RETURN_TYPE(/datum/own_table)
+/proc/own_table_of(datum/D) as /datum/own_table
 	// The release fast path in every build: this runs several times per atom at boot (~850k calls
 	// on Southern Cross), and the test-build guard only verifies list values (a table is a datum)
 	// and keys that are not type paths (this one always is).
@@ -502,8 +501,7 @@ GLOBAL_VAR_INIT(own_field_full_paths, 0)
 
 /// type -> var name -> OFW_* bits: which parts of own_field_changed() a static reader of the type gives work. A static, not a GLOB list: relation
 /// writes run while the globals are still being made.
-/proc/own_field_memo()
-	RETURN_TYPE(/list)
+/proc/own_field_memo() as /list
 	var/static/list/memo = list() // ALLOW(sys_static_getter): relation writes run while the globals are being made; the memo is a per-type fact table
 	return memo
 

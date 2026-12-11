@@ -52,8 +52,7 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 	var/datum/inbelly_spawn_review/review = owner
 	return review.why_not()
 
-/datum/inbelly_spawn_review/proc/prey_client()
-	RETURN_TYPE(/client)
+/datum/inbelly_spawn_review/proc/prey_client() as /client
 	return GLOB.directory[prey_ckey]
 
 /datum/inbelly_spawn_review/proc/why_not()

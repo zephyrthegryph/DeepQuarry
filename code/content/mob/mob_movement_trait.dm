@@ -4,8 +4,7 @@
 
 STATIC_ENTRY(mob_movement)
 
-/proc/mob_movement(bump = null, swap = null, push = null, always_swap = null, makes_dirt = null, can_climb = null, pull_size = null, pull_mobs = null, no_pull_when_living = null, softfall = null, hovering = null, parachuting = null)
-	RETURN_TYPE(/datum/entry)
+/proc/mob_movement(bump = null, swap = null, push = null, always_swap = null, makes_dirt = null, can_climb = null, pull_size = null, pull_mobs = null, no_pull_when_living = null, softfall = null, hovering = null, parachuting = null) as /datum/entry
 	return entry_make(ENTRY_MOB_MOVEMENT, null, list("softfall" = softfall, "hovering" = hovering, "parachuting" = parachuting, "bump" = bump, "swap" = swap, "push" = push, "always_swap" = always_swap, "makes_dirt" = makes_dirt, "can_climb" = can_climb, "pull_size" = pull_size, "pull_mobs" = pull_mobs, "no_pull_when_living" = no_pull_when_living))
 
 /datum/type_trait/mob_movement

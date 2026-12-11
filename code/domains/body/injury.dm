@@ -183,8 +183,7 @@
 /// The worn / natural armour (/datum/armor) covering `zone`, before body
 /// factors: what injure()'s armour stage soaks with. Defaults to the mob's own
 /// innate armour (get_armor()); humans read the worn protection cache.
-/mob/living/proc/injury_armor_set(zone = null)
-	RETURN_TYPE(/datum/armor)
+/mob/living/proc/injury_armor_set(zone = null) as /datum/armor
 	return get_armor()
 
 /// Armour points the body factors add against `kind`: the armour stat of that kind.

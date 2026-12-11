@@ -98,8 +98,7 @@
 	return
 
 /// The singleton for binder type `path`.
-/proc/decl_binder(path)
-	RETURN_TYPE(/datum/decl_binder)
+/proc/decl_binder(path) as /datum/decl_binder
 	return CACHED(decl_binders, path)
 
 /proc/build_decl_binder(path)

@@ -5,8 +5,7 @@
  * built once per (type, proc) by calling it on the first instance that asks, and shared: never
  * write into it. Nested lists stay as the proc returned them; a null result is an empty list.
  */
-/proc/type_list(datum/D, proc_ref, post)
-	RETURN_TYPE(/list)
+/proc/type_list(datum/D, proc_ref, post) as /list
 	var/list/result = CACHED_KEY(type_lists, "[D.type]|[proc_ref]", D, proc_ref, post)
 #if defined(UNIT_TESTS) && !defined(BENCHMARK)
 	type_list_purity_check(D, proc_ref, result, post)
@@ -34,8 +33,7 @@
 
 /// The names of the vars of D's type that count toward its signature (saved vars, not "vars" or "tag"), built once per type: whether a
 /// var is saved depends on the type alone, so the per-var issaved() test need not run again for every datum signed.
-/proc/signature_vars_of(datum/D)
-	RETURN_TYPE(/list)
+/proc/signature_vars_of(datum/D) as /list
 	var/static/list/by_type = list()
 	var/list/names = by_type[D.type]
 	if(names)

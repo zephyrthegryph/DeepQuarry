@@ -54,8 +54,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/breath_profile)
 	return !!breath_profile()
 
 /// How this mob breathes (a /datum/breath_profile), or null.
-/mob/living/proc/breath_profile()
-	RETURN_TYPE(/datum/breath_profile)
+/mob/living/proc/breath_profile() as /datum/breath_profile
 	return body?.breath_profile()
 
 /// The one writer of does_not_breathe (changeling self-respiration, the nobreathe trait,

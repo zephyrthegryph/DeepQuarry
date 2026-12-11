@@ -616,8 +616,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 	var/datum/ledger/L = ledger_peek(A)
 	return L ? L.ordered() : A.contents
 
-/proc/state_registry_adapter()
-	RETURN_TYPE(/datum/state_registry_adapter)
+/proc/state_registry_adapter() as /datum/state_registry_adapter
 	if(!GLOB.state_registry_adapter)
 		GLOB.state_registry_adapter = new /datum/state_registry_adapter
 	return GLOB.state_registry_adapter

@@ -22,8 +22,7 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/xform_group)
 
 /// The rest of a stack recipe (everything but the cost and the result). An interned entry nested in a transformation()'s `chosen` argument.
-/proc/chosen(title = null, subject = null, max_made = null, build_time = null, one_per_turf = null, on_floor = null, material = null, pass_color = null, recycle = null, group = null, replaces = null, drops = null)
-	RETURN_TYPE(/datum/entry)
+/proc/chosen(title = null, subject = null, max_made = null, build_time = null, one_per_turf = null, on_floor = null, material = null, pass_color = null, recycle = null, group = null, replaces = null, drops = null) as /datum/entry
 	return entry_make(ENTRY_XCHOSEN, null, list("title" = title, "subject" = subject, "max_made" = max_made, "build_time" = build_time, "one_per_turf" = one_per_turf, \
 		"on_floor" = on_floor, "material" = material, "pass_color" = pass_color, "recycle" = recycle, "group" = group, "replaces" = replaces, "drops" = drops))
 
@@ -88,8 +87,7 @@ GLOBAL_LIST_EMPTY(stack_recipes_of_material)
 /// stack type => the stack recipes of a stack that has a list of its own.
 GLOBAL_LIST_EMPTY(stack_recipes_of_stack)
 
-/proc/stack_rules_for(subject)
-	RETURN_TYPE(/list)
+/proc/stack_rules_for(subject) as /list
 	if(!length(GLOB.stack_rules_by_subject))
 		for(var/datum/xform/rule as anything in xform_rules_in(MEDIUM_CONTENTS, REGIME_CHOSEN))
 			LAZYADD(GLOB.stack_rules_by_subject[rule.subject], rule)
@@ -149,8 +147,7 @@ GLOBAL_LIST_EMPTY(stack_recipes_of_stack)
 	return recipes
 
 /// The stack recipes of a stack with a list of its own (rods, sandbags, wax, a cyborg's recycler): the rules whose subject is the stack type.
-/proc/stack_own_recipes(stack_type)
-	RETURN_TYPE(/list)
+/proc/stack_own_recipes(stack_type) as /list
 	var/list/cached = GLOB.stack_recipes_of_stack[stack_type]
 	if(islist(cached))
 		return cached

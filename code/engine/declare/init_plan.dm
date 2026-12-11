@@ -33,14 +33,12 @@ GLOBAL_VAR_INIT(init_plan_steps, 0)
 GLOBAL_VAR_INIT(init_plan_traced_types, 0)
 
 /// type -> /datum/init_plan. A static: atoms initialize while the globals are still being made.
-/proc/init_plan_cache()
-	RETURN_TYPE(/list)
+/proc/init_plan_cache() as /list
 	var/static/list/cache = list() // ALLOW(cache,sys_static_getter): plans are read while the globals are still being made, like the type tables they fold
 	return cache
 
 /// The plan of holder's type, or null while it cannot be compiled yet (the old path runs then).
-/proc/init_plan_of(datum/holder, datum/type_table/T)
-	RETURN_TYPE(/datum/init_plan)
+/proc/init_plan_of(datum/holder, datum/type_table/T) as /datum/init_plan
 	var/list/cache = init_plan_cache()
 	var/datum/init_plan/P = cache[holder.type]
 	if(P)

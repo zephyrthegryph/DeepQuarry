@@ -57,8 +57,7 @@
 	var/list/row
 
 /// One read of `air` (null reads as an empty, zero-volume mixture).
-/proc/gas_sample(datum/gas_mixture/air)
-	RETURN_TYPE(/datum/gas_sample)
+/proc/gas_sample(datum/gas_mixture/air) as /datum/gas_sample
 	var/datum/gas_sample/S = new
 	if(!air)
 		return S

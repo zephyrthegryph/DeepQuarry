@@ -321,16 +321,13 @@ CAPABILITIES(/datum/remote_view)
 
 // Accessors
 
-/datum/remote_view/proc/get_host()
-	RETURN_TYPE(/mob)
+/datum/remote_view/proc/get_host() as /mob
 	return host_mob
 
-/datum/remote_view/proc/get_target()
-	RETURN_TYPE(/atom)
+/datum/remote_view/proc/get_target() as /atom
 	return remote_view_target
 
-/datum/remote_view/proc/get_coordinator()
-	RETURN_TYPE(/atom)
+/datum/remote_view/proc/get_coordinator() as /atom
 	return null // For subtype
 
 /datum/remote_view/proc/looking_at_target_already(atom/target)

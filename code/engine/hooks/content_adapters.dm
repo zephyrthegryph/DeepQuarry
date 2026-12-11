@@ -33,8 +33,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/native_watch_provider)
 
 GLOBAL_DATUM(native_watch_provider, /datum/native_watch_provider)
 
-/proc/native_watch_provider()
-	RETURN_TYPE(/datum/native_watch_provider)
+/proc/native_watch_provider() as /datum/native_watch_provider
 	if(!GLOB.native_watch_provider)
 		GLOB.native_watch_provider = new /datum/native_watch_provider
 	return GLOB.native_watch_provider
@@ -50,8 +49,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/transfer_feedback_provider)
 
 GLOBAL_DATUM(transfer_feedback_provider, /datum/transfer_feedback_provider)
 
-/proc/transfer_feedback_provider()
-	RETURN_TYPE(/datum/transfer_feedback_provider)
+/proc/transfer_feedback_provider() as /datum/transfer_feedback_provider
 	if(!GLOB.transfer_feedback_provider)
 		GLOB.transfer_feedback_provider = new /datum/transfer_feedback_provider
 	return GLOB.transfer_feedback_provider

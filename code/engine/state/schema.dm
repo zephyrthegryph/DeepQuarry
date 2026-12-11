@@ -200,8 +200,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_metadata_registry)
 
 GLOBAL_DATUM(type_metadata_registry, /datum/type_metadata_registry)
 
-/proc/type_metadata_registry()
-	RETURN_TYPE(/datum/type_metadata_registry)
+/proc/type_metadata_registry() as /datum/type_metadata_registry
 	if(!GLOB.type_metadata_registry)
 		GLOB.type_metadata_registry = new /datum/type_metadata_registry
 		GLOB.type_metadata_registry.register_defaults()

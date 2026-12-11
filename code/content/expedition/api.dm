@@ -7,8 +7,7 @@
 //   SSexpedition.site_on_level(z)                                    the site generated on a level, or null
 
 /// The expedition site generated on level `z`, or null: what a thing made on that level is a lot of (trace_lot_at(), code/domains/world_model/reagents/trace_sources.dm).
-/datum/system/expedition/proc/site_on_level(z)
-	RETURN_TYPE(/datum/expedition_site)
+/datum/system/expedition/proc/site_on_level(z) as /datum/expedition_site
 	return sites?["[z]"]
 
 /// Why a vessel cannot be given an expedition assignment (a message for its pilot), or null when it can.

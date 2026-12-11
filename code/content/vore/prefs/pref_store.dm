@@ -6,8 +6,7 @@
 
 /// The record that holds a mob's settings: its own, except for a mob that is no body (a ghost), which has the settings of the
 /// character its player has loaded (the vore save's record).
-/proc/pref_record_of(mob/M)
-	RETURN_TYPE(/datum/record/vore_prefs)
+/proc/pref_record_of(mob/M) as /datum/record/vore_prefs
 	if(!isliving(M) && M.client?.prefs_vr?.prefs)
 		return M.client.prefs_vr.prefs
 	return M.vore_prefs

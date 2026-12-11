@@ -135,8 +135,7 @@ GLOBAL_DATUM(transfer_outputs, /datum/transfer_outputs)
 /datum/transfer_outputs/proc/record(mob/user, datum/target, action, log, list/details)
 	return
 
-/proc/transfer_outputs()
-	RETURN_TYPE(/datum/transfer_outputs)
+/proc/transfer_outputs() as /datum/transfer_outputs
 	if(!GLOB.transfer_outputs)
 		GLOB.transfer_outputs = new /datum/transfer_outputs
 	return GLOB.transfer_outputs

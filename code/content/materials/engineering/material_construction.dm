@@ -101,8 +101,7 @@
 	return material_id ? get_material_by_name(material_id) : null
 
 /// The roles of this object's blueprint, in order. Read-only.
-/obj/proc/material_roles()
-	RETURN_TYPE(/list)
+/obj/proc/material_roles() as /list
 	var/datum/material_template/template = get_material_template()
 	return template?.roles
 
@@ -112,8 +111,7 @@
 	return template ? template.role_amount(role, get_material_total()) : 0
 
 /// Material id -> units, summed over roles. Derived on demand; the caller owns the list.
-/obj/proc/material_totals()
-	RETURN_TYPE(/list)
+/obj/proc/material_totals() as /list
 	. = list()
 	var/datum/material_template/template = get_material_template()
 	if(!template)
@@ -312,8 +310,7 @@ GLOBAL_LIST_INIT(primary_construction_roles, list(MATERIAL_ROLE_WORKING, MATERIA
 
 /// A type's material totals (material id -> units) from its declared blueprint,
 /// read without an instance. Null if the type has no composition.
-/proc/type_material_totals(path)
-	RETURN_TYPE(/list)
+/proc/type_material_totals(path) as /list
 	var/obj/declared = path
 	var/template_path = initial(declared.material_template)
 	if(!template_path)

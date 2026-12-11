@@ -29,8 +29,7 @@ GLOBAL_LIST_INIT(armor_keys, list(MELEE, BULLET, LASER, ENERGY, BOMB, BIO, ARMOR
 
 /// The interned armour with `values` (key -> points; "<key>_flat" -> flat soak).
 /// Identical values give the same datum. Zero entries are dropped.
-/proc/make_armor(list/values)
-	RETURN_TYPE(/datum/armor)
+/proc/make_armor(list/values) as /datum/armor
 	var/static/list/interned = list()
 	var/list/percent
 	var/list/flat
@@ -240,8 +239,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/armor)
 // This instance's armour when it differs from its type's (set_armor()) is the weak armor_override slot below.
 
 /// This atom's armour. The one accessor: never read armour any other way.
-/atom/proc/get_armor()
-	RETURN_TYPE(/datum/armor)
+/atom/proc/get_armor() as /datum/armor
 	return atom_armor_override(src) || armor_from_spec(atom_rules_of_type(type).armor_spec)
 
 /// Give this instance armour `new_armor` (an interned datum); null restores

@@ -271,14 +271,12 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 /// Statics, not GLOB lists: tables are built while the globals are still being made (a global datum's New()), so what a build reads
 /// must not depend on the global init order.
 /// signature -> the link entry
-/proc/link_decls_cache()
-	RETURN_TYPE(/list)
+/proc/link_decls_cache() as /list
 	var/static/list/cache = list() // ALLOW(cache,sys_static_getter): a mutable static, not a GLOB list, because the declaration tables are built while the globals are still being made
 	return cache
 
 /// target type -> the id var holders key on
-/proc/keyed_targets_cache()
-	RETURN_TYPE(/list)
+/proc/keyed_targets_cache() as /list
 	var/static/list/cache = list() // ALLOW(cache,sys_static_getter): a mutable static, not a GLOB list, because the declaration tables are built while the globals are still being made
 	return cache
 

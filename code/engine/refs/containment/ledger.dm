@@ -30,8 +30,7 @@ CAPABILITIES(/datum/rx_state)
 	owns_one(nameof(containment_ledger), /datum/ledger)
 	owns_one(nameof(lookup_scope), /datum/lookup_read_scope)
 
-/atom/proc/containment_ledger()
-	RETURN_TYPE(/datum/ledger)
+/atom/proc/containment_ledger() as /datum/ledger
 	return rx?.containment_ledger
 
 /atom/proc/set_containment_ledger(datum/ledger/value)
@@ -48,9 +47,8 @@ CAPABILITIES(/datum/rx_state)
 /// `destroying`: the destroy transaction's contents phase, which runs after
 /// phase 0 has marked the holder QDELETED and must still resolve a holder whose
 /// ledger was never built (an unmaterialized probe, a sealed kit).
-/proc/ledger_probe(atom/holder, destroying = FALSE)
+/proc/ledger_probe(atom/holder, destroying = FALSE) as /datum/ledger
 	READS_FROM(holder) // the ledger reflects this holder's containment state
-	RETURN_TYPE(/datum/ledger)
 	if(!holder)
 		return null
 	var/datum/ledger/L = holder.containment_ledger()
@@ -76,8 +74,7 @@ CAPABILITIES(/datum/rx_state)
 GLOBAL_VAR_INIT(ledger_adopting, FALSE)
 
 /// ledger_probe()'s slow path: the ledger built if there is none, and synced.
-/proc/ledger_open(atom/holder, destroying = FALSE)
-	RETURN_TYPE(/datum/ledger)
+/proc/ledger_open(atom/holder, destroying = FALSE) as /datum/ledger
 	var/datum/ledger/L = holder.containment_ledger()
 	if(!L)
 		var/list/defs = slot_defs_for(holder)
@@ -91,8 +88,7 @@ GLOBAL_VAR_INIT(ledger_adopting, FALSE)
 /// The ledger a thing that just moved into `holder` is entered in: made now when `holder` declares slots and has none yet, so a plain
 /// forceMove into a net or a jar registers in the default slot like move_into() does. Null for a holder without slots (turfs skip the
 /// lookup: they are the hot destination of nearly every move).
-/proc/ledger_for_arrival(atom/holder)
-	RETURN_TYPE(/datum/ledger)
+/proc/ledger_for_arrival(atom/holder) as /datum/ledger
 	if(isturf(holder) || !slot_defs_for(holder))
 		return null
 	return ledger_probe(holder)
@@ -101,8 +97,7 @@ GLOBAL_VAR_INIT(ledger_adopting, FALSE)
 /// creates one -- for read paths (rolling up a nested holder's contribution,
 /// walking a holder's children) that must not be what makes an empty holder
 /// start owning a ledger of its own.
-/proc/ledger_peek(atom/holder)
-	RETURN_TYPE(/datum/ledger)
+/proc/ledger_peek(atom/holder) as /datum/ledger
 	var/datum/ledger/L = holder?.containment_ledger()
 	L?.sync()
 	return L
@@ -112,8 +107,7 @@ GLOBAL_VAR_INIT(ledger_adopting, FALSE)
 /// Read with CACHED(ledger_measure_ids, "ids"); built once on first use.
 DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_ids), SC_NEVER)
 
-/proc/build_ledger_measure_ids()
-	RETURN_TYPE(/list)
+/proc/build_ledger_measure_ids() as /list
 	var/list/ids = list()
 	var/datum/property_registry/registry = property_registry()
 	for(var/id in registry.measure_ids)
@@ -229,8 +223,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 		var/datum/relation_definition/slot/first = defs[1]
 		default_id = first.slot_id
 
-/datum/ledger/proc/def_by_id(id)
-	RETURN_TYPE(/datum/relation_definition/slot)
+/datum/ledger/proc/def_by_id(id) as /datum/relation_definition/slot
 	for(var/datum/relation_definition/slot/def as anything in defs)
 		if(def.slot_id == id)
 			return def

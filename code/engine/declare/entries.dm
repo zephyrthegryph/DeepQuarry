@@ -26,8 +26,7 @@
 
 /// The entry of `kind` with these arguments: the one shared instance for the signature. `args` is an assoc list; entries that
 /// appear among its values or in `children` count by their own signature.
-/proc/entry_make(kind, key, list/args, list/children)
-	RETURN_TYPE(/datum/entry)
+/proc/entry_make(kind, key, list/args, list/children) as /datum/entry
 	var/static/list/interned = list()
 	var/sig = entry_signature(kind, key, args, children)
 	var/datum/entry/known = interned[sig]

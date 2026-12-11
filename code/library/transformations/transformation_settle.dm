@@ -217,8 +217,7 @@ GLOBAL_VAR_INIT(xform_trace, FALSE)
 		notice_publish(container, xform_notice(X, holder, extent, took, made))
 
 /// A pooled notice of the rule's type (a /datum/notice/transformed or a subtype) carrying what the settle did.
-/proc/xform_notice(datum/xform/X, datum/holder, extent, list/took, made)
-	RETURN_TYPE(/datum/notice/transformed)
+/proc/xform_notice(datum/xform/X, datum/holder, extent, list/took, made) as /datum/notice/transformed
 	var/datum/notice/transformed/N = notice_take(X.notice_type)
 	N.rule = X // ALLOW(ownership): a pooled notice holds its entities for one trigger and is reset on release
 	N.subject = holder // ALLOW(ownership): a pooled notice holds its entities for one trigger and is reset on release

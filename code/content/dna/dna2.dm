@@ -11,8 +11,7 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_good, /datum/gene/trait)
 GLOBAL_LIST_EMPTY_TYPED(dna_genes_neutral, /datum/gene/trait)
 GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 
-/proc/get_gene_from_trait(trait_path) // ALWAYS USE THIS
-	RETURN_TYPE(/datum/gene/trait)
+/proc/get_gene_from_trait(trait_path) as /datum/gene/trait	// ALWAYS USE THIS
 	var/G = GLOB.trait_to_dna_genes[trait_path]
 	#ifndef UNIT_TESTS
 	if(!G) // This SHOULD NOT HAPPEN, be sure any viruses or injectors that give trait paths are actually traitgenes.

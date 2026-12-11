@@ -73,8 +73,7 @@ CAPABILITIES(/datum/portrait)
 
 /// The portrait of `A` facing `dir`: a /datum/portrait whose b64/picture are set when it is ready (now, from the cache or the getFlatIcon
 /// fallback) or null while it renders, in which case `asker`'s `callback` (a proc name: callback(datum/portrait/P)) is called when it lands.
-/proc/portrait_request(atom/A, dir = SOUTH, datum/asker = null, callback = null, animated = FALSE)
-	RETURN_TYPE(/datum/portrait)
+/proc/portrait_request(atom/A, dir = SOUTH, datum/asker = null, callback = null, animated = FALSE) as /datum/portrait
 	if(!A)
 		return null
 	var/datum/portrait_cache/cache = GLOB.portrait_cache

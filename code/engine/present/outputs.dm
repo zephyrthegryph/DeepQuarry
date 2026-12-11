@@ -113,8 +113,7 @@
 
 /// The interface entry of a holder's table (the window it opens), or null. A subtype that declares its own window beats the one it inherits (the most
 /// specific declaration wins, section 1 "Precedence"; it also says `without("ui_open")` so the inherited open op does not clash with its own).
-/proc/present_interface(datum/holder)
-	RETURN_TYPE(/datum/entry)
+/proc/present_interface(datum/holder) as /datum/entry
 	var/datum/type_table/T = table_of(holder)
 	var/datum/entry/found
 	for(var/datum/centry/C as anything in compiled_entries(T, ENTRY_INTERFACE))
@@ -186,8 +185,7 @@
 
 /// A window button the holder answers with an op that has a ui_act() binding: runs it as the player (origin ORIGIN_UI), its arguments through the
 /// schema boundary. Returns the op's /datum/op_result, or null when the holder has no op for the action (the legacy UI_ACT rows follow).
-/proc/present_ui_act(datum/holder, mob/user, action, list/params, datum/pressed_in = null)
-	RETURN_TYPE(/datum/op_result)
+/proc/present_ui_act(datum/holder, mob/user, action, list/params, datum/pressed_in = null) as /datum/op_result
 	if(!user || !op_has_ops(holder))
 		return null
 	return op_ui_act(user, holder, action, params, pressed_in = pressed_in)

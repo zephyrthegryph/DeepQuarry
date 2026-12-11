@@ -73,8 +73,7 @@ GLOBAL_VAR_INIT(ai_trace_all, FALSE)
 	return model?.get_last_attacker()
 
 /// The mob this brain is fighting now, or null.
-/datum/ai_brain/proc/primary_target()
-	RETURN_TYPE(/mob/living)
+/datum/ai_brain/proc/primary_target() as /mob/living
 	return primary_threat
 
 /// The first step of a path to `goal` (a turf or atom), asking the path system for one when none is cached; null when there is none yet.

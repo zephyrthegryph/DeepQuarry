@@ -130,8 +130,7 @@ GLOBAL_VAR_INIT(op_count_resolves, 0)
 		. += op_index_of_def(T, A.def)
 
 /// The plan of `key` an entity has, or null; `activation` is set to the one that brought it.
-/proc/op_plan_for(datum/D, key, list/found_activation)
-	RETURN_TYPE(/datum/op_plan)
+/proc/op_plan_for(datum/D, key, list/found_activation) as /datum/op_plan
 	if(!D || QDELETED(D))
 		return null
 	var/datum/type_table/T = table_of(D)
@@ -522,8 +521,7 @@ GLOBAL_VAR_INIT(op_resolver_legacy, FALSE)
 	return seq
 
 /// The candidate record of (op, binding) on `holder`, brought by `granted_by` (null: the holder's own), before any gate has looked at it.
-/proc/op_cand_make(datum/op_plan/P, datum/entry/part/bind/B, datum/holder, side as num, datum/activation/granted_by, seq as num)
-	RETURN_TYPE(/datum/op_cand)
+/proc/op_cand_make(datum/op_plan/P, datum/entry/part/bind/B, datum/holder, side as num, datum/activation/granted_by, seq as num) as /datum/op_cand
 	GLOB.op_count_cands++
 	var/datum/op_cand/C = new
 	C.oplan = P // ALLOW(ownership): a transient record of one resolution: dropped with it
@@ -542,8 +540,7 @@ GLOBAL_VAR_INIT(op_resolver_legacy, FALSE)
 
 /// Builds the candidate list of an input. `gesture` null means a pick by key or a menu read (no intent filter). Pass 1: cheap gates only.
 /// `near_misses` FALSE: no candidate is made only to explain a refusal (a Menu read shows none).
-/proc/op_resolve(mob/actor, atom/target, obj/held, origin, authority, gesture = null, key = null, keep_dropped = FALSE, near_misses = TRUE)
-	RETURN_TYPE(/datum/op_resolution)
+/proc/op_resolve(mob/actor, atom/target, obj/held, origin, authority, gesture = null, key = null, keep_dropped = FALSE, near_misses = TRUE) as /datum/op_resolution
 	// A resolution that names a key, or explains itself, keeps every candidate and the filter that dropped it; the rest never allocate a
 	// candidate for one the binding's own input or the intent drops silently.
 	keep_dropped ||= !isnull(key)
@@ -587,8 +584,7 @@ GLOBAL_VAR_INIT(op_resolver_legacy, FALSE)
 	return FALSE
 
 /// An empty resolution of an input: who, on what, holding what, through which origin and authority, and the intents the gesture means.
-/proc/op_resolution_new(mob/actor, atom/target, obj/held, origin, authority, gesture)
-	RETURN_TYPE(/datum/op_resolution)
+/proc/op_resolution_new(mob/actor, atom/target, obj/held, origin, authority, gesture) as /datum/op_resolution
 	var/datum/op_resolution/R = new
 	R.actor = actor // ALLOW(ownership): a transient record of one resolution: dropped with it
 	R.target = target // ALLOW(ownership): a transient record of one resolution: dropped with it
@@ -858,14 +854,12 @@ GLOBAL_VAR_INIT(op_resolver_legacy, FALSE)
 // ---- the act a candidate runs in ----
 
 /// A pooled op context for candidate C and an input: the fields a requirement or a condition reads. The caller releases it.
-/proc/op_act_for(datum/op_cand/C, mob/actor, datum/target, obj/held, origin, authority)
-	RETURN_TYPE(/datum/act/op)
+/proc/op_act_for(datum/op_cand/C, mob/actor, datum/target, obj/held, origin, authority) as /datum/act/op
 	return op_act_fill(C.oplan, C.binding, C.holder, C.side, C.activation, C.cap, C.provider, actor, target, held, origin, authority)
 
 /// A pooled op context for (op, binding) on `holder` from `side`, brought by `granted_by` (capability `cap`), performed by provider `V`: what
 /// op_act_for() fills from a candidate record, for a compiled survivor that has none (dispatch.dm). The caller releases it.
-/proc/op_act_fill(datum/op_plan/P, datum/entry/part/bind/B, datum/holder, side, datum/activation/granted_by, datum/capability/cap, datum/prov/V, mob/actor, datum/target, obj/held, origin, authority)
-	RETURN_TYPE(/datum/act/op)
+/proc/op_act_fill(datum/op_plan/P, datum/entry/part/bind/B, datum/holder, side, datum/activation/granted_by, datum/capability/cap, datum/prov/V, mob/actor, datum/target, obj/held, origin, authority) as /datum/act/op
 	var/datum/act/op/A = take(/datum/act/op)
 	op_act_set(A, P, B, holder, side, granted_by, cap, V, actor, target, held, origin, authority)
 	return A
@@ -911,8 +905,7 @@ GLOBAL_VAR_INIT(op_resolver_legacy, FALSE)
 /// candidate placed at(SPACE_X) behind a closed door is set aside while another candidate answers the same input; when none does, the first
 /// one set aside wins, and Require refuses it with the blocking door's reason.
 /// A compiled resolution (dispatch.dm) makes its order as this walks it, so the walk stops at the winner.
-/proc/op_resolution_winner(datum/op_resolution/R)
-	RETURN_TYPE(/datum/op_cand)
+/proc/op_resolution_winner(datum/op_resolution/R) as /datum/op_cand
 	if(R.fast_rows)
 		var/datum/op_cand/walked = op_fast_winner(R)
 		if(GLOB.op_click_parity)
@@ -1345,8 +1338,7 @@ GLOBAL_VAR_INIT(op_menu_builds, 0)
 GLOBAL_LIST_EMPTY(op_menu_pass1_rows)
 #define OP_MENU_PASS1_MAX 512
 
-/proc/op_menu_resolution(mob/actor, atom/target, obj/held)
-	RETURN_TYPE(/datum/op_resolution)
+/proc/op_menu_resolution(mob/actor, atom/target, obj/held) as /datum/op_resolution
 	var/authority = actor_authority(actor)
 	var/datum/rx_state/actor_state = actor ? rx_of(actor) : null
 	var/datum/rx_state/target_state = target ? rx_of(target) : null
@@ -1452,8 +1444,7 @@ GLOBAL_LIST_EMPTY(op_menu_pass1_classes)
 	return list(C.oplan, C.binding, C.side, C.activation ? "[C.activation.def.key]" : null, C.provider?.entry, role, C.rank, C.seq)
 
 /// A Menu resolution made from a class's rows on this pair, or null when this pair lacks a grant or a provider a row names.
-/proc/op_menu_resolution_from_class(list/shared, mob/actor, atom/target, obj/held, authority)
-	RETURN_TYPE(/datum/op_resolution)
+/proc/op_menu_resolution_from_class(list/shared, mob/actor, atom/target, obj/held, authority) as /datum/op_resolution
 	var/datum/op_resolution/R = op_resolution_new(actor, target, held, ORIGIN_MENU, authority, null)
 	R.near_misses = FALSE
 	var/list/made = list()
@@ -1492,8 +1483,7 @@ GLOBAL_VAR_INIT(op_count_menu_class_hits, 0)
 	if(bad)
 		stack_trace("op_menu_class_parity: class rows and op_resolve() differ for [R.actor?.type] on [R.target?.type] holding [R.held?.type]: class [op_cand_keys(mine)], full [op_cand_keys(theirs)]")
 
-/proc/op_menu_class_cand(datum/op_resolution/R, list/row)
-	RETURN_TYPE(/datum/op_cand)
+/proc/op_menu_class_cand(datum/op_resolution/R, list/row) as /datum/op_cand
 	var/datum/holder = op_fast_holder(R, row[3])
 	var/datum/activation/granted_by = null
 	if(row[4])
@@ -1531,8 +1521,7 @@ GLOBAL_VAR_INIT(op_count_menu_class_hits, 0)
 	return list(C.oplan, C.binding, C.side, C.activation ? handle_of(C.activation) : null, C.provider?.entry, C.provider ? handle_of(C.provider.source) : null, C.rank, C.seq)
 
 /// A Menu resolution made again from kept rows, or null when an entity a row names is gone.
-/proc/op_menu_resolution_from(list/kept, mob/actor, atom/target, obj/held, authority)
-	RETURN_TYPE(/datum/op_resolution)
+/proc/op_menu_resolution_from(list/kept, mob/actor, atom/target, obj/held, authority) as /datum/op_resolution
 	var/datum/op_resolution/R = op_resolution_new(actor, target, held, ORIGIN_MENU, authority, null)
 	R.near_misses = FALSE
 	var/list/made = list()
@@ -1552,8 +1541,7 @@ GLOBAL_VAR_INIT(op_count_menu_class_hits, 0)
 	R.all = hints
 	return R
 
-/proc/op_menu_pass1_cand(datum/op_resolution/R, list/row)
-	RETURN_TYPE(/datum/op_cand)
+/proc/op_menu_pass1_cand(datum/op_resolution/R, list/row) as /datum/op_cand
 	var/datum/activation/granted_by = null
 	if(row[4])
 		granted_by = handle_get(row[4])

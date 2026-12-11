@@ -436,8 +436,7 @@ CAPABILITIES(/datum/reagent_dose)
 	factors(PROC_REF(intoxication_table), scale = PROC_REF(dose_scale), rel = nameof(holder), part = REAGENT_PART_INTOXICATION, reads = list("body.reagent_volumes"))
 	factors(PROC_REF(hepatotoxicity_table), scale = PROC_REF(hepatotoxicity_scale), rel = nameof(holder), part = REAGENT_PART_HEPATOTOXICITY, reads = list("body.reagent_volumes"))
 
-/datum/reagent_dose/proc/reagent_def()
-	RETURN_TYPE(/datum/reagent)
+/datum/reagent_dose/proc/reagent_def() as /datum/reagent
 	return SSchemistry.ready().chemical_reagents[reagent_id]
 
 /// The reagent's volume across the mob's holders (the body's snapshot).

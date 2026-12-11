@@ -84,8 +84,7 @@ GLOBAL_VAR(restart_counter)
  * I'M NOT EVEN GOING TO TELL YOU WHERE IT'S CALLED FROM BECAUSE I'M DECLARING THAT FORBIDDEN KNOWLEDGE
  * SO HELP ME GOD IF I FIND ABSTRACTION LAYERS OVER THIS!
  */
-/world/proc/Genesis(tracy_initialized = FALSE)
-	RETURN_TYPE(/datum/controller/kernel)
+/world/proc/Genesis(tracy_initialized = FALSE) as /datum/controller/kernel
 
 	if(!tracy_initialized)
 		Tracy = new

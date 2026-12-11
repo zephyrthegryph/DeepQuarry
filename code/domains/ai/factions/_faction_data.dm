@@ -72,8 +72,7 @@ TYPE_TABLE_DECLARE(/datum/faction_data, get_relationships, list())
 		GLOB.faction_data_row[key] = new T()
 
 /// Convenience lookup used by the brain.
-/proc/faction_data_for(faction_string)
-	RETURN_TYPE(/datum/faction_data)
+/proc/faction_data_for(faction_string) as /datum/faction_data
 	if(!length(GLOB.faction_data_row))
 		build_faction_registry()
 	if(!faction_string)

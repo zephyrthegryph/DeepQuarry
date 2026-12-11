@@ -100,8 +100,7 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 	var/list/tags
 
 /// A structure of these blocks, sorted into its canonical form with its key and tags. The lists given are copied.
-/proc/chem_structure_make(list/core_list, list/group_list, list/link_list, cation = null, anion = null)
-	RETURN_TYPE(/datum/chem_structure)
+/proc/chem_structure_make(list/core_list, list/group_list, list/link_list, cation = null, anion = null) as /datum/chem_structure
 	var/datum/chem_structure/S = new /datum/chem_structure
 	S.cores = core_list ? core_list.Copy() : list()
 	S.groups = group_list ? group_list.Copy() : list()
@@ -116,8 +115,7 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 	return S
 
 /// The structure of the reagent with this id, or null.
-/proc/chem_structure_of(reagent_id)
-	RETURN_TYPE(/datum/chem_structure)
+/proc/chem_structure_of(reagent_id) as /datum/chem_structure
 	return GLOB.chem_structures[reagent_id]
 
 /// The chemistry reagent that has exactly this structure (the first by id), or null.
@@ -163,8 +161,7 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 	return is_organic() && has_group(CHEM_GROUP_AMINE) && !has_group(CHEM_GROUP_CARBOXYL) && !has_group(CHEM_GROUP_PHOSPHATE)
 
 /// A copy with `from` (a group) replaced by `replacement` once; null when it does not have `from`. `replacement` null takes the group away.
-/datum/chem_structure/proc/swap_group(from, replacement)
-	RETURN_TYPE(/datum/chem_structure)
+/datum/chem_structure/proc/swap_group(from, replacement) as /datum/chem_structure
 	if(!(from in groups))
 		return null
 	var/list/made = groups.Copy()
@@ -174,8 +171,7 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 	return chem_structure_make(cores, made, links, cation, anion)
 
 /// A copy with a metal centre of this metal (a cation) bound on: null when it already has one.
-/datum/chem_structure/proc/with_metal(metal)
-	RETURN_TYPE(/datum/chem_structure)
+/datum/chem_structure/proc/with_metal(metal) as /datum/chem_structure
 	if(has_group(CHEM_GROUP_METAL_CENTRE) || is_ionic() || !is_organic())
 		return null
 	var/list/made = groups.Copy()
@@ -187,15 +183,13 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 	return (is_organic() && has_group(CHEM_GROUP_METAL_CENTRE)) ? cation : null
 
 /// A copy with a group added.
-/datum/chem_structure/proc/with_group(group)
-	RETURN_TYPE(/datum/chem_structure)
+/datum/chem_structure/proc/with_group(group) as /datum/chem_structure
 	var/list/made = groups.Copy()
 	made += group
 	return chem_structure_make(cores, made, links, cation, anion)
 
 /// A copy with `from` (a core) replaced by `replacement` once; null when it does not have `from`.
-/datum/chem_structure/proc/swap_core(from, replacement)
-	RETURN_TYPE(/datum/chem_structure)
+/datum/chem_structure/proc/swap_core(from, replacement) as /datum/chem_structure
 	if(!(from in cores))
 		return null
 	var/list/made = cores.Copy()

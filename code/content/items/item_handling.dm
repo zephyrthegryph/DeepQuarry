@@ -14,8 +14,7 @@
 
 STATIC_ENTRY(item_handling)
 
-/proc/item_handling(center_x = null, center_y = null, randpixel = null, preserve = null, no_attack_log = null, no_random_knockdown = null, zoom_name = null, cavity_implantable = null)
-	RETURN_TYPE(/datum/entry)
+/proc/item_handling(center_x = null, center_y = null, randpixel = null, preserve = null, no_attack_log = null, no_random_knockdown = null, zoom_name = null, cavity_implantable = null) as /datum/entry
 	return entry_make(ENTRY_ITEM_HANDLING, null, list("center_x" = center_x, "center_y" = center_y, "randpixel" = randpixel, "preserve" = preserve, "no_attack_log" = no_attack_log, "no_random_knockdown" = no_random_knockdown, "zoom_name" = zoom_name, "cavity_implantable" = cavity_implantable))
 
 /datum/type_trait/item_handling

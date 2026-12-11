@@ -720,8 +720,7 @@ ACTION(mob_equipped_item, obj/item/equipped_item, slot, FIXED, notice = /datum/n
 	return standing
 
 /// The sprite the item shows in a simple mob's hand: its in-hand sheet and state, tinted like the item.
-/obj/item/proc/held_look_image(right_hand)
-	RETURN_TYPE(/image)
+/obj/item/proc/held_look_image(right_hand) as /image
 	var/slot_str = right_hand ? slot_r_hand_str : slot_l_hand_str
 	//determine icon state to use
 	var/t_state
@@ -1078,8 +1077,7 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_LISTENING_OBJECTS)
 
 STATIC_ENTRY(item_sounds)
 
-/proc/item_sounds(hit = null, use = null, throw_hit = null, equip = null, pickup = null, drop = null)
-	RETURN_TYPE(/datum/entry)
+/proc/item_sounds(hit = null, use = null, throw_hit = null, equip = null, pickup = null, drop = null) as /datum/entry
 	return entry_make(ENTRY_ITEM_SOUNDS, null, list("hit" = hit, "use" = use, "throw_hit" = throw_hit, "equip" = equip, "pickup" = pickup, "drop" = drop))
 
 /datum/type_trait/item_sounds
@@ -1149,8 +1147,7 @@ READS_AS(/proc/sounds_of, ITEM_SOUNDS_KEY)
 
 STATIC_ENTRY(item_protection)
 
-/proc/item_protection(heat_parts = null, cold_parts = null, max_heat = null, min_cold = null, max_pressure = null, min_pressure = null, gas_transfer = null, permeability = null, siemens = null)
-	RETURN_TYPE(/datum/entry)
+/proc/item_protection(heat_parts = null, cold_parts = null, max_heat = null, min_cold = null, max_pressure = null, min_pressure = null, gas_transfer = null, permeability = null, siemens = null) as /datum/entry
 	return entry_make(ENTRY_ITEM_PROTECTION, null, list("heat_parts" = heat_parts, "cold_parts" = cold_parts, "max_heat" = max_heat, "min_cold" = min_cold, "max_pressure" = max_pressure, "min_pressure" = min_pressure, "gas_transfer" = gas_transfer, "permeability" = permeability, "siemens" = siemens))
 
 /datum/type_trait/item_protection

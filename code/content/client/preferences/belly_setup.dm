@@ -17,18 +17,15 @@ CAPABILITIES_PART(/datum/preferences, belly_setup)
 	owns_one(nameof(belly_setup_body), /mob/living/carbon/human/dummy)
 
 /// The vore save of the slot the creator has open (the client's), or null.
-/datum/preferences/proc/belly_setup_store()
-	RETURN_TYPE(/datum/vore_preferences)
+/datum/preferences/proc/belly_setup_store() as /datum/vore_preferences
 	return client()?.prefs_vr
 
 /// The setup body's Vore Panel (setup mode), or null without a setup body.
-/datum/preferences/proc/belly_setup_panel()
-	RETURN_TYPE(/datum/vore_look)
+/datum/preferences/proc/belly_setup_panel() as /datum/vore_look
 	return belly_setup_body?.vore_panel()
 
 /// The setup body, made from `store` (the open slot's vore save) when there is none yet. Null without a vore save.
-/datum/preferences/proc/belly_setup_ensure(datum/vore_preferences/store)
-	RETURN_TYPE(/mob/living/carbon/human/dummy)
+/datum/preferences/proc/belly_setup_ensure(datum/vore_preferences/store) as /mob/living/carbon/human/dummy
 	if(!store)
 		store = belly_setup_store()
 	if(belly_setup_body && !QDELETED(belly_setup_body))

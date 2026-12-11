@@ -20,8 +20,7 @@
 	return ""
 
 /// The client's dock, made on first use.
-/proc/window_dock_of(client/player)
-	RETURN_TYPE(/datum/window_dock)
+/proc/window_dock_of(client/player) as /datum/window_dock
 	if(!player)
 		return null
 	if(!player.window_dock)

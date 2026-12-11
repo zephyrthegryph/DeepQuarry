@@ -181,8 +181,7 @@ GLOBAL_LIST_EMPTY(rx_work_by_sig)
 // ---------------------------------------------------------------- the boot list
 
 /// type -> RXB_* kinds its reactions() declare: the generated list plus rx_boot_register() additions.
-/proc/rx_boot_flags()
-	RETURN_TYPE(/list)
+/proc/rx_boot_flags() as /list
 	// ALLOW(sys_static_getter): a memoized per-type table built once on first call
 	var/static/list/flags
 	if(!flags)

@@ -134,8 +134,7 @@ GLOBAL_LIST_INIT(status_policies, status_policies_build(list(
 	return GLOB.status_policies
 
 /// The policy of status `id`.
-/proc/status_policy(id)
-	RETURN_TYPE(/datum/status_policy)
+/proc/status_policy(id) as /datum/status_policy
 	var/datum/status_policy/P = status_policies()["[id]"]
 	if(!P)
 		CRASH("[id] is not a status")

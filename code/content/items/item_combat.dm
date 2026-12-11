@@ -13,8 +13,7 @@
 
 STATIC_ENTRY(item_combat)
 
-/proc/item_combat(force = null, sharp = null, edge = null, armor_penetration = null, windup = null, recovery = null, sweep = null, can_cleave = null, attack_speed = null, reach = null, attack_verbs = null, embed_chance = null, injury_kind = null, injury_kinds = null)
-	RETURN_TYPE(/datum/entry)
+/proc/item_combat(force = null, sharp = null, edge = null, armor_penetration = null, windup = null, recovery = null, sweep = null, can_cleave = null, attack_speed = null, reach = null, attack_verbs = null, embed_chance = null, injury_kind = null, injury_kinds = null) as /datum/entry
 	return entry_make(ENTRY_ITEM_COMBAT, null, list("force" = force, "sharp" = sharp, "edge" = edge, "armor_penetration" = armor_penetration, "windup" = windup, "recovery" = recovery, "sweep" = sweep, "can_cleave" = can_cleave, "attack_speed" = attack_speed, "reach" = reach, "attack_verbs" = attack_verbs, "embed_chance" = embed_chance, "injury_kind" = injury_kind, "injury_kinds" = injury_kinds))
 
 /datum/type_trait/item_combat

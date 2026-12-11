@@ -154,8 +154,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 /// Entries (centry) of an index being built, with the extend items that address them.
 /// `base`, when given, is the index of a table whose items are a prefix of `items` (op_inherited_base()), `base_items` long: its plans are shared and only
 /// the items after the prefix are built. A plan is immutable and reads only its own centry, the extends, its owner's definition and its position.
-/proc/op_index_build(datum/type_table/T, list/items, list/extends, report = TRUE, datum/op_index/base = null, base_items = 0)
-	RETURN_TYPE(/datum/op_index)
+/proc/op_index_build(datum/type_table/T, list/items, list/extends, report = TRUE, datum/op_index/base = null, base_items = 0) as /datum/op_index
 	var/datum/op_index/index = new
 	var/seq = 0
 	var/list/fresh_plans = null
@@ -261,8 +260,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 
 /// The compiled ops of a type table.
 /// `parent`, while table_compile() validates a table, is the table it was compiled from (its index is reused where op_inherited_base() allows).
-/proc/op_index_of_table(datum/type_table/T, datum/type_table/parent = null)
-	RETURN_TYPE(/datum/op_index)
+/proc/op_index_of_table(datum/type_table/T, datum/type_table/parent = null) as /datum/op_index
 	if(T.op_index)
 		return T.op_index
 	var/list/extends = list()
@@ -304,8 +302,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 	return base
 
 /// The compiled ops a capability definition brings when it is granted to a holder of table T (T's extends reach them by key, CAP_X and tag).
-/proc/op_index_of_def(datum/type_table/T, datum/capability/def)
-	RETURN_TYPE(/datum/op_index)
+/proc/op_index_of_def(datum/type_table/T, datum/capability/def) as /datum/op_index
 	var/datum/op_index/known = T.op_def_indexes?[def.key]
 	if(known)
 		return known
@@ -343,8 +340,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 		table_error(T, P.origin, declare_rule(rule), "op \"[P.key]\": [message]", hint)
 
 /// Compiles one op entry and everything addressed to it into a plan.
-/proc/op_plan_build(datum/type_table/T, datum/centry/C, datum/entry/E, list/extends, seq as num, report)
-	RETURN_TYPE(/datum/op_plan)
+/proc/op_plan_build(datum/type_table/T, datum/centry/C, datum/entry/E, list/extends, seq as num, report) as /datum/op_plan
 	GLOB.op_plans_built++
 	var/datum/op_plan/P = new
 	P.key = C.eff_key || E.key

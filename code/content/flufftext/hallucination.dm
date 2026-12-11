@@ -78,8 +78,7 @@ CAPABILITIES(/datum/hallucinations)
 	rel_set(src, nameof(hallucinations), new hallucination_type(src))
 	return hallucinations
 
-/mob/living/carbon/proc/get_hallucination_state()
-	RETURN_TYPE(/datum/hallucinations)
+/mob/living/carbon/proc/get_hallucination_state() as /datum/hallucinations
 	return hallucinations
 
 /datum/hallucinations/proc/trigger()

@@ -304,8 +304,7 @@ GLOBAL_DATUM_INIT(look_builder, /datum/look, new)
  *	for(var/kind in look.contents_of(src, CONTAINER_SLOT_INTERIOR, /obj/item/gun))
  *		if(ispath(kind, /obj/item/gun/energy))
  */
-/datum/look/proc/contents_of(atom/holder, slot, type = /atom/movable)
-	RETURN_TYPE(/list)
+/datum/look/proc/contents_of(atom/holder, slot, type = /atom/movable) as /list
 	touched = TRUE
 	return holder.slot_kinds(slot, type)
 
@@ -315,8 +314,7 @@ READS_AS(/datum/look/proc/contents_of, SLOT_OCCUPANCY_KEY)
  * The real things of `type` in `holder`'s `slot` (null: its default slot), for a draw that shows them (a caged vehicle). Each is watched: a change
  * published on it redraws the holder. The draw hears the slot's occupancy as it does for contents_of().
  */
-/datum/look/proc/things_in(atom/holder, slot, type = /atom/movable)
-	RETURN_TYPE(/list)
+/datum/look/proc/things_in(atom/holder, slot, type = /atom/movable) as /list
 	touched = TRUE
 	. = list()
 	for(var/atom/movable/thing as anything in holder.slot_contents(slot))
@@ -330,8 +328,7 @@ READS_AS(/datum/look/proc/things_in, SLOT_OCCUPANCY_KEY)
  * The picture another atom shows now, as list(icon, icon_state, dir), for a draw that builds part of its look out of it (a cliff cuts the ground above it out
  * of the turf's own picture). The draw hears of the atom's changes (watch()).
  */
-/datum/look/proc/picture_of(atom/thing)
-	RETURN_TYPE(/list)
+/datum/look/proc/picture_of(atom/thing) as /list
 	touched = TRUE
 	if(!istype(thing))
 		return list(null, null, null)
@@ -396,8 +393,7 @@ GLOBAL_LIST_EMPTY(look_icon_states)
 GLOBAL_LIST_EMPTY(look_missing_parts)
 
 /// The set of state names `icon` (a file) has.
-/proc/look_states_of(icon)
-	RETURN_TYPE(/list)
+/proc/look_states_of(icon) as /list
 	var/key = isfile(icon) ? "[icon]" : null
 	var/list/found = key ? GLOB.look_icon_states[key] : null
 	if(found)
@@ -470,8 +466,7 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 
 /// A fresh overlay image for look.overlay() with its placement and tint set in one call (a draw() writes nothing, so an overlay raised, tinted, put on
 /// another plane or turned is built here): `icon_state` of `icon`, or the appearance of `of` (an atom drawn into the look, a scanner's patient).
-/proc/look_overlay_image(icon, icon_state, layer = FLOAT_LAYER, plane = FLOAT_PLANE, alpha = 255, pixel_x = 0, pixel_y = 0, pixel_w = 0, pixel_z = 0, color = null, dir = null, matrix/transform = null, list/filters = null, atom/of = null, appearance_flags = null, invisibility = null, blend_mode = null)
-	RETURN_TYPE(/image)
+/proc/look_overlay_image(icon, icon_state, layer = FLOAT_LAYER, plane = FLOAT_PLANE, alpha = 255, pixel_x = 0, pixel_y = 0, pixel_w = 0, pixel_z = 0, color = null, dir = null, matrix/transform = null, list/filters = null, atom/of = null, appearance_flags = null, invisibility = null, blend_mode = null) as /image
 	// A dir given to the constructor is kept when the image is shown as an overlay; one assigned afterwards (to an image, a mutable_appearance, or the
 	// .appearance of either) is dropped, whatever its value (the shuttle corners drew the lighting "diagonals" state in a cardinal dir, a pink X).
 	// So a turned image is built with its dir, from an icon or from `of`. Never write `.dir =` on an image or appearance bound for an overlay

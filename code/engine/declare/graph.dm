@@ -123,15 +123,13 @@ GLOBAL_VAR_INIT(state_graphs_built, FALSE)
 			GLOB.state_graphs["[id]"] = G
 
 /// The graph a GRAPH_X id names (null when none is declared).
-/proc/state_graph_of(id)
-	RETURN_TYPE(/datum/state_graph)
+/proc/state_graph_of(id) as /datum/state_graph
 	if(!GLOB.state_graphs_built)
 		state_graphs_build()
 	return GLOB.state_graphs["[id]"]
 
 /// Compiles graph entries into a /datum/state_graph, reporting every error found. `prefix` is the op prefix ("construction" or "deployment").
-/proc/graph_compile(id, list/entries, origin, prefix)
-	RETURN_TYPE(/datum/state_graph)
+/proc/graph_compile(id, list/entries, origin, prefix) as /datum/state_graph
 	var/datum/state_graph/G = new
 	G.id = id
 	G.edges = list()

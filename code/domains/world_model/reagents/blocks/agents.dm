@@ -80,8 +80,7 @@ GLOBAL_LIST_EMPTY(chem_agents)
 	var/list/band
 	var/note = "" as text
 
-/proc/chem_clash(a, b, list/makes, list/band = null, note = "" as text)
-	RETURN_TYPE(/datum/chem_clash)
+/proc/chem_clash(a, b, list/makes, list/band = null, note = "" as text) as /datum/chem_clash
 	var/datum/chem_clash/C = new /datum/chem_clash
 	C.a = a
 	C.b = b

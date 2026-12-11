@@ -189,8 +189,7 @@ GLOBAL_LIST_EMPTY(preview_runtime_icon_paths)
 	return F.result
 
 /// The first part of flatten(): everything up to drawing the layers. The frame is `done` when the appearance needed none.
-/datum/preview_flattener/proc/flatten_open(image/appearance, defdir, deficon, defstate, defblend, start = TRUE)
-	RETURN_TYPE(/datum/flatten_frame)
+/datum/preview_flattener/proc/flatten_open(image/appearance, defdir, deficon, defstate, defblend, start = TRUE) as /datum/flatten_frame
 	var/datum/flatten_frame/F = new
 	F.appearance = appearance
 	// Same layer sort as getFlatIcon's PROCESS_OVERLAYS_OR_UNDERLAYS.

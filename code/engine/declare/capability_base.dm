@@ -4,8 +4,7 @@
 	/// Identity for without(): defaults to the type. Two entries with one key cannot coexist.
 	var/key
 
-/datum/capability/proc/owned()
-	RETURN_TYPE(/list)
+/datum/capability/proc/owned() as /list
 	return list()
 
 /proc/cap_intern(datum/capability/C)

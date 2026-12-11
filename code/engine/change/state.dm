@@ -327,8 +327,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 
 /// The datum a membership key stands for, when there is one: the system itself, the registered singleton of a
 /// /datum/system type, or the datum used as a system. A capability type has none.
-/proc/rx_member_owner(system)
-	RETURN_TYPE(/datum)
+/proc/rx_member_owner(system) as /datum
 	if(isdatum(system))
 		return system
 	if(ispath(system, /datum/system))

@@ -218,8 +218,7 @@
 /client/var/tmp/datum/ability_panel/ability_panel
 
 /// The client's ability panel, made when it is first needed.
-/proc/ability_panel_of(client/player)
-	RETURN_TYPE(/datum/ability_panel)
+/proc/ability_panel_of(client/player) as /datum/ability_panel
 	if(!player.ability_panel)
 		rel_set(player, nameof(/client::ability_panel), new /datum/ability_panel(player))
 	return player.ability_panel

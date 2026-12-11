@@ -31,8 +31,7 @@ GLOBAL_TABLE(contaminant_ids_table, GLOBAL_PROC_REF(build_contaminant_ids))
 	return GLOBAL_TABLE_GET(contaminant_ids_table)
 
 /// The prototype of a contaminant reagent (its name, role, description and numbers), or null.
-/proc/contaminant_def(id)
-	RETURN_TYPE(/datum/reagent/contaminant)
+/proc/contaminant_def(id) as /datum/reagent/contaminant
 	var/datum/reagent/def = SSchemistry.ready().chemical_reagents[id]
 	if(istype(def, /datum/reagent/contaminant))
 		return def

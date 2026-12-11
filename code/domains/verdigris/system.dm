@@ -101,8 +101,7 @@
 	vg_frame_set_tick_lag(world.tick_lag)
 
 /// The singleton, cached.
-/proc/native_system()
-	RETURN_TYPE(/datum/system/native)
+/proc/native_system() as /datum/system/native
 	var/static/datum/system/native/native
 	if(!native)
 		native = system(/datum/system/native)
@@ -508,8 +507,7 @@ CAPABILITIES(/datum/system/native)
 	owns_one(nameof(step_cadence), /datum/step_cadence/native)
 
 /// The cadence datum to hold cadence holds on.
-/datum/system/native/proc/get_step_cadence()
-	RETURN_TYPE(/datum/step_cadence)
+/datum/system/native/proc/get_step_cadence() as /datum/step_cadence
 	if(!step_cadence)
 		rel_set(src, nameof(step_cadence), new /datum/step_cadence/native)
 	return step_cadence

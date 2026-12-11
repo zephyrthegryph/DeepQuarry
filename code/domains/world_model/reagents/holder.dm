@@ -438,8 +438,7 @@ CAPABILITIES(/datum/reagents)
 		log_world("CHEM: [round(carried_capacity / REAGENT_SPECIFIC_HEAT_WATER, 0.1)]u (water-equivalent) poured from [source || "a holder"] at [round(source_temperature - T0C, 0.1)] C into [my_atom] at [round(own_temperature - T0C, 0.1)] C: [round(joules)] J, now [round(my_atom.get_temperature() - T0C, 0.1)] C")
 
 /// The filter at the mouth of the container this holder is in (a funnel with a filter in it), or null.
-/datum/reagents/proc/inflow_filter()
-	RETURN_TYPE(/obj/item/chem_filter)
+/datum/reagents/proc/inflow_filter() as /obj/item/chem_filter
 	var/obj/item/reagent_containers/glass/vessel = my_atom
 	if(!istype(vessel))
 		return null
@@ -488,8 +487,7 @@ CAPABILITIES(/datum/reagents)
 /// Draws `amount` of the reagent `id` (a contaminant as much as any other: each is a reagent of its own) out of the mixture into a new holder, which carries the
 /// temperature of this one (every pour that goes by way of a portion, trans_id_to() and trans_type_to() among them, brings its heat the way trans_to_holder() does). Null
 /// when there is none of it.
-/datum/reagents/proc/draw_portion(id, amount)
-	RETURN_TYPE(/datum/reagents)
+/datum/reagents/proc/draw_portion(id, amount) as /datum/reagents
 	amount = min(amount, get_reagent_amount(id))
 	if(amount <= 0)
 		return null

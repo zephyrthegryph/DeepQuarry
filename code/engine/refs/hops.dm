@@ -28,8 +28,7 @@
 
 /// The entities that reach `at` through `segment` (the reverse of hop_step()): what is in it for `loc`, everything standing on it at any depth
 /// (and the turf itself) for "turf", everything in it for "area", and the sources whose relation var names it.
-/proc/hop_sources(datum/at, segment)
-	RETURN_TYPE(/list)
+/proc/hop_sources(datum/at, segment) as /list
 	. = list()
 	if(!isdatum(at))
 		return
@@ -55,8 +54,7 @@
 		. |= list(source)
 
 /// Everything inside `A` at any depth (not `A` itself).
-/proc/hop_nested_contents(atom/A)
-	RETURN_TYPE(/list)
+/proc/hop_nested_contents(atom/A) as /list
 	. = list()
 	var/list/frontier = contents_of(A)
 	while(length(frontier))

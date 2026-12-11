@@ -82,27 +82,22 @@
 	return acceptance_read_keys(I, kind, I, thing, wearer, mover || actor)
 
 /// Who can wear this item type: one fit category (fit_categories.dm). Replaces any inherited fit.
-/proc/fits_as(category)
-	RETURN_TYPE(/datum/entry)
+/proc/fits_as(category) as /datum/entry
 	return acceptance(CONSTRAINT_FIT, fits_category(category), mode = ACCEPTANCE_REPLACE)
 
 /// Anyone can wear this item type: clears an inherited fit.
-/proc/fits_anyone()
-	RETURN_TYPE(/datum/entry)
+/proc/fits_anyone() as /datum/entry
 	return acceptance(CONSTRAINT_FIT, mode = ACCEPTANCE_EMPTY)
 
 /// What this suit type's storage slot takes: a type list (refused with "it doesn't take that"). Replaces an inherited one.
-/proc/suit_storage(types)
-	RETURN_TYPE(/datum/entry)
+/proc/suit_storage(types) as /datum/entry
 	return acceptance(CONSTRAINT_SUIT_STORAGE, req_type(types, because = MSG(slot/doesnt_take)), mode = ACCEPTANCE_REPLACE)
 
 /// This suit type has no suit storage: clears an inherited one.
-/proc/no_suit_storage()
-	RETURN_TYPE(/datum/entry)
+/proc/no_suit_storage() as /datum/entry
 	return acceptance(CONSTRAINT_SUIT_STORAGE, mode = ACCEPTANCE_EMPTY)
 
 /// What this holder type (a holster, a gripper) takes: requirements, all of which must pass. Replaces an inherited rule.
-/proc/holder_takes(p1, p2, p3, p4, p5, p6)
-	RETURN_TYPE(/datum/entry)
+/proc/holder_takes(p1, p2, p3, p4, p5, p6) as /datum/entry
 	var/list/parts = entry_flatten(list(p1, p2, p3, p4, p5, p6))
 	return acceptance(CONSTRAINT_HOLD, parts, mode = length(parts) ? ACCEPTANCE_REPLACE : ACCEPTANCE_EMPTY)

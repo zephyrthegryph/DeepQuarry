@@ -36,8 +36,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/kernel_latency)
 	for(var/i in 1 to KERNEL_LATENCY_BINS)
 		input_bins[i] = 0
 
-/proc/kernel_latency()
-	RETURN_TYPE(/datum/kernel_latency)
+/proc/kernel_latency() as /datum/kernel_latency
 	var/static/datum/kernel_latency/state = new
 	return state
 

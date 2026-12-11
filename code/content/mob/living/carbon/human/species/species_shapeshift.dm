@@ -27,8 +27,7 @@ SETTER(/datum/cap_data/wrapped_species_form, bodytype)
 		GLOB.wrapped_species_by_ref[handle_of(holder)] = value
 	tracked_changed(src, nameof(bodytype))
 	return TRUE
-/mob/living/carbon/human/proc/wrapped_species_state(create = FALSE)
-	RETURN_TYPE(/datum/cap_data/wrapped_species_form)
+/mob/living/carbon/human/proc/wrapped_species_state(create = FALSE) as /datum/cap_data/wrapped_species_form
 	var/datum/activation/A = cap_activation(src, CAP_WRAPPED_SPECIES_FORM, null, create)
 	if(!A)
 		return null

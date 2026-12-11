@@ -1182,8 +1182,7 @@ CAPABILITIES(/datum/character_setup_button)
 	ref_one(nameof(screen_icon), /atom/movable/screen/character_setup)
 
 /// The mob's character setup button datum (LK_SETUP_BUTTON), or null.
-/mob/living/proc/character_setup_button()
-	RETURN_TYPE(/datum/character_setup_button)
+/mob/living/proc/character_setup_button() as /datum/character_setup_button
 	return link_get(src, LK_SETUP_BUTTON)
 
 /datum/character_setup_button/New(mob/living/M)

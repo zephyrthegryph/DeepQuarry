@@ -18,8 +18,7 @@
 	var/error as text|null
 
 /// Calls `proc_ref` (a PROC_REF on the caller, or a GLOBAL_PROC_REF) with the remaining arguments and returns a /datum/result.
-/proc/safe_call(proc_ref, ...)
-	RETURN_TYPE(/datum/result)
+/proc/safe_call(proc_ref, ...) as /datum/result
 	var/datum/result/R = new
 	var/list/call_args = args.Copy(2)
 	var/datum/target

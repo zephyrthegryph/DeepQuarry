@@ -77,8 +77,7 @@
 
 /// The starting table of `holder`'s type for `var_name`: what a copy_on_write list holds until its first write. Every generated mutator of such a
 /// list compares its var with this before it writes, once (while the list's `v_version` is still 0), and copies the list if it is the same one.
-/proc/cow_table(datum/holder, var_name)
-	RETURN_TYPE(/list)
+/proc/cow_table(datum/holder, var_name) as /list
 	return per_type_tables()[holder.type]?[var_name]
 
 // ---- A shared per-type datum, copied on its holder's first write -----------------------------------------------------------------------------

@@ -64,24 +64,19 @@ GLOBAL_LIST_INIT(centcom_job_access, list(
 			L += A.id
 	return L
 
-/datum/system/access/proc/get_all_accesses()
-	RETURN_TYPE(/list)
+/datum/system/access/proc/get_all_accesses() as /list
 	return priv_all_access
 
-/datum/system/access/proc/get_all_station_access()
-	RETURN_TYPE(/list)
+/datum/system/access/proc/get_all_station_access() as /list
 	return priv_station_access
 
-/datum/system/access/proc/get_all_centcom_access()
-	RETURN_TYPE(/list)
+/datum/system/access/proc/get_all_centcom_access() as /list
 	return priv_centcom_access
 
-/datum/system/access/proc/get_all_syndicate_access()
-	RETURN_TYPE(/list)
+/datum/system/access/proc/get_all_syndicate_access() as /list
 	return priv_syndicate_access
 
-/datum/system/access/proc/get_all_private_access()
-	RETURN_TYPE(/list)
+/datum/system/access/proc/get_all_private_access() as /list
 	return priv_private_access
 
 /datum/system/access/proc/get_region_accesses(code)

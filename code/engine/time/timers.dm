@@ -49,8 +49,7 @@
 /// Deleted arguments resolve_captured_value() replaced with null during the current resolution.
 GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 
-/proc/timer_global_owner()
-	RETURN_TYPE(/datum/timer_owner)
+/proc/timer_global_owner() as /datum/timer_owner
 	var/datum/time_scheduler/sched = time_scheduler()
 	if(!sched.global_owner)
 		sched.global_owner = sched.make_timer_owner()

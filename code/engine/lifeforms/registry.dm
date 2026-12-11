@@ -43,8 +43,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lifeform_index)
 
 /// The key/z/area index of registry `id`, created on first use. It is the membership store's sub-index of the registry's key
 /// ("registry:<id>", relations proposal D12), so the store holds the members and their places in one place.
-/proc/lifeform_index(id)
-	RETURN_TYPE(/datum/lifeform_index)
+/proc/lifeform_index(id) as /datum/lifeform_index
 	var/datum/lifeform_index/I = lifeform_index_peek(id)
 	if(!I)
 		I = new
@@ -57,8 +56,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lifeform_index)
 	return I
 
 /// The index of registry `id`, or null when nothing was filed in it yet.
-/proc/lifeform_index_peek(id)
-	RETURN_TYPE(/datum/lifeform_index)
+/proc/lifeform_index_peek(id) as /datum/lifeform_index
 	return member_subindex("registry:[id]")
 
 /// The first member of registry `id` filed under `key` (null: the unkeyed), on z-level `z` or in area `area` when given.
@@ -67,8 +65,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lifeform_index)
 	return length(found) ? found[1] : null
 
 /// The members of registry `id` filed under `key`, on `z` or in `area` when given. With no key and no place, every member. Read-only.
-/proc/registry_all(id, key = null, z = null, area/area = null)
-	RETURN_TYPE(/list)
+/proc/registry_all(id, key = null, z = null, area/area = null) as /list
 	var/datum/lifeform_index/I = lifeform_index_peek(id)
 	if(!I)
 		return list()

@@ -338,8 +338,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	rel_set(src, nameof(sleever_occupant), H) // null clears it
 
-/obj/machinery/transhuman/resleever/proc/get_occupant()
-	RETURN_TYPE(/mob/living/carbon/human)
+/obj/machinery/transhuman/resleever/proc/get_occupant() as /mob/living/carbon/human
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return sleever_occupant
 

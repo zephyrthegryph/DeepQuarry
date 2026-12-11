@@ -2,8 +2,7 @@
 
 /// The /datum/map_resolver_info of `type` (its map_resolver entry's, or an ancestor's), or null: built the first time a type of its static table is
 /// asked for.
-/proc/map_resolver_info_of(type)
-	RETURN_TYPE(/datum/map_resolver_info)
+/proc/map_resolver_info_of(type) as /datum/map_resolver_info
 	return static_built_of(static_table_of(type), ENTRY_MAP_RESOLVER)
 
 /// The vars (besides the common ones) the resolver of `type` reads, in the order they were written: its map_resolver entry's `vars` (or an ancestor's).

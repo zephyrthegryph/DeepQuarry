@@ -9,8 +9,7 @@
 /datum/system/admin_verbs/proc/browser_verbs_for(client/admin)
 	return browser_verbs(admin_rank_flags(admin), visibility_flags_of(admin))
 
-/datum/system/admin_verbs/proc/verb_by_id(id)
-	RETURN_TYPE(/datum/admin_verb)
+/datum/system/admin_verbs/proc/verb_by_id(id) as /datum/admin_verb
 	return admin_verbs_by_id[id]
 
 /datum/system/admin_verbs/proc/is_admin_verb_name(verb_name)
