@@ -63,7 +63,7 @@
 	/// Whether the tgui list input is invalid or not (i.e. due to all list entries being null)
 	var/invalid = FALSE as num
 
-/datum/tgui_list_input/New(mob/user, message, title, list/items, default, timeout, ui_state)
+/datum/tgui_list_input/New(mob/user, message, title, list/items, default, timeout, datum/tgui_state/ui_state)
 	src.title = title
 	src.message = message
 	src.items = list()

@@ -195,7 +195,7 @@ CAPABILITIES(/datum/tick_meter)
 	ref_one(nameof(live))
 	ref_many(nameof(sets), /datum/km_stats_set)
 
-/datum/tick_meter/New(ring_len = KM_RING_LEN)
+/datum/tick_meter/New(ring_len = KM_RING_LEN as num)
 	src.ring_len = ring_len
 	tick_ms = new /list(KM_MAX_SYSTEMS)
 	tick_late = new /list(KM_MAX_SYSTEMS)
@@ -283,7 +283,7 @@ CAPABILITIES(/datum/tick_meter)
 	input_ms += ms
 
 /// A verb was queued for a later tick; `queue_length` is its queue's length now.
-/datum/tick_meter/proc/verb_queued(queue_length)
+/datum/tick_meter/proc/verb_queued(queue_length as num)
 	for(var/datum/km_stats_set/S as anything in sets)
 		var/datum/input_stats/I = S.input
 		I.verbs_queued++

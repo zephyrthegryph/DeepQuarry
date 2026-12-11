@@ -49,7 +49,7 @@ SHARED_CACHE_GLOBAL(shared_cache_uid_counter = 0)
 	/// entries (invalidate(), and a bounded cache's generation turn), so it stays bounded too.
 	var/list/interned
 
-/datum/shared_cache/New(name, builder, policy, max_entries, flags)
+/datum/shared_cache/New(name, builder, list/policy, max_entries as num, flags as num)
 	src.name = name
 	src.builder = builder
 	src.policy = policy

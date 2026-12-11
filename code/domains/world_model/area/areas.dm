@@ -114,7 +114,7 @@ GLOBAL_LIST_EMPTY(areas_by_type)
 		cameras += C
 	return cameras
 
-/area/proc/atmosalert(danger_level, alarm_source)
+/area/proc/atmosalert(danger_level as num, alarm_source)
 	// original used /obj/machinery/alarm (ZAS air alarm). LINDA's
 	// air alarm is /tg/-vendored in code/atmospherics/machinery/air_alarm/
 	// but not yet wired into the build. Until that lands, the proc behaves as a
@@ -423,7 +423,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 			L << sound(sound, repeat = 0, wait = 0, volume = 50 * volume_mod, channel = CHANNEL_AMBIENCE)
 			COOLDOWN_START(L.client, ambience_cooldown, 1 MINUTE)
 
-/area/proc/gravitychange(gravitystate = 0)
+/area/proc/gravitychange(gravitystate = 0 as num)
 	src.has_gravity = gravitystate
 
 	for(var/mob/M in area_contents_of_type(src, /mob))
@@ -514,7 +514,7 @@ GLOBAL_LIST_EMPTY(ghostteleportlocs)
 		return "Unknown Area"
 	return name
 
-/area/proc/set_flags(value)
+/area/proc/set_flags(value as num)
 	if(TRACKED_UNCHANGED(flags, value))
 		return FALSE
 	flags = value

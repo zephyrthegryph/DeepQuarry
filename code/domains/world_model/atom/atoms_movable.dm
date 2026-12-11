@@ -583,7 +583,7 @@ ACTION(movable_z_changed, old_z, new_z, FIXED, notice = /datum/notice/movable_z_
 
 /// Anchors or frees it. Anchored is a tracked base var (G8): this is its only writer. A change publishes
 /// nameof(anchored) to its readers.
-/atom/movable/proc/set_anchored(state)
+/atom/movable/proc/set_anchored(state as num)
 	if(anchored == state)
 		return FALSE
 	anchored = state
@@ -733,7 +733,7 @@ CAPABILITIES(/atom/movable/overlay)
 	src.transform = M
 
 // Use this to set the object's scale.
-/atom/movable/proc/adjust_scale(new_scale_x, new_scale_y)
+/atom/movable/proc/adjust_scale(new_scale_x as num, new_scale_y as num)
 	if(isnull(new_scale_y))
 		new_scale_y = new_scale_x
 	if(new_scale_x != 0)

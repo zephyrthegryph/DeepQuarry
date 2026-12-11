@@ -496,7 +496,7 @@
 		status_adjust(STAT_DEAFENED, deaf)
 
 //pass a negative argument to skip one of the variable
-/mob/living/setEarDamage(damage, deaf)
+/mob/living/setEarDamage(damage as num, deaf)
 	if(damage >= 0)
 		set_ear_damage(damage)
 	if(deaf >= 0)
@@ -988,7 +988,7 @@ READS_AS(/proc/nutrition_of, MOB_KEY_NUTRITION)
 	return isliving(L) && L.body ? L.body.hunger_rate : DEFAULT_HUNGER_FACTOR
 
 /// Sets how fast the mob's body burns nutrition (a species' hunger factor). Nothing before the body exists.
-/proc/set_hunger_rate(mob/living/L, rate)
+/proc/set_hunger_rate(mob/living/L, rate as num)
 	if(L?.body)
 		L.body.hunger_rate = rate
 

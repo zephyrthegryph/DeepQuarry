@@ -207,7 +207,7 @@ READS_AS(/proc/power_of, USES_POWER_KEY)
 //
 
 // Sets the use_power var. The draw is a contribution to the area's demand that reads it, so the write is the whole update.
-/obj/machinery/proc/set_use_power(new_use_power)
+/obj/machinery/proc/set_use_power(new_use_power as num)
 	if(use_power == new_use_power)
 		return
 	use_power = new_use_power

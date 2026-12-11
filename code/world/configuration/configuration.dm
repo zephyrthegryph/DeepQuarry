@@ -81,7 +81,7 @@
 	reload_in_progress = FALSE
 	return TRUE
 
-/datum/controller/configuration/proc/Load(_directory)
+/datum/controller/configuration/proc/Load(_directory as text)
 	if(IsAdminAdvancedProcCall()) //If admin proccall is detected down the line it will horribly break everything.
 		return
 	if(_directory)

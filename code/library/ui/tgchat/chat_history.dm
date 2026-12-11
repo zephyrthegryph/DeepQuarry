@@ -18,7 +18,7 @@
 	resends = new /list(CHAT_HISTORY_SIZE)
 
 /// Keeps message `sequence` (its encoded `text`); the slot's older message goes.
-/datum/chat_history/proc/keep(sequence, text)
+/datum/chat_history/proc/keep(sequence as num, text)
 	var/slot = (sequence % CHAT_HISTORY_SIZE) + 1
 	sequences[slot] = sequence
 	messages[slot] = text

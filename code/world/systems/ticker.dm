@@ -74,7 +74,7 @@ SYSTEM_DEF(ticker)
 /datum/system/ticker/var/tmp/reboot_countdown_left = 0 as num
 
 /// Sets the time left and arms (or, at zero, cancels) the countdown's next announcement.
-/datum/system/ticker/proc/set_reboot_countdown_left(value)
+/datum/system/ticker/proc/set_reboot_countdown_left(value as num)
 	reboot_countdown_left = value
 	tracked_changed(src, nameof(reboot_countdown_left))
 	if(value > 0)

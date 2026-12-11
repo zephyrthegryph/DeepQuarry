@@ -1690,7 +1690,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 
 
 /// Scarred beyond recognition or mended: the owner's visible name follows it (MOB_KEY_IDENTITY).
-/obj/item/organ/external/proc/set_disfigured(value)
+/obj/item/organ/external/proc/set_disfigured(value as num)
 	if(TRACKED_UNCHANGED(disfigured, value))
 		return FALSE
 	disfigured = value

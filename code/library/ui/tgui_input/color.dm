@@ -54,7 +54,7 @@
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state
 	var/tmp/datum/tgui_state/state_static
 
-/datum/tgui_color_picker/New(mob/user, message, title, default, timeout, autofocus, ui_state)
+/datum/tgui_color_picker/New(mob/user, message, title, default, timeout, autofocus, datum/tgui_state/ui_state)
 	src.autofocus = autofocus
 	src.title = title
 	src.default = default

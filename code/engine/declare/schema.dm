@@ -94,7 +94,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/schema)
 	return S
 
 /// A string no longer than max_len; sanitize = names a rule from the closed list.
-/proc/schema_text(max_len = null, sanitize = SANITIZE_NONE, default = null)
+/proc/schema_text(max_len = null, sanitize = SANITIZE_NONE as num, default = null)
 	var/datum/schema/S = new
 	S.kind = SCHEMA_TEXT
 	S.max_len = max_len

@@ -226,7 +226,7 @@ CAPABILITIES(/datum/body)
 /// The Breathing system's report of the last breath (0 = nothing usable,
 /// 1 = normal air). Where the owner is breathing can spoil it further
 /// (/atom/proc/breath_quality_for(): a belly's stale air).
-/datum/body/proc/set_breath_quality(quality)
+/datum/body/proc/set_breath_quality(quality as num)
 	if(!physiology)
 		return
 	var/atom/where = owner?.loc
@@ -242,7 +242,7 @@ CAPABILITIES(/datum/body)
 	invalidate(BODY_DIRTY_PHYSIOLOGY)
 
 /// The Blood system's report of circulating blood volume (fraction of normal).
-/datum/body/proc/note_blood_fraction(fraction)
+/datum/body/proc/note_blood_fraction(fraction as num)
 	if(!physiology || abs(fraction - physiology.blood_fraction) < PHYSIOLOGY_BLOOD_EPSILON)
 		return
 	physiology.blood_fraction = fraction
@@ -321,7 +321,7 @@ CAPABILITIES(/datum/body)
 /mob/living/losebreath()
 	return body?.physiology?.losebreath || 0
 
-/mob/living/set_losebreath(amount)
+/mob/living/set_losebreath(amount as num)
 	var/datum/physiology/P = body?.physiology
 	if(!P)
 		return 0

@@ -1549,7 +1549,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 // The traitor HUD images are made once, when the borg turns syndicate or logs in,
 // and removed on logout or when it stops being syndicate. Never per tick.
 
-/mob/living/silicon/robot/proc/set_syndicate(state)
+/mob/living/silicon/robot/proc/set_syndicate(state as num)
 	state = !!state
 	if(syndicate == state)
 		return

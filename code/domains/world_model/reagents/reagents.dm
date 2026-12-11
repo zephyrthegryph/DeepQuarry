@@ -355,7 +355,7 @@
 		return M.adjust_bodytemperature(min(step, target - current))
 	return 0
 
-/datum/reagent/proc/initialize_data(newdata) // Called when the reagent is created.
+/datum/reagent/proc/initialize_data(list/newdata) // Called when the reagent is created.
 	if(!isnull(newdata))
 		data = newdata
 	// Ensure data is a proper list instance for reagents that declare data = list(...).

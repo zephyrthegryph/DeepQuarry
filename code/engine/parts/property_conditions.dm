@@ -152,7 +152,7 @@ CAPABILITIES(/datum/simulation_condition)
 	rel_set(node, nameof(node.registry_static), registry_static)
 	return node
 
-/datum/simulation_condition_compiler/proc/build(spec, negate = FALSE, datum/simulation_condition/parent = null)
+/datum/simulation_condition_compiler/proc/build(spec, negate = FALSE as num, datum/simulation_condition/parent = null)
 	// all_of(), any_of() and not() over conditions build ("all" | "any" | "not", ...) trees; with no condition among their arguments (all_of() with none
 	// at all) they are requirement parts, read here as the same groups.
 	if(istype(spec, /datum/entry/part/req/negation))

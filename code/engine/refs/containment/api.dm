@@ -279,7 +279,7 @@
 	var/quiet = FALSE as num
 
 /// A grant that skips checks without forcing anything: `skips` SKIP_* bits, for `reason`.
-/proc/skip_authority(skips, reason, quiet = FALSE)
+/proc/skip_authority(skips as num, reason, quiet = FALSE as num)
 	RETURN_TYPE(/datum/authority_grant)
 	var/datum/authority_grant/granted = new
 	granted.mask = NONE
@@ -302,7 +302,7 @@ GLOBAL_DATUM_INIT(authority_dressing, /datum/authority_grant, skip_authority(SKI
 GLOBAL_DATUM_INIT(authority_forced, /datum/authority_grant, skip_authority(SKIP_REQUIREMENTS, "forced by code"))
 
 /// A grant of admin authority: `actor` forces a transfer for `reason`.
-/proc/admin_authority(mob/actor, reason, mask = AUTH_ADMIN)
+/proc/admin_authority(mob/actor, reason, mask = AUTH_ADMIN as num)
 	RETURN_TYPE(/datum/authority_grant)
 	var/datum/authority_grant/granted = new
 	granted.mask = mask

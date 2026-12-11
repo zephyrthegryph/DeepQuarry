@@ -5,7 +5,7 @@
 /datum/reagent/pigment/get_data()
 	return color
 
-/datum/reagent/pigment/initialize_data(newdata)
+/datum/reagent/pigment/initialize_data(newdata as text)
 	if(!isnull(newdata))
 		set_color(newdata)
 	return

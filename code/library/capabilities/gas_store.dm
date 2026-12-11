@@ -28,7 +28,7 @@
  * A gas mixture in the holder's var `var_name` (nameof()), made at init: `volume` litres at `temp` kelvin of `gases`
  * (list(GAS_X = kPa)). volume and temp may be nameof() a holder var.
  */
-/proc/gas_store(var_name, volume = CELL_VOLUME, temp = T20C, list/gases = null, pressure = null)
+/proc/gas_store(var_name, volume = CELL_VOLUME as num, temp = T20C as num, list/gases = null, pressure = null)
 	var/datum/capability/gas_store/C = new
 	C.var_name = var_name
 	C.volume = volume

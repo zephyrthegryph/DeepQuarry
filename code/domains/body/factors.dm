@@ -34,7 +34,7 @@
 	/// "flag" (on/off), "flags" (bitfield).
 	var/format = "points" as text
 
-/datum/body_factor_def/New(id, name, format, desc)
+/datum/body_factor_def/New(id, name, format as text, desc)
 	..()
 	src.id = id
 	src.name = name

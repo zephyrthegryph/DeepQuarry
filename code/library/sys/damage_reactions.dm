@@ -88,7 +88,7 @@ GLOBAL_LIST_EMPTY(projectile_hits)
 
 /// Projectiles matching `kinds` (projectile type paths, or BRUTE / BURN) bounce with `chance` percent (a number, or
 /// a PROC_REF of a holder proc answering it).
-/proc/reflects(list/kinds, chance = 100)
+/proc/reflects(list/kinds, chance = 100 as num)
 	if(!islist(kinds))
 		CRASH("reflects(): kinds must be a list of projectile types or BRUTE / BURN")
 	var/datum/capability/reflects/C = new

@@ -64,7 +64,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/resource)
 	return 0
 
 /// Sets `n` aside: a reservation, or null when there is not enough.
-/datum/resource/proc/reserve(datum/act/op/A, n)
+/datum/resource/proc/reserve(datum/act/op/A, n as num)
 	var/datum/holder = holder_of(A)
 	if(!holder || QDELETED(holder))
 		return null

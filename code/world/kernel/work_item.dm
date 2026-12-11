@@ -118,7 +118,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 CAPABILITIES(/datum/work_item)
 	ref_one(nameof(owner_cache))
 
-/datum/work_item/New(handler, interval = WORK_EVERY_TICK, when = null, members = null, phase = KERNEL_PHASE_P, list/after = null, budget = 0, lane = LANE_SIMULATION, urgent = FALSE, clock = CLOCK_WORLD)
+/datum/work_item/New(handler, interval = WORK_EVERY_TICK as num, when = null, members = null, phase = KERNEL_PHASE_P as num, list/after = null, budget = 0 as num, lane = LANE_SIMULATION as num, urgent = FALSE as num, clock = CLOCK_WORLD as num)
 	..()
 	src.handler = handler
 	src.interval = interval
@@ -282,7 +282,7 @@ CAPABILITIES(/datum/work_item)
 
 /// The fault park's rest is over (the walk saw `next_run` pass): the item runs again, logged. One more fault parks it
 /// again, for twice as long (fault_parks).
-/datum/work_item/proc/fault_revive(now)
+/datum/work_item/proc/fault_revive(now as num)
 	var/msg = "Kernel: work item [key] revived after a fault park ([fault_parks] in a row, [faults] faults in all)."
 	log_world(msg)
 	message_admins(msg)

@@ -163,7 +163,7 @@ GLOBAL_VAR(part_reparenting) //: any
 /// Changes this part's organ_tag, which is its key in its slot and in its
 /// owner's caches.
 SETTER(/obj/item/organ, organ_tag)
-/obj/item/organ/proc/set_organ_tag(new_tag)
+/obj/item/organ/proc/set_organ_tag(new_tag as text)
 	if(TRACKED_UNCHANGED(organ_tag, new_tag))
 		return FALSE
 	var/mob/living/M = owner

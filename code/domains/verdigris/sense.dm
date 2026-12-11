@@ -179,7 +179,7 @@ CAPABILITIES(/datum/sense_sub)
 /// Senses channel `reading` of `mixture` against the increasing `levels` (`stricts`: a list parallel to them, TRUE for a level counted only once the value is
 /// past it): `owner`'s `handler` runs as x(band, was) when the band changes. The subscription is the caller's to hold (owns_many) and to qdel; it follows
 /// the mixture when the turfs register, and is told the band it is in only when that is not the band read here.
-/proc/sense_gas(datum/owner, handler, datum/gas_mixture/mixture, reading, list/levels, list/stricts, hysteresis = -1)
+/proc/sense_gas(datum/owner, handler, datum/gas_mixture/mixture, reading, list/levels, list/stricts, hysteresis = -1 as num)
 	RETURN_TYPE(/datum/sense_sub)
 	var/datum/sense_sub/sub = new
 	rel_set(sub, nameof(sub.owner), owner)
@@ -322,7 +322,7 @@ SYSTEM_DEF(sense)
 	return STEP_PARK
 
 /// Rust reported subscriber `key` in `band` (it was in `was`): its owner's handler runs.
-/datum/system/sense/proc/heard(key, band, was)
+/datum/system/sense/proc/heard(key, band as num, was)
 	records_heard++
 	var/datum/sense_sub/sub = handle_get(subs[key_text(key)])
 	var/datum/target = sub?.owner

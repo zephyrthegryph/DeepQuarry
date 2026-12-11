@@ -290,7 +290,7 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 	rust_register_pipe_topology()
 
 // This sets our piping layer.  Hopefully its cool.
-/obj/machinery/atmospherics/proc/setPipingLayer(new_layer)
+/obj/machinery/atmospherics/proc/setPipingLayer(new_layer as num)
 	if(pipe_flags & (PIPING_DEFAULT_LAYER_ONLY|PIPING_ALL_LAYER))
 		new_layer = PIPING_LAYER_DEFAULT
 	piping_layer = new_layer

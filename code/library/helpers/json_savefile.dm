@@ -11,7 +11,7 @@
 
 GENERAL_PROTECT_DATUM(/datum/json_savefile)
 
-/datum/json_savefile/New(path)
+/datum/json_savefile/New(path as text)
 	src.path = path
 	tree = list()
 	if(path && fexists(path))

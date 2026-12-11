@@ -71,7 +71,7 @@ Thus, the two variables affect pump operation are set in New():
 	if(vg_entity)
 		push_overclocked(volume_pump_input_overclocked())
 
-/obj/machinery/atmospherics/binary/volume_pump/rust_device_stepped(moles, power_w, target_reached)
+/obj/machinery/atmospherics/binary/volume_pump/rust_device_stepped(moles as num, power_w, target_reached)
 	set_last_flow_rate(0)
 	set_last_power_draw(0)
 	if(moles <= 0)
@@ -151,7 +151,7 @@ Thus, the two variables affect pump operation are set in New():
 
 //Radio remote control
 
-/obj/machinery/atmospherics/binary/volume_pump/proc/set_frequency(new_frequency)
+/obj/machinery/atmospherics/binary/volume_pump/proc/set_frequency(new_frequency as num)
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	if(frequency)

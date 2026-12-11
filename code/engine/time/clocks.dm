@@ -91,7 +91,7 @@
 
 /// STAT_RELEVANCE of `E` moved to `level`: the scheduler record's behaviours pick their cadence by it (rec.relevance) and the Rust side mirrors
 /// it; SEQ_KEY_RELEVANCE puts E in or out of the sequences sweeping it (seq_publish()).
-/proc/relevance_changed(datum/E, level)
+/proc/relevance_changed(datum/E, level as num)
 	var/datum/scheduler_record/rec = E.sched_rec
 	if(rec)
 		rec.relevance = level

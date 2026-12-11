@@ -367,7 +367,7 @@
  * when it ran out of budget; a pass that ran its share leaves the sweep open (W.cursor) for the next pass.
  */
 // The kernel clock: a per-sweep timestamp of the scheduler itself, not a per-entity expiry
-/datum/controller/kernel/proc/run_item_spread(datum/work_item/W, datum/owner, limit_abs, now)
+/datum/controller/kernel/proc/run_item_spread(datum/work_item/W, datum/owner, limit_abs, now as num)
 	var/list/members = members_of(W.members)
 	var/count = length(members)
 	if(!W.cursor)

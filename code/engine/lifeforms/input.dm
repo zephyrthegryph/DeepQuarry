@@ -72,7 +72,7 @@
 /// The resolver's lookup (every input event runs it when it resolves, whether it was resolved on arrival or waited in the inbox): the holder's
 /// declared entry for `input`, run with `actor`. A holder proc gets the context; an op key runs through perform_op(). Returns TRUE when a handler took
 /// the input; FALSE when the holder declares none, none accepts, or the handler answered INPUT_FALLTHROUGH, and the caller goes on to the default handling.
-/proc/input_dispatch(atom/holder, mob/actor, input, params = null, atom/over = null, entered = FALSE, list/native = null)
+/proc/input_dispatch(atom/holder, mob/actor, input, params = null, atom/over = null, entered = FALSE as num, list/native = null)
 	if(!holder || QDELETED(holder))
 		return FALSE
 	var/datum/lifeform_plan/P = input_plan_of(holder)

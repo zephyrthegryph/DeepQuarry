@@ -929,7 +929,7 @@ CAPABILITIES(/atom/movable/screen/grid_piece)
 	if(shown)
 		look.overlay(shown)
 
-/atom/movable/screen/grid_piece/proc/show_thing(atom/movable/AM, rotated, fw, fh)
+/atom/movable/screen/grid_piece/proc/show_thing(atom/movable/AM, rotated, fw as num, fh as num)
 	set_shown(cell_grid_thing_appearance(AM, rotated, fw, fh))
 	set_outline_w(fw)
 	set_outline_h(fh)
@@ -970,7 +970,7 @@ CAPABILITIES(/atom/movable/screen/grid_preview)
 	if(ghost)
 		look.overlay(ghost)
 
-/atom/movable/screen/grid_preview/proc/show(atom/movable/AM, rotated, fw, fh, fits)
+/atom/movable/screen/grid_preview/proc/show(atom/movable/AM, rotated, fw as num, fh as num, fits as num)
 	var/mutable_appearance/MA = cell_grid_thing_appearance(AM, rotated, fw, fh)
 	MA.alpha = 140
 	MA.color = fits ? "#a0ffa0" : "#ffa0a0"

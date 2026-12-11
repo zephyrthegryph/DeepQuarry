@@ -240,7 +240,7 @@ CAPABILITIES(/obj/effect/shield)
 		return mover.can_pass_shield(gen())
 	return 1
 
-/obj/effect/shield/proc/set_can_atmos_pass(new_value)
+/obj/effect/shield/proc/set_can_atmos_pass(new_value as num)
 	if(new_value == can_atmos_pass)
 		return
 	can_atmos_pass = new_value

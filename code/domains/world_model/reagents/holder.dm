@@ -30,7 +30,7 @@ CAPABILITIES(/datum/reagents)
 	ref_one(nameof(my_atom))
 
 
-/datum/reagents/New(max = 100, atom/A = null)
+/datum/reagents/New(max = 100 as num, atom/A = null)
 	..()
 	reagent_list = GLOB.reagents_empty_list // ALLOW(ownership): the shared empty sentinel, never written (own_reagent_lists() first)
 	reagent_by_id = reagent_list
@@ -175,7 +175,7 @@ CAPABILITIES(/datum/reagents)
 /* Holder-to-chemical */
 
 /// Adds `amount` units of `id`.
-/datum/reagents/proc/add_reagent(id, amount, data = null, safety = 0, was_from_belly, can_dialysis = TRUE)
+/datum/reagents/proc/add_reagent(id, amount, data = null, safety = 0, was_from_belly as num, can_dialysis = TRUE as num)
 	if(!isnum(amount) || amount <= 0)
 		return 0
 

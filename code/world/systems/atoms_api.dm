@@ -30,7 +30,7 @@
 	return length(deferred_resolvers) > 0
 
 /// Sets the system's initialization state (INITIALIZATION_*; INITIALIZE_IMMEDIATE types borrow INNEW_MAPLOAD while they initialize).
-/datum/system/atoms/proc/change_initialized(state)
+/datum/system/atoms/proc/change_initialized(state as num)
 	initialized = state
 
 /// The system's initialization state (INITIALIZATION_*; TRUE/FALSE-like until it has run).

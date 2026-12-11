@@ -177,7 +177,7 @@
 /obj/item/organ/germs()
 	return germ_level
 
-/obj/item/organ/set_germs(value)
+/obj/item/organ/set_germs(value as num)
 	germ_level = value
 
 /obj/item/organ/adjust_germ_level(amount)		// Unless you're setting germ level directly to 0, use this proc instead

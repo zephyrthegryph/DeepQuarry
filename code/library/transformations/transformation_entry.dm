@@ -379,7 +379,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 		touched?.Add(list(by_product[X.result]))
 
 /// One rule's flyweight from its merged entry, or null (and a report) when it cannot compile.
-/proc/xform_compile(type, datum/entry/E, order, origin)
+/proc/xform_compile(type, datum/entry/E, order as num, origin)
 	RETURN_TYPE(/datum/xform)
 	var/list/arguments = E.args
 	var/datum/xform/X = new

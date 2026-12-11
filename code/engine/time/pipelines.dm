@@ -183,7 +183,7 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 
 /// Stops the frame after the current stage: `return F.abort()`. ABORT_FRAME: nothing idles
 /// this frame (the old early return before ..()); ABORT_REST: the idles already decided stand.
-/datum/work_frame/proc/abort(scope = ABORT_FRAME)
+/datum/work_frame/proc/abort(scope = ABORT_FRAME as num)
 	aborted = scope
 	return STAGE_ABORT
 
@@ -398,7 +398,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 	}
 
 /// Runs one frame of `E` now: every awake stage of its plan, in order.
-/datum/work_pipeline/proc/run_frame(datum/E, dt)
+/datum/work_pipeline/proc/run_frame(datum/E, dt as num)
 	var/datum/scheduler_record/rec = E.sched_rec
 	if(!rec)
 		return
@@ -439,7 +439,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 			F.idle_frames = 0
 
 /// run_frame() for a frame the profiler samples: each stage and the whole frame are timed.
-/datum/work_pipeline/proc/run_frame_profiled(datum/E, dt, datum/scheduler_record/rec, datum/work_frame/F)
+/datum/work_pipeline/proc/run_frame_profiled(datum/E, dt as num, datum/scheduler_record/rec, datum/work_frame/F)
 	var/mode = run_mode
 	var/datum/time_scheduler/sched = rec.sched
 	var/frame_start = TICK_USAGE
@@ -528,7 +528,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 
 /// A scratch frame for a run outside the entity's own frames (on demand, the audit). The scheduler
 /// keeps one free per pipeline; a nested run makes another.
-/datum/work_pipeline/proc/frame_acquire(datum/time_scheduler/sched, datum/E, dt)
+/datum/work_pipeline/proc/frame_acquire(datum/time_scheduler/sched, datum/E, dt as num)
 	var/list/free = sched.free_frames
 	if(length(free) < pipe_idx)
 		free.len = pipe_idx
@@ -698,7 +698,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 		L[w] = 0
 
 /// Sets every stage of `S` idle (TRUE) or awake (FALSE).
-/proc/pipeline_pipe_set_all(datum/work_frame/S, asleep, idle_frames = null)
+/proc/pipeline_pipe_set_all(datum/work_frame/S, asleep, idle_frames = null as num)
 	var/list/bits = S.bits
 	var/n = S.plan.n
 	for(var/w in 1 to length(bits))

@@ -109,7 +109,7 @@ GLOBAL_VAR(act_next_authority)
 	var/reason
 	var/reply
 
-/proc/act_refusal_of(outcome, reason = null, reply = null)
+/proc/act_refusal_of(outcome as num, reason = null, reply = null)
 	RETURN_TYPE(/datum/act_refusal)
 	var/datum/act_refusal/R = new
 	R.outcome = outcome

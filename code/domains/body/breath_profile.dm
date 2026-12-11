@@ -60,7 +60,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/breath_profile)
 
 /// The one writer of does_not_breathe (changeling self-respiration, the nobreathe trait,
 /// xenochimera): the physiology re-reads whether the body breathes.
-/mob/living/carbon/proc/set_does_not_breathe(value)
+/mob/living/carbon/proc/set_does_not_breathe(value as num)
 	value = !!value
 	if(does_not_breathe == value)
 		return

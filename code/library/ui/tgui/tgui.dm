@@ -316,7 +316,7 @@
  *
  * required value bool Enable/disable auto-updating.
  */
-/datum/tgui/proc/set_autoupdate(autoupdate)
+/datum/tgui/proc/set_autoupdate(autoupdate as num)
 	src.autoupdate = autoupdate
 	SStgui.sync_autoupdate(src)
 
@@ -640,7 +640,7 @@
 		status = min(status, parent_ui().status)
 	return prev_status != status
 
-/datum/tgui/proc/set_map_z_level(nz)
+/datum/tgui/proc/set_map_z_level(nz as num)
 	map_z_level = nz
 
 /**

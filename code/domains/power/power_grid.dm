@@ -275,7 +275,7 @@ PROC_SUMMARY(/proc/vg_power_region_read)
 // ---- detached test grids ----------------------------------------------------
 
 /// A detached grid holding `avail` W that Rust never sees (tests). Returns its id.
-/proc/power_test_grid(avail = 0)
+/proc/power_test_grid(avail = 0 as num)
 	var/id = SSmachines.next_test_grid_id()
 	var/datum/power_grid/grid = power_grid(id)
 	grid.set_avail(avail)
@@ -319,7 +319,7 @@ PROC_SUMMARY(/proc/vg_power_region_read)
 CAPABILITIES(/datum/material_power_overlay)
 	owns_one(nameof(material_graph), /datum/material_power_graph)
 
-/datum/material_power_overlay/New(id)
+/datum/material_power_overlay/New(id as num)
 	region_id = id
 	..()
 
