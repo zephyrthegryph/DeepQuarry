@@ -102,8 +102,8 @@
 		return
 	var/list/steps = list(question_step("capability", /datum/prompt/choice, question = "Choose a capability to revoke", title = "Revoke Capability", choices = names))
 	if(mass_remove)
-		steps += TYPE_PROC_REF(/client, vv_revoke_ask_subtypes)
-		steps += TYPE_PROC_REF(/client, vv_revoke_ask_mass)
+		steps += ask_call(TYPE_PROC_REF(/client, vv_revoke_ask_subtypes))
+		steps += ask_call(TYPE_PROC_REF(/client, vv_revoke_ask_mass))
 	ask_admin(/datum/ask_sequence/admin/vv_revoke, target, steps, PROC_REF(vv_capability_revoked), list("mass" = mass_remove))
 	return TRUE
 

@@ -87,7 +87,7 @@ Targeted spells have two useful flags: INCLUDEUSER and SELECTABLE. These are exp
 		return null
 	var/list/steps = list()
 	for(var/i in 1 to max_targets)
-		steps += PROC_REF(ask_next_target)
+		steps += ask_call(PROC_REF(ask_next_target))
 	return steps
 
 /datum/spell/targeted/casts_picked_on_stop()

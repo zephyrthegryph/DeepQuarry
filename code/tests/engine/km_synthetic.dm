@@ -18,7 +18,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/km_synthetic)
 
 /// `user` clicks `target` as if a client had: /atom/Click under its own usr. The user is restored after.
 /proc/km_synthetic_click(mob/user, atom/target)
-	with_actor(user, target, "Click", get_turf(target), "mapwindow.map", "")
+	with_actor(user, target, TYPE_PROC_REF(/atom, Click), list(get_turf(target), "mapwindow.map", ""))
 
 /// A no-op input in the synthetic lane.
 /datum/input_event/synthetic

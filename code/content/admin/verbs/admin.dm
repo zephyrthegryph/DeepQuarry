@@ -3,12 +3,12 @@
 
 /datum/ask_sequence/admin/teleport/initial_steps()
 	return list(
-		TYPE_PROC_REF(/client, teleport_ask_what),
-		TYPE_PROC_REF(/client, teleport_read_what),
+		ask_call(TYPE_PROC_REF(/client, teleport_ask_what)),
+		ask_call(TYPE_PROC_REF(/client, teleport_read_what)),
 		question_step("how", /datum/prompt/choice, question = "Would you like to teleport to a set of a coordinates, or to an atom?", choices = list("coordinates","atom"), buttons = TRUE),
-		TYPE_PROC_REF(/client, teleport_ask_where),
-		TYPE_PROC_REF(/client, teleport_read_where),
-		TYPE_PROC_REF(/client, teleport_do))
+		ask_call(TYPE_PROC_REF(/client, teleport_ask_where)),
+		ask_call(TYPE_PROC_REF(/client, teleport_read_where)),
+		ask_call(TYPE_PROC_REF(/client, teleport_do)))
 
 /client/proc/teleport_ask_what(datum/ask_sequence/admin/teleport/asked)
 	return asked.ask_child(/datum/ask_sequence/picker/vv_pick, "what", list("class" = VV_ATOM_REFERENCE))
