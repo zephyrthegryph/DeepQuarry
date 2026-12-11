@@ -564,3 +564,35 @@ The two builders whose field list is made at run time call the by-name boundary 
 
 The prompt fields recover 105 of the rows; the rest of the 343 stay unproven because some caller passes a value the census cannot
 prove (an untyped local, a by-name read), and the census now names that caller instead of a run-time test hiding it.
+
+## 10. Built: the then() and with_actor() slots (lane 6, 2026-12-11)
+
+The batch after section 9 takes the two guarded callers it left. **`then()` and `adjusts_with()` take a proc-ref slot**, so
+`hook_call()` is a planned dispatcher: a `GLOBAL_PROC_REF` runs as `PLANNED_CALL_GLOBAL`, a `CAP_PROC()` as `PLANNED_CALL(A.cap, ...)` and
+a `PROC_REF` as `PLANNED_CALL(A.holder, ...)`, each bounded by type-infer by the callable names on the holder's or the capability's class.
+`CAP_PROC(x)` stays the one way to name a capability proc; the `proc_slots` lint takes it as a literal and refuses any hand-built
+`"cap:"` text (rule `cap_name`). The tables of handlers keyed by event (`container_events`, `experiment_events`, the material
+container's and the proximity monitor's) now hold built `then()` parts, not names, so every `then()` call site gives a literal.
+**`with_actor(actor, target, proc_ref, list/call_args)`** has a slot and explicit forwarded arguments (`@n` in the slot dispatcher row:
+`arglist()` of list parameter n), so `call_on_owner()`'s name is known; a callback goes through `with_actor_callback()`. The prompt steps
+are `ask_call(PROC_REF(x))` records, and `ask_sequence_begin()`'s, `ask_steps()`'s and `ask_admin()`'s `on_done` / `on_stop` are slots.
+Tests call BYOND's built-in mouse procs through global `test_input_<Proc>()` helpers (the native compiler cannot take a
+`TYPE_PROC_REF(/atom, Click)`).
+
+| measured once at the end | before (section 9) | after |
+|---|---:|---:|
+| by-name calls the solve leaves dynamic (`today-nolists`, `DynamicCall` rows) | 101 | **97** |
+| guarded call sites that rely on the guard (type-infer) | 217 | **212** |
+| `open_call` guarded ceiling (`lint_scopes.toml`) | 188 | **183** |
+| guard overhead in the profiled boot (admission and tables) | 0.87 s of 162.3 s | **0.35 s** of 91.1 s |
+| the dispatch procs' own frames | 0.26 s | 0.12 s |
+| params proven, without / with tests (`typed-locations`) | - / 15 417 of 93 483 | 9 074 of 90 424 / **16 415** of 95 062 |
+
+`hook_call()` no longer appears among the guard's callers; what remains is `build_type_list()` (0.17 s, reached through the shared
+cache's `arglist()`), `op_pure_call()` (0.06 s) and `stat_call()` (0.03 s). The 68 dynamic calls that traced to `with_actor()`'s
+`arglist(args.Copy(4))` are bounded now; 66 of the 97 left trace to **`deferred_run()`'s `arglist(call_args)`** (`code/engine/time/handles.dm`,
+a stored deferred-call spec), the new first unknown, which is also the largest first-unknown site of the whole solve (117 860 locations).
+Left as they were, on purpose: `lookup_read_binding.rebind` and `lazy_field_write` (3 and 2 dynamic calls) read their proc names from
+tables (`spec[...]`, `row[...]`), not from a slot, and `loot_decl.hook` / `map_resolver_info.resolver` are filled from entry arguments.
+The analyzer's one unparsed proc body (`/datum/benchmark/map_plan_cost/Run()`, `new row[1](at)`, the same on master) now makes the
+turf through a local.
