@@ -272,8 +272,7 @@ fn emit(cx: &GenCx, out: &mut GenOut, list: &[&Action], all: &BTreeMap<String, A
         let params: Vec<String> = std::iter::once("datum/holder".to_string()).chain(a.fields.iter().map(|(t, n)| param(t, n))).collect();
         if !a.fixed && !is_op {
             out.blank();
-            out.line(format!("{}/make_notice()", path_of(&a.name)));
-            out.line(format!("	RETURN_TYPE({})", a.notice));
+            out.line(format!("{}/make_notice() as {}", path_of(&a.name), a.notice));
             out.line(format!("	var/{}/N = notice_take({})", a.notice.trim_start_matches('/'), a.notice));
             for (ty, nm) in &a.fields {
                 out.line(format!("	N.{} = {}{}", nm, nm, owned(ty)));
@@ -311,8 +310,7 @@ fn emit_query(out: &mut GenOut, a: &Action) {
     let mut params = vec!["datum/holder".to_string(), "atom/movable/target".to_string(), "mob/actor".to_string()];
     params.extend(a.fields.iter().map(|(t, n)| param(t, n)));
     params.push(format!("query_type = {}", path_of(&a.name)));
-    out.line(format!("/proc/query_{}({})", proc_name(&a.name), params.join(", ")));
-    out.line(format!("\tRETURN_TYPE({})", path_of(&a.name)));
+    out.line(format!("/proc/query_{}({}) as {}", proc_name(&a.name), params.join(", "), path_of(&a.name)));
     out.line(format!("\tif(!ispath(query_type, {}))", path_of(&a.name)));
     out.line("\t\tCRASH(\"query binder needs its declared pooled act type\")");
     out.line("\tif(!holder || !istype(holder, /datum))");

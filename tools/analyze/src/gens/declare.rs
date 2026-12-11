@@ -881,15 +881,12 @@ fn lazy_accessors(cx: &GenCx, out: &mut GenOut) {
         if *test_only {
             out.line(crate::sem::gen::TEST_GUARD);
         }
-        out.line(format!("/proc/{}_peek(datum/H)", feature));
-        out.line(format!("\tRETURN_TYPE({})", ty));
+        out.line(format!("/proc/{}_peek(datum/H) as {}", feature, ty));
         out.line(format!("\treturn lazy_state_peek(H, {})", quote(feature)));
-        out.line(format!("/proc/{}_of(datum/H)", feature));
-        out.line(format!("\tRETURN_TYPE({})", ty));
+        out.line(format!("/proc/{}_of(datum/H) as {}", feature, ty));
         out.line(format!("\treturn lazy_state_peek(H, {}) || lazy_table_make(H, {}, {})", quote(feature), quote(feature), ty));
         // x_view(holder): the state, or the type's shared default row while there is none, so a read macro that wants a datum (COOLDOWN_FINISHED) allocates nothing.
-        out.line(format!("/proc/{}_view(datum/H)", feature));
-        out.line(format!("\tRETURN_TYPE({})", ty));
+        out.line(format!("/proc/{}_view(datum/H) as {}", feature, ty));
         out.line(format!("\treturn {}_peek(H) || lazy_state_default_row({}, {})", feature, quote(feature), ty));
         out.line(format!("/proc/{}_clear(datum/H)", feature));
         out.line(format!("\tlazy_table_clear(H, {})", quote(feature)));
@@ -902,8 +899,7 @@ fn lazy_accessors(cx: &GenCx, out: &mut GenOut) {
         if *test_only {
             out.line(crate::sem::gen::TEST_GUARD);
         }
-        out.line(format!("/proc/{}(datum/H)", name));
-        out.line(format!("\tRETURN_TYPE({})", ty));
+        out.line(format!("/proc/{}(datum/H) as {}", name, ty));
         out.line(format!("\tvar/{}/S", ty.trim_start_matches('/')));
         let var = name.trim_end_matches("_of");
         for (i, (holder, v)) in holders.iter().enumerate() {
@@ -913,8 +909,7 @@ fn lazy_accessors(cx: &GenCx, out: &mut GenOut) {
         }
         out.line(format!("\treturn S || lazy_state_make(H, {}, {})", quote(var), ty));
         // x_peek(holder): the state, or null (the same lookup without the make).
-        out.line(format!("/proc/{}_peek(datum/H)", var));
-        out.line(format!("\tRETURN_TYPE({})", ty));
+        out.line(format!("/proc/{}_peek(datum/H) as {}", var, ty));
         out.line(format!("\tvar/{}/S", ty.trim_start_matches('/')));
         for (i, (holder, v)) in holders.iter().enumerate() {
             out.line(format!("\t{}if(istype(H, {}))", if i == 0 { "" } else { "else " }, holder));
@@ -923,8 +918,7 @@ fn lazy_accessors(cx: &GenCx, out: &mut GenOut) {
         }
         out.line("\treturn S");
         // x_clear(holder): the explicit end of a feature (an omen expires). The state is otherwise kept until the holder dies.
-        out.line(format!("/proc/{}_view(datum/H)", var));
-        out.line(format!("\tRETURN_TYPE({})", ty));
+        out.line(format!("/proc/{}_view(datum/H) as {}", var, ty));
         out.line(format!("\treturn {}_peek(H) || lazy_state_default_row({}, {})", var, quote(var), ty));
         out.line(format!("/proc/{}_clear(datum/H)", var));
         out.line(format!("\tlazy_state_clear(H, {})", quote(var)));
@@ -1121,8 +1115,7 @@ fn section(cx: &GenCx, out: &mut GenOut, caps: &[Cap], globals: &BTreeSet<String
                 }
             }
             let names: Vec<String> = cap.params.iter().map(|(p, _)| p.clone()).collect();
-            out.line(format!("/proc/{}({})", cap.name, names.join(", ")));
-            out.line(format!("\tRETURN_TYPE({})", cap.ty));
+            out.line(format!("/proc/{}({}) as {}", cap.name, names.join(", "), cap.ty));
             out.line(format!("\treturn cap_construct({}, {}, list({}), {})", cap.id, cap.ty, names.join(", "), quote(&names.join(", "))));
             out.line(format!("/datum/capdef_decl/c_{}/spec()", cap.name));
             out.line(format!("\treturn list({}, {}, {}, {}, {}, {})", cap.id, cap.ty, key_expr(&cap.key), cap.stacks.clone().unwrap_or_else(|| "STACK".to_string()), quote(cap.prefix.as_deref().unwrap_or(&cap.name)), quote(&names.join(", "))));
