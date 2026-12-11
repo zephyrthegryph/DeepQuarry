@@ -34,7 +34,7 @@ pub mod by_name;
 mod list_elements;
 mod typed_locations;
 
-use list_elements::ElemLoc;
+use list_elements::{ElemLoc, Why};
 pub use typed_locations::{typed_locations, Sidecar};
 
 /// Why a value's type is not known from declarations.
@@ -352,6 +352,8 @@ struct Census<'s> {
     prefix_bad: Vec<String>,
     /// List locations this pass found an element store it did not prove, or a read that lets the list escape (`list_elements.rs`).
     elem_bad: HashSet<ElemLoc>,
+    /// Why each location in `elem_bad` is there (the sidecar's `#elements blocked` counts).
+    elem_why: HashMap<ElemLoc, BTreeSet<Why>>,
 }
 
 fn path_of(tp: &[String]) -> String {
@@ -1378,6 +1380,14 @@ fn is_keyed_list_literal(e: &Expression) -> bool {
 }
 
 impl<'s> Census<'s> {
+    /// Distrusts list locations' elements, keeping why.
+    pub(in crate::sem) fn note_elem_bad(&mut self, bad: impl IntoIterator<Item = (ElemLoc, Why)>) {
+        for (loc, why) in bad {
+            self.elem_why.entry(loc.clone()).or_default().insert(why);
+            self.elem_bad.insert(loc);
+        }
+    }
+
     fn new(sem: &'s Sem, with_tests: bool, assume_init: bool) -> Self {
         Census {
             sem,
@@ -1405,6 +1415,7 @@ impl<'s> Census<'s> {
             procs_bad: HashSet::new(),
             prefix_bad: Vec::new(),
             elem_bad: HashSet::new(),
+            elem_why: HashMap::new(),
         }
     }
 
@@ -1804,7 +1815,7 @@ impl<'s> Census<'s> {
                         }
                     }
                 }
-                self.elem_bad.extend(elem_bad);
+                self.note_elem_bad(elem_bad);
                 self.field_store(fi, &alts, &AssignOp::Assign, &file, v.value.location.line, origin);
             }
         }
@@ -1898,7 +1909,7 @@ impl<'s> Census<'s> {
         let mut p_procs: Vec<String> = Vec::new();
         let mut p_prefix: Vec<String> = Vec::new();
         let votes = self.param_static.is_some();
-        let mut elem_bad: Vec<ElemLoc> = Vec::new();
+        let mut elem_bad: Vec<(ElemLoc, Why)> = Vec::new();
         {
             let cx = ProcCx { c: self, owner: t, proc_name: pname.to_string(), ordinal, locals, memo: Default::default(), busy: Default::default(), narrow: Default::default() };
             let mut local_judged: Vec<(Verdict, u32, String)> = Vec::new();
@@ -2108,7 +2119,7 @@ impl<'s> Census<'s> {
         self.param_bad.extend(p_bad);
         self.procs_bad.extend(p_procs);
         self.prefix_bad.extend(p_prefix);
-        self.elem_bad.extend(elem_bad);
+        self.note_elem_bad(elem_bad);
         for (target, alts, op, line, keyed) in stores {
             match target {
                 StoreTarget::Field(fi) => {

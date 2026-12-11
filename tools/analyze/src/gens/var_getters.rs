@@ -76,7 +76,6 @@ impl Generator for VarGetters {
         // declaration: PROD, TEST (its type, its file or a `#if defined(UNIT_TESTS)` branch) or BENCH (a benchmark file: only the bench build).
         let mut copied: std::collections::BTreeMap<String, std::collections::BTreeSet<(String, u8)>> = std::collections::BTreeMap::new();
         if let Some(sem) = cx.sem() {
-            let reached = sem.reached_lists();
             let test_types = crate::sem::gen::test_only_types(cx.tree);
             let bench_types = crate::sem::gen::bench_only_types(cx.tree);
             let mut guarded: std::collections::HashMap<String, Vec<bool>> = std::collections::HashMap::new();
@@ -84,7 +83,7 @@ impl Generator for VarGetters {
                 let path = if t.get().path.is_empty() { "/".to_string() } else { t.get().path.clone() };
                 for (n, v) in &t.get().vars {
                     let Some(d) = &v.declaration else { continue };
-                    if !reached.contains(n) && d.var_type.type_path.len() > 1 && d.var_type.type_path[0] == "list" {
+                    if !sem.reached_by_name(&path, n) && d.var_type.type_path.len() > 1 && d.var_type.type_path[0] == "list" {
                         let file = (!d.location.is_builtins()).then(|| sem.file_of(d.location)).flatten();
                         let bench = bench_types.contains(&path) || file.is_some_and(crate::sem::gen::bench_only);
                         let test = test_types.contains(&path)

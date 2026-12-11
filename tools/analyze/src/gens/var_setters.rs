@@ -93,7 +93,6 @@ impl Generator for VarSetters {
         let mut rows: BTreeMap<String, (Vec<(String, Option<String>)>, Vec<(String, Option<String>)>)> = BTreeMap::new();
         // A capability's callback fields take only the names the program gives them (`sem::cap_callbacks`).
         let callbacks = crate::sem::cap_callbacks::callback_fields(&sem);
-        let reached = sem.reached_lists();
         let slot_fields = crate::lints::proc_slots::slot_fields(cx.tree, &sem);
         for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
             let path = t.get().path.clone();
@@ -135,7 +134,7 @@ impl Generator for VarSetters {
                 } else if !as_kind.is_empty() {
                     Some(as_kind.to_string())
                 } else if let Some(elem) =
-                    declared.strip_prefix("/list/").map(|e| format!("/{e}")).filter(|e| !reached.contains(name.as_str()) && checkable(&sem, e))
+                    declared.strip_prefix("/list/").map(|e| format!("/{e}")).filter(|e| !sem.reached_by_name(&path, name) && checkable(&sem, e))
                 {
                     Some(format!("{LIST_OF}{elem}"))
                 } else if declared.is_empty() || !checkable(&sem, &declared) {

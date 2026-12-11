@@ -516,8 +516,12 @@ reaches by name (a string, the name after a `::` in a text such as a relation en
 `set_var_by_name()`: the engine's relation, list-state and per-type lists, `sem/field_census/by_name.rs`) is never element-trusted and
 its by-name branch shares what it is given, as before; every other typed list's by-name branch tests the elements and stores a copy,
 and `get_var_by_name()` / `global_var_by_name()` hand it out as a copy, so an editor changes its copy and writes it back by name
-(`tools/analyze/src/gens/var_getters.rs`). The per-proc name summaries are cached per file by its content (an `incr` store), so a
-`gen` after a body edit walks only the edited files. A raw `X.vars[k]` takes only a literal or `nameof()` key (`lints::byname_read`, a hard ban),
+(`tools/analyze/src/gens/var_getters.rs`). Reach is by owner where the receiver is proven: a name used at `src`'s by-name access (a bare
+`vars[...]` or `set_var_by_name()`), at `global.vars[...]`, or handed to a parameter that reaches through an argument the caller proves
+(its `src`, `global`, or its own parameter, followed through the calls) reaches only the vars of that name whose owner is related to the
+receiver's type; any other receiver, and a name kept with none, reaches every var of the name (fail closed, no run-time check). The sidecar
+header counts why each untrusted list location is untrusted (`#elements blocked`) and how the reached names get in (`#reached names`).
+The per-proc name summaries are cached per file by its content (an `incr` store), so a `gen` after a body edit walks only the edited files. A raw `X.vars[k]` takes only a literal or `nameof()` key (`lints::byname_read`, a hard ban),
 which names the var like any other name value. Six passes on master (before element rows):
 
 | location | proven | declared |

@@ -35,7 +35,7 @@ use std::fmt::Write as _;
 use dreammaker::ast::{Expression, Follow, Term};
 use dreammaker::objtree::TypeRef;
 
-use super::{Census, Decl, ElemLoc, InitKind, Scope, Shape, St, Verdict};
+use super::{Census, Decl, ElemLoc, InitKind, Scope, Shape, St, Verdict, Why};
 use crate::sem::Sem;
 
 /// The locations the previous strict pass did not prove: reads of them are unknown.
@@ -484,11 +484,16 @@ pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
     let mut passes = 0;
     let ps = std::rc::Rc::new(ParamStatic::new(sem, with_tests));
     // The typed lists the program reaches by name: never element-trusted (`by_name.rs`); test code counts, as for the by-name setters.
-    let reached = sem.reached_lists();
     let c = loop {
         passes += 1;
         let mut c = Census::new(sem, with_tests, false);
-        c.elem_bad.extend(c.fields.iter().filter(|f| matches!(f.decl, Decl::List(Some(_))) && reached.contains(&f.name)).map(|f| ElemLoc::Field(f.owner.clone(), f.name.clone())));
+        let named: Vec<(ElemLoc, Why)> = c
+            .fields
+            .iter()
+            .filter(|f| matches!(f.decl, Decl::List(Some(_))) && sem.reached_by_name(&f.owner, &f.name))
+            .map(|f| (ElemLoc::Field(f.owner.clone(), f.name.clone()), Why::ReachedByName))
+            .collect();
+        c.note_elem_bad(named);
         c.strict = Some(strict.clone());
         c.param_static = Some(ps.clone());
         c.run_passes();
@@ -502,6 +507,25 @@ pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
     let mut rows: Vec<String> = Vec::new();
     let (mut f_ok, mut f_all, mut g_ok, mut g_all) = (0, 0, 0, 0);
     let (mut e_ok, mut e_all, mut e_named) = (0, 0, 0);
+    // Why each untrusted list location is: (label -> locations, locations with that reason alone).
+    let mut blocked: BTreeMap<&'static str, (usize, usize)> = BTreeMap::new();
+    let mut block = |unproven: bool, loc: &ElemLoc| {
+        let mut why: Vec<&'static str> = c.elem_why.get(loc).map(|w| w.iter().map(|w| w.label()).collect()).unwrap_or_default();
+        if unproven {
+            why.push("location unproven");
+        }
+        if why.is_empty() {
+            why.push("unrecorded");
+        }
+        let alone = why.len() == 1;
+        for w in why {
+            let e = blocked.entry(w).or_default();
+            e.0 += 1;
+            if alone {
+                e.1 += 1;
+            }
+        }
+    };
     for (i, f) in c.fields.iter().enumerate() {
         if kind_of(&f.decl, f.shape == Shape::Schema).is_none() {
             continue;
@@ -510,12 +534,15 @@ pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
         if global { g_all += 1 } else { f_all += 1 }
         if let Decl::List(Some(e)) = &f.decl {
             e_all += 1;
-            if reached.contains(&f.name) {
+            if sem.reached_by_name(&f.owner, &f.name) {
                 e_named += 1;
             }
-            if field_proven(&c, i).is_some() && !c.elem_bad.contains(&ElemLoc::Field(f.owner.clone(), f.name.clone())) {
+            let loc = ElemLoc::Field(f.owner.clone(), f.name.clone());
+            if field_proven(&c, i).is_some() && !c.elem_bad.contains(&loc) {
                 e_ok += 1;
                 rows.push(if global { format!("E\tG\t{}\t{e}", f.name) } else { format!("E\tF\t{}\t{}\t{e}", f.owner, f.name) });
+            } else {
+                block(field_proven(&c, i).is_none(), &loc);
             }
         }
         if let Some(k) = field_proven(&c, i) {
@@ -541,9 +568,12 @@ pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
             }
             if let Decl::List(Some(e)) = d {
                 e_all += 1;
-                if *ok && !pf.filtered.contains(n) && !c.elem_bad.contains(&ElemLoc::Local(owner.clone(), pname.clone(), *ord, n.clone())) {
+                let loc = ElemLoc::Local(owner.clone(), pname.clone(), *ord, n.clone());
+                if *ok && !pf.filtered.contains(n) && !c.elem_bad.contains(&loc) {
                     e_ok += 1;
                     rows.push(format!("E\tL\t{owner}\t{pname}\t{ord}\t{n}\t{e}"));
+                } else {
+                    block(!*ok || pf.filtered.contains(n), &loc);
                 }
             }
         }
@@ -588,6 +618,19 @@ pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
     let _ = writeln!(text, "#source analyze sem typed-locations; tests {}; {passes} strict passes", if with_tests { "included" } else { "left out" });
     for (k, ok, all) in &counts {
         let _ = writeln!(text, "#proven {k} {ok} of {all}");
+    }
+    for (why, (n, alone)) in &blocked {
+        let _ = writeln!(text, "#elements blocked {why}: {n} (alone {alone})");
+    }
+    // How the reached names get in, by the proc that keeps them or takes them (the 16 commonest).
+    let mut how: BTreeMap<&str, usize> = BTreeMap::new();
+    for h in sem.name_facts().how.values() {
+        *how.entry(h.as_str()).or_default() += 1;
+    }
+    let mut how: Vec<(&str, usize)> = how.into_iter().collect();
+    how.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+    for (h, n) in how.iter().take(16) {
+        let _ = writeln!(text, "#reached names {h}: {n}");
     }
     let _ = writeln!(text, "#params: a typed parameter is proven when every argument any call that can reach it gives it is (ParamStatic)");
     let _ = writeln!(

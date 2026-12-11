@@ -380,10 +380,10 @@ impl Sem {
         self.var_decl_unrecorded(ty, name)
     }
 
-    /// Which global vars change after boot: a function of the model, built once for every engine.
-    /// The `var/list/T` names the program reaches by name, test code included (`field_census::by_name`): a function of the model.
-    pub fn reached_lists(&self) -> &std::collections::BTreeSet<String> {
-        &self.name_facts().reached
+    /// Whether the program reaches the `var/list/T` var `name` declared on `owner` (`/` for a global) by name, test code included
+    /// (`field_census::by_name`): a function of the model.
+    pub fn reached_by_name(&self, owner: &str, name: &str) -> bool {
+        self.name_facts().reaches(self, owner, name)
     }
 
     /// The reached set with the semantic record's name filter (`field_census::by_name::name_facts`).

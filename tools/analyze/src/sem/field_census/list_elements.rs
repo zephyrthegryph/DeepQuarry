@@ -34,6 +34,42 @@ pub(in crate::sem) enum ElemLoc {
     Param(String, String),
 }
 
+/// Why a list location's elements are not trusted (the sidecar's `#elements blocked` counts).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(in crate::sem) enum Why {
+    /// The program reaches the var by name (`by_name.rs`).
+    ReachedByName,
+    /// A whole store of the list is not a list made here of proven members, null, or a trusted list of the same element type.
+    WholeStore,
+    /// A `for (x in ...)` variable: each element of another list is stored into it.
+    LoopVar,
+    /// An element store (`L[i] =`, `+=`, `Add`, ...) is not proven to fit.
+    ElementStore,
+    /// The list is read as a whole value that something may keep (stored, passed, returned, put in a list).
+    Escapes,
+    /// A list method that may add anything.
+    OtherMethod,
+    /// An assignment operator other than the judged ones.
+    OtherOperator,
+    /// Something follows the list other than an index, `.len`, `!` or a method (a field read, a `:` access).
+    OtherFollow,
+}
+
+impl Why {
+    pub(in crate::sem) fn label(self) -> &'static str {
+        match self {
+            Why::ReachedByName => "reached by name",
+            Why::WholeStore => "whole store",
+            Why::LoopVar => "loop variable",
+            Why::ElementStore => "element store",
+            Why::Escapes => "escapes",
+            Why::OtherMethod => "other method",
+            Why::OtherOperator => "other operator",
+            Why::OtherFollow => "other follow",
+        }
+    }
+}
+
 /// List methods that add no element and keep the list where it is.
 const READ_METHODS: &[&str] = &["Find", "FindLast", "Remove", "RemoveAll", "Cut", "Swap", "Copy", "Join"];
 
@@ -133,7 +169,7 @@ impl<'a, 's> ProcCx<'a, 's> {
     }
 
     /// Judges one statement's own expressions (not its nested blocks') for the list locations they store into or let escape.
-    pub(super) fn elem_stmt(&self, st: &Statement, bad: &mut Vec<ElemLoc>) {
+    pub(super) fn elem_stmt(&self, st: &Statement, bad: &mut Vec<(ElemLoc, Why)>) {
         match st {
             Statement::Return(Some(e)) | Statement::Throw(e) => self.elem_expr(e, true, bad),
             Statement::Var(v) => {
@@ -152,7 +188,7 @@ impl<'a, 's> ProcCx<'a, 's> {
                 // The loop stores each element of its list into the variable: not a list made here.
                 let var = Expression::Base { term: Box::new(dreammaker::ast::Spanned::new(Default::default(), Term::Ident(fl.name.to_string()))), follow: Box::new([]) };
                 if let Some((loc, _)) = self.elem_loc(&var) {
-                    bad.push(loc);
+                    bad.push((loc, Why::LoopVar));
                 }
                 if let Some(l) = &fl.in_list {
                     self.elem_expr(l, false, bad);
@@ -180,12 +216,12 @@ impl<'a, 's> ProcCx<'a, 's> {
     }
 
     /// A field's initializer or a type's override of it: a whole store of the list.
-    pub(super) fn elem_field_init(&self, fi: usize, value: &Expression, bad: &mut Vec<ElemLoc>) {
+    pub(super) fn elem_field_init(&self, fi: usize, value: &Expression, bad: &mut Vec<(ElemLoc, Why)>) {
         let f = &self.c.fields[fi];
         match &f.decl {
             Decl::List(Some(elem)) => {
                 if !self.whole_store_ok(elem, value) {
-                    bad.push(ElemLoc::Field(f.owner.clone(), f.name.clone()));
+                    bad.push((ElemLoc::Field(f.owner.clone(), f.name.clone()), Why::WholeStore));
                 }
                 let same = self.elem_loc(value).is_some_and(|(_, e)| &e == elem);
                 self.elem_expr(value, !same, bad);
@@ -197,7 +233,7 @@ impl<'a, 's> ProcCx<'a, 's> {
     /// A call's arguments: each is a whole store into its parameter when the parameter declares an element type, and a trusted list of
     /// that same type passed to it does not escape while the parameter keeps its own element trust (the previous pass's). Any other
     /// argument is kept by the callee.
-    fn elem_args(&self, proc: &str, args: &[Expression], bad: &mut Vec<ElemLoc>) {
+    fn elem_args(&self, proc: &str, args: &[Expression], bad: &mut Vec<(ElemLoc, Why)>) {
         let ps = self.c.param_static.as_deref();
         for (i, a) in args.iter().enumerate() {
             let (param, value) = match a {
@@ -216,7 +252,7 @@ impl<'a, 's> ProcCx<'a, 's> {
             if let (Some(p), Some(elem)) = (param, elem) {
                 let loc = ElemLoc::Param(proc.to_string(), p);
                 if !self.whole_store_ok(&elem, value) {
-                    bad.push(loc.clone());
+                    bad.push((loc.clone(), Why::WholeStore));
                 }
                 let held = self.c.strict.as_ref().is_some_and(|st| st.elems.contains(&loc));
                 escaping = held || !self.elem_loc(value).is_some_and(|(_, e)| e == elem);
@@ -225,12 +261,12 @@ impl<'a, 's> ProcCx<'a, 's> {
         }
     }
 
-    fn elem_local_init(&self, name: &str, value: &Expression, bad: &mut Vec<ElemLoc>) {
+    fn elem_local_init(&self, name: &str, value: &Expression, bad: &mut Vec<(ElemLoc, Why)>) {
         let var = Expression::Base { term: Box::new(dreammaker::ast::Spanned::new(Default::default(), Term::Ident(name.into()))), follow: Box::new([]) };
         match self.elem_loc(&var) {
             Some((loc, elem)) => {
                 if !self.whole_store_ok(&elem, value) {
-                    bad.push(loc);
+                    bad.push((loc, Why::WholeStore));
                 }
                 let same = self.elem_loc(value).is_some_and(|(_, e)| e == elem);
                 self.elem_expr(value, !same, bad);
@@ -240,7 +276,7 @@ impl<'a, 's> ProcCx<'a, 's> {
     }
 
     /// Walks `e`; `escaping`: its value is kept by whatever takes it (stored, passed, returned, put in another list).
-    pub(super) fn elem_expr(&self, e: &Expression, escaping: bool, bad: &mut Vec<ElemLoc>) {
+    pub(super) fn elem_expr(&self, e: &Expression, escaping: bool, bad: &mut Vec<(ElemLoc, Why)>) {
         match e {
             Expression::BinaryOp { op, lhs, rhs } => {
                 let pass = matches!(op, BinaryOp::And | BinaryOp::Or) && escaping;
@@ -257,14 +293,14 @@ impl<'a, 's> ProcCx<'a, 's> {
         }
     }
 
-    fn elem_assign(&self, op: AssignOp, lhs: &Expression, rhs: &Expression, bad: &mut Vec<ElemLoc>) {
+    fn elem_assign(&self, op: AssignOp, lhs: &Expression, rhs: &Expression, bad: &mut Vec<(ElemLoc, Why)>) {
         // The whole list stored.
         if let Some((loc, elem)) = self.elem_loc(lhs) {
             self.elem_receivers(lhs, bad);
             match op {
                 AssignOp::Assign | AssignOp::AndAssign | AssignOp::OrAssign => {
                     if !self.whole_store_ok(&elem, rhs) {
-                        bad.push(loc);
+                        bad.push((loc, Why::WholeStore));
                     }
                     let same = self.elem_loc(rhs).is_some_and(|(_, e)| e == elem);
                     self.elem_expr(rhs, !same, bad);
@@ -273,14 +309,14 @@ impl<'a, 's> ProcCx<'a, 's> {
                     let v = self.eval(rhs);
                     let ok = if v.iter().any(|s| matches!(s, St::List(_))) { self.lists_fit(&elem, &v) } else { self.elem_fits(&elem, &v) };
                     if !ok {
-                        bad.push(loc);
+                        bad.push((loc, Why::ElementStore));
                     }
                     // A list operand gives its elements, not itself; anything else is kept as an element.
                     self.elem_expr(rhs, !v.iter().all(|s| matches!(s, St::List(_) | St::Null)), bad);
                 }
                 AssignOp::SubAssign | AssignOp::BitAndAssign => self.elem_expr(rhs, false, bad),
                 _ => {
-                    bad.push(loc);
+                    bad.push((loc, Why::OtherOperator));
                     self.elem_expr(rhs, true, bad);
                 }
             }
@@ -300,7 +336,7 @@ impl<'a, 's> ProcCx<'a, 's> {
                         _ => false,
                     };
                     if !ok {
-                        bad.push(loc);
+                        bad.push((loc, Why::ElementStore));
                     }
                     self.elem_expr(ix, true, bad);
                     self.elem_expr(rhs, true, bad);
@@ -313,7 +349,7 @@ impl<'a, 's> ProcCx<'a, 's> {
     }
 
     /// The parts of a store target other than the location itself: its receiver's own reads and any index or argument in them.
-    fn elem_receivers(&self, target: &Expression, bad: &mut Vec<ElemLoc>) {
+    fn elem_receivers(&self, target: &Expression, bad: &mut Vec<(ElemLoc, Why)>) {
         if let Expression::Base { term, follow } = target {
             if !follow.is_empty() {
                 let recv = Expression::Base { term: term.clone(), follow: follow[..follow.len() - 1].to_vec().into_boxed_slice() };
@@ -322,7 +358,7 @@ impl<'a, 's> ProcCx<'a, 's> {
         }
     }
 
-    fn elem_base(&self, whole: &Expression, term: &Box<dreammaker::ast::Spanned<Term>>, follow: &[dreammaker::ast::Spanned<Follow>], escaping: bool, bad: &mut Vec<ElemLoc>) {
+    fn elem_base(&self, whole: &Expression, term: &Box<dreammaker::ast::Spanned<Term>>, follow: &[dreammaker::ast::Spanned<Follow>], escaping: bool, bad: &mut Vec<(ElemLoc, Why)>) {
         // The term's own arguments.
         match &term.elem {
             Term::Expr(inner) => self.elem_expr(inner, escaping || !follow.is_empty(), bad),
@@ -394,7 +430,7 @@ impl<'a, 's> ProcCx<'a, 's> {
                         "Splice" => args.get(2..).unwrap_or(&[]),
                         m if READ_METHODS.contains(&m) => &[],
                         _ => {
-                            bad.push(loc.clone());
+                            bad.push((loc.clone(), Why::OtherMethod));
                             &[]
                         }
                     };
@@ -402,12 +438,12 @@ impl<'a, 's> ProcCx<'a, 's> {
                         let v = self.eval(a);
                         let ok = if v.iter().any(|s| matches!(s, St::List(_))) { self.lists_fit(&elem, &v) } else { self.elem_fits(&elem, &v) };
                         if !ok {
-                            bad.push(loc.clone());
+                            bad.push((loc.clone(), Why::ElementStore));
                         }
                     }
                 }
-                Some(_) => bad.push(loc),
-                None if escaping => bad.push(loc),
+                Some(_) => bad.push((loc, Why::OtherFollow)),
+                None if escaping => bad.push((loc, Why::Escapes)),
                 None => {}
             }
         }

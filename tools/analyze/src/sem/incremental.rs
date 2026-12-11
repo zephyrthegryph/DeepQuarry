@@ -315,7 +315,7 @@ fn collect_in(sem: &Sem, only: Option<&HashSet<String>>, filter: &NameFilter) ->
         if super::field_census::by_name::boundary_file(f) {
             return None;
         }
-        filter.line(&p.ty().get().path, &super::field_census::by_name::summarize(p.name(), p.get(), &builtin))
+        filter.line(&p.ty().get().path, &super::field_census::by_name::summarize(p.name(), p.ty().get().path.is_empty(), p.get(), &builtin))
     });
     for ((_, f), line) in procs.iter().zip(summaries) {
         if let Some(line) = line {
