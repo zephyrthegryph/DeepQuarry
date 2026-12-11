@@ -160,7 +160,8 @@ impl Vm {
         let obj = host.new_object(ty).map_err(Trap::Runtime)?;
         let (proc, pc, src, usr, args) = {
             let f = &fib.frames[idx as usize];
-            (f.proc, f.pc, f.src.clone(), f.usr.clone(), f.args[..f.passed.min(f.args.len())].to_vec())
+            let args = fib.args_of(idx as usize);
+            (f.proc, f.pc, f.src.clone(), f.usr.clone(), args[..(f.passed as usize).min(args.len())].to_vec())
         };
         // The nearest debug markers before the running instruction give the source line (0x85 line, 0x84 file).
         let (mut file, mut line) = (None, None);
@@ -195,14 +196,15 @@ impl Vm {
     }
 
     pub(crate) fn args_list<H: Host>(&mut self, host: &mut H, fib: &mut Fiber) -> Value {
-        let f = Vm::frame(fib);
-        if let Some(l) = f.args_list {
+        if let Some(l) = Vm::frame(fib).args_list() {
             return Value::List(l);
         }
-        let items = f.args[..f.passed.min(f.args.len())].to_vec();
+        let k = fib.frames.len() - 1;
+        let args = fib.args_of(k);
+        let items = args[..(fib.frames[k].passed as usize).min(args.len())].to_vec();
         let id = host.lists().alloc_items(items);
         // The frame holds its `args` list (a frame place: not counted while the fiber runs, let go with the frame).
-        Vm::frame(fib).args_list = Some(id);
+        Vm::frame(fib).cold(&mut self.cold_pool).args_list = Some(id);
         Value::List(id)
     }
 
@@ -213,8 +215,8 @@ impl Vm {
 
     fn read_var_raw<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, var: &VarRef) -> Result<Value, Trap> {
         match var {
-            VarRef::Local(i) => Ok(Vm::frame(fib).locals.get(*i as usize).cloned().unwrap_or(Value::Null)),
-            VarRef::Arg(i) => Ok(Vm::frame(fib).args.get(*i as usize).cloned().unwrap_or(Value::Null)),
+            VarRef::Local(i) => Ok(fib.local(*i as usize).cloned().unwrap_or(Value::Null)),
+            VarRef::Arg(i) => Ok(fib.arg(*i as usize).cloned().unwrap_or(Value::Null)),
             VarRef::Global(g) => Ok(self.globals.get(g.index()).cloned().unwrap_or(Value::Null)),
             VarRef::Dot => Ok(Vm::frame(fib).dot.clone()),
             VarRef::Src => Ok(Vm::frame(fib).src.clone()),
@@ -427,8 +429,8 @@ impl Vm {
 
     pub(crate) fn read_place<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, place: &Place) -> Result<Value, Trap> {
         match place {
-            Place::Local(i) => Ok(Vm::frame(fib).locals.get(*i).cloned().unwrap_or(Value::Null)),
-            Place::Arg(i) => Ok(Vm::frame(fib).args.get(*i).cloned().unwrap_or(Value::Null)),
+            Place::Local(i) => Ok(fib.local(*i).cloned().unwrap_or(Value::Null)),
+            Place::Arg(i) => Ok(fib.arg(*i).cloned().unwrap_or(Value::Null)),
             Place::Global(i) => Ok(self.globals.get(*i).cloned().unwrap_or(Value::Null)),
             Place::Dot => Ok(Vm::frame(fib).dot.clone()),
             Place::Src => Ok(Vm::frame(fib).src.clone()),
@@ -445,20 +447,10 @@ impl Vm {
     pub(crate) fn write_place<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, place: &Place, v: Value) -> Result<(), Trap> {
         match place {
             Place::Local(i) => {
-                let depth = fib.frames.len();
-                let f = Vm::frame(fib);
-                if *i >= f.locals.len() {
-                    f.locals.resize(*i + 1, Value::Null);
-                }
-                self.store_var(host, f, depth, false, *i, v);
+                self.store_var(host, fib, false, *i, v);
             }
             Place::Arg(i) => {
-                let depth = fib.frames.len();
-                let f = Vm::frame(fib);
-                if *i >= f.args.len() {
-                    f.args.resize(*i + 1, Value::Null);
-                }
-                self.store_var(host, f, depth, true, *i, v);
+                self.store_var(host, fib, true, *i, v);
             }
             Place::Global(i) => {
                 if *i >= self.globals.len() {

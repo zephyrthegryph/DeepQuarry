@@ -138,33 +138,77 @@ pub(crate) struct TryFrame {
 pub(crate) struct Frame {
     pub proc: ProcId,
     pub pc: usize,
-    pub locals: Vec<Value>,
-    pub args: Vec<Value>,
-    pub passed: usize,
-    pub args_list: Option<ListId>,
+    /// Where the frame's locals start in the fiber's slot region ([`Fiber::slots`]); its `nargs` arguments follow its `nlocals`
+    /// locals, and the next frame's slots follow them (aot-10: one frame shape, no vector per call).
+    pub slots: u32,
+    pub nlocals: u32,
+    pub nargs: u32,
+    pub passed: u32,
+    pub flag: bool,
     pub src: Value,
     pub usr: Value,
     pub dot: Value,
     pub cache: Value,
     pub cache_key: Value,
-    pub cache_saved: Vec<Value>,
-    pub key_saved: Vec<Value>,
-    pub flag: bool,
     pub eval: Value,
-    pub iter: Option<IterState>,
-    pub iter_saved: Vec<Option<IterState>>,
-    pub tries: Vec<TryFrame>,
     pub base: usize,
     pub mode: RetMode,
     /// The frame clock tick at which this frame was pushed ([`crate::list::Counts::clock`]): the frame under it has been frozen
     /// since, so it holds nothing made at this tick or later.
     pub pushed_at: u64,
+    /// What few frames use (an `args` list, the register save stacks, loops, `try`): made on first use ([`Frame::cold`]).
+    pub cold: Option<Box<Cold>>,
+}
+
+/// The parts of a frame most calls never touch (aot-10), out of line so a frame is small to push and pop.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Cold {
+    pub args_list: Option<ListId>,
+    pub cache_saved: Vec<Value>,
+    pub key_saved: Vec<Value>,
+    pub iter: Option<IterState>,
+    pub iter_saved: Vec<Option<IterState>>,
+    pub tries: Vec<TryFrame>,
+}
+
+impl Frame {
+    /// The frame's cold part, made on first use (from `pool`, [`Vm::cold_pool`]).
+    #[inline]
+    pub(crate) fn cold(&mut self, pool: &mut Vec<Box<Cold>>) -> &mut Cold {
+        self.cold.get_or_insert_with(|| pool.pop().unwrap_or_default())
+    }
+
+    #[inline]
+    pub(crate) fn args_list(&self) -> Option<ListId> {
+        self.cold.as_ref().and_then(|c| c.args_list)
+    }
+
+    #[inline]
+    pub(crate) fn has_tries(&self) -> bool {
+        self.cold.as_ref().is_some_and(|c| !c.tries.is_empty())
+    }
+
+    #[inline]
+    pub(crate) fn iter(&mut self) -> Option<&mut IterState> {
+        self.cold.as_mut().and_then(|c| c.iter.as_mut())
+    }
+
+    /// The register save stacks (cache, then key), empty when the frame has none.
+    #[inline]
+    pub(crate) fn saved(&self) -> (&[Value], &[Value]) {
+        match &self.cold {
+            Some(c) => (&c.cache_saved, &c.key_saved),
+            None => (&[], &[]),
+        }
+    }
 }
 
 /// One DM thread.
 #[derive(Debug, Default)]
 pub struct Fiber {
     pub(crate) frames: Vec<Frame>,
+    /// Every frame's locals and arguments, outermost first ([`Frame::slots`]).
+    pub(crate) slots: Vec<Value>,
     pub(crate) stack: Vec<Value>,
     /// Fibers created by `spawn` since the last call to [`Fiber::take_spawned`]:
     /// `(delay in ticks, fiber)`.
@@ -187,6 +231,90 @@ impl Fiber {
     }
     pub fn is_finished(&self) -> bool {
         self.frames.is_empty()
+    }
+
+    /// Frame `k`'s locals.
+    #[inline]
+    pub(crate) fn locals_of(&self, k: usize) -> &[Value] {
+        let f = &self.frames[k];
+        let s = f.slots as usize;
+        &self.slots[s..s + f.nlocals as usize]
+    }
+
+    /// Frame `k`'s arguments.
+    #[inline]
+    pub(crate) fn args_of(&self, k: usize) -> &[Value] {
+        let f = &self.frames[k];
+        let s = f.slots as usize + f.nlocals as usize;
+        &self.slots[s..s + f.nargs as usize]
+    }
+
+    /// The running frame's local `i`.
+    #[inline]
+    pub(crate) fn local(&self, i: usize) -> Option<&Value> {
+        let f = self.frames.last()?;
+        if i < f.nlocals as usize { self.slots.get(f.slots as usize + i) } else { None }
+    }
+
+    /// The running frame's argument `i`.
+    #[inline]
+    pub(crate) fn arg(&self, i: usize) -> Option<&Value> {
+        let f = self.frames.last()?;
+        if i < f.nargs as usize { self.slots.get(f.slots as usize + f.nlocals as usize + i) } else { None }
+    }
+
+    #[inline]
+    pub(crate) fn local_mut(&mut self, i: usize) -> Option<&mut Value> {
+        let f = self.frames.last()?;
+        if i < f.nlocals as usize { self.slots.get_mut(f.slots as usize + i) } else { None }
+    }
+
+    #[inline]
+    pub(crate) fn arg_mut(&mut self, i: usize) -> Option<&mut Value> {
+        let f = self.frames.last()?;
+        if i < f.nargs as usize { self.slots.get_mut(f.slots as usize + f.nlocals as usize + i) } else { None }
+    }
+
+    /// The running frame's local `i`, the frame grown to hold it (null) if it has fewer.
+    pub(crate) fn local_grown(&mut self, i: usize) -> &mut Value {
+        let f = self.frames.last_mut().expect("no frame");
+        if i >= f.nlocals as usize {
+            // The running frame's slots end the region: its arguments move up.
+            let at = f.slots as usize + f.nlocals as usize;
+            let more = i + 1 - f.nlocals as usize;
+            self.slots.splice(at..at, std::iter::repeat_n(Value::Null, more));
+            f.nlocals = (i + 1) as u32;
+        }
+        let at = f.slots as usize + i;
+        &mut self.slots[at]
+    }
+
+    /// The running frame's argument `i`, the frame grown to hold it (null) if it has fewer.
+    pub(crate) fn arg_grown(&mut self, i: usize) -> &mut Value {
+        let f = self.frames.last_mut().expect("no frame");
+        let at = f.slots as usize + f.nlocals as usize;
+        if i >= f.nargs as usize {
+            self.slots.resize(at + i + 1, Value::Null);
+            f.nargs = (i + 1) as u32;
+        }
+        &mut self.slots[at + i]
+    }
+
+    /// The running frame and its locals and arguments, borrowed apart.
+    #[inline]
+    pub(crate) fn top_parts(&mut self) -> (&mut Frame, &mut [Value], &mut [Value]) {
+        let f = self.frames.last_mut().expect("no frame");
+        let (s, nl, na) = (f.slots as usize, f.nlocals as usize, f.nargs as usize);
+        let (locals, args) = self.slots[s..s + nl + na].split_at_mut(nl);
+        (f, locals, args)
+    }
+
+    /// Pops the running frame; its slots go too (the caller has let go of what they held).
+    #[inline]
+    pub(crate) fn pop_frame(&mut self) -> Option<Frame> {
+        let f = self.frames.pop()?;
+        self.slots.truncate(f.slots as usize);
+        Some(f)
     }
 }
 
@@ -259,6 +387,8 @@ pub struct Vm {
     /// Emptied local and argument vectors of returned frames, reused by the next frames ([`Vm::take_vec`]): a call allocates
     /// nothing once the pool is warm.
     pub(crate) vec_pool: Vec<Vec<Value>>,
+    /// Frames' cold parts given back ([`Vm::recycle_cold`]), for the next frame that needs one ([`Frame::cold`]).
+    pub(crate) cold_pool: Vec<Box<Cold>>,
     /// Types numbered in depth-first preorder (`type_pre[t]`, the last number in `t`'s subtree `type_last[t]`): `t` descends from
     /// `of` when `pre[of] <= pre[t] <= last[of]`. `u32::MAX` for a type no root reaches (then [`Vm::is_subtype`] walks parents).
     type_pre: Vec<u32>,
@@ -477,6 +607,7 @@ impl Vm {
             host_usr: None,
             proc_defaults: Vec::new(),
             vec_pool: Vec::new(),
+            cold_pool: Vec::new(),
             type_pre: Vec::new(),
             type_last: Vec::new(),
             text_buf: Vec::new(),
@@ -949,15 +1080,15 @@ impl Vm {
         if !outer_ok {
             let mut part = OuterPart { key: key.clone().unwrap_or_default(), counts: Default::default(), seen: Default::default() };
             let mut pending: Vec<crate::ids::ListId> = Vec::new();
-            let values: Vec<Value> = fib.frames[..k]
-                .iter()
-                .flat_map(|f| {
-                    f.locals
+            let values: Vec<Value> = (0..k)
+                .flat_map(|j| {
+                    let f = &fib.frames[j];
+                    fib.locals_of(j)
                         .iter()
-                        .chain(f.args.iter())
+                        .chain(fib.args_of(j).iter())
                         .chain([&f.src, &f.usr, &f.dot, &f.cache, &f.cache_key, &f.eval])
                         .cloned()
-                        .chain(f.args_list.map(Value::List))
+                        .chain(f.args_list().map(Value::List))
                 })
                 .chain(fib.stack[..outer_stack_end].iter().cloned())
                 .collect();
@@ -980,15 +1111,15 @@ impl Vm {
     /// References to `want` from the innermost frames `frames[k..]`, the stack above `stack_from`, and the lists only they reach.
     #[allow(clippy::too_many_arguments)]
     fn count_inner<H: Host>(&mut self, host: &mut H, fib: &Fiber, k: usize, stack_from: usize, want: (bool, u32), heap_seen: &crate::fxhash::FxHashSet<u32>, outer_seen: &crate::fxhash::FxHashSet<u32>) -> usize {
-        let values: Vec<Value> = fib.frames[k..]
-            .iter()
-            .flat_map(|f| {
-                f.locals
+        let values: Vec<Value> = (k..fib.frames.len())
+            .flat_map(|j| {
+                let f = &fib.frames[j];
+                fib.locals_of(j)
                     .iter()
-                    .chain(f.args.iter())
+                    .chain(fib.args_of(j).iter())
                     .chain([&f.src, &f.usr, &f.dot, &f.cache, &f.cache_key, &f.eval])
                     .cloned()
-                    .chain(f.args_list.map(Value::List))
+                    .chain(f.args_list().map(Value::List))
             })
             .chain(fib.stack[stack_from.min(fib.stack.len())..].iter().cloned())
             .collect();
@@ -1070,6 +1201,18 @@ impl Vm {
 
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn push_frame<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, proc: ProcId, src: Value, usr: Value, args: Vec<Value>, mode: RetMode) {
+        let n = args.len();
+        let mut args = args;
+        fib.stack.extend(args.drain(..));
+        self.recycle_vec(args);
+        self.push_frame_stack(host, fib, proc, src, usr, n, mode);
+    }
+
+    /// Push a frame for `proc` whose `n` arguments are the top of the value stack: they move from there into the frame's slots
+    /// (aot-10: a positional call takes no vector).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn push_frame_stack<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, proc: ProcId, src: Value, usr: Value, n: usize, mode: RetMode) {
+        let at = fib.stack.len() - n;
         if self.census_at == Some(proc) && self.errors_at_census.is_none() {
             self.errors_at_census = Some(self.counters.errors.clone());
         }
@@ -1085,7 +1228,7 @@ impl Vm {
                     Value::Num(n) => format!("{n}"),
                     other => other.kind_name().to_string(),
                 };
-                eprintln!("[bvm-call] {path} src {} args {:?}", show(&src), args.iter().map(show).collect::<Vec<_>>());
+                eprintln!("[bvm-call] {path} src {} args {:?}", show(&src), fib.stack[at..].iter().map(show).collect::<Vec<_>>());
             }
         }
         if self.profile {
@@ -1097,16 +1240,16 @@ impl Vm {
         }
         let Some(d) = &self.proc_defaults[i] else { unreachable!("built above") };
         let nparams = d.params.len();
-        let mut locals = self.vec_pool.pop().unwrap_or_default();
-        locals.extend_from_slice(&d.locals);
-        let passed = args.len();
-        let mut args = args;
-        if passed < nparams {
-            args.extend_from_slice(&d.params[passed..]);
+        let slots = fib.slots.len();
+        fib.slots.extend_from_slice(&d.locals);
+        let nlocals = d.locals.len();
+        fib.slots.extend(fib.stack.drain(at..));
+        if n < nparams {
+            fib.slots.extend_from_slice(&d.params[n..]);
         }
-        debug_assert!(args.len() >= nparams);
+        let nargs = n.max(nparams);
         #[cfg(feature = "infer-check")]
-        for (i, a) in args.iter().take(nparams).enumerate() {
+        for (i, a) in fib.slots[slots + nlocals..].iter().take(nparams).enumerate() {
             crate::infercheck::note(host, crate::infercheck::Place::Arg(proc, i as u32), a);
         }
         // The frame's places (arguments, `src`, `usr`) are not counted while the fiber runs (`lifetime.rs`); a fiber that waits
@@ -1119,25 +1262,21 @@ impl Vm {
         fib.frames.push(Frame {
             proc,
             pc: 0,
-            locals,
-            args,
-            passed,
-            args_list: None,
+            slots: slots as u32,
+            nlocals: nlocals as u32,
+            nargs: nargs as u32,
+            passed: n as u32,
+            flag: false,
             cache: src.clone(),
             src,
             usr,
             dot: Value::Null,
             cache_key: Value::Null,
-            cache_saved: Vec::new(),
-            key_saved: Vec::new(),
-            flag: false,
             eval: Value::Null,
-            iter: None,
-            iter_saved: Vec::new(),
-            tries: Vec::new(),
             base: fib.stack.len(),
             mode,
             pushed_at,
+            cold: None,
         });
     }
 
@@ -1166,6 +1305,20 @@ impl Vm {
         if v.capacity() != 0 && v.capacity() <= POOL_VEC_MAX && self.vec_pool.len() < POOL_MAX {
             v.clear();
             self.vec_pool.push(v);
+        }
+    }
+
+    /// Give a frame's cold part back: what it held is dropped now, its vectors' room is kept for the next frame that needs one.
+    #[inline]
+    pub(crate) fn recycle_cold(&mut self, mut c: Box<Cold>) {
+        if self.cold_pool.len() < POOL_MAX {
+            c.args_list = None;
+            c.cache_saved.clear();
+            c.key_saved.clear();
+            c.iter = None;
+            c.iter_saved.clear();
+            c.tries.clear();
+            self.cold_pool.push(c);
         }
     }
 
@@ -1593,15 +1746,18 @@ impl Vm {
                         let mut tail = fib.frames.split_off(k);
                         let base = tail[0].base;
                         let stack = fib.stack.split_off(base);
+                        let first = tail[0].slots;
+                        let slots = fib.slots.split_off(first as usize);
                         for f in tail.iter_mut() {
                             f.base -= base;
+                            f.slots -= first;
                         }
                         match std::mem::replace(&mut tail[0].mode, RetMode::Discard) {
                             RetMode::Push => fib.stack.push(Value::Null),
                             RetMode::Discard => {}
                             RetMode::PushValue(v) => fib.stack.push(v),
                         }
-                        let mut sleeper = Fiber { frames: tail, stack, spawned: Vec::new(), uid: fiber_uid(), parked: false, waiting: fib.waiting.take() };
+                        let mut sleeper = Fiber { frames: tail, slots, stack, spawned: Vec::new(), uid: fiber_uid(), parked: false, waiting: fib.waiting.take() };
                         Self::park(host, &mut sleeper);
                         fib.spawned.push((d.max(0.0), sleeper));
                     }
@@ -1633,10 +1789,11 @@ impl Vm {
                         };
                         let named = |n: StrId| String::from_utf8_lossy(image.string(n)).into_owned();
                         let mut line = format!("  src {}", show(&f.src));
-                        for (i, a) in f.args.iter().enumerate() {
+                        let k = fib.frames.len() - 1;
+                        for (i, a) in fib.args_of(k).iter().enumerate() {
                             line.push_str(&format!(" | {}={}", def.params.get(i).map_or(String::new(), |p| named(p.name)), show(a)));
                         }
-                        for (i, l) in f.locals.iter().enumerate() {
+                        for (i, l) in fib.locals_of(k).iter().enumerate() {
                             line.push_str(&format!(" | {}={}", def.locals.get(i).map_or(String::new(), |p| named(p.name)), show(l)));
                         }
                         eprintln!("[bvm-err]{line}");
@@ -1652,7 +1809,7 @@ impl Vm {
                 }
                 let caller = fib.frames.len().checked_sub(2).and_then(|i| fib.frames.get(i)).map_or(u32::MAX, |f| f.proc.index() as u32);
                 *self.counters.errors.entry((proc.index() as u32, pc, caller, msg.clone())).or_insert(0) += 1;
-                if fib.frames.iter().any(|f| !f.tries.is_empty()) {
+                if fib.frames.iter().any(Frame::has_tries) {
                     *self.errors_caught.entry((proc.index() as u32, pc, caller, msg.clone())).or_insert(0) += 1;
                     let v = host.runtime_exception(&msg);
                     let _ = self.unwind(host, fib, v);
@@ -1661,7 +1818,7 @@ impl Vm {
                 }
             }
             Err(Trap::Throw(v)) => {
-                if fib.frames.iter().any(|f| !f.tries.is_empty()) {
+                if fib.frames.iter().any(Frame::has_tries) {
                     let _ = self.unwind(host, fib, v);
                 } else {
                     // DreamDaemon logs a thrown non-exception with an empty message.
@@ -1688,6 +1845,7 @@ impl Vm {
 
     fn fatal(&mut self, fib: &mut Fiber, proc: ProcId, pc: usize, message: String, unimplemented: Option<u32>) -> VmError {
         fib.frames.clear();
+        fib.slots.clear();
         fib.stack.clear();
         VmError { message, proc: Some(proc), pc, unimplemented }
     }
@@ -1695,7 +1853,7 @@ impl Vm {
     /// Unwind to the nearest `try`; `Err(value)` if there is none.
     fn unwind<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, value: Value) -> Result<(), Value> {
         while let Some(frame) = fib.frames.last_mut() {
-            if let Some(t) = frame.tries.pop() {
+            if let Some(t) = frame.cold.as_mut().and_then(|c| c.tries.pop()) {
                 frame.pc = t.handler;
                 fib.stack.truncate(t.stack_len);
                 fib.stack.push(value);
@@ -1704,7 +1862,8 @@ impl Vm {
             let base = frame.base;
             if let Some(mut f) = fib.frames.pop() {
                 let top = fib.frames.len();
-                self.release_frame_places(host, &mut f, top);
+                self.release_frame_places(host, &mut f, &fib.slots, top);
+                fib.slots.truncate(f.slots as usize);
             }
             fib.stack.truncate(base);
         }
@@ -1720,7 +1879,8 @@ impl Vm {
             None => std::mem::replace(&mut frame.dot, Value::Null),
         };
         infer_note!(host, crate::infercheck::Place::Ret(frame.proc), &value);
-        self.release_frame_places(host, &mut frame, top);
+        self.release_frame_places(host, &mut frame, &fib.slots, top);
+        fib.slots.truncate(frame.slots as usize);
         // The value given back leaves the frame's places too (`.` or a `return x` of a local): when nothing counts it, the next
         // instruction's pass sees it on the caller's stack (or gone, for a discarded call).
         if matches!(value, Value::Obj(_) | Value::List(_)) {
@@ -1740,12 +1900,11 @@ impl Vm {
                 eprintln!("[bvm-ret] {path} src {} -> {}", show(&frame.src), show(&value));
             }
         }
-        let Frame { locals, args, base, mode, cache_saved, key_saved, .. } = frame;
+        let Frame { base, mode, cold, .. } = frame;
         fib.stack.truncate(base);
-        self.recycle_vec(locals);
-        self.recycle_vec(args);
-        self.recycle_vec(cache_saved);
-        self.recycle_vec(key_saved);
+        if let Some(c) = cold {
+            self.recycle_cold(c);
+        }
         let frame_mode = mode;
         // The frame's stack part and registers went: a pass is due if the last one kept something for them.
         self.statement_boundary(host, fib);
@@ -1771,13 +1930,13 @@ impl Vm {
         while fib.frames.last().is_some_and(|f| matches!(f.src, Value::Obj(o) if host.is_deleted(o))) {
             let mut frame = fib.frames.pop().expect("checked above");
             let top = fib.frames.len();
-            self.release_frame_places(host, &mut frame, top);
+            self.release_frame_places(host, &mut frame, &fib.slots, top);
+            fib.slots.truncate(frame.slots as usize);
             fib.stack.truncate(frame.base);
-            let Frame { locals, args, cache_saved, key_saved, mode, .. } = frame;
-            self.recycle_vec(locals);
-            self.recycle_vec(args);
-            self.recycle_vec(cache_saved);
-            self.recycle_vec(key_saved);
+            let Frame { mode, cold, .. } = frame;
+            if let Some(c) = cold {
+                self.recycle_cold(c);
+            }
             if fib.frames.is_empty() {
                 return Ok(Step::Done(Value::Null));
             }
@@ -1998,13 +2157,17 @@ impl Vm {
                 let delay = d.as_num().unwrap_or(0.0);
                 let after = target(insn, 0);
                 let mut child_frame = Self::frame(fib).clone();
+                let slots = fib.slots[child_frame.slots as usize..].to_vec();
                 child_frame.base = 0;
+                child_frame.slots = 0;
                 child_frame.mode = RetMode::Discard;
-                child_frame.tries.clear();
-                child_frame.iter = None;
-                child_frame.iter_saved.clear();
+                if let Some(c) = child_frame.cold.as_mut() {
+                    c.tries.clear();
+                    c.iter = None;
+                    c.iter_saved.clear();
+                }
                 // The copy holds what the frame holds (spawn copies the locals): it waits parked, which counts its places.
-                let mut child = Fiber { frames: vec![child_frame], stack: Vec::new(), spawned: Vec::new(), uid: fiber_uid(), parked: false, waiting: None };
+                let mut child = Fiber { frames: vec![child_frame], slots, stack: Vec::new(), spawned: Vec::new(), uid: fiber_uid(), parked: false, waiting: None };
                 Self::park(host, &mut child);
                 Self::frame(fib).pc = after;
                 fib.spawned.push((delay, child));
@@ -2014,21 +2177,25 @@ impl Vm {
                 let handler = target(insn, 0);
                 let f = Self::frame(fib);
                 let start = f.pc;
-                f.tries.push(TryFrame { start, handler, stack_len });
+                f.cold(&mut self.cold_pool).tries.push(TryFrame { start, handler, stack_len });
             }
             0x12e => {
                 let f = Self::frame(fib);
-                f.tries.pop();
+                if let Some(c) = f.cold.as_mut() {
+                    c.tries.pop();
+                }
                 f.pc = target(insn, 0);
             }
             0x12f => {
                 let to = target(insn, 0);
                 let f = Self::frame(fib);
-                while let Some(t) = f.tries.last() {
-                    if to >= t.start && to < t.handler {
-                        break;
+                if let Some(c) = f.cold.as_mut() {
+                    while let Some(t) = c.tries.last() {
+                        if to >= t.start && to < t.handler {
+                            break;
+                        }
+                        c.tries.pop();
                     }
-                    f.tries.pop();
                 }
                 f.pc = to;
             }
@@ -2109,13 +2276,10 @@ impl Vm {
             0x15b => {
                 let f = Self::frame(fib);
                 let c = f.cache_key.clone();
-                if f.key_saved.capacity() == 0 {
-                    f.key_saved = self.vec_pool.pop().unwrap_or_default();
-                }
-                f.key_saved.push(c);
+                f.cold(&mut self.cold_pool).key_saved.push(c);
             }
             0x15c => {
-                let v = Self::frame(fib).key_saved.pop().ok_or_else(|| Trap::Runtime("cache key save stack underflow".into()))?;
+                let v = Self::frame(fib).cold.as_mut().and_then(|c| c.key_saved.pop()).ok_or_else(|| Trap::Runtime("cache key save stack underflow".into()))?;
                 self.set_cache_key(host, fib, v);
             }
             0x13d | 0x13e => {
@@ -2407,14 +2571,14 @@ impl Vm {
                 }
                 // The loop holds its snapshot of the items (and the list a key/value loop reads) until it ends.
                 Self::count_iter(host, &state);
-                let old = Self::frame(fib).iter.replace(state);
+                let old = Self::frame(fib).cold(&mut self.cold_pool).iter.replace(state);
                 Self::drop_iter(host, old);
             }
             0x53 => {
                 let roots = self.category_roots;
                 let next = loop {
                     let f = Self::frame(fib);
-                    let (v, mask) = match &mut f.iter {
+                    let (v, mask) = match f.iter() {
                         Some(it) if it.pos < it.items.len() => {
                             let v = it.items[it.pos].clone();
                             it.pos += 1;
@@ -2425,7 +2589,7 @@ impl Vm {
                     if mask != 0 && Self::category_of(host, &roots, &self.image, &v) & mask == 0 {
                         continue;
                     }
-                    if let Some(it) = &mut Self::frame(fib).iter {
+                    if let Some(it) = Self::frame(fib).iter() {
                         it.last = v.clone();
                     }
                     break Some(v);
@@ -2447,14 +2611,14 @@ impl Vm {
                 }
             }
             0x54 => {
-                let f = Self::frame(fib);
-                let cur = f.iter.take();
-                f.iter_saved.push(cur);
+                let c = Self::frame(fib).cold(&mut self.cold_pool);
+                let cur = c.iter.take();
+                c.iter_saved.push(cur);
             }
             0x55 => {
-                let f = Self::frame(fib);
-                let restored = f.iter_saved.pop().unwrap_or(None);
-                let old = std::mem::replace(&mut f.iter, restored);
+                let c = Self::frame(fib).cold(&mut self.cold_pool);
+                let restored = c.iter_saved.pop().unwrap_or(None);
+                let old = std::mem::replace(&mut c.iter, restored);
                 Self::drop_iter(host, old);
             }
             0x17e => {
@@ -2462,8 +2626,7 @@ impl Vm {
                     return Err(Trap::Runtime("bad IterPairValue operand".into()));
                 };
                 let (pairs, last) = {
-                    let f = Self::frame(fib);
-                    match &f.iter {
+                    match Self::frame(fib).iter() {
                         Some(it) => (it.pairs, it.last.clone()),
                         None => (None, Value::Null),
                     }

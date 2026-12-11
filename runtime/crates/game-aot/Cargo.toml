@@ -77,3 +77,5 @@ rustydream-game-aot-s63 = { path = "../game-aot-s63" }
 # The corpus test runs the bodies on the conformance host, which needs its helper table (`aot::AotHost`).
 rustydream-bvm = { path = "../bvm", features = ["conformance-aot"] }
 byond-dmb = { path = "../../../tools/dmb" }
+# The call-cost test reads the micro-benchmark build itself.
+rustydream-image = { path = "../image" }

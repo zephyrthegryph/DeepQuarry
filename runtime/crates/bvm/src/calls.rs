@@ -137,6 +137,22 @@ impl Vm {
         Ok(())
     }
 
+    /// [`Vm::enter`] for a positional call whose `n` arguments are the top of the value stack: they move into the frame without
+    /// a vector (aot-10). A replaced proc takes the general path.
+    pub(crate) fn enter_stack<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, proc: ProcId, src: Value, n: usize) -> Result<(), Trap> {
+        let base = fib.frames.last().map(|f| f.base).unwrap_or(0);
+        if fib.stack.len() < base + n {
+            return Err(Trap::Runtime("value stack underflow".into()));
+        }
+        if fib.frames.len() >= self.max_depth || self.repl.slot(proc).is_some() {
+            let args = self.pop_args_pooled(fib, n)?;
+            return self.enter(host, fib, proc, src, CallArgs { pos: args, named: Vec::new() }, RetMode::Push);
+        }
+        let usr = fib.frames.last().map(|f| f.usr.clone()).unwrap_or(Value::Null);
+        self.push_frame_stack(host, fib, proc, src, usr, n, RetMode::Push);
+        Ok(())
+    }
+
     fn finish_call(fib: &mut Fiber, result: Value) {
         fib.stack.push(result);
     }
@@ -681,7 +697,7 @@ impl Vm {
             }
             0x2c | 0x2d | 0xc9 => {
                 let args = match op {
-                    0x2c => CallArgs::positional(Vm::frame(fib).args.clone()),
+                    0x2c => CallArgs::positional(fib.args_of(fib.frames.len() - 1).to_vec()),
                     0x2d => {
                         let n = word(insn, 0) as usize;
                         CallArgs::positional(Vm::popn(fib, n)?)
@@ -695,7 +711,7 @@ impl Vm {
             }
             0x2e | 0x2f | 0xca => {
                 let args = match op {
-                    0x2e => CallArgs::positional(Vm::frame(fib).args.clone()),
+                    0x2e => CallArgs::positional(fib.args_of(fib.frames.len() - 1).to_vec()),
                     0x2f => {
                         let n = word(insn, 0) as usize;
                         CallArgs::positional(Vm::popn(fib, n)?)
