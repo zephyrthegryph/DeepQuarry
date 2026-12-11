@@ -3101,6 +3101,15 @@ fn narrowings(cond: &Expression, positive: bool, out: &mut Vec<(String, St)>) {
                             _ => return,
                         },
                         ("ispath", 2) => St::Path,
+                        // The by-name boundary's element test (`code/host/helpers/_lists.dm`): a list whose every element is the type or
+                        // null. The by-name setter stores it shared (`list_elements.rs`).
+                        ("list_elements_are", 2) => match args[1].as_term() {
+                            Some(Term::Prefab(p)) => match prefab_abs(p) {
+                                Some(t) => St::List(Some(t)),
+                                None => return,
+                            },
+                            _ => return,
+                        },
                         ("ismob", 1) => St::Obj("/mob".into()),
                         ("isobj", 1) => St::Obj("/obj".into()),
                         ("isturf", 1) => St::Obj("/turf".into()),
