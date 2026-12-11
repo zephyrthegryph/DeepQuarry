@@ -291,7 +291,7 @@
 	var/obj/item/circuitboard/sound_board = own(variant_new(VARIANT(/obj/item/circuitboard/autolathe), T))
 	TEST_ASSERT(!edible_trash_item(sound_board), "any other board is not")
 	var/obj/machinery/computer/message_monitor/console = allocate(/obj/machinery/computer/message_monitor, T)
-	TEST_ASSERT_EQUAL(initial(console.circuit), VARIANT(/obj/item/circuitboard/message_monitor), "a machine names its circuit by reference")
+	TEST_ASSERT_EQUAL(machine_rules_of(console).circuit_type, VARIANT(/obj/item/circuitboard/message_monitor), "a machine names its circuit by reference")
 	var/obj/item/circuitboard/board = console.circuit
 	TEST_ASSERT(istype(board), "the circuit is a real board")
 	TEST_ASSERT(variant_is(board, VARIANT(/obj/item/circuitboard/message_monitor)), "and is the row's board")
