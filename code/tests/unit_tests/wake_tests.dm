@@ -8,7 +8,7 @@
  * The wake test for any sleeper (a sleeper behaviour, after() timers): with its input held steady `D` must stay asleep,
  * and after `change` runs it must wake within `ticks`. Returns null on success or the failure.
  */
-/proc/wake_test(datum/D, list/change, ticks = 4)
+/proc/wake_test(datum/D, datum/callback/change, ticks = 4)
 	pipeline_trace(D)
 	test_ticks(ticks)
 	// Settle first: a wake already queued before the steady window (the test's own setup) lands
@@ -19,7 +19,7 @@
 	if(pipeline_traced_count(D) != before)
 		pipeline_untrace(D)
 		return "[D.type] woke while its input held steady"
-	deferred_run(change)
+	change.Invoke()
 	// Wakes ride the scheduler's lanes and deadline share: under a busy test world give them a
 	// little longer than `ticks` before calling one lost.
 	var/after = before
@@ -115,7 +115,7 @@
 	var/obj/machinery/camera/C = allocate(/obj/machinery/camera, test_floor())
 	TEST_ASSERT(!after_pending(C, "camera_timer_token"), "an idle camera has a timer")
 	TEST_ASSERT_NULL(C.sleep_violation(), "an idle camera is not asleep")
-	var/failure = wake_test(C, deferred_call(src, PROC_REF(emp_camera_briefly), C), 20)
+	var/failure = wake_test(C, CALLBACK(src, PROC_REF(emp_camera_briefly), C), 20)
 	TEST_ASSERT(!failure, failure)
 	TEST_WAIT_UNTIL(!C.emp_held(), 80)
 	TEST_ASSERT(!C.emp_held(), "the camera did not recover at the end of its EMP")
