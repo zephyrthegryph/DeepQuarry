@@ -15,7 +15,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use dreammaker::ast::{AssignOp, Block, Expression, Follow, Statement, Term};
+use dreammaker::ast::{AssignOp, BinaryOp, Block, Expression, Follow, Statement, Term};
 
 use crate::lint::{Cx, Lint, Meta, Policy, Registry, RuleMeta, ScanKind, Sink};
 use crate::tree::{Tree, CODE_DM};
@@ -30,6 +30,7 @@ static META: Meta = Meta {
     policy: Policy::Hard,
     rules: &[
         RuleMeta { name: "unproven", hint: "a proc-ref slot takes PROC_REF(x) / TYPE_PROC_REF(T, x) / GLOBAL_PROC_REF(x), null, or the calling proc's own proc-ref slot (PROC_SLOT()); name the proc where it is written, or call a name computed at run time through the guard (call_named())" },
+        RuleMeta { name: "cap_name", hint: "a capability proc's name is written only as CAP_PROC(x): never build a \"cap:\" text by hand" },
         RuleMeta { name: "semantic_model", hint: "repair the parsed environment; proc-ref slots cannot be judged without the semantic model" },
     ],
     allow: &[],
@@ -97,6 +98,9 @@ fn proc_ref(e: &Expression) -> bool {
     if let Expression::TernaryOp { if_, else_, .. } = e {
         return (proc_ref(if_) || is_null(if_)) && (proc_ref(else_) || is_null(else_));
     }
+    if cap_proc(e) {
+        return true;
+    }
     if let Some(Term::Prefab(p)) = e.as_term() {
         return p.path.iter().any(|(_, n)| n == "proc" || n == "verb");
     }
@@ -104,6 +108,53 @@ fn proc_ref(e: &Expression) -> bool {
     let [a] = args else { return false };
     let Some(Term::Prefab(p)) = crate::sem::ast::strip_parens(a).as_term() else { return false };
     p.path.iter().any(|(_, n)| n == "proc" || n == "verb")
+}
+
+/// `CAP_PROC(x)`: `"cap:" + PROC_REF(x)`, a proc of the capability datum named by a literal (the dispatcher strips the prefix).
+fn cap_proc(e: &Expression) -> bool {
+    let Expression::BinaryOp { op: BinaryOp::Add, lhs, rhs } = crate::sem::ast::strip_parens(e) else { return false };
+    cap_prefix(lhs) && !cap_proc(rhs) && proc_ref(rhs)
+}
+
+/// The bare `"cap:"` text.
+fn cap_prefix(e: &Expression) -> bool {
+    matches!(crate::sem::ast::strip_parens(e).as_term(), Some(Term::String(s)) if s.as_str() == "cap:")
+}
+
+/// Every "cap:" name written by hand: a `"cap:x"` text, a `"cap:[x]"` interpolation, or `"cap:" + v` where v is not a proc reference.
+/// CAP_PROC(x) is the only way to write one (the "cap:" branches of the dispatchers then reach only procs the code names).
+pub fn hand_built_cap_names(sem: &crate::sem::Sem) -> Vec<(String, u32, String)> {
+    let mut out = Vec::new();
+    let mut judge = |e: &Expression, file: &str, line: u32, out: &mut Vec<(String, u32, String)>| {
+        let bad = match e {
+            Expression::Base { term, .. } => match &term.elem {
+                Term::String(s) => s.starts_with("cap:") && s.len() > 4,
+                Term::InterpString(first, _) => first.starts_with("cap:"),
+                _ => false,
+            },
+            Expression::BinaryOp { op: BinaryOp::Add, lhs, rhs } => cap_prefix(lhs) && !proc_ref(rhs),
+            _ => false,
+        };
+        if bad {
+            out.push((file.to_string(), line, "a \"cap:\" name built by hand: write CAP_PROC(x)".to_string()));
+        }
+    };
+    for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+        for tp in t.get().procs.values() {
+            for v in &tp.value {
+                let Some(code) = v.code.as_ref() else { continue };
+                let Some(file) = sem.file_of(v.location) else { continue };
+                crate::sem::ast::walk_block(code, &mut |e, line| judge(e, file, line, &mut out));
+            }
+        }
+        for (_, tv) in t.get().vars.iter() {
+            let Some(e) = tv.value.expression.as_ref() else { continue };
+            let Some(file) = sem.file_of(tv.value.location) else { continue };
+            let line = tv.value.location.line;
+            crate::sem::ast::walk_expr(e, &mut |x| judge(x, file, line, &mut out));
+        }
+    }
+    out
 }
 
 fn is_null(e: &Expression) -> bool {
@@ -115,6 +166,9 @@ fn is_null(e: &Expression) -> bool {
 pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String)>, usize) {
     let slots = declared_slots(tree, sem);
     let fields = slot_fields(tree, sem);
+    // A capability's callback field (`on_wire(cut = PROC_REF(x))` then `then(cut)` in its entries()): a closed set of the names its
+    // constructor calls give it, enforced at the by-name boundary (`sem::cap_callbacks`), so it is as good as the literals themselves.
+    let callbacks = crate::sem::cap_callbacks::callback_fields(sem);
     let mut out = Vec::new();
     let mut seen = 0usize;
     if slots.is_empty() {
@@ -150,7 +204,10 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
                         if !want.slots.iter().any(|(_, n)| n == param) {
                             continue;
                         }
-                        let forwarded = crate::sem::ast::as_ident(crate::sem::ast::strip_parens(value)).is_some_and(|id| own.contains(&id));
+                        let forwarded = crate::sem::ast::as_ident(crate::sem::ast::strip_parens(value)).is_some_and(|id| {
+                            own.contains(&id)
+                                || (!path.is_empty() && callbacks.keys().any(|(o, f)| f == id && (path == *o || sem.is_subtype(&path, o))))
+                        });
                         if !(proc_ref(value) || is_null(value) || forwarded) {
                             out.push((file.to_string(), line, format!("{name}({param} = ...) is given a value that is not PROC_REF(), null or a proc-ref slot of {pname}()")));
                         }
@@ -400,6 +457,9 @@ impl Lint for ProcSlots {
         let (found, seen) = unproven(cx.tree, &sem);
         for (file, line, what) in found {
             out.site_in_msg("unproven", &file, line as usize, what);
+        }
+        for (file, line, what) in hand_built_cap_names(&sem) {
+            out.site_in_msg("cap_name", &file, line as usize, what);
         }
         out.note(format!(
             "proc_slots: {seen} calls of {} slot proc(s): {}",

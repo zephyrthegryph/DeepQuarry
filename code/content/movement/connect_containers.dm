@@ -5,7 +5,7 @@
 /datum/connect_containers
 	/// Who the connection hooks are made for (their procs are called).
 	var/datum/listener
-	/// An assoc list of /datum/notice path -> proc ref (on listener) to hook onto each container.
+	/// An assoc list of /datum/notice path -> then(PROC_REF(x)) (on listener) to hook onto each container.
 	var/list/connections
 	/**
 	 * The atom being tracked. The datum deletes itself if the tracked is deleted.
@@ -68,7 +68,7 @@ CAPABILITIES(/datum/connect_containers)
 	for(var/atom/movable/container as anything in get_nested_locs(moved_thing))
 		observe(container, /datum/notice/moved, src, then(PROC_REF(on_moved)))
 		for(var/event_path in connections)
-			observe(container, event_path, listener, then(connections[event_path]))
+			observe(container, event_path, listener, connections[event_path])
 
 /datum/connect_containers/proc/unregister_hooks(atom/movable/location)
 	if(!ismovable(location))

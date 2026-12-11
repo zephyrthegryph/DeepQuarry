@@ -98,7 +98,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 /obj/item/dogborg/sleeper/proc/setup_destructive_analysis()
 	if(analyzer) //Destructive analysis
 		var/static/list/destructive_events = list(
-			/datum/notice/machinery_destructive_scan = TYPE_PROC_REF(/datum/experiment_handler, try_run_destructive_experiment),
+			/datum/notice/machinery_destructive_scan = then(TYPE_PROC_REF(/datum/experiment_handler, try_run_destructive_experiment)),
 		)
 		new /datum/experiment_handler(src, \
 			config_mode = EXPERIMENT_CONFIG_ALTCLICK, \

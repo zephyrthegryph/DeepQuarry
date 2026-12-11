@@ -70,12 +70,14 @@ GLOBAL_VAR_INIT(hook_serial, 0)
 /// a listener splits). x(datum/act/A) runs on the hook's holder (on the listener for an observe()), may write the act's typed fields and does not take the
 /// action over. An accumulator: every adjusts_with of the action runs, in order, so flags from several listeners combine.
 /proc/adjusts_with(handler, when = null)
+	PROC_SLOT(handler)
 	return entry_make(ENTRY_ADJUSTS, null, list("with" = handler, "when" = when))
 
 /// then(PROC_REF(x), checks = /datum/act/y): calls x(datum/act/A). CAP_PROC(x) names a proc of the capability datum. `checks` is an op effect's declaration of the
 /// world action it starts (the op engine pre-checks it; a hook ignores it).
 /// `early` (an op effect only): the effect runs before the op's other effects, in declaration order among the early ones (a shock a touch takes first).
 /proc/then(handler, checks = null, early = FALSE)
+	PROC_SLOT(handler)
 	if(isnull(handler))
 		declare_report("then(): no handler: this part would run nothing") // a PROC_REF held in an unset var, say
 		return null
@@ -494,13 +496,15 @@ PROC_SUMMARY(/proc/hook_call) // vars[] / call() dispatcher: the walk cannot ent
 	try
 		// A GLOBAL_PROC_REF is a /proc path, which ispath() does not count as a path: tested as "not text", or it fell through to
 		// call(holder, /proc/x)(A), whose runtime no try above it catches (the fault escaped act_resolve() and left the act checked out).
+		// handler is then()'s or adjusts_with()'s proc-ref slot: a PROC_REF(), GLOBAL_PROC_REF() or CAP_PROC() literal (the proc_slots lint), so
+		// no guard: runtime/crates/type-infer bounds each branch by the callable names on the holder's or the capability's class.
 		if(!istext(handler))
-			. = call(handler)(A)
+			. = PLANNED_CALL_GLOBAL(handler)(A)
 		else if(copytext(handler, 1, 5) == "cap:")
-			. = call_named(A.cap, copytext(handler, 5), A)
+			. = PLANNED_CALL(A.cap, copytext(handler, 5))(A)
 		else
 			var/datum/run_on = A.holder
-			. = call_named(run_on, handler, A)
+			. = PLANNED_CALL(run_on, handler)(A)
 	catch(var/exception/fault)
 		act_unwind(depth, chain_len, "hook_call [handler]", fault)
 		throw fault
