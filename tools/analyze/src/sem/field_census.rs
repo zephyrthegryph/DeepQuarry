@@ -30,7 +30,10 @@ use dreammaker::objtree::TypeRef;
 
 use super::Sem;
 
+mod list_elements;
 mod typed_locations;
+
+use list_elements::ElemLoc;
 pub use typed_locations::{typed_locations, Sidecar};
 
 /// Why a value's type is not known from declarations.
@@ -346,6 +349,8 @@ struct Census<'s> {
     param_bad: HashSet<(String, String)>,
     procs_bad: HashSet<String>,
     prefix_bad: Vec<String>,
+    /// List locations this pass found an element store it did not prove, or a read that lets the list escape (`list_elements.rs`).
+    elem_bad: HashSet<ElemLoc>,
 }
 
 fn path_of(tp: &[String]) -> String {
@@ -685,7 +690,7 @@ impl<'a, 's> ProcCx<'a, 's> {
                                 self.method_call(&cur, name.as_str(), args)
                             }
                         }
-                        Follow::Index(_, _) => self.index_read(&cur),
+                        Follow::Index(_, ix) => self.index_read(&cur, ix),
                         Follow::Unary(op) => match op {
                             UnaryOp::Not => vec![St::Num],
                             UnaryOp::Reference | UnaryOp::Dereference => vec![St::Unk(Reason::Other)],
@@ -701,7 +706,7 @@ impl<'a, 's> ProcCx<'a, 's> {
                             if i == 0 {
                                 if let Some(p) = &prefab {
                                     match self.c.lookup_var(p, name.as_str()) {
-                                        Some((_, d)) => sts_of_decl(&d, Reason::UntypedFieldRead),
+                                        Some((_, d)) => self.strict_list(sts_of_decl(&d, Reason::UntypedFieldRead)),
                                         None => vec![St::Unk(Reason::UnresolvedName)],
                                     }
                                 } else {
@@ -806,7 +811,7 @@ impl<'a, 's> ProcCx<'a, 's> {
             Term::Call(name, args) => self.call(Some(self.owner), name.as_str(), args),
             Term::GlobalCall(name, args) => self.call(None, name.as_str(), args),
             Term::SelfCall(_) | Term::ParentCall(_) => match self.owner.get_proc_declaration(&self.proc_name).and_then(|d| return_st(&d.return_type)) {
-                Some(s) => vec![s],
+                Some(s) => self.strict_list(vec![s]),
                 None => vec![St::Unk(Reason::UntypedProcReturn)],
             },
             Term::NewImplicit { .. } => vec![St::NewImplied],
@@ -907,7 +912,9 @@ impl<'a, 's> ProcCx<'a, 's> {
                 if l.param || st.locals.contains(&(self.owner_path(), self.proc_name.clone(), self.ordinal, name.to_string())) {
                     return vec![St::Unk(if l.param { Reason::UntypedParam } else { Reason::Other })];
                 }
-                return typed_locations::without_elements(sts_of_decl(d, Reason::Other));
+                let v = sts_of_decl(d, Reason::Other);
+                let loc = ElemLoc::Local(self.owner_path(), self.proc_name.clone(), self.ordinal, name.to_string());
+                return if l.redeclared || st.elems.contains(&loc) { typed_locations::without_elements(v) } else { v };
             }
             return sts_of_decl(d, if l.param { Reason::UntypedParam } else { Reason::Other });
         }
@@ -973,11 +980,14 @@ impl<'a, 's> ProcCx<'a, 's> {
         out
     }
 
-    fn index_read(&self, recv: &[St]) -> Vec<St> {
-        // A `var/list/T` element read is its declared element type (DM itself types `L[i].x` by it). Nothing judges element stores, so
-        // the strict pass does not trust it.
-        if let ([St::List(Some(e))], None) = (recv, &self.c.strict) {
-            return vec![St::Obj(e.clone())];
+    fn index_read(&self, recv: &[St], ix: &Expression) -> Vec<St> {
+        // A `var/list/T` element read is its declared element type (DM itself types `L[i].x` by it). In the strict pass a read keeps the
+        // element type only from a location whose element stores were all judged (`list_elements.rs`), and only a number index reads an
+        // element: another index reads the key's association, which no rule judges.
+        if let [St::List(Some(e))] = recv {
+            if self.c.strict.is_none() || self.eval(ix).iter().all(|s| matches!(s, St::Num)) {
+                return vec![St::Obj(e.clone())];
+            }
         }
         if let Some(St::Unk(r)) = recv.iter().find(|s| matches!(s, St::Unk(_))) {
             if *r != Reason::ListElement {
@@ -1074,6 +1084,7 @@ impl<'a, 's> ProcCx<'a, 's> {
             _ => None,
         };
         let Some(ds) = found else { return self.eval(e) };
+        let ds: Vec<Decl> = ds.into_iter().map(|d| if self.c.strict.is_some() { if let Decl::List(_) = d { Decl::List(None) } else { d } } else { d }).collect();
         let mut out = vec![St::Null];
         for d in &ds {
             for s in sts_of_decl(d, Reason::BuiltinReturn) {
@@ -1104,7 +1115,7 @@ impl<'a, 's> ProcCx<'a, 's> {
             for t in self.c.sem.objtree.iter_types().filter(|t| t.get().procs.contains_key(n.as_str())) {
                 let st = match t.get_proc_declaration(n).and_then(|d| return_st(&d.return_type)) {
                     Some(_) if self.c.strict.as_ref().is_some_and(|st| st.return_distrusted(self.c, t, n)) => St::Unk(Reason::UntypedProcReturn),
-                    Some(s) => s,
+                    Some(s) => self.strict_list(vec![s]).remove(0),
                     None => St::Unk(Reason::UntypedProcReturn),
                 };
                 if let St::Unk(_) = st {
@@ -1130,9 +1141,15 @@ impl<'a, 's> ProcCx<'a, 's> {
         }
         match t.get_proc_declaration(name).and_then(|d| return_st(&d.return_type)) {
             Some(_) if self.c.strict.as_ref().is_some_and(|st| st.return_distrusted(self.c, t, name)) => vec![St::Unk(Reason::UntypedProcReturn)],
-            Some(s) => vec![s, St::Null],
+            Some(s) => self.strict_list(vec![s, St::Null]),
             None => vec![St::Unk(Reason::UntypedProcReturn)],
         }
+    }
+
+    /// In the strict pass a list keeps its element type only when read from a list location whose elements were judged
+    /// (`list_elements.rs`); a declared return or parameter, a static read and an `initial()` give a list of unknown elements.
+    fn strict_list(&self, v: Vec<St>) -> Vec<St> {
+        if self.c.strict.is_some() { typed_locations::without_elements(v) } else { v }
     }
 
     /// The proc that a call names, for judging its arguments.
@@ -1178,7 +1195,9 @@ impl<'a, 's> ProcCx<'a, 's> {
         let v = sts_of_decl(&self.read_decl(d), reason);
         match &self.c.strict {
             None => v,
-            Some(st) if st.field_trusted(self.c, owner, name) => typed_locations::without_elements(v),
+            Some(st) if st.field_trusted(self.c, owner, name) => {
+                if st.elems.contains(&ElemLoc::Field(owner.to_string(), name.to_string())) { typed_locations::without_elements(v) } else { v }
+            }
             Some(_) => vec![St::Unk(reason)],
         }
     }
@@ -1374,6 +1393,7 @@ impl<'s> Census<'s> {
             param_bad: HashSet::new(),
             procs_bad: HashSet::new(),
             prefix_bad: Vec::new(),
+            elem_bad: HashSet::new(),
         }
     }
 
@@ -1756,6 +1776,10 @@ impl<'s> Census<'s> {
                 let cx = ProcCx { c: self, owner: t, proc_name: String::new(), ordinal: 0, locals: HashMap::new(), memo: Default::default(), busy: Default::default(), narrow: Default::default() };
                 let alts = cx.eval(expr);
                 let origin = if v.declaration.is_some() { "initializer" } else { "override" };
+                let mut elem_bad = Vec::new();
+                if self.strict.is_some() {
+                    cx.elem_field_init(fi, expr, &mut elem_bad);
+                }
                 if is_keyed_list_literal(expr) {
                     self.fields[fi].keyed_init = true;
                     if let Some(Term::List(items)) = expr.as_term() {
@@ -1769,6 +1793,7 @@ impl<'s> Census<'s> {
                         }
                     }
                 }
+                self.elem_bad.extend(elem_bad);
                 self.field_store(fi, &alts, &AssignOp::Assign, &file, v.value.location.line, origin);
             }
         }
@@ -1844,7 +1869,7 @@ impl<'s> Census<'s> {
             let cx = ProcCx { c: this, owner: t, proc_name: pname.to_string(), ordinal, locals: snapshot.clone(), memo: Default::default(), busy: Default::default(), narrow: Default::default() };
             let v = cx.eval(l);
             match &v[..] {
-                [St::List(Some(e))] if this.strict.is_none() => vec![St::Obj(e.clone()), St::Null],
+                [St::List(Some(e))] => vec![St::Obj(e.clone()), St::Null],
                 _ => vec![St::Unk(Reason::ListElement)],
             }
         };
@@ -1862,6 +1887,7 @@ impl<'s> Census<'s> {
         let mut p_procs: Vec<String> = Vec::new();
         let mut p_prefix: Vec<String> = Vec::new();
         let votes = self.param_static.is_some();
+        let mut elem_bad: Vec<ElemLoc> = Vec::new();
         {
             let cx = ProcCx { c: self, owner: t, proc_name: pname.to_string(), ordinal, locals, memo: Default::default(), busy: Default::default(), narrow: Default::default() };
             let mut local_judged: Vec<(Verdict, u32, String)> = Vec::new();
@@ -1888,6 +1914,9 @@ impl<'s> Census<'s> {
                     }
                 }
                 local_stores_of_stmt(st, line, &cx, &mut local_judged);
+                if cx.c.strict.is_some() {
+                    cx.elem_stmt(st, &mut elem_bad);
+                }
                 if let Statement::ForList(fl) = st {
                     let filtering = fl.var_type.as_ref().is_some_and(|v| !v.type_path.is_empty()) && !fl.input_type.is_some_and(|i| i.contains(InputType::ANYTHING));
                     if filtering {
@@ -2068,6 +2097,7 @@ impl<'s> Census<'s> {
         self.param_bad.extend(p_bad);
         self.procs_bad.extend(p_procs);
         self.prefix_bad.extend(p_prefix);
+        self.elem_bad.extend(elem_bad);
         for (target, alts, op, line, keyed) in stores {
             match target {
                 StoreTarget::Field(fi) => {
