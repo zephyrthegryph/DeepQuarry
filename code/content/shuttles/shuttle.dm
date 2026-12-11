@@ -318,7 +318,7 @@ ACTION(observer_shuttle_pre_move, old_location, destination, FIXED, notice = /da
 
 // Move the shuttle to destination if possible.
 // Returns TRUE if we actually moved, otherwise FALSE.
-/datum/shuttle/proc/attempt_move(obj/effect/shuttle_landmark/destination, interim = FALSE)
+/datum/shuttle/proc/attempt_move(obj/effect/shuttle_landmark/destination, interim = FALSE) as num
 	if(!destination)
 		log_shuttle("Shuttle [src] aborting attempt_move(): null destination landmark.")
 		return FALSE

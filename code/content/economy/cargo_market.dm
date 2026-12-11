@@ -439,12 +439,12 @@ CAPABILITIES(/datum/cargo_market_bid)
 	counterparty.change_trader_standing(delta)
 	log_game("Trade standing: [counterparty.name] ([counterparty.id]) trader standing [before] -> [counterparty.trader_standing] ([delta > 0 ? "+" : ""][delta], [reason]).")
 
-/datum/system/supply/proc/cargo_market_seller_price(datum/cargo_market_counterparty/counterparty, datum/supply_pack/pack)
+/datum/system/supply/proc/cargo_market_seller_price(datum/cargo_market_counterparty/counterparty, datum/supply_pack/pack) as num
 	var/reputation_factor = 1 - trade_standing_effect(counterparty)
 	var/market_factor = rand(90, 115) / 100
 	return max(1, round(pack_price(pack) * counterparty.seller_price_multiplier * reputation_factor * market_factor))
 
-/datum/system/supply/proc/cargo_market_buyer_multiplier(datum/cargo_market_counterparty/counterparty, datum/cargo_market_profile/profile)
+/datum/system/supply/proc/cargo_market_buyer_multiplier(datum/cargo_market_counterparty/counterparty, datum/cargo_market_profile/profile) as num
 	var/reputation_factor = 1 + trade_standing_effect(counterparty)
 	var/market_factor = rand(90, 115) / 100
 	return max(1.05, round(profile.base_price_multiplier * counterparty.buyer_price_multiplier * reputation_factor * market_factor, 0.01))

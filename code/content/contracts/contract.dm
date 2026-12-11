@@ -421,7 +421,7 @@ CAPABILITIES(/datum/contract)
 		return "Contracts require at least one requirement or child milestone."
 	return null
 
-/datum/contract/proc/accept(datum/money_account/accepting_account, mob/living/user, atom/source)
+/datum/contract/proc/accept(datum/money_account/accepting_account, mob/living/user, atom/source) as num
 	var/datum/contract_definition/definition = SScontracts?.definitions[definition_id]
 	if(state != CONTRACT_OFFERED || (definition && !definition.prepare_accept(src, accepting_account, user, source)) || validate())
 		return FALSE

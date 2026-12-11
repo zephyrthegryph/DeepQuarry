@@ -52,7 +52,7 @@ CAPABILITIES(/obj/machinery/computer/power_monitor)
 	return power_monitor
 
 // Verifies if any warnings were registered by connected sensors.
-/obj/machinery/computer/power_monitor/proc/check_warnings()
+/obj/machinery/computer/power_monitor/proc/check_warnings() as num
 	for(var/obj/machinery/power/sensor/S in LAZYCOPY(power_monitor?.grid_sensors))
 		if(S.check_grid_warning())
 			return 1

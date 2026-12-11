@@ -218,7 +218,7 @@
 
 /// Pain: afflictions plus the raw wound load of limbs that can feel it, less
 /// analgesia.
-/datum/body/humanoid/proc/compute_pain()
+/datum/body/humanoid/proc/compute_pain() as num
 	var/mob/living/carbon/human/H = owner
 	if(!H.feels_pain())
 		return 0

@@ -175,7 +175,7 @@ CAPABILITIES(/datum/reagents)
 /* Holder-to-chemical */
 
 /// Adds `amount` units of `id`.
-/datum/reagents/proc/add_reagent(id, amount, data = null, safety = 0 as num, was_from_belly as num, can_dialysis = TRUE as num)
+/datum/reagents/proc/add_reagent(id, amount, data = null, safety = 0 as num, was_from_belly as num, can_dialysis = TRUE as num) as num
 	if(!isnum(amount) || amount <= 0)
 		return 0
 
