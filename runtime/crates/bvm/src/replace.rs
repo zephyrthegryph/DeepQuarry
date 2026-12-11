@@ -629,6 +629,8 @@ impl Vm {
                 Trap::Runtime(m) => m,
                 Trap::Throw(_) => "a replacement threw".into(),
                 Trap::Unimplemented(op) => format!("opcode {op:#x} is not implemented"),
+                Trap::Fatal(e) => e.message,
+                Trap::Resume(_) | Trap::Cancel => "a replacement's native body stopped".into(),
             },
             proc: Some(proc),
             pc: 0,

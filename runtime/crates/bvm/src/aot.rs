@@ -49,6 +49,91 @@ pub struct Entry<H> {
     /// leaves the body off when one differs.
     pub fields: &'static [(&'static str, &'static str, u32, bool)],
     pub body: NativeBody<H>,
+    /// The body as one Rust fn of its own (the native emitter, aot-10): entered with its frame on top at pc 0.
+    pub native: Option<NativeFn<H>>,
+    /// Its spawn entries: `(pc, fn)` resumes a spawned copy of the frame at `pc`.
+    pub spawns: &'static [(u32, NativeFn<H>)],
+}
+
+// ---- The native bodies' runtime (aot-10, `runtime/docs/aot.md` "Native bodies"). ----
+//
+// The fiber's frames, slots and value stack stay the truth; a native activation is a cache of its frame, written back (pc,
+// operand stack) at every call and suspend point, so the interpreter can always finish a frame from its pc. A body returns the
+// value its caller receives, or a boxed trap: `Trap::Resume(d)` (settled: the frame at depth `d` goes on at its pc),
+// `Trap::Cancel` (the fiber was killed asleep), `Trap::Fatal`, or a raw `Runtime`/`Throw`/`Unimplemented` still to settle.
+
+/// A native body: its frame is on top, pushed by its caller, at pc 0 or a spawn entry's pc. `left` is the slice budget.
+pub type NativeFn<H> = fn(&mut Vm, &mut H, &mut Fiber, &mut u64) -> Result<Value, Box<Trap>>;
+
+pub use crate::vm::Trap;
+
+/// Settles `raw`, raised by the instruction at `pc` of the top frame (whose `pc` the body already set past it), as the run
+/// loop does: counters, `try` unwinding, the proc aborted with null for its caller. `Resume(depth)` names the frame that goes
+/// on; `Unimplemented`, `Resume`, `Cancel` and `Fatal` come back untouched (the run loop reports an unimplemented opcode).
+pub fn settle_trap<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, pc: usize, raw: Trap) -> Box<Trap> {
+    if !matches!(raw, Trap::Runtime(_) | Trap::Throw(_)) {
+        return Box::new(raw);
+    }
+    let Some(proc) = fib.frames.last().map(|f| f.proc) else { return Box::new(Trap::Resume(0)) };
+    let image = vm.image.clone();
+    match vm.settle(host, fib, &image, proc, pc, Err(raw)) {
+        Ok(_) => Box::new(Trap::Resume(fib.frames.len() as u32)),
+        Err(e) => Box::new(Trap::Fatal(Box::new(e))),
+    }
+}
+
+/// The top frame returns `v`: what [`Vm::do_return`] does, except that the value its caller receives (by the frame's mode:
+/// `v`, or `New`'s object) comes back instead of being pushed. A caller whose `src` was deleted meanwhile stops, as DreamDaemon
+/// stops it: `Err(Resume(d))`. The last frame returning: `Ok(v)`, the fiber is done.
+pub fn ret<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, v: Value) -> Result<Value, Box<Trap>> {
+    let gives = match vm.end_frame(host, fib, Some(v)) {
+        crate::vm::Ended::Done(v) => return Ok(v),
+        crate::vm::Ended::Gives(v) => v.unwrap_or(Value::Null),
+    };
+    if fib.frames.last().is_some_and(|f| matches!(f.src, Value::Obj(o) if host.is_deleted(o))) {
+        return Err(match vm.stop_deleted_frames(host, fib) {
+            Ok(_) => Box::new(Trap::Resume(fib.frames.len() as u32)),
+            Err(t) => Box::new(t),
+        });
+    }
+    Ok(gives)
+}
+
+/// One budget unit at a back edge: the last one suspends the fiber to the scheduler ([`suspend`] with `Outcome::Yield`).
+#[inline(always)]
+pub fn spend_raw<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, left: &mut u64) -> Result<(), Box<Trap>> {
+    if *left == 0 {
+        suspend(vm, host, fib, crate::vm::Outcome::Yield)?;
+        *left = BUDGET_AFTER_WAKE;
+        return Ok(());
+    }
+    *left -= 1;
+    Ok(())
+}
+
+/// The budget a body carries on with after its fiber wakes (the scheduler's slice).
+pub const BUDGET_AFTER_WAKE: u64 = 100_000;
+
+/// An op just pushed one frame (the callee): runs it to its return, its native body when it has one, else the interpreter on
+/// this native stack. One budget unit at the entry and one at the return, as the run loop charges a frame switch. The value its
+/// caller receives comes back (not pushed).
+pub fn run_callee<H: Host + 'static>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, left: &mut u64) -> Result<Value, Box<Trap>> {
+    let _ = (vm, host, fib, left);
+    todo!("aot-10: run_callee (stub; the signature is agreed)")
+}
+
+/// Interprets the frame on top from its current pc until it returns; the value its caller receives comes back (not pushed).
+pub fn run_interp<H: Host + 'static>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, left: &mut u64) -> Result<Value, Box<Trap>> {
+    let _ = (vm, host, fib, left);
+    todo!("aot-10: run_interp (stub; the signature is agreed)")
+}
+
+/// `sleep`/a spent budget under a native body (its frame's pc written): `waitfor = FALSE` frames split off as the run loop
+/// splits them (`Err(Resume(k))` to the frame that goes on), else the fiber's native stack suspends to the scheduler. Woken:
+/// `Ok(())`; killed asleep: `Err(Cancel)`; `src` deleted while asleep: the frames stop, `Err(Resume(d))`.
+pub fn suspend<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, why: crate::vm::Outcome) -> Result<(), Box<Trap>> {
+    let _ = (vm, host, fib, why);
+    todo!("aot-10: suspend (stub; the signature is agreed)")
 }
 
 impl<H> Clone for Entry<H> {

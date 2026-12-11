@@ -32,6 +32,13 @@ pub enum Outcome {
     Yield,
 }
 
+/// What [`Vm::end_frame`] leaves: the fiber is done with this value, or the caller receives this (`None`: the call's value is
+/// discarded).
+pub(crate) enum Ended {
+    Done(Value),
+    Gives(Option<Value>),
+}
+
 /// A fatal error: the fiber is dead.
 #[derive(Clone, Debug)]
 pub struct VmError {
@@ -59,6 +66,13 @@ pub enum Trap {
     Throw(Value),
     /// An opcode the interpreter does not implement.
     Unimplemented(u32),
+    /// A native body's raised trap is settled ([`crate::aot::settle_trap`]) or its callee stopped: the frames above depth `d`
+    /// are gone, and the frame at depth `d` (the fiber's `d`-th frame) goes on at its `pc` with its stack as it is.
+    Resume(u32),
+    /// The fiber was killed while a native body slept: unwind, touching nothing.
+    Cancel,
+    /// A fatal error settled under a native body: the fiber is dead.
+    Fatal(Box<VmError>),
 }
 
 impl From<String> for Trap {
@@ -1735,7 +1749,7 @@ impl Vm {
     /// a sleep (here or detached for `set waitfor = FALSE`), the end, or a runtime error, thrown value or unimplemented opcode
     /// raised by the instruction at `pc` of `proc`.
     #[inline(never)]
-    fn settle<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, image: &Arc<ProgramImage>, proc: ProcId, pc: usize, result: Result<Step, Trap>) -> Result<Option<Outcome>, VmError> {
+    pub(crate) fn settle<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, image: &Arc<ProgramImage>, proc: ProcId, pc: usize, result: Result<Step, Trap>) -> Result<Option<Outcome>, VmError> {
             match result {
             Ok(Step::Next) => {}
             Ok(Step::Sleep(d)) => {
@@ -1825,6 +1839,15 @@ impl Vm {
                     self.abort_proc(host, fib, "")?;
                 }
             }
+            // Settled already (a native body's trap, a stopped callee): the frame on top goes on.
+            Err(Trap::Resume(_)) => {}
+            Err(Trap::Cancel) => return Err(self.fatal(fib, proc, pc, "a native body ran on in a cancelled fiber".into(), None)),
+            Err(Trap::Fatal(e)) => {
+                fib.frames.clear();
+                fib.slots.clear();
+                fib.stack.clear();
+                return Err(*e);
+            }
         }
         Ok(None)
     }
@@ -1871,6 +1894,23 @@ impl Vm {
     }
 
     pub(crate) fn do_return<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, value: Option<Value>) -> Result<Step, Trap> {
+        let gives = match self.end_frame(host, fib, value) {
+            Ended::Done(v) => return Ok(Step::Done(v)),
+            Ended::Gives(v) => v,
+        };
+        if let Some(v) = gives {
+            fib.stack.push(v);
+        }
+        // A caller whose `src` was deleted meanwhile stops too (DreamDaemon: host corpus `lt_del_stops_procs`).
+        if fib.frames.last().is_some_and(|f| matches!(f.src, Value::Obj(o) if host.is_deleted(o))) {
+            return self.stop_deleted_frames(host, fib);
+        }
+        Ok(Step::Next)
+    }
+
+    /// The top frame returns `value` (`None`: its `.`): its places, slots and stack part go. What its caller receives under the
+    /// frame's [`RetMode`] comes back, not pushed ([`Vm::do_return`] pushes it; a native body keeps it in hand, `aot::ret`).
+    pub(crate) fn end_frame<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, value: Option<Value>) -> Ended {
         let mut frame = fib.frames.pop().expect("return with no frame");
         let top = fib.frames.len();
         let value = match value {
@@ -1909,18 +1949,13 @@ impl Vm {
         // The frame's stack part and registers went: a pass is due if the last one kept something for them.
         self.statement_boundary(host, fib);
         if fib.frames.is_empty() {
-            return Ok(Step::Done(value));
+            return Ended::Done(value);
         }
-        match frame_mode {
-            RetMode::Push => fib.stack.push(value),
-            RetMode::Discard => {}
-            RetMode::PushValue(v) => fib.stack.push(v),
-        }
-        // A caller whose `src` was deleted meanwhile stops too (DreamDaemon: host corpus `lt_del_stops_procs`).
-        if fib.frames.last().is_some_and(|f| matches!(f.src, Value::Obj(o) if host.is_deleted(o))) {
-            return self.stop_deleted_frames(host, fib);
-        }
-        Ok(Step::Next)
+        Ended::Gives(match frame_mode {
+            RetMode::Push => Some(value),
+            RetMode::Discard => None,
+            RetMode::PushValue(v) => Some(v),
+        })
     }
 
     /// The frames at the top of `fib` whose `src` was deleted end, each giving null to its caller, as DreamDaemon stops every
