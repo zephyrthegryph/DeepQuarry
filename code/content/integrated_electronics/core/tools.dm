@@ -622,7 +622,8 @@ CAPABILITIES(/datum/circuit_memory_review)
 /datum/circuit_memory_review/proc/start_step()
 	open_request(src, /datum/prompt/choice/circuit_memory_type, PROC_REF(type_entered), answerer = actor, question = "Please choose a type to use.", title = "[source_item] type setting", choices = list("string", "number", "ref", "null"))
 
-/datum/circuit_memory_review/proc/run_step(step, datum/act/request/A)
+/datum/circuit_memory_review/proc/run_review_step(step, datum/act/request/A)
+	PROC_SLOT(step)
 	var/obj/item/refreshed_item = source_item
 	var/refresh = !why_not() && (A.answer || (A.request.outcome == REQ_CANCELLED && !isnull(A.request.value)))
 	if(!A.answer || why_not())
@@ -644,7 +645,7 @@ CAPABILITIES(/datum/circuit_memory_review)
 		SStgui.update_uis(refreshed_item)
 
 /datum/circuit_memory_review/proc/type_entered(datum/act/request/A)
-	run_step(PROC_REF(type_step), A)
+	run_review_step(PROC_REF(type_step), A)
 
 /datum/circuit_memory_review/proc/type_step(datum/act/request/A)
 	type_name = A.answer.value
@@ -662,7 +663,7 @@ CAPABILITIES(/datum/circuit_memory_review)
 		open_request(src, /datum/prompt/number/circuit_memory_number, PROC_REF(value_entered), answerer = actor, question = "Now type in a number.", title = "[source_item] number writing", default = 0, min_value = constant_chip ? 0 : -INFINITY, max_value = INFINITY, step = constant_chip ? 1 : null)
 
 /datum/circuit_memory_review/proc/value_entered(datum/act/request/A)
-	run_step(PROC_REF(value_step), A)
+	run_review_step(PROC_REF(value_step), A)
 
 /datum/circuit_memory_review/proc/value_step(datum/act/request/A)
 	if(istype(source_item, /obj/item/integrated_circuit/memory/constant))

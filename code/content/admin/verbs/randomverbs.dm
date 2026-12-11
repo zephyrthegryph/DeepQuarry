@@ -699,7 +699,7 @@ CAPABILITIES(/datum/respawn_review)
 	run_step(next, A)
 
 /datum/respawn_review/proc/run_step(next, datum/act/request/A)
-	var/datum/result/result = safe_call(next, A)
+	var/datum/result/result = safe_call_named(src, next, A) // next: a step name the prompt carries
 	if(!result.ok)
 		stack_trace("om flow [type] step [next]: [result.error]")
 		retire()

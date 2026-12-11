@@ -242,7 +242,8 @@ CAPABILITIES(/datum/pin_value_review)
 /datum/pin_value_review/proc/start_step(list/allowed_data_types)
 	open_request(src, /datum/prompt/choice/pin_type, PROC_REF(type_entered), answerer = actor, asker = actor, title = "[pin] type setting", choices = allowed_data_types)
 
-/datum/pin_value_review/proc/run_step(step, datum/act/request/A)
+/datum/pin_value_review/proc/run_review_step(step, datum/act/request/A)
+	PROC_SLOT(step)
 	if(!A.answer || why_not())
 		retire()
 		return
@@ -252,7 +253,7 @@ CAPABILITIES(/datum/pin_value_review)
 		retire()
 
 /datum/pin_value_review/proc/type_entered(datum/act/request/A)
-	run_step(PROC_REF(type_step), A)
+	run_review_step(PROC_REF(type_step), A)
 
 /datum/pin_value_review/proc/type_step(datum/act/request/A)
 	type_name = A.answer.value
@@ -268,7 +269,7 @@ CAPABILITIES(/datum/pin_value_review)
 	retire()
 
 /datum/pin_value_review/proc/value_entered(datum/act/request/A)
-	run_step(PROC_REF(value_step), A)
+	run_review_step(PROC_REF(value_step), A)
 
 /datum/pin_value_review/proc/value_step(datum/act/request/A)
 	value = A.answer.value
