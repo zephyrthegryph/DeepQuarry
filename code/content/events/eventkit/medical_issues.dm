@@ -89,7 +89,15 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 	return ..()
 
 /datum/affliction/custom/tick()
-	if(!owner || QDELETED(location) || location.owner != owner)
+	// The part's own holder: an organ's owner, or a robot component's robot.
+	var/mob/living/holder
+	if(istype(location, /obj/item/organ))
+		var/obj/item/organ/O = location
+		holder = O.owner
+	else if(istype(location, /datum/robot_component))
+		var/datum/robot_component/C = location
+		holder = C.owner
+	if(!owner || QDELETED(location) || holder != owner)
 		return
 	..()
 
@@ -121,8 +129,11 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 			var/obj/item/organ/external/E = location
 			if(E.get_trauma() + E.get_burn() < damage_max)
 				owner.injure(INJURY_BLUNT, damage_strength, E.organ_tag, flags = INJURE_IGNORE_RESISTANCE | INJURE_SILENT)
-		else if(location.damage < damage_max)
-			owner.injure(INJURY_BLUNT, min(damage_strength, damage_max - location.damage), location, flags = INJURE_IGNORE_RESISTANCE | INJURE_SILENT)
+		else if(istype(location, /obj/item/organ))
+			var/obj/item/organ/O = location
+			if(O.damage < damage_max)
+				owner.injure(INJURY_BLUNT, min(damage_strength, damage_max - O.damage), O, flags = INJURE_IGNORE_RESISTANCE | INJURE_SILENT)
+		// A robot component is no organ: its wear is load on the robot body, which damage_organ does not drain.
 		return
 	if(!damage_kind)
 		return
@@ -165,7 +176,7 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 		return "Suggested treatment: Prescription of [cure_reagent_name]."
 	if(cure_surgery)
 		return "Required surgery: [cure_surgery_name]."
-	return "[location ? capitalize(location.name) : "The affected organ"] may require surgical removal or transplantation."
+	return "[location ? capitalize(location_name()) : "The affected organ"] may require surgical removal or transplantation."
 
 /// Every custom affliction on a mob.
 /proc/custom_afflictions_of(mob/living/M)

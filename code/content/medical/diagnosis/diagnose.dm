@@ -112,7 +112,7 @@
 	var/eyes = P.senses & PRESENT_VISIBLE
 	var/list/masks = D.finding_masks
 	for(var/datum/affliction/A as anything in afflictions)
-		var/where = (P.localize && A.location) ? "[A.location.name]" : ""
+		var/where = (P.localize && A.location) ? "[A.location_name()]" : ""
 		var/band = qualitative_damage_band(A.diagnostic_severity(), 100)
 		if(masks && affliction_masked(A, band, masks))
 			continue // masked on this instrument: neither the condition nor the signs it presents
