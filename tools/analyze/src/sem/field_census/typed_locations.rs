@@ -484,7 +484,7 @@ pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
     let mut passes = 0;
     let ps = std::rc::Rc::new(ParamStatic::new(sem, with_tests));
     // The typed lists the program reaches by name: never element-trusted (`by_name.rs`); test code counts, as for the by-name setters.
-    let reached = super::by_name::reached_list_names(sem, true);
+    let reached = sem.reached_lists();
     let c = loop {
         passes += 1;
         let mut c = Census::new(sem, with_tests, false);

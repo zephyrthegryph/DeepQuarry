@@ -106,7 +106,7 @@ impl Walk<'_> {
                 // The term is the receiver of what follows it: read, unless it is the value itself.
                 let tu = if follow.is_empty() { u.clone() } else { Use::Text };
                 self.term(&term.elem, &tu);
-                let mut on_vars = matches!(&term.elem, Term::Ident(n) if n.as_str() == "vars");
+                let mut on_vars = match &term.elem { Term::Ident(n) => n.as_str() == "vars", Term::GlobalIdent(n) => n.as_str() == "vars", _ => false };
                 for f in follow.iter() {
                     match &f.elem {
                         Follow::Index(_, ix) => self.expr(ix, if on_vars { &Use::Kept } else { &Use::Text }),
@@ -315,7 +315,9 @@ pub fn reached_list_names(sem: &Sem, with_tests: bool) -> BTreeSet<String> {
                     continue;
                 }
                 params_of.entry(pname.clone()).or_default().push(v.parameters.iter().map(|p| p.name.to_string()).collect());
-                if skip(sem.file_of(v.location).unwrap_or("")) {
+                // `rel()` puts every walked file in the footprint: any body may name a list, so an edit anywhere re-runs the generators
+                // that read this (`sem::incremental`), never a stale hit.
+                if skip(sem.rel(v.location)) {
                     continue;
                 }
                 let Some(code) = v.code.as_ref() else { continue };

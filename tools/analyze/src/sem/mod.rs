@@ -124,6 +124,8 @@ pub struct Sem {
     placement: std::sync::OnceLock<u128>,
     globals: std::sync::OnceLock<globals::GlobalIndex>,
     writes: std::sync::OnceLock<reads::WriteIndex>,
+    /// The typed lists the program reaches by name (`field_census::by_name`), built once for the census and both by-name generators.
+    reached_lists: std::sync::OnceLock<std::collections::BTreeSet<String>>,
 }
 
 impl Sem {
@@ -317,7 +319,7 @@ impl Sem {
                 })
             })
             .collect();
-        Ok(Sem { objtree, files, layering_type_defs, layering_owner_defs, root: root.to_path_buf(), errors, def_index, type_loc, touched: Default::default(), touched_rel: Default::default(), full: real, env_key, file_keys, structure: structure.map(std::sync::OnceLock::from).unwrap_or_default(), types_only: Default::default(), proc_names: Default::default(), placement: Default::default(), globals: Default::default(), writes: Default::default() })
+        Ok(Sem { objtree, files, layering_type_defs, layering_owner_defs, root: root.to_path_buf(), errors, def_index, type_loc, touched: Default::default(), touched_rel: Default::default(), full: real, env_key, file_keys, structure: structure.map(std::sync::OnceLock::from).unwrap_or_default(), types_only: Default::default(), proc_names: Default::default(), placement: Default::default(), globals: Default::default(), writes: Default::default(), reached_lists: Default::default() })
     }
 
     pub fn rel(&self, loc: Location) -> &str {
@@ -379,6 +381,11 @@ impl Sem {
     }
 
     /// Which global vars change after boot: a function of the model, built once for every engine.
+    /// The `var/list/T` names the program reaches by name, test code included (`field_census::by_name`): a function of the model.
+    pub fn reached_lists(&self) -> &std::collections::BTreeSet<String> {
+        self.reached_lists.get_or_init(|| field_census::by_name::reached_list_names(self, true))
+    }
+
     pub fn global_index(&self) -> &globals::GlobalIndex {
         self.globals.get_or_init(|| globals::GlobalIndex::build(self))
     }

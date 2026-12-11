@@ -514,7 +514,10 @@ list as a value that something may keep untrusts it, except passing it to a stil
 `E` rows). The generated tracked setters and list mutators declare the var's element type on their argument. A typed list the program
 reaches by name (a string or `nameof()` naming it that is kept, returned or handed to a parameter that reaches `vars[...]` or
 `set_var_by_name()`: the engine's relation, list-state and per-type lists, `sem/field_census/by_name.rs`) is never element-trusted and
-its by-name branch shares what it is given, as before; every other typed list's by-name branch tests the elements and stores a copy. Six passes on master (before element rows):
+its by-name branch shares what it is given, as before; every other typed list's by-name branch tests the elements and stores a copy,
+and `get_var_by_name()` / `global_var_by_name()` hand it out as a copy, so an editor changes its copy and writes it back by name
+(`tools/analyze/src/gens/var_getters.rs`). A raw `X.vars[k]` takes only a literal or `nameof()` key (`lints::byname_read`, a hard ban),
+which names the var like any other name value. Six passes on master (before element rows):
 
 | location | proven | declared |
 |---|---:|---:|
