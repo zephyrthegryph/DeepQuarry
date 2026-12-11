@@ -672,9 +672,9 @@ function renderComponentsDm(root: string, components: Component[], domainEvents:
   // case below) binds a bare, non-atom `/datum` instead; declaring the
   // base plumbing on `/datum` lets both kinds share it, with atoms
   // inheriting it exactly as before.
-  dm += `/datum\n\t/// The entity handle (rust_bindings.md §1). 0: unbound.\n\tvar/tmp/vg_entity = 0\n`;
+  dm += `/datum\n\t/// The entity handle (rust_bindings.md §1). 0: unbound.\n\tvar/tmp/vg_entity = 0 as num\n`;
   for (const domain of [...byDomain.keys()].sort()) {
-    dm += `\t/// Which ${domain} component kind (a VG_${domain.toUpperCase()}_* define), or 0.\n\tvar/tmp/vg_${domain} = 0\n`;
+    dm += `\t/// Which ${domain} component kind (a VG_${domain.toUpperCase()}_* define), or 0.\n\tvar/tmp/vg_${domain} = 0 as num\n`;
   }
   dm += '\n';
 
@@ -756,7 +756,9 @@ function renderComponentsDm(root: string, components: Component[], domainEvents:
     for (const f of configFields) {
       if (f.array) continue;
       const dmDefault = f.default === 'true' ? 'TRUE' : f.default === 'false' ? 'FALSE' : f.default;
-      dm += `${dmType}/var/tmp/init_${f.name} = ${dmDefault}\n`;
+      // A number or boolean default declares the var `as num`.
+      const dmKind = /^(TRUE|FALSE|-?[0-9.]+(e-?[0-9]+)?)$/.test(String(dmDefault)) ? ' as num' : '';
+      dm += `${dmType}/var/tmp/init_${f.name} = ${dmDefault}${dmKind}\n`;
     }
     if (configFields.length) dm += '\n';
 
