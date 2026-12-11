@@ -883,7 +883,7 @@ DECLARE_SHARED_CACHE_EX(json_decoded, GLOBAL_PROC_REF(build_json_decoded), SC_NE
 
 	return return_list
 
-/// TRUE when every element of L is null or a `type`: the by-name boundary's test before it stores L (shared) into a `var/list/T`
+/// TRUE when every element of L is null or a `type`: the by-name boundary's test before it stores a copy of L into a `var/list/T`
 /// (tools/analyze/src/gens/var_setters.rs), so a typed list's elements hold their type without a check anywhere else. An association's
 /// value is not an element and is not tested.
 /proc/list_elements_are(list/L, type) as num

@@ -39,8 +39,10 @@ const AS_TEXT: &str = "@text";
 
 /// The check marker of a capability's callback field (`sem::cap_callbacks`), followed by its names: the branch takes one of them or null.
 const CALLBACK: &str = "@callback:";
-/// A `var/list/T` var: the branch tests every element (`list_elements_are()`) and stores the list itself, shared with the caller as
-/// every by-name store is (species type tables, the engine's relation lists); a wrong element kind is refused (`sem::field_census::list_elements`).
+/// A `var/list/T` var the program never reaches by name (`sem::field_census::by_name`): the branch tests every element
+/// (`list_elements_are()`) and stores a copy, so the caller keeps no hold on the list and its elements stay `T` (the boundary the element
+/// census relies on, `sem::field_census::list_elements`). A typed list the program does reach by name (the engine's relation, list-state
+/// and per-type lists, a shared table) is never element-trusted, and its branch stores what it is given, shared, as any other var's.
 const LIST_OF: &str = "@list_of:";
 
 /// The roots whose instances can be written by name: everything under `/datum`, and `/client`.
@@ -89,6 +91,7 @@ impl Generator for VarSetters {
         let mut rows: BTreeMap<String, (Vec<(String, Option<String>)>, Vec<(String, Option<String>)>)> = BTreeMap::new();
         // A capability's callback fields take only the names the program gives them (`sem::cap_callbacks`).
         let callbacks = crate::sem::cap_callbacks::callback_fields(&sem);
+        let reached = crate::sem::field_census::by_name::reached_list_names(&sem, true);
         for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
             let path = t.get().path.clone();
             if path.is_empty() || !ROOTS.iter().any(|r| path == *r || sem.is_subtype(&path, r)) {
@@ -126,7 +129,9 @@ impl Generator for VarSetters {
                     Some(format!("{CALLBACK}{}", names.iter().cloned().collect::<Vec<_>>().join(",")))
                 } else if !as_kind.is_empty() {
                     Some(as_kind.to_string())
-                } else if let Some(elem) = declared.strip_prefix("/list/").map(|e| format!("/{e}")).filter(|e| checkable(&sem, e)) {
+                } else if let Some(elem) =
+                    declared.strip_prefix("/list/").map(|e| format!("/{e}")).filter(|e| !reached.contains(name.as_str()) && checkable(&sem, e))
+                {
                     Some(format!("{LIST_OF}{elem}"))
                 } else if declared.is_empty() || !checkable(&sem, &declared) {
                     None
@@ -175,7 +180,7 @@ impl Generator for VarSetters {
                     // object of its type, never the type path (a path and the object it makes are two fields: decision 3 of typed_fields.md).
                     if let Some(elem) = c.strip_prefix(LIST_OF) {
                         out.line(format!("			if(islist(value) && list_elements_are(value, {elem}))"));
-                        out.line(format!("				src.{} = value", name));
+                        out.line(format!("				src.{} = value.Copy()", name));
                         out.line("				return TRUE");
                         out.line("			if(isnull(value))");
                         out.line(format!("				src.{} = null", name));

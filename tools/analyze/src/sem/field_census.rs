@@ -30,6 +30,7 @@ use dreammaker::objtree::TypeRef;
 
 use super::Sem;
 
+pub mod by_name;
 mod list_elements;
 mod typed_locations;
 
@@ -3102,7 +3103,7 @@ fn narrowings(cond: &Expression, positive: bool, out: &mut Vec<(String, St)>) {
                         },
                         ("ispath", 2) => St::Path,
                         // The by-name boundary's element test (`code/host/helpers/_lists.dm`): a list whose every element is the type or
-                        // null. The by-name setter stores it shared (`list_elements.rs`).
+                        // null. It is still the caller's list, so the by-name setter stores its `.Copy()` (`gens::var_setters`).
                         ("list_elements_are", 2) => match args[1].as_term() {
                             Some(Term::Prefab(p)) => match prefab_abs(p) {
                                 Some(t) => St::List(Some(t)),

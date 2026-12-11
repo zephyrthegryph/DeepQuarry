@@ -511,7 +511,10 @@ typed list elements are trusted only from a field, global, local or `list/T` par
 never escaped (`tools/analyze/src/sem/field_census/list_elements.rs`: whole stores must be fresh lists of proven members or the same element
 type, `L[i] =`, `+=`, `|=`, `Add`/`Insert`/`Splice` are judged, each argument is a whole store into its `list/T` parameter, and any read of the
 list as a value that something may keep untrusts it, except passing it to a still-trusted parameter of the same element type; the sidecar's
-`E` rows). The generated tracked setters and list mutators declare the var's element type on their argument. Six passes on master (before element rows):
+`E` rows). The generated tracked setters and list mutators declare the var's element type on their argument. A typed list the program
+reaches by name (a string or `nameof()` naming it that is kept, returned or handed to a parameter that reaches `vars[...]` or
+`set_var_by_name()`: the engine's relation, list-state and per-type lists, `sem/field_census/by_name.rs`) is never element-trusted and
+its by-name branch shares what it is given, as before; every other typed list's by-name branch tests the elements and stores a copy. Six passes on master (before element rows):
 
 | location | proven | declared |
 |---|---:|---:|
