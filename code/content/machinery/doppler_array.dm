@@ -13,7 +13,7 @@
 /obj/machinery/doppler_array/proc/attach_experiment_handler()
 	//Explosive analysis
 	var/static/list/explosive_events = list(
-		/datum/notice/machinery_explosion_detected = TYPE_PROC_REF(/datum/experiment_handler, try_run_ordinance_experiment),
+		/datum/notice/machinery_explosion_detected = then(TYPE_PROC_REF(/datum/experiment_handler, try_run_ordinance_experiment)),
 	)
 	new /datum/experiment_handler(src, \
 		config_mode = EXPERIMENT_CONFIG_ALTCLICK, \

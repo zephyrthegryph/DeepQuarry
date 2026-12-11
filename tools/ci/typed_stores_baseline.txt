@@ -54,9 +54,6 @@ unproven	code/content/admin/admin_report_panel.dm	R.set_intro_html(intro_html)
 unproven	code/content/admin/admin_report_panel.dm	R.set_intro_html(intro_html)
 unproven	code/content/admin/admin_report_panel.dm	R.set_body_html(body_html) // its links may carry HREF_TOKEN_PLACEHOLDER, filled when the window data is sent
 unproven	code/content/admin/admin_report_panel.dm	R.set_body_html(body_html) // its links may carry HREF_TOKEN_PLACEHOLDER, filled when the window data is sent
-unproven	code/content/admin/admin_tools.dm	STAMP(src, last_refresh, CLOCK_WORLD)
-unproven	code/content/admin/admin_tools.dm	STAMP(src, last_refresh, CLOCK_WORLD)
-unproven	code/content/admin/admin_tools.dm	STAMP(src, last_refresh, CLOCK_WORLD)
 unproven	code/content/admin/db_ban/ban_panel_ui.dm	set_min_search(minMatch)
 unproven	code/content/admin/event_manager_panel.dm	EC.set_next_event_time(EC.next_event_time + change)
 unproven	code/content/admin/event_manager_panel.dm	EC.set_next_event_time(EC.next_event_time - change)
@@ -101,7 +98,6 @@ unproven	code/content/admin/spawn_panel/spawn_panel.dm	where_target_type = where
 unproven	code/content/admin/spawn_panel/spawn_panel.dm	offset_type = offset_type_arg
 unproven	code/content/admin/spawn_panel/spawn_panel.dm	set_atom_icon_size(atom_icon_size_arg)
 unproven	code/content/admin/spawn_panel/spawn_panel.dm	set_precise_mode(precise_type)
-unproven	code/content/admin/topic/admin_topic_newscaster.dm	set_admincaster_channel_ready(ac_channel_submittable())
 unproven	code/content/admin/topic/admin_topic_newscaster.dm	set_admincaster_wanted_ready(ac_wanted_submittable())
 unproven	code/content/admin/topic/admin_topic_newscaster.dm	set_admincaster_screen(screen)
 unproven	code/content/admin/topic/admin_topic_newscaster.dm	admincaster_feed_message.body = text_or_null(A.step_value("answer"))
@@ -117,9 +113,7 @@ unproven	code/content/admin/verbs/buildmode.dm	new_light_intensity = input
 unproven	code/content/admin/verbs/buildmode.dm	new_light_color = input
 unproven	code/content/admin/verbs/entity_narrate.dm	set_tgui_selected_id(id_selected)
 unproven	code/content/admin/verbs/entity_narrate.dm	set_tgui_selected_name(L.name)
-unproven	code/content/admin/verbs/entity_narrate.dm	set_tgui_selected_type(L.type)
 unproven	code/content/admin/verbs/entity_narrate.dm	set_tgui_selected_name(L.name)
-unproven	code/content/admin/verbs/entity_narrate.dm	set_tgui_selected_type(A2.type)
 unproven	code/content/admin/verbs/entity_narrate.dm	set_tgui_selected_name(A2.name)
 unproven	code/content/admin/verbs/entity_narrate.dm	COOLDOWN_START(src, tgui_message_cooldown, 0.5 SECONDS)
 unproven	code/content/admin/verbs/randomverbs.dm	target.client.prefs.muted |= mute_type
@@ -148,7 +142,6 @@ unproven	code/content/admin/view_variables/special_lists.dm	GLOBAL_LIST_INIT(vv_
 unproven	code/content/ai_laws/ai_laws.dm	src.law = law
 unproven	code/content/ai_laws/ai_laws.dm	src.index = index
 unproven	code/content/ai_laws/ai_laws.dm	laws.state_zeroth = state
-unproven	code/content/alarm/alarm.dm	STAMP(src, start_time, CLOCK_WORLD)
 unproven	code/content/alarm/alarm.dm	source_name = source.get_source_name()
 unproven	code/content/alarm/alarm.dm	COOLDOWN_START(src, end_time, ALARM_RESET_DELAY)
 unproven	code/content/alarm/alarm.dm	COOLDOWN_START(AS, end_time, ALARM_RESET_DELAY)
@@ -195,8 +188,6 @@ unproven	code/content/behaviours/deconstructable_research.dm	set_techweb_points(
 unproven	code/content/behaviours/deconstructable_research.dm	set_techweb_point_type(techweb_point_type)
 unproven	code/content/behaviours/holographic_nature.dm	COOLDOWN_START(src, glitch_cooldown, GLITCH_DURATION + GLITCH_REMOVAL_DURATION)
 unproven	code/content/behaviours/sellable.dm	EC.sales_eligible_value += export_row["value"]
-unproven	code/content/blob2/blobs/base_blob.dm	STAMP(src, healed_at, CLOCK_WORLD)
-unproven	code/content/blob2/blobs/base_blob.dm	STAMP(src, pulsed_at, CLOCK_WORLD)
 unproven	code/content/blob2/blobs/core.dm	COOLDOWN_START(src, resource_delay, 1 SECOND)
 unproven	code/content/blob2/blobs/core.dm	COOLDOWN_START(src, overmind_get_delay, 15 SECONDS) //if this fails, we'll try again in 15 seconds
 unproven	code/content/blob2/blobs/factory.dm	COOLDOWN_START(src, spore_delay, spore_cooldown)
@@ -219,34 +210,15 @@ unproven	code/content/body/affliction.dm	organ_damage_targets = entry["organ_dam
 unproven	code/content/body/affliction.dm	set_pain_at_max(entry["pain_at_max"])
 unproven	code/content/body/affliction.dm	set_consciousness_at_max(entry["consciousness_at_max"])
 unproven	code/content/casino/board_games/checkers.dm	set_current_board(get_defaultboard())
-unproven	code/content/casino/board_games/checkers.dm	STAMP(src, turn_start_time, CLOCK_WORLD)
-unproven	code/content/casino/board_games/checkers.dm	STAMP(src, turn_start_time, CLOCK_WORLD)
-unproven	code/content/casino/board_games/checkers.dm	STAMP(src, turn_start_time, CLOCK_WORLD)
-unproven	code/content/casino/board_games/checkers.dm	STAMP(src, turn_start_time, CLOCK_WORLD)
-unproven	code/content/casino/board_games/checkers.dm	STAMP(src, turn_start_time, CLOCK_WORLD)
 unproven	code/content/casino/board_games/checkers.dm	set_current_board(get_defaultboard())
 unproven	code/content/casino/board_games/checkers.dm	set_possible_jumps(get_mandatory_jumps(extra))
-unproven	code/content/casino/board_games/checkers.dm	set_player_one_time(player_one_time + turn_duration)
-unproven	code/content/casino/board_games/checkers.dm	set_player_two_time(player_two_time + turn_duration)
 unproven	code/content/casino/board_games/checkers.dm	set_possible_jumps(get_mandatory_jumps(extra == "w" ? "b" : "w"))
 unproven	code/content/casino/board_games/checkers.dm	set_valid_moves(generate_valid_moves(x, y))
 unproven	code/content/casino/board_games/chess.dm	set_current_board(get_defaultboard())
-unproven	code/content/casino/board_games/chess.dm	STAMP(src, turn_start_time, CLOCK_WORLD)
-unproven	code/content/casino/board_games/chess.dm	STAMP(src, turn_start_time, CLOCK_WORLD)
-unproven	code/content/casino/board_games/chess.dm	STAMP(src, turn_start_time, CLOCK_WORLD)
-unproven	code/content/casino/board_games/chess.dm	STAMP(src, turn_start_time, CLOCK_WORLD)
-unproven	code/content/casino/board_games/chess.dm	STAMP(src, turn_start_time, CLOCK_WORLD)
 unproven	code/content/casino/board_games/chess.dm	set_current_board(get_defaultboard())
-unproven	code/content/casino/board_games/chess.dm	set_player_one_time(player_one_time + turn_duration)
-unproven	code/content/casino/board_games/chess.dm	set_player_two_time(player_two_time + turn_duration)
 unproven	code/content/casino/board_games/chess.dm	set_valid_moves(generate_valid_moves(x, y))
 unproven	code/content/casino/board_games/four_in_a_row.dm	set_player_one_color(new_color)
 unproven	code/content/casino/board_games/four_in_a_row.dm	set_player_two_color(new_color)
-unproven	code/content/casino/board_games/nine_mens.dm	STAMP(src, turn_start_time, CLOCK_WORLD)
-unproven	code/content/casino/board_games/nine_mens.dm	STAMP(src, turn_start_time, CLOCK_WORLD)
-unproven	code/content/casino/board_games/nine_mens.dm	STAMP(src, turn_start_time, CLOCK_WORLD)
-unproven	code/content/casino/board_games/nine_mens.dm	STAMP(src, turn_start_time, CLOCK_WORLD)
-unproven	code/content/casino/board_games/nine_mens.dm	STAMP(src, turn_start_time, CLOCK_WORLD)
 unproven	code/content/casino/board_games/nine_mens.dm	set_valid_moves(generate_valid_moves(selected_node))
 unproven	code/content/casino/board_games/space_battle.dm	set_ship_count_pone(get_remaining_ships(1))
 unproven	code/content/casino/board_games/space_battle.dm	set_ship_count_ptwo(get_remaining_ships(2))
@@ -264,25 +236,15 @@ unproven	code/content/casino/casino.dm	casinosentientprize_price = num_or_null(a
 unproven	code/content/casino/casino_prize_vendor.dm	src.name = name
 unproven	code/content/casino/casino_prize_vendor.dm	src.equipment_amt = amt
 unproven	code/content/casino/casino_prize_vendor.dm	src.cost = cost
-unproven	code/content/catalogue/cataloguer.dm	partial_scan_time += world.time - scan_start_time // This is added to the existing value so two partial scans will add up correctly.
 unproven	code/content/catalogue/cataloguer.dm	set_points_stored(max(0, points_stored += amount))
 unproven	code/content/changelog/changelog.dm	dates = get_dates()
 unproven	code/content/changelog/changelog.dm	testmerges = get_testmerge_data()
 unproven	code/content/click/telekinesis.dm	COOLDOWN_START(src, throw_cooldown, 0.3 SECONDS)
 unproven	code/content/client/client_procs.dm	persistent_client = persistent_client_for(ckey) // ALLOW(ownership): /client is not a datum; it holds these directly
 unproven	code/content/client/client_procs.dm	prefs = GLOB.preferences_datums[ckey] // ALLOW(ownership): /client is not a datum; it holds these directly
-unproven	code/content/client/client_procs.dm	STAMP(src, connection_time, CLOCK_WORLD)
 unproven	code/content/client/client_procs.dm	login_serial = ++GLOB.login_seq
 unproven	code/content/client/client_procs.dm	account_join_date = text_or_null(joined)
 unproven	code/content/client/client_procs.dm	ip_reputation = worst
-unproven	code/content/client/mc_health.dm	B.group_ms += unit_ms
-unproven	code/content/client/mc_health.dm	B.group_ms += unit_ms
-unproven	code/content/client/mc_health.dm	B.max_unit_ms = max(B.max_unit_ms, unit_ms)
-unproven	code/content/client/mc_health.dm	B.max_unit_ms = max(B.max_unit_ms, unit_ms)
-unproven	code/content/client/mc_health.dm	B.max_pump_ms = max(B.max_pump_ms, spent)
-unproven	code/content/client/mc_health.dm	B.max_pump_ms = max(B.max_pump_ms, spent)
-unproven	code/content/client/mc_health.dm	B.total_ms += spent
-unproven	code/content/client/mc_health.dm	B.total_ms += spent
 unproven	code/content/client/mc_health.dm	B.systems = panel["systems"]
 unproven	code/content/client/mc_health.dm	B.systems = panel["systems"]
 unproven	code/content/client/mc_health.dm	started_walk.kinds = GLOB.churn_census.peek()
@@ -367,19 +329,12 @@ unproven	code/content/client/preferences_savefile.dm	set_default_slot(slot)
 unproven	code/content/client/preferences_spawnpoints.dm	GLOBAL_LIST_INIT(spawntypes, populate_spawn_points())
 unproven	code/content/client/preferences_tgui.dm	COOLDOWN_START(src, saved_notification, 1 SECONDS)
 unproven	code/content/client/preferences_tgui.dm	COOLDOWN_START(src, ui_refresh_cooldown, 5 SECONDS)
-unproven	code/content/client/spam_prevention.dm	STAMP(src, last_message_time, CLOCK_WORLD)
 unproven	code/content/client/verbs/character_directory.dm	user.mind.set_vantag_preference(text_or_null(new_value))
 unproven	code/content/client/verbs/ping.dm	lastping = ping
 unproven	code/content/client/verbs/ping.dm	avgping = ping
 unproven	code/content/client/window_dock.dm	wants_cache = window_dock_wanted(owner()?.prefs?.read_preference(/datum/preference/text/window_layout))
 unproven	code/content/clothing/accessories/accessory/accessory.dm	has_gloves.punch_force = initial(has_gloves.punch_force)
-unproven	code/content/clothing/accessories/accessory/bluespace.dm	STAMP(src, last_activated, CLOCK_WORLD)
-unproven	code/content/clothing/accessories/accessory/bluespace.dm	STAMP(src, last_activated, CLOCK_WORLD)
-unproven	code/content/clothing/accessories/accessory/malfunctioning.dm	STAMP(src, last_activated, CLOCK_WORLD)
-unproven	code/content/clothing/accessories/accessory/malfunctioning.dm	STAMP(src, last_activated, CLOCK_WORLD)
 unproven	code/content/clothing/accessories/accessory/modified.dm	set_target_size((signal.encryption * 2)/100)
-unproven	code/content/clothing/accessories/accessory/modified.dm	STAMP(src, last_activated, CLOCK_WORLD)
-unproven	code/content/clothing/accessories/accessory/modified.dm	STAMP(src, last_activated, CLOCK_WORLD)
 unproven	code/content/clothing/accessories/accessory/shock.dm	frequency = new_frequency
 unproven	code/content/clothing/accessories/badges.dm	film.set_state(tostate)
 unproven	code/content/clothing/accessories/rings.dm	set_partnername(picked.value)
@@ -447,7 +402,6 @@ unproven	code/content/clothing/spacesuits/rig/modules/specific/powersink.dm	tota
 unproven	code/content/clothing/spacesuits/rig/rig.dm	set_canremove(seal_target)
 unproven	code/content/clothing/spacesuits/rig/rig.dm	COOLDOWN_START(src, wearer_move_delay, 0.2 SECONDS)
 unproven	code/content/clothing/spacesuits/rig/rig.dm	COOLDOWN_START(src, wearer_move_delay, ai_controlled_move_delay)
-unproven	code/content/clothing/spacesuits/rig/rig.dm	STAMP(src, wearer_move_delay, CLOCK_WORLD)
 unproven	code/content/clothing/spacesuits/rig/rig.dm	offline = value
 unproven	code/content/clothing/spacesuits/rig/rig_wiring.dm	set_req_access(initial(req_access))
 unproven	code/content/clothing/spacesuits/rig/rig_wiring.dm	set_req_one_access(initial(req_one_access))
@@ -473,10 +427,7 @@ unproven	code/content/clothing/suits/reactive_armour/tesla.dm	COOLDOWN_START(src
 unproven	code/content/clothing/suits/reactive_armour/tesla.dm	COOLDOWN_START(src, reactivearmor_cooldown, reactivearmor_cooldown_duration)
 unproven	code/content/clothing/suits/reactive_armour/weather.dm	COOLDOWN_START(src, reactivearmor_cooldown, reactivearmor_cooldown_duration)
 unproven	code/content/clothing/suits/shibari.dm	rope_mode = text_or_null(_answer_a1)
-unproven	code/content/clothing/under/miscellaneous.dm	STAMP(src, last_activated, CLOCK_WORLD)
-unproven	code/content/clothing/under/miscellaneous.dm	STAMP(src, last_activated, CLOCK_WORLD)
 unproven	code/content/clothing/under/miscellaneous.dm	set_target_size(new_size/100)
-unproven	code/content/clothing/under/miscellaneous.dm	STAMP(src, last_activated, CLOCK_WORLD)
 unproven	code/content/communicator/communicator.dm	set_occupation(idcard.assignment)
 unproven	code/content/communicator/communicator.dm	set_owner(new_name)
 unproven	code/content/contracts/agent_operations.dm	description = agent_faction_operation_brief(agent_faction, operation_family)
@@ -487,7 +438,6 @@ unproven	code/content/contracts/agent_operations.dm	requirement.description = re
 unproven	code/content/contracts/agent_operations.dm	requirement.name = requirement_name
 unproven	code/content/contracts/agent_operations.dm	requirement.description = requirement_description
 unproven	code/content/contracts/agent_operations.dm	outcome_grade = grade
-unproven	code/content/contracts/contract.dm	STAMP(src, time, CLOCK_WORLD)
 unproven	code/content/contracts/contract.dm	option.station_reward_delta = station_money
 unproven	code/content/contracts/contract.dm	option.station_reward_delta = station_money
 unproven	code/content/contracts/contract.dm	option.department_reward_delta = department_money
@@ -505,35 +455,24 @@ unproven	code/content/contracts/contract.dm	option.deadline_delta = deadline_cha
 unproven	code/content/contracts/contract.dm	contract.offer_kind = context?["offer_kind"] || offer_kind
 unproven	code/content/contracts/contract.dm	contract.offer_context = context ? deepCopyList(context) : list()
 unproven	code/content/contracts/contract.dm	COOLDOWN_START(src, offer_expires_at, duration)
-unproven	code/content/contracts/contract.dm	STAMP(src, accepted_at, CLOCK_WORLD)
 unproven	code/content/contracts/contract.dm	COOLDOWN_START(src, deadline, deadline_duration)
 unproven	code/content/contracts/contract.dm	COOLDOWN_START(src, grace_until, deadline_grace_duration)
 unproven	code/content/contracts/contract.dm	state = new_state
-unproven	code/content/contracts/contract.dm	STAMP(src, closed_at, CLOCK_WORLD)
 unproven	code/content/contracts/contract.dm	paid_station_reward += station_amount
 unproven	code/content/contracts/contract.dm	paid_department_reward += department_amount
 unproven	code/content/contracts/contract.dm	paid_staff_reward += contributor_amount
 unproven	code/content/contracts/contract_cooldown.dm	cooldown.duration = delay
 unproven	code/content/contracts/contract_cooldown.dm	cooldown.duration = delay
-unproven	code/content/contracts/contract_cooldown.dm	STAMP(cooldown, started_at, CLOCK_WORLD)
-unproven	code/content/contracts/contract_cooldown.dm	STAMP(cooldown, started_at, CLOCK_WORLD)
-unproven	code/content/contracts/contract_event.dm	STAMP(src, occurred_at, CLOCK_WORLD)
 unproven	code/content/contracts/contract_event.dm	data = context ? deepCopyList(context) : list()
 unproven	code/content/contracts/contract_event.dm	fact_revision = data["fact_revision"] || 0
 unproven	code/content/contracts/contract_event.dm	tags = context_tags ? deepCopyList(context_tags) : list()
 unproven	code/content/contracts/contract_event.dm	metrics = context_metrics ? deepCopyList(context_metrics) : list()
 unproven	code/content/contracts/contract_event.dm	evidence_ids = context_evidence_ids ? deepCopyList(context_evidence_ids) : list()
-unproven	code/content/contracts/contract_event.dm	x = source_turf.x
-unproven	code/content/contracts/contract_event.dm	y = source_turf.y
-unproven	code/content/contracts/contract_event.dm	z = source_turf.z
-unproven	code/content/contracts/contract_evidence.dm	STAMP(src, created_at, CLOCK_WORLD)
 unproven	code/content/contracts/contract_evidence.dm	payload = _payload ? deepCopyList(_payload) : list()
 unproven	code/content/contracts/contract_evidence.dm	occurred_at = payload["scan_time"]
-unproven	code/content/contracts/contract_offer.dm	STAMP(src, created_at, CLOCK_WORLD)
 unproven	code/content/contracts/contract_offer.dm	expires_at = _expires_at
 unproven	code/content/contracts/contract_offer.dm	priority = _priority
 unproven	code/content/contracts/contract_offer.dm	context = _context ? deepCopyList(_context) : list()
-unproven	code/content/contracts/contract_offer.dm	STAMP(src, time, CLOCK_WORLD)
 unproven	code/content/contracts/contract_requirement.dm	scope_mode = _scope_mode
 unproven	code/content/contracts/contract_requirement.dm	required = _required
 unproven	code/content/contracts/contract_requirement.dm	comparator = _comparator
@@ -595,22 +534,15 @@ unproven	code/content/contracts/faction_agent_contracts.dm	contract.standing_tie
 unproven	code/content/contracts/faction_agent_contracts.dm	contract.title = brief["title"]
 unproven	code/content/contracts/faction_agent_contracts.dm	contract.description = brief["description"]
 unproven	code/content/contracts/faction_agent_contracts.dm	contract.suspect_account = context?["suspect_account"]
-unproven	code/content/contracts/medical_case_report.dm	STAMP(src, consent_time, CLOCK_WORLD)
-unproven	code/content/contracts/medical_trial.dm	STAMP(participant, exposure_time, CLOCK_WORLD)
 unproven	code/content/contracts/medical_trial.dm	participant.challenge_dose += amount
 unproven	code/content/contracts/medical_trial.dm	participant.baseline_metrics = baseline_evidence["snapshot"]
 unproven	code/content/contracts/medical_trial.dm	participant.final_metrics = followup_evidence["snapshot"]
 unproven	code/content/contracts/medical_trial.dm	healthy_volunteer = _healthy_volunteer
 unproven	code/content/contracts/medical_trial.dm	contract_rare_eligibility_qualifying = rare_qualifying
-unproven	code/content/contracts/medical_trial_side_contracts.dm	STAMP(signed_participant, consent_time, CLOCK_WORLD)
 unproven	code/content/contracts/medical_trial_side_contracts.dm	manifest.submitted = contract.complete_action(contract.owner_account_number, "Validated outbound shipment [shipment.name]")
 unproven	code/content/contracts/medical_trial_side_contracts.dm	manifest.submitted = contract.complete_action(contract.owner_account_number, "Validated outbound shipment [shipment.name]")
 unproven	code/content/contracts/opportunity_broker/helpers.dm	value = signal.event_value(event)
 unproven	code/content/contracts/opportunity_broker/helpers.dm	target = _target
-unproven	code/content/contracts/opportunity_broker/helpers.dm	STAMP(src, created_at, CLOCK_WORLD)
-unproven	code/content/contracts/opportunity_broker/helpers.dm	STAMP(src, last_event_at, CLOCK_WORLD)
-unproven	code/content/contracts/opportunity_broker/helpers.dm	STAMP(src, last_event_at, CLOCK_WORLD)
-unproven	code/content/contracts/opportunity_broker/helpers.dm	STAMP(src, time, CLOCK_WORLD)
 unproven	code/content/contracts/opportunity_broker/helpers.dm	snapshots = deepCopyList(_snapshots)
 unproven	code/content/contracts/social_contracts.dm	contract.base_station_reputation_reward = station_rep
 unproven	code/content/contracts/social_contracts.dm	contract.base_station_reputation_reward = station_rep
@@ -624,7 +556,6 @@ unproven	code/content/contracts/social_contracts.dm	contract.department_reputati
 unproven	code/content/contracts/social_contracts.dm	contract.department_reputation_reward = department_rep
 unproven	code/content/contracts/social_contracts.dm	contract.personal_reputation_reward = staff_rep
 unproven	code/content/contracts/social_contracts.dm	contract.personal_reputation_reward = staff_rep
-unproven	code/content/contracts/social_framework.dm	STAMP(src, created_at, CLOCK_WORLD)
 unproven	code/content/contracts/social_framework.dm	minimum_grade_ratio = negotiated_effect("minimum_grade_ratio", CONTRACT_GRADE_MINIMUM_RATIO)
 unproven	code/content/contracts/social_framework.dm	success_grade_ratio = negotiated_effect("success_grade_ratio", CONTRACT_GRADE_SUCCESS_RATIO)
 unproven	code/content/contracts/social_framework.dm	role.required_minimum = plan[role_id] || 0
@@ -642,8 +573,6 @@ unproven	code/content/crafting/crafting.dm	set_cur_subcategory(subcats[1])
 unproven	code/content/crafting/crafting.dm	set_cur_category(category)
 unproven	code/content/crafting/crafting.dm	set_cur_subcategory(subcategory || "")
 unproven	code/content/customitems/item_spawning.dm	GLOBAL_LIST_INIT(custom_items, load_custom_items())
-unproven	code/content/detectivework/microscope/dnascanner.dm	STAMP(src, last_process_worldtime, CLOCK_WORLD)
-unproven	code/content/detectivework/microscope/dnascanner.dm	STAMP(src, last_process_worldtime, CLOCK_WORLD)
 unproven	code/content/dna/dna2.dm	src.base_species = character.species.base_species
 unproven	code/content/dna/dna_modifier.dm	set_selected_menu_key(key)
 unproven	code/content/dna/dna_modifier.dm	set_radiation_duration(value)
@@ -682,23 +611,13 @@ unproven	code/content/economy/atm.dm	T.date = GLOB.current_date_string
 unproven	code/content/economy/atm.dm	T.time = stationtime2text()
 unproven	code/content/economy/atm.dm	previous_account_number = tried_account_num
 unproven	code/content/economy/atm.dm	E.set_worth(sum)
-unproven	code/content/economy/cargo_market.dm	listing.unit_price = cargo_market_seller_price(counterparty, selected_pack)
-unproven	code/content/economy/cargo_market.dm	listing.expires_at = expiry
-unproven	code/content/economy/cargo_market.dm	bid.price_multiplier = cargo_market_buyer_multiplier(counterparty, profile)
-unproven	code/content/economy/cargo_market.dm	bid.expires_at = expiry
-unproven	code/content/economy/cargo_market.dm	next_market_refresh = expiry
 unproven	code/content/economy/cargo_market.dm	order.funding_account_number = funding_contract.owner_account_number
 unproven	code/content/economy/cargo_market.dm	transaction.account_number = account_number
-unproven	code/content/economy/cargo_market.dm	STAMP(transaction, occurred_at, CLOCK_WORLD)
 unproven	code/content/economy/cargo_market.dm	transaction.principal_account = agent_contract?.owner_account_number || account_number
-unproven	code/content/economy/cargo_market.dm	STAMP(bid, completed_at, CLOCK_WORLD)
-unproven	code/content/economy/cargo_market.dm	listing.unit_price = cargo_market_seller_price(counterparty, selected_pack)
 unproven	code/content/economy/cargo_market.dm	listing.expires_at = expires_at
 unproven	code/content/economy/cargo_market.dm	listing.reserved_account = reserved_account
-unproven	code/content/economy/cargo_market.dm	bid.price_multiplier = cargo_market_buyer_multiplier(counterparty, profile)
 unproven	code/content/economy/cargo_market.dm	bid.expires_at = expires_at
 unproven	code/content/economy/cargo_market.dm	bid.reserved_account = reserved_account
-unproven	code/content/economy/cargo_market.dm	STAMP(bid, completed_at, CLOCK_WORLD)
 unproven	code/content/economy/cash.dm	GLOBAL_LIST_INIT(spacecash_note_layouts, build_spacecash_note_layouts())
 unproven	code/content/economy/cash.dm	set_worth(worth + adjust_worth)
 unproven	code/content/economy/cash.dm	SC.set_worth(amount)
@@ -747,12 +666,9 @@ unproven	code/content/economy/trade_offers.dm	admin_copy.set_rows(deepCopyList(e
 unproven	code/content/economy/trade_offers.dm	offer.settled_price = price
 unproven	code/content/economy/trade_ships.dm	COOLDOWN_START(src, next_trade_ship, TRADE_SHIP_FIRST_ARRIVAL)
 unproven	code/content/economy/trade_ships.dm	COOLDOWN_START(src, next_trade_ship, rand(TRADE_SHIP_MIN_INTERVAL, TRADE_SHIP_MAX_INTERVAL))
-unproven	code/content/economy/trade_ships.dm	STAMP(visit, arrived_at, CLOCK_WORLD)
 unproven	code/content/economy/trade_ships.dm	COOLDOWN_START(visit, departs_at, profile.stay_time)
-unproven	code/content/economy/trade_ships.dm	listing.unit_price = trade_ship_sell_price(visit, selected_pack)
 unproven	code/content/economy/trade_ships.dm	listing.expires_at = expiry
 unproven	code/content/economy/trade_ships.dm	bid.expires_at = expiry
-unproven	code/content/economy/trader.dm	STAMP(trader, sound_lastplayed, CLOCK_WORLD)
 unproven	code/content/economy/vending.dm	COOLDOWN_START(src, slogan_cooldown, slogan_delay + rand(0, slogan_delay))
 unproven	code/content/economy/vending.dm	products = vending_catalog_section(type, "products")
 unproven	code/content/economy/vending.dm	contraband = vending_catalog_section(type, "contraband")
@@ -767,7 +683,6 @@ unproven	code/content/economy/vending_machines.dm	product.set_price((entry in pr
 unproven	code/content/economy/vending_machines.dm	product.set_amount((current_list[1][entry]) ? current_list[1][entry] : 1)
 unproven	code/content/economy/vending_machines.dm	product.set_category(category)
 unproven	code/content/effects/anomalies/_anomalies.dm	anomaly_core.set_frequency(sanitize_frequency(rand(PUBLIC_LOW_FREQ, PUBLIC_HIGH_FREQ)))
-unproven	code/content/effects/anomalies/_anomalies.dm	anomaly_core.anomaly_type = type
 unproven	code/content/effects/anomalies/_anomalies.dm	COOLDOWN_START(src, death_time, lifespan)
 unproven	code/content/effects/anomalies/_anomalies.dm	COOLDOWN_START(stats, next_activation, rand(stats.min_activation, stats.max_activation))
 unproven	code/content/effects/anomalies/anomalies_bioscrambler.dm	COOLDOWN_START(src, pulse_cooldown, pulse_delay)
@@ -783,7 +698,6 @@ unproven	code/content/effects/beam.dm	sleep_time = beam_sleep_time
 unproven	code/content/effects/beam.dm	max_distance = maxdistance
 unproven	code/content/effects/beam.dm	icon_state = beam_icon_state
 unproven	code/content/effects/beam.dm	beam_type = btype
-unproven	code/content/effects/bluespace_spawner.dm	STAMP(src, init_time, CLOCK_WORLD)
 unproven	code/content/effects/chem/chemsmoke.dm	seed_static = _seed
 unproven	code/content/effects/chem/chemsmoke.dm	cardinals = c
 unproven	code/content/effects/chem/foam.dm	metal = metalfoam
@@ -803,7 +717,6 @@ unproven	code/content/effects/decals/posters/posters.dm	poster_decl = get_poster
 unproven	code/content/effects/decals/posters/posters.dm	poster_decl = get_poster_decl(P, TRUE, null)
 unproven	code/content/effects/decals/posters/posters.dm	poster_decl = get_poster_decl(/datum/decl/poster, FALSE, /datum/decl/poster/lewd)
 unproven	code/content/effects/decals/posters/posters.dm	poster_decl = get_poster_decl(poster_decl, TRUE, null)
-unproven	code/content/effects/decals/posters/posters.dm	roll_type = P.type
 unproven	code/content/effects/decals/posters/posters.dm	poster_decl = get_poster_decl(P, TRUE, null)
 unproven	code/content/effects/decals/posters/posters.dm	poster_decl = get_poster_decl(/datum/decl/poster, FALSE, /datum/decl/poster/lewd)
 unproven	code/content/effects/decals/posters/postersubtypes.dm	poster_decl = get_poster_decl(/datum/decl/poster/nanotrasen, FALSE, null)
@@ -827,15 +740,10 @@ unproven	code/content/effects/landmarks_events.dm	isTeamwork = setup["team"]
 unproven	code/content/effects/landmarks_events.dm	isLoud = !isTeamwork && setup["loud"]
 unproven	code/content/effects/landmarks_events.dm	isRepeating = setup["repeat"]
 unproven	code/content/effects/landmarks_events.dm	cooldown = setup["cooldown_seconds"] SECONDS
-unproven	code/content/effects/landmarks_events.dm	STAMP(src, last_trigger, CLOCK_WORLD)
 unproven	code/content/effects/landmarks_events.dm	COOLDOWN_START(src, trigger_cooldown, cooldown)
 unproven	code/content/effects/landmarks_events.dm	isWarning = setup["scary"]
 unproven	code/content/effects/map_effects/beam_point.dm	next_beam_delay = off_duration[timer_off_index]
 unproven	code/content/effects/map_effects/beam_point.dm	next_beam_delay = on_duration[timer_on_index]
-unproven	code/content/effects/map_effects/portal.dm	total_width = (highest_x - lowest_x) + 1
-unproven	code/content/effects/map_effects/portal.dm	total_height = (highest_y - lowest_y) + 1
-unproven	code/content/effects/map_effects/portal.dm	portal_distance_x = lowest_x - focused_T.x
-unproven	code/content/effects/map_effects/portal.dm	portal_distance_y = lowest_y - focused_T.y
 unproven	code/content/effects/map_effects/radiation_emitter.dm	COOLDOWN_START(src, event_cooldown, 1.5 SECONDS)
 unproven	code/content/effects/spiders.dm	COOLDOWN_START(src, itch_cooldown, 30 SECONDS)
 unproven	code/content/entopics/alternate_appearance.dm	AA.img = img
@@ -846,17 +754,6 @@ unproven	code/content/entrepreneur/entrepreneur_items/entrepreneur_emf.dm	COOLDO
 unproven	code/content/entrepreneur/entrepreneur_items/spirit_board.dm	next_result = text_or_null(_answer_k451)
 unproven	code/content/entrepreneur/entrepreneur_items/spirit_board.dm	next_result = text_or_null(_answer_k459)
 unproven	code/content/error_handler/error_viewer.dm	COOLDOWN_START(error_source, next_message_at, err_msg_delay)
-unproven	code/content/events/anomalies.dm	impact_area = placer.find_valid_area()
-unproven	code/content/events/anomalies.dm	impact_area = placer.find_valid_area()
-unproven	code/content/events/anomalies.dm	impact_area = placer.find_valid_area()
-unproven	code/content/events/anomalies.dm	impact_area = placer.find_valid_area()
-unproven	code/content/events/anomalies.dm	impact_area = placer.find_valid_area()
-unproven	code/content/events/anomalies.dm	impact_area = placer.find_valid_area()
-unproven	code/content/events/anomalies.dm	impact_area = placer.find_valid_area()
-unproven	code/content/events/anomalies.dm	impact_area = placer.find_valid_area()
-unproven	code/content/events/anomalies.dm	impact_area = placer.find_valid_area()
-unproven	code/content/events/anomalies.dm	impact_area = placer.find_valid_area()
-unproven	code/content/events/anomalies.dm	impact_area = placer.find_valid_area()
 unproven	code/content/events/bluespacelocker.dm	pickable_areas = get_station_areas(excluded)
 unproven	code/content/events/disease_outbreak.dm	A.set_name(pick(GLOB.alphabet_upper) + num2text(rand(1,9)) + pick(GLOB.alphabet_upper) + num2text(rand(1,9)) + pick("v", "V", "-" + num2text(GLOB.game_year), ""))
 unproven	code/content/events/event.dm	name = event_name
@@ -866,10 +763,7 @@ unproven	code/content/events/event.dm	weight = event_weight
 unproven	code/content/events/event.dm	min_weight = min_event_weight
 unproven	code/content/events/event.dm	max_weight = max_event_weight
 unproven	code/content/events/event.dm	src.add_to_queue = add_to_queue
-unproven	code/content/events/event.dm	STAMP(src, endedAt, CLOCK_WORLD)
-unproven	code/content/events/event.dm	STAMP(src, startedAt, CLOCK_WORLD)
 unproven	code/content/events/event_container.dm	set_next_event_time(next_event_time + ((world.time - last_world_time)))
-unproven	code/content/events/event_container.dm	STAMP(src, last_world_time, CLOCK_WORLD)
 unproven	code/content/events/event_container.dm	set_next_event_time(next_event_time + ((60 * 10)))
 unproven	code/content/events/event_container.dm	COOLDOWN_START(src, next_event_time, event_delay)
 unproven	code/content/events/event_container.dm	COOLDOWN_START(src, next_event_time, event_delay)
@@ -922,42 +816,22 @@ unproven	code/content/events/spacefish_migration.dm	fish_cap_mult = fish_config[
 unproven	code/content/examine/inspect_panel.dm	COOLDOWN_START(job, timeout_at, 10 SECONDS)
 unproven	code/content/exonet/exonet_protocol.dm	set_address(new_address)
 unproven	code/content/expedition/api.dm	site.faction = mission?.faction_type || expedition_pick_faction(difficulty)
-unproven	code/content/expedition/expedition_building.dm	z = center.z
-unproven	code/content/expedition/expedition_controller.dm	STAMP(site, last_occupied, CLOCK_WORLD)
 unproven	code/content/expedition/expedition_controller.dm	site.size = expedition_roll_size()
 unproven	code/content/expedition/expedition_controller.dm	site.faction = mission?.faction_type || expedition_pick_faction(difficulty)
 unproven	code/content/expedition/expedition_controller.dm	site.floors = scan_floors(z)
 unproven	code/content/expedition/expedition_debug.dm	site.floors = scan_floors(z)
-unproven	code/content/expedition/expedition_debug.dm	STAMP(site, deployed_at, CLOCK_WORLD)
-unproven	code/content/expedition/expedition_debug.dm	STAMP(site, last_occupied, CLOCK_WORLD)
 unproven	code/content/expedition/expedition_mission.dm	difficulty = _difficulty
 unproven	code/content/expedition/expedition_mission.dm	O.bonus_points = pts
 unproven	code/content/expedition/expedition_mission.dm	O.bonus_cash = cash
 unproven	code/content/expedition/expedition_mission.dm	COOLDOWN_START(src, deadline, time_limit)
 unproven	code/content/expedition/expedition_objective.dm	required = _required
 unproven	code/content/expedition/expedition_objective.dm	progress = count_returned(/obj/item/salvage)
-unproven	code/content/expedition/expedition_objective.dm	STAMP(src, started_at, CLOCK_WORLD)
 unproven	code/content/expedition/expedition_objective.dm	COOLDOWN_START(src, wave_cooldown, wave_interval)
 unproven	code/content/expedition/expedition_site.dm	z_level = _z_level
 unproven	code/content/expedition/expedition_site.dm	difficulty = _difficulty
-unproven	code/content/expedition/expedition_site.dm	STAMP(src, generated_at, CLOCK_WORLD)
-unproven	code/content/expedition/expedition_site.dm	STAMP(src, last_occupied, CLOCK_WORLD)
-unproven	code/content/expedition/expedition_transport.dm	STAMP(site(), deployed_at, CLOCK_WORLD)
-unproven	code/content/expedition/expedition_transport.dm	STAMP(site(), last_occupied, CLOCK_WORLD)
 unproven	code/content/expedition/expedition_transport.dm	COOLDOWN_START(src, next_expedition_plot, EXP_LAUNCH_COOLDOWN)
 unproven	code/content/explosions/explosion_api.dm	epoch_batched_destroys += destroy_collect_end()
-unproven	code/content/explosions/explosion_api.dm	epoch_started_at = REALTIMEOFDAY
-unproven	code/content/explosions/explosion_service.dm	last_epoch_ms = (REALTIMEOFDAY - epoch_started_at) * 100
-unproven	code/content/explosions/explosion_service.dm	epoch_resolve_ms += TICK_DELTA_TO_MS(TICK_USAGE - profile_start)
-unproven	code/content/explosions/explosion_service.dm	epoch_prepare_ms += TICK_DELTA_TO_MS(TICK_USAGE - profile_start)
-unproven	code/content/explosions/explosion_service.dm	epoch_atom_collect_ms += TICK_DELTA_TO_MS(TICK_USAGE - collect_start)
-unproven	code/content/explosions/explosion_service.dm	epoch_atom_resolve_ms += TICK_DELTA_TO_MS(TICK_USAGE - profile_start)
-unproven	code/content/explosions/explosion_service.dm	epoch_atom_resolve_ms += TICK_DELTA_TO_MS(TICK_USAGE - profile_start)
 unproven	code/content/factions/reputation.dm	GLOBAL_LIST_INIT(reputation_factions, init_reputation_factions())
-unproven	code/content/factions/reputation.dm	STAMP(record, candidate_started_at, CLOCK_WORLD)
-unproven	code/content/factions/reputation.dm	STAMP(record, appointed_at, CLOCK_WORLD)
-unproven	code/content/fireworks/firework_launcher.dm	STAMP(src, last_launch, CLOCK_WORLD) // Prevents cheesing cooldown by deconstructing and reconstructing
-unproven	code/content/fireworks/firework_launcher.dm	STAMP(src, last_launch, CLOCK_WORLD)
 unproven	code/content/fireworks/firework_stars.dm	current_color = text_or_null(color_choice)
 unproven	code/content/fireworks/firework_stars.dm	current_shape = text_or_null(shape_choice)
 unproven	code/content/fishing/fishing.dm	COOLDOWN_START(src, fishing_cooldown_until, fishing_cooldown)
@@ -966,12 +840,8 @@ unproven	code/content/flight_operations/flight_controller.dm	destination.set_nam
 unproven	code/content/flight_operations/flight_controller.dm	destination.set_description(target.desc)
 unproven	code/content/flight_operations/flight_controller.dm	port.name = landmark.name
 unproven	code/content/flight_operations/flight_controller.dm	COOLDOWN_START(plan, departure_deadline, 20 SECONDS)
-unproven	code/content/flight_operations/flight_controller.dm	STAMP(plan, arrival_at, CLOCK_WORLD)
 unproven	code/content/flight_operations/flight_controller.dm	COOLDOWN_START(plan, departure_deadline, 30 SECONDS)
-unproven	code/content/flight_operations/flight_controller.dm	STAMP(plan, arrival_at, CLOCK_WORLD)
-unproven	code/content/flight_operations/flight_controller.dm	STAMP(plan, departure_at, CLOCK_WORLD)
 unproven	code/content/flight_operations/flight_controller.dm	COOLDOWN_START(plan, estimated_arrival_at, FLIGHT_DEFAULT_TRANSIT_TIME)
-unproven	code/content/flight_operations/flight_types.dm	STAMP(src, created_at, CLOCK_WORLD)
 unproven	code/content/flight_operations/flight_types.dm	COOLDOWN_START(src, estimated_arrival_at, FLIGHT_DEFAULT_TRANSIT_TIME)
 unproven	code/content/flight_operations/flight_types.dm	COOLDOWN_START(src, terminal_cleanup_at, 10 SECONDS)
 unproven	code/content/flufftext/dreaming.dm	GLOBAL_LIST_INIT(dreams, populate_dream_list())
@@ -993,31 +863,25 @@ unproven	code/content/food/kitchen/cooking_machines/_appliance.dm	set_heating_po
 unproven	code/content/food/kitchen/cooking_machines/_cooker.dm	heating = on
 unproven	code/content/food/kitchen/cooking_machines/_cooker_output.dm	scale = scale_for(reagents?.total_volume)
 unproven	code/content/food/kitchen/icecream.dm	dispense_flavour = index_action
-unproven	code/content/food/kitchen/icecream.dm	set_flavour_name(get_flavour_name(dispense_flavour))
 unproven	code/content/food/kitchen/microwave.dm	efficiency = mlrating
 unproven	code/content/food/kitchen/microwave.dm	loop_type = type
 unproven	code/content/food/kitchen/microwave.dm	loop_cycles = cycles
-unproven	code/content/gamemaster/event2/event.dm	STAMP(src, time_started, CLOCK_WORLD)
 unproven	code/content/gamemaster/event2/event.dm	COOLDOWN_START(src, time_to_announce, announce_delay)
 unproven	code/content/gamemaster/event2/event.dm	COOLDOWN_START(src, time_to_start, start_delay)
 unproven	code/content/gamemaster/event2/event.dm	time_to_end = starting_point + length
-unproven	code/content/gamemaster/event2/event.dm	STAMP(src, time_finished, CLOCK_WORLD)
 unproven	code/content/gamemaster/event2/events/cargo/shipping_error.dm	O.supply_pack_static = SSsupply.pick_catalog_pack()
 unproven	code/content/gamemaster/event2/events/command/money_hacker.dm	T.target_name = pick(list(
 unproven	code/content/gamemaster/event2/events/command/money_hacker.dm	T.purpose = pick(list(
 unproven	code/content/gamemaster/event2/events/command/money_hacker.dm	T.amount = pick(list(
 unproven	code/content/gamemaster/event2/events/command/money_hacker.dm	T.date = pick("", GLOB.current_date_string, date1, date2,"Nowhen")
 unproven	code/content/gamemaster/event2/events/command/money_hacker.dm	T.time = pick("", stationtime2text(), time2, "Never")
-unproven	code/content/gamemaster/event2/events/command/raise_funds.dm	money_at_start = count_money()
 unproven	code/content/gamemaster/event2/events/engineering/blob.dm	open_turfs = find_random_turfs(5 + number_of_blobs)
 unproven	code/content/gamemaster/event2/events/engineering/brand_intelligence.dm	COOLDOWN_START(src, malware_spread_cooldown_until, malware_spread_cooldown)
 unproven	code/content/gamemaster/event2/events/engineering/meteor_defense.dm	COOLDOWN_START(src, wave_cooldown, wave_delay)
 unproven	code/content/gamemaster/event2/events/engineering/window_break.dm	collateral_windows = gather_collateral_windows(W)
 unproven	code/content/gamemaster/event2/events/everyone/electrical_fault.dm	valid_z_levels = get_location_z_levels()
 unproven	code/content/gamemaster/event2/events/everyone/infestation.dm	turfs = find_random_turfs(max_vermin)
-unproven	code/content/gamemaster/event2/events/everyone/pda_spam.dm	STAMP(src, last_spam_time, CLOCK_WORLD)// So it won't immediately give up.
 unproven	code/content/gamemaster/event2/events/everyone/pda_spam.dm	COOLDOWN_START(src, next_spam_attempt_time, rand(30 SECONDS, 2 MINUTES))
-unproven	code/content/gamemaster/event2/events/everyone/pda_spam.dm	STAMP(src, last_spam_time, CLOCK_WORLD)
 unproven	code/content/gamemaster/event2/events/everyone/sudden_weather_shift.dm	chosen_planet_static = SSplanets.pick_planet()
 unproven	code/content/gamemaster/event2/events/ghost_pod_spawner.dm	free_turfs = find_random_turfs(5, desired_turf_areas || list())
 unproven	code/content/gamemaster/event2/events/security/carp_migration.dm	COOLDOWN_START(src, carp_wave_cooldown_until, carp_wave_cooldown)
@@ -1052,9 +916,6 @@ unproven	code/content/gamemodes/game_mode.dm	EModerate.delay_modifier = event_de
 unproven	code/content/gamemodes/game_mode.dm	EMajor.delay_modifier = event_delay_mod_major
 unproven	code/content/gamemodes/game_mode_latespawn.dm	COOLDOWN_START(src, next_spawn, rand(min_autotraitor_delay, max_autotraitor_delay))
 unproven	code/content/gamemodes/game_mode_latespawn.dm	COOLDOWN_START(src, next_spawn, rand(min_autotraitor_delay, max_autotraitor_delay))
-unproven	code/content/gamemodes/malfunction/malf_research.dm	STAMP(src, last_tick, CLOCK_WORLD)
-unproven	code/content/gamemodes/malfunction/malf_research.dm	STAMP(src, last_tick, CLOCK_WORLD)
-unproven	code/content/gamemodes/malfunction/malf_research.dm	STAMP(src, last_tick, CLOCK_WORLD)
 unproven	code/content/gamemodes/malfunction/malf_research_ability.dm	invested += time
 unproven	code/content/gamemodes/malfunction/newmalf_ability_trees/tree_networking.dm	AN.title = title
 unproven	code/content/gamemodes/objective/helpers.dm	explanation_text = text
@@ -1071,11 +932,6 @@ unproven	code/content/gamemodes/technomancer/equipment.dm	vision_flags = SEE_TUR
 unproven	code/content/gamemodes/technomancer/equipment.dm	vision_flags = SEE_TURFS|SEE_MOBS|SEE_OBJS
 unproven	code/content/gamemodes/technomancer/spells/chroma.dm	set_color_to_use(new_color)
 unproven	code/content/gamemodes/technomancer/spells/control.dm	brain.wander = initial(brain.wander)
-unproven	code/content/gamemodes/technomancer/spells/projectile/projectile.dm	P.damage = calculate_spell_power(P.damage)
-unproven	code/content/gamemodes/technomancer/spells/summon/summon_creature.dm	summoned.set_endurance(calculate_spell_power(summoned.endurance))
-unproven	code/content/gamemodes/technomancer/spells/summon/summon_creature.dm	summoned.set_melee_damage_lower(calculate_spell_power(summoned.melee_damage_lower))
-unproven	code/content/gamemodes/technomancer/spells/summon/summon_creature.dm	summoned.set_melee_damage_upper(calculate_spell_power(summoned.melee_damage_upper))
-unproven	code/content/gamemodes/technomancer/spells/summon/summon_creature.dm	summoned.movement_cooldown = calculate_spell_power(round(summoned.movement_cooldown))
 unproven	code/content/games/cards.dm	P.name = cardtext
 unproven	code/content/games/cards.dm	COOLDOWN_START(src, shuffle_cooldown, 1 SECOND)
 unproven	code/content/games/dark_tarot.dm	COOLDOWN_START(src, shuffle_cooldown, 1 SECOND)
@@ -1088,11 +944,9 @@ unproven	code/content/gear/_gear.dm	category = cat
 unproven	code/content/gear/gear_tweaks.dm	I.initialize_loc = bodypart_names_to_tokens[metadata] || BP_TORSO
 unproven	code/content/gear/loadout_item_tf.dm	I.spawn_mob_name = metadata
 unproven	code/content/generated_station/generated_station_director.dm	strategic_online = compute_strategic_online()
-unproven	code/content/generated_station/generated_station_director.dm	STAMP(report, created_at, CLOCK_WORLD)
 unproven	code/content/generated_station/generated_station_director.dm	report.expires_at = lifetime > 0 ? world.time + lifetime : 0
 unproven	code/content/generated_station/generated_station_director.dm	alert_level = new_level
 unproven	code/content/generated_station/generated_station_director.dm	order.global_coordination = global_coordination
-unproven	code/content/generated_station/generated_station_director.dm	STAMP(order, created_at, CLOCK_WORLD)
 unproven	code/content/generated_station/generated_station_fragments.dm	feature_types = TYPE_TABLE_GET(src, build_motif_feature_types)
 unproven	code/content/generated_station/generated_station_jobs.dm	phase = new_phase
 unproven	code/content/generated_station/generated_station_jobs.dm	phases = TYPE_TABLE_GET(materializer(), materialize_phases)
@@ -1217,8 +1071,6 @@ unproven	code/content/holomap/mapper.dm	debug_mappers_list = REGISTRY_MEMBERS(RE
 unproven	code/content/holomap/mapper.dm	debug_beacons_list = REGISTRY_MEMBERS(REGISTRY_MAPPING_BEACONS)
 unproven	code/content/holomap/mapper.dm	marker_prefix = prefix_update_head["[helmet.type]"]
 unproven	code/content/holomap/mapper.dm	marker_prefix = prefix_update_rig["[rig.type]"]
-unproven	code/content/holomap/station_holomap.dm	set_original_zLevel(loc.z)
-unproven	code/content/holomap/station_holomap.dm	set_original_zLevel(T.z)
 unproven	code/content/holomap/station_holomap.dm	set_decal_offset_x(pixel_x)
 unproven	code/content/holomap/station_holomap.dm	set_decal_offset_y(pixel_y)
 unproven	code/content/hud/alert.dm	alert.set_severity(severity)
@@ -1237,7 +1089,6 @@ unproven	code/content/hud/picture_in_picture.dm	src.height = height
 unproven	code/content/hud/picture_in_picture.dm	y_off = (-height * ICON_SIZE_Y) - (ICON_SIZE_Y / 2)
 unproven	code/content/hud/picture_in_picture.dm	viewing_turfs = get_visible_turfs()
 unproven	code/content/hud/progressbar.dm	last_progress = progress
-unproven	code/content/hud/progressbar.dm	STAMP(src, fill_started, CLOCK_WORLD)
 unproven	code/content/hud/radial.dm	new_element.tooltips = use_tooltips
 unproven	code/content/hydroponics/beekeeping/beehive.dm	set_full(initial(full))
 unproven	code/content/hydroponics/grown.dm	potency = seed().get_trait(TRAIT_POTENCY)
@@ -1255,7 +1106,6 @@ unproven	code/content/hydroponics/spreading/spreading.dm	spread_chance = seed().
 unproven	code/content/hydroponics/spreading/spreading_growth.dm	plant.age = seed().get_trait(TRAIT_MATURATION)-1
 unproven	code/content/hydroponics/spreading/spreading_growth.dm	COOLDOWN_START(src, neighbor_refresh_cooldown, NEIGHBOR_REFRESH_TIME)
 unproven	code/content/hydroponics/trays/tray.dm	set_health((istype(S, /obj/item/seeds/cutting) ? round(seed.get_trait(TRAIT_ENDURANCE)/rand(2,5)) : seed.get_trait(TRAIT_ENDURANCE)))
-unproven	code/content/hydroponics/trays/tray.dm	STAMP(src, lastcycle, CLOCK_WORLD)
 unproven	code/content/hydroponics/trays/tray.dm	set_health(health + (seed.beneficial_reagents[R.id][1] * reagent_total))
 unproven	code/content/hydroponics/trays/tray.dm	yield_mod += seed.beneficial_reagents[R.id][2] * reagent_total
 unproven	code/content/hydroponics/trays/tray.dm	mutation_mod += seed.beneficial_reagents[R.id][3] * reagent_total
@@ -1271,20 +1121,15 @@ unproven	code/content/hydroponics/trays/tray.dm	set_pestlevel(pestlevel + (pestk
 unproven	code/content/hydroponics/trays/tray.dm	set_nutrilevel(nutrilevel + (nutrient_reagents[R.id] * reagent_total))
 unproven	code/content/hydroponics/trays/tray.dm	set_waterlevel(waterlevel + (water_input))
 unproven	code/content/hydroponics/trays/tray.dm	set_health(seed.get_trait(TRAIT_ENDURANCE))
-unproven	code/content/hydroponics/trays/tray.dm	STAMP(src, lastcycle, CLOCK_WORLD)
 unproven	code/content/hydroponics/trays/tray.dm	tray_light = num_or_null(new_light)
 unproven	code/content/hydroponics/trays/tray.dm	set_health(seed.get_trait(TRAIT_ENDURANCE))
-unproven	code/content/hydroponics/trays/tray.dm	STAMP(src, lastcycle, CLOCK_WORLD)
-unproven	code/content/hydroponics/trays/tray_process.dm	STAMP(src, lastcycle, CLOCK_WORLD)
 unproven	code/content/hydroponics/trays/tray_soil.dm	set_health(seed.get_trait(TRAIT_ENDURANCE))
-unproven	code/content/hydroponics/trays/tray_soil.dm	STAMP(src, lastcycle, CLOCK_WORLD)
 unproven	code/content/identification/identification.dm	identified |= new_identity // Set the bitflag.
 unproven	code/content/identification/identification.dm	identified &= ~new_identity // Unset the bitflag.
 unproven	code/content/instruments/instrument_service.dm	synthesizer_instrument_ids = get_allowed_instrument_ids()
 unproven	code/content/instruments/piano_synth.dm	song.allowed_instrument_ids = SSinstruments.ready().synthesizer_instrument_ids
 unproven	code/content/instruments/songs/_song.dm	tempo = sanitize_tempo(tempo, TRUE)
 unproven	code/content/instruments/songs/_song.dm	instrument_range = new_range
-unproven	code/content/instruments/songs/_song.dm	STAMP(src, last_hearcheck, CLOCK_WORLD)
 unproven	code/content/instruments/songs/_song.dm	set_tempo(sanitize_tempo(600 / bpm))
 unproven	code/content/instruments/songs/editor.dm	set_id(new_id)
 unproven	code/content/instruments/songs/editor.dm	set_tempo(sanitize_tempo(tempo + tempo_diff))
@@ -1323,7 +1168,6 @@ unproven	code/content/items/bodybag.dm	contains_body = ..()
 unproven	code/content/items/crayons.dm	shadeColour = A.answer.value
 unproven	code/content/items/crayons.dm	colour = A.answer.value
 unproven	code/content/items/devices/ai_detector.dm	set_detect_state(new_detect_state)
-unproven	code/content/items/devices/chameleonproj.dm	saved_item = target.type
 unproven	code/content/items/devices/chameleonproj.dm	saved_icon_state = target.icon_state
 unproven	code/content/items/devices/communicator/ui_tgui.dm	local_skybox.sky_image = SSskybox.ready().get_skybox(get_z(last_camera_turf()))
 unproven	code/content/items/devices/communicator/ui_tgui.dm	ttone = text_or_null(tone)
@@ -1333,10 +1177,7 @@ unproven	code/content/items/devices/communicator/ui_tgui.dm	set_target_address_n
 unproven	code/content/items/devices/communicator/ui_tgui.dm	set_selected_tab(switch_tab)
 unproven	code/content/items/devices/communicator/ui_tgui.dm	set_newsfeed_channel(newsfeed)
 unproven	code/content/items/devices/denecrotizer.dm	target.revivedby = user.name
-unproven	code/content/items/devices/denecrotizer.dm	STAMP(src, last_used, CLOCK_WORLD)
 unproven	code/content/items/devices/denecrotizer.dm	target.revivedby = user.name
-unproven	code/content/items/devices/denecrotizer.dm	STAMP(src, last_used, CLOCK_WORLD)
-unproven	code/content/items/devices/denecrotizer.dm	STAMP(src, last_used, CLOCK_WORLD)
 unproven	code/content/items/devices/extrapolator.dm	COOLDOWN_START(src, usage_cooldown, 1 SECONDS)
 unproven	code/content/items/devices/flash.dm	set_use_cooldown(use_cooldown + (10 SECONDS))
 unproven	code/content/items/devices/flash.dm	COOLDOWN_START(src, use_cooldown, 10 SECONDS)
@@ -1345,7 +1186,6 @@ unproven	code/content/items/devices/flashlight.dm	set_on(original_on)
 unproven	code/content/items/devices/floor_painter.dm	set_decal(R.value)
 unproven	code/content/items/devices/floor_painter.dm	set_paint_dir(R.value)
 unproven	code/content/items/devices/floor_painter.dm	set_paint_colour(R.value)
-unproven	code/content/items/devices/laserpointer.dm	STAMP(src, last_used_time, CLOCK_WORLD)
 unproven	code/content/items/devices/lightreplacer.dm	set_selected_color(R.value)
 unproven	code/content/items/devices/lightreplacer.dm	bulb_shards += amount
 unproven	code/content/items/devices/lightreplacer.dm	charge += amount
@@ -1381,7 +1221,6 @@ unproven	code/content/items/devices/transfer_valve.dm	COOLDOWN_START(src, toggle
 unproven	code/content/items/devices/translator.dm	set_langset_static(picked.value)
 unproven	code/content/items/devices/tvcamera.dm	set_channel(nc)
 unproven	code/content/items/devices/tvcamera.dm	set_channel(nc)
-unproven	code/content/items/devices/uplink.dm	set_discount_item_static(GLOB.default_uplink_selection.get_random_item(INFINITY))
 unproven	code/content/items/devices/uplink.dm	COOLDOWN_START(src, next_offer_time, offer_time)
 unproven	code/content/items/devices/vacpack.dm	vac_power = TYPE_TABLE_GET(src, vac_attachment_settings)[set_input]
 unproven	code/content/items/devices/whistle.dm	set_use_message(ask.value ? capitalize(ask.value) : "Halt! Security!")
@@ -1428,7 +1267,6 @@ unproven	code/content/items/toys/toys/figure.dm	COOLDOWN_START(src, cooldown, 3 
 unproven	code/content/items/toys/toys/griffin.dm	COOLDOWN_START(src, cooldown, 3 SECONDS)
 unproven	code/content/items/toys/toys/minigibber.dm	COOLDOWN_START(src, cooldown, 0.8 SECONDS)
 unproven	code/content/items/toys/toys/minigibber.dm	COOLDOWN_START(src, cooldown, 0.8 SECONDS)
-unproven	code/content/items/toys/toys/plushie.dm	STAMP(src, last_message, CLOCK_WORLD)
 unproven	code/content/items/toys/toys/redbutton.dm	COOLDOWN_START(src, cooldown, 30 SECONDS) // Sets cooldown at 30 seconds
 unproven	code/content/items/toys/toys/toy_ai.dm	COOLDOWN_START(src, cooldown, 30 SECONDS) // Sets cooldown at 30 seconds
 unproven	code/content/items/toys/toys/toy_nuke.dm	COOLDOWN_START(src, cooldown, 180 SECONDS) //3 minutes
@@ -1544,7 +1382,6 @@ unproven	code/content/keybindings/keybind_editor.dm	prefs.right_click_binding = 
 unproven	code/content/keybindings/keybinding.dm	GLOBAL_LIST_INIT(keybindings, init_keybindings())
 unproven	code/content/library/lib_machines.dm	set_screenstate(screen)
 unproven	code/content/library/lib_machines.dm	COOLDOWN_START(src, print_cooldown, 6 SECONDS)
-unproven	code/content/library/lib_machines.dm	STAMP(b, getdate, CLOCK_WORLD)
 unproven	code/content/library/lib_machines.dm	COOLDOWN_START(b, duedate, (checkoutperiod * 600))
 unproven	code/content/library/lib_machines.dm	COOLDOWN_START(src, print_cooldown, 0.6 SECONDS)
 unproven	code/content/library/lib_machines.dm	set_sortby(field)
@@ -1574,25 +1411,17 @@ unproven	code/content/lighting/lighting_source.dm	source_turf = top_atom.loc // 
 unproven	code/content/lighting/lighting_turf.dm	directional_opacity = ALL_CARDINALS
 unproven	code/content/lighting/lighting_turf.dm	directional_opacity |= opacity_source.dir
 unproven	code/content/lighting/lighting_turf.dm	directional_opacity = ALL_CARDINALS
-unproven	code/content/lighting/overlay_lighting.dm	lit_x = center.x
-unproven	code/content/lighting/overlay_lighting.dm	lit_y = center.y
-unproven	code/content/lighting/overlay_lighting.dm	lit_z = center.z
 unproven	code/content/lighting/overlay_lighting.dm	lit_version = sight_version()
 unproven	code/content/lighting/overlay_lighting.dm	lum_power = new_lum_power
 unproven	code/content/lighting/overlay_lighting.dm	lit_turf.dynamic_lumcount -= difference
 unproven	code/content/logging/log_entry.dm	src.flags = flags
-unproven	code/content/logging/log_holder.dm	STAMP(src, last_data_update, CLOCK_WORLD)
 unproven	code/content/logging/log_holder.dm	human_readable_enabled = CONFIG_GET(flag/log_as_human_readable)
 unproven	code/content/logging/log_holder.dm	category_group_tree = GLOBAL_TABLE_GET(log_category_tree)
-unproven	code/content/logging/time_track_service.dm	last_tick_realtime = current_realtime
-unproven	code/content/logging/time_track_service.dm	last_tick_byond_time = current_byondtime
-unproven	code/content/logging/time_track_service.dm	last_tick_tickcount = current_tickcount
 unproven	code/content/looking_glass/lg_console.dm	set_current_program(prog)
 unproven	code/content/looking_glass/lg_console.dm	COOLDOWN_START(src, ready, 10 SECONDS)
 unproven	code/content/looking_glass/lg_console.dm	COOLDOWN_START(src, ready, 10 SECONDS)
 unproven	code/content/looking_glass/lg_console.dm	COOLDOWN_START(src, gravity_short_cooldown, 1 SECOND)
 unproven	code/content/looking_glass/lg_console.dm	COOLDOWN_START(src, gravity_long_cooldown, 3 SECONDS)
-unproven	code/content/looping_sounds/_looping_sound.dm	STAMP(src, loop_started_at, CLOCK_WORLD)
 unproven	code/content/looping_sounds/_looping_sound.dm	dormant_chunk_tokens = watch_mob_chunks(src, tokens, MOB_CHUNK_WATCH_PLAYER, PROC_REF(chunk_woke))
 unproven	code/content/looping_sounds/_looping_sound.dm	dormant_chunk_tokens = unwatch_mob_chunks(src, dormant_chunk_tokens, MOB_CHUNK_WATCH_PLAYER)
 unproven	code/content/looping_sounds/sequence.dm	next_iteration_delay = process_data(data)
@@ -1611,13 +1440,9 @@ unproven	code/content/loot/loot.dm	s1 = (seed % 30268) + 1
 unproven	code/content/lore_codex/codex_tree.dm	indexed_pages = home.index_page() // changed from current_page to home.
 unproven	code/content/machinery/adv_med.dm	set_scan_level(scan_level + (max(0, (P.rating - 2)))) //We require T3 parts or higher to actually increase our scan level.
 unproven	code/content/machinery/ai_slipper.dm	set_uses(uses)
-unproven	code/content/machinery/ai_slipper.dm	cooldown_time = world.timeofday + 10 SECONDS
-unproven	code/content/machinery/ai_slipper.dm	cooldown_time = world.timeofday + 1 SECOND // midnight rollover
-unproven	code/content/machinery/air_alarm.dm	AA.set_main_down(!main || main.shorted)
 unproven	code/content/machinery/air_alarm.dm	set_danger_level(room_danger(S.pressure, S.temperature, partials))
 unproven	code/content/machinery/air_alarm.dm	set_regulating_temperature(state)
 unproven	code/content/machinery/air_alarm.dm	set_danger_level(room_danger(S.pressure, S.temperature, partials))
-unproven	code/content/machinery/air_alarm.dm	pressure_dangerlevel = tlv_level("pressure", S.pressure)
 unproven	code/content/machinery/air_alarm.dm	frequency = new_frequency
 unproven	code/content/machinery/air_alarm.dm	AA.set_rcon_setting(rcon)
 unproven	code/content/machinery/air_alarm.dm	AA.set_target_temperature(R.value + T0C)
@@ -1629,13 +1454,8 @@ unproven	code/content/machinery/atmo_control.dm	set_pressure_setting(adj_pressur
 unproven	code/content/machinery/atmo_control.dm	set_input_flow_setting(adj_input_flow_rate) //default flow rate limit for air injectors
 unproven	code/content/machinery/atmo_control.dm	set_pressure_setting(adj_pressure)
 unproven	code/content/machinery/atmo_control.dm	set_input_flow_setting(adj_input_flow_rate) //default flow rate limit for air injectors
-unproven	code/content/machinery/atmoalter/area_atmos_computer.dm	STAMP(src, last_scan, CLOCK_WORLD)
-unproven	code/content/machinery/atmoalter/canister.dm	set_gauge_band(pressure_band())
-unproven	code/content/machinery/atmoalter/canister.dm	set_gauge_band(pressure_band())
-unproven	code/content/machinery/atmoalter/canister.dm	set_gauge_band(pressure_band())
 unproven	code/content/machinery/atmoalter/canister.dm	set_working(valve_open || reaction_result != NO_REACTION || material_active)
 unproven	code/content/machinery/atmoalter/canister.dm	set_canister_color(colors[label])
-unproven	code/content/machinery/atmoalter/meter.dm	set_needle(pressure_icon_state(environment))
 unproven	code/content/machinery/atmoalter/pump.dm	set_last_power_draw(pay_material_pump_energy(power_draw))
 unproven	code/content/machinery/atmoalter/scrubber.dm	set_last_power_draw(pay_material_pump_energy(power_draw))
 unproven	code/content/machinery/autolathe.dm	stored_research_static = SSresearch.autounlock_techweb(/datum/techweb/autounlocking/autolathe)
@@ -1655,15 +1475,11 @@ unproven	code/content/machinery/bioprinter.dm	set_anomalous_organs(initial(anoma
 unproven	code/content/machinery/bioprinter.dm	malfunctioning = initial(malfunctioning)
 unproven	code/content/machinery/bluespace_denier.dm	COOLDOWN_START(src, pulse_cooldown, 15 SECONDS)
 unproven	code/content/machinery/bomb_tester.dm	set_sim_mode(mode)
-unproven	code/content/machinery/bomb_tester.dm	STAMP(src, simulation_started, CLOCK_WORLD)
 unproven	code/content/machinery/cable_layer.dm	NC.set_d2(fdirn)
 unproven	code/content/machinery/camera/camera.dm	network = camera_network_intern(network)
 unproven	code/content/machinery/camera/camera.dm	camera_timer_at = deadline
 unproven	code/content/machinery/camera/camera.dm	src.view_range = num
 unproven	code/content/machinery/camera/camera.dm	status = newstatus
-unproven	code/content/machinery/camera/motion.dm	STAMP(src, detectTime, CLOCK_WORLD) // start the clock
-unproven	code/content/machinery/cell_charger.dm	set_chargelevel(level_of(charging))
-unproven	code/content/machinery/cell_charger.dm	set_chargelevel(charging ? level_of(charging) : -1)
 unproven	code/content/machinery/computer/aifixer.dm	set_restoring(Fix())
 unproven	code/content/machinery/computer/arcade.dm	set_player_hp(player_hp + heal)
 unproven	code/content/machinery/computer/arcade.dm	set_food(oldfood)
@@ -1720,20 +1536,13 @@ unproven	code/content/machinery/computer/specops_shuttle.dm	COOLDOWN_START(S, sp
 unproven	code/content/machinery/computer/specops_shuttle.dm	COOLDOWN_START(S, specops_shuttle_timereset, SPECOPS_RETURN_DELAY)
 unproven	code/content/machinery/computer/supply.dm	COOLDOWN_START(src, reqtime, 0.5 SECONDS)
 unproven	code/content/machinery/computer/timeclock.dm	card.access = newjob.get_access()
-unproven	code/content/machinery/computer/timeclock.dm	STAMP(card, last_job_switch, CLOCK_WORLD)
 unproven	code/content/machinery/computer/timeclock.dm	card.access = ptojob.get_access()
-unproven	code/content/machinery/computer/timeclock.dm	STAMP(card, last_job_switch, CLOCK_WORLD)
-unproven	code/content/machinery/computer/timeclock.dm	STAMP(src, last_job_switch, CLOCK_WORLD)
 unproven	code/content/machinery/contraband_scanner.dm	COOLDOWN_START(CS, trigger_cooldown, CS.cooldown) //set everyone's trigger time at once, to cut down on spam
 unproven	code/content/machinery/cryo.dm	initialize_directions = dir
 unproven	code/content/machinery/cryopod.dm	COOLDOWN_START(src, no_computer_message_cooldown, 5 MINUTES)
-unproven	code/content/machinery/cryopod.dm	STAMP(newghost, timeofdeath, CLOCK_WORLD)
-unproven	code/content/machinery/cryopod.dm	STAMP(src, time_entered, CLOCK_WORLD)
-unproven	code/content/machinery/cryopod.dm	STAMP(src, time_entered, CLOCK_WORLD)
 unproven	code/content/machinery/deployable.dm	emagged = value
 unproven	code/content/machinery/doors/airlock.dm	COOLDOWN_START(src, hasShocked, 1 SECOND)
 unproven	code/content/machinery/doors/airlock.dm	COOLDOWN_START(src, bump_zap_cooldown, 1 SECOND)
-unproven	code/content/machinery/doors/airlock.dm	assembly_type = assembly.type
 unproven	code/content/machinery/doors/airlock.dm	set_autoclose(N.mended)
 unproven	code/content/machinery/doors/airlock.dm	set_lights(N.mended)
 unproven	code/content/machinery/doors/airlock_control.dm	frequency = new_frequency
@@ -1774,16 +1583,11 @@ unproven	code/content/machinery/hologram.dm	COOLDOWN_START(src, request_cooldown
 unproven	code/content/machinery/igniter.dm	set_air_burnable(igniter_air_burnable(loc))
 unproven	code/content/machinery/igniter.dm	COOLDOWN_START(src, spark_cooldown, 5 SECONDS)
 unproven	code/content/machinery/jukebox.dm	media_url = current_track().url
-unproven	code/content/machinery/jukebox.dm	STAMP(src, media_start_time, CLOCK_WORLD)
 unproven	code/content/machinery/jukebox.dm	hacked = newhacked
 unproven	code/content/machinery/jukebox.dm	set_loop_mode(sanitize_inlist(newval, list(JUKEMODE_NEXT, JUKEMODE_RANDOM, JUKEMODE_REPEAT_SONG, JUKEMODE_PLAY_ONCE), loop_mode))
 unproven	code/content/machinery/lightswitch.dm	area = locate(text2type("/area/[otherarea]"))
-unproven	code/content/machinery/machine_service.dm	current_cost_machinery += TICK_USAGE_TO_MS(started)
-unproven	code/content/machinery/machine_service.dm	current_cost_powernets += TICK_USAGE_TO_MS(begin_started)
-unproven	code/content/machinery/machine_service.dm	current_cost_powernets += TICK_USAGE_TO_MS(power_started)
 unproven	code/content/machinery/machine_service.dm	M.set_last_flow_rate((actual / source_moles) * transfer[7])
 unproven	code/content/machinery/machine_service.dm	M.set_last_power_draw(power_draw)
-unproven	code/content/machinery/machine_service.dm	last_pump_commit_ms = TICK_DELTA_TO_MS(TICK_USAGE - commit_started)
 unproven	code/content/machinery/magnet.dm	if(modifier) set_electricity_level(modifier)
 unproven	code/content/machinery/magnet.dm	if(modifier) set_magnetic_field(modifier)
 unproven	code/content/machinery/magnet.dm	if(modifier) center_x = modifier
@@ -1792,7 +1596,6 @@ unproven	code/content/machinery/magnet.dm	if(modifier) code = modifier
 unproven	code/content/machinery/magnet.dm	set_path(newpath)
 unproven	code/content/machinery/medical_kiosk.dm	COOLDOWN_START(src, dispense_cooldown_until, dispense_cooldown)
 unproven	code/content/machinery/navbeacon.dm	set_location(new_loc)
-unproven	code/content/machinery/newscaster.dm	STAMP(src, updated, CLOCK_WORLD)
 unproven	code/content/machinery/newscaster.dm	newChannel.set_channel_name(channel_name)
 unproven	code/content/machinery/newscaster.dm	newChannel.set_author(author)
 unproven	code/content/machinery/newscaster.dm	newChannel.set_locked(locked)
@@ -1801,7 +1604,6 @@ unproven	code/content/machinery/newscaster.dm	newChannel.announcement = announce
 unproven	code/content/machinery/newscaster.dm	newMsg.set_author(author)
 unproven	code/content/machinery/newscaster.dm	newMsg.set_body(msg)
 unproven	code/content/machinery/newscaster.dm	newMsg.is_admin_message = adminMessage
-unproven	code/content/machinery/newscaster.dm	newMsg.set_post_time(round_duration_in_ds) // Should be almost universally unique
 unproven	code/content/machinery/newscaster.dm	newMsg.set_message_type(message_type)
 unproven	code/content/machinery/newscaster.dm	newMsg.set_caption(photo.scribble)
 unproven	code/content/machinery/newscaster.dm	set_channel_name(sanitizeSafe(val, MAX_LNAME_LEN))
@@ -1841,13 +1643,11 @@ unproven	code/content/machinery/pipe/pipe_recipes.dm	name = label
 unproven	code/content/machinery/pipe/pipe_recipes.dm	name = label
 unproven	code/content/machinery/pipe/pipelayer.dm	set_max_metal(mb_rating * initial(max_metal))
 unproven	code/content/machinery/pipe/pipelayer.dm	P_type_t = answer.value
-unproven	code/content/machinery/pointdefense.dm	STAMP(src, last_shot, CLOCK_WORLD)
 unproven	code/content/machinery/portable_turret.dm	watched_chunks = unwatch_mob_chunks(src, watched_chunks, MOB_CHUNK_WATCH_ANY_MOB)
 unproven	code/content/machinery/portable_turret.dm	watched_chunks = watch_mob_chunks(src, mob_chunks_around(here, world.view + 1), MOB_CHUNK_WATCH_ANY_MOB, PROC_REF(mobs_stirred))
 unproven	code/content/machinery/portable_turret.dm	watched_chunks = unwatch_mob_chunks(src, watched_chunks, MOB_CHUNK_WATCH_ANY_MOB)
 unproven	code/content/machinery/portable_turret.dm	set_enabled(TC.enabled)
 unproven	code/content/machinery/portable_turret.dm	finish_name = t
-unproven	code/content/machinery/portable_turret.dm	Turret.installation = gun.type
 unproven	code/content/machinery/protean_reconstitutor.dm	nanotank_max = store_rating
 unproven	code/content/machinery/protean_reconstitutor.dm	paste_inefficiency = paste_rating
 unproven	code/content/machinery/recharger.dm	batt.set_shots_left(initial(batt.shots_left))
@@ -1864,8 +1664,6 @@ unproven	code/content/machinery/spaceheater.dm	set_max_temperature(max_temperatu
 unproven	code/content/machinery/spaceheater.dm	power_efficiency -= cap_over * 0.06 //Four T2 parts = 24% more efficient. Four T5 parts = 96% more efficient
 unproven	code/content/machinery/status_display.dm	shuttle_key_id = want_shuttle
 unproven	code/content/machinery/status_display.dm	refresh_at = at
-unproven	code/content/machinery/status_display.dm	message2 = get_shuttle_timer_departure()
-unproven	code/content/machinery/status_display.dm	message2 = get_shuttle_timer_arrival()
 unproven	code/content/machinery/status_display.dm	message2 = stationtime2text()
 unproven	code/content/machinery/status_display.dm	message1 = m1
 unproven	code/content/machinery/status_display.dm	message2 = m2
@@ -1891,11 +1689,8 @@ unproven	code/content/machinery/suit_storage/suit_cycler.dm	set_locked(N.mended)
 unproven	code/content/machinery/supply_display.dm	mode = STATUS_DISPLAY_CUSTOM
 unproven	code/content/machinery/supply_display.dm	set_mode(STATUS_DISPLAY_CUSTOM)
 unproven	code/content/machinery/telecomms/machine_interactions.dm	set_network(newnet)
-unproven	code/content/machinery/telecomms/machine_interactions.dm	set_listening_level((listening_level == TCOMMS_STATION_Z) ? z : TCOMMS_STATION_Z)
 unproven	code/content/machinery/telecomms/machine_interactions.dm	change_frequency = num_or_null(newfreq)
 unproven	code/content/machinery/telecomms/presets.dm	set_listening_level(newz)
-unproven	code/content/machinery/telecomms/telecomunications.dm	set_listening_level(position.z)
-unproven	code/content/machinery/telecomms/telecomunications.dm	set_listening_level(z)
 unproven	code/content/machinery/telecomms/telecomunications.dm	log.input_type = input
 unproven	code/content/machinery/telecomms/telemonitor.dm	set_network(newnet)
 unproven	code/content/machinery/telecomms/traffic_control.dm	set_network(newnet)
@@ -1915,16 +1710,7 @@ unproven	code/content/managed_browsers/feedback_viewer.dm	last_query = feedback_
 unproven	code/content/managed_browsers/feedback_viewer.dm	last_query = feedback_filter(SQLITE_FEEDBACK_COLUMN_DATETIME, datetime_to_search)
 unproven	code/content/maps/map_load.dm	src.mode = mode
 unproven	code/content/maps/map_load.dm	src.centered = centered
-unproven	code/content/maps/map_load.dm	origin_x = at.x
-unproven	code/content/maps/map_load.dm	origin_y = at.y
-unproven	code/content/maps/map_load.dm	origin_z = at.z
-unproven	code/content/maps/map_load.dm	started_at = REALTIMEOFDAY
-unproven	code/content/maps/map_load.dm	place_x = place.x
-unproven	code/content/maps/map_load.dm	place_y = place.y
-unproven	code/content/maps/map_load.dm	place_z = place.z
 unproven	code/content/maps/map_load.dm	new_z = world.increment_max_z()
-unproven	code/content/maps/map_load.dm	timing_inc_z = REALTIMEOFDAY
-unproven	code/content/maps/map_load.dm	timing_loaded = REALTIMEOFDAY
 unproven	code/content/maps/map_load.dm	init_ctx = T.init_bounds_begin(bounds)
 unproven	code/content/maps/map_load.dm	I.atoms = init_ctx["targets"]
 unproven	code/content/maps/map_template.dm	name = rename
@@ -1938,7 +1724,6 @@ unproven	code/content/maps/place_turfs.dm	src.label = label
 unproven	code/content/maps/place_turfs.dm	src.preserve_outdoors = preserve_outdoors
 unproven	code/content/maps/place_turfs.dm	src.tell_universe = tell_universe
 unproven	code/content/maps/place_turfs.dm	src.force_lighting_update = force_lighting_update
-unproven	code/content/maps/place_turfs.dm	started_at = REALTIMEOFDAY
 unproven	code/content/maps/place_turfs.dm	changes_at_start = GLOB.turf_change_calls
 unproven	code/content/maps/reader.dm	ps_x_lower = x_lower
 unproven	code/content/maps/reader.dm	ps_x_upper = x_upper
@@ -1958,7 +1743,6 @@ unproven	code/content/maps/reader.dm	pl_y_starting_skip = relative_y - y_skip_ab
 unproven	code/content/maps/reader.dm	pl_highest_y = highest_y
 unproven	code/content/maps/reader.dm	pl_final_x = final_x
 unproven	code/content/maps/reader.dm	pl_grid_z_offset = grid_z_offset
-unproven	code/content/maps/reader.dm	pl_z_threshold = world.maxz
 unproven	code/content/maps/reader.dm	pl_true_x = true_xcrd
 unproven	code/content/maps/reader.dm	pl_zcrd = gset.zcrd + pl_grid_z_offset
 unproven	code/content/maps/reader.dm	pl_y_rel = y_offset - 1
@@ -1994,16 +1778,11 @@ unproven	code/content/materials/engineering/material_batch.dm	copy.amount = new_
 unproven	code/content/materials/engineering/material_batch.dm	rest_temperature = temperature()
 unproven	code/content/materials/engineering/material_composites.dm	mixture.material_corrosion_revision = revision
 unproven	code/content/materials/engineering/material_composites.dm	mixture.material_corrosion_revision = revision
-unproven	code/content/materials/engineering/material_composites.dm	wear.last_process = now
 unproven	code/content/materials/engineering/material_construction.dm	set_material_total(total)
 unproven	code/content/materials/engineering/material_construction.dm	set_material_total(material_id ? total : 0)
 unproven	code/content/materials/engineering/material_construction.dm	set_material_total(amount)
-unproven	code/content/materials/engineering/material_diagnostics.dm	STAMP(src, monitor_last_time, CLOCK_WORLD)
-unproven	code/content/materials/engineering/material_diagnostics.dm	STAMP(src, monitor_started, CLOCK_WORLD)
-unproven	code/content/materials/engineering/material_diagnostics.dm	STAMP(src, monitor_last_time, CLOCK_WORLD)
 unproven	code/content/materials/engineering/material_diagnostics.dm	monitor_maximum_temperature = temperature()
 unproven	code/content/materials/engineering/material_diagnostics.dm	monitor_stored_energy = owner().material_operating_reservoir()
-unproven	code/content/materials/engineering/material_diagnostics.dm	STAMP(src, monitor_last_time, CLOCK_WORLD)
 unproven	code/content/materials/engineering/material_equipment.dm	set_material_total(get_material_total() + 3 * SHEET_MATERIAL_AMOUNT)
 unproven	code/content/materials/engineering/material_equipment.dm	service.delivered_moles += actual_moles
 unproven	code/content/materials/engineering/material_equipment.dm	service.last_delivery_pressure = destination.return_pressure()
@@ -2013,30 +1792,21 @@ unproven	code/content/materials/engineering/material_equipment.dm	output_joules 
 unproven	code/content/materials/engineering/material_equipment.dm	set_loss_joules(loss_joules + (input_energy - useful_energy))
 unproven	code/content/materials/engineering/material_equipment.dm	set_last_input_watts(input_energy / max(elapsed, 0.1))
 unproven	code/content/materials/engineering/material_equipment.dm	set_last_output_watts(useful_energy / max(elapsed, 0.1))
-unproven	code/content/materials/engineering/material_equipment.dm	STAMP(src, last_work_time, CLOCK_WORLD)
 unproven	code/content/materials/engineering/material_equipment.dm	last_work_duration = elapsed
-unproven	code/content/materials/engineering/material_equipment.dm	STAMP(src, material_last_charge, CLOCK_WORLD)
 unproven	code/content/materials/engineering/material_equipment.dm	service.input_joules += input_energy
 unproven	code/content/materials/engineering/material_equipment.dm	service.set_loss_joules(service.loss_joules + (input_energy - stored))
 unproven	code/content/materials/engineering/material_equipment.dm	service.set_last_input_watts(actual)
 unproven	code/content/materials/engineering/material_polymers.dm	GLOBAL_LIST_INIT(polymer_recipes, build_polymer_recipes())
-unproven	code/content/materials/engineering/material_responses.dm	STAMP(src, last_energy_settlement, CLOCK_WORLD)
 unproven	code/content/materials/engineering/material_responses.dm	stored_reactive_energy = armor_form ? material.reactive_energy_capacity() : 0
-unproven	code/content/materials/engineering/material_responses.dm	last_energy_settlement = now
 unproven	code/content/materials/engineering/material_responses.dm	COOLDOWN_START(src, next_piezo_response, 1 SECOND)
 unproven	code/content/materials/engineering/material_responses.dm	stored_reactive_energy -= energy_cost
-unproven	code/content/materials/engineering/material_service.dm	STAMP(src, chemical_last_update, CLOCK_WORLD)
 unproven	code/content/materials/engineering/material_service.dm	next_update = due
 unproven	code/content/materials/engineering/material_service.dm	next_update = due
-unproven	code/content/materials/engineering/material_service.dm	chemical_rate += liner.corrosion_rate(chemical.id, temperature()) * chemical.volume / owner().reagents.total_volume
-unproven	code/content/materials/engineering/material_service.dm	STAMP(src, chemical_last_update, CLOCK_WORLD)
 unproven	code/content/materials/engineering/material_service.dm	electrical_reference_temperature = now
 unproven	code/content/materials/engineering/material_service.dm	active = owner().process_material_environment(air, ambient, elapsed, owner().material_service_rating(), owner().material_service_radius(), owner().material_service_thickness(), air == highest_load_port, TRUE, 1 / length(air_ports)) || active
-unproven	code/content/materials/engineering/material_service.dm	active = owner().process_material_exterior(ambient, elapsed) || active
 unproven	code/content/materials/engineering/material_service.dm	active = refresh_heat_links(ambient) || active
 unproven	code/content/materials/engineering/material_service.dm	last_stress = structure ? temperature() / max(structure.melting_point(), 1) : 0
 unproven	code/content/materials/engineering/material_service.dm	last_environment_temperature = temperature()
-unproven	code/content/materials/engineering/material_service.dm	active = sample_observation() || active
 unproven	code/content/materials/engineering/material_state.dm	configuration_revision = saved?["revision"] || 0
 unproven	code/content/materials/engineering/material_state.dm	liner_integrity = isnull(saved?["liner"]) ? 100 : saved["liner"]
 unproven	code/content/materials/engineering/material_state.dm	exterior_integrity = isnull(saved?["exterior"]) ? 100 : saved["exterior"]
@@ -2060,11 +1830,7 @@ unproven	code/content/materials/registry.dm	GLOBAL_LIST_INIT(name_to_material, p
 unproven	code/content/materials/sheets/_sheets.dm	set_recipes(material.get_recipes())
 unproven	code/content/materials/sheets/_sheets.dm	new_stack.set_recipes(material.get_recipes())
 unproven	code/content/materials/sheets/supermatter.dm	COOLDOWN_START(src, event_cooldown, 1.5 SECONDS)
-unproven	code/content/mecha/combat/gorilla.dm	STAMP(src, last_message, CLOCK_WORLD)
-unproven	code/content/mecha/combat/gorilla.dm	STAMP(src, last_message, CLOCK_WORLD)
 unproven	code/content/mecha/combat/gorilla.dm	float_direction = direction
-unproven	code/content/mecha/combat/marauder.dm	STAMP(src, last_message, CLOCK_WORLD)
-unproven	code/content/mecha/combat/marauder.dm	STAMP(src, last_message, CLOCK_WORLD)
 unproven	code/content/mecha/combat/marauder.dm	float_direction = direction
 unproven	code/content/mecha/components/armor.dm	step_delay = initial(step_delay)
 unproven	code/content/mecha/components/armor.dm	step_delay = initial(step_delay)
@@ -2084,18 +1850,11 @@ unproven	code/content/mecha/equipment/tools/syringe_gun.dm	set_synthesizing(synt
 unproven	code/content/mecha/equipment/tools/syringe_gun.dm	set_synthesizing(synthesis_wanted())
 unproven	code/content/mecha/equipment/tools/syringe_gun.dm	set_synthesizing(synthesis_wanted())
 unproven	code/content/mecha/equipment/weapons/weapons.dm	P.accuracy -= user.get_accuracy_penalty()
-unproven	code/content/mecha/equipment/weapons/weapons.dm	P.accuracy += user.accuracy
 unproven	code/content/mecha/mech_bay.dm	charge += get_part_rating(/obj/item/stock_parts/capacitor) * 20
 unproven	code/content/mecha/mech_bay.dm	charge += get_part_rating(/obj/item/stock_parts/scanning_module) * 5
 unproven	code/content/mecha/mech_bay.dm	repair += get_part_rating(/obj/item/stock_parts/scanning_module)
 unproven	code/content/mecha/mech_bay.dm	repair += get_part_rating(/obj/item/stock_parts/manipulator) * 2
 unproven	code/content/mecha/mech_sensor.dm	COOLDOWN_START(src, feedback_cooldown, 5 SECONDS)
-unproven	code/content/mecha/mecha.dm	STAMP(src, last_message, CLOCK_WORLD)
-unproven	code/content/mecha/mecha.dm	STAMP(src, last_message, CLOCK_WORLD)
-unproven	code/content/mecha/mecha.dm	STAMP(src, last_message, CLOCK_WORLD)
-unproven	code/content/mecha/mecha.dm	STAMP(src, last_message, CLOCK_WORLD)
-unproven	code/content/mecha/mecha.dm	STAMP(src, last_message, CLOCK_WORLD)
-unproven	code/content/mecha/mecha.dm	STAMP(src, last_message, CLOCK_WORLD)
 unproven	code/content/mecha/mecha.dm	step_energy_drain = initial(step_energy_drain)
 unproven	code/content/mecha/mecha.dm	float_direction = direction
 unproven	code/content/mecha/mecha.dm	packet.severity = severity
@@ -2109,16 +1868,13 @@ unproven	code/content/media/mediamanager.dm	set_url(targetURL)
 unproven	code/content/media/mediamanager.dm	set_start_time(targetStartTime)
 unproven	code/content/media/mediamanager.dm	set_volume(value)
 unproven	code/content/media/walkpod.dm	media_url = current_track().url
-unproven	code/content/media/walkpod.dm	STAMP(src, media_start_time, CLOCK_WORLD)
 unproven	code/content/media/walkpod.dm	set_loop_mode(sanitize_inlist(newval, list(JUKEMODE_NEXT, JUKEMODE_RANDOM, JUKEMODE_REPEAT_SONG, JUKEMODE_PLAY_ONCE), loop_mode))
 unproven	code/content/medical/causes/_cause.dm	src.chance = chance
 unproven	code/content/medical/conditions/lesions.dm	set_name(O ? lesion_name(O) : initial(name))
 unproven	code/content/medical/conditions/lesions.dm	set_damage(damage + amount)
-unproven	code/content/medical/conditions/lesions.dm	STAMP(src, stabilised_at, CLOCK_WORLD)
 unproven	code/content/medical/conditions/trauma.dm	set_band_factors(entry["factors"])
 unproven	code/content/medical/conditions/trauma.dm	spontaneous_emotes = entry["spontaneous_emotes"]
 unproven	code/content/medical/conditions/trauma.dm	spontaneous_emote_prob = entry["spontaneous_emote_prob"]
-unproven	code/content/medical/conditions/trauma.dm	STAMP(src, burn_cache_time, CLOCK_WORLD)
 unproven	code/content/medical/conditions/trauma.dm	burn_cache += E.get_burn()
 unproven	code/content/medical/conditions/vital_systems.dm	rhythm = new_rhythm
 unproven	code/content/medical/conditions/wounds.dm	created = scheduler_time_of(src)
@@ -2148,16 +1904,9 @@ unproven	code/content/medical/diagnosis/diagnose.dm	D.hints = treatment_demand(P
 unproven	code/content/medical/diagnosis/diagnosis.dm	src.kind = kind
 unproven	code/content/medical/diagnosis/diagnosis.dm	src.band = band
 unproven	code/content/medical/diagnosis/diagnosis.dm	src.location = location || ""
-unproven	code/content/medical/stabilisation/stasis.dm	stasis_clock += rate
-unproven	code/content/medical/stabilisation/tourniquet.dm	STAMP(T, applied_at, CLOCK_WORLD)
-unproven	code/content/metrics/metrics_capture.dm	last_spike_capture = REALTIMEOFDAY
-unproven	code/content/metrics/metrics_capture.dm	next_steady_profile = REALTIMEOFDAY + METRICS_PROFILE_STEADY_FIRST
 unproven	code/content/metrics/metrics_capture.dm	next_steady_profile = (seconds && every) ? REALTIMEOFDAY + every MINUTES : 0
-unproven	code/content/metrics/metrics_capture.dm	map += world.map_cpu
 unproven	code/content/metrics/metrics_capture.dm	pre += before
 unproven	code/content/metrics/metrics_service.dm	recording = CONFIG_GET(flag/metrics_enabled) && !isnull(GLOB.round_id) && SSdbcore?.IsConnected()
-unproven	code/content/metrics/metrics_service.dm	sample_t = now_t()
-unproven	code/content/metrics/metrics_service.dm	source.cost_ms += TICK_USAGE_TO_MS(started)
 unproven	code/content/mind_body/_perk_category.dm	GLOBAL_LIST_INIT(perk_categories, init_perk_categories())
 unproven	code/content/mind_body/_perk_tree.dm	GLOBAL_LIST_INIT(perk_trees, init_perk_trees())
 unproven	code/content/mind_body/_perk_tree.dm	GLOBAL_LIST_INIT(all_perks, init_perks())
@@ -2197,19 +1946,13 @@ unproven	code/content/mob/dead/observer/chunk.dm	src.y = y
 unproven	code/content/mob/dead/observer/chunk.dm	src.z = z
 unproven	code/content/mob/dead/observer/observer.dm	ghost.set_timeofdeath(src.timeofdeath)
 unproven	code/content/mob/dead/observer/observer.dm	ghost.client.time_died_as_mouse = ghost.timeofdeath
-unproven	code/content/mob/dead/observer/observer.dm	STAMP(ghost, timeofdeath, CLOCK_WORLD) // Because the living mob won't have a time of death and we want the respawn timer to work properly.
 unproven	code/content/mob/dead/observer/observer.dm	COOLDOWN_START(src, invisible_toggle_cooldown, 60 SECONDS)
 unproven	code/content/mob/dead/observer/observer.dm	set_lighting_alpha(darkness_levels[index])
 unproven	code/content/mob/dead/observer/observer.dm	COOLDOWN_START(src, revive_notification_cooldown, 2 MINUTES)
-unproven	code/content/mob/dead/observer/observer.dm	STAMP(record, last_notification, CLOCK_WORLD)
-unproven	code/content/mob/dead/observer/observer.dm	STAMP(record, last_notification, CLOCK_WORLD)
-unproven	code/content/mob/death.dm	STAMP(src, timeofdeath, CLOCK_WORLD)
-unproven	code/content/mob/death.dm	dead_living.identity()?.time_of_death = TIME_NOW(CLOCK_WORLD)
 unproven	code/content/mob/freelook/chunk.dm	src.x = x
 unproven	code/content/mob/freelook/chunk.dm	src.y = y
 unproven	code/content/mob/freelook/chunk.dm	src.z = z
 unproven	code/content/mob/freelook/eye.dm	sprint = initial
-unproven	code/content/mob/freelook/eye.dm	cooldown = REALTIMEOFDAY + 5
 unproven	code/content/mob/freelook/eye.dm	sprint = initial
 unproven	code/content/mob/holder.dm	original_vis_flags = held.vis_flags
 unproven	code/content/mob/living/autohiss.dm	GLOBAL_LIST_INIT(autohiss_choices, build_autohiss_choices())
@@ -2226,9 +1969,6 @@ unproven	code/content/mob/living/bot/secbot.dm	COOLDOWN_START(src, can_next_insu
 unproven	code/content/mob/living/bot/secbot.dm	Sa.set_created_name(name)
 unproven	code/content/mob/living/bot/secbot.dm	threat = M.assess_perp(access_scanner, 0, idcheck, check_records, check_arrest) // Set base threat level
 unproven	code/content/mob/living/bot/sled209bot.dm	COOLDOWN_START(src, shot_cooldown, shot_delay)
-unproven	code/content/mob/living/carbon/alien/alien.dm	STAMP(src, time_of_birth, CLOCK_WORLD)
-unproven	code/content/mob/living/carbon/brain/brain.dm	STAMP(record, last_notification, CLOCK_WORLD)
-unproven	code/content/mob/living/carbon/brain/brain.dm	STAMP(record, last_notification, CLOCK_WORLD)
 unproven	code/content/mob/living/carbon/human/ai_controlled/ai_controlled.dm	W.set_access(jobdatum.get_access())
 unproven	code/content/mob/living/carbon/human/appearance.dm	AC.set_flags(flags)
 unproven	code/content/mob/living/carbon/human/birthday.dm	bio.age = bio.age + (1)
@@ -2334,7 +2074,6 @@ unproven	code/content/mob/living/carbon/human/species/station/prometheans.dm	pro
 unproven	code/content/mob/living/carbon/human/species/station/protean/forms.dm	set_form_overlays(current.build_overlays(src, H))
 unproven	code/content/mob/living/carbon/human/species/station/protean/protean_appearance.dm	color_highlight = ask.value
 unproven	code/content/mob/living/carbon/human/species/station/protean/protean_appearance.dm	color_primary = ask.value
-unproven	code/content/mob/living/carbon/human/species/station/protean/protean_form.dm	STAMP(src, last_switch_time, CLOCK_WORLD)
 unproven	code/content/mob/living/carbon/human/species/station/protean/protean_form.dm	style_id = new_style_id
 unproven	code/content/mob/living/carbon/human/species/station/protean/protean_form.dm	hiding = new_hiding
 unproven	code/content/mob/living/carbon/human/species/station/protean/protean_form.dm	src.colorable = colorable
@@ -2398,7 +2137,6 @@ unproven	code/content/mob/living/carbon/human/species/xenomorphs/alien_powers.dm
 unproven	code/content/mob/living/carbon/human/unarmed_attack.dm	attack_verb = string_list(attack_verb)
 unproven	code/content/mob/living/carbon/human/unarmed_attack.dm	attack_noun = string_list(attack_noun)
 unproven	code/content/mob/living/carbon/human/update_icons.dm	identity().ooc_notes_style = num_or_null(read_preference(/datum/preference/toggle/living/ooc_notes_style))
-unproven	code/content/mob/living/living.dm	set_lying(incapacitated(INCAPACITATION_KNOCKDOWN))
 unproven	code/content/mob/living/living_rules.dm	into.say_list_type = say_list_type
 unproven	code/content/mob/living/living_rules.dm	into.vore_capacity_ex = vore_capacity_ex
 unproven	code/content/mob/living/say.dm	S.message = text_or_null(censor_swears(S.message)) // Googlybonkers
@@ -2435,7 +2173,6 @@ unproven	code/content/mob/living/silicon/ai/ai.dm	set_holo_icon(getHologramIcon(
 unproven	code/content/mob/living/silicon/ai/ai.dm	set_holo_icon(getHologramIcon(icon('icons/mob/pets.dmi',"fox"))) // Fox holograms!
 unproven	code/content/mob/living/silicon/ai/ai.dm	set_holo_icon(getHologramIcon(icon('icons/mob/pets.dmi',"syndifox"))) // Fox holograms!
 unproven	code/content/mob/living/silicon/ai/ai.dm	set_holo_icon(getHologramIcon(icon('icons/mob/pets.dmi',"fox2"))) // Fox holograms!
-unproven	code/content/mob/living/silicon/ai/ai.dm	camera_light_on = REALTIMEOFDAY + 1 * 20 // Update the light every 2 seconds.
 unproven	code/content/mob/living/silicon/ai/icons.dm	GLOBAL_LIST_INIT_TYPED(ai_icons, /datum/ai_icon, init_subtypes(/datum/ai_icon, ai_icons))
 unproven	code/content/mob/living/silicon/ai/icons.dm	src.nopower_icon = nopower_icon
 unproven	code/content/mob/living/silicon/ai/icons.dm	src.dead_icon = dead_icon
@@ -2457,7 +2194,6 @@ unproven	code/content/mob/living/silicon/pai/pai_verbs.dm	speak_query = sayverbs
 unproven	code/content/mob/living/silicon/pai/pai_verbs.dm	set_eye_color(A.answer.value)
 unproven	code/content/mob/living/silicon/pai/software_modules/signaller.dm	R.set_code(initial(R.code))
 unproven	code/content/mob/living/silicon/robot/cloak.dm	set_cloak_strength(N/100)
-unproven	code/content/mob/living/silicon/robot/cloak.dm	STAMP(state, last_hit_time, CLOCK_WORLD)
 unproven	code/content/mob/living/silicon/robot/component.dm	set_max_damage(initial(max_damage))
 unproven	code/content/mob/living/silicon/robot/component.dm	set_idle_usage(initial(idle_usage))
 unproven	code/content/mob/living/silicon/robot/component.dm	active_usage = initial(active_usage)
@@ -2470,12 +2206,10 @@ unproven	code/content/mob/living/silicon/robot/dogborg/dog_modules/robot.dm	set_
 unproven	code/content/mob/living/silicon/robot/dogborg/dog_sleeper.dm	set_eject_port(new_port)
 unproven	code/content/mob/living/silicon/robot/dogborg/dog_sleeper.dm	set_delivery_tag(new_tag)
 unproven	code/content/mob/living/silicon/robot/dogborg/dog_sleeper.dm	belly?.set_sleeper_state(new_state)
-unproven	code/content/mob/living/silicon/robot/dogborg/dog_sleeper.dm	STAMP(src, last_digest_time, CLOCK_WORLD)
 unproven	code/content/mob/living/silicon/robot/dogborg/robot_belly.dm	R.set_can_buckle(initial(R.can_buckle))
 unproven	code/content/mob/living/silicon/robot/dogborg/robot_belly.dm	pounce.bluespace = initial(pounce.bluespace)
 unproven	code/content/mob/living/silicon/robot/drone/drone_abilities.dm	mail_destination = new_tag
 unproven	code/content/mob/living/silicon/robot/drone/drone_console.dm	set_drone_call_area(t_area)
-unproven	code/content/mob/living/silicon/robot/drone/drone_manufacturer.dm	STAMP(src, time_last_drone, CLOCK_WORLD)
 unproven	code/content/mob/living/silicon/robot/drone/drone_manufacturer_unify.dm	drone_type = possible_drones[choice]
 unproven	code/content/mob/living/silicon/robot/drone/swarm_items.dm	COOLDOWN_START(src, field_cooldown_until, field_cooldown)
 unproven	code/content/mob/living/silicon/robot/robot.dm	used_power_this_tick += drawn / CELLRATE
@@ -2529,18 +2263,12 @@ unproven	code/content/mob/living/simple_mob/subtypes/animal/alien_animals/synx.d
 unproven	code/content/mob/living/simple_mob/subtypes/animal/alien_animals/teppi.dm	affinity = teppi_data["affinity"]
 unproven	code/content/mob/living/simple_mob/subtypes/animal/alien_animals/teppi.dm	affection_factor = teppi_data["affection_factor"]
 unproven	code/content/mob/living/simple_mob/subtypes/animal/animal.dm	bio.flavor_text = new_flavour_text
-unproven	code/content/mob/living/simple_mob/subtypes/animal/borer/borer_powers.dm	STAMP(src, used_dominate, CLOCK_WORLD)
 unproven	code/content/mob/living/simple_mob/subtypes/animal/giant_spider/lurker.dm	COOLDOWN_START(src, uncloak_cooldown, cloak_cooldown)// This is assigned even if it isn't get_cloaked(src) already, to 'reset' the timer if the spider is continously getting attacked.
-unproven	code/content/mob/living/simple_mob/subtypes/animal/passive/mouse.dm	STAMP(client, time_died_as_mouse, CLOCK_WORLD)
-unproven	code/content/mob/living/simple_mob/subtypes/animal/passive/mouse.dm	STAMP(client, time_died_as_mouse, CLOCK_WORLD)
-unproven	code/content/mob/living/simple_mob/subtypes/animal/passive/mouse.dm	STAMP(client, time_died_as_mouse, CLOCK_WORLD)
 unproven	code/content/mob/living/simple_mob/subtypes/animal/sif/kururak.dm	COOLDOWN_START(src, flash_cooldown, special_attack_cooldown)
 unproven	code/content/mob/living/simple_mob/subtypes/animal/sif/kururak.dm	COOLDOWN_START(src, strike_cooldown, special_attack_cooldown)
 unproven	code/content/mob/living/simple_mob/subtypes/animal/sif/leech.dm	src.randomized_reagent = pick(src.produceable_chemicals)
 unproven	code/content/mob/living/simple_mob/subtypes/animal/sif/leech.dm	src.infest_target = pick(src.bodypart_targets)
 unproven	code/content/mob/living/simple_mob/subtypes/animal/sif/leech.dm	COOLDOWN_START(src, feeding_cooldown, feeding_delay)
-unproven	code/content/mob/living/simple_mob/subtypes/animal/space/mouse_army.dm	STAMP(client, time_died_as_mouse, CLOCK_WORLD)
-unproven	code/content/mob/living/simple_mob/subtypes/animal/space/mouse_army.dm	STAMP(client, time_died_as_mouse, CLOCK_WORLD)
 unproven	code/content/mob/living/simple_mob/subtypes/animal/space/mouse_army.dm	COOLDOWN_START(src, uncloak_cooldown, cloak_cooldown)
 unproven	code/content/mob/living/simple_mob/subtypes/animal/space/worm.dm	set_open_maw(state)
 unproven	code/content/mob/living/simple_mob/subtypes/animal/space/worm.dm	COOLDOWN_START(src, maw_cooldown_until, maw_cooldown)
@@ -2603,16 +2331,12 @@ unproven	code/content/mob/living/simple_mob/subtypes/vore/demon/demon_abilities.
 unproven	code/content/mob/living/simple_mob/subtypes/vore/demon/demon_abilities.dm	set_incorporeal_move(initial(incorporeal_move))
 unproven	code/content/mob/living/simple_mob/subtypes/vore/demon/demon_abilities.dm	B.set_escapable(initial(B.escapable))
 unproven	code/content/mob/living/simple_mob/subtypes/vore/demon/demon_abilities.dm	set_incorporeal_move(initial(incorporeal_move))
-unproven	code/content/mob/living/simple_mob/subtypes/vore/demon/demon_abilities.dm	STAMP(src, last_shift, CLOCK_WORLD)
-unproven	code/content/mob/living/simple_mob/subtypes/vore/demon/demon_abilities.dm	STAMP(src, blood_spawn, CLOCK_WORLD)
 unproven	code/content/mob/living/simple_mob/subtypes/vore/demon/demon_abilities.dm	size_amount = (size_select/100)
 unproven	code/content/mob/living/simple_mob/subtypes/vore/demon/demon_abilities.dm	B.set_escapable(initial(B.escapable))
 unproven	code/content/mob/living/simple_mob/subtypes/vore/demon/demon_abilities.dm	set_incorporeal_move(initial(incorporeal_move))
-unproven	code/content/mob/living/simple_mob/subtypes/vore/demon/demon_abilities.dm	STAMP(src, last_shift, CLOCK_WORLD)
 unproven	code/content/mob/living/simple_mob/subtypes/vore/demon/demon_ai.dm	COOLDOWN_START(src, uncloak_cooldown, cloak_cooldown)// This is assigned even if it isn't get_cloaked(src) already, to 'reset' the timer if the spider is continously getting attacked.
 unproven	code/content/mob/living/simple_mob/subtypes/vore/devil.dm	COOLDOWN_START(src, vore_pounce_cooldown, 1 SECONDS) // don't attempt another pounce for a while
 unproven	code/content/mob/living/simple_mob/subtypes/vore/lion.dm	set_mane_color(A.answer.value)
-unproven	code/content/mob/living/simple_mob/subtypes/vore/meowl.dm	STAMP(src, well_fed, CLOCK_WORLD)
 unproven	code/content/mob/living/simple_mob/subtypes/vore/meowl.dm	COOLDOWN_START(src, vore_pounce_cooldown, 1 SECONDS) // don't attempt another pounce for a while
 unproven	code/content/mob/living/simple_mob/subtypes/vore/morph/morph.dm	var/static/list/blacklist_typecache = typecacheof(list(
 unproven	code/content/mob/living/simple_mob/subtypes/vore/morph/morph.dm	COOLDOWN_START(src, morph_time, MORPH_COOLDOWN)
@@ -2624,7 +2348,6 @@ unproven	code/content/mob/living/simple_mob/subtypes/vore/morph/morph.dm	movemen
 unproven	code/content/mob/living/simple_mob/subtypes/vore/morph/morph.dm	COOLDOWN_START(src, morph_time, MORPH_COOLDOWN)
 unproven	code/content/mob/living/simple_mob/subtypes/vore/panther_thor.dm	COOLDOWN_START(src, uncloak_cooldown, cloak_cooldown)// This is assigned even if it isn't get_cloaked(src) already, to 'reset' the timer if the spider is continously getting attacked.
 unproven	code/content/mob/living/simple_mob/subtypes/vore/plants/pitcher.dm	COOLDOWN_START(src, lifechecks_cooldown, 30 SECONDS)
-unproven	code/content/mob/living/simple_mob/subtypes/vore/rabbit.dm	STAMP(src, last_pet, CLOCK_WORLD)
 unproven	code/content/mob/living/simple_mob/subtypes/vore/scrubble.dm	COOLDOWN_START(src, vore_pounce_cooldown, 20 SECONDS) // don't attempt another pounce for a while
 unproven	code/content/mob/living/simple_mob/subtypes/vore/seagull.dm	movement_cooldown = initial(movement_cooldown)
 unproven	code/content/mob/living/simple_mob/subtypes/vore/shadekin/rakshasa_trap.dm	set_can_buckle(initial(can_buckle))
@@ -2638,11 +2361,9 @@ unproven	code/content/mob/living/simple_mob/subtypes/vore/vore.dm	identity().ooc
 unproven	code/content/mob/living/simple_mob/subtypes/vore/vore_hostile.dm	B.set_belly_fullscreen_color(color)
 unproven	code/content/mob/living/turfslip.dm	dirtslip = is_dirt
 unproven	code/content/mob/living/voice/voice.dm	set_timeofdeath(speaker.timeofdeath)
-unproven	code/content/mob/living/voice/voice.dm	STAMP(src, timeofdeath, CLOCK_WORLD)
 unproven	code/content/mob/mind.dm	set_tcrystals(A.step_value("amount"))
 unproven	code/content/mob/mind.dm	new_objective.target_amount = target_number
 unproven	code/content/mob/mind.dm	new_objective.set_explanation_text(expl)
-unproven	code/content/mob/mind.dm	STAMP(src, brigged_since, CLOCK_WORLD)
 unproven	code/content/mob/mind.dm	set_vantag_preference(text_or_null(prefs.read_preference(/datum/preference/choiced/human/vantag_preference)))
 unproven	code/content/mob/mob.dm	bio.flavor_text = new_text
 unproven	code/content/mob/mob_grab.dm	last_hit_zone = target_zone
@@ -2655,11 +2376,7 @@ unproven	code/content/mob/mob_planes.dm	desired_alpha = new_alpha
 unproven	code/content/mob/mob_planes.dm	state = want
 unproven	code/content/mob/mob_service.dm	timer.duration = duration
 unproven	code/content/mob/mob_service.dm	timer.forbidden = forbidden
-unproven	code/content/mob/mob_service.dm	STAMP(timer, started_at, CLOCK_WORLD)
-unproven	code/content/mob/mob_service.dm	profile_dump_started = started
-unproven	code/content/mob/mob_service.dm	profile_dump_ms += TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
 unproven	code/content/mob/new_player/new_player.dm	new_character.dna.set_b_type(text_or_null(client.prefs.read_preference(/datum/preference/text/human/b_type))) // migrated pref
-unproven	code/content/mob/new_player/preferences_setup.dm	set_last_preview_render_ms(TICK_DELTA_TO_MS(TICK_USAGE_REAL - profile_started))
 unproven	code/content/mob/new_player/sprite_accessories.dm	species_allowed = intern_list(species_allowed)
 unproven	code/content/mob/say.dm	message = new_message
 unproven	code/content/mob/transform_procs.dm	O.bio.flavor_text = LAZYACCESS(_flavor_texts, "general")
@@ -2709,16 +2426,8 @@ unproven	code/content/movement/position_point_vector.dm	z = tile_z
 unproven	code/content/movement/position_point_vector.dm	speed = pixel_speed
 unproven	code/content/movement/position_point_vector.dm	angle = new_angle
 unproven	code/content/movement/position_point_vector.dm	speed = new_speed
-unproven	code/content/movement/position_point_vector.dm	STAMP(src, last_process, CLOCK_WORLD)
-unproven	code/content/movement/position_point_vector.dm	STAMP(src, last_move, CLOCK_WORLD)
-unproven	code/content/movement/position_point_vector.dm	last_move += world.time - last_process
-unproven	code/content/movement/position_point_vector.dm	STAMP(src, last_process, CLOCK_WORLD)
-unproven	code/content/movement/position_point_vector.dm	STAMP(src, last_process, CLOCK_WORLD)
-unproven	code/content/movement/position_point_vector.dm	STAMP(src, last_move, CLOCK_WORLD)
 unproven	code/content/movement/thrownthing.dm	src.force = force
 unproven	code/content/movement/thrownthing.dm	src.gentle = gentle
-unproven	code/content/movement/thrownthing.dm	delayed_time += world.time - last_move
-unproven	code/content/movement/thrownthing.dm	STAMP(src, last_move, CLOCK_WORLD)
 unproven	code/content/multiz/pipes.dm	initialize_directions = SOUTH
 unproven	code/content/multiz/pipes.dm	initialize_directions = SOUTH
 unproven	code/content/multiz/pipes.dm	initialize_directions = NORTH
@@ -2768,12 +2477,9 @@ unproven	code/content/nifsoft/software/13_soulcatcher.dm	inside_flavor = load
 unproven	code/content/nifsoft/software/13_soulcatcher.dm	inside_flavor = new_flavor
 unproven	code/content/nifsoft/software/13_soulcatcher.dm	setting_flags ^= flag
 unproven	code/content/nifsoft/software/13_soulcatcher.dm	sprint = initial
-unproven	code/content/nifsoft/software/13_soulcatcher.dm	cooldown = REALTIMEOFDAY + 5
 unproven	code/content/nifsoft/software/13_soulcatcher.dm	sprint = initial
 unproven	code/content/nifsoft/software/14_commlink.dm	set_owner(new_name)
 unproven	code/content/nifsoft/software/15_misc.dm	laws = newlaws //Sanitize before this (the disk does)
-unproven	code/content/nifsoft/software/15_misc.dm	STAMP(src, last_ads, CLOCK_WORLD)
-unproven	code/content/nifsoft/software/15_misc.dm	STAMP(src, last_ads, CLOCK_WORLD)
 unproven	code/content/outfits/jobs/job.dm	C.set_access(J.get_access())
 unproven	code/content/outfits/jobs/noncrew.dm	wallet.owner_name = H.real_name
 unproven	code/content/outfits/jobs/noncrew.dm	wallet.owner_name = H.real_name
@@ -2791,8 +2497,6 @@ unproven	code/content/overmap/ships/engines/gas_thruster.dm	charge_per_burn = in
 unproven	code/content/overmap/ships/engines/ion_thruster.dm	thruster().thrust_limit = new_limit
 unproven	code/content/overmap/ships/ship.dm	COOLDOWN_START(src, sound_cooldown_until, sound_cooldown)
 unproven	code/content/overmap/ships/ship.dm	COOLDOWN_START(src, sound_cooldown_until, sound_cooldown)
-unproven	code/content/overmap/ships/ship.dm	position_x = ((loc.x - 1) * WORLD_ICON_SIZE) + MODULUS(position_x, WORLD_ICON_SIZE)
-unproven	code/content/overmap/ships/ship.dm	position_y = ((loc.y - 1) * WORLD_ICON_SIZE) + MODULUS(position_y, WORLD_ICON_SIZE)
 unproven	code/content/overmap/ships/starmover_service.dm	current_movement = zqueue[1]
 unproven	code/content/paperwork/faxmachine.dm	set_department(input)
 unproven	code/content/paperwork/handlabeler.dm	P.set_custom_name(label)
@@ -2806,9 +2510,7 @@ unproven	code/content/pda/cart_apps.dm	R.set_code(code)
 unproven	code/content/pda/cart_apps.dm	R.set_code(initial(R.code))
 unproven	code/content/pda/core_apps.dm	set_currentnote(noteindex)
 unproven	code/content/pda/core_apps.dm	pda().id.set_access(newjob.get_access())
-unproven	code/content/pda/core_apps.dm	STAMP(pda().id, last_job_switch, CLOCK_WORLD)
 unproven	code/content/pda/core_apps.dm	pda().id.set_access(ptojob.get_access())
-unproven	code/content/pda/core_apps.dm	STAMP(pda().id, last_job_switch, CLOCK_WORLD)
 unproven	code/content/pda/messenger.dm	set_has_back(active_conversation)
 unproven	code/content/pda/messenger.dm	COOLDOWN_START(src, text_cooldown, 0.5 SECONDS)
 unproven	code/content/pda/pda.dm	ttone = t
@@ -2817,7 +2519,6 @@ unproven	code/content/pda/radio.dm	COOLDOWN_START(src, transmission_cooldown, 0.
 unproven	code/content/pda/utilities.dm	COOLDOWN_START(src, honk_cooldown, 2 SECONDS)
 unproven	code/content/persistence/effects/paper.dm	paper.age = token["age"]+1
 unproven	code/content/persistence/graffiti.dm	set_author(user.ckey)
-unproven	code/content/planet/planet.dm	STAMP(src, last_step, CLOCK_WORLD)
 unproven	code/content/planet/planet.dm	COOLDOWN_START(src, next_sun_process, sun_process_interval)
 unproven	code/content/planet/sif.dm	COOLDOWN_START(src, next_lightning_strike, rand(min_lightning_cooldown, max_lightning_cooldown))
 unproven	code/content/planet/sif.dm	COOLDOWN_START(src, next_lightning_strike, rand(min_lightning_cooldown, max_lightning_cooldown))
@@ -2826,7 +2527,6 @@ unproven	code/content/planet/sun.dm	our_planet_static = source
 unproven	code/content/planet/sun.dm	our_color = new_color
 unproven	code/content/planet/sun.dm	our_brightness = new_brightness
 unproven	code/content/planet/sun.dm	T.dynamic_lumcount -= difference
-unproven	code/content/planet/sun.dm	set_rainbow_ends_at(world.time + 30 SECONDS)
 unproven	code/content/planet/thor.dm	COOLDOWN_START(src, next_lightning_strike, rand(min_lightning_cooldown, max_lightning_cooldown))
 unproven	code/content/planet/thor.dm	COOLDOWN_START(src, next_lightning_strike, rand(min_lightning_cooldown, max_lightning_cooldown))
 unproven	code/content/planet/thor.dm	COOLDOWN_START(src, next_lightning_strike, rand(min_lightning_cooldown, max_lightning_cooldown))
@@ -2861,7 +2561,6 @@ unproven	code/content/power/batteryrack.dm	set_mode(newmode)
 unproven	code/content/power/breaker_box.dm	RCon_tag = newtag
 unproven	code/content/power/breaker_box.dm	set_on(state)
 unproven	code/content/power/breaker_box.dm	C.set_d2(direction)
-unproven	code/content/power/cell.dm	STAMP(src, material_discharge_updated, CLOCK_WORLD)
 unproven	code/content/power/cell.dm	COOLDOWN_START(src, material_feedback_cooldown, 2 SECONDS)
 unproven	code/content/power/cell.dm	COOLDOWN_START(src, charge_cooldown, charge_delay)
 unproven	code/content/power/cell.dm	gradual_multiplier = multiplier
@@ -2894,15 +2593,12 @@ unproven	code/content/power/generator.dm	set_last_circ2_gen(circ2().return_store
 unproven	code/content/power/gravitygenerator.dm	levels = S.get_space_zlevels() //Just the spacey ones
 unproven	code/content/power/gravitygenerator.dm	levels = GetConnectedZlevels(my_z)
 unproven	code/content/power/gravitygenerator.dm	levels = GetConnectedZlevels(my_z)
-unproven	code/content/power/light_construct.dm	fixture_type = fixture.type
 unproven	code/content/power/lighting.dm	set_status(value)
 unproven	code/content/power/lighting.dm	set_overlay_color(correct_overlay)
 unproven	code/content/power/lighting.dm	set_on((s && status == LIGHT_OK))
 unproven	code/content/power/lighting.dm	cell.set_charge(charge)
 unproven	code/content/power/lighting.dm	set_on(powered() && !turned_off()) // Do not instantly turn on lights if the area lightswitch is off
 unproven	code/content/power/lighting.dm	flicks_left = amount
-unproven	code/content/power/lighting.dm	STAMP(src, emergency_discharge_started, CLOCK_WORLD)
-unproven	code/content/power/lighting.dm	STAMP(src, emergency_discharge_started, CLOCK_WORLD)
 unproven	code/content/power/lighting.dm	brightness_color = fixture.brightness_color
 unproven	code/content/power/lighting.dm	brightness_range = value.value
 unproven	code/content/power/lighting.dm	brightness_power = value.value
@@ -2910,32 +2606,24 @@ unproven	code/content/power/lighting.dm	brightness_color = value.value
 unproven	code/content/power/lighting.dm	nightshift_range = value.value
 unproven	code/content/power/lighting.dm	nightshift_power = value.value
 unproven	code/content/power/lighting.dm	nightshift_color = value.value
-unproven	code/content/power/lighting.dm	construct_type = construct.type
 unproven	code/content/power/lighting.dm	set_on(powered()) // its power_area is the machine core's (machine_power_start())
 unproven	code/content/power/lighting.dm	set_on(has_power())
 unproven	code/content/power/port_gen.dm	set_max_sheets(bin_rating * bin_rating * 50)
 unproven	code/content/power/port_gen.dm	power_gen = initial(power_gen) * part_level
-unproven	code/content/power/port_gen.dm	part_mult = total_component_rating_of_type(/obj/item/stock_parts)
 unproven	code/content/power/port_gen.dm	power_gen = cool_rotations
 unproven	code/content/power/power.dm	set_power_region(region_id)
-unproven	code/content/power/privacy_switch.dm	set_use_cooldown(world.time + 5 MINUTES)
-unproven	code/content/power/sensors/sensor_monitoring.dm	set_alerting(check_warnings())
 unproven	code/content/power/singularity/collector.dm	last_power_new = power_produced
 unproven	code/content/power/singularity/containment_field.dm	COOLDOWN_START(src, hasShocked, 2 SECONDS)
-unproven	code/content/power/singularity/emitter.dm	STAMP(src, material_last_charge, CLOCK_WORLD)
 unproven	code/content/power/singularity/emitter.dm	fire_delay = get_initial_fire_delay()
 unproven	code/content/power/singularity/emitter.dm	COOLDOWN_START(src, shot_cooldown, fire_delay)
 unproven	code/content/power/singularity/emitter.dm	fire_delay = get_burst_delay() //R-UST port
 unproven	code/content/power/singularity/emitter.dm	fire_delay = get_rand_burst_delay() //R-UST port
-unproven	code/content/power/singularity/emitter.dm	STAMP(service, last_work_time, CLOCK_WORLD)
 unproven	code/content/power/singularity/emitter.dm	particle = chosen
 unproven	code/content/power/singularity/emitter.dm	return set_state(rung)
-unproven	code/content/power/singularity/field_generator.dm	STAMP(O, last_warning, CLOCK_WORLD)
 unproven	code/content/power/singularity/field_generator.dm	return set_state(rung)
 unproven	code/content/power/singularity/particle_accelerator/particle_control.dm	set_interface_control(N.mended)
 unproven	code/content/power/singularity/particle_accelerator/particle_emitter.dm	fire_delay = delay
 unproven	code/content/power/singularity/particle_accelerator/particle_emitter.dm	COOLDOWN_START(src, shot_cooldown, fire_delay)
-unproven	code/content/power/singularity/singularity.dm	STAMP(src, last_warning, CLOCK_WORLD)
 unproven	code/content/power/singularity/singularity.dm	set_energy(src.energy + (A.singularity_act(src, current_size)))
 unproven	code/content/power/singularity/singularity.dm	last_failed_movement = movement_dir
 unproven	code/content/power/smes.dm	set_input_attempt(on)
@@ -2952,9 +2640,6 @@ unproven	code/content/power/solar.dm	COOLDOWN_START(src, nexttime, 1 HOURS / abs
 unproven	code/content/power/solar.dm	set_track(mode)
 unproven	code/content/power/solar.dm	COOLDOWN_START(src, nexttime, 1 HOURS / abs(trackrate))
 unproven	code/content/power/solar_service.dm	SC.solar_pending_sum += S.update_power_generation(SC)
-unproven	code/content/power/supermatter/supermatter.dm	lastwarning = REALTIMEOFDAY - WARNING_DELAY * 4
-unproven	code/content/power/supermatter/supermatter.dm	lastwarning = REALTIMEOFDAY
-unproven	code/content/power/supermatter/supermatter.dm	lastwarning = REALTIMEOFDAY
 unproven	code/content/power/supermatter/supermatter.dm	COOLDOWN_START(src, last_accent_sound, max(SUPERMATTER_ACCENT_SOUND_COOLDOWN, next_sound))
 unproven	code/content/power/supermatter/supermatter.dm	power += added_energy
 unproven	code/content/power/supermatter/supermatter.dm	damage += added_damage
@@ -2992,7 +2677,6 @@ unproven	code/content/projectiles/gun.dm	accuracy = initial(accuracy)
 unproven	code/content/projectiles/gun.dm	P.accuracy = accuracy + acc_mod
 unproven	code/content/projectiles/gun.dm	P.dispersion = disp_mod
 unproven	code/content/projectiles/gun.dm	P.accuracy -= user.get_accuracy_penalty()
-unproven	code/content/projectiles/gun.dm	P.accuracy += user.accuracy
 unproven	code/content/projectiles/gun.dm	accuracy = initial(accuracy)
 unproven	code/content/projectiles/gun.dm	recoil = initial(recoil)
 unproven	code/content/projectiles/gun.dm	COOLDOWN_START(M, gun_fired_cooldown, M.production_delay)
@@ -3027,13 +2711,8 @@ unproven	code/content/projectiles/guns/projectile/revolver.dm	set_caliber(initia
 unproven	code/content/projectiles/guns/projectile/shotgun.dm	COOLDOWN_START(src, pump_cooldown, 1 SECOND)
 unproven	code/content/projectiles/guns/vox.dm	COOLDOWN_START(src, regen_cooldown, spike_gen_time)
 unproven	code/content/projectiles/guns/vox.dm	COOLDOWN_START(src, regen_cooldown, spike_gen_time)
-unproven	code/content/projectiles/projectile.dm	STAMP(src, last_projectile_move, CLOCK_WORLD)
-unproven	code/content/projectiles/projectile.dm	STAMP(src, last_process, CLOCK_WORLD)
-unproven	code/content/projectiles/projectile.dm	last_projectile_move += world.time - last_process
 unproven	code/content/projectiles/projectile.dm	time_offset += overrun * speed
-unproven	code/content/projectiles/projectile.dm	time_offset += MODULUS(elapsed_time_deciseconds, speed)
 unproven	code/content/projectiles/projectile.dm	Angle = new_angle
-unproven	code/content/projectiles/projectile.dm	STAMP(src, last_projectile_move, CLOCK_WORLD)
 unproven	code/content/projectiles/projectile.dm	p_x = calculated[2]
 unproven	code/content/projectiles/projectile.dm	p_y = calculated[3]
 unproven	code/content/projectiles/projectile.dm	def_zone = hit_zone //set def_zone, so if the projectile ends up hitting someone else later (to be implemented), it is more likely to hit the same part
@@ -3061,7 +2740,6 @@ unproven	code/content/prompts/sequence.dm	S.steps = steps || S.initial_steps()
 unproven	code/content/prompts/sequence.dm	S.steps = steps || S.initial_steps()
 unproven	code/content/radiation/geiger_sound.dm	volume = (danger * 5)
 unproven	code/content/radiation/geiger_sound.dm	volume = (danger * 5)
-unproven	code/content/radiation/radiation_service.dm	synced_maxz = world.maxz
 unproven	code/content/radiation/radiation_service.dm	pulse_information.transmissions = length(targets) ? native_radiation_pulse(source_turf.x, source_turf.y, source_turf.z, pulse_information.max_range, pulse_information.threshold, coords) : list()
 unproven	code/content/random/mapping.dm	T.set_outdoors(MAP_VAR(P, varedits, turf_outdoors))
 unproven	code/content/random/mapping.dm	T.set_outdoors(MAP_VAR(P, varedits, turf_outdoors))
@@ -3105,8 +2783,6 @@ unproven	code/content/reagents/machinery/injector_maker.dm	set_count_plastic(cou
 unproven	code/content/reagents/machinery/injector_maker.dm	set_count_plastic(count_plastic + plastic_input)
 unproven	code/content/reagents/machinery/pump.dm	reagents_per_cycle = initial(reagents_per_cycle) * pump_power
 unproven	code/content/reagents/purification/filters.dm	used += caught + max(kept, 0)
-unproven	code/content/reagents/purification/solids.dm	STAMP(src, dissolve_at, CLOCK_WORLD)
-unproven	code/content/reagents/purification/solids.dm	STAMP(src, dissolve_at, CLOCK_WORLD)
 unproven	code/content/reagents/reagent_containers/blood_pack.dm	base_name = name
 unproven	code/content/reagents/reagent_containers/blood_pack.dm	base_desc = desc
 unproven	code/content/reagents/reagent_containers/blood_pack.dm	label_text = tmp_label
@@ -3119,16 +2795,11 @@ unproven	code/content/reagents/reagents/content/basic.dm	set_color(data["blood_c
 unproven	code/content/reagents/reagents/content/dispenser/acid.dm	B.digest_nutri_gain += removed * (B.nutrition_percent / 100) + 0.5
 unproven	code/content/reagents/reagents/content/drugs/drugs.dm	high_message_list = intern_list(high_message_list)
 unproven	code/content/reagents/reagents/content/drugs/drugs.dm	sober_message_list = intern_list(sober_message_list)
-unproven	code/content/reagents/reagents/content/drugs/drugs.dm	STAMP(src, last_message_at, CLOCK_WORLD)
 unproven	code/content/reagents/reagents/content/food/triglyceride_oil.dm	COOLDOWN_START(src, burn_message_cooldown, 10 SECONDS)
-unproven	code/content/reagents/reagents/content/medicine/corophizine.dm	STAMP(src, last_message_at, CLOCK_WORLD)
 unproven	code/content/reagents/reagents/content/medicine/immunosuprizine.dm	I.can_reject = initial(I.can_reject)
 unproven	code/content/reagents/reagents/content/medicine/polymorph.dm	tf_type = tf_possible_types[choice]
 unproven	code/content/reagents/reagents/content/medicine/skrellimmuno.dm	I.can_reject = initial(I.can_reject)
-unproven	code/content/reagents/reagents/content/medicine/spaceacillin.dm	STAMP(src, last_message_at, CLOCK_WORLD)
 unproven	code/content/reagents/reagents/content/other/firefighting_foam.dm	F.lifetime = initial(F.lifetime) //reduce object churn a little bit when using smoke by keeping existing foam alive a bit longer
-unproven	code/content/reagents/reagents/content/toxins/lichpowder.dm	STAMP(M, timeofdeath, CLOCK_WORLD)
-unproven	code/content/reagents/reagents/content/toxins/zombiepowder.dm	STAMP(M, timeofdeath, CLOCK_WORLD)
 unproven	code/content/reagents/vessel_leaching.dm	GLOBAL_LIST_INIT(vessel_leach_contaminants, build_vessel_leach_contaminants())
 unproven	code/content/recycling/conveyor2.dm	set_speed_process(forced)
 unproven	code/content/recycling/conveyor2.dm	operable = op
@@ -3155,7 +2826,6 @@ unproven	code/content/recycling/disposal_junctions.dm	sortdir = turn(dir, 90)
 unproven	code/content/recycling/disposal_junctions.dm	H.destinationTag = check_for_corpse_or_id(H)
 unproven	code/content/recycling/disposal_junctions.dm	sort_scan = N.mended
 unproven	code/content/recycling/disposal_outlet.dm	eject_range = new_range
-unproven	code/content/recycling/disposal_outlet.dm	STAMP(src, start_eject, CLOCK_WORLD)
 unproven	code/content/refinery/core/industrial_reagent_machines.dm	set_amount_per_transfer_from_this(N)
 unproven	code/content/refinery/core/industrial_reagent_reactor.dm	COOLDOWN_START(src, next_mode_toggle, dis_time SECONDS)
 unproven	code/content/refinery/core/industrial_reagent_reactor.dm	COOLDOWN_START(src, next_mode_toggle, drain_time SECONDS)
@@ -3165,7 +2835,6 @@ unproven	code/content/refinery/equipment/chemcontainer.dm	label = L
 unproven	code/content/registries/registries.dm	GLOBAL_LIST_INIT(registries, build_registries())
 unproven	code/content/registries/registries.dm	GLOBAL_LIST_INIT(registry_members, registry_member_lists())
 unproven	code/content/repositories/crew.dm	COOLDOWN_START(cache_entry, timestamp, 5 SECONDS)
-unproven	code/content/repositories/repository.dm	STAMP(src, timestamp, CLOCK_WORLD)
 unproven	code/content/repositories/repository.dm	timestamp += valid_duration
 unproven	code/content/research/message_server.dm	recipient = param_rec
 unproven	code/content/research/message_server.dm	sender = param_sender
@@ -3176,15 +2845,12 @@ unproven	code/content/research/message_server.dm	message = param_message
 unproven	code/content/research/message_server.dm	stamp = param_stamp
 unproven	code/content/research/message_server.dm	id_auth = param_id_auth
 unproven	code/content/research/message_server.dm	Console.set_newmessagepriority(priority)
-unproven	code/content/research/research_service.dm	STAMP(techweb_list, last_income, CLOCK_WORLD)
 unproven	code/content/research/tg/designs.dm	original_material_total += fixed_costs[material]
 unproven	code/content/research/tg/experisci/experiment/handlers/experiment_handler.dm	src.allowed_experiments = allowed_experiments
 unproven	code/content/research/tg/experisci/experiment/handlers/experiment_handler.dm	src.blacklisted_experiments = blacklisted_experiments
 unproven	code/content/research/tg/machinery/_production.dm	set_efficiency_coeff(compute_efficiency())
 unproven	code/content/research/tg/machinery/mech_fabricator.dm	set_component_coeff(T)
-unproven	code/content/research/tg/machinery/mech_fabricator.dm	part_time = new_time
 unproven	code/content/research/tg/machinery/mech_fabricator.dm	current_producer_account = producer_account
-unproven	code/content/research/tg/machinery/mech_fabricator.dm	part_time = get_construction_time_w_coeff(initial(D.construction_time))
 unproven	code/content/research/tg/machinery/mech_prosfab.dm	set_species(P.value)
 unproven	code/content/research/tg/machinery/mech_prosfab.dm	set_species_types(species_types | upload_species)
 unproven	code/content/research/tg/rdconsole.dm	COOLDOWN_START(src, cooldowncopy, 5 SECONDS)
@@ -3196,36 +2862,20 @@ unproven	code/content/resleeving/computers.dm	set_menu(num_arg)
 unproven	code/content/resleeving/designer.dm	set_our_db_static(SStranscore.db_by_key(db_key))
 unproven	code/content/resleeving/infocore_records.dm	src.one_time = one_time
 unproven	code/content/resleeving/infocore_records.dm	mindname = mind.name
-unproven	code/content/resleeving/infocore_records.dm	STAMP(src, last_update, CLOCK_WORLD)
 unproven	code/content/resleeving/infocore_records.dm	mydna.name = M.dna.real_name
 unproven	code/content/resleeving/machines.dm	burn_value = burn_rating
 unproven	code/content/resleeving/machines.dm	brute_value = brute_rating
 unproven	code/content/resleeving/machines.dm	max_res_amount = store_rating
-unproven	code/content/resleeving/transcore_service.dm	STAMP(MR, last_update, CLOCK_WORLD)
 unproven	code/content/resleeving/transcore_service.dm	MR.one_time = one_time
 unproven	code/content/resleeving/transcore_service.dm	backed_up = sortAssoc(backed_up) // ALLOW(ownership): the same records re-ordered by name; membership and stamps do not change
-unproven	code/content/resleeving/transcore_service.dm	STAMP(MR, cryo_at, CLOCK_WORLD)
 unproven	code/content/resleeving/transcore_service.dm	body_scans = sortAssoc(body_scans) // ALLOW(ownership): the same records re-ordered by name; membership and stamps do not change
 unproven	code/content/rogueminer/asteroid.dm	coresize = core
 unproven	code/content/rogueminer/asteroid.dm	type_wall = tw
 unproven	code/content/rogueminer/asteroid.dm	type_under = tu
-unproven	code/content/rogueminer/wrappers.dm	teleport_x = x
-unproven	code/content/rogueminer/wrappers.dm	set_teleport_z(z)
-unproven	code/content/rogueminer/wrappers.dm	teleport_x = x
-unproven	code/content/rogueminer/wrappers.dm	teleport_y = world.maxy - 16
-unproven	code/content/rogueminer/wrappers.dm	set_teleport_z(z)
-unproven	code/content/rogueminer/wrappers.dm	teleport_x = world.maxx - 16
-unproven	code/content/rogueminer/wrappers.dm	teleport_y = y
-unproven	code/content/rogueminer/wrappers.dm	set_teleport_z(z)
-unproven	code/content/rogueminer/wrappers.dm	teleport_y = y
-unproven	code/content/rogueminer/wrappers.dm	set_teleport_z(z)
-unproven	code/content/rogueminer/zone_console.dm	STAMP(GLOB.rm_controller, last_scan, CLOCK_WORLD)
 unproven	code/content/rogueminer/zonemaster.dm	myarea = A
-unproven	code/content/rogueminer/zonemaster.dm	STAMP(src, prepared_at, CLOCK_WORLD)
 unproven	code/content/rules/binding.dm	table = rule_table_for(rules)
 unproven	code/content/runechat/chat_message.dm	finish_queued = SSrunechat.enqueue(src, PROC_REF(finish_image_generation), list(msgwidth, mheight, target, owner, complete_text, lifespan))
 unproven	code/content/runechat/chat_message.dm	m.animate_lifespan = remaining_time + CHAT_MESSAGE_EOL_FADE
-unproven	code/content/runechat/chat_message.dm	animate_start = rough_time
 unproven	code/content/runechat/chat_message.dm	animate_lifespan = lifespan
 unproven	code/content/samples/samples.dm	hazard_type = R.choose(list("BRUTE","BURN","TOX","OXY","EMP","PAIN"))
 unproven	code/content/scripting/ide.dm	signal.frequency = LAZYACCESS(Server.freq_listening, 1)
@@ -3235,8 +2885,6 @@ unproven	code/content/scripting/scanner/scanner.dm	codepos=initial(codepos)
 unproven	code/content/scripting/scanner/scanner.dm	line=initial(line)
 unproven	code/content/scripting/scanner/scanner.dm	linepos=initial(linepos)
 unproven	code/content/security_levels/keycard_authentication.dm	set_event(event_arg)
-unproven	code/content/shieldgen/directional_shield.dm	x_offset = us.x - them.x
-unproven	code/content/shieldgen/directional_shield.dm	y_offset = us.y - them.y
 unproven	code/content/shieldgen/directional_shield.dm	COOLDOWN_START(src, regen_cooldown, shield_regen_delay)
 unproven	code/content/shieldgen/energy_field.dm	set_max_integrity(renwicks * FIELD_INTEGRITY_PER_RENWICK)
 unproven	code/content/shieldgen/energy_shield.dm	set_disabled_for(disabled_for + duration)
@@ -3259,14 +2907,10 @@ unproven	code/content/shuttles/shuttle.dm	set_working(registered && shuttle_work
 unproven	code/content/shuttles/shuttle.dm	src.name = _name
 unproven	code/content/shuttles/shuttle.dm	process_state = new_state
 unproven	code/content/shuttles/shuttle.dm	COOLDOWN_START(src, arrive_time, travel_time*10)
-unproven	code/content/shuttles/shuttle.dm	STAMP(src, depart_time, CLOCK_WORLD)
 unproven	code/content/shuttles/shuttle.dm	COOLDOWN_START(src, progress_sound_cooldown, 4 SECONDS)
 unproven	code/content/shuttles/shuttle_arrivals.dm	set_warmup_time(initial(warmup_time))
 unproven	code/content/shuttles/shuttle_arrivals.dm	launch_delay = initial(launch_delay)
-unproven	code/content/shuttles/shuttle_autodock.dm	STAMP(src, last_dock_attempt_time, CLOCK_WORLD)
-unproven	code/content/shuttles/shuttle_autodock.dm	STAMP(src, launch_queued_at, CLOCK_WORLD)
 unproven	code/content/shuttles/shuttle_emergency.dm	set_move_time(travel_time)
-unproven	code/content/shuttles/shuttle_emergency.dm	STAMP(SSemergency_shuttle, launch_time, CLOCK_WORLD)
 unproven	code/content/shuttles/shuttle_emergency.dm	authorized = initial(authorized)
 unproven	code/content/shuttles/shuttle_engines.dm	wall_flags |= flag // turn on the bit flag
 unproven	code/content/shuttles/shuttle_engines.dm	window_flags |= flag // turn on the bit flag
@@ -3274,8 +2918,6 @@ unproven	code/content/shuttles/shuttle_engines.dm	window_flags &= ~flag // turn 
 unproven	code/content/shuttles/shuttle_engines.dm	wall_flags &= ~flag // turn off the bit flag
 unproven	code/content/shuttles/shuttle_specops.dm	state = new_state
 unproven	code/content/shuttles/shuttle_supply.dm	COOLDOWN_START(src, arrive_time, supply_movetime())
-unproven	code/content/shuttles/shuttles_multi.dm	STAMP(src, last_cache_rebuild_time, CLOCK_WORLD)
-unproven	code/content/shuttles/shuttles_multi.dm	STAMP(src, last_move, CLOCK_WORLD)
 unproven	code/content/shuttles/shuttles_web.dm	COOLDOWN_START(src, drive_cooldown, cooldown)
 unproven	code/content/shuttles/shuttles_web.dm	autopilot_delay = initial(autopilot_delay)
 unproven	code/content/shuttles/shuttles_web.dm	autopilot_delay = initial(autopilot_delay)
@@ -3300,17 +2942,12 @@ unproven	code/content/stockmarket/articles.dm	outlet = ON
 unproven	code/content/stockmarket/articles.dm	outlet = pick(outlets)
 unproven	code/content/stockmarket/articles.dm	author = AN
 unproven	code/content/stockmarket/articles.dm	author = pick(authors)
-unproven	code/content/stockmarket/articles.dm	STAMP(src, ticks, CLOCK_WORLD)
-unproven	code/content/stockmarket/events.dm	next_phase = mins * (600*TIME_MULTIPLIER) + world.time
 unproven	code/content/stockmarket/events.dm	current_desc = S.industry.detokenize("[S.name] will unveil a new product on an upcoming %industrial% conference held at spacetime [spacetime(next_phase)]")
-unproven	code/content/stockmarket/events.dm	STAMP(src, last_change, CLOCK_WORLD)
 unproven	code/content/stockmarket/events.dm	COOLDOWN_START(src, next_phase, rand(300*TIME_MULTIPLIER, 600*TIME_MULTIPLIER) * (10*TIME_MULTIPLIER))
 unproven	code/content/stockmarket/events.dm	product_name = company().industry.generateProductName(company().name)
-unproven	code/content/stockmarket/events.dm	next_phase = mins * 300*TIME_MULTIPLIER + world.time
 unproven	code/content/stockmarket/events.dm	COOLDOWN_START(src, next_phase, rand(300*TIME_MULTIPLIER, 600*TIME_MULTIPLIER) * (10*TIME_MULTIPLIER))
 unproven	code/content/stockmarket/events.dm	COOLDOWN_START(src, next_phase, rand(300*TIME_MULTIPLIER, 600*TIME_MULTIPLIER) * (10*TIME_MULTIPLIER))
 unproven	code/content/stockmarket/events.dm	A.article = A.detokenize(article, company().industry.tokens)
-unproven	code/content/stockmarket/events.dm	next_phase = mins * 600*TIME_MULTIPLIER + world.time
 unproven	code/content/stockmarket/events.dm	position = ucfirsts(company().industry.detokenize("Lead %industrial% Engineer"))
 unproven	code/content/stockmarket/events.dm	offenses = offense
 unproven	code/content/stockmarket/events.dm	COOLDOWN_START(src, next_phase, rand(300*TIME_MULTIPLIER, 600*TIME_MULTIPLIER) * (10*TIME_MULTIPLIER))
@@ -3325,13 +2962,10 @@ unproven	code/content/stockmarket/industries.dm	A.article = A.detokenize(article
 unproven	code/content/stockmarket/stockmarket.dm	S.set_short_name(generateDesignation(S.name))
 unproven	code/content/stockmarket/stockmarket.dm	L.set_user_name(user)
 unproven	code/content/stockmarket/stockmarket.dm	L.set_company_name(company_name)
-unproven	code/content/stockmarket/stocks.dm	STAMP(A, ticks, CLOCK_WORLD)
 unproven	code/content/stockmarket/stocks.dm	set_available_shares(available_shares + amt)
-unproven	code/content/stockmarket/stocks.dm	STAMP(src, last_unification, CLOCK_WORLD)
 unproven	code/content/stockmarket/stocks.dm	borrow.share_debt -= amt
 unproven	code/content/stockmarket/stocks.dm	fluctuation_counter += elapsed_steps
 unproven	code/content/stockmarket/stocks.dm	B.broker = broker
-unproven	code/content/stockmarket/stocks.dm	B.offer_expires = rand(5, 10) * 600 + world.time
 unproven	code/content/stockmarket/stocks.dm	COOLDOWN_START(B, lease_expires, B.lease_time)
 unproven	code/content/stockmarket/stocks.dm	B.borrower = who
 unproven	code/content/stockmarket/stocks.dm	B.grace_expires = B.lease_expires + B.grace_time
@@ -3344,7 +2978,6 @@ unproven	code/content/structures/barricades.dm	set_connections(string_list(dirs_
 unproven	code/content/structures/bonfire.dm	COOLDOWN_START(src, next_fuel_consumption, 6 MINUTES)
 unproven	code/content/structures/bonfire.dm	COOLDOWN_START(src, next_fuel_consumption, 3 MINUTES)
 unproven	code/content/structures/crates_lockers/__closets.dm	storage_cost = value
-unproven	code/content/structures/crates_lockers/closet_fill.dm	total_ms += step_ms
 unproven	code/content/structures/crates_lockers/closets/statue.dm	set_max_integrity(L.get_endurance() + 100)
 unproven	code/content/structures/crates_lockers/closets/statue.dm	original_int = L.vitality() * L.get_endurance() + 100
 unproven	code/content/structures/door_assembly.dm	set_glass(material_name)
@@ -3405,7 +3038,6 @@ unproven	code/content/structures/watercloset.dm	COOLDOWN_START(src, cooldown, 2 
 unproven	code/content/surgery/incision.dm	depth = new_depth
 unproven	code/content/surgery/surgery.dm	E.germ_level = max(germ_level, E.germ_level)
 unproven	code/content/surgery/surgery.dm	E.germ_level = max(germ_level, E.germ_level)
-unproven	code/content/tables/tables.dm	carpeted_type = C.type
 unproven	code/content/telesci/hyper_pad.dm	COOLDOWN_START(src, teleport_cooldown_until, teleport_cooldown)
 unproven	code/content/telesci/quantum_pad.dm	power_efficiency = E
 unproven	code/content/telesci/quantum_pad.dm	teleport_speed = initial(teleport_speed)
@@ -3483,9 +3115,7 @@ unproven	code/content/tgui_modules/rustcore_monitor.dm	C.target_field_strength =
 unproven	code/content/tgui_modules/rustfuel_control.dm	set_fuel_tag(new_ident)
 unproven	code/content/tgui_modules/teleporter.dm	set_locked_name(desc)
 unproven	code/content/tgui_modules/trait_tutorial_tgui.dm	set_trait_selected(selection)
-unproven	code/content/tickets/tickets.dm	STAMP(src, opened_at, CLOCK_WORLD)
 unproven	code/content/tickets/tickets.dm	level = ticket_level
-unproven	code/content/tickets/tickets.dm	STAMP(src, closed_at, CLOCK_WORLD)
 unproven	code/content/tickets/tickets.dm	set_handler(handler_name)
 unproven	code/content/tooltip/tooltip.dm	set__theme(theme)
 unproven	code/content/tooltip/tooltip.dm	set__view_w(view_size[1])
@@ -3505,7 +3135,6 @@ unproven	code/content/turfs/simulated/floor_types.dm	COOLDOWN_START(src, event_c
 unproven	code/content/turfs/simulated/nanogoop.dm	digesting = digest
 unproven	code/content/turfs/simulated/nanogoop.dm	digest_synth = synth
 unproven	code/content/turfs/simulated/nanogoop.dm	digest_robot = robot
-unproven	code/content/turfs/simulated/outdoors/outdoors.dm	T.demote_to = mytype
 unproven	code/content/turfs/simulated/wall_attacks.dm	source.thermal_conductivity = initial(source.thermal_conductivity)
 unproven	code/content/turfs/simulated/wall_icon.dm	set_max_integrity(facts[WALL_FACT_INTEGRITY])
 unproven	code/content/turfs/simulated/wall_icon.dm	thermal_conductivity = facts[WALL_FACT_CONDUCTIVITY]
@@ -3572,7 +3201,6 @@ unproven	code/content/vending/stored_item.dm	set_amount(amount + (collapse_units
 unproven	code/content/vending/stored_item.dm	set_amount(amount + (max(0, refill_amount)))
 unproven	code/content/vending/vending.dm	src.price = price
 unproven	code/content/vending/vending.dm	src.category = category
-unproven	code/content/vis_overlays/vis_overlay_service.dm	STAMP(overlay, unused, CLOCK_WORLD)
 unproven	code/content/vore/eating/belly_import.dm	new_belly.set_mode_flags(new_belly.mode_flags + (new_belly.mode_flag_list[addon]))
 unproven	code/content/vore/eating/belly_import.dm	new_belly.set_vore_verb(new_vore_verb)
 unproven	code/content/vore/eating/belly_import.dm	new_belly.set_release_verb(new_release_verb)
@@ -3626,15 +3254,11 @@ unproven	code/content/vore/eating/belly_import.dm	new_belly.set_gen_time_display
 unproven	code/content/vore/eating/belly_import.dm	new_belly.set_reagent_mode_flags(new_belly.reagent_mode_flags + (new_belly.reagent_mode_flag_list[reagent_flag]))
 unproven	code/content/vore/eating/belly_import.dm	new_belly.set_mush_color(mush_color)
 unproven	code/content/vore/eating/belly_import.dm	new_belly.set_mush_alpha(new_mush_alpha)
-unproven	code/content/vore/eating/belly_obj.dm	STAMP(src, last_transfer_log, CLOCK_WORLD)
 unproven	code/content/vore/eating/belly_obj.dm	COOLDOWN_START(src, next_transfer_log, ENTRY_MESSAGE_INTERVAL)
-unproven	code/content/vore/eating/belly_obj.dm	STAMP(src, last_transfer_log, CLOCK_WORLD)
 unproven	code/content/vore/eating/belly_obj.dm	R.stored_nutrition += amount
 unproven	code/content/vore/eating/belly_obj.dm	NR.stored_nutrition += amount
 unproven	code/content/vore/eating/belly_obj.dm	belly_surrounding = get_belly_surrounding(contents)
 unproven	code/content/vore/eating/belly_obj.dm	set_digest_mode(mode)
-unproven	code/content/vore/eating/belly_slot.dm	STAMP(src, cycle_last, CLOCK_WORLD)
-unproven	code/content/vore/eating/belly_slot.dm	STAMP(src, cycle_last, CLOCK_WORLD)
 unproven	code/content/vore/eating/bellymodes.dm	COOLDOWN_START(src, next_emote, (emote_time SECONDS))
 unproven	code/content/vore/eating/bellymodes_datum.dm	B.egg_path = GLOB.tf_vore_egg_types[B.egg_type]
 unproven	code/content/vore/eating/inbelly_spawn.dm	absorbed = A.answer ? A.request.value : FALSE
@@ -3665,7 +3289,6 @@ unproven	code/content/vore/eating/vorepanel.dm	host().vore_prefs.no_latejoin_pre
 unproven	code/content/vore/fluffstuff/custom_clothes.dm	COOLDOWN_START(src, toggle_cooldown, 6 SECONDS)
 unproven	code/content/vore/fluffstuff/custom_items.dm	NE.cell_type = OE.cell_type
 unproven	code/content/vore/fluffstuff/custom_items.dm	state = tostate
-unproven	code/content/vore/fluffstuff/custom_items.dm	STAMP(src, last_message, CLOCK_WORLD)
 unproven	code/content/vore/micro_event.dm	size_limit = num_or_null(A.step_value("limit"))
 unproven	code/content/vore/mouseray.dm	tf_type = tf_possible_types[choice]
 unproven	code/content/vore/mouseray.dm	COOLDOWN_START(src, cooldown, cooldown_time)
@@ -3692,61 +3315,31 @@ unproven	code/content/vote/transfer_service.dm	shift_last_vote = calculated_end
 unproven	code/content/vote/transfer_service.dm	timerbuffer = calculated_end
 unproven	code/content/vote/vote_datum.dm	initiator = _initiator
 unproven	code/content/vote/vote_datum.dm	is_custom = _is_custom
-unproven	code/content/vote/vote_datum.dm	STAMP(src, started_time, CLOCK_WORLD)
 unproven	code/content/vote/vote_verb.dm	V.vote_result_type = c3
-unproven	code/content/xenoarcheaology/artifacts/autocloner.dm	STAMP(src, last_process, CLOCK_WORLD)
-unproven	code/content/xenoarcheaology/artifacts/autocloner.dm	time_spent_spawning = time_spent_spawning + world.time - last_process
-unproven	code/content/xenoarcheaology/artifacts/autocloner.dm	STAMP(src, last_process, CLOCK_WORLD)
-unproven	code/content/xenoarcheaology/artifacts/replicator.dm	STAMP(src, last_process_time, CLOCK_WORLD)
-unproven	code/content/xenoarcheaology/artifacts/replicator.dm	spawn_progress_time += world.time - last_process_time
-unproven	code/content/xenoarcheaology/artifacts/replicator.dm	STAMP(src, last_process_time, CLOCK_WORLD)
-unproven	code/content/xenoarcheaology/artifacts/replicator.dm	STAMP(src, last_process_time, CLOCK_WORLD)
-unproven	code/content/xenoarcheaology/artifacts/replicator.dm	spawn_progress_time += world.time - last_process_time
-unproven	code/content/xenoarcheaology/artifacts/replicator.dm	STAMP(src, last_process_time, CLOCK_WORLD)
-unproven	code/content/xenoarcheaology/artifacts/replicator.dm	STAMP(src, last_process_time, CLOCK_WORLD)
-unproven	code/content/xenoarcheaology/artifacts/replicator.dm	spawn_progress_time += world.time - last_process_time
-unproven	code/content/xenoarcheaology/artifacts/replicator.dm	STAMP(src, last_process_time, CLOCK_WORLD)
 unproven	code/content/xenoarcheaology/boulder.dm	COOLDOWN_START(src, dig_cooldown, P.digspeed)
-unproven	code/content/xenoarcheaology/effect.dm	STAMP(src, last_activation, CLOCK_WORLD)
 unproven	code/content/xenoarcheaology/effects/cell.dm	COOLDOWN_START(src, message_cooldown, (1 MINUTE))
 unproven	code/content/xenoarcheaology/effects/electric_field.dm	COOLDOWN_START(src, use_cooldown, use_delay)
 unproven	code/content/xenoarcheaology/effects/electric_field.dm	COOLDOWN_START(src, use_cooldown, use_delay)
 unproven	code/content/xenoarcheaology/effects/electric_field.dm	COOLDOWN_START(src, use_cooldown, use_delay)
-unproven	code/content/xenoarcheaology/effects/gravitational_waves.dm	STAMP(src, last_wave_pull, CLOCK_WORLD)
 unproven	code/content/xenoarcheaology/effects/gravitational_waves.dm	COOLDOWN_START(src, wave_pull_cooldown, 1 SECOND)
-unproven	code/content/xenoarcheaology/effects/gravitational_waves.dm	STAMP(src, last_wave_pull, CLOCK_WORLD)
 unproven	code/content/xenoarcheaology/effects/resurrect.dm	stored_life += steal_life(L)
-unproven	code/content/xenoarcheaology/effects/robothealth.dm	STAMP(src, last_message, CLOCK_WORLD)
-unproven	code/content/xenoarcheaology/effects/robothealth.dm	STAMP(src, last_message, CLOCK_WORLD)
-unproven	code/content/xenoarcheaology/effects/robothealth.dm	STAMP(src, last_message, CLOCK_WORLD)
-unproven	code/content/xenoarcheaology/effects/robothealth.dm	STAMP(src, last_message, CLOCK_WORLD)
-unproven	code/content/xenoarcheaology/effects/vampire.dm	STAMP(src, last_bloodcall, CLOCK_WORLD)
 unproven	code/content/xenoarcheaology/effects/vampire.dm	charges += blood_to_remove/10 //Anywhere from 1 to 3 charges based on how much it sucks, plus the extra blood puddle.. This means you can reasonably get things from the harvested variant.
-unproven	code/content/xenoarcheaology/effects/vampire.dm	STAMP(src, last_eat, CLOCK_WORLD)
 unproven	code/content/xenoarcheaology/finds/find_spawning.dm	new_gun.projectile_type = new_laser
 unproven	code/content/xenoarcheaology/finds/find_spawning.dm	new_gun.projectile_type = new_bullet //Instead, you can get anything from chem darts to rifle rounds to everything in between.
 unproven	code/content/xenoarcheaology/finds/finds.dm	excavation_required = exc_req
 unproven	code/content/xenoarcheaology/finds/finds.dm	find_type = get_random_find_type(digsite)
 unproven	code/content/xenoarcheaology/finds/fossils.dm	plaque_contents = text_or_null(A.step_value("plaque"))
-unproven	code/content/xenoarcheaology/finds/special.dm	STAMP(src, last_twitch, CLOCK_WORLD)
-unproven	code/content/xenoarcheaology/finds/special.dm	STAMP(src, last_eat, CLOCK_WORLD)
-unproven	code/content/xenoarcheaology/finds/special.dm	STAMP(src, last_bloodcall, CLOCK_WORLD)
 unproven	code/content/xenoarcheaology/finds/talking.dm	COOLDOWN_START(src, talk_cooldown, talk_interval)
 unproven	code/content/xenoarcheaology/finds/weapons/archeo_melee.dm	stored_blood += blood_to_remove*3
 unproven	code/content/xenoarcheaology/finds/weapons/archeo_melee.dm	stored_blood += blood_loss //We add the damage dealt to our owner to our stored blood.
 unproven	code/content/xenoarcheaology/finds/weapons/archeo_melee.dm	COOLDOWN_START(src, special_cooldown, 12 SECONDS)
 unproven	code/content/xenoarcheaology/tools/ano_device_battery.dm	set_duration(duration_arg)
 unproven	code/content/xenoarcheaology/tools/ano_device_battery.dm	set_interval(interval_arg)
-unproven	code/content/xenoarcheaology/tools/ano_device_battery.dm	STAMP(src, last_process, CLOCK_WORLD)
-unproven	code/content/xenoarcheaology/tools/ano_device_battery.dm	STAMP(src, last_activation, CLOCK_WORLD)
-unproven	code/content/xenoarcheaology/tools/ano_device_battery.dm	STAMP(src, last_process, CLOCK_WORLD)
 unproven	code/content/xenoarcheaology/tools/ano_device_battery.dm	COOLDOWN_START(src, time_end, duration)
 unproven	code/content/xenoarcheaology/tools/artifact_analyser.dm	COOLDOWN_START(src, scan_completion_time, scan_duration)
 unproven	code/content/xenoarcheaology/tools/geosample_scanner.dm	set_last_scan_data(P.info)
 unproven	code/content/xenoarcheaology/tools/suspension_generator.dm	anom.move_chance = initial(anom.move_chance)
 unproven	code/content/xenoarcheaology/tools/suspension_generator.dm	anom.move_chance = initial(anom.move_chance)
-unproven	code/content/xenoarcheaology/tools/tools.dm	STAMP(src, last_scan_time, CLOCK_WORLD)
-unproven	code/content/xenoarcheaology/tools/tools.dm	STAMP(src, last_repopulation_time, CLOCK_WORLD)
 unproven	code/content/xenoarcheaology/tools/tools.dm	D.time = stationtime2text()
 unproven	code/content/xenoarcheaology/tools/tools.dm	D.material = get_responsive_reagent(F.find_type)
 unproven	code/content/xenoarcheaology/tools/tools.dm	D.time = stationtime2text()
@@ -3760,65 +3353,33 @@ unproven	code/defines/content/atmospherics_linda/atmos_helpers.dm	GLOBAL_LIST_IN
 unproven	code/defines/obj/weapon.dm	COOLDOWN_START(src, cooldown, 2 SECONDS)
 unproven	code/defines/procs/announce.dm	log = do_log
 unproven	code/defines/procs/announce.dm	newscast = do_newscast
-unproven	code/domains/ai/behaviors/melee.dm	STAMP(brain, last_attack_at, CLOCK_WORLD)
-unproven	code/domains/ai/behaviors/ranged.dm	STAMP(brain, last_attack_at, CLOCK_WORLD)
-unproven	code/domains/ai/behaviors/ranged.dm	STAMP(brain, last_attack_at, CLOCK_WORLD)
-unproven	code/domains/ai/brain/brain.dm	STAMP(src, born_at, CLOCK_WORLD)
 unproven	code/domains/ai/brain/brain.dm	set_ai_state(state_set()["calm"])
-unproven	code/domains/ai/brain/brain.dm	STAMP(src, last_pick_at, CLOCK_WORLD)
-unproven	code/domains/ai/brain/brain.dm	STAMP(src, lose_threat_at, CLOCK_WORLD)
-unproven	code/domains/ai/brain/brain.dm	STAMP(state, cooldown_started_at, CLOCK_WORLD)
 unproven	code/domains/ai/brain/pathing.dm	path_navigation_revision = GLOB.ai_navigation_revision
-unproven	code/domains/ai/brain/pathing.dm	STAMP(src, path_failed_at, CLOCK_WORLD)
 unproven	code/domains/ai/brain/scheduling.dm	armed_interval = interval
-unproven	code/domains/ai/brain/scheduling.dm	process_flags |= flag
 unproven	code/domains/ai/brain/scheduling.dm	process_flags &= ~flag
-unproven	code/domains/ai/brain/scheduling.dm	STAMP(src, strategic_set_at, CLOCK_WORLD)
 unproven	code/domains/ai/pack/flowfield.dm	built.revision = GLOB.ai_navigation_revision
-unproven	code/domains/ai/pack/flowfield.dm	STAMP(built, built_at, CLOCK_WORLD)
 unproven	code/domains/ai/pack/pack.dm	serial = next_serial(ai_pack)
-unproven	code/domains/ai/pack/perception.dm	STAMP(src, last_perceived_at, CLOCK_WORLD)
 unproven	code/domains/ai/pack/perception.dm	chunk_tokens = watch_mob_chunks(src, chunks, MOB_CHUNK_WATCH_ANY_MOB, PROC_REF(chunk_stirred))
 unproven	code/domains/ai/pack/perception.dm	chunk_tokens = unwatch_mob_chunks(src, chunk_tokens, MOB_CHUNK_WATCH_ANY_MOB)
-unproven	code/domains/ai/pack/perception.dm	STAMP(src, last_update, CLOCK_WORLD)
 unproven	code/domains/ai/ports/alchemistbee.dm	COOLDOWN_START(B, special_attack_cooldown_until, B.special_attack_cooldown)
-unproven	code/domains/ai/ports/alchemistbee.dm	STAMP(brain, last_attack_at, CLOCK_WORLD)
 unproven	code/domains/ai/ports/alchemistbee.dm	COOLDOWN_START(B, special_attack_cooldown_until, B.special_attack_cooldown)
-unproven	code/domains/ai/ports/alchemistbee.dm	STAMP(brain, last_attack_at, CLOCK_WORLD)
 unproven	code/domains/ai/ports/alchemistbee.dm	COOLDOWN_START(B, special_attack_cooldown_until, B.special_attack_cooldown)
-unproven	code/domains/ai/ports/alchemistbee.dm	STAMP(brain, last_attack_at, CLOCK_WORLD)
-unproven	code/domains/ai/ports/bigdragon.dm	STAMP(brain, last_attack_at, CLOCK_WORLD)
-unproven	code/domains/ai/ports/bigdragon.dm	STAMP(brain, last_attack_at, CLOCK_WORLD)
-unproven	code/domains/ai/ports/bigdragon.dm	STAMP(brain, last_attack_at, CLOCK_WORLD)
-unproven	code/domains/ai/ports/blaidd.dm	STAMP(B, blaidd_watched_since, CLOCK_WORLD)
 unproven	code/domains/ai/ports/broodmother.dm	COOLDOWN_START(BM, special_attack_cooldown_until, BM.special_attack_cooldown)
 unproven	code/domains/ai/ports/broodmother.dm	COOLDOWN_START(BM, special_attack_cooldown_until, BM.special_attack_cooldown)
-unproven	code/domains/ai/ports/ddraig.dm	STAMP(brain, last_attack_at, CLOCK_WORLD)
-unproven	code/domains/ai/ports/ddraig.dm	STAMP(brain, last_attack_at, CLOCK_WORLD)
-unproven	code/domains/ai/ports/ddraig.dm	STAMP(brain, last_attack_at, CLOCK_WORLD)
-unproven	code/domains/ai/ports/gryphon.dm	STAMP(brain, last_attack_at, CLOCK_WORLD)
 unproven	code/domains/ai/ports/healbelly.dm	COOLDOWN_START(src, healbelly_speak_cooldown, 30 SECONDS)
 unproven	code/domains/ai/ports/healbelly.dm	COOLDOWN_START(D, dragon_warning_cooldown, 1 MINUTE)
-unproven	code/domains/ai/ports/juvenile_metroid.dm	STAMP(brain, last_attack_at, CLOCK_WORLD)
-unproven	code/domains/ai/ports/kururak.dm	K.ai_attack_on_sight = has_ace
-unproven	code/domains/ai/ports/kururak.dm	STAMP(brain, last_attack_at, CLOCK_WORLD)
 unproven	code/domains/ai/ports/leech.dm	COOLDOWN_START(SL, special_attack_cooldown_until, SL.special_attack_cooldown)
 unproven	code/domains/ai/ports/leech.dm	COOLDOWN_START(SL, special_attack_cooldown_until, SL.special_attack_cooldown)
 unproven	code/domains/ai/ports/possum.dm	COOLDOWN_START(src, be_angery_until, rand(30 SECONDS, 1 MINUTE))
 unproven	code/domains/ai/ports/possum.dm	COOLDOWN_START(src, play_dead_until, rand(1 MINUTE, 2 MINUTES))
-unproven	code/domains/ai/ports/sakimm.dm	STAMP(brain, last_attack_at, CLOCK_WORLD)
 unproven	code/domains/ai/ports/sakimm.dm	brain.max_home_distance = initial(brain.max_home_distance)
-unproven	code/domains/ai/ports/slime.dm	STAMP(brain, last_attack_at, CLOCK_WORLD)
 unproven	code/domains/ai/ports/slime_state.dm	COOLDOWN_START(src, discipline_decay_cooldown, discipline_decay_time)
-unproven	code/domains/ai/ports/three_phases.dm	STAMP(brain, last_attack_at, CLOCK_WORLD)
 unproven	code/domains/ai/ports/ysbryd.dm	COOLDOWN_START(Y, ysbryd_reacquire_after, 1 MINUTE)
 unproven	code/domains/ai/roles/intents.dm	COOLDOWN_START(found, expires_at, lasts)
 unproven	code/domains/ai/roles/intents.dm	COOLDOWN_START(found, expires_at, lasts)
 unproven	code/domains/ai/states/states.dm	set_ai_state(state_type)
-unproven	code/domains/ai/world_model/world_model.dm	recent_damage_total += amount
 unproven	code/domains/atmos/_atmospherics_helpers.dm	P.set_last_flow_rate(moved[3])
 unproven	code/domains/atmos/_atmospherics_helpers.dm	P.set_last_flow_rate(moved[3])
-unproven	code/domains/atmos/area_air_device.dm	STAMP(status, reported_at, CLOCK_WORLD)
 unproven	code/domains/atmos/components/binary_devices/algae_generator.dm	set_working(now)
 unproven	code/domains/atmos/components/binary_devices/algae_generator.dm	set_last_power_draw(last_power_draw + power_draw)
 unproven	code/domains/atmos/components/binary_devices/algae_generator.dm	moles_per_tick = initial(moles_per_tick) + (manip_rating**2 - 1)
@@ -3829,10 +3390,8 @@ unproven	code/domains/atmos/components/binary_devices/binary_atmos_base.dm	initi
 unproven	code/domains/atmos/components/binary_devices/binary_atmos_base.dm	initialize_directions = EAST|WEST
 unproven	code/domains/atmos/components/binary_devices/circulator.dm	last_heat_capacity = removed.heat_capacity()
 unproven	code/domains/atmos/components/binary_devices/circulator.dm	last_temperature = removed.return_temperature()
-unproven	code/domains/atmos/components/binary_devices/circulator.dm	STAMP(src, last_worldtime_transfer, CLOCK_WORLD)
 unproven	code/domains/atmos/components/binary_devices/circulator.dm	initialize_directions = NORTH|SOUTH
 unproven	code/domains/atmos/components/binary_devices/circulator.dm	initialize_directions = EAST|WEST
-unproven	code/domains/atmos/components/binary_devices/pipeturbine.dm	volume_ratio = air_in.return_volume() / (air_in.return_volume() + air_out.return_volume())
 unproven	code/domains/atmos/components/binary_devices/pipeturbine.dm	initialize_directions = EAST|WEST
 unproven	code/domains/atmos/components/binary_devices/pipeturbine.dm	initialize_directions = EAST|WEST
 unproven	code/domains/atmos/components/binary_devices/pipeturbine.dm	initialize_directions = NORTH|SOUTH
@@ -3840,16 +3399,13 @@ unproven	code/domains/atmos/components/binary_devices/pipeturbine.dm	initialize_
 unproven	code/domains/atmos/components/binary_devices/pipeturbine.dm	initialize_directions = EAST|WEST
 unproven	code/domains/atmos/components/binary_devices/pipeturbine.dm	initialize_directions = NORTH|SOUTH
 unproven	code/domains/atmos/components/binary_devices/volume_pump.dm	set_last_power_draw(power_draw)
-unproven	code/domains/atmos/components/omni_devices/filter.dm	set_last_flow_rate((before > 0 && input?.air) ? (moles / before) * input.air.return_volume() : 0)
 unproven	code/domains/atmos/components/omni_devices/filter.dm	initialize_directions &= ~P.dir
 unproven	code/domains/atmos/components/omni_devices/filter.dm	initialize_directions |= P.dir
 unproven	code/domains/atmos/components/omni_devices/mixer.dm	initialize_directions &= ~P.dir
 unproven	code/domains/atmos/components/omni_devices/mixer.dm	initialize_directions |= P.dir
-unproven	code/domains/atmos/components/omni_devices/mixer.dm	P.set_concentration(remain_con)
 unproven	code/domains/atmos/components/omni_devices/omni_base.dm	initialize_directions |= d
 unproven	code/domains/atmos/components/portables_connector.dm	initialize_directions = SOUTH
 unproven	code/domains/atmos/components/portables_connector.dm	initialize_directions = dir
-unproven	code/domains/atmos/components/trinary_devices/filter.dm	set_last_flow_rate(before > 0 ? (moles / before) * air1.return_volume() : 0)
 unproven	code/domains/atmos/components/trinary_devices/filter.dm	initialize_directions = SOUTH|NORTH|EAST
 unproven	code/domains/atmos/components/trinary_devices/mixer.dm	initialize_directions = SOUTH|EAST|WEST
 unproven	code/domains/atmos/components/trinary_devices/mixer.dm	initialize_directions = SOUTH|NORTH|EAST
@@ -3905,7 +3461,6 @@ unproven	code/domains/atmos/pipes/manifold.dm	initialize_directions = SOUTH|WEST
 unproven	code/domains/atmos/pipes/manifold.dm	initialize_directions = NORTH|EAST|SOUTH
 unproven	code/domains/atmos/pipes/manifold4w.dm	initialize_directions = NORTH|SOUTH|EAST|WEST
 unproven	code/domains/atmos/pipes/simple.dm	initialize_directions = SOUTH|NORTH
-unproven	code/domains/atmos/pipes/simple.dm	STAMP(src, material_last_exposure, CLOCK_WORLD)
 unproven	code/domains/atmos/pipes/simple.dm	initialize_directions = SOUTH|NORTH
 unproven	code/domains/atmos/pipes/simple.dm	initialize_directions = SOUTH|NORTH
 unproven	code/domains/atmos/pipes/simple.dm	initialize_directions = EAST|WEST
@@ -3923,18 +3478,11 @@ unproven	code/domains/atmos/rust_pipenets.dm	rust_device_id = vg_entity
 unproven	code/domains/atmos/rust_pipenets.dm	rust_device_id = rust_new_pipe_device(src)
 unproven	code/domains/atmos/rust_pipenets.dm	rust_budget_group = next_serial(rust_budget_group)
 unproven	code/domains/atmos/ssair.dm	hotspot_reactions = init_hotspot_reactions()
-unproven	code/domains/atmos/ssair.dm	phase_cost += TICK_USAGE_REAL - timer
-unproven	code/domains/atmos/ssair.dm	phase_cost += TICK_USAGE_REAL - timer
-unproven	code/domains/atmos/ssair.dm	gas_frames += frames
-unproven	code/domains/atmos/tg_infra_compat.dm	STAMP(src, fire_protection, CLOCK_WORLD)
 unproven	code/domains/body/body.dm	food_energy = new_owner ? new_owner.starting_nutrition() : 0
 unproven	code/domains/body/body_clock.dm	B.set_volume(B.volume + blood_share((BLOOD_REGEN_PER_CYCLE + src.blood_regen) * cycles))
-unproven	code/domains/body/limb_state.dm	set_stance_damage(stance_from_limbs())
-unproven	code/domains/body/limb_state.dm	set_stance_damage(stance)
 unproven	code/domains/body/organs/blood.dm	vessel.maximum_volume = new_capacity
 unproven	code/domains/body/organs/blood.dm	B.set_color(B.data["blood_colour"])
 unproven	code/domains/body/organs/blood.dm	B.set_name(B.data["blood_name"])
-unproven	code/domains/body/organs/blood.dm	B.set_volume(B.volume + amount)
 unproven	code/domains/body/organs/blood.dm	B.set_color(B.data["blood_colour"])
 unproven	code/domains/body/organs/blood.dm	vessel.maximum_volume = capacity
 unproven	code/domains/body/organs/internal/brain.dm	defib_decaying = !preserved && (!owner || owner.is_dead())
@@ -3946,10 +3494,6 @@ unproven	code/domains/body/organs/internal/malignant/malignant.dm	growth.set_par
 unproven	code/domains/body/organs/internal/special/heart_anomalock.dm	set_lightning_overlay(mutable_appearance(icon = 'icons/effects/effects.dmi', icon_state = "lightning"))
 unproven	code/domains/body/organs/internal/special/heart_anomalock.dm	COOLDOWN_START(src, survival_cooldown, survival_cooldown_time)
 unproven	code/domains/body/organs/organ.dm	set_damage(max_damage)
-unproven	code/domains/body/organs/organ.dm	W.damage += damage
-unproven	code/domains/body/organs/organ.dm	STAMP(W, time_inflicted, CLOCK_WORLD)
-unproven	code/domains/body/organs/organ_external.dm	W.germ_level += cycles
-unproven	code/domains/body/organs/organ_external.dm	set_damage_state(n_is)
 unproven	code/domains/body/organs/organ_icon.dm	set_s_col(hex2rgb(synth_rgb))
 unproven	code/domains/body/organs/organ_icon.dm	set_s_col(hex2rgb(human.looks.skin_color))
 unproven	code/domains/body/organs/organ_icon.dm	set_h_col(hex2rgb(human.looks.hair_color))
@@ -3961,16 +3505,12 @@ unproven	code/domains/body/pain.dm	COOLDOWN_START(body, next_pain_time, (10 SECO
 unproven	code/domains/body/pain.dm	COOLDOWN_START(body, multilimb_pain_time, (10 SECONDS - power))
 unproven	code/domains/body/physiology.dm	COOLDOWN_START(S, expires_at, duration)
 unproven	code/domains/body/physiology.dm	COOLDOWN_START(src, revival_grace_until, PHYSIOLOGY_REVIVAL_GRACE)
-unproven	code/domains/body/physiology.dm	set_demand(body.owner.demand)
 unproven	code/domains/body/physiology.dm	set_circulates(H.should_have_organ(O_HEART))
 unproven	code/domains/body/physiology.dm	set_delivery(o2 * flow * body.supported_factor(STAT_O2_CARRIAGE) * body.supported_factor(STAT_TISSUE_UPTAKE))
-unproven	code/domains/body/plans/humanoid.dm	set_pain(compute_pain())
 unproven	code/domains/body/plans/humanoid.dm	set_consciousness(compute_consciousness(worst_part))
 unproven	code/domains/body/plans/humanoid.dm	set_vitality(compute_vitality(worst_part))
-unproven	code/domains/body/plans/simple.dm	set_load(load + amount)
 unproven	code/domains/body/worn_protection.dm	set_worn_insulation(thermal_surface(insulated))
 unproven	code/domains/heat/heat_sense.dm	band = sense_band(target.get_temperature(), levels, stricts)
-unproven	code/domains/life/life_membership.dm	low_priority = value
 unproven	code/domains/life/life_sequence.dm	stasis = L.body ? L.body.advance_stasis() : FALSE
 unproven	code/domains/life/life_sequence.dm	env = isbelly(L.loc) ? L.loc.return_air_for_internal_lifeform(L) : L.loc.return_air()
 unproven	code/domains/power/cable.dm	power_entity = vg_power_bind_cable(power_entity, power_shape(T))
@@ -3979,66 +3519,39 @@ unproven	code/domains/power/cable.dm	C.power_entity = handles[i]
 unproven	code/domains/power/cable.dm	set_d1(turn(d1, dir2angle(new_dir) - dir2angle(dir)))
 unproven	code/domains/power/cable.dm	set_d2(turn(d2, dir2angle(new_dir) - dir2angle(dir)))
 unproven	code/domains/power/debug_items.dm	last_used = draw_power(power_usage_rate)
-unproven	code/domains/power/material_power_graph.dm	resistance_ms = (REALTIMEOFDAY - started) * 100
 unproven	code/domains/power/material_power_graph.dm	residual = solution[1]
 unproven	code/domains/power/material_power_graph.dm	iterations = solution[2]
 unproven	code/domains/power/material_power_graph.dm	loss_watts += current * current * edge[MATERIAL_POWER_EDGE_R]
-unproven	code/domains/power/material_power_graph.dm	solve_ms = (REALTIMEOFDAY - started) * 100
 unproven	code/domains/power/material_power_graph.dm	rust_graph_id = graph_id
 unproven	code/domains/power/material_power_graph.dm	residual = solution[2]
 unproven	code/domains/power/material_power_graph.dm	iterations = solution[3]
 unproven	code/domains/power/material_power_graph.dm	loss_watts += current * current * edge[MATERIAL_POWER_EDGE_R]
 unproven	code/domains/power/material_power_graph.dm	COOLDOWN_START(src, next_solve, MATERIAL_POWER_GRAPH_SETTLEMENT_INTERVAL)
 unproven	code/domains/power/material_power_graph.dm	COOLDOWN_START(src, next_solve, MATERIAL_POWER_GRAPH_SETTLEMENT_INTERVAL)
-unproven	code/domains/power/material_power_graph.dm	deposit_ms = (REALTIMEOFDAY - started) * 100
 unproven	code/domains/power/material_power_graph.dm	cable.material_current = cable_current[cable]
 unproven	code/domains/power/material_power_graph.dm	service.set_loss_joules(service.loss_joules + heat)
-unproven	code/domains/power/material_power_graph.dm	deposit_ms = (REALTIMEOFDAY - started) * 100
 unproven	code/domains/power/power_grid.dm	set_avail(info[1])
 unproven	code/domains/power/power_grid.dm	set_load(info[2])
 unproven	code/domains/power/power_grid.dm	grid.set_load(grid.load + drawn)
 unproven	code/domains/power/power_grid.dm	grid.set_load(grid.load + drawn)
-unproven	code/domains/power/power_grid.dm	M.set_power_region(id)
-unproven	code/domains/power/power_grid.dm	M.set_power_region(id)
-unproven	code/domains/power/power_grid.dm	STAMP(src, last_material_process, CLOCK_WORLD)
 unproven	code/domains/power/power_grid.dm	grid.set_load(grid.load + vg_power_region_draw(region_id, material_loss_watts))
-unproven	code/domains/power/supply.dm	power_supply_rate = amount
 unproven	code/domains/verdigris/sense.dm	sub.hysteresis = def.hysteresis
 unproven	code/domains/verdigris/sense.dm	sub.hysteresis = def.hysteresis
 unproven	code/domains/verdigris/sense.dm	sub.band = sense_band(target[4], levels, stricts)
 unproven	code/domains/verdigris/sense.dm	sub.band = sense_band(target[4], levels, stricts)
 unproven	code/domains/verdigris/sense.dm	sub.band = sense_band(gas_reading(mixture, sub.reading), levels, stricts)
 unproven	code/domains/verdigris/sense.dm	sub.band = sense_band(gas_reading(mixture, sub.reading), levels, stricts)
-unproven	code/domains/verdigris/system.dm	tick_lag_sent = world.tick_lag
 unproven	code/domains/verdigris/system.dm	last_tick = tick_now
-unproven	code/domains/verdigris/system.dm	last_post_apc_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - post_start)
-unproven	code/domains/verdigris/system.dm	last_frame_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - start)
-unproven	code/domains/verdigris/system.dm	last_vg_ms = TICK_DELTA_TO_MS(vg_done - start)
-unproven	code/domains/verdigris/system.dm	last_post_notice_log_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - log_start)
-unproven	code/domains/verdigris/system.dm	last_post_deferral_log_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - log_start)
-unproven	code/domains/verdigris/system.dm	last_post_report_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - log_start)
-unproven	code/domains/verdigris/system.dm	slow_log_minute_start = REALTIMEOFDAY
-unproven	code/domains/verdigris/system.dm	delivery_changed_ms += record_ms
-unproven	code/domains/verdigris/system.dm	delivery_notices_ms += record_ms
-unproven	code/domains/verdigris/system.dm	delivery_crossed_ms += record_ms
-unproven	code/domains/verdigris/system.dm	last_slowest_ms = record_ms
-unproven	code/domains/verdigris/system.dm	summary_logged_at = REALTIMEOFDAY
 unproven	code/domains/verdigris/system.dm	current_dt = vg_world_set_dt(dt)
-unproven	code/domains/world_model/area/areas.dm	oneoff_equip += amount
-unproven	code/domains/world_model/area/areas.dm	oneoff_light += amount
-unproven	code/domains/world_model/area/areas.dm	oneoff_environ += amount
 unproven	code/domains/world_model/area/areas.dm	COOLDOWN_START(L.client, ambience_cooldown, 1 MINUTE)
 unproven	code/domains/world_model/area/areas.dm	GLOB.teleportlocs = sortAssoc(GLOB.teleportlocs)
 unproven	code/domains/world_model/area/areas.dm	GLOB.ghostteleportlocs = sortAssoc(GLOB.ghostteleportlocs)
 unproven	code/domains/world_model/atom/atom_type_table.dm	GLOBAL_LIST_INIT(init_from_table_types, build_init_from_table_types())
-unproven	code/domains/world_model/atom/atoms_movable.dm	STAMP(src, l_move_time, CLOCK_WORLD)
-unproven	code/domains/world_model/mob/mob_defines.dm	mob_size = value
 unproven	code/domains/world_model/mob/silicon.dm	bio.flavor_text = new_flavortext
 unproven	code/domains/world_model/mob/simple_mob.dm	card.set_access(id_access())
 unproven	code/domains/world_model/mob/simple_mob.dm	COOLDOWN_START(src, hunting_cooldown, 5 MINUTES)
 unproven	code/domains/world_model/mob/simple_mob.dm	COOLDOWN_START(src, vore_pounce_cooldown, 20 SECONDS) // don't attempt another pounce for a while
 unproven	code/domains/world_model/obj/items.dm	tool_qualities = intern_list(tool_qualities)
-unproven	code/domains/world_model/obj/items.dm	new_voice.item_tf = is_item_tf // allows items to use /me
 unproven	code/domains/world_model/obj/structures.dm	set_connections(string_list(list("0", "0", "0", "0")))
 unproven	code/domains/world_model/obj/structures.dm	set_other_connections(string_list(list("0", "0", "0", "0")))
 unproven	code/domains/world_model/obj/structures.dm	set_connections(string_list(dirs_to_corner_states(dirs)))
@@ -4092,27 +3605,16 @@ unproven	code/engine/actions/hooks.dm	P.notices = hooks_sorted(P.notices)
 unproven	code/engine/actions/hooks.dm	P.notices = hooks_sorted(P.notices)
 unproven	code/engine/actions/reactions.dm	R.global_handler = deferred_proc_is_global(handler)
 unproven	code/engine/actions/reactions.dm	R.global_handler = deferred_proc_is_global(handler)
-unproven	code/engine/change/delivery.dm	L.source_slot = SLOT(source)
-unproven	code/engine/change/delivery.dm	L.source_slot = SLOT(source)
-unproven	code/engine/change/delivery.dm	L.listener_slot = SLOT(listener)
-unproven	code/engine/change/delivery.dm	L.listener_slot = SLOT(listener)
 unproven	code/engine/change/plan.dm	GLOB.plan_tracked_names = generated_tracked_names_build()
 unproven	code/engine/change/plan.dm	GLOB.plan_tracked_names = generated_tracked_names_build()
-unproven	code/engine/change/refresh.dm	D.refresh_bits |= channel
-unproven	code/engine/change/refresh.dm	D.refresh_bits |= channel
-unproven	code/engine/declare/activation.dm	A.holder_slot = SLOT(holder)
-unproven	code/engine/declare/activation.dm	A.holder_slot = SLOT(holder)
 unproven	code/engine/declare/activation.dm	A.serial = ++GLOB.activation_serial
 unproven	code/engine/declare/activation.dm	A.serial = ++GLOB.activation_serial
-unproven	code/engine/declare/activation.dm	A.lasts = lasts || 0
-unproven	code/engine/declare/activation.dm	A.lasts = lasts || 0
 unproven	code/engine/declare/capability_def.dm	info.stacks = row[4] || list(STACKS_STACK)
 unproven	code/engine/declare/capability_def.dm	info.stacks = row[4] || list(STACKS_STACK)
 unproven	code/engine/declare/definition_registry.dm	C.min_rate = row["min"]
 unproven	code/engine/declare/definition_registry.dm	C.max_rate = row["max"]
 unproven	code/engine/declare/definition_registry.dm	R.compiled_active_if = definition_check_get(R.active_if, src)
 unproven	code/engine/declare/definition_registry.dm	R.compiled_holds_while = definition_check_get(R.holds_while, src)
-unproven	code/engine/declare/definition_registry.dm	B.wake_on |= field_reads_mask(B.reads_of, B.reads)
 unproven	code/engine/declare/definition_registry.dm	timer_behaviour = behaviour_by_type[/datum/scheduled_behaviour/internal/timers]
 unproven	code/engine/declare/definition_registry.dm	B.every = row["every"]
 unproven	code/engine/declare/definition_registry.dm	B.lane = row["lane"] || LANE_SIMULATION
@@ -4123,7 +3625,6 @@ unproven	code/engine/declare/definition_registry.dm	B.order_after = row["order_a
 unproven	code/engine/declare/definition_registry.dm	B.requires = row["requires"]
 unproven	code/engine/declare/definition_registry.dm	behaviours = definition_topo_order(pending, src)
 unproven	code/engine/declare/definition_registry.dm	T.depth = definition_type_depth(T.of)
-unproven	code/engine/declare/definition_registry.dm	T.wake_on |= field_reads_mask(T.of, T.reads)
 unproven	code/engine/declare/definition_registry.dm	T.fact_req = masks[1]
 unproven	code/engine/declare/definition_registry.dm	T.fact_forbid = masks[2]
 unproven	code/engine/declare/definition_registry.dm	T.compiled_run_if = definition_check_get(T.run_if, src)
@@ -4140,8 +3641,6 @@ unproven	code/engine/declare/graph.dm	edge.undo_parts = E.args["undo"]
 unproven	code/engine/declare/graph.dm	edge.undo_parts = E.args["undo"]
 unproven	code/engine/declare/graph.dm	S.history = graph_seed_rows(cap_of(E, cap_id))
 unproven	code/engine/declare/graph.dm	S.history = graph_seed_rows(cap_of(E, cap_id))
-unproven	code/engine/declare/lazy_state.dm	S.lazy_holder_slot = slot
-unproven	code/engine/declare/lazy_state.dm	S.lazy_holder_slot = slot
 unproven	code/engine/declare/relations.dm	T.own_entries = table_own_entries_compute(T)
 unproven	code/engine/declare/relations.dm	T.own_entries = table_own_entries_compute(T)
 unproven	code/engine/declare/relations.dm	S.alloc = opts["alloc"] || ALLOC_LAZY
@@ -4150,8 +3649,6 @@ unproven	code/engine/declare/relations.dm	S.kind = opts["kind"] || KIND_LIST
 unproven	code/engine/declare/relations.dm	S.kind = opts["kind"] || KIND_LIST
 unproven	code/engine/declare/relations.dm	S.owns = opts["owns"] || OWNS_NONE
 unproven	code/engine/declare/relations.dm	S.owns = opts["owns"] || OWNS_NONE
-unproven	code/engine/declare/table.dm	T.hook_flags = table_hook_flags(T)
-unproven	code/engine/declare/table.dm	T.hook_flags = table_hook_flags(T)
 unproven	code/engine/hooks/native_watch.dm	handle = bind_native()
 unproven	code/engine/io/db.dm	affected = result["affected"] || 0
 unproven	code/engine/io/jobs.dm	R.headers = L["headers"]
@@ -4159,37 +3656,12 @@ unproven	code/engine/io/jobs.dm	J.context = capture[1]
 unproven	code/engine/io/jobs.dm	J.context = capture[1]
 unproven	code/engine/io/jobs.dm	J.positions = capture[2]
 unproven	code/engine/io/jobs.dm	J.positions = capture[2]
-unproven	code/engine/io/jobs.dm	J.queued_at = REALTIMEOFDAY
-unproven	code/engine/io/jobs.dm	J.queued_at = REALTIMEOFDAY
-unproven	code/engine/io/jobs.dm	J.started_at = REALTIMEOFDAY
-unproven	code/engine/io/jobs.dm	J.started_at = REALTIMEOFDAY
-unproven	code/engine/io/jobs.dm	lane.slow_ms_max = deliver_ms
-unproven	code/engine/io/jobs.dm	lane.slow_ms_max = deliver_ms
-unproven	code/engine/io/path.dm	STAMP(instance, started_at, CLOCK_WORLD)
 unproven	code/engine/io/path.dm	failed.revision = navigation_revision
-unproven	code/engine/io/path.dm	STAMP(failed, failed_at, CLOCK_WORLD)
 unproven	code/engine/kernel/inbox.dm	proceed = world.input_reboot(actor, reason, fast_track)
 unproven	code/engine/kernel/inbox.dm	E.hold_until = op_now() + INPUT_DOUBLE_CLICK_WINDOW
 unproven	code/engine/kernel/inbox.dm	head.hold_until = op_now() + INPUT_DOUBLE_CLICK_WINDOW
-unproven	code/engine/kernel/inbox.dm	E.arrived_clock = op_now()
-unproven	code/engine/kernel/inbox.dm	E.arrived_time = world.time // ALLOW(sys_world_time_write): the inbox's own arrival stamp, read for the wait metrics, not an entity expiry
-unproven	code/engine/kernel/inbox.dm	E.arrived_usage = TICK_USAGE
-unproven	code/engine/kernel/inbox.dm	E.arrived_clock = op_now()
-unproven	code/engine/kernel/inbox.dm	last_drop_log = world.time // ALLOW(sys_world_time_write): the inbox's own log throttle, not an entity expiry
-unproven	code/engine/kernel/inbox.dm	last_expiry_log = world.time // ALLOW(sys_world_time_write): the inbox's own log throttle, not an entity expiry
 unproven	code/engine/kernel/inbox.dm	E.result = world.input_run(E.actor, E) // ALLOW(ownership): a transient input record: the inbox drops it once resolved, and a relation would allocate an scheduler record per input
 unproven	code/engine/kernel/inbox.dm	next_lane_prune = op_now() + 1 MINUTES
-unproven	code/engine/kernel/inbox.dm	meter.input_ms += ms
-unproven	code/engine/kernel/inbox.dm	E.origin = origin || ORIGIN_CLICK
-unproven	code/engine/kernel/inbox.dm	E.origin = origin || ORIGIN_CLICK
-unproven	code/engine/kernel/jobs.dm	J.last_step = world.time // ALLOW(sys_world_time_write): the job's own step stamp, read for dt, not an entity expiry
-unproven	code/engine/kernel/jobs.dm	J.last_step = world.time // ALLOW(sys_world_time_write): the job's own step stamp, read for dt, not an entity expiry
-unproven	code/engine/kernel/jobs.dm	J.last_step = world.time // ALLOW(sys_world_time_write): the job's own step stamp, read for dt, not an entity expiry
-unproven	code/engine/kernel/jobs.dm	J.last_step = world.time // ALLOW(sys_world_time_write): the job's own step stamp, read for dt, not an entity expiry
-unproven	code/engine/kernel/jobs.dm	J.last_step = world.time // ALLOW(sys_world_time_write): the job's own step stamp, read for dt, not an entity expiry
-unproven	code/engine/kernel/jobs.dm	J.total_ms += TICK_USAGE_TO_MS(step_start)
-unproven	code/engine/kernel/requests.dm	R.opened_at = world.time // ALLOW(sys_world_time_write): the request's own open stamp, read for diagnostics, not an expiry
-unproven	code/engine/kernel/requests.dm	R.opened_at = world.time // ALLOW(sys_world_time_write): the request's own open stamp, read for diagnostics, not an expiry
 unproven	code/engine/kernel/requests.dm	A.actor = ismob(payer) ? payer : null
 unproven	code/engine/kernel/requests.dm	A.actor = ismob(payer) ? payer : null
 unproven	code/engine/kernel/sequence.dm	anchor_decls = anchors() || list()
@@ -4200,8 +3672,6 @@ unproven	code/engine/kernel/sequence.dm	state.relevant = seq.relevant(E)
 unproven	code/engine/kernel/sequence.dm	state.relevant = seq.relevant(E)
 unproven	code/engine/kernel/sequence.dm	state.bits = seq_words(T.n)
 unproven	code/engine/kernel/sequence.dm	state.bits = seq_words(T.n)
-unproven	code/engine/kernel/sequence.dm	state.parked_at = world.time
-unproven	code/engine/kernel/sequence.dm	state.parked_at = world.time
 unproven	code/engine/kernel/sequence.dm	state.relevant = now_relevant
 unproven	code/engine/kernel/sequence.dm	state.relevant = now_relevant
 unproven	code/engine/kernel/sequence.dm	state.pending = seq_words(state.table.n)
@@ -4247,10 +3717,6 @@ unproven	code/engine/parts/provider.dm	P.entry = C.item // ALLOW(ownership): a t
 unproven	code/engine/parts/provider.dm	P.entry = C.item // ALLOW(ownership): a transient record of one resolution: dropped with it
 unproven	code/engine/parts/provider.dm	P.entry = C.item // ALLOW(ownership): a transient record of one resolution: dropped with it
 unproven	code/engine/parts/provider.dm	P.entry = C.item // ALLOW(ownership): a transient record of one resolution: dropped with it
-unproven	code/engine/parts/resolve.dm	C.specificity = op_binding_specificity(B)
-unproven	code/engine/parts/resolve.dm	C.specificity = op_binding_specificity(B)
-unproven	code/engine/parts/resolve.dm	R.near_misses = near_misses || keep_dropped
-unproven	code/engine/parts/resolve.dm	R.near_misses = near_misses || keep_dropped
 unproven	code/engine/parts/resolve.dm	R.intents = isnull(gesture) ? null : op_intents_for(actor, gesture)
 unproven	code/engine/parts/resolve.dm	R.intents = isnull(gesture) ? null : op_intents_for(actor, gesture)
 unproven	code/engine/parts/resolve.dm	R.providers = providers_for(R.actor, R.held)
@@ -4277,14 +3743,10 @@ unproven	code/engine/parts/resource.dm	A.actor = actor || (ismob(holder) ? holde
 unproven	code/engine/parts/resource.dm	A.actor = actor || (ismob(holder) ? holder : null)
 unproven	code/engine/parts/run.dm	A.ordered_args = op_ordered_args(C.oplan, C.binding, arg_values)
 unproven	code/engine/parts/run.dm	A.ordered_args = op_ordered_args(C.oplan, C.binding, arg_values)
-unproven	code/engine/parts/run.dm	P.started_at = op_now()
-unproven	code/engine/parts/run.dm	P.started_at = op_now()
 unproven	code/engine/parts/run.dm	P.keeps = op_default_keeps(A, A.binding)
 unproven	code/engine/parts/run.dm	P.keeps = op_default_keeps(A, A.binding)
 unproven	code/engine/parts/run.dm	P.start_loc = A.actor?.loc // ALLOW(ownership): a turf or container: plain location data, never deleted by the op
 unproven	code/engine/parts/run.dm	P.start_loc = A.actor?.loc // ALLOW(ownership): a turf or container: plain location data, never deleted by the op
-unproven	code/engine/parts/run.dm	P.claim_mask = op_claim_hold(A.oplan, A.binding)
-unproven	code/engine/parts/run.dm	P.claim_mask = op_claim_hold(A.oplan, A.binding)
 unproven	code/engine/parts/run.dm	A.source = activation ? activation.source : holder // ALLOW(ownership): a pooled transient: reset on release
 unproven	code/engine/parts/run.dm	keeps = (W.args["keeps"] & op_default_keeps(A, binding)) | (kept ? (W.args["keeps"] & (ADJACENT | TARGET_PRESENT)) : 0)
 unproven	code/engine/parts/run.dm	keeps = (Q.args["keeps"] & op_default_keeps(A, binding) & ~STAY) | (kept ? (Q.args["keeps"] & (ADJACENT | TARGET_PRESENT)) : 0) // an open question outlives a step the actor takes
@@ -4292,24 +3754,14 @@ unproven	code/engine/present/examine.dm	R.entry = C.item // ALLOW(ownership): a 
 unproven	code/engine/present/examine.dm	R.entry = C.item // ALLOW(ownership): a transient record of one collection: dropped with it
 unproven	code/engine/present/examine.dm	R.def = C.owner ? T.caps[C.owner] : null
 unproven	code/engine/present/examine.dm	R.def = C.owner ? T.caps[C.owner] : null
-unproven	code/engine/present/outputs.dm	A.observer = observer
-unproven	code/engine/present/outputs.dm	A.observer = observer
-unproven	code/engine/refs/containment/api.dm	dest.pending_thing_slot = SLOT(thing)
-unproven	code/engine/refs/containment/api.dm	dest.pending_thing_slot = SLOT(thing)
 unproven	code/engine/refs/containment/api.dm	granted.granted_by = key_name(actor)
 unproven	code/engine/refs/containment/api.dm	granted.granted_by = key_name(actor)
-unproven	code/engine/refs/containment/ledger.dm	holder_slot = SLOT(holder)
-unproven	code/engine/refs/containment/ledger.dm	hooked_count += delta
-unproven	code/engine/refs/containment/slot_def.dm	S.capacity_model = (S.capacity || S.capacity_var) ? (unit || SLOT_CAPACITY_COUNT) : SLOT_CAPACITY_NONE
-unproven	code/engine/refs/containment/slot_def.dm	S.capacity_model = (S.capacity || S.capacity_var) ? (unit || SLOT_CAPACITY_COUNT) : SLOT_CAPACITY_NONE
 unproven	code/engine/refs/hops.dm	S.hop_cache_turf = hop_reader_positions(moved, HOP_TURF)
 unproven	code/engine/refs/hops.dm	S.hop_cache_turf = hop_reader_positions(moved, HOP_TURF)
 unproven	code/engine/refs/hops.dm	S.hop_cache_area = hop_reader_positions(moved, HOP_AREA)
 unproven	code/engine/refs/hops.dm	S.hop_cache_area = hop_reader_positions(moved, HOP_AREA)
 unproven	code/engine/refs/hops.dm	S.hop_cache_epoch = ready ? GLOB.hop_reader_epoch : 0
 unproven	code/engine/refs/hops.dm	S.hop_cache_epoch = ready ? GLOB.hop_reader_epoch : 0
-unproven	code/engine/refs/table.dm	T.engine_hooks = table_hook_flags_cached(table_of(D))
-unproven	code/engine/refs/table.dm	T.engine_hooks = table_hook_flags_cached(table_of(D))
 unproven	code/engine/refs/table.dm	T.start_vars = own_order_starts(D, T.start_vars, start_after)
 unproven	code/engine/refs/table.dm	T.start_vars = own_order_starts(D, T.start_vars, start_after)
 unproven	code/engine/state/pool.dm	pool.plan = pool_reset_plan(P)
@@ -4331,16 +3783,10 @@ unproven	code/engine/stats/contributes.dm	contrib.priority = entry.args["priorit
 unproven	code/engine/stats/contributes.dm	contrib.priority = entry.args["priority"]
 unproven	code/engine/stats/contributes.dm	contrib.reads = entry.args["reads"]
 unproven	code/engine/stats/contributes.dm	contrib.reads = entry.args["reads"]
-unproven	code/engine/stats/contributes.dm	contrib.table_kind = stat_factors_kind(E, contrib.table_spec)
-unproven	code/engine/stats/contributes.dm	contrib.table_kind = stat_factors_kind(E, contrib.table_spec)
 unproven	code/engine/stats/contributes.dm	contrib.scale_spec = entry.args["scale"]
 unproven	code/engine/stats/contributes.dm	contrib.scale_spec = entry.args["scale"]
-unproven	code/engine/stats/contributes.dm	contrib.scale_kind = stat_factors_kind(E, contrib.scale_spec)
-unproven	code/engine/stats/contributes.dm	contrib.scale_kind = stat_factors_kind(E, contrib.scale_spec)
 unproven	code/engine/stats/contributes.dm	contrib.stacks_spec = entry.args["stacks"]
 unproven	code/engine/stats/contributes.dm	contrib.stacks_spec = entry.args["stacks"]
-unproven	code/engine/stats/contributes.dm	contrib.stacks_kind = stat_factors_kind(E, contrib.stacks_spec)
-unproven	code/engine/stats/contributes.dm	contrib.stacks_kind = stat_factors_kind(E, contrib.stacks_spec)
 unproven	code/engine/stats/contributes.dm	contrib.reads = stat_reads_union(contrib.reads, stat_generated_reads(E, kind_spec[2]))
 unproven	code/engine/stats/contributes.dm	contrib.reads = stat_reads_union(contrib.reads, stat_generated_reads(E, kind_spec[2]))
 unproven	code/engine/stats/contributes.dm	GLOBAL_LIST_INIT(stat_input_keys, stat_input_names_build())
@@ -4358,9 +3804,6 @@ unproven	code/engine/stats/recompute.dm	I.init_todo = stat_sort_by_rank(I, todo)
 unproven	code/engine/stats/recompute.dm	I.init_todo = stat_sort_by_rank(I, todo)
 unproven	code/engine/time/handles.dm	C.handle_gen = ++GLOB.client_handle_gen
 unproven	code/engine/time/handles.dm	C.handle_gen = ++GLOB.client_handle_gen
-unproven	code/engine/time/pipelines.dm	STAMP(S, parked_at, CLOCK_WORLD)
-unproven	code/engine/time/pipelines.dm	S.plan = def.plan_for(E, null)
-unproven	code/engine/time/pipelines.dm	S.plan = def.plan_for(E, null)
 unproven	code/engine/time/pipelines.dm	S.bits = pipeline_pipe_words(S.plan.n)
 unproven	code/engine/time/pipelines.dm	S.bits = pipeline_pipe_words(S.plan.n)
 unproven	code/engine/time/records.dm	phase = sched.next_phase()
@@ -4368,41 +3811,22 @@ unproven	code/engine/time/records.dm	rec.phase = sched.next_phase()
 unproven	code/engine/time/records.dm	rec.phase = sched.next_phase()
 unproven	code/engine/time/records.dm	rec.pend_union &= ~rec.att_pend[i]
 unproven	code/engine/time/records.dm	rec.pend_union &= ~rec.att_pend[i]
-unproven	code/engine/time/records.dm	rec.bulk_bits |= bits
-unproven	code/engine/time/records.dm	rec.bulk_bits |= bits
-unproven	code/engine/time/records.dm	rec.service_pend |= bits & rec.table.service_mask
-unproven	code/engine/time/records.dm	rec.service_pend |= bits & rec.table.service_mask
-unproven	code/engine/time/records.dm	rec.pend_union |= bits
-unproven	code/engine/time/records.dm	rec.pend_union |= bits
 unproven	code/engine/time/scheduler.dm	GLOB.live_scheduler = time_scheduler_factory().make()
 unproven	code/engine/time/scheduler.dm	GLOB.live_scheduler = time_scheduler_factory().make()
 unproven	code/engine/time/scheduler.dm	GLOB.live_scheduler = time_scheduler_factory().make()
 unproven	code/engine/time/scheduler.dm	GLOB.live_scheduler = time_scheduler_factory().make()
-unproven	code/engine/time/scheduler.dm	slot_ds = world.tick_lag > 0 ? world.tick_lag : SCHED_SLOT_DS
-unproven	code/engine/time/scheduler.dm	pass_start = TICK_USAGE
 unproven	code/engine/time/scheduler.dm	pass_t = now()
 unproven	code/engine/time/scheduler.dm	cap = harness_caps ? harness_caps[lane] : 0
 unproven	code/engine/time/scheduler.dm	cap = harness_caps ? harness_caps[lane] : 0
-unproven	code/engine/time/scheduler.dm	last_run_ms = TICK_USAGE_TO_MS(pass_start)
 unproven	code/engine/time/scheduler.dm	R.cur_dt = dt_ds / 10
 unproven	code/engine/time/scheduler.dm	rec.pend_union &= ~bits
-unproven	code/engine/time/timers.dm	sched.global_owner = sched.make_timer_owner()
-unproven	code/engine/time/timers.dm	sched.global_owner = sched.make_timer_owner()
 unproven	code/host/helpers/sorts/tim_sort.dm	CREATE_SORT_INSTANCE(to_sort, cmp, associative, fromIndex, toIndex)
 unproven	code/host/helpers/sorts/tim_sort.dm	CREATE_SORT_INSTANCE(to_sort, cmp, associative, fromIndex, toIndex)
-unproven	code/host/helpers/time.dm	clock.safety_date = world.realtime
-unproven	code/host/helpers/time.dm	clock.safety_date = world.realtime
-unproven	code/host/helpers/time.dm	clock.last_timeofday = world.timeofday
-unproven	code/host/helpers/time.dm	clock.last_timeofday = world.timeofday
 unproven	code/host/http_request.dm	R.headers = L["headers"]
 unproven	code/library/containers/cell_grid.dm	preview_cell = cell
 unproven	code/library/containers/cell_grid.dm	set_shown(cell_grid_thing_appearance(AM, rotated, fw, fh))
 unproven	code/library/helpers/json_savefile.dm	set_tree(json_decode(rustg_file_read(path)))
 unproven	code/library/helpers/logging/ui.dm	COOLDOWN_START(src, client_log_window, 1 MINUTES)
-unproven	code/library/helpers/names.dm	using_map.boss_name = name
-unproven	code/library/helpers/names.dm	using_map.boss_name = name
-unproven	code/library/helpers/names.dm	using_map.station_name = name
-unproven	code/library/helpers/names.dm	using_map.station_name = name
 unproven	code/library/lifecycle/transaction.dm	D.destroy_phase = phase
 unproven	code/library/lifecycle/transaction.dm	D.destroy_phase = phase
 unproven	code/library/machine/fabricator.dm	run.remaining = isnum(count) ? count : 1
@@ -4575,7 +3999,6 @@ unproven	code/library/transformations/transformation_spawns.dm	row.per = per
 unproven	code/library/transformations/transformation_spawns.dm	row.per = per
 unproven	code/library/transformations/transformation_spawns.dm	row.scatter = arguments["scatter"] || 0
 unproven	code/library/transformations/transformation_spawns.dm	row.scatter = arguments["scatter"] || 0
-unproven	code/library/ui/asset_cache/asset_loading_service.dm	drain_ms += step_ms
 unproven	code/library/ui/asset_cache/iconforge/batched_spritesheet.dm	sizes = cache_sizes_data
 unproven	code/library/ui/asset_cache/iconforge/batched_spritesheet.dm	sprites = cache_sprites_data
 unproven	code/library/ui/asset_cache/iconforge/batched_spritesheet.dm	pending_sources = entry_sources()
@@ -4584,28 +4007,14 @@ unproven	code/library/ui/asset_cache/iconforge/batched_spritesheet.dm	sprites = 
 unproven	code/library/ui/tgchat/chat_service.dm	payload.sequence = sequence
 unproven	code/library/ui/tgui/external.dm	COOLDOWN_START(C, tgui_drop_log, 1 MINUTES)
 unproven	code/library/ui/tgui/external.dm	COOLDOWN_START(C, tgui_drop_log, 1 MINUTES)
-unproven	code/library/ui/tgui/states/admin.dm	src.required_perms = required_perms
 unproven	code/library/ui/tgui/tgui.dm	src.state_static = src_object.tgui_state()
-unproven	code/library/ui/tgui/tgui.dm	STAMP(src, opened_at, CLOCK_WORLD)
 unproven	code/library/ui/tgui/tgui.dm	status = src_object().tgui_status(user, state())
 unproven	code/library/ui/tgui/tgui_window.dm	COOLDOWN_START(src, perf_log_cooldown, TGUI_PERF_LOG_COOLDOWN)
 unproven	code/library/ui/tgui/tgui_window.dm	COOLDOWN_START(player, payload_chunk_cooldown, 1 SECOND)
 unproven	code/library/ui/tgui/tgui_window.dm	COOLDOWN_START(src, payload_chunk_window_cooldown, 1 SECOND)
-unproven	code/library/ui/tgui_input/alert.dm	STAMP(src, start_time, CLOCK_WORLD)
-unproven	code/library/ui/tgui_input/bitfield.dm	STAMP(src, start_time, CLOCK_WORLD)
-unproven	code/library/ui/tgui_input/checkboxes.dm	STAMP(src, start_time, CLOCK_WORLD)
-unproven	code/library/ui/tgui_input/color.dm	STAMP(src, start_time, CLOCK_WORLD)
-unproven	code/library/ui/tgui_input/keycombo.dm	STAMP(src, start_time, CLOCK_WORLD)
-unproven	code/library/ui/tgui_input/list.dm	STAMP(src, start_time, CLOCK_WORLD)
-unproven	code/library/ui/tgui_input/matrix.dm	STAMP(src, start_time, CLOCK_WORLD)
 unproven	code/library/ui/tgui_input/matrix.dm	set_activecolor(A.step_value("color"))
 unproven	code/library/ui/tgui_input/matrix.dm	set_color_matrix_last(color_to_use)
-unproven	code/library/ui/tgui_input/number.dm	STAMP(src, start_time, CLOCK_WORLD)
-unproven	code/library/ui/tgui_input/text.dm	STAMP(src, start_time, CLOCK_WORLD)
-unproven	code/library/ui/tgui_panel/telemetry.dm	STAMP(src, telemetry_requested_at, CLOCK_WORLD)
-unproven	code/library/ui/tgui_panel/telemetry.dm	STAMP(src, telemetry_analyzed_at, CLOCK_WORLD)
 unproven	code/library/ui/tgui_panel/telemetry.dm	telemetry_connections = payload["connections"]
-unproven	code/library/ui/tgui_panel/tgui_panel.dm	STAMP(src, initialized_at, CLOCK_WORLD)
 unproven	code/library/ui/tgui_panel/tgui_panel.dm	client().admin_music_volume = payload["volume"]
 unproven	code/library/ui/tgui_panel/tgui_panel.dm	COOLDOWN_START(src, admins_warned, 10 SECONDS)
 unproven	code/world/configuration/configuration.dm	policy = parsed
@@ -4628,88 +4037,30 @@ unproven	code/world/getrev.dm	testmerge = world.TgsTestMerges()
 unproven	code/world/kernel/graph.dm	G.order = boot_dependency_order(nodes, deps, G.cycle)
 unproven	code/world/kernel/graph.dm	G.order = boot_dependency_order(nodes, deps, G.cycle)
 unproven	code/world/kernel/host.dm	set_rolling_usage_length(length SECONDS)
-unproven	code/world/kernel/host.dm	initializations_seconds = time
-unproven	code/world/kernel/host.dm	perf_tick_end_usage = TICK_USAGE
-unproven	code/world/kernel/host.dm	perf_tick_end_time = world.time
 unproven	code/world/kernel/host.dm	W.sum += value
 unproven	code/world/kernel/host.dm	W.window_max = value
 unproven	code/world/kernel/host.dm	processing = CONFIG_GET(number/mc_tick_rate/base_mc_tick_rate)
 unproven	code/world/kernel/host.dm	processing = CONFIG_GET(number/mc_tick_rate/high_pop_mc_tick_rate)
-unproven	code/world/kernel/host.dm	last_profiled = REALTIMEOFDAY
-unproven	code/world/kernel/kernel.dm	last_tick = world.time
-unproven	code/world/kernel/kernel.dm	sched_ms_tick = TICK_USAGE_TO_MS(sb_start)
-unproven	code/world/kernel/kernel.dm	last_native = world.time
-unproven	code/world/kernel/kernel.dm	sched_ms_tick += TICK_USAGE_TO_MS(se_start)
-unproven	code/world/kernel/kernel.dm	last_g_floor = world.time
-unproven	code/world/kernel/kernel.dm	last_tick_ms = TICK_USAGE_TO_MS(tick_start)
-unproven	code/world/kernel/kernel.dm	pass_ms_total += pass_ms
-unproven	code/world/kernel/kernel.dm	SSbehaviours.bench_ms += sched_ms
-unproven	code/world/kernel/kernel.dm	SSbehaviours.fire_cost = SSbehaviours.fire_cost ? KERNEL_AVERAGE_FAST(SSbehaviours.fire_cost, pass_ms) : pass_ms
-unproven	code/world/kernel/kernel.dm	SSbehaviours.last_fire = world.time
-unproven	code/world/kernel/loop.dm	K.restart_timeout = world.time + delay // ALLOW(sys_world_time_write): the kernel loop's own bookkeeping (drift, restart rate limit), not an entity expiry
-unproven	code/world/kernel/loop.dm	K.restart_timeout = world.time + delay // ALLOW(sys_world_time_write): the kernel loop's own bookkeeping (drift, restart rate limit), not an entity expiry
-unproven	code/world/kernel/loop.dm	K.restart_clear = world.time + (delay * 2) // ALLOW(sys_world_time_write): the kernel loop's own bookkeeping (drift, restart rate limit), not an entity expiry
-unproven	code/world/kernel/loop.dm	K.restart_clear = world.time + (delay * 2) // ALLOW(sys_world_time_write): the kernel loop's own bookkeeping (drift, restart rate limit), not an entity expiry
-unproven	code/world/kernel/loop.dm	Kernel.perf_tick_peak_usage = starting_tick_usage
-unproven	code/world/kernel/loop.dm	Kernel.perf_tick_start_usage = starting_tick_usage
-unproven	code/world/kernel/loop.dm	Kernel.olddrift = newdrift
-unproven	code/world/kernel/loop.dm	Kernel.olddrift = newdrift
 unproven	code/world/kernel/measure/attribution.dm	W.cur_table = rows[W.cur_a]
 unproven	code/world/kernel/measure/attribution.dm	W.cur_table = rows[rows[W.at++]]
-unproven	code/world/kernel/measure/histogram.dm	ms_lo += ms
-unproven	code/world/kernel/measure/histogram.dm	overrun_ms += ms
 unproven	code/world/kernel/measure/ledger.dm	cursor = ms
 unproven	code/world/kernel/measure/ledger.dm	cur = stack_cat[base]
-unproven	code/world/kernel/measure/ledger.dm	post_lo += post_ms
-unproven	code/world/kernel/measure/ledger.dm	post_ema += (post_ms - post_ema) * KM_LEDGER_EMA
-unproven	code/world/kernel/measure/ledger.dm	idle_lo += post_ms
-unproven	code/world/kernel/measure/ledger.dm	idle_ema += (post_ms - idle_ema) * KM_LEDGER_EMA
-unproven	code/world/kernel/measure/ledger.dm	map_lo += map_ms
-unproven	code/world/kernel/measure/ledger.dm	map_ema += (map_ms - map_ema) * KM_LEDGER_EMA
 unproven	code/world/kernel/measure/ledger.dm	W.cat_table = (i == KM_CAT_UNATTRIBUTED || i == KM_CAT_BYOND_PRE) ? null : rows[i]
 unproven	code/world/kernel/measure/ledger.dm	W.sum += total
 unproven	code/world/kernel/measure/ledger.dm	W.b_table = cat_table[W.cur_a]
-unproven	code/world/kernel/measure/meter.dm	started_time = world.time // ALLOW(sys_world_time_write): the tick meter's own wall-clock stamp for rates and log spacing, not an entity expiry
 unproven	code/world/kernel/measure/meter.dm	S.rollup_base = km_rollup(sched)
-unproven	code/world/kernel/measure/meter.dm	tick_charged += ms
-unproven	code/world/kernel/measure/meter.dm	input_ms += ms
-unproven	code/world/kernel/measure/meter.dm	last_end_real = now_real
 unproven	code/world/kernel/measure/meter.dm	hist.min_seen = ms
 unproven	code/world/kernel/measure/meter.dm	hist.max_seen = ms
 unproven	code/world/kernel/measure/meter.dm	stats.ms_lo += ms
 unproven	code/world/kernel/measure/meter.dm	stats.overrun_ms += ms
 unproven	code/world/kernel/measure/meter.dm	stats.late_max = late
-unproven	code/world/kernel/measure/meter.dm	last_overrun_usage = usage
-unproven	code/world/kernel/measure/meter.dm	last_log_time = world.time // ALLOW(sys_world_time_write): the tick meter's own wall-clock stamp for rates and log spacing, not an entity expiry
 unproven	code/world/kernel/measure/slow_tick.dm	floor_ms = low
-unproven	code/world/kernel/measure/slow_tick.dm	window_start = REALTIMEOFDAY
 unproven	code/world/kernel/measure/slow_tick.dm	S.threshold = CONFIG_GET(number/slow_tick_trace_percent)
 unproven	code/world/kernel/measure/systems.dm	B.system_idx = systems.index_for(B.system_key || km_system_key_for_path(B.type), KM_KIND_SCHED, B.lane)
 unproven	code/world/kernel/measure/systems.dm	B.system_idx = systems.index_for(B.system_key || km_system_key_for_path(B.type), KM_KIND_SCHED, B.lane)
-unproven	code/world/kernel/native.dm	sched.world_last_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - start)
-unproven	code/world/kernel/native.dm	sched.world_last_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - start)
-unproven	code/world/kernel/sched_items.dm	K.sched_ms_tick += TICK_USAGE_TO_MS(started)
-unproven	code/world/kernel/system.dm	last_fire = world.time
-unproven	code/world/kernel/urgent.dm	R.member_slot = member ? SLOT(member) : 0
-unproven	code/world/kernel/urgent.dm	R.requested_at = world.time
-unproven	code/world/kernel/urgent.dm	urgent_lateness_ds += now - R.deadline
-unproven	code/world/kernel/waiter.dm	created_at = world.time // ALLOW(sys_world_time_write): the kernel clock: a scheduler timestamp of the kernel itself, not a per-entity expiry
 unproven	code/world/kernel/waiter.dm	deadline = world.time + timeout // ALLOW(sys_world_time_write): the kernel clock: a scheduler timestamp of the kernel itself, not a per-entity expiry
-unproven	code/world/kernel/watchdog.dm	lasttick = world.time
 unproven	code/world/kernel/work_engine.dm	W.ledger_cat = km_ledger_item_category(owner_type)
-unproven	code/world/kernel/work_engine.dm	W.next_run = now + W.interval
-unproven	code/world/kernel/work_engine.dm	Kernel.current_ticklimit = limit_abs
 unproven	code/world/kernel/work_engine.dm	W.next_run = now + max(W.interval, world.tick_lag)
-unproven	code/world/kernel/work_engine.dm	W.next_run = now + rest
-unproven	code/world/kernel/work_engine.dm	W.total_ms += ms
-unproven	code/world/kernel/work_engine.dm	W.current_ms += ms
-unproven	code/world/kernel/work_engine.dm	W.next_run = now + W.interval
-unproven	code/world/kernel/work_engine.dm	W.next_run = now + W.interval
-unproven	code/world/kernel/work_engine.dm	W.next_run = now + W.interval
-unproven	code/world/kernel/work_engine.dm	W.next_run = now + W.interval
-unproven	code/world/kernel/work_engine.dm	W.next_run = now + W.interval
-unproven	code/world/kernel/work_item.dm	total_ms += ms
-unproven	code/world/kernel/work_item.dm	cost = cost ? KERNEL_AVERAGE_FAST(cost, ms) : ms
 unproven	code/world/kernel/work_item.dm	W.reads = T.declared_reads()
 unproven	code/world/kernel/work_item.dm	W.reads = T.declared_reads()
 unproven	code/world/systems/access.dm	priv_all_access_datums = init_subtypes(/datum/access)
@@ -4719,94 +4070,46 @@ unproven	code/world/systems/access.dm	priv_station_access = get_access_ids(ACCES
 unproven	code/world/systems/access.dm	priv_centcom_access = get_access_ids(ACCESS_TYPE_CENTCOM)
 unproven	code/world/systems/access.dm	priv_syndicate_access = get_access_ids(ACCESS_TYPE_SYNDICATE)
 unproven	code/world/systems/access.dm	priv_private_access = get_access_ids(ACCESS_TYPE_PRIVATE)
-unproven	code/world/systems/atoms.dm	STAMP(src, init_start_time, CLOCK_WORLD)
-unproven	code/world/systems/atoms.dm	atom_initialized = state
 unproven	code/world/systems/atoms.dm	atom_initialized = initialized_state[length(initialized_state)][2]
-unproven	code/world/systems/atoms_api.dm	atom_initialized = state
 unproven	code/world/systems/atoms_batch.dm	run = S.initialize_atoms_begin(atoms_to_return)
 unproven	code/world/systems/atoms_batch.dm	I.index = chunk_end + 1
 unproven	code/world/systems/atoms_init.dm	ctor_plan_current = plan | 0 // a number: the plan bits
 unproven	code/world/systems/atoms_init.dm	ctor_plan_current = outer_plan
 unproven	code/world/systems/atoms_init.dm	ctor_plan_current = bits
 unproven	code/world/systems/atoms_init.dm	ctor_plan_current = outer_plan
-unproven	code/world/systems/behaviours_profiler.dm	STAMP(src, profile_reset_time, CLOCK_WORLD)
-unproven	code/world/systems/chem_vapour.dm	units_refused += amount
-unproven	code/world/systems/chem_vapour.dm	cell.x = T.x
-unproven	code/world/systems/chem_vapour.dm	cell.y = T.y
-unproven	code/world/systems/chem_vapour.dm	cell.z = T.z
-unproven	code/world/systems/chem_vapour.dm	units_refused += amount - taken
 unproven	code/world/systems/chem_vapour.dm	cell.kelvin += (air.return_temperature() - cell.kelvin) * VAPOUR_COOL_RATE
 unproven	code/world/systems/chem_vapour.dm	units_condensed += cell.units[id] * fraction
-unproven	code/world/systems/contracts.dm	STAMP(identity, custody_ended_at, CLOCK_WORLD)
-unproven	code/world/systems/contracts.dm	STAMP(event, occurred_at, CLOCK_WORLD)
-unproven	code/world/systems/contracts_damage_batch_api.dm	report.total_amount += amount
 unproven	code/world/systems/contracts_damage_batch_api.dm	report.set_integrity(source.get_integrity())
 unproven	code/world/systems/contracts_damage_batch_api.dm	event.x = report.x
 unproven	code/world/systems/contracts_damage_batch_api.dm	event.y = report.y
 unproven	code/world/systems/contracts_damage_batch_api.dm	event.z = report.z
-unproven	code/world/systems/contracts_evidence_api.dm	STAMP(evidence, consumed_at, CLOCK_WORLD)
 unproven	code/world/systems/dbcore.dm	COOLDOWN_START(src, failed_connection_timeout, 5 SECONDS)
-unproven	code/world/systems/garbage.dm	type_info.hard_delete_time += tick_usage
-unproven	code/world/systems/garbage.dm	type_info.hard_delete_max = tick_usage
-unproven	code/world/systems/garbage.dm	highest_del_ms = tick_usage
-unproven	code/world/systems/garbage.dm	trash.destroy_time += destroy_elapsed
-unproven	code/world/systems/garbage.dm	trash.destroy_time += destroy_elapsed
-unproven	code/world/systems/garbage.dm	trash.destroy_max = max(trash.destroy_max, destroy_elapsed)
-unproven	code/world/systems/garbage.dm	trash.destroy_max = max(trash.destroy_max, destroy_elapsed)
-unproven	code/world/systems/internal_wiki.dm	cur_donation += paying_amount
 unproven	code/world/systems/internal_wiki.dm	title = M.display_name + " " + M.sheet_singular_name
 unproven	code/world/systems/internal_wiki.dm	title = S.display_name
 unproven	code/world/systems/internal_wiki.dm	title = recipe["Result"]
 unproven	code/world/systems/internal_wiki.dm	title = initial(D.name)
 unproven	code/world/systems/internal_wiki.dm	title = T.get_name()
-unproven	code/world/systems/job.dm	STAMP(src, last_role_request_at, CLOCK_WORLD)
 unproven	code/world/systems/job.dm	user_mail_acc.password = GenerateKey()
-unproven	code/world/systems/lighting.dm	KERNEL_SPLIT_TICK
-unproven	code/world/systems/lighting.dm	KERNEL_SPLIT_TICK
 unproven	code/world/systems/mapping.dm	using_map.overmap_z = GLOB.map_templates_loaded[using_map.overmap_z]
 unproven	code/world/systems/nerdle.dm	target_word = pick(l)
 unproven	code/world/systems/overlays.dm	realized_overlays = realize_appearance_queue(overlays)
 unproven	code/world/systems/overlays.dm	realized_underlays = realize_appearance_queue(underlays)
 unproven	code/world/systems/profiler.dm	wait = CONFIG_GET(number/profiler_interval)
-unproven	code/world/systems/profiler.dm	building.started_real = REALTIMEOFDAY
-unproven	code/world/systems/profiler.dm	building.started_real = REALTIMEOFDAY
-unproven	code/world/systems/profiler.dm	S.build_ms += turn_ms
-unproven	code/world/systems/profiler.dm	S.max_turn_ms = turn_ms
 unproven	code/world/systems/profiler.dm	S.atmos_arena = vg_auxmos_diagnostics()
 unproven	code/world/systems/profiler.dm	S.rust_allocator = vg_verdigris_allocator_diagnostics()
 unproven	code/world/systems/profiler.dm	S.rust_metrics = verdigris_metrics_list()
-unproven	code/world/systems/profiler.dm	S.native_ms += TICK_DELTA_TO_MS(TICK_USAGE_REAL - natives_started)
 unproven	code/world/systems/profiler.dm	S.subsystems = sample_subsystems()
 unproven	code/world/systems/profiler.dm	S.attribution = attr.walk_result(S.attr_walk)
-unproven	code/world/systems/profiler.dm	S.walk_ms += TICK_DELTA_TO_MS(TICK_USAGE_REAL - walk_started)
 unproven	code/world/systems/profiler.dm	S.ledger = ledger.walk_result(S.ledger_walk)
-unproven	code/world/systems/profiler.dm	S.walk_ms += TICK_DELTA_TO_MS(TICK_USAGE_REAL - walk_started)
-unproven	code/world/systems/profiler.dm	S.encode_ms += TICK_DELTA_TO_MS(TICK_USAGE_REAL - encode_started)
-unproven	code/world/systems/profiler.dm	S.encode_ms += TICK_DELTA_TO_MS(TICK_USAGE_REAL - encode_started)
-unproven	code/world/systems/profiler.dm	S.write_ms += TICK_DELTA_TO_MS(TICK_USAGE_REAL - write_started)
-unproven	code/world/systems/proximity.dm	P.near += step
-unproven	code/world/systems/shuttles.dm	STAMP(src, last_landmark_registration_time, CLOCK_WORLD)
-unproven	code/world/systems/shuttles.dm	STAMP(src, last_landmark_registration_time, CLOCK_WORLD)
 unproven	code/world/systems/tgui.dm	chunk_manifest = json_decode(raw)
 unproven	code/world/systems/tgui.dm	window_geometry_manifest = json_decode(raw)
-unproven	code/world/systems/tgui.dm	STAMP(window, prewarm_started_at, CLOCK_WORLD)
 unproven	code/world/systems/ticker.dm	COOLDOWN_START(src, start_at, (CONFIG_GET(number/lobby_countdown) * 10))
 unproven	code/world/systems/ticker.dm	COOLDOWN_START(src, start_at, (CONFIG_GET(number/lobby_countdown) * 10))
 unproven	code/world/systems/ticker.dm	COOLDOWN_START(src, start_at, (CONFIG_GET(number/lobby_countdown) * 10))
-unproven	code/world/systems/ticker.dm	STAMP(src, last_restart_notify, CLOCK_WORLD)
-unproven	code/world/systems/ticker.dm	STAMP(src, round_start_time, CLOCK_WORLD)
-unproven	code/world/systems/ticker.dm	setup_stage_at = REALTIMEOFDAY
-unproven	code/world/systems/ticker.dm	STAMP(src, last_restart_notify, CLOCK_WORLD)
-unproven	code/world/systems/ticker.dm	end_state = end_string
-unproven	code/world/systems/ticker_api.dm	start_immediately = enabled
-unproven	code/world/systems/ticker_api.dm	current_state = new_state
-unproven	code/world/systems/ticker_api.dm	force_ending = reason
-unproven	code/world/systems/ticker_api.dm	delay_end = enabled
 unproven	code/world/tgs/v4/api.dm	last_interop_response = json_decode(params[TGS4_PARAMETER_DATA])
 unproven	maps/common/common_shuttles_crew.dm	mode = STATUS_DISPLAY_CUSTOM
 unproven	maps/common/common_shuttles_crew.dm	my_shuttle = shuttle
 unproven	maps/common/common_shuttles_crew.dm	last_z = GLOB.map_templates_loaded[Z_NAME_ALIAS_SURFACE]
-unproven	maps/common/common_things.dm	STAMP(src, last_sound, CLOCK_WORLD)
 unproven	maps/common/common_things.dm	my_mob = new picked_type(get_turf(src))
 unproven	maps/common/common_things.dm	my_mob.minbodytemp = env_temp * 0.8
 unproven	maps/common/common_things.dm	my_mob.maxbodytemp = env_temp * 1.2

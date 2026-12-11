@@ -37,13 +37,12 @@ length to avoid portals or something i guess?? Not that they're counted right no
 // Also added 'exclude' turf to avoid travelling over; defaults to null
 
 
+/// AStar()'s open list, ordered by PathWeightCompare() (its one comparator, called directly).
 /datum/PriorityQueue
 	var/list/queue
-	var/comparison_function
 
-/datum/PriorityQueue/New(compare)
+/datum/PriorityQueue/New()
 	queue = list()
-	comparison_function = compare
 
 /datum/PriorityQueue/proc/IsEmpty()
 	return !queue.len
@@ -55,7 +54,7 @@ length to avoid portals or something i guess?? Not that they're counted right no
 	var/index = queue.len
 
 	//From what I can tell, this automagically sorts the added data into the correct location.
-	while(index > 2 && call(comparison_function)(queue[index / 2], queue[index]) > 0)
+	while(index > 2 && PathWeightCompare(queue[index / 2], queue[index]) > 0)
 		queue.Swap(index, index / 2)
 		index /= 2
 
@@ -80,9 +79,9 @@ length to avoid portals or something i guess?? Not that they're counted right no
 	var/item = queue[index]
 
 	while(child <= queue.len)
-		if(child < queue.len && call(comparison_function)(queue[child], queue[child + 1]) > 0)
+		if(child < queue.len && PathWeightCompare(queue[child], queue[child + 1]) > 0)
 			child++
-		if(call(comparison_function)(item, queue[child]) > 0)
+		if(PathWeightCompare(item, queue[child]) > 0)
 			queue[index] = queue[child]
 			index = child
 		else
@@ -115,7 +114,11 @@ length to avoid portals or something i guess?? Not that they're counted right no
 	return a[ASTAR_PATHNO_EST] - b[ASTAR_PATHNO_EST]
 
 /proc/AStar(start, end, adjacent, dist, max_nodes, max_node_depth = 30, min_target_dist = 0, min_node_dist, id, datum/exclude)
-	var/datum/PriorityQueue/open = new /datum/PriorityQueue(/proc/PathWeightCompare)
+	PROC_SLOT(adjacent)
+	PROC_SLOT(dist)
+	PROC_SLOT(min_node_dist)
+	// adjacent, dist and min_node_dist are turf procs named at every call (proc-ref slots: the proc_slots lint), so no guard.
+	var/datum/PriorityQueue/open = new /datum/PriorityQueue
 	var/list/closed = list()
 	var/list/path
 	var/list/path_node_by_position = list()
@@ -123,13 +126,13 @@ length to avoid portals or something i guess?? Not that they're counted right no
 	if(!start)
 		return 0
 
-	open.Enqueue(ASTAR_PATHNO_NEW(start, null, 0, call_named(start, dist, end), 0))
+	open.Enqueue(ASTAR_PATHNO_NEW(start, null, 0, PLANNED_CALL(start, dist)(end), 0))
 
 	while(!open.IsEmpty() && !path)
 		var/list/current = open.Dequeue()
 		closed.Add(current[ASTAR_PATHNO_POS])
 
-		if(current[ASTAR_PATHNO_POS] == end || call_named(current[ASTAR_PATHNO_POS], dist, end) <= min_target_dist)
+		if(current[ASTAR_PATHNO_POS] == end || PLANNED_CALL(current[ASTAR_PATHNO_POS], dist)(end) <= min_target_dist)
 			path = new /list(current[ASTAR_PATHNO_DEPTH] + 1)
 			path[path.len] = current[ASTAR_PATHNO_POS]
 			var/index = path.len - 1
@@ -140,29 +143,29 @@ length to avoid portals or something i guess?? Not that they're counted right no
 			break
 
 		if(min_node_dist && max_node_depth)
-			if(call_named(current[ASTAR_PATHNO_POS], min_node_dist, end) + current[ASTAR_PATHNO_DEPTH] >= max_node_depth)
+			if(PLANNED_CALL(current[ASTAR_PATHNO_POS], min_node_dist)(end) + current[ASTAR_PATHNO_DEPTH] >= max_node_depth)
 				continue
 
 		if(max_node_depth)
 			if(current[ASTAR_PATHNO_DEPTH] >= max_node_depth)
 				continue
 
-		for(var/datum/datum in call_named(current[ASTAR_PATHNO_POS], adjacent, id))
+		for(var/datum/datum in PLANNED_CALL(current[ASTAR_PATHNO_POS], adjacent)(id))
 			if(datum == exclude)
 				continue
 
-			var/best_estimated_cost = current[ASTAR_PATHNO_EST] + call_named(current[ASTAR_PATHNO_POS], dist, datum)
+			var/best_estimated_cost = current[ASTAR_PATHNO_EST] + PLANNED_CALL(current[ASTAR_PATHNO_POS], dist)(datum)
 
 			//handle removal of sub-par positions
 			if(datum in path_node_by_position)
 				var/list/target = path_node_by_position[datum]
 				if(target[ASTAR_PATHNO_BEST])
-					if(best_estimated_cost + call_named(datum, dist, end) < target[ASTAR_PATHNO_BEST])
+					if(best_estimated_cost + PLANNED_CALL(datum, dist)(end) < target[ASTAR_PATHNO_BEST])
 						open.RemoveItem(target)
 					else
 						continue
 
-			var/list/next_node = ASTAR_PATHNO_NEW(datum, current, best_estimated_cost, call_named(datum, dist, end), current[ASTAR_PATHNO_DEPTH] + 1)
+			var/list/next_node = ASTAR_PATHNO_NEW(datum, current, best_estimated_cost, PLANNED_CALL(datum, dist)(end), current[ASTAR_PATHNO_DEPTH] + 1)
 			path_node_by_position[datum] = next_node
 			open.Enqueue(next_node)
 

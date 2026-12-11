@@ -90,9 +90,17 @@ CAPABILITIES(/obj/lanea_fixture)
 /datum/unit_test/lane_a/runtimes_in_hooks_do_not_leak_depth/run_lane_a()
 	var/obj/lanea_fixture/F = allocate(/obj/lanea_fixture)
 	var/too_deep_before = GLOB.act_too_deep
+	// Since 49a006e582d act_resolve() isolates a throwing instead hook: it is unwound, reported (report_caught_exception(), captured here by
+	// lane_a/Run()) and skipped, and the action carries on for its caller. Each attempt must leave exactly one report naming that hook.
 	for(var/i in 1 to ACT_MAX_DEPTH + 3)
+		var/list/caught = GLOB.caught_capture
+		var/reports_before = length(caught)
 		var/datum/result/R = safe_call(GLOBAL_PROC_REF(lanea_try_boom), F)
-		TEST_ASSERT(!R.ok, "the hook's runtime reaches the caller (attempt [i])")
+		TEST_ASSERT(R.ok, "the action carried on past the hook's runtime for its caller (attempt [i]): [R.error]")
+		caught = GLOB.caught_capture
+		TEST_ASSERT_EQUAL(length(caught) - reports_before, 1, "the hook's runtime was reported once (attempt [i]): [json_encode(caught)]")
+		var/report = length(caught) ? caught[length(caught)] : ""
+		TEST_ASSERT(findtext(report, "instead hook of /datum/act/lanea_boom"), "the report names the instead hook (attempt [i]): [report]")
 	TEST_ASSERT_EQUAL(F.booms, ACT_MAX_DEPTH + 3, "every attempt reached the hook: none was refused as too deeply nested")
 	TEST_ASSERT_EQUAL(GLOB.act_too_deep, too_deep_before, "no action was refused for depth")
 	TEST_ASSERT_EQUAL(GLOB.act_depth, 0, "the depth is back to zero")

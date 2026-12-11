@@ -36,7 +36,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 	//The array being sorted.
 	var/list/L
 
-	//The comparator proc-reference
+	//The comparator proc-reference: a proc-ref slot field, set only from sortTim()'s slot (the proc_slots lint), so no guard
 	var/cmp = GLOBAL_PROC_REF(cmp_numeric_asc)
 
 	//whether we are sorting list keys (0: L[i]) or associated values (1: L[L[i]])
@@ -131,7 +131,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 		//in other words, find where the pivot element should go using bisection search
 		while(left < right)
 			var/mid = (left + right) >> 1 //round((left+right)/2)
-			if(call(cmp)(fetchElement(L,mid), pivot) > 0)
+			if(PLANNED_CALL_GLOBAL(cmp)(fetchElement(L,mid), pivot) > 0)
 				right = mid
 			else
 				left = mid+1
@@ -160,11 +160,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 	var/last = fetchElement(L,lo)
 	var/current = fetchElement(L,runHi++)
 
-	if(call(cmp)(current, last) < 0)
+	if(PLANNED_CALL_GLOBAL(cmp)(current, last) < 0)
 		while(runHi < hi)
 			last = current
 			current = fetchElement(L,runHi)
-			if(call(cmp)(current, last) >= 0)
+			if(PLANNED_CALL_GLOBAL(cmp)(current, last) >= 0)
 				break
 			++runHi
 		reverse_range(L, lo, runHi)
@@ -172,7 +172,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 		while(runHi < hi)
 			last = current
 			current = fetchElement(L,runHi)
-			if(call(cmp)(current, last) < 0)
+			if(PLANNED_CALL_GLOBAL(cmp)(current, last) < 0)
 				break
 			++runHi
 
@@ -266,9 +266,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 	var/list/L = src.L
 	var/lastOffset = 0
 	var/offset = 1
-	if(call(cmp)(key, fetchElement(L,base+hint)) > 0)
+	if(PLANNED_CALL_GLOBAL(cmp)(key, fetchElement(L,base+hint)) > 0)
 		var/maxOffset = len - hint
-		while(offset < maxOffset && call(cmp)(key, fetchElement(L,base+hint+offset)) > 0)
+		while(offset < maxOffset && PLANNED_CALL_GLOBAL(cmp)(key, fetchElement(L,base+hint+offset)) > 0)
 			lastOffset = offset
 			offset = (offset << 1) + 1
 
@@ -280,7 +280,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 
 	else
 		var/maxOffset = hint + 1
-		while(offset < maxOffset && call(cmp)(key, fetchElement(L,base+hint-offset)) <= 0)
+		while(offset < maxOffset && PLANNED_CALL_GLOBAL(cmp)(key, fetchElement(L,base+hint-offset)) <= 0)
 			lastOffset = offset
 			offset = (offset << 1) + 1
 
@@ -298,7 +298,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 	while(lastOffset < offset)
 		var/m = lastOffset + ((offset - lastOffset) >> 1)
 
-		if(call(cmp)(key, fetchElement(L,base+m)) > 0)
+		if(PLANNED_CALL_GLOBAL(cmp)(key, fetchElement(L,base+m)) > 0)
 			lastOffset = m + 1
 		else
 			offset = m
@@ -323,9 +323,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 	var/list/L = src.L
 	var/offset = 1
 	var/lastOffset = 0
-	if(call(cmp)(key, fetchElement(L,base+hint)) < 0) //key <= L[base+hint]
+	if(PLANNED_CALL_GLOBAL(cmp)(key, fetchElement(L,base+hint)) < 0) //key <= L[base+hint]
 		var/maxOffset = hint + 1 //therefore we want to insert somewhere in the range [base,base+hint] = [base+,base+(hint+1))
-		while(offset < maxOffset && call(cmp)(key, fetchElement(L,base+hint-offset)) < 0) //we are iterating backwards
+		while(offset < maxOffset && PLANNED_CALL_GLOBAL(cmp)(key, fetchElement(L,base+hint-offset)) < 0) //we are iterating backwards
 			lastOffset = offset
 			offset = (offset << 1) + 1 //1 3 7 15
 
@@ -338,7 +338,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 
 	else //key > L[base+hint]
 		var/maxOffset = len - hint //therefore we want to insert somewhere in the range (base+hint,base+len) = [base+hint+1, base+hint+(len-hint))
-		while(offset < maxOffset && call(cmp)(key, fetchElement(L,base+hint+offset)) >= 0)
+		while(offset < maxOffset && PLANNED_CALL_GLOBAL(cmp)(key, fetchElement(L,base+hint+offset)) >= 0)
 			lastOffset = offset
 			offset = (offset << 1) + 1
 
@@ -353,7 +353,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 	while(lastOffset < offset)
 		var/m = lastOffset + ((offset - lastOffset) >> 1)
 
-		if(call(cmp)(key, fetchElement(L,base+m)) < 0) //key <= L[base+m]
+		if(PLANNED_CALL_GLOBAL(cmp)(key, fetchElement(L,base+m)) < 0) //key <= L[base+m]
 			offset = m
 		else //key > L[base+m]
 			lastOffset = m + 1
@@ -390,7 +390,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 			//do the straightfoward thin until one run starts winning consistently
 
 			do
-				if(call(cmp)(fetchElement(L,cursor2), fetchElement(L,cursor1)) < 0)
+				if(PLANNED_CALL_GLOBAL(cmp)(fetchElement(L,cursor2), fetchElement(L,cursor1)) < 0)
 					moveElement(L, cursor2++, cursor1++)
 					--len2
 
@@ -479,7 +479,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 
 			//do the straightfoward thing until one run starts winning consistently
 			do
-				if(call(cmp)(fetchElement(L,cursor2), fetchElement(L,cursor1)) < 0)
+				if(PLANNED_CALL_GLOBAL(cmp)(fetchElement(L,cursor2), fetchElement(L,cursor1)) < 0)
 					moveElement(L, cursor1--, cursor2-- + 1)
 					--len1
 

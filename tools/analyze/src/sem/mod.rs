@@ -841,7 +841,8 @@ fn parse_source_env(dme_path: &Path, preregister: &[PathBuf], source: Source, hi
         let mut all: Vec<&dreammaker::DMError> = pp_errors.iter().chain(parse_errors.iter()).filter(|e| matches!(e.severity(), dreammaker::Severity::Error)).collect();
         // One context interleaved them in stream order; by location is the same order.
         all.sort_by_key(|e| { let l = e.location(); (l.file, l.line, l.column) });
-        all.iter().map(|e| format!("{}", e)).collect()
+        // Each with its file: a parse error is found by where it is.
+        all.iter().map(|e| format!("{}:{}", ctx.file_path(e.location().file).display(), e)).collect()
     };
     let raw = config.is_some().then(|| {
         // The standalone checker's one context holds them in stream order: preprocessor and parser interleaved, then the summary line,

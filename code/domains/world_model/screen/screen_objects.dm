@@ -58,9 +58,14 @@
 /atom/movable/screen/close
 	name = "close"
 
+/// A storage closes through its own close(), so a type that does more on closing (an egg box or a cigarette pack shuts its lid) does it;
+/// anything else with a grid (a machine) just closes the grid.
 /atom/movable/screen/close/proc/storage_closed(datum/act/input/A) as num
 	var/obj/master = master_ref
-	if(master)
+	if(istype(master, /obj/item/storage))
+		var/obj/item/storage/S = master
+		S.close(A.actor)
+	else if(master)
 		cell_grid_close(master, A.actor)
 	return 1
 

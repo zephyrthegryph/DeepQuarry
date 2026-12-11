@@ -78,14 +78,14 @@
 /datum/unit_test/op_clash_candidates_find_synthetic_clashes/Run()
 	GLOB.declare_report_capture = list()
 	var/datum/type_table/T = table_compile(/obj/e2_box, null, list( \
-		op("hand_a", hand(), then("note_pry")), \
-		op("quiet", ui_act("quiet"), then("note_peek")), \
-		op("hand_b", hand(), then("note_key")), \
-		op("crow_a", tool(TOOL_CROWBAR), then("note_slide")), \
-		op("ui_a", ui_act("shared"), then("note_peek")), \
-		op("crow_b", tool(TOOL_CROWBAR), then("note_slide")), \
-		op("ui_b", ui_act("shared"), then("note_peek")), \
-		op("hand_c", hand(), priority(OP_PRIORITY_PART), then("note_key"))), "test:clash")
+		op("hand_a", hand(), then(TYPE_PROC_REF(/obj/e2_box, note_pry))), \
+		op("quiet", ui_act("quiet"), then(TYPE_PROC_REF(/obj/e2_box, note_peek))), \
+		op("hand_b", hand(), then(TYPE_PROC_REF(/obj/e2_box, note_key))), \
+		op("crow_a", tool(TOOL_CROWBAR), then(TYPE_PROC_REF(/obj/e2_box, note_slide))), \
+		op("ui_a", ui_act("shared"), then(TYPE_PROC_REF(/obj/e2_box, note_peek))), \
+		op("crow_b", tool(TOOL_CROWBAR), then(TYPE_PROC_REF(/obj/e2_box, note_slide))), \
+		op("ui_b", ui_act("shared"), then(TYPE_PROC_REF(/obj/e2_box, note_peek))), \
+		op("hand_c", hand(), priority(OP_PRIORITY_PART), then(TYPE_PROC_REF(/obj/e2_box, note_key)))), "test:clash")
 	var/list/reports = GLOB.declare_report_capture
 	GLOB.declare_report_capture = null
 	var/list/plans = op_index_of_table(T).ordered

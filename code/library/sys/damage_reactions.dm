@@ -46,7 +46,7 @@ GLOBAL_LIST_EMPTY(projectile_hits)
 /// that takes the hit over) stops those too, a zero-damage round included. Returns TRUE if a hook vetoed. Otherwise records
 /// the open hit so the damage packet the round delivers next reuses the action (projectile_hit_end() ends it). Safe to call
 /// again for the same target while the action is open: it does nothing and returns FALSE.
-/atom/proc/projectile_hit_begin(obj/item/projectile/P) as num
+/atom/proc/projectile_hit_begin(obj/item/projectile/P)
 	if(projectile_hit_open(src))
 		return FALSE
 	var/datum/damage_packet/packet = damage_packet(P, P.firer, null, null, DAMAGE_PACKET_SILENT | DAMAGE_PACKET_PROJECTILE, 0, 0, null, DAMAGE_ENTRY_PROJECTILE)
@@ -106,7 +106,7 @@ GLOBAL_LIST_EMPTY(projectile_hits)
 
 /// Bounces `P` back towards where it came from if this atom reflects it (reflects()). Returns TRUE
 /// when it did (the caller returns PROJECTILE_CONTINUE: the round keeps flying).
-/atom/proc/reflect_projectile(obj/item/projectile/P) as num
+/atom/proc/reflect_projectile(obj/item/projectile/P)
 	var/datum/capability/reflects/C = cap_of(src, /datum/capability/reflects)
 	if(!C || !P?.starting)
 		return FALSE
