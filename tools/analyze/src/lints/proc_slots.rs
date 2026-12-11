@@ -281,7 +281,7 @@ fn implicit_news<'a>(b: &'a Block, out: &mut Vec<(String, &'a [Expression], u32)
             let Some(Expression::Base { term, follow }) = value else { return };
             if let (Term::NewImplicit { args: Some(a) }, true) = (&term.elem, follow.is_empty()) {
                 if !vt.type_path.is_empty() {
-                    out.push((format!("/{}", vt.type_path.join("/")), a, line));
+                    out.push((format!("/{}", vt.type_path.join("/")), &a[..], line));
                 }
             }
         };
