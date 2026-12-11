@@ -470,6 +470,8 @@ fn builtin_result(name: &str, args: &[St]) -> Vec<St> {
         "matrix" => vec![St::Obj("/matrix".into())],
         "regex" => vec![St::Obj("/regex".into())],
         "text2path" => vec![St::Path, St::Null],
+        // `turn(dir, angle)` of numbers is a direction; of an icon or matrix it is that object.
+        "turn" if !args.is_empty() && args.iter().all(|a| matches!(a, St::Num)) => vec![St::Num],
         "json_decode" | "params2list" | "file2list" => vec![St::Unk(Reason::Decode)],
         "max" | "min" => {
             if args.iter().any(|a| matches!(a, St::List(_))) || args.len() == 1 {
@@ -1033,13 +1035,57 @@ impl<'a, 's> ProcCx<'a, 's> {
             Some(p) if p.is_builtin() => {
                 let a: Vec<St> = args.iter().flat_map(|e| self.eval(e)).collect();
                 match name {
-                    "initial" => args.first().map(|e| self.eval(e)).unwrap_or_else(|| vec![St::Unk(Reason::Other)]),
+                    "initial" => args.first().map(|e| self.initial_of(e)).unwrap_or_else(|| vec![St::Unk(Reason::Other)]),
                     _ => builtin_result(name, &a),
                 }
             }
             Some(_) => self.resolved_call(root, name, args),
             None => vec![St::Unk(Reason::UnresolvedName)],
         }
+    }
+
+    /// `initial(v)` of a field: the compile-time value of its declaration, so what the declaration (or, untyped, its initializer) fixes,
+    /// whatever later stores put in the var; the field need not be trusted. Anything else reads as the expression does.
+    fn initial_of(&self, e: &Expression) -> Vec<St> {
+        let found = match e {
+            Expression::Base { term, follow } if follow.is_empty() => match &term.elem {
+                Term::Ident(n) if !self.locals.contains_key(n.as_str()) && !self.owner.is_root() => self.c.lookup_var(&self.owner_path(), n).map(|(_, d)| vec![d]),
+                _ => None,
+            },
+            Expression::Base { term, follow } => match follow.last().map(|f| &f.elem) {
+                Some(Follow::Field(_, n)) => {
+                    let prefix = Expression::Base { term: term.clone(), follow: follow[..follow.len() - 1].to_vec().into_boxed_slice() };
+                    let recv = self.eval(&prefix);
+                    let mut ds = Vec::new();
+                    for r in &recv {
+                        match r {
+                            St::Obj(t) | St::New(t) => match self.c.lookup_var(t, n.as_str()) {
+                                Some((_, d)) => ds.push(d),
+                                None => return vec![St::Unk(Reason::UnresolvedName)],
+                            },
+                            St::Null => {}
+                            _ => return vec![St::Unk(Reason::BuiltinReturn)],
+                        }
+                    }
+                    (!ds.is_empty()).then_some(ds)
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(ds) = found else { return self.eval(e) };
+        let mut out = vec![St::Null];
+        for d in &ds {
+            for s in sts_of_decl(d, Reason::BuiltinReturn) {
+                if let St::Unk(_) = s {
+                    return vec![s];
+                }
+                if !out.contains(&s) {
+                    out.push(s);
+                }
+            }
+        }
+        out
     }
 
     /// A guarded call whose name is a callback field of the capability running it (`call_named(M, build_time, D)`): the field holds only
