@@ -13,7 +13,7 @@
 // message is the custom message to be displayed
 // power decides how much painkillers will stop the message
 // force means it ignores anti-spam timer
-/mob/living/carbon/proc/custom_pain(message as text, power, force)
+/mob/living/carbon/proc/custom_pain(message as text, power, force) as num
 	if(!body)
 		return 0
 	if((!message || stat || !can_feel_pain() || src.analgesia > power) && !synth_cosmetic_pain)

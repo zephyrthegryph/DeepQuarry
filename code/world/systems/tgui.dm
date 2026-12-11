@@ -172,7 +172,7 @@ CAPABILITIES(/datum/system/tgui)
 
 /// Validates and atomically publishes a complete live TGUI generation. Nothing
 /// in the current generation is mutated; failure leaves every window untouched.
-/datum/system/tgui/proc/reload_development_chunks()
+/datum/system/tgui/proc/reload_development_chunks() as num
 	var/development_directory = "tgui/public/.tmp"
 	var/development_manifest = "[development_directory]/tgui-chunk-manifest.json"
 	var/development_geometry = "[development_directory]/tgui-window-manifest.json"
@@ -249,7 +249,7 @@ CAPABILITIES(/datum/system/tgui)
 	. = ..()
 	. += every(9, PROC_REF(refresh_autoupdating), phase = KERNEL_PHASE_K, when = PROC_REF(work_ready), lane = LANE_URGENT)
 
-/datum/system/tgui/proc/refresh_autoupdating(dt)
+/datum/system/tgui/proc/refresh_autoupdating(dt) as num
 	if(!length(autoupdating))
 		return STEP_PARK
 	for(var/datum/tgui/ui as anything in autoupdating.Copy())
@@ -637,7 +637,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return bool If the UI was removed or not.
  */
-/datum/system/tgui/proc/on_close(datum/tgui/ui)
+/datum/system/tgui/proc/on_close(datum/tgui/ui) as num
 	// Remove it from the list of processing UIs.
 	rel_remove(src, nameof(all_uis), ui)
 	rel_remove(src, nameof(autoupdating), ui)
@@ -670,7 +670,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return bool If the UIs were transferred.
  */
-/datum/system/tgui/proc/on_transfer(mob/source, mob/target)
+/datum/system/tgui/proc/on_transfer(mob/source, mob/target) as num
 	// The old mob had no open UIs.
 	if(length(source?.tgui_open_uis) == 0 || QDELETED(target))
 		return FALSE
@@ -691,7 +691,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return bool If the UI was transferred.
  */
-/datum/system/tgui/proc/transfer_ui(datum/tgui/ui, mob/target)
+/datum/system/tgui/proc/transfer_ui(datum/tgui/ui, mob/target) as num
 	if(QDELETED(ui) || ui.closing || QDELETED(target))
 		return FALSE
 	var/mob/source = ui.user

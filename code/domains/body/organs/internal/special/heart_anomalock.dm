@@ -85,7 +85,7 @@ MSG_DEF_SELF(anomalock/removing, "removing core...")
 		return
 	activate_survival(source)
 
-/obj/item/organ/internal/heart/machine/anomalock/proc/activate_survival(mob/living/carbon/organ_owner)
+/obj/item/organ/internal/heart/machine/anomalock/proc/activate_survival(mob/living/carbon/organ_owner) as num
 	if(!core)
 		return FALSE
 	if(!COOLDOWN_FINISHED(src, survival_cooldown))

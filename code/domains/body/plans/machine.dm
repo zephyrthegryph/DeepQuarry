@@ -149,7 +149,7 @@
 
 /// Load located on a part. Only load afflictions count toward a part's
 /// damage; synthetic faults act through their own effects.
-/datum/body/simple/machine/robot/proc/component_load(datum/robot_component/C, category = null)
+/datum/body/simple/machine/robot/proc/component_load(datum/robot_component/C, category = null) as num
 	. = 0
 	for(var/datum/affliction/load/L in afflictions_at(C))
 		if(!category || L.injury_category == category)

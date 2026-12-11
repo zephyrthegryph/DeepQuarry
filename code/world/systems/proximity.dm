@@ -133,7 +133,7 @@ CAPABILITIES(/datum/system/proximity)
 				reconcile_cell(P)
 
 /// The members of `P` hold RELEVANCE_NEAR under it while it is near and release it when it is not. Returns the members touched.
-/datum/system/proximity/proc/reconcile_cell(datum/proximity_cell/P)
+/datum/system/proximity/proc/reconcile_cell(datum/proximity_cell/P) as num
 	var/want = P.near > 0
 	if(want == P.applied)
 		return 0
@@ -183,7 +183,7 @@ CAPABILITIES(/datum/system/proximity)
 	defer_holds = FALSE
 
 /// Cells waiting for their members to hold or release (tests, the admin view).
-/datum/system/proximity/proc/reconcile_waiting_count()
+/datum/system/proximity/proc/reconcile_waiting_count() as num
 	return length(reconcile_queue)
 
 /// Test hook: every queued cell reconciled now.
@@ -290,7 +290,7 @@ CAPABILITIES(/datum/system/proximity)
 	cell_prune(P)
 
 /// How many cells the tracker holds (tests, the admin view).
-/datum/system/proximity/proc/cell_count()
+/datum/system/proximity/proc/cell_count() as num
 	return length(cells)
 
 

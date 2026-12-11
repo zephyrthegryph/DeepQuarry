@@ -51,7 +51,7 @@ ADMIN_VERB(toggle_pipeline_audit, R_DEBUG, "Toggle Pipeline Audit", "Turns the m
 /datum/system/behaviours/proc/audit_ready()
 	return initialized && audit_enabled()
 
-/datum/system/behaviours/proc/audit_step(dt)
+/datum/system/behaviours/proc/audit_step(dt) as num
 	var/datum/time_scheduler/sched = Kernel?.sched
 	if(!sched)
 		return STEP_DONE

@@ -172,7 +172,7 @@ CAPABILITIES(/datum/system/job)
 	if(debug_messages)
 		log_world("JOB DEBUG: [message]")
 
-/datum/system/job/proc/assign_role(mob/new_player/player, rank, latejoin = FALSE as num)
+/datum/system/job/proc/assign_role(mob/new_player/player, rank, latejoin = FALSE as num) as num
 	job_debug_message("Running AR, Player: [player], Rank: [rank], LJ: [latejoin]")
 	if(player && player.mind && rank)
 		var/datum/job/job = get_job(rank)
@@ -204,7 +204,7 @@ CAPABILITIES(/datum/system/job)
 	job_debug_message("AR has failed, Player: [player], Rank: [rank]")
 	return FALSE
 
-/datum/system/job/proc/free_role(rank)	//making additional slot on the fly
+/datum/system/job/proc/free_role(rank) as num	//making additional slot on the fly
 	var/datum/job/job = get_job(rank)
 	if(job && job.total_positions != -1)
 		job.total_positions++
@@ -294,7 +294,7 @@ CAPABILITIES(/datum/system/job)
 	return
 
 ///This proc is called before the level loop of DivideOccupations() and will try to select a head, ignoring ALL non-head preferences for every level until it locates a head or runs out of levels to check
-/datum/system/job/proc/fill_head_position()
+/datum/system/job/proc/fill_head_position() as num
 	for(var/level = 1 to 3)
 		for(var/command_position in SSjob.get_job_titles_in_department(DEPARTMENT_COMMAND))
 			var/datum/job/job = get_job(command_position)
@@ -348,7 +348,7 @@ CAPABILITIES(/datum/system/job)
  *  fills var "assigned_role" for all ready players.
  *  This proc must not have any side effect besides of modifying "assigned_role".
  **/
-/datum/system/job/proc/divide_occupations()
+/datum/system/job/proc/divide_occupations() as num
 	//Setup new player list and get the jobs list
 	job_debug_message("Running DO")
 	setup_occupations()

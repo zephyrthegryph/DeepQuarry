@@ -104,7 +104,7 @@ GLOBAL_LIST_EMPTY(crafting_recipe_list) // list of all table craft recipes
 	return GLOB.crafting_recipe_list
 
 /// Computes the total reagents volume of a recipe's parts.
-/datum/xform/proc/get_parts_reagents_volume()
+/datum/xform/proc/get_parts_reagents_volume() as num
 	. = 0
 	for(var/list/L in parts)
 		for(var/path in L)

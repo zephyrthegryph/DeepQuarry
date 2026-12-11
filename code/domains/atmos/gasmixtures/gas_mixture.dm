@@ -128,7 +128,7 @@ GLOBAL_LIST_INIT(gaslist_cache, init_gaslist_cache()) // ALLOW(cache): constant 
 	return vg_checked_arena_generation(src)
 
 /// Named in the runtime a bind raises for a stale handle.
-/datum/gas_mixture/proc/handle_owner_label()
+/datum/gas_mixture/proc/handle_owner_label() as text
 	return "[type] (handle [_extools_pointer_gasmixture], generation [_extools_generation_gasmixture])"
 
 /// Batched read: one FFI call returns pressure, temperature, volume, total moles,
@@ -290,7 +290,7 @@ PROC_SUMMARY(/proc/vg_read_mixture_levels) // a read of Rust-owned gas: nothing 
 
 ///Copies variables from sample, moles multiplicated by partial
 ///Returns: TRUE if we are mutable, FALSE otherwise
-/datum/gas_mixture/proc/copy_from_ratio(datum/gas_mixture/sample, partial = 1 as num)
+/datum/gas_mixture/proc/copy_from_ratio(datum/gas_mixture/sample, partial = 1 as num) as num
 	vg_copy_from_hook(src, sample)
 	if(partial != 1)
 		vg_multiply_hook(src, partial)

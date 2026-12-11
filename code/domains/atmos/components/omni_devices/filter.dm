@@ -166,7 +166,7 @@
 	. = TRUE
 	wake_for_state_change()
 
-/obj/machinery/atmospherics/omni/atmos_filter/proc/ui_act_configure(datum/act/op/A)
+/obj/machinery/atmospherics/omni/atmos_filter/proc/ui_act_configure(datum/act/op/A) as num
 	wake_for_state_change()
 	set_configuring(!configuring)
 	if(configuring)
@@ -177,20 +177,20 @@
 /obj/machinery/atmospherics/omni/atmos_filter/proc/set_flow_rate_question(datum/act/op/A)
 	return "Enter new flow rate limit (0-[max_flow_rate]L/s)"
 
-/obj/machinery/atmospherics/omni/atmos_filter/proc/ui_act_set_flow_rate(datum/act/op/A)
+/obj/machinery/atmospherics/omni/atmos_filter/proc/ui_act_set_flow_rate(datum/act/op/A) as num
 	wake_for_state_change()
 	var/new_flow_rate = A.step_value("k236")
 	set_set_flow_rate(between(0, new_flow_rate, max_flow_rate))
 	. = TRUE
 	wake_for_state_change()
 
-/obj/machinery/atmospherics/omni/atmos_filter/proc/ui_act_switch_mode(datum/act/op/A, dir, mode)
+/obj/machinery/atmospherics/omni/atmos_filter/proc/ui_act_switch_mode(datum/act/op/A, dir, mode) as num
 	wake_for_state_change()
 	switch_mode(dir_flag(dir), mode_return_switch(mode))
 	. = TRUE
 	wake_for_state_change()
 
-/obj/machinery/atmospherics/omni/atmos_filter/proc/ui_act_switch_filter(datum/act/op/A, dir)
+/obj/machinery/atmospherics/omni/atmos_filter/proc/ui_act_switch_filter(datum/act/op/A, dir) as num
 	wake_for_state_change()
 	var/new_filter = A.step_value("k247")
 	if(!new_filter)

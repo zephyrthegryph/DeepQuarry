@@ -85,7 +85,7 @@ SYSTEM_DEF(watched)
 	pending += list(list(handle_of(A), source, levels.Copy()))
 	wake_work_item(PROC_REF(arm_pending))
 
-/datum/system/watched/proc/arm_pending(dt)
+/datum/system/watched/proc/arm_pending(dt) as num
 	if(length(lum_pending))
 		lum_publish()
 	if(!length(pending))

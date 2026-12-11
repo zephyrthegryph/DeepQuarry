@@ -347,7 +347,7 @@ CAPABILITY_TYPE(wires, CAP_WIRES, /datum/capability/lib/wires, key = NONE, name 
 	return wires_open(A.holder, A.actor) ? OP_OK : OP_REFUSED
 
 /// wires(by_hand = TRUE): an empty hand opens the window too (a hand() op: an AI has no hand to reach it with).
-/datum/capability/lib/wires/proc/open_window_by_hand(datum/act/op/A)
+/datum/capability/lib/wires/proc/open_window_by_hand(datum/act/op/A) as num
 	wires_open(A.holder, A.actor)
 	return OP_OK
 
@@ -493,7 +493,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	return TRUE
 
 /// Mends a cut wire: TRUE when it changed.
-/datum/cap_data/wires/proc/mend_wire(wire, mob/user)
+/datum/cap_data/wires/proc/mend_wire(wire, mob/user) as num
 	if(isnull(wire) || !is_cut(wire))
 		return FALSE
 	remove_cut(wire)
@@ -503,7 +503,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	return TRUE
 
 /// Pulses an intact wire: TRUE when it took the pulse.
-/datum/cap_data/wires/proc/pulse_wire(wire, mob/user)
+/datum/cap_data/wires/proc/pulse_wire(wire, mob/user) as num
 	if(isnull(wire) || is_cut(wire))
 		return FALSE
 	wire_effects(wire, "pulse", user)
@@ -534,7 +534,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	return S
 
 /// A signaler on a wire went off: its wire takes a pulse.
-/datum/cap_data/wires/proc/signaled(obj/item/assembly/signaler/S)
+/datum/cap_data/wires/proc/signaled(obj/item/assembly/signaler/S) as num
 	for(var/color in assemblies)
 		if(assemblies[color] == S)
 			pulse_wire(colors[color])
@@ -625,7 +625,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	return (!!LAZYACCESS(assemblies, color) || istype(tool_of(A.actor), /obj/item/assembly/signaler)) ? null : /datum/msg/wires/need_signaler
 
 /// The cut button: cuts an intact wire, mends a cut one.
-/datum/cap_data/wires/proc/cut_pressed(datum/act/op/A, wire)
+/datum/cap_data/wires/proc/cut_pressed(datum/act/op/A, wire) as num
 	var/mob/user = A.actor
 	if(!touch(user))
 		return OP_REFUSED
@@ -641,7 +641,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	return OP_OK
 
 /// The pulse button. Pulsing the shock wire reaches in again (a live machine shocks the hand on it).
-/datum/cap_data/wires/proc/pulse_pressed(datum/act/op/A, wire)
+/datum/cap_data/wires/proc/pulse_pressed(datum/act/op/A, wire) as num
 	var/mob/user = A.actor
 	if(!touch(user))
 		return OP_REFUSED
@@ -655,7 +655,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	return OP_OK
 
 /// The attach button: takes a signaler off the wire into the hand, or puts the held one on.
-/datum/cap_data/wires/proc/attach_pressed(datum/act/op/A, wire)
+/datum/cap_data/wires/proc/attach_pressed(datum/act/op/A, wire) as num
 	var/mob/user = A.actor
 	if(!touch(user))
 		return OP_REFUSED

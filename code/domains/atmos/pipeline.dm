@@ -24,7 +24,7 @@ CAPABILITIES(/datum/pipeline)
 	links(/datum/pipeline::edges, /obj/machinery/atmospherics/pipe::edge_pipelines, a_many = TRUE, b_many = TRUE)
 	ref_many(nameof(leaks))
 
-/datum/pipeline/proc/add_edge(obj/machinery/atmospherics/pipe/edge)
+/datum/pipeline/proc/add_edge(obj/machinery/atmospherics/pipe/edge) as num
 	if(!edge || QDELETED(edge))
 		return FALSE
 	rel_add(src, nameof(edges), edge)

@@ -295,7 +295,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	SSvg.unbind_datum(machine, id)
 
 /// Whether `id` is one of this machine's device edges.
-/obj/machinery/atmospherics/proc/rust_owns_device(id)
+/obj/machinery/atmospherics/proc/rust_owns_device(id) as num
 	if(id == rust_device_id)
 		return TRUE
 	for(var/slot in rust_device_ids)
@@ -321,7 +321,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /// Registers (or replaces) `machine`'s device edge between its two ports
 /// `port_index_a`/`port_index_b` (1-based, `rust_pipe_port_ids` indices).
 /// Carries no flow law of its own: a single-edge device's law is its own Rust component on its entity (rust_device_binds_self()).
-/obj/machinery/atmospherics/proc/rust_set_device(port_index_a, port_index_b)
+/obj/machinery/atmospherics/proc/rust_set_device(port_index_a, port_index_b) as num
 	if(!rust_pipe_port_ids || port_index_a > length(rust_pipe_port_ids) || port_index_b > length(rust_pipe_port_ids))
 		return FALSE
 	if(!rust_ensure_device_id())
@@ -386,7 +386,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 
 /// `rust_set_device()`'s N-edge counterpart: registers (or replaces)
 /// `slot`'s device edge between ports `port_index_a`/`port_index_b`.
-/obj/machinery/atmospherics/proc/rust_set_device_n(slot, port_index_a, port_index_b)
+/obj/machinery/atmospherics/proc/rust_set_device_n(slot, port_index_a, port_index_b) as num
 	if(!rust_pipe_port_ids || port_index_a > length(rust_pipe_port_ids) || port_index_b > length(rust_pipe_port_ids))
 		return FALSE
 	var/id = rust_ensure_device_id_n(slot)

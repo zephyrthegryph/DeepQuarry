@@ -67,7 +67,7 @@
 	rel_take(src, nameof(evidence_by_id), key = evidence.id)
 	spent(evidence)
 
-/datum/system/contracts/proc/void_evidence(evidence_id, reason)
+/datum/system/contracts/proc/void_evidence(evidence_id, reason) as num
 	var/datum/contract_evidence/evidence = evidence_by_id[evidence_id]
 	if(!evidence || evidence.consumed_by)
 		return FALSE
@@ -76,7 +76,7 @@
 		unregister_evidence(evidence)
 	return TRUE
 
-/datum/system/contracts/proc/bind_evidence_subject(evidence_id, subject_id)
+/datum/system/contracts/proc/bind_evidence_subject(evidence_id, subject_id) as num
 	var/datum/contract_evidence/evidence = evidence_by_id[evidence_id]
 	if(!evidence || evidence.consumed_by || (evidence.subject_id && evidence.subject_id != subject_id))
 		return FALSE
@@ -84,7 +84,7 @@
 	return TRUE
 
 /// Atomic consume: either every supplied record is available and bound, or none are consumed.
-/datum/system/contracts/proc/consume_evidence(list/evidence_ids, contract_id)
+/datum/system/contracts/proc/consume_evidence(list/evidence_ids, contract_id) as num
 	if(!evidence_available(evidence_ids) || !contract_id)
 		return FALSE
 	var/list/unique_ids = list()
@@ -102,7 +102,7 @@
 	), "evidence-consumed:[contract_id]:[jointext(unique_ids, ",")]" )
 	return TRUE
 
-/datum/system/contracts/proc/evidence_available(list/evidence_ids)
+/datum/system/contracts/proc/evidence_available(list/evidence_ids) as num
 	if(!length(evidence_ids))
 		return FALSE
 	var/list/unique_ids = list()

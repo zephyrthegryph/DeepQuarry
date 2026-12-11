@@ -84,7 +84,7 @@
 
 /// Adds `amount` of an INJURY_* kind. Returns FALSE for the kinds that stay
 /// internal to the body (asphyxia, cellular, neural, digestion).
-/datum/damage_packet/proc/add_injury(injury_kind, amount)
+/datum/damage_packet/proc/add_injury(injury_kind, amount) as num
 	var/kind = damage_kind_for_injury(injury_kind)
 	if(!kind)
 		return FALSE

@@ -193,7 +193,7 @@
 /// Located injury with no zone: spread across damageable limbs in random
 /// order, like the old take_overall_damage(). Each limb applies its own part
 /// multiplier (resistance-ignoring injuries skip it).
-/datum/body/humanoid/proc/spread_located_injury(kind, amount, atom/source, flags)
+/datum/body/humanoid/proc/spread_located_injury(kind, amount, atom/source, flags) as num
 	var/mob/living/carbon/human/H = owner
 	var/list/parts = H.get_damageable_organs()
 	. = 0

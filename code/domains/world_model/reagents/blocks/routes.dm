@@ -480,7 +480,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 
 /// Peroxide in a container that is heated goes off: an explosion of PEROXIDE_BLAST_PER_UNIT per unit (two or less is a pop), and the container's contents with it.
 /// Returns TRUE when it did.
-/datum/reagents/proc/detonate_peroxide()
+/datum/reagents/proc/detonate_peroxide() as num
 	var/units = peroxide_hazard()
 	if(units <= 0)
 		return FALSE

@@ -674,7 +674,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 
 /// Restores the act's references from the relations (a wait ended, an answer arrived). False when one was lost. `target_lost` (borrow_ended()): the target
 /// was deleted and its relation is clear, so the act gets no target; the holder and the actor must still be there.
-/datum/pending_op/proc/resume_act(target_lost = FALSE as num)
+/datum/pending_op/proc/resume_act(target_lost = FALSE as num) as num
 	var/datum/act/op/A = act
 	if(!A || !active)
 		return FALSE

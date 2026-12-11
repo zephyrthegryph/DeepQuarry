@@ -440,10 +440,10 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 
 	return out.Join("\n")
 
-/datum/asset/spritesheet/proc/css_cache_filename()
+/datum/asset/spritesheet/proc/css_cache_filename() as text
 	return "[ASSET_CROSS_ROUND_CACHE_DIRECTORY]/spritesheet.[name].css"
 
-/datum/asset/spritesheet/proc/data_cache_filename()
+/datum/asset/spritesheet/proc/data_cache_filename() as text
 	return "[ASSET_CROSS_ROUND_CACHE_DIRECTORY]/spritesheet.[name].json"
 
 /datum/asset/spritesheet/proc/read_from_cache()

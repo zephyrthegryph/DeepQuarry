@@ -84,7 +84,7 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 
 /// Whether an entity (whose plan is being built) gets this stage at all. Evaluated once per plan,
 /// so it may read only what the plan key covers: the type, its extras and pipeline_plan_key().
-/datum/work_stage/proc/applies(datum/E)
+/datum/work_stage/proc/applies(datum/E) as num
 	return TRUE
 
 /// The work. Return STAGE_IDLE when nothing is left to do until woken.
@@ -100,7 +100,7 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 	return FALSE
 
 /// For an idle stage that still drifts slowly: deciseconds until it wakes anyway, or 0.
-/datum/work_stage/proc/rewake_delay(datum/E)
+/datum/work_stage/proc/rewake_delay(datum/E) as num
 	SHOULD_NOT_SLEEP(TRUE)
 	return 0
 
@@ -192,7 +192,7 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 	return !facts_failed(req, forbid)
 
 /// The facts (bits) of `req` that are false and of `forbid` that are true: 0 when all pass.
-/datum/work_frame/proc/facts_failed(req, forbid)
+/datum/work_frame/proc/facts_failed(req, forbid) as num
 	. = 0
 	var/list/procs = pipeline.fact_procs
 	var/list/V = values
@@ -816,7 +816,7 @@ GLOBAL_VAR_INIT(pipeline_audit_first_wake_skips, 0)
 
 /// TRUE while `E`'s declared first wake is scheduled but has not run yet. Until it runs, `E`
 /// has armed none of its wake producers, so a parked stage with work is not a lost wake.
-/datum/work_pipeline/proc/first_wake_pending(datum/E)
+/datum/work_pipeline/proc/first_wake_pending(datum/E) as num
 	return FALSE
 
 /datum/work_pipeline/proc/report_missed(datum/E, datum/work_stage/T, expected)

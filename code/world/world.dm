@@ -765,7 +765,7 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0")
 			return "unknown"
 
 /// Returns TRUE if the world should do a TGS hard reboot.
-/world/proc/check_hard_reboot()
+/world/proc/check_hard_reboot() as num
 	if(!TgsAvailable())
 		return FALSE
 	// byond-tracy can't clean up itself, and thus we should always hard reboot if its enabled, to avoid an infinitely growing trace.
@@ -1054,6 +1054,6 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 /proc/auxtools_expr_stub()
 	CRASH("auxtools not loaded")
 
-/hook/startup/proc/loadMode()
+/hook/startup/proc/loadMode() as num
 	world.load_mode()
 	return 1

@@ -58,7 +58,7 @@
 /atom/movable/screen/close
 	name = "close"
 
-/atom/movable/screen/close/proc/storage_closed(datum/act/input/A)
+/atom/movable/screen/close/proc/storage_closed(datum/act/input/A) as num
 	var/obj/master = master_ref
 	if(master)
 		cell_grid_close(master, A.actor)
@@ -94,7 +94,7 @@ CAPABILITIES(/atom/movable/screen/item_action)
 	name = "grab"
 
 /// A click on the grab screen is the grab's own (s_click()).
-/atom/movable/screen/grab/proc/grab_clicked(datum/act/input/A)
+/atom/movable/screen/grab/proc/grab_clicked(datum/act/input/A) as num
 	var/obj/master = master_ref
 	var/obj/item/grab/G = master
 	G.s_click(src)
@@ -666,7 +666,7 @@ CAPABILITIES(/atom/movable/screen/setup_preview/bg)
 	click_on(PROC_REF(bg_clicked))
 
 /// A click on the backdrop steps the character preview to the next background.
-/atom/movable/screen/setup_preview/bg/proc/bg_clicked(datum/act/input/A)
+/atom/movable/screen/setup_preview/bg/proc/bg_clicked(datum/act/input/A) as num
 	// migrated bgstate
 	if(pref())
 		// bgstate_options moved onto the pref subtype as bgstate_choices.
@@ -920,7 +920,7 @@ CAPABILITIES(/atom/movable/screen/ammo)
 	ref_one(nameof(our_gun))
 	click_on(PROC_REF(firemode_clicked))
 
-/atom/movable/screen/ammo/proc/firemode_clicked(datum/act/input/A)
+/atom/movable/screen/ammo/proc/firemode_clicked(datum/act/input/A) as num
 	var/mob/user = A.actor
 	if(!user.checkClickCooldown())
 		return TRUE

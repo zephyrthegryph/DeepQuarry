@@ -231,7 +231,7 @@ SYSTEM_DEF(sense)
 	return num2text(key, 12)
 
 /// Subscribers alive.
-/datum/system/sense/proc/live_count()
+/datum/system/sense/proc/live_count() as num
 	return length(subs)
 
 /// Registers (or replaces) `sub`'s levels on `cell`.

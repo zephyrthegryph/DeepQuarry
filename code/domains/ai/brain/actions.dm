@@ -16,7 +16,7 @@ GLOBAL_VAR_INIT(ai_trace_all, FALSE)
 
 /// Runs the op `key` (mob as actor, AI origin) on `target`. TRUE when it committed; a refusal is traced with its reason.
 /// `held` is the item the op uses (a gun, a grenade); `stance` the stance it is made in (set for the op, then put back).
-/datum/ai_brain/proc/perform_attack_op(mob/living/actor, atom/target, key, obj/item/held = null, stance = null)
+/datum/ai_brain/proc/perform_attack_op(mob/living/actor, atom/target, key, obj/item/held = null, stance = null) as num
 	var/old_stance
 	if(stance)
 		old_stance = actor.input_stance()
@@ -108,7 +108,7 @@ GLOBAL_VAR_INIT(ai_trace_all, FALSE)
 // ---------------------------------------------------------------------------
 
 /// Starts the op `key` as the active tactic's wait: null (and a trace) when it was refused, else the pending result the brain now waits on.
-/datum/ai_brain/proc/begin_waiting_op(key, atom/target, obj/item/held = null)
+/datum/ai_brain/proc/begin_waiting_op(key, atom/target, obj/item/held = null) as /datum/op_result
 	var/datum/op_result/result = act_waiting(key, target, held)
 	if(!result || result.outcome == ACT_REFUSED)
 		trace("op [key] refused: [result ? reason_text(result.reason) : "no result"]")

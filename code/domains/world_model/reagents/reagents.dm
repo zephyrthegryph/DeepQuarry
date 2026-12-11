@@ -265,7 +265,7 @@
 
 /// Whether this reagent does anything in `M` this cycle: a corpse only for what affects the dead (or a body kept pumping), a synthetic
 /// only for what affects robots and when its chemistry runs.
-/datum/reagent/proc/metabolizes_in(mob/living/carbon/M)
+/datum/reagent/proc/metabolizes_in(mob/living/carbon/M) as num
 	if(!affects_dead && M.stat == DEAD && !M.has_body_effect(/datum/body_effect/bloodpump_corpse))
 		return FALSE
 	if(HAS_SYNTHETIC_BIOLOGY(M) && (!STATE_GET(M, carbon_misc, synth_reag_processing) || !affects_robots))

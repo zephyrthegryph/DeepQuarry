@@ -130,7 +130,7 @@
 /// Runs the due items of `phase`, in order. `lane` (phase P) restricts the run to that lane. `limit_abs` is the
 /// absolute tick usage to stay under; an item that runs out of budget mid-sweep resumes next pass. Returns TRUE
 /// when nothing was left unfinished. `now` is the time due dates are compared against (tests inject it).
-/datum/controller/kernel/proc/work_run_phase(phase, limit_abs, lane = 0 as num, now as num)
+/datum/controller/kernel/proc/work_run_phase(phase, limit_abs, lane = 0 as num, now as num) as num
 	. = TRUE
 	if(work_dirty || !phase_items)
 		rebuild_work_graph()
@@ -313,7 +313,7 @@
 /// A member item: one sweep over the members, resumed where it stopped when it ran out of budget. A member that
 /// already ran at this instant (an urgent run: its execution token is current) is skipped, so the elapsed time
 /// it covered is applied once.
-/datum/controller/kernel/proc/run_item_members(datum/work_item/W, datum/owner, limit_abs, now as num)
+/datum/controller/kernel/proc/run_item_members(datum/work_item/W, datum/owner, limit_abs, now as num) as num
 	var/list/members = members_of(W.members)
 	var/i = W.cursor || 1
 	W.cursor = 0
@@ -367,7 +367,7 @@
  * when it ran out of budget; a pass that ran its share leaves the sweep open (W.cursor) for the next pass.
  */
 // The kernel clock: a per-sweep timestamp of the scheduler itself, not a per-entity expiry
-/datum/controller/kernel/proc/run_item_spread(datum/work_item/W, datum/owner, limit_abs, now as num)
+/datum/controller/kernel/proc/run_item_spread(datum/work_item/W, datum/owner, limit_abs, now as num) as num
 	var/list/members = members_of(W.members)
 	var/count = length(members)
 	if(!W.cursor)

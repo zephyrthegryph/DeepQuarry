@@ -461,7 +461,7 @@ GLOBAL_LIST_INIT(km_cat_names, list(
 	return TRUE
 
 /// Ranks the rest of the current category's rows into W.best. TRUE when they are all in, FALSE when `budget_ms` since `started` is spent.
-/datum/km_ledger/proc/rank_slice(datum/km_ledger_walk/W, started, budget_ms)
+/datum/km_ledger/proc/rank_slice(datum/km_ledger_walk/W, started, budget_ms) as num
 	var/since_check = 0
 	var/n = W.top_n
 	var/list/best = W.best

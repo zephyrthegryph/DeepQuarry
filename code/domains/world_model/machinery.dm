@@ -486,7 +486,7 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 /// Finalize the physical machine from its real installed parts. Individual
 /// machines still calculate functional ratings in RefreshParts(); this common
 /// pass retains their materials and supplies chassis/EMP behavior.
-/obj/machinery/proc/finalize_material_assembly()
+/obj/machinery/proc/finalize_material_assembly() as num
 	var/list/manifest = list()
 	var/total_integrity = 0
 	var/total_dielectric = 0
@@ -566,7 +566,7 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 		RefreshParts()
 		return C
 
-/obj/machinery/proc/default_part_replacement(mob/user, obj/item/storage/part_replacer/R)
+/obj/machinery/proc/default_part_replacement(mob/user, obj/item/storage/part_replacer/R) as num
 	var/parts_replaced = FALSE
 	if(!istype(R))
 		return 0

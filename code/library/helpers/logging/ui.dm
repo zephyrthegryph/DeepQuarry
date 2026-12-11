@@ -111,7 +111,7 @@
 	logger.Log(LOG_CATEGORY_TGUI_CLIENT, "[player?.ckey || "<nobody>"] server window=[window?.id || context] document=[window?.document_id] generation=[window?.generation]: [message]")
 
 /// Whether this client's report fits its per-minute budget for tgui.log (TGUI_CLIENT_LOG_PER_MINUTE).
-/datum/tgui_panel/proc/allow_client_log()
+/datum/tgui_panel/proc/allow_client_log() as num
 	if(COOLDOWN_FINISHED(src, client_log_window))
 		COOLDOWN_START(src, client_log_window, 1 MINUTES)
 		if(client_log_dropped)

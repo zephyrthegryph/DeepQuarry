@@ -66,7 +66,7 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 		return MSG(req_silent)
 	return null
 
-/mob/living/proc/combat_move_chosen(datum/act/op/A)
+/mob/living/proc/combat_move_chosen(datum/act/op/A) as num
 	use_combat_move()
 	return OP_OK
 

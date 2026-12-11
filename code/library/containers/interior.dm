@@ -25,7 +25,7 @@ MSG_DEF(interior/struggle, "You struggle inside %T% but stay put.", "%U% struggl
 			then(CAP_PROC(release_actor)), says(MSG(interior/escape)), logs(LOG_GAME)))
 
 /// Puts the escaping actor on the holder's tile.
-/datum/capability/lib/interior/proc/release_actor(datum/act/op/A)
+/datum/capability/lib/interior/proc/release_actor(datum/act/op/A) as num
 	var/mob/escaper = A.actor
 	var/atom/movable/holder = A.holder
 	var/atom/where = get_turf(holder) || holder.loc

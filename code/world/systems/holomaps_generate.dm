@@ -64,7 +64,7 @@
 
 /// Loads the holomaps rendered by an earlier boot of the same build and map.
 /// Returns FALSE (and loads nothing) if there is no matching cache.
-/datum/system/holomaps/proc/load_cached_holomaps(key)
+/datum/system/holomaps/proc/load_cached_holomaps(key) as num
 	var/index_file = "[HOLOMAP_CACHE_DIRECTORY]/index.json"
 	if(!fexists(index_file))
 		return FALSE

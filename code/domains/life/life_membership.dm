@@ -121,7 +121,7 @@ SETTER(/mob, low_priority)
 // covers it (MOB_KEY_*). tools/ci/sys_rules/presentation.py rejects a direct call of the passes from content.
 
 /// TRUE when this mob has a client HUD that no component has taken over.
-/mob/proc/hud_available()
+/mob/proc/hud_available() as num
 	if(!client)
 		return FALSE
 	var/datum/act/draw_hud/draw = ACT_ATTEMPT(src, draw_hud)

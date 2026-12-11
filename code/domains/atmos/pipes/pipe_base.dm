@@ -254,7 +254,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 	return overpressure() > 2 * ONE_ATMOSPHERE ? /datum/msg/pipe/gush : null
 
 /// The wrench took it off: a pipe still far above the room throws its worker; it becomes its fitting.
-/obj/machinery/atmospherics/pipe/proc/pipe_unwrenched(datum/act/op/A)
+/obj/machinery/atmospherics/pipe/proc/pipe_unwrenched(datum/act/op/A) as num
 	var/pressure = overpressure()
 	if(pressure > 2 * ONE_ATMOSPHERE)
 		unsafe_pressure_release(A.actor, pressure)
@@ -264,7 +264,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 /obj/machinery/atmospherics/pipe/proc/cracked(datum/act/A)
 	return (damaged_leak) ? null : MSG(pipe/not_cracked)
 
-/obj/machinery/atmospherics/pipe/proc/crack_sealed(datum/act/op/A)
+/obj/machinery/atmospherics/pipe/proc/crack_sealed(datum/act/op/A) as num
 	set_damaged_leak(FALSE)
 	handle_leaking()
 	return OP_OK

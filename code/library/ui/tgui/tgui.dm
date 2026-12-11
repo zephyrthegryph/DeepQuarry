@@ -246,7 +246,7 @@
 	#endif
 	return flush_queue ? TRUE : FALSE
 
-/datum/tgui/proc/client_profiling_enabled()
+/datum/tgui/proc/client_profiling_enabled() as num
 	return FALSE
 
 /**
@@ -577,7 +577,7 @@
 	return !!(GLOB.window_dock_always_docked[interface] || GLOB.window_dock_always_open[interface])
 
 /// A close that comes from a check (status, a stale timer) is refused for a core column: logged, and the caller carries on.
-/datum/tgui/proc/keeps_open(why)
+/datum/tgui/proc/keeps_open(why) as num
 	if(!core_column())
 		return FALSE
 	log_tgui_lifecycle(user, "Core column [interface] kept open: [why] (window [window()?.id], status [status]).", window = window(), context = "tgui/keeps_open")
@@ -728,7 +728,7 @@
 	return TRUE
 
 /// Why a client's shared state may not be stored on `owner`, or null when it may.
-/datum/tgui/proc/shared_state_refusal(datum/owner, key, value)
+/datum/tgui/proc/shared_state_refusal(datum/owner, key, value) as text
 	if(!owner)
 		return "no host"
 	if(!istext(key) || !length(key))

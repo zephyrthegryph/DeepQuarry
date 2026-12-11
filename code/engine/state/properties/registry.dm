@@ -148,7 +148,7 @@
 
 
 /// Checks one value against its definition. Returns an error string or null.
-/datum/property_registry/proc/check_value(id, value)
+/datum/property_registry/proc/check_value(id, value) as text
 	if(isnull(value))
 		return null
 	var/datum/property_def/def = LAZYACCESS(defs, id)

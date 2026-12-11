@@ -10,7 +10,7 @@
 
 /// Supply for the next power step only (pulse sources: coils, collectors,
 /// fusion). A producer that runs every tick calls it every tick, as before.
-/obj/machinery/power/proc/add_avail(amount)
+/obj/machinery/power/proc/add_avail(amount) as num
 	if(!power_region || amount <= 0 || !vg_entity)
 		return FALSE
 	native_write(src, NATIVE_PRODUCER_PULSE, amount)

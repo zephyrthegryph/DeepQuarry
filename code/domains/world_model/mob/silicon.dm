@@ -291,7 +291,7 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 	return 1
 
 /// A blast on a silicon (the explosion hit hook): the severity ladder below.
-/mob/living/silicon/proc/silicon_blast(datum/act/hit/explosion/A)
+/mob/living/silicon/proc/silicon_blast(datum/act/hit/explosion/A) as num
 	silicon_blast_ladder(A.packet.severity)
 	return OP_OK
 

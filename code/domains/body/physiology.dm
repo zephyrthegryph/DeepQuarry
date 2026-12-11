@@ -151,7 +151,7 @@ CAPABILITIES(/datum/body)
 	return value
 
 /// Is a support (not a restriction) holding `id` above what the body manages alone?
-/datum/body/proc/is_supported(id)
+/datum/body/proc/is_supported(id) as num
 	for(var/datum/body_support/S as anything in supports)
 		if(S.factor_id == id && !isnull(S.floor))
 			return TRUE
@@ -459,7 +459,7 @@ CAPABILITIES(/datum/body)
 	return TRUE
 
 /// Gas exchange the lungs themselves manage.
-/datum/physiology/humanoid/proc/lung_condition(mob/living/carbon/human/H)
+/datum/physiology/humanoid/proc/lung_condition(mob/living/carbon/human/H) as num
 	var/obj/item/organ/internal/lungs/L = H.organ_in(O_LUNGS)
 	if(!L || (L.status & ORGAN_DEAD))
 		return 0
@@ -470,7 +470,7 @@ CAPABILITIES(/datum/body)
 	return 1
 
 /// Pumping the heart itself manages (rhythm is STAT_PUMP, from the arrhythmia).
-/datum/physiology/humanoid/proc/heart_condition(mob/living/carbon/human/H)
+/datum/physiology/humanoid/proc/heart_condition(mob/living/carbon/human/H) as num
 	var/obj/item/organ/internal/heart/heart = H.organ_in(O_HEART)
 	if(!heart || (heart.status & ORGAN_DEAD))
 		return 0
@@ -598,7 +598,7 @@ CAPABILITIES(/datum/body)
 /// Settled: no oxygen debt, no shortfall, nothing stale, and no support that lapses by a
 /// validity check. Woken by MOB_KEY_HEALTH through the body's invalidate() (factors, organs,
 /// breath quality, blood volume, supports); a timed support's expiry is the rewake.
-/mob/living/proc/life_physiology_due()
+/mob/living/proc/life_physiology_due() as num
 	var/datum/body/B = src.body
 	if(!B?.physiology)
 		return FALSE

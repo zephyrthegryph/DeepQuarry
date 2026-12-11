@@ -83,7 +83,7 @@ MSG_DEF_SELF(pipe_device/maxed, "You set it to its highest output.")
 	return OP_OK
 
 /// The power switch: the device runs or stops. A device with more to its switch (a pump's Rust-owned on flag) extends toggle_power().
-/obj/machinery/atmospherics/proc/ctrl_power_toggled(datum/act/op/A)
+/obj/machinery/atmospherics/proc/ctrl_power_toggled(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	toggle_power()

@@ -54,7 +54,7 @@
 /// Opens the world side of the native frame for wheel tick `tick`: the lane queues, the step ticks tests read
 /// and the wake count. FALSE when this tick already had its frame (exactly one frame per tick) or the scheduler
 /// runs on injected time.
-/datum/time_scheduler/proc/world_frame_begin(tick as num)
+/datum/time_scheduler/proc/world_frame_begin(tick as num) as num
 	if(!isnull(manual_time) || tick <= world_step_tick)
 		return FALSE
 	world_previous_step_tick = world_step_tick
@@ -83,7 +83,7 @@
 		sched.world_dropped++
 
 /// Runs `lane`'s queued world wakes. FALSE when the budget ran out (resumed next run).
-/datum/time_scheduler/proc/run_world_wakes(lane)
+/datum/time_scheduler/proc/run_world_wakes(lane) as num
 	var/list/Q = world_q?[lane]
 	if(!length(Q))
 		return TRUE

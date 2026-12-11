@@ -168,7 +168,7 @@ CAPABILITIES(/obj/machinery/atmospherics/omni/mixer)
 	wake_for_state_change()
 	return OP_OK
 
-/obj/machinery/atmospherics/omni/mixer/proc/ui_configure(datum/act/op/A)
+/obj/machinery/atmospherics/omni/mixer/proc/ui_configure(datum/act/op/A) as num
 	set_configuring(!configuring)
 	if(configuring)
 		set_use_power(USE_POWER_OFF)
@@ -183,12 +183,12 @@ CAPABILITIES(/obj/machinery/atmospherics/omni/mixer)
 	wake_for_state_change()
 	return OP_OK
 
-/obj/machinery/atmospherics/omni/mixer/proc/ui_switch_mode(datum/act/op/A, dir, mode)
+/obj/machinery/atmospherics/omni/mixer/proc/ui_switch_mode(datum/act/op/A, dir, mode) as num
 	switch_mode(dir_flag(dir), mode)
 	wake_for_state_change()
 	return OP_OK
 
-/obj/machinery/atmospherics/omni/mixer/proc/ui_switch_conlock(datum/act/op/A, dir)
+/obj/machinery/atmospherics/omni/mixer/proc/ui_switch_conlock(datum/act/op/A, dir) as num
 	con_lock(dir_flag(dir))
 	wake_for_state_change()
 	return OP_OK
@@ -196,7 +196,7 @@ CAPABILITIES(/obj/machinery/atmospherics/omni/mixer)
 // ---- an input's share ----
 
 /// The share the locked inputs leave (the asked port itself is never counted).
-/obj/machinery/atmospherics/omni/mixer/proc/share_left(port)
+/obj/machinery/atmospherics/omni/mixer/proc/share_left(port) as num
 	. = 1
 	for(var/datum/omni_port/P in inputs)
 		if(P.dir != port && P.con_lock)
@@ -210,10 +210,10 @@ CAPABILITIES(/obj/machinery/atmospherics/omni/mixer)
 			return null
 	return /datum/msg/req_silent
 
-/obj/machinery/atmospherics/omni/mixer/proc/share_most(datum/act/op/A)
+/obj/machinery/atmospherics/omni/mixer/proc/share_most(datum/act/op/A) as num
 	return round(share_left(dir_flag(A.args["dir"])) * 100, 0.5)
 
-/obj/machinery/atmospherics/omni/mixer/proc/share_question(datum/act/op/A)
+/obj/machinery/atmospherics/omni/mixer/proc/share_question(datum/act/op/A) as text
 	return "Enter a new concentration (0-[share_most(A)])%"
 
 /obj/machinery/atmospherics/omni/mixer/proc/share_default(datum/act/op/A)
@@ -224,7 +224,7 @@ CAPABILITIES(/obj/machinery/atmospherics/omni/mixer)
 	return 0
 
 /// The asked share goes to its port; the rest is spread evenly over the inputs that are not locked.
-/obj/machinery/atmospherics/omni/mixer/proc/ui_switch_con(datum/act/op/A, dir)
+/obj/machinery/atmospherics/omni/mixer/proc/ui_switch_con(datum/act/op/A, dir) as num
 	set_share(dir_flag(dir), A.step_value("share") / 100)
 	wake_for_state_change()
 	return OP_OK

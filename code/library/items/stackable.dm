@@ -53,7 +53,7 @@ MSG_DEF(stackable/split, "You split %I% into two stacks.", "%U% splits a stack."
 	return !isnull(A.target) && A.target != held && A.target.type == held.type
 
 /// How many units the target can still take (its limit, else the capability's).
-/datum/capability/lib/stackable/proc/room_of(obj/item/target)
+/datum/capability/lib/stackable/proc/room_of(obj/item/target) as num
 	var/limit = stack_limit(target) || max_amount
 	return max(0, limit - stack_units(target))
 
@@ -64,7 +64,7 @@ MSG_DEF(stackable/split, "You split %I% into two stacks.", "%U% splits a stack."
 /datum/capability/lib/stackable/proc/merge_amount(datum/act/op/A)
 	return min(stack_units(A.holder), room_of(A.target))
 
-/datum/capability/lib/stackable/proc/add_to_target(datum/act/op/A)
+/datum/capability/lib/stackable/proc/add_to_target(datum/act/op/A) as num
 	var/n = merge_amount(A)
 	if(n <= 0)
 		return OP_REFUSED
@@ -82,7 +82,7 @@ MSG_DEF(stackable/split, "You split %I% into two stacks.", "%U% splits a stack."
 	return (!isnum(n) || n < 1 || n >= stack_units(A.holder)) ? MSG(stackable/bad_split) : null
 
 /// split: the answered count goes to a new stack in the actor's hands, or on their tile.
-/datum/capability/lib/stackable/proc/do_split(datum/act/op/A)
+/datum/capability/lib/stackable/proc/do_split(datum/act/op/A) as num
 	var/obj/item/stack_item = A.holder
 	var/n = split_count(A)
 	var/obj/item/piece = stack_split(stack_item, n)
@@ -93,6 +93,6 @@ MSG_DEF(stackable/split, "You split %I% into two stacks.", "%U% splits a stack."
 		piece.forceMove(get_turf(stack_item))
 	return OP_OK
 
-/datum/capability/lib/stackable/proc/count_text(datum/act/op/A)
+/datum/capability/lib/stackable/proc/count_text(datum/act/op/A) as text
 	var/obj/item/stack_item = A.holder
 	return "There are [stack_units(stack_item)] in the stack."

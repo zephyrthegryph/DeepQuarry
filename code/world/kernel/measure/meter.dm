@@ -44,7 +44,7 @@ CAPABILITIES(/datum/km_stats_set)
 	started_time = world.time // ALLOW(sys_world_time_write): the tick meter's own wall-clock stamp for rates and log spacing, not an entity expiry
 
 /// Seconds since the set started recording (at least 0.1, so a rate never divides by zero).
-/datum/km_stats_set/proc/elapsed_seconds()
+/datum/km_stats_set/proc/elapsed_seconds() as num
 	if(isnull(started_real))
 		return 0.1
 	return max((REALTIMEOFDAY - started_real) * 0.1, 0.1)
@@ -222,7 +222,7 @@ CAPABILITIES(/datum/tick_meter)
 	..()
 
 /// Opens a stats set that records alongside the live one until close_set().
-/datum/tick_meter/proc/open_set(datum/time_scheduler/sched)
+/datum/tick_meter/proc/open_set(datum/time_scheduler/sched) as /datum/km_stats_set
 	var/datum/km_stats_set/S = new
 	S.mark_start()
 	if(sched)

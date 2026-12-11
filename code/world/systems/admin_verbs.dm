@@ -104,7 +104,7 @@ SYSTEM_DEF(admin_verbs)
 	return verb_singleton
 
 /// Run a verb for an admin from the browser: the same command the verb panel sends, so the verb's own arguments prompt, and the verb's body checks the rights again.
-/datum/system/admin_verbs/proc/browser_run(client/admin, id)
+/datum/system/admin_verbs/proc/browser_run(client/admin, id) as num
 	if(IsAdminAdvancedProcCall())
 		return FALSE
 	if(!admin_holder_of(admin))

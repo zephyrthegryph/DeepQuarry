@@ -32,7 +32,7 @@
 	return length(bits) ? "[part_name]([jointext(bits, ", ")])" : part_name
 
 /// Match: does the op match this input? Silent.
-/datum/entry/part/proc/match(datum/act/op/A)
+/datum/entry/part/proc/match(datum/act/op/A) as num
 	return TRUE
 
 /// Require: is it allowed now?

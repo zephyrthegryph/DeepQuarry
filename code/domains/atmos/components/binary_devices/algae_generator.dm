@@ -156,7 +156,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/algae_farm)
 	. = ..()
 	. += drawn_from(nameof(use_power), nameof(anchored), nameof(recent_moles_transferred))
 
-/obj/machinery/atmospherics/binary/algae_farm/proc/materials_loaded(datum/act/op/A)
+/obj/machinery/atmospherics/binary/algae_farm/proc/materials_loaded(datum/act/op/A) as num
 	try_load_materials(A.actor, A.held)
 	reconsider()
 	return OP_OK
@@ -230,7 +230,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/algae_farm)
 		set_use_power(USE_POWER_IDLE)
 	return OP_OK
 
-/obj/machinery/atmospherics/binary/algae_farm/proc/ui_act_ejectmaterial(datum/act/op/A, mat)
+/obj/machinery/atmospherics/binary/algae_farm/proc/ui_act_ejectmaterial(datum/act/op/A, mat) as num
 	if(!(mat in stored_material))
 		return OP_OK
 	eject_materials(mat, 0)

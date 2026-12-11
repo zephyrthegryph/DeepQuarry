@@ -27,7 +27,7 @@
 
 /// The station's night starts or ends. Always completes (the APCs follow through their stats, not a walk); `resumed` and `forced` are kept for
 /// the callers that pass them.
-/datum/system/nightshift/proc/update_nightshift(active, announce = TRUE as num, resumed = FALSE as num, forced = FALSE as num)
+/datum/system/nightshift/proc/update_nightshift(active, announce = TRUE as num, resumed = FALSE as num, forced = FALSE as num) as num
 	set_nightshift_active(!!active)
 	log_world("NIGHTSHIFT: the station's night is [active ? "on" : "off"][forced ? " (forced)" : ""].")
 	if(announce)

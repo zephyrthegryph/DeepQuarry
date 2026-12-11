@@ -42,7 +42,7 @@ CAPABILITY_TYPE(floor_weld, CAP_FLOOR_WELD, /datum/capability/lib/floor_weld, ke
 	return (M.floor_weld_state() != FLOOR_WELD_LOOSE) ? null : MSG(floor_weld/needs_bolting)
 
 /// The wrench: a loose machine is bolted down, a bolted one comes loose.
-/datum/capability/lib/floor_weld/proc/bolt_toggled(datum/act/op/A)
+/datum/capability/lib/floor_weld/proc/bolt_toggled(datum/act/op/A) as num
 	var/obj/machinery/M = A.holder
 	var/bolting = M.floor_weld_state() == FLOOR_WELD_LOOSE
 	M.floor_weld_set_state(bolting ? FLOOR_WELD_BOLTED : FLOOR_WELD_LOOSE)

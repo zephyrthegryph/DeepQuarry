@@ -188,7 +188,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/outlet_injector)
 /obj/machinery/atmospherics/unary/outlet_injector/proc/rate_resettable(datum/act/op/A)
 	return use_power
 
-/obj/machinery/atmospherics/unary/outlet_injector/proc/rate_reset(datum/act/op/A)
+/obj/machinery/atmospherics/unary/outlet_injector/proc/rate_reset(datum/act/op/A) as num
 	set_volume_rate(ATMOS_DEFAULT_VOLUME_PUMP + 500)
 	return OP_OK
 

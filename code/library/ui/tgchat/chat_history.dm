@@ -39,7 +39,7 @@
 	return slot ? messages[slot] : null
 
 /// Counts one resend of `sequence`; FALSE when it is not kept or was resent CHAT_RELIABILITY_MAX_RESENDS times already.
-/datum/chat_history/proc/take_resend(sequence)
+/datum/chat_history/proc/take_resend(sequence) as num
 	var/slot = slot_of(sequence)
 	if(!slot || resends[slot] > CHAT_RELIABILITY_MAX_RESENDS)
 		return FALSE

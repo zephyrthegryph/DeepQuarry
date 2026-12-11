@@ -49,7 +49,7 @@ STAT(/mob/living/carbon/human, limb_trouble, ANY)
 	set_hand_off_l(hand_off_reason(BP_L_HAND, BP_L_ARM))
 
 /// Why the hand at the end of `arm_tag` cannot be used (it is gone, dead, or broken and not splinted), or null while it works. The hand HUD greys on it.
-/mob/living/carbon/human/proc/hand_off_reason(hand_tag, arm_tag)
+/mob/living/carbon/human/proc/hand_off_reason(hand_tag, arm_tag) as text
 	for(var/limb_tag in list(hand_tag, arm_tag))
 		var/obj/item/organ/external/E = get_organ(limb_tag)
 		if(!E || E.is_stump())
@@ -60,7 +60,7 @@ STAT(/mob/living/carbon/human, limb_trouble, ANY)
 			return "Your [E.name] is injured and cannot hold anything. A splint would help."
 	return null
 
-/mob/living/carbon/human/proc/limb_trouble_now()
+/mob/living/carbon/human/proc/limb_trouble_now() as num
 	if(stance_damage > 0)
 		return TRUE
 	for(var/obj/item/organ/external/E as anything in organs)

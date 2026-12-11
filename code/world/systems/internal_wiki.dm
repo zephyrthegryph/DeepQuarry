@@ -744,7 +744,7 @@ SYSTEM_DEF(internal_wiki)
 			pages.Add(P)
 		catalog_list.Add(G.name)
 
-/datum/system/internal_wiki/proc/allow_reagent(reagent_id)
+/datum/system/internal_wiki/proc/allow_reagent(reagent_id) as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 

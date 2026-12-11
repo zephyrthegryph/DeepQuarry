@@ -262,7 +262,7 @@ READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
 		call_named(src, P.on_increase)
 
 /// Admission of an increase: the immunity; an admitted one is announced (its notice) before it applies.
-/mob/proc/status_admit(datum/status_policy/P, amount)
+/mob/proc/status_admit(datum/status_policy/P, amount) as num
 	if(status_immune(P.id))
 		return FALSE
 	if(P.announce)
@@ -310,7 +310,7 @@ PROC_SUMMARY(/mob/proc/status_flipped) // vars[] / call() dispatcher: the walk c
 	return !!stat_value(M, STAT_GODMODE)
 
 /// Puts the mob in godmode. FALSE if it already was.
-/mob/proc/enable_godmode()
+/mob/proc/enable_godmode() as num
 	if(in_godmode(src))
 		return FALSE
 	hold(src, STAT_GODMODE, source = SRC_GODMODE)

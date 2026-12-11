@@ -142,7 +142,7 @@ CAPABILITIES(/datum/tgui_input_colormatrix)
 	set_active_mode(mode)
 	return TRUE
 
-/datum/tgui_input_colormatrix/proc/choose_color_title(datum/act/op/A)
+/datum/tgui_input_colormatrix/proc/choose_color_title(datum/act/op/A) as text
 	return "[title] colour picking"
 
 /datum/tgui_input_colormatrix/proc/active_color_default(datum/act/op/A)

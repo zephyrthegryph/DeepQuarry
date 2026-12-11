@@ -177,7 +177,7 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 // ---- effects ----
 
 /// Whether `food` says something about being used up, a thing with nothing left is gone.
-/datum/capability/lib/edible/proc/thrown_away(datum/act/op/A)
+/datum/capability/lib/edible/proc/thrown_away(datum/act/op/A) as num
 	var/atom/movable/holder = A.holder
 	holder.balloon_alert(A.actor, "none of \the [holder] left!")
 	consume(holder, A.actor)
@@ -216,7 +216,7 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 	after(holder, 1 TICK, GLOBAL_PROC_REF(edible_aftermath), key = "bitten", with = list(holder, eater, feeder))
 
 /// A bite of your own: the click's time, what you say about how full you are, the bite.
-/datum/capability/lib/edible/proc/eaten(datum/act/op/A)
+/datum/capability/lib/edible/proc/eaten(datum/act/op/A) as num
 	var/mob/living/eater = A.target
 	var/obj/item/holder = A.holder
 	eater.setClickCooldown(eater.get_attack_speed(holder)) // a limit on how fast people can eat
@@ -239,7 +239,7 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 	return A.step_value("belly") ? null : MSG(edible/no_belly)
 
 /// The food goes whole into the belly that was chosen.
-/datum/capability/lib/edible/proc/swallowed_whole(datum/act/op/A)
+/datum/capability/lib/edible/proc/swallowed_whole(datum/act/op/A) as num
 	var/mob/living/eater = A.target
 	var/mob/living/user = A.actor
 	var/obj/item/holder = A.holder

@@ -641,7 +641,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 
 /// References this ledger holds to `thing` (for the collapse refcount check). The entries table and the pending slot are keyed by the
 /// thing's slot number, which holds no reference; only the slot's list of things does.
-/datum/ledger/proc/refs_to(atom/movable/thing)
+/datum/ledger/proc/refs_to(atom/movable/thing) as num
 	. = 0
 	var/list/entry = entries[slot_known(thing)]
 	if(entry)

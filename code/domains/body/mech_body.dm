@@ -52,14 +52,14 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 	return istype(C) ? C : null
 
 /// Chance for the armour plates to turn a hit away outright.
-/datum/mech_body_plan/proc/deflect_chance(obj/mecha/host)
+/datum/mech_body_plan/proc/deflect_chance(obj/mecha/host) as num
 	var/obj/item/mecha_parts/component/armor/plates = part(host, MECH_ARMOR)
 	if(!plates)
 		return 0
 	return round(plates.get_efficiency() * plates.deflect_chance + (host.defence_mode ? 25 : 0))
 
 /// Damage multiplier when a hit fails to penetrate (1 without plates).
-/datum/mech_body_plan/proc/fail_penetration_factor(obj/mecha/host)
+/datum/mech_body_plan/proc/fail_penetration_factor(obj/mecha/host) as num
 	var/obj/item/mecha_parts/component/armor/plates = part(host, MECH_ARMOR)
 	if(!plates)
 		return 1

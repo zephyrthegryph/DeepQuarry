@@ -43,7 +43,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/gryphon, get_ai_behaviors, list( \
 /// Edible-prey check mirroring the legacy ai_holder vore_check(): inits vore if
 /// needed, then validates the mob is a living, devourable, mob-vore-permitting
 /// target we have a belly for.
-/mob/living/simple_mob/proc/vore_check(mob/living/L)
+/mob/living/simple_mob/proc/vore_check(mob/living/L) as num
 	if(!voremob_loaded)
 		init_vore(TRUE)
 	if(!vore_selected_of(src))

@@ -92,7 +92,7 @@ CAPABILITIES(/datum/command_panel)
 
 /// A PANEL_IF_GRANTED command has no proc reference: its id is the proc's path with dots for slashes ("mob.living.carbon.human.proc.hatch").
 /// It is listed while that proc is among the owner's verbs.
-/datum/command_panel/proc/granted_command_listed(list/entry)
+/datum/command_panel/proc/granted_command_listed(list/entry) as num
 	var/wanted = "/[replacetext(entry["id"], ".", "/")]"
 	for(var/granted_verb in owner.verbs)
 		if("[granted_verb]" == wanted)

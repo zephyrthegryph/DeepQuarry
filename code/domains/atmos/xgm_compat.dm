@@ -110,7 +110,7 @@
 // gases.dm). GLOB.gas_data.flags[gas_id_string] gives the bitmask, populated
 // by /datum/xgm_gas_data/New() below.
 
-/datum/gas_mixture/proc/get_by_flag(flag)
+/datum/gas_mixture/proc/get_by_flag(flag) as num
 	if(!flag)
 		return 0
 	. = 0
@@ -153,7 +153,7 @@
 // XGM: get_mass() — sum of moles × molar mass across all gases. Used by
 // gas thruster (code/modules/overmap/ships/engines/gas_thruster.dm) for
 // exhaust momentum calculation.
-/datum/gas_mixture/proc/get_mass()
+/datum/gas_mixture/proc/get_mass() as num
 	. = 0
 	var/list/cached = get_gases()
 	for(var/datum/gas/g as anything in cached)
@@ -375,7 +375,7 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 // K_S = IDEAL_GAS_ENTROPY_CONSTANT (1164), R = R_IDEAL_GAS_EQUATION (8.31).
 #define SPECIFIC_ENTROPY_VACUUM 150
 
-/datum/gas_mixture/proc/specific_entropy()
+/datum/gas_mixture/proc/specific_entropy() as num
 	var/n_total = total_moles()
 	if(n_total <= 0)
 		return SPECIFIC_ENTROPY_VACUUM
@@ -481,13 +481,13 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 // blocks contact attacks. A clothing item with permeability_coefficient ≤ 0.1
 // is considered sealed.
 
-/mob/living/carbon/human/proc/pl_suit_protected()
+/mob/living/carbon/human/proc/pl_suit_protected() as num
 	var/obj/item/clothing/C = get_equipped_item(SLOT_ID_SUIT)
 	if(istype(C) && protection_of(C).permeability <= 0.1)
 		return TRUE
 	return FALSE
 
-/mob/living/carbon/human/proc/pl_head_protected()
+/mob/living/carbon/human/proc/pl_head_protected() as num
 	var/obj/item/clothing/C = get_equipped_item(SLOT_ID_HEAD)
 	if(istype(C) && protection_of(C).permeability <= 0.1)
 		return TRUE

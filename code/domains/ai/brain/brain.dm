@@ -216,7 +216,7 @@ CAPABILITIES(/datum/ai_brain)
 		park_calm()
 
 /// Records the ms since `t` against stage `name` of this run (the first stage of a run clears the last run's) and returns the new "since".
-/datum/ai_brain/proc/strategic_stage(name, t)
+/datum/ai_brain/proc/strategic_stage(name, t) as num
 	if(name == "rebuild" || !strategic_stage_ms)
 		strategic_stage_ms = list()
 	strategic_stage_ms[name] = TICK_USAGE_TO_MS(t)
@@ -539,7 +539,7 @@ CAPABILITIES(/datum/ai_brain)
 /// TRUE if being struck by `attacker` should make us hostile to them. Same-faction
 /// mobs and table-declared allies don't feud over friendly fire / splash damage;
 /// an explicit personal grudge (already HOSTILE) always counts.
-/datum/ai_brain/proc/should_retaliate_against(mob/attacker)
+/datum/ai_brain/proc/should_retaliate_against(mob/attacker) as num
 	if(!attacker || !holder || attacker == holder)
 		return FALSE
 	var/grudge = grudge_value(attacker)

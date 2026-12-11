@@ -100,7 +100,7 @@
 	This can be changed by modifying FTPDELAY's value above.
 
 	PLEASE USE RESPONSIBLY, Some log files can reach sizes of 4MB! */
-/client/proc/file_spam_check()
+/client/proc/file_spam_check() as num
 	var/time_to_wait = GLOB.fileaccess_timer - TIME_NOW(CLOCK_WORLD)
 	if(time_to_wait > 0)
 		to_chat(src, span_red("Error: file_spam_check(): Spam. Please wait [DisplayTimeText(time_to_wait)]."))

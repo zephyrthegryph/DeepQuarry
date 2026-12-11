@@ -344,7 +344,7 @@ DECLARE_SHARED_CACHE(reagent_merged_species_factors, GLOBAL_PROC_REF(build_reage
 /// body factors) reach this mob — the same rules `on_mob_life` applies: dead
 /// bodies, synthetic processing, and medical allergy (which gives no benefit;
 /// the reaction itself is special_table()).
-/datum/reagent/proc/acts_on_body(mob/living/L)
+/datum/reagent/proc/acts_on_body(mob/living/L) as num
 	if(!L)
 		return FALSE
 	// P2-S13: a species that ignores the reagent by every route gets none of its tags or factors.

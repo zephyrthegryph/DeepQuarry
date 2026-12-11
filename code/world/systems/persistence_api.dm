@@ -20,7 +20,7 @@
 /datum/system/persistence/proc/remove_painting(list/entry)
 	return all_paintings.Remove(list(entry))
 
-/datum/system/persistence/proc/painting_count()
+/datum/system/persistence/proc/painting_count() as num
 	return length(all_paintings)
 
 /// Replaces the painting database with the entries read from disk.

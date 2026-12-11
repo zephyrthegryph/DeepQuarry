@@ -940,7 +940,7 @@ CAPABILITIES(/obj/item/stack/cable_coil/alien)
 /obj/item/stack/cable_coil/alien/proc/alien_coil_inactive(datum/act/op/A)
 	return (A.actor?.get_inactive_hand() == src) ? null : MSG(req_failed)
 
-/obj/item/stack/cable_coil/alien/proc/alien_wire_question(datum/act/op/A)
+/obj/item/stack/cable_coil/alien/proc/alien_wire_question(datum/act/op/A) as text
 	return "How many units of wire do you want to take from [src]? You can only take up to [amount] at a time."
 
 /obj/item/stack/cable_coil/alien/proc/alien_wire_maximum(datum/act/op/A)

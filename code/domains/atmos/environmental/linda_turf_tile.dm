@@ -46,7 +46,7 @@ CAPABILITIES(/turf/open)
 
 /// A turf made after the map loaded joins the Rust air arena. It makes no mixture: its cell takes its gas from its air
 /// template, and the datum is made when something first reads the air (turf_air()).
-/turf/open/proc/open_air_start(mapload)
+/turf/open/proc/open_air_start(mapload) as num
 	PRIVATE_PROC(TRUE)
 	// A turf made in play (ChangeTurf: a breach, a floor built over space) tells the heat-exchanging pipes standing on it whether they now lie on
 	// space; a map-loaded pipe takes it from its place when it is made (its in_space preset).
