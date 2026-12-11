@@ -136,7 +136,7 @@ CAPABILITIES(/datum/work_item)
 	return "[owner_type]:[handler]"
 
 /// Adds one run's cost to the item (an event item, whose declarer runs the handler itself).
-/datum/work_item/proc/account(ms, faulted = FALSE as num)
+/datum/work_item/proc/account(ms as num, faulted = FALSE as num)
 	runs++
 	total_ms += ms
 	cost = cost ? KERNEL_AVERAGE_FAST(cost, ms) : ms

@@ -138,7 +138,7 @@ BLOOD_VOLUME_SURVIVE = 40
 ****************************************************/
 
 //Gets blood from mob to the container, preserving all data in it.
-/mob/living/carbon/proc/take_blood(obj/item/reagent_containers/container, amount)
+/mob/living/carbon/proc/take_blood(obj/item/reagent_containers/container, amount as num)
 
 	var/datum/reagent/B = get_blood(container.reagents)
 	// B3: blood already in the container that isn't ours (another donor, a stock pack) is never

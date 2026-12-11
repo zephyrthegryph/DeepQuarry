@@ -165,7 +165,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 	return activation_attach(holder, def, source, lasts, SCOPE_SOURCE, null, parent)
 
 /// The one attach path. `scope` and `scope_data` say what ends it besides revoke; `parent` is the owning activation.
-/proc/activation_attach(datum/holder, datum/capability/def, source, lasts, scope as num, scope_data, datum/activation/parent)
+/proc/activation_attach(datum/holder, datum/capability/def, source, lasts as num, scope as num, scope_data, datum/activation/parent)
 	OP_PURE_GUARD("[def?.key] was granted to [holder?.type]")
 	if(!isdatum(holder) || QDELETED(holder))
 		declare_report("grant([def?.key]): the holder is deleted or not a datum")

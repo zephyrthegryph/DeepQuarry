@@ -1191,7 +1191,7 @@ CAPABILITIES(/datum/system/input)
 
 /// Resolves a click through the input inbox as origin `origin` would, and returns the op's /datum/op_result (null outcome
 /// while it waits), or null when nothing resolved (queued, dropped, or E2's resolver is not there yet).
-/proc/inbox_click(mob/actor, atom/target, atom/movable/held, gesture as text, origin) as /datum/op_result
+/proc/inbox_click(mob/actor, atom/target, atom/movable/held, gesture as text, origin as num) as /datum/op_result
 	var/datum/input_event/click/E = new(actor, target, null, "mapwindow.map", input_params_for(gesture))
 	E.driven = TRUE
 	E.origin = origin || ORIGIN_CLICK

@@ -920,7 +920,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 		//** Handle the effects of infections
 		handle_germ_effects(cycles)
 
-/obj/item/organ/external/proc/handle_germ_sync(cycles)
+/obj/item/organ/external/proc/handle_germ_sync(cycles as num)
 	if(owner && isbelly(owner.loc)) //If we're in a belly, just skip infection spreading. This leads to extended vore scenes killing via infection.
 		return
 	var/antibiotics = owner.antimicrobial

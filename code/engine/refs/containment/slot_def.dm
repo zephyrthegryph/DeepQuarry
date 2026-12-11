@@ -184,7 +184,7 @@ DECLARE_SHARED_CACHE(slot_defs_for, GLOBAL_PROC_REF(build_slot_defs_for), SC_NEV
 /// `unit` (a SLOT_CAPACITY_* model, default COUNT; `quantity` lets a thing go in by units), in space `at`, of type `accepts`. An
 /// `exposure` of SLOT_EXPOSURE_SEALED makes it a sealed slot (an occupant pod's): what is inside lives in the holder's shell. An `on_destroy` of
 /// ON_DESTROY_DELETE deletes the contents with the holder; otherwise they spill.
-/proc/declared_slot_def(holder_type, id, capacity, at, accepts, is_default as num, exposure = null, on_destroy = null, unit = null, quantity = FALSE as num, fits = null, replace = null as num, replace_by = null) as /datum/relation_definition/slot
+/proc/declared_slot_def(holder_type, id, capacity as num, at, accepts, is_default as num, exposure = null, on_destroy = null, unit = null as num, quantity = FALSE as num, fits = null, replace = null as num, replace_by = null) as /datum/relation_definition/slot
 	var/static/list/made = list()
 	var/cache_key = "[holder_type]|[id]"
 	var/datum/relation_definition/slot/S = made[cache_key]

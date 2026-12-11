@@ -241,7 +241,7 @@ GLOBAL_LIST_INIT(km_phase_labels, list("phase K", "phase S", "phase N", "phase U
 
 /// A BYOND tick ended (/datum/tick_frame/frame_end()): `post_ms` is what ran after the kernel's iteration, `map_ms` the map send, and `kernel_ran` whether
 /// the kernel closed this tick (a tick it did not close counts whole as `post_ms` of idle).
-/datum/km_ledger/proc/note_outside(post_ms, map_ms, kernel_ran)
+/datum/km_ledger/proc/note_outside(post_ms as num, map_ms as num, kernel_ran)
 	world_ticks++
 	if(kernel_ran)
 		post_lo += post_ms

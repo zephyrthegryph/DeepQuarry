@@ -242,7 +242,7 @@ CAPABILITIES(/datum/tick_meter)
 // ---------------------------------------------------------------- charging
 
 /// Charges `ms` of work finished this tick to system `idx`. The hot call: fixed lists, no allocation.
-/datum/tick_meter/proc/charge(idx, ms)
+/datum/tick_meter/proc/charge(idx, ms as num)
 	if(idx <= 0)
 		idx = KM_SYS_OTHER
 	if(ms < KM_MIN_CHARGE_MS)

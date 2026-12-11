@@ -18,7 +18,7 @@
 
 /// A persistent supply rate (W): it stays until changed, so a steady
 /// generator can sleep. Repeating the same rate is free.
-/obj/machinery/power/proc/set_power_supply(amount)
+/obj/machinery/power/proc/set_power_supply(amount as num)
 	amount = max(amount, 0)
 	if(amount == power_supply_rate)
 		return

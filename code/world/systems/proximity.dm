@@ -105,7 +105,7 @@ CAPABILITIES(/datum/system/proximity)
 	return PROXIMITY_CELL_KEY(T.z, PROXIMITY_CELL_COORD(T.x), PROXIMITY_CELL_COORD(T.y))
 
 /// Adds `step` to the near count of the nine cells around (cx, cy) on z; a cell going near holds relevance on its members, one going far releases it.
-/datum/system/proximity/proc/spread(z, cx, cy, step)
+/datum/system/proximity/proc/spread(z, cx, cy, step as num)
 	for(var/dx in -1 to 1)
 		for(var/dy in -1 to 1)
 			var/nx = cx + dx

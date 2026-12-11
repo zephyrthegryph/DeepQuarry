@@ -381,7 +381,7 @@ CAPABILITIES(/datum/scheduler_record)
 	if(force_refresh || (isatom(E) && REFRESH_IDLE(E) && (GLOB.type_derives_cache[E.type])))
 		refresh_mark(E, DEP_ALL, bits)
 
-/proc/entity_dispatch_change(datum/E, bits)
+/proc/entity_dispatch_change(datum/E, bits as num)
 	var/datum/scheduler_record/rec = E.sched_rec
 	if(!rec || rec.torn_down)
 		return
@@ -441,7 +441,7 @@ CAPABILITIES(/datum/scheduler_record)
 		rec.service_pend |= bits & rec.table.service_mask
 
 /// Queues on_wake for behaviour id `bid` on `E` with `bits`.
-/proc/entity_wake_id(datum/E, bid, bits)
+/proc/entity_wake_id(datum/E, bid, bits as num)
 	var/datum/scheduler_record/rec = E?.sched_rec
 	if(!rec || rec.torn_down)
 		return
