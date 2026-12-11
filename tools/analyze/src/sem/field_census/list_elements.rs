@@ -110,7 +110,10 @@ impl<'a, 's> ProcCx<'a, 's> {
             // The same list under two names: both must hold the same type, and the source must be trusted (its read keeps the type).
             return e == elem && matches!(&self.eval(rhs)[..], [St::List(Some(x))] if x == elem);
         }
-        self.eval(rhs).iter().all(|s| matches!(s, St::Null))
+        // Otherwise a list whose elements the host keeps (`contents`) or makes fresh (`view()`, `block()`), or null: in the strict pass only
+        // those, and a trusted location's read (whose escape the walk reports), keep an element type.
+        let v = self.eval(rhs);
+        !v.is_empty() && self.lists_fit(elem, &v)
     }
 
     /// Judges one statement's own expressions (not its nested blocks') for the list locations they store into or let escape.
