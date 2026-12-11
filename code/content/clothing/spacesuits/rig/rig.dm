@@ -455,7 +455,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 	piece.worn_protection_changed()
 	play_sfx(src, SFX_MACHINES_RIG_RIGSERVO)
 
-/obj/item/rig/proc/seal_finish(mob/living/carbon/human/M, seal_target, atom/movable/screen/rig_booting/booting_L, atom/movable/screen/rig_booting/booting_R, failed_to_seal)
+/obj/item/rig/proc/seal_finish(mob/living/carbon/human/M, seal_target, atom/movable/screen/rig_booting/booting_L, atom/movable/screen/rig_booting/booting_R, failed_to_seal) as num
 	if(!failed_to_seal)
 		if(!M || (!(istype(M) && (M.get_equipped_item(SLOT_ID_BACK) == src || M.get_equipped_item(SLOT_ID_BELT) == src)) && !istype(M,/mob/living/silicon)) || (!seal_target && !suit_is_deployed()))
 			failed_to_seal = 1

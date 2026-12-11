@@ -198,7 +198,7 @@ PROC_SUMMARY(/proc/vg_read_mixture_levels) // a read of Rust-owned gas: nothing 
 	return vg_return_temperature_hook(src)
 
 /// Calculate volume in liters
-/datum/gas_mixture/proc/return_volume()
+/datum/gas_mixture/proc/return_volume() as num
 	return max(0, vg_return_volume_hook(src))
 
 /// Calculate thermal energy in joules

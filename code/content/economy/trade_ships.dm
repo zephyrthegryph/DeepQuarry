@@ -217,7 +217,7 @@ CAPABILITIES(/datum/trade_ship_visit)
 	return trade_standing_effect(market_counterparties?[visit?.counterparty_id], department)
 
 /// The price a docked ship asks for `pack`: its sell rate, better with standing.
-/datum/system/supply/proc/trade_ship_sell_price(datum/trade_ship_visit/visit, datum/supply_pack/pack)
+/datum/system/supply/proc/trade_ship_sell_price(datum/trade_ship_visit/visit, datum/supply_pack/pack) as num
 	return max(1, round(pack_price(pack) * visit.profile.sell_rate * (1 - trade_ship_standing_factor(visit))))
 
 /// What a ship charges to ship `pack` in on request.

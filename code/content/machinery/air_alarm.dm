@@ -314,7 +314,7 @@ CAPABILITIES(/obj/machinery/alarm)
 	.["temperature"] =	list(T0C - 26, T0C, T0C + 40, T0C + 66) // K
 
 /// How far outside its band `env` (a TLV key) the reading `value` is: 0 safe, 1 yellow, 2 red. A negative bound is off. The one band test.
-/obj/machinery/alarm/proc/tlv_level(env, value)
+/obj/machinery/alarm/proc/tlv_level(env, value) as num
 	var/list/band = TLV[env]
 	if(!band)
 		return 0

@@ -367,7 +367,7 @@ PROC_SUMMARY(/proc/type_var_lookup) // vars[] / call() dispatcher: the walk cann
 
 /// Returns the sum of the rating values of all installed parts that are
 /// subtypes of part_type (roadmap C6): the parts in CONTAINER_SLOT_INTERNALS.
-/obj/machinery/proc/total_component_rating_of_type(part_type)
+/obj/machinery/proc/total_component_rating_of_type(part_type) as num
 	. = 0
 	for(var/obj/item/stock_parts/P in slot_contents(CONTAINER_SLOT_INTERNALS))
 		if(istype(P, part_type))
@@ -379,7 +379,7 @@ PROC_SUMMARY(/proc/type_var_lookup) // vars[] / call() dispatcher: the walk cann
 
 /// Returns how many installed parts are subtypes of part_type, in
 /// CONTAINER_SLOT_INTERNALS (roadmap C6).
-/obj/machinery/proc/get_part_count(part_type)
+/obj/machinery/proc/get_part_count(part_type) as num
 	. = 0
 	for(var/obj/item/stock_parts/P in slot_contents(CONTAINER_SLOT_INTERNALS))
 		if(istype(P, part_type))

@@ -379,7 +379,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
  * * D - Design datum to calculate the modified build time of.
  * * roundto - Rounding value for round() proc
  */
-/obj/machinery/mecha_part_fabricator_tg/proc/get_construction_time_w_coeff(construction_time, roundto = 1) //aran
+/obj/machinery/mecha_part_fabricator_tg/proc/get_construction_time_w_coeff(construction_time, roundto = 1) as num //aran
 	return round(construction_time*time_coeff, roundto)
 
 // ---- the window ----

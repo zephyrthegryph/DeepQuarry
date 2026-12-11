@@ -604,7 +604,7 @@ CAPABILITIES(/datum/prompt/number/material_insert)
  * - coefficient: scaling applied to 1 unit of material in the mats list
  * - multiplier: how many units(after scaling) do we require
  */
-/datum/material_container/proc/has_materials(list/mats, coefficient = 1, multiplier = 1)
+/datum/material_container/proc/has_materials(list/mats, coefficient = 1, multiplier = 1) as num
 	if(!length(mats))
 		return FALSE
 

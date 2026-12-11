@@ -112,7 +112,7 @@ CAPABILITIES(/obj/machinery/cell_charger)
 	settle_power()
 
 /// How full the cell looks, 0 to 4.
-/obj/machinery/cell_charger/proc/level_of(obj/item/cell/cell)
+/obj/machinery/cell_charger/proc/level_of(obj/item/cell/cell) as num
 	return round(cell.percent() * 4.0 / 99)
 
 // ---- what it shows ----

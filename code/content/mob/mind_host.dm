@@ -138,7 +138,7 @@ CAPABILITIES(/datum/mind_host)
 
 /// Move `other`'s view (and the mind in it) into this host. Returns TRUE if a
 /// view moved.
-/datum/mind_host/proc/adopt_view(datum/mind_host/other, reason = "handed over")
+/datum/mind_host/proc/adopt_view(datum/mind_host/other, reason = "handed over") as num
 	if(!other?.view || view)
 		return FALSE
 	var/mob/living/carbon/brain/moved_view = other.view
