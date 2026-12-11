@@ -436,7 +436,7 @@ CAPABILITIES(/datum/photo_render)
 
 	printpicture(user, p)
 
-/obj/item/camera/proc/createpicture(atom/target, mob/user, list/turfs, mobs, flag)
+/obj/item/camera/proc/createpicture(atom/target, mob/user, list/turfs, mobs, flag) as /obj/item/photo
 	var/obj/item/photo/p = new()
 	p.name = "photo"
 	p.desc = mobs

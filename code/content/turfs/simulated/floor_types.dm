@@ -17,7 +17,7 @@
 	if(held)
 		rel_set(src, nameof(my_turf), held)
 
-/datum/landed_holder/proc/land_on(turf/T)
+/datum/landed_holder/proc/land_on(turf/T) as /turf/simulated/shuttle
 	//Gather destination information
 	var/datum/landed_holder/new_holder = new()
 	new_holder.turf_type = T.type

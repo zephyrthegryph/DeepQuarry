@@ -75,7 +75,7 @@ CAPABILITIES(/datum/event/carp_migration)
 		i++
 
 // Spawn a single carp at given location.
-/datum/event/carp_migration/proc/spawn_one_carp(loc)
+/datum/event/carp_migration/proc/spawn_one_carp(loc) as /mob/living/simple_mob/animal
 	var/mob/living/simple_mob/animal/carp_to_spawn = new /mob/living/simple_mob/animal/space/carp/event(loc)
 	observe(carp_to_spawn, /datum/notice/qdeleting, src, then(PROC_REF(on_carp_destruction)))
 	rel_add(src, nameof(spawned_carp), carp_to_spawn)

@@ -86,7 +86,7 @@ CAPABILITIES(/datum/event/spacefish_migration)
 		i++
 
 // Spawn a single fish at given location.
-/datum/event/spacefish_migration/proc/spawn_one_fish(loc)
+/datum/event/spacefish_migration/proc/spawn_one_fish(loc) as /mob/living/simple_mob/animal
 	var/mob/living/simple_mob/animal/M = new fish_type(loc)
 	observe(M, /datum/notice/qdeleting, src, then(PROC_REF(on_fish_destruction)))
 	rel_add(src, nameof(spawned_fish), M)

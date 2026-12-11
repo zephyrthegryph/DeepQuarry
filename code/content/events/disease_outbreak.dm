@@ -65,7 +65,7 @@ CAPABILITIES(/datum/event/disease_outbreak)
 		GLOB.archive_diseases[chosen_disease.GetDiseaseID()] = chosen_disease.Copy()
 
 //Creates a virus with a harmful effect, guaranteed to be spreadable by contact or airborne
-/datum/event/disease_outbreak/proc/create_virus(max_severity = 6)
+/datum/event/disease_outbreak/proc/create_virus(max_severity = 6) as /datum/affliction/contagion/engineered
 	var/datum/affliction/contagion/engineered/A = new /datum/affliction/contagion/engineered
 	var/list/payload_symptoms = A.GenerateSymptomsBySeverity(max_severity - 1, max_severity, 2) //Choose "Payload" symptoms
 	own_clear(A, nameof(A.symptoms), OWN_DELETE)

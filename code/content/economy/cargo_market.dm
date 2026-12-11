@@ -789,7 +789,7 @@ CAPABILITIES(/datum/cargo_market_bid)
 		spent(profile)
 	return /datum/cargo_market_profile/general_manufactured
 
-/datum/system/supply/proc/create_reserved_market_listing(datum/cargo_market_counterparty/counterparty, reserved_account, reservation_key, expires_at, excluded_group)
+/datum/system/supply/proc/create_reserved_market_listing(datum/cargo_market_counterparty/counterparty, reserved_account, reservation_key, expires_at, excluded_group) as /datum/cargo_market_listing
 	var/list/eligible_packs = list()
 	var/list/groups = TYPE_TABLE_GET(counterparty, seller_groups)
 	for(var/pack_name in supply_pack)
@@ -813,7 +813,7 @@ CAPABILITIES(/datum/cargo_market_bid)
 	rel_add(src, nameof(market_listings), listing, listing.id)
 	return listing
 
-/datum/system/supply/proc/create_reserved_market_bid(datum/cargo_market_counterparty/counterparty, profile_id, reserved_account, reservation_key, expires_at, target_units = 12)
+/datum/system/supply/proc/create_reserved_market_bid(datum/cargo_market_counterparty/counterparty, profile_id, reserved_account, reservation_key, expires_at, target_units = 12) as /datum/cargo_market_bid
 	var/profile_path = cargo_market_profile_path(profile_id)
 	var/datum/cargo_market_profile/profile = new profile_path
 	var/datum/cargo_market_bid/bid = new

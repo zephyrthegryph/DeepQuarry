@@ -407,7 +407,7 @@ GLOBAL_LIST_INIT(generated_station_module_role_table_default, list("control", "s
 			if(service_id)
 				build_service_route("service-[edge.id]", service_id, endpoint_for(edge.from_node_id, service_id), endpoint_for(edge.to_node_id, service_id))
 
-/datum/generated_station_materialization/proc/validate_services(datum/generated_station_spec/spec, datum/generated_station_materializer/materializer)
+/datum/generated_station_materialization/proc/validate_services(datum/generated_station_spec/spec, datum/generated_station_materializer/materializer) as /datum/generated_station_validation_result
 	var/datum/generated_station_validation_result/validation = new
 	var/list/maintenance_floors = list()
 	for(var/key in spec.maintenance_tiles)

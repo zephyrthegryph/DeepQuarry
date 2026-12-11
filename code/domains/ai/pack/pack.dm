@@ -187,7 +187,7 @@ CAPABILITIES(/datum/ai_pack)
 	solo.add_member(src)
 
 /// The pack of the nearest other brain's leader (same faction, a living non-player mob) within `radius` tiles of this brain, or null.
-/datum/ai_brain/proc/nearest_pack_within(radius)
+/datum/ai_brain/proc/nearest_pack_within(radius) as /datum/ai_pack
 	var/turf/T = get_turf(holder)
 	if(!T)
 		return null

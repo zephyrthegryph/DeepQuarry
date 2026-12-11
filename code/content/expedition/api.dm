@@ -28,7 +28,7 @@
 	return choices
 
 /// `choice` is the contract picked (a name of contract_choices()), `threat_band` the band picked (a name of GLOB.expedition_threat_bands).
-/datum/system/expedition/proc/plot_for_vessel(mob/user, datum/flight_vessel/vessel, atom/payout_source, choice, threat_band)
+/datum/system/expedition/proc/plot_for_vessel(mob/user, datum/flight_vessel/vessel, atom/payout_source, choice, threat_band) as /datum/expedition_site
 	var/refusal = plot_refusal(vessel)
 	if(refusal)
 		to_chat(user, refusal)
@@ -78,7 +78,7 @@
 	to_chat(user, span_notice("The expedition assignment has been abandoned."))
 	return TRUE
 
-/datum/system/expedition/proc/create_site_descriptor(datum/expedition_mission/mission, difficulty = EXP_DIFF_LOW, datum/shuttle/autodock/overmap/assigned_shuttle = null, obj/machinery/computer/shuttle_control/explore/origin_console = null, parent_destination_id = null)
+/datum/system/expedition/proc/create_site_descriptor(datum/expedition_mission/mission, difficulty = EXP_DIFF_LOW, datum/shuttle/autodock/overmap/assigned_shuttle = null, obj/machinery/computer/shuttle_control/explore/origin_console = null, parent_destination_id = null) as /datum/expedition_site
 	if(mission)
 		difficulty = mission.difficulty
 	var/datum/expedition_site/site = new(0, difficulty)

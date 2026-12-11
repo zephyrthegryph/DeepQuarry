@@ -590,7 +590,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 		levels += glows[i] * alpha / 255
 
 /// The head the eyes are drawn on, or null when they glow nowhere: no glow level, a head or mask item that hides the eyes, a species with no eyes, no head or a stump.
-/mob/living/carbon/human/proc/glowing_eyes_head()
+/mob/living/carbon/human/proc/glowing_eyes_head() as /obj/item/organ/external/head
 	if(!looks.eyes_glow)
 		return null
 	var/obj/item/head_item = get_equipped_item(SLOT_ID_HEAD)
@@ -1096,7 +1096,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 
 /// The item in `slot`, watched by the draw: its own changes (a visor flipped, a light on, an accessory clipped on) and its look redraw the wearer.
 /// An item whose own draw composes the wearer's look (the voodoo doll in a hand) is not followed through its look: each would redraw the other for good.
-/mob/living/carbon/human/proc/worn_item(datum/look/look, slot)
+/mob/living/carbon/human/proc/worn_item(datum/look/look, slot) as /obj/item
 	var/obj/item/I = get_equipped_item(slot)
 	if(I && look)
 		look.watch_worn(I)

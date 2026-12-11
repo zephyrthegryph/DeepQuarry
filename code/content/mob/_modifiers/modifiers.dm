@@ -82,7 +82,7 @@
 	unobserve(L, /datum/notice/living_shield_injury, src)
 
 /// The generator worn on the back, belt or suit storage (only humans wear them), or null.
-/datum/body_effect/shield_projection/proc/find_generator(mob/living/L)
+/datum/body_effect/shield_projection/proc/find_generator(mob/living/L) as /obj/item/personal_shield_generator
 	if(!ishuman(L))
 		return null
 	var/mob/living/carbon/human/H = L

@@ -438,7 +438,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 	var/overflow_done = FALSE as num
 	var/visited = 0 as num
 
-/datum/km_attr/proc/sys_walk_begin(n as num, list/wanted)
+/datum/km_attr/proc/sys_walk_begin(n as num, list/wanted) as /datum/km_attr_sys_walk
 	var/datum/km_attr_sys_walk/W = new
 	W.n = n
 	W.wanted = wanted

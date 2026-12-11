@@ -96,7 +96,7 @@ GLOBAL_LIST_INIT(possible_cable_coil_colours, list(
 		var/datum/material_power_overlay/overlay = machines_power_material_overlays()[get_power_region()]
 		overlay?.invalidate_material_cache()
 
-/obj/structure/cable/proc/recover_coil(turf/location, length)
+/obj/structure/cable/proc/recover_coil(turf/location, length) as /obj/item/stack/cable_coil
 	var/obj/item/stack/cable_coil/coil = new(location, length, color, engineered_material_id)
 	coil.copy_material_construction_from(src)
 	return coil

@@ -206,7 +206,7 @@ CAPABILITIES(/datum/changeling)
 			revoke_verb_ability(src, P.verbpath)
 
 //Helper proc. Does all the checks and stuff for us to avoid copypasta
-/mob/proc/changeling_power(required_chems=0, required_dna=0, max_genetic_damage=100, max_stat=0)
+/mob/proc/changeling_power(required_chems=0, required_dna=0, max_genetic_damage=100, max_stat=0) as /datum/changeling
 
 	if(!src.mind)		return
 	if(!isliving(src))	return
@@ -261,7 +261,7 @@ CAPABILITIES(/datum/changeling)
 	return 1
 
 //Handles the general sting code to reduce on copypasta (seeming as somebody decided to make SO MANY dumb abilities)
-/mob/proc/changeling_sting(required_chems=0, then_proc, mob/living/carbon/selected_target, list/captured)
+/mob/proc/changeling_sting(required_chems=0, then_proc, mob/living/carbon/selected_target, list/captured) as /mob/living/carbon
 	var/datum/changeling/comp = changeling_power(required_chems)
 	if(!comp)
 		return

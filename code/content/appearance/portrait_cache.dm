@@ -164,7 +164,7 @@ CAPABILITIES(/datum/portrait_translation)
 
 /// What the translation cannot express is drawn the old way (the exact-match rule), and not cached (no key names it). It is drawn here, in a job
 /// step of its own, never inside the request.
-/datum/portrait_translation/proc/fallback_portrait(datum/portrait_cache/cache, why)
+/datum/portrait_translation/proc/fallback_portrait(datum/portrait_cache/cache, why) as /datum/portrait
 	cache.set_fallbacks(cache.fallbacks + 1)
 	var/datum/portrait/P = new
 	P.picture = animated ? getFlatIcon(appearance, defdir = dir) : getFlatIcon(appearance, defdir = dir, no_anim = TRUE)

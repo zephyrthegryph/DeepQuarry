@@ -116,7 +116,7 @@
 				hud_used?.internals?.icon_state = "internal0"
 	return null
 
-/mob/living/carbon/proc/life_breathing_breath_from_environment(volume_needed=BREATH_VOLUME)
+/mob/living/carbon/proc/life_breathing_breath_from_environment(volume_needed=BREATH_VOLUME) as /datum/gas_mixture
 	var/datum/gas_mixture/breath = null
 
 	var/datum/gas_mixture/environment

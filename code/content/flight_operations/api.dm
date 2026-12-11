@@ -6,7 +6,7 @@
 //   SSflight.reserve_arrival_port(...) / port_for_landmark(landmark)    ports
 //   SSflight.create_plan(vessel, destination)                       a flight plan
 
-/datum/system/flight/proc/register_vessel(obj/effect/overmap/visitable/ship/ship)
+/datum/system/flight/proc/register_vessel(obj/effect/overmap/visitable/ship/ship) as /datum/flight_vessel
 	if(!ship || QDELETED(ship))
 		return null
 	var/existing_id = ship.flight_vessel_id
@@ -87,7 +87,7 @@
 	var/id = destination_by_target[handle_of(target)]
 	return destinations?[id]
 
-/datum/system/flight/proc/reserve_arrival_port(datum/flight_plan/plan)
+/datum/system/flight/proc/reserve_arrival_port(datum/flight_plan/plan) as /datum/flight_port
 	if(!plan?.vessel?.shuttle())
 		return null
 	for(var/id in ports)
@@ -101,7 +101,7 @@
 /datum/system/flight/proc/port_for_landmark(obj/effect/shuttle_landmark/landmark)
 	return ports?[port_by_landmark[handle_of(landmark)]]
 
-/datum/system/flight/proc/create_plan(datum/flight_vessel/vessel, destination_id)
+/datum/system/flight/proc/create_plan(datum/flight_vessel/vessel, destination_id) as /datum/flight_plan
 	var/datum/flight_destination/destination = destinations?[destination_id]
 	if(!vessel || !destination?.is_available() || vessel.active_plan)
 		return null

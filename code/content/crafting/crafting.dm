@@ -515,7 +515,7 @@ CAPABILITIES(/datum/personal_crafting)
 	. = TRUE
 
 /// The recipe the window sent, or null when it is not one of the known recipes.
-/datum/personal_crafting/proc/make_recipe(datum/act/op/A)
+/datum/personal_crafting/proc/make_recipe(datum/act/op/A) as /datum/xform
 	var/datum/xform/R = A.arg("recipe")
 	if(isnull(R) || !(R in crafting_recipes()))
 		return null

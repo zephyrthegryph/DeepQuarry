@@ -188,7 +188,7 @@ GLOBAL_LIST_INIT(generated_station_plan_sections, list("departments", "nodes", "
 	return null
 
 /// The spec for a finished Rust plan, or null (error_message says why).
-/datum/generated_station_planner/proc/plan_from_response(list/response, request_json, seed)
+/datum/generated_station_planner/proc/plan_from_response(list/response, request_json, seed) as /datum/generated_station_spec
 	var/list/request = json_decode(request_json)
 	var/list/errors = list()
 	var/datum/generated_station_spec/spec = generated_station_spec_from_rust_json(response, request["catalog_hash"], errors)

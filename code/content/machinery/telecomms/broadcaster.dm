@@ -674,7 +674,7 @@ CAPABILITIES(/obj/machinery/telecomms/allinone/antag)
 //Use this to test if an obj can communicate with a Telecommunications Network.
 //The signal it answers is the caller's: read it, then signal_release() it.
 
-/atom/proc/telecomms_process(do_sleep = 1)
+/atom/proc/telecomms_process(do_sleep = 1) as /datum/signal
 
 	// First, we want to generate a new radio signal
 	var/datum/signal/signal = new

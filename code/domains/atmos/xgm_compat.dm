@@ -122,7 +122,7 @@
 
 // XGM: remove moles of flag-matching gases up to `amount` total, proportionally.
 // Returns a /datum/gas_mixture containing only the removed moles.
-/datum/gas_mixture/proc/remove_by_flag(flag, amount)
+/datum/gas_mixture/proc/remove_by_flag(flag, amount) as /datum/gas_mixture
 	if(!flag || amount <= 0)
 		return null
 	var/total_matching = get_by_flag(flag)

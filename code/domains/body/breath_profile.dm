@@ -177,7 +177,7 @@ SETTER(/mob/living/carbon, does_not_breathe)
 	H.life_breathing_exhale(breath)
 
 /// Where the skin's air comes from: internals under a sealed suit or in thin air, else the room.
-/datum/breath_profile/skin/proc/skin_breath_source(mob/living/carbon/human/H)
+/datum/breath_profile/skin/proc/skin_breath_source(mob/living/carbon/human/H) as /datum/gas_mixture
 	var/datum/gas_mixture/breath
 	if(H.is_fully_sealed())
 		breath = H.get_breath_from_internal()

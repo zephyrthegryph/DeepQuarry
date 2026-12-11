@@ -528,7 +528,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 
 /// A scratch frame for a run outside the entity's own frames (on demand, the audit). The scheduler
 /// keeps one free per pipeline; a nested run makes another.
-/datum/work_pipeline/proc/frame_acquire(datum/time_scheduler/sched, datum/E, dt as num)
+/datum/work_pipeline/proc/frame_acquire(datum/time_scheduler/sched, datum/E, dt as num) as /datum/work_frame
 	var/list/free = sched.free_frames
 	if(length(free) < pipe_idx)
 		free.len = pipe_idx
@@ -617,7 +617,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 	return null
 
 /// The plan for `E` (its type plus `extras`), built once per key.
-/datum/work_pipeline/proc/plan_for(datum/E, list/extras)
+/datum/work_pipeline/proc/plan_for(datum/E, list/extras) as /datum/work_plan
 	var/key = "[E.type]"
 	var/state_key = E.pipeline_plan_key()
 	if(state_key)

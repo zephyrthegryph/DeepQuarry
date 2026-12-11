@@ -102,7 +102,7 @@ CAPABILITIES(/datum/system/chem_vapour)
 	return taken
 
 /// At the cap: the vapour of a tile with no cell joins the cell of an adjacent tile, if one holds vapour.
-/datum/system/chem_vapour/proc/merge_target(turf/T)
+/datum/system/chem_vapour/proc/merge_target(turf/T) as /datum/vapour_cell
 	for(var/turf/N in range(1, T))
 		var/datum/vapour_cell/cell = cell_at(N)
 		if(cell)

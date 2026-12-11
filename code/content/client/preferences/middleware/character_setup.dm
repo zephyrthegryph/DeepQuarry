@@ -843,7 +843,7 @@ CAPABILITIES(/datum/preference_middleware/character_setup)
 		return "not accessible"
 
 /// The preview mannequin as this character is now: the settings applied and dressed as the preview shows it.
-/datum/preferences/proc/inspection_mannequin()
+/datum/preferences/proc/inspection_mannequin() as /mob/living/carbon/human/dummy/mannequin
 	var/mob/living/carbon/human/dummy/mannequin/mannequin = get_mannequin(client_ckey)
 	mannequin.delete_inventory(TRUE)
 	dress_preview_mob(mannequin, open_category == "loadout")

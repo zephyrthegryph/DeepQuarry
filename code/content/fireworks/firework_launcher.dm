@@ -121,7 +121,7 @@ CAPABILITIES(/obj/machinery/firework_launcher)
 	flick("launcher_launch", src)
 	return TRUE
 
-/obj/machinery/firework_launcher/proc/get_planet()
+/obj/machinery/firework_launcher/proc/get_planet() as /datum/planet
 	var/turf/T = get_turf(src)
 	if(!T)
 		return

@@ -28,7 +28,7 @@
 	return "room shapes [unique_room_shapes]/[module_count] unique (largest family [round(identical_room_shape_ratio * 100, 0.1)]%); longest hall [longest_straight_hall]; junctions [circulation_junction_count]; loop rank [circulation_loop_rank]; direct frontage [round(direct_main_hall_room_ratio * 100, 0.1)]%; repeated door interval [round(repeated_door_interval_ratio * 100, 0.1)]%"
 
 /// Computes topology and repetition metrics without deciding their severity.
-/datum/generated_station_materialization/proc/architecture_metrics()
+/datum/generated_station_materialization/proc/architecture_metrics() as /datum/generated_station_architecture_metrics
 	var/datum/generated_station_architecture_metrics/metrics = new
 	var/list/shape_counts = list()
 	var/list/shape_signature = list()
@@ -200,7 +200,7 @@
 
 /// Audits the materialized geometry rather than trusting the abstract plan. Every
 /// error here represents a station that must be discarded before publication.
-/datum/generated_station_materialization/proc/validate_architecture(datum/generated_station_spec/spec)
+/datum/generated_station_materialization/proc/validate_architecture(datum/generated_station_spec/spec) as /datum/generated_station_validation_result
 	var/datum/generated_station_validation_result/validation = new
 	var/list/station_turfs = list()
 	var/list/transit_floors = list()

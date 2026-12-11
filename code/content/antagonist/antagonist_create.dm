@@ -31,7 +31,7 @@
 	add_antagonist(M.mind, 1, 0, 1) // Equip them and move them to spawn.
 	return M
 
-/datum/antagonist/proc/create_id(assignment, mob/living/carbon/human/player, equip = 1)
+/datum/antagonist/proc/create_id(assignment, mob/living/carbon/human/player, equip = 1) as /obj/item/card/id
 
 	var/obj/item/card/id/W = new id_type(player)
 	if(!W) return

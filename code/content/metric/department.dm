@@ -30,7 +30,7 @@
 	return DEPARTMENT_UNKNOWN // Welp.
 
 // Similar to above, but gets the actual job. Note that it returns the job datum itself, or null.
-/datum/metric/proc/guess_job(mob/M)
+/datum/metric/proc/guess_job(mob/M) as /datum/job
 	// Like before, records are the most reliable way.
 	var/datum/data/record/R = find_general_record("name", M.real_name)
 	if(R) // They got a record, now find the job datum.

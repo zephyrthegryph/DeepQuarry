@@ -274,7 +274,7 @@ TYPE_TABLE_DECLARE(/datum/station_faction_relations, get_reputation_departments,
 		DEPARTMENT_TALON, \
 	))
 
-/datum/station_faction_relations/proc/get_department_ledger(department, create = TRUE)
+/datum/station_faction_relations/proc/get_department_ledger(department, create = TRUE) as /datum/faction_reputation_ledger
 	var/datum/faction_reputation_ledger/ledger = department_ledgers?[department]
 	if(!ledger && create && istext(department) && length(department))
 		ledger = new(reputations)

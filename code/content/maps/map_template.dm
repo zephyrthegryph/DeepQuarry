@@ -137,7 +137,7 @@ CAPABILITIES(/datum/map_template)
 	admin_notice(span_danger("Submap initializations finished."), R_DEBUG)
 
 /// A load of this template, owned by it until the load is over (a sync load removes it itself; a job's finished() does).
-/datum/map_template/proc/new_load(mode, centered, turf/at = null, then = null, datum/owner = null, list/with = null)
+/datum/map_template/proc/new_load(mode, centered, turf/at = null, then = null, datum/owner = null, list/with = null) as /datum/map_load
 	var/datum/map_load/M = new(src, mode, centered, at, then, owner, with)
 	rel_add(src, nameof(loads), M)
 	return M
