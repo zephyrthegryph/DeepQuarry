@@ -174,8 +174,16 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
                                 Term::Ident(n) => fields.iter().find(|(o, f, by)| f == n.as_str() && *by != *pname && !path.is_empty() && (path == *o || sem.is_subtype(&path, o))).map(|(_, f, _)| f.clone()),
                                 _ => None,
                             },
-                            Expression::Base { follow, .. } => match follow.last().map(|x| &x.elem) {
-                                Some(Follow::Field(_, n)) => fields.iter().find(|(_, f, by)| f == n.as_str() && *by != *pname).map(|(_, f, _)| f.clone()),
+                            Expression::Base { term, follow } => match follow.last().map(|x| &x.elem) {
+                                // `src.f = ...` is the calling type's own var: a slot field only when that type has it; any other receiver is
+                                // judged by the name.
+                                Some(Follow::Field(_, n)) => {
+                                    let on_src = follow.len() == 1 && matches!(&term.elem, Term::Ident(x) if x == "src");
+                                    fields
+                                        .iter()
+                                        .find(|(o, f, by)| f == n.as_str() && *by != *pname && (!on_src || (!path.is_empty() && (path == *o || sem.is_subtype(&path, o)))))
+                                        .map(|(_, f, _)| f.clone())
+                                }
                                 _ => None,
                             },
                             _ => None,
