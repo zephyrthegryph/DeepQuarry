@@ -388,11 +388,11 @@ ADMIN_VERB(narrate_mob_args, R_FUN, "Narrate Entity", "Narrate entities using po
 					set_tgui_selected_type("!!!!PLAYER!!!!")
 					set_tgui_selected_name(L.name)
 				else
-					set_tgui_selected_type(L.type)
+					set_tgui_selected_type("[L.type]")
 					set_tgui_selected_name(L.name)
 			else if(istype(tgui_selected_refs, /atom))
 				var/atom/A2 = tgui_selected_refs
-				set_tgui_selected_type(A2.type)
+				set_tgui_selected_type("[A2.type]")
 				set_tgui_selected_name(A2.name)
 	return TRUE
 

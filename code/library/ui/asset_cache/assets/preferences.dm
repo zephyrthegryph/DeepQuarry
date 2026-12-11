@@ -42,7 +42,7 @@
 		Insert(spritesheet_key, inserting[1], inserting[2])
 
 /// Returns the key that will be used in the spritesheet for a given value.
-/datum/preference/proc/get_spritesheet_key(value) as text
+/datum/preference/proc/get_spritesheet_key(value)
 	return "[savefile_key]___[sanitize_css_class_name(value)]"
 
 /// Sends information needed for shared details on individual preferences

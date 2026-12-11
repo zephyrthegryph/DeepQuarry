@@ -22,7 +22,7 @@
 // brain has its own wrapper in code/modules/combat_ai/brain/pathing.dm
 // (`pathfind`). The legacy proc has no remaining callers and is removed.
 
-/proc/path_for_circuit(obj/item/electronic_assembly/assembly, turf/goal, min_dist = 1 as num, max_path = 128 as num, list/access)
+/proc/path_for_circuit(obj/item/electronic_assembly/assembly, turf/goal, min_dist = 1, max_path = 128, list/access)
 	var/datum/pathfinding/jps/instance = new(assembly, get_turf(assembly), goal, min_dist, max_path)
 	instance.ss13_with_access = access.Copy()
 	return jps_output_turfs(SSpathing.run_pathfinding(instance))
