@@ -2243,6 +2243,112 @@ mod call_cost {
             black_box(vm.do_return(host, fib, Some(Value::Num(1.0))).expect("ret"));
         });
         eprintln!("call_cost: {:<58} {:6.1} ns", "  so the 3 argument copies", with3 - push_pop);
+        // Where the 3-argument push + pop goes (aot-10 breakdown): the push alone (frame popped and dropped by hand), the
+        // release walk alone, the rest of the return.
+        let push3 = time("  part: push_frame_stack (3 args), popped + dropped by hand", |i| {
+            fib.stack.push(Value::Num(i as f32));
+            fib.stack.push(Value::Num(2.0));
+            fib.stack.push(Value::Num(3.0));
+            vm.push_frame_stack(host, fib, f3, Value::Null, Value::Null, 3, RetMode::Discard);
+            black_box(fib.pop_frame());
+        });
+        let drop3 = time("  part: Frame popped + dropped (pop_frame)", |i| {
+            fib.frames.push(crate::vm::Frame {
+                proc: f3,
+                pc: 0,
+                slots: fib.slots.len() as u32,
+                nlocals: 0,
+                nargs: 0,
+                passed: 0,
+                flag: false,
+                src: Value::Null,
+                usr: Value::Null,
+                dot: Value::Null,
+                cache: Value::Null,
+                cache_key: Value::Null,
+                eval: Value::Null,
+                base: i as usize,
+                mode: RetMode::Discard,
+                pushed_at: 0,
+                cold: None,
+            });
+            black_box(fib.pop_frame());
+        });
+        let push_only = time("  part: push_frame_stack (3 args), frame + slots truncated in place", |i| {
+            fib.stack.push(Value::Num(i as f32));
+            fib.stack.push(Value::Num(2.0));
+            fib.stack.push(Value::Num(3.0));
+            let (top, ns) = (fib.frames.len(), fib.slots.len());
+            vm.push_frame_stack(host, fib, f3, Value::Null, Value::Null, 3, RetMode::Discard);
+            black_box(&fib.frames);
+            fib.frames.truncate(top);
+            fib.slots.truncate(ns);
+        });
+        let ended = time("  part: end_frame after a push (minus the push above)", |i| {
+            fib.stack.push(Value::Num(i as f32));
+            fib.stack.push(Value::Num(2.0));
+            fib.stack.push(Value::Num(3.0));
+            vm.push_frame_stack(host, fib, f3, Value::Null, Value::Null, 3, RetMode::Discard);
+            black_box(matches!(vm.end_frame(host, fib, Some(Value::Num(1.0))), crate::vm::Ended::Gives(_)));
+        }) - push_only;
+        eprintln!("call_cost: {:<58} {:6.1} ns", "  so end_frame alone", ended);
+        time("  part: Frame pushed, dropped in place (truncate)", |i| {
+            let top = fib.frames.len();
+            fib.frames.push(crate::vm::Frame {
+                proc: f3,
+                pc: 0,
+                slots: 0,
+                nlocals: 0,
+                nargs: 0,
+                passed: 0,
+                flag: false,
+                src: Value::Null,
+                usr: Value::Null,
+                dot: Value::Null,
+                cache: Value::Null,
+                cache_key: Value::Null,
+                eval: Value::Null,
+                base: i as usize,
+                mode: RetMode::Discard,
+                pushed_at: 0,
+                cold: None,
+            });
+            black_box(&fib.frames);
+            fib.frames.truncate(top);
+        });
+        {
+            let mut lights: Vec<Light> = Vec::with_capacity(256);
+            time("  part: Light frame pushed, dropped in place", |i| {
+                lights.push(Light { proc: f3, pc: i, slots: 0, src: Value::Null, usr: Value::Null });
+                black_box(&lights);
+                lights.truncate(0);
+            });
+        }
+        time("  part: args moved stack -> slots (drain)", |i| {
+            fib.stack.push(Value::Num(i as f32));
+            fib.stack.push(Value::Num(2.0));
+            fib.stack.push(Value::Num(3.0));
+            let n = fib.slots.len();
+            let at = fib.stack.len() - 3;
+            fib.slots.extend(fib.stack.drain(at..));
+            black_box(&fib.slots);
+            fib.slots.truncate(n);
+        });
+        fib.stack.push(Value::Num(1.0));
+        fib.stack.push(Value::Num(2.0));
+        fib.stack.push(Value::Num(3.0));
+        vm.push_frame_stack(host, fib, f3, Value::Null, Value::Null, 3, RetMode::Discard);
+        let rel = time("  part: release_frame_places walk (3 args, 6 registers)", |_| {
+            let top = fib.frames.len() - 1;
+            let (f, rest) = (fib.frames.last_mut().expect("pushed"), &fib.slots);
+            vm.release_frame_places(host, f, rest, top);
+        });
+        let _ = vm.do_return(host, fib, Some(Value::Num(1.0)));
+        time("  part: statement_boundary", |_| {
+            vm.statement_boundary(host, fib);
+        });
+        eprintln!("call_cost: {:<58} {:6.1} ns", "  so the push (with3 - its return)", push3 - drop3);
+        eprintln!("call_cost: {:<58} {:6.1} ns", "  so the return beyond pop+drop and the release walk", with3 - push3 - rel);
         time("pc write (frame.pc = site)", |i| {
             Vm::frame(fib).pc = black_box(i as usize);
         });

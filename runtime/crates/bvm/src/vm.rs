@@ -1256,8 +1256,10 @@ impl Vm {
     /// Push a frame for `proc` whose `n` arguments are the top of the value stack: they move from there into the frame's slots
     /// (aot-10: a positional call takes no vector).
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn push_frame_stack<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, proc: ProcId, src: Value, usr: Value, n: usize, mode: RetMode) {
-        let at = fib.stack.len() - n;
+    /// The call trace, the census mark and the profile's call count for a frame being pushed (off the common path).
+    #[cold]
+    #[inline(never)]
+    fn note_call(&mut self, fib: &Fiber, proc: ProcId, src: &Value, at: usize) {
         if self.census_at == Some(proc) && self.errors_at_census.is_none() {
             self.errors_at_census = Some(self.counters.errors.clone());
         }
@@ -1273,11 +1275,18 @@ impl Vm {
                     Value::Num(n) => format!("{n}"),
                     other => other.kind_name().to_string(),
                 };
-                eprintln!("[bvm-call] {path} src {} args {:?}", show(&src), fib.stack[at..].iter().map(show).collect::<Vec<_>>());
+                eprintln!("[bvm-call] {path} src {} args {:?}", show(src), fib.stack[at..].iter().map(show).collect::<Vec<_>>());
             }
         }
         if self.profile {
             *self.counters.proc_calls.entry(proc.0).or_insert(0) += 1;
+        }
+    }
+
+    pub(crate) fn push_frame_stack<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, proc: ProcId, src: Value, usr: Value, n: usize, mode: RetMode) {
+        let at = fib.stack.len() - n;
+        if self.census_at.is_some() || self.call_trace.is_some() || self.profile {
+            self.note_call(fib, proc, &src, at);
         }
         let i = proc.index();
         if self.proc_defaults.len() <= i || self.proc_defaults[i].is_none() {
@@ -1288,7 +1297,16 @@ impl Vm {
         let slots = fib.slots.len();
         fib.slots.extend_from_slice(&d.locals);
         let nlocals = d.locals.len();
-        fib.slots.extend(fib.stack.drain(at..));
+        // The arguments move from the value stack to the slots bitwise (a `drain` cost 13 ns a value, aot-10).
+        fib.slots.reserve(n);
+        // SAFETY: `at + n` is the stack's length and the slots have room for `n` more; the values are moved (the stack's
+        // length drops below them, so they are not dropped twice).
+        unsafe {
+            let len = fib.slots.len();
+            std::ptr::copy_nonoverlapping(fib.stack.as_ptr().add(at), fib.slots.as_mut_ptr().add(len), n);
+            fib.stack.set_len(at);
+            fib.slots.set_len(len + n);
+        }
         if n < nparams {
             fib.slots.extend_from_slice(&d.params[n..]);
         }
@@ -2011,15 +2029,18 @@ impl Vm {
     /// The top frame returns `value` (`None`: its `.`): its places, slots and stack part go. What its caller receives under the
     /// frame's [`RetMode`] comes back, not pushed ([`Vm::do_return`] pushes it; a native body keeps it in hand, `aot::ret`).
     pub(crate) fn end_frame<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, value: Option<Value>) -> Ended {
-        let mut frame = fib.frames.pop().expect("return with no frame");
-        let top = fib.frames.len();
+        // The frame is released where it is and dropped in place (a 224-byte move out of the stack cost as much as the
+        // release, aot-10).
+        let top = fib.frames.len().checked_sub(1).expect("return with no frame");
+        let frame = &mut fib.frames[top];
         let value = match value {
             Some(v) => v,
             // `.` stops holding the value: it is the call's result now, a temporary of the caller.
             None => std::mem::replace(&mut frame.dot, Value::Null),
         };
         infer_note!(host, crate::infercheck::Place::Ret(frame.proc), &value);
-        self.release_frame_places(host, &mut frame, &fib.slots, top);
+        self.release_frame_places(host, frame, &fib.slots, top);
+        let frame = &mut fib.frames[top];
         fib.slots.truncate(frame.slots as usize);
         // The value given back leaves the frame's places too (`.` or a `return x` of a local): when nothing counts it, the next
         // instruction's pass sees it on the caller's stack (or gone, for a discarded call).
@@ -2040,7 +2061,8 @@ impl Vm {
                 eprintln!("[bvm-ret] {path} src {} -> {}", show(&frame.src), show(&value));
             }
         }
-        let Frame { base, mode, cold, .. } = frame;
+        let (base, mode, cold) = (frame.base, std::mem::replace(&mut frame.mode, RetMode::Discard), frame.cold.take());
+        fib.frames.truncate(top);
         fib.stack.truncate(base);
         if let Some(c) = cold {
             self.recycle_cold(c);
